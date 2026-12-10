@@ -3051,6 +3051,8 @@ pub enum BuiltinEffect {
     Tape,
     /// 母带限制器（契约分组 `limiter`）。
     Limiter,
+    /// 噪声门 / 侧链闪避器（契约分组 `gate`）。
+    NoiseGate,
 }
 
 impl BuiltinEffect {
@@ -3067,6 +3069,7 @@ impl BuiltinEffect {
             Self::Clipper => "clipper",
             Self::Tape => "tape",
             Self::Limiter => "limiter",
+            Self::NoiseGate => "gate",
         }
     }
 
@@ -3083,6 +3086,7 @@ impl BuiltinEffect {
             Self::Clipper => "Clipper",
             Self::Tape => "Tape Saturation",
             Self::Limiter => "Limiter",
+            Self::NoiseGate => "Noise Gate",
         }
     }
 }

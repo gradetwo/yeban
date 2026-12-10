@@ -2143,6 +2143,9 @@ impl SynthEngine {
             slide: sl,
         };
         self.slots[index].cc_values[74] = (sl * 127.0).round() as u8;
+        self.slots[index].cc_values[11] = (press * 127.0).round() as u8;
+        let wheel = (((bend / 48.0).clamp(-1.0, 1.0) * 63.0) + 64.0).round() as u8;
+        self.set_live_pitch_bend(track, wheel.min(127));
         true
     }
 

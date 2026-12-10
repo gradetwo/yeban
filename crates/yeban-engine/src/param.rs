@@ -45,6 +45,8 @@ pub const SAMPLE_DELAY_FIELD_SLOT_BASE: u16 = 0x1500;
 pub const TAPE_FIELD_SLOT_BASE: u16 = 0x1600;
 /// 削波器字段自动化槽位基址（`0x1700..0x1710`）。
 pub const CLIPPER_FIELD_SLOT_BASE: u16 = 0x1700;
+/// 实时自动化槽基址：噪声门 / 侧链闪避器（`NoiseGateParams`）。
+pub const GATE_FIELD_SLOT_BASE: u16 = 0x1800;
 /// 实时 MIDI CC 自动化槽位基址（`0x2000..0x2080`，对应 CC 0..=127）。
 pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
 
@@ -568,5 +570,125 @@ impl core::fmt::Debug for ParamTable {
             .field("unmapped", &self.unmapped)
             .field("capacity_drops", &self.capacity_drops)
             .finish()
+    }
+}
+
+/// 噪声门 / 侧链闪避器的实时可自动化参数字段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GateField {
+    /// 开门阈值（dBFS）。
+    ThresholdDb = 0,
+    /// 最大衰减下限（dB）。
+    RangeDb = 1,
+    /// 扩展/关门斜率比率。
+    Ratio = 2,
+    /// 起振开门时间（秒）。
+    AttackS = 3,
+    /// 保持时间（秒）。
+    HoldS = 4,
+    /// 释放关门时间（秒）。
+    ReleaseS = 5,
+    /// 工作模式（0=Gate, 1=Expander, 2=Ducker）。
+    Mode = 6,
+}
+
+impl GateField {
+    /// 从模型参数名映射噪声门字段。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "gate.threshold_db" | "gate_threshold_db" => Some(Self::ThresholdDb),
+            "gate.range_db" | "gate_range_db" => Some(Self::RangeDb),
+            "gate.ratio" | "gate_ratio" => Some(Self::Ratio),
+            "gate.attack_s" | "gate_attack_s" => Some(Self::AttackS),
+            "gate.hold_s" | "gate_hold_s" => Some(Self::HoldS),
+            "gate.release_s" | "gate_release_s" => Some(Self::ReleaseS),
+            "gate.mode" | "gate_mode" => Some(Self::Mode),
+            _ => None,
+        }
+    }
+
+    /// 把实时自动化数值写回 `NoiseGateParams`。
+    pub fn store(self, params: &mut yeban_dsp::gate::NoiseGateParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::ThresholdDb => params.threshold_db = value,
+            Self::RangeDb => params.range_db = value,
+            Self::Ratio => params.ratio = value,
+            Self::AttackS => params.attack_s = value,
+            Self::HoldS => params.hold_s = value,
+            Self::ReleaseS => params.release_s = value,
+            Self::Mode => {
+                params.mode = match value.round() as i32 {
+                    1 => yeban_dsp::gate::GateMode::Expander,
+                    2 => yeban_dsp::gate::GateMode::Ducker,
+                    _ => yeban_dsp::gate::GateMode::Gate,
+                };
+            }
+        }
+    }
+}
+
+/// 将 `GateField` 编码为 `ParamAddress.slot`。
+#[must_use]
+pub const fn encode_gate_field(field: GateField) -> u16 {
+    GATE_FIELD_SLOT_BASE + (field as u16)
+}
+
+/// 将 `ParamAddress.slot` 解码为 `GateField`。
+#[must_use]
+pub const fn decode_gate_field(slot: u16) -> Option<GateField> {
+    let Some(offset) = slot.checked_sub(GATE_FIELD_SLOT_BASE) else {
+        return None;
+    };
+    match offset {
+        0 => Some(GateField::ThresholdDb),
+        1 => Some(GateField::RangeDb),
+        2 => Some(GateField::Ratio),
+        3 => Some(GateField::AttackS),
+        4 => Some(GateField::HoldS),
+        5 => Some(GateField::ReleaseS),
+        6 => Some(GateField::Mode),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod gate_field_tests {
+    use super::*;
+
+    #[test]
+    fn gate_field_encode_decode_roundtrip() {
+        let fields = [
+            (
+                "gate.threshold_db",
+                "gate_threshold_db",
+                GateField::ThresholdDb,
+            ),
+            ("gate.range_db", "gate_range_db", GateField::RangeDb),
+            ("gate.ratio", "gate_ratio", GateField::Ratio),
+            ("gate.attack_s", "gate_attack_s", GateField::AttackS),
+            ("gate.hold_s", "gate_hold_s", GateField::HoldS),
+            ("gate.release_s", "gate_release_s", GateField::ReleaseS),
+            ("gate.mode", "gate_mode", GateField::Mode),
+        ];
+        for (dot, snake, field) in fields {
+            assert_eq!(GateField::from_name(dot), Some(field));
+            assert_eq!(GateField::from_name(snake), Some(field));
+            let slot = encode_gate_field(field);
+            assert_eq!(decode_gate_field(slot), Some(field));
+        }
+        assert_eq!(decode_gate_field(GATE_FIELD_SLOT_BASE + 99), None);
+    }
+
+    #[test]
+    fn gate_field_store_updates_params() {
+        let mut params = yeban_dsp::gate::NoiseGateParams::default();
+        GateField::ThresholdDb.store(&mut params, -24.0);
+        GateField::Mode.store(&mut params, 2.0);
+        assert!((params.threshold_db - (-24.0)).abs() < 1e-5);
+        assert_eq!(params.mode, yeban_dsp::gate::GateMode::Ducker);
     }
 }

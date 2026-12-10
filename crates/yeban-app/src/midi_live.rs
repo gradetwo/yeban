@@ -45,7 +45,14 @@ pub enum NoteAction {
         /// 14 位原始值（`data2 << 7 | data1`，0..=16383）。
         value14: u16,
     },
-    /// ⭐ **不是**音符、也不是 CC / 弯音（触后 / 程序改变 / 实时 / 系统）——
+    /// 通道压力 / 触后（`0xDn`，用于 MPE 每通道力度表达）。
+    ChannelPressure {
+        /// MIDI 通道（`0..=15`）。
+        channel: u8,
+        /// 通道压力值（`0..=127`）。
+        pressure: u8,
+    },
+    /// ⭐ **不是**音符、也不是 CC / 弯音 / 通道压力（程序改变 / 实时 / 系统）——
     NotANote,
 }
 
@@ -63,6 +70,10 @@ pub fn note_action(event: MidiEvent) -> NoteAction {
         },
         0xE0 => NoteAction::PitchBend {
             value14: (u16::from(velocity) << 7) | u16::from(pitch),
+        },
+        0xD0 => NoteAction::ChannelPressure {
+            channel: event.status & 0x0F,
+            pressure: pitch,
         },
         _ => NoteAction::NotANote,
     }
@@ -85,6 +96,13 @@ pub fn engine_event_for(event: MidiEvent, track: EntityId) -> Option<EngineEvent
             let wheel = ((value14 & 0x3FFF) >> 7) as u8;
             Some(EngineEvent::PitchBend { track, wheel })
         }
+        NoteAction::ChannelPressure { channel, pressure } => Some(EngineEvent::MpeExpression {
+            track,
+            channel,
+            pitch_bend_semitones: 0.0,
+            pressure: f32::from(pressure) / 127.0,
+            slide: 0.0,
+        }),
         NoteAction::NotANote => None,
     }
 }
@@ -239,6 +257,16 @@ where
                 mapped = mapped.saturating_add(1);
                 report.pitch_bends = report.pitch_bends.saturating_add(1);
             }
+            NoteAction::ChannelPressure { channel, pressure } => {
+                outgoing[mapped] = EngineEvent::MpeExpression {
+                    track,
+                    channel,
+                    pitch_bend_semitones: 0.0,
+                    pressure: f32::from(pressure) / 127.0,
+                    slide: 0.0,
+                };
+                mapped = mapped.saturating_add(1);
+            }
             NoteAction::NotANote => report.ignored = report.ignored.saturating_add(1),
         }
     }
@@ -321,4 +349,35 @@ pub fn process_live_sync_and_learn(
         }
     }
     report
+}
+
+#[cfg(test)]
+mod mpe_live_tests {
+    use super::*;
+
+    #[test]
+    fn channel_pressure_maps_to_mpe_expression() {
+        let ev = MidiEvent {
+            timestamp_us: 1000,
+            status: 0xD2,
+            data1: 96,
+            data2: 0,
+        };
+        assert_eq!(
+            note_action(ev),
+            NoteAction::ChannelPressure {
+                channel: 2,
+                pressure: 96
+            }
+        );
+        let mapped = engine_event_for(ev, yeban_model::EntityId::from_raw(1));
+        assert!(matches!(
+            mapped,
+            Some(yeban_engine::EngineEvent::MpeExpression {
+                channel: 2,
+                pressure,
+                ..
+            }) if (pressure - 96.0 / 127.0).abs() < 1e-4
+        ));
+    }
 }
