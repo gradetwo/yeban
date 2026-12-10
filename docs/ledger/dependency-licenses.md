@@ -3,8 +3,8 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `5855ed37d779764d`
-- 外部依赖包数: **742**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
+- `Cargo.lock` SHA-256（前 16 位）: `fb97963d94314382`
+- 外部依赖包数: **744**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
@@ -19,7 +19,7 @@
 | `MIT/Apache-2.0` | 21 |
 | `Zlib OR Apache-2.0 OR MIT` | 16 |
 | `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0` | 14 |
-| `MPL-2.0` | 10 |
+| `MPL-2.0` | 11 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 9 |
 | `BSD-3-Clause` | 8 |
 | `MIT OR Apache-2.0 OR Zlib` | 7 |
@@ -28,6 +28,7 @@
 | `ISC` | 4 |
 | `Zlib` | 4 |
 | `BSD-2-Clause OR Apache-2.0 OR MIT` | 2 |
+| `BSD-2-Clause OR MIT OR Apache-2.0` | 2 |
 | `BSD-3-Clause OR Apache-2.0` | 2 |
 | `BSD-3-Clause OR MIT OR Apache-2.0` | 2 |
 | `BSL-1.0` | 2 |
@@ -43,7 +44,6 @@
 | `Apache-2.0 OR BSL-1.0` | 1 |
 | `Apache-2.0 OR ISC OR MIT` | 1 |
 | `BSD-2-Clause` | 1 |
-| `BSD-2-Clause OR MIT OR Apache-2.0` | 1 |
 | `CC0-1.0 OR Apache-2.0` | 1 |
 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | 1 |
 | `CDLA-Permissive-2.0` | 1 |
@@ -102,6 +102,7 @@
 | `atspi-common` | `0.13.0` | `Apache-2.0 OR MIT` | 传递 | — |
 | `atspi-proxies` | `0.13.0` | `Apache-2.0 OR MIT` | 传递 | — |
 | `audio-codec-algorithms` | `0.8.1` | `0BSD OR Apache-2.0` | 传递 | — |
+| `audio_thread_priority` | `0.35.1` | `MPL-2.0` | 传递 | — |
 | `audioadapter` | `5.0.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `audioadapter-buffers` | `5.2.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `audioadapter-sample` | `5.2.0` | `MIT OR Apache-2.0` | 传递 | — |
@@ -372,6 +373,7 @@
 | `lyon_extra` | `1.1.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `lyon_geom` | `1.0.19` | `MIT OR Apache-2.0` | 传递 | — |
 | `lyon_path` | `1.0.19` | `MIT OR Apache-2.0` | 传递 | — |
+| `mach2` | `0.4.3` | `BSD-2-Clause OR MIT OR Apache-2.0` | 传递 | — |
 | `mach2` | `0.6.0` | `BSD-2-Clause OR MIT OR Apache-2.0` | 传递 | — |
 | `memchr` | `2.8.3` | `Unlicense OR MIT` | 传递 | — |
 | `memmap2` | `0.9.11` | `MIT OR Apache-2.0` | 传递 | — |
