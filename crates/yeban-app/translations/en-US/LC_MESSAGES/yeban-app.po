@@ -4683,3 +4683,24 @@ msgstr "[Timbre] Initiating track not found; the SFZ will load without binding"
 
 msgid "（底层错误已截断）"
 msgstr "(underlying error truncated)"
+
+msgid "展开泳道"
+msgstr "Expand lane"
+
+msgid "折叠泳道"
+msgstr "Collapse lane"
+
+msgid "展开此泳道"
+msgstr "Expand this lane"
+
+msgid "折叠此泳道"
+msgstr "Collapse this lane"
+
+msgid "+ 新建文件夹轨（收纳当前轨）"
+msgstr "+ New folder track (contains current track)"
+
+msgid "移入上方文件夹轨"
+msgstr "Move into folder track above"
+
+msgid "移出当前文件夹"
+msgstr "Move out of current folder"

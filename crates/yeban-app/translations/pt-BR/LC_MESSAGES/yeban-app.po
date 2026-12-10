@@ -4683,3 +4683,24 @@ msgstr "[Timbre] Faixa iniciadora não encontrada; o SFZ será carregado sem vin
 
 msgid "（底层错误已截断）"
 msgstr "(erro subjacente truncado)"
+
+msgid "展开泳道"
+msgstr "Expandir lane"
+
+msgid "折叠泳道"
+msgstr "Recolher lane"
+
+msgid "展开此泳道"
+msgstr "Expandir esta lane"
+
+msgid "折叠此泳道"
+msgstr "Recolher esta lane"
+
+msgid "+ 新建文件夹轨（收纳当前轨）"
+msgstr "+ Nova pista de pasta (contém a pista atual)"
+
+msgid "移入上方文件夹轨"
+msgstr "Mover para a pista de pasta acima"
+
+msgid "移出当前文件夹"
+msgstr "Mover para fora da pasta atual"

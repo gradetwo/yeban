@@ -233,3 +233,38 @@ macro_rules! etr {
         eprintln!("{}", $crate::trf!($id $(, $arg)*))
     };
 }
+
+#[cfg(test)]
+mod arrangement_folder_lane_catalog_tests {
+    /// T-FIX-2016195：7 条泳道/文件夹轨文案必须在 8 份词表各恰好 1 条。
+    #[test]
+    fn seven_lane_and_folder_terms_exist_once_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 7] = [
+            "展开泳道",
+            "折叠泳道",
+            "展开此泳道",
+            "折叠此泳道",
+            "+ 新建文件夹轨（收纳当前轨）",
+            "移入上方文件夹轨",
+            "移出当前文件夹",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 的 {msgid} 必须恰好 1 条"
+                );
+            }
+        }
+    }
+}

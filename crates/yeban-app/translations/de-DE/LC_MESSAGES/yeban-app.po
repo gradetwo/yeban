@@ -4683,3 +4683,24 @@ msgstr "[Klangfarbe] Auslösende Spur nicht gefunden; das SFZ wird ohne Bindung 
 
 msgid "（底层错误已截断）"
 msgstr "(zugrundeliegender Fehler gekürzt)"
+
+msgid "展开泳道"
+msgstr "Automationsspur aufklappen"
+
+msgid "折叠泳道"
+msgstr "Automationsspur zuklappen"
+
+msgid "展开此泳道"
+msgstr "Diese Spur aufklappen"
+
+msgid "折叠此泳道"
+msgstr "Diese Spur zuklappen"
+
+msgid "+ 新建文件夹轨（收纳当前轨）"
+msgstr "+ Neuer Ordner-Track (aktuellen Track enthalten)"
+
+msgid "移入上方文件夹轨"
+msgstr "In den Ordner-Track darüber verschieben"
+
+msgid "移出当前文件夹"
+msgstr "Aus dem aktuellen Ordner verschieben"

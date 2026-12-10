@@ -4683,3 +4683,24 @@ msgstr "[Timbre] Piste initiatrice introuvable ; le SFZ sera chargé sans liaiso
 
 msgid "（底层错误已截断）"
 msgstr "(erreur sous-jacente tronquée)"
+
+msgid "展开泳道"
+msgstr "Déplier la piste"
+
+msgid "折叠泳道"
+msgstr "Replier la piste"
+
+msgid "展开此泳道"
+msgstr "Déplier cette piste"
+
+msgid "折叠此泳道"
+msgstr "Replier cette piste"
+
+msgid "+ 新建文件夹轨（收纳当前轨）"
+msgstr "+ Nouvelle piste dossier (contient la piste actuelle)"
+
+msgid "移入上方文件夹轨"
+msgstr "Déplacer vers la piste dossier au-dessus"
+
+msgid "移出当前文件夹"
+msgstr "Retirer du dossier actuel"

@@ -4683,3 +4683,24 @@ msgstr "[Timbre] No se encontró la pista iniciadora; el SFZ se cargará sin vin
 
 msgid "（底层错误已截断）"
 msgstr "(error subyacente truncado)"
+
+msgid "展开泳道"
+msgstr "Desplegar carril"
+
+msgid "折叠泳道"
+msgstr "Plegar carril"
+
+msgid "展开此泳道"
+msgstr "Desplegar este carril"
+
+msgid "折叠此泳道"
+msgstr "Plegar este carril"
+
+msgid "+ 新建文件夹轨（收纳当前轨）"
+msgstr "+ Nueva pista de carpeta (contiene la pista actual)"
+
+msgid "移入上方文件夹轨"
+msgstr "Mover a la pista de carpeta superior"
+
+msgid "移出当前文件夹"
+msgstr "Sacar de la carpeta actual"

@@ -4683,3 +4683,24 @@ msgstr "[음색] 시작 트랙을 찾을 수 없습니다. SFZ는 바인딩 없�
 
 msgid "（底层错误已截断）"
 msgstr "(근본 오류가 잘렸습니다)"
+
+msgid "展开泳道"
+msgstr "레인 펼치기"
+
+msgid "折叠泳道"
+msgstr "레인 접기"
+
+msgid "展开此泳道"
+msgstr "이 레인 펼치기"
+
+msgid "折叠此泳道"
+msgstr "이 레인 접기"
+
+msgid "+ 新建文件夹轨（收纳当前轨）"
+msgstr "+ 새 폴더 트랙(현재 트랙 포함)"
+
+msgid "移入上方文件夹轨"
+msgstr "위 폴더 트랙으로 이동"
+
+msgid "移出当前文件夹"
+msgstr "현재 폴더에서 빼기"
