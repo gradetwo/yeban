@@ -1581,6 +1581,7 @@ export component MainWindow inherits Window {
     callback track-reorder-step(int, int);
     callback track-select(int);
     callback undo-node-selected(int);
+    callback undo-switch-branch(string);
     callback undo-step();
     callback zoom-h-slider(float);
     callback zoom-h-step(bool);
@@ -3724,6 +3725,7 @@ export component MainWindow inherits Window {
             undo-step => { root.undo-step(); }
             redo-step => { root.redo-step(); }
             node-selected(i) => { root.undo-node-selected(i); }
+            switch-branch(b) => { root.undo-switch-branch(b); }
         }
 
         humanize-dialog := HumanizeDialog {

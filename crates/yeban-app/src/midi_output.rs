@@ -64,6 +64,8 @@ pub mod enabled {
         connect_gen: u64,
         pending_connect: Option<(u64, String, bool, PendingOutOpenRx)>,
         poll_timer: slint::Timer,
+        clock_master: yeban_midi_io::output::MidiClockMaster,
+        last_clock_tick: Option<std::time::Instant>,
     }
 
     fn drop_midi_output_async(session: Option<MidiOutputSession>) {
@@ -87,6 +89,27 @@ pub mod enabled {
                 connect_gen: 0,
                 pending_connect: None,
                 poll_timer: slint::Timer::default(),
+                clock_master: yeban_midi_io::output::MidiClockMaster::new(),
+                last_clock_tick: None,
+            }
+        }
+
+        /// 在主循环心跳里按播放态与 BPM 推送 24-PPQN 硬件 MIDI 时钟。
+        pub fn tick_clock(&mut self, playing: bool, bpm: f64) {
+            let now = std::time::Instant::now();
+            let elapsed_us = self.last_clock_tick.replace(now).map_or(0, |prev| {
+                now.saturating_duration_since(prev).as_micros() as u64
+            });
+            let Some(session) = self.active.as_mut() else {
+                return;
+            };
+            if playing {
+                if !self.clock_master.is_running() {
+                    let _ = self.clock_master.start(session);
+                }
+                let _ = self.clock_master.advance_us(elapsed_us, bpm, session);
+            } else if self.clock_master.is_running() {
+                let _ = self.clock_master.stop(session);
             }
         }
 
@@ -407,6 +430,11 @@ pub mod enabled {
 
     /// ⭐ 空状态（⭐ 特性关着时没有会话可持）。
     pub struct MidiOutputSettings;
+
+    impl MidiOutputSettings {
+        /// 特性未启用时的空时钟推进。
+        pub fn tick_clock(&mut self, _playing: bool, _bpm: f64) {}
+    }
 
     fn wire_close(ui: &MainWindow) {
         let weak = ui.as_weak();

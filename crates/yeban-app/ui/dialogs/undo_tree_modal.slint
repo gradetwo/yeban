@@ -17,6 +17,7 @@ export component UndoTreeModal inherits Rectangle {
     callback undo-step();
     callback redo-step();
     callback node-selected(int);
+    callback switch-branch(string);
 
     public function focus-trap() {
         undo-tree-trap.focus();

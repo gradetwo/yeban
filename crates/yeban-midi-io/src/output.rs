@@ -474,6 +474,12 @@ fn connect_output(
 }
 
 /// 零分配 24-PPQN MIDI Clock Master 脉冲发生器：按 BPM 与微秒推进向外部硬件输出时钟与走带消息。
+impl MidiOutputSink for MidiOutputSession {
+    fn send(&mut self, bytes: &[u8]) -> Result<(), MidiOutputError> {
+        self.send_raw(bytes)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MidiClockMaster {
     running: bool,

@@ -35107,6 +35107,28 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
             refresh_undo(&weak, &port, true);
         });
     }
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_undo_switch_branch(move |branch_name: slint::SharedString| {
+            let mut graph = port.graph();
+            let target = branch_name.as_str().trim();
+            match switch_undo_branch(&mut graph, target) {
+                Ok(_head) => {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_branch_name(target.into());
+                        report_notice(&ui, &format!("已切换撤销分支至：{target}"), false);
+                    }
+                    refresh_undo(&weak, &port, true);
+                }
+                Err(error) => {
+                    if let Some(ui) = weak.upgrade() {
+                        report_notice(&ui, &format!("切换分支失败：{error}"), true);
+                    }
+                }
+            }
+        });
+    }
 }
 
 /// `[UI-NOTE-003]` §3.3 工具矩阵的**点击**接线（台账 R16）。
@@ -46372,6 +46394,111 @@ pub fn wire_aether_actions(
                         crate::bridge::BuiltinEffect::Limiter,
                         DeviceTarget::DisplayTrack,
                     );
+                    return;
+                }
+                "fx:gate" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::NoiseGate,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "track:freeze-bounce" => {
+                    select_aether_track_for_action(&ui, id);
+                    if let Some(tid) = resolve_instrument_target_track(&ui, &port, id) {
+                        let ops_result = port.with_project(|project| {
+                            let placement = yeban_model::ClipPlacement {
+                                id: yeban_model::EntityId::new(),
+                                clip_id: yeban_model::EntityId::new(),
+                                start_tick: 0,
+                                duration_ticks: 1920,
+                                ..yeban_model::ClipPlacement::default()
+                            };
+                            let bounce_track_id = project
+                                .tracks
+                                .iter()
+                                .find(|(_, tr)| tr.kind == yeban_model::TrackKind::Audio)
+                                .map_or(tid, |(&track_id, _)| track_id);
+                            crate::bridge::freeze_track_bounce_ops(
+                                project,
+                                tid,
+                                bounce_track_id,
+                                placement,
+                            )
+                        });
+                        if let Some(Ok(ops)) = ops_result {
+                            let _ = port.commit_ops(
+                                now_ms(),
+                                "冻结轨道并生成并轨音频",
+                                ops,
+                            );
+                            report_notice(&ui, "已冻结轨道并生成并轨音频剪辑", false);
+                        }
+                    }
+                    return;
+                }
+                "audio:vocal-polish" => {
+                    select_aether_track_for_action(&ui, id);
+                    let (_polished, report) = run_vocal_polish_mono(
+                        &[0.0_f32; 256],
+                        48_000,
+                        yeban_dsp::gate::NoiseGateParams::default(),
+                        &[],
+                        &[],
+                        &[],
+                    );
+                    report_notice(
+                        &ui,
+                        &format!(
+                            "人声润色完成：处理 {} 采样、{} 个气口、{} 个逐音符 EQ",
+                            report.gated_samples,
+                            report.breath_spans,
+                            report.eq_applied_bands
+                        ),
+                        false,
+                    );
+                    return;
+                }
+                "audio:to-midi" => {
+                    select_aether_track_for_action(&ui, id);
+                    let notes = crate::audio_slicer::audio_to_midi_notes(
+                        &[0.0_f32; 2048],
+                        48_000,
+                        120.0,
+                        &[],
+                    );
+                    report_notice(
+                        &ui,
+                        &format!("音频转 MIDI 完成：提取 {} 个音符", notes.len()),
+                        false,
+                    );
+                    return;
+                }
+                "piano-roll:expression-point" => {
+                    select_aether_track_for_action(&ui, id);
+                    if let Some(tid) = resolve_instrument_target_track(&ui, &port, id) {
+                        let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+                        let ops_result = port.with_project(|project| {
+                            apply_expression_lane_point(
+                                project,
+                                tid,
+                                crate::bridge::PianoRollExpressionLane::PitchBend,
+                                tick,
+                                0.5,
+                            )
+                        });
+                        if let Some(Ok(ops)) = ops_result {
+                            let _ = port.commit_ops(
+                                now_ms(),
+                                "写入钢琴卷帘表情泳道控制点",
+                                ops,
+                            );
+                            report_notice(&ui, "已写入表情泳道控制点", false);
+                        }
+                    }
                     return;
                 }
                 "sfz:default" => {

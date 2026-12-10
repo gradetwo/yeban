@@ -1026,8 +1026,80 @@ const NOISE: EffectGroup = EffectGroup {
     ],
 };
 
+/// 噪声门 / 扩展器 / 闪避器（支持交叉轨侧链输入）。
+const GATE: EffectGroup = EffectGroup {
+    id: "gate",
+    title: "噪声门",
+    summary: "实时噪声门/扩展器/闪避器，支持交叉轨侧链键入（threshold/range/ratio/attack/hold/release/mode）。",
+    params: &[
+        EffectParam {
+            name: "gate_threshold_db",
+            aliases: &["gate.threshold_db"],
+            unit: "dB",
+            min: -80.0,
+            max: 0.0,
+            default: -40.0,
+            doc: "开门阈值（dBFS）：低于此电平开始按比率衰减",
+        },
+        EffectParam {
+            name: "gate_range_db",
+            aliases: &["gate.range_db"],
+            unit: "dB",
+            min: -96.0,
+            max: 0.0,
+            default: -60.0,
+            doc: "最大衰减下限（dB）：关门时的最深增益衰减量",
+        },
+        EffectParam {
+            name: "gate_ratio",
+            aliases: &["gate.ratio"],
+            unit: ":1",
+            min: 1.0,
+            max: 20.0,
+            default: 10.0,
+            doc: "关门/扩展斜率比率（1 = 不衰减，20 = 硬门限）",
+        },
+        EffectParam {
+            name: "gate_attack_s",
+            aliases: &["gate.attack_s"],
+            unit: "s",
+            min: 0.0005,
+            max: 0.25,
+            default: 0.002,
+            doc: "起振开门时间（秒）",
+        },
+        EffectParam {
+            name: "gate_hold_s",
+            aliases: &["gate.hold_s"],
+            unit: "s",
+            min: 0.0,
+            max: 1.0,
+            default: 0.05,
+            doc: "保持开门时间（秒）",
+        },
+        EffectParam {
+            name: "gate_release_s",
+            aliases: &["gate.release_s"],
+            unit: "s",
+            min: 0.005,
+            max: 2.0,
+            default: 0.12,
+            doc: "释放关门时间（秒）",
+        },
+        EffectParam {
+            name: "gate_mode",
+            aliases: &["gate.mode"],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 0.0,
+            doc: "工作模式（0 = Gate 噪声门，1 = Expander 扩展器，2 = Ducker 闪避器）",
+        },
+    ],
+};
+
 /// 全部**引擎真正认**的效果器参数，按器件分组（顺序稳定，schema 与读回共用）。
-pub const EFFECT_GROUPS: [EffectGroup; 15] = [
+pub const EFFECT_GROUPS: [EffectGroup; 16] = [
     CHANNEL_STRIP,
     EQ,
     FILTER,
@@ -1043,6 +1115,7 @@ pub const EFFECT_GROUPS: [EffectGroup; 15] = [
     TRANSIENT,
     CRUSHER,
     NOISE,
+    GATE,
 ];
 
 /// 按名字（大小写不敏感）查一个参数的归属。

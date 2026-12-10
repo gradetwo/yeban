@@ -30,8 +30,8 @@ use crate::mixer::{BusLimiter, MonitorControls, PanLaw, apply_monitor, apply_mon
 use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, ParamTable, SEND_GAIN_SLOT, SEND_SLOTS,
     STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_clipper_field,
-    decode_conv_field, decode_delay_field, decode_midi_cc, decode_mod_field, decode_reverb_field,
-    decode_sample_delay_field, decode_strip_field, decode_tape_field,
+    decode_conv_field, decode_delay_field, decode_gate_field, decode_midi_cc, decode_mod_field,
+    decode_reverb_field, decode_sample_delay_field, decode_strip_field, decode_tape_field,
 };
 use crate::record::RecordReceiver;
 use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS, TransportCommand};
@@ -4948,6 +4948,18 @@ impl EngineRuntime {
                                 let mut p = clipper_pool[idx].params();
                                 field.store(&mut p, value);
                                 clipper_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_gate_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_gates[..*armed_gate_slots], target.entity)
+                        {
+                            if armed_gates[idx].1 {
+                                let mut p = *gate_pool[idx].params();
+                                field.store(&mut p, value);
+                                gate_pool[idx].set_params(p);
                             }
                         }
                     }

@@ -637,7 +637,12 @@ fn run_gui(
     let midi_input_settings = yeban_app::midi_settings::wire(&ui);
     #[cfg(not(feature = "midi-input"))]
     yeban_app::midi_settings::wire(&ui);
-    yeban_app::midi_output::wire(&ui);
+    let midi_output_settings = yeban_app::midi_output::wire(&ui);
+    let asset_hot_reload = Rc::new(RefCell::new(
+        yeban_app::import_audio::AssetHotReloadWatcher::new(
+            std::env::current_dir().unwrap_or_default(),
+        ),
+    ));
     let view_cell: Rc<RefCell<ViewState>> = Rc::new(RefCell::new(view.clone()));
     #[cfg(feature = "in-process-mcp")]
     let song_overview_slot: Rc<
@@ -648,6 +653,8 @@ fn run_gui(
         let port = Rc::clone(&undo_port);
         let ui_tick = slint::ComponentHandle::clone_strong(&ui);
         let view_tick = Rc::clone(&view_cell);
+        let midi_out_tick = Rc::clone(&midi_output_settings);
+        let asset_reload_tick = Rc::clone(&asset_hot_reload);
         #[cfg(feature = "in-process-mcp")]
         let song_overview_tick = Rc::clone(&song_overview_slot);
         let warned = Rc::clone(&meter_mismatch_warned);
@@ -725,6 +732,15 @@ fn run_gui(
                     last_heavy_at.set(std::time::Instant::now());
                 }
                 host::pump_waveform_analysis_budgeted(&ui_tick, &port, tick_started);
+                midi_out_tick
+                    .borrow_mut()
+                    .tick_clock(ui_tick.get_playing(), f64::from(ui_tick.get_bpm_val().max(20)));
+                if let Some(prompt) =
+                    host::poll_audio_asset_hot_reload(&mut asset_reload_tick.borrow_mut())
+                {
+                    let msg = format!("外部音频资产已更新（{} 项变更）", prompt.changes.len());
+                    ui_tick.set_module_status(msg.into());
+                }
                 let display = port.display();
                 let mark = EditMark::from_display(&display);
                 host::apply_branch_name(&ui_tick, &display);

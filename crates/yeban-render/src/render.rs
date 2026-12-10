@@ -140,7 +140,9 @@ pub trait AudioSource: Send + Sync {
 
     /// ⭐ 第五份报告 B-1：把播放头定位到绝对帧 `frame`（区间渲染的入口）。
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
-        let _ = frame;
+        if frame == 0 {
+            return Ok(());
+        }
         Err("该音源未实现定位（seek_to），不能从非 0 帧起渲染".to_owned())
     }
 
