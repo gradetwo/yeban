@@ -47,7 +47,7 @@ minipage</figcaption></figure>
 minipage</figcaption></figure>
 <h2>和弦标记：从字母到罗马数字</h2>
 <p>流行/爵士谱用字母和弦标记：根音字母 + 性质后缀。常用写法：</p>
-<ul><li><code>C</code> 大三和弦；<code>Cm</code> 小三和弦；<code>Cdim</code> 减三；<code>Caug</code> 增三。</li><li><code>C7</code> 属七；<code>Cmaj7</code> 大七；<code>Cm7</code> 小七；<code>Cm7♭5</code> 半减七；<code>Cdim7</code> 减七。</li><li>斜杠后的字母是低音，如 <code>C/E</code>、<code>C/G</code>；它不改变和弦性质，只改变转位。</li><li>扩展音 9、11、13 写在性质后，如 <code>Cm9</code>、<code>Fm11</code>；它们是在七和弦上继续叠音，具体听感取决于排列与语境。</li></ul>
+<ul><li><code>C</code> 大三和弦；<code>Cm</code> 小三和弦；<code>Cdim</code> 减三；<code>Caug</code> 增三。</li><li><code>C7</code> 属七；<code>Cmaj7</code> 大七；<code>Cm7</code> 小七；<code>Cm7♭5</code> 半减七；<code>Cdim7</code> 减七。</li><li>斜杠后的字母是低音，如 <code>C/E</code>、<code>C/G</code>；它不改变和弦性质，只改变转位。这只是记谱概念，试听不支持斜杠低音。</li><li>扩展音 9、11、13 写在性质后，如 <code>Cm9</code>、<code>Fm11</code>；它们是在七和弦上继续叠音，具体听感取决于排列与语境。13 和弦按惯例省略 11 音：C13 发声为 C E G B♭ D A。</li></ul>
 <p>功能分析用罗马数字：大调里 I、ii、iii、IV、V、vi、vii°；小调分两套：</p>
 <table><thead><tr><th>自然小调</th><th>i、ii°、III、iv、v、VI、VII（VII 为♭ VII，C 小调为 B♭）</th></tr></thead><tbody><tr><td>和声小调</td><td>i、ii°、III+、iv、V、VI、vii°（V 为大三和弦，vii° 为减三和弦）</td></tr></tbody></table>
 <p>以 C 大调为例：I = C，ii = Dm，iii = Em，IV = F，V = G，vi = Am，vii° = Bdim。罗马数字让你一眼看出“这是主、属还是下属”，比死记和弦名更有用。</p>
@@ -59,7 +59,7 @@ minipage</figcaption></figure>
 <h2>在夜半里怎么做</h2>
 <ol><li>在视图菜单里选“显示 / 隐藏和弦轨”（或点轨道头上方的“和弦展开”开关），编曲区会出现一条全局和弦轨。</li><li>和弦轨是演示用的固定五块：<code>Cm9</code>（i9）、<code>AbMaj7</code>（VI7）、<code>Fm11</code>（iv11）、<code>G7♯9</code>（V7♯9）、<code>Cm11</code>（i11）。点任意一块会向引擎发 NoteOn/Off 试听，不是播放整个工程。</li><li>要写自己的和弦，打开钢琴卷帘（<code>P</code>/<code>F7</code>），在同一个拍点把根音、三音、五音放在相邻行距对应的行上。以 C 大三和弦为例：C4 行、E4 行（+4）、G4 行（+7）；小三和弦把 E4 换成 E♭4（+3）。</li><li>写第一转位：把最低的 C4 用 <code>Shift+↑</code> 升高一个八度到 C5，音符变成 E4–G4–C5；听低音从 C 变成 E。第二转位同理，把 E4 再升八度，得到 G4–C5–E5。</li><li>用 <code>Space</code> 播放，先只听低音，再听三音/五音；要对比原位与转位，复制同一小节，只改最低音，其他音保持不动。</li><li>写进行时按小节分块：第 1 小节 C，第 2 小节 G，第 3 小节 Am，第 4 小节 F；每块先用原位，再试把 F 改成 F/A 或 C/E，听低音线是否更顺。</li></ol>
 <figure class="manual-fig"><img src="figures/piano-roll-c-major-triad.png" alt="三条同时长音（C 大三和弦的声位）" loading="lazy"><figcaption>三条同时长音（C 大三和弦的声位）</figcaption></figure>
-<p><strong>范围说明：</strong>“没有和弦识别、和弦轨编辑或按和弦名自动铺音”只适用于夜半 GUI：GUI 里没有和弦识别，也没有按和弦名拼和弦的动作；和弦轨的五块仍是固定演示数据，试听走引擎 NoteOn/Off。试听解析仍会解析完整符号（含扩展音 9/11/13、变化音 ♯9、6/9 与 sus），试听发出标签的全部音级；不要把标签当成完整和弦数据。MCP 侧则提供和弦能力：<code>yeban_propose_section</code> 在 <code>materialSource:&quot;project&quot;</code> 路径会用 <code>Chord::from_voicing</code> 从材料片段的 3–5 个音类反查和弦（锚点 <code>crates/yeban-mcp/src/domain/section_build.rs:1893</code>，工具注册 <code>crates/yeban-mcp/src/tools.rs:990</code>），并可按 progression 生成和弦走向；<code>yeban_edit_notes</code> 的 <code>addChord</code> 可一次写入同一起点的和弦音（锚点 <code>crates/yeban-mcp/src/domain/notes.rs</code> <code>ADD_CHORD_KIND</code>）。</p>
+<p><strong>范围说明：</strong>“没有和弦识别、和弦轨编辑或按和弦名自动铺音”只适用于夜半 GUI：GUI 里没有和弦识别，也没有按和弦名拼和弦的动作；和弦轨的五块仍是固定演示数据，试听走引擎 NoteOn/Off。试听解析仍会解析完整符号（含扩展音 9/11/13、变化音 ♯9、6/9 与 sus），试听发出标签的全部音级；不要把标签当成完整和弦数据。MCP 侧则提供和弦能力：<code>yeban_propose_section</code> 在 <code>materialSource:&quot;project&quot;</code> 路径会用 <code>Chord::from_voicing</code> 从材料片段的 3–5 个音类反查和弦（锚点 <code>crates/yeban-mcp/src/domain/section_build.rs:1893</code>，工具注册 <code>crates/yeban-mcp/src/tools.rs:997</code>），并可按 progression 生成和弦走向；<code>yeban_edit_notes</code> 的 <code>addChord</code> 可一次写入同一起点的和弦音（锚点 <code>crates/yeban-mcp/src/domain/notes.rs</code> <code>ADD_CHORD_KIND</code>）。若无可用 MIDI 轨，首次试听会先建一条 MIDI 轨并装上乐器。</p>
 <h2>名曲里的和弦明暗</h2>
 <ul><li><strong>Radiohead《Creep》</strong>（G 大调）：在 G–B–C 之后突然换成同主音借用的小四级 <strong>Cm</strong>，三音下降一个半音，情绪在半秒内从期盼跌入自卑与脆弱。</li><li><strong>The Beatles《Let It Be》</strong>（C 大调）：C、G、Am、F 四个基础三和弦轮换，大小三和弦的明暗交替已经足够托起整首副歌的温暖与释然。</li><li><strong>周杰伦《晴天》</strong>（G 大调）：Em–C–G–D 从小三和弦起步再走向大三和弦，先把淡淡遗憾铺在前面，再让阳光慢慢透进来。</li></ul>
 <h2>练习</h2>
@@ -68,7 +68,8 @@ minipage</figcaption></figure>
  <em>答案：</em>A C E；第一转位是 C E A，低音 C，标记 Am/C。</li><li>C7 与 Cmaj7 相差几个半音？差在哪个音？<br>
  <em>答案：</em>相差 1 个半音；C7 的七音是 B♭（10），Cmaj7 的七音是 B（11）。</li><li>在 C 大调写出 ii–V–I 的三个和弦与罗马数字；V 到 I 时哪个音最容易保留？<br>
  <em>答案：</em>Dm–G–C；ii–V–I；G 的根音 G 同时是 C 的五音，可以保留；G 的三音 B 到 C 的根音 C 只差半音，G 的五音 D 到 C 的三音 E 差一个全音。</li><li>在夜半里叠出 C/E（E4–G4–C5），再与 C 原位（C4–E4–G4）对比；听到的低音变化是什么？<br>
- <em>提示：</em>先确认 C4 行、E4 行、G4 行；把 C4 用 <code>Shift+↑</code> 移到 C5，最低音变成 E4；低音从 C 变成 E，和弦音集仍是 C、E、G。</li></ol></aside>
+ <em>提示：</em>先确认 C4 行、E4 行、G4 行；把 C4 用 <code>Shift+↑</code> 移到 C5，最低音变成 E4；低音从 C 变成 E，和弦音集仍是 C、E、G。<br>
+ <em>答案：</em>低音从 C 变成 E；和弦音集仍是 C、E、G。</li></ol></aside>
 <h2>帮助主题映射</h2>
 <p>3pt</p>
 <table><thead><tr><th>本章小节</th><th>帮助锚点</th><th>备注</th></tr></thead><tbody><tr><td>和弦与根音</td><td><code>music-theory-chord-root</code></td><td>概念</td></tr><tr><td>四种三和弦</td><td><code>music-theory-triads</code></td><td>表 5-1</td></tr><tr><td>七和弦</td><td><code>music-theory-sevenths</code></td><td>表 5-2</td></tr><tr><td>转位与低音</td><td><code>music-theory-chord-inversion</code></td><td>图 5-2</td></tr><tr><td>和弦标记</td><td><code>music-theory-chord-symbols</code></td><td>记号</td></tr><tr><td>常用进行</td><td><code>music-theory-progressions</code></td><td>功能</td></tr><tr><td>声部连接与低频</td><td><code>music-theory-voice-leading-chords</code></td><td>编配</td></tr><tr><td>在夜半里怎么做</td><td><code>music-theory-piano-roll-chords</code></td><td>操作</td></tr><tr><td>练习</td><td><code>music-theory-ch5-practice</code></td><td>答案在章末</td></tr></tbody></table>
