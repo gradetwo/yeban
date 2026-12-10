@@ -410,19 +410,23 @@ impl UndoPort {
     /// 避免 UI 线程在包含大音频素材时因数十至数百 MB `memcpy` 出现卡顿。
     #[must_use]
     pub fn assets_for_save_shared(&self) -> Vec<(AssetHash, Arc<Vec<u8>>)> {
-        let project = some_or_return!(self.try_project(), Vec::new());
-        let mut referenced: std::collections::BTreeSet<AssetHash> =
-            project.assets.keys().cloned().collect();
-        for entry in project.clip_pool.values() {
-            if let yeban_model::project::ClipContent::Audio { asset, .. } = &entry.content {
-                referenced.insert(asset.clone());
+        let Some(referenced) = self.with_project(|project| {
+            let mut referenced: std::collections::BTreeSet<AssetHash> =
+                project.assets.keys().cloned().collect();
+            for entry in project.clip_pool.values() {
+                if let yeban_model::project::ClipContent::Audio { asset, .. } = &entry.content {
+                    referenced.insert(asset.clone());
+                }
             }
-        }
-        for hash in project.embedded_samples.values() {
-            if let Ok(parsed) = AssetHash::parse(hash.clone()) {
-                referenced.insert(parsed);
+            for hash in project.embedded_samples.values() {
+                if let Ok(parsed) = AssetHash::parse(hash.clone()) {
+                    referenced.insert(parsed);
+                }
             }
-        }
+            referenced
+        }) else {
+            return Vec::new();
+        };
         self.assets
             .borrow()
             .iter()

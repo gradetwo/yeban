@@ -141,6 +141,34 @@ impl ExternalEffect for Vst3LiveEffect {
     }
 }
 
+/// 扫描工程里**全部**非旁通的 `.vst3` 效果器（按轨、按设备顺序，供多槽位实时宿主使用）。
+#[must_use]
+pub fn all_vst3_effects(
+    project: &YebanProjectV1,
+) -> Vec<(yeban_model::EntityId, String, Option<String>, Vec<u8>)> {
+    let mut out = Vec::new();
+    for (track_id, track) in &project.tracks {
+        for device in &track.devices {
+            if device.bypassed || !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
+                continue;
+            }
+            let Some(binding) = &device.plugin else {
+                continue;
+            };
+            if !binding.path.to_ascii_lowercase().ends_with(".vst3") {
+                continue;
+            }
+            out.push((
+                *track_id,
+                binding.path.clone(),
+                binding.class.clone(),
+                binding.state.clone(),
+            ));
+        }
+    }
+    out
+}
+
 /// 工程里**首台**非旁通的 `.vst3` 效果器（按轨、按设备顺序）。
 #[must_use]
 pub fn first_vst3_effect(

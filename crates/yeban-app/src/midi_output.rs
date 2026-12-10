@@ -52,20 +52,93 @@ pub mod enabled {
     type PendingOutEnumRx = std::sync::mpsc::Receiver<Result<Vec<String>, String>>;
     type PendingOutOpenRx = std::sync::mpsc::Receiver<Result<MidiOutputSession, String>>;
 
+    /// 独立高精度 24-PPQN MIDI 时钟工作线程句柄（1 ms 粒度，脱离 16 ms UI 定时器抖动）。
+    struct ActiveClockOutput {
+        port_name: String,
+        playing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        bpm_bits: std::sync::Arc<std::sync::atomic::AtomicU64>,
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl ActiveClockOutput {
+        fn spawn(mut session: MidiOutputSession) -> Self {
+            let port_name = session.port_name().to_owned();
+            let playing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let bpm_bits =
+                std::sync::Arc::new(std::sync::atomic::AtomicU64::new(120.0_f64.to_bits()));
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let p_bg = std::sync::Arc::clone(&playing);
+            let b_bg = std::sync::Arc::clone(&bpm_bits);
+            let s_bg = std::sync::Arc::clone(&stop);
+            let _ = std::thread::Builder::new()
+                .name("yeban-midi-clock".to_owned())
+                .spawn(move || {
+                    let mut master = yeban_midi_io::output::MidiClockMaster::new();
+                    let mut last = std::time::Instant::now();
+                    while !s_bg.load(std::sync::atomic::Ordering::Relaxed) {
+                        let now = std::time::Instant::now();
+                        let elapsed_us = now.saturating_duration_since(last).as_micros() as u64;
+                        last = now;
+                        let is_playing = p_bg.load(std::sync::atomic::Ordering::Relaxed);
+                        let bpm = f64::from_bits(b_bg.load(std::sync::atomic::Ordering::Relaxed));
+                        if is_playing {
+                            if !master.is_running() {
+                                let _ = master.start(&mut session);
+                            }
+                            let _ = master.advance_us(elapsed_us, bpm, &mut session);
+                        } else if master.is_running() {
+                            let _ = master.stop(&mut session);
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    if master.is_running() {
+                        let _ = master.stop(&mut session);
+                    }
+                    drop(session);
+                });
+            Self {
+                port_name,
+                playing,
+                bpm_bits,
+                stop,
+            }
+        }
+
+        fn port_name(&self) -> &str {
+            &self.port_name
+        }
+
+        fn update(&self, playing: bool, bpm: f64) {
+            let safe_bpm = if bpm.is_finite() && bpm >= 20.0 {
+                bpm
+            } else {
+                120.0
+            };
+            self.bpm_bits
+                .store(safe_bpm.to_bits(), std::sync::atomic::Ordering::Relaxed);
+            self.playing
+                .store(playing, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    impl Drop for ActiveClockOutput {
+        fn drop(&mut self) {
+            self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     /// ⭐ 持有输出会话的状态（⭐ 会话在 `active` 里**一直开着**，直到停用）。
     pub struct MidiOutputSettings {
         backend: Ports,
         save: SavePortFn,
         ports: Vec<String>,
-        active: Option<MidiOutputSession>,
+        active: Option<ActiveClockOutput>,
         system_async: bool,
         refresh_gen: u64,
         pending_refresh: Option<(u64, PendingOutEnumRx)>,
         connect_gen: u64,
         pending_connect: Option<(u64, String, bool, PendingOutOpenRx)>,
         poll_timer: slint::Timer,
-        clock_master: yeban_midi_io::output::MidiClockMaster,
-        last_clock_tick: Option<std::time::Instant>,
     }
 
     fn drop_midi_output_async(session: Option<MidiOutputSession>) {
@@ -89,27 +162,13 @@ pub mod enabled {
                 connect_gen: 0,
                 pending_connect: None,
                 poll_timer: slint::Timer::default(),
-                clock_master: yeban_midi_io::output::MidiClockMaster::new(),
-                last_clock_tick: None,
             }
         }
 
-        /// 在主循环心跳里按播放态与 BPM 推送 24-PPQN 硬件 MIDI 时钟。
+        /// 在主循环心跳里无锁同步播放态与浮点 BPM 到独立高精度 MIDI 时钟线程。
         pub fn tick_clock(&mut self, playing: bool, bpm: f64) {
-            let now = std::time::Instant::now();
-            let elapsed_us = self.last_clock_tick.replace(now).map_or(0, |prev| {
-                now.saturating_duration_since(prev).as_micros() as u64
-            });
-            let Some(session) = self.active.as_mut() else {
-                return;
-            };
-            if playing {
-                if !self.clock_master.is_running() {
-                    let _ = self.clock_master.start(session);
-                }
-                let _ = self.clock_master.advance_us(elapsed_us, bpm, session);
-            } else if self.clock_master.is_running() {
-                let _ = self.clock_master.stop(session);
+            if let Some(active) = self.active.as_ref() {
+                active.update(playing, bpm);
             }
         }
 
@@ -147,10 +206,7 @@ pub mod enabled {
             session: Option<MidiOutputSession>,
         ) {
             if let Some(session) = session {
-                let old = self.active.replace(session);
-                if self.system_async {
-                    drop_midi_output_async(old);
-                }
+                let _old = self.active.replace(ActiveClockOutput::spawn(session));
             }
             ui.set_midi_output_active_port(name.into());
             ui.set_midi_output_settings_status(format!("MIDI 输出已连接：{name}").into());
@@ -201,7 +257,7 @@ pub mod enabled {
         /// ⭐ 当前已连端口名（⭐ 只作读数，供测试与后续发送调用点用）。
         #[must_use]
         pub fn active_port(&self) -> Option<&str> {
-            self.active.as_ref().map(MidiOutputSession::port_name)
+            self.active.as_ref().map(ActiveClockOutput::port_name)
         }
 
         /// ⭐ 当前已枚举的端口名（⭐ 只作读数）。
@@ -275,10 +331,7 @@ pub mod enabled {
         fn disconnect(&mut self, ui: &MainWindow) {
             self.connect_gen = self.connect_gen.wrapping_add(1);
             self.pending_connect = None;
-            let old = self.active.take();
-            if self.system_async {
-                drop_midi_output_async(old);
-            }
+            let _old = self.active.take();
             ui.set_midi_output_active_port("".into());
             ui.set_midi_output_settings_status(DISABLED.into());
         }

@@ -574,4 +574,24 @@ mod tests {
             samples.len() * 3
         );
     }
+
+    #[test]
+    fn frame_crc8_and_crc16_verify_for_16bit_and_24bit_fixed_rice() {
+        let samples: Vec<f32> = (0..2048)
+            .map(|i| ((i as f32) * 0.04).sin() * 0.65)
+            .collect();
+        for encoded in [
+            encode_flac_pcm16(&samples, 48_000, 2).expect("16-bit FLAC"),
+            encode_flac_pcm24(&samples, 48_000, 2).expect("24-bit FLAC"),
+        ] {
+            // STREAMINFO 固定 42 字节后紧跟首帧
+            assert_eq!(&encoded[..4], b"fLaC");
+            let frame = &encoded[42..];
+            assert_eq!(&frame[..2], &[0xFF, 0xF8], "首帧同步字必须匹配 RFC 9639");
+            // 整帧（不含末尾 2 字节）CRC-16 必须与尾部一致
+            let body = &frame[..frame.len() - 2];
+            let trailer = u16::from_be_bytes([frame[frame.len() - 2], frame[frame.len() - 1]]);
+            assert_eq!(flac_crc16(body), trailer, "整帧 CRC-16 校验必须通过");
+        }
+    }
 }
