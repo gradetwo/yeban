@@ -4,14 +4,14 @@
 
 \label{sec:sound-and-pitch}
 
-\subsection*{本章を終えるとできるようになること}
+\section*{本章を終えるとできるようになること}
 \begin{itemize}
   \item 音名（C4、A4、F\sharpsym3 など）が与えられたとき、ピアノの鍵盤と Yeban のピアノロールの音高行でその位置を特定できる。
   \item 振動数公式を使って、音名・振動数・MIDI 番号の相互変換ができる。基準点 A4 = 440 Hz、中央 C = C4、MIDI 60 = C4 を知る。
   \item オクターブ、半音、12 平均律がそれぞれ何を解決するのかを、音名・ solfège（唱名）・簡譜（番号譜）を混同せずに説明できる。
 \end{itemize}
 
-\subsection{音の四つの次元}
+\section{音の四つの次元}
 
 私たちが「一つの音」として聴くものには、少なくとも四つの独立した次元がある。楽理は主に最初の二つを、録音とミキシングは主に最後の二つを扱う。
 
@@ -39,7 +39,7 @@
 
 440 Hz の弦と 220 Hz の弦を同時に弾くと、「同じ音が高い方と低い方に鳴っている」のであって、無関係な二つの音には聴こえない。耳は 2:1 の振動数比を同じ音高クラスとしてまとめる。だから音名は繰り返される。
 
-\subsection{音名とピアノの鍵盤}
+\section{音名とピアノの鍵盤}
 
 ピアノの七つの白鍵が一つのグループをなし、順に C、D、E、F、G、A、B と呼ばれる。黒鍵は白鍵の間にあり、シャープ（\sharpsym）またはフラット（\flatsym）の名前を取る。C\sharpsym{} と D\flatsym{} は同じ鍵の二つの呼び名で、異名同音（エンハーモニック）の対である。
 
@@ -68,7 +68,7 @@ Yeban のインターフェースでは、音名は混合表記です：C\sharps
 
 隣り合う二つの鍵（黒鍵を含む）の間の距離が半音である。半音二つで全音になる。C から次の C までには八つの白鍵と十二の半音があり、これが 1 オクターブである。ピアノでは E と F の間、B と C の間に黒鍵がない。これらの対はすでに半音離れており、他の隣り合う白鍵は全音離れている。
 
-\subsection{科学音高記法と MIDI 番号}
+\section{科学音高記法と MIDI 番号}
 
 同じ音名はどのオクターブにも繰り返されるので、一意にするために番号が必要である。科学音高記法（scientific pitch notation）では中央 C を C4 と呼び、上へ C5、C6、下へ C3、C2 と続ける。番号は文字の後ろに置き、臨時記号によって変わらない。Yeban も MIDI ファイルも中央 C に C4 を使う。これはアプリ内マニュアルの音域ラベルと一致する。
 
@@ -83,7 +83,7 @@ MIDI は音高を 0 から 127 の整数で符号化し、中央 C = 60、A4 = 6
 
 ここで \(n\) は MIDI 番号、\(f\) は Hz 単位の振動数である。式 \eqref{eq:midi-frequency} は 12 平均律を前提とし、振動数と音高番号を相互変換可能にする。\(n=60\) を代入すると C4 は約 261.63 Hz となり、C5 は 523.25 Hz でちょうど二倍になる。
 
-\subsection{12 平均律}
+\section{12 平均律}
 
 オクターブがちょうど 2:1 だとすると、それを十二の等しい半音に分割するには、各半音で振動数を次の倍数にすればよい。
 
@@ -114,7 +114,7 @@ MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
 \end{tabular}
 \end{table}
 
-\subsection{音名・唱名・番号譜}
+\section{音名・唱名・番号譜}
 
 一つの音高は四つの一般的な体系で呼ばれ、それぞれ用途が異なる。
 
@@ -127,7 +127,7 @@ MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
 
 初心者が最もよく混同するのは音名と唱名である。音名は絶対的、唱名は相対的である。C4 を見てまず思い浮かべるべきは「中央 C、MIDI 60、261.63 Hz」であって、自動的に「do」ではない。固定ドでは C はどの調でも do である。movable-do で C が do になるのは、主音が C のときだけである。
 
-\subsection{Yeban での操作手順}
+\section{Yeban での操作手順}
 
 \begin{enumerate}
   \item \texttt{P} または \texttt{F7} を押してピアノロールを開く。下部コンソールの最初のタブである。
@@ -162,7 +162,7 @@ MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
 
 \textbf{本章では扱わない内容：}音高校正については本章では詳しく扱わない。Yeban にはすでに「編集 $\rightarrow$ 音高校正 (OTCP)」と \texttt{yeban\_correct\_pitch} MCP ツールがある。スペクトル表示はまだ提供されていない。将来のバージョンで追加された場合は、存在しないボタンを示すのではなく、その機能へのリンクを張る。
 
-\subsection{実際の曲における音高と音域}
+\section{実際の曲における音高と音域}
 
 \begin{itemize}
   \item \textbf{Queen「Bohemian Rhapsody」}：冒頭のバラードは、温かみのある中音域のピアノと歌声に留まり、オペラの場面ではファルセットの高音と深い合唱の低音へと一気に跳躍し、音域の広がりだけで劇的な対比を生み出している。
@@ -170,7 +170,7 @@ MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
   \item \textbf{Jay Chou「Sunny Day」（晴天）}（G メジャー）：高音フレットのクリーンなアコースティックギターのハーモニクスが、すぐに明るいフックを作り、歌声は親しみやすい中音域で入ってくる。
 \end{itemize}
 
-\subsection{練習問題}
+\section{練習問題}
 
 
 \begin{exercise}
@@ -189,7 +189,7 @@ MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
 \end{enumerate}
 \end{exercise}
 
-\subsection{ヘルプトピック対応表}
+\section{ヘルプトピック対応表}
 
 \begin{center}
 \small
@@ -211,7 +211,7 @@ Yeban での操作 & \texttt{music-theory-piano-roll-pitch} & 手順 \\
 \end{longtable}
 \end{center}
 
-\subsection*{参考文献}
+\section*{参考文献}
 \begin{itemize}
   \item \textbf{Open Music Theory, ``Pitches.''} \url{https://openmusictheory.github.io/pitches.html} — 音高、音高クラス、振動数、オクターブを区別し、本章の物理的な直感を補う。
   \item \textbf{YouTube, ``The Harmonic Series \textbar{} The Language of Sound.''} \url{https://www.youtube.com/watch?v=NBB47aLlj88} — 一つの音の内部で倍音がどのように重なるかを示し、音高と音色を結びつける。
