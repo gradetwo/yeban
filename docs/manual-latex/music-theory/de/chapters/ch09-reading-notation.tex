@@ -1,8 +1,7 @@
 \clearpage
 \chapter{Noten lesen und schreiben}
 
-\classquote{不积跬步，无以至千里；不积小流，无以成江海。\\
-Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.}{Xunzi · Encouraging Learning}{Es gibt keine Abkürzung beim Notenlesen: Lernen Sie jeden Tag die Tonhöhen und Notenwerte eines Taktes, und das Blatt verwandelt sich langsam in Bewegung in Ihren Händen. Erst Genauigkeit, dann Geschwindigkeit; übertragen Sie das Blatt in die Piano-Rolle, bevor Sie versuchen, vom Blatt zu lesen.}
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi · Encouraging Learning}{Es gibt keine Abkürzung beim Notenlesen: Lernen Sie jeden Tag die Tonhöhen und Notenwerte eines Taktes, und das Blatt verwandelt sich langsam in Bewegung in Ihren Händen. Erst Genauigkeit, dann Geschwindigkeit; übertragen Sie das Blatt in die Piano-Rolle, bevor Sie versuchen, vom Blatt zu lesen.}[Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.]
 
 \label{sec:reading-notation}
 
@@ -126,7 +125,7 @@ Keine der drei ersetzt die anderen: Das Notensystem ist am besten für feste Ton
 
 \section{Eine Partitur in die Piano-Rolle übertragen}
 
-Yeban hat derzeit keine eingebaute Notenansicht, aber der MusicXML-Import ist verfügbar: über die Befehlszeile mit \texttt{--import-musicxml <Datei>} oder in der GUI über das Datei-Menü, \texttt{MusicXML-Datei importieren...}; die importierten Noten landen auf der ersten leeren Spur, die nicht der Master ist. Ohne eine MusicXML-Datei geschieht das Lesen weiterhin auf Papier oder in einer externen Partitur, und dann übertragen Sie Tonhöhe, Dauer und Anschlagstärke von Hand in die Piano-Rolle. Die Reihenfolge der Übertragung ist:
+Yeban hat derzeit keine eingebaute Notenansicht, aber der MusicXML-Import ist verfügbar: über die Befehlszeile mit \texttt{--import-musicxml <Datei>} oder in der GUI über das Datei-Menü, \texttt{MusicXML-Datei importieren...}; In der GUI nutzt der Import die aktuell ausgewählte Spur; ohne explizites Ziel landen die importierten Noten auf der ersten Nicht-Master-Spur, die bereits MIDI-Clips enthält, und werden in den vorhandenen MIDI-Clip übernommen; gibt es keine solche Spur, nimmt die Rückfallregel die erste leere Nicht-Master-Spur und legt einen neuen Clip „Imported MusicXML“ an; gibt es nur die Master-Spur, wird eine neue Spur „MIDI 1“ angelegt; haben alle Nicht-Master-Spuren bereits Clips, meldet der Import einen Fehler. Ohne eine MusicXML-Datei geschieht das Lesen weiterhin auf Papier oder in einer externen Partitur, und dann übertragen Sie Tonhöhe, Dauer und Anschlagstärke von Hand in die Piano-Rolle. Die Reihenfolge der Übertragung ist:
 
 \begin{enumerate}
   \item Lesen Sie zuerst den Schlüssel, um festzulegen, was jede Linie bedeutet; dann das Tonartvorzeichen, um sich zu merken, welche Noten erhöht oder erniedrigt sind; dann die Taktart, um die Schläge pro Takt zu kennen.
@@ -172,7 +171,7 @@ Yeban hat derzeit keine eingebaute Notenansicht, aber der MusicXML-Import ist ve
 \small
 \begin{tabular}{p{0.28\linewidth}p{0.46\linewidth}p{0.18\linewidth}}
 \toprule
-Abschnitt & Hilfethema in der App & Hinweis \\
+Abschnitt & Hilfeanker & Hinweis \\
 \midrule
 Notensystem und Schlüssel & \texttt{music-theory-staff} & Abbildung 9-1 \\
 Noten und Pausen & \texttt{music-theory-staff-note-values} & Tabelle 9-1 \\

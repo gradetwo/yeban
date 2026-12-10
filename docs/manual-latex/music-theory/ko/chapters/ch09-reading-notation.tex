@@ -1,8 +1,7 @@
 \clearpage
 \chapter{악보 읽기와 쓰기}
 
-\classquote{不积跬步，无以至千里；不积小流，无以成江海。\\
-Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.}{Xunzi · Encouraging Learning}{악보 읽기에 지름길은 없다. 매일 한 마디의 음높이와 길이를 익히면, 종이 위의 악보가 천천히 손끝의 움직임이 된다. 정확도가 먼저, 속도는 그다음이다. 초견을 시도하기 전에 악보를 피아노 롤로 옮겨 보라.}
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi · Encouraging Learning}{악보 읽기에 지름길은 없다. 매일 한 마디의 음높이와 길이를 익히면, 종이 위의 악보가 천천히 손끝의 움직임이 된다. 정확도가 먼저, 속도는 그다음이다. 초견을 시도하기 전에 악보를 피아노 롤로 옮겨 보라.}[Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.]
 
 \label{sec:reading-notation}
 
@@ -28,10 +27,10 @@ Without accumulating single steps, one cannot reach a thousand li; without accum
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
   \foreach \y in {0,1,2,3,4} {\draw[gray] (0,\y) -- (10,\y);}
   \draw[gray] (0,-1) -- (10,-1);
-  \node[left,font=\tiny] at (0,4) {fifth line};
-  \node[left,font=\tiny] at (0,0) {first line};
-  \node[left,font=\tiny] at (0,-1) {ledger};
-  \node[below,font=\tiny] at (0.3,-1.55) {treble clef};
+  \node[left,font=\tiny] at (0,4) {다섯째 줄};
+  \node[left,font=\tiny] at (0,0) {첫째 줄};
+  \node[left,font=\tiny] at (0,-1) {덧줄};
+  \node[below,font=\tiny] at (0.3,-1.55) {높은음자리표};
   \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/B4,9.3/2.5/C5} {
     \fill (\x,\y) ellipse (0.10 and 0.07);
     \node[above=1pt,font=\tiny] at (\x,\y) {\n};
@@ -56,13 +55,13 @@ Without accumulating single steps, one cannot reach a thousand li; without accum
 \begin{minipage}{0.94\linewidth}
 \centering
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
-  \foreach \r/\lab/\w in {0/whole/4,1/half/2,2/quarter/1,3/eighth/0.5} {
+  \foreach \r/\lab/\w in {0/온음표/4,1/2분음표/2,2/4분음표/1,3/8분음표/0.5} {
     \draw[fill=gray!10] (0,-\r*0.8) rectangle ++(\w,0.45);
     \node[left,font=\tiny] at (0,-\r*0.8+0.22) {\lab};
-    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} beat(s)};
+    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} 박};
   }
   \foreach \x in {0,1,2,3,4} {\draw[gray!35] (\x,0.1) -- (\x,-2.5);}
-  \node[below,font=\tiny] at (2,-2.55) {4/4, four beats per bar};
+  \node[below,font=\tiny] at (2,-2.55) {4/4박자, 한 마디에 네 박};
 \end{tikzpicture}
 
 그림 9-2: 4/4에서 흔한 네 가지 길이의 비례. 길이는 박 수를 따르며, 음표 머리의 눈에 보이는 크기를 따르지 않는다.
@@ -126,7 +125,7 @@ $<$ / $>$ & 크레셴도 / 디미누엔도 & 마지막 음에서만 아니라 �
 
 \section{악보를 피아노 롤로 옮기기}
 
-Yeban에는 아직 내장 보표 보기가 없지만 MusicXML 가져오기는 사용할 수 있다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, 가져온 음표는 첫 번째 빈 비 마스터 트랙으로 들어간다. MusicXML 파일이 없으면 읽기는 여전히 종이나 외부 악보에서 하고, 음높이, 길이, 벨로시티를 피아노 롤에 손으로 옮긴다. 옮기는 순서는 다음과 같다.
+Yeban에는 아직 내장 보표 보기가 없지만 MusicXML 가져오기는 사용할 수 있다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, GUI에서 가져올 때는 현재 선택된 트랙을 사용한다. 가져올 트랙을 지정하지 않으면 가져온 음표는 이미 MIDI 클립이 있는 첫 번째 비 마스터 트랙으로 들어가 기존 MIDI 클립에 합쳐진다. 그런 트랙이 없으면 첫 번째 빈 비 마스터 트랙에 새 “Imported MusicXML” 클립을 만든다. 마스터 트랙만 있으면 새 “MIDI 1” 트랙을 만들고, 비 마스터 트랙에 모두 클립이 있으면 오류를 낸다. MusicXML 파일이 없으면 읽기는 여전히 종이나 외부 악보에서 하고, 음높이, 길이, 벨로시티를 피아노 롤에 손으로 옮긴다. 옮기는 순서는 다음과 같다.
 
 \begin{enumerate}
   \item 먼저 음자리표를 읽어 각 줄의 의미를 고정한다. 다음으로 조표를 읽어 어느 음이 올라가거나 내려가는지 기억한다. 마지막으로 박자표를 읽어 한 마디의 박 수를 안다.
@@ -171,7 +170,7 @@ Yeban에는 아직 내장 보표 보기가 없지만 MusicXML 가져오기는 �
 \small
 \begin{tabular}{p{0.28\linewidth}p{0.46\linewidth}p{0.18\linewidth}}
 \toprule
-절 & 앱 내 도움말 앵커 & 비고 \\
+절 & 도움말 앵커 & 비고 \\
 \midrule
 보표와 음자리표 & \texttt{music-theory-staff} & 그림 9-1 \\
 음표와 쉼표 & \texttt{music-theory-staff-note-values} & 표 9-1 \\
