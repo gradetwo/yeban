@@ -70,9 +70,9 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \subsection{底部控制台与面板}
 
 \begin{description}
-  \item[P / F7] 钢琴卷帘（P 与 F7 都只切页签，不打开控制台）；X 切换混音台（混音台正显示时收起下琴台，否则打开下琴台并落到混音台页）；F8 直达混音台页签；D / F9 设备机架（D 会打开控制台并切到设备机架，F9 只切设备机架页签（画布焦点主路径，不重开已关闭的控制台；文本输入焦点非合成态下，界面层 F9 臂可打开下琴台并切到设备机架））；F3 控制台设备堆叠。
+  \item[P / F7] 钢琴卷帘（P 为开关：钢琴卷帘正显示时收起下琴台，否则打开下琴台并切到钢琴卷帘页签；F7 打开下琴台并切到钢琴卷帘页签）；X / F8 混音台（X 为开关：混音台正显示时收起下琴台，否则打开下琴台并落到混音台页；F8 打开下琴台并切到混音台页签）；D / F9 设备机架（D 与 F9 都打开下琴台并切到设备机架页签）；F3 打开下琴台并切到设备堆叠页签。
   \item[Alt+S / Shift+Tab] Alt+S 设备堆叠（与 F3 同动作）；Shift+Tab 设备机架（与 F9 同动作）。
-  \item[F4] 显隐右侧监听控制室（Control Room；界面层直达键，不在策略表内）。
+  \item[F4] 显隐右侧监听控制室与响度计（Control Room；界面层直达键，不在策略表内）。
   \item[I] 显隐左侧检查器。
   \item[Cmd/Ctrl+Shift+A] 自动化泳道显示。
   \item[Cmd/Ctrl+Shift+B] 打开统一浏览器（音色/采样/预设/效果）。
@@ -94,7 +94,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \subsection{常用键补表（44 条）}
 
-下表按英文版的完整收录口径，把策略表中全部 44 条已实现绑定逐条列出；正文已出现的键也一并重列，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
+策略表共 86 条已实现绑定；下表列其中 44 条（其余见上文工作流各节），正文已出现的键也一并重列，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{策略表中补入本章的 44 条已实现快捷键}\label{tab:ch09-common}\\
@@ -155,14 +155,14 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \subsection{输入法的例外}
 
-分两种情形，规则不同（\texttt{input.rs:1483--1500}）：
+分两种情形，规则不同（\texttt{input.rs} 的 \texttt{resolve\_logical}）：
 
 IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为也不放行，组字
-提交后再按即可。唯一的例外是 F5/F6：组字中仍切换视图。
+提交后再按即可。F5/F6 也不例外：组字中同样被输入法吞掉，不切换视图。
 
 普通文本输入（未进入 IME 合成态）时，键归文本框（\texttt{PassThrough}），Tab
 做焦点轮转，与普通表单一致，不会触发上面的动作。唯一仍放行的键是
-Cmd/Ctrl+Shift+S，触发另存为。策略表本身并没有这两列：ShortcutRow 只有标签、动作、键位、修饰键与落地状态五个字段；画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
+Cmd/Ctrl+Shift+S，触发另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
 
 \screenshot{ch09-shortcuts-panel}{「帮助 → 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空）}
 
@@ -181,9 +181,9 @@ Cmd/Ctrl+Shift+S，触发另存为。策略表本身并没有这两列：Shortcu
 
 \subsection{节拍器音量与预备拍档位}
 
-走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout} / \texttt{-up}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs:473}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。
+走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout} / \texttt{-up}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。
 
-预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs:38463-38469} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
+预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
 
 \section{帮助主题映射}
 

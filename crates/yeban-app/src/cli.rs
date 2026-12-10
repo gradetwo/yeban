@@ -4701,7 +4701,7 @@ fn shortcut_label_for_platform(label: &str) -> String {
 pub fn shortcut_lines() -> Vec<String> {
     let mut lines = vec![
         "# 快捷键策略表 (yeban-app scaffold)".to_owned(),
-        "# 第三列是 [UI-A11Y-002] 的核心: 合成态下所有非 F5/F6 的键都必须被输入法吞掉".to_owned(),
+        "# 第三列是 [UI-A11Y-002] 的核心: 合成态下所有键（含 F5/F6）都必须被输入法吞掉".to_owned(),
         format!(
             "# {UNIMPLEMENTED_MARKER} = 键已绑定、解析得出动作, 但宿主尚无落地实现 (按下被 reject, 不是键坏了)"
         ),
