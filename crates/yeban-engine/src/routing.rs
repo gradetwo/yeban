@@ -497,8 +497,10 @@ mod tests {
         let t3 = EntityId::new();
         let bus = EntityId::new();
 
-        let mut graph = RoutingGraph::default();
-        graph.nodes = vec![t1, t2, t3, bus, master];
+        let mut graph = RoutingGraph {
+            nodes: vec![t1, t2, t3, bus, master],
+            ..Default::default()
+        };
         let e1 = EntityId::new();
         let e2 = EntityId::new();
         let e3 = EntityId::new();
@@ -541,8 +543,10 @@ mod tests {
 
         let mut tracks = BTreeMap::new();
         for id in [t1, t2, t3, bus] {
-            let mut tr = TrackV3::default();
-            tr.id = id;
+            let tr = TrackV3 {
+                id,
+                ..Default::default()
+            };
             tracks.insert(id, TrackParams::from_track(&tr, 0));
         }
         let plan = RoutingPlan::compile(&graph, master, &tracks, &[t1, t2, t3, bus, master]);

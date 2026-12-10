@@ -62,6 +62,8 @@ struct SharedState {
 // SAFETY: `SharedState` 内部所有字段均为原子类型或只读 `Box<[AtomicBool]>`；
 // `job_fn` / `job_ctx` 仅在 `execute_wave` 作用域内有效，且屏障保证返回前全部工作线程已停止访问。
 unsafe impl Send for SharedState {}
+// SAFETY: `SharedState` 内部所有字段均为原子类型或只读 `Box<[AtomicBool]>`；
+// `job_fn` / `job_ctx` 仅在 `execute_wave` 作用域内有效，且屏障保证返回前全部工作线程已停止访问。
 unsafe impl Sync for SharedState {}
 
 /// 音频实时多核并行子图调度池。

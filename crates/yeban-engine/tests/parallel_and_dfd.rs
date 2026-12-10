@@ -112,11 +112,7 @@ fn build_multitrack_project(track_count: usize) -> YebanProjectV1 {
         );
     }
 
-    project.routing_graph = RoutingGraph {
-        nodes,
-        edges,
-        ..RoutingGraph::default()
-    };
+    project.routing_graph = RoutingGraph { nodes, edges };
     project
 }
 
@@ -492,7 +488,6 @@ fn audio_clip_loop_with_stretch_transform_is_not_dropped() {
     project.routing_graph = RoutingGraph {
         nodes: vec![master_id, track_id],
         edges,
-        ..RoutingGraph::default()
     };
 
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("拉伸循环工程应能编译快照");
@@ -697,11 +692,7 @@ fn parallel_bus_wave_is_bit_identical_to_serial() {
             },
         );
     }
-    project.routing_graph = RoutingGraph {
-        nodes,
-        edges,
-        ..RoutingGraph::default()
-    };
+    project.routing_graph = RoutingGraph { nodes, edges };
 
     let snap = EngineSnapshot::from_project(&project, 1).expect("snapshot");
     assert!(
@@ -824,7 +815,7 @@ fn external_instrument_slot_dispatches_midi_and_isolates_faults() {
     let mut saw_stereo_polarity = false;
     for _ in 0..4 {
         rt.process_quantum(&mut out, 2);
-        for pair in out.chunks_exact(2) {
+        for pair in out.as_chunks::<2>().0 {
             if pair[0] > 1e-4 && pair[1] < -1e-4 {
                 saw_stereo_polarity = true;
             }

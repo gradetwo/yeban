@@ -2417,6 +2417,8 @@ fn render_branch(
                     // SAFETY: 每个工作线程仅按严格唯一的 `job_idx` 写 `parallel_scratch_l/r[job_idx]`，
                     // 并只读 `routing_buses[index]` 与 `node_stash[index]`；波次屏障返回后才会继续主线程访问。
                     unsafe impl<T: Send> Sync for BusSendMutPtr<T> {}
+                    // SAFETY: 每个工作线程仅按严格唯一的 `job_idx` 写 `parallel_scratch_l/r[job_idx]`，
+                    // 并只读 `routing_buses[index]` 与 `node_stash[index]`；波次屏障返回后才会继续主线程访问。
                     unsafe impl<T: Send> Send for BusSendMutPtr<T> {}
 
                     let out_l_ptr = BusSendMutPtr(share.parallel_scratch_l.as_mut_ptr());

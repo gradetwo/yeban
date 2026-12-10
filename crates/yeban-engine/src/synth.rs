@@ -3211,6 +3211,8 @@ impl SynthEngine {
         // SAFETY: 各工作线程仅通过严格互异的 `slot_indices[job_idx]` 或 `job_idx` 访问互不重叠的元素，
         // 且整个波次在 `execute_wave` 返回前完成屏障同步。
         unsafe impl<T: Send> Sync for SendMutPtr<T> {}
+        // SAFETY: 各工作线程仅通过严格互异的 `slot_indices[job_idx]` 或 `job_idx` 访问互不重叠的元素，
+        // 且整个波次在 `execute_wave` 返回前完成屏障同步。
         unsafe impl<T: Send> Send for SendMutPtr<T> {}
 
         let slots_ptr = SendMutPtr(self.slots.as_mut_ptr());

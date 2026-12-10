@@ -468,14 +468,14 @@ fn decode_pcm_bytes(format: DfdPcmFormat, raw: &[u8], out: &mut [f32]) {
     match format {
         DfdPcmFormat::Pcm16Le => {
             const SCALE: f32 = 1.0 / 32768.0;
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(2)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<2>().0) {
                 let s = i16::from_le_bytes([chunk[0], chunk[1]]);
                 *dst = f32::from(s) * SCALE;
             }
         }
         DfdPcmFormat::Pcm24Le => {
             const SCALE: f32 = 1.0 / 8_388_608.0;
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(3)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<3>().0) {
                 let sign = if (chunk[2] & 0x80) != 0 { 0xFF } else { 0x00 };
                 let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], sign]);
                 *dst = (s as f32) * SCALE;
@@ -483,27 +483,27 @@ fn decode_pcm_bytes(format: DfdPcmFormat, raw: &[u8], out: &mut [f32]) {
         }
         DfdPcmFormat::Pcm32Le => {
             const SCALE: f32 = 1.0 / 2_147_483_648.0;
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(4)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<4>().0) {
                 let s = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 *dst = (s as f32) * SCALE;
             }
         }
         DfdPcmFormat::Float32Le => {
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(4)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<4>().0) {
                 let v = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 *dst = if v.is_finite() { v } else { 0.0 };
             }
         }
         DfdPcmFormat::Pcm16Be => {
             const SCALE: f32 = 1.0 / 32768.0;
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(2)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<2>().0) {
                 let s = i16::from_be_bytes([chunk[0], chunk[1]]);
                 *dst = f32::from(s) * SCALE;
             }
         }
         DfdPcmFormat::Pcm24Be => {
             const SCALE: f32 = 1.0 / 8_388_608.0;
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(3)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<3>().0) {
                 let sign = if (chunk[0] & 0x80) != 0 { 0xFF } else { 0x00 };
                 let s = i32::from_be_bytes([sign, chunk[0], chunk[1], chunk[2]]);
                 *dst = (s as f32) * SCALE;
@@ -511,13 +511,13 @@ fn decode_pcm_bytes(format: DfdPcmFormat, raw: &[u8], out: &mut [f32]) {
         }
         DfdPcmFormat::Pcm32Be => {
             const SCALE: f32 = 1.0 / 2_147_483_648.0;
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(4)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<4>().0) {
                 let s = i32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 *dst = (s as f32) * SCALE;
             }
         }
         DfdPcmFormat::Float32Be => {
-            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(4)) {
+            for (dst, chunk) in out.iter_mut().zip(raw.as_chunks::<4>().0) {
                 let v = f32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
                 *dst = if v.is_finite() { v } else { 0.0 };
             }
@@ -629,6 +629,8 @@ struct DfdRequestQueue {
 // SAFETY: `RequestCell::payload` 的读写严格受 `state` 的 `AcqRel` 状态机保护
 // （`EMPTY -> WRITING -> READY -> EMPTY`），且 `DfdRequest` 为 `Send`。
 unsafe impl Send for DfdRequestQueue {}
+// SAFETY: `RequestCell::payload` 的读写严格受 `state` 的 `AcqRel` 状态机保护
+// （`EMPTY -> WRITING -> READY -> EMPTY`），且 `DfdRequest` 为 `Send`。
 unsafe impl Sync for DfdRequestQueue {}
 
 impl DfdRequestQueue {
@@ -721,6 +723,8 @@ struct DfdStreamSlot {
 // SAFETY: `buf` 的写入仅由单一后台 I/O 线程执行且在推进 `valid_end (Release)` 前完成；
 // 实时线程在 `valid_end (Acquire)` 覆盖的范围内只读访问，且 `generation` 保护槽复用隔离。
 unsafe impl Send for DfdStreamSlot {}
+// SAFETY: `buf` 的写入仅由单一后台 I/O 线程执行且在推进 `valid_end (Release)` 前完成；
+// 实时线程在 `valid_end (Acquire)` 覆盖的范围内只读访问，且 `generation` 保护槽复用隔离。
 unsafe impl Sync for DfdStreamSlot {}
 
 struct DfdShared {
