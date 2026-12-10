@@ -365,7 +365,7 @@ impl MidiLearnTable {
             let binding = MidiLearnBinding {
                 channel: Some(channel),
                 controller,
-                target: target.clone(),
+                target,
                 min_value,
                 max_value,
             };
@@ -377,6 +377,6 @@ impl MidiLearnTable {
         self.bindings
             .iter()
             .find(|b| b.controller == controller && b.channel.is_none_or(|ch| ch == channel))
-            .map(|b| (b.target.clone(), b.map_value(cc_value)))
+            .map(|b| (b.target, b.map_value(cc_value)))
     }
 }

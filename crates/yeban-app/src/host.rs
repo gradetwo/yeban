@@ -3754,7 +3754,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     if !crate::bridge::automation_lane_drop_in_band(drop_local_y, height) {
                         return Some(Err(()));
                     }
-                    Some(Ok(crate::bridge::automation_lane_drag_ops(
+                    let ops = crate::bridge::automation_lane_drag_ops(
                         project,
                         lane_idx,
                         (grab_x, grab_local_y),
@@ -3763,14 +3763,39 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                         crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                         height,
                         snap_ticks,
-                    )))
+                    );
+                    // T-FIX-2016161：空 op 有两种完全不同的原因 —— 点还在、只是没挪动
+                    // （0 像素或同一取值，静默是对的）；点已经不在原处（按下后被别的
+                    // 写者改过 / 泳道被折叠），那是真的没生效，必须响亮报出来，
+                    // 否则用户只会看到"拖了但没反应、撤销也没得撤"。
+                    let grabbed = !ops.is_empty()
+                        || crate::bridge::automation_lane_drag_hit(
+                            project,
+                            lane_idx,
+                            grab_x,
+                            grab_local_y,
+                            scroll_x,
+                            crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                            height,
+                            snap_ticks,
+                        )
+                        .is_some();
+                    Some(Ok((ops, grabbed)))
                 })
                 .flatten()
             else {
+                // 释放时已经找不到按下那个泳道（工程被换掉 / 泳道被折叠）——
+                // 这条回调只在"点住既有点"的手势里触发，所以这是真没生效。
+                crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时找不到按下时的泳道");
+                report_notice(
+                    &ui,
+                    &crate::tr!("自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"),
+                    true,
+                );
                 return;
             };
-            let ops = match projected {
-                Ok(ops) => ops,
+            let (ops, grabbed) = match projected {
+                Ok(projected) => projected,
                 Err(()) => {
                     crate::etr!("[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值");
                     report_notice(
@@ -3781,6 +3806,18 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
+            if !grabbed {
+                crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值");
+                report_notice(
+                    &ui,
+                    &crate::tr!(
+                        "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
+                    ),
+                    true,
+                );
+                refresh_undo_window(&ui, &port, true);
+                return;
+            }
             if !ops.is_empty()
                 && port
                     .commit_ops_with_origin(

@@ -3141,7 +3141,7 @@ pub fn expression_lane_point_ops(
     let old_lane = track.automation_lanes.get(&target).cloned();
     let mut new_lane = old_lane
         .clone()
-        .unwrap_or_else(|| yeban_model::AutomationLane::implicit(target.clone()));
+        .unwrap_or_else(|| yeban_model::AutomationLane::implicit(target));
     new_lane.read_enabled = true;
     if let Some(existing) = new_lane.points.values_mut().find(|p| p.tick == tick) {
         existing.value = value;

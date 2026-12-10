@@ -753,7 +753,7 @@ mod tests {
         let samples: Vec<f32> = (0..4096)
             .map(|i| ((i as f32) * 0.05).sin() * 0.25)
             .collect();
-        let ogg_bytes = yeban_render::lossy::encode_ogg(
+        let ogg_bytes = yeban_render::lossy::encode_ogg_vorbis(
             &samples,
             44_100,
             1,
