@@ -18,7 +18,7 @@ Feeling issues forth in sound; when sound becomes patterned, it is called music.
 
 Un motivo es una idea musical corta que puede recordarse y reutilizarse, normalmente de dos a cinco notas o un ritmo llamativo. No necesita un significado completo, pero sí una forma reconocible: contorno, ritmo, acento o registro, con al menos uno de ellos destacado.
 
-Toma C--D--E--G: el contorno sube grave–medio–agudo–más agudo, y el ritmo podría ser largo–corto–corto–largo. Cuando llega D--E--F\sharpsym--A, oyes «la misma frase, desplazada hacia arriba». Cuando llega C--B--A--F, oyes «la dirección se invierte, pero el esqueleto sigue ahí». Ese es el poder identificador de un motivo.
+Toma C--D--E--G: el contorno sube grave–medio–agudo–más agudo, y el ritmo podría ser largo–corto–corto–largo. Cuando llega D--E--F\sharpsym--A, oyes «la misma frase, desplazada hacia arriba». Cuando llega C--B--A--F, oyes «la dirección se invierte, pero el esqueleto sigue ahí». Aquí la inversión es un espejo por grados de la escala de do mayor en torno a do, no una inversión cromática estricta (que daría C--Bb--Ab--F): no confundas las dos convenciones. Ese es el poder identificador de un motivo.
 
 Un motivo no es «cualesquiera cuatro notas». Si no hay contorno o ritmo repetible, la siguiente frase no puede reconocerlo. Al escribir un motivo, pregúntate qué quieres que se recuerde: un salto, un ritmo o un timbre. Protege esa única cosa; el resto puede cambiar.
 
@@ -40,7 +40,7 @@ Un enfoque común es compartir los dos primeros compases del motivo y divergir s
 \begin{minipage}{0.92\linewidth}
 \centering
 \begin{tikzpicture}[x=2.55cm,y=1.0cm,font=\scriptsize]
-  \draw[->,gray] (-0.2,-0.2) -- (4.35,-0.2) node[right,font=\tiny]{bar};
+  \draw[->,gray] (-0.2,-0.2) -- (4.35,-0.2) node[right,font=\tiny]{compás};
   \foreach \x/\lab in {0/1,1/2,2/3,3/4} {
     \draw[gray!45] (\x,-0.2) -- (\x,2.9);
     \node[below,font=\tiny] at (\x,-0.2) {\lab};
@@ -50,8 +50,8 @@ Un enfoque común es compartir los dos primeros compases del motivo y divergir s
     \fill (\x,\y) circle (1.7pt);
     \node[above=1pt,font=\tiny,fill=white,inner sep=1pt] at (\x,\y) {\n};
   }
-  \draw[<->] (0,3.05) -- (2,3.05) node[midway,above,font=\tiny]{question};
-  \draw[<->] (2,3.05) -- (4,3.05) node[midway,above,font=\tiny]{answer};
+  \draw[<->] (0,3.05) -- (2,3.05) node[midway,above,font=\tiny]{pregunta};
+  \draw[<->] (2,3.05) -- (4,3.05) node[midway,above,font=\tiny]{respuesta};
 \end{tikzpicture}
 
 Figura 7-2. Puntos de tensión y de llegada a lo largo de cuatro compases. La pregunta sube a G4 en el compás 2; la respuesta vuelve a C4 en el compás 4. La curva muestra la tensión relativa, no la altura exacta.
@@ -138,7 +138,7 @@ Tabla 7-2. Notas de melodía frente a una tríada de do mayor. Una nota de tensi
 
 El orden más seguro es «escribir primero la melodía, armonizar después». Si fijas primero los acordes y rellenas todas las notas del acorde, la melodía se convierte fácilmente en un ejercicio de arpegios. En la práctica, tararea primero cuatro compases y luego pregúntate: ¿en qué nota del acorde aterriza el tiempo fuerte? ¿Termina la frase en tónica o en dominante? Si los tiempos fuertes siguen cayendo en notas de tensión, cambia la melodía o los acordes; no finjas que no lo oyes.
 
-\textbf{Límite del carril de acordes:} el carril de acordes de Yeban son datos de demo fijos de cinco bloques y no sigue los acordes reales del proyecto. Solo puede servir como referencia de i--VI--iv--V; no es «la armonía actual del proyecto» para situar una melodía. Para armonizar, escribe tú mismo los acordes en el Piano Roll, o juzga de oído. Las etiquetas reales de la demo llevan extensiones (9/11/\sharpsym9): Cm9 (i9), AbMaj7 (VI7), Fm11 (iv11), G7\#9 (V7\#9), Cm11 (i11).
+\textbf{Límite del carril de acordes:} el carril de acordes de Yeban son datos de demo fijos de cinco bloques y no sigue los acordes reales del proyecto. Solo puede servir como referencia de i--VI--iv--V; al hacer clic en un bloque se escucha un solo acorde, pero sigue sin ser datos de acordes del proyecto ni «la armonía actual del proyecto» para situar una melodía. Para armonizar, escribe tú mismo los acordes en el Piano Roll, o juzga de oído. Las etiquetas reales de la demo llevan extensiones (9/11/\sharpsym9): Cm9 (i9), AbMaj7 (VI7), Fm11 (iv11), G7\#9 (V7\#9), Cm11 (i11).
 
 \section{Motivo rítmico: mismas alturas, distinto ritmo, otra frase}
 

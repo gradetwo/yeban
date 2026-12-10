@@ -40,7 +40,7 @@ Feeling issues forth in sound; when sound becomes patterned, it is called music.
 \begin{minipage}{0.92\linewidth}
 \centering
 \begin{tikzpicture}[x=2.55cm,y=1.0cm,font=\scriptsize]
-  \draw[->,gray] (-0.2,-0.2) -- (4.35,-0.2) node[right,font=\tiny]{bar};
+  \draw[->,gray] (-0.2,-0.2) -- (4.35,-0.2) node[right,font=\tiny]{такт};
   \foreach \x/\lab in {0/1,1/2,2/3,3/4} {
     \draw[gray!45] (\x,-0.2) -- (\x,2.9);
     \node[below,font=\tiny] at (\x,-0.2) {\lab};
@@ -50,8 +50,8 @@ Feeling issues forth in sound; when sound becomes patterned, it is called music.
     \fill (\x,\y) circle (1.7pt);
     \node[above=1pt,font=\tiny,fill=white,inner sep=1pt] at (\x,\y) {\n};
   }
-  \draw[<->] (0,3.05) -- (2,3.05) node[midway,above,font=\tiny]{question};
-  \draw[<->] (2,3.05) -- (4,3.05) node[midway,above,font=\tiny]{answer};
+  \draw[<->] (0,3.05) -- (2,3.05) node[midway,above,font=\tiny]{вопрос};
+  \draw[<->] (2,3.05) -- (4,3.05) node[midway,above,font=\tiny]{ответ};
 \end{tikzpicture}
 
 Рисунок 7-2. Точки напряжения и приземления на четырёх тактах. Вопрос поднимается к G4 во втором такте; ответ возвращается к C4 в четвёртом. Кривая показывает относительное напряжение, а не точную высоту тона.
