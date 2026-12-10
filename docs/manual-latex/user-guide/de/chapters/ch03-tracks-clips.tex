@@ -389,7 +389,7 @@ Wiederherstellung ist ein lauter Fehler, nie ein stilles Rendern mit Standardzus
 
 Plug-in-Parameter werden nicht im Panel „Plugins und ARA“ bearbeitet: Das Panel hat keine Parametersteuerelemente, sondern nur die Einträge für Scannen, Laden und Binden (siehe vorherigen Unterabschnitt). Um die eigenen Parameter eines Plug-ins zu ändern, öffnen Sie das eigene Editorfenster des Plug-ins: Der in dieser Version verfügbare Einstieg ist die Befehlszeile \texttt{--open-plugin-editor <Plug-in-Pfad>} (öffnet das native Editorfenster eines VST3-Plug-ins, macOS Phase 1).
 
-Auflisten, Anwenden, Speichern-unter und Umgehen von Presets werden hier nicht wiederholt: Die maßgebliche Beschreibung steht im Abschnitt „Native Preset-Bibliothek“ in Kapitel 7 („Datei $\rightarrow$ Native Preset-Bibliothek...“); dieser Abschnitt verweist nur darauf.
+Auflisten, Anwenden, Speichern-unter und Umgehen von Presets werden hier nicht wiederholt: Die maßgebliche Beschreibung steht im Abschnitt „Native Presets“ in Kapitel 7 („Datei $\rightarrow$ Native Presets...“); dieser Abschnitt verweist nur darauf.
 
 Namen, Einheiten und Wertebereiche der Effektparameter richten sich nach \texttt{crates/yeban-mcp/src/effect\_params.rs} --- derselbe Vertrag speist auch MCPs \texttt{insertDevice} und die zurückgelesenen \texttt{recognisedParams}/\texttt{unrecognisedParams}. Die folgende Tabelle fasst diesen Vertrag zusammen. Ein Wertebereich ist ein Klemmbereich, kein Ablehnungsbereich: Einen Wert außerhalb des Bereichs zu schreiben ist kein Fehler; die Engine klemmt ihn an das Ende.
 
@@ -514,7 +514,7 @@ Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn e
 
 \subsection{SFZ und Sample-Bibliothek verwalten}
 
-„Einstellungen $\to$ Sound Library Manager...“ trennt installierte Inhalte von Downloads:
+„Einstellungen $\to$ Sound-Library-Manager...“ trennt installierte Inhalte von Downloads:
 
 \begin{itemize}
   \item \textbf{Download und Prüfung}: der Download-Bereich zeigt Version, Größe und
@@ -553,7 +553,7 @@ Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn e
         eine abgelehnte Prüfung wird gemerkt und nicht erneut gefragt.
 \end{itemize}
 
-Ein einzelnes SFZ hat zwei weitere Eingänge: „Datei $\to$ SFZ-Instrument laden...“
+Ein einzelnes SFZ hat zwei weitere Eingänge: „Datei $\to$ SFZ-Bibliothek laden...“
 lädt ein SFZ, meldet die Regionszahl und testet einen Ton; das SFZ-Pfadfeld im
 Mixer-Kanalzug bindet mit SET und löst mit CLR. Der Menüeintrag liest den Modulpfad
 (standardmäßig \texttt{ui-instrument.sfz} im Projektverzeichnis, überschreibbar mit

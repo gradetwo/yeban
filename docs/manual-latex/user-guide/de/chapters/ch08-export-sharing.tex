@@ -26,9 +26,9 @@ Der Dialog bietet:
 
 \begin{itemize}
   \item \textbf{Ausgabepfad}: mit Cmd/Ctrl+O durchsuchen.
-  \item \textbf{Sample-Rate}: \texttt{auto} (die Rate des Projekts) oder eine feste Rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. Eine feste Rate muss der Rate des Projekts entsprechen; eine abweichende Rate wird mit \texttt{SampleRateMismatch} laut abgelehnt und es wird keine Datei geschrieben, niemals still resampelt.
+  \item \textbf{Abtastrate}: \texttt{auto} (die Rate des Projekts) oder eine feste Rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. Eine feste Rate muss der Rate des Projekts entsprechen; eine abweichende Rate wird mit \texttt{SampleRateMismatch} laut abgelehnt und es wird keine Datei geschrieben, niemals still resampelt.
   \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, folgt der Bittiefe des aktuellen Projekts (24, wenn kein Projekt geöffnet ist).
-  \item \textbf{Dauer}: in Sekunden.
+  \item \textbf{Exportdauer}: in Sekunden.
   \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.
   \item \textbf{Kanäle}: \texttt{1} (Mono) / \texttt{2} (Stereo), standardmäßig Stereo.
   \item \textbf{Exportbereich}: Gesamtmix, Cycle-Bereich oder Auswahl, standardmäßig Gesamtmix (Cycle und Auswahl nur verfügbar, wenn ein Cycle bzw. eine Auswahl existiert).
@@ -37,7 +37,7 @@ Der Dialog bietet:
 
 Der Dialog bietet eine explizite Auswahl WAV / BW64. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Die Dateiendung wählt weiterhin \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4.0); nur die Endung ändern wählt BW64 nicht. Bittiefe und TPDF-Dither gelten nur für WAV. Die Optionen 88.2/96/192 kHz gelten für WAV und OGG; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
-\screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Sample-Rate, Bittiefe, Dauer und Limiter-Schalter}
+\screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Abtastrate, Bittiefe, Exportdauer und Limiter-Schalter}
 
 \subsection{Format, Bittiefe und Dither}
 
@@ -132,7 +132,7 @@ Jeder Stem rendert den tatsächlichen Beitrag der Quellspur zum Master-Bus (eins
 Der Export läuft in einem Hintergrundthread, damit die Oberfläche responsiv
 bleibt; nach Abschluss meldet die Statusmeldung, wie viele Stems geschrieben,
 wie viele übersprungen wurden und wohin. Jeder Stem ist eine 32-Bit-Float-WAV-Datei
-mit der Sample-Rate des Projekts und einem nummerierten Dateinamenpräfix; ein
+mit der Abtastrate des Projekts und einem nummerierten Dateinamenpräfix; ein
 \texttt{stems-manifest.json}-Index im Ausgabeverzeichnis zeichnet Spur-Identität,
 Namen, Byteanzahl und Hash jeder Datei auf.
 
@@ -201,7 +201,7 @@ In der GUI fragt Datei $\to$ Stems exportieren... zuerst nach einem Ordner: Ein
 Ordnerdialog öffnet sich im unten stehenden festen Standardverzeichnis, und Sie können
 einen anderen Ordner wählen. Ein Abbruch des Dialogs bricht den Export lautlos ab — es
 wird nichts geschrieben und kein Fehler gemeldet. Stems haben keinen Dialog für Format,
-Bittiefe oder Sample-Rate (anders als der Gesamtmix-WAV-Export); die einzigen Parameter
+Bittiefe oder Abtastrate (anders als der Gesamtmix-WAV-Export); die einzigen Parameter
 leben auf dem CLI-/MCP-Pfad (\texttt{--export-stems}, \texttt{--stems-track-ids},
 \texttt{trackIds}, \texttt{dryRun}).
 
@@ -302,7 +302,7 @@ Die \texttt{.yeban}-Datei ist selbst das Paket: Spuren, Clips, Noten, Geräteket
 und die von ihnen verwendeten Materialien liegen alle in einem Container; das
 Speichern ist atomar (Kapitel 2). „Ein Projekt weitergeben“ bedeutet daher, nur diese eine \texttt{.yeban}-Datei zu senden: die Materialien sind per Content-Hash im Container eingebettet, sodass das Projekt beim Öffnen anderswo nicht stumm wird. Fehlt ein referenziertes Asset, verweigert das Speichern den Schreibvorgang und listet die fehlenden Hashes.
 
-Diagnose $\to$ Projekt-Diagnosepaket exportieren erzeugt ein Fehlerdiagnosepaket,
+Diagnose $\to$ Projektdiagnose-Paket exportieren erzeugt ein Fehlerdiagnosepaket,
 kein Audio des Werks; hängen Sie es an, wenn Sie jemanden bitten, ein defektes
 Projekt zu prüfen.
 

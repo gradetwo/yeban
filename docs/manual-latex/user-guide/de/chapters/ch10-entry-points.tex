@@ -25,7 +25,7 @@ lieber im Terminal arbeiten, ohne ein Fenster zu öffnen; die tatsächlich angeb
 Panels und Tasten sind in der eigenen Hilfe dieses Einstiegs dokumentiert, nicht hier handschriftlich kopiert, wo sie
 veralten könnten.
 
-Start mit \texttt{yeban-tui [Projekt.yeban]} (ohne Argument öffnet sich das Demo-Projekt); \texttt{yeban-tui --help} zeigt Verwendung und eine Tastenübersicht, die vollständige Tastentabelle steht in der README des Crates. Die TUI teilt sich Engine-Host, Projekt-Lesen/Schreiben und Kurzbefehl-Richtlinientabelle mit der GUI; nur die Darstellungsschicht unterscheidet sich.
+Start mit \texttt{yeban-tui [Projekt.yeban]} (ohne Argument öffnet sich das Demo-Projekt); \texttt{yeban-tui --help} zeigt Verwendung und eine Tastenübersicht, die vollständige Tastentabelle steht in der README des Crates. Die TUI teilt sich Engine-Host, Projekt-Lesen/Schreiben und Tastaturkürzel-Richtlinientabelle mit der GUI; nur die Darstellungsschicht unterscheidet sich.
 
 \begin{table}[htbp]
 \centering
@@ -56,7 +56,7 @@ Kapitel ist ein Leitfaden, kein Ersatz. Häufige Einträge:
   \item[\texttt{--export-stems <dir>}] Stems mit demselben Backend wie das MCP-Werkzeug exportieren; Spur-Auswahlschalter können ihn auf benannte Spuren begrenzen.
   \item[\texttt{--apply-ops}] Eine Datei mit Bearbeitungsoperationen als einen Batch festschreiben.
   \item[\texttt{--export-song-overview}] Die Übersicht des ganzen Songs exportieren (Spaltenfolge wie in der Implementierung: Spannung, Notendichte, Frequenzbänder, mit einer Anomaliezusammenfassung).
-  \item[\texttt{--print-shortcuts}] Die Richtlinientabelle der Kurzbefehle ausgeben (das ausgewertete Ergebnis derselben Kurzbefehl-Richtlinientabelle wie Hilfe $\to$ Kurzbefehle in der GUI).
+  \item[\texttt{--print-shortcuts}] Die Richtlinientabelle der Tastaturkürzel ausgeben (das ausgewertete Ergebnis derselben Tastaturkürzel-Richtlinientabelle wie Hilfe $\to$ Tastaturkürzel in der GUI).
   \item[\texttt{--headless}] Auf einem Rechner ohne Display laufen.
 \end{description}
 

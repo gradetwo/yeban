@@ -113,7 +113,7 @@ Spuren / Clips / Noten & Arrangement-Daten \\
 Geräteketten & Die Gerätefolge jeder Spur \\
 History-DAG & Die Rückgängig-Kette, mit dem Projekt gespeichert \\
 Verwendete Materialien & Asset-Pool, adressiert über den Inhalts-Hash \\
-Projekteinstellungen & Tempo / Tonart / Taktart / Sample-Rate \\
+Projekteinstellungen & Tempo / Tonart / Taktart / Abtastrate \\
 \hline
 \end{tabular}
 \end{table}
@@ -164,16 +164,16 @@ Vor jedem Schreibschritt der automatischen Speicherung durchläuft der Timer fü
 Projekt öffnen / wiederherstellen... dient auch der Wiederherstellung: Nach Auswahl einer Containerdatei
 stellt die App die Szene aus dem darin aufgezeichneten History-DAG und Asset-Pool wieder her.
 
-\section{Projekteinstellungen: Sample-Rate, Tempo, Taktart}
+\section{Projekteinstellungen: Abtastrate, Tempo, Taktart}
 
 Im Tab „Neues Projekt“ der Startauswahl können Sie einige Grundlagen für das
 leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden laut abgelehnt (es wird kein neues Projekt erstellt, der Fehler landet im Beleg), nicht still in den zulässigen Bereich zurückgeführt.
-  \item \textbf{Tonart (Vorzeichen)}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
+  \item \textbf{Tonartvorzeichen}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
   \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
-  \item \textbf{Sample-Rate}: die Audio-Sample-Rate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Tab „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Sample-Rate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
+  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Tab „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
 \end{itemize}
 
 Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart, und das
@@ -212,9 +212,9 @@ Echtzeit-Transport nutzen die Map für die Tick-zu-Frame-Umrechnung: Die Transpo
 verarbeitet tempo\_map und wechselt an den Punkten die Geschwindigkeit, sodass gehörte
 Zeit und angezeigte Transportzeit übereinstimmen.
 
-Die Projektsample-Rate ist nicht die Exportsample-Rate. Im GUI-WAV-Exportdialog folgt das Feld für die Sample-Rate in Hz dem Projekt, solange es leer bleibt oder \texttt{auto} enthält (\texttt{project.sample\_rate()}); eine konkrete Hz-Angabe überschreibt die Sample-Rate dieses einen Exports (bei Abweichung wird neu abgetastet). Die Überschreibung wirkt nur auf diese Ausgabe, wird nie ins Projekt zurückgeschrieben und ändert die Audio-Sample-Rate des Projekts nicht. MCP \texttt{yeban\_render\_master} nutzt ein explizites \texttt{sampleRate} über denselben Weg.
+Die Projekt-Abtastrate ist nicht die Export-Abtastrate. Im GUI-WAV-Exportdialog folgt das Feld für die Abtastrate in Hz dem Projekt, solange es leer bleibt oder \texttt{auto} enthält (\texttt{project.sample\_rate()}); eine konkrete Hz-Angabe überschreibt die Abtastrate dieses einen Exports (bei Abweichung wird neu abgetastet). Die Überschreibung wirkt nur auf diese Ausgabe, wird nie ins Projekt zurückgeschrieben und ändert die Audio-Abtastrate des Projekts nicht. MCP \texttt{yeban\_render\_master} nutzt ein explizites \texttt{sampleRate} über denselben Weg.
 
-\screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Sample-Rate}
+\screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Abtastrate}
 
 
 \section{Designs und Erscheinungsbild}
