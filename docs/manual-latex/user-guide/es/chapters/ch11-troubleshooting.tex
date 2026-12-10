@@ -129,9 +129,9 @@ Lea el caso que vea y sígalo: un dispositivo designado por su nombre y ausente 
 
 \subsection{Contador de errores del backend}
 
-Cuando hay una rama de errores del backend, la línea de estado siempre escribe «Errores de backend N» (incluso 0 — lo que importa es que el número esté ahí y se mueva); sin rama de errores del backend se omite. Se cuenta por separado de la lectura xrun, nunca se fusiona en un solo número.
+Cuando hay una rama de errores del backend, la línea de estado siempre escribe «Errores del motor N» (incluso 0 — lo que importa es que el número esté ahí y se mueva); sin rama de errores del backend se omite. Se cuenta por separado de la lectura xrun, nunca se fusiona en un solo número.
 
-Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El backend de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
+Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El motor de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
 
 \subsection{Valores seguros por defecto}
 
