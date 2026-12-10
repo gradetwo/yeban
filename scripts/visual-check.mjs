@@ -73,7 +73,12 @@ try {
   const consoleErrors = [];
   const failedRequests = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
-  page.on("requestfailed", (r) => failedRequests.push(`${r.url()} ${r.failure()?.errorText}`));
+  // GTM/GA beacons (GTM-5WC4DS5B) may be blocked in CI; analytics
+  // request failures are not site defects. All other failures still fail A1.
+  page.on("requestfailed", (r) => {
+    if (/googletagmanager\.com|google-analytics\.com/.test(r.url())) return;
+    failedRequests.push(`${r.url()} ${r.failure()?.errorText}`);
+  });
 
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
   if (consoleErrors.length) fail("A1", `控制台错误: ${consoleErrors.join(" | ")}`);
