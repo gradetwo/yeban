@@ -58,9 +58,10 @@ Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px (\mbox{MI
 \subsection{Mudo / solo e a tira mestre}
 
 O solo segue uma regra: quando uma faixa está em solo, toda faixa que não está em solo nem
-tem \texttt{solo\_safe} fica em silêncio. \texttt{solo\_safe} é um atributo de faixa que
-só o arquivo do projeto pode carregar: nem a interface nem o MCP oferecem um interruptor
-para ele, e \texttt{SetTrackSolo} não o transporta. Uma faixa com \texttt{solo\_safe}
+tem \texttt{solo\_safe} fica em silêncio. \texttt{solo\_safe} é um atributo de faixa
+persistido no arquivo do projeto; o cabeçalho da faixa tem um botão SS (veja o capítulo 3),
+enquanto o MCP não oferece um setter. \texttt{SetTrackSolo} não o transporta; é preciso usar
+\texttt{SetTrackSoloSafe}. Uma faixa com \texttt{solo\_safe}
 continua audível enquanto outras faixas estão em solo (por exemplo, um retorno de reverb).
 
 A tira mestre também tem botões M e S; um clique é uma alternância de mudo / solo que pode

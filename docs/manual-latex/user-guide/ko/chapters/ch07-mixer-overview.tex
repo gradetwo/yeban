@@ -55,9 +55,10 @@ Touch로 표시되고 다시 누르면 Off로 돌아갑니다.
 \subsection{음소거 / 솔로와 마스터 스트립}
 
 솔로 규칙은 하나다. 어떤 트랙이든 솔로 상태가 되면, 솔로도 아니고 \texttt{solo\_safe}도
-아닌 트랙은 모두 무음이 된다. \texttt{solo\_safe}는 프로젝트 파일만 가질 수 있는 트랙
-속성이다. UI에도 MCP에도 이를 켜는 스위치가 없으며, \texttt{SetTrackSolo}도 이를
-운반하지 않는다. \texttt{solo\_safe}가 있는 트랙은 다른 트랙이 솔로인 동안에도 계속
+아닌 트랙은 모두 무음이 된다. \texttt{solo\_safe}는 프로젝트 파일에 저장되는 트랙
+속성이다. 트랙 헤더에는 SS 버튼이 있고(3장 참조), MCP에는 설정 도구가 없다.
+\texttt{SetTrackSolo}는 이를 운반하지 않으며 \texttt{SetTrackSoloSafe}를 써야 한다.
+\texttt{solo\_safe}가 있는 트랙은 다른 트랙이 솔로인 동안에도 계속
 들린다(리버브 리턴 트랙 등).
 
 마스터 스트립에도 M과 S 버튼이 있다. 한 번의 클릭은 되돌릴 수 있는 음소거 / 솔로 전환

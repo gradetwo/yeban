@@ -58,10 +58,11 @@ Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PA
 \subsection{Stumm / Solo und der Master-Kanalzug}
 
 Solo folgt einer Regel: Sobald eine Spur solo geschaltet ist, verstummt jede Spur, die
-weder solo noch \texttt{solo\_safe} ist. \texttt{solo\_safe} ist ein Spurattribut, das
-nur die Projektdatei tragen kann: Weder die Oberfläche noch MCP bieten dafür einen
-Schalter, und \texttt{SetTrackSolo} trägt es nicht. Eine Spur mit \texttt{solo\_safe}
-bleibt hörbar, während andere Spuren solo geschaltet sind (zum Beispiel ein Reverb-Return).
+weder solo noch \texttt{solo\_safe} ist. \texttt{solo\_safe} ist ein in der Projektdatei
+persistiertes Spurattribut; der Spur-Header hat eine SS-Taste (siehe Kapitel 3), MCP bietet
+jedoch keinen Setter. \texttt{SetTrackSolo} trägt es nicht; dafür ist
+\texttt{SetTrackSoloSafe} zuständig. Eine Spur mit \texttt{solo\_safe} bleibt hörbar,
+während andere Spuren solo geschaltet sind (zum Beispiel ein Reverb-Return).
 
 Auch der Master-Kanalzug hat M- und S-Tasten; ein Klick ist ein rückgängig zu machender
 Stumm-/Solo-Wechsel. Master-Stumm schaltet den ganzen Bus stumm; Master-Solo schaltet nur

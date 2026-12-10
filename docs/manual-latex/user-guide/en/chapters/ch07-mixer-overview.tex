@@ -51,10 +51,10 @@ Drag horizontally on the channel-strip pan readout to change pan: 36 px spans fu
 \subsection{Mute / solo and the master strip}
 
 Solo follows one rule: when any track is soloed, every track that is neither soloed nor
-\texttt{solo\_safe} goes silent. \texttt{solo\_safe} is a track attribute that can only
-be carried by the project file: neither the UI nor MCP offers a switch for it, and
-\texttt{SetTrackSolo} does not carry it. A track with \texttt{solo\_safe} stays audible
-while other tracks are soloed (for example a reverb return).
+\texttt{solo\_safe} goes silent. \texttt{solo\_safe} is a track attribute persisted in
+the project file; the track header has an SS button (see Chapter 3), while MCP has no setter.
+\texttt{SetTrackSolo} does not carry it; use \texttt{SetTrackSoloSafe} instead. A track with
+\texttt{solo\_safe} stays audible while other tracks are soloed (for example a reverb return).
 
 The master strip also has M and S buttons; one click is one undoable mute / solo toggle.
 Master mute silences the whole bus; master solo only toggles the master bus's own solo
