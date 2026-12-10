@@ -67,6 +67,8 @@ pub struct RoutingPlan {
     lane_edges_declared: usize,
     /// ⭐ 其中被 [`Self::compile_lane_routes`] 真求值的条数；
     lane_edges_evaluated: usize,
+    /// 按依赖深度（音频总线路由 + 侧链键依赖）分组的并行子图波次（每波内节点互不依赖，可跨核并行）。
+    parallel_waves: Vec<Vec<usize>>,
 }
 
 /// ⭐ 一条已求值的**逐件**键路由（期 5）：同一条轨内，`source_group` 组的
@@ -238,6 +240,9 @@ impl RoutingPlan {
             key_sources.insert(source, source_slot);
         }
 
+        // 计算多核并行子图拓扑波次：同时满足音频总线边与侧链键依赖（DAG 分层，同层节点互不依赖）。
+        let parallel_waves = compute_parallel_waves(&slots, &routes, &key_routes, &slot_index);
+
         Self {
             slots,
             routes,
@@ -248,6 +253,7 @@ impl RoutingPlan {
             lane_key_sources: BTreeMap::new(),
             lane_edges_declared,
             lane_edges_evaluated: 0,
+            parallel_waves,
         }
     }
 
@@ -411,5 +417,142 @@ impl RoutingPlan {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.slots.is_empty()
+    }
+
+    /// 按拓扑深度分组的多核并行子图波次；每个波次内为 `self.slots` 的升序下标，彼此无数据依赖。
+    #[must_use]
+    pub fn parallel_waves(&self) -> &[Vec<usize>] {
+        &self.parallel_waves
+    }
+
+    /// 所有并行波次中的最大并行宽度（用于评估多核加速潜力与诊断）。
+    #[must_use]
+    pub fn max_wave_width(&self) -> usize {
+        self.parallel_waves
+            .iter()
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+/// 将已按拓扑序排列的 `slots` 按依赖深度划分为可并行波次（音频出边 + 侧链键依赖）。
+fn compute_parallel_waves(
+    slots: &[EntityId],
+    routes: &BTreeMap<EntityId, Vec<RouteTarget>>,
+    key_routes: &BTreeMap<EntityId, usize>,
+    slot_index: &BTreeMap<EntityId, usize>,
+) -> Vec<Vec<usize>> {
+    let n = slots.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut depth = vec![0usize; n];
+    // 迭代松弛至收敛（DAG 最多 n 轮，通常 1~2 轮），兼容任意拓扑序与侧链键序。
+    for _ in 0..n {
+        let mut changed = false;
+        for (u_idx, node) in slots.iter().enumerate() {
+            let u_depth = depth[u_idx];
+            if let Some(targets) = routes.get(node) {
+                for target in targets {
+                    if let Some(&v_idx) = slot_index.get(&target.destination)
+                        && v_idx != u_idx
+                        && depth[v_idx] <= u_depth
+                    {
+                        depth[v_idx] = u_depth + 1;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        for (dest_node, &src_slot) in key_routes {
+            if let Some(&dst_slot) = slot_index.get(dest_node)
+                && src_slot != dst_slot
+                && depth[dst_slot] <= depth[src_slot]
+            {
+                depth[dst_slot] = depth[src_slot] + 1;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let max_depth = depth.iter().copied().max().unwrap_or(0);
+    let mut waves: Vec<Vec<usize>> = vec![Vec::new(); max_depth + 1];
+    for (idx, d) in depth.into_iter().enumerate() {
+        waves[d].push(idx);
+    }
+    waves.retain(|w| !w.is_empty());
+    waves
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_model::{RoutingEdge, TrackV3};
+
+    #[test]
+    fn parallel_waves_group_independent_tracks_and_order_buses() {
+        let master = EntityId::new();
+        let t1 = EntityId::new();
+        let t2 = EntityId::new();
+        let t3 = EntityId::new();
+        let bus = EntityId::new();
+
+        let mut graph = RoutingGraph::default();
+        graph.nodes = vec![t1, t2, t3, bus, master];
+        let e1 = EntityId::new();
+        let e2 = EntityId::new();
+        let e3 = EntityId::new();
+        graph.edges.insert(
+            e1,
+            RoutingEdge {
+                id: e1,
+                source_node: t1,
+                destination_node: bus,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        graph.edges.insert(
+            e2,
+            RoutingEdge {
+                id: e2,
+                source_node: t2,
+                destination_node: bus,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        graph.edges.insert(
+            e3,
+            RoutingEdge {
+                id: e3,
+                source_node: bus,
+                destination_node: master,
+                kind: RoutingKind::BusToMaster,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+
+        let mut tracks = BTreeMap::new();
+        for id in [t1, t2, t3, bus] {
+            let mut tr = TrackV3::default();
+            tr.id = id;
+            tracks.insert(id, TrackParams::from_track(&tr, 0));
+        }
+        let plan = RoutingPlan::compile(&graph, master, &tracks, &[t1, t2, t3, bus, master]);
+        assert_eq!(plan.parallel_waves().len(), 2);
+        assert_eq!(plan.parallel_waves()[0], vec![0, 1, 2]);
+        assert_eq!(plan.parallel_waves()[1], vec![3]);
+        assert_eq!(plan.max_wave_width(), 3);
     }
 }

@@ -184,6 +184,7 @@ impl EngineTimbre {
                             channels,
                             sample_hz,
                             loop_points: None,
+                            dfd: None,
                         },
                     )
                 })

@@ -933,6 +933,12 @@ struct BranchShare<'a> {
     track_scratch: &'a mut [f32; DEFAULT_BLOCK_FRAMES],
     /// ⭐ stage 4：右声道暂存（见 `EngineRuntime::track_scratch_r` 的文档）。
     track_scratch_r: &'a mut [f32; DEFAULT_BLOCK_FRAMES],
+    /// 实时多核并行子图调度池（预分配工作线程，运行期零分配）。
+    rt_pool: &'a crate::rt_pool::RtSubgraphPool,
+    /// 多核并行轨道渲染的左声道预分配暂存池（每项对应单条独立轨道）。
+    parallel_scratch_l: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]],
+    /// 多核并行轨道渲染的右声道预分配暂存池。
+    parallel_scratch_r: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]],
     /// ⭐ **总线暂存池**（任务单 `#154`）：非 master 节点的立体声累积缓冲。
     routing_buses: &'a mut [AudioBlock<DEFAULT_BLOCK_FRAMES>],
     /// ⭐ **节点自有内容暂存池**（逐边 PDC 残余两形状修复；借用视图，见
@@ -1732,6 +1738,69 @@ fn render_branch(
     } else {
         None
     };
+    let cc_sync: Option<&(dyn Fn(u8) -> u8 + Sync)> = if cc_state.is_armed() {
+        Some(&cc_probe)
+    } else {
+        None
+    };
+
+    // ⭐ 多核并行子图调度：当存在 ≥ 2 条可并行独立轨道且工作池已启用时，
+    // 在零分配预分配槽上并行渲染各轨合成器/SFZ/鼓机/音频片段，随后按确定性轨序汇入总线与主输出。
+    let mut parallel_job_ids = [EntityId::default(); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+    let mut parallel_job_count = 0usize;
+    if running && share.rt_pool.worker_count() > 0 && current.tracks().len() > 2 {
+        let mut jobs = [crate::synth::ParallelTrackJob {
+            track: EntityId::default(),
+            schedule: None,
+            sfz: None,
+            clips: None,
+            block_start_frame,
+            stereo_track: false,
+            clip_stereo: false,
+        }; crate::synth::MAX_PARALLEL_TRACK_JOBS];
+        for id in current.tracks().keys() {
+            if *id == master || parallel_job_count >= crate::synth::MAX_PARALLEL_TRACK_JOBS {
+                continue;
+            }
+            let track = *id;
+            if current.frozen_audio(&track).is_some() || share.lane_active_tracks.contains(&track) {
+                continue;
+            }
+            let prepared_sfz = current.sfz_plan(&track).map(|plan| plan.prepared());
+            let stereo_track = prepared_sfz.is_some_and(|plan| {
+                plan.regions_with_pan() > 0
+                    || plan.regions_with_cc_pan() > 0
+                    || plan.has_multichannel_samples()
+            });
+            let clips = current.audio_clip_schedule(&track);
+            let clip_stereo = clips.is_some_and(|schedule| schedule.has_stereo_pcm());
+            jobs[parallel_job_count] = crate::synth::ParallelTrackJob {
+                track,
+                schedule: current.schedule(&track),
+                sfz: prepared_sfz,
+                clips,
+                block_start_frame,
+                stereo_track,
+                clip_stereo,
+            };
+            parallel_job_ids[parallel_job_count] = track;
+            parallel_job_count += 1;
+        }
+        if parallel_job_count >= 2 {
+            synth.render_tracks_parallel(
+                &jobs[..parallel_job_count],
+                share.parallel_scratch_l,
+                share.parallel_scratch_r,
+                frames,
+                cc_sync,
+                share.rt_pool,
+            );
+        } else {
+            parallel_job_count = 0;
+        }
+    }
+    let mut parallel_cursor = 0usize;
+
     let mut track_ordinal = 0usize;
     for id in current.tracks().keys() {
         if *id == master {
@@ -1788,6 +1857,18 @@ fn render_branch(
                 &mut insert_detector_db,
                 &mut insert_current_seen,
             );
+        } else if parallel_cursor < parallel_job_count && parallel_job_ids[parallel_cursor] == track {
+            let job_idx = parallel_cursor;
+            parallel_cursor += 1;
+            share.track_scratch[..frames]
+                .copy_from_slice(&share.parallel_scratch_l[job_idx][..frames]);
+            if pair_track {
+                share.track_scratch_r[..frames]
+                    .copy_from_slice(&share.parallel_scratch_r[job_idx][..frames]);
+            }
+            if stereo_track {
+                *share.stereo_track_frames = share.stereo_track_frames.wrapping_add(frames as u64);
+            }
         } else if running && stereo_track {
             let (left, right) = (
                 &mut share.track_scratch[..frames],
@@ -2491,6 +2572,12 @@ pub struct EngineRuntime {
     track_scratch: [f32; DEFAULT_BLOCK_FRAMES],
     /// ⭐ **右声道暂存**（stage 4）：只在"干净轨 ＋ 有源侧声相"时使用 —— 那次渲染
     track_scratch_r: [f32; DEFAULT_BLOCK_FRAMES],
+    /// 实时多核并行子图调度池（构造期拉起工作线程，实时量子内零堆分配）。
+    rt_pool: crate::rt_pool::RtSubgraphPool,
+    /// 多核并行轨道渲染的预分配左声道暂存池（最多 `MAX_PARALLEL_TRACK_JOBS` 条轨）。
+    parallel_scratch_l: Box<[[f32; DEFAULT_BLOCK_FRAMES]]>,
+    /// 多核并行轨道渲染的预分配右声道暂存池。
+    parallel_scratch_r: Box<[[f32; DEFAULT_BLOCK_FRAMES]]>,
     /// ⭐ **总线暂存池**（任务单 `#154`）：最多 [`MAX_TRACK_SLOTS`] 条非 master 节点的
     routing_buses: Box<[AudioBlock<DEFAULT_BLOCK_FRAMES>]>,
     /// ⭐ **节点自有内容暂存池**（逐边 PDC 残余两形状修复）：与 `routing_buses`
@@ -2845,6 +2932,17 @@ impl EngineRuntime {
         self.synth.sfz_bus_builds(track)
     }
 
+    /// 配置实时多核并行子图调度池的工作线程数（`0` 表示纯单线程；仅应在控制线程调用）。
+    pub fn set_parallel_workers(&mut self, workers: usize) {
+        self.rt_pool = crate::rt_pool::RtSubgraphPool::new(workers);
+    }
+
+    /// 读取实时多核并行子图调度池的原子统计快照（零分配、无锁）。
+    #[must_use]
+    pub fn parallel_pool_stats(&self) -> crate::rt_pool::RtPoolStats {
+        self.rt_pool.stats()
+    }
+
     /// ⭐ 控制线程预热某轨的 SFZ 效果总线（转发给 [`SynthEngine::warm_sfz_buses`]）。
     pub fn warm_sfz_buses(
         &mut self,
@@ -3110,6 +3208,17 @@ impl EngineRuntime {
             put!(scratch_meters, [MeterFrame::default(); SCRATCH_METERS]);
             put!(track_scratch, [0.0; DEFAULT_BLOCK_FRAMES]);
             put!(track_scratch_r, [0.0; DEFAULT_BLOCK_FRAMES]);
+            put!(rt_pool, crate::rt_pool::RtSubgraphPool::auto());
+            put!(
+                parallel_scratch_l,
+                vec![[0.0; DEFAULT_BLOCK_FRAMES]; crate::synth::MAX_PARALLEL_TRACK_JOBS]
+                    .into_boxed_slice()
+            );
+            put!(
+                parallel_scratch_r,
+                vec![[0.0; DEFAULT_BLOCK_FRAMES]; crate::synth::MAX_PARALLEL_TRACK_JOBS]
+                    .into_boxed_slice()
+            );
             put!(
                 routing_buses,
                 vec![AudioBlock::new(); MAX_TRACK_SLOTS].into_boxed_slice()
@@ -4560,6 +4669,9 @@ impl EngineRuntime {
             scratch_meters,
             track_scratch,
             track_scratch_r,
+            rt_pool,
+            parallel_scratch_l,
+            parallel_scratch_r,
             routing_buses,
             node_stash,
             bank,
@@ -5918,6 +6030,9 @@ impl EngineRuntime {
                     send_automation_frames: &mut *send_automation_frames,
                     track_scratch: &mut *track_scratch,
                     track_scratch_r: &mut *track_scratch_r,
+                    rt_pool: &*rt_pool,
+                    parallel_scratch_l: &mut *parallel_scratch_l,
+                    parallel_scratch_r: &mut *parallel_scratch_r,
                     routing_buses: &mut *routing_buses,
                     node_stash: &mut *node_stash,
                     scratch_meters: &mut *scratch_meters,
