@@ -24212,9 +24212,9 @@ fn stems_conflict_receipt_fields(
     ]
 }
 
-/// T-FIX-936：分轨导出在途进度的起始文案（九语闭集）。
-pub fn stems_progress_start_message(lang: crate::cli::Language) -> &'static str {
-    crate::l9!(lang => "正在导出分轨…"; "Exporting stems…"; "Export des stems en cours…"; "Exportando stems…"; "Exportando stems…"; "ステムを書き出し中…"; "스템을 내보내는 중…"; "Экспорт стемов…"; "Stem-Export läuft…")
+/// T-FIX-2016186：首条分轨完成前显示 0/N 的当前阶段（九语闭集）。
+pub fn stems_progress_preparing_label(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "准备中"; "Preparing"; "Préparation"; "Preparando"; "Preparando"; "準備中"; "준비 중"; "Подготовка"; "Vorbereitung")
 }
 
 /// T-FIX-936：分轨导出在途进度的计数读数（九语闭集；动态拼串）。
@@ -46647,6 +46647,14 @@ pub fn wire_aether_actions(
                             return;
                         }
                         let assets_shared = port.assets_for_save_shared();
+                        let total_hint = project
+                            .tracks
+                            .values()
+                            .filter(|track| {
+                                track.id != project.master_bus_track_id
+                                    && track.kind != yeban_model::TrackKind::AuxReturn
+                            })
+                            .count();
                         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                         if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock() {
                             *slot = Some(std::sync::Arc::clone(&cancel));
@@ -46670,7 +46678,17 @@ pub fn wire_aether_actions(
                         let worker = w.clone();
                         let weak_progress = w.clone();
                         let out_for_msg = out_dir.clone();
-                        report_stems_progress(&ui, stems_progress_start_message(lang), 0, 0);
+                        report_stems_progress(
+                            &ui,
+                            &stems_progress_text(
+                                lang,
+                                0,
+                                total_hint,
+                                Some(stems_progress_preparing_label(lang)),
+                            ),
+                            0,
+                            total_hint,
+                        );
                         let cancel_worker = std::sync::Arc::clone(&cancel);
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
@@ -50759,6 +50777,22 @@ mod t2016008_humanize_tests {
             humanize_module_receipt("module:action=export-wav:outcome=ok"),
             "导出 WAV 完成"
         );
+    }
+}
+
+#[cfg(test)]
+mod stems_start_progress_tests {
+    use super::{stems_progress_preparing_label, stems_progress_text};
+    use crate::cli::Language;
+
+    #[test]
+    fn start_progress_shows_zero_over_total_and_stage_in_all_nine_languages() {
+        for lang in Language::ALL {
+            let stage = stems_progress_preparing_label(lang);
+            let text = stems_progress_text(lang, 0, 3, Some(stage));
+            assert!(text.contains("0/3"), "missing 0/3: {lang:?} {text}");
+            assert!(text.contains(stage), "missing stage: {lang:?} {text}");
+        }
     }
 }
 
