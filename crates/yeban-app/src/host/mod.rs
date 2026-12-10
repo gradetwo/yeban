@@ -2307,6 +2307,7 @@ pub use project_io::stems_cancel_requested_message;
 pub use project_io::stems_not_in_progress_message;
 pub use project_io::stems_overwrite_cancelled_message;
 pub use project_io::stems_success_message;
+pub use project_io::report_stems_export_success;
 pub use project_io::stems_failure_message;
 pub use project_io::stems_cancelled_message;
 pub use project_io::wav_progress_start_message;

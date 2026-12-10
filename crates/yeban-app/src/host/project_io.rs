@@ -7504,15 +7504,18 @@ pub fn stems_overwrite_cancelled_message(lang: crate::cli::Language) -> &'static
 }
 
 /// T-FIX-2005130：分轨导出成功后的常驻人话行（九语闭集，动态拼数）。
+/// T-FIX-2016300：通道条忽略的双计数与设备名清单由
+/// [`crate::export_stems::strip_warning_status_clause`] 追加（同一口径，单一定义）。
 pub fn stems_success_message(
     lang: crate::cli::Language,
     stems: usize,
     skipped: usize,
     dir: &std::path::Path,
+    strip_warnings: &[yeban_mcp::domain::stems::StripWarning],
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let d = dir.display();
-    match lang {
+    let base = match lang {
         ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d}"),
         EnUs => format!("Stem export complete · {stems} stems ({skipped} skipped) → {d}"),
         FrFr => {
@@ -7528,7 +7531,46 @@ pub fn stems_success_message(
         KoKr => format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d}"),
         RuRu => format!("Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d}"),
         DeDe => format!("Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d}"),
+    };
+    format!(
+        "{base}{}",
+        crate::export_stems::strip_warning_status_clause(lang, strip_warnings)
+    )
+}
+
+/// T-FIX-2016300：分轨导出成功后的**唯一**可见反馈——常驻状态行写双计数与设备名，
+/// toast 只放短摘要，「复制详情」按钮携带整条通道条忽略明细（reason + 每台参数）。
+/// 状态行/toast/明细三处都来自 [`crate::export_stems`] 的同一批纯函数。
+pub fn report_stems_export_success(
+    ui: &MainWindow,
+    lang: crate::cli::Language,
+    report: &crate::export_stems::ExportStemsReport,
+    dir: &std::path::Path,
+) {
+    ui.set_module_status_text(
+        stems_success_message(
+            lang,
+            report.stems.len(),
+            report.skipped.len(),
+            dir,
+            &report.strip_warnings,
+        )
+        .into(),
+    );
+    report_export_success(ui, &crate::export_stems::toast_message(report, dir));
+    if report.strip_warnings.is_empty() {
+        return;
     }
+    let detail = report
+        .strip_warnings
+        .iter()
+        .map(crate::export_stems::strip_warning_line)
+        .collect::<Vec<_>>()
+        .join("\n");
+    ui.set_toast_action_label(crate::tr!("复制详情").into());
+    ui.set_toast_action_visible(true);
+    ui.set_toast_action_copies_details(true);
+    ui.set_toast_detail_text(detail.into());
 }
 
 /// T-FIX-2005130：分轨导出失败的人话行（九语闭集；在既有完整失败文案后补
@@ -8278,7 +8320,12 @@ pub(super) fn stems_export_receipt_fields(
         ));
     }
     if !report.strip_warnings.is_empty() {
-        fields.push(format!("strip_warnings={}", report.strip_warnings.len()));
+        // T-FIX-2016300：双计数（轨级警告数 / 被忽略设备条目数），与 manifest、toast、
+        // 常驻状态行同一口径；`strip_warning` 明细内含机读 reason 与每轨条目数。
+        let (warnings, ignored) =
+            yeban_mcp::domain::stems::strip_warning_counts(&report.strip_warnings);
+        fields.push(format!("strip_warnings={warnings}"));
+        fields.push(format!("ignored_strips={ignored}"));
         fields.push(format!(
             "strip_warning=\"{}\"",
             crate::export_stems::strip_warning_line(&report.strip_warnings[0])

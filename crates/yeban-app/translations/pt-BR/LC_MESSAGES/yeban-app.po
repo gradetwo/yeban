@@ -4781,3 +4781,6 @@ msgstr "Preparando a interface… {}%"
 
 msgid "通道条忽略警告 {} 条，首条：{}"
 msgstr "Avisos de tiras de canal ignoradas: {}, primeiro: {}"
+
+msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
+msgstr "Tira de canal ignorada: {} faixa(s) / {} dispositivo(s) (motivo: sem caminho offline)"

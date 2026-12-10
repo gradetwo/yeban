@@ -29,6 +29,24 @@ pub const STEM_INDEX_RULE_NOTE: &str = "序号按工程非 master 轨序占位�
 /// 分轨文件名总长上限（字节）。255 是 ext4 / APFS / NTFS 共同的单个文件名
 pub const STEM_FILE_NAME_MAX_BYTES: usize = 255;
 
+/// 通道条被忽略的**机读原因**（T-FIX-2016300，稳定枚举串）：首台通道条来源之后的
+/// 设备参数没有离线执行路径。manifest / MCP 响应 / CLI 文本行 / GUI 回执四面共用本
+/// 常量，⛔ 不另写第二份字面量。
+pub const STRIP_WARNING_REASON: &str = "noOfflineStripPath";
+
+/// 通道条忽略的**批次级双计数**（T-FIX-2016300）：`(轨级警告数, 被忽略设备条目数)`。
+/// manifest / GUI 回执 / toast / 常驻状态行共用本口径，⛔ 不各算一份。
+#[must_use]
+pub fn strip_warning_counts(warnings: &[StripWarning]) -> (usize, usize) {
+    (
+        warnings.len(),
+        warnings
+            .iter()
+            .map(|warning| warning.ignored_strips.len())
+            .sum(),
+    )
+}
+
 /// Windows 传统 `MAX_PATH` 的总长（含结尾 NUL，单位 UTF-16 单元）。
 pub use yeban_model::path_limits::WINDOWS_MAX_PATH_UTF16_UNITS;
 
@@ -401,6 +419,9 @@ pub struct StripWarning {
     /// 首台通道条来源的设备显示名（原样；手册救济措施“把参数并进该轨首台设备”
     /// 的合并目标）。
     pub source_device: String,
+    /// 为什么被忽略（稳定枚举串，见 [`STRIP_WARNING_REASON`]）：该轨首台通道条来源
+    /// 之后的设备参数没有离线执行路径。
+    pub reason: &'static str,
     /// 被忽略的通道条（设备链顺序）。
     pub ignored_strips: Vec<IgnoredStrip>,
 }
@@ -416,6 +437,8 @@ impl StripWarning {
                 "slot": self.source_slot,
                 "device": self.source_device,
             },
+            "reason": self.reason,
+            "ignoredStripCount": self.ignored_strips.len(),
             "ignoredStrips": self.ignored_strips.iter().map(IgnoredStrip::to_value).collect::<Vec<_>>(),
         })
     }
@@ -701,10 +724,13 @@ fn insert_strip_warnings(value: &mut Value, warnings: &[StripWarning]) {
     let Some(object) = value.as_object_mut() else {
         return;
     };
+    let (track_count, ignored_count) = strip_warning_counts(warnings);
     object.insert(
         "stripWarning".to_owned(),
         Value::Array(warnings.iter().map(StripWarning::to_value).collect()),
     );
+    object.insert("stripWarningCount".to_owned(), json!(track_count));
+    object.insert("ignoredStripCount".to_owned(), json!(ignored_count));
 }
 
 /// 计划导出轨的通道条忽略警告（T-FIX-2016253）：只算计划轨；被跳过的轨与主总线轨
@@ -743,6 +769,7 @@ pub fn strip_warnings_for_project(
             name: track.name.clone(),
             source_slot,
             source_device: track.devices[source_slot].name.clone(),
+            reason: STRIP_WARNING_REASON,
             ignored_strips,
         });
     }

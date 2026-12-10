@@ -3472,21 +3472,11 @@ pub fn wire_aether_actions(
                                             // 否则仍保留最后一条“Exporting stems n/m”进度文本。
                                             ui.set_module_status_text(cancelled_line.into());
                                         } else {
-                                            ui.set_module_status_text(
-                                                stems_success_message(
-                                                    lang,
-                                                    report.stems.len(),
-                                                    report.skipped.len(),
-                                                    &out_for_msg,
-                                                )
-                                                .into(),
-                                            );
-                                            report_export_success(
+                                            report_stems_export_success(
                                                 &ui,
-                                                &crate::export_stems::toast_message(
-                                                    &report,
-                                                    &out_for_msg,
-                                                ),
+                                                lang,
+                                                &report,
+                                                &out_for_msg,
                                             );
                                         }
                                         ui.set_module_receipt_open_folder_visible(

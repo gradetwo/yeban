@@ -4781,3 +4781,6 @@ msgstr "Preparing interface… {}%"
 
 msgid "通道条忽略警告 {} 条，首条：{}"
 msgstr "Ignored channel-strip warnings: {}, first: {}"
+
+msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
+msgstr "Ignored channel strip: {} track(s) / {} device(s) (reason: no offline strip path)"
