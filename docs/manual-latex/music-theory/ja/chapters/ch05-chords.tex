@@ -167,7 +167,7 @@ C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = B
 \section{Yeban での作り方}
 
 \begin{enumerate}
-  \item 編曲エリアで「コードトラックを表示／非表示」メニュー項目（またはトラックヘッダー上のコード展開／折りたたみトグル）を使う。グローバルなコードレーンが現れる。
+  \item 「表示」メニューで「コードトラックを表示／非表示」メニュー項目（またはトラックヘッダー上のコード展開／折りたたみトグル）を使う。グローバルなコードレーンが現れる。
   \item このレーンは固定の五ブロックのデモである：\texttt{Cm9}（i9）、\texttt{AbMaj7}（VI7）、\texttt{Fm11}（iv11）、\texttt{G7\#9}（V7\sharpsym9）、\texttt{Cm11}（i11）。ブロックをクリックすると試聴のために NoteOn/Off がエンジンへ送られる。プロジェクト全体は再生されない。
   \item 自分の和音を書くには、ピアノロール（\texttt{P}/\texttt{F7}）を開き、同じ拍に半音距離に対応する行へ根音・第三音・第五音を置く。C の長三和音なら C4 行、E4 行（+4）、G4 行（+7）。C の短三和音なら E4 の代わりに E\flatsym4（+3）を使う。
   \item 第 1 転回形にするには、いちばん低い C4 を \texttt{Shift+↑} で一オクターブ上げて C5 にする。音は E4--G4--C5 になり、低音が C から E へ移る。第 2 転回形はさらに E4 を一オクターブ上げて G4--C5--E5 にする。
@@ -177,7 +177,7 @@ C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = B
 
 \screenshot{piano-roll-c-major-triad}{同時に鳴る三つの持続音（C 長三和音の声位）}{同時に鳴る三つの持続音（C 長三和音の声位）}
 
-\textbf{範囲に関する注意：}「和音認識・コードレーンの編集・名前から和音を書き表す操作がない」という制限は Yeban の GUI にのみ当てはまる。GUI には和音認識も、名前から和音を綴る操作もない。五つのコードレーンのブロックは固定のデモデータのままで、試聴は NoteOn/Off をエンジンへ送る。試聴パーサーは完全な記号を解析し（テンション 9/11/13、変化音 \sharpsym9、6/9、sus を含む）、試聴ではラベルのすべての音級が鳴る。ラベルを完全な和音データとして扱ってはならない。MCP 側には和音機能がある：\texttt{yeban\_propose\_section} は \texttt{materialSource:"project"} の経路で \texttt{Chord::from\_voicing} を使い、素材断片の 3--5 個の音級から和音を逆引きし（アンカー \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}、ツール登録 \texttt{crates/yeban-mcp/src/tools.rs:990}）、progression から和音進行を生成できる。\texttt{yeban\_edit\_notes} の \texttt{addChord} は同じ開始位置の和音音を一度に書き込める（アンカー \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}）。
+\textbf{範囲に関する注意：}「和音認識・コードレーンの編集・名前から和音を書き表す操作がない」という制限は Yeban の GUI にのみ当てはまる。GUI には和音認識も、名前から和音を綴る操作もない。五つのコードレーンのブロックは固定のデモデータのままで、試聴は NoteOn/Off をエンジンへ送る。試聴パーサーは完全な記号を解析し（テンション 9/11/13、変化音 \sharpsym9、6/9、sus を含む）、試聴ではラベルのすべての音級が鳴る。ラベルを完全な和音データとして扱ってはならない。MCP 側には和音機能がある：\texttt{yeban\_propose\_section} は \texttt{materialSource:"project"} の経路で \texttt{Chord::from\_voicing} を使い、素材断片の 3--5 個の音級から和音を逆引きし（アンカー \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}、ツール登録 \texttt{crates/yeban-mcp/src/tools.rs:990}）、progression から和音進行を生成できる。\texttt{yeban\_edit\_notes} の \texttt{addChord} は同じ開始位置の和音音を一度に書き込める（アンカー \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}）。
 
 \section{実際の曲における和音の色彩}
 

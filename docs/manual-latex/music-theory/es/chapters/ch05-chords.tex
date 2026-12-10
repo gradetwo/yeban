@@ -168,17 +168,17 @@ El registro grave necesita cuidado: la fundamental y la quinta graves pueden anc
 \section{Cómo hacerlo en Yeban}
 
 \begin{enumerate}
-  \item En el área de arreglo, usa el elemento de menú Mostrar / ocultar la pista de acordes (o el interruptor de expandir/contraer acordes sobre las cabeceras de pista). Aparece un carril global de acordes.
+  \item En el menú Ver, usa el elemento de menú Mostrar / ocultar la pista de acordes (o el interruptor de expandir/contraer acordes sobre las cabeceras de pista). Aparece un carril global de acordes.
   \item El carril es una demo fija de cinco bloques: \texttt{Cm9} (i9), \texttt{AbMaj7} (VI7), \texttt{Fm11} (iv11), \texttt{G7\sharpsym9} (V7\sharpsym9) y \texttt{Cm11} (i11). Al hacer clic en un bloque se envían NoteOn/Off al motor para una audición; no reproduce todo el proyecto.
   \item Para escribir tu propio acorde, abre el Piano Roll (\texttt{P}/\texttt{F7}) y coloca la fundamental, la tercera y la quinta en el mismo tiempo, en las filas correspondientes a sus distancias en semitonos. Para do mayor: fila C4, fila E4 (+4), fila G4 (+7); para do menor, sustituye E4 por E\flatsym4 (+3).
-  \item Para una primera inversión, sube la C4 más grave una octava con \texttt{Mayús+↑} a C5; las notas se convierten en E4--G4--C5, y el bajo se mueve de C a E. Para una segunda inversión, sube E4 de nuevo una octava para obtener G4--C5--E5.
-  \item Pulsa \texttt{Espacio}, escucha primero solo el bajo, luego la tercera y la quinta. Para comparar la posición fundamental con una inversión, copia el compás, cambia solo la nota más grave y mantén fijas las demás.
+  \item Para una primera inversión, sube la C4 más grave una octava con \texttt{Shift+↑} a C5; las notas se convierten en E4--G4--C5, y el bajo se mueve de C a E. Para una segunda inversión, sube E4 de nuevo una octava para obtener G4--C5--E5.
+  \item Pulsa \texttt{Space}, escucha primero solo el bajo, luego la tercera y la quinta. Para comparar la posición fundamental con una inversión, copia el compás, cambia solo la nota más grave y mantén fijas las demás.
   \item Al escribir una progresión, trabaja compás a compás: compás 1 C, compás 2 G, compás 3 Am, compás 4 F. Empieza en posición fundamental, luego prueba F/A o C/E y oye si la línea de bajo se vuelve más suave.
 \end{enumerate}
 
 \screenshot{piano-roll-c-major-triad}{Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}{Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}
 
-\textbf{Nota de alcance:} La limitación «sin reconocimiento de acordes, sin edición del carril de acordes y sin acción para deletrear un acorde por su nombre» se aplica solo a la GUI de Yeban: la GUI no tiene reconocimiento de acordes ni ninguna acción que deletree un acorde por su nombre; los cinco bloques del carril de acordes siguen siendo datos de demostración fijos, y la audición envía NoteOn/Off al motor. El analizador de audición sigue interpretando el símbolo completo (extensiones 9/11/13, \sharpsym9, 6/9 y sus), y la audición hace sonar todas las clases de altura de la etiqueta; no trates la etiqueta como datos completos del acorde. En el lado MCP sí existen capacidades de acordes: \texttt{yeban\_propose\_section}, en la ruta \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir un acorde a partir de las 3--5 clases de altura de un fragmento de material (anclas \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro de la herramienta \texttt{crates/yeban-mcp/src/tools.rs:990}), y puede generar una progresión de acordes a partir de la progresión; \texttt{yeban\_edit\_notes} con \texttt{addChord} puede escribir en una llamada las notas del acorde con el mismo ataque (ancla \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}).
+\textbf{Nota de alcance:} La limitación «sin reconocimiento de acordes, sin edición del carril de acordes y sin acción para deletrear un acorde por su nombre» se aplica solo a la GUI de Yeban: la GUI no tiene reconocimiento de acordes ni ninguna acción que deletree un acorde por su nombre; los cinco bloques del carril de acordes siguen siendo datos de demostración fijos, y la audición envía NoteOn/Off al motor. El analizador de audición sigue interpretando el símbolo completo (extensiones 9/11/13, \sharpsym9, 6/9 y sus), y la audición hace sonar todas las clases de altura de la etiqueta; no trates la etiqueta como datos completos del acorde. En el lado MCP sí existen capacidades de acordes: \texttt{yeban\_propose\_section}, en la ruta \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir un acorde a partir de las 3--5 clases de altura de un fragmento de material (anclas \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro de la herramienta \texttt{crates/yeban-mcp/src/tools.rs:990}), y puede generar una progresión de acordes a partir de la progresión; \texttt{yeban\_edit\_notes} con \texttt{addChord} puede escribir en una llamada las notas del acorde con el mismo ataque (ancla \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}).
 
 \section{Color de acorde en canciones reales}
 
@@ -206,7 +206,7 @@ El registro grave necesita cuidado: la fundamental y la quinta graves pueden anc
   \emph{Respuesta:} Dm--G--C; ii--V--I; G es la fundamental de V y la quinta de I, así que puede quedarse; la tercera de V, B, se mueve a la fundamental de I, C, por un semitono, y la quinta de V, D, se mueve a la tercera de I, E, por un tono entero.
 
   \item En Yeban, apila C/E (E4--G4--C5) y compárala con do en posición fundamental (C4--E4--G4); ¿qué le pasa al bajo?\\
-  \emph{Pista:} Confirma las filas C4, E4 y G4; mueve C4 una octava hacia arriba con \texttt{Mayús+↑} a C5; la nota más grave se convierte en E4.\\
+  \emph{Pista:} Confirma las filas C4, E4 y G4; mueve C4 una octava hacia arriba con \texttt{Shift+↑} a C5; la nota más grave se convierte en E4.\\
   \emph{Respuesta:} El bajo se mueve de C a E; el conjunto de alturas sigue siendo C, E, G.
 \end{enumerate}
 \end{exercise}

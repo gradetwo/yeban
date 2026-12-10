@@ -168,7 +168,7 @@ C 장조에서 I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim이
 \section{예반에서 하는 방법}
 
 \begin{enumerate}
-  \item 편곡 영역에서 “화음 트랙 표시/숨기기” 메뉴 항목(또는 트랙 헤더 위의 화음 펼치기/접기 토글)을 쓴다. 전역 화음 레인이 나타난다.
+  \item 보기 메뉴에서 “화음 트랙 표시/숨기기” 메뉴 항목(또는 트랙 헤더 위의 화음 펼치기/접기 토글)을 쓴다. 전역 화음 레인이 나타난다.
   \item 레인은 고정된 다섯 블록 데모다: \texttt{Cm9}(i9), \texttt{AbMaj7}(VI7), \texttt{Fm11}(iv11), \texttt{G7♯9}(V7♯9), \texttt{Cm11}(i11). 블록을 클릭하면 엔진에 NoteOn/Off를 보내 시청한다. 프로젝트 전체를 재생하지 않는다.
   \item 직접 화음을 쓰려면 피아노 롤(\texttt{P}/\texttt{F7})을 열고, 같은 박에 근음, 3음, 5음을 각 반음 거리에 해당하는 행에 놓는다. C 장조라면 C4 행, E4 행(+4), G4 행(+7); C 단조라면 E4를 E♭4(+3)로 바꾼다.
   \item 제1전위는 가장 낮은 C4를 \texttt{Shift+↑}로 옥타브 올려 C5로 만든다. 음은 E4--G4--C5가 되고 베이스는 C에서 E로 움직인다. 제2전위는 E4를 다시 옥타브 올려 G4--C5--E5로 만든다.
@@ -178,7 +178,7 @@ C 장조에서 I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim이
 
 \screenshot{piano-roll-c-major-triad}{동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}{동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}
 
-\textbf{범위 주의:} “화음 인식, 화음 레인 편집, 이름으로 화음 철자 쓰기 동작이 없다”는 제한은 예반 GUI에만 해당한다. GUI에는 화음 인식이 없고 이름으로 화음을 철자하는 동작도 없다. 다섯 화음 레인 블록은 고정 데모 데이터이며, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 완전한 기호를 계속 해석하며(확장음 9/11/13, \sharpsym9, 6/9, sus 포함), 시청은 라벨의 모든 음급을 소리낸다. 라벨을 완전한 화음 데이터로 취급하지 말 것. MCP 쪽에는 화음 기능이 있다: \texttt{yeban\_propose\_section}은 \texttt{materialSource:"project"} 경로에서 \texttt{Chord::from\_voicing}을 사용해 자료 조각의 3--5개 음급에서 화음을 역추론하고(앵커 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, 도구 등록 \texttt{crates/yeban-mcp/src/tools.rs:990}), progression으로 화음 진행을 생성할 수 있다. \texttt{yeban\_edit\_notes}의 \texttt{addChord}는 같은 시작점의 화음음을 한 번에 쓸 수 있다(앵커 \texttt{crates/yeban-mcp/src/domain/notes.rs:1252}).
+\textbf{범위 주의:} “화음 인식, 화음 레인 편집, 이름으로 화음 철자 쓰기 동작이 없다”는 제한은 예반 GUI에만 해당한다. GUI에는 화음 인식이 없고 이름으로 화음을 철자하는 동작도 없다. 다섯 화음 레인 블록은 고정 데모 데이터이며, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 완전한 기호를 계속 해석하며(확장음 9/11/13, \sharpsym9, 6/9, sus 포함), 시청은 라벨의 모든 음급을 소리낸다. 라벨을 완전한 화음 데이터로 취급하지 말 것. MCP 쪽에는 화음 기능이 있다: \texttt{yeban\_propose\_section}은 \texttt{materialSource:"project"} 경로에서 \texttt{Chord::from\_voicing}을 사용해 자료 조각의 3--5개 음급에서 화음을 역추론하고(앵커 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, 도구 등록 \texttt{crates/yeban-mcp/src/tools.rs:990}), progression으로 화음 진행을 생성할 수 있다. \texttt{yeban\_edit\_notes}의 \texttt{addChord}는 같은 시작점의 화음음을 한 번에 쓸 수 있다(앵커 \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}).
 
 \section{실제 곡에서의 화음 색채}
 
