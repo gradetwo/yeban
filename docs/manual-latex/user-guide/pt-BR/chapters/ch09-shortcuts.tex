@@ -173,12 +173,11 @@ Tecla & Ação \\
 
 \subsection{A exceção do IME}
 
-Na entrada de texto e no modo de composição do IME, todas as teclas, incluindo F5/F6, são
-absorvidas pelo método de entrada e não disparam as ações acima — deliberadamente, para que
+Na entrada de texto e no modo de composição do IME, todas as teclas, incluindo F5/F6, são absorvidas (\texttt{ConsumedByIme}) pelo método de entrada e não disparam as ações acima — deliberadamente, para que
 digitar não dispare atalhos. A tabela de política tem colunas separadas explicando ``foco
 no canvas'' versus ``entrada de texto + composição do IME''.
 
-Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar como"; é a segunda exceção.
+Em entrada de texto sem composição IME (\texttt{PassThrough}), Cmd/Ctrl+Shift+S ainda aciona "Salvar como"; é a segunda exceção.
 
 \screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos de teclado exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
 

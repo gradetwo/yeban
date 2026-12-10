@@ -174,10 +174,10 @@ Tecla & Acción \\
 \subsection{La excepción del IME}
 
 En la entrada de texto y en el modo de composición IME, todas las teclas, incluidas
-F5/F6, son absorbidas por el método de entrada y no disparan las acciones anteriores
+F5/F6, son absorbidas (\texttt{ConsumedByIme}) por el método de entrada y no disparan las acciones anteriores
 — deliberadamente, para que teclear no dispare atajos. Hay que distinguir las dos columnas: la tabla impresa por \texttt{--print-shortcuts} sí tiene las columnas «foco en el lienzo» y «entrada de texto + composición IME»; el panel de atajos in-app, en cambio, tiene tres columnas (tecla, acción y estado de implementación). ShortcutRow solo tiene etiqueta, acción, tecla, modificadores y estado de implementación; es el analizador de entrada quien decide según el foco y el estado de composición IME (input.rs).
 
-En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Guardar como»; es la segunda excepción.
+En entrada de texto sin composición IME (\texttt{PassThrough}), Cmd/Ctrl+Shift+S sigue activando «Guardar como»; es la segunda excepción.
 
 \screenshot{ch09-shortcuts-panel}{El panel Ayuda $\to$ Atajos de teclado con tres columnas: teclas (con forma canónica), acciones y estado de implementación (vacía en esta versión)}
 

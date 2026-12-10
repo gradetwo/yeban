@@ -75,21 +75,21 @@ Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y 
 
 \subsection{Agrupación y plegado de pistas}
 
-Cada pista tiene una pista padre de visualización (\texttt{folder\_id}): apuntarla a otra pista pliega esta pista bajo aquella. La relación padre-hija solo existe para el plegado en árbol de la interfaz; no cambia ninguna señal de audio — el silencio, el solo, el volumen, el enrutado y los clips no se ven afectados por la relación padre-hija (\texttt{crates/yeban-model/src/project.rs:1616}). «Sin verse afectados» describe la relación padre-hija en sí: los botones \textbf{M} y \textbf{S} de nivel de carpeta, en la cabecera de pista, son otra cosa: al pulsarlos se escribe el valor objetivo en la carpeta y en todas sus pistas descendientes, dentro de una sola operación de deshacer, así que una M encendida en el padre silencia todo el grupo (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs:1374}).
+Cada pista tiene una pista padre de visualización (\texttt{folder\_id}): apuntarla a otra pista pliega esta pista bajo aquella. La relación padre-hija solo existe para el plegado en árbol de la interfaz; no cambia ninguna señal de audio — el silencio, el solo, el volumen, el enrutado y los clips no se ven afectados por la relación padre-hija (\texttt{crates/yeban-model/src/project.rs}). «Sin verse afectados» describe la relación padre-hija en sí: los botones \textbf{M} y \textbf{S} de nivel de carpeta, en la cabecera de pista, son otra cosa: al pulsarlos se escribe el valor objetivo en la carpeta y en todas sus pistas descendientes, dentro de una sola operación de deshacer, así que una M encendida en el padre silencia todo el grupo (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
 
-La pista padre de visualización vive en el campo \texttt{folder\_id} de la pista (\texttt{project.rs:1616}); \texttt{None} significa que la pista no está plegada en ninguna carpeta, es decir, es una pista raíz. Establecer o limpiar la pista padre usa la operación de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}): solo escribe el campo \texttt{folder\_id} y no toca ningún campo con semántica de audio (\texttt{ops.rs:4193}). Cada pista tiene como máximo una pista padre, así que las relaciones padre-hija siempre forman un bosque.
+La pista padre de visualización vive en el campo \texttt{folder\_id} de la pista (\texttt{project.rs}); \texttt{None} significa que la pista no está plegada en ninguna carpeta, es decir, es una pista raíz. Establecer o limpiar la pista padre usa la operación de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}): solo escribe el campo \texttt{folder\_id} y no toca ningún campo con semántica de audio (\texttt{ops.rs}). Cada pista tiene como máximo una pista padre, así que las relaciones padre-hija siempre forman un bosque.
 
-Una pista padre no válida se rechaza en voz alta y nunca se guarda en silencio: una pista padre inexistente informa \texttt{TrackNotFound}; una pista padre que es la propia pista informa \texttt{FolderCycle}; subir por la cadena de padres y volver a la propia pista (un ciclo indirecto) informa el mismo \texttt{FolderCycle} (precondición en \texttt{ops.rs:2195}; comprobación de referencia colgante en \texttt{project.rs:2503-2506}, comprobación de ciclo en \texttt{:2666}).
+Una pista padre no válida se rechaza en voz alta y nunca se guarda en silencio: una pista padre inexistente informa \texttt{TrackNotFound}; una pista padre que es la propia pista informa \texttt{FolderCycle}; subir por la cadena de padres y volver a la propia pista (un ciclo indirecto) informa el mismo \texttt{FolderCycle} (precondición en \texttt{ops.rs}; comprobación de referencia colgante en \texttt{project.rs}, comprobación de ciclo en).
 
-La versión actual tiene entradas de interfaz para establecer una pista padre: el menú contextual de pista ofrece operaciones de carpeta (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), y la cabecera de pista tiene un botón de plegado (\texttt{track-<idx>-folder-toggle}) para plegar o desplegar una carpeta. El estado de plegado se guarda en \texttt{folder\_collapsed} (\texttt{project.rs:1619}) junto con el proyecto; una clave ausente se lee como desplegado. Esta sección documenta tanto el comportamiento de modelo como las entradas de interfaz que ya han aterrizado.
+La versión actual tiene entradas de interfaz para establecer una pista padre: el menú contextual de pista ofrece operaciones de carpeta (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), y la cabecera de pista tiene un botón de plegado (\texttt{track-<idx>-folder-toggle}) para plegar o desplegar una carpeta. El estado de plegado se guarda en \texttt{folder\_collapsed} (\texttt{project.rs}) junto con el proyecto; una clave ausente se lee como desplegado. Esta sección documenta tanto el comportamiento de modelo como las entradas de interfaz que ya han aterrizado.
 
 \section{Crear, mover, copiar y dividir clips}
 
-Recolorear solo pasa por MCP: el color lo escribe la forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:1082}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
+Recolorear solo pasa por MCP: el color lo escribe la forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cuyo \texttt{kind} es \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
 
 La cabecera de pista no muestra banda de color de tipo ni insignia \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}: el tipo de pista se distingue por el contenido de la pista y por la entrada del menú de creación de pistas. No hay glifo de icono aparte.
 
-Las pastillas de sección, escena y master siguen la misma disciplina (solo visualización, misma sintaxis de cadena de color): la de sección está en la barra de sección del arreglo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), la de escena en la fila de escena de la vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) y la de master en la tira master de la consola de mezcla (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Escribirlas también es solo por MCP (campo \texttt{color} de las cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:1438}, \texttt{:1469}); la interfaz no puede cambiarlas.
+Las pastillas de sección, escena y master siguen la misma disciplina (solo visualización, misma sintaxis de cadena de color): la de sección está en la barra de sección del arreglo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), la de escena en la fila de escena de la vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) y la de master en la tira master de la consola de mezcla (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Escribirlas también es solo por MCP (campo \texttt{color} de las cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}); la interfaz no puede cambiarlas.
 
 \subsection{Crear un clip}
 
@@ -137,7 +137,7 @@ arrastre sin dejar un estado a medio terminar.
 
 \subsection{Renombrar un clip}
 
-Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Enter para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host/tracks_mixer.rs:1520})
+Haz clic derecho en un clip en el arreglo y elige «Renombrar clip»: aparece un cuadro de texto en línea sobre el clip (el nombre anterior queda seleccionado, así que escribir lo reemplaza). Pulsa Enter para confirmar; el cambio se envía como una única operación \texttt{Op::SetClipName} y se deshace con un solo paso de deshacer. Esc o hacer clic fuera cancela sin cambiar nada. Un nombre vacío está permitido según el modelo actual: el modelo no exige un nombre no vacío y aquí no se inventa esa restricción; si el nombre no cambia, no se envía nada. (\texttt{crates/yeban-app/src/host/tracks_mixer.rs})
 
 \subsection{Menú contextual del clip en el arreglo}
 
@@ -253,7 +253,7 @@ El clip silenciado no tiene marca propia: el nombre no recibe sufijo y no hay fo
 \item El silencio del clip es un campo del proyecto (\texttt{ClipPlacement::muted}) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.
 \end{itemize}
 
-Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host/mod.rs:1340-1345}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host/roll_editing.rs:5598-5603}); si el modelo rechaza, no se reintenta.
+Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host/mod.rs}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host/roll_editing.rs}); si el modelo rechaza, no se reintenta.
 
 \subsection{Lanzamiento de escena por fila y ranuras}
 
@@ -590,7 +590,7 @@ siguen permitidos, igual que congelar y descongelar. Visto al revés queda más
 claro: congelar bloquea las modificaciones de contenido y los destinos de
 automatización de tipo parámetro de dispositivo, macro y MIDI CC, mientras que el
 volumen, el panorama, la ganancia de envío, el mute y el solo de la pista siguen
-siendo ajustables (\texttt{crates/yeban-model/src/ops.rs:2689-2697}); por eso el
+siendo ajustables (\texttt{crates/yeban-model/src/ops.rs}); por eso el
 fader de una pista congelada no aparece en gris en el mezclador. El error nombra el bloqueo
 y pide descongelar primero.
 

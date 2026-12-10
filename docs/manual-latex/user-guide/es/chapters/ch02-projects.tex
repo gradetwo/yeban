@@ -184,8 +184,7 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
   \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.
 \end{itemize}
 
-Estos datos rigen las conversiones posteriores: la longitud del compás procede de la
-indicación de compás, y la rejilla de código de tiempo, de la indicación de compás
+Estos datos rigen las conversiones posteriores: la longitud del compás procede de la indicación de compás (\texttt{BarGrid}), y la rejilla de código de tiempo, de la indicación de compás
 del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
 del motivo literalmente (p.\ ej.\ «indicación de compás no válida, no se puede calcular la longitud del clip», localizado al idioma de la interfaz (el registro conserva el original chino)) en lugar de sustituir un valor por defecto en
 silencio.

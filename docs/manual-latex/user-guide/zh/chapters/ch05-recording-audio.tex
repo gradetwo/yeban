@@ -39,7 +39,7 @@ dB，所以接近满刻度时看起来变化很小。
 输入增益控件，增益要到通道条的输入增益（插入链最前一格）里调。
 
 \paragraph{关于输入监听：引擎有通路，监听条上有开关}
-引擎里确实有一条输入监听通路：抽头只在「监听开 + 已武装 + 未丢设备」时推帧，混入监听级（受 DIM / MONO / SIDE 与总线 trim 影响），离线渲染走 \texttt{monitor\_bypass} 整段跳过，所以监听的声\textbf{不会进导出}。输入监听条上的开关已经接线：\texttt{wire\_input\_monitor}（\texttt{host/tracks_mixer.rs:5719}）在同一拍写 \texttt{EngineHost::set\_input\_monitor\_enabled}（\texttt{engine_host.rs:3849}），armed 由已武装轨派生（\texttt{host/tracks_mixer.rs:5501}）；开关默认关闭。开关打开只打开常驻探针与电平——不等于「已听到」，输入声是不是真的从引擎输入总线听到，是引擎侧（T-FIX-2005372）的事。想确认输入有没有信号，可以看监听条常驻电平（面板关着也继续），也可以用「设置 $\to$ 音频...」面板里的输入电平表：它\textbf{只计量、不发声}，而且只在面板打开期间存在（面板关掉就没有后台监听，临时输入流随之拆除）。
+引擎里确实有一条输入监听通路：抽头只在「监听开 + 已武装 + 未丢设备」时推帧，混入监听级（受 DIM / MONO / SIDE 与总线 trim 影响），离线渲染走 \texttt{monitor\_bypass} 整段跳过，所以监听的声\textbf{不会进导出}。输入监听条上的开关已经接线：\texttt{wire\_input\_monitor}（\texttt{host/tracks_mixer.rs}）在同一拍写 \texttt{EngineHost::set\_input\_monitor\_enabled}（\texttt{engine_host.rs}），armed 由已武装轨派生（\texttt{host/tracks_mixer.rs}）；开关默认关闭。开关打开只打开常驻探针与电平——不等于「已听到」，输入声是不是真的从引擎输入总线听到，是引擎侧（T-FIX-2005372）的事。想确认输入有没有信号，可以看监听条常驻电平（面板关着也继续），也可以用「设置 $\to$ 音频...」面板里的输入电平表：它\textbf{只计量、不发声}，而且只在面板打开期间存在（面板关掉就没有后台监听，临时输入流随之拆除）。
 
 刚打开「设置 $\to$ 音频...」面板时，应用会按当前输入选择打开一条临时输入测试流，读数行先显示「输入测试中 · -∞ dBFS」：-∞
 表示尚未读到峰值，不是无信号；读到第一个峰值后才显示数字。若输入打不开，电平表停在

@@ -172,12 +172,11 @@ Taste & Aktion \\
 
 \subsection{Die IME-Ausnahme}
 
-Im Texteingabe- und IME-Kompositionsmodus wird jede Taste einschließlich F5/F6 von der
-Eingabemethode verschluckt und löst die obigen Aktionen nicht aus — absichtlich, damit Tippen keine
+Im Texteingabe- und IME-Kompositionsmodus wird jede Taste einschließlich F5/F6 von der Eingabemethode verschluckt (\texttt{ConsumedByIme}) und löst die obigen Aktionen nicht aus — absichtlich, damit Tippen keine
 Tastaturkürzel auslöst. Die Richtlinientabelle hat getrennte Spalten, die „Canvas-Fokus“
 gegen „Texteingabe + IME-Komposition“ erklären.
 
-Bei Texteingabe ohne IME-Komposition löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus; das ist die zweite Ausnahme.
+Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus; das ist die zweite Ausnahme.
 
 \screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Tastaturkürzel mit drei Spalten: Tasten (einschließlich kanonischer Form), Aktionen und Implementierungsstatus (in dieser Version leer)}
 
