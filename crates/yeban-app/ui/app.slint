@@ -215,6 +215,9 @@ export component MainWindow inherits Window {
     in-out property <length> lower-dock-height: 320px;  // [min: 200px, max: 480px]
     in-out property <length> track-headers-width: 240px;// [min: 180px, max: 320px]
     in-out property <length> window-h: 700px;
+    // T-FIX-2016187: 音色/插入弹出菜单的打开态上移到根，供 Esc 处理器与宿主
+    // （command-execute 分发点）读写；与 dock 的同名属性双向绑定，单一事实来源。
+    in-out property <bool> dock-instrument-menu-open: false;
     in-out property <bool> show-floating-toast: false;
     in-out property <bool> toast-is-error: false;
     in-out property <string> toast-action-label: "";
@@ -2026,6 +2029,12 @@ export component MainWindow inherits Window {
                         root.show-hotspots = false;
                         return accept;
                     }
+                    // T-FIX-2016187: 音色/插入弹出菜单是轻量弹出层，Esc 关闭它；
+                    // 模态对话框优先（已在上方处理），菜单排在最后。
+                    if (root.dock-instrument-menu-open) {
+                        root.dock-instrument-menu-open = false;
+                        return accept;
+                    }
                     return accept;
                 }
             }
@@ -2668,6 +2677,7 @@ export component MainWindow inherits Window {
                 asset-pool-details: root.asset-pool-details;
                 import-audio => { root.import-audio(); }
                 velocity-number-text <=> root.velocity-number-text;
+                dock-instrument-menu-open <=> root.dock-instrument-menu-open;
                 asset-pool-place(index) => { root.asset-pool-place(index); }
                 console-maximized: root.console-maximized;
                 piano-roll-grid-height-changed(h) => { root.piano-roll-grid-height = h; }

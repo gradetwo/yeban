@@ -46512,6 +46512,9 @@ pub fn wire_aether_actions(
             if let Some(ui) = w.upgrade() {
                 #[cfg(feature = "in-process-mcp")]
                 let w = w.clone();
+                // T-FIX-2016187: 执行任何命令（顶部菜单项、命令面板、快捷键命令）
+                // 都先解散已开的音色弹出菜单 —— 打开其他菜单/对话框不得让它悬浮遮挡。
+                ui.set_dock_instrument_menu_open(false);
                 match cmd.as_str() {
                     "edit-copy" => {
                         let _ = port.with_project(|project| {

@@ -3877,15 +3877,22 @@ export component UnifiedLowerDock inherits Rectangle {
         }
     }
 
+    // T-FIX-2016187: 全窗口遮罩 —— 菜单打开期间，窗口内任何外部点击先落到
+    // 这里关闭菜单。遮罩溢出 dock 边界：祖先链上无 clip:true 的元素
+    // （Slint 只在 clip 祖先处裁剪命中），溢出部分仍可命中；菜单本身声明
+    // 在遮罩之后（z 序更高），菜单内点选不受影响。
     if root.dock-instrument-menu-open : TouchArea {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
+        x: -10000px;
+        y: -10000px;
+        width: 20000px;
+        height: 20000px;
         clicked => { root.dock-instrument-menu-open = false; }
     }
 
     if root.dock-instrument-menu-open : Rectangle {
+        // T-FIX-2016187: 语义 id，供 Tier-1 回归判据观测菜单是否真实消失。
+        accessible-role: region;
+        accessible-id: "timbre-menu";
         x: Math.max(12px, parent.width - 420px);
         y: 38px;
         width: Math.max(232px, dock_inst_menu_col.preferred-width + 12px);
