@@ -576,17 +576,61 @@ fn analyze_is_deterministic() {
     assert_eq!(first, second, "同一输入两次分析须逐位相等");
 }
 
-/// 三个 timing probe 的耗时预算（设计目标 < 30 ms；当前实测可达口径 800 ms，见文件头）。
+/// 三个 timing probe 的耗时预算（设计目标 < 30 ms；当前实测可达口径见分档表）。
+///
+/// 探针耗时随可用并行度缩放（rayon 并行分轨/逐拍分析），单值预算只覆盖
+/// 96 核参考机。分档依据（T-FIX-2016200，活尖端 0973ccaa，Kunpeng-920，
+/// dense+stems best-of-3 同机 taskset 对照）：96 核 211 ms、16 核 297 ms、
+/// 8 核 418 ms、4 核 670 ms、2 核 1258 ms、1 核 2532 ms；上报机 4 vCPU
+/// 读数 1194–1428 ms（单核比参考机慢约 2x）。每档取参考读数 ×2.2 取整，
+/// 仍能拦截数量级回归；`SONG_OVERVIEW_BUDGET_MS` 可显式覆盖。
+/// 档位：≥16 核 800 ms；8–15 核 1000 ms；4–7 核 1800 ms；2–3 核 2800 ms；1 核 5600 ms。
 const TIMING_BUDGET_MS: u128 = 800;
 
-/// 读生效预算：默认 [`TIMING_BUDGET_MS`]；`SONG_OVERVIEW_BUDGET_MS` 可覆盖
+/// 可用并行度（核数）；取不到时响亮失败，不静默回落到 1 核最大档。
+fn available_cores() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or_else(|e| panic!("available_parallelism 失败，无法确定计时预算档位: {e}"))
+}
+
+/// 按可用并行度分档的默认预算（档位见 [`TIMING_BUDGET_MS`]）。
+fn tiered_timing_budget_ms() -> u128 {
+    let cores = available_cores();
+    if cores >= 16 {
+        TIMING_BUDGET_MS
+    } else if cores >= 8 {
+        1000
+    } else if cores >= 4 {
+        1800
+    } else if cores >= 2 {
+        2800
+    } else {
+        5600
+    }
+}
+
+/// 读生效预算：默认按可用并行度分档；`SONG_OVERVIEW_BUDGET_MS` 可覆盖
 fn timing_budget_ms() -> u128 {
     match std::env::var("SONG_OVERVIEW_BUDGET_MS") {
         Ok(raw) => raw
             .trim()
             .parse()
             .unwrap_or_else(|_| panic!("SONG_OVERVIEW_BUDGET_MS 不是整数毫秒: {raw:?}")),
-        Err(_) => TIMING_BUDGET_MS,
+        Err(_) => tiered_timing_budget_ms(),
+    }
+}
+
+/// 预算来源说明：环境变量覆盖，或分档默认值（带可用并行度）。
+fn timing_budget_source() -> String {
+    if std::env::var_os("SONG_OVERVIEW_BUDGET_MS").is_some() {
+        "SONG_OVERVIEW_BUDGET_MS".to_string()
+    } else {
+        let cores = available_cores();
+        format!(
+            "TIERED_DEFAULT({cores} core{})",
+            if cores == 1 { "" } else { "s" }
+        )
     }
 }
 
@@ -594,11 +638,7 @@ fn timing_budget_ms() -> u128 {
 #[track_caller]
 fn assert_within_timing_budget(probe: &str, best: std::time::Duration) {
     let budget = timing_budget_ms();
-    let source = if std::env::var_os("SONG_OVERVIEW_BUDGET_MS").is_some() {
-        "SONG_OVERVIEW_BUDGET_MS"
-    } else {
-        "TIMING_BUDGET_MS"
-    };
+    let source = timing_budget_source();
     eprintln!(
         "TIMING-GATE {probe}: best={best:?} ({:.3} ms) budget={budget} ms from {source}",
         best.as_secs_f64() * 1000.0
@@ -606,14 +646,14 @@ fn assert_within_timing_budget(probe: &str, best: std::time::Duration) {
     assert!(
         best.as_millis() <= budget,
         "{probe} 超出耗时预算：best={best:?} > {budget} ms（预算来源 {source}）。\
-         这是设计稿 §9.1 的回归门禁，不是噪声断言；若确认是机器慢，用 \
+         这是设计稿 §9.1 的回归门禁，不是噪声断言；预算已按可用并行度分档，若仍确认是机器慢，用 \
          SONG_OVERVIEW_BUDGET_MS 显式放宽并在回执里写明机器规格。"
     );
 }
 
 /// 4 分钟全曲纯计算耗时实测（`#[ignore]`：只在 release 档手动跑，不进常规套件）。
 #[test]
-#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (budget 800 ms)"]
+#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (tiered budget)"]
 fn four_minute_timing_probe() {
     use std::time::Instant;
     let samples = sine_stereo(0.1, 997.0, 48_000.0, 48_000 * 240);
@@ -701,7 +741,7 @@ fn dense_song_fixture() -> (ScoreInput, Vec<f32>) {
 
 /// (c) 量测探针：真实规模稠密谱面 + 4 分钟多分量音频，无分轨。
 #[test]
-#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (budget 800 ms)"]
+#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (tiered budget)"]
 fn dense_song_timing_probe() {
     use std::time::Instant;
     let (score, samples) = dense_song_fixture();
@@ -728,7 +768,7 @@ fn dense_song_timing_probe() {
 
 /// (c) 量测探针：真实规模 + 6 条分轨（分轨频率打架路径全开）。
 #[test]
-#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (budget 800 ms)"]
+#[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (tiered budget)"]
 fn dense_song_with_stems_timing_probe() {
     use std::time::Instant;
     let (score, samples) = dense_song_fixture();
