@@ -7257,9 +7257,7 @@ fn compile_inner(
                     .devices
                     .iter()
                     .find(|d| d.id == *device_id)
-                    .ok_or_else(|| {
-                        Fault::invalid_param_msg(format!("设备不存在: {device_id}"))
-                    })?;
+                    .ok_or_else(|| Fault::invalid_param_msg(format!("设备不存在: {device_id}")))?;
                 Op::SetDeviceIrAsset {
                     track_id: *track_id,
                     device_id: *device_id,

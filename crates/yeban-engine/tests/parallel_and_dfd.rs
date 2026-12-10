@@ -257,8 +257,8 @@ fn sfz_dfd_voice_streams_past_preload_head_bit_accurately() {
 
     let sfz_text =
         "<region> sample=long_stereo.wav key=60 amp_veltrack=0 ampeg_attack=0 ampeg_release=0.01\n";
-    let inst = SfzInstrument::load(sfz_text.to_owned(), &ParseLimits::default())
-        .expect("SFZ 解析应成功");
+    let inst =
+        SfzInstrument::load(sfz_text.to_owned(), &ParseLimits::default()).expect("SFZ 解析应成功");
     let samples = vec![("long_stereo.wav".to_owned(), sample)];
     let prepared = PreparedSfz::prepare_with_samples(&inst, &samples, 48_000.0)
         .expect("PreparedSfz 构建应成功");
@@ -287,14 +287,7 @@ fn sfz_dfd_voice_streams_past_preload_head_bit_accurately() {
         block_l.fill(0.0);
         block_r.fill(0.0);
         let pos = (blk * DEFAULT_BLOCK_FRAMES) as u64;
-        pool.render_into_stereo_with_probes(
-            &prepared,
-            pos,
-            &mut block_l,
-            &mut block_r,
-            None,
-            None,
-        );
+        pool.render_into_stereo_with_probes(&prepared, pos, &mut block_l, &mut block_r, None, None);
         rendered_l.extend_from_slice(&block_l);
         rendered_r.extend_from_slice(&block_r);
         if blk % 16 == 0 {
@@ -507,5 +500,9 @@ fn audio_clip_loop_with_stretch_transform_is_not_dropped() {
         .audio_clip_schedule(&track_id)
         .expect("拉伸 + 循环音频片段不应被静默丢弃");
     assert_eq!(sched.dropped_spans(), 0, "不应有被丢弃的 span");
-    assert!(sched.len() >= 4, "4 次循环应至少展开为 4 个拉伸后的 span，实际={}", sched.len());
+    assert!(
+        sched.len() >= 4,
+        "4 次循环应至少展开为 4 个拉伸后的 span，实际={}",
+        sched.len()
+    );
 }

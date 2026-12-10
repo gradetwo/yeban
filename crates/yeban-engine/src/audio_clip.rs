@@ -546,11 +546,14 @@ pub fn project_audio_clips_with_tempo(
                         transform.stretch_ratio,
                     ));
                     let gain = track_gain(*gain_db) * track_gain_scale;
-                    let send_gain = if mix.send_db <= -60.0 { 0.0 } else { track_gain(mix.send_db) };
+                    let send_gain = if mix.send_db <= -60.0 {
+                        0.0
+                    } else {
+                        track_gain(mix.send_db)
+                    };
                     let source_start_raw =
                         base_source.saturating_add(seg_start.saturating_sub(placement_start));
-                    let source_offset =
-                        scale_frames(source_start_raw, transform.stretch_ratio);
+                    let source_offset = scale_frames(source_start_raw, transform.stretch_ratio);
                     spans.push(AudioClipSpan {
                         start: shift(mapped_start),
                         end: shift(mapped_end),
@@ -591,7 +594,11 @@ pub fn project_audio_clips_with_tempo(
                 transform.stretch_ratio,
             ));
             let gain = track_gain(*gain_db) * track_gain_scale;
-            let send_gain = if mix.send_db <= -60.0 { 0.0 } else { track_gain(mix.send_db) };
+            let send_gain = if mix.send_db <= -60.0 {
+                0.0
+            } else {
+                track_gain(mix.send_db)
+            };
             let pan = mix.pan;
             let source_start_raw = placement.source_start_samples.unwrap_or(0);
             let source_start = scale_frames(source_start_raw, transform.stretch_ratio);
@@ -674,8 +681,7 @@ pub fn project_audio_clips_with_tempo(
                             );
                         }
                         let raw_offset = source_start_raw.saturating_add(pre_raw);
-                        let source_offset =
-                            scale_frames(raw_offset, transform.stretch_ratio);
+                        let source_offset = scale_frames(raw_offset, transform.stretch_ratio);
                         let mut iteration = 0u64;
                         loop {
                             let span_start = scaled_region_start
@@ -802,7 +808,11 @@ mod p0_interval_transform_tests {
         Arc::new(AudioPcm::new(Arc::from(samples), 1, 48000).unwrap())
     }
 
-    fn span(source_start_raw: u64, out_frames: u64, transform: AudioClipTransform) -> AudioClipSpan {
+    fn span(
+        source_start_raw: u64,
+        out_frames: u64,
+        transform: AudioClipTransform,
+    ) -> AudioClipSpan {
         let source_offset = scale_frames(source_start_raw, transform.stretch_ratio);
         AudioClipSpan {
             start: 0,
@@ -866,8 +876,16 @@ mod p0_interval_transform_tests {
         assert_eq!(s0.pcm_read_offset(), 0, "区间变换后从区间头读");
         assert_eq!(s1.pcm_read_offset(), 0);
         // 关键 P0：变换后的 PCM 是"区间"而非整段 → 帧数远小于原始 10000。
-        assert!(s0.pcm().unwrap().frames() <= 260, "span1 只变换约 100 帧源区间, 实际 {}", s0.pcm().unwrap().frames());
-        assert!(s1.pcm().unwrap().frames() <= 110, "span2 只变换约 100 帧源区间, 实际 {}", s1.pcm().unwrap().frames());
+        assert!(
+            s0.pcm().unwrap().frames() <= 260,
+            "span1 只变换约 100 帧源区间, 实际 {}",
+            s0.pcm().unwrap().frames()
+        );
+        assert!(
+            s1.pcm().unwrap().frames() <= 110,
+            "span2 只变换约 100 帧源区间, 实际 {}",
+            s1.pcm().unwrap().frames()
+        );
         assert!(s0.pcm().unwrap().frames() < p.frames() / 10);
     }
 
@@ -909,8 +927,19 @@ mod p0_interval_transform_tests {
         );
         // 区间内容应来自各自起点：两段的整体能量/内容显著不同（stretch 会插值首样本，
         // 故不比较单点，而比较区间整体）。
-        let ea: f64 = a.samples().iter().map(|&v| f64::from(v) * f64::from(v)).sum();
-        let eb: f64 = b.samples().iter().map(|&v| f64::from(v) * f64::from(v)).sum();
-        assert!(ea > 0.0 && eb > ea * 3.0, "第二段（源值更大）能量应显著高于第一段: ea={ea} eb={eb}");
+        let ea: f64 = a
+            .samples()
+            .iter()
+            .map(|&v| f64::from(v) * f64::from(v))
+            .sum();
+        let eb: f64 = b
+            .samples()
+            .iter()
+            .map(|&v| f64::from(v) * f64::from(v))
+            .sum();
+        assert!(
+            ea > 0.0 && eb > ea * 3.0,
+            "第二段（源值更大）能量应显著高于第一段: ea={ea} eb={eb}"
+        );
     }
 }

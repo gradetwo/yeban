@@ -709,12 +709,8 @@ impl EngineSnapshot {
                 latencies.set(*id, 0);
             }
         }
-        let snapshot = Self::from_project_with_latencies_and_ir(
-            project,
-            revision,
-            &latencies,
-            ir_resolver,
-        )?;
+        let snapshot =
+            Self::from_project_with_latencies_and_ir(project, revision, &latencies, ir_resolver)?;
         Ok(snapshot.with_limiter_enabled(limiter_enabled))
     }
 
@@ -2468,7 +2464,10 @@ fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanPro
         let mut next_values = macro_values.clone();
         for (&src_track, track) in &project.tracks {
             for (src_idx, m) in track.macros.iter().enumerate() {
-                let src_val = macro_values.get(&(src_track, src_idx)).copied().unwrap_or(0.0);
+                let src_val = macro_values
+                    .get(&(src_track, src_idx))
+                    .copied()
+                    .unwrap_or(0.0);
                 if src_val == 0.0 || !src_val.is_finite() {
                     continue;
                 }
@@ -2491,7 +2490,10 @@ fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanPro
                             .map(|dm| dm.value)
                         {
                             let updated = (base + src_val * mapping.depth).clamp(0.0, 1.0);
-                            let cur = next_values.get(&(dst_track, dst_idx)).copied().unwrap_or(base);
+                            let cur = next_values
+                                .get(&(dst_track, dst_idx))
+                                .copied()
+                                .unwrap_or(base);
                             if (updated - cur).abs() > 1e-6 {
                                 next_values.insert((dst_track, dst_idx), updated);
                                 changed = true;
@@ -2509,7 +2511,10 @@ fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanPro
 
     for (&src_track, track) in &project.tracks {
         for (src_idx, m) in track.macros.iter().enumerate() {
-            let val = macro_values.get(&(src_track, src_idx)).copied().unwrap_or(0.0);
+            let val = macro_values
+                .get(&(src_track, src_idx))
+                .copied()
+                .unwrap_or(0.0);
             if val == 0.0 || !val.is_finite() {
                 continue;
             }

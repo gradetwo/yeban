@@ -2726,7 +2726,11 @@ impl EngineHost {
                     result,
                 } => match result {
                     Ok(live) => {
-                        self.clap_arm_failures.remove(&(live.1.track(), live.0.clone(), sample_rate));
+                        self.clap_arm_failures.remove(&(
+                            live.1.track(),
+                            live.0.clone(),
+                            sample_rate,
+                        ));
                         self.clap_live
                             .retain(|(k, s)| !(k == &live.0 && s.track() == live.1.track()));
                         self.clap_live.push(live);
@@ -2743,7 +2747,11 @@ impl EngineHost {
                     result,
                 } => match result {
                     Ok(live) => {
-                        self.vst3_arm_failures.remove(&(live.1.track(), live.0.clone(), sample_rate));
+                        self.vst3_arm_failures.remove(&(
+                            live.1.track(),
+                            live.0.clone(),
+                            sample_rate,
+                        ));
                         self.vst3_live
                             .retain(|(k, s, _, _)| !(k == &live.0 && s.track() == live.1.track()));
                         self.vst3_live.push(live);
@@ -2966,10 +2974,9 @@ impl EngineHost {
             self.clap_arm_failures.retain(|k, _| live_keys.contains(k));
             for spec in clap_specs {
                 let live_key = (spec.track, spec.key.clone(), target_rate);
-                let cached_hit = self
-                    .clap_live
-                    .iter()
-                    .any(|(cached_key, slot)| cached_key == &spec.key && slot.track() == spec.track);
+                let cached_hit = self.clap_live.iter().any(|(cached_key, slot)| {
+                    cached_key == &spec.key && slot.track() == spec.track
+                });
                 if !cached_hit {
                     if let Some(error) = self.clap_arm_failures.get(&live_key) {
                         return Err(EngineHostError::ExternalPlugin(error.clone()));
@@ -3001,10 +3008,9 @@ impl EngineHost {
             self.vst3_arm_failures.retain(|k, _| live_keys.contains(k));
             for spec in vst3_specs {
                 let live_key = (spec.track, spec.key.clone(), target_rate);
-                let cached_hit = self
-                    .vst3_live
-                    .iter()
-                    .any(|(cached_key, slot, _, _)| cached_key == &spec.key && slot.track() == spec.track);
+                let cached_hit = self.vst3_live.iter().any(|(cached_key, slot, _, _)| {
+                    cached_key == &spec.key && slot.track() == spec.track
+                });
                 if !cached_hit {
                     if let Some(error) = self.vst3_arm_failures.get(&live_key) {
                         return Err(EngineHostError::ExternalPlugin(error.clone()));
@@ -3081,24 +3087,21 @@ impl EngineHost {
             return AuditionOutcome::Stopped;
         }
         if self.audition_branch.is_none() {
-            let (branch, retire) = match audition::project_branch(main, proposal, Some(&ir_resolver))
-            {
-                Ok(pair) => pair,
-                Err(reason) => return AuditionOutcome::ProjectionError(reason),
-            };
+            let (branch, retire) =
+                match audition::project_branch(main, proposal, Some(&ir_resolver)) {
+                    Ok(pair) => pair,
+                    Err(reason) => return AuditionOutcome::ProjectionError(reason),
+                };
             runtime.attach_audition_branch(&branch.proposal_slot, retire);
             self.audition_branch = Some(branch);
         } else if let Some(branch) = self.audition_branch.as_mut() {
-            let proposal_snapshot = match EngineSnapshot::from_project_with_ir(
-                proposal,
-                2,
-                &ir_resolver,
-            ) {
-                Ok(snapshot) => std::sync::Arc::new(snapshot),
-                Err(error) => {
-                    return AuditionOutcome::ProjectionError(format!("提案投影失败: {error}"));
-                }
-            };
+            let proposal_snapshot =
+                match EngineSnapshot::from_project_with_ir(proposal, 2, &ir_resolver) {
+                    Ok(snapshot) => std::sync::Arc::new(snapshot),
+                    Err(error) => {
+                        return AuditionOutcome::ProjectionError(format!("提案投影失败: {error}"));
+                    }
+                };
             branch.proposal_slot.publish((*proposal_snapshot).clone());
             branch.proposal_snapshot = proposal_snapshot;
         }
@@ -4026,14 +4029,11 @@ impl EngineHost {
         });
 
         let _ = self.drain_arm_outcomes();
-        let snapshot = match Self::project_snapshot_with_ir(
-            &filtered,
-            2,
-            self.audio_asset_source.as_ref(),
-        ) {
-            Ok(snapshot) => snapshot,
-            Err(_) => return ClipLaunchDisposition::ProjectionError,
-        };
+        let snapshot =
+            match Self::project_snapshot_with_ir(&filtered, 2, self.audio_asset_source.as_ref()) {
+                Ok(snapshot) => snapshot,
+                Err(_) => return ClipLaunchDisposition::ProjectionError,
+            };
         match self.arm_precheck(&snapshot, &filtered) {
             Ok(true) => return ClipLaunchDisposition::Busy,
             Ok(false) => {}

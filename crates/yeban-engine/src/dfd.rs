@@ -317,7 +317,11 @@ impl DfdSampleDesc {
         }
         let actual_frames = total_read / frame_bytes;
         let actual_samples = actual_frames * ch;
-        decode_pcm_bytes(self.format, &raw[..actual_frames * frame_bytes], &mut out_interleaved[..actual_samples]);
+        decode_pcm_bytes(
+            self.format,
+            &raw[..actual_frames * frame_bytes],
+            &mut out_interleaved[..actual_samples],
+        );
         Ok(actual_frames)
     }
 }
@@ -639,17 +643,16 @@ impl DfdStreamer {
         for (idx, slot) in self.shared.slots.iter().enumerate() {
             if slot
                 .state
-                .compare_exchange(
-                    SLOT_FREE,
-                    SLOT_ACTIVE,
-                    Ordering::AcqRel,
-                    Ordering::Relaxed,
-                )
+                .compare_exchange(SLOT_FREE, SLOT_ACTIVE, Ordering::AcqRel, Ordering::Relaxed)
                 .is_ok()
             {
-                let generation = slot.generation.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+                let generation = slot
+                    .generation
+                    .fetch_add(1, Ordering::AcqRel)
+                    .wrapping_add(1);
                 let start = initial_start_frame.min(sample.total_frames);
-                slot.channels.store(sample.channels.max(1), Ordering::Relaxed);
+                slot.channels
+                    .store(sample.channels.max(1), Ordering::Relaxed);
                 slot.valid_start.store(start, Ordering::Relaxed);
                 slot.valid_end.store(start, Ordering::Relaxed);
                 slot.read_cursor.store(start, Ordering::Relaxed);
@@ -830,12 +833,7 @@ impl DfdStreamer {
         let next_end = start_frame.saturating_add(frames).min(sample.total_frames);
         if slot
             .requested_end
-            .compare_exchange(
-                start_frame,
-                next_end,
-                Ordering::AcqRel,
-                Ordering::Relaxed,
-            )
+            .compare_exchange(start_frame, next_end, Ordering::AcqRel, Ordering::Relaxed)
             .is_err()
         {
             return;
@@ -1038,7 +1036,12 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    fn write_test_wav_pcm16(path: &Path, sample_rate: u32, channels: u16, frames: usize) -> Vec<f32> {
+    fn write_test_wav_pcm16(
+        path: &Path,
+        sample_rate: u32,
+        channels: u16,
+        frames: usize,
+    ) -> Vec<f32> {
         let mut expected = Vec::with_capacity(frames * usize::from(channels));
         let mut pcm_bytes = Vec::with_capacity(frames * usize::from(channels) * 2);
         for f in 0..frames {
@@ -1098,7 +1101,11 @@ mod tests {
         let handle = streamer
             .claim_slot(&desc, preload_frames)
             .expect("claim dfd slot");
-        assert!(streamer.wait_until_buffered(handle, preload_frames + 1024, Duration::from_secs(2)));
+        assert!(streamer.wait_until_buffered(
+            handle,
+            preload_frames + 1024,
+            Duration::from_secs(2)
+        ));
 
         // 逐帧流式读取完整剩余区段，逐位比对期望 PCM
         for frame in preload_frames..total_frames {
@@ -1112,14 +1119,25 @@ mod tests {
             let r = streamer
                 .read_frame(handle, &desc, frame, 1)
                 .expect("right sample");
-            assert_eq!(l.to_bits(), expected[frame * 2].to_bits(), "L mismatch at {frame}");
-            assert_eq!(r.to_bits(), expected[frame * 2 + 1].to_bits(), "R mismatch at {frame}");
+            assert_eq!(
+                l.to_bits(),
+                expected[frame * 2].to_bits(),
+                "L mismatch at {frame}"
+            );
+            assert_eq!(
+                r.to_bits(),
+                expected[frame * 2 + 1].to_bits(),
+                "R mismatch at {frame}"
+            );
         }
 
         let stats = streamer.stats();
         assert_eq!(stats.underruns, 0);
         assert!(stats.chunks_read >= 2);
-        assert_eq!(stats.frames_streamed, (total_frames - preload_frames) as u64);
+        assert_eq!(
+            stats.frames_streamed,
+            (total_frames - preload_frames) as u64
+        );
 
         streamer.release_slot(handle);
         assert_eq!(streamer.stats().active_slots, 0);

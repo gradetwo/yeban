@@ -5470,8 +5470,8 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let head_index = head_pos as usize;
             let head_frac = head_pos - head_index as f32;
             let head_next = head_index.saturating_add(1).min(frames.saturating_sub(1));
-            let head = read_sample(head_index) * (1.0 - head_frac)
-                + read_sample(head_next) * head_frac;
+            let head =
+                read_sample(head_index) * (1.0 - head_frac) + read_sample(head_next) * head_frac;
             sample * libm::sqrtf(1.0 - t) + head * libm::sqrtf(t)
         } else {
             sample
@@ -5489,8 +5489,8 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let tail_index = tail_pos as usize;
             let tail_frac = tail_pos - tail_index as f32;
             let tail_next = tail_index.saturating_add(1).min(frames.saturating_sub(1));
-            let tail = read_sample(tail_index) * (1.0 - tail_frac)
-                + read_sample(tail_next) * tail_frac;
+            let tail =
+                read_sample(tail_index) * (1.0 - tail_frac) + read_sample(tail_next) * tail_frac;
             sample * libm::sqrtf(1.0 - t) + tail * libm::sqrtf(t)
         } else {
             sample
@@ -6407,7 +6407,10 @@ impl SfzVoicePool {
             );
             if let Some(dfd_desc) = sample.dfd() {
                 let initial_start = (source_start.max(0.0) as usize).max(sample.preload_frames());
-                if let Some(handle) = self.active_dfd_streamer().claim_slot(dfd_desc, initial_start) {
+                if let Some(handle) = self
+                    .active_dfd_streamer()
+                    .claim_slot(dfd_desc, initial_start)
+                {
                     voice.dfd_handle = handle;
                 }
             }

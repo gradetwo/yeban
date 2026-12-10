@@ -3127,7 +3127,6 @@ impl SynthEngine {
             return;
         }
 
-
         let drum_map: Option<DrumNoteMap> = match bank {
             SlotBank::Track => self.drum_slots[index].map(|(_, params)| params.notes()),
             SlotBank::Group => self.group_drum_slots[index].map(|(_, params)| params.notes()),

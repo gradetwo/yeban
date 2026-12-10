@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams, MONO_BELOW_BYPASS_HZ};
 use yeban_dsp::clipper::{Clipper, ClipperParams};
-use yeban_dsp::gate::{NoiseGate, NoiseGateParams};
 use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 use yeban_dsp::delay::{Delay, DelayParams};
+use yeban_dsp::gate::{NoiseGate, NoiseGateParams};
 use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
 use yeban_dsp::modulation::{Modulation, ModulationParams};
 use yeban_dsp::noise_source::{NoiseParams, NoiseSource};
@@ -530,23 +530,19 @@ pub fn project_inserts_with_forced_instances_and_ir(
     tracks
         .iter()
         .filter_map(|(&id, track)| {
-            let chain = InsertChain::from_devices_with_ir(
-                &track.devices,
-                sample_rate,
-                bpm,
-                ir_resolver,
-            )
-            .with_forced_strip(forced.strip.contains(&id))
-            .with_forced_saturation(forced.saturation.contains(&id))
-            .with_forced_reverb(forced.reverb.contains(&id))
-            .with_forced_convolution(forced.convolution.contains(&id))
-            .with_forced_delay(forced.delay.contains(&id))
-            .with_forced_limiter(forced.limiter.contains(&id))
-            .with_forced_clipper(forced.clipper.contains(&id))
-            .with_forced_transient(forced.transient.contains(&id))
-            .with_forced_crusher(forced.crusher.contains(&id))
-            .with_forced_noise(forced.noise.contains(&id))
-            .with_forced_sample_delay(forced.sample_delay.contains(&id));
+            let chain =
+                InsertChain::from_devices_with_ir(&track.devices, sample_rate, bpm, ir_resolver)
+                    .with_forced_strip(forced.strip.contains(&id))
+                    .with_forced_saturation(forced.saturation.contains(&id))
+                    .with_forced_reverb(forced.reverb.contains(&id))
+                    .with_forced_convolution(forced.convolution.contains(&id))
+                    .with_forced_delay(forced.delay.contains(&id))
+                    .with_forced_limiter(forced.limiter.contains(&id))
+                    .with_forced_clipper(forced.clipper.contains(&id))
+                    .with_forced_transient(forced.transient.contains(&id))
+                    .with_forced_crusher(forced.crusher.contains(&id))
+                    .with_forced_noise(forced.noise.contains(&id))
+                    .with_forced_sample_delay(forced.sample_delay.contains(&id));
             if chain.is_empty() {
                 None
             } else {

@@ -146,11 +146,7 @@ pub fn encode_flac_pcm24(
     encode_flac_pcm(&pcm, sample_rate, channels, 24)
 }
 
-fn validate_params(
-    interleaved: &[f32],
-    sample_rate: u32,
-    channels: u16,
-) -> Result<(), FlacError> {
+fn validate_params(interleaved: &[f32], sample_rate: u32, channels: u16) -> Result<(), FlacError> {
     if !(1..=2).contains(&channels) {
         return Err(FlacError::UnsupportedChannels(channels));
     }

@@ -79,7 +79,8 @@ pub fn lossy_container_for_path(path: &std::path::Path) -> Option<ExportContaine
 }
 
 /// 受支持的导出输出后缀（文件名后缀就是导出格式）。
-pub const SUPPORTED_EXPORT_SUFFIXES: [&str; 7] = ["wav", "wave", "rf64", "bw64", "flac", "mp3", "ogg"];
+pub const SUPPORTED_EXPORT_SUFFIXES: [&str; 7] =
+    ["wav", "wave", "rf64", "bw64", "flac", "mp3", "ogg"];
 
 /// 渲染前的后缀门：未知后缀 ⇒ 响亮拒绝，且**一个字节都不落**（T-FIX-2005746）。
 pub fn ensure_export_suffix_supported(path: &std::path::Path) -> Result<(), WavExportError> {

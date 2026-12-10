@@ -1773,7 +1773,10 @@ fn render_branch(
                 continue;
             }
             let track = *id;
-            if current.frozen_audio(&track).is_some() || (!share.lane_active_tracks.is_empty() && share.lane_active_tracks.contains(&track)) {
+            if current.frozen_audio(&track).is_some()
+                || (!share.lane_active_tracks.is_empty()
+                    && share.lane_active_tracks.contains(&track))
+            {
                 continue;
             }
             let prepared_sfz = current.sfz_plan(&track).map(|plan| plan.prepared());
@@ -1835,7 +1838,8 @@ fn render_branch(
                     || plan.regions_with_cc_pan() > 0
                     || plan.has_multichannel_samples()
             });
-        let lane_active = running && (!share.lane_active_tracks.is_empty() && share.lane_active_tracks.contains(&track));
+        let lane_active = running
+            && (!share.lane_active_tracks.is_empty() && share.lane_active_tracks.contains(&track));
         let clip_stereo = running
             && current
                 .audio_clip_schedule(&track)
@@ -1867,7 +1871,8 @@ fn render_branch(
                 &mut insert_detector_db,
                 &mut insert_current_seen,
             );
-        } else if parallel_cursor < parallel_job_count && parallel_job_ids[parallel_cursor] == track {
+        } else if parallel_cursor < parallel_job_count && parallel_job_ids[parallel_cursor] == track
+        {
             let job_idx = parallel_cursor;
             parallel_cursor += 1;
             share.track_scratch[..frames]
@@ -2318,125 +2323,145 @@ fn render_branch(
         for wave in routing.parallel_waves() {
             for &index in wave {
                 let node = &slots[index];
-            let routes = routing.routes(node);
-            if routes.is_empty() {
-                continue;
-            }
-            if !routing.has_incoming_audio(node) {
-                continue;
-            }
-            let processing_bus = routing.has_incoming_audio(node)
-                && has_armed_insert_devices(share, node)
-                && current.frozen_audio(node).is_none();
-            if processing_bus {
-                {
-                    let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
-                    share.track_scratch[..frames].copy_from_slice(&bus_left[..frames]);
-                    share.track_scratch_r[..frames].copy_from_slice(&bus_right[..frames]);
+                let routes = routing.routes(node);
+                if routes.is_empty() {
+                    continue;
                 }
-                if process_insert_chain(
-                    share,
-                    *node,
-                    frames,
-                    &mut insert_current_db,
-                    &mut insert_detector_db,
-                    routing.key_route(node),
-                    true, // ⭐ stage 15：总线插入链走立体声
-                ) {
-                    insert_current_seen = true;
+                if !routing.has_incoming_audio(node) {
+                    continue;
                 }
-                *share.bus_insert_frames = share.bus_insert_frames.wrapping_add(frames as u64);
-                {
-                    let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
-                    bus_left[..frames].copy_from_slice(&share.track_scratch[..frames]);
-                    bus_right[..frames].copy_from_slice(&share.track_scratch_r[..frames]);
-                }
-                if produced < track_budget {
-                    for frame in 0..frames {
-                        let left = share.track_scratch[frame];
-                        let right = share.track_scratch_r[frame];
-                        share.reverb_scratch[0][frame] = if left.abs() >= right.abs() {
-                            left
-                        } else {
-                            right
-                        };
-                    }
-                    if let Some(frame) =
-                        share
-                            .bank
-                            .measure(*node, quantum, &share.reverb_scratch[0][..frames])
+                let processing_bus = routing.has_incoming_audio(node)
+                    && has_armed_insert_devices(share, node)
+                    && current.frozen_audio(node).is_none();
+                if processing_bus {
                     {
-                        share.scratch_meters[produced] = frame;
-                        produced += 1;
-                    } else {
-                        *share.meter_capacity_drops = share.meter_capacity_drops.wrapping_add(1);
-                        rt_probe::note_suppressed(RtDiagEvent::MeterCapacityDrop);
+                        let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                        share.track_scratch[..frames].copy_from_slice(&bus_left[..frames]);
+                        share.track_scratch_r[..frames].copy_from_slice(&bus_right[..frames]);
+                    }
+                    if process_insert_chain(
+                        share,
+                        *node,
+                        frames,
+                        &mut insert_current_db,
+                        &mut insert_detector_db,
+                        routing.key_route(node),
+                        true, // ⭐ stage 15：总线插入链走立体声
+                    ) {
+                        insert_current_seen = true;
+                    }
+                    *share.bus_insert_frames = share.bus_insert_frames.wrapping_add(frames as u64);
+                    {
+                        let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                        bus_left[..frames].copy_from_slice(&share.track_scratch[..frames]);
+                        bus_right[..frames].copy_from_slice(&share.track_scratch_r[..frames]);
+                    }
+                    if produced < track_budget {
+                        for frame in 0..frames {
+                            let left = share.track_scratch[frame];
+                            let right = share.track_scratch_r[frame];
+                            share.reverb_scratch[0][frame] = if left.abs() >= right.abs() {
+                                left
+                            } else {
+                                right
+                            };
+                        }
+                        if let Some(frame) =
+                            share
+                                .bank
+                                .measure(*node, quantum, &share.reverb_scratch[0][..frames])
+                        {
+                            share.scratch_meters[produced] = frame;
+                            produced += 1;
+                        } else {
+                            *share.meter_capacity_drops =
+                                share.meter_capacity_drops.wrapping_add(1);
+                            rt_probe::note_suppressed(RtDiagEvent::MeterCapacityDrop);
+                        }
                     }
                 }
-            }
-            let bus_output = current.bus_output_stage(index).copied().unwrap_or_default();
-            {
-                let (first, second) = share.reverb_scratch.split_at_mut(1);
-                let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
-                if bus_output.is_identity() {
-                    first[0][..frames].copy_from_slice(bus_left);
-                    second[0][..frames].copy_from_slice(bus_right);
-                } else {
-                    let frames = frames
-                        .min(bus_left.len())
-                        .min(bus_right.len())
-                        .min(first[0].len())
-                        .min(second[0].len());
-                    for frame in 0..frames {
-                        let mut left = bus_left[frame] * bus_output.gate();
-                        let mut right = bus_right[frame] * bus_output.gate();
-                        left *= bus_output.gain();
-                        right *= bus_output.gain();
-                        left *= bus_output.pan_left();
-                        right *= bus_output.pan_right();
-                        first[0][frame] = left;
-                        second[0][frame] = right;
-                    }
-                }
-            }
-            if !processing_bus {
-                let stash_left = share.node_stash[index].left();
-                let stash_right = share.node_stash[index].right();
-                let (first, second) = share.reverb_scratch.split_at_mut(1);
-                for frame in 0..frames {
-                    first[0][frame] += stash_left[frame];
-                    second[0][frame] += stash_right[frame];
-                }
-            }
-            if !processing_bus && produced < track_budget {
-                let (first, second) = share.reverb_scratch.split_at_mut(1);
-                let frame = share.bank.measure_bus_stereo(
-                    *node,
-                    quantum,
-                    &first[0][..frames],
-                    &second[0][..frames],
-                );
-                share.scratch_meters[produced] = frame;
-                produced += 1;
-            }
-            let uniform_edges = edges_share_one_shift(share.edge_pdc, node, routes);
-            if uniform_edges {
+                let bus_output = current.bus_output_stage(index).copied().unwrap_or_default();
                 {
                     let (first, second) = share.reverb_scratch.split_at_mut(1);
-                    share
-                        .pdc
-                        .apply_pair(node, &mut first[0][..frames], &mut second[0][..frames]);
+                    let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                    if bus_output.is_identity() {
+                        first[0][..frames].copy_from_slice(bus_left);
+                        second[0][..frames].copy_from_slice(bus_right);
+                    } else {
+                        let frames = frames
+                            .min(bus_left.len())
+                            .min(bus_right.len())
+                            .min(first[0].len())
+                            .min(second[0].len());
+                        for frame in 0..frames {
+                            let mut left = bus_left[frame] * bus_output.gate();
+                            let mut right = bus_right[frame] * bus_output.gate();
+                            left *= bus_output.gain();
+                            right *= bus_output.gain();
+                            left *= bus_output.pan_left();
+                            right *= bus_output.pan_right();
+                            first[0][frame] = left;
+                            second[0][frame] = right;
+                        }
+                    }
                 }
-                route_panned(
-                    routes,
-                    routing,
-                    current,
-                    master,
-                    &share.reverb_scratch[0][..frames],
-                    &share.reverb_scratch[1][..frames],
-                    out,
-                    share.routing_buses,
-                    &mut SendTable {
+                if !processing_bus {
+                    let stash_left = share.node_stash[index].left();
+                    let stash_right = share.node_stash[index].right();
+                    let (first, second) = share.reverb_scratch.split_at_mut(1);
+                    for frame in 0..frames {
+                        first[0][frame] += stash_left[frame];
+                        second[0][frame] += stash_right[frame];
+                    }
+                }
+                if !processing_bus && produced < track_budget {
+                    let (first, second) = share.reverb_scratch.split_at_mut(1);
+                    let frame = share.bank.measure_bus_stereo(
+                        *node,
+                        quantum,
+                        &first[0][..frames],
+                        &second[0][..frames],
+                    );
+                    share.scratch_meters[produced] = frame;
+                    produced += 1;
+                }
+                let uniform_edges = edges_share_one_shift(share.edge_pdc, node, routes);
+                if uniform_edges {
+                    {
+                        let (first, second) = share.reverb_scratch.split_at_mut(1);
+                        share.pdc.apply_pair(
+                            node,
+                            &mut first[0][..frames],
+                            &mut second[0][..frames],
+                        );
+                    }
+                    route_panned(
+                        routes,
+                        routing,
+                        current,
+                        master,
+                        &share.reverb_scratch[0][..frames],
+                        &share.reverb_scratch[1][..frames],
+                        out,
+                        share.routing_buses,
+                        &mut SendTable {
+                            edges: &share.armed_sends[..*share.armed_send_slots],
+                            slots: *share.armed_send_slots,
+                            gains: &mut *share.armed_send_gain,
+                            armed: share.armed_send_armed,
+                            replay: &*share.armed_send_replay,
+                            advanced: &mut *share.send_advanced,
+                            frames: &mut *share.send_automation_frames,
+                            enabled: process_sends,
+                        },
+                    );
+                } else {
+                    {
+                        let (first, second) = share.reverb_scratch.split_at_mut(1);
+                        share.track_scratch[..frames].copy_from_slice(&first[0][..frames]);
+                        share.track_scratch_r[..frames].copy_from_slice(&second[0][..frames]);
+                    }
+                    let mut sends = SendTable {
                         edges: &share.armed_sends[..*share.armed_send_slots],
                         slots: *share.armed_send_slots,
                         gains: &mut *share.armed_send_gain,
@@ -2445,52 +2470,35 @@ fn render_branch(
                         advanced: &mut *share.send_advanced,
                         frames: &mut *share.send_automation_frames,
                         enabled: process_sends,
-                    },
-                );
-            } else {
-                {
-                    let (first, second) = share.reverb_scratch.split_at_mut(1);
-                    share.track_scratch[..frames].copy_from_slice(&first[0][..frames]);
-                    share.track_scratch_r[..frames].copy_from_slice(&second[0][..frames]);
-                }
-                let mut sends = SendTable {
-                    edges: &share.armed_sends[..*share.armed_send_slots],
-                    slots: *share.armed_send_slots,
-                    gains: &mut *share.armed_send_gain,
-                    armed: share.armed_send_armed,
-                    replay: &*share.armed_send_replay,
-                    advanced: &mut *share.send_advanced,
-                    frames: &mut *share.send_automation_frames,
-                    enabled: process_sends,
-                };
-                for route in routes {
-                    {
-                        let (first, second) = share.reverb_scratch.split_at_mut(1);
-                        first[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
-                        second[0][..frames].copy_from_slice(&share.track_scratch_r[..frames]);
-                    }
-                    {
-                        let (first, second) = share.reverb_scratch.split_at_mut(1);
-                        share.edge_pdc.apply_pair(
-                            node,
-                            &route.destination(),
-                            &mut first[0][..frames],
-                            &mut second[0][..frames],
+                    };
+                    for route in routes {
+                        {
+                            let (first, second) = share.reverb_scratch.split_at_mut(1);
+                            first[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+                            second[0][..frames].copy_from_slice(&share.track_scratch_r[..frames]);
+                        }
+                        {
+                            let (first, second) = share.reverb_scratch.split_at_mut(1);
+                            share.edge_pdc.apply_pair(
+                                node,
+                                &route.destination(),
+                                &mut first[0][..frames],
+                                &mut second[0][..frames],
+                            );
+                        }
+                        route_panned(
+                            core::slice::from_ref(route),
+                            routing,
+                            current,
+                            master,
+                            &share.reverb_scratch[0][..frames],
+                            &share.reverb_scratch[1][..frames],
+                            out,
+                            share.routing_buses,
+                            &mut sends,
                         );
                     }
-                    route_panned(
-                        core::slice::from_ref(route),
-                        routing,
-                        current,
-                        master,
-                        &share.reverb_scratch[0][..frames],
-                        &share.reverb_scratch[1][..frames],
-                        out,
-                        share.routing_buses,
-                        &mut sends,
-                    );
                 }
-            }
             }
         }
     }

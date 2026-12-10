@@ -35,14 +35,12 @@ fn wav_ir(frames: usize, rate: u32) -> Vec<u8> {
 }
 
 /// 一台卷积设备（带 `ir_asset` 引用）挂到 MIDI 轨上；返回 (工程, 轨 id)。
-fn project_with_conv_ir(ir_asset: Option<&str>) -> (yeban_model::YebanProjectV1, yeban_model::EntityId) {
+fn project_with_conv_ir(
+    ir_asset: Option<&str>,
+) -> (yeban_model::YebanProjectV1, yeban_model::EntityId) {
     let mut fx = bare_track_project();
     let track = fx.track;
-    let entry = fx
-        .project
-        .tracks
-        .get_mut(&track)
-        .expect("夹具必须含那条轨");
+    let entry = fx.project.tracks.get_mut(&track).expect("夹具必须含那条轨");
     entry.devices.push(DeviceDefinition {
         id: yeban_model::EntityId::new(),
         name: "Conv".to_owned(),
@@ -93,7 +91,10 @@ fn realtime_snapshot_bakes_real_ir_from_asset() {
     let plain = conv_ir_frames(&project, track, false).expect("卷积设备应被投影");
     let real = conv_ir_frames(&project, track, true).expect("卷积设备应被投影");
     // 合成 IR 默认 0.1s ≈ 4800 帧；真实 IR 0.25s ≈ 12000 帧（经首波裁剪仍 ≥ 11000）。
-    assert_ne!(real, plain, "真实 IR 应覆盖合成 IR: real={real} plain={plain}");
+    assert_ne!(
+        real, plain,
+        "真实 IR 应覆盖合成 IR: real={real} plain={plain}"
+    );
     assert!(real >= 11_000, "真实 IR 应保留 WAV 长度: {real}");
 }
 
@@ -129,8 +130,8 @@ fn realtime_runtime_arms_real_ir_into_convolution_pool() {
     let wav = wav_ir(12_000, SR);
     let resolver = |h: &str| (h == HASH).then(|| wav.clone());
     let (project, track) = project_with_conv_ir(Some(HASH));
-    let snapshot = EngineSnapshot::from_project_with_ir(&project, 1, &resolver)
-        .expect("带 IR 投影应成功");
+    let snapshot =
+        EngineSnapshot::from_project_with_ir(&project, 1, &resolver).expect("带 IR 投影应成功");
 
     let slot = SnapshotSlot::new(snapshot);
     let (retire, _retire_queue) = retire_channel(64);

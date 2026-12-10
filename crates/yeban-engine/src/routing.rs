@@ -428,11 +428,7 @@ impl RoutingPlan {
     /// 所有并行波次中的最大并行宽度（用于评估多核加速潜力与诊断）。
     #[must_use]
     pub fn max_wave_width(&self) -> usize {
-        self.parallel_waves
-            .iter()
-            .map(Vec::len)
-            .max()
-            .unwrap_or(0)
+        self.parallel_waves.iter().map(Vec::len).max().unwrap_or(0)
     }
 }
 
