@@ -4763,3 +4763,9 @@ msgstr "Cancelar carregamento"
 
 msgid "收起这条提示（装载继续在后台进行）"
 msgstr "Ocultar este aviso (o carregamento continua em segundo plano)"
+
+msgid "人声润色（噪声门/气口/EQ）"
+msgstr "Polir voz (Noise Gate / Respiração / EQ)"
+
+msgid "音频转 MIDI 片段"
+msgstr "Áudio para clipe MIDI"

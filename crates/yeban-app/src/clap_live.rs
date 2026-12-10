@@ -37,6 +37,34 @@ impl ExternalEffect for ClapLiveEffect {
     }
 }
 
+/// 扫描工程里**全部**可实时执行的 CLAP 效果器（按轨、按设备顺序，供多槽位实时宿主使用）。
+#[must_use]
+pub fn all_clap_effects(
+    project: &YebanProjectV1,
+) -> Vec<(yeban_model::EntityId, String, Option<String>, bool)> {
+    let mut out = Vec::new();
+    for (track_id, track) in &project.tracks {
+        for device in &track.devices {
+            if !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
+                continue;
+            }
+            let Some(binding) = &device.plugin else {
+                continue;
+            };
+            if !binding.path.to_ascii_lowercase().ends_with(".clap") {
+                continue;
+            }
+            out.push((
+                *track_id,
+                binding.path.clone(),
+                binding.class.clone(),
+                device.bypassed,
+            ));
+        }
+    }
+    out
+}
+
 /// 工程里**首台**可实时执行的 CLAP 效果器（按轨、按设备顺序）。
 #[must_use]
 pub fn first_clap_effect(

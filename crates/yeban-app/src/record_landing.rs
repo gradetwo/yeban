@@ -545,8 +545,9 @@ pub fn land_recording_at(
     start_tick: u64,
     target: RecordTarget,
 ) -> Result<RecordedClip, RecordLandingError> {
-    let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
-    let plan = plan_recording(path, &project)?;
+    let plan = port
+        .with_project(|project| plan_recording(path, project))
+        .ok_or(RecordLandingError::NoProject)??;
     land_recording_plan_at(port, plan, now_ms, start_tick, target)
 }
 
@@ -646,8 +647,9 @@ pub fn land_recording_as_take(
     track_id: EntityId,
     placement_id: EntityId,
 ) -> Result<RecordedClip, RecordLandingError> {
-    let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
-    let mut plan = plan_recording(path, &project)?;
+    let mut plan = port
+        .with_project(|project| plan_recording(path, project))
+        .ok_or(RecordLandingError::NoProject)??;
     let mut bytes_slot = Some(std::mem::take(&mut plan.bytes));
     land_recording_plan_as_take(port, &plan, &mut bytes_slot, now_ms, track_id, placement_id)
 }

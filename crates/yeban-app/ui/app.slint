@@ -1609,6 +1609,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
             MenuItem { title: @tr("冻结/解冻当前轨"); activated => { root.command-execute("freeze-track"); } }
+            MenuItem { title: @tr("人声润色（噪声门/气口/EQ）"); activated => { root.command-execute("audio:vocal-polish"); } }
+            MenuItem { title: @tr("音频转 MIDI 片段"); activated => { root.command-execute("audio:to-midi"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
             if root.experimental-als-export-available: MenuItem {
                 title: @tr("导出 Ableton Live Set (.als)...");

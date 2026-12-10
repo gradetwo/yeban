@@ -4763,3 +4763,9 @@ msgstr "Laden abbrechen"
 
 msgid "收起这条提示（装载继续在后台进行）"
 msgstr "Diesen Hinweis ausblenden (Ladevorgang läuft im Hintergrund weiter)"
+
+msgid "人声润色（噪声门/气口/EQ）"
+msgstr "Gesang veredeln (Noise Gate / Atem / EQ)"
+
+msgid "音频转 MIDI 片段"
+msgstr "Audio in MIDI-Clip umwandeln"

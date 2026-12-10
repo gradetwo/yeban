@@ -5022,6 +5022,7 @@ fn build_source(
                     transform.pitch_shift_cents.to_bits(),
                     raw_region_start,
                     raw_region_len,
+                    transform.reverse,
                 );
                 let transformed = match transform_cache.get(&key) {
                     Some(asset) => Arc::clone(asset),
@@ -5423,7 +5424,7 @@ fn render_error(context: &str, error: &RenderError) -> Fault {
     )
 }
 
-/// 音频资产 + 弹性参数位型 + 源区间：离线渲染缓存键。
+/// 音频资产 + 弹性参数位型 + 源区间 + 倒放标志：离线渲染缓存键。
 /// 第 4/5 元是**变换前原始素材**的起点与长度（帧）；区间变换（P0）据此只变换
 /// 每条摆放实际引用的那段源区间，而非整段素材。相同区间+变换才共享缓存。
-type AudioTransformKey = (AssetHash, u32, u32, i64, i64);
+type AudioTransformKey = (AssetHash, u32, u32, i64, i64, bool);

@@ -23360,11 +23360,13 @@ pub fn export_format_requires_bw64(format: &str, adm_dir: Option<&str>) -> Resul
             Err("BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV".to_owned())
         }
         "bw64" => Ok(true),
-        "flac" if has_adm => {
-            Err("FLAC 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
+        "flac" | "mp3" | "ogg" if has_adm => {
+            Err("该格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
         }
-        "flac" => Ok(false),
-        other => Err(format!("未知导出格式 {other}；只接受 wav、bw64 或 flac")),
+        "flac" | "mp3" | "ogg" => Ok(false),
+        other => Err(format!(
+            "未知导出格式 {other}；只接受 wav、bw64、flac、mp3 或 ogg"
+        )),
     }
 }
 
@@ -32118,6 +32120,10 @@ pub fn wire_module_actions_with_shared(
                 crate::export_wav::ExportContainer::Bw64
             } else if format_text.trim().eq_ignore_ascii_case("flac") {
                 crate::export_wav::ExportContainer::Flac
+            } else if format_text.trim().eq_ignore_ascii_case("mp3") {
+                crate::export_wav::ExportContainer::Mp3
+            } else if format_text.trim().eq_ignore_ascii_case("ogg") {
+                crate::export_wav::ExportContainer::Ogg
             } else {
                 crate::export_wav::ExportContainer::Wav
             };
@@ -46712,72 +46718,260 @@ pub fn wire_aether_actions(
                 "track:freeze-bounce" => {
                     select_aether_track_for_action(&ui, id);
                     if let Some(tid) = resolve_instrument_target_track(&ui, &port, id) {
-                        let ops_result = port.with_project(|project| {
-                            let placement = yeban_model::ClipPlacement {
-                                id: yeban_model::EntityId::new(),
-                                clip_id: yeban_model::EntityId::new(),
-                                start_tick: 0,
-                                duration_ticks: 1920,
-                                ..yeban_model::ClipPlacement::default()
-                            };
-                            let bounce_track_id = project
-                                .tracks
-                                .iter()
-                                .find(|(_, tr)| tr.kind == yeban_model::TrackKind::Audio)
-                                .map_or(tid, |(&track_id, _)| track_id);
-                            crate::bridge::freeze_track_bounce_ops(
-                                project,
-                                tid,
-                                bounce_track_id,
-                                placement,
-                            )
-                        });
-                        if let Some(Ok(ops)) = ops_result {
-                            let _ = port.commit_ops(
-                                now_ms(),
-                                "冻结轨道并生成并轨音频",
-                                ops,
-                            );
-                            report_notice(&ui, "已冻结轨道并生成并轨音频剪辑", false);
+                        let old_frozen = port
+                            .with_project(|project| {
+                                project.tracks.get(&tid).map(|tr| tr.is_frozen())
+                            })
+                            .flatten();
+                        if let Some(old_frozen) = old_frozen {
+                            let ops = vec![yeban_model::Op::SetTrackFrozen {
+                                track_id: tid,
+                                old_frozen,
+                                new_frozen: true,
+                            }];
+                            if port
+                                .commit_ops(now_ms(), "冻结轨道（烘焙 WAV）", ops)
+                                .is_ok()
+                            {
+                                refresh_undo_window(&ui, &port, true);
+                                report_notice(&ui, "已冻结当前轨（触发烘焙 WAV）", false);
+                            }
                         }
                     }
                     return;
                 }
                 "audio:vocal-polish" => {
                     select_aether_track_for_action(&ui, id);
-                    let (_polished, report) = run_vocal_polish_mono(
-                        &[0.0_f32; 256],
-                        48_000,
+                    let Some(tid) = resolve_instrument_target_track(&ui, &port, id) else {
+                        report_notice(&ui, "请先选中包含音频片段的轨道", true);
+                        return;
+                    };
+                    let clip_info = port
+                        .with_project(|project| {
+                            let sr = project.audio_config.sample_rate.hz();
+                            let track = project.tracks.get(&tid)?;
+                            for placement in track.clips.values() {
+                                let entry = project.clip_pool.get(&placement.clip_id)?;
+                                if let yeban_model::ClipContent::Audio { asset, .. } = &entry.content
+                                {
+                                    return Some((
+                                        asset.clone(),
+                                        sr,
+                                        placement.start_tick,
+                                        placement.duration_ticks,
+                                        entry.name.clone(),
+                                    ));
+                                }
+                            }
+                            None
+                        })
+                        .flatten();
+                    let Some((asset_hash, sample_rate, start_tick, duration_ticks, clip_name)) =
+                        clip_info
+                    else {
+                        report_notice(&ui, "当前轨没有可润色的音频片段", true);
+                        return;
+                    };
+                    let Some(raw_bytes) = port.asset_bytes_shared(&asset_hash) else {
+                        report_notice(&ui, "未在资产池中找到音频字节，无法润色", true);
+                        return;
+                    };
+                    let Ok(decoded) = yeban_decode::decode_bytes(&raw_bytes, &yeban_decode::DecodeOptions::default()) else {
+                        report_notice(&ui, "音频解码失败，无法执行人声润色", true);
+                        return;
+                    };
+                    let ch = usize::from(decoded.channels().max(1));
+                    let mono: Vec<f32> = decoded
+                        .samples()
+                        .chunks_exact(ch)
+                        .map(|frame| frame.iter().copied().sum::<f32>() / (ch as f32))
+                        .collect();
+                    let (polished, report) = run_vocal_polish_mono(
+                        &mono,
+                        decoded.sample_rate().max(sample_rate),
                         yeban_dsp::gate::NoiseGateParams::default(),
                         &[],
                         &[],
                         &[],
                     );
-                    report_notice(
-                        &ui,
-                        &format!(
-                            "人声润色完成：处理 {} 采样、{} 个气口、{} 个逐音符 EQ",
-                            report.gated_samples,
-                            report.breath_spans,
-                            report.eq_applied_bands
-                        ),
-                        false,
-                    );
+                    let mut wav_bytes = Vec::new();
+                    let spec = hound::WavSpec {
+                        channels: 1,
+                        sample_rate: decoded.sample_rate().max(sample_rate),
+                        bits_per_sample: 32,
+                        sample_format: hound::SampleFormat::Float,
+                    };
+                    let encode_ok = (|| -> Result<(), hound::Error> {
+                        let mut writer =
+                            hound::WavWriter::new(std::io::Cursor::new(&mut wav_bytes), spec)?;
+                        for &s in &polished {
+                            writer.write_sample(s)?;
+                        }
+                        writer.finalize()
+                    })()
+                    .is_ok();
+                    if !encode_ok || wav_bytes.is_empty() {
+                        report_notice(&ui, "人声润色 WAV 写回失败", true);
+                        return;
+                    }
+                    let new_hash = yeban_model::AssetHash::of_bytes(&wav_bytes);
+                    port.insert_asset(new_hash.clone(), wav_bytes);
+                    let new_clip_id = yeban_model::EntityId::new();
+                    let new_placement = yeban_model::ClipPlacement {
+                        id: yeban_model::EntityId::new(),
+                        clip_id: new_clip_id,
+                        start_tick,
+                        duration_ticks,
+                        ..yeban_model::ClipPlacement::default()
+                    };
+                    let ops = vec![
+                        yeban_model::Op::AddClip {
+                            clip: yeban_model::ClipPoolEntry {
+                                id: new_clip_id,
+                                name: format!("{clip_name} (润色)"),
+                                content: yeban_model::ClipContent::Audio {
+                                    asset: new_hash,
+                                    gain_db: 0.0,
+                                    stretch_ratio: 1.0,
+                                    pitch_shift_cents: 0.0,
+                                    reverse: false,
+                                    pan: 0.0,
+                                    send_db: -60.0,
+                                },
+                            },
+                        },
+                        yeban_model::Op::AddClipPlacement {
+                            track_id: tid,
+                            placement: new_placement,
+                        },
+                    ];
+                    if port.commit_ops(now_ms(), "人声润色并写回片段", ops).is_ok() {
+                        refresh_undo_window(&ui, &port, true);
+                        report_notice(
+                            &ui,
+                            &format!(
+                                "人声润色完成并写回：{} 采样、{} 个气口、{} 个逐音符 EQ",
+                                report.gated_samples,
+                                report.breath_spans,
+                                report.eq_applied_bands
+                            ),
+                            false,
+                        );
+                    }
                     return;
                 }
                 "audio:to-midi" => {
                     select_aether_track_for_action(&ui, id);
+                    let Some(tid) = resolve_instrument_target_track(&ui, &port, id) else {
+                        report_notice(&ui, "请先选中包含音频片段的轨道", true);
+                        return;
+                    };
+                    let clip_info = port
+                        .with_project(|project| {
+                            let bpm = project.tempo_map.values().next().copied().unwrap_or(120.0);
+                            let track = project.tracks.get(&tid)?;
+                            for placement in track.clips.values() {
+                                let entry = project.clip_pool.get(&placement.clip_id)?;
+                                if let yeban_model::ClipContent::Audio { asset, .. } = &entry.content
+                                {
+                                    return Some((
+                                        asset.clone(),
+                                        bpm,
+                                        placement.start_tick,
+                                        placement.duration_ticks,
+                                        entry.name.clone(),
+                                    ));
+                                }
+                            }
+                            None
+                        })
+                        .flatten();
+                    let Some((asset_hash, bpm, start_tick, duration_ticks, clip_name)) = clip_info
+                    else {
+                        report_notice(&ui, "当前轨没有可提取 MIDI 的音频片段", true);
+                        return;
+                    };
+                    let Some(raw_bytes) = port.asset_bytes_shared(&asset_hash) else {
+                        report_notice(&ui, "未在资产池中找到音频字节，无法提取 MIDI", true);
+                        return;
+                    };
+                    let Ok(decoded) = yeban_decode::decode_bytes(&raw_bytes, &yeban_decode::DecodeOptions::default()) else {
+                        report_notice(&ui, "音频解码失败，无法执行音频转 MIDI", true);
+                        return;
+                    };
+                    let ch = usize::from(decoded.channels().max(1));
+                    let mono: Vec<f32> = decoded
+                        .samples()
+                        .chunks_exact(ch)
+                        .map(|frame| frame.iter().copied().sum::<f32>() / (ch as f32))
+                        .collect();
                     let notes = crate::audio_slicer::audio_to_midi_notes(
-                        &[0.0_f32; 2048],
-                        48_000,
-                        120.0,
+                        &mono,
+                        decoded.sample_rate(),
+                        bpm,
                         &[],
                     );
-                    report_notice(
-                        &ui,
-                        &format!("音频转 MIDI 完成：提取 {} 个音符", notes.len()),
-                        false,
-                    );
+                    let mut note_map = std::collections::BTreeMap::new();
+                    for note in &notes {
+                        let nid = yeban_model::EntityId::new();
+                        note_map.insert(
+                            nid,
+                            yeban_model::MidiNote {
+                                id: nid,
+                                pitch: note.pitch,
+                                start_tick: note.start_tick,
+                                duration_ticks: note.duration_ticks.max(1),
+                                velocity: note.velocity,
+                                channel: Some(0),
+                                probability: None,
+                                ratchet: None,
+                                micro_timing_ticks: None,
+                                slide: None,
+                                pitch_bend_curve: Vec::new(),
+                                syllable: None,
+                                phonemes: Vec::new(),
+                            },
+                        );
+                    }
+                    let new_clip_id = yeban_model::EntityId::new();
+                    let new_placement = yeban_model::ClipPlacement {
+                        id: yeban_model::EntityId::new(),
+                        clip_id: new_clip_id,
+                        start_tick,
+                        duration_ticks,
+                        ..yeban_model::ClipPlacement::default()
+                    };
+                    let target_midi_track = port
+                        .with_project(|project| {
+                            project
+                                .tracks
+                                .iter()
+                                .find(|(_, tr)| tr.kind == yeban_model::TrackKind::Midi)
+                                .map(|(&id, _)| id)
+                        })
+                        .flatten()
+                        .unwrap_or(tid);
+                    let ops = vec![
+                        yeban_model::Op::AddClip {
+                            clip: yeban_model::ClipPoolEntry {
+                                id: new_clip_id,
+                                name: format!("{clip_name} (MIDI)"),
+                                content: yeban_model::ClipContent::Midi { notes: note_map },
+                            },
+                        },
+                        yeban_model::Op::AddClipPlacement {
+                            track_id: target_midi_track,
+                            placement: new_placement,
+                        },
+                    ];
+                    if port.commit_ops(now_ms(), "音频转 MIDI 片段", ops).is_ok() {
+                        refresh_undo_window(&ui, &port, true);
+                        report_notice(
+                            &ui,
+                            &format!("音频转 MIDI 完成：提取 {} 个音符并写入工程", notes.len()),
+                            false,
+                        );
+                    }
                     return;
                 }
                 "piano-roll:expression-point" => {

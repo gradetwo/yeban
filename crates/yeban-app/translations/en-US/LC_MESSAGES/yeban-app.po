@@ -4763,3 +4763,9 @@ msgstr "Cancel load"
 
 msgid "收起这条提示（装载继续在后台进行）"
 msgstr "Dismiss this notice (loading continues in the background)"
+
+msgid "人声润色（噪声门/气口/EQ）"
+msgstr "Vocal Polish (Noise Gate / Breath / EQ)"
+
+msgid "音频转 MIDI 片段"
+msgstr "Audio to MIDI Clip"
