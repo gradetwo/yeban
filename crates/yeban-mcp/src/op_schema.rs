@@ -1131,6 +1131,19 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "setClipAudioExtras",
+                "改音频片段的混音附加参数：反转 / 声像 / 混响送量（目标 `clipId`，MIDI 片段会被拒；未给的可选字段保留原值）",
+                &["kind", "clipId"],
+                json!({
+                    "kind": kind("setClipAudioExtras"),
+                    "clipId": id("目标音频片段身份（必须存在且内容是 Audio）"),
+                    "reverse": { "type": "boolean", "description": "可选：true = 整段倒放；缺省保留原值" },
+                    "pan": { "type": "number", "minimum": -1.0, "maximum": 1.0, "description": "可选：等功率声像 -1..1；缺省保留原值" },
+                    "sendDb": { "type": "number", "maximum": 24.0, "description": "可选：混响送量 dB（<= -60 不送）；缺省保留原值" },
+                }),
+                true,
+            ),
+            op(
                 "setTrackName",
                 "改音轨显示名（身份 `trackId` 不变；空串 = 显式清空）",
                 &["kind", "trackId", "name"],

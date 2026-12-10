@@ -36,14 +36,99 @@ const CONV_IR_MAX_DECAY_S: f32 = 5.0;
 const CONV_IR_DEFAULT_SEED: f32 = 1.0;
 const CONV_IR_STEREO_SEED_OFFSET: u32 = 0x9E37_79B9;
 
-/// 卷积 IR 帧数 = `采样率 ÷ 10`（至少 1 帧），整数除法 ⇒ 逐位确定。
+/// 默认卷积 IR 帧数 = `采样率 ÷ 10`（至少 1 帧），整数除法 ⇒ 逐位确定。
+///
+/// 这是「未指定 `conv_ir_len_s`」设备的帧数，也是实时引擎池的**基准容量**。
 #[must_use]
 pub const fn convolution_ir_frames(sample_rate: u32) -> usize {
     let frames = sample_rate as usize / CONV_IR_SAMPLE_RATE_DIVISOR;
     if frames == 0 { 1 } else { frames }
 }
 
-/// 构造期合成一条单声道 IR：白噪声 × 指数衰减包络，再峰值归一化。
+/// 卷积 IR 的**最大容量帧数**（秒 → 帧，向上取整到 0.1 s 网格）。
+///
+/// 实时引擎按此预分配卷积池；「真实 IR 配方」（`conv_ir_len_s`）不得超过它。
+/// 取 2.0 s：覆盖 mix3 人声那条 0.85 s 的尾音，并留出余量。
+pub const CONV_IR_MAX_LEN_S: f32 = 2.0;
+
+/// 实时卷积池的容量帧数 = `CONV_IR_MAX_LEN_S × 采样率`（向上取整，至少 1 帧）。
+/// arm 校验从「必须等于默认帧数」放宽为「不得超过容量」，让长 IR 能进池。
+#[must_use]
+pub fn convolution_ir_capacity_frames(sample_rate: u32) -> usize {
+    let frames = (f64::from(CONV_IR_MAX_LEN_S) * f64::from(sample_rate)).ceil() as usize;
+    if frames == 0 { 1 } else { frames }
+}
+
+/// 秒 → IR 帧数（构造期）。非有限 / 非正回落到默认值；钳到 `[1, 容量]`。
+#[must_use]
+pub fn convolution_ir_frames_for(len_s: f32, sample_rate: u32) -> usize {
+    let capacity = convolution_ir_capacity_frames(sample_rate);
+    if !len_s.is_finite() || len_s <= 0.0 {
+        return convolution_ir_frames(sample_rate).min(capacity);
+    }
+    let frames = (f64::from(len_s) * f64::from(sample_rate)).round() as usize;
+    frames.clamp(1, capacity)
+}
+
+/// 单条电台式 RBJ 双二阶滤波器（构造期离线使用，不在音频回调）。
+#[derive(Clone, Copy)]
+struct Biquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+}
+
+impl Biquad {
+    /// Q = 1/√2 的二阶低通 / 高通（Butterworth 幅度），与 scipy `butter(2)` 对齐。
+    fn lowpass(sample_rate: f32, cutoff_hz: f32) -> Self {
+        let w0 = core::f32::consts::TAU * (cutoff_hz / sample_rate);
+        let (sin_w, cos_w) = libm::sincosf(w0);
+        let alpha = sin_w * core::f32::consts::FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: (0.5 * (1.0 - cos_w)) / a0,
+            b1: (1.0 - cos_w) / a0,
+            b2: (0.5 * (1.0 - cos_w)) / a0,
+            a1: (-2.0 * cos_w) / a0,
+            a2: (1.0 - alpha) / a0,
+        }
+    }
+
+    fn highpass(sample_rate: f32, cutoff_hz: f32) -> Self {
+        let w0 = core::f32::consts::TAU * (cutoff_hz / sample_rate);
+        let (sin_w, cos_w) = libm::sincosf(w0);
+        let alpha = sin_w * core::f32::consts::FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: (0.5 * (1.0 + cos_w)) / a0,
+            b1: (-(1.0 + cos_w)) / a0,
+            b2: (0.5 * (1.0 + cos_w)) / a0,
+            a1: (-2.0 * cos_w) / a0,
+            a2: (1.0 - alpha) / a0,
+        }
+    }
+
+    fn apply(&self, buf: &mut [f32]) {
+        let mut x1 = 0.0f32;
+        let mut x2 = 0.0f32;
+        let mut y1 = 0.0f32;
+        let mut y2 = 0.0f32;
+        for value in buf.iter_mut() {
+            let x0 = *value;
+            let y0 = self.b0 * x0 + self.b1 * x1 + self.b2 * x2 - self.a1 * y1 - self.a2 * y2;
+            *value = y0;
+            x2 = x1;
+            x1 = x0;
+            y2 = y1;
+            y1 = y0;
+        }
+    }
+}
+
+/// 构造期合成**旧版**单声道 IR：白噪声 × 指数衰减包络，再峰值归一化。
+/// 保持历史行为不变（无 `conv_ir_*` 配方参数的设备仍走这条）。
 #[doc(hidden)]
 pub fn synthesise_impulse_response(
     frames: usize,
@@ -62,6 +147,62 @@ pub fn synthesise_impulse_response(
     if peak > 0.0 && peak.is_finite() {
         for value in &mut ir {
             *value /= peak;
+        }
+    }
+    ir
+}
+
+/// mix3 人声空间配方：噪声 × 指数包络 → 低通 → 高通 → 前置静音 → **能量归一化**。
+///
+/// 与 `雨窗/scripts/mix3.py::make_ir` 逐环节对齐：
+/// - `decay_s` 是指数衰减时间常数（IR 包络 `exp(-t / decay_s)`）；
+///   mix3 里 `exp(-i / (SR*dur/4.5))` ⇒ `decay_s = dur / 4.5`。
+/// - `lowpass_hz = 800 + 6000 * bright`（mix3 的亮度口径）。
+/// - `highpass_hz = 200`（mix3 的房间低频切除）。
+/// - `predelay_s` 作为前置静音写进 IR（mix3 在 IR 头部拼零）。
+/// - 归一化用 **L2 能量**（`ir / sqrt(Σ ir²)`），而非峰值——这是 mix3 修掉
+///   「湿声比干声还响」bug 的关键。
+#[doc(hidden)]
+pub fn synthesise_impulse_response_mix3(
+    frames: usize,
+    decay_s: f32,
+    sample_rate: u32,
+    seed: u32,
+    lowpass_hz: f32,
+    highpass_hz: f32,
+    predelay_s: f32,
+) -> Vec<f32> {
+    let nyquist = sample_rate as f32 * 0.5;
+    // 指数包络 + 双极白噪（与旧版同一 RNG，逐位确定）。
+    let decay_frames = (decay_s * sample_rate as f32).max(1.0);
+    let mut rng = Rng::new(seed);
+    let mut ir = Vec::with_capacity(frames);
+    for index in 0..frames {
+        let envelope = libm::expf(-(index as f32) / decay_frames);
+        ir.push(rng.next_bipolar() * envelope);
+    }
+    // 两端 butter(2)：先低通（亮度）后高通（去低频隆隆）。
+    if lowpass_hz > 0.0 && lowpass_hz.is_finite() {
+        Biquad::lowpass(sample_rate as f32, lowpass_hz.clamp(10.0, nyquist * 0.98)).apply(&mut ir);
+    }
+    if highpass_hz > 0.0 && highpass_hz.is_finite() {
+        Biquad::highpass(sample_rate as f32, highpass_hz.clamp(10.0, nyquist * 0.98)).apply(&mut ir);
+    }
+    // 前置静音（预延迟）：把尾部挤掉同等帧数，保持总长 frames 不变。
+    let pre = if predelay_s > 0.0 && predelay_s.is_finite() {
+        ((predelay_s * sample_rate as f32).round() as usize).min(frames.saturating_sub(1))
+    } else {
+        0
+    };
+    if pre > 0 {
+        ir.rotate_right(pre);
+    }
+    // L2 能量归一化（Σ ir² = 1）；全零时原样返回（静音 IR，卷积系数会拒绝）。
+    let energy: f64 = ir.iter().fold(0.0f64, |acc, value| acc + f64::from(*value) * f64::from(*value));
+    if energy > 0.0 && energy.is_finite() {
+        let inv = (1.0 / energy.sqrt()) as f32;
+        for value in &mut ir {
+            *value *= inv;
         }
     }
     ir
@@ -534,15 +675,22 @@ pub fn tape_of(device: &DeviceDefinition) -> Option<TapeParams> {
     if seen { Some(params) } else { None }
 }
 
-/// 单台设备 → 卷积的投影中间态：`(标量参数, IR 衰减秒, IR 种子, 立体声开关)`。
+/// 单台设备 → 卷积的投影中间态。
+///
+/// 元组字段：`(标量参数, IR 衰减秒, IR 种子, 立体声开关, IR 长度秒, 低通 Hz, 高通 Hz, 预延迟秒)`。
+/// 后四项是 mix3 人声空间配方；缺省（`len_s <= 0`）表示走旧版合成，保持历史工程不变。
 #[must_use]
 pub fn convolution_projection(
     device: &DeviceDefinition,
-) -> Option<(ConvolutionReverbParams, f32, u32, bool)> {
+) -> Option<(ConvolutionReverbParams, f32, u32, bool, f32, f32, f32, f32)> {
     let mut params = ConvolutionReverbParams::default();
     let mut decay_s = CONV_IR_DEFAULT_DECAY_S;
     let mut seed = CONV_IR_DEFAULT_SEED as u32;
     let mut stereo = false;
+    let mut len_s = 0.0f32;
+    let mut lowpass_hz = 0.0f32;
+    let mut highpass_hz = 0.0f32;
+    let mut predelay_s = 0.0f32;
     let mut seen = false;
     for param in &device.params {
         let name = param.name.to_ascii_lowercase();
@@ -565,11 +713,27 @@ pub fn convolution_projection(
                 stereo = value != 0.0;
                 seen = true;
             }
+            "conv_ir_len_s" | "conv_ir_len" => {
+                len_s = value;
+                seen = true;
+            }
+            "conv_ir_lowpass_hz" | "conv_ir_lp_hz" => {
+                lowpass_hz = value;
+                seen = true;
+            }
+            "conv_ir_highpass_hz" | "conv_ir_hp_hz" => {
+                highpass_hz = value;
+                seen = true;
+            }
+            "conv_ir_predelay_s" => {
+                predelay_s = value;
+                seen = true;
+            }
             _ => {}
         }
     }
     if seen {
-        Some((params, decay_s, seed, stereo))
+        Some((params, decay_s, seed, stereo, len_s, lowpass_hz, highpass_hz, predelay_s))
     } else {
         None
     }
@@ -578,22 +742,59 @@ pub fn convolution_projection(
 /// 单台设备 → 卷积计划（含快照运行态字段）。
 #[must_use]
 pub fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<ConvolutionPlan> {
-    let (params, decay_s, seed, stereo) = convolution_projection(device)?;
+    let (params, decay_s, seed, stereo, len_s, lowpass_hz, highpass_hz, predelay_s) =
+        convolution_projection(device)?;
     let decay_s = if decay_s.is_finite() {
         decay_s.clamp(CONV_IR_MIN_DECAY_S, CONV_IR_MAX_DECAY_S)
     } else {
         CONV_IR_DEFAULT_DECAY_S
     };
-    let frames = convolution_ir_frames(sample_rate);
-    let ir = synthesise_impulse_response(frames, decay_s, sample_rate, seed);
-    let ir_r = stereo.then(|| {
-        synthesise_impulse_response(
+
+    // 有 mix3 配方（len_s > 0）→ 走能量归一化的长 IR；否则保持旧版逐位行为。
+    let is_mix3 = len_s.is_finite() && len_s > 0.0;
+    let frames = if is_mix3 {
+        convolution_ir_frames_for(len_s, sample_rate)
+    } else {
+        convolution_ir_frames(sample_rate)
+    };
+
+    let (ir, ir_r) = if is_mix3 {
+        let left = synthesise_impulse_response_mix3(
             frames,
             decay_s,
             sample_rate,
-            seed.wrapping_add(CONV_IR_STEREO_SEED_OFFSET),
-        )
-    });
+            seed,
+            lowpass_hz,
+            highpass_hz,
+            predelay_s,
+        );
+        let right = if stereo {
+            Some(synthesise_impulse_response_mix3(
+                frames,
+                decay_s,
+                sample_rate,
+                seed.wrapping_add(CONV_IR_STEREO_SEED_OFFSET),
+                lowpass_hz,
+                highpass_hz,
+                predelay_s,
+            ))
+        } else {
+            None
+        };
+        (left, right)
+    } else {
+        let left = synthesise_impulse_response(frames, decay_s, sample_rate, seed);
+        let right = stereo.then(|| {
+            synthesise_impulse_response(
+                frames,
+                decay_s,
+                sample_rate,
+                seed.wrapping_add(CONV_IR_STEREO_SEED_OFFSET),
+            )
+        });
+        (left, right)
+    };
+
     let ir_hash = match &ir_r {
         Some(right) => ir_fingerprint_two(&ir, right),
         None => ir_fingerprint(&ir),
@@ -614,7 +815,7 @@ pub fn convolution_of_baked(
     device: &DeviceDefinition,
     ir: &BakedImpulseResponse,
 ) -> Option<ConvolutionPlan> {
-    let (params, _, _, _) = convolution_projection(device)?;
+    let (params, _, _, _, _, _, _, _) = convolution_projection(device)?;
     let frames = ir.frames();
     if frames == 0 {
         return None;

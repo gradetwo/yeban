@@ -5348,8 +5348,11 @@ impl EngineRuntime {
                                 continue;
                             }
                             let slot = *armed_conv_slots;
-                            if plan.ir_frames()
-                                != crate::insert::convolution_ir_frames(*armed_conv_sample_rate)
+                            if plan.ir_frames() == 0
+                                || plan.ir_frames()
+                                    > crate::insert::convolution_ir_capacity_frames(
+                                        *armed_conv_sample_rate,
+                                    )
                             {
                                 *insert_convolution_rejects =
                                     insert_convolution_rejects.wrapping_add(1);
@@ -5594,10 +5597,11 @@ impl EngineRuntime {
                             if lane_conv_rate_ok {
                                 match insert.convolution().first() {
                                     Some(plan)
-                                        if plan.ir_frames()
-                                            == crate::insert::convolution_ir_frames(
-                                                *armed_conv_sample_rate,
-                                            ) =>
+                                        if plan.ir_frames() > 0
+                                            && plan.ir_frames()
+                                                <= crate::insert::convolution_ir_capacity_frames(
+                                                    *armed_conv_sample_rate,
+                                                ) =>
                                     {
                                         if same_identity
                                             && armed_lane_convs[slot]

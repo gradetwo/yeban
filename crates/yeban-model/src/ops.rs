@@ -276,6 +276,25 @@ pub enum Op {
         /// 修改后的音高移动（音分）。
         new_pitch_shift_cents: f32,
     },
+    /// 设置**音频片段的混音附加参数**（`ClipContent::Audio::reverse` / `pan` / `send_db`）。
+    ///
+    /// 这三项与弹性参数独立：反转走 DSP 离线变换层，声像与混响送量走混音层。
+    SetClipAudioExtras {
+        /// 目标片段身份（即 `clip_pool` 的键）。
+        clip_id: EntityId,
+        /// 修改前的反转状态。
+        old_reverse: bool,
+        /// 修改前的声像。
+        old_pan: f32,
+        /// 修改前的混响送量（dB）。
+        old_send_db: f32,
+        /// 修改后的反转状态。
+        new_reverse: bool,
+        /// 修改后的声像。
+        new_pan: f32,
+        /// 修改后的混响送量（dB）。
+        new_send_db: f32,
+    },
     /// 设置**音频片段的资产引用**（`ClipContent::Audio::asset`）。
     SetClipAsset {
         /// 目标片段身份（即 `clip_pool` 的键）。
@@ -1111,6 +1130,7 @@ impl Op {
             Self::SetClipName { .. } => "SetClipName",
             Self::SetClipGain { .. } => "SetClipGain",
             Self::SetClipAudioTransform { .. } => "SetClipAudioTransform",
+            Self::SetClipAudioExtras { .. } => "SetClipAudioExtras",
             Self::SetClipAsset { .. } => "SetClipAsset",
             Self::AddRoutingNode { .. } => "AddRoutingNode",
             Self::RemoveRoutingNode { .. } => "RemoveRoutingNode",
@@ -1786,11 +1806,13 @@ impl Op {
                 crate::AudioClipTransform {
                     stretch_ratio: *new_stretch_ratio,
                     pitch_shift_cents: *new_pitch_shift_cents,
+                    reverse: false,
                 }
                 .validate()?;
                 let new_transform = crate::AudioClipTransform {
                     stretch_ratio: *new_stretch_ratio,
                     pitch_shift_cents: *new_pitch_shift_cents,
+                    reverse: false,
                 };
                 if !new_transform.is_identity() {
                     for track in doc.tracks.values() {
@@ -1803,6 +1825,48 @@ impl Op {
                         }
                     }
                 }
+                Ok(())
+            }
+            Self::SetClipAudioExtras {
+                clip_id,
+                old_reverse,
+                old_pan,
+                old_send_db,
+                new_reverse,
+                new_pan,
+                new_send_db,
+            } => {
+                let clip = doc
+                    .clip_pool
+                    .get(clip_id)
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
+                let ClipContent::Audio {
+                    reverse,
+                    pan,
+                    send_db,
+                    ..
+                } = &clip.content
+                else {
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
+                };
+                self.reject_if(
+                    *reverse != *old_reverse
+                        || !same_f32(*pan, *old_pan)
+                        || !same_f32(*send_db, *old_send_db),
+                )?;
+                if !new_pan.is_finite() || new_pan.abs() > 1.0 {
+                    return Err(ModelError::non_finite(
+                        "clip.audio.pan",
+                        f64::from(*new_pan),
+                    ));
+                }
+                if !new_send_db.is_finite() || *new_send_db > 24.0 {
+                    return Err(ModelError::non_finite(
+                        "clip.audio.send_db",
+                        f64::from(*new_send_db),
+                    ));
+                }
+                let _ = new_reverse;
                 Ok(())
             }
             Self::SetClipAsset {
@@ -3035,6 +3099,23 @@ impl Op {
                 new_stretch_ratio: *old_stretch_ratio,
                 new_pitch_shift_cents: *old_pitch_shift_cents,
             },
+            Self::SetClipAudioExtras {
+                clip_id,
+                old_reverse,
+                old_pan,
+                old_send_db,
+                new_reverse,
+                new_pan,
+                new_send_db,
+            } => Self::SetClipAudioExtras {
+                clip_id: *clip_id,
+                old_reverse: *new_reverse,
+                old_pan: *new_pan,
+                old_send_db: *new_send_db,
+                new_reverse: *old_reverse,
+                new_pan: *old_pan,
+                new_send_db: *old_send_db,
+            },
             Self::SetClipAsset {
                 clip_id,
                 old_asset,
@@ -3582,6 +3663,31 @@ impl Op {
                 };
                 *stretch_ratio = *new_stretch_ratio;
                 *pitch_shift_cents = *new_pitch_shift_cents;
+                Ok(())
+            }
+            Self::SetClipAudioExtras {
+                clip_id,
+                new_reverse,
+                new_pan,
+                new_send_db,
+                ..
+            } => {
+                let clip = doc
+                    .clip_pool
+                    .get_mut(clip_id)
+                    .ok_or(ModelError::clip_not_found(*clip_id))?;
+                let ClipContent::Audio {
+                    reverse,
+                    pan,
+                    send_db,
+                    ..
+                } = &mut clip.content
+                else {
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
+                };
+                *reverse = *new_reverse;
+                *pan = *new_pan;
+                *send_db = *new_send_db;
                 Ok(())
             }
             Self::SetClipAsset {

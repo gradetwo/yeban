@@ -122,6 +122,11 @@ pub struct AudioClipSpan {
     source_offset: u64,
     /// 本摆放所属音频片段的弹性参数（控制线程注入时按它选择已渲染 PCM）。
     transform: AudioClipTransform,
+    /// 逐片段等功率声像（`-1.0` 全左 / `0.0` 居中 / `1.0` 全右）。
+    pan: f32,
+    /// 逐片段混响送量的线性增益（`send_db ≤ -60` ⇒ `0.0`）。
+    /// 在混音时与干声一起 accumulate，使插入式混响设备对该片段贡献更多湿声。
+    send_gain: f32,
 }
 
 impl AudioClipSpan {
@@ -159,6 +164,18 @@ impl AudioClipSpan {
     #[must_use]
     pub const fn transform(&self) -> AudioClipTransform {
         self.transform
+    }
+
+    /// 本 span 的逐片段声像（`-1.0`..=`1.0`）。
+    #[must_use]
+    pub const fn pan(&self) -> f32 {
+        self.pan
+    }
+
+    /// 本 span 的逐片段混响送量（线性增益，`0.0` = 不送）。
+    #[must_use]
+    pub const fn send_gain(&self) -> f32 {
+        self.send_gain
     }
 
     /// 本 span 从素材的第几帧开始读（`#249`；未裁剪/旧工程为 `0`）。
@@ -250,7 +267,7 @@ impl AudioClipSchedule {
         asset: &AssetHash,
         pcm: &Arc<AudioPcm>,
     ) -> Result<usize, AudioClipError> {
-        let mut cache: BTreeMap<(u32, u32), Arc<AudioPcm>> = BTreeMap::new();
+        let mut cache: BTreeMap<(u32, u32, bool), Arc<AudioPcm>> = BTreeMap::new();
         let mut attached = 0usize;
         for span in &mut self.spans {
             if span.asset != *asset {
@@ -263,16 +280,18 @@ impl AudioClipSchedule {
                 let key = (
                     transform.stretch_ratio.to_bits(),
                     transform.pitch_shift_cents.to_bits(),
+                    transform.reverse,
                 );
                 if let Some(cached) = cache.get(&key) {
                     Arc::clone(cached)
                 } else {
-                    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm(
+                    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm_ex(
                         pcm.samples(),
                         pcm.channels(),
                         pcm.sample_rate(),
                         transform.stretch_ratio,
                         transform.pitch_shift_cents,
+                        transform.reverse,
                     )
                     .map_err(|error| AudioClipError::AudioTransform(error.to_string()))?;
                     let transformed = Arc::new(AudioPcm::new(
@@ -459,6 +478,7 @@ pub fn project_audio_clips_with_tempo(
                         continue;
                     }
                     let transform = entry.content.audio_transform().unwrap_or_default();
+                    let mix = entry.content.audio_mix().unwrap_or_default();
                     let mapped_start = placement_start.saturating_add(scale_frames(
                         seg_start.saturating_sub(placement_start),
                         transform.stretch_ratio,
@@ -468,6 +488,7 @@ pub fn project_audio_clips_with_tempo(
                         transform.stretch_ratio,
                     ));
                     let gain = track_gain(*gain_db) * track_gain_scale;
+                    let send_gain = track_gain(mix.send_db);
                     let source_offset = scale_frames(
                         base_source.saturating_add(seg_start.saturating_sub(placement_start)),
                         transform.stretch_ratio,
@@ -481,6 +502,8 @@ pub fn project_audio_clips_with_tempo(
                         source_offset,
                         transform,
                         fade_window: fade_window.clone(),
+                        pan: mix.pan,
+                        send_gain,
                     });
                 }
                 continue;
@@ -492,6 +515,7 @@ pub fn project_audio_clips_with_tempo(
                 continue;
             };
             let transform = entry.content.audio_transform().unwrap_or_default();
+            let mix = entry.content.audio_mix().unwrap_or_default();
             if !transform.is_identity() && placement.loop_repeat().is_some() {
                 placements = placements.saturating_add(1);
                 dropped_spans = dropped_spans.saturating_add(1);
@@ -512,6 +536,8 @@ pub fn project_audio_clips_with_tempo(
                 transform.stretch_ratio,
             ));
             let gain = track_gain(*gain_db) * track_gain_scale;
+            let send_gain = track_gain(mix.send_db);
+            let pan = mix.pan;
             let source_start = scale_frames(
                 placement.source_start_samples.unwrap_or(0),
                 transform.stretch_ratio,
@@ -542,6 +568,8 @@ pub fn project_audio_clips_with_tempo(
                         source_offset,
                         transform,
                         fade_window: fade_window.clone(),
+                        pan,
+                        send_gain,
                     });
                 };
             match placement.loop_repeat() {
@@ -644,6 +672,14 @@ pub fn mix_into(
         if frames == 0 {
             continue;
         }
+        // 逐片段声像（等功率 −3 dB）；pan == 0 时 (1,1)，无额外开销。
+        let (pan_l, pan_r) = crate::mixer::centered_pan_gains(
+            span.pan,
+            crate::mixer::PanLaw::ConstantPowerMinus3dB,
+        );
+        // 混响送量并入该片段送入轨道效果链的信号：send 越高，插入式混响
+        // 对该片段贡献的湿声越多。dry 仍按 1.0 保留（send 是附加量）。
+        let send = span.send_gain;
         let from = span.start.max(block_start);
         let to = span.end.min(block_end);
         let channels = usize::from(pcm.channels);
@@ -674,8 +710,12 @@ pub fn mix_into(
                 left_value *= fade;
                 right_value *= fade;
             }
-            left[offset] += left_value;
-            right[offset] += right_value;
+            // 干声按等功率声像分配；混响送量走同一路（附加），令轨道效果链
+            // 中的混响设备看到该片段更高的输入法平。
+            let wet_l = left_value * send;
+            let wet_r = right_value * send;
+            left[offset] += left_value * pan_l + wet_l;
+            right[offset] += right_value * pan_r + wet_r;
         }
     }
 }

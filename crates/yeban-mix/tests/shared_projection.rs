@@ -1,7 +1,9 @@
 //! `T-FIX-1546`：共享投影的**直接判据**。
 
 use yeban_mix::{
-    DelayField, InsertProjection, StripField, convolution_ir_frames, synthesise_impulse_response,
+    DelayField, InsertProjection, StripField, convolution_ir_capacity_frames,
+    convolution_ir_frames, convolution_ir_frames_for, synthesise_impulse_response,
+    synthesise_impulse_response_mix3,
 };
 use yeban_model::{DeviceDefinition, DeviceKind, EntityId, ParameterValue};
 
@@ -127,4 +129,55 @@ fn whitelist_is_read_from_the_shared_spelling_tables() {
             "`{name}` 必须被共享 delay 投影认下"
         );
     }
+}
+
+#[test]
+fn mix3_ir_recipe_yields_long_energy_normalised_deterministic_ir() {
+    // 长度：0.85s @ 48k，钳到容量内。
+    let frames = convolution_ir_frames_for(0.85, SR);
+    assert_eq!(frames, (0.85 * SR as f64).round() as usize);
+    assert!(frames > convolution_ir_frames(SR), "长 IR 应明显超过旧版 0.1s");
+    assert!(frames <= convolution_ir_capacity_frames(SR));
+
+    // mix3 人声配方：decay = dur/4.5 ≈ 0.189, lp≈4100, hp=200, predelay=0.014。
+    let ir = synthesise_impulse_response_mix3(frames, 0.85 / 4.5, SR, 21, 4100.0, 200.0, 0.014);
+    assert_eq!(ir.len(), frames);
+
+    // L2 能量归一化 ⇒ Σ ir² ≈ 1（浮点误差 < 1e-3）。
+    let energy: f64 = ir.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+    assert!((energy - 1.0).abs() < 1e-3, "L2 应≈1，实际 {energy}");
+
+    // 逐位确定 + 左右不同 seed（立体声尾音）。
+    let again = synthesise_impulse_response_mix3(frames, 0.85 / 4.5, SR, 21, 4100.0, 200.0, 0.014);
+    assert_eq!(ir, again, "同 seed 必须逐位确定");
+    let right = synthesise_impulse_response_mix3(frames, 0.85 / 4.5, SR, 23, 4100.0, 200.0, 0.014);
+    assert_ne!(ir, right, "不同 seed 应给出不同尾音");
+}
+
+#[test]
+fn mix3_recipe_is_opt_in_and_old_devices_stay_bit_exact() {
+    // 旧设备（无 conv_ir_len_s）仍走 0.1s 峰值归一化，逐位不变。
+    let old = project(&[("conv_wet", 0.11), ("conv_ir_seed", 7.0)]);
+    let old_plan = old.convolution.first().expect("旧卷积应被识别");
+    assert_eq!(old_plan.ir_frames(), convolution_ir_frames(SR));
+
+    // 带配方的新设备：进入 InsertProjection 也是 mix3 合成，长度与能量口径一致。
+    let p = project(&[
+        ("conv_wet", 0.11),
+        ("conv_dry", 1.0),
+        ("conv_ir_seed", 21.0),
+        ("conv_ir_stereo", 1.0),
+        ("conv_ir_len_s", 0.85),
+        ("conv_ir_decay_s", 0.85 / 4.5),
+        ("conv_ir_lowpass_hz", 4100.0),
+        ("conv_ir_highpass_hz", 200.0),
+        ("conv_ir_predelay_s", 0.014),
+    ]);
+    let plan = p.convolution.first().expect("mix3 卷积应被识别");
+    assert_eq!(plan.ir_frames(), convolution_ir_frames_for(0.85, SR));
+    assert!(plan.ir_r().is_some(), "立体声配方应给出右 IR");
+    let energy: f64 = plan.ir().iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+    assert!((energy - 1.0).abs() < 1e-3, "投影出的 IR 也应能量归一化");
+    assert_eq!(plan.params().wet, 0.11);
+    assert_eq!(plan.params().dry, 1.0);
 }

@@ -901,16 +901,61 @@ pub enum ClipContent {
             skip_serializing_if = "is_zero_pitch_shift_cents"
         )]
         pitch_shift_cents: f32,
+        /// 音频反转（`true` = 整段素材倒放）。在 DSP 离线变换层应用，
+        /// 与 `stretch_ratio` / `pitch_shift_cents` 叠加。默认 `false`。
+        #[serde(default, skip_serializing_if = "is_false")]
+        reverse: bool,
+        /// 逐片段等功率声像（`-1.0` 全左、`0.0` 居中、`1.0` 全右）。默认居中。
+        #[serde(default, skip_serializing_if = "is_zero_pan")]
+        pan: f32,
+        /// 逐片段混响送量（dB；`-60.0` 及以下 = 不送，越过片段进入轨道效果链）。
+        /// 默认 `-60.0`（不送）。
+        #[serde(default = "default_audio_send_db", skip_serializing_if = "is_muted_send")]
+        send_db: f32,
     },
 }
 
-/// 音频片段的两项弹性参数（[`ClipContent::Audio`] 的**只读投影**）。
+/// `reverse` 的 serde 缺省：`false`（旧工程逐字节不变）。
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// `pan` 的 serde 缺省：`0.0`（居中，旧工程逐字节不变）。
+fn is_zero_pan(value: &f32) -> bool {
+    *value == 0.0
+}
+
+/// `send_db` 的 serde 缺省：`-60.0`（不送）。
+fn default_audio_send_db() -> f32 {
+    -60.0
+}
+
+/// 不送混响时 `send_db` 不落盘（旧工程逐字节不变）。
+fn is_muted_send(value: &f32) -> bool {
+    *value <= -60.0
+}
+
+/// 音频片段的 DSP 弹性参数（[`ClipContent::Audio`] 的**只读投影**）。
+///
+/// 这三项在 DSP 离线变换层应用，并作为变换 PCM 的缓存键；
+/// `pan` / `send_db` 属于混音层，另见 [`AudioClipMix`]。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AudioClipTransform {
     /// 弹性拉伸比（输出秒 / 输入秒；`1.0` = 原速）。
     pub stretch_ratio: f32,
     /// 音高移动（音分；`0.0` = 不移调）。
     pub pitch_shift_cents: f32,
+    /// 音频反转（`true` = 整段素材倒放）。
+    pub reverse: bool,
+}
+
+/// 音频片段的混音层参数（[`ClipContent::Audio`] 的**只读投影**）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AudioClipMix {
+    /// 逐片段等功率声像（`-1.0`..=`1.0`）。
+    pub pan: f32,
+    /// 逐片段混响送量（dB；`<= -60.0` = 不送）。
+    pub send_db: f32,
 }
 
 impl Default for AudioClipTransform {
@@ -918,15 +963,25 @@ impl Default for AudioClipTransform {
         Self {
             stretch_ratio: 1.0,
             pitch_shift_cents: 0.0,
+            reverse: false,
+        }
+    }
+}
+
+impl Default for AudioClipMix {
+    fn default() -> Self {
+        Self {
+            pan: 0.0,
+            send_db: -60.0,
         }
     }
 }
 
 impl AudioClipTransform {
-    /// 两项都是恒等值（原速、原调）。
+    /// 三项都是恒等值（原速、原调、不反转）。
     #[must_use]
     pub fn is_identity(self) -> bool {
-        self.stretch_ratio == 1.0 && self.pitch_shift_cents == 0.0
+        self.stretch_ratio == 1.0 && self.pitch_shift_cents == 0.0 && !self.reverse
     }
 
     /// 校验值域与有限性。
@@ -1004,6 +1059,8 @@ impl ClipContent {
                 gain_db,
                 stretch_ratio,
                 pitch_shift_cents,
+                pan,
+                send_db,
                 ..
             } => {
                 if !gain_db.is_finite() {
@@ -1012,9 +1069,22 @@ impl ClipContent {
                         f64::from(*gain_db),
                     ));
                 }
+                if !pan.is_finite() || pan.abs() > 1.0 {
+                    return Err(ModelError::non_finite(
+                        "clip.audio.pan",
+                        f64::from(*pan),
+                    ));
+                }
+                if !send_db.is_finite() || *send_db > 24.0 {
+                    return Err(ModelError::non_finite(
+                        "clip.audio.send_db",
+                        f64::from(*send_db),
+                    ));
+                }
                 AudioClipTransform {
                     stretch_ratio: *stretch_ratio,
                     pitch_shift_cents: *pitch_shift_cents,
+                    reverse: false,
                 }
                 .validate()
             }
@@ -1039,7 +1109,7 @@ impl ClipContent {
         }
     }
 
-    /// 音频片段的两项弹性参数；MIDI 片段返回 `None`。
+    /// 音频片段的 DSP 弹性参数（含反转）；MIDI 片段返回 `None`。
     #[must_use]
     pub fn audio_transform(&self) -> Option<AudioClipTransform> {
         match self {
@@ -1047,10 +1117,24 @@ impl ClipContent {
             Self::Audio {
                 stretch_ratio,
                 pitch_shift_cents,
+                reverse,
                 ..
             } => Some(AudioClipTransform {
                 stretch_ratio: *stretch_ratio,
                 pitch_shift_cents: *pitch_shift_cents,
+                reverse: *reverse,
+            }),
+        }
+    }
+
+    /// 音频片段的混音层参数（声像 + 混响送量）；MIDI 片段返回 `None`。
+    #[must_use]
+    pub fn audio_mix(&self) -> Option<AudioClipMix> {
+        match self {
+            Self::Midi { .. } => None,
+            Self::Audio { pan, send_db, .. } => Some(AudioClipMix {
+                pan: *pan,
+                send_db: *send_db,
             }),
         }
     }

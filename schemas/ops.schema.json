@@ -242,6 +242,16 @@
         },
         {
           "required": [
+            "SetClipAudioExtras"
+          ],
+          "properties": {
+            "SetClipAudioExtras": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetClipAsset"
           ],
           "properties": {

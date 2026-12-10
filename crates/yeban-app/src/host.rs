@@ -39043,11 +39043,17 @@ pub fn duplicate_clip_placement_ops_for(
             gain_db,
             stretch_ratio,
             pitch_shift_cents,
+            reverse,
+            pan,
+            send_db,
         } => yeban_model::project::ClipContent::Audio {
             asset: asset.clone(),
             gain_db: *gain_db,
             stretch_ratio: *stretch_ratio,
             pitch_shift_cents: *pitch_shift_cents,
+            reverse: *reverse,
+            pan: *pan,
+            send_db: *send_db,
         },
     };
     let new_clip_entry = yeban_model::project::ClipPoolEntry {
@@ -39564,11 +39570,17 @@ pub fn clipboard_paste_ops_for_entry(
             gain_db,
             stretch_ratio,
             pitch_shift_cents,
+            reverse,
+            pan,
+            send_db,
         } => yeban_model::project::ClipContent::Audio {
             asset: asset.clone(),
             gain_db: *gain_db,
             stretch_ratio: *stretch_ratio,
             pitch_shift_cents: *pitch_shift_cents,
+            reverse: *reverse,
+            pan: *pan,
+            send_db: *send_db,
         },
     };
     let new_entry = yeban_model::project::ClipPoolEntry {
@@ -40256,6 +40268,9 @@ pub fn clip_split_ops_for(
                 gain_db: *gain_db,
                 stretch_ratio: *stretch_ratio,
                 pitch_shift_cents: *pitch_shift_cents,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
             },
             Vec::new(),
         ),

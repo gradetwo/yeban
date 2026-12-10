@@ -219,6 +219,9 @@ pub fn audio_clip_project_at(start_tick: u64, duration_ticks: u64, gain_db: f32)
                 gain_db,
                 stretch_ratio: 1.0,
                 pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
             },
         },
     );

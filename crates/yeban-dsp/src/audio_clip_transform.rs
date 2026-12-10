@@ -80,12 +80,29 @@ impl core::fmt::Display for AudioClipTransformError {
 impl std::error::Error for AudioClipTransformError {}
 
 /// 把一段交织 PCM 按 `stretch_ratio` / `pitch_shift_cents` 渲染成新 PCM。
+///
+/// 兼容旧签名（不反转）；需要反转时用 [`render_transformed_pcm_ex`]。
 pub fn render_transformed_pcm(
     input: &[f32],
     channels: u16,
     sample_rate: u32,
     stretch_ratio: f32,
     pitch_shift_cents: f32,
+) -> Result<Vec<f32>, AudioClipTransformError> {
+    render_transformed_pcm_ex(input, channels, sample_rate, stretch_ratio, pitch_shift_cents, false)
+}
+
+/// 完整变换：拉伸 / 变调 / 反转。
+///
+/// `reverse = true` 时先按帧倒放整段输入（保留每帧内左右声道对应），
+/// 再做拉伸与变调。倒放在最前面，因此与弹性参数可任意叠加、顺序确定。
+pub fn render_transformed_pcm_ex(
+    input: &[f32],
+    channels: u16,
+    sample_rate: u32,
+    stretch_ratio: f32,
+    pitch_shift_cents: f32,
+    reverse: bool,
 ) -> Result<Vec<f32>, AudioClipTransformError> {
     if !matches!(channels, 1 | 2) {
         return Err(AudioClipTransformError::UnsupportedChannels { channels });
@@ -114,8 +131,24 @@ pub fn render_transformed_pcm(
     if input_frames == 0 {
         return Ok(Vec::new());
     }
+
+    // 反转：按帧倒放整段输入（每帧内左右声道保持配对）。放在拉伸/变调之前，
+    // 使倒放与弹性参数顺序确定、可叠加。
+    let reversed: Vec<f32>;
+    let source: &[f32] = if reverse {
+        reversed = input
+            .chunks_exact(channel_count)
+            .rev()
+            .flat_map(|frame| frame.iter().copied())
+            .collect();
+        &reversed
+    } else {
+        input
+    };
+
     if stretch_ratio == 1.0 && pitch_shift_cents == 0.0 {
-        return Ok(input.to_vec());
+        // 纯反转：无需经过拉伸器，直接返回倒放缓冲。
+        return Ok(source.to_vec());
     }
     let target_frames = (input_frames as f64 * f64::from(stretch_ratio)).round();
     if !target_frames.is_finite() || target_frames <= 0.0 || target_frames > usize::MAX as f64 {
@@ -130,7 +163,7 @@ pub fn render_transformed_pcm(
         .checked_mul(channel_count)
         .ok_or(AudioClipTransformError::OutputTooLong)?;
     let mut output = vec![0.0_f32; render_len];
-    if !stretch.exact(input, &mut output) {
+    if !stretch.exact(source, &mut output) {
         return Err(AudioClipTransformError::RenderFailed);
     }
     output.truncate(
@@ -139,4 +172,50 @@ pub fn render_transformed_pcm(
             .ok_or(AudioClipTransformError::OutputTooLong)?,
     );
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reverse_stereo_is_exact() {
+        // 3 帧立体声：每帧 (L,R) 成对倒放。
+        let input = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let out = render_transformed_pcm_ex(&input, 2, 44_100, 1.0, 0.0, true).unwrap();
+        assert_eq!(out, vec![5.0, 6.0, 3.0, 4.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn reverse_mono_is_exact() {
+        let input = [1.0, 2.0, 3.0, 4.0];
+        let out = render_transformed_pcm_ex(&input, 1, 44_100, 1.0, 0.0, true).unwrap();
+        assert_eq!(out, vec![4.0, 3.0, 2.0, 1.0]);
+    }
+
+    #[test]
+    fn no_reverse_is_identity() {
+        let input = [1.0, 2.0, 3.0, 4.0];
+        let out = render_transformed_pcm_ex(&input, 1, 44_100, 1.0, 0.0, false).unwrap();
+        assert_eq!(out, input);
+    }
+
+    #[test]
+    fn reverse_with_stretch_keeps_length_and_differs() {
+        // 反转 + 拉伸 2.0：输出帧数 = 输入帧数 × 2，且倒放与不倒放结果不同。
+        // 用较长输入越过 stretcher 的内部延迟，确保输出含真实音频。
+        let input: Vec<f32> = (0..4096).map(|i| (i as f32 * 0.017).sin() * 0.5).collect();
+        let rev = render_transformed_pcm_ex(&input, 1, 44_100, 2.0, 0.0, true).unwrap();
+        let fwd = render_transformed_pcm_ex(&input, 1, 44_100, 2.0, 0.0, false).unwrap();
+        assert_eq!(rev.len(), input.len() * 2);
+        assert_eq!(rev.len(), fwd.len());
+        assert!(rev.iter().any(|s| s.abs() > 1e-4));
+        // 倒放与正向拉伸结果应有明显差异。
+        let diff: f64 = rev
+            .iter()
+            .zip(fwd.iter())
+            .map(|(a, b)| (a - b) as f64 * (a - b) as f64)
+            .sum();
+        assert!(diff > 1e-3, "reverse+stretch should differ from stretch");
+    }
 }

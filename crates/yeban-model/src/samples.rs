@@ -230,6 +230,9 @@ pub fn filled_project() -> YebanProjectV1 {
             gain_db: -1.5,
             stretch_ratio: 1.25,
             pitch_shift_cents: 200.0,
+            reverse: false,
+            pan: 0.0,
+            send_db: -60.0,
         },
     };
 
@@ -995,6 +998,9 @@ pub fn demo_project() -> YebanProjectV1 {
                 gain_db: -1.5,
                 stretch_ratio: 1.0,
                 pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
             },
         },
     );

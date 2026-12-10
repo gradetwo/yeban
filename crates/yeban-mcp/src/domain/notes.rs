@@ -430,6 +430,7 @@ pub const OP_KINDS: &[&str] = &[
     SET_TRACK_NAME_KIND,
     SET_CLIP_NAME_KIND,
     SET_CLIP_GAIN_KIND,
+    SET_CLIP_AUDIO_EXTRAS_KIND,
     SET_DEVICE_NAME_KIND,
     SET_DEVICE_BYPASSED_KIND,
     SET_CLIP_PLACEMENT_MUTED_KIND,
@@ -976,6 +977,27 @@ pub const SET_CLIP_GAIN_GAIN_FIELD: &str = "gainDb";
 /// 设置片段增益形态允许出现的**全部**键（判别键 + 两个必填）。
 pub const SET_CLIP_GAIN_FIELDS: [&str; 3] =
     ["kind", SET_CLIP_GAIN_CLIP_FIELD, SET_CLIP_GAIN_GAIN_FIELD];
+
+/// `ops[].kind` 的**设置音频片段混音附加参数**形态名（写 [`Op::SetClipAudioExtras`]）。
+pub const SET_CLIP_AUDIO_EXTRAS_KIND: &str = "setClipAudioExtras";
+
+/// 附加参数形态的**目标片段**字段（`ops[].clipId`，必填，ULID）。
+pub const SET_CLIP_AUDIO_EXTRAS_CLIP_FIELD: &str = SET_CLIP_NAME_CLIP_FIELD;
+/// 附加参数形态的**反转**字段（`ops[].reverse`，可选布尔，缺省 false）。
+pub const SET_CLIP_AUDIO_EXTRAS_REVERSE_FIELD: &str = "reverse";
+/// 附加参数形态的**声像**字段（`ops[].pan`，可选数字，缺省 0.0）。
+pub const SET_CLIP_AUDIO_EXTRAS_PAN_FIELD: &str = "pan";
+/// 附加参数形态的**混响送量**字段（`ops[].sendDb`，可选数字，缺省 -60.0）。
+pub const SET_CLIP_AUDIO_EXTRAS_SEND_FIELD: &str = "sendDb";
+
+/// 附加参数形态允许出现的**全部**键。
+pub const SET_CLIP_AUDIO_EXTRAS_FIELDS: [&str; 5] = [
+    "kind",
+    SET_CLIP_AUDIO_EXTRAS_CLIP_FIELD,
+    SET_CLIP_AUDIO_EXTRAS_REVERSE_FIELD,
+    SET_CLIP_AUDIO_EXTRAS_PAN_FIELD,
+    SET_CLIP_AUDIO_EXTRAS_SEND_FIELD,
+];
 
 /// `ops[].kind` 的**设置设备名**形态名（写 [`Op::SetDeviceName`]）。
 pub const SET_DEVICE_NAME_KIND: &str = "setDeviceName";
@@ -2061,6 +2083,17 @@ pub enum NoteOp {
         /// 修改后的增益 (dB)。
         new_gain_db: f32,
     },
+    /// 设置**音频片段混音附加参数**（反转 / 声像 / 混响送量）。
+    SetClipAudioExtras {
+        /// 目标片段身份。
+        clip_id: EntityId,
+        /// 修改后的反转状态（缺省保留当前值）。
+        new_reverse: Option<bool>,
+        /// 修改后的声像（缺省保留当前值）。
+        new_pan: Option<f32>,
+        /// 修改后的混响送量 dB（缺省保留当前值）。
+        new_send_db: Option<f32>,
+    },
     /// 设置摆放**长度**（[`Op::SetClipPlacementDuration`]，寻址到一条音轨上的一个摆放）。
     SetClipPlacementDuration {
         /// 目标音轨（摆放的容器）。
@@ -2336,6 +2369,7 @@ impl NoteOp {
             Self::SetTrackName { .. } => SET_TRACK_NAME_KIND,
             Self::SetClipName { .. } => SET_CLIP_NAME_KIND,
             Self::SetClipGain { .. } => SET_CLIP_GAIN_KIND,
+            Self::SetClipAudioExtras { .. } => SET_CLIP_AUDIO_EXTRAS_KIND,
             Self::SetDeviceName { .. } => SET_DEVICE_NAME_KIND,
             Self::SetDeviceBypassed { .. } => SET_DEVICE_BYPASSED_KIND,
             Self::SetClipPlacementMuted { .. } => SET_CLIP_PLACEMENT_MUTED_KIND,
@@ -3375,6 +3409,55 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 clip_id: read_id(object, SET_CLIP_GAIN_CLIP_FIELD)?,
                 old_gain_db: 0.0,
                 new_gain_db: read_number(object, SET_CLIP_GAIN_GAIN_FIELD)?,
+            })
+        }
+        SET_CLIP_AUDIO_EXTRAS_KIND => {
+            reject_unknown_keys(
+                object,
+                &SET_CLIP_AUDIO_EXTRAS_FIELDS,
+                SET_CLIP_AUDIO_EXTRAS_KIND,
+                "unknownSetClipAudioExtrasField",
+            )?;
+            let new_reverse = read_optional_bool(object, SET_CLIP_AUDIO_EXTRAS_REVERSE_FIELD)?;
+            let new_pan = match object.get(SET_CLIP_AUDIO_EXTRAS_PAN_FIELD) {
+                None => None,
+                Some(v) => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let n = v.as_f64().ok_or_else(|| {
+                        Fault::invalid_param_msg(format!(
+                            "`{SET_CLIP_AUDIO_EXTRAS_PAN_FIELD}` 必须是数字, 实际收到 {v}"
+                        ))
+                    })? as f32;
+                    if !n.is_finite() {
+                        return Err(Fault::invalid_param_msg(format!(
+                            "`{SET_CLIP_AUDIO_EXTRAS_PAN_FIELD}` 必须是有限数"
+                        )));
+                    }
+                    Some(n)
+                }
+            };
+            let new_send_db = match object.get(SET_CLIP_AUDIO_EXTRAS_SEND_FIELD) {
+                None => None,
+                Some(v) => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let n = v.as_f64().ok_or_else(|| {
+                        Fault::invalid_param_msg(format!(
+                            "`{SET_CLIP_AUDIO_EXTRAS_SEND_FIELD}` 必须是数字, 实际收到 {v}"
+                        ))
+                    })? as f32;
+                    if !n.is_finite() {
+                        return Err(Fault::invalid_param_msg(format!(
+                            "`{SET_CLIP_AUDIO_EXTRAS_SEND_FIELD}` 必须是有限数"
+                        )));
+                    }
+                    Some(n)
+                }
+            };
+            Ok(NoteOp::SetClipAudioExtras {
+                clip_id: read_id(object, SET_CLIP_AUDIO_EXTRAS_CLIP_FIELD)?,
+                new_reverse,
+                new_pan,
+                new_send_db,
             })
         }
         SET_TRACK_NAME_KIND => {
@@ -7083,6 +7166,37 @@ fn compile_inner(
                     clip_id: *clip_id,
                     old_gain_db: *gain_db,
                     new_gain_db: *new_gain_db,
+                }
+            }
+            NoteOp::SetClipAudioExtras {
+                clip_id,
+                new_reverse,
+                new_pan,
+                new_send_db,
+            } => {
+                let clip = project
+                    .clip_pool
+                    .get(clip_id)
+                    .ok_or_else(|| Fault::clip_not_found_msg(format!("片段不存在: {clip_id}")))?;
+                let ClipContent::Audio {
+                    reverse,
+                    pan,
+                    send_db,
+                    ..
+                } = &clip.content
+                else {
+                    return Err(Fault::clip_not_found_msg(format!(
+                        "片段 {clip_id} 不是音频片段, 没有混音附加参数可改"
+                    )));
+                };
+                Op::SetClipAudioExtras {
+                    clip_id: *clip_id,
+                    old_reverse: *reverse,
+                    old_pan: *pan,
+                    old_send_db: *send_db,
+                    new_reverse: new_reverse.unwrap_or(*reverse),
+                    new_pan: new_pan.unwrap_or(*pan),
+                    new_send_db: new_send_db.unwrap_or(*send_db),
                 }
             }
             NoteOp::SetAuthor { new_author, .. } => Op::SetAuthor {

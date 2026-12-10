@@ -1569,6 +1569,24 @@
                         "maximum": 1200,
                         "default": 0.0,
                         "description": "Constant pitch shift in cents (positive raises; 0.0 = unchanged). Independent of stretch_ratio. Omitted means 0.0."
+                      },
+                      "reverse": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Reverse the whole clip sample (frame-reversed, channels paired). Applied in the DSP transform layer. Omitted means false."
+                      },
+                      "pan": {
+                        "type": "number",
+                        "minimum": -1.0,
+                        "maximum": 1.0,
+                        "default": 0.0,
+                        "description": "Per-clip constant-power pan (-1 left, 0 center, 1 right). Omitted means 0.0 (center)."
+                      },
+                      "send_db": {
+                        "type": "number",
+                        "maximum": 24.0,
+                        "default": -60.0,
+                        "description": "Per-clip reverb send amount in dB into the track effect chain. <= -60.0 means no send. Omitted means -60.0."
                       }
                     }
                   }

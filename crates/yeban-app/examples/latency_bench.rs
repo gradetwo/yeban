@@ -647,6 +647,9 @@ fn project_with_long_audio(
                     gain_db: -1.0,
                     stretch_ratio: 1.0,
                     pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
                 },
             },
         );
