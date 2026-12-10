@@ -18,7 +18,7 @@
 #
 # ## 用法
 #
-#   scripts/gates/check_song_overview_timing.sh              # 默认预算 800 ms
+#   scripts/gates/check_song_overview_timing.sh              # 默认预算按可用并行度分档
 #   SONG_OVERVIEW_BUDGET_MS=900 scripts/gates/check_song_overview_timing.sh
 #
 # 产物：每次都落一份日志目录（默认 `target/song-overview-timing/<时间戳>/`，
@@ -33,11 +33,15 @@
 # 三条探针**都**必须跑通、且内部预算断言通过；任一条失败 ⇒ 本脚本非零退出。
 # 预算被 `SONG_OVERVIEW_BUDGET_MS` 放宽时，summary 会写明"预算来源"，不静默变宽。
 #
-# 默认值 800 ms 的依据（T-FIX-2005976）：2026-12-05 在 96 核 / 219.6 GiB 参考机上
-# 两轮实测 best 为 301/301、309/317、359/350 ms；30 ms 设计目标在 realfft 优化后
-# 也从未达到（历史 220/220/754 ms，2 vCPU 机器）。800 ms 覆盖已知最差历史读数
-# 并留余量，仍能拦截数量级回归。默认值在 tests/song_overview.rs 的 TIMING_BUDGET_MS，
-# 不用环境变量放宽冒充默认门禁通过。
+# 分档默认值的依据（T-FIX-2005976 打底，T-FIX-2016200 分档）：2026-12-05 在
+# 96 核 / 219.6 GiB 参考机上两轮实测 best 为 301/301、309/317、359/350 ms；
+# 30 ms 设计目标在 realfft 优化后也从未达到（历史 220/220/754 ms，2 vCPU 机器）。
+# 但探针耗时随可用并行度缩放（rayon 并行分轨/逐拍分析）：2026-12-10 同机 taskset
+# 对照（活尖端 0973ccaa，Kunpeng-920，dense+stems best-of-3）为 96 核 211 ms、
+# 16 核 297 ms、8 核 418 ms、4 核 670 ms、2 核 1258 ms、1 核 2532 ms；上报机
+# 4 vCPU 读数 1194–1428 ms。档位（tests/song_overview.rs）：≥16 核 800 ms、
+# 8–15 核 1000 ms、4–7 核 1800 ms、2–3 核 2800 ms、1 核 5600 ms；每档取参考
+# 读数 ×2.2 取整，仍能拦截数量级回归。不用环境变量放宽冒充默认门禁通过。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -49,7 +53,11 @@ PROBES=(
   dense_song_with_stems_timing_probe
 )
 
-BUDGET="${SONG_OVERVIEW_BUDGET_MS:-800}"
+if [ -n "${SONG_OVERVIEW_BUDGET_MS:-}" ]; then
+  BUDGET="${SONG_OVERVIEW_BUDGET_MS} ms"
+else
+  BUDGET="分档"
+fi
 STAMP="$(date +%Y%m%dT%H%M%S)"
 LOG_DIR="${SONG_OVERVIEW_TIMING_LOG_DIR:-$ROOT/target/song-overview-timing/$STAMP}"
 mkdir -p "$LOG_DIR" || exit 1
@@ -57,7 +65,7 @@ mkdir -p "$LOG_DIR" || exit 1
 if [ -n "${SONG_OVERVIEW_BUDGET_MS:-}" ]; then
   BUDGET_SOURCE="SONG_OVERVIEW_BUDGET_MS（显式放宽，非默认值）"
 else
-  BUDGET_SOURCE="默认值（tests/song_overview.rs 的 TIMING_BUDGET_MS）"
+  BUDGET_SOURCE="分档默认值（tests/song_overview.rs 按可用并行度分档）"
 fi
 
 {
@@ -68,7 +76,7 @@ fi
   printf 'rustc: %s\n' "$(rustc --version 2>/dev/null || echo '未找到 rustc')"
 } > "$LOG_DIR/machines.txt" 2>&1
 
-printf 'check_song_overview_timing: 预算 %s ms（%s），日志目录 %s\n' "$BUDGET" "$BUDGET_SOURCE" "$LOG_DIR"
+printf 'check_song_overview_timing: 预算 %s（%s），日志目录 %s\n' "$BUDGET" "$BUDGET_SOURCE" "$LOG_DIR"
 cat "$LOG_DIR/machines.txt"
 
 fail=0
@@ -95,7 +103,7 @@ for probe in ${PROBES[@]+"${PROBES[@]}"}; do
 done
 
 if [ "$fail" -eq 0 ]; then
-  printf '\ncheck_song_overview_timing: 通过（三条探针均在 %s ms 预算内）\n' "$BUDGET"
+  printf '\ncheck_song_overview_timing: 通过（三条探针均在预算内，档位见 TIMING-GATE 行）\n'
   exit 0
 fi
 printf '\ncheck_song_overview_timing: 失败 —— 至少一条探针超预算或未跑通；明细见 %s\n' "$LOG_DIR" >&2
