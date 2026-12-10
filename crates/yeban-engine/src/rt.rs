@@ -19,9 +19,10 @@ use crate::input_monitor::{
     discard_input_monitor, drain_input_monitor,
 };
 use crate::insert::{
-    ChannelStrip, ChannelStripParams, Clipper, CompressorParams, ConvolutionReverb,
-    ConvolutionReverbParams, Delay, DelayParams, Modulation, NoiseGate, NoiseGateParams, Reverb,
-    ReverbParams, SampleDelay, SampleDelayParams, TapeParams, TapeSaturation,
+    BitCrusher, ChannelStrip, ChannelStripParams, Clipper, CompressorParams, ConvolutionReverb,
+    ConvolutionReverbParams, CrushParams, Delay, DelayParams, InsertLimiter, LimiterParams,
+    Modulation, NoiseGate, NoiseGateParams, NoiseParams, NoiseSource, Reverb, ReverbParams,
+    SampleDelay, SampleDelayParams, TapeParams, TapeSaturation, TransientParams, TransientShaper,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -815,6 +816,10 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let tapes = &share.armed_tapes[..*share.armed_tape_slots];
     let clippers = &share.armed_clippers[..*share.armed_clipper_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
+    let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
+    let transients = &share.armed_transients[..*share.armed_transient_slots];
+    let crushers = &share.armed_crushers[..*share.armed_crusher_slots];
+    let noises = &share.armed_noises[..*share.armed_noise_slots];
     strips[track_slot_range(strips, track)]
         .iter()
         .any(|(_, strip)| strip.is_some())
@@ -831,6 +836,18 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || delays[track_slot_range(delays, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || limiters[track_slot_range(limiters, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || transients[track_slot_range(transients, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || crushers[track_slot_range(crushers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || noises[track_slot_range(noises, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || share
@@ -856,6 +873,10 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let tapes = &share.armed_tapes[..*share.armed_tape_slots];
     let clippers = &share.armed_clippers[..*share.armed_clipper_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
+    let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
+    let transients = &share.armed_transients[..*share.armed_transient_slots];
+    let crushers = &share.armed_crushers[..*share.armed_crusher_slots];
+    let noises = &share.armed_noises[..*share.armed_noise_slots];
     !(sample_delays[track_slot_range(sample_delays, track)]
         .iter()
         .any(|(_, armed)| *armed)
@@ -875,6 +896,18 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || delays[track_slot_range(delays, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || limiters[track_slot_range(limiters, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || transients[track_slot_range(transients, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || crushers[track_slot_range(crushers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || noises[track_slot_range(noises, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || share
@@ -951,6 +984,22 @@ struct BranchShare<'a> {
     gate_pool: &'a mut [NoiseGate],
     armed_gates: &'a mut [(EntityId, bool)],
     armed_gate_slots: &'a mut usize,
+    limiter_pool: &'a mut [InsertLimiter],
+    armed_limiters: &'a mut [(EntityId, bool)],
+    armed_limiter_slots: &'a mut usize,
+    transient_pool: &'a mut [TransientShaper],
+    armed_transients: &'a mut [(EntityId, bool)],
+    armed_transient_slots: &'a mut usize,
+    armed_transient_params: &'a mut [TransientParams],
+    crusher_pool: &'a mut [BitCrusher],
+    armed_crushers: &'a mut [(EntityId, bool)],
+    armed_crusher_slots: &'a mut usize,
+    armed_crusher_params: &'a mut [CrushParams],
+    noise_pool: &'a mut [NoiseSource],
+    armed_noises: &'a mut [(EntityId, bool)],
+    armed_noise_slots: &'a mut usize,
+    armed_noise_params: &'a mut [NoiseParams],
+    insert_sample_rate: f32,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 `reverb_scratch` 同款）。
     tape_io: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]; 2],
     /// 磁带饱和的过采样工作缓冲：`2 × 量子长度`（器件接口要求，见 `TapeSaturation::process`）。
@@ -1102,6 +1151,38 @@ fn process_insert_chain(
             share.insert_sample_delay_frames.wrapping_add(frames as u64);
     }
 
+    for index in track_slot_range(&share.armed_noises[..*share.armed_noise_slots], track) {
+        if !share.armed_noises[index].1 {
+            continue;
+        }
+        let params = share.armed_noise_params[index];
+        if params.is_identity() {
+            continue;
+        }
+        let noise = &mut share.noise_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            noise.process_in_place(left, right, params, share.insert_sample_rate);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            noise.process_in_place(
+                &mut left[0][..frames],
+                &mut right[0][..frames],
+                params,
+                share.insert_sample_rate,
+            );
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
+        }
+    }
+
     for index in track_slot_range(&share.armed_strips[..*share.armed_insert_slots], track) {
         let (_, Some(strip)) = &mut share.armed_strips[index] else {
             continue;
@@ -1174,6 +1255,35 @@ fn process_insert_chain(
         }
     }
 
+    for index in track_slot_range(&share.armed_transients[..*share.armed_transient_slots], track) {
+        if !share.armed_transients[index].1 {
+            continue;
+        }
+        let params = share.armed_transient_params[index];
+        let transient = &mut share.transient_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            transient.process_in_place(left, right, params, share.insert_sample_rate);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            transient.process_in_place(
+                &mut left[0][..frames],
+                &mut right[0][..frames],
+                params,
+                share.insert_sample_rate,
+            );
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
+        }
+    }
+
     for index in track_slot_range(&share.armed_tapes[..*share.armed_tape_slots], track) {
         if !share.armed_tapes[index].1 {
             continue;
@@ -1236,6 +1346,35 @@ fn process_insert_chain(
             gate.process_mono_with_key(&mut share.track_scratch[..frames], key_l);
         } else {
             gate.process_mono(&mut share.track_scratch[..frames]);
+        }
+    }
+
+    for index in track_slot_range(&share.armed_crushers[..*share.armed_crusher_slots], track) {
+        if !share.armed_crushers[index].1 {
+            continue;
+        }
+        let params = share.armed_crusher_params[index];
+        let crusher = &mut share.crusher_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            crusher.process_in_place(left, right, params, share.insert_sample_rate);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            crusher.process_in_place(
+                &mut left[0][..frames],
+                &mut right[0][..frames],
+                params,
+                share.insert_sample_rate,
+            );
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
         }
     }
 
@@ -1337,6 +1476,29 @@ fn process_insert_chain(
                     (share.delay_scratch[0][frame] + share.delay_scratch[1][frame]) * 0.5;
             }
             *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    for index in track_slot_range(&share.armed_limiters[..*share.armed_limiter_slots], track) {
+        if !share.armed_limiters[index].1 {
+            continue;
+        }
+        let limiter = &mut share.limiter_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            limiter.process_stereo(left, right);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            limiter.process_stereo(&mut left[0][..frames], &mut right[0][..frames]);
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
         }
     }
 
@@ -3105,6 +3267,25 @@ pub struct EngineRuntime {
     armed_gates: Box<[(EntityId, bool)]>,
     /// 本快照已武装的噪声门条目数（`<= INSERT_SLOTS`）。
     armed_gate_slots: usize,
+    /// 轨级插入式限制器预分配池。
+    limiter_pool: Box<[InsertLimiter]>,
+    armed_limiters: Box<[(EntityId, bool)]>,
+    armed_limiter_slots: usize,
+    /// 瞬态塑形器预分配池。
+    transient_pool: Box<[TransientShaper]>,
+    armed_transients: Box<[(EntityId, bool)]>,
+    armed_transient_slots: usize,
+    armed_transient_params: Box<[TransientParams]>,
+    /// 比特碾碎器预分配池。
+    crusher_pool: Box<[BitCrusher]>,
+    armed_crushers: Box<[(EntityId, bool)]>,
+    armed_crusher_slots: usize,
+    armed_crusher_params: Box<[CrushParams]>,
+    /// 噪声源预分配池。
+    noise_pool: Box<[NoiseSource]>,
+    armed_noises: Box<[(EntityId, bool)]>,
+    armed_noise_slots: usize,
+    armed_noise_params: Box<[NoiseParams]>,
     /// 磁带饱和池上一次武装的采样率（采样率变了武装期 `configure`，
     armed_tape_sample_rate: u32,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 [`Self::reverb_scratch`] 同款）。
@@ -3426,6 +3607,20 @@ impl EngineRuntime {
             ));
         }
         let gate_pool = gate_pool.into_boxed_slice();
+        let mut limiter_pool: Vec<InsertLimiter> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            limiter_pool.push(InsertLimiter::with_config(
+                LimiterParams::default().config(armed_reverb_sample_rate as f32),
+            ));
+        }
+        let limiter_pool = limiter_pool.into_boxed_slice();
+        let transient_pool = vec![TransientShaper::new(); INSERT_SLOTS].into_boxed_slice();
+        let crusher_pool = vec![BitCrusher::new(); INSERT_SLOTS].into_boxed_slice();
+        let mut noise_pool: Vec<NoiseSource> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            noise_pool.push(NoiseSource::new(NoiseParams::default()));
+        }
+        let noise_pool = noise_pool.into_boxed_slice();
         let sample_delay_capacity = slot
             .current()
             .inserts()
@@ -3731,6 +3926,42 @@ impl EngineRuntime {
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
             );
             put!(armed_gate_slots, 0);
+            put!(limiter_pool, limiter_pool);
+            put!(
+                armed_limiters,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_limiter_slots, 0);
+            put!(transient_pool, transient_pool);
+            put!(
+                armed_transients,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_transient_slots, 0);
+            put!(
+                armed_transient_params,
+                vec![TransientParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(crusher_pool, crusher_pool);
+            put!(
+                armed_crushers,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_crusher_slots, 0);
+            put!(
+                armed_crusher_params,
+                vec![CrushParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(noise_pool, noise_pool);
+            put!(
+                armed_noises,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_noise_slots, 0);
+            put!(
+                armed_noise_params,
+                vec![NoiseParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
             put!(
                 armed_tapes,
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
@@ -5082,6 +5313,21 @@ impl EngineRuntime {
             gate_pool,
             armed_gates,
             armed_gate_slots,
+            limiter_pool,
+            armed_limiters,
+            armed_limiter_slots,
+            transient_pool,
+            armed_transients,
+            armed_transient_slots,
+            armed_transient_params,
+            crusher_pool,
+            armed_crushers,
+            armed_crusher_slots,
+            armed_crusher_params,
+            noise_pool,
+            armed_noises,
+            armed_noise_slots,
+            armed_noise_params,
             armed_tape_sample_rate,
             tape_io,
             tape_upsampled,
@@ -5970,6 +6216,72 @@ impl EngineRuntime {
                         *armed_gate_slots += 1;
                     }
                 }
+                let snap_rate_f32 = current.sample_rate() as f32;
+                *armed_limiter_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.limiter().iter().copied() {
+                        if *armed_limiter_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_limiter_slots;
+                        let (existing, was_armed) = armed_limiters[slot];
+                        if existing != *id || !was_armed {
+                            limiter_pool[slot].reset();
+                        }
+                        limiter_pool[slot].configure(params.config(snap_rate_f32));
+                        armed_limiters[slot] = (*id, true);
+                        *armed_limiter_slots += 1;
+                    }
+                }
+                *armed_transient_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.transient().iter().copied() {
+                        if *armed_transient_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_transient_slots;
+                        let (existing, was_armed) = armed_transients[slot];
+                        if existing != *id || !was_armed {
+                            transient_pool[slot] = TransientShaper::new();
+                        }
+                        armed_transient_params[slot] = params;
+                        armed_transients[slot] = (*id, true);
+                        *armed_transient_slots += 1;
+                    }
+                }
+                *armed_crusher_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.crusher().iter().copied() {
+                        if *armed_crusher_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_crusher_slots;
+                        let (existing, was_armed) = armed_crushers[slot];
+                        if existing != *id || !was_armed {
+                            crusher_pool[slot] = BitCrusher::new();
+                        }
+                        armed_crusher_params[slot] = params;
+                        armed_crushers[slot] = (*id, true);
+                        *armed_crusher_slots += 1;
+                    }
+                }
+                *armed_noise_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.noise().iter().copied() {
+                        if *armed_noise_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_noise_slots;
+                        let (existing, was_armed) = armed_noises[slot];
+                        if existing != *id || !was_armed {
+                            noise_pool[slot].reset();
+                            noise_pool[slot].reseed(params.seed_u32());
+                        }
+                        armed_noise_params[slot] = params;
+                        armed_noises[slot] = (*id, true);
+                        *armed_noise_slots += 1;
+                    }
+                }
 
                 *armed_delay_slots = 0;
                 if current.sample_rate() == *armed_delay_sample_rate {
@@ -6375,6 +6687,22 @@ impl EngineRuntime {
                     gate_pool: &mut *gate_pool,
                     armed_gates: &mut *armed_gates,
                     armed_gate_slots: &mut *armed_gate_slots,
+                    limiter_pool: &mut *limiter_pool,
+                    armed_limiters: &mut *armed_limiters,
+                    armed_limiter_slots: &mut *armed_limiter_slots,
+                    transient_pool: &mut *transient_pool,
+                    armed_transients: &mut *armed_transients,
+                    armed_transient_slots: &mut *armed_transient_slots,
+                    armed_transient_params: &mut *armed_transient_params,
+                    crusher_pool: &mut *crusher_pool,
+                    armed_crushers: &mut *armed_crushers,
+                    armed_crusher_slots: &mut *armed_crusher_slots,
+                    armed_crusher_params: &mut *armed_crusher_params,
+                    noise_pool: &mut *noise_pool,
+                    armed_noises: &mut *armed_noises,
+                    armed_noise_slots: &mut *armed_noise_slots,
+                    armed_noise_params: &mut *armed_noise_params,
+                    insert_sample_rate: current.sample_rate() as f32,
                     sample_delay_pool: &mut *sample_delay_pool,
                     armed_sample_delays: &mut *armed_sample_delays,
                     armed_sample_delay_slots: &mut *armed_sample_delay_slots,

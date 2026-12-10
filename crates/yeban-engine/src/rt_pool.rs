@@ -30,6 +30,8 @@ pub struct RtPoolStats {
     pub tasks_executed_on_workers: u64,
     /// 由调用线程（音频主线程）原地完成的子图任务数。
     pub tasks_executed_inline: u64,
+    /// 成功提升至 OS 实时调度优先级的工作线程数（无权限环境为 0，绝不阻断渲染）。
+    pub workers_rt_promoted: usize,
 }
 
 type TrampolineFn = unsafe fn(*const (), usize);
@@ -57,6 +59,8 @@ struct SharedState {
     tasks_executed_on_workers: AtomicU64,
     /// 诊断：音频主线程执行的任务数。
     tasks_executed_inline: AtomicU64,
+    /// 诊断：成功提升至 OS 实时调度优先级的工作线程数。
+    workers_rt_promoted: AtomicUsize,
 }
 
 // SAFETY: `SharedState` 内部所有字段均为原子类型或只读 `Box<[AtomicBool]>`；
@@ -100,6 +104,7 @@ impl RtSubgraphPool {
             waves_dispatched: AtomicU64::new(0),
             tasks_executed_on_workers: AtomicU64::new(0),
             tasks_executed_inline: AtomicU64::new(0),
+            workers_rt_promoted: AtomicUsize::new(0),
         });
 
         let mut workers = Vec::with_capacity(count);
@@ -147,6 +152,7 @@ impl RtSubgraphPool {
                 .tasks_executed_on_workers
                 .load(Ordering::Relaxed),
             tasks_executed_inline: self.shared.tasks_executed_inline.load(Ordering::Relaxed),
+            workers_rt_promoted: self.shared.workers_rt_promoted.load(Ordering::Relaxed),
         }
     }
 
@@ -245,9 +251,30 @@ impl Drop for RtSubgraphPool {
     }
 }
 
+fn worker_rt_spec() -> crate::rt_priority::RtPrioritySpec {
+    #[cfg(target_os = "macos")]
+    let macos_time_constraint = Some(crate::rt_priority::MacosTimeConstraint {
+        period_us: 2_667,
+        computation_us: 2_000,
+        constraint_us: 2_400,
+        preemptible: true,
+    });
+    #[cfg(not(target_os = "macos"))]
+    let macos_time_constraint = None;
+    crate::rt_priority::RtPrioritySpec {
+        scheduler: crate::rt_priority::RtScheduler::Fifo,
+        priority: 60,
+        macos: macos_time_constraint,
+    }
+}
+
 fn worker_loop(worker_id: usize, shared: Arc<SharedState>) {
     // 跨核一致启用 FTZ/DAZ，保证次正规数浮点行为与音频主线程一致 [ARCH-RT-003]。
     let _ = crate::fpu::enable_ftz_daz();
+    // 尝试将并行音频工作线程提升至 OS 实时调度优先级（失败不阻断，结构化计数可观测）。
+    if crate::rt_priority::set_current_thread_realtime(&worker_rt_spec()).is_ok() {
+        shared.workers_rt_promoted.fetch_add(1, Ordering::Relaxed);
+    }
 
     let mut seen_epoch = shared.epoch.load(Ordering::Acquire);
     loop {

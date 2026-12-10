@@ -595,6 +595,7 @@ impl AudioSource for EngineTrackSource {
                 plan.regions_with_pan() > 0
                     || plan.regions_with_cc_pan() > 0
                     || plan.has_multichannel_samples()
+                    || plan.has_effect_buses()
             });
         if source_panned {
             const CHUNK: usize = 128;

@@ -14,12 +14,14 @@ pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbPara
 pub use yeban_dsp::delay::Delay as DspDelay;
 pub use yeban_dsp::delay::{Delay, DelayParams};
 pub use yeban_dsp::gate::{GateMode, NoiseGate, NoiseGateParams};
+pub use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
+pub use yeban_dsp::noise_source::{NoiseParams, NoiseSource};
 pub use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
 pub use yeban_dsp::reverb::Reverb as DspReverb;
 pub use yeban_dsp::reverb::{Reverb, ReverbParams};
 pub use yeban_dsp::sample_delay::SampleDelay as DspSampleDelay;
 pub use yeban_dsp::sample_delay::{SampleDelay, SampleDelayParams};
-pub use yeban_dsp::shaping::EqParams;
+pub use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, TransientShaper};
 pub use yeban_dsp::tape::{TapeParams, TapeSaturation};
 use yeban_mix as projection;
 pub use yeban_mix::ConvolutionPlan;
@@ -49,6 +51,14 @@ pub struct InsertParams {
     clipper: Vec<ClipperParams>,
     /// 本轨的**噪声门 / 侧链闪避器参数**（按设备链顺序）。
     gate: Vec<NoiseGateParams>,
+    /// 本轨的**插入式限制器参数**（按设备链顺序）。
+    limiter: Vec<LimiterParams>,
+    /// 本轨的**瞬态塑形参数**（按设备链顺序）。
+    transient: Vec<TransientParams>,
+    /// 本轨的**比特碾碎参数**（按设备链顺序）。
+    crusher: Vec<CrushParams>,
+    /// 本轨的**噪声源参数**（按设备链顺序）。
+    noise: Vec<NoiseParams>,
 }
 
 /// 设备链里**通道条来源**的下标（`None` = 整条链没有通道条来源）。
@@ -71,6 +81,10 @@ impl InsertParams {
             modulation: Vec::new(),
             clipper: Vec::new(),
             gate: Vec::new(),
+            limiter: Vec::new(),
+            transient: Vec::new(),
+            crusher: Vec::new(),
+            noise: Vec::new(),
         }
     }
     /// 从模型层的设备链投影（**构造期**；见模块文档 §4、§8 与 §9 的规则表）。
@@ -111,6 +125,10 @@ impl InsertParams {
             modulation: p.modulation,
             clipper: p.clipper,
             gate: p.gate,
+            limiter: p.limiter,
+            transient: p.transient,
+            crusher: p.crusher,
+            noise: p.noise,
         }
     }
 
@@ -168,6 +186,30 @@ impl InsertParams {
         &self.gate
     }
 
+    /// 本轨的**插入式限制器参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn limiter(&self) -> &[LimiterParams] {
+        &self.limiter
+    }
+
+    /// 本轨的**瞬态塑形参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn transient(&self) -> &[TransientParams] {
+        &self.transient
+    }
+
+    /// 本轨的**比特碾碎参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn crusher(&self) -> &[CrushParams] {
+        &self.crusher
+    }
+
+    /// 本轨的**噪声源参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn noise(&self) -> &[NoiseParams] {
+        &self.noise
+    }
+
     /// 本轨通道条的**动态级**参数（`ChannelStripParams::compressor` 的直读）。
     #[must_use]
     pub fn compressor(&self) -> Option<CompressorParams> {
@@ -186,6 +228,10 @@ impl InsertParams {
             && self.modulation.is_empty()
             && self.clipper.is_empty()
             && self.gate.is_empty()
+            && self.limiter.is_empty()
+            && self.transient.is_empty()
+            && self.crusher.is_empty()
+            && self.noise.is_empty()
     }
 }
 
