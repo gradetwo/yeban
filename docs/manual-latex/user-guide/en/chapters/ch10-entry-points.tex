@@ -52,10 +52,10 @@ chapter is a guide, not a replacement. Common entries:
 
 \begin{description}
   \item[\texttt{--open <path>}] Open a given project directly (GUI or batch).
-  \item[\texttt{--export-wav}] Export the full mix; pair with \texttt{--loudness-target} and \texttt{--true-peak-ceiling} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
-  \item[\texttt{--export-stems <dir>}] Export stems with the same backend as the MCP tool; track-selection switches (\texttt{--stems-track-ids}, a ULID list) can limit it to the listed tracks.
+  \item[\texttt{--export-wav}] Export the full mix (WAV/FLAC/MP3/OGG by suffix); pair with \texttt{--wav-frames} to set render length in frames, \texttt{--render-threads} to control parallel offline render concurrency, and \texttt{--loudness-target}, \texttt{--true-peak-ceiling} and \texttt{--mastering-clipper} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
+  \item[\texttt{--export-stems <dir>}] Export stems in parallel with the same backend as the MCP tool; \texttt{--stems-track-ids} (a ULID list) limits it to the listed tracks, and \texttt{--render-threads} controls concurrency.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
-  \item[\texttt{--export-song-overview}] Export the whole-song overview (implementation column order: tension, note density, frequency bands, with an anomaly summary).
+  \item[\texttt{--export-song-overview}] Export the whole-song overview (implementation column order: tension, note density, frequency bands, with an anomaly summary); \texttt{--export-song-overview-html} exports a visual HTML report, and \texttt{--overview-score-only} outputs the score-only overview.
   \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the evaluated result of the same shortcut policy table as the GUI's Help $\to$ Keyboard Shortcuts).
   \item[\texttt{--headless}] Run on a machine without a display.
 \end{description}
@@ -104,11 +104,7 @@ red line. \texttt{yeban-mcp}'s own \texttt{mcp-http} is never in its default fea
 
 \subsection{Don't trust hand-copied tool counts}
 
-The tool count must be read live from the three constants in
-\texttt{crates/yeban-mcp/src/tools.rs} and the enum in
-\texttt{schemas/mcp-tools.schema.json}: numbers in documentation have gone stale
-repeatedly and old manuals disagree with each other. This chapter deliberately gives
-no concrete number.
+The current build registers \textbf{55} domain MCP tools (10 documented core tools + 45 extension tools); for the exact live list and future additions, always read the constants in \texttt{crates/yeban-mcp/src/tools.rs} and the enum in \texttt{schemas/mcp-tools.schema.json}.
 
 The SVS singing tools (\texttt{synthesize_singing} / \texttt{svs_job}) are an MCP client of
 an external Lingren SVS service, not a provider injected by the host: the MCP

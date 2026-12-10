@@ -145,7 +145,7 @@ Do not stack lead-vocal and guitar space on the same track: use a short reverb f
 
 \section{Automation}
 
-Automation should lock in differences between sections, not draw every beat. Yeban's automation targets are volume, pan, send gain, device parameters, macros and MIDI CC. On an existing lane the GUI can click to add or edit points, drag a point, change the curve and delete a point. It still cannot create or delete a lane, or switch read/write mode. When no lane exists, create it through MCP or the project JSON first; do not keep clicking an empty arrangement and expect a lane to appear.
+Automation should lock in differences between sections, not draw every beat. Yeban's automation targets are volume, pan, send gain, device parameters, macros and MIDI CC. On an existing lane the GUI can click to add or edit points, drag a point (committed with undo on release), Ctrl-click to cycle curve shape, Alt-click to delete a point, and toggle each lane's write mode (\texttt{Off}$\leftrightarrow$\texttt{Touch}). Creating or deleting lanes and marquee-selecting multiple points still go through MCP or the project JSON. When no lane exists, create it through MCP or the project JSON first; do not keep clicking an empty arrangement and expect a lane to appear.
 
 The volume lane's nominal vertical axis is $-60$ to $+12$ dB, while the visible fader itself is $-60$ to $+6$ dB. These are not the same range. Use $+1$ to $+3$ dB for normal section lifts; do not write $+12$ into automation and then ask why the sound is wrong. Set the track's static fader near the target first, then check whether the automation points are absolute dB. Read is enabled by default; turn it off and playback and export fall back to the static value.
 

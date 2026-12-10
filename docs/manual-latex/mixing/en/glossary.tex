@@ -1,0 +1,25 @@
+% Mixing — Glossary (English)
+
+\chapter*{Glossary}
+\addcontentsline{toc}{chapter}{Glossary}
+
+\begin{description}
+  \item[Gain staging] Maintaining healthy operating levels and headroom at every stage of the signal chain (clips, channel strip, inserts, buses, master) to avoid unwanted clipping or noise buildup.
+  \item[Headroom] The safety margin between signal peaks and 0 dBFS full scale, typically kept around 3--6 dB on the master bus while mixing.
+  \item[Channel strip] The core per-track processing chain combining filtering, EQ, dynamics, and stereo-width control (\texttt{strip\_width} / \texttt{mono\_below\_hz}).
+  \item[Equalizer (EQ)] A frequency-shaping tool that boosts or cuts selected bands using high-pass (HPF), low-pass (LPF), shelf, and bell filters.
+  \item[Compressor] A dynamics processor that attenuates signal peaks above a threshold according to a chosen ratio.
+  \item[Sidechain compression] Driving a track's compressor detector from another key track (such as kick ducking 808 or bass) to create automatic space.
+  \item[Noise gate / expander] A dynamics processor that attenuates low-level noise or bleed below threshold using a steep gate ratio or gentler expander ratio; Yeban's built-in \texttt{NoiseGate} supports both modes plus sidechain HPF/LPF.
+  \item[Transient shaper] A dual-envelope dynamics tool that independently boosts or softens attack and sustain.
+  \item[Parallel compression] Blending a heavily compressed duplicate signal alongside the dry signal to increase density while preserving transients.
+  \item[Tape saturation] Analog-style nonlinear coloration using an asymmetric hyperbolic tangent curve and optional transport wow/flutter.
+  \item[Soft clipper] A static nonlinear stage that smoothly rounds off isolated transient peaks near a ceiling, often placed ahead of a mastering limiter.
+  \item[Bit crusher] A degradation insert that reduces quantization bit depth and applies sample-and-hold downsampling for vintage sampler texture.
+  \item[Modulated-delay family (chorus / flanger / vibrato)] LFO-modulated short delay lines adding width, comb movement, or pitch vibrato; built into Yeban via \texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}.
+  \item[Convolution reverb] Convolving audio with a recorded impulse response (IR) to recreate real acoustic spaces or hardware units.
+  \item[Sample delay] A feedback-free per-sample delay and polarity-invert insert (\texttt{sample\_delay\_samples} / \texttt{sample\_delay\_invert}) for phase alignment and Haas short delays.
+  \item[Mono compatibility] Ensuring a stereo mix does not lose core elements to phase cancellation when summed to mono; check via Control Room (F4) MONO / SIDE.
+  \item[Automation] Time-varying parameter lanes controlling volume, pan, send gain, device parameters, macros, or MIDI CC.
+  \item[Integrated loudness (LUFS) and true peak (dBTP)] Standard delivery metrics measuring perceptual loudness (ITU-R BS.1770) and oversampled inter-sample peak level.
+\end{description}

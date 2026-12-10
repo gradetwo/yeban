@@ -1,0 +1,25 @@
+% Instruments and Synthesizers — Glossary (English)
+
+\chapter*{Glossary}
+\addcontentsline{toc}{chapter}{Glossary}
+
+\begin{description}
+  \item[Subtractive synthesis] Generating a harmonically rich waveform (sawtooth, square, etc.) with an oscillator and shaping timbre by attenuating frequencies through a filter.
+  \item[Oscillator] The sound-generating unit that outputs a periodic waveform determining pitch and raw harmonic spectrum.
+  \item[Filter] A frequency-shaping stage (low-pass, high-pass, band-pass) controlled by cutoff frequency and resonance.
+  \item[Envelope (ADSR)] A time-varying modulation curve defined by Attack, Decay, Sustain, and Release stages.
+  \item[LFO (Low-Frequency Oscillator)] A sub-audio periodic modulator used for vibrato, tremolo, and filter sweeps.
+  \item[Polyphony] The maximum number of simultaneous voices a synthesizer can sound before voice stealing occurs.
+  \item[SFZ] An open plain-text sample-instrument format defining regions that map key ranges, velocity layers, root pitch, and sample files.
+  \item[Keyzone and velocity layer] Rules in a sampler that select which sample plays based on MIDI note number and velocity range.
+  \item[Round-robin] Cycling through alternate sample recordings on repeated hits of the same note and velocity to avoid mechanical repetition.
+  \item[DFD (Direct-From-Disk) streaming] Keeping only the initial preload header of large WAV/AIFF/FLAC samples in RAM while streaming remaining frames from disk on a background thread.
+  \item[Modal synthesis] Physical modeling using banks of damped, coupled resonators representing the vibrational modes of strings, beams, membranes, and plates.
+  \item[Comb filter] A short-delay feedback filter producing evenly spaced resonant peaks and notches, useful for plucked-string resonance and metallic coloration.
+  \item[Step sequencer] A fixed-subdivision grid editor (such as 16 steps) for programming drum triggers, velocity, and swing.
+  \item[Swing] Shifting even-numbered subdivisions slightly later to create a bouncy groove.
+  \item[Lane PDC] Per-lane delay compensation for drum-machine channels (up to 2048 frames per lane in Yeban) so per-piece effects keep kit phase aligned.
+  \item[VST3 / CLAP] Third-party audio plugin standards; Yeban supports live real-time execution for VST3 instruments/effects and CLAP effects, with out-of-process isolation for offline VST3 rendering.
+  \item[ARA (Audio Random Access)] An extension allowing plugins random access to full audio waveforms for in-track analysis and offline rendering.
+  \item[PDC (Plug-in Delay Compensation)] Automatic timeline alignment across tracks based on each plugin's reported \texttt{latency\_samples}.
+\end{description}

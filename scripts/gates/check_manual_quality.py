@@ -525,28 +525,29 @@ def check_user_guide_index_intent(root: Path) -> list[str]:
 
 
 def check_zh_latex_hygiene(root: Path) -> list[str]:
-    """Verify zh manuals have no orphan chapter files and no Markdown syntax leaks."""
+    """Verify zh/en manuals have no orphan chapter files and no Markdown syntax leaks."""
     failures: list[str] = []
     md_backtick_re = re.compile(r"(?<!`)`[^`\n']+`")
     for vol in VOLUMES:
-        zh_dir = root / vol / "zh"
-        main_tex = zh_dir / "main.tex"
+      for lang in ("zh", "en"):
+        lang_dir = root / vol / lang
+        main_tex = lang_dir / "main.tex"
         if not main_tex.is_file():
-            failures.append(f"{vol}/zh: missing main.tex")
+            failures.append(f"{vol}/{lang}: missing main.tex")
             continue
         inputs = {
             (m if m.endswith(".tex") else f"{m}.tex")
             for m in re.findall(r"\\input\{([^}]+)\}", main_tex.read_text(encoding="utf-8"))
         }
-        ch_dir = zh_dir / "chapters"
+        ch_dir = lang_dir / "chapters"
         if ch_dir.is_dir():
             for tex in sorted(ch_dir.glob("*.tex")):
                 if tex.name == "ch01-sample.tex":
                     continue
                 rel = f"chapters/{tex.name}"
                 if rel not in inputs:
-                    failures.append(f"{vol}/zh: orphan chapter not included in main.tex: {rel}")
-        for tex in sorted(zh_dir.rglob("*.tex")):
+                    failures.append(f"{vol}/{lang}: orphan chapter not included in main.tex: {rel}")
+        for tex in sorted(lang_dir.rglob("*.tex")):
             if tex.name == "ch01-sample.tex":
                 continue
             rel = tex.relative_to(root).as_posix()
