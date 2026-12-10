@@ -27,9 +27,9 @@ A rota mais fácil são os instaladores nightly na tabela de Download do \texttt
 para macOS (Apple Silicon e Intel) e pacotes DEB para Linux (x86\_64 e arm64).
 Arquivos portáteis \texttt{.tar.gz} e \texttt{SHA256SUMS} estão na página da versão nightly.
 
-\paragraph{Compilar a partir do código-fonte} requer Rust 1.99.0 (fixado por
+\paragraph{Compilar a partir do código-fonte} requer Rust 1.100.1 (fixado por
 \texttt{rust-toolchain.toml}; o \texttt{rustup} o instala automaticamente), um compilador
-C++ e \texttt{libclang} (o \texttt{yeban-dsp} gera bindings com o bindgen).
+C++ e \texttt{libclang} (o \texttt{vendor/signalsmith-stretch} gera bindings com o bindgen).
 No Ubuntu/Debian:
 
 \begin{verbatim}
@@ -38,6 +38,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+No macOS, execute primeiro \texttt{xcode-select --install} e, em seguida, clone com \texttt{git clone https://github.com/gradetwo/yeban.git} e compile com \texttt{cargo build --release -p yeban-app}. No Windows, instale o LLVM e defina \texttt{LIBCLANG\_PATH} para o diretório que contém \texttt{libclang.dll}; depois, clone e compile da mesma forma.
 
 Execute com \texttt{cargo run --release -p yeban-app}; adicione \texttt{-- --headless} em
 uma máquina sem monitor. Em uma máquina com pouca memória, compile com

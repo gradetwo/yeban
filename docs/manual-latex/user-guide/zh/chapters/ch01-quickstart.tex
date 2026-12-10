@@ -25,7 +25,7 @@
 与 Intel 各一份），Linux 用 DEB（x86\_64 与 arm64 各一份）。便携版
 \texttt{.tar.gz} 与 \texttt{SHA256SUMS} 在 nightly 发布页。
 
-\paragraph{从源码构建} 需要 Rust 1.99.0（由 \texttt{rust-toolchain.toml} 固定，
+\paragraph{从源码构建} 需要 Rust 1.100.1（由 \texttt{rust-toolchain.toml} 固定，
 \texttt{rustup} 会自动安装）、C++ 编译器与 \texttt{libclang}
 （依赖 \texttt{vendor/signalsmith-stretch} 用 bindgen 生成 C++ 绑定）。Ubuntu/Debian 上的依赖与构建命令：
 
@@ -35,6 +35,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone https://github.com/gradetwo/yeban.git} 克隆仓库并执行 \texttt{cargo build --release -p yeban-app}。Windows 上先安装 LLVM，并把 \texttt{LIBCLANG\_PATH} 设为包含 \texttt{libclang.dll} 的目录，再同样克隆并构建。
 
 运行用 \texttt{cargo run --release -p yeban-app}；没有显示器的机器加
 \texttt{-- --headless}。内存紧张时用

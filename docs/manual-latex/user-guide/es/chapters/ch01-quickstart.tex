@@ -29,9 +29,9 @@ x86\_64, imágenes DMG para macOS (Apple Silicon e Intel) y paquetes DEB para Li
 (x86\_64 y arm64). Los archivos portables \texttt{.tar.gz} y \texttt{SHA256SUMS}
 están en la página de la versión nocturna.
 
-\paragraph{Compilar desde el código fuente} requiere Rust 1.99.0 (fijado por
+\paragraph{Compilar desde el código fuente} requiere Rust 1.100.1 (fijado por
 \texttt{rust-toolchain.toml}; \texttt{rustup} lo instala automáticamente), un
-compilador de C++ y \texttt{libclang} (\texttt{yeban-dsp} genera los enlaces con
+compilador de C++ y \texttt{libclang} (\texttt{vendor/signalsmith-stretch} genera los enlaces con
 bindgen). En Ubuntu/Debian:
 
 \begin{verbatim}
@@ -40,6 +40,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+En macOS, ejecute primero \texttt{xcode-select --install} y luego clone con \texttt{git clone https://github.com/gradetwo/yeban.git} y compile con \texttt{cargo build --release -p yeban-app}. En Windows, instale LLVM y establezca \texttt{LIBCLANG\_PATH} en el directorio que contiene \texttt{libclang.dll}, y luego clone y compile de la misma forma.
 
 Ejecútalo con \texttt{cargo run --release -p yeban-app}; añade \texttt{-- --headless}
 en una máquina sin pantalla. En una máquina con poca memoria, compila con

@@ -27,7 +27,7 @@ macOS용 DMG 이미지(Apple Silicon과 Intel), Linux용 DEB 패키지(x86\_64�
 제공합니다. 포터블 \texttt{.tar.gz} 아카이브와 \texttt{SHA256SUMS}는 나이틀리
 릴리스 페이지에 있습니다.
 
-\paragraph{소스에서 빌드하기}에는 Rust 1.99.0(\texttt{rust-toolchain.toml}로 고정되며
+\paragraph{소스에서 빌드하기}에는 Rust 1.100.1(\texttt{rust-toolchain.toml}로 고정되며
 \texttt{rustup}이 자동 설치합니다), C++ 컴파일러, \texttt{libclang}이 필요합니다
 (\texttt{vendor/signalsmith-stretch}가 bindgen으로 C++ 바인딩을 생성합니다). Ubuntu/Debian에서는:
 
@@ -37,6 +37,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+macOS에서는 먼저 \texttt{xcode-select --install}을 실행한 뒤 \texttt{git clone https://github.com/gradetwo/yeban.git}으로 클론하고 \texttt{cargo build --release -p yeban-app}으로 빌드합니다. Windows에서는 LLVM을 설치하고 \texttt{LIBCLANG\_PATH}를 \texttt{libclang.dll}이 있는 디렉터리로 설정한 뒤 같은 방식으로 클론하고 빌드합니다.
 
 \texttt{cargo run --release -p yeban-app}으로 실행합니다. 디스플레이가 없는
 머신에서는 \texttt{-- --headless}를 덧붙입니다. 메모리가 빠듯한 머신에서는

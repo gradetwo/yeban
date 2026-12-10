@@ -28,9 +28,9 @@ macOS (Apple Silicon и Intel) и пакеты DEB для Linux (x86\_64 и arm6
 Переносимые архивы \texttt{.tar.gz} и файл \texttt{SHA256SUMS} находятся на странице
 ночного релиза.
 
-\paragraph{Сборка из исходников} требует Rust 1.99.0 (зафиксирован в
+\paragraph{Сборка из исходников} требует Rust 1.100.1 (зафиксирован в
 \texttt{rust-toolchain.toml}; \texttt{rustup} установит его автоматически), C++
-компилятор и \texttt{libclang} (\texttt{yeban-dsp} генерирует привязки через bindgen).
+компилятор и \texttt{libclang} (\texttt{vendor/signalsmith-stretch} генерирует привязки через bindgen).
 На Ubuntu/Debian:
 
 \begin{verbatim}
@@ -39,6 +39,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+В macOS сначала выполните \texttt{xcode-select --install}, а затем клонируйте репозиторий командой \texttt{git clone https://github.com/gradetwo/yeban.git} и соберите его командой \texttt{cargo build --release -p yeban-app}. В Windows установите LLVM и задайте \texttt{LIBCLANG\_PATH} как каталог, содержащий \texttt{libclang.dll}, а затем клонируйте и соберите так же.
 
 Запускайте через \texttt{cargo run --release -p yeban-app}; на машине без дисплея
 добавьте \texttt{-- --headless}. На машине с ограниченной памятью собирайте через

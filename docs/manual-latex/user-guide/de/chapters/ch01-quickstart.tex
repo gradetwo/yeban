@@ -28,9 +28,9 @@ Der einfachste Weg sind die Nightly-Installer in der Download-Tabelle der Datei 
 macOS (Apple Silicon und Intel) und DEB-Pakete für Linux (x86\_64 und arm64).
 Portable \texttt{.tar.gz}-Archive und \texttt{SHA256SUMS} finden Sie auf der Nightly-Release-Seite.
 
-\paragraph{Aus dem Quellcode bauen} erfordert Rust 1.99.0 (festgelegt in
+\paragraph{Aus dem Quellcode bauen} erfordert Rust 1.100.1 (festgelegt in
 \texttt{rust-toolchain.toml}; \texttt{rustup} installiert es automatisch), einen C++-Compiler
-und \texttt{libclang} (\texttt{yeban-dsp} erzeugt Bindings mit Bindgen).
+und \texttt{libclang} (\texttt{vendor/signalsmith-stretch} erzeugt Bindings mit Bindgen).
 Unter Ubuntu/Debian:
 
 \begin{verbatim}
@@ -39,6 +39,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+Unter macOS führen Sie zuerst \texttt{xcode-select --install} aus, klonen dann mit \texttt{git clone https://github.com/gradetwo/yeban.git} und bauen mit \texttt{cargo build --release -p yeban-app}. Unter Windows installieren Sie LLVM und setzen \texttt{LIBCLANG\_PATH} auf das Verzeichnis, das \texttt{libclang.dll} enthält, und klonen und bauen dann auf dieselbe Weise.
 
 Starten Sie die Anwendung mit \texttt{cargo run --release -p yeban-app}; fügen Sie auf einem
 Rechner ohne Bildschirm \texttt{-- --headless} hinzu. Bauen Sie auf einem Rechner mit wenig
