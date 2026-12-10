@@ -175,7 +175,7 @@ C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = B
   \item 進行を書くときは小節単位で進める。1 小節目 C、2 小節目 G、3 小節目 Am、4 小節目 F。まず基本形で書き、その後 F/A や C/E を試して低音線が滑らかになるか聞く。
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{同時に鳴る三つの持続音（C 長三和音の声位）}{同時に鳴る三つの持続音（C 長三和音の声位）}
+\screenshot{piano-roll-c-major-triad}{図 5-3。同時に鳴る三つの持続音（C 長三和音の声位）}{図 5-3。同時に鳴る三つの持続音（C 長三和音の声位）}
 
 \textbf{範囲に関する注意：}「コード認識・コードレーンの編集・名前からコードを書き表す操作がない」という制限は Yeban の GUI にのみ当てはまる。GUI にはコード認識も、名前からコードを綴る操作もない。五つのコードレーンのブロックは固定のデモデータのままで、試聴は NoteOn/Off をエンジンへ送る。試聴パーサーは完全な記号を解析し（テンション 9/11/13、変化音 \sharpsym9、6/9、sus を含む）、試聴ではラベルのすべての音級が鳴る。ラベルを完全なコードデータとして扱ってはならない。MCP 側にはコード機能がある：\texttt{yeban\_propose\_section} は \texttt{materialSource:"project"} の経路で \texttt{Chord::from\_voicing} を使い、素材断片の 3--5 個の音級からコードを逆引きし（アンカー \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}、ツール登録 \texttt{crates/yeban-mcp/src/tools.rs:997}）、progression からコード進行を生成できる。\texttt{yeban\_edit\_notes} の \texttt{addChord} は同じ開始位置のコードトーンを一度に書き込める（アンカー \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}）。使用可能な MIDI トラックがなければ、最初の試聴でまず MIDI トラックを作成し、楽器を割り当てる。
 

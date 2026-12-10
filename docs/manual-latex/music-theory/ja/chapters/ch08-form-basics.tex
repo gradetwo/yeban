@@ -151,7 +151,7 @@ Yeban のアレンジメントビューは構成を並べるのに適してい�
   \item 楽曲オーバービューを開き、セクション境界が小節番号と揃っているか確認します。帯が空の場合はプロジェクトに \texttt{sections} が設定されていないだけで、UI の不具合ではありません。
 \end{enumerate}
 
-\screenshot{arrangement-aaba-structure}{アレンジメントビューにおける AABA セクション構成}{アレンジメントビューにおける AABA セクション構成}
+\screenshot{arrangement-aaba-structure}{図 8-3。アレンジメントビューにおける AABA セクション構成}{図 8-3。アレンジメントビューにおける AABA セクション構成}
 
 \textbf{機能範囲の注記：}現在の Yeban には、自動曲式解析、セクション自動検出、セクション自動命名、あるいは「構成から1曲を自動生成する」機能はありません。セクション帯は既存の \texttt{sections} を読み取って表示するだけで、オーディオや MIDI から推定することはありません。クリップのコピーは新しい \texttt{ClipPoolEntry} と新しい \texttt{EntityId} を作り、ノート単位で複製します。ノート単位の \texttt{syllable} は内容とともにコピーされます。プロジェクト最上位の \texttt{lyrics} タイムラインだけはコピーされません。構成上の判断は依然として耳と手動レイアウトで行います。
 

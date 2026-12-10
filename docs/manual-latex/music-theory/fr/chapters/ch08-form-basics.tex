@@ -150,7 +150,7 @@ La vue d'arrangement d'Yeban est bonne pour la structure de la structure; elle n
 \item Ouvrez la liste des chansons et vérifiez que les limites de la section sont alignées avec les numéros de barres. Si la bande est vide, le projet n'a pas de \texttt{sections}; ce n'est pas une interface utilisateur cassée.
 \end{enumerate}
 
-\screenshot{arrangement-aaba-structure}{AABA structure de section dans la vue de l'arrangement}{AABA structure de section dans la vue de l'arrangement}
+\screenshot{arrangement-aaba-structure}{Figure 8-3. AABA structure de section dans la vue de l'arrangement}{Figure 8-3. AABA structure de section dans la vue de l'arrangement}
 
 \textbf{Note de la portée:} Yeban n'a actuellement aucune analyse automatique de la forme, détection de section, nom de section, ou ``générer une chanson entière à partir d'une structure''. La bande de section lit uniquement \texttt{sections} existant; elle ne les déduit pas de l'audio ou du MIDI. La copie de clip crée une nouvelle \texttt{ClipPoolEntry} avec un nouvel \texttt{EntityId} et clone note par note ; la syllabe au niveau de la note est copiée avec le contenu. Seule la chronologie \texttt{lyrics} au niveau supérieur du projet n'est pas copiée. Le jugement structurel vient encore de vos oreilles et de la disposition manuelle.
 

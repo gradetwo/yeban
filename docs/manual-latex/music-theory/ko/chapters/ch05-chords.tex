@@ -176,7 +176,7 @@ C 장조에서 I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim이
   \item 진행을 쓸 때는 마디별로 작업한다. 1마디 C, 2마디 G, 3마디 Am, 4마디 F. 기본 위치로 시작하고, 그다음 F/A나 C/E를 시도해 베이스 라인이 더 부드러워지는지 듣는다.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}{동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}
+\screenshot{piano-roll-c-major-triad}{그림 5-3. 동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}{그림 5-3. 동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}
 
 \textbf{범위 주의:} “화음 인식, 화음 레인 편집, 이름으로 화음을 구성하는 동작이 없다”는 제한은 예반 GUI에만 해당한다. GUI에는 화음 인식이 없고 이름으로 화음을 구성하는 동작도 없다. 다섯 화음 레인 블록은 고정 데모 데이터이며, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 완전한 기호를 계속 해석하며(확장음 9/11/13, \sharpsym9, 6/9, sus 포함), 시청은 라벨의 모든 음급을 소리낸다. 라벨을 완전한 화음 데이터로 취급하지 말 것. MCP 쪽에는 화음 기능이 있다: \texttt{yeban\_propose\_section}은 \texttt{materialSource:"project"} 경로에서 \texttt{Chord::from\_voicing}을 사용해 자료 조각의 3--5개 음급에서 화음을 역추론하고(앵커 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, 도구 등록 \texttt{crates/yeban-mcp/src/tools.rs:997}), progression으로 화음 진행을 생성할 수 있다. \texttt{yeban\_edit\_notes}의 \texttt{addChord}는 같은 시작점의 화음음을 한 번에 쓸 수 있다(앵커 \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). 사용 가능한 MIDI 트랙이 없으면, 첫 시청에서 먼저 MIDI 트랙을 만들고 악기를 설치한다.
 

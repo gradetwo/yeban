@@ -128,6 +128,15 @@
 % kept for a volume built from its own root.
 \newcommand{\yeban@includegraphics}[1]{%
   \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{#1}}
+% Manual (hand-typed) figure numbering for volumes that label figures and
+% tables as "<word> <chapter>-<index>" inside the caption text itself
+% (music-theory does this in every chapter).  Declaring
+% \yebanmanualfigurenumbering in a volume's main.tex switches the screenshot
+% caption to an unnumbered \caption* so LaTeX's figure counter stays untouched
+% and no second numbering series (N.1) can collide with the hand-typed one.
+\newif\ifyeban@manualfigs
+\newcommand{\yebanmanualfigurenumbering}{\yeban@manualfigstrue}
+
 \NewDocumentCommand{\screenshot}{m m g}{%
   \IfValueT{#3}{%
     \def\yeban@ss@third{#3}%
@@ -151,7 +160,7 @@
         \end{minipage}}%
       }%
     }%
-    \caption{#2}
+    \ifyeban@manualfigs\caption*{#2}\else\caption{#2}\fi
     \label{fig:#1}
   \end{figure}}
 

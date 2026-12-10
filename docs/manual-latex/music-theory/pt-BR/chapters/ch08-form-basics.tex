@@ -151,7 +151,7 @@ A área de arranjo do Yeban é boa para dispor a estrutura; ela não vai decidir
   \item Abra a visão geral da música e verifique se os limites das seções coincidem com os números dos compassos. Se a faixa estiver vazia, o projeto não tem \texttt{sections}; isso não é uma interface quebrada.
 \end{enumerate}
 
-\screenshot{arrangement-aaba-structure}{Estrutura de seções AABA na área de arranjo}{Estrutura de seções AABA na área de arranjo}
+\screenshot{arrangement-aaba-structure}{Figura 8-3. Estrutura de seções AABA na área de arranjo}{Figura 8-3. Estrutura de seções AABA na área de arranjo}
 
 \textbf{Nota de escopo:} O Yeban atualmente não tem análise automática de forma, detecção de seções, nomeação de seções nem o recurso ``gerar uma música inteira a partir de uma estrutura''. A faixa de seções apenas lê as \texttt{sections} existentes; ela não as infere a partir de áudio ou MIDI. A cópia de clip cria um novo \texttt{ClipPoolEntry} com um novo \texttt{EntityId} e clona nota por nota; a sílaba no nível da nota é copiada com o conteúdo. Apenas a linha do tempo de \texttt{lyrics} no nível superior do projeto não é copiada. O julgamento estrutural ainda vem dos seus ouvidos e do layout manual.
 

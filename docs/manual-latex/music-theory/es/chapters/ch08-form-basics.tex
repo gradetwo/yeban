@@ -151,7 +151,7 @@ La vista de arreglo de Yeban es buena para disponer la estructura; no decidirá 
   \item Abre la vista general de la canción y comprueba que los límites de sección se alinean con los números de compás. Si la banda está vacía, el proyecto no tiene \texttt{sections}; eso no es una UI rota.
 \end{enumerate}
 
-\screenshot{arrangement-aaba-structure}{Estructura de secciones AABA en la vista de arreglo}{Estructura de secciones AABA en la vista de arreglo}
+\screenshot{arrangement-aaba-structure}{Figura 8-3. Estructura de secciones AABA en la vista de arreglo}{Figura 8-3. Estructura de secciones AABA en la vista de arreglo}
 
 \textbf{Nota de alcance:} Yeban no tiene actualmente análisis automático de forma, detección de secciones, nombrado de secciones ni función de «generar una canción entera a partir de una estructura». La banda de secciones solo lee las \texttt{sections} existentes; no las infiere del audio ni del MIDI. La copia de clips crea una nueva \texttt{ClipPoolEntry} con un \texttt{EntityId} nuevo y clona nota por nota; la sílaba a nivel de nota se copia con el contenido. Solo la línea de tiempo de \texttt{lyrics} de nivel superior del proyecto no se copia. El juicio estructural sigue viniendo de tus oídos y de la disposición manual.
 
