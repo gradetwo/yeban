@@ -37,7 +37,7 @@ Der Insert-Modus setzt den Effekt direkt in die Insert-Kette der Spur: Die ganze
 
 Der Send-Modus nimmt eine Kopie des Quellsignals und schickt sie auf eine Aux-Return-Spur, auf der das Reverb liegt; der Return speist den Bus. Mehrere Spuren können sich einen Return teilen, und der Send-Gain ist „wie viel jede Spur hineinschickt“. Er passt zu einem Drum-Kit, einer Background-Gesangsgruppe oder einer ganzen Instrumentengruppe, die einen Raum teilt. Der Preis ist, dass das Reverb des Returns geteilt wird; eine Spur kann keinen anderen Raum verlangen.
 
-Yeban bietet beide Wege: Eine ausgewählte Spur kann „Reverb installieren“, und auch der Master-Bus kann „Reverb installieren“; der Send-Streifen kann „Send erzeugen“, dessen Ziel unter den Aux-Returns im Projekt gewählt werden kann (Standard: der erste), mit Send-Gain von −60 bis +12 dB. Der „+ Aux Return“ im Geräterack erzeugt eine Return-Spur. Ein Send tritt in den Return ein und läuft dann durch dessen eigene Insert-Kette — was auch immer auf dem Return installiert ist, bearbeitet alles, was hineingeschickt wird.
+Yeban bietet beide Wege: Eine ausgewählte Spur kann „Reverb installieren“, und auch der Master-Bus kann „Reverb installieren“; der Send-Streifen kann „Send erzeugen“, dessen Ziel unter den Aux-Returns im Projekt gewählt werden kann (Standard: der erste), mit Send-Gain von −60 bis +12 dB. Der „+ Aux-Return“ im Geräterack erzeugt eine Return-Spur. Ein Send tritt in den Return ein und läuft dann durch dessen eigene Insert-Kette — was auch immer auf dem Return installiert ist, bearbeitet alles, was hineingeschickt wird.
 
 \section{Die drei Raumeffekte, die Yeban tatsächlich bietet}
 
@@ -143,7 +143,7 @@ Parameter & Bedeutung & Bereich & Vorgabe \\
 \section{Einen Raum in Yeban einrichten}
 
 \begin{enumerate}
-  \item Zuerst Insert oder Send entscheiden. Für eine Spur mit eigenem Raum die Spur auswählen und „Reverb installieren“ klicken. Für einen gemeinsamen Raum über ein Drum-Kit oder eine Gesangsgruppe „+ Aux Return“ klicken, auf dem Return ein Reverb installieren und dann auf der Quellspur „Send erzeugen“ klicken.
+  \item Zuerst Insert oder Send entscheiden. Für eine Spur mit eigenem Raum die Spur auswählen und „Reverb installieren“ klicken. Für einen gemeinsamen Raum über ein Drum-Kit oder eine Gesangsgruppe „+ Aux-Return“ klicken, auf dem Return ein Reverb installieren und dann auf der Quellspur „Send erzeugen“ klicken.
   \item Im Insert-Modus zuerst \texttt{reverb\_wet} setzen, damit Quelle und Fahne balancieren. Im Send-Modus zuerst den Send-Gain setzen, dann das Reverb-Wet des Returns. Das „Wet/Dry“ liegt an verschiedenen Stellen; wenden Sie nicht eine Zahl auf die andere an.
   \item \texttt{reverb\_predelay} setzen: kurzes Pre-Delay hält die Fahne nah, langes lässt die Quelle zuerst sprechen; es verzögert nur den Wet-Pfad und verschiebt nie die ganze Spur.
   \item Bevorzugen Sie \texttt{reverb\_decay\_s}, wenn Sie eine Zeit in Sekunden wollen; nutzen Sie \texttt{reverb\_size} nur zum schnellen Probehören. Behandeln Sie beides nicht als additiv.
