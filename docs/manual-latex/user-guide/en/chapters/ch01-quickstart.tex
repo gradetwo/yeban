@@ -26,7 +26,7 @@ The easiest route is the nightly installers in the Download table of \texttt{REA
 macOS (Apple Silicon and Intel), and DEB packages for Linux (x86\_64 and arm64).
 Portable \texttt{.tar.gz} archives and \texttt{SHA256SUMS} are on the nightly release page.
 
-\paragraph{Building from source} requires Rust 1.99.0 (pinned by
+\paragraph{Building from source} requires Rust 1.100.1 (pinned by
 \texttt{rust-toolchain.toml}; \texttt{rustup} installs it automatically), a C++
 compiler and \texttt{libclang} (\texttt{vendor/signalsmith-stretch} generates C++ bindings with bindgen).
 On Ubuntu/Debian:
@@ -37,6 +37,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+On macOS, run \texttt{xcode-select --install} first, then clone with \texttt{git clone https://github.com/gradetwo/yeban.git} and build with \texttt{cargo build --release -p yeban-app}. On Windows, install LLVM and set \texttt{LIBCLANG\_PATH} to the directory containing \texttt{libclang.dll}, then clone and build the same way.
 
 Run it with \texttt{cargo run --release -p yeban-app}; add \texttt{-- --headless} on a
 machine without a display. On a memory-tight machine, build with

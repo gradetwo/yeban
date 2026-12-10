@@ -859,6 +859,8 @@ export component MainWindow inherits Window {
     in-out property <string> module-status-text: "";
     in-out property <bool> module-status-succeeded: false;
     in-out property <int> module-status-progress: -1;
+    // ⭐ T-FIX-2016177：SFZ 装载在途——横幅显示「取消装载」，× 退为收起提示。
+    in-out property <bool> sfz-load-in-flight: false;
     in-out property <bool> sfz-load-details-available: false;
     in-out property <[SfzLoadDetailRow]> sfz-load-details-rows: [];
     in-out property <bool> module-audio-placement-available: false;
@@ -1334,6 +1336,9 @@ export component MainWindow inherits Window {
     callback midi-in();
     callback midi-in-drain-requested();
     callback load-sfz-drain-requested();
+    // ⭐ T-FIX-2016177：取消在途的 SFZ 装载；工作线程节流后投递的进度刷新。
+    callback cancel-sfz-load();
+    callback load-sfz-progress-requested();
     callback mixer-cancel-gesture() -> bool;
     callback mixer-fader-drag(int, length);
     callback mixer-fader-drag-shift(int, length, bool);
@@ -2904,7 +2909,7 @@ export component MainWindow inherits Window {
                 Text {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px);
+                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px);
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -3199,7 +3204,9 @@ export component MainWindow inherits Window {
                     vertical-alignment: TextVerticalAlignment.center;
                     accessible-role: button;
                     accessible-id: "module-receipt-dismiss";
-                    accessible-label: @tr("收起这条提示");
+                    // ⭐ T-FIX-2016177：装载在途时 × 只是收起提示，装载继续；
+                    // 真取消走右边的「取消装载」按钮。
+                    accessible-label: root.sfz-load-in-flight ? @tr("收起这条提示（装载继续在后台进行）") : @tr("收起这条提示");
                     accessible-action-default => {
                         root.module-status-text = "";
                         root.module-clipping-warning = "";
@@ -3219,6 +3226,33 @@ export component MainWindow inherits Window {
                             root.module-audio-placement-available = false;
                             root.module-audio-placement-clip = "";
                             root.module-receipt-open-folder-visible = false;
+                        }
+                    }
+                }
+
+                // ⭐ T-FIX-2016177：装载在途才出现——真取消，工作线程停下、
+                // busy 释放、回执明示已取消；与左边的 ×（仅收起提示）不同。
+                if root.sfz-load-in-flight : Text {
+                    x: parent.width - 96px - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-details-available ? 52px : 0px);
+                    y: 0px;
+                    width: 56px;
+                    height: parent.height;
+                    text: @tr("取消装载");
+                    color: Tokens.record-red;
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: TextVerticalAlignment.center;
+                    accessible-role: button;
+                    accessible-id: "sfz-load-cancel";
+                    accessible-label: @tr("取消装载");
+                    accessible-action-default => {
+                        root.cancel-sfz-load();
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.cancel-sfz-load();
                         }
                     }
                 }

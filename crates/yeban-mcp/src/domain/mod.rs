@@ -4489,6 +4489,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                     .collect(),
                                 latency_samples: 0,
                                 plugin: None,
+                                ir_asset: None,
                             },
                         });
                     }
@@ -4606,6 +4607,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                             .collect(),
                         latency_samples: 0,
                         plugin: None,
+                        ir_asset: None,
                     },
                 });
                 let kit_param_names: Vec<String> =
@@ -4683,6 +4685,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                             .collect(),
                         latency_samples: 0,
                         plugin: None,
+                        ir_asset: None,
                     },
                 });
                 slot_index += 1;
@@ -4725,6 +4728,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                                 .collect(),
                             latency_samples: 0,
                             plugin: None,
+                            ir_asset: None,
                         })
                         .collect(),
                     pan: chain.pan,

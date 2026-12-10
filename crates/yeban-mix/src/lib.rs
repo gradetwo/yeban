@@ -27,7 +27,9 @@ pub use yeban_dsp::device_param::{
 use yeban_dsp::noise::Rng;
 
 mod ir_file;
-pub use ir_file::{BakedImpulseResponse, IrImportError, bake_impulse_response};
+pub use ir_file::{
+    BakedImpulseResponse, IrImportError, bake_impulse_response, bake_impulse_response_bytes,
+};
 
 const CONV_IR_SAMPLE_RATE_DIVISOR: usize = 10;
 const CONV_IR_DEFAULT_DECAY_S: f32 = 0.35;
@@ -312,8 +314,33 @@ impl InsertProjection {
     }
 
     /// 唯一投影入口：从模型层设备链投影出全部器件参数（**构造期**）。
+    /// 不含真实 IR 解析（卷积设备走参数化配方合成 IR）。
     #[must_use]
     pub fn from_devices(devices: &[DeviceDefinition], sample_rate: u32, bpm: f64) -> Self {
+        Self::from_devices_resolved(devices, sample_rate, bpm, &|_| None)
+    }
+
+    /// 带真实 IR 解析的投影入口（P1 真实 IR）。
+    ///
+    /// `ir_resolver` 按设备 `ir_asset` 里的资产哈希返回 WAV/AIFF 字节；解析成功时
+    /// 卷积设备用 `bake_impulse_response` 烘焙真实 IR，覆盖参数化合成 IR。
+    /// 解析失败（返回 `None` 或解码失败）时**回退**到合成 IR，保证工程仍可渲染。
+    #[must_use]
+    pub fn from_devices_with_ir(
+        devices: &[DeviceDefinition],
+        sample_rate: u32,
+        bpm: f64,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Self {
+        Self::from_devices_resolved(devices, sample_rate, bpm, ir_resolver)
+    }
+
+    fn from_devices_resolved(
+        devices: &[DeviceDefinition],
+        sample_rate: u32,
+        bpm: f64,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Self {
         let mut strip = Vec::new();
         let mut saturation = Vec::new();
         let mut reverb = Vec::new();
@@ -340,7 +367,15 @@ impl InsertProjection {
             if let Some(params) = reverb_of(device) {
                 reverb.push(params);
             }
-            if let Some(params) = convolution_of(device, sample_rate) {
+            let baked = device.ir_asset.as_deref().and_then(|hash| {
+                let bytes = ir_resolver(hash)?;
+                bake_impulse_response_bytes(&bytes, sample_rate).ok()
+            });
+            let conv_plan = baked
+                .as_ref()
+                .and_then(|ir| convolution_of_baked(device, ir))
+                .or_else(|| convolution_of(device, sample_rate));
+            if let Some(params) = conv_plan {
                 convolution.push(params);
             }
             if let Some(params) = delay_of(device, bpm) {

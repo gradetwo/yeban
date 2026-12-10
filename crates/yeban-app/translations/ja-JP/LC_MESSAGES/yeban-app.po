@@ -3,7 +3,9 @@
 # in crates/yeban-app/ui/**/*.slint (single key table, no msgctxt — the build
 # disables Slint's default translation context, see build.rs).
 # Coverage is enforced by crates/yeban-app/tests/i18n_coverage.rs:
-# the msgid set here must exactly equal the @tr msgid set in the sources.
+# every user-visible source string — @tr("...") in ui/**/*.slint and tr!/trf!/etr!("...")
+# in src/**/*.rs — must appear here as a msgid; a missing one fails that gate loudly.
+# (Extra legacy msgids are tolerated: this gate checks completeness, not exact equality.)
 msgid ""
 msgstr ""
 "Project-Id-Version: yeban-app\n"
@@ -967,6 +969,9 @@ msgstr "検索"
 
 msgid "搜索音色、插件、采样包..."
 msgstr "音色、プラグイン、サンプルパックを検索…"
+
+msgid "搜索音色、插件、采样包"
+msgstr "音色、プラグイン、サンプルパックを検索"
 
 msgid "全部"
 msgstr "すべて"
@@ -4672,6 +4677,9 @@ msgstr "界面言語の切り替えに失敗しました。{} のままです"
 msgid "自动化点拖动没有生效：落点越出泳道带，已保持原值。"
 msgstr "オートメーションポイントのドラッグは無効でした。ドロップ位置がレーン帯の外のため、元の値を保持しました。"
 
+msgid "[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值"
+msgstr "[yeban-app] オートメーションポイントのドラッグは無効でした。ドロップ位置がレーン帯の外のため、元の値を保持しました。"
+
 msgid "[音色] 已加载 SFZ 并绑定到发起轨: {}"
 msgstr "[音色] SFZ を読み込み、開始トラックにバインドしました: {}"
 
@@ -4711,8 +4719,14 @@ msgstr "ステム上書き確認の状態が利用できないため、書き出
 msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
 msgstr "オートメーションポイントのドラッグは無効でした。離した時点で押したレーンが見つからないため、元の値を保持しました。"
 
+msgid "[yeban-app] 自动化点拖动没有生效：释放时找不到按下时的泳道"
+msgstr "[yeban-app] オートメーションポイントのドラッグは無効でした。離した時点で押したレーンが見つからないため、元の値を保持しました。"
+
 msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
 msgstr "オートメーションポイントのドラッグは無効でした。押したときに掴んだポイントが既にありません（別の操作で変更された可能性があります）。元の値を保持しました。"
+
+msgid "[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值"
+msgstr "[yeban-app] オートメーションポイントのドラッグは無効でした。押したときに掴んだポイントが既にありません（別の操作で変更された可能性があります）。元の値を保持しました。"
 
 msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
 msgstr "名前を付けて保存をキャンセルしました：保存場所が選択されていないため、プロジェクトはディスクに保存されていません"
@@ -4743,3 +4757,15 @@ msgstr "プロジェクトの保存完了：{} バイトを書き出しました
 
 msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
 msgstr "プロジェクトの保存に失敗：{} · プロジェクトはメモリ内にあり、ディスクには書き込まれていません"
+
+msgid "取消装载"
+msgstr "読み込みをキャンセル"
+
+msgid "收起这条提示（装载继续在后台进行）"
+msgstr "この通知を閉じる（読み込みはバックグラウンドで続行）"
+
+msgid "人声润色（噪声门/气口/EQ）"
+msgstr "ボーカル補正（ノイズゲート/ブレス/EQ）"
+
+msgid "音频转 MIDI 片段"
+msgstr "オーディオを MIDI クリップに変換"

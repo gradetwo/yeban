@@ -1142,10 +1142,53 @@ pub fn sample_file_inventory(sfz_path: &Path) -> Result<SampleFileInventory, Str
     Ok(inventory)
 }
 
+/// ⭐ T-FIX-2016177：区域样本解码的**进度快照**（工作线程写、UI 线程读；
+/// `decoded` = 已解码的去重文件样本份数，`total` = 待解码的去重文件样本
+/// 总份数，内建静音／内建波形不占份；`current_file` = 正在解码的
+/// `sample=` 文件名，不含目录）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SfzLoadProgress {
+    /// 已解码的去重文件样本份数。
+    pub decoded: usize,
+    /// 待解码的去重文件样本总份数。
+    pub total: usize,
+    /// 正在解码的 `sample=` 文件名（不含目录；尚未开始 ⇒ `""`）。
+    pub current_file: String,
+}
+
+impl SfzLoadProgress {
+    /// 0..=100 的整数百分比；`total == 0` ⇒ 0（无文件样本可量化时不谎报）。
+    #[must_use]
+    pub fn percent(&self) -> u32 {
+        if self.total == 0 {
+            return 0;
+        }
+        let scaled = self.decoded.saturating_mul(100);
+        u32::try_from(scaled / self.total).unwrap_or(100).min(100)
+    }
+}
+
 /// ⭐ **把一个 `.sfz` 里所有区域的 `sample=` 解码成共享表**（任务 `#310`）。
 pub fn build_region_samples(
     instrument: &SfzInstrument,
     sfz_path: &Path,
+) -> Result<RegionSampleTable, SfzLoadError> {
+    // 永不取消的代际 + 空进度回调：其余调用方（缺音源弹窗、渲染、总览）
+    // 不需要取消／进度，与改前行为逐位一致。
+    let counter = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let generation = SfzLoadGeneration::new(counter, 0);
+    build_region_samples_cancellable(instrument, sfz_path, &generation, &|_| {})
+}
+
+/// 与 [`build_region_samples`] 相同，但**可取消、可报进度**（T-FIX-2016177，
+/// GUI `load-sfz` 用）：每解码一份文件样本前检查 `cancel`，被取消即
+/// `Err(Cancelled)`（已解码的表直接丢弃，调用方不得半用）；每解码完一份
+/// 文件样本调一次 `on_progress`（内建静音／内建波形不占份、不回调）。
+pub fn build_region_samples_cancellable(
+    instrument: &SfzInstrument,
+    sfz_path: &Path,
+    cancel: &SfzLoadGeneration,
+    on_progress: &dyn Fn(SfzLoadProgress),
 ) -> Result<RegionSampleTable, SfzLoadError> {
     let mut table: BTreeMap<String, InMemorySample> = BTreeMap::new();
     let mut describe = String::new();
@@ -1172,6 +1215,16 @@ pub fn build_region_samples(
                 sfz_path.display()
             ))
         })?;
+    // 待解码的去重文件样本总份数（内建静音／内建波形不占份；与循环内的
+    // 去重口径一致：同一 `sample=` 只算一份）。
+    let mut seen_files: BTreeSet<&str> = BTreeSet::new();
+    let total = items
+        .iter()
+        .filter(|(raw, silence, waveform, _)| {
+            !*silence && waveform.is_none() && seen_files.insert(raw.as_str())
+        })
+        .count();
+    let mut decoded: usize = 0;
     for (raw, silence, waveform, keycenter) in items {
         if table.contains_key(&raw) {
             continue;
@@ -1192,6 +1245,11 @@ pub fn build_region_samples(
                 loop_points: None,
             }
         } else {
+            // ⭐ T-FIX-2016177：每解码一份文件样本前检查取消——大 SFZ
+            // （数千样本）此前一旦开始就停不下来，× 只收提示、不停装载。
+            if cancel.is_cancelled() {
+                return Err(SfzLoadError::Cancelled("用户取消了 SFZ 装载".to_owned()));
+            }
             match resolve_sample_path(sfz_path, Path::new(&raw)) {
                 Ok(resolved) => match decode_sample_classified(&resolved) {
                     Ok((in_memory, _, det)) => {
@@ -1232,6 +1290,19 @@ pub fn build_region_samples(
         };
         if describe.is_empty() {
             describe = line;
+        }
+        // ⭐ T-FIX-2016177：文件样本落表后报进度（失败回退的正弦同样算
+        // 一份——它占了一次解码尝试，进度不得谎报“已处理”少于实际）。
+        if !silence && waveform.is_none() {
+            decoded = decoded.saturating_add(1);
+            on_progress(SfzLoadProgress {
+                decoded,
+                total,
+                current_file: Path::new(&raw)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| raw.clone()),
+            });
         }
         table.insert(raw, in_memory);
     }
@@ -2520,5 +2591,123 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod sfz_load_cancel_progress_tests {
+    use super::{SfzLoadGeneration, build_region_samples_cancellable, load_sfz_with_instrument};
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicU64;
+
+    /// 写一份 3 region 的小 SFZ + 每 region 一个有效 WAV（48kHz 单声道
+    /// 16-bit、0.05s 正弦），返回 SFZ 路径。
+    fn write_sfz_fixture(regions: usize) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("yeban-t2016177-sfz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建夹具目录");
+        let sample_rate: u32 = 48_000;
+        let frames: usize = 2_400;
+        for i in 0..regions {
+            let mut data = Vec::with_capacity(44 + frames * 2);
+            data.extend_from_slice(b"RIFF");
+            data.extend_from_slice(&((36 + frames * 2) as u32).to_le_bytes());
+            data.extend_from_slice(b"WAVEfmt ");
+            data.extend_from_slice(&16u32.to_le_bytes());
+            data.extend_from_slice(&1u16.to_le_bytes());
+            data.extend_from_slice(&1u16.to_le_bytes());
+            data.extend_from_slice(&sample_rate.to_le_bytes());
+            data.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+            data.extend_from_slice(&2u16.to_le_bytes());
+            data.extend_from_slice(&16u16.to_le_bytes());
+            data.extend_from_slice(b"data");
+            data.extend_from_slice(&((frames * 2) as u32).to_le_bytes());
+            for value in (0..frames).map(|_| 0i16) {
+                data.extend_from_slice(&value.to_le_bytes());
+            }
+            std::fs::write(dir.join(format!("s{i:04}.wav")), data).expect("写样本 WAV");
+        }
+        let mut sfz = String::new();
+        for i in 0..regions {
+            sfz.push_str(&format!(
+                "<region> sample=s{i:04}.wav key={}\n",
+                36 + (i % 61)
+            ));
+        }
+        let path = dir.join("small.sfz");
+        std::fs::write(&path, sfz).expect("写 SFZ");
+        path
+    }
+
+    fn never_cancelled() -> (Arc<AtomicU64>, SfzLoadGeneration) {
+        let counter = Arc::new(AtomicU64::new(0));
+        let generation = SfzLoadGeneration::new(Arc::clone(&counter), 0);
+        (counter, generation)
+    }
+
+    #[test]
+    fn progress_percent_guards_empty_total() {
+        let empty = super::SfzLoadProgress::default();
+        assert_eq!(empty.percent(), 0, "无文件样本时百分比不得谎报");
+        let half = super::SfzLoadProgress {
+            decoded: 1,
+            total: 2,
+            current_file: "s0000.wav".to_owned(),
+        };
+        assert_eq!(half.percent(), 50);
+        let two_thirds = super::SfzLoadProgress {
+            decoded: 2,
+            total: 3,
+            current_file: String::new(),
+        };
+        assert_eq!(two_thirds.percent(), 66, "百分比向下取整，不虚报");
+    }
+
+    #[test]
+    fn progress_reports_each_file_sample_once() {
+        let sfz = write_sfz_fixture(3);
+        let (_, instrument) =
+            load_sfz_with_instrument(&sfz, None, 48_000.0).expect("夹具 SFZ 须能解析");
+        let (_, generation) = never_cancelled();
+        let seen = std::cell::RefCell::new(Vec::new());
+        let table = build_region_samples_cancellable(&instrument, &sfz, &generation, &|progress| {
+            seen.borrow_mut().push(progress);
+        })
+        .expect("未取消时装载应成功");
+        assert_eq!(table.samples.len(), 3, "3 份去重样本须全部落表");
+        let seen = seen.into_inner();
+        assert_eq!(seen.len(), 3, "每份文件样本恰回调一次");
+        assert!(
+            seen.windows(2)
+                .all(|pair| pair[0].decoded < pair[1].decoded),
+            "decoded 须单调递增：{seen:?}"
+        );
+        let last = seen.last().expect("至少一次回调");
+        assert_eq!((last.decoded, last.total), (3, 3), "末次回调须报满格");
+        assert_eq!(last.percent(), 100);
+        assert_eq!(
+            last.current_file, "s0002.wav",
+            "当前文件只报文件名，不带目录"
+        );
+    }
+
+    #[test]
+    fn pre_cancelled_generation_aborts_before_decode() {
+        let sfz = write_sfz_fixture(3);
+        let (_, instrument) =
+            load_sfz_with_instrument(&sfz, None, 48_000.0).expect("夹具 SFZ 须能解析");
+        let (counter, generation) = never_cancelled();
+        counter.store(1, std::sync::atomic::Ordering::SeqCst);
+        assert!(generation.is_cancelled(), "前置条件：代际须已前进");
+        let calls = std::cell::Cell::new(0);
+        let result = build_region_samples_cancellable(&instrument, &sfz, &generation, &|_| {
+            calls.set(calls.get() + 1);
+        });
+        assert!(
+            matches!(result, Err(super::SfzLoadError::Cancelled(_))),
+            "已取消的代际须返回 Cancelled，而不是静默空表：{result:?}"
+        );
+        assert_eq!(calls.get(), 0, "取消后不得再报进度");
     }
 }

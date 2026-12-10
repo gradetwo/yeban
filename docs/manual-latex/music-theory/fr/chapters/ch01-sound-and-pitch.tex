@@ -31,7 +31,7 @@ Ce que nous entendons par « une note » a au moins quatre dimensions indépenda
   \node[blue!65!black,anchor=west] at (4.7,1.18) {\scriptsize 440 Hz (A4)};
   \node[red!65!black,anchor=west] at (9.16,-0.95) {\scriptsize 220 Hz (A3)};
   \draw[decorate,decoration={brace,amplitude=4pt},yshift=-2pt] (0,-1.35) -- (2.272,-1.35)
-    node[midway,below=4pt] {\scriptsize one period = 2.27 ms};
+    node[midway,below=4pt] {\scriptsize one period = 2,27 ms};
 \end{tikzpicture}
 
 \small Figure 1-1. Halving the frequency doubles the period; 220 Hz and 440 Hz are one octave apart. The vertical axis is normalized amplitude, not sound-pressure level.
@@ -42,6 +42,8 @@ Pliez une chaîne de 440 Hz et une chaîne de 220 Hz ensemble et vous entendez `
 \section{Noms de note et le clavier de piano}
 
 Les sept clés blanches d'un piano forment un groupe, nommé C, D, E, F, G, A, B dans l'ordre. Les clés noires s'assoient entre les clés blanches et prennent un nom pointu (\sharpsym) ou plat (\flatsym) : C\sharpsym{} et D\flatsym{} sont deux noms pour la même clé, une paire enharmonique.
+
+Dans l'interface de Yeban, les noms de notes suivent une orthographe mixte : C\sharpsym, E\flatsym, F\sharpsym, A\flatsym, B\flatsym — C\sharpsym et F\sharpsym restent des dièses ; seuls D\sharpsym, G\sharpsym et A\sharpsym s'affichent E\flatsym, A\flatsym et B\flatsym.
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
@@ -86,14 +88,14 @@ Ici \(n\) est le numéro MIDI et \(f\) est la fréquence en Hz. L'équation \eqr
 Si une octave est exactement 2:1, la diviser en douze demi-tonnes égales, chaque demi-tonne doit multiplier la fréquence par:
 
 \begin{equation}
-  r = 2^{1/12} \approx 1.059463.
+  r = 2^{1/12} \approx 1{,}059463.
   \label{eq:semitone-ratio}
 \end{equation}
 
 Une demi-tonne au-dessus de A4 = 440 Hz est A\sharpsym4/B\flatsym4:
 
 \[
-440 \times 2^{1/12} \approx 466.16\ \text{Hz}.
+440 \times 2^{1/12} \approx 466{,}16\ \text{Hz}.
 \]
 
 Ce système est égal à 12 tons. Il vous permet de transposer librement dans n'importe quelle tonalité avec une forme de clavier uniforme; le prix est que, sauf pour l'octave, la plupart des intervalles s'écartent légèrement des rapports entiers simples de juste intonation. Pop, rock, jazz et le système de pitch par défaut d'Eeban l'imaginent tous.
@@ -107,7 +109,7 @@ Ce système est égal à 12 tons. Il vous permet de transposer librement dans n'
 Note & C4 & D4 & E4 & F4 & G4 & A4 & B4 \\
 \midrule
 MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
-Frequency/Hz & 261.63 & 293.66 & 329.63 & 349.23 & 392.00 & 440.00 & 493.88 \\
+Frequency/Hz & 261,63 & 293,66 & 329,63 & 349,23 & 392,00 & 440,00 & 493,88 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -123,7 +125,7 @@ Un pas peut être appelé par quatre systèmes communs, chacun pour un travail d
 \item \textbf{Degrés de la gamme}: Les chiffres romains I, II, III ou arabe indiquent la position dans une échelle; c'est le langage habituel de la fonction harmonique.
 \end{itemize}
 
-Les débutants confondent le plus souvent les noms de notes avec le solfège : les noms de notes sont absolus, le solfège est relatif. Voir C4 devrait d'abord faire apparaître ``middle C, MIDI 60, 261.63 Hz,'' pas un ``do'' automatique — avec le fixe-do, C est toujours do, quelle que soit la tonalité ; avec le mobile-do, C n'est do que si C est la tonique.
+Les débutants confondent le plus souvent les noms de notes avec le solfège : les noms de notes sont absolus, le solfège est relatif. Voir C4 devrait d'abord faire apparaître ``middle C, MIDI 60, 261,63 Hz,'' pas un ``do'' automatique — avec le fixe-do, C est toujours do, quelle que soit la tonalité ; avec le mobile-do, C n'est do que si C est la tonique.
 
 \section{Comment faire en Yeban}
 
@@ -177,7 +179,7 @@ Les débutants confondent le plus souvent les noms de notes avec le solfège : l
   \emph{Réponse} C4, E4, G4, A4.
   \item Dans la mesure où A4 = 440 Hz, trouvez les fréquences de A3 et de C5.\\
   \emph{Conseil:} A3 est une octave sous A4, donc la fréquence est de moitié; C5 est une octave au-dessus de C4, ce qui est d'environ 261,63 Hz.\\
-  \emph{Réponse} A3 = 220 Hz; C5 $\approx$ 523.25 Hz.
+  \emph{Réponse} A3 = 220 Hz; C5 $\approx$ 523,25 Hz.
   \item Combien de demi-tonnes y a-t-il de C4 à G4 ?\\
   \emph{Réponse} Sept: C–C\sharpsym–D–D\sharpsym–E–F–F\sharpsym-G.
   \item Pourquoi n'y a-t-il pas de clé noire entre E et F ?\\

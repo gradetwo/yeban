@@ -29,7 +29,7 @@ Silicon et Intel) et des paquets DEB pour Linux (x86\_64 et arm64). Les archives
 \texttt{.tar.gz} portables et les \texttt{SHA256SUMS} se trouvent sur la page des
 versions nightly.
 
-\paragraph{Compiler à partir des sources} Il faut Rust 1.99.0 (fixé par
+\paragraph{Compiler à partir des sources} Il faut Rust 1.100.1 (fixé par
 \texttt{rust-toolchain.toml} ; \texttt{rustup} l'installe automatiquement), un
 compilateur C++ et \texttt{libclang} (\texttt{vendor/signalsmith-stretch} génère les liaisons C++ avec
 bindgen). Dépendances et commandes de construction sous Ubuntu/Debian :
@@ -40,6 +40,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+Sous macOS, exécutez d'abord \texttt{xcode-select --install}, puis clonez avec \texttt{git clone https://github.com/gradetwo/yeban.git} et construisez avec \texttt{cargo build --release -p yeban-app}. Sous Windows, installez LLVM et définissez \texttt{LIBCLANG\_PATH} sur le répertoire contenant \texttt{libclang.dll}, puis clonez et construisez de la même façon.
 
 Pour l'exécuter, utilisez \texttt{cargo run --release -p yeban-app} ; sur une
 machine sans écran, ajoutez \texttt{-- --headless}. Si la mémoire est limitée,

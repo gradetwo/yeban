@@ -1,0 +1,237 @@
+//! i18n 覆盖门禁（T-FIX-2016210 / ISS-MXGT4JV4-5AAB00）：用户可见的源串必须出现在
+//! **每一份**词表里。
+//!
+//! 抽取两个来源（与运行期真正查表的入口一一对应）：
+//! - `ui/**/*.slint` 的 `@tr("…")`
+//! - `src/**/*.rs` 的 `tr!("…")` / `trf!("…" …)` / `etr!("…" …)`（含 `crate::` 前缀）
+//!
+//! 与 `translations/<lang>/LC_MESSAGES/yeban-app.po` 的 `msgid` 集合比对：任何一条源串
+//! 缺任何一语言 ⇒ 判据红，并逐条列出「哪条 msgid 缺在哪 8 语言里」。
+//!
+//! 方向说明：本门禁只查**缺登**（源串 → 词表）。词表里多出来的旧条目不在门禁范围
+//! （清理旧条目是另一类工作，混进来会让每次删除文案都要改 8 份表）。
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+const LANGS: [&str; 8] = [
+    "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+];
+
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// 收集目录下所有扩展名匹配的文件（递归）。
+fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            walk(&path, ext, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some(ext) {
+            out.push(path);
+        }
+    }
+}
+
+/// 从一个字符串字面量的**开引号之后**读到闭引号；`\n`/`\t`/`\r`/`\"`/`\\` 按 Rust 语义解码。
+fn read_literal(chars: &mut std::str::Chars<'_>) -> Option<String> {
+    let mut out = String::new();
+    loop {
+        match chars.next()? {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                // Rust 的续行：`\` 后直接换行，换行与下一行缩进都被吃掉。
+                '\n' => {
+                    let mut peek = chars.clone();
+                    while let Some(c) = peek.next() {
+                        if c.is_whitespace() {
+                            *chars = peek.clone();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+}
+
+/// 在源码里找所有调用点紧随的字符串字面量。
+fn msgids_in_source(path: &Path, tokens: &[&str]) -> BTreeSet<String> {
+    let Ok(src) = std::fs::read_to_string(path) else {
+        return BTreeSet::new();
+    };
+    let mut found = BTreeSet::new();
+    for token in tokens {
+        for (at, _) in src.match_indices(token) {
+            // 拒绝 `include_str!(` 这类「函数名尾巴恰好是 tr!(」的假调用点。
+            if src[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            {
+                continue;
+            }
+            let rest = src[at + token.len()..].trim_start();
+            let rest = rest.strip_prefix('r').unwrap_or(rest);
+            let Some(rest) = rest.strip_prefix('"') else {
+                continue;
+            };
+            if let Some(literal) = read_literal(&mut rest.chars()) {
+                found.insert(literal);
+            }
+        }
+    }
+    found
+}
+
+/// 按 PO 语法解码一个已拼好续行的 `msgid`：`\n`/`\t`/`\r`/`\"`/`\\`。
+fn unescape_po(raw: &str) -> String {
+    let mut out = String::new();
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('"') => out.push('"'),
+            Some('\\') => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// 一条 `msgid` 拼完了：解码后入集合。
+fn flush_po(raw: &mut String, ids: &mut BTreeSet<String>) {
+    if !raw.is_empty() {
+        ids.insert(unescape_po(raw));
+        raw.clear();
+    }
+}
+
+/// 一份 `.po` 里的全部 `msgid`（含续行拼接；跳过文件头那条空 msgid）。
+fn catalog_msgids(path: &Path) -> BTreeSet<String> {
+    #[derive(PartialEq)]
+    enum Slot {
+        None,
+        Msgid,
+        Other,
+    }
+    let text = std::fs::read_to_string(path).expect("读词表");
+    let mut ids = BTreeSet::new();
+    let mut slot = Slot::None;
+    let mut current = String::new();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("msgid \"") {
+            if slot == Slot::Msgid {
+                flush_po(&mut current, &mut ids);
+            }
+            slot = Slot::Msgid;
+            current.push_str(rest.strip_suffix('"').unwrap_or(rest));
+            continue;
+        }
+        if line.starts_with("msgstr") {
+            if slot == Slot::Msgid {
+                flush_po(&mut current, &mut ids);
+            }
+            slot = Slot::Other;
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('"') {
+            if slot == Slot::Msgid {
+                current.push_str(rest.strip_suffix('"').unwrap_or(rest));
+            }
+            continue;
+        }
+        if line.trim().is_empty() {
+            if slot == Slot::Msgid {
+                flush_po(&mut current, &mut ids);
+            }
+            slot = Slot::None;
+        }
+    }
+    if slot == Slot::Msgid {
+        flush_po(&mut current, &mut ids);
+    }
+    ids.remove("");
+    ids
+}
+
+#[test]
+fn every_user_visible_msgid_is_in_all_eight_catalogs() {
+    let root = manifest_dir();
+    let mut slint_files = Vec::new();
+    walk(&root.join("ui"), "slint", &mut slint_files);
+    let mut rs_files = Vec::new();
+    walk(&root.join("src"), "rs", &mut rs_files);
+
+    let mut used: BTreeSet<String> = BTreeSet::new();
+    for path in &slint_files {
+        used.extend(msgids_in_source(path, &["@tr("]));
+    }
+    for path in &rs_files {
+        used.extend(msgids_in_source(path, &["tr!(", "trf!(", "etr!("]));
+    }
+    println!(
+        "i18n-coverage: slint={} rs={} unique_msgids={}",
+        slint_files.len(),
+        rs_files.len(),
+        used.len()
+    );
+    assert!(
+        used.len() > 1000,
+        "源串抽取只拿到 {} 条 —— 扫描规则失效了，门禁不能当绿",
+        used.len()
+    );
+
+    let mut failures: Vec<String> = Vec::new();
+    for lang in LANGS {
+        let path = root.join(format!("translations/{lang}/LC_MESSAGES/yeban-app.po"));
+        let ids = catalog_msgids(&path);
+        for msgid in &used {
+            if !ids.contains(msgid) {
+                failures.push(format!("{lang}: 缺 msgid「{msgid}」"));
+            }
+        }
+    }
+    if !failures.is_empty() {
+        panic!(
+            "i18n 覆盖门禁红：{} 条缺登\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+}
+
+#[test]
+fn catalogs_reference_the_real_gate() {
+    let gate = manifest_dir().join("tests/i18n_coverage.rs");
+    assert!(gate.exists(), "门禁文件本身必须存在");
+    for lang in LANGS {
+        let path = manifest_dir().join(format!("translations/{lang}/LC_MESSAGES/yeban-app.po"));
+        let text = std::fs::read_to_string(&path).expect("读词表");
+        let head: String = text.lines().take(8).collect::<Vec<_>>().join("\n");
+        assert!(
+            head.contains("crates/yeban-app/tests/i18n_coverage.rs"),
+            "{lang} 的词表头必须指向真实存在的门禁文件，实际表头：\n{head}"
+        );
+    }
+}

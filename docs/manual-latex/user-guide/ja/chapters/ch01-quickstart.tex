@@ -16,7 +16,7 @@ Yeban はオープンソースのデジタルオーディオワークステー�
 
 最も簡単なのは、\texttt{README.md} の Download 表にあるナイトリー installer です（\texttt{main} を追従し、署名はありません）：Windows x86\_64 用の MSI、macOS 用の DMG イメージ（Apple Silicon と Intel 各自）、Linux 用の DEB パッケージ（x86\_64 と arm64）があります。ポータブルな \texttt{.tar.gz} アーカイブと \texttt{SHA256SUMS} はナイトリーのリリースページにあります。
 
-\paragraph{ソースからビルドする} には Rust 1.99.0（\texttt{rust-toolchain.toml} で固定され、\texttt{rustup} が自動インストールします）、C++ コンパイラ、\texttt{libclang} が必要です（\texttt{yeban-dsp} が bindgen でバインディングを生成します）。Ubuntu/Debian では：
+\paragraph{ソースからビルドする} には Rust 1.100.1（\texttt{rust-toolchain.toml} で固定され、\texttt{rustup} が自動インストールします）、C++ コンパイラ、\texttt{libclang} が必要です（\texttt{vendor/signalsmith-stretch} が bindgen でバインディングを生成します）。Ubuntu/Debian では：
 
 \begin{verbatim}
 sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
@@ -24,6 +24,8 @@ sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app
 \end{verbatim}
+
+macOS ではまず \texttt{xcode-select --install} を実行し、その後 \texttt{git clone https://github.com/gradetwo/yeban.git} でクローンして \texttt{cargo build --release -p yeban-app} でビルドします。Windows では LLVM をインストールし、\texttt{LIBCLANG\_PATH} を \texttt{libclang.dll} を含むディレクトリに設定してから、同じようにクローンしてビルドします。
 
 起動は \texttt{cargo run --release -p yeban-app} です。ディスプレイのないマシンでは \texttt{-- --headless} を追加してください。メモリが逼迫しているマシンでは \texttt{cargo build --profile release-small -p yeban-app} でビルドします。
 
