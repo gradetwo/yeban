@@ -699,6 +699,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("audio-settings-explainer", Text, "音频设置说明行（T-FIX-153：加高到 84px，长文案不再被裁）"),
                 ("audio-test-tone-button", Button, "在所选输出设备上播放测试音（1 kHz / −12 dBFS / 约 1 秒）"),
                 ("audio-refresh-devices-button", Button, "重新枚举音频设备"),
+                ("audio-parallel-workers-button", Button, "切换音频多核并行工作线程档位（自动 / 单线程 / 1 / 2 / 4 / 8 核）"),
                 ("audio-settings-close-button", Button, "关闭音频设置面板"),
             ],
         ),

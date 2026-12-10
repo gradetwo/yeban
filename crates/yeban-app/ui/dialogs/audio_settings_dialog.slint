@@ -17,10 +17,12 @@ export component AudioSettingsDialog inherits Rectangle {
     in property <string> sample-rate-text: "";
     in property <string> sample-rate-notice: "";
     in property <string> sample-rate-unsupported: "";
+    in property <string> parallel-workers-text: "";
 
     property <int> expanded: 0;
 
     callback close();
+    callback cycle-parallel-workers();
     callback output-picked(int);
     callback input-picked(int);
     callback refresh-devices();
@@ -669,6 +671,41 @@ export component AudioSettingsDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     clicked => { root.refresh-devices(); }
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6 + 332px;
+                y: 436px;
+                width: parent.width - 380px;
+                height: 32px;
+                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "audio-parallel-workers-button";
+                accessible-label: root.parallel-workers-text;
+                accessible-action-default => { root.cycle-parallel-workers(); }
+
+                UiText {
+                    x: 4px;
+                    y: 0;
+                    width: parent.width - 8px;
+                    height: parent.height;
+                    text: root.parallel-workers-text;
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.cycle-parallel-workers(); }
                 }
             }
 

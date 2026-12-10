@@ -700,11 +700,52 @@ fn decode_sample_classified(
     decode_sample_classified_raw(path)
 }
 
+fn is_aiff_suffix(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("aif")
+                || ext.eq_ignore_ascii_case("aiff")
+                || ext.eq_ignore_ascii_case("aifc")
+        })
+}
+
 fn decode_sample_classified_raw(
     path: &Path,
 ) -> Result<(InMemorySample, u64, String), UnreadableSample> {
     if is_wav_suffix(path) {
         decode_with_hound(path)
+    } else if is_aiff_suffix(path) {
+        if let Ok(Some(dfd_desc)) = yeban_engine::dfd::DfdSampleDesc::probe_aiff(
+            path,
+            yeban_engine::dfd::DEFAULT_DFD_PRELOAD_FRAMES,
+        ) && dfd_desc.total_frames() > yeban_engine::dfd::DEFAULT_DFD_THRESHOLD_FRAMES
+            && let Ok(head_pcm) = dfd_desc.read_preload_head()
+        {
+            let channels = dfd_desc.channels();
+            let sample_rate = dfd_desc.sample_rate();
+            let total_frames = dfd_desc.total_frames() as u64;
+            let describe = format!(
+                "aiff-dfd({} ch, {} Hz, {}, preload={}/{})",
+                channels,
+                sample_rate,
+                dfd_desc.format().label(),
+                dfd_desc.preload_frames(),
+                dfd_desc.total_frames()
+            );
+            return Ok((
+                InMemorySample {
+                    pcm: Arc::new(head_pcm),
+                    channels,
+                    sample_hz: sample_rate as f32,
+                    loop_points: None,
+                    dfd: Some(Arc::new(dfd_desc)),
+                },
+                total_frames,
+                describe,
+            ));
+        }
+        decode_with_yeban_decode(path)
     } else {
         decode_with_yeban_decode(path)
     }

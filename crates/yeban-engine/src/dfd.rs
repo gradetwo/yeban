@@ -54,7 +54,7 @@ const REQ_EMPTY: u8 = 0;
 const REQ_WRITING: u8 = 1;
 const REQ_READY: u8 = 2;
 
-/// 支持 O(1) 直接定位解码的 WAV PCM 编码格式。
+/// 支持 O(1) 直接定位解码的无压缩 PCM/Float 编码格式（WAV 小端 + AIFF/AIFC 大端/小端）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DfdPcmFormat {
     /// 16-bit 有符号小端整数 PCM。
@@ -65,6 +65,14 @@ pub enum DfdPcmFormat {
     Pcm32Le,
     /// 32-bit IEEE 754 小端浮点 PCM。
     Float32Le,
+    /// 16-bit 有符号大端整数 PCM（AIFF）。
+    Pcm16Be,
+    /// 24-bit 有符号大端整数 PCM（AIFF 3 字节打包）。
+    Pcm24Be,
+    /// 32-bit 有符号大端整数 PCM（AIFF）。
+    Pcm32Be,
+    /// 32-bit IEEE 754 大端浮点 PCM（AIFC `fl32`/`FL32`）。
+    Float32Be,
 }
 
 impl DfdPcmFormat {
@@ -72,9 +80,9 @@ impl DfdPcmFormat {
     #[must_use]
     pub const fn bytes_per_sample(self) -> usize {
         match self {
-            Self::Pcm16Le => 2,
-            Self::Pcm24Le => 3,
-            Self::Pcm32Le | Self::Float32Le => 4,
+            Self::Pcm16Le | Self::Pcm16Be => 2,
+            Self::Pcm24Le | Self::Pcm24Be => 3,
+            Self::Pcm32Le | Self::Float32Le | Self::Pcm32Be | Self::Float32Be => 4,
         }
     }
 
@@ -86,6 +94,10 @@ impl DfdPcmFormat {
             Self::Pcm24Le => "pcm24",
             Self::Pcm32Le => "pcm32",
             Self::Float32Le => "f32",
+            Self::Pcm16Be => "pcm16be",
+            Self::Pcm24Be => "pcm24be",
+            Self::Pcm32Be => "pcm32be",
+            Self::Float32Be => "f32be",
         }
     }
 }
@@ -214,6 +226,132 @@ impl DfdSampleDesc {
             sample_rate,
             format,
         }))
+    }
+
+    /// 仅扫描 IFF `FORM`/`AIFF` 或 `AIFC` 头部的 `COMM` 与 `SSND` chunk，不读取音频体（O(1) 探测）。
+    ///
+    /// 支持无压缩 PCM（`NONE` 大端 / `sowt` 小端，16/24/32-bit）及 32-bit 浮点（`fl32`/`FL32`），
+    /// 声道数 1 或 2。其余压缩编码返回 `Ok(None)`，由调用方回退至全量解码路径。
+    pub fn probe_aiff(path: &Path, preload_frames: usize) -> io::Result<Option<Self>> {
+        let mut file = File::open(path)?;
+        let mut form = [0u8; 12];
+        if file.read_exact(&mut form).is_err() {
+            return Ok(None);
+        }
+        if &form[0..4] != b"FORM" {
+            return Ok(None);
+        }
+        let is_aifc = match &form[8..12] {
+            b"AIFF" => false,
+            b"AIFC" => true,
+            _ => return Ok(None),
+        };
+
+        let mut comm_channels: Option<u16> = None;
+        let mut comm_frames: Option<u32> = None;
+        let mut comm_sample_rate: Option<u32> = None;
+        let mut comm_format: Option<DfdPcmFormat> = None;
+        let mut ssnd_offset: Option<u64> = None;
+        let mut ssnd_bytes: Option<u64> = None;
+
+        let mut hdr = [0u8; 8];
+        while file.read_exact(&mut hdr).is_ok() {
+            let id = &hdr[0..4];
+            let chunk_size = u32::from_be_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as u64;
+            let chunk_start = file.stream_position()?;
+
+            if id == b"COMM" && chunk_size >= 18 {
+                let to_read = (chunk_size as usize).min(64);
+                let mut buf = [0u8; 64];
+                if file.read_exact(&mut buf[..to_read]).is_err() {
+                    return Ok(None);
+                }
+                let channels = u16::from_be_bytes([buf[0], buf[1]]);
+                let num_frames = u32::from_be_bytes([buf[2], buf[3], buf[4], buf[5]]);
+                let sample_size = u16::from_be_bytes([buf[6], buf[7]]);
+                let sample_rate = decode_ieee_extended_80(&buf[8..18]);
+                if !(1..=2).contains(&channels) || sample_rate == 0 {
+                    return Ok(None);
+                }
+                let compression = if is_aifc && to_read >= 22 {
+                    &buf[18..22]
+                } else {
+                    b"NONE"
+                };
+                let format = match (compression, sample_size) {
+                    (b"NONE", 16) => DfdPcmFormat::Pcm16Be,
+                    (b"NONE", 24) => DfdPcmFormat::Pcm24Be,
+                    (b"NONE", 32) => DfdPcmFormat::Pcm32Be,
+                    (b"sowt", 16) => DfdPcmFormat::Pcm16Le,
+                    (b"sowt", 24) => DfdPcmFormat::Pcm24Le,
+                    (b"sowt", 32) => DfdPcmFormat::Pcm32Le,
+                    (b"fl32" | b"FL32", 32) => DfdPcmFormat::Float32Be,
+                    _ => return Ok(None),
+                };
+                comm_channels = Some(channels);
+                comm_frames = Some(num_frames);
+                comm_sample_rate = Some(sample_rate);
+                comm_format = Some(format);
+            } else if id == b"SSND" && chunk_size >= 8 {
+                let mut ssnd_hdr = [0u8; 8];
+                if file.read_exact(&mut ssnd_hdr).is_err() {
+                    return Ok(None);
+                }
+                let inner_offset =
+                    u32::from_be_bytes([ssnd_hdr[0], ssnd_hdr[1], ssnd_hdr[2], ssnd_hdr[3]]) as u64;
+                let audio_start = chunk_start.saturating_add(8).saturating_add(inner_offset);
+                let audio_bytes = chunk_size.saturating_sub(8).saturating_sub(inner_offset);
+                ssnd_offset = Some(audio_start);
+                ssnd_bytes = Some(audio_bytes);
+                if comm_format.is_some() {
+                    break;
+                }
+            }
+
+            let next_pos = chunk_start.saturating_add(chunk_size + (chunk_size & 1));
+            if file.seek(SeekFrom::Start(next_pos)).is_err() {
+                break;
+            }
+        }
+
+        let (Some(channels), Some(sample_rate), Some(format), Some(offset), Some(bytes)) = (
+            comm_channels,
+            comm_sample_rate,
+            comm_format,
+            ssnd_offset,
+            ssnd_bytes,
+        ) else {
+            return Ok(None);
+        };
+
+        let frame_bytes = u64::from(channels) * format.bytes_per_sample() as u64;
+        if frame_bytes == 0 {
+            return Ok(None);
+        }
+        let max_by_bytes = usize::try_from(bytes / frame_bytes).unwrap_or(usize::MAX);
+        let total_frames = comm_frames
+            .map(|n| (n as usize).min(max_by_bytes))
+            .unwrap_or(max_by_bytes);
+        let actual_preload = preload_frames.min(total_frames);
+
+        Ok(Some(Self {
+            file_path: path.to_path_buf(),
+            data_offset: offset,
+            data_bytes: (total_frames as u64).saturating_mul(frame_bytes),
+            total_frames,
+            preload_frames: actual_preload,
+            channels,
+            sample_rate,
+            format,
+        }))
+    }
+
+    /// 统一 O(1) 探测支持磁盘流式直读的无压缩音频格式（WAV 与 AIFF/AIFC）。
+    pub fn probe_audio(path: &Path, preload_frames: usize) -> io::Result<Option<Self>> {
+        if let Some(desc) = Self::probe_wav(path, preload_frames)? {
+            return Ok(Some(desc));
+        }
+        Self::probe_aiff(path, preload_frames)
     }
 
     /// 磁盘文件路径。
@@ -356,6 +494,74 @@ fn decode_pcm_bytes(format: DfdPcmFormat, raw: &[u8], out: &mut [f32]) {
                 *dst = if v.is_finite() { v } else { 0.0 };
             }
         }
+        DfdPcmFormat::Pcm16Be => {
+            const SCALE: f32 = 1.0 / 32768.0;
+            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(2)) {
+                let s = i16::from_be_bytes([chunk[0], chunk[1]]);
+                *dst = f32::from(s) * SCALE;
+            }
+        }
+        DfdPcmFormat::Pcm24Be => {
+            const SCALE: f32 = 1.0 / 8_388_608.0;
+            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(3)) {
+                let sign = if (chunk[0] & 0x80) != 0 { 0xFF } else { 0x00 };
+                let s = i32::from_be_bytes([sign, chunk[0], chunk[1], chunk[2]]);
+                *dst = (s as f32) * SCALE;
+            }
+        }
+        DfdPcmFormat::Pcm32Be => {
+            const SCALE: f32 = 1.0 / 2_147_483_648.0;
+            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(4)) {
+                let s = i32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                *dst = (s as f32) * SCALE;
+            }
+        }
+        DfdPcmFormat::Float32Be => {
+            for (dst, chunk) in out.iter_mut().zip(raw.chunks_exact(4)) {
+                let v = f32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                *dst = if v.is_finite() { v } else { 0.0 };
+            }
+        }
+    }
+}
+
+/// 解码 AIFF `COMM` chunk 中的 80-bit IEEE 754 扩展精度采样率（Hz，向下/就近取整为 `u32`）。
+fn decode_ieee_extended_80(bytes: &[u8]) -> u32 {
+    if bytes.len() < 10 {
+        return 0;
+    }
+    let sign = (bytes[0] & 0x80) != 0;
+    if sign {
+        return 0;
+    }
+    let exp = u16::from_be_bytes([bytes[0] & 0x7F, bytes[1]]);
+    let mant = u64::from_be_bytes([
+        bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9],
+    ]);
+    if exp == 0 && mant == 0 {
+        return 0;
+    }
+    if exp == 0x7FFF {
+        return 0;
+    }
+    let shift = i32::from(exp) - 16383 - 63;
+    let val = if shift >= 0 {
+        if shift >= 64 {
+            return 0;
+        }
+        (mant as f64) * ((1u64 << shift) as f64)
+    } else {
+        let rshift = (-shift) as u32;
+        if rshift >= 64 {
+            0.0
+        } else {
+            (mant as f64) / ((1u64 << rshift) as f64)
+        }
+    };
+    if !val.is_finite() || val < 1.0 || val > f64::from(u32::MAX) {
+        0
+    } else {
+        (val + 0.5) as u32
     }
 }
 

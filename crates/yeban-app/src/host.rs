@@ -7206,6 +7206,46 @@ fn apply_device_watch_notice(
 }
 
 /// 只刷新状态行（T-FIX-71）：读引擎宿主的活读数（实际设备名 + 协商结果），
+/// 格式化音频设置面板的并行线程档位标签。
+fn format_parallel_workers_label(setting: Option<u32>) -> String {
+    match setting {
+        None => "并行：自动".to_owned(),
+        Some(0) => "并行：单线程".to_owned(),
+        Some(n) => format!("并行：{n} 核"),
+    }
+}
+
+/// 切换到下一档多核并行工作线程设置。
+fn next_parallel_workers_option(current: Option<u32>) -> Option<u32> {
+    let opts = crate::settings::AUDIO_PARALLEL_WORKER_OPTIONS;
+    let pos = opts.iter().position(|opt| *opt == current).unwrap_or(0);
+    opts[(pos + 1) % opts.len()]
+}
+
+/// 将 `EngineStats` 中的多核并行调度与 SFZ DFD 遥测格式化为状态行片段。
+fn parallel_and_dfd_status_segment(stats: &yeban_engine::rt::EngineStats) -> String {
+    let mut parts = Vec::new();
+    if stats.parallel_worker_count > 0 {
+        parts.push(format!(
+            "并行 {} 核（{} 波）",
+            stats.parallel_worker_count, stats.parallel_waves_dispatched
+        ));
+    } else {
+        parts.push("单线程".to_owned());
+    }
+    if stats.dfd_active_slots > 0 || stats.dfd_frames_streamed > 0 || stats.dfd_underruns > 0 {
+        let mut dfd = format!(
+            "DFD {} 槽/{} 帧",
+            stats.dfd_active_slots, stats.dfd_frames_streamed
+        );
+        if stats.dfd_underruns > 0 {
+            dfd.push_str(&format!("/欠载 {}", stats.dfd_underruns));
+        }
+        parts.push(dfd);
+    }
+    parts.join(" · ")
+}
+
 fn refresh_audio_status_line(
     ui: &MainWindow,
     production: &Rc<RefCell<ProductionLoop>>,
@@ -7215,12 +7255,19 @@ fn refresh_audio_status_line(
     let engine = engine.borrow();
     let negotiated = engine.device_negotiated();
     let mut line = audio_device_status_line(engine.device_name(), negotiated);
-    if let (Some(stats), Some(negotiated)) = (engine.engine_stats(), negotiated) {
-        line.push_str(" · ");
-        line.push_str(&yeban_engine::device::audio_callback_health_line(
-            &stats,
-            negotiated.sample_rate,
-        ));
+    if let Some(stats) = engine.engine_stats() {
+        if let Some(negotiated) = negotiated {
+            line.push_str(" · ");
+            line.push_str(&yeban_engine::device::audio_callback_health_line(
+                &stats,
+                negotiated.sample_rate,
+            ));
+        }
+        let runtime_seg = parallel_and_dfd_status_segment(&stats);
+        if !runtime_seg.is_empty() {
+            line.push_str(" · ");
+            line.push_str(&runtime_seg);
+        }
     }
     if let Some(counts) = engine.device_backend_error_counts() {
         let first = counts.first;
@@ -7720,6 +7767,15 @@ pub fn wire_audio_settings(
     let stored = crate::settings::load();
     ui.set_scroll_in_play(stored.scroll_in_play);
     ui.set_audio_input_latency_text(format_input_latency_text(stored.input_latency_ms).into());
+    ui.set_audio_parallel_workers_text(
+        format_parallel_workers_label(stored.audio_parallel_workers).into(),
+    );
+    {
+        let engine = production.borrow().engine_handle();
+        engine
+            .borrow_mut()
+            .set_parallel_workers(stored.audio_parallel_workers.map(|n| n as usize));
+    }
     let state = Rc::new(RefCell::new(AudioPanelState {
         output_names: vec![None],
         input_names: vec![None],
@@ -7753,6 +7809,7 @@ pub fn wire_audio_settings(
             let tick_production = Rc::clone(&production);
             let tick_port = Rc::clone(&port);
             let mut meter_buf = vec![0.0_f32; 4096];
+            let mut status_tick_counter: u32 = 0;
             state.borrow().timer.start(
                 slint::TimerMode::Repeated,
                 std::time::Duration::from_millis(50),
@@ -7940,12 +7997,34 @@ pub fn wire_audio_settings(
                             .into(),
                         );
                     }
-                    if tone_finished {
+                    status_tick_counter = status_tick_counter.wrapping_add(1);
+                    if tone_finished || status_tick_counter % 10 == 0 {
                         let notice = state.borrow().panel_notice.clone();
                         refresh_audio_status_line(&ui, &tick_production, &notice);
                     }
                 },
             );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        ui.on_audio_cycle_parallel_workers(move || {
+            let ui = upgrade_ui!(weak);
+            let current = crate::settings::load().audio_parallel_workers;
+            let next = next_parallel_workers_option(current);
+            crate::settings::save_audio_parallel_workers_async(next);
+            report_pending_settings_warnings(&ui);
+            ui.set_audio_parallel_workers_text(format_parallel_workers_label(next).into());
+            {
+                let engine = production.borrow().engine_handle();
+                engine
+                    .borrow_mut()
+                    .set_parallel_workers(next.map(|n| n as usize));
+            }
+            let notice = state.borrow().panel_notice.clone();
+            refresh_audio_status_line(&ui, &production, &notice);
         });
     }
     {

@@ -2321,6 +2321,101 @@ fn render_branch(
     if buses_needed {
         let slots = routing.slots();
         for wave in routing.parallel_waves() {
+            // ⭐ 多核并行子图调度（Bus 波次）：当同波次内存在 ≥ 2 条互不依赖的纯汇总总线且工作池已启用时，
+            // 跨核并行执行每条总线的输出级（gate/gain/pan）与 node_stash 叠加，结果写入互不重叠的
+            // `parallel_scratch_l/r[job_idx]`，随后主线程仍按严格确定性波次顺序执行计量、PDC 与下游路由。
+            let mut bus_wave_jobs =
+                [(0usize, crate::snapshot::BusOutputStage::default()); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut bus_wave_count = 0usize;
+            if share.rt_pool.worker_count() > 0 && wave.len() >= 2 {
+                let max_jobs = crate::synth::MAX_PARALLEL_TRACK_JOBS
+                    .min(share.parallel_scratch_l.len())
+                    .min(share.parallel_scratch_r.len());
+                for &index in wave {
+                    if bus_wave_count >= max_jobs {
+                        break;
+                    }
+                    let node = &slots[index];
+                    if routing.routes(node).is_empty() || !routing.has_incoming_audio(node) {
+                        continue;
+                    }
+                    let processing_bus =
+                        has_armed_insert_devices(share, node) && current.frozen_audio(node).is_none();
+                    if !processing_bus {
+                        let bus_output = current.bus_output_stage(index).copied().unwrap_or_default();
+                        bus_wave_jobs[bus_wave_count] = (index, bus_output);
+                        bus_wave_count += 1;
+                    }
+                }
+                if bus_wave_count >= 2 {
+                    struct BusSendMutPtr<T>(*mut T);
+                    impl<T> BusSendMutPtr<T> {
+                        #[inline]
+                        fn ptr(&self) -> *mut T {
+                            self.0
+                        }
+                    }
+                    // SAFETY: 每个工作线程仅按严格唯一的 `job_idx` 写 `parallel_scratch_l/r[job_idx]`，
+                    // 并只读 `routing_buses[index]` 与 `node_stash[index]`；波次屏障返回后才会继续主线程访问。
+                    unsafe impl<T: Send> Sync for BusSendMutPtr<T> {}
+                    unsafe impl<T: Send> Send for BusSendMutPtr<T> {}
+
+                    let out_l_ptr = BusSendMutPtr(share.parallel_scratch_l.as_mut_ptr());
+                    let out_r_ptr = BusSendMutPtr(share.parallel_scratch_r.as_mut_ptr());
+                    let routing_buses: &[AudioBlock<DEFAULT_BLOCK_FRAMES>] = &*share.routing_buses;
+                    let node_stash: &[AudioBlock<DEFAULT_BLOCK_FRAMES>] = &*share.node_stash;
+                    let jobs_slice = &bus_wave_jobs[..bus_wave_count];
+
+                    share.rt_pool.execute_wave(bus_wave_count, |job_idx| {
+                        let (bus_index, bus_output) = jobs_slice[job_idx];
+                        let bus_left = routing_buses[bus_index].left();
+                        let bus_right = routing_buses[bus_index].right();
+                        let stash_left = node_stash[bus_index].left();
+                        let stash_right = node_stash[bus_index].right();
+                        // SAFETY: `job_idx < bus_wave_count <= parallel_scratch_{l,r}.len()` 且各工作线程 `job_idx` 唯一。
+                        let (dst_l, dst_r) = unsafe {
+                            (
+                                core::slice::from_raw_parts_mut(
+                                    out_l_ptr.ptr().add(job_idx).cast::<f32>(),
+                                    frames,
+                                ),
+                                core::slice::from_raw_parts_mut(
+                                    out_r_ptr.ptr().add(job_idx).cast::<f32>(),
+                                    frames,
+                                ),
+                            )
+                        };
+                        if bus_output.is_identity() {
+                            dst_l.copy_from_slice(&bus_left[..frames]);
+                            dst_r.copy_from_slice(&bus_right[..frames]);
+                        } else {
+                            let n = frames
+                                .min(bus_left.len())
+                                .min(bus_right.len())
+                                .min(dst_l.len())
+                                .min(dst_r.len());
+                            for frame in 0..n {
+                                let mut left = bus_left[frame] * bus_output.gate();
+                                let mut right = bus_right[frame] * bus_output.gate();
+                                left *= bus_output.gain();
+                                right *= bus_output.gain();
+                                left *= bus_output.pan_left();
+                                right *= bus_output.pan_right();
+                                dst_l[frame] = left;
+                                dst_r[frame] = right;
+                            }
+                        }
+                        for frame in 0..frames {
+                            dst_l[frame] += stash_left[frame];
+                            dst_r[frame] += stash_right[frame];
+                        }
+                    });
+                } else {
+                    bus_wave_count = 0;
+                }
+            }
+            let mut bus_wave_cursor = 0usize;
+
             for &index in wave {
                 let node = &slots[index];
                 let routes = routing.routes(node);
@@ -2380,38 +2475,49 @@ fn render_branch(
                         }
                     }
                 }
-                let bus_output = current.bus_output_stage(index).copied().unwrap_or_default();
-                {
+                let precomputed_bus = bus_wave_cursor < bus_wave_count
+                    && bus_wave_jobs[bus_wave_cursor].0 == index;
+                if precomputed_bus {
                     let (first, second) = share.reverb_scratch.split_at_mut(1);
-                    let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
-                    if bus_output.is_identity() {
-                        first[0][..frames].copy_from_slice(bus_left);
-                        second[0][..frames].copy_from_slice(bus_right);
-                    } else {
-                        let frames = frames
-                            .min(bus_left.len())
-                            .min(bus_right.len())
-                            .min(first[0].len())
-                            .min(second[0].len());
-                        for frame in 0..frames {
-                            let mut left = bus_left[frame] * bus_output.gate();
-                            let mut right = bus_right[frame] * bus_output.gate();
-                            left *= bus_output.gain();
-                            right *= bus_output.gain();
-                            left *= bus_output.pan_left();
-                            right *= bus_output.pan_right();
-                            first[0][frame] = left;
-                            second[0][frame] = right;
+                    first[0][..frames]
+                        .copy_from_slice(&share.parallel_scratch_l[bus_wave_cursor][..frames]);
+                    second[0][..frames]
+                        .copy_from_slice(&share.parallel_scratch_r[bus_wave_cursor][..frames]);
+                    bus_wave_cursor += 1;
+                } else {
+                    let bus_output = current.bus_output_stage(index).copied().unwrap_or_default();
+                    {
+                        let (first, second) = share.reverb_scratch.split_at_mut(1);
+                        let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                        if bus_output.is_identity() {
+                            first[0][..frames].copy_from_slice(bus_left);
+                            second[0][..frames].copy_from_slice(bus_right);
+                        } else {
+                            let frames = frames
+                                .min(bus_left.len())
+                                .min(bus_right.len())
+                                .min(first[0].len())
+                                .min(second[0].len());
+                            for frame in 0..frames {
+                                let mut left = bus_left[frame] * bus_output.gate();
+                                let mut right = bus_right[frame] * bus_output.gate();
+                                left *= bus_output.gain();
+                                right *= bus_output.gain();
+                                left *= bus_output.pan_left();
+                                right *= bus_output.pan_right();
+                                first[0][frame] = left;
+                                second[0][frame] = right;
+                            }
                         }
                     }
-                }
-                if !processing_bus {
-                    let stash_left = share.node_stash[index].left();
-                    let stash_right = share.node_stash[index].right();
-                    let (first, second) = share.reverb_scratch.split_at_mut(1);
-                    for frame in 0..frames {
-                        first[0][frame] += stash_left[frame];
-                        second[0][frame] += stash_right[frame];
+                    if !processing_bus {
+                        let stash_left = share.node_stash[index].left();
+                        let stash_right = share.node_stash[index].right();
+                        let (first, second) = share.reverb_scratch.split_at_mut(1);
+                        for frame in 0..frames {
+                            first[0][frame] += stash_left[frame];
+                            second[0][frame] += stash_right[frame];
+                        }
                     }
                 }
                 if !processing_bus && produced < track_budget {

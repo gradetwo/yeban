@@ -544,6 +544,7 @@ export component MainWindow inherits Window {
     in property <string> audio-sample-rate-text: "";
     in property <string> audio-sample-rate-notice: "";
     in property <string> audio-sample-rate-unsupported: "";
+    in property <string> audio-parallel-workers-text: "";
     in-out property <int> audio-settings-focused-control: audio-settings-dialog.focused-control;
     in-out property <bool> audio-settings-open: false;
     in-out property <bool> midi-input-settings-open: false;
@@ -1196,6 +1197,7 @@ export component MainWindow inherits Window {
     callback audio-play-test-tone();
     callback audio-input-latency-edited(string);
     callback audio-refresh-devices();
+    callback audio-cycle-parallel-workers();
     callback apply-drum-gen();
     callback open-drum-pattern();
     callback drum-pattern-bar-picked(int);
@@ -3657,6 +3659,7 @@ export component MainWindow inherits Window {
             sample-rate-text: root.audio-sample-rate-text;
             sample-rate-notice: root.audio-sample-rate-notice;
             sample-rate-unsupported: root.audio-sample-rate-unsupported;
+            parallel-workers-text: root.audio-parallel-workers-text;
             input-labels <=> root.audio-input-device-labels;
             input-index <=> root.audio-input-device-index;
             status-text: root.audio-device-status;
@@ -3669,6 +3672,7 @@ export component MainWindow inherits Window {
             sample-rate-picked(i) => { root.audio-sample-rate-picked(i); }
             input-picked(i) => { root.audio-input-picked(i); }
             refresh-devices => { root.audio-refresh-devices(); }
+            cycle-parallel-workers => { root.audio-cycle-parallel-workers(); }
             play-test-tone => { root.audio-play-test-tone(); }
             input-latency-edited(text) => { root.audio-input-latency-edited(text); }
         }

@@ -80,11 +80,100 @@ pub struct MacroCascade {
     sources: Vec<MacroLaneSource>,
 }
 
+/// 宏→宏级联的最大展开深度（防环上限，与 `yeban-engine` 快照期一致）。
+const MAX_MACRO_CASCADE_DEPTH: usize = 8;
+
+/// 沿宏映射图深度优先展开一条 `Macro` 泳道到所有非宏叶子目标（防环、支持最多 8 层 `Macro -> Macro` 级联）。
+#[allow(clippy::too_many_arguments)]
+fn expand_macro_lane_to_leaves(
+    project: &YebanProjectV1,
+    src_track_id: EntityId,
+    src_macro_index: usize,
+    acc_depth: f32,
+    is_direct_hop: bool,
+    lane: &AutomationLane,
+    compiled: &mut Option<(CompiledAutomationLane, usize, bool)>,
+    visited: &mut Vec<(EntityId, usize)>,
+    depth_remaining: usize,
+    by_target: &mut BTreeMap<AutomationTarget, MacroCascade>,
+) {
+    let Some(macro_track) = project.tracks.get(&src_track_id) else {
+        return;
+    };
+    let Some(macro_parameter) = macro_track.macros.get(src_macro_index) else {
+        return;
+    };
+    for (mapping_index, mapping) in macro_parameter.mappings.iter().enumerate() {
+        if !mapping.depth.is_finite() || mapping.depth == 0.0 {
+            continue;
+        }
+        let next_depth = acc_depth * mapping.depth;
+        if !next_depth.is_finite() || next_depth == 0.0 {
+            continue;
+        }
+        match mapping.target {
+            AutomationTarget::Macro {
+                track_id: dst_track,
+                macro_index: dst_macro,
+            } => {
+                if depth_remaining == 0 || visited.contains(&(dst_track, dst_macro)) {
+                    continue;
+                }
+                visited.push((dst_track, dst_macro));
+                expand_macro_lane_to_leaves(
+                    project,
+                    dst_track,
+                    dst_macro,
+                    next_depth,
+                    false,
+                    lane,
+                    compiled,
+                    visited,
+                    depth_remaining - 1,
+                    by_target,
+                );
+                visited.pop();
+            }
+            leaf_target => {
+                if is_direct_hop {
+                    let target_lane = project.automation_lane(&leaf_target);
+                    if mapping_is_materialised(
+                        target_lane,
+                        src_track_id,
+                        src_macro_index,
+                        mapping_index,
+                    ) {
+                        continue;
+                    }
+                }
+                let (compiled_lane, point_count, all_zero) = compiled.get_or_insert_with(|| {
+                    (
+                        CompiledAutomationLane::from_lane(lane),
+                        lane.points.len(),
+                        lane.points.values().all(|point| point.value == 0.0),
+                    )
+                });
+                by_target
+                    .entry(leaf_target)
+                    .or_default()
+                    .sources
+                    .push(MacroLaneSource {
+                        depth: next_depth,
+                        lane: compiled_lane.clone(),
+                        point_count: *point_count,
+                        all_zero: *all_zero,
+                    });
+            }
+        }
+    }
+}
+
 impl MacroCascade {
-    /// 扫描工程里**全部 `Macro` 泳道**，按目标一次性建立级联索引（与逐目标调用 `for_target` 逐位一致）。
+    /// 扫描工程里**全部 `Macro` 泳道**，按目标一次性建立级联索引（支持 `Macro -> Macro` 多跳防环展开，与逐目标调用 `for_target` 逐位一致）。
     #[must_use]
     pub fn index_for_project(project: &YebanProjectV1) -> BTreeMap<AutomationTarget, Self> {
         let mut by_target: BTreeMap<AutomationTarget, Self> = BTreeMap::new();
+        let mut visited: Vec<(EntityId, usize)> = Vec::with_capacity(MAX_MACRO_CASCADE_DEPTH + 1);
         for track in project.tracks.values() {
             for (lane_target, lane) in &track.automation_lanes {
                 let AutomationTarget::Macro {
@@ -97,84 +186,31 @@ impl MacroCascade {
                 if !lane.read_enabled || lane.points.is_empty() {
                     continue;
                 }
-                let macro_track = some_or_continue!(project.tracks.get(track_id));
-                let macro_parameter = some_or_continue!(macro_track.macros.get(*macro_index));
                 let mut compiled: Option<(CompiledAutomationLane, usize, bool)> = None;
-                for (mapping_index, mapping) in macro_parameter.mappings.iter().enumerate() {
-                    if matches!(mapping.target, AutomationTarget::Macro { .. })
-                        || mapping.depth == 0.0
-                    {
-                        continue;
-                    }
-                    let target_lane = project.automation_lane(&mapping.target);
-                    if mapping_is_materialised(target_lane, *track_id, *macro_index, mapping_index)
-                    {
-                        continue;
-                    }
-                    let (compiled_lane, point_count, all_zero) =
-                        compiled.get_or_insert_with(|| {
-                            (
-                                CompiledAutomationLane::from_lane(lane),
-                                lane.points.len(),
-                                lane.points.values().all(|point| point.value == 0.0),
-                            )
-                        });
-                    by_target
-                        .entry(mapping.target)
-                        .or_default()
-                        .sources
-                        .push(MacroLaneSource {
-                            depth: mapping.depth,
-                            lane: compiled_lane.clone(),
-                            point_count: *point_count,
-                            all_zero: *all_zero,
-                        });
-                }
+                visited.clear();
+                visited.push((*track_id, *macro_index));
+                expand_macro_lane_to_leaves(
+                    project,
+                    *track_id,
+                    *macro_index,
+                    1.0,
+                    true,
+                    lane,
+                    &mut compiled,
+                    &mut visited,
+                    MAX_MACRO_CASCADE_DEPTH,
+                    &mut by_target,
+                );
             }
         }
         by_target
     }
 
-    /// 扫描工程里**全部 `Macro` 泳道**，收集映射到 `target` 的贡献。
+    /// 扫描工程里**全部 `Macro` 泳道**，收集映射到 `target` 的贡献（含 `Macro -> Macro` 级联）。
     fn for_target(project: &YebanProjectV1, target: &AutomationTarget) -> Self {
-        let mut sources = Vec::new();
-        let target_lane = project.automation_lane(target);
-        for track in project.tracks.values() {
-            for (lane_target, lane) in &track.automation_lanes {
-                let AutomationTarget::Macro {
-                    track_id,
-                    macro_index,
-                } = lane_target
-                else {
-                    continue;
-                };
-                if !lane.read_enabled || lane.points.is_empty() {
-                    continue;
-                }
-                let macro_track = some_or_continue!(project.tracks.get(track_id));
-                let macro_parameter = some_or_continue!(macro_track.macros.get(*macro_index));
-                for (mapping_index, mapping) in macro_parameter.mappings.iter().enumerate() {
-                    if mapping.target == *target
-                        && !matches!(mapping.target, AutomationTarget::Macro { .. })
-                        && mapping.depth != 0.0
-                        && !mapping_is_materialised(
-                            target_lane,
-                            *track_id,
-                            *macro_index,
-                            mapping_index,
-                        )
-                    {
-                        sources.push(MacroLaneSource {
-                            depth: mapping.depth,
-                            lane: CompiledAutomationLane::from_lane(lane),
-                            point_count: lane.points.len(),
-                            all_zero: lane.points.values().all(|point| point.value == 0.0),
-                        });
-                    }
-                }
-            }
-        }
-        Self { sources }
+        Self::index_for_project(project)
+            .remove(target)
+            .unwrap_or_default()
     }
 
     /// 这一目标上是否有宏级联（哪怕此刻所有点都是 0）。
@@ -1291,32 +1327,45 @@ pub fn unsupported_lane_reason(
     }
 }
 
-/// 一条 `Macro` 泳道是否**真的会落点**（任务单 `#297` 的唯一判定）。
-fn macro_lane_lands(
+/// 递归判定一条 `Macro` 节点的所有映射是否均落到可执行叶子目标（防环，上限 `MAX_MACRO_CASCADE_DEPTH`）。
+#[allow(clippy::too_many_arguments)]
+fn macro_lane_lands_recursive(
     project: &YebanProjectV1,
     track_id: EntityId,
     macro_index: usize,
     source_nodes: &[EntityId],
     rendered_edges: &[EntityId],
     rendered_nodes: &[EntityId],
+    visiting: &mut BTreeSet<AutomationTarget>,
+    depth_remaining: usize,
 ) -> bool {
     let track = some_or_return!(project.tracks.get(&track_id), false);
     let macro_parameter = some_or_return!(track.macros.get(macro_index), false);
     if macro_parameter.mappings.is_empty() {
         return false;
     }
-    let mut visiting = BTreeSet::new();
-    visiting.insert(AutomationTarget::Macro {
-        track_id,
-        macro_index,
-    });
     macro_parameter.mappings.iter().all(|mapping| {
         let target = mapping.target;
         if !visiting.insert(target) {
             return false;
         }
         let lands = match target {
-            AutomationTarget::Macro { .. } => false,
+            AutomationTarget::Macro {
+                track_id: dst_track,
+                macro_index: dst_macro,
+            } => {
+                depth_remaining > 0
+                    && macro_lane_lands_recursive(
+                        project,
+                        dst_track,
+                        dst_macro,
+                        source_nodes,
+                        rendered_edges,
+                        rendered_nodes,
+                        visiting,
+                        depth_remaining - 1,
+                    )
+            }
             _ => unsupported_lane_reason(
                 project,
                 &target,
@@ -1329,6 +1378,32 @@ fn macro_lane_lands(
         visiting.remove(&target);
         lands
     })
+}
+
+/// 一条 `Macro` 泳道是否**真的会落点**（任务单 `#297` 的唯一判定；支持 `Macro -> Macro` 防环级联）。
+fn macro_lane_lands(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    macro_index: usize,
+    source_nodes: &[EntityId],
+    rendered_edges: &[EntityId],
+    rendered_nodes: &[EntityId],
+) -> bool {
+    let mut visiting = BTreeSet::new();
+    visiting.insert(AutomationTarget::Macro {
+        track_id,
+        macro_index,
+    });
+    macro_lane_lands_recursive(
+        project,
+        track_id,
+        macro_index,
+        source_nodes,
+        rendered_edges,
+        rendered_nodes,
+        &mut visiting,
+        MAX_MACRO_CASCADE_DEPTH,
+    )
 }
 
 /// 一条音轨上的**设备参数**自动化（`AutomationTarget::DeviceParam`）。
@@ -1523,9 +1598,51 @@ impl DeviceParamAutomation {
     }
 }
 
-/// 工程里**被 `Macro` 泳道映射到的目标**（去重；`Macro` 目标本身除外）。
+fn collect_macro_mapped_leaves(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    macro_index: usize,
+    visited: &mut Vec<(EntityId, usize)>,
+    depth_remaining: usize,
+    targets: &mut BTreeSet<AutomationTarget>,
+) {
+    let Some(macro_track) = project.tracks.get(&track_id) else {
+        return;
+    };
+    let Some(macro_parameter) = macro_track.macros.get(macro_index) else {
+        return;
+    };
+    for mapping in &macro_parameter.mappings {
+        match mapping.target {
+            AutomationTarget::Macro {
+                track_id: dst_track,
+                macro_index: dst_macro,
+            } => {
+                if depth_remaining == 0 || visited.contains(&(dst_track, dst_macro)) {
+                    continue;
+                }
+                visited.push((dst_track, dst_macro));
+                collect_macro_mapped_leaves(
+                    project,
+                    dst_track,
+                    dst_macro,
+                    visited,
+                    depth_remaining - 1,
+                    targets,
+                );
+                visited.pop();
+            }
+            leaf => {
+                targets.insert(leaf);
+            }
+        }
+    }
+}
+
+/// 工程里**被 `Macro` 泳道映射到的目标**（去重；支持 `Macro -> Macro` 多跳展开，`Macro` 目标本身除外）。
 pub fn macro_mapped_targets(project: &YebanProjectV1) -> BTreeSet<AutomationTarget> {
     let mut targets = BTreeSet::new();
+    let mut visited: Vec<(EntityId, usize)> = Vec::with_capacity(MAX_MACRO_CASCADE_DEPTH + 1);
     for track in project.tracks.values() {
         for lane_target in track.automation_lanes.keys() {
             let AutomationTarget::Macro {
@@ -1535,13 +1652,16 @@ pub fn macro_mapped_targets(project: &YebanProjectV1) -> BTreeSet<AutomationTarg
             else {
                 continue;
             };
-            let macro_track = some_or_continue!(project.tracks.get(track_id));
-            let macro_parameter = some_or_continue!(macro_track.macros.get(*macro_index));
-            for mapping in &macro_parameter.mappings {
-                if !matches!(mapping.target, AutomationTarget::Macro { .. }) {
-                    targets.insert(mapping.target);
-                }
-            }
+            visited.clear();
+            visited.push((*track_id, *macro_index));
+            collect_macro_mapped_leaves(
+                project,
+                *track_id,
+                *macro_index,
+                &mut visited,
+                MAX_MACRO_CASCADE_DEPTH,
+                &mut targets,
+            );
         }
     }
     targets
@@ -1908,5 +2028,96 @@ impl CcProbe {
             table[usize::from(lane.controller)] = clamped as u8;
         }
         Some(table)
+    }
+}
+
+#[cfg(test)]
+mod macro_cascade_chain_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    use yeban_model::{
+        AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, EntityId, CurveType, MacroMapping, MacroParameter, SampleRate,
+        TrackKind, TrackV3, YebanProjectV1,
+    };
+
+    #[test]
+    fn macro_to_macro_cascade_and_cycle_guard() {
+        let mut project = YebanProjectV1::default();
+        project.audio_config.sample_rate = SampleRate::Hz48000;
+        let track_id = EntityId::new();
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "Lead".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+
+        let vol_target = AutomationTarget::TrackVolume { track_id };
+        let m0_target = AutomationTarget::Macro {
+            track_id,
+            macro_index: 0,
+        };
+        let m1_target = AutomationTarget::Macro {
+            track_id,
+            macro_index: 1,
+        };
+
+        // Macro 0 -> Macro 1 (depth 0.5) -> TrackVolume (depth -6.0 dB), plus cycle Macro 1 -> Macro 0
+        track.macros.push(MacroParameter {
+            name: "M0".to_owned(),
+            value: 0.0,
+            mappings: vec![MacroMapping {
+                target: m1_target,
+                depth: 0.5,
+            }],
+        });
+        track.macros.push(MacroParameter {
+            name: "M1".to_owned(),
+            value: 0.0,
+            mappings: vec![
+                MacroMapping {
+                    target: vol_target,
+                    depth: -6.0,
+                },
+                MacroMapping {
+                    target: m0_target,
+                    depth: 0.25,
+                },
+            ],
+        });
+
+        let pt_id = EntityId::new();
+        let mut points = BTreeMap::new();
+        points.insert(
+            pt_id,
+            AutomationPoint {
+                id: pt_id,
+                tick: 0,
+                value: 0.8,
+                curve: CurveType::Linear,
+            },
+        );
+        track.automation_lanes.insert(
+            m0_target,
+            AutomationLane {
+                target: m0_target,
+                domain: None,
+                points,
+                read_enabled: true,
+                write_mode: AutomationWriteMode::Off,
+            },
+        );
+        project.tracks.insert(track_id, track);
+
+        let mut index = MacroCascade::index_for_project(&project);
+        let cascade = index
+            .get_mut(&vol_target)
+            .expect("Macro 0 -> Macro 1 -> TrackVolume should cascade");
+        // Expected offset: 0.8 * (0.5 * -6.0) = -2.4 dB
+        let offset = cascade.offset_at(0);
+        assert!((offset - (-2.4)).abs() < 1e-5, "got {offset}");
+
+        let mapped = macro_mapped_targets(&project);
+        assert!(mapped.contains(&vol_target));
     }
 }

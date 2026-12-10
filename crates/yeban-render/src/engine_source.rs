@@ -95,7 +95,7 @@ impl ArmedSfzInput {
         self
     }
 
-    /// 自动探测磁盘上的大体积 WAV 采样并构造 DFD 预加载输入（小于阈值的仍由常规路径加载）。
+    /// 自动探测磁盘上的大体积 WAV / AIFF 采样并构造 DFD 预加载输入（小于阈值的仍由常规路径加载）。
     #[must_use]
     pub fn probe_disk_wav_dfd(
         sfz_dir: &Path,
@@ -104,7 +104,7 @@ impl ArmedSfzInput {
         let mut out = Vec::new();
         for rel in sample_rel_paths {
             let full = sfz_dir.join(rel);
-            if let Ok(Some(desc)) = yeban_engine::dfd::DfdSampleDesc::probe_wav(
+            if let Ok(Some(desc)) = yeban_engine::dfd::DfdSampleDesc::probe_audio(
                 &full,
                 yeban_engine::dfd::DEFAULT_DFD_PRELOAD_FRAMES,
             ) && desc.total_frames() > yeban_engine::dfd::DEFAULT_DFD_THRESHOLD_FRAMES
@@ -233,6 +233,22 @@ impl EngineTimbre {
                 })
                 .collect();
             provided.extend(input.dfd_samples);
+            // 自动接管：若 SFZ 引用了磁盘上的大体积 WAV/AIFF 且尚未由调用方显式提供，按阈值自动启用 DFD 预载。
+            if let Some(sfz_dir) = input.resolved_path.parent()
+                && let Ok(referenced) = instrument.referenced_sample_paths()
+            {
+                let mut seen: std::collections::BTreeSet<String> =
+                    provided.iter().map(|(name, _)| name.clone()).collect();
+                let mut auto_candidates: Vec<String> = Vec::new();
+                for rel in referenced {
+                    if !rel.is_empty() && seen.insert(rel.clone()) {
+                        auto_candidates.push(rel);
+                    }
+                }
+                if !auto_candidates.is_empty() {
+                    provided.extend(ArmedSfzInput::probe_disk_wav_dfd(sfz_dir, &auto_candidates));
+                }
+            }
             let plan = SfzPlan::prepare_with_samples(&instrument, &provided, engine_hz).map_err(
                 |error| {
                     EngineSourceError::new(format!(

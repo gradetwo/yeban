@@ -22,6 +22,10 @@ pub const MAX_INPUT_LATENCY_MS: f32 = 5_000.0;
 /// ⭐ T-FIX-2005100：音频设置面板提供的缓冲档位（帧）。与走带栏循环值
 pub const AUDIO_BUFFER_SIZE_OPTIONS: &[u32] = &[64, 128, 256, 512, 1024, 2048];
 
+/// 音频设置面板提供的多核并行工作线程档位（`None` = 自动，`Some(0)` = 单线程串行）。
+pub const AUDIO_PARALLEL_WORKER_OPTIONS: &[Option<u32>] =
+    &[None, Some(0), Some(1), Some(2), Some(4), Some(8)];
+
 /// 同一进程内的临时文件序号；跨进程的部分由 pid + 毫秒补齐。
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -370,6 +374,8 @@ pub struct Settings {
     pub audio_buffer_size: Option<u32>,
     /// ⭐ T-FIX-2005424：用户在「设置 → 音频」里选定的**设备采样率覆盖**
     pub audio_sample_rate: Option<u32>,
+    /// 音频实时引擎多核并行工作线程覆盖（`None` = 自动，`Some(0)` = 单线程串行）。
+    pub audio_parallel_workers: Option<u32>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -712,6 +718,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         input_latency_ms: parse_input_latency_ms(&value),
         audio_buffer_size: parse_audio_buffer_size(&value),
         audio_sample_rate: parse_audio_sample_rate(&value),
+        audio_parallel_workers: parse_audio_parallel_workers(&value),
     }
 }
 
@@ -745,6 +752,13 @@ fn parse_audio_sample_rate(root: &serde_json::Value) -> Option<u32> {
         .iter()
         .any(|rate| rate.hz() == value)
         .then_some(value)
+}
+
+/// 解析音频多核并行工作线程覆盖（`0..=64`；`None` = 自动）。
+fn parse_audio_parallel_workers(root: &serde_json::Value) -> Option<u32> {
+    let value = root.get("audio_parallel_workers")?.as_u64()?;
+    let value = u32::try_from(value).ok()?;
+    (value <= 64).then_some(value)
 }
 
 /// ⭐ T-FIX-2005100：本次开设备腿的生效缓冲帧数（纯函数）。已存档位优先
@@ -1656,6 +1670,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if let Some(rate) = settings.audio_sample_rate {
         object.insert("audio_sample_rate".to_owned(), serde_json::json!(rate));
     }
+    if let Some(workers) = settings.audio_parallel_workers {
+        object.insert(
+            "audio_parallel_workers".to_owned(),
+            serde_json::json!(workers),
+        );
+    }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings
             .plugin_status
@@ -1774,6 +1794,13 @@ pub fn save_audio_sample_rate(rate: Option<u32>) {
     }
 }
 
+/// 保存音频多核并行工作线程档位；`None` = 自动。
+pub fn save_audio_parallel_workers(workers: Option<u32>) {
+    if let Err(error) = update(|settings| settings.audio_parallel_workers = workers) {
+        record_save_failure(SaveFailureSubject::AudioDevices, &error);
+    }
+}
+
 /// 存下编曲视图跟随模式（T-FIX-157）：`true` = Scroll in Play（播放头钉中央），
 pub fn save_scroll_in_play(enabled: bool) {
     if let Err(error) = update(|settings| settings.scroll_in_play = enabled) {
@@ -1888,6 +1915,13 @@ pub fn save_audio_buffer_size_async(frames: Option<u32>) {
 pub fn save_audio_sample_rate_async(rate: Option<u32>) {
     enqueue_settings_save(SaveFailureSubject::AudioDevices, move |settings| {
         settings.audio_sample_rate = rate;
+    });
+}
+
+/// 异步后台串行落盘音频多核并行工作线程档位（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_audio_parallel_workers_async(workers: Option<u32>) {
+    enqueue_settings_save(SaveFailureSubject::AudioDevices, move |settings| {
+        settings.audio_parallel_workers = workers;
     });
 }
 

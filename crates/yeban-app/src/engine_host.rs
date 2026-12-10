@@ -992,20 +992,18 @@ impl RealtimeAutomationPlan {
     }
 }
 
-/// 一条 `Macro` 泳道的值是否在实时路径里落地（T-FIX-2012325）。
-fn macro_lane_lands_in_realtime(
+/// 递归判定 `Macro` 映射链是否在实时路径里至少落到一个可执行目标（防环，上限 8 层）。
+fn macro_node_lands_in_realtime(
     project: &YebanProjectV1,
-    lane: &AutomationLane,
     track_id: EntityId,
     macro_index: usize,
+    visited: &mut Vec<(EntityId, usize)>,
+    depth_remaining: usize,
 ) -> bool {
-    if lane.points.is_empty() {
-        return false;
-    }
     let macro_track = some_or_return!(project.tracks.get(&track_id), false);
     let macro_parameter = some_or_return!(macro_track.macros.get(macro_index), false);
     macro_parameter.mappings.iter().any(|mapping| {
-        if mapping.depth == 0.0 {
+        if !mapping.depth.is_finite() || mapping.depth == 0.0 {
             return false;
         }
         match mapping.target {
@@ -1017,9 +1015,40 @@ fn macro_lane_lands_in_realtime(
                 param_index,
             } => device_param_lands_in_realtime(project, track_id, slot_index, param_index),
             AutomationTarget::MidiCc { .. } => true,
-            AutomationTarget::Macro { .. } => false,
+            AutomationTarget::Macro {
+                track_id: dst_track,
+                macro_index: dst_macro,
+            } => {
+                if depth_remaining == 0 || visited.contains(&(dst_track, dst_macro)) {
+                    return false;
+                }
+                visited.push((dst_track, dst_macro));
+                let lands = macro_node_lands_in_realtime(
+                    project,
+                    dst_track,
+                    dst_macro,
+                    visited,
+                    depth_remaining - 1,
+                );
+                visited.pop();
+                lands
+            }
         }
     })
+}
+
+/// 一条 `Macro` 泳道的值是否在实时路径里落地（T-FIX-2012325；支持 `Macro -> Macro` 级联）。
+fn macro_lane_lands_in_realtime(
+    project: &YebanProjectV1,
+    lane: &AutomationLane,
+    track_id: EntityId,
+    macro_index: usize,
+) -> bool {
+    if lane.points.is_empty() {
+        return false;
+    }
+    let mut visited = vec![(track_id, macro_index)];
+    macro_node_lands_in_realtime(project, track_id, macro_index, &mut visited, 8)
 }
 
 /// 单条自动化泳道是否计入未落地读数（T-FIX-529：`unapplied_automation_lanes` 的逐条谓词）。

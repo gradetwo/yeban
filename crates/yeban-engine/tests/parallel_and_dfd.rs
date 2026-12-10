@@ -506,3 +506,228 @@ fn audio_clip_loop_with_stretch_transform_is_not_dropped() {
         sched.len()
     );
 }
+
+fn write_aiff_pcm16be(path: &std::path::Path, sample_rate: u32, samples: &[i16]) {
+    let num_channels: u16 = 1;
+    let num_frames: u32 = samples.len() as u32;
+    let sample_size: u16 = 16;
+    // IEEE 80-bit extended for 48000 Hz: exp = 16383 + 15 = 16398 = 0x400E, mant = 48000 << 48 = 0xBB80_0000_0000_0000
+    assert_eq!(sample_rate, 48_000);
+    let sr80: [u8; 10] = [0x40, 0x0E, 0xBB, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+
+    let comm_size: u32 = 18;
+    let ssnd_audio_bytes: u32 = (samples.len() * 2) as u32;
+    let ssnd_size: u32 = 8 + ssnd_audio_bytes;
+    let form_size: u32 = 4 + (8 + comm_size) + (8 + ssnd_size);
+
+    let mut bytes = Vec::with_capacity((8 + form_size) as usize);
+    bytes.extend_from_slice(b"FORM");
+    bytes.extend_from_slice(&form_size.to_be_bytes());
+    bytes.extend_from_slice(b"AIFF");
+    // COMM
+    bytes.extend_from_slice(b"COMM");
+    bytes.extend_from_slice(&comm_size.to_be_bytes());
+    bytes.extend_from_slice(&num_channels.to_be_bytes());
+    bytes.extend_from_slice(&num_frames.to_be_bytes());
+    bytes.extend_from_slice(&sample_size.to_be_bytes());
+    bytes.extend_from_slice(&sr80);
+    // SSND
+    bytes.extend_from_slice(b"SSND");
+    bytes.extend_from_slice(&ssnd_size.to_be_bytes());
+    bytes.extend_from_slice(&0u32.to_be_bytes()); // offset
+    bytes.extend_from_slice(&0u32.to_be_bytes()); // blockSize
+    for &s in samples {
+        bytes.extend_from_slice(&s.to_be_bytes());
+    }
+    std::fs::write(path, bytes).expect("write test AIFF");
+}
+
+#[test]
+fn dfd_probe_audio_decodes_aiff_big_endian_accurately() {
+    let dir = std::env::temp_dir().join(format!(
+        "yeban_dfd_aiff_test_{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let aiff_path = dir.join("tone_48k.aiff");
+
+    let total_frames = 2048usize;
+    let mut pcm = Vec::with_capacity(total_frames);
+    for i in 0..total_frames {
+        let phase = (i as f32) * 0.05;
+        pcm.push((libm::sinf(phase) * 20_000.0) as i16);
+    }
+    write_aiff_pcm16be(&aiff_path, 48_000, &pcm);
+
+    let desc = DfdSampleDesc::probe_audio(&aiff_path, 512)
+        .expect("probe_audio io")
+        .expect("probe_audio should recognize AIFF");
+    assert_eq!(desc.channels(), 1);
+    assert_eq!(desc.sample_rate(), 48_000);
+    assert_eq!(desc.total_frames(), total_frames);
+    assert_eq!(desc.preload_frames(), 512);
+    assert_eq!(desc.format().label(), "pcm16be");
+
+    let head = desc.read_preload_head().expect("read preload head");
+    assert_eq!(head.len(), 512);
+    for i in 0..512 {
+        let expected = f32::from(pcm[i]) / 32768.0;
+        assert!((head[i] - expected).abs() < 1e-6, "head mismatch at {i}");
+    }
+
+    let mut file = std::fs::File::open(&aiff_path).expect("open aiff");
+    let mut tail = vec![0.0f32; 256];
+    let mut raw = Vec::new();
+    let got = desc
+        .read_frames_from_file(&mut file, 1024, &mut tail, &mut raw)
+        .expect("read tail frames");
+    assert_eq!(got, 256);
+    for i in 0..256 {
+        let expected = f32::from(pcm[1024 + i]) / 32768.0;
+        assert!((tail[i] - expected).abs() < 1e-6, "tail mismatch at {i}");
+    }
+
+    let _ = std::fs::remove_file(&aiff_path);
+    let _ = std::fs::remove_dir(&dir);
+}
+
+#[test]
+fn parallel_bus_wave_is_bit_identical_to_serial() {
+    let master_id = EntityId::new();
+    let mut project = YebanProjectV1 {
+        master_bus_track_id: master_id,
+        ..YebanProjectV1::default()
+    };
+    project.audio_config.sample_rate = SampleRate::Hz48000;
+    project.tracks.clear();
+    project.clip_pool.clear();
+
+    let mut nodes = vec![master_id];
+    let mut edges = BTreeMap::new();
+    project.tracks.insert(
+        master_id,
+        TrackV3 {
+            id: master_id,
+            name: "Master".to_owned(),
+            kind: TrackKind::Master,
+            ..TrackV3::default()
+        },
+    );
+
+    for b in 0..2 {
+        let bus_id = EntityId::new();
+        project.tracks.insert(
+            bus_id,
+            TrackV3 {
+                id: bus_id,
+                name: format!("Bus {b}"),
+                kind: TrackKind::AuxReturn,
+                volume_db: if b == 0 { -3.0 } else { -6.0 },
+                pan: if b == 0 { -0.4 } else { 0.4 },
+                ..TrackV3::default()
+            },
+        );
+        nodes.push(bus_id);
+        let b2m = EntityId::new();
+        edges.insert(
+            b2m,
+            RoutingEdge {
+                id: b2m,
+                source_node: bus_id,
+                destination_node: master_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: Some(0.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        let note_id = EntityId::new();
+        let mut notes = BTreeMap::new();
+        let mut note = MidiNote::new(note_id, 0, 60 + (b as u8) * 7, 480);
+        note.velocity = 100;
+        notes.insert(note_id, note);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: format!("Clip {b}"),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut clips = BTreeMap::new();
+        clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 960,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: format!("Src {b}"),
+                kind: TrackKind::Midi,
+                volume_db: -2.0,
+                clips,
+                ..TrackV3::default()
+            },
+        );
+        nodes.push(track_id);
+        let t2b = EntityId::new();
+        edges.insert(
+            t2b,
+            RoutingEdge {
+                id: t2b,
+                source_node: track_id,
+                destination_node: bus_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: Some(0.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+    }
+    project.routing_graph = RoutingGraph {
+        nodes,
+        edges,
+        ..RoutingGraph::default()
+    };
+
+    let snap = EngineSnapshot::from_project(&project, 1).expect("snapshot");
+    assert!(
+        snap.routing().parallel_waves().iter().any(|w| w.len() >= 2),
+        "expected at least one bus wave with >= 2 buses"
+    );
+
+    let (serial, _) = render_project_with_workers(&project, 0, 8);
+    let (parallel, par_stats) = render_project_with_workers(&project, 2, 8);
+    assert!(
+        par_stats.waves_dispatched > 0,
+        "expected parallel bus waves to dispatch"
+    );
+    assert!(
+        serial.iter().any(|&v| v.abs() > 1e-5),
+        "expected audible bus signal"
+    );
+    assert_eq!(serial.len(), parallel.len());
+    for i in 0..serial.len() {
+        assert_eq!(
+            serial[i].to_bits(),
+            parallel[i].to_bits(),
+            "bus wave bit mismatch at sample {i}"
+        );
+    }
+}
