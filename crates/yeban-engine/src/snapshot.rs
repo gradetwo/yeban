@@ -375,9 +375,23 @@ pub struct LaneGroupParams {
 
 impl LaneGroupParams {
     /// 从模型的一组逐件链投影（**构造期**；`sample_rate` / `bpm` 的用途与
+    ///
+    /// 不含真实 IR 解析；需要真实 IR 时用 [`Self::from_chain_with_ir`]。
     #[must_use]
     pub fn from_chain(chain: &LaneChainDef, sample_rate: u32, bpm: f64) -> Self {
-        let insert = InsertParams::from_devices(&chain.devices, sample_rate, bpm);
+        Self::from_chain_with_ir(chain, sample_rate, bpm, &|_| None)
+    }
+
+    /// 同 [`Self::from_chain`]，但带真实 IR 解析（实时侧 P1 真实 IR）。
+    #[must_use]
+    pub fn from_chain_with_ir(
+        chain: &LaneChainDef,
+        sample_rate: u32,
+        bpm: f64,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Self {
+        let insert =
+            InsertParams::from_devices_with_ir(&chain.devices, sample_rate, bpm, ir_resolver);
         let key_armed = insert
             .strip()
             .iter()
@@ -648,8 +662,23 @@ pub struct EngineSnapshot {
 
 impl EngineSnapshot {
     /// 从工程投影出一个快照 [ROAD-M2-002]。
+    ///
+    /// 不含真实 IR 解析；需要真实 IR 时用 [`Self::from_project_with_ir`]。
     pub fn from_project(project: &YebanProjectV1, revision: u64) -> Result<Self, SnapshotError> {
-        Self::from_project_with_limiter(project, revision, false)
+        Self::from_project_with_ir(project, revision, &|_| None)
+    }
+
+    /// ⭐ **带真实 IR 解析**的快照投影（实时侧 P1 真实 IR）。
+    ///
+    /// `ir_resolver` 按卷积设备的 `ir_asset` 哈希返回 WAV/AIFF 字节（与离线渲染
+    /// `yeban_mcp` 的 IR 解析同口径）：解析成功时烘焙真实 IR 覆盖参数化合成 IR，
+    /// 解析失败时**回退**到合成 IR。这样实时播放与离线渲染听到同一条卷积尾巴。
+    pub fn from_project_with_ir(
+        project: &YebanProjectV1,
+        revision: u64,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Result<Self, SnapshotError> {
+        Self::from_project_with_limiter_and_ir(project, revision, false, ir_resolver)
     }
 
     /// 同 [`from_project`](Self::from_project)，但可显式打开/关闭**母线限制器**。
@@ -657,6 +686,16 @@ impl EngineSnapshot {
         project: &YebanProjectV1,
         revision: u64,
         limiter_enabled: bool,
+    ) -> Result<Self, SnapshotError> {
+        Self::from_project_with_limiter_and_ir(project, revision, limiter_enabled, &|_| None)
+    }
+
+    /// 同 [`Self::from_project_with_limiter`]，但带真实 IR 解析（P1 实时侧）。
+    pub fn from_project_with_limiter_and_ir(
+        project: &YebanProjectV1,
+        revision: u64,
+        limiter_enabled: bool,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<Self, SnapshotError> {
         let mut latencies = LatencyTable::from_project(project);
         if limiter_enabled {
@@ -670,7 +709,12 @@ impl EngineSnapshot {
                 latencies.set(*id, 0);
             }
         }
-        let snapshot = Self::from_project_with_latencies(project, revision, &latencies)?;
+        let snapshot = Self::from_project_with_latencies_and_ir(
+            project,
+            revision,
+            &latencies,
+            ir_resolver,
+        )?;
         Ok(snapshot.with_limiter_enabled(limiter_enabled))
     }
 
@@ -680,7 +724,23 @@ impl EngineSnapshot {
         revision: u64,
         latencies: &LatencyTable,
     ) -> Result<Self, SnapshotError> {
-        Self::from_project_with_latencies_and_tempo(project, revision, latencies, &project.tempo())
+        Self::from_project_with_latencies_and_ir(project, revision, latencies, &|_| None)
+    }
+
+    /// 同 [`Self::from_project_with_latencies`]，但带真实 IR 解析（P1 实时侧）。
+    pub fn from_project_with_latencies_and_ir(
+        project: &YebanProjectV1,
+        revision: u64,
+        latencies: &LatencyTable,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Result<Self, SnapshotError> {
+        Self::from_project_with_latencies_and_tempo_and_ir(
+            project,
+            revision,
+            latencies,
+            &project.tempo(),
+            ir_resolver,
+        )
     }
 
     /// **显式速度图**入口：同 [`from_project`](Self::from_project)，但音符/音频摆放的
@@ -689,19 +749,21 @@ impl EngineSnapshot {
         revision: u64,
         tempo: &TempoMap,
     ) -> Result<Self, SnapshotError> {
-        Self::from_project_with_latencies_and_tempo(
+        Self::from_project_with_latencies_and_tempo_and_ir(
             project,
             revision,
             &LatencyTable::from_project(project),
             tempo,
+            &|_| None,
         )
     }
 
-    fn from_project_with_latencies_and_tempo(
+    fn from_project_with_latencies_and_tempo_and_ir(
         project: &YebanProjectV1,
         revision: u64,
         latencies: &LatencyTable,
         tempo: &TempoMap,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<Self, SnapshotError> {
         let master = project.master_bus_track_id;
         if master.is_nil() || !project.routing_graph.nodes.contains(&master) {
@@ -719,7 +781,12 @@ impl EngineSnapshot {
         for (id, track) in &project.tracks {
             tracks.insert(*id, TrackParams::from_track(track, latencies.get(id)));
             tones.insert(*id, ToneParams::from_devices(&track.devices));
-            let insert = InsertParams::from_devices(&track.devices, sample_rate, project.bpm);
+            let insert = InsertParams::from_devices_with_ir(
+                &track.devices,
+                sample_rate,
+                project.bpm,
+                ir_resolver,
+            );
             if !insert.is_empty() {
                 inserts.insert(*id, insert);
             }
@@ -732,7 +799,14 @@ impl EngineSnapshot {
                     track
                         .lane_chains
                         .iter()
-                        .map(|chain| LaneGroupParams::from_chain(chain, sample_rate, project.bpm))
+                        .map(|chain| {
+                            LaneGroupParams::from_chain_with_ir(
+                                chain,
+                                sample_rate,
+                                project.bpm,
+                                ir_resolver,
+                            )
+                        })
                         .collect(),
                 );
             }

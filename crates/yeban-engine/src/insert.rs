@@ -74,9 +74,33 @@ impl InsertParams {
         }
     }
     /// 从模型层的设备链投影（**构造期**；见模块文档 §4、§8 与 §9 的规则表）。
+    ///
+    /// 不含真实 IR 解析：卷积设备走参数化合成 IR。需要真实 IR 时用
+    /// [`Self::from_devices_with_ir`]。
     #[must_use]
     pub fn from_devices(devices: &[DeviceDefinition], sample_rate: u32, bpm: f64) -> Self {
-        let p = projection::InsertProjection::from_devices(devices, sample_rate, bpm);
+        Self::from_devices_with_ir(devices, sample_rate, bpm, &|_| None)
+    }
+
+    /// 带真实 IR 解析的投影（**构造期**；实时侧 P1 真实 IR）。
+    ///
+    /// `ir_resolver` 按卷积设备的 `ir_asset` 哈希返回 WAV/AIFF 字节；解析成功时
+    /// 烘焙真实 IR 覆盖参数化合成 IR，解析失败（返回 `None` 或解码失败）时
+    /// **回退**到合成 IR，保证工程仍可播放。与离线渲染
+    /// `yeban_render::InsertChain::from_devices_with_ir` 同一口径。
+    #[must_use]
+    pub fn from_devices_with_ir(
+        devices: &[DeviceDefinition],
+        sample_rate: u32,
+        bpm: f64,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Self {
+        let p = projection::InsertProjection::from_devices_with_ir(
+            devices,
+            sample_rate,
+            bpm,
+            ir_resolver,
+        );
         Self {
             strip: p.strip,
             saturation: p.saturation,

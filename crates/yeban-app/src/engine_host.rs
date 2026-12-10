@@ -2053,6 +2053,27 @@ impl EngineHost {
         self.audio_asset_source.is_some()
     }
 
+    /// ⭐ **带真实 IR 解析的实时快照投影**（P1 实时侧）。
+    ///
+    /// 卷积设备的 `ir_asset` 哈希经会话资产池解析成 WAV/AIFF 字节后烘焙成真实 IR，
+    /// 与离线渲染同口径。资产池未接上或哈希无效时回退到合成 IR（不影响播放）。
+    ///
+    /// `source` 单独作为参数而非 `&self`，是为了让已可变借用 `runtime` / `audition_branch`
+    /// 的调用点也能用（字段名级借用，不与整体借用冲突）。
+    fn project_snapshot_with_ir(
+        project: &YebanProjectV1,
+        revision: u64,
+        source: Option<&AudioAssetSource>,
+    ) -> Result<EngineSnapshot, EngineHostError> {
+        let ir_resolver = |hash: &str| {
+            let asset = AssetHash::parse(hash).ok()?;
+            let source = source?;
+            source(&asset)
+        };
+        EngineSnapshot::from_project_with_ir(project, revision, &ir_resolver)
+            .map_err(EngineHostError::Snapshot)
+    }
+
     /// ⭐ **最近一次注入的读数**（任务单 `#136` 的判据入口）。
     #[must_use]
     pub const fn audio_clip_report(&self) -> &AudioClipReport {
@@ -2325,7 +2346,8 @@ impl EngineHost {
         self.sfz_arm_failures.clear();
         let generation = self.generation.saturating_add(1);
         let revision = self.snapshot_revision.saturating_add(1);
-        let snapshot = EngineSnapshot::from_project(project, revision)?;
+        let snapshot =
+            Self::project_snapshot_with_ir(project, revision, self.audio_asset_source.as_ref())?;
         let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
         let (snapshot, clap_live) =
@@ -2584,7 +2606,8 @@ impl EngineHost {
         );
         let _ = self.drain_arm_outcomes();
         let revision = self.snapshot_revision.saturating_add(1);
-        let snapshot = EngineSnapshot::from_project(project, revision)?;
+        let snapshot =
+            Self::project_snapshot_with_ir(project, revision, self.audio_asset_source.as_ref())?;
         if self.arm_precheck(&snapshot, project)? {
             self.deferred_mark = Some(mark);
             return Ok(PublishOutcome::Deferred);
@@ -3024,20 +3047,33 @@ impl EngineHost {
         main: &YebanProjectV1,
         proposal: &YebanProjectV1,
     ) -> AuditionOutcome {
+        // 先构造 IR resolver（只借用 audio_asset_source 字段；P1 实时侧真实 IR）。
+        // 绑定到局部变量，避免闭包捕获整个 self 而与 runtime / audition_branch 的可变借用冲突。
+        let asset_source = self.audio_asset_source.as_ref();
+        let ir_resolver = |hash: &str| {
+            let asset = AssetHash::parse(hash).ok()?;
+            let source = asset_source?;
+            source(&asset)
+        };
         let runtime = some_or_return!(self.runtime.as_deref_mut(), AuditionOutcome::Unavailable);
         if audition::is_running(runtime) {
             audition::stop(runtime);
             return AuditionOutcome::Stopped;
         }
         if self.audition_branch.is_none() {
-            let (branch, retire) = match audition::project_branch(main, proposal) {
+            let (branch, retire) = match audition::project_branch(main, proposal, Some(&ir_resolver))
+            {
                 Ok(pair) => pair,
                 Err(reason) => return AuditionOutcome::ProjectionError(reason),
             };
             runtime.attach_audition_branch(&branch.proposal_slot, retire);
             self.audition_branch = Some(branch);
         } else if let Some(branch) = self.audition_branch.as_mut() {
-            let proposal_snapshot = match EngineSnapshot::from_project(proposal, 2) {
+            let proposal_snapshot = match EngineSnapshot::from_project_with_ir(
+                proposal,
+                2,
+                &ir_resolver,
+            ) {
                 Ok(snapshot) => std::sync::Arc::new(snapshot),
                 Err(error) => {
                     return AuditionOutcome::ProjectionError(format!("提案投影失败: {error}"));
@@ -3955,7 +3991,11 @@ impl EngineHost {
         });
 
         let _ = self.drain_arm_outcomes();
-        let snapshot = match EngineSnapshot::from_project(&filtered, 2) {
+        let snapshot = match Self::project_snapshot_with_ir(
+            &filtered,
+            2,
+            self.audio_asset_source.as_ref(),
+        ) {
             Ok(snapshot) => snapshot,
             Err(_) => return ClipLaunchDisposition::ProjectionError,
         };

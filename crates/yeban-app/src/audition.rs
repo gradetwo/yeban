@@ -105,15 +105,22 @@ pub struct AuditionBranch {
 }
 
 /// ⭐ **把两份工程投影成（未挂载的）试听分支**（⭐ 纯构造，⛔ 不碰设备、⛔ 不起线程）。
+///
+/// `ir_resolver` 为 `Some` 时两分支都烘焙真实 IR（P1 实时侧），保证 A/B 同口径；
+/// 为 `None` 时走参数化合成 IR。
 pub fn project_branch(
     main: &YebanProjectV1,
     proposal: &YebanProjectV1,
+    ir_resolver: Option<&dyn Fn(&str) -> Option<Vec<u8>>>,
 ) -> Result<(AuditionBranch, yeban_engine::snapshot::RetireProducer), String> {
+    let no_ir: &dyn Fn(&str) -> Option<Vec<u8>> = &|_| None;
+    let resolver = ir_resolver.unwrap_or(no_ir);
     let main_snapshot = std::sync::Arc::new(
-        EngineSnapshot::from_project(main, 1).map_err(|error| format!("主线投影失败: {error}"))?,
+        EngineSnapshot::from_project_with_ir(main, 1, resolver)
+            .map_err(|error| format!("主线投影失败: {error}"))?,
     );
     let proposal_snapshot = std::sync::Arc::new(
-        EngineSnapshot::from_project(proposal, 2)
+        EngineSnapshot::from_project_with_ir(proposal, 2, resolver)
             .map_err(|error| format!("提案投影失败: {error}"))?,
     );
     let main_slot = SnapshotSlot::new((*main_snapshot).clone());
