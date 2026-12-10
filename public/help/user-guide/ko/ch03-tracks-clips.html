@@ -52,10 +52,10 @@
 <p>데스크톱 화면에서는 잘못되었거나 빠진 값이 항상 브랜드 분기의 짙은 청회색 <code>#2C3A63</code>(<code>Tokens.line-strong</code>의 brand 분기)으로 떨어집니다. 기본 yeban 테마의 line-strong은 <code>#3B3E42</code>/<code>#525963</code>이며 이와 다릅니다. TUI는 같은 해석기를 쓰지만 값이 없거나 잘못되면 6색 슬롯 팔레트로 떨어지고 <code>#2C3A63</code>으로 돌아가지 않습니다.</p>
 <p>색을 바꾸려면 MCP의 <code>setTrackColor</code>를 쓰거나(<code>null</code>은 지우며 <code>#2C3A63</code>으로 돌아감), <code>project.json</code>에서 해당 트랙의 <code>TrackV3.color</code>를 직접 고칩니다.</p>
 <h3>트랙 묶음과 접기</h3>
-<p>각 트랙에는 표시용 부모 트랙(<code>folder_id</code>)이 있습니다. 이를 다른 트랙으로 지정하면 해당 트랙은 그 트랙 아래에 접힙니다. 부모-자식 관계는 인터페이스의 트리 접기를 위해서만 존재하며, 오디오 신호는 전혀 바뀌지 않습니다. 음소거, 솔로, 볼륨, 라우팅, 클립은 모두 부모-자식 관계의 영향을 받지 않습니다(<code>crates/yeban-model/src/project.rs:1616</code>).</p>
+<p>각 트랙에는 표시용 부모 트랙(<code>folder_id</code>)이 있습니다. 이를 다른 트랙으로 지정하면 해당 트랙은 그 트랙 아래에 접힙니다. 부모-자식 관계는 인터페이스의 트리 접기를 위해서만 존재하며, 오디오 신호는 전혀 바뀌지 않습니다. 음소거, 솔로, 볼륨, 라우팅, 클립은 모두 부모-자식 관계의 영향을 받지 않습니다(<code>crates/yeban-model/src/project.rs:1616</code>). 다만 &quot;영향을 받지 않습니다&quot;는 부모-자식 관계 자체에 대한 말입니다. 트랙 헤더의 폴더 단위 <strong>M</strong>/<strong>S</strong> 버튼은 다른 것으로, 누르면 목표 값을 폴더 자신과 모든 하위 트랙에 같은 실행 취소 배치로 기록하므로 부모의 M이 켜지면 그룹 전체가 음소거됩니다(<code>crates/yeban-app/src/host/tracks_mixer.rs:1374</code>).</p>
 <p>표시용 부모 트랙은 트랙의 <code>folder_id</code> 필드에 있습니다(<code>project.rs:1616</code>). <code>None</code>은 어떤 폴더에도 접혀 있지 않다는 뜻, 즉 루트 트랙이라는 뜻입니다. 부모를 설정하거나 지우려면 모델 연산 <code>SetTrackFolder</code>를 사용합니다(<code>crates/yeban-model/src/ops.rs:4193</code>). 이는 <code>folder_id</code> 필드만 쓰고 오디오 의미를 가진 필드에는 일절 손대지 않습니다(<code>ops.rs:4193</code>). 각 트랙의 부모는 최대 하나이므로, 부모-자식 관계는 항상 숲을 이룹니다.</p>
 <p>잘못된 부모는 큰 소리로 거부되며 조용히 저장되지 않습니다. 존재하지 않는 부모는 <code>TrackNotFound</code>를 보고하고, 부모가 자기 자신인 경우는 <code>FolderCycle</code>을 보고하며, 부모 체인을 따라 올라가 자기 자신으로 돌아오는 경우(간접 사이클)에도 같은 <code>FolderCycle</code>을 보고합니다(<code>ops.rs:2195</code> 전제 조건, <code>project.rs:2503-2506</code> 매달린 참조 검사, <code>:2666</code> 사이클 검사).</p>
-<p>현재 버전에는 부모를 설정하는 인터페이스 진입점이 있습니다. 트랙 오른쪽 클릭 메뉴에 묶음 작업(<code>folder-create</code>, <code>folder-move-in</code>, <code>folder-move-out</code>)이 있고, 트랙 헤더에는 접기 전환 버튼(<code>track-&lt;idx&gt;-folder-toggle</code>)이 있어 그룹을 접거나 펼칠 수 있습니다. 이 절에서는 이미 착지한 모델 동작과 인터페이스 진입점을 함께 적습니다.</p>
+<p>현재 버전에는 부모를 설정하는 인터페이스 진입점이 있습니다. 트랙 오른쪽 클릭 메뉴에 묶음 작업(<code>folder-create</code>, <code>folder-move-in</code>, <code>folder-move-out</code>)이 있고, 트랙 헤더에는 접기 전환 버튼(<code>track-&lt;idx&gt;-folder-toggle</code>)이 있어 그룹을 접거나 펼칠 수 있습니다. 접힘 상태는 <code>folder_collapsed</code>(<code>project.rs:1619</code>)에 기록되어 프로젝트와 함께 저장되며, 키가 없으면 펼침으로 읽습니다. 이 절에서는 이미 착지한 모델 동작과 인터페이스 진입점을 함께 적습니다.</p>
 <h2>클립 만들기, 이동, 복사, 분할</h2>
 <p>색 변경은 MCP로만 가능합니다. 색은 <code>yeban_edit_notes</code>의 <code>ops[]</code> 안에 있는 <code>setTrackColor</code> 형태로 기록됩니다(<code>crates/yeban-mcp/src/domain/notes.rs:1082</code>). <code>color</code>는 필수이며 <code>null</code>은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 &#x27;색 변경&#x27; 버튼이 없습니다.</p>
 <p>트랙 헤더에는 유형 색 띠도 <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> 배지도 표시되지 않습니다. 트랙 유형은 트랙 내용과 새 트랙 메뉴 항목으로 구분합니다. 별도 아이콘 글리프는 없습니다.</p>
@@ -271,9 +271,9 @@ SFZ 경로 칸은 경로를 넣고 SET로 묶거나 CLR로 풉니다. 메뉴 입
 <p>트랙이 고정된 동안 모델은 <strong>내용 변경</strong>을 거부합니다. 노트 추가·삭제·이동·
 벨로시티 변경, 클립 생성·이동·자르기·분할·병합·삭제, 트랙에 닿는 라우팅
 엣지, 트랙 자체 삭제가 여기에 해당합니다. 믹서의 <strong>뮤트와 솔로</strong>, 그리고
-고정/해제는 계속 허용됩니다. 거부 시 잠금 이름과 &quot;먼저 해제하라&quot;는 안내가
+고정/해제는 계속 허용됩니다. 반대로 읽으면 더 분명합니다. 고정이 잠그는 것은 내용 변경과 장치 파라미터·매크로·MIDI CC 세 가지 자동화 대상이며, 트랙의 볼륨·패닝·센드 게인·뮤트·솔로는 계속 조정할 수 있습니다(<code>crates/yeban-model/src/ops.rs:2689-2697</code>). 고정된 트랙의 페이더가 믹서에서 회색으로 바뀌지 않는 이유가 이것입니다. 거부 시 잠금 이름과 &quot;먼저 해제하라&quot;는 안내가
 표시됩니다.</p>
-<p>GUI에는 고정/해제 진입점이 있습니다. 메뉴 「현재 트랙 고정/해제」와 전송 바의 FRZ 버튼
+<p>GUI에는 고정/해제 진입점이 있습니다. 메뉴 「현재 트랙 고정 / 해제」와 전송 바의 FRZ 버튼
 (<code>workspace-freeze-track-button</code>)으로, 둘 다 현재 선택된 트랙의 고정 상태를
 전환합니다. <code>frozen:true</code>를 포함한 프로젝트도 정상적으로 열리며 화면에서도
 해제할 수 있습니다. MCP 도구 <code>yeban_unfreeze_track</code>와

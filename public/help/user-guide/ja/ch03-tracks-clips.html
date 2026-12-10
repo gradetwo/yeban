@@ -46,10 +46,10 @@
 <p>デスクトップ画面では、不正または省略された値はブランド分岐の濃い青灰色 <code>#2C3A63</code>（<code>Tokens.line-strong</code> の brand 分岐）に必ず戻ります。既定の yeban テーマの line-strong は <code>#3B3E42</code>/<code>#525963</code> で、これとは別の色です。TUI は同じ解析器を使いますが、欠落・不正時は 6 色スロットのパレットに戻り、<code>#2C3A63</code> には戻りません。</p>
 <p>色を変えるには MCP の <code>setTrackColor</code>（<code>null</code> でクリアし、<code>#2C3A63</code> に戻る）を使うか、<code>project.json</code> の該当トラックの <code>TrackV3.color</code> を直接編集します。</p>
 <h3>トラックのグループ化と折りたたみ</h3>
-<p>各トラックには表示上の親トラック（<code>folder_id</code>）があります。これを別のトラックに向けると、そのトラックは親トラックの下に折りたたまれます。親子関係はインターフェースのツリー折りたたみのためだけにあり、オーディオ信号は一切変わりません——ミュート、ソロ、音量、ルーティング、クリップのいずれも親子関係の影響を受けません（<code>crates/yeban-model/src/project.rs:1616</code>）。</p>
+<p>各トラックには表示上の親トラック（<code>folder_id</code>）があります。これを別のトラックに向けると、そのトラックは親トラックの下に折りたたまれます。親子関係はインターフェースのツリー折りたたみのためだけにあり、オーディオ信号は一切変わりません——ミュート、ソロ、音量、ルーティング、クリップのいずれも親子関係の影響を受けません（<code>crates/yeban-model/src/project.rs:1616</code>）。ただし「影響を受けません」と言えるのは親子関係そのものについてです。トラックヘッダーのフォルダー単位の <strong>M</strong>／<strong>S</strong> ボタンは別物で、クリックすると目標値をフォルダー自身とすべての子孫トラックへ同じアンドゥ・バッチで書き込むため、親の M が点灯するとグループ全体がミュートされます（<code>crates/yeban-app/src/host/tracks_mixer.rs:1374</code>）。</p>
 <p>表示上の親トラックはトラックの <code>folder_id</code> フィールドにあります（<code>project.rs:1616</code>）。<code>None</code> はどのフォルダーにも折りたたまれていないこと、すなわちルートトラックであることを意味します。親の設定と解除にはモデル操作 <code>SetTrackFolder</code> を使います（<code>crates/yeban-model/src/ops.rs:4193</code>）。これは <code>folder_id</code> フィールドだけを書き、オーディオの意味を持つフィールドには一切触れません（<code>ops.rs:4193</code>）。各トラックの親は最大で1つなので、親子関係は常にフォレスト（森）になります。</p>
 <p>不正な親は大声で拒否され、黙って保存されることはありません。存在しない親は <code>TrackNotFound</code> を報告し、親が自分自身である場合は <code>FolderCycle</code> を報告し、親チェーンをさかのぼって自分自身に戻る場合（間接的なサイクル）も同じ <code>FolderCycle</code> を報告します（<code>ops.rs:2195</code> の前提条件、<code>project.rs:2503-2506</code> のダングリング参照チェック、<code>:2666</code> のサイクルチェック）。</p>
-<p>現在のバージョンには親を設定するインターフェースの入口があります。トラックの右クリックメニューにグループ操作（<code>folder-create</code>、<code>folder-move-in</code>、<code>folder-move-out</code>）があり、トラックヘッダーには折りたたみ切替ボタン（<code>track-&lt;idx&gt;-folder-toggle</code>）があってグループを折りたたみ／展開できます。本節では、すでに着地しているモデル動作とインターフェースの入口の両方を書きます。</p>
+<p>現在のバージョンには親を設定するインターフェースの入口があります。トラックの右クリックメニューにグループ操作（<code>folder-create</code>、<code>folder-move-in</code>、<code>folder-move-out</code>）があり、トラックヘッダーには折りたたみ切替ボタン（<code>track-&lt;idx&gt;-folder-toggle</code>）があってグループを折りたたみ／展開できます。折りたたみ状態は <code>folder_collapsed</code>（<code>project.rs:1619</code>）に記録され、プロジェクトと一緒に保存されます。キーが無い場合は展開として読みます。本節では、すでに着地しているモデル動作とインターフェースの入口の両方を書きます。</p>
 <h2>クリップの作成・移動・コピー・分割</h2>
 <p>色の変更は MCP 経由のみです。色は <code>yeban_edit_notes</code> の <code>ops[]</code> にある <code>setTrackColor</code> 形態で書き込みます（<code>crates/yeban-mcp/src/domain/notes.rs:1082</code>）。<code>color</code> は必須で、<code>null</code> はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。</p>
 <p>トラックヘッダーにはタイプの色帯も <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> バッジも表示されません。トラック種別はトラックの内容と新規トラックのメニュー項目で見分けます。独立したアイコンの字形はありません。</p>
@@ -265,9 +265,9 @@ X 利用可能、Y 失敗、Z スキップ（コントローラー／互換ク�
 <p>凍結中、モデルは<strong>内容の変更</strong>を拒否します。ノートの追加・削除・移動・
 ベロシティ変更、クリップの作成・移動・トリム・分割・結合・削除、トラックに
 触れるルーティング辺、トラック自体の削除が対象です。ミキサーの
-<strong>ミュートとソロ</strong>、および凍結・解除は引き続き許可されます。拒否時は
+<strong>ミュートとソロ</strong>、および凍結・解除は引き続き許可されます。逆から読むと分かりやすくなります。凍結がロックするのは内容の変更と、デバイスパラメータ・マクロ・MIDI CC という3種類のオートメーション対象で、トラックの音量・パン・センドゲイン・ミュート・ソロは調整できます（<code>crates/yeban-model/src/ops.rs:2689-2697</code>）。凍結したトラックのフェーダーがミキサーで灰色にならないのはそのためです。拒否時は
 ロック名と「先に解除せよ」という案内が出ます。</p>
-<p>GUI には凍結・解除の入口があります。メニュー「現在のトラックを凍結／解除」と
+<p>GUI には凍結・解除の入口があります。メニュー「現在のトラックをフリーズ / 解除」と
 トランスポートバーの FRZ ボタン（<code>workspace-freeze-track-button</code>）で、
 どちらも現在選択中のトラックの凍結状態を切り替えます。<code>frozen:true</code>
 を含むプロジェクトも通常どおり開け、画面からも解除できます。MCP ツール
