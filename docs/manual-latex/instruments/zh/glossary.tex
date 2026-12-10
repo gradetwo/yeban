@@ -1,0 +1,25 @@
+% 乐器与合成器手册 — 术语表（中文正文；括号内为英文对应术语）
+
+\chapter*{术语表}
+\addcontentsline{toc}{chapter}{术语表}
+
+\begin{description}
+  \item[减法合成（subtractive synthesis）] 先由振荡器产生谐波丰富的波形（锯齿波、方波等），再通过滤波器削去不需要的频段塑形音色。
+  \item[振荡器（oscillator）] 产生周期波形的发声单元，决定基频与原始谐波结构。
+  \item[滤波器（filter）] 按截止频率与共振削弱或强调特定频段的模块（低通、高通、带通等）。
+  \item[包络（envelope / ADSR）] 由起音（Attack）、衰减（Decay）、延音（Sustain）、释音（Release）四段组成的随时间变化的调制曲线。
+  \item[低频振荡器（LFO）] 工作在亚听觉或低频段的周期调制源，用于颤音、震音与滤波扫频。
+  \item[复音数（polyphony）] 合成器同时发声的最大声部数；超限时触发声部抢占（voice stealing）。
+  \item[SFZ] 开放文本格式的采样乐器描述文件，用区域（region）定义音区、力度层、根音与样本文件映射。
+  \item[音区与力度层（keyzone / velocity layer）] 采样器中按 MIDI 音高范围与力度区间触发对应样本的规则。
+  \item[轮询采样（round-robin）] 同一音高与力度连续触发时轮换不同样本录音，避免“机关枪”机械感。
+  \item[直读磁盘流式播放（DFD / Direct-From-Disk）] 仅将大体积采样文件（WAV/AIFF/FLAC）的头部预读进内存、其余帧由后台线程按需流式读取的技术，大幅降低内存占用。
+  \item[模态合成（modal synthesis）] 用一组具有特定频率、阻尼与耦合关系的共振器模拟弦、梁、膜、板受敲击激励发声的物理建模方法。
+  \item[梳状滤波器（comb filter）] 将信号与极短延迟反馈叠加形成等距共振峰/陷波的滤波器，常用于拨弦共振与金属染色。
+  \item[步进音序器（step sequencer）] 以固定等分步格（如 16 格）编排鼓点触发、力度与摇摆的网格编辑器。
+  \item[摇摆（swing）] 将偶数子拍（如偶数十六分音符）略微后移形成的弹性律动。
+  \item[通道级延迟补偿（lane PDC）] 鼓机各分通道独立计算并对齐效果链延迟的机制（夜半单通道上限 2048 帧）。
+  \item[VST3 / CLAP] 第三方音频插件标准；夜半支持 VST3 乐器/效果器与 CLAP 效果器的实时执行，并在离线导出中对 VST3 启用进程外隔离。
+  \item[ARA（Audio Random Access）] 允许宿主与音频分析/修音插件随机访问整段音频波形的扩展协议，用于轨内音频分析与离线渲染。
+  \item[插件延迟补偿（PDC）] 宿主根据各插件上报的 \texttt{latency\_samples} 自动对齐不同轨道时间线的机制。
+\end{description}

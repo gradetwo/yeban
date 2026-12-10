@@ -78,7 +78,7 @@ EBU R128 & $-23$ LUFS & 广播交付口径；不是流媒体默认 \\
 
 \term{预延迟}（pre-delay）是湿声相对干声整体后推的时间。它让直达声先站住，再进空间；太短会把干声和尾巴糊在一起，太长会让声音“离墙太远”。夜半的 Freeverb 有 \texttt{reverb\_predelay} 参数，但设备卡当前没有可拧的旋钮；它只能经工程/MCP 写入，不能按“界面上拖一下”来写。
 
-\term{Haas 延迟}（Haas delay）是把一个声音复制到另一侧、延迟 1–35 ms，让听者把先到的那个定位成声源。它常被误当成“加宽”，但单声道下会变成梳状滤波；真正的宽度检查必须回到 MONO。夜半当前没有独立的 Haas 延迟器件，也没有“复制到另一侧并延迟”的界面动作；不能把轨道声相或混响说成 Haas。
+\term{Haas 延迟}（Haas delay）是把一个声音复制到另一侧、延迟 1–35 ms，让听者把先到的那个定位成声源。它常被误当成“加宽”，但单声道下会变成梳状滤波；真正的宽度检查必须回到 MONO。夜半已内置 \texttt{SampleDelay} 采样延迟器件（\texttt{sample\_delay\_samples} 0--48000 采样、\texttt{sample\_delay\_invert} 极性反转，实时与离线双链生效），可用于精确相位对齐，或配合副轨声像做 1--35 ms 的 Haas 短延迟；但目前没有一键“复制到另一侧并延迟”的界面快捷动作，使用后务必切到控制室 MONO 核对梳状抵消。
 
 宽度在夜半不是轨道推子旁的旋钮，而是通道条的 \texttt{strip\_width}（M/S 缩放）；\texttt{mono\_below\_hz} 可以在低频做 mono-maker。两者都只在挂了通道条时存在，当前设备卡没有宽度/mono-maker 旋钮：要改数值，走 MCP 的 \texttt{DeviceParam} 泳道，按名写 \texttt{strip\_width} / \texttt{mono\_below\_hz}，或直接改工程里的设备参数。单声道兼容要用控制室的 MONO/SIDE 监听检查：MONO 下消失的必留声部，说明左右相消；SIDE 下该留的中心干声消失，说明中频被差信号吃掉。监听开关只改监听，不进导出。
 

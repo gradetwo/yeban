@@ -524,6 +524,50 @@ def check_user_guide_index_intent(root: Path) -> list[str]:
     return failures
 
 
+def check_zh_latex_hygiene(root: Path) -> list[str]:
+    """Verify zh manuals have no orphan chapter files and no Markdown syntax leaks."""
+    failures: list[str] = []
+    md_backtick_re = re.compile(r"(?<!`)`[^`\n']+`")
+    for vol in VOLUMES:
+        zh_dir = root / vol / "zh"
+        main_tex = zh_dir / "main.tex"
+        if not main_tex.is_file():
+            failures.append(f"{vol}/zh: missing main.tex")
+            continue
+        inputs = {
+            (m if m.endswith(".tex") else f"{m}.tex")
+            for m in re.findall(r"\\input\{([^}]+)\}", main_tex.read_text(encoding="utf-8"))
+        }
+        ch_dir = zh_dir / "chapters"
+        if ch_dir.is_dir():
+            for tex in sorted(ch_dir.glob("*.tex")):
+                if tex.name == "ch01-sample.tex":
+                    continue
+                rel = f"chapters/{tex.name}"
+                if rel not in inputs:
+                    failures.append(f"{vol}/zh: orphan chapter not included in main.tex: {rel}")
+        for tex in sorted(zh_dir.rglob("*.tex")):
+            if tex.name == "ch01-sample.tex":
+                continue
+            rel = tex.relative_to(root).as_posix()
+            in_verb = False
+            for idx, line in enumerate(tex.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r"\\begin\{(verbatim|lstlisting|minted)\}", line):
+                    in_verb = True
+                if re.search(r"\\end\{(verbatim|lstlisting|minted)\}", line):
+                    in_verb = False
+                if in_verb or line.lstrip().startswith("%"):
+                    continue
+                if "**" in line:
+                    failures.append(f"{rel}:{idx}: Markdown bold leak (**)")
+                if re.match(r"^\s*-\s+\S", line):
+                    failures.append(f"{rel}:{idx}: Markdown bullet leak (- )")
+                cleaned = re.sub(r"\\verb\|[^|]*\|", "", line)
+                if md_backtick_re.search(cleaned):
+                    failures.append(f"{rel}:{idx}: Markdown backtick code leak (`...`)")
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Yeban LaTeX manual quality gates.")
     parser.add_argument("--root", default="docs/manual-latex", help="Manual LaTeX root")
@@ -612,6 +656,11 @@ def main() -> int:
     citation_failures = check_user_guide_epigraphs(root)
     print(f"[citations] failures={len(citation_failures)}")
     failures.extend(citation_failures)
+
+    # 7. Chinese manual LaTeX hygiene (orphan chapters & Markdown leaks)
+    zh_hygiene_failures = check_zh_latex_hygiene(root)
+    print(f"[zh-hygiene] failures={len(zh_hygiene_failures)}")
+    failures.extend(zh_hygiene_failures)
 
     # 5. Optional external links check
     if args.check_links:

@@ -1,0 +1,25 @@
+% 混音手册 — 术语表（中文正文；括号内为英文对应术语）
+
+\chapter*{术语表}
+\addcontentsline{toc}{chapter}{术语表}
+
+\begin{description}
+  \item[增益分级（gain staging）] 在信号链每一级（素材、通道条、插入效果、总线、主控）维持健康工作电平与动态余量，避免意外削波或底噪放大。
+  \item[动态余量（headroom）] 信号峰值与 0 dBFS 满刻度之间的安全空间，混音阶段主总线常留 3--6 dB 余量。
+  \item[通道条（channel strip）] 集成滤波、均衡、动态与宽度控制（\texttt{strip\_width} / \texttt{mono\_below\_hz}）的轨道基础处理链。
+  \item[均衡器（EQ / equalizer）] 按频段提升或衰减能量的工具；常见滤波形态包括高通（HPF）、低通（LPF）、搁架（shelf）与钟形（bell）。
+  \item[压缩器（compressor）] 当信号超过阈值（threshold）时按设定比率（ratio）自动衰减超出部分的动态处理器。
+  \item[侧链压缩（sidechain compression）] 由另一条键轨（key track，如底鼓）触发目标轨（如 808 或贝斯）的压缩器，实现低频或中频自动让位。
+  \item[噪声门 / 扩展器（noise gate / expander）] 低于阈值时按高比率（门限）或温和比率（扩展）衰减背景底噪与串音的动态处理器；夜半内置 \texttt{NoiseGate} 支持双模式及侧链高/低通。
+  \item[瞬态塑形（transient shaper）] 用快/慢双包络差值独立增强或削弱音头（attack）与延音（sustain）的动态工具。
+  \item[并行压缩（parallel compression）] 将干声与重压后的湿声并联混合，兼顾原始瞬态与整体密度。
+  \item[磁带饱和（tape saturation）] 通过非对称双曲正切曲线与可选走带抖动为信号引入温暖偶次/奇次谐波与自然压限。
+  \item[软削波（soft clipper）] 在设定膝宽与天花板处平滑削平孤立瞬态尖峰的静态非线性处理器，常位于母带限制器之前。
+  \item[比特碾碎（bit crusher）] 通过降低量化位深与采样保持降采样制造复古低保真颗粒质感的效果器。
+  \item[调制延迟族（chorus / flanger / vibrato）] 用 LFO 调制短延迟线产生宽度、梳状起伏或音高颤动的效果族；夜半内置 \texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}。
+  \item[卷积混响（convolution reverb）] 将信号与真实空间脉冲响应（IR）做卷积运算，还原房间或硬件设备的声学特征。
+  \item[采样延迟（sample delay）] 无反馈的逐采样纯延迟与极性反转器件（\texttt{sample\_delay\_samples} / \texttt{sample\_delay\_invert}），用于精确相位对齐与 Haas 短延迟。
+  \item[单声道兼容（mono compatibility）] 立体声混音折合为单声道时核心声部不发生明显音量塌陷或相位抵消；可在监听控制室（F4）切 MONO / SIDE 核验。
+  \item[自动化（automation）] 随时间轴记录并回放音量、声像、发送增益、设备参数、宏或 MIDI CC 变化的曲线泳道。
+  \item[集成响度（LUFS）与真峰值（dBTP）] 衡量人耳感知响度（ITU-R BS.1770）与经过采样重建后的真实模拟峰值电平的标准交付指标。
+\end{description}

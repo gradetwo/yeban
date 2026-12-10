@@ -6,7 +6,8 @@
 夜半的“鼓机”有两条入口：一条\textbf{生成线}（选风格、生成新片段），以及一台\textbf{16 格步进网格编辑器}（编辑已有鼓型）。在生成线上，你选风格、给复杂度/强度/摇摆/小节数/种子，它生成一段可继续编辑的 MIDI 鼓型，并顺手装好鼓组与效果链。它有两种音色路线：原声族绑 SFZ 采样鼓组，电子族装内置合成鼓机。本章先讲鼓音色与步进音序的原理，再讲夜半真正能点的东西和不能点的东西。
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 更正}：出厂风格数是 \textbf{26}（不是旧数 14），由 \texttt{FACTORY\_SOURCES} 登记；族表只列早期 14 个，另有 12 个新风格：anison、afro-house、amapiano、bedroom-pop、city-pop、guofeng-pop、kpop、melodic-techno、pluggnb、rage、speed-garage、tech-house。
+  \item \textbf{出厂风格数}：当前内置 \textbf{26 种}出厂风格（7 种原声族 + 19 种电子族），完整归类见表~\ref{tab:drum-families}。
+  \item \textbf{分通道实时效果与延迟补偿}：鼓机各声部通道（lane）支持独立的实时效果插入池与通道级延迟补偿（最高 2048 帧），避免给单一鼓件加效果后拖慢整组相位。
   \item 落点：GUI/TUI 鼓机生成 \textbf{一律新建一条鼓轨}（保留工程 BPM，生成批次不写 SetTempo）；「选中 MIDI 轨即落该轨」已失效，只有 MCP 显式给 \texttt{trackId} 时才落既有 MIDI 轨。
   \item 对话框左列风格行下方还有一排\textbf{乐句角色按钮}（intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase），决定生成哪一段 loop。
 \end{itemize}

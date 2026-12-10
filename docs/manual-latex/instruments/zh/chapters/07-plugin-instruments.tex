@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》}{别的山上的石头也能磨玉；第三方插件乐器能把外部音源接进来，但要先看清扫描、装载与离线导出的边界。}
 
-插件乐器是把第三方音源接进夜半：你扫描本机的 VST3 与 CLAP，选中一个乐器类，把它装载到当前 MIDI 轨，工程里就多了一台“外部乐器”设备。它和内置合成器、SFZ 采样器不是同一套实现：参数不在夜半的设备卡上；VST3 乐器在实时播放中不执行，只在离线导出/整曲预览中发声，而 CLAP 效果器可以按下文所述实时执行。本章按这条真实链路写，不把“能扫描”写成“能实时弹”。
+插件乐器是把第三方音源接进夜半：你扫描本机的 VST3 与 CLAP，选中一个乐器类，把它装载到当前 MIDI 轨，工程里就多了一台“外部乐器”设备。它和内置合成器、SFZ 采样器不是同一套实现：插件内部参数不映射为夜半的普通设备卡旋钮；当前版本已支持 VST3 乐器与效果器的实时播放执行及 MIDI CC 路由（经 \texttt{IMidiMapping} 与 \texttt{IParameterChanges}），离线导出与整曲预览则走进程外隔离执行。本章按这条真实链路讲清扫描、装载、实时播放与离线导出的全部契约。
 
 \section{支持范围}
 
@@ -14,9 +14,9 @@
 \hline
 格式 & 扫描 & 装载 & 执行 \\
 \hline
-VST3 乐器 & 支持 & 支持，落到 \texttt{ExternalInstrument} & 实时不执行；离线导出/整曲预览执行首台 \\
-VST3 效果器 & 支持 & 支持，落到 \texttt{ExternalEffect} & 离线 GUI：全部非旁通带绑定效果器按设备顺序串联执行；MCP 旧路径仍保留 first-effect \\
-CLAP & 支持 & 支持，落到 \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI 第二格式；CLAP 效果器每轨首台实时执行；VST3 仍只登记 \\
+VST3 乐器 & 支持 & 支持，落到 \texttt{ExternalInstrument} & 支持实时执行与 MIDI CC 路由；离线导出/整曲预览走进程外隔离执行首台 \\
+VST3 效果器 & 支持 & 支持，落到 \texttt{ExternalEffect} & 支持实时执行；离线 GUI 按设备顺序串联执行全部非旁通带绑定效果器 \\
+CLAP & 支持 & 支持，落到 \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI 第二格式；CLAP 效果器每轨首台实时执行 \\
 AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \\
 \hline
 \end{tabular}
@@ -65,16 +65,18 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 过了门才验证加载：宿主打开模块、按类名（不给类名时按乐器类取首个）激活，失败返回原文，不回退到任何默认插件。CLAP 走单独的门：扩展名为 \texttt{.clap}、真实存在的普通文件、可规范化，不与 VST3 根比对。成功后写进工程的是一台 \texttt{ExternalInstrument} 设备：
 
-- 设备名 = 插件实例名；
-- \texttt{latency\_samples} = 插件上报的延迟，参与轨道 PDC；
-- \texttt{plugin} 绑定 = 路径、类名、装载时刻的状态快照；
-- \texttt{params} 为空——夜半不把插件参数映射成自己的 DeviceParam。
+\begin{itemize}
+  \item 设备名 = 插件实例名；
+  \item \texttt{latency\_samples} = 插件上报的延迟，参与轨道 PDC；
+  \item \texttt{plugin} 绑定 = 路径、类名、装载时刻的状态快照；
+  \item \texttt{params} 为空——夜半不把插件参数映射成自己的 DeviceParam。
+\end{itemize}
 
 状态快照是装载那一刻抓的：处理器状态与控制器 blob 一起编码进绑定。抓取失败会响亮拒绝装载，工程绝不保存空状态、也绝不重开回插件默认；渲染恢复损坏状态会响亮失败，不按默认偷偷渲染。
 
-\section{执行：VST3 实时不弹，导出才弹}
+\section{执行：实时演奏与离线隔离导出}
 
-这是本章最重要的一条边界：\textbf{VST3 装载只登记，实时播放不执行 VST3}。例外是 CLAP 效果器：GUI 在控制线程上装载并激活每轨首台，引擎实时执行它。实时引擎没有 VST3 实例的无锁生命周期；它按轨上的内置音源（复音合成器、鼓机或 SFZ）出声。若一条轨只装了外部乐器、没有内置音源参数，实时听到的是默认复音合成器，不是插件音色——不要拿实时监听判断插件。
+当前版本支持 \textbf{VST3 乐器、VST3 效果器与 CLAP 效果器的实时执行}：装载后控制线程会武装并激活对应实时槽位，音符与 MIDI CC 自动化（通过 VST3 \texttt{IMidiMapping} 与 \texttt{IParameterChanges}）均可直接驱动插件发声。若某条轨的外部插件加载失败或处于旁通状态，实时路径不会静默冒充插件音色，而是按设备状态如实报错或回落到轨上剩余可用音源。
 
 离线导出与整曲预览会执行插件链：同轨首台非旁通、带绑定的外部乐器胜出，胜过引擎合成器与采样器绑定；随后全部非旁通、带绑定的外部效果器按设备顺序串联执行。第二台绑定乐器与未绑定设备不会偷偷顶上，而是进渲染收据，标明“第二台绑定设备，首台胜出”或“未绑定插件”。带绑定但加载失败时，渲染响亮失败，不回退内置音源。
 
@@ -84,7 +86,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
   \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {可用行\\选乐器};
   \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {路径门\\验证加载};
   \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\绑定+延迟+状态};
-  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {实时：不执行\\内置音源出声};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {实时播放\\VST3/CLAP 武装执行};
   \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {离线导出/整曲预览\\全部效果器按序};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
@@ -117,7 +119,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 \section{边界与风险}
 
 \begin{itemize}
-  \item \textbf{VST3 实时不执行。} VST3 只在离线导出/整曲预览执行；实时听到的是内置音源，可能是默认复音合成器。例外是 CLAP 效果器，每轨首台实时执行。
+  \item \textbf{实时与离线的隔离差异。} 实时播放中 VST3 与 CLAP 实例在应用进程内武装执行（支持 MIDI CC 路由）；离线导出与整曲预览中的 VST3 则在独立子进程里隔离执行。
   \item \textbf{没有常驻插件编辑器（图形界面内）。} 面板只做扫描、装载、状态快照；插件自己的 GUI 不出现，夜半也没有参数映射。装载后不能“打开插件调参数”。macOS 命令行可用 \texttt{--open-plugin-editor <插件路径>} 打开模态编辑器（插件真实的 VST3 GUI，一期仅 macOS）；其它平台给该开关会响亮报错。插件窗口大小只由插件请求、宿主接受，用户无法手工缩放。
   \item \textbf{状态只在装载时抓一次。} 装载后插件内部状态变化不会自动回写；要更新状态，重新装载或等后续编辑器接线。
   \item \textbf{进程外隔离已在离线 VST3 渲染上线，扫描期仍无隔离。} 离线 VST3 导出/整曲预览在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程；不会静默回退到进程内宿主。扫描与 GUI 验证装载仍在应用进程内；CLAP GUI 实例也留在进程内。坏插件在扫描时仍可能影响应用进程，不要把整个应用当沙箱。
@@ -139,7 +141,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 支持范围 & \texttt{plugin-formats} \\
 入口与扫描 & \texttt{plugin-scan} \\
 装载契约 & \texttt{plugin-load-contract} \\
-执行：VST3 实时不弹，导出才弹 & \texttt{plugin-execution} \\
+执行：实时演奏与离线隔离导出 & \texttt{plugin-execution} \\
 界面怎么用 & \texttt{plugin-workflow} \\
 ARA 与插件乐器不是一回事 & \texttt{plugin-ara-boundary} \\
 边界与风险 & \texttt{plugin-limits} \\

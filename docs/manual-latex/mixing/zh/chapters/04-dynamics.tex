@@ -107,7 +107,7 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。但一键插入的内置效果器只有 EQ、Reverb、Compressor 三件；限制器没有“装 Limiter”入口。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
 
-门限器和扩展器目前没有对应的内置效果器组，也没有机架入口。它们可以在概念层讲，但不能在本机架上当现有功能操作。若需要这些处理，只能用现有压缩器/限制器契约之外的路径，或等后续版本接线；手册不把“应该会有”写成“现在就有”。
+门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门需通过工程或 MCP 写入参数后生效。
 
 
 \section{决策对比：串行压缩与并行压缩}

@@ -353,7 +353,7 @@ tick & 小节 & 值 & 意图 \\
 \texttt{SendGain} & 边能搬运音频时生效 & 侧链或查不到的边不生效；母线或非可渲染音源边只在导出里生效 \\
 \texttt{DeviceParam} & 只有通道条来源的 \texttt{output\_gain\_db} 生效 & 插入链标量参数生效；未知名字不生效 \\
 \texttt{Macro} & 不生效 & 满足条件时生效：宏存在、有 $\geq$1 个映射、且每个映射目标都落地 \\
-\texttt{MidiCc} & 不生效 & 生效 \\
+\texttt{MidiCc} & 支持向已武装的实时 VST3 插件与内置控制器路由生效 & 生效 \\
 \hline
 \end{tabular}
 \caption{自动化在监听与导出里的落点}
