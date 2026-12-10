@@ -1,0 +1,52 @@
+# Frozen baseline for scripts/gates/check_manual_ui_quotes.py (T-FIX-2016386).
+#
+# Rows are 'language<TAB>quote<TAB>reason'. Everything here is a quoted label that
+# does not match its .po string today: pre-existing drift awaiting its own task, or
+# (rarely) prose the UI-word anchor mistook for a label. The gate fails on findings
+# that are neither fixed nor listed, so this file may only shrink - after a label is
+# fixed the gate prints its row as stale and the row must be deleted.
+
+de	+ 插件与 ARA…	pre-existing:cjk-residue
+de	VST3 插件	pre-existing:cjk-residue
+de	冻结/解冻当前轨	pre-existing:cjk-residue
+de	合并片段没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。	pre-existing:cjk-residue
+de	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
+de	扫描	pre-existing:cjk-residue
+de	扫描 VST3 插件	pre-existing:cjk-residue
+de	插件	pre-existing:cjk-residue
+en	Set loop from selection	pre-existing:case-space-drift
+en	available	pre-existing:case-space-drift
+en	disabled	pre-existing:case-space-drift
+en	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
+es	aplicar	pre-existing:case-space-drift
+es	disponible	pre-existing:case-space-drift
+es	没有撤销会话，无法生成	pre-existing:cjk-residue
+es	预备	pre-existing:cjk-residue
+fr	+ 插件与 ARA…	pre-existing:cjk-residue
+fr	VST3 插件	pre-existing:cjk-residue
+fr	appliquer	pre-existing:case-space-drift
+fr	disponible	pre-existing:case-space-drift
+fr	écoute	pre-existing:case-space-drift
+fr	打开插件与 ARA 面板	pre-existing:cjk-residue
+fr	扫描	pre-existing:cjk-residue
+fr	扫描 VST3 插件	pre-existing:cjk-residue
+fr	插件	pre-existing:cjk-residue
+fr	目标轨：<name>	pre-existing:cjk-residue
+ko	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
+ko	预备	pre-existing:cjk-residue
+ko	현재 트랙 고정/해제	pre-existing:case-space-drift
+pt-BR	disponível	pre-existing:case-space-drift
+pt-BR	预备	pre-existing:cjk-residue
+ru	+ 插件与 ARA…	pre-existing:cjk-residue
+ru	VST3 插件	pre-existing:cjk-residue
+ru	Заморозить/разморозить текущую дорожку	pre-existing:case-space-drift
+ru	доступно	pre-existing:case-space-drift
+ru	применить	pre-existing:case-space-drift
+ru	工程没有主总线， 无法给主总线装设备	pre-existing:cjk-residue
+ru	打开插件与 ARA 面板	pre-existing:cjk-residue
+ru	扫描	pre-existing:cjk-residue
+ru	扫描 VST3 插件	pre-existing:cjk-residue
+ru	插件	pre-existing:cjk-residue
+ru	目标轨：<имя>	pre-existing:cjk-residue
+ru	预备	pre-existing:cjk-residue
+zh	设备 机架	pre-existing:case-space-drift
