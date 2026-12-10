@@ -26,7 +26,7 @@ a usuários que preferem trabalhar no terminal, sem abrir uma janela; os painéi
 que ele realmente oferece são documentados pela própria ajuda desse ponto de entrada, não
 copiados à mão aqui, onde poderiam ficar desatualizados.
 
-Inicie com \texttt{yeban-tui [projeto.yeban]} (sem argumento abre o projeto de demonstração); \texttt{yeban-tui --help} mostra o uso e um resumo de teclas, e a tabela completa de teclas está no README do crate. A TUI compartilha o host do motor, a leitura/escrita de projetos e a tabela de política de atalhos com a GUI; só a camada de apresentação difere.
+Inicie com \texttt{yeban-tui [projeto.yeban]} (sem argumento abre o projeto de demonstração); \texttt{yeban-tui --write-demo <caminho>} grava o projeto de demonstração como arquivo \texttt{.yeban} e sai; \texttt{yeban-tui --help} mostra o uso e um resumo de teclas, e a tabela completa de teclas está no README do crate. A TUI compartilha o host do motor, a leitura/escrita de projetos e a tabela de política de atalhos com a GUI; só a camada de apresentação difere.
 
 \begin{table}[htbp]
 \centering
@@ -54,7 +54,7 @@ capítulo é um guia, não um substituto. Entradas comuns:
 \begin{description}
   \item[\texttt{--open <path>}] Abrir um determinado projeto diretamente (GUI ou lote).
   \item[\texttt{--export-wav}] Exportar a mixagem completa; combine com \texttt{--loudness-target} e \texttt{--true-peak-ceiling} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
-  \item[\texttt{--export-stems <dir>}] Exportar stems com o mesmo backend da ferramenta MCP; chaves de seleção de faixa podem limitá-lo a faixas nomeadas.
+  \item[\texttt{--export-stems <dir>}] Exportar stems com o mesmo backend da ferramenta MCP; chaves de seleção de faixa (\texttt{--stems-track-ids}, lista de ULID) podem limitá-lo às faixas listadas.
   \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
   \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (ordem de colunas conforme a implementação: tensão, densidade de notas, bandas de frequência, com um resumo de anomalias).
   \item[\texttt{--print-shortcuts}] Imprimir a tabela de política de atalhos (o resultado avaliado da mesma tabela de política de atalhos da Ajuda $\to$ Atalhos da GUI).

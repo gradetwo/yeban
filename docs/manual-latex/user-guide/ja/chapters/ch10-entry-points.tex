@@ -24,7 +24,7 @@ Yeban はターミナルユーザーインターフェース（TUI）の入口�
 ターミナル内で作業したいユーザーに向けたものである。実際に提供されるパネルやキーバインドは
 その入口自身のヘルプで文書化されており、古くなりやすい手書きの一覧はここには転記しない。
 
-\texttt{yeban-tui [プロジェクト.yeban]} で起動する（引数なしではデモプロジェクトが開く）。\texttt{yeban-tui --help} で使い方とキーの概要が表示され、完全なキーマップ表はその crate の README にある。TUI は GUI とエンジンホスト、プロジェクトの読み書き、ショートカットポリシー表を共有し、表示層だけが異なる。
+\texttt{yeban-tui [プロジェクト.yeban]} で起動する（引数なしではデモプロジェクトが開く）。\texttt{yeban-tui --write-demo <パス>} は内蔵デモプロジェクトを \texttt{.yeban} ファイルとして書き出して終了する。\texttt{yeban-tui --help} で使い方とキーの概要が表示され、完全なキーマップ表はその crate の README にある。TUI は GUI とエンジンホスト、プロジェクトの読み書き、ショートカットポリシー表を共有し、表示層だけが異なる。
 
 \begin{table}[htbp]
 \centering
@@ -52,7 +52,7 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 \begin{description}
   \item[\texttt{--open <path>}] 指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。
   \item[\texttt{--export-wav}] フルミックスを書き出す。\texttt{--loudness-target} および \texttt{--true-peak-ceiling} と組み合わせることでマスタリングを行う。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
-  \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチで指定トラックのみに絞ることもできる。
+  \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチ（\texttt{--stems-track-ids}、ULID のリスト）で列挙したトラックだけに絞ることもできる。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
   \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。
   \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同じショートカットポリシー表の判定結果）。

@@ -53,7 +53,7 @@ chapter is a guide, not a replacement. Common entries:
 \begin{description}
   \item[\texttt{--open <path>}] Open a given project directly (GUI or batch).
   \item[\texttt{--export-wav}] Export the full mix; pair with \texttt{--loudness-target} and \texttt{--true-peak-ceiling} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
-  \item[\texttt{--export-stems <dir>}] Export stems with the same backend as the MCP tool; track-selection switches can limit it to named tracks.
+  \item[\texttt{--export-stems <dir>}] Export stems with the same backend as the MCP tool; track-selection switches (\texttt{--stems-track-ids}, a ULID list) can limit it to the listed tracks.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
   \item[\texttt{--export-song-overview}] Export the whole-song overview (implementation column order: tension, note density, frequency bands, with an anomaly summary).
   \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the evaluated result of the same shortcut policy table as the GUI's Help $\to$ Keyboard Shortcuts).
