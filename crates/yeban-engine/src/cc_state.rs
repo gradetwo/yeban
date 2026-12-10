@@ -107,14 +107,28 @@ impl Default for ControlChangeState {
 /// 逐轨 CC 状态池容量上限（预分配于构造期，实时回调零堆分配；HD-65）。
 pub const MAX_TRACK_CC_SLOTS: usize = 64;
 
+/// 开放定址直接索引表大小（2x 容量确保负载因子 ≤ 0.5，实时 O(1) 查找零分配）。
+const CC_INDEX_LEN: usize = MAX_TRACK_CC_SLOTS * 2;
+const CC_INDEX_MASK: usize = CC_INDEX_LEN - 1;
+const CC_INDEX_EMPTY: u8 = u8::MAX;
+
+#[inline]
+fn hash_track_id(track: yeban_model::ids::EntityId) -> usize {
+    let raw = track.as_ulid().0;
+    let mixed = (raw as u64) ^ ((raw >> 64) as u64);
+    ((mixed ^ (mixed >> 32) ^ (mixed >> 16)) as usize) & CC_INDEX_MASK
+}
+
 /// ⭐ **逐轨隔离的 MIDI CC 运行态池**（HD-65）：
 /// - `global` 保留会话级全局 CC（兼容旧 [`crate::ring::EngineEvent::ControlChange`] 与外部 MIDI 输入）；
 /// - `slots` 按 `EntityId` 为每条轨道保存独立 `ControlChangeState`（SFZ `<control> set_ccN=` 仅播种到本轨，
-///   [`crate::ring::EngineEvent::TrackControlChange`] 仅推进目标轨，彻底消除跨轨 CC 串扰）。
+///   [`crate::ring::EngineEvent::TrackControlChange`] 仅推进目标轨，彻底消除跨轨 CC 串扰）；
+/// - `index` 为预分配 128 桶开放定址索引，消除每块每声部 O(64) 线性扫描。
 #[derive(Clone, Debug)]
 pub struct TrackControlChangeBank {
     global: ControlChangeState,
     slots: Box<[(Option<yeban_model::ids::EntityId>, ControlChangeState)]>,
+    index: Box<[u8]>,
 }
 
 impl TrackControlChangeBank {
@@ -124,6 +138,24 @@ impl TrackControlChangeBank {
         Self {
             global: ControlChangeState::new(),
             slots: vec![(None, ControlChangeState::EMPTY); MAX_TRACK_CC_SLOTS].into_boxed_slice(),
+            index: vec![CC_INDEX_EMPTY; CC_INDEX_LEN].into_boxed_slice(),
+        }
+    }
+
+    fn rebuild_index(&mut self) {
+        self.index.fill(CC_INDEX_EMPTY);
+        for (slot_idx, (track_opt, _)) in self.slots.iter().enumerate() {
+            let Some(track) = *track_opt else {
+                continue;
+            };
+            let mut bucket = hash_track_id(track);
+            for _ in 0..CC_INDEX_LEN {
+                if self.index[bucket] == CC_INDEX_EMPTY {
+                    self.index[bucket] = slot_idx as u8;
+                    break;
+                }
+                bucket = (bucket + 1) & CC_INDEX_MASK;
+            }
         }
     }
 
@@ -143,8 +175,21 @@ impl TrackControlChangeBank {
         self.global.apply(controller, value)
     }
 
+    #[inline]
     fn slot_index(&self, track: yeban_model::ids::EntityId) -> Option<usize> {
-        self.slots.iter().position(|(id, _)| *id == Some(track))
+        let mut bucket = hash_track_id(track);
+        for _ in 0..CC_INDEX_LEN {
+            let entry = self.index[bucket];
+            if entry == CC_INDEX_EMPTY {
+                return None;
+            }
+            let slot_idx = usize::from(entry);
+            if self.slots[slot_idx].0 == Some(track) {
+                return Some(slot_idx);
+            }
+            bucket = (bucket + 1) & CC_INDEX_MASK;
+        }
+        None
     }
 
     fn ensure_slot(&mut self, track: yeban_model::ids::EntityId) -> Option<usize> {
@@ -153,6 +198,14 @@ impl TrackControlChangeBank {
         }
         if let Some(empty) = self.slots.iter().position(|(id, _)| id.is_none()) {
             self.slots[empty] = (Some(track), ControlChangeState::EMPTY);
+            let mut bucket = hash_track_id(track);
+            for _ in 0..CC_INDEX_LEN {
+                if self.index[bucket] == CC_INDEX_EMPTY {
+                    self.index[bucket] = empty as u8;
+                    break;
+                }
+                bucket = (bucket + 1) & CC_INDEX_MASK;
+            }
             return Some(empty);
         }
         None
@@ -184,14 +237,19 @@ impl TrackControlChangeBank {
         false
     }
 
-    /// 快照边界回收已移除轨道的槽位，避免跨工程残留。
+    /// 快照边界回收已移除轨道的槽位，并同步重建直接索引表，避免跨工程残留或串轨。
     pub fn retain_tracks(&mut self, mut keep: impl FnMut(yeban_model::ids::EntityId) -> bool) {
+        let mut removed = false;
         for slot in self.slots.iter_mut() {
             if let Some(id) = slot.0
                 && !keep(id)
             {
                 *slot = (None, ControlChangeState::EMPTY);
+                removed = true;
             }
+        }
+        if removed {
+            self.rebuild_index();
         }
     }
 
@@ -237,5 +295,38 @@ impl TrackControlChangeBank {
 impl Default for TrackControlChangeBank {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod track_cc_index_tests {
+    use super::{MAX_TRACK_CC_SLOTS, TrackControlChangeBank};
+    use yeban_model::ids::EntityId;
+
+    #[test]
+    fn o1_index_tracks_full_capacity_and_invalidates_on_retain() {
+        let mut bank = TrackControlChangeBank::new();
+        let ids: Vec<EntityId> = (0..MAX_TRACK_CC_SLOTS).map(|_| EntityId::new()).collect();
+        for (i, &id) in ids.iter().enumerate() {
+            bank.apply_track(id, 1, (i as u8) & 0x7F);
+        }
+        for (i, &id) in ids.iter().enumerate() {
+            assert_eq!(bank.value_for(id, 1), (i as u8) & 0x7F);
+        }
+        // Retain only even-indexed tracks and verify removed tracks no longer match
+        let keep_set: std::collections::BTreeSet<EntityId> =
+            ids.iter().step_by(2).copied().collect();
+        bank.retain_tracks(|id| keep_set.contains(&id));
+        for (i, &id) in ids.iter().enumerate() {
+            if i % 2 == 0 {
+                assert_eq!(bank.value_for(id, 1), (i as u8) & 0x7F);
+            } else {
+                assert_eq!(bank.received_for(id, 1), None);
+            }
+        }
+        // Re-insert new tracks into freed slots
+        let fresh = EntityId::new();
+        bank.apply_track(fresh, 11, 99);
+        assert_eq!(bank.value_for(fresh, 11), 99);
     }
 }

@@ -609,7 +609,7 @@ pub struct RenderPlan {
     /// 已求值的 **lane 级**键路由（逐件＋侧链期 4）：节点 -> 该轨内的
     lane_key_routes: BTreeMap<EntityId, Vec<LaneKeyRoute>>,
     /// 同层键的层内渲染序：层号 -> 该层全部槽位的渲染顺序（拓扑序，源在目的之前）。
-    layer_key_orders: BTreeMap<usize, Vec<usize>>,
+    layer_key_orders: BTreeMap<usize, Vec<Vec<usize>>>,
 }
 
 impl Debug for RenderPlan {
@@ -1124,7 +1124,7 @@ impl RenderPlan {
 
     /// 按当前 `key_routes` 重算同层键的层内渲染序（`attach_key_armed_nodes` 末尾调用）。
     fn refresh_layer_key_orders(&mut self) {
-        let mut orders: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let mut orders: BTreeMap<usize, Vec<Vec<usize>>> = BTreeMap::new();
         for (layer, &(start, end)) in self.layers.iter().enumerate() {
             let mut adjacency: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
             let mut indegree: BTreeMap<usize, usize> = (start..end).map(|slot| (slot, 0)).collect();
@@ -1142,22 +1142,26 @@ impl RenderPlan {
                 .filter(|&(_, &degree)| degree == 0)
                 .map(|(&slot, _)| slot)
                 .collect();
-            let mut order = Vec::with_capacity(end - start);
-            while let Some(&slot) = ready.iter().next() {
-                ready.remove(&slot);
-                order.push(slot);
-                if let Some(dests) = adjacency.get(&slot) {
-                    for &dest in dests {
-                        let degree = indegree.get_mut(&dest).expect("层内槽位必在入度表里");
-                        *degree -= 1;
-                        if *degree == 0 {
-                            ready.insert(dest);
+            let mut waves: Vec<Vec<usize>> = Vec::new();
+            let mut covered = 0usize;
+            while !ready.is_empty() {
+                let wave: Vec<usize> = std::mem::take(&mut ready).into_iter().collect();
+                covered += wave.len();
+                for &slot in &wave {
+                    if let Some(dests) = adjacency.get(&slot) {
+                        for &dest in dests {
+                            let degree = indegree.get_mut(&dest).expect("层内槽位必在入度表里");
+                            *degree -= 1;
+                            if *degree == 0 {
+                                ready.insert(dest);
+                            }
                         }
                     }
                 }
+                waves.push(wave);
             }
-            debug_assert_eq!(order.len(), end - start, "同层键边无环 ⇒ 拓扑序覆盖全层");
-            orders.insert(layer, order);
+            debug_assert_eq!(covered, end - start, "同层键边无环 ⇒ 拓扑波次覆盖全层");
+            orders.insert(layer, waves);
         }
         self.layer_key_orders = orders;
     }
@@ -1439,8 +1443,13 @@ impl RenderPlan {
             .layers
             .iter()
             .enumerate()
-            .filter(|(layer, _)| !self.layer_key_orders.contains_key(layer))
-            .map(|(_, &(start, end))| end - start)
+            .map(|(layer, &(start, end))| {
+                if let Some(waves) = self.layer_key_orders.get(&layer) {
+                    waves.iter().map(Vec::len).max().unwrap_or(1)
+                } else {
+                    end - start
+                }
+            })
             .max()
             .unwrap_or(1);
         let thread_count = match self.options.threads {
@@ -1483,14 +1492,16 @@ impl RenderPlan {
                 let width = context.width();
 
                 for (layer, &(start, end)) in layers.iter().enumerate() {
-                    if let Some(order) = layer_key_orders.get(&layer) {
-                        for &slot in order {
-                            let node_id = states[slot].node;
-                            let mut state =
-                                std::mem::replace(&mut states[slot], detached_state(node_id));
-                            let rendered = render_node(&mut state, &*states, context, width);
-                            states[slot] = state;
-                            rendered?;
+                    if let Some(waves) = layer_key_orders.get(&layer) {
+                        for wave in waves {
+                            for &slot in wave {
+                                let node_id = states[slot].node;
+                                let mut state =
+                                    std::mem::replace(&mut states[slot], detached_state(node_id));
+                                let rendered = render_node(&mut state, &*states, context, width);
+                                states[slot] = state;
+                                rendered?;
+                            }
                         }
                         continue;
                     }
@@ -1550,30 +1561,76 @@ impl RenderPlan {
                     }
                     let chunk_len = ((blocks - chunk_start) as usize).min(chunk_blocks);
                     for (layer, &(start, end)) in layers.iter().enumerate() {
-                        if let Some(order) = layer_key_orders.get(&layer) {
-                            for &slot in order {
-                                let state = &mut states[slot];
-                                let mut my_buf = std::mem::take(&mut chunk_buffers[slot]);
-                                let mut my_key = std::mem::take(&mut chunk_key_buffers[slot]);
-                                let rendered = render_node_chunk(
-                                    state,
-                                    &mut my_buf,
-                                    &mut my_key,
-                                    &chunk_buffers,
-                                    &chunk_key_buffers,
-                                    chunk_start,
-                                    chunk_len,
-                                    total_frames,
-                                    start_frame,
-                                    block_size,
-                                    channels,
-                                    block_width,
-                                    sample_rate,
-                                    seed,
-                                );
-                                chunk_buffers[slot] = my_buf;
-                                chunk_key_buffers[slot] = my_key;
-                                rendered?;
+                        if let Some(waves) = layer_key_orders.get(&layer) {
+                            for wave in waves {
+                                if wave.len() <= 1 {
+                                    for &slot in wave {
+                                        let state = &mut states[slot];
+                                        let mut my_buf = std::mem::take(&mut chunk_buffers[slot]);
+                                        let mut my_key =
+                                            std::mem::take(&mut chunk_key_buffers[slot]);
+                                        let rendered = render_node_chunk(
+                                            state,
+                                            &mut my_buf,
+                                            &mut my_key,
+                                            &chunk_buffers,
+                                            &chunk_key_buffers,
+                                            chunk_start,
+                                            chunk_len,
+                                            total_frames,
+                                            start_frame,
+                                            block_size,
+                                            channels,
+                                            block_width,
+                                            sample_rate,
+                                            seed,
+                                        );
+                                        chunk_buffers[slot] = my_buf;
+                                        chunk_key_buffers[slot] = my_key;
+                                        rendered?;
+                                    }
+                                } else {
+                                    let mut wave_items: Vec<(usize, NodeState, Vec<f32>, Vec<f32>)> =
+                                        Vec::with_capacity(wave.len());
+                                    for &slot in wave {
+                                        let node_id = states[slot].node;
+                                        let state = std::mem::replace(
+                                            &mut states[slot],
+                                            detached_state(node_id),
+                                        );
+                                        let my_buf = std::mem::take(&mut chunk_buffers[slot]);
+                                        let my_key = std::mem::take(&mut chunk_key_buffers[slot]);
+                                        wave_items.push((slot, state, my_buf, my_key));
+                                    }
+                                    let done_bufs: &[Vec<f32>] = &chunk_buffers;
+                                    let done_keys: &[Vec<f32>] = &chunk_key_buffers;
+                                    let wave_result = wave_items.par_iter_mut().try_for_each(
+                                        |(_, state, my_buf, my_key)| {
+                                            render_node_chunk(
+                                                state,
+                                                my_buf,
+                                                my_key,
+                                                done_bufs,
+                                                done_keys,
+                                                chunk_start,
+                                                chunk_len,
+                                                total_frames,
+                                                start_frame,
+                                                block_size,
+                                                channels,
+                                                block_width,
+                                                sample_rate,
+                                                seed,
+                                            )
+                                        },
+                                    );
+                                    for (slot, state, my_buf, my_key) in wave_items {
+                                        states[slot] = state;
+                                        chunk_buffers[slot] = my_buf;
+                                        chunk_key_buffers[slot] = my_key;
+                                    }
+                                    wave_result?;
+                                }
                             }
                             continue;
                         }
