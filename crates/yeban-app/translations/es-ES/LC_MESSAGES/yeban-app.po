@@ -4784,3 +4784,65 @@ msgstr "Avisos de tiras de canal ignoradas: {}, primero: {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "Tira de canal ignorada: {} pista(s) / {} dispositivo(s) (motivo: sin ruta sin conexión)"
+
+# --- T-FIX-2016391: 并行调度 / DFD / 输入延迟提示（代码侧裸中文）---
+
+msgid "并行：自动"
+msgstr "Paralelo: automático"
+
+msgid "并行：单线程"
+msgstr "Paralelo: un solo hilo"
+
+msgid "并行：{} 核"
+msgstr "Paralelo: {} núcleos"
+
+msgid "并行 {} 核（{} 波）"
+msgstr "Paralelo {} núcleos ({} oleadas)"
+
+msgid "单线程"
+msgstr "Un solo hilo"
+
+msgid "DFD {} 槽/{} 帧"
+msgstr "DFD {} ranuras/{} tramas"
+
+msgid "DFD {} 槽/{} 帧/欠载 {}"
+msgstr "DFD {} ranuras/{} tramas/{} desabastecimientos"
+
+msgid "输入延迟“{}”不是数字（单位是毫秒）"
+msgstr "La latencia de entrada «{}» no es un número (en milisegundos)"
+
+msgid "输入延迟 {} ms 越界；只接受 0…{} ms 的有限值"
+msgstr "Latencia de entrada {} ms fuera de rango; solo se aceptan valores finitos de 0…{} ms"
+
+msgid "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。"
+msgstr "Latencia de entrada borrada a «sin medir»: la grabación no compensará y lo avisará claramente."
+
+msgid "输入延迟已保存：{} ms（下次录音起生效）。"
+msgstr "Latencia de entrada guardada: {} ms (se aplica desde la próxima grabación)."
+
+msgid "输入延迟 {} 采样无法换算成 tick（工程速度/采样率病态）；⛔ 本次不录，避免落点错位"
+msgstr "La latencia de entrada de {} muestras no se puede convertir a ticks (tempo/frecuencia de muestreo degenerados); ⛔ no se graba esta vez, para no colocar mal la toma"
+
+msgid "输入延迟未测量：本次录音未做输入延迟补偿，录进来的起点可能比走带晚。可在「设置 → 音频」手填延迟（毫秒）后重录。"
+msgstr "Latencia de entrada sin medir: esta grabación no se compensó, la toma puede empezar más tarde que el transporte. Introduce la latencia (ms) en «Ajustes → Audio» y vuelve a grabar."
+
+msgid "输入延迟 {} ms（已校准为零）：本次落点不偏移。"
+msgstr "Latencia de entrada {} ms (calibrada a cero): esta toma no está desplazada."
+
+msgid "输入延迟补偿 {} ms（{} 采样）：落点 {} → {} tick（提前 {} tick）。"
+msgstr "Compensación de latencia de entrada {} ms ({} muestras): colocación {} → {} tick ({} ticks antes)."
+
+msgid "输入延迟未测量（未补偿）"
+msgstr "Latencia de entrada sin medir (sin compensar)"
+
+msgid "输入延迟 {} 采样，落点提前 {} tick"
+msgstr "Latencia de entrada {} muestras, colocación {} ticks antes"
+
+msgid "输入延迟读数缺失（旧路，未补偿）"
+msgstr "Falta la lectura de latencia de entrada (ruta antigua, sin compensar)"
+
+msgid "录音已落：{} 轨同步（{}），起点 {} tick；{}。"
+msgstr "Grabación colocada: {} pistas sincronizadas ({}), inicio {} tick; {}."
+
+msgid "、"
+msgstr ", "

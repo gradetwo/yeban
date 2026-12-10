@@ -5307,10 +5307,11 @@ pub(super) fn apply_device_watch_notice(
 /// 只刷新状态行（T-FIX-71）：读引擎宿主的活读数（实际设备名 + 协商结果），
 /// 格式化音频设置面板的并行线程档位标签。
 pub(super) fn format_parallel_workers_label(setting: Option<u32>) -> String {
+    // T-FIX-2016391: 三档文案都走词表 —— 原先这里是裸中文，界面切到任何外语都照印中文。
     match setting {
-        None => "并行：自动".to_owned(),
-        Some(0) => "并行：单线程".to_owned(),
-        Some(n) => format!("并行：{n} 核"),
+        None => crate::tr!("并行：自动"),
+        Some(0) => crate::tr!("并行：单线程"),
+        Some(n) => crate::trf!("并行：{} 核", n),
     }
 }
 
@@ -5325,21 +5326,30 @@ pub(super) fn next_parallel_workers_option(current: Option<u32>) -> Option<u32> 
 pub(super) fn parallel_and_dfd_status_segment(stats: &yeban_engine::rt::EngineStats) -> String {
     let mut parts = Vec::new();
     if stats.parallel_worker_count > 0 {
-        parts.push(format!(
+        parts.push(crate::trf!(
             "并行 {} 核（{} 波）",
-            stats.parallel_worker_count, stats.parallel_waves_dispatched
+            stats.parallel_worker_count,
+            stats.parallel_waves_dispatched
         ));
     } else {
-        parts.push("单线程".to_owned());
+        parts.push(crate::tr!("单线程"));
     }
     if stats.dfd_active_slots > 0 || stats.dfd_frames_streamed > 0 || stats.dfd_underruns > 0 {
-        let mut dfd = format!(
-            "DFD {} 槽/{} 帧",
-            stats.dfd_active_slots, stats.dfd_frames_streamed
-        );
-        if stats.dfd_underruns > 0 {
-            dfd.push_str(&format!("/欠载 {}", stats.dfd_underruns));
-        }
+        // T-FIX-2016391: 状态行片段同样不能是裸中文；两档各一条词条，避免把 `/欠载` 拼成外语读不通的半句。
+        let dfd = if stats.dfd_underruns > 0 {
+            crate::trf!(
+                "DFD {} 槽/{} 帧/欠载 {}",
+                stats.dfd_active_slots,
+                stats.dfd_frames_streamed,
+                stats.dfd_underruns
+            )
+        } else {
+            crate::trf!(
+                "DFD {} 槽/{} 帧",
+                stats.dfd_active_slots,
+                stats.dfd_frames_streamed
+            )
+        };
         parts.push(dfd);
     }
     parts.join(" · ")
@@ -5850,10 +5860,11 @@ pub(super) fn parse_input_latency_text(text: &str) -> Result<Option<f32>, String
     }
     let ms = text
         .parse::<f32>()
-        .map_err(|_| format!("输入延迟“{text}”不是数字（单位是毫秒）"))?;
+        .map_err(|_| crate::trf!("输入延迟“{}”不是数字（单位是毫秒）", text))?;
     if !ms.is_finite() || ms < 0.0 || ms > crate::settings::MAX_INPUT_LATENCY_MS {
-        return Err(format!(
-            "输入延迟 {ms} ms 越界；只接受 0…{} ms 的有限值",
+        return Err(crate::trf!(
+            "输入延迟 {} ms 越界；只接受 0…{} ms 的有限值",
+            ms,
             crate::settings::MAX_INPUT_LATENCY_MS
         ));
     }
@@ -6594,8 +6605,8 @@ pub fn wire_audio_settings(
                     crate::settings::save_input_latency_ms_async(ms);
                     report_pending_settings_warnings(&ui);
                     let message = ms.map_or_else(
-                        || "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。".to_owned(),
-                        |ms| format!("输入延迟已保存：{ms} ms（下次录音起生效）。"),
+                        || crate::tr!("输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。"),
+                        |ms| crate::trf!("输入延迟已保存：{} ms（下次录音起生效）。", ms),
                     );
                     report_notice(&ui, &message, false);
                 }

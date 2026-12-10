@@ -4784,3 +4784,65 @@ msgstr "Avertissements de tranches de canal ignorées : {}, premier : {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "Bande de canal ignorée : {} piste(s) / {} appareil(s) (raison : pas de chemin hors ligne)"
+
+# --- T-FIX-2016391: 并行调度 / DFD / 输入延迟提示（代码侧裸中文）---
+
+msgid "并行：自动"
+msgstr "Parallèle : auto"
+
+msgid "并行：单线程"
+msgstr "Parallèle : mono-thread"
+
+msgid "并行：{} 核"
+msgstr "Parallèle : {} cœurs"
+
+msgid "并行 {} 核（{} 波）"
+msgstr "Parallèle {} cœurs ({} vagues)"
+
+msgid "单线程"
+msgstr "Mono-thread"
+
+msgid "DFD {} 槽/{} 帧"
+msgstr "DFD {} emplacements/{} trames"
+
+msgid "DFD {} 槽/{} 帧/欠载 {}"
+msgstr "DFD {} emplacements/{} trames/{} sous-alimentations"
+
+msgid "输入延迟“{}”不是数字（单位是毫秒）"
+msgstr "La latence d’entrée « {} » n’est pas un nombre (en millisecondes)"
+
+msgid "输入延迟 {} ms 越界；只接受 0…{} ms 的有限值"
+msgstr "Latence d’entrée {} ms hors plage ; seules les valeurs finies de 0…{} ms sont acceptées"
+
+msgid "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。"
+msgstr "Latence d’entrée effacée (« non mesurée ») : l’enregistrement ne compensera pas et le dira clairement."
+
+msgid "输入延迟已保存：{} ms（下次录音起生效）。"
+msgstr "Latence d’entrée enregistrée : {} ms (applicable dès le prochain enregistrement)."
+
+msgid "输入延迟 {} 采样无法换算成 tick（工程速度/采样率病态）；⛔ 本次不录，避免落点错位"
+msgstr "La latence d’entrée de {} échantillons ne peut pas être convertie en ticks (tempo/fréquence d’échantillonnage dégénérés) ; ⛔ pas d’enregistrement cette fois, pour éviter un mauvais placement"
+
+msgid "输入延迟未测量：本次录音未做输入延迟补偿，录进来的起点可能比走带晚。可在「设置 → 音频」手填延迟（毫秒）后重录。"
+msgstr "Latence d’entrée non mesurée : cet enregistrement n’a pas été compensé, la prise peut démarrer plus tard que le transport. Saisissez la latence (ms) dans « Réglages → Audio » puis réenregistrez."
+
+msgid "输入延迟 {} ms（已校准为零）：本次落点不偏移。"
+msgstr "Latence d’entrée {} ms (calibrée à zéro) : cette prise n’est pas décalée."
+
+msgid "输入延迟补偿 {} ms（{} 采样）：落点 {} → {} tick（提前 {} tick）。"
+msgstr "Compensation de latence d’entrée {} ms ({} échantillons) : placement {} → {} tick ({} ticks plus tôt)."
+
+msgid "输入延迟未测量（未补偿）"
+msgstr "Latence d’entrée non mesurée (non compensée)"
+
+msgid "输入延迟 {} 采样，落点提前 {} tick"
+msgstr "Latence d’entrée {} échantillons, placement {} ticks plus tôt"
+
+msgid "输入延迟读数缺失（旧路，未补偿）"
+msgstr "Lecture de latence d’entrée manquante (ancien chemin, non compensé)"
+
+msgid "录音已落：{} 轨同步（{}），起点 {} tick；{}。"
+msgstr "Enregistrement placé : {} pistes synchronisées ({}), début {} tick ; {}."
+
+msgid "、"
+msgstr ", "

@@ -4784,3 +4784,65 @@ msgstr "Warnungen zu ignorierten Kanalzügen: {}, erste: {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "Kanalzug ignoriert: {} Spur(en) / {} Gerät(e) (Grund: kein Offline-Pfad)"
+
+# --- T-FIX-2016391: 并行调度 / DFD / 输入延迟提示（代码侧裸中文）---
+
+msgid "并行：自动"
+msgstr "Parallel: automatisch"
+
+msgid "并行：单线程"
+msgstr "Parallel: Einzelthread"
+
+msgid "并行：{} 核"
+msgstr "Parallel: {} Kerne"
+
+msgid "并行 {} 核（{} 波）"
+msgstr "Parallel {} Kerne ({} Wellen)"
+
+msgid "单线程"
+msgstr "Einzelthread"
+
+msgid "DFD {} 槽/{} 帧"
+msgstr "DFD {} Slots/{} Frames"
+
+msgid "DFD {} 槽/{} 帧/欠载 {}"
+msgstr "DFD {} Slots/{} Frames/{} Unterläufe"
+
+msgid "输入延迟“{}”不是数字（单位是毫秒）"
+msgstr "Eingangslatenz „{}“ ist keine Zahl (Einheit: Millisekunden)"
+
+msgid "输入延迟 {} ms 越界；只接受 0…{} ms 的有限值"
+msgstr "Eingangslatenz {} ms liegt außerhalb des Bereichs; nur endliche Werte 0…{} ms sind zulässig"
+
+msgid "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。"
+msgstr "Eingangslatenz auf „nicht gemessen“ gesetzt: Die Aufnahme kompensiert nicht und sagt es deutlich."
+
+msgid "输入延迟已保存：{} ms（下次录音起生效）。"
+msgstr "Eingangslatenz gespeichert: {} ms (gilt ab der nächsten Aufnahme)."
+
+msgid "输入延迟 {} 采样无法换算成 tick（工程速度/采样率病态）；⛔ 本次不录，避免落点错位"
+msgstr "Eingangslatenz von {} Samples lässt sich nicht in Ticks umrechnen (Tempo/Samplerate entartet); ⛔ diesmal wird nicht aufgenommen, um eine falsche Lage zu vermeiden"
+
+msgid "输入延迟未测量：本次录音未做输入延迟补偿，录进来的起点可能比走带晚。可在「设置 → 音频」手填延迟（毫秒）后重录。"
+msgstr "Eingangslatenz nicht gemessen: Diese Aufnahme wurde nicht latenzkompensiert, der Take kann später als der Transport beginnen. Trage die Latenz (ms) unter „Einstellungen → Audio“ ein und nimm erneut auf."
+
+msgid "输入延迟 {} ms（已校准为零）：本次落点不偏移。"
+msgstr "Eingangslatenz {} ms (auf null kalibriert): Dieser Take ist nicht versetzt."
+
+msgid "输入延迟补偿 {} ms（{} 采样）：落点 {} → {} tick（提前 {} tick）。"
+msgstr "Eingangslatenz-Kompensation {} ms ({} Samples): Lage {} → {} Tick ({} Ticks früher)."
+
+msgid "输入延迟未测量（未补偿）"
+msgstr "Eingangslatenz nicht gemessen (nicht kompensiert)"
+
+msgid "输入延迟 {} 采样，落点提前 {} tick"
+msgstr "Eingangslatenz {} Samples, Lage {} Ticks früher"
+
+msgid "输入延迟读数缺失（旧路，未补偿）"
+msgstr "Eingangslatenz-Messwert fehlt (alter Pfad, nicht kompensiert)"
+
+msgid "录音已落：{} 轨同步（{}），起点 {} tick；{}。"
+msgstr "Aufnahme platziert: {} Spuren synchron ({}), Start {} Tick; {}."
+
+msgid "、"
+msgstr ", "

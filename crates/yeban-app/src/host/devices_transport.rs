@@ -4734,7 +4734,7 @@ impl RecordControl {
                         latency_samples,
                     )
                 else {
-                    break 'toggle RecordToggle::LatencyError(format!(
+                    break 'toggle RecordToggle::LatencyError(crate::trf!(
                         "输入延迟 {} 采样无法换算成 tick（工程速度/采样率病态）；⛔ 本次不录，避免落点错位",
                         latency_samples.unwrap_or(0)
                     ));
@@ -4834,22 +4834,28 @@ impl RecordControl {
     ) {
         let ui = try_upgrade_ui!(self.ui);
         let comp = some_or_return!(compensation);
+        // T-FIX-2016391: 三条提示原先都是裸中文 —— 录音落点是用户最需要读懂的一句话。
         match latency_ms {
             None => report_notice(
                 &ui,
-                "输入延迟未测量：本次录音未做输入延迟补偿，录进来的起点可能比走带晚。\
-                 可在「设置 → 音频」手填延迟（毫秒）后重录。",
+                &crate::tr!(
+                    "输入延迟未测量：本次录音未做输入延迟补偿，录进来的起点可能比走带晚。可在「设置 → 音频」手填延迟（毫秒）后重录。"
+                ),
                 true,
             ),
             Some(ms) if comp.latency_samples == Some(0) => report_notice(
                 &ui,
-                &format!("输入延迟 {ms:.2} ms（已校准为零）：本次落点不偏移。"),
+                &crate::trf!(
+                    "输入延迟 {} ms（已校准为零）：本次落点不偏移。",
+                    format!("{ms:.2}")
+                ),
                 false,
             ),
             Some(ms) => report_notice(
                 &ui,
-                &format!(
-                    "输入延迟补偿 {ms:.2} ms（{} 采样）：落点 {} → {} tick（提前 {} tick）。",
+                &crate::trf!(
+                    "输入延迟补偿 {} ms（{} 采样）：落点 {} → {} tick（提前 {} tick）。",
+                    format!("{ms:.2}"),
                     comp.latency_samples.unwrap_or(0),
                     comp.raw_start_tick,
                     comp.raw_start_tick.saturating_sub(comp.applied_ticks),
@@ -5277,18 +5283,21 @@ impl RecordControl {
                         .unwrap_or(0);
                     let latency_note = match compensation {
                         Some(comp) => match comp.latency_samples {
-                            None => "输入延迟未测量（未补偿）".to_owned(),
-                            Some(samples) => format!(
-                                "输入延迟 {samples} 采样，落点提前 {} tick",
+                            None => crate::tr!("输入延迟未测量（未补偿）"),
+                            Some(samples) => crate::trf!(
+                                "输入延迟 {} 采样，落点提前 {} tick",
+                                samples,
                                 comp.applied_ticks
                             ),
                         },
-                        None => "输入延迟读数缺失（旧路，未补偿）".to_owned(),
+                        None => crate::tr!("输入延迟读数缺失（旧路，未补偿）"),
                     };
-                    landing_success = Some(format!(
-                        "录音已落：{} 轨同步（{}），起点 {landed_start_tick} tick；{latency_note}。",
+                    landing_success = Some(crate::trf!(
+                        "录音已落：{} 轨同步（{}），起点 {} tick；{}。",
                         landed.placements.len(),
-                        track_names.join("、")
+                        track_names.join(&crate::tr!("、")),
+                        landed_start_tick,
+                        latency_note
                     ));
                     landed_in_project = true;
                     if landed.placements.is_empty() {

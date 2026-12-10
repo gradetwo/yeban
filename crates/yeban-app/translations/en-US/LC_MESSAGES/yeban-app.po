@@ -4784,3 +4784,65 @@ msgstr "Ignored channel-strip warnings: {}, first: {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "Ignored channel strip: {} track(s) / {} device(s) (reason: no offline strip path)"
+
+# --- T-FIX-2016391: 并行调度 / DFD / 输入延迟提示（代码侧裸中文）---
+
+msgid "并行：自动"
+msgstr "Parallel: auto"
+
+msgid "并行：单线程"
+msgstr "Parallel: single thread"
+
+msgid "并行：{} 核"
+msgstr "Parallel: {} cores"
+
+msgid "并行 {} 核（{} 波）"
+msgstr "Parallel {} cores ({} waves)"
+
+msgid "单线程"
+msgstr "Single thread"
+
+msgid "DFD {} 槽/{} 帧"
+msgstr "DFD {} slots/{} frames"
+
+msgid "DFD {} 槽/{} 帧/欠载 {}"
+msgstr "DFD {} slots/{} frames/{} underruns"
+
+msgid "输入延迟“{}”不是数字（单位是毫秒）"
+msgstr "Input latency \"{}\" is not a number (unit: milliseconds)"
+
+msgid "输入延迟 {} ms 越界；只接受 0…{} ms 的有限值"
+msgstr "Input latency {} ms is out of range; only finite values 0...{} ms are accepted"
+
+msgid "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。"
+msgstr "Input latency cleared to \"unmeasured\": recording will not compensate and will say so aloud."
+
+msgid "输入延迟已保存：{} ms（下次录音起生效）。"
+msgstr "Input latency saved: {} ms (takes effect from the next recording)."
+
+msgid "输入延迟 {} 采样无法换算成 tick（工程速度/采样率病态）；⛔ 本次不录，避免落点错位"
+msgstr "The input latency of {} samples cannot be converted to ticks (degenerate project tempo/sample rate); ⛔ not recording this time, to avoid a misplaced take"
+
+msgid "输入延迟未测量：本次录音未做输入延迟补偿，录进来的起点可能比走带晚。可在「设置 → 音频」手填延迟（毫秒）后重录。"
+msgstr "Input latency unmeasured: this recording was not latency-compensated, so the take may start later than the transport. Enter the latency (ms) under Settings → Audio and record again."
+
+msgid "输入延迟 {} ms（已校准为零）：本次落点不偏移。"
+msgstr "Input latency {} ms (calibrated to zero): this take is not offset."
+
+msgid "输入延迟补偿 {} ms（{} 采样）：落点 {} → {} tick（提前 {} tick）。"
+msgstr "Input latency compensation {} ms ({} samples): take placed {} → {} tick ({} ticks earlier)."
+
+msgid "输入延迟未测量（未补偿）"
+msgstr "Input latency unmeasured (not compensated)"
+
+msgid "输入延迟 {} 采样，落点提前 {} tick"
+msgstr "Input latency {} samples, take placed {} ticks earlier"
+
+msgid "输入延迟读数缺失（旧路，未补偿）"
+msgstr "Input latency reading missing (legacy path, not compensated)"
+
+msgid "录音已落：{} 轨同步（{}），起点 {} tick；{}。"
+msgstr "Recording landed: {} tracks in sync ({}), start {} tick; {}."
+
+msgid "、"
+msgstr ", "
