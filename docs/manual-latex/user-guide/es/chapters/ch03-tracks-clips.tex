@@ -75,13 +75,13 @@ Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y 
 
 \subsection{Agrupación y plegado de pistas}
 
-Cada pista tiene una pista padre de visualización (\texttt{folder\_id}): apuntarla a otra pista pliega esta pista bajo aquella. La relación padre-hija solo existe para el plegado en árbol de la interfaz; no cambia ninguna señal de audio — el silencio, el solo, el volumen, el enrutado y los clips no se ven afectados por la relación padre-hija (\texttt{crates/yeban-model/src/project.rs:1616}).
+Cada pista tiene una pista padre de visualización (\texttt{folder\_id}): apuntarla a otra pista pliega esta pista bajo aquella. La relación padre-hija solo existe para el plegado en árbol de la interfaz; no cambia ninguna señal de audio — el silencio, el solo, el volumen, el enrutado y los clips no se ven afectados por la relación padre-hija (\texttt{crates/yeban-model/src/project.rs:1616}). «Sin verse afectados» describe la relación padre-hija en sí: los botones \textbf{M} y \textbf{S} de nivel de carpeta, en la cabecera de pista, son otra cosa: al pulsarlos se escribe el valor objetivo en la carpeta y en todas sus pistas descendientes, dentro de una sola operación de deshacer, así que una M encendida en el padre silencia todo el grupo (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs:1374}).
 
 La pista padre de visualización vive en el campo \texttt{folder\_id} de la pista (\texttt{project.rs:1616}); \texttt{None} significa que la pista no está plegada en ninguna carpeta, es decir, es una pista raíz. Establecer o limpiar la pista padre usa la operación de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}): solo escribe el campo \texttt{folder\_id} y no toca ningún campo con semántica de audio (\texttt{ops.rs:4193}). Cada pista tiene como máximo una pista padre, así que las relaciones padre-hija siempre forman un bosque.
 
 Una pista padre no válida se rechaza en voz alta y nunca se guarda en silencio: una pista padre inexistente informa \texttt{TrackNotFound}; una pista padre que es la propia pista informa \texttt{FolderCycle}; subir por la cadena de padres y volver a la propia pista (un ciclo indirecto) informa el mismo \texttt{FolderCycle} (precondición en \texttt{ops.rs:2195}; comprobación de referencia colgante en \texttt{project.rs:2503-2506}, comprobación de ciclo en \texttt{:2666}).
 
-La versión actual tiene entradas de interfaz para establecer una pista padre: el menú contextual de pista ofrece operaciones de carpeta (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), y la cabecera de pista tiene un botón de plegado (\texttt{track-<idx>-folder-toggle}) para plegar o desplegar una carpeta. Esta sección documenta tanto el comportamiento de modelo como las entradas de interfaz que ya han aterrizado.
+La versión actual tiene entradas de interfaz para establecer una pista padre: el menú contextual de pista ofrece operaciones de carpeta (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), y la cabecera de pista tiene un botón de plegado (\texttt{track-<idx>-folder-toggle}) para plegar o desplegar una carpeta. El estado de plegado se guarda en \texttt{folder\_collapsed} (\texttt{project.rs:1619}) junto con el proyecto; una clave ausente se lee como desplegado. Esta sección documenta tanto el comportamiento de modelo como las entradas de interfaz que ya han aterrizado.
 
 \section{Crear, mover, copiar y dividir clips}
 
@@ -586,11 +586,16 @@ Mientras una pista está congelada, el modelo rechaza los \textbf{cambios de
 contenido}: añadir, borrar, mover notas o cambiar su velocity; crear, mover,
 recortar, dividir, fusionar o borrar clips; aristas de routing que toquen la
 pista; y borrar la pista misma. Los interruptores de mezcla \textbf{Mute y Solo}
-siguen permitidos, igual que congelar y descongelar. El error nombra el bloqueo
+siguen permitidos, igual que congelar y descongelar. Visto al revés queda más
+claro: congelar bloquea las modificaciones de contenido y los destinos de
+automatización de tipo parámetro de dispositivo, macro y MIDI CC, mientras que el
+volumen, el panorama, la ganancia de envío, el mute y el solo de la pista siguen
+siendo ajustables (\texttt{crates/yeban-model/src/ops.rs:2689-2697}); por eso el
+fader de una pista congelada no aparece en gris en el mezclador. El error nombra el bloqueo
 y pide descongelar primero.
 
 La GUI ya tiene entradas para congelar y descongelar: la entrada de menú
-«Congelar/Descongelar pista actual» y el botón FRZ de la barra de transporte
+«Congelar / descongelar pista actual» y el botón FRZ de la barra de transporte
 (\texttt{workspace-freeze-track-button}); ambas alternan el estado de
 congelación de la pista seleccionada. Un proyecto con \texttt{frozen:true} se
 abre con normalidad y también puede descongelarse desde la interfaz. Las

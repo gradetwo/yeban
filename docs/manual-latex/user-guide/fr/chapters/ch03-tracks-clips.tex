@@ -71,13 +71,13 @@ Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null}
 
 \subsection{Regroupement et repli des pistes}
 
-Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs:1616}).
+Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs:1616}). Ce constat porte sur la relation parent-enfant elle-même : les boutons \textbf{M} et \textbf{S} de niveau dossier, dans l'en-tête de piste, sont autre chose — un clic écrit la valeur cible sur le dossier et sur toutes ses pistes descendantes, dans une seule opération d'annulation, si bien qu'un M allumé sur la piste parente rend tout le groupe muet (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs:1374}).
 
 La piste parente d'affichage vit dans le champ \texttt{folder\_id} de la piste (\texttt{project.rs:1616}) ; \texttt{None} signifie que la piste n'est repliée dans aucun dossier, c'est-à-dire qu'il s'agit d'une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs:4193}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment toujours une forêt.
 
 Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition dans \texttt{ops.rs:2195} ; contrôle de référence pendante dans \texttt{project.rs:2503-2506}, contrôle de cycle dans \texttt{:2666}).
 
-La version actuelle possède des entrées d'interface pour définir une piste parente : le menu contextuel de piste offre des opérations de dossier (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), et l'en-tête de piste a un bouton de bascule de repli (\texttt{track-<idx>-folder-toggle}) pour replier ou déplier un dossier. Cette section documente à la fois le comportement de modèle et les entrées d'interface déjà livrés.
+La version actuelle possède des entrées d'interface pour définir une piste parente : le menu contextuel de piste offre des opérations de dossier (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), et l'en-tête de piste a un bouton de bascule de repli (\texttt{track-<idx>-folder-toggle}) pour replier ou déplier un dossier. L'état de repli est enregistré dans \texttt{folder\_collapsed} (\texttt{project.rs:1619}) et sauvegardé avec le projet ; une clé absente se lit comme déplié. Cette section documente à la fois le comportement de modèle et les entrées d'interface déjà livrés.
 
 \section{Créer, déplacer, copier et diviser des clips}
 
@@ -558,10 +558,15 @@ contenu} : ajouter, supprimer, déplacer des notes ou changer leur vélocité ;
 créer, déplacer, rogner, diviser, fusionner ou supprimer des clips ; les arêtes
 de routing qui touchent la piste ; et la suppression de la piste elle-même. Les
 commandes de mixage \textbf{Mute et Solo} restent autorisées, ainsi que le gel et
-le dégel. L'erreur nomme le verrou et demande de dégeler d'abord.
+le dégel. Vu dans l'autre sens, c'est plus clair : le gel verrouille les
+modifications de contenu ainsi que les cibles d'automatisation de type
+paramètre de périphérique, macro et MIDI CC, tandis que le volume, le
+panoramique, le gain d'envoi, le mute et le solo de la piste restent réglables
+(\texttt{crates/yeban-model/src/ops.rs:2689-2697}) — c'est pourquoi le fader
+d'une piste gelée n'est pas grisé dans le mixeur. L'erreur nomme le verrou et demande de dégeler d'abord.
 
-La GUI possède des entrées pour geler et dégeler : l'entrée de menu « Geler/Dégeler
-la piste courante » et le bouton FRZ de la barre de transport
+La GUI possède des entrées pour geler et dégeler : l'entrée de menu « Geler / dégeler
+la piste actuelle » et le bouton FRZ de la barre de transport
 (\texttt{workspace-freeze-track-button}) ; les deux basculent l'état de gel de la
 piste sélectionnée. Un projet contenant \texttt{frozen:true} s'ouvre normalement
 et peut aussi être dégelé depuis l'interface. Les outils MCP
