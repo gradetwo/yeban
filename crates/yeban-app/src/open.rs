@@ -370,6 +370,8 @@ pub enum OpenLoadPhase {
     Decoding,
     /// 正在核对资产（严格模式下缺资产直接拒绝）。
     Auditing,
+    /// 正在建视图（装载已交回 UI 线程，换入/投影进行中；T-FIX-2016290）。
+    BuildingView,
 }
 
 /// **命令行的打开入口**：只接受 `.yeban` 容器。

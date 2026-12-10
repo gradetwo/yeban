@@ -4846,3 +4846,14 @@ msgstr "Enregistrement placé : {} pistes synchronisées ({}), début {} tick ; 
 
 msgid "、"
 msgstr ", "
+msgid "正在读取工程文件…"
+msgstr "Lecture du fichier de projet…"
+
+msgid "正在解码工程容器…"
+msgstr "Décodage du conteneur de projet…"
+
+msgid "正在核对资产…"
+msgstr "Vérification des ressources…"
+
+msgid "正在准备界面…"
+msgstr "Préparation de l'interface…"

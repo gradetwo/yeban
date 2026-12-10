@@ -1706,11 +1706,12 @@ impl PluginLoadText {
 }
 
 /// 阶段的人话（加载行与判据共读的一份文案；与 [`crate::open::OpenLoadPhase`] 的
-pub(super) fn open_load_phase_label(phase: crate::open::OpenLoadPhase) -> &'static str {
+pub(super) fn open_load_phase_label(phase: crate::open::OpenLoadPhase) -> String {
     match phase {
-        crate::open::OpenLoadPhase::Reading => "正在读取工程文件…",
-        crate::open::OpenLoadPhase::Decoding => "正在解码工程容器…",
-        crate::open::OpenLoadPhase::Auditing => "正在核对资产…",
+        crate::open::OpenLoadPhase::Reading => crate::tr!("正在读取工程文件…"),
+        crate::open::OpenLoadPhase::Decoding => crate::tr!("正在解码工程容器…"),
+        crate::open::OpenLoadPhase::Auditing => crate::tr!("正在核对资产…"),
+        crate::open::OpenLoadPhase::BuildingView => crate::tr!("正在准备界面…"),
     }
 }
 
@@ -1894,9 +1895,22 @@ impl StartupOpenLoad {
         self.state.is_in_flight()
     }
 
+    /// 状态句柄克隆（`--open` 主遮罩取消按钮与运行期打开共用同一取消入口时用）。
+    pub fn cancel_state(&self) -> OpenProjectLoadState {
+        self.state.clone()
+    }
+
     /// 进度快照（判据断言读盘线程不是 UI 线程）。
     pub fn progress(&self) -> OpenProjectLoadProgress {
         self.state.progress()
+    }
+
+    /// `--open` 首窗后异步打开指定工程文件（T-FIX-2016290）：与选择器「打开已有
+    /// 工程…」同一条 `begin_startup_open` 管线（`via=File`，成功记最近、失败响亮
+    /// 回执、取消不动当前工程），不新造第二套打开逻辑。调用前窗口必须已建成，
+    /// 进度经 `startup-open-progress` 与主遮罩 `open-project-progress` 双写可见。
+    pub fn begin_file(&self, ui: &MainWindow, path: std::path::PathBuf) -> bool {
+        begin_startup_open(ui, &self.state, &self.pending, StartupOpenVia::File, path)
     }
 
     /// 在 UI 线程落一次已交回的结果（判据用；生产路径由排空回调调同一段）。
@@ -1915,16 +1929,19 @@ impl StartupOpenLoad {
 /// 把启动器后台加载的进度写进启动选择器自己的三格（对话框盖住主界面时也可见）。
 pub(super) fn apply_startup_open_progress(ui: &MainWindow, state: &OpenProjectLoadState) {
     let progress = state.progress();
+    let status = format!(
+        "{} {:.0}%",
+        open_load_phase_label(progress.phase),
+        progress.fraction * 100.0
+    );
     ui.set_startup_open_loading(true);
     ui.set_startup_open_progress(progress.fraction);
-    ui.set_startup_open_status(
-        format!(
-            "{} {:.0}%",
-            open_load_phase_label(progress.phase),
-            progress.fraction * 100.0
-        )
-        .into(),
-    );
+    ui.set_startup_open_status(status.clone().into());
+    // T-FIX-2016290：`--open` 不开选择器，同一份真实进度同步写主遮罩才看得见；
+    // 选择器开着时主遮罩在选择器（z 9700）之下，双写无可见副作用。
+    ui.set_open_project_loading(true);
+    ui.set_open_project_progress(progress.fraction);
+    ui.set_open_project_status(status.into());
 }
 
 /// 起一次启动器后台打开：单飞检查 ⇒ 写下三格中间态 ⇒ 工作线程读盘 / 解码 / 核对。
@@ -1952,8 +1969,23 @@ pub(super) fn begin_startup_open(
     });
     ui.set_startup_open_loading(true);
     ui.set_startup_open_progress(0.0);
-    ui.set_startup_open_status("正在读取工程文件… 0%".into());
+    ui.set_startup_open_status(
+        format!(
+            "{} 0%",
+            open_load_phase_label(crate::open::OpenLoadPhase::Reading)
+        )
+        .into(),
+    );
     ui.set_startup_open_notice("".into());
+    ui.set_open_project_loading(true);
+    ui.set_open_project_progress(0.0);
+    ui.set_open_project_status(
+        format!(
+            "{} 0%",
+            open_load_phase_label(crate::open::OpenLoadPhase::Reading)
+        )
+        .into(),
+    );
     let worker_state = state.clone();
     let worker_weak = ui.as_weak();
     let options = crate::open::ProjectOpenOptions {
@@ -2030,9 +2062,20 @@ pub(super) fn apply_startup_open_result(
         false
     );
     let request = some_or_return!(pending.borrow_mut().take(), false);
-    ui.set_startup_open_loading(false);
-    ui.set_startup_open_progress(0.0);
-    ui.set_startup_open_status(String::new().into());
+    if matches!(outcome, OpenProjectLoadOutcome::Loaded(_)) {
+        // 建视图阶段（换入/投影在 UI 线程同步做）：先把阶段锚点写上再动手，
+        // 进度单调推进到 0.95，成功后由下方清遮罩收尾，不用定时假进度。
+        let file_bytes = state.progress().file_bytes;
+        state.set_progress(crate::open::OpenLoadPhase::BuildingView, 0.95, file_bytes);
+        apply_startup_open_progress(ui, state);
+    } else {
+        ui.set_startup_open_loading(false);
+        ui.set_startup_open_progress(0.0);
+        ui.set_startup_open_status(String::new().into());
+        ui.set_open_project_loading(false);
+        ui.set_open_project_progress(0.0);
+        ui.set_open_project_status(String::new().into());
+    }
     let path = request.path;
     let display = path.display().to_string();
     let fail = |ui: &MainWindow, message: &str, via: StartupOpenVia| {
@@ -2155,6 +2198,12 @@ pub(super) fn apply_startup_open_result(
             module_trace("startup-chooser", request.started, &receipt);
         }
     }
+    ui.set_startup_open_loading(false);
+    ui.set_startup_open_progress(0.0);
+    ui.set_startup_open_status(String::new().into());
+    ui.set_open_project_loading(false);
+    ui.set_open_project_progress(0.0);
+    ui.set_open_project_status(String::new().into());
     true
 }
 
@@ -2375,7 +2424,13 @@ pub(super) fn begin_open_project(
     }
     ui.set_open_project_loading(true);
     ui.set_open_project_progress(0.0);
-    ui.set_open_project_status("正在读取工程文件… 0%".into());
+    ui.set_open_project_status(
+        format!(
+            "{} 0%",
+            open_load_phase_label(crate::open::OpenLoadPhase::Reading)
+        )
+        .into(),
+    );
     let worker_state = open_state.clone();
     let worker_weak = ui.as_weak();
     let options = crate::open::ProjectOpenOptions {
@@ -4695,47 +4750,10 @@ pub(super) fn wire_startup_chooser_with_scan(
     initial_details: crate::startup_chooser::NewProjectDetails,
     async_template_scan: bool,
 ) -> StartupOpenLoad {
-    let open_load = OpenProjectLoadState::default();
-    let open_pending: Rc<RefCell<Option<StartupOpenRequest>>> = Rc::new(RefCell::new(None));
-    let demo_sound_state: Rc<RefCell<Option<Rc<DemoSoundWire>>>> = Rc::new(RefCell::new(None));
-    {
-        let weak = ui.as_weak();
-        let state_progress = open_load.clone();
-        ui.on_startup_open_progress_requested(move || {
-            let ui = try_upgrade_ui!(weak);
-            apply_startup_open_progress(&ui, &state_progress);
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        let state_drain = open_load.clone();
-        let pending_drain = Rc::clone(&open_pending);
-        let titled_drain = Rc::clone(&titled);
-        let untitled_drain = Rc::clone(&untitled);
-        let demo_sound_drain = Rc::clone(&demo_sound_state);
-        ui.on_startup_open_drain_requested(move || {
-            let ui = try_upgrade_ui!(weak);
-            apply_startup_open_result(
-                &ui,
-                &state_drain,
-                &pending_drain,
-                &titled_drain,
-                &untitled_drain,
-                &demo_sound_drain,
-            );
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        let state_cancel = open_load.clone();
-        ui.on_cancel_startup_open(move || {
-            let ui = try_upgrade_ui!(weak);
-            state_cancel.request_cancel();
-            if state_cancel.is_in_flight() {
-                ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
-            }
-        });
-    }
+    let load = wire_startup_open_load(ui, Rc::clone(&titled), Rc::clone(&untitled));
+    let open_load = load.state.clone();
+    let open_pending = Rc::clone(&load.pending);
+    let demo_sound_state = Rc::clone(&load.demo_sound);
     let load_for_cancel = open_load.clone();
 
     let data: Rc<RefCell<crate::startup_chooser::ChooserData>> =
@@ -5195,7 +5213,6 @@ pub(super) fn wire_startup_chooser_with_scan(
     }
 
     let untitled_for_new = Rc::clone(&untitled);
-    let untitled_for_return = Rc::clone(&untitled);
     {
         let weak = ui.as_weak();
         let data_open = Rc::clone(&data);
@@ -5476,13 +5493,64 @@ pub(super) fn wire_startup_chooser_with_scan(
         close_startup_chooser(&ui);
     });
 
-    StartupOpenLoad {
-        state: open_load,
-        pending: open_pending,
+    load
+}
+
+/// ⭐ **启动异步打开的唯一接线**（T-FIX-2016290 从选择器接线抽出）：注册进度 /
+/// 排空 / 取消三回调并返回状态句柄。选择器与 `--open` 共用这一份——`--open`
+/// 先建窗、接线后 `begin_file` 异步装载，不开选择器、不扫模板。
+pub fn wire_startup_open_load(
+    ui: &MainWindow,
+    titled: Rc<dyn OpenProjectRuntime>,
+    untitled: Rc<PortOpenProject>,
+) -> StartupOpenLoad {
+    let load = StartupOpenLoad {
+        state: OpenProjectLoadState::default(),
+        pending: Rc::new(RefCell::new(None)),
         titled,
-        untitled: untitled_for_return,
-        demo_sound: Rc::clone(&demo_sound_state),
+        untitled,
+        demo_sound: Rc::new(RefCell::new(None)),
+    };
+    {
+        let weak = ui.as_weak();
+        let state_progress = load.state.clone();
+        ui.on_startup_open_progress_requested(move || {
+            let ui = try_upgrade_ui!(weak);
+            apply_startup_open_progress(&ui, &state_progress);
+        });
     }
+    {
+        let weak = ui.as_weak();
+        let state_drain = load.state.clone();
+        let pending_drain = Rc::clone(&load.pending);
+        let titled_drain = Rc::clone(&load.titled);
+        let untitled_drain = Rc::clone(&load.untitled);
+        let demo_sound_drain = Rc::clone(&load.demo_sound);
+        ui.on_startup_open_drain_requested(move || {
+            let ui = try_upgrade_ui!(weak);
+            apply_startup_open_result(
+                &ui,
+                &state_drain,
+                &pending_drain,
+                &titled_drain,
+                &untitled_drain,
+                &demo_sound_drain,
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_cancel = load.state.clone();
+        ui.on_cancel_startup_open(move || {
+            let ui = try_upgrade_ui!(weak);
+            state_cancel.request_cancel();
+            if state_cancel.is_in_flight() {
+                ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
+                ui.set_open_project_status("正在取消…（当前工程一位没动）".into());
+            }
+        });
+    }
+    load
 }
 
 /// 「另存为模板」的提交段：读对话框三格 ⇒ 校验 ⇒ 组装活会话归档 ⇒ 落盘。

@@ -4846,3 +4846,14 @@ msgstr "Aufnahme platziert: {} Spuren synchron ({}), Start {} Tick; {}."
 
 msgid "、"
 msgstr ", "
+msgid "正在读取工程文件…"
+msgstr "Projektdatei wird gelesen…"
+
+msgid "正在解码工程容器…"
+msgstr "Projektcontainer wird dekodiert…"
+
+msgid "正在核对资产…"
+msgstr "Assets werden geprüft…"
+
+msgid "正在准备界面…"
+msgstr "Oberfläche wird vorbereitet…"

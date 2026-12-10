@@ -31,7 +31,7 @@ mod demo_cover_stamp_tests {
 
     #[test]
     fn startup_search_never_reresolves_cover_models() {
-        let source = include_str!("host.rs");
+        let source = include_str!("project_io.rs");
         let callback = source
             .split_once("ui.on_startup_search_changed(move |query| {")
             .expect("search callback must exist")

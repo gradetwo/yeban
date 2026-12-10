@@ -305,17 +305,28 @@ fn run_gui(
         .map_or_else(|| "sample".to_owned(), |path| path.display().to_string());
     let timing = Rc::new(RefCell::new(StartupTiming::new(process_started, scenario)));
     timing.borrow_mut().mark("process_start");
-    let mut loaded = cli::load_project(options)?;
+    // T-FIX-2016290：`--open` 不再建窗前同步装载大工程——先用内置样本占位建窗
+    // （与启动选择器同一占位语义），接线完成后经 `begin_startup_open` 后台异步
+    // 装载并显示真实阶段进度；失败/取消响亮回执，占位工程一位不动。
+    let mut loaded = if options.open.is_some() {
+        let mut placeholder = options.clone();
+        placeholder.open = None;
+        cli::load_project(&placeholder)?
+    } else {
+        cli::load_project(options)?
+    };
     timing.borrow_mut().mark("project_load");
     let view = cli::project_view(&loaded.archive.project)?;
     let scene = DemoScene::from_view(&view);
     timing.borrow_mut().mark("project_view");
 
-    let mut lines = cli::project_report(&loaded);
-    lines.extend(cli::view_report(&view));
-    cli::emit(&lines);
-    if yeban_app::debug_out::enabled() {
-        yeban_app::debug_out::emit(&cli::project_debug_report(&loaded));
+    if options.open.is_none() {
+        let mut lines = cli::project_report(&loaded);
+        lines.extend(cli::view_report(&view));
+        cli::emit(&lines);
+        if yeban_app::debug_out::enabled() {
+            yeban_app::debug_out::emit(&cli::project_debug_report(&loaded));
+        }
     }
 
     // T-FIX-2016014：先定启动语言并选好词表再建窗，宿主投影串
@@ -347,12 +358,6 @@ fn run_gui(
             });
         }
     };
-
-    if options.open.is_some() {
-        ui.set_open_project_loading(true);
-        ui.set_open_project_progress(0.08);
-        ui.set_open_project_status(yeban_app::tr!("正在打开工程").into());
-    }
 
     let _timing_guard = yeban_app::ui_timing::install_global();
     let timing_for_frame = Rc::clone(&timing);
@@ -451,9 +456,6 @@ fn run_gui(
     undo_port.replace_embedded_presets(std::mem::take(&mut loaded.archive.embedded_presets));
     undo_port.replace_proposals(loaded.archive.proposals.take());
     host::apply_undo(&ui, &undo_port);
-    if let Some(path) = &options.open {
-        yeban_app::settings::record_recent_project_async(path, yeban_model::project::now_unix_ms());
-    }
     let audio_asset_port = Rc::clone(&undo_port);
     let project_dir = match &loaded.source {
         cli::ProjectSource::File { path, .. } => path.parent().map(std::path::Path::to_path_buf),
@@ -1054,7 +1056,7 @@ fn run_gui(
             quanta: 0,
             after,
         });
-        host::wire_open_project(
+        let _general_open_state = host::wire_open_project(
             &ui,
             Rc::new(yeban_app::file_picker::NativeFilePicker),
             Rc::clone(&open_runtime),
@@ -1211,6 +1213,29 @@ fn run_gui(
                 yeban_app::startup_chooser::NewProjectDetails::from_project(&project_rc.borrow()),
             );
             host::open_startup_chooser(&ui);
+        } else if let Some(path) = &options.open {
+            // T-FIX-2016290：窗口已建成、打开运行时已接线——此刻起后台装载，
+            // 与剩余接线并行；进度走真实阶段（读盘/解码/核对/建视图）。
+            let load = host::wire_startup_open_load(
+                &ui,
+                Rc::clone(&open_runtime),
+                Rc::clone(&untitled_port),
+            );
+            load.begin_file(&ui, path.clone());
+            // 主遮罩的取消按钮走 `cancel-open-project`：让它同时取消这次
+            // startup 装载与运行期打开（谁在飞取消谁，都不在飞则无操作）。
+            let startup_cancel = load.cancel_state();
+            let weak = slint::ComponentHandle::as_weak(&ui);
+            ui.on_cancel_open_project(move || {
+                _general_open_state.request_cancel();
+                startup_cancel.request_cancel();
+                if (_general_open_state.is_in_flight() || startup_cancel.is_in_flight())
+                    && let Some(ui) = weak.upgrade()
+                {
+                    ui.set_open_project_status("正在取消…（当前工程一位没动）".into());
+                    ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
+                }
+            });
         }
     }
 
@@ -1255,7 +1280,7 @@ fn run_gui(
         if let Some((pack_id, pack_name)) = rescue_first_pack {
             ui.invoke_missing_open_pack(0, pack_id.into(), pack_name.into());
         }
-    } else {
+    } else if options.open.is_none() {
         let specs = yeban_app::missing_sounds::extract_sampler_tracks(&project_rc.borrow());
         host::spawn_missing_sounds_for_specs(&ui, specs, project_dir.clone(), project_path.clone());
     }
@@ -1278,7 +1303,7 @@ fn run_gui(
     host::wire_quit_guard(&ui, &undo_port);
     timing.borrow_mut().mark("wired");
 
-    let opened_explicit_project = project_path.is_some();
+    let opened_explicit_project = project_path.is_some() || options.open.is_some();
     host::wire_autosave_and_recovery(&ui, &undo_port, project_path, 0);
 
     let _ = yeban_app::help::show_onboarding_for_launch(&ui, opened_explicit_project);
@@ -1302,26 +1327,6 @@ fn run_gui(
             mirror
         }
         None => None,
-    };
-
-    let _loading_timer = if options.open.is_some() {
-        ui.set_open_project_progress(0.9);
-        ui.set_open_project_status(yeban_app::trf!("正在准备界面… {}%", 90).into());
-        let loading_ui = slint::ComponentHandle::as_weak(&ui);
-        let loading_timer = slint::Timer::default();
-        loading_timer.start(
-            slint::TimerMode::SingleShot,
-            std::time::Duration::from_millis(700),
-            move || {
-                if let Some(ui) = loading_ui.upgrade() {
-                    ui.set_open_project_loading(false);
-                    ui.set_open_project_progress(0.0);
-                }
-            },
-        );
-        Some(loading_timer)
-    } else {
-        None
     };
 
     match slint::ComponentHandle::run(&ui) {

@@ -2329,6 +2329,7 @@ pub use project_io::wire_save;
 pub use project_io::wire_save_with_engine;
 pub use project_io::wire_startup_chooser;
 pub use project_io::wire_startup_chooser_async;
+pub use project_io::wire_startup_open_load;
 #[allow(unused_imports)]
 use project_io::*;
 mod exports_library;
