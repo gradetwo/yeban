@@ -1259,12 +1259,42 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         |section| section.color_hex.as_str(),
         |model| ui.set_section_color_labels(model),
     );
-    write_str_col_if_changed(
-        ui.get_clip_ulids(),
-        &view.clips,
-        |clip| clip.placement_id.as_str(),
-        |model| ui.set_clip_ulids(model),
-    );
+    // 这些平行数组只承载 id / 标签 / 哑音 / 几何快照，`.slint` 侧不读；
+    // 片段 id 顺序不变时（缩放、滚动、选轨）跳过 4802 行重写，避免整片失效。
+    // 选中标志不在此列：选段不改 id，必须每次按选中集刷新。
+    let clip_ids_match = timeline_block_ids_match(ui, view);
+    if !clip_ids_match {
+        write_str_col_if_changed(
+            ui.get_clip_ulids(),
+            &view.clips,
+            |clip| clip.placement_id.as_str(),
+            |model| ui.set_clip_ulids(model),
+        );
+        write_str_col_if_changed(
+            ui.get_clip_labels(),
+            &view.clips,
+            |clip| clip.label.as_str(),
+            |model| ui.set_clip_labels(model),
+        );
+        write_val_col_if_changed(
+            ui.get_clip_mutes(),
+            &view.clips,
+            |clip| clip.muted,
+            |model| ui.set_clip_mutes(model),
+        );
+        write_val_col_if_changed(
+            ui.get_clip_positions(),
+            &view.clips,
+            |clip| clip.x,
+            |model| ui.set_clip_positions(model),
+        );
+        write_val_col_if_changed(
+            ui.get_clip_widths(),
+            &view.clips,
+            |clip| clip.width,
+            |model| ui.set_clip_widths(model),
+        );
+    }
     {
         let selected_clip_model = ui.get_selected_clip_ulids();
         let selected_clip_count = selected_clip_model.row_count();
@@ -1301,30 +1331,6 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
             );
         }
     }
-    write_str_col_if_changed(
-        ui.get_clip_labels(),
-        &view.clips,
-        |clip| clip.label.as_str(),
-        |model| ui.set_clip_labels(model),
-    );
-    write_val_col_if_changed(
-        ui.get_clip_mutes(),
-        &view.clips,
-        |clip| clip.muted,
-        |model| ui.set_clip_mutes(model),
-    );
-    write_val_col_if_changed(
-        ui.get_clip_positions(),
-        &view.clips,
-        |clip| clip.x,
-        |model| ui.set_clip_positions(model),
-    );
-    write_val_col_if_changed(
-        ui.get_clip_widths(),
-        &view.clips,
-        |clip| clip.width,
-        |model| ui.set_clip_widths(model),
-    );
     write_str_col_if_changed(
         ui.get_asset_pool_names(),
         &view.asset_pool,
@@ -1795,14 +1801,18 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     if !update_model_in_place(&ui.get_tracks(), &next_tracks, |c, v| c == v, Clone::clone) {
         ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));
     }
-    let next_blocks = view_to_timeline_blocks(view);
-    if !update_model_in_place(
-        &ui.get_timeline_blocks(),
-        &next_blocks,
-        timeline_block_equal,
-        Clone::clone,
-    ) {
-        ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
+    // 导航（缩放/选中/滚动）只改几何或选中态，片段 id 集不变，扁平模型
+    // 只作为全量长度与选中数组的索引骨架，无需为 4802 个片段重建。
+    if !clip_ids_match {
+        let next_blocks = view_to_timeline_blocks(view);
+        if !update_model_in_place(
+            &ui.get_timeline_blocks(),
+            &next_blocks,
+            timeline_block_equal,
+            Clone::clone,
+        ) {
+            ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
+        }
     }
     publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
     refresh_timeline_block_selected(ui);
@@ -3019,6 +3029,7 @@ pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     on_ui!(ui, on_track_select, weak, port, move |index| {
+        let _input_latency = crate::ui_latency::InputResponseGuard::start("track-select");
         let ui = upgrade_ui!(weak);
         let track_id = some_or_return!(track_id_at(&ui, index));
         let had_selection = ui.get_selected_note_count() > 0
@@ -35221,6 +35232,7 @@ fn zoom_horizontal_step(
     zoom_in: bool,
     anchor_px: Option<f32>,
 ) -> bool {
+    let _input_latency = crate::ui_latency::InputResponseGuard::start("zoom-horizontal");
     let current_tpp = roll_ticks_per_pixel(ui);
     let max_tpp = zoom_horizontal_max_ticks_per_pixel(ui, port);
     let target_clamped = crate::bridge::stepped_ticks_per_pixel(current_tpp, zoom_in, max_tpp);
@@ -35279,6 +35291,7 @@ fn zoom_vertical_step(
     zoom_in: bool,
     anchor: Option<(f32, f32)>,
 ) -> bool {
+    let _input_latency = crate::ui_latency::InputResponseGuard::start("zoom-vertical");
     let raw = ui.get_track_height_percent();
     let current_percent = if raw <= 0 { 100 } else { raw as u32 };
     let target_percent = if zoom_in {
@@ -49245,15 +49258,28 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
         .collect()
 }
 
+/// 扁平块模型只服务全量长度与选中下标；片段 id 顺序不变时可跳过整份重建。
+fn timeline_block_ids_match(ui: &MainWindow, view: &ViewState) -> bool {
+    use slint::Model as _;
+    let ids = ui.get_clip_ulids();
+    ids.row_count() == view.clips.len()
+        && view.clips.iter().enumerate().all(|(index, clip)| {
+            ids.row_data(index)
+                .is_some_and(|id| id.as_str() == clip.placement_id.as_str())
+        })
+}
+
 /// 只构造横向视口（含两侧余量）内的片段块；`index` 仍是全量顺序，选中标志照旧按它索引。
 fn view_to_timeline_blocks_window(
     view: &ViewState,
     viewport_width: f32,
     scroll_x: f32,
 ) -> Vec<TimelineBlockData> {
-    const OVERSCAN_PX: f32 = 64.0;
-    let left = scroll_x.max(0.0) - OVERSCAN_PX;
-    let right = scroll_x.max(0.0) + viewport_width.max(0.0) + OVERSCAN_PX;
+    // 预取两侧各一个视口：滚动在预取带内时模型不变，Slint 只移 `scroll-x`，
+    // 避免每个滚轮事件都重建/重挂 42 条轨的块模型；越过预取带才重算。
+    let overscan = viewport_width.max(320.0);
+    let left = scroll_x.max(0.0) - overscan;
+    let right = scroll_x.max(0.0) + viewport_width.max(0.0) + overscan;
     view.clips
         .iter()
         .enumerate()
@@ -52504,5 +52530,39 @@ mod timeline_window_tests {
         assert_eq!(rows[0].iter().map(|b| b.index).collect::<Vec<_>>(), [0, 2]);
         assert_eq!(rows[1].iter().map(|b| b.index).collect::<Vec<_>>(), [1]);
         assert!(rows[2].is_empty());
+    }
+}
+
+#[cfg(test)]
+mod navigation_anchor_tests {
+    use super::{horizontal_scroll_for_anchor, row_anchor, vertical_scroll_for_anchor};
+
+    #[test]
+    fn horizontal_zoom_keeps_anchor_tick_at_same_screen_x() {
+        assert_eq!(
+            horizontal_scroll_for_anchor(3000, 500.0, 2, 6000.0, 1000.0),
+            1000.0
+        );
+        assert_eq!(
+            horizontal_scroll_for_anchor(3000, 500.0, 8, 6000.0, 1000.0),
+            0.0
+        );
+    }
+
+    #[test]
+    fn row_anchor_clamps_to_first_and_last_row() {
+        let rows = [(0.0, 100.0), (100.0, 50.0)];
+        assert_eq!(row_anchor(&rows, -1.0), (0, 0.0));
+        assert_eq!(row_anchor(&rows, 20.0), (0, 0.2));
+        assert_eq!(row_anchor(&rows, 150.0), (1, 1.0));
+    }
+
+    #[test]
+    fn vertical_zoom_keeps_pointer_row_fraction() {
+        let new_rows = [(0.0, 200.0), (200.0, 100.0)];
+        assert_eq!(
+            vertical_scroll_for_anchor(10.0, 40.0, 1, 0.5, &new_rows),
+            220.0
+        );
     }
 }
