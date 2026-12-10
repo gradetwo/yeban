@@ -14,7 +14,8 @@ use yeban_render::render::{AudioSource, BlockContext, RenderError, RenderOutput}
 use yeban_render::rf64::{AdmMetadata, ContainerKind, ContainerPlan, PcmFormat, write_container};
 use yeban_render::rng::DeterministicDitherRng;
 use yeban_render::wav::{
-    WavDurability, WavPublishError, WavWriteTarget, format_of, write_plain_wav_to_target,
+    WavDurability, WavError, WavPublishError, WavWriteTarget, format_of, preflight_wav_target,
+    write_plain_wav_to_target,
 };
 
 /// WAV 位深的**唯一**可接受文本（CLI 与 GUI 共用）。
@@ -742,6 +743,17 @@ pub enum WavExportError {
         /// The target that would have been replaced.
         path: PathBuf,
     },
+    /// 目标路径加上同目录临时文件名后超出 Windows 传统 `MAX_PATH`。
+    PathTooLong {
+        /// 调用方给的目标路径（用户可见的落点）。
+        target: PathBuf,
+        /// 实际要打开的临时路径（比目标多出临时名后缀）。
+        temporary: PathBuf,
+        /// 临时路径按 Windows 口径计的 UTF-16 单元数。
+        utf16_units: usize,
+        /// 生效上限（259，不含结尾 NUL）。
+        max_utf16_units: usize,
+    },
     /// ⭐ **插件装载／激活失败**（T-FIX-338）：路径门、宿主加载、状态恢复、
     Plugin(String),
     /// 导出率和工程率不同，无法按请求速率正确解释引擎生成的帧。
@@ -765,6 +777,7 @@ impl WavExportError {
             | Self::Sfz(_)
             | Self::Loudness(_)
             | Self::Plugin(_)
+            | Self::PathTooLong { .. }
             | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
             Self::Cancelled => crate::export_failure_code::UNMAPPED_EXPORT_CODE,
         }
@@ -794,11 +807,46 @@ impl core::fmt::Display for WavExportError {
                     crate::trf!("导出目标已存在：{}。请更换文件名或路径。", path.display())
                 )
             }
+            Self::PathTooLong {
+                target,
+                temporary,
+                utf16_units,
+                max_utf16_units,
+            } => write!(
+                formatter,
+                "{}",
+                crate::trf!(
+                    "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。",
+                    target.display(),
+                    temporary.display(),
+                    utf16_units,
+                    max_utf16_units
+                )
+            ),
         }
     }
 }
 
 impl core::error::Error for WavExportError {}
+
+/// 把渲染层的发布错误翻成导出层的稳定错误（PathTooLong 保留结构化字段）。
+fn map_wav_publish_error(error: WavPublishError) -> WavExportError {
+    match error {
+        WavPublishError::TargetExists { path } => WavExportError::TargetExists { path },
+        WavPublishError::Write(WavError::PathTooLong {
+            target,
+            temporary,
+            utf16_units,
+            max_utf16_units,
+        }) => WavExportError::PathTooLong {
+            target,
+            temporary,
+            utf16_units,
+            max_utf16_units,
+        },
+        WavPublishError::Write(other) => WavExportError::Write(other.to_string()),
+    }
+}
 
 impl From<yeban_render::engine_source::EngineSourceError> for WavExportError {
     fn from(error: yeban_render::engine_source::EngineSourceError) -> Self {
@@ -1239,6 +1287,10 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
             }
         }
     }
+    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
+    if planned_container == ExportContainer::Wav {
+        preflight_wav_target(target).map_err(map_wav_publish_error)?;
+    }
     let rendered = crate::render_core::render_project_f32_with_assets_under_cancellable(
         project,
         options,
@@ -1308,7 +1360,6 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm: Option<AdmMetadata> = None;
-    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
     let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
         target,
         &samples,
@@ -1588,6 +1639,10 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
         }
     }
     let mut options = options;
+    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
+    if planned_container == ExportContainer::Wav {
+        preflight_wav_target(target).map_err(map_wav_publish_error)?;
+    }
     let project_rate = project.sample_rate().hz();
     if options.sample_rate != project_rate {
         return Err(WavExportError::SampleRateMismatch {
@@ -1687,7 +1742,6 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm = load_adm_metadata(adm_dir)?;
-    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
     let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
         target,
         &samples,
@@ -1904,10 +1958,7 @@ fn write_interleaved_wav_to_target_with_adm(
     }
     let durability = match container {
         ExportContainer::Wav => {
-            write_plain_wav_to_target(target, &format, &buffer).map_err(|error| match error {
-                WavPublishError::TargetExists { path } => WavExportError::TargetExists { path },
-                other => WavExportError::Write(other.to_string()),
-            })?
+            write_plain_wav_to_target(target, &format, &buffer).map_err(map_wav_publish_error)?
         }
         ExportContainer::Bw64 => {
             write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?

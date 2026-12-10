@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
+use yeban_model::path_limits::windows_path_limit_violation;
 
 use crate::dither::{BitDepth, PcmBuffer};
 use crate::rf64::PcmFormat;
@@ -25,6 +26,17 @@ pub enum WavError {
         action: &'static str,
         /// 底层错误的文本（`std::io::Error` 不实现 `Eq`，这里保留它的 `Display`）。
         detail: String,
+    },
+    /// 目标路径加上同目录临时文件名后超出 Windows 传统 `MAX_PATH`。
+    PathTooLong {
+        /// 调用方给的目标路径（用户可见的落点）。
+        target: PathBuf,
+        /// 实际要打开的临时路径（比目标多出临时名后缀）。
+        temporary: PathBuf,
+        /// 临时路径按 Windows 口径计的 UTF-16 单元数。
+        utf16_units: usize,
+        /// 生效上限（259，不含结尾 NUL）。
+        max_utf16_units: usize,
     },
     /// 位深/样本格式与缓冲不匹配。
     FormatMismatch {
@@ -69,6 +81,19 @@ impl core::fmt::Display for WavError {
             } => {
                 write!(f, "WAV 落盘失败（{action} `{}`）: {detail}", path.display())
             }
+            Self::PathTooLong {
+                target,
+                temporary,
+                utf16_units,
+                max_utf16_units,
+            } => write!(
+                f,
+                "路径过长：WAV 导出目标 `{}` 加上临时文件名后为 `{}`，共 {utf16_units} 个 \
+                 UTF-16 单元，超过 Windows MAX_PATH 上限 {max_utf16_units}（不含结尾 NUL）；\
+                 已在写出前拒绝，未写任何字节",
+                target.display(),
+                temporary.display()
+            ),
             Self::FormatMismatch { expected, got } => {
                 write!(f, "格式不匹配: 期望 {expected}, 实际 {got}")
             }
@@ -279,15 +304,26 @@ impl core::error::Error for WavPublishError {
     }
 }
 
+/// 在**渲染/写样本之前**检查目标路径：目标 + 同目录临时文件名不得超过
+/// Windows 传统 `MAX_PATH`。
+///
+/// 这是给调用方做早拒绝的入口；[`write_plain_wav_to_target`] 自己也会在
+/// 创建临时文件前调用同一份判据（防止绕过预检的调用方）。
+pub fn preflight_wav_target(target: WavWriteTarget<'_>) -> Result<(), WavPublishError> {
+    let temp_path = temporary_sibling(target.path())?;
+    check_wav_target_path(target.path(), &temp_path)
+}
+
 /// Stage and sync a WAV before publishing it with the requested target policy.
 pub fn write_plain_wav_to_target(
     target: WavWriteTarget<'_>,
     format: &PcmFormat,
     buffer: &PcmBuffer,
 ) -> Result<WavDurability, WavPublishError> {
+    let temp_path = temporary_sibling(target.path())?;
+    check_wav_target_path(target.path(), &temp_path)?;
     check_match(format, buffer)?;
     let spec = hound_spec(format)?;
-    let temp_path = temporary_sibling(target.path())?;
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -330,6 +366,22 @@ fn temporary_sibling(path: &Path) -> Result<PathBuf, WavError> {
         NEXT_TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
     ));
     Ok(path.with_file_name(temp_name))
+}
+
+/// 按临时路径的实际长度判 Windows `MAX_PATH`；非 Windows 或未超限时放行。
+fn check_wav_target_path(target: &Path, temporary: &Path) -> Result<(), WavPublishError> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    let Some(length) = windows_path_limit_violation(temporary) else {
+        return Ok(());
+    };
+    Err(WavPublishError::Write(WavError::PathTooLong {
+        target: target.to_path_buf(),
+        temporary: length.path,
+        utf16_units: length.utf16_units,
+        max_utf16_units: length.max_utf16_units,
+    }))
 }
 
 /// Finalize and sync the temporary WAV, publish it, then sync the directory.

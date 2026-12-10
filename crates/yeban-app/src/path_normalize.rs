@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 /// Windows 传统路径上限（含结尾 NUL 的 `MAX_PATH`）。
-pub const LEGACY_MAX_PATH: usize = 260;
+pub use yeban_model::path_limits::WINDOWS_MAX_PATH_UTF16_UNITS as LEGACY_MAX_PATH;
 
 /// 路径规范化失败的原因。
 #[derive(Debug)]

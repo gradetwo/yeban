@@ -73,6 +73,7 @@ pub mod lyrics;
 pub mod music;
 pub mod note_plan;
 pub mod ops;
+pub mod path_limits;
 pub mod preset;
 pub mod project;
 pub mod sampler_path;

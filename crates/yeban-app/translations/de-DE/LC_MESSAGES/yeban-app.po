@@ -4769,3 +4769,6 @@ msgstr "Gesang veredeln (Noise Gate / Atem / EQ)"
 
 msgid "音频转 MIDI 片段"
 msgstr "Audio in MIDI-Clip umwandeln"
+
+msgid "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。"
+msgstr "Pfad zu lang: Das Exportziel `{}` wird mit dem temporären Dateinamen zu `{}`, insgesamt {} UTF-16-Einheiten, über dem Windows-MAX_PATH-Limit von {} (ohne abschließendes NUL). Vor dem Rendern abgelehnt, keine Bytes geschrieben; bitte Verzeichnis oder Dateinamen kürzen und erneut versuchen."

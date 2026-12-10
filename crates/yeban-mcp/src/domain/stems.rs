@@ -6,6 +6,7 @@ use std::str::FromStr as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Map, Value, json};
+use yeban_model::path_limits::{WindowsPathLength, windows_path_limit_violation};
 use yeban_model::{EntityId, RoutingKind, TrackKind, YebanProjectV1};
 
 use super::error::Fault;
@@ -28,34 +29,25 @@ pub const STEM_INDEX_RULE_NOTE: &str = "序号按工程非 master 轨序占位�
 pub const STEM_FILE_NAME_MAX_BYTES: usize = 255;
 
 /// Windows 传统 `MAX_PATH` 的总长（含结尾 NUL，单位 UTF-16 单元）。
-pub const WINDOWS_MAX_PATH_UTF16_UNITS: usize = 260;
-
-/// 路径按 Windows 口径计的 UTF-16 单元数（不依赖运行平台，便于判据直接测边界）。
-fn path_utf16_units(path: &Path) -> usize {
-    path.as_os_str().to_string_lossy().encode_utf16().count()
-}
+pub use yeban_model::path_limits::WINDOWS_MAX_PATH_UTF16_UNITS;
 
 /// `path` 超出 `max_utf16_units` 时给 `INVALID_PARAMETER_RANGE`，否则 `None`。
-fn path_length_fault(path: &Path, out_dir: &Path, max_utf16_units: usize) -> Option<Fault> {
-    let units = path_utf16_units(path);
-    if units <= max_utf16_units {
-        return None;
-    }
-    Some(Fault::invalid_param(
+fn path_length_fault(length: &WindowsPathLength, out_dir: &Path) -> Fault {
+    Fault::invalid_param(
         format!(
             "分轨输出完整路径超出 Windows MAX_PATH 上限: {} 个 UTF-16 单元 (上限 {}): {}",
-            units,
-            max_utf16_units,
-            path.display()
+            length.utf16_units,
+            length.max_utf16_units,
+            length.path.display()
         ),
         json!({
             "rule": "stemPathTooLong",
-            "outputPath": path.display().to_string(),
+            "outputPath": length.path.display().to_string(),
             "outDir": out_dir.display().to_string(),
-            "pathChars": units,
-            "maxPathChars": max_utf16_units,
+            "pathChars": length.utf16_units,
+            "maxPathChars": length.max_utf16_units,
         }),
-    ))
+    )
 }
 
 /// Windows 上在渲染前拒绝超 `MAX_PATH` 的落点；其它平台不套用 Windows 的
@@ -63,13 +55,8 @@ fn enforce_windows_path_limit(path: &Path, request: &StemRequest) -> Result<(), 
     if !cfg!(windows) {
         return Ok(());
     }
-    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    match path_length_fault(
-        &absolute,
-        &request.out_dir,
-        WINDOWS_MAX_PATH_UTF16_UNITS - 1,
-    ) {
-        Some(fault) => Err(fault),
+    match windows_path_limit_violation(path) {
+        Some(length) => Err(path_length_fault(&length, &request.out_dir)),
         None => Ok(()),
     }
 }

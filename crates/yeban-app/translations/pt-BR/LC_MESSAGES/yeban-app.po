@@ -4769,3 +4769,6 @@ msgstr "Polir voz (Noise Gate / Respiração / EQ)"
 
 msgid "音频转 MIDI 片段"
 msgstr "Áudio para clipe MIDI"
+
+msgid "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。"
+msgstr "Caminho longo demais: o destino de exportação `{}` com o nome de arquivo temporário torna-se `{}`, {} unidades UTF-16 no total, acima do limite MAX_PATH do Windows de {} (sem o NUL final). Rejeitado antes da renderização; nenhum byte foi gravado. Encurte o diretório ou o nome do arquivo e tente novamente."

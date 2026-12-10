@@ -104,6 +104,9 @@ pub struct AuditionBranch {
     pub proposal_snapshot: std::sync::Arc<EngineSnapshot>,
 }
 
+/// 按名字解析 IR 字节的回调（`None` 表示无此 IR）。
+pub type IrResolver<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
+
 /// ⭐ **把两份工程投影成（未挂载的）试听分支**（⭐ 纯构造，⛔ 不碰设备、⛔ 不起线程）。
 ///
 /// `ir_resolver` 为 `Some` 时两分支都烘焙真实 IR（P1 实时侧），保证 A/B 同口径；
@@ -111,9 +114,9 @@ pub struct AuditionBranch {
 pub fn project_branch(
     main: &YebanProjectV1,
     proposal: &YebanProjectV1,
-    ir_resolver: Option<&dyn Fn(&str) -> Option<Vec<u8>>>,
+    ir_resolver: Option<IrResolver<'_>>,
 ) -> Result<(AuditionBranch, yeban_engine::snapshot::RetireProducer), String> {
-    let no_ir: &dyn Fn(&str) -> Option<Vec<u8>> = &|_| None;
+    let no_ir: IrResolver<'_> = &|_| None;
     let resolver = ir_resolver.unwrap_or(no_ir);
     let main_snapshot = std::sync::Arc::new(
         EngineSnapshot::from_project_with_ir(main, 1, resolver)

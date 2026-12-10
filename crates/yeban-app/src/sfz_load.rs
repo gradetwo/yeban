@@ -1000,6 +1000,7 @@ pub fn classify_sample_failure(path: &Path, error: &WavError) -> SampleReadFailu
         WavError::Hound(_) if !looks_like_wav_family(path) => SampleReadFailure::UnsupportedFormat,
         WavError::Hound(_)
         | WavError::Io { .. }
+        | WavError::PathTooLong { .. }
         | WavError::FormatMismatch { .. }
         | WavError::BudgetExceeded { .. }
         | WavError::AllocationRefused { .. }
