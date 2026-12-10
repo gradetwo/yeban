@@ -59,7 +59,7 @@
 리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.
 참고: 트루 피크와 리미터 수치는 GUI 영수증에만 있으며, CLI의 `exported-wav:` 행에는 없다.</p>
 <h2>내보내기 프리셋과 일괄 내보내기</h2>
-<p>내보내기 프리셋은 명령줄에만 있습니다. 그래픽 인터페이스에는 내보내기 프리셋 관리자도, &quot;라우드니스 + 마스터링&quot; 조합을 재사용할 저장 위치도 없습니다. 인터페이스의 &quot;파일 <span class="math-inline">→</span> 프리셋 라이브러리...&quot;는 음색과 효과 프리셋을 다루며, 내보내기용이 아닙니다.</p>
+<p>내보내기 프리셋은 명령줄에만 있습니다. 그래픽 인터페이스에는 내보내기 프리셋 관리자도, &quot;라우드니스 + 마스터링&quot; 조합을 재사용할 저장 위치도 없습니다. 인터페이스의 &quot;파일 <span class="math-inline">→</span> 네이티브 프리셋...&quot;는 음색과 효과 프리셋을 다루며, 내보내기용이 아닙니다.</p>
 <h3>라우드니스 목표, 트루 피크 상한, 마스터링 클리퍼</h3>
 <p><code>--export-wav</code>에 이 세 스위치를 주는 것이 곧 내보내기 프리셋입니다(MCP <code>render_master</code>와 같은 정의).</p>
 <ul><li><code>--loudness-target &lt;lufs&gt;</code>: 라우드니스 정규화 목표, <span class="math-inline">-70</span>에서 <span class="math-inline">0</span>. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, <span class="math-inline">0,5</span> LU를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 주지 않으면 정규화하지 않습니다.</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>: 트루 피크 상한, 반드시 <span class="math-inline">≤ 0</span>. 상한이 이기면 게인이 줄어듭니다(목표 미달은 예상된 결과이며 그대로 보고합니다). 상한만 주면 상한만 적용하고 라우드니스를 올리지 않습니다.</li><li><code>--mastering-clipper &lt;spec&gt;</code>: 마스터링 클리퍼 단, 쉼표로 구분한 <code>driveDb</code>(0–24), <code>ceilingDb</code>(<span class="math-inline">-6</span>–0), <code>kneeDb</code>(0–6), <code>mix</code>(0–1), <code>oversample</code>(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling <span class="math-inline">-1</span>, knee 3, mix 1, x4)을 씁니다. <code>mix</code>가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, 보고서의 <code>reachableIntegratedLufs</code>가 이 파라미터의 도달 상한을 알려 줍니다. 이 스위치는 <code>--loudness-target</code>과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다).</li></ul>

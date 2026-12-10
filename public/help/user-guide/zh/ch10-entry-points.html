@@ -33,7 +33,7 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 <h3>先看帮助</h3>
 <p>完整的开关与退出码以 <code>yeban-app --help</code> 为准；文档只是导览，不替代帮助
 输出。几个常用入口：</p>
-<dl><dt><code>--open &lt;路径&gt;</code></dt><dd><p>直接打开指定工程（GUI 或批处理都可接）。</p></dd><dt><code>--export-wav</code></dt><dd><p>导出整轨 WAV，可配 <code>--loudness-target</code> 与 <code>--true-peak-ceiling</code> 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 <code>bound=TruePeakCeiling</code>——绝不静默降级。</p></dd><dt><code>--export-stems &lt;目录&gt;</code></dt><dd><p>用与 MCP 同一份后端导出分轨；可配选轨开关（<code>--stems-track-ids</code>）只导按 ULID 列出的轨。</p></dd><dt><code>--apply-ops</code></dt><dd><p>把一份编辑操作文件当作一个批次提交。</p></dd><dt><code>--export-song-overview</code></dt><dd><p>导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）。</p></dd><dt><code>--print-shortcuts</code></dt><dd><p>打印快捷键策略表（与 GUI「帮助 <span class="math-inline">→</span> 快捷键速查」同为一份快捷键策略表的判定结果）。</p></dd><dt><code>--headless</code></dt><dd><p>无显示器机器上运行。</p></dd></dl>
+<dl><dt><code>--open &lt;路径&gt;</code></dt><dd><p>直接打开指定工程（GUI 或批处理都可接）。</p></dd><dt><code>--export-wav</code></dt><dd><p>导出整轨音频（按后缀支持 WAV/FLAC/MP3/OGG），可配 <code>--wav-frames</code> 指定渲染帧数、<code>--render-threads</code> 控制离线并行渲染线程数，以及 <code>--loudness-target</code>、<code>--true-peak-ceiling</code>、<code>--mastering-clipper</code> 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 <code>bound=TruePeakCeiling</code>——绝不静默降级。</p></dd><dt><code>--export-stems &lt;目录&gt;</code></dt><dd><p>用与 MCP 同一份后端并行导出分轨；可配 <code>--stems-track-ids</code> 只导按 ULID 列出的轨，并可配 <code>--render-threads</code> 控制并发度。</p></dd><dt><code>--apply-ops</code></dt><dd><p>把一份编辑操作文件当作一个批次提交。</p></dd><dt><code>--export-song-overview</code></dt><dd><p>导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）；另提供 <code>--export-song-overview-html</code> 导出可视化 HTML 报告，以及 <code>--overview-score-only</code> 仅输出乐谱维度概览。</p></dd><dt><code>--print-shortcuts</code></dt><dd><p>打印快捷键策略表（与 GUI「帮助 <span class="math-inline">→</span> 快捷键速查」同为一份快捷键策略表的判定结果）。</p></dd><dt><code>--headless</code></dt><dd><p>无显示器机器上运行。</p></dd></dl>
 <h3>feature 门控要知道</h3>
 <p>有些开关由编译 feature 门控。缺省构建里与 MCP 相关的 <code>in-process-mcp</code>
 默认开，但「编译进来」不等于「正在监听」：运行时还需要 <code>--enable-mcp-http</code>
@@ -49,9 +49,8 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载" loading="lazy"><figcaption>MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">同一份 TOOLS 注册表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 A：app 内挂载</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 B：独立二进制</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">环回 HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio 批处理</span></div><figcaption>MCP 两形态共用一份注册表；网络监听只绑环回地址</figcaption></figure>
 <h3>工具数量别信文档里的手抄值</h3>
-<p>工具数以 crates/yeban-mcp/src/tools.rs 的三个常量与
-schemas/mcp-tools.schema.json 的 enum 现读为准：文档里的数字曾多次过期，
-历史手册里写的值互相矛盾。本章刻意不写具体数字。</p>
+<p>当前版本注册的领域 MCP 工具数为 <strong>51 个</strong>；精确清单与后续增减仍以 crates/yeban-mcp/src/tools.rs 的常量与
+schemas/mcp-tools.schema.json 的 enum 现读为准。</p>
 <p>SVS 歌唱工具（<code>synthesize_singing</code> / <code>svs_job</code>）是外部 Lingren SVS 服务的 MCP 客户端，
 不是宿主注入的 provider：MCP 服务端提交乐谱并通过 HTTP 查询任务。提交失败报
 <code>IO_ERROR</code>，而不是 <code>providerUnavailable</code> 契约；不会假装成功。</p>

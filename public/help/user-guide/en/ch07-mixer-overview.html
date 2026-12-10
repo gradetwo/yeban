@@ -152,9 +152,9 @@ four things: list presets (factory presets and the user library side by side), a
 current track, save the current track as a preset, and bypass the preset on the current track.
 Applying first takes a snapshot of the current track; bypass only affects the current track,
 switches off the devices the preset brought in, and can be undone — it deletes nothing.</p>
-<p>Six factory presets ship with the app: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. If the installer does not include the
+<p>Six factory instrument presets ship with the app: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. If the installer does not include the
 sample library, the panel offers a download; once the download finishes, reopen the panel and
-the six factory presets become audible and applicable again.</p>
+the six factory instrument presets become audible and applicable again.</p>
 <p>A saved preset is written to the user preset library, not into the project container; open
 another project and the same user library is still there. This version has no favourites.</p>
 <p>The host projects rows from <code>list_presets_json(&quot;all&quot;, None)</code>; the UI only draws them and never scans the disk or parses file names. The per-row “Apply” sends the <code>id</code> up; it runs the same <code>build_apply_ops</code> as the MCP tool <code>yeban_apply_preset</code> and commits through <code>commit_ops</code>, so it is <strong>undoable</strong>. Success reads “已应用「&lt;X&gt;」到 track-...” — a Chinese hardcoded string, “applied &lt;X&gt; to track-...” (<code>host.rs</code> <code>wire_preset_library</code>); if anything was skipped it appends “；跳过发送：a, b” and “；跳过宏：N 个” (<code>host.rs</code> <code>wire_preset_library</code>). <strong>A skip is not a failure</strong> — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured “sample library missing” note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel&#x27;s accessibility id is <code>preset-library-dialog</code>.</p>

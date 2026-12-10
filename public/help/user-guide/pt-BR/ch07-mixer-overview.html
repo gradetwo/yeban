@@ -163,9 +163,9 @@ painel faz quatro coisas: listar presets (os de fábrica e a biblioteca do usuá
 aplicar um à faixa atual, salvar a faixa atual como preset e bypassar o preset da faixa
 atual. Antes de aplicar, ele tira um instantâneo da faixa atual; o bypass só afeta a faixa atual,
 desliga os dispositivos trazidos pelo preset e pode ser desfeito — não apaga nada.</p>
-<p>Seis presets de fábrica acompanham o aplicativo: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Se o pacote de instalação não
+<p>Seis presets de fábrica de instrumentos acompanham o aplicativo: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Se o pacote de instalação não
 trouxer a biblioteca de amostras, o painel oferece um download; quando o download terminar, reabra
-o painel e os seis presets de fábrica voltarão a ser audíveis e aplicáveis.</p>
+o painel e os seis presets de fábrica de instrumentos voltarão a ser audíveis e aplicáveis.</p>
 <p>Um preset salvo vai para a biblioteca de presets do usuário, não para o contêiner do projeto;
 abra outro projeto e a mesma biblioteca de usuário continuará lá. Esta versão não tem favoritos.</p>
 <p>O host projeta as linhas de <code>list_presets_json(&quot;all&quot;, None)</code>; a interface só desenha e não varre o disco nem interpreta nomes de arquivo. O «Aplicar» de cada linha envia o <code>id</code>; usa o mesmo <code>build_apply_ops</code> da ferramenta MCP <code>yeban_apply_preset</code> e confirma via <code>commit_ops</code>, portanto é <strong>desfazível</strong>. O sucesso diz «aplicado `&lt;X&gt;&#x27; a track-...»; se algo foi ignorado, acrescenta «sends ignorados: a, b» e «macros ignorados: N» (<code>host.rs</code> <code>wire_preset_library</code>). <strong>Ignorar não é falhar</strong> — a faixa não tinha send ou macro correspondente, e o resto foi aplicado. Se a biblioteca de samples faltar, a lista é trocada por um aviso estruturado de «biblioteca de samples ausente» com download em um clique; o painel abre mesmo assim, sem fingir linhas. O id de acessibilidade do painel é <code>preset-library-dialog</code>.</p>

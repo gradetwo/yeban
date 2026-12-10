@@ -60,7 +60,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。
 注意：真のピークとリミッターの読み値は GUI のレシートにのみあり、CLI の <code>exported-wav:</code> 行にはない。</p>
 <h2>書き出しプリセットとバッチ書き出し</h2>
-<p>書き出しプリセットはコマンドラインにしかありません。グラフィック界面には書き出しプリセットの管理画面も、「ラウドネス + マスタリング」を再利用できる保存先もありません。界面の「ファイル <span class="math-inline">→</span> プリセットライブラリ...」は音色とエフェクトのプリセットを扱うもので、書き出し用ではありません。</p>
+<p>書き出しプリセットはコマンドラインにしかありません。グラフィック界面には書き出しプリセットの管理画面も、「ラウドネス + マスタリング」を再利用できる保存先もありません。界面の「ファイル <span class="math-inline">→</span> ネイティブプリセット...」は音色とエフェクトのプリセットを扱うもので、書き出し用ではありません。</p>
 <h3>ラウドネス目標・トゥルーピーク上限・マスタリングクリッパー</h3>
 <p><code>--export-wav</code> にこの三つのスイッチを付けることが書き出しプリセットです（MCP の <code>yeban_render_master</code> と同じ定義）。</p>
 <ul><li><code>--loudness-target &lt;lufs&gt;</code>：ラウドネス正規化の目標、<span class="math-inline">-70</span> から <span class="math-inline">0</span>。レンダリング後にゲインを掛けて目標に合わせ、<span class="math-inline">0,5</span> LU を超えて外れたらファイルを書かずに明確に失敗します。指定しなければ正規化しません。</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>：トゥルーピーク上限、<span class="math-inline">≤ 0</span> が必須。上限が勝つ場合はゲインを下げます（目標未達は想定内で、そのまま報告します）。上限だけを与えた場合は上限だけを掛け、ラウドネスは上げません。</li><li><code>--mastering-clipper &lt;spec&gt;</code>：マスタリングクリッパー段。カンマ区切りの <code>driveDb</code>（0–24）、<code>ceilingDb</code>（<span class="math-inline">-6</span>–0）、<code>kneeDb</code>（0–6）、<code>mix</code>（0–1）、<code>oversample</code>（1/2/4/8）。省略したキーは既定値（drive 6、ceiling <span class="math-inline">-1</span>、knee 3、mix 1、x4）。<code>mix</code> が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、レポートの <code>reachableIntegratedLufs</code> がそのパラメータでの到達上限を示します。このスイッチは <code>--loudness-target</code> と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。</li></ul>

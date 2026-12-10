@@ -113,7 +113,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 <p>三项读数的单位：积分（INTEGRATED）和短期（SHORT-TERM）是 LUFS，真峰值（TRUE PEAK）是 dBTP；数值本身已经带单位。未测出或数据过期时显示 <code>--</code>。主总线电平柱过载后会锁存顶格红：电平回落仍保持红色，点击主控电平条或停止走带才清零；清零同时重置积分与真峰值保持。</p>
 <figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="监听控制室面板，显示主总线电平与响度读数" loading="lazy"><figcaption>监听控制室面板，显示主总线电平与响度读数</figcaption></figure>
 <h3>电平表与削波指示</h3>
-<p>每条通道条与主控各有一根电平柱，柱高是**每帧的峰值折成 <span class="math-inline">0</span>–<span class="math-inline">1</span> 的比例**：过载也只会顶格到 <span class="math-inline">1.0</span>，不会撑破柱子。配色分三档（不是同一套阈值）：</p>
+<p>每条通道条与主控各有一根电平柱，柱高是<strong>每帧的峰值折成 STASH0–STASH1 的比例</strong>：过载也只会顶格到 <span class="math-inline">1.0</span>，不会撑破柱子。配色分三档（不是同一套阈值）：</p>
 <ul><li>通道条：本帧或历史锁存的过载 <span class="math-inline">→</span> 告警红；否则柱高 <span class="math-inline">&gt; 0.8</span> <span class="math-inline">→</span> 警示金；其余 <span class="math-inline">→</span> 正常（<code>lower_dock.slint</code> <code>track-meter-levels</code>）。</li><li>混音主条：与通道条同一 <span class="math-inline">0.8</span> 阈值（<code>lower_dock.slint</code> <code>master-meter-l</code> / <code>master-meter-r</code>）；过载 <span class="math-inline">→</span> 告警红；否则柱高 <span class="math-inline">&gt; 0.8</span> <span class="math-inline">→</span> 警示金；其余 <span class="math-inline">→</span> 正常。</li><li>监听控制室主控柱：过载 <span class="math-inline">→</span> 告警红；否则柱高 <span class="math-inline">&gt; 0.85</span> <span class="math-inline">→</span> 告警红、<span class="math-inline">&gt; 0.70</span> <span class="math-inline">→</span> 警示金、其余 <span class="math-inline">→</span> 正常（<code>control_room.slint</code> <code>master-meter-l</code> / <code>master-meter-r</code>）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 <code>docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code> 第 10.7 节。）</li></ul>
 <p>主控柱有两套阈值：下坞混音主条与通道条同用 <span class="math-inline">0.8</span>，监听控制室主控柱则更早变色（<span class="math-inline">0.85</span> 告警红、<span class="math-inline">0.70</span> 警示金），这是刻意的不对称。</p>
 <p><strong>削波的判定</strong>是「峰值 <span class="math-inline">&gt; 0</span> dBFS」，每帧算一次；命中后该节点的过载态<strong>锁存</strong>：电平回落到 0 以下，柱子仍然红（<code>meters.rs</code> <code>MeterFrame::over</code> 定义、<code>over_latched</code> 锁存、<code>clear_over_latches</code> 清零）。轨道与主总线<strong>各自独立锁存</strong>，主控红不代表某条轨红，反之亦然。</p>
@@ -132,8 +132,8 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 <p>「文件 <span class="math-inline">→</span> 原生预制库...」打开独立的预制面板。面板做四件事：列出预制（工厂预制与用户库同列）、
 应用到当前轨、把当前轨另存为预制、旁通当前轨的预制。应用前会先拍当前轨的快照；旁通只作用于
 当前轨，关掉预制带来的设备，可以恢复，不会删掉它们。</p>
-<p>出厂自带六个工厂预制：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。如果安装包不带采样库，面板会提示下载；下载完成后重新打开
-本面板，六个工厂预制会恢复为可试听、可应用。</p>
+<p>出厂自带六个工厂乐器预制：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。如果安装包不带采样库，面板会提示下载；下载完成后重新打开
+本面板，六个工厂乐器预制会恢复为可试听、可应用。</p>
 <p>另存的预制写进用户预制库，不写进工程容器；换一个工程打开，同一份用户库照样可用。
 本版本没有收藏夹。</p>
 <p>列表由宿主从 <code>list_presets_json(&quot;all&quot;, None)</code> 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 <code>id</code> 上抛，走与 MCP 的 <code>yeban_apply_preset</code> 同一份 <code>build_apply_ops</code>，再经 <code>commit_ops</code> 提交，因此<strong>可撤销</strong>。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（<code>host.rs</code> <code>wire_preset_library</code>）。<strong>跳过不是失败</strong> —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 <code>preset-library-dialog</code>。</p>
