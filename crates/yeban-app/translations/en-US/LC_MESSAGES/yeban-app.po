@@ -4713,3 +4713,9 @@ msgstr "Automation point drag had no effect: the lane pressed is no longer there
 
 msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
 msgstr "Automation point drag had no effect: the point grabbed on press is gone (it may have been changed by another operation); the original value was kept."
+
+msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Save As cancelled: no save location was chosen; the project has not been saved to disk"
+
+msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
+msgstr "Save As failed: no file dialog is available in this environment; the project has not been saved to disk"

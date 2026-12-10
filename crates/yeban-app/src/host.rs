@@ -16825,6 +16825,16 @@ fn default_project_save_dir_from(
     Some(if yeban.is_dir() { yeban } else { documents })
 }
 
+/// 保存未落盘（取消 / 无可用对话框）时的当场可见反馈：保存格 + toast + 日志。
+/// 信号终结（`finish_save_entry`）留调用方——Save As 无等待其信号的调用方，
+/// 不得抢先终结异步「先保存再打开/退出」挂起的 `PENDING_POST_SAVE` 回调。
+fn report_save_not_saved(ui: &MainWindow, message: &str, log: &str) {
+    ui.set_save_status(message.into());
+    ui.set_save_succeeded(false);
+    report_notice(ui, message, false);
+    eprintln!("[yeban-app] {log}");
+}
+
 /// **用户按"保存"的接线**（`ROAD-M4-008` 选项 (a) 剩下的"保存 UI"缺口）。
 pub fn wire_save(
     ui: &MainWindow,
@@ -16930,11 +16940,10 @@ pub fn wire_save_with_engine(
             // `save_file()` 毫秒级直接返回 `None`，对话框从未出现）；两种
             // 情况都必须当场给出可见反馈，不能让用户以为 Ctrl+S 没被收到。
             let message = crate::tr!("保存已取消：没有选择保存位置，工程仍未保存到磁盘");
-            ui.set_save_status(message.as_str().into());
-            ui.set_save_succeeded(false);
-            report_notice(&ui, &message, false);
-            eprintln!(
-                "[yeban-app] 保存已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘"
+            report_save_not_saved(
+                &ui,
+                &message,
+                "保存已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘",
             );
             finish_save_entry(&ui, SaveEntrySignal::Cancelled);
             return;
@@ -17157,9 +17166,36 @@ pub fn wire_save_with_engine(
             .and_then(|live| live.with_project(|project| project.title.clone()))
             .unwrap_or_else(|| title_project_save_as.borrow().title.clone());
         let current_target = crate::autosave::current_target();
+        // T-FIX-2016162：本装配没有可用的文件对话框时，`choose_save` 不会弹框、
+        // 直接返回 `None`——旧代码经 `some_or_return!` 静默返回，与 T-FIX-2016081
+        // 修过的 Ctrl+S 臂相反，这里无 toast、无日志、保存格不动，用户以为
+        // “另存为”根本没被收到。先判 `can_prompt`，把“没对话框”与“用户取消”
+        // 区分开，两种情况都当场给出可见反馈。
+        if !picker_save_as.can_prompt() {
+            let message =
+                crate::tr!("另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘");
+            report_save_not_saved(
+                &ui,
+                &message,
+                "另存为失败：当前环境没有可用的文件对话框；工程仍未保存到磁盘",
+            );
+            return;
+        }
         let request = save_as_picker_request(current_target.as_deref(), &title);
         let picked = picker_save_as.choose_save(&request);
-        let path = some_or_return!(picked);
+        let Some(path) = picked else {
+            // T-FIX-2016162：对话框未返回路径（用户取消，或 rfd 后端在当前环境
+            // 静默返回 `None`）时，旧代码只 `some_or_return!` 就静默返回——无
+            // toast、无日志、保存格不动。两种情况都必须当场给出可见反馈，不能
+            // 让用户以为“另存为”没被收到（与 T-FIX-2016081 的 Ctrl+S 臂同款）。
+            let message = crate::tr!("另存为已取消：没有选择保存位置，工程仍未保存到磁盘");
+            report_save_not_saved(
+                &ui,
+                &message,
+                "另存为已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘",
+            );
+            return;
+        };
         let path = crate::file_picker::with_default_extension(path, "yeban");
         if current_target.as_deref() != Some(path.as_path())
             && path.exists()

@@ -5,32 +5,20 @@
 //! toast 全无变化——用户以为 Ctrl+S 根本没被收到。修复后：保存格写明
 //! “保存已取消”，并弹出 toast。
 
+mod common;
+
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 
+use common::DecliningPicker;
+
 use yeban_app::bridge::ViewState;
-use yeban_app::file_picker::{FilePicker, PickerRequest};
 use yeban_app::host::{self, SaveStatus};
 use yeban_app::input::InputContext;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_ui_test_port::render::LivePort;
 use yeban_ui_test_port::{Permission, Size};
-
-/// 对话框能弹（`can_prompt() = true`）但永远不返回路径——复现无头 Linux 上
-/// rfd 双后端（portal/zenity）均不可用时的行为：`save_file()` 瞬间返回 `None`。
-struct DecliningPicker;
-
-impl FilePicker for DecliningPicker {
-    fn choose_open(&self, _request: &PickerRequest) -> Option<PathBuf> {
-        None
-    }
-
-    fn choose_save(&self, _request: &PickerRequest) -> Option<PathBuf> {
-        None
-    }
-}
 
 #[test]
 fn ctrl_s_on_untitled_project_with_no_dialog_reports_cancelled() {

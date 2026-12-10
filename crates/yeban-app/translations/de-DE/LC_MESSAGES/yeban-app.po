@@ -4713,3 +4713,9 @@ msgstr "Ziehen des Automationspunkts ohne Wirkung: Die gedrückte Spur ist beim 
 
 msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
 msgstr "Ziehen des Automationspunkts ohne Wirkung: Der beim Drücken gegriffene Punkt ist nicht mehr da (möglicherweise durch eine andere Aktion geändert); Originalwert beibehalten."
+
+msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Speichern unter abgebrochen: Kein Speicherort ausgewählt; das Projekt wurde nicht auf der Festplatte gespeichert"
+
+msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
+msgstr "Speichern unter fehlgeschlagen: In dieser Umgebung ist kein Dateidialog verfügbar; das Projekt wurde nicht auf der Festplatte gespeichert"
