@@ -848,6 +848,48 @@ pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
         .fold(0u32, u32::saturating_add)
 }
 
+/// 任意设备列表（轨级 `track.devices` 或逐件 `lane_chain.devices`）的**声明 + 离线推导延迟**之和（帧）[ADR-0078 D5]。
+#[must_use]
+pub fn devices_derived_latency_frames(
+    devices: &[DeviceDefinition],
+    sample_rate: u32,
+) -> u32 {
+    let mut total = 0u32;
+    for device in devices.iter().filter(|device| !device.bypassed) {
+        total = total.saturating_add(device.latency_samples);
+        if device.kind != DeviceKind::InternalEffect {
+            continue;
+        }
+        if let Some(params) = limiter_of(device) {
+            total = total.saturating_add(params.latency_frames());
+        }
+        if let Some(params) = tape_of(device) {
+            let mut state = TapeSaturation::new();
+            state.configure(sample_rate as f32);
+            state.set_params(params);
+            if state.is_active() {
+                let frames = state.latency_samples() + state.modulation_latency_samples();
+                total = total.saturating_add(u32::try_from(frames).unwrap_or(u32::MAX));
+            }
+        }
+        if let Some(params) = clipper_of(device) {
+            total = total.saturating_add(clipper_latency_frames_for(params));
+        }
+    }
+    total
+}
+
+/// 轨道内所有逐件 `lane_chains` 的并行最大延迟（帧）[ADR-0078 D5]。
+#[must_use]
+pub fn lane_chains_max_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
+    track
+        .lane_chains
+        .iter()
+        .map(|chain| devices_derived_latency_frames(&chain.devices, sample_rate))
+        .max()
+        .unwrap_or(0)
+}
+
 /// 单台设备 → 削波器参数（`None` = 一个已识别的削波器名字都没有）。
 fn clipper_of(device: &DeviceDefinition) -> Option<ClipperParams> {
     yeban_mix::clipper_of(device)

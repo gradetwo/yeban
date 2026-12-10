@@ -327,10 +327,27 @@ pub fn save_archive_file_with_lock(
 }
 
 /// 与 [`save_archive_file`] 同一条原子写，但**工程只借用**（T-FIX-457）。
-pub(crate) fn save_archive_parts_file(
+/// 资产字节切片抽象：允许 `Vec<u8>` 与 `Arc<Vec<u8>>` 零深拷贝直接借用写出（P1-B）。
+pub(crate) trait AssetBytes {
+    fn as_bytes(&self) -> &[u8];
+}
+
+impl AssetBytes for Vec<u8> {
+    fn as_bytes(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl AssetBytes for std::sync::Arc<Vec<u8>> {
+    fn as_bytes(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+pub(crate) fn save_archive_parts_file<B: AssetBytes>(
     project: &YebanProjectV1,
     history_dag: &[u8],
-    assets: &[(AssetHash, Vec<u8>)],
+    assets: &[(AssetHash, B)],
     proposals: Option<&[u8]>,
     embedded_presets: &[(String, Vec<u8>)],
     path: impl AsRef<Path>,
@@ -414,12 +431,12 @@ pub(crate) fn report_save_progress(progress: Option<&(dyn Fn(u8) + Send)>, perce
 }
 
 /// 把 `&[(AssetHash, Vec<u8>)]` 转成写出端要的 `&[(&AssetHash, &[u8])]`（T-FIX-460）。
-fn borrowed_assets_deduped(assets: &[(AssetHash, Vec<u8>)]) -> Vec<(&AssetHash, &[u8])> {
+fn borrowed_assets_deduped<B: AssetBytes>(assets: &[(AssetHash, B)]) -> Vec<(&AssetHash, &[u8])> {
     let mut seen: BTreeSet<&AssetHash> = BTreeSet::new();
     let mut borrowed: Vec<(&AssetHash, &[u8])> = Vec::with_capacity(assets.len());
     for (hash, data) in assets.iter().rev() {
         if seen.insert(hash) {
-            borrowed.push((hash, data.as_slice()));
+            borrowed.push((hash, data.as_bytes()));
         }
     }
     borrowed.sort_by(|left, right| left.0.cmp(right.0));
@@ -428,10 +445,10 @@ fn borrowed_assets_deduped(assets: &[(AssetHash, Vec<u8>)]) -> Vec<(&AssetHash, 
 
 /// [`save_archive_file_with`] 的借用形态：**唯一**实现体，归档形态只是转发。
 #[allow(clippy::too_many_arguments)]
-fn save_archive_parts_file_with(
+fn save_archive_parts_file_with<B: AssetBytes>(
     project: &YebanProjectV1,
     history_dag: &[u8],
-    assets: &[(AssetHash, Vec<u8>)],
+    assets: &[(AssetHash, B)],
     proposals: Option<&[u8]>,
     embedded_presets: &[(String, Vec<u8>)],
     path: &Path,

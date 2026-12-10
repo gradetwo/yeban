@@ -1405,3 +1405,125 @@ fn sfz_offline_render_block_applies_effect_bus_reverb() {
         "SFZ 离线 render_block_into 应产出可测的 <effect> 混响尾音，tail_peak={tail_peak}"
     );
 }
+
+#[test]
+fn per_track_control_change_isolates_tracks_without_cross_talk() {
+    let project = build_multitrack_project(2);
+    let mut track_ids: Vec<EntityId> = project
+        .tracks
+        .keys()
+        .copied()
+        .filter(|id| *id != project.master_bus_track_id)
+        .collect();
+    let track_a = track_ids.remove(0);
+    let track_b = track_ids.remove(0);
+
+    let snapshot =
+        EngineSnapshot::from_project(&project, 1).expect("build snapshot for CC isolation");
+    let slot = Arc::new(SnapshotSlot::new(snapshot));
+    let (retire_prod, _retire_cons) = retire_channel(64);
+    let (mut sender, receiver) = event_channel(64);
+    let (meter_pub, _meter_cons) = meter_channel(64);
+    let mut runtime = EngineRuntime::new(&slot, retire_prod, receiver, meter_pub);
+
+    let written = sender.publish(&[EngineEvent::TrackControlChange {
+        track: track_a,
+        controller: 1,
+        value: 96,
+    }]);
+    assert_eq!(written, 1);
+
+    let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
+    runtime.process_quantum(&mut out, 2);
+
+    assert_eq!(
+        runtime.track_control_change(track_a, 1),
+        Some(96),
+        "Track A must observe its own CC1=96"
+    );
+    assert_eq!(
+        runtime.track_control_change(track_b, 1),
+        None,
+        "Track B must NOT inherit Track A's TrackControlChange"
+    );
+    assert!(
+        !runtime.track_control_change_armed(track_b),
+        "Track B must remain unarmed when only Track A received CC"
+    );
+    assert_eq!(
+        runtime.control_change(1),
+        None,
+        "Global CC table must remain untouched by TrackControlChange"
+    );
+}
+
+#[test]
+fn unified_derived_pdc_includes_track_and_lane_tape_latency() {
+    use yeban_model::project::{DeviceDefinition, DeviceKind, LaneChainDef, ParameterValue};
+
+    let mut project = build_multitrack_project(1);
+    let drum_track_id = project
+        .tracks
+        .keys()
+        .copied()
+        .find(|id| *id != project.master_bus_track_id)
+        .expect("at least one non-master track");
+
+    let lane_tape = DeviceDefinition {
+        id: EntityId::new(),
+        name: "Lane Tape".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        latency_samples: 0,
+        params: vec![
+            ParameterValue {
+                name: "tape_drive".to_owned(),
+                value: 0.6,
+                unit: None,
+            },
+            ParameterValue {
+                name: "tape_mix".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+        ],
+        plugin: None,
+        ir_asset: None,
+    };
+    project
+        .tracks
+        .get_mut(&drum_track_id)
+        .unwrap()
+        .lane_chains
+        .push(LaneChainDef {
+            name: "Kick Lane".to_owned(),
+            keys: vec![36],
+            devices: vec![lane_tape],
+            pan: None,
+            gain_db: None,
+        });
+
+    let derived = yeban_engine::graph::LatencyTable::from_project_with_derived(&project);
+    let lane_latency = derived.get(&drum_track_id);
+    assert!(
+        lane_latency >= 31,
+        "Unified derived PDC must include lane_chain TapeSaturation 2x OS latency (>= 31 frames), got {lane_latency}"
+    );
+
+    let snapshot =
+        EngineSnapshot::from_project(&project, 1).expect("build snapshot with unified derived PDC");
+    let track_lat = snapshot
+        .tracks()
+        .get(&drum_track_id)
+        .map(|t| t.latency_samples())
+        .unwrap_or(0);
+    assert!(
+        track_lat >= 31,
+        "EngineSnapshot track latency must carry unified derived lane latency (>= 31), got {track_lat}"
+    );
+    assert!(
+        snapshot.pdc().total_latency() >= 31,
+        "EngineSnapshot RT PdcPlan total_latency must reflect derived lane tape latency (>= 31), got {}",
+        snapshot.pdc().total_latency()
+    );
+}

@@ -701,7 +701,7 @@ impl EngineSnapshot {
         limiter_enabled: bool,
         ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<Self, SnapshotError> {
-        let mut latencies = LatencyTable::from_project(project);
+        let mut latencies = LatencyTable::from_project_with_derived(project);
         if limiter_enabled {
             latencies.add(
                 project.master_bus_track_id,
@@ -752,7 +752,7 @@ impl EngineSnapshot {
         Self::from_project_with_latencies_and_tempo_and_ir(
             project,
             revision,
-            &LatencyTable::from_project(project),
+            &LatencyTable::from_project_with_derived(project),
             tempo,
             &|_| None,
         )

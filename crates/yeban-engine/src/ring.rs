@@ -97,8 +97,17 @@ pub enum EngineEvent {
         /// 滑音 / 音色（CC74，`0.0..=1.0`）。
         slide: f32,
     },
-    /// ⭐ **MIDI 控制改变（CC）**（任务单 `#107`）：把会话运行态的 CC 表推进一步。
+    /// ⭐ **MIDI 控制改变（CC）**（任务单 `#107`）：把会话运行态的全局 CC 表推进一步。
     ControlChange {
+        /// MIDI 控制器号（`0..=127`）。
+        controller: u8,
+        /// 控制器值（`0..=127`）。
+        value: u8,
+    },
+    /// ⭐ **逐轨 MIDI 控制改变（CC）**（HD-65）：仅推进指定轨道的独立 CC 表，绝不跨轨串扰。
+    TrackControlChange {
+        /// 目标音轨。
+        track: EntityId,
         /// MIDI 控制器号（`0..=127`）。
         controller: u8,
         /// 控制器值（`0..=127`）。

@@ -103,3 +103,139 @@ impl Default for ControlChangeState {
         Self::new()
     }
 }
+
+/// 逐轨 CC 状态池容量上限（预分配于构造期，实时回调零堆分配；HD-65）。
+pub const MAX_TRACK_CC_SLOTS: usize = 64;
+
+/// ⭐ **逐轨隔离的 MIDI CC 运行态池**（HD-65）：
+/// - `global` 保留会话级全局 CC（兼容旧 [`crate::ring::EngineEvent::ControlChange`] 与外部 MIDI 输入）；
+/// - `slots` 按 `EntityId` 为每条轨道保存独立 `ControlChangeState`（SFZ `<control> set_ccN=` 仅播种到本轨，
+///   [`crate::ring::EngineEvent::TrackControlChange`] 仅推进目标轨，彻底消除跨轨 CC 串扰）。
+#[derive(Clone, Debug)]
+pub struct TrackControlChangeBank {
+    global: ControlChangeState,
+    slots: Box<[(Option<yeban_model::ids::EntityId>, ControlChangeState)]>,
+}
+
+impl TrackControlChangeBank {
+    /// 构造预分配逐轨 CC 池（仅在非实时构造期分配一次）。
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            global: ControlChangeState::new(),
+            slots: vec![(None, ControlChangeState::EMPTY); MAX_TRACK_CC_SLOTS].into_boxed_slice(),
+        }
+    }
+
+    /// 会话级全局 CC 只读视图（兼容现有探针）。
+    #[must_use]
+    pub const fn global(&self) -> &ControlChangeState {
+        &self.global
+    }
+
+    /// 覆写会话级全局 CC（会话恢复用）。
+    pub fn restore_global(&mut self, state: ControlChangeState) {
+        self.global = state;
+    }
+
+    /// 写入一条会话级全局 CC。
+    pub fn apply_global(&mut self, controller: u8, value: u8) -> u8 {
+        self.global.apply(controller, value)
+    }
+
+    fn slot_index(&self, track: yeban_model::ids::EntityId) -> Option<usize> {
+        self.slots.iter().position(|(id, _)| *id == Some(track))
+    }
+
+    fn ensure_slot(&mut self, track: yeban_model::ids::EntityId) -> Option<usize> {
+        if let Some(idx) = self.slot_index(track) {
+            return Some(idx);
+        }
+        if let Some(empty) = self.slots.iter().position(|(id, _)| id.is_none()) {
+            self.slots[empty] = (Some(track), ControlChangeState::EMPTY);
+            return Some(empty);
+        }
+        None
+    }
+
+    /// 写入一条目标轨专属 CC（绝不污染全局表或其它轨）。
+    pub fn apply_track(
+        &mut self,
+        track: yeban_model::ids::EntityId,
+        controller: u8,
+        value: u8,
+    ) -> u8 {
+        if let Some(idx) = self.ensure_slot(track) {
+            return self.slots[idx].1.apply(controller, value);
+        }
+        value & 0x7F
+    }
+
+    /// 为指定轨播种 `<control> set_ccN=` 初值（仅落本轨，不污染全局或其它轨）。
+    pub fn seed_track(
+        &mut self,
+        track: yeban_model::ids::EntityId,
+        controller: u8,
+        value: u8,
+    ) -> bool {
+        if let Some(idx) = self.ensure_slot(track) {
+            return self.slots[idx].1.seed(controller, value);
+        }
+        false
+    }
+
+    /// 快照边界回收已移除轨道的槽位，避免跨工程残留。
+    pub fn retain_tracks(&mut self, mut keep: impl FnMut(yeban_model::ids::EntityId) -> bool) {
+        for slot in self.slots.iter_mut() {
+            if let Some(id) = slot.0
+                && !keep(id)
+            {
+                *slot = (None, ControlChangeState::EMPTY);
+            }
+        }
+    }
+
+    /// 指定轨是否有有效 CC（本轨已 armed 或全局已 armed）。
+    #[must_use]
+    pub fn is_armed_for(&self, track: yeban_model::ids::EntityId) -> bool {
+        if self.global.is_armed() {
+            return true;
+        }
+        self.slot_index(track)
+            .is_some_and(|idx| self.slots[idx].1.is_armed())
+    }
+
+    /// 读取指定轨此刻的控制器值：本轨显式收到/播种过优先，否则回退到全局表。
+    #[must_use]
+    pub fn value_for(&self, track: yeban_model::ids::EntityId, controller: u8) -> u8 {
+        if let Some(idx) = self.slot_index(track)
+            && let Some(val) = self.slots[idx].1.received(controller)
+        {
+            return val;
+        }
+        self.global.value(controller)
+    }
+
+    /// 读取指定轨是否收到过该控制器（本轨优先，否则回退到全局表）。
+    #[must_use]
+    pub fn received_for(&self, track: yeban_model::ids::EntityId, controller: u8) -> Option<u8> {
+        if let Some(idx) = self.slot_index(track)
+            && let Some(val) = self.slots[idx].1.received(controller)
+        {
+            return Some(val);
+        }
+        self.global.received(controller)
+    }
+
+    /// 读取指定轨的独立 CC 表（不含全局回退）。
+    #[must_use]
+    pub fn track_state(&self, track: yeban_model::ids::EntityId) -> Option<ControlChangeState> {
+        self.slot_index(track).map(|idx| self.slots[idx].1)
+    }
+}
+
+impl Default for TrackControlChangeBank {
+    fn default() -> Self {
+        Self::new()
+    }
+}

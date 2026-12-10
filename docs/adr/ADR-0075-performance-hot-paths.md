@@ -82,3 +82,8 @@ pub fn with_project<R>(&self, f: impl FnOnce(&YebanProjectV1) -> R) -> Option<R>
   **已落地**；P1-B **待立项**、P3 **未落地**（架构/线程模型需裁决）；
   报告的实测数字（8s≈1.0s、60s≈9.7s、空闲 0.6–3.5%）是**基线证据**，
   改动后的性能需在 CI 基准或真机上重测，⛔ 不以源码改动充当"已变快"。
+
+## 2026-12-10 补充落地（三批架构提质）
+- **P1-B 保存共享资产零深拷贝**：`SaveRequest::with_history_dag_and_shared_assets` 与 `save.rs` `AssetBytes` 直接借用 `Arc<Vec<u8>>` 写出，消除后台保存线程对多 MB 音频字节的二次深拷贝（保持 `ARCH-SEC-004` 原子落盘）。
+- **P1-C 派生三路打开**：核验确认自动保存恢复（`host.rs` `PENDING_RECOVERY_OPEN`）与模板打开（`PENDING_TEMPLATE_OPEN`）均已线程化，零残留同步调用点。
+- **P3 域级增量投影**：`host.rs` 新增 `ProjectionDirtyDomains` 位掩码与 `apply_view_domains`，将滚动与波形重投影（`reproject_with_scroll`）收敛为 `TIMELINE_AUTOMATION | SESSION_CLIPS` 局部刷新，跳过未变更域的 Slint 模型比对。

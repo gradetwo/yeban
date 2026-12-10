@@ -711,7 +711,11 @@ pub fn track_latencies(
             let total = declared
                 .saturating_add(crate::inserts::limiter_latency_frames(track))
                 .saturating_add(crate::inserts::tape_latency_frames(track, sample_rate))
-                .saturating_add(crate::inserts::clipper_latency_frames(track));
+                .saturating_add(crate::inserts::clipper_latency_frames(track))
+                .saturating_add(crate::inserts::lane_chains_max_latency_frames(
+                    track,
+                    sample_rate,
+                ));
             (*id, total)
         })
         .collect()

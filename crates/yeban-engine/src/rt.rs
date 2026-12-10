@@ -10,7 +10,7 @@ use yeban_model::EntityId;
 use yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES;
 
 use crate::block::{AudioBlock, DEFAULT_BLOCK_FRAMES};
-use crate::cc_state::ControlChangeState;
+use crate::cc_state::{ControlChangeState, TrackControlChangeBank};
 use crate::fpu::{self, FtzDazOutcome};
 use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
 use crate::input_monitor::{
@@ -954,7 +954,7 @@ struct BranchShare<'a> {
     phase_bank: &'a mut PhaseBank,
     params: &'a mut ParamTable,
     /// ⭐ **只读**的 MIDI CC 会话运行态（任务单 `#107`）。
-    control_change: &'a ControlChangeState,
+    control_change: &'a TrackControlChangeBank,
     /// ⭐ T-FIX-2005304：CLAP 外置效果器槽（只读；实时插入链末尾调用）。
     external_effects: &'a [std::sync::Arc<crate::external::ExternalEffectSlot>],
     bank: &'a mut MeterBank<SCRATCH_METERS>,
@@ -1947,18 +1947,7 @@ fn render_branch(
     let mut insert_current_db = 0.0f32;
     let mut insert_detector_db = f32::NEG_INFINITY;
     let mut insert_current_seen = false;
-    let cc_state: &ControlChangeState = share.control_change;
-    let cc_probe = |controller: u8| cc_state.value(controller);
-    let cc: Option<&dyn Fn(u8) -> u8> = if cc_state.is_armed() {
-        Some(&cc_probe)
-    } else {
-        None
-    };
-    let cc_sync: Option<&(dyn Fn(u8) -> u8 + Sync)> = if cc_state.is_armed() {
-        Some(&cc_probe)
-    } else {
-        None
-    };
+    let cc_bank: &TrackControlChangeBank = share.control_change;
 
     // ⭐ 多核并行子图调度：当存在 ≥ 2 条可并行独立轨道且工作池已启用时，
     // 在零分配预分配槽上并行渲染各轨合成器/SFZ/鼓机/音频片段，随后按确定性轨序汇入总线与主输出。
@@ -2012,7 +2001,7 @@ fn render_branch(
                 share.parallel_scratch_l,
                 share.parallel_scratch_r,
                 frames,
-                cc_sync,
+                Some(cc_bank),
                 share.rt_pool,
             );
         } else {
@@ -2140,6 +2129,12 @@ fn render_branch(
                 );
             }
         } else if lane_active {
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             render_lane_track_source(
                 share,
                 synth,
@@ -2148,7 +2143,7 @@ fn render_branch(
                 track,
                 frames,
                 block_start_frame,
-                cc,
+                track_cc,
                 &mut insert_current_db,
                 &mut insert_detector_db,
                 &mut insert_current_seen,
@@ -2171,13 +2166,19 @@ fn render_branch(
                 &mut share.track_scratch[..frames],
                 &mut share.track_scratch_r[..frames],
             );
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             synth.render_track_stereo_with_cc(
                 track,
                 current.schedule(&track),
                 prepared_sfz,
                 left,
                 right,
-                cc,
+                track_cc,
             );
             if let Some(clips) = current.audio_clip_schedule(&track) {
                 crate::audio_clip::mix_into(
@@ -2189,12 +2190,18 @@ fn render_branch(
             }
             *share.stereo_track_frames = share.stereo_track_frames.wrapping_add(frames as u64);
         } else if running {
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             synth.render_track_with_cc(
                 track,
                 current.schedule(&track),
                 prepared_sfz,
                 &mut share.track_scratch[..frames],
-                cc,
+                track_cc,
             );
             if let Some(clips) = current.audio_clip_schedule(&track) {
                 if clip_stereo {
@@ -2208,11 +2215,17 @@ fn render_branch(
                 );
             }
         } else if synth.has_active_live_voices(track) {
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             synth.render_live_voices_with_sources(
                 track,
                 current.sfz_plan(&track).map(|plan| plan.prepared()),
                 &mut share.track_scratch[..frames],
-                cc,
+                track_cc,
             );
         } else {
             share.track_scratch[..frames].fill(0.0);
@@ -3072,7 +3085,7 @@ pub struct EngineRuntime {
     handoffs_applied: u64,
     events: EventReceiver,
     /// ⭐ **MIDI CC 的会话运行态**（任务单 `#107`）。
-    control_change: ControlChangeState,
+    control_change: TrackControlChangeBank,
     meters: MeterPublisher,
     block: AudioBlock<DEFAULT_BLOCK_FRAMES>,
     /// ⭐ **频段独奏监听滤波器（Songmap follow-ons (a)）**：Alt+点总览图频段行时
@@ -3747,7 +3760,7 @@ impl EngineRuntime {
             put!(pending_handoff, None);
             put!(handoffs_applied, 0);
             put!(events, events);
-            put!(control_change, ControlChangeState::new());
+            put!(control_change, TrackControlChangeBank::new());
             put!(meters, meters);
             put!(block, AudioBlock::new());
             put!(
@@ -4241,12 +4254,24 @@ impl EngineRuntime {
     /// 当前这一代的 MIDI CC 会话表（只读快照；`Copy`，144 B）。
     #[must_use]
     pub const fn control_change_state(&self) -> ControlChangeState {
-        self.control_change
+        *self.control_change.global()
     }
 
     /// 把宿主持有的 CC 会话表恢复到这一代运行时（T-FIX-2003135）。
     pub fn restore_control_change_state(&mut self, state: ControlChangeState) {
-        self.control_change = state;
+        self.control_change.restore_global(state);
+    }
+
+    /// ⭐ 逐轨 CC 读数（HD-65：本轨优先，否则回退到会话级全局 CC）。
+    #[must_use]
+    pub fn track_control_change(&self, track: EntityId, controller: u8) -> Option<u8> {
+        self.control_change.received_for(track, controller)
+    }
+
+    /// ⭐ 逐轨 CC 是否已 armed（HD-65）。
+    #[must_use]
+    pub fn track_control_change_armed(&self, track: EntityId) -> bool {
+        self.control_change.is_armed_for(track)
     }
 
     /// 离线渲染旁通（T-FIX-190）：`true` ⇒ `process_quantum` 跳过监听级。
@@ -4932,19 +4957,19 @@ impl EngineRuntime {
     /// ⭐ **读一个 MIDI CC 的当前值**（任务单 `#107`；会话运行态）。
     #[must_use]
     pub const fn control_change(&self, controller: u8) -> Option<u8> {
-        self.control_change.received(controller)
+        self.control_change.global().received(controller)
     }
 
-    /// ⭐ **整张 CC 表是否已 armed**（＝ 至少收到过一条 CC 事件；任务单 `#107`）。
+    /// ⭐ **整张全局 CC 表是否已 armed**（＝ 至少收到过一条全局 CC 事件；任务单 `#107`）。
     #[must_use]
     pub const fn control_change_armed(&self) -> bool {
-        self.control_change.is_armed()
+        self.control_change.global().is_armed()
     }
 
-    /// 收到过事件的**控制器个数**（读数：分母 128；任务单 `#107`）。
+    /// 全局 CC 表收到过事件的**控制器个数**（读数：分母 128；任务单 `#107`）。
     #[must_use]
     pub const fn control_change_received_count(&self) -> u32 {
-        self.control_change.received_count()
+        self.control_change.global().received_count()
     }
 
     /// **本量子**已计量的节点次数
@@ -5489,7 +5514,7 @@ impl EngineRuntime {
 
         let mut applied = 0usize;
         let mut pedal_transition: Option<bool> = None;
-        let mut cc_crossings = [(0u8, 0u8, 0u8); 8];
+        let mut cc_crossings: [(Option<EntityId>, u8, u8, u8); 8] = [(None, 0, 0, 0); 8];
         let mut cc_crossing_count = 0usize;
         let mut seeked = false;
         let mut event_idx = 0usize;
@@ -5755,20 +5780,21 @@ impl EngineRuntime {
                 synth.set_live_pitch_bend(track, wheel);
             }
             if let EngineEvent::ControlChange { controller, value } = event {
+                let global_cc = control_change.global();
                 let pedal_before = if controller & 0x7F == 64 {
-                    control_change.is_received(64) && control_change.value(64) >= 64
+                    global_cc.is_received(64) && global_cc.value(64) >= 64
                 } else {
                     false
                 };
-                let cc_old = if control_change.is_received(controller & 0x7F) {
-                    control_change.value(controller & 0x7F)
+                let cc_old = if global_cc.is_received(controller & 0x7F) {
+                    global_cc.value(controller & 0x7F)
                 } else {
                     0
                 };
-                let _ = control_change.apply(controller, value);
+                let _ = control_change.apply_global(controller, value);
                 let cc_new = value & 0x7F;
                 if cc_old != cc_new && cc_crossing_count < cc_crossings.len() {
-                    cc_crossings[cc_crossing_count] = (controller & 0x7F, cc_old, cc_new);
+                    cc_crossings[cc_crossing_count] = (None, controller & 0x7F, cc_old, cc_new);
                     cc_crossing_count += 1;
                 }
                 if controller & 0x7F == 64 {
@@ -5776,6 +5802,21 @@ impl EngineRuntime {
                     if pedal_before != pedal_after {
                         pedal_transition = Some(pedal_after);
                     }
+                }
+            }
+            if let EngineEvent::TrackControlChange {
+                track,
+                controller,
+                value,
+            } = event
+            {
+                let cc_old = control_change.received_for(track, controller & 0x7F).unwrap_or(0);
+                let _ = control_change.apply_track(track, controller, value);
+                let cc_new = value & 0x7F;
+                if cc_old != cc_new && cc_crossing_count < cc_crossings.len() {
+                    cc_crossings[cc_crossing_count] =
+                        (Some(track), controller & 0x7F, cc_old, cc_new);
+                    cc_crossing_count += 1;
                 }
             }
             if let EngineEvent::SceneLaunch {
@@ -5859,13 +5900,14 @@ impl EngineRuntime {
                 self.armed_sample_rate = current.sample_rate();
                 *armed_revision = Some(revision);
 
-                for plan in current.sfz().values() {
+                control_change.retain_tracks(|id| current.tracks().contains_key(&id));
+                for (&track_id, plan) in current.sfz() {
                     let seeds = plan.prepared().cc_seeds();
                     if seeds.is_empty() {
                         continue;
                     }
                     seeds.for_each(|cc, value| {
-                        let _ = control_change.seed(cc, value);
+                        let _ = control_change.seed_track(track_id, cc, value);
                     });
                 }
 
@@ -6609,29 +6651,30 @@ impl EngineRuntime {
 
             let running = transport.is_playing();
             {
-                let cc_ref: &ControlChangeState = &*control_change;
-                let cc_probe = |controller: u8| cc_ref.value(controller);
-                let cc: Option<&dyn Fn(u8) -> u8> = if cc_ref.is_armed() {
-                    Some(&cc_probe)
-                } else {
-                    None
-                };
+                let cc_bank: &TrackControlChangeBank = &*control_change;
                 for &event in &scratch_events[post_seek_start..drained] {
                     if let EngineEvent::NoteOn {
                         track,
                         pitch,
                         velocity,
                     } = event
-                        && synth.note_on_with_sources(
+                    {
+                        let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+                        let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                            Some(&track_cc_probe)
+                        } else {
+                            None
+                        };
+                        if synth.note_on_with_sources(
                             track,
                             pitch,
                             velocity,
                             current.sfz_plan(&track).map(|plan| plan.prepared()),
-                            cc,
+                            track_cc,
                             running,
-                        )
-                    {
-                        *note_steals = note_steals.wrapping_add(1);
+                        ) {
+                            *note_steals = note_steals.wrapping_add(1);
+                        }
                     }
                     if let EngineEvent::NoteOff { track, pitch } = event
                         && !synth.note_off_with_sources(
@@ -6644,15 +6687,26 @@ impl EngineRuntime {
                         *orphan_note_offs = orphan_note_offs.wrapping_add(1);
                     }
                 }
-                for &(controller, old, new) in &cc_crossings[..cc_crossing_count] {
+                for &(scope_track, controller, old, new) in &cc_crossings[..cc_crossing_count] {
                     for (track, plan) in current.sfz() {
+                        if let Some(target) = scope_track
+                            && target != *track
+                        {
+                            continue;
+                        }
+                        let track_cc_probe = |c: u8| cc_bank.value_for(*track, c);
+                        let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(*track) {
+                            Some(&track_cc_probe)
+                        } else {
+                            None
+                        };
                         synth.trigger_cc(
                             *track,
                             plan.prepared(),
                             controller,
                             old,
                             new,
-                            cc,
+                            track_cc,
                             running,
                         );
                     }
