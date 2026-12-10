@@ -1013,6 +1013,7 @@ fn export_with_sink(
     }
     skipped.sort_by_key(|(order, _)| *order);
     let skipped: Vec<SkippedTrack> = skipped.into_iter().map(|(_, row)| row).collect();
+    let mut stem_targets = Vec::with_capacity(planned.len());
     for (_, _, file_name, path, _) in &mut planned {
         *path = request.out_dir.join(&file_name);
         let within_out_dir = path
@@ -1028,9 +1029,11 @@ fn export_with_sink(
         }
         enforce_windows_path_limit(path, request)?;
         store::guard_file_output(path, Some(project_path), "wav")?;
-        if path.exists() {
-            return Err(collisions_fault(&[path], "目标文件已存在"));
-        }
+        stem_targets.push(path.clone());
+    }
+    let conflicting_targets = existing_stem_targets(&stem_targets);
+    if !conflicting_targets.is_empty() {
+        return Err(collisions_fault(&conflicting_targets, "目标文件已存在"));
     }
     let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
     enforce_windows_path_limit(&manifest_path, request)?;
@@ -1521,7 +1524,11 @@ fn write_failed(
 }
 
 /// 落点冲突的结构化拒绝（预检阶段，还没写任何字节）。
-fn collisions_fault(paths: &[&PathBuf], why: &str) -> Fault {
+fn existing_stem_targets(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths.iter().filter(|path| path.exists()).cloned().collect()
+}
+
+fn collisions_fault(paths: &[PathBuf], why: &str) -> Fault {
     Fault::conflict(
         format!("分轨落点冲突: {why} (⛔ 不做隐式改名, 也不覆盖既有文件)"),
         json!({
@@ -1529,6 +1536,7 @@ fn collisions_fault(paths: &[&PathBuf], why: &str) -> Fault {
                 .iter()
                 .map(|path| path.display().to_string())
                 .collect::<Vec<_>>(),
+            "count": paths.len(),
             "why": why,
             "hint": "换一个空目录 (outDir), 或先移走这些文件",
         }),
@@ -1646,4 +1654,52 @@ pub fn stem_file_name(index: usize, track_count: usize, name: &str) -> String {
     }
     let base = if base.is_empty() { "track" } else { base };
     format!("{index:0width$}.{base}.{STEM_FILE_EXTENSION}")
+}
+
+#[cfg(test)]
+mod regression_tests {
+    use super::*;
+
+    #[test]
+    fn existing_stem_targets_reports_all_collisions() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-t2016183-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("create fixture dir");
+        let first = dir.join("0001.kick.wav");
+        let second = dir.join("0002.snare.wav");
+        let third = dir.join("0003.bass.wav");
+        std::fs::write(&first, b"x").expect("write first");
+        std::fs::write(&second, b"x").expect("write second");
+        std::fs::write(&third, b"x").expect("write third");
+        let found = existing_stem_targets(&[first.clone(), second.clone(), third.clone()]);
+        assert_eq!(
+            found,
+            vec![first, second, third],
+            "every existing same-name target must be reported"
+        );
+        std::fs::remove_dir_all(&dir).expect("remove fixture dir");
+    }
+
+    #[test]
+    fn collisions_fault_reports_every_conflict() {
+        let first = PathBuf::from("0001.kick.wav");
+        let second = PathBuf::from("0002.snare.wav");
+        let third = PathBuf::from("0003.bass.wav");
+        let fault = collisions_fault(&[first, second, third.clone()], "目标文件已存在");
+        let Fault::Domain { data, .. } = fault else {
+            panic!("expected a domain conflict");
+        };
+        let data = data.expect("collision fault carries structured data");
+        let paths = data["conflictingPaths"]
+            .as_array()
+            .expect("conflictingPaths is an array");
+        assert_eq!(paths.len(), 3, "all conflicting targets must be reported");
+        assert_eq!(paths[2], third.display().to_string());
+    }
 }

@@ -24206,6 +24206,10 @@ fn stems_conflict_receipt_fields(
         format!("dir={}", dir.display()),
         format!("conflicts={}", details.count),
         format!(
+            "conflicting_paths=\"{}\"",
+            field(&details.paths.join(" | "))
+        ),
+        format!(
             "first_conflict=\"{}\"",
             field(details.paths.first().map_or("", String::as_str))
         ),
@@ -46870,6 +46874,11 @@ pub fn wire_aether_actions(
                                                 details.count,
                                                 &out_for_msg,
                                             );
+                                            let human_with_paths = if details.count > 1 {
+                                                format!("{human}\n{}", details.paths.join("\n"))
+                                            } else {
+                                                human.clone()
+                                            };
                                             let fields = stems_conflict_receipt_fields(
                                                 &details,
                                                 &out_for_msg,
@@ -46878,7 +46887,7 @@ pub fn wire_aether_actions(
                                             );
                                             let receipt = module_receipt("export-stems", &fields);
                                             apply_module_receipt(&ui, &receipt, false);
-                                            ui.set_module_status_text(human.clone().into());
+                                            ui.set_module_status_text(human_with_paths.into());
                                             ui.set_toast_message(human.clone().into());
                                             ui.set_toast_is_error(true);
                                             ui.set_show_floating_toast(true);
