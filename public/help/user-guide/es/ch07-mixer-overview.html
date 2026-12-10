@@ -155,17 +155,20 @@ consola inferior del mezclador: la primera rige «lo que oyes en general», la s
 <p>La tira de canal maestra también tiene botones de silencio (<code>dock-master-mute</code>) y solo (<code>dock-master-solo</code>), pero se comportan de forma asimétrica y conviene decirlo sin rodeos:</p>
 <ul><li><strong>Silencio del bus maestro</strong>: al silenciar, la ganancia maestra pasa a <code>0.0</code> (<code>snapshot.rs</code> <code>from_parts</code>) — solo silencia la monitorización en vivo: silencio en los monitores, pero los medidores siguen mostrando la señal real; la exportación sortea automáticamente el silencio maestro (<code>export_wav.rs</code> <code>unmute_master_for_export</code>), así que el archivo exportado no se ve afectado.</li><li><strong>Solo del bus maestro</strong>: el botón cambia de estado, pero por la regla de Logic Pro el maestro queda <strong>excluido del barrido STASH0 del proyecto</strong> (<code>host.rs</code>: las llamadas deben usar <code>any_solo_excluding_master</code>). Por eso el solo maestro <strong>no</strong> silencia las demás pistas ni debe disparar el aviso de «otras pistas en solo».</li><li>Regla práctica: silencio maestro = monitorización a cero (sin efecto en la exportación); solo maestro = cambia la luz, no quién suena.</li></ul>
 <h2>Orden práctico de mezcla</h2>
-<p>Para una pasada de mezcla rápida y reproducible bastan tres pasos. No sustituyen
+<p>Para una pasada de mezcla rápida y reproducible bastan cuatro pasos. No sustituyen
 decisiones artísticas, pero mantienen el orden de niveles y efectos sin torcer
 innecesariamente el flujo de señal.</p>
-<ol><li><strong>Iguale primero los niveles; después ecualice.</strong> Lleve los faders de
- pista a niveles aproximadamente comparables y solo entonces use el EQ para
+<ol><li><strong>Iguale primero los niveles.</strong> Lleve los faders de
+ pista a niveles aproximadamente comparables. No suba el volumen de un sonido
+ bajo para «resolverlo»: ajuste primero el balance y, si es necesario, corrija
+ con la ganancia de entrada (trim).</li><li><strong>Después ecualice.</strong> Solo entonces use el EQ para
  resolver conflictos de frecuencia entre instrumentos. Un EQ sobre una pista
  demasiado alta no corrige el nivel.</li><li><strong>Ponga los efectos espaciales en buses auxiliares.</strong> La reverb y
  efectos de espacio similares van en un bus auxiliar compartido, no como una
  instancia por pista. Ahorra recursos y da a todas las voces el mismo espacio.</li><li><strong>Cierre en la sala de control.</strong> Al final, revise las lecturas de
  sonoridad (INTEGRATED, SHORT-TERM, TRUE PEAK) y ajuste el volumen general con el
- fader master, no moviendo todos los faders de pista.</li></ol>
+ fader master, no moviendo todos los faders de pista. Si el indicador de clipping
+ sigue encendido, baje el fader y compruébelo de nuevo.</li></ol>
 <h2>Parámetros de dispositivo de un vistazo</h2>
 <p>La tabla siguiente solo recoge los parámetros que más se tocan al mezclar, no el
 registro completo de dispositivos; ese registro es la tabla de contrato de parámetros de efectos del capítulo 3 (tabla tab:ch03-effect-params). Los nombres son los canónicos que entienden el

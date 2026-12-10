@@ -152,17 +152,20 @@ jede Spur ausbalanciert ist&quot;.</p>
 <p>Auch der Master-Kanalzug hat Stumm- (<code>dock-master-mute</code>) und Solo-Schalter (<code>dock-master-solo</code>), aber die beiden verhalten sich unsymmetrisch — das gehört ausdrücklich hierher:</p>
 <ul><li><strong>Master-Stummschaltung</strong>: Stumm schaltet den Master-Gain auf <code>0.0</code> (<code>snapshot.rs</code> <code>from_parts</code>) — nur die Live-Abhöre wird stumm: Stille im Ohr, aber die Pegel zeigen weiterhin das echte Signal; der Export umgeht die Master-Stummschaltung automatisch (<code>export_wav.rs</code> <code>unmute_master_for_export</code>), die exportierte Datei bleibt unberührt.</li><li><strong>Master-Solo</strong>: der Schalter schaltet um, aber nach der Logic-Pro-Regel ist der Master <strong>vom projektweiten STASH0-Scan ausgenommen</strong> (<code>host.rs</code>: Aufrufer müssen <code>any_solo_excluding_master</code> verwenden). Master-Solo macht die anderen Spuren daher <strong>nicht</strong> stumm und darf die Warnung „andere Spuren sind solo“ nicht auslösen.</li><li>Merksatz: Master-Stumm = Abhöre auf null (ohne Wirkung auf den Export); Master-Solo = nur die Lampe ändert sich, nicht wer zu hören ist.</li></ul>
 <h2>Praktische Mischreihenfolge</h2>
-<p>Für einen schnellen, reproduzierbaren Mischdurchgang reichen drei Schritte. Sie
+<p>Für einen schnellen, reproduzierbaren Mischdurchgang reichen vier Schritte. Sie
 ersetzen keine künstlerische Entscheidung, halten aber den Pegel- und Effektaufbau
 in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.</p>
-<ol><li><strong>Pegel grob angleichen, dann EQ.</strong> Ziehen Sie zuerst die Spur-Fader auf
- ungefähr vergleichbare Lautstärke; erst danach setzen Sie den EQ ein, um
+<ol><li><strong>Pegel grob angleichen.</strong> Ziehen Sie zuerst die Spur-Fader auf
+ ungefähr vergleichbare Lautstärke. Einen leisen Klang heben Sie nicht mit der
+ Lautstärke an: gleichen Sie zuerst die Balance ab und korrigieren Sie bei Bedarf
+ mit der Eingangsverstärkung (trim).</li><li><strong>Dann EQ.</strong> Erst danach setzen Sie den EQ ein, um
  Frequenzkonflikte zwischen den Instrumenten zu lösen. Ein EQ auf einer viel zu
  lauten Spur repariert den Pegel nicht.</li><li><strong>Räumliche Effekte auf Aux-Busse legen.</strong> Hall und ähnliche Raumwirkung
  gehören auf einen gemeinsam genutzten Aux-Bus, nicht als Einzelinstanz auf jede
  Spur. Das spart Ressourcen und gibt allen Stimmen denselben Raum.</li><li><strong>Im Kontrollraum abschließen.</strong> Prüfen Sie zuletzt die Lautheitswerte
  (INTEGRATED, SHORT-TERM, TRUE PEAK) und korrigieren Sie die Gesamtlautstärke am
- Master-Fader – nicht durch Verschieben aller Spur-Fader.</li></ol>
+ Master-Fader – nicht durch Verschieben aller Spur-Fader. Bleibt die
+ Übersteuerungsanzeige an, senken Sie den Fader und prüfen Sie erneut.</li></ol>
 <h2>Geräteparameter auf einen Blick</h2>
 <p>Die folgende Tabelle nennt nur die beim Mischen häufigsten Parameter, nicht die
 vollständige Geräteregistrierung. Die vollständige Registrierung ist der Effektparameter-Kontrakt in Kapitel 3 (Tabelle tab:ch03-effect-params). Die Namen sind die kanonischen Namen, die Engine
