@@ -720,11 +720,7 @@ impl ClapInstance {
                                     flags: 0,
                                 },
                                 port_index: 0,
-                                data: [
-                                    0xB0 | (channel & 0x0F),
-                                    controller & 0x7F,
-                                    value & 0x7F,
-                                ],
+                                data: [0xB0 | (channel & 0x0F), controller & 0x7F, value & 0x7F],
                             },
                         },
                     }

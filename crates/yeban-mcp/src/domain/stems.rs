@@ -1488,7 +1488,8 @@ fn export_with_sink(
             String,
             Result<render::RenderArtifact, Fault>,
         )> = if wave.len() == 1 {
-            let (position, track_id, name, file_name, path, kind) = wave.into_iter().next().expect("non-empty wave");
+            let (position, track_id, name, file_name, path, kind) =
+                wave.into_iter().next().expect("non-empty wave");
             let rendered = render_single_stem(track_id, path, &kind);
             vec![(position, track_id, name, file_name, rendered)]
         } else {
@@ -1506,9 +1507,9 @@ fn export_with_sink(
                 handles
                     .into_iter()
                     .map(|handle| {
-                        handle.join().unwrap_or_else(|_| {
-                            panic!("stems parallel render worker panicked")
-                        })
+                        handle
+                            .join()
+                            .unwrap_or_else(|_| panic!("stems parallel render worker panicked"))
                     })
                     .collect()
             })

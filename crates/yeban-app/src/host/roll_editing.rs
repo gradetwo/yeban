@@ -2886,7 +2886,11 @@ pub(super) struct RollSweepHit {
 }
 
 /// 线段与轴对齐矩形是否相交（Liang–Barsky，含边界）。
-pub(super) fn segment_intersects_rect(start: (f32, f32), end: (f32, f32), rect: (f32, f32, f32, f32)) -> bool {
+pub(super) fn segment_intersects_rect(
+    start: (f32, f32),
+    end: (f32, f32),
+    rect: (f32, f32, f32, f32),
+) -> bool {
     let (x0, y0) = start;
     let (x1, y1) = end;
     let (min_x, min_y, max_x, max_y) = rect;
@@ -3083,7 +3087,12 @@ mod knife_split_tick_for_tests {
 }
 
 /// 剪刀/橡皮擦的**按下接管**：工具门 + 有可投影工程。
-pub(super) fn begin_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f32) -> bool {
+pub(super) fn begin_sweep_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    x: f32,
+    y: f32,
+) -> bool {
     let port = some_or_return!(port, false);
     if !port.has_project() {
         return false;
@@ -3448,7 +3457,10 @@ pub(super) struct RegionFadeView {
 
 /// 纯函数：选中摆放 ⇒ 片段卡 fade 读数与重叠提示。
 #[must_use]
-pub(super) fn region_fade_view(project: &yeban_model::YebanProjectV1, placement_ulid: &str) -> RegionFadeView {
+pub(super) fn region_fade_view(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> RegionFadeView {
     let empty = RegionFadeView {
         available: false,
         fade_in_ticks: None,
@@ -3537,7 +3549,10 @@ pub(super) struct RegionLoopView {
 
 /// 纯函数：选中摆放 ⇒ 片段卡循环读数。
 #[must_use]
-pub(super) fn region_loop_view(project: &yeban_model::YebanProjectV1, placement_ulid: &str) -> RegionLoopView {
+pub(super) fn region_loop_view(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> RegionLoopView {
     let empty = RegionLoopView {
         available: false,
         enabled: false,
@@ -3803,7 +3818,11 @@ pub(super) fn apply_region_card(
     ui.set_audio_pitch_label(transform_view.pitch_label.into());
 }
 
-pub(super) fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, placement_ulid: &str) {
+pub(super) fn fill_region_card(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) {
     let text = region_card_text(project, placement_ulid);
     let fade = region_fade_view(project, placement_ulid);
     let loop_view = region_loop_view(project, placement_ulid);
@@ -4192,7 +4211,10 @@ pub(super) enum ClipDeleteOutcome {
 }
 
 /// `Delete` / `Backspace` 落到**编曲视图选中的剪辑**上（`D-UI-15`）：一次原子提交、一步撤销。
-pub(super) fn delete_selected_clip_placement(ui: &MainWindow, port: &Rc<UndoPort>) -> ClipDeleteOutcome {
+pub(super) fn delete_selected_clip_placement(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+) -> ClipDeleteOutcome {
     if !ui.get_arrangement_view() {
         return ClipDeleteOutcome::NotApplicable;
     }
@@ -6416,7 +6438,11 @@ pub fn clip_ms_nudge_ops_for(
 }
 
 /// `Shift+←/→` 落到**编曲视图选中的剪辑摆放**上（`D-UI-17`）：一次原子提交、一步撤销。
-pub(super) fn resize_selected_clip_duration(ui: &MainWindow, port: &Rc<UndoPort>, delta_ticks: i64) -> bool {
+pub(super) fn resize_selected_clip_duration(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    delta_ticks: i64,
+) -> bool {
     if !ui.get_arrangement_view() {
         return false;
     }
@@ -7096,7 +7122,12 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
 }
 
 /// 片段右键「片段增益（dB）」的提交：文本必须解析成**有限** `f32`，否则响亮拒绝。
-pub(super) fn clip_menu_set_gain(ui: &MainWindow, port: &Rc<UndoPort>, clip_ulid: &str, gain_text: &str) {
+pub(super) fn clip_menu_set_gain(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    clip_ulid: &str,
+    gain_text: &str,
+) {
     let Some(resolved) = port.with_project(|project| {
         let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, clip_ulid)
         else {
@@ -7134,7 +7165,13 @@ pub(super) fn clip_menu_set_gain(ui: &MainWindow, port: &Rc<UndoPort>, clip_ulid
 }
 
 /// 松手：**至多一次**原子提交（吸附后起点没变、行也没换 ⇒ 一次都没有）。
-pub(super) fn commit_clip_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32, y: f32) {
+pub(super) fn commit_clip_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    x: f32,
+    y: f32,
+) {
     if ui.get_clip_drag_ulid().as_str() != clip_ulid {
         return;
     }
@@ -7352,7 +7389,12 @@ pub(super) fn begin_clip_trim(
 }
 
 /// 裁剪中的草稿：像素位移 ⇒ 吸附后的裁剪量 ⇒ 预览像素。⛔ 不碰工程、不碰撤销栈。
-pub(super) fn preview_clip_trim(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+pub(super) fn preview_clip_trim(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    x: f32,
+) {
     if ui.get_clip_trim_ulid().as_str() != clip_ulid {
         return;
     }
@@ -7380,7 +7422,12 @@ pub(super) fn preview_clip_trim(ui: &MainWindow, port: Option<&Rc<UndoPort>>, cl
 }
 
 /// 松手：至多一次原子提交（裁剪量 0 ⇒ 不提交、不消费）。
-pub(super) fn commit_clip_trim(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+pub(super) fn commit_clip_trim(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    x: f32,
+) {
     if ui.get_clip_trim_ulid().as_str() != clip_ulid {
         return;
     }
@@ -7469,7 +7516,12 @@ pub(super) fn begin_clip_fade_drag(
 }
 
 /// 拖动中的淡值草稿（⛔ 不碰工程、不碰撤销栈）。
-pub(super) fn preview_clip_fade_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+pub(super) fn preview_clip_fade_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    x: f32,
+) {
     if ui.get_clip_fade_drag_ulid().as_str() != clip_ulid {
         return;
     }
@@ -7484,7 +7536,12 @@ pub(super) fn preview_clip_fade_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>
 }
 
 /// 松手：至多一次原子提交（淡值未变 ⇒ `clip_fade_ops_for_many` 回空 ops，不提交）。
-pub(super) fn commit_clip_fade_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+pub(super) fn commit_clip_fade_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    x: f32,
+) {
     if ui.get_clip_fade_drag_ulid().as_str() != clip_ulid {
         return;
     }
@@ -7875,7 +7932,10 @@ pub(super) fn status_selection_notes_full(
 }
 
 /// 已显示的「选区信息」格文本 → `lang` 下的文本（语言切换时重标用，
-pub(super) fn relabel_status_selection(current: &str, lang: crate::cli::Language) -> Option<String> {
+pub(super) fn relabel_status_selection(
+    current: &str,
+    lang: crate::cli::Language,
+) -> Option<String> {
     use crate::cli::Language;
     for source in Language::ALL {
         if current == status_selection_empty_for(source) {
@@ -8155,7 +8215,8 @@ pub fn apply_theme_and_save(ui: &MainWindow, theme: crate::cli::Theme) {
 /// 已成功 `select_bundled_translation` 的语言下标（`u8::MAX` = 还没选过；
 /// 与 [`CURRENT_LANGUAGE`] 分开记：后者可被 `set_current_language` 单独写，
 /// 不能据它断定词表已切换）。
-pub(super) static BUNDLED_SELECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
+pub(super) static BUNDLED_SELECTED: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(u8::MAX);
 
 pub(super) fn bundled_selected_language() -> Option<crate::cli::Language> {
     let index = BUNDLED_SELECTED.load(std::sync::atomic::Ordering::Relaxed) as usize;
@@ -8442,7 +8503,8 @@ pub fn fit_window_to_work_area(ui: &MainWindow) {
 }
 
 /// 当前界面语言的进程内记录（[`apply_language`] 是唯一写者，默认 zh-CN）。
-pub(super) static CURRENT_LANGUAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub(super) static CURRENT_LANGUAGE: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(0);
 
 /// 语言切换后待重投影（T-FIX-2016199）：[`apply_language`] 在运行期切语成功后置位，
 /// 心跳泵 [`pump_waveform_analysis_budgeted`] 下一跳消费并触发一次重投影，
@@ -8618,7 +8680,6 @@ pub fn build_main_window_with_console_tab(
     Ok(ui)
 }
 
-
 /// T-FIX-210：编辑**成功**后清掉本单自己写的拒绝文案（⛔ 不碰其他通道的提示）。
 pub(super) fn clear_own_rejection_status(ui: &MainWindow) {
     const OWN_PREFIXES: [&str; 9] = [
@@ -8793,7 +8854,10 @@ pub(super) enum AudioPlacementMode {
     Auto,
 }
 
-pub(super) fn audio_clip_duration_ticks_from_port(port: &UndoPort, clip_id: Option<&str>) -> Option<u64> {
+pub(super) fn audio_clip_duration_ticks_from_port(
+    port: &UndoPort,
+    clip_id: Option<&str>,
+) -> Option<u64> {
     let (asset, bpm) = port
         .with_project(|project| {
             let asset =
@@ -9045,7 +9109,11 @@ pub(super) fn place_latest_audio_clip_on_new_track(ui: &MainWindow, port: &UndoP
     place_pool_audio_clip(ui, port, None, AudioPlacementMode::NewTrack);
 }
 
-pub(super) fn place_imported_audio_clip(ui: &MainWindow, port: &UndoPort, mode: AudioPlacementMode) {
+pub(super) fn place_imported_audio_clip(
+    ui: &MainWindow,
+    port: &UndoPort,
+    mode: AudioPlacementMode,
+) {
     let clip = ui.get_module_audio_placement_clip().to_string();
     let clip = if clip.is_empty() { None } else { Some(clip) };
     place_pool_audio_clip(ui, port, clip.as_deref(), mode);
@@ -9078,4 +9146,3 @@ pub const PITCH_NAMES: [&str; 16] = [
     "C5", "B4", "Bb4", "A4", "Ab4", "G4", "F#4", "F4", "E4", "Eb4", "D4", "Db4", "C4", "B3", "Bb3",
     "A3",
 ];
-

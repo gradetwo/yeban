@@ -55,8 +55,9 @@ pub(super) static WAV_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 /// 当前 WAV 导出 worker 的取消令牌。与 `WAV_EXPORT_IN_FLIGHT` 同生共死：
-pub(super) static WAV_EXPORT_CANCEL: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> =
-    std::sync::Mutex::new(None);
+pub(super) static WAV_EXPORT_CANCEL: std::sync::Mutex<
+    Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+> = std::sync::Mutex::new(None);
 
 /// T-FIX-2003920：MIDI 导出的**在途**标志（与 `WAV_EXPORT_IN_FLIGHT` 同款口径）。
 pub(super) static MIDI_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
@@ -475,7 +476,8 @@ impl SfzLoadSlot {
 
 /// ⭐ T-FIX-2016177：工作线程向 UI 线程投递装载进度的最小间隔（100ms；
 /// 解码本身不被节流，只节流跨线程投递，6000 样本也不至于刷爆事件循环）。
-pub(super) const PROGRESS_PUSH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+pub(super) const PROGRESS_PUSH_INTERVAL: std::time::Duration =
+    std::time::Duration::from_millis(100);
 
 /// ⭐ T-FIX-2016177：用户取消装载的回执（`outcome=cancelled`；
 /// `humanize_module_receipt` 渲染为「装载音源 已取消（未做改动）」，
@@ -774,7 +776,9 @@ pub(super) fn parse_humanize_u64(text: &str, label: &str) -> Result<u64, String>
 }
 
 /// 卷帘音符选区 → 两只 op 构造器的选区参数（T-FIX-206）。
-pub(super) fn selected_note_ids_for_ops(ui: &MainWindow) -> Option<std::collections::BTreeSet<EntityId>> {
+pub(super) fn selected_note_ids_for_ops(
+    ui: &MainWindow,
+) -> Option<std::collections::BTreeSet<EntityId>> {
     use std::collections::BTreeSet;
     let ids: BTreeSet<EntityId> = ui
         .get_selected_ulids()
@@ -1396,7 +1400,9 @@ impl SoundLibraryAsyncState {
     }
 
     /// 本次体检的取消标志句柄（工作线程传给 `sfz_doctor::run_with`）。
-    pub(super) fn doctor_cancel_flag(&self) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+    pub(super) fn doctor_cancel_flag(
+        &self,
+    ) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
         self.lock().doctor_cancel.clone()
     }
 
@@ -1458,7 +1464,10 @@ impl SoundLibraryAsyncState {
     }
 
     /// ⭐ `T-FIX-626`：工作线程报一件库的进度（并让 UI 线程排空）。
-    pub(super) fn set_installed_progress(&self, progress: crate::sound_library::InstalledScanProgressOwned) {
+    pub(super) fn set_installed_progress(
+        &self,
+        progress: crate::sound_library::InstalledScanProgressOwned,
+    ) {
         self.lock().installed_progress = Some(progress);
     }
 
@@ -1568,7 +1577,10 @@ pub(super) fn publish_sound_installed_snapshot(ui: &MainWindow, snapshot: &Sound
 }
 
 /// 从缓存快照里摘掉一行（T-FIX-1046）。所有与 `ids` 平行的数组必须同步摘除，
-pub(super) fn remove_sound_installed_row(snapshot: &mut SoundInstalledSnapshot, library_id: &str) -> bool {
+pub(super) fn remove_sound_installed_row(
+    snapshot: &mut SoundInstalledSnapshot,
+    library_id: &str,
+) -> bool {
     let index = some_or_return!(snapshot.ids.iter().position(|id| id == library_id), false);
     snapshot.ids.remove(index);
     snapshot.names.remove(index);
@@ -2578,7 +2590,10 @@ impl MissingSoundsNotice {
 }
 
 /// 一次**新鲜扫描**里的坏记录提示（T-FIX-306）。
-pub(super) fn announce_sound_installed_warnings(ui: &MainWindow, snapshot: &SoundInstalledSnapshot) {
+pub(super) fn announce_sound_installed_warnings(
+    ui: &MainWindow,
+    snapshot: &SoundInstalledSnapshot,
+) {
     if !snapshot.quarantine_failed.is_empty() {
         ui.set_sound_library_status(
             SoundInstalledWarning::QuarantineFailed
@@ -2741,7 +2756,11 @@ pub(super) fn publish_sound_row_states(
 }
 
 /// 一位不动（否则清空搜索框就"丢包"了）。
-pub(super) fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalog, filter: &str) {
+pub(super) fn publish_sound_catalog(
+    ui: &MainWindow,
+    catalog: &crate::sound_library::Catalog,
+    filter: &str,
+) {
     let needle = filter.trim().to_lowercase();
     let mut ids = Vec::with_capacity(catalog.packs.len());
     let mut names = Vec::with_capacity(catalog.packs.len());
@@ -2814,7 +2833,8 @@ pub(super) fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_libr
 }
 
 /// ⭐ **内置音源清单 ⇒ 目录形状**（音源管理「可下载」区的唯一数据源）。
-pub(super) fn builtin_catalog() -> Result<crate::sound_library::Catalog, crate::sound_library::CatalogError> {
+pub(super) fn builtin_catalog()
+-> Result<crate::sound_library::Catalog, crate::sound_library::CatalogError> {
     let sounds = crate::builtin_sounds::load_builtin_sounds()
         .map_err(crate::sound_library::CatalogError::Unavailable)?;
     let packs = sounds
@@ -2879,7 +2899,8 @@ pub fn preset_scope_for_track(
 pub type PresetListHook = std::sync::Arc<dyn Fn() + Send + Sync>;
 
 #[cfg(feature = "in-process-mcp")]
-pub(super) static PRESET_LIST_HOOK: std::sync::Mutex<Option<PresetListHook>> = std::sync::Mutex::new(None);
+pub(super) static PRESET_LIST_HOOK: std::sync::Mutex<Option<PresetListHook>> =
+    std::sync::Mutex::new(None);
 
 /// 安装/清除清单线程接缝（测试用；⛔ 生产路径不调用）。
 #[cfg(feature = "in-process-mcp")]
@@ -3581,7 +3602,11 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 }
 
 /// 把草稿片段刷新进步进网格（行 = 当前风格/乐句的鼓道，页 = 当前小节）。
-pub(super) fn refresh_drum_pattern(ui: &MainWindow, port: &UndoPort, clip_id: EntityId) -> Result<(), String> {
+pub(super) fn refresh_drum_pattern(
+    ui: &MainWindow,
+    port: &UndoPort,
+    clip_id: EntityId,
+) -> Result<(), String> {
     let styles = ok_or_return!(
         yeban_theory::factory_drum_styles(),
         Err("出厂风格预置读取失败".to_owned())
@@ -8444,7 +8469,9 @@ pub(super) fn sync_punch_view(ui: &MainWindow, transport: yeban_model::Transport
 }
 
 /// T-FIX-2006457: project markers -> jump-list rows (pure function, unit-tested).
-pub(super) fn markers_to_list_items(markers: &[yeban_model::PlaybackMarker]) -> Vec<MarkerListItem> {
+pub(super) fn markers_to_list_items(
+    markers: &[yeban_model::PlaybackMarker],
+) -> Vec<MarkerListItem> {
     markers
         .iter()
         .map(|marker| {
@@ -9598,4 +9625,3 @@ pub(super) fn undo_tree_projection(
         first_parent_commits.saturating_sub(UNDO_TREE_MAX_NODES),
     )
 }
-

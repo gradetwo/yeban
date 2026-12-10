@@ -786,7 +786,8 @@ pub fn template_snapshot(
         .assets
         .retain(|hash, _metadata| referenced.contains(hash));
 
-    let embedded_presets = referenced_embedded_presets(&archive.project, &archive.embedded_presets)?;
+    let embedded_presets =
+        referenced_embedded_presets(&archive.project, &archive.embedded_presets)?;
     Ok(yeban_model::container::ProjectArchive {
         project,
         history_dag: Vec::new(),

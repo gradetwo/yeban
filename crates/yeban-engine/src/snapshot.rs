@@ -830,12 +830,8 @@ impl EngineSnapshot {
                 };
             let devices = effective_devices.as_ref();
             tones.insert(*id, ToneParams::from_devices(devices));
-            let insert = InsertParams::from_devices_with_ir(
-                devices,
-                sample_rate,
-                project.bpm,
-                ir_resolver,
-            );
+            let insert =
+                InsertParams::from_devices_with_ir(devices, sample_rate, project.bpm, ir_resolver);
             if !insert.is_empty() {
                 inserts.insert(*id, insert);
             }
@@ -2676,7 +2672,8 @@ fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
                     yeban_model::AutomationTarget::TrackPan { track_id } => {
                         if let Some(t) = project.tracks.get(&track_id) {
                             let cur = out.track_pan.get(&track_id).copied().unwrap_or(t.pan);
-                            out.track_pan.insert(track_id, (cur + delta).clamp(-1.0, 1.0));
+                            out.track_pan
+                                .insert(track_id, (cur + delta).clamp(-1.0, 1.0));
                         }
                     }
                     yeban_model::AutomationTarget::SendGain { edge_id, .. } => {

@@ -75,7 +75,8 @@ fn cancel_during_basis_render_returns_quickly_with_zero_commit() {
 
     // 取消跑：在对照耗时的 1/10（上限 500ms）后置位——既适配并行导出后的更短对照耗时，
     // 又保证仍在基线渲染阶段内触发取消。
-    let cancel_delay = (control_elapsed / 10).clamp(Duration::from_millis(20), Duration::from_millis(500));
+    let cancel_delay =
+        (control_elapsed / 10).clamp(Duration::from_millis(20), Duration::from_millis(500));
     let cancel = Arc::new(AtomicBool::new(false));
     let setter = Arc::clone(&cancel);
     std::thread::spawn(move || {

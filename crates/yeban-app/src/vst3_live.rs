@@ -517,7 +517,10 @@ impl yeban_engine::external::ExternalInstrument for Vst3LiveInstrument {
         left: &mut [f32],
         right: &mut [f32],
     ) -> Result<(), ExternalEffectError> {
-        let frames = frames.min(DEFAULT_BLOCK_FRAMES).min(left.len()).min(right.len());
+        let frames = frames
+            .min(DEFAULT_BLOCK_FRAMES)
+            .min(left.len())
+            .min(right.len());
         if frames == 0 {
             return Ok(());
         }
@@ -561,7 +564,12 @@ impl yeban_engine::external::ExternalInstrument for Vst3LiveInstrument {
             });
         }
         self.instance
-            .process(&self.midi_buf, frames, &mut left[..frames], &mut right[..frames])
+            .process(
+                &self.midi_buf,
+                frames,
+                &mut left[..frames],
+                &mut right[..frames],
+            )
             .map_err(|error| {
                 ExternalEffectError::from_display(
                     yeban_engine::external::EXTERNAL_EFFECT_PROCESS_FAILED,
@@ -590,10 +598,7 @@ pub struct Vst3InstrumentSpec {
 }
 
 /// 已激活的 VST3 乐器实例（缓存键 + 乐器槽），供增量发布复用。
-pub type LiveVst3Instrument = (
-    String,
-    Arc<yeban_engine::external::ExternalInstrumentSlot>,
-);
+pub type LiveVst3Instrument = (String, Arc<yeban_engine::external::ExternalInstrumentSlot>);
 
 /// 提取工程中全部可实时执行的 `.vst3` 外部乐器规格列表（纯内存扫描）。
 #[must_use]

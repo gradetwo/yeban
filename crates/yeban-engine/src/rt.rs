@@ -946,7 +946,6 @@ fn edges_share_one_shift(
     true
 }
 
-
 /// 实时逐件并行 PDC 延迟池槽位上限（预分配于构造期，实时回调零堆分配；ADR-0078 D5）。
 const LANE_PDC_SLOTS: usize = 64;
 /// 实时逐件并行 PDC 单槽最大延迟帧数（覆盖 2x/4x/8x 过采样磁带/削波/限制器组合）。
@@ -1003,11 +1002,7 @@ impl LanePdcBank {
             [None; LANE_PDC_SLOTS];
         let mut count = 0usize;
         for (&track_id, groups) in current.lane_chains() {
-            let max_lat = groups
-                .iter()
-                .map(|g| g.latency_frames())
-                .max()
-                .unwrap_or(0);
+            let max_lat = groups.iter().map(|g| g.latency_frames()).max().unwrap_or(0);
             if max_lat == 0 {
                 continue;
             }
@@ -1418,7 +1413,10 @@ fn process_insert_chain(
         }
     }
 
-    for index in track_slot_range(&share.armed_transients[..*share.armed_transient_slots], track) {
+    for index in track_slot_range(
+        &share.armed_transients[..*share.armed_transient_slots],
+        track,
+    ) {
         if !share.armed_transients[index].1 {
             continue;
         }
@@ -1836,7 +1834,12 @@ fn process_lane_insert_chain(
         gate.process_stereo(left, right);
     }
 
-    if share.armed_lane_crushers.get(slot).copied().unwrap_or(false) {
+    if share
+        .armed_lane_crushers
+        .get(slot)
+        .copied()
+        .unwrap_or(false)
+    {
         let params = share.armed_lane_crusher_params[slot];
         let crusher = &mut share.lane_crusher_pool[slot];
         let (left, right) = (
@@ -1846,7 +1849,12 @@ fn process_lane_insert_chain(
         crusher.process_in_place(left, right, params, share.insert_sample_rate);
     }
 
-    if share.armed_lane_clippers.get(slot).copied().unwrap_or(false) {
+    if share
+        .armed_lane_clippers
+        .get(slot)
+        .copied()
+        .unwrap_or(false)
+    {
         let clipper = &mut share.lane_clipper_pool[slot];
         if clipper.is_active() {
             let (left, right) = (
@@ -1899,7 +1907,12 @@ fn process_lane_insert_chain(
         }
     }
 
-    if share.armed_lane_limiters.get(slot).copied().unwrap_or(false) {
+    if share
+        .armed_lane_limiters
+        .get(slot)
+        .copied()
+        .unwrap_or(false)
+    {
         let limiter = &mut share.lane_limiter_pool[slot];
         let (left, right) = (
             &mut share.lane_scratch[..frames],
@@ -2310,9 +2323,8 @@ fn render_branch(
                 }; MAX_EXT_MIDI_EVENTS];
                 let mut midi_count = 0usize;
                 if !current.macro_midi_cc().is_empty() {
-                    for (&(_, controller), &val) in current
-                        .macro_midi_cc()
-                        .range((track, 0u8)..=(track, 127u8))
+                    for (&(_, controller), &val) in
+                        current.macro_midi_cc().range((track, 0u8)..=(track, 127u8))
                     {
                         if midi_count >= MAX_EXT_MIDI_EVENTS {
                             break;
@@ -2955,8 +2967,10 @@ fn render_branch(
             }
             // ⭐ 多核并行子图调度（processing_bus 插入链波次）：当同波次内存在 ≥ 2 条仅挂载独立 ChannelStrip
             // 的处理总线时，跨核并发执行每条总线的立体声 ChannelStrip，再按严格波次顺序合并统计量。
-            let mut proc_bus_jobs = [(0usize, 0usize, 0usize); crate::synth::MAX_PARALLEL_TRACK_JOBS];
-            let mut proc_bus_stats = [(0u64, 0u64, 0.0f32, 0.0f32, 0.0f32, false); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut proc_bus_jobs =
+                [(0usize, 0usize, 0usize); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut proc_bus_stats = [(0u64, 0u64, 0.0f32, 0.0f32, 0.0f32, false);
+                crate::synth::MAX_PARALLEL_TRACK_JOBS];
             let mut proc_bus_count = 0usize;
             if share.rt_pool.worker_count() > 0 && wave.len() >= 2 {
                 let max_jobs = crate::synth::MAX_PARALLEL_TRACK_JOBS;
@@ -3001,9 +3015,8 @@ fn render_branch(
                     share.rt_pool.execute_wave(proc_bus_count, |job_idx| {
                         let (bus_index, strip_start, strip_end) = jobs_slice[job_idx];
                         // SAFETY: `bus_index` 与 `strip_start..strip_end` 在同波次各 job 间严格互不重叠。
-                        let (bus_left, bus_right) = unsafe {
-                            (*buses_ptr.ptr().add(bus_index)).stereo_mut()
-                        };
+                        let (bus_left, bus_right) =
+                            unsafe { (*buses_ptr.ptr().add(bus_index)).stereo_mut() };
                         let mut reduced = 0u64;
                         let mut processed = 0u64;
                         let mut max_red = 0.0f32;
@@ -3016,7 +3029,10 @@ fn render_branch(
                             if let (_, Some(strip)) = slot {
                                 let before_red = strip.gain_reduction_count();
                                 let before_fr = strip.processed_frames();
-                                strip.process_stereo(&mut bus_left[..frames], &mut bus_right[..frames]);
+                                strip.process_stereo(
+                                    &mut bus_left[..frames],
+                                    &mut bus_right[..frames],
+                                );
                                 reduced = reduced.wrapping_add(
                                     strip.gain_reduction_count().saturating_sub(before_red),
                                 );
@@ -4011,7 +4027,8 @@ impl EngineRuntime {
             ));
         }
         let lane_limiter_pool = lane_limiter_pool.into_boxed_slice();
-        let lane_transient_pool = vec![TransientShaper::new(); LANE_INSERT_SLOTS].into_boxed_slice();
+        let lane_transient_pool =
+            vec![TransientShaper::new(); LANE_INSERT_SLOTS].into_boxed_slice();
         let lane_crusher_pool = vec![BitCrusher::new(); LANE_INSERT_SLOTS].into_boxed_slice();
         let mut lane_noise_pool: Vec<NoiseSource> = Vec::with_capacity(LANE_INSERT_SLOTS);
         for _ in 0..LANE_INSERT_SLOTS {
@@ -6170,7 +6187,9 @@ impl EngineRuntime {
                 value,
             } = event
             {
-                let cc_old = control_change.received_for(track, controller & 0x7F).unwrap_or(0);
+                let cc_old = control_change
+                    .received_for(track, controller & 0x7F)
+                    .unwrap_or(0);
                 let _ = control_change.apply_track(track, controller, value);
                 let cc_new = value & 0x7F;
                 if cc_old != cc_new && cc_crossing_count < cc_crossings.len() {
@@ -6930,7 +6949,10 @@ impl EngineRuntime {
                             }
                             match insert.clipper().first().copied() {
                                 Some(params) => {
-                                    if !same_identity || !armed_lane_clippers[slot] || tape_rate_changed {
+                                    if !same_identity
+                                        || !armed_lane_clippers[slot]
+                                        || tape_rate_changed
+                                    {
                                         lane_clipper_pool[slot].configure(sample_rate);
                                     }
                                     lane_clipper_pool[slot].set_params(params);
