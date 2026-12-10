@@ -57,10 +57,10 @@ mixer console (Chapter 7).</p>
 <p>On the desktop interface an illegal or missing value always falls back to the brand-branch deep blue-grey <code>#2C3A63</code> (the brand branch of <code>Tokens.line-strong</code>); the default yeban theme&#x27;s line-strong is <code>#3B3E42</code>/<code>#525963</code>, which is different. The TUI reuses the same parser, but missing or illegal values fall back to its six-slot palette, not <code>#2C3A63</code>.</p>
 <p>To change a color, use MCP <code>setTrackColor</code> (<code>null</code> clears it, falling back to <code>#2C3A63</code>), or edit the track&#x27;s <code>TrackV3.color</code> in <code>project.json</code>.</p>
 <h3>Track Grouping and Folding</h3>
-<p>Every track has a display parent (<code>folder_id</code>): pointing it at another track folds this track under that track. The parent-child relation is a <strong>display parent-child relation</strong> only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (<code>crates/yeban-model/src/project.rs:1616</code>).</p>
+<p>Every track has a display parent (<code>folder_id</code>): pointing it at another track folds this track under that track. The parent-child relation is a <strong>display parent-child relation</strong> only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (<code>crates/yeban-model/src/project.rs:1616</code>). “Unaffected” describes the parent-child relation itself, though: the folder-level <strong>M</strong> and <strong>S</strong> buttons in the track header are a different thing, and clicking one writes the target value to the folder and to every descendant track in the same undo batch, so a lit M on the parent silences the whole group (<code>crates/yeban-app/src/host/tracks_mixer.rs:1374</code>).</p>
 <p>The display parent lives in the track&#x27;s <code>folder_id</code> field (<code>project.rs:1616</code>); <code>None</code> means the track is not folded into any folder, i.e. it is a root track. Setting or clearing the parent uses the model operation <code>SetTrackFolder</code> (<code>crates/yeban-model/src/ops.rs:4193</code>): it writes only the <code>folder_id</code> field and touches no audio-semantics field (<code>ops.rs:4193</code>). Each track has at most one parent, so the parent-child relations always form a forest.</p>
 <p>An illegal parent is rejected loudly and never saved silently: a missing parent reports <code>TrackNotFound</code>; a parent that is the track itself reports <code>FolderCycle</code>; walking up the parent chain back to the track itself (an indirect cycle) reports the same <code>FolderCycle</code> (precondition at <code>ops.rs:2195</code>; dangling check at <code>project.rs:2503-2506</code>, cycle check at <code>:2666</code>).</p>
-<p>The current version has interface entries for setting a parent: the track context menu offers folder operations (<code>folder-create</code>, <code>folder-move-in</code>, <code>folder-move-out</code>), and the track header has a fold-toggle button (<code>track-&lt;idx&gt;-folder-toggle</code>) to collapse or expand a folder. This section documents both the model behaviour and the interface entries that have already landed.</p>
+<p>The current version has interface entries for setting a parent: the track context menu offers folder operations (<code>folder-create</code>, <code>folder-move-in</code>, <code>folder-move-out</code>), and the track header has a fold-toggle button (<code>track-&lt;idx&gt;-folder-toggle</code>) to collapse or expand a folder. The collapsed state lives in <code>folder_collapsed</code> (<code>project.rs:1619</code>) and is saved with the project; a missing key reads as expanded. This section documents both the model behaviour and the interface entries that have already landed.</p>
 <h2>Create, Move, Copy and Split Clips</h2>
 <p>Recolouring goes through MCP only: the colour is written by the <code>setTrackColor</code> form inside <code>ops[]</code> of <code>yeban_edit_notes</code> (<code>crates/yeban-mcp/src/domain/notes.rs:1082</code>). <code>color</code> is required, and <code>null</code> clears it back to the theme default. The interface has no colour picker and no &quot;change colour&quot; button.</p>
 <p>The track header shows no type colour strip and no <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> badge: track type is told apart by the track&#x27;s content and by the new-track menu entry. There is no separate icon glyph either.</p>
@@ -295,10 +295,14 @@ that bake: the track still sounds, but its content is treated as locked.</p>
 deleting, moving or changing the velocity of notes; creating, moving, trimming,
 splitting, merging or deleting clips; routing edges that touch the track; and
 deleting the track itself. The mixer switches <strong>Mute and Solo</strong> remain
-allowed, as does freezing and unfreezing. A rejected edit names the lock and tells
-you to unfreeze first.</p>
-<p>The GUI has freeze and unfreeze entries: the menu item “Freeze/Unfreeze Current
-Track” and the FRZ button on the transport bar
+allowed, as does freezing and unfreezing. Read the other way round it is clearer:
+freezing locks content changes and the device-parameter, macro and MIDI CC
+automation targets, while track volume, pan, send gain, mute and solo stay
+adjustable (<code>crates/yeban-model/src/ops.rs:2689-2697</code>) — which is why the
+fader of a frozen track is not greyed out in the mixer. A rejected edit names the
+lock and tells you to unfreeze first.</p>
+<p>The GUI has freeze and unfreeze entries: the menu item “Freeze / unfreeze current
+track” and the FRZ button on the transport bar
 (<code>workspace-freeze-track-button</code>); both toggle the freeze state of the
 currently selected track. A project containing <code>frozen:true</code> opens
 normally and can also be unfrozen from the interface. The MCP tools

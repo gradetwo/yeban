@@ -229,7 +229,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 轨道仍然发声，但内容按已冻结处理。</p>
 <p>轨道处于冻结状态时，模型会拒绝<strong>内容改动</strong>：增删、移动音符或改力度；
 新建、移动、裁切、分割、合并或删除片段；触及该轨的路由边；以及删除轨道本身。
-混音台的<strong>静音与独奏</strong>仍然放行，冻结/解冻操作本身也放行。被拒绝时，
+混音台的<strong>静音与独奏</strong>仍然放行，冻结/解冻操作本身也放行。反向看更清楚：冻结锁的是内容改动与设备参数、宏、MIDI CC 这三类参数目标，而轨道的音量、声像、发送增益、静音与独奏都不在锁定范围内（<code>crates/yeban-model/src/ops.rs:2689-2697</code>）——冻结轨在混音台里的推子不灰，就是这个原因。被拒绝时，
 错误会点名锁定原因，并提示先解冻。</p>
 <p>GUI 已有冻结/解冻入口：菜单「冻结/解冻当前轨」与走带条 FRZ 按钮
 （<code>workspace-freeze-track-button</code>），两者都对当前选中轨切换冻结状态。
@@ -240,10 +240,10 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
 不是静默的数据丢失。</p>
 <h2>轨道分组与折叠</h2>
-<p>每条轨道都有一个显示父级（<code>folder_id</code>）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（<code>crates/yeban-model/src/project.rs:1616</code>）。</p>
+<p>每条轨道都有一个显示父级（<code>folder_id</code>）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（<code>crates/yeban-model/src/project.rs:1616</code>）。但<em>不受影响</em>说的是父子关系本身；轨道头上的文件夹级 <strong>M</strong> 与 <strong>S</strong> 按钮是另一回事：点它会把目标值一次性写到文件夹自身与其全部后代轨，并落在同一个撤销批里——所以父轨的 M 亮起时整组子轨会一起静音（<code>crates/yeban-app/src/host/tracks_mixer.rs:1374</code>）。</p>
 <p>显示父级存在轨道的 <code>folder_id</code> 字段里（<code>project.rs:1616</code>），<code>None</code> 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 <code>SetTrackFolder</code>（<code>crates/yeban-model/src/ops.rs:4193</code>）：它只写 <code>folder_id</code> 这一个字段，不碰任何音频语义字段（<code>ops.rs:4193</code>）。每条轨道至多一个父级，父子关系始终是一片森林。</p>
 <p>非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 <code>TrackNotFound</code>；父级就是自身时报 <code>FolderCycle</code>；沿父链上行回到自身（间接成环）时同样报 <code>FolderCycle</code>（<code>ops.rs:2195</code> 前置条件；<code>project.rs:2503-2506</code> 悬空检查、<code>:2666</code> 判环）。</p>
-<p>设置父级已有界面入口：轨道右键菜单提供分组操作（<code>folder-create</code>、<code>folder-move-in</code>、<code>folder-move-out</code>），轨道头另有折叠切换按钮（<code>track-&lt;idx&gt;-folder-toggle</code>），可折叠/展开分组。本节同时写已经落地的模型行为与界面入口。</p>
+<p>设置父级已有界面入口：轨道右键菜单提供分组操作（<code>folder-create</code>、<code>folder-move-in</code>、<code>folder-move-out</code>），轨道头另有折叠切换按钮（<code>track-&lt;idx&gt;-folder-toggle</code>），可折叠/展开分组。折叠状态记在 <code>folder_collapsed</code>（<code>project.rs:1619</code>）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。</p>
 <h2>帮助主题映射</h2>
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>三种轨道 / 轨道头</td><td><code>tracks-types-header</code></td></tr><tr><td>创建片段</td><td><code>clips-create</code></td></tr><tr><td>移动、拉伸与剪贴</td><td><code>clips-move-resize</code></td></tr><tr><td>拉伸、合并与多选编辑</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>片段参数与 Clip 激发矩阵</td><td><code>clips-launch-matrix</code></td></tr><tr><td>跨轨拖动与换轨</td><td><code>clips-cross-track</code></td></tr><tr><td>插件与 ARA：扫描、装载、绑定</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ 与采样库管理</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并会用跨轨拖动换轨（含多选整组换轨与越界回退）。</p>
