@@ -24299,6 +24299,7 @@ pub fn stems_failure_message(lang: crate::cli::Language, reason: &str) -> String
 }
 
 /// T-FIX-2003176：取消终局的人话行（九语闭集，动态拼数）。
+/// T-FIX-2016182：取消时本批零提交，文案明写“旧文件未改动”。
 pub fn stems_cancelled_message(
     lang: crate::cli::Language,
     completed: usize,
@@ -24308,25 +24309,37 @@ pub fn stems_cancelled_message(
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let d = dir.display();
     match lang {
-        ZhCn => format!("分轨导出已取消 · 已完成 {completed} 条，缺少 {missing} 条 · {d}"),
-        EnUs => format!("Stem export cancelled · {completed} completed, {missing} missing · {d}"),
+        ZhCn => format!(
+            "分轨导出已取消 · 已完成 {completed} 条，缺少 {missing} 条 · 旧文件未改动 · {d}"
+        ),
+        EnUs => format!(
+            "Stem export cancelled · {completed} completed, {missing} missing · existing files unchanged · {d}"
+        ),
         FrFr => {
-            format!("Export des stems annulé · {completed} terminés, {missing} manquants · {d}")
+            format!(
+                "Export des stems annulé · {completed} terminés, {missing} manquants · fichiers existants inchangés · {d}"
+            )
         }
         EsEs => format!(
-            "Exportación de stems cancelada · {completed} completados, {missing} faltantes · {d}"
+            "Exportación de stems cancelada · {completed} completados, {missing} faltantes · archivos existentes sin cambios · {d}"
         ),
         PtBr => format!(
-            "Exportação de stems cancelada · {completed} concluídos, {missing} ausentes · {d}"
+            "Exportação de stems cancelada · {completed} concluídos, {missing} ausentes · ficheiros existentes inalterados · {d}"
         ),
         JaJp => format!(
-            "ステム書き出しをキャンセルしました · 完了 {completed} 件、未完了 {missing} 件 · {d}"
+            "ステム書き出しをキャンセルしました · 完了 {completed} 件、未完了 {missing} 件 · 既存ファイルは変更されていません · {d}"
         ),
         KoKr => {
-            format!("스템 내보내기가 취소되었습니다 · 완료 {completed}개, 누락 {missing}개 · {d}")
+            format!(
+                "스템 내보내기가 취소되었습니다 · 완료 {completed}개, 누락 {missing}개 · 기존 파일이 변경되지 않았습니다 · {d}"
+            )
         }
-        RuRu => format!("Экспорт стемов отменён · готово {completed}, отсутствует {missing} · {d}"),
-        DeDe => format!("Stem-Export abgebrochen · {completed} fertig, {missing} fehlend · {d}"),
+        RuRu => format!(
+            "Экспорт стемов отменён · готово {completed}, отсутствует {missing} · существующие файлы не изменены · {d}"
+        ),
+        DeDe => format!(
+            "Stem-Export abgebrochen · {completed} fertig, {missing} fehlend · bestehende Dateien unverändert · {d}"
+        ),
     }
 }
 
@@ -46827,10 +46840,19 @@ pub fn wire_aether_actions(
                         let cancel_worker = std::sync::Arc::clone(&cancel);
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
+                        // T-FIX-2016182：覆盖须原子/可回滚——不再先删旧文件，旧文件只在
+                        // 整批新分轨全部成功后才被逐条替换；仅当门已确认的目标全部位于
+                        // 本次所选输出目录内才允许覆盖（改选目录后未重新确认时不静
+                        // 默覆盖；完整提示重绑属 T-FIX-2016192 范围）。
+                        // 注意：overwrite_targets 由门（STEMS_OVERWRITE_GATE）在上游算出
+                        // （gate.request 已核对目录+文件集精确匹配），此处不再 drain
+                        // 旧槽位（该静态已随门重构移除）；门内核对已保证精确匹配，
+                        // 此处的目录内检查是纵深防御。
+                        let overwrite_allowed = !overwrite_targets.is_empty()
+                            && overwrite_targets
+                                .iter()
+                                .all(|path| path.starts_with(&out_dir));
                         let export_worker = std::thread::spawn(move || {
-                            for path in overwrite_targets {
-                                let _ = std::fs::remove_file(path);
-                            }
                             let assets: Vec<_> = assets_shared
                                 .into_iter()
                                 .map(|(hash, bytes)| {
@@ -46863,6 +46885,7 @@ pub fn wire_aether_actions(
                                     &assets,
                                     Some(cancel_worker),
                                     &mut progress,
+                                    overwrite_allowed,
                                 );
                             let upgrade = worker.upgrade_in_event_loop(move |ui| {
                                 match result {

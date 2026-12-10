@@ -741,6 +741,7 @@ pub fn export(
         None,
         None,
         &mut |_| {},
+        false,
     )
 }
 
@@ -794,10 +795,14 @@ pub fn export_streaming_with_progress(
         assets,
         None,
         progress,
+        false,
     )
 }
 
 /// T-FIX-2003176：带**取消令牌**的流式落盘。
+/// T-FIX-2016182：`overwrite_existing` 为 `true` 时允许覆盖已存在的目标
+/// （仅 GUI 可取消入口传 `true`）；其余入口传 `false`，保持 CONFLICT。
+#[allow(clippy::too_many_arguments)]
 pub fn export_streaming_with_progress_cancellable(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -806,6 +811,7 @@ pub fn export_streaming_with_progress_cancellable(
     assets: &dyn render::AssetStore,
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(&StemProgress),
+    overwrite_existing: bool,
 ) -> Result<StemBatch, Fault> {
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
     enforce_windows_path_limit(&request.out_dir, request)?;
@@ -844,6 +850,7 @@ pub fn export_streaming_with_progress_cancellable(
         Some(&mut |path, bytes| store::write_project_atomic_with_durability(path, bytes)),
         cancel,
         progress,
+        overwrite_existing,
     )
 }
 
@@ -852,7 +859,8 @@ fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
     cancel.is_some_and(|token| token.load(Ordering::SeqCst))
 }
 
-/// T-FIX-2003176：构造「用户取消」的批次结果（已完成轨保留，缺失轨点名）。
+/// T-FIX-2003176：构造「用户取消」的批次结果（T-FIX-2016182：零提交——
+/// 取消时本批无任何分轨落盘，调用方应传空 `stems` 与全部计划轨作 `missing`）。
 #[allow(clippy::too_many_arguments)]
 fn cancelled_batch(
     request: &StemRequest,
@@ -879,6 +887,67 @@ fn cancelled_batch(
     }
 }
 
+/// T-FIX-2016182：丢弃本批全部暂存（取消/失败时调用；只删暂存，旧文件不受影响）。
+fn discard_staged_temps(staged: &[(PathBuf, PathBuf)]) {
+    for (temp, _) in staged {
+        let _ = std::fs::remove_file(temp);
+    }
+}
+
+/// T-FIX-2016182：提交本批暂存——先预检（暂存齐全、最终目标均非目录），
+/// 再逐条 rename 暂存→最终并把行路径指向最终文件。
+/// 预检失败：删全部暂存，返回 loud Err（本批零提交，旧文件未改动）。
+/// 预检后 rename 失败（同文件系统下近不可能）：已 rename 的保留，
+/// 剩余暂存删除，返回 loud Err。
+fn commit_staged_temps(
+    stems: &mut [StemRow],
+    staged: &mut Vec<(PathBuf, PathBuf)>,
+) -> Result<(), Fault> {
+    for (temp, final_path) in staged.iter() {
+        if !temp.exists() {
+            discard_staged_temps(staged);
+            return Err(Fault::io_error(
+                format!(
+                    "分轨提交失败：暂存缺失 {}（本批未提交任何分轨，旧文件未改动）",
+                    temp.display()
+                ),
+                json!({
+                    "errorKind": "stemCommitFailed",
+                    "missingTempPath": temp.display().to_string(),
+                }),
+            ));
+        }
+        if final_path
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.is_dir())
+        {
+            discard_staged_temps(staged);
+            return Err(Fault::io_error(
+                format!(
+                    "分轨提交失败：目标已变为目录 {}（本批未提交任何分轨，旧文件未改动）",
+                    final_path.display()
+                ),
+                json!({
+                    "errorKind": "stemCommitFailed",
+                    "targetPath": final_path.display().to_string(),
+                }),
+            ));
+        }
+    }
+    for (index, ((temp, final_path), row)) in staged.iter().zip(stems.iter_mut()).enumerate() {
+        if let Err(error) = std::fs::rename(temp, final_path) {
+            for (rest_temp, _) in &staged[index..] {
+                let _ = std::fs::remove_file(rest_temp);
+            }
+            return Err(super::error::from_io("提交分轨暂存", &error));
+        }
+        row.path = final_path.clone();
+        row.artifact.path = final_path.clone();
+    }
+    staged.clear();
+    Ok(())
+}
+
 /// [`export`] 与 [`export_streaming`] 的**唯一**实现（差别只在 `sink`）。
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn export_with_sink(
@@ -890,6 +959,7 @@ fn export_with_sink(
     mut sink: StemWriter<'_>,
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(&StemProgress),
+    overwrite_existing: bool,
 ) -> Result<StemBatch, Fault> {
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
     enforce_windows_path_limit(&request.out_dir, request)?;
@@ -1031,8 +1101,10 @@ fn export_with_sink(
         store::guard_file_output(path, Some(project_path), "wav")?;
         stem_targets.push(path.clone());
     }
+    // T-FIX-2016182：2016183 的全量冲突上报只在不允许覆盖时生效；GUI 确认
+    // 覆盖时（overwrite_existing=true）跳过此检查，走暂存+原子提交。
     let conflicting_targets = existing_stem_targets(&stem_targets);
-    if !conflicting_targets.is_empty() {
+    if !overwrite_existing && !conflicting_targets.is_empty() {
         return Err(collisions_fault(&conflicting_targets, "目标文件已存在"));
     }
     let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
@@ -1058,6 +1130,10 @@ fn export_with_sink(
     let mut durability_warnings: Vec<String> = Vec::new();
     let mut renders = 1_usize;
     let mut seen_hashes: BTreeMap<String, EntityId> = BTreeMap::new();
+    // T-FIX-2016182：本批暂存的批次 id（全批共用）与已暂存的
+    // （暂存路径，最终路径）对；取消/失败时删暂存，成功时逐条提交。
+    let batch_id = EntityId::new().to_canonical_string();
+    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(planned.len());
     let total = planned.len();
     progress(&StemProgress {
         done: 0,
@@ -1066,14 +1142,17 @@ fn export_with_sink(
     });
     for (position, (track_id, name, file_name, path, kind)) in planned.into_iter().enumerate() {
         if is_cancelled(cancel) {
+            // T-FIX-2016182：取消时零提交——删全部暂存，不返回已暂存的分轨，
+            // 缺失为全部计划轨（旧文件未改动）。
+            discard_staged_temps(&staged);
             return Ok(cancelled_batch(
                 request,
-                stems,
+                Vec::new(),
                 skipped,
                 renders,
                 basis.frames,
                 project.sample_rate().hz(),
-                planned_ids[position..].to_vec(),
+                planned_ids.clone(),
                 durability_warnings,
             ));
         }
@@ -1134,17 +1213,29 @@ fn export_with_sink(
             total,
             current: Some(name.clone()),
         });
-        let artifact = render::build(&stem_project, project_path, &stem_request, now_ms, assets)?;
+        // T-FIX-2016182：渲染失败时零提交——先删全部已暂存再返错；目标在渲染
+        // 前被换成目录时 guard 先失败，若用问号直返会漏删暂存（判据 3 命中此路）。
+        let artifact =
+            match render::build(&stem_project, project_path, &stem_request, now_ms, assets) {
+                Ok(artifact) => artifact,
+                Err(fault) => {
+                    discard_staged_temps(&staged);
+                    return Err(fault);
+                }
+            };
         renders = renders.saturating_add(1);
         if is_cancelled(cancel) {
+            // T-FIX-2016182：取消时零提交——删全部暂存，不返回已暂存的分轨，
+            // 缺失为全部计划轨（旧文件未改动）。
+            discard_staged_temps(&staged);
             return Ok(cancelled_batch(
                 request,
-                stems,
+                Vec::new(),
                 skipped,
                 renders,
                 basis.frames,
                 project.sample_rate().hz(),
-                planned_ids[position..].to_vec(),
+                planned_ids.clone(),
                 durability_warnings,
             ));
         }
@@ -1172,17 +1263,29 @@ fn export_with_sink(
         }
         row.duplicate_of = duplicate_of;
         if let Some(write) = sink.as_mut() {
-            match (**write)(&row.path, &row.artifact.bytes) {
+            // T-FIX-2016182：先写暂存（与 `store` 的写时替换同名法：隐藏暂存
+            // `.{file_name}.tmp-{batch}` 在 out_dir 内），不直写最终文件；
+            // 全部成功后统一提交，取消/失败时删暂存，旧文件未改动。
+            let temp_path =
+                request
+                    .out_dir
+                    .join(format!(".{}{}{batch_id}", row.file_name, store::TEMP_INFIX,));
+            match (**write)(&temp_path, &row.artifact.bytes) {
                 Ok(durability) => {
                     if let Some(warning) = durability.warning() {
                         push_durability_warning(&mut durability_warnings, warning);
                     }
+                    staged.push((temp_path, row.path.clone()));
                 }
                 Err(fault) => {
-                    let remaining = planned_ids[position..].to_vec();
+                    // T-FIX-2016182：写失败时零提交——删全部暂存（含本条未成的
+                    // 暂存），部分 manifest 与失败回执均按“已提交 0 条、缺失全
+                    // 部计划轨”计。
+                    discard_staged_temps(&staged);
+                    let remaining = planned_ids.clone();
                     write_partial_manifest_on_write_failure(
                         request,
-                        &stems,
+                        &[],
                         &skipped,
                         renders,
                         basis.frames,
@@ -1192,13 +1295,15 @@ fn export_with_sink(
                     );
                     return Err(write_failed(
                         request,
-                        &stems,
+                        &[],
                         &row,
                         &remaining,
                         renders,
                         basis.frames,
                         project.sample_rate().hz(),
                         &fault,
+                        &temp_path,
+                        position + 1,
                         &durability_warnings,
                     ));
                 }
@@ -1211,6 +1316,11 @@ fn export_with_sink(
             current: Some(row.name.clone()),
         });
         stems.push(row);
+    }
+    // T-FIX-2016182：流式落盘时提交本批暂存——预检通过后逐条 rename 暂存→
+    // 最终并把行路径指向最终文件；非流式（`sink` 为 `None`）无暂存可提交。
+    if sink.is_some() {
+        commit_staged_temps(&mut stems, &mut staged)?;
     }
     let cancelled = is_cancelled(cancel) && stems.len() < total;
     let missing_track_ids = if cancelled {
@@ -1243,6 +1353,11 @@ pub fn write_manifest_with_durability(
     durability_warnings: &[String],
 ) -> Result<(PathBuf, Option<String>), Fault> {
     let path = batch.manifest_path();
+    // T-FIX-2016182：取消且零提交时不写 manifest——旧 manifest 与旧分轨
+    // 一并保持逐字节不变，与“旧文件未改动”文案一致。
+    if batch.cancelled && batch.stems.is_empty() {
+        return Ok((path, None));
+    }
     let mut text =
         serde_json::to_string_pretty(&batch.manifest_value(&batch.stems, durability_warnings))
             .map_err(|error| {
@@ -1368,6 +1483,8 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
                     &remaining,
                     &warnings,
                 );
+                // T-FIX-2016182：非流式 `write` 直接写最终文件，无暂存；
+                // 失败路径即最终路径（保持旧 orphaned 语义），位置沿用旧口径。
                 return Err(write_failed(
                     &batch.request,
                     &batch.stems[..position],
@@ -1377,6 +1494,8 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
                     batch.basis_frames,
                     batch.sample_rate,
                     &fault,
+                    &row.path,
+                    position + 1,
                     &warnings,
                 ));
             }
@@ -1401,6 +1520,10 @@ fn write_partial_manifest_on_write_failure(
     remaining: &[EntityId],
     durability_warnings: &[String],
 ) {
+    // T-FIX-2016182：零提交写失败同样不覆盖旧 manifest。
+    if completed.is_empty() {
+        return;
+    }
     let missing = remaining
         .iter()
         .map(EntityId::to_canonical_string)
@@ -1448,13 +1571,17 @@ fn write_failed(
     basis_frames: u64,
     sample_rate: u32,
     fault: &Fault,
+    failed_temp_path: &Path,
+    failed_position: usize,
     durability_warnings: &[String],
 ) -> Fault {
     let (failed_reason, inner_data) = match fault {
         Fault::Domain { message, data, .. } => (message.clone(), data.clone()),
         Fault::Impl { error } => (error.message.clone(), None),
     };
-    let orphaned = std::iter::once(failed.path.clone())
+    // T-FIX-2016182：orphaned 检查用暂存路径——最终路径可能存有完好的
+    // 旧文件（取消/写失败时零提交），不能把它当成孤儿文件上报。
+    let orphaned = std::iter::once(failed_temp_path.to_path_buf())
         .filter(|path| path.exists())
         .collect::<Vec<_>>();
     let remaining = remaining
@@ -1472,6 +1599,11 @@ fn write_failed(
         "failedPath".to_owned(),
         json!(failed.path.display().to_string()),
     );
+    data.insert(
+        "failedTempPath".to_owned(),
+        json!(failed_temp_path.display().to_string()),
+    );
+    data.insert("failedPosition".to_owned(), json!(failed_position));
     data.insert("failedReason".to_owned(), json!(failed_reason));
     if let Some(inner) = inner_data {
         data.insert("failedData".to_owned(), inner);
@@ -1506,21 +1638,32 @@ fn write_failed(
         "writtenBeforeFailure".to_owned(),
         json!(completed.iter().map(|row| row.bytes_len).sum::<usize>()),
     );
-    data.insert(
-        "rollback".to_owned(),
-        json!("none: 已落盘的分轨不会被删除 (删用户盘上的文件比留一个如实的 orphanedFiles 危险)"),
-    );
+    // T-FIX-2016182：零提交批次（流式落盘写失败时已提交 0 条）如实说明
+    // “本批未提交任何分轨，旧文件未改动”；非流式 `write` 路径仍有已落盘
+    // 的前序分轨时保留旧文案。
+    let (message, rollback) = if completed.is_empty() {
+        (
+            format!(
+                "分轨落盘在第 {} 条失败: {}（本批未提交任何分轨，旧文件未改动）",
+                failed_position, failed.file_name
+            ),
+            "none: 本批未提交任何分轨（暂存已清理），旧文件未改动",
+        )
+    } else {
+        (
+            format!(
+                "分轨落盘在第 {} 条失败: {} (前 {} 条已保留在盘上)",
+                failed_position,
+                failed.file_name,
+                completed.len()
+            ),
+            "none: 已落盘的分轨不会被删除 (删用户盘上的文件比留一个如实的 orphanedFiles 危险)",
+        )
+    };
+    data.insert("rollback".to_owned(), json!(rollback));
     let mut data = Value::Object(data);
     insert_durability_warnings(&mut data, durability_warnings);
-    Fault::io_error(
-        format!(
-            "分轨落盘在第 {} 条失败: {} (前 {} 条已保留在盘上)",
-            completed.len() + 1,
-            failed.file_name,
-            completed.len()
-        ),
-        data,
-    )
+    Fault::io_error(message, data)
 }
 
 /// 落点冲突的结构化拒绝（预检阶段，还没写任何字节）。
