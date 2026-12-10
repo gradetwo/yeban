@@ -93,17 +93,53 @@
   \par\smallskip}
 % tipbox/warnbox are used as environments at every call site; capture the
 % body in an lrbox so the whole text lands inside the colour box.
-\@ifpackageloaded{ctex}{%
-  \newcommand{\yeban@tip@label}{提示.}%
-  \newcommand{\yeban@note@label}{注意.}%
-  \newcommand{\yeban@ex@label}{动手练习.}%
-  \newcommand{\yeban@help@label}{帮助主题映射.}%
-}{%
-  \newcommand{\yeban@tip@label}{Tip.}%
-  \newcommand{\yeban@note@label}{Note.}%
-  \newcommand{\yeban@ex@label}{Exercise.}%
-  \newcommand{\yeban@help@label}{Help-topic mapping.}%
-}
+% Localised box labels. Each manual language gets its own set so a reader of
+% the de/es/fr/ja/ko/pt-BR/ru volumes never meets an English "Tip./Note." in a
+% body that is otherwise translated. Resolution order:
+%   1. \yebanlabellang{<code>} if the document declares it (needed for the CJK
+%      volumes, where ctex leaves \languagename as "english" for both zh and ja);
+%   2. ctex class or package -> Chinese labels (the zh volumes). Note that
+%      ctexbook.cls does NOT register the `ctex` package, so testing only
+%      \@ifpackageloaded{ctex} silently fell through to English for zh too;
+%   3. \languagename (polyglossia: german/spanish/french/korean/portuguese/russian);
+%   4. English fallback.
+% ja/ko labels carry no trailing period, matching CJK typographic convention.
+\newif\ifyeban@ctex
+\newcommand{\yeban@labellang}{}
+\newcommand{\yebanlabellang}[1]{\gdef\yeban@labellang{#1}}
+\newcommand{\yeban@define@labels}[4]{%
+  \gdef\yeban@tip@label{#1}\gdef\yeban@note@label{#2}%
+  \gdef\yeban@ex@label{#3}\gdef\yeban@help@label{#4}}
+\@namedef{yeban@labels@zh}{\yeban@define@labels{提示.}{注意.}{动手练习.}{帮助主题映射.}}
+\@namedef{yeban@labels@en}{\yeban@define@labels{Tip.}{Note.}{Exercise.}{Help-topic mapping.}}
+\@namedef{yeban@labels@de}{\yeban@define@labels{Hinweis.}{Achtung.}{Übung.}{Hilfethemen-Zuordnung.}}
+\@namedef{yeban@labels@es}{\yeban@define@labels{Consejo.}{Atención.}{Ejercicio.}{Mapa de temas de ayuda.}}
+\@namedef{yeban@labels@fr}{\yeban@define@labels{Astuce.}{Attention.}{Exercice.}{Cartographie des sujets d'aide.}}
+\@namedef{yeban@labels@ja}{\yeban@define@labels{ヒント}{注意}{演習}{ヘルプトピック対応}}
+\@namedef{yeban@labels@ko}{\yeban@define@labels{팁}{주의}{연습}{도움말 토픽 매핑}}
+\@namedef{yeban@labels@pt-BR}{\yeban@define@labels{Dica.}{Atenção.}{Exercício.}{Mapeamento de tópicos de ajuda.}}
+\@namedef{yeban@labels@ru}{\yeban@define@labels{Совет.}{Внимание.}{Упражнение.}{Связь с темами справки.}}
+% polyglossia language names -> label sets
+\@namedef{yeban@labels@german}{\@nameuse{yeban@labels@de}}
+\@namedef{yeban@labels@spanish}{\@nameuse{yeban@labels@es}}
+\@namedef{yeban@labels@french}{\@nameuse{yeban@labels@fr}}
+\@namedef{yeban@labels@korean}{\@nameuse{yeban@labels@ko}}
+\@namedef{yeban@labels@portuguese}{\@nameuse{yeban@labels@pt-BR}}
+\@namedef{yeban@labels@russian}{\@nameuse{yeban@labels@ru}}
+\newcommand{\yeban@labels@pick}[1]{%
+  \@ifundefined{yeban@labels@#1}{\@nameuse{yeban@labels@en}}{\@nameuse{yeban@labels@#1}}}
+\AtBeginDocument{%
+  \edef\yeban@tmp@lang{\yeban@labellang}%
+  \ifx\yeban@tmp@lang\@empty
+    \@ifpackageloaded{ctex}{\yeban@ctextrue}{%
+      \@ifclassloaded{ctexbook}{\yeban@ctextrue}{\yeban@ctexfalse}}%
+    \ifyeban@ctex\@nameuse{yeban@labels@zh}\else
+      \@ifundefined{languagename}{\@nameuse{yeban@labels@en}}%
+        {\yeban@labels@pick{\languagename}}%
+    \fi
+  \else
+    \yeban@labels@pick{\yeban@tmp@lang}%
+  \fi}
 \newsavebox{\yeban@box}
 \newenvironment{tipbox}{\par\smallskip\noindent\begin{lrbox}{\yeban@box}\begin{minipage}{\dimexpr\textwidth-2\fboxsep\relax}\textbf{\yeban@tip@label}\ }{\end{minipage}\end{lrbox}\colorbox{yebanboxbg}{\usebox{\yeban@box}}\par\smallskip}
 \newenvironment{warnbox}{\par\smallskip\noindent\begin{lrbox}{\yeban@box}\begin{minipage}{\dimexpr\textwidth-2\fboxsep\relax}\textbf{\yeban@note@label}\ }{\end{minipage}\end{lrbox}\colorbox{yebanwarnbg}{\usebox{\yeban@box}}\par\smallskip}
