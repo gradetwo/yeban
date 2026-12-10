@@ -32,15 +32,15 @@
 <h3>重命名工程</h3>
 <p>「文件」菜单中的「重命名工程...」打开重命名对话框，输入框里已填好当前工程标题。改好后按 Enter 确认、Esc 取消；标题留空时对话框会报错并不关闭，旧标题保留。确认后只改工程标题这项元数据，不改磁盘文件名；改动可撤销（Cmd/Ctrl+Z），随下一次保存写进工程文件。作者、许可证与工程描述目前没有图形界面的编辑入口。</p>
 <h3>启动工程选择器</h3>
-<p>不指定工程启动时，会出现启动工程选择器。它把入口分成几类：<strong>最近工程</strong>、
-<strong>演示工程</strong>、<strong>工厂模板</strong>、<strong>用户模板</strong>，以及停在「新建工程」一栏
-的空白工程入口。选演示工程要先下载（40–122 MB），未下载的演示工程须先经下载确认弹窗确认后才开始下载，下载完才自动打开、逛一圈而不动你的作品；选最近工程则直接
+<p>不指定工程启动时，会出现启动工程选择器。它把入口分成几类：<strong>最近打开</strong>、
+<strong>演示工程</strong>、<strong>工程模板</strong>、<strong>我的模板</strong>，以及停在「新建工程」一栏
+的空白工程入口。选演示工程要先下载（40–122 MB），未下载的演示工程须先经下载确认弹窗确认后才开始下载，下载完才自动打开、逛一圈而不动你的作品；选「最近打开」则直接
 回到上次的工作。</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="启动工程选择器，四个分类标签与「新建工程」一栏" loading="lazy"><figcaption>启动工程选择器，四个分类标签与「新建工程」一栏</figcaption></figure>
 <h3>保存是原子的</h3>
 <p>保存采用原子写入：先把内容写到临时位置，确认完整后再替换目标文件。写一半
 断电不会留下半个工程文件——要么是新版本，要么还是上一版。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">新建 / 从模板</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">编辑工程</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">保存（原子写入）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">最近工程 / 再次打开</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">时光机回到旧版</span></div><figcaption>工程生命周期：新建/从模板 <span class="math-inline">→</span> 编辑 <span class="math-inline">→</span> 保存 <span class="math-inline">→</span> 再打开；编辑中可随时回到旧版</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">新建 / 从模板</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">编辑工程</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">保存（原子写入）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">最近打开 / 再次打开</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">时光机回到旧版</span></div><figcaption>工程生命周期：新建/从模板 <span class="math-inline">→</span> 编辑 <span class="math-inline">→</span> 保存 <span class="math-inline">→</span> 再打开；编辑中可随时回到旧版</figcaption></figure>
 <p>状态栏的保存格直接反映磁盘状态。工程有落点时显示「已打开：路径」，此时 <code>save-succeeded=true</code> 只表示这一格不是失败态，并不代表内容已经写入磁盘；工程没有落点时显示「未保存（当前工程尚未保存到磁盘）」，且 <code>save-succeeded=false</code>，保存格用红字醒目提示。从崩溃恢复打开草稿时，恢复出来的内容以当前 head 作为保存点，不会因为「刚从磁盘恢复」而被误判成未保存改动。编辑后若有未保存改动，同一格用红字显示「有未保存改动（尚未写盘）」；撤销/重做回到保存点时翻回「已保存：路径」。红字只表示「尚未写盘」，不是错误。</p>
 <p>关闭窗口、新建空白工程、打开另一个工程、从模板新建这四类操作，在工程有未保存改动时都会先被拦一次：弹出标题为「有未保存的改动」的确认层。三个按钮随入口而变——退出是「保存并退出」「直接退出（放弃改动）」「取消」，新建空白工程是「保存并继续」「放弃并新建」「取消」，打开工程是「保存并打开」「放弃并打开」「取消」，从模板新建是「保存并继续」「直接继续（放弃改动）」「取消」。选「取消」什么都不发生；选保存型按钮会先走一次正常保存，存盘失败就停在这一步（状态栏会提示改用放弃型按钮）；选放弃型按钮即丢弃这次改动，且退出这一支会把本工程的自动保存草稿一并清掉，事后恢复面板里找不回来。想留后路就先保存，或先「另存为」落一份。</p>
 <h3>格式版本与兼容性</h3>
@@ -66,10 +66,10 @@
 <p>「文件 <span class="math-inline">→</span> 另存为模板...」打开保存对话框：要填三段——曲风（一级分类）、子曲风（二级分类）、模板名；三段合起来就是模板在用户模板目录下的路径，只有三段全相同时才算同名冲突。如果同名模板已存在，第一次点「存为模板」不会写盘：对话框留在原地，按钮变成「覆盖已有模板」，再点一次才原子替换旧模板；改动三段中任意一格，覆盖状态立即作废（那已经是另一条路径）。用户模板目录在第一次使用时创建；目录不可用时，对话框会显示错误原因，而不是静默失败。存成的模板是一份干净的起点：只保留当前工程实际引用的素材，剥离撤销栈（和未合并的提案），从它新建的工程撤销栈从空开始。</p>
 <p>用户模板可以在模板选择器里直接改名或删除：改名就地编辑，删除需要再点一次「确认删除」。两件事都只动用户模板目录，工厂模板只读。</p>
 <figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="另存为模板对话框，显示三段输入、提示行与同名确认态" loading="lazy"><figcaption>另存为模板对话框，显示三段输入、提示行与同名确认态</figcaption></figure>
-<h2>最近工程与恢复</h2>
-<p>只有有落点的工程才会记进「最近工程」；模板与演示工程以未命名副本打开，不记录。按路径打开——启动选择器的「最近工程」「打开 / 恢复工程...」、命令行 <code>--open</code>——以及在「文件」菜单里新建并落盘、保存工程，都会记进清单。它可以从启动工程选择器的
-「最近工程」分类里找到：单击只选中，双击或按 Enter／点页脚「打开」才打开；列表里没有单条移除入口。最近工程、语言与布局共用同一份本机设置存储，所以改语言或界面布局
-不会把最近工程挤掉。</p>
+<h2>「最近打开」与恢复</h2>
+<p>只有有落点的工程才会记进「最近打开」；模板与演示工程以未命名副本打开，不记录。按路径打开——启动选择器的「最近打开」「打开 / 恢复工程...」、命令行 <code>--open</code>——以及在「文件」菜单里新建并落盘、保存工程，都会记进清单。它可以从启动工程选择器的
+「最近打开」分类里找到：单击只选中，双击或按 Enter／点页脚「打开」才打开；列表里没有单条移除入口。最近打开清单、语言与布局共用同一份本机设置存储，所以改语言或界面布局
+不会把「最近打开」清单挤掉。</p>
 <p>自动保存的细节：草稿与正式工程同目录，文件名是正式工程名把最后一个扩展名换成 <code>yeban.autosave</code>（如 <code>song.yeban</code> 对应 <code>song.yeban.autosave</code>），只有这一份、每次覆盖，不生成 <code>.bak</code>，也不是多版本历史。默认每 60 秒写一次草稿，间隔可用环境变量 <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code>（别名 <code>YEBAN_AUTOSAVE_INTERVAL</code>）改，合法范围 5–3600 秒，越界钳到端点、非法值回落 60 秒。重开工程时应用扫描工程目录并分类处置：残缺草稿隔离改名（<code>&lt;name&gt;.yeban.autosave.corrupt</code>，重名时依次编号）；过期草稿（正式工程已更新）删除；本工程残留的临时文件只在三重确认（本工程文件名前缀、编号形态、修改时间超过 60 秒）后删除；不能确认的临时文件与别家工程的文件只报告、不删除、不进恢复候选；与正式工程字节一致的草稿直接跳过，不进恢复清单；旧版 <code>.recover</code> 旁挂可读且未过期时列为候选；读不出时保留现场、只报告；已过期（正式工程已更新）时先尝试删除，删除成功就静默消失，删除失败才保留并报告「过期且清理失败」。恢复面板只有提示、没有可恢复草稿时也会打开。面板里每份草稿各有一个「恢复草稿」按钮，接受后作为新会话打开，原工程不动，被接受的草稿随即删除；「放弃草稿并隔离」只有一个按钮，按一次就把面板列出的全部候选一次隔离（不是删除），隔离失败的候选留在原位并继续挡住自动保存。恢复打开的会话没有正式工程落点，自动保存会暂停，直到你把它保存为正式工程；正常退出或保存成功时草稿会被删除。草稿每份工程只有当前一份（<code>&lt;name&gt;.yeban.autosave</code>），每 60 秒覆盖同一份，不保留多版本滚动备份。
 自动保存每跳写盘前依次过五道跳过门，任一成立即跳过本跳、不写草稿。这些跳过都不写模块回执：录音门直接静默返回；无落点与恢复候选让路两门只经状态提示在状态栏留一行注记；保存后代际门与指纹门返回 SkippedUnchanged，同样不写回执——这是有意的静默跳过，不是失败：（1）录音保护——录音中不写草稿；（2）无落点跳过——未命名工程或从草稿恢复出的会话没有当前工程落点时不写，绝不回落到装配期旧路径；（3）保存后代际门（<code>autosave::note_saved</code>）——每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿；（4）指纹门（<code>autosave::draft_needs_write</code>）——工程指纹未变或算不出时不写；（5）恢复候选让路门（<code>autosave::save_draft_unless_recovery_pending</code>）——恢复面板有未决候选时整跳让路，候选字节原样保留。</p>
 <p>「打开 / 恢复工程...」除了打开正常保存的工程，也用于恢复场景：选中容器文件
@@ -126,9 +126,9 @@ tick 0 用基准 BPM，tick <span class="math-inline">&gt;0</span> 的点从该 
 <p>时光机弹窗里的「撤销一步」「重做一步」两枚按钮口径不同：没有可撤或可重做的历史时，它们显示「无历史可撤」「无历史可重做」并变暗，但点击仍会派发一步撤销或重做；宿主拒绝时会在状态栏与模块回执里响亮说明。走带栏那两枚按钮才是真禁用，点不动。</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="编曲版本时光机图谱，选中某个历史节点并高亮" loading="lazy"><figcaption>编曲版本时光机图谱，选中某个历史节点并高亮</figcaption></figure>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>文件菜单里的七个入口</td><td><code>project-file-menu</code></td></tr><tr><td>启动工程选择器</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存是原子的</td><td><code>project-atomic-save</code></td></tr><tr><td>工程文件与资产池</td><td><code>project-container-assets</code></td></tr><tr><td>从模板新建</td><td><code>project-template-new</code></td></tr><tr><td>另存为模板</td><td><code>project-template-save</code></td></tr><tr><td>最近工程与恢复</td><td><code>project-recent-recovery</code></td></tr><tr><td>工程设置</td><td><code>project-settings</code></td></tr><tr><td>撤销即版本：时光机</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>文件菜单里的七个入口</td><td><code>project-file-menu</code></td></tr><tr><td>启动工程选择器</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存是原子的</td><td><code>project-atomic-save</code></td></tr><tr><td>工程文件与资产池</td><td><code>project-container-assets</code></td></tr><tr><td>从模板新建</td><td><code>project-template-new</code></td></tr><tr><td>另存为模板</td><td><code>project-template-save</code></td></tr><tr><td>「最近打开」与恢复</td><td><code>project-recent-recovery</code></td></tr><tr><td>工程设置</td><td><code>project-settings</code></td></tr><tr><td>撤销即版本：时光机</td><td><code>project-undo-tree</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 独立完成工程的建、开、存、复用，并能用时光机回到当前分支第一父链上已画出的历史节点；说清 <code>.yeban</code> 容器里装了什么。</p>
-<aside class="note"><p>用「从模板新建」建一个工程，改速度到 96 BPM、拍号 3/4；保存后另存为模板；故意做几次编辑，用 Cmd/Ctrl+Z 撤销再用时光机跳回最早的版本；最后关闭应用，从启动选择器的「最近工程」重新打开，核对设置还在。</p></aside>
+<aside class="note"><p>用「从模板新建」建一个工程，改速度到 96 BPM、拍号 3/4；保存后另存为模板；故意做几次编辑，用 Cmd/Ctrl+Z 撤销再用时光机跳回最早的版本；最后关闭应用，从启动选择器的「最近打开」重新打开，核对设置还在。</p></aside>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://www.ableton.com/en/live/">https://www.ableton.com/en/live/</a>——Ableton Live 官方页面：看另一种 DAW 如何组织工程、会话与版本，补足工程结构的比较视角。</li></ul>
 <nav class="manual-pager"><a href="ch01-quickstart.html">← 快速上手</a><a href="ch03-tracks-clips.html">轨道与片段 →</a></nav>

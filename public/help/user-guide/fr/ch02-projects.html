@@ -33,9 +33,9 @@ un projet, plus le modèle distinctif de Yeban &quot;undo is versioning&quot;. �
 <p>« Renommer le projet... » dans le menu Fichier ouvre la boîte de dialogue de renommage, avec le titre actuel du projet déjà rempli. Modifiez-le, puis appuyez sur Entrée pour confirmer ou sur Échap pour annuler ; un titre vide affiche une erreur et la boîte reste ouverte, l&#x27;ancien titre est conservé. La confirmation ne change que le titre du projet dans les métadonnées, pas le nom du fichier sur le disque ; la modification est annulable (Cmd/Ctrl+Z) et est écrite dans le fichier du projet au prochain enregistrement. L&#x27;auteur, la licence et la description du projet n&#x27;ont actuellement aucune entrée d&#x27;édition dans l&#x27;interface graphique.</p>
 <h3>Le choix du projet de démarrage</h3>
 <p>Lorsque vous lancez un projet sans en spécifier un, le sélecteur de projet de démarrage apparaît.
-Elle regroupe les points d&#x27;entrée <strong>Projets récents</strong>, <strong>Projets de démonstration</strong>,
-<strong>Modèles d&#x27;usine</strong>, <strong>Modèles d&#x27;utilisateur</strong>, et une entrée de projet vide gauche
-sur l&#x27;onglet «Nouveau projet». Une démo doit d&#x27;abord être téléchargée (40–122 Mo) : une démo non téléchargée demande confirmation dans une boîte de dialogue de téléchargement avant de démarrer ; une fois téléchargée, elle s&#x27;ouvre automatiquement et vous permet de regarder autour de vous sans toucher votre travail ;
+Elle regroupe les points d&#x27;entrée <strong>Récents</strong>, <strong>Projets de démonstration</strong>,
+<strong>Modèles de projet</strong>, <strong>Mes modèles</strong>, et une entrée de projet vide gauche
+sur l&#x27;onglet «Nouveau projet». Une démo doit d&#x27;abord être téléchargée (40–122 Mo) : une démo non téléchargée demande d&#x27;abord confirmation dans une boîte de dialogue de téléchargement avant de démarrer ; une fois téléchargée, elle s&#x27;ouvre automatiquement et vous permet de regarder autour de vous sans toucher votre travail ;
 Un projet récent vous renvoie là où vous avez quitté.</p>
 <figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="Le choix du projet de démarrage avec ses quatre onglets de catégorie et l&amp;#x27;onglet &amp;quot;Nouveau projet&amp;quot;" loading="lazy"><figcaption>Le choix du projet de démarrage avec ses quatre onglets de catégorie et l&#x27;onglet &quot;Nouveau projet&quot;</figcaption></figure>
 <h3>Sauver est atomique</h3>
@@ -94,7 +94,7 @@ d&#x27;annulation vide.</p>
 <figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="La boîte de dialogue Enregistrer sous le modèle montrant les trois champs, la ligne d&amp;#x27;indice et l&amp;#x27;état de confirmation du même nom" loading="lazy"><figcaption>La boîte de dialogue Enregistrer sous le modèle montrant les trois champs, la ligne d&#x27;indice et l&#x27;état de confirmation du même nom</figcaption></figure>
 <h2>Projets récents et redressement</h2>
 <p>Seuls les projets ayant un emplacement sur disque entrent dans Projets récents ; les modèles et les projets de démonstration s&#x27;ouvrent comme copies sans nom et ne sont pas enregistrés. Les ouvrir par chemin (dans le sélectionneur de démarrage via « Projets récents » ou le sélecteur de fichiers, ou avec <code>--open</code> en ligne de commande) et les créer dans le menu Fichier en les écrivant sur disque (ou en les enregistrant) les enregistrent. Tu le trouves sous la
-onglet “Projets récents” du sélectionneur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir un projet » du pied de page l&#x27;ouvre ; la liste
+onglet “Récents” du sélectionneur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir un projet » du pied de page l&#x27;ouvre ; la liste
 n&#x27;offre aucune entrée de suppression par enregistrement. Projets récents, langue
 et la mise en page partagent un magasin de paramètres locaux, donc changer la langue ou la mise en page ne
 repousser les projets récents.</p>
