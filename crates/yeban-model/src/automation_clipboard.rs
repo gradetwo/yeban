@@ -368,6 +368,11 @@ mod tests {
 
         // 播放头 0：粘贴落点与原点重合——原点应先被删、再被复制点取代（每 tick 仍恰一个点）。
         let plan = automation_paste_ops(&project, &payload, drums, 0);
+        // 下界（R56）：先钉死 ops 非空，否则下面的 `.any()` 在空集合上恒假、失败原因失真。
+        assert!(
+            !plan.ops.is_empty(),
+            "粘贴计划应含操作（否则同 tick 删后贴的断言无从谈起）"
+        );
         assert!(
             plan.ops
                 .iter()
@@ -487,6 +492,11 @@ mod tests {
 
         let payload = automation_copy_payload(&project, drums).expect("鼓轨应有自动化");
         let plan = automation_paste_ops(&project, &payload, bass, 0);
+        // 下界（R56）：先钉死 refused 非空，否则下面的 `.any()` 在空集合上恒假、失败原因失真。
+        assert!(
+            !plan.refused.is_empty(),
+            "跨轨粘贴应有拒绝记录（否则发送增益拒绝的断言无从谈起）"
+        );
         assert!(
             plan.refused
                 .iter()
@@ -494,8 +504,13 @@ mod tests {
                     && refusal.kind == AutomationPasteRefusalKind::CrossTrackUnsupported),
             "发送增益跨轨应明确拒绝"
         );
+        // 下界（R56）：先钉死 pasted 非空，否则下面的 `.all()` 在空集合上恒真、真空通过。
         assert!(
-            !plan.pasted.iter().any(|(target, _)| *target == send_target),
+            !plan.pasted.is_empty(),
+            "跨轨粘贴应粘贴其余泳道（否则被拒泳道不在已粘贴列表的断言真空通过）"
+        );
+        assert!(
+            plan.pasted.iter().all(|(target, _)| *target != send_target),
             "被拒绝的泳道不应出现在已粘贴列表"
         );
     }
@@ -549,6 +564,11 @@ mod tests {
         let payload = automation_copy_payload(&project, drums).expect("鼓轨应有自动化");
         // 同轨：宏目标校验通过，粘贴成功。
         let same_track = automation_paste_ops(&project, &payload, drums, 9600);
+        // 下界（R56）：先钉死 pasted 非空，否则下面的 `.any()` 在空集合上恒假、失败原因失真。
+        assert!(
+            !same_track.pasted.is_empty(),
+            "同轨粘贴应粘贴宏泳道（否则同轨宏粘贴成功的断言无从谈起）"
+        );
         assert!(
             same_track
                 .pasted
@@ -558,6 +578,11 @@ mod tests {
         );
         // 跨轨：目标轨无该宏下标，拒绝。
         let cross_track = automation_paste_ops(&project, &payload, bass, 9600);
+        // 下界（R56）：先钉死 refused 非空，否则下面的 `.any()` 在空集合上恒假、失败原因失真。
+        assert!(
+            !cross_track.refused.is_empty(),
+            "跨轨粘贴应有拒绝记录（否则宏被拒的断言无从谈起）"
+        );
         assert!(
             cross_track
                 .refused
@@ -566,11 +591,16 @@ mod tests {
                     && refusal.kind == AutomationPasteRefusalKind::TargetNotApplicable),
             "目标轨无对应宏时应明确拒绝"
         );
+        // 下界（R56）：先钉死 pasted 非空，否则下面的 `.all()` 在空集合上恒真、真空通过。
         assert!(
-            !cross_track
+            !cross_track.pasted.is_empty(),
+            "跨轨粘贴应粘贴其余泳道（否则被拒宏泳道不在已粘贴列表的断言真空通过）"
+        );
+        assert!(
+            cross_track
                 .pasted
                 .iter()
-                .any(|(target, _)| *target == macro_target),
+                .all(|(target, _)| *target != macro_target),
             "被拒绝的宏泳道不应粘贴"
         );
     }
