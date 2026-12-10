@@ -4737,3 +4737,9 @@ msgstr "La ruta de guardado tiene {} caracteres y alcanza el límite clásico de
 
 msgid "保存落点不可用：{}"
 msgstr "Destino de guardado no disponible: {}"
+
+msgid "保存工程 完成：已写出 {} 字节 → {}"
+msgstr "Proyecto guardado: se escribieron {} bytes → {}"
+
+msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
+msgstr "Error al guardar el proyecto: {} · El proyecto sigue en memoria y no se escribió en disco"

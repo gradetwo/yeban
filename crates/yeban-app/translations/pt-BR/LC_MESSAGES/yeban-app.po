@@ -4737,3 +4737,9 @@ msgstr "O caminho de salvamento tem {} caracteres e atinge o limite clássico de
 
 msgid "保存落点不可用：{}"
 msgstr "Destino de salvamento indisponível: {}"
+
+msgid "保存工程 完成：已写出 {} 字节 → {}"
+msgstr "Projeto salvo: {} bytes gravados → {}"
+
+msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
+msgstr "Falha ao salvar o projeto: {} · O projeto continua na memória e não foi gravado no disco"

@@ -16997,7 +16997,7 @@ pub fn wire_save_with_engine(
             )
             .is_err()
         {
-            report_notice(&ui, "正在后台保存工程，请稍候…", false);
+            announce_save_in_progress(&ui, "正在后台保存工程，请稍候…");
             return;
         }
         // T-FIX-2015927：点击后立即在底栏显示“保存中…”并亮起进度条；
@@ -17038,7 +17038,10 @@ pub fn wire_save_with_engine(
         if let Some(eng) = engine.as_ref() {
             PENDING_SAVE_ENGINE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(eng)));
         }
-        report_notice(&ui, &format!("正在后台保存工程：{}…", target.display()), false);
+        announce_save_in_progress(
+            &ui,
+            &format!("正在后台保存工程：{}…", target.display()),
+        );
         // T-FIX-2015927：保存进度钩子——worker 线程上的阶段百分比经
         // upgrade_in_event_loop 发回 UI 线程，驱动底栏进度条。
         let save_progress_weak = save_weak.clone();
@@ -17376,7 +17379,35 @@ fn saved_status_text(
     )
 }
 
-fn apply_save_outcome(
+thread_local! {
+    /// T-FIX-2016207：本次保存**自己**写进模块回执行的那条「正在后台保存…」原文。
+    /// 收尾时只换逐字相同的那条，保存期间由别的流程写的新回执一律不动。
+    static SAVE_IN_PROGRESS_RECEIPT: std::cell::RefCell<Option<slint::SharedString>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 保存开始时把「正在后台保存…」写进模块回执行，并登记原文（[`SAVE_IN_PROGRESS_RECEIPT`]）。
+pub fn announce_save_in_progress(ui: &MainWindow, text: &str) {
+    report_notice(ui, text, false);
+    SAVE_IN_PROGRESS_RECEIPT
+        .with(|slot| *slot.borrow_mut() = Some(slint::SharedString::from(text)));
+}
+
+/// 保存结束时的回执行结果行（与状态栏同口径：字节数与落点都在）。
+#[must_use]
+fn save_receipt_result_line(outcome: &crate::save_action::SaveOutcome) -> String {
+    match outcome {
+        crate::save_action::SaveOutcome::Saved { path, bytes, .. } => {
+            crate::trf!("保存工程 完成：已写出 {} 字节 → {}", bytes, path.display())
+        }
+        crate::save_action::SaveOutcome::Failed { message, .. } => {
+            crate::trf!("保存工程 失败：{} · 工程仍在内存中，未写盘", message)
+        }
+    }
+}
+
+/// 保存结束的**唯一**收尾点（状态栏保存格 + 进度条 + 模块回执行三处）。
+pub fn apply_save_outcome(
     ui: &MainWindow,
     outcome: &crate::save_action::SaveOutcome,
     adopt_file_stem_title: bool,
@@ -17403,6 +17434,17 @@ fn apply_save_outcome(
     // T-FIX-2015927：保存结束，清掉保存进行期间的进度条（-1 = 隐藏）。
     ui.set_module_status_progress(-1);
     ui.set_save_succeeded(ok);
+    // T-FIX-2016207：保存开始时那条「正在后台保存工程…」是**这次保存自己**写的，收尾必须
+    // 由它自己换掉；内容已不是它（保存期间别的流程写了更新的回执）就原样留着，不覆盖。
+    let own = SAVE_IN_PROGRESS_RECEIPT.with(|slot| slot.borrow_mut().take());
+    if let Some(own) = own
+        && ui.get_module_status_text() == own
+    {
+        let result_line = save_receipt_result_line(outcome);
+        ui.set_module_status(result_line.clone().into());
+        ui.set_module_status_text(result_line.into());
+        ui.set_module_status_succeeded(ok);
+    }
     if adopt_file_stem_title
         && ok
         && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome

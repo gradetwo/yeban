@@ -4737,3 +4737,9 @@ msgstr "Le chemin d'enregistrement compte {} caractères et atteint la limite cl
 
 msgid "保存落点不可用：{}"
 msgstr "Destination d'enregistrement indisponible : {}"
+
+msgid "保存工程 完成：已写出 {} 字节 → {}"
+msgstr "Projet enregistré : {} octets écrits → {}"
+
+msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
+msgstr "Échec de l'enregistrement du projet : {} · Le projet est toujours en mémoire et n'a pas été écrit sur le disque"

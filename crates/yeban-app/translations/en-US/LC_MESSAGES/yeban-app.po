@@ -4737,3 +4737,9 @@ msgstr "The save path is {} characters long, reaching the legacy Windows path li
 
 msgid "保存落点不可用：{}"
 msgstr "Save destination unavailable: {}"
+
+msgid "保存工程 完成：已写出 {} 字节 → {}"
+msgstr "Save project complete: wrote {} bytes → {}"
+
+msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
+msgstr "Save project failed: {} · The project is still in memory and was not written to disk"

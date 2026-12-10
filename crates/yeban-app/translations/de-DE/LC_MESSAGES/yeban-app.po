@@ -4737,3 +4737,9 @@ msgstr "Der Speicherpfad ist {} Zeichen lang und erreicht die klassische Windows
 
 msgid "保存落点不可用：{}"
 msgstr "Speicherziel nicht verfügbar: {}"
+
+msgid "保存工程 完成：已写出 {} 字节 → {}"
+msgstr "Projekt gespeichert: {} Bytes geschrieben → {}"
+
+msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
+msgstr "Speichern fehlgeschlagen: {} · Das Projekt ist noch im Speicher und wurde nicht auf die Festplatte geschrieben"
