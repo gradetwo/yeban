@@ -38364,12 +38364,18 @@ fn roll_sweep_hits(
 }
 
 /// 剪刀拖拽对一颗被扫到的音符取**切点 tick**。
+///
+/// `snap_ticks` 为调用方传来的当前吸附网格（与单击切分同一
+/// [`roll_snap_ticks_from_ui`] 读点）：吸附开时按当前网格切，吸附关时为 0、
+/// 即原始 tick；边界夹紧步长取 `snap_ticks.max(1)`（吸附关时 1 tick，
+/// 保持扫切既有“边界向内挪一档”规则）。
 fn knife_split_tick_for(
     view: &ViewState,
     scroll: f32,
     start: (f32, f32),
     end: (f32, f32),
     hit: &RollSweepHit,
+    snap_ticks: u64,
 ) -> Option<u64> {
     let cut_x = if end.0 > hit.left + 0.5 && end.0 < hit.right - 0.5 {
         end.0
@@ -38384,14 +38390,100 @@ fn knife_split_tick_for(
     if !cut_x.is_finite() {
         return None;
     }
-    let mut tick = view.snapped_tick_at(scroll, cut_x, ROLL_SNAP_GRID_TICKS);
+    let step = snap_ticks.max(1);
+    let mut tick = view.snapped_tick_at(scroll, cut_x, snap_ticks);
     if tick <= hit.start_tick {
-        tick = hit.start_tick.saturating_add(ROLL_SNAP_GRID_TICKS);
+        tick = hit.start_tick.saturating_add(step);
     }
     if tick >= hit.end_tick {
-        tick = hit.end_tick.saturating_sub(ROLL_SNAP_GRID_TICKS);
+        tick = hit.end_tick.saturating_sub(step);
     }
     (tick > hit.start_tick && tick < hit.end_tick).then_some(tick)
+}
+
+#[cfg(test)]
+mod knife_split_tick_for_tests {
+    use super::{RollSweepHit, ViewState, knife_split_tick_for};
+
+    /// 1 tick / 逻辑像素的投影：横坐标 px 与 tick 一一对应。
+    fn view_one_tick_per_pixel() -> ViewState {
+        ViewState::from_project_with_zoom(&yeban_model::YebanProjectV1::default(), 1)
+            .expect("空工程必须能投影")
+    }
+
+    fn hit(start_tick: u64, end_tick: u64) -> RollSweepHit {
+        RollSweepHit {
+            ulid: "test-note".to_string(),
+            left: start_tick as f32,
+            right: end_tick as f32,
+            start_tick,
+            end_tick,
+        }
+    }
+
+    /// T-FIX-2016262 F8：吸附开 + 非默认网格（1/8 = 480）时扫切粒度等于该网格。
+    #[test]
+    fn snap_on_non_default_grid_sweep_uses_current_grid() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 1920);
+        // x=600：480 网格吸附到 480；固定 240 会给出 720。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (600.0, 0.0), &hit, 480),
+            Some(480)
+        );
+    }
+
+    /// T-FIX-2016262 F8：吸附关时扫切取原始 tick，与单击切分同语义。
+    #[test]
+    fn snap_off_sweep_uses_raw_tick_like_click_split() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 1920);
+        // x=601：不吸附，原始 tick；固定 240 会给出 720。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (601.0, 0.0), &hit, 0),
+            Some(601)
+        );
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (600.0, 0.0), &hit, 0),
+            Some(600)
+        );
+    }
+
+    /// T-FIX-2016262 F8：默认网格（1/16 = 240）时行为不变。
+    #[test]
+    fn default_grid_sweep_behavior_unchanged() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 1920);
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (600.0, 0.0), &hit, 240),
+            Some(720)
+        );
+    }
+
+    /// T-FIX-2016262 F8：吸附开、非默认网格时边界夹紧按当前网格。
+    #[test]
+    fn snap_on_non_default_grid_clamps_by_current_grid() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 960);
+        // x=950：480 网格吸附到 960（≥ end），按当前网格退回 end-480=480；
+        // 固定 240 会给出 end-240=720。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (950.0, 0.0), &hit, 480),
+            Some(480)
+        );
+    }
+
+    /// T-FIX-2016262 F8：吸附关时边界夹紧步长为 1 tick（扫切既有规则的最小步长）。
+    #[test]
+    fn snap_off_boundary_clamps_by_one_tick() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 960);
+        // x=0.6：原始 tick 0 落在起点，挪入 1 tick；固定 240 会给出 240。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (0.6, 0.0), &hit, 0),
+            Some(1)
+        );
+    }
 }
 
 /// 剪刀/橡皮擦的**按下接管**：工具门 + 有可投影工程。
@@ -38485,8 +38577,14 @@ fn commit_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f3
         let (ops, label, success) = if is_knife {
             let mut ops = Vec::new();
             for hit in &hits {
-                let split_tick =
-                    some_or_continue!(knife_split_tick_for(view, scroll, start, end, hit));
+                let split_tick = some_or_continue!(knife_split_tick_for(
+                    view,
+                    scroll,
+                    start,
+                    end,
+                    hit,
+                    roll_snap_ticks_from_ui(ui)
+                ));
                 ops.extend(split_ops_for(project, &hit.ulid, split_tick));
             }
             let label = if ops.len() > 3 {
