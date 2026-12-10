@@ -59,8 +59,7 @@ compatibilidade de projeto antigo. Se houve preenchimento ou migração automát
 abrir, o aviso informa quantos itens e se o arquivo já foi regravado; o arquivo em si
 permanece intacto até o próximo salvamento. Baixe as atualizações na página oficial de versões: <code>https://github.com/gradetwo/yeban/releases</code>; o aviso de atualização traz o mesmo endereço. A abertura funciona em duas camadas: a camada de contêiner verifica primeiro a estrutura ZIP e as entradas — a sonda de cabeçalho de versão (que lê apenas o cabeçalho de versão e não decodifica assets) é a entrada de pré-verificação usada pela lista de modelos e recusa de antemão arquivos novos demais ou velhos demais; depois de lido e desserializado por completo, a camada de documento volta a conferir as mesmas três regras de versão com <code>check_readable</code> e, em seguida, <code>validate</code> volta a conferir os invariantes do modelo. As duas camadas compartilham as mesmas constantes de versão; uma recusa da camada de contêiner informa um veredicto de contêiner, uma recusa da camada de documento informa um erro de versão, e um arquivo novo demais recebe o aviso de atualização com o endereço de download em ambos os casos.</p>
 <h2>Arquivos de projeto e o pool de assets</h2>
-<p>Um projeto usa a extensão <code>.yeban</code> e é o único formato de projeto. Um
-contêiner guarda faixas, clips, notas, cadeias de dispositivos e os materiais que o projeto
+<p>Um projeto usa a extensão <code>.yeban</code> e é o único formato de projeto. Um contêiner <code>.yeban</code> guarda faixas, clips, notas, cadeias de dispositivos e os materiais que o projeto
 usa (mantidos no pool de assets, endereçados por hash de conteúdo).</p>
 <p>O pool de assets significa que “o projeto traz seus próprios materiais”: copie um projeto
 para outra máquina e o áudio e os samples SFZ que ele usa viajam com o contêiner.

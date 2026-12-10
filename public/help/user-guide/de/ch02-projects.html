@@ -59,8 +59,7 @@ Altprojekte. Fand beim Öffnen eine automatische Nachpflege oder Migration statt
 nennt der Hinweis die Anzahl der Einträge und ob die Datei umgeschrieben wurde; die
 Datei selbst bleibt bis zum nächsten Speichern unverändert. Updates gibt es auf der offiziellen Release-Seite: <code>https://github.com/gradetwo/yeban/releases</code>; der Update-Hinweis trägt dieselbe Adresse. Das Öffnen läuft in zwei Schichten: Die Containerschicht prüft zuerst ZIP-Struktur und Einträge — die Versionskopf-Sonde (liest nur den Versionskopf, dekodiert keine Assets) ist der Vorprüfungseinstieg der Vorlagenliste und lehnt zu neue oder zu alte Dateien vorab ab; nach dem vollständigen Einlesen und Deserialisieren prüft die Dokumentschicht dieselben drei Versionsregeln mit <code>check_readable</code> erneut, danach prüft <code>validate</code> die Modellinvarianten. Beide Schichten teilen dieselben Versionskonstanten; eine Ablehnung der Containerschicht meldet ein Container-Urteil, eine Ablehnung der Dokumentschicht meldet einen Versionsfehler, und eine zu neue Datei erhält in beiden Fällen den Update-Hinweis mit Download-Adresse.</p>
 <h2>Projektdateien und der Asset-Pool</h2>
-<p>Ein Projekt verwendet die Erweiterung <code>.yeban</code> und ist das einzige Projektformat. Ein
-Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten
+<p>Ein Projekt verwendet die Erweiterung <code>.yeban</code> und ist das einzige Projektformat. Ein <code>.yeban</code>-Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten
 Materialien (im Asset-Pool, adressiert über den Inhalts-Hash).</p>
 <p>Der Asset-Pool bedeutet „das Projekt bringt seine Materialien mit“: Kopieren Sie ein Projekt auf
 einen anderen Rechner, und die verwendeten Audios und SFZ-Samples reisen mit dem Container.
