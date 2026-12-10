@@ -51,13 +51,11 @@ vertikal und \texttt{Shift+Alt+Rad} zoomt horizontal.
 horizontal verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie ein
 \texttt{1:1}-Zurücksetzen. Das vertikale Zoomen ändert hier die Zeilenhöhe der Tonhöhenspuren
 (\texttt{1,0} bis \texttt{2,0}, Schritte von \texttt{0,25}); die Spurenhöhe im Arrangement bleibt
-unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht und hat, anders als die übrigen
-Schaltflächen, kein Tastaturkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
+unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht (nur die Zoomstufen, nicht die Scrollposition oder die Referenztonhöhe) und hat, anders als die übrigen Schaltflächen, kein Tastaturkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
 das Fenster wandert durch den gesamten MIDI-Bereich, und die Zahl der sichtbaren Zeilen richtet sich
 nach der Panelhöhe --- sechzehn Zeilen sind keine feste Grenze. Sichtbare Scrollbalken gibt es in der
 Rolle nicht: \texttt{Shift+Rad} oder eine horizontale Trackpad-Geste scrollt die Zeit, das einfache Rad
-verschiebt das Tonhöhenfenster, Ziehen auf einer leeren Spur scrollt seitwärts, und die
-Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
+verschiebt das Tonhöhenfenster, mit dem Auswahlwerkzeug (1) zieht man auf einer leeren Spur einen Auswahlrahmen, mit einem anderen Werkzeug scrollt man seitwärts, und die Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
 
 \subsection{Der Abspielkopf folgt der Engine}
 
@@ -203,10 +201,7 @@ Die vier Aktionen, die beim täglichen Schreiben am häufigsten gebraucht werden
 hier gesammelt; die Details stehen in den genannten Abschnitten.
 
 \begin{itemize}
-  \item \textbf{Zoomen und Scrollen.} Das Mausrad scrollt vertikal; Shift+Mausrad
-  scrollt horizontal, Alt+Mausrad zoomt vertikal und Shift+Alt+Mausrad zoomt horizontal. Zusätzlich zoomt
-  Cmd/Ctrl+Pfeil oben/unten die Spuren vertikal und Cmd/Ctrl+=/-- die Timeline
-  horizontal; siehe \ref{sec:ch04-zoom}.
+  \item \textbf{Zoomen und Scrollen.} Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Alt+Mausrad zoomt horizontal; die horizontalen Zoom-Schaltflächen, Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe \ref{sec:ch04-zoom}.
   \item \textbf{Transponieren.} Wählen Sie die Noten aus; Shift+Pfeil oben/unten
   verschiebt die Auswahl um eine Oktave. Einzelheiten zum Auswählen und Ziehen
   stehen in \ref{sec:ch04-note-drag}.
