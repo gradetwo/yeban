@@ -13,7 +13,7 @@
 
 
 O Yeban tem uma única tabela oficial de política de atalhos: a mostrada em Ajuda $\to$
-Atalhos, que é a mesma tabela impressa por \texttt{yeban-app --print-shortcuts}.
+Atalhos de teclado, que é a mesma tabela impressa por \texttt{yeban-app --print-shortcuts}.
 Este capítulo agrupa as teclas comuns por fluxo de trabalho como auxílio de memória; não é
 uma segunda tabela oficial — para a lista completa e o status de implementação, use a
 referência no aplicativo.
@@ -43,7 +43,7 @@ As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da c
 \subsection{Projetos e edição}
 
 \begin{description}
-  \item[Cmd/Ctrl+N] Novo projeto vazio.
+  \item[Cmd/Ctrl+N] Novo projeto em branco.
   \item[Cmd/Ctrl+Shift+N] Nova faixa de sintetizador MIDI.
   \item[Cmd/Ctrl+O] Abrir projeto.
   \item[Cmd/Ctrl+S] Salvar projeto; Cmd/Ctrl+Shift+S salvar como.
@@ -178,13 +178,13 @@ no canvas'' versus ``entrada de texto + composição do IME''.
 
 Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar como"; é a segunda exceção.
 
-\screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
+\screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos de teclado exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Ajuda $\to$ Atalhos};
+  \node[box] (a) {Ajuda $\to$ Atalhos de teclado};
   \node[box, right=of a] (b) {--print-shortcuts};
   \node[box, below=of a] (c) {Este capítulo: por fluxo de trabalho};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);

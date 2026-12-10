@@ -1,6 +1,6 @@
 chapter	section	anchor
 01	Instalação e primeira execução	getting-started-install
-01	Tour de integração	getting-started-onboarding
+01	Visita guiada	getting-started-onboarding
 01	Barra de menus e barra de transporte	interface-transport
 01	Área de arranjo	interface-arrangement
 01	Inspetor e biblioteca de sons	interface-inspector-library
@@ -23,7 +23,7 @@ chapter	section	anchor
 03	Mesclar e edição com multisseleção	clips-merge-multiselect
 03	Parâmetros de clip / matriz de disparo	clips-launch-matrix
 03	Arraste entre faixas e mudança de faixa	clips-cross-track
-03	Plugins e ARA: escanear, carregar, vincular	plugins-ara-panel
+03	Plugins e ARA: verificação, carregamento e vinculação	plugins-ara-panel
 03	SFZ e biblioteca de samples	sfz-sample-library
 04	Abrir o Piano Roll / duas dimensões	roll-open-view
 04	Zoom e rolagem	roll-zoom-framing
@@ -32,7 +32,7 @@ chapter	section	anchor
 04	Pista de velocidade	roll-velocity-lane
 04	Quantizar e humanizar	roll-quantize-humanize
 04	Ferramentas de escala / edição por passos	roll-scale-step
-04	Geração de bateria: início rápido e solução de problemas	drum-generation
+04	Caixa de ritmos: início rápido e solução de problemas	drum-generation
 05	Painel de gravação / monitoração de entrada	record-panel-input
 05	Onde as gravações vão parar	record-landing
 05	Importar e colocar	audio-import-place

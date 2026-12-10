@@ -28,7 +28,7 @@ diálogo oferece:
   \item \textbf{Caminho de saída}: navegue com Cmd/Ctrl+O.
   \item \textbf{Taxa de amostragem}: \texttt{auto} (a do projeto) ou uma taxa fixa --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A taxa fixa deve coincidir com a do projeto; uma taxa diferente é recusada em voz alta com \texttt{SampleRateMismatch} e nenhum arquivo é escrito, nunca reamostrada em silêncio.
   \item \textbf{Profundidade de bits}: \texttt{16} / \texttt{24} / \texttt{32f}, segue a profundidade de bits do projeto atual (24 quando nenhum projeto está aberto).
-  \item \textbf{Duração}: em segundos.
+  \item \textbf{Duração da exportação}: em segundos.
   \item \textbf{Limitador de bus}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping.
   \item \textbf{Canais}: \texttt{1} (mono) / \texttt{2} (estéreo), estéreo por padrão.
   \item \textbf{Intervalo de exportação}: mixagem completa, intervalo de ciclo ou seleção, mixagem completa por padrão (o ciclo e a seleção só estão disponíveis quando existem).
@@ -37,7 +37,7 @@ diálogo oferece:
 
 A extensão do arquivo de saída escolhe o codec com perda: além do WAV, são aceitos \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) e \texttt{.ogg} (Ogg Vorbis, qualidade 4.0). A caixa de diálogo também tem um seletor explícito de contêiner sem perda (WAV / BW64); o formato e o diretório ADM devem coincidir: WAV exige um diretório vazio, BW64 um preenchido, e qualquer incoerência é recusada em voz alta antes de qualquer byte. Mudar só o sufixo não escolhe BW64; o navegador só produz \texttt{.wav}, então digite \texttt{.mp3} / \texttt{.ogg} manualmente no campo de caminho. Profundidade de bits e dithering TPDF aplicam-se apenas ao WAV; as opções de taxa 88.2/96/192 kHz aplicam-se ao WAV e ao OGG; MP3 aceita somente as nove taxas MPEG e nunca é redimensionado. MCP \texttt{yeban\_render\_master} aceita cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
-\screenshot{ch08-export-wav-dialog}{A caixa de diálogo Exportar áudio (WAV) rotulando caminho, taxa de amostragem, profundidade de bits, duração e chave do limitador}
+\screenshot{ch08-export-wav-dialog}{A caixa de diálogo Exportar áudio (WAV) rotulando caminho, taxa de amostragem, profundidade de bits, duração da exportação e chave do limitador}
 
 \subsection{Formato, profundidade de bits e dither}
 
@@ -59,7 +59,7 @@ A extensão do arquivo de saída escolhe o codec com perda: além do WAV, são a
         \texttt{.ogg}, a exportação é recusada em voz alta antes de qualquer byte.
 \end{itemize}
 
-A profundidade de bits é comparada literalmente, então \texttt{32F} ou \texttt{f32} também são recusados; o mesmo erro de digitação falha igual na linha de comando. Uma taxa, profundidade ou duração inutilizável faz a exportação falhar com mensagem e \textbf{nenhum arquivo é gravado} --- nunca um arquivo truncado, nunca uma troca silenciosa para outra profundidade.
+A profundidade de bits é comparada literalmente, então \texttt{32F} ou \texttt{f32} também são recusados; o mesmo erro de digitação falha igual na linha de comando. Uma taxa, profundidade ou duração da exportação inutilizável faz a exportação falhar com mensagem e \textbf{nenhum arquivo é gravado} --- nunca um arquivo truncado, nunca uma troca silenciosa para outra profundidade.
 
 MP3 / OGG têm perda: o MP3 aceita apenas as nove taxas
 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; um projeto em

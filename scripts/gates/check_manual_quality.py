@@ -235,72 +235,109 @@ def check_user_guide_epigraphs(root: Path) -> list[str]:
     return failures
 
 
-#: French UI names the user guide must use verbatim, taken from the fr catalogue.
-#: (po msgid, expected fr msgstr, stale forms that must not survive) — T-FIX-2016316
-#: (裁决 3375): the fr chapters 01--03 had drifted into invented labels, so a reader
-#: could not find the menu entry the manual was describing.
-FR_UI_NAMES = (
-    ("拍号", "Chiffrage de mesure", ("signature temporelle", "signature rythmique")),
-    (
-        "从模板新建...",
-        "Nouveau à partir d'un modèle...",
-        ("Nouveau depuis Template", "Nouveau du modèle", "Nouveau depuis le modèle"),
+#: Per-language UI names the user guide must use, keyed by catalogue and chapter globs.
+#: Each entry is (po msgid, name the manual must contain, stale forms that must not
+#: survive). The catalogue's msgstr has to start with that name, so a retranslated
+#: .po trips this gate instead of drifting away from the manual again.
+#: T-FIX-2016316 / T-FIX-2016319 (裁决 3375): the guides had invented menu labels a
+#: reader could not find on screen. Add one row per language as its guide is cleaned up.
+LANGUAGE_UI_NAMES: dict[str, tuple[str, tuple[str, ...], tuple[tuple[str, str, tuple[str, ...]], ...]]] = {
+    "fr": (
+        "crates/yeban-app/translations/fr-FR/LC_MESSAGES/yeban-app.po",
+        ("ch0[123]-*.tex",),
+        (
+            ("拍号", "Chiffrage de mesure", ("signature temporelle", "signature rythmique")),
+            (
+                "从模板新建...",
+                "Nouveau à partir d'un modèle...",
+                ("Nouveau depuis Template", "Nouveau du modèle", "Nouveau depuis le modèle"),
+            ),
+            (
+                "打开 / 恢复工程...",
+                "Ouvrir / Restaurer un projet…",
+                ("Ouvrir / restaurer le projet", "Ouvrir/Restaurer"),
+            ),
+            ("打开工程", "Ouvrir un projet", ()),
+            (
+                "编曲版本时光机 (Undo Tree)...",
+                "Machine à remonter le temps des versions (Undo Tree)…",
+                ("arbre d'annulation",),
+            ),
+            ("扫描", "Analyser", ("Balayer", "Rebalayer", "balayage", "Balayage")),
+            ("Clip 激发矩阵", "Matrice de lancement de clips", ("lancement Clip",)),
+            (
+                "装载 SFZ 音色库...",
+                "Charger une banque de sons SFZ…",
+                ("bibliothèque de sons SFZ",),
+            ),
+        ),
     ),
-    (
-        "打开 / 恢复工程...",
-        "Ouvrir / Restaurer un projet…",
-        ("Ouvrir / restaurer le projet", "Ouvrir/Restaurer"),
+    "pt-BR": (
+        "crates/yeban-app/translations/pt-BR/LC_MESSAGES/yeban-app.po",
+        ("ch01-*.tex", "ch02-*.tex", "ch03-*.tex", "ch04-*.tex", "ch08-*.tex", "ch09-*.tex"),
+        (
+            (
+                "鼓机生成 (Drums)...",
+                "Caixa de ritmos (Drums)",
+                ("Geração de bateria", "Gerar bateria", "máquina de bateria", "Grade de passos"),
+            ),
+            ("新建空白工程", "Novo projeto em branco", ("Novo projeto vazio",)),
+            ("新手引导", "Visita guiada", ("Tour de integração", "tour de integração")),
+            ("快捷键速查", "Atalhos de teclado", ()),
+            (
+                "装载 SFZ 音色库...",
+                "Carregar biblioteca SFZ",
+                ("Carregar instrumento SFZ",),
+            ),
+            (
+                "音源管理...",
+                "Gerenciador da Biblioteca de Sons",
+                ("Sound Library Manager",),
+            ),
+            ("扫描", "Escaneie", ("Escanear", "Varrer", "escanear", "varredura", "varridas")),
+            ("导出时长（秒）", "Duração da exportação", ()),
+        ),
     ),
-    ("打开工程", "Ouvrir un projet", ()),
-    (
-        "编曲版本时光机 (Undo Tree)...",
-        "Machine à remonter le temps des versions (Undo Tree)…",
-        ("arbre d'annulation",),
-    ),
-    ("扫描", "Analyser", ("Balayer", "Rebalayer", "balayage", "Balayage")),
-    ("Clip 激发矩阵", "Matrice de lancement de clips", ("lancement Clip",)),
-    (
-        "装载 SFZ 音色库...",
-        "Charger une banque de sons SFZ…",
-        ("bibliothèque de sons SFZ",),
-    ),
-)
+}
 
 
-def check_fr_user_guide_names(root: Path) -> list[str]:
-    """Every fr menu/control name in chapters 01--03 must match the fr catalogue."""
+def _plain(name: str) -> str:
+    """Fold the ellipsis spelling the catalogues mix ('...' vs '…')."""
+    return name.replace("…", "...")
+
+
+def check_user_guide_names(root: Path) -> list[str]:
+    """Every localized menu/control name in the listed chapters must match its catalogue."""
     repo = root.parent.parent
-    po = repo / "crates/yeban-app/translations/fr-FR/LC_MESSAGES/yeban-app.po"
-    chapters = sorted((root / "user-guide/fr/chapters").glob("ch0[123]-*.tex"))
-    if not po.is_file():
-        return [f"missing French catalogue: {po}"]
-    if len(chapters) != 3:
-        return [f"expected 3 fr chapters 01--03, found {len(chapters)}"]
-    catalogue = po.read_text(encoding="utf-8")
-    body = "\n".join(c.read_text(encoding="utf-8") for c in chapters)
     failures: list[str] = []
-    # The fr catalogue mixes "..." and "…" for the same trailing ellipsis, so the
-    # comparison ignores that typographic difference and accepts either spelling.
-    def plain(name: str) -> str:
-        return name.replace("…", "...")
-    for msgid, expected, stale in FR_UI_NAMES:
-        found = re.search(
-            rf'^msgid "{re.escape(msgid)}"\nmsgstr "(.*)"$', catalogue, re.MULTILINE
-        )
-        if found is None:
-            failures.append(f"fr catalogue lacks msgid {msgid!r}")
+    for lang, (po_rel, globs, entries) in LANGUAGE_UI_NAMES.items():
+        po = repo / po_rel
+        if not po.is_file():
+            failures.append(f"{lang}: missing catalogue {po_rel}")
             continue
-        if plain(found.group(1)) != plain(expected):
-            failures.append(
-                f"fr catalogue {msgid!r} is {found.group(1)!r}, gate expects {expected!r}"
+        chapter_dir = root / "user-guide" / lang / "chapters"
+        chapters = sorted({p for pattern in globs for p in chapter_dir.glob(pattern)})
+        if not chapters:
+            failures.append(f"{lang}: no chapters match {globs} under {chapter_dir}")
+            continue
+        catalogue = po.read_text(encoding="utf-8")
+        body = "\n".join(c.read_text(encoding="utf-8") for c in chapters)
+        for msgid, expected, stale in entries:
+            found = re.search(
+                rf'^msgid "{re.escape(msgid)}"\nmsgstr "(.*)"$', catalogue, re.MULTILINE
             )
-            continue
-        spellings = {expected, expected.replace("...", "…").replace("…", "…"), expected.replace("…", "...")}
-        if not any(spelling in body for spelling in spellings):
-            failures.append(f"fr chapters 01--03 never use the UI name {expected!r}")
-        for form in stale:
-            if form in body:
-                failures.append(f"fr chapters 01--03 still use stale name {form!r} (use {expected!r})")
+            if found is None:
+                failures.append(f"{lang}: catalogue lacks msgid {msgid!r}")
+            elif not _plain(found.group(1)).startswith(_plain(expected)):
+                failures.append(
+                    f"{lang}: catalogue {msgid!r} is {found.group(1)!r}, gate expects {expected!r}"
+                )
+            spellings = {expected, expected.replace("...", "…"), expected.replace("…", "...")}
+            if not any(spelling in body for spelling in spellings):
+                failures.append(f"{lang}: guide never uses the UI name {expected!r}")
+            for form in stale:
+                if form in body:
+                    failures.append(f"{lang}: guide still uses stale name {form!r} (use {expected!r})")
     return failures
 
 
@@ -370,9 +407,9 @@ def main() -> int:
     if args.strict_help_map and missing_hm:
         failures.append(f"Missing HELP-MAP.tsv in: {', '.join(missing_hm)}")
 
-    # 3b. French UI names in the user guide (T-FIX-2016316 / 裁决 3375)
-    name_failures = check_fr_user_guide_names(root)
-    print(f"[names] fr user-guide failures={len(name_failures)}")
+    # 3b. Localized UI names in the user guide (T-FIX-2016316 / T-FIX-2016319, 裁决 3375)
+    name_failures = check_user_guide_names(root)
+    print(f"[names] failures={len(name_failures)}")
     failures.extend(name_failures)
 
     # 4. User-guide epigraph coverage

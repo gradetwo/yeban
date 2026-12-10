@@ -51,29 +51,29 @@ uma máquina sem monitor. Em uma máquina com pouca memória, compile com
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {Instalador / compilação};
   \node[box, right=of a] (b) {Primeira execução};
-  \node[box, right=of b] (c) {Tour de integração};
+  \node[box, right=of b] (c) {Visita guiada};
   \node[box, right=of c] (d) {Faixa + clip};
   \node[box, right=of d] (e) {Ouvir};
   \node[box, right=of e] (f) {Exportar WAV};
   \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
   \draw[->] (d) -- (e); \draw[->] (e) -- (f);
 \end{tikzpicture}
-\caption{O caminho prático: instalar $\to$ executar $\to$ tour $\to$ arranjar $\to$ ouvir $\to$ exportar}
+\caption{O caminho prático: instalar $\to$ executar $\to$ visita guiada $\to$ arranjar $\to$ ouvir $\to$ exportar}
 \label{fig:ch01-flow}
 \end{figure}
 
-\subsection{Primeira execução e o tour de integração}
+\subsection{Primeira execução e a visita guiada}
 
-Na primeira execução, o aplicativo \emph{não} abre automaticamente o tour de integração: se o
-seletor de inicialização estiver aberto, o tour é suprimido, e fechá-lo não o traz de volta;
-com \texttt{--open} ele é ignorado por projeto. Para vê-lo, abra-o manualmente em
-Ajuda $\to$ Tour de integração. O tour percorre a página de boas-vindas, a barra de transporte,
+Na primeira execução, o aplicativo \emph{não} abre automaticamente a visita guiada: se o
+seletor de inicialização estiver aberto, a visita é suprimida, e fechá-lo não a traz de volta;
+com \texttt{--open} ela é ignorada por projeto. Para vê-la, abra-a manualmente em
+Ajuda $\to$ Visita guiada. A visita percorre a página de boas-vindas, a barra de transporte,
 a área de arranjo, o Piano Roll e o console do Mixer, terminando com o inspetor e a
 biblioteca de sons. Dos sete passos, apenas os do Piano Roll e do Mixer trocam a aba da
 console inferior; o passo do inspetor só o abre se ele ainda não estiver visível; os demais
 apenas movem o cartão.
 
-\screenshot{ch01-onboarding-tour}{O cartão aberto manualmente em Ajuda $\to$ Tour de integração, parado no passo da ``barra de transporte''}
+\screenshot{ch01-onboarding-tour}{O cartão aberto manualmente em Ajuda $\to$ Visita guiada, parado no passo da ``barra de transporte''}
 
 \section{Visão geral da interface}
 
@@ -159,7 +159,7 @@ Cmd/Ctrl+T & Dividir o clip selecionado no playhead \\
 Um projeto usa a extensão \texttt{.yeban} e é o único formato de projeto: um
 contêiner guarda faixas, clips, notas, cadeias de dispositivos e os assets que eles usam.
 
-Arquivo $\to$ Novo projeto vazio oferece um projeto apenas com o master bus. Se você
+Arquivo $\to$ Novo projeto em branco oferece um projeto apenas com o master bus. Se você
 executar sem especificar um projeto, o seletor de projeto inicial aparece primeiro;
 a demonstração é uma de suas categorias — selecione-a para abrir uma das 8 músicas oficiais disponíveis para baixar ou um demo local em arquivo, para você explorar primeiro;
 ela não é o seu arquivo de trabalho, então editá-la não pode fazer você perder nada seu.
@@ -200,7 +200,7 @@ Um clipe também pode ser \textbf{silenciado sozinho}: selecione-o e pressione \
 Seção & Tópico de ajuda \\
 \hline
 Instalação e primeira execução & \texttt{getting-started-install} \\
-Tour de integração & \texttt{getting-started-onboarding} \\
+Visita guiada & \texttt{getting-started-onboarding} \\
 Barra de menus e barra de transporte & \texttt{interface-transport} \\
 Área de arranjo & \texttt{interface-arrangement} \\
 Inspetor e biblioteca de sons & \texttt{interface-inspector-library} \\
