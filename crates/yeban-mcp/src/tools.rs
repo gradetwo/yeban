@@ -15,7 +15,7 @@ pub const DRY_RUN_PARAM: &str = "dryRun";
 /// 每个工具都必须支持的"幂等重放"参数名。
 pub const IDEMPOTENCY_KEY_PARAM: &str = "idempotencyKey";
 
-/// 三个提案类工具（`yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro`）
+/// 十个工具（`yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro` / `yeban_apply_preset` / `yeban_preset_bypass` / `yeban_move_track` / `yeban_auto_align_tracks` / `yeban_generate_drum_pattern` / `yeban_freeze_track` / `yeban_unfreeze_track`）
 pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 
 /// **成功回执**里的自述键：这次调用属于哪一种提交模型（`ADR-0032` **D1**）。
@@ -849,7 +849,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
     ),
 ];
 
-/// 五十个工具，**规范顺序**（`MCP-TOOL-001..010` 在前，D45/D46 及后续的扩展在后）。
+/// [`TOOL_COUNT`] 个工具，**规范顺序**（`MCP-TOOL-001..010` 在前，D45/D46 及后续的扩展在后）。
 pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-001",
@@ -961,7 +961,11 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppSave,
         side_effect: SideEffect::ProjectState,
         params: &[param("saveFirst", "boolean", false, "关闭前先保存")],
-        errors: &[ErrorCode::NoActiveProject],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::IoError,
+            ErrorCode::DiskFull,
+        ],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-004",
@@ -984,7 +988,11 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 crate::domain::view::selector_items,
             ),
         ],
-        errors: &[ErrorCode::InvalidFieldSelector],
+        errors: &[
+            ErrorCode::InvalidFieldSelector,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::NoActiveProject,
+        ],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-005",
@@ -1417,7 +1425,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             false,
             "撤销步数 (默认 1; 一次提交算一步)",
         )],
-        errors: &[ErrorCode::IndexOutOfBounds, ErrorCode::NoActiveProject],
+        errors: &[
+            ErrorCode::IndexOutOfBounds,
+            ErrorCode::NoActiveProject,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::Conflict,
+        ],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-REDO",
@@ -1427,7 +1440,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[param("steps", "integer", false, "重做步数 (默认 1)")],
-        errors: &[ErrorCode::IndexOutOfBounds, ErrorCode::NoActiveProject],
+        errors: &[
+            ErrorCode::IndexOutOfBounds,
+            ErrorCode::NoActiveProject,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::Conflict,
+        ],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-AUTOMATION",
@@ -2491,6 +2509,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         ],
         errors: &[
             ErrorCode::TrackNotFound,
+            ErrorCode::IndexOutOfBounds,
             ErrorCode::EntityNotFound,
             ErrorCode::InvalidParameterRange,
             ErrorCode::NoActiveProject,
@@ -3867,5 +3886,47 @@ mod tests {
     #[test]
     fn open_project_declares_routing_cycle_detected() {
         assert!(tools_declaring(ErrorCode::RoutingCycleDetected).contains(&"yeban_open_project"));
+    }
+
+    /// T-FIX-2016263（裁决 3315）：F-01 至 F-04 的 errors 注册须与可达错误码一致。
+    /// 红对照：修前以下断言失败（注册缺失），修后通过。
+    #[test]
+    fn errors_registry_matches_reachable_codes_2016263() {
+        // F-01：query_project：limit/offset 越界 → InvalidParameterRange（view::parse），
+        // 无活跃工程 → NoActiveProject（plan_query 的 require_active）。
+        assert!(
+            tools_declaring(ErrorCode::InvalidParameterRange).contains(&"yeban_query_project"),
+            "F-01: query_project must declare InvalidParameterRange"
+        );
+        assert!(
+            tools_declaring(ErrorCode::NoActiveProject).contains(&"yeban_query_project"),
+            "F-01: query_project must declare NoActiveProject"
+        );
+        // F-02：undo/redo：steps 越界 / BatchTooLarge → InvalidParameterRange，
+        // 分支冲突 → Conflict（undo_refusal_to_fault）。
+        for name in ["yeban_undo", "yeban_redo"] {
+            assert!(
+                tools_declaring(ErrorCode::InvalidParameterRange).contains(&name),
+                "F-02: {name} must declare InvalidParameterRange"
+            );
+            assert!(
+                tools_declaring(ErrorCode::Conflict).contains(&name),
+                "F-02: {name} must declare Conflict"
+            );
+        }
+        // F-03：apply_preset：trackIndex 越界 → IndexOutOfBounds（resolve_track_by_index）。
+        assert!(
+            tools_declaring(ErrorCode::IndexOutOfBounds).contains(&"yeban_apply_preset"),
+            "F-03: apply_preset must declare IndexOutOfBounds"
+        );
+        // F-04：close_project：保存路径落盘失败 → IoError，磁盘写满 → DiskFull（apply_save）。
+        assert!(
+            tools_declaring(ErrorCode::IoError).contains(&"yeban_close_project"),
+            "F-04: close_project must declare IoError"
+        );
+        assert!(
+            tools_declaring(ErrorCode::DiskFull).contains(&"yeban_close_project"),
+            "F-04: close_project must declare DiskFull"
+        );
     }
 }

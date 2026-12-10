@@ -1849,6 +1849,7 @@ fn close_project() -> Value {
             "releasedLock",
             "releasedLockFile",
             "commitCount",
+            "historyReleased",
         ],
         json!({
             "closed": {"type": "boolean", "const": true},
@@ -1858,6 +1859,7 @@ fn close_project() -> Value {
             "releasedLock": {"type": "boolean"},
             "releasedLockFile": {"type": ["string", "null"]},
             "commitCount": {"type": "integer"},
+            "historyReleased": {"type": "boolean"},
             "ephemeralSampleCopy": {"type": "boolean"},
             "tempCopyRemoved": {"type": "boolean"},
             "tempCopyCleanupError": {"type": "string"},
@@ -2153,6 +2155,7 @@ fn steps_receipt(verb_key: &str, tool_name: &str, description: &str) -> Value {
     let mut properties = json!({
         "requestedSteps": {"type": "integer"},
         "steps": {"type": "integer"},
+        "clamped": {"type": "boolean"},
         "undoneTotal": {"type": "integer"},
         "opKinds": {"type": "array", "items": {"type": "string"}},
         "branch": {"type": "string"},
@@ -2542,4 +2545,51 @@ pub struct StructuralChanges {
     pub climax_tension_delta: f64,
     /// 动态范围差值（B − A，保留 1 位小数，单位 LU）。
     pub dynamic_range_lu_delta: f64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{declared_fields, for_tool};
+
+    /// T-FIX-2016263（裁决 3315）F-05：close_project 的 outputSchema 须声明实际发出的
+    /// `historyReleased`（无条件发出，进 required 与 properties）。
+    #[test]
+    fn close_project_schema_declares_history_released() {
+        let schema = for_tool("yeban_close_project").expect("close_project schema must exist");
+        assert!(
+            declared_fields(&schema).contains(&"historyReleased".to_string()),
+            "F-05: close_project schema must declare historyReleased"
+        );
+        assert_eq!(schema["properties"]["historyReleased"]["type"], "boolean");
+        let required = schema["required"]
+            .as_array()
+            .expect("schema must have required");
+        assert!(
+            required
+                .iter()
+                .any(|v| v.as_str() == Some("historyReleased")),
+            "F-05: close_project schema must require historyReleased (always emitted)"
+        );
+    }
+
+    /// T-FIX-2016263（裁决 3315）F-05：undo/redo 的 outputSchema 须声明实际发出的
+    /// `clamped`（仅 steps != outcome.steps 时发出，进 properties、不进 required）。
+    #[test]
+    fn undo_redo_schema_declares_clamped() {
+        for name in ["yeban_undo", "yeban_redo"] {
+            let schema = for_tool(name).unwrap_or_else(|| panic!("{name} schema must exist"));
+            assert!(
+                declared_fields(&schema).contains(&"clamped".to_string()),
+                "F-05: {name} schema must declare clamped"
+            );
+            assert_eq!(schema["properties"]["clamped"]["type"], "boolean");
+            let required = schema["required"]
+                .as_array()
+                .expect("schema must have required");
+            assert!(
+                !required.iter().any(|v| v.as_str() == Some("clamped")),
+                "F-05: {name} schema must not require clamped (conditional)"
+            );
+        }
+    }
 }
