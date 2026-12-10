@@ -177,7 +177,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 （环境变量 <code>YEBAN_UI_EXPORT_ALS_PATH</code> / <code>YEBAN_UI_EXPORT_LOGIC_DIR</code>
 最高优先，其次是工程目录，新建未保存工程落文档目录下的 <code>Yeban/</code>），GUI
 不放保存框。两条也都有命令行出口与 MCP 工具（<code>yeban_export_logic</code> / <code>yeban_export_als</code>），且都在非默认特性后面：未编译特性的构建里菜单项
-根本不实例化（看不到也点不到），命令面板或脚本绕过菜单时动作层仍会以「此版本不支持
+根本不实例化（看不到也点不到），脚本绕过菜单时动作层仍会以「此版本不支持
 该导出」拒绝；命令行里给开关会被当作用法错误（退出码 2），错误信息会点名要启用的
 特性。它们都会把映射损失表逐条打到 stdout，不要只看「导出完成」。</p>
 <ul><li><code>--export-logic &lt;dir&gt;</code>：写出 Logic Pro 工程 bundle
