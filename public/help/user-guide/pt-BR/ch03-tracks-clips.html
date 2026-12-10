@@ -27,6 +27,7 @@ de clips e como transformar um material no arranjo que você quer.</p>
 <h3>Três tipos de faixa</h3>
 <p>O menu Faixa oferece três entradas de criação:</p>
 <ul><li><strong>Nova faixa de sintetizador MIDI (Cmd/Ctrl+Shift+N)</strong>: soa por meio de um sintetizador interno ou instrumento plug-in, guardando clips MIDI.</li><li><strong>Nova faixa de áudio</strong>: guarda clips de áudio gravados ou importados.</li><li><strong>Nova faixa de bus auxiliar</strong>: recebe sends de outras faixas para soma e processamento em grupo.</li></ul>
+<p>O modelo também tem uma faixa de bus master integrada (<code>TrackKind::Master</code>); ela não é oferecida como entrada de criação e não pode ser criada pelo menu.</p>
 <p>A entrada Excluir faixa selecionada remove a faixa selecionada.</p>
 <h3>O cabeçalho da faixa</h3>
 <p>Cada faixa tem à esquerda o cabeçalho: nome, chaves mudo/solo, volume e o botão Menu da
@@ -50,14 +51,14 @@ contexto do cabeçalho; &quot;Renomear a faixa atual&quot; também está em F2. 
 <p>Na interface de desktop, um valor ilegal ou ausente sempre cai no azul-acinzentado profundo do ramo de marca <code>#2C3A63</code> (ramo brand de <code>Tokens.line-strong</code>); o line-strong do tema yeban padrão é <code>#3B3E42</code>/<code>#525963</code>, que é diferente. A TUI reutiliza o mesmo analisador, mas valores ausentes ou ilegais caem na paleta de seis posições, não em <code>#2C3A63</code>.</p>
 <p>Para mudar uma cor, use <code>setTrackColor</code> do MCP (<code>null</code> limpa e cai em <code>#2C3A63</code>), ou edite <code>TrackV3.color</code> da faixa em <code>project.json</code>.</p>
 <h3>Agrupamento e recolhimento de faixas</h3>
-<p>Cada faixa tem uma faixa pai de exibição (<code>folder_id</code>): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (<code>crates/yeban-model/src/project.rs:1994</code>).</p>
-<p>A faixa pai de exibição vive no campo <code>folder_id</code> da faixa (<code>project.rs:2106</code>); <code>None</code> significa que a faixa não está recolhida em nenhuma pasta, ou seja, é uma faixa raiz. Definir ou limpar a faixa pai usa a operação de modelo <code>SetTrackFolder</code> (<code>crates/yeban-model/src/ops.rs:1485</code>): ela só escreve o campo <code>folder_id</code> e não toca nenhum campo com semântica de áudio (<code>ops.rs:5361-5367</code>). Cada faixa tem no máximo uma faixa pai, de modo que as relações pai-filha sempre formam uma floresta.</p>
-<p>Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma faixa pai inexistente informa <code>TrackNotFound</code>; uma faixa pai que é a própria faixa informa <code>FolderCycle</code>; subir pela cadeia de pais e voltar à própria faixa (um ciclo indireto) informa o mesmo <code>FolderCycle</code> (pré-condição em <code>ops.rs:3208-3236</code>; verificação de referência pendente em <code>project.rs:3137-3140</code>, verificação de ciclo em <code>:3229-3232</code>).</p>
-<p>A versão atual não tem nenhuma entrada de interface para definir uma faixa pai: nem menu de agrupamento, nem botão, nem seta de recolhimento, e a superfície de ferramentas MCP também não tem um formulário para isso; a entrada e o comportamento da seta de recolhimento serão documentados quando T-FIX-2005609 aterrissar. Esta seção documenta apenas o comportamento de modelo que já aterrissou.</p>
+<p>Cada faixa tem uma faixa pai de exibição (<code>folder_id</code>): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (<code>crates/yeban-model/src/project.rs:1616</code>).</p>
+<p>A faixa pai de exibição vive no campo <code>folder_id</code> da faixa (<code>project.rs:1616</code>); <code>None</code> significa que a faixa não está recolhida em nenhuma pasta, ou seja, é uma faixa raiz. Definir ou limpar a faixa pai usa a operação de modelo <code>SetTrackFolder</code> (<code>crates/yeban-model/src/ops.rs:4193</code>): ela só escreve o campo <code>folder_id</code> e não toca nenhum campo com semântica de áudio (<code>ops.rs:4193</code>). Cada faixa tem no máximo uma faixa pai, de modo que as relações pai-filha sempre formam uma floresta.</p>
+<p>Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma faixa pai inexistente informa <code>TrackNotFound</code>; uma faixa pai que é a própria faixa informa <code>FolderCycle</code>; subir pela cadeia de pais e voltar à própria faixa (um ciclo indireto) informa o mesmo <code>FolderCycle</code> (pré-condição em <code>ops.rs:2195</code>; verificação de referência pendente em <code>project.rs:2503-2506</code>, verificação de ciclo em <code>:2666</code>).</p>
+<p>A versão atual tem entradas de interface para definir uma faixa pai: o menu de contexto da faixa oferece operações de pasta (<code>folder-create</code>, <code>folder-move-in</code>, <code>folder-move-out</code>), e o cabeçalho da faixa tem um botão de alternância de recolhimento (<code>track-&lt;idx&gt;-folder-toggle</code>) para recolher ou expandir uma pasta. Esta seção documenta tanto o comportamento de modelo quanto as entradas de interface que já aterrissaram.</p>
 <h2>Criar, mover, copiar e dividir clips</h2>
-<p>Recolorir só passa pelo MCP: a cor é gravada pela forma <code>setTrackColor</code> dentro de <code>ops[]</code> de <code>yeban_edit_notes</code> (<code>crates/yeban-mcp/src/domain/notes.rs:4236</code>). <code>color</code> é obrigatório e <code>null</code> limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».</p>
-<p>O tipo de faixa aparece só como badge de texto e faixa de cor: o cabeçalho da faixa traz uma pastilha de tipo (MIDI dourado, AUD dourado escuro, AUX cor de destaque) com um badge <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> por cima (<code>crates/yeban-app/ui/workspace/arrangement_view.slint:864</code>, <code>:883</code>); não existe glifo de ícone separado.</p>
-<p>As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (<code>section-{i}-color-swatch</code>, <code>arrangement_view.slint:559</code>), a de cena na linha de cena da vista Session (<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:267</code>) e a de master na tira master do mixer (<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:1250</code>). Gravá-las também é só via MCP (campo <code>color</code> das cargas <code>setSection</code> / <code>setScene</code>, <code>notes.rs:3054</code>, <code>:3104</code>); a interface não as altera.</p>
+<p>Recolorir só passa pelo MCP: a cor é gravada pela forma <code>setTrackColor</code> dentro de <code>ops[]</code> de <code>yeban_edit_notes</code> (<code>crates/yeban-mcp/src/domain/notes.rs:1082</code>). <code>color</code> é obrigatório e <code>null</code> limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».</p>
+<p>O cabeçalho da faixa não exibe faixa de cor de tipo nem badge <code>MIDI</code> / <code>AUD</code> / <code>AUX</code>: o tipo de faixa se distingue pelo conteúdo da faixa e pela entrada do menu de criação de faixas. Não existe glifo de ícone separado.</p>
+<p>As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (<code>section-{i}-color-swatch</code>, <code>arrangement.slint:812</code>), a de cena na linha de cena da vista Session (<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:187</code>) e a de master na tira master do mixer (<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:843</code>). Gravá-las também é só via MCP (campo <code>color</code> das cargas <code>setSection</code> / <code>setScene</code>, <code>notes.rs:1438</code>, <code>:1469</code>); a interface não as altera.</p>
 <h3>Criar um clip</h3>
 <p>Uma vez criado um clip em uma faixa, ele aparece na linha do tempo. Seu conteúdo depende
 do tipo de faixa: notas em uma faixa MIDI (escritas no Piano Roll, Capítulo 4), material
@@ -74,7 +75,7 @@ vez de inventar uma duração.</p>
 arraste sem deixar um estado pela metade.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Criar</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Posicionar / redimensionar</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Duplicar<br> (Cmd/Ctrl+D)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Definir a região de loop<br> (inspetor)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Dividir no cursor</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Escrever notas no roll</span></div><figcaption>Fluxo comum de clips: criar <span class="math-inline">→</span> colocar <span class="math-inline">→</span> copiar <span class="math-inline">→</span> definir a região de loop <span class="math-inline">→</span> dividir <span class="math-inline">→</span> escrever notas</figcaption></figure>
 <h3>Renomear um clipe</h3>
-<p>Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação <code>Op::SetClipName</code> e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo — o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (<code>crates/yeban-app/src/host.rs:2926</code>, <code>crates/yeban-app/src/elements.rs:6180</code>, <code>:6187</code>)</p>
+<p>Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação <code>Op::SetClipName</code> e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo — o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (<code>crates/yeban-app/src/host.rs:3435</code>, <code>crates/yeban-app/src/elements.rs:367</code>, <code>:366</code>)</p>
 <h3>Menu de contexto do clipe no arranjo</h3>
 <p>Clique com o botão direito em um clipe no arranjo para abrir seu menu de contexto: o clique com o botão direito primeiro seleciona esse clipe, e todas as ações do menu se aplicam a ele. O menu só responde ao botão direito do mouse — não há como abri-lo pelo teclado; clicar em qualquer lugar fora do menu o fecha. De cima para baixo, o menu oferece:</p>
 <ul><li><strong>Renomear clipe</strong>: ver a subseção anterior; a renomeação é enviada como uma única operação <code>Op::SetClipName</code>.</li><li><strong>Dividir no cabeçote de reprodução</strong>: divide o clipe em dois no cabeçote; o cabeçote precisa estar dentro do clipe, caso contrário a entrada recusa em voz alta.</li><li><strong>Aparar início até ao cabeçote</strong>: move o início do clipe até o cabeçote.</li><li><strong>Aparar fim até ao cabeçote</strong>: move o fim do clipe até o cabeçote.</li><li><strong>Fade in de 1 tempo</strong>: define o fade in em 1 tempo (960 ticks) e deixa o fade out sem alteração.</li><li><strong>Fade out de 1 tempo</strong>: define o fade out em 1 tempo (960 ticks) e deixa o fade in sem alteração.</li><li><strong>Fade in de 1 compasso</strong>: define o fade in em 1 compasso, convertido conforme o compasso atual; se a grade de compasso não estiver disponível, a entrada recusa em voz alta.</li><li><strong>Fade out de 1 compasso</strong>: define o fade out em 1 compasso, convertido conforme o compasso atual; se a grade de compasso não estiver disponível, a entrada recusa em voz alta.</li><li><strong>Remover fades</strong>: remove os fades das duas extremidades de uma só vez.</li><li><strong>Normalizar pico (-1 dB)</strong> e <strong>Ganho do clipe (dB)</strong>: ver a subseção «Normalização de pico do clipe e rótulo de ganho»; só para clipes de áudio. «Ganho do clipe (dB)» é um campo numérico: digite um valor e pressione «Aplicar ganho do clipe» para enviá-lo; um valor inválido é recusado em voz alta.</li></ul>
@@ -124,8 +125,7 @@ de Arranjo.</p>
 <h3>Ganho do clipe</h3>
 <p>O ganho de clipe só faz sentido para clipes de áudio: um clipe MIDI não tem esse
 parâmetro, e um pedido de ganho dirigido a um clipe MIDI é recusado de forma explícita,
-nunca tratado em silêncio como 0 dB. A entrada de escrita é a ferramenta MCP
-<code>yeban_edit_notes</code>: coloque uma operação
+nunca tratado em silêncio como 0 dB. Há duas entradas de escrita, ambas em última instância por <code>Op::SetClipGain</code>: o item de menu de contexto do clipe da GUI «Ganho do clipe (dB)» (a entrada somente de áudio descrita acima) e a ferramenta MCP <code>yeban_edit_notes</code>: coloque uma operação
 <code>{&quot;kind&quot;: &quot;setClipGain&quot;, &quot;clipId&quot;: ..., &quot;gainDb&quot;: ...}</code> nas <code>ops</code> da
 proposta; o valor só chega ao projeto quando a proposta é mesclada.</p>
 <p>O valor é em dB e só precisa ser finito: não há piso nem teto em dB (nada de limitar a
@@ -135,7 +135,7 @@ para ganho linear. O rótulo na linha do tempo mostra o ganho real (por exemplo
 <h2>Mudo do clipe</h2>
 <p>O mudo do clipe age sobre <strong>um único clipe</strong>. Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clipe silencia apenas o clipe selecionado.</p>
 <ul><li>Selecione o clipe e pressione <code>Cmd+M</code> (<code>Ctrl+M</code> no Windows/Linux) para alternar o mudo.</li><li>O clipe em mudo não muda o fundo nem recebe rótulo no nome: o rótulo de ganho no cabeçalho passa a ler <code>Muted</code> (quando o bloco tem pelo menos 110 px de largura); desfazer reverte o mudo.</li><li>O mudo do clipe é um campo do projeto (<code>ClipPlacement::muted</code>) e acompanha o arquivo do projeto e a pilha de desfazer; não altera o conteúdo do clipe, nem o nível, nem os envios.</li></ul>
-<p>Nota para desenvolvimento: <code>clip-mutes</code> é uma <strong>projeção somente leitura</strong> (<code>host.rs:948-953</code>: o único escritor é <code>host::apply_view</code>, a interface nunca escreve, mesma família de <code>track-mutes</code>); o <code>old_muted</code> de <code>SetClipPlacementMuted</code> é lido <strong>valor por valor</strong> do documento atual (<code>host.rs:36654-36668</code>); se o modelo recusar, não há nova tentativa.</p>
+<p>Nota para desenvolvimento: <code>clip-mutes</code> é uma <strong>projeção somente leitura</strong> (<code>host.rs:1279-1284</code>: o único escritor é <code>host::apply_view</code>, a interface nunca escreve, mesma família de <code>track-mutes</code>); o <code>old_muted</code> de <code>SetClipPlacementMuted</code> é lido <strong>valor por valor</strong> do documento atual (<code>host.rs:40993-40998</code>); se o modelo recusar, não há nova tentativa.</p>
 <h3>Disparo de cena por linha e slots</h3>
 <p>A matriz Session organiza as faixas como colunas e as cenas como linhas. A coluna
 «Cena» fica à direita da matriz; cada linha tem um botão Cena. Clicar nele dispara a cena
@@ -170,11 +170,9 @@ nome da cena, override de andamento, cor e referências de slots. O estado da me
 mixagem não faz parte dele.</p>
 <h2>Arraste entre faixas e mudança de faixa</h2>
 <p>Arrastar um clip não muda apenas sua posição horizontal: arrastá-lo verticalmente para outra faixa muda sua faixa. Com vários clips selecionados, todo o grupo muda de faixa junto — move-se com um mesmo deslocamento e mantém seus espaçamentos internos; se algum membro sair do intervalo de faixas, todo o grupo permanece em sua faixa e mostra um comprovante visível, de modo que nunca um clip muda de faixa e outro fica para trás. Se a interface não conseguir ler a geometria das linhas de faixa, o gesto se reduz a um movimento puramente horizontal, sem mudança de faixa. Para mover todo um grupo para outra faixa, selecione primeiro os clips a mover em uma mesma seleção e arraste verticalmente um deles.</p>
-<p>Quando o grupo é recusado, a barra de status informa o motivo: se um membro sairia do
-intervalo de faixas, &quot;Arraste do grupo recusado: um membro sairia do intervalo de faixas
-(todos os clips ficam onde estavam)&quot;; se um membro cruzaria o início da linha do tempo,
-&quot;Arraste do grupo recusado: um membro cruzaria o início da linha do tempo (espaçamentos
-internos mantidos)&quot;, com o texto de status &quot;Grupo não movido&quot; no estilo de falha, e não
+<p>Quando o grupo é recusado, a barra de status informa o motivo (o texto da interface está em chinês): se um membro sairia do
+intervalo de faixas, &quot;整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）&quot;(um membro sairia do intervalo de faixas; todos os clips ficam onde estavam); se um membro cruzaria o início da linha do tempo,
+&quot;整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）&quot;(um membro cruzaria o início da linha do tempo; os espaçamentos internos são mantidos), com o texto de status &quot;整组未移动&quot;(o grupo não se moveu) no estilo de falha, e não
 um silêncio. Sem geometria das linhas, o deslocamento de linha é fixado em 0 (só o recorte
 horizontal se aplica) e o mesmo comprovante aparece. O critério é que todos os índices de linha das faixas membro devem poder ser lidos: se faltar um único índice de linha, o deslocamento vertical é zerado.</p>
 <h2>Plugins, SFZ e biblioteca de samples</h2>
@@ -273,8 +271,7 @@ por <code>YEBAN_UI_LOAD_SFZ_PATH</code>; sem local de projeto, volta a
 <code>Yeban/ui-instrument.sfz</code> no diretório de documentos). Para escolher qualquer
 arquivo, o campo de caminho do mixer e seu botão de procurar são mais diretos.</p>
 <p>Se faltarem samples referenciados por um SFZ, a entrada de carregamento <strong>recusa
-o carregamento</strong>: o recibo diz «samples SFZ incompletos: faltam N arquivos (os 8
-primeiros são nomeados)» e oferece «baixar a biblioteca de samples / corrigir os
+o carregamento</strong>: o recibo diz «amostras ausentes N: &lt;nomes&gt; (N no total, as 5 primeiras são nomeadas)» e oferece «baixar a biblioteca de samples / corrigir os
 caminhos sample= / trocar de instrumento»; um instrumento pela metade nunca é preso a
 uma faixa, e o projeto continua abrindo. O teste antes do carregamento usa uma senoide
 de 440 Hz em memória: responde só «esta nota vai soar?», não ao timbre real.</p>
@@ -289,7 +286,7 @@ de 440 Hz em memória: responde só «esta nota vai soar?», não ao timbre real
 <h2>Congelar uma faixa: o que fica bloqueado e o que continua</h2>
 <p>O campo <code>frozen</code> de uma faixa é <strong>de dois estados</strong>: ausente ou <code>false</code> significa
 não congelada; <code>true</code> significa congelada. Um projeto antigo sem essa chave
-é lido como <em>não congelado</em> (<code>TrackV3::is_frozen()</code>, <code>crates/yeban-model/src/project.rs:2214</code>).</p>
+é lido como <em>não congelado</em> (<code>TrackV3::is_frozen()</code>, <code>crates/yeban-model/src/project.rs:1682</code>).</p>
 <p>Congelar renderiza a faixa offline em um áudio pré-renderizado (bake). A
 reprodução passa a ler esse bake: a faixa continua soando, mas seu conteúdo é
 tratado como bloqueado.</p>
@@ -299,11 +296,14 @@ dividir, mesclar ou excluir clipes; arestas de roteamento que toquem a faixa; e
 excluir a própria faixa. Os controles de mixagem <strong>Mute e Solo</strong> continuam
 permitidos, assim como congelar e descongelar. O erro nomeia o bloqueio e pede
 para descongelar primeiro.</p>
-<p><strong>Armadilha da interface atual:</strong> a GUI ainda não tem botão para congelar ou
-descongelar. Um projeto com <code>frozen:true</code> abre normalmente, mas não pode
-ser descongelado pela interface. Até a entrada GUI chegar, use as ferramentas MCP
-<code>yeban_unfreeze_track</code> para descongelar e <code>yeban_freeze_track</code>
-para congelar; ambas leem o estado anterior e recusam uma chamada incoerente com
+<p>A GUI já tem entradas para congelar e descongelar: a entrada de menu
+«Congelar/Descongelar faixa atual» e o botão FRZ da barra de transporte
+(<code>workspace-freeze-track-button</code>); ambas alternam o estado de
+congelamento da faixa selecionada. Um projeto com <code>frozen:true</code> abre
+normalmente e também pode ser descongelado pela interface. As ferramentas MCP
+<code>yeban_unfreeze_track</code> e <code>yeban_freeze_track</code> continuam
+disponíveis; ambas leem o estado anterior por conta própria e recusam uma chamada
+incompatível com uma indicação clara.
 uma indicação clara.</p>
 <p><strong>Falha do bake:</strong> se o bake offline não puder ser produzido, nenhum bake é
 injetado. A faixa volta à fonte ao vivo em vez de ficar muda, e o relatório nomeia

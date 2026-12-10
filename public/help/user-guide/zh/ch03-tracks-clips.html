@@ -26,13 +26,14 @@
 <h3>三种轨道</h3>
 <p>「轨道」菜单提供三类新建入口：</p>
 <ul><li><strong>新建 MIDI 合成器轨（Cmd/Ctrl+Shift+N）</strong>：用内置合成器或插件乐器发声，里面放 MIDI 片段。</li><li><strong>新建音频轨</strong>：放录音或导入的音频片段。</li><li><strong>新建辅助总线轨</strong>：接收其他轨的发送，用于汇总与分组处理。</li></ul>
+<p>模型里还有一条内置主总线轨（<code>TrackKind::Master</code>）；它不在新建入口之列，不能从菜单创建。</p>
 <p>「删除当前选中轨道」从菜单移除选中的轨。</p>
 <h3>轨道头</h3>
 <p>每条轨左边是轨道头：名称、静音 / 独奏开关、音量，以及最前面的「轨道菜单」
 按钮（新建轨道与编曲区视图操作）。本轨操作（重命名、删除、录音臂、插入效果）
 在轨道头右键菜单里；右键的「重命名当前选中轨道」也可按 F2 触发。静音让该轨不出声。独奏不等于“只听这一轨”：只要有任一轨独奏，所有既未独奏、也未开启“独奏安全”（轨道头的 SS 开关）的轨道都会静音。SS 可切换本轨的独奏安全——别的轨独奏时本轨继续发声；MIDI 导入也可能自动为本轨打开它，届时点一下 SS 即可关闭。多轨可同时独奏且全部出声，静音优先于独奏。静音与独奏都能在混音控制台里同样操作（见第 7 章）。</p>
 <p>录音准备（Arm）只对音频轨有效：轨道头里，静音/独奏右侧、音量读数左侧是一小块 Arm 按钮，未准备时空白，点一下变红并显示 <code>R</code>，表示这条音频轨会接收录音；再点一下取消。一次点按是一条可撤销的编辑，随工程落盘；MIDI 轨与辅助轨的同一位置不改变任何状态。Arm 没有自己的快捷键：单独按 <code>R</code> 是走带栏的录音键（起录/停录），不是这个按钮。</p>
-<p>声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2462-2497）。读数是 <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> 一类，<code>C</code> 是居中，<code>L</code>/<code>R</code> 是左/右，数字是偏离中心的百分比（0–100，由工程的千分位声像值换算，pan_display bridge.rs:9907）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host.rs:4246）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:669），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:1163-1188）。</p>
+<p>声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> 一类，<code>C</code> 是居中，<code>L</code>/<code>R</code> 是左/右，数字是偏离中心的百分比（0–100，由工程的千分位声像值换算，pan_display bridge.rs:8384）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host.rs:4889）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:765-785）。</p>
 <p>轨道头的最左缘还有一条 3.5px 宽的色条（选中时 5px），用这条轨道的工程色；它就是下面要讲的「轨道色标」。</p>
 <figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量" loading="lazy"><figcaption>轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量</figcaption></figure>
 <h3>轨道高度</h3>
@@ -48,9 +49,9 @@
 <p>桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 <code>#2C3A63</code>（<code>Tokens.line-strong</code> 的 brand 分支）；默认 yeban 主题的 line-strong 是 <code>#3B3E42</code>/<code>#525963</code>，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 <code>#2C3A63</code>。</p>
 <p>改色用 MCP 的 <code>setTrackColor</code>（<code>null</code> 清除，清除后回退 <code>#2C3A63</code>），或直接编辑 <code>project.json</code> 中对应轨道的 <code>TrackV3.color</code>。</p>
 <h2>片段的创建、移动、复制与分割</h2>
-<p>改色只能经 MCP：颜色由 <code>yeban_edit_notes</code> 的 <code>ops[]</code> 里 <code>kind</code> 为 <code>setTrackColor</code> 的形态写入（<code>crates/yeban-mcp/src/domain/notes.rs:4236</code>），<code>color</code> 必填，<code>null</code> 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。</p>
-<p>轨道类型只用文字徽标与色带表示：轨道头左侧是类型色块（MIDI 金、AUD 深金、AUX 强调色），旁边叠 <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> 徽标（<code>crates/yeban-app/ui/workspace/arrangement_view.slint:864</code>、<code>:883</code>），没有另配图标字形。</p>
-<p>场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（<code>section-{i}-color-swatch</code>，<code>arrangement_view.slint:559</code>），场景色标在 Session 视图的场景行（<code>scene-{i}-color-swatch</code>，<code>crates/yeban-app/ui/workspace/session_view.slint:267</code>），主控色标在混音台主控条（<code>mixer-master-color-swatch</code>，<code>crates/yeban-app/ui/console/mixer_console.slint:1250</code>）；写入同样只经 MCP（<code>setSection</code> / <code>setScene</code> 载荷的 <code>color</code> 字段，<code>notes.rs:3054</code>、<code>:3104</code>），界面不可改。</p>
+<p>改色只能经 MCP：颜色由 <code>yeban_edit_notes</code> 的 <code>ops[]</code> 里 <code>kind</code> 为 <code>setTrackColor</code> 的形态写入（<code>crates/yeban-mcp/src/domain/notes.rs:1082</code>），<code>color</code> 必填，<code>null</code> 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。</p>
+<p>轨道头不显示类型色条与 <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> 徽标：轨道类型靠轨道内容与新建轨道菜单项区分。没有另配图标字形。</p>
+<p>场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（<code>section-{i}-color-swatch</code>，<code>arrangement.slint:812</code>），场景色标在 Session 视图的场景行（<code>scene-{i}-color-swatch</code>，<code>crates/yeban-app/ui/workspace/session_view.slint:187</code>），主控色标在混音台主控条（<code>mixer-master-color-swatch</code>，<code>crates/yeban-app/ui/console/mixer_console.slint:843</code>）；写入同样只经 MCP（<code>setSection</code> / <code>setScene</code> 载荷的 <code>color</code> 字段，<code>notes.rs:1438</code>、<code>:1469</code>），界面不可改。</p>
 <h3>创建片段</h3>
 <p>在一条轨上建立片段后，它出现在时间轴上。片段的内容取决于轨道类型：MIDI 轨上
 是音符（到钢琴卷帘里写，见第 4 章）；音频轨上是音频素材。空 MIDI 片段的长度
@@ -65,7 +66,7 @@
 取消，不会留下半途状态。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">建片段</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">放/拉伸</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">复制到后方/Duplicate<br>（Cmd/Ctrl+D）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">设循环区间<br>（检查器）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放头切分</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">进入卷帘写音符</span></div><figcaption>片段操作链：建片段 <span class="math-inline">→</span> 摆放 <span class="math-inline">→</span> 复制 <span class="math-inline">→</span> 设循环 <span class="math-inline">→</span> 切分 <span class="math-inline">→</span> 写音符</figcaption></figure>
 <h3>重命名片段</h3>
-<p>在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 <code>Op::SetClipName</code> 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（<code>crates/yeban-app/src/host.rs:2918</code>，<code>crates/yeban-app/src/elements.rs:6173</code>、<code>:6180</code>）</p>
+<p>在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 <code>Op::SetClipName</code> 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（<code>crates/yeban-app/src/host.rs:3435</code>，<code>crates/yeban-app/src/elements.rs:367</code>、<code>:366</code>）</p>
 <h3>编曲区片段右键菜单</h3>
 <p>在编曲区对片段点鼠标右键，就会弹出片段右键菜单：右键按下时先选中该片段，菜单里的动作都按这个片段执行。菜单只认鼠标右键，没有键盘触发路径；点到菜单外任意处即关闭。菜单从上到下依次是：</p>
 <ul><li><strong>重命名片段</strong>：见上一小节，改名以一条 <code>Op::SetClipName</code> 提交。</li><li><strong>切分于播放头</strong>：在播放头处把片段切成两段；播放头必须落在片段内部，否则入口会响亮拒绝。</li><li><strong>修剪起点至播放头</strong>：把片段起点移到播放头处。</li><li><strong>修剪终点至播放头</strong>：把片段终点移到播放头处。</li><li><strong>淡入 1 拍</strong>：把淡入设为 1 拍（960 tick），另一侧的淡出保持不变。</li><li><strong>淡出 1 拍</strong>：把淡出设为 1 拍（960 tick），另一侧的淡入保持不变。</li><li><strong>淡入 1 小节</strong>：把淡入设为 1 小节，按当前拍号换算；拍号网格不可用时响亮拒绝。</li><li><strong>淡出 1 小节</strong>：把淡出设为 1 小节，按当前拍号换算；拍号网格不可用时响亮拒绝。</li><li><strong>移除淡入淡出</strong>：同时清掉两端的淡入淡出。</li><li><strong>峰值归一化（-1 dB）</strong>与<strong>片段增益（dB）</strong>：见「片段峰值归一化与增益标签」一节；只对音频片段有效。「片段增益（dB）」是数值输入框，输完按「应用片段增益」提交，非法输入会被响亮拒绝。</li></ul>
@@ -99,7 +100,7 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 <p>片段循环是写在摆放上的字段（<code>loop_config</code>：开关 + 起终 tick，相对于摆放起点）。开启且区间严格落在摆放内部时，区间内的内容会重复铺满摆放的剩余部分；区间之前的内容只播一遍（前奏）；起音落在区间终点及之后的音符不播。区间覆盖整个摆放（终点大于等于摆放时值）时不会回卷，等于只播一遍。</p>
 <p>检查器「区域」卡里的「循环区间」有三个入口：<strong>循环开关</strong>只翻转开关，不猜区间——想打开循环必须先存好合法区间，否则入口会报「还没有合法循环区间」并提示先用 <code>:clipedit loop &lt;start&gt; &lt;end&gt;</code>（仅 TUI 可用）；<strong>前一半</strong>把区间设为 <code>Range(0, duration/2)</code>，4/4 下 4 小节片段正好是 0–7680 tick，时值不足 2 tick 的片段会被响亮拒绝；<strong>起终步进</strong>每次移动 960 tick，步到 0 以下会被拒绝，不会静默钳位。</p>
 <p>三个入口一次只编辑一个片段：选中多个片段时入口会报「请选择一个片段编辑循环区间」并且什么都不做。非法区间同样响亮报错：起点必须小于终点，终点不得超出摆放时值；用非法区间开循环也会被拒绝。拒绝时界面会把原因报出来，不会静默失败。</p>
-<p>片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）只是界面状态（<code>cycle_start/end_ticks</code> + 开关），它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时，「当前循环区间」选项不可选（灰化），导出按钮本身永不因此禁用（export_wav_dialog.slint:1259 的运行按钮无 enabled 绑定；被灰化的是区间选择器里的「当前循环区间」选项，:899-921），也不会静默回落到全曲。</p>
+<p>片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）只是界面状态（<code>cycle_start/end_ticks</code> + 开关），它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时，「当前循环区间」选项不可选（灰化），导出按钮本身永不因此禁用（crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068 的运行按钮无 enabled 绑定；被灰化的是区间选择器里的「当前循环区间」选项，:690-732），也不会静默回落到全曲。</p>
 <p>播放与导出里的重复按同一份循环展开计划渲染：区间内的音符每遍都按区间末端裁断，最后一遍再裁到摆放末端；音频同样按遍展开。因此听到的重复与导出的 WAV 一致——循环展开是渲染结果的一部分，不是只在播放时才有的效果。</p>
 <p>本章末尾的练习已经用过「前一半」：把 4 小节片段的循环设为 0–7680 tick。</p>
 <h3>片段峰值归一化与增益标签</h3>
@@ -108,7 +109,7 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 <p>编曲时间线上的片段块右端（标题右侧）显示增益标签：读数就是片段的真实增益 <code>ClipContent::Audio.gain_db</code>，格式如 <code>-1.5dB</code>、<code>0dB</code>；静音片段显示 <code>Muted</code>，MIDI 片段不显示 dB 值。片段块宽度不足 110 px 时标签自动隐藏，优先完整显示标题。</p>
 <h3>片段增益</h3>
 <p>片段增益只对音频片段有意义：MIDI 片段没有这个参数，对 MIDI 片段发设置增益的请求
-会被明确拒绝，不会静默当成 0 dB。写入入口是 MCP 的 <code>yeban_edit_notes</code>：
+会被明确拒绝，不会静默当成 0 dB。写入入口有两个，最终都经 <code>Op::SetClipGain</code>：GUI 的片段右键菜单项「片段增益（dB）」（上文所述仅音频入口）与 MCP 的 <code>yeban_edit_notes</code>：
 在提案的 <code>ops</code> 里放一条 <code>{&quot;kind&quot;: &quot;setClipGain&quot;, &quot;clipId&quot;: ..., &quot;gainDb&quot;: ...}</code>，
 提案合并后才落到工程。</p>
 <p>取值是 dB，只要求有限数，没有 dB 上下限（不做 ±12 dB 之类的夹取）；播放时按
@@ -116,8 +117,8 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 （例如 <code>-1.5dB</code>）；静音片段显示 Muted，MIDI 片段不显示 dB 值。</p>
 <h2>片段静音</h2>
 <p>片段静音只作用于<strong>单个片段</strong>，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。</p>
-<ul><li>选中片段后按 <code>Cmd+M</code>（Windows/Linux 为 <code>Ctrl+M</code>）切换静音。</li><li>静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 <code>Muted</code>，块宽不足 110 px 时自动隐藏（arrangement.slint:3039-3040；bridge.rs:10079）；撤销后标签随之消失。</li><li>片段静音是工程字段（<code>ClipPlacement::muted</code>），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。</li></ul>
-<p>开发者注：<code>clip-mutes</code> 是<strong>只读投影</strong>（<code>host.rs:948-953</code>：唯一写者是 <code>host::apply_view</code>，界面只读不写，与 <code>track-mutes</code> 同族口径）；<code>SetClipPlacementMuted</code> 的 <code>old_muted</code> <strong>逐值</strong>取自当前文档（<code>host.rs:36654-36668</code>），模型拒绝即放弃、不重试。</p>
+<ul><li>选中片段后按 <code>Cmd+M</code>（Windows/Linux 为 <code>Ctrl+M</code>）切换静音。</li><li>静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 <code>Muted</code>，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs:8529）；撤销后标签随之消失。</li><li>片段静音是工程字段（<code>ClipPlacement::muted</code>），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。</li></ul>
+<p>开发者注：<code>clip-mutes</code> 是<strong>只读投影</strong>（<code>host.rs:1279-1284</code>：唯一写者是 <code>host::apply_view</code>，界面只读不写，与 <code>track-mutes</code> 同族口径）；<code>SetClipPlacementMuted</code> 的 <code>old_muted</code> <strong>逐值</strong>取自当前文档（<code>host.rs:40993-40998</code>），模型拒绝即放弃、不重试。</p>
 <h3>整行场景启动与槽位</h3>
 <p>Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵右侧，每个场景一行一个
 场景按钮。点该按钮就是启动整个场景：宿主按顶栏「启动量化」档计算生效点（不量化＝
@@ -155,7 +156,7 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 <ol><li><strong>扫描</strong>：在「额外扫描目录」填入一个或多个目录（多个用分号分隔），
  点「扫描」。应用同时读取本机标准 VST3 位置；坏模块不会中断整次扫描，
  而是以红色「失败」行留在列表里，并给出失败原因。</li><li><strong>装载</strong>：选中一条「可用」行，点「装载到当前轨」。装载会做验证
- 加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。</li><li><strong>实时播放的限制</strong>：面板会明示「CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）」（plugin_panel.rs:54）。不要把「装载成功」理解成
+ 加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。</li><li><strong>实时播放的限制</strong>：面板会明示「CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）」（plugin_panel.rs:31）。不要把「装载成功」理解成
  实时演奏已经经过该插件。</li><li><strong>ARA</strong>：在右栏填插件路径与输入 WAV 路径、速度（BPM）、循环次数，
  需要时勾选静音，点「绑定」；选中会话可「查询」分析状态、区域与
  头尾/音符数；填输出路径与块大小后「渲染」成 WAV，进度与结果都在面板里。</li></ol>
@@ -200,7 +201,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
  <code>assets/samples/manifest.json</code>，不依赖远端目录；每条给出
  GitHub 归档直链。发布包有 SHA-256 就硬校验；commit 归档没有上游
  摘要，只做结构校验，并在落位后按文件数/总字节对账。非 zip 归档
- （如 <code>.tar.xz</code>）标为「需手动下载」。</li><li><strong>删除</strong>：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（sound_library_dialog.slint:427、:491；host.rs:34560 的 on_sound_library_delete 直接调 delete_library，:34593）；确认后递归删除
+ （如 <code>.tar.xz</code>）标为「需手动下载」。</li><li><strong>删除</strong>：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357、:416；host.rs:30960 的 on_sound_library_delete 直接调 delete_library，:30999）；确认后递归删除
  库根下的整个目录，采样字节一并移除，不能撤销。若工程里有轨正在
  用它，回执会列出这些轨名并提示会没声，同时把下载列表筛到该包，
  可重新下载；删除后后台重扫。</li><li><strong>SFZ Doctor</strong>：非官方音源在列表里会提示体检；确认后由 SFZ Doctor
@@ -211,8 +212,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 <code>ui-instrument.sfz</code>，可用 <code>YEBAN_UI_LOAD_SFZ_PATH</code> 覆盖；没有
 工程落点时退回文档目录 <code>Yeban/ui-instrument.sfz</code>）。要挑任意文件，走
 混音台的路径框与浏览按钮更直接。</p>
-<p>SFZ 引用的样本缺失时，装载入口会<strong>拒绝装载</strong>：回执写「SFZ 样本不全：缺 N 个
-文件（前 8 个逐条点名）」，并给出下一步「下载采样库 / 修正 sample= 路径 / 更换
+<p>SFZ 引用的样本缺失时，装载入口会<strong>拒绝装载</strong>：回执写「缺失样本 N 件：&lt;名&gt;（共 N 个，仅列前 5 个）」，并给出下一步「下载采样库 / 修正 sample= 路径 / 更换
 音源」；半残音色不会挂到轨上，也不会让整个工程打不开。装载前的探测试音用的是
 440 Hz 内存正弦，只回答「这个音符会不会发声」，不代表真实音色。</p>
 <p><strong>已挂载音色的缺样本回退</strong>：音色挂到轨上之后才发现缺样本时，不会再让整份工程打不开。引擎把缺样本的区域标成「无样本」哨兵：该区域<strong>逐区域静音</strong>并计入 <code>silentRegionCount</code>，其它区域照常发声（不拿别的样本顶替、不广播到第一个样本）。装载/绑定回执逐条列出缺失样本名与可判别理由，分四类：<code>not_found</code>（文件不存在）、<code>unsupported</code>（格式不受支持——解码器认不出容器或本构建未启用该编解码器）、<code>escape</code>（路径逃逸出采样库沙箱，<code>sample=</code> 越过 instrument 根）、<code>other</code>（文件在但读取/解析失败：截断／字段非法／坏帧／I/O）。每条都带读取器原文，不退回成一句「读不到」。</p>
@@ -224,26 +224,26 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 <p>自动化泳道的标签也跟随播放头：每条泳道的&quot;当前值&quot;按引擎读数逐跳重算，定位之后跟到引擎的实际读数，而不是工程起点或上一次的陈旧值。</p>
 <p>开关位置：本版用设置项 <code>scroll_in_play</code>（<code>false</code> = 经典 Catch，缺省；<code>true</code> = Scroll in Play）选择模式，切换后写入设置文件。当前界面尚未提供可直接点的开关，也没有快捷键——手册不臆造位置，界面入口补齐后在此处更新。</p>
 <h2>轨道冻结：哪些编辑被锁住，哪些仍然可用</h2>
-<p>轨道的 <code>frozen</code> 字段是<strong>三态</strong>：缺键表示未冻结，<code>true</code> 表示已冻结，显式 <code>false</code> 与缺键同义，即未冻结。旧工程没有这个键时，载入后按<em>未冻结</em>读取（<code>TrackV3::is_frozen()</code>，project.rs:2220）。</p>
+<p>轨道的 <code>frozen</code> 字段是<strong>三态</strong>：缺键表示未冻结，<code>true</code> 表示已冻结，显式 <code>false</code> 与缺键同义，即未冻结。旧工程没有这个键时，载入后按<em>未冻结</em>读取（<code>TrackV3::is_frozen()</code>，project.rs:1682）。</p>
 <p>冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
 轨道仍然发声，但内容按已冻结处理。</p>
 <p>轨道处于冻结状态时，模型会拒绝<strong>内容改动</strong>：增删、移动音符或改力度；
 新建、移动、裁切、分割、合并或删除片段；触及该轨的路由边；以及删除轨道本身。
 混音台的<strong>静音与独奏</strong>仍然放行，冻结/解冻操作本身也放行。被拒绝时，
 错误会点名锁定原因，并提示先解冻。</p>
-<p><strong>当前界面的陷阱：</strong>GUI 还没有冻结/解冻按钮。含
-<code>frozen:true</code> 的工程可以正常打开，但无法从界面解冻。GUI 入口补齐前，
-请用 MCP 工具 <code>yeban_unfreeze_track</code> 解冻、用
-<code>yeban_freeze_track</code> 冻结；两者都会自行读取旧状态，调用不匹配时
-给出明确提示并拒绝。</p>
+<p>GUI 已有冻结/解冻入口：菜单「冻结/解冻当前轨」与走带条 FRZ 按钮
+（<code>workspace-freeze-track-button</code>），两者都对当前选中轨切换冻结状态。
+含 <code>frozen:true</code> 的工程可以正常打开，也可从界面解冻。MCP 工具
+<code>yeban_unfreeze_track</code> 与 <code>yeban_freeze_track</code> 同样可用；
+两者都会自行读取旧状态，调用不匹配时给出明确提示并拒绝。</p>
 <p><strong>烘焙失败：</strong>离线烘焙产不出来时，不会注入任何烘焙。轨道会回退到实时
 声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
 不是静默的数据丢失。</p>
 <h2>轨道分组与折叠</h2>
-<p>每条轨道都有一个显示父级（<code>folder_id</code>）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（<code>crates/yeban-model/src/project.rs:1994</code>）。</p>
-<p>显示父级存在轨道的 <code>folder_id</code> 字段里（<code>project.rs:2106</code>），<code>None</code> 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 <code>SetTrackFolder</code>（<code>crates/yeban-model/src/ops.rs:1485</code>）：它只写 <code>folder_id</code> 这一个字段，不碰任何音频语义字段（<code>ops.rs:5367</code>）。每条轨道至多一个父级，父子关系始终是一片森林。</p>
-<p>非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 <code>TrackNotFound</code>；父级就是自身时报 <code>FolderCycle</code>；沿父链上行回到自身（间接成环）时同样报 <code>FolderCycle</code>（<code>ops.rs:3208</code> 前置条件；<code>project.rs:3137</code> 悬空检查、<code>:3232</code> 判环）。</p>
-<p>当前版本还没有设置父级的界面入口：没有分组菜单、按钮或折叠箭头，MCP 工具面也没有对应的形态；入口与折叠箭头行为待 T-FIX-2005609 落地后补写。本节只写已经落地的模型行为。</p>
+<p>每条轨道都有一个显示父级（<code>folder_id</code>）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（<code>crates/yeban-model/src/project.rs:1616</code>）。</p>
+<p>显示父级存在轨道的 <code>folder_id</code> 字段里（<code>project.rs:1616</code>），<code>None</code> 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 <code>SetTrackFolder</code>（<code>crates/yeban-model/src/ops.rs:4193</code>）：它只写 <code>folder_id</code> 这一个字段，不碰任何音频语义字段（<code>ops.rs:4193</code>）。每条轨道至多一个父级，父子关系始终是一片森林。</p>
+<p>非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 <code>TrackNotFound</code>；父级就是自身时报 <code>FolderCycle</code>；沿父链上行回到自身（间接成环）时同样报 <code>FolderCycle</code>（<code>ops.rs:2195</code> 前置条件；<code>project.rs:2503-2506</code> 悬空检查、<code>:2666</code> 判环）。</p>
+<p>设置父级已有界面入口：轨道右键菜单提供分组操作（<code>folder-create</code>、<code>folder-move-in</code>、<code>folder-move-out</code>），轨道头另有折叠切换按钮（<code>track-&lt;idx&gt;-folder-toggle</code>），可折叠/展开分组。本节同时写已经落地的模型行为与界面入口。</p>
 <h2>帮助主题映射</h2>
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>三种轨道 / 轨道头</td><td><code>tracks-types-header</code></td></tr><tr><td>创建片段</td><td><code>clips-create</code></td></tr><tr><td>移动、拉伸与剪贴</td><td><code>clips-move-resize</code></td></tr><tr><td>拉伸、合并与多选编辑</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>片段参数与 Clip 激发矩阵</td><td><code>clips-launch-matrix</code></td></tr><tr><td>跨轨拖动与换轨</td><td><code>clips-cross-track</code></td></tr><tr><td>插件与 ARA：扫描、装载、绑定</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ 与采样库管理</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并会用跨轨拖动换轨（含多选整组换轨与越界回退）。</p>
