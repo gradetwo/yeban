@@ -77,13 +77,13 @@ Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fä
 
 \subsection{Spurgruppierung und Einklappen}
 
-Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs:1616}).
+Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs:1616}). „Unberührt“ beschreibt allerdings nur die Eltern-Kind-Beziehung selbst: Die \textbf{M}- und \textbf{S}-Schaltflächen auf Ordnerebene im Spurkopf sind etwas anderes — ein Klick schreibt den Zielwert auf den Ordner selbst und auf jede Nachfahrspur, im selben Undo-Batch, sodass ein leuchtendes M auf der Elternspur die ganze Gruppe stumm schaltet (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs:1374}).
 
 Die Anzeige-Elternspur steht im Feld \texttt{folder\_id} der Spur (\texttt{project.rs:1616}); \texttt{None} bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}): Sie schreibt nur das Feld \texttt{folder\_id} und berührt kein Feld mit Audiosemantik (\texttt{ops.rs:4193}). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.
 
 Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung in \texttt{ops.rs:2195}; Prüfung hängender Verweise in \texttt{project.rs:2503-2506}, Zyklusprüfung in \texttt{:2666}, Definition \texttt{folder\_cycle\_path} in \texttt{:2666}).
 
-Die aktuelle Version hat Oberflächeneinstiege zum Setzen einer Elternspur: Das Spur-Kontextmenü bietet Ordneroperationen (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), und der Spurkopf hat eine Klapp-Umschaltfläche (\texttt{track-<idx>-folder-toggle}) zum Ein- und Ausklappen eines Ordners. Dieser Abschnitt beschreibt sowohl das bereits gelandete Modellverhalten als auch die Oberflächeneinstiege.
+Die aktuelle Version hat Oberflächeneinstiege zum Setzen einer Elternspur: Das Spur-Kontextmenü bietet Ordneroperationen (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), und der Spurkopf hat eine Klapp-Umschaltfläche (\texttt{track-<idx>-folder-toggle}) zum Ein- und Ausklappen eines Ordners. Der eingeklappte Zustand steht in \texttt{folder\_collapsed} (\texttt{project.rs:1619}) und wird mit dem Projekt gespeichert; fehlt der Schlüssel, gilt der Ordner als ausgeklappt. Dieser Abschnitt beschreibt sowohl das bereits gelandete Modellverhalten als auch die Oberflächeneinstiege.
 
 \section{Clips erstellen, verschieben, kopieren und teilen}
 
@@ -603,11 +603,11 @@ Solange eine Spur eingefroren ist, lehnt das Modell \textbf{Inhaltsänderungen} 
 Noten hinzufügen, löschen, verschieben oder in der Velocity ändern; Clips
 anlegen, verschieben, kürzen, teilen, zusammenführen oder löschen; Routing-Kanten,
 die die Spur berühren; und das Löschen der Spur. Zulässig bleiben die
-Mixer-Schalter \textbf{Mute und Solo} sowie das Einfrieren/Auftauen selbst.
+Mixer-Schalter \textbf{Mute und Solo} sowie das Einfrieren/Auftauen selbst. Andersherum gelesen wird es klarer: Das Einfrieren sperrt Inhaltsänderungen sowie die Automationsziele Geräteparameter, Makro und MIDI CC; Lautstärke, Pan, Send-Gain, Mute und Solo der Spur bleiben einstellbar (\texttt{crates/yeban-model/src/ops.rs:2689-2697}) — deshalb ist der Fader einer eingefrorenen Spur im Mixer nicht ausgegraut.
 Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.
 
 \textbf{Einfrieren in der Oberfläche:} Die GUI hat einen Ein-/Auftauen-Einstieg: die
-Schaltfläche „FRZ“ in der Transportleiste (sowie der Menüeintrag „冻结/解冻当前轨“ im
+Schaltfläche „FRZ“ in der Transportleiste (sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ im
 Datei-Menü). Ein Projekt mit \texttt{frozen:true} lässt sich normal öffnen und in der
 Oberfläche auftauen. Als paralleler Weg bleiben die MCP-Werkzeuge
 \texttt{yeban\_unfreeze\_track} (auftauen) und \texttt{yeban\_freeze\_track} (einfrieren);
