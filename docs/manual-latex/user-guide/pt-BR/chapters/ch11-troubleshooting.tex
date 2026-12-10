@@ -28,11 +28,11 @@ Siga estes passos em ordem, mudando apenas uma coisa por passo e ouvindo após c
   \item \textbf{Fader e pan}: o fader da faixa ou o master fader estão todo para baixo? Mixagem $\to$ Redefinir o fader master para 0 dB restaura o master em um passo.
   \item \textbf{Cadeia de dispositivos}: o instrumento carregou? Algum efeito está com bypass? Dispositivos com bypass não são o mesmo que dispositivos excluídos.
   \item \textbf{Clip e fades}: há de fato um clip sob o playhead? Ele foi cortado até o silêncio, ou seus fade-in/fade-out estão engolindo tudo?
-  \item \textbf{Os materiais estão presentes?}: um sample ausente significa duas coisas diferentes: um sample externo SFZ ausente é registrado como diagnóstico MissingSamples, a região afetada fica em silêncio e é contada enquanto o resto soa normalmente, e salvar não é afetado; um asset de áudio embutido ausente faz salvar falhar de forma ruidosa (SaveError::MissingAsset), sem escrever um único byte. Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo não tem diretório de projeto algum, então caminhos SFZ relativos são resolvidos contra a raiz da biblioteca de samples, depois a raiz do repositório e por fim o diretório de trabalho — samples guardados apenas ao lado do arquivo do projeto só são encontrados depois de salvar o projeto.
+  \item \textbf{Os materiais estão presentes?}: um sample ausente significa duas coisas diferentes: um sample externo SFZ ausente é registrado como diagnóstico MissingSamples, a região afetada fica em silêncio e é contada enquanto o resto soa normalmente, e salvar não é afetado; um asset de áudio embutido ausente faz salvar falhar de forma ruidosa (SaveError::MissingAsset), sem escrever um único byte. Verifique o pool de assets quanto ao áudio que ele usa; caminhos SFZ relativos dependem do diretório do projeto — um projeto aberto a partir de arquivo usa o diretório real, enquanto um projeto novo não salvo não tem diretório de projeto algum, então caminhos SFZ relativos são resolvidos contra o diretório do arquivo SFZ, dentro de uma única raiz de sandbox, e tudo que ficar fora dessa raiz é rejeitado como SampleEscape — não há retorno à raiz do repositório nem ao diretório de trabalho, e samples guardados apenas ao lado do arquivo do projeto só são encontrados depois de salvar o projeto.
   \item \textbf{Sala de Controle}: o medidor do master bus mostra nível? Nível presente, mas nada ouvido aponta para o dispositivo de saída; nenhum nível aponta para o lado do projeto.
 \end{enumerate}
 
-\textbf{Exportação silenciosa / exportação com falha}: se a reprodução soa bem, mas o arquivo exportado está silencioso ou a exportação falha, verifique em ordem: alguma faixa (ou o barramento mestre) está em solo ou em mudo, cortando o som? O estado de audição da exportação de stems está normal? O caminho de saída existe e o formato está correto? Não confunda isto com o pacote de diagnóstico: o pacote é um arquivo de diagnóstico para pedir ajuda (veja a seção «Um projeto não abre»); aqui se trata do áudio exportado em si.
+\textbf{Exportação silenciosa / exportação com falha}: se a reprodução soa bem, mas o arquivo exportado está silencioso ou a exportação falha, verifique em ordem: o mudo e o solo no nível da faixa afetam a exportação de mixagem, mas um barramento mestre em mudo é contornado na exportação e um solo no barramento mestre nunca controla nada, então não procure o problema no barramento mestre; a exportação de stems limpa o mudo, o solo e o solo_safe de todas as faixas e ignora completamente o estado de audição, então não há estado de audição a verificar; se o caminho de saída existe e o formato está correto. Não confunda isto com o pacote de diagnóstico: o pacote é um arquivo de diagnóstico para pedir ajuda (veja a seção «Um projeto não abre»); aqui se trata do áudio exportado em si.
 
 \screenshot{ch11-silence-checklist}{A lista de verificação de silêncio conforme apresentada no painel de ajuda}
 
@@ -80,20 +80,18 @@ Escolher uma taxa muda apenas a taxa pedida **do lado do dispositivo**, nunca
 \texttt{audio\_config.sample\_rate} do projeto; se o dispositivo não entregar a taxa
 escolhida, o app cai na taxa preferida dele e passa a conversão em tempo real, em vez de se
 recusar a abrir o dispositivo. A linha de leitura diz «~Projeto X $\cdot$ Dispositivo Y~», e
-quando diferem aparece abaixo «~Taxas incompatíveis: projeto X Hz, dispositivo Y Hz conversão
-em tempo real~». Sem dispositivo de saída, o seletor não aparece e o painel diz «~Sem dispositivo de saída: não é possível trocar a taxa de amostragem~» ; com dispositivo, mas menos de duas taxas padrão informadas, o seletor não aparece e o painel diz «~Este dispositivo não permite trocar a taxa de amostragem~».
+quando diferem aparece abaixo «~Taxa de amostragem diferente: projeto X Hz, dispositivo Y Hz; conversão em tempo real~». Sem dispositivo de saída, o seletor não aparece e o painel diz «~Sem dispositivo de saída; não é possível trocar a taxa de amostragem~» ; com dispositivo, mas menos de duas taxas padrão informadas, o seletor não aparece e o painel diz «~Este dispositivo não suporta troca da taxa de amostragem~».
 
 Ao escolher outra saída e a nova não abrir, o app reverte três lugares juntos — o item do
 dispositivo no arquivo de configurações, o valor vivo da saída em execução e o índice
-selecionado no painel — e avisa «~Falha ao trocar o dispositivo de saída: ...; revertido para
-o dispositivo anterior~». Uma troca falha nunca deixa o estado pela metade em que as
+selecionado no painel — e avisa «~Falha ao trocar o dispositivo de saída: ...~» (a reversão para o dispositivo anterior é anunciada junto). Uma troca falha nunca deixa o estado pela metade em que as
 configurações dizem A e o áudio de fato sai em B.
 
-Trocar o tamanho do buffer também reverte: se o novo nível não abrir, o app reverte três lugares juntos — o item do tamanho do buffer no arquivo de configurações, o índice selecionado no painel e a leitura do buffer na barra de transporte — e avisa «Falha ao trocar o tamanho do buffer: …; revertido para o tamanho de buffer anterior». Uma troca falha nunca deixa um nível que nunca chegou a valer como padrão ruim na próxima inicialização. Se der certo, avisa «Tamanho do buffer alterado para N quadros (aplicado e salvo)».
+Trocar o tamanho do buffer também reverte: se o novo nível não abrir, o app reverte três lugares juntos — o item do tamanho do buffer no arquivo de configurações, o índice selecionado no painel e a leitura do buffer na barra de transporte — e avisa «Falha ao trocar o tamanho do buffer: …; revertido para o tamanho de buffer anterior». Uma troca falha nunca deixa um nível que nunca chegou a valer como padrão ruim na próxima inicialização. Se der certo, avisa «Tamanho do buffer alterado para N quadros (aplicado e salvo)». Nota: os dois avisos citados neste parágrafo são mostrados atualmente em chinês, independentemente do idioma da interface; o português aqui traduz o seu conteúdo..
 
 \subsection{Sem dispositivo de saída disponível}
 
-Quando o app não encontra nenhum dispositivo de saída de áudio utilizável (por exemplo porque está ocupado por outro programa, desconectado ou seu driver não está pronto), a reprodução fica em silêncio e o app avisa «Sem dispositivo de saída de áudio disponível (possivelmente ocupado por outro programa) — a reprodução ficará em silêncio; editar, renderizar e exportar não são afetados». Isso é uma degradação do ambiente, não um projeto danificado: editar, renderizar e exportar continuam funcionando. Verifique primeiro se o dispositivo está conectado e se nenhum outro programa o ocupa; depois escolha outro dispositivo em Configurações $\to$ Áudio ou use Refresh para enumerar novamente.
+Quando o app não encontra nenhum dispositivo de saída de áudio utilizável (por exemplo porque está ocupado por outro programa, desconectado ou seu driver não está pronto), a reprodução fica em silêncio e o app avisa «Sem dispositivo de saída de áudio disponível (possivelmente ocupado por outro programa) — a reprodução ficará em silêncio; editar, renderizar e exportar não são afetados». Isso é uma degradação do ambiente, não um projeto danificado: editar, renderizar e exportar continuam funcionando. Verifique primeiro se o dispositivo está conectado e se nenhum outro programa o ocupa; depois escolha outro dispositivo em Configurações $\to$ Áudio ou use Refresh para enumerar novamente. Nota: as mensagens citadas nesta subseção são mostradas atualmente em chinês, independentemente do idioma da interface; o português aqui traduz o seu conteúdo.
 
 Se você designou um dispositivo de saída pelo nome nas configurações e ele não está presente agora, o app nunca recai silenciosamente no dispositivo padrão; ele nomeia o dispositivo: «O dispositivo de saída designado «nome» não está presente — a reprodução ficará em silêncio; dispositivos de saída disponíveis: …; escolha outro em Configurações $\to$ Áudio; editar, renderizar e exportar não são afetados». Escolha então um dispositivo presente.
 
@@ -101,7 +99,7 @@ Se você designou um dispositivo de saída pelo nome nas configurações e ele n
 
 Se a enumeração dos dispositivos de saída (ou de entrada) falhar, a linha de status indica — «Falha na enumeração dos dispositivos de saída: …» (igual no lado de entrada) — e nunca deixa só uma linha «Padrão do sistema». Use primeiro Refresh para enumerar novamente; se continuar falhando, verifique o driver e as configurações de áudio do sistema.
 
-Se a configuração padrão de um dispositivo não puder ser lida, o dispositivo não some da lista; ele fica listado como degradado: «Dispositivo degradado: … configuração padrão ilegível (motivo), listado por faixa admitida / nome (veja a saída de depuração para mais detalhes)». Um dispositivo degradado ainda pode ser aberto dentro de sua faixa admitida; o motivo exato está na saída de depuração.
+Se a configuração padrão de um dispositivo não puder ser lida, o dispositivo não some da lista; ele fica listado como degradado: «Dispositivo degradado: … configuração padrão ilegível (motivo), listado por faixa admitida / nome (veja a saída de depuração para mais detalhes)». Um dispositivo degradado ainda pode ser aberto dentro de sua faixa admitida; o motivo exato está na saída de depuração. Nota: as mensagens citadas nesta subseção são mostradas atualmente em chinês, independentemente do idioma da interface; o português aqui traduz o seu conteúdo.
 
 \subsection{Erros de dispositivo: os doze casos}
 
@@ -142,6 +140,7 @@ chave de tempo de execução — não mude o endereço de vinculação.
 
 \begin{enumerate}
   \item \textbf{Primeiro, o que é um backup}: o Yeban não cria um arquivo \texttt{.bak}. A única cópia automática de resgate é o rascunho \texttt{<name>.yeban.autosave} na mesma pasta do projeto (mesmo nome-base, última extensão substituída por \texttt{yeban.autosave}; um único arquivo, sobrescrito a cada 60 segundos por padrão, não é histórico de versões); uma instalação antiga também pode deixar um sidecar \texttt{<name>.yeban.recover} somente leitura. Um backup de verdade é feito por você: copie o \texttt{.yeban} para outra pasta ou disco, use ``Salvar como'' para gravar uma cópia separada, ou conte com um snapshot do sistema. Para restaurar, use ``Arquivo $\to$ Abrir / Restaurar projeto...'' e escolha essa cópia; abri-la apenas troca de sessão e não se funde ao projeto atual — salve com outro nome se quiser manter os dois.
+  \item \textbf{Recuperação após uma falha ou fechamento forçado}: após uma falha ou fechamento forçado, abra o rascunho \texttt{<name>.yeban.autosave} no painel de recuperação ao iniciar, ou escolha-o em «Arquivo $\to$ Abrir / Restaurar projeto...». Há apenas um rascunho, sobrescrito a cada 60 segundos por padrão; as alterações do intervalo mais recente podem se perder. Um sidecar \texttt{<name>.yeban.recover} deixado por uma versão antiga é somente leitura; a varredura de inicialização também o lista no painel de recuperação, e seu gravador foi aposentado.
   \item \textbf{Ler a mensagem de ``não abre''}: em caso de falha, o app mantém o projeto atual intacto e mostra uma linha equivalente a ``Falha ao abrir \texttt{<path>} (projeto atual intacto): \texttt{<motivo>}''. O motivo distingue: arquivo ilegível; arquivo acima do limite \texttt{.yeban}; assets ausentes (primeiro hash, quantidade, referências); falha de validação de referência de preset; contêiner ZIP rejeitado (truncamento, CRC, compressão não suportada, ZIP64, bomba, travessia de caminho, entrada ausente, \texttt{project.json} inválido); não é um contêiner \texttt{.yeban}; projeto escrito por versão mais nova (mostra versão exigida/suportada, pede atualização, não reescreve). Os avisos de versão mais nova seguem a língua da interface; os demais motivos estão em sua maioria no chinês original, e os detalhes de rejeição do contêiner estão no inglês original; copie a linha inteira e anexe o pacote de diagnóstico. Para falha de leitura, verifique caminho e permissões; para assets ausentes, restaure o pool; para preset ausente, restaure a biblioteca; em contêiner rejeitado ou arquivo que não é contêiner, não sobrescreva o original — tente um backup e anexe o diagnóstico; para versão mais nova, atualize.
   \item \textbf{Use a entrada certa}: Arquivo $\to$ Abrir / Restaurar projeto... ou \texttt{yeban-app --open <path>}; a categoria Projetos recentes na navegação esquerda do seletor inicial (uma categoria, não uma aba) também devolve você ao trabalho anterior.
   \item \textbf{Os assets estão ao lado dele?}: o projeto referencia materiais do pool de assets por hash de conteúdo. Se você copiou apenas o arquivo \texttt{.yeban} e perdeu os materiais referenciados, o projeto não abre: a interface informa o primeiro asset ausente (primeiro hash, quantidade, referências) e a abertura falha (MissingAsset) — restaure primeiro o pool de assets e reabra o projeto.
@@ -153,8 +152,8 @@ chave de tempo de execução — não mude o endereço de vinculação.
 
 \subsection{Conheça o limiar}
 
-O alvo de teste do aplicativo é pesado: medido em uma máquina de 4 GB, o \texttt{cargo test -p yeban-app}
-é encerrado pelo kernel (SIGKILL do rustc) sem produzir resultados; mover
+O alvo de teste do aplicativo é pesado: medido em uma máquina de 8 GB, o \texttt{cargo test -p yeban-app}
+fica sem memória (OOM, ver T-FIX-940) sem produzir resultados; mover
 o mesmo tipo de asserções para um crate mais leve (\texttt{yeban-model}) compilou e executou. O limiar prático para verificação no lado do aplicativo é de
 pelo menos 8 GB; abaixo disso, o trabalho no lado do aplicativo só pode ser de alterações
 estáticas — não afirme que os testes foram executados. Os tempos de relógio e o pico de memória variam com a máquina
@@ -184,11 +183,11 @@ O watchdog do endpoint consulta a 1 Hz: quando a saída padrão do sistema muda,
 
 \begin{table}[htbp]
 \centering
-\caption{Seções deste capítulo $\to$ tópicos de ajuda (no aplicativo)}
+\caption{Seções deste capítulo $\to$ âncoras de ajuda externas}
 \label{tab:ch11-help}
 \begin{tabular}{ll}
 \hline
-Seção & Tópico de ajuda \\
+Seção & Âncora de ajuda externa \\
 \hline
 Sem som & \texttt{troubleshoot-silence} \\
 Dispositivos e drivers & \texttt{troubleshoot-devices} \\
