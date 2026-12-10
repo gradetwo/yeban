@@ -1983,8 +1983,8 @@ export component TransportHeaderBar inherits Rectangle {
                             width: parent.width;
                             height: parent.height;
                             content-width: self.width;
-                            content-height: 760px;
-                        VerticalLayout {
+                            content-height: max(parent.height, menu_column.preferred-height);
+                        menu_column := VerticalLayout {
                             width: parent.width;
                             padding: 4px;
                             spacing: 0px;
@@ -2009,6 +2009,9 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                 }
                             }
+                            OverflowActionRow { row-id: "transport-overflow-export-wav-row"; label: @tr("导出音频 (WAV)..."); activated => { overflow-popup.close(); root.open-export-wav(); } }
+                            OverflowActionRow { row-id: "transport-overflow-export-midi-row"; label: @tr("导出 MIDI 文件..."); activated => { overflow-popup.close(); root.export-midi(); } }
+                            OverflowActionRow { row-id: "transport-overflow-export-stems-row"; label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); activated => { overflow-popup.close(); if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
                             OverflowActionRow { row-id: "transport-overflow-count-in-row"; label: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars); activated => { root.cycle-count-in(); } }
                             OverflowActionRow { row-id: "transport-overflow-input-monitor-row"; label: @tr("监听"); activated => { root.toggle-input-monitor(); } }
                             OverflowActionRow { row-id: "transport-overflow-punch-in-row"; label: "IN"; activated => { root.set-punch-in(); } }
