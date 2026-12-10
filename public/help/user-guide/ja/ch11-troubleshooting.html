@@ -89,7 +89,7 @@
 <code>&amp;#36;HOME</code> のパスは書き出し前に文字通りの <code>&amp;#36;HOME</code> に置き換えられる。</p>
 <h2>パフォーマンスとメモリ閾値</h2>
 <h3>閾値を知る</h3>
-<p>アプリ側のテストターゲットは重い：8 GB のマシンで <code>yeban-app</code> のビルドとテストがメモリ不足になった記録がある（<code>docs/ledger/T-FIX-940-piano-roll-ui-sim.md</code>）。アプリ側検証の実用的な閾値は最低 8 GB であり、それを下回る環境ではアプリ側は静的変更にとどめ、テストを実行したと主張してはならない。実行時間とピークメモリはマシンとツールチェーンの版によって変わるため、本章では他の数値を固定しない。</p>
+<p>アプリ側のテストターゲットは重い：8 GB のマシンで <code>cargo test -p yeban-app</code> がメモリ不足（OOM）になった記録がある（<code>docs/ledger/T-FIX-940-piano-roll-ui-sim.md</code>）。アプリ側検証の実用的な閾値は最低 8 GB であり、それを下回る環境ではアプリ側は静的変更にとどめ、テストを実行したと主張してはならない。実行時間とピークメモリはマシンとツールチェーンの版によって変わるため、本章では他の数値を固定しない。</p>
 <h3>リソースが厳しいときの最小検証セット</h3>
 <p>メモリが不足している場合は、確実に完走できる最小セットを使う。<code>cargo fmt --check</code>、<code>cargo check --all-targets</code>、および対象クレートの clippy を実行する。実行できなかった項目は理由を添えて正直に <code>not_run</code> と記録し、より大容量のマシン上の CI に再実行を委ねる。ビルドには <code>cargo build --profile release-small -p yeban-app</code> を使い、ヘッドレス環境では <code>--headless</code> を追加する。</p>
 <h3>最終判定は CI のみが有効</h3>
