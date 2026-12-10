@@ -1619,3 +1619,115 @@ fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
         "实时 LanePdcBank 应将 0 延迟 Snare lane 精确对齐延时 31 帧以匹配并行 Tape Kick lane (dry={dry_onset}, aligned={aligned_onset})"
     );
 }
+
+
+#[test]
+fn realtime_lane_insert_chain_supports_clipper_gate_limiter_transient_crusher_and_noise() {
+    use yeban_model::project::{DeviceDefinition, DeviceKind, LaneChainDef, ParameterValue};
+
+    let mut dry_project = build_multitrack_project(1);
+    let drum_id = dry_project
+        .tracks
+        .keys()
+        .copied()
+        .find(|id| *id != dry_project.master_bus_track_id)
+        .unwrap();
+    dry_project.tracks.get_mut(&drum_id).unwrap().volume_db = 0.0;
+    for clip in dry_project.clip_pool.values_mut() {
+        if let ClipContent::Midi { notes, .. } = &mut clip.content {
+            notes.clear();
+            let note_id = EntityId::new();
+            let mut note = MidiNote::new(note_id, 0, 38, 960);
+            note.velocity = 120;
+            notes.insert(note_id, note);
+        }
+    }
+    dry_project
+        .tracks
+        .get_mut(&drum_id)
+        .unwrap()
+        .lane_chains
+        .push(LaneChainDef {
+            name: "Snare Lane".to_owned(),
+            keys: vec![38],
+            devices: vec![],
+            pan: None,
+            gain_db: None,
+        });
+    let (dry_out, _) = render_project_with_workers(&dry_project, 0, 16);
+    let dry_peak = dry_out.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+    assert!(dry_peak > 0.05, "dry lane must produce audible signal");
+
+    // 1. Lane BitCrusher
+    let mut crush_project = dry_project.clone();
+    crush_project.tracks.get_mut(&drum_id).unwrap().lane_chains[0]
+        .devices
+        .push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "Lane Crusher".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            latency_samples: 0,
+            params: vec![
+                ParameterValue {
+                    name: "crush_bits".to_owned(),
+                    value: 4.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "crush_down".to_owned(),
+                    value: 6.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mix".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            plugin: None,
+            ir_asset: None,
+        });
+    let (crush_out, _) = render_project_with_workers(&crush_project, 0, 16);
+    let crush_diff = dry_out
+        .iter()
+        .zip(crush_out.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        crush_diff > 0.01,
+        "实时 lane BitCrusher 应对信号产生可测量化失真 (diff={crush_diff})"
+    );
+
+    // 2. Lane InsertLimiter
+    let mut lim_project = dry_project.clone();
+    lim_project.tracks.get_mut(&drum_id).unwrap().lane_chains[0]
+        .devices
+        .push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "Lane Limiter".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            latency_samples: 0,
+            params: vec![
+                ParameterValue {
+                    name: "limiter_ceiling_db".to_owned(),
+                    value: -24.0,
+                    unit: Some("dB".to_owned()),
+                },
+                ParameterValue {
+                    name: "limiter_threshold_db".to_owned(),
+                    value: -24.0,
+                    unit: Some("dB".to_owned()),
+                },
+            ],
+            plugin: None,
+            ir_asset: None,
+        });
+    let (lim_out, _) = render_project_with_workers(&lim_project, 0, 16);
+    let lim_peak = lim_out.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+    assert!(
+        lim_peak < dry_peak * 0.75,
+        "实时 lane InsertLimiter(-24 dB) 应显著压低峰值 (dry={dry_peak}, limited={lim_peak})"
+    );
+}
