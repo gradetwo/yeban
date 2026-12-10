@@ -31,7 +31,7 @@ possível ler a curva diretamente em relação às posições dos clips.
 \subsection{Desenhar e editar a curva}
 
 A curva de uma pista é feita de vértices em ordem cronológica. Vértices vizinhos se unem por um segmento de curva cuja forma é uma de quatro --- Linear (reta), Exponencial, Logarítmica ou Curva em S (entrada e saída suaves); um vértice novo começa como Linear. Adicionar um dá ao parâmetro um valor em um ponto no tempo. Arraste um vértice para mudar seu tempo
-ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto; na exportação, valem apenas para alvos com pouso de exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «não aplicada (só exportação)» e não comanda o parâmetro durante a reprodução. As pistas de automação com alvo Macro ou MIDI CC são marcadas «não aplicadas (só exportação)» durante a reprodução em tempo real quando a leitura está ligada: afetam apenas a exportação e nunca comandam um parâmetro em tempo real; com a leitura desligada mostram em seu lugar o emblema «Leitura deslig.» e não são marcadas «não aplicadas».
+ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto; na exportação, valem apenas para alvos com pouso de exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «não aplicada (só exportação)» e não comanda o parâmetro durante a reprodução. As pistas de MIDI CC, volume e panorama contam como aplicadas durante a reprodução e não recebem a marca de não aplicado; se uma pista Macro conta como não aplicada depende da condição de cascata da seção do painel de macros; com a leitura desativada aparece o aviso de leitura desligada, não a marca de não aplicado.
 
 Durante a reprodução, o rótulo do valor atual da pista acompanha o cabeçote de reprodução e é atualizado tick a tick: a leitura é o valor de automação no tick do cabeçote.
 
@@ -86,13 +86,13 @@ Modo & Depois que você solta \\
 \hline
 Desativado & Nada é escrito \\
 Escrita & Sem comportamento real (tratado como Toque) \\
-Toque & Para imediatamente \\
+Toque & Escreve um ponto ao soltar \\
 Retenção & Sem comportamento real (tratado como Toque) \\
 \hline
 \end{tabular}
 \end{table}
 
-Uma exceção a Desativado: mover o fader de volume de uma faixa continua deslocando toda a curva de volume com leitura ativada na mesma quantidade --- todos os seus vértices se movem conforme a variação do fader em dB, no mesmo passo de desfazer que o movimento do fader --- para que a curva mantenha sua forma e o som não salte. Isso não é uma gravação; o fader e a curva se mantêm sincronizados.
+Uma exceção a Desativado: mover o fader de volume de uma faixa continua deslocando toda a curva de volume com leitura ativada na mesma quantidade --- todos os seus vértices se movem conforme a variação do fader em dB, no mesmo passo de desfazer que o movimento do fader --- para que a curva mantenha sua forma e o som não salte. Isso não é uma gravação; o fader e a curva se mantêm sincronizados. Cada vértice é limitado vértice a vértice à faixa nominal de ganho ao deslocar a curva (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB a \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): um vértice já no limite não se move o deslocamento inteiro do fader.
 
 \section{Vinculação de parâmetros e LFO}
 
@@ -103,10 +103,22 @@ Uma pista de automação se vincula a um parâmetro específico em uma faixa esp
 Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; uma vez que exista uma pista para um parâmetro de dispositivo, os gestos de pista na interface podem editar seus pontos — apenas o primeiro ponto de um parâmetro de dispositivo que não seja do EQ precisa ser escrito via MCP.
 A exportação também não é incondicional: só se aplica quando o alvo tem um pouso de exportação; arestas de envio sidechain ou inexistentes e nomes de parâmetro desconhecidos não têm pouso e também não se aplicam na exportação.
 
+\subsection{O painel de macros e as cascatas de mapeamento}
+
+Uma macro é um botão em uma faixa: tem nome e posição de 0 a 1; girá-la empurra vários parâmetros de destino ao mesmo tempo conforme seus mapeamentos. No rack de dispositivos, «Macro (N)» abre o painel; cada linha mostra nome, posição atual e um resumo dos destinos, e uma macro sem mapeamentos mostra «Sem mapeamento».
+
+O painel faz só duas coisas: empurrar o valor da macro e mudar seus mapeamentos. Empurrar é arrastar o controle; a cascata segue os mapeamentos. Mudar mapeamentos são três gestos — novo, reatribuir, excluir —, todos enviados via \texttt{Op::SetMacroMappings} de uma vez como tabela inteira; o envio confere a tabela antiga e recusa se ela divergir do projeto. Cada gesto envia exatamente uma vez e o desfazer restaura por gesto.
+
+O painel não cria nem exclui macros: o conjunto de operações não tem comandos para isso. As macros vêm com a predefinição de faixa e entram na faixa ao aplicá-la; se a faixa não tem macros, o painel mostra apenas «Esta faixa não tem macros» e não há mapeamentos a editar.
+
+Um mapeamento tem destino e profundidade, com a profundidade na unidade do próprio destino. Com a macro em 1.0 o destino desloca uma profundidade — profundidade 6.0 num destino de ganho dá $+6$\,dB; em 0 não há deslocamento.
+
+O limite em tempo real é em camadas: as pistas de volume, panorama e MIDI CC contam como aplicadas durante a reprodução; se uma pista Macro conta como não aplicada é a cascata que decide (pontos presentes, macro existente e ao menos um mapeamento com profundidade diferente de 0 apontando para um destino aplicado; macro para macro nunca). O cabeçalho do painel ainda mostra «Somente exportação: a macro ainda não é aplicada durante a reprodução ao vivo»: não estar marcado como não aplicado não significa que o valor da macro mova o som ao vivo — a cascata é avaliada na exportação e no render MCP.
+
 \subsection{O limite real do LFO}
 
 O núcleo DSP do Yeban implementa um \textbf{LFO global} (oscilador de baixa frequência): um
-só compartilhado por todas as vozes, com formas de onda selecionáveis; sua fase avança um passo por quadro sonoro, Pitch e Cutoff são aplicados em uma grade de 64 amostras e Amplitude por amostra; e ele \textbf{já está conectado às entradas de modulação do sintetizador}, através de quatro valores: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidade, 5,0\,Hz por padrão), \texttt{lfo\_depth} (profundidade, 0,0 por padrão, isto é, desligado) e \texttt{lfo\_target} (alvo). Há três alvos: \texttt{Pitch} (vibrato, profundidade em cents, 0--1200), \texttt{Amplitude} (tremolo, profundidade como fração de ganho linear, geralmente 0--1) e \texttt{Cutoff} (varredura de filtro, profundidade em oitavas, geralmente 0--4); o LFO fica ativo enquanto a profundidade for maior que 0. Não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essas chaves — ajuste-as nas chaves de timbre do dispositivo no JSON do projeto ou em um preset que as contenha (ver \texttt{crates/yeban-engine/src/synth.rs:447-450}).
+só compartilhado por todas as vozes, com formas de onda selecionáveis; sua fase avança um passo por quadro sonoro, Pitch e Cutoff são aplicados em uma grade de 64 amostras e Amplitude por amostra; e ele \textbf{já está conectado às entradas de modulação do sintetizador}, através de quatro valores: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidade, 5,0\,Hz por padrão), \texttt{lfo\_depth} (profundidade, 0,0 por padrão, isto é, desligado) e \texttt{lfo\_target} (alvo). Há três alvos: \texttt{Pitch} (vibrato, profundidade em cents, 0--1200), \texttt{Amplitude} (tremolo, profundidade como fração de ganho linear, geralmente 0--1) e \texttt{Cutoff} (varredura de filtro, profundidade em oitavas, geralmente 0--4); o LFO fica ativo enquanto a profundidade for maior que 0. Não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essas chaves — ajuste-as nas chaves de timbre do dispositivo no JSON do projeto ou em um preset que as contenha (ver \texttt{crates/yeban-engine/src/synth.rs:465}).
 
 \begin{figure}[htbp]
 \centering

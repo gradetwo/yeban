@@ -34,7 +34,7 @@ curva directamente contra las posiciones de los clips.
 
 La curva de un carril está hecha de vértices en orden cronológico. Los vértices vecinos se unen con un segmento de curva cuya forma es una de cuatro --- Lineal (recta), Exponencial, Logarítmica o Curva en S (entrada y salida suaves); un vértice nuevo empieza como Lineal. Añadir uno da al parámetro un valor en un momento dado. Arrastra un vértice para
 cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través
-del hueco. Las curvas se guardan con el proyecto ; en la exportación solo surten efecto los objetivos con aterrizaje de exportación. Durante la reproducción, solo un carril aplicado (lectura activada y objetivo conectado al motor en tiempo real) mueve su parámetro según la curva; un carril no aplicado se marca como «no aplicado (solo exportación)» y no mueve el parámetro durante la reproducción. Los carriles de automatización con objetivo Macro o MIDI CC se marcan «no aplicados (solo exportación)» durante la reproducción en tiempo real cuando la lectura está activada: solo afectan a la exportación y nunca mueven un parámetro en tiempo real; con la lectura desactivada muestran en su lugar la insignia «Lectura apag.» y no se marcan «no aplicados».
+del hueco. Las curvas se guardan con el proyecto ; en la exportación solo surten efecto los objetivos con aterrizaje de exportación. Durante la reproducción, solo un carril aplicado (lectura activada y objetivo conectado al motor en tiempo real) mueve su parámetro según la curva; un carril no aplicado se marca como «no aplicado (solo exportación)» y no mueve el parámetro durante la reproducción. Los carriles de MIDI CC, volumen y panorama cuentan como aplicados durante la reproducción y no se marcan como no aplicados; que un carril Macro cuente como no aplicado depende de la condición de cascada del apartado del panel de macros; con la lectura desactivada se muestra el aviso de lectura apagada y no la marca de no aplicado.
 
 Durante la reproducción, la etiqueta del valor actual del carril sigue al cabezal de reproducción y se actualiza tick a tick: la lectura es el valor de automatización en el tick del cabezal.
 
@@ -75,7 +75,7 @@ evita grabar curvas que no querías:
 \begin{description}
   \item[Desactivado] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
   \item[Escritura] El modelo define este modo, pero la interfaz solo alterna entre Desactivado y Toque; un modo Escritura leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque. Escritura y Retención comparten el mismo estado — ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos — pero son modos distintos.
-  \item[Toque] Escribe solo mientras tocas físicamente el parámetro; al soltarlo se detiene de inmediato. Bueno para un único retoque correctivo.
+  \item[Toque] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Desactivado y reproducción en curso. Bueno para un único retoque correctivo.
   \item[Retención] Mismo estado que Escritura, no el mismo comportamiento: el modelo define este modo, pero la interfaz no lo ofrece; un modo Retención leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque. (En el modelo, ambos difieren: Escritura escribe cada vez que el parámetro cambia durante la reproducción, mientras que Retención sigue escribiendo hasta que se detiene explícitamente.)
 \end{description}
 
@@ -89,13 +89,13 @@ Modo & Después de soltar \\
 \hline
 Desactivado & No escribe \\
 Escritura & Sin comportamiento real (se trata como Toque) \\
-Toque & Se detiene de inmediato \\
+Toque & Escribe un punto al soltar \\
 Retención & Sin comportamiento real (se trata como Toque) \\
 \hline
 \end{tabular}
 \end{table}
 
-Una excepción a Desactivado: mover el fader de volumen de una pista sigue desplazando toda la curva de volumen con lectura activada en la misma cantidad --- todos sus vértices se mueven según la variación del fader en dB, en el mismo paso de deshacer que el movimiento del fader --- para que la curva mantenga su forma y el sonido no salte. Esto no es una grabación; el fader y la curva se mantienen sincronizados.
+Una excepción a Desactivado: mover el fader de volumen de una pista sigue desplazando toda la curva de volumen con lectura activada en la misma cantidad --- todos sus vértices se mueven según la variación del fader en dB, en el mismo paso de deshacer que el movimiento del fader --- para que la curva mantenga su forma y el sonido no salte. Esto no es una grabación; el fader y la curva se mantienen sincronizados. Cada vértice se recorta vértice a vértice al rango nominal de ganancia al desplazar la curva (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB a \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): un vértice ya en el borde no se mueve el desplazamiento completo del fader.
 
 \section{Vinculación de parámetros y LFO}
 
@@ -106,10 +106,22 @@ Un carril de automatización se vincula a un parámetro concreto en una pista co
 Alcance de los parámetros de dispositivo: aquí solo se incluyen dispositivos integrados (channel strip, EQ, compresor, reverb, etc.); los parámetros de plugins externos VST3/CLAP no tienen dirección de automatización en el modelo y nunca pueden ser objetivos. Solo la ganancia de estante bajo del EQ tiene gesto de grabación; una vez que existe un carril para un parámetro de dispositivo, los gestos de carril en la interfaz pueden editar sus puntos — solo el primer punto de un parámetro de dispositivo que no sea del EQ debe escribirse por MCP.
 La exportación tampoco es incondicional: solo se aplica si el objetivo tiene un aterrizaje de exportación; las aristas de envío sidechain o inexistentes y los nombres de parámetro desconocidos no tienen aterrizaje y tampoco se aplican al exportar.
 
+\subsection{El panel de macros y las cascadas de mapeo}
+
+Una macro es un mando de una pista: tiene un nombre y una posición de 0 a 1; al girarlo empuja varios parámetros destino a la vez según sus mapeos. En el rack de dispositivos, «Macro (N)» abre el panel; cada fila muestra nombre, posición y un resumen de los destinos, y una macro sin mapeos muestra «Sin mapeo».
+
+El panel hace solo dos cosas: empujar el valor de la macro y cambiar sus mapeos. Empujar es arrastrar el control; la cascada sigue después los mapeos. Cambiar mapeos son tres gestos —nuevo, reasignar, borrar—, todos enviados mediante \texttt{Op::SetMacroMappings} de una vez como tabla completa; el envío valida la tabla anterior y lo rechaza si difiere del proyecto. Cada gesto envía exactamente una vez y deshacer lo restaura por gesto.
+
+El panel no crea ni borra macros: el conjunto de operaciones no tiene comandos para crearlas o borrarlas. Las macros vienen con la preconfiguración de pista y se aplican al usarla; si una pista no tiene macros, el panel solo muestra «Esta pista no tiene macros» y no hay mapeos que editar.
+
+Un mapeo consta de destino y profundidad, con la profundidad en la unidad del propio destino. Con la macro en 1.0 el destino se desplaza una profundidad —profundidad 6.0 sobre un destino de ganancia da $+6$\,dB—; en 0 no hay desplazamiento.
+
+El límite en tiempo real va por capas: los carriles de volumen, panorama y MIDI CC cuentan como aplicados durante la reproducción; que un carril Macro cuente como no aplicado lo decide la cascada (puntos presentes, macro existente y al menos un mapeo con profundidad distinta de 0 hacia un destino aplicado; macro hacia macro nunca). La cabecera del panel sigue mostrando «Solo exportación: la macro aún no se aplica durante la reproducción en vivo»: no estar marcado como no aplicado no significa que el valor de la macro mueva el sonido en vivo — la cascada se evalúa en la exportación y en el render MCP.
+
 \subsection{El límite real del LFO}
 
 El núcleo DSP de Yeban sí implementa un \textbf{LFO global} (oscilador de baja
-frecuencia): uno compartido por todas las voces, con formas de onda seleccionables; su fase avanza un paso por fotograma sonoro, Pitch y Cutoff se aplican en una rejilla de 64 muestras y Amplitude por muestra; y \textbf{sí está conectado a las entradas de modulación del sintetizador}, a través de cuatro parámetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidad, 5,0\,Hz por defecto), \texttt{lfo\_depth} (profundidad, 0,0 por defecto, es decir, apagado) y \texttt{lfo\_target} (objetivo). Hay tres objetivos: \texttt{Pitch} (vibrato, profundidad en cents, 0--1200), \texttt{Amplitude} (trémolo, profundidad como fracción de ganancia lineal, habitualmente 0--1) y \texttt{Cutoff} (barrido de filtro, profundidad en octavas, habitualmente 0--4); el LFO está activo mientras la profundidad sea mayor que 0. No hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza estas claves \texttt{lfo\_*}; ajústalas por las claves de instrumento del JSON del proyecto o un preset que las lleve (véase \texttt{crates/yeban-engine/src/synth.rs:447-450}).
+frecuencia): uno compartido por todas las voces, con formas de onda seleccionables; su fase avanza un paso por fotograma sonoro, Pitch y Cutoff se aplican en una rejilla de 64 muestras y Amplitude por muestra; y \textbf{sí está conectado a las entradas de modulación del sintetizador}, a través de cuatro parámetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidad, 5,0\,Hz por defecto), \texttt{lfo\_depth} (profundidad, 0,0 por defecto, es decir, apagado) y \texttt{lfo\_target} (objetivo). Hay tres objetivos: \texttt{Pitch} (vibrato, profundidad en cents, 0--1200), \texttt{Amplitude} (trémolo, profundidad como fracción de ganancia lineal, habitualmente 0--1) y \texttt{Cutoff} (barrido de filtro, profundidad en octavas, habitualmente 0--4); el LFO está activo mientras la profundidad sea mayor que 0. No hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza estas claves \texttt{lfo\_*}; ajústalas por las claves de instrumento del JSON del proyecto o un preset que las lleve (véase \texttt{crates/yeban-engine/src/synth.rs:465}).
 
 \begin{figure}[htbp]
 \centering

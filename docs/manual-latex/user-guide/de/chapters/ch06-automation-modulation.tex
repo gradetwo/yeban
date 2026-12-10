@@ -31,7 +31,7 @@ Sie die Kurve direkt gegen die Clip-Positionen lesen können.
 \subsection{Kurve zeichnen und bearbeiten}
 
 Die Kurve einer Spur besteht aus Scheitelpunkten in zeitlicher Reihenfolge. Benachbarte Scheitelpunkte sind durch ein Kurvensegment verbunden, dessen Form eine von vier ist --- Linear (gerade), Exponentiell, Logarithmisch oder S-Kurve (weiches Ein- und Auslaufen); ein neuer Scheitelpunkt beginnt als Linear. Einen hinzuzufügen gibt dem Parameter einen Wert zu einem Zeitpunkt. Ziehen Sie einen Scheitelpunkt, um seine
-Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert ; beim Export wirken sie nur auf Ziele mit einer Export-Landung. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „Nicht angewendet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Automationsspuren mit Ziel Macro oder MIDI CC werden während der Echtzeitwiedergabe bei eingeschaltetem Lesen als „Nicht angewendet (nur Export)“ markiert: Sie wirken nur auf den Export und treiben in Echtzeit keinen Parameter; bei ausgeschaltetem Lesen zeigen sie stattdessen die Markierung „Lesen aus“ und werden nicht als „Nicht angewendet“ markiert.
+Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert ; beim Export wirken sie nur auf Ziele mit einer Export-Landung. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „Nicht angewendet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Spuren für MIDI-CC, Lautstärke und Panorama gelten bei der Wiedergabe als angekommen und werden nicht als nicht angekommen markiert; ob eine Makro-Spur als nicht angekommen gilt, entscheidet die Kaskadenbedingung im Abschnitt zum Makro-Panel; bei ausgeschaltetem Lesen steht statt dieser Markierung ein Hinweis, dass das Lesen aus ist.
 
 Während der Wiedergabe folgt das Etikett des aktuellen Werts der Spur dem Abspielkopf und aktualisiert sich Tick für Tick: Der angezeigte Wert ist der Automationswert am Tick des Abspielkopfs.
 
@@ -86,7 +86,7 @@ Modus & Nach dem Loslassen \\
 \hline
 Off & Kein Schreiben \\
 Write & Kein reales Verhalten (als Touch behandelt) \\
-Touch & Stoppt sofort \\
+Touch & Schreibt beim Loslassen einen Punkt \\
 Latch & Kein reales Verhalten (als Touch behandelt) \\
 \hline
 \end{tabular}
@@ -103,10 +103,22 @@ Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten S
 Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; sobald eine Spur für einen Geräteparameter existiert, können Spur-Gesten in der GUI deren Punkte bearbeiten — nur der erste Punkt eines Nicht-EQ-Geräteparameters muss über MCP geschrieben werden.
 Auch der Export ist nicht unbedingt: Er gilt nur, wenn das Ziel eine Export-Landung hat; Sidechain- oder fehlende Send-Kanten und unbekannte Parameternamen haben keine Export-Landung und gelten auch im Export nicht.
 
+\subsection{Makro-Panel und Kaskadenzuordnungen}
+
+Ein Makro ist ein Drehregler an einer Spur: Es hat einen Namen und eine Position von 0 bis 1; Drehen bewegt über seine Zuordnungen mehrere Zielparameter gleichzeitig. Im Geräterack öffnet „Makro (N)“ das Panel; jede Zeile zeigt Name, aktuelle Position und eine Übersicht der Ziele, ein Makro ohne Zuordnungen zeigt „Keine Zuordnung“.
+
+Das Panel tut nur zwei Dinge: den Makrowert schieben und Zuordnungen ändern. Geschoben wird per Regler; die Kaskade folgt danach den Zuordnungen. Zuordnungen ändern sind drei Griffe — neu, umbinden, löschen —, die alle über \texttt{Op::SetMacroMappings} in einem Zug als ganze Tabelle eingereicht werden; die Einreichung prüft die alte Tabelle und lehnt ab, wenn sie vom Projekt abweicht. Jede Geste reicht genau einmal ein, Rückgängig stellt sie einzeln wieder her.
+
+Makros legt das Panel weder an noch löscht es: Der Befehlssatz kennt kein Anlegen oder Löschen von Makros. Makros kommen mit der Spurvoreinstellung und landen beim Anwenden auf der Spur; hat eine Spur keine Makros, zeigt das Panel nur „Diese Spur hat keine Makros“, und Zuordnungen lassen sich nicht bearbeiten.
+
+Eine Zuordnung besteht aus Ziel und Tiefe, die Tiefe in der Einheit des Ziels. Steht das Makro auf 1.0, verschiebt sich das Ziel um eine Tiefe — Tiefe 6.0 auf ein Gain-Ziel ergibt $+6$\,dB; bei 0 entsteht kein Versatz.
+
+Die Echtzeitgrenze ist gestuft. Lautstärke-, Panorama- und MIDI-CC-Spuren gelten bei der Wiedergabe als angekommen; ob eine Makro-Spur als nicht angekommen gilt, entscheidet die Kaskade: Punkte vorhanden, Makro existiert, mindestens eine Zuordnung mit Tiefe ungleich 0 auf ein ankommendes Ziel (Lautstärke, Panorama und MIDI CC kommen immer an, Sends je nach Kante, Geräteparameter je nach Echtzeit-Punkt, Makro auf Makro nie). Der Panelkopf trägt dennoch „Nur Export: Makros werden bei der Live-Wiedergabe noch nicht angewendet“: nicht als nicht angekommen markiert zu sein heißt nicht, dass der Makrowert live Klang bewegt — ausgewertet wird die Kaskade in Export und MCP-Rendering.
+
 \subsection{Die tatsächliche LFO-Grenze}
 
 Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO} (Niederfrequenz-Oszillator): einen,
-den alle Stimmen teilen, mit wählbaren Wellenformen; seine Phase rückt pro klingendem Frame um einen Schritt vor, Pitch und Cutoff werden auf einem 64-Sample-Raster angewendet, Amplitude pro Sample (Sinus, Dreieck, Rechteck, Sägezahn); und er \textbf{ist in die Modulations-Eingänge des Synthesizers verdrahtet}, über vier Geräteparameter: \texttt{lfo\_wave} (Wellenform), \texttt{lfo\_rate\_hz} (Rate, Standard 5,0\,Hz), \texttt{lfo\_depth} (Tiefe, Standard 0,0, d. h. aus) und \texttt{lfo\_target} (Ziel). Es gibt drei Ziele: \texttt{Pitch} (Vibrato, Tiefe in Cent, 0--1200), \texttt{Amplitude} (Tremolo, Tiefe als linearer Verstärkungsfaktor, üblich 0--1) und \texttt{Cutoff} (Filter-Wobble, Tiefe in Oktaven, üblich 0--4); der LFO ist aktiv, solange die Tiefe größer als 0 ist. In der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht — stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter nur über die Geräteklang-Schlüssel der Projekt-JSON oder über eine Voreinstellung ein, die diese Schlüssel trägt (siehe \texttt{crates/yeban-engine/src/synth.rs:447-450}).
+den alle Stimmen teilen, mit wählbaren Wellenformen; seine Phase rückt pro klingendem Frame um einen Schritt vor, Pitch und Cutoff werden auf einem 64-Sample-Raster angewendet, Amplitude pro Sample (Sinus, Dreieck, Rechteck, Sägezahn); und er \textbf{ist in die Modulations-Eingänge des Synthesizers verdrahtet}, über vier Geräteparameter: \texttt{lfo\_wave} (Wellenform), \texttt{lfo\_rate\_hz} (Rate, Standard 5,0\,Hz), \texttt{lfo\_depth} (Tiefe, Standard 0,0, d. h. aus) und \texttt{lfo\_target} (Ziel). Es gibt drei Ziele: \texttt{Pitch} (Vibrato, Tiefe in Cent, 0--1200), \texttt{Amplitude} (Tremolo, Tiefe als linearer Verstärkungsfaktor, üblich 0--1) und \texttt{Cutoff} (Filter-Wobble, Tiefe in Oktaven, üblich 0--4); der LFO ist aktiv, solange die Tiefe größer als 0 ist. In der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht — stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter nur über die Geräteklang-Schlüssel der Projekt-JSON oder über eine Voreinstellung ein, die diese Schlüssel trägt (siehe \texttt{crates/yeban-engine/src/synth.rs:465}).
 
 \begin{figure}[htbp]
 \centering
