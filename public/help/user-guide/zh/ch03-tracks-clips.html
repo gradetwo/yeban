@@ -33,7 +33,7 @@
 按钮（新建轨道与编曲区视图操作）。本轨操作（重命名、删除、录音臂、插入效果）
 在轨道头右键菜单里；右键的「重命名当前选中轨道」也可按 F2 触发。静音让该轨不出声。独奏不等于“只听这一轨”：只要有任一轨独奏，所有既未独奏、也未开启“独奏安全”（轨道头的 SS 开关）的轨道都会静音。SS 可切换本轨的独奏安全——别的轨独奏时本轨继续发声；MIDI 导入也可能自动为本轨打开它，届时点一下 SS 即可关闭。多轨可同时独奏且全部出声，静音优先于独奏。静音与独奏都能在混音控制台里同样操作（见第 7 章）。</p>
 <p>录音准备（Arm）只对音频轨有效：轨道头里，静音/独奏右侧、音量读数左侧是一小块 Arm 按钮，未准备时空白，点一下变红并显示 <code>R</code>，表示这条音频轨会接收录音；再点一下取消。一次点按是一条可撤销的编辑，随工程落盘；MIDI 轨与辅助轨的同一位置不改变任何状态。Arm 没有自己的快捷键：单独按 <code>R</code> 是走带栏的录音键（起录/停录），不是这个按钮。</p>
-<p>声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> 一类，<code>C</code> 是居中，<code>L</code>/<code>R</code> 是左/右，数字是偏离中心的百分比（0–100，由工程的千分位声像值换算，pan_display bridge.rs:8384）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host.rs:4889）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:765-785）。</p>
+<p>声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> 一类，<code>C</code> 是居中，<code>L</code>/<code>R</code> 是左/右，数字是偏离中心的百分比（0–100，由工程的千分位声像值换算，pan_display bridge.rs:8384）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host/tracks_mixer.rs:2963）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:765-785）。</p>
 <p>轨道头的最左缘还有一条 3.5px 宽的色条（选中时 5px），用这条轨道的工程色；它就是下面要讲的「轨道色标」。</p>
 <figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量" loading="lazy"><figcaption>轨道头特写，标出最左缘色条、轨道菜单按钮、名称、静音/独奏与音量</figcaption></figure>
 <h3>轨道高度</h3>
@@ -66,7 +66,7 @@
 取消，不会留下半途状态。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">建片段</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">放/拉伸</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">复制到后方/Duplicate<br>（Cmd/Ctrl+D）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">设循环区间<br>（检查器）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放头切分</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">进入卷帘写音符</span></div><figcaption>片段操作链：建片段 <span class="math-inline">→</span> 摆放 <span class="math-inline">→</span> 复制 <span class="math-inline">→</span> 设循环 <span class="math-inline">→</span> 切分 <span class="math-inline">→</span> 写音符</figcaption></figure>
 <h3>重命名片段</h3>
-<p>在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 <code>Op::SetClipName</code> 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（<code>crates/yeban-app/src/host.rs:3435</code>，<code>crates/yeban-app/src/elements.rs:367</code>、<code>:366</code>）</p>
+<p>在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 <code>Op::SetClipName</code> 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（<code>crates/yeban-app/src/host/tracks_mixer.rs:1520</code>，<code>crates/yeban-app/src/elements.rs:367</code>、<code>:366</code>）</p>
 <h3>编曲区片段右键菜单</h3>
 <p>在编曲区对片段点鼠标右键，就会弹出片段右键菜单：右键按下时先选中该片段，菜单里的动作都按这个片段执行。菜单只认鼠标右键，没有键盘触发路径；点到菜单外任意处即关闭。菜单从上到下依次是：</p>
 <ul><li><strong>重命名片段</strong>：见上一小节，改名以一条 <code>Op::SetClipName</code> 提交。</li><li><strong>切分于播放头</strong>：在播放头处把片段切成两段；播放头必须落在片段内部，否则入口会响亮拒绝。</li><li><strong>修剪起点至播放头</strong>：把片段起点移到播放头处。</li><li><strong>修剪终点至播放头</strong>：把片段终点移到播放头处。</li><li><strong>淡入 1 拍</strong>：把淡入设为 1 拍（960 tick），另一侧的淡出保持不变。</li><li><strong>淡出 1 拍</strong>：把淡出设为 1 拍（960 tick），另一侧的淡入保持不变。</li><li><strong>淡入 1 小节</strong>：把淡入设为 1 小节，按当前拍号换算；拍号网格不可用时响亮拒绝。</li><li><strong>淡出 1 小节</strong>：把淡出设为 1 小节，按当前拍号换算；拍号网格不可用时响亮拒绝。</li><li><strong>移除淡入淡出</strong>：同时清掉两端的淡入淡出。</li><li><strong>峰值归一化（-1 dB）</strong>与<strong>片段增益（dB）</strong>：见「片段峰值归一化与增益标签」一节；只对音频片段有效。「片段增益（dB）」是数值输入框，输完按「应用片段增益」提交，非法输入会被响亮拒绝。</li></ul>
@@ -118,7 +118,7 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 <h2>片段静音</h2>
 <p>片段静音只作用于<strong>单个片段</strong>，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。</p>
 <ul><li>选中片段后按 <code>Cmd/Ctrl+M</code> 切换静音。</li><li>静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 <code>Muted</code>，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs:8529）；撤销后标签随之消失。</li><li>片段静音是工程字段（<code>ClipPlacement::muted</code>），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。</li></ul>
-<p>开发者注：<code>clip-mutes</code> 是<strong>只读投影</strong>（<code>host.rs:1279-1284</code>：唯一写者是 <code>host::apply_view</code>，界面只读不写，与 <code>track-mutes</code> 同族口径）；<code>SetClipPlacementMuted</code> 的 <code>old_muted</code> <strong>逐值</strong>取自当前文档（<code>host.rs:40993-40998</code>），模型拒绝即放弃、不重试。</p>
+<p>开发者注：<code>clip-mutes</code> 是<strong>只读投影</strong>（<code>host/mod.rs:1340-1345</code>：唯一写者是 <code>host::apply_view</code>，界面只读不写，与 <code>track-mutes</code> 同族口径）；<code>SetClipPlacementMuted</code> 的 <code>old_muted</code> <strong>逐值</strong>取自当前文档（<code>host/roll_editing.rs:5598-5603</code>），模型拒绝即放弃、不重试。</p>
 <h3>整行场景启动与槽位</h3>
 <p>Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵右侧，每个场景一行一个
 场景按钮。点该按钮就是启动整个场景：宿主按顶栏「启动量化」档计算生效点（不量化＝
@@ -201,7 +201,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
  <code>assets/samples/manifest.json</code>，不依赖远端目录；每条给出
  GitHub 归档直链。发布包有 SHA-256 就硬校验；commit 归档没有上游
  摘要，只做结构校验，并在落位后按文件数/总字节对账。非 zip 归档
- （如 <code>.tar.xz</code>）标为「需手动下载」。</li><li><strong>删除</strong>：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357、:416；host.rs:30960 的 on_sound_library_delete 直接调 delete_library，:30999）；确认后递归删除
+ （如 <code>.tar.xz</code>）标为「需手动下载」。</li><li><strong>删除</strong>：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357、:416；host/exports_library.rs:5160 的 on_sound_library_delete 直接调 delete_library，:30999）；确认后递归删除
  库根下的整个目录，采样字节一并移除，不能撤销。若工程里有轨正在
  用它，回执会列出这些轨名并提示会没声，同时把下载列表筛到该包，
  可重新下载；删除后后台重扫。</li><li><strong>SFZ Doctor</strong>：非官方音源在列表里会提示体检；确认后由 SFZ Doctor
