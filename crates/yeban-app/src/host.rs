@@ -4332,20 +4332,12 @@ fn spawn_recovery_scan(ui: &MainWindow, project_path: &std::path::Path, log_reta
 pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
     if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
         crate::autosave::set_current_target(None);
-        emit_module_receipt(
+        announce_autosave_notice(
             ui,
-            "autosave",
-            &[
-                "outcome=paused".to_owned(),
-                "reason=recovered-session-has-no-target".to_owned(),
-                format!("source={}", path.display()),
-            ],
-            true,
+            format!(
+                "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+            ),
         );
-        ui.set_module_status(slint::SharedString::from(format!(
-            "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
-        )));
-        ui.set_module_status_succeeded(true);
         return;
     }
     crate::autosave::set_current_target(Some(path.to_path_buf()));
@@ -4356,17 +4348,6 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
 /// ⭐ T-FIX-2003154：60 s 草稿定时器是否要为录音让路。
 fn autosave_draft_should_skip_for_recording() -> bool {
     recording_in_progress()
-}
-
-/// 跳过时的回执（`module=autosave`）：⛔ 不静默 —— 用户能在模块状态行看到
-fn autosave_draft_recording_skip_receipt() -> String {
-    module_receipt(
-        "autosave",
-        &[
-            "outcome=skipped".to_owned(),
-            "reason=recording-in-progress".to_owned(),
-        ],
-    )
 }
 
 /// 恢复候选未处置时的跳过回执：点名候选路径，让用户知道这一跳为什么没写，
@@ -4381,43 +4362,23 @@ pub fn poll_autosave_events(
             crate::autosave_worker::DraftEvent::Written {
                 path,
                 revision,
-                bytes,
+                bytes: _,
                 generation,
             } => {
                 if generation != crate::autosave::save_generation() {
+                    // T-FIX-2016176：例行草稿丢弃不写模块回执——回执行是用户
+                    // 动作的回执，自动保存的家务事不得覆盖它（"autosave" 回执
+                    // outcome != "ok"，会被 humanize 渲染成泛化失败并清掉
+                    // SFZ 详情）。丢弃本身已在 revision 层记录。
                     let _ = crate::autosave::discard(&path);
-                    emit_module_receipt(
-                        ui,
-                        "autosave",
-                        &[
-                            "outcome=discarded".to_owned(),
-                            "reason=manual-save-during-write".to_owned(),
-                            format!("path={}", path.display()),
-                        ],
-                        true,
-                    );
                     continue;
                 }
                 last_written.borrow_mut().replace(revision);
-                emit_module_receipt(
-                    ui,
-                    "autosave",
-                    &[
-                        "outcome=saved".to_owned(),
-                        format!("path={}", path.display()),
-                        format!("bytes={bytes}"),
-                    ],
-                    true,
-                );
+                // T-FIX-2016176：草稿写完是例行家务，不写模块回执（同上：
+                // outcome=saved 会被渲染成“上一步操作没做成 · saved”并清详情）。
             }
             crate::autosave_worker::DraftEvent::Deferred { path, .. } => {
-                let receipt = autosave_draft_recovery_skip_receipt(&path);
-                apply_module_receipt(ui, &receipt, true);
-                ui.set_module_status(slint::SharedString::from(format!(
-                    "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
-                    path.display()
-                )));
-                ui.set_module_status_succeeded(true);
+                announce_deferred_recovery(ui, &path);
             }
             crate::autosave_worker::DraftEvent::Failed {
                 path,
@@ -4442,26 +4403,40 @@ pub fn poll_autosave_events(
     handled
 }
 
-fn autosave_draft_recovery_skip_receipt(path: &std::path::Path) -> String {
-    module_receipt(
-        "autosave",
-        &[
-            "outcome=skipped".to_owned(),
-            "reason=recovery-pending".to_owned(),
-            format!("path={}", path.display()),
-        ],
-    )
-}
-
 /// 自动保存「已暂停」常驻提示的固定前缀（T-FIX-2005072，返工 T-FIX-2005336）。
 const AUTOSAVE_PAUSED_STATUS_PREFIX: &str = "自动保存已暂停：";
 
+/// 自动保存常驻提示的唯一可见路由（pack256 核实）：`module-status` 原文在
+/// UI 上无显示面，可见行只读 `module-status-text`。提示写进原文留痕；回执
+/// 行为空时同步写进可见行，已有用户动作回执时不覆盖（下一跳回执已收起
+/// 则补上），既不静默也不重演 T-FIX-2016176 的覆盖。
+fn announce_autosave_notice(ui: &MainWindow, text: String) {
+    ui.set_module_status(slint::SharedString::from(text.clone()));
+    ui.set_module_status_succeeded(true);
+    if ui.get_module_status_text().is_empty() {
+        ui.set_module_status_text(slint::SharedString::from(text));
+    }
+}
+
+/// 恢复候选未处置的常驻提示（poll 与 tick 两处共用单份定义）。
+fn announce_deferred_recovery(ui: &MainWindow, path: &std::path::Path) {
+    announce_autosave_notice(
+        ui,
+        format!(
+            "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+            path.display()
+        ),
+    );
+}
+
 /// 把「自动保存已暂停 + 原因」写进模块状态行（T-FIX-2005072，返工 T-FIX-2005336）。
 fn announce_autosave_paused(ui: &MainWindow) {
-    ui.set_module_status(slint::SharedString::from(format!(
-        "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
-    )));
-    ui.set_module_status_succeeded(true);
+    announce_autosave_notice(
+        ui,
+        format!(
+            "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+        ),
+    );
 }
 
 /// 落点确立时清掉 [`announce_autosave_paused`] 写的那条提示（T-FIX-2005072，返工 T-FIX-2005336）。
@@ -4473,6 +4448,13 @@ fn clear_autosave_pause_status(ui: &MainWindow) {
     {
         ui.set_module_status(slint::SharedString::from(""));
         ui.set_module_status_succeeded(true);
+        if ui
+            .get_module_status_text()
+            .as_str()
+            .starts_with(AUTOSAVE_PAUSED_STATUS_PREFIX)
+        {
+            ui.set_module_status_text(slint::SharedString::from(""));
+        }
     }
 }
 
@@ -4507,33 +4489,17 @@ pub fn autosave_draft_tick(
 ) -> DraftTick {
     let _input_latency = crate::ui_latency::InputResponseGuard::start("autosave-draft");
     if autosave_draft_should_skip_for_recording() {
-        let receipt = autosave_draft_recording_skip_receipt();
-        apply_module_receipt(ui, &receipt, true);
+        // T-FIX-2016176：录音中跳过不写模块回执（同上；例行跳过不占用回执行）。
         return DraftTick::SkippedRecording;
     }
     let Some(draft_path) = crate::autosave::current_draft_path() else {
-        emit_module_receipt(
-            ui,
-            "autosave",
-            &[
-                "outcome=skipped".to_owned(),
-                "reason=no-active-project".to_owned(),
-            ],
-            true,
-        );
+        // T-FIX-2016176：无落点时不写模块回执（同上）；暂停原因仍由
+        // announce_autosave_paused 走常驻提示可见路由。
         announce_autosave_paused(ui);
         return DraftTick::SkippedNoTarget;
     };
     if !port.has_project() {
-        emit_module_receipt(
-            ui,
-            "autosave",
-            &[
-                "outcome=skipped".to_owned(),
-                "reason=no-active-project".to_owned(),
-            ],
-            true,
-        );
+        // T-FIX-2016176：无工程时不写模块回执（同上）。
         announce_autosave_paused(ui);
         return DraftTick::SkippedNoTarget;
     }
@@ -4552,27 +4518,12 @@ pub fn autosave_draft_tick(
         .iter()
         .any(|candidate| candidate == &draft_path)
     {
-        let receipt = autosave_draft_recovery_skip_receipt(&draft_path);
-        apply_module_receipt(ui, &receipt, true);
-        ui.set_module_status(slint::SharedString::from(format!(
-            "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
-            draft_path.display()
-        )));
-        ui.set_module_status_succeeded(true);
+        announce_deferred_recovery(ui, &draft_path);
         return DraftTick::DeferredRecoveryPending;
     }
     if crate::autosave_worker::is_in_flight() {
         crate::autosave_worker::note_skipped_in_flight();
-        emit_module_receipt(
-            ui,
-            "autosave",
-            &[
-                "outcome=skipped".to_owned(),
-                "reason=in-flight".to_owned(),
-                format!("revision={revision}"),
-            ],
-            true,
-        );
+        // T-FIX-2016176：写盘进行中跳过不写模块回执（同上）。
         return DraftTick::SkippedInFlight;
     }
     let project = some_or_return!(port.try_project(), DraftTick::SkippedNoTarget);
@@ -4590,23 +4541,8 @@ pub fn autosave_draft_tick(
         generation: crate::autosave::save_generation(),
     };
     let outcome = crate::autosave_worker::submit(job);
-    emit_module_receipt(
-        ui,
-        "autosave",
-        &[
-            "outcome=queued".to_owned(),
-            format!("path={}", draft_path.display()),
-            format!("revision={revision}"),
-            match outcome {
-                crate::autosave_worker::SubmitOutcome::Accepted => "slot=accepted".to_owned(),
-                crate::autosave_worker::SubmitOutcome::Replaced => "slot=replaced".to_owned(),
-                crate::autosave_worker::SubmitOutcome::SkippedInFlight => {
-                    "slot=in-flight".to_owned()
-                }
-            },
-        ],
-        true,
-    );
+    // T-FIX-2016176：草稿入队不写模块回执（同上；outcome=queued 会被
+    // 渲染成“上一步操作没做成 · queued”并清详情）。
     match outcome {
         crate::autosave_worker::SubmitOutcome::SkippedInFlight => DraftTick::SkippedInFlight,
         _ => DraftTick::Queued,
@@ -4634,15 +4570,6 @@ pub fn wire_autosave_and_recovery(
         spawn_recovery_scan(ui, path, false);
     } else {
         crate::autosave::set_current_target(None);
-        emit_module_receipt(
-            ui,
-            "autosave",
-            &[
-                "outcome=skipped".to_owned(),
-                "reason=no-active-project".to_owned(),
-            ],
-            true,
-        );
         announce_autosave_paused(ui);
     }
     let interval = crate::autosave::interval_setting();
@@ -24724,11 +24651,16 @@ fn humanize_module_receipt(receipt: &str) -> String {
         "record-wav" => "生成测试音 WAV（非麦克风）",
         "midi-in" => "硬件 MIDI 输入",
         // T-FIX-2016008：启动选择器与新建工程的失败回执此前落到无对象兜底
-        // （“上一步操作没做成”）；补上映射，失败条带上对象。`autosave` /
-        // `autosave-recovery` / `transport` 刻意不进映射——它们的成功回执
-        // 高频触发，改文案会让状态栏每分钟翻一次；失败侧由下方兜底覆盖。
+        // （“上一步操作没做成”）；补上映射，失败条带上对象。
+        // T-FIX-2016176：`autosave` 进映射——例行自动保存回执（saved /
+        // skipped / discarded / queued）已不再写模块回执行，剩下的
+        // autosave 回执只有真实失败（草稿写盘失败），必须带上动作名如实显示。
+        // `autosave-recovery` / `transport` 仍刻意不进映射：前者的成功回执
+        // 用 outcome=recovered（映射后会把成功渲染成失败，另案处理），
+        // 后者的成功回执高频触发，改文案会让状态栏每分钟翻一次。
         "startup-chooser" => "启动选择器",
         "new-project" => "新建工程",
+        "autosave" => "自动保存",
         _ => "",
     };
     if field("outcome").as_deref() == Some("cancelled") {
@@ -50853,6 +50785,18 @@ mod t2016008_humanize_tests {
         );
         assert!(text.contains("启动选择器"), "actual: {text}");
         assert!(text.contains("演示音源不可用"), "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_failure_names_action_and_message() {
+        // T-FIX-2016176：草稿写盘真失败时，回执必须带动作名“自动保存”与原因，
+        // 不得落到无对象兜底。
+        let text = humanize_module_receipt(
+            "module:action=autosave:outcome=error:message=\"草稿写盘失败：磁盘已满\"",
+        );
+        assert!(text.contains("自动保存"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("草稿写盘失败：磁盘已满"), "actual: {text}");
     }
 
     #[test]
