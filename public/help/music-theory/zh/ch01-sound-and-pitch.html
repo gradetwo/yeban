@@ -45,7 +45,7 @@
 <p>从 A4=440 Hz 往上数一个半音是 A♯4/B♭4：</p>
 <div class="math-block">440 × 2<sup>1/12</sup> ≈ 466.16 <span class="math-text">Hz</span>.</div>
 <p>这种把八度均分成十二份的律制叫十二平均律（12-tone equal temperament）。它的好处是任意调都能自由转调、键盘形状统一；代价是除八度外，大多数音程与纯律的整数比略有偏差。现代流行、摇滚、爵士与夜半的默认音高体系都以它为基础。</p>
-<table><caption>中央 C 所在八度的白键频率（十二平均律，A4=440 Hz）。</caption><thead><tr><th>音名</th><th>C4</th><th>D4</th><th>E4</th><th>F4</th><th>G4</th><th>A4</th><th>B4</th></tr></thead><tbody><tr><td>MIDI</td><td>60</td><td>62</td><td>64</td><td>65</td><td>67</td><td>69</td><td>71</td></tr><tr><td>频率/Hz</td><td>261.63</td><td>293.66</td><td>329.63</td><td>349.23</td><td>392.00</td><td>440.00</td><td>493.88</td></tr></tbody></table>
+<table><thead><tr><th>音名</th><th>C4</th><th>D4</th><th>E4</th><th>F4</th><th>G4</th><th>A4</th><th>B4</th></tr></thead><tbody><tr><td>MIDI</td><td>60</td><td>62</td><td>64</td><td>65</td><td>67</td><td>69</td><td>71</td></tr><tr><td>频率/Hz</td><td>261.63</td><td>293.66</td><td>329.63</td><td>349.23</td><td>392.00</td><td>440.00</td><td>493.88</td></tr></tbody></table>
 <h2>音名、唱名与简谱</h2>
 <p>同一个音高有四套常见“叫法”，用途不同：</p>
 <ul><li><strong>音名</strong>：C、D、E……是音的固定名字，不随调改变。夜半卷帘左侧的音名、MIDI 文件、和弦标记都用它。</li><li><strong>唱名</strong>：do、re、mi、fa、sol、la、si。固定唱名法（fixed-do）里 C 永远唱 do；首调唱名法（movable-do）里主音唱 do，调一变，唱名对应的音高就变。</li><li><strong>简谱</strong>：用 1–7 表示 scale degrees（音级），1 代表主音；1=C 表示 C 是主音。它适合快速记旋律，但不适合精确描述和弦转位。</li><li><strong>音级</strong>：罗马数字 I、II、III……或阿拉伯数字，表示音阶中的第几级，讨论和声功能时最常用。</li></ul>
@@ -53,7 +53,7 @@
 <h2>在夜半里怎么做</h2>
 <ol><li>按 <code>P</code> 或 <code>F7</code> 打开钢琴卷帘；它在底部控制台的第一个页签。</li><li><p>卷帘纵轴是音高行，可见行数随下坞高度动态计算（最少 3 行），前 16 行映射 C4–E♭5，左侧只标 C 音锚点；向上/向下滚动可以看到更高或更低的八度。行高与音名由同一套音高映射投影，不存在“看着是 C4、实际响的是别的音”的第二套坐标。</p>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">音高 ↑</span><span class="diagram-chip">时间 →</span></div><figcaption>图 1-3：夜半钢琴卷帘的音高行示意。格子横轴是时间，纵轴是音高；这里只画出 C4–B4 七行，前 16 行映射 C4–E♭5。</figcaption></figure></li><li>先在编曲区选中一个 MIDI 片段，再选绘制工具（数字键 <code>2</code>）。先确认 C4 行可见；若不可见，拉高下坞或滚动/用 八-。然后在 C4 行点一下，就写入一个 C4 音符；按住拖动可以拉长时值。</li><li>选中音符后，<code>↑</code>/<code>↓</code> 按半音移调，<code>Shift+↑</code>/<code>Shift+↓</code> 按整个八度移调；移调后音名会跟着变，频率也按式 (1) 改变。</li><li>按 <code>Space</code> 播放。用 A4=440 Hz 的参考音对照，确认你写的 C4 与它相差 9 个半音（60 与 69 的差）。</li></ol>
-<figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="钢琴卷帘音高标签与钢琴键盘对照" loading="lazy"><figcaption>钢琴卷帘音高标签与钢琴键盘对照</figcaption></figure>
+<figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="图 1-4：钢琴卷帘音高标签与钢琴键盘对照" loading="lazy"><figcaption>图 1-4：钢琴卷帘音高标签与钢琴键盘对照</figcaption></figure>
 <p><strong>本章不展开的部分：</strong>音高校正不在本章展开——夜半已有入口，见“编辑 <span class="math-inline">→</span> 音高校正 (OTCP)”与 <code>yeban_correct_pitch</code> MCP 工具。频谱显示仍未提供；若后续版本加入，会在此节补链接，而不是先画一个不存在的按钮。</p>
 <h2>名曲里的音高与音域感受</h2>
 <ul><li><strong>Queen《Bohemian Rhapsody》</strong>：主歌钢琴与人声落在温暖的中音区，歌剧段迅速拉高到假声高音再跌入低沉合唱，用音域跨度直接制造戏剧反差，而不是靠加更多乐器。</li><li><strong>Adele《Someone Like You》</strong>（A 大调）：钢琴分解和弦守在中低音区，人声在主歌克制低吟、副歌跨入中高音区爆发，同一把嗓音只靠音高重心上移就完成了情绪抬升。</li><li><strong>周杰伦《晴天》</strong>（G 大调）：前奏原声吉他用干净的泛音与高把位分解建立清亮记忆点，人声随后进入贴耳的中音区，让听众立刻听出校园叙事的亲近感。</li></ul>

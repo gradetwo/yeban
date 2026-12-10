@@ -46,7 +46,7 @@
 <p>A4 = 440 Hz에서 한 반음 위는 A♯4/B♭4이다:</p>
 <div class="math-block">440 × 2<sup>1/12</sup> ≈ 466.16 <span class="math-text">Hz</span>.</div>
 <p>이 체계가 12평균율이다. 건반 모양을 일정하게 유지한 채 어떤 조로든 자유롭게 전조할 수 있지만, 대가로 옥타브를 제외한 대부분의 음정이 순율의 단순한 정수 비율에서 조금씩 벗어난다. 팝, 록, 재즈와 Yeban의 기본 음높이 체계 모두 이것을 전제로 한다.</p>
-<table><caption>중앙 C가 속한 옥타브의 흰 건반 주파수(12평균율, A4 = 440 Hz).</caption><thead><tr><th>음</th><th>C4</th><th>D4</th><th>E4</th><th>F4</th><th>G4</th><th>A4</th><th>B4</th></tr></thead><tbody><tr><td>MIDI</td><td>60</td><td>62</td><td>64</td><td>65</td><td>67</td><td>69</td><td>71</td></tr><tr><td>주파수/Hz</td><td>261.63</td><td>293.66</td><td>329.63</td><td>349.23</td><td>392.00</td><td>440.00</td><td>493.88</td></tr></tbody></table>
+<table><thead><tr><th>음</th><th>C4</th><th>D4</th><th>E4</th><th>F4</th><th>G4</th><th>A4</th><th>B4</th></tr></thead><tbody><tr><td>MIDI</td><td>60</td><td>62</td><td>64</td><td>65</td><td>67</td><td>69</td><td>71</td></tr><tr><td>주파수/Hz</td><td>261.63</td><td>293.66</td><td>329.63</td><td>349.23</td><td>392.00</td><td>440.00</td><td>493.88</td></tr></tbody></table>
 <h2>음 이름, 솔페지, 숫자표기</h2>
 <p>하나의 음높이는 네 가지 흔한 체계로 불릴 수 있으며 각각 쓰임이 다르다.</p>
 <ul><li><strong>음 이름</strong>: C, D, E 등은 고정된 이름으로 조에 따라 바뀌지 않는다. Yeban의 롤 라벨, MIDI 파일, 화음 기호가 이것을 쓴다.</li><li><strong>솔페지</strong>: do, re, mi, fa, sol, la, si. 고정도에서는 C가 항상 do이고, 이동도에서는 주음이 do이므로 조가 바뀌면 음절 뒤의 음높이가 달라진다.</li><li><strong>숫자표기</strong>: 1–7로 음계의 단계를 나타내며 1이 주음이다. &quot;1 = C&quot;는 C가 주음이라는 뜻이다. 빠른 선율 메모에는 좋지만 정확한 화음 전위에는 적합하지 않다.</li><li><strong>음계 단계</strong>: 로마숫자 I, II, III 또는 아라비아 숫자로 음계에서의 위치를 나타내며, 화음 기능을 말할 때 쓰는 보통의 언어이다.</li></ul>
@@ -54,8 +54,8 @@
 <h2>Yeban에서 하는 법</h2>
 <ol><li><code>P</code> 또는 <code>F7</code>을 눌러 피아노 롤을 연다. 하단 콘솔의 첫 번째 탭이다.</li><li><p>세로축은 음높이 행으로 이루어진다. 보이는 행 수는 하단 도크 높이에 따라 달라지며(최소 3개 행), 처음 16개 행은 C4–E♭5에 대응하고, 왼쪽에는 C가 고정된 행만 라벨이 붙는다. 더 높거나 낮은 옥타브는 스크롤하면 나온다. 행 높이와 음 이름은 같은 음높이 매핑에서 오므로, 어떤 행이 C4처럼 보이지만 실제로는 다른 음이 나오는 식의 별도 좌표계는 없다.</p>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">음높이 ↑</span><span class="diagram-chip">시간 →</span></div><figcaption>그림 1-3. Yeban 피아노 롤의 음높이 행. 시간은 가로로, 음높이는 세로로 흐른다. 여기서는 C4–B4만 그렸지만 처음 16개 행은 C4–E♭5에 대응한다.</figcaption></figure></li><li>편곡 영역에서 MIDI 클립을 선택하고 그리기 도구(숫자키 <code>2</code>)를 고른다. 먼저 C4 행이 보이는지 확인한다. 보이지 않으면 하단 독을 높이거나 스크롤하거나 옥타브-를 사용한다. 그다음 C4 행을 클릭해 C4 음을 쓴다. 드래그하면 길어진다.</li><li>음을 선택한 상태에서 <code>↑</code>/<code>↓</code>는 반음, <code>Shift+↑</code>/<code>Shift+↓</code>는 한 옥타브씩 옮긴다. 음 이름과 주파수는 식 (1)을 따른다.</li><li><code>Space</code>를 눌러 재생한다. A4 = 440 Hz 기준과 비교하면 C4는 그보다 반음 아홉 개 낮아야 한다(60 대 69).</li></ol>
-<figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="피아노 롤의 음높이 라벨과 피아노 건반 대조" loading="lazy"><figcaption>피아노 롤의 음높이 라벨과 피아노 건반 대조</figcaption></figure>
-<p>피아노 롤의 음높이 라벨과 피아노 건반 대조</p>
+<figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="그림 1-4. 피아노 롤의 음높이 라벨과 피아노 건반 대조" loading="lazy"><figcaption>그림 1-4. 피아노 롤의 음높이 라벨과 피아노 건반 대조</figcaption></figure>
+<p>그림 1-4. 피아노 롤의 음높이 라벨과 피아노 건반 대조</p>
 <p><strong>이 장에서 다루지 않음:</strong> 음높이 보정은 이 장에서 자세히 다루지 않는다. Yeban에는 이미 「편집 <span class="math-inline">→</span> 음높이 보정(OTCP)」과 <code>yeban_correct_pitch</code> MCP 도구가 있다. 스펙트럼 표시는 아직 제공되지 않는다. 이후 버전에서 추가되면 존재하지 않는 버튼을 보여주는 대신 해당 절로 링크할 것이다.</p>
 <h2>실제 곡에서의 음높이와 음역</h2>
 <ul><li><strong>Queen, &quot;Bohemian Rhapsody&quot;</strong>: 도입부 발라드는 따뜻한 중음역의 피아노와 보컬에 머물다가 오페라 부분에서 가성 고음과 낮은 합창 저음으로 급히 뛰어올라, 악기를 더하지 않고 음역 폭만으로 극적인 대비를 만든다.</li><li><strong>Adele, &quot;Someone Like You&quot;</strong>(A장조): 피아노 아르페지오가 중저음역의 바닥을 받쳐 주고, 보컬은 벌스에서 절제된 낮은 소리로 노래하다 코러스에서 중고음역으로 올라간다. 같은 목소리가 음높이 중심의 이동만으로 감정을 끌어올린다.</li><li><strong>Jay Chou, &quot;Sunny Day&quot; (晴天)</strong>(G장조): 서주 어쿠스틱 기타의 깨끗한 고프렛 하모닉스가 즉각적인 밝은 후크를 세운 뒤, 보컬이 귀에 가까운 중음역으로 들어와 학교 이야기의 친밀감을 바로 전달한다.</li></ul>
