@@ -111,7 +111,7 @@ O processamento de bus começa com ``corrija a fonte primeiro, depois corrija o 
  & Limiter da cadeia de dispositivos & Limitador da caixa de diálogo de exportação & Normalização de loudness \\
 \hline
 Posição & dentro da cadeia de inserts do master & depois do master fader/\allowbreak automação, antes da quantização & depois da renderização, antes da quantização \\
-Parâmetros & limiar/\allowbreak teto/\allowbreak liberação/\allowbreak lookahead/\allowbreak true peak & limiar fixo de 0.9, teto de 0.95, lookahead de 33 quadros, detecção de true peak desligada & alvo em LUFS + teto de true peak (CLI/MCP) \\
+Parâmetros & limiar/\allowbreak teto/\allowbreak liberação/\allowbreak lookahead/\allowbreak true peak & limiar fixo de 0,9, teto de 0,95, lookahead de 33 quadros, detecção de true peak desligada & alvo em LUFS + teto de true peak (CLI/MCP) \\
 Padrão & só existe quando inserido & desligado & sem alvo, sem ação \\
 Ajustável & parâmetros do dispositivo & só liga/desliga & alvo e teto \\
 Salvo no projeto & sim (cadeia de dispositivos) & não (modificador por exportação) & não (modificador por exportação) \\
@@ -131,7 +131,7 @@ O limitador da cadeia de dispositivos é o único limitador ajustável. Seu cont
 Parâmetro & Significado & Faixa & Padrão \\
 \hline
 \texttt{limiter\_threshold\_db} & Nível em que a limitação começa & $-30$–$0$ dBFS & $-1$ dBFS \\
-\texttt{limiter\_ceiling\_db} & teto máximo de saída & $-6$–$0$ dBFS & $-0.3$ dBFS \\
+\texttt{limiter\_ceiling\_db} & teto máximo de saída & $-6$–$0$ dBFS & $-0,3$ dBFS \\
 \texttt{limiter\_release\_ms} & tempo de liberação & 10–1000 ms & 80 ms \\
 \texttt{limiter\_lookahead} & comprimento de lookahead & 1–192 amostras & 48 amostras \\
 \texttt{limiter\_true\_peak} & 0 = pico de amostra, 1 = detecção de pico real & 0/1 & 1 \\
@@ -142,7 +142,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \end{table}
 
 
-O limitador da caixa de diálogo de exportação tem um lookahead de 33 quadros; o caminho de exportação compensa esses 33 quadros, então o comprimento da saída e a linha do tempo não mudam. Seu teto de 0,95 linear é cerca de $-0,45$ dBFS e seu limiar de 0,9 é cerca de $-0,92$ dBFS. Ele não faz oversampling de true peak, então não pode garantir ``true peak abaixo de $-1$ dBTP''; para essa garantia, leia a medição pós-exportação ou use a normalização de loudness/teto de true peak do CLI/MCP.
+O limitador da caixa de diálogo de exportação tem um lookahead de 33 quadros; o caminho de exportação compensa esses 33 quadros, então o comprimento da saída e a linha do tempo não mudam. Seu teto de 0,95 linear é cerca de $-0,45$ dBFS e seu limiar de 0,9 é cerca de $-0,92$ dBFS. Ele não faz oversampling de true peak, então não pode garantir ``true peak abaixo de $-1,0$ dBTP''; para essa garantia, leia a medição pós-exportação ou use a normalização de loudness/teto de true peak do CLI/MCP.
 
 \section{Leituras de loudness: UI e exportação não são a mesma coisa}
 
@@ -211,15 +211,15 @@ Só o caminho CLI/MCP tem normalização de loudness:
 \hline
 Preset & Alvo em LUFS & Teto de true peak & Entrada \\
 \hline
-Streaming & $-14$ & $-1$ dBTP & CLI/MCP; não a GUI \\
-EBU R128 & $-23$ & $-1$ dBTP & CLI/MCP; não a GUI \\
+Streaming & $-14$ & $-1,0$ dBTP & CLI/MCP; não a GUI \\
+EBU R128 & $-23$ & $-1,0$ dBTP & CLI/MCP; não a GUI \\
 \hline
 \end{tabular}
 \caption{Presets de loudness embutidos; os números são escolhas do produto, não uma imposição normativa}
 \label{tab:loudness-presets}
 \end{table}
 
-O \texttt{targetLufs} da renderização MCP aceita $[-70,0]$; quando fornecido, ele aplica ganho para atingir o alvo, com um teto de true peak de $-1,0$ dBTP como limite vinculante. Ele mede de novo com uma tolerância de $\pm0,5$ LU e falha ruidosamente com \texttt{RENDER\_FAILED} se o alvo for perdido; nunca entrega em silêncio um arquivo fora do alvo. A CLI também tem \texttt{--true-peak-ceiling} para definir o teto de forma independente. A normalização de loudness só está disponível em 44.1/48/88.2/96 kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para os coeficientes de 48 kHz.
+O \texttt{targetLufs} da renderização MCP aceita $[-70,0]$; quando fornecido, ele aplica ganho para atingir o alvo, com um teto de true peak de $-1,0$ dBTP como limite vinculante. Ele mede de novo com uma tolerância de $\pm0,5$ LU e falha ruidosamente com \texttt{RENDER\_FAILED} se o alvo for perdido; nunca entrega em silêncio um arquivo fora do alvo. A CLI também tem \texttt{--true-peak-ceiling} para definir o teto de forma independente. A normalização de loudness só está disponível em 44,1/48/88,2/96/192 kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para os coeficientes de 48 kHz.
 
 Em uma exportação de trecho, o alvo é medido no \textbf{trecho exportado}, não na música inteira. Um alvo de stem e um alvo de música inteira não são a mesma coisa; não aplique o $-14$ da música inteira a um stem de oito segundos e pergunte por que a leitura difere.
 

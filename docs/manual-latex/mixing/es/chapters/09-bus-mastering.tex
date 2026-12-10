@@ -131,7 +131,7 @@ El limitador de la cadena de dispositivos es el único limitador ajustable. Su c
 Parámetro & Significado & Rango & Valor por defecto \\
 \hline
 \texttt{limiter\_threshold\_db} & Nivel en el que empieza la limitación & $-30$–$0$ dBFS & $-1$ dBFS \\
-\texttt{limiter\_ceiling\_db} & techo máximo de salida & $-6$–$0$ dBFS & $-0.3$ dBFS \\
+\texttt{limiter\_ceiling\_db} & techo máximo de salida & $-6$–$0$ dBFS & $-0,3$ dBFS \\
 \texttt{limiter\_release\_ms} & tiempo de liberación & 10–1000 ms & 80 ms \\
 \texttt{limiter\_lookahead} & longitud de lookahead & 1–192 muestras & 48 muestras \\
 \texttt{limiter\_true\_peak} & 0 = pico de muestra, 1 = detección de pico real & 0/1 & 1 \\
@@ -142,7 +142,7 @@ Parámetro & Significado & Rango & Valor por defecto \\
 \end{table}
 
 
-El limitador del diálogo de exportación tiene una anticipación de 33 fotogramas; la ruta de exportación compensa esos 33 fotogramas, así que la longitud de salida y la línea de tiempo no cambian. Su techo de 0,95 lineal es aproximadamente $-0,45$ dBFS y su umbral de 0,9 es aproximadamente $-0,92$ dBFS. No hace sobremuestreo de pico verdadero, así que no puede garantizar «pico verdadero por debajo de $-1$ dBTP»; para esa garantía, lee la medición posterior a la exportación o usa la normalización de sonoridad o el techo de pico verdadero de CLI/MCP.
+El limitador del diálogo de exportación tiene una anticipación de 33 fotogramas; la ruta de exportación compensa esos 33 fotogramas, así que la longitud de salida y la línea de tiempo no cambian. Su techo de 0,95 lineal es aproximadamente $-0,45$ dBFS y su umbral de 0,9 es aproximadamente $-0,92$ dBFS. No hace sobremuestreo de pico verdadero, así que no puede garantizar «pico verdadero por debajo de $-1,0$ dBTP»; para esa garantía, lee la medición posterior a la exportación o usa la normalización de sonoridad o el techo de pico verdadero de CLI/MCP.
 
 \section{Lecturas de sonoridad: la interfaz y la exportación no son lo mismo}
 
@@ -211,15 +211,15 @@ Solo la ruta CLI/MCP tiene normalización de sonoridad:
 \hline
 Preset & LUFS objetivo & Techo de pico verdadero & Entrada \\
 \hline
-Streaming & $-14$ & $-1$ dBTP & CLI/MCP; no la interfaz \\
-EBU R128 & $-23$ & $-1$ dBTP & CLI/MCP; no la interfaz \\
+Streaming & $-14$ & $-1,0$ dBTP & CLI/MCP; no la interfaz \\
+EBU R128 & $-23$ & $-1,0$ dBTP & CLI/MCP; no la interfaz \\
 \hline
 \end{tabular}
 \caption{Presets integrados de sonoridad; los números son elecciones de producto, no un mandato normativo}
 \label{tab:loudness-presets}
 \end{table}
 
-El \texttt{targetLufs} del render MCP acepta $[-70,0]$; cuando se suministra, aplica ganancia para alcanzar el objetivo, con un techo de pico verdadero de $-1,0$ dBTP como límite vinculante. Vuelve a medir con una tolerancia de $\pm0,5$ LU y falla ruidosamente con \texttt{RENDER\_FAILED} si no alcanza el objetivo; nunca entrega silenciosamente un archivo fuera de objetivo. La CLI también tiene \texttt{--true-peak-ceiling} para fijar el techo de forma independiente. La normalización de sonoridad solo está disponible a 44,1/48/88,2/96 kHz; otras frecuencias de muestreo fallan en lugar de recurrir silenciosamente a coeficientes de 48 kHz.
+El \texttt{targetLufs} del render MCP acepta $[-70,0]$; cuando se suministra, aplica ganancia para alcanzar el objetivo, con un techo de pico verdadero de $-1,0$ dBTP como límite vinculante. Vuelve a medir con una tolerancia de $\pm0,5$ LU y falla ruidosamente con \texttt{RENDER\_FAILED} si no alcanza el objetivo; nunca entrega silenciosamente un archivo fuera de objetivo. La CLI también tiene \texttt{--true-peak-ceiling} para fijar el techo de forma independiente. La normalización de sonoridad solo está disponible a 44,1/48/88,2/96/192 kHz; otras frecuencias de muestreo fallan en lugar de recurrir silenciosamente a coeficientes de 48 kHz.
 
 Para una exportación por rango, el objetivo se mide sobre el \textbf{fragmento exportado}, no sobre toda la canción. Un objetivo de stem y un objetivo de canción completa no son lo mismo; no apliques el $-14$ de la canción completa a un stem de ocho segundos y preguntes por qué difiere la lectura.
 

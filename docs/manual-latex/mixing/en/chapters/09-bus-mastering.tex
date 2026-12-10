@@ -153,7 +153,7 @@ export-dialog limiter in Table~\ref{tab:limiters} is a fixed per-export switch
 with no matching controls; do not read its 33-frame lookahead, 0.9 threshold or
 0.95 ceiling as values of these fields.
 
-The export-dialog limiter has a 33-frame lookahead; the export path compensates those 33 frames, so output length and timeline do not change. Its ceiling of linear 0.95 is about $-0.45$ dBFS and its threshold of 0.9 is about $-0.92$ dBFS. It does not do true-peak oversampling, so it cannot guarantee ``true peak below $-1$ dBTP''; for that guarantee, read the post-export measurement or use the CLI/MCP loudness normalization/true-peak ceiling.
+The export-dialog limiter has a 33-frame lookahead; the export path compensates those 33 frames, so output length and timeline do not change. Its ceiling of linear 0.95 is about $-0.45$ dBFS and its threshold of 0.9 is about $-0.92$ dBFS. It does not do true-peak oversampling, so it cannot guarantee ``true peak below $-1.0$ dBTP''; for that guarantee, read the post-export measurement or use the CLI/MCP loudness normalization/true-peak ceiling.
 
 \section{Loudness readings: UI and export are not the same}
 
@@ -227,8 +227,8 @@ Only the CLI/MCP path has loudness normalization:
 \hline
 Preset & Target LUFS & True-peak ceiling & Entry \\
 \hline
-Streaming & $-14$ & $-1$ dBTP & CLI/MCP; not the GUI \\
-EBU R128 & $-23$ & $-1$ dBTP & CLI/MCP; not the GUI \\
+Streaming & $-14$ & $-1.0$ dBTP & CLI/MCP; not the GUI \\
+EBU R128 & $-23$ & $-1.0$ dBTP & CLI/MCP; not the GUI \\
 \hline
 \end{tabular}
 \caption{Built-in loudness presets; the numbers are product choices, not a normative mandate}

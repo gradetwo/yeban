@@ -142,7 +142,7 @@ Parameter & Bedeutung & Bereich & Standard \\
 \end{table}
 
 
-Der Limiter im Exportdialog hat einen 33-Frame-Lookahead; der Exportpfad kompensiert diese 33 Frames, sodass Ausgabelänge und Timeline unverändert bleiben. Seine Decke von linear 0.95 entspricht etwa $-0.45$ dBFS, seine Schwelle von 0.9 etwa $-0.92$ dBFS. Er macht kein True-Peak-Oversampling, kann also „True Peak unter $-1$ dBTP“ nicht garantieren; für diese Garantie die Messung nach dem Export lesen oder die Loudness-Normalisierung/True-Peak-Decke über CLI/MCP nutzen.
+Der Limiter im Exportdialog hat einen 33-Frame-Lookahead; der Exportpfad kompensiert diese 33 Frames, sodass Ausgabelänge und Timeline unverändert bleiben. Seine Decke von linear 0.95 entspricht etwa $-0.45$ dBFS, seine Schwelle von 0.9 etwa $-0.92$ dBFS. Er macht kein True-Peak-Oversampling, kann also „True Peak unter $-1.0$ dBTP“ nicht garantieren; für diese Garantie die Messung nach dem Export lesen oder die Loudness-Normalisierung/True-Peak-Decke über CLI/MCP nutzen.
 
 \section{Loudness-Anzeigen: UI und Export sind nicht dasselbe}
 
@@ -211,15 +211,15 @@ Nur der CLI-/MCP-Weg hat Loudness-Normalisierung:
 \hline
 Preset & Ziel-LUFS & True-Peak-Decke & Einstieg \\
 \hline
-Streaming & $-14$ & $-1$ dBTP & CLI/MCP; nicht die GUI \\
-EBU R128 & $-23$ & $-1$ dBTP & CLI/MCP; nicht die GUI \\
+Streaming & $-14$ & $-1.0$ dBTP & CLI/MCP; nicht die GUI \\
+EBU R128 & $-23$ & $-1.0$ dBTP & CLI/MCP; nicht die GUI \\
 \hline
 \end{tabular}
 \caption{Eingebaute Loudness-Presets; die Zahlen sind Produktentscheidungen, kein normatives Gebot}
 \label{tab:loudness-presets}
 \end{table}
 
-\texttt{targetLufs} des MCP-Renderings akzeptiert $[-70,0]$; wird es angegeben, wird Gain angewendet, um das Ziel zu erreichen, mit einer True-Peak-Decke von $-1.0$ dBTP als bindender Grenze. Es misst mit einer Toleranz von $\pm0.5$ LU nach und scheitert laut mit \texttt{RENDER\_FAILED}, wenn das Ziel verfehlt wird; es liefert nie stillschweigend eine zielverfehlende Datei. Die CLI hat zusätzlich \texttt{--true-peak-ceiling}, um die Decke unabhängig zu setzen. Loudness-Normalisierung ist nur bei 44.1/48/88.2/96 kHz verfügbar; andere Samplerates scheitern, statt still auf 48-kHz-Koeffizienten zurückzufallen.
+\texttt{targetLufs} des MCP-Renderings akzeptiert $[-70,0]$; wird es angegeben, wird Gain angewendet, um das Ziel zu erreichen, mit einer True-Peak-Decke von $-1.0$ dBTP als bindender Grenze. Es misst mit einer Toleranz von $\pm0.5$ LU nach und scheitert laut mit \texttt{RENDER\_FAILED}, wenn das Ziel verfehlt wird; es liefert nie stillschweigend eine zielverfehlende Datei. Die CLI hat zusätzlich \texttt{--true-peak-ceiling}, um die Decke unabhängig zu setzen. Loudness-Normalisierung ist nur bei 44.1/48/88.2/96/192 kHz verfügbar; andere Samplerates scheitern, statt still auf 48-kHz-Koeffizienten zurückzufallen.
 
 Bei einem Bereichsexport wird das Ziel auf dem \textbf{exportierten Ausschnitt} gemessen, nicht auf dem ganzen Song. Ein Stem-Ziel und ein Ganzsong-Ziel sind nicht dasselbe; wende die $-14$ des ganzen Songs nicht auf einen achtsekündigen Stem an und frage dann, warum die Anzeige abweicht.
 

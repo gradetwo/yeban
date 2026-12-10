@@ -143,7 +143,7 @@ Parameter & Meaning & Range & Default \\
 
 These five fields belong to the Limiter device in the master-bus insert chain. The export-dialog limiter in Table~\ref{tab:limiters} is a fixed per-export switch with no corresponding control; do not take its 33-frame lookahead, 0.9 threshold and 0.95 ceiling as the values of these five fields.
 
-Le limiteur fixe de la boîte de dialogue d'exportation a un délai de lookahead de 33 frames ; le chemin d'exportation compense ces 33 frames, de sorte que la longueur de sortie et la chronologie ne changent pas. Son plafond linéaire de 0,95 vaut environ $-0.45$ dBFS et son seuil de 0,9 environ $-0.92$ dBFS. Il ne fait pas de détection de vraie crête par suréchantillonnage, il ne peut donc pas garantir une « vraie crête sous $-1$ dBTP » ; pour cette garantie, lisez la ligne de mesure après exportation ou utilisez le plafond de normalisation de la sonorité CLI/MCP.
+Le limiteur fixe de la boîte de dialogue d'exportation a un délai de lookahead de 33 frames ; le chemin d'exportation compense ces 33 frames, de sorte que la longueur de sortie et la chronologie ne changent pas. Son plafond linéaire de 0,95 vaut environ $-0,45$ dBFS et son seuil de 0,9 environ $-0,92$ dBFS. Il ne fait pas de détection de vraie crête par suréchantillonnage, il ne peut donc pas garantir une « vraie crête sous $-1,0$ dBTP » ; pour cette garantie, lisez la ligne de mesure après exportation ou utilisez le plafond de normalisation de la sonorité CLI/MCP.
 
 \section{Mesures de sonorité : l'interface utilisateur et l'exportation ne sont pas la même chose}
 
@@ -212,15 +212,15 @@ Seule la voie CLI/MCP a une normalisation de la sonorité :
 \hline
 Preset & Target LUFS & True-peak ceiling & Entry \\
 \hline
-Streaming & $-14$ & $-1$ dBTP & CLI/MCP; not the GUI \\
-EBU R128 & $-23$ & $-1$ dBTP & CLI/MCP; not the GUI \\
+Streaming & $-14$ & $-1,0$ dBTP & CLI/MCP; not the GUI \\
+EBU R128 & $-23$ & $-1,0$ dBTP & CLI/MCP; not the GUI \\
 \hline
 \end{tabular}
 \caption{Built-in loudness presets; the numbers are product choices, not a normative mandate}
 \label{tab:loudness-presets}
 \end{table}
 
-Le \texttt{targetLufs} du rendu MCP accepte $[-70,0]$ ; quand il est fourni, il applique du gain pour atteindre la cible, avec un plafond de vraie crête fixé à $-1.0$ dBTP. Il re-mesure avec une tolérance de $\pm0.5$ LU et échoue explicitement avec \texttt{RENDER\_FAILED} si la cible est manquée ; il ne livre jamais silencieusement un fichier hors cible. Le CLI dispose également de \texttt{--true-peak-ceiling} pour fixer le plafond de manière indépendante. La normalisation de la sonorité n'est disponible qu'à 44.1/48/88.2/96 kHz ; d'autres taux d'échantillonnage échouent au lieu de retomber silencieusement sur 48 kHz.
+Le \texttt{targetLufs} du rendu MCP accepte $[-70,0]$ ; quand il est fourni, il applique du gain pour atteindre la cible, avec un plafond de vraie crête fixé à $-1,0$ dBTP. Il re-mesure avec une tolérance de $\pm0.5$ LU et échoue explicitement avec \texttt{RENDER\_FAILED} si la cible est manquée ; il ne livre jamais silencieusement un fichier hors cible. Le CLI dispose également de \texttt{--true-peak-ceiling} pour fixer le plafond de manière indépendante. La normalisation de la sonorité n'est disponible qu'à 44,1/48/88,2/96/192 kHz ; d'autres taux d'échantillonnage échouent au lieu de retomber silencieusement sur 48 kHz.
 
 Pour une exportation de plage, la cible est mesurée sur le segment \textbf{exporté}, et non sur le morceau entier. Une cible de piste et une cible de morceau entier ne sont pas la même chose ; n'appliquez pas le $-14$ du morceau entier à une piste de huit secondes et ne demandez pas pourquoi la lecture diffère.
 
