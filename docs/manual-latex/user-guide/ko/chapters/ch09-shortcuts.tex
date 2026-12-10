@@ -56,7 +56,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
   \item[Cmd/Ctrl+Alt+←] 선택한 트랙 팬을 왼쪽으로 0.1(0.1 = PAN 표시 그리드의 10퍼센트 포인트).
   \item[M] 선택한 트랙을 음소거한다.
   \item[S] 선택한 트랙을 솔로로 만든다.
-  \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] 타임라인을 가로로 확대/축소한다.
+  \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 타임라인을 가로로 확대/축소한다.
   \item[Cmd/Ctrl+Up/Down] 트랙을 세로로 축소/확대한다.
   \item[1--5] 피아노 롤 도구 전환: 1 선택, 2 연필, 3 칼, 4 벨로시티, 5 지우개.
   \item[Q / H] 하단 콘솔이 피아노 롤 탭일 때만: Q는 퀀타이즈, H는 휴머나이즈를 연다. 롤 밖에서 H는 핫스팟 보기를 전환한다.
@@ -96,7 +96,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \clearpage
 \subsection{상용 키(44)}
 
-정책 표에는 이미 구현된 키 바인딩이 모두 86개 있으며, 이 표는 그중 44개를 나열합니다(나머지는 위의 작업 흐름 각 절에 있습니다). 본문에서 이미 설명한 키도 찾아보기 쉽도록 다시 싣습니다. 키 이름은 정책 표의 표준 표기를 유지하고 플랫폼별 표기 접힘 규칙은 위와 같습니다. 전체 목록과 구현 상태는 앱 내 참조가 기준입니다.
+정책 표에는 이미 구현된 키 바인딩이 모두 86개 있으며, 이 표는 영어판과 같은 수록 기준에 따라 그중 44개의 자주 쓰는 키 바인딩(정책 표의 부분집합, 전체 목록은 앱 내 참조가 기준)을 나열하며, 본문에서 이미 설명한 키도 찾아보기 쉽도록 다시 싣습니다. 키 이름은 정책 표의 표준 표기를 유지하고 플랫폼별 표기 접힘 규칙은 위와 같습니다. 전체 목록과 구현 상태는 앱 내 참조가 기준입니다.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{이 장에 추가한 상용 44키}\label{tab:ch09-common}\\
@@ -116,16 +116,22 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{Z} & 선택 영역을 뷰포트에 맞게 확대 \\
 \texttt{Shift+Z} & 전체 곡 맞춤 \\
 \texttt{Cmd/Ctrl+Alt+N} & 메트로놈 켜기/끄기 \\
-\texttt{Cmd/Ctrl+Alt+D} & 카운트인 전환 (0/1/2 마디) \\
 \texttt{←} & 선택 영역을 그리드 한 칸 왼쪽으로 이동 \\
 \texttt{→} & 선택 영역을 그리드 한 칸 오른쪽으로 이동 \\
 \texttt{Alt+←} & 선택 영역을 1 tick 왼쪽으로 이동 \\
 \texttt{Alt+→} & 선택 영역을 1 tick 오른쪽으로 이동 \\
+\texttt{↑} & 선택 영역을 한 반음 올리기 \\
+\texttt{↓} & 선택 영역을 한 반음 내리기 \\
+\texttt{Shift+↑} & 선택 영역을 한 옥타브 올리기 \\
+\texttt{Shift+↓} & 선택 영역을 한 옥타브 내리기 \\
 \texttt{Shift+←} & 길이를 그리드 한 칸 줄이기(노트 선택 시 노트, 없으면 선택 클립) \\
 \texttt{Shift+→} & 길이를 그리드 한 칸 늘리기(노트 선택 시 노트, 없으면 선택 클립) \\
 \texttt{Cmd/Ctrl+Alt+↑} & 선택 트랙 볼륨 +1.0 dB \\
 \texttt{Cmd/Ctrl+Alt+↓} & 선택 트랙 볼륨 -1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+→} & 선택한 트랙 팬을 오른쪽으로 0.1 \\
+\texttt{Cmd/Ctrl+Alt+←} & 선택한 트랙 팬을 왼쪽으로 0.1 \\
 \texttt{Cmd/Ctrl+Alt+A} & AI 드로어 열기/닫기 \\
+\texttt{Cmd/Ctrl+Alt+M} & 콘솔 최대화 \\
 \texttt{Alt+↑} & 이전 트랙 선택 \\
 \texttt{Alt+↓} & 다음 트랙 선택 \\
 \texttt{Cmd/Ctrl+Shift+↑} & 선택 트랙을 한 칸 위로 이동 \\
@@ -140,17 +146,11 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{Cmd/Ctrl+K} & 명령 팔레트 열기 \\
 \texttt{Alt+1} & 세션 보기로 전환 \\
 \texttt{Alt+2} & 어레인지 보기로 전환 \\
+\texttt{Cmd/Ctrl+Alt+D} & 카운트인 전환 (0/1/2 마디) \\
+\texttt{Cmd/Ctrl+D} & 다음 그리드 위치로 복사 \\
 \texttt{Cmd/Ctrl+M} & 선택한 클립을 음소거한다 \\
 \texttt{M} & 선택한 트랙을 음소거한다 \\
 \texttt{S} & 선택한 트랙을 솔로로 만든다 \\
-\texttt{Cmd/Ctrl+Alt+M} & 콘솔 최대화 \\
-\texttt{Cmd/Ctrl+D} & 다음 그리드 위치로 복사 \\
-\texttt{↑} & 선택 영역을 한 반음 올리기 \\
-\texttt{↓} & 선택 영역을 한 반음 내리기 \\
-\texttt{Shift+↑} & 선택 영역을 한 옥타브 올리기 \\
-\texttt{Shift+↓} & 선택 영역을 한 옥타브 내리기 \\
-\texttt{Cmd/Ctrl+Alt+→} & 선택한 트랙 팬을 오른쪽으로 0.1 \\
-\texttt{Cmd/Ctrl+Alt+←} & 선택한 트랙 팬을 왼쪽으로 0.1 \\
 \texttt{T} & 호버 팁 켜기/끄기 \\
 \bottomrule
 \end{longtable}

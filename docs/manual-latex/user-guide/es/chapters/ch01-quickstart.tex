@@ -83,7 +83,7 @@ visible; los demás solo mueven la tarjeta.
 
 La barra de menús tiene nueve grupos: Archivo, Editar, Pista, Transporte, Mezcla,
 Vista, Diagnóstico, Ajustes y Ayuda. La barra de transporte, en la parte superior, tiene
-reproducir/pausa (Espacio), detener, volver a \texttt{001.01.000}, conmutador de
+reproducir/pausa (Space), detener, volver a \texttt{001.01.000}, conmutador de
 ciclo (C) y metrónomo, además de la pantalla de tempo (BPM). La pantalla de BPM se puede editar con un clic; la entrada por pulsación (tap) está solo en el selector de inicio. La cuenta de entrada se cicla con el botón de cuenta de entrada de la barra de
 transporte (0/1/2 compases) o desde el menú «Transporte» (Cmd/Ctrl+Alt+D); al grabar, aquí solo se muestra el
 tiempo restante. Junto al interruptor del metrónomo está el volumen del metrónomo (botón $-$, lectura en porcentaje, botón $+$, paso 5, rango 0--100, valor por defecto 100); con la barra estrecha pasa al menú «\ldots». A su derecha está el selector de espacio de trabajo:
@@ -93,7 +93,7 @@ El selector de áreas de trabajo no tiene atajo numérico; las teclas 1--5 solas
 El código de tiempo de la LCD es BBB.BB.TTT: compás (3 cifras), pulso (2 cifras) y tick dentro del pulso (3 cifras), cada uno rellenado con ceros; compás y pulso empiezan en 1, el tick en 0.
 Cuando el proyecto lleva mapas de tempo o compás, el código de tiempo del transporte lo genera el formateador de la rejilla del proyecto (\texttt{grid.timecode\_at}), no la fórmula fija anterior; la fórmula fija se usa solo si no hay rejilla.
 
-Justo a la derecha del tempo está la lectura de \textbf{indicación de compás} (valor por omisión del proyecto: \texttt{4/4}): haz clic para editar, escribe «numerador/denominador» (por ejemplo \texttt{3/4}) y confirma con Intro, o cancela con Esc; el numerador va de 1 a 32 y el denominador solo admite 1, 2, 4, 8, 16 o 32. Al confirmar, las líneas de compás se recalculan con la nueva indicación, mientras que los ticks absolutos de los clips existentes no cambian ni se mueven; una entrada fuera de esos límites no se confirma.
+Justo a la derecha del tempo está la lectura de \textbf{indicación de compás} (valor por omisión del proyecto: \texttt{4/4}): haz clic para editar, escribe «numerador/denominador» (por ejemplo \texttt{3/4}) y confirma con Enter, o cancela con Esc; el numerador va de 1 a 32 y el denominador solo admite 1, 2, 4, 8, 16 o 32. Al confirmar, las líneas de compás se recalculan con la nueva indicación, mientras que los ticks absolutos de los clips existentes no cambian ni se mueven; una entrada fuera de esos límites no se confirma.
 
 \screenshot{ch01-main-window}{La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados}
 
@@ -143,10 +143,10 @@ control aparece un tooltip; T los conmuta. Con notas seleccionadas, la celda de 
 \hline
 Tecla & Acción \\
 \hline
-Espacio & Reproducir / pausar \\
-Shift+Espacio & Igual que Espacio (reproducir / pausar); la reanudación desde el cursor no está implementada por separado \\
+Space & Reproducir / pausar \\
+Shift+Space & Igual que Space (reproducir / pausar); la reanudación desde el cursor no está implementada por separado \\
 C & Conmutador de reproducción en ciclo \\
-Intro & Volver al inicio \\
+Enter & Volver al inicio \\
 Tab / F5 & Cambio de vista / vista de sesión \\
 F6 & Vista de arreglo \\
 P / F7 & Piano Roll \\
@@ -180,7 +180,7 @@ hacerte perder nada tuyo.
 
 En un proyecto vacío, crea una pista de audio desde el menú de pista; elige un preset
 o un instrumento SFZ en la biblioteca de sonidos y coloca un clip de audio en la
-línea de tiempo. Pulsa Espacio para reproducir — el transporte muestra la posición y
+línea de tiempo. Pulsa Space para reproducir — el transporte muestra la posición y
 el tempo. Para repetir un pasaje en bucle, pulsa C y selecciona un rango. Si un clip
 cae en el lugar equivocado, arrástralo o arrastra su borde para redimensionarlo; para
 dividirlo en el cabezal de reproducción, selecciónalo y pulsa Cmd/Ctrl+T.
@@ -230,7 +230,7 @@ Guardar y exportar & \texttt{project-save-export} \\
 \paragraph{El ajuste en una frase}
 El arreglo y el piano roll tienen cada uno su interruptor de ajuste y su precisión de rejilla: con el ajuste activo, un arrastre se redondea a la rejilla elegida (1/1 a 1/64, siete pasos, por omisión 1/16); desactivado, el arrastre es libre y sin redondeo; el ajuste desactivado también anula el desplazamiento «una rejilla» con las flechas.
 
-\paragraph{Ejercicio práctico} Crea un proyecto vacío, importa un archivo de audio (o genera uno con «Archivo $\to$ Generar WAV de tono de prueba...») y coloca ese clip en la pista 1; selecciona el clip y pulsa «Establecer bucle desde la selección» en la barra de transporte para fijar el intervalo (la barra muestra la lectura del intervalo); el intervalo predeterminado es 0..0, así que pulsar C solo no produce bucle; después pulsa Espacio para reproducir y C para activar o desactivar el bucle; guarda con Cmd/Ctrl+S; exporta un WAV de la mezcla completa y un conjunto de stems; por último, vuelve a abrirlo con Archivo $\to$ Abrir / Restaurar y comprueba que el clip sigue ahí.
+\paragraph{Ejercicio práctico} Crea un proyecto vacío, importa un archivo de audio (o genera uno con «Archivo $\to$ Generar WAV de tono de prueba...») y coloca ese clip en la pista 1; selecciona el clip y pulsa «Establecer bucle desde la selección» en la barra de transporte para fijar el intervalo (la barra muestra la lectura del intervalo); el intervalo predeterminado es 0..0, así que pulsar C solo no produce bucle; después pulsa Space para reproducir y C para activar o desactivar el bucle; guarda con Cmd/Ctrl+S; exporta un WAV de la mezcla completa y un conjunto de stems; por último, vuelve a abrirlo con Archivo $\to$ Abrir / restaurar proyecto... y comprueba que el clip sigue ahí.
 
 \section*{Lecturas complementarias}
 \begin{itemize}

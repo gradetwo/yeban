@@ -67,8 +67,7 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Cmd/Ctrl+A] Alle Noten im aktuellen Piano-Roll-Bereich auswählen.
   \item[Cmd/Ctrl+Alt+D] Count-in-Stufen 0/1/2 Takte durchschalten.
   \item[Cmd/Ctrl+M] Ausgewählten Clip stummschalten.
-  \item[Cmd/Ctrl+Alt+Right] Pan der ausgewählten Spur nach rechts 0.1 (0.1 = 10 Prozentpunkte im PAN-Raster).
-  \item[Cmd/Ctrl+Alt+Left] Pan der ausgewählten Spur nach links 0.1 (0.1 = 10 Prozentpunkte im PAN-Raster).
+  \item[Cmd/Ctrl+Alt+Right/Left] Pan der ausgewählten Spur nach rechts / links 0.1 (0.1 = 10 Prozentpunkte im PAN-Raster).
   \item[M] Ausgewählte Spur stummschalten.
   \item[S] Ausgewählte Spur solo schalten.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Timeline horizontal hinein-/herauszoomen.
@@ -112,7 +111,7 @@ Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001
 \clearpage
 \subsection{Häufige Tasten (44)}
 
-Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet 44 davon auf (die übrigen stehen in den Arbeitsablauf-Abschnitten oben); bereits im Kapitel genannte Tasten werden zur besseren Nachschlagbarkeit erneut aufgeführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
+Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet nach der Konvention der englischen Ausgabe 44 häufige Bindungen (eine Teilmenge davon; die vollständige Liste steht in der In-App-Referenz) auf; bereits im Kapitel genannte Tasten werden zur besseren Nachschlagbarkeit erneut aufgeführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{44 häufige Tasten, die in dieses Kapitel aufgenommen wurden}\label{tab:ch09-common}\\
@@ -132,11 +131,14 @@ Taste & Aktion \\
 \texttt{Z} & Auswahl auf die Viewport-Größe zoomen \\
 \texttt{Shift+Z} & Gesamten Song einpassen \\
 \texttt{Cmd/Ctrl+Alt+N} & Metronom ein-/ausschalten \\
-\texttt{Cmd/Ctrl+Alt+D} & Count-in umschalten (0/1/2 Takte) \\
 \texttt{←} & Auswahl um ein Raster nach links verschieben \\
 \texttt{→} & Auswahl um ein Raster nach rechts verschieben \\
 \texttt{Alt+←} & Auswahl um 1 Tick nach links verschieben \\
 \texttt{Alt+→} & Auswahl um 1 Tick nach rechts verschieben \\
+\texttt{↑} & Auswahl um einen Halbton nach oben verschieben \\
+\texttt{↓} & Auswahl um einen Halbton nach unten verschieben \\
+\texttt{Shift+↑} & Auswahl um eine Oktave nach oben verschieben \\
+\texttt{Shift+↓} & Auswahl um eine Oktave nach unten verschieben \\
 \texttt{Shift+←} & Dauer um ein Raster verkürzen (ausgewählte Noten; ohne Notenauswahl den ausgewählten Clip) \\
 \texttt{Shift+→} & Dauer um ein Raster verlängern (ausgewählte Noten; ohne Notenauswahl den ausgewählten Clip) \\
 \texttt{Cmd/Ctrl+Alt+↑} & Lautstärke der ausgewählten Spur +1,0 dB \\
@@ -144,6 +146,7 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+Alt+→} & Panning der ausgewählten Spur um 0,1 nach rechts \\
 \texttt{Cmd/Ctrl+Alt+←} & Panning der ausgewählten Spur um 0,1 nach links \\
 \texttt{Cmd/Ctrl+Alt+A} & KI-Schublade ein-/ausblenden \\
+\texttt{Cmd/Ctrl+Alt+M} & Konsole maximieren \\
 \texttt{Alt+↑} & Vorherige Spur auswählen \\
 \texttt{Alt+↓} & Nächste Spur auswählen \\
 \texttt{Cmd/Ctrl+Shift+↑} & Ausgewählte Spur eine Position nach oben verschieben \\
@@ -158,15 +161,11 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+K} & Befehlspalette öffnen \\
 \texttt{Alt+1} & Zur Session-Ansicht wechseln \\
 \texttt{Alt+2} & Zur Arrangement-Ansicht wechseln \\
+\texttt{Cmd/Ctrl+Alt+D} & Count-in umschalten (0/1/2 Takte) \\
+\texttt{Cmd/Ctrl+D} & In das nächste Raster duplizieren \\
 \texttt{Cmd/Ctrl+M} & Ausgewählten Clip stumm schalten \\
 \texttt{M} & Ausgewählte Spur stummschalten \\
 \texttt{S} & Ausgewählte Spur solo schalten \\
-\texttt{↑} & Auswahl um einen Halbton nach oben verschieben \\
-\texttt{↓} & Auswahl um einen Halbton nach unten verschieben \\
-\texttt{Shift+↑} & Auswahl um eine Oktave nach oben verschieben \\
-\texttt{Shift+↓} & Auswahl um eine Oktave nach unten verschieben \\
-\texttt{Cmd/Ctrl+Alt+M} & Konsole maximieren \\
-\texttt{Cmd/Ctrl+D} & In das nächste Raster duplizieren \\
 \texttt{T} & Schwebende Funktionshinweise ein-/ausblenden \\
 \bottomrule
 \end{longtable}

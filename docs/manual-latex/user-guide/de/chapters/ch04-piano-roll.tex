@@ -109,7 +109,7 @@ aktuell sichtbaren Tonhöhenfenster werden erfasst; Tonhöhen außerhalb des Fen
 werden nie ausgewählt, auch wenn das Rechteck sie überdeckt. Ein Klick in den leeren
 Raum ohne Ziehen leert weiterhin die Auswahl.
 
-Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, die sich mit dem Theme ändert; die Füllung bleibt unverändert und richtet sich weiterhin nach der Velocity. Shift/Cmd+Klicken auf eine Note schaltet sie einzeln zur Auswahl hinzu oder aus ihr heraus; Cmd/Ctrl+A wählt alle Noten im aktuellen Piano-Roll-Bereich aus — nur die Noten innerhalb des sichtbaren Tonhöhenfensters.
+Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, die sich mit dem Theme ändert; die Füllung bleibt unverändert und richtet sich weiterhin nach der Velocity. Shift/Cmd/Ctrl+Klick auf eine Note schaltet sie einzeln zur Auswahl hinzu oder aus ihr heraus; Cmd/Ctrl+A wählt alle Noten im aktuellen Piano-Roll-Bereich aus — nur die Noten innerhalb des sichtbaren Tonhöhenfensters.
 
 \begin{figure}[htbp]
 \centering
@@ -179,7 +179,7 @@ Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihre
 Die aktuelle Version bietet Tastenbezeichnungen auf den Tonhöhenbahnen als
 Tonhöhenreferenz; ob eigenständige Tonleiter-/Akkordgeneratoren existieren, hängt vom
 verwendeten Build ab — nehmen Sie keinen Eintrag an, der nicht vorhanden ist.
-Bearbeiten $\to$ Drum Machine (Drums)... gibt es und kann aus Stil, Komplexität und Seed
+Bearbeiten $\to$ Drum-Generierung (Drums)... gibt es und kann aus Stil, Komplexität und Seed
 einen Drum-Clip erzeugen. GUI und TUI legen dabei immer eine neue Drum-Spur an und
 installieren dort das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktuell
 angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizitem
@@ -187,7 +187,7 @@ angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizit
 
 \subsection{Trommelgenerierung: Schnellstart und Fehlerbehebung}
 
-„Bearbeiten $\to$ Trommel generieren (Drums)...“ öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter \texttt{trackId} landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.
+„Bearbeiten $\to$ Drum-Generierung (Drums)...“ öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter \texttt{trackId} landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.
 
 Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0--100), Intensität (0--100), Swing (500--700‰), Takte (1--16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.
 

@@ -20,7 +20,7 @@ sur la façon de vérifier le résultat — le seul mot « terminé » ne signif
 
 \subsection{Exporter le mixage complet}
 
-« Fichier $\to$ Exporter l'audio (WAV)… » mélange toute la pièce dans un fichier WAV. La boîte de dialogue
+« Fichier $\to$ Exporter l'audio (WAV)... » mélange toute la pièce dans un fichier WAV. La boîte de dialogue
 permet de régler :
 
 \begin{itemize}
@@ -89,7 +89,7 @@ Note : les lectures de pic réel et de limiteur ne figurent que dans le reçu de
 
 \section{Préréglages d'export et export par lots}
 
-Les préréglages d'export n'existent qu'en ligne de commande : l'interface graphique n'a pas de gestionnaire de préréglages d'export, ni d'endroit où enregistrer un jeu « loudness + mastering » réutilisable ; « Fichier $\to$ Bibliothèque de préréglages\ldots » gère les préréglages d'instruments et d'effets, pas l'export.
+Les préréglages d'export n'existent qu'en ligne de commande : l'interface graphique n'a pas de gestionnaire de préréglages d'export, ni d'endroit où enregistrer un jeu « loudness + mastering » réutilisable ; « Fichier $\to$ Bibliothèque de préréglages... » gère les préréglages d'instruments et d'effets, pas l'export.
 
 \subsection{Cible de loudness, plafond de crête réelle et clipper de mastering}
 
@@ -119,7 +119,7 @@ Cliquer de nouveau sur exporter pendant un export WAV en cours est refusé haut 
 
 \subsection{Quand utiliser les stems}
 
-« Fichier $\to$ Exporter les stems… » rend chaque piste capable de produire un signal (pistes de nœud source, plus pistes bus/groupe (les bus AuxReturn sont exclus par défaut et n’apparaissent que dans la liste des ignorés ; passez includeBuses: true pour les exporter) de contenu atteignant le bus principal) dans son propre WAV, pour le mixage
+« Fichier $\to$ Exporter les stems... » rend chaque piste capable de produire un signal (pistes de nœud source, plus pistes bus/groupe (les bus AuxReturn sont exclus par défaut et n’apparaissent que dans la liste des ignorés ; passez includeBuses: true pour les exporter) de contenu atteignant le bus principal) dans son propre WAV, pour le mixage
 dans un autre programme ou pour le mastering. \textbf{Un stem de bus est aussi écrit pour chaque bus/groupe
 qui reçoit des entrées et peut atteindre le bus principal} : son contenu est la contribution réelle de cette piste
 sur le bus principal (la somme des entrées via son propre chemin), et non l'entrée brute.
@@ -190,7 +190,7 @@ ou réordonnez les appareils, puis exportez à nouveau.
 
 \subsection{Répertoire de sortie de l'interface : sélecteur et repli fixe}
 
-Dans l'interface, Fichier $\to$ Exporter les stems… demande d'abord un dossier : un
+Dans l'interface, Fichier $\to$ Exporter les stems... demande d'abord un dossier : un
 sélecteur de dossier s'ouvre dans le répertoire fixe par défaut ci-dessous, et vous pouvez
 choisir un autre dossier. Annuler le sélecteur annule l'exportation silencieusement — rien
 n'est écrit et aucune erreur n'est signalée. Les stems n'ont pas de boîte de dialogue
@@ -262,7 +262,7 @@ L'annulation n'existe que dans l'interface ; la ligne de commande et MCP prennen
 
 \subsection{MIDI : entrées et sorties SMF standard}
 
-« Fichier $\to$ Exporter un fichier MIDI… » écrit le projet courant dans un fichier MIDI standard (SMF 1) :
+« Fichier $\to$ Exporter un fichier MIDI... » écrit le projet courant dans un fichier MIDI standard (SMF 1) :
 la piste conductor écrit le tempo et la signature rythmique de référence au tick 0, puis les points de
 changement de \texttt{tempo\_map} et de \texttt{time\_signature\_map} du projet aux ticks $>$ 0 ; chaque
 piste audible contenant réellement du contenu MIDI exportable (notes ou CC) donne une piste MTrk, les pistes inaudibles ne sont pas
@@ -276,7 +276,7 @@ on peut le remplacer par \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Pour spécifier
 utilisez la ligne de commande \texttt{--export-midi <chemin>} ; sans \texttt{--open} en ligne de commande,
 c'est le projet de démonstration qui est exporté.
 
-Côté import, « Fichier $\to$ Importer un fichier MIDI… » ouvre d’abord un sélecteur de fichier natif
+Côté import, « Fichier $\to$ Importer un fichier MIDI... » ouvre d’abord un sélecteur de fichier natif
 (\texttt{.mid}/\texttt{.midi}) ; une annulation n’écrit rien. Le chemin de module (par défaut
 \texttt{ui-import.mid}, remplaçable par \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) ne sert que de repli
 sans interface / de test (NoPicker). Le clip cible est d’abord le clip MIDI sélectionné, sinon le premier
@@ -350,9 +350,9 @@ d'abord ce que votre interlocuteur va faire ensuite, puis choisissez la sortie.
 \toprule
 \textbf{Approche} & \textbf{Avantages} & \textbf{Coûts / limites} & \textbf{Préférence du métier et justification} & \textbf{Entrée dans Yeban} \\
 \midrule
-WAV entier & Un seul fichier à écouter et à envoyer ; la livraison et l'écoute les plus directes. & Pas de modification par piste ; le mastering ou le mixage doit repartir de zéro. & Courant pour la livraison finale et l'écoute ; fondement : le statut de livraison du mixdown WAV. & « Fichier → Exporter l'audio (WAV)… » ; vérifier le nombre de trames, le pic réel et l'emplacement de sortie. \\
-Stems & Chaque piste capable de produire un signal dans son propre fichier (nœuds source + bus/groupe avec contenu (AuxReturn ignorés par défaut) ; bus principal, pistes vides et sans chemin ignorés) ; le mixage, le mastering et les collaborateurs peuvent modifier. & Beaucoup de fichiers, volume important ; il faut vérifier le manifest et le compte des ignorés. & Courant pour la passation mixage/mastering ; fondement : le flux de collaboration des stems. & « Fichier → Exporter les stems… » ; lire le reçu et stems-manifest.json. \\
-Archivage du projet & Conserve le projet, le routage et l'état des appareils ; on peut revenir en arrière et vérifier. & Volume maximal, sensible à la version ; l'interlocuteur a besoin de la même version de Yeban. & Courant pour l'archivage et la passation de production ; fondement : la récupérabilité de l'archive de projet. & « Fichier → Enregistrer le projet / Enregistrer sous » ; livrer avec les matériaux et les notes de version. \\
+WAV entier & Un seul fichier à écouter et à envoyer ; la livraison et l'écoute les plus directes. & Pas de modification par piste ; le mastering ou le mixage doit repartir de zéro. & Courant pour la livraison finale et l'écoute ; fondement : le statut de livraison du mixdown WAV. & « Fichier $\to$ Exporter l'audio (WAV)... » ; vérifier le nombre de trames, le pic réel et l'emplacement de sortie. \\
+Stems & Chaque piste capable de produire un signal dans son propre fichier (nœuds source + bus/groupe avec contenu (AuxReturn ignorés par défaut) ; bus principal, pistes vides et sans chemin ignorés) ; le mixage, le mastering et les collaborateurs peuvent modifier. & Beaucoup de fichiers, volume important ; il faut vérifier le manifest et le compte des ignorés. & Courant pour la passation mixage/mastering ; fondement : le flux de collaboration des stems. & « Fichier $\to$ Exporter les stems... » ; lire le reçu et stems-manifest.json. \\
+Archivage du projet & Conserve le projet, le routage et l'état des appareils ; on peut revenir en arrière et vérifier. & Volume maximal, sensible à la version ; l'interlocuteur a besoin de la même version de Yeban. & Courant pour l'archivage et la passation de production ; fondement : la récupérabilité de l'archive de projet. & « Fichier $\to$ Enregistrer le projet / Enregistrer sous » ; livrer avec les matériaux et les notes de version. \\
 \bottomrule
 \end{tabular}
 \caption{WAV entier, Stems et archivage du projet}
@@ -404,7 +404,7 @@ interlocuteur dans la DAW et la version correspondantes.
 \toprule
 \textbf{Approche} & \textbf{Avantages} & \textbf{Coûts / limites} & \textbf{Préférence du métier et justification} & \textbf{Entrée dans Yeban} \\
 \midrule
-MIDI & Universel, notes et rythmes modifiables ; presque toutes les DAW peuvent le recevoir. & Ne transporte ni audio, ni plug-ins, ni état des appareils ; phonemes, probability / ratchet et loop_config ne sont pas exportés. & Courant pour l'échange entre DAW et la collaboration d'arrangement ; fondement : le statut d'échange universel de MIDI. & « Fichier → Exporter MIDI » ; vérifier la correspondance des pistes et les rythmes. \\
+MIDI & Universel, notes et rythmes modifiables ; presque toutes les DAW peuvent le recevoir. & Ne transporte ni audio, ni plug-ins, ni état des appareils ; phonemes, probability / ratchet et loop_config ne sont pas exportés. & Courant pour l'échange entre DAW et la collaboration d'arrangement ; fondement : le statut d'échange universel de MIDI. & « Fichier $\to$ Exporter MIDI » ; vérifier la correspondance des pistes et les rythmes. \\
 Projet Logic & Conserve l'arrangement et l'état des plug-ins de Logic ; collaboration facile dans l'écosystème Apple. & Format propriétaire, fonctionnalité expérimentale ; l'interlocuteur a besoin de Logic, et les différences de version doivent être vérifiées. & Courant pour la passation entre utilisateurs de Logic ; fondement : l'habitude de collaboration sur les projets natifs de DAW. & Fonctionnalité expérimentale CLI --export-logic ; l'entrée GUI suit cette version et, si elle n'est pas compilée, l'application l'indique sans ambiguïté. \\
 ALS & Conserve la session et les appareils d'Ableton Live ; collaboration facile en électronique. & Format propriétaire, fonctionnalité expérimentale ; forte dépendance à la version et aux plug-ins. & Courant pour les utilisateurs d'Ableton ; fondement : l'habitude de collaboration sur les projets natifs de Live. & Fonctionnalité expérimentale CLI --export-als ; l'entrée GUI suit cette version et, si elle n'est pas compilée, l'application l'indique sans ambiguïté. \\
 \bottomrule

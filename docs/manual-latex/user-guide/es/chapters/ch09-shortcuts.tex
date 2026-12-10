@@ -60,20 +60,20 @@ Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las tecla
 \subsection{Arreglar y editar clips}
 
 \begin{description}
-  \item[Espacio] Reproducir/pausar; Shift+Espacio igual que Espacio (la reanudación desde el cursor no está implementada por separado).
-  \item[Intro] Volver al inicio; C conmutador de reproducción en ciclo.
+  \item[Space] Reproducir/pausar; Shift+Space igual que Space (la reanudación desde el cursor no está implementada por separado).
+  \item[Enter] Volver al inicio; C conmutador de reproducción en ciclo.
   \item[Cmd/Ctrl+Alt+N] Activar/desactivar el metrónomo.
   \item[Cmd/Ctrl+T] Dividir el clip seleccionado en el cabezal de reproducción.
   \item[Cmd/Ctrl+C / V / X] Copiar / pegar / cortar notas o clips.
   \item[Cmd/Ctrl+A] Seleccionar todas las notas del ámbito actual del piano roll.
   \item[Cmd/Ctrl+Alt+D] Recorrer la cuenta atrás en niveles 0/1/2 compases.
   \item[Cmd/Ctrl+M] Silenciar el clip seleccionado.
-  \item[Cmd/Ctrl+Alt+Derecha] Panorama de la pista seleccionada a la derecha 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
-  \item[Cmd/Ctrl+Alt+Izquierda] Panorama de la pista seleccionada a la izquierda 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
+  \item[Cmd/Ctrl+Alt+Right] Panorama de la pista seleccionada a la derecha 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
+  \item[Cmd/Ctrl+Alt+Left] Panorama de la pista seleccionada a la izquierda 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
   \item[M] Silenciar la pista seleccionada.
   \item[S] Poner en solo la pista seleccionada.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Acercar/alejar la línea de tiempo en horizontal.
-  \item[Cmd/Ctrl+Arriba/Abajo] Acercar/alejar las pistas en vertical.
+  \item[Cmd/Ctrl+Up/Down] Acercar/alejar las pistas en vertical.
   \item[1--5] Cambiar de herramienta en el piano roll: 1 Selección, 2 Lápiz, 3 Tijeras, 4 Velocidad, 5 Borrador.
   \item[Q / H] Solo con la pestaña Piano Roll activa: Q abre cuantizar, H abre humanizar; fuera del roll, H alterna la vista de zonas activas.
   \item[\texttt{transport-jump-to-loop-start}] Ir al inicio del bucle: mueve el cabezal de reproducción al inicio del rango del bucle sin cambiar el estado de reproducción; si no hay un rango de bucle definido, pide definir uno primero (con «Establecer bucle desde la selección»). Sin atajo predeterminado; se invoca desde la entrada de comandos.
@@ -132,11 +132,14 @@ Tecla & Acción \\
 \texttt{Z} & Ajustar la selección al viewport \\
 \texttt{Shift+Z} & Ajustar toda la canción \\
 \texttt{Cmd/Ctrl+Alt+N} & Alternar el metrónomo \\
-\texttt{Cmd/Ctrl+Alt+D} & Alternar la cuenta previa (0/1/2 compases) \\
 \texttt{←} & Mover la selección un grid a la izquierda \\
 \texttt{→} & Mover la selección un grid a la derecha \\
 \texttt{Alt+←} & Mover la selección 1 tick a la izquierda \\
 \texttt{Alt+→} & Mover la selección 1 tick a la derecha \\
+\texttt{↑} & Desplazar la selección un semitono hacia arriba \\
+\texttt{↓} & Desplazar la selección un semitono hacia abajo \\
+\texttt{Shift+↑} & Desplazar la selección una octava hacia arriba \\
+\texttt{Shift+↓} & Desplazar la selección una octava hacia abajo \\
 \texttt{Shift+←} & Acortar la duración un grid (notas seleccionadas; sin selección de notas, el clip seleccionado) \\
 \texttt{Shift+→} & Alargar la duración un grid (notas seleccionadas; sin selección de notas, el clip seleccionado) \\
 \texttt{Cmd/Ctrl+Alt+↑} & Volumen de la pista seleccionada +1,0 dB \\
@@ -144,6 +147,7 @@ Tecla & Acción \\
 \texttt{Cmd/Ctrl+Alt+→} & Pan de la pista seleccionada 0,1 a la derecha \\
 \texttt{Cmd/Ctrl+Alt+←} & Pan de la pista seleccionada 0,1 a la izquierda \\
 \texttt{Cmd/Ctrl+Alt+A} & Abrir/cerrar el cajón de IA \\
+\texttt{Cmd/Ctrl+Alt+M} & Maximizar la consola \\
 \texttt{Alt+↑} & Seleccionar la pista anterior \\
 \texttt{Alt+↓} & Seleccionar la pista siguiente \\
 \texttt{Cmd/Ctrl+Shift+↑} & Mover la pista seleccionada una posición arriba \\
@@ -158,15 +162,11 @@ Tecla & Acción \\
 \texttt{Cmd/Ctrl+K} & Abrir la paleta de comandos \\
 \texttt{Alt+1} & Cambiar a la vista Session \\
 \texttt{Alt+2} & Cambiar a la vista de arreglo \\
+\texttt{Cmd/Ctrl+Alt+D} & Alternar la cuenta previa (0/1/2 compases) \\
+\texttt{Cmd/Ctrl+D} & Duplicar en la siguiente cuadrícula \\
 \texttt{Cmd/Ctrl+M} & Silenciar el clip seleccionado \\
 \texttt{M} & Silenciar la pista seleccionada \\
 \texttt{S} & Poner en solo la pista seleccionada \\
-\texttt{↑} & Desplazar la selección un semitono hacia arriba \\
-\texttt{↓} & Desplazar la selección un semitono hacia abajo \\
-\texttt{Shift+↑} & Desplazar la selección una octava hacia arriba \\
-\texttt{Shift+↓} & Desplazar la selección una octava hacia abajo \\
-\texttt{Cmd/Ctrl+Alt+M} & Maximizar la consola \\
-\texttt{Cmd/Ctrl+D} & Duplicar en la siguiente cuadrícula \\
 \texttt{T} & Alternar los consejos flotantes \\
 \bottomrule
 \end{longtable}

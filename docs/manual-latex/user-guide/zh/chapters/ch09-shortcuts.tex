@@ -96,7 +96,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \subsection{常用键补表（44 条）}
 
-策略表共 86 条已实现绑定；下表列其中 44 条（其余见上文工作流各节），正文已出现的键也一并重列，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
+策略表共 86 条已实现绑定；下表按英文版的收录口径，把策略表中 44 条常用绑定（策略表的子集，全量见应用内速查）逐条列出；正文已出现的键也一并重列，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{策略表中补入本章的 44 条已实现快捷键}\label{tab:ch09-common}\\
@@ -120,9 +120,18 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{→} & 选区右移一个网格 \\
 \texttt{Alt+←} & 选区左移 1 tick \\
 \texttt{Alt+→} & 选区右移 1 tick \\
+\texttt{↑} & 选区上移半音 \\
+\texttt{↓} & 选区下移半音 \\
+\texttt{Shift+↑} & 选区上移八度 \\
+\texttt{Shift+↓} & 选区下移八度 \\
 \texttt{Shift+←} & 时值缩短一个网格（选区音符，选区空则选中剪辑） \\
 \texttt{Shift+→} & 时值延长一个网格（选区音符，选区空则选中剪辑） \\
+\texttt{Cmd/Ctrl+Alt+↑} & 选中轨音量 +1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+↓} & 选中轨音量 -1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+→} & 选中轨声相右移 0.1（0.1 = 10 个百分点显示格） \\
+\texttt{Cmd/Ctrl+Alt+←} & 选中轨声相左移 0.1（0.1 = 10 个百分点显示格） \\
 \texttt{Cmd/Ctrl+Alt+A} & AI 抽屉开/关 \\
+\texttt{Cmd/Ctrl+Alt+M} & 控制台最大化 \\
 \texttt{Alt+↑} & 选上一条轨 \\
 \texttt{Alt+↓} & 选下一条轨 \\
 \texttt{Cmd/Ctrl+Shift+↑} & 选中轨上移一格 \\
@@ -138,19 +147,10 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{Alt+1} & 切换到 Session 视图 \\
 \texttt{Alt+2} & 切换到 Arrangement 视图 \\
 \texttt{Cmd/Ctrl+Alt+D} & 预备拍档位 0/1/2 小节（循环） \\
+\texttt{Cmd/Ctrl+D} & 复制到下一网格位置 \\
 \texttt{Cmd/Ctrl+M} & 选中剪辑静音 \\
 \texttt{M} & 选中轨静音 \\
 \texttt{S} & 选中轨独奏 \\
-\texttt{Cmd/Ctrl+Alt+M} & 控制台最大化 \\
-\texttt{Cmd/Ctrl+D} & 复制到下一网格位置 \\
-\texttt{↑} & 选区上移半音 \\
-\texttt{↓} & 选区下移半音 \\
-\texttt{Shift+↑} & 选区上移八度 \\
-\texttt{Shift+↓} & 选区下移八度 \\
-\texttt{Cmd/Ctrl+Alt+↑} & 选中轨音量 +1.0 dB \\
-\texttt{Cmd/Ctrl+Alt+↓} & 选中轨音量 -1.0 dB \\
-\texttt{Cmd/Ctrl+Alt+→} & 选中轨声相右移 0.1（0.1 = 10 个百分点显示格） \\
-\texttt{Cmd/Ctrl+Alt+←} & 选中轨声相左移 0.1（0.1 = 10 个百分点显示格） \\
 \texttt{T} & 悬停提示开关 \\
 \bottomrule
 \end{longtable}
@@ -166,13 +166,13 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 做焦点轮转，与普通表单一致，不会触发上面的动作。唯一仍放行的键是
 Cmd/Ctrl+Shift+S，触发另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
 
-\screenshot{ch09-shortcuts-panel}{「帮助 → 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空）}
+\screenshot{ch09-shortcuts-panel}{「帮助 $\to$ 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空）}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {帮助 → 快捷键速查};
+  \node[box] (a) {帮助 $\to$ 快捷键速查};
   \node[box, right=of a] (b) {--print-shortcuts};
   \node[box, below=of a] (c) {本章：按工作流导览};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);

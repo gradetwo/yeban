@@ -132,7 +132,7 @@ crayon et le glissement prennent le tick tiré du pixel du pointeur, et le pas
 « grille » des flèches devient 0 (utilisez Alt+←/→, le pas en ticks, pour déplacer encore les
 notes).
 
-La quantification ne lit pas cet interrupteur : « Édition $\to$ Quantifier les notes (Quantize)… » ne nomme aucune valeur fixe, et la grille choisie
+La quantification ne lit pas cet interrupteur : « Édition $\to$ Quantifier les notes (Quantize)... » ne nomme aucune valeur fixe, et la grille choisie
 dans la boîte de dialogue est la même lecture que la grille courante du rouleau ;
 les notes sont alignées dessus même aimantation coupée.
 
@@ -145,9 +145,9 @@ Dans la piste de vélocité en bas, chaque note a une barre verticale dont la ha
 
 \subsection{Quantification et humanisation}
 
-« Édition $\to$ Quantifier les notes (Quantize)… » ouvre la boîte de dialogue de quantification. Dans la section « Quantification », choisissez une « Valeur de grille » de 1/1 à 1/64, faites passer le « Caractère de grille » entre « Uniforme / Pointé / Triolet » et réglez « Swing (0--100 \%) » et « Intensité (0--100 \%) ». Les valeurs par défaut sont 1/16, Uniforme, Swing 0 et Intensité 100 ; l'intensité 100 aligne complètement sur la grille, 0 laisse la position intacte. La quantification ne s'applique qu'à la sélection actuelle ; sans note sélectionnée, elle s'applique au clip entier, et la boîte de dialogue l'indique avant d'appliquer (« S'applique au clip entier »).
+« Édition $\to$ Quantifier les notes (Quantize)... » ouvre la boîte de dialogue de quantification. Dans la section « Quantification », choisissez une « Valeur de grille » de 1/1 à 1/64, faites passer le « Caractère de grille » entre « Uniforme / Pointé / Triolet » et réglez « Swing (0--100 \%) » et « Intensité (0--100 \%) ». Les valeurs par défaut sont 1/16, Uniforme, Swing 0 et Intensité 100 ; l'intensité 100 aligne complètement sur la grille, 0 laisse la position intacte. La quantification ne s'applique qu'à la sélection actuelle ; sans note sélectionnée, elle s'applique au clip entier, et la boîte de dialogue l'indique avant d'appliquer (« S'applique au clip entier »).
 
-« Édition $\to$ Humaniser les notes… » ouvre la boîte de dialogue d'humanisation avec la variation de timing, la variation de vélocité et la graine de base, pour rendre le résultat mécanique plus naturel. L'intensité n'appartient qu'à la section de quantification, pas aux paramètres d'humanisation. Les deux opérations ne s'appliquent qu'à la sélection actuelle, ou au clip entier sans note sélectionnée.
+« Édition $\to$ Humaniser les notes... » ouvre la boîte de dialogue d'humanisation avec la variation de timing, la variation de vélocité et la graine de base, pour rendre le résultat mécanique plus naturel. L'intensité n'appartient qu'à la section de quantification, pas aux paramètres d'humanisation. Les deux opérations ne s'appliquent qu'à la sélection actuelle, ou au clip entier sans note sélectionnée.
 
 Le bouton « Valeur de grille » en tête du rouleau affiche la valeur courante ; sa liste permet de choisir de 1/1 à 1/64. Tout en haut se trouve l'interrupteur « Aimantation du piano roll » (Marche / Arrêt), et le bouton voisin « Changer le caractère de grille » fait tourner « Uniforme / Pointé / Triolet ». Quand l'aimantation est désactivée, dessiner, glisser, couper, copier et déplacer finement ne s'alignent plus sur la grille ; la quantification utilise toujours la grille choisie dans sa boîte de dialogue.
 
@@ -157,11 +157,11 @@ Le bouton « Valeur de grille » en tête du rouleau affiche la valeur courante 
 
 \subsection{Outils de gamme et d'accord}
 
-La version actuelle offre les étiquettes de touches des voies de hauteur comme références de hauteur ; les outils autonomes de génération de gamme ou d'accord existent selon la version utilisée — ne supposez pas une entrée qui n'est pas présente. « Édition $\to$ Boîte à rythmes (Drums)… » existe bel et bien, et peut générer un clip de batterie à partir du style, de la complexité et de la graine.
+La version actuelle offre les étiquettes de touches des voies de hauteur comme références de hauteur ; les outils autonomes de génération de gamme ou d'accord existent selon la version utilisée — ne supposez pas une entrée qui n'est pas présente. « Édition $\to$ Boîte à rythmes (Drums)... » existe bel et bien, et peut générer un clip de batterie à partir du style, de la complexité et de la graine.
 
 \subsection{Boîte à rythmes : prise en main rapide et dépannage}
 
-« Édition $\to$ Boîte à rythmes (Drums)… » ouvre la boîte de dialogue de la boîte à rythmes. L'indication de piste cible du panneau précise où le résultat atterrit : l'interface graphique et le TUI créent toujours une nouvelle piste de batterie et y installent le kit de batterie par défaut (BPM du projet conservé) ; ils ne réutilisent jamais la piste MIDI ou mélodique affichée. Seul le MCP avec un \texttt{trackId} explicite atterrit sur une piste existante, de sorte qu'un clip de batterie n'est jamais forcé dans une piste audio ou dans le bus principal.
+« Édition $\to$ Boîte à rythmes (Drums)... » ouvre la boîte de dialogue de la boîte à rythmes. L'indication de piste cible du panneau précise où le résultat atterrit : l'interface graphique et le TUI créent toujours une nouvelle piste de batterie et y installent le kit de batterie par défaut (BPM du projet conservé) ; ils ne réutilisent jamais la piste MIDI ou mélodique affichée. Seul le MCP avec un \texttt{trackId} explicite atterrit sur une piste existante, de sorte qu'un clip de batterie n'est jamais forcé dans une piste audio ou dans le bus principal.
 
 Un choix de style, cinq entrées et un interrupteur : le style (un choix), la complexité (0--100), l'intensité (0--100), le swing (500--700‰), le nombre de mesures (1--16), la graine de base (par défaut, la graine du projet), ainsi que le remplissage de la dernière mesure. Choisir un style remplit la valeur de swing de ce style dans le champ de swing. Avec la même graine et les mêmes paramètres, deux générations produisent un clip identique octet pour octet.
 
@@ -217,7 +217,7 @@ Boîte à rythmes : prise en main et dépannage & \texttt{drum-generation} \\
 \paragraph{Ce que vous pourrez faire} Dessinez une mélodie dans le rouleau, modifiez la vélocité, quantifiez avec la grille courante (1/16 par défaut), et expliquez que le glisser-déposer ne déplace que la note sous le pointeur, tandis que le clavier déplace toute la sélection (et en modifie les durées) en groupe, et utilisez le rectangle de sélection (avec Shift pour ajouter à une sélection) pour sélectionner plusieurs notes d'un coup.
 
 \begin{exercise}
-Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, ouvrez « Quantifier les notes », gardez la grille 1/16 par défaut et appliquez, puis appuyez sur Espace pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que seule cette note bouge et qu'une seule annulation suffit à la restaurer ; appuyez ensuite sur ← pour décaler toute la sélection d'une grille vers la gauche, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
+Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, ouvrez « Quantifier les notes », gardez la grille 1/16 par défaut et appliquez, puis appuyez sur Space pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que seule cette note bouge et qu'une seule annulation suffit à la restaurer ; appuyez ensuite sur ← pour décaler toute la sélection d'une grille vers la gauche, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
 \end{exercise}
 
 \section*{Lectures complémentaires}
