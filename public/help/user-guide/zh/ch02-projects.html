@@ -101,7 +101,7 @@ tick 0 用基准 BPM，tick <span class="math-inline">&gt;0</span> 的点从该 
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="新建工程一栏，显示速度、调号、拍号、采样率四个输入" loading="lazy"><figcaption>新建工程一栏，显示速度、调号、拍号、采样率四个输入</figcaption></figure>
 <h2>主题与外观</h2>
 <p>夜半的界面配色与质感在「设置」菜单里切换，点选即刻生效，不用重启：</p>
-<ul><li><strong>设置 → 主题</strong>：八支运行期调色板；当前主题在菜单里带勾标出，切换立即换色，并写回设置文件，下次启动沿用。</li><li><strong>设置 → 质感</strong>：扁平 / 实体两档，只改控件的立体观感，不改配色；本次会话内生效，不写设置文件。</li></ul>
+<ul><li><strong>设置 STASH0 主题</strong>：八支运行期调色板；当前主题在菜单里带勾标出，切换立即换色，并写回设置文件，下次启动沿用。</li><li><strong>设置 STASH0 质感</strong>：扁平 / 实体两档，只改控件的立体观感，不改配色；本次会话内生效，不写设置文件。</li></ul>
 <p>八支主题（菜单名 → 启动参数取值）：默认（<code>default</code>）、品牌（<code>brand</code>）、墨泊（<code>inkmoor</code>）、孤烟（<code>plume</code>）、Material（<code>material</code>）、Fluent（<code>fluent</code>）、Cupertino（<code>cupertino</code>）、原生（<code>native</code>）。其中默认主题就是 <code>yeban</code> 那套配色，<code>--theme yeban</code> 是同一支主题的别名。</p>
 <p>启动时的主题按这个顺序决定：<code>--theme</code> 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 <code>--theme</code> 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 <code>--texture</code>（<code>flat</code> / <code>physical</code>）注入。</p>
 <p>没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 <code>--theme</code> 选的是运行期调色板，和 Slint 编译期风格（构建时由 <code>SLINT_STYLE</code> 定）是两层东西，互不代替。</p>

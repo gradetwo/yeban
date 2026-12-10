@@ -88,7 +88,7 @@
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="「新規プロジェクト」タブ。テンポ、調号、拍子、サンプルレートの4つの入力を表示" loading="lazy"><figcaption>「新規プロジェクト」タブ。テンポ、調号、拍子、サンプルレートの4つの入力を表示</figcaption></figure>
 <h2>テーマと外観</h2>
 <p>画面の配色と質感は「設定」メニューから切り替えます。選ぶとすぐに反映され、再起動は不要です。</p>
-<ul><li><strong>設定 → テーマ</strong>：実行時パレット 8 種。現在のテーマにはメニュー内でチェックが付き、切り替えは即座に反映され、設定ファイルに書き戻されるため、次回起動時も引き継がれます。</li><li><strong>設定 → 質感</strong>：フラット / 立体の 2 段階で、コントロールの立体感だけを変え、配色は変わりません。今回のセッション内のみ有効で、設定ファイルには書き込まれません。</li></ul>
+<ul><li><strong>設定 STASH0 テーマ</strong>：実行時パレット 8 種。現在のテーマにはメニュー内でチェックが付き、切り替えは即座に反映され、設定ファイルに書き戻されるため、次回起動時も引き継がれます。</li><li><strong>設定 STASH0 質感</strong>：フラット / 立体の 2 段階で、コントロールの立体感だけを変え、配色は変わりません。今回のセッション内のみ有効で、設定ファイルには書き込まれません。</li></ul>
 <p>8 種のテーマ（メニュー名 → 起動時の引数値）：デフォルト（<code>default</code>）、ブランド（<code>brand</code>）、墨泊（<code>inkmoor</code>）、孤烟（<code>plume</code>）、Material（<code>material</code>）、Fluent（<code>fluent</code>）、Cupertino（<code>cupertino</code>）、ネイティブ（<code>native</code>）。デフォルトのテーマは <code>yeban</code> のパレットで、<code>--theme yeban</code> は同じテーマの別名です。</p>
 <p>起動時のテーマは次の優先順位で決まります。まず <code>--theme</code> 起動引数、次に前回メニューで選んだテーマ、最後にデフォルトのテーマです。<code>--theme</code> は今回の起動だけの一時的な上書きで、設定には書き戻されない点に注意してください。選択を残したい場合はメニューで選んでください。質感の初期値も同じく起動引数 <code>--texture</code>（<code>flat</code> / <code>physical</code>）から注入されます。</p>
 <p>存在しないものは探さないでください。ダーク / ライトの一括切り替えはありません。ライト系パレットは登録されているだけで、実行時に切り替えることはできません。フォントサイズの設定もありません。また <code>--theme</code> が選ぶのは実行時パレットで、ビルド時に <code>SLINT_STYLE</code> で決まる Slint のコンパイル時スタイルとは別の層であり、互いに置き換わるものではありません。</p>

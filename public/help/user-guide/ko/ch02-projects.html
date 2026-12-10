@@ -119,7 +119,7 @@ Projects” 탭에서 찾습니다. 한 번의 클릭은 선택만 하며, 열�
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="New Project 탭. 템포, 조표, 박자, 샘플 레이트 네 입력을 표시" loading="lazy"><figcaption>New Project 탭. 템포, 조표, 박자, 샘플 레이트 네 입력을 표시</figcaption></figure>
 <h2>테마와 외관</h2>
 <p>화면 색상과 질감은 설정 메뉴에서 바꿉니다. 선택하면 다시 시작하지 않아도 바로 적용됩니다.</p>
-<ul><li><strong>설정 → 테마</strong>：실행 중 팔레트 8종. 현재 테마에는 메뉴 안에 체크 표시가 붙고, 변경은 즉시 적용되며 설정 파일에 저장되어 다음 실행 때도 유지됩니다.</li><li><strong>설정 → 질감</strong>：플랫 / 입체 2단계로, 컨트롤의 입체감만 바꾸고 색상은 바꾸지 않습니다. 이번 세션 동안만 적용되며 설정 파일에는 저장되지 않습니다.</li></ul>
+<ul><li><strong>설정 STASH0 테마</strong>：실행 중 팔레트 8종. 현재 테마에는 메뉴 안에 체크 표시가 붙고, 변경은 즉시 적용되며 설정 파일에 저장되어 다음 실행 때도 유지됩니다.</li><li><strong>설정 STASH0 질감</strong>：플랫 / 입체 2단계로, 컨트롤의 입체감만 바꾸고 색상은 바꾸지 않습니다. 이번 세션 동안만 적용되며 설정 파일에는 저장되지 않습니다.</li></ul>
 <p>8종의 테마(메뉴 이름 → 실행 인수 값): 기본값(<code>default</code>), 브랜드(<code>brand</code>), 먹박(<code>inkmoor</code>), 외로운 연기(<code>plume</code>), Material(<code>material</code>), Fluent(<code>fluent</code>), Cupertino(<code>cupertino</code>), 네이티브(<code>native</code>). 기본 테마는 <code>yeban</code> 팔레트이며, <code>--theme yeban</code>은 같은 테마의 별칭입니다.</p>
 <p>시작 시 테마는 다음 우선순위로 정해집니다. 먼저 <code>--theme</code> 실행 인수, 다음으로 메뉴에서 마지막으로 선택한 테마, 마지막으로 기본 테마입니다. <code>--theme</code>은 이번 실행에만 임시로 적용되며 설정에 저장되지 않으니 주의하십시오. 선택을 유지하려면 메뉴에서 선택하십시오. 질감의 초기값도 마찬가지로 실행 인수 <code>--texture</code>(<code>flat</code> / <code>physical</code>)에서 주입됩니다.</p>
 <p>없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 또 <code>--theme</code>이 선택하는 것은 실행 중 팔레트이며, 빌드 시 <code>SLINT_STYLE</code>로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다.</p>

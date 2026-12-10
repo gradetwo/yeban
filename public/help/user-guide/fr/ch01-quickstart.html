@@ -62,7 +62,7 @@ l&#x27;ouvre que s&#x27;il n&#x27;est pas déjà visible ; les autres déplacent
 Mixage, Affichage, Diagnostic, Paramètres, Aide. La barre de transport se trouve
 tout en haut du contenu de la fenêtre (sous macOS/Windows, la barre de menus est
 dans la barre de menus système et n&#x27;occupe pas de place dans la fenêtre) :
-lecture / pause (Espace), arrêt, retour à <code>001.01.000</code>, bascule de la
+lecture / pause (Space), arrêt, retour à <code>001.01.000</code>, bascule de la
 Le code temporel de l&#x27;afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
 Lorsque le projet comporte des cartes de tempo ou de chiffrage de mesure, le timecode du transport est produit par le formateur de grille du projet (<code>grid.timecode_at</code>) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
 lecture en boucle (C), métronome et décompte, ainsi que l&#x27;affichage du tempo (BPM),
@@ -112,7 +112,7 @@ consultent dans l&#x27;onglet audio du panneau des paramètres. Au-dessus de la 
 panneau de vue d&#x27;ensemble du morceau, qui montre l&#x27;énergie et la structure du
 morceau entier en un seul graphique. Survoler un contrôle affiche une info-bulle ;
 T active / désactive l&#x27;ensemble des info-bulles. Quand des notes sont sélectionnées, la case de sélection se lit « Sélection nombre·hauteur[–hauteur]·piste début – fin » ; par exemple, « Sélection 3·60–67·Piano 001.01.000 – 002.01.000 » signifie 3 notes sélectionnées, hauteurs MIDI de 60 à 67, sur la piste Piano, du timecode 001.01.000 au 002.01.000 ; un nom de piste de plus de 16 caractères est tronqué avec des points de suspension.</p>
-<table><caption>Touches utilisées dans ce chapitre (libellés canoniques ; Cmd+ sous macOS, Cmd/Ctrl+ ailleurs)</caption><thead><tr><th>Touche</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>Lecture / pause</td></tr><tr><td>Shift+Space</td><td>Identique à Espace (lecture / pause) ; la reprise depuis le curseur n&#x27;est pas implémentée séparément</td></tr><tr><td>C</td><td>Bascule de la lecture en boucle</td></tr><tr><td>Enter</td><td>Retour au début</td></tr><tr><td>Tab / F5</td><td>Changement de vue / vue Session</td></tr><tr><td>F6</td><td>Vue Arrangement</td></tr><tr><td>P / F7</td><td>Rouleau de piano</td></tr><tr><td>X / F8</td><td>Console de mixage</td></tr><tr><td>F9</td><td>Rack d&#x27;appareils</td></tr><tr><td>I</td><td>Afficher / masquer l&#x27;inspecteur de gauche</td></tr><tr><td>Cmd/Ctrl+S</td><td>Enregistrer le projet</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Enregistrer sous</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Annuler / rétablir</td></tr><tr><td>Cmd/Ctrl+T</td><td>Couper le clip sélectionné à la tête de lecture</td></tr></tbody></table>
+<table><caption>Touches utilisées dans ce chapitre (libellés canoniques ; Cmd+ sous macOS, Cmd/Ctrl+ ailleurs)</caption><thead><tr><th>Touche</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>Lecture / pause</td></tr><tr><td>Shift+Space</td><td>Identique à Space (lecture / pause) ; la reprise depuis le curseur n&#x27;est pas implémentée séparément</td></tr><tr><td>C</td><td>Bascule de la lecture en boucle</td></tr><tr><td>Enter</td><td>Retour au début</td></tr><tr><td>Tab / F5</td><td>Changement de vue / vue Session</td></tr><tr><td>F6</td><td>Vue Arrangement</td></tr><tr><td>P / F7</td><td>Rouleau de piano</td></tr><tr><td>X / F8</td><td>Console de mixage</td></tr><tr><td>F9</td><td>Rack d&#x27;appareils</td></tr><tr><td>I</td><td>Afficher / masquer l&#x27;inspecteur de gauche</td></tr><tr><td>Cmd/Ctrl+S</td><td>Enregistrer le projet</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Enregistrer sous</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Annuler / rétablir</td></tr><tr><td>Cmd/Ctrl+T</td><td>Couper le clip sélectionné à la tête de lecture</td></tr></tbody></table>
 <h2>Votre premier projet</h2>
 <h3>Nouveau projet vide, ou visite de la démo d&#x27;abord</h3>
 <p>L&#x27;extension des fichiers de projet est <code>.yeban</code>, et c&#x27;est le seul format
@@ -128,7 +128,7 @@ librement sans rien perdre.</p>
 <h3>Créer une piste, placer un clip, jouer</h3>
 <p>Dans un projet vide, créez une piste audio depuis le menu de piste ; choisissez
 un préréglage ou un instrument SFZ dans la bibliothèque de sons, puis placez un
-clip audio sur la chronologie. Appuyez sur Espace pour lancer la lecture — la
+clip audio sur la chronologie. Appuyez sur Space pour lancer la lecture — la
 barre de transport affiche la position et le tempo. Pour écouter un passage en
 boucle, appuyez sur C et sélectionnez une plage. Si un clip est mal placé,
 déplacez-le par glisser ou redimensionnez-le par son bord ; pour le couper à la
@@ -153,9 +153,9 @@ L&#x27;arrangement et le rouleau de piano ont chacun un interrupteur d&#x27;accr
 autonome — installer, lancer, créer une piste, placer un clip, lire et exporter —
 et dire à quoi servent les cinq zones principales de l&#x27;interface.</p>
 <aside class="note"><p>Créez un projet vide et importez un fichier audio (ou générez une tonalité d&#x27;essai WAV), puis placez ce clip sur la piste 1 ;
-sélectionnez le clip, cliquez sur « Définir la boucle depuis la sélection » dans la barre de transport pour fixer la plage (la barre affiche la lecture de la plage) ; la plage par défaut est 0..0 : appuyer sur C seul ne boucle pas ; appuyez ensuite sur Espace pour lire et sur C pour activer/désactiver la boucle ; enregistrez avec
+sélectionnez le clip, cliquez sur « Définir la boucle depuis la sélection » dans la barre de transport pour fixer la plage (la barre affiche la lecture de la plage) ; la plage par défaut est 0..0 : appuyer sur C seul ne boucle pas ; appuyez ensuite sur Space pour lire et sur C pour activer/désactiver la boucle ; enregistrez avec
 Cmd/Ctrl+S ; exportez une fois le mix complet en WAV et une fois les stems ;
-enfin, rouvrez le projet via « Fichier <span class="math-inline">→</span> Ouvrir / Restaurer un projet » et
+enfin, rouvrez le projet via « Fichier <span class="math-inline">→</span> Ouvrir / Restaurer un projet… » et
 vérifiez que le clip est toujours là.</p></aside>
 <h2>Lectures complémentaires</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Rubrique Techniques de Sound On Sound : elle complète le contexte sur la création de pistes, l&#x27;écoute et l&#x27;exportation en suivant le flux de production complet, pour vous aider à juger ce qu&#x27;il faut écouter à chaque étape.</li></ul>

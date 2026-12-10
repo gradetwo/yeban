@@ -27,7 +27,7 @@
 <h3>믹서 콘솔 열기</h3>
 <p>X를 누르거나 하단 독의 믹서 탭으로 전환합니다(F8도 직접 키입니다). 활성 UI는 <code>UnifiedLowerDock</code>이며, 채널 스트립은 위에서 아래로 이름과 색 표시, 트림, 인서트 슬롯, M/S/R과 팬, 같은 행의 페이더와 레벨 미터, dB 판독판, 출력 버스 순입니다. 레벨은 단일 피크 막대 하나입니다. SFZ 샘플러 경로와 옥타브 오버라이드는 채널 스트립에 없습니다. 이전 콘솔 레이아웃 설명과 &quot;콘솔 탭 1 = 하단 독과 같은 스트립&quot; 설명은 더 이상 유효하지 않습니다. 전체 장치 체인은 하단 장치 랙(D)에서 편집합니다.</p>
 <p>채널 스트립에는 체인 맨 앞에 입력 게인(trim, <code>input_gain_db</code>)도 있습니다. 콘솔을 최대화하면 스트립의 <code>IN:</code> 숫자 입력란이 읽고 쓰는 창구가 됩니다. 이는 페이더 뒤, 삽입 체인 앞의 첫 단계로, 신호에 <span class="math-inline">10<sup>dB/20</sup></span>을 곱한 뒤 인서트로 보냅니다. 값 범위는 <span class="math-inline">-60…+24</span> dB(기본값 0 dB)입니다. 범위를 벗어난 값은 경고와 함께 제한되고, 잘못된 텍스트(빈 값 / 숫자 아님 / <code>NaN</code>)는 소리 내어 거부되며 프로젝트는 바뀌지 않습니다. 쓰기는 <code>Op::SetParam</code> + <code>AutomationTarget::DeviceParam</code>을 거치며 한 번의 커밋으로 되돌릴 수 있습니다. trim과 페이더(<span class="math-inline">-60…+6</span> dB)는 서로 다른 영역입니다. <code>—</code>는 이 트랙에 trim 단계가 없음을 뜻하며 0 dB가 아닙니다.</p>
-<p>Mix <span class="math-inline">→</span> 마스터 버스 페이더 0 dB로 재설정은 마스터 페이더를 한 번에 0 dB로 되돌립니다.
+<p>믹스 <span class="math-inline">→</span> 마스터 버스 페이더 0 dB로 재설정은 마스터 페이더를 한 번에 0 dB로 되돌립니다.
 마스터 버스용 지름길이며 어떤 트랙 페이더도 건드리지 않습니다. 왼쪽 인스펙터(I)는
 선택한 트랙의 같은 채널 스트립 정보를 보여 줍니다. 믹서와 같은 상태이므로 어느
 쪽에서 바꿔도 서로 일치합니다.</p>
@@ -61,7 +61,7 @@ Touch로 표시되고 다시 누르면 Off로 돌아갑니다.</p>
 <p>각 트랙에는 장치 체인이 있습니다. 악기가 먼저, 효과가 다음이며 그 순서가 곧 신호
 흐름 순서입니다. 하단 Device Rack 탭(F9)에서 바이패스를 전환하고 장치 카드의 삭제 버튼으로
 제거합니다. 바이패스는 장치별이며 장치 삭제와 다릅니다. 하단 독 바의 EQ·리버브 버튼으로도 장치를 삽입합니다(포커스된 트랙에 적용). 장치 카드 자체에는 삽입 입구가 없습니다.</p>
-<p>Track 메뉴에서는 세 가지 흔한 장치를 현재 트랙에 바로 삽입할 수 있습니다:
+<p>트랙 메뉴에서는 세 가지 흔한 장치를 현재 트랙에 바로 삽입할 수 있습니다:
 Parametric EQ(주파수 형태 다듬기), Spatial Reverb(공간감), Dynamic
 Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 파라미터는 자동화할 수
 있습니다. 편곡 영역에서 자동화 레인을 펼치고(Cmd/Ctrl+Shift+A) 파라미터의 시간에 따른 변화를
@@ -96,8 +96,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 장치는 계속 하나씩 전환합니다.</p>
 <h2>센드, 버스, Control Room</h2>
 <h3>센드와 보조 버스</h3>
-<p>센드는 한 경로의 신호 사본을 다른 경로로 보냅니다. 보조 버스 트랙(Track <span class="math-inline">→</span> New
-Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다. 센드는 인터페이스에서
+<p>센드는 한 경로의 신호 사본을 다른 경로로 보냅니다. 보조 버스 트랙(트랙 <span class="math-inline">→</span> New Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다. 센드는 인터페이스에서
 만들고 지우며 게인을 조정할 수 있습니다. 생성 조건이 맞지 않으면 인터페이스는 조용히
 실패하지 않고 이유를 밝힙니다.</p>
 <p>보조 버스는 <strong>한 단계로 고정</strong>되어 있습니다. 센드는 MIDI/오디오 트랙에서 보조 버스 트랙으로만 보낼 수 있고(<code>bridge.rs</code>), 보조 버스 트랙의 출력은 마스터 버스로만 갈 수 있습니다(<code>bridge.rs</code>, 그 외에는 <code>ROUTE_BUS_OUTPUT_DEST_REASON</code>). 따라서 <strong>버스에서 버스로 보내는 센드는 지원하지 않습니다</strong>. 한 보조 버스의 결과를 다른 보조 버스로 보내려면 인서트 효과를 거치거나 트랙을 하나 더 만드십시오. 이 사유 문자열이 화면이 거부할 때 그대로 보여 주는 문구입니다.</p>
@@ -116,10 +115,10 @@ Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다
 <p>하단 도크의 &quot;라우팅 그래프&quot; 탭(또는 &quot;보기 <span class="math-inline">→</span> 라우팅 그래프&quot;)에는 현재 프로젝트의 노드와 연결이 나열됩니다. 각 연결에는 &quot;연결 끊기&quot;와 &quot;대상 변경&quot;이 있고, 연결 끊기는 즉시 적용됩니다. 사이드체인 연결에는 &quot;대상 변경&quot;이 없습니다. &quot;대상 변경&quot;을 누른 뒤 대상 버튼을 누르면 즉시 적용되며, 동시에 한 연결만 변경 상태에 있을 수 있습니다. 변경은 한 번의 실행 취소 단계로, 이전 연결을 제거하고 같은 종류와 같은 게인의 새 연결을 추가합니다.</p>
 <p>새 연결은 소스 트랙을 선택한 뒤 대상에서 &quot;출력으로 설정&quot; 또는 &quot;센드 추가&quot;를 누릅니다. 오디오/MIDI 트랙은 버스나 마스터로 출력할 수 있고, 보조 리턴은 마스터로만 출력할 수 있습니다. 센드는 오디오/MIDI 트랙을 보조 리턴에 연결하고, 버스는 마스터로만 출력합니다. 자기 루프, 같은 소스/대상/종류의 중복, 순환은 거부되며 사이드체인 대상은 여기서 변경하지 않습니다. 거부 이유는 상태 줄에 표시되며 조용히 실패하지 않습니다.</p>
 <h3>마스터 버스와 보조 버스 컨트롤</h3>
-<p>믹서 콘솔(X) 안의 마스터 스트립: 마스터 페이더를 위아래로 드래그해 전체 볼륨을 조정합니다. 더블클릭하면 0 dB로 돌아가며, 이는 Mix <span class="math-inline">→</span> 마스터 버스 페이더 0 dB로 재설정과 같은 커밋입니다. 옆의 팬 노브는 좌우로 드래그하며, 더블클릭하면 중앙으로 돌아갑니다. 미터는 읽기 전용입니다. 보조 버스 트랙은 Track <span class="math-inline">→</span> + New Aux Bus Track에서 만듭니다. 보조 버스 트랙이 아직 없을 때는 센드 스트립의 New Send 버튼이 New send (auto-create aux return)로 바뀌어 트랙 생성과 센드 연결을 한 번에 수행합니다.</p>
+<p>믹서 콘솔(X) 안의 마스터 스트립: 마스터 페이더를 위아래로 드래그해 전체 볼륨을 조정합니다. 더블클릭하면 0 dB로 돌아가며, 이는 믹스 <span class="math-inline">→</span> 마스터 버스 페이더 0 dB로 재설정과 같은 커밋입니다. 옆의 팬 노브는 좌우로 드래그하며, 더블클릭하면 중앙으로 돌아갑니다. 미터는 읽기 전용입니다. 보조 버스 트랙은 트랙 <span class="math-inline">→</span> + New Aux Bus Track에서 만듭니다. 보조 버스 트랙이 아직 없을 때는 센드 스트립의 New Send 버튼이 New send (auto-create aux return)로 바뀌어 트랙 생성과 센드 연결을 한 번에 수행합니다.트랙 <span class="math-inline">→</span> + New Aux Bus Track에서 만듭니다. 보조 버스 트랙이 아직 없을 때는 센드 스트립의 New Send 버튼이 New send (auto-create aux return)로 바뀌어 트랙 생성과 센드 연결을 한 번에 수행합니다.</p>
 <p>센드 스트립은 하단 Device Rack 탭(F9)에 있습니다. 센드마다 한 행씩 표시되며, 대상 버스(<span class="math-inline">→</span> 대상 이름), 게인 페이더, 삭제 버튼(<span class="math-inline">×</span>)이 있습니다. 만들기 영역에는 대상 선택기와 New Send 버튼이 있으며, 생성 조건이 맞지 않으면 패널에 이유가 표시됩니다.</p>
 <h3>Control Room</h3>
-<p>Mix <span class="math-inline">→</span> Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터링 영역을
+<p>믹스 <span class="math-inline">→</span> 컨트롤 룸 표시/숨기기(단축키 F4)은 별도의 마스터 모니터링 영역을
 엽니다. 마스터 버스 레벨과 라우드니스 수치를 보여 줍니다. 전체 볼륨을 정하려면 하단 믹서 콘솔의 마스터 페이더(dock-master-fader)를 사용하십시오. Control Room 자체에는 연속 페이더가 없고 리셋 버튼만 있습니다. 하단 믹서 콘솔과 다릅니다. 전자는 “전체적으로
 무엇이 들리는가”, 후자는 “각 트랙이 어떻게 균형 잡히는가”를 맡습니다.</p>
 <p>세 가지 표시에는 단위가 붙습니다. INTEGRATED와 SHORT-TERM은 LUFS, TRUE PEAK는 dBTP이며 숫자 자체에 단위가 포함됩니다. 측정값이 없거나 데이터가 오래되면 <code>--</code>가 표시됩니다. 마스터 레벨 미터는 과부하를 최상단 빨간색으로 래치합니다. 레벨이 내려가도 빨간색이 유지되며, 마스터 미터를 클릭하거나 재생을 중지해야 지워집니다. 지울 때 적분값과 트루 피크 유지도 함께 초기화됩니다.</p>
@@ -141,7 +140,7 @@ Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다
 <table><caption>제7장 장치 매개변수 요약(<code>effect_params.rs</code> 기준)</caption><thead><tr><th>기준)</th></tr></thead><tbody><tr><td>장치 / 단계</td><td>용도</td><td>매개변수(표준 이름)</td><td>단위</td><td>범위</td><td>기본값</td></tr><tr><td>장치 / 단계</td><td>용도</td><td>매개변수(표준 이름)</td><td>단위</td><td>범위</td><td>기본값</td></tr><tr><td><strong>채널 스트립</strong></td></tr><tr><td>채널 스트립</td><td>입력 게인(trim, 첫 단; GUI에서 편집 가능)</td><td><code>input_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>채널 스트립</td><td>출력 게인(마지막 단, 페이더가 아님)</td><td><code>output_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>채널 스트립</td><td>하이패스 차단 주파수(0 = 바이패스; 1–19 Hz는 20 Hz로 클램프)</td><td><code>hpf_hz</code></td><td>Hz</td><td><span class="math-inline">0…1000</span></td><td><span class="math-inline">0</span> (0 = 바이패스)</td></tr><tr><td>채널 스트립</td><td>스테레오 폭</td><td><code>strip_width</code></td><td>—</td><td><span class="math-inline">0…2</span></td><td><span class="math-inline">1</span></td></tr><tr><td><strong>EQ</strong></td></tr><tr><td>EQ</td><td>저역 게인</td><td><code>eq_low_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>중역 게인</td><td><code>eq_mid_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>고역 게인</td><td><code>eq_high_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>다이내믹(컴프레서)</strong></td></tr><tr><td>다이내믹(컴프레서)</td><td>임계값</td><td><code>threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-120…+24</span></td><td><span class="math-inline">-12</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>비율</td><td><code>ratio</code></td><td>:1</td><td><span class="math-inline">1…1000</span></td><td><span class="math-inline">4</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>어택</td><td><code>attack_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.01</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>릴리스</td><td><code>release_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.1</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>메이크업 게인</td><td><code>makeup_db</code></td><td>dB</td><td><span class="math-inline">-24…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>리버브(Freeverb)</strong></td></tr><tr><td>리버브(Freeverb)</td><td>웻 레벨</td><td><code>reverb_wet</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td>리버브(Freeverb)</td><td>크기</td><td><code>reverb_size</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.45</span></td></tr><tr><td>리버브(Freeverb)</td><td>디케이 시간 T60</td><td><code>reverb_decay_s</code></td><td>s</td><td><span class="math-inline">0…10</span></td><td><span class="math-inline">0</span> (0 = 크기에 따름)</td></tr><tr><td>리버브(Freeverb)</td><td>고역 감쇠</td><td><code>reverb_damp</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td>리버브(Freeverb)</td><td>프리딜레이</td><td><code>reverb_predelay</code></td><td>s</td><td><span class="math-inline">0…0.1</span></td><td><span class="math-inline">0.012</span></td></tr></tbody></table>
 <p>EQ 주파수 범위: 저역 20…1000 Hz(기본값 200), 중역 200…8000 Hz(기본값 1000), 고역 1000…16000 Hz(기본값 4000); 중역 Q는 0.3…6.0(기본값 0.9)입니다. 리버브 웻 레벨의 표준 이름은 <code>reverb_wet</code>이며, <code>reverb_mix</code>가 아닙니다. 컴프레서 임계값의 표준 이름은 <code>threshold_db</code>이며, <code>compressor_threshold</code>가 아닙니다. 자동화나 MCP에서는 표준 이름을 사용하십시오.</p>
 <h2>네이티브 프리셋 라이브러리</h2>
-<p>「파일 → 네이티브 프리셋 라이브러리...」를 열면 독립된 프리셋 패널이 열립니다. 패널에서는 네 가지를
+<p>「파일 <span class="math-inline">→</span> 네이티브 프리셋 라이브러리...」를 열면 독립된 프리셋 패널이 열립니다. 패널에서는 네 가지를
 할 수 있습니다. 프리셋 목록 보기(팩토리 프리셋과 사용자 라이브러리를 나란히 표시), 현재 트랙에 적용,
 현재 트랙을 프리셋으로 저장, 현재 트랙의 프리셋 바이패스입니다. 적용하기 전에 현재 트랙의 스냅샷을
 먼저 찍습니다. 바이패스는 현재 트랙에만 작용하며 프리셋이 가져온 장치를 끄고, 되돌릴 수 있습니다.
