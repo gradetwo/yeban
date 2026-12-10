@@ -138,7 +138,7 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 
 \subsection{Clip umbenennen}
 
-Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host.rs:3435}, \texttt{crates/yeban-app/src/elements.rs:367}, \texttt{:366})
+Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host/tracks_mixer.rs:1520}, \texttt{crates/yeban-app/src/elements.rs:367}, \texttt{:366})
 
 \subsection{Kontextmenü des Clips im Arrangement}
 
@@ -258,7 +258,7 @@ Ein stummer Clip hat keine eigene Markierung: Der Name erhält kein Suffix, und 
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
 
-Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:1279-1284}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:40993-40998}); lehnt das Modell ab, wird nicht wiederholt.
+Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host/mod.rs:1340-1345}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host/roll_editing.rs:5598-5603}); lehnt das Modell ab, wird nicht wiederholt.
 
 \subsection{Szenenstart pro Zeile und Slots}
 

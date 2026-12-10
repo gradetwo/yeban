@@ -38,7 +38,7 @@
 
 录音准备（Arm）只对音频轨有效：轨道头里，静音/独奏右侧、音量读数左侧是一小块 Arm 按钮，未准备时空白，点一下变红并显示 \texttt{R}，表示这条音频轨会接收录音；再点一下取消。一次点按是一条可撤销的编辑，随工程落盘；MIDI 轨与辅助轨的同一位置不改变任何状态。Arm 没有自己的快捷键：单独按 \texttt{R} 是走带栏的录音键（起录/停录），不是这个按钮。
 
-声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs:8384）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host.rs:4889）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:765-785）。
+声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs:8384）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host/tracks_mixer.rs:2963）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:765-785）。
 
 轨道头的最左缘还有一条 3.5px 宽的色条（选中时 5px），用这条轨道的工程色；它就是下面要讲的「轨道色标」。
 
@@ -120,7 +120,7 @@
 
 \subsection{重命名片段}
 
-在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 \texttt{Op::SetClipName} 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（\texttt{crates/yeban-app/src/host.rs:3435}，\texttt{crates/yeban-app/src/elements.rs:367}、\texttt{:366}）
+在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 \texttt{Op::SetClipName} 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（\texttt{crates/yeban-app/src/host/tracks_mixer.rs:1520}，\texttt{crates/yeban-app/src/elements.rs:367}、\texttt{:366}）
 
 \subsection{编曲区片段右键菜单}
 
@@ -228,7 +228,7 @@ F6 回到 Arrangement（线性编曲）视图。
 \item 片段静音是工程字段（\texttt{ClipPlacement::muted}），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。
 \end{itemize}
 
-开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:1279-1284}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:40993-40998}），模型拒绝即放弃、不重试。
+开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host/mod.rs:1340-1345}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host/roll_editing.rs:5598-5603}），模型拒绝即放弃、不重试。
 
 \subsection{整行场景启动与槽位}
 
@@ -464,7 +464,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
         GitHub 归档直链。发布包有 SHA-256 就硬校验；commit 归档没有上游
         摘要，只做结构校验，并在落位后按文件数/总字节对账。非 zip 归档
         （如 \texttt{.tar.xz}）标为「需手动下载」。
-  \item \textbf{删除}：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357、:416；host.rs:30960 的 on_sound_library_delete 直接调 delete_library，:30999）；确认后递归删除
+  \item \textbf{删除}：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357、:416；host/exports_library.rs:5160 的 on_sound_library_delete 直接调 delete_library，:30999）；确认后递归删除
         库根下的整个目录，采样字节一并移除，不能撤销。若工程里有轨正在
         用它，回执会列出这些轨名并提示会没声，同时把下载列表筛到该包，
         可重新下载；删除后后台重扫。

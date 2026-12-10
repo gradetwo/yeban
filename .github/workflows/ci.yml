@@ -202,6 +202,7 @@ jobs:
           # 八条都必须**逐个退出码检查**（用 `set -e` 直调; 不要指望 shell 函数返回值替你传递失败 ——
           # 本地 `run-gates.sh` 就曾在这一点上把三条守卫的失败屏蔽掉）。
           python3 scripts/gates/check_docs_links.py
+          python3 scripts/gates/check_manual_code_refs.py
           python3 scripts/gates/check_manual_ui_quotes.py
           python3 scripts/gates/check_ci_doc_coverage.py
           python3 scripts/gates/spec_id_audit.py --check
