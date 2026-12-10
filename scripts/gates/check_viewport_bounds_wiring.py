@@ -5,7 +5,7 @@
 本守卫断言四个边界**三处都在**，缺一处即失败：
 
 1. `ui/app.slint`：声明为 `in-out property <int> <name>`；(界面契约)
-2. `src/host.rs`：有 `set_<name>` 调用；(宿主真的写了)
+2. `src/host/*.rs`（host 模块化后拆分）：有 `set_<name>` 调用；(宿主真的写了)
 3. `src/test_port_adapter.rs`：有 `get_<name>` 读取。(有判据在读, 不是"写了没人验证")
 
 为什么需要它: 第 204 轮实测出现过"属性写了但**无人读取**"的状态 —— 那种缺口不会被任何
@@ -23,7 +23,11 @@ BOUNDS = ("roll-min-tick", "roll-max-tick", "roll-min-pitch", "roll-max-pitch")
 def main() -> int:
     root = pathlib.Path(__file__).resolve().parents[2]
     slint = (root / "crates/yeban-app/ui/app.slint").read_text(encoding="utf-8")
-    host = (root / "crates/yeban-app/src/host.rs").read_text(encoding="utf-8")
+    # host 已模块化为 host/*.rs（5a9c1856d）：拼接全组，保持原断言语义。
+    host = "\n".join(
+        f.read_text(encoding="utf-8")
+        for f in sorted((root / "crates/yeban-app/src/host").glob("*.rs"))
+    )
     crit = (root / "crates/yeban-app/src/test_port_adapter.rs").read_text(encoding="utf-8")
     # 泳道循环住在**卷帘**里, 不在 app.slint 里（守卫第一次写成搜错文件, 被自己的 FAIL 抓住）。
     roll = (root / "crates/yeban-app/ui/console/piano_roll.slint").read_text(encoding="utf-8")
@@ -33,7 +37,7 @@ def main() -> int:
             problems.append(f"{name}: app.slint 未声明为 in-out property <int>")
         setter = "set_" + name.replace("-", "_")
         if f"{setter}(" not in host:
-            problems.append(f"{name}: host.rs 没有 {setter}( 调用 ⇒ 宿主没写它")
+            problems.append(f"{name}: host/*.rs 没有 {setter}( 调用 ⇒ 宿主没写它")
         getter = "get_" + name.replace("-", "_")
         if f"{getter}(" not in crit:
             problems.append(f"{name}: 没有任何判据读它 ({getter}) ⇒ 写了没人验证")
@@ -49,7 +53,7 @@ def main() -> int:
     if m_slint is None:
         problems.append("piano_roll.slint 里找不到 `lane-is-white: [...]` ⇒ 本判据失效, 需更新")
     elif m_host is None:
-        problems.append("host.rs 里找不到 `const ROLL_LANE_COUNT: i32 = <N>;`")
+        problems.append("host/*.rs 里找不到 `const ROLL_LANE_COUNT: i32 = <N>;`")
     else:
         lanes = len([t for t in m_slint.group(1).replace("\n", " ").split(",") if t.strip()])
         if lanes != int(m_host.group(1)):
@@ -87,7 +91,7 @@ def main() -> int:
             "piano_roll.slint 里找不到音符矩形的 `height: <N>px[ * v-zoom 缩放];` ⇒ 本判据失效, 需更新"
         )
     elif m_const is None:
-        problems.append("host.rs 里找不到 `const NOTE_HEIGHT_PX: f32 = <N>.0;`")
+        problems.append("host/*.rs 里找不到 `const NOTE_HEIGHT_PX: f32 = <N>.0;`")
     elif m_row is None:
         problems.append(
             "piano_roll.slint 里找不到 `row-height: <N>px[ * v-zoom 缩放];` ⇒ 本判据失效, 需更新"
@@ -127,7 +131,7 @@ def main() -> int:
     if "set_note_selected(" not in host:
         problems.append("note-selected 没有任何 set_note_selected( 调用 ⇒ 宿主没注入它")
     if "flags_for_ids(" not in host:
-        problems.append("host.rs 未用 flags_for_ids ⇒ 标志可能与可见集错位")
+        problems.append("host/*.rs 未用 flags_for_ids ⇒ 标志可能与可见集错位")
 
     # 第八处：`active-tool` 的三级镜像 + 宿主可读（第 258/561 轮）。
     # ⚠ 检查必须带**冒号**：第一版用裸名字, 于是 `active-tool-REMOVED` 也命中 ⇒ 守卫**无牙**（牙测当场发现）。
