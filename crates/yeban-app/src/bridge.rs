@@ -5576,7 +5576,8 @@ pub(crate) fn contains_case_insensitive(haystack: &str, needle_lower: &str) -> b
 /// 按关键字过滤侧边栏分类内容（不区分大小写，空串原样返回）。
 /// 首尾空白不参与匹配（T-FIX-2016151：搜索框里的空格是用户敲进去的
 /// 文本，尾空格按原样进子串会把列表清空，用户看到的就是“空格被吞”；
-/// 过滤按去首尾空白后的串算，文本本身不动，词内空格仍按子串算）。
+/// 过滤按去首尾空白后的串算，文本本身不动；多词按空白切分逐词 AND 匹配，
+/// 词不连续也能命中，T-FIX-2016196）。
 #[must_use]
 pub fn filter_sidebar_content(
     content: &SidebarCategoryContent,
@@ -5586,11 +5587,15 @@ pub fn filter_sidebar_content(
     if query.is_empty() {
         return content.clone();
     }
-    let needle = query.to_lowercase();
+    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     let items: Vec<String> = content
         .items
         .iter()
-        .filter(|name| contains_case_insensitive(name, &needle))
+        .filter(|name| {
+            needles
+                .iter()
+                .all(|needle| contains_case_insensitive(name, needle))
+        })
         .cloned()
         .collect();
     let empty_reason = if !items.is_empty() {
@@ -10192,9 +10197,9 @@ mod tests {
         );
     }
 
-    /// T-FIX-2016151：词内空格仍按字面子串算——“grand piano”只命中 Salamander。
+    /// T-FIX-2016196：多词逐词 AND 匹配——“grand piano”两词齐备，只命中 Salamander。
     #[test]
-    fn filter_sidebar_interior_space_stays_literal_substring() {
+    fn filter_sidebar_multi_word_all_words_present_matches() {
         let content = sidebar_filter_fixture();
         assert_eq!(
             filter_sidebar_content(&content, "grand piano").items,
@@ -10212,12 +10217,25 @@ mod tests {
         assert!(!shown.empty_reason.contains("Z 」"));
     }
 
-    /// T-FIX-2016151：词内空格无匹配时仍为空（本单不做分词匹配，只修首尾空白）。
+    /// T-FIX-2016196：多词按空白切分后 AND 匹配，词不连续也能命中。
     #[test]
-    fn filter_sidebar_interior_space_without_match_stays_empty() {
+    fn filter_sidebar_multi_word_non_contiguous_still_matches() {
         let content = sidebar_filter_fixture();
-        let shown = filter_sidebar_content(&content, "a b");
+        let shown = filter_sidebar_content(&content, "a basic");
+        assert_eq!(shown.items, vec!["Virtuoso Drums — Basic Kit".to_string()]);
+        assert_eq!(shown.empty_reason, "");
+    }
+
+    /// T-FIX-2016196：缺任一词不命中，且仍按整串去空白后写空态理由。
+    #[test]
+    fn filter_sidebar_missing_one_word_stays_empty() {
+        let content = sidebar_filter_fixture();
+        let shown = filter_sidebar_content(&content, "basic flute");
         assert!(shown.items.is_empty());
+        assert_eq!(
+            shown.empty_reason,
+            sidebar_no_match_reason("basic flute", 4)
+        );
     }
 
     /// T-FIX-2016151：全角空格同样去空白——“a　”（U+3000）与“a”同结果。
