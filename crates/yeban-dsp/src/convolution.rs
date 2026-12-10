@@ -417,18 +417,19 @@ impl Convolution {
                 let hist_re = &self.hist_re[x..x + CONV_BINS];
                 let hist_im = &self.hist_im[x..x + CONV_BINS];
                 // 4 路分块展开（无 unsafe），便于编译器自动向量化生成 AVX2/NEON FMA
-                let mut w_re_chunks = work_re.chunks_exact_mut(4);
-                let mut w_im_chunks = work_im.chunks_exact_mut(4);
-                let mut ir_re_chunks = ir_re.chunks_exact(4);
-                let mut ir_im_chunks = ir_im.chunks_exact(4);
-                let mut h_re_chunks = hist_re.chunks_exact(4);
-                let mut h_im_chunks = hist_im.chunks_exact(4);
-                for (((((wr, wi), hrc), hic), xrc), xic) in (&mut w_re_chunks)
-                    .zip(&mut w_im_chunks)
-                    .zip(&mut ir_re_chunks)
-                    .zip(&mut ir_im_chunks)
-                    .zip(&mut h_re_chunks)
-                    .zip(&mut h_im_chunks)
+                let (w_re_c, w_re_r) = work_re.as_chunks_mut::<4>();
+                let (w_im_c, w_im_r) = work_im.as_chunks_mut::<4>();
+                let (ir_re_c, ir_re_r) = ir_re.as_chunks::<4>();
+                let (ir_im_c, ir_im_r) = ir_im.as_chunks::<4>();
+                let (h_re_c, h_re_r) = hist_re.as_chunks::<4>();
+                let (h_im_c, h_im_r) = hist_im.as_chunks::<4>();
+                for (((((wr, wi), hrc), hic), xrc), xic) in w_re_c
+                    .iter_mut()
+                    .zip(w_im_c.iter_mut())
+                    .zip(ir_re_c.iter())
+                    .zip(ir_im_c.iter())
+                    .zip(h_re_c.iter())
+                    .zip(h_im_c.iter())
                 {
                     wr[0] += hrc[0] * xrc[0] - hic[0] * xic[0];
                     wi[0] += hrc[0] * xic[0] + hic[0] * xrc[0];
@@ -439,14 +440,13 @@ impl Convolution {
                     wr[3] += hrc[3] * xrc[3] - hic[3] * xic[3];
                     wi[3] += hrc[3] * xic[3] + hic[3] * xrc[3];
                 }
-                for (((((wr, wi), &hr), &hi), &xr), &xi) in w_re_chunks
-                    .into_remainder()
+                for (((((wr, wi), &hr), &hi), &xr), &xi) in w_re_r
                     .iter_mut()
-                    .zip(w_im_chunks.into_remainder().iter_mut())
-                    .zip(ir_re_chunks.remainder())
-                    .zip(ir_im_chunks.remainder())
-                    .zip(h_re_chunks.remainder())
-                    .zip(h_im_chunks.remainder())
+                    .zip(w_im_r.iter_mut())
+                    .zip(ir_re_r.iter())
+                    .zip(ir_im_r.iter())
+                    .zip(h_re_r.iter())
+                    .zip(h_im_r.iter())
                 {
                     *wr += hr * xr - hi * xi;
                     *wi += hr * xi + hi * xr;
