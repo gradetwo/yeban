@@ -1917,11 +1917,76 @@ struct SharedSfzPlanKey {
 
 const MAX_SHARED_SFZ_PLANS: usize = 64;
 
-fn shared_sfz_plan_cache(
-) -> &'static std::sync::Mutex<BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport)>> {
-    static CACHE: std::sync::OnceLock<
-        std::sync::Mutex<BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport)>>,
-    > = std::sync::OnceLock::new();
+/// 共享缓存里一份已解码计划所依赖的样本文件指纹：SFZ 文本只决定区域表，
+/// PCM 来自这些文件；只核 SFZ 文件的键会在样本被原地改写后命中陈旧计划。
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SampleFingerprint {
+    /// 文件在场：解析后路径（规范化）＋字节数＋修改时间（纳秒）。
+    File {
+        resolved: PathBuf,
+        len: u64,
+        mtime_nanos: u128,
+    },
+    /// 解析失败或文件不在场：原样 `sample=` 字符串；文件一旦出现即失效。
+    Missing { raw: String },
+}
+
+fn fingerprint_sample(sfz_path: &Path, raw: &str) -> SampleFingerprint {
+    if is_builtin_silence_sample(raw) {
+        return SampleFingerprint::Missing {
+            raw: raw.to_owned(),
+        };
+    }
+    match resolve_sample_path(sfz_path, Path::new(raw)) {
+        Ok(resolved) => match std::fs::metadata(&resolved) {
+            Ok(meta) => SampleFingerprint::File {
+                resolved: std::fs::canonicalize(&resolved).unwrap_or(resolved),
+                len: meta.len(),
+                mtime_nanos: file_mtime_nanos(&meta),
+            },
+            Err(_) => SampleFingerprint::Missing {
+                raw: raw.to_owned(),
+            },
+        },
+        Err(_) => SampleFingerprint::Missing {
+            raw: raw.to_owned(),
+        },
+    }
+}
+
+fn file_mtime_nanos(meta: &std::fs::Metadata) -> u128 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos())
+}
+
+/// 命中时重核样本指纹：任一在场文件被改写／删除、任一缺席样本出现即失效。
+fn sample_fingerprints_valid(sfz_path: &Path, fingerprints: &[SampleFingerprint]) -> bool {
+    fingerprints.iter().all(|fingerprint| match fingerprint {
+        SampleFingerprint::File {
+            resolved,
+            len,
+            mtime_nanos,
+        } => std::fs::metadata(resolved)
+            .is_ok_and(|meta| meta.len() == *len && file_mtime_nanos(&meta) == *mtime_nanos),
+        SampleFingerprint::Missing { raw } => {
+            is_builtin_silence_sample(raw)
+                || match resolve_sample_path(sfz_path, Path::new(raw)) {
+                    Ok(resolved) => std::fs::metadata(&resolved).is_err(),
+                    Err(_) => true,
+                }
+        }
+    })
+}
+
+/// 进程级 SFZ 装配共享缓存：键 ⇒（已解码计划，解码报告，样本指纹）。
+type SharedSfzPlanCache = std::sync::Mutex<
+    BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport, Vec<SampleFingerprint>)>,
+>;
+
+fn shared_sfz_plan_cache() -> &'static SharedSfzPlanCache {
+    static CACHE: std::sync::OnceLock<SharedSfzPlanCache> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
 }
 
@@ -1947,6 +2012,9 @@ fn shared_sfz_plan_key(
 }
 
 /// ⭐ 阶段 2：与 [`decode_sfz_plan`] 相同，但带 (c) **手动八度覆盖**（命中进程级共享装配缓存）。
+///
+/// 命中时重核样本指纹：SFZ 键只覆盖 SFZ 文件自身，样本被原地改写时
+/// （同路径、同字节数、SFZ 未动）须失效重解，否则渲染用陈旧 PCM。
 pub fn decode_sfz_plan_with_override(
     sfz_path: &Path,
     engine_hz: f32,
@@ -1955,20 +2023,26 @@ pub fn decode_sfz_plan_with_override(
     let key = shared_sfz_plan_key(sfz_path, engine_hz, override_shift);
     if let Some(ref k) = key
         && let Ok(guard) = shared_sfz_plan_cache().lock()
-        && let Some(hit) = guard.get(k)
+        && let Some((plan, report, fingerprints)) = guard.get(k)
+        && sample_fingerprints_valid(sfz_path, fingerprints)
     {
-        return Ok(hit.clone());
+        return Ok((plan.clone(), report.clone()));
     }
-    let result = decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, None)?;
+    let (plan, report) = decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, None)?;
     if let Some(k) = key
         && let Ok(mut guard) = shared_sfz_plan_cache().lock()
     {
+        let fingerprints = report
+            .referenced_sample_paths
+            .iter()
+            .map(|raw| fingerprint_sample(sfz_path, raw))
+            .collect::<Vec<_>>();
         if guard.len() >= MAX_SHARED_SFZ_PLANS && !guard.contains_key(&k) {
             guard.clear();
         }
-        guard.insert(k, result.clone());
+        guard.insert(k, (plan.clone(), report.clone(), fingerprints));
     }
-    Ok(result)
+    Ok((plan, report))
 }
 
 /// 与 [`decode_sfz_plan_with_override`] 相同，但带代际取消令牌（L-03）。
