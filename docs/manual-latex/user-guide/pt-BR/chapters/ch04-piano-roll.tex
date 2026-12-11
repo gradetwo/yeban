@@ -21,7 +21,7 @@ quantizar, além dos limites atuais do arraste de notas.
 \subsection{Abrir o Piano Roll}
 \label{sec:ch04-open}
 
-P só troca de aba quando o console inferior já está aberto: se estiver fechado, P não o abre; F7 abre o console inferior e então muda para o Piano Roll.Selecione um clip em uma faixa de sintetizador MIDI e o Piano Roll
+P alterna o console inferior: se estiver fechado ou mostrando outra aba, P o abre na aba Piano Roll; se já estiver mostrando o Piano Roll, P fecha o console. F7 abre o console inferior e então muda para o Piano Roll. Selecione um clip em uma faixa de sintetizador MIDI e o Piano Roll
 mostra as notas desse clip.
 
 \subsection{Ler as duas dimensões}
@@ -95,7 +95,6 @@ altura, ou com a ferramenta lápis (2) para mudar a duração.
 \label{sec:ch04-note-drag}
 
 Clicar em uma nota a seleciona. O arrasto age sobre toda a seleção quando a nota sob o ponteiro faz parte dela: com várias notas selecionadas, arrastar uma delas com a ferramenta de seleção (1) move todo o grupo e com o lápis (2) muda a duração de todas as notas selecionadas. Só um arrasto que começa fora da seleção move apenas a nota sob o ponteiro. Para mover a seleção inteira, use o teclado: \texttt{←}/\texttt{→} deslocam a seleção uma grade\index{grade rítmica}, \texttt{Alt+←}/\texttt{Alt+→} um tick, \texttt{↑}/\texttt{↓} um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava. A seleção se move com um mesmo deslocamento comum e, nas bordas, o grupo inteiro é limitado junto para preservar a forma relativa; \texttt{Shift+←}/\texttt{Shift+→} encurtam ou alongam cada nota selecionada em uma grade, cada uma limitada à sua duração mínima. Uma tecla = uma confirmação e um passo de desfazer.
-
 Com a ferramenta de seleção (1), pressione e arraste sobre um espaço vazio para traçar
 um retângulo de seleção: ao soltar, todas as notas cujo quadro o retângulo tocar ficam
 selecionadas. Sem Shift, o retângulo substitui a seleção atual; mantendo Shift durante
@@ -235,8 +234,7 @@ Caixa de ritmos: início rápido e solução de problemas & \texttt{drum-generat
 \end{table}
 
 \paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar na grade atual (1/16 por padrão) e explicar que arrastar uma nota dentro de uma seleção múltipla move toda a seleção em grupo (e, com o lápis, muda todas as durações), enquanto o teclado também move a seleção inteira em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.
-
-\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, abra Quantizar notas, mantenha a grade 1/16 padrão e aplique e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que só essa nota se move e que um único desfazer a restaura; pressione então ← para deslocar a seleção inteira uma grade à esquerda e confirme que as duas notas se movem juntas e que um único desfazer basta. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.
+\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, abra Quantizar notas, mantenha a grade 1/16 padrão e aplique e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que as duas notas se movem juntas e que um único desfazer as restaura; pressione então ← para deslocar a seleção inteira uma grade à esquerda e confirme que as duas notas se movem juntas e que um único desfazer basta. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.
 
 \section*{Leitura adicional}
 \begin{itemize}

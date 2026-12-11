@@ -19,7 +19,7 @@ Le rouleau de piano\index{rouleau de piano (piano roll)} est l'endroit où l'on 
 \subsection{Ouvrir le rouleau}
 \label{sec:ch04-open}
 
-P ne change d'onglet que si la console inférieure est déjà ouverte : si elle est fermée, P ne l'ouvre pas ; F7 ouvre la console inférieure puis passe au rouleau de piano. Sélectionnez un clip sur une piste de synthétiseur MIDI et le rouleau affiche les notes de ce clip.
+P fait basculer la console inférieure : si elle est fermée ou affiche un autre onglet, P l'ouvre sur l'onglet du rouleau de piano ; si elle affiche déjà le rouleau de piano, P ferme la console. F7 ouvre la console inférieure puis passe au rouleau de piano. Sélectionnez un clip sur une piste de synthétiseur MIDI et le rouleau affiche les notes de ce clip.
 
 \subsection{Lire les deux dimensions}
 
@@ -87,7 +87,6 @@ La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de 
 \label{sec:ch04-note-drag}
 
 Cliquer sur une note la sélectionne. Un glisser agit sur toute la sélection quand la note sous le pointeur en fait partie : avec plusieurs notes sélectionnées, en glisser une avec l'outil de sélection (1) déplace tout le groupe, et avec l'outil crayon (2), la durée de toutes les notes sélectionnées change. Seul un glisser qui commence en dehors de la sélection ne déplace que la note sous le pointeur. Pour déplacer toute la sélection, passez par le clavier : \texttt{←}/\texttt{→} décalent la sélection d'une grille\index{grille rythmique}, \texttt{Alt+←}/\texttt{Alt+→} d'un tick, \texttt{↑}/\texttt{↓} d'un demi-ton et \texttt{Shift+↑}/\texttt{Shift+↓} d'une octave. La sélection se déplace d'un même décalage commun et, aux bords, le groupe entier est bloqué ensemble pour conserver sa forme relative ; \texttt{Shift+←}/\texttt{Shift+→} raccourcissent ou allongent chaque note sélectionnée d'une grille, chacune limitée à sa durée minimale. Une pression = une validation et une annulation.
-
 Avec l'outil de sélection (1), appuyez et glissez sur un espace vide pour tracer un rectangle de sélection : au relâcher, toutes les notes dont le cadre touche le rectangle sont sélectionnées. Sans Shift, le rectangle remplace la sélection actuelle ; en maintenant Shift pendant le glisser, les notes encadrées s'ajoutent à la sélection existante — les notes déjà sélectionnées restent sélectionnées. Le rectangle peut être étendu jusque dans la piste de vélocité en bas, mais seules les notes de la fenêtre de hauteurs visible sont prises en compte ; les hauteurs hors de la fenêtre ne sont jamais sélectionnées, même si le rectangle les recouvre. Cliquer dans le vide sans glisser efface toujours la sélection.
 
 Une note sélectionnée est marquée par une bordure de 2px dans la couleur de sélection, qui varie selon le thème ; son remplissage ne change pas et reflète toujours la vélocité. Shift/Cmd/Ctrl+clic sur une note l'ajoute à la sélection ou l'en retire ; Cmd/Ctrl+A sélectionne toutes les notes de la portée du piano roll courant — uniquement les notes de la fenêtre de hauteurs visible.
@@ -215,9 +214,8 @@ Boîte à rythmes : prise en main et dépannage & \texttt{drum-generation} \\
 \end{table}
 
 \paragraph{Ce que vous pourrez faire} Dessinez une mélodie dans le rouleau, modifiez la vélocité, quantifiez avec la grille courante (1/16 par défaut), et expliquez que le glisser d'une note dans une sélection multiple déplace toute la sélection en groupe (et, avec le crayon, modifie toutes leurs durées), tandis que le clavier déplace aussi toute la sélection en groupe, et utilisez le rectangle de sélection (avec Shift pour ajouter à une sélection) pour sélectionner plusieurs notes d'un coup.
-
 \begin{exercise}
-Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, ouvrez « Quantifier les notes », gardez la grille 1/16 par défaut et appliquez, puis appuyez sur Space pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que seule cette note bouge et qu'une seule annulation suffit à la restaurer ; appuyez ensuite sur ← pour décaler toute la sélection d'une grille vers la gauche, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
+Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, ouvrez « Quantifier les notes », gardez la grille 1/16 par défaut et appliquez, puis appuyez sur Space pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit à les restaurer ; appuyez ensuite sur ← pour décaler toute la sélection d'une grille vers la gauche, confirmez que les deux notes bougent ensemble et qu'une seule annulation suffit. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
 \end{exercise}
 
 \section*{Lectures complémentaires}
