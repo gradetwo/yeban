@@ -132,12 +132,15 @@ es un límite de compensación para caídas largas, no ``solo 32 parciales''.
 
 \section{Estado actual: solo el núcleo DSP}
 
-Comprobado antes de escribir: `yeban-dsp/src/modal.rs` tiene
+El crate \texttt{yeban-dsp} actual implementa
 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
-\texttt{ModalParams}, \texttt{ModalVoice}, acoplamiento de dos resonadores y el
-techo de 64 parciales por resonador. Pero `yeban-app`, `yeban-engine`, `yeban-model` y
-`yeban-mcp` no contienen ninguna referencia a \texttt{yeban\_dsp::modal} ni a
-\texttt{ModalModel}. Eso significa:
+\texttt{ModalParams}, \texttt{ModalVoice}, el acoplamiento de dos resonadores y el
+techo de 64 parciales por resonador, pero este sintetizador modal todavía no está
+conectado a las ranuras de instrumento de pista ni a los controles GUI/MCP (en cambio,
+el resonador relacionado \texttt{CombFilter} sí está conectado en las cadenas de
+inserción en tiempo real y sin conexión mediante \texttt{comb\_freq\_hz} /
+\texttt{comb\_feedback} / \texttt{comb\_mix}). Para el instrumento modal en sí, eso
+significa:
 
 \begin{itemize}
   \item no hay ningún dispositivo ni tipo de fuente de ``instrumento de modelado

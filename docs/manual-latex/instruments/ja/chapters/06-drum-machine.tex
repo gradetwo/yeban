@@ -6,7 +6,8 @@
 Yeban（夜半）の「ドラムマシン」は\textbf{生成パス}ですが、生成したパターンを編集する専用の16ステップグリッド編集機能（\texttt{ファイル $\to$ ドラムステップグリッド (Pattern)...}）も備えています。スタイルを選び、複雑さ／強さ／スウィング／小節数／シードを指定すると、編集可能な MIDI ドラムパターンを生成し、あわせてドラムキットとエフェクトチェーンをセットアップする。音色には2つのルートがある。アコースティック系は SFZ サンプルドラムキットをバインドし、エレクトロニック系は内蔵シンセドラムマシンを挿入する。本章ではまずドラム音色の合成とステップシーケンシングの仕組みを説明し、続いて Yeban で実際に操作できることとできないことを解説する。
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 訂正}：ファクトリースタイルは \textbf{26} 種類（旧数 14 ではない）で、\texttt{FACTORY\_SOURCES} に登録されています。族表は初期 14 種類のみ。新しい 12 種類は anison、afro-house、amapiano、bedroom-pop、city-pop、guofeng-pop、kpop、melodic-techno、pluggnb、rage、speed-garage、tech-house です。
+  \item \textbf{ファクトリースタイル}：Yeban には \textbf{26} 種類のファクトリースタイル（アコースティック 7 種類＋エレクトロニック 19 種類）が収録されており、全一覧を表~\ref{tab:drum-families} に示します。
+  \item \textbf{レーン別リアルタイムインサートと PDC}：各ドラムレーンは独立したリアルタイムエフェクトインサートプールとレーン別遅延補正（最大 2048 フレーム）を備えており、個別の打楽器にエフェクトを追加してもキット全体の位相整列が崩れません。
   \item 落点：GUI/TUI のドラム生成は\textbf{常に新しいドラムトラックを作成}します（プロジェクト BPM を保持、生成バッチに SetTempo なし）。「選択中の MIDI トラックに落ちる」は無効。MCP が明示的に \texttt{trackId} を渡した場合のみ既存 MIDI トラックに落ちます。
   \item スタイル一覧の下には\textbf{フレーズ役割ボタン}（intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase）があり、生成するループ部分を決めます。
 \end{itemize}

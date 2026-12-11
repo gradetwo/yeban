@@ -1,0 +1,25 @@
+% Instruments et synthétiseurs — Glossaire (français)
+
+\chapter*{Glossaire}
+\addcontentsline{toc}{chapter}{Glossaire}
+
+\begin{description}
+  \item[Synthèse soustractive] Production d'une forme d'onde riche en harmoniques (dent de scie, carrée, etc.) par un oscillateur, suivie d'un filtrage qui atténue certaines fréquences pour sculpter le timbre.
+  \item[Oscillateur] Unité génératrice produisant une forme d'onde périodique qui détermine la hauteur et le spectre harmonique brut.
+  \item[Filtre] Étage de mise en forme fréquentielle (passe-bas, passe-haut, passe-bande) contrôlé par sa fréquence de coupure et sa résonance.
+  \item[Enveloppe (ADSR)] Courbe de modulation temporelle définie par les phases d'attaque (Attack), de déclin (Decay), de maintien (Sustain) et de relâchement (Release).
+  \item[LFO (oscillateur basse fréquence)] Modulateur périodique sous-audible utilisé pour le vibrato, le trémolo et les balayages de filtre.
+  \item[Polyphonie] Nombre maximal de voix simultanées qu'un synthétiseur peut jouer avant que le vol de voix ne se déclenche.
+  \item[SFZ] Format ouvert d'instrument échantillonné en texte brut définissant des régions qui associent plages de touches, couches de vélocité, hauteur racine et fichiers d'échantillons.
+  \item[Zone de touches et couche de vélocité] Règles d'un échantillonneur qui sélectionnent l'échantillon à jouer selon le numéro de note MIDI et la plage de vélocité.
+  \item[Round-robin] Alternance cyclique entre plusieurs prises d'échantillons lors de frappes répétées de la même note et vélocité pour éviter un effet mécanique.
+  \item[Streaming DFD (Direct-From-Disk)] Maintien en RAM du seul tampon initial de préchargement pour les gros échantillons WAV/AIFF/FLAC, tandis qu'un thread d'arrière-plan lit les trames restantes depuis le disque à la demande.
+  \item[Synthèse modale] Modélisation physique utilisant des bancs de résonateurs amortis et couplés représentant les modes vibratoires des cordes, poutres, membranes et plaques.
+  \item[Filtre en peigne (Comb filter)] Filtre à délai court avec réinjection produisant des pics et creux résonants régulièrement espacés, utile pour les résonances de cordes pincées et les colorations métalliques.
+  \item[Séquenceur pas à pas] Éditeur en grille à subdivisions fixes (par exemple 16 pas) servant à programmer les déclenchements de batterie, la vélocité et le swing.
+  \item[Swing] Décalage léger vers l'arrière des subdivisions paires afin de créer un groove balancé.
+  \item[PDC par voie (Lane PDC)] Compensation de délai par voie pour les canaux de la boîte à rythmes (jusqu'à 2048 trames par voie dans Yeban) afin que les effets par élément préservent l'alignement de phase du kit.
+  \item[VST3 / CLAP] Standards de plugins audio tiers ; Yeban prend en charge l'exécution temps réel en direct pour les instruments/effets VST3 et les effets CLAP, avec une isolation hors processus pour le rendu VST3 hors ligne.
+  \item[ARA (Audio Random Access)] Extension permettant aux plugins un accès aléatoire aux formes d'onde audio complètes pour l'analyse sur piste et le rendu hors ligne.
+  \item[PDC (compensation de délai de plugin)] Alignement temporel automatique entre pistes d'après la latence \texttt{latency\_samples} déclarée par chaque plugin.
+\end{description}

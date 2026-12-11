@@ -87,7 +87,7 @@
 
 \section{현재 상태: DSP 코어만}
 
-작성 전에 확인했다. `yeban-dsp/src/modal.rs`에는 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, 두 공진기 결합, 공진기당 64개 부분음 상한이 있다. 그러나 `yeban-app`, `yeban-engine`, `yeban-model`, `yeban-mcp`에는 \texttt{yeban\_dsp::modal} 또는 \texttt{ModalModel}에 대한 참조가 없다. 즉:
+현재 \texttt{yeban-dsp} 크레이트는 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, 두 공진기 결합, 공진기당 64개 부분음 상한을 구현하고 있지만, 이 모달 신시사이저는 아직 트랙 악기 슬롯이나 GUI/MCP 컨트롤에 연결되지 않았다(반면 관련 공진기인 \texttt{CombFilter}는 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 파라미터를 통해 실시간 및 오프라인 인서트 체인 양쪽에 연결되어 있다). 모달 악기 자체에 대해서는 다음을 뜻한다:
 
 \begin{itemize}
   \item 트랙에 올릴 수 있는 "물리 모델링 악기" 디바이스나 소스 유형이 없다;

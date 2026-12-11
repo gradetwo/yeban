@@ -144,9 +144,13 @@ caja de ritmos. No uses una muestra en bucle para fingir que es ``interpretació
 \section{Archivos admitidos y alternativas}
 
 Yeban distribuye las muestras por sufijo: \texttt{.wav}/\texttt{.wave} pasan por la
-decodificación WAV PCM/flotante; otros formatos comunes (FLAC, OGG, etc.) pasan por
+decodificación WAV PCM/flotante; otros formatos comunes (AIFF, FLAC, OGG, etc.) pasan por
 el decodificador general. Ambas vías conservan los canales, y las muestras con más
-de dos canales se rechazan explícitamente en lugar de plegarse en silencio a mono.
+de dos canales se rechazan explícitamente en lugar de plegarse en silencio a mono. Para
+muestras largas y pesadas, el sampler SFZ admite \textbf{streaming DFD (Direct-From-Disk)}
+(para WAV, AIFF y FLAC): solo el búfer inicial de precarga permanece en RAM mientras un
+hilo en segundo plano transmite las tramas restantes bajo demanda, reduciendo drásticamente
+el consumo de memoria en bibliotecas grandes.
 
 \begin{table}[htbp]
 \centering
@@ -155,7 +159,7 @@ de dos canales se rechazan explícitamente en lugar de plegarse en silencio a mo
 \hline
 Situación & Comportamiento de Yeban \\
 \hline
-WAV mono/estéreo, FLAC, OGG, etc. & Decodifica normalmente; el estéreo conserva izquierda y derecha \\
+WAV mono/estéreo, AIFF, FLAC, OGG, etc. & Decodifica normalmente (WAV/AIFF/FLAC grandes admiten streaming DFD desde disco); el estéreo conserva izquierda y derecha \\
 La frecuencia de muestreo difiere de la del proyecto & Sin remuestreo; conversión de velocidad de reproducción, la frecuencia original se conserva en el informe \\
 Muestra ausente o ilegible & Recurre a un seno en memoria de 440 Hz y enumera la ruta en ausentes; no es un éxito silencioso \\
 Más de dos canales & Rechaza esa muestra explícitamente \\

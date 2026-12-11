@@ -67,14 +67,14 @@ Determiniertheit und behandelt interne Plug-in-Verzögerungskompensation; bei la
 Arbeit prüfen Sie zuerst den Puffergrößen-Selektor unter Einstellungen $\to$ Audio..., statt nach Interface-Schaltern zu suchen.
 
 In der Statuszeile „Aktueller Ausgang: <Gerät> $\cdot$ N Hz $\cdot$ M Kanäle $\cdot$ Puffer
-...`` ist der Hz-Wert die vom Gerät **tatsächlich ausgehandelte** Samplerate, nicht die
+...`` ist der Hz-Wert die vom Gerät \textbf{tatsächlich ausgehandelte} Samplerate, nicht die
 Projekt-Rate. Die Projekt-Rate ist etwas anderes: Weichen beide ab und kann das Gerät noch
 abspielen, hängt die Zeile „Projekt X Hz, Echtzeit-Umrechnung läuft`` an — das Audio wird
 also direkt vor der Ausgabe umgerechnet. Einstellungen $\to$ Audio enthält einen
 Samplerate-Wähler: der erste Eintrag „Projekt folgen (X Hz)`` löscht die Überschreibung und
 fordert die Projekt-Rate an, die übrigen Einträge sind die vom Gerät gemeldeten Standardraten.
 
-Eine Samplerate zu wählen ändert nur die **geräteseitig** angeforderte Rate, nie
+Eine Samplerate zu wählen ändert nur die \textbf{geräteseitig} angeforderte Rate, nie
 \texttt{audio\_config.sample\_rate} des Projekts; kann das Gerät die gewählte Rate nicht
 liefern, fällt die App auf dessen bevorzugte Rate zurück und schaltet auf Echtzeit-Umrechnung,
 statt das Gerät nicht zu öffnen. Die Ablesezeile lautet „Projekt X $\cdot$ Gerät Y``, und bei
@@ -185,7 +185,7 @@ ersetzt.
 
 \subsection{Die Schwelle kennen}
 
-Das App-Testziel ist schwer: Auf einem 8-GB-Rechner läuft \texttt{cargo test -p yeban-app} in einen Speicherengpass (OOM, siehe T-FIX-940) ohne Ergebnis; dieselbe Art von
+Das App-Testziel ist schwer: Auf einem 8-GB-Rechner läuft \texttt{cargo test -p yeban-app} in einen Speicherengpass (OOM) ohne Ergebnis; dieselbe Art von
 Assertions in eine leichtere Crate (\texttt{yeban-model}) zu verschieben, kompilierte und lief. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
 8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen. Laufzeit- und Spitzenlastwerte hängen von Rechner und Toolchain-Version ab; deshalb legt dieses Kapitel keine weiteren Zahlen fest.
 

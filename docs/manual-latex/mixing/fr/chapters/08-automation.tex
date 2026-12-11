@@ -358,7 +358,7 @@ Cible & Surveillance en direct & Export hors ligne \\
 \texttt{SendGain} & s'applique quand le bord transporte l'audio & les bords sidechain ou manquants ne s'appliquent pas ; les bords d'un bus ou d'une source non-rendrable seulement à l'export \\
 \texttt{DeviceParam} & seul \texttt{output\_gain\_db} de la source channel strip s'applique & les paramètres scalaires de la chaîne d'insertion s'appliquent ; les noms inconnus non \\
 \texttt{Macro} & ne s’applique pas & s’applique quand les conditions sont remplies : la macro existe, a au moins un mapping, et chaque cible de mapping aboutit \\
-\texttt{MidiCc} & ne s'applique pas & s'applique \\
+\texttt{MidiCc} & s'applique aux plugins VST3 armés en direct et au routage de contrôleurs intégrés & s'applique \\
 \hline
 \end{tabular}
 \caption{Où l'automatisation aboutit en surveillance et à l'export}

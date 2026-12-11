@@ -6,7 +6,8 @@
 Yebans „Drum Machine“ ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor für das generierte Pattern (\texttt{Datei $\to$ Drum-Step-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 Korrektur}: Es gibt \textbf{26} Factory-Stile (nicht die alten 14), registriert in \texttt{FACTORY\_SOURCES}. Die Familientabelle listet nur die ursprünglichen 14; 12 neuere Stile sind anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage und tech-house.
+  \item \textbf{Factory-Stile}: Yeban wird mit \textbf{26} Factory-Stilen ausgeliefert (7 akustisch + 19 elektronisch), vollständig aufgeführt in Tabelle~\ref{tab:drum-families}.
+  \item \textbf{Echtzeit-Inserts und PDC pro Lane}: Jede Drum-Lane besitzt einen eigenen Echtzeit-Effekt-Insert-Pool sowie eine Lane-bezogene Verzögerungskompensation (bis zu 2048 Frames), sodass Effekte auf einzelnen Trommeln die Phasenausrichtung des Kits nicht verschieben.
   \item Zielregel: Die GUI/TUI-Drumgenerierung \textbf{erzeugt immer eine neue Drum-Spur} (Projekt-BPM bleibt erhalten, kein SetTempo im Batch). „Ausgewählte MIDI-Spur erhält das Ergebnis“ ist veraltet; nur MCP mit expliziter \texttt{trackId} landet auf einer bestehenden MIDI-Spur.
   \item Unter der Stiliste hat der Dialog eine Reihe \textbf{Loop-Rollen-Schalter} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase), die bestimmen, welche Loop-Phrase erzeugt wird.
 \end{itemize}

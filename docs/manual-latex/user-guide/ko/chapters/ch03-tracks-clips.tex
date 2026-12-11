@@ -133,7 +133,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제4장), 오디오 트랙�
 
 \subsection{클립 이름 바꾸기}
 
-어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 \texttt{Op::SetClipName} 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (\texttt{crates/yeban-app/src/host/tracks_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
+어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 \texttt{Op::SetClipName} 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
 
 \subsection{어레인지먼트 클립 오른쪽 클릭 메뉴}
 
@@ -246,7 +246,7 @@ MIDI 클립에 대한 게인 설정 요청은 명시적으로 거부되며 조�
 \item 클립 음소거는 프로젝트 필드(\texttt{ClipPlacement::muted})이며 프로젝트 파일과 실행 취소 스택을 따라 저장됩니다. 클립 내용, 레벨, 센드는 바뀌지 않습니다.
 \end{itemize}
 
-개발자 주석: \texttt{clip-mutes}는 \textbf{읽기 전용 투영}입니다(\texttt{host/mod.rs}: 유일한 기록자는 \texttt{host::apply\_view}이고 UI는 쓰지 않습니다. \texttt{track-mutes}와 같은 계열). \texttt{SetClipPlacementMuted}의 \texttt{old\_muted}는 현재 문서에서 \textbf{값마다} 읽습니다(\texttt{host/roll_editing.rs}). 모델이 거부하면 재시도하지 않습니다.
+개발자 주석: \texttt{clip-mutes}는 \textbf{읽기 전용 투영}입니다(\texttt{host/mod.rs}: 유일한 기록자는 \texttt{host::apply\_view}이고 UI는 쓰지 않습니다. \texttt{track-mutes}와 같은 계열). \texttt{SetClipPlacementMuted}의 \texttt{old\_muted}는 현재 문서에서 \textbf{값마다} 읽습니다(\texttt{host/roll\_editing.rs}). 모델이 거부하면 재시도하지 않습니다.
 
 \subsection{행 단위 장면 실행과 슬롯}
 
@@ -342,9 +342,9 @@ CLI에는 해당 스위치가 없습니다. ARA 세션은 동시에 최대 64개
 
 오프라인 렌더의 플러그인 호스팅에는 규칙이 세 가지 더 있습니다. 이펙트는 「첫 대만」이 아닙니다.
 바이패스되지 않고 플러그인 연결이 있는 외부 이펙트는 모두 장치 표 순서로 직렬 실행되고,
-연결이 없는 이펙트는 미실행 영수증에 들어가며, **바이패스**된 장치는 영수증에 들어가지
+연결이 없는 이펙트는 미실행 영수증에 들어가며, \textbf{바이패스}된 장치는 영수증에 들어가지
 않습니다. 바이패스는 명시적 선택이지 호스팅 실패가 아니기 때문입니다. GUI 전체 체인 영수증과
-MCP의 옛 영수증은 **이름이 분리**되어 있습니다. GUI는
+MCP의 옛 영수증은 \textbf{이름이 분리}되어 있습니다. GUI는
 \texttt{unhosted\_external\_devices\_for\_chain}을 쓰므로 두 번째 이펙트가 미실행으로 잘못
 보고되지 않고, MCP의 \texttt{unhosted\_external\_devices}는 「두 번째 연결 장치, 첫 대 승리」
 라는 의미를 유지합니다(MCP는 VST3 전체 체인을 호스팅하지 않습니다). 플러그인 상태에도 갈

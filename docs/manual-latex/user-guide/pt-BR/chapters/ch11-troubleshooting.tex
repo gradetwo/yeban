@@ -69,14 +69,14 @@ sensíveis à latência, verifique primeiro o seletor de tamanho de buffer em Co
 procurar chaves na interface.
 
 Na linha de status «~Saída atual: <dispositivo> $\cdot$ N Hz $\cdot$ M canais $\cdot$ buffer
-...~», o valor em Hz é a taxa que o dispositivo **realmente negociou**, não a do projeto. A
+...~», o valor em Hz é a taxa que o dispositivo \textbf{realmente negociou}, não a do projeto. A
 taxa do projeto é outra coisa: quando as duas diferem e o dispositivo ainda consegue
 reproduzir, a linha ganha «~projeto X Hz, conversão em tempo real~», ou seja, o áudio é
 convertido logo antes da saída. Configurações $\to$ Áudio tem um seletor de taxa: o primeiro
 item, «~Seguir o projeto (X Hz)~», limpa a exceção e pede a taxa do projeto; os demais são as
 taxas padrão informadas pelo dispositivo.
 
-Escolher uma taxa muda apenas a taxa pedida **do lado do dispositivo**, nunca
+Escolher uma taxa muda apenas a taxa pedida \textbf{do lado do dispositivo}, nunca
 \texttt{audio\_config.sample\_rate} do projeto; se o dispositivo não entregar a taxa
 escolhida, o app cai na taxa preferida dele e passa a conversão em tempo real, em vez de se
 recusar a abrir o dispositivo. A linha de leitura diz «~Projeto X $\cdot$ Dispositivo Y~», e
@@ -183,7 +183,7 @@ gravação.
 \subsection{Conheça o limiar}
 
 O alvo de teste do aplicativo é pesado: medido em uma máquina de 8 GB, o \texttt{cargo test -p yeban-app}
-fica sem memória (OOM, ver T-FIX-940) sem produzir resultados; mover
+fica sem memória (OOM) sem produzir resultados; mover
 o mesmo tipo de asserções para um crate mais leve (\texttt{yeban-model}) compilou e executou. O limiar prático para verificação no lado do aplicativo é de
 pelo menos 8 GB; abaixo disso, o trabalho no lado do aplicativo só pode ser de alterações
 estáticas — não afirme que os testes foram executados. Os tempos de relógio e o pico de memória variam com a máquina

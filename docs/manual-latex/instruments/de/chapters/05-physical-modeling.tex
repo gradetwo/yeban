@@ -87,7 +87,7 @@ Die Partial-Obergrenze ist 64 pro Resonator. Die Konfiguration füllt von niedri
 
 \section{Aktueller Stand: nur der DSP-Kern}
 
-Vor dem Schreiben geprüft: `yeban-dsp/src/modal.rs` enthält \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, Zwei-Resonator-Kopplung und die 64-Partial-Grenze pro Resonator. Aber `yeban-app`, `yeban-engine`, `yeban-model` und `yeban-mcp` enthalten keinen Verweis auf \texttt{yeban\_dsp::modal} oder \texttt{ModalModel}. Das heißt:
+Die aktuelle Crate \texttt{yeban-dsp} implementiert \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, Zwei-Resonator-Kopplung und die 64-Partial-Grenze pro Resonator, doch dieser Modal-Synthesizer ist noch nicht in Spur-Instrumentenslots oder GUI-/MCP-Steuerelemente verdrahtet (im Gegensatz dazu ist der verwandte Resonator \texttt{CombFilter} über \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} sowohl in Echtzeit- als auch in Offline-Insert-Ketten verdrahtet). Für das Modal-Instrument selbst bedeutet das:
 
 \begin{itemize}
   \item Es gibt kein Gerät oder Quellentyp „Physical-Modeling-Instrument“, das auf eine Spur gelegt werden kann;

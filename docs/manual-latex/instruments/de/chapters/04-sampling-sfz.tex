@@ -155,10 +155,14 @@ Verwenden Sie kein gelooptes Sample, um eine „MPC-Performance“ vorzutäusche
 \section{Unterstützte Dateien und Fallbacks}
 
 Yeban leitet Samples anhand der Endung weiter: \texttt{.wav}/\texttt{.wave}
-laufen durch die PCM-/Float-WAV-Dekodierung; andere gängige Formate (FLAC, OGG
+laufen durch die PCM-/Float-WAV-Dekodierung; andere gängige Formate (AIFF, FLAC, OGG
 usw.) laufen durch den allgemeinen Decoder. Beide Pfade erhalten die Kanäle;
 Samples mit mehr als zwei Kanälen werden ausdrücklich abgelehnt, statt still auf
-Mono heruntergemischt zu werden.
+Mono heruntergemischt zu werden. Für große, lange Samples unterstützt der SFZ-Sampler
+\textbf{DFD-Streaming (Direct-From-Disk)} (für WAV, AIFF und FLAC): Nur der anfängliche
+Preload-Puffer bleibt im Arbeitsspeicher, während ein Hintergrund-Thread die übrigen
+Frames bei Bedarf von der Festplatte nachlädt und den Speicherbedarf großer Bibliotheken
+drastisch senkt.
 
 \begin{table}[htbp]
 \centering
@@ -167,7 +171,7 @@ Mono heruntergemischt zu werden.
 \hline
 Situation & Verhalten von Yeban \\
 \hline
-Mono-/Stereo-WAV, FLAC, OGG usw. & Wird normal dekodiert; Stereo behält links und rechts \\
+Mono-/Stereo-WAV, AIFF, FLAC, OGG usw. & Wird normal dekodiert (große WAV/AIFF/FLAC unterstützen DFD-Festplatten-Streaming); Stereo behält links und rechts \\
 Sample-Rate weicht vom Projekt ab & Kein Resampling; Umrechnung über die Abspielrate, ursprüngliche Rate bleibt im Bericht erhalten \\
 Sample fehlt oder ist unlesbar & Fällt auf einen 440-Hz-Sinus im Speicher zurück und listet den Pfad unter „fehlend“; kein stiller Erfolg \\
 Mehr als zwei Kanäle & Lehnt dieses Sample ausdrücklich ab \\

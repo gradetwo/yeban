@@ -124,8 +124,8 @@ MIDI/drum machine. Não use um sample em loop para fingir que é ``performance M
 \section{Arquivos suportados e fallbacks}
 
 O Yeban despacha samples por sufixo: \texttt{.wav}/\texttt{.wave} passam pela decodificação WAV PCM/float;
-outros formatos comuns (FLAC, OGG etc.) passam pelo decodificador geral. Ambas as vias preservam os canais,
-e samples com mais de dois canais são explicitamente rejeitados em vez de dobrados silenciosamente para mono.
+outros formatos comuns (AIFF, FLAC, OGG etc.) passam pelo decodificador geral. Ambas as vias preservam os canais,
+e samples com mais de dois canais são explicitamente rejeitados em vez de dobrados silenciosamente para mono. Para samples longos e grandes, o sampler SFZ suporta \textbf{streaming DFD (Direct-From-Disk)} (abrangendo WAV, AIFF e FLAC): apenas o buffer inicial de pré-carregamento permanece na RAM enquanto uma thread em segundo plano transmite os quadros restantes sob demanda, reduzindo drasticamente o consumo de memória de bibliotecas grandes.
 
 \begin{table}[htbp]
 \centering
@@ -134,7 +134,7 @@ e samples com mais de dois canais são explicitamente rejeitados em vez de dobra
 \hline
 Situação & Comportamento do Yeban \\
 \hline
-WAV mono/estéreo, FLAC, OGG etc. & Decodifica normalmente; estéreo mantém esquerda e direita \\
+WAV mono/estéreo, AIFF, FLAC, OGG etc. & Decodifica normalmente (WAV/AIFF/FLAC grandes suportam streaming em disco DFD); estéreo mantém esquerda e direita \\
 Taxa de amostragem difere do projeto & Sem reamostragem; conversão por taxa de reprodução, taxa original mantida no relatório \\
 Sample ausente ou ilegível & Recorre a um seno de 440 Hz em memória e lista o caminho em ausentes; não é um sucesso silencioso \\
 Mais de dois canais & Rejeita explicitamente aquele sample \\

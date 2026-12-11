@@ -54,9 +54,28 @@ Eine Rap-Führungsstimme muss verständlich, rhythmisch und nah am Hörer bleibe
   \item \textbf{Ad-lib-Kontrast}: Die Führungsstimme mittig und weitgehend trocken halten; Ad-libs nach links und rechts pannen, ihr Band begrenzen und sie an das \textbf{Ping-Pong-Delay} oder \textbf{Freeverb} von Yeban senden, um breite Call-and-Response-Tiefe zu bekommen.
 \end{enumerate}
 
-\section{Soft Clipping auf dem Bus und Übersetzung der Lautheit}
+\section{Bus-Soft-Clipping, parallele Drums und Lautheits-Übersetzung}
 
-Scharfe Hip-Hop-Drumtransienten können einen Limiter stark pumpen lassen, wenn man sie unbehandelt lässt. Leichtes \textbf{Soft Clipping} (1--2 dB Ausreißerspitzen abschneiden) vor der abschließenden Lautheitsprüfung auf dem Master-Bus von Yeban erhält den Punch, während die Export-Lautheit konkurrenzfähig und mono-sicher bleibt.
+Scharfe Hip-Hop-Drumtransienten können einen Limiter stark pumpen lassen, wenn man sie unbehandelt lässt. Ein bewährter Produktions-Workflow kombiniert parallele Drum-Verstärkung, leichtes Soft Clipping auf dem Master-Bus (1--2 dB vereinzelte Spitzen abfangen) und gemessene Lautheitsnormalisierung:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.26\linewidth}p{0.48\linewidth}@{}}
+\toprule
+Spur / Bus & Yeban-Gerät \& Parameter & Startpunkt und Ziel \\
+\midrule
+808-Sub-Spur & Channel Strip \texttt{mono\_below\_hz} + Tape \texttt{tape\_drive} / \texttt{tape\_asym} & \texttt{mono\_below\_hz=120} fixiert die Sub-Energie exakt in der Mitte; \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2} fügt gerade Obertöne bei 150--400 Hz hinzu, damit die 808 auf Smartphone-Lautsprechern hörbar bleibt. \\
+Lead-Gesang & Noise Gate \texttt{gate.threshold\_db} + 4-Band-EQ + Kompressor & Gate um $-48$ bis $-42$ dB gegen Raumgeräusche zwischen den Zeilen; Hochpass bei 90 Hz; Kompression bei 4:1, 8 ms Attack, 70 ms Release für 4--6 dB Gain Reduction. \\
+Paralleler Drum-Return & Aux-Return + Kompressor (oder Transient Shaper) & Kick und Snare Post-Fader auf einen Aux-Return senden und mit 8:1, 10 ms Attack, 50 ms Release komprimieren; den Return von $-20$ dB anheben, bis das Kit dichter wirkt, ohne Transienten abzustumpfen. \\
+Master-Bus & Soft Clipper \texttt{clipper\_*} + CLI-/MCP-Lautheitsziel & 1--2 dB vereinzelte Spitzen mit \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4} abfangen; mit \texttt{--loudness-target -9} bis \texttt{-11} LUFS (oder \texttt{-14} LUFS für Streaming) und \texttt{--true-peak-ceiling -1} dBTP exportieren. \\
+\bottomrule
+\end{tabular}
+\caption{Yeban-Startparameter für Hip-Hop- und Rap-Mixing}
+\label{tab:hiphop-yeban-params}
+\end{table}
+
+Schalten Sie vor dem Export im Control Room (F4) auf MONO, um zu prüfen, dass die Phase von Kick/808 und die Präsenz der Führungsstimme stabil bleiben; auf der CLI lassen sich \texttt{--mastering-clipper}, \texttt{--loudness-target} und \texttt{--true-peak-ceiling} kombinieren, und die gemessenen Lautheits- und True-Peak-Werte können direkt in der Exportquittung geprüft werden.
 
 \section{Referenztitel und Tipps von Mixing-Engineers}
 

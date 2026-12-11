@@ -6,7 +6,8 @@
 A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing/compassos/semente, e ela gera um padrão de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 correção}: há \textbf{26} estilos de fábrica (não os antigos 14), registrados em \texttt{FACTORY\_SOURCES}. A tabela de famílias lista apenas os 14 iniciais; 12 novos são anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage e tech-house.
+  \item \textbf{Estilos de fábrica}: o Yeban inclui \textbf{26} estilos de fábrica (7 acústicos + 19 eletrônicos), listados na íntegra na Tabela~\ref{tab:drum-families}.
+  \item \textbf{Inserts em tempo real por pista e PDC}: cada pista de bateria suporta seu próprio pool de efeitos de insert em tempo real e compensação de atraso por pista (até 2048 quadros), para que adicionar efeitos em uma peça não desalinhe a fase do kit.
   \item Regra de destino: a geração GUI/TUI \textbf{sempre cria uma nova faixa de bateria} (BPM do projeto preservado, sem SetTempo no lote). "A faixa MIDI selecionada recebe o resultado" está obsoleto; apenas MCP com \texttt{trackId} explícito usa uma faixa MIDI existente.
   \item Sob a lista de estilos o diálogo tem uma fileira de \textbf{botões de papel de loop} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) que definem qual frase é gerada.
 \end{itemize}

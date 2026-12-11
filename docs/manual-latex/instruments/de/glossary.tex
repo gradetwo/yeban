@@ -1,0 +1,25 @@
+% Instrumente und Synthesizer — Glossar (Deutsch)
+
+\chapter*{Glossar}
+\addcontentsline{toc}{chapter}{Glossar}
+
+\begin{description}
+  \item[Subtraktive Synthese] Erzeugen einer obertonreichen Wellenform (Sägezahn, Rechteck usw.) durch einen Oszillator und Formen der Klangfarbe durch Abschwächen von Frequenzen mit einem Filter.
+  \item[Oszillator] Die klangerzeugende Einheit, die eine periodische Wellenform ausgibt und Tonhöhe sowie Rohspektrum bestimmt.
+  \item[Filter] Eine frequenzformende Stufe (Tiefpass, Hochpass, Bandpass), gesteuert über Grenzfrequenz (Cutoff) und Resonanz.
+  \item[Hüllkurve (ADSR)] Eine zeitabhängige Modulationskurve aus den vier Phasen Attack, Decay, Sustain und Release.
+  \item[LFO (Low-Frequency Oscillator)] Ein niederfrequenter periodischer Modulator für Vibrato, Tremolo und Filterfahrten.
+  \item[Polyphonie] Die maximale Anzahl gleichzeitig klingender Stimmen eines Synthesizers, bevor Voice-Stealing einsetzt.
+  \item[SFZ] Ein offenes Klartextformat für Sample-Instrumente, das Regionen für Tastenbereiche, Anschlagstärke-Ebenen, Grundtonhöhe und Sample-Dateien definiert.
+  \item[Tastenbereich und Anschlagstärke-Ebene] Regeln im Sampler, die anhand von MIDI-Notennummer und Velocity-Bereich festlegen, welches Sample abgespielt wird.
+  \item[Round-Robin] Durchwechseln alternativer Sample-Aufnahmen bei wiederholten Anschlägen derselben Note und Velocity, um mechanische Gleichförmigkeit zu vermeiden.
+  \item[DFD-Streaming (Direct-From-Disk)] Halten nur des anfänglichen Preload-Kopfes großer WAV-/AIFF-/FLAC-Samples im RAM, während die übrigen Frames über einen Hintergrund-Thread von der Festplatte nachgeladen werden.
+  \item[Modale Synthese] Physical Modeling mit Bänken gedämpfter, gekoppelter Resonatoren, die die Schwingungsmoden von Saiten, Balken, Membranen und Platten abbilden.
+  \item[Kammfilter] Ein kurz verzögertes Rückkopplungsfilter mit gleichmäßig verteilten Resonanzspitzen und Kerben, nützlich für Zupfsaiten-Resonanz und metallische Färbungen.
+  \item[Step-Sequenzer] Ein Rastereditor mit fester Unterteilung (z.\,B. 16 Schritte) zum Programmieren von Drum-Triggern, Velocity und Swing.
+  \item[Swing] Leichtes Verzögern geradzahliger Unterteilungen für einen federnden Groove.
+  \item[Lane-PDC] Lane-bezogene Verzögerungskompensation für Drum-Machine-Kanäle (bis zu 2048 Frames pro Lane in Yeban), damit Effekte auf einzelnen Trommeln die Phasenausrichtung des Kits erhalten.
+  \item[VST3 / CLAP] Plugin-Standards von Drittanbietern; Yeban unterstützt die Live-Echtzeitausführung für VST3-Instrumente/-Effekte und CLAP-Effekte sowie Out-of-Process-Isolation beim Offline-VST3-Rendern.
+  \item[ARA (Audio Random Access)] Eine Erweiterung, die Plugins wahlfreien Zugriff auf vollständige Audiowellenformen für spurinterne Analyse und Offline-Rendering gibt.
+  \item[PDC (Plug-in Delay Compensation)] Automatische Zeitleisten-Ausrichtung über alle Spuren hinweg anhand der von jedem Plugin gemeldeten \texttt{latency\_samples}.
+\end{description}

@@ -1,0 +1,25 @@
+% Mixage — Glossaire (français)
+
+\chapter*{Glossaire}
+\addcontentsline{toc}{chapter}{Glossaire}
+
+\begin{description}
+  \item[Structure de gain (Gain staging)] Maintien de niveaux de travail sains et d'une marge suffisante à chaque étage de la chaîne de signal (clips, tranche de canal, inserts, bus, master) afin d'éviter l'écrêtage indésirable ou l'accumulation de bruit.
+  \item[Marge de crête (Headroom)] Marge de sécurité entre les crêtes du signal et le 0 dBFS pleine échelle, généralement maintenue autour de 3 à 6 dB sur le bus principal pendant le mixage.
+  \item[Tranche de canal (Channel strip)] Chaîne de traitement principale par piste combinant filtrage, égalisation, dynamique et contrôle de largeur stéréo (\texttt{strip\_width} / \texttt{mono\_below\_hz}).
+  \item[Égaliseur (EQ)] Outil de mise en forme fréquentielle qui accentue ou atténue certaines bandes à l'aide de filtres passe-haut (HPF), passe-bas (LPF), plateau (shelf) et cloche (bell).
+  \item[Compresseur] Processeur de dynamique qui atténue les crêtes du signal dépassant un seuil selon un ratio choisi.
+  \item[Compression sidechain] Pilotage du détecteur du compresseur d'une piste par une autre piste clé (par exemple la grosse caisse qui abaisse la 808 ou la basse) pour créer de l'espace automatiquement.
+  \item[Porte de bruit / expanseur] Processeur de dynamique qui atténue le bruit de fond ou la repisse sous le seuil avec un ratio fort (gate) ou plus doux (expanseur) ; le module intégré \texttt{NoiseGate} de Yeban prend en charge les deux modes ainsi que les filtres HPF/LPF de sidechain.
+  \item[Façonneur de transitoires (Transient shaper)] Outil dynamique à double enveloppe qui accentue ou adoucit indépendamment l'attaque et le maintien.
+  \item[Compression parallèle] Mélange d'une copie fortement compressée avec le signal sec afin d'augmenter la densité tout en préservant les transitoires.
+  \item[Saturation de bande] Coloration non linéaire de style analogique utilisant une courbe de tangente hyperbolique asymétrique ainsi qu'un pleurage et un scintillement optionnels.
+  \item[Écrêteur doux (Soft clipper)] Étage non linéaire statique qui arrondit en douceur les pics transitoires isolés près d'un plafond, souvent placé avant un limiteur de mastering.
+  \item[Broyeur de bits (Bit crusher)] Insert de dégradation qui réduit la profondeur de bits de quantification et applique un sous-échantillonnage par échantillonnage-blocage pour retrouver le grain des anciens échantillonneurs.
+  \item[Famille des délais modulés (chorus / flanger / vibrato)] Courtes lignes de délai modulées par LFO ajoutant de la largeur, un mouvement en peigne ou un vibrato de hauteur ; intégrée dans Yeban via \texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}.
+  \item[Réverbération à convolution] Convolution d'un signal audio avec une réponse impulsionnelle (IR) enregistrée afin de recréer de véritables espaces acoustiques ou des unités matérielles.
+  \item[Délai d'échantillonnage (Sample delay)] Insert de délai par échantillon sans réinjection avec inversion de polarité (\texttt{sample\_delay\_samples} / \texttt{sample\_delay\_invert}) pour l'alignement de phase et les délais courts de type Haas.
+  \item[Compatibilité mono] Vérification qu'un mixage stéréo ne perd pas d'éléments essentiels par annulation de phase lors de la sommation en mono ; à contrôler via la régie d'écoute (F4) MONO / SIDE.
+  \item[Automatisation] Voies de paramètres variant dans le temps qui pilotent le volume, le panoramique, le gain d'envoi, les paramètres d'appareil, les macros ou les CC MIDI.
+  \item[Sonie intégrée (LUFS) et crête réelle (dBTP)] Mesures standard de livraison évaluant la sonie perçue (ITU-R BS.1770) et le niveau de crête inter-échantillons suréchantillonné.
+\end{description}

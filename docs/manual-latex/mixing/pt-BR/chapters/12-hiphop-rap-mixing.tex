@@ -54,9 +54,28 @@ Um vocal principal de rap precisa continuar inteligível, rítmico e próximo do
   \item \textbf{Contraste de ad-lib}: Mantenha o vocal principal centralizado e quase seco; dê pan nos ad-libs para a esquerda e a direita, estreite a largura de banda deles e envie-os para o \textbf{delay ping-pong} ou o \textbf{Freeverb} do Yeban, para uma ampla profundidade de pergunta-e-resposta.
 \end{enumerate}
 
-\section{Soft clipping no bus e tradução do loudness}
+\section{Soft clipping no bus, bateria paralela e tradução do loudness}
 
-Transientes agudos da bateria de hip-hop podem provocar pumping pesado do limitador se não forem controlados. Colocar um leve \textbf{soft clipping} (aparando 1--2 dB de picos isolados) antes da verificação final do loudness no master bus do Yeban preserva o punch e mantém o loudness de exportação competitivo e seguro em mono.
+Transientes agudos da bateria de hip-hop podem provocar pumping pesado do limitador se não forem controlados. Um fluxo de produção confiável combina reforço paralelo de bateria, um leve soft clipping no master bus (aparando 1--2 dB de picos isolados) e normalização medida de loudness:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.26\linewidth}p{0.48\linewidth}@{}}
+\toprule
+Faixa / bus & Dispositivo e parâmetros no Yeban & Ponto de partida e objetivo \\
+\midrule
+Faixa do sub 808 & Channel strip \texttt{mono\_below\_hz} + fita \texttt{tape\_drive} / \texttt{tape\_asym} & Defina \texttt{mono\_below\_hz=120} para travar a energia de sub no centro; \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2} acrescentam harmônicos pares de 150--400 Hz para o 808 traduzir em alto-falantes de celular. \\
+Vocal principal & Noise gate \texttt{gate.threshold\_db} + EQ de 4 bandas + compressor & Ajuste o gate em torno de $-48$ a $-42$ dB para limpar o ruído de sala entre versos; passa-altas em 90 Hz; comprima em 4:1, ataque de 8 ms, release de 70 ms para 4--6 dB de redução de ganho. \\
+Retorno paralelo de bateria & Retorno auxiliar + compressor (ou modelador de transientes) & Envie bumbo e caixa pós-fader para um retorno auxiliar comprimido em 8:1, ataque de 10 ms, release de 50 ms; suba o retorno a partir de $-20$ dB até o kit encorpar sem achatar os transientes. \\
+Master bus & Soft clipper \texttt{clipper\_*} + alvo de loudness via CLI/MCP & Apare 1--2 dB de picos isolados com \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4}; exporte com \texttt{--loudness-target -9} a \texttt{-11} LUFS (ou \texttt{-14} LUFS para streaming) e \texttt{--true-peak-ceiling -1} dBTP. \\
+\bottomrule
+\end{tabular}
+\caption{Parâmetros iniciais no Yeban para mixagem de hip-hop e rap}
+\label{tab:hiphop-yeban-params}
+\end{table}
+
+Antes de exportar, alterne para MONO na Sala de Controle (F4) para confirmar que a fase de bumbo/808 e a presença do vocal principal permanecem firmes; na CLI você pode combinar \texttt{--mastering-clipper}, \texttt{--loudness-target} e \texttt{--true-peak-ceiling} e conferir as leituras medidas de loudness e true peak no recibo de exportação.
 
 \section{Faixas de referência e dicas de engenheiros de mixagem}
 

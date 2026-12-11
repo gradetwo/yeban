@@ -525,11 +525,11 @@ def check_user_guide_index_intent(root: Path) -> list[str]:
 
 
 def check_zh_latex_hygiene(root: Path) -> list[str]:
-    """Verify zh/en manuals have no orphan chapter files and no Markdown syntax leaks."""
+    """Verify all nine languages manuals have no orphan chapter files and no Markdown syntax leaks."""
     failures: list[str] = []
     md_backtick_re = re.compile(r"(?<!`)`[^`\n']+`")
     for vol in VOLUMES:
-      for lang in ("zh", "en"):
+      for lang in LANGUAGES:
         lang_dir = root / vol / lang
         main_tex = lang_dir / "main.tex"
         if not main_tex.is_file():
@@ -660,7 +660,7 @@ def main() -> int:
 
     # 7. Chinese manual LaTeX hygiene (orphan chapters & Markdown leaks)
     zh_hygiene_failures = check_zh_latex_hygiene(root)
-    print(f"[zh-hygiene] failures={len(zh_hygiene_failures)}")
+    print(f"[latex-hygiene] failures={len(zh_hygiene_failures)}")
     failures.extend(zh_hygiene_failures)
 
     # 5. Optional external links check

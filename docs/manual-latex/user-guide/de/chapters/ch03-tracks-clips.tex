@@ -138,7 +138,7 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 
 \subsection{Clip umbenennen}
 
-Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host/tracks_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
+Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
 
 \subsection{Kontextmenü des Clips im Arrangement}
 
@@ -258,7 +258,7 @@ Ein stummer Clip hat keine eigene Markierung: Der Name erhält kein Suffix, und 
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
 
-Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host/mod.rs}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host/roll_editing.rs}); lehnt das Modell ab, wird nicht wiederholt.
+Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host/mod.rs}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host/roll\_editing.rs}); lehnt das Modell ab, wird nicht wiederholt.
 
 \subsection{Szenenstart pro Zeile und Slots}
 
@@ -375,9 +375,9 @@ das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.
 Drei weitere Regeln gelten für das Plugin-Hosting in Offline-Renders. Effekte werden nicht
 „nur der erste``: jeder nicht umgangene externe Effekt mit Plugin-Bindung läuft in der
 Reihenfolge der Gerätetabelle, ungebundene Effekte landen im Nicht-ausgeführt-Beleg, und
-**umgangene** Geräte bleiben aus dem Beleg heraus — Umgehen ist eine ausdrückliche Wahl,
-kein Hosting-Fehler. Der Ganzketten-Beleg der GUI und der alte MCP-Beleg sind **getrennt
-benannt**: die GUI nutzt \texttt{unhosted\_external\_devices\_for\_chain}, ein zweiter
+\textbf{umgangene} Geräte bleiben aus dem Beleg heraus — Umgehen ist eine ausdrückliche Wahl,
+kein Hosting-Fehler. Der Ganzketten-Beleg der GUI und der alte MCP-Beleg sind \textbf{getrennt
+benannt}: die GUI nutzt \texttt{unhosted\_external\_devices\_for\_chain}, ein zweiter
 Effekt wird also nicht mehr fälschlich als nicht ausgeführt gemeldet, während MCPs
 \texttt{unhosted\_external\_devices} seine Bedeutung „zweites gebundenes Gerät, das erste
 gewinnt`` behält (MCP hostet die VST3-Kette nicht). Auch der Plugin-Zustand hat einen Ort:

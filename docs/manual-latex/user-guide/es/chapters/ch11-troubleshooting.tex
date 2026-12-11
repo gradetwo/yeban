@@ -1,6 +1,6 @@
 % Yeban User Guide — Chapter 11: Troubleshooting (Spanish)
 % T-DOC-001 chapter-by-chapter delivery, written ahead of the CH11 task (last outline chapter).
-% Sources: docs/manual chapters, AGENTS.md execution discipline, T-FIX-196 memory threshold,
+% Sources: docs/manual chapters, AGENTS.md execution discipline, memory threshold,
 % app.slint device/diagnostic entries.
 
 \chapter{Solución de problemas}
@@ -71,14 +71,14 @@ el selector de tamaño de búfer en Ajustes $\to$ Audio en lugar de buscar inter
 
 En la línea de estado, el dispositivo, la frecuencia negociada, el número de canales y
 el tamaño del búfer aparecen como lectura actual; el valor en Hz es la frecuencia que el
-dispositivo **negoció realmente**, no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
+dispositivo \textbf{negoció realmente}, no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
 dispositivo aún puede reproducir, la línea añade «~proyecto X Hz, conversión en tiempo real~»,
 es decir, el audio se convierte justo antes de la salida. Ajustes $\to$ Audio tiene un
 selector de frecuencia: la primera entrada pide seguir la frecuencia del proyecto y borra la
 excepción; las demás son las frecuencias estándar que
 declara el dispositivo.
 
-Elegir una frecuencia solo cambia la frecuencia solicitada **del lado del dispositivo**,
+Elegir una frecuencia solo cambia la frecuencia solicitada \textbf{del lado del dispositivo},
 nunca \texttt{audio\_config.sample\_rate} del proyecto; si el dispositivo no puede dar la
 frecuencia elegida, la aplicación recurre a su frecuencia preferida y pasa a conversión en
 tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura muestra las
@@ -189,7 +189,7 @@ por el literal \texttt{\$HOME}.
 \subsection{Conoce el umbral}
 
 El objetivo de pruebas de la aplicación es pesado: medido en una máquina de 8 GB,
-\texttt{cargo test -p yeban-app} se queda sin memoria (OOM, véase T-FIX-940)
+\texttt{cargo test -p yeban-app} se queda sin memoria (OOM)
 sin dar resultados; mover el mismo tipo de
 afirmaciones a un crate más ligero (\texttt{yeban-model}) se compiló y se ejecutó con normalidad. El umbral práctico para la verificación del
 lado de la aplicación es de al menos 8 GB; por debajo de él, el trabajo del lado de

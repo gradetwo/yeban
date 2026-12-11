@@ -140,7 +140,10 @@ Les vocals sont audio, pas MIDI; leur arrangement en Yeban diffère des instrume
 
 \screenshot{arrangement-vocal-stack}{Quatre pistes audio pour le plomb, le double, l'harmonie et la pile sur un écran, avec entrées de clip et positions de panoramique visibles}
 
-\section{ Erreurs et corrections communes}
+\paragraph{Limite de la synthèse de voix chantée (SVS)}
+La version actuelle prend en charge la génération de stems vocaux secs via le service externe Lingren SVS par MCP (\texttt{synthesize\_singing} / \texttt{svs\_job}) et les points d'entrée CLI, tandis qu'aucun panneau SVS dédié n'est encore exposé dans l'interface graphique de bureau ; dans l'interface graphique, l'arrangement vocal repose toujours sur l'enregistrement ou l'importation de pistes audio WAV/FLAC.
+
+\section{Erreurs et corrections communes}
 \label{sec:vocal-mistakes}
 
 \begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}

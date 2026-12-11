@@ -1,0 +1,25 @@
+% Instrumentos y sintetizadores — Glosario (español)
+
+\chapter*{Glosario}
+\addcontentsline{toc}{chapter}{Glosario}
+
+\begin{description}
+  \item[Síntesis sustractiva] Generar una forma de onda rica en armónicos (diente de sierra, cuadrada, etc.) con un oscilador y esculpir el timbre atenuando frecuencias mediante un filtro.
+  \item[Oscilador] La unidad generadora de sonido que produce una forma de onda periódica que determina la altura y el espectro armónico en bruto.
+  \item[Filtro] Una etapa de modelado de frecuencias (paso bajo, paso alto, paso banda) controlada por la frecuencia de corte y la resonancia.
+  \item[Envolvente (ADSR)] Una curva de modulación variable en el tiempo definida por las etapas de ataque, decaimiento, sostenido y liberación (Attack, Decay, Sustain, Release).
+  \item[LFO (oscilador de baja frecuencia)] Un modulador periódico subaudible empleado para vibrato, trémolo y barridos de filtro.
+  \item[Polifonía] El número máximo de voces simultáneas que puede hacer sonar un sintetizador antes de que se produzca el robo de voces.
+  \item[SFZ] Un formato abierto de texto plano para instrumentos muestreados que define regiones con rangos de teclas, capas de velocidad, altura raíz y archivos de muestra.
+  \item[Zona de teclas y capa de velocidad] Reglas de un sampler que seleccionan qué muestra suena según el número de nota MIDI y el rango de velocidad.
+  \item[Round-robin] Alternar entre distintas grabaciones de muestra en golpes repetidos de la misma nota y velocidad para evitar la repetición mecánica.
+  \item[Streaming DFD (Direct-From-Disk)] Mantener en RAM solo la cabecera inicial de precarga de muestras grandes WAV/AIFF/FLAC mientras un hilo en segundo plano transmite las tramas restantes desde el disco.
+  \item[Síntesis modal] Modelado físico basado en bancos de resonadores amortiguados y acoplados que representan los modos de vibración de cuerdas, vigas, membranas y placas.
+  \item[Filtro peine (Comb filter)] Un filtro con retardo corto y realimentación que produce picos y muescas resonantes espaciados regularmente, útil para resonancias de cuerda pulsada y coloración metálica.
+  \item[Secuenciador por pasos] Un editor de rejilla de subdivisión fija (como 16 pasos) para programar disparos de batería, velocidad y swing.
+  \item[Swing] Retrasar ligeramente las subdivisiones pares para crear un groove con rebote.
+  \item[PDC por carril] Compensación de retardo independiente para cada carril de la caja de ritmos (hasta 2048 tramas por carril en Yeban) para que los efectos por pieza mantengan alineada la fase del kit.
+  \item[VST3 / CLAP] Estándares de plugins de audio de terceros; Yeban admite ejecución en tiempo real en directo para instrumentos/efectos VST3 y efectos CLAP, con aislamiento fuera de proceso para el renderizado VST3 sin conexión.
+  \item[ARA (Audio Random Access)] Una extensión que permite a los plugins acceder de forma aleatoria a formas de onda de audio completas para análisis en pista y renderizado sin conexión.
+  \item[PDC (compensación de retardo de plugins)] Alineación automática de la línea de tiempo entre pistas a partir del valor \texttt{latency\_samples} informado por cada plugin.
+\end{description}

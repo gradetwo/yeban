@@ -107,7 +107,7 @@ Wählen Sie den Key im Geräterack: Die Zeile „Sidechain-Quelle: Keine (Klicke
 
 Der Effektvertrag von Yeban hat eine eigene Limiter-Gruppe: Threshold $-30$–$0$ dB (Standard $-1$), Ceiling $-6$–$0$ dB (Standard $-0{,}3$), Release 10–1000 ms (Standard 80), Lookahead 1–192 Frames. Die Ein-Klick-Effekte sind aber nur EQ, Reverb und Kompressor; einen Eintrag „Limiter einfügen“ gibt es nicht. Die UI-Zeile „Limiter: Threshold −0,1 dBTP · Status normal (kein Overs)“ ist fester Text, kein aus einem echten Limiter gelesener Zustand.
 
-Gate und Expander haben keine entsprechende eingebaute Effektgruppe und keinen Rack-Eintrag. Sie lassen sich als Konzepte erklären, aber nicht als vorhandene Funktionen in diesem Rack bedienen. Wer diese Prozesse braucht, nutzt einen Weg außerhalb der aktuellen eingebauten Verträge oder wartet auf eine spätere Version; das Handbuch schreibt „sollte es geben“ nicht als „gibt es jetzt“.
+Gate und Expander sind nun als vereinheitlichte Insert-Gruppe \texttt{NoiseGate} in Yeban eingebaut und sowohl in der Echtzeit-Wiedergabe als auch im Offline-Export verdrahtet. Sie unterstützt den Gate-Modus (Standard-Ratio 20:1) und den Expander-Modus (Standard-Ratio 2:1) mit den Parametern \texttt{gate.threshold\_db} ($-80$ bis $0$ dB), \texttt{gate.range\_db} ($-96$ bis $0$ dB), \texttt{gate.ratio} ($1$ bis $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db} sowie den Sidechain-Filtern \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. Das Ein-Klick-Einfügen im Rack deckt weiterhin nur EQ, Reverb und Kompressor ab, sodass Noise-Gate-Parameter über Projektdaten oder MCP geschrieben werden.
 
 \section{Entscheidungsvergleich: serielle und parallele Kompression}
 

@@ -119,7 +119,7 @@
 
 \subsection{クリップ名を変更する}
 
-アレンジメントでクリップを右クリックし「クリップ名を変更」を選ぶと、クリップ上にインライン入力欄が現れる（旧名は全選択状態なので、入力すれば置き換わる）。Enter で確定する。名前変更は \texttt{Op::SetClipName} 1 件として送信されるため、取り消しは 1 ステップで戻る。Esc または他の場所のクリックでキャンセルされ、何も変わらない。空の名前は現行モデルで許されている——モデルは空名を検査しないため、ここで非空の制約を新たに設けることはしない。名前が変わらなければ何も送信されない。（\texttt{crates/yeban-app/src/host/tracks_mixer.rs}、\texttt{crates/yeban-app/src/elements.rs}）
+アレンジメントでクリップを右クリックし「クリップ名を変更」を選ぶと、クリップ上にインライン入力欄が現れる（旧名は全選択状態なので、入力すれば置き換わる）。Enter で確定する。名前変更は \texttt{Op::SetClipName} 1 件として送信されるため、取り消しは 1 ステップで戻る。Esc または他の場所のクリックでキャンセルされ、何も変わらない。空の名前は現行モデルで許されている——モデルは空名を検査しないため、ここで非空の制約を新たに設けることはしない。名前が変わらなければ何も送信されない。（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}、\texttt{crates/yeban-app/src/elements.rs}）
 
 \subsection{アレンジメントのクリップ右クリックメニュー}
 
@@ -226,7 +226,7 @@ dB 値を表示しません。
 \item クリップのミュートはプロジェクトのフィールド（\texttt{ClipPlacement::muted}）で、プロジェクトファイルと元に戻す履歴に沿って保存されます。クリップの中身、レベル、センドは変わりません。
 \end{itemize}
 
-開発者向け注記：\texttt{clip-mutes} は\textbf{読み取り専用の投影}です（\texttt{host/mod.rs}：書き込みは \texttt{host::apply\_view} のみ、UI は書きません。\texttt{track-mutes} と同じ系列）。\texttt{SetClipPlacementMuted} の \texttt{old\_muted} は現在のドキュメントから\textbf{値ごとに}読みます（\texttt{host/roll_editing.rs}）。モデルが拒否した場合は再試行しません。
+開発者向け注記：\texttt{clip-mutes} は\textbf{読み取り専用の投影}です（\texttt{host/mod.rs}：書き込みは \texttt{host::apply\_view} のみ、UI は書きません。\texttt{track-mutes} と同じ系列）。\texttt{SetClipPlacementMuted} の \texttt{old\_muted} は現在のドキュメントから\textbf{値ごとに}読みます（\texttt{host/roll\_editing.rs}）。モデルが拒否した場合は再試行しません。
 
 \subsection{行単位のシーン起動とスロット}
 
@@ -326,9 +326,9 @@ X 利用可能、Y 失敗、Z スキップ（コントローラー／互換ク�
 
 オフライン描画のプラグインホストにはもう三つの決まりがあります。エフェクトは「先頭だけ」
 ではありません。バイパスされていない、プラグイン紐付けのある外部エフェクトはすべてデバイス
-表の順に直列実行され、紐付けのないエフェクトは未実行の受領書に入り、**バイパス**したデバイス
+表の順に直列実行され、紐付けのないエフェクトは未実行の受領書に入り、\textbf{バイパス}したデバイス
 は受領書に入りません。バイパスは明示的な選択であり、ホスト失敗ではないからです。GUI の全
-チェーン受領書と MCP の旧受領書は**別名**です。GUI は
+チェーン受領書と MCP の旧受領書は\textbf{別名}です。GUI は
 \texttt{unhosted\_external\_devices\_for\_chain} を使うので、二台目のエフェクトが未実行と
 誤って報告されることはもうありません。一方 MCP の
 \texttt{unhosted\_external\_devices} は「二台目の紐付きデバイス、先頭が勝つ」という意味の

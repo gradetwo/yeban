@@ -79,7 +79,7 @@ Limites: Yeban n'a actuellement pas d'écran MPC de seize-pad et pas de bouton d
 
 \section{Fichiers pris en charge et repli en cas d'échec}
 
-Yeban envoie des échantillons par suffixe: \texttt{.wav}/\texttt{.wave} passer par PCM/float WAV décodage; d'autres formats communs (FLAC, OGG, etc.) passer par le décodeur général. Les deux jambes préservent les canaux, et les échantillons avec plus de deux canaux sont explicitement rejetés plutôt que repliés silencieusement à mono.
+Yeban dirige les échantillons selon leur suffixe : \texttt{.wav}/\texttt{.wave} passent par le décodage WAV PCM/flottant, et les autres formats courants (AIFF, FLAC, OGG, etc.) passent par le décodeur général. Les deux voies préservent les canaux, et les échantillons de plus de deux canaux sont explicitement rejetés plutôt que repliés silencieusement en mono. Pour les échantillons longs de grande taille, l'échantillonneur SFZ prend en charge le \textbf{streaming DFD (Direct-From-Disk)} (pour WAV, AIFF et FLAC) : seul le tampon de préchargement initial reste en RAM tandis qu'un thread d'arrière-plan lit les trames restantes à la demande, réduisant fortement l'empreinte mémoire des grandes bibliothèques.
 
 \begin{table}[htbp]
 \centering
@@ -88,7 +88,7 @@ Yeban envoie des échantillons par suffixe: \texttt{.wav}/\texttt{.wave} passer 
 \hline
 Situation & de Yeban behavior \\
 \hline
-Mono/stereo WAV, FLAC, OGG, etc. & Decodes normally; stereo keeps left and right \\
+Mono/stéréo WAV, AIFF, FLAC, OGG, etc. & Décodage normal (les gros fichiers WAV/AIFF/FLAC prennent en charge le streaming DFD) ; la stéréo conserve gauche et droite \\
 Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\
 Sample missing or unreadable & Falls back to a 440 Hz in-memory sine and lists the path under missing; not a silent success \\
 More than two channels & Explicitly rejects that sample \\

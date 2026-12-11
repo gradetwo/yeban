@@ -1,0 +1,25 @@
+% Instrumentos e Sintetizadores — Glossário (português do Brasil)
+
+\chapter*{Glossário}
+\addcontentsline{toc}{chapter}{Glossário}
+
+\begin{description}
+  \item[Síntese subtrativa] Geração de uma forma de onda rica em harmônicos (dente de serra, quadrada etc.) com um oscilador e moldagem do timbre pela atenuação de frequências através de um filtro.
+  \item[Oscilador] A unidade geradora de som que produz uma forma de onda periódica, determinando a altura e o espectro harmônico bruto.
+  \item[Filtro] Estágio de moldagem de frequências (passa-baixas, passa-altas, passa-banda) controlado pela frequência de corte e pela ressonância.
+  \item[Envelope (ADSR)] Curva de modulação variável no tempo definida pelos estágios de ataque (Attack), decaimento (Decay), sustentação (Sustain) e liberação (Release).
+  \item[LFO (Oscilador de Baixa Frequência)] Modulador periódico subáudio usado para vibrato, tremolo e varreduras de filtro.
+  \item[Polifonia] Número máximo de vozes simultâneas que um sintetizador consegue soar antes de ocorrer roubo de vozes.
+  \item[SFZ] Formato aberto em texto simples para instrumentos amostrados que define regiões mapeando faixas de teclas, camadas de velocidade, tecla raiz e arquivos de amostra.
+  \item[Zona de teclas e camada de velocidade] Regras de um sampler que selecionam qual amostra toca com base no número da nota MIDI e na faixa de velocidade.
+  \item[Round-robin] Alternância cíclica entre gravações alternativas da mesma nota e velocidade em golpes repetidos para evitar repetição mecânica.
+  \item[Streaming DFD (Direct-From-Disk)] Manutenção em RAM apenas do cabeçalho inicial de pré-carregamento de amostras grandes em WAV/AIFF/FLAC, enquanto uma thread em segundo plano transmite do disco os quadros restantes.
+  \item[Síntese modal] Modelagem física que usa bancos de ressonadores amortecidos e acoplados para representar os modos de vibração de cordas, vigas, membranas e placas.
+  \item[Filtro pente (Comb filter)] Filtro de realimentação com atraso curto que produz picos e vales ressonantes igualmente espaçados, útil para ressonância de cordas dedilhadas e coloração metálica.
+  \item[Sequenciador por passos] Editor de grade de subdivisão fixa (como 16 passos) para programar disparos de bateria, velocidade e swing.
+  \item[Swing] Deslocamento leve das subdivisões pares para mais tarde, criando um groove balançado.
+  \item[PDC por pista] Compensação de atraso individual por pista nos canais da drum machine (até 2048 quadros por pista no Yeban) para que efeitos por peça mantenham a fase do kit alinhada.
+  \item[VST3 / CLAP] Padrões de plug-ins de áudio de terceiros; o Yeban suporta execução ao vivo em tempo real para instrumentos/efeitos VST3 e efeitos CLAP, com isolamento fora de processo para a renderização offline de VST3.
+  \item[ARA (Audio Random Access)] Extensão que permite aos plug-ins acesso aleatório às formas de onda de áudio completas para análise na faixa e renderização offline.
+  \item[PDC (Compensação de Atraso de Plug-ins)] Alinhamento automático da linha do tempo entre faixas com base na latência \texttt{latency\_samples} informada por cada plug-in.
+\end{description}
