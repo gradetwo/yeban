@@ -21,6 +21,10 @@ Design guarantees (T-FIX-2005021):
     against the PDF TOC), sec: -> chapter.section(.subsection),
     fig:/tab: -> chapter.figure/table index in source order. No raw
     "ch:xxx" label may leak into rendered HTML (check-help H8 enforces it).
+  - Help pages are pinned light (audit W5, route A per Wang 2026-12-11:
+    no dark/light toggle on the site; the home page keeps its dark
+    design, help pages carry data-theme="light" and never load theme.js,
+    so the light variable set in site.css always applies).
 """
 
 from __future__ import annotations
@@ -1392,7 +1396,7 @@ def build_chapter_page(
     next_html = f'<a href="{next_ch[0]}.html">{html.escape(next_ch[1])} →</a>' if next_ch else "<span></span>"
     return (
         "<!DOCTYPE html>\n"
-        f'<html lang="{HTML_LANG[lang]}">\n'
+        f'<html lang="{HTML_LANG[lang]}" data-theme="light">\n'
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         + GTM_HEAD
         + f"<title>{html.escape(title)} — {html.escape(book_title)} — 夜半 Yeban</title>\n"
@@ -1424,7 +1428,7 @@ def build_index_page(book: str, lang: str, chapters: list[tuple[str, str]]) -> s
     toc_items = "\n".join(f'<li><a href="{stem}.html">{html.escape(title)}</a></li>' for stem, title in chapters)
     return (
         "<!DOCTYPE html>\n"
-        f'<html lang="{HTML_LANG[lang]}">\n'
+        f'<html lang="{HTML_LANG[lang]}" data-theme="light">\n'
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         + GTM_HEAD
         + f"<title>{html.escape(book_title)} — 夜半 Yeban</title>\n"

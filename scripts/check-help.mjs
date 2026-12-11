@@ -11,6 +11,8 @@
  *   H6 根入口 5 个册卡片的「整卡可热区」与「PDF 小链接独立」样式存在。
  *   H7 每册每语 PDF 非空且可被 pdfinfo 读出页数。
  *   H10 章节页语言路由显式地址优先（fromPath），且无旧 SITE 覆盖脚本。
+ *   H11 帮助页固定浅色（审计 W5 路线 A）：每页 <html> 带 data-theme="light"，
+ *       不加载 theme.js，不出现 data-theme="dark"。
  *
  * 用法: node scripts/check-help.mjs [--manual-root=../main/docs/manual-latex]
  */
@@ -44,6 +46,11 @@ function read(p) { return readFileSync(p, 'utf8'); }
     if ((html.match(/class="card-link"/g) || []).length !== BOOKS.length) fail('H1', '册卡片缺少整卡链接');
     if ((html.match(/class="pdf-link"/g) || []).length !== BOOKS.length)
       fail('H1', 'PDF 小链接数量不等于册数（每册一个当前语言 PDF）');
+    // H11: help entry pinned light (audit W5 route A)
+    if (!/<html[^>]*data-theme="light"/.test(html)) fail('H11', '文档入口未固定浅色');
+    const pdfIndex = join(HELP, 'pdf', 'index.html');
+    if (existsSync(pdfIndex) && !/<html[^>]*data-theme="light"/.test(read(pdfIndex)))
+      fail('H11', 'PDF 下载页未固定浅色');
     ok();
   }
 }
@@ -92,6 +99,9 @@ for (const book of BOOKS) {
       // H10: explicit path language wins over storage/browser language
       if (!page.includes('function fromPath()') || page.includes('var SITE='))
         fail('H10', `${book}/${lang}/${chapter} 语言路由未显式地址优先`);
+      // H11: pinned light (audit W5 route A) — no theme.js, no dark
+      if (!/<html[^>]*data-theme="light"/.test(page) || page.includes('theme.js') || page.includes('data-theme="dark"'))
+        fail('H11', `${book}/${lang}/${chapter} 未固定浅色`);
       // H8: no raw LaTeX math / $ leaks in rendered HTML body
       const body = page.replace(/<script>[\s\S]*?<\/script>/g, '');
       if (body.includes('$')) fail('H8', `${book}/${lang}/${chapter} 存在 $ 泄漏`);
