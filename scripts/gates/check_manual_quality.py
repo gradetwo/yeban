@@ -491,6 +491,40 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
     return failures
 
 
+EXPORT_CHAPTER = "ch08-export-sharing.tex"
+EXPORT_SUFFIX_RE = re.compile(r"\\texttt\{\.(flac|mp3|ogg)\}")
+
+
+def check_user_guide_export_formats(root: Path) -> list[str]:
+    """The export chapter must list every suffix the app accepts, and not over-claim for MCP.
+
+    Ground truth: `crates/yeban-app/src/export_wav.rs` accepts wav/wave/rf64/bw64/flac/mp3/ogg
+    by suffix, while `crates/yeban-mcp/src/domain/render.rs` keeps MCP at five formats
+    (no flac). The nine languages must agree on that split (裁决 3504).
+    """
+    guide = root / "user-guide"
+    failures: list[str] = []
+    for lang in LANGUAGES:
+        chapter = guide / lang / "chapters" / EXPORT_CHAPTER
+        if not chapter.is_file():
+            failures.append(f"{lang}: missing {EXPORT_CHAPTER}")
+            continue
+        text = chapter.read_text(encoding="utf-8")
+        suffixes = set(EXPORT_SUFFIX_RE.findall(text))
+        missing = {"flac", "mp3", "ogg"} - suffixes
+        if missing:
+            failures.append(
+                f"{lang}/{EXPORT_CHAPTER}: never lists the supported suffix(es) {sorted(missing)}"
+            )
+        for line in text.splitlines():
+            if "render_master" in line and "flac" in line.lower():
+                failures.append(
+                    f"{lang}/{EXPORT_CHAPTER}: attributes flac to MCP render_master, "
+                    "which only accepts wav/rf64/bw64/mp3/ogg"
+                )
+    return failures
+
+
 def check_user_guide_index_intent(root: Path) -> list[str]:
     """A volume must ship a real index or state loudly that the index is empty (裁决 3377 F-07)."""
     guide = root / "user-guide"
@@ -652,6 +686,9 @@ def main() -> int:
     index_failures = check_user_guide_index_intent(root)
     print(f"[index] failures={len(index_failures)}")
     failures.extend(index_failures)
+    export_failures = check_user_guide_export_formats(root)
+    print(f"[export] format-coverage failures={len(export_failures)}")
+    failures.extend(export_failures)
 
     # 4. User-guide epigraph coverage
     citation_failures = check_user_guide_epigraphs(root)
