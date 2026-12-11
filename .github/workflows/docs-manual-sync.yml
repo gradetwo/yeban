@@ -179,7 +179,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh workflow run "site-deploy.yml" --ref "${WEBSITE_BRANCH}" \
+          gh workflow run "site-deploy.yml" --repo gradetwo/yeban --ref "${WEBSITE_BRANCH}" \
             || { echo "::error::dispatch site-deploy 失败（检查 workflow 名称与 actions:write 权限）"; exit 1; }
           echo "dispatched site-deploy on ${WEBSITE_BRANCH}" | tee -a "$GITHUB_STEP_SUMMARY"
 
