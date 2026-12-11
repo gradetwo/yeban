@@ -8255,15 +8255,13 @@ pub(super) fn select_bundled_language(lang: crate::cli::Language) -> bool {
     }
 }
 
-/// 启动时在**构造窗口之前**选好词表并记当前语言（T-FIX-2016014）：
+/// 启动时在**构造窗口之前**只记当前语言（T-FIX-2016014）：
 /// 此前先按默认中文投影整窗宿主串、再 `apply_language`，`@tr` 串
 /// 切了但宿主投影串仍是中文，于是菜单勾选 English 而界面中文。
-/// 失败返回 `false` 且不改当前语言，后续 [`apply_language`] 会重试
-/// 并在界面响亮告警。
+/// 词表选择不在此做：`slint::select_bundled_translation` 要求已有组件，
+/// 建窗前调用恒失败并往 stderr 打一行警告；建窗后的 [`apply_language`]
+/// 会做真正的选择，失败时在界面响亮告警。
 pub fn prepare_startup_language(lang: crate::cli::Language) -> bool {
-    if !select_bundled_language(lang) {
-        return false;
-    }
     set_current_language(lang);
     true
 }
