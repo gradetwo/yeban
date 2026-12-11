@@ -97,7 +97,7 @@
   "oss.title": "Open Source und Governance",
   "platform.body": "macOS, Linux und Windows sind vollständig getestet. Die Oberflächenschicht wird weiter verfeinert.",
   "platform.title": "Plattformunterstützung",
-  "quickstart.build_code": "git clone https://github.com/gradetwo/yeban.git\ncd yeban\ncargo build --release                     # Den gesamten Workspace bauen (beim ersten Mal einige Minuten)\ncargo build --release -p yeban-app        # Nur das Desktop-GUI-Binary bauen",
+  "quickstart.build_code": "git clone https://github.com/gradetwo/yeban.git\ncd yeban\ncargo build --release                     # Den gesamten Workspace bauen (beim ersten Mal etwa 45 Minuten)\ncargo build --release -p yeban-app        # Nur das Desktop-GUI-Binary bauen",
   "quickstart.build_title": "Bauen",
   "quickstart.cli_note": "Schlägt das Öffnen fehl, ist der Exit-Code 3 mit dem ursprünglichen Grund des Containers, und es erfolgt niemals ein Absinken auf ein «leeres Projekt»; --save-as ist ein atomares Ersetzen (Temp-Datei → fsync → Rename) und lässt die alte Datei im Fehlerfall unberührt; ohne --open wird das eingebaute Demo-Projekt gespeichert, und die Ausgabe sagt das ausdrücklich; ein unbekannter Schalter ergibt Code 2 und druckt die Verwendung.",
   "quickstart.note": "Die Echtzeit-Engine erzeugt inzwischen Ton (sie synthetisiert die MIDI-Noten des Projekts deterministisch). Pan-Gesetz, Noise Gate, Kompressor, Limiter, Sidechain-Keying, Transport und die EQ-Kurvenanzeige sind alle integriert. Sie tut nach wie vor **nicht**: MPE; das Hauptfenster startet weiterhin mit dem Demo-Projekt. Was verifiziert ist und was noch PENDING ist, steht in docs/ledger/gate-status.md im Repository.",

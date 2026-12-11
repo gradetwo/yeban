@@ -97,7 +97,7 @@
   "oss.title": "Código aberto e governança",
   "platform.body": "macOS, Linux e Windows são totalmente testados. A camada de interface continua sendo refinada.",
   "platform.title": "Suporte a plataformas",
-  "quickstart.build_code": "git clone https://github.com/gradetwo/yeban.git\ncd yeban\ncargo build --release                     # Compilar todo o espaço de trabalho (alguns minutos na primeira vez)\ncargo build --release -p yeban-app        # Compilar apenas o binário gráfico de desktop",
+  "quickstart.build_code": "git clone https://github.com/gradetwo/yeban.git\ncd yeban\ncargo build --release                     # Compilar todo o espaço de trabalho (cerca de 45 minutos na primeira vez)\ncargo build --release -p yeban-app        # Compilar apenas o binário gráfico de desktop",
   "quickstart.build_title": "Compilação",
   "quickstart.cli_note": "Se a abertura falhar, o código de saída é 3 com o motivo original do contêiner, sem nunca se degradar para «projeto vazio»; --save-as é uma substituição atômica (arquivo temporário → fsync → rename) e deixa o arquivo antigo intacto em caso de falha; sem --open, é o projeto de demonstração embutido que é salvo, e a saída diz isso explicitamente; um modificador desconhecido resulta no código 2 e imprime o uso.",
   "quickstart.note": "O motor em tempo real já produz som (sintetiza de forma determinística as notas MIDI do projeto). Lei de panorâmica, portão de ruído, compressor, limitador, disparo por sidechain, transporte e exibição da curva de EQ já estão integrados. Ele ainda **não** faz: MPE; a janela principal continua abrindo com o projeto de demonstração. Para saber o que está verificado e o que continua PENDING, veja docs/ledger/gate-status.md no repositório.",
