@@ -44,11 +44,11 @@ You can also open directly from the command line: \texttt{yeban-app --open <path
 
 When you launch without specifying a project, the startup project chooser appears.
 It groups entry points into \textbf{Recent}, \textbf{Demo Projects},
-\textbf{Project Templates}, \textbf{My Templates}, and an empty-project entry left
-on the ``New Project'' tab. A demo must be downloaded first (40--122 MB) — an undownloaded demo asks for confirmation in a download dialog before downloading; once downloaded it opens automatically and lets you look around without touching your work;
+\textbf{Project Templates}, \textbf{My Templates}, and an empty-project entry under
+the ``New Project'' navigation category. A demo must be downloaded first (40--122 MB) — an undownloaded demo asks for confirmation in a download dialog before downloading; once downloaded it opens automatically and lets you look around without touching your work;
 a recent project returns you to where you left off.
 
-\screenshot{ch02-startup-chooser}{The startup project chooser with its four category tabs and the ``New Project'' tab}
+\screenshot{ch02-startup-chooser}{The startup project chooser with its navigation categories and the ``New Project'' entry}
 
 \subsection{Saving is atomic}
 
@@ -124,7 +124,7 @@ Project settings & Tempo / key / time signature / sample rate \\
 \subsection{New from template}
 
 File $\to$ New From Template... opens the template chooser, listing two kinds:
-\textbf{factory templates} (shipped with the app) and \textbf{user templates} (ones
+\textbf{Factory Templates} (shipped with the app) and \textbf{My Templates} (ones
 you saved). Selecting one creates a new project from that skeleton. The chooser
 groups entries by source, then style, then sub-style, and offers a search field
 that filters as you type. Every entry is listed — nothing is folded away; a long
@@ -153,7 +153,7 @@ User templates can be renamed or deleted directly in the template chooser: renam
 \section{``Recent'' and Recovery}
 
 Only projects with a location on disk go into Recent; templates and demo projects open as untitled copies and are not recorded. Opening by path (the startup chooser's ``Recent'' or file-picker entry, or \texttt{--open} on the command line) and creating a project in the File menu and writing it to disk (or saving it) all record it. You find it under the
-``Recent'' tab of the startup chooser: a single click only selects it — double-click, Enter, or the footer ``Open'' button opens it; the list
+``Recent'' navigation category of the startup chooser: a single click only selects it — double-click, Enter, or the footer ``Open'' button opens it; the list
 offers no per-record removal entry. Recent projects, language
 and layout share one local settings store, so changing language or layout does not
 push recent projects out.
@@ -166,7 +166,7 @@ file, the app restores the scene from the history DAG and asset pool recorded in
 
 \section{Project Settings: Sample Rate, Tempo, Time Signature}
 
-On the ``New Project'' tab of the startup chooser you can set a few basics for the
+In the ``New Project'' category of the startup chooser you can set a few basics for the
 empty project; they are written into the new project:
 
 \begin{itemize}
@@ -199,11 +199,11 @@ shows a notice about the meter gap. This is a registered limitation, not a failu
 
 Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots --- ``001.02.240'' means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.
 
-Where the invalid-meter error can come from: the meter in the New Project tab is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so ``invalid time signature, cannot compute clip length'' cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
+Where the invalid-meter error can come from: the meter in the New Project form is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so ``invalid time signature, cannot compute clip length'' cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
 
 \subsection{Tempo map and realtime transport}
 
-The Tempo value on the New Project tab is only the base BPM (tick 0). A project also
+The Tempo value in the New Project form is only the base BPM (tick 0). A project also
 stores a tempo map (\texttt{tempo\_map}): tick 0 uses the base BPM, and a point at
 tick $>0$ changes the tempo from that tick onward. The current GUI has no tempo-map
 editor; the map can only be written through the MCP \texttt{setTempoPoint} call or
@@ -213,7 +213,7 @@ and changes speed at its points, so heard time and displayed transport time stay
 
 The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to \texttt{auto} (\texttt{project.sample\_rate()}); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project's audio sample rate is unchanged. MCP \texttt{yeban\_render\_master} uses an explicit \texttt{sampleRate} through the same override path.
 
-\screenshot{ch02-new-project-details}{The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate}
+\screenshot{ch02-new-project-details}{The New Project form showing the four inputs: tempo, key signature, time signature and sample rate}
 
 
 \section{Themes and Appearance}

@@ -45,10 +45,10 @@ Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open 
 Wenn Sie ohne angegebenes Projekt starten, erscheint die Start-Projektauswahl.
 Sie gruppiert Einstiegspunkte in \textbf{Zuletzt geöffnet}, \textbf{Demo-Projekte},
 \textbf{Projektvorlagen}, \textbf{Meine Vorlagen} und einen Eintrag für ein leeres Projekt
-im Tab „Neues Projekt“. Eine Demo muss zuerst heruntergeladen werden (40--122 MB) — eine noch nicht heruntergeladene Demo erfordert zunächst die Bestätigung im Download-Dialog; nach dem Herunterladen öffnet sie sich automatisch und lässt Sie ohne Eingriff in Ihre Arbeit stöbern;
+in der Kategorie „Neues Projekt“. Eine Demo muss zuerst heruntergeladen werden (40--122 MB) — eine noch nicht heruntergeladene Demo erfordert zunächst die Bestätigung im Download-Dialog; nach dem Herunterladen öffnet sie sich automatisch und lässt Sie ohne Eingriff in Ihre Arbeit stöbern;
 ein zuletzt geöffnetes Projekt bringt Sie dorthin zurück, wo Sie aufgehört haben.
 
-\screenshot{ch02-startup-chooser}{Die Start-Projektauswahl mit ihren vier Kategorie-Tabs und dem Tab „Neues Projekt“}
+\screenshot{ch02-startup-chooser}{Die Start-Projektauswahl mit ihren Navigationskategorien und dem Eintrag „Neues Projekt“}
 
 \subsection{Speichern ist atomar}
 
@@ -124,7 +124,7 @@ Projekteinstellungen & Tempo / Tonart / Taktart / Abtastrate \\
 \subsection{Neu aus Vorlage}
 
 Datei $\to$ Neu aus Vorlage... öffnet die Vorlagenauswahl mit zwei Arten:
-\textbf{Projektvorlagen} (mit der App geliefert) und \textbf{Meine Vorlagen} (von Ihnen
+\textbf{Werksvorlagen} (mit der App geliefert) und \textbf{Meine Vorlagen} (von Ihnen
 gespeicherte). Die Auswahl einer Vorlage erstellt ein neues Projekt aus diesem Skelett.
 Die Auswahl gruppiert die Einträge nach Quelle, dann Stil, dann Unterstil, und bietet
 ein Suchfeld, das beim Tippen filtert. Alle Einträge werden aufgelistet — nichts wird
@@ -154,7 +154,7 @@ Eigene Vorlagen lassen sich im Vorlagenauswahlfenster direkt umbenennen oder lö
 \section{„Zuletzt geöffnet“ und Wiederherstellung}
 
 Nur Projekte mit Ablageort auf der Platte landen unter „Zuletzt geöffnet“; Vorlagen und Demo-Projekte öffnen als unbenannte Kopien und werden nicht aufgezeichnet. Öffnen über einen Pfad („Zuletzt geöffnet“ oder Dateiauswahl in der Startauswahl, \texttt{--open} auf der Kommandozeile) sowie Neuanlegen im Datei-Menü mit Schreiben auf die Platte (oder Speichern) zeichnen es auf. Sie finden ihn
-im Tab „Zuletzt geöffnet“ der Startauswahl: Ein Klick wählt ihn nur aus — Doppelklick, Eingabetaste oder die Schaltfläche „Öffnen“ in der Fußzeile öffnet ihn; die Liste
+in der Kategorie „Zuletzt geöffnet“ der Startauswahl: Ein Klick wählt ihn nur aus — Doppelklick, Eingabetaste oder die Schaltfläche „Öffnen“ in der Fußzeile öffnet ihn; die Liste
 bietet keinen Eintrag zum Entfernen einzelner Aufzeichnungen. Zuletzt geöffnet,
 Sprache und Layout teilen sich einen lokalen Einstellungsspeicher, sodass ein Sprach- oder Layoutwechsel die zuletzt
 geöffneten Projekte nicht verdrängt.
@@ -167,14 +167,14 @@ stellt die App die Szene aus dem darin aufgezeichneten History-DAG und Asset-Poo
 
 \section{Projekteinstellungen: Abtastrate, Tempo, Taktart}
 
-Im Tab „Neues Projekt“ der Startauswahl können Sie einige Grundlagen für das
+In der Kategorie „Neues Projekt“ der Startauswahl können Sie einige Grundlagen für das
 leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden laut abgelehnt (es wird kein neues Projekt erstellt, der Fehler landet im Beleg), nicht still in den zulässigen Bereich zurückgeführt.
   \item \textbf{Tonartvorzeichen}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
   \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
-  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Tab „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
+  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Formular „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
 \end{itemize}
 
 Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart (\texttt{BarGrid}), und das
@@ -200,11 +200,11 @@ kein Fehler.
 
 Timecode-Anzeigen haben feste Breite: 3 Stellen für den Takt (ab 1), 2 für den Schlag (ab 1) und 3 für den Tick im Schlag (ab 0), durch Punkte getrennt --- „001.02.240“ bedeutet Takt 1, Schlag 2, Tick 240. Eine Taktnummer mit mehr als drei Stellen wird vollständig geschrieben, nicht abgeschnitten.
 
-Woher der Fehler bei ungültiger Taktart kommen kann: Die Taktart im Tab „Neues Projekt“ ist ein Stepper --- der Zähler ist auf 1--32 begrenzt, der Nenner läuft nur durch 1, 2, 4, 8, 16 und 32 ---, daher kann „ungültige Taktart, Clip-Länge nicht berechenbar“ nicht vom Neuanlage-Fluss selbst ausgelöst werden. Er stammt aus von Hand geänderten Projektdateien, Schreibzugriffen über eine externe API oder dem Anlegen von Clips, also aus Eingaben außerhalb des Neuanlage-Formulars.
+Woher der Fehler bei ungültiger Taktart kommen kann: Die Taktart im Formular „Neues Projekt“ ist ein Stepper --- der Zähler ist auf 1--32 begrenzt, der Nenner läuft nur durch 1, 2, 4, 8, 16 und 32 ---, daher kann „ungültige Taktart, Clip-Länge nicht berechenbar“ nicht vom Neuanlage-Fluss selbst ausgelöst werden. Er stammt aus von Hand geänderten Projektdateien, Schreibzugriffen über eine externe API oder dem Anlegen von Clips, also aus Eingaben außerhalb des Neuanlage-Formulars.
 
 \subsection{Tempo-map und Echtzeit-Transport}
 
-Der Tempo-Wert im Tab „Neues Projekt“ ist nur der Basis-BPM (Tick 0). Ein Projekt
+Der Tempo-Wert im Formular „Neues Projekt“ ist nur der Basis-BPM (Tick 0). Ein Projekt
 speichert zusätzlich eine Tempo-map (\texttt{tempo\_map}): Tick 0 nutzt den Basis-BPM,
 ein Punkt bei Tick $>0$ ändert das Tempo ab diesem Tick. Die aktuelle GUI hat keinen
 Tempo-map-Editor; die Map kann nur über den MCP-Aufruf \texttt{setTempoPoint} geschrieben
@@ -215,7 +215,7 @@ Zeit und angezeigte Transportzeit übereinstimmen.
 
 Die Projekt-Abtastrate ist nicht die Export-Abtastrate. Im GUI-WAV-Exportdialog folgt das Feld für die Abtastrate in Hz dem Projekt, solange es leer bleibt oder \texttt{auto} enthält (\texttt{project.sample\_rate()}); eine konkrete Hz-Angabe überschreibt die Abtastrate dieses einen Exports (bei Abweichung wird neu abgetastet). Die Überschreibung wirkt nur auf diese Ausgabe, wird nie ins Projekt zurückgeschrieben und ändert die Audio-Abtastrate des Projekts nicht. MCP \texttt{yeban\_render\_master} nutzt ein explizites \texttt{sampleRate} über denselben Weg.
 
-\screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Abtastrate}
+\screenshot{ch02-new-project-details}{Das Formular „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Abtastrate}
 
 
 \section{Designs und Erscheinungsbild}

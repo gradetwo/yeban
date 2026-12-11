@@ -24,9 +24,8 @@ Le menu Fichier comporte sept éléments liés au projet :
 
 \begin{itemize}
   \item \textbf{Nouveau projet vide}: un projet avec seulement le bus maître.
-  \item \textbf{Nouveau à partir d'un modèle...} : ouvre le sélecteur de gabarit à partir d'un modèle d'usine ou d'utilisateur.
-  \item \textbf{Ouvrir / Restaurer un projet...} : choisir une \texttt{.yeban} fichier dans la boîte de dialogue de fichier.
-  \item \textbf{Enregistrer le projet (Cmd/Ctrl+S)}: écrire le projet actuel dans son fichier.
+  \item \textbf{Nouveau à partir d'un modèle...} : ouvre le sélecteur de modèles à partir d'un modèle d'usine ou d'un de vos modèles.
+  \item \textbf{Ouvrir / Restaurer un projet…} (action « Ouvrir un projet ») : choisir un fichier \texttt{.yeban} dans la boîte de dialogue de fichier.  \item \textbf{Enregistrer le projet (Cmd/Ctrl+S)}: écrire le projet actuel dans son fichier.
   \item \textbf{Enregistrer sous (Cmd/Ctrl+Shift+S)}: enregistrer sous un autre nom ou emplacement.
   \item \textbf{Enregistrer comme modèle...} : enregistre le projet courant comme modèle utilisateur.
   \item \textbf{Renommer le projet...} : change le nom du projet courant.
@@ -43,12 +42,12 @@ Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{
 \subsection{Le choix du projet de démarrage}
 
 Lorsque vous lancez un projet sans en spécifier un, le sélecteur de projet de démarrage apparaît.
-Elle regroupe les points d'entrée \textbf{Récents}, \textbf{Projets de démonstration},
-\textbf{Modèles de projet}, \textbf{Mes modèles}, et une entrée de projet vide gauche
-sur l'onglet «Nouveau projet». Une démo doit d'abord être téléchargée (40--122 Mo) : une démo non téléchargée demande d'abord confirmation dans une boîte de dialogue de téléchargement avant de démarrer ; une fois téléchargée, elle s'ouvre automatiquement et vous permet de regarder autour de vous sans toucher votre travail ;
+Il regroupe les points d'entrée \textbf{Récents}, \textbf{Projets de démonstration},
+\textbf{Modèles de projet}, \textbf{Mes modèles}, et une entrée de projet vide laissée
+dans la catégorie « Nouveau projet ». Une démo doit d'abord être téléchargée (40--122 Mo) : une démo non téléchargée demande d'abord confirmation dans une boîte de dialogue de téléchargement avant de démarrer ; une fois téléchargée, elle s'ouvre automatiquement et vous permet de regarder autour de vous sans toucher votre travail ;
 Un projet récent vous renvoie là où vous avez quitté.
 
-\screenshot{ch02-startup-chooser}{Le choix du projet de démarrage avec ses quatre onglets de catégorie et l'onglet "Nouveau projet"}
+\screenshot{ch02-startup-chooser}{Le choix du projet de démarrage avec ses catégories de navigation et l'entrée « Nouveau projet »}
 
 \subsection{Sauver est atomique}
 
@@ -124,9 +123,9 @@ Paramètres du projet & Tempo / tonalité / chiffrage de mesure / taux d'échant
 
 \subsection{Nouveau à partir d'un modèle}
 
-Fichier $\to$ Nouveau à partir d'un modèle... ouvre le sélecteur de gabarit, en énumérant deux types :
-\textbf{modèles d'usine} (livré avec l'application) et \textbf{modèles d'utilisateur} (les
-vous avez sauvé). La sélection d'un projet crée un nouveau projet à partir de ce squelette.
+Fichier $\to$ Nouveau à partir d'un modèle... ouvre le sélecteur de modèles, en énumérant deux types :
+\textbf{Modèles d'usine} (livrés avec l'application) et \textbf{Mes modèles} (ceux
+que vous avez enregistrés). La sélection d'un modèle crée un nouveau projet à partir de ce squelette.
 Le sélecteur regroupe les entrées par source, puis style, puis sous-style, et propose un
 champ de recherche qui filtre au fil de la frappe. Toutes les entrées sont listées — rien
 n'est replié ; une longue liste défile au lieu de perdre des entrées. Les deux modèles d'usine livrés avec l'application sont 「单轨键盘入门」 (une seule piste MIDI de clavier) et 「鼓机入门」 (une seule piste MIDI de boîte à rythmes).
@@ -152,31 +151,28 @@ Les modèles utilisateur peuvent être renommés ou supprimés directement dans 
 
 \screenshot{ch02-template-dialog}{La boîte de dialogue Enregistrer sous le modèle montrant les trois champs, la ligne d'indice et l'état de confirmation du même nom}
 
-\section{Projets récents et redressement}
+\section{Projets récents et récupération}
 
-Seuls les projets ayant un emplacement sur disque entrent dans Projets récents ; les modèles et les projets de démonstration s'ouvrent comme copies sans nom et ne sont pas enregistrés. Les ouvrir par chemin (dans le sélectionneur de démarrage via « Projets récents » ou le sélecteur de fichiers, ou avec \texttt{--open} en ligne de commande) et les créer dans le menu Fichier en les écrivant sur disque (ou en les enregistrant) les enregistrent. Tu le trouves sous la
-onglet ``Récents'' du sélectionneur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir un projet » du pied de page l'ouvre ; la liste
+Seuls les projets ayant un emplacement sur disque entrent dans la catégorie « Récents » ; les modèles et les projets de démonstration s'ouvrent comme copies sans nom et ne sont pas enregistrés. Les ouvrir par chemin (dans le sélecteur de démarrage via « Récents » ou le sélecteur de fichiers, ou avec \texttt{--open} en ligne de commande) et les créer dans le menu Fichier en les écrivant sur disque (ou en les enregistrant) les enregistrent. Vous le trouvez dans la
+catégorie « Récents » du sélecteur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir » du pied de page l'ouvre ; la liste
 n'offre aucune entrée de suppression par enregistrement. Projets récents, langue
 et la mise en page partagent un magasin de paramètres locaux, donc changer la langue ou la mise en page ne
-repousser les projets récents.
+repousse pas les projets récents.
 
 Détails de l'enregistrement automatique : le brouillon se trouve dans le même répertoire que le projet ; son nom est celui du projet avec la dernière extension remplacée par \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}), il n'y a qu'un seul fichier, réécrit à chaque fois, aucun \texttt{.bak} n'est créé et ce n'est pas un historique multiversion. Pour revenir à un état antérieur, utilisez la machine à remonter le temps des versions. Les brouillons sont écrits toutes les 60 secondes par défaut ; l'intervalle peut être modifié avec la variable d'environnement \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), plage valide de 5 à 3600 secondes, valeurs hors plage ramenées à la borne la plus proche et valeurs illisibles repliées sur 60 secondes. À la réouverture d'un projet, l'application balaie le répertoire du projet et trie ce qu'elle trouve : les brouillons corrompus sont mis en quarantaine (\texttt{<name>.yeban.autosave.corrupt}, numérotés en cas de conflit) ; les brouillons périmés (le projet réel a été mis à jour depuis) sont supprimés ; les fichiers temporaires restants de ce projet ne sont supprimés qu'après une triple vérification (préfixe du nom de fichier de ce projet, forme d'identifiant plausible et date de modification d'au moins 60 secondes) ; les fichiers temporaires non confirmables et les fichiers appartenant à d'autres projets sont seulement signalés, jamais supprimés, et ne deviennent jamais des candidats à la récupération ; un brouillon identique octet par octet au projet enregistré est ignoré et n'est jamais listé ; un ancien fichier annexe \texttt{.recover} lisible et non périmé est aussi listé comme candidat ; un fichier illisible est conservé et seulement signalé ; un fichier périmé (le projet réel a été mis à jour depuis) est supprimé si possible — la suppression est tentée d'abord et réussit silencieusement, seul un échec de suppression est conservé et signalé comme « périmé et nettoyage échoué ». L'invite de récupération s'ouvre uniquement quand il y a au moins un brouillon récupérable, ou quand l'un des brouillons ou fichiers annexes de ce projet a besoin d'attention (corrompu, périmé ou invalide). Les fichiers appartenant à d'autres projets et les fichiers temporaires non confirmables n'apparaissent que dans la liste des notifications ; ils n'ouvrent jamais le panneau à eux seuls. Dans le panneau, chaque brouillon a son propre bouton ``Restaurer le brouillon'' ; accepter l'ouvre comme une nouvelle session, laisse le projet d'origine intact et supprime le brouillon consommé aussitôt ; ``Abandonner et isoler le brouillon'' est un bouton unique qui met en quarantaine tous les candidats listés à la fois (sans les supprimer), et un candidat dont la mise en quarantaine échoue reste en place et continue de bloquer l'enregistrement automatique. Une session ouverte depuis un brouillon n'a pas d'emplacement de projet officiel, donc l'enregistrement automatique est suspendu jusqu'à ce que vous l'enregistriez comme un vrai projet ; quitter normalement ou enregistrer avec succès supprime le brouillon. Il n'y a qu'un seul brouillon par projet (\texttt{<name>.yeban.autosave}) ; chaque écriture toutes les 60 secondes écrase le même fichier ; il n'y a pas de sauvegarde tournante multi-version.
 Avant chaque écriture de l'enregistrement automatique, le minuteur franchit cinq portes de saut dans l'ordre ; si l'une d'elles s'applique, le pas est sauté et aucun brouillon n'est écrit. Aucun de ces sauts n'écrit de reçu de module : la porte d'enregistrement revient en silence, les portes « sans emplacement » et « récupération en attente » ne laissent qu'une ligne dans la barre d'état via l'indication d'état, et les portes de génération après enregistrement et d'empreinte renvoient SkippedUnchanged sans reçu — un saut silencieux délibéré, pas un échec : (1) protection d'enregistrement — aucun brouillon n'est écrit pendant un enregistrement ; (2) saut sans emplacement — sans emplacement actuel du projet (projet sans nom ou session restaurée depuis un brouillon), rien n'est écrit, et le minuteur ne revient jamais au chemin de démarrage ; (3) porte de génération après enregistrement (\texttt{autosave::note\_saved}) — chaque enregistrement réussi incrémente la génération et supprime le brouillon, et quand le minuteur voit le changement de génération, il ne fait que relire la base au lieu de réécrire le contenu qui vient d'être enregistré comme brouillon ; (4) porte d'empreinte (\texttt{autosave::draft\_needs\_write}) — rien n'est écrit quand l'empreinte du projet n'a pas changé ou ne peut pas être calculée ; (5) porte de récupération en attente (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — quand le panneau de récupération contient un candidat non traité, tout le pas s'efface et les octets du candidat restent intacts.
 
-Ouvrir / Restaurer un projet... est également utilisé pour la récupération: après avoir sélectionné un conteneur
-
-fichier, l'application restaure la scène de l'historique DAG et le pool d'actifs enregistré dans elle.
-
+Ouvrir / Restaurer un projet… est également utilisé pour la récupération : après avoir sélectionné un fichier conteneur, l'application restaure la scène de l'historique DAG et le pool d'actifs qui y est enregistré.
 \section{Paramètres du projet : taux d'échantillonnage, tempo, chiffrage de mesure}
 
-Sur l'onglet ``Nouveau Projet'' du sélecteur de démarrage, vous pouvez définir quelques bases pour le
+Dans la catégorie « Nouveau projet » du sélecteur de démarrage, vous pouvez définir quelques bases pour le
 projet vide; ils sont inscrits dans le nouveau projet:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors gamme ou invalide est rejetée avec un message d'erreur (aucun nouveau projet n'est créé, l'erreur est écrite dans le reçu), et non ramenée silencieusement dans le domaine autorisé.
   \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$.
   \item \textbf{Chiffrage de mesure} : numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
-  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste de l'onglet « Nouveau Projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient du chiffrage de mesure (\texttt{BarGrid}), et la
@@ -200,11 +196,11 @@ panorama utilise encore la mesure supérieure ; une carte non vide affiche un av
 
 Les lectures de timecode sont à largeur fixe : 3 chiffres pour la mesure (dès 1), 2 pour le temps (dès 1) et 3 pour le tick dans le temps (dès 0), séparés par des points --- « 001.02.240 » désigne mesure 1, temps 2, tick 240. Un numéro de mesure de plus de trois chiffres est écrit en entier, sans troncature.
 
-D'où peut venir l'erreur de chiffrage de mesure invalide : dans l'onglet Nouveau projet, le chiffrage de mesure est un pas-à-pas --- le numérateur est borné à 1--32 et le dénominateur ne parcourt que 1, 2, 4, 8, 16 et 32 --- donc « invalid time signature, cannot compute clip length » ne peut pas être déclenchée par le flux de création lui-même. Elle vient de fichiers de projet modifiés à la main, d'écritures via une API externe ou de la création de clips, c'est-à-dire d'entrées autres que le formulaire de création.
+D'où peut venir l'erreur de chiffrage de mesure invalide : dans le formulaire « Nouveau projet », le chiffrage de mesure est un pas-à-pas --- le numérateur est borné à 1--32 et le dénominateur ne parcourt que 1, 2, 4, 8, 16 et 32 --- donc « invalid time signature, cannot compute clip length » ne peut pas être déclenchée par le flux de création lui-même. Elle vient de fichiers de projet modifiés à la main, d'écritures via une API externe ou de la création de clips, c'est-à-dire d'entrées autres que le formulaire de création.
 
 \subsection{Carte de tempo et transport temps réel}
 
-La valeur Tempo de l'onglet Nouveau Projet n'est que le BPM de base (tick 0). Un projet
+La valeur Tempo du formulaire « Nouveau projet » n'est que le BPM de base (tick 0). Un projet
 conserve aussi une carte de tempo (\texttt{tempo\_map}) : le tick 0 utilise le BPM de base,
 et un point au tick $>0$ change le tempo à partir de ce tick. L'interface actuelle n'a pas
 d'éditeur de carte de tempo ; la carte ne peut être écrite que par l'appel MCP
@@ -215,7 +211,7 @@ le temps entendu et le temps affiché restent alignés.
 
 Le taux d'échantillonnage du projet n'est pas celui de l'export. Dans la boîte d'export WAV de la GUI, le champ du taux d'échantillonnage suit le projet tant qu'il est vide ou vaut \texttt{auto} (\texttt{project.sample\_rate()}) ; une valeur en Hz concrète remplace le taux de cet export (avec rééchantillonnage s'il diffère). Ce remplacement ne concerne que cette sortie et n'est jamais réécrit dans le projet, donc le taux audio du projet reste inchangé. L'outil MCP \texttt{yeban\_render\_master} emploie un \texttt{sampleRate} explicite par la même voie.
 
-\screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, armature, chiffrage de mesure et taux d'échantillonnage}
+\screenshot{ch02-new-project-details}{Le formulaire « Nouveau projet » montrant les quatre entrées : tempo, armature, chiffrage de mesure et taux d'échantillonnage}
 
 \section{Thèmes et apparence}
 
@@ -294,7 +290,7 @@ Sauver est atomique & \texttt{project-atomic-save} \\
 Fichiers de projet et le groupe d'actifs & \texttt{project-container-assets} \\
 Nouveau à partir d'un modèle & \texttt{project-template-new} \\
 Enregistrer comme modèle & \texttt{project-template-save} \\
-Projets récents et redressement & \texttt{project-recent-recovery} \\
+Projets récents et récupération & \texttt{project-recent-recovery} \\
 Paramètres du projet : taux d'échantillonnage, tempo, chiffrage de mesure & \texttt{project-settings} \\
 Annuler, c'est versionner : la machine à remonter le temps des versions & \texttt{project-undo-tree} \\
 \hline

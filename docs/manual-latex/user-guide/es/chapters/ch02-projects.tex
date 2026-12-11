@@ -47,10 +47,10 @@ Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
 arrancar. Agrupa los puntos de entrada en \textbf{Recientes},
 \textbf{Proyectos de demostración}, \textbf{Plantillas de proyecto},
 \textbf{Mis plantillas}, y una entrada de proyecto vacío que queda en la
-pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (40--122 MB): una demostración aún no descargada pide confirmación en un cuadro de descarga antes de empezar; una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
+categoría «Nuevo proyecto». Una demostración hay que descargarla primero (40--122 MB): una demostración aún no descargada pide confirmación en un cuadro de descarga antes de empezar; una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
 un proyecto reciente te devuelve a donde lo dejaste.
 
-\screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»}
+\screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus categorías de navegación y la entrada «Nuevo proyecto»}
 
 \subsection{Guardar es atómico}
 
@@ -129,8 +129,8 @@ Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia d
 \subsection{Nuevo desde plantilla}
 
 Archivo $\to$ Nuevo desde plantilla... abre el selector de plantillas, que lista dos
-tipos: \textbf{plantillas de fábrica} (incluidas con la aplicación) y
-\textbf{plantillas de usuario} (las que guardaste). Al seleccionar una se crea un
+tipos: \textbf{Plantillas de fábrica} (incluidas con la aplicación) y
+\textbf{Mis plantillas} (las que guardaste). Al seleccionar una se crea un
 proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
 luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
 mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
@@ -160,7 +160,7 @@ Las plantillas de usuario se pueden renombrar o eliminar directamente en el sele
 \section{Proyectos recientes y recuperación}
 
 Solo los proyectos con ubicación en disco entran en Proyectos recientes; las plantillas y los proyectos de demostración se abren como copias sin nombre y no se registran. Abrirlos por ruta (en el selector de arranque «Proyectos recientes» o el selector de archivos, o con \texttt{--open} en la línea de comandos) y crearlos en el menú Archivo escribiéndolos en disco (o guardándolos) los registra. La encuentras en la
-pestaña «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
+categoría «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
 lista no ofrece ninguna entrada para eliminar registros individuales. Los
 proyectos recientes, el idioma y el diseño comparten un mismo almacén local de
 ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.
@@ -174,7 +174,7 @@ historial y del banco de recursos registrados en él.
 
 \section{Ajustes del proyecto: frecuencia de muestreo, tempo, indicación de compás}
 
-En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
+En la categoría «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
 básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 
 \begin{itemize}
@@ -208,11 +208,11 @@ registrada, no un fallo.
 
 Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos --- «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.
 
-De dónde puede venir el error de compás inválido: la indicación de compás en la pestaña Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
+De dónde puede venir el error de compás inválido: la indicación de compás en el formulario Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
 
 \subsection{Mapa de tempo y transporte en tiempo real}
 
-El valor Tempo de la pestaña Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
+El valor Tempo del formulario Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
 también guarda un mapa de tempo (\texttt{tempo\_map}): el tick 0 usa el BPM base y un
 punto en tick $>0$ cambia el tempo desde ese tick. La interfaz actual no tiene editor
 de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
@@ -223,7 +223,7 @@ velocidad en sus puntos, así que el tiempo oído y el tiempo mostrado coinciden
 
 La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale \texttt{auto} (\texttt{project.sample\_rate()}); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP \texttt{yeban\_render\_master} usa un \texttt{sampleRate} explícito por la misma vía.
 
-\screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
+\screenshot{ch02-new-project-details}{El formulario Nuevo proyecto muestra las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 
 
 \section{Temas y apariencia}

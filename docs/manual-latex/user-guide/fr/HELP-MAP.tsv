@@ -14,7 +14,7 @@ chapter	section	anchor
 02	Fichiers de projet et le groupe d'actifs	project-container-assets
 02	Nouveau à partir d'un modèle	project-template-new
 02	Enregistrer comme modèle	project-template-save
-02	Projets récents et redressement	project-recent-recovery
+02	Projets récents et récupération	project-recent-recovery
 02	Paramètres du projet : taux d'échantillonnage, tempo, chiffrage de mesure	project-settings
 02	Annuler, c'est versionner : la machine à remonter le temps des versions	project-undo-tree
 03	Trois types de pistes / en-tête de piste	tracks-types-header
