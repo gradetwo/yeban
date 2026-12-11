@@ -49,7 +49,7 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载" loading="lazy"><figcaption>MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">同一份 TOOLS 注册表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 A：app 内挂载</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 B：独立二进制</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">环回 HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio 批处理</span></div><figcaption>MCP 两形态共用一份注册表；网络监听只绑环回地址</figcaption></figure>
 <h3>工具数量别信文档里的手抄值</h3>
-<p>当前版本注册的领域 MCP 工具数为 <strong>51 个</strong>；精确清单与后续增减仍以 crates/yeban-mcp/src/tools.rs 的常量与
+<p>当前版本注册的领域 MCP 工具数为 <strong>55 个</strong>（10 个核心文档化工具 + 45 个扩展工具）；精确清单与后续增减仍以 crates/yeban-mcp/src/tools.rs 的常量与
 schemas/mcp-tools.schema.json 的 enum 现读为准。</p>
 <p>SVS 歌唱工具（<code>synthesize_singing</code> / <code>svs_job</code>）是外部 Lingren SVS 服务的 MCP 客户端，
 不是宿主注入的 provider：MCP 服务端提交乐谱并通过 HTTP 查询任务。提交失败报

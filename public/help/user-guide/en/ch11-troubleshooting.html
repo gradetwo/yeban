@@ -46,13 +46,13 @@ device and the Control Room&#x27;s master-bus reading. Yeban targets low-latency
 determinism and handles internal plug-in delay compensation; for latency-sensitive
 work, check the buffer-size selector in Settings <span class="math-inline">→</span> Audio first rather than hunting for interface switches.</p>
 <p>In the status line “Current output: &lt;device&gt; <span class="math-inline">·</span> N Hz <span class="math-inline">·</span> M channels <span class="math-inline">·</span> buffer
-...”, the Hz value is the sample rate the device **actually negotiated**, not the project
+...”, the Hz value is the sample rate the device <strong>actually negotiated</strong>, not the project
 rate. The project rate is a separate matter: when the two differ and the device can still
 play, the line gains a trailing “project X Hz, converting in real time”, meaning the audio
 is converted just before output. Settings <span class="math-inline">→</span> Audio holds a sample-rate selector: the first
 entry, “Follow project (X Hz)”, clears the override and requests the project rate; the
 other entries are the standard rates the device reports.</p>
-<p>Choosing a sample rate only changes the **device-side** requested rate, never the project&#x27;s
+<p>Choosing a sample rate only changes the <strong>device-side</strong> requested rate, never the project&#x27;s
 <code>audio_config.sample_rate</code>; if the device cannot deliver the chosen rate, the app
 falls back to the device&#x27;s preferred rate and switches to real-time conversion instead of
 refusing to open the device. The readout reads “Project X <span class="math-inline">·</span> Device Y”, and when they
@@ -62,7 +62,7 @@ time”. With no output device, the selector is not shown and the panel says “
 places back together — the device entry in the settings file, the live value of the running
 output, and the selected index in the panel — and reports “Failed to switch output device: ...” (the return to the previous output device is announced alongside it). A failed switch therefore never leaves you in
 the half-state where the settings say A while B is actually playing.</p>
-<p>The buffer milliseconds in the status line are a **nominal** value (negotiated buffer frames
+<p>The buffer milliseconds in the status line are a <strong>nominal</strong> value (negotiated buffer frames
 <span class="math-inline">÷</span> sample rate), not a measured round-trip latency; a measured round trip needs a
 loopback measurement.</p>
 <p>Choosing a different buffer size rolls back the same way: if the new slot fails to open, the app rolls three places back together — the buffer-size entry in the settings file, the selected index in the panel, and the buffer readout in the transport bar — and reports “Switching buffer size failed: ...; reverted to the previous buffer size”. A failed switch therefore never leaves a slot that never took effect as a bad default for the next launch. On success it reports “Buffer size switched to N frames (in effect and saved)”. Note: the two prompts quoted in this paragraph are currently shown in Chinese regardless of the UI language; the English here translates what they say.</p>
@@ -109,8 +109,7 @@ fields in <code>git.txt</code> say the literal <code>unavailable</code>. Project
 <h2>Performance and Memory Thresholds</h2>
 <h3>Know the threshold</h3>
 <p>The app test target is heavy: on an 8 GB machine, <code>cargo test -p yeban-app</code>
-has been observed to run out of memory (OOM, recorded in
-<code>docs/ledger/T-FIX-940-piano-roll-ui-sim.md</code>), so practical app-side verification
+has been observed to run out of memory (OOM), so practical app-side verification
 needs at least 8 GB; below it, app-side work can only be static changes — do not claim
 tests were run. Wall-clock and peak-memory figures vary with the machine and the toolchain
 version, so this chapter deliberately does not pin any other numbers.</p>

@@ -164,12 +164,11 @@ d&#x27;emplacements. L&#x27;état de la table de mixage n&#x27;en fait pas parti
 ramené à 0 (seul le recadrage horizontal s&#x27;applique) et le même accusé s&#x27;affiche. Le critère est que les indices de ligne des pistes membres doivent tous pouvoir être lus : s&#x27;il manque ne serait-ce qu&#x27;un seul indice de ligne, le décalage vertical est ramené à zéro.</p>
 <h2>Plugins, SFZ et bibliothèque d&#x27;échantillons</h2>
 <h3>VST3 et ARA : analyse, chargement et liaison</h3>
-<p>L&#x27;entrée des plugins se trouve dans le rack d&#x27;appareils de la console de mixage : le bouton « Plugins » de la ligne d&#x27;action locale, ou « + Plugins et ARA… » sur une chaîne d&#x27;appareils vide. Une fois le panneau « Plugins et ARA » ouvert, VST3 est à gauche et ARA à droite :</p>
+<p>L&#x27;entrée des plugins se trouve dans le rack d&#x27;appareils de la console de mixage : le bouton « Plug-in » de la ligne d&#x27;action locale, ou « + Plug-in et ARA… » sur une chaîne d&#x27;appareils vide. Une fois le panneau « Plug-in et ARA » ouvert, VST3 est à gauche et ARA à droite :</p>
 <ol><li><strong>Analyser</strong> : dans « Répertoires d&#x27;analyse supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Analyser ». L&#x27;application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n&#x27;interrompt pas toute l&#x27;analyse : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l&#x27;échec.</li><li><strong>Chargement</strong> : sélectionnez une ligne « Disponible », puis cliquez sur « Charger sur la piste courante ». Le chargement effectue un chargement de validation ; en cas d&#x27;échec, le message d&#x27;erreur d&#x27;origine s&#x27;affiche sur une ligne d&#x27;erreur rouge, sans qu&#x27;un autre plugin par défaut soit substitué.</li><li><strong>Limites de la lecture en temps réel</strong> : le panneau indique explicitement « Les effets CLAP s&#x27;exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s&#x27;exécute pas en direct ; l&#x27;export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) » (<code>crates/yeban-app/src/plugin_panel.rs</code>). Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin.</li><li><strong>ARA</strong> : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d&#x27;entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l&#x27;état de l&#x27;analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.</li></ol>
-<p>Dans cette version, l&#x27;entrée d&#x27;analyse et de chargement VST3 n&#x27;existe que dans le panneau « Plugins et ARA » de l&#x27;interface graphique ; la ligne de commande n&#x27;a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d&#x27;abord en délier une.</p>
-<p>La ligne d&#x27;état au-dessus de la liste résume chaque analyse en chiffres :
-« N classes analysées : X disponibles, Y en échec, Z ignorées
-(contrôleurs/compatibilité), W désactivées ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu&#x27;un plugin
+<p>Dans cette version, l&#x27;entrée d&#x27;analyse et de chargement VST3 n&#x27;existe que dans le panneau « Plug-in et ARA » de l&#x27;interface graphique ; la ligne de commande n&#x27;a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d&#x27;abord en délier une.</p>
+<p>La ligne d&#x27;état au-dessus de la liste est une chaîne d&#x27;interface chinoise codée en dur, non traduite en français ; elle affiche
+« 扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用 ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu&#x27;un plugin
 est désactivé, les deux apparaissent ensemble (le nombre d&#x27;ignorées peut être 0) ; les répertoires de
 d&#x27;analyse supplémentaires inexistants sont nommés un par un.</p>
 <p><strong>Désactiver et réactiver</strong> : chaque ligne « disponible » a un commutateur
@@ -179,11 +178,11 @@ désactivée relance aussitôt une analyse pour qu&#x27;elle compte de nouveau.<
 <p><strong>Analyser à nouveau</strong> : il n&#x27;y a pas de bouton « Analyser à nouveau » séparé — appuyer
 de nouveau sur « Analyser » après avoir changé les répertoires, c&#x27;est la nouvelle
 analyse. Si une analyse est encore en cours, le second clic est refusé avec
-« analyse pas encore terminée… » ; la demande n&#x27;est ni mise en file ni perdue
+« 扫描尚未结束… » (chaîne d&#x27;interface chinoise codée en dur, non traduite) ; la demande n&#x27;est ni mise en file ni perdue
 silencieusement.</p>
 <p><strong>À quoi ressemble un plugin inutilisable</strong> : charger une ligne « en échec »
-ou « désactivée » est refusé ; la ligne rouge affiche « plugin indisponible,
-chargement refusé : … » et aucun autre plugin ne prend sa place. À l&#x27;ouverture
+ou « désactivée » est refusé ; la ligne rouge affiche
+« 插件不可用，拒绝装载: … » (chaîne d&#x27;interface chinoise codée en dur, non traduite) et aucun autre plugin ne prend sa place. À l&#x27;ouverture
 d&#x27;un projet, aucun avis de plugin manquant : on ne le découvre qu&#x27;en chargeant
 réellement sur cette piste.</p>
 <p>Trois autres règles régissent l&#x27;hébergement des plugins dans les rendus hors ligne. Les
