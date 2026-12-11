@@ -68,11 +68,9 @@ signal sur l&#x27;indicateur en direct du panneau.</p>
 <p>Un enregistrement ne produit qu&#x27;une seule prise : il n&#x27;y a qu&#x27;un seul flux d&#x27;entrée provenant d&#x27;un seul périphérique d&#x27;entrée, et la même prise atterrit sur toutes les pistes armées — les pistes ne reçoivent pas des entrées indépendantes, mais le même audio. Les clips des pistes partagent un même identifiant de ressource et le même tick de départ.</p>
 <p>La cible est décidée selon la priorité suivante, la première correspondance gagne : pistes audio armées ; piste audio sélectionnée ; le projet ne compte qu&#x27;une seule piste audio ; sinon l&#x27;enregistrement est refusé bruyamment et ne tombe jamais silencieusement sur la première piste. Il y a trois cas de refus : le projet n&#x27;a aucune piste audio ; il y a plusieurs pistes audio mais aucune armée ni sélectionnée ; une piste armée contient déjà un clip non muet qui chevauche l&#x27;intervalle de chute — alors toute la chute est refusée, sans validation partielle. Les règles de punch se combinent avec le multipiste : le remplacement des anciens clips à l&#x27;intérieur de l&#x27;intervalle de punch s&#x27;applique par piste armée.</p>
 <h3>Enregistrement punch-in / punch-out</h3>
-<p>La barre de transport porte trois boutons de punch : <code>IN</code>, <code>OUT</code> et
-Effacer (×). <code>IN</code> place le point d&#x27;entrée (punch-in) sur la tête de lecture,
-<code>OUT</code> y place le point de sortie (punch-out) ; Effacer retire les deux points
-d&#x27;un coup (il n&#x27;apparaît que lorsqu&#x27;un point est posé). Les points font partie de la
-configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : c&#x27;est un état de l&#x27;interface, perdu à la fermeture du projet, et elle n&#x27;est pas enregistrée avec lui ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre 3, section « Boucle du clip ».</p>
+<p>Les trois actions de punch—<code>IN</code>, <code>OUT</code> et Effacer (×)—se trouvent dans le menu débordant … de la barre de transport ; la barre principale n&#x27;a pas de boutons de punch propres. <code>IN</code> place le point d&#x27;entrée (punch-in) sur la tête de lecture,
+<code>OUT</code> y place le point de sortie (punch-out) ; Effacer retire les deux points d&#x27;un coup (la ligne est toujours présente ; sans point posé, elle ne fait rien). Les points font partie de la
+configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : ses ticks de début et de fin font partie de la configuration de transport du projet et sont sérialisés avec lui, mais l&#x27;interrupteur est un état de l&#x27;interface et il est réinitialisé (non restauré) à l&#x27;ouverture d&#x27;un projet ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre 3, section « Boucle du clip ».</p>
 <p>Règles d&#x27;intervalle : un intervalle de punch n&#x27;existe que si IN et OUT sont tous les
 deux posés et si OUT est après IN. IN seul ne définit pas d&#x27;intervalle de remplacement
 — la dépose ne rogne rien, ne remplace aucun ancien clip et l&#x27;enregistrement ne
@@ -85,8 +83,7 @@ entièrement dans l&#x27;intervalle sont remplacés par la même validation (une
 annulation les restaure), et l&#x27;audio hors intervalle n&#x27;est pas placé. Si
 l&#x27;enregistrement ne couvre pas tout l&#x27;intervalle, la dépose est refusée plutôt que de
 placer une prise partielle.</p>
-<p>L&#x27;intervalle de punch n&#x27;est visible que sur la barre de transport (elle affiche les
-valeurs en ticks de IN et OUT) ; la règle et la vue d&#x27;arrangement ne dessinent aucune
+<p>Les points n&#x27;ont aujourd&#x27;hui aucune représentation visible : la barre de transport déclare seulement des propriétés de ticks IN/OUT et n&#x27;affiche aucune valeur ; la règle et la vue d&#x27;arrangement ne dessinent aucune
 bande de punch.</p>
 <h3>Métronome, décompte et enregistrement</h3>
 <p>Les clics du décompte sont ceux du métronome : même son, même volume, réglé par le volume du

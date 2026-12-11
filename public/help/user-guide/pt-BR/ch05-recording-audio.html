@@ -74,11 +74,10 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 <p>Uma gravação produz apenas um take: há uma única corrente de entrada de um único dispositivo de entrada, e o mesmo take cai em todas as faixas armadas — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.</p>
 <p>O destino é decidido pela seguinte prioridade, vence a primeira coincidência: faixas de áudio armadas; a faixa de áudio selecionada; o projeto tem exatamente uma faixa de áudio; caso contrário a gravação é recusada com um aviso e nunca cai silenciosamente na primeira faixa. Há três casos de recusa: o projeto não tem faixas de áudio; há várias faixas de áudio, mas nenhuma armada nem selecionada; alguma faixa armada já tem um clip sem mudo que se sobrepõe ao intervalo de queda — então toda a queda é recusada, sem confirmação parcial. As regras de punch combinam com a multipista: a substituição de clips antigos dentro do intervalo de punch é aplicada por cada faixa armada.</p>
 <h3>Gravação com punch-in / punch-out</h3>
-<p>A barra de transporte tem três botões de punch: <code>IN</code>, <code>OUT</code> e Limpar (×).
+<p>As três ações de punch—<code>IN</code>, <code>OUT</code> e Limpar (×)—ficam no menu excedente … da barra de transporte; a barra principal não tem botões de punch próprios.
 <code>IN</code> marca a posição atual de reprodução como ponto de entrada (punch-in),
-<code>OUT</code> como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez
-(só aparece quando há alguma marca). As marcas fazem parte da configuração de
-transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: é estado da interface, perdido ao fechar o projeto e não é salvo com ele; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo 3, seção «Loop de clipe».</p>
+<code>OUT</code> como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez (a linha está sempre presente; sem marcas, não faz nada). As marcas fazem parte da configuração de
+transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: seus ticks de início e fim ficam na configuração de transporte do projeto e são serializados com ele, mas o interruptor é estado da interface e é redefinido (não restaurado) ao abrir um projeto; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo 3, seção «Loop de clipe».</p>
 <p>Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
 posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
 corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha.
@@ -90,8 +89,7 @@ depositar, a tomada é cortada para [IN, OUT), os clips antigos totalmente dentr
 intervalo são substituídos pela mesma ação (um único desfazer os restaura) e o áudio
 fora do intervalo não é depositado. Se a gravação não cobre todo o intervalo, o
 depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, o depósito inteiro também é recusado (<code>PunchPartialOverlap</code>): não há substituição parcial nem corte do clip antigo.</p>
-<p>O intervalo de punch só é visível na barra de transporte (ela mostra os valores em
-ticks de IN e OUT); a régua e a vista de arranjo não desenham nenhuma faixa de punch.</p>
+<p>As marcas hoje não têm representação visível: a barra de transporte apenas declara propriedades de ticks de IN e OUT e não mostra leitura de ticks; a régua e a vista de arranjo não desenham nenhuma faixa de punch.</p>
 <h3>Metrônomo, contagem de entrada e gravação</h3>
 <p>Os cliques da contagem de entrada são os do metrônomo: mesmo som, mesmo volume, definido pelo
 volume do metrônomo da barra de transporte (<span class="math-inline">-</span> , porcentagem, <span class="math-inline">+</span> , passo 5, faixa 0–100,

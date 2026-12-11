@@ -79,11 +79,10 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.</
 <p>One recording produces a single take: there is only one input stream from a single input device, and the same take lands on every armed track — the tracks do not get independent inputs, they get the same audio. The clips on the tracks share one asset id and the same start tick.</p>
 <p>The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval — then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track.</p>
 <h3>Punch-in / Punch-out recording</h3>
-<p>The transport bar has three punch buttons: <code>IN</code>, <code>OUT</code> and Clear (×).
+<p>The three punch actions—<code>IN</code>, <code>OUT</code> and Clear (×)—live in the transport bar&#x27;s … overflow menu; the main transport strip has no separate punch buttons.
 <code>IN</code> records the current playhead as the punch-in point, <code>OUT</code> records it
-as the punch-out point; Clear removes both markers at once (it only appears once a
-marker is set). The markers are part of the project&#x27;s transport configuration and are
-saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter 3, the “Clip Loop” section.</p>
+as the punch-out point; Clear removes both markers at once (the row is always present; with no markers it is a no-op). The markers are part of the project&#x27;s transport configuration and are
+saved with the project. The loop range (transport cycle) is different from the punch range: its start/end ticks live in the project transport configuration and are serialized with the project, while the on/off switch is interface state and is reset, not restored, when a project opens; the difference between clip loop and transport cycle is explained in Chapter 3, the “Clip Loop” section.</p>
 <p>Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
 interval trimming or old-clip replacement and recording does not stop by itself. OUT
@@ -95,8 +94,7 @@ punch-out is reached the pass finishes by itself; at landing the take is trimmed
 undo step restores them), and audio outside the interval is not placed. If the
 recording does not cover the whole interval, landing is refused rather than placing a
 partial take.</p>
-<p>The punch interval is only visible on the transport bar (it shows the IN/OUT tick
-values); the ruler and arrangement view draw no punch band.</p>
+<p>Markers currently have no visible representation in the interface: the transport bar only declares IN/OUT tick properties and renders no readout; the ruler and arrangement view draw no punch band.</p>
 <h3>Metronome, count-in and recording</h3>
 <p>The count-in clicks are metronome clicks: the same sound at the same volume, set by the
 metronome volume control in the transport bar (<span class="math-inline">-</span> button, percentage readout, <span class="math-inline">+</span> button,

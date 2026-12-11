@@ -74,11 +74,10 @@ tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diag
 <p>Eine Aufnahme erzeugt nur einen Take: Es gibt nur einen Eingangsstrom von einem einzigen Eingangsgerät, und derselbe Take landet auf allen scharf geschalteten Spuren — die Spuren erhalten keine unabhängigen Eingänge, sondern dasselbe Audio. Die Clips auf den Spuren teilen sich eine Asset-Kennung und denselben Start-Tick.</p>
 <p>Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer gewinnt: scharf geschaltete Audiospuren; die ausgewählte Audiospur; das Projekt hat genau eine Audiospur; andernfalls wird die Aufnahme lautstark abgelehnt und landet niemals stillschweigend auf der ersten Spur. Es gibt drei Ablehnungsfälle: Das Projekt hat keine Audiospur; es gibt mehrere Audiospuren, aber keine ist scharf geschaltet und keine ausgewählt; eine scharf geschaltete Spur hat bereits einen nicht stummgeschalteten Clip im Landungsintervall — dann wird die gesamte Landung abgelehnt, ohne Teil-Commit. Punch-Regeln lassen sich mit Mehrspur kombinieren: Das Ersetzen alter Clips innerhalb des Punch-Intervalls wird pro scharf geschalteter Spur angewendet.</p>
 <h3>Punch-Aufnahme (Punch-in / Punch-out)</h3>
-<p>Die Transportleiste hat drei Punch-Tasten: <code>IN</code>, <code>OUT</code> und Löschen (×).
+<p>Die drei Punch-Aktionen—<code>IN</code>, <code>OUT</code> und Löschen (×)—liegen im …-Überlaufmenü der Transportleiste; die Transportleiste selbst hat keine eigenen Punch-Tasten.
 <code>IN</code> setzt den Punch-in an der Abspielposition, <code>OUT</code> den Punch-out;
-Löschen entfernt beide Marken auf einmal (die Taste erscheint erst, wenn eine Marke
-gesetzt ist). Die Marken gehören zur Transportkonfiguration des Projekts und werden
-mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Er ist Oberflächenzustand, geht beim Schließen des Projekts verloren und wird nicht mit ihm gespeichert; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel 3, Abschnitt „Clip-Loop“.</p>
+Löschen entfernt beide Marken auf einmal (die Zeile ist immer vorhanden und ohne gesetzte Marke ein Leerlauf). Die Marken gehören zur Transportkonfiguration des Projekts und werden
+mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Seine Start-/End-Ticks liegen in der Transportkonfiguration des Projekts und werden mit ihm serialisiert, der Ein-/Aus-Schalter ist jedoch Oberflächenzustand und wird beim Öffnen eines Projekts zurückgesetzt statt wiederhergestellt; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel 3, Abschnitt „Clip-Loop“.</p>
 <p>Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
 und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
 weder zugeschnitten noch ein alter Clip ersetzt, und die Aufnahme stoppt nicht von
@@ -91,8 +90,7 @@ Intervall liegen, werden mit derselben Aktion ersetzt (ein Schritt zum
 Rückgängigmachen stellt sie wieder her), und Audio außerhalb des Intervalls wird nicht
 abgelegt. Deckt die Aufnahme nicht das ganze Intervall ab, wird das Ablegen
 verweigert, statt einen Teil-Take abzulegen.</p>
-<p>Das Punch-Intervall ist nur auf der Transportleiste sichtbar (sie zeigt die Tick-Werte
-von IN und OUT); Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.</p>
+<p>Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste deklariert nur IN/OUT-Tick-Eigenschaften und zeigt keine Tick-Anzeige; Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.</p>
 <h3>Metronom, Count-in und Aufnahme</h3>
 <p>Die Count-in-Klicks sind Metronom-Klicks: gleicher Klang, gleiche Lautstärke, gesteuert über die
 Metronom-Lautstärke der Transportleiste (<span class="math-inline">-</span>-Taste, Prozentanzeige, <span class="math-inline">+</span>-Taste, Schrittweite 5,

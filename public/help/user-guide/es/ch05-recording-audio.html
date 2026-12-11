@@ -75,11 +75,9 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 <p>Una grabación produce una sola toma: hay una única corriente de entrada de un solo dispositivo de entrada, y la misma toma cae en todas las pistas armadas — las pistas no reciben entradas independientes, sino el mismo audio. Los clips de las pistas comparten un mismo identificador de recurso y el mismo tick de inicio.</p>
 <p>El destino se decide por la siguiente prioridad, gana la primera coincidencia: pistas de audio armadas; la pista de audio seleccionada; el proyecto tiene exactamente una pista de audio; en caso contrario la grabación se rechaza con un aviso y nunca cae silenciosamente en la primera pista. Hay tres casos de rechazo: el proyecto no tiene pistas de audio; hay varias pistas de audio pero ninguna armada ni seleccionada; alguna pista armada ya tiene un clip sin silenciar que se solapa con el intervalo de caída — entonces se rechaza toda la caída, sin confirmación parcial. Las reglas de punch se combinan con la multipista: el reemplazo de clips antiguos dentro del intervalo de punch se aplica por cada pista armada.</p>
 <h3>Grabación con punch-in / punch-out</h3>
-<p>La barra de transporte tiene tres botones de punch: <code>IN</code>, <code>OUT</code> y Borrar
-(×). <code>IN</code> marca la posición actual del cursor como punto de entrada
-(punch-in), <code>OUT</code> como punto de salida (punch-out); Borrar quita ambas marcas
-a la vez (solo aparece cuando hay alguna marca). Las marcas forman parte de la
-configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: es estado de la interfaz, se pierde al cerrar el proyecto y no se guarda con él; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo 3, sección «Bucle de clip».</p>
+<p>Las tres acciones de punch—<code>IN</code>, <code>OUT</code> y Borrar (×)—están en el menú desbordante … de la barra de transporte; la barra principal no tiene botones de punch propios. <code>IN</code> marca la posición actual del cursor como punto de entrada
+(punch-in), <code>OUT</code> como punto de salida (punch-out); Borrar quita ambas marcas a la vez (la fila está siempre presente; sin marcas, no hace nada). Las marcas forman parte de la
+configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: sus ticks de inicio y fin están en la configuración de transporte del proyecto y se serializan con él, pero el interruptor es estado de la interfaz y se reinicia (no se restaura) al abrir un proyecto; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo 3, sección «Bucle de clip».</p>
 <p>Reglas del intervalo: solo hay intervalo de punch cuando IN y OUT están marcados y OUT
 es posterior a IN. Solo IN no define un intervalo de sustitución: al depositar no se
 recorta el intervalo ni se sustituyen clips antiguos, y la grabación no se detiene
@@ -91,8 +89,7 @@ recorta a [IN, OUT), los clips antiguos totalmente dentro del intervalo se susti
 con la misma acción (un solo paso de deshacer los restaura) y el audio fuera del
 intervalo no se deposita. Si la grabación no cubre todo el intervalo, el depósito se
 rechaza en lugar de depositar una toma parcial.</p>
-<p>El intervalo de punch solo se ve en la barra de transporte (muestra los valores en
-ticks de IN y OUT); la regla y la vista de arreglo no dibujan ninguna banda de punch.</p>
+<p>Las marcas no tienen hoy representación visible: la barra de transporte solo declara propiedades de ticks de IN y OUT y no muestra ninguna lectura; la regla y la vista de arreglo no dibujan ninguna banda de punch.</p>
 <h3>Metrónomo, cuenta previa y grabación</h3>
 <p>Los clics de la cuenta previa son los del metrónomo: mismo sonido y mismo volumen, fijado por el
 volumen del metrónomo de la barra de transporte (<span class="math-inline">-</span> , porcentaje, <span class="math-inline">+</span> , paso 5, rango 0–100,
