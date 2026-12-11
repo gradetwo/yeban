@@ -37,9 +37,9 @@ de nuevo y volver a cualquier estado pasado.</p>
 arrancar. Agrupa los puntos de entrada en <strong>Recientes</strong>,
 <strong>Proyectos de demostración</strong>, <strong>Plantillas de proyecto</strong>,
 <strong>Mis plantillas</strong>, y una entrada de proyecto vacío que queda en la
-pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (40–122 MB): una demostración aún no descargada pide confirmación en un cuadro de descarga antes de empezar; una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
+categoría «Nuevo proyecto». Una demostración hay que descargarla primero (40–122 MB): una demostración aún no descargada pide confirmación en un cuadro de descarga antes de empezar; una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
 un proyecto reciente te devuelve a donde lo dejaste.</p>
-<figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»" loading="lazy"><figcaption>El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="El selector de proyectos al arrancar con sus categorías de navegación y la entrada «Nuevo proyecto»" loading="lazy"><figcaption>El selector de proyectos al arrancar con sus categorías de navegación y la entrada «Nuevo proyecto»</figcaption></figure>
 <h3>Guardar es atómico</h3>
 <p>Guardar es atómico: el contenido se escribe primero en una ubicación temporal y
 sustituye al destino solo cuando está completo. Un corte de corriente a mitad de
@@ -74,8 +74,8 @@ capítulo 8).</p>
 <h2>Plantillas: nuevo desde plantilla, guardar como, directorio de fábrica</h2>
 <h3>Nuevo desde plantilla</h3>
 <p>Archivo <span class="math-inline">→</span> Nuevo desde plantilla... abre el selector de plantillas, que lista dos
-tipos: <strong>plantillas de fábrica</strong> (incluidas con la aplicación) y
-<strong>plantillas de usuario</strong> (las que guardaste). Al seleccionar una se crea un
+tipos: <strong>Plantillas de fábrica</strong> (incluidas con la aplicación) y
+<strong>Mis plantillas</strong> (las que guardaste). Al seleccionar una se crea un
 proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
 luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
 mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
@@ -99,7 +99,7 @@ a partir de ella empieza con la pila de deshacer vacía.</p>
 <figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre" loading="lazy"><figcaption>El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre</figcaption></figure>
 <h2>Proyectos recientes y recuperación</h2>
 <p>Solo los proyectos con ubicación en disco entran en Proyectos recientes; las plantillas y los proyectos de demostración se abren como copias sin nombre y no se registran. Abrirlos por ruta (en el selector de arranque «Proyectos recientes» o el selector de archivos, o con <code>--open</code> en la línea de comandos) y crearlos en el menú Archivo escribiéndolos en disco (o guardándolos) los registra. La encuentras en la
-pestaña «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
+categoría «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
 lista no ofrece ninguna entrada para eliminar registros individuales. Los
 proyectos recientes, el idioma y el diseño comparten un mismo almacén local de
 ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.</p>
@@ -109,7 +109,7 @@ Antes de cada escritura del autoguardado, el temporizador pasa cinco puertas de 
 un archivo contenedor, la aplicación restaura la escena a partir del DAG de
 historial y del banco de recursos registrados en él.</p>
 <h2>Ajustes del proyecto: frecuencia de muestreo, tempo, indicación de compás</h2>
-<p>En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
+<p>En la categoría «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
 básicos para el proyecto vacío; se escriben en el proyecto nuevo:</p>
 <ul><li><strong>Tempo (BPM)</strong>: rango aceptado de 20–999; una entrada fuera de rango o no válida se rechaza de forma explícita (no se crea ningún proyecto nuevo y el error queda en el recibo), no se repliega silenciosamente al dominio legal.</li><li><strong>Armadura</strong>: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de <span class="math-inline">-7</span> a <span class="math-inline">+7</span>.</li><li><strong>Indicación de compás</strong>: numerador de 1–32; denominador solo 1, 2, 4, 8, 16 o 32.</li><li><strong>Frecuencia de muestreo</strong>: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.</li></ul>
 <p>Estos datos rigen las conversiones posteriores: la longitud del compás procede de la indicación de compás (<code>BarGrid</code>), y la rejilla de código de tiempo, de la indicación de compás
@@ -130,9 +130,9 @@ mueve notas o clips existentes. El eje de pulsos del panorama general sigue usan
 compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
 registrada, no un fallo.</p>
 <p>Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos — «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.</p>
-<p>De dónde puede venir el error de compás inválido: la indicación de compás en la pestaña Nuevo proyecto es un paso a paso — el numerador está limitado a 1–32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 —, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.</p>
+<p>De dónde puede venir el error de compás inválido: la indicación de compás en el formulario Nuevo proyecto es un paso a paso — el numerador está limitado a 1–32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 —, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.</p>
 <h3>Mapa de tempo y transporte en tiempo real</h3>
-<p>El valor Tempo de la pestaña Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
+<p>El valor Tempo del formulario Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
 también guarda un mapa de tempo (<code>tempo_map</code>): el tick 0 usa el BPM base y un
 punto en tick <span class="math-inline">&gt;0</span> cambia el tempo desde ese tick. La interfaz actual no tiene editor
 de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
@@ -141,7 +141,7 @@ línea, el renderizado master MCP y el transporte en tiempo real usan el mapa pa
 convertir tick a fotograma: el reloj de transporte consume tempo_map y cambia de
 velocidad en sus puntos, así que el tiempo oído y el tiempo mostrado coinciden.</p>
 <p>La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale <code>auto</code> (<code>project.sample_rate()</code>); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP <code>yeban_render_master</code> usa un <code>sampleRate</code> explícito por la misma vía.</p>
-<figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo" loading="lazy"><figcaption>La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="El formulario Nuevo proyecto muestra las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo" loading="lazy"><figcaption>El formulario Nuevo proyecto muestra las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo</figcaption></figure>
 <h2>Temas y apariencia</h2>
 <p>Los colores y la textura de la interfaz se cambian desde el menú Ajustes; la elección se aplica de inmediato, sin reiniciar:</p>
 <ul><li><strong>Ajustes STASH0 Tema</strong>: ocho paletas de ejecución; el tema actual aparece marcado en el menú, el cambio es inmediato y se guarda en el archivo de ajustes, así que se mantiene en el próximo inicio.</li><li><strong>Ajustes STASH0 Textura</strong>: Plano / Físico, dos niveles que solo cambian el relieve de los controles, no los colores; válido solo para esta sesión, nunca se guarda en el archivo de ajustes.</li></ul>

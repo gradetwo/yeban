@@ -35,10 +35,10 @@ be able to save work confidently, find it again, and return to any past state.</
 <h3>The startup project chooser</h3>
 <p>When you launch without specifying a project, the startup project chooser appears.
 It groups entry points into <strong>Recent</strong>, <strong>Demo Projects</strong>,
-<strong>Project Templates</strong>, <strong>My Templates</strong>, and an empty-project entry left
-on the “New Project” tab. A demo must be downloaded first (40–122 MB) — an undownloaded demo asks for confirmation in a download dialog before downloading; once downloaded it opens automatically and lets you look around without touching your work;
+<strong>Project Templates</strong>, <strong>My Templates</strong>, and an empty-project entry under
+the “New Project” navigation category. A demo must be downloaded first (40–122 MB) — an undownloaded demo asks for confirmation in a download dialog before downloading; once downloaded it opens automatically and lets you look around without touching your work;
 a recent project returns you to where you left off.</p>
-<figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="The startup project chooser with its four category tabs and the “New Project” tab" loading="lazy"><figcaption>The startup project chooser with its four category tabs and the “New Project” tab</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="The startup project chooser with its navigation categories and the “New Project” entry" loading="lazy"><figcaption>The startup project chooser with its navigation categories and the “New Project” entry</figcaption></figure>
 <h3>Saving is atomic</h3>
 <p>Saving is atomic: content is written to a temporary location first and replaces the
 target only once it is complete. A power cut mid-write cannot leave a half-written
@@ -70,7 +70,7 @@ the CLI and MCP behaviour (see Chapter 8).</p>
 <h2>Templates: New From Template, Save As, Factory Directory</h2>
 <h3>New from template</h3>
 <p>File <span class="math-inline">→</span> New From Template... opens the template chooser, listing two kinds:
-<strong>factory templates</strong> (shipped with the app) and <strong>user templates</strong> (ones
+<strong>Factory Templates</strong> (shipped with the app) and <strong>My Templates</strong> (ones
 you saved). Selecting one creates a new project from that skeleton. The chooser
 groups entries by source, then style, then sub-style, and offers a search field
 that filters as you type. Every entry is listed — nothing is folded away; a long
@@ -93,7 +93,7 @@ from it starts with an empty undo stack.</p>
 <figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="The Save As Template dialog showing the three fields, hint line and same-name confirmation state" loading="lazy"><figcaption>The Save As Template dialog showing the three fields, hint line and same-name confirmation state</figcaption></figure>
 <h2>“Recent” and Recovery</h2>
 <p>Only projects with a location on disk go into Recent; templates and demo projects open as untitled copies and are not recorded. Opening by path (the startup chooser&#x27;s “Recent” or file-picker entry, or <code>--open</code> on the command line) and creating a project in the File menu and writing it to disk (or saving it) all record it. You find it under the
-“Recent” tab of the startup chooser: a single click only selects it — double-click, Enter, or the footer “Open” button opens it; the list
+“Recent” navigation category of the startup chooser: a single click only selects it — double-click, Enter, or the footer “Open” button opens it; the list
 offers no per-record removal entry. Recent projects, language
 and layout share one local settings store, so changing language or layout does not
 push recent projects out.</p>
@@ -102,7 +102,7 @@ Before each auto-save tick writes, it passes five skip gates in order; if any on
 <p>Open / Restore Project... is also used for recovery: after you select a container
 file, the app restores the scene from the history DAG and asset pool recorded in it.</p>
 <h2>Project Settings: Sample Rate, Tempo, Time Signature</h2>
-<p>On the “New Project” tab of the startup chooser you can set a few basics for the
+<p>In the “New Project” category of the startup chooser you can set a few basics for the
 empty project; they are written into the new project:</p>
 <ul><li><strong>Tempo (BPM)</strong>: accepted range 20–999; out-of-range or invalid input is loudly rejected (no new project is created, and the error is written to the receipt), not silently folded back into the legal domain.</li><li><strong>Key signature</strong>: it can be unset (the factory state of a canonical empty project), or use sharps/flats from <span class="math-inline">-7</span> to <span class="math-inline">+7</span>.</li><li><strong>Time signature</strong>: numerator 1–32; denominator only 1, 2, 4, 8, 16 or 32.</li><li><strong>Sample rate</strong>: the project&#x27;s audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry.</li></ul>
 <p>These set the tick-0 baseline: bar length and timecode are computed from the meter;
@@ -122,9 +122,9 @@ alter audio duration or clip length, and do not move existing notes or clips. Th
 song overview&#x27;s note beat axis still uses the top-level meter; a non-empty map
 shows a notice about the meter gap. This is a registered limitation, not a failure.</p>
 <p>Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots — “001.02.240” means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.</p>
-<p>Where the invalid-meter error can come from: the meter in the New Project tab is a stepper — the numerator is clamped to 1–32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 — so “invalid time signature, cannot compute clip length” cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e. inputs that are not the new-project form.</p>
+<p>Where the invalid-meter error can come from: the meter in the New Project form is a stepper — the numerator is clamped to 1–32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 — so “invalid time signature, cannot compute clip length” cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e. inputs that are not the new-project form.</p>
 <h3>Tempo map and realtime transport</h3>
-<p>The Tempo value on the New Project tab is only the base BPM (tick 0). A project also
+<p>The Tempo value in the New Project form is only the base BPM (tick 0). A project also
 stores a tempo map (<code>tempo_map</code>): tick 0 uses the base BPM, and a point at
 tick <span class="math-inline">&gt;0</span> changes the tempo from that tick onward. The current GUI has no tempo-map
 editor; the map can only be written through the MCP <code>setTempoPoint</code> call or
@@ -132,7 +132,7 @@ adopted from a MIDI import. Offline export, MCP master rendering and realtime tr
 all use the map for tick-to-frame conversion: the transport clock consumes tempo_map
 and changes speed at its points, so heard time and displayed transport time stay aligned.”</p>
 <p>The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to <code>auto</code> (<code>project.sample_rate()</code>); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project&#x27;s audio sample rate is unchanged. MCP <code>yeban_render_master</code> uses an explicit <code>sampleRate</code> through the same override path.</p>
-<figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate" loading="lazy"><figcaption>The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="The New Project form showing the four inputs: tempo, key signature, time signature and sample rate" loading="lazy"><figcaption>The New Project form showing the four inputs: tempo, key signature, time signature and sample rate</figcaption></figure>
 <h2>Themes and Appearance</h2>
 <p>Yeban&#x27;s interface colours and texture switch from the Settings menu; a pick applies immediately, no restart needed:</p>
 <ul><li><strong>Settings STASH0 Theme</strong>: eight runtime palettes; the current theme is ticked in the menu, the change applies at once and is written back to the settings file, so it survives the next launch.</li><li><strong>Settings STASH0 Texture</strong>: Flat / Physical, two stops that only change how raised the controls look, not the colours; effective for this session only, never written to the settings file.</li></ul>
