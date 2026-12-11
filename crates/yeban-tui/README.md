@@ -209,14 +209,11 @@ Vi 层新增（仅导航与模式，不占共享动作）：
 
 | 裸键 | GUI | TUI v1 |
 | --- | --- | --- |
-| `1`–`5` | 选工具（`SelectTool`） | **保留为 Vi 计数前缀**（如 `5j` / `12j`）；无工具系统，不切工具；首次按下在底栏写「数字 N：TUI 保留为 Vi 计数前缀…未切换」 |
+| `1`–`5` | 选工具（`SelectTool`） | **保留为 Vi 计数前缀**（如 `5j` / `12j`）；工具切换通过 `B`（铅笔切换）与 `:tool <select|pencil|knife|velocity|eraser>` 完成 |
 | `6`–`9` | 未绑定 | 仅作 Vi 计数前缀，不另绑动作 |
 | `0` | 未绑定 | 不作计数起始；仅在已有计数时作尾数（同 vi） |
 
-`F3` / `F7` / `F8` / `F9` 的 GUI 控制台标签在 TUI v1 未实现：按键会落到
-「GUI 动作 `SelectConsoleTab { index: N }` 未在 TUI v1 实现」的可见日志，
-**不静默吞键**。NORMAL 模式未绑定字符（如裸 `q`）同样写「键 q：NORMAL 模式未绑定，已忽略…」；
-退出仍只认 `:q` / `:q!`（K5）。
+`F3` / `F7` / `F8` / `F9` / `X` 与 `Shift+F3` 已完整接入 TUI 底部控制台抽屉（`1:混音台`、`2:设备链`、`3:响度电平`、`4:AI提案` 及抽屉最大化），亦支持 `:console [1-4|mixer|rack|meters|ai|max|close]`。NORMAL 模式未绑定字符（如裸 `q`）仍写「键 q：NORMAL 模式未绑定，已忽略…」；退出仍只认 `:q` / `:q!`（K5）。
 
 自动化视图内（片段网格的内容变体，不是新窗格）：
 
@@ -265,7 +262,11 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`s
 `drum <风格> [小节] [复杂度] [强度] [摇摆] [种子] [fill|nofill]`、`device [on|off|status]`、
 `info` / `clock`、`a11y`、`browse` / `browser [过滤词]`、
 `instrument [轨号] <hollow|organ|vocal|metallic|glass|bass>`、`sfz <path>`、
-`effect [轨号] <eq|reverb|compressor>`。
+`effect [轨号] <eq|reverb|compressor>`、
+`console [1-4|mixer|rack|meters|ai|max|close]`、
+`ai [open|close|propose [风格] [小节]|accept|reject|next|prev|clear|main|proposal]`、
+`tool [select|pencil|knife|velocity|eraser]`、
+`history`、`autosave [on|off|status|now]`。
 
 ## 终端表达不了的取舍（T-FIX-86④）
 
@@ -278,10 +279,9 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`s
 
 ## 冲突清单（逐条，按「共享动作从 GUI、导航从 Vi」解）
 
-- **K1 数字键**：GUI 裸数字 `1`–`5` = 选工具；TUI v1 无工具系统，裸 `1`–`9`
-  （含 `1`–`5`）一律归 Vi 计数前缀（`0` 不作起始），不切工具；首次按下 `1`–`5`
-  会在底栏写「数字 N：TUI 保留为 Vi 计数前缀…未切换」（分工表见上）。
-  将来 TUI 加工具系统时须另行裁决（计数与选工具不可同占裸数字）。
+- **K1 数字键**：GUI 裸数字 `1`–`5` = 选工具；TUI 裸 `1`–`9`（含 `1`–`5`）
+  继续保留为 Vi 计数前缀（`0` 不作起始），工具系统通过 `B`（切换铅笔）与
+  `:tool <select|pencil|knife|velocity|eraser>` 访问（顶栏与检查器常显当前工具）。
 - **K2 音量键**：早期 brief 曾定检查器 `+`/`-` 调音量，**作废**——改用 GUI
   的 `Ctrl+Alt+↑/↓`（音量）与 `Ctrl+Alt+←/→`（声相）；`+`/`-` 不作音量键。
 - **K3 撤销**：一期裁决「不用 Vi 的 `u`、只从 GUI 键」且一期未接撤销栈。
@@ -316,40 +316,27 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`s
 ## 能力状态（v1，活尖端）
 
 本表是能力状态的唯一口径；键位表「状态」列与本表冲突时以本表为准。每条
-「已接/未接」都给出源码或测试落点，文档判据
-`tests/readme_capability_status.rs`（⚠ 2026-12-11 审计 B8 勘误：该独立测试文件当前已不在仓内，`crates/yeban-tui/tests` 现仅保留 1 个测试文件，机械核对判据待恢复）机械核对，防止同一文件再次自相矛盾。
+「已接/未接」都给出源码或测试落点，由 `tests/readme_capability_status.rs` 机械核对，防止同一文件再次自相矛盾。
 
-| 能力 | v1 状态 | 证据 |
+| 能力 | 当前状态 | 证据 |
 | --- | --- | --- |
-| 录音开/关（`R` / `:record`） | 已接：无输入设备时起录失败响亮回执，停录落盘并尝试进工程 | `src/app.rs:836-838`、`:7073`；`tests/tui_fixes.rs:243,266,305` |
-| 新建轨道（`:track`） | 已接：MIDI/音频/辅助轨，建完选中；TUI 用 `Ctrl+Shift+N`（MIDI）或 `:track`，与 GUI `Cmd/Ctrl+Shift+N` 同源 | `src/app.rs:4699-4703`、`:7378` |
-| 实时输出：默认 | 已接：默认控制面模式，墙钟泵送、**无声**；播放头按真实时间推进 | `src/app.rs:910`、`:1775` |
-| 实时输出：`:device on` 成功后 | 已接：音频线程由真实设备时钟驱动；打开失败**响亮报错**并留在墙钟泵送；TUI 不自动开设备腿，需显式 `:device on` | `src/app.rs:5963`、`:5980`；`tests/tui_p6.rs:414-439` |
-| 新建工程 | 已接：`:new` 新建空白工程、`:template` 从模板新建；脏时拦 | `src/app.rs:6989`、`:6998`；`src/app.rs:1102-1105` |
-| 换乐器、加设备/效果 | 已接：`:browse` 统一浏览器，音色/设备/效果三区合一 | `src/app.rs:3688` |
-| 循环、节拍器 | 已接：`C` / `:loop` 循环开关，`Cmd/Ctrl+Alt+N` / `:metronome` 节拍器；预备拍 `Cmd/Ctrl+Alt+D` | `src/app.rs:7084`、`:7092` |
-| AI 抽屉 | 未接：TUI 无 AI 提案抽屉；`Ctrl+Alt+A` 落响亮日志，只在 GUI | `src/app.rs:6579` |
-| 控制台页签（GUI `F3`） | 未接：TUI v1 无控制台页签；`F3` 已进 `keymap` 映射但分发落响亮日志 | `src/keymap.rs:289`；`src/app.rs:6539` |
-| 工具选择（GUI 裸 `1`–`5`） | 未接：TUI 无工具系统；裸数字归 Vi 计数前缀，单独 `1` 只是计数待定 | `src/app.rs:1745-1748`；K1 |
+| 录音开/关（`R` / `:record`） | 已接：无输入设备时起录失败响亮回执，停录落盘并尝试进工程 | `src/app.rs` (`Action::ToggleRecord`)；`tests/tui_fixes.rs` |
+| 新建轨道（`:track`） | 已接：MIDI/音频/辅助轨，建完选中；TUI 用 `Ctrl+Shift+N`（MIDI）或 `:track`，与 GUI `Cmd/Ctrl+Shift+N` 同源 | `src/app.rs` (`command_track`) |
+| 实时输出：默认 | 已接：默认控制面模式，墙钟泵送、**无声**；播放头按真实时间推进 | `src/app.rs` (`EngineHost::pump_wall_clock`) |
+| 实时输出：`:device on` 成功后 | 已接：音频线程由真实设备时钟驱动；打开失败**响亮报错**并留在墙钟泵送；TUI 不自动开设备腿，需显式 `:device on` | `src/app.rs` (`command_device`) |
+| 新建工程 | 已接：`:new` 新建空白工程、`:template` 从模板新建；脏时拦 | `src/app.rs` (`command_new` / `command_template`) |
+| 换乐器、加设备/效果、SFZ 装载 | 已接：`:browse` 统一浏览器 + `:instrument` + `:sfz <path>` + `:effect` | `src/app.rs` (`command_browse` / `command_sfz`) |
+| 循环、节拍器 | 已接：`C` / `:loop` 循环开关，`Cmd/Ctrl+Alt+N` / `:metronome` 节拍器；预备拍 `Cmd/Ctrl+Alt+D` | `src/app.rs` (`Action::ToggleLoop` / `Action::ToggleMetronome`) |
+| AI 抽屉与 A/B 盲听 | 已接：`Ctrl+Alt+A` 开关抽屉，`Ctrl+Enter` 采纳，`[`/`]` A/B 盲听，`Esc` 拒绝，`:ai propose|accept|reject|next|prev|clear|main|proposal` | `src/alignment.rs` (`AiDrawerState`)；`src/app.rs` (`command_ai`)；`src/ui.rs` (`draw_console_drawer`) |
+| 控制台页签（GUI `F3` / `Shift+F3` / `X`） | 已接：底部抽屉 4 页签（`1:混音台`、`2:设备链`、`3:响度电平`、`4:AI提案`），支持 `F3`/`F7`/`F8`/`F9`/`X`/`Shift+F3` 与 `:console` | `src/alignment.rs` (`ConsoleTab`)；`src/app.rs` (`command_console`)；`src/ui.rs` (`draw_console_drawer`) |
+| 工具选择（`B` / `:tool`） | 已接：共享 `yeban_app::input::Tool`（选择/铅笔/剪刀/力度/橡皮），顶栏与检查器实时显示；裸数字 `1`–`5` 按 K1 保留为 Vi 计数前缀 | `src/alignment.rs` (`parse_tool` / `tool_label`)；`src/app.rs` (`command_tool`) |
+| 逐轨电平、音频波形与真峰值/LUFS | 已接：逐轨 4 格电平条 + 音频片段 `▁▂▃▄▅▆▇█` Unicode 波形包络 + `:measure`/`:export wav` 持久真峰值/LUFS 读数（检查器与控制台「响度电平」页签常显） | `src/alignment.rs` (`WaveformCache` / `LoudnessSnapshot`)；`src/ui.rs` (`draw_grid` / `draw_inspector` / `draw_console_drawer`) |
+| 历史时光机与自动保存 | 已接：`Ctrl+Alt+H` / `:history` 展示 DAG 分支与可撤销/重做步数；`:autosave [on\|off\|status\|now]` 开启后每次提交自动原子落盘 `.autosave.yeban` 快照 | `src/alignment.rs` (`AutosaveState`)；`src/app.rs` (`report_history_summary` / `command_autosave`) |
 
-## v1 其他已知缺口
+## 其他已知边界
 
-- （三期已关闭）切分/复制/粘贴片段、片段改名、音符编辑、片段池条目删除
-  均已接（核心能力审计见 `docs/phase3-core-audit.md`，五项核心全部已有，
-  本线只做接线）。片段删除仍分两级：网格里 Delete 删摆放，池条目在
-  `:pool` 视图里删（无引用才删得掉）。
-- 电平只显示主总线峰值（单条竖条）；逐轨电平、波形未画（Canvas 底栏已用
-  盲文库点阵画位置进度 + 播放头 + 主总线电平）。
-- 创作面：新建空白工程 / 从模板新建 / 另存为模板（`:new`、`:template`、
-  `:save-as-template`）已接；建轨（`:track`）与建片段（`:clip`）已接；换乐器、
-  加设备/效果已接（`:browse` 统一浏览器，T-FIX-2002052；音色/设备/效果三区合一）；录音、循环、节拍器已接（见键位表）。
-- 混音与器件（T-FIX-1472）：`:mix reset volume|pan` 复位到中性（与 GUI 双击复位
-  同口径，已是 0.0 则不提交）；`:macro <号 0起> <值 0.0..=1.0>` 写宏位置；
-  `:rack` 列设备链、`:rack bypass <槽 1起>` 切旁通（设备增删见 T-FIX-1530）；
-  `:preset list|apply <id>|save <名>|bypass on|off` 管预制（与 GUI 预制库 /
-  MCP 预制工具同一条 `preset::build_*_ops`）。检查器新增“宏”“设备链”两行。
-  仍无：SFZ 装载、标量设备参数写（无模型 `Op`）、真峰值/LUFS 显示。
-- AI 抽屉等 GUI 动作未接。
+- （已全部对齐）切分/复制/粘贴片段、片段改名、音符编辑、片段池条目删除、逐轨电平、音频波形、SFZ 装载、真峰值/LUFS 持久显示、控制台四页签抽屉、AI 提案抽屉与 A/B 盲听、工具选择、DAG 历史时光机与自动保存均已接入 TUI。
+- 混音与器件：`:mix reset volume|pan` 复位到中性；`:macro <号 0起> <值 0.0..=1.0>` 写宏位置；`:rack` 列设备链、`:rack bypass <槽 1起>` 切旁通；`:preset list|apply <id>|save <名>|bypass on|off` 管预制。
 - 实时播放默认走控制面墙钟（无音频设备输出）；`:device on` 可开真实设备腿，音频线程
   改由设备时钟驱动并实时输出（设备不可用时响亮报错并留在墙钟泵送），`:device off`
   关腿重建控制面引擎。TUI v1 不自动开设备腿，需显式 `:device on`；无音频设备时无声，

@@ -12,6 +12,7 @@ use yeban_app::input::View;
 use yeban_engine::transport::TransportState;
 use yeban_model::project::{SceneV3, TrackV3};
 
+use crate::alignment::{ConsoleTab, tool_label};
 use crate::app::{App, BrowserRow, LOG_PAGE_SIZE, ListView, device_kind_label, track_kind_label};
 use crate::keymap::{Mode, Pane};
 use crate::sound::SoundRow;
@@ -26,18 +27,32 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     ])
     .split(frame.area());
     draw_top_bar(frame, root[0], app);
+    let (main_area, console_area) = if app.console_tab.is_some() {
+        let console_height = if app.console_maximized {
+            Constraint::Percentage(60)
+        } else {
+            Constraint::Length(10)
+        };
+        let split = Layout::vertical([Constraint::Min(8), console_height]).split(root[1]);
+        (split[0], Some(split[1]))
+    } else {
+        (root[1], None)
+    };
     let body = Layout::horizontal([
         Constraint::Length(30),
         Constraint::Min(24),
         Constraint::Length(32),
     ])
-    .split(root[1]);
+    .split(main_area);
     draw_tracks(frame, body[0], app);
     match app.view {
         View::Arrangement => draw_grid(frame, body[1], app),
         View::Session => draw_session(frame, body[1], app),
     }
     draw_inspector(frame, body[2], app);
+    if let (Some(tab), Some(area)) = (app.console_tab, console_area) {
+        draw_console_drawer(frame, area, app, tab);
+    }
     if app.log_view.is_some() {
         draw_log_view(frame, root[1], app);
     }
@@ -98,9 +113,19 @@ fn draw_top_bar(frame: &mut Frame<'_>, area: Rect, app: &App) {
         ),
     ];
     spans.push(Span::styled(
-        format!("  [{}]", view_name(app.view)),
+        format!("  [{}] [{}]", view_name(app.view), tool_label(app.active_tool)),
         Style::default().fg(theme::GOLD_DEEP),
     ));
+    if !app.ai_drawer.proposals.is_empty() {
+        spans.push(Span::styled(
+            format!(
+                "  [AI:{} {}]",
+                app.ai_drawer.proposals.len(),
+                app.ai_drawer.audition.label()
+            ),
+            Style::default().fg(theme::GOLD_BRIGHT),
+        ));
+    }
     if app.dirty {
         spans.push(Span::styled(
             "  ● 未保存",
@@ -157,8 +182,9 @@ fn draw_tracks(frame: &mut Frame<'_>, area: Rect, app: &App) {
         "  名称            静 独  音量",
         Style::default().fg(theme::INK2),
     ))));
-    for (index, id) in app.track_ids.iter().enumerate() {
-        let Some(track) = app.project.tracks.get(id) else {
+    let track_ids = app.track_ids.clone();
+    for (index, id) in track_ids.iter().enumerate() {
+        let Some(track) = app.project.tracks.get(id).cloned() else {
             continue;
         };
         let selected = index == app.selected;
@@ -318,10 +344,14 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
             }
             let bar_start = u64::try_from(bar).unwrap_or(0) * bar_ticks;
             let bar_end = bar_start + bar_ticks;
-            let clip = track.clips.values().find(|clip| {
-                clip.start_tick < bar_end
-                    && clip.start_tick.saturating_add(clip.duration_ticks) > bar_start
-            });
+            let clip = track
+                .clips
+                .values()
+                .find(|clip| {
+                    clip.start_tick < bar_end
+                        && clip.start_tick.saturating_add(clip.duration_ticks) > bar_start
+                })
+                .cloned();
             let mut style = Style::default().bg(row_bg);
             if bar == play_bar {
                 style = style.add_modifier(Modifier::BOLD);
@@ -330,12 +360,17 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
                 style = style.add_modifier(Modifier::UNDERLINED);
             }
             let (cell, cell_style) = match clip {
-                Some(clip) if app.clip_selection.contains(&clip.id) => (
-                    "▒".repeat(bar_cols),
+                Some(ref clip) if app.clip_selection.contains(&clip.id) => (
+                    app.audio_clip_waveform_cell(clip, bar_start, bar_end, bar_cols)
+                        .unwrap_or_else(|| "▒".repeat(bar_cols)),
                     style.fg(theme::GOLD_BRIGHT).add_modifier(Modifier::BOLD),
                 ),
-                Some(clip) if clip.muted => ("░".repeat(bar_cols), style.fg(theme::INK2)),
-                Some(_) => ("▓".repeat(bar_cols), style.fg(color)),
+                Some(ref clip) if clip.muted => ("░".repeat(bar_cols), style.fg(theme::INK2)),
+                Some(ref clip) => (
+                    app.audio_clip_waveform_cell(clip, bar_start, bar_end, bar_cols)
+                        .unwrap_or_else(|| "▓".repeat(bar_cols)),
+                    style.fg(color),
+                ),
                 None => (
                     format!("·{}", " ".repeat(bar_cols.saturating_sub(1))),
                     style.fg(theme::INK2),
@@ -812,6 +847,28 @@ fn draw_inspector(frame: &mut Frame<'_>, area: Rect, app: &App) {
             ),
         ]),
         Line::from(vec![
+            Span::styled("工具 ", dim),
+            Span::styled(tool_label(app.active_tool), Style::default().fg(theme::GOLD)),
+        ]),
+        Line::from(vec![
+            Span::styled("响度 ", dim),
+            Span::styled(
+                match &app.last_loudness {
+                    Some(l) => {
+                        let tp = l
+                            .true_peak_dbtp
+                            .map_or_else(|| "—".to_owned(), |v| format!("{v:+.1}dBTP"));
+                        let lufs = l
+                            .integrated_lufs
+                            .map_or_else(|| "—".to_owned(), |v| format!("{v:+.1}LUFS"));
+                        format!("{lufs} · {tp}")
+                    }
+                    None => "未测（:measure）".to_owned(),
+                },
+                bright,
+            ),
+        ]),
+        Line::from(vec![
             Span::styled("状态 ", dim),
             Span::styled(
                 format!(
@@ -1177,4 +1234,181 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
         Paragraph::new(status).style(Style::default().bg(theme::BG_PANEL)),
         rows[3],
     );
+}
+
+
+/// 绘制底部控制台多页签抽屉（对齐 GUI F3 控制台：混音台 / 设备链 / 响度电平 / AI 提案）。
+fn draw_console_drawer(frame: &mut Frame<'_>, area: Rect, app: &App, active: ConsoleTab) {
+    let mut title_parts = Vec::with_capacity(ConsoleTab::ALL.len());
+    for tab in ConsoleTab::ALL {
+        if tab == active {
+            title_parts.push(format!("[{}]", tab.label()));
+        } else {
+            title_parts.push(format!(" {} ", tab.label()));
+        }
+    }
+    let title = format!("控制台 {}（F3/:console 切换）", title_parts.join(" "));
+    let block = pane_block(&title, true);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    let dim = Style::default().fg(theme::INK1);
+    let bright = Style::default().fg(theme::INK0);
+    let gold = Style::default().fg(theme::GOLD_BRIGHT).add_modifier(Modifier::BOLD);
+
+    let mut lines: Vec<Line<'_>> = Vec::new();
+    match active {
+        ConsoleTab::Mixer => {
+            lines.push(Line::from(Span::styled(
+                "轨道            静音 独奏  电平   推子(dB)  声相",
+                dim,
+            )));
+            for id in &app.track_ids {
+                let Some(track) = app.project.tracks.get(id) else {
+                    continue;
+                };
+                let name = pad_to(&truncate_to(&track.name, 14), 14);
+                let mute = if track.mute { "M" } else { "·" };
+                let solo = if track.solo { "S" } else { "·" };
+                let meter = meter_bar(app.track_peak(id));
+                let row = format!(
+                    "{name}  {mute}    {solo}    {meter}  {:+6.1}    {:+.2}",
+                    track.volume_db, track.pan
+                );
+                let style = if app.selected_track_id() == Some(*id) {
+                    gold
+                } else {
+                    bright
+                };
+                lines.push(Line::from(Span::styled(row, style)));
+            }
+        }
+        ConsoleTab::Rack => {
+            if let Some(id) = app.selected_track_id()
+                && let Some(track) = app.project.tracks.get(&id)
+            {
+                lines.push(Line::from(vec![
+                    Span::styled("当前轨：", dim),
+                    Span::styled(track.name.clone(), gold),
+                    Span::styled(
+                        format!(
+                            "  SFZ：{}",
+                            track
+                                .sampler
+                                .as_ref()
+                                .map_or("—", |s| s.path.as_str())
+                        ),
+                        dim,
+                    ),
+                ]));
+                if track.devices.is_empty() {
+                    lines.push(Line::from(Span::styled(
+                        "设备链为空（:browse 或 :effect 添加；:sfz <路径> 挂采样器）",
+                        dim,
+                    )));
+                } else {
+                    for (idx, dev) in track.devices.iter().enumerate() {
+                        let state = if dev.bypassed { "旁通" } else { "启用" };
+                        lines.push(Line::from(Span::styled(
+                            format!(
+                                "  [{}] {} ({}) · {}",
+                                idx + 1,
+                                dev.name,
+                                device_kind_label(dev.kind),
+                                state
+                            ),
+                            bright,
+                        )));
+                    }
+                }
+                lines.push(Line::from(vec![
+                    Span::styled("宏参数：", dim),
+                    Span::styled(
+                        app.macro_summary().unwrap_or_else(|| "—".to_owned()),
+                        bright,
+                    ),
+                ]));
+            }
+        }
+        ConsoleTab::Meters => {
+            let master_bar = text_bar(app.master_peak.clamp(0.0, 1.0), 24);
+            lines.push(Line::from(vec![
+                Span::styled("主总线实时峰值：", dim),
+                Span::styled(master_bar, Style::default().fg(theme::GOLD)),
+                Span::styled(format!("  {:.2}", app.master_peak), bright),
+            ]));
+            match &app.last_loudness {
+                Some(l) => {
+                    let tp = l
+                        .true_peak_dbtp
+                        .map_or_else(|| "—".to_owned(), |v| format!("{v:+.2} dBTP"));
+                    let lufs = l
+                        .integrated_lufs
+                        .map_or_else(|| "—".to_owned(), |v| format!("{v:+.2} LUFS"));
+                    let lra = l
+                        .loudness_range_lu
+                        .map_or_else(|| "—".to_owned(), |v| format!("{v:.2} LU"));
+                    lines.push(Line::from(vec![
+                        Span::styled("综合响度：", dim),
+                        Span::styled(lufs, gold),
+                        Span::styled("   真峰值：", dim),
+                        Span::styled(tp, gold),
+                        Span::styled("   动态范围：", dim),
+                        Span::styled(lra, bright),
+                    ]));
+                    lines.push(Line::from(Span::styled(l.summary.clone(), dim)));
+                }
+                None => {
+                    lines.push(Line::from(Span::styled(
+                        "尚未测量主总线真峰值/LUFS：输入 :measure 或 :loudness 立即测量",
+                        dim,
+                    )));
+                }
+            }
+            lines.push(Line::from(vec![
+                Span::styled("自动保存：", dim),
+                Span::styled(
+                    format!(
+                        "{}（累计 {} 次；:autosave on|off|now）",
+                        if app.autosave.enabled { "开启" } else { "关闭" },
+                        app.autosave.count
+                    ),
+                    bright,
+                ),
+            ]));
+        }
+        ConsoleTab::Ai => {
+            lines.push(Line::from(vec![
+                Span::styled("AI 提案抽屉 · 当前盲听：", dim),
+                Span::styled(app.ai_drawer.audition.label(), gold),
+                Span::styled(
+                    "   :ai propose [风格] | :ai accept | :ai reject | :ai audition main|proposal",
+                    dim,
+                ),
+            ]));
+            if app.ai_drawer.proposals.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    "暂无待审阅提案（输入 :ai propose 生成 4 小节鼓组提案，采纳前不改动工程）",
+                    dim,
+                )));
+            } else {
+                for (idx, p) in app.ai_drawer.proposals.iter().enumerate() {
+                    let marker = if idx == app.ai_drawer.selected { "▸" } else { " " };
+                    let style = if idx == app.ai_drawer.selected {
+                        gold
+                    } else {
+                        bright
+                    };
+                    lines.push(Line::from(Span::styled(
+                        format!("{marker} #{} {} — {}", p.id, p.title, p.summary),
+                        style,
+                    )));
+                }
+            }
+        }
+    }
+    frame.render_widget(Paragraph::new(lines), inner);
 }

@@ -26,6 +26,12 @@ fn readme_claimed_commands_exist_in_tui_app() {
         "rack",
         "preset",
         "device",
+        "sfz",
+        "console",
+        "ai",
+        "tool",
+        "history",
+        "autosave",
     ];
 
     for cmd in claimed_commands {

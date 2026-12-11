@@ -37,6 +37,10 @@ use yeban_model::project::{
     DeviceKind, MAX_BPM, MIN_BPM, SceneV3, TrackKind, YebanProjectV1,
 };
 
+use crate::alignment::{
+    AiDrawerState, AuditionMode, AutosaveState, ConsoleTab, LoudnessSnapshot, WaveformCache,
+    parse_tool, tool_label,
+};
 use crate::keymap::{Mode, Pane, ViMachine, ViMotion, ViOutcome, to_logical};
 use crate::sound::{SoundPanel, SoundRow};
 
@@ -968,6 +972,20 @@ pub struct App {
     publish_deferred: bool,
     /// 自动化采样缓存需要换一份工程：构造后的首跳、以及每次 [`Self::sync_from_port`]
     automation_project_pending: bool,
+    /// 控制台底部抽屉当前页签（`None` = 收起；对齐 GUI `F3` / `SelectConsoleTab`）。
+    pub console_tab: Option<ConsoleTab>,
+    /// 控制台抽屉是否最大化展开（对齐 GUI `ToggleConsoleMaximize`）。
+    pub console_maximized: bool,
+    /// AI 提案抽屉与 A/B 盲听状态（对齐 GUI `ToggleAiDrawer` / `AcceptAiSuggestion`）。
+    pub ai_drawer: AiDrawerState,
+    /// 当前激活的编辑工具（对齐 GUI 共享 [`yeban_app::input::Tool`] 枚举）。
+    pub active_tool: yeban_app::input::Tool,
+    /// 最近一次主总线真峰值 / LUFS 响度测量读数（供检查器与控制台持久显示）。
+    pub last_loudness: Option<LoudnessSnapshot>,
+    /// 自动保存状态（关闭 A12 的 TUI 面缺口）。
+    pub autosave: AutosaveState,
+    /// 音频片段波形峰包络缓存（按 `AssetHash` 缓存，绘制零解码）。
+    waveform_cache: WaveformCache,
     /// 音源库管理面（扫描/目录/缺音源/下载/卸载；动作复用 `yeban_app::sound_library`）。
     sound: SoundPanel,
 }
@@ -1470,6 +1488,13 @@ impl App {
             audio_revision: 0,
             publish_deferred: false,
             automation_project_pending: true,
+            console_tab: None,
+            console_maximized: false,
+            ai_drawer: AiDrawerState::default(),
+            active_tool: yeban_app::input::Tool::Select,
+            last_loudness: None,
+            autosave: AutosaveState::default(),
+            waveform_cache: WaveformCache::default(),
             sound: SoundPanel::production(),
         };
         app.refresh_track_ids();
@@ -1898,6 +1923,9 @@ impl App {
                 self.dirty = true;
                 self.sync_from_port();
                 self.publish_snapshot(what);
+                if self.autosave.enabled {
+                    self.write_autosave_snapshot(false);
+                }
                 true
             }
             Err(refusal) => {
@@ -6487,7 +6515,16 @@ impl App {
     pub fn measure_current_project(&mut self) -> Result<Option<WavMeasurement>, String> {
         let (sample_rate, _options, output) = self.render_for_export()?;
         let measurement = measure_master_samples(&output.samples, 2, sample_rate);
-        self.log_line(measurement_line(sample_rate, 2, output.frames, measurement));
+        let summary = measurement_line(sample_rate, 2, output.frames, measurement);
+        if let Some(m) = measurement {
+            self.last_loudness = Some(LoudnessSnapshot {
+                true_peak_dbtp: m.true_peak_dbtp,
+                integrated_lufs: m.integrated_lufs,
+                loudness_range_lu: m.loudness_range_lu,
+                summary: summary.clone(),
+            });
+        }
+        self.log_line(summary);
         Ok(measurement)
     }
 
@@ -6504,6 +6541,15 @@ impl App {
         }
         let (sample_rate, options, output) = self.render_for_export()?;
         let measurement = measure_master_samples(&output.samples, 2, sample_rate);
+        if let Some(m) = measurement {
+            let summary = measurement_line(sample_rate, 2, output.frames, Some(m));
+            self.last_loudness = Some(LoudnessSnapshot {
+                true_peak_dbtp: m.true_peak_dbtp,
+                integrated_lufs: m.integrated_lufs,
+                loudness_range_lu: m.loudness_range_lu,
+                summary,
+            });
+        }
         let (bytes, bits, durability_warning) = yeban_app::export_wav::write_interleaved_wav(
             path,
             &output.samples,
@@ -7075,8 +7121,7 @@ impl App {
                 self.log_line(format!("焦点 → {}", self.focus.label()));
             }
             Action::ToggleMixer => {
-                self.focus = Pane::Inspector;
-                self.log_line("焦点 → 检查器（TUI 对 GUI 混音台的形态适配）".to_owned());
+                self.toggle_console_tab(ConsoleTab::Mixer);
             }
             Action::ToggleEditor => {
                 self.focus = Pane::Grid;
@@ -7178,13 +7223,19 @@ impl App {
             Action::Undo => self.undo(1),
             Action::Redo => self.redo(1),
             Action::SelectConsoleTab { index } => {
-                self.log_line(format!(
-                    "TUI 无控制台标签页（GUI 第 {index} 页）；用 Tab 在片段/轨道/检查器间切焦点"
-                ));
+                let target = ConsoleTab::from_index(usize::from(index)).unwrap_or(ConsoleTab::Mixer);
+                self.toggle_console_tab(target);
             }
             Action::ToggleConsoleMaximize => {
-                self.focus = Pane::Inspector;
-                self.log_line("焦点已切换到检查器，Tab 返回其他窗格".to_owned());
+                if self.console_tab.is_none() {
+                    self.console_tab = Some(ConsoleTab::Mixer);
+                }
+                self.console_maximized = !self.console_maximized;
+                self.log_line(if self.console_maximized {
+                    "控制台抽屉已展开（最大化）".to_owned()
+                } else {
+                    "控制台抽屉已恢复标准高度".to_owned()
+                });
             }
             Action::ToggleBrowser => {
                 if matches!(self.list_view, Some(ListView::Browser { .. })) {
@@ -7197,16 +7248,20 @@ impl App {
                     }
                 }
             }
-            Action::TogglePencilTool | Action::SelectTool(_) => {
-                self.log_line(
-                    "TUI 没有箭头/铅笔工具系统：片段用 H/L 平移、Delete 删除、n 开音符视图"
-                        .to_owned(),
-                );
+            Action::TogglePencilTool => {
+                self.active_tool = if self.active_tool == yeban_app::input::Tool::Pencil {
+                    yeban_app::input::Tool::Select
+                } else {
+                    yeban_app::input::Tool::Pencil
+                };
+                self.log_line(format!("当前工具 → {}", tool_label(self.active_tool)));
+            }
+            Action::SelectTool(tool) => {
+                self.active_tool = tool;
+                self.log_line(format!("当前工具 → {}", tool_label(self.active_tool)));
             }
             Action::OpenTimeMachine => {
-                self.log_line(
-                    "TUI 无 DAG 时光机；用 Ctrl+Z / Ctrl+R（或 :undo / :redo）逐笔回滚".to_owned(),
-                );
+                self.report_history_summary();
             }
             Action::FocusSidebarSearch => {
                 self.focus = Pane::Tracks;
@@ -7220,14 +7275,37 @@ impl App {
                 self.bar_cols = 2;
                 self.log_line("全曲总览（形态适配）：每屏列宽拉到最宽 2；用 + / - 微调".to_owned());
             }
-            Action::ToggleAiDrawer | Action::AcceptAiSuggestion => {
-                self.log_line("TUI 无 AI 提案抽屉；提案审阅与采纳只在 GUI".to_owned());
+            Action::ToggleAiDrawer => {
+                self.toggle_console_tab(ConsoleTab::Ai);
             }
-            Action::AuditionMain | Action::AuditionProposal => {
-                self.log_line("TUI 无 AI 提案 A/B 盲听；主线/提案试听只在 GUI".to_owned());
+            Action::AcceptAiSuggestion => {
+                self.accept_selected_ai_proposal();
+            }
+            Action::AuditionMain => {
+                self.ai_drawer.audition = AuditionMode::Main;
+                self.log_line("A/B 盲听 → A:主线工程".to_owned());
+            }
+            Action::AuditionProposal => {
+                if self.ai_drawer.proposals.is_empty() {
+                    self.log_line("当前没有待审阅的 AI 提案；先用 :ai propose 生成".to_owned());
+                } else {
+                    self.ai_drawer.audition = AuditionMode::Proposal;
+                    self.console_tab = Some(ConsoleTab::Ai);
+                    let title = self
+                        .ai_drawer
+                        .current()
+                        .map(|p| p.title.clone())
+                        .unwrap_or_default();
+                    self.log_line(format!("A/B 盲听 → B:提案（{title}）"));
+                }
             }
             Action::Cancel => {
-                self.log_line("TUI 无进行中的拖拽/弹窗可取消".to_owned());
+                if self.console_tab.take().is_some() {
+                    self.console_maximized = false;
+                    self.log_line("已关闭控制台抽屉".to_owned());
+                } else {
+                    self.log_line("无进行中的抽屉或弹窗可取消".to_owned());
+                }
             }
             Action::DeleteSelection => match self.list_view {
                 Some(ListView::Notes { .. }) => self.delete_selected_note(),
@@ -8031,6 +8109,11 @@ impl App {
                     _ => self.log_line("用法：:macro <宏号 0起> <值 0.0..=1.0>".to_owned()),
                 }
             }
+            "console" => self.command_console(rest),
+            "ai" => self.command_ai(rest),
+            "tool" => self.command_tool(rest),
+            "history" => self.report_history_summary(),
+            "autosave" => self.command_autosave(rest),
             "preset" => {
                 let words: Vec<&str> = rest.splitn(2, char::is_whitespace).collect();
                 match words.as_slice() {
@@ -8181,5 +8264,338 @@ impl Drop for App {
             );
             self.finish_active_record();
         }
+    }
+}
+
+
+impl App {
+    /// 切换控制台底部抽屉页签（再次选择当前页签则收起）。
+    pub fn toggle_console_tab(&mut self, tab: ConsoleTab) {
+        if self.console_tab == Some(tab) {
+            self.console_tab = None;
+            self.console_maximized = false;
+            self.log_line(format!("已收起控制台（{}）", tab.label()));
+        } else {
+            self.console_tab = Some(tab);
+            self.log_line(format!("控制台 → {}（:console off 收起）", tab.label()));
+        }
+    }
+
+    /// `:console [mixer|rack|meters|ai|off|max]` 命令。
+    fn command_console(&mut self, rest: &str) {
+        let arg = rest.trim().to_ascii_lowercase();
+        if arg.is_empty() {
+            let next = match self.console_tab {
+                None => ConsoleTab::Mixer,
+                Some(ConsoleTab::Mixer) => ConsoleTab::Rack,
+                Some(ConsoleTab::Rack) => ConsoleTab::Meters,
+                Some(ConsoleTab::Meters) => ConsoleTab::Ai,
+                Some(ConsoleTab::Ai) => {
+                    self.console_tab = None;
+                    self.console_maximized = false;
+                    self.log_line("控制台抽屉已收起".to_owned());
+                    return;
+                }
+            };
+            self.console_tab = Some(next);
+            self.log_line(format!("控制台 → {}", next.label()));
+            return;
+        }
+        match arg.as_str() {
+            "off" | "close" | "hide" => {
+                self.console_tab = None;
+                self.console_maximized = false;
+                self.log_line("控制台抽屉已收起".to_owned());
+            }
+            "max" | "maximize" => {
+                if self.console_tab.is_none() {
+                    self.console_tab = Some(ConsoleTab::Mixer);
+                }
+                self.console_maximized = !self.console_maximized;
+                self.log_line(if self.console_maximized {
+                    "控制台抽屉已最大化".to_owned()
+                } else {
+                    "控制台抽屉已恢复标准高度".to_owned()
+                });
+            }
+            other => match ConsoleTab::parse(other) {
+                Some(tab) => {
+                    self.console_tab = Some(tab);
+                    self.log_line(format!("控制台 → {}", tab.label()));
+                }
+                None => self.log_line(
+                    "用法：:console [mixer|rack|meters|ai|max|off]".to_owned(),
+                ),
+            },
+        }
+    }
+
+    /// `:tool [select|pencil|knife|velocity|eraser]` 命令。
+    fn command_tool(&mut self, rest: &str) {
+        let arg = rest.trim();
+        if arg.is_empty() {
+            self.log_line(format!(
+                "当前工具：{}（可选：select | pencil | knife | velocity | eraser）",
+                tool_label(self.active_tool)
+            ));
+            return;
+        }
+        match parse_tool(arg) {
+            Some(tool) => {
+                self.active_tool = tool;
+                self.log_line(format!("当前工具 → {}", tool_label(tool)));
+            }
+            None => self.log_line(format!(
+                "未知工具 `{arg}`；用法：:tool select|pencil|knife|velocity|eraser"
+            )),
+        }
+    }
+
+    /// `:ai [propose [风格]|accept|reject|next|prev|clear|audition main|proposal|status]` 命令。
+    fn command_ai(&mut self, rest: &str) {
+        let mut parts = rest.split_whitespace();
+        let Some(sub) = parts.next() else {
+            self.toggle_console_tab(ConsoleTab::Ai);
+            return;
+        };
+        match sub.to_ascii_lowercase().as_str() {
+            "propose" | "new" => {
+                let style = parts.next().unwrap_or("pop_rock");
+                self.propose_ai_drum_section(style);
+            }
+            "accept" | "apply" => self.accept_selected_ai_proposal(),
+            "reject" | "drop" => {
+                if let Some(removed) = self.ai_drawer.reject_selected() {
+                    self.log_line(format!("已拒绝 AI 提案 #{}（{}）", removed.id, removed.title));
+                } else {
+                    self.log_line("当前没有可拒绝的 AI 提案".to_owned());
+                }
+            }
+            "next" => {
+                self.ai_drawer.select_next();
+                if let Some(cur) = self.ai_drawer.current() {
+                    self.log_line(format!("选中 AI 提案 #{}：{}", cur.id, cur.title));
+                }
+            }
+            "prev" => {
+                self.ai_drawer.select_prev();
+                if let Some(cur) = self.ai_drawer.current() {
+                    self.log_line(format!("选中 AI 提案 #{}：{}", cur.id, cur.title));
+                }
+            }
+            "clear" => {
+                let n = self.ai_drawer.clear();
+                self.log_line(format!("已清空 {n} 条待审阅 AI 提案"));
+            }
+            "audition" => match parts.next().unwrap_or("").to_ascii_lowercase().as_str() {
+                "main" | "a" => {
+                    self.ai_drawer.audition = AuditionMode::Main;
+                    self.log_line("A/B 盲听 → A:主线工程".to_owned());
+                }
+                "proposal" | "b" => {
+                    if self.ai_drawer.proposals.is_empty() {
+                        self.log_line("当前无提案可试听；先执行 :ai propose".to_owned());
+                    } else {
+                        self.ai_drawer.audition = AuditionMode::Proposal;
+                        self.console_tab = Some(ConsoleTab::Ai);
+                        self.log_line("A/B 盲听 → B:提案".to_owned());
+                    }
+                }
+                _ => self.log_line("用法：:ai audition main|proposal".to_owned()),
+            },
+            "status" => {
+                self.console_tab = Some(ConsoleTab::Ai);
+                self.log_line(format!(
+                    "AI 抽屉：{} 条待审阅提案 · 当前试听 {}",
+                    self.ai_drawer.proposals.len(),
+                    self.ai_drawer.audition.label()
+                ));
+            }
+            _ => self.log_line(
+                "用法：:ai [propose [风格]|accept|reject|next|prev|clear|audition main|proposal|status]"
+                    .to_owned(),
+            ),
+        }
+    }
+
+    /// 生成一条真实可采纳的鼓机编曲 AI 提案并入队（采纳前不改动工程）。
+    fn propose_ai_drum_section(&mut self, style: &str) {
+        let preset = match yeban_theory::factory_drum_style(style) {
+            Ok(Some(p)) => p,
+            Ok(None) => {
+                self.log_line(format!(
+                    "未知鼓机风格 `{style}`（可用：{}）",
+                    yeban_theory::factory_drum_style_ids().join(", ")
+                ));
+                return;
+            }
+            Err(err) => {
+                self.log_line(format!("读取风格 `{style}` 失败：{err}"));
+                return;
+            }
+        };
+        let params = yeban_theory::DrumGenParams {
+            complexity: 50,
+            intensity: 75,
+            swing_permille: Some(preset.swing_permille),
+            seed: self.project.rng_seed.wrapping_add(self.ai_drawer.proposals.len() as u64 + 1),
+            bars: 4,
+            fill: true,
+        };
+        let ops = match bridge::drum_gen_ops(&self.project, &preset, &params, None) {
+            Ok(ops) => ops,
+            Err(reason) => {
+                self.log_line(format!("AI 提案生成失败：{reason}"));
+                return;
+            }
+        };
+        let note_count = ops
+            .iter()
+            .find_map(|op| match op {
+                Op::AddClip { clip } => match &clip.content {
+                    ClipContent::Midi { notes } => Some(notes.len()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .unwrap_or(0);
+        let id = self.ai_drawer.push(
+            format!("鼓组段落 · {}", preset.name),
+            format!("4 小节 · {note_count} 个音符 · 新建鼓轨"),
+            ops,
+        );
+        self.console_tab = Some(ConsoleTab::Ai);
+        self.log_line(format!(
+            "已生成 AI 提案 #{id}（{}，{note_count} 音符）；:ai accept 采纳 / :ai reject 拒绝",
+            preset.name
+        ));
+    }
+
+    /// 采纳当前选中的 AI 提案，经 `UndoPort` 原子提交（可一键撤销）。
+    pub fn accept_selected_ai_proposal(&mut self) {
+        let Some(proposal) = self.ai_drawer.take_selected() else {
+            self.log_line("当前没有可采纳的 AI 提案；先执行 :ai propose".to_owned());
+            return;
+        };
+        let title = proposal.title.clone();
+        self.commit_edit(
+            &format!("tui: accept ai proposal #{}", proposal.id),
+            proposal.ops,
+            &format!("已采纳 AI 提案 #{}（{title}）", proposal.id),
+        );
+    }
+
+    /// 播报 DAG 撤销/重做历史摘要（对齐 GUI `OpenTimeMachine` 与 `:history`）。
+    fn report_history_summary(&mut self) {
+        let display = self.port.display();
+        let head = display
+            .head
+            .map_or_else(|| "初始根".to_owned(), |id| id.to_canonical_string());
+        self.log_line(format!(
+            "历史时光机：分支 {} · {} 次提交 / {} 分支 · 头 {head} · 可撤销 {} 步 · 可重做 {} 步（:undo N / :redo N）",
+            display.branch,
+            display.commit_count,
+            display.branch_count,
+            display.undoable,
+            display.undone
+        ));
+    }
+
+    /// `:autosave [on|off|status|now]` 命令（关闭 A12 的 TUI 自动保存缺口）。
+    fn command_autosave(&mut self, rest: &str) {
+        match rest.trim().to_ascii_lowercase().as_str() {
+            "on" => {
+                self.autosave.enabled = true;
+                self.log_line("已开启 TUI 自动保存（编辑后可用 :autosave now 立即落盘快照）".to_owned());
+            }
+            "off" => {
+                self.autosave.enabled = false;
+                self.log_line("已关闭 TUI 自动保存".to_owned());
+            }
+            "now" => {
+                self.write_autosave_snapshot(true);
+            }
+            "" | "status" => {
+                let last = self
+                    .autosave
+                    .last_path
+                    .as_ref()
+                    .map_or_else(|| "尚未落盘".to_owned(), |p| p.display().to_string());
+                self.log_line(format!(
+                    "自动保存：{} · 累计 {} 次 · 最近快照：{last}",
+                    if self.autosave.enabled { "开启" } else { "关闭" },
+                    self.autosave.count
+                ));
+            }
+            _ => self.log_line("用法：:autosave [on|off|status|now]".to_owned()),
+        }
+    }
+
+    fn autosave_target_path(&self) -> PathBuf {
+        if let Some(path) = &self.project_path {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("project");
+            let parent = path.parent().unwrap_or_else(|| Path::new("."));
+            return parent.join(format!("{stem}.autosave.yeban"));
+        }
+        std::env::temp_dir().join(format!(
+            "yeban-tui-{}.autosave.yeban",
+            self.project.id.to_canonical_string()
+        ))
+    }
+
+    fn write_autosave_snapshot(&mut self, verbose: bool) {
+        let target = self.autosave_target_path();
+        let prev_path = self.project_path.clone();
+        let prev_dirty = self.dirty;
+        match self.save_to(&target) {
+            Ok(_) => {
+                self.project_path = prev_path;
+                self.dirty = prev_dirty;
+                self.autosave.last_path = Some(target.clone());
+                self.autosave.count = self.autosave.count.saturating_add(1);
+                if verbose {
+                    self.log_line(format!(
+                        "自动保存快照已落盘：{}（累计 {} 次）",
+                        target.display(),
+                        self.autosave.count
+                    ));
+                }
+            }
+            Err(err) => {
+                if verbose {
+                    self.log_line(format!("自动保存失败：{err}"));
+                }
+            }
+        }
+    }
+
+    /// 为音频片段计算指定小节窗口的 Unicode 波形单元（MIDI 片段返回 `None`）。
+    #[must_use]
+    pub fn audio_clip_waveform_cell(
+        &self,
+        clip: &ClipPlacement,
+        bar_start: u64,
+        bar_end: u64,
+        width: usize,
+    ) -> Option<String> {
+        let entry = self.project.clip_pool.get(&clip.clip_id)?;
+        let ClipContent::Audio { asset, .. } = &entry.content else {
+            return None;
+        };
+        let duration = clip.duration_ticks.max(1) as f32;
+        let start_frac = (bar_start.saturating_sub(clip.start_tick) as f32 / duration).clamp(0.0, 1.0);
+        let end_frac = (bar_end.saturating_sub(clip.start_tick) as f32 / duration).clamp(start_frac, 1.0);
+        let raw_bytes = self
+            .archive
+            .as_ref()
+            .and_then(|a| a.assets.iter().find(|(h, _)| h == asset).map(|(_, b)| b.as_slice()));
+        Some(
+            self.waveform_cache
+                .render_slice_for(asset, raw_bytes, start_frac, end_frac, width)
+                .unwrap_or_else(|| "∿".repeat(width)),
+        )
     }
 }
