@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `e36e502bd5f6e350`
+- `Cargo.lock` SHA-256（前 16 位）: `92e44e9185695ff1`
 - 外部依赖包数: **744**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -57,7 +57,7 @@
 
 | 包 | 版本 | 许可 | 类型 | 直接依赖它的成员 |
 | :--- | :--- | :--- | :--- | :--- |
-| `ab_glyph` | `0.2.32` | `Apache-2.0` | 传递 | — |
+| `ab_glyph` | `0.2.33` | `Apache-2.0` | 传递 | — |
 | `ab_glyph_rasterizer` | `0.1.10` | `Apache-2.0` | 传递 | — |
 | `accesskit` | `0.24.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `accesskit_atspi_common` | `0.19.1` | `MIT OR Apache-2.0` | 传递 | — |
@@ -445,7 +445,7 @@
 | `ordered-float` | `5.5.0` | `MIT` | 传递 | — |
 | `ordered-stream` | `0.2.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `os_pipe` | `1.2.3` | `MIT` | 传递 | — |
-| `owned_ttf_parser` | `0.25.1` | `Apache-2.0` | 传递 | — |
+| `owned_ttf_parser` | `0.25.3` | `Apache-2.0` | 传递 | — |
 | `palette` | `0.7.7` | `MIT OR Apache-2.0` | 传递 | — |
 | `palette_derive` | `0.7.7` | `MIT OR Apache-2.0` | 传递 | — |
 | `palette_math` | `0.7.7` | `MIT OR Apache-2.0` | 传递 | — |
@@ -550,13 +550,13 @@
 | `security-framework` | `3.7.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `security-framework-sys` | `2.17.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | 传递 | — |
-| `serde` | `1.0.229` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-ui-mcp`, `yeban-ui-test-port` |
-| `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | 传递 | — |
-| `serde_derive` | `1.0.229` | `MIT OR Apache-2.0` | 传递 | — |
+| `serde` | `1.0.230` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-ui-mcp`, `yeban-ui-test-port` |
+| `serde_core` | `1.0.230` | `MIT OR Apache-2.0` | 传递 | — |
+| `serde_derive` | `1.0.230` | `MIT OR Apache-2.0` | 传递 | — |
 | `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-render`, `yeban-ui-mcp`, `yeban-ui-test-port` |
 | `serde_repr` | `0.1.21` | `MIT OR Apache-2.0` | 传递 | — |
 | `serde_spanned` | `1.1.1` | `MIT OR Apache-2.0` | 传递 | — |
-| `sha2` | `0.11.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-diagnostics`, `yeban-model`, `yeban-render` |
+| `sha2` | `0.11.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-diagnostics`, `yeban-model`, `yeban-otcp`, `yeban-render` |
 | `shlex` | `1.3.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `shlex` | `2.0.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `signal-hook` | `0.3.18` | `Apache-2.0/MIT` | 直接 | `yeban-tui` |

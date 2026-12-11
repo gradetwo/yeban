@@ -15,6 +15,7 @@ use yeban_app::undo::{UndoPort, UndoSession};
 /// 主线程心跳的周期（毫秒）。
 const HEARTBEAT_PERIOD_MS: u64 = 16;
 
+#[allow(clippy::result_large_err)]
 fn main() -> ExitCode {
     let process_started = std::time::Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -295,6 +296,7 @@ impl StartupTiming {
     }
 }
 
+#[allow(clippy::result_large_err)]
 fn run_gui(
     options: &Options,
     process_started: std::time::Instant,
@@ -1361,6 +1363,7 @@ fn run_gui(
 }
 
 /// 打开 GUI **自己的**撤销会话（`ROAD-M4-008`：只在没有挂载控制面时用它）。
+#[allow(clippy::result_large_err)]
 fn open_undo_session(
     source: &str,
     loaded: &mut cli::Loaded,
@@ -1371,6 +1374,7 @@ fn open_undo_session(
 
 /// `[ROAD-M4-001]` 形态 A 的运行态挂载（**只在 `--features in-process-mcp` 下存在**）。
 #[cfg(feature = "in-process-mcp")]
+#[allow(clippy::result_large_err)]
 fn mount_in_process_mcp(
     options: &Options,
     loaded: &cli::Loaded,
