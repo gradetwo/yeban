@@ -19,6 +19,36 @@ escritorio y un agente de IA pueden trabajar en el mismo proyecto codo con codo.
 Este capítulo te lleva de la instalación a tu primera exportación, usando solo
 funcionalidades que existen de verdad.
 
+\section{Ruta de lectura de los cinco volúmenes y consulta rápida}
+\label{sec:five-volume-roadmap}
+
+La documentación de Yeban se organiza en cinco volúmenes y no hace falta leerla de principio a fin de una sola vez. Elige la ruta que mejor encaje con tu momento actual:
+
+\begin{itemize}
+  \item \textbf{Ruta de inicio desde cero}: lee primero los capítulos~\ref{ch:quickstart}--\ref{ch:piano-roll} de esta guía para dominar instalación, pistas, clips y Piano Roll; cuando necesites conceptos de melodía o armonía, consulta el capítulo correspondiente de \emph{Teoría musical para Yeban}.
+  \item \textbf{Ruta de arreglo y producción}: cuando manejes lo básico, usa las tarjetas de rol, el flujo en tres pasadas y la curva de energía de \emph{Arreglo y orquestación} para estructurar el tema, y apoya la elección o el diseño de timbres en \emph{Instrumentos y sintetizadores}.
+  \item \textbf{Ruta de mezcla y acabado}: con el esqueleto del proyecto listo, pasa a \emph{Mezcla} para trabajar estructura de ganancia, EQ, dinámica, espacio y bus maestro, y vuelve al capítulo~\ref{ch:export-sharing} de esta guía para exportar la mezcla completa o los stems.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.24\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Bloqueo habitual & Volumen recomendado & Punto de entrada \\
+\midrule
+Acabas de instalarlo y no sabes dónde hacer clic ni qué atajos usar & \emph{Guía del usuario de Yeban} & Panorama de interfaz de este capítulo, capítulo~\ref{ch:shortcuts} (atajos) y capítulo~\ref{ch:troubleshooting} (solución de problemas) \\
+Melodía plana, acordes que no encajan o dudas de compás & \emph{Teoría musical para Yeban} & Capítulos 4--7 (escalas, acordes, progresiones, melodía) y suplemento de autoevaluación \\
+Estrofa y estribillo sin contraste o arreglo sin energía & \emph{Arreglo y orquestación} & Capítulos 1--5 (tarjetas de rol y capas base) y capítulo 10 (recorrido guiado) \\
+Dudas con el sintetizador, fallo al cargar SFZ o plugins que no aparecen & \emph{Instrumentos y sintetizadores} & Capítulos 2--4 (sintetizador y muestreo), capítulo 6 (caja de ritmos) y capítulo 7 (plugins) \\
+Graves embarrados, voz tapada o mezcla sin pegada & \emph{Mezcla} & Capítulos 2--5 (ganancia, EQ, dinámica, espacio) y capítulo 9 (buses y masterización) \\
+Error al exportar, frecuencia de muestreo distinta o huecos en los stems & \emph{Guía del usuario de Yeban} & Capítulo~\ref{ch:export-sharing} (exportar y compartir) y capítulo~\ref{ch:troubleshooting} (solución de problemas) \\
+\bottomrule
+\end{tabular}
+\caption{Consulta rápida entre los cinco volúmenes según bloqueo habitual}
+\label{tab:five-volume-quickref}
+\end{table}
+
 \section{Instalación y primer arranque}
 
 \subsection{Elegir un método de instalación}
@@ -66,12 +96,12 @@ en una máquina sin pantalla. En una máquina con poca memoria, compila con
 
 \subsection{Primer arranque y la visita guiada}
 
-En el primer arranque la aplicación \emph{no} abre automáticamente la visita guiada: si el
+En el primer arranque la aplicación \emph{no} abre automáticamente la visita guiada\index{visita guiada (onboarding tour)}: si el
 selector de arranque está abierto, la visita se suprime, y cerrarlo no la hace aparecer;
 con \texttt{--open} se omite por diseño. Para verla, ábrela manualmente con
-Ayuda $\to$ Visita guiada. La visita recorre la página de bienvenida, la barra de transporte,
-el área de arreglo, el Piano Roll y la consola del mezclador, y termina con el inspector y la
-biblioteca de sonidos. De los siete pasos, solo los de Piano Roll y mezclador cambian la
+Ayuda $\to$ Visita guiada. La visita recorre la página de bienvenida, la barra de transporte\index{barra de transporte (transport bar)},
+el área de arreglo\index{vista de arreglo (arrangement view)}, el Piano Roll y la consola del mezclador, y termina con el inspector\index{inspector (inspector)} y la
+biblioteca de sonidos\index{biblioteca de sonidos (sound library)}. De los siete pasos, solo los de Piano Roll y mezclador cambian la
 pestaña de la consola inferior; el paso del inspector lo abre únicamente si aún no está
 visible; los demás solo mueven la tarjeta.
 
@@ -84,7 +114,7 @@ visible; los demás solo mueven la tarjeta.
 La barra de menús tiene nueve grupos: Archivo, Editar, Pista, Transporte, Mezcla,
 Vista, Diagnóstico, Ajustes y Ayuda. La barra de transporte, en la parte superior, tiene
 reproducir/pausa (Space), detener, volver a \texttt{001.01.000}, conmutador de
-ciclo (C) y metrónomo, además de la pantalla de tempo (BPM). La pantalla de BPM se puede editar con un clic; la entrada por pulsación (tap) está solo en el selector de inicio. La cuenta de entrada se cicla con el botón de cuenta de entrada de la barra de
+ciclo (C) y metrónomo\index{metrónomo (metronome)}, además de la pantalla de tempo (BPM). La pantalla de BPM se puede editar con un clic; la entrada por pulsación (tap) está solo en el selector de inicio. La cuenta de entrada se cicla con el botón de cuenta de entrada de la barra de
 transporte (0/1/2 compases) o desde el menú «Transporte» (Cmd/Ctrl+Alt+D); al grabar, aquí solo se muestra el
 tiempo restante. Junto al interruptor del metrónomo está el volumen del metrónomo (botón $-$, lectura en porcentaje, botón $+$, paso 5, rango 0--100, valor por defecto 100); con la barra estrecha pasa al menú emergente de desbordamiento «\ldots», que también expone las acciones de exportación de audio y de stems. A su derecha está el selector de espacio de trabajo:
 Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador.
@@ -200,7 +230,7 @@ de exportación de una línea. El bus maestro, las pistas vacías y las pistas s
 
 \screenshot{ch01-export-dialog}{El diálogo de exportación y el recibo/mensaje resultante}
 
-Un clip también se puede \textbf{silenciar por separado}: selecciónalo y pulsa \texttt{Cmd/Ctrl+M} para silenciar solo ese clip sin tocar la pista. Véase \emph{Silenciar un clip} en el capítulo 3.
+Un clip también se puede \textbf{silenciar por separado}: selecciónalo y pulsa \texttt{Cmd/Ctrl+M} para silenciar solo ese clip sin tocar la pista. Véase \emph{Silenciar un clip} en el capítulo~\ref{ch:tracks-clips}.
 
 \section{Mapa de temas de ayuda}
 

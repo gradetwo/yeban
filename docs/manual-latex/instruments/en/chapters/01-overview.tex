@@ -4,7 +4,7 @@
 \classquote{工欲善其事，必先利其器。}{《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)}{learn how tracks, instruments, and sound sources connect before reaching for another preset.}[To do a job well, sharpen your tools first.]
 
 This chapter explains how tracks, instruments, and sound sources relate in Yeban,
-and how the factory synthesizer presets are named and loaded. It describes only
+and how the factory synthesizer presets\index{factory presets} are named and loaded. It describes only
 behaviour that exists in the live code and can be observed in the application or
 in project data.
 
@@ -114,7 +114,7 @@ save the current track as a preset. Presets have two scopes:
 
 The interface button ``Save current track as preset'' uses the instrument-preset
 path. It requires the current track to be bound to a factory-registered SFZ
-instrument. Built-in synth tracks and audio tracks have no portable instrument
+instrument. Built-in synth\index{built-in synthesizer} tracks and audio tracks have no portable instrument
 identity and are rejected with the reason shown in the preset panel. To keep a
 built-in synth track's whole setup as a template, use a track snapshot
 (\texttt{scope: "track"} in project data) or ``Save as Template'', not an
@@ -127,7 +127,7 @@ not instrument presets in the user library. They do not appear in the result of
 
 \section{Decision comparison: sampling, synthesis and physical modelling}
 
-These are not old-versus-new replacements but three answers to “where does the sound come from”: a recording, a parameter system, or a vibration rule. Decide whether you need realism, design freedom, or continuous expression.
+These are not old-versus-new replacements but three answers to “where does the sound come from”: a recording, a parameter system, or a vibration rule\index{physical modeling}. Decide whether you need realism, design freedom, or continuous expression.
 
 \begin{table}[htbp]
 \centering
@@ -147,6 +147,15 @@ Physical modelling & Pitch, articulation and resonance can vary continuously; ex
 \end{table}
 
 \noindent\textbf{Takeaway:} sampling for realism, synthesis for original design, modelling for continuous expression; real projects mix them rather than asking one path to do everything.
+
+\section{Hands-On Exercise}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Create a new empty project and add three MIDI tracks. Assign three different factory synthesizer presets (for example, Hollow Lead, Sub Bass, and Choir Pad), play the same four-bar C-major chord progression while soloing each track in turn, and note how they differ in high-frequency brightness, attack speed, and low-end weight.
+  \item Using the three signal paths from this chapter (built-in synthesizer, SFZ sampler\index{SFZ sampler}, and external VST3/CLAP plugins), write down which sound-source route you would choose for drums, bass, harmonic pad, and lead in a short song you want to produce, along with one reason for each choice.
+\end{enumerate}
+\end{exercise}
 
 \section{Help-topic mapping for this chapter}
 

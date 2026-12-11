@@ -8,7 +8,7 @@
 \classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{Übersetzung: Die Reuse ist für den Fisch da; hat man den Fisch, kann man die Reuse vergessen. Die Schlinge ist für den Hasen da; hat man den Hasen, kann man die Schlinge vergessen. Die Worte sind für den Sinn da; hat man den Sinn, kann man die Worte vergessen. Hinweis: SFZ-Dateien und Samples sind die Reuse; die musikalische Absicht ist der Fisch. Der Klang darf nicht hinter der Dateiverwaltung zurückstehen.}
 
 Ein Synth berechnet Klang; ein gesampeltes Instrument spielt Aufnahmen ab. Yebans
-Sampling-Seite ist um SFZ herum gebaut: eine Textdatei, die beschreibt, welcher
+Sampling-Seite ist um SFZ\index{SFZ-Format} herum gebaut: eine Textdatei, die beschreibt, welcher
 Tastenbereich, welche Anschlagstärke, welche Audiodatei und wie transponiert wird.
 Die Audiodaten bleiben auf der Festplatte. Wer diese Trennung versteht, kann
 „kein Klang“ von einer fehlenden Datei, einer nicht abgedeckten Taste oder dem
@@ -107,7 +107,7 @@ Tastennamen schreibt und das Sample keinen eingebetteten Root-Key hat, sind die
 Belege unzureichend und es findet keine automatische Verschiebung statt; die
 Quittung warnt, dass die Oktave falsch sein kann. Das Projektmodell unterstützt
 \texttt{note\_octave\_override}, und jeder Mixer-Kanalzug hat einen sechsstufigen
-Oktav-Override (Auto $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$, mit $-/+$ schrittweise):
+Oktav-Override\index{Oktav-Override} (Auto $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$, mit $-/+$ schrittweise):
 er verschiebt den Sampler der Spur um ein oder zwei Oktaven, wird mit dem Projekt
 gespeichert und ist rückgängig zu machen, schreibt aber nie den \texttt{pitch\_keycenter}
 der Bibliothek zurück. Wenn die Quittung warnt, dass die Oktave falsch sein kann,
@@ -136,7 +136,7 @@ entscheidet, was Sie hören, wenn Sie das Pad drücken; das Spielgefühl des Pad
 kommt aus Performance und Timing, nicht aus dem Dateiformat. Yebans SFZ behandelt
 nur die Zuordnung von Tastenbereich, Root-Key, Anschlagstärke und Sample;
 MPC-Swing behandelt es nicht. Für einen MPC-artigen Timing-Drag ist das
-MIDI-/Drum-Machine-Timing zuständig (Kapitel 9 behandelt
+MIDI-/Drum-Machine-Timing zuständig (Kapitel~\ref{chap:iconic-instruments} behandelt
 \texttt{micro\_timing\_ticks}); erwarten Sie nicht, dass eine Änderung an einer
 SFZ-Region das liefert.
 
@@ -197,7 +197,7 @@ Polyphonie.
 
 \section{Entscheidungsvergleich: One-Shot, Loop-Multisamples und Multi-Mikrofon}
 
-Sampling ist nicht „größer ist echter“. Ein One-Shot kauft Wucht, gelooptes
+Sampling ist nicht „größer ist echter“. Ein One-Shot\index{One-Shot-Sample} kauft Wucht, gelooptes\index{Multi-Sampling}
 Multisampling kauft Ausdauer, Multi-Mikrofon kauft Raumwahl. Fragen Sie zuerst,
 wie lang der Klang dauern muss, ob die Spielweise wechseln soll und ob der Mix
 eine Raumwahl braucht.
@@ -251,6 +251,15 @@ werden nicht migriert und können anderswo brechen.
   \item \textbf{Nach Rechnerwechsel stumm}: Prüfen Sie, ob sich der Bibliotheks-Root verschoben hat und ob das Projekt einen relativen Pfad oder einen absoluten Pfad außerhalb der Bibliothek speichert.
   \item \textbf{Bibliothek installiert, Liste leer}: Klicken Sie „Sample-Bibliothek prüfen“ und prüfen Sie, ob der Root beschreibbar und das Paket vollständig ist; lesen Sie eine leere Liste nicht als „keine Instrumente“.
 \end{enumerate}
+
+\section{Praxisübung}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Laden Sie ein lokales SFZ-Instrument (oder ein einzelnes WAV-Sample) über den Sampler-Einstieg auf eine MIDI-Spur, spielen Sie in der Piano-Rolle eine Tonleiter vom tiefen bis ins hohe Register und prüfen Sie, ob Grundton\index{Grundton (Root Key)} und Tastaturgrenzen\index{Keyzone} sauber abgebildet sind.
+  \item Zeichnen Sie auf derselben Tonhöhe drei aufeinanderfolgende Noten mit niedriger (40), mittlerer (85) und hoher (120) Velocity im Loop und kontrollieren Sie, ob Velocity-Schichten\index{Velocity-Schicht} und Lautstärkeabstufung natürlich reagieren.
+\end{enumerate}
+\end{exercise}
 
 \section{Zuordnung der Hilfethemen}
 

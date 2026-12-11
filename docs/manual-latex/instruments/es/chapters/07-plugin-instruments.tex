@@ -3,8 +3,8 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{Traducción: Las piedras de otra colina pueden pulir el jade. Nota: los instrumentos plugin de terceros traen fuentes de sonido externas — pero primero comprende los límites del escaneo, la carga y el renderizado sin conexión.}
 
-Un instrumento plugin trae una fuente de sonido de terceros a Yeban: escaneas VST3 y
-CLAP locales, eliges una clase de instrumento, lo cargas en la pista MIDI actual y el
+Un instrumento plugin trae una fuente de sonido de terceros a Yeban: escaneas VST3\index{plugin VST3} y
+CLAP\index{plugin CLAP} locales, eliges una clase de instrumento, lo cargas en la pista MIDI actual y el
 proyecto gana un dispositivo de ``instrumento externo''. No es la misma implementación
 que el sinte integrado o el sampler SFZ: los parámetros internos del plugin no se asignan
 a los mandos estándar de la tarjeta de dispositivo de Yeban. La compilación actual admite
@@ -53,7 +53,7 @@ mismo panel de plugins (etiqueta de accesibilidad ``打开插件与 ARA 面板''
 \hline
 Control & Propósito & Valor & Nota \\
 \hline
-Directorios extra de escaneo & Se añaden a las rutas de búsqueda predeterminadas & Varios, separados por \texttt{;} & Solo afecta al escaneo; la carga sigue pasando el control de ruta \\
+Directorios extra de escaneo & Se añaden a las rutas de búsqueda predeterminadas & Varios, separados por \texttt{;} & Solo afecta al escaneo; la carga sigue pasando el control de ruta\index{control de ruta de plugins (plugin path gate)} \\
 Escaneo & Lee los VST3/CLAP locales, una fila por clase & — & Los plugins defectuosos quedan como filas de error en rojo; el panel no se aborta \\
 Fila & Una clase por fila & Clase/\allowbreak fabricante/\allowbreak instrumento o efecto/\allowbreak ARA/\allowbreak utilizable & Un fallo a nivel de módulo tiene el nombre de clase vacío \\
 Cargar en la pista actual & Carga de validación y escritura de una definición de dispositivo & Solo filas utilizables & El texto de fallo va a la línea de resultado; sin respaldo predeterminado \\
@@ -75,17 +75,11 @@ y \texttt{/Library/Audio/Plug-Ins/CLAP}; Windows
 \texttt{YEBAN\_CLAP\_PATHS} añade más. Los directorios extra
 los proporciona el operador; los directorios inexistentes no se omiten en silencio --- la línea de estado nombra cada uno (véase abajo).
 
-Tras un escaneo, la línea de estado del panel informa recuentos fijos en chino: «扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用» (N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas). Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «扫描 N 个类：X 可用，Y 失败». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos --- «M 个额外扫描目录不存在，已跳过：<rutas>»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías.
+Tras un escaneo, la línea de estado del panel resume cuántas clases son utilizables, fallidas, omitidas o desactivadas, y señala expresamente cualquier directorio extra inexistente.
 
-Advertencia: un directorio de escaneo no es automáticamente un directorio cargable.
-El control de ruta VST3 reconoce las raíces de la variable de entorno
-\texttt{YEBAN\_VST3\_PATHS} más los valores predeterminados de la plataforma; los
-directorios extra escritos en el panel solo participan en el escaneo y no están en
-ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio extra,
-pon el directorio en \texttt{YEBAN\_VST3\_PATHS} y reinicia; de lo contrario verás
-``escaneado pero carga rechazada''. CLAP no tiene comprobación de raíz VST3: un
-\texttt{.clap} seleccionado solo necesita existir como archivo regular, canonizarse
-y terminar en \texttt{.clap}.
+\begin{tipbox}
+\textbf{Referencia de ingeniería (fórmula de recuento de escaneo y control de ruta)}: la línea de estado del panel informa recuentos fijos en chino: «扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用» (N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas). Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «扫描 N 个类：X 可用，Y 失败». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos --- «M 个额外扫描目录不存在，已跳过：<rutas>»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías. Además, un directorio de escaneo no es automáticamente un directorio cargable: el control de ruta VST3 reconoce las raíces de la variable de entorno \texttt{YEBAN\_VST3\_PATHS} más los valores predeterminados de la plataforma; los directorios extra escritos en el panel solo participan en el escaneo y no están en ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio extra, pon el directorio en \texttt{YEBAN\_VST3\_PATHS} y reinicia; de lo contrario verás ``escaneado pero carga rechazada''. CLAP no tiene comprobación de raíz VST3: un \texttt{.clap} seleccionado solo necesita existir como archivo regular, canonizarse y terminar en \texttt{.clap}.
+\end{tipbox}
 
 \section{Contrato de carga}
 
@@ -109,7 +103,7 @@ proyecto recibe un dispositivo \texttt{ExternalInstrument}:
 
 \begin{itemize}
   \item nombre del dispositivo = nombre de la instancia del plugin;
-  \item \texttt{latency\_samples} = latencia informada por el plugin, incluida en el PDC de la pista;
+  \item \texttt{latency\_samples} = latencia informada por el plugin, incluida en el PDC\index{compensación de latencia de plugins (PDC)} de la pista;
   \item vinculación \texttt{plugin} = ruta, nombre de clase y una instantánea de estado tomada en el momento de la carga;
   \item \texttt{params} vacío — Yeban no asigna los parámetros del plugin a sus propios DeviceParams.
 \end{itemize}
@@ -165,7 +159,7 @@ explícita, sin recurrir a una fuente integrada.
 
 \section{ARA no es un instrumento plugin}
 
-El lado derecho del panel son sesiones ARA: vincular una ruta de plugin + wav,
+El lado derecho del panel son sesiones ARA\index{extensión de audio ARA}: vincular una ruta de plugin + wav,
 consultar una sesión, renderizar la salida. Gestiona el análisis/renderizado de
 audio en pista, no ``montar un plugin como instrumento en una pista MIDI''. Las
 sesiones ARA están limitadas a 64; este capítulo no cubre los pasos de
@@ -174,7 +168,7 @@ cadena.
 
 \section{Catálogo VST3 seleccionado}
 
-El panel incluye además un «catálogo VST3 seleccionado»: una instantánea integrada, sincronizada con plugins/plugins.json de gradetwo/yeban-extras, consultable sin conexión; solo lista plugins gratuitos o de código abierto, en diez categorías --- sintetizador, sampler, caja de ritmos, reverberación, retardo, ecualizador, compresor, distorsión, modulación, masterización. Las descargas solo van a la URL oficial del fabricante; Yeban no distribuye ningún binario de plugin. Elija una entrada y descargue: el paquete de instalación cae en \texttt{vst3-installers} dentro del directorio de caché de demos (Linux por defecto \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; la raíz de caché se mueve con \texttt{YEBAN\_DEMOS\_CACHE} o \texttt{YEBAN\_DEMOS\_DIR}). El progreso, el éxito y el fallo aparecen todos en la línea de estado del catálogo; los fallos van en ámbar (\texttt{Tokens.warn-amber}), nunca se tragan. El catálogo solo existe en la GUI; MCP y TUI no tocan los VST3. La descarga solo recupera el paquete de instalación --- instálelo fuera de Yeban y vuelva a escanear desde el panel.
+El panel incluye además un «catálogo VST3 seleccionado»\index{catálogo VST3 seleccionado}: una instantánea integrada, sincronizada con plugins/plugins.json de gradetwo/yeban-extras, consultable sin conexión; solo lista plugins gratuitos o de código abierto, en diez categorías --- sintetizador, sampler, caja de ritmos, reverberación, retardo, ecualizador, compresor, distorsión, modulación, masterización. Las descargas solo van a la URL oficial del fabricante; Yeban no distribuye ningún binario de plugin. Elija una entrada y descargue: el paquete de instalación cae en \texttt{vst3-installers} dentro del directorio de caché de demos (Linux por defecto \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; la raíz de caché se mueve con \texttt{YEBAN\_DEMOS\_CACHE} o \texttt{YEBAN\_DEMOS\_DIR}). El progreso, el éxito y el fallo aparecen todos en la línea de estado del catálogo; los fallos van en ámbar (\texttt{Tokens.warn-amber}), nunca se tragan. El catálogo solo existe en la GUI; MCP y TUI no tocan los VST3. La descarga solo recupera el paquete de instalación --- instálelo fuera de Yeban y vuelva a escanear desde el panel.
 
 \section{Desactivar y volver a activar}
 
@@ -220,6 +214,15 @@ Un plugin que no quiera puede desactivarse desde el panel: cambie la fila selecc
         cargar VST3, el directorio debe estar en \texttt{YEBAN\_VST3\_PATHS}; CLAP usa
         el control de archivo descrito arriba.
 \end{itemize}
+
+\section{Ejercicio práctico}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Abre el panel de plugins desde el dock inferior, lanza un escaneo local y comprueba en la línea de estado los cuatro recuentos (utilizables, fallidas, omitidas y desactivadas); si usas un directorio propio de plugins, añádelo a \texttt{YEBAN\_VST3\_PATHS}, reinicia y verifica la carga.
+  \item Carga un instrumento VST3 o CLAP utilizable en la pista MIDI actual, escribe 2 compases de notas en el Piano Roll para verificar la reproducción en tiempo real y realiza después una exportación WAV sin conexión para confirmar que el audio exportado coincide con la escucha en directo.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapa de temas de ayuda}
 

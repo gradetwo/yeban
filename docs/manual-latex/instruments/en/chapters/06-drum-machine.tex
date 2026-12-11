@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{a drum machine carries no melody, but it decides whether the groove stands.}[The drum has no place among the five tones, yet without it the five tones cannot be in harmony.]
 
-Yeban's "drum machine" has two entries: a \textbf{generation path} (pick a style, generate a new clip) and a \textbf{16-step grid editor} (edit an existing drum pattern). On the generation path you choose a style, set complexity/intensity/swing/bars/seed, and it generates an editable MIDI drum pattern, installing the kit and effect chain along the way. There are two timbre routes: the acoustic family binds an SFZ sampled kit, and the electronic family installs a built-in synth drum machine. This chapter first explains drum timbre and step sequencing, then what Yeban can actually do and what it cannot.
+Yeban's "drum machine\index{drum machine}" has two entries: a \textbf{generation path} (pick a style, generate a new clip) and a \textbf{16-step grid editor} (edit an existing drum pattern). On the generation path you choose a style, set complexity/intensity/swing/bars/seed, and it generates an editable MIDI drum pattern, installing the kit and effect chain along the way. There are two timbre routes: the acoustic family binds an SFZ sampled kit, and the electronic family installs a built-in synth drum machine. This chapter first explains drum timbre and step sequencing\index{step sequencer}, then what Yeban can actually do and what it cannot.
 
 \begin{itemize}
   \item \textbf{Factory styles}: Yeban ships with \textbf{26} factory styles (7 acoustic + 19 electronic), listed in full in Table~\ref{tab:drum-families}.
@@ -31,7 +31,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
-The engine selects exactly one source per track, in the priority order drum machine, then SFZ, then polyphonic synth. The model is not limited to one source: several may coexist on the same track, but only the selected one sounds and the UI reports which sources are ignored. Consequently acoustic and electronic cannot sound in parallel on one track; to use both a sampled kit and the synth drum machine, use two tracks. The electronic key map is GM percussion: core 36 kick, 38 snare, 39 clap, 42 closed hat, 46 open hat; optional 37 rim, 43/45/48 low/mid/high tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 independent 808 bass.
+The engine selects exactly one source per track, in the priority order drum machine, then SFZ, then polyphonic synth. The model is not limited to one source: several may coexist on the same track, but only the selected one sounds and the UI reports which sources are ignored. Consequently acoustic and electronic cannot sound in parallel on one track; to use both a sampled kit and the synth drum machine, use two tracks. The electronic key map is GM percussion: core 36 kick\index{kick drum}, 38 snare\index{snare drum}, 39 clap, 42 closed hat, 46 open hat; optional 37 rim, 43/45/48 low/mid/high tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 independent 808 bass.
 
 The acoustic key map follows the bound SFZ program; do not apply the electronic 46 open-hat rule blindly. Some acoustic programs fold the open hat into 42 and control it with CC4 pedal; which map Yeban's default basic kit uses depends on the actual SFZ file, not on this chapter's electronic table.
 
@@ -48,7 +48,7 @@ Voice & Synthesis structure & Key parameters \\
 \hline
 Kick & A sine sweeping exponentially from \texttt{glide\_hz} to \texttt{tune\_hz} + exponential amplitude envelope & Tune, glide start, glide time, decay, level, pan \\
 Snare & Two fixed-frequency sines summed + a noise band, with separate envelopes & Tone frequency/ratio/decay, noise band edges, noise decay, level \\
-Hi-hat & Six inharmonic square waves summed → band-pass approximation → very fast decay; closed and open share the recipe & Base frequency, edges, closed/open decay, level \\
+Hi-hat\index{hi-hat} & Six inharmonic square waves summed → band-pass approximation → very fast decay; closed and open share the recipe & Base frequency, edges, closed/open decay, level \\
 Clap & Band-passed white noise × multiple short onsets; the last onset carries a long tail & Edges, burst count, burst spacing/decay, tail decay \\
 \hline
 \end{tabular}
@@ -176,6 +176,15 @@ The entry is Edit $\to$ Drum Step Grid (Pattern)... . It edits a drum clip that 
   \item \textbf{No second choke group.} Only closed hat chokes open hat; crash, toms, and others have no choke.
   \item \textbf{No second audible synth drum machine on the same track.} The engine selects one source per track (drum machine, then SFZ, then polyphonic synth); multiple sources may coexist in the model, but only the selected one sounds, with an ignore hint. To layer acoustic and electronic, use two tracks.
 \end{itemize}
+
+\section{Hands-On Exercise}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Open the drum generation entry point, generate a two-bar pattern with any factory style preset, loop it, and inspect where the kick, snare, and hi-hat land on the 16-step grid.
+  \item Keeping the kick and snare skeleton fixed, adjust the hi-hat density or swing amount and A/B the result to find the threshold where the groove shifts from rigid straight time to a relaxed forward feel.
+\end{enumerate}
+\end{exercise}
 
 \section{Help-topic mapping}
 

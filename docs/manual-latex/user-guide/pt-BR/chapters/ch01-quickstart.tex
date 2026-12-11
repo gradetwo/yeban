@@ -18,6 +18,36 @@ superfície completa de ferramentas MCP. Uma pessoa no desktop e um agente de IA
 trabalhar no mesmo projeto lado a lado. Este capítulo leva você da instalação à sua
 primeira exportação, usando apenas recursos que realmente existem.
 
+\section{Mapa de leitura dos cinco volumes e consulta rápida}
+\label{sec:five-volume-roadmap}
+
+A documentação do Yeban é organizada em cinco volumes, que não precisam ser lidos de capa a capa. Escolha a trilha mais adequada ao seu momento atual:
+
+\begin{itemize}
+  \item \textbf{Trilha para iniciantes}: comece pelos Capítulos~\ref{ch:quickstart}--\ref{ch:piano-roll} deste volume para dominar instalação, faixas, edição e exportação; sempre que surgir dúvida de melodia ou acordes, consulte o capítulo correspondente do \emph{Manual de Teoria Musical}.
+  \item \textbf{Trilha de arranjo e produção}: depois de dominar o básico da interface, use os cartões de função, o fluxo em três passagens e as curvas de energia do \emph{Manual de Arranjo e Orquestração} para estruturar a música, recorrendo ao \emph{Manual de Instrumentos e Sintetizadores} para escolher ou criar timbres.
+  \item \textbf{Trilha avançada de mixagem e timbres}: com o esqueleto da música pronto, avance para o \emph{Manual de Mixagem} para ajustar estrutura de ganho, EQ, dinâmica, espaço e buses, e retorne ao Capítulo~\ref{ch:export-sharing} deste volume para a entrega final em mixagem completa ou stems.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.24\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Bloqueio comum & Volume recomendado & Ponto de entrada sugerido \\
+\midrule
+Recém-instalado, sem saber onde clicar ou qual atalho usar & Manual do Usuário do Yeban & Visão geral neste capítulo, Capítulo~\ref{ch:shortcuts} (atalhos) e Capítulo~\ref{ch:troubleshooting} (solução de problemas) \\
+Melodia monótona, acordes sem fluidez ou dúvida em fórmulas de compasso & Manual de Teoria Musical & Capítulos 4--7 (escalas, acordes, progressões, melodia) e autoavaliação do suplemento \\
+Verso e refrão sem contraste ou arranjo soando plano & Manual de Arranjo e Orquestração & Capítulos 1--5 (cartões de função e fundamentos) e Capítulo 10 (passo a passo completo) \\
+Dificuldade em ajustar sintetizadores, erro ao carregar SFZ ou plug-in não detectado & Manual de Instrumentos e Sintetizadores & Capítulos 2--4 (síntese e amostragem), Capítulo 6 (bateria) e Capítulo 7 (instrumentos plug-in) \\
+Graves embolados, vocal encoberto ou mixagem sem pressão & Manual de Mixagem & Capítulos 2--5 (ganho, EQ, dinâmica, espaço) e Capítulo 9 (buses e masterização) \\
+Erro na exportação, taxa de amostragem incompatível ou stems fora de ordem & Manual do Usuário do Yeban & Capítulo~\ref{ch:export-sharing} (exportação e compartilhamento) e Capítulo~\ref{ch:troubleshooting} (solução de problemas) \\
+\bottomrule
+\end{tabular}
+\caption{Tabela de consulta rápida entre os cinco volumes}
+\label{tab:five-volume-quickref}
+\end{table}
+
 \section{Instalação e primeira execução}
 
 \subsection{Escolha um método de instalação}
@@ -67,9 +97,9 @@ uma máquina sem monitor. Em uma máquina com pouca memória, compile com
 Na primeira execução, o aplicativo \emph{não} abre automaticamente a visita guiada: se o
 seletor de inicialização estiver aberto, a visita é suprimida, e fechá-lo não a traz de volta;
 com \texttt{--open} ela é ignorada por projeto. Para vê-la, abra-a manualmente em
-Ajuda $\to$ Visita guiada. A visita percorre a página de boas-vindas, a barra de transporte,
-a área de arranjo, o Piano Roll e o console do Mixer, terminando com o inspetor e a
-biblioteca de sons. Dos sete passos, apenas os do Piano Roll e do Mixer trocam a aba da
+Ajuda $\to$ Visita guiada. A visita percorre a página de boas-vindas, a barra de transporte\index{barra de transporte},
+a área de arranjo, o Piano Roll\index{Piano Roll} e o console do Mixer, terminando com o inspetor\index{inspetor de canal} e a
+biblioteca de sons\index{biblioteca de sons}. Dos sete passos, apenas os do Piano Roll e do Mixer trocam a aba da
 console inferior; o passo do inspetor só o abre se ele ainda não estiver visível; os demais
 apenas movem o cartão.
 
@@ -81,7 +111,7 @@ apenas movem o cartão.
 
 A barra de menus tem nove grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir,
 Diagnóstico, Configurações e Ajuda. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar,
-voltar para \texttt{001.01.000}, alternância de ciclo (C) e metrônomo,
+voltar para \texttt{001.01.000}, alternância de ciclo (C) e metrônomo\index{metrônomo},
 O código de tempo do LCD é BBB.BB.TTT: compasso (3 dígitos), batida (2 dígitos) e tick dentro da batida (3 dígitos), cada um preenchido com zeros; compasso e batida começam em 1, o tick em 0.
 Quando o projeto tem mapas de andamento ou fórmula de compasso, o timecode do transporte é gerado pelo formatador de grade do projeto (\texttt{grid.timecode\_at}), não pela fórmula fixa acima; a fórmula fixa vale apenas sem grade.
 além da exibição de andamento (BPM) com edição por clique (clique na leitura, digite um valor e pressione Enter para confirmar); o tap tempo não fica na barra de transporte, e sim no seletor inicial. A contagem de entrada é alternada pelo botão de contagem de entrada na barra de
@@ -187,7 +217,7 @@ um índice \texttt{stems-manifest.json} mais um recibo de exportação de uma li
 
 \screenshot{ch01-export-dialog}{A caixa de diálogo de exportação e o recibo/mensagem resultante}
 
-Um clipe também pode ser \textbf{silenciado sozinho}: selecione-o e pressione \texttt{Cmd/Ctrl+M} para silenciar apenas esse clipe sem afetar a pista. Veja \emph{Mudo do clipe} no capítulo 3.
+Um clipe também pode ser \textbf{silenciado sozinho}: selecione-o e pressione \texttt{Cmd/Ctrl+M} para silenciar apenas esse clipe sem afetar a pista. Veja \emph{Mudo do clipe} no Capítulo~\ref{ch:tracks-clips}.
 
 \section{Mapeamento de tópicos de ajuda}
 

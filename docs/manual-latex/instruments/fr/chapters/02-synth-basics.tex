@@ -12,8 +12,8 @@ code; les valeurs sont reproduites sans aucun traitement au-delà de l'arrondi.
 
 Le synthé intégré utilise une piscine vocale de taille fixe par piste, tenant au plus 16
 Des voix qui sonnent. Chaque voix a deux branches oscillatrices, une échelle à quatre pôles
-filtre passe-bas, et enveloppe d'amplitude. Les deux branches tirent de la même cinq
-Tables d'ondes: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
+filtre passe-bas\index{filtre passe-bas}, et enveloppe\index{enveloppe ADSR} d'amplitude. Les deux branches tirent de la même cinq
+Tables d'ondes\index{synthèse par table d'ondes}: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
 \texttt{metallic} et \texttt{glass}. Chaque branche a son propre niveau et sa propre détune;
 les branches sont mélangées avant le passage inférieur et l'enveloppe.
 
@@ -40,7 +40,7 @@ les branches sont mélangées avant le passage inférieur et l'enveloppe.
 \end{center}
 
 Le filtre est un passe-bas à quatre pôles. Le dispositif serre la coupure à entre
-20 Hz et 0,45 fois la vitesse de prélèvement; la résonance et le lecteur sont des valeurs de bouton 0 à 1.
+20 Hz et 0,45 fois la vitesse de prélèvement; la résonance\index{résonance du filtre} et le lecteur sont des valeurs de bouton 0 à 1.
 Au niveau de la commande 0, le stade de distorsion est contourné de façon exacte par bit; à 1 il est de +36 dB de
 avant la course, répartie uniformément en dB entre les deux. La sortie est auto-compensée, donc
 le fait de tourner le lecteur change l'harmonique plutôt que la sonorité globale.
@@ -72,7 +72,7 @@ Parameter & Meaning & Valid range & Default when absent \\
 \texttt{osc1\_wave} & First-branch wavetable & 0--4 (rounded) & 0 (hollow) \\
 \texttt{osc2\_wave} & Second-branch wavetable & 0--4 (rounded) & 0 (hollow) \\
 \texttt{osc1\_level} & First-branch level & 0--1 & 1.0 (full) \\
-\texttt{osc1\_detune\_cents} & First-branch detune & ±4800 cents & 0.0 \\
+\texttt{osc1\_detune\_cents} & First-branch detune\index{désaccordage (detune)} & ±4800 cents & 0.0 \\
 \texttt{osc2\_level} & Second-branch level & 0--1 & 0.0 (off) \\
 \texttt{osc2\_detune\_cents} & Second-branch detune & ±4800 cents & 0.0 \\
 \hline
@@ -105,7 +105,7 @@ Preset & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
 Hollow Lead & 2400 & 0.20 & 0.00 \\
 Warm Organ & 1800 & 0.15 & 0.10 \\
 Choir Pad & 2200 & 0.25 & 0.00 \\
-FM Bell & 4200 & 0.30 & 0.15 \\
+FM\index{synthèse FM} Bell & 4200 & 0.30 & 0.15 \\
 Glass Pluck & 3600 & 0.20 & 0.00 \\
 Sub Bass & 420 & 0.35 & 0.25 \\
 \hline
@@ -144,7 +144,7 @@ plus court; Sub Bass repousse la coupure à 420 Hz et ne garde que l'extrémité
 
 \subsection{Trois synthés repères : trois caractères de synthèse soustractive}
 
-Une table de paramètres vous indique ce qui est maintenant; elle ne vous dit pas pourquoi le jouer de cette façon. Trois instruments dans l'histoire de la carte de synthèse soustractive sur les trois mouvements de ce chapitre: le Minimoog transforme ``moins'' en poids, le Juno transforme ``pens'' en largeur, et le TB-303 transforme ``une ligne'' en rainure.
+Une table de paramètres vous indique ce qui est maintenant; elle ne vous dit pas pourquoi le jouer de cette façon. Trois instruments dans l'histoire de la carte de synthèse soustractive\index{synthèse soustractive} sur les trois mouvements de ce chapitre: le Minimoog transforme ``moins'' en poids, le Juno transforme ``pens'' en largeur, et le TB-303 transforme ``une ligne'' en rainure.
 
 \textbf{Le Minimoog (1970)} a emballé le module Moog de taille pièce dans un instrument portable : trois oscillateurs, un passe-bas d'échelle et aucun préréglage rappelable. Sa leçon n'est pas « plus de paramètres sont meilleurs », mais « chaque branche a besoin d'un emploi ». Ce chapitre ne comporte que deux branches, ce qui est exactement l'exercice : laissez \texttt{osc1} établir la ligne, puis utilisez le niveau de \texttt{osc2} et détachez pour l'épaisseur ; laissez la troisième couche s'arranger au lieu de la forcer à en faire un seul patch. La sous-basse d'Yeban, avec un passe-bas de 420 Hz et une branche d'orgue, est une autre façon d'écrire «moins».
 
@@ -180,6 +180,15 @@ Table d'ondes & Balaye différentes formes d'onde dans le temps pour des texture
 
 \noindent\textbf{À retenir :} Yeban s'appuie aujourd'hui sur le chemin soustractif ; la FM et le balayage de table d'ondes dans le temps sont des connaissances de choix, pas des moteurs intégrés.
 
+
+\section{Exercice pratique}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Sur une piste MIDI dotée du synthétiseur intégré, laissez le niveau de la seconde branche \texttt{osc2\_level} à 0 et parcourez tour à tour les cinq formes d'onde de \texttt{osc1\_wave} (0 à 4) dans les registres C3 et C5 afin de comparer leur contenu harmonique.
+  \item Ouvrez ensuite la seconde branche (\texttt{osc2\_level = 0.7}) et réglez \texttt{osc2\_detune\_cents} successivement sur 0, +8 puis +18 cents pour percevoir les battements de phase et l'épaisseur du son ; ajustez enfin la fréquence de coupure \texttt{cutoff\_hz} et la résonance \texttt{resonance} jusqu'à trouver un équilibre ni agressif ni étouffé.
+\end{enumerate}
+\end{exercise}
 
 \section{Mappage topique d'aide pour ce chapitre}
 

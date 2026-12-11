@@ -3,7 +3,7 @@
 
 \classquote{井蛙不可以语于海者，拘于虚也；夏虫不可以语于冰者，笃于时也。}{《庄子·秋水》 / Zhuangzi, "Autumn Floods" (Qiu Shui)}{Tradução: A rã do poço não pode falar do mar, limitada pelo seu buraco; o inseto de verão não pode falar do gelo, preso à sua estação. Nota: os experimentos avançados saem deliberadamente da faixa familiar de parâmetros e hábitos de escuta.}
 
-Os Capítulos 1--10 cobrem o caminho de sinal do Yeban, os contratos de parâmetros e os julgamentos básicos. Este capítulo não os repete. Ele transforma técnicas avançadas comuns em experimentos que você pode rodar no Yeban: cada seção diz qual problema de escuta ela resolve, o que esta build pode e não pode fazer, e um passo repetível de treino de ouvido/operação. As técnicas que não têm ponto de entrada aqui são marcadas como limites; não pegamos botões emprestados de uma DAW genérica fingindo que existem no Yeban.
+Os Capítulos~\ref{chap:mixing-overview}--\ref{chap:rough-to-finished} cobrem o caminho de sinal do Yeban, os contratos de parâmetros e os julgamentos básicos. Este capítulo não os repete. Ele transforma técnicas avançadas comuns em experimentos que você pode rodar no Yeban: cada seção diz qual problema de escuta ela resolve, o que esta build pode e não pode fazer, e um passo repetível de treino de ouvido/operação. As técnicas que não têm ponto de entrada aqui são marcadas como limites; não pegamos botões emprestados de uma DAW genérica fingindo que existem no Yeban.
 
 \section{Orçamento de nível e loudness de plataforma}
 
@@ -63,7 +63,7 @@ A \term{compressão sidechain} usa o nível de uma faixa para disparar a compres
 
 O \term{Gate} fecha ou atenua profundamente um sinal abaixo do limiar para remover ruído, vazamento e caudas indesejadas; um \term{Expansor} abaixa ainda mais o sinal abaixo do limiar para aumentar o contraste de nível, e não para silenciá-lo. Ambos agem abaixo do limiar, o oposto de um compressor. O DSP do Yeban contém um \texttt{gate.rs} separado com os modos Gate / Expander / Ducker, mas ele não está ligado à cadeia de dispositivos e não tem entrada no rack nem no painel nesta build. Não dá para substituí-lo aumentando o ratio do compressor: um compressor não fecha o sinal durante o silêncio.
 
-A \term{compressão paralela} combina um sinal seco com uma cópia fortemente comprimida, para que os transientes e os detalhes sobrevivam enquanto as partes sustentadas ficam mais densas. O Yeban pode aproximar isso: crie uma faixa de retorno auxiliar, insira um compressor no retorno, envie a fonte para ele e deixe o retorno alimentar o master enquanto o caminho seco fica na faixa original. Sends e retornos são tratados no Capítulo 5; os parâmetros do compressor, no Capítulo 4. Isto não é uma chave ``paralela'' de plug-in, e sim a soma de dois caminhos de sinal; o compressor do retorno processa todas as faixas enviadas para ele.
+A \term{compressão paralela} combina um sinal seco com uma cópia fortemente comprimida, para que os transientes e os detalhes sobrevivam enquanto as partes sustentadas ficam mais densas. O Yeban pode aproximar isso: crie uma faixa de retorno auxiliar, insira um compressor no retorno, envie a fonte para ele e deixe o retorno alimentar o master enquanto o caminho seco fica na faixa original. Sends e retornos são tratados no Capítulo~\ref{chap:space-effects}; os parâmetros do compressor, no Capítulo~\ref{chap:dynamics}. Isto não é uma chave ``paralela'' de plug-in, e sim a soma de dois caminhos de sinal; o compressor do retorno processa todas as faixas enviadas para ele.
 
 \subsection{Experimento 3: compressão paralela por send}
 

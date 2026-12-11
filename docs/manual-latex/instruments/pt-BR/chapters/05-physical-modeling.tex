@@ -3,7 +3,7 @@
 
 \classquote{臣以神遇而不以目视，官知止而神欲行。}{《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)}{Tradução: Encontro-o com o espírito em vez de olhá-lo com o olho; os sentidos param e o espírito se move. Nota: a afinação de modelagem física funciona da mesma forma — ouça primeiro a ressonância, depois leia os números.}
 
-Modelagem física não é "amostrar um instrumento real e reproduzi-lo"; usa um conjunto de modos ressonantes
+Modelagem física não é "amostrar um instrumento real e reproduzi-lo"; usa um conjunto de modos\index{síntese modal} ressonantes
 para simular como um objeto vibra depois de ser golpeado. Altura, material, tamanho e posição do golpe
 tornam-se parâmetros computáveis, então ela pode produzir variações contínuas que uma biblioteca de samples
 não pode enumerar. O Yeban atualmente tem apenas o núcleo DSP desse caminho, não um instrumento que possa ser
@@ -11,7 +11,7 @@ colocado em uma faixa. Este capítulo, portanto, escreve "princípio + estado at
 
 \section{A ideia básica da síntese modal}
 
-Um golpe fornece excitação de banda larga: um impulso curto, uma explosão de ruído ou uma mistura. O objeto
+Um golpe fornece excitação\index{excitação (modelagem física)} de banda larga: um impulso curto, uma explosão de ruído ou uma mistura. O objeto
 em si é um conjunto de ressonadores, cada modo com sua própria frequência, amortecimento e forma. A excitação
 entra em todos os modos de uma vez, e a saída é uma soma ponderada pela posição de captação. Mudar o ponto de
 excitação muda quais modos são excitados; mudar o ponto de captação muda quais modos são ouvidos. Esse é o
@@ -97,7 +97,7 @@ exatamente sobre um nó suprime aquele modo. Isso é geometria, não um filtro. 
 de $x$ e $y$, porque as linhas nodais da membrana e da placa são bidimensionais.
 
 O acoplamento de dois ressonadores é a capacidade de segundo estágio: dois osciladores acoplados por mola dividem
-suas frequências normais. Com $k=0$, degenera para um único ressonador e o segundo fica silencioso; à medida que
+suas frequências normais. Com $k=0$, degenera para um único ressonador\index{ressonador} e o segundo fica silencioso; à medida que
 $k$ cresce, a divisão fica óbvia. \texttt{coupling\_ratio} define a altura do segundo ressonador em relação à
 fundamental; próximo de 1 significa detune. É para "um objeto com duas cavidades acopladas", não dois
 instrumentos independentes empilhados.
@@ -146,6 +146,15 @@ amortecimento ou posição de excitação errados podem soar como ruído metáli
 não pode substituir o detalhe real gravado de uma biblioteca de samples. O Yeban ainda não tem essa cadeia de
 instrumentos, então os usuários devem continuar usando o sintetizador ou o SFZ para fazer som. Os parâmetros e
 fórmulas aqui são referência de projeto para uma conexão posterior, não controles que existem agora.
+
+\section{Exercício prático}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escolha duas gravações acústicas reais (por exemplo, violão dedilhado e marimba ou glockenspiel) e compare a proporção temporal entre o transiente de ataque (excitação) e o decaimento (ressonador), relacionando o que ouve aos papéis dos parâmetros dos quatro modelos modais deste capítulo.
+  \item Considerando o limite atual da build descrito neste capítulo, monte no Yeban um timbre substituto de ataque curto e cauda limpa usando o sintetizador integrado (como Glass Pluck ou FM Bell) ou um banco SFZ, comparando sua resposta dinâmica à de um instrumento de modelagem física.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapeamento de tópicos de ajuda}
 

@@ -3,7 +3,7 @@
 
 \classquote{治大国若烹小鲜。}{《老子·第六十章》 / Laozi, Chapter 60}{Traducción: Gobernar un gran estado es como cocinar un pez pequeño. Nota: la masterización es un toque ligero en el bus maestro; remover demasiado rompe la mezcla.}
 
-Un bus es donde se encuentran varias pistas y se procesan juntas; la masterización es la pasada final del bus y la comprobación de entrega antes de que la canción salga del edificio. Yeban no tiene una suite de masterización independiente. Tiene tres puntos de entrada reales: las pistas de retorno auxiliar (\texttt{AuxReturn}), el bus maestro (\texttt{Master}) con su fader y su cadena de inserción, y el diálogo de exportación con su limitador de bus, sus ajustes de formato y su línea de medición posterior a la exportación. Los objetivos de sonoridad, los techos de pico verdadero y la normalización de sonoridad existen solo en la ruta CLI/MCP; la interfaz no tiene campos para ellos, y este capítulo no finge lo contrario.
+Un bus\index{procesamiento de bus (bus processing)} es donde se encuentran varias pistas y se procesan juntas; la masterización\index{masterización (mastering)} es la pasada final del bus y la comprobación de entrega antes de que la canción salga del edificio. Yeban no tiene una suite de masterización independiente. Tiene tres puntos de entrada reales: las pistas de retorno auxiliar (\texttt{AuxReturn}), el bus maestro (\texttt{Master}) con su fader y su cadena de inserción, y el diálogo de exportación con su limitador de bus, sus ajustes de formato y su línea de medición posterior a la exportación. Los objetivos de sonoridad, los techos de pico verdadero y la normalización de sonoridad existen solo en la ruta CLI/MCP; la interfaz no tiene campos para ellos, y este capítulo no finge lo contrario.
 
 \section{Flujo de señal de las pistas al archivo}
 
@@ -35,7 +35,7 @@ El fader maestro se sitúa \textbf{antes} de la cadena de inserción, no despué
 
 \section{Retornos auxiliares y envíos}
 
-Una pista de retorno auxiliar tiene el tipo \texttt{AuxReturn}; existe para sumar y procesar en común, no para alojar un instrumento. Hay dos entradas de creación:
+Una pista de retorno auxiliar\index{retorno auxiliar (aux return)} tiene el tipo \texttt{AuxReturn}; existe para sumar y procesar en común, no para alojar un instrumento. Hay dos entradas de creación:
 
 \begin{itemize}
   \item el elemento de menú de pista «+ Nueva pista de bus auxiliar»;

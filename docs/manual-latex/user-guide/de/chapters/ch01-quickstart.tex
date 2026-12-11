@@ -13,11 +13,41 @@
 
 
 Yeban ist eine quelloffene Digital Audio Workstation (DAW): eine in reinem Rust
-geschriebene Echtzeit-Audio-Engine mit niedriger Latenz, mit einer nativen Slint-Benutzeroberfläche
+geschriebene Echtzeit-Audio-Engine\index{Audio-Engine} mit niedriger Latenz, mit einer nativen Slint-Benutzeroberfläche
 und einer vollständigen MCP-Werkzeugoberfläche. Ein Mensch am Rechner und ein KI-Agent
 können Seite an Seite am selben Projekt arbeiten. Dieses Kapitel führt Sie von der
 Installation bis zu Ihrem ersten Export und verwendet dabei nur Funktionen, die
 tatsächlich existieren.
+
+\section{Leseweg durch alle fünf Bände und Schnellübersicht}
+\label{sec:five-volume-roadmap}
+
+Die Yeban-Dokumentation umfasst fünf Bände, die Sie nicht von vorne bis hinten am Stück lesen müssen. Wählen Sie den Leseweg, der zu Ihrem aktuellen Stand passt:
+
+\begin{itemize}
+  \item \textbf{Einstieg von Grund auf}: Lesen Sie zunächst Kapitel~\ref{ch:quickstart}--\ref{ch:piano-roll} dieses Bandes, um Installation, Spuren, Noten und den ersten Export sicher zu beherrschen; wenn bei Melodie oder Harmonik Begriffe fehlen, schlagen Sie im Band \emph{Musiktheorie für Yeban} nach.
+  \item \textbf{Arrangement und Produktion}: Sobald die Grundbedienung sitzt, bauen Sie mit dem Band \emph{Arrangement und Orchestrierung} über Rollenkarten, Drei-Durchgänge-Methode und Energiekurven eine vollständige Songform auf und wählen oder formen passende Klänge mit dem Band \emph{Instrumente und Synthesizer}.
+  \item \textbf{Mixing und klanglicher Feinschliff}: Steht das Songgerüst, wechseln Sie in den Band \emph{Mixing} für Gain-Staging, EQ, Dynamik, Raum und Bus-Ketten und kehren für Gesamtmix oder Stem-Auslieferung zu Kapitel~\ref{ch:export-sharing} dieses Bandes zurück.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.24\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Häufiger Engpass & Empfohlener Band & Sinnvoller Einstieg \\
+\midrule
+Frisch installiert, unsicher bei Oberfläche oder Tasten & \emph{Yeban-Benutzerhandbuch} & Oberflächenübersicht in diesem Kapitel, Kapitel~\ref{ch:shortcuts} (Kurzbefehle) und Kapitel~\ref{ch:troubleshooting} (Fehlerbehebung) \\
+Melodie wirkt flach, Akkorde stocken oder Taktart unklar & \emph{Musiktheorie für Yeban} & Kapitel 4--7 (Tonleitern, Akkorde, Verbindungen, Melodie) und Supplement-Selbstprüfung \\
+Strophe und Refrain trennen sich nicht, Arrangement bleibt blass & \emph{Arrangement und Orchestrierung} & Kapitel 1--5 (Rollenkarten und Grundlagen) sowie Kapitel 10 (Walkthrough) \\
+Synthesizer schwer einzustellen, SFZ stumm oder Plugin fehlt & \emph{Instrumente und Synthesizer} & Kapitel 2--4 (Synthese/Sampling), Kapitel 6 (Drum-Machine) und Kapitel 7 (Plugin-Instrumente) \\
+Bassbereich matschig, Gesang geht unter, Mix zu leise & \emph{Mixing} & Kapitel 2--5 (Gain-Staging, EQ, Dynamik, Raum) und Kapitel 9 (Bus und Mastering) \\
+Export bricht ab, Abtastrate passt nicht oder Stem-Lücken & \emph{Yeban-Benutzerhandbuch} & Kapitel~\ref{ch:export-sharing} (Export und Weitergabe) und Kapitel~\ref{ch:troubleshooting} (Fehlerbehebung) \\
+\bottomrule
+\end{tabular}
+\caption{Schnellübersicht: Typische Arbeitsfragen und passender Band}
+\label{tab:five-volume-quickref}
+\end{table}
 
 \section{Installation und erster Start}
 
@@ -69,8 +99,8 @@ Beim ersten Start öffnet die Anwendung die Geführte Tour \emph{nicht} automati
 Startauswahldialog offen, wird sie unterdrückt, und nach dessen Schließen wird sie nicht
 nachgeholt; bei einem Start mit \texttt{--open} wird sie designgemäß übersprungen. Wollen Sie
 sie sehen, öffnen Sie sie manuell über Hilfe $\to$ Geführte Tour. Die Tour führt durch die
-Willkommensseite, die Transportleiste, den Arrangierbereich, die Piano-Rolle und das
-Mischpult und endet beim Inspektor und der Klangbibliothek. Von den sieben Schritten
+Willkommensseite, die Transportleiste\index{Transportleiste}, den Arrangierbereich\index{Arrangierbereich}, die Piano-Rolle und das
+Mischpult und endet beim Inspektor\index{Inspektor} und der Klangbibliothek\index{Klangbibliothek}. Von den sieben Schritten
 schalten nur die Piano-Rollen- und die Mischpult-Schritte den Tab der unteren Konsole um;
 der Inspektor-Schritt öffnet den Inspektor nur, wenn er noch nicht sichtbar ist; alle
 übrigen Schritte bewegen nur die Karte.
@@ -83,7 +113,7 @@ der Inspektor-Schritt öffnet den Inspektor nur, wenn er noch nicht sichtbar ist
 
 Die Menüleiste hat neun Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose,
 Einstellungen und Hilfe. Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu
-\texttt{001.01.000}, Zyklus-Umschalter (C) und Metronom sowie die Tempoanzeige (BPM). Die BPM-Anzeige lässt sich per Klick bearbeiten; die Tap-Eingabe gibt es nur im Start-Auswahldialog. Der Count-in lässt sich über die Count-in-Taste in der Transportleiste (0/1/2 Takte)
+\texttt{001.01.000}, Zyklus-Umschalter (C) und Metronom\index{Metronom} sowie die Tempoanzeige (BPM). Die BPM-Anzeige lässt sich per Klick bearbeiten; die Tap-Eingabe gibt es nur im Start-Auswahldialog. Der Count-in lässt sich über die Count-in-Taste in der Transportleiste (0/1/2 Takte)
 oder über das Menü Transport (Cmd/Ctrl+Alt+D) umschalten; während des Count-ins wird hier nur
 die verbleibende Zeit angezeigt. Neben dem Metronom-Schalter sitzt die Metronom-Lautstärke ($-$-Taste, Prozentanzeige, $+$-Taste, Schrittweite 5, Bereich 0--100, Vorgabe 100); bei schmaler Transportleiste wandert sie in das „\ldots“-Überlauf-Popup, das außerdem Aktionen für den Audio- und Stem-Export bereitstellt. Rechts davon befindet sich der Arbeitsbereich-Umschalter: Standard-Arbeitsbereich, Live-Performance-Modus (Clip-Flow),
 Linearer Arrangement-Modus (Timeline-Flow) und Mix- \& Mastering-Modus (Mischpult-Flow). Der Arbeitsbereich-Umschalter hat keine Zifferntasten-Bindung; nackte Zifferntasten 1--5 wechseln die Piano-Roll-Werkzeuge (1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer).
@@ -193,7 +223,7 @@ einen \texttt{stems-manifest.json}-Index sowie einen einzeiligen Exportbeleg. De
 
 \screenshot{ch01-export-dialog}{Der Exportdialog und der daraus resultierende Beleg bzw. die Toast-Meldung}
 
-Ein Clip lässt sich auch \textbf{einzeln stummschalten}: auswählen und \texttt{Cmd/Ctrl+M} drücken — nur dieser Clip wird stumm, die Spur bleibt unberührt. Siehe \emph{Clip-Stummschaltung} in Kapitel 3.
+Ein Clip lässt sich auch \textbf{einzeln stummschalten}: auswählen und \texttt{Cmd/Ctrl+M} drücken — nur dieser Clip wird stumm, die Spur bleibt unberührt. Siehe \emph{Clip-Stummschaltung} in Kapitel~\ref{ch:tracks-clips}.
 
 \section{Zuordnung der Hilfethemen}
 

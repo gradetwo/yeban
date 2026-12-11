@@ -3,8 +3,8 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Traducción: El tambor no tiene lugar entre los cinco tonos, y sin embargo sin él los cinco tonos no pueden estar en armonía. Nota: una caja de ritmos no lleva melodía, pero decide si el groove se sostiene.}
 
-La ``caja de ritmos'' de Yeban es actualmente una \textbf{ruta de generación}, no una
-caja de ritmos de hardware, pero también ofrece un editor de rejilla de 16 pasos para el patrón generado (\texttt{Archivo $\to$ Rejilla de pasos de la caja de ritmos (Pattern)...}): eliges un estilo, ajustas
+La ``caja de ritmos\index{caja de ritmos (drum machine)}'' de Yeban es actualmente una \textbf{ruta de generación}, no una
+caja de ritmos de hardware, pero también ofrece un editor de rejilla de 16 pasos\index{secuenciador por pasos (step sequencer)} para el patrón generado (\texttt{Archivo $\to$ Rejilla de pasos de la caja de ritmos (Pattern)...}): eliges un estilo, ajustas
 complejidad/intensidad/swing/compases/semilla, y genera un patrón de batería MIDI
 editable, instalando el kit y la cadena de efectos en el camino. Hay dos rutas de
 timbre: la familia acústica vincula un kit SFZ muestreado, y la familia electrónica
@@ -41,7 +41,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 Una pista solo puede alojar una fuente, así que lo acústico y lo electrónico no
 pueden sonar en paralelo en la misma pista. Para usar tanto un kit muestreado como
 la caja de ritmos de sinte, usa dos pistas. El mapa de teclas electrónico es
-percusión GM: principales 36 bombo, 38 caja, 39 clap, 42 hi-hat cerrado, 46 hi-hat
+percusión GM: principales 36 bombo\index{bombo (kick)}, 38 caja\index{caja (snare)}, 39 clap, 42 hi-hat\index{hi-hat} cerrado, 46 hi-hat
 abierto; opcionales 37 aro, 43/45/48 tom grave/medio/agudo, 49 crash, 51 ride,
 56 cencerro, 82 shaker, 35 bajo 808 independiente.
 
@@ -243,6 +243,15 @@ veces con el mismo estilo y parámetros produce un contenido de clip idéntico b
   \item \textbf{Sin segundo grupo de choke.} Solo el hi-hat cerrado corta el hi-hat abierto; el crash, los toms y los demás no tienen choke.
   \item \textbf{Sin una segunda caja de ritmos de sinte en la misma pista.} Una pista, una fuente; para combinar lo acústico y lo electrónico, usa dos pistas.
 \end{itemize}
+
+\section{Ejercicio práctico}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Abre el diálogo de generación de batería, genera un patrón base de 2 compases con un estilo de fábrica y escúchalo en bucle observando en la rejilla de 16 pasos dónde caen bombo, caja y hi-hat.
+  \item Manteniendo intacto el esqueleto de bombo y caja, varía la densidad de pasos del hi-hat o el parámetro de swing y haz comparaciones A/B hasta notar el punto en que el pulso pasa de recto a suelto y con empuje.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapa de temas de ayuda}
 

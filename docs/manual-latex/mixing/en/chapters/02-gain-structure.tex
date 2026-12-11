@@ -3,7 +3,7 @@
 
 \classquote{齐之以味，济其不及，以泄其过。}{《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20}{gain staging makes every stage sufficient without overloading it.}[Season it to the right taste: add what is lacking and drain off what is excessive.]
 
-Gain structure is about how large the signal should be at each stage. It is not
+Gain structure\index{gain staging} is about how large the signal should be at each stage. It is not
 the same as the fader: gain sets the level entering the next stage, while the
 fader sets how loud this track is relative to the others. Clean gain comes first;
 the fader only makes sense after that.
@@ -21,7 +21,7 @@ the fader only makes sense after that.
 
 Treating the fader as a universal volume key is the most common mixing mistake:
 when a track is too quiet, push the fader to +6 dB and discover that the device
-chain was already clipping; when a track is too loud, pull the fader to −30 dB
+chain was already clipping\index{clipping}; when a track is too loud, pull the fader to −30 dB
 and lose all the dynamics. The correct order is to put the device chain at a
 sensible level first, then use the fader for relative balance.
 
@@ -47,7 +47,7 @@ sensible level first, then use the fader for relative balance.
 ``Device-chain gain'' in the diagram is the working level inside the devices,
 not the mixer fader. Yeban currently exposes no editable input-gain knob on the
 channel strip; gain inside the device chain comes from each effect's own
-parameters, covered in Chapters 3 and 4.
+parameters, covered in Chapters~\ref{chap:eq} and~\ref{chap:dynamics}.
 
 \section{Readings on Yeban's channel strip}
 
@@ -128,7 +128,7 @@ buttons: 1 is the default and runs the stage; 0 bypasses it. The high-pass
 parameter uses frequency as its on/off sentinel, so 0 means bypass and 20 Hz is
 a real filter, not ``off''. The dynamic-EQ stage sits after the shaping EQ and
 before the low-pass filter; its four \texttt{deq\_*} fields plus \texttt{deq\_cut\_db}
-are separate from the four-band shaping EQ in Chapter 3.
+are separate from the four-band shaping EQ in Chapter~\ref{chap:eq}.
 
 \section{Three principles of gain structure}
 
@@ -138,7 +138,7 @@ are separate from the four-band shaping EQ in Chapter 3.
         fader only makes the clipped waveform smaller; it does not repair it.
   \item \term{Leave headroom at every stage}: do not push everything to 0 dBFS.
         Leave space for dynamics, parallel summing, and bus processing; during
-        mixing, peak headroom usually matters more than ``looking louder''.
+        mixing, peak headroom\index{headroom} usually matters more than ``looking louder''.
   \item \term{Amplify only when needed}: louder is not automatically better. When a
         track needs to be louder, first check arrangement, timbre, and balance;
         blind gain boosts noise, distortion, and masking together.

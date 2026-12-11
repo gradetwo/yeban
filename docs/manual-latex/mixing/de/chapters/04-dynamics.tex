@@ -3,7 +3,7 @@
 
 \classquote{其进锐者其退速。}{《孟子·尽心上》 / Mencius, „Jin Xin I“}{Übersetzung: Was schnell vorangeht, zieht sich auch schnell zurück. Hinweis: Kompression und Transientenformung kontrollieren schnelle Spitzen, ohne die ganze Darbietung platt zu drücken.}
 
-Dynamikbearbeitung verändert nicht die Frequenz, sondern \textbf{wie sich der Pegel über die Zeit verhält}. Sie lässt laute Spitzen zurücktreten, holt leise Details näher heran oder hält unerwünschten Schall draußen. Kompression, Limiting, Gating und Expansion sind vier verschiedene Ziele; „laut“ als einziges Ziel zu behandeln, drückt einen Mix meist platt.
+Dynamikbearbeitung verändert nicht die Frequenz, sondern \textbf{wie sich der Pegel über die Zeit verhält}. Sie lässt laute Spitzen zurücktreten, holt leise Details näher heran oder hält unerwünschten Schall draußen. Kompression\index{Kompressor}, Limiting, Gating und Expansion sind vier verschiedene Ziele; „laut“ als einziges Ziel zu behandeln, drückt einen Mix meist platt.
 
 \section{Vier Geräte, vier Ziele}
 
@@ -14,8 +14,8 @@ Dynamikbearbeitung verändert nicht die Frequenz, sondern \textbf{wie sich der P
 \hline
 Gerät & Was es tut & Typischer Einsatz \\
 \hline
-Kompressor & Reduziert den Anteil über dem Threshold um ein Ratio; unterhalb des Threshold bleibt alles unberührt & Dynamik von Stimme und Bass kontrollieren; eine Spur gleichmäßig im Mix verankern \\
-Limiter & Hält Spitzen mit sehr hohem Ratio und sehr schnellem Attack unter einer Ceiling & Übersteuerung vor dem Export verhindern oder nachgelagerte Geräte schützen \\
+Kompressor & Reduziert den Anteil über dem Threshold\index{Threshold} um ein Ratio\index{Ratio (Kompressionsverhältnis)}; unterhalb des Threshold bleibt alles unberührt & Dynamik von Stimme und Bass kontrollieren; eine Spur gleichmäßig im Mix verankern \\
+Limiter\index{Limiter} & Hält Spitzen mit sehr hohem Ratio und sehr schnellem Attack unter einer Ceiling & Übersteuerung vor dem Export verhindern oder nachgelagerte Geräte schützen \\
 Gate & Dämpft oder stummschaltet den Anteil unter dem Threshold & Grundrauschen, Übersprechen und unerwünschte Ausläufe entfernen \\
 Expander & Drückt den Anteil unter dem Threshold weiter nach unten; Aufwärts-Expansion hebt ihn an & Kontrast wiederherstellen, leise Abschnitte leiser machen; Aufwärts-Expansion ist seltener \\
 \hline
@@ -107,7 +107,7 @@ Wählen Sie den Key im Geräterack: Die Zeile „Sidechain-Quelle: Keine (Klicke
 
 Der Effektvertrag von Yeban hat eine eigene Limiter-Gruppe: Threshold $-30$–$0$ dB (Standard $-1$), Ceiling $-6$–$0$ dB (Standard $-0{,}3$), Release 10–1000 ms (Standard 80), Lookahead 1–192 Frames. Die Ein-Klick-Effekte sind aber nur EQ, Reverb und Kompressor; einen Eintrag „Limiter einfügen“ gibt es nicht. Die UI-Zeile „Limiter: Threshold −0,1 dBTP · Status normal (kein Overs)“ ist fester Text, kein aus einem echten Limiter gelesener Zustand.
 
-Gate und Expander sind nun als vereinheitlichte Insert-Gruppe \texttt{NoiseGate} in Yeban eingebaut und sowohl in der Echtzeit-Wiedergabe als auch im Offline-Export verdrahtet. Sie unterstützt den Gate-Modus (Standard-Ratio 20:1) und den Expander-Modus (Standard-Ratio 2:1) mit den Parametern \texttt{gate.threshold\_db} ($-80$ bis $0$ dB), \texttt{gate.range\_db} ($-96$ bis $0$ dB), \texttt{gate.ratio} ($1$ bis $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db} sowie den Sidechain-Filtern \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. Das Ein-Klick-Einfügen im Rack deckt weiterhin nur EQ, Reverb und Kompressor ab, sodass Noise-Gate-Parameter über Projektdaten oder MCP geschrieben werden.
+Gate und Expander sind nun als vereinheitlichte Insert-Gruppe\index{Noise Gate} \texttt{NoiseGate} in Yeban eingebaut und sowohl in der Echtzeit-Wiedergabe als auch im Offline-Export verdrahtet. Sie unterstützt den Gate-Modus (Standard-Ratio 20:1) und den Expander-Modus (Standard-Ratio 2:1) mit den Parametern \texttt{gate.threshold\_db} ($-80$ bis $0$ dB), \texttt{gate.range\_db} ($-96$ bis $0$ dB), \texttt{gate.ratio} ($1$ bis $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db} sowie den Sidechain-Filtern \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. Das Ein-Klick-Einfügen im Rack deckt weiterhin nur EQ, Reverb und Kompressor ab, sodass Noise-Gate-Parameter über Projektdaten oder MCP geschrieben werden.
 
 \section{Entscheidungsvergleich: serielle und parallele Kompression}
 

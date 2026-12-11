@@ -13,10 +13,10 @@ Rundung wiedergegeben.
 
 Der eingebaute Synthesizer verwendet pro Spur einen Stimmenpool fester Größe mit
 höchstens 16 klingenden Stimmen. Jede Stimme hat zwei Oszillatorzweige, ein
-vierpoliges Ladder-Tiefpassfilter und eine Amplitudenhüllkurve. Beide Zweige
-greifen auf dieselben fünf Wavetables zu: \texttt{hollow}, \texttt{organ},
+vierpoliges Ladder-Tiefpassfilter\index{Tiefpassfilter} und eine Amplitudenhüllkurve\index{Hüllkurve (ADSR)}. Beide Zweige
+greifen auf dieselben fünf Wavetables\index{Wavetable-Synthese} zu: \texttt{hollow}, \texttt{organ},
 \texttt{vocal}, \texttt{metallic} und \texttt{glass}. Jeder Zweig hat seinen
-eigenen Pegel und seine eigene Verstimmung; die Zweige werden vor dem Tiefpass
+eigenen Pegel und seine eigene Verstimmung\index{Verstimmung (Detune)}; die Zweige werden vor dem Tiefpass
 und der Hüllkurve gemischt.
 
 \begin{center}
@@ -42,7 +42,7 @@ und der Hüllkurve gemischt.
 \end{center}
 
 Das Filter ist ein vierpoliges Ladder-Tiefpass. Das Gerät begrenzt die
-Grenzfrequenz auf 20 Hz bis 0,45-mal die Abtastrate; Resonanz und Drive sind
+Grenzfrequenz auf 20 Hz bis 0,45-mal die Abtastrate; Resonanz\index{Resonanz} und Drive\index{Filter-Drive} sind
 Reglerwerte von 0 bis 1. Bei Drive 0 wird die Verzerrungsstufe bitgenau
 umgangen; bei 1 sind es +36 dB Vorverstärkung, dazwischen gleichmäßig in dB
 verteilt. Der Ausgang ist selbstkompensiert, sodass ein höherer Drive-Wert die
@@ -113,7 +113,7 @@ Preset & \texttt{cutoff\_hz} & \texttt{resonance} & \texttt{drive} \\
 Hollow Lead & 2400 & 0.20 & 0.00 \\
 Warm Organ & 1800 & 0.15 & 0.10 \\
 Choir Pad & 2200 & 0.25 & 0.00 \\
-FM Bell & 4200 & 0.30 & 0.15 \\
+FM\index{FM-Synthese} Bell & 4200 & 0.30 & 0.15 \\
 Glass Pluck & 3600 & 0.20 & 0.00 \\
 Sub Bass & 420 & 0.35 & 0.25 \\
 \hline
@@ -154,7 +154,7 @@ Grenzfrequenz auf 420 Hz und behält nur das untere Ende.
 \subsection{Drei Meilenstein-Synthesizer: drei Charaktere der subtraktiven Synthese}
 
 Eine Parametertabelle sagt Ihnen, was vorhanden ist; sie sagt nicht, warum man so
-spielt. Drei Instrumente aus der Geschichte der subtraktiven Synthese entsprechen
+spielt. Drei Instrumente aus der Geschichte der subtraktiven Synthese\index{Subtraktive Synthese} entsprechen
 den drei Bewegungen dieses Kapitels: Der Minimoog macht aus „weniger“ Gewicht,
 der Juno macht aus „dünn“ Breite, und der TB-303 macht aus „einer Linie“ Groove.
 
@@ -214,6 +214,15 @@ Wavetable-Synthese & Scannt verschiedene Wellenformen über die Zeit und erzeugt
 \end{table}
 
 \noindent\textbf{Fazit:} Yeban setzt derzeit auf den subtraktiven Weg; FM und zeitlich scannende Wavetable sind Auswahlwissen — schreiben Sie sie nicht zu eingebauten Engines um.
+
+\section{Praxisübung}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Laden Sie auf einer MIDI-Spur den eingebauten Synthesizer, lassen Sie \texttt{osc2\_level} zunächst auf 0 und hören Sie alle fünf Wellenformen von \texttt{osc1\_wave} (0 bis 4) jeweils auf C3 und C5 im Vergleich, um deren Obertonstruktur einzuordnen.
+  \item Blenden Sie den zweiten Oszillator mit \texttt{osc2\_level = 0.7} dazu, testen Sie \texttt{osc2\_detune\_cents} bei 0, +8 und +18 Cent für Schwebung und Fülle und suchen Sie mit \texttt{cutoff\_hz} und \texttt{resonance} einen ausgewogenen Punkt zwischen Klarheit und Wärme.
+\end{enumerate}
+\end{exercise}
 
 \section{Hilfethemen-Zuordnung für dieses Kapitel}
 

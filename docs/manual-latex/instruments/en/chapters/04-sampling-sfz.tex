@@ -3,7 +3,7 @@
 
 \classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{SFZ files and samples are the trap; the musical intent is the fish. Do not let file management eclipse the sound.}[The trap exists for the fish; once you have the fish, you can forget the trap.]
 
-A synth computes sound; a sampled instrument plays recordings. Yeban's sampling side is built around SFZ: a text file describing which key range, which velocity range, which audio file, and how to transpose it. The audio stays on disk. Understanding that split is how you tell "no sound" apart from a missing file, an uncovered key, or the wrong entry point.
+A synth computes sound; a sampled instrument plays recordings. Yeban's sampling side is built around SFZ\index{SFZ format}: a text file describing which key range\index{keyzone mapping}, which velocity range, which audio file, and how to transpose it. The audio stays on disk. Understanding that split is how you tell "no sound" apart from a missing file, an uncovered key, or the wrong entry point.
 
 \section{What SFZ is, and what it is not}
 
@@ -35,7 +35,7 @@ To put an instrument on a track, use the device-rack empty-state button or the l
 
 \section{Key ranges, root keys, and velocity layers}
 
-Every SFZ region answers at least four questions: which keys it covers (\texttt{lokey}/\texttt{hikey}), which velocities it covers (\texttt{lovel}/\texttt{hivel}), where its root is (\texttt{pitch\_keycenter}, default 60), and which file it plays (\texttt{sample}). A note triggers only inside the region; when several regions cover the same key and velocity, they layer. That is what layered sampling means.
+Every SFZ region answers at least four questions: which keys it covers (\texttt{lokey}/\texttt{hikey}), which velocities it covers (\texttt{lovel}/\texttt{hivel}), where its root\index{root key} is (\texttt{pitch\_keycenter}, default 60), and which file it plays (\texttt{sample}). A note triggers only inside the region; when several regions cover the same key and velocity, they layer. That is what layered sampling means.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=13mm, y=7mm]
@@ -61,7 +61,7 @@ Every SFZ region answers at least four questions: which keys it covers (\texttt{
 \end{tikzpicture}
 \end{center}
 
-Each cell is one "key range × velocity layer" group. A real SFZ need not fill the whole table: if only C3 at medium velocity is written, C4 has no sound; if only high velocity is written, a light touch does not trigger. When "some keys sound, others do not", check region coverage before suspecting the engine.
+Each cell is one "key range × velocity layer\index{velocity layer}" group. A real SFZ need not fill the whole table: if only C3 at medium velocity is written, C4 has no sound; if only high velocity is written, a light touch does not trigger. When "some keys sound, others do not", check region coverage before suspecting the engine.
 
 The root key determines transposition. If a sample was recorded at C3 but \texttt{pitch\_keycenter} says 60 (C4), playing C3 sounds a whole octave low. Yeban's load report performs notation adaptation: when the file writes key names and the sample has no embedded root, evidence is insufficient and no automatic shift happens; the receipt warns that the octave may be off. The project model supports \texttt{note\_octave\_override}, and every mixer channel strip carries a six-step Octave Override (Auto $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$, one step at a time with $-/+$): it shifts that track's sampler by one or two octaves, is saved with the project and is undoable, but never writes back the library's \texttt{pitch\_keycenter}. When the receipt warns that the octave may be off, use it to match what you hear first, then decide whether to edit the library.
 
@@ -71,7 +71,7 @@ Velocity response comes from \texttt{amp\_veltrack} (default 100\%, range $-100$
 
 Akai and Roger Linn released the MPC60 in 1988: 12-bit sampling, sixteen velocity-sensitive pads, a built-in sequencer and swing. DJ Premier, Pete Rock and J Dilla all used MPC series instruments over long careers; what changed music was not ``it can sample'', but that sampling, performance and sequencing became one instrument.
 
-The lesson for SFZ is direct: a region is not ``a sound file'', it is one trigger. Which root and velocity layer the sample uses decides what you hear when you hit that pad; the pad's feel comes from performance and timing, not from the file format. Yeban's SFZ only handles the mapping of key range, root, velocity and sample; it does not handle MPC swing. For an MPC-style drag, solve it in MIDI/drum-machine timing (Chapter 6 covers swing and step sequencing; the per-note offset is \texttt{micro\_timing\_ticks} on the MIDI note); do not expect a change to an SFZ region to deliver it.
+The lesson for SFZ is direct: a region is not ``a sound file'', it is one trigger. Which root and velocity layer the sample uses decides what you hear when you hit that pad; the pad's feel comes from performance and timing, not from the file format. Yeban's SFZ only handles the mapping of key range, root, velocity and sample; it does not handle MPC swing. For an MPC-style drag, solve it in MIDI/drum-machine timing (Chapter~\ref{chap:drum-machine} covers swing and step sequencing; the per-note offset is \texttt{micro\_timing\_ticks} on the MIDI note); do not expect a change to an SFZ region to deliver it.
 
 So when building a sampled instrument, do two things first: choose the right root and velocity layers so each pad ``feels like that instrument'' when pressed; then treat performance (velocity, timing, repetition) as part of the arrangement. An ``MPC feel'' is not a sample pack; it is sample selection plus pad performance plus timing.
 
@@ -119,8 +119,8 @@ Sampling is not “bigger is more realistic”. One-shot buys impact, looped mul
 \toprule
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
-One-shot & Short, direct and punchy; drum hits, effects and short phrases keep their identity. & Cannot sustain; limited pitch and velocity variation, and repetition is audible. & Common for drums, percussion and effects; basis is the one-shot’s foundational role in rhythm production. & Audio clip or single-zone SFZ; play by root and velocity. \\
-Looped multisample & Sustains and spans zones and velocity layers; suited to piano, strings and held instruments. & Many files and complex mapping; a bad loop point or zone edge breaks the sound. & Common in sampled instruments and libraries; basis is standard multisample mapping. & SFZ zones, roots and velocity layers; verify loops and boundaries first. \\
+One-shot\index{one-shot sample} & Short, direct and punchy; drum hits, effects and short phrases keep their identity. & Cannot sustain; limited pitch and velocity variation, and repetition is audible. & Common for drums, percussion and effects; basis is the one-shot’s foundational role in rhythm production. & Audio clip or single-zone SFZ; play by root and velocity. \\
+Looped multisample\index{multisampling} & Sustains and spans zones and velocity layers; suited to piano, strings and held instruments. & Many files and complex mapping; a bad loop point or zone edge breaks the sound. & Common in sampled instruments and libraries; basis is standard multisample mapping. & SFZ zones, roots and velocity layers; verify loops and boundaries first. \\
 Multi-mic sample & Choose room and depth in the mix; common in film and orchestral work. & Largest files and heaviest loading; phase and mic balance need extra judgement. & Common in orchestral and high-end libraries; basis is multi-mic sampling practice. & Availability depends on the library and SFZ mapping; do not claim mic switching without mapping. \\
 \bottomrule
 \end{tabular}
@@ -148,6 +148,15 @@ To inspect a loaded SFZ, click ``Details'' on the module receipt line to expand 
   \item \textbf{Silent after changing computers}: check whether the library root moved and whether the project stores a relative path or an absolute path outside the library.
   \item \textbf{Library installed but the list is empty}: click "Verify sample library" and check that the root is writable and the pack is complete; do not read an empty list as "no instruments".
 \end{enumerate}
+
+\section{Hands-On Exercise}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Load a local SFZ instrument (or single-layer WAV sample) onto a track using one of the sampler entry points in this chapter, then play a scale from the low register to the high register in the piano roll to verify root-key pitch and key-range boundaries.
+  \item Draw three notes at the same pitch with low (around 40), medium (around 85), and high (around 120) velocities, loop them, and listen for how smoothly velocity layers and volume response transition.
+\end{enumerate}
+\end{exercise}
 
 \section{Help-topic mapping}
 

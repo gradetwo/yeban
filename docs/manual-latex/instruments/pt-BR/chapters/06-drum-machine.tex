@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Tradução: O tambor não tem lugar entre os cinco tons, mas sem ele os cinco tons não podem estar em harmonia. Nota: uma drum machine não carrega melodia, mas decide se o groove se sustenta.}
 
-A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing/compassos/semente, e ela gera um padrão de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
+A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing\index{swing na bateria}/compassos/semente, e ela gera um padrão\index{padrão de bateria} de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
 
 \begin{itemize}
   \item \textbf{Estilos de fábrica}: o Yeban inclui \textbf{26} estilos de fábrica (7 acústicos + 19 eletrônicos), listados na íntegra na Tabela~\ref{tab:drum-families}.
@@ -31,7 +31,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
-Uma faixa só pode hospedar uma fonte, então acústico e eletrônico não podem rodar em paralelo na mesma faixa. Para usar tanto um kit amostrado quanto a drum machine de sintetizador, use duas faixas. O mapa de teclas eletrônico é a percussão GM: principais 36 bumbo, 38 caixa, 39 clap, 42 hi-hat fechado, 46 hi-hat aberto; opcionais 37 aro, 43/45/48 tom grave/médio/agudo, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 baixo 808 independente.
+Uma faixa só pode hospedar uma fonte, então acústico e eletrônico não podem rodar em paralelo na mesma faixa. Para usar tanto um kit amostrado quanto a drum machine de sintetizador, use duas faixas. O mapa de teclas eletrônico é a percussão GM: principais 36 bumbo\index{bumbo (kick)}, 38 caixa\index{caixa (snare)}, 39 clap, 42 hi-hat fechado, 46 hi-hat aberto; opcionais 37 aro, 43/45/48 tom grave/médio/agudo, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 baixo 808 independente.
 
 O mapa de teclas acústico segue o programa SFZ vinculado; não aplique a regra do hi-hat aberto 46 da eletrônica às cegas. Alguns programas acústicos dobram o hi-hat aberto no 42 e o controlam com o pedal CC4; qual mapa o kit básico padrão do Yeban usa depende do arquivo SFZ real, não da tabela eletrônica deste capítulo.
 
@@ -165,6 +165,15 @@ Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; co
   \item \textbf{Sem segundo grupo de choke.} Só o hi-hat fechado dá choke no hi-hat aberto; crash, toms e outros não têm choke.
   \item \textbf{Sem segunda drum machine de sintetizador na mesma faixa.} Uma faixa, uma fonte; para sobrepor acústico e eletrônico, use duas faixas.
 \end{itemize}
+
+\section{Exercício prático}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Abra a caixa de geração de bateria, gere um padrão básico de dois compassos com um preset de fábrica e coloque-o em loop, observando em quais passos da grade de 16 etapas caem bumbo, caixa e chimbal\index{chimbal (hi-hat)}.
+  \item Mantendo o esqueleto de bumbo e caixa inalterado, varie a densidade do chimbal ou a quantidade de swing e compare em A/B para identificar o ponto em que o groove deixa de soar mecânico e ganha fluidez.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapeamento de tópicos de ajuda}
 

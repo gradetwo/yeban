@@ -3,7 +3,7 @@
 
 \classquote{若以水济水，谁能食之？若琴瑟之专壹，谁能听之？}{《左传·昭公二十年》 / Zuo Zhuan, "20th Year of Duke Zhao"}{Traduction : Si l'on assaisonne l'eau avec de l'eau, qui pourra la boire ? Si le qin et le se jouent d'une seule voix, qui pourra les écouter ? Note : l'EQ est comme l'assaisonnement : les bandes de fréquences ne s'entendent que par contraste ; si on les relève toutes, c'est comme si on n'avait rien relevé.}
 
-L'égalisation n'est pas un bouton magique pour « rendre le son meilleur » ; elle modifie le niveau relatif des bandes de fréquences. Couper l'accumulation à 300 Hz et rehausser la brillance à 3 kHz peut transformer la même prise, mais aucune des deux ne remplace un niveau, un panoramique et une interprétation corrects. Ce chapitre construit d'abord une carte des fréquences, puis explique ce que l'égaliseur à quatre bandes de Yeban peut et ne peut pas faire.
+L'égalisation\index{égalisation (EQ)} n'est pas un bouton magique pour « rendre le son meilleur » ; elle modifie le niveau relatif des bandes de fréquences. Couper l'accumulation à 300 Hz et rehausser la brillance à 3 kHz peut transformer la même prise, mais aucune des deux ne remplace un niveau, un panoramique et une interprétation corrects. Ce chapitre construit d'abord une carte des fréquences, puis explique ce que l'égaliseur à quatre bandes de Yeban peut et ne peut pas faire.
 
 \section{Carte des fréquences et masquage}
 
@@ -21,7 +21,7 @@ L'audition humaine s'étend sur environ 20 Hz–20 kHz. En mixage, on divise hab
 \end{tikzpicture}
 \end{center}
 
-Les graves portent le poids et les fondations ; les bas-médiums portent le corps ; les médiums portent la mélodie et la parole ; la zone de présence porte la clarté ; les aigus portent l'air. Quand deux sources sont fortes dans la même bande, il se produit un masquage : l'oreille suit la plus forte, et l'autre peut « disparaître » même à un niveau sain. Le premier usage de l'EQ est de réduire cette concurrence, et non de donner à chaque piste une belle courbe.
+Les graves portent le poids et les fondations ; les bas-médiums portent le corps ; les médiums portent la mélodie et la parole ; la zone de présence porte la clarté ; les aigus portent l'air. Quand deux sources sont fortes dans la même bande, il se produit un masquage : l'oreille suit la plus forte, et l'autre peut « disparaître » même à un niveau sain. Le premier usage de l'EQ\index{facteur Q (largeur de bande)} est de réduire cette concurrence, et non de donner à chaque piste une belle courbe.
 
 \section{D'abord soustraire, puis ajouter}
 
@@ -101,7 +101,7 @@ Le \(Q\) se règle dans l'éditeur d'EQ de canal, qui liste un bloc numérique p
 \hline
 Bande & Problème courant & Traitement \\
 \hline
-20–60 Hz & Sous-graves ; en excès, le son devient sourd et mange la réserve & Coupe par filtre passe-haut ou plateau bas ; vérifiez d'abord que votre monitoring les entend \\
+20–60 Hz & Sous-graves ; en excès, le son devient sourd et mange la réserve & Coupe par filtre passe-haut\index{filtre passe-haut (HPF)} ou plateau bas ; vérifiez d'abord que votre monitoring les entend \\
 60–250 Hz & Fondation de la basse et du kick ; l'accumulation sonne « boomy » & Atténuation douce du plateau bas, ou séparez les parties \\
 250–500 Hz & Bas-médiums « carton » & Atténuation étroite de 2–3 dB ; ne videz pas le corps \\
 500 Hz–2 kHz & Mélodie et parole ; en excès, son « téléphone » & Vérifiez d'abord le chevauchement de l'arrangement, puis atténuez doucement \\

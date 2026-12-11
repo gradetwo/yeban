@@ -13,7 +13,7 @@
 
 
 Ce chapitre couvre l'ensemble du cycle de vie du projet: comment créer, ouvrir, sauvegarder et réutiliser
-un projet, plus le modèle distinctif de Yeban "undo is versioning". À la fin, vous devriez
+un projet, plus le modèle\index{modèle de projet (template)} distinctif de Yeban "undo is versioning". À la fin, vous devriez
 être capable de sauver le travail en toute confiance, de le retrouver et de revenir à n'importe quel état passé.
 
 \section{Créer, ouvrir et enregistrer}
@@ -52,7 +52,7 @@ Un projet récent vous renvoie là où vous avez quitté.
 
 \subsection{Sauver est atomique}
 
-L'enregistrement est atomique: le contenu est écrit à un emplacement temporaire d'abord et remplace le
+L'enregistrement est atomique\index{enregistrement atomique}: le contenu est écrit à un emplacement temporaire d'abord et remplace le
 cible seulement une fois qu'elle est terminée. Une coupure de puissance à mi-écriture ne peut pas laisser une demi-écriture
 projet — vous obtenez la nouvelle version ou la précédente.
 
@@ -75,7 +75,7 @@ projet — vous obtenez la nouvelle version ou la précédente.
 
 La case d'enregistrement de la barre d'état reflète l'état sur disque. Avec un chemin cible elle affiche « Ouvert : <chemin> » ; ici \texttt{save-succeeded=true} signifie seulement que la case n'est pas en erreur, pas que le contenu a été écrit. Sans chemin cible elle affiche « Non enregistré (le projet n'a pas encore été enregistré sur disque) » avec \texttt{save-succeeded=false}, et la case est dessinée en rouge. À l'ouverture d'un brouillon récupéré après un plantage, le contenu récupéré prend le head courant comme point d'enregistrement : il n'est pas pris pour une modification non enregistrée du seul fait qu'il vient du disque. Après des modifications non enregistrées, la même case affiche en rouge « Modifications non enregistrées (pas encore écrites) » ; annuler/rétablir jusqu'au point d'enregistrement la ramène à « Enregistré : <chemin> ». Le rouge signifie seulement « pas encore écrit », pas une erreur.
 
-Fermer la fenêtre, créer un projet vide, ouvrir un autre projet et créer depuis un modèle sont tous interceptés quand le projet a des modifications non enregistrées : une couche de confirmation intitulée « Vous avez des modifications non enregistrées » s'ouvre. Les trois boutons dépendent de l'entrée --- quitter : « Enregistrer et quitter », « Quitter sans enregistrer (abandonner les modifications) » et « Annuler » ; projet vide : « Enregistrer et continuer », « Abandonner et créer » et « Annuler » ; ouvrir : « Enregistrer et ouvrir », « Abandonner et ouvrir » et « Annuler » ; modèle : « Enregistrer et continuer », « Continuer sans enregistrer (abandonner les modifications) » et « Annuler ». « Annuler » ne fait rien ; un bouton d'enregistrement lance d'abord un enregistrement normal et s'arrête là si l'écriture échoue (la barre d'état renvoie alors au bouton d'abandon) ; un bouton d'abandon jette ces modifications, et sur le chemin de sortie le brouillon d'enregistrement automatique du projet est supprimé aussi, donc le panneau de récupération ne les proposera plus ensuite. Pour garder une porte de retour, enregistrez d'abord ou créez une copie avec « Enregistrer sous ».
+Fermer la fenêtre, créer un projet vide, ouvrir un autre projet et créer depuis un modèle sont tous interceptés quand le projet a des modifications non enregistrées : une couche de confirmation intitulée « Vous avez des modifications non enregistrées » s'ouvre. Les trois boutons dépendent de l'entrée --- quitter : « Enregistrer et quitter », « Quitter sans enregistrer (abandonner les modifications) » et « Annuler » ; projet vide : « Enregistrer et continuer », « Abandonner et créer » et « Annuler » ; ouvrir : « Enregistrer et ouvrir », « Abandonner et ouvrir » et « Annuler » ; modèle : « Enregistrer et continuer », « Continuer sans enregistrer (abandonner les modifications) » et « Annuler ». « Annuler » ne fait rien ; un bouton d'enregistrement lance d'abord un enregistrement normal et s'arrête là si l'écriture échoue (la barre d'état renvoie alors au bouton d'abandon) ; un bouton d'abandon jette ces modifications, et sur le chemin de sortie le brouillon d'enregistrement automatique du projet est supprimé aussi, donc le panneau de récupération\index{récupération de projet} ne les proposera plus ensuite. Pour garder une porte de retour, enregistrez d'abord ou créez une copie avec « Enregistrer sous ».
 
 \subsection{Version du format et compatibilité}
 
@@ -101,7 +101,7 @@ utilisation (conservé dans le pool d'actifs, traité par le hash de contenu).
 Le pool d'actifs signifie "le projet apporte ses propres matériaux": copie d'un projet à
 une autre machine et les échantillons audio et SFZ il utilise le voyage avec le conteneur.
 Exporter des souches et sauvegarder comme modèle prennent le pool de la même source, correspondant
-le comportement de la CLI et du MCP (voir chapitre 8).
+le comportement de la CLI et du MCP (voir chapitre~\ref{ch:export-sharing}).
 
 \begin{table}[htbp]
 \centering
@@ -144,7 +144,7 @@ annule immédiatement l'état d'écrasement (c'est déjà un autre chemin). Le r
 modèles d'utilisateur est créé lors de la première utilisation ; s'il est non disponible,
 le dialogue affiche l'erreur plutôt que d'échouer silencieusement. Un modèle enregistré
 est un point de départ propre : il ne conserve que les ressources réellement référencées
-par le projet actuel et abandonne l'historique d'annulation (ainsi que les propositions
+par le projet actuel et abandonne l'historique d'annulation\index{historique d'annulation (undo/redo)} (ainsi que les propositions
 non fusionnées), de sorte qu'un projet créé à partir de lui démarre avec une pile
 d'annulation vide.
 

@@ -3,7 +3,7 @@
 
 \classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{Traduction: Le piège existe pour le poisson; une fois que vous avez le poisson, vous pouvez oublier le piège. Note : Les fichiers et échantillons SFZ sont le piège ; l'intention musicale est le poisson. Ne laissez pas la gestion de fichier éclipser le son.}
 
-Un synthé calcule le son; un instrument échantillonné joue des enregistrements. Le côté échantillon de Yeban est construit autour de SFZ : un fichier texte décrivant quelle plage de touches, quelle plage de vitesse, quel fichier audio, et comment le transposer. L'audio reste sur disque. Comprendre cette scission est la façon dont vous dites "pas de son" à part un fichier manquant, une clé découverte, ou le mauvais point d'entrée.
+Un synthé calcule le son; un instrument échantillonné joue des enregistrements. Le côté échantillon de Yeban est construit autour de SFZ\index{format SFZ} : un fichier texte décrivant quelle plage de touches, quelle plage de vitesse\index{couche de vélocité}, quel fichier audio, et comment le transposer. L'audio reste sur disque. Comprendre cette scission est la façon dont vous dites "pas de son" à part un fichier manquant, une clé découverte, ou le mauvais point d'entrée.
 
 \section{Qu'est-ce que SFZ, et ce qu'il n'est pas}
 
@@ -35,7 +35,7 @@ Pour placer un instrument sur une piste, utilisez le bouton de vide-état de la 
 
 \section{Plages de notes, notes de base et couches de vélocité}
 
-Chaque région SFZ répond à au moins quatre questions : quelles clés elle couvre (\texttt{lokey}/\texttt{hikey}), quelles vitesses elle couvre (\texttt{lovel}/\texttt{hivel}), où sa racine est (\texttt{pitch\_keycenter}, par défaut 60), et quel fichier elle joue (\texttt{sample}). Une note ne déclenche que dans la région; quand plusieurs régions couvrent la même clé et la même vitesse, elles recouvrent. C'est ce que signifie l'échantillonnage en couches.
+Chaque région SFZ répond à au moins quatre questions : quelles clés elle couvre (\texttt{lokey}/\texttt{hikey}), quelles vitesses elle couvre (\texttt{lovel}/\texttt{hivel}), où sa racine\index{note racine (root key)} est (\texttt{pitch\_keycenter}, par défaut 60), et quel fichier elle joue (\texttt{sample}). Une note ne déclenche que dans la région; quand plusieurs régions couvrent la même clé et la même vitesse, elles recouvrent. C'est ce que signifie l'échantillonnage en couches.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=13mm, y=7mm]
@@ -71,11 +71,11 @@ La réponse à la vélocité provient de \texttt{amp\_veltrack} (par défaut 100
 
 Akai et Roger Linn ont publié le MPC60 en 1988 : échantillonnage 12 bits, seize tampons sensibles à la vitesse, séquenceur intégré et oscillation. DJ Premier, Pete Rock et J Dilla ont tous utilisé des instruments de la série MPC pendant de longues carrières; ce qui a changé la musique n'était pas « il peut échantillonner », mais cet échantillonnage, performance et séquençage est devenu un instrument.
 
-La leçon pour SFZ est directe : une région n'est pas un « fichier son », c'est un déclencheur. Quelle couche racine et vitesse l'échantillon utilise décide ce que vous entendez lorsque vous touchez ce tampon; la sensation du tampon vient de la performance et du timing, pas du format de fichier. La SFZ d'Yeban ne gère que la cartographie de la plage de clés, de la racine, de la vitesse et de l'échantillon; elle ne gère pas le swing MPC. Pour un drag de style MPC, résolvez-le dans le timing MIDI/drum-machine (le chapitre 9 couvre \texttt{micro\_timing\_ticks}); ne vous attendez pas à ce qu'un changement soit apporté à une région SFZ pour la livrer.
+La leçon pour SFZ est directe : une région n'est pas un « fichier son », c'est un déclencheur. Quelle couche racine et vitesse l'échantillon utilise décide ce que vous entendez lorsque vous touchez ce tampon; la sensation du tampon vient de la performance et du timing, pas du format de fichier. La SFZ d'Yeban ne gère que la cartographie de la plage de clés, de la racine, de la vitesse et de l'échantillon; elle ne gère pas le swing MPC. Pour un drag de style MPC, résolvez-le dans le timing MIDI/drum-machine (le chapitre~\ref{chap:iconic-instruments} couvre \texttt{micro\_timing\_ticks}); ne vous attendez pas à ce qu'un changement soit apporté à une région SFZ pour la livrer.
 
 Donc, lors de la construction d'un instrument échantillonné, faire deux choses d'abord: choisir la bonne racine et la vitesse couches de sorte que chaque tampon «sent comme cet instrument» quand pressé; puis traiter les performances (vitesse, timing, répétition) comme faisant partie de l'arrangement. Un « sentiment de MPC » n'est pas un ensemble d'échantillons; il s'agit de la sélection d'échantillons plus la performance du tampon plus le timing.
 
-Limites: Yeban n'a actuellement pas d'écran MPC de seize-pad et pas de bouton de bascule MPC. Ce chapitre peut reproduire des couches de cartographie et de vitesse d'échantillonnage; la performance de la calibration et du tampon appartient au côté MIDI/drum-machine. N'utilisez pas un échantillon en boucle pour prétendre qu'il s'agit de « performance MPC ».
+Limites: Yeban n'a actuellement pas d'écran MPC de seize-pad et pas de bouton de bascule MPC. Ce chapitre peut reproduire des couches de cartographie et de vitesse d'échantillonnage; la performance de la calibration et du tampon appartient au côté MIDI/drum-machine. N'utilisez pas un échantillon en boucle\index{échantillonnage en boucle} pour prétendre qu'il s'agit de « performance MPC ».
 
 \section{Fichiers pris en charge et repli en cas d'échec}
 
@@ -110,7 +110,7 @@ Chaque piste de la base vocale SFZ contient 16 voix. Au-delà de cela, la politi
 \section{Comparaison décisionnelle : one-shot, multisample bouclé et multi-micro}
 
 L'échantillonnage ne consiste pas à « toujours plus gros pour être plus réaliste ». Le
-one-shot achète l'impact, le multisample bouclé achète la tenue, le multi-micro achète le
+one-shot\index{échantillon one-shot} achète l'impact, le multisample bouclé achète la tenue, le multi-micro achète le
 choix de l'espace. Demandez combien de temps le son doit durer, si l'articulation change et
 si le mix a besoin de choisir une salle.
 
@@ -154,6 +154,15 @@ Un paquet est vérifié par SHA-256 et la taille avant l'installation; un contr�
 \item \textbf{Silent après avoir changé d'ordinateur} : vérifiez si la racine de la bibliothèque a bougé et si le projet stocke un chemin relatif ou un chemin absolu à l'extérieur de la bibliothèque.
 \item \textbf{Bibliothèque installée mais la liste est vide} : cliquez sur « Vérifier la bibliothèque d'échantillons » et vérifiez que la racine est enregistrable et que le paquet est complet ; ne lisez pas une liste vide comme « aucun instrument ».
 \end{enumerate}
+
+\section{Exercice pratique}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Préparez un pack SFZ local (ou un échantillon WAV simple couche), chargez-le sur une piste par l'entrée d'échantillonneur décrite dans ce chapitre, puis jouez une gamme du grave à l'aigu dans le rouleau de piano pour vérifier la hauteur de la note racine et les limites de zones de touches.
+  \item Sur une même hauteur, tracez trois notes de vélocité faible (par exemple 40), moyenne (85) et forte (120) en boucle afin de vérifier la transition entre couches de vélocité et la réponse en volume.
+\end{enumerate}
+\end{exercise}
 
 \section{Mappage thématique de l'aide}
 

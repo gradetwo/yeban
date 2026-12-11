@@ -1,6 +1,8 @@
 \chapter{Supplement: Texture, Rhythm Section, and Capstone Self-check}
 \label{ch:supplement-texture-groove-capstone}
 
+\classquote{声一无听，物一无文。}{《国语·郑语》 / Discourses of the States, ``Zheng Yu''}{A single sound makes no music, and a single layer makes no texture; theory comes alive when melody, harmony, and the rhythm section lock into one vertical and temporal grid.}[One sound alone is not heard; one thing alone makes no pattern.]
+
 This chapter fills three areas that the first twelve chapters did not develop: texture, the rhythm section and drum patterns, and cross-chapter exercises. It is a supplement, not a rewrite and not a replacement for any existing chapter; pitch, rhythm, intervals, scales, chords, function, melody, form, and notation remain authoritative in their original chapters. The supplement only adds material and states product boundaries clearly: Yeban already has a drum-generator dialog and style presets, whose entry points and parameters belong to the instruments/arrangement volume. Yeban currently has no automatic chord detection or automatic melody/progression generation; those capabilities are marked ``not yet available''.
 
 \section{Texture: from one line to several layers}
@@ -135,7 +137,7 @@ Reading method: count the sixteen cells, then see which cells have a dot in each
 
 A straight eighth-note pair is 50:50; swing turns the pair into ``long--short'', commonly 2:1, so the long note takes about 66.7\% and the short note about 33.3\%. In permille that is 667:333; in percent, about 67/33. This is not a meter change: the score still uses eighth notes, and performance or post-processing realizes the ratio.
 
-\term{swing ratio}{swing ratio} describes time allocation, not whether a style is ``good''. Near 50:50 is straight; near 2:1 is swinging; beyond 2:1 approaches a dragged feel and needs stylistic support. Yeban already has a drum-generator dialog and style presets; chapter 2 assigns the drum generator's swing parameter to the instruments/arrangement volume. This volume teaches reading and writing only; use that volume for the actual entry points and parameter scales instead of duplicating a second set of controls.
+\term{swing ratio}{swing ratio} describes time allocation, not whether a style is ``good''. Near 50:50 is straight; near 2:1 is swinging; beyond 2:1 approaches a dragged feel and needs stylistic support. Yeban already has a drum-generator dialog and style presets; Chapter~\ref{chap:rhythm-and-meter} assigns the drum generator's swing parameter to the instruments/arrangement volume. This volume teaches reading and writing only; use that volume for the actual entry points and parameter scales instead of duplicating a second set of controls.
 
 \subsection{Style boundaries}
 
@@ -235,6 +237,21 @@ Mark each item ``can do independently / need notes / cannot yet''. If more than 
   \item For terms you are unsure about: return to the terminology appendix; do not substitute ``it sounds about right'' for a definition.
 \end{itemize}
 
+\section{Exercises}
+
+\begin{exercise}
+\begin{enumerate}
+  \item In one or two sentences, distinguish homophonic texture from polyphonic texture and give one common arrangement example of each.\\
+  \emph{Answer:} Homophonic texture pairs one main melody with chordal or rhythmic accompaniment (such as a pop vocal over piano and drums); polyphonic texture runs two or more independent melodic lines at once (such as a Bach fugue or two-part instrumental counterpoint).
+  \item On a 16-cell drum grid in 4/4 time (cells numbered 0 through 15), which cells typically carry the kick and snare in a straight rock or pop skeleton?\\
+  \emph{Answer:} Kick on 0 and 8 (beats 1 and 3), snare on 4 and 12 (beats 2 and 4), and straight eighth-note hi-hats on 0, 2, 4, 6, 8, 10, 12, and 14.
+  \item How do 50:50 and 2:1 swing ratios sound on a pair of eighth notes within one beat, and do they change the time signature?\\
+  \emph{Answer:} 50:50 produces equal straight eighths, whereas 2:1 produces the classic long--short swing feel (about 66.7\% to 33.3\%); the time signature does not change and the score is still written in eighth notes.
+  \item Create a new 4/4 project in Yeban, follow the eight-bar composition steps in this chapter to write a C-major ii--V--I passage (Dm--G--C--C repeated twice), and score yourself against the full-volume self-check table, flagging any chapter with more than three items marked as needing notes so you can revisit its exercises.\\
+  \emph{Sample:} Bars 1--4 place the lead melody on chord tones linked by weak-beat passing tones; bars 5--8 vary the phrase with a sequence or bass inversion (such as C/E) and close stably on the tonic C.
+\end{enumerate}
+\end{exercise}
+
 \begin{helpmapping}
 \begin{longtable}{ll}
 \toprule
@@ -254,3 +271,10 @@ Next steps & \texttt{music-theory-next-steps} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}
+
+\section*{Further Reading}
+\addcontentsline{toc}{section}{Further Reading}
+\begin{itemize}
+  \item \textbf{Wikipedia: Texture (music)}: \url{https://en.wikipedia.org/wiki/Texture_(music)}. Compares monophonic, homophonic, polyphonic, and heterophonic textures with historical examples.
+  \item \textbf{Wikipedia: Swing (jazz performance style)}: \url{https://en.wikipedia.org/wiki/Swing_(jazz_performance_style)}. Background on swing ratios, groove, and rhythm-section interaction.
+\end{itemize}

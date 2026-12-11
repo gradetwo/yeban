@@ -3,6 +3,7 @@
 \usepackage{polyglossia}
 \setdefaultlanguage[spelling=new]{german}
 \usepackage{yeban-manual}
+\makeindex
 \title{Yeban-Benutzerhandbuch}
 \author{Yeban}
 \date{Dezember 2026}
@@ -22,9 +23,6 @@
 \input{chapters/ch11-troubleshooting}
 \input{glossary}
 
-% Index (intentionally empty): this volume has no \index{} entries yet, so \makeindex is not
-% called and no blank index page is emitted. Add \index{...} marks in the chapters and restore
-% the makeindex/printindex pair here when entries land.
-% INDEX-EMPTY-INTENTIONAL: no \index{} entries in this volume yet — see docs/manual-latex/README.md.
+\printindex
 
 \end{document}

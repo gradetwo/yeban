@@ -6,7 +6,7 @@
 O processamento de dinâmica muda não a frequência, mas \textbf{como o
 nível se comporta ao longo do tempo}. Ele faz picos altos recuarem,
 aproxima detalhes baixos, ou mantém sons indesejados fora. Compressão,
-limitação, gate e expansão são quatro objetivos diferentes; tratar
+limitação, gate\index{noise gate} e expansão são quatro objetivos diferentes; tratar
 ``alto'' como o único objetivo geralmente achata a mixagem.
 
 \section{Quatro dispositivos, quatro objetivos}
@@ -29,7 +29,7 @@ Expansor & Empurra a parte abaixo do limiar ainda mais para baixo; a expansão a
 \end{table}
 
 A linha entre compressão e limitação não é o nome, mas \textbf{se o
-ataque deixa os transientes passarem}. Um compressor pode usar um ataque
+ataque deixa os transientes passarem}. Um compressor\index{compressor} pode usar um ataque
 lento para que o primeiro transiente fique intacto e só a parte sustentada
 seja comprimida; o ataque de um limitador precisa ser rápido o bastante
 para que o pico não cruze o teto. Um gate não é um ``compressor reverso'':
@@ -131,7 +131,7 @@ não trate a curva como um medidor ao vivo.
 
 \section{Sidechain: deixando outra faixa controlar o compressor}
 
-Normalmente, o compressor escuta a faixa em que está inserido. Com sidechain, seu detector escuta outra faixa: a redução de ganho continua se aplicando ao sinal próprio da faixa destino, mas o momento em que o ganho se move segue a faixa chave. O áudio chave nunca entra na mixagem da faixa destino.
+Normalmente, o compressor escuta a faixa em que está inserido. Com sidechain\index{sidechain}, seu detector escuta outra faixa: a redução de ganho continua se aplicando ao sinal próprio da faixa destino, mas o momento em que o ganho se move segue a faixa chave. O áudio chave nunca entra na mixagem da faixa destino.
 
 Escolha a chave no rack de dispositivos: a linha "Fonte de sidechain: nenhuma (clique para trocar)" avança para a próxima faixa elegível a cada clique. O mesmo vínculo pode ser feito com MCP \texttt{connectRouting} usando o tipo de aresta \texttt{Sidechain}. A chave precisa ser uma faixa: buses e o bus mestre não podem ser fontes de chave, e o bus mestre não pode receber sidechain. A versão 1 permite uma chave por destino. A chave é retirada da saída renderizada da faixa fonte, depois de sua cadeia de inserção (pós-fader para faixas); quando o compressor destino está desligado, a chave é ignorada.
 
@@ -141,7 +141,7 @@ O contrato de efeitos do Yeban tem um grupo separado de limitador:
 limiar $-30$–$0$ dB (padrão $-1$), teto $-6$–$0$ dB (padrão $-0.3$),
 liberação 10–1000 ms (padrão 80), lookahead 1–192 quadros. Mas os efeitos
 embutidos de um clique são apenas EQ, Reverb e Compressor; não há entrada
-"Inserir Limitador". A linha da interface "Limiter: threshold -0.1 dBTP ·
+"Inserir Limitador". A linha da interface "Limiter: threshold\index{threshold (limiar)} -0.1 dBTP ·
 status normal (no overs)" é um texto fixo, não uma leitura de estado de
 um dispositivo limitador real.
 

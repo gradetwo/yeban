@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{Traduction: Les pierres d'une autre colline peuvent polir le jade. Note: les instruments plugin tiers apportent des sources sonores externes dans — mais d'abord comprendre les limites de numérisation, de chargement et de rendu hors ligne.}
 
-Un instrument plugin apporte une source sonore tierce dans Yeban : vous scannez les plugins VST3 et CLAP locaux, choisissez une classe d'instrument, la chargez sur la piste MIDI courante, et le projet reçoit un périphérique « instrument externe ». Ce n'est pas la même implémentation que le synthé intégré ou l'échantillonneur SFZ : les paramètres internes du plugin ne sont pas mappés sur les boutons standard de la carte de périphérique de Yeban. La version actuelle prend en charge l'exécution temps réel en direct pour les instruments VST3, les effets VST3 et les effets CLAP — y compris le routage MIDI CC VST3 via \texttt{IMidiMapping} et \texttt{IParameterChanges} — tandis que l'export hors ligne et la prévisualisation complète exécutent les VST3 dans un processus isolé. Ce chapitre décrit le contrat complet de scan, de chargement, de temps réel et de rendu hors ligne.
+Un instrument plugin apporte\index{porte de chemin de plugin} une source sonore tierce dans Yeban : vous scannez les plugins VST3\index{plugin VST3} et CLAP\index{plugin CLAP} locaux, choisissez une classe d'instrument, la chargez sur la piste MIDI courante, et le projet reçoit un périphérique « instrument externe ». Ce n'est pas la même implémentation que le synthé intégré ou l'échantillonneur SFZ : les para\index{extension audio ARA}mètres internes du plugin ne sont pas mappés sur les boutons standard de la carte de périphérique de Yeban. La version actuelle prend en charge l'exécution temps réel en direct pour les instruments VST3, les effets VST3 et les effets CLAP — y compris le routage MIDI CC VST3 via \texttt{IMidiMapping} et \texttt{IParameterChanges} — tandis que l'export hors ligne et la prévisualisation complète exécutent les VST3 dans un processus isolé. Ce chapitre décrit le contrat complet de scan, de chargement, de temps réel et de rendu hors ligne.
 
 \section{Périmètre pris en charge}
 
@@ -49,9 +49,11 @@ Load to current track & Validate-load and write a device definition & Usable row
 
 Les chemins de recherche VST3 par défaut sont spécifiques à la plate-forme : Linux utilise \texttt{\textasciitilde/.vst3} et \texttt{/usr/lib/vst3} ; macOS utilise \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} et \texttt{/Library/Audio/Plug-Ins/VST3} ; Windows utilise \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. CLAP utilise ses propres racines : Linux \texttt{\textasciitilde/.clap} et \texttt{/usr/lib/clap} ; macOS \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} et \texttt{/Library/Audio/Plug-Ins/CLAP} ; Windows \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP} ; \texttt{YEBAN\_CLAP\_PATHS} en ajoute. Les dirs supplémentaires sont fournis par l'opérateur; les dirs inexistants ne sont pas ignorés silencieusement --- la ligne d'état nomme chacun (voir ci-dessous).
 
-Après un scan, la ligne d'état du panneau affiche des comptes fixes en chinois : « 扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用 » (N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées). Les utilisables excluent les lignes désactivées ; les échecs ne comptent que les processeurs vraiment impossibles à instancier, soit le total moins utilisables, ignorées et désactivées ; les classes contrôleur/compatibilité sont comptées à part comme ignorées, pas comme des échecs ; les lignes désactivées ne sont pas non plus des échecs. Sans rien à ignorer ni à désactiver, la ligne se réduit à « 扫描 N 个类：X 可用，Y 失败 ». Un chemin inexistant parmi les répertoires de scan supplémentaires n'est jamais avalé silencieusement : la ligne d'état nomme chacun après les comptes --- « M 个额外扫描目录不存在，已跳过：<chemins> » ; seuls les répertoires supplémentaires sont nommés, pas les chemins de recherche par défaut vides.
+Une fois le scan terminé, la ligne d'état du panneau résume le nombre de classes utilisables, en échec, ignorées et désactivées ; si un répertoire supplémentaire n'existe pas, il est également signalé explicitement.
 
-Avertissement : Un répertoire de numérisation n'est pas automatiquement un répertoire chargeable. La porte VST3 reconnaît les racines de la variable d'environnement \texttt{YEBAN\_VST3\_PATHS} plus les valeurs par défaut de la plate-forme; les dirs supplémentaires tapés dans le panneau ne participent qu'à la numérisation et ne sont pas dans ce jeu de racine. Pour charger un VST3 trouvé dans un dir supplémentaire, mettez le dir dans \texttt{YEBAN\_VST3\_PATHS} et redémarrez; sinon vous verrez "scanné mais charge rejetée". CLAP n'a pas de contrôle de racine VST3 : un fichier \texttt{.clap} sélectionné doit seulement exister comme fichier régulier, être canonisé et finir par \texttt{.clap}.
+\begin{tipbox}
+\textbf{Référence d'ingénierie (formule de comptage du scan et règles de la porte de chemin)} : Après un scan, la ligne d'état du panneau affiche des comptes fixes en chinois : « 扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用 » (N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées). Les utilisables excluent les lignes désactivées ; les échecs ne comptent que les processeurs vraiment impossibles à instancier, soit le total moins utilisables, ignorées et désactivées ; les classes contrôleur/compatibilité sont comptées à part comme ignorées, pas comme des échecs ; les lignes désactivées ne sont pas non plus des échecs. Sans rien à ignorer ni à désactiver, la ligne se réduit à « 扫描 N 个类：X 可用，Y 失败 ». Un chemin inexistant parmi les répertoires de scan supplémentaires n'est jamais avalé silencieusement : la ligne d'état nomme chacun après les comptes --- « M 个额外扫描目录不存在，已跳过：<chemins> » ; seuls les répertoires supplémentaires sont nommés, pas les chemins de recherche par défaut vides. De plus, un répertoire de numérisation n'est pas automatiquement un répertoire chargeable : la porte VST3 reconnaît les racines de la variable d'environnement \texttt{YEBAN\_VST3\_PATHS} plus les valeurs par défaut de la plate-forme ; les répertoires supplémentaires saisis dans le panneau ne participent qu'à la numérisation et ne font pas partie de ce jeu de racines. Pour charger un VST3 trouvé dans un répertoire supplémentaire, ajoutez ce chemin à \texttt{YEBAN\_VST3\_PATHS} et redémarrez ; sinon vous obtiendrez « scanné mais charge rejetée ». CLAP n'a pas de contrôle de racine VST3 : un fichier \texttt{.clap} sélectionné doit seulement exister comme fichier régulier, être canonisé et finir par \texttt{.clap}.
+\end{tipbox}
 
 \section{Contrat de chargement}
 
@@ -67,7 +69,7 @@ Seulement alors, le chargement de validation s'exécute : l'hôte ouvre le modul
 
 \begin{itemize}
   \item nom de l'appareil = nom de l'instance du plugin ;
-  \item \texttt{latency\_samples} = latence signalée par le plugin, incluse dans le PDC de la piste ;
+  \item \texttt{latency\_samples} = latence signalée par le plugin, incluse dans le PDC\index{compensation de latence (PDC)} de la piste ;
   \item liaison \texttt{plugin} = chemin, nom de classe et instantané d'état pris au moment du chargement ;
   \item \texttt{params} vide — Yeban ne mappe pas les paramètres du plugin dans ses propres DeviceParams.
 \end{itemize}
@@ -128,6 +130,15 @@ Un plugin dont vous ne voulez pas peut être désactivé depuis le panneau : bas
 \item \textbf{A deuxième instrument externe ne remplace pas le premier.} Le premier lié non-passé gagne; le reste va dans le reçu, jamais un échange de source silencieux.
 \item \textbf{Les dirs de scan supplémentaires ne sont pas des racines de chargement VST3.} Pour charger un VST3, la dir doit être dans \texttt{YEBAN\_VST3\_PATHS} ; CLAP utilise la porte de fichier décrite ci-dessus.
 \end{itemize}
+
+\section{Exercice pratique}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Ouvrez le panneau des plugins depuis le dock inférieur et lancez un scan local, puis vérifiez dans la ligne d'état les quatre compteurs (utilisables, en échec, ignorées, désactivées) ; si vous utilisez un dossier personnalisé, ajoutez-le dans \texttt{YEBAN\_VST3\_PATHS} et redémarrez avant de tester le chargement.
+  \item Chargez un instrument VST3 ou CLAP utilisable sur la piste MIDI courante, écrivez 2 mesures de notes dans le rouleau de piano et vérifiez le son en lecture temps réel ; lancez ensuite un export hors ligne complet et comparez le reçu ainsi que le fichier WAV obtenu au rendu temps réel.
+\end{enumerate}
+\end{exercise}
 
 \section{Mappage thématique de l'aide}
 

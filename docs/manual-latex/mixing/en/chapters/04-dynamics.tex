@@ -3,7 +3,7 @@
 
 \classquote{其进锐者其退速。}{《孟子·尽心上》 / Mencius, "Jin Xin I"}{compression and transient shaping control fast peaks without flattening the whole performance.}[What advances sharply also retreats quickly.]
 
-Dynamics processing changes not frequency but \textbf{how level behaves over time}. It makes loud peaks step back, brings quiet detail closer, or keeps unwanted sound out. Compression, limiting, gating, and expansion are four different goals; treating "loud" as the only goal usually flattens a mix.
+Dynamics processing changes not frequency but \textbf{how level behaves over time}. It makes loud peaks step back, brings quiet detail closer, or keeps unwanted sound out. Compression\index{compressor}, limiting, gating, and expansion are four different goals; treating "loud" as the only goal usually flattens a mix.
 
 \section{Four devices, four goals}
 
@@ -14,8 +14,8 @@ Dynamics processing changes not frequency but \textbf{how level behaves over tim
 \hline
 Device & What it does & Typical use \\
 \hline
-Compressor & Reduces the part above threshold by a ratio; below threshold stays untouched & Control vocal/bass dynamics; make a track sit steadily in the mix \\
-Limiter & Pins peaks below a ceiling with a very high ratio and very fast attack & Prevent overs before export, or protect downstream devices \\
+Compressor & Reduces the part above threshold\index{threshold} by a ratio; below threshold stays untouched & Control vocal/bass dynamics; make a track sit steadily in the mix \\
+Limiter\index{limiter} & Pins peaks below a ceiling with a very high ratio and very fast attack & Prevent overs before export, or protect downstream devices \\
 Gate & Attenuates or mutes the part below threshold & Remove noise floor, bleed, unwanted tails \\
 Expander & Pushes the part below threshold further down; upward expansion lifts it & Restore contrast, make quieter sections quieter; upward expansion is rarer \\
 \hline
@@ -54,7 +54,7 @@ Yeban's built-in device is a feed-forward soft-knee compressor. The chain is: st
 Parameter & Meaning & Range & Default \\
 \hline
 \texttt{threshold\_db} & Where compression starts & $-120$–$24$ dBFS & $-12$ dBFS \\
-\texttt{ratio} & Compression ratio & 1–1000 & 4:1 \\
+\texttt{ratio} & Compression ratio\index{compression ratio} & 1–1000 & 4:1 \\
 \texttt{knee\_db} & Soft-knee width & 0–24 dB & 6 dB \\
 \texttt{detector\_s} & RMS detector window time constant & 0.0001–10 s & 0.005 s \\
 \texttt{attack\_s} & Time constant when gain moves down & 0.0001–10 s & 0.01 s \\
@@ -107,7 +107,7 @@ Choose the key in the device rack: the "Sidechain Key: None (Click to Switch)" r
 
 Yeban's effect contract has a separate limiter group: threshold $-30$–$0$ dB (default $-1$), ceiling $-6$–$0$ dB (default $-0.3$), release 10–1000 ms (default 80), lookahead 1–192 frames. But the one-click built-in effects are only EQ, Reverb, and Compressor; there is no "Insert Limiter" entry. The UI line "Limiter: threshold -0.1 dBTP · status normal (no overs)" is fixed text, not a state read from a real limiter device.
 
-Gate and expander are now built into Yeban as a unified \texttt{NoiseGate} insert group wired in both real-time playback and offline export. It supports Gate mode (default ratio 20:1) and Expander mode (default ratio 2:1), with parameters \texttt{gate.threshold\_db} ($-80$ to $0$ dB), \texttt{gate.range\_db} ($-96$ to $0$ dB), \texttt{gate.ratio} ($1$ to $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db}, and sidechain filters \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. One-click rack insertion still covers only EQ, Reverb, and Compressor, so noise-gate parameters are written via project data or MCP.
+Gate and expander are now built into Yeban as a unified \texttt{NoiseGate} insert group wired in both real-time playback and offline export. It supports Gate mode (default ratio 20:1) and Expander mode (default ratio 2:1), with parameters \texttt{gate.threshold\_db} ($-80$ to $0$ dB), \texttt{gate.range\_db} ($-96$ to $0$ dB), \texttt{gate.ratio} ($1$ to $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db}, and sidechain filters \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. One-click rack insertion still covers only EQ, Reverb, and Compressor, so noise-gate\index{noise gate} parameters are written via project data or MCP.
 
 
 \section{Decision comparison: serial versus parallel compression}

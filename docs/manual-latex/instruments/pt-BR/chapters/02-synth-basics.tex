@@ -11,7 +11,7 @@ do mecanismo; os valores são reproduzidos sem nenhum processamento além de arr
 \section{Cadeia de sinal}
 
 O sintetizador integrado usa um pool de vozes de tamanho fixo por faixa, com no máximo 16
-vozes soando. Cada voz tem dois ramos de oscilador, um filtro passa-baixas em escada
+vozes soando. Cada voz tem dois ramos de oscilador\index{oscilador}, um filtro\index{filtro de sintetizador} passa-baixas em escada
 de quatro polos e um envelope de amplitude. Ambos os ramos usam as mesmas cinco
 wavetables: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
 \texttt{metallic} e \texttt{glass}. Cada ramo tem seu próprio nível e detune;
@@ -40,12 +40,12 @@ os ramos são misturados antes do passa-baixas e do envelope.
 \end{center}
 
 O filtro é um passa-baixas em escada de quatro polos. O dispositivo limita o cutoff entre
-20 Hz e 0,45 vezes a taxa de amostragem; ressonância e drive são valores de knob de 0 a 1.
+20 Hz e 0,45 vezes a taxa de amostragem; ressonância\index{ressonância do filtro} e drive são valores de knob de 0 a 1.
 Com drive 0, o estágio de distorção é desviado com exatidão de bit; com 1, são +36 dB de
 pré-ganho, distribuídos uniformemente em dB entre os extremos. A saída é autocompensada, de modo
 que aumentar o drive muda os harmônicos em vez da sonoridade geral.
 
-O envelope de amplitude é um ADSR fixo: ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7
+O envelope de amplitude é um ADSR\index{envelope ADSR} fixo: ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7
 e liberação de 50 ms. A interface atual não expõe knobs de ADSR ajustáveis, nem
 LFO, matriz de modulação ou controles separados de estágio de envelope. Não aplique aqui nomes
 de controles de outros sintetizadores. Se forem conectados depois, encontre primeiro
@@ -83,7 +83,7 @@ Parâmetro & Significado & Intervalo válido & Padrão quando ausente \\
 
 \screenshot{synth-device-params}{Os nove parâmetros do sintetizador e a leitura do cartão de dispositivo}
 
-O mapeamento de índices da wavetable é fixo: 0 = \texttt{hollow}, 1 = \texttt{organ},
+O mapeamento de índices da wavetable\index{síntese wavetable} é fixo: 0 = \texttt{hollow}, 1 = \texttt{organ},
 2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. Valores não finitos ou
 negativos são tratados como 0; inteiros acima de 4 são limitados pelo dispositivo à
 última tabela, não convertidos em silêncio. Quando o nível de um ramo é 0, esse ramo
@@ -145,7 +145,7 @@ mais curto; Sub Bass empurra o cutoff para 420 Hz e mantém apenas a extremidade
 \subsection{Três sintetizadores marcantes: três caracteres da síntese subtrativa}
 
 Uma tabela de parâmetros diz o que existe agora; não diz por que tocar dessa forma. Três instrumentos
-da história da síntese subtrativa correspondem aos três movimentos deste capítulo: o Minimoog transforma
+da história da síntese subtrativa\index{síntese subtrativa} correspondem aos três movimentos deste capítulo: o Minimoog transforma
 ``menos'' em peso, o Juno transforma ``fino'' em largura e o TB-303 transforma ``uma linha'' em groove.
 
 \textbf{O Minimoog (1970)} compactou o Moog modular do tamanho de uma sala em um instrumento portátil:
@@ -193,6 +193,15 @@ Wavetable & Varre formas de onda diferentes ao longo do tempo para criar textura
 \end{table}
 
 \noindent\textbf{Conclusão:} o Yeban hoje se concentra no caminho subtrativo; FM e wavetable com varredura temporal são conhecimento de seleção, não mecanismos embutidos.
+
+\section{Exercício prático}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Em uma faixa MIDI com o sintetizador integrado, mantenha \texttt{osc2\_level} em 0 e ouça cada uma das cinco formas de onda de \texttt{osc1\_wave} (0 a 4) nas regiões de C3 e C5, observando como o conteúdo harmônico muda com a altura.
+  \item Eleve \texttt{osc2\_level} para 0.7 e teste \texttt{osc2\_detune\_cents} em 0, +8 e +18 cents para ouvir o batimento de fase e o ganho de corpo; depois ajuste \texttt{cutoff\_hz} e \texttt{resonance} até encontrar um timbre presente sem soar áspero nem abafado.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapeamento de tópicos de ajuda deste capítulo}
 

@@ -13,7 +13,7 @@
 
 
 Dieses Kapitel behandelt den gesamten Projektlebenszyklus: wie man ein Projekt erstellt, öffnet, speichert und wiederverwendet,
-dazu Yebans besonderes Modell „Rückgängig ist Versionierung“. Am Ende sollten Sie Arbeit
+dazu Yebans besonderes Modell „Rückgängig\index{Rückgängig / Zeitmaschine} ist Versionierung“. Am Ende sollten Sie Arbeit
 zuversichtlich speichern, wiederfinden und zu jedem früheren Zustand zurückkehren können.
 
 \section{Erstellen, Öffnen und Speichern}
@@ -24,7 +24,7 @@ Das Datei-Menü enthält sieben projektbezogene Einträge:
 
 \begin{itemize}
   \item \textbf{Neues leeres Projekt}: ein Projekt mit nur dem Master-Bus.
-  \item \textbf{Neu aus Vorlage...}: öffnet die Vorlagenauswahl, um mit einer Werks- oder Benutzervorlage zu beginnen.
+  \item \textbf{Neu aus Vorlage...}: öffnet die Vorlagenauswahl, um mit einer Werks- oder Benutzervorlage\index{Projektvorlage} zu beginnen.
   \item \textbf{Projekt öffnen / wiederherstellen...}: eine \texttt{.yeban}-Datei im Dateidialog auswählen.
   \item \textbf{Projekt speichern (Cmd/Ctrl+S)}: das aktuelle Projekt in seine Datei zurückschreiben.
   \item \textbf{Speichern unter (Cmd/Ctrl+Shift+S)}: unter einem anderen Namen oder an einem anderen Ort speichern.
@@ -52,7 +52,7 @@ ein zuletzt geöffnetes Projekt bringt Sie dorthin zurück, wo Sie aufgehört ha
 
 \subsection{Speichern ist atomar}
 
-Speichern ist atomar: Der Inhalt wird zuerst an einen temporären Ort geschrieben und ersetzt
+Speichern ist atomar\index{Atomares Speichern}: Der Inhalt wird zuerst an einen temporären Ort geschrieben und ersetzt
 das Ziel erst, wenn er vollständig ist. Ein Stromausfall mitten im Schreiben kann kein halb geschriebenes
 Projekt hinterlassen — Sie erhalten entweder die neue Version oder die vorherige.
 
@@ -95,12 +95,12 @@ Datei selbst bleibt bis zum nächsten Speichern unverändert. Updates gibt es au
 \section{Projektdateien und der Asset-Pool}
 
 Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige Projektformat. Ein \texttt{.yeban}-Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten
-Materialien (im Asset-Pool, adressiert über den Inhalts-Hash).
+Materialien (im Asset-Pool\index{Asset-Pool}, adressiert über den Inhalts-Hash).
 
 Der Asset-Pool bedeutet „das Projekt bringt seine Materialien mit“: Kopieren Sie ein Projekt auf
 einen anderen Rechner, und die verwendeten Audios und SFZ-Samples reisen mit dem Container.
 Stem-Export und „Als Vorlage speichern“ beziehen den Pool aus derselben Quelle und entsprechen
-dem CLI- und MCP-Verhalten (siehe Kapitel 8).
+dem CLI- und MCP-Verhalten (siehe Kapitel~\ref{ch:export-sharing}).
 
 \begin{table}[htbp]
 \centering
@@ -114,7 +114,7 @@ Spuren / Clips / Noten & Arrangement-Daten \\
 Geräteketten & Die Gerätefolge jeder Spur \\
 History-DAG & Die Rückgängig-Kette, mit dem Projekt gespeichert \\
 Verwendete Materialien & Asset-Pool, adressiert über den Inhalts-Hash \\
-Projekteinstellungen & Tempo / Tonart / Taktart / Abtastrate \\
+Projekteinstellungen & Tempo / Tonart / Taktart / Abtastrate\index{Abtastrate} \\
 \hline
 \end{tabular}
 \end{table}

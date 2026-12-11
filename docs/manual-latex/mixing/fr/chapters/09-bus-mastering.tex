@@ -3,7 +3,7 @@
 
 \classquote{治大国若烹小鲜。}{《老子·第六十章》 / Laozi, Chapter 60}{Traduction : Prendre un grand état, c'est comme cuire un petit poisson. Remarque : le mastering est une touche légère sur le bus principal ; trop de remuants brise le mélange.}
 
-Un bus est l'endroit où plusieurs pistes convergent pour être traitées ensemble ; le mastering est le dernier tour de traitement du bus et de contrôle de livraison avant la finalisation d'un morceau. Yeban n'a pas de suite de mastering séparée. Il a trois points d'entrée réels : les pistes de retour auxiliaires (\texttt{AuxReturn}), le bus principal (\texttt{Master}) avec sa chaîne d'inserts et son fader, et la boîte de dialogue d'exportation avec son limiteur de bus, les options de format et la ligne de mesure post-exportation. Les cibles de sonorité, les plafonds de vraie crête et la normalisation de la sonorité n'existent que sur le chemin CLI/MCP ; l'interface graphique n'a pas de champs pour eux, et ce chapitre ne prétend pas le contraire.
+Un bus est l'endroit où plusieurs pistes convergent pour être traitées ensemble ; le master\index{bus principal (mastering)}ing est le dernier tour de traitement du bus et de contrôle de livraison avant la finalisation d'un morceau. Yeban n'a pas de suite de mastering séparée. Il a trois points d'entrée réels : les pistes de retour auxiliaires (\texttt{AuxReturn}), le bus principal (\texttt{Master}) avec sa chaîne d'inserts et son fader, et la boîte de dialogue d'exportation avec son limiteur de bus, les options de format et la ligne de mesure post-exportation. Les cibles de sonorité, les plafonds de vraie crête et la normalisation de la sonorité n'existent que sur le chemin CLI/MCP ; l'interface graphique n'a pas de champs pour eux, et ce chapitre ne prétend pas le contraire.
 
 \section{Flux de signaux des pistes vers le fichier}
 
@@ -111,7 +111,7 @@ Le traitement du bus commence par « régler la source d'abord, puis le bus ». 
  & Device-chain Limiter & Export-dialog limiter & Loudness normalization \\
 \hline
 Position & inside the master insert chain & after the master fader/\allowbreak automation, before quantization & after rendering, before quantization \\
-Parameters & threshold/\allowbreak ceiling/\allowbreak release/\allowbreak lookahead/\allowbreak true peak & fixed 0.9 threshold, 0.95 ceiling, 33-frame lookahead, true-peak detection off & target LUFS + true-peak ceiling (CLI/MCP) \\
+Parameters & threshold/\allowbreak ceiling/\allowbreak release/\allowbreak lookahead/\allowbreak true peak & fixed 0.9 threshold, 0.95 ceiling, 33-frame lookahead, true-peak detection off & target LUFS\index{sonie intégrée (LUFS)} + true-peak ceiling (CLI/MCP) \\
 Default & exists only when inserted & off & no target, no action \\
 Adjustable & device parameters & on/off only & target and ceiling \\
 Stored in project & yes (device chain) & no (per-export modifier) & no (per-export modifier) \\

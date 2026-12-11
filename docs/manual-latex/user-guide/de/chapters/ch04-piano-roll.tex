@@ -12,9 +12,9 @@
 
 
 
-Die Piano-Rolle ist der Ort, an dem MIDI-Noten geschrieben werden: Die Zeit läuft
+Die Piano-Rolle\index{Piano-Rolle} ist der Ort, an dem MIDI-Noten geschrieben werden: Die Zeit läuft
 waagerecht, die Tonhöhe senkrecht. Dieses Kapitel behandelt das Öffnen, das Zeichnen
-von Noten, das Bearbeiten der Velocity und das Quantisieren sowie die aktuellen
+von Noten, das Bearbeiten der Velocity\index{Velocity (Anschlagstärke)} und das Quantisieren\index{Quantisierung} sowie die aktuellen
 Grenzen beim Ziehen von Noten.
 
 \section{Ansicht öffnen und navigieren}
@@ -178,7 +178,7 @@ Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihre
 Die aktuelle Version bietet Tastenbezeichnungen auf den Tonhöhenbahnen als
 Tonhöhenreferenz; ob eigenständige Tonleiter-/Akkordgeneratoren existieren, hängt vom
 verwendeten Build ab — nehmen Sie keinen Eintrag an, der nicht vorhanden ist.
-Bearbeiten $\to$ Drum-Generierung (Drums)... gibt es und kann aus Stil, Komplexität und Seed
+Bearbeiten $\to$ Drum-Generierung\index{Drum-Generierung} (Drums)... gibt es und kann aus Stil, Komplexität und Seed
 einen Drum-Clip erzeugen. GUI und TUI legen dabei immer eine neue Drum-Spur an und
 installieren dort das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktuell
 angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizitem
@@ -192,7 +192,7 @@ Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0--100), Intensitä
 
 Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zielspur bereits eine Klangquelle (Sampler oder Gerätekette), wird Ihr Kit nicht ersetzt; vorhandene Effekte derselben Familie oder Automationsspuren bleiben ebenfalls unangetastet — Benutzereinstellungen haben Vorrang.
 
-\paragraph{Fehlerbehebung Trommelgenerierung} Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „Keine Rückgängig-Session, Generierung nicht möglich\". Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel 11: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.
+\paragraph{Fehlerbehebung Trommelgenerierung} Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „Keine Rückgängig-Session, Generierung nicht möglich\". Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel~\ref{ch:troubleshooting}: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.
 
 \section{Überblick: häufige Aktionen}
 

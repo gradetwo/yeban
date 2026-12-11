@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{third-party plugin instruments bring outside sound sources in — but first understand the boundaries of scanning, loading, and offline rendering.}[Stones from another hill can polish jade.]
 
-A plugin instrument brings a third-party sound source into Yeban: you scan local VST3 and CLAP plugins, choose an instrument class, load it onto the current MIDI track, and the project gains an "external instrument" device. It is not the same implementation as the built-in synth or SFZ sampler: internal plugin parameters are not mapped onto Yeban's standard device-card knobs. The current build supports live real-time execution for VST3 instruments, VST3 effects, and CLAP effects—including VST3 MIDI CC routing via \texttt{IMidiMapping} and \texttt{IParameterChanges}—while offline export and full-song preview run VST3 in out-of-process isolation. This chapter covers the complete scan, load, real-time, and offline contract.
+A plugin instrument brings a third-party sound source into Yeban: you scan local VST3\index{VST3 plugin} and CLAP\index{CLAP plugin} plugins, choose an instrument class, load it onto the current MIDI track, and the project gains an "external instrument" device. It is not the same implementation as the built-in synth or SFZ sampler: internal plugin parameters are not mapped onto Yeban's standard device-card knobs. The current build supports live real-time execution for VST3 instruments, VST3 effects, and CLAP effects—including VST3 MIDI CC routing via \texttt{IMidiMapping} and \texttt{IParameterChanges}—while offline export and full-song preview run VST3 in out-of-process isolation. This chapter covers the complete scan, load, real-time, and offline contract.
 
 \section{Supported scope}
 
@@ -28,7 +28,7 @@ The panel's visible title is "VST3 插件" (VST3 plugins); its scan button is la
 
 \section{Entry and scanning}
 
-There are two entries: the "插件" (Plugins) button in the lower-dock toolbar/tab bar, and "+ 插件与 ARA…" in an empty device chain. Both open the same plugin panel (accessible label "打开插件与 ARA 面板", Open the plugins and ARA panel).
+There are two entries: the "插件" (Plugins) button in the lower-dock toolbar/tab bar, and "+ 插件与 ARA…" in an empty device chain. Both open the same plugin panel (accessible label "打开插件与 ARA 面板", Open the plugins and ARA\index{ARA (Audio Random Access)} panel).
 
 \begin{table}[htbp]
 \centering
@@ -37,7 +37,7 @@ There are two entries: the "插件" (Plugins) button in the lower-dock toolbar/t
 \hline
 Control & Purpose & Value & Note \\
 \hline
-Extra scan dirs & Append to default search paths & Multiple, separated by \texttt{;} & Affects scanning only; loading still passes the path gate \\
+Extra scan dirs & Append to default search paths & Multiple, separated by \texttt{;} & Affects scanning only; loading still passes the path gate\index{plugin path gate} \\
 Scan & Read local VST3/CLAP plugins, one row per class & — & Bad plugins stay as red failure rows; the panel is not aborted \\
 Row & One class per row & Class/\allowbreak vendor/\allowbreak instrument or effect/\allowbreak ARA/\allowbreak usable & Module-level failure has an empty class name \\
 Load to current track & Validate-load and write a device definition & Usable rows only & Failure text goes to the result line; no default fallback \\
@@ -49,9 +49,11 @@ Load to current track & Validate-load and write a device definition & Usable row
 
 Default VST3 search paths are platform-specific: Linux uses \texttt{\textasciitilde/.vst3} and \texttt{/usr/lib/vst3}; macOS uses \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} and \texttt{/Library/Audio/Plug-Ins/VST3}; Windows uses \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. CLAP uses its own roots: Linux \texttt{\textasciitilde/.clap} and \texttt{/usr/lib/clap}; macOS \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} and \texttt{/Library/Audio/Plug-Ins/CLAP}; Windows \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}; \texttt{YEBAN\_CLAP\_PATHS} appends more. Extra dirs are operator-supplied; nonexistent dirs are not skipped silently --- the status line names each one (see below).
 
-After a scan the panel status line reports fixed counts in Chinese: ``扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用'' (Scanned N classes: X usable, Y failed, Z skipped (controller/compat classes), W disabled). Usable excludes disabled rows; failed counts only processors that truly cannot be instantiated, i.e.\ the total minus usable, skipped and disabled; controller/compat classes are listed separately as skipped, not failed; disabled rows are likewise not failed. When there is nothing skipped and nothing disabled the line shortens to ``扫描 N 个类：X 可用，Y 失败''. A nonexistent path in the extra scan dirs is never swallowed silently: the status line names each one after the counts --- ``M 个额外扫描目录不存在，已跳过：<paths>''; only extra dirs are named, empty default search paths are not.
+After a scan, the panel status line reports counts of usable, failed, skipped, and disabled classes, and names any nonexistent path listed in the extra scan directories.
 
-Warning: A scan directory is not automatically a loadable directory. The VST3 path gate recognizes roots from the \texttt{YEBAN\_VST3\_PATHS} environment variable plus platform defaults; extra dirs typed in the panel only participate in scanning and are not in that root set. To load a VST3 found in an extra dir, put the dir into \texttt{YEBAN\_VST3\_PATHS} and restart; otherwise you will see "scanned but load rejected". CLAP has no VST3-root origin check: a selected \texttt{.clap} only needs an existing regular file, a canonical path and the \texttt{.clap} suffix.
+\begin{tipbox}
+\textbf{Engineering / Automation Reference: Scan Count Formula and Path-Gate Rules}: The panel status line reports fixed counts in Chinese: ``扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用'' (Scanned N classes: X usable, Y failed, Z skipped (controller/compat classes), W disabled). Usable excludes disabled rows; failed counts only processors that truly cannot be instantiated, i.e.\ the total minus usable, skipped and disabled; controller/compat classes are listed separately as skipped, not failed; disabled rows are likewise not failed. When there is nothing skipped and nothing disabled the line shortens to ``扫描 N 个类：X 可用，Y 失败''. A nonexistent path in the extra scan dirs is never swallowed silently: the status line names each one after the counts --- ``M 个额外扫描目录不存在，已跳过：<paths>''; only extra dirs are named, empty default search paths are not. Warning: A scan directory is not automatically a loadable directory. The VST3 path gate recognizes roots from the \texttt{YEBAN\_VST3\_PATHS} environment variable plus platform defaults; extra dirs typed in the panel only participate in scanning and are not in that root set. To load a VST3 found in an extra dir, put the dir into \texttt{YEBAN\_VST3\_PATHS} and restart; otherwise you will see "scanned but load rejected". CLAP has no VST3-root origin check: a selected \texttt{.clap} only needs an existing regular file, a canonical path and the \texttt{.clap} suffix.
+\end{tipbox}
 
 \section{Load contract}
 
@@ -67,7 +69,7 @@ Only then does validation loading run: the host opens the module, activates the 
 
 \begin{itemize}
   \item device name = plugin instance name;
-  \item \texttt{latency\_samples} = latency reported by the plugin, included in track PDC;
+  \item \texttt{latency\_samples} = latency reported by the plugin, included in track PDC\index{plugin delay compensation (PDC)};
   \item \texttt{plugin} binding = path, class name, and a state snapshot taken at load time;
   \item \texttt{params} empty — Yeban does not map plugin parameters into its own DeviceParams.
 \end{itemize}
@@ -110,7 +112,7 @@ The panel's right side is ARA sessions: bind a plugin path + wav, query a sessio
 
 \section{VST3 curated catalog}
 
-The panel also carries a ``VST3 curated catalog'': a built-in snapshot kept in sync with gradetwo/yeban-extras plugins/plugins.json, viewable offline; it lists free/open-source plugins only, in ten categories --- synthesizer, sampler, drum machine, reverb, delay, EQ, compressor, distortion, modulation, mastering. Downloads go only to the vendor's official URL; Yeban itself distributes no plugin binaries. Pick an entry and download: the installer package lands in \texttt{vst3-installers} under the demo cache directory (Linux default \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; the cache root can be moved with \texttt{YEBAN\_DEMOS\_CACHE} or \texttt{YEBAN\_DEMOS\_DIR}). Progress, success and failure all appear in the catalog status line; failures are shown in amber (\texttt{Tokens.warn-amber}), never swallowed. The catalog exists only in the GUI; MCP and TUI do not touch VST3. Downloading only fetches the installer package --- install it outside Yeban, then scan again from the panel.
+The panel also carries a ``VST3 curated catalog\index{VST3 curated catalog}'': a built-in snapshot kept in sync with gradetwo/yeban-extras plugins/plugins.json, viewable offline; it lists free/open-source plugins only, in ten categories --- synthesizer, sampler, drum machine, reverb, delay, EQ, compressor, distortion, modulation, mastering. Downloads go only to the vendor's official URL; Yeban itself distributes no plugin binaries. Pick an entry and download: the installer package lands in \texttt{vst3-installers} under the demo cache directory (Linux default \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; the cache root can be moved with \texttt{YEBAN\_DEMOS\_CACHE} or \texttt{YEBAN\_DEMOS\_DIR}). Progress, success and failure all appear in the catalog status line; failures are shown in amber (\texttt{Tokens.warn-amber}), never swallowed. The catalog exists only in the GUI; MCP and TUI do not touch VST3. Downloading only fetches the installer package --- install it outside Yeban, then scan again from the panel.
 
 \section{Disable and re-enable}
 
@@ -128,6 +130,15 @@ A plugin you do not want can be disabled from the panel: toggle the selected row
   \item \textbf{A second external instrument does not replace the first.} The first non-bypassed bound one wins; the rest go into the receipt, never a silent source swap.
   \item \textbf{Extra scan dirs are not VST3 loadable roots.} To load VST3, the dir must be in \texttt{YEBAN\_VST3\_PATHS}; CLAP uses the explicit file gate described above.
 \end{itemize}
+
+\section{Hands-On Exercise}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Open the plugin panel from the lower dock and run a local scan, checking the usable, failed, skipped, and disabled counts in the status line; if you keep plugins in a custom directory, add it to \texttt{YEBAN\_VST3\_PATHS} and restart before verifying that loading succeeds.
+  \item Load one usable VST3 or CLAP instrument onto the current MIDI track, write a two-bar phrase in the piano roll, confirm live playback, and then run an offline full-mix export to verify that the exported WAV matches what you heard live.
+\end{enumerate}
+\end{exercise}
 
 \section{Help-topic mapping}
 

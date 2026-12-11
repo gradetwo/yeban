@@ -12,10 +12,10 @@
 
 
 
-Este capítulo sigue una señal desde una pista hasta el bus maestro: qué contiene una
-tira de canal, en qué orden surten efecto las inserciones, cómo se cablean los envíos
-y los buses, y dónde mirar la monitorización maestra y la sonoridad. Los parámetros
-individuales de cada efecto quedan fuera de alcance; el registro completo está en el capítulo 3.
+Este capítulo sigue una señal desde una pista hasta el bus maestro\index{bus maestro (master bus)}: qué contiene una
+tira de canal, en qué orden surten efecto las inserciones, cómo se cablean los envíos\index{envío auxiliar (aux send)}
+y los buses, y dónde mirar la monitorización maestra y la sonoridad\index{medidor de sonoridad (LUFS)}. Los parámetros
+individuales de cada efecto quedan fuera de alcance; el registro completo está en el capítulo~\ref{ch:tracks-clips}.
 
 \section{Tiras de canal y cadenas de inserción}
 
@@ -63,7 +63,7 @@ Arrastra horizontalmente sobre la lectura de panorama del canal: 36 px (\mbox{MI
 El solo sigue una regla: cuando una pista está en solo, toda pista que no esté en solo ni
 tenga \texttt{solo\_safe} queda en silencio. \texttt{solo\_safe} es un atributo de pista
 persistido en el archivo del proyecto; la cabecera de pista tiene un botón SS (véase el
-capítulo 3), mientras que MCP no ofrece un setter. \texttt{SetTrackSolo} no lo transporta;
+capítulo~\ref{ch:tracks-clips}), mientras que MCP no ofrece un setter. \texttt{SetTrackSolo} no lo transporta;
 para eso está \texttt{SetTrackSoloSafe}. Una pista con \texttt{solo\_safe} sigue
 sonando mientras otras pistas están en solo (por ejemplo, un retorno de reverberación).
 
@@ -85,7 +85,7 @@ espacial (sensación de espacio) y compresor dinámico (domar la dinámica, trae
 sonido hacia adelante). Los parámetros de dispositivo se pueden automatizar: expande
 un carril de automatización en el área de arreglo
 (Cmd/Ctrl+Shift+A) y los cambios de parámetro a lo largo del tiempo se registran
-con el proyecto y se aplican en la exportación (capítulo 6).
+con el proyecto y se aplican en la exportación (capítulo~\ref{ch:automation-modulation}).
 
 Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un clic mueve un solo dispositivo y cuenta como un paso deshacible, así que un solo deshacer restaura el orden anterior. El movimiento apunta al dispositivo por su identidad, no por la fila que ocupa. Si el dispositivo ya está al principio o al final, el botón correspondiente se atenúa y el clic devuelve un rechazo (el dispositivo ya está en este extremo y no puede moverse más) sin cambiar la cadena. La cadena del bus maestro usa los mismos botones y se reordena igual.
 
@@ -196,7 +196,7 @@ Para crear una conexión, selecciona la pista de origen y usa «Establecer como 
 
 \subsection{Controles de los buses maestro y auxiliares}
 
-La tira del bus maestro en la consola del mezclador (X): arrastra el fader maestro hacia arriba y hacia abajo para el volumen general; haz doble clic para volver a 0 dB, el mismo commit que Mezcla $\to$ Restablecer el fader maestro a 0 dB. La perilla de panorama de al lado se arrastra de lado a lado; haz doble clic para volver al centro. El medidor es de solo lectura. Crea una pista de bus auxiliar desde Pista $\to$ + Nueva pista de bus auxiliar; cuando aún no existe ninguna pista de bus auxiliar, el botón «Nuevo envío» de la tira de envíos se convierte en «Nuevo envío (retorno aux automático)» y crea la pista y conecta el envío en un solo paso.
+La tira del bus maestro en la consola del mezclador\index{consola del mezclador (mixer console)} (X): arrastra el fader maestro hacia arriba y hacia abajo para el volumen general; haz doble clic para volver a 0 dB, el mismo commit que Mezcla $\to$ Restablecer el fader maestro a 0 dB. La perilla de panorama de al lado se arrastra de lado a lado; haz doble clic para volver al centro. El medidor es de solo lectura. Crea una pista de bus auxiliar desde Pista $\to$ + Nueva pista de bus auxiliar; cuando aún no existe ninguna pista de bus auxiliar, el botón «Nuevo envío» de la tira de envíos se convierte en «Nuevo envío (retorno aux automático)» y crea la pista y conecta el envío en un solo paso.
 
 La tira de envíos está en la pestaña inferior Rack de dispositivos (F9): una fila por envío, con el bus de destino ($\to$ nombre de destino), un fader de ganancia y un botón de eliminar ($\times$); la zona de creación tiene un selector de destino y el botón «Nuevo envío», y el panel indica el motivo cuando no se cumplen las condiciones de creación.
 
@@ -263,7 +263,7 @@ innecesariamente el flujo de señal.
 \section{Parámetros de dispositivo de un vistazo}
 
 La tabla siguiente solo recoge los parámetros que más se tocan al mezclar, no el
-registro completo de dispositivos; ese registro es la tabla de contrato de parámetros de efectos del capítulo 3 (tabla~\ref{tab:ch03-effect-params}). Los nombres son los canónicos que entienden el
+registro completo de dispositivos; ese registro es la tabla de contrato de parámetros de efectos del capítulo~\ref{ch:tracks-clips} (tabla~\ref{tab:ch03-effect-params}). Los nombres son los canónicos que entienden el
 motor y los carriles de automatización (no distinguen mayúsculas de minúsculas);
 unidad, rango y valor predeterminado se copian de
 \texttt{crates/yeban-mcp/src/effect\_params.rs}. El motor recorta al extremo los
@@ -317,7 +317,7 @@ dispositivo está en \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 
 \section{Preajustes nativos}
 
-«Archivo $\rightarrow$ Preajustes nativos...» abre un panel de presets independiente. El
+«Archivo $\rightarrow$ Preajustes nativos...» abre un panel de presets\index{preajustes nativos (native presets)} independiente. El
 panel hace cuatro cosas: listar presets (los de fábrica y la biblioteca de usuario lado a lado),
 aplicar uno a la pista actual, guardar la pista actual como preset y bypassar el preset de
 la pista actual. Antes de aplicar se toma una instantánea de la pista actual; el bypass solo
@@ -339,7 +339,7 @@ El host proyecta las filas desde \texttt{list\_presets\_json("all", None)}; la i
 Este capítulo es solo una vista general: dónde encontrar los controles, a grandes
 rasgos cómo fluye una señal y cómo se cablean los envíos y los buses. Los parámetros,
 rangos y usos típicos de cada efecto pertenecen al manual separado de mezcla y
-efectos, que los documenta con los nombres reales de parámetro del código. El registro completo de parámetros de efectos está en el capítulo 3. Ambos
+efectos, que los documenta con los nombres reales de parámetro del código. El registro completo de parámetros de efectos está en el capítulo~\ref{ch:tracks-clips}. Ambos
 coinciden en el enfoque: este capítulo dice «dónde», ese volumen dice «cómo ajustar».
 
 \section{Mapa de temas de ayuda}

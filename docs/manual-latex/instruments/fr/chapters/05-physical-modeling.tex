@@ -7,7 +7,7 @@ La modélisation physique n'est pas « un instrument réel et le rejoue » ; ell
 
 \section{L'idée de base de la synthèse modale}
 
-Une frappe procure une excitation à large bande : une courte impulsion, un bruit éclatant ou un mélange. L'objet lui-même est un ensemble de résonateurs, chaque mode avec sa propre fréquence, amortissement et forme. L'excitation entre tous les modes à la fois, et la sortie est une somme pondérée par position de la prise en charge. Changer le point d'excitation change quels modes sont excités; changer le point de ramassage change quels modes sont entendus. C'est le sens physique de "grève ici, écoute là".
+Une frappe procure une excitation\index{excitateur (modélisation physique)} à large bande : une courte impulsion, un bruit éclatant ou un mélange. L'objet lui-même est un ensemble de résonateur\index{résonateur modal}s, chaque mode avec sa propre fréquence, amortissement\index{amortissement (damping)} et forme. L'excitation entre tous les modes à la fois, et la sortie est une somme pondérée par position de la prise en charge. Changer le point d'excitation change quels modes sont excités; changer le point de ramassage change quels modes sont entendus. C'est le sens physique de "grève ici, écoute là".
 
 Le \texttt{ModalVoice} de Yeban dérive le fondamental de la hauteur MIDI comme $f_0 = 440\cdot2^{(note-69)/12}$ et la force d'excitation de la vitesse; la cartographie se produit à la note-on, et le chemin par échantillon ne lit que les coefficients déjà calculés. Il n'a pas de lookahead, pas de lecture d'échantillon, et aucune dépendance à une bibliothèque d'échantillon externe.
 
@@ -87,7 +87,7 @@ Le plafond partiel est de 64 par résonateur. La configuration se remplit à par
 
 \section{État actuel : noyau DSP seulement}
 
-La crate \texttt{yeban-dsp} actuelle implémente \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, le couplage à deux résonateurs et le plafond de 64 partiels par résonateur, mais ce synthétiseur modal n'est pas encore câblé dans les emplacements d'instruments de piste ni dans les contrôles GUI/MCP (en revanche, le résonateur associé \texttt{CombFilter} est bien câblé dans les chaînes d'insertion temps réel et hors ligne via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Pour l'instrument modal lui-même, cela signifie :
+La crate \texttt{yeban-dsp} actuelle implémente \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, le couplage à deux résonateurs et le plafond de 64 partiels par résonateur, mais ce synthétiseur modal\index{synthèse modale} n'est pas encore câblé dans les emplacements d'instruments de piste ni dans les contrôles GUI/MCP (en revanche, le résonateur associé \texttt{CombFilter} est bien câblé dans les chaînes d'insertion temps réel et hors ligne via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Pour l'instrument modal lui-même, cela signifie :
 
 \begin{itemize}
 \item il n'y a pas de "instrument de modélisation physique" ou de type source qui puisse être placé sur une piste;
@@ -105,6 +105,15 @@ Ce chapitre ne peut donc pas être un guide d'opération. L'entrée de l'instrum
 La valeur de la modélisation physique est « variation continue des paramètres » et « différences matérielles sous la même excitation » : rigidité de la chaîne, mélange de faisceaux, aspect membrane, position de la pick-up de la plaque peuvent tous produire des états intermédiaires qu'une bibliothèque d'échantillons ne peut énumérer. Il convient aux tons mécaniques soutenus, aux sons réalistes grincés/étrangés, et aux conceptions qui ont besoin « du même objet avec un matériau différent ».
 
 Mais la modélisation physique n'est pas "pas nécessaire d'enregistrement, tout est donc résolu" : le mauvais mode de comptage, d'amortissement ou d'excitation peut sonner comme du bruit métallique ou ne produire aucune queue ; elle ne peut pas remplacer le véritable détail enregistré d'une bibliothèque d'échantillons. Yeban n'a pas encore cette chaîne d'instruments, les utilisateurs devraient donc utiliser le synthé ou la SFZ pour faire du son. Les paramètres et les formules sont ici la référence de conception pour un câblage ultérieur, pas les commandes qui existent maintenant.
+
+\section{Exercice pratique}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Choisissez deux enregistrements d'instruments acoustiques réels (par exemple une corde pincée de guitare acoustique et une frappe de marimba ou de glockenspiel) et observez le rapport de durée entre la transitoire d'attaque (l'excitateur) et l'extinction résonante (le résonateur), en reliant vos notes aux quatre modèles modaux de ce chapitre.
+  \item En tenant compte des limites actuelles de Yeban rappelées ci-dessus, assemblez dans un projet un timbre de substitution « attaque courte + résonance propre » à l'aide du synthétiseur intégré (Glass Pluck ou FM Bell) ou d'un échantillonneur SFZ, et comparez sa réponse dynamique à celle d'un modèle physique.
+\end{enumerate}
+\end{exercise}
 
 \section{Mappage thématique de l'aide}
 

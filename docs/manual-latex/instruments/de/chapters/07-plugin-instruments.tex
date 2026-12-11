@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{Übersetzung: Steine von einem anderen Hügel können Jade polieren. Anmerkung: Plugin-Instrumente von Drittanbietern bringen fremde Klangquellen herein — aber zuerst müssen die Grenzen von Scannen, Laden und Offline-Rendering verstanden werden.}
 
-Ein Plugin-Instrument bringt eine Klangquelle von Drittanbietern in Yeban: Du scannst lokale VST3- und CLAP-Plugins, wählst eine Instrumentenklasse, lädst sie auf die aktuelle MIDI-Spur, und das Projekt erhält ein Gerät „externes Instrument“. Die Implementierung ist nicht dieselbe wie beim integrierten Synth oder SFZ-Sampler: Interne Plugin-Parameter werden nicht auf die Standardregler von Yebans Gerätekarte abgebildet. Der aktuelle Build unterstützt die Live-Echtzeitausführung für VST3-Instrumente, VST3-Effekte und CLAP-Effekte — einschließlich VST3-MIDI-CC-Routing über \texttt{IMidiMapping} und \texttt{IParameterChanges} —, während Offline-Export und Gesamtvorschau VST3 in einer Out-of-Process-Isolation ausführen. Dieses Kapitel beschreibt den vollständigen Vertrag für Scannen, Laden, Echtzeit- und Offline-Betrieb.
+Ein Plugin-Instrument bringt eine Klangquelle von Drittanbietern in Yeban: Du scannst lokale VST3-\index{VST3-Plugin} und CLAP-Plugins\index{CLAP-Plugin}, wählst eine Instrumentenklasse, lädst sie auf die aktuelle MIDI-Spur, und das Projekt erhält ein Gerät „externes Instrument“. Die Implementierung ist nicht dieselbe wie beim integrierten Synth oder SFZ-Sampler: Interne Plugin-Parameter werden nicht auf die Standardregler von Yebans Gerätekarte abgebildet. Der aktuelle Build unterstützt die Live-Echtzeitausführung für VST3-Instrumente, VST3-Effekte und CLAP-Effekte — einschließlich VST3-MIDI-CC-Routing über \texttt{IMidiMapping} und \texttt{IParameterChanges} —, während Offline-Export und Gesamtvorschau VST3 in einer Out-of-Process-Isolation ausführen. Dieses Kapitel beschreibt den vollständigen Vertrag für Scannen, Laden, Echtzeit- und Offline-Betrieb.
 
 \section{Unterstützter Umfang}
 
@@ -49,9 +49,11 @@ Auf aktuelle Spur laden & Validierend laden und eine Gerätedefinition schreiben
 
 Die VST3-Standardsuchpfade sind plattformspezifisch: Linux nutzt \texttt{\textasciitilde/.vst3} und \texttt{/usr/lib/vst3}; macOS nutzt \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} und \texttt{/Library/Audio/Plug-Ins/VST3}; Windows nutzt \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}. CLAP nutzt eigene Wurzeln: Linux \texttt{\textasciitilde/.clap} und \texttt{/usr/lib/clap}; macOS \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} und \texttt{/Library/Audio/Plug-Ins/CLAP}; Windows \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}; \texttt{YEBAN\_CLAP\_PATHS} hängt weitere an. Zusätzliche Verzeichnisse gibt der Bediener an; nicht existierende Verzeichnisse werden nicht still übersprungen --- die Statuszeile nennt jedes einzelne (siehe unten).
 
-Nach einem Scan meldet die Statuszeile des Panels feste Zähler auf Chinesisch: „扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用“ (N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert). Nutzbar schließt deaktivierte Zeilen aus; fehlgeschlagen zählt nur Prozessoren, die wirklich nicht instanziiert werden können, also die Gesamtzahl minus nutzbare, übersprungene und deaktivierte; Controller-/Kompatibilitätsklassen werden separat als übersprungen gezählt, nicht als Fehler; deaktivierte Zeilen sind ebenfalls keine Fehler. Gibt es weder Übersprungenes noch Deaktiviertes, verkürzt sich die Zeile auf „扫描 N 个类：X 可用，Y 失败“. Ein nicht existierender Pfad in den zusätzlichen Scan-Verzeichnissen wird nie stillschweigend geschluckt: Die Statuszeile nennt jeden einzelnen nach den Zählern --- „M 个额外扫描目录不存在，已跳过：<Pfade>“; nur zusätzliche Verzeichnisse werden genannt, leere Standard-Suchpfade nicht.
+Nach einem Scan meldet die Statuszeile des Panels die Anzahl nutzbarer, fehlgeschlagener, übersprungener und deaktivierter Klassen; nicht existierende Einträge in zusätzlichen Scan-Verzeichnissen werden ebenfalls einzeln genannt.
 
-Warnung: Ein Scan-Verzeichnis ist nicht automatisch ein ladbares Verzeichnis. Die VST3-Pfadprüfung erkennt Wurzeln aus der Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS} plus Plattformstandards; zusätzliche, im Panel eingetippte Verzeichnisse nehmen nur am Scannen teil und gehören nicht zu dieser Wurzelmenge. Um ein in einem Zusatzverzeichnis gefundenes VST3 zu laden, muss das Verzeichnis in \texttt{YEBAN\_VST3\_PATHS} eingetragen und neu gestartet werden; sonst erscheint „gescannt, aber Laden abgelehnt“. CLAP hat keine VST3-Wurzelprüfung: Eine gewählte \texttt{.clap}-Datei muss nur existieren, eine reguläre Datei sein, kanonisiert werden und auf \texttt{.clap} enden.
+\begin{tipbox}
+\textbf{Technische Referenz (Scan-Zählformel und Pfadprüfung)}: Die Statuszeile meldet feste Zähler auf Chinesisch: „扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用“ (N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert). Nutzbar schließt deaktivierte Zeilen aus; fehlgeschlagen zählt nur Prozessoren, die wirklich nicht instanziiert werden können, also die Gesamtzahl minus nutzbare, übersprungene und deaktivierte; Controller-/Kompatibilitätsklassen werden separat als übersprungen gezählt, nicht als Fehler; deaktivierte Zeilen sind ebenfalls keine Fehler. Gibt es weder Übersprungenes noch Deaktiviertes, verkürzt sich die Zeile auf „扫描 N 个类：X 可用，Y 失败“. Ein nicht existierender Pfad in den zusätzlichen Scan-Verzeichnissen wird nie stillschweigend geschluckt: Die Statuszeile nennt jeden einzelnen nach den Zählern --- „M 个额外扫描目录不存在，已跳过：<Pfade>“; nur zusätzliche Verzeichnisse werden genannt, leere Standard-Suchpfade nicht. Warnung: Ein Scan-Verzeichnis ist nicht automatisch ein ladbares Verzeichnis. Die VST3-Pfadprüfung\index{Plugin-Pfadprüfung} erkennt Wurzeln aus der Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS} plus Plattformstandards; zusätzliche, im Panel eingetippte Verzeichnisse nehmen nur am Scannen teil und gehören nicht zu dieser Wurzelmenge. Um ein in einem Zusatzverzeichnis gefundenes VST3 zu laden, muss das Verzeichnis in \texttt{YEBAN\_VST3\_PATHS} eingetragen und neu gestartet werden; sonst erscheint „gescannt, aber Laden abgelehnt“. CLAP hat keine VST3-Wurzelprüfung: Eine gewählte \texttt{.clap}-Datei muss nur existieren, eine reguläre Datei sein, kanonisiert werden und auf \texttt{.clap} enden.
+\end{tipbox}
 
 \section{Ladevertrag}
 
@@ -67,7 +69,7 @@ Erst dann läuft das validierende Laden: Der Host öffnet das Modul, aktiviert d
 
 \begin{itemize}
   \item Gerätename = Name der Plugin-Instanz;
-  \item \texttt{latency\_samples} = vom Plugin gemeldete Latenz, einbezogen in die Spur-PDC;
+  \item \texttt{latency\_samples} = vom Plugin gemeldete Latenz, einbezogen in die Spur-PDC\index{Plugin-Latenzkompensation (PDC)};
   \item \texttt{plugin}-Bindung = Pfad, Klassenname und ein beim Laden aufgenommener Zustands-Snapshot;
   \item \texttt{params} leer — Yeban bildet Plugin-Parameter nicht auf eigene DeviceParams ab.
 \end{itemize}
@@ -106,11 +108,11 @@ Offline-Export und Vorschau des ganzen Songs führen die Plugin-Kette aus: Das e
 
 \section{ARA ist kein Plugin-Instrument}
 
-Die rechte Seite des Panels sind ARA-Sitzungen: Plugin-Pfad + WAV binden, eine Sitzung abfragen, Ausgabe rendern. Es behandelt Audioanalyse/-rendering innerhalb einer Spur, nicht „ein Plugin als Instrument auf einer MIDI-Spur montieren“. ARA-Sitzungen sind auf 64 begrenzt; dieses Kapitel behandelt keine ARA-Binde-/Render-Schritte, sondern merkt nur an, dass ARA dasselbe Panel teilt, aber nicht dieselbe Kette ist.
+Die rechte Seite des Panels sind ARA-Sitzungen\index{ARA-Audioerweiterung}: Plugin-Pfad + WAV binden, eine Sitzung abfragen, Ausgabe rendern. Es behandelt Audioanalyse/-rendering innerhalb einer Spur, nicht „ein Plugin als Instrument auf einer MIDI-Spur montieren“. ARA-Sitzungen sind auf 64 begrenzt; dieses Kapitel behandelt keine ARA-Binde-/Render-Schritte, sondern merkt nur an, dass ARA dasselbe Panel teilt, aber nicht dieselbe Kette ist.
 
 \section{Kuratierter VST3-Katalog}
 
-Das Panel enthält außerdem einen „kuratierten VST3-Katalog“: einen eingebauten Snapshot, synchron mit plugins/plugins.json von gradetwo/yeban-extras, auch offline einsehbar; er listet nur kostenlose/Open-Source-Plugins in zehn Kategorien --- Synthesizer, Sampler, Drum-Machine, Reverb, Delay, EQ, Kompressor, Distortion, Modulation, Mastering. Downloads laufen nur über die offizielle URL des Herstellers; Yeban verteilt selbst keine Plugin-Binärdateien. Eintrag wählen und herunterladen: Das Installationspaket landet in \texttt{vst3-installers} unter dem Demo-Cache-Verzeichnis (Linux-Standard \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; die Cache-Wurzel lässt sich mit \texttt{YEBAN\_DEMOS\_CACHE} oder \texttt{YEBAN\_DEMOS\_DIR} verlegen). Fortschritt, Erfolg und Fehler erscheinen alle in der Statuszeile des Katalogs; Fehler stehen in Amber (\texttt{Tokens.warn-amber}) und werden nie geschluckt. Den Katalog gibt es nur in der GUI; MCP und TUI greifen nicht auf VST3 zu. Der Download holt nur das Installationspaket --- installieren Sie es außerhalb von Yeban und scannen Sie danach erneut über das Panel.
+Das Panel enthält außerdem einen „kuratierten VST3-Katalog“\index{Kuratierter VST3-Katalog}: einen eingebauten Snapshot, synchron mit plugins/plugins.json von gradetwo/yeban-extras, auch offline einsehbar; er listet nur kostenlose/Open-Source-Plugins in zehn Kategorien --- Synthesizer, Sampler, Drum-Machine, Reverb, Delay, EQ, Kompressor, Distortion, Modulation, Mastering. Downloads laufen nur über die offizielle URL des Herstellers; Yeban verteilt selbst keine Plugin-Binärdateien. Eintrag wählen und herunterladen: Das Installationspaket landet in \texttt{vst3-installers} unter dem Demo-Cache-Verzeichnis (Linux-Standard \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; die Cache-Wurzel lässt sich mit \texttt{YEBAN\_DEMOS\_CACHE} oder \texttt{YEBAN\_DEMOS\_DIR} verlegen). Fortschritt, Erfolg und Fehler erscheinen alle in der Statuszeile des Katalogs; Fehler stehen in Amber (\texttt{Tokens.warn-amber}) und werden nie geschluckt. Den Katalog gibt es nur in der GUI; MCP und TUI greifen nicht auf VST3 zu. Der Download holt nur das Installationspaket --- installieren Sie es außerhalb von Yeban und scannen Sie danach erneut über das Panel.
 
 \section{Deaktivieren und wieder aktivieren}
 
@@ -128,6 +130,15 @@ Ein Plugin, das Sie nicht wollen, lässt sich im Panel deaktivieren: Schalten Si
   \item \textbf{Ein zweites externes Instrument ersetzt nicht das erste.} Das erste nicht gebypasste gebundene gewinnt; die übrigen erscheinen im Receipt, nie ein stiller Quellentausch.
   \item \textbf{Zusätzliche Scan-Verzeichnisse sind keine VST3-Ladewurzeln.} Zum Laden von VST3 muss das Verzeichnis in \texttt{YEBAN\_VST3\_PATHS} stehen; CLAP nutzt die oben beschriebene Dateiprüfung.
 \end{itemize}
+
+\section{Praxisübung}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Öffnen Sie das Plugin-Panel im unteren Dock, starten Sie einen lokalen Scan und prüfen Sie in der Statuszeile die vier Zähler für nutzbare, fehlgeschlagene, übersprungene und deaktivierte Klassen; wenn Sie eigene Plugin-Ordner nutzen, tragen Sie diese vorab in \texttt{YEBAN\_VST3\_PATHS} ein und starten Sie die Anwendung neu.
+  \item Laden Sie ein nutzbares VST3- oder CLAP-Instrument auf eine MIDI-Spur, schreiben Sie zwei Takte Noten in die Piano-Rolle, prüfen Sie die Echtzeitwiedergabe und führen Sie anschließend einen Offline-WAV-Export durch, um Quittung und exportierte Datei mit der Live-Wiedergabe abzugleichen.
+\end{enumerate}
+\end{exercise}
 
 \section{Hilfe-Themenzuordnung}
 

@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Traduction: Le tambour n'a pas sa place parmi les cinq tons, mais sans lui les cinq tons ne peuvent pas être en harmonie. Note: une boîte à rythmes ne porte pas de mélodie, mais elle décide si la rainure est debout.}
 
-La "boîte à rythmes" de Yeban a deux entrées : un \textbf{chemin de génération} (choisir un style, générer un nouveau clip) et un \textbf{éditeur en grille de 16 pas} (éditer un motif de batterie existant). Sur le chemin de génération, vous choisissez un style, définissez la complexité/intensité/swing/bars/seed, et il génère un modèle de tambour MIDI modifiable, installant le kit et la chaîne d'effet le long du chemin. Il y a deux parcours de timbres : la famille acoustique relie un kit échantillonné SFZ, et la famille électronique installe une batterie de synths intégrée. Ce chapitre explique d'abord le timbre de tambour et le séquençage de pas, puis ce que Yeban peut réellement faire et ce qu'il ne peut pas faire.
+La "boîte à rythmes\index{boîte à rythmes}" de Yeban a deux entrées : un \textbf{chemin de génération} (choisir un style, générer un nouveau clip) et un \textbf{éditeur en grille de 16 pas\index{séquenceur pas à pas}} (éditer un motif de batterie existant). Sur le chemin de génération, vous choisissez un style, définissez la complexité/intensité/swing/bars/seed, et il génère un modèle de tambour MIDI modifiable, installant le kit et la chaîne d'effet le long du chemin. Il y a deux parcours de timbres : la famille acoustique relie un kit échantillonné SFZ, et la famille électronique installe une batterie de synths intégrée. Ce chapitre explique d'abord le timbre de tambour et le séquençage de pas, puis ce que Yeban peut réellement faire et ce qu'il ne peut pas faire.
 
 \begin{itemize}
   \item \textbf{Styles d'usine} : Yeban inclut \textbf{26} styles d'usine (7 acoustiques + 19 électroniques), listés intégralement dans le tableau~\ref{tab:drum-families}.
@@ -213,6 +213,15 @@ L'entrée est Édition $\to$ Grille de pas (Pattern)... . Elle édite un clip de
 \item \textbf{Aucun deuxième groupe d'étouffement.} Seul le chapeau fermé s'étouffe à l'ouverture; crash, toms, et d'autres n'ont pas d'étouffement.
 \item \textbf{Aucune deuxième batterie de synthé sur la même piste.} Une piste, une source; pour coucher acoustiquement et électroniquement, utiliser deux pistes.
 \end{itemize}
+
+\section{Exercice pratique}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Ouvrez le générateur de boîte à rythmes, créez un motif de base de 2 mesures à partir d'un préréglage de style d'usine et écoutez-le en boucle en repérant la position de la grosse caisse\index{grosse caisse (kick)}, de la caisse claire\index{caisse claire (snare)} et du charleston\index{charleston (hi-hat)} sur la grille à 16 pas.
+  \item Sans déplacer l'ossature grosse caisse/caisse claire, faites varier la densité du charleston ou le taux de swing et comparez en A/B afin d'identifier le seuil perceptif où le groove passe d'une pulsation mécanique droite à un balancement souple.
+\end{enumerate}
+\end{exercise}
 
 \section{Mappage thématique de l'aide}
 

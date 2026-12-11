@@ -3,11 +3,11 @@
 
 \classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{Traducción: Cuando se agota, cambia; habiendo cambiado, pasa a través; habiendo pasado a través, perdura. Nota: la automatización cambia los faders y los parámetros a lo largo del tiempo de la canción; no es un interruptor estático.}
 
-La mezcla estática responde a «¿dónde debe estar el fader durante toda la canción?» La automatización responde a «¿dónde debe estar en el compás 5?» En Yeban, la automatización no es un interruptor dentro de un plugin. Es un conjunto de curvas asociadas a cada pista: cada punto guarda un tick y un valor, y la reproducción o la exportación evalúa la curva a través de un único punto de entrada del modelo. El valor resultante sustituye el valor estático del objetivo; no se le suma. Este capítulo documenta solo los objetivos, carriles, indicadores de lectura/escritura y puntos de entrada de edición que existen en el tip en vivo. Las piezas que faltan se enumeran al final.
+La mezcla estática responde a «¿dónde debe estar el fader durante toda la canción?» La automatización\index{automatización de mezcla (mix automation)} responde a «¿dónde debe estar en el compás 5?» En Yeban, la automatización no es un interruptor dentro de un plugin. Es un conjunto de curvas asociadas a cada pista: cada punto guarda un tick y un valor, y la reproducción o la exportación evalúa la curva a través de un único punto de entrada del modelo. El valor resultante sustituye el valor estático del objetivo; no se le suma. Este capítulo documenta solo los objetivos, carriles, indicadores de lectura/escritura y puntos de entrada de edición que existen en el tip en vivo. Las piezas que faltan se enumeran al final.
 
 \section{Las capas de la automatización}
 
-Un carril de automatización se define por tres cosas: un objetivo, puntos y un estado de lectura/escritura. El objetivo responde a «qué se controla», los puntos responden a «cuándo y cuánto», y el estado de lectura/escritura responde a «debe usarlo la reproducción, y debe escribirlo la grabación».
+Un carril de automatización\index{carril de automatización (automation lane)} se define por tres cosas: un objetivo, puntos y un estado de lectura/escritura. El objetivo responde a «qué se controla», los puntos responden a «cuándo y cuánto», y el estado de lectura/escritura responde a «debe usarlo la reproducción, y debe escribirlo la grabación».
 
 \begin{table}[htbp]
 \centering
@@ -234,7 +234,7 @@ Tick & Compás & Valor & Intención \\
 
 \subsection{Panorama}
 
-Los valores de \texttt{TrackPan} son posiciones absolutas de $-1$ a $+1$. Usan la ley de panorama y la regla de «identidad central» del capítulo 7: a $0$ ambos canales se multiplican por 1; en cuanto el valor sale del centro, cae sobre la ley seleccionada. La ley predeterminada de $-3$ dB tiene un salto de 3,01 dB entre el centro y el valor distinto de cero más pequeño. Automatizar de $0$ hacia $0,6$ produce por tanto ese salto cuando la curva sale del centro; no lo uses para una apertura continua desde el medio. Para evitar el salto, mantente en el centro durante la sección o empieza desde un valor distinto de cero y no cruces nunca el $0$.
+Los valores de \texttt{TrackPan} son posiciones absolutas de $-1$ a $+1$. Usan la ley de panorama y la regla de «identidad central» del capítulo~\ref{chap:stereo-image}: a $0$ ambos canales se multiplican por 1; en cuanto el valor sale del centro, cae sobre la ley seleccionada. La ley predeterminada de $-3$ dB tiene un salto de 3,01 dB entre el centro y el valor distinto de cero más pequeño. Automatizar de $0$ hacia $0,6$ produce por tanto ese salto cuando la curva sale del centro; no lo uses para una apertura continua desde el medio. Para evitar el salto, mantente en el centro durante la sección o empieza desde un valor distinto de cero y no cruces nunca el $0$.
 
 Ejemplo: mantén el centro en la estrofa, abre el material estéreo a $\pm0,6$ en el estribillo, vuelve al centro en el outro:
 
@@ -256,7 +256,7 @@ Tick & Compás & Valor & Intención \\
 \label{tab:automation-pan-recipe}
 \end{table}
 
-Si la fuente es mono, la automatización de panorama solo cambia la distribución izquierda/derecha; no crea información estéreo nueva. La anchura sigue perteneciendo a la etapa M/S de la tira de canal (capítulo 7).
+Si la fuente es mono, la automatización de panorama solo cambia la distribución izquierda/derecha; no crea información estéreo nueva. La anchura sigue perteneciendo a la etapa M/S de la tira de canal (capítulo~\ref{chap:stereo-image}).
 
 \subsection{Envíos}
 

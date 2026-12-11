@@ -25,7 +25,7 @@ Das Spurmenü bietet drei Erstellungseinträge:
 \begin{itemize}
   \item \textbf{Neue MIDI-Synth-Spur (Cmd/Ctrl+Shift+N)}: klingt über einen eingebauten Synthesizer oder ein Plug-in-Instrument und enthält MIDI-Clips.
   \item \textbf{Neue Audiospur}: enthält aufgenommene oder importierte Audioclips.
-  \item \textbf{Neue Aux-Bus-Spur}: empfängt Sends von anderen Spuren zum Summieren und zur Gruppenbearbeitung.
+  \item \textbf{Neue Aux-Bus-Spur}: empfängt Sends\index{Aux-Bus} von anderen Spuren zum Summieren und zur Gruppenbearbeitung.
 \end{itemize}
 
 Das Modell hat außerdem eine eingebaute Master-Bus-Spur (\texttt{TrackKind::Master}); sie wird nicht als Erstellungseintrag angeboten und kann nicht aus dem Menü erstellt werden.
@@ -40,11 +40,11 @@ Arrangement-Zone). Die eigenen Operationen dieser Spur (Umbenennen, Löschen,
 Aufnahme-Schalter, Effekte einfügen) liegen im Kontextmenü des Headers; „Aktuelle Spur
 umbenennen“ geht auch über F2. Stumm
 schaltet die Spur stumm. Solo bedeutet nicht „nur sie hören“: Sobald eine Spur solo geschaltet ist, werden alle Spuren stumm, die weder solo noch solo-sicher sind. Die SS-Taste im Header schaltet die Solo-Sicherheit um — die Spur klingt weiter, während andere solo sind — und ein MIDI-Import kann sie automatisch einschalten; dann schaltet ein Klick auf SS sie wieder aus. Mehrere Spuren können gleichzeitig solo geschaltet sein und alle klingen; Stumm hat Vorrang vor Solo. Beides lässt sich auch im Mischpult bedienen
-(Kapitel 7).
+(Kapitel~\ref{ch:mixer-overview}).
 
 Die Aufnahmebereitschaft (Arm) gilt nur für Audiospuren. Im Header, rechts von Stumm/Solo und links von der Lautstärkeanzeige, sitzt eine kleine Arm-Schaltfläche: leer im Ruhezustand; ein Klick färbt sie rot und zeigt \texttt{R}, womit diese Audiospur die Aufnahme annimmt; ein weiterer Klick hebt sie auf. Jeder Klick ist eine rückgängig machbare, mit dem Projekt gespeicherte Bearbeitung. An derselben Stelle einer MIDI- oder Aux-Spur ändert sich nichts. Arm hat keine eigene Tastenkombination: Die bloße Taste \texttt{R} ist die Aufnahmetaste der Transportleiste (Start/Stopp), nicht diese Schaltfläche.
 
-Die Panoramaeinstellung sitzt im Arrangement-Spur-Header: Anzeige („P“ + Wert) und Ziehfläche derselben Spur befinden sich im Header selbst. Der Header zeigt stets einen Wert wie \texttt{PAN C}, \texttt{PAN L50} oder \texttt{PAN R50}: \texttt{C} ist die Mitte, \texttt{L}/\texttt{R} links/rechts, und die Zahl der Prozentabstand von der Mitte (0--100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf \texttt{C} zurück. Der Mischpult-Kanalzug (Kapitel 7) zeigt die PAN-Anzeige und einen Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann; seine Berührungsfläche wählt die Spur aus und zieht zugleich das Panorama (Drücken: \texttt{mixer-pan-grab}, Ziehen: \texttt{mixer-pan-drag}, Loslassen: \texttt{mixer-pan-release}, Doppelklick: zurück auf \texttt{C}).
+Die Panoramaeinstellung\index{Panorama (Pan)} sitzt im Arrangement-Spur-Header\index{Spur-Header}: Anzeige („P“ + Wert) und Ziehfläche derselben Spur befinden sich im Header selbst. Der Header zeigt stets einen Wert wie \texttt{PAN C}, \texttt{PAN L50} oder \texttt{PAN R50}: \texttt{C} ist die Mitte, \texttt{L}/\texttt{R} links/rechts, und die Zahl der Prozentabstand von der Mitte (0--100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf \texttt{C} zurück. Der Mischpult-Kanalzug (Kapitel~\ref{ch:mixer-overview}) zeigt die PAN-Anzeige und einen Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann; seine Berührungsfläche wählt die Spur aus und zieht zugleich das Panorama (Drücken: \texttt{mixer-pan-grab}, Ziehen: \texttt{mixer-pan-drag}, Loslassen: \texttt{mixer-pan-release}, Doppelklick: zurück auf \texttt{C}).
 
 Am linken Rand des Headers sitzt außerdem ein 3,5 px breiter Farbbalken (5 px bei ausgewählter Spur) in der Projektfarbe der Spur: die unten beschriebene Spur-Farbmarke.
 
@@ -96,7 +96,7 @@ Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, glei
 \subsection{Einen Clip erstellen}
 
 Sobald ein Clip auf einer Spur erstellt ist, erscheint er auf der Zeitleiste. Sein Inhalt
-hängt vom Spurtyp ab: Noten auf einer MIDI-Spur (geschrieben in der Piano-Rolle, Kapitel 4),
+hängt vom Spurtyp ab: Noten auf einer MIDI-Spur (geschrieben in der Piano-Rolle, Kapitel~\ref{ch:piano-roll}),
 Audiomaterial auf einer Audiospur. Ein leerer MIDI-Clip ist standardmäßig vier Takte lang,
 seine Tick-Länge leitet sich aus der Taktart des Projekts ab; ist die Taktart ungültig,
 meldet die Anwendung ``拍号非法，无法计算片段长度'' (Text der chinesischen UI) statt eine
@@ -215,7 +215,7 @@ nichts. F5 öffnet die Session-Ansicht direkt, F6 kehrt zur Arrangieransicht zur
 
 \section{Clip-Loop}
 
-Ein Clip-Loop ist ein Feld, das auf der Platzierung liegt (\texttt{loop\_config}: ein Schalter plus Start- und End-Ticks, relativ zum Platzierungsbeginn). Ist er eingeschaltet und liegt der Bereich strikt innerhalb der Platzierung, wiederholt sich der Inhalt des Bereichs, bis der Rest der Platzierung gefüllt ist; Inhalt vor dem Bereich wird nur einmal gespielt (Auftakt); Noten, die an oder nach dem Bereichsende einsetzen, werden nicht gespielt. Deckt der Bereich die ganze Platzierung ab (Ende gleich oder größer als die Platzierungsdauer), wird nichts zurückgespult und der Clip spielt einmal.
+Ein Clip-Loop\index{Clip-Loop} ist ein Feld, das auf der Platzierung liegt (\texttt{loop\_config}: ein Schalter plus Start- und End-Ticks, relativ zum Platzierungsbeginn). Ist er eingeschaltet und liegt der Bereich strikt innerhalb der Platzierung, wiederholt sich der Inhalt des Bereichs, bis der Rest der Platzierung gefüllt ist; Inhalt vor dem Bereich wird nur einmal gespielt (Auftakt); Noten, die an oder nach dem Bereichsende einsetzen, werden nicht gespielt. Deckt der Bereich die ganze Platzierung ab (Ende gleich oder größer als die Platzierungsdauer), wird nichts zurückgespult und der Clip spielt einmal.
 
 Die Karte »Bereich« im Inspektor bietet unter »Loop-Bereich« drei Eingänge: Der \textbf{Loop-Schalter} schaltet nur um und rät nie einen Bereich — zum Einschalten eines Loops muss bereits ein gültiger Bereich gespeichert sein, sonst meldet der Eingang, dass noch kein gültiger Loop-Bereich existiert, und verweist auf \texttt{:clipedit loop <start> <end>} (nur TUI); \textbf{Erste Hälfte} setzt den Bereich auf \texttt{Range(0, duration/2)} — für einen viertaktigen Clip in 4/4 sind das genau 0--7680 Ticks, und ein Clip kürzer als 2 Ticks wird laut abgelehnt; das \textbf{Schrittweise Start/Ende} verschiebt eine Kante um 960 Ticks pro Klick, und unter 0 Ticks zu gehen wird abgelehnt statt still zu klemmen.
 
@@ -388,7 +388,7 @@ Wiederherstellung ist ein lauter Fehler, nie ein stilles Rendern mit Standardzus
 
 Plug-in-Parameter werden nicht im Panel „Plug-in \& ARA“ bearbeitet: Das Panel hat keine Parametersteuerelemente, sondern nur die Einträge für Scannen, Laden und Binden (siehe vorherigen Unterabschnitt). Um die eigenen Parameter eines Plug-ins zu ändern, öffnen Sie das eigene Editorfenster des Plug-ins: Der in dieser Version verfügbare Einstieg ist die Befehlszeile \texttt{--open-plugin-editor <Plug-in-Pfad>} (öffnet das native Editorfenster eines VST3-Plug-ins, macOS Phase 1).
 
-Auflisten, Anwenden, Speichern-unter und Umgehen von Presets werden hier nicht wiederholt: Die maßgebliche Beschreibung steht im Abschnitt „Native Presets“ in Kapitel 7 („Datei $\rightarrow$ Native Presets...“); dieser Abschnitt verweist nur darauf.
+Auflisten, Anwenden, Speichern-unter und Umgehen von Presets werden hier nicht wiederholt: Die maßgebliche Beschreibung steht im Abschnitt „Native Presets“ in Kapitel~\ref{ch:mixer-overview} („Datei $\rightarrow$ Native Presets...“); dieser Abschnitt verweist nur darauf.
 
 Namen, Einheiten und Wertebereiche der Effektparameter richten sich nach \texttt{crates/yeban-mcp/src/effect\_params.rs} --- derselbe Vertrag speist auch MCPs \texttt{insertDevice} und die zurückgelesenen \texttt{recognisedParams}/\texttt{unrecognisedParams}. Die folgende Tabelle fasst diesen Vertrag zusammen. Ein Wertebereich ist ein Klemmbereich, kein Ablehnungsbereich: Einen Wert außerhalb des Bereichs zu schreiben ist kein Fehler; die Engine klemmt ihn an das Ende.
 
@@ -547,7 +547,7 @@ Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn e
         nennt der Bericht diese Spuren und warnt, dass sie stumm werden, filtert die
         Download-Liste auf das Paket und bietet Neuinstallation an. Danach folgt ein
         Hintergrund-Rescan.
-  \item \textbf{SFZ Doctor}: nicht offizielle Soundquellen bitten um eine Prüfung;
+  \item \textbf{SFZ Doctor}: nicht offizielle Soundquellen\index{SFZ-Sampler} bitten um eine Prüfung;
         nach Bestätigung prüft SFZ Doctor und versucht eine automatische Reparatur;
         eine abgelehnte Prüfung wird gemerkt und nicht erneut gefragt.
 \end{itemize}

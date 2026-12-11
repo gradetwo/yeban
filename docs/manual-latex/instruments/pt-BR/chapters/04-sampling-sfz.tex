@@ -3,9 +3,9 @@
 
 \classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{Tradução: A armadilha existe para o peixe; uma vez com o peixe, você pode esquecer a armadilha. Nota: arquivos SFZ e samples são a armadilha; a intenção musical é o peixe. Não deixe o gerenciamento de arquivos eclipsar o som.}
 
-Um sintetizador calcula o som; um instrumento amostrado reproduz gravações. O lado de amostragem do Yeban
+Um sintetizador calcula o som; um instrumento amostrado reproduz gravações. O lado de amostragem\index{amostragem (sampling)} do Yeban
 é construído em torno do SFZ: um arquivo de texto que descreve qual faixa de teclas, qual faixa de
-velocidade, qual arquivo de áudio e como transpô-lo. O áudio permanece no disco. Entender essa separação
+velocidade\index{camadas de velocidade}, qual arquivo de áudio e como transpô-lo. O áudio permanece no disco. Entender essa separação
 é como distinguir "sem som" de um arquivo ausente, uma tecla sem cobertura ou um ponto de entrada errado.
 
 \section{O que é SFZ e o que não é}
@@ -49,7 +49,7 @@ de relatar um erro de jargão.
 
 \section{Faixas de teclas, teclas raiz e camadas de velocidade}
 
-Cada região SFZ responde a pelo menos quatro perguntas: quais teclas cobre (\texttt{lokey}/\texttt{hikey}),
+Cada região\index{região SFZ} SFZ responde a pelo menos quatro perguntas: quais teclas cobre (\texttt{lokey}/\texttt{hikey}),
 quais velocidades cobre (\texttt{lovel}/\texttt{hivel}), onde está sua raiz (\texttt{pitch\_keycenter}, padrão 60)
 e qual arquivo reproduz (\texttt{sample}). Uma nota só dispara dentro da região; quando várias regiões cobrem
 a mesma tecla e velocidade, elas se sobrepõem em camadas. É isso que significa amostragem em camadas.
@@ -110,7 +110,7 @@ A lição para o SFZ é direta: uma região não é ``um arquivo de som'', é um
 velocidade o sample usa decidem o que você ouve ao bater naquele pad; a sensação do pad vem da performance e
 do timing, não do formato do arquivo. O SFZ do Yeban só trata do mapeamento de faixa de teclas, raiz, velocidade
 e sample; não trata do swing do MPC. Para um arrastar estilo MPC, resolva no timing de MIDI/drum machine
-(o Capítulo 9 cobre \texttt{micro\_timing\_ticks}); não espere que uma mudança em uma região SFZ o entregue.
+(o Capítulo~\ref{chap:iconic-instruments} cobre \texttt{micro\_timing\_ticks}); não espere que uma mudança em uma região SFZ o entregue.
 
 Assim, ao construir um instrumento amostrado, faça duas coisas primeiro: escolha as camadas certas de raiz e
 velocidade para que cada pad ``pareça aquele instrumento'' ao ser pressionado; depois trate a performance
@@ -203,6 +203,15 @@ estiver no mesmo lugar. Caminhos absolutos fora da biblioteca não são migrados
   \item \textbf{Silêncio após trocar de computador}: verifique se a raiz da biblioteca mudou e se o projeto armazena um caminho relativo ou absoluto fora da biblioteca.
   \item \textbf{Biblioteca instalada, mas a lista está vazia}: clique em "Verify sample library" e verifique se a raiz é gravável e se o pacote está completo; não leia uma lista vazia como "sem instrumentos".
 \end{enumerate}
+
+\section{Exercício prático}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Carregue um banco SFZ local (ou uma amostra WAV de camada única) em uma faixa usando a entrada de sampler descrita neste capítulo e toque uma escala da região grave à aguda no Piano Roll para confirmar o mapeamento da nota raiz\index{nota raiz (pitch\_keycenter)} e dos limites de região.
+  \item Na mesma altura, desenhe três notas em loop com velocidades baixa (40), média (85) e alta (120) e verifique se a transição entre camadas de velocidade e a resposta dinâmica soam naturais.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapeamento de tópicos de ajuda}
 

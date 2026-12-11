@@ -6,8 +6,8 @@
 ``Modulação'' faz o tempo, a fase ou a altura se moverem devagar;
 ``coloração'' adiciona harmônicos e textura por não linearidade,
 quantização ou filtragem. As duas costumam aparecer juntas, mas não são a
-mesma coisa: chorus é delay modulado, distorção/saturação é não
-linearidade estática, bit crushing é erro de quantização. Os inserts embutidos de modulação e coloração do Yeban incluem a família de delay modulado (Chorus, Flanger e Vibrato), saturação de fita, soft clipping, bit crushing e dispositivos adjacentes como modelagem de transientes, delay de sample, filtro pente (comb filter) e fonte de ruído — todos conectados tanto ao motor em tempo real quanto ao renderizador offline. O Yeban ainda não possui phaser (cascata all-pass) nem pedal de distorção/simulação de amplificador de guitarra embutidos. Este capítulo escreve ``princípio + estado atual'' e não transforma categorias não construídas em dispositivos existentes.
+mesma coisa: chorus\index{chorus} é delay modulado, distorção/saturação é não
+linearidade estática, bit crushing é erro de quantização. Os inserts embutidos de modulação e coloração do Yeban incluem a família de delay modulado (Chorus, Flanger e Vibrato), saturação de fita\index{saturação de fita}, soft clipping, bit crushing e dispositivos adjacentes como modelagem de transientes, delay de sample, filtro pente (comb filter) e fonte de ruído — todos conectados tanto ao motor em tempo real quanto ao renderizador offline. O Yeban ainda não possui phaser (cascata all-pass) nem pedal de distorção/simulação de amplificador de guitarra embutidos. Este capítulo escreve ``princípio + estado atual'' e não transforma categorias não construídas em dispositivos existentes.
 
 \section{Três princípios}
 
@@ -27,7 +27,7 @@ Quantização/\allowbreak downsampling & Reduza a profundidade de bits ou a taxa
 \label{tab:mod-coloration-principles}
 \end{table}
 
-Chorus, flanger, vibrato e phaser pertencem todos ao primeiro tipo (sendo que o phaser usa uma cascata de filtros all-pass em vez de uma linha de delay). O Yeban inclui inserts embutidos de delay modulado para chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) e vibrato (\texttt{vibrato\_*}) (com \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} e \texttt{stereo\_phase}), enquanto um phaser ainda não está embutido. Distorção, overdrive e simulação de amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção de guitarra separado nem simulação de gabinete — soft clipping e saturação de fita são os dois membros embutidos reais dessa família. Bit crushing pertence ao terceiro tipo e está embutido. Escrever ``chorus é um tipo de delay modulado'' é mais preciso do que escrever ``chorus é um tipo de reverb''.
+Chorus, flanger\index{flanger}, vibrato e phaser pertencem todos ao primeiro tipo (sendo que o phaser usa uma cascata de filtros all-pass em vez de uma linha de delay). O Yeban inclui inserts embutidos de delay modulado para chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) e vibrato (\texttt{vibrato\_*}) (com \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} e \texttt{stereo\_phase}), enquanto um phaser ainda não está embutido. Distorção, overdrive e simulação de amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção de guitarra separado nem simulação de gabinete — soft clipping e saturação de fita são os dois membros embutidos reais dessa família. Bit crushing pertence ao terceiro tipo e está embutido. Escrever ``chorus é um tipo de delay modulado'' é mais preciso do que escrever ``chorus é um tipo de reverb''.
 
 \section{A cadeia de coloração embutida do Yeban}
 
@@ -55,7 +55,7 @@ A ordem de inserts da renderização offline/da música inteira é:
 \end{tikzpicture}
 \end{center}
 
-O motor em tempo real atual e o renderizador offline compartilham a mesma projeção de inserts (channel strip, noise gate, modelador de transientes, saturação de fita, bit crusher, soft clipper, filtro pente, modulação Chorus/Flanger/Vibrato, reverb/convolução/delay, delay de sample, fonte de ruído e limitador), de modo que esses estágios embutidos de coloração e modulação permanecem alinhados entre a monitoração ao vivo e a exportação offline; observe apenas que o rack de dispositivos ainda não expõe botões dedicados na GUI para todos os estágios, portanto várias famílias de parâmetros são escritas pelos dados do projeto ou via MCP.
+O motor em tempo real atual e o renderizador offline compartilham a mesma projeção de inserts (channel strip, noise gate, modelador de transientes, saturação de fita, bit crusher, soft clipper\index{soft clipper}, filtro pente, modulação Chorus/Flanger/Vibrato, reverb/convolução/delay, delay de sample, fonte de ruído e limitador), de modo que esses estágios embutidos de coloração e modulação permanecem alinhados entre a monitoração ao vivo e a exportação offline; observe apenas que o rack de dispositivos ainda não expõe botões dedicados na GUI para todos os estágios, portanto várias famílias de parâmetros são escritas pelos dados do projeto ou via MCP.
 
 \section{Saturação de fita}
 
@@ -87,19 +87,11 @@ Parâmetro & Significado & Faixa & Padrão \\
 \label{tab:tape-params}
 \end{table}
 
-A curva é \texttt{y\_sat = [pade\_tanh(g·(x+tape\_asym))/g − pade\_tanh(g·tape\_asym)/g] / pade\_tanh'(g·tape\_asym)} com \texttt{g = 1+9·drive}; quando \texttt{tape\_asym = 0}, ela se reduz a \texttt{pade\_tanh(g·x)/g}. O ganho de pequenos sinais é cerca
-de 1. \texttt{tape\_trim\_db} compensa a perda de nível pós-saturação, e
-não é ``mais drive''. \texttt{tape\_hf\_hz} passa-baixas apenas o caminho
-molhado; 20 kHz desvia esse passa-baixas e não muda o drive.
+Na escuta cotidiana, \texttt{tape\_drive} controla a intensidade da saturação, \texttt{tape\_trim\_db} compensa apenas a perda de nível pós-saturação (não é ``mais drive''), \texttt{tape\_hf\_hz} suaviza apenas os agudos do caminho molhado (em 20 kHz esse passa-baixas é desviado sem alterar o drive) e \texttt{tape\_asym > 0} adiciona harmônicos pares para gerar ``calor''. Já \texttt{tape\_wow} e \texttt{tape\_flutter} simulam oscilações lentas e rápidas do transporte, modulando o sinal inteiro (seco incluído), ao contrário do chorus que modula apenas o sinal molhado.
 
-\texttt{tape\_asym > 0} produz harmônicos pares, a fonte do ``calor'', mas
-somente quando o estágio é construído; o ganho de pequenos sinais cai
-cerca de 1 dB, então use o trim. \texttt{tape\_wow} / \texttt{tape\_flutter}
-são wow e flutter do transporte: modulam o sinal inteiro (seco incluído),
-e não um delay modulado só do molhado, estilo chorus. Sua fase e deriva
-são funções puras de \texttt{(seed, frame)}, então a mesma semente
-renderiza bit a bit igual. O estágio de fita tem 31 amostras de latência
-de ida e volta de oversampling, derivadas pelo renderizador offline da latência informada pelo próprio estágio de fita e incluídas no PDC; não são gravadas na declaração de latência do dispositivo do modelo (ADR-0078).
+\begin{tipbox}
+\textbf{Referência de engenharia (curva Pad\'e tanh, teto de normalização e latência PDC)}: a curva de saturação é \texttt{y\_sat = [pade\_tanh(g·(x+tape\_asym))/g − pade\_tanh(g·tape\_asym)/g] / pade\_tanh'(g·tape\_asym)} com \texttt{g = 1+9·drive}; quando \texttt{tape\_asym = 0}, ela se reduz à curva ímpar \texttt{pade\_tanh(g·x)/g}, com ganho de pequenos sinais próximo de 1. \texttt{tape\_asym > 0} atua somente quando o estágio é construído e é normalizado pela inclinação no ponto de operação (com teto de normalização em +18 dB e piso de inclinação em 1/8 em combinações extremas de drive e assimetria, caso em que o ganho de pequenos sinais cai cerca de 1 dB ou mais e deve ser compensado com \texttt{tape\_trim\_db}). A fase e a deriva do transporte são funções puras de \texttt{(seed, frame)}, garantindo renderização bit a bit idêntica para a mesma semente. O estágio de fita apresenta 31 amostras de latência de ida e volta de oversampling, derivadas pelo renderizador offline a partir da latência informada pelo próprio estágio e incluídas no PDC, sem serem gravadas na declaração de latência do dispositivo do modelo (ADR-0078).
+\end{tipbox}
 
 Aviso: o channel strip também tem \texttt{filter\_drive}; isso é drive de
 filtro (um estágio de filtro do channel strip), não saturação de fita. Ele

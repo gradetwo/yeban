@@ -77,11 +77,11 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 
 \subsection{Gravação simultânea em várias faixas}
 
-É possível armar várias faixas de áudio ao mesmo tempo: pressione o botão «R» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.
+É possível armar\index{armar gravação} várias faixas de áudio ao mesmo tempo: pressione o botão «R» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.
 
 Uma gravação produz apenas um take: há uma única corrente de entrada de um único dispositivo de entrada, e o mesmo take cai em todas as faixas armadas — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.
 
-O destino é decidido pela seguinte prioridade, vence a primeira coincidência: faixas de áudio armadas; a faixa de áudio selecionada; o projeto tem exatamente uma faixa de áudio; caso contrário a gravação é recusada com um aviso e nunca cai silenciosamente na primeira faixa. Há três casos de recusa: o projeto não tem faixas de áudio; há várias faixas de áudio, mas nenhuma armada nem selecionada; alguma faixa armada já tem um clip sem mudo que se sobrepõe ao intervalo de queda — então toda a queda é recusada, sem confirmação parcial. As regras de punch combinam com a multipista: a substituição de clips antigos dentro do intervalo de punch é aplicada por cada faixa armada.
+O destino é decidido pela seguinte prioridade, vence a primeira coincidência: faixas de áudio armadas; a faixa de áudio selecionada; o projeto tem exatamente uma faixa de áudio; caso contrário a gravação é recusada com um aviso e nunca cai silenciosamente na primeira faixa. Há três casos de recusa: o projeto não tem faixas de áudio; há várias faixas de áudio, mas nenhuma armada nem selecionada; alguma faixa armada já tem um clip sem mudo que se sobrepõe ao intervalo de queda — então toda a queda é recusada, sem confirmação parcial. As regras de punch\index{gravação punch-in/out} combinam com a multipista: a substituição de clips antigos dentro do intervalo de punch é aplicada por cada faixa armada.
 
 \subsection{Gravação com punch-in / punch-out}
 
@@ -89,7 +89,7 @@ A barra de transporte tem três botões de punch: \texttt{IN}, \texttt{OUT} e Li
 \texttt{IN} marca a posição atual de reprodução como ponto de entrada (punch-in),
 \texttt{OUT} como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez
 (só aparece quando há alguma marca). As marcas fazem parte da configuração de
-transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: é estado da interface, perdido ao fechar o projeto e não é salvo com ele; a diferença entre o loop de clipe e o ciclo de transporte é explicada no capítulo 3, seção «Loop de clipe».
+transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: é estado da interface, perdido ao fechar o projeto e não é salvo com ele; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo~\ref{ch:tracks-clips}, seção «Loop de clipe».
 
 Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
 posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
@@ -167,7 +167,7 @@ tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais
 
 \subsection{O que um fade realmente é}
 
-Um fade não é uma curva de envelope de ganho desenhada livremente: cada clipe de áudio
+Um fade\index{fade de áudio} não é uma curva de envelope de ganho desenhada livremente: cada clipe de áudio
 tem apenas duas janelas, fade-in e fade-out, cujo comprimento vem das durações de fade
 em ticks; a curva é fixa em lei de potência igual e a interface não oferece controle para
 redesenhá-la. Quando as janelas de dois clipes adjacentes se sobrepõem, a renderização
@@ -193,7 +193,7 @@ Os crossfades usam uma curva fixa de potência igual: o fade-in sobe como $\sqrt
 A exportação de stems mede o que foi de fato renderizado e ignorado. Se todos os clips de
 áudio de um stem foram ignorados, o recibo deve informar a contagem de clips ignorados e
 rebaixar a mensagem em vez de continuar dizendo apenas ``stems complete''. Mesmo quando você
-vir ``complete'', conferir as contagens no recibo é um bom hábito (capítulo 8).
+vir ``complete'', conferir as contagens no recibo é um bom hábito (Capítulo~\ref{ch:export-sharing}).
 
 \section{O pool de assets e a gestão de assets de áudio}
 

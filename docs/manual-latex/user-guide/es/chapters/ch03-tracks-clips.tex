@@ -38,11 +38,11 @@ El lado izquierdo de cada pista es la cabecera: nombre, interruptores de
 silencio/solo, volumen y el botón de menú de pista al principio de todo (para crear
 pistas y operar la vista del arreglo). Las operaciones propias de esa pista (renombrar,
 eliminar, armar grabación, insertar efectos) están en el menú contextual de la cabecera;
-«Renombrar la pista actual» también está en F2. Silencio enmudece la pista. Solo no significa «escuchar solo esta pista»: cuando cualquier pista está en solo, se silencian todas las que no estén en solo ni sean «solo seguras». El botón SS de la cabecera alterna la seguridad de solo — esa pista sigue sonando mientras otras están en solo — y una importación MIDI puede activarla; en tal caso, pulsa SS para desactivarla. Varias pistas pueden estar en solo a la vez y todas suenan; el silencio tiene prioridad sobre el solo. Silencio y solo también se pueden operar en la consola del mezclador (capítulo 7).
+«Renombrar la pista actual» también está en F2. Silencio enmudece la pista. Solo no significa «escuchar solo esta pista»: cuando cualquier pista está en solo, se silencian todas las que no estén en solo ni sean «solo seguras». El botón SS de la cabecera\index{cabecera de pista (track header)} alterna la seguridad de solo\index{seguridad de solo (solo safe)} — esa pista sigue sonando mientras otras están en solo — y una importación MIDI puede activarla; en tal caso, pulsa SS para desactivarla. Varias pistas pueden estar en solo a la vez y todas suenan; el silencio tiene prioridad sobre el solo. Silencio y solo también se pueden operar en la consola del mezclador (capítulo~\ref{ch:mixer-overview}).
 
 La preparación para grabar (Arm) solo se aplica a pistas de audio. En la cabecera, a la derecha de Silencio/Solo y a la izquierda del volumen, hay un pequeño botón Arm: vacío cuando está apagado; un clic lo pone rojo y muestra \texttt{R}, lo que indica que esa pista de audio recibirá la grabación; otro clic lo cancela. Cada clic es una edición deshacible que se guarda con el proyecto. En el mismo sitio de una pista MIDI o auxiliar no cambia nada. Arm no tiene atajo propio: la tecla \texttt{R} sola es la tecla de grabación de la barra de transporte (iniciar/detener), no este botón.
 
-El panorama está en la cabecera de pista del arreglo: la lectura («P» + valor) y la superficie de arrastre de la misma pista están en la propia cabecera. Bajo el nombre de la pista, la cabecera muestra siempre un valor como \texttt{PAN C}, \texttt{PAN L50} o \texttt{PAN R50}: \texttt{C} es el centro, \texttt{L}/\texttt{R} izquierda/derecha, y el número es el porcentaje de desviación del centro (0--100, calculado a partir del valor de panorama del proyecto en milésimas). Pulsa sobre esa lectura y arrastra horizontalmente para cambiar el panorama; unos 36 píxeles (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) recorren toda la gama y los extremos se recortan. El cambio se confirma al soltar como una edición deshacible; al hacer doble clic en la lectura vuelve a \texttt{C}. La tira de canal del mezclador (capítulo 7) muestra la lectura PAN y un control deslizante de accesibilidad que se puede ajustar directamente de -100 a 100; su área de toque sirve para seleccionar la pista y a la vez para arrastrar el panorama (al pulsar: \texttt{mixer-pan-grab}; al arrastrar: \texttt{mixer-pan-drag}; al soltar: \texttt{mixer-pan-release}; doble clic: vuelve a \texttt{C}).
+El panorama\index{panorama (pan)} está en la cabecera de pista del arreglo: la lectura («P» + valor) y la superficie de arrastre de la misma pista están en la propia cabecera. Bajo el nombre de la pista, la cabecera muestra siempre un valor como \texttt{PAN C}, \texttt{PAN L50} o \texttt{PAN R50}: \texttt{C} es el centro, \texttt{L}/\texttt{R} izquierda/derecha, y el número es el porcentaje de desviación del centro (0--100, calculado a partir del valor de panorama del proyecto en milésimas). Pulsa sobre esa lectura y arrastra horizontalmente para cambiar el panorama; unos 36 píxeles (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) recorren toda la gama y los extremos se recortan. El cambio se confirma al soltar como una edición deshacible; al hacer doble clic en la lectura vuelve a \texttt{C}. La tira de canal del mezclador (capítulo~\ref{ch:mixer-overview}) muestra la lectura PAN y un control deslizante de accesibilidad que se puede ajustar directamente de -100 a 100; su área de toque sirve para seleccionar la pista y a la vez para arrastrar el panorama (al pulsar: \texttt{mixer-pan-grab}; al arrastrar: \texttt{mixer-pan-drag}; al soltar: \texttt{mixer-pan-release}; doble clic: vuelve a \texttt{C}).
 
 El borde izquierdo de la cabecera también lleva una barra de color de 3,5 px (5 px si la pista está seleccionada), en el color de proyecto de la pista: es la «etiqueta de color de pista» que se describe abajo.
 
@@ -95,7 +95,7 @@ Las pastillas de sección, escena y master siguen la misma disciplina (solo visu
 
 Una vez creado un clip en una pista, aparece en la línea de tiempo. Su contenido
 depende del tipo de pista: notas en una pista MIDI (escritas en el Piano Roll,
-capítulo 4), material de audio en una pista de audio. Un clip MIDI vacío tiene por
+capítulo~\ref{ch:piano-roll}), material de audio en una pista de audio. Un clip MIDI vacío tiene por
 defecto cuatro compases, y su longitud en ticks deriva de la indicación de compás
 del proyecto; si la indicación de compás no es válida, la aplicación informa de
 «拍号非法，无法计算片段长度» (texto de la interfaz en chino) en lugar
@@ -210,7 +210,7 @@ cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
 
 \section{Bucle de clip}
 
-El bucle de un clip es un campo guardado en la colocación (\texttt{loop\_config}: un interruptor más los ticks de inicio y fin, relativos al inicio de la colocación). Cuando está activo y el rango queda estrictamente dentro de la colocación, el contenido del rango se repite hasta rellenar el resto de la colocación; el contenido anterior al rango suena una sola vez (anacrusa); las notas que empiezan en el fin del rango o después no suenan. Si el rango cubre toda la colocación (fin igual o mayor que la duración de la colocación), nada retrocede y el clip suena una sola vez.
+El bucle de un clip\index{bucle de clip (clip loop)} es un campo guardado en la colocación (\texttt{loop\_config}: un interruptor más los ticks de inicio y fin, relativos al inicio de la colocación). Cuando está activo y el rango queda estrictamente dentro de la colocación, el contenido del rango se repite hasta rellenar el resto de la colocación; el contenido anterior al rango suena una sola vez (anacrusa); las notas que empiezan en el fin del rango o después no suenan. Si el rango cubre toda la colocación (fin igual o mayor que la duración de la colocación), nada retrocede y el clip suena una sola vez.
 
 La tarjeta «Región» del inspector ofrece tres entradas bajo «Región de bucle»: el \textbf{interruptor de bucle} solo conmuta el interruptor y nunca adivina un rango — para activar un bucle debe existir ya un rango válido guardado; de lo contrario la entrada informa de que aún no existe ningún rango de bucle válido y remite a \texttt{:clipedit loop <start> <end>} (solo TUI); \textbf{Primera mitad} fija el rango en \texttt{Range(0, duration/2)} — para un clip de cuatro compases en 4/4 son exactamente 0--7680 ticks, y un clip de menos de 2 ticks se rechaza ruidosamente; el \textbf{paso inicio/fin} mueve un borde 960 ticks por clic, y bajar de 0 ticks se rechaza en lugar de limitarse en silencio.
 
@@ -376,7 +376,7 @@ estado por defecto.
 
 Los parámetros de un plug-in no se editan en el panel «Plug-in y ARA»: el panel no tiene controles de parámetros, solo las entradas de escanear, cargar y vincular (véase el subapartado anterior). Para cambiar los parámetros propios de un plug-in, abra la ventana del editor propio del plug-in: la entrada disponible en esta versión es la línea de comandos \texttt{--open-plugin-editor <ruta del plug-in>} (abre la ventana del editor nativo de un plug-in VST3, macOS fase 1).
 
-La enumeración, aplicación, guardado como y omisión de presets no se repiten aquí: la descripción autorizada está en la sección «Preajustes nativos» del capítulo 7 («Archivo $\rightarrow$ Preajustes nativos...»); esta sección solo la referencia.
+La enumeración, aplicación, guardado como y omisión de presets no se repiten aquí: la descripción autorizada está en la sección «Preajustes nativos» del capítulo~\ref{ch:mixer-overview} («Archivo $\rightarrow$ Preajustes nativos...»); esta sección solo la referencia.
 
 Los nombres, unidades y rangos de los parámetros de efectos se rigen por \texttt{crates/yeban-mcp/src/effect\_params.rs} --- el mismo contrato alimenta también \texttt{insertDevice} de MCP y los \texttt{recognisedParams}/\texttt{unrecognisedParams} que se leen de vuelta. La tabla siguiente resume ese contrato. Un rango es un dominio de sujeción, no de rechazo: escribir un valor fuera de rango no es un error; el motor lo sujeta al extremo.
 
@@ -539,7 +539,7 @@ Un nombre de parámetro mal escrito falla de forma audible al escribir cuando es
         revisión rechazada se recuerda y no se vuelve a preguntar.
 \end{itemize}
 
-Un SFZ suelto tiene dos entradas más: «Archivo $\to$ Cargar biblioteca SFZ...»
+Un SFZ\index{muestreador SFZ (SFZ sampler)} suelto tiene dos entradas más: «Archivo $\to$ Cargar biblioteca SFZ...»
 carga un SFZ, informa el número de regiones y prueba una nota; el campo de ruta SFZ
 del canal de mezcla vincula con SET y desvincula con CLR. La entrada de menú lee la
 ruta del módulo (por defecto \texttt{ui-instrument.sfz} en el directorio del proyecto,

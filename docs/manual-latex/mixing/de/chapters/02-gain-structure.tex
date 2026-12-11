@@ -3,7 +3,7 @@
 
 \classquote{齐之以味，济其不及，以泄其过。}{《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20}{Übersetzung: Mit Geschmack ausgleichen: ergänzen, was fehlt, und abfließen lassen, was zu viel ist. Anmerkung: Gain Staging macht jede Stufe ausreichend, ohne sie zu überlasten.}
 
-Aussteuerung (Gain Structure) betrifft die Frage, wie groß das Signal auf jeder Stufe sein soll. Sie ist nicht dasselbe wie der Fader: Der Gain legt den Pegel fest, der in die nächste Stufe eintritt, während der Fader festlegt, wie laut diese Spur im Verhältnis zu den anderen ist. Sauberer Gain kommt zuerst; der Fader ergibt erst danach Sinn.
+Aussteuerung (Gain Structure)\index{Gain-Staging} betrifft die Frage, wie groß das Signal auf jeder Stufe sein soll. Sie ist nicht dasselbe wie der Fader: Der Gain legt den Pegel fest, der in die nächste Stufe eintritt, während der Fader festlegt, wie laut diese Spur im Verhältnis zu den anderen ist. Sauberer Gain kommt zuerst; der Fader ergibt erst danach Sinn.
 
 \section{Pegel, Gain, Fader}
 
@@ -13,7 +13,7 @@ Aussteuerung (Gain Structure) betrifft die Frage, wie groß das Signal auf jeder
   \item \term{Fader}{Fader}: die relative Lautstärkesteuerung eines Kanals. Er ändert den Anteil dieser Spur am Bus, nicht „repariert er Verzerrung“.
 \end{itemize}
 
-Den Fader als universellen Lautstärkeschlüssel zu behandeln ist der häufigste Mischfehler: Ist eine Spur zu leise, schiebt man den Fader auf +6 dB und entdeckt, dass die Gerätekette längst übersteuert war; ist eine Spur zu laut, zieht man den Fader auf −30 dB und verliert die gesamte Dynamik. Die richtige Reihenfolge ist, die Gerätekette zuerst auf einen sinnvollen Pegel zu bringen und den Fader dann für die relative Balance zu nutzen.
+Den Fader als universellen Lautstärkeschlüssel zu behandeln ist der häufigste Mischfehler: Ist eine Spur zu leise, schiebt man den Fader auf +6 dB und entdeckt, dass die Gerätekette längst übersteuert\index{Clipping (Übersteuerung)} war; ist eine Spur zu laut, zieht man den Fader auf −30 dB und verliert die gesamte Dynamik. Die richtige Reihenfolge ist, die Gerätekette zuerst auf einen sinnvollen Pegel zu bringen und den Fader dann für die relative Balance zu nutzen.
 
 \begin{center}
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[
@@ -34,7 +34,7 @@ Den Fader als universellen Lautstärkeschlüssel zu behandeln ist der häufigste
 \end{tikzpicture}}
 \end{center}
 
-„Gain der Gerätekette“ im Diagramm ist der Arbeitspegel innerhalb der Geräte, nicht der Mischpult-Fader. Yeban bietet derzeit keinen editierbaren Eingangsgain-Regler am Kanalzug; der Gain innerhalb der Gerätekette kommt aus den Parametern der jeweiligen Effekte, behandelt in Kapitel 3 und 4.
+„Gain der Gerätekette“ im Diagramm ist der Arbeitspegel innerhalb der Geräte, nicht der Mischpult-Fader. Yeban bietet derzeit keinen editierbaren Eingangsgain-Regler am Kanalzug; der Gain innerhalb der Gerätekette kommt aus den Parametern der jeweiligen Effekte, behandelt in Kapitel~\ref{chap:eq} und~\ref{chap:dynamics}.
 
 \section{Anzeigen am Kanalzug in Yeban}
 
@@ -102,7 +102,7 @@ Parameter & Rolle & Bereich & Standard \\
 
 \begin{enumerate}
   \item \term{Erst Gain, dann Fader}: einen sinnvollen Arbeitspegel in der Gerätekette setzen und dann mit dem Fader balancieren. Übersteuert die Kette bereits, macht ein tieferer Fader die übersteuerte Wellenform nur kleiner; er repariert sie nicht.
-  \item \term{Auf jeder Stufe Headroom lassen}: nicht alles auf 0 dBFS schieben. Platz für Dynamik, parallele Summierung und Bus-Bearbeitung lassen; beim Mischen ist Spitzen-Headroom meist wichtiger als „lauter aussehen“.
+  \item \term{Auf jeder Stufe Headroom lassen}: nicht alles auf 0 dBFS schieben\index{Headroom}. Platz für Dynamik, parallele Summierung und Bus-Bearbeitung lassen; beim Mischen ist Spitzen-Headroom meist wichtiger als „lauter aussehen“.
   \item \term{Nur verstärken, wenn nötig}: lauter ist nicht automatisch besser. Muss eine Spur lauter werden, prüfen Sie zuerst Arrangement, Klangfarbe und Balance; blindes Gain-Anheben verstärkt Rauschen, Verzerrung und Maskierung gemeinsam.
 \end{enumerate}
 

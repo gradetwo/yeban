@@ -33,19 +33,19 @@ Delete Selected Track removes the selected track from the menu.
 
 \subsection{The track header}
 
-Each track's left side is the header: name, mute/solo switches, volume, and the Track
+Each track's left side is the header\index{track header}: name, mute/solo switches, volume, and the Track
 Menu button at the very front (for new-track and arrangement-view commands). This
 track's own operations (rename, delete, record-arm, insert effects) are in the header's
 context menu; Rename the current track is also on F2. Mute silences the
 track. Solo does not mean “listen only to this track”: when any track is soloed, every
-track that is neither soloed nor solo-safe is muted. The SS button in the header toggles
+track that is neither soloed nor solo-safe\index{solo safe} is muted. The SS button in the header toggles
 solo-safe — that track keeps sounding while others solo — and MIDI import may turn it on
 for a track, in which case click SS to switch it off. Several tracks can be soloed at once and all of them sound; mute wins over solo. Both mute and solo also work in the
-mixer console (Chapter 7).
+mixer console (Chapter~\ref{ch:mixer-overview}).
 
 Record-ready (Arm) applies only to audio tracks. In the header, to the right of Mute/Solo and to the left of the volume readout, sits a small Arm button: blank when off; one click turns it red and shows \texttt{R}, meaning this audio track will receive recording; another click clears it. Each click is one undoable edit, saved with the project. The same spot on a MIDI or aux track changes no state. Arm has no shortcut of its own: a bare \texttt{R} is the transport record key (start/stop recording), not this button.
 
-Pan sits in the arrangement track header: a ``P'' readout next to the track name shows the pan value; drag it left or right to change pan and double-click it to return to ``C'' (arrangement.slint:2025-2068). The mixer channel strip (Chapter 7) shows the same readout below the track name, as a value such as \texttt{PAN C}, \texttt{PAN L50}, or \texttt{PAN R50}: \texttt{C} is centre, \texttt{L}/\texttt{R} is left/right, and the number is the percentage away from centre (0--100, derived from the project's per-mille pan value, pan_display at bridge.rs). Press on that readout and drag horizontally to change pan (pressing it also selects the track); about 36 pixels cover the full range (MIXER_PAN_TRAVEL_PX=36.0, host/tracks_mixer.rs) and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to \texttt{C}. The readout is also an accessibility slider that can be set directly from -100 to 100.
+Pan\index{pan} sits in the arrangement track header: a ``P'' readout next to the track name shows the pan value; drag it left or right to change pan and double-click it to return to ``C'' (arrangement.slint:2025-2068). The mixer channel strip (Chapter~\ref{ch:mixer-overview}) shows the same readout below the track name, as a value such as \texttt{PAN C}, \texttt{PAN L50}, or \texttt{PAN R50}: \texttt{C} is centre, \texttt{L}/\texttt{R} is left/right, and the number is the percentage away from centre (0--100, derived from the project's per-mille pan value, pan_display at bridge.rs). Press on that readout and drag horizontally to change pan (pressing it also selects the track); about 36 pixels cover the full range (MIXER_PAN_TRAVEL_PX=36.0, host/tracks_mixer.rs) and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to \texttt{C}. The readout is also an accessibility slider that can be set directly from -100 to 100.
 
 The far left edge of the header also carries a 3.5 px color bar (5 px when the track is selected) in the track's project color: this is the track color tag described below.
 
@@ -97,7 +97,7 @@ The section swatch sits on the section bar in the arrangement view (\texttt{sect
 \subsection{Create a clip}
 
 Once a clip is created on a track it appears on the timeline. Its content depends on
-the track type: notes on a MIDI track (written in the piano roll, Chapter 4), audio
+the track type: notes on a MIDI track (written in the piano roll, Chapter~\ref{ch:piano-roll}), audio
 material on an audio track. An empty MIDI clip defaults to four bars, its tick length
 derived from the project's time signature; if the time signature is invalid the display
 layer localizes the reason to the current UI language---in English it reads
@@ -212,7 +212,7 @@ view; F6 returns to the Arrangement view.
 
 \section{Clip Loop}
 
-A clip loop is a field stored on the placement (\texttt{loop\_config}: a switch plus start/end ticks, relative to the placement start). When it is on and the range lies strictly inside the placement, the material inside the range repeats to fill the rest of the placement; material before the range plays once (pickup); notes starting at or after the range end are not played. If the range covers the whole placement (end at or beyond the placement duration), nothing rewinds and the clip plays once.
+A clip loop\index{clip loop} is a field stored on the placement (\texttt{loop\_config}: a switch plus start/end ticks, relative to the placement start). When it is on and the range lies strictly inside the placement, the material inside the range repeats to fill the rest of the placement; material before the range plays once (pickup); notes starting at or after the range end are not played. If the range covers the whole placement (end at or beyond the placement duration), nothing rewinds and the clip plays once.
 
 The inspector's Region card offers three entries under ``Loop Region'': the \textbf{loop switch} only flips the switch and never guesses a range---to turn a loop on you must already have a legal range stored, otherwise the entry reports that no legal loop range exists yet and points you at \texttt{:clipedit loop <start> <end>} (TUI only); \textbf{First half} sets the range to \texttt{Range(0, duration/2)}---for a four-bar clip in 4/4 that is exactly 0--7680 ticks, and a clip shorter than 2 ticks is loudly refused; \textbf{start/end stepping} moves one edge by 960 ticks per click, and stepping below 0 ticks is refused instead of silently clamped.
 
@@ -249,7 +249,7 @@ clip shows Muted, and a MIDI clip shows no dB value at all.
 
 \section{Clip Mute}
 
-Clip mute acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.
+Clip mute\index{clip mute} acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.
 
 \begin{itemize}[leftmargin=1.5em]
 \item Select a clip and press \texttt{Cmd/Ctrl+M} to toggle mute.
@@ -377,7 +377,7 @@ failure, never a silent render with default state.
 
 Plug-in parameters are not edited in the ``Plug-in \& ARA'' panel: the panel has no parameter controls, only the scan, load and bind entries (see the previous subsection). To change a plug-in's own parameters, open the plug-in's own editor window: the entry available in this build is the command line \texttt{--open-plugin-editor <plugin path>} (opens a VST3 plug-in's native editor window, macOS phase 1).
 
-Listing, applying, saving-as and bypassing presets are not repeated here: the authoritative description is in the ``Native presets'' section of Chapter 7 (``File $\rightarrow$ Native presets...''), which this section only cross-references.
+Listing, applying, saving-as and bypassing presets are not repeated here: the authoritative description is in the ``Native presets'' section of Chapter~\ref{ch:mixer-overview} (``File $\rightarrow$ Native presets...''), which this section only cross-references.
 
 The names, units and ranges of effect parameters are governed by \texttt{crates/yeban-mcp/src/effect\_params.rs} --- the same contract also feeds MCP's \texttt{insertDevice} and the read-back \texttt{recognisedParams}/\texttt{unrecognisedParams}. The table below summarises that contract. A range is a clamp domain, not a rejection domain: writing an out-of-range value is not an error; the engine clamps it to the endpoint.
 
@@ -531,7 +531,7 @@ Settings $\to$ Sound Library Manager... separates installed content from downloa
         they will be silent, filters the download list to that pack, and offers
         reinstall. A background rescan follows.
   \item \textbf{SFZ Doctor}: unofficial libraries prompt for a check. After you
-        confirm, SFZ Doctor inspects and attempts automatic repair; a declined check
+        confirm, SFZ\index{SFZ sampler} Doctor inspects and attempts automatic repair; a declined check
         is remembered and is not prompted again.
 \end{itemize}
 

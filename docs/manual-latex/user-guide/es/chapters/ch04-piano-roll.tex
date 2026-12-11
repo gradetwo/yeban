@@ -12,9 +12,9 @@
 
 
 
-El Piano Roll es donde se escriben las notas MIDI: el tiempo corre en horizontal y
+El Piano Roll\index{Piano Roll} es donde se escriben las notas MIDI: el tiempo corre en horizontal y
 la altura en vertical. Este capítulo cubre cómo abrirlo, dibujar notas, editar la
-velocidad y cuantizar, además de los límites actuales del arrastre de notas.
+velocidad\index{velocidad (velocity)} y cuantizar\index{cuantización (quantize)}, además de los límites actuales del arrastre de notas.
 
 \section{Abrir y recorrer la vista}
 
@@ -178,7 +178,7 @@ La versión actual ofrece etiquetas de tecla en los carriles de altura como
 referencias de altura; si existen herramientas independientes de generación de
 escalas o acordes depende de la compilación que uses — no des por sentada una entrada
 que no esté presente. Editar $\to$ Caja de ritmos (Drums)... sí existe y
-puede generar un clip de batería a partir de estilo, complejidad y semilla.
+puede generar un clip de batería\index{generador de batería (drum generator)} a partir de estilo, complejidad y semilla.
 
 \subsection{Generación de batería: inicio rápido y resolución de problemas}
 
@@ -188,7 +188,7 @@ Cinco entradas y un interruptor: estilo (uno), complejidad (0--100), intensidad 
 
 La generación se envía como una edición deshacible. Si la pista destino ya tiene una fuente sonora (muestreador o cadena de dispositivos), su kit no se sustituye; tampoco se sobrescriben los efectos de la misma familia ni las pistas de automatización existentes: los ajustes del usuario tienen prioridad.
 
-\paragraph{Resolución de problemas de la batería} Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «没有撤销会话，无法生成» (la línea de error de este diálogo aún no está localizada: en la interfaz en español se muestra en chino). Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo 11: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.
+\paragraph{Resolución de problemas de la batería} Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «没有撤销会话，无法生成» (la línea de error de este diálogo aún no está localizada: en la interfaz en español se muestra en chino). Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo~\ref{ch:troubleshooting}: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.
 
 \section{Resumen: acciones frecuentes}
 

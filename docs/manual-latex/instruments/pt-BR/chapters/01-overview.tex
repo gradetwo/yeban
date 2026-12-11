@@ -56,7 +56,7 @@ Há dois pontos de entrada para trocar um instrumento:
   \item O \term{device rack} inferior (F9): inspecione a cadeia de dispositivos da faixa atual
         e substitua ou adicione instrumentos e efeitos.
   \item A \term{sound library} à esquerda: navegue pelos presets de sintetizador de fábrica e
-        pelas bibliotecas de instrumentos SFZ; o preset selecionado passa a ser o instrumento
+        pelas bibliotecas de instrumentos SFZ; o preset\index{preset de instrumento} selecionado passa a ser o instrumento
         da faixa atual.
 \end{itemize}
 
@@ -114,7 +114,7 @@ salvar a faixa atual como preset. Os presets têm dois escopos:
 
 O botão da interface ``Save current track as preset'' usa o caminho do preset de
 instrumento. Ele exige que a faixa atual esteja vinculada a um instrumento SFZ
-registrado de fábrica. Faixas de sintetizador integrado e faixas de áudio não têm identidade
+registrado de fábrica. Faixas de sintetizador integrado\index{sintetizador integrado} e faixas de áudio não têm identidade
 de instrumento portátil e são rejeitadas com o motivo mostrado no painel de presets. Para manter
 toda a configuração de uma faixa de sintetizador integrado como modelo, use um instantâneo
 de faixa (\texttt{scope: "track"} nos dados do projeto) ou ``Save as Template'', não um
@@ -126,7 +126,7 @@ de ``Save current track as preset'' e não dependem de arquivos da biblioteca do
 
 \section{Comparação de decisão: amostragem, síntese e modelagem física}
 
-Os três não são substituições de velho por novo, e sim três respostas para ``de onde vem o som'': a amostragem toma emprestado uma gravação real, a síntese gera a partir de parâmetros e a modelagem física gera a partir de regras de vibração. Decida primeiro se você quer realismo, liberdade de projeto ou expressão contínua.
+Os três não são substituições de velho por novo, e sim três respostas para ``de onde vem o som'': a amostragem toma emprestado uma gravação real, a síntese gera a partir de parâmetros e a modelagem física\index{modelagem física} gera a partir de regras de vibração. Decida primeiro se você quer realismo, liberdade de projeto ou expressão contínua.
 
 \begin{table}[htbp]
 \centering
@@ -146,6 +146,15 @@ Modelagem física & Altura, articulação e relações de ressonância podem var
 \end{table}
 
 \noindent\textbf{Conclusão:} amostragem para realismo, síntese para projeto original, modelagem para expressão contínua; projetos reais costumam misturar os três, e nenhum caminho deve carregar todos os timbres sozinho.
+
+\section{Exercício prático}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Crie um projeto vazio com três faixas MIDI e atribua a cada uma um preset de fábrica do sintetizador integrado (por exemplo, Hollow Lead, Sub Bass e Choir Pad). Faça solo em cada faixa sobre a mesma progressão de quatro compassos em Dó maior e anote as diferenças de brilho nos agudos, velocidade de ataque e peso nos graves.
+  \item Usando as três rotas de sinal deste capítulo (sintetizador integrado, sampler SFZ\index{sampler SFZ} e plug-ins externos VST3/CLAP), monte um plano curto para uma música de quatro partes (bateria, baixo, pad harmônico e melodia principal), indicando qual rota escolheria para cada papel e por quê.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapeamento de tópicos de ajuda deste capítulo}
 

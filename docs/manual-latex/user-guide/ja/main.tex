@@ -3,6 +3,7 @@
 % 書体は Noto CJK JP で全字形をカバー。
 \documentclass[UTF8,zihao=-4]{ctexbook}
 \usepackage{yeban-manual}
+\makeindex
 \setCJKmainfont{Noto Serif CJK JP}
 \setCJKsansfont{Noto Sans CJK JP}
 \setCJKmonofont{Noto Sans Mono CJK JP}
@@ -26,9 +27,6 @@
 \input{chapters/ch11-troubleshooting}
 \input{glossary}
 
-% Index (intentionally empty): this volume has no \index{} entries yet, so \makeindex is not
-% called and no blank index page is emitted. Add \index{...} marks in the chapters and restore
-% the makeindex/printindex pair here when entries land.
-% INDEX-EMPTY-INTENTIONAL: no \index{} entries in this volume yet — see docs/manual-latex/README.md.
+\printindex
 
 \end{document}

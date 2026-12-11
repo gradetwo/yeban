@@ -4,7 +4,7 @@
 \classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{Traducción: La trampa existe para el pez; una vez tienes el pez, puedes olvidar la trampa. Nota: los archivos SFZ y las muestras son la trampa; la intención musical es el pez. No dejes que la gestión de archivos eclipse el sonido.}
 
 Un sinte calcula el sonido; un instrumento muestreado reproduce grabaciones. El lado
-del muestreo de Yeban se construye alrededor de SFZ: un archivo de texto que describe
+del muestreo de Yeban se construye alrededor de SFZ\index{formato SFZ}: un archivo de texto que describe
 qué rango de teclas, qué rango de velocidad, qué archivo de audio y cómo transponerlo.
 El audio permanece en el disco. Entender esa separación es lo que permite distinguir
 ``sin sonido'' de un archivo que falta, una tecla sin cubrir o un punto de entrada
@@ -88,13 +88,13 @@ el muestreo por capas.
 \end{tikzpicture}
 \end{center}
 
-Cada celda es un grupo de ``rango de teclas × capa de velocidad''. Un SFZ real no tiene
+Cada celda es un grupo de ``rango de teclas\index{rango de teclas (keyzone)} × capa de velocidad\index{capa de velocidad (velocity layer)}''. Un SFZ real no tiene
 por qué llenar toda la tabla: si solo se escribe C3 a velocidad media, C4 no tiene
 sonido; si solo se escribe velocidad alta, un toque ligero no se dispara. Cuando
 ``algunas teclas suenan y otras no'', comprueba la cobertura de las regiones antes de
 sospechar del motor.
 
-La tecla raíz determina la transposición. Si una muestra se grabó en C3 pero
+La tecla raíz\index{tecla raíz (root key)} determina la transposición. Si una muestra se grabó en C3 pero
 \texttt{pitch\_keycenter} dice 60 (C4), tocar C3 suena una octava grave. El informe
 de carga de Yeban realiza una adaptación de notación: cuando el archivo escribe
 nombres de teclas y la muestra no tiene raíz incrustada, la evidencia es insuficiente
@@ -126,7 +126,7 @@ disparador. Qué raíz y qué capa de velocidad use la muestra decide lo que oye
 golpeas ese pad; la sensación del pad procede de la interpretación y el ritmo, no
 del formato de archivo. El SFZ de Yeban solo gestiona la asignación de rango de
 teclas, raíz, velocidad y muestra; no gestiona el swing de MPC. Para un arrastre
-estilo MPC, resuélvelo en el ritmo MIDI/de la caja de ritmos (el capítulo 9 cubre
+estilo MPC, resuélvelo en el ritmo MIDI/de la caja de ritmos (el capítulo~\ref{chap:iconic-instruments} cubre
 \texttt{micro\_timing\_ticks}); no esperes que un cambio en una región SFZ lo
 proporcione.
 
@@ -194,7 +194,7 @@ El muestreo no es «cuanto más grande, más real». El one-shot compra impacto,
 \toprule
 \textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia de la industria y fundamento} & \textbf{Entrada en Yeban} \\
 \midrule
-One-shot & Corto, directo y contundente; los golpes de batería, los efectos y las frases cortas conservan mejor su identidad. & No puede prolongarse; la variación de altura y velocidad es limitada y la repetición deja oír que es el mismo fragmento. & Frecuente en baterías, percusión y efectos; su fundamento es el papel básico del one-shot en la producción rítmica. & Clip de audio o SFZ de una sola zona; se reproduce por tecla raíz y velocidad. \\
+One-shot\index{muestra one-shot} & Corto, directo y contundente; los golpes de batería, los efectos y las frases cortas conservan mejor su identidad. & No puede prolongarse; la variación de altura y velocidad es limitada y la repetición deja oír que es el mismo fragmento. & Frecuente en baterías, percusión y efectos; su fundamento es el papel básico del one-shot en la producción rítmica. & Clip de audio o SFZ de una sola zona; se reproduce por tecla raíz y velocidad. \\
 Multimuestra en bucle & Puede prolongarse y dividirse por zona y capa de velocidad; adecuada para piano, cuerdas e instrumentos sostenidos. & Muchos archivos y una asignación compleja; un punto de bucle o un borde de zona erróneo rompe el sonido. & Frecuente en instrumentos muestreados y bibliotecas; su fundamento es la práctica habitual de la asignación multimuestra. & Zonas, teclas raíz y capas de velocidad SFZ; verifica primero los bucles y los bordes. \\
 Muestra multimicrófono & Permite elegir la sala y la profundidad en la mezcla; frecuente en cine y música orquestal. & Los archivos más grandes y la carga más pesada; la fase y el equilibrio de micrófonos exigen criterio adicional. & Frecuente en bibliotecas orquestales y de gama alta; su fundamento es la práctica de producción del muestreo multimicrófono. & Su disponibilidad depende de la biblioteca y de la asignación SFZ; sin asignación, no finjas que puedes cambiar de micrófono. \\
 \bottomrule
@@ -245,6 +245,15 @@ pueden romperse en otro lugar.
         la biblioteca de muestras'' y comprueba que la raíz sea escribible y que el
         paquete esté completo; no interpretes una lista vacía como ``no hay instrumentos''.
 \end{enumerate}
+
+\section{Ejercicio práctico}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Prepara un banco SFZ local (o una muestra WAV de una capa), cárgalo en una pista mediante la entrada del muestreador descrita en este capítulo y recorre una escala desde el registro grave hasta el agudo en el Piano Roll para comprobar la tecla raíz y los límites de zona.
+  \item En una misma altura, dibuja tres notas con velocidad baja (40), media (85) y alta (120) en bucle, y comprueba si el cambio de capa de velocidad y la respuesta dinámica suenan naturales.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapa de temas de ayuda}
 

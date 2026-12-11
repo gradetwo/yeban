@@ -3,7 +3,7 @@
 
 \classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{Traduction: Quand il est épuisé, il change; après avoir changé, il passe par; après avoir passé, il dure. Note : l'automatisation change les faders et les paramètres au fil du temps de la chanson ; ce n'est pas un commutateur statique.}
 
-Réponses statiques au mélange « où le fader doit-il s'asseoir pour toute la chanson ? » Réponses d'automatisation « où doit-il s'asseoir à la barre 5 ? » Dans Yeban, l'automatisation n'est pas un commutateur à l'intérieur d'un plug-in. C'est un ensemble de courbes attachées à chaque piste : chaque point stocke une tique et une valeur, et la lecture ou l'exportation évalue la courbe à travers un seul point d'entrée du modèle. La valeur résultante remplace la valeur statique de la cible; elle n'y est pas ajoutée. Ce chapitre ne documente que les cibles, les voies, les drapeaux de lecture/écriture et les points d'entrée de modifier qui existent sur le bout en direct. Les pièces manquantes sont énumérées à la fin.
+Réponses statiques au mélange « où le fader doit-il s'asseoir pour toute la chanson ? » Réponses d'automatisation\index{automatisation de mixage} « où doit-il s'asseoir à la barre 5 ? » Dans Yeban, l'automatisation n'est pas un commutateur à l'intérieur d'un plug-in. C'est un ensemble de courbes attachées à chaque piste : chaque point stocke une tique et une valeur, et la lecture ou l'exportation évalue la courbe à travers un seul point d'entrée du modèle. La valeur résultante remplace la valeur statique de la cible; elle n'y est pas ajoutée. Ce chapitre ne documente que les cibles, les voies, les drapeaux de lecture/écriture et les points d'entrée de modifier qui existent sur le bout en direct. Les pièces manquantes sont énumérées à la fin.
 
 \section{Les couches d'automatisation}
 
@@ -234,7 +234,7 @@ Tick & Bar & Value & Intent \\
 
 \subsection{Pan}
 
-Les valeurs de \texttt{TrackPan} sont des positions absolues de $-1$ à $+1$. Ils utilisent la loi générale et la règle « identité centrale » du chapitre 7 : à $0$, les deux canaux sont multipliés par 1; dès que la valeur quitte le centre, elle tombe sur la loi sélectionnée. La loi $-3$ dB par défaut a une étape de 3,01 dB entre le centre et la plus petite valeur non nulle. Automatiser de $0$ vers $0.6$ produit donc cette étape lorsque la courbe quitte le centre; ne l'utilisez pas pour une propagation sans soudure du milieu. Pour éviter cette étape, soit rester au centre de la section, soit commencer par une valeur non nulle et ne jamais traverser $0$.
+Les valeurs de \texttt{TrackPan} sont des positions absolues de $-1$ à $+1$. Ils utilisent la loi\index{loi de panoramique (pan law)} générale et la règle « identité centrale » du chapitre~\ref{chap:stereo-image} : à $0$, les deux canaux sont multipliés par 1; dès que la valeur quitte le centre, elle tombe sur la loi sélectionnée. La loi $-3$ dB par défaut a une étape de 3,01 dB entre le centre et la plus petite valeur non nulle. Automatiser de $0$ vers $0.6$ produit donc cette étape lorsque la courbe quitte le centre; ne l'utilisez pas pour une propagation sans soudure du milieu. Pour éviter cette étape, soit rester au centre de la section, soit commencer par une valeur non nulle et ne jamais traverser $0$.
 
 Exemple : garder le centre dans le verset, étendre le matériau stéréo à $\pm0.6$ dans le choeur, retourner au centre dans l'outro :
 
@@ -256,7 +256,7 @@ Tick & Bar & Value & Intent \\
 \label{tab:automation-pan-recipe}
 \end{table}
 
-Si la source est mono, l'automatisation pan ne change que la distribution gauche/droite; elle ne crée pas de nouvelles informations stéréo. La largeur appartient encore à l'étape M/S de la bande de canal (chapitre 7).
+Si la source est mono, l'automatisation pan ne change que la distribution gauche/droite; elle ne crée pas de nouvelles informations stéréo. La largeur appartient encore à l'étape M/S de la bande de canal (chapitre~\ref{chap:stereo-image}).
 
 \subsection{Envoyes}
 

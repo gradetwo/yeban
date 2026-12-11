@@ -12,15 +12,15 @@
 
 
 
-Dieses Kapitel folgt einem Signal von einer Spur bis zum Master-Bus: was ein Kanalzug
-enthält, in welcher Reihenfolge Inserts wirken, wie Sends und Busse verdrahtet sind und wo
-man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören nicht hierher; die vollständige Registrierung steht in Kapitel 3.
+Dieses Kapitel folgt einem Signal von einer Spur bis zum Master-Bus\index{Master-Bus}: was ein Kanalzug
+enthält, in welcher Reihenfolge Inserts\index{Insert-Kette} wirken, wie Sends\index{Aux-Send} und Busse verdrahtet sind und wo
+man Master-Abhöre und Lautheit\index{Lautheit (LUFS)} beobachtet. Einzelne Effektparameter gehören nicht hierher; die vollständige Registrierung steht in Kapitel~\ref{ch:tracks-clips}.
 
 \section{Kanalzüge und Insert-Ketten}
 
 \subsection{Das Mischpult öffnen}
 
-Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen mit seinem Farbmarker (der ausgewählte Kanalzug nimmt den Accent-Rahmen), die Eingangsverstärkung-(Trim-)Zeile (nur bei maximierter Konsole), die Insert-Slots, die EQ-Kurvenvorschau (nur maximiert), die Aux-Sends, Stumm M / Solo S / Aufnahme R mit dem Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Fader neben dem Pegelmeter (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die zentrierte dB-Anzeigetafel und die Ausgangs-Bus-Zeile (nur maximiert; zeigt „→ Busname“ oder „→ Master Bus“). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader sitzt neben dem Pegelmeter, nicht darunter. Das Mischpult ist kein Sampler: Der SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) gehören nicht in den Kanalzug; sie leben im Geräterack und im Inspektor. Der Mixer-Tab — und der Stacked-Tab — im unteren Dock zeigen diese Kanalzüge und lesen denselben Projektzustand.
+Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab\index{Mischpult} (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen mit seinem Farbmarker (der ausgewählte Kanalzug nimmt den Accent-Rahmen), die Eingangsverstärkung-(Trim-)Zeile (nur bei maximierter Konsole), die Insert-Slots, die EQ-Kurvenvorschau (nur maximiert), die Aux-Sends, Stumm M / Solo S / Aufnahme R mit dem Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Fader neben dem Pegelmeter (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die zentrierte dB-Anzeigetafel und die Ausgangs-Bus-Zeile (nur maximiert; zeigt „→ Busname“ oder „→ Master Bus“). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader sitzt neben dem Pegelmeter, nicht darunter. Das Mischpult ist kein Sampler: Der SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) gehören nicht in den Kanalzug; sie leben im Geräterack und im Inspektor. Der Mixer-Tab — und der Stacked-Tab — im unteren Dock zeigen diese Kanalzüge und lesen denselben Projektzustand.
 
 Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \texttt{input\_gain\_db}): Bei maximierter Konsole erscheint im Kanalzug die Trim-Zeile; ihr Textfeld dient zum Lesen und Schreiben (Barrierefreiheits-ID \texttt{track-N-trim}) und trägt keine sichtbare Beschriftung. Es ist die erste Stufe nach dem Fader und vor der Insertkette und multipliziert das Signal mit $10^{dB/20}$, bevor die Inserts folgen; der Bereich ist $-60\ldots{}+24$ dB (Standard 0 dB). Werte außerhalb werden mit Warnung begrenzt, ungültiger Text (leer / keine Zahl / \texttt{NaN}) wird laut abgelehnt und ändert das Projekt nicht. Schreiben läuft über \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: eine Änderung, rückgängig. Trim und Fader ($-60\ldots{}+6$ dB) sind verschiedene Bereiche; \texttt{---} bedeutet, dass diese Spur keine Trim-Stufe hat, nicht 0 dB.
 
@@ -59,7 +59,7 @@ Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PA
 
 Solo folgt einer Regel: Sobald eine Spur solo geschaltet ist, verstummt jede Spur, die
 weder solo noch \texttt{solo\_safe} ist. \texttt{solo\_safe} ist ein in der Projektdatei
-persistiertes Spurattribut; der Spur-Header hat eine SS-Taste (siehe Kapitel 3), MCP bietet
+persistiertes Spurattribut; der Spur-Header hat eine SS-Taste (siehe Kapitel~\ref{ch:tracks-clips}), MCP bietet
 jedoch keinen Setter. \texttt{SetTrackSolo} trägt es nicht; dafür ist
 \texttt{SetTrackSoloSafe} zuständig. Eine Spur mit \texttt{solo\_safe} bleibt hörbar,
 während andere Spuren solo geschaltet sind (zum Beispiel ein Reverb-Return).
@@ -82,7 +82,7 @@ Parametrischer EQ (Frequenzformung), Reverb (ein Gefühl von Raum) und Kompresso
 automatisieren: Klappen Sie eine Automationsspur im Arrangierbereich
 (Cmd/Ctrl+Shift+A) auf, und
 Parameteränderungen über die Zeit werden mit dem Projekt aufgezeichnet und beim Export
-angewendet (Kapitel 6).
+angewendet (Kapitel~\ref{ch:automation-modulation}).
 
 Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick verschiebt genau ein Gerät und zählt als ein widerrufbarer Schritt, ein Rückgängig stellt die vorherige Reihenfolge wieder her. Verschoben wird über die Geräteidentität, nicht über die Zeile, in der es gerade steht. Steht ein Gerät schon am Anfang oder Ende, wird die passende Taste blasser und der Klick meldet eine Ablehnung (das Gerät steht bereits an diesem Ende und kann nicht weiter bewegt werden), die Kette bleibt unverändert. Die Gerätekette des Master-Busses nutzt dieselben Tasten und lässt sich genauso umordnen.
 
@@ -260,7 +260,7 @@ in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.
 \section{Geräteparameter auf einen Blick}
 
 Die folgende Tabelle nennt nur die beim Mischen häufigsten Parameter, nicht die
-vollständige Geräteregistrierung. Die vollständige Registrierung ist der Effektparameter-Kontrakt in Kapitel 3 (Tabelle~\ref{tab:ch03-effect-params}). Die Namen sind die kanonischen Namen, die Engine
+vollständige Geräteregistrierung. Die vollständige Registrierung ist der Effektparameter-Kontrakt in Kapitel~\ref{ch:tracks-clips} (Tabelle~\ref{tab:ch03-effect-params}). Die Namen sind die kanonischen Namen, die Engine
 und Automationsspuren verstehen (Groß-/Kleinschreibung ist irrelevant); Einheit,
 Bereich und Standardwert sind aus \texttt{crates/yeban-mcp/src/effect\_params.rs}
 übernommen. Werte außerhalb des Bereichs werden von der Engine auf den Endpunkt
@@ -314,7 +314,7 @@ gegliederte Liste steht in \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 
 \section{Native Presets}
 
-„Datei $\rightarrow$ Native Presets...“ öffnet ein eigenständiges Preset-Panel. Das Panel
+„Datei $\rightarrow$ Native Presets...“ öffnet ein eigenständiges Preset-Panel\index{Native Presets}. Das Panel
 kann vier Dinge: Presets auflisten (Werks-Presets und Benutzerbibliothek nebeneinander), eines auf
 die aktuelle Spur anwenden, die aktuelle Spur als Preset speichern und das Preset der aktuellen
 Spur umgehen (Bypass). Vor dem Anwenden wird ein Schnappschuss der aktuellen Spur gemacht; der
@@ -337,7 +337,7 @@ Der Host projiziert Zeilen aus \texttt{list\_presets\_json("all", None)}; die Ob
 Dieses Kapitel ist nur eine Übersicht: wo man Steuerelemente findet, grob wie ein
 Signal fließt und wie Sends und Busse verdrahtet sind. Parameter, Bereiche und typische
 Verwendungen jedes Effekts gehören in das separate Handbuch für Mischung und Effekte,
-das sie anhand der echten Parameternamen im Code dokumentiert. Die vollständige Registrierung der Effektparameter steht in Kapitel 3. Beide stimmen in der
+das sie anhand der echten Parameternamen im Code dokumentiert. Die vollständige Registrierung der Effektparameter steht in Kapitel~\ref{ch:tracks-clips}. Beide stimmen in der
 Herangehensweise überein: Dieses Kapitel sagt „wo", jener Band sagt „wie man einstellt".
 
 \section{Zuordnung der Hilfethemen}

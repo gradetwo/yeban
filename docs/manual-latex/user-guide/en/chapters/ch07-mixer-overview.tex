@@ -12,9 +12,9 @@
 
 
 
-This chapter follows a signal from a track to the master bus: what a channel strip
-holds, in what order inserts take effect, how sends and buses are wired, and where to
-watch master monitoring and loudness. The most-used effect parameters are summarised in the table at the end of this chapter; the full registry is in Chapter 3.
+This chapter follows a signal from a track to the master bus\index{bus}: what a channel strip
+holds, in what order inserts take effect, how sends\index{aux send} and buses are wired, and where to
+watch master monitoring and loudness\index{loudness meter (LUFS)}. The most-used effect parameters are summarised in the table at the end of this chapter; the full registry is in Chapter~\ref{ch:tracks-clips}.
 
 \section{Channel Strips and Insert Chains}
 
@@ -52,7 +52,7 @@ Drag horizontally on the channel-strip pan readout to change pan: 36 px spans fu
 
 Solo follows one rule: when any track is soloed, every track that is neither soloed nor
 \texttt{solo\_safe} goes silent. \texttt{solo\_safe} is a track attribute persisted in
-the project file; the track header has an SS button (see Chapter 3), while MCP has no setter.
+the project file; the track header has an SS button (see Chapter~\ref{ch:tracks-clips}), while MCP has no setter.
 \texttt{SetTrackSolo} does not carry it; use \texttt{SetTrackSoloSafe} instead. A track with
 \texttt{solo\_safe} stays audible while other tracks are soloed (for example a reverb return).
 
@@ -71,7 +71,7 @@ Parametric EQ (frequency shaping), Spatial Reverb (a sense of space) and Dynamic
 Compressor (taming dynamics, bringing a sound forward). Device parameters can be
 automated: expand an automation lane in the arrangement area
 (Cmd/Ctrl+Shift+A) and parameter-over-time changes are recorded
-with the project and applied on export (Chapter 6).
+with the project and applied on export (Chapter~\ref{ch:automation-modulation}).
 
 Reorder the chain with the ↑/↓ buttons on the device card: one click moves a single device and is recorded as one undoable step, so one undo restores the previous order. The move targets the device by identity, not by the row it currently occupies. When a device is already first or last, the matching button dims and clicking it reports a refusal (the device is already at this end and cannot move further) while the chain stays unchanged. The master bus device chain uses the same buttons and reorders the same way.
 
@@ -98,7 +98,7 @@ The fader shown here is \texttt{volume\_db} (track volume), range $-60$ to $+6$ 
 
 \subsection{Master Bus Device Chain}
 
-The console's Device Rack (F9) has two halves: the upper half follows the selected
+The console's\index{mixer console} Device Rack (F9) has two halves: the upper half follows the selected
 track, the lower half is always the master bus, titled ``主总线 Master · 设备链'' (a verbatim projected string, in Chinese in
 every UI language). It is a second, independent chain: adding or removing a device there touches
 only the master bus, never a track.
@@ -233,7 +233,7 @@ These four steps are only a starting point, not a fixed rule: the device chain c
 
 \section{Device Parameter Summary}
 
-The table below lists only the parameters adjusted most often while mixing; it is not the full device registry. The full registry is the effect parameter contract table in Chapter 3 (Table~\ref{tab:ch03-effect-params}). Parameter names are the canonical names the engine and automation lanes recognise (case-insensitive); a range is a clamp domain, not a rejection domain --- an out-of-range write is not an error, the engine clamps it to the endpoint. The fader (\texttt{volume\_db}), pan (\texttt{pan}) and send gain (\texttt{SendGain}) are the exceptions: the edit path rejects out-of-range values, the fader and send gain with \texttt{GainOutOfRange}, pan with \texttt{PanOutOfRange}. Values follow \texttt{crates/yeban-mcp/src/effect\_params.rs}.
+The table below lists only the parameters adjusted most often while mixing; it is not the full device registry. The full registry is the effect parameter contract table in Chapter~\ref{ch:tracks-clips} (Table~\ref{tab:ch03-effect-params}). Parameter names are the canonical names the engine and automation lanes recognise (case-insensitive); a range is a clamp domain, not a rejection domain --- an out-of-range write is not an error, the engine clamps it to the endpoint. The fader (\texttt{volume\_db}), pan (\texttt{pan}) and send gain (\texttt{SendGain}) are the exceptions: the edit path rejects out-of-range values, the fader and send gain with \texttt{GainOutOfRange}, pan with \texttt{PanOutOfRange}. Values follow \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 
 \begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
 \caption{Commonly adjusted device parameters for mixing (as in \texttt{effect\_params.rs})}
@@ -274,7 +274,7 @@ EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 
 
 \section{Native presets}
 
-``File $\rightarrow$ Native presets...'' opens a standalone preset panel. The panel does
+``File $\rightarrow$ Native presets...'' opens a standalone preset\index{native presets} panel. The panel does
 four things: list presets (factory presets and the user library side by side), apply one to the
 current track, save the current track as a preset, and bypass the preset on the current track.
 Applying first takes a snapshot of the current track; bypass only affects the current track,
@@ -293,7 +293,7 @@ The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI on
 \section{Division of Labour with the Mixing Manual}
 
 This chapter is an overview only: where to find controls, roughly how a signal flows,
-and how sends and buses are wired. The full effect parameter registry is in Chapter 3; typical uses
+and how sends and buses are wired. The full effect parameter registry is in Chapter~\ref{ch:tracks-clips}; typical uses
 belong to the separate Mixing and Effects manual, which documents them against real
 parameter names in the code. The two agree in approach: this chapter says "where",
 that volume says "how to adjust".

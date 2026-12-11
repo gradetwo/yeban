@@ -55,7 +55,7 @@ Il y a deux points d'entrée pour modifier un instrument :
 \begin{itemize}
 \item Le bas \term{device rack} (F9) : inspecter le périphérique de la piste actuelle
 et remplacer ou ajouter des instruments et des effets.
-\item La gauche \term{sound library}: préréglages de synthétiseur d'usine et
+\item La gauche \term{sound library}: préréglages de synthétiseur d'usine\index{préréglages d'usine} et
 SFZ bibliothèques d'instruments; le préréglage sélectionné devient le morceau courant
 de l'énergie.
 \end{itemize}
@@ -142,7 +142,7 @@ d'expression continue.
 \midrule
 Instrument échantillonné & Conserve le timbre et les détails de jeu d'un instrument réel ; voie la plus directe vers un rendu réaliste. & Matériau figé et fichiers volumineux ; façonnage limité au-delà des zones et de la vélocité, et l'édition reste bornée par l'enregistrement. & Courant en pop, au cinéma et dans le jeu lorsqu'il faut un réalisme acoustique ; fondement : la domination de l'échantillonnage pour un timbre réaliste. & Piste audio ou instrument SFZ ; chargement par zone, note de base et couche de vélocité. \\
 Synthétiseur & Le timbre se conçoit de zéro et s'automatise ; empreinte légère et variations étendues. & Pas naturellement réaliste ; exige un jugement de conception sonore et devient vite un empilement de préréglages. & Courant en électronique, en pop et en création sonore originale ; fondement : le synthétiseur comme principal outil de conception. & Poly synthé intégré et préréglages d'usine ; réglage dans le rack d'appareils et les pages de paramètres. \\
-Modélisation physique & La hauteur, l'articulation et la résonance varient continûment ; expressive et compacte. & Difficile à concevoir et moins immédiatement réaliste ; peu de timbres de référence. & Courant dans les instruments virtuels spécialisés et les sons de niche ; fondement : le rôle de la modélisation physique dans les instruments expressifs. & Ce volume explique l'écoute et la logique des paramètres ; aucun moteur de modélisation intégré n'est revendiqué. \\
+Modélisation physique\index{modélisation physique} & La hauteur, l'articulation et la résonance varient continûment ; expressive et compacte. & Difficile à concevoir et moins immédiatement réaliste ; peu de timbres de référence. & Courant dans les instruments virtuels spécialisés et les sons de niche ; fondement : le rôle de la modélisation physique dans les instruments expressifs. & Ce volume explique l'écoute et la logique des paramètres ; aucun moteur de modélisation intégré n'est revendiqué. \\
 \bottomrule
 \end{tabular}
 \caption{Échantillonnage, synthèse et modélisation physique}
@@ -153,6 +153,15 @@ Modélisation physique & La hauteur, l'articulation et la résonance varient con
 conception originale, la modélisation pour l'expression continue ; les projets réels les
 mélangent au lieu de demander à une seule voie de tout faire.
 
+
+\section{Exercice pratique}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Créez un nouveau projet vide et ajoutez trois pistes MIDI équipées de préréglages de synthétiseur d'usine différents (par exemple Hollow Lead, Sub Bass et Choir Pad). Faites-les jouer tour à tour en solo sur la même boucle d'accords de quatre mesures en do majeur, puis notez leurs différences en brillance d'aigus, vitesse d'attaque et densité de graves.
+  \item À partir des trois chemins de signal de ce chapitre (synthétiseur intégré\index{synthétiseur intégré}, échantillonneur SFZ\index{échantillonneur SFZ}, plugin externe VST3/CLAP), dressez pour une ébauche de morceau la liste de la voie sonore choisie pour quatre rôles --- batterie, basse, nappe harmonique et mélodie principale --- en justifiant chaque choix.
+\end{enumerate}
+\end{exercise}
 
 \section{Mappage topique d'aide pour ce chapitre}
 

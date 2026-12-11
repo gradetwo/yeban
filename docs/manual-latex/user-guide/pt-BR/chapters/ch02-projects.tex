@@ -13,7 +13,7 @@
 
 
 Este capítulo cobre todo o ciclo de vida do projeto: como criar, abrir, salvar e reutilizar
-um projeto, além do modelo distintivo do Yeban, em que ``desfazer é versionar''. Ao final,
+um projeto, além do modelo distintivo do Yeban, em que ``desfazer\index{desfazer e refazer} é versionar''. Ao final,
 você deverá ser capaz de salvar o trabalho com confiança, encontrá-lo novamente e retornar
 a qualquer estado passado.
 
@@ -76,7 +76,7 @@ projeto escrito pela metade — você fica com a versão nova ou com a anterior.
 
 A célula de salvamento da barra de status reflete o estado em disco. Com um caminho de destino ela mostra «Aberto: <caminho>»; aqui \texttt{save-succeeded=true} apenas indica que a célula não está em estado de falha, não que o conteúdo foi gravado. Sem caminho de destino ela mostra «Não salvo (o projeto ainda não foi salvo em disco)» com \texttt{save-succeeded=false}, e a célula é desenhada em vermelho. Ao abrir um rascunho recuperado após uma falha, o conteúdo recuperado usa o head atual como ponto de salvamento, então não é confundido com alterações não salvas só porque veio do disco. Após edições com alterações não salvas, a mesma célula mostra em vermelho «Alterações não salvas (ainda não escritas)»; desfazer/refazer até o ponto de salvamento a devolve a «Salvo: <caminho>». O vermelho significa apenas «ainda não escrito», não é um erro.
 
-Fechar a janela, criar um projeto em branco, abrir outro projeto e criar a partir de um modelo são sempre interceptados quando há alterações não salvas: abre-se uma camada de confirmação com o título «Você tem alterações não salvas». Os três botões mudam conforme a entrada: sair, «Salvar e sair», «Sair sem salvar (descartar alterações)» e «Cancelar»; projeto em branco, «Salvar e continuar», «Descartar e criar novo» e «Cancelar»; abrir, «Salvar e abrir», «Descartar e abrir» e «Cancelar»; modelo, «Salvar e continuar», «Continuar sem salvar (descartar alterações)» e «Cancelar». «Cancelar» não faz nada; um botão de salvamento faz antes um salvamento normal e para ali se a gravação falhar (a barra de status passa a indicar o botão de descarte); um botão de descarte joga fora estas alterações e, no caminho de saída, apaga também o rascunho de salvamento automático do projeto, então o painel de recuperação não as oferecerá depois. Para manter um caminho de volta, salve antes ou crie uma cópia com «Salvar como».
+Fechar a janela, criar um projeto em branco, abrir outro projeto e criar a partir de um modelo são sempre interceptados quando há alterações não salvas: abre-se uma camada de confirmação com o título «Você tem alterações não salvas». Os três botões mudam conforme a entrada: sair, «Salvar e sair», «Sair sem salvar (descartar alterações)» e «Cancelar»; projeto em branco, «Salvar e continuar», «Descartar e criar novo» e «Cancelar»; abrir, «Salvar e abrir», «Descartar e abrir» e «Cancelar»; modelo, «Salvar e continuar», «Continuar sem salvar (descartar alterações)» e «Cancelar». «Cancelar» não faz nada; um botão de salvamento faz antes um salvamento normal e para ali se a gravação falhar (a barra de status passa a indicar o botão de descarte); um botão de descarte joga fora estas alterações e, no caminho de saída, apaga também o rascunho de salvamento automático\index{salvamento automático} do projeto, então o painel de recuperação\index{recuperação de projeto} não as oferecerá depois. Para manter um caminho de volta, salve antes ou crie uma cópia com «Salvar como».
 
 \subsection{Versão do formato e compatibilidade}
 
@@ -100,7 +100,7 @@ usa (mantidos no pool de assets, endereçados por hash de conteúdo).
 O pool de assets significa que ``o projeto traz seus próprios materiais'': copie um projeto
 para outra máquina e o áudio e os samples SFZ que ele usa viajam com o contêiner.
 A exportação de stems e o Salvar como modelo usam o pool da mesma fonte, seguindo
-o comportamento da CLI e do MCP (ver Capítulo 8).
+o comportamento da CLI e do MCP (ver Capítulo~\ref{ch:export-sharing}).
 
 \begin{table}[htbp]
 \centering
@@ -177,7 +177,7 @@ projeto vazio; eles são gravados no novo projeto:
   \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto; apenas cinco níveis fixos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca um valor Hz arbitrário. A lista da aba ``Novo projeto'' oferece exatamente esses cinco e começa com 48 kHz selecionado; a taxa só é escolhida ao criar um projeto, e um projeto existente não tem entrada para trocá-la.
 \end{itemize}
 
-Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso (\texttt{BarGrid}), e a
+Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso\index{fórmula de compasso} (\texttt{BarGrid}), e a
 grade de timecode vem da fórmula de compasso do projeto. Quando uma fórmula de compasso é
 inválida, o aplicativo informa o motivo literalmente (por exemplo, ``Fórmula de compasso inválida, não é possível calcular o comprimento do clipe'', localizado no idioma da interface (o log mantém o original em chinês)) em vez de substituir silenciosamente por um padrão.
 
@@ -202,7 +202,7 @@ De onde pode vir o erro de compasso inválido: a indicação de compasso na aba 
 
 \subsection{Mapa de andamento e transporte em tempo real}
 
-O valor de andamento da aba Novo projeto é apenas o BPM base (tick 0). O projeto também guarda um mapa de andamento (\texttt{tempo\_map}): o tick 0 usa o BPM base e um ponto em tick $>0$ passa a usar o BPM daquele ponto. A interface atual não tem editor de mapa de andamento; o mapa só pode ser gravado pela chamada MCP \texttt{setTempoPoint} ou adotado numa importação MIDI. A exportação offline, a renderização de master via MCP e o transporte em tempo real convertem quadros pelo mapa: o relógio do transporte consome tempo\_map e troca de velocidade nos pontos, de modo que o tempo ouvido e o tempo exibido coincidem。
+O valor de andamento da aba Novo projeto é apenas o BPM base (tick 0). O projeto também guarda um mapa de andamento\index{mapa de andamento} (\texttt{tempo\_map}): o tick 0 usa o BPM base e um ponto em tick $>0$ passa a usar o BPM daquele ponto. A interface atual não tem editor de mapa de andamento; o mapa só pode ser gravado pela chamada MCP \texttt{setTempoPoint} ou adotado numa importação MIDI. A exportação offline, a renderização de master via MCP e o transporte em tempo real convertem quadros pelo mapa: o relógio do transporte consome tempo\_map e troca de velocidade nos pontos, de modo que o tempo ouvido e o tempo exibido coincidem。
 
 A taxa de amostragem do projeto não é a taxa de exportação. No diálogo de exportação WAV da GUI, o campo de taxa de amostragem segue o projeto enquanto estiver vazio ou com \texttt{auto} (\texttt{project.sample\_rate()}); um valor em Hz concreto substitui a taxa dessa exportação (com reamostragem se diferir). A substituição afeta apenas essa saída e nunca é gravada de volta no projeto, então a taxa de áudio do projeto não muda. A ferramenta MCP \texttt{yeban\_render\_master} usa um \texttt{sampleRate} explícito pelo mesmo caminho.
 

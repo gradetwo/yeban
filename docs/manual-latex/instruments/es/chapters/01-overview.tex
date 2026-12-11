@@ -72,7 +72,7 @@ la aplicación instala el sinte predeterminado antes de la reproducción o la ed
 
 \section{Seis presets de sintetizador de fábrica}
 
-Los presets de sintetizador de fábrica usan el prefijo \texttt{synth:}. La interfaz
+Los presets de sintetizador de fábrica\index{presets de fábrica (factory presets)} usan el prefijo \texttt{synth:}. La interfaz
 da al mismo preset distintos nombres visibles en distintos paneles: la biblioteca
 de la izquierda usa una descripción del timbre, mientras que el rack de dispositivos
 y el arreglo usan ``tipo de instrumento + timbre''. El nombre del motor de la tabla
@@ -120,7 +120,7 @@ dos ámbitos:
 
 El botón de la interfaz ``Guardar la pista actual como preset'' usa la ruta del
 preset de instrumento. Requiere que la pista actual esté vinculada a un instrumento
-SFZ registrado de fábrica. Las pistas de sinte integrado y las pistas de audio no
+SFZ registrado de fábrica. Las pistas de sinte integrado\index{sintetizador integrado (built-in synth)} y las pistas de audio no
 tienen una identidad de instrumento portable y se rechazan con el motivo que se
 muestra en el panel de presets. Para conservar toda la configuración de una pista
 de sinte integrado como plantilla, usa una instantánea de pista
@@ -134,7 +134,7 @@ de la biblioteca del usuario.
 
 \section{Comparación de decisiones: muestreo, síntesis y modelado físico}
 
-No son tres generaciones que se sustituyan, sino tres respuestas a «¿de dónde viene el sonido?»: el muestreo toma una grabación real, la síntesis genera a partir de parámetros y el modelado físico genera a partir de reglas de vibración. Decide primero si buscas realismo, capacidad de diseño o expresión continua.
+No son tres generaciones que se sustituyan, sino tres respuestas a «¿de dónde viene el sonido?»: el muestreo toma una grabación real, la síntesis genera a partir de parámetros y el modelado físico\index{modelado físico (physical modeling)} genera a partir de reglas de vibración. Decide primero si buscas realismo, capacidad de diseño o expresión continua.
 
 \begin{table}[htbp]
 \centering
@@ -154,6 +154,15 @@ Modelado físico & La altura, la articulación y la resonancia pueden variar de 
 \end{table}
 
 \noindent\textbf{Conclusión:} muestreo para el realismo, síntesis para el diseño original y modelado para la expresión continua; en los proyectos reales se suelen mezclar, no pidas a una sola vía que haga todos los timbres.
+
+\section{Ejercicio práctico}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Crea un proyecto vacío y añade tres pistas MIDI consecutivas con distintos presets de sintetizador de fábrica (por ejemplo, Hollow Lead, Sub Bass y Choir Pad); escribe cuatro compases de acordes en do mayor, escucha cada pista en solo y anota las diferencias en brillo agudo, velocidad de ataque y cuerpo grave.
+  \item A partir de las tres rutas de señal de este capítulo (sintetizador integrado, muestreador SFZ\index{muestreador SFZ (SFZ sampler)} y plugins externos VST3/CLAP), prepara una tabla rápida para un tema corto indicando qué ruta elegirías para batería, bajo, colchón armónico y melodía principal, y por qué.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapa de temas de ayuda de este capítulo}
 

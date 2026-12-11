@@ -14,13 +14,13 @@
 
 Dieses Kapitel behandelt, wie Klang von außen in ein Projekt gelangt: Aufnahme, Import,
 Platzieren von Audioclips auf Spuren sowie grundlegendes Kürzen und Ein-/Ausblenden. Aufgenommenes und importiertes
-Material geht in den Asset-Pool des Projekts über und reist mit ihm.
+Material geht in den Asset-Pool\index{Medienpool} des Projekts über und reist mit ihm.
 
 \section{Aufnahmefluss und Eingangspegel-Kontrolle}
 
 \subsection{Aufnahme starten}
 
-Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]" scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „生成测试音 WAV" (Testton, kein Mikrofon). Stopp beendet das Schreiben.
+Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]"\index{Aufnahmebereitschaft (Arm)} scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „生成测试音 WAV" (Testton, kein Mikrofon). Stopp beendet das Schreiben.
 
 \screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
@@ -86,10 +86,10 @@ Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer g
 \subsection{Punch-Aufnahme (Punch-in / Punch-out)}
 
 Die Transportleiste hat drei Punch-Tasten: \texttt{IN}, \texttt{OUT} und Löschen (×).
-\texttt{IN} setzt den Punch-in an der Abspielposition, \texttt{OUT} den Punch-out;
+\texttt{IN} setzt den Punch-in\index{Punch-in / Punch-out} an der Abspielposition, \texttt{OUT} den Punch-out;
 Löschen entfernt beide Marken auf einmal (die Taste erscheint erst, wenn eine Marke
 gesetzt ist). Die Marken gehören zur Transportkonfiguration des Projekts und werden
-mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Er ist Oberflächenzustand, geht beim Schließen des Projekts verloren und wird nicht mit ihm gespeichert; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel 3, Abschnitt „Clip-Loop“.
+mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Er ist Oberflächenzustand, geht beim Schließen des Projekts verloren und wird nicht mit ihm gespeichert; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel~\ref{ch:tracks-clips}, Abschnitt „Clip-Loop“.
 
 Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
 und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
@@ -184,7 +184,7 @@ Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der C
 
 Neben dem Griff schattiert die Oberfläche den Ein-/Ausblendbereich: Die schattierte Breite folgt der Fade-Dauer beim aktuellen Zoom und während des Ziehens dem Vorschauwert; eine eigene Fade-Kurve gibt es weiterhin nicht. Auf dem Clip sieht man den Griff, den schattierten Fade-Bereich, die Wellenform-Spitzenbalken und die 0-dB-Referenzlinie. Ob ein Fade wirkt, prüft man am Gehör und an den Werten im Inspektor rechts. Ein-/Ausblendungen gelten nur für Audioclips; MIDI-Clips rendern keine Fades und nehmen keine Fade-Werte an. Einblenden plus Ausblenden darf die Cliplänge nicht überschreiten; am Limit erhöhen weitere Klicks den Wert nicht, und ein Schreibversuch außerhalb des Bereichs wird laut abgelehnt.
 
-Crossfades verwenden eine feste Equal-Power-Kurve: Einblenden steigt mit $\sqrt{t}$, Ausblenden fällt mit $\sqrt{1-t}$; die Leistungen der beiden Quellen summieren sich über die Überlappung stets zu 1. Es ist kein linearer Fade, die Mitte fällt also nicht im Pegel ab.
+Crossfades\index{Crossfade} verwenden eine feste Equal-Power-Kurve: Einblenden steigt mit $\sqrt{t}$, Ausblenden fällt mit $\sqrt{1-t}$; die Leistungen der beiden Quellen summieren sich über die Überlappung stets zu 1. Es ist kein linearer Fade, die Mitte fällt also nicht im Pegel ab.
 
 Ein-/Ausblendungen ändern nur die Gain-Hüllkurve, nie die Originalbytes im Asset-Pool.
 
@@ -195,7 +195,7 @@ Ein-/Ausblendungen ändern nur die Gain-Hüllkurve, nie die Originalbytes im Ass
 Der Stem-Export misst, was tatsächlich gerendert und was übersprungen wurde. Wenn jeder Audioclip in einem
 Stem übersprungen wurde, sollte die Abrechnung die Clip-Skip-Anzahl nennen und die
 Meldung herabstufen, statt weiterhin nur „Stems vollständig“ zu sagen. Selbst wenn Sie
-„vollständig“ sehen, gleichen Sie die Zählungen in der Abrechnung ab (Kapitel 8).
+„vollständig“ sehen, gleichen Sie die Zählungen in der Abrechnung ab (Kapitel~\ref{ch:export-sharing}).
 
 \section{Der Asset-Pool und die Verwaltung von Audio-Assets}
 

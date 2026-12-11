@@ -78,7 +78,7 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 
 \subsection{Grabación simultánea en varias pistas}
 
-Se pueden armar varias pistas de audio a la vez: pulse el botón «Armado (Arm)» en la cabecera de cada pista, una por una; armar una pista no desarma las demás. Solo las pistas de audio se pueden armar; armar una pista MIDI, un bus auxiliar o el bus maestro se rechaza con un aviso (solo las pistas de audio admiten la preparación de grabación) y no cambia nada.
+Se pueden armar varias pistas de audio\index{armado de grabación (record arm)} a la vez: pulse el botón «Armado (Arm)» en la cabecera de cada pista, una por una; armar una pista no desarma las demás. Solo las pistas de audio se pueden armar; armar una pista MIDI, un bus auxiliar o el bus maestro se rechaza con un aviso (solo las pistas de audio admiten la preparación de grabación) y no cambia nada.
 
 Una grabación produce una sola toma: hay una única corriente de entrada de un solo dispositivo de entrada, y la misma toma cae en todas las pistas armadas — las pistas no reciben entradas independientes, sino el mismo audio. Los clips de las pistas comparten un mismo identificador de recurso y el mismo tick de inicio.
 
@@ -86,11 +86,11 @@ El destino se decide por la siguiente prioridad, gana la primera coincidencia: p
 
 \subsection{Grabación con punch-in / punch-out}
 
-La barra de transporte tiene tres botones de punch: \texttt{IN}, \texttt{OUT} y Borrar
+La barra de transporte tiene tres botones de punch\index{grabación punch (punch in/out)}: \texttt{IN}, \texttt{OUT} y Borrar
 (×). \texttt{IN} marca la posición actual del cursor como punto de entrada
 (punch-in), \texttt{OUT} como punto de salida (punch-out); Borrar quita ambas marcas
 a la vez (solo aparece cuando hay alguna marca). Las marcas forman parte de la
-configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: es estado de la interfaz, se pierde al cerrar el proyecto y no se guarda con él; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo 3, sección «Bucle de clip».
+configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: es estado de la interfaz, se pierde al cerrar el proyecto y no se guarda con él; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo~\ref{ch:tracks-clips}, sección «Bucle de clip».
 
 Reglas del intervalo: solo hay intervalo de punch cuando IN y OUT están marcados y OUT
 es posterior a IN. Solo IN no define un intervalo de sustitución: al depositar no se
@@ -110,7 +110,7 @@ ticks de IN y OUT); la regla y la vista de arreglo no dibujan ninguna banda de p
 
 \subsection{Metrónomo, cuenta previa y grabación}
 
-Los clics de la cuenta previa son los del metrónomo: mismo sonido y mismo volumen, fijado por el
+Los clics de la cuenta previa\index{cuenta previa (count-in)} son los del metrónomo: mismo sonido y mismo volumen, fijado por el
 volumen del metrónomo de la barra de transporte ($-$ , porcentaje, $+$ , paso 5, rango 0--100,
 valor por defecto 100; en barra estrecha pasa al menú «\ldots»). La cuenta previa solo cuenta compases
 \textbf{antes} de grabar; la reproducción normal nunca cuenta, porque es el pre-roll de una toma.
@@ -176,7 +176,7 @@ Un fundido no es una curva de envolvente de ganancia que se dibuja libremente: c
 de audio tiene solo dos ventanas, fundido de entrada y de salida, cuya longitud sale de
 las duraciones de fundido en ticks; la curva está fijada a la ley de igual potencia y la
 interfaz no ofrece ningún control para redibujarla. Cuando las ventanas de dos clips
-adyacentes se solapan, el render completa el fundido cruzado con esa misma curva. Un
+adyacentes se solapan, el render completa el fundido cruzado\index{fundido cruzado (crossfade)} con esa misma curva. Un
 fundido cambia solo la ganancia de reproducción y nunca los bytes originales del banco.
 
 Las entradas de fundido son fijas: cada clip de audio tiene un tirador de 8 px en cada extremo, por encima del borde de recorte. Un clic sin arrastrar fija ese lado en exactamente 24 ticks (valor absoluto nuevo, no un incremento; si ya está en 24, volver a hacer clic no hace nada); arrastrar en horizontal cambia el valor de forma continua por píxeles y confirma una vez al soltar. El valor se detiene en el tope (un lado $\leq$ duración del clip; fundido de entrada + salida $\leq$ duración).
@@ -199,7 +199,7 @@ La exportación de stems mide lo que se renderizó y lo que se omitió realmente
 todos los clips de audio de un stem se omitieron, el recibo debería dar el recuento
 de clips omitidos y rebajar el mensaje en lugar de seguir diciendo solo «stems
 completos». Incluso cuando veas «completo», contrastar los recuentos del recibo
-(capítulo 8) es un buen hábito.
+(capítulo~\ref{ch:export-sharing}) es un buen hábito.
 
 \section{El banco de recursos y la gestión de recursos de audio}
 

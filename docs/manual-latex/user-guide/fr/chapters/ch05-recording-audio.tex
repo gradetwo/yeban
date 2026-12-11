@@ -18,7 +18,7 @@ Ce chapitre explique comment faire entrer le son extérieur dans un projet : enr
 
 \subsection{Commencer l'enregistrement}
 
-Yeban n'a pas d'interface d'enregistrement séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur le bouton « Armement (Arm) » dans l'en-tête de la piste cible (le bouton affiche R quand la piste est armée ; R est la touche d'enregistrement, pas un raccourci d'armement). Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. La barre de monitoring d'entrée porte un interrupteur de monitoring : l'armement seul ne change que l'état d'armement et n'active pas le monitoring — il faut aussi activer cet interrupteur (désactivé par défaut) ; le « Niveau d'entrée » n'est qu'un affichage de niveau, pas du monitoring. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce. Il n'y a pas de menu « Enregistrer en WAV en temps réel » : seul « Fichier $\to$ Générer un WAV de tonalité de test... » existe, et il produit un son de test à 440 Hz, pas l'entrée du microphone.
+Yeban n'a pas d'interface d'enregistrement\index{enregistrement audio} séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur le bouton « Armement (Arm) » dans l'en-tête de la piste cible (le bouton affiche R quand la piste est armée ; R est la touche d'enregistrement, pas un raccourci d'armement\index{armement de piste}). Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. La barre de monitoring d'entrée porte un interrupteur de monitoring : l'armement seul ne change que l'état d'armement et n'active pas le monitoring — il faut aussi activer cet interrupteur (désactivé par défaut) ; le « Niveau d'entrée » n'est qu'un affichage de niveau, pas du monitoring. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce. Il n'y a pas de menu « Enregistrer en WAV en temps réel » : seul « Fichier $\to$ Générer un WAV de tonalité de test... » existe, et il produit un son de test à 440 Hz, pas l'entrée du microphone\index{entrée audio}.
 
 \screenshot{ch05-record-panel}{La boîte de dialogue « Paramètres $\to$ Audio » avec sélection du périphérique d'entrée et vu-mètre d'entrée en direct (pas d'interrupteur Arm ; Arm est dans l'en-tête de piste)}
 
@@ -75,7 +75,7 @@ Vous pouvez armer plusieurs pistes audio à la fois : cliquez sur le bouton « A
 
 Un enregistrement ne produit qu'une seule prise : il n'y a qu'un seul flux d'entrée provenant d'un seul périphérique d'entrée, et la même prise atterrit sur toutes les pistes armées — les pistes ne reçoivent pas des entrées indépendantes, mais le même audio. Les clips des pistes partagent un même identifiant de ressource et le même tick de départ.
 
-La cible est décidée selon la priorité suivante, la première correspondance gagne : pistes audio armées ; piste audio sélectionnée ; le projet ne compte qu'une seule piste audio ; sinon l'enregistrement est refusé bruyamment et ne tombe jamais silencieusement sur la première piste. Il y a trois cas de refus : le projet n'a aucune piste audio ; il y a plusieurs pistes audio mais aucune armée ni sélectionnée ; une piste armée contient déjà un clip non muet qui chevauche l'intervalle de chute — alors toute la chute est refusée, sans validation partielle. Les règles de punch se combinent avec le multipiste : le remplacement des anciens clips à l'intérieur de l'intervalle de punch s'applique par piste armée.
+La cible est décidée selon la priorité suivante, la première correspondance gagne : pistes audio armées ; piste audio sélectionnée ; le projet ne compte qu'une seule piste audio ; sinon l'enregistrement est refusé bruyamment et ne tombe jamais silencieusement sur la première piste. Il y a trois cas de refus : le projet n'a aucune piste audio ; il y a plusieurs pistes audio mais aucune armée ni sélectionnée ; une piste armée contient déjà un clip non muet qui chevauche l'intervalle de chute — alors toute la chute est refusée, sans validation partielle. Les règles de punch\index{enregistrement punch-in/punch-out} se combinent avec le multipiste : le remplacement des anciens clips à l'intérieur de l'intervalle de punch s'applique par piste armée.
 
 \subsection{Enregistrement punch-in / punch-out}
 
@@ -83,7 +83,7 @@ La barre de transport porte trois boutons de punch : \texttt{IN}, \texttt{OUT} e
 Effacer (×). \texttt{IN} place le point d'entrée (punch-in) sur la tête de lecture,
 \texttt{OUT} y place le point de sortie (punch-out) ; Effacer retire les deux points
 d'un coup (il n'apparaît que lorsqu'un point est posé). Les points font partie de la
-configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : c'est un état de l'interface, perdu à la fermeture du projet, et elle n'est pas enregistrée avec lui ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre 3, section « Boucle du clip ».
+configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : c'est un état de l'interface, perdu à la fermeture du projet, et elle n'est pas enregistrée avec lui ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre~\ref{ch:tracks-clips}, section « Boucle du clip ».
 
 Règles d'intervalle : un intervalle de punch n'existe que si IN et OUT sont tous les
 deux posés et si OUT est après IN. IN seul ne définit pas d'intervalle de remplacement
@@ -105,7 +105,7 @@ bande de punch.
 
 \subsection{Métronome, décompte et enregistrement}
 
-Les clics du décompte sont ceux du métronome : même son, même volume, réglé par le volume du
+Les clics du décompte\index{décompte (count-in)} sont ceux du métronome : même son, même volume, réglé par le volume du
 métronome de la barre de transport ($-$ , pourcentage, $+$ , pas de 5, plage 0--100, défaut 100 ;
 en barre étroite, il passe dans le menu « \ldots »). Le décompte ne compte des mesures que
 \textbf{avant} l'enregistrement ; la lecture normale ne compte jamais, car il sert de pré-roulis à la prise.
@@ -208,7 +208,7 @@ Les fondus ne modifient que l'enveloppe de gain, jamais les octets d'origine dan
 
 \subsection{Ne vous laissez pas tromper par le message « terminé »}
 
-Lors de l'exportation des stems, ce qui est mesuré, c'est le rendu réel et les éléments ignorés ; si tous les clips audio d'un stem ont été ignorés, le reçu doit donner honnêtement le nombre de clips ignorés et dégrader le message, au lieu de dire simplement « stems terminés ». Même quand vous voyez « terminé », vérifiez les comptes dans le reçu (chapitre 8).
+Lors de l'exportation des stems, ce qui est mesuré, c'est le rendu réel et les éléments ignorés ; si tous les clips audio d'un stem ont été ignorés, le reçu doit donner honnêtement le nombre de clips ignorés et dégrader le message, au lieu de dire simplement « stems terminés ». Même quand vous voyez « terminé », vérifiez les comptes dans le reçu (chapitre~\ref{ch:export-sharing}).
 
 \section{Pool d'actifs et gestion des actifs audio}
 

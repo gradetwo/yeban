@@ -7,7 +7,7 @@ Physical modeling is not "sample a real instrument and play it back"; it uses a 
 
 \section{The basic idea of modal synthesis}
 
-A strike provides broadband excitation: a short impulse, a noise burst, or a mixture. The object itself is a set of resonators, each mode with its own frequency, damping, and shape. Excitation enters all modes at once, and the output is a weighted sum by pickup position. Changing the excitation point changes which modes are excited; changing the pickup point changes which modes are heard. That is the physical meaning of "strike here, listen there".
+A strike provides broadband excitation\index{exciter}: a short impulse, a noise burst, or a mixture. The object itself is a set of resonators, each mode with its own frequency, damping, and shape. Excitation enters all modes at once, and the output is a weighted sum by pickup position. Changing the excitation point changes which modes are excited; changing the pickup point changes which modes are heard. That is the physical meaning of "strike here, listen there".
 
 Yeban's \texttt{ModalVoice} derives the fundamental from MIDI pitch as $f_0 = 440\cdot2^{(note-69)/12}$ and excitation strength from velocity; mapping happens at note-on, and the per-sample path only reads coefficients already computed. It has no lookahead, no sample playback, and no dependency on an external sample library.
 
@@ -87,7 +87,7 @@ The partial ceiling is 64 per resonator. Configuration fills from low index upwa
 
 \section{Current state: DSP core only}
 
-The current \texttt{yeban-dsp} crate implements \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, two-resonator coupling, and the 64-partial-per-resonator ceiling, but this modal synthesizer is not yet wired into track instrument slots or GUI/MCP controls (by contrast, the related \texttt{CombFilter} resonator is wired into both real-time and offline insert chains via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). For the modal instrument itself, that means:
+The current \texttt{yeban-dsp} crate implements \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, two-resonator coupling, and the 64-partial-per-resonator ceiling, but this modal synthesizer\index{modal synthesis} is not yet wired into track instrument slots or GUI/MCP controls (by contrast, the related \texttt{CombFilter} resonator is wired into both real-time and offline insert chains via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). For the modal instrument itself, that means:
 
 \begin{itemize}
   \item there is no "physical-modeling instrument" device or source type that can be placed on a track;
@@ -105,6 +105,15 @@ This chapter therefore cannot be an operation guide. The instrument entry in the
 Physical modeling's value is "continuous parameter variation" and "material differences under the same excitation": string stiffness, beam mix, membrane aspect, plate pickup position can all produce intermediate states that a sample library cannot enumerate. It suits mechanical sustained tones, realistic plucked/struck sounds, and designs that need "the same object with a different material".
 
 But physical modeling is not "no recording needed, so everything is solved": wrong mode count, damping, or excitation position can sound like metallic noise or produce no tail; it also cannot replace the real recorded detail of a sample library. Yeban does not have this instrument chain yet, so users should still use the synth or SFZ to make sound. The parameters and formulas here are design reference for a later wiring, not controls that exist now.
+
+\section{Hands-On Exercise}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Listen closely to two real acoustic recordings (such as a plucked acoustic guitar and a struck marimba or glockenspiel), paying attention to the time ratio between the attack transient (exciter) and the decaying tail (resonator\index{resonator}), and map what you hear to the four modal models in this chapter.
+  \item Respecting the current boundary described above, build a short-attack, clean-decay stand-in voice in Yeban using the built-in synthesizer (such as Glass Pluck or FM Bell) or an SFZ sampler, and note how its dynamic response differs from physical modeling.
+\end{enumerate}
+\end{exercise}
 
 \section{Help-topic mapping}
 

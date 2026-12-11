@@ -13,7 +13,7 @@ no un instrumento que pueda colocarse en una pista. Este capítulo, por tanto, e
 
 \section{La idea básica de la síntesis modal}
 
-Un golpe aporta excitación de banda ancha: un impulso corto, una ráfaga de ruido o
+Un golpe aporta excitación\index{excitación (exciter)} de banda ancha: un impulso corto, una ráfaga de ruido o
 una mezcla. El objeto en sí es un conjunto de resonadores, cada modo con su propia
 frecuencia, amortiguación y forma. La excitación entra en todos los modos a la vez,
 y la salida es una suma ponderada según la posición de pastilla. Cambiar el punto
@@ -135,9 +135,9 @@ es un límite de compensación para caídas largas, no ``solo 32 parciales''.
 El crate \texttt{yeban-dsp} actual implementa
 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
 \texttt{ModalParams}, \texttt{ModalVoice}, el acoplamiento de dos resonadores y el
-techo de 64 parciales por resonador, pero este sintetizador modal todavía no está
+techo de 64 parciales por resonador, pero este sintetizador modal\index{síntesis modal (modal synthesis)} todavía no está
 conectado a las ranuras de instrumento de pista ni a los controles GUI/MCP (en cambio,
-el resonador relacionado \texttt{CombFilter} sí está conectado en las cadenas de
+el resonador relacionado \texttt{CombFilter}\index{filtro peine (comb filter)} sí está conectado en las cadenas de
 inserción en tiempo real y sin conexión mediante \texttt{comb\_freq\_hz} /
 \texttt{comb\_feedback} / \texttt{comb\_mix}). Para el instrumento modal en sí, eso
 significa:
@@ -176,6 +176,15 @@ real grabado de una biblioteca de muestras. Yeban aún no tiene esta cadena de
 instrumentos, así que los usuarios deben seguir usando el sinte o SFZ para hacer
 sonido. Los parámetros y las fórmulas de aquí son referencia de diseño para una
 conexión posterior, no controles que existan ahora.
+
+\section{Ejercicio práctico}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Escucha dos grabaciones acústicas reales (por ejemplo, una guitarra acústica pulsada y una marimba o glockenspiel) fijándote en la proporción entre el transitorio inicial (excitación) y la caída de la cola (resonador\index{resonador (resonator)}), y anota a qué parámetros de los cuatro modelos modales corresponden.
+  \item Teniendo presente que el instrumento modal aún no está conectado al rack de pista, construye en tu proyecto un sustituto de «excitación corta + cola limpia» usando el sintetizador integrado (Glass Pluck o FM Bell) o un banco SFZ y compara su respuesta dinámica con la del modelado físico.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapa de temas de ayuda}
 

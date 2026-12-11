@@ -12,10 +12,10 @@ elaboración más allá del redondeo.
 \section{Cadena de señal}
 
 El sinte integrado usa un banco de voces de tamaño fijo por pista, con un máximo de
-16 voces sonando. Cada voz tiene dos ramas de oscilador, un filtro paso bajo en
-escalera de cuatro polos y una envolvente de amplitud. Ambas ramas se alimentan de
+16 voces sonando. Cada voz tiene dos ramas de oscilador, un filtro paso bajo\index{filtro paso bajo (low-pass filter)} en
+escalera de cuatro polos y una envolvente de amplitud\index{envolvente (envelope / ADSR)}. Ambas ramas se alimentan de
 las mismas cinco tablas de ondas: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
-\texttt{metallic} y \texttt{glass}. Cada rama tiene su propio nivel y desafinación;
+\texttt{metallic} y \texttt{glass}. Cada rama tiene su propio nivel y desafinación\index{desafinación (detune)};
 las ramas se mezclan antes del paso bajo y la envolvente.
 
 \begin{center}
@@ -41,7 +41,7 @@ las ramas se mezclan antes del paso bajo y la envolvente.
 \end{center}
 
 El filtro es un paso bajo en escalera de cuatro polos. El dispositivo limita la
-frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia
+frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia\index{resonancia (resonance)}
 y el drive son valores de mando de 0 a 1. Con drive 0, la etapa de distorsión se
 omite con exactitud bit a bit; con 1 es +36 dB de preganancia, repartida de forma
 uniforme en dB en los valores intermedios. La salida está autocompensada, así que
@@ -87,7 +87,7 @@ Parámetro & Significado & Rango válido & Predeterminado cuando falta \\
 
 \screenshot{synth-device-params}{Los nueve parámetros del sinte y la lectura de la tarjeta de dispositivo}
 
-La asignación de índices de tabla de ondas es fija: 0 = \texttt{hollow}, 1 =
+La asignación de índices de tabla de ondas\index{síntesis por tabla de ondas (wavetable)} es fija: 0 = \texttt{hollow}, 1 =
 \texttt{organ}, 2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. Los
 valores no finitos o negativos se tratan como 0; los enteros mayores que 4 los limita
 el dispositivo a la última tabla, no los convierte en silencio. Cuando el nivel de
@@ -149,7 +149,7 @@ corta; Sub Bass baja la frecuencia de corte a 420 Hz y conserva solo el extremo 
 \subsection{Tres sintes históricos: tres caracteres de la síntesis sustractiva}
 
 Una tabla de parámetros te dice qué hay ahora; no te dice por qué tocarlo así. Tres
-instrumentos de la historia de la síntesis sustractiva se corresponden con los tres
+instrumentos de la historia de la síntesis sustractiva\index{síntesis sustractiva (subtractive synthesis)} se corresponden con los tres
 movimientos de este capítulo: el Minimoog convierte ``menos'' en peso, el Juno convierte
 ``fino'' en ancho y el TB-303 convierte ``una línea'' en groove.
 
@@ -195,7 +195,7 @@ Un sintetizador no es solo «girar mandos». La ruta de síntesis determina qué
 \textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia de la industria y fundamento} & \textbf{Entrada en Yeban} \\
 \midrule
 Síntesis sustractiva & Estructura intuitiva: oscilador, filtro y envolvente; fácil de ajustar y de enseñar. & El filtro limita el contorno del timbre; los armónicos complejos exigen apilar capas. & Frecuente en los sintes clásicos y en los timbres pop y electrónicos; su fundamento es la síntesis sustractiva como ruta básica del sintetizador. & El sintetizador integrado de Yeban sigue esta ruta; los seis presets de fábrica comparten un mismo motor. \\
-Síntesis FM & Pocos operadores bastan para producir bandas laterales metálicas, de campana y complejas; muy eficiente. & Las relaciones entre parámetros no son intuitivas; cambiar una relación cambia el carácter y es difícil afinar hasta el timbre objetivo. & Frecuente en pianos eléctricos, campanas y timbres digitales; su fundamento es el lugar habitual de la FM en la historia de la síntesis digital. & Yeban no tiene un motor FM integrado; úsala como conocimiento de selección y sustitúyela por muestras u otra fuente. \\
+Síntesis FM\index{síntesis FM (FM synthesis)} & Pocos operadores bastan para producir bandas laterales metálicas, de campana y complejas; muy eficiente. & Las relaciones entre parámetros no son intuitivas; cambiar una relación cambia el carácter y es difícil afinar hasta el timbre objetivo. & Frecuente en pianos eléctricos, campanas y timbres digitales; su fundamento es el lugar habitual de la FM en la historia de la síntesis digital. & Yeban no tiene un motor FM integrado; úsala como conocimiento de selección y sustitúyela por muestras u otra fuente. \\
 Tabla de ondas & Recorre distintas formas de onda a lo largo del tiempo para crear texturas digitales que evolucionan. & Depende de las tablas de ondas disponibles; un mal diseño se convierte en un efecto de barrido. & Frecuente en la electrónica moderna y en el audio de videojuegos; su fundamento es el papel de la tabla de ondas en el timbre digital dinámico. & El sinte integrado es en sí un multioscilador wavetable con cinco tablas fijas (\texttt{hollow}, \texttt{organ}, \texttt{vocal}, \texttt{metallic}, \texttt{glass}); lo que no tiene motor es el recorrido entre tablas a lo largo del tiempo, así que usa muestras o un plugin externo cuando lo necesites. \\
 \bottomrule
 \end{tabular}
@@ -204,6 +204,15 @@ Tabla de ondas & Recorre distintas formas de onda a lo largo del tiempo para cre
 \end{table}
 
 \noindent\textbf{Conclusión:} Yeban se centra hoy en la ruta sustractiva; la FM y el barrido de tabla de ondas son conocimiento de selección, no motores integrados.
+
+\section{Ejercicio práctico}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Carga el sintetizador integrado en una pista MIDI con \texttt{osc2\_level} a 0 y audiciona los cinco índices de \texttt{osc1\_wave} (0 a 4) en los registros C3 y C5 para comparar su contenido armónico.
+  \item Sube la segunda rama (\texttt{osc2\_level = 0.7}) y prueba \texttt{osc2\_detune\_cents} en 0, +8 y +18 cents para percibir los batimientos de fase y el grosor; ajusta después \texttt{cutoff\_hz} y \texttt{resonance} hasta encontrar un equilibrio claro sin aspereza ni opacidad.
+\end{enumerate}
+\end{exercise}
 
 \section{Mapa de temas de ayuda de este capítulo}
 

@@ -17,6 +17,36 @@ audio engine with a native Slint GUI and a complete MCP tool surface. A human at
 desktop and an AI agent can work on the same project side by side. This chapter takes
 you from installation to your first export, using only features that actually exist.
 
+\section{Five-Volume Reading Map and Cross-Volume Quick Reference}
+\label{sec:five-volume-roadmap}
+
+Yeban's documentation spans five volumes, and you do not need to read them cover to cover. Pick the reading track that matches where you are right now:
+
+\begin{itemize}
+  \item \textbf{Beginner Track}: Start with Chapters~\ref{ch:quickstart}--\ref{ch:piano-roll} of this guide to get through installation, tracks, arrangement, and your first export; whenever melody or chord concepts feel unclear, flip to the matching chapter in \emph{Music Theory for Yeban}.
+  \item \textbf{Arrangement and Production Track}: Once the basic controls feel natural, follow the role cards, three-pass workflow, and section energy curves in \emph{Arrangement and Orchestration} to build a full song form, and consult \emph{Instruments and Synthesizers} to pick or shape suitable voices.
+  \item \textbf{Mixing and Sound-Design Track}: When the arrangement skeleton is in place, jump straight into \emph{Mixing} to set up gain structure, EQ, dynamics, space, and bus chains, then return to Chapter~\ref{ch:export-sharing} of this guide for full-mix or stem delivery.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.24\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Common Bottleneck & Recommended Volume & Where to Start \\
+\midrule
+Freshly installed; unsure where to click or find a control & \emph{Yeban User Guide} & Interface Overview in this chapter, Chapter~\ref{ch:shortcuts} (Shortcuts), and Chapter~\ref{ch:troubleshooting} (Troubleshooting) \\
+Flat melody, awkward chord changes, or unfamiliar meter & \emph{Music Theory for Yeban} & Chapters 4--7 (scales, chords, progressions, melody) and Chapter 13 (Supplement self-check) \\
+Verse and chorus feel too similar; arrangement sounds flat & \emph{Arrangement and Orchestration} & Chapters 1--5 (role cards and core layers) and Chapter 10 (full walkthrough) \\
+Unsure how to dial a synth, SFZ load fails, or plugin not scanned & \emph{Instruments and Synthesizers} & Chapters 2--4 (synth and sampling), Chapter 6 (drum machine), and Chapter 7 (plugin instruments) \\
+Muddy low end, buried vocals, or quiet mix & \emph{Mixing} & Chapters 2--5 (gain, EQ, compression, space) and Chapter 9 (buses and mastering) \\
+Export error, sample-rate mismatch, or missing stem numbers & \emph{Yeban User Guide} & Chapter~\ref{ch:export-sharing} (Export and Sharing) and Chapter~\ref{ch:troubleshooting} (Troubleshooting) \\
+\bottomrule
+\end{tabular}
+\caption{Cross-volume quick reference for common production bottlenecks}
+\label{tab:five-volume-quickref}
+\end{table}
+
 \section{Installation and First Launch}
 
 \subsection{Choose an installation method}
@@ -64,10 +94,10 @@ machine without a display. On a memory-tight machine, build with
 \subsection{First launch and the Guided Tour}
 
 If you launch without specifying a project, the startup project chooser opens first.
-The Guided Tour opens automatically only when that chooser is not open and persisted state says it should;
+The Guided Tour\index{guided tour} opens automatically only when that chooser is not open and persisted state says it should;
 it will not reopen once dismissed with ``don't show again'' or completed, and
 launching with \texttt{--open} skips it. The tour walks through the welcome page,
-transport bar, arrangement area, piano roll and mixer console, and ends with the
+transport bar\index{transport bar}, arrangement area\index{arrangement area}, piano roll and mixer console, and ends with the
 inspector and sound library plus a closing card. Only the piano-roll and mixer-console
 steps switch the bottom tab; the inspector step makes sure the left column is visible;
 the other steps just move the card to the area they describe. To see it again, use Help
@@ -83,7 +113,7 @@ The menu bar has nine groups: File, Edit, Track, Transport, Mix, View, Diagnosti
 Settings and Help. The transport bar sits at the top of the window content (on macOS and
 Windows the menu bar lives in the system menu bar and takes no space inside the window) and
 has play/pause (Space), stop, return to
-\texttt{001.01.000}, cycle toggle (C) and metronome, plus the tempo (BPM) display with
+\texttt{001.01.000}, cycle toggle (C) and metronome\index{metronome}, plus the tempo (BPM) display with
 click-to-edit (click the readout, type a value, press Enter to commit). The LCD timecode
 is BBB.BB.TTT: bar (3 digits), beat (2 digits), tick within the beat (3 digits), each
 zero-padded; bar and beat start at 1, the tick at 0.
@@ -95,7 +125,7 @@ On its right is the workspace switcher: Default Workspace, Live Performance Mode
 (Clip Flow), Linear Arrangement Mode (Timeline Flow) and Mix \& Master Mode (Console
 Flow). The workspace switcher has no number-key binding; bare number keys 1--5 switch piano-roll tools (1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser).
 
-Immediately to the right of the tempo is the \textbf{time signature} readout (project default \texttt{4/4}): click it to edit, type ``numerator/denominator'' (for example \texttt{3/4}) and press Enter to commit, or Esc to cancel; the numerator must be 1--32 and the denominator one of 1, 2, 4, 8, 16, 32. Committing reflows the bar lines to the new signature, while existing clips keep their absolute ticks and are never moved; input outside those ranges is not committed.
+Immediately to the right of the tempo is the \textbf{time signature}\index{time signature} readout (project default \texttt{4/4}): click it to edit, type ``numerator/denominator'' (for example \texttt{3/4}) and press Enter to commit, or Esc to cancel; the numerator must be 1--32 and the denominator one of 1, 2, 4, 8, 16, 32. Committing reflows the bar lines to the new signature, while existing clips keep their absolute ticks and are never moved; input outside those ranges is not committed.
 
 \screenshot{ch01-main-window}{The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console}
 
@@ -111,8 +141,8 @@ Sections can currently be created, renamed and deleted only through MCP proposal
 
 \subsection{Left: inspector and sound library}
 
-The upper-left pane is the channel inspector, showing the selected track's channel
-strip and device parameters; I toggles it. The lower-left pane is the sound library,
+The upper-left pane is the channel inspector\index{inspector}, showing the selected track's channel
+strip and device parameters; I toggles it. The lower-left pane is the sound library\index{sound library},
 where you browse presets and SFZ libraries. The first button in the track-header tool
 row is the Track Menu for new-track and arrangement-view commands; this track's own
 operations (rename, delete, record-arm, insert effects) are in the track-header context menu.
@@ -197,7 +227,7 @@ Full-mix WAV export lives in the File menu. Stem export renders every track that
 
 \screenshot{ch01-export-dialog}{The export dialog and the resulting receipt/toast message}
 
-A clip can also be \textbf{muted on its own}: select it and press \texttt{Cmd/Ctrl+M} to silence just that clip without touching the track. See \emph{Clip Mute} in Chapter 3.
+A clip can also be \textbf{muted on its own}: select it and press \texttt{Cmd/Ctrl+M} to silence just that clip without touching the track. See \emph{Clip Mute} in Chapter~\ref{ch:tracks-clips}.
 
 \section{Help Topic Mapping}
 

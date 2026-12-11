@@ -3,7 +3,7 @@
 
 \classquote{治大国若烹小鲜。}{《老子·第六十章》 / Laozi, Chapter 60}{mastering is a light touch on the master bus; too much stirring breaks the mix.}[Ruling a large state is like cooking a small fish.]
 
-A bus is where several tracks meet and get processed together; mastering is the final bus pass and delivery check before the song leaves the building. Yeban has no separate mastering suite. It has three real entry points: auxiliary return tracks (\texttt{AuxReturn}), the master bus (\texttt{Master}) with its fader and insert chain, and the export dialog with its bus limiter, format settings and post-export measurement line. Loudness targets, true-peak ceilings and loudness normalization exist only on the CLI/MCP path; the GUI has no fields for them, and this chapter does not pretend otherwise.
+A bus\index{bus processing} is where several tracks meet and get processed together; mastering is the final bus pass and delivery check before the song leaves the building. Yeban has no separate mastering suite. It has three real entry points: auxiliary return tracks (\texttt{AuxReturn}), the master bus (\texttt{Master}) with its fader and insert chain, and the export dialog with its bus limiter, format settings and post-export measurement line. Loudness targets, true-peak\index{true peak (dBTP)} ceilings and loudness normalization exist only on the CLI/MCP path; the GUI has no fields for them, and this chapter does not pretend otherwise.
 
 \section{Signal flow from tracks to file}
 
@@ -117,7 +117,7 @@ Bus processing starts with ``fix the source first, then fix the bus''. A single 
  & Device-chain Limiter & Export-dialog limiter & Loudness normalization \\
 \hline
 Position & inside the master insert chain & after the master fader/\allowbreak automation, before quantization & after rendering, before quantization \\
-Parameters & threshold/\allowbreak ceiling/\allowbreak release/\allowbreak lookahead/\allowbreak true peak & fixed 0.9 threshold, 0.95 ceiling, 33-frame lookahead, true-peak detection off & target LUFS + true-peak ceiling (CLI/MCP) \\
+Parameters & threshold/\allowbreak ceiling/\allowbreak release/\allowbreak lookahead/\allowbreak true peak & fixed 0.9 threshold, 0.95 ceiling, 33-frame lookahead, true-peak detection off & target LUFS\index{LUFS (loudness units)} + true-peak ceiling (CLI/MCP) \\
 Default & exists only when inserted & off & no target, no action \\
 Adjustable & device parameters & on/off only & target and ceiling \\
 Stored in project & yes (device chain) & no (per-export modifier) & no (per-export modifier) \\

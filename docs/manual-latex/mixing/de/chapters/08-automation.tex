@@ -3,7 +3,7 @@
 
 \classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{Übersetzung: Ist es erschöpft, wandelt es sich; hat es sich gewandelt, geht es hindurch; ist es hindurchgegangen, besteht es fort. Anmerkung: Automation verändert Fader und Parameter über die Songzeit; sie ist kein statischer Schalter.}
 
-Statisches Mischen beantwortet „wo soll der Fader für den ganzen Song stehen?“ Automation beantwortet „wo soll er in Takt 5 stehen?“. In Yeban ist Automation kein Schalter in einem Plug-in. Sie ist eine Menge von Kurven, die an jeder Spur hängen: Jeder Punkt speichert einen Tick und einen Wert, und Wiedergabe oder Export werten die Kurve über einen einzigen Einstiegspunkt des Modells aus. Der resultierende Wert ersetzt den statischen Wert des Ziels; er wird nicht addiert. Dieses Kapitel dokumentiert nur die Ziele, Spuren, Lese-/Schreibflags und Bearbeitungseinstiege, die auf dem Live-Stand existieren. Fehlende Teile stehen am Ende.
+Statisches Mischen beantwortet „wo soll der Fader für den ganzen Song stehen?“ Automation\index{Mix-Automation} beantwortet „wo soll er in Takt 5 stehen?“. In Yeban ist Automation kein Schalter in einem Plug-in. Sie ist eine Menge von Kurven, die an jeder Spur hängen: Jeder Punkt speichert einen Tick und einen Wert, und Wiedergabe oder Export werten die Kurve über einen einzigen Einstiegspunkt des Modells aus. Der resultierende Wert ersetzt den statischen Wert des Ziels; er wird nicht addiert. Dieses Kapitel dokumentiert nur die Ziele, Spuren, Lese-/Schreibflags und Bearbeitungseinstiege, die auf dem Live-Stand existieren. Fehlende Teile stehen am Ende.
 
 \section{Die Schichten der Automation}
 
@@ -233,7 +233,7 @@ Tick & Takt & Wert & Absicht \\
 
 \subsection{Pan}
 
-\texttt{TrackPan}-Werte sind absolute Positionen von $-1$ bis $+1$. Sie nutzen das Pan-Gesetz und die Regel „Mitte-Identität“ aus Kapitel 7: Bei $0$ werden beide Kanäle mit 1 multipliziert; sobald der Wert die Mitte verlässt, fällt er auf das gewählte Gesetz. Das Vorgabegesetz von $-3$ dB hat einen Sprung von 3.01 dB zwischen Mitte und dem kleinsten Wert ungleich null. Eine Automation von $0$ nach $0.6$ erzeugt daher diesen Sprung, wenn die Kurve die Mitte verlässt; nutzen Sie sie nicht für eine nahtlose Spreizung aus der Mitte. Um den Sprung zu vermeiden, bleiben Sie im Abschnitt in der Mitte oder starten Sie bei einem Wert ungleich null und überqueren nie $0$.
+\texttt{TrackPan}-Werte sind absolute Positionen von $-1$ bis $+1$. Sie nutzen das Pan-Gesetz und die Regel „Mitte-Identität“ aus Kapitel~\ref{chap:stereo-image}: Bei $0$ werden beide Kanäle mit 1 multipliziert; sobald der Wert die Mitte verlässt, fällt er auf das gewählte Gesetz. Das Vorgabegesetz von $-3$ dB hat einen Sprung von 3.01 dB zwischen Mitte und dem kleinsten Wert ungleich null. Eine Automation von $0$ nach $0.6$ erzeugt daher diesen Sprung, wenn die Kurve die Mitte verlässt; nutzen Sie sie nicht für eine nahtlose Spreizung aus der Mitte. Um den Sprung zu vermeiden, bleiben Sie im Abschnitt in der Mitte oder starten Sie bei einem Wert ungleich null und überqueren nie $0$.
 
 Beispiel: Mitte in der Strophe halten, das Stereomaterial im Refrain auf $\pm0.6$ spreizen, im Outro zur Mitte zurück:
 
@@ -255,7 +255,7 @@ Tick & Takt & Wert & Absicht \\
 \label{tab:automation-pan-recipe}
 \end{table}
 
-Ist die Quelle mono, ändert Pan-Automation nur die Links/Rechts-Verteilung; sie erzeugt keine neue Stereoinformation. Breite gehört weiterhin zur M/S-Stufe des Kanalzugs (Kapitel 7).
+Ist die Quelle mono, ändert Pan-Automation nur die Links/Rechts-Verteilung; sie erzeugt keine neue Stereoinformation. Breite gehört weiterhin zur M/S-Stufe des Kanalzugs (Kapitel~\ref{chap:stereo-image}).
 
 \subsection{Sends}
 

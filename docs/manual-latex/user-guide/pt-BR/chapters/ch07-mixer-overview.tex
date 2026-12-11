@@ -12,16 +12,16 @@
 
 
 
-Este capítulo acompanha um sinal de uma faixa até o master bus: o que um channel strip
+Este capítulo acompanha um sinal de uma faixa até o master\index{bus master} bus: o que um channel strip
 guarda, em que ordem os inserts atuam, como os sends e os buses são conectados e onde
 observar a monitoração do master e o loudness. Os parâmetros individuais de efeitos estão
-fora do escopo; o registro completo está no capítulo 3.
+fora do escopo; o registro completo está no Capítulo~\ref{ch:tracks-clips}.
 
 \section{Channel strips e cadeias de inserts}
 
 \subsection{Abrir o console do Mixer}
 
-Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma tecla direta). Cada faixa tem um channel strip. De cima para baixo ele contém: o nome da faixa com seu marcador de cor (o strip selecionado assume a borda de destaque), a linha de ganho de entrada (trim, somente com o console maximizado), os slots de insert, a pré-visualização da curva de EQ (somente maximizada), os sends auxiliares, mudo M / solo S / gravação R com a leitura de pan (\texttt{PAN C} / \texttt{PAN L50}, arraste na horizontal ou clique duas vezes para centralizar), o fader ao lado do medidor de nível (88 pixels de altura, arraste na vertical, clique duas vezes para 0 dB), a placa centralizada de leitura em dB e a linha do bus de saída (somente maximizada; mostra «→ nome do bus» ou «→ Master Bus»). A cadeia de dispositivos completa é editada no rack de dispositivos inferior (D). Todas as faixas acabam somando no master bus. O fader fica ao lado do medidor, não abaixo dele. O mixer não é um sampler: o caminho do sampler SFZ (campo de texto mais SET / CLR) e a sobreposição de oitava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) não estão no channel strip; ficam no rack de dispositivos e no inspetor. A aba de mixagem — e a aba empilhada — do dock inferior mostram esses strips e leem o mesmo estado de projeto.
+Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma tecla direta). Cada faixa tem um channel strip. De cima para baixo ele contém: o nome da faixa com seu marcador de cor (o strip selecionado assume a borda de destaque), a linha de ganho de entrada (trim, somente com o console maximizado), os slots de insert, a pré-visualização da curva de EQ (somente maximizada), os sends auxiliares, mudo M / solo S / gravação R com a leitura de pan\index{pan (panorama)} (\texttt{PAN C} / \texttt{PAN L50}, arraste na horizontal ou clique duas vezes para centralizar), o fader\index{fader de volume} ao lado do medidor de nível (88 pixels de altura, arraste na vertical, clique duas vezes para 0 dB), a placa centralizada de leitura em dB e a linha do bus de saída (somente maximizada; mostra «→ nome do bus» ou «→ Master Bus»). A cadeia de dispositivos completa é editada no rack de dispositivos inferior (D). Todas as faixas acabam somando no master bus. O fader fica ao lado do medidor, não abaixo dele. O mixer não é um sampler: o caminho do sampler SFZ (campo de texto mais SET / CLR) e a sobreposição de oitava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) não estão no channel strip; ficam no rack de dispositivos e no inspetor. A aba de mixagem — e a aba empilhada — do dock inferior mostram esses strips e leem o mesmo estado de projeto.
 
 O channel strip também tem um ganho de entrada (trim, \texttt{input\_gain\_db}) no início da cadeia: com o console maximizado, aparece na faixa a linha de trim e seu campo de texto é a entrada de leitura e escrita (id de acessibilidade \texttt{track-N-trim}); o campo não tem rótulo visível. É o primeiro estágio, depois do fader e antes da cadeia de inserção, multiplicando o sinal por $10^{dB/20}$ antes dos inserts; a faixa é $-60\ldots{}+24$ dB (padrão 0 dB). Valores fora da faixa são limitados com aviso e texto inválido (vazio / não numérico / \texttt{NaN}) é rejeitado em voz alta sem alterar o projeto. A escrita usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: um único commit, desfazível. Trim e o fader ($-60\ldots{}+6$ dB) são domínios diferentes; \texttt{---} significa que esta faixa não tem estágio de trim, não 0 dB.
 
@@ -31,7 +31,7 @@ atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo 
 os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do
 Mixer, então mudanças em qualquer um dos lugares concordam.
 
-O selo READ / AUTO de uma tira de canal informa se a automação está sendo lida:
+O selo READ / AUTO de uma tira de canal\index{tira de canal (channel strip)} informa se a automação está sendo lida:
 READ significa que alguma lane de automação da faixa tem a leitura ligada (read_enabled), então a posição do fader e a leitura em dB vêm do valor de automação na cabeça de
 reprodução; AUTO significa que existe lane mas a leitura está desligada, e a leitura
 continua sendo o valor estático do projeto; sem selo, a faixa ainda não tem lane. O
@@ -59,10 +59,10 @@ Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px (\mbox{MI
 
 O solo segue uma regra: quando uma faixa está em solo, toda faixa que não está em solo nem
 tem \texttt{solo\_safe} fica em silêncio. \texttt{solo\_safe} é um atributo de faixa
-persistido no arquivo do projeto; o cabeçalho da faixa tem um botão SS (veja o capítulo 3),
+persistido no arquivo do projeto; o cabeçalho da faixa tem um botão SS (veja o Capítulo~\ref{ch:tracks-clips}),
 enquanto o MCP não oferece um setter. \texttt{SetTrackSolo} não o transporta; é preciso usar
 \texttt{SetTrackSoloSafe}. Uma faixa com \texttt{solo\_safe}
-continua audível enquanto outras faixas estão em solo (por exemplo, um retorno de reverb).
+continua audível enquanto outras faixas estão em solo (por exemplo, um retorno\index{faixa de retorno (aux)} de reverb).
 
 A tira mestre também tem botões M e S; um clique é uma alternância de mudo / solo que pode
 ser desfeita. O mudo mestre silencia todo o bus; o solo mestre apenas alterna a marca de
@@ -81,7 +81,7 @@ paramétrico (modelagem de frequência), Reverb espacial (sensação de espaço)
 dinâmico (domar a dinâmica, trazer um som para frente). Os parâmetros de dispositivo podem
 ser automatizados: expanda uma pista de automação na área de arranjo
 (Cmd/Ctrl+Shift+A) e as mudanças de parâmetro ao longo do tempo são registradas
-com o projeto e aplicadas na exportação (Capítulo 6).
+com o projeto e aplicadas na exportação (Capítulo~\ref{ch:automation-modulation}).
 
 Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique move apenas um dispositivo e conta como um passo desfazível, então um único desfazer restaura a ordem anterior. O movimento mira o dispositivo pela identidade, não pela linha que ele ocupa. Se o dispositivo já estiver no início ou no fim, o botão correspondente fica esmaecido e o clique devolve uma recusa (o dispositivo já está nesta extremidade e não pode se mover mais) sem alterar a cadeia. A cadeia do barramento principal usa os mesmos botões e se reordena do mesmo jeito.
 
@@ -244,7 +244,7 @@ Comece pelo equilíbrio aproximado, corrija conflitos de frequência com EQ, env
 \end{enumerate}
 
 \section{Resumo dos parâmetros dos dispositivos}
-A tabela abaixo lista apenas os parâmetros ajustados com mais frequência durante a mixagem; não é o registro completo de dispositivos. O registro completo é a tabela do contrato de parâmetros de efeitos no capítulo 3 (Tabela~\ref{tab:ch03-effect-params}). Os nomes dos parâmetros são os nomes canônicos reconhecidos pelo mecanismo e pelas pistas de automação (insensíveis a maiúsculas e minúsculas); os valores seguem \texttt{crates/yeban-mcp/src/effect\_params.rs}. Os intervalos são faixas de clamp, não de rejeição. Valores fora do intervalo são levados ao extremo pelo mecanismo. A exceção são o fader (\texttt{volume\_db}), o pan (\texttt{pan}) e o ganho de send (\texttt{SendGain}): o caminho de edição recusa valores fora do intervalo, o fader e o ganho de send com \texttt{GainOutOfRange}, o pan com \texttt{PanOutOfRange}.
+A tabela abaixo lista apenas os parâmetros ajustados com mais frequência durante a mixagem; não é o registro completo de dispositivos. O registro completo é a tabela do contrato de parâmetros de efeitos no Capítulo~\ref{ch:tracks-clips} (Tabela~\ref{tab:ch03-effect-params}). Os nomes dos parâmetros são os nomes canônicos reconhecidos pelo mecanismo e pelas pistas de automação (insensíveis a maiúsculas e minúsculas); os valores seguem \texttt{crates/yeban-mcp/src/effect\_params.rs}. Os intervalos são faixas de clamp, não de rejeição. Valores fora do intervalo são levados ao extremo pelo mecanismo. A exceção são o fader (\texttt{volume\_db}), o pan (\texttt{pan}) e o ganho de send (\texttt{SendGain}): o caminho de edição recusa valores fora do intervalo, o fader e o ganho de send com \texttt{GainOutOfRange}, o pan com \texttt{PanOutOfRange}.
 
 \begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
 \caption{Resumo dos parâmetros dos dispositivos do capítulo 7 (segundo \texttt{effect\_params.rs})}
@@ -306,7 +306,7 @@ O host projeta as linhas de \texttt{list\_presets\_json("all", None)}; a interfa
 Este capítulo é apenas uma visão geral: onde encontrar os controles, mais ou menos como um
 sinal flui e como os sends e os buses são conectados. Os parâmetros, faixas e usos típicos de
 cada efeito pertencem ao manual separado de Mixagem e Efeitos, que os documenta com base nos
-nomes reais de parâmetros no código. O registro completo dos parâmetros de efeitos está no capítulo 3. Os dois concordam na abordagem: este capítulo diz
+nomes reais de parâmetros no código. O registro completo dos parâmetros de efeitos está no Capítulo~\ref{ch:tracks-clips}. Os dois concordam na abordagem: este capítulo diz
 ``onde''; aquele volume diz ``como ajustar''.
 
 \section{Mapeamento de tópicos de ajuda}

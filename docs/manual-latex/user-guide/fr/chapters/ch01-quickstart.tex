@@ -18,6 +18,36 @@ d'outils MCP complète. Un humain et une IA peuvent travailler côte à côte su
 même projet. Ce chapitre vous emmène de l'installation à votre première exportation,
 en n'utilisant que des fonctionnalités qui existent réellement.
 
+\section{Guide de lecture des cinq volumes et repère rapide}
+\label{sec:five-volume-roadmap}
+
+La documentation de Yeban se compose de cinq volumes qu'il n'est pas nécessaire de lire d'une traite du début à la fin. Choisissez l'itinéraire le mieux adapté à votre étape actuelle :
+
+\begin{itemize}
+  \item \textbf{Parcours débutant} : lisez d'abord les chapitres~\ref{ch:quickstart}--\ref{ch:piano-roll} de ce volume pour maîtriser l'installation, les pistes, l'arrangement et l'exportation ; dès qu'une notion de mélodie ou d'accord vous bloque, ouvrez le chapitre correspondant du \emph{Manuel de théorie musicale Yeban}.
+  \item \textbf{Parcours arrangement et production} : une fois les gestes de base acquis, appuyez-vous sur les cartes de rôle, la méthode en trois passes et la courbe d'énergie du \emph{Manuel d'arrangement} pour bâtir une structure complète, puis consultez le \emph{Manuel des instruments et synthétiseurs} pour choisir ou façonner vos timbres.
+  \item \textbf{Parcours mixage et perfectionnement sonore} : lorsque l'ossature du projet est en place, passez au \emph{Manuel de mixage} pour établir la structure de gain, l'égalisation, la dynamique, l'espace et la chaîne de bus, puis revenez au chapitre~\ref{ch:export-sharing} de ce volume pour livrer le master ou les stems.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.24\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Blocage fréquent & Volume recommandé & Point d'entrée conseillé \\
+\midrule
+Installation terminée, repères ou commandes introuvables & \emph{Guide de l'utilisateur Yeban} & Aperçu de l'interface dans ce chapitre, chapitre~\ref{ch:shortcuts} (raccourcis) et chapitre~\ref{ch:troubleshooting} (dépannage) \\
+Mélodie monotone, accords mal enchaînés ou chiffrage flou & \emph{Manuel de théorie musicale} & Chapitres 4--7 (gammes, accords, progressions, mélodie) et chapitre 13 (complément et auto-contrôle) \\
+Couplet et refrain trop plats, manque de contraste & \emph{Manuel d'arrangement} & Chapitres 1--5 (cartes de rôle et bases d'arrangement) et chapitre 10 (étude complète pas à pas) \\
+Synthétiseur difficile à régler, SFZ muet ou plugin absent & \emph{Manuel des instruments et synthétiseurs} & Chapitres 2--4 (synthèse et échantillonnage), chapitre 6 (boîte à rythmes) et chapitre 7 (plugins) \\
+Graves brouillons, voix masquée ou mixage trop faible & \emph{Manuel de mixage} & Chapitres 2--5 (gain, EQ, compression, espace) et chapitre 9 (bus et mastering) \\
+Erreur d'export, fréquence incompatible ou stems mal numérotés & \emph{Guide de l'utilisateur Yeban} & Chapitre~\ref{ch:export-sharing} (export et partage) et chapitre~\ref{ch:troubleshooting} (dépannage) \\
+\bottomrule
+\end{tabular}
+\caption{Repère rapide inter-volumes selon les blocages créatifs courants}
+\label{tab:five-volume-quickref}
+\end{table}
+
 \section{Installation et premier lancement}
 
 \subsection{Choisissez une méthode d'installation}
@@ -66,12 +96,12 @@ construisez avec \texttt{cargo build --profile release-small -p yeban-app}.
 
 \subsection{Premier lancement et visite guidée}
 
-Au premier lancement, l'application n'ouvre \emph{pas} automatiquement la visite guidée :
+Au premier lancement, l'application n'ouvre \emph{pas} automatiquement la visite guidée\index{visite guidée (onboarding tour)} :
 si le sélecteur de démarrage est ouvert, la visite est supprimée, et le refermer ne la fait
 pas revenir ; avec \texttt{--open}, elle est ignorée par conception. Pour la voir, ouvrez-la
 manuellement via Aide $\to$ Visite guidée. La visite présente la page d'accueil, la barre de
-transport, la zone d'arrangement, le rouleau de piano et la console de mixage, pour finir par
-l'inspecteur et la bibliothèque de sons. Sur les sept étapes, seules celles du rouleau de
+transport, la zone d'arrangement\index{zone d'arrangement}, le rouleau de piano et la console de mixage, pour finir par
+l'inspecteur\index{inspecteur} et la bibliothèque de sons. Sur les sept étapes, seules celles du rouleau de
 piano et du mixage changent l'onglet de la console inférieure ; l'étape de l'inspecteur ne
 l'ouvre que s'il n'est pas déjà visible ; les autres déplacent seulement la carte.
 
@@ -82,13 +112,13 @@ l'ouvre que s'il n'est pas déjà visible ; les autres déplacent seulement la c
 \subsection{Barre de menus et barre de transport}
 
 La barre de menus comprend neuf groupes : Fichier, Édition, Piste, Transport,
-Mixage, Affichage, Diagnostic, Paramètres, Aide. La barre de transport se trouve
+Mixage, Affichage, Diagnostic, Paramètres, Aide. La barre de transport\index{barre de transport} se trouve
 tout en haut du contenu de la fenêtre (sous macOS/Windows, la barre de menus est
 dans la barre de menus système et n'occupe pas de place dans la fenêtre) :
 lecture / pause (Space), arrêt, retour à \texttt{001.01.000}, bascule de la
 Le code temporel de l'afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
 Lorsque le projet comporte des cartes de tempo ou de chiffrage de mesure, le timecode du transport est produit par le formateur de grille du projet (\texttt{grid.timecode\_at}) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
-lecture en boucle (C), métronome et décompte, ainsi que l'affichage du tempo (BPM),
+lecture en boucle (C), métronome\index{métronome} et décompte, ainsi que l'affichage du tempo (BPM),
 modifiable par clic (cliquer sur l'affichage, saisir une valeur, valider avec
 Entrée). Le tap tempo n'est pas dans la barre de transport : il se trouve dans
 le sélecteur de démarrage. Le nombre de mesures de décompte se règle en cliquant sur le bouton
@@ -215,7 +245,7 @@ Fichier. L'exportation par stems restitue chaque piste capable de produire un si
 \screenshot{ch01-export-dialog}{La boîte de dialogue d'exportation et le reçu / la notification toast qui suit l'exportation}
 
 
-Un clip peut aussi être \textbf{rendu muet seul} : sélectionnez-le et appuyez sur \texttt{Cmd/Ctrl+M} pour ne rendre muet que ce clip sans toucher à la piste. Voir \emph{Muet du clip} au chapitre 3.
+Un clip peut aussi être \textbf{rendu muet seul} : sélectionnez-le et appuyez sur \texttt{Cmd/Ctrl+M} pour ne rendre muet que ce clip sans toucher à la piste. Voir \emph{Muet du clip} au chapitre~\ref{ch:tracks-clips}.
 
 \section{Correspondance des rubriques d'aide}
 

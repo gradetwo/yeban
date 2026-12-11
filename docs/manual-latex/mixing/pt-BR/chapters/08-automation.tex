@@ -3,8 +3,8 @@
 
 \classquote{穷则变，变则通，通则久。}{《周易·系辞下》 / The Book of Changes, "Xi Ci II"}{Tradução: Quando se esgota, muda; tendo mudado, atravessa; tendo atravessado, perdura. Nota: a automação muda faders e parâmetros ao longo do tempo da música; não é uma chave estática.}
 
-A mixagem estática responde ``onde o fader deve ficar na música inteira?''
-A automação responde ``onde ele deve ficar no compasso 5?'' No Yeban, a
+A mixagem estática responde ``onde o fader\index{ride de fader} deve ficar na música inteira?''
+A automação\index{automação de mixagem} responde ``onde ele deve ficar no compasso 5?'' No Yeban, a
 automação não é uma chave dentro de um plug-in. É um conjunto de curvas
 ligado a cada faixa: cada ponto guarda um tick e um valor, e a reprodução
 ou a exportação avalia a curva por um só ponto de entrada do modelo. O
@@ -305,7 +305,7 @@ Tick & Compasso & Valor & Intenção \\
 \subsection{Pan}
 
 Os valores de \texttt{TrackPan} são posições absolutas de $-1$ a $+1$.
-Eles usam a lei de pan e a regra de ``identidade no centro'' do Capítulo 7:
+Eles usam a lei de pan e a regra de ``identidade no centro'' do Capítulo~\ref{chap:stereo-image}:
 em $0$, os dois canais são multiplicados por 1; assim que o valor sai do
 centro, ele cai na lei selecionada. A lei padrão de $-3$ dB tem um degrau
 de 3,01 dB entre o centro e o menor valor diferente de zero. Automatizar
@@ -337,7 +337,7 @@ Tick & Compasso & Valor & Intenção \\
 
 Se a fonte é mono, a automação de pan só muda a distribuição
 esquerda/direita; não cria informação estéreo nova. A largura continua
-pertencendo ao estágio M/S do channel strip (Capítulo 7).
+pertencendo ao estágio M/S do channel strip (Capítulo~\ref{chap:stereo-image}).
 
 \subsection{Sends}
 

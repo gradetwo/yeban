@@ -34,7 +34,7 @@
   \item \textbf{ADM 데이터 디렉터리}: BW64를 선택하면 네 개의 ADM 파일 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna}가 들어 있는 디렉터리를 지정합니다(파일 이름이 블록 이름입니다). WAV를 선택하면 비워 둡니다. 형식은 이 디렉터리가 비어 있는지가 아니라 명시적인 WAV / BW64 선택기로 정해집니다.
 \end{itemize}
 
-출력 파일 확장자는 무손실 압축 및 손실 코덱도 선택합니다. WAV 외에 \texttt{.flac}(16비트 및 24비트 무손실 PCM), \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps), \texttt{.ogg}(Ogg Vorbis, quality 4.0, 모노 및 스테레오 내보내기 모두 지원)를 지원합니다. 대화상자에는 무손실 컨테이너용 WAV / BW64 형식 선택기가 있으며, 좁은 창에서는 전송 바의 오버플로 팝업에서도 오디오 및 스템 내보내기 동작을 바로 열 수 있습니다. 형식과 ADM 데이터 디렉터리가 일치해야 합니다. WAV는 ADM 디렉터리를 비워야 하고 BW64는 채워야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 확장자만 바꿔서는 BW64를 고를 수 없습니다. 찾아보기는 기본적으로 \texttt{.wav}를 생성하므로 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}는 경로 입력란에 직접 입력해야 합니다. TPDF 디더는 16/24비트 정수 PCM(WAV/FLAC)에 적용됩니다. 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV, FLAC, OGG에 적용되며 44.1/48 kHz는 모든 형식에서 동작합니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3}, \texttt{ogg} 여섯 형식을 지원합니다.
+출력 파일 확장자는 무손실 압축 및 손실 코덱도 선택합니다. WAV 외에 \texttt{.flac}(16비트 및 24비트 무손실 PCM), \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps), \texttt{.ogg}(Ogg Vorbis, quality 4.0, 모노 및 스테레오 내보내기 모두 지원)를 지원합니다. 대화상자에는 무손실 컨테이너용 WAV / BW64 형식 선택기가 있으며, 좁은 창에서는 전송 바의 오버플로 팝업에서도 오디오 및 스템 내보내기\index{스템 내보내기 (stems export)} 동작을 바로 열 수 있습니다. 형식과 ADM 데이터 디렉터리가 일치해야 합니다. WAV는 ADM 디렉터리를 비워야 하고 BW64는 채워야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 확장자만 바꿔서는 BW64를 고를 수 없습니다. 찾아보기는 기본적으로 \texttt{.wav}를 생성하므로 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}는 경로 입력란에 직접 입력해야 합니다. TPDF 디더\index{TPDF 디더 (dithering)}는 16/24비트 정수 PCM(WAV/FLAC)에 적용됩니다. 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV, FLAC, OGG에 적용되며 44.1/48 kHz는 모든 형식에서 동작합니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3}, \texttt{ogg} 여섯 형식을 지원합니다.
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 
@@ -80,7 +80,7 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 
 \subsection{내보내기 영수증 읽기}
 
-내보내기 영수증(receipt)은 실측값을 제공한다. 프레임 수, 트루 피크(true peak), 리미터의 작동량, 그리고
+내보내기 영수증(receipt)은 실측값을 제공한다. 프레임 수, 트루 피크\index{트루 피크 상한 (true peak ceiling)}(true peak), 리미터의 작동량, 그리고
 출력 위치가 여기에 포함된다. 이 수치들은 입력 필드를 그대로 복사한 것이 아니라 실제 렌더링에서 측정된 값이다.
 리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.
 참고: 트루 피크와 리미터 수치는 GUI 영수증에만 있으며, CLI의 \texttt{exported-wav:} 행에는 없다.
@@ -94,9 +94,9 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 \texttt{--export-wav}에 이 세 스위치를 주는 것이 곧 내보내기 프리셋입니다(MCP \texttt{render\_master}와 같은 정의).
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}: 라우드니스 정규화 목표, $-70$에서 $0$. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, $0{,}5$ LU를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 주지 않으면 정규화하지 않습니다.
+  \item \texttt{--loudness-target <lufs>}: 라우드니스 정규화\index{라우드니스 정규화 (loudness normalization)} 목표, $-70$에서 $0$. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, $0{,}5$ LU를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 주지 않으면 정규화하지 않습니다.
   \item \texttt{--true-peak-ceiling <dbtp>}: 트루 피크 상한, 반드시 $\le 0$. 상한이 이기면 게인이 줄어듭니다(목표 미달은 예상된 결과이며 그대로 보고합니다). 상한만 주면 상한만 적용하고 라우드니스를 올리지 않습니다.
-  \item \texttt{--mastering-clipper <spec>}: 마스터링 클리퍼 단, 쉼표로 구분한 \texttt{driveDb}(0--24), \texttt{ceilingDb}($-6$--0), \texttt{kneeDb}(0--6), \texttt{mix}(0--1), \texttt{oversample}(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling $-1$, knee 3, mix 1, x4)을 씁니다. \texttt{mix}가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, 보고서의 \texttt{reachableIntegratedLufs}가 이 파라미터의 도달 상한을 알려 줍니다. 이 스위치는 \texttt{--loudness-target}과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다).
+  \item \texttt{--mastering-clipper <spec>}: 마스터링 클리퍼\index{마스터링 클리퍼 (mastering clipper)} 단, 쉼표로 구분한 \texttt{driveDb}(0--24), \texttt{ceilingDb}($-6$--0), \texttt{kneeDb}(0--6), \texttt{mix}(0--1), \texttt{oversample}(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling $-1$, knee 3, mix 1, x4)을 씁니다. \texttt{mix}가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, 보고서의 \texttt{reachableIntegratedLufs}가 이 파라미터의 도달 상한을 알려 줍니다. 이 스위치는 \texttt{--loudness-target}과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다).
 \end{itemize}
 
 \subsection{일괄 내보내기: 한 번의 호출로 여러 출력}
@@ -223,7 +223,9 @@ GUI에서 기본 스템 폴더에 스템 대상 파일이 이미 존재하는 �
 어떤 스템 안의 오디오 클립이 모두 건너뛰어졌다면, 메시지는 단순히 ``스템 완료''라고만 표시하는 대신 경고로
 격하되어야 한다. ``완료''가 표시되더라도 영수증의 클립 수를 교차 확인하는 습관을 들이는 것이 좋다. 영수증의 각 \texttt{stem:} 줄에는 \texttt{path=}, \texttt{fileName=}, \texttt{bytes=}도 들어 있어 manifest를 열지 않고도 디스크에 기록된 파일을 바로 확인할 수 있다. manifest에는 각 스템의 \texttt{sha256}과 전체 \texttt{bytesTotal}이 추가로 들어 있어 두 증거가 서로 보완한다.
 
-GUI 상주 영수증은 \textbf{한 줄}의 구조화 줄 \texttt{module:action=export-stems:outcome=ok:...}이며 \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule}(필요 시 \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; 경고가 있으면 \texttt{durability\_warnings}와 \texttt{durability\_warning}, \texttt{strip\_warnings}와 \texttt{strip\_warning}도 포함)을 담는다. 지속성 경고는 세 곳에 나타난다. 텍스트 영수증의 \texttt{committed=true durability=warning} 줄, GUI 영수증의 \texttt{durability\_warnings}와 \texttt{durability\_warning} 필드, manifest와 MCP의 \texttt{durabilityWarnings} 키이다. 경고가 없으면 트랙을 개별로 나열하지 않는다. \texttt{skippedTracks} 트랙별 지정은 MCP/CLI 영수증에만 있고 GUI는 수만 보고한다. \texttt{stripWarning}이 있으면 구조화된 영수증에 기계 판독 가능한 \texttt{reason} 필드도 포함되며, GUI 영수증의 \texttt{strip\_warning}이 첫 번째 경고 트랙의 트랙 이름과 \texttt{trackId}를 지목한다. 다중 트랙 스템 내보내기는 병렬로 실행되어(CLI에서 \texttt{--render-threads}로 동시성 설정 가능) 대규모 프로젝트의 내보내기 속도를 높인다.
+\begin{tipbox}
+\textbf{심화 및 자동화 참고(구조화 영수증 필드 및 병렬 렌더링)}: GUI 상주 영수증은 \textbf{한 줄}의 구조화 줄 \texttt{module:action=export-stems:outcome=ok:...}이며 \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule}(필요 시 \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; 경고가 있으면 \texttt{durability\_warnings}와 \texttt{durability\_warning}, \texttt{strip\_warnings}와 \texttt{strip\_warning}도 포함)을 담는다. 지속성 경고는 세 곳에 나타난다. 텍스트 영수증의 \texttt{committed=true durability=warning} 줄, GUI 영수증의 \texttt{durability\_warnings}와 \texttt{durability\_warning} 필드, manifest와 MCP의 \texttt{durabilityWarnings} 키이다. 경고가 없으면 트랙을 개별로 나열하지 않는다. \texttt{skippedTracks} 트랙별 지정은 MCP/CLI 영수증에만 있고 GUI는 수만 보고한다. \texttt{stripWarning}이 있으면 구조화된 영수증에 기계 판독 가능한 \texttt{reason} 필드도 포함되며, GUI 영수증의 \texttt{strip\_warning}이 첫 번째 경고 트랙의 트랙 이름과 \texttt{trackId}를 지목한다. 다중 트랙 스템 내보내기는 병렬로 실행되어(CLI에서 \texttt{--render-threads}로 동시성 설정 가능) 대규모 프로젝트의 내보내기 속도를 높인다.
+\end{tipbox}
 
 \begin{figure}[htbp]
 \centering
@@ -256,15 +258,19 @@ CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --
 
 \subsection{MIDI: 표준 SMF 가져오기 및 내보내기}
 
-「파일 $\to$ MIDI 파일 내보내기...」는 현재 프로젝트를 표준 MIDI 파일(SMF 1)로 씁니다. 컨덕터 트랙은 tick 0에 템포와 박자 기준을 쓰고, 프로젝트의 \texttt{tempo\_map}과 \texttt{time\_signature\_map}의 tick $>$ 0 변경점도 씁니다. 실제로 내보낼 수 있는 MIDI 콘텐츠(음표 또는 CC)가 있는 가청 트랙마다 하나의 MTrk이 주어지며, 비가청 트랙은 통째로 제외되지만 채널 슬롯은 유지됩니다. 명시된 음표 채널은 음표마다 보존되며, 채널이 지정되지 않은 음표만 트랙 슬롯으로 폴백하고, 드럼 트랙은 채널 9로 강제됩니다. PPQ는 프로젝트와 일치합니다(960). 음표 이외의 구조가 SMF에 들어간다는 보장은 없습니다. 전체 프로젝트가 필요하면 \texttt{.yeban} 컨테이너를 계속 사용하십시오. 슬라이드는 피치 벤드 곡선에 접어 들어갑니다(표준 E0 캐리어). 트랙의 최대 벤드가 ±2반음을 초과하면 인코더는 해당 채널의 tick 0에 RPN 피치 벤드 감도(CC 101/100/6/38)를 쓰고 모든 벤드를 새 범위로 환산합니다(상한 24반음). 내보내기는 조표(프로젝트의 조), 제목(프로젝트 제목을 컨덕터 트랙 이름으로), 저작권 표시(프로젝트 저자명을 FF 02로)도 씁니다. 빈 문자열은 쓰지 않습니다.
+「파일 $\to$ MIDI 파일 내보내기...」는 현재 프로젝트를 표준 MIDI 파일(SMF\index{표준 MIDI 파일 (SMF)} 1)로 씁니다. 컨덕터 트랙은 tick 0에 템포와 박자 기준을 쓰고, 프로젝트의 \texttt{tempo\_map}과 \texttt{time\_signature\_map}의 tick $>$ 0 변경점도 씁니다. 실제로 내보낼 수 있는 MIDI 콘텐츠(음표 또는 CC)가 있는 가청 트랙마다 하나의 MTrk이 주어지며, 비가청 트랙은 통째로 제외되지만 채널 슬롯은 유지됩니다. 명시된 음표 채널은 음표마다 보존되며, 채널이 지정되지 않은 음표만 트랙 슬롯으로 폴백하고, 드럼 트랙은 채널 9로 강제됩니다. PPQ는 프로젝트와 일치합니다(960). 음표 이외의 구조가 SMF에 들어간다는 보장은 없습니다. 전체 프로젝트가 필요하면 \texttt{.yeban} 컨테이너를 계속 사용하십시오. 슬라이드는 피치 벤드 곡선에 접어 들어갑니다(표준 E0 캐리어). 트랙의 최대 벤드가 ±2반음을 초과하면 인코더는 해당 채널의 tick 0에 RPN 피치 벤드 감도(CC 101/100/6/38)를 쓰고 모든 벤드를 새 범위로 환산합니다(상한 24반음). 내보내기는 조표(프로젝트의 조), 제목(프로젝트 제목을 컨덕터 트랙 이름으로), 저작권 표시(프로젝트 저자명을 FF 02로)도 씁니다. 빈 문자열은 쓰지 않습니다.
 
-이 GUI 진입점은 먼저 저장 위치를 묻습니다. 네이티브 저장 대화상자가 프로젝트 제목을 권장 파일 이름으로 하여 열립니다. 권장 이름은 프로젝트 제목에서 파생됩니다(문자, 숫자, 공백, \texttt{-}, \texttt{\_}는 유지하고, 그 밖의 문자는 \texttt{-}로 바꾸며, 빈 제목은 \texttt{yeban}으로 폴백하고, 64자로 자릅니다). 기본 확장자는 \texttt{.mid}이며, 접미사를 지우면 자동으로 보완됩니다. 취소하면 아무것도 쓰지 않습니다. 모듈 경로는 헤드리스/테스트(NoPicker) 폴백일 뿐입니다. 저장된 프로젝트는 프로젝트 디렉터리에 쓰고, 저장되지 않은 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}에 파일 이름 \texttt{ui-export.mid}로 씁니다. \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}로 재정의할 수 있습니다. 임의의 경로를 지정하려면 CLI \texttt{--export-midi <path>}를 사용하십시오. \texttt{--open}이 없으면 CLI는 데모 프로젝트를 내보냅니다.
+이 GUI 진입점은 먼저 저장 위치를 묻습니다. 네이티브 저장 대화상자가 프로젝트 제목을 권장 파일 이름으로 하여 열립니다. 권장 이름은 프로젝트 제목에서 파생됩니다(문자, 숫자, 공백, \texttt{-}, \texttt{\_}는 유지하고, 그 밖의 문자는 \texttt{-}로 바꾸며, 빈 제목은 \texttt{yeban}으로 폴백하고, 64자로 자릅니다). 기본 확장자는 \texttt{.mid}이며, 접미사를 지우면 자동으로 보완됩니다. 취소하면 아무것도 쓰지 않습니다.
+
+\begin{tipbox}
+\textbf{심화 및 자동화 참고(헤드리스 경로 및 명령줄 내보내기)}: 모듈 경로는 헤드리스/테스트(NoPicker) 폴백일 뿐입니다. 저장된 프로젝트는 프로젝트 디렉터리에 쓰고, 저장되지 않은 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}에 파일 이름 \texttt{ui-export.mid}로 씁니다. \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}로 재정의할 수 있습니다. 임의의 경로를 지정하려면 CLI \texttt{--export-midi <path>}를 사용하십시오. \texttt{--open}이 없으면 CLI는 데모 프로젝트를 내보냅니다.
+\end{tipbox}
 
 「파일 $\to$ MIDI 파일 가져오기...」는 먼저 네이티브 파일 선택기를 엽니다(\texttt{.mid}/\texttt{.midi}). 취소하면 아무 파일도 쓰지 않습니다. 선택한 SMF 파일을 읽습니다. 대상 클립은 선택된 MIDI 클립이며, 없으면 첫 번째 비마스터 트랙의 첫 번째 MIDI 배치입니다(오디오 배치는 건너뜁니다). 대상 트랙에 배치가 하나도 없으면 가져온 내용의 길이에 맞는 빈 MIDI 클립과 배치를 먼저 만듭니다. 비마스터 트랙이 전혀 없는 프로젝트(진짜 빈 프로젝트)만 새 MIDI 트랙, 클립, 연결을 만듭니다. 비마스터 트랙에 모두 배치가 있지만 MIDI 배치가 하나도 없으면 가져오기를 크게 거부하고 조용히 트랙을 만들지 않습니다. \textbf{기본값은 MTrk별 분할}로, 음표가 있는 두 번째 트랙부터 각기 새 트랙·MIDI 클립·배치·마스터 라우팅이 만들어집니다. 유일한 예외는 MTrk이 하나뿐이고 음표가 여러 채널에 걸쳐 있는 파일입니다. 그런 파일은 채널별로 분할합니다. 첫 번째 채널은 대상 트랙에 남고(트랙 이름에 'Channel 1' 접미사가 붙습니다), 나머지 각 채널은 채널 번호가 붙은 새 트랙을 얻습니다('Channel 2'부터). 여러 MTrk이 있는 파일은 MTrk별로 분할하고 채널별로는 분할하지 않으며, 채널 값은 음표마다 보존됩니다. 채널이 하나뿐인 파일은 분할하지 않습니다. GUI와 명령줄은 이 기본값을 쓰며 해제 스위치가 없습니다. MCP 도구 \texttt{yeban\_import\_midi}만 \texttt{splitTracks=false}로 모든 음표를 대상 클립에 합칠 수 있습니다. 템포 정보가 있는 파일을 가져오면 비어 있지 않은 프로젝트에서도 BPM과 \texttt{tempo\_map}이 적용되고 파일에 없는 오래된 템포 점은 삭제됩니다. 박자는 빈 프로젝트에서만 적용됩니다. 가져오기는 실행 취소가 가능하며 손실 요약이 표시됩니다. 가져오기의 모듈 경로는 기본값 \texttt{ui-import.mid}이며 \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}로 재정의할 수 있습니다. 이 경로는 파일 선택기를 사용할 수 없을 때만(헤드리스/테스트) 쓰입니다. 원본 파일을 직접 지정하려면 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}을 사용하십시오.
 
 \subsection{MusicXML 가져오기: 악보에서 음표 가져오기}
 
-MusicXML 가져오기는 악보 파일을 음표로 변환한다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, GUI에서 가져올 때는 현재 선택된 트랙을 사용한다. 가져올 트랙을 지정하지 않으면 가져온 음표는 이미 MIDI 클립이 있는 첫 번째 비 마스터 트랙으로 들어가 기존 MIDI 클립에 합쳐진다. 그런 트랙이 없으면 첫 번째 빈 비 마스터 트랙에 새 “Imported MusicXML” 클립을 만든다. 마스터 트랙만 있으면 새 “MIDI 1” 트랙을 만들고, 비 마스터 트랙에 모두 클립이 있으면 오류를 낸다. MIDI 가져오기와 달리 MusicXML 가져오기는 MTrk나 채널별로 나누지 않는다. 악보에는 MTrk 개념이 없으며, 모든 성부의 음표는 하나의 대상 클립에 합쳐진다.
+MusicXML\index{MusicXML 가져오기} 가져오기는 악보 파일을 음표로 변환한다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, GUI에서 가져올 때는 현재 선택된 트랙을 사용한다. 가져올 트랙을 지정하지 않으면 가져온 음표는 이미 MIDI 클립이 있는 첫 번째 비 마스터 트랙으로 들어가 기존 MIDI 클립에 합쳐진다. 그런 트랙이 없으면 첫 번째 빈 비 마스터 트랙에 새 “Imported MusicXML” 클립을 만든다. 마스터 트랙만 있으면 새 “MIDI 1” 트랙을 만들고, 비 마스터 트랙에 모두 클립이 있으면 오류를 낸다. MIDI 가져오기와 달리 MusicXML 가져오기는 MTrk나 채널별로 나누지 않는다. 악보에는 MTrk 개념이 없으며, 모든 성부의 음표는 하나의 대상 클립에 합쳐진다.
 
 \subsection{실험적인 Logic / ALS 내보내기}
 
@@ -287,7 +293,7 @@ MusicXML 가져오기는 악보 파일을 음표로 변환한다. 명령줄의 \
 \section{프로젝트 패키징과 아카이빙}
 
 \texttt{.yeban} 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에
-담기며, 저장은 원자적으로 이루어진다(제2장 참조). 따라서 “프로젝트를 공유한다”는 것은 이 \texttt{.yeban} 파일 하나만 건네는 것을 뜻한다. 소재는 콘텐츠 해시로 컨테이너에 내장되어 있으므로 다른 환경에서 열어도 무음으로 변하지 않는다. 참조된 에셋이 없으면 저장은 쓰기를 거부하고 누락된 해시를 나열한다.
+담기며, 저장은 원자적으로 이루어진다(제~\ref{ch:projects}~장 참조). 따라서 “프로젝트를 공유한다”는 것은 이 \texttt{.yeban} 파일 하나만 건네는 것을 뜻한다. 소재는 콘텐츠 해시로 컨테이너에 내장되어 있으므로 다른 환경에서 열어도 무음으로 변하지 않는다. 참조된 에셋이 없으면 저장은 쓰기를 거부하고 누락된 해시를 나열한다.
 
 「진단 $\to$ 프로젝트 진단 보고서 패키지 내보내기」(Diagnostics $\to$ Export Project Diagnostic Bundle)는
 작품 오디오가 아니라 문제 해결용 번들을 생성한다. 손상된 프로젝트의 점검을 요청할 때 이를 첨부하면 된다.

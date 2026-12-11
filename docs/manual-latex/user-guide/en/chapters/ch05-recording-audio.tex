@@ -22,7 +22,7 @@ material goes into the project's asset pool and travels with it.
 
 Recording is not done from a separate panel; it takes three steps. First pick the
 input device in Settings $\to$ Audio... and watch the input level (shown live while
-the panel is open) to confirm a signal is coming in. Then arm the target track with
+the panel is open) to confirm a signal is coming in. Then arm\index{record arm} the target track with
 the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
 transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
@@ -89,11 +89,11 @@ The landing target is decided by the following priority, first match wins: armed
 
 \subsection{Punch-in / Punch-out recording}
 
-The transport bar has three punch buttons: \texttt{IN}, \texttt{OUT} and Clear (×).
+The transport bar has three punch\index{punch-in / punch-out recording} buttons: \texttt{IN}, \texttt{OUT} and Clear (×).
 \texttt{IN} records the current playhead as the punch-in point, \texttt{OUT} records it
 as the punch-out point; Clear removes both markers at once (it only appears once a
 marker is set). The markers are part of the project's transport configuration and are
-saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter 3, the “Clip Loop” section.
+saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter~\ref{ch:tracks-clips}, the “Clip Loop” section.
 
 Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
@@ -194,7 +194,7 @@ the head up from silence; a fade-out lets the tail die away; an automatic crossf
 A fade is not a gain-envelope curve you can freely draw: each audio clip has exactly two
 windows, fade-in and fade-out, whose lengths come from the fade-in/fade-out durations in
 ticks; the curve is fixed to equal power, and the interface offers no control to reshape
-it. When the windows of two adjacent clips overlap, the renderer completes the crossfade
+it. When the windows of two adjacent clips overlap, the renderer completes the crossfade\index{crossfade}
 on the same equal-power curve. A fade changes only playback gain and never touches the
 original bytes in the asset pool.
 
@@ -217,11 +217,11 @@ Fades change only the gain envelope, never the original bytes in the asset pool.
 Stem export measures what was actually rendered and skipped. If every audio clip in a
 stem was skipped, the receipt should give the clip-skip count and downgrade the
 message rather than still saying merely ``stems complete''. Even when you see
-``complete'', cross-check the counts in the receipt (Chapter 8).
+``complete'', cross-check the counts in the receipt (Chapter~\ref{ch:export-sharing}).
 
 \section{The Asset Pool and Audio Asset Management}
 
-Bytes from recording and importing go into the project's asset pool, addressed by
+Bytes from recording and importing go into the project's asset pool\index{media pool}, addressed by
 content hash. The direct benefit is a self-contained project: copy the \texttt{.yeban}
 file and the sounds it uses travel with the container, so opening it on another
 machine does not turn it silent.

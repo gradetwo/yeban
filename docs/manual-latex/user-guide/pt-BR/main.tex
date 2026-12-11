@@ -7,6 +7,7 @@
 \makeatother
 \setmainlanguage[variant=brazilian]{portuguese}
 \usepackage{yeban-manual}
+\makeindex
 \setlength{\emergencystretch}{5em}
 \title{Manual do Usuário do Yeban}
 \author{Yeban}
@@ -27,9 +28,6 @@
 \input{chapters/ch11-troubleshooting}
 \input{glossary}
 
-% Index (intentionally empty): this volume has no \index{} entries yet, so \makeindex is not
-% called and no blank index page is emitted. Add \index{...} marks in the chapters and restore
-% the makeindex/printindex pair here when entries land.
-% INDEX-EMPTY-INTENTIONAL: no \index{} entries in this volume yet — see docs/manual-latex/README.md.
+\printindex
 
 \end{document}

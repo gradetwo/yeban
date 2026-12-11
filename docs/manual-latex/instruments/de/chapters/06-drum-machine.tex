@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Übersetzung: Die Trommel hat keinen Platz unter den fünf Tönen, doch ohne sie können die fünf Töne nicht zusammenklingen. Anmerkung: Eine Drum Machine trägt keine Melodie, aber sie entscheidet, ob der Groove steht.}
 
-Yebans „Drum Machine“ ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor für das generierte Pattern (\texttt{Datei $\to$ Drum-Step-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
+Yebans „Drum Machine“\index{Drum-Machine} ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor\index{Step-Sequencer} für das generierte Pattern (\texttt{Datei $\to$ Drum-Step-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
 
 \begin{itemize}
   \item \textbf{Factory-Stile}: Yeban wird mit \textbf{26} Factory-Stilen ausgeliefert (7 akustisch + 19 elektronisch), vollständig aufgeführt in Tabelle~\ref{tab:drum-families}.
@@ -46,10 +46,10 @@ Die elektronische Drum Machine hat 14 Stimmen, alle \textbf{Synthese-Rezepte}, k
 \hline
 Stimme & Synthesestruktur & Schlüsselparameter \\
 \hline
-Kick & Ein Sinus, der exponentiell von \texttt{glide\_hz} nach \texttt{tune\_hz} gleitet, plus exponentielle Amplitudenhüllkurve & Tune, Glide-Start, Glide-Zeit, Decay, Pegel, Pan \\
-Snare & Zwei Sinusse fester Frequenz summiert + ein Rauschband, mit getrennten Hüllkurven & Tonfrequenz/-verhältnis/-decay, Rauschbandkanten, Rausch-Decay, Pegel \\
-Hi-hat & Sechs inharmonische Rechtecke summiert → Bandpass-Näherung → sehr schneller Decay; Closed und Open teilen das Rezept & Basisfrequenz, Kanten, Closed-/Open-Decay, Pegel \\
-Clap & Bandgefiltertes weißes Rauschen × mehrere kurze Onsets; der letzte Onset trägt einen langen Ausklang & Kanten, Burst-Anzahl, Burst-Abstand/-decay, Tail-Decay \\
+Kick\index{Kick} & Ein Sinus, der exponentiell von \texttt{glide\_hz} nach \texttt{tune\_hz} gleitet, plus exponentielle Amplitudenhüllkurve & Tune, Glide-Start, Glide-Zeit, Decay, Pegel, Pan \\
+Snare\index{Snare} & Zwei Sinusse fester Frequenz summiert + ein Rauschband, mit getrennten Hüllkurven & Tonfrequenz/-verhältnis/-decay, Rauschbandkanten, Rausch-Decay, Pegel \\
+Hi-hat\index{Hi-Hat} & Sechs inharmonische Rechtecke summiert → Bandpass-Näherung → sehr schneller Decay; Closed und Open teilen das Rezept & Basisfrequenz, Kanten, Closed-/Open-Decay, Pegel \\
+Clap\index{Clap} & Bandgefiltertes weißes Rauschen × mehrere kurze Onsets; der letzte Onset trägt einen langen Ausklang & Kanten, Burst-Anzahl, Burst-Abstand/-decay, Tail-Decay \\
 \hline
 \end{tabular}
 \caption{Synthesestrukturen der fünf Kernstimmen}
@@ -165,6 +165,15 @@ Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor;
   \item \textbf{Keine zweite Choke-Gruppe.} Nur Closed Hat erstickt Open Hat; Crash, Toms und andere haben keinen Choke.
   \item \textbf{Keine zweite Synth-Drum-Machine auf derselben Spur.} Eine Spur, eine Quelle; wer akustisch und elektronisch schichten will, nutzt zwei Spuren.
 \end{itemize}
+
+\section{Praxisübung}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Erzeugen Sie über den Drum-Generator ein zweitaktiges Basis-Pattern in einem der Werksstile, lassen Sie es im Loop laufen und verfolgen Sie die Positionen von Kick, Snare und Hi-Hat im 16-Step-Raster.
+  \item Behalten Sie das Grundgerüst aus Kick und Snare bei, variieren Sie schrittweise Hi-Hat-Dichte oder Swing-Anteil und vergleichen Sie im A/B-Hörtest, ab welchem Wert der Groove von mechanisch-gerade zu federnd wechselt.
+\end{enumerate}
+\end{exercise}
 
 \section{Hilfe-Themenzuordnung}
 

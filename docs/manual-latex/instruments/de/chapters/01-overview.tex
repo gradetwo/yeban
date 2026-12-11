@@ -4,7 +4,7 @@
 \classquote{工欲善其事，必先利其器。}{《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)}{Übersetzung: Wer seine Arbeit gut verrichten will, muss zuerst sein Werkzeug schärfen. Hinweis: Erst verstehen, wie Spuren, Instrumente und Klangquellen zusammenhängen, bevor man nach dem nächsten Preset greift.}
 
 Dieses Kapitel erklärt, wie Spuren, Instrumente und Klangquellen in Yeban
-zusammenhängen und wie die werksseitigen Synthesizer-Presets benannt und geladen
+zusammenhängen und wie die werksseitigen Synthesizer-Presets\index{Werks-Presets} benannt und geladen
 werden. Es beschreibt nur Verhalten, das im laufenden Code existiert und in der
 Anwendung oder in den Projektdaten beobachtbar ist.
 
@@ -124,7 +124,7 @@ angezeigten Grund abgelehnt. Um das gesamte Setup einer eingebauten Synth-Spur a
 Vorlage zu sichern, verwendet man einen Spur-Snapshot (\texttt{scope: "track"} in den
 Projektdaten) oder „Save as Template“, kein Instrument-Preset.
 
-Die sechs werksseitigen Synth-Presets sind Parameterkombinationen eingebauter
+Die sechs werksseitigen Synth-Presets sind Parameterkombinationen eingebauter\index{Eingebauter Synthesizer}
 Timbres, keine Instrument-Presets der Benutzerbibliothek. Sie erscheinen nicht im
 Ergebnis von „Save current track as preset“ und hängen nicht von Dateien der
 Benutzerbibliothek ab.
@@ -132,8 +132,8 @@ Benutzerbibliothek ab.
 \section{Entscheidungsvergleich: Sampling, Synthese und physikalische Modellierung}
 
 Drei Wege sind keine Ablösung voneinander, sondern drei Antworten auf die Frage,
-woher der Klang kommt: Sampling leiht sich eine echte Aufnahme, Synthese erzeugt
-ihn aus Parametern, physikalische Modellierung aus Schwingungsregeln. Entscheiden
+woher der Klang kommt: Sampling\index{Sampling} leiht sich eine echte Aufnahme, Synthese erzeugt
+ihn aus Parametern, physikalische Modellierung\index{Physical Modeling} aus Schwingungsregeln. Entscheiden
 Sie zuerst, ob Sie Realismus, Gestaltungsfreiheit oder kontinuierlichen Ausdruck
 brauchen.
 
@@ -155,6 +155,15 @@ Physikalische Modellierung & Tonhöhe, Spielweise und Resonanz lassen sich stufe
 \end{table}
 
 \noindent\textbf{Fazit:} Realismus zuerst heißt Sampling, Originalität zuerst heißt Synthese, kontinuierlicher Ausdruck zuerst heißt Modellierung; in echten Projekten werden die Wege gemischt, statt einen Weg alles tragen zu lassen.
+
+\section{Praxisübung}
+
+\begin{exercise}
+\begin{enumerate}
+  \item Legen Sie ein neues leeres Projekt mit drei MIDI-Spuren an und wählen Sie jeweils ein anderes Werks-Synthesizer-Preset (z.\,B.\ Hollow Lead, Sub Bass und Choir Pad). Spielen Sie dieselbe viertaktige C-Dur-Akkordfolge ab, schalten Sie die Spuren nacheinander solo und notieren Sie Unterschiede bei Höhenbrillanz, Einschwingverhalten und Bassfundament.
+  \item Ordnen Sie anhand der drei Signalwege dieses Kapitels (eingebauter Synthesizer, SFZ-Sampler\index{SFZ-Sampler}, externes VST3-/CLAP-Plugin) für eine eigene Skizze den vier Rollen Drums, Bass, Harmoniefläche und Lead jeweils eine Klangquelle samt Begründung zu.
+\end{enumerate}
+\end{exercise}
 
 \section{Zuordnung der Hilfethemen in diesem Kapitel}
 

@@ -13,7 +13,7 @@
 
 
 O Piano Roll é onde as notas MIDI são escritas: o tempo corre na horizontal, a altura
-na vertical. Este capítulo cobre como abri-lo, desenhar notas, editar a velocidade e
+na vertical. Este capítulo cobre como abri-lo, desenhar notas, editar a velocidade\index{velocidade MIDI (velocity)} e
 quantizar, além dos limites atuais do arraste de notas.
 
 \section{Abrir e navegar na visualização}
@@ -94,7 +94,7 @@ altura, ou com a ferramenta lápis (2) para mudar a duração.
 \subsection{Selecionar e arrastar}
 \label{sec:ch04-note-drag}
 
-Clicar em uma nota a seleciona. O arrasto age sobre toda a seleção quando a nota sob o ponteiro faz parte dela: com várias notas selecionadas, arrastar uma delas com a ferramenta de seleção (1) move todo o grupo e com o lápis (2) muda a duração de todas as notas selecionadas. Só um arrasto que começa fora da seleção move apenas a nota sob o ponteiro. Para mover a seleção inteira, use o teclado: \texttt{←}/\texttt{→} deslocam a seleção uma grade, \texttt{Alt+←}/\texttt{Alt+→} um tick, \texttt{↑}/\texttt{↓} um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava. A seleção se move com um mesmo deslocamento comum e, nas bordas, o grupo inteiro é limitado junto para preservar a forma relativa; \texttt{Shift+←}/\texttt{Shift+→} encurtam ou alongam cada nota selecionada em uma grade, cada uma limitada à sua duração mínima. Uma tecla = uma confirmação e um passo de desfazer.
+Clicar em uma nota a seleciona. O arrasto age sobre toda a seleção quando a nota sob o ponteiro faz parte dela: com várias notas selecionadas, arrastar uma delas com a ferramenta de seleção (1) move todo o grupo e com o lápis (2) muda a duração de todas as notas selecionadas. Só um arrasto que começa fora da seleção move apenas a nota sob o ponteiro. Para mover a seleção inteira, use o teclado: \texttt{←}/\texttt{→} deslocam a seleção uma grade\index{grade rítmica}, \texttt{Alt+←}/\texttt{Alt+→} um tick, \texttt{↑}/\texttt{↓} um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava. A seleção se move com um mesmo deslocamento comum e, nas bordas, o grupo inteiro é limitado junto para preservar a forma relativa; \texttt{Shift+←}/\texttt{Shift+→} encurtam ou alongam cada nota selecionada em uma grade, cada uma limitada à sua duração mínima. Uma tecla = uma confirmação e um passo de desfazer.
 
 Com a ferramenta de seleção (1), pressione e arraste sobre um espaço vazio para traçar
 um retângulo de seleção: ao soltar, todas as notas cujo quadro o retângulo tocar ficam
@@ -172,7 +172,7 @@ O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista
 
 A versão atual oferece rótulos de teclas nas pistas de altura como referências de altura; se
 existem ferramentas autônomas de geração de escalas/acordes depende da compilação que você
-usa — não presuma uma entrada que não esteja presente. Editar $\to$ Caixa de ritmos (Drums)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.
+usa — não presuma uma entrada que não esteja presente. Editar $\to$ Caixa de ritmos\index{caixa de ritmos} (Drums)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.
 
 \subsection{Caixa de ritmos: início rápido e solução de problemas}
 
@@ -182,7 +182,7 @@ Cinco entradas e uma chave: estilo (um), complexidade (0--100), intensidade (0--
 
 A geração é enviada como uma edição desfazível. Se a faixa destino já tem uma fonte sonora (amostrador ou cadeia de dispositivos), seu kit não é substituído; efeitos da mesma família ou faixas de automação existentes também não são sobrescritos — as configurações do usuário têm prioridade.
 
-\paragraph{Solução de problemas da bateria} Um valor fora do intervalo não fecha a caixa de diálogo; a linha de erro nomeia o campo afetado. Sem sessão de desfazer, a caixa informa «Sem sessão de desfazer, não é possível gerar». Se não houver som após gerar, siga a lista de verificação de saída silenciosa no capítulo 11: a faixa está muda, a fonte sonora está realmente carregada, a biblioteca de amostras está completa, o bus mestre está puxado ao máximo? Para tentar outro estilo, mude a semente ou os parâmetros e gere novamente; não é preciso apagar o clip manualmente.
+\paragraph{Solução de problemas da bateria} Um valor fora do intervalo não fecha a caixa de diálogo; a linha de erro nomeia o campo afetado. Sem sessão de desfazer, a caixa informa «Sem sessão de desfazer, não é possível gerar». Se não houver som após gerar, siga a lista de verificação de saída silenciosa no Capítulo~\ref{ch:troubleshooting}: a faixa está muda, a fonte sonora está realmente carregada, a biblioteca de amostras está completa, o bus mestre está puxado ao máximo? Para tentar outro estilo, mude a semente ou os parâmetros e gere novamente; não é preciso apagar o clip manualmente.
 
 \section{Operações comuns}
 
