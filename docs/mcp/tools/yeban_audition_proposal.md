@@ -1,0 +1,31 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `yeban_audition_proposal`
+
+> 规范 ID：`MCP-TOOL-EXT-AUDITION-PROPOSAL` · 作用域：`app:admin` · 副作用：`read-only` · 分发类别：查询类 · 幂等：是 · dryRun：支持
+
+对指定**未合并**提案做 dryRun 试听：在提案分支的克隆体上（proposal_project_after）跑与 yeban_render_master 同一条渲染路径，回传 base64 WAV、sha256、时长、实测 truePeakDbtp 与 loudness。**不改提交图谱、不改提案记录、不落盘**；听到的就是将来 merge 会得到的同一分支。只渲染前 `seconds` 秒（缺省 10，1..=30），避免长工程把回包撑爆。
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `proposalId` | `string` | 是 | —（说明未给） | 未合并提案的 26 字符 ULID（与 yeban_list_proposals 的 proposals[].proposalId 同形）；不存在/已合并/已拒绝 ⇒ PROPOSAL_NOT_FOUND 或 CONFLICT |
+| `seconds` | `number` | 否 | `10`（摘自说明） | 试听片段秒数（0 < seconds <= 30）；缺省 10。走渲染器的 durationSeconds，从 0 tick 起算 |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `NO_ACTIVE_PROJECT`
+- `PROPOSAL_NOT_FOUND`
+- `INVALID_PARAMETER_RANGE`
+- `CONFLICT`
+- `RENDER_FAILED`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`read-only`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

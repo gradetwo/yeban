@@ -386,11 +386,103 @@ fn status_candidate_with_base(base: &Path, root: &Path, sample: &str) -> Option<
     Some(candidate)
 }
 
-/// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SampleStatusCacheKey {
+    instrument_sfz: String,
+    resolved: PathBuf,
+    library_root: PathBuf,
+    sfz_stamp: Option<(u64, u128)>,
+    dir_stamps: Vec<(PathBuf, u128)>,
+}
+
+fn path_mtime_nanos(path: &Path) -> Option<u128> {
+    std::fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_nanos())
+}
+
+fn sample_status_cache_key(
+    instrument_sfz: &str,
+    resolved: &Path,
+    library_root: &Path,
+) -> SampleStatusCacheKey {
+    let sfz_stamp = std::fs::metadata(resolved).ok().and_then(|meta| {
+        if !meta.is_file() {
+            return None;
+        }
+        let nanos = meta
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        Some((meta.len(), nanos))
+    });
+    let mut dir_stamps = Vec::new();
+    if sfz_stamp.is_some() {
+        let sample_root = resolved
+            .parent()
+            .filter(|parent| parent.file_name().is_some_and(|name| name == "Programs"))
+            .and_then(Path::parent)
+            .or_else(|| resolved.parent())
+            .unwrap_or(Path::new("."));
+        if let Some(m) = path_mtime_nanos(sample_root) {
+            dir_stamps.push((sample_root.to_path_buf(), m));
+        }
+        if let Ok(entries) = std::fs::read_dir(sample_root) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir()
+                    && let Some(m) = path_mtime_nanos(&path)
+                {
+                    dir_stamps.push((path, m));
+                }
+            }
+        }
+        dir_stamps.sort();
+    }
+    SampleStatusCacheKey {
+        instrument_sfz: instrument_sfz.to_owned(),
+        resolved: resolved.to_path_buf(),
+        library_root: library_root.to_path_buf(),
+        sfz_stamp,
+        dir_stamps,
+    }
+}
+
+fn sample_status_cache() -> &'static std::sync::Mutex<std::collections::BTreeMap<SampleStatusCacheKey, Value>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<SampleStatusCacheKey, Value>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
+}
+
+/// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载；按路径与修改时间缓存）。
 #[must_use]
 pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     let resolved = some_or_return!(resolved_sfz_path(instrument_sfz), Value::Null);
     let library_root = super::sample_roots::library_root();
+    let cache_key = sample_status_cache_key(instrument_sfz, &resolved, &library_root);
+    if let Ok(guard) = sample_status_cache().lock()
+        && let Some(cached) = guard.get(&cache_key)
+    {
+        return cached.clone();
+    }
+    let result = compute_sample_status(instrument_sfz, &resolved, &library_root);
+    if let Ok(mut guard) = sample_status_cache().lock() {
+        if guard.len() >= 1024 {
+            guard.clear();
+        }
+        guard.insert(cache_key, result.clone());
+    }
+    result
+}
+
+fn compute_sample_status(instrument_sfz: &str, resolved: &Path, library_root: &Path) -> Value {
     if !resolved.is_file() {
         return serde_json::json!({
             "sfzPath": instrument_sfz,
@@ -409,7 +501,7 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     let embedded = {
         let repo_file = super::sample_roots::repo_root().join(instrument_sfz);
         let same_file = resolved == repo_file
-            || std::fs::canonicalize(&resolved)
+            || std::fs::canonicalize(resolved)
                 .ok()
                 .zip(std::fs::canonicalize(&repo_file).ok())
                 .is_some_and(|(a, b)| a == b);
@@ -420,7 +512,7 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
         }
     };
     let parsed_samples = if embedded.is_none() {
-        match super::sfz::declared_sample_paths(&resolved) {
+        match super::sfz::declared_sample_paths(resolved) {
             Ok(samples) => Some(samples),
             Err(fault) => {
                 return serde_json::json!({
@@ -441,7 +533,7 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     };
     let samples = embedded.or(parsed_samples.as_deref()).unwrap_or_default();
     let canonical_base = resolved.parent().and_then(|path| path.canonicalize().ok());
-    let canonical_root = yeban_sfz::instrument::library_root_for_sfz(&resolved)
+    let canonical_root = yeban_sfz::instrument::library_root_for_sfz(resolved)
         .canonicalize()
         .ok();
     for sample in samples {
@@ -1796,6 +1888,36 @@ mod tests {
 
     /// T-FIX-2016152（安全网）：工厂乐器预制 `devices` 为空，应用时不得动轨上原有链——
     /// strip 替换只针对预制快照里有的设备身份，绝不能把整条链清空。
+    /// 审计 C4：sample_status 命中缓存，且目录内容变化后自动失效。
+    #[test]
+    fn sample_status_cache_hits_and_invalidates_on_change() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban_c4_cache_test_{}_{}",
+            std::process::id(),
+            EntityId::new()
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let sfz = dir.join("test.sfz");
+        std::fs::write(&sfz, "<region> sample=kick.wav\n").expect("write sfz");
+        let sfz_str = sfz.to_string_lossy().into_owned();
+
+        let first = sample_status(&sfz_str);
+        assert_eq!(first.get("sfzPresent").and_then(Value::as_bool), Some(true));
+        assert_eq!(first.get("presentSampleCount").and_then(Value::as_u64), Some(0));
+        assert_eq!(first.get("missingSampleCount").and_then(Value::as_u64), Some(1));
+
+        let second = sample_status(&sfz_str);
+        assert_eq!(first, second, "重复调用应命中缓存并返回一致结果");
+
+        // 创建样本文件并确保 mtime 变化后自动刷新
+        std::thread::sleep(std::time::Duration::from_millis(15));
+        std::fs::write(dir.join("kick.wav"), b"RIFF").expect("write sample");
+        let third = sample_status(&sfz_str);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(third.get("presentSampleCount").and_then(Value::as_u64), Some(1));
+        assert_eq!(third.get("missingSampleCount").and_then(Value::as_u64), Some(0));
+    }
+
     #[test]
     fn factory_instrument_preset_apply_leaves_chain_untouched() {
         let track_id = EntityId::new();

@@ -2083,6 +2083,7 @@ export component MainWindow inherits Window {
                 is-recording: root.is-recording;
                 record-starting: root.record-starting;
                 count-in-bars: root.count-in-bars;
+                launch-quantization: root.launch-quantization;
                 input-monitor-enabled: root.input-monitor-enabled;
                 input-monitor-status: root.input-monitor-status;
                 record-count-in-visible: root.record-count-in-visible;
@@ -2134,6 +2135,7 @@ export component MainWindow inherits Window {
                 cycle-count-in => { root.command-execute("transport-count-in"); }
                 toggle-input-monitor => { root.command-execute("transport-input-monitor"); }
                 midi-entry => { root.command-execute("midi-quickstart"); }
+                set-launch-quantization(idx) => { root.transport-set-launch-quantization(idx); }
                 toggle-loop() => { root.transport-toggle-loop(); }
                 set-loop-from-selection() => { root.set-loop-from-selection(); }
                 toggle-metronome() => { root.toggle-metronome(); }

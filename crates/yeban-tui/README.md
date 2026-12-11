@@ -317,7 +317,7 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`s
 
 本表是能力状态的唯一口径；键位表「状态」列与本表冲突时以本表为准。每条
 「已接/未接」都给出源码或测试落点，文档判据
-`tests/readme_capability_status.rs` 机械核对，防止同一文件再次自相矛盾。
+`tests/readme_capability_status.rs`（⚠ 2026-12-11 审计 B8 勘误：该独立测试文件当前已不在仓内，`crates/yeban-tui/tests` 现仅保留 1 个测试文件，机械核对判据待恢复）机械核对，防止同一文件再次自相矛盾。
 
 | 能力 | v1 状态 | 证据 |
 | --- | --- | --- |

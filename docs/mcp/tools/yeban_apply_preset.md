@@ -25,6 +25,7 @@
 调用失败时 `result.error.code` 取下列之一：
 
 - `TRACK_NOT_FOUND`
+- `INDEX_OUT_OF_BOUNDS`
 - `ENTITY_NOT_FOUND`
 - `INVALID_PARAMETER_RANGE`
 - `NO_ACTIVE_PROJECT`

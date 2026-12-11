@@ -720,6 +720,22 @@ pub fn pump_waveform_analysis_budgeted(
     {
         return;
     }
+    thread_local! {
+        static LAST_UNSETTLED_SCAN: std::cell::RefCell<Option<(Option<String>, std::time::Instant)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    let now = std::time::Instant::now();
+    let throttled = LAST_UNSETTLED_SCAN.with(|cell| {
+        if let Some((ref last_rev, last_at)) = *cell.borrow() {
+            *last_rev == rev && now.duration_since(last_at) < std::time::Duration::from_millis(250)
+        } else {
+            false
+        }
+    });
+    if throttled {
+        return;
+    }
+    LAST_UNSETTLED_SCAN.with(|cell| *cell.borrow_mut() = Some((rev.clone(), now)));
     let needed = some_or_return!(port.with_project(audio_asset_hashes));
     let mut jobs = Vec::new();
     let mut all_settled = true;

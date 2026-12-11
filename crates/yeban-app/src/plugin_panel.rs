@@ -27,8 +27,8 @@ pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String>
     ara_preflight(len, active_bytes).map_err(|error| format!("{error}: {}", path.display()))
 }
 
-/// 插件装载的执行口径（T-FIX-338，T-FIX-2005304 修订）。
-pub const PLUGIN_REGISTRATION_NOTE: &str = "CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）。";
+/// 插件装载的执行口径（T-FIX-338，T-FIX-2005304 / 审计 B7 修订）。
+pub const PLUGIN_REGISTRATION_NOTE: &str = "VST3 乐器/效果器与 CLAP 效果器（每轨首台）均在实时播放中执行；离线导出与整曲预览按顺序执行已装载的插件链（每轨首台乐器 + 全部效果器）。";
 
 /// 在 `lang` 下的插件登记说明。中文态直接返回常量；其余八语不得残留中文。
 #[must_use]
@@ -37,65 +37,65 @@ pub fn plugin_registration_note_in(lang: Language) -> &'static str {
     match lang {
         ZhCn => PLUGIN_REGISTRATION_NOTE,
         EnUs => {
-            "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)."
+            "VST3 instruments/effects and CLAP effects (first per track) execute during live playback; offline export and full-song preview run the loaded plugin chain in order (first instrument + all effects per track)."
         }
         FrFr => {
-            "Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste)."
+            "Les instruments/effets VST3 et les effets CLAP (le premier par piste) s'exécutent pendant la lecture en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés dans l'ordre (premier instrument + tous les effets par piste)."
         }
         EsEs => {
-            "Los efectos CLAP se ejecutan durante la reproducción en directo (el primero por pista); VST3 solo se registra y no se ejecuta en directo; la exportación sin conexión y la vista previa ejecutan la cadena de plugins cargados (un instrumento + todos los efectos por pista)."
+            "Los instrumentos/efectos VST3 y los efectos CLAP (el primero por pista) se ejecutan durante la reproducción en directo; la exportación sin conexión y la vista previa ejecutan la cadena de plugins cargados en orden (primer instrumento + todos los efectos por pista)."
         }
         PtBr => {
-            "Efeitos CLAP são executados durante a reprodução ao vivo (o primeiro por faixa); VST3 é apenas registrado e não é executado ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)."
+            "Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa)."
         }
         JaJp => {
-            "CLAP エフェクトはリアルタイム再生中に実行されます（各トラックの先頭のみ）。VST3 は登録のみでリアルタイム実行されません。オフライン書き出しと曲全体のプレビューでは、読み込まれたプラグインチェーン（トラックごとに1つの楽器＋すべてのエフェクト）を実行します。"
+            "VST3 楽器・エフェクトおよび CLAP エフェクト（各トラックの先頭）はリアルタイム再生中に実行されます。オフライン書き出しと曲全体のプレビューでは、読み込まれたプラグインチェーン（各トラック先頭の楽器＋すべてのエフェクト）を順に実行します。"
         }
         KoKr => {
-            "CLAP 효과는 실시간 재생 중에 실행됩니다(트랙당 첫 번째만). VST3는 등록만 되며 실시간으로 실행되지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 악기 1개 + 모든 이펙트)을 실행합니다."
+            "VST3 악기/이펙트와 CLAP 이펙트(트랙당 첫 번째)는 실시간 재생 중에 실행됩니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 첫 번째 악기 + 모든 이펙트)을 순서대로 실행합니다."
         }
         RuRu => {
-            "Эффекты CLAP выполняются при воспроизведении в реальном времени (первый на дорожку); VST3 только регистрируется и не выполняется в реальном времени; при офлайн-экспорте и предпросмотре выполняется цепочка загруженных плагинов (один инструмент + все эффекты на дорожку)."
+            "Инструменты/эффекты VST3 и эффекты CLAP (первый на дорожку) выполняются при воспроизведении в реальном времени; при офлайн-экспорте и предпросмотре цепочка загруженных плагинов выполняется по порядку (первый инструмент + все эффекты на дорожку)."
         }
         DeDe => {
-            "CLAP-Effekte werden während der Live-Wiedergabe ausgeführt (der erste pro Spur); VST3 wird nur registriert und nicht live ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte pro Spur)."
+            "VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)."
         }
     }
 }
 
-/// 插件崩溃隔离风险声明（T-FIX-339）：用户可见提示的**唯一**文本来源。
+/// 插件崩溃与原生代码执行风险声明（T-FIX-339 / 审计 E6 修订）：用户可见提示的**唯一**文本来源。
 pub const PLUGIN_CRASH_RISK_NOTE: &str =
-    "扫描/验证已在独立进程隔离；渲染期插件仍进程内执行，未验证的第三方插件可能导致应用崩溃。";
+    "扫描/验证已在独立进程隔离；加载第三方原生插件等同于以当前用户权限运行任意本地代码，渲染期插件仍进程内执行，未验证的第三方插件可能导致应用崩溃或安全风险。";
 
-/// 在 `lang` 下的插件崩溃风险说明。中文态与旧常量逐字相同；其余八语不得残留中文。
+/// 在 `lang` 下的插件崩溃与代码执行风险说明。中文态与旧常量逐字相同；其余八语不得残留中文。
 #[must_use]
 pub fn plugin_crash_risk_note_in(lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
         ZhCn => PLUGIN_CRASH_RISK_NOTE,
         EnUs => {
-            "Scanning/validation is isolated in a separate process; during rendering the plugin still runs in-process, so an unverified third-party plugin may crash the application."
+            "Scanning/validation is isolated in a separate process; loading a third-party native plugin executes arbitrary native code with your user privileges, and during rendering it still runs in-process, so an unverified plugin may crash the application or pose security risks."
         }
         FrFr => {
-            "L'analyse et la validation sont isolées dans un processus séparé ; pendant le rendu, le plugin s'exécute toujours dans le processus de l'application, donc un plugin tiers non vérifié peut faire planter l'application."
+            "L'analyse et la validation sont isolées dans un processus séparé ; charger un plugin natif tiers exécute du code natif arbitraire avec vos privilèges utilisateur et s'exécute toujours dans le processus pendant le rendu, ce qui peut faire planter l'application ou présenter des risques de sécurité."
         }
         EsEs => {
-            "El escaneo y la validación están aislados en un proceso aparte; durante la renderización el plugin sigue ejecutándose dentro del proceso, por lo que un plugin de terceros no verificado puede bloquear o cerrar la aplicación."
+            "El escaneo y la validación están aislados en un proceso aparte; cargar un plugin nativo de terceros ejecuta código nativo arbitrario con tus privilegios de usuario y sigue ejecutándose dentro del proceso al renderizar, por lo que un plugin no verificado puede bloquear la aplicación o implicar riesgos de seguridad."
         }
         PtBr => {
-            "A verificação e a validação são isoladas em um processo separado; durante a renderização o plugin ainda é executado no processo, então um plugin de terceiros não verificado pode travar ou fechar o aplicativo."
+            "A verificação e a validação são isoladas em um processo separado; carregar um plugin nativo de terceiros executa código nativo arbitrário com seus privilégios de usuário e continua rodando no processo durante a renderização, podendo travar o aplicativo ou trazer riscos de segurança."
         }
         JaJp => {
-            "スキャンと検証は別プロセスで隔離されていますが、レンダリング時はプラグインがプロセス内で実行されるため、未検証のサードパーティ製プラグインがアプリをクラッシュさせる可能性があります。"
+            "スキャンと検証は別プロセスで隔離されていますが、サードパーティ製ネイティブプラグインの読み込みは現在のユーザー権限で任意のネイティブコードを実行することと同等であり、レンダリング時もプロセス内で動作するため、未検証のプラグインはクラッシュやセキュリティリスクを引き起こす可能性があります。"
         }
         KoKr => {
-            "스캔과 검증은 별도 프로세스에서 격리되지만, 렌더링 중에는 플러그인이 프로세스 내에서 실행되므로 검증되지 않은 타사 플러그인이 앱을 충돌시킬 수 있습니다."
+            "스캔과 검증은 별도 프로세스에서 격리되지만, 타사 네이티브 플러그인을 로드하면 현재 사용자 권한으로 임의의 네이티브 코드가 실행되며 렌더링 중에도 프로세스 내에서 동작하므로 검증되지 않은 플러그인은 앱 충돌이나 보안 위험을 초래할 수 있습니다."
         }
         RuRu => {
-            "Сканирование и проверка изолированы в отдельном процессе; во время рендеринга плагин всё ещё выполняется внутри процесса, поэтому непроверенный сторонний плагин может привести к сбою приложения."
+            "Сканирование и проверка изолированы в отдельном процессе; загрузка стороннего нативного плагина равносильна выполнению произвольного нативного кода с правами текущего пользователя, а при рендеринге он по-прежнему работает внутри процесса, поэтому непроверенный плагин может вызвать сбой приложения или создать угрозу безопасности."
         }
         DeDe => {
-            "Scannen und Prüfen sind in einem separaten Prozess isoliert; beim Rendern läuft das Plugin jedoch weiterhin im Prozess, daher kann ein nicht geprüftes Drittanbieter-Plugin die Anwendung zum Absturz bringen."
+            "Scannen und Prüfen sind in einem separaten Prozess isoliert; das Laden eines nativen Drittanbieter-Plugins führt beliebigen nativen Code mit Ihren Benutzerrechten aus und läuft beim Rendern weiterhin im Prozess, sodass ein ungeprüftes Plugin Abstürze oder Sicherheitsrisiken verursachen kann."
         }
     }
 }

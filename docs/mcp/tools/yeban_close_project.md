@@ -18,6 +18,8 @@
 调用失败时 `result.error.code` 取下列之一：
 
 - `NO_ACTIVE_PROJECT`
+- `IO_ERROR`
+- `DISK_FULL`
 
 ## 许可清单
 

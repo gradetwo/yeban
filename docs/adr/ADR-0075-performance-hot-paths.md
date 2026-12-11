@@ -57,7 +57,7 @@ pub fn with_project<R>(&self, f: impl FnOnce(&YebanProjectV1) -> R) -> Option<R>
 - ⚠ 闭包在 `RefCell::borrow()` 期间执行：只做纯读/纯算，结果拿出去再写 UI
   （避免重入借 panic）—— 已写进方法文档与判据。
 
-判据：`tests/perf_hot_path_no_full_clone.rs` 钉住「拖动预览含 `with_project`、
+判据：`tests/perf_hot_path_no_full_clone.rs`（⚠ 2026-12-11 审计 B5 勘误：该独立测试文件已不在当前仓内，原判据面收缩待补）钉住「拖动预览含 `with_project`、
 不含 `try_project`」与「Local 分支是 `f(session.project())` 而非 `.clone()`」。
 
 ## 建议的人类裁决点

@@ -39,3 +39,12 @@ ui/module_actions.slint             → （无对应活文件）改动无效
 - 活架构描述（目录树、模块清单、"触点/落点"这类**今天要照着改**的段落）必须用活文件名；
 - ADR 历史正文里的旧文件名**保留原样**（历史裁决不重写），需要时在文首加勘误行（例：`ADR-0051`）；
 - `docs/DEVELOPMENT_LEDGER.md` 是历史台账，按工单口径不纳入本判据。
+
+## 五、主窗口内的 `if false` 死挂载块（审计 B3 补登）
+
+除上述独立死文件外，`crates/yeban-app/ui/app.slint` 中还有两处永不渲染的 `if false` 块，保留仅为满足既有无障碍/测试端口静态断言（`elements.rs` / `test_port_adapter.rs` / `.po`），**⛔ 不要把它们当成活 UI 路径去修改**：
+
+| 位置 | 块说明 | 活树对应位置 |
+|---|---|---|
+| `ui/app.slint` `if false : console_tabs := ConsoleTabs { ... }` | `ConsoleTabs` 死副本（其钢琴卷帘 11 个回调未绑定） | `ui/lower_dock.slint` 内的活实例 |
+| `ui/app.slint` `if false : Rectangle { accessible-id: "ai-rail"; ... }` | AI 协作栏永不渲染（保留供 `ai-rail*` 无障碍 ID 静态核查） | 暂无活树 GUI 入口（见诊断菜单禁用项） |

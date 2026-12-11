@@ -21,6 +21,16 @@ pub const ENV_SERVICE_URL: &str = "YEBAN_SVS_URL";
 /// API key 的环境变量名（唯一来源；⛔ 不是工具参数）。
 pub const ENV_API_KEY: &str = "YEBAN_SVS_API_KEY";
 
+/// 显式豁免非环回明文 `http://` SVS 服务的环境变量（设为 `1` 或 `true` 才放行，否则默认拒绝）。
+pub const ENV_ALLOW_INSECURE_HTTP: &str = "YEBAN_SVS_ALLOW_INSECURE_HTTP";
+
+fn allow_insecure_http_env() -> bool {
+    std::env::var(ENV_ALLOW_INSECURE_HTTP).is_ok_and(|v| {
+        let trimmed = v.trim();
+        trimmed == "1" || trimmed.eq_ignore_ascii_case("true")
+    })
+}
+
 /// 实测偏差超过该阈值（毫秒）时进 `deviationWarnings`（SoulX 与 VR 同阈值）。
 pub const DEVIATION_WARN_MS: f64 = 100.0;
 
@@ -71,10 +81,26 @@ fn insecure_http_warning(scheme: &str, base_url: &str, host: &str) -> Option<Val
 
 /// 解析服务配置：实参 > 环境变量 > 缺省。
 pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault> {
+    let env_url = std::env::var(ENV_SERVICE_URL).ok();
+    let env_key = std::env::var(ENV_API_KEY).ok();
+    resolve_config_with_env(
+        service_url_arg,
+        env_url.as_deref(),
+        env_key.as_deref(),
+        allow_insecure_http_env(),
+    )
+}
+
+fn resolve_config_with_env(
+    service_url_arg: Option<&str>,
+    env_service_url: Option<&str>,
+    env_api_key: Option<&str>,
+    allow_insecure_http: bool,
+) -> Result<SvsConfig, Fault> {
     let (raw, from_tool_arg) = match service_url_arg {
         Some(url) if !url.is_empty() => (url.to_owned(), true),
-        _ => match std::env::var(ENV_SERVICE_URL) {
-            Ok(url) if !url.is_empty() => (url, false),
+        _ => match env_service_url {
+            Some(url) if !url.is_empty() => (url.to_owned(), false),
             _ => (DEFAULT_SERVICE_URL.to_owned(), false),
         },
     };
@@ -98,12 +124,20 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
     }
     let mut warnings = Vec::new();
     if let Some(warning) = insecure_http_warning(scheme, &base_url, &target.host) {
+        if !allow_insecure_http {
+            return Err(fault_json!(
+                invalid_param,
+                format!(
+                    "拒绝向非环回明文 http 地址 {base_url} 发送 SVS 请求（API key 与乐谱会明文外发）；\
+                     请改用 https，或仅在受信任内网显式设置 {ENV_ALLOW_INSECURE_HTTP}=1 豁免"
+                ),
+                "field": "service_url",
+                "reason": "insecureHttpService"
+            ));
+        }
         warnings.push(warning);
     }
-    let api_key = match std::env::var(ENV_API_KEY) {
-        Ok(key) if !key.is_empty() => Some(key),
-        _ => None,
-    };
+    let api_key = env_api_key.filter(|key| !key.is_empty()).map(str::to_owned);
     Ok(SvsConfig {
         base_url,
         api_key,
@@ -1676,5 +1710,40 @@ pub fn apply_svs_audio(
                 failure => Ok(failure),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_loopback_http_is_rejected_by_default() {
+        let err = resolve_config_with_env(None, Some("http://svs.example.com:8000"), Some("secret"), false)
+            .expect_err("非环回明文 http 必须默认拒绝");
+        let dbg = format!("{err:?}");
+        assert!(dbg.contains("insecureHttpService"), "期望包含 insecureHttpService，实际：{dbg}");
+    }
+
+    #[test]
+    fn non_loopback_http_requires_explicit_opt_in_and_still_warns() {
+        let cfg = resolve_config_with_env(None, Some("http://svs.example.com:8000"), Some("secret"), true)
+            .expect("显式豁免后允许非环回 http");
+        assert_eq!(cfg.warnings.len(), 1);
+        assert_eq!(
+            cfg.warnings[0].get("reason").and_then(Value::as_str),
+            Some("insecureHttpService")
+        );
+    }
+
+    #[test]
+    fn loopback_http_and_remote_https_are_allowed_without_warning() {
+        let local = resolve_config_with_env(None, Some("http://127.0.0.1:8000"), Some("secret"), false)
+            .expect("环回 http 允许");
+        assert!(local.warnings.is_empty());
+
+        let remote = resolve_config_with_env(None, Some("https://svs.example.com"), Some("secret"), false)
+            .expect("远端 https 允许");
+        assert!(remote.warnings.is_empty());
     }
 }

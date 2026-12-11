@@ -20,6 +20,8 @@
 调用失败时 `result.error.code` 取下列之一：
 
 - `INVALID_FIELD_SELECTOR`
+- `INVALID_PARAMETER_RANGE`
+- `NO_ACTIVE_PROJECT`
 
 ## 许可清单
 
