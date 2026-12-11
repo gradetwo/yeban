@@ -1,6 +1,7 @@
 //! T-FIX-2016290 判据：`--open` 先建窗、后经 `begin_startup_open` 异步装载，
-//! 进度按真实阶段（读盘/解码/核对/建视图）单调推进，失败响亮呈现；
-//! 固定 0.08/0.9 + 700 ms 定时隐藏的假进度已删除。
+//! 进度按真实阶段（读盘/解码/核对/建视图）单调推进，失败响亮呈现。
+//! 固定 0.08/0.9 + 700 ms 定时隐藏的假进度已删除，删除钉见同任务的
+//! `t2016290_no_fake_open_progress_removed.rs`（声明守卫文件）。
 //!
 //! 运行（≥8 GB 节点）：
 //! `cargo test -p yeban-app --features ui-test-port --test t2016290_open_async_progress`
@@ -108,24 +109,4 @@ fn open_failure_is_loud_and_clears_overlay() {
         ui.get_module_status()
     );
     let _ = std::fs::remove_file(&path);
-}
-
-/// 假进度删除钉：`main.rs` 不得再有固定 0.08/0.9 进度与 700 ms 定时隐藏，
-/// 且 `--open` 占位建窗后走 `wire_startup_open_load` + `begin_file`。
-#[test]
-fn main_rs_has_no_fake_open_progress() {
-    let main_rs = include_str!("../src/main.rs");
-    assert!(
-        !main_rs.contains("set_open_project_progress(0.08)")
-            && !main_rs.contains("set_open_project_progress(0.9)"),
-        "固定假进度 0.08/0.9 必须删除"
-    );
-    assert!(
-        !main_rs.contains("from_millis(700)"),
-        "700 ms 定时隐藏假进度必须删除"
-    );
-    assert!(
-        main_rs.contains("wire_startup_open_load") && main_rs.contains("begin_file"),
-        "--open 必须复用启动异步打开管线"
-    );
 }

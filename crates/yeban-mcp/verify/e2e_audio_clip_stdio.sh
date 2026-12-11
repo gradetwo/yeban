@@ -88,7 +88,7 @@ print(
         },
     )
 )
-print(call(3, "yeban_save_project", {}))
+print(call(3, "yeban_save_project", {"force": True}))
 print(
     call(
         4,

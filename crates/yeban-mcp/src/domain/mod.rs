@@ -7852,6 +7852,8 @@ struct EmbeddedPresetReceipt {
     included: bool,
 }
 
+/// `yeban_save_project` 的施加。8 个参数与两处调用点均直传 `Plan::Save` 的字段；
+/// 拆包会多一层无收益的转发，故此处保留原签名。
 #[allow(clippy::too_many_arguments)]
 fn apply_save(
     domain: &mut Domain,

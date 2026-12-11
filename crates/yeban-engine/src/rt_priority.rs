@@ -236,6 +236,10 @@ pub fn set_current_thread_realtime(spec: &RtPrioritySpec) -> Result<(), RtPriori
     {
         // Windows 腿（T-FIX-2015994）：MMCSS "Pro Audio"。AvSetMmThreadCharacteristicsW
         // 只对调用线程生效；探针的 attempt_once 保证每条回调线程只尝试一次。
+        // spec 在此腿未用（MMCSS 只认固定任务名，不读调度参数），显式丢弃以免
+        // Windows 侧 clippy -D warnings 报 unused variable（Linux/macOS 腿用 spec，
+        // 故该告警只在 Windows 出现）。
+        let _ = spec;
         // 返回的 Avrt 句柄故意不保存：AvRevertMmThreadCharacteristics 必须在同一线程
         // 调用，探针没有线程退出钩子；线程退出时 Windows 自动释放 MMCSS 特性。
         // （该句柄不是内核句柄，⛔ 不得 CloseHandle，只能 AvRevert。）

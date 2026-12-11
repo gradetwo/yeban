@@ -413,11 +413,21 @@ mod tests {
 
     #[test]
     fn waveform_decodes_riff_pcm_and_renders_unicode_bars() {
-        // 构造合法的 16-bit PCM WAV：前半静音，后半满幅
+        // 构造合法的 16-bit PCM WAV（含 fmt 块，总 60 字节）：前半静音，后半满幅。
+        // 解析器只认 >= 44 字节的标准 RIFF/WAVE（此前 36 字节无 fmt 块的
+        // 残缺 blob 走字节偏差兜底，首 bin 得 7 而非 0）。
         let mut wav = Vec::new();
         wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&44_u32.to_le_bytes());
+        wav.extend_from_slice(&52_u32.to_le_bytes());
         wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16_u32.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&8_000_u32.to_le_bytes());
+        wav.extend_from_slice(&16_000_u32.to_le_bytes());
+        wav.extend_from_slice(&2_u16.to_le_bytes());
+        wav.extend_from_slice(&16_u16.to_le_bytes());
         wav.extend_from_slice(b"data");
         wav.extend_from_slice(&16_u32.to_le_bytes());
         for _ in 0..4 {

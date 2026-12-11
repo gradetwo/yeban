@@ -1554,8 +1554,8 @@ impl RenderPlan {
 
                 let mut chunk_start = 0u64;
                 while chunk_start < blocks {
-                    // T-FIX-2016184：每批检查一次取消令牌（与单线程路径同口径；
-                    // 一批至多 256 块 @128 帧，约 0.68s @48kHz）。
+                    // T-FIX-2016184：批头先查一次取消令牌（派发整批前的快路径）；
+                    // 批内每块由 render_node_chunk 再查一次，收尾压到一块以内。
                     if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
                         return Err(RenderError::Cancelled);
                     }
@@ -1584,6 +1584,7 @@ impl RenderPlan {
                                             block_width,
                                             sample_rate,
                                             seed,
+                                            cancel,
                                         );
                                         chunk_buffers[slot] = my_buf;
                                         chunk_key_buffers[slot] = my_key;
@@ -1625,6 +1626,7 @@ impl RenderPlan {
                                                 block_width,
                                                 sample_rate,
                                                 seed,
+                                                cancel,
                                             )
                                         },
                                     );
@@ -1666,6 +1668,7 @@ impl RenderPlan {
                                     block_width,
                                     sample_rate,
                                     seed,
+                                    cancel,
                                 )?;
                             }
                         } else {
@@ -1689,6 +1692,7 @@ impl RenderPlan {
                                         block_width,
                                         sample_rate,
                                         seed,
+                                        cancel,
                                     )
                                 })?;
                         }
@@ -1846,8 +1850,15 @@ fn render_node_chunk(
     block_width: usize,
     sample_rate: u32,
     seed: u64,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(), RenderError> {
     for local_b in 0..chunk_len {
+        // T-FIX-2016184：每块检查一次取消令牌（与单线程路径同口径）。
+        // 只在批头检查不够：一批至多 256 块，慢速源下一批壁钟可达数秒，
+        // macOS CI 上曾因此 6.2s 才收尾、超 5s 上限；按块检查把收尾压到一块以内。
+        if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+            return Err(RenderError::Cancelled);
+        }
         let block_index = chunk_start + local_b as u64;
         let first_frame = start_frame + block_index * block_size as u64;
         let frames = ((total_frames - block_index * block_size as u64) as usize).min(block_size);

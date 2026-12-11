@@ -495,8 +495,8 @@ impl Compressor {
             }
             processed = processed.saturating_add(n as u64);
             if makeup_gain != 1.0 {
-                let (lc, l_rem) = left[..n].as_chunks_mut::<4>();
-                let (rc, r_rem) = right[..n].as_chunks_mut::<4>();
+                let (lc, lc_rem) = left[..n].as_chunks_mut::<4>();
+                let (rc, rc_rem) = right[..n].as_chunks_mut::<4>();
                 for (l4, r4) in lc.iter_mut().zip(rc.iter_mut()) {
                     l4[0] *= makeup_gain;
                     l4[1] *= makeup_gain;
@@ -507,7 +507,7 @@ impl Compressor {
                     r4[2] *= makeup_gain;
                     r4[3] *= makeup_gain;
                 }
-                for (l, r) in l_rem.iter_mut().zip(r_rem.iter_mut()) {
+                for (l, r) in lc_rem.iter_mut().zip(rc_rem.iter_mut()) {
                     *l *= makeup_gain;
                     *r *= makeup_gain;
                 }

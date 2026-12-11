@@ -706,17 +706,14 @@ fn golden_1920_full_has_official_logo_in_topbar() {
     write_1920_topbar_crops(&image);
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn live_main_window_renders_tier1_pixels_and_enforces_permissions() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -728,17 +725,14 @@ fn live_main_window_renders_tier1_pixels_and_enforces_permissions() {
     );
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn runtime_control_tree_cross_check_against_the_registry() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -750,17 +744,14 @@ fn runtime_control_tree_cross_check_against_the_registry() {
     );
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn the_save_button_is_not_occluded_by_the_ai_badge() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -963,17 +954,14 @@ fn frame_time_under_one_hundred_thousand_notes_is_measured_with_a_witness() {
     assert!(min_evidence > 0, "每帧见证都必须有内容");
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn project_projection_reaches_the_control_tree_and_the_pixels() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -1073,17 +1061,14 @@ impl TransportHarness {
     }
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn transport_callbacks_really_drive_the_engine_and_the_display_follows_it() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -1342,17 +1327,14 @@ fn an_unwired_window_changes_neither_the_engine_nor_the_display() {
     );
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn space_from_the_real_key_event_source_toggles_playback_and_the_stop_button_rewinds() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -1364,17 +1346,14 @@ fn space_from_the_real_key_event_source_toggles_playback_and_the_stop_button_rew
     );
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn shift_space_and_space_are_the_same_transport_path_today() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -1386,17 +1365,14 @@ fn shift_space_and_space_are_the_same_transport_path_today() {
     );
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn space_with_the_production_engine_wiring_does_not_re_enter_the_engine_borrow() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -1408,17 +1384,14 @@ fn space_with_the_production_engine_wiring_does_not_re_enter_the_engine_borrow()
     );
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn space_pause_and_stop_stay_correct_on_the_production_wiring() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -2289,6 +2262,32 @@ fn return_is_mapped_to_go_to_beginning_and_does_not_take_the_engine_borrow() {
     ));
 }
 
+/// 宿主源码拼合文本：`src/host.rs` 单文件已拆为 `src/host/` 目录，此处拼合拆分后
+/// 仍含被探符号的三个文件（`devices_transport.rs` 含 `action_needs_engine` /
+/// `apply_transport`、`exports_library.rs` 含 `apply_engine_command`、
+/// `aether_help.rs` 含 `wire_aether_actions`），供字符串契约探针共用。
+const HOST_SOURCE: &str = concat!(
+    include_str!("host/devices_transport.rs"),
+    "\n",
+    include_str!("host/exports_library.rs"),
+    "\n",
+    include_str!("host/aether_help.rs"),
+);
+
+/// 运行时读宿主源码拼合文本（与 `HOST_SOURCE` 同一文件集）。
+fn read_host_source() -> String {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host");
+    [
+        "devices_transport.rs",
+        "exports_library.rs",
+        "aether_help.rs",
+    ]
+    .iter()
+    .map(|name| std::fs::read_to_string(base.join(name)).expect("读 host"))
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
 /// 把 **Windows 检出**（`core.autocrlf=true` ⇒ 每行 CRLF）的行尾归一到 LF。
 fn lf(text: &str) -> String {
     text.replace("\r\n", "\n")
@@ -2299,13 +2298,13 @@ fn as_crlf(text: &str) -> String {
     lf(text).replace('\n', "\r\n")
 }
 
-/// 取 `host.rs` 里一个顶层 `pub fn {name}(` 的**代码区**（剥掉 `//` 注释），
+/// 取宿主源码（`src/host/` 拼合文本）里一个顶层 `pub fn {name}(` 的**代码区**（剥掉 `//` 注释），
 fn host_function_code(source: &str, name: &str) -> String {
     let source = lf(source);
     let marker = format!("pub fn {name}(");
     let start = source
         .find(&marker)
-        .unwrap_or_else(|| panic!("`host.rs` 里必须有 `pub fn {name}(`"));
+        .unwrap_or_else(|| panic!("宿主源码里必须有 `pub fn {name}(`"));
     let rest = &source[start..];
     let end = rest
         .find("\n}\n")
@@ -2364,8 +2363,7 @@ fn engine_action_sets(source: &str, label: &str) -> (Vec<String>, Vec<String>) {
 /// 判据（⭐ `#212` 的**结构耦合**）：**借宿主**的动作集必须与**引擎命令**的动作集逐条相同。
 #[test]
 fn only_engine_commands_take_the_engine_borrow() {
-    let (borrow_predicate, engine_command) =
-        engine_action_sets(include_str!("host/devices_transport.rs"), "LF");
+    let (borrow_predicate, engine_command) = engine_action_sets(HOST_SOURCE, "LF");
     observe(&format!(
         "[transport-e2e] ⑧ 借宿主的动作集={borrow_predicate:?} == 引擎命令集={engine_command:?}；\
          界面回调族（PlayPause / ResumeFromCursor / Cancel / GoToBeginning）均不在借内"
@@ -2375,10 +2373,10 @@ fn only_engine_commands_take_the_engine_borrow() {
 /// 判据（`#216` 的**防线**）：源码被 Windows 检出成 **CRLF** 时，同一套源码探针必须仍绿。
 #[test]
 fn source_probes_hold_on_a_crlf_checkout() {
-    let lf_source = lf(include_str!("host/devices_transport.rs"));
+    let lf_source = lf(HOST_SOURCE);
     let crlf_source = as_crlf(&lf_source);
 
-    assert!(!lf_source.contains('\r'), "仓库里的 `host.rs` 必须是 LF");
+    assert!(!lf_source.contains('\r'), "仓库里的宿主源码必须是 LF");
     assert!(crlf_source.contains("\r\n"), "防线夹具必须真的带 CRLF");
     assert_eq!(
         crlf_source.matches("\r\n").count(),
@@ -2397,22 +2395,19 @@ fn source_probes_hold_on_a_crlf_checkout() {
         "LF 探针必须真的抽到动作名（防空，⛔ 不是恒真）"
     );
     observe(&format!(
-        "[#216] 同一份 `host.rs` 的 CRLF 副本 ⇒ 借宿主/引擎命令集与 LF 逐条相同：{:?}",
+        "[#216] 同一份宿主源码的 CRLF 副本 ⇒ 借宿主/引擎命令集与 LF 逐条相同：{:?}",
         lf_sets.0
     ));
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn pressing_the_record_button_starts_and_stops_a_session() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
@@ -2424,17 +2419,14 @@ fn pressing_the_record_button_starts_and_stops_a_session() {
     );
 }
 
-/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host.rs`
+/// ⚠ 字符串契约存根（新 UI 重构后）：本测试目前只读 `ui/app.slint` 与 `src/host/`
 #[test]
 fn every_interactive_node_in_the_live_tree_carries_a_non_empty_accessible_name() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
     .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let aether_host = read_host_source();
     assert!(aether_app.contains("> playing:"), "契约面必须声明 playing");
     assert!(
         aether_host.contains("apply_transport"),
