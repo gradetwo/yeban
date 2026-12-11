@@ -46,10 +46,10 @@ Também é possível abrir diretamente pela linha de comando: \texttt{yeban-app 
 Quando você executa sem especificar um projeto, aparece o seletor de projeto inicial.
 Ele agrupa os pontos de entrada em \textbf{Recentes}, \textbf{Projetos de
 demonstração}, \textbf{Modelos de projeto}, \textbf{Meus modelos} e uma entrada de
-projeto vazio deixada na aba ``Novo projeto''. Uma demonstração precisa ser baixada primeiro (40--122 MB): uma demonstração ainda não baixada pede confirmação em uma caixa de diálogo de download antes de iniciar; depois de baixada, abre automaticamente e permite explorar sem tocar
+projeto vazio deixada na categoria ``Novo projeto''. Uma demonstração precisa ser baixada primeiro (40--122 MB): uma demonstração ainda não baixada pede confirmação em uma caixa de diálogo de download antes de iniciar; depois de baixada, abre automaticamente e permite explorar sem tocar
 no seu trabalho; um projeto recente devolve você a onde parou.
 
-\screenshot{ch02-startup-chooser}{O seletor de projeto inicial com suas quatro abas de categorias e a aba ``Novo projeto''}
+\screenshot{ch02-startup-chooser}{O seletor de projeto inicial com suas categorias de navegação e a entrada ``Novo projeto''}
 
 \subsection{Salvar é atômico}
 
@@ -124,7 +124,7 @@ Configurações do projeto & Andamento / tonalidade / fórmula de compasso / tax
 \subsection{Novo a partir de modelo}
 
 Arquivo $\to$ Novo a partir de modelo... abre o seletor de modelos, listando dois tipos:
-\textbf{modelos de fábrica} (fornecidos com o aplicativo) e \textbf{modelos do usuário} (os
+\textbf{Modelos de fábrica} (fornecidos com o aplicativo) e \textbf{Meus modelos} (os
 que você salvou). Selecionar um cria um novo projeto a partir desse esqueleto. O seletor
 agrupa as entradas por origem, depois por estilo e depois por subestilo, e oferece um campo
 de busca que filtra enquanto você digita. Todas as entradas são listadas — nada é dobrado;
@@ -146,19 +146,19 @@ mantém apenas os recursos aos quais o projeto atual realmente faz referência e
 histórico de desfazer (e as propostas não mescladas), de modo que um projeto criado a partir
 dele começa com a pilha de desfazer vazia.
 
-Modelos do usuário podem ser renomeados ou excluídos diretamente no seletor: o rename acontece no lugar e a exclusão exige um segundo clique em «Confirmar exclusão» para confirmar. As duas ações mexem apenas na pasta de modelos do usuário; os modelos de fábrica continuam somente leitura.
+Meus modelos podem ser renomeados ou excluídos diretamente no seletor: a renomeação acontece no lugar e a exclusão exige um segundo clique em «Confirmar exclusão» para confirmar. As duas ações mexem apenas na pasta de modelos do usuário; os modelos de fábrica continuam somente leitura.
 
 \screenshot{ch02-template-dialog}{A caixa de diálogo Salvar como modelo mostrando os três campos, a linha de dica e o estado de confirmação de mesmo nome}
 
 \section{Projetos recentes e recuperação}
 
-Só projetos com localização em disco entram em Projetos recentes; modelos e projetos de demonstração abrem como cópias sem nome e não são registrados. Abri-los por caminho (no seletor inicial via ``Projetos recentes'' ou no seletor de arquivos, ou com \texttt{--open} na linha de comando) e criá-los no menu Arquivo gravando-os em disco (ou salvando-os) os registram. Você o encontra na
-aba ``Recentes'' do seletor inicial: um clique apenas o seleciona — o duplo clique, Enter ou o botão ``Abrir'' do rodapé o abre; a lista não oferece
+Só projetos com localização em disco entram em Projetos recentes; modelos e projetos de demonstração abrem como cópias sem nome e não são registrados. Abri-los por caminho (no seletor inicial via ``Recentes'' ou no seletor de arquivos, ou com \texttt{--open} na linha de comando) e criá-los no menu Arquivo gravando-os em disco (ou salvando-os) os registram. Você o encontra na
+categoria ``Recentes'' do seletor inicial: um clique apenas o seleciona — o duplo clique, Enter ou o botão ``Abrir'' do rodapé o abre; a lista não oferece
 nenhuma entrada de remoção por registro. Projetos recentes, idioma
 e layout compartilham um único armazenamento local de configurações, então mudar o idioma ou
 o layout não expulsa os projetos recentes.
 
-Detalhes do salvamento automático: os rascunhos são escritos a cada 60 segundos por padrão; o intervalo pode ser alterado com a variável de ambiente \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (apelido \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), intervalo válido de 5 a 3600 segundos, valores fora do intervalo são limitados ao extremo mais próximo e valores inválidos voltam para 60 segundos. Ao reabrir um projeto, o aplicativo examina o diretório do projeto e classifica o que encontra: rascunhos corrompidos são renomeados para quarentena (\texttt{<name>.yeban.autosave.corrupt}, numerados em caso de conflito); rascunhos desatualizados (o projeto real foi atualizado desde então) são excluídos; arquivos temporários restantes deste projeto só são excluídos após uma tripla verificação (prefixo do nome de arquivo deste projeto, forma de identificador plausível e data de modificação com pelo menos 60 segundos); arquivos temporários que não podem ser confirmados e arquivos de outros projetos são apenas relatados, nunca excluídos e nunca se tornam candidatos à recuperação; um rascunho idêntico byte a byte ao projeto salvo é ignorado e nunca listado; um arquivo anexo \texttt{.recover} legado legível também é listado como candidato, enquanto um ilegível é apenas relatado, nunca excluído; um expirado é excluído na hora, e só é mantido e relatado se a exclusão falhar. O aviso de recuperação também abre quando há apenas notificações e nenhum rascunho recuperável. No painel, cada rascunho tem seu próprio botão ``Restaurar rascunho''; aceitar abre-o como uma nova sessão, deixa o projeto original intacto e exclui o rascunho consumido na hora; ``Descartar rascunho e colocar em quarentena'' é um único botão que coloca todos os candidatos listados em quarentena de uma só vez (não os exclui), e um candidato cuja quarentena falha permanece no lugar e continua bloqueando o salvamento automático. O rascunho vive no mesmo diretório que o projeto oficial, com o mesmo nome e a última extensão substituída por \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}); para voltar a um estado anterior, use a Máquina do tempo do arranjo (Undo Tree). Há apenas um rascunho por projeto (\texttt{<name>.yeban.autosave}); cada gravação a cada 60 segundos sobrescreve o mesmo arquivo, nenhum \texttt{.bak} é criado; não há backup rotativo de várias versões.
+Detalhes do salvamento automático: os rascunhos são escritos a cada 60 segundos por padrão; o intervalo pode ser alterado com a variável de ambiente \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (apelido \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), intervalo válido de 5 a 3600 segundos, valores fora do intervalo são limitados ao extremo mais próximo e valores inválidos voltam para 60 segundos. Ao reabrir um projeto, o aplicativo examina o diretório do projeto e classifica o que encontra: rascunhos corrompidos são renomeados para quarentena (\texttt{<name>.yeban.autosave.corrupt}, numerados em caso de conflito); rascunhos desatualizados (o projeto real foi atualizado desde então) são excluídos; arquivos temporários restantes deste projeto só são excluídos após uma tripla verificação (prefixo do nome de arquivo deste projeto, forma de identificador plausível e data de modificação com pelo menos 60 segundos); arquivos temporários que não podem ser confirmados e arquivos de outros projetos são apenas relatados, nunca excluídos e nunca se tornam candidatos à recuperação; um rascunho idêntico byte a byte ao projeto salvo é ignorado e nunca listado; um arquivo anexo \texttt{.recover} legado legível também é listado como candidato, enquanto um ilegível é apenas relatado, nunca excluído; um expirado é excluído na hora, e só é mantido e relatado se a exclusão falhar. O aviso de recuperação abre somente quando há pelo menos um rascunho recuperável, ou quando um dos rascunhos ou arquivos anexos deste projeto precisa de atenção (corrompido, desatualizado ou inválido). Arquivos de outros projetos e arquivos temporários que não podem ser confirmados aparecem apenas na lista de avisos; nunca abrem o painel por conta própria. No painel, cada rascunho tem seu próprio botão ``Restaurar rascunho''; aceitar abre-o como uma nova sessão, deixa o projeto original intacto e exclui o rascunho consumido na hora; ``Descartar rascunho e colocar em quarentena'' é um único botão que coloca todos os candidatos listados em quarentena de uma só vez (não os exclui), e um candidato cuja quarentena falha permanece no lugar e continua bloqueando o salvamento automático. O rascunho vive no mesmo diretório que o projeto oficial, com o mesmo nome e a última extensão substituída por \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}); para voltar a um estado anterior, use a Máquina do tempo do arranjo (Undo Tree). Há apenas um rascunho por projeto (\texttt{<name>.yeban.autosave}); cada gravação a cada 60 segundos sobrescreve o mesmo arquivo, nenhum \texttt{.bak} é criado; não há backup rotativo de várias versões.
 Antes de cada escrita do salvamento automático, o temporizador passa por cinco portas de omissão em ordem; se qualquer uma se aplicar, o passo é omitido e nenhum rascunho é escrito. Nenhuma dessas omissões escreve recibo de módulo: a porta de gravação retorna em silêncio, as portas de omissão sem destino e de recuperação pendente apenas deixam uma linha na barra de estado pelo aviso de estado, e as portas de geração após salvar e de impressão digital retornam SkippedUnchanged sem recibo — uma omissão silenciosa deliberada, não uma falha: (1) proteção de gravação — nenhum rascunho é escrito durante uma gravação; (2) omissão sem destino — sem localização atual do projeto (projeto sem nome ou sessão restaurada de um rascunho) nada é escrito, e o temporizador nunca volta ao caminho de inicialização; (3) porta de geração após salvar (\texttt{autosave::note\_saved}) — cada salvamento bem-sucedido incrementa a geração e exclui o rascunho, e quando o temporizador vê a mudança de geração apenas relê a base em vez de escrever de novo o conteúdo recém-salvo como rascunho; (4) porta de impressão digital (\texttt{autosave::draft\_needs\_write}) — nada é escrito quando a impressão digital do projeto não mudou ou não pode ser calculada; (5) porta de recuperação pendente (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — quando o painel de recuperação tem um candidato não atendido, todo o passo cede e os bytes do candidato permanecem intactos.
 
 Abrir / restaurar projeto... também serve para recuperação: depois de selecionar um arquivo
@@ -167,14 +167,14 @@ registrados nele.
 
 \section{Configurações do projeto: taxa de amostragem, andamento, fórmula de compasso}
 
-Na aba ``Novo projeto'' do seletor inicial, você pode definir alguns conceitos básicos para o
+Na categoria ``Novo projeto'' do seletor inicial, você pode definir alguns conceitos básicos para o
 projeto vazio; eles são gravados no novo projeto:
 
 \begin{itemize}
   \item \textbf{Andamento (BPM)}: faixa aceita de 20--999; entradas fora da faixa ou inválidas são rejeitadas explicitamente (nenhum projeto novo é criado e o erro fica no recibo), e não trazidas de volta silenciosamente ao domínio legal.
   \item \textbf{Armadura de clave}: pode ficar sem definição (o estado de fábrica de um projeto vazio canônico) ou usar sustenidos/bemóis de $-7$ a $+7$.
   \item \textbf{Fórmula de compasso}: numerador 1--32; denominador apenas 1, 2, 4, 8, 16 ou 32.
-  \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto; apenas cinco níveis fixos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca um valor Hz arbitrário. A lista da aba ``Novo projeto'' oferece exatamente esses cinco e começa com 48 kHz selecionado; a taxa só é escolhida ao criar um projeto, e um projeto existente não tem entrada para trocá-la.
+  \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto; apenas cinco níveis fixos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca um valor Hz arbitrário. A lista do formulário ``Novo projeto'' oferece exatamente esses cinco e começa com 48 kHz selecionado; a taxa só é escolhida ao criar um projeto, e um projeto existente não tem entrada para trocá-la.
 \end{itemize}
 
 Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso\index{fórmula de compasso} (\texttt{BarGrid}), e a
@@ -198,15 +198,15 @@ pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra um a
 
 As leituras de timecode têm largura fixa: 3 dígitos para o compasso (a partir de 1), 2 para o tempo (a partir de 1) e 3 para o tick dentro do tempo (a partir de 0), separados por pontos --- «001.02.240» significa compasso 1, tempo 2, tick 240. Um número de compasso com mais de três dígitos é escrito por inteiro, sem truncamento.
 
-De onde pode vir o erro de compasso inválido: a indicação de compasso na aba Novo projeto é um passo a passo --- o numerador fica limitado a 1--32 e o denominador só percorre 1, 2, 4, 8, 16 e 32 ---, então «invalid time signature, cannot compute clip length» não pode ser disparada pelo próprio fluxo de criação. Ela vem de arquivos de projeto editados à mão, gravações via API externa ou criação de clips, isto é, de entradas que não são o formulário de criação.
+De onde pode vir o erro de compasso inválido: a indicação de compasso no formulário Novo projeto é um passo a passo --- o numerador fica limitado a 1--32 e o denominador só percorre 1, 2, 4, 8, 16 e 32 ---, então «invalid time signature, cannot compute clip length» não pode ser disparada pelo próprio fluxo de criação. Ela vem de arquivos de projeto editados à mão, gravações via API externa ou criação de clips, isto é, de entradas que não são o formulário de criação.
 
 \subsection{Mapa de andamento e transporte em tempo real}
 
-O valor de andamento da aba Novo projeto é apenas o BPM base (tick 0). O projeto também guarda um mapa de andamento\index{mapa de andamento} (\texttt{tempo\_map}): o tick 0 usa o BPM base e um ponto em tick $>0$ passa a usar o BPM daquele ponto. A interface atual não tem editor de mapa de andamento; o mapa só pode ser gravado pela chamada MCP \texttt{setTempoPoint} ou adotado numa importação MIDI. A exportação offline, a renderização de master via MCP e o transporte em tempo real convertem quadros pelo mapa: o relógio do transporte consome tempo\_map e troca de velocidade nos pontos, de modo que o tempo ouvido e o tempo exibido coincidem。
+O valor de andamento do formulário Novo projeto é apenas o BPM base (tick 0). O projeto também guarda um mapa de andamento\index{mapa de andamento} (\texttt{tempo\_map}): o tick 0 usa o BPM base e um ponto em tick $>0$ passa a usar o BPM daquele ponto. A interface atual não tem editor de mapa de andamento; o mapa só pode ser gravado pela chamada MCP \texttt{setTempoPoint} ou adotado numa importação MIDI. A exportação offline, a renderização de master via MCP e o transporte em tempo real convertem quadros pelo mapa: o relógio do transporte consome tempo\_map e troca de velocidade nos pontos, de modo que o tempo ouvido e o tempo exibido coincidem。
 
 A taxa de amostragem do projeto não é a taxa de exportação. No diálogo de exportação WAV da GUI, o campo de taxa de amostragem segue o projeto enquanto estiver vazio ou com \texttt{auto} (\texttt{project.sample\_rate()}); um valor em Hz concreto substitui a taxa dessa exportação (com reamostragem se diferir). A substituição afeta apenas essa saída e nunca é gravada de volta no projeto, então a taxa de áudio do projeto não muda. A ferramenta MCP \texttt{yeban\_render\_master} usa um \texttt{sampleRate} explícito pelo mesmo caminho.
 
-\screenshot{ch02-new-project-details}{A aba Novo projeto mostrando as quatro entradas: andamento, armadura de clave, fórmula de compasso e taxa de amostragem}
+\screenshot{ch02-new-project-details}{O formulário Novo projeto mostra as quatro entradas: andamento, armadura de clave, fórmula de compasso e taxa de amostragem}
 
 
 \section{Temas e aparência}

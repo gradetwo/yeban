@@ -47,10 +47,10 @@ Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
 arrancar. Agrupa los puntos de entrada en \textbf{Recientes},
 \textbf{Proyectos de demostración}, \textbf{Plantillas de proyecto},
 \textbf{Mis plantillas}, y una entrada de proyecto vacío que queda en la
-pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (40--122 MB): una demostración aún no descargada pide confirmación en un cuadro de descarga antes de empezar; una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
+categoría «Nuevo proyecto». Una demostración hay que descargarla primero (40--122 MB): una demostración aún no descargada pide confirmación en un cuadro de descarga antes de empezar; una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
 un proyecto reciente te devuelve a donde lo dejaste.
 
-\screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»}
+\screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus categorías de navegación y la entrada «Nuevo proyecto»}
 
 \subsection{Guardar es atómico}
 
@@ -129,8 +129,8 @@ Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia d
 \subsection{Nuevo desde plantilla}
 
 Archivo $\to$ Nuevo desde plantilla... abre el selector de plantillas, que lista dos
-tipos: \textbf{plantillas de fábrica}\index{plantilla de proyecto (project template)} (incluidas con la aplicación) y
-\textbf{plantillas de usuario} (las que guardaste). Al seleccionar una se crea un
+tipos: \textbf{Plantillas de fábrica}\index{plantilla de proyecto (project template)} (incluidas con la aplicación) y
+\textbf{Mis plantillas} (las que guardaste). Al seleccionar una se crea un
 proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
 luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
 mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
@@ -160,12 +160,12 @@ Las plantillas de usuario se pueden renombrar o eliminar directamente en el sele
 \section{Proyectos recientes y recuperación}
 
 Solo los proyectos con ubicación en disco entran en Proyectos recientes; las plantillas y los proyectos de demostración se abren como copias sin nombre y no se registran. Abrirlos por ruta (en el selector de arranque «Proyectos recientes» o el selector de archivos, o con \texttt{--open} en la línea de comandos) y crearlos en el menú Archivo escribiéndolos en disco (o guardándolos) los registra. La encuentras en la
-pestaña «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
+categoría «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
 lista no ofrece ninguna entrada para eliminar registros individuales. Los
 proyectos recientes, el idioma y el diseño comparten un mismo almacén local de
 ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.
 
-Detalles del autoguardado\index{autoguardado (autosave)}: los borradores se escriben cada 60 segundos por defecto; el intervalo puede cambiarse con la variable de entorno \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), rango válido de 5 a 3600 segundos, los valores fuera de rango se limitan al extremo más cercano y los valores no analizables vuelven a 60 segundos. Al reabrir un proyecto, la aplicación examina el directorio del proyecto y clasifica lo que encuentra: los borradores corruptos se ponen en cuarentena con otro nombre (\texttt{<name>.yeban.autosave.corrupt}, numerados en caso de conflicto); los borradores obsoletos (el proyecto real se actualizó desde entonces) se eliminan; los archivos temporales sobrantes de este proyecto solo se eliminan tras una triple comprobación (prefijo del nombre de archivo de este proyecto, forma de identificador plausible y fecha de modificación de al menos 60 segundos); los archivos temporales que no se pueden confirmar y los archivos de otros proyectos solo se informan, nunca se eliminan y nunca se convierten en candidatos a recuperación; un borrador idéntico byte a byte al proyecto guardado se omite y nunca se lista; un archivo adjunto \texttt{.recover} heredado y legible también se lista como candidato, mientras que uno ilegible solo se informa, nunca se elimina; uno caducado se elimina en el acto, y solo se conserva e informa si la eliminación falla. El aviso de recuperación también se abre cuando solo hay notificaciones y ningún borrador recuperable. En el panel, cada borrador tiene su propio botón «Restaurar borrador»; aceptarlo lo abre como una nueva sesión, deja intacto el proyecto original y elimina el borrador consumido al momento; «Descartar borrador y poner en cuarentena» es un único botón que pone en cuarentena todos los candidatos listados a la vez (no los elimina), y un candidato cuya cuarentena falla se queda en su lugar y sigue bloqueando el autoguardado. El borrador vive en el mismo directorio que el proyecto oficial, con el mismo nombre y la última extensión sustituida por \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}); para volver a un estado anterior, use la Máquina del tiempo de versiones (árbol de deshacer). Solo hay un borrador por proyecto (\texttt{<name>.yeban.autosave}); cada escritura cada 60 segundos sobrescribe el mismo archivo, no se crea ningún \texttt{.bak}; no hay copia de seguridad rotativa de varias versiones.
+Detalles del autoguardado\index{autoguardado (autosave)}: los borradores se escriben cada 60 segundos por defecto; el intervalo puede cambiarse con la variable de entorno \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), rango válido de 5 a 3600 segundos, los valores fuera de rango se limitan al extremo más cercano y los valores no analizables vuelven a 60 segundos. Al reabrir un proyecto, la aplicación examina el directorio del proyecto y clasifica lo que encuentra: los borradores corruptos se ponen en cuarentena con otro nombre (\texttt{<name>.yeban.autosave.corrupt}, numerados en caso de conflicto); los borradores obsoletos (el proyecto real se actualizó desde entonces) se eliminan; los archivos temporales sobrantes de este proyecto solo se eliminan tras una triple comprobación (prefijo del nombre de archivo de este proyecto, forma de identificador plausible y fecha de modificación de al menos 60 segundos); los archivos temporales que no se pueden confirmar y los archivos de otros proyectos solo se informan, nunca se eliminan y nunca se convierten en candidatos a recuperación; un borrador idéntico byte a byte al proyecto guardado se omite y nunca se lista; un archivo adjunto \texttt{.recover} heredado y legible también se lista como candidato, mientras que uno ilegible solo se informa, nunca se elimina; uno caducado se elimina en el acto, y solo se conserva e informa si la eliminación falla. El aviso de recuperación se abre solo cuando hay al menos un borrador recuperable, o cuando uno de los borradores o archivos adjuntos de este proyecto necesita atención (corrupto, obsoleto o no válido). Los archivos de otros proyectos y los archivos temporales que no se pueden confirmar solo aparecen en la lista de avisos; nunca abren el panel por sí solos. En el panel, cada borrador tiene su propio botón «Restaurar borrador»; aceptarlo lo abre como una nueva sesión, deja intacto el proyecto original y elimina el borrador consumido al momento; «Descartar borrador y poner en cuarentena» es un único botón que pone en cuarentena todos los candidatos listados a la vez (no los elimina), y un candidato cuya cuarentena falla se queda en su lugar y sigue bloqueando el autoguardado. El borrador vive en el mismo directorio que el proyecto oficial, con el mismo nombre y la última extensión sustituida por \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}); para volver a un estado anterior, use la Máquina del tiempo de versiones (árbol de deshacer). Solo hay un borrador por proyecto (\texttt{<name>.yeban.autosave}); cada escritura cada 60 segundos sobrescribe el mismo archivo, no se crea ningún \texttt{.bak}; no hay copia de seguridad rotativa de varias versiones.
 Antes de cada escritura del autoguardado, el temporizador pasa cinco puertas de omisión en orden; si se cumple cualquiera, se omite el paso y no se escribe ningún borrador. Ninguna de estas omisiones escribe un recibo de módulo: la puerta de grabación vuelve en silencio, las puertas de omisión sin destino y de recuperación pendiente solo dejan una línea en la barra de estado mediante el aviso de estado, y las puertas de generación tras guardar y de huella devuelven SkippedUnchanged sin recibo — una omisión silenciosa deliberada, no un fallo: (1) protección de grabación — no se escribe ningún borrador mientras se graba; (2) omisión sin destino — sin ubicación actual del proyecto (proyecto sin nombre o sesión restaurada desde un borrador) no se escribe nada, y el temporizador nunca retrocede a la ruta de inicio; (3) puerta de generación tras guardar (\texttt{autosave::note\_saved}) — cada guardado correcto incrementa la generación y elimina el borrador, y cuando el temporizador ve el cambio de generación solo vuelve a leer la base en lugar de escribir de nuevo el contenido recién guardado como borrador; (4) puerta de huella (\texttt{autosave::draft\_needs\_write}) — no se escribe nada cuando la huella del proyecto no ha cambiado o no se puede calcular; (5) puerta de recuperación pendiente (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — cuando el panel de recuperación tiene un candidato sin atender, todo el paso cede y los bytes del candidato quedan intactos.
 
 Abrir / restaurar proyecto... también sirve para recuperar: después de seleccionar
@@ -174,7 +174,7 @@ historial y del banco de recursos registrados en él.
 
 \section{Ajustes del proyecto: frecuencia de muestreo, tempo, indicación de compás}
 
-En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
+En la categoría «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
 básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 
 \begin{itemize}
@@ -208,11 +208,11 @@ registrada, no un fallo.
 
 Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos --- «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.
 
-De dónde puede venir el error de compás inválido: la indicación de compás en la pestaña Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
+De dónde puede venir el error de compás inválido: la indicación de compás en el formulario Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
 
 \subsection{Mapa de tempo y transporte en tiempo real}
 
-El valor Tempo de la pestaña Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
+El valor Tempo del formulario Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
 también guarda un mapa de tempo (\texttt{tempo\_map}): el tick 0 usa el BPM base y un
 punto en tick $>0$ cambia el tempo desde ese tick. La interfaz actual no tiene editor
 de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
@@ -223,7 +223,7 @@ velocidad en sus puntos, así que el tiempo oído y el tiempo mostrado coinciden
 
 La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale \texttt{auto} (\texttt{project.sample\_rate()}); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP \texttt{yeban\_render\_master} usa un \texttt{sampleRate} explícito por la misma vía.
 
-\screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
+\screenshot{ch02-new-project-details}{El formulario Nuevo proyecto muestra las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 
 
 \section{Temas y apariencia}
