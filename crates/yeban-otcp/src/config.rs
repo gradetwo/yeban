@@ -95,6 +95,9 @@ pub struct OtcpConfig {
     pub tuning_hz: f32,
     /// 量测门：导出文件相对音符目标的中位 |偏差| 上限（音分，缺省 50）。
     pub measure_gate_cents: f32,
+    /// 可选的 OpenTune 二进制 SHA-256 指纹固定（64 位十六进制；缺省读 `YEBAN_OPENTUNE_BIN_SHA256`）。
+    #[serde(default)]
+    pub opentune_bin_sha256: Option<String>,
 }
 
 impl Default for OtcpConfig {
@@ -107,8 +110,21 @@ impl Default for OtcpConfig {
             timeouts: OtcpTimeouts::default(),
             tuning_hz: 440.0,
             measure_gate_cents: 50.0,
+            opentune_bin_sha256: default_bin_sha256(),
         }
     }
+}
+
+/// 缺省二进制 SHA-256 固定值（环境变量 `YEBAN_OPENTUNE_BIN_SHA256`）。
+pub const ENV_OPENTUNE_BIN_SHA256: &str = "YEBAN_OPENTUNE_BIN_SHA256";
+
+/// 读取可选的 OpenTune 二进制 SHA-256 固定值。
+#[must_use]
+pub fn default_bin_sha256() -> Option<String> {
+    std::env::var(ENV_OPENTUNE_BIN_SHA256)
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
 }
 
 /// 缺省二进制路径：`YEBAN_OPENTUNE_BIN` ＞ `~/.local/bin/OpenTune`。

@@ -970,14 +970,47 @@ impl TokenFile {
 
     /// 读取已有令牌；不存在则生成并落盘。
     pub fn load_or_create(&self) -> Result<(BearerToken, bool), SecurityError> {
+        self.load_or_rotate(None, false)
+    }
+
+    /// 强制轮换令牌：生成新 256-bit 令牌并原子覆盖落盘。
+    pub fn rotate(&self) -> Result<BearerToken, SecurityError> {
+        let generated = BearerToken::try_generate()?;
+        self.save(&generated.token)?;
+        Ok(generated.token)
+    }
+
+    /// 读取已有令牌；当 `force_rotate` 为真、文件不存在、或文件修改时间超过 `max_age` 时轮换并落盘。
+    ///
+    /// 返回 `(token, rotated_or_created)`。
+    pub fn load_or_rotate(
+        &self,
+        max_age: Option<std::time::Duration>,
+        force_rotate: bool,
+    ) -> Result<(BearerToken, bool), SecurityError> {
+        if force_rotate {
+            return Ok((self.rotate()?, true));
+        }
         match self.load() {
-            Ok(token) => Ok((token, false)),
+            Ok(token) => {
+                if let Some(ttl) = max_age
+                    && let Ok(meta) = fs::metadata(&self.path)
+                    && let Ok(modified) = meta.modified()
+                {
+                    let expired = match std::time::SystemTime::now().duration_since(modified) {
+                        Ok(age) => age >= ttl,
+                        Err(_) => false,
+                    };
+                    if expired {
+                        return Ok((self.rotate()?, true));
+                    }
+                }
+                Ok((token, false))
+            }
             Err(SecurityError::Io { source, .. })
                 if source.kind() == std::io::ErrorKind::NotFound =>
             {
-                let generated = BearerToken::try_generate()?;
-                self.save(&generated.token)?;
-                Ok((generated.token, true))
+                Ok((self.rotate()?, true))
             }
             Err(error) => Err(error),
         }
@@ -1413,4 +1446,37 @@ fn bytes_to_hex(bytes: &[u8]) -> String {
         out.push(char::from_digit(u32::from(byte & 0x0f), 16).unwrap_or('0'));
     }
     out
+
+}
+
+#[cfg(test)]
+mod token_rotation_tests {
+    use super::*;
+
+    #[test]
+    fn token_file_rotate_and_ttl_expiry() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-token-rot-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+        let file = TokenFile::new(dir.join("session.token"));
+        let (first, created) = file.load_or_create().expect("first create");
+        assert!(created);
+        let (reused, rotated) = file.load_or_rotate(None, false).expect("reuse");
+        assert!(!rotated);
+        assert_eq!(first.expose(), reused.expose());
+
+        let (forced, rotated) = file.load_or_rotate(None, true).expect("force rotate");
+        assert!(rotated);
+        assert_ne!(first.expose(), forced.expose());
+
+        let (expired_new, rotated) = file
+            .load_or_rotate(Some(std::time::Duration::ZERO), false)
+            .expect("ttl rotate");
+        assert!(rotated);
+        assert_ne!(forced.expose(), expired_new.expose());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

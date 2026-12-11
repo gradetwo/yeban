@@ -228,9 +228,20 @@ where
         drained: popped,
         ..LivePumpReport::default()
     };
-    let mut outgoing = [EngineEvent::IDLE; PUMP_CHUNK];
+    // MPE 每通道 3 轴（弯音/压力/滑音 CC74）零分配状态跟踪（A3）：
+    // 成员通道 1..=15 默认 ±48 半音弯音范围，主通道 0 默认 ±2 半音。
+    const MPE_SLIDE_CC: u8 = 74;
+    #[derive(Clone, Copy, Default)]
+    struct MpeAxisState {
+        pitch_bend_semitones: f32,
+        pressure: f32,
+        slide: f32,
+    }
+    let mut mpe_channels = [MpeAxisState::default(); 16];
+    let mut outgoing = [EngineEvent::IDLE; PUMP_CHUNK * 2];
     let mut mapped = 0_usize;
     for event in &incoming[..popped] {
+        let channel = event.status & 0x0F;
         match note_action(*event) {
             NoteAction::On { pitch, velocity } => {
                 outgoing[mapped] = EngineEvent::NoteOn {
@@ -250,20 +261,46 @@ where
                 outgoing[mapped] = EngineEvent::ControlChange { controller, value };
                 mapped = mapped.saturating_add(1);
                 report.control_changes = report.control_changes.saturating_add(1);
+                if controller == MPE_SLIDE_CC {
+                    let st = &mut mpe_channels[usize::from(channel)];
+                    st.slide = f32::from(value) / 127.0;
+                    outgoing[mapped] = EngineEvent::MpeExpression {
+                        track,
+                        channel,
+                        pitch_bend_semitones: st.pitch_bend_semitones,
+                        pressure: st.pressure,
+                        slide: st.slide,
+                    };
+                    mapped = mapped.saturating_add(1);
+                }
             }
             NoteAction::PitchBend { value14 } => {
                 let wheel = ((value14 & 0x3FFF) >> 7) as u8;
                 outgoing[mapped] = EngineEvent::PitchBend { track, wheel };
                 mapped = mapped.saturating_add(1);
                 report.pitch_bends = report.pitch_bends.saturating_add(1);
-            }
-            NoteAction::ChannelPressure { channel, pressure } => {
+                let bend_range = if channel == 0 { 2.0_f32 } else { 48.0_f32 };
+                let normalized = (f32::from(value14 & 0x3FFF) - 8192.0) / 8192.0;
+                let st = &mut mpe_channels[usize::from(channel)];
+                st.pitch_bend_semitones = normalized * bend_range;
                 outgoing[mapped] = EngineEvent::MpeExpression {
                     track,
                     channel,
-                    pitch_bend_semitones: 0.0,
-                    pressure: f32::from(pressure) / 127.0,
-                    slide: 0.0,
+                    pitch_bend_semitones: st.pitch_bend_semitones,
+                    pressure: st.pressure,
+                    slide: st.slide,
+                };
+                mapped = mapped.saturating_add(1);
+            }
+            NoteAction::ChannelPressure { channel, pressure } => {
+                let st = &mut mpe_channels[usize::from(channel)];
+                st.pressure = f32::from(pressure) / 127.0;
+                outgoing[mapped] = EngineEvent::MpeExpression {
+                    track,
+                    channel,
+                    pitch_bend_semitones: st.pitch_bend_semitones,
+                    pressure: st.pressure,
+                    slide: st.slide,
                 };
                 mapped = mapped.saturating_add(1);
             }

@@ -1262,12 +1262,12 @@ impl EngineSnapshot {
         self
     }
 
-    /// ⭐ **按素材哈希注入 PCM**（任务单 `#135`；控制线程，允许分配）。
-    pub fn with_audio_asset(
-        mut self,
+    /// 原地按素材哈希注入 PCM（控制线程，允许分配；失败时不消耗快照，避免按资产克隆整份快照）。
+    pub fn attach_audio_asset(
+        &mut self,
         asset: &AssetHash,
         pcm: AudioPcm,
-    ) -> Result<Self, AudioClipError> {
+    ) -> Result<(), AudioClipError> {
         if pcm.sample_rate() != self.sample_rate {
             return Err(AudioClipError::SampleRateMismatch {
                 pcm_rate: pcm.sample_rate(),
@@ -1278,7 +1278,117 @@ impl EngineSnapshot {
         for schedule in self.audio_clips.values_mut() {
             schedule.attach_pcm_transformed(asset, &pcm)?;
         }
+        Ok(())
+    }
+
+    /// ⭐ **按素材哈希注入 PCM**（任务单 `#135`；控制线程，允许分配）。
+    pub fn with_audio_asset(
+        mut self,
+        asset: &AssetHash,
+        pcm: AudioPcm,
+    ) -> Result<Self, AudioClipError> {
+        self.attach_audio_asset(asset, pcm)?;
         Ok(self)
+    }
+
+    /// 发布侧域级增量投影（C1）：当两次工程状态仅在 MIDI 片段内容/摆放或纯界面字段变化
+    /// （拓扑、采样率、速度、路由、设备链、自动化、冻结、音频片段均未变化）时，
+    /// 仅重算发生 MIDI 变动的单轨 [`NoteSchedule`] 并复用其余轨道与已武装的 SFZ/音频/插件/冻结状态。
+    ///
+    /// 返回 `None` 表示发生了结构/混音/设备/音频变更，调用方应走完整重建路径。
+    #[must_use]
+    pub fn try_incremental_midi_update(
+        &self,
+        prev: &YebanProjectV1,
+        next: &YebanProjectV1,
+        revision: u64,
+    ) -> Option<Self> {
+        if prev.bpm.to_bits() != next.bpm.to_bits()
+            || prev.tempo_map != next.tempo_map
+            || prev.audio_config != next.audio_config
+            || prev.master_bus_track_id != next.master_bus_track_id
+            || prev.routing_graph != next.routing_graph
+            || prev.scenes != next.scenes
+            || prev.transport != next.transport
+            || prev.assets != next.assets
+            || prev.embedded_samples != next.embedded_samples
+            || prev.tracks.len() != next.tracks.len()
+        {
+            return None;
+        }
+        let mut dirty_tracks: Vec<EntityId> = Vec::new();
+        for (id, next_track) in &next.tracks {
+            let prev_track = prev.tracks.get(id)?;
+            if prev_track.kind != next_track.kind
+                || prev_track.volume_db.to_bits() != next_track.volume_db.to_bits()
+                || prev_track.pan.to_bits() != next_track.pan.to_bits()
+                || prev_track.mute != next_track.mute
+                || prev_track.solo != next_track.solo
+                || prev_track.solo_safe != next_track.solo_safe
+                || prev_track.delay_samples != next_track.delay_samples
+                || prev_track.invert_polarity != next_track.invert_polarity
+                || prev_track.tune_offset_cents.map(f64::to_bits)
+                    != next_track.tune_offset_cents.map(f64::to_bits)
+                || prev_track.frozen != next_track.frozen
+                || prev_track.sampler != next_track.sampler
+                || prev_track.devices != next_track.devices
+                || prev_track.lane_chains != next_track.lane_chains
+                || prev_track.macros != next_track.macros
+                || prev_track.automation_lanes != next_track.automation_lanes
+            {
+                return None;
+            }
+            // 冻结轨内容变更必须重烘焙，走全量路径
+            let clips_changed = prev_track.clips != next_track.clips
+                || next_track.clips.values().any(|placement| {
+                    prev.clip_pool.get(&placement.clip_id) != next.clip_pool.get(&placement.clip_id)
+                });
+            if clips_changed {
+                if next_track.frozen.unwrap_or(false) {
+                    return None;
+                }
+                // 若涉及音频片段（旧或新），走全量路径以正确重排 AudioClipSchedule
+                let has_audio = prev_track.clips.values().any(|p| {
+                    matches!(
+                        prev.clip_pool.get(&p.clip_id).map(|e| &e.content),
+                        Some(ClipContent::Audio { .. })
+                    )
+                }) || next_track.clips.values().any(|p| {
+                    matches!(
+                        next.clip_pool.get(&p.clip_id).map(|e| &e.content),
+                        Some(ClipContent::Audio { .. })
+                    )
+                });
+                if has_audio {
+                    return None;
+                }
+                dirty_tracks.push(*id);
+            }
+        }
+
+        let mut updated = self.clone().with_revision(revision);
+        if dirty_tracks.is_empty() {
+            return Some(updated);
+        }
+
+        let tempo = next.tempo();
+        let timebase = crate::synth::TickTimebase::new(&tempo, self.sample_rate);
+        let any_solo = next.any_solo_excluding_master();
+        let sample_rate_f32 = self.sample_rate as f32;
+        for track_id in dirty_tracks {
+            let track = next.tracks.get(&track_id)?;
+            let (schedule, dropped) = project_single_track_schedule(
+                next,
+                track,
+                &timebase,
+                any_solo,
+                sample_rate_f32,
+            );
+            updated.schedules.insert(track_id, schedule);
+            updated.note_schedule_drops = updated.note_schedule_drops.saturating_add(dropped);
+        }
+        updated.scheduled_notes = updated.schedules.values().map(NoteSchedule::len).sum();
+        Some(updated)
     }
 
     /// 原地附上**冻结轨的烘焙 PCM**（构造期，允许分配；失败时不消耗快照，无需克隆）。
@@ -1853,6 +1963,24 @@ fn project_schedules(
     let mut dropped = 0u64;
 
     for (id, track) in &project.tracks {
+        let (schedule, track_dropped) =
+            project_single_track_schedule(project, track, &timebase, any_solo, sample_rate_f32);
+        dropped = dropped.saturating_add(track_dropped);
+        schedules.insert(*id, schedule);
+    }
+
+    (schedules, dropped)
+}
+
+/// 投影单条音轨的 [`NoteSchedule`]（全量重建与域级增量更新共享同一份语义）。
+fn project_single_track_schedule(
+    project: &YebanProjectV1,
+    track: &yeban_model::TrackV3,
+    timebase: &crate::synth::TickTimebase<'_>,
+    any_solo: bool,
+    sample_rate_f32: f32,
+) -> (NoteSchedule, u64) {
+    let mut dropped = 0u64;
         let gain = crate::synth::track_gain_scale(
             track.mute,
             track.solo,
@@ -1983,16 +2111,11 @@ fn project_schedules(
         }
 
         notes.sort_by_key(|note| (note.start_sample(), note.pitch(), note.end_sample()));
-        schedules.insert(
-            *id,
-            NoteSchedule::from_sorted(notes)
-                .with_track_gain(gain)
-                .with_tune_cents(tune_cents)
-                .with_pitch_shapes(pitch_shapes),
-        );
-    }
-
-    (schedules, dropped)
+        let schedule = NoteSchedule::from_sorted(notes)
+            .with_track_gain(gain)
+            .with_tune_cents(tune_cents)
+            .with_pitch_shapes(pitch_shapes);
+        (schedule, dropped)
 }
 
 /// ⭐ 把一个音符的**弯音曲线 ＋ 滑音**投影成 [`PitchShape`]（`#311b`，构造期一次）。
@@ -2730,4 +2853,108 @@ fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
     }
 
     out
+}
+
+#[cfg(test)]
+mod incremental_projection_tests {
+    use super::*;
+    use yeban_model::{ClipContent, ClipPlacement, ClipPoolEntry, MidiNote, TrackKind, TrackV3};
+
+    #[test]
+    fn incremental_midi_update_matches_full_projection_and_skips_clean_tracks() {
+        let mut project = YebanProjectV1::default();
+        let master_id = EntityId::new();
+        project.master_bus_track_id = master_id;
+        project.routing_graph.nodes.push(master_id);
+        project.tracks.insert(
+            master_id,
+            TrackV3 {
+                id: master_id,
+                name: "Master".to_owned(),
+                kind: TrackKind::Master,
+                ..TrackV3::default()
+            },
+        );
+        let t1 = EntityId::new();
+        let t2 = EntityId::new();
+        let c1 = EntityId::new();
+        let c2 = EntityId::new();
+        let n1 = EntityId::new();
+        let n2 = EntityId::new();
+
+        let mut notes1 = BTreeMap::new();
+        notes1.insert(n1, MidiNote::new(n1, 0, 60, 480));
+        let mut notes2 = BTreeMap::new();
+        notes2.insert(n2, MidiNote::new(n2, 0, 64, 480));
+        project.clip_pool.insert(
+            c1,
+            ClipPoolEntry {
+                id: c1,
+                name: "c1".to_owned(),
+                content: ClipContent::Midi { notes: notes1 },
+            },
+        );
+        project.clip_pool.insert(
+            c2,
+            ClipPoolEntry {
+                id: c2,
+                name: "c2".to_owned(),
+                content: ClipContent::Midi { notes: notes2 },
+            },
+        );
+        let mut track1 = TrackV3 {
+            id: t1,
+            name: "T1".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        let p1 = EntityId::new();
+        track1.clips.insert(p1, ClipPlacement { id: p1, clip_id: c1, start_tick: 0, duration_ticks: 960, ..ClipPlacement::default() });
+        let mut track2 = TrackV3 {
+            id: t2,
+            name: "T2".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        let p2 = EntityId::new();
+        track2.clips.insert(p2, ClipPlacement { id: p2, clip_id: c2, start_tick: 0, duration_ticks: 960, ..ClipPlacement::default() });
+        project.routing_graph.nodes.push(t1);
+        project.routing_graph.nodes.push(t2);
+        project.tracks.insert(t1, track1);
+        project.tracks.insert(t2, track2);
+
+        let base = EngineSnapshot::from_project(&project, 1).expect("base snapshot");
+
+        // Edit only track 1's note pitch/start
+        let mut next = project.clone();
+        if let Some(entry) = next.clip_pool.get_mut(&c1)
+            && let ClipContent::Midi { notes } = &mut entry.content
+            && let Some(note) = notes.get_mut(&n1)
+        {
+            note.pitch = 67;
+            note.start_tick = 240;
+        }
+
+        let inc = base
+            .try_incremental_midi_update(&project, &next, 2)
+            .expect("midi-only edit should use incremental path");
+        let full = EngineSnapshot::from_project(&next, 2).expect("full snapshot");
+        assert_eq!(inc.revision(), 2);
+        assert_eq!(inc.scheduled_notes(), full.scheduled_notes());
+        assert_eq!(
+            inc.schedule(&t1).map(|s| s.notes().to_vec()),
+            full.schedule(&t1).map(|s| s.notes().to_vec())
+        );
+        assert_eq!(
+            inc.schedule(&t2).map(|s| s.notes().to_vec()),
+            full.schedule(&t2).map(|s| s.notes().to_vec())
+        );
+
+        // Mixer change must fall back to full rebuild (returns None)
+        let mut mixer_next = project.clone();
+        mixer_next.tracks.get_mut(&t1).unwrap().volume_db = -6.0;
+        assert!(base
+            .try_incremental_midi_update(&project, &mixer_next, 3)
+            .is_none());
+    }
 }

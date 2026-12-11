@@ -877,12 +877,50 @@ pub(crate) fn guard_generated_file_output(
     guard_file_output_inner(output, project_path, None)
 }
 
+/// 可选的 MCP 导出沙箱根目录环境变量（非空时限制所有导出文件与目录落在该目录之内）。
+pub const ENV_EXPORT_ROOT: &str = "YEBAN_MCP_EXPORT_ROOT";
+
+fn guard_export_root_with(
+    resolved: &Path,
+    output: &Path,
+    sandbox_root: Option<&Path>,
+) -> Result<(), Fault> {
+    let Some(root) = sandbox_root else {
+        return Ok(());
+    };
+    let resolved_root = resolve_target(root)?;
+    if !resolved.starts_with(&resolved_root) {
+        return Err(fault_json!(
+            invalid_param,
+            format!(
+                "输出路径超出导出沙箱根目录（{}）: {}",
+                resolved_root.display(),
+                output.display()
+            ),
+            "rule": "exportPathOutsideSandboxRoot",
+            "outputPath": output.display().to_string(),
+            "resolvedPath": resolved.display().to_string(),
+            "sandboxRoot": resolved_root.display().to_string(),
+            "env": ENV_EXPORT_ROOT,
+        ));
+    }
+    Ok(())
+}
+
+fn guard_export_root(resolved: &Path, output: &Path) -> Result<(), Fault> {
+    let root = std::env::var_os(ENV_EXPORT_ROOT)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from);
+    guard_export_root_with(resolved, output, root.as_deref())
+}
+
 fn guard_file_output_inner(
     output: &Path,
     project_path: Option<&Path>,
     expected_extensions: Option<&[&str]>,
 ) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
+    guard_export_root(&resolved, output)?;
     if let Some(project) = project_path
         && (same_file(output, project)? || resolved == resolve_target(project)?)
     {
@@ -952,6 +990,7 @@ pub(crate) fn guard_directory_output(
     project_path: Option<&Path>,
 ) -> Result<(), Fault> {
     let resolved = resolve_target(output)?;
+    guard_export_root(&resolved, output)?;
     if let Ok(metadata) = fs::metadata(output)
         && !metadata.is_dir()
     {
@@ -1132,4 +1171,31 @@ fn same_file(left: &Path, right: &Path) -> Result<bool, Fault> {
 #[cfg(not(unix))]
 fn same_file(_left: &Path, _right: &Path) -> Result<bool, Fault> {
     Ok(false)
+}
+
+#[cfg(test)]
+mod export_sandbox_tests {
+    use super::*;
+
+    #[test]
+    fn guard_export_root_allows_inside_and_rejects_outside() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-export-root-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let root = dir.join("exports");
+        fs::create_dir_all(&root).expect("mkdir");
+        let inside = root.join("mix.wav");
+        let resolved_inside = resolve_target(&inside).expect("resolve inside");
+        guard_export_root_with(&resolved_inside, &inside, Some(&root))
+            .expect("inside root should pass");
+
+        let outside = dir.join("other.wav");
+        let resolved_outside = resolve_target(&outside).expect("resolve outside");
+        let err = guard_export_root_with(&resolved_outside, &outside, Some(&root))
+            .expect_err("outside root must be rejected");
+        assert!(format!("{err:?}").contains("导出沙箱根目录"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

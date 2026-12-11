@@ -2204,10 +2204,9 @@ impl EngineHost {
                     let source_frames = lookup.source_frames;
                     let resampled = lookup.resampled;
                     let from_cache = lookup.from_cache;
-                    match snapshot.clone().with_audio_asset(asset, lookup.pcm) {
-                        Ok(next) => {
-                            let attached = next.audio_pcm_spans().saturating_sub(attached_before);
-                            snapshot = next;
+                    match snapshot.attach_audio_asset(asset, lookup.pcm) {
+                        Ok(()) => {
+                            let attached = snapshot.audio_pcm_spans().saturating_sub(attached_before);
                             report.injected_assets = report.injected_assets.saturating_add(1);
                             report.spans_attached = report.spans_attached.saturating_add(attached);
                             if resampled {
@@ -2691,6 +2690,21 @@ impl EngineHost {
         );
         let _ = self.drain_arm_outcomes();
         let revision = self.snapshot_revision.saturating_add(1);
+        if self.deferred_mark.is_none()
+            && let Some(prev) = self.last_project.as_ref()
+            && let Some(current) = self.current_snapshot()
+            && let Some(updated) = current.try_incremental_midi_update(prev, project, revision)
+        {
+            let published = std::sync::Arc::new(updated);
+            slot.publish_arc(std::sync::Arc::clone(&published));
+            self.snapshot_revision = revision;
+            self.last_mark = Some(mark);
+            self.deferred_mark = None;
+            if self.project_reader.is_none() {
+                self.last_project = Some(project.clone());
+            }
+            return Ok(PublishOutcome::Published(revision));
+        }
         let snapshot =
             Self::project_snapshot_with_ir(project, revision, self.audio_asset_source.as_ref())?;
         if self.arm_precheck(&snapshot, project)? {

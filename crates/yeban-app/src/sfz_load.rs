@@ -1905,13 +1905,70 @@ pub fn decode_sfz_plan(
     decode_sfz_plan_with_override(sfz_path, engine_hz, None)
 }
 
-/// ⭐ 阶段 2：与 [`decode_sfz_plan`] 相同，但带 (c) **手动八度覆盖**
+/// 进程级 SFZ 装配共享缓存键（C5：GUI 会话与离线导出共享已解码的 `SfzPlan`）。
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SharedSfzPlanKey {
+    canonical_path: PathBuf,
+    file_len: u64,
+    mtime_nanos: u128,
+    engine_hz_bits: u32,
+    override_shift: Option<i32>,
+}
+
+const MAX_SHARED_SFZ_PLANS: usize = 64;
+
+fn shared_sfz_plan_cache(
+) -> &'static std::sync::Mutex<BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport)>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport)>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
+}
+
+fn shared_sfz_plan_key(
+    sfz_path: &Path,
+    engine_hz: f32,
+    override_shift: Option<i32>,
+) -> Option<SharedSfzPlanKey> {
+    let canonical_path = std::fs::canonicalize(sfz_path).ok()?;
+    let meta = std::fs::metadata(&canonical_path).ok()?;
+    let mtime_nanos = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    Some(SharedSfzPlanKey {
+        canonical_path,
+        file_len: meta.len(),
+        mtime_nanos,
+        engine_hz_bits: engine_hz.to_bits(),
+        override_shift,
+    })
+}
+
+/// ⭐ 阶段 2：与 [`decode_sfz_plan`] 相同，但带 (c) **手动八度覆盖**（命中进程级共享装配缓存）。
 pub fn decode_sfz_plan_with_override(
     sfz_path: &Path,
     engine_hz: f32,
     override_shift: Option<i32>,
 ) -> Result<(SfzPlan, SfzDecodeReport), SfzLoadError> {
-    decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, None)
+    let key = shared_sfz_plan_key(sfz_path, engine_hz, override_shift);
+    if let Some(ref k) = key
+        && let Ok(guard) = shared_sfz_plan_cache().lock()
+        && let Some(hit) = guard.get(k)
+    {
+        return Ok(hit.clone());
+    }
+    let result = decode_sfz_plan_core(sfz_path, engine_hz, override_shift, true, None)?;
+    if let Some(k) = key
+        && let Ok(mut guard) = shared_sfz_plan_cache().lock()
+    {
+        if guard.len() >= MAX_SHARED_SFZ_PLANS && !guard.contains_key(&k) {
+            guard.clear();
+        }
+        guard.insert(k, result.clone());
+    }
+    Ok(result)
 }
 
 /// 与 [`decode_sfz_plan_with_override`] 相同，但带代际取消令牌（L-03）。

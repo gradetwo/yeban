@@ -9,6 +9,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use yeban_dsp::polysynth::{NO_PITCH_SHAPE, steal_fade_frames_for};
+use yeban_dsp::delay::{Delay, DelayParams};
+use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
 use yeban_dsp::reverb::{Reverb, ReverbParams};
 use yeban_dsp::voice_filter::{
     ThreeBandEq, ThreeBandEqBand, ThreeBandEqKind, VoiceFilter, VoiceFilterKind,
@@ -3325,11 +3327,15 @@ impl BusEffect {
     }
 }
 
-/// 总线器件种类（本片唯一实现 [`BusKind::Reverb`]）。
+/// 总线器件种类（支持 `reverb`、`chorus`、`delay`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BusKind {
     /// `yeban-dsp` 的 Freeverb 类混响。
     Reverb,
+    /// `yeban-dsp` 的立体声合唱调制。
+    Chorus,
+    /// `yeban-dsp` 的立体声延迟线。
+    Delay,
 }
 
 /// 摊平期预构建的按 MIDI 键位与 CC 触发分组的区域下标索引（升序）。
@@ -3741,7 +3747,10 @@ fn bus_effects(instrument: &SfzInstrument) -> Result<[Option<BusEffect>; BUS_COU
                 continue;
             };
             let index = usize::from(number).saturating_sub(1);
-            if index >= BUS_COUNT || !effect_is_reverb(effect.type_name()) {
+            let Some(kind) = bus_kind_for(effect.type_name()) else {
+                continue;
+            };
+            if index >= BUS_COUNT {
                 continue;
             }
             let order = effect.dsp_order().unwrap_or(0);
@@ -3762,7 +3771,7 @@ fn bus_effects(instrument: &SfzInstrument) -> Result<[Option<BusEffect>; BUS_COU
                 _ => {
                     buses[index] = Some(BusEffect {
                         order,
-                        kind: BusKind::Reverb,
+                        kind,
                         size: params.0,
                         damp: params.1,
                         predelay: params.2,
@@ -3775,9 +3784,18 @@ fn bus_effects(instrument: &SfzInstrument) -> Result<[Option<BusEffect>; BUS_COU
     })
 }
 
-/// `type` 是否属于本片支持集（`ADR-0077` D3：`reverb` 子串、大小写不敏感）。
-fn effect_is_reverb(type_name: Option<&str>) -> bool {
-    type_name.is_some_and(|name| name.to_ascii_lowercase().contains("reverb"))
+/// 按 `type` 子串识别支持的总线 DSP 类型（大小写不敏感：`reverb` / `chorus` / `delay`）。
+fn bus_kind_for(type_name: Option<&str>) -> Option<BusKind> {
+    let lower = type_name?.to_ascii_lowercase();
+    if lower.contains("reverb") {
+        Some(BusKind::Reverb)
+    } else if lower.contains("chorus") {
+        Some(BusKind::Chorus)
+    } else if lower.contains("delay") {
+        Some(BusKind::Delay)
+    } else {
+        None
+    }
 }
 
 impl PreparedSfz {
@@ -4095,6 +4113,10 @@ impl PreparedSfz {
     }
 
     /// ⭐ 每条总线的 `dsp_order`（`None` ⇒ 该总线无器件）。
+    pub(crate) fn bus_kinds(&self) -> [Option<BusKind>; BUS_COUNT] {
+        std::array::from_fn(|index| self.buses[index].map(|effect| effect.kind))
+    }
+
     pub(crate) fn bus_orders(&self) -> [Option<u8>; BUS_COUNT] {
         std::array::from_fn(|index| self.buses[index].map(|effect| effect.order))
     }
@@ -4269,6 +4291,7 @@ impl PreparedSfz {
         let mut written = 0usize;
         let mut bank = if self.has_effect_buses() && !out.is_empty() {
             Some(BusBank::new(
+                self.bus_kinds(),
                 self.bus_orders(),
                 self.bus_tone(),
                 self.bus_offsets(),
@@ -5872,12 +5895,14 @@ impl SfzVoicePool {
         }
         if self.buses.as_deref().is_some_and(|bank| {
             bank.frames >= frames
+                && bank.kinds == plan.bus_kinds()
                 && bank.orders == plan.bus_orders()
                 && bank.tone == plan.bus_tone()
         }) {
             return;
         }
         self.buses = Some(Box::new(BusBank::new(
+            plan.bus_kinds(),
             plan.bus_orders(),
             plan.bus_tone(),
             plan.bus_offsets(),
@@ -5905,11 +5930,18 @@ impl SfzVoicePool {
             return self.buses.take();
         }
         let rebuilt = match self.buses.as_deref() {
-            Some(bank) if bank.frames >= frames && bank.tone == plan.bus_tone() => false,
+            Some(bank)
+                if bank.frames >= frames
+                    && bank.kinds == plan.bus_kinds()
+                    && bank.tone == plan.bus_tone() =>
+            {
+                false
+            }
             Some(_) | None => true,
         };
         if rebuilt {
             self.buses = Some(Box::new(BusBank::new(
+                plan.bus_kinds(),
                 plan.bus_orders(),
                 plan.bus_tone(),
                 plan.bus_offsets(),
@@ -7762,7 +7794,9 @@ pub(crate) struct BusBank {
     /// 混响的第二声道输入（同一份干声，取 `(L+R)/2` 回单声道）。
     wet: [Vec<f32>; BUS_COUNT],
     /// 每台器件。
-    verbs: [Option<Box<Reverb>>; BUS_COUNT],
+    processors: [Option<BusProcessor>; BUS_COUNT],
+    /// 每条器件种类。
+    kinds: [Option<BusKind>; BUS_COUNT],
     /// 每条的 `dsp_order`（升序执行；`None` ⇒ 无器件）。
     orders: [Option<u8>; BUS_COUNT],
     /// 每条的三个旋钮（`size/damp/predelay`；`None` ＝ 缺省）。重建判据连它一起比。
@@ -7787,8 +7821,116 @@ impl core::fmt::Debug for BusBank {
     }
 }
 
+enum BusProcessor {
+    Reverb(Box<Reverb>),
+    Chorus(Box<Modulation>),
+    Delay(Box<Delay>, DelayParams),
+}
+
+impl BusProcessor {
+    fn new(kind: BusKind, tone: BusTone, sample_hz: f32) -> (Self, BusTone) {
+        match kind {
+            BusKind::Reverb => {
+                let mut reverb = Box::new(Reverb::new());
+                reverb.set_sample_rate(sample_hz);
+                let defaults = ReverbParams::default();
+                let size = tone.0.unwrap_or(defaults.size);
+                let damp = tone.1.unwrap_or(defaults.damp);
+                let predelay = tone.2.map_or(defaults.predelay, |p| p * 0.1);
+                reverb.set_params(ReverbParams {
+                    mix: 1.0,
+                    size,
+                    damp,
+                    predelay,
+                    ..defaults
+                });
+                (Self::Reverb(reverb), (Some(size), Some(damp), Some(predelay)))
+            }
+            BusKind::Chorus => {
+                let mut chorus = Box::new(Modulation::new(sample_hz));
+                let defaults = ModulationParams::for_kind(ModulationKind::Chorus);
+                let rate_norm = tone.0.unwrap_or((defaults.rate_hz - 0.05) / 4.95);
+                let depth_norm = tone.1.unwrap_or((defaults.depth_ms - 0.5) / 19.5);
+                let fb_norm = tone.2.unwrap_or(defaults.feedback / 0.7);
+                chorus.set_params(ModulationParams {
+                    kind: ModulationKind::Chorus,
+                    rate_hz: 0.05 + rate_norm.clamp(0.0, 1.0) * 4.95,
+                    depth_ms: 0.5 + depth_norm.clamp(0.0, 1.0) * 19.5,
+                    feedback: fb_norm.clamp(0.0, 1.0) * 0.7,
+                    mix: 1.0,
+                    ..defaults
+                });
+                (
+                    Self::Chorus(chorus),
+                    (Some(rate_norm), Some(depth_norm), Some(fb_norm * 0.1)),
+                )
+            }
+            BusKind::Delay => {
+                let mut delay = Box::new(Delay::new());
+                delay.configure(sample_hz);
+                let defaults = DelayParams::default();
+                let time_norm = tone.0.unwrap_or((defaults.time_s - 0.02) / 1.48);
+                let fb_norm = tone.1.unwrap_or(defaults.feedback / 0.85);
+                let damp_norm = tone.2.unwrap_or(defaults.damp);
+                let params = DelayParams {
+                    time_s: 0.02 + time_norm.clamp(0.0, 1.0) * 1.48,
+                    feedback: fb_norm.clamp(0.0, 1.0) * 0.85,
+                    mix: 1.0,
+                    damp: damp_norm.clamp(0.0, 1.0),
+                    ping_pong: false,
+                };
+                (
+                    Self::Delay(delay, params),
+                    (Some(time_norm), Some(fb_norm), Some(damp_norm * 0.1)),
+                )
+            }
+        }
+    }
+
+    fn update_params(&mut self, next: BusTone) {
+        match self {
+            Self::Reverb(verb) => {
+                let defaults = ReverbParams::default();
+                verb.set_params(ReverbParams {
+                    mix: 1.0,
+                    size: next.0.unwrap_or(defaults.size),
+                    damp: next.1.unwrap_or(defaults.damp),
+                    predelay: next.2.unwrap_or(defaults.predelay),
+                    ..defaults
+                });
+            }
+            Self::Chorus(chorus) => {
+                let defaults = ModulationParams::for_kind(ModulationKind::Chorus);
+                chorus.set_params(ModulationParams {
+                    kind: ModulationKind::Chorus,
+                    rate_hz: 0.05 + next.0.unwrap_or(0.1).clamp(0.0, 1.0) * 4.95,
+                    depth_ms: 0.5 + next.1.unwrap_or(0.4).clamp(0.0, 1.0) * 19.5,
+                    feedback: (next.2.unwrap_or(0.0) * 10.0).clamp(0.0, 1.0) * 0.7,
+                    mix: 1.0,
+                    ..defaults
+                });
+            }
+            Self::Delay(_, params) => {
+                params.time_s = 0.02 + next.0.unwrap_or(0.2).clamp(0.0, 1.0) * 1.48;
+                params.feedback = next.1.unwrap_or(0.35).clamp(0.0, 1.0) * 0.85;
+                params.damp = (next.2.unwrap_or(0.0) * 10.0).clamp(0.0, 1.0);
+                params.mix = 1.0;
+            }
+        }
+    }
+
+    fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        match self {
+            Self::Reverb(verb) => verb.process(left, right),
+            Self::Chorus(chorus) => chorus.process_stereo(left, right),
+            Self::Delay(delay, params) => delay.process(*params, left, right),
+        }
+    }
+}
+
 impl BusBank {
     fn new(
+        kinds: [Option<BusKind>; BUS_COUNT],
         orders: [Option<u8>; BUS_COUNT],
         tone: [Option<BusTone>; BUS_COUNT],
         offsets: [Option<u16>; BUS_COUNT],
@@ -7796,43 +7938,27 @@ impl BusBank {
         sample_hz: f32,
     ) -> Self {
         let frames = frames.max(1);
-        let mut verbs: [Option<Box<Reverb>>; BUS_COUNT] = Default::default();
-        for (index, slot) in verbs.iter_mut().enumerate() {
-            if orders[index].is_none() {
+        let mut processors: [Option<BusProcessor>; BUS_COUNT] = Default::default();
+        let mut applied: [Option<BusTone>; BUS_COUNT] = [None; BUS_COUNT];
+        for index in 0..BUS_COUNT {
+            let (Some(kind), Some(_)) = (kinds[index], orders[index]) else {
                 continue;
-            }
-            let mut reverb = Box::new(Reverb::new());
-            reverb.set_sample_rate(sample_hz);
-            let defaults = ReverbParams::default();
-            let (size, damp, predelay) = tone[index].unwrap_or((None, None, None));
-            reverb.set_params(ReverbParams {
-                mix: 1.0,
-                size: size.unwrap_or(defaults.size),
-                damp: damp.unwrap_or(defaults.damp),
-                predelay: predelay.map_or(defaults.predelay, |p| p * 0.1),
-                ..defaults
-            });
-            *slot = Some(reverb);
+            };
+            let (proc, initial_tone) =
+                BusProcessor::new(kind, tone[index].unwrap_or((None, None, None)), sample_hz);
+            processors[index] = Some(proc);
+            applied[index] = Some(initial_tone);
         }
         Self {
             frames,
             dry: std::array::from_fn(|_| vec![0.0; frames]),
             wet: std::array::from_fn(|_| vec![0.0; frames]),
-            verbs,
+            processors,
+            kinds,
             orders,
             tone,
             offsets,
-            applied: std::array::from_fn(|index| {
-                (orders[index].is_some()).then(|| {
-                    let defaults = ReverbParams::default();
-                    let (size, damp, predelay) = tone[index].unwrap_or((None, None, None));
-                    (
-                        Some(size.unwrap_or(defaults.size)),
-                        Some(damp.unwrap_or(defaults.damp)),
-                        Some(predelay.map_or(defaults.predelay, |p| p * 0.1)),
-                    )
-                })
-            }),
+            applied,
             tune_writes: 0,
         }
     }
@@ -7841,8 +7967,8 @@ impl BusBank {
     fn tune(&mut self, cc: Option<&dyn Fn(u8) -> u8>) {
         let cc = some_or_return!(cc);
         for index in 0..BUS_COUNT {
-            let (Some(verb), Some(offset), Some(applied)) = (
-                self.verbs[index].as_mut(),
+            let (Some(proc), Some(offset), Some(applied)) = (
+                self.processors[index].as_mut(),
                 self.offsets[index],
                 self.applied[index],
             ) else {
@@ -7863,14 +7989,7 @@ impl BusBank {
             {
                 continue;
             }
-            let defaults = ReverbParams::default();
-            verb.set_params(ReverbParams {
-                mix: 1.0,
-                size: next.0.unwrap_or(defaults.size),
-                damp: next.1.unwrap_or(defaults.damp),
-                predelay: next.2.unwrap_or(defaults.predelay),
-                ..defaults
-            });
+            proc.update_params(next);
             self.applied[index] = Some(next);
             self.tune_writes = self.tune_writes.saturating_add(1);
         }
@@ -7922,11 +8041,11 @@ impl BusBank {
         let mut ordered: [usize; BUS_COUNT] = std::array::from_fn(|index| index);
         ordered.sort_by_key(|index| self.orders[*index]);
         for index in ordered {
-            let reverb = some_or_continue!(self.verbs[index].as_mut());
+            let proc = some_or_continue!(self.processors[index].as_mut());
             let dry = &mut self.dry[index];
             let wet = &mut self.wet[index];
             wet[..len].copy_from_slice(&dry[..len]);
-            reverb.process(&mut dry[..len], &mut wet[..len]);
+            proc.process(&mut dry[..len], &mut wet[..len]);
             for (frame, out_slot) in out[..len].iter_mut().enumerate() {
                 *out_slot += (dry[frame] + wet[frame]) * 0.5;
             }
@@ -7939,16 +8058,57 @@ impl BusBank {
         let mut ordered: [usize; BUS_COUNT] = std::array::from_fn(|index| index);
         ordered.sort_by_key(|index| self.orders[*index]);
         for index in ordered {
-            let reverb = some_or_continue!(self.verbs[index].as_mut());
+            let proc = some_or_continue!(self.processors[index].as_mut());
             let dry = &mut self.dry[index];
             let wet = &mut self.wet[index];
             wet[..len].copy_from_slice(&dry[..len]);
-            reverb.process(&mut dry[..len], &mut wet[..len]);
+            proc.process(&mut dry[..len], &mut wet[..len]);
             for frame in 0..len {
                 let tail = (dry[frame] + wet[frame]) * 0.5;
                 left[frame] += tail;
                 right[frame] += tail;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod sfz_effect_bus_chorus_delay_tests {
+    use super::*;
+
+    #[test]
+    fn chorus_and_delay_fx_buses_parse_and_render_wet_signal() {
+        let sfz = "
+<global>
+effect1=100
+effect2=100
+<region>
+sample=test.wav
+lokey=60
+hikey=60
+pitch_keycenter=60
+<effect>
+bus=fx1
+type=chorus
+<effect>
+bus=fx2
+type=delay
+";
+        let inst = SfzInstrument::load(sfz.to_owned(), &ParseLimits::default()).expect("parse sfz");
+        let parsed_warnings = inst.with_instrument(|p| p.warnings().to_vec()).expect("warnings");
+        assert!(
+            parsed_warnings.is_empty(),
+            "chorus/delay on fx1-fx2 should not emit EffectNotProcessed: {parsed_warnings:?}"
+        );
+        let sample = InMemorySample::sine(440.0, 48_000.0, 512);
+        let prepared = PreparedSfz::prepare(&inst, &sample, 48_000.0).expect("prepare");
+        assert_eq!(prepared.bus_effect(0).map(|b| b.kind()), Some(BusKind::Chorus));
+        assert_eq!(prepared.bus_effect(1).map(|b| b.kind()), Some(BusKind::Delay));
+
+        let mut out = vec![0.0_f32; 1024];
+        let written = prepared.render_block_into(60, 100, &mut out);
+        assert!(written > 0);
+        let energy: f32 = out.iter().map(|s| s * s).sum();
+        assert!(energy > 0.0, "rendered audio with chorus+delay buses should be non-silent");
     }
 }

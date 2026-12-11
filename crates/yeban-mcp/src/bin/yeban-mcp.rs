@@ -15,6 +15,8 @@ const USAGE: &str = "\
   --stdio                逐行 JSON-RPC 批处理 (默认, 读到 EOF 就退出)
   --print-token          生成/读取 ~/.yeban/session.token 并打印 (不启动任何服务)
   --token-file <PATH>    覆盖令牌文件路径 (默认 ~/.yeban/session.token)
+  --rotate-token         启动或打印前强制轮换令牌 (也可设 YEBAN_MCP_ROTATE_TOKEN=1)
+  --token-ttl-secs <N>   令牌最大复用秒数，超时自动轮换 (也可设 YEBAN_MCP_TOKEN_TTL_SECS)
   --scopes <LIST>        逗号分隔的授予作用域 (默认 app:admin)
   --test-mode            打开测试模式 (只有这个模式允许 ui:inject)
   --enable-mcp-http      请求启动环回 HTTP 传输 (需要 --features mcp-http)
@@ -65,6 +67,8 @@ enum Invocation {
 struct Config {
     print_token: bool,
     token_file: Option<PathBuf>,
+    rotate_token: bool,
+    token_ttl_secs: Option<u64>,
     scopes: Option<String>,
     test_mode: bool,
     enable_http: bool,
@@ -102,6 +106,14 @@ impl Config {
                 "--token-file" => {
                     let value = args.next().ok_or("`--token-file` 需要一个路径参数")?;
                     config.token_file = Some(PathBuf::from(value));
+                }
+                "--rotate-token" => config.rotate_token = true,
+                "--token-ttl-secs" => {
+                    let value = args.next().ok_or("`--token-ttl-secs` 需要一个正整数秒数")?;
+                    let secs = value
+                        .parse::<u64>()
+                        .map_err(|_| format!("`--token-ttl-secs` 参数不是合法秒数: {value}"))?;
+                    config.token_ttl_secs = Some(secs);
                 }
                 "--scopes" => {
                     let value = args.next().ok_or("`--scopes` 需要一个逗号分隔的清单")?;
@@ -143,9 +155,25 @@ fn execute(config: &Config) -> Result<(), Failure> {
     let token_path = config.token_path().map_err(Failure::usage)?;
     let token_file = TokenFile::new(token_path);
 
+    let force_rotate = config.rotate_token
+        || matches!(
+            std::env::var("YEBAN_MCP_ROTATE_TOKEN")
+                .ok()
+                .as_deref()
+                .map(str::trim),
+            Some("1" | "true" | "TRUE" | "yes" | "YES")
+        );
+    let token_ttl = match config.token_ttl_secs {
+        Some(secs) => Some(std::time::Duration::from_secs(secs)),
+        None => std::env::var("YEBAN_MCP_TOKEN_TTL_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(std::time::Duration::from_secs),
+    };
+
     if config.print_token {
         let (token, created) = token_file
-            .load_or_create()
+            .load_or_rotate(token_ttl, force_rotate)
             .map_err(|error| Failure::runtime(error.to_string()))?;
         println!("{}", token.expose());
         eprintln!(
@@ -161,7 +189,7 @@ fn execute(config: &Config) -> Result<(), Failure> {
     let token = match startup {
         HttpStartup::Enabled => {
             token_file
-                .load_or_create()
+                .load_or_rotate(token_ttl, force_rotate)
                 .map_err(|error| Failure::runtime(error.to_string()))?
                 .0
         }

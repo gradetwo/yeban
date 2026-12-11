@@ -93,6 +93,9 @@ pub fn start_server(config: &OtcpConfig, job_id: &str) -> Result<ServerSession, 
             json!({"binary": bin.display().to_string()}),
         ));
     }
+    if let Some(expected_sha256) = config.opentune_bin_sha256.as_deref() {
+        verify_binary_sha256(bin, expected_sha256)?;
+    }
     let control_dir = control_dir_for(&config.control_root, job_id);
     fs::create_dir_all(&control_dir).map_err(|error| {
         OtcpError::io(format!(
@@ -479,4 +482,76 @@ pub fn log_redacted(event: &str, value: &Value) {
 pub fn log_line(line: &str) {
     let mut stderr = std::io::stderr();
     let _ = writeln!(stderr, "[yeban-otcp] {line}");
+}
+
+/// 校验外部 OpenTune 二进制文件的 SHA-256 指纹（64 位十六进制，忽略大小写）。
+pub fn verify_binary_sha256(bin: &Path, expected_hex: &str) -> Result<(), OtcpError> {
+    use sha2::Digest as _;
+    use std::io::Read as _;
+
+    let expected = expected_hex.trim().to_ascii_lowercase();
+    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(OtcpError::with_data(
+            "otcpBinaryHashInvalid",
+            format!(
+                "{} 不是合法的 64 位十六进制 SHA-256 指纹",
+                crate::config::ENV_OPENTUNE_BIN_SHA256
+            ),
+            json!({"binary": bin.display().to_string()}),
+        ));
+    }
+    let mut file = fs::File::open(bin)
+        .map_err(|error| OtcpError::io(format!("打开二进制 {} 失败: {error}", bin.display())))?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|error| OtcpError::io(format!("读取二进制 {} 失败: {error}", bin.display())))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if actual != expected {
+        return Err(OtcpError::with_data(
+            "otcpBinaryHashMismatch",
+            format!(
+                "OpenTune 二进制 SHA-256 不匹配（{}）：期望 {expected}，实得 {actual}",
+                bin.display()
+            ),
+            json!({
+                "binary": bin.display().to_string(),
+                "expectedSha256": expected,
+                "actualSha256": actual,
+            }),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod binary_hash_tests {
+    use super::*;
+    use sha2::Digest as _;
+
+    #[test]
+    fn verify_binary_sha256_accepts_match_and_rejects_mismatch() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let bin = dir.path().join("OpenTune");
+        fs::write(&bin, b"fake-opentune-binary").expect("write");
+        let digest: String = sha2::Sha256::digest(b"fake-opentune-binary").iter().map(|b| format!("{b:02x}")).collect();
+
+        verify_binary_sha256(&bin, &digest).expect("matching hash should pass");
+        verify_binary_sha256(&bin, &digest.to_ascii_uppercase())
+            .expect("uppercase hash should pass");
+
+        let wrong = "0".repeat(64);
+        let err = verify_binary_sha256(&bin, &wrong).expect_err("mismatch must fail");
+        assert_eq!(err.reason, "otcpBinaryHashMismatch");
+
+        let invalid = verify_binary_sha256(&bin, "not-hex").expect_err("invalid hex must fail");
+        assert_eq!(invalid.reason, "otcpBinaryHashInvalid");
+    }
 }

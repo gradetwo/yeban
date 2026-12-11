@@ -1289,9 +1289,10 @@ impl<'a> Parser<'a> {
         self.effects.push(builder.build());
         let effect = self.effects.last().expect("刚才 push 过");
         let supported = matches!(effect.bus(), EffectBus::Fx(1..=4))
-            && effect
-                .type_name()
-                .is_some_and(|name| name.to_ascii_lowercase().contains("reverb"));
+            && effect.type_name().is_some_and(|name| {
+                let lower = name.to_ascii_lowercase();
+                lower.contains("reverb") || lower.contains("chorus") || lower.contains("delay")
+            });
         if supported {
             return Ok(());
         }

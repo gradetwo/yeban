@@ -72,7 +72,7 @@ The arrangement view after opening a project:
 
 ## Status and platform support
 
-Yeban is in active development. The engine renders audio deterministically; when launched without `--open`, the app opens the startup project chooser (new, recent, demo, or template), and there is no MPE yet. See [Projects](docs/manual/02-projects.md) for the startup and project workflow. The roadmap is in [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md).
+Yeban is in active development. The engine renders audio deterministically; when launched without `--open`, the app opens the startup project chooser (new, recent, demo, or template), and live MIDI input supports 3-axis MPE expression (per-channel pitch bend, channel pressure, and CC 74 slide). See [Projects](docs/manual/02-projects.md) for the startup and project workflow. The roadmap is in [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md).
 
 Download official demo projects from the startup chooser after installation. To list local demo archives as well, set `YEBAN_DEMOS_DIR` to the folder containing your `.yeban` files.
 

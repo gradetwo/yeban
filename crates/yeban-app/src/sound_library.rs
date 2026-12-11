@@ -17,6 +17,9 @@ pub const CATALOG_URL_ENV: &str = "YEBAN_SOUND_CATALOG_URL";
 /// 从本地文件读目录的环境变量（非空即以它为准，**优先于**网络地址；
 pub const CATALOG_FILE_ENV: &str = "YEBAN_SOUND_CATALOG_FILE";
 
+/// 目录清单固定 SHA-256 校验值（64 位十六进制，非空时在解析前强制比对，防范代理篡改）。
+pub const CATALOG_SHA256_ENV: &str = "YEBAN_SOUND_CATALOG_SHA256";
+
 /// 目录格式版本：解析时只认这一个版本，其余如实报错、不猜。
 pub const CATALOG_FORMAT_VERSION: u64 = 1;
 
@@ -596,6 +599,7 @@ pub fn fetch_catalog() -> Result<Catalog, CatalogError> {
                 file.to_string_lossy()
             ))
         })?;
+        verify_catalog_sha256_from_env(&text)?;
         return parse_catalog(&text);
     }
     let url = std::env::var(CATALOG_URL_ENV)
@@ -630,7 +634,34 @@ pub fn fetch_catalog() -> Result<Catalog, CatalogError> {
     if (text.len() as u64) > MAX_CATALOG_BYTES {
         return Err(CatalogError::Malformed("目录文件过大".to_owned()));
     }
+    verify_catalog_sha256_from_env(&text)?;
     parse_catalog(&text)
+}
+
+/// 校验目录清单字节的 SHA-256 是否匹配预期 64 位十六进制指纹（忽略大小写与首尾空白）。
+pub fn verify_catalog_sha256(text: &str, expected_hex: &str) -> Result<(), CatalogError> {
+    let expected = expected_hex.trim().to_ascii_lowercase();
+    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(CatalogError::Malformed(format!(
+            "{CATALOG_SHA256_ENV} 不是合法的 64 位十六进制 SHA-256 指纹"
+        )));
+    }
+    let actual: String = sha2::Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    if actual != expected {
+        return Err(CatalogError::Malformed(format!(
+            "目录清单 SHA-256 不匹配：期望 {expected}，实得 {actual}"
+        )));
+    }
+    Ok(())
+}
+
+fn verify_catalog_sha256_from_env(text: &str) -> Result<(), CatalogError> {
+    if let Ok(expected) = std::env::var(CATALOG_SHA256_ENV)
+        && !expected.trim().is_empty()
+    {
+        verify_catalog_sha256(text, &expected)?;
+    }
+    Ok(())
 }
 
 /// 流式算一个文件的 SHA-256（十六进制小写）；每读 1 MiB 报一次进度。
