@@ -316,8 +316,8 @@ receipt path applies. The criterion is that the row indices of the member tracks
 
 \subsection{VST3 and ARA: scan, load, bind}
 
-The plugin entry lives in the mixer's device rack: the Plugins button on the local
-action row, or "+ Plugins and ARA..." on an empty device chain. The Plugin and ARA
+The plug-in entry lives in the mixer's device rack: the ``Plug-in'' button on the local
+action row, or ``+ Plugin \& ARA…'' on an empty device chain. The ``Plug-in \& ARA''
 panel puts VST3 on the left and ARA on the right:
 
 \begin{enumerate}
@@ -336,13 +336,13 @@ panel puts VST3 on the left and ARA on the right:
         in the panel.
 \end{enumerate}
 
-In this version the VST3 scan and load entry exists only in the GUI Plugin and ARA
+In this version the VST3 scan and load entry exists only in the GUI ``Plug-in \& ARA''
 panel; the CLI has no corresponding plugin switch. At most 64 ARA sessions are kept
 at once; unbind one before adding more.
 
-The status line above the list sums every scan in numbers: ``scanned N classes:
-X available, Y failed, Z skipped (controllers/compatibility), W disabled''. The
-skipped and disabled parts are omitted by default; once any plugin is disabled,
+The status line above the list is a hard-coded Chinese UI string and is not
+translated into English; it reads ``扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用''.
+The skipped and disabled parts are omitted by default; once any plugin is disabled,
 both are printed together (the skipped count may be 0); extra scan
 directories that do not exist are named one by one.
 
@@ -353,11 +353,11 @@ the entry counts again.
 
 \textbf{Scanning again}: there is no separate ``Rescan'' button — pressing
 ``Scan'' again after changing the directories is the rescan. If a scan is still
-running, the second click is refused with ``scan not finished yet...''; the request
+running, the second click is refused with ``扫描尚未结束…'' (a hard-coded Chinese UI string, not translated); the request
 is neither queued nor silently dropped.
 
 \textbf{What an unusable plugin looks like}: loading a ``failed'' or ``disabled''
-row is refused; the red row reads ``plugin unavailable, load refused: ...'' and no
+row is refused; the red row reads ``插件不可用，拒绝装载: …'' (a hard-coded Chinese UI string, not translated) and no
 other plugin is substituted. Opening a project gives no missing-plugin notice —
 you only find out when you actually load on that track.
 
@@ -375,7 +375,7 @@ failure, never a silent render with default state.
 
 \subsection{Editing Plug-in Parameters and the Parameter Contract}
 
-Plug-in parameters are not edited in the ``Plugins and ARA'' panel: the panel has no parameter controls, only the scan, load and bind entries (see the previous subsection). To change a plug-in's own parameters, open the plug-in's own editor window: the entry available in this build is the command line \texttt{--open-plugin-editor <plugin path>} (opens a VST3 plug-in's native editor window, macOS phase 1).
+Plug-in parameters are not edited in the ``Plug-in \& ARA'' panel: the panel has no parameter controls, only the scan, load and bind entries (see the previous subsection). To change a plug-in's own parameters, open the plug-in's own editor window: the entry available in this build is the command line \texttt{--open-plugin-editor <plugin path>} (opens a VST3 plug-in's native editor window, macOS phase 1).
 
 Listing, applying, saving-as and bypassing presets are not repeated here: the authoritative description is in the ``Native presets'' section of Chapter 7 (``File $\rightarrow$ Native presets...''), which this section only cross-references.
 

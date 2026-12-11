@@ -296,7 +296,7 @@ ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'aff
 
 \subsection{VST3 et ARA : analyse, chargement et liaison}
 
-L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plugins » de la ligne d'action locale, ou « + Plugins et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plugins et ARA » ouvert, VST3 est à gauche et ARA à droite :
+L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plug-in » de la ligne d'action locale, ou « + Plug-in et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plug-in et ARA » ouvert, VST3 est à gauche et ARA à droite :
 
 \begin{enumerate}
   \item \textbf{Analyser} : dans « Répertoires d'analyse supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Analyser ». L'application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n'interrompt pas toute l'analyse : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
@@ -305,11 +305,10 @@ L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage
   \item \textbf{ARA} : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d'entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l'état de l'analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.
 \end{enumerate}
 
-Dans cette version, l'entrée d'analyse et de chargement VST3 n'existe que dans le panneau « Plugins et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
+Dans cette version, l'entrée d'analyse et de chargement VST3 n'existe que dans le panneau « Plug-in et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
 
-La ligne d'état au-dessus de la liste résume chaque analyse en chiffres :
-« N classes analysées : X disponibles, Y en échec, Z ignorées
-(contrôleurs/compatibilité), W désactivées ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin
+La ligne d'état au-dessus de la liste est une chaîne d'interface chinoise codée en dur, non traduite en français ; elle affiche
+« 扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用 ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin
 est désactivé, les deux apparaissent ensemble (le nombre d'ignorées peut être 0) ; les répertoires de
 d'analyse supplémentaires inexistants sont nommés un par un.
 
@@ -321,12 +320,12 @@ désactivée relance aussitôt une analyse pour qu'elle compte de nouveau.
 \textbf{Analyser à nouveau} : il n'y a pas de bouton « Analyser à nouveau » séparé — appuyer
 de nouveau sur « Analyser » après avoir changé les répertoires, c'est la nouvelle
 analyse. Si une analyse est encore en cours, le second clic est refusé avec
-« analyse pas encore terminée… » ; la demande n'est ni mise en file ni perdue
+« 扫描尚未结束… » (chaîne d'interface chinoise codée en dur, non traduite) ; la demande n'est ni mise en file ni perdue
 silencieusement.
 
 \textbf{À quoi ressemble un plugin inutilisable} : charger une ligne « en échec »
-ou « désactivée » est refusé ; la ligne rouge affiche « plugin indisponible,
-chargement refusé : … » et aucun autre plugin ne prend sa place. À l'ouverture
+ou « désactivée » est refusé ; la ligne rouge affiche
+« 插件不可用，拒绝装载: … » (chaîne d'interface chinoise codée en dur, non traduite) et aucun autre plugin ne prend sa place. À l'ouverture
 d'un projet, aucun avis de plugin manquant : on ne le découvre qu'en chargeant
 réellement sur cette piste.
 

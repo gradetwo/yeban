@@ -319,9 +319,9 @@ erscheint. Das Kriterium dafür ist, dass sich die Zeilenindizes der Mitgliedssp
 
 \subsection{VST3 und ARA: scannen, laden, binden}
 
-Der Plugin-Eingang ist das Geräterack im Mixer: die Schaltfläche „Plugins“ in der
-lokalen Aktionszeile oder „+ Plugin und ARA…“ an einer leeren Gerätekette. Der
-Dialog „Plugins und ARA“ zeigt links VST3 und rechts ARA.
+Der Plugin-Eingang ist das Geräterack im Mixer: die Schaltfläche „Plug-in“ in der
+lokalen Aktionszeile oder „+ Plug-in \& ARA…“ an einer leeren Gerätekette. Der
+Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
 
 \begin{enumerate}
   \item \textbf{Scannen}: in „Zusätzliche Scan-Verzeichnisse“ ein oder mehrere
@@ -349,9 +349,8 @@ In dieser Version gibt es den VST3-Scan- und Ladeeingang nur in der GUI; die CLI
 hat keinen Schalter. Höchstens 64 ARA-Sitzungen bleiben gleichzeitig; vorher eine
 lösen.
 
-Die Statuszeile über der Liste fasst jeden Scan in Zahlen zusammen: „N Klassen
-gescannt: X verfügbar, Y fehlgeschlagen, Z übersprungen (Controller/Kompatibilität),
-W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
+Die Statuszeile über der Liste ist ein fest verdrahteter chinesischer UI-Text und
+nicht ins Deutsche übersetzt; sie lautet „扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
 deaktiviert ist, erscheinen beide zusammen (die Übersprungen-Zahl kann 0 sein); zusätzliche Scan-Verzeichnisse, die es nicht gibt, werden
 einzeln beim Namen genannt.
 
@@ -368,7 +367,7 @@ UI-Text, ohne deutsche Übersetzung); die Anfrage wird weder eingereiht noch sti
 
 \textbf{Wie ein unbrauchbares Plugin aussieht}: das Laden einer Zeile
 „Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
-„Plugin nicht verfügbar, Laden abgelehnt: …“, und kein anderes Plugin springt
+„插件不可用，拒绝装载: …“ (fest verdrahteter chinesischer UI-Text, nicht ins Deutsche übersetzt), und kein anderes Plugin springt
 ein. Beim Öffnen eines Projekts gibt es keinen Hinweis auf fehlende Plugins —
 das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.
 
@@ -387,7 +386,7 @@ Wiederherstellung ist ein lauter Fehler, nie ein stilles Rendern mit Standardzus
 
 \subsection{Plug-in-Parameter bearbeiten und der Parametervertrag}
 
-Plug-in-Parameter werden nicht im Panel „Plugins und ARA“ bearbeitet: Das Panel hat keine Parametersteuerelemente, sondern nur die Einträge für Scannen, Laden und Binden (siehe vorherigen Unterabschnitt). Um die eigenen Parameter eines Plug-ins zu ändern, öffnen Sie das eigene Editorfenster des Plug-ins: Der in dieser Version verfügbare Einstieg ist die Befehlszeile \texttt{--open-plugin-editor <Plug-in-Pfad>} (öffnet das native Editorfenster eines VST3-Plug-ins, macOS Phase 1).
+Plug-in-Parameter werden nicht im Panel „Plug-in \& ARA“ bearbeitet: Das Panel hat keine Parametersteuerelemente, sondern nur die Einträge für Scannen, Laden und Binden (siehe vorherigen Unterabschnitt). Um die eigenen Parameter eines Plug-ins zu ändern, öffnen Sie das eigene Editorfenster des Plug-ins: Der in dieser Version verfügbare Einstieg ist die Befehlszeile \texttt{--open-plugin-editor <Plug-in-Pfad>} (öffnet das native Editorfenster eines VST3-Plug-ins, macOS Phase 1).
 
 Auflisten, Anwenden, Speichern-unter und Umgehen von Presets werden hier nicht wiederholt: Die maßgebliche Beschreibung steht im Abschnitt „Native Presets“ in Kapitel 7 („Datei $\rightarrow$ Native Presets...“); dieser Abschnitt verweist nur darauf.
 
