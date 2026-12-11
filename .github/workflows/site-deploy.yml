@@ -56,6 +56,9 @@ jobs:
         with:
           node-version: "22"
 
+      - name: 安装 poppler-utils (check-help 需 pdfinfo)
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
       - name: 站点静态契约检查
         run: node scripts/check-site.mjs
 
