@@ -3,9 +3,9 @@
  * 手册多语站点契约检查 (scripts/check-help.mjs)
  *
  * 判据:
- *   H1 文档入口标题为「文档」，含 6 个语言选项，5 个册卡片。
+ *   H1 文档入口标题为「文档」，含 9 个语言选项，5 个册卡片。
  *   H2 每册每语都有 index.html + PDF；索引里的章节链接全部落地。
- *   H3 每册每语的章节 HTML 数一致，页面都含 6 语选择器，且切换时保留 FILE + hash。
+ *   H3 每册每语的章节 HTML 数一致，页面都含 9 语选择器，且切换时保留 FILE + hash。
  *   H4 每册每语的 figures/ 内所有图片都被至少一个章节引用；章节引用的图片全部存在。
  *   H5 每册每语引用图片数一致（当前为 83），且与 docs/manual-latex/<volume>/figures 计数一致（若源码树可用）。
  *   H6 根入口 5 个册卡片的「整卡可热区」与「PDF 小链接独立」样式存在。
@@ -112,7 +112,8 @@ for (const book of BOOKS) {
       // words such as "pitch:" are not flagged.
       const leak = body.match(/(?<![A-Za-z0-9_])(?:ch|chap|tab|sec|fig):[a-z][a-z0-9-]*/);
       if (leak) fail('H8', `${book}/${lang}/${chapter} 存在交叉引用标签泄漏: ${leak[0]}`);
-      // H9: every fig-placeholder must be a known missing screenshot with an explicit reason
+      // H9 (guard, audit W14): 0 placeholders site-wide today; fires only if a future
+      // regen introduces an unexplained fig-placeholder.
       for (const pm of body.matchAll(/<figure class="fig-placeholder"([\s\S]*?)<\/figure>/g)) {
         if (!pm[1].includes('data-missing-screenshot=') || !pm[1].includes('class="fig-reason"'))
           fail('H9', `${book}/${lang}/${chapter} 存在未注明原因的图见 PDF 占位`);

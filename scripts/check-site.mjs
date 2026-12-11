@@ -5,10 +5,12 @@
  * 检查项 (每一条都能失败):
  *   C1 必备文件存在: index.html / 404.html / robots.txt / sitemap.xml /
  *      site.webmanifest / wrangler.toml / favicon.svg / help/index.html
- *   C2 首页与 404 的站内 href/src 指向的文件真实存在于 public/
+ *   C2 首页与 404 的站内 href/src 指向的文件真实存在于 public/；另抽验
+ *      help 栏目 10% 页面（排序后每 10 个取 1 个，确定性抽样）的站内引用
  *   C3 站内链接不含 http:// 明文
  *   C4 首页含文档入口 (/help/) 与关键区块锚点 (#docs/#features/#contact)
  *   C5 首页 <title> 非空且含品牌名
+ *   C6 (审计 W6) sitemap 列出全部已部署 help 页且无死链
  *
  * 用法: node scripts/check-site.mjs
  * 退出码: 0 全过, 1 有失败项。
@@ -47,7 +49,7 @@ for (const f of htmlFiles) {
   htmlByFile[f] = existsSync(path) ? readFileSync(path, "utf8") : "";
 }
 
-function checkReference(rawRef, where) {
+function checkReference(rawRef, where, baseDir = PUBLIC) {
   if (!rawRef) return;
   if (/^(https?:|mailto:|#|data:)/.test(rawRef)) {
     if (rawRef.startsWith("http://")) fail("C3", `${where} 使用了明文 http:// : ${rawRef}`);
@@ -55,20 +57,48 @@ function checkReference(rawRef, where) {
   }
   const clean = rawRef.split(/[?#]/)[0];
   if (!clean) return;
-  const rel = clean.startsWith("/") ? clean.slice(1) : clean;
-  const candidates = rel.endsWith("/")
-    ? [join(PUBLIC, rel, "index.html")]
-    : [join(PUBLIC, rel), join(PUBLIC, rel, "index.html")];
+  // Absolute (/...) refs resolve from the site root; relative refs resolve
+  // from the referring page's directory (help pages link siblings like
+  // ch01-overview.html and figures/*.png relatively).
+  const resolved = clean.startsWith("/") ? join(PUBLIC, clean.slice(1)) : join(baseDir, clean);
+  const candidates = clean.endsWith("/")
+    ? [join(resolved, "index.html")]
+    : [resolved, join(resolved, "index.html")];
   if (!candidates.some((c) => existsSync(c))) {
     fail("C2", `${where} 引用了不存在的文件: ${rawRef}`);
   }
 }
 
 for (const f of htmlFiles) {
-  const html = htmlByFile[f];
+  const html = htmlByFile[f].replace(/<script>[\s\S]*?<\/script>/g, "");
   for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
     checkReference(m[1], `public/${f}`);
   }
+}
+
+// C2 (audit W14): deterministic 10% sample of help pages — every 10th file
+// in sorted order — same reference check as the homepage.
+{
+  const helpFiles = [];
+  const collect = (dir, prefix) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${prefix}${e.name}`;
+      if (e.isDirectory()) collect(join(dir, e.name), `${rel}/`);
+      else if (e.name.endsWith(".html")) helpFiles.push(rel);
+    }
+  };
+  collect(join(PUBLIC, "help"), "help/");
+  helpFiles.sort();
+  let sampled = 0;
+  helpFiles.forEach((rel, i) => {
+    if (i % 10 !== 0) return;
+    sampled += 1;
+    const html = readFileSync(join(PUBLIC, rel), "utf8").replace(/<script>[\s\S]*?<\/script>/g, "");
+    for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+      checkReference(m[1], `public/${rel}`, dirname(join(PUBLIC, rel)));
+    }
+  });
+  if (sampled === 0) fail("C2", "help 抽样为空");
 }
 
 const home = htmlByFile["index.html"];
