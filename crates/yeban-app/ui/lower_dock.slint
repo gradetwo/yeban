@@ -1484,6 +1484,11 @@ export component UnifiedLowerDock inherits Rectangle {
 
                 rack_device_scroll := Flickable {
                     horizontal-stretch: 1;
+                    // T-FIX-2016084：旋钮拖动须直达 Knob。Flickable 默认
+                    // mouse-drag-pan-enabled 会在拖动超 8px 后截走手势、
+                    // 取消 Knob 的 TouchArea 抓取，致旋钮拖动零提交；
+                    // 鼠标拖动平移改关（触摸平移与滚轮滚动不受影响）。
+                    mouse-drag-pan-enabled: false;
                     content-width: root.device-names.length * 240px
                         + (root.device-names.length > 1 ? (root.device-names.length - 1) * 8px : 0px)
                         + (root.device-names.length > 0 ? 8px : 0px) + 108px;
@@ -1508,6 +1513,25 @@ export component UnifiedLowerDock inherits Rectangle {
                             border-width: 1px;
                             border-color: root.device-bypassed[idx] ? Theme.border-subtle : Theme.accent.with-alpha(0.45);
                             opacity: root.device-bypassed[idx] ? 0.65 : 1.0;
+
+                            // T-FIX-2016085：卡片空白处横向拖动滚动条带。
+                            // Flickable 的 mouse-drag-pan 已关（见 rack_device_scroll，
+                            // 否则旋钮拖动会被截走），滚动改由本层手写，与
+                            // app.slint 的分栏拖动同款：moved 里按
+                            // mouse-x - pressed-x 增量改 viewport-x。
+                            // 旋钮/按钮等交互子件在上层，先接事件，不受影响。
+                            rack_drag_touch := TouchArea {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                moved => {
+                                    let delta = self.mouse-x - self.pressed-x;
+                                    let nx = rack_device_scroll.content-x + delta;
+                                    let lo = rack_device_scroll.width - rack_device_scroll.content-width;
+                                    rack_device_scroll.content-x = nx < lo ? lo : (nx > 0px ? 0px : nx);
+                                }
+                            }
 
                             VerticalLayout {
                                 padding: 8px;
@@ -1702,7 +1726,10 @@ export component UnifiedLowerDock inherits Rectangle {
                                         a11y-id: "device-" + idx + "-param-knob";
                                         a11y-label: root.device-params[idx].label;
                                         a11y-value: root.device-params[idx].value + "";
-                                        changed(v) => {
+                                        // T-FIX-2016084：一次手势恰好提交一次。拖动中
+                                        // set-value 逐步发 changed，方向键 set-value 后
+                                        // 也发 committed；只接 committed 则两路各一。
+                                        committed(v) => {
                                             root.device-param-commit(
                                                 root.device-params[idx].device_id,
                                                 root.device-params[idx].name,
@@ -1739,7 +1766,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                         a11y-id: "device-" + idx + "-param-2-knob";
                                         a11y-label: root.device-params[idx].second_label;
                                         a11y-value: root.device-params[idx].second_value + "";
-                                        changed(v) => {
+                                        // 与第一旋钮同理：只接 committed，一次手势恰好提交一次。
+                                        committed(v) => {
                                             root.device-param-commit(
                                                 root.device-params[idx].device_id,
                                                 root.device-params[idx].second_name,
