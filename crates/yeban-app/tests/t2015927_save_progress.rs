@@ -7,17 +7,14 @@
 use std::sync::{Arc, Mutex};
 
 use yeban_app::save_action::{SaveOutcome, SaveRequest};
-use yeban_model::ids::AssetHash;
-
-fn small_assets() -> Vec<(AssetHash, Vec<u8>)> {
-    let data = vec![0x5Au8; 64 * 1024];
-    vec![(AssetHash::of_bytes(&data), data)]
-}
 
 #[test]
 fn dispatch_save_reports_staged_progress() {
     let project = yeban_model::samples::filled_project();
-    let assets = small_assets();
+    // 工程的 clip_pool 引用 filled kick 的哈希（见
+    // `filled_project_assets`），须用工程自身的资产集，否则保存校验
+    // 以“归档缺音频资产”拒绝写盘；此前误供的 0x5A 哑资产与工程无关。
+    let assets = yeban_model::samples::filled_project_assets();
     let dir = std::env::temp_dir().join(format!("yeban-t2015927-progress-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("建临时目录");
