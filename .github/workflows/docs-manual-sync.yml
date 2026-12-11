@@ -1,0 +1,209 @@
+# 手册 → 网站 help 自动同步：main 上的 docs/manual-latex/** 变更后，
+# 重编 40+ 份 PDF 与 576 个 help HTML，并推送到 `website` 分支；
+# 推上去之后本工作流显式 dispatch `site-deploy.yml`（住在 website 分支）校验并部署
+#（GITHUB_TOKEN 推送不会触发下游 workflow）。
+#
+# 设计要点
+#   - 串行：concurrency 组固定为 docs-manual-website-sync 且 cancel-in-progress=false,
+#     多包连续合入时只排队、不取消，任何时刻只有一个 job 在写 website。
+#   - 响亮失败：少 PDF、少 HTML、出现 Missing character、push 3 次仍冲突 → job 红，
+#     并在 step summary 写清哪一步、缺哪些文件；不做「跳过即通过」。
+#   - 无变更：不产生空提交，明确打印“无变更，跳过推送”后成功退出。
+#   - 生成器住在 website 分支（scripts/build-help-html.py）：本工作流 checkout 两份工作区，
+#     main 供 tex，website 供生成器与站点骨架，避免把站点脚本复制回 main 造成双份漂移。
+name: Docs Manual → Website Sync
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/manual-latex/**'
+      - '.github/workflows/docs-manual-sync.yml'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只构建与校验，不推送 website'
+        type: boolean
+        default: false
+
+concurrency:
+  group: docs-manual-website-sync
+  cancel-in-progress: false
+
+# contents: write 用于推 website；actions: write 用于在 GITHUB_TOKEN 推送不触发下游
+# workflow 的前提下，显式 dispatch site-deploy。
+permissions:
+  contents: write
+  actions: write
+
+env:
+  WEBSITE_BRANCH: website
+  EXPECTED_HTML: 621
+
+jobs:
+  sync:
+    name: Build manuals → push website
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout main (manuals source)
+        uses: actions/checkout@v4
+        with:
+          path: main
+          fetch-depth: 1
+
+      - name: Checkout website (generator + site skeleton)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.WEBSITE_BRANCH }}
+          path: site
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Verify website-side generator exists
+        run: |
+          set -euo pipefail
+          test -f site/scripts/build-help-html.py || {
+            echo "::error::website 分支缺少 scripts/build-help-html.py —— 生成器不在位，中止（不静默跳过）"
+            exit 1
+          }
+
+      - name: Install XeLaTeX + CJK fonts + poppler
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            texlive-xetex texlive-lang-chinese texlive-latex-extra texlive-pictures \
+            texlive-fonts-recommended fonts-noto-cjk poppler-utils
+
+      - name: Build all manual PDFs (xelatex)
+        run: |
+          set -euo pipefail
+          ./main/docs/manual-latex/common/build-all.sh 2>&1 | tee /tmp/build-all.log
+          # build-all.sh 对“缺 main.tex”的册/语言只报 BLOCKED 不算失败，这里必须响亮：
+          # 以仓库里真实存在的 main.tex 为期望集合，逐个核对 main.pdf。
+          found=$(find main/docs/manual-latex -mindepth 3 -maxdepth 3 -name main.pdf | wc -l)
+          expected=$(find main/docs/manual-latex -mindepth 3 -maxdepth 3 -name main.tex | wc -l)
+          echo "PDF produced: ${found} / expected ${expected}" | tee -a /tmp/build-all.log
+          missing=""
+          for tex in $(find main/docs/manual-latex -mindepth 3 -maxdepth 3 -name main.tex); do
+            [ -f "$(dirname "$tex")/main.pdf" ] || missing="${missing} $(dirname "$tex")"
+          done
+          if [ -n "${missing}" ] || [ "${expected}" -eq 0 ]; then
+            {
+              echo "::error::PDF 缺失：有 main.tex 但没产出 main.pdf"
+              for m in ${missing}; do echo "  - ${m#main/docs/manual-latex/}"; done
+            } | tee /tmp/pdf-missing.log
+            exit 1
+          fi
+
+      - name: Fail on missing glyphs
+        run: |
+          set -euo pipefail
+          # xelatex 的缺字告警形如 “Missing character: There is no 𠮷 in font …”，
+          # build.sh 的汇总行则是 “Missing character: 0”。只对前者与“非 0 计数”报警。
+          span=$(grep -nE "Missing character: (There is|[1-9][0-9]*)" /tmp/build-all.log || true)
+          if [ -n "${span}" ]; then
+            echo "::error::构建日志出现缺字（Missing character），失败"
+            printf '%s\n' "${span}" | head -50
+            exit 1
+          fi
+          echo "Missing character: 0"
+
+      - name: Generate help HTML from the same tex
+        run: |
+          set -euo pipefail
+          python3 site/scripts/build-help-html.py \
+            --manual-root main/docs/manual-latex \
+            --help-root site/public/help 2>&1 | tee /tmp/help-html.log
+          pages=$(find site/public/help -name '*.html' | wc -l)
+          echo "HTML pages: ${pages} (expected >= ${EXPECTED_HTML})" | tee -a /tmp/help-html.log
+          if [ "${pages}" -lt "${EXPECTED_HTML}" ]; then
+            echo "::error::help HTML 页面数 ${pages} 少于 ${EXPECTED_HTML}，失败"
+            exit 1
+          fi
+
+      - name: Copy PDFs into website help
+        run: |
+          set -euo pipefail
+          mkdir -p site/public/help/pdf
+          n=0
+          for tex in $(find main/docs/manual-latex -mindepth 3 -maxdepth 3 -name main.tex); do
+            dir=$(dirname "$tex")
+            vol=$(basename "$(dirname "$dir")"); lang=$(basename "$dir")
+            cp -f "${dir}/main.pdf" "site/public/help/pdf/yeban-manual-${vol}-${lang}.pdf"
+            n=$((n + 1))
+          done
+          echo "copied ${n} PDFs into site/public/help/pdf" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -1 site/public/help/pdf/*.pdf | wc -l
+
+      - name: Commit & push to website (retry on race)
+        id: push
+        if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name  "yeban-manual-bot"
+          git config user.email "yeban@wangda.today"
+          git add -A public/help
+          if git diff --cached --quiet; then
+            echo "无变更，跳过推送" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          main_sha=$(git -C ../main rev-parse HEAD)
+          git commit -q -m "Sync manuals to website from main@${main_sha:0:9} (help HTML + PDF)"
+          for attempt in 1 2 3; do
+            echo "push attempt ${attempt}"
+            git fetch -q origin "${WEBSITE_BRANCH}"
+            git rebase -q "origin/${WEBSITE_BRANCH}" || {
+              echo "::error::rebase 到 origin/${WEBSITE_BRANCH} 失败（需人工介入）"
+              git rebase --abort || true
+              exit 1
+            }
+            if git push origin "HEAD:${WEBSITE_BRANCH}"; then
+              echo "pushed $(git rev-parse HEAD) to ${WEBSITE_BRANCH}" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((attempt * 15))
+          done
+          echo "::error::连续 3 次推送 website 失败，最后一次 git 报错见上方日志"
+          exit 1
+
+      - name: Trigger site deploy
+        # 用 GITHUB_TOKEN 推送不会触发 downstream workflow（GitHub 的安全设计），
+        # 所以这里显式 dispatch site-deploy，保证「推完即部署」。dry_run 不推也不触发。
+        if: ${{ (github.event_name == 'push' || !inputs.dry_run) && steps.push.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run "site-deploy.yml" --ref "${WEBSITE_BRANCH}" \
+            || { echo "::error::dispatch site-deploy 失败（检查 workflow 名称与 actions:write 权限）"; exit 1; }
+          echo "dispatched site-deploy on ${WEBSITE_BRANCH}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Step summary
+        if: always()
+        run: |
+          {
+            echo "## Docs Manual → Website Sync"
+            echo ""
+            echo "- 触发：\`${{ github.event_name }}\` @ \`${{ github.sha }}\`"
+            echo "- dry_run：\`${{ inputs.dry_run || false }}\`"
+            echo "- 部署：本工作流已显式 dispatch site-deploy（GITHUB_TOKEN 推送不触发下游 workflow）"
+            echo ""
+            echo "<details><summary>PDF 构建尾部</summary>"
+            echo ""
+            echo '```'
+            tail -n 20 /tmp/build-all.log 2>/dev/null || echo "(no log)"
+            echo '```'
+            echo "</details>"
+            echo ""
+            echo "<details><summary>HTML 生成</summary>"
+            echo ""
+            echo '```'
+            tail -n 10 /tmp/help-html.log 2>/dev/null || echo "(no log)"
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
