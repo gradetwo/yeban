@@ -59,6 +59,9 @@ jobs:
       - name: 站点静态契约检查
         run: node scripts/check-site.mjs
 
+      - name: 帮助栏目结构检查
+        run: node scripts/check-help.mjs
+
   # 在真实浏览器里核验主题/语言/响应式, 并把截图作为 artifact 留下。
   # 这一步补上"静态检查证明不了的事": 页面在渲染器里到底长什么样。
   visual:
