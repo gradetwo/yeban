@@ -114,16 +114,13 @@ selecionada, a de baixo é sempre o barramento principal, com o título «主总
 segunda cadeia, independente: acrescentar ou remover um dispositivo ali afeta apenas o
 barramento principal, nunca uma faixa.
 
-No barramento principal só dá para carregar dois efeitos internos: os botões «Carregar EQ»
-e «Carregar reverb» (um EQ de modelagem de quatro bandas e um Freeverb inserido). Todo
-dispositivo novo entra no fim da cadeia. Cada unidade pode ser bypassada, movida para
+O painel oferece apenas dois botões rápidos para o barramento principal: «Carregar EQ» e «Carregar reverb» (um EQ de modelagem de quatro bandas e um Freeverb inserido); mas a camada de projeto e o MCP não se limitam a esses dois --- \texttt{BuiltinEffect} tem dez variantes (EQ, Reverb, Compressor, Delay, ConvolutionReverb, SampleDelay, Clipper, Tape, Limiter, NoiseGate), então outros efeitos internos também podem ser carregados no barramento principal. Todo dispositivo novo entra no fim da cadeia. Cada unidade pode ser bypassada, movida para
 cima ou para baixo e removida; esses botões endereçam o dispositivo pela identidade, não
 pelo índice da linha, então um gesto nunca cai na unidade vizinha. A célula de EQ é um
 controle \texttt{eq\_low\_gain} arrastável, cuja faixa vem do contrato do efeito; o
 programa não inventa uma segunda faixa.
 
-A ordem interna é fixa: EQ $\to$ reverb $\to$ convolução, a mesma cadeia de inserção
-usada pela exportação e pelo render offline. O barramento principal preserva as diferenças esquerda/direita: mesmo com uma unidade armada, ele não é reduzido a mono, de modo que material com pan rígido não muda. Quando não precisar de processamento de barramento, bypasse ou remova as unidades em vez de deixá-las em zero.
+A ordem das etapas de processamento é fixa: EQ $\to$ reverb $\to$ convolução, a mesma cadeia de inserção usada pela exportação e pelo render offline; os botões ↑/↓ só mudam a ordem da lista de dispositivos, não a ordem das etapas de processamento --- subir o reverb acima do EQ não faz o reverb ser processado primeiro. O barramento principal preserva as diferenças esquerda/direita: mesmo com uma unidade armada, ele não é reduzido a mono, de modo que material com pan rígido não muda. Quando não precisar de processamento de barramento, bypasse ou remova as unidades em vez de deixá-las em zero.
 
 Quando o projeto não tem barramento principal, esta coluna não finge: o título e os
 botões «Carregar EQ / Carregar reverb» dizem o motivo verbatim («工程没有主总线，无法给

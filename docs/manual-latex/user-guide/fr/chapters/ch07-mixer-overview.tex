@@ -101,17 +101,14 @@ sélectionnée, la moitié basse est toujours le bus principal, intitulée « �
 dans toutes les langues d'interface). C'est une seconde chaîne, indépendante : y ajouter ou y
 retirer un appareil ne touche que le bus principal, jamais une piste.
 
-Deux effets internes seulement peuvent être chargés sur le bus principal : les boutons
-« Charger un EQ » et « Charger une réverbération » (EQ de mise en forme à quatre bandes
-et Freeverb inséré). Les nouveaux appareils vont toujours en fin de chaîne. Chaque unité
+Le panneau n'offre que deux boutons rapides pour le bus principal : « Charger un EQ » et « Charger une réverbération » (EQ de mise en forme à quatre bandes et Freeverb inséré) ; mais la couche projet et MCP ne s'y limitent pas --- \texttt{BuiltinEffect} compte dix variantes (EQ, Reverb, Compressor, Delay, ConvolutionReverb, SampleDelay, Clipper, Tape, Limiter, NoiseGate), si bien que d'autres effets internes peuvent aussi être chargés sur le bus principal. Les nouveaux appareils vont toujours en fin de chaîne. Chaque unité
 peut être contournée (Bypass), déplacée vers le haut ou le bas et supprimée ; ces boutons
 adressent l'appareil par identité, pas par numéro de ligne, si bien qu'un ajout ou une
 suppression ne fait jamais tomber un geste sur l'unité voisine. La cellule EQ est un
 curseur \texttt{eq\_low\_gain} déplaçable, dont la plage vient du contrat d'effet ; le
 programme n'en invente pas une seconde.
 
-L'ordre interne est fixe : EQ $\to$ réverbération $\to$ convolution, la même chaîne
-d'insertion que l'export et le rendu hors ligne. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n'est pas ramené en mono, et le matériel fortement panoramiqué n'est donc pas affecté. Quand le traitement de bus n'est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
+L'ordre des étapes de traitement est fixe : EQ $\to$ réverbération $\to$ convolution, la même chaîne d'insertion que l'export et le rendu hors ligne ; les boutons ↑/↓ ne changent que l'ordre de la liste des appareils, pas l'ordre des étapes de traitement --- remonter la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n'est pas ramené en mono, et le matériel fortement panoramiqué n'est donc pas affecté. Quand le traitement de bus n'est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
 
 Sans bus principal dans le projet, cette colonne ne fait pas semblant : le titre et les
 boutons « Charger un EQ / Charger une réverbération » énoncent la raison mot pour mot
