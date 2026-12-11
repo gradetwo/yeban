@@ -51,13 +51,13 @@ und den Master-Bus-Wert des Control Room. Yeban zielt auf niedrige Latenz und
 Determiniertheit und behandelt interne Plug-in-Verzögerungskompensation; bei latenzkritischer
 Arbeit prüfen Sie zuerst den Puffergrößen-Selektor unter Einstellungen <span class="math-inline">→</span> Audio..., statt nach Interface-Schaltern zu suchen.</p>
 <p>In der Statuszeile „Aktueller Ausgang: &lt;Gerät&gt; <span class="math-inline">·</span> N Hz <span class="math-inline">·</span> M Kanäle <span class="math-inline">·</span> Puffer
-...“ ist der Hz-Wert die vom Gerät **tatsächlich ausgehandelte** Samplerate, nicht die
+...“ ist der Hz-Wert die vom Gerät <strong>tatsächlich ausgehandelte</strong> Samplerate, nicht die
 Projekt-Rate. Die Projekt-Rate ist etwas anderes: Weichen beide ab und kann das Gerät noch
 abspielen, hängt die Zeile „Projekt X Hz, Echtzeit-Umrechnung läuft“ an — das Audio wird
 also direkt vor der Ausgabe umgerechnet. Einstellungen <span class="math-inline">→</span> Audio enthält einen
 Samplerate-Wähler: der erste Eintrag „Projekt folgen (X Hz)“ löscht die Überschreibung und
 fordert die Projekt-Rate an, die übrigen Einträge sind die vom Gerät gemeldeten Standardraten.</p>
-<p>Eine Samplerate zu wählen ändert nur die **geräteseitig** angeforderte Rate, nie
+<p>Eine Samplerate zu wählen ändert nur die <strong>geräteseitig</strong> angeforderte Rate, nie
 <code>audio_config.sample_rate</code> des Projekts; kann das Gerät die gewählte Rate nicht
 liefern, fällt die App auf dessen bevorzugte Rate zurück und schaltet auf Echtzeit-Umrechnung,
 statt das Gerät nicht zu öffnen. Die Ablesezeile lautet „Projekt X <span class="math-inline">·</span> Gerät Y“, und bei
@@ -114,7 +114,7 @@ enthält keine Audiodateien, nur Diagnoseinformationen. Außerdem werden
 ersetzt.</p>
 <h2>Leistungs- und Speicherschwellen</h2>
 <h3>Die Schwelle kennen</h3>
-<p>Das App-Testziel ist schwer: Auf einem 8-GB-Rechner läuft <code>cargo test -p yeban-app</code> in einen Speicherengpass (OOM, siehe T-FIX-940) ohne Ergebnis; dieselbe Art von
+<p>Das App-Testziel ist schwer: Auf einem 8-GB-Rechner läuft <code>cargo test -p yeban-app</code> in einen Speicherengpass (OOM) ohne Ergebnis; dieselbe Art von
 Assertions in eine leichtere Crate (<code>yeban-model</code>) zu verschieben, kompilierte und lief. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
 8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen. Laufzeit- und Spitzenlastwerte hängen von Rechner und Toolchain-Version ab; deshalb legt dieses Kapitel keine weiteren Zahlen fest.</p>
 <h3>Ein minimaler Verifikationssatz bei knappen Ressourcen</h3>

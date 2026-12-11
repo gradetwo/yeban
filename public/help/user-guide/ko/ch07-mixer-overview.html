@@ -150,7 +150,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 패널에서 다운로드를 안내합니다. 다운로드가 끝나면 패널을 다시 열면 여섯 개의 팩토리 악기 프리셋을 다시
 미리 듣고 적용할 수 있습니다.</p>
 <p>프리셋을 저장하면 사용자 프리셋 라이브러리에 기록됩니다. 프로젝트가 그 사용자 프리셋을 참조하면 저장 시 <code>collect_embedded_presets</code>가 참조된 프리셋의 내장 복사본을 프로젝트 컨테이너에 함께 넣습니다. 따라서 다른 프로젝트에서도 같은 사용자 라이브러리를 쓸 수 있고, 참조된 프리셋은 프로젝트와 함께 보존됩니다. 이 버전에는 즐겨찾기가 없습니다.</p>
-<p>행은 호스트가 <code>list_presets_json(&quot;all&quot;, None)</code> 에서 투영합니다. 화면은 그리기만 하고 디스크를 훑거나 파일 이름을 해석하지 않습니다. 행 끝의 「적용」이 <code>id</code> 를 올려 보내고, MCP <code>yeban_apply_preset</code> 와 같은 <code>build_apply_ops</code> 를 거쳐 <code>commit_ops</code> 로 확정하므로 <strong>되돌릴 수 있습니다</strong>. 성공은 「`&lt;X&gt;&#x27; 를 track-... 에 적용했습니다」입니다. 건너뛴 것이 있으면 「센드 건너뜀: a, b」「매크로 건너뜀: N개」가 붙습니다(<code>host.rs</code>, <code>host.rs</code>). <strong>건너뜀은 실패가 아닙니다</strong> — 그 트랙에 해당 센드나 매크로가 없었을 뿐이고 나머지는 적용되었습니다. 샘플 라이브러리가 없을 때 목록은 구조화된 「샘플 라이브러리 없음」 안내와 원클릭 다운로드 진입점으로 바뀝니다. 패널은 그대로 열리고, 행이 있는 척하지 않습니다. 패널의 접근성 ID는 <code>preset-library-dialog</code> 입니다.</p>
+<p>행은 호스트가 <code>list_presets_json(&quot;all&quot;, None)</code> 에서 투영합니다. 화면은 그리기만 하고 디스크를 훑거나 파일 이름을 해석하지 않습니다. 행 끝의 「적용」이 <code>id</code> 를 올려 보내고, MCP <code>yeban_apply_preset</code> 와 같은 <code>build_apply_ops</code> 를 거쳐 <code>commit_ops</code> 로 확정하므로 <strong>되돌릴 수 있습니다</strong>. 성공은 「<code>&lt;X&gt;</code> 를 track-... 에 적용했습니다」입니다. 건너뛴 것이 있으면 「센드 건너뜀: a, b」「매크로 건너뜀: N개」가 붙습니다(<code>host.rs</code>, <code>host.rs</code>). <strong>건너뜀은 실패가 아닙니다</strong> — 그 트랙에 해당 센드나 매크로가 없었을 뿐이고 나머지는 적용되었습니다. 샘플 라이브러리가 없을 때 목록은 구조화된 「샘플 라이브러리 없음」 안내와 원클릭 다운로드 진입점으로 바뀝니다. 패널은 그대로 열리고, 행이 있는 척하지 않습니다. 패널의 접근성 ID는 <code>preset-library-dialog</code> 입니다.</p>
 <h2>믹싱 매뉴얼과의 역할 분담</h2>
 <p>이 장은 개요일 뿐입니다. 컨트롤이 어디 있는지, 신호가 대략 어떻게 흐르는지, 센드와
 버스가 어떻게 연결되는지를 다룹니다. 각 효과의 파라미터, 값 범위, 전형적인 용도는

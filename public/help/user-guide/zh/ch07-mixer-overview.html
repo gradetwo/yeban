@@ -21,7 +21,7 @@
 <h1>混音台概览</h1>
 <blockquote class="classquote"><p>声不过五，五声之变，不可胜听也。</p><cite>《孙子兵法·势篇》</cite><p class="gloss">混音台把几条轨的变化组织成无穷的听感；它不是轨数的排行榜。</p></blockquote>
 <p>这一章把信号从一条轨走到主总线的过程串起来：通道条上有什么、插入链按什么
-顺序生效、发送与总线怎么接，以及在哪看主控监听与响度。最常用的效果器参数见本章后面的汇总表；完整注册表见第 3 章。</p>
+顺序生效、发送与总线怎么接，以及在哪看主控监听与响度。最常用的效果器参数见本章后面的汇总表；完整注册表见第 ch:tracks-clips 章。</p>
 <h2>通道条与插入链</h2>
 <h3>打开混音控制台</h3>
 <p>按 X，或从底部控制台切到调音台 Tab（F8 也是直达键）。每条轨一个通道条，纵向从上到下依次是：轨名与轨道色标（选中时通道条取 accent 边框）、输入增益（trim）行（仅控制台最大化时出现）、插入槽、EQ 示意预览（仅最大化时出现）、辅助发送、静音 M / 独奏 S / 录音 R 与声像读数（<code>PAN C</code> / <code>PAN L50</code>，左右拖或双击归中）、推子与电平表同排（88 像素高，上下拖、双击归 0 dB）、居中 dB 读数牌，以及输出总线行（仅最大化时出现，显示「→ 总线名」或「→ Master Bus」）。完整的设备链在底部设备机架（D）里编辑。所有轨道最终汇入主总线（Master）。推子与电平表同排，不在它之下。混音台不是采样器：SFZ 采样器路径（文本输入加 SET / CLR）与八度覆盖六档循环不在通道条内，它们在设备机架与检查器里。控制台 Tab 2（下坞的混音 Tab）与堆叠 Tab 显示这组通道条，读的是同一份工程状态。</p>
@@ -45,7 +45,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 <h3>静音 / 独奏与主控通道条</h3>
 <p>独奏的规则是「有一条轨独奏，其余轨都静音」：任一轨道按下 Solo 后，所有既没独奏又没
 <code>solo_safe</code> 的轨都听不见。<code>solo_safe</code> 是工程文件持久化的轨属性；
-轨道头有 SS 开关（见第 3 章），MCP 没有设置工具。<code>SetTrackSolo</code> 不携带它，
+轨道头有 SS 开关（见第 ch:tracks-clips 章），MCP 没有设置工具。<code>SetTrackSolo</code> 不携带它，
 须走 <code>SetTrackSoloSafe</code>；带 <code>solo_safe</code> 的轨在别的轨独奏时仍可闻（例如混响返回轨）。</p>
 <p>主控通道条上也有 M 与 S 两个按钮，点一下就是一次可撤销的静音 / 独奏切换。
 主控静音让整条母线静音；主控独奏只切换主总线自己的独奏标记，不参与
@@ -57,7 +57,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 <p>「轨道」菜单可以直接给当前轨插入三台常用设备：参量均衡 EQ（修频段）、
 空间混响 Reverb（加空间感）、动态压缩 Compressor（压动态、让声音更靠前）。
 设备参数可以录自动化：在编曲区展开自动化泳道（Cmd/Ctrl+Shift+A），参数随时间变化会被记进
-工程、导出时一并生效（见第 6 章）。</p>
+工程、导出时一并生效（见第 ch:automation-modulation 章）。</p>
 <p>重排链序用设备卡上的「↑」「↓」按钮：一次点击只动一台，记成一步可撤销操作，撤销一次即回到原序。移动按设备身份定位，与设备当前排在第几行无关。设备已在链首或链尾时，对应按钮变淡，点击会收到「设备已在这一端，无法再移动」的拒绝、链不动。主总线设备链是同一套按钮，也能这样重排。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">音源/乐器</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">推子</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">输入增益 (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">电平表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">声像</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">主总线</span></div><figcaption>真实顺序：乐器 <span class="math-inline">→</span> 推子（<code>volume_db</code>，插入链之前） <span class="math-inline">→</span> 输入增益（trim，链头）与插入效果（按链顺序） <span class="math-inline">→</span> 电平表（插入之后、声像之前） <span class="math-inline">→</span> 声像 <span class="math-inline">→</span> 主总线</figcaption></figure>
 <p>图中推子指 <code>volume_db</code>（轨道音量），量程 <span class="math-inline">-60</span> 到 <span class="math-inline">+6</span> dB；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。<code>output_gain_db</code> 是另一回事：它是通道条末级的输出增益，量程 <span class="math-inline">-60</span> 到 <span class="math-inline">+24</span> dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。</p>
@@ -125,7 +125,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 <p>下面四步只是个起点，不是死规矩：设备链随时可以按「设备链」一节的办法重排。</p>
 <ol><li>先用推子（<code>volume_db</code>）把每条轨的音量大致拉平；小声不用音量提，先对平衡，必要时用输入增益（trim）补正；</li><li>再上 EQ 修频段冲突（见「通道条与插入链」一节）；</li><li>混响这类空间效果优先放在辅助总线上多轨共用：在辅助总线轨的设备链上挂一台混响，各轨用发送把信号送过去（见「发送与辅助总线」一节）；省资源，也统一空间感；</li><li>最后看监听控制室的响度读数（F4），用主控推子收尾（见「监听控制室」一节）；残留削波指示时降推子再确认。</li></ol>
 <h2>设备参数汇总表</h2>
-<p>下面只列混音时最常调的参数，不是完整设备注册表；完整注册表见第 3 章的效果器参数契约表（表 tab:ch03-effect-params）。参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围是钳制域，不是拒绝域——写进越界值不会报错，引擎会把它钳到端点。但推子（<code>volume_db</code>）、声相（<code>pan</code>）与发送增益（<code>SendGain</code>）例外：编辑路径会拒绝越界值，推子与发送增益报 <code>GainOutOfRange</code>，声相报 <code>PanOutOfRange</code>。数值以 <code>crates/yeban-mcp/src/effect_params.rs</code> 为准。</p>
+<p>下面只列混音时最常调的参数，不是完整设备注册表；完整注册表见第 ch:tracks-clips 章的效果器参数契约表（表 tab:ch03-effect-params）。参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围是钳制域，不是拒绝域——写进越界值不会报错，引擎会把它钳到端点。但推子（<code>volume_db</code>）、声相（<code>pan</code>）与发送增益（<code>SendGain</code>）例外：编辑路径会拒绝越界值，推子与发送增益报 <code>GainOutOfRange</code>，声相报 <code>PanOutOfRange</code>。数值以 <code>crates/yeban-mcp/src/effect_params.rs</code> 为准。</p>
 <table><caption>混音常用设备参数汇总（以 <code>effect_params.rs</code> 为准）</caption><thead><tr><th>为准）</th></tr></thead><tbody><tr><td>设备 / 级</td><td>用途</td><td>参数（规范名）</td><td>单位</td><td>范围</td><td>缺省</td></tr><tr><td>设备 / 级</td><td>用途</td><td>参数（规范名）</td><td>单位</td><td>范围</td><td>缺省</td></tr><tr><td><strong>通道条</strong></td></tr><tr><td>通道条</td><td>输入增益（trim，链首第一级；GUI 可编辑）</td><td><code>input_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>通道条</td><td>输出增益（通道条末级，非推子）</td><td><code>output_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>通道条</td><td>低切转折频率（0 = 旁通；1–19 Hz 钳到 20 Hz）</td><td><code>hpf_hz</code></td><td>Hz</td><td><span class="math-inline">0…1000</span></td><td><span class="math-inline">0</span>（0 = 旁通）</td></tr><tr><td>通道条</td><td>立体声宽度</td><td><code>strip_width</code></td><td>—</td><td><span class="math-inline">0…2</span></td><td><span class="math-inline">1</span></td></tr><tr><td><strong>EQ</strong></td></tr><tr><td>EQ</td><td>低频增益</td><td><code>eq_low_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>中频增益</td><td><code>eq_mid_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>高频增益</td><td><code>eq_high_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>压缩</strong></td></tr><tr><td>压缩</td><td>阈值</td><td><code>threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-120…+24</span></td><td><span class="math-inline">-12</span></td></tr><tr><td>压缩</td><td>比率</td><td><code>ratio</code></td><td>:1</td><td><span class="math-inline">1…1000</span></td><td><span class="math-inline">4</span></td></tr><tr><td>压缩</td><td>起振</td><td><code>attack_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.01</span></td></tr><tr><td>压缩</td><td>释放</td><td><code>release_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.1</span></td></tr><tr><td>压缩</td><td>补偿增益</td><td><code>makeup_db</code></td><td>dB</td><td><span class="math-inline">-24…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>混响</strong></td></tr><tr><td>混响</td><td>湿声</td><td><code>reverb_wet</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td>混响</td><td>尺寸</td><td><code>reverb_size</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.45</span></td></tr><tr><td>混响</td><td>衰减时间 T60</td><td><code>reverb_decay_s</code></td><td>s</td><td><span class="math-inline">0…10</span></td><td><span class="math-inline">0</span>（0 = 按尺寸）</td></tr><tr><td>混响</td><td>高频阻尼</td><td><code>reverb_damp</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td>混响</td><td>预延迟</td><td><code>reverb_predelay</code></td><td>s</td><td><span class="math-inline">0…0.1</span></td><td><span class="math-inline">0.012</span></td></tr></tbody></table>
 <p>EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 <code>reverb_wet</code>，不是 <code>reverb_mix</code>；压缩阈值的规范名是 <code>threshold_db</code>，不是 <code>compressor_threshold</code>。自动化或 MCP 里请用规范名。</p>
 <h2>原生预制库</h2>
@@ -139,7 +139,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 <p>列表由宿主从 <code>list_presets_json(&quot;all&quot;, None)</code> 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 <code>id</code> 上抛，走与 MCP 的 <code>yeban_apply_preset</code> 同一份 <code>build_apply_ops</code>，再经 <code>commit_ops</code> 提交，因此<strong>可撤销</strong>。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（<code>host.rs</code> <code>wire_preset_library</code>）。<strong>跳过不是失败</strong> —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 <code>preset-library-dialog</code>。</p>
 <h2>与混音手册的分工</h2>
 <p>本章只给一个概览：怎么找到控件、一路信号大致怎么走、发送与总线怎么接。
-效果器的完整参数注册表见第 3 章；典型用法属于另一册《混音与效果》手册，
+效果器的完整参数注册表见第 ch:tracks-clips 章；典型用法属于另一册《混音与效果》手册，
 那里会逐项对着代码里的真实参数名写。两册口径一致：本章说「在哪里」，分册说
 「怎么调」。</p>
 <h2>帮助主题映射</h2>

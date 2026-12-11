@@ -234,9 +234,9 @@ das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.</p>
 <p>Drei weitere Regeln gelten für das Plugin-Hosting in Offline-Renders. Effekte werden nicht
 „nur der erste“: jeder nicht umgangene externe Effekt mit Plugin-Bindung läuft in der
 Reihenfolge der Gerätetabelle, ungebundene Effekte landen im Nicht-ausgeführt-Beleg, und
-**umgangene** Geräte bleiben aus dem Beleg heraus — Umgehen ist eine ausdrückliche Wahl,
-kein Hosting-Fehler. Der Ganzketten-Beleg der GUI und der alte MCP-Beleg sind **getrennt
-benannt**: die GUI nutzt <code>unhosted_external_devices_for_chain</code>, ein zweiter
+<strong>umgangene</strong> Geräte bleiben aus dem Beleg heraus — Umgehen ist eine ausdrückliche Wahl,
+kein Hosting-Fehler. Der Ganzketten-Beleg der GUI und der alte MCP-Beleg sind <strong>getrennt
+benannt</strong>: die GUI nutzt <code>unhosted_external_devices_for_chain</code>, ein zweiter
 Effekt wird also nicht mehr fälschlich als nicht ausgeführt gemeldet, während MCPs
 <code>unhosted_external_devices</code> seine Bedeutung „zweites gebundenes Gerät, das erste
 gewinnt“ behält (MCP hostet die VST3-Kette nicht). Auch der Plugin-Zustand hat einen Ort:

@@ -50,13 +50,13 @@ cas sensibles à la latence, vérifiez d&#x27;abord le sélecteur de taille du t
 chercher des interrupteurs dans l&#x27;interface.</p>
 <p>Dans la ligne d&#x27;état « Sortie actuelle : &lt;périphérique&gt; <span class="math-inline">·</span> N Hz <span class="math-inline">·</span> M canaux
 <span class="math-inline">·</span> tampon ... », la valeur en Hz est le taux d&#x27;échantillonnage que le périphérique a
-**réellement négocié**, pas le taux du projet. Le taux du projet est autre chose : quand les
+<strong>réellement négocié</strong>, pas le taux du projet. Le taux du projet est autre chose : quand les
 deux diffèrent et que le périphérique peut encore lire, la ligne ajoute « projet X Hz,
 conversion en temps réel », ce qui signifie que l&#x27;audio est converti juste avant la sortie.
 Paramètres <span class="math-inline">→</span> Audio contient un sélecteur de taux d&#x27;échantillonnage : la première entrée,
 « Suivre le projet (X Hz) », efface la dérogation et demande le taux du projet ; les autres
 entrées sont les taux standard déclarés par le périphérique.</p>
-<p>Choisir un taux ne change que le taux demandé **côté périphérique**, jamais
+<p>Choisir un taux ne change que le taux demandé <strong>côté périphérique</strong>, jamais
 <code>audio_config.sample_rate</code> du projet ; si le périphérique ne peut pas fournir le
 taux choisi, l&#x27;application retombe sur son taux préféré et passe en conversion temps réel au
 lieu de refuser d&#x27;ouvrir le périphérique. La ligne de lecture affiche « Projet X <span class="math-inline">·</span>
@@ -66,7 +66,7 @@ l&#x27;application rétablit ensemble trois endroits — l&#x27;entrée du péri
 réglages, la valeur vivante de la sortie en cours et l&#x27;indice sélectionné dans le panneau — et
 affiche « Échec du basculement du périphérique de sortie : ... » (le retour au périphérique précédent est annoncé en même temps). Un échec ne laisse donc jamais l&#x27;état bancal où les réglages disent A alors que B
 joue réellement.</p>
-<p>Les millisecondes de tampon de la ligne d&#x27;état sont une valeur **nominale** (images de tampon
+<p>Les millisecondes de tampon de la ligne d&#x27;état sont une valeur <strong>nominale</strong> (images de tampon
 négociées <span class="math-inline">÷</span> taux d&#x27;échantillonnage), pas une latence aller-retour mesurée ; une mesure
 aller-retour demande une mesure en boucle.</p>
 <p>Changer de taille de tampon recule de la même façon : si le nouveau palier ne s&#x27;ouvre pas, l&#x27;application rétablit ensemble trois endroits — l&#x27;entrée de taille de tampon dans le fichier de réglages, l&#x27;indice sélectionné dans le panneau et la lecture du tampon dans la barre de transport — et affiche « Échec du changement de taille de tampon : … ; retour à la taille de tampon précédente ». Un échec ne laisse donc jamais un palier jamais appliqué comme mauvais choix par défaut au prochain démarrage. En cas de réussite, elle affiche « Taille de tampon passée à N images (appliquée et enregistrée) ». Remarque : les deux messages cités dans ce paragraphe s&#x27;affichent actuellement en chinois, quelle que soit la langue de l&#x27;interface ; le français ici traduit leur contenu.</p>
@@ -115,8 +115,7 @@ littéral avant écriture.</p>
 <h2>Performances et seuils de mémoire</h2>
 <h3>Connaître le seuil</h3>
 <p>La cible de test de l&#x27;application est lourde : sur une machine de 8 Go,
-<code>cargo test -p yeban-app</code> a déjà été observé en manque de mémoire (OOM, consigné dans
-<code>docs/ledger/T-FIX-940-piano-roll-ui-sim.md</code>) ; la vérification côté application demande donc
+<code>cargo test -p yeban-app</code> a déjà été observé en manque de mémoire (OOM) ; la vérification côté application demande donc
 en pratique au moins 8 Go de mémoire. En dessous, les tickets côté application ne peuvent être que
 des modifications statiques — ne prétendez pas avoir exécuté les tests. Les durées exactes et la
 mémoire de pointe varient selon la machine et la version de la chaîne d&#x27;outils ; ce chapitre ne fige

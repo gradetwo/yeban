@@ -55,13 +55,13 @@ interna de retardo de plugins; para trabajo sensible a la latencia, comprueba pr
 el selector de tamaño de búfer en Ajustes <span class="math-inline">→</span> Audio en lugar de buscar interruptores de interfaz.</p>
 <p>En la línea de estado, el dispositivo, la frecuencia negociada, el número de canales y
 el tamaño del búfer aparecen como lectura actual; el valor en Hz es la frecuencia que el
-dispositivo **negoció realmente**, no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
+dispositivo <strong>negoció realmente</strong>, no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
 dispositivo aún puede reproducir, la línea añade « proyecto X Hz, conversión en tiempo real »,
 es decir, el audio se convierte justo antes de la salida. Ajustes <span class="math-inline">→</span> Audio tiene un
 selector de frecuencia: la primera entrada pide seguir la frecuencia del proyecto y borra la
 excepción; las demás son las frecuencias estándar que
 declara el dispositivo.</p>
-<p>Elegir una frecuencia solo cambia la frecuencia solicitada **del lado del dispositivo**,
+<p>Elegir una frecuencia solo cambia la frecuencia solicitada <strong>del lado del dispositivo</strong>,
 nunca <code>audio_config.sample_rate</code> del proyecto; si el dispositivo no puede dar la
 frecuencia elegida, la aplicación recurre a su frecuencia preferida y pasa a conversión en
 tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura muestra las
@@ -120,7 +120,7 @@ por el literal <code>&amp;#36;HOME</code>.</p>
 <h2>Rendimiento y umbrales de memoria</h2>
 <h3>Conoce el umbral</h3>
 <p>El objetivo de pruebas de la aplicación es pesado: medido en una máquina de 8 GB,
-<code>cargo test -p yeban-app</code> se queda sin memoria (OOM, véase T-FIX-940)
+<code>cargo test -p yeban-app</code> se queda sin memoria (OOM)
 sin dar resultados; mover el mismo tipo de
 afirmaciones a un crate más ligero (<code>yeban-model</code>) se compiló y se ejecutó con normalidad. El umbral práctico para la verificación del
 lado de la aplicación es de al menos 8 GB; por debajo de él, el trabajo del lado de

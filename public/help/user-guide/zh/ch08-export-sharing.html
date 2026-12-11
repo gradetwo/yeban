@@ -124,7 +124,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 <p>分轨回执是一组结构化字段（outcome/dir/stems/skipped/bytes/manifest 与音频片段计数……），人话行读作「分轨导出完成 · N 条（跳过 M 条） → 输出目录」；<code>exported-stems:</code> 前缀只出现在命令行回执里，界面回执不用它。除了轨级的「跳过几条」，还应看<strong>音频片段</strong>维度的渲染/跳过
 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。回执里每条 <code>stem:</code> 行还自带 <code>path=</code>、<code>fileName=</code>、<code>bytes=</code>，不用打开 manifest 就能直接核对落盘文件；manifest 里另有每条分轨的 <code>sha256</code> 与总字节数 <code>bytesTotal</code>，两份证据互补。</p>
-<p>GUI 的常驻回执是<strong>一条</strong>结构化单行 <code>module:action=export-stems:outcome=ok:...</code>，字段为 <code>dir</code>、<code>stems</code>、<code>skipped</code>、<code>bytes</code>、<code>renders</code>、<code>manifest</code>、<code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>、<code>stem_index_rule</code>（按需再带 <code>skipped_master</code>、<code>stem_index_gaps</code>、<code>missing</code>；有警告时再带 <code>durability_warnings</code> 与 <code>durability_warning</code>、<code>strip_warnings</code> 与 <code>strip_warning</code>）。持久化警告有三面：文本回执里一行 <code>committed=true durability=warning</code>、GUI 回执里 <code>durability_warnings</code> 与 <code>durability_warning</code> 两字段、manifest 与 MCP 里 <code>durabilityWarnings</code> 键。无警告时它不逐轨点名：逐轨的 <code>skippedTracks</code> 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 <code>stripWarning</code> 时，结构化回执还会附带机器可读的 <code>reason</code> 字段，GUI 回执的 <code>strip_warning</code> 会点名首条警告轨的轨名与 <code>trackId</code>。多轨分轨导出支持并行渲染（CLI 可用 <code>--render-threads</code> 控制线程数），提升大工程分轨导出速度。</p>
+<aside class="note"><p><strong>进阶与自动化参考（结构化回执字段与并行渲染）</strong>：GUI 的常驻回执是<strong>一条</strong>结构化单行 <code>module:action=export-stems:outcome=ok:...</code>，字段为 <code>dir</code>、<code>stems</code>、<code>skipped</code>、<code>bytes</code>、<code>renders</code>、<code>manifest</code>、<code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>、<code>stem_index_rule</code>（按需再带 <code>skipped_master</code>、<code>stem_index_gaps</code>、<code>missing</code>；有警告时再带 <code>durability_warnings</code> 与 <code>durability_warning</code>、<code>strip_warnings</code> 与 <code>strip_warning</code>）。持久化警告有三面：文本回执里一行 <code>committed=true durability=warning</code>、GUI 回执里 <code>durability_warnings</code> 与 <code>durability_warning</code> 两字段、manifest 与 MCP 里 <code>durabilityWarnings</code> 键。无警告时它不逐轨点名：逐轨的 <code>skippedTracks</code> 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 <code>stripWarning</code> 时，结构化回执还会附带机器可读的 <code>reason</code> 字段，GUI 回执的 <code>strip_warning</code> 会点名首条警告轨的轨名与 <code>trackId</code>。多轨分轨导出支持并行渲染（CLI 可用 <code>--render-threads</code> 控制线程数），提升大工程分轨导出速度。</p></aside>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选出口</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">后台渲染</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">落盘 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">读回执核对</span></div><figcaption>导出流程：选出口 <span class="math-inline">→</span> 渲染 <span class="math-inline">→</span> 落盘 <span class="math-inline">→</span> 核对</figcaption></figure>
 <p>GUI 的目录选择与固定落点见上文「GUI 输出目录」一节。</p>
 <p>命令行同样可以导出分轨：<code>yeban-app --open X.yeban --export-stems stems/</code>；
@@ -146,12 +146,13 @@ PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；
 <p>GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
 字母、数字、空格、<code>-</code>、<code>_</code>，其余字符折成 <code>-</code>，空标题回落到
 <code>yeban</code>，截到 64 个字符），默认扩展名 <code>.mid</code>，用户删掉后缀时自动补上；
-取消则一位不写，状态行也不改。无头或装配期已定路径（NoPicker）才回落到模块路径
+取消则一位不写，状态行也不改。</p>
+<aside class="note"><p><strong>进阶与自动化参考（无头路径与命令行导出）</strong>：无头或装配期已定路径（NoPicker）才回落到模块路径
 约定：环境变量 <code>YEBAN_UI_EXPORT_MIDI_PATH</code> 最高优先，其次是工程目录，
 新建未保存工程落文档目录下的 <code>Yeban/</code>，文件名 <code>ui-export.mid</code>。目标
 文件已存在时，对话框装配会先问一次原生覆盖确认；NoPicker 装配按拒绝覆盖处理，
 与命令行 <code>--export-midi</code> 同一策略。要明确指定任意路径，走命令行
-<code>--export-midi &lt;path&gt;</code>；命令行不给 <code>--open</code> 时导出的是演示工程。</p>
+<code>--export-midi &lt;path&gt;</code>；命令行不给 <code>--open</code> 时导出的是演示工程。</p></aside>
 <p>导入侧，「文件 <span class="math-inline">→</span> 导入 MIDI 文件...」先弹原生文件选择框（<code>.mid</code>/
 <code>.midi</code>），取消则不写工程；无头/测试（NoPicker）才回落到模块路径（默认
 <code>ui-import.mid</code>，可用 <code>YEBAN_UI_IMPORT_MIDI_PATH</code> 覆盖）。
@@ -193,7 +194,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 <p>日常交换优先用 MIDI 与 <code>.yeban</code>，别把实验导出当成稳定格式。</p>
 <h2>工程打包与归档</h2>
 <p><code>.yeban</code> 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
-容器里，保存是原子写入（见第 2 章）。因此「分享工程」就是发这一个 <code>.yeban</code> 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时若缺素材会直接拒绝并列出缺失的哈希。</p>
+容器里，保存是原子写入（见第 ch:projects 章）。因此「分享工程」就是发这一个 <code>.yeban</code> 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时若缺素材会直接拒绝并列出缺失的哈希。</p>
 <p>「诊断 <span class="math-inline">→</span> 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。</p>
 <h2>决策对比：整轨 WAV、Stems 与工程归档</h2>
