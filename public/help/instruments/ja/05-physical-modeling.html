@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>物理モデリング楽器 — Yeban インストゥルメント＆サウンドデザイン — 夜半 Yeban</title>
+<meta name="description" content="物理モデリング楽器 — Yeban インストゥルメント＆サウンドデザイン — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/ja/05-physical-modeling.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/05-physical-modeling.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/05-physical-modeling.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/05-physical-modeling.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/05-physical-modeling.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/05-physical-modeling.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/05-physical-modeling.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/05-physical-modeling.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/05-physical-modeling.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -39,13 +51,15 @@
 <p>Yeban には2種類の励振があります。<code>NoiseBurst</code>（サンプルごとに減衰する固定シードのノイズバースト）と <code>Mallet</code>（短いインパルス＋1次ローパス；<code>hardness</code> が高いほど明るく短くなる）です。励振強度はベロシティからマッピングされてノートオン時に設定され、サンプル単位の処理では平滑化だけを行います。ノイズシードが固定されているため、同じ入力は2回レンダリングしてもビット一致します。アサーション検証には便利ですが、叩くたびにランダムに揺らぐことはありません。</p>
 <p>倍音数の上限は共鳴器あたり 64 です。構成時は低次番号から順に埋め、周波数がサンプリングレートの <span class="math-inline">0.495×</span> に達した時点で停止するため、共鳴器あたりの有効数は通常 64 未満になります。2共鳴器結合の場合、1つのボイスで合計最大 <span class="math-inline">2times64</span> 倍音まで保持できます。2次元モデルでは <span class="math-inline">(1,1),(2,1),(2,2),(3,1),…</span> という決定論的順序で列挙します。ゲイン補償の上限は膜が 64、他の3モデルが 32 ですが、これは長い減衰に対する補償クランプであり、「32倍音しかない」という意味ではありません。</p>
 <h2>現状：DSP コアのみ実装済み</h2>
-<p>執筆前のコード確認では、`yeban-dsp/src/modal.rs` に <code>ModalModel::String/Beam/Membrane/Plate</code>、<code>ModalParams</code>、<code>ModalVoice</code>、2共鳴器結合、および共鳴器あたり 64 倍音の上限が実装されています。しかし `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` のいずれにも <code>yeban_dsp::modal</code> や <code>ModalModel</code> への参照はありません。これは次を意味します。</p>
+<p>現行の <code>yeban-dsp</code> クレートにはモーダル合成の基盤として <code>ModalModel::String/Beam/Membrane/Plate</code>、<code>ModalParams</code>、<code>ModalVoice</code>、2共鳴器結合、および共鳴器あたり 64 倍音の上限が実装されていますが、このモーダルシンセサイザー自体はトラックの楽器スロットや GUI/MCP コントロールにはまだ接続されていません（対照的に、関連する <code>CombFilter</code> 共鳴器は <code>comb_freq_hz</code> / <code>comb_feedback</code> / <code>comb_mix</code> を通じてリアルタイムおよびオフラインのインサートチェーン双方に接続済みです）。モーダル楽器本体については、これは次を意味します。</p>
 <ul><li>トラックに配置できる「物理モデリング楽器」デバイスや音源種別は存在しない。</li><li>GUI のパラメータ画面はなく、UI に damping / stiffness / aspect のノブも存在しない。</li><li>ファクトリープリセットも、「プリセットとして保存」用の楽器識別子も存在しない。</li><li>内蔵楽器はポリシンセ、SFZ サンプラー、ドラムマシンのみであり、VST3 プラグイン楽器は GUI から追加で読み込むこともできます。物理モデリングは引き続き内蔵リストには含まれません。</li></ul>
 <p>したがって本章は操作手順書にはできません。デバイスラックの楽器入口には「物理モデリング」カテゴリが存在しません。似た項目が見えた場合はまず別の音源ではないか確認し、上記のパラメータ表を見ながら存在しないツマミを探さないようにしてください。</p>
 <figure class="manual-fig"><img src="figures/instrument-rack-synth-presets.png" alt="デバイスラックの楽器入口を開いた状態。現行のシンセプリセットと SFZ 音源のみが表示され、物理モデリングのカテゴリやパラメータパネルは存在しない。" loading="lazy"><figcaption>デバイスラックの楽器入口を開いた状態。現行のシンセプリセットと SFZ 音源のみが表示され、物理モデリングのカテゴリやパラメータパネルは存在しない。</figcaption></figure>
 <h2>いつ力を発揮するか</h2>
 <p>物理モデリングの価値は「連続的なパラメータ変化」と「同じ励振に対する材質の違い」にあります。弦の剛性、棒のミックス、膜のアスペクト比、板のピックアップ位置はいずれも、サンプルライブラリでは列挙できない中間状態を生み出せます。機械的な持続音、リアルな撥弦・打撃音、あるいは「同じ物体で材質だけ変える」ような音作りに適しています。</p>
 <p>一方で、物理モデリングは「録音不要ですべて解決する」万能策ではありません。モード数・減衰・励振位置を誤ると金属的なノイズになったり余韻が消えたりしますし、実録サンプルライブラリが持つ細部の生々しさを完全に置き換えることもできません。現在の Yeban にはこの楽器チェーンがまだ接続されていないため、実際の音作りには引き続きシンセまたは SFZ を使用してください。本章のパラメータと数式は将来の接続に向けた設計参照であり、いま操作できるコントロールではありません。</p>
+<h2>ハンズオン演習</h2>
+<aside class="note"><ol><li>実際のアコースティック楽器の録音（たとえばアコースティックギターの撥弦とマリンバ／グロッケンシュピールの打撃）を 2 種類聴き、アタックの過渡音（励振）と余韻の減衰（共鳴体）の時間比率に注目しながら、本章の 4 つのモーダルモデルのパラメーター役割と対応づけてメモする。</li><li>本章で示した現行の境界を踏まえ、自分のプロジェクトで内蔵シンセサイザー（Glass Pluck や FM Bell など）または SFZ サンプラーを使って「短い励振＋すっきりした余韻」の代替音色を作り、物理モデリングのダイナミックな応答との違いを体感する。</li></ol></aside>
 <h2>ヘルプトピック対応表</h2>
 <table><caption>第5章 ヘルプトピック対応表</caption><thead><tr><th>節</th><th>アプリ内ヘルプアンカー</th></tr></thead><tbody><tr><td>モーダル合成の基本的な考え方</td><td><code>modal-basics</code></td></tr><tr><td>4つのモデル</td><td><code>modal-four-models</code></td></tr><tr><td>共通パラメータ</td><td><code>modal-shared-params</code></td></tr><tr><td>励振とボイス</td><td><code>modal-excitation-voices</code></td></tr><tr><td>現状：DSP コアのみ実装済み</td><td><code>modal-current-status</code></td></tr><tr><td>いつ力を発揮するか</td><td><code>modal-use-cases</code></td></tr></tbody></table>
 <h2>さらに学ぶために</h2>

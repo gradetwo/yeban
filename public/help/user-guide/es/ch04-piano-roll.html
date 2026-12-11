@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>El Piano Roll — Guía del usuario de Yeban — 夜半 Yeban</title>
+<meta name="description" content="El Piano Roll — Guía del usuario de Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/es/ch04-piano-roll.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch04-piano-roll.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch04-piano-roll.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch04-piano-roll.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch04-piano-roll.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch04-piano-roll.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch04-piano-roll.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch04-piano-roll.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -133,17 +145,17 @@ puede generar un clip de batería a partir de estilo, complejidad y semilla.</p>
 <p>«Editar <span class="math-inline">→</span> Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un <code>trackId</code> explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.</p>
 <p>Cinco entradas y un interruptor: estilo (uno), complejidad (0–100), intensidad (0–100), swing (500–700‰), compases (1–16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.</p>
 <p>La generación se envía como una edición deshacible. Si la pista destino ya tiene una fuente sonora (muestreador o cadena de dispositivos), su kit no se sustituye; tampoco se sobrescriben los efectos de la misma familia ni las pistas de automatización existentes: los ajustes del usuario tienen prioridad.</p>
-<p><strong>Resolución de problemas de la batería</strong> Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «没有撤销会话，无法生成» (la línea de error de este diálogo aún no está localizada: en la interfaz en español se muestra en chino). Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo ch:troubleshooting: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.</p>
+<p><strong>Resolución de problemas de la batería</strong> Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «没有撤销会话，无法生成» (la línea de error de este diálogo aún no está localizada: en la interfaz en español se muestra en chino). Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo 11: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.</p>
 <h2>Resumen: acciones frecuentes</h2>
 <p>Las cuatro acciones que más se usan al escribir día a día están reunidas aquí; los
 detalles quedan en las secciones indicadas.</p>
-<ul><li><strong>Zoom y desplazamiento.</strong> La rueda normal mueve la ventana de alturas, Shift+rueda desplaza el tiempo en horizontal y Shift+Alt+rueda hace zoom horizontal; los botones de zoom horizontal, Shift+Alt+rueda y los atajos Cmd/Ctrl+= / Cmd/Ctrl+- comparten la misma entrada de zoom; véase sec:ch04-zoom.</li><li><strong>Transponer.</strong> Selecciona las notas; Shift+Up/Down desplaza
+<ul><li><strong>Zoom y desplazamiento.</strong> La rueda normal mueve la ventana de alturas, Shift+rueda desplaza el tiempo en horizontal y Shift+Alt+rueda hace zoom horizontal; los botones de zoom horizontal, Shift+Alt+rueda y los atajos Cmd/Ctrl+= / Cmd/Ctrl+- comparten la misma entrada de zoom; véase 4.1.3.</li><li><strong>Transponer.</strong> Selecciona las notas; Shift+Up/Down desplaza
  la selección una octava. Los detalles de selección y arrastre están en
- sec:ch04-note-drag.</li><li><strong>Cambiar la velocidad.</strong> Arrastra la barra de una nota hacia arriba o
- hacia abajo en el carril de velocidad inferior; véase sec:ch04-velocity.</li><li><strong>Copiar un clip.</strong> En el área de arreglo, selecciona un clip MIDI ya escrito
+ 4.2.2.</li><li><strong>Cambiar la velocidad.</strong> Arrastra la barra de una nota hacia arriba o
+ hacia abajo en el carril de velocidad inferior; véase 4.3.1.</li><li><strong>Copiar un clip.</strong> En el área de arreglo, selecciona un clip MIDI ya escrito
  y pulsa Cmd/Ctrl+D; la copia se coloca justo después del original y tiene su propia
  lista de notas, así que editar una no cambia la otra. Para volver al rollo, véase
- sec:ch04-open.</li></ul>
+ 4.1.1.</li></ul>
 <h2>Edición por pasos y ayuda con acordes</h2>
 <p>«Edición por pasos» significa aquí escribir notas un paso fijo cada vez: coloca una
 nota en cada celda objetivo con la herramienta de dibujo y luego usa la cuantización

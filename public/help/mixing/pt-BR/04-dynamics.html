@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Processamento de Dinâmica — Mixagem e Masterização no Yeban — 夜半 Yeban</title>
+<meta name="description" content="Processamento de Dinâmica — Mixagem e Masterização no Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/pt-BR/04-dynamics.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/04-dynamics.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/04-dynamics.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/04-dynamics.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/04-dynamics.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/04-dynamics.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/04-dynamics.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/04-dynamics.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/04-dynamics.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/04-dynamics.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/04-dynamics.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -78,12 +90,7 @@ embutidos de um clique são apenas EQ, Reverb e Compressor; não há entrada
 &quot;Inserir Limitador&quot;. A linha da interface &quot;Limiter: threshold -0.1 dBTP ·
 status normal (no overs)&quot; é um texto fixo, não uma leitura de estado de
 um dispositivo limitador real.</p>
-<p>Gate e expansor não têm grupo de efeito embutido correspondente nem
-entrada no rack. Podem ser explicados como conceitos, mas não podem ser
-operados como recursos existentes neste rack. Se esses processos forem
-necessários, use um caminho fora dos contratos embutidos atuais ou aguarde
-uma versão posterior; o manual não escreve “deveria existir” como
-“existe agora”.</p>
+<p>Gate e expansor agora vêm embutidos no Yeban como um grupo de insert unificado <code>NoiseGate</code>, conectado tanto à reprodução em tempo real quanto à exportação offline. Ele oferece modo Gate (razão padrão 20:1) e modo Expansor (razão padrão 2:1), com os parâmetros <code>gate.threshold_db</code> (<span class="math-inline">-80</span> a <span class="math-inline">0</span> dB), <code>gate.range_db</code> (<span class="math-inline">-96</span> a <span class="math-inline">0</span> dB), <code>gate.ratio</code> (<span class="math-inline">1</span> a <span class="math-inline">100</span>), <code>gate.attack_s</code>, <code>gate.hold_s</code>, <code>gate.release_s</code>, <code>gate.hysteresis_db</code> e os filtros de sidechain <code>gate.hpf_hz</code> / <code>gate.lpf_hz</code>. A inserção com um clique no rack ainda cobre apenas EQ, Reverb e Compressor, portanto os parâmetros do noise gate são escritos por meio dos dados do projeto ou via MCP.</p>
 <h2>Comparação de decisão: compressão serial versus paralela</h2>
 <p>Compressão não é só «quanto». Com os mesmos ajustes, a compressão serial e a paralela fazem trabalhos diferentes: a serial muda a dinâmica de todo o sinal, enquanto a paralela mantém o original e só acrescenta uma camada densa. Decida se você precisa de controle de picos ou de preservação de transientes.</p>
 <table><caption>Compressão serial e paralela</caption><thead><tr><th><strong>Abordagem</strong></th><th><strong>Vantagem</strong></th><th><strong>Custo / limite</strong></th><th><strong>Preferência da indústria e fundamento</strong></th><th><strong>Acesso no Yeban</strong></th></tr></thead><tbody><tr><td>Um único compressor serial</td><td>Poucos ajustes, comportamento previsível; bom para estabilizar primeiro a dinâmica geral.</td><td>Pode achatar transientes e detalhes; ajustes fortes causam pumping.</td><td>Comum no controle básico de voz e ritmo; seu fundamento é a compressão serial como controlador principal padrão.</td><td>Um Compressor na faixa; comece apenas com threshold e ratio.</td></tr><tr><td>Vários estágios seriais</td><td>Cada estágio faz só um pouco; a soma é mais suave, e picos e sustain podem ser tratados separadamente.</td><td>Os parâmetros interagem e são mais difíceis de depurar; uma cadeia longa acumula latência e cor.</td><td>Comum em buses e master: vários estágios suaves em vez de um forte; seu fundamento é a dinâmica progressiva de bus.</td><td>Vários Compressors em uma faixa; dê a cada estágio um único trabalho.</td></tr><tr><td>Compressão paralela</td><td>Mantém transientes e detalhes enquanto adiciona densidade; útil em vozes e baterias.</td><td>Precisa de um retorno auxiliar para o mix dry/wet; verifique fase, nível e latência.</td><td>Comum no processamento de vozes e baterias do pop moderno e do rock; seu fundamento é a prática estabelecida da compressão paralela.</td><td>Envie para um retorno auxiliar para o mix; não há botão dedicado à compressão paralela nem comando para duplicar faixas.</td></tr></tbody></table>

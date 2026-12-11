@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Sampling und SFZ — Yeban Instrumente &amp; Sounddesign — 夜半 Yeban</title>
+<meta name="description" content="Sampling und SFZ — Yeban Instrumente &amp; Sounddesign — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/de/04-sampling-sfz.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/04-sampling-sfz.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/04-sampling-sfz.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/04-sampling-sfz.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/04-sampling-sfz.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/04-sampling-sfz.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -97,7 +109,7 @@ entscheidet, was Sie hören, wenn Sie das Pad drücken; das Spielgefühl des Pad
 kommt aus Performance und Timing, nicht aus dem Dateiformat. Yebans SFZ behandelt
 nur die Zuordnung von Tastenbereich, Root-Key, Anschlagstärke und Sample;
 MPC-Swing behandelt es nicht. Für einen MPC-artigen Timing-Drag ist das
-MIDI-/Drum-Machine-Timing zuständig (Kapitel 9 behandelt
+MIDI-/Drum-Machine-Timing zuständig (Kapitel 9 behandelt
 <code>micro_timing_ticks</code>); erwarten Sie nicht, dass eine Änderung an einer
 SFZ-Region das liefert.</p>
 <p>Wählen Sie beim Bau eines gesampelten Instruments zuerst zwei Dinge richtig: den
@@ -112,11 +124,15 @@ nachbilden; Timing und Pad-Performance gehören zur MIDI-/Drum-Machine-Seite.
 Verwenden Sie kein gelooptes Sample, um eine „MPC-Performance“ vorzutäuschen.</p>
 <h2>Unterstützte Dateien und Fallbacks</h2>
 <p>Yeban leitet Samples anhand der Endung weiter: <code>.wav</code>/<code>.wave</code>
-laufen durch die PCM-/Float-WAV-Dekodierung; andere gängige Formate (FLAC, OGG
+laufen durch die PCM-/Float-WAV-Dekodierung; andere gängige Formate (AIFF, FLAC, OGG
 usw.) laufen durch den allgemeinen Decoder. Beide Pfade erhalten die Kanäle;
 Samples mit mehr als zwei Kanälen werden ausdrücklich abgelehnt, statt still auf
-Mono heruntergemischt zu werden.</p>
-<table><caption>Wie das Lesen von Samples gelingt und scheitert</caption><thead><tr><th>Situation</th><th>Verhalten von Yeban</th></tr></thead><tbody><tr><td>Mono-/Stereo-WAV, FLAC, OGG usw.</td><td>Wird normal dekodiert; Stereo behält links und rechts</td></tr><tr><td>Sample-Rate weicht vom Projekt ab</td><td>Kein Resampling; Umrechnung über die Abspielrate, ursprüngliche Rate bleibt im Bericht erhalten</td></tr><tr><td>Sample fehlt oder ist unlesbar</td><td>Fällt auf einen 440-Hz-Sinus im Speicher zurück und listet den Pfad unter „fehlend“; kein stiller Erfolg</td></tr><tr><td>Mehr als zwei Kanäle</td><td>Lehnt dieses Sample ausdrücklich ab</td></tr><tr><td><code>sample=*silence</code></td><td>Eingebautes stilles Pseudo-Sample: Die Region existiert und wird ausgelöst, erzeugt aber keinen Klang</td></tr><tr><td><code>#include</code> fehlt oder passt nicht</td><td>Das Laden läuft weiter; jedes Problem landet in include_issues</td></tr></tbody></table>
+Mono heruntergemischt zu werden. Für große, lange Samples unterstützt der SFZ-Sampler
+<strong>DFD-Streaming (Direct-From-Disk)</strong> (für WAV, AIFF und FLAC): Nur der anfängliche
+Preload-Puffer bleibt im Arbeitsspeicher, während ein Hintergrund-Thread die übrigen
+Frames bei Bedarf von der Festplatte nachlädt und den Speicherbedarf großer Bibliotheken
+drastisch senkt.</p>
+<table><caption>Wie das Lesen von Samples gelingt und scheitert</caption><thead><tr><th>Situation</th><th>Verhalten von Yeban</th></tr></thead><tbody><tr><td>Mono-/Stereo-WAV, AIFF, FLAC, OGG usw.</td><td>Wird normal dekodiert (große WAV/AIFF/FLAC unterstützen DFD-Festplatten-Streaming); Stereo behält links und rechts</td></tr><tr><td>Sample-Rate weicht vom Projekt ab</td><td>Kein Resampling; Umrechnung über die Abspielrate, ursprüngliche Rate bleibt im Bericht erhalten</td></tr><tr><td>Sample fehlt oder ist unlesbar</td><td>Fällt auf einen 440-Hz-Sinus im Speicher zurück und listet den Pfad unter „fehlend“; kein stiller Erfolg</td></tr><tr><td>Mehr als zwei Kanäle</td><td>Lehnt dieses Sample ausdrücklich ab</td></tr><tr><td><code>sample=*silence</code></td><td>Eingebautes stilles Pseudo-Sample: Die Region existiert und wird ausgelöst, erzeugt aber keinen Klang</td></tr><tr><td><code>#include</code> fehlt oder passt nicht</td><td>Das Laden läuft weiter; jedes Problem landet in include_issues</td></tr></tbody></table>
 <p>Der Fallback-Sinus ist ein Diagnosesignal, kein Ersatzklang. Ein sauberer
 440-Hz-Sinus bedeutet, dass das Sample nicht gelesen wurde; prüfen Sie die
 Liste der fehlenden Samples und korrigieren Sie Pfad oder Datei, statt am EQ zu drehen.</p>
@@ -151,6 +167,8 @@ werden nicht migriert und können anderswo brechen.</p>
 <figure class="manual-fig"><img src="figures/sfz-load-report.png" alt="Die Ladequittung ist aufgeklappt und zeigt die Regionsanzahl, die Sample-Quelle sowie Frame-Anzahl und Energie der Prüfnote; bei einem Fehler ist eine Liste fehlender Samples oder Include-Dateien sichtbar." loading="lazy"><figcaption>Die Ladequittung ist aufgeklappt und zeigt die Regionsanzahl, die Sample-Quelle sowie Frame-Anzahl und Energie der Prüfnote; bei einem Fehler ist eine Liste fehlender Samples oder Include-Dateien sichtbar.</figcaption></figure>
 <h2>Fehlerbehebung</h2>
 <ol><li><strong>Gar kein Klang</strong>: Prüfen Sie zuerst, ob die Spur tatsächlich an ein SFZ gebunden ist (nicht nur, ob oben „SFZ laden“ geklickt wurde), dann die Regionsabdeckung, dann fehlende Samples.</li><li><strong>Nur einige Tasten klingen</strong>: Prüfen Sie <code>lokey</code>/<code>hikey</code>. Geschichtete Bibliotheken schreiben meist keine Region für jeden Halbton.</li><li><strong>Alles klingt eine Oktave zu tief/hoch</strong>: Prüfen Sie <code>pitch_keycenter</code> und die Notation der Bibliothek. Stellen Sie zuerst den Oktav-Override der Spur (sechs Stufen: Auto／<span class="math-inline">-2</span>／<span class="math-inline">-1</span>／<span class="math-inline">0</span>／<span class="math-inline">+1</span>／<span class="math-inline">+2</span>) nach Gehör ein; er ist rückgängig zu machen und schreibt nie in die Bibliothek zurück, der Quittungshinweis bleibt nur ein Hinweis.</li><li><strong>Anschlagstärke fühlt sich falsch an</strong>: Prüfen Sie <code>amp_veltrack</code> und <code>amp_velcurve_N</code>; nicht jede Bibliothek bildet 0–127 linear ab.</li><li><strong>Nach Rechnerwechsel stumm</strong>: Prüfen Sie, ob sich der Bibliotheks-Root verschoben hat und ob das Projekt einen relativen Pfad oder einen absoluten Pfad außerhalb der Bibliothek speichert.</li><li><strong>Bibliothek installiert, Liste leer</strong>: Klicken Sie „Sample-Bibliothek prüfen“ und prüfen Sie, ob der Root beschreibbar und das Paket vollständig ist; lesen Sie eine leere Liste nicht als „keine Instrumente“.</li></ol>
+<h2>Praxisübung</h2>
+<aside class="note"><ol><li>Laden Sie ein lokales SFZ-Instrument (oder ein einzelnes WAV-Sample) über den Sampler-Einstieg auf eine MIDI-Spur, spielen Sie in der Piano-Rolle eine Tonleiter vom tiefen bis ins hohe Register und prüfen Sie, ob Grundton und Tastaturgrenzen sauber abgebildet sind.</li><li>Zeichnen Sie auf derselben Tonhöhe drei aufeinanderfolgende Noten mit niedriger (40), mittlerer (85) und hoher (120) Velocity im Loop und kontrollieren Sie, ob Velocity-Schichten und Lautstärkeabstufung natürlich reagieren.</li></ol></aside>
 <h2>Zuordnung der Hilfethemen</h2>
 <table><caption>Zuordnung der Hilfethemen für Kapitel 4</caption><thead><tr><th>Abschnitt</th><th>Hilfeanker in der App</th></tr></thead><tbody><tr><td>Was SFZ ist – und was es nicht ist</td><td><code>sfz-what-it-is</code></td></tr><tr><td>Drei Einstiegspunkte, drei Ziele</td><td><code>sfz-entry-points</code></td></tr><tr><td>Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen</td><td><code>sfz-zones-velocity</code></td></tr><tr><td>Unterstützte Dateien und Fallbacks</td><td><code>sfz-file-fallback</code></td></tr><tr><td>Entscheidungsvergleich: One-Shot, Loop-Multisamples und Multi-Mikrofon</td><td><code>sfz-sample-path-comparison</code></td></tr><tr><td>Verwaltung der Sample-Bibliothek</td><td><code>sfz-library-management</code></td></tr><tr><td>Fehlerbehebung</td><td><code>sfz-troubleshooting</code></td></tr></tbody></table>
 <h2>Weiterführende Literatur</h2>

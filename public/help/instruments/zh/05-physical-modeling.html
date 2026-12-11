@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>物理建模乐器 — 夜半音色与乐器手册 — 夜半 Yeban</title>
+<meta name="description" content="物理建模乐器 — 夜半音色与乐器手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/zh/05-physical-modeling.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/05-physical-modeling.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/05-physical-modeling.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/05-physical-modeling.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/05-physical-modeling.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/05-physical-modeling.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/05-physical-modeling.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/05-physical-modeling.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/05-physical-modeling.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -45,6 +57,8 @@
 <h2>什么时候会用到它</h2>
 <p>物理建模的价值在于“参数连续变化”和“同一激励下的材质差异”：弦的刚度、梁的混合、膜的纵横比、板的拾取位置，都能在同一个乐器里做出采样库难以枚举的中间状态。它适合做有机械感的持续音、拟真的打击/拨弦、以及需要“同一个物体换材质”的设计。</p>
 <p>但物理建模不是“不用录音就万事大吉”：模态数量、阻尼和激励位置设错，声音会像金属噪音或没有尾音；它也不能替代采样库的真实录音细节。夜半当前没有这条乐器链，用户要发声仍应使用合成器或 SFZ；本章的参数与公式是后续接线的设计参考，不是现在可操作的控件。</p>
+<h2>动手练习</h2>
+<aside class="note"><ol><li>找两段真实原声乐器录音（例如木吉他拨弦与马林巴/钟琴敲击），重点听辨它们“起音瞬态（激励）”与“余音衰减（共振体）”的时间比例，对照本章四种模态模型的参数角色做笔记。</li><li>结合本章关于夜半现状的边界说明，在你的工程里用内置合成器（如 Glass Pluck 或 FM Bell）或 SFZ 采样器搭建一个“短激励 + 干净余音”的替代音色，体会它与真实物理建模在动态响应上的异同。</li></ol></aside>
 <h2>帮助主题映射</h2>
 <table><caption>第 5 章帮助主题映射</caption><thead><tr><th>小节</th><th>帮助锚点</th></tr></thead><tbody><tr><td>模态合成的基本思路</td><td><code>modal-basics</code></td></tr><tr><td>四种模型</td><td><code>modal-four-models</code></td></tr><tr><td>共用的参数</td><td><code>modal-shared-params</code></td></tr><tr><td>激励与声部</td><td><code>modal-excitation-voices</code></td></tr><tr><td>夜半现状：只有 DSP 核心</td><td><code>modal-current-status</code></td></tr><tr><td>什么时候会用到它</td><td><code>modal-use-cases</code></td></tr></tbody></table>
 <h2>延伸阅读</h2>

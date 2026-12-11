@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Raumeffekte — Yeban Mixing &amp; Mastering — 夜半 Yeban</title>
+<meta name="description" content="Raumeffekte — Yeban Mixing &amp; Mastering — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/de/05-space-effects.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/05-space-effects.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/05-space-effects.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/05-space-effects.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/05-space-effects.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/05-space-effects.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/05-space-effects.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/05-space-effects.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/05-space-effects.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -50,7 +62,7 @@
 <figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="Eine Spur ist im Geräterack ausgewählt; die Gerätekarte zeigt ein Reverb und erkannte Parameteranzeigen; der Send-Streifen darunter hat keine Reverb-Knöpfe." loading="lazy"><figcaption>Eine Spur ist im Geräterack ausgewählt; die Gerätekarte zeigt ein Reverb und erkannte Parameteranzeigen; der Send-Streifen darunter hat keine Reverb-Knöpfe.</figcaption></figure>
 <figure class="manual-fig"><img src="figures/send-aux-reverb.png" alt="Der Send-Streifen der Quellspur zeigt eine Zeile „Send → Aux“ und einen Gain-Regler; auf der Aux-Return-Spur ist ein Reverb installiert." loading="lazy"><figcaption>Der Send-Streifen der Quellspur zeigt eine Zeile „Send → Aux“ und einen Gain-Regler; auf der Aux-Return-Spur ist ein Reverb installiert.</figcaption></figure>
 <aside class="note"><p><strong>Mehrwert: Der Raum gibt dem trockenen Klang Informationen, die das Bild nicht hat.</strong> Die
-dritte Chion-Idee aus Kapitel 1: Reverb, Delay, Sättigung und Raum sind keine Dekoration. Sie fügen
+dritte Chion-Idee aus Kapitel 1: Reverb, Delay, Sättigung und Raum sind keine Dekoration. Sie fügen
 dem trockenen Klang Distanz, Emotion und erzählerische Information hinzu, die nicht im Bild sind.
 Dieselbe trockene Stimme in einem anderen Raum verändert die Szene, die der Hörer wahrnimmt: ein
 kleiner Raum, Pre-Delay 0.012 s, Wet 0.25, klingt wie ein Proberaum nah am Ohr; eine lange Halle,
@@ -58,10 +70,10 @@ Decay 2 s, Wet 0.4, schiebt denselben Text tief auf eine Bühne, und die Emotion
 reproduzierbarer Vergleich: Rendern Sie denselben trockenen Klang zweimal und ändern Sie nur die
 Raumeinstellungen, vergleichen Sie Szene und Emotion Zeile für Zeile; der Preis des Übermaßes ist
 die Verständlichkeit. Wird die Fahne lang, werden zuerst die Konsonanten verdeckt und der Text
-verschwimmt, und der Test bleibt der aus Kapitel 1: jede Zeile klar, ohne Anstrengung.<br>
+verschwimmt, und der Test bleibt der aus Kapitel 1: jede Zeile klar, ohne Anstrengung.<br>
 <strong>In Yeban</strong>: Schicken Sie die Stimme auf einen Freeverb auf einem Aux-Return und schalten Sie
 zwischen trocken und nass um, indem Sie das Reverb des Returns einzeln umgehen; legen Sie zuerst
-den Raum fest und geben Sie dann die Begleitung mit den drei Schritten aus Kapitel 1 an die Stimme
+den Raum fest und geben Sie dann die Begleitung mit den drei Schritten aus Kapitel 1 an die Stimme
 frei.</p></aside>
 <h2>Häufige Fehler</h2>
 <ul><li><strong>STASH0 als Parameternamen verwenden.</strong> Die Engine erkennt ihn nicht; die korrekte Schreibweise ist <code>reverb_wet</code>. Ein falscher Name erzeugt keinen Fehler, er landet nur in „nicht erkannte Parameter“, und der Klang bleibt unverändert.</li><li><strong>STASH0 und STASH1 gleichzeitig ziehen.</strong> Sie sind nicht additiv: bei <code>decay_s &gt; 0</code> wirkt <code>size</code> nicht mit. Nutzen Sie <code>decay_s</code> für Sekunden, <code>size</code> für schnelles Probehören.</li><li><strong>Pre-Delay als Verschiebung der ganzen Spur behandeln.</strong> Es verzögert nur den Wet-Pfad; der Dry-Klang bewegt sich nicht, und die Spur kommt nicht zu spät.</li><li><strong>STASH0 als Dry/Wet-Verhältnis behandeln.</strong> Es ist der Wet-Pegel; Dry ist automatisch 1 − wet. Mehr Wet heißt weniger Dry.</li><li><strong>Auf jeder Spur ein Reverb installieren und dann über inkonsistenten Raum klagen.</strong> Der Insert-Modus ist für Räume pro Spur; für einen gemeinsamen Raum nutzen Sie einen Aux-Return plus Sends.</li><li><strong>Convolution-Reverb als „IR-Datei laden“ behandeln.</strong> Yebans Convolution-IR wird aus Decay Time und Seed synthetisiert; es gibt keinen externen IR-Import.</li><li><strong>STASH0 als Bypass behandeln.</strong> Es heißt, die Stufe ist nicht gebaut; das Gerät kann auf der Karte erscheinen, ist aber nicht in der Kette.</li></ul>

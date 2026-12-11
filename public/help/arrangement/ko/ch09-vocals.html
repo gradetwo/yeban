@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>보컬 편곡: 리드를 전면에 두고 코러스로 뒤를 채우기 — Yeban 편곡 가이드 — 夜半 Yeban</title>
+<meta name="description" content="보컬 편곡: 리드를 전면에 두고 코러스로 뒤를 채우기 — Yeban 편곡 가이드 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/arrangement/ko/ch09-vocals.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/arrangement/zh/ch09-vocals.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/arrangement/en/ch09-vocals.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/arrangement/es/ch09-vocals.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/arrangement/pt-BR/ch09-vocals.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/arrangement/ru/ch09-vocals.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/arrangement/ko/ch09-vocals.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/arrangement/de/ch09-vocals.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/arrangement/ja/ch09-vocals.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/arrangement/fr/ch09-vocals.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/arrangement/en/ch09-vocals.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -52,6 +64,8 @@
 <p>보컬은 MIDI가 아니라 오디오이므로 Yeban에서의 편곡 방식도 악기와 다르다.</p>
 <ol><li><strong>오디오 트랙 만들기</strong>: 트랙 <span class="math-inline">→</span> + 새 오디오 트랙으로 리드, 더블, 화음, 스택 트랙을 각각 만든다. 한 오디오 트랙에 모든 층을 몰아넣지 않는다.</li><li><strong>녹음 또는 가져오기</strong>: 파일 <span class="math-inline">→</span> WAV로 실시간 녹음... 으로 리드를 녹음하거나, 파일 <span class="math-inline">→</span> 오디오 파일 가져오기... 로 기존 테이크를 불러온다. 가져온 소재는 에셋 풀을 거쳐 오디오 트랙에 배치된다.</li><li><strong>클립 다듬기</strong>: 오디오 클립을 선택해 가장자리를 드래그해 길이를 조절하고 드래그해 이동한다. 모든 끝을 바짝 자르지 말고 리드 프레이즈 끝에 여백을 남긴다.</li><li><strong>복사 및 정렬</strong>: 더블/화음이 별도 테이크라면 클립을 배치해 리드에 맞춘다. 리드 복사본을 더블이라고 속이지 말고, 자음이 몇 밀리초 어긋나는 것을 허용한다.</li><li><strong>클립 뮤트로 편곡하기</strong>: 불필요한 층은 삭제하는 대신 클립 뮤트 스위치로 꺼 두어 마지막 후렴 스택을 빠르게 열 수 있게 한다.</li><li><strong>페이더와 팬으로 배치</strong>: 리드는 중앙, 더블/화음은 살짝 좌우, 스택은 넓게 펼친다. 믹서(X / F8)에서 한꺼번에 올리지 말고 한 층씩 확인한다.</li><li><strong>스템 내보내기</strong>: 파일 <span class="math-inline">→</span> 스템 내보내기... 로 각 보컬 층을 개별 WAV로 내보내 믹싱/마스터링으로 넘긴다. 영수증에 내보낸 트랙 수와 건너뛴 트랙 수가 기록된다.</li></ol>
 <figure class="manual-fig"><img src="figures/arrangement-vocal-stack.png" alt="한 화면에 놓인 리드, 더블, 화음, 스택 4개의 오디오 트랙: 클립 진입 위치와 팬 배치가 보인다" loading="lazy"><figcaption>한 화면에 놓인 리드, 더블, 화음, 스택 4개의 오디오 트랙: 클립 진입 위치와 팬 배치가 보인다</figcaption></figure>
+<p><strong>가창 합성(SVS) 경계</strong> 
+현재 빌드는 MCP(<code>synthesize_singing</code> / <code>svs_job</code>)와 CLI 진입점을 통해 외부 Lingren(伶人) SVS 서비스에 연결해 드라이 보컬 스템을 생성할 수 있지만, 전용 데스크톱 GUI SVS 패널은 아직 노출되지 않았다. GUI에서의 보컬 편곡은 기존과 마찬가지로 WAV/FLAC 오디오 트랙을 녹음하거나 가져오는 방식으로 진행한다.</p>
 <h2>흔한 실수와 해결책</h2>
 <table><thead><tr><th>흔한 실수</th><th>해결책</th></tr></thead><tbody><tr><td>흔한 실수</td><td>해결책</td></tr><tr><td>벌스부터 후렴까지 내내 스택 유지</td><td>벌스는 리드만 남기고, 더블/화음은 후렴에서 진입시키며, 스택은 마지막 후렴에만 쓴다.</td></tr><tr><td>리드를 복사해 더블처럼 위장</td><td>복사 트랙은 좌우 확장만 할 뿐이며, 진짜 더블에는 두 번의 테이크가 필요하다.</td></tr><tr><td>화음이 리드와 같은 음역에 있음</td><td>화음을 3도/6도 아래에 놓고, 높은 옥타브는 마지막 프레이즈에만 쓴다.</td></tr><tr><td>화음이 단어마다 도약함</td><td>라인을 매끄럽게 유지하고 긴 음에서만 움직인다.</td></tr><tr><td>애드리브가 리드를 덮음</td><td>애드리브를 리드의 여백(반 박 두 박)에 놓고 쉼 없이 응답하지 않는다.</td></tr><tr><td>스택 5층 모두가 리드를 그대로 부름</td><td>리드 멜로디, 아래 3도, 위 3도, 모음/숨소리로 역할을 나눈다.</td></tr><tr><td>모든 보컬이 중앙에 몰려 있음</td><td>리드는 중앙, 더블/화음/스택은 좌우로 펼친다.</td></tr></tbody></table>
 <h2>연습 과제</h2>

@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>上級ミキシング実験室 — Yeban ミキシング＆マスタリング — 夜半 Yeban</title>
+<meta name="description" content="上級ミキシング実験室 — Yeban ミキシング＆マスタリング — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/ja/11-advanced-workflow.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/11-advanced-workflow.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/11-advanced-workflow.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/11-advanced-workflow.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/11-advanced-workflow.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/11-advanced-workflow.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/11-advanced-workflow.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/11-advanced-workflow.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/11-advanced-workflow.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/11-advanced-workflow.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/11-advanced-workflow.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -37,12 +49,12 @@
 <h2>サイドチェイン、ゲート、パラレルコンプレッション</h2>
 <p>サイドチェイン・コンプレッションsidechain compressionは別トラックのレベルを使ってコンプレッションを起動する手法である。代表例はキックでベースをトリガーしてキックごとに低域を一瞬沈める使い方や、ボーカルで伴奏バスをトリガーして空間を空ける使い方だ。Yeban のデバイスラックには「ダイナミクス・サイドチェイン・トランジェント制御」パネルがある。先頭行の「サイドチェインキーソース」をクリックすると「なし」と他トラックを巡回し、選択すると <code>Sidechain</code> エッジが作られ、チャンネルストリップのコンプ検波器がキー信号を参照できる。パネルに独立したサイドチェイン専用スレッショルド／深さノブはなく、キー選択以外のパラメーターは通常コンプ契約に従う。「サイドチェインはない」と言わず、通常スレッショルドを「サイドチェイン深さ」と呼んでもならない。</p>
 <p>ゲートgateはスレッショルド未満の信号を閉じるか深く減衰させてノイズ・被り・不要な余韻を除去する。エキスパンダーexpanderはミュートではなくレベル対比を広げるためスレッショルド未満をさらに下げる。どちらもコンプレッサーとは逆にスレッショルド未満へ作用する。Yeban の DSP には Gate / Expander / Ducker モードを持つ独立の <code>gate.rs</code> が存在するが、デバイスチェーンへ配線されておらず現行ビルドにラックやパネル入口はない。コンプのレシオを上げて代用することはできない——コンプレッサーは無音区間で信号を閉じないからである。</p>
-<p>パラレルコンプレッションparallel compressionはドライ信号と強く圧縮したコピーを合算し、トランジェントと細部を残しながら持続部の密度を高める手法である。Yeban では近似的に組める：AUX リターントラックを作ってコンプレッサーを挿入し、元トラックからセンドして、元のドライ経路を残したままリターンをマスターへ送る。センドとリターンは第 5 章、コンプパラメーターは第 4 章で扱った。これはプラグイン内の「パラレル」スイッチではなく 2 経路の合算であり、リターンコンプはそこへ送られた全トラックをまとめて処理する。</p>
+<p>パラレルコンプレッションparallel compressionはドライ信号と強く圧縮したコピーを合算し、トランジェントと細部を残しながら持続部の密度を高める手法である。Yeban では近似的に組める：AUX リターントラックを作ってコンプレッサーを挿入し、元トラックからセンドして、元のドライ経路を残したままリターンをマスターへ送る。センドとリターンは第 5 章、コンプパラメーターは第 4 章で扱った。これはプラグイン内の「パラレル」スイッチではなく 2 経路の合算であり、リターンコンプはそこへ送られた全トラックをまとめて処理する。</p>
 <h3>実験 3：センド経由のパラレルコンプレッション</h3>
 <ol><li>ドラムまたはボーカルトラックを選び、AUX リターントラックを作成してリターンにコンプレッサーを挿入する。</li><li>リターンコンプのスレッショルドを下げ、レシオを 4:1–8:1 にしてリターン側が明らかに濃密に響くようにする。リターンフェーダーはまだ触らない。</li><li>元トラックのセンドを <span class="math-inline">-20</span> dB から始め、ドライを覆わずに密度が加わる地点まで少しずつ上げる。通常はごく少量で足りる。</li><li>リターンコンプをバイパスしてドライとパラレルを比較する。違いが「大きいだけ」ならリターンフェーダーを下げ、本当に質感が良くなったか判断する。</li></ol>
 <h2>ディレイ、ハース効果、ステレオ幅</h2>
 <p>プリディレイpre-delayはドライに対してウェットの立ち上がりを遅らせ、残響が始まる前に直接音を輪郭づける。短すぎるとドライと余韻が溶け合い、長すぎると音源が部屋から浮いて聴こえる。Yeban の Freeverb には <code>reverb_predelay</code> パラメーターがあるが、現行デバイスカードにノブはないため UI ドラッグではなくプロジェクト／MCP から書き込む。</p>
-<p>ハースディレイHaas delayは音を 1–35 ms 遅らせて反対チャンネルへ複製し、先に届く側を定位元として知覚させる手法だ。「広がり」と誤解されやすいがモノラルではコムフィルターを起こすため、本当の幅点検には MONO へ戻す必要がある。Yeban には現行独立のハースディレイデバイスも「反対側へ複製して遅延」UI 操作もない。トラックパンやリバーブを「ハース」と呼んではならない。</p>
+<p>ハースディレイHaas delayは音を 1–35 ms 遅らせて反対チャンネルへ複製し、先に届く側を定位元として知覚させる手法だ。「広がり」と誤解されやすいがモノラルではコムフィルターを起こすため、本当の幅点検には MONO へ戻す必要がある。Yeban には内蔵の <code>SampleDelay</code> インサート（<code>sample_delay_samples</code>：0–48000 サンプル、<code>sample_delay_invert</code>：極性反転、リアルタイムおよびオフライン双方のチェーンに配線済み）が備わっており、精密な位相合わせや、左右に振った複製トラックでの 1–35 ms ハース短遅延に利用できる。ただし「反対側へ複製して遅延」をワンクリックで行う UI 操作はないため、適用後は必ずコントロールルームの MONO でモノラル互換性を確認すること。</p>
 <p>Yeban のステレオ幅はフェーダー横のノブではない。チャンネルストリップの <code>strip_width</code>（M/S スケーリング）であり、<code>mono_below_hz</code> が低域のサイド成分を絞る。どちらもチャンネルストリップがあるときにのみ存在し、現行デバイスカードに幅／モノメーカーノブはない：MCP の <code>DeviceParam</code> レーンまたはプロジェクト内デバイスパラメーターから <code>strip_width</code> / <code>mono_below_hz</code> を書き込む。モノラル互換性はコントロールルームの MONO/SIDE モニターで確認する：残すべきパートが MONO で消えるなら左右逆相打ち消し、中央のドライ要素が SIDE で消えるなら正常、逆に大きく残るなら差分成分に食われている。モニター切替は書き出しに入らない。</p>
 <h3>実験 4：広いほど良いわけではない</h3>
 <ol><li>ステレオ幅のあるトラック（パッド、ハモリ、ドラム）を選ぶ。まず MONO/SIDE で現在の幅がモノラルで崩れないか聴き、結果を書き留める。</li><li>MCP が使えるならチャンネルストリップの <code>strip_width</code> を 1.0 → 1.4 → 0.6 と変え、毎回全体ミックスへ戻って MONO 点検を繰り返す。MCP がない場合、デバイスカードに幅ノブがある振りをせず手順 3 へ進む。</li><li>コントロールルームで MONO を開き、既存素材ごとのモノラル耐性を比較して最も劣化が少ないものを記録する。</li><li>SIDE を開き差分信号に何が残るか聴く。中央のボーカル／ベースが SIDE で大きく鳴っているなら中央成分の扱いに偏りがあるため MONO へ戻って確認する。</li><li>MONO モニター時の音量を書き出し音量とみなさないこと；MONO/SIDE は点検専用スイッチである。</li></ol>

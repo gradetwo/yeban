@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Instrumentos plugin — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban</title>
+<meta name="description" content="Instrumentos plugin — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/es/07-plugin-instruments.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/07-plugin-instruments.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/07-plugin-instruments.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/07-plugin-instruments.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/07-plugin-instruments.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/07-plugin-instruments.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/07-plugin-instruments.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/07-plugin-instruments.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/07-plugin-instruments.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/07-plugin-instruments.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/07-plugin-instruments.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -23,13 +35,15 @@
 <p>Un instrumento plugin trae una fuente de sonido de terceros a Yeban: escaneas VST3 y
 CLAP locales, eliges una clase de instrumento, lo cargas en la pista MIDI actual y el
 proyecto gana un dispositivo de “instrumento externo”. No es la misma implementación
-que el sinte integrado o el sampler SFZ: sus parámetros no están en la tarjeta de
-dispositivo de Yeban; los instrumentos VST3 no se ejecutan en tiempo real y solo suenan
-en la exportación sin conexión/vista previa completa, mientras que un efecto CLAP puede
-ejecutarse en directo como se describe abajo. Este capítulo sigue esa ruta real y no
-convierte “puede escanear” en “puede tocar en directo”.</p>
+que el sinte integrado o el sampler SFZ: los parámetros internos del plugin no se asignan
+a los mandos estándar de la tarjeta de dispositivo de Yeban. La compilación actual admite
+ejecución en tiempo real en directo para instrumentos VST3, efectos VST3 y efectos CLAP
+—incluyendo enrutamiento de MIDI CC para VST3 mediante <code>IMidiMapping</code> e
+<code>IParameterChanges</code>— mientras que la exportación sin conexión y la vista previa
+de toda la canción ejecutan VST3 con aislamiento fuera de proceso. Este capítulo cubre el
+contrato completo de escaneo, carga, tiempo real y renderizado sin conexión.</p>
 <h2>Alcance admitido</h2>
-<table><caption>Formatos de plugin y alcance de ejecución</caption><thead><tr><th>Formato</th><th>Escaneo</th><th>Carga</th><th>Ejecución</th></tr></thead><tbody><tr><td>Instrumento VST3</td><td>Sí</td><td>Sí, como <code>ExternalInstrument</code></td><td>No en tiempo real; la exportación sin conexión/la vista previa de toda la canción ejecuta el primero</td></tr><tr><td>Efecto VST3</td><td>Sí</td><td>Sí, como <code>ExternalEffect</code></td><td>GUI sin conexión: todos los efectos vinculados no omitidos se ejecutan en orden de dispositivo; la ruta MCP antigua sigue first-effect</td></tr><tr><td>CLAP</td><td>Sí</td><td>Sí, como <code>ExternalInstrument</code>/<code>ExternalEffect</code></td><td>Segundo formato de la GUI; un efecto CLAP se ejecuta en directo como primero por pista; VST3 sigue solo registrado</td></tr><tr><td>AU / Audio Unit</td><td>No disponible</td><td>No disponible</td><td>El panel enumera VST3 + CLAP; AU no está disponible</td></tr></tbody></table>
+<table><caption>Formatos de plugin y alcance de ejecución</caption><thead><tr><th>Formato</th><th>Escaneo</th><th>Carga</th><th>Ejecución</th></tr></thead><tbody><tr><td>Instrumento VST3</td><td>Sí</td><td>Sí, como <code>ExternalInstrument</code></td><td>Ejecución en tiempo real en directo con enrutamiento MIDI CC; la exportación sin conexión/vista previa ejecuta el primer instrumento vinculado con aislamiento fuera de proceso</td></tr><tr><td>Efecto VST3</td><td>Sí</td><td>Sí, como <code>ExternalEffect</code></td><td>Ejecución en tiempo real en directo; la GUI sin conexión encadena todos los efectos vinculados no omitidos en orden de dispositivo</td></tr><tr><td>CLAP</td><td>Sí</td><td>Sí, como <code>ExternalInstrument</code>/<code>ExternalEffect</code></td><td>Segundo formato de la GUI; un efecto CLAP en directo se ejecuta como primero por pista</td></tr><tr><td>AU / Audio Unit</td><td>No disponible</td><td>No disponible</td><td>El panel enumera VST3 + CLAP; AU no está disponible</td></tr></tbody></table>
 <p>El título visible del panel es “VST3 插件”; el botón de escaneo es “扫描”, con
 etiqueta de accesibilidad “扫描 VST3 插件”. A pesar de esa etiqueta, el escaneo
 enumera filas VST3 y CLAP. AU no está en el panel actual. La compatibilidad CLAP
@@ -52,16 +66,8 @@ y <code>/Library/Audio/Plug-Ins/CLAP</code>; Windows
 <code>%COMMONPROGRAMFILES%/CLAP</code>;
 <code>YEBAN_CLAP_PATHS</code> añade más. Los directorios extra
 los proporciona el operador; los directorios inexistentes no se omiten en silencio — la línea de estado nombra cada uno (véase abajo).</p>
-<p>Tras un escaneo, la línea de estado del panel informa recuentos fijos en chino: «扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用» (N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas). Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «扫描 N 个类：X 可用，Y 失败». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos — «M 个额外扫描目录不存在，已跳过：&lt;rutas&gt;»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías.</p>
-<p>Advertencia: un directorio de escaneo no es automáticamente un directorio cargable.
-El control de ruta VST3 reconoce las raíces de la variable de entorno
-<code>YEBAN_VST3_PATHS</code> más los valores predeterminados de la plataforma; los
-directorios extra escritos en el panel solo participan en el escaneo y no están en
-ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio extra,
-pon el directorio en <code>YEBAN_VST3_PATHS</code> y reinicia; de lo contrario verás
-“escaneado pero carga rechazada”. CLAP no tiene comprobación de raíz VST3: un
-<code>.clap</code> seleccionado solo necesita existir como archivo regular, canonizarse
-y terminar en <code>.clap</code>.</p>
+<p>Tras un escaneo, la línea de estado del panel resume cuántas clases son utilizables, fallidas, omitidas o desactivadas, y señala expresamente cualquier directorio extra inexistente.</p>
+<aside class="note"><p><strong>Referencia de ingeniería (fórmula de recuento de escaneo y control de ruta)</strong>: la línea de estado del panel informa recuentos fijos en chino: «扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用» (N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas). Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «扫描 N 个类：X 可用，Y 失败». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos — «M 个额外扫描目录不存在，已跳过：&lt;rutas&gt;»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías. Además, un directorio de escaneo no es automáticamente un directorio cargable: el control de ruta VST3 reconoce las raíces de la variable de entorno <code>YEBAN_VST3_PATHS</code> más los valores predeterminados de la plataforma; los directorios extra escritos en el panel solo participan en el escaneo y no están en ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio extra, pon el directorio en <code>YEBAN_VST3_PATHS</code> y reinicia; de lo contrario verás “escaneado pero carga rechazada”. CLAP no tiene comprobación de raíz VST3: un <code>.clap</code> seleccionado solo necesita existir como archivo regular, canonizarse y terminar en <code>.clap</code>.</p></aside>
 <h2>Contrato de carga</h2>
 <p>La carga VST3 no es “poner una ruta de archivo en el proyecto”; pasa por tres controles:</p>
 <ol><li><strong>Forma</strong>: solo un paquete <code>.vst3</code> o una extensión de biblioteca
@@ -74,28 +80,20 @@ error original en caso de fallo — sin recurrir nunca a un plugin predeterminad
 tiene un control aparte: el archivo debe terminar en <code>.clap</code>, existir como
 archivo regular y canonizarse; no se compara con raíces VST3. Si tiene éxito, el
 proyecto recibe un dispositivo <code>ExternalInstrument</code>:</p>
-<p>- nombre del dispositivo = nombre de la instancia del plugin;
-- <code>latency_samples</code> = latencia informada por el plugin, incluida en el PDC
- de la pista;
-- vinculación <code>plugin</code> = ruta, nombre de clase y una instantánea de estado
- tomada en el momento de la carga;
-- <code>params</code> vacío — Yeban no asigna los parámetros del plugin a sus propios
- DeviceParams.</p>
+<ul><li>nombre del dispositivo = nombre de la instancia del plugin;</li><li><code>latency_samples</code> = latencia informada por el plugin, incluida en el PDC de la pista;</li><li>vinculación <code>plugin</code> = ruta, nombre de clase y una instantánea de estado tomada en el momento de la carga;</li><li><code>params</code> vacío — Yeban no asigna los parámetros del plugin a sus propios DeviceParams.</li></ul>
 <p>La instantánea de estado se captura en la carga: el estado del procesador y el blob
 del controlador se codifican en la vinculación. Una captura fallida rechaza la carga
 de forma ruidosa; Yeban nunca guarda un estado vacío ni reabre con el valor
 predeterminado del plugin; un estado corrupto durante el renderizado falla de forma
 explícita en lugar de renderizar en silencio los valores predeterminados.</p>
-<h2>Ejecución: VST3 no en directo, solo exportación</h2>
-<p>Este es el límite más importante del capítulo: <strong>la carga VST3 solo registra;
-la reproducción en tiempo real no ejecuta VST3</strong>. La excepción es un efecto CLAP: la
-GUI carga y activa el primero por pista en el hilo de control, y el motor lo ejecuta
-en directo. El motor en tiempo real no tiene
-un ciclo de vida de instancia de plugin sin bloqueos; reproduce la fuente integrada
-de la pista (polisintetizador, caja de ritmos o SFZ). Si una pista solo tiene un
-instrumento externo y ningún parámetro de fuente integrada, la monitorización en
-tiempo real reproduce el polisintetizador predeterminado, no el plugin — no juzgues
-el plugin por la monitorización en directo.</p>
+<h2>Ejecución: reproducción en tiempo real y exportación sin conexión aislada</h2>
+<p>La compilación actual admite <strong>ejecución en tiempo real para instrumentos VST3,
+efectos VST3 y efectos CLAP</strong>: tras la carga, el hilo de control arma y activa la ranura
+en directo para que las notas y la automatización de MIDI CC (enrutadas mediante
+<code>IMidiMapping</code> e <code>IParameterChanges</code> de VST3) controlen el plugin
+directamente. Si un plugin externo falla al cargar o está puenteado, la ruta en tiempo
+real informa del estado de forma explícita o recurre únicamente a los dispositivos
+activos restantes de la pista en lugar de fingir que el plugin suena.</p>
 <p>La exportación sin conexión y la vista previa de toda la canción sí ejecutan la
 cadena de plugins: el primer instrumento externo vinculado y no omitido de la pista
 gana sobre el sinte del motor y la vinculación del sampler; después, todos los efectos
@@ -104,7 +102,7 @@ instrumento vinculado y los dispositivos no vinculados no toman el control en
 silencio — van al recibo de renderizado como “第二台绑定设备，首台胜出” (segundo
 dispositivo vinculado, gana el primero) o “未绑定插件” (plugin no vinculado). Un dispositivo vinculado que no carga hace fallar el renderizado de forma
 explícita, sin recurrir a una fuente integrada.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">scan VST3/CLAP</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">usable row<br>pick instrument</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">path gate<br>validate load</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ExternalInstrument<br>binding + latency + state</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">real time: not executed<br>built-in source plays</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">offline export/full preview<br>todos los efectos en orden</span></div></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">scan VST3/CLAP</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">usable row<br>pick instrument</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">path gate<br>validate load</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ExternalInstrument<br>binding + latency + state</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">tiempo real<br>VST3/CLAP activos en directo</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">offline export/full preview<br>todos los efectos en orden</span></div></figure>
 <h2>Uso del panel</h2>
 <figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="El panel “VST3 插件” está abierto; la lista de la izquierda muestra clase, fabricante, instrumento/efecto, estado utilizable/fallido y ruta para VST3 y CLAP." loading="lazy"><figcaption>El panel “VST3 插件” está abierto; la lista de la izquierda muestra clase, fabricante, instrumento/efecto, estado utilizable/fallido y ruta para VST3 y CLAP.</figcaption></figure>
 <figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="El panel tiene seleccionada una fila de instrumento utilizable; abajo se muestra “目标轨：&amp;lt;nombre&amp;gt;” (pista de destino), el botón de carga está activado y la línea de resultado muestra la nota de “solo registro”." loading="lazy"><figcaption>El panel tiene seleccionada una fila de instrumento utilizable; abajo se muestra “目标轨：&lt;nombre&gt;” (pista de destino), el botón de carga está activado y la línea de resultado muestra la nota de “solo registro”.</figcaption></figure>
@@ -121,11 +119,10 @@ cadena.</p>
 <h2>Desactivar y volver a activar</h2>
 <p>Un plugin que no quiera puede desactivarse desde el panel: cambie la fila seleccionada una vez y la entrada entra en la lista de desactivación de plugins en los ajustes (<code>plugin_status</code>); el siguiente escaneo la omite automáticamente. Una fila desactivada no cuenta ni como utilizable ni como fallida; la línea de estado la informa por separado como «desactivada», y una fila desactivada no se puede cargar. La desactivación tiene dos niveles: a nivel de clase solo desactiva una clase; a nivel de módulo (nombre de clase vacío) desactiva todo el paquete, y una entrada de módulo borra primero las entradas de clase de la misma ruta. Una fila desactivada permanece en la lista como una fila «desactivada» sintética aunque el paquete del plugin se haya eliminado o su ruta ya no exista, para poder reactivarla desde ahí. La lista admite como máximo 512 entradas; por encima, las más antiguas se descartan primero. Si la escritura de la lista en los ajustes falla, Yeban avisa en voz alta, pero la desactivación sigue valiendo para la sesión en curso.</p>
 <h2>Límites y riesgos</h2>
-<ul><li><strong>Sin ejecución VST3 en tiempo real.</strong> Los VST3 solo se ejecutan en la
- exportación sin conexión/la vista previa de toda la canción; la monitorización
- en tiempo real reproduce una fuente integrada, posiblemente el polisintetizador
- predeterminado. La excepción es un efecto CLAP, que se ejecuta en directo como
- primero por pista.</li><li><strong>Sin editor de plugin residente (dentro de la GUI).</strong> El panel solo escanea, carga y toma
+<ul><li><strong>Tiempo real frente a aislamiento sin conexión.</strong> Las instancias VST3 y CLAP
+ en directo se ejecutan armadas en proceso durante la reproducción en tiempo real
+ (con enrutamiento MIDI CC), mientras que la exportación VST3 sin conexión y la
+ vista previa de toda la canción se ejecutan en un proceso hijo aislado.</li><li><strong>Sin editor de plugin residente (dentro de la GUI).</strong> El panel solo escanea, carga y toma
  instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene
  asignación de parámetros. No puedes “abrir el plugin y ajustarlo” después de
  cargarlo. En macOS, la línea de comandos puede abrir un editor modal con
@@ -151,8 +148,10 @@ cadena.</p>
  cambio silencioso de fuente.</li><li><strong>Los directorios extra de escaneo no son raíces de carga VST3.</strong> Para
  cargar VST3, el directorio debe estar en <code>YEBAN_VST3_PATHS</code>; CLAP usa
  el control de archivo descrito arriba.</li></ul>
+<h2>Ejercicio práctico</h2>
+<aside class="note"><ol><li>Abre el panel de plugins desde el dock inferior, lanza un escaneo local y comprueba en la línea de estado los cuatro recuentos (utilizables, fallidas, omitidas y desactivadas); si usas un directorio propio de plugins, añádelo a <code>YEBAN_VST3_PATHS</code>, reinicia y verifica la carga.</li><li>Carga un instrumento VST3 o CLAP utilizable en la pista MIDI actual, escribe 2 compases de notas en el Piano Roll para verificar la reproducción en tiempo real y realiza después una exportación WAV sin conexión para confirmar que el audio exportado coincide con la escucha en directo.</li></ol></aside>
 <h2>Mapa de temas de ayuda</h2>
-<table><caption>Mapa de temas de ayuda del capítulo 7</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>Alcance admitido</td><td><code>plugin-formats</code></td></tr><tr><td>Entrada y escaneo</td><td><code>plugin-scan</code></td></tr><tr><td>Contrato de carga</td><td><code>plugin-load-contract</code></td></tr><tr><td>Ejecución: VST3 no en directo, solo exportación</td><td><code>plugin-execution</code></td></tr><tr><td>Uso del panel</td><td><code>plugin-workflow</code></td></tr><tr><td>ARA no es un instrumento plugin</td><td><code>plugin-ara-boundary</code></td></tr><tr><td>Límites y riesgos</td><td><code>plugin-limits</code></td></tr></tbody></table>
+<table><caption>Mapa de temas de ayuda del capítulo 7</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>Alcance admitido</td><td><code>plugin-formats</code></td></tr><tr><td>Entrada y escaneo</td><td><code>plugin-scan</code></td></tr><tr><td>Contrato de carga</td><td><code>plugin-load-contract</code></td></tr><tr><td>Ejecución: reproducción en tiempo real y exportación sin conexión aislada</td><td><code>plugin-execution</code></td></tr><tr><td>Uso del panel</td><td><code>plugin-workflow</code></td></tr><tr><td>ARA no es un instrumento plugin</td><td><code>plugin-ara-boundary</code></td></tr><tr><td>Límites y riesgos</td><td><code>plugin-limits</code></td></tr></tbody></table>
 <h2>Lecturas recomendadas</h2>
 <ul><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Repositorio de Yeban: consulta el README y el código fuente para conocer los límites reales del escaneo de plugins, la carga y el renderizado sin conexión.</li><li><a href="https://steinbergmedia.github.io/vst3_dev_portal/">https://steinbergmedia.github.io/vst3_dev_portal/</a> — VST3 Developer Portal: documentación oficial de host/plugin para VST3.</li><li><a href="https://github.com/steinbergmedia/vst3sdk">https://github.com/steinbergmedia/vst3sdk</a> — VST3 SDK: implementación de referencia y fuentes del SDK para la integración del host.</li></ul>
 <nav class="manual-pager"><a href="06-drum-machine.html">← Caja de ritmos</a><a href="08-sound-design-exercises.html">Ejercicios de diseño de sonido →</a></nav>

@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>プロジェクト — Yeban ユーザーガイド — 夜半 Yeban</title>
+<meta name="description" content="プロジェクト — Yeban ユーザーガイド — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/ja/ch02-projects.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch02-projects.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch02-projects.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch02-projects.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch02-projects.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch02-projects.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch02-projects.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch02-projects.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch02-projects.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch02-projects.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch02-projects.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -51,7 +63,7 @@
 書き換えられたかどうかが示されます。ファイル本体は次回保存まで変更されません。アップグレードは公式リリースページからダウンロードしてください：<code>https://github.com/gradetwo/yeban/releases</code>。アップグレードを促すメッセージに含まれるアドレスも同じものです。開く処理は二層で行われます。まずコンテナ層が ZIP 構造とエントリを検証します。バージョンヘッダーのプローブ（バージョンヘッダーのみを読み、Asset はデコードしません）はテンプレート一覧の事前チェック用入口で、新しすぎるファイルや古すぎるファイルを先に拒否します。ファイル全体を読み込んでデシリアライズした後、ドキュメント層が同じ 3 つのバージョン規則を <code>check_readable</code> で再確認し、続いて <code>validate</code> がモデルの不変条件を再確認します。両層は同じバージョン定数を共有します。コンテナ層の拒否はコンテナの判定結果を、ドキュメント層の拒否はバージョンエラーを報告し、新しすぎるファイルにはどちらの層でもアップグレードの案内とダウンロードアドレスが示されます。</p>
 <h2>プロジェクトファイルとアセットプール</h2>
 <p>プロジェクトの拡張子は <code>.yeban</code> で、これが唯一のプロジェクト形式です。1つの <code>.yeban</code> コンテナにトラック、クリップ、ノート、デバイスチェーン、そしてプロジェクトが使う素材（アセットプールに保管され、コンテンツハッシュでアドレス指定されます）が収められます。</p>
-<p>アセットプールは「プロジェクトが素材を自ら運ぶ」ことを意味します。プロジェクトを別のマシンへコピーすれば、使っているオーディオや SFZ サンプルもコンテナと一緒に移動します。ステム書き出しと「テンプレートとして保存」はどちらも同じ元からプールを取り出し、CLI や MCP の挙動と一致します（第 ch:export-sharing 章参照）。</p>
+<p>アセットプールは「プロジェクトが素材を自ら運ぶ」ことを意味します。プロジェクトを別のマシンへコピーすれば、使っているオーディオや SFZ サンプルもコンテナと一緒に移動します。ステム書き出しと「テンプレートとして保存」はどちらも同じ元からプールを取り出し、CLI や MCP の挙動と一致します（第 8 章参照）。</p>
 <table><caption>プロジェクト内部の各要素の置き場所</caption><thead><tr><th>内容</th><th>プロジェクト内の位置</th></tr></thead><tbody><tr><td>トラック／クリップ／ノート</td><td>アレンジデータ</td></tr><tr><td>デバイスチェーン</td><td>各トラックのデバイス列</td></tr><tr><td>履歴 DAG</td><td>取り消しの連鎖。プロジェクトと共に保存</td></tr><tr><td>使用中の素材</td><td>アセットプール。コンテンツハッシュでアドレス指定</td></tr><tr><td>プロジェクト設定</td><td>テンポ／調号／拍子／サンプルレート</td></tr></tbody></table>
 <h2>テンプレート：新規作成・名前を付けて保存・工場ディレクトリ</h2>
 <h3>テンプレートから新規作成</h3>

@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>공간 효과 — Yeban 믹싱 및 마스터링 — 夜半 Yeban</title>
+<meta name="description" content="공간 효과 — Yeban 믹싱 및 마스터링 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/ko/05-space-effects.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/05-space-effects.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/05-space-effects.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/05-space-effects.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/05-space-effects.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/05-space-effects.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/05-space-effects.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/05-space-effects.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/05-space-effects.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -49,8 +61,8 @@
 <ol><li>먼저 인서트로 할지 센드로 할지 정하십시오. 한 트랙에 자기만의 공간이 필요하면 트랙을 선택하고 “리버브 불러오기”를 클릭합니다. 드럼 키트나 보컬 그룹처럼 공간을 공유하려면 “+ AUX 리턴”을 클릭하고 리턴에 리버브를 설치한 뒤, 소스 트랙에서 “새 센드”를 클릭합니다.</li><li>인서트 방식이면 원음과 테일의 균형을 맞추기 위해 <code>reverb_wet</code>을 먼저 설정하십시오. 센드 방식이면 센드 게인을 먼저 설정한 뒤 리턴의 리버브 웨트를 조정합니다. “웨트/드라이”가 서로 다른 위치에 있으니, 한쪽 숫자를 다른 쪽에 그대로 적용하지 마십시오.</li><li><code>reverb_predelay</code>를 설정하십시오. 짧은 프리딜레이는 테일을 가까이 붙이고, 긴 프리딜레이는 원음이 먼저 말하게 합니다. 이 값은 웨트 경로만 지연하며 트랙 전체를 움직이지 않습니다.</li><li>시간을 초 단위로 원하면 <code>reverb_decay_s</code>를 우선 사용하십시오. <code>reverb_size</code>는 빠른 청감 확인용으로만 쓰고, 두 값을 더할 수 있는 것처럼 취급하지 마십시오.</li><li>마지막으로 <code>reverb_damp</code>를 조정하십시오. 테일이 밝고 단단하면 댐핑을 올리고, 어둡고 짧으면 댐핑을 낮춥니다. 밝기를 더하려고 웨트를 쓰지 마십시오.</li></ol>
 <figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="디바이스 랙에서 한 트랙을 선택하면 디바이스 카드에 Reverb와 인식된 파라미터 값이 표시됩니다. 아래 센드 스트립에는 리버브 노브가 없습니다." loading="lazy"><figcaption>디바이스 랙에서 한 트랙을 선택하면 디바이스 카드에 Reverb와 인식된 파라미터 값이 표시됩니다. 아래 센드 스트립에는 리버브 노브가 없습니다.</figcaption></figure>
 <figure class="manual-fig"><img src="figures/send-aux-reverb.png" alt="소스 트랙의 센드 스트립에 “센드 → Aux” 행과 게인 슬라이더가 보이고, AUX 리턴 트랙에는 Reverb가 설치되어 있습니다." loading="lazy"><figcaption>소스 트랙의 센드 스트립에 “센드 → Aux” 행과 게인 슬라이더가 보이고, AUX 리턴 트랙에는 Reverb가 설치되어 있습니다.</figcaption></figure>
-<aside class="note"><p><strong>부가 가치: 공간은 드라이 사운드에 화면에 없는 정보를 더한다.</strong> 제1장에서 소개한 시옹의 세 번째 개념이다. 리버브와 딜레이, 새추레이션, 공간은 장식이 아니다. 드라이 사운드에 화면에는 없는 거리와 감정, 서사 정보를 더한다. 같은 드라이 보컬도 공간이 달라지면 청자가 지각하는 장면이 달라진다. 짧은 방에 프리딜레이 0.012 s, 웨트 0.25를 쓰면 귀에 바짝 붙은 연습실처럼 들리고, 긴 홀에 디케이 2 s, 웨트 0.4를 쓰면 같은 가사가 무대 깊숙이 물러나며 감정은 함께 커진다. 재현 가능한 비교는 이렇다. 같은 드라이 사운드를 공간 설정만 바꿔 두 번 렌더링하고, 장면과 감정을 구절마다 비교하라. 과도함의 대가는 명료도 저하다. 테일이 길어지면 자음이 먼저 가려지고 가사가 흐려진다. 판정은 여전히 제1장의 한 문장이다. 모든 구절이 애쓰지 않고도 또렷하게 들려야 한다.<br>
-<strong>예반에서</strong>: 보컬을 AUX 리턴의 Freeverb로 보내고, 리턴의 리버브를 하나씩 바이패스하며 드라이와 웨트를 오가며 비교하라. 공간을 먼저 정한 뒤, 제1장의 세 가지 양보로 반주를 보컬에 양보하라.</p></aside>
+<aside class="note"><p><strong>부가 가치: 공간은 드라이 사운드에 화면에 없는 정보를 더한다.</strong> 제 1 장에서 소개한 시옹의 세 번째 개념이다. 리버브와 딜레이, 새추레이션, 공간은 장식이 아니다. 드라이 사운드에 화면에는 없는 거리와 감정, 서사 정보를 더한다. 같은 드라이 보컬도 공간이 달라지면 청자가 지각하는 장면이 달라진다. 짧은 방에 프리딜레이 0.012 s, 웨트 0.25를 쓰면 귀에 바짝 붙은 연습실처럼 들리고, 긴 홀에 디케이 2 s, 웨트 0.4를 쓰면 같은 가사가 무대 깊숙이 물러나며 감정은 함께 커진다. 재현 가능한 비교는 이렇다. 같은 드라이 사운드를 공간 설정만 바꿔 두 번 렌더링하고, 장면과 감정을 구절마다 비교하라. 과도함의 대가는 명료도 저하다. 테일이 길어지면 자음이 먼저 가려지고 가사가 흐려진다. 판정은 여전히 제 1 장의 한 문장이다. 모든 구절이 애쓰지 않고도 또렷하게 들려야 한다.<br>
+<strong>예반에서</strong>: 보컬을 AUX 리턴의 Freeverb로 보내고, 리턴의 리버브를 하나씩 바이패스하며 드라이와 웨트를 오가며 비교하라. 공간을 먼저 정한 뒤, 제 1 장의 세 가지 양보로 반주를 보컬에 양보하라.</p></aside>
 <h2>자주 하는 실수</h2>
 <ul><li><strong>STASH0를 파라미터 이름으로 쓰는 것.</strong> 엔진이 인식하지 않으며, 올바른 표기는 <code>reverb_wet</code>입니다. 잘못된 이름은 오류를 내지 않고 “인식되지 않는 파라미터”에만 들어가며 소리는 바뀌지 않습니다.</li><li><strong>STASH0와 STASH1를 동시에 당기는 것.</strong> 두 값은 더해지지 않습니다. <code>decay_s &gt; 0</code>이면 <code>size</code>는 참여하지 않습니다. 초 단위에는 <code>decay_s</code>를, 빠른 청감 확인에는 <code>size</code>를 쓰십시오.</li><li><strong>프리딜레이를 트랙 전체의 오프셋으로 오해하는 것.</strong> 프리딜레이는 웨트 경로만 지연합니다. 드라이 신호는 움직이지 않고 트랙이 늦게 도착하지도 않습니다.</li><li><strong>STASH0을 드라이/웨트 비율로 오해하는 것.</strong> 이 값은 웨트 레벨이며, 드라이는 자동으로 1 - wet입니다. 웨트가 커지면 드라이는 줄어듭니다.</li><li><strong>모든 트랙에 리버브를 설치한 뒤 공간이 일관되지 않다고 불평하는 것.</strong> 인서트 방식은 트랙별 공간을 위한 것입니다. 공유 공간에는 AUX 리턴 하나와 여러 센드를 쓰십시오.</li><li><strong>컨볼루션 리버브를 “IR 파일 불러오기”로 오해하는 것.</strong> Yeban의 컨볼루션 IR은 디케이 시간과 시드로 합성되며, 외부 IR 가져오기 진입점이 없습니다.</li><li><strong>STASH0을 바이패스로 오해하는 것.</strong> 이것은 스테이지가 생성되지 않았다는 뜻입니다. 디바이스는 카드에 남아 있을 수 있지만 체인 안에 있지는 않습니다.</li></ul>
 <h2>참고 트랙과 믹싱 엔지니어의 팁</h2>

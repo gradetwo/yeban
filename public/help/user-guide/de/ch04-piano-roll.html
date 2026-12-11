@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Die Piano-Rolle — Yeban Benutzerhandbuch — 夜半 Yeban</title>
+<meta name="description" content="Die Piano-Rolle — Yeban Benutzerhandbuch — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/de/ch04-piano-roll.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch04-piano-roll.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch04-piano-roll.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch04-piano-roll.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch04-piano-roll.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch04-piano-roll.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch04-piano-roll.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch04-piano-roll.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -137,17 +149,17 @@ angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizit
 <p>„Bearbeiten <span class="math-inline">→</span> Drum-Generierung (Drums)...“ öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter <code>trackId</code> landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.</p>
 <p>Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0–100), Intensität (0–100), Swing (500–700‰), Takte (1–16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.</p>
 <p>Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zielspur bereits eine Klangquelle (Sampler oder Gerätekette), wird Ihr Kit nicht ersetzt; vorhandene Effekte derselben Familie oder Automationsspuren bleiben ebenfalls unangetastet — Benutzereinstellungen haben Vorrang.</p>
-<p><strong>Fehlerbehebung Trommelgenerierung</strong> Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „没有撤销会话，无法生成\&quot; (diese Fehlerzeile des Dialogs ist noch nicht lokalisiert: Sie erscheint auch in der deutschen Oberfläche auf Chinesisch). Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel ch:troubleshooting: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.</p>
+<p><strong>Fehlerbehebung Trommelgenerierung</strong> Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „没有撤销会话，无法生成\&quot; (diese Fehlerzeile des Dialogs ist noch nicht lokalisiert: Sie erscheint auch in der deutschen Oberfläche auf Chinesisch). Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel 11: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.</p>
 <h2>Überblick: häufige Aktionen</h2>
 <p>Die vier Aktionen, die beim täglichen Schreiben am häufigsten gebraucht werden, sind
 hier gesammelt; die Details stehen in den genannten Abschnitten.</p>
-<ul><li><strong>Zoomen und Scrollen.</strong> Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Shift+Alt+Mausrad zoomt horizontal; die horizontalen Zoom-Schaltflächen, Shift+Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe sec:ch04-zoom.</li><li><strong>Transponieren.</strong> Wählen Sie die Noten aus; Shift+Pfeil oben/unten
+<ul><li><strong>Zoomen und Scrollen.</strong> Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Shift+Alt+Mausrad zoomt horizontal; die horizontalen Zoom-Schaltflächen, Shift+Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe 4.1.3.</li><li><strong>Transponieren.</strong> Wählen Sie die Noten aus; Shift+Pfeil oben/unten
  verschiebt die Auswahl um eine Oktave. Einzelheiten zum Auswählen und Ziehen
- stehen in sec:ch04-note-drag.</li><li><strong>Velocity ändern.</strong> Ziehen Sie den Balken einer Note in der unteren
- Velocity-Bahn nach oben oder unten; siehe sec:ch04-velocity.</li><li><strong>Clip kopieren.</strong> Wählen Sie im Arrangement einen fertigen MIDI-Clip und
+ stehen in 4.2.2.</li><li><strong>Velocity ändern.</strong> Ziehen Sie den Balken einer Note in der unteren
+ Velocity-Bahn nach oben oder unten; siehe 4.3.1.</li><li><strong>Clip kopieren.</strong> Wählen Sie im Arrangement einen fertigen MIDI-Clip und
  drücken Sie Cmd/Ctrl+D; die Kopie wird unmittelbar hinter das Original gesetzt und
  hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
- verändern. Zurück in die Rolle führt sec:ch04-open.</li></ul>
+ verändern. Zurück in die Rolle führt 4.1.1.</li></ul>
 <h2>Schritt-Editing und Akkordhilfe</h2>
 <p>„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
 schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie

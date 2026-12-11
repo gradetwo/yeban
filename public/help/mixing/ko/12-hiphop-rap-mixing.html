@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>힙합과 랩 믹싱 — Yeban 믹싱 및 마스터링 — 夜半 Yeban</title>
+<meta name="description" content="힙합과 랩 믹싱 — Yeban 믹싱 및 마스터링 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/ko/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/12-hiphop-rap-mixing.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -31,8 +43,10 @@
 <h2>앞에 세운 랩 보컬과 애드리브 공간</h2>
 <p>랩 리드 보컬은 리버브에 잠기지 않으면서 명료하고 리드미컬하며 청자 가까이 있어야 한다.</p>
 <ol><li><strong>정리와 조형</strong>: 예반 4밴드 EQ로 80–100 Hz 아래 럼블을 하이패스하고, 상자 같은 소리면 250–350 Hz 부근을 2–3 dB 줄이며, 5–8 kHz의 날카로운 치찰음을 다스린다.</li><li><strong>타이트한 다이내믹스</strong>: 예반 컴프레서에 빠른 어택(5–15 ms)과 민첩한 릴리스(50–100 ms)를 걸어 4–6 dB 감쇠를 목표로 하면 빠른 음절이 앞자리에 고정된다.</li><li><strong>애드리브 대비</strong>: 리드 보컬은 중앙에 두고 대부분 건조하게 유지한다. 애드리브는 좌우로 팬하고 대역을 좁히며 예반의 <strong>핑퐁 딜레이</strong>나 <strong>Freeverb</strong>로 보내 넓은 콜 앤드 리스폰스 깊이를 만든다.</li></ol>
-<h2>버스 소프트 클리핑과 라우드니스 전달</h2>
-<p>날카로운 힙합 드럼 트랜지언트는 그대로 두면 리미터를 크게 펌핑시킨다. 예반 마스터 버스에서 최종 라우드니스 확인 전에 가벼운 <strong>소프트 클리핑</strong>(튀는 피크 1–2 dB 다듬기)을 두면 펀치를 지키면서 내보내기 라우드니스를 경쟁력 있게, 모노에서도 안전하게 유지한다.</p>
+<h2>버스 소프트 클리핑, 병렬 드럼, 라우드니스 전달</h2>
+<p>날카로운 힙합 드럼 트랜지언트는 그대로 두면 리미터를 크게 펌핑시킨다. 안정적인 프로덕션 워크플로는 병렬 드럼 보강, 가벼운 마스터 버스 소프트 클리핑(튀는 피크 1–2 dB 다듬기), 실측 라우드니스 정규화를 함께 조합한다.</p>
+<table><caption>힙합·랩 믹싱을 위한 예반 출발 파라미터</caption><thead><tr><th>트랙 / 버스</th><th>예반 디바이스 및 파라미터</th><th>출발점과 목표</th></tr></thead><tbody><tr><td>808 서브 트랙</td><td>채널 스트립 <code>mono_below_hz</code> + 테이프 <code>tape_drive</code> / <code>tape_asym</code></td><td><code>mono_below_hz=120</code>으로 초저역을 정중앙에 고정하고, <code>tape_drive=0.25</code>, <code>tape_mix=0.4</code>, <code>tape_asym=0.2</code>로 150–400 Hz 짝수 배음을 더해 휴대폰 스피커에서도 808이 전달되게 한다.</td></tr><tr><td>리드 보컬</td><td>노이즈 게이트 <code>gate.threshold_db</code> + 4밴드 EQ + 컴프레서</td><td><span class="math-inline">-48</span>–<span class="math-inline">-42</span> dB 부근에서 게이트로 구절 사이 룸 노이즈를 정리하고 90 Hz 하이패스 뒤 4:1, 어택 8 ms, 릴리스 70 ms로 4–6 dB 게인 감소를 얻는다.</td></tr><tr><td>병렬 드럼 리턴</td><td>AUX 리턴 + 컴프레서(또는 트랜지언트 셰이퍼)</td><td>킥과 스네어를 포스트 페이더로 AUX 리턴에 보내 8:1, 어택 10 ms, 릴리스 50 ms로 강하게 압축한 뒤, 트랜지언트가 무뎌지지 않으면서 키트가 두꺼워질 때까지 리턴을 <span class="math-inline">-20</span> dB부터 서서히 올린다.</td></tr><tr><td>마스터 버스</td><td>소프트 클리퍼 <code>clipper_*</code> + CLI/MCP 라우드니스 목표</td><td><code>clipper_ceiling_db=-1</code>, <code>clipper_knee_db=3</code>, <code>clipper_oversample=4</code>로 고립된 피크 1–2 dB를 다듬고, <code>--loudness-target -9</code>–<code>-11</code> LUFS(스트리밍용은 <code>-14</code> LUFS)와 <code>--true-peak-ceiling -1</code> dBTP로 내보낸다.</td></tr></tbody></table>
+<p>내보내기 전에 컨트롤 룸(F4)에서 MONO를 켜 킥/808 위상과 리드 보컬 존재감이 단단히 유지되는지 확인한다. CLI에서는 <code>--mastering-clipper</code>, <code>--loudness-target</code>, <code>--true-peak-ceiling</code>을 조합해 실행하고 내보내기 영수증에서 실측 라우드니스와 트루 피크 수치를 검증할 수 있다.</p>
 <h2>기준 트랙과 믹싱 엔지니어 팁</h2>
 <ul><li><strong>Kendrick Lamar, “HUMBLE.”</strong>: 보컬을 건조하게 정중앙에 두고 앰비언스를 최소화해 자음마다 강하게 꽂히게 하면서, 킥 타격과 저역 감쇠 사이에 깨끗한 공기를 남긴다.</li><li><strong>Travis Scott, “SICKO MODE”</strong>: 극적인 비트 전환 내내 808을 모노에 단단히 고정하고, 필터를 건 애드리브를 리드미컬한 딜레이로 넓게 던진다.</li><li><strong>Dr. Dre, “Still D.R.E.”</strong>: 또렷한 스네어 스냅과 촘촘하게 제어된 저역은 성긴 웨스트코스트 프로덕션이 어수선함이 아니라 균형으로 거대한 명료함을 얻는 방법을 보여 준다.</li></ul>
 <aside class="note"><p><strong>MixedByAli(Derek Ali) 접근</strong> (출처: <em>Sound On Sound</em> 및 <em>Mix With The Masters</em> 인터뷰): 보컬과 드럼을 먼저 레코드의 척추로 세우고, 그다음 비트에서 보컬 주변의 공간을 깎는다. 랩 보컬이 묻힌 느낌이 들면 보컬 페이더를 그냥 올리기 전에 200–400 Hz와 2–4 kHz의 마스킹을 먼저 살핀다.<br>

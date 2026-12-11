@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>샘플링과 SFZ — Yeban 악기 및 사운드 디자인 — 夜半 Yeban</title>
+<meta name="description" content="샘플링과 SFZ — Yeban 악기 및 사운드 디자인 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/ko/04-sampling-sfz.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/04-sampling-sfz.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/04-sampling-sfz.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/04-sampling-sfz.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/04-sampling-sfz.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/04-sampling-sfz.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -37,12 +49,12 @@
 <p>벨로시티 반응은 <code>amp_veltrack</code>(기본값 100%, 범위 <span class="math-inline">-100</span>–<span class="math-inline">100</span>)과 선택적인 <code>amp_velcurve_N</code> 포인트 테이블에서 나오며, 건반별 음량은 <code>amp_keytrack</code>(기본값 0 dB/key, 범위 <span class="math-inline">-96</span>–<span class="math-inline">12</span>)에서 나옵니다. 대부분의 라이브러리는 둘 다 바꿀 필요가 없으며, 특정 벨로시티 레이어 전체가 너무 크거나 작다면 먼저 라이브러리를 점검한 뒤 Yeban 쪽 조정을 검토하세요.</p>
 <h3>MPC: 샘플링은 사운드 팩이 아니다</h3>
 <p>Akai와 Roger Linn은 1988년에 MPC60을 발표했습니다. 12비트 샘플링, 벨로시티 감지 16패드, 내장 시퀀서와 스윙을 갖춘 악기였습니다. DJ Premier, Pete Rock, J Dilla 모두 오랜 경력 동안 MPC 시리즈를 사용했는데, 음악을 바꾼 것은 「샘플링할 수 있다」는 사실 자체가 아니라 샘플링·연주·시퀀싱이 하나의 악기로 결합되었다는 점이었습니다.</p>
-<p>SFZ에 주는 교훈은 분명합니다. 리전은 단순한 「소리 파일」이 아니라 하나의 트리거입니다. 샘플이 어떤 루트와 벨로시티 레이어를 쓰는지가 패드를 눌렀을 때 들리는 소리를 결정하고, 패드의 손맛은 파일 형식이 아니라 연주와 타이밍에서 나옵니다. Yeban의 SFZ는 건반 범위·루트·벨로시티·샘플 매핑만 처리하며 MPC 스윙은 처리하지 않습니다. MPC 특유의 밀고 당기는 그루브가 필요하면 MIDI/드럼 머신 타이밍에서 해결해야 하며(9장에서 <code>micro_timing_ticks</code>를 다룸), SFZ 리전을 고쳐서 얻을 수 있다고 기대하지 마세요.</p>
+<p>SFZ에 주는 교훈은 분명합니다. 리전은 단순한 「소리 파일」이 아니라 하나의 트리거입니다. 샘플이 어떤 루트와 벨로시티 레이어를 쓰는지가 패드를 눌렀을 때 들리는 소리를 결정하고, 패드의 손맛은 파일 형식이 아니라 연주와 타이밍에서 나옵니다. Yeban의 SFZ는 건반 범위·루트·벨로시티·샘플 매핑만 처리하며 MPC 스윙은 처리하지 않습니다. MPC 특유의 밀고 당기는 그루브가 필요하면 MIDI/드럼 머신 타이밍에서 해결해야 하며(제 9 장에서 <code>micro_timing_ticks</code>를 다룸), SFZ 리전을 고쳐서 얻을 수 있다고 기대하지 마세요.</p>
 <p>따라서 샘플 악기를 만들 때는 먼저 두 가지를 정합니다. 각 패드를 눌렀을 때 「그 악기답게 느껴지도록」 올바른 루트와 벨로시티 레이어를 고르고, 그다음 연주(벨로시티, 타이밍, 반복)를 편곡의 일부로 다루세요. 「MPC 감성」은 샘플 팩이 아니라 샘플 선택＋패드 연주＋타이밍의 결합입니다.</p>
 <p>기능 범위: 현재 Yeban에는 16패드 MPC 화면도, MPC 스윙 노브도 없습니다. 이 장에서 재현할 수 있는 것은 샘플 매핑과 벨로시티 레이어이며, 타이밍과 패드 연주는 MIDI/드럼 머신 영역에 속합니다. 루프 샘플 하나를 틀어 놓고 「MPC 연주」라고 착각해서는 안 됩니다.</p>
 <h2>지원 파일과 폴백 동작</h2>
-<p>Yeban은 확장자별로 샘플을 분기합니다. <code>.wav</code>/<code>.wave</code>는 PCM/부동소수점 WAV 디코더로, FLAC·OGG 등 다른 일반 형식은 범용 디코더로 처리됩니다. 두 경로 모두 채널을 보존하며, 2채널을 초과하는 샘플은 조용히 모노로 합치지 않고 명시적으로 거부합니다.</p>
-<table><caption>샘플 읽기 성공 및 실패 처리 방식</caption><thead><tr><th>상황</th><th>Yeban의 동작</th></tr></thead><tbody><tr><td>모노/스테레오 WAV, FLAC, OGG 등</td><td>정상 디코딩; 스테레오는 좌우 유지</td></tr><tr><td>샘플레이트가 프로젝트와 다름</td><td>리샘플링 없이 재생 속도 변환, 리포트에 원본 샘플레이트 기록</td></tr><tr><td>샘플 누락 또는 읽기 불가</td><td>메모리 내 440 Hz 사인파로 폴백하고 누락 목록(missing)에 경로 기록; 침묵 성공하지 않음</td></tr><tr><td>2채널 초과</td><td>해당 샘플을 명시적으로 거부</td></tr><tr><td><code>sample=*silence</code></td><td>내장 무음 의사 샘플: 리전은 존재하고 트리거되지만 소리는 내지 않음</td></tr><tr><td><code>#include</code> 누락 또는 불일치</td><td>로드는 계속 진행하며 각 문제를 include_issues에 기록</td></tr></tbody></table>
+<p>Yeban은 확장자별로 샘플을 분기합니다. <code>.wav</code>/<code>.wave</code>는 PCM/부동소수점 WAV 디코더로, AIFF·FLAC·OGG 등 다른 일반 형식은 범용 디코더로 처리됩니다. 두 경로 모두 채널을 보존하며, 2채널을 초과하는 샘플은 조용히 모노로 합치지 않고 명시적으로 거부합니다. 대용량 긴 샘플의 경우 SFZ 샘플러가 <strong>DFD(Direct-From-Disk) 스트리밍</strong>(WAV, AIFF, FLAC 지원)을 제공하여, 초기 프리로드 버퍼만 RAM에 두고 나머지 프레임은 백그라운드 스레드가 필요 시 디스크에서 스트리밍하므로 대형 라이브러리의 메모리 사용량을 크게 줄입니다.</p>
+<table><caption>샘플 읽기 성공 및 실패 처리 방식</caption><thead><tr><th>상황</th><th>Yeban의 동작</th></tr></thead><tbody><tr><td>모노/스테레오 WAV, AIFF, FLAC, OGG 등</td><td>정상 디코딩(대용량 WAV/AIFF/FLAC은 DFD 디스크 스트리밍 지원); 스테레오는 좌우 유지</td></tr><tr><td>샘플레이트가 프로젝트와 다름</td><td>리샘플링 없이 재생 속도 변환, 리포트에 원본 샘플레이트 기록</td></tr><tr><td>샘플 누락 또는 읽기 불가</td><td>메모리 내 440 Hz 사인파로 폴백하고 누락 목록(missing)에 경로 기록; 침묵 성공하지 않음</td></tr><tr><td>2채널 초과</td><td>해당 샘플을 명시적으로 거부</td></tr><tr><td><code>sample=*silence</code></td><td>내장 무음 의사 샘플: 리전은 존재하고 트리거되지만 소리는 내지 않음</td></tr><tr><td><code>#include</code> 누락 또는 불일치</td><td>로드는 계속 진행하며 각 문제를 include_issues에 기록</td></tr></tbody></table>
 <p>폴백 사인파는 대체 음색이 아니라 진단 신호입니다. 깨끗한 440 Hz 사인파가 들린다면 샘플을 읽지 못했다는 뜻이므로, EQ를 만지기 전에 누락 목록을 확인해 경로나 파일을 고쳐야 합니다.</p>
 <p>각 트랙의 SFZ 보이스 풀은 16보이스를 보유합니다. 이를 초과하면 기존 스틸 정책에 따라 오래된 보이스를 교체하고 스틸 횟수를 누적합니다. 일반적인 편곡에는 충분하지만, 대규모 합주나 긴 릴리스가 겹치는 구간에서는 무한 동시발음이 아니라 보이스 스틸이 일어날 수 있음을 염두에 두어야 합니다.</p>
 <figure class="manual-fig"><img src="figures/sample-library-picker.png" alt="악기 관리자가 열려 있으며 설치된 악기 목록과 현재 트랙에 로드하는 동작이 표시되고, 현재 트랙은 MIDI 트랙이다." loading="lazy"><figcaption>악기 관리자가 열려 있으며 설치된 악기 목록과 현재 트랙에 로드하는 동작이 표시되고, 현재 트랙은 MIDI 트랙이다.</figcaption></figure>
@@ -56,6 +68,8 @@
 <figure class="manual-fig"><img src="figures/sfz-load-report.png" alt="로드 리포트가 펼쳐져 있으며 리전 수, 샘플 출처, 프로브의 프레임 수와 에너지가 표시되고, 실패 시 missing 또는 include 목록이 나타난다." loading="lazy"><figcaption>로드 리포트가 펼쳐져 있으며 리전 수, 샘플 출처, 프로브의 프레임 수와 에너지가 표시되고, 실패 시 missing 또는 include 목록이 나타난다.</figcaption></figure>
 <h2>문제 해결</h2>
 <ol><li><strong>소리가 전혀 나지 않음</strong>: 먼저 트랙이 실제로 SFZ에 바인딩되었는지 확인하고(상단 「Load SFZ」만 누른 상태가 아닌지), 그다음 리전 커버리지와 샘플 누락 여부를 점검하세요.</li><li><strong>일부 건반만 소리가 남</strong>: <code>lokey</code>/<code>hikey</code>를 확인하세요. 레이어드 라이브러리는 모든 반음마다 리전을 작성하지 않는 경우가 많습니다.</li><li><strong>전체가 한 옥타브 낮거나 높음</strong>: <code>pitch_keycenter</code>와 라이브러리의 옥타브 표기 방식을 확인하세요. 먼저 해당 트랙의 옥타브 오버라이드(자동／<span class="math-inline">-2</span>／<span class="math-inline">-1</span>／<span class="math-inline">0</span>／<span class="math-inline">+1</span>／<span class="math-inline">+2</span> 6단)로 귀로 맞추세요. 실행 취소가 가능하고 라이브러리에 다시 쓰지 않으며, 로드 리포트의 경고는 참고용입니다.</li><li><strong>벨로시티 반응이 어색함</strong>: <code>amp_veltrack</code>과 <code>amp_velcurve_N</code>을 확인하세요. 모든 라이브러리가 0–127을 선형으로 매핑하지는 않습니다.</li><li><strong>컴퓨터를 바꾼 뒤 무음이 됨</strong>: 라이브러리 루트 경로가 바뀌었는지, 프로젝트가 상대 경로를 저장하는지 아니면 라이브러리 외부의 절대 경로를 저장하는지 확인하세요.</li><li><strong>라이브러리를 설치했는데 목록이 비어 있음</strong>: 「Verify sample library」를 클릭해 루트가 쓰기 가능하고 패키지가 완전한지 확인하세요. 빈 목록을 「악기 없음」으로 오해하지 마세요.</li></ol>
+<h2>실습</h2>
+<aside class="note"><ol><li>로컬 SFZ 음원 패키지(또는 단일 레이어 WAV 샘플)를 준비해 이 장에서 설명한 샘플러 진입점으로 트랙에 불러온 뒤, 피아노 롤에서 저음역부터 고음역까지 음계를 연주하며 루트 키 음높이와 건반 범위 경계가 올바르게 매핑되었는지 확인하십시오.</li><li>같은 음높이에 낮은 벨로시티(예: 40), 중간 벨로시티(예: 85), 높은 벨로시티(예: 120) 노트를 각각 그려 반복 재생하면서 벨로시티 레이어 전환과 음량 반응이 자연스러운지 들어 보십시오.</li></ol></aside>
 <h2>도움말 항목 매핑</h2>
 <table><caption>4장 도움말 항목 매핑</caption><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>SFZ가 무엇이며, 무엇이 아닌가</td><td><code>sfz-what-it-is</code></td></tr><tr><td>세 가지 진입점, 세 가지 목적지</td><td><code>sfz-entry-points</code></td></tr><tr><td>건반 범위, 루트 키, 벨로시티 레이어</td><td><code>sfz-zones-velocity</code></td></tr><tr><td>지원 파일과 폴백 동작</td><td><code>sfz-file-fallback</code></td></tr><tr><td>의사결정 비교: 원샷, 루프 멀티샘플, 멀티 마이크</td><td><code>sfz-sample-path-comparison</code></td></tr><tr><td>샘플 라이브러리 관리</td><td><code>sfz-library-management</code></td></tr><tr><td>문제 해결</td><td><code>sfz-troubleshooting</code></td></tr></tbody></table>
 <h2>더 읽을거리</h2>

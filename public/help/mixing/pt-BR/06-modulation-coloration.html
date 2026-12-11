@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Modulação e Coloração — Mixagem e Masterização no Yeban — 夜半 Yeban</title>
+<meta name="description" content="Modulação e Coloração — Mixagem e Masterização no Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/pt-BR/06-modulation-coloration.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/06-modulation-coloration.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/06-modulation-coloration.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/06-modulation-coloration.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/06-modulation-coloration.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/06-modulation-coloration.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/06-modulation-coloration.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/06-modulation-coloration.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/06-modulation-coloration.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/06-modulation-coloration.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/06-modulation-coloration.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -24,52 +36,22 @@
 “coloração” adiciona harmônicos e textura por não linearidade,
 quantização ou filtragem. As duas costumam aparecer juntas, mas não são a
 mesma coisa: chorus é delay modulado, distorção/saturação é não
-linearidade estática, bit crushing é erro de quantização. Hoje o Yeban não
-tem chorus, flanger ou phaser embutidos, nem um pedal de distorção
-separado; o que ele tem é saturação de fita, soft clipping, bit crushing,
-além de dispositivos adjacentes como modelagem de transientes, delay de
-sample e uma fonte de ruído. Este capítulo escreve “princípio + estado
-atual” e não transforma o nome de uma categoria em um dispositivo
-existente.</p>
+linearidade estática, bit crushing é erro de quantização. Os inserts embutidos de modulação e coloração do Yeban incluem a família de delay modulado (Chorus, Flanger e Vibrato), saturação de fita, soft clipping, bit crushing e dispositivos adjacentes como modelagem de transientes, delay de sample, filtro pente (comb filter) e fonte de ruído — todos conectados tanto ao motor em tempo real quanto ao renderizador offline. O Yeban ainda não possui phaser (cascata all-pass) nem pedal de distorção/simulação de amplificador de guitarra embutidos. Este capítulo escreve “princípio + estado atual” e não transforma categorias não construídas em dispositivos existentes.</p>
 <h2>Três princípios</h2>
 <table><caption>Os três princípios da modulação e da coloração</caption><thead><tr><th>Tipo</th><th>Método</th><th>Som</th></tr></thead><tbody><tr><td>Delay modulado</td><td>Um LFO muda o comprimento de uma linha de delay curta; mais curto/mais lento soa como chorus, mais feedback/mais rápido soa como flanger</td><td>Largura, suavidade ou movimento em forma de pente</td></tr><tr><td>Não linearidade estática</td><td>Alimente o sinal em tanh, um joelho suave ou clipping duro para criar novos harmônicos</td><td>Saturação, compressão, uma borda mais dura; harmônicos ímpares soam “duros”, pares soam “quentes”</td></tr><tr><td>Quantização/ downsampling</td><td>Reduza a profundidade de bits ou a taxa de amostragem efetiva</td><td>Granulado, degraus, “sujeira” de sampler antigo</td></tr></tbody></table>
-<p>Chorus, flanger e phaser pertencem todos ao primeiro tipo; diferem apenas
-em comprimento de delay, taxa do LFO, feedback e seco/molhado. O Yeban não
-tem nenhum dos três embutido. Distorção, overdrive e simulação de
-amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção
-separado nem simulação de gabinete — soft clipping e saturação de fita são
-os dois membros reais dessa família. Bit crushing pertence ao terceiro tipo
-e existe. Escrever “chorus é um tipo de delay modulado” é mais preciso
-do que escrever “chorus é um tipo de reverb”.</p>
+<p>Chorus, flanger, vibrato e phaser pertencem todos ao primeiro tipo (sendo que o phaser usa uma cascata de filtros all-pass em vez de uma linha de delay). O Yeban inclui inserts embutidos de delay modulado para chorus (<code>chorus_*</code>), flanger (<code>flanger_*</code>) e vibrato (<code>vibrato_*</code>) (com <code>rate_hz</code>, <code>depth_ms</code>, <code>delay_ms</code>, <code>feedback</code>, <code>mix</code> e <code>stereo_phase</code>), enquanto um phaser ainda não está embutido. Distorção, overdrive e simulação de amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção de guitarra separado nem simulação de gabinete — soft clipping e saturação de fita são os dois membros embutidos reais dessa família. Bit crushing pertence ao terceiro tipo e está embutido. Escrever “chorus é um tipo de delay modulado” é mais preciso do que escrever “chorus é um tipo de reverb”.</p>
 <h2>A cadeia de coloração embutida do Yeban</h2>
 <p>A ordem de inserts da renderização offline/da música inteira é:</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">sample delay</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">noise</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">channel strip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">transient</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">tape</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">crusher</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">clipper</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">reverb/conv/delay</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">limiter</span></div></figure>
-<p>Esta é a cadeia de renderização offline, não a cadeia em tempo real: o
-motor em tempo real, em <code>rt.rs</code>, hoje liga os estágios channel strip, fita, delay de sample,
-reverb/convolução, delay ping-pong e o slot CLAP externo —
-enquanto transiente, crusher, clipper e ruído existem apenas na
-renderização offline/da música inteira. Em outras palavras, “o que você
-ouve em tempo real” e “o que você exporta” podem não ter a mesma
-coloração em transiente, crusher, clipper e ruído; não use a monitoração
-em tempo real para julgar o timbre exportado desses quatro.</p>
+<p>O motor em tempo real atual e o renderizador offline compartilham a mesma projeção de inserts (channel strip, noise gate, modelador de transientes, saturação de fita, bit crusher, soft clipper, filtro pente, modulação Chorus/Flanger/Vibrato, reverb/convolução/delay, delay de sample, fonte de ruído e limitador), de modo que esses estágios embutidos de coloração e modulação permanecem alinhados entre a monitoração ao vivo e a exportação offline; observe apenas que o rack de dispositivos ainda não expõe botões dedicados na GUI para todos os estágios, portanto várias famílias de parâmetros são escritas pelos dados do projeto ou via MCP.</p>
 <h2>Saturação de fita</h2>
-<p>A saturação de fita é o único dispositivo de saturação embutido do Yeban.
+<p>A saturação de fita é o principal insert de coloração em estilo analógico do Yeban (atuando em conjunto com o soft clipper logo adiante).
 É um dispositivo de nível de cadeia: só é construído quando
 <code>tape_drive &gt; 0</code> e <code>tape_mix &gt; 0</code>; se um dos dois for zero,
 não é construído, e não há uma chave separada de ativação.</p>
 <table><caption>Parâmetros da saturação de fita</caption><thead><tr><th>Parâmetro</th><th>Significado</th><th>Faixa</th><th>Padrão</th></tr></thead><tbody><tr><td><code>tape_drive</code></td><td>Drive de saturação <span class="math-inline">g=1+9d</span></td><td>0–1</td><td>0</td></tr><tr><td><code>tape_mix</code></td><td>Seco/molhado; 0 = passagem seca</td><td>0–1</td><td>0</td></tr><tr><td><code>tape_trim_db</code></td><td>Trim de saída</td><td>−24–24 dB</td><td>0</td></tr><tr><td><code>tape_hf_hz</code></td><td>Passa-baixas de um polo do caminho molhado; <span class="math-inline">≥</span>20000 desvia</td><td>2000–20000 Hz</td><td>20000</td></tr><tr><td><code>tape_asym</code></td><td>Assimetria da curva; 0 = só ímpares, &gt;0 adiciona pares</td><td>0–0.5</td><td>0</td></tr><tr><td><code>tape_wow_rate_hz</code></td><td>Taxa de wow do transporte</td><td>0.05–2 Hz</td><td>0.5</td></tr><tr><td><code>tape_wow_depth_ms</code></td><td>Profundidade de wow; 0 = sem modulação</td><td>0–8 ms</td><td>0</td></tr><tr><td><code>tape_flutter_rate_hz</code></td><td>Taxa de flutter do transporte</td><td>2–15 Hz</td><td>6</td></tr><tr><td><code>tape_flutter_depth_ms</code></td><td>Profundidade de flutter; 0 = sem modulação</td><td>0–2 ms</td><td>0</td></tr><tr><td><code>tape_seed</code></td><td>Semente de modulação (parte inteira)</td><td>0–16777215</td><td>0</td></tr></tbody></table>
-<p>A curva é <code>y_sat = [pade_tanh(g·(x+tape_asym))/g − pade_tanh(g·tape_asym)/g] / pade_tanh&#x27;(g·tape_asym)</code> com <code>g = 1+9·drive</code>; quando <code>tape_asym = 0</code>, ela se reduz a <code>pade_tanh(g·x)/g</code>. O ganho de pequenos sinais é cerca
-de 1. <code>tape_trim_db</code> compensa a perda de nível pós-saturação, e
-não é “mais drive”. <code>tape_hf_hz</code> passa-baixas apenas o caminho
-molhado; 20 kHz desvia esse passa-baixas e não muda o drive.</p>
-<p><code>tape_asym &gt; 0</code> produz harmônicos pares, a fonte do “calor”, mas
-somente quando o estágio é construído; o ganho de pequenos sinais cai
-cerca de 1 dB, então use o trim. <code>tape_wow</code> / <code>tape_flutter</code>
-são wow e flutter do transporte: modulam o sinal inteiro (seco incluído),
-e não um delay modulado só do molhado, estilo chorus. Sua fase e deriva
-são funções puras de <code>(seed, frame)</code>, então a mesma semente
-renderiza bit a bit igual. O estágio de fita tem 31 amostras de latência
-de ida e volta de oversampling, derivadas pelo renderizador offline da latência informada pelo próprio estágio de fita e incluídas no PDC; não são gravadas na declaração de latência do dispositivo do modelo (ADR-0078).</p>
+<p>Na escuta cotidiana, <code>tape_drive</code> controla a intensidade da saturação, <code>tape_trim_db</code> compensa apenas a perda de nível pós-saturação (não é “mais drive”), <code>tape_hf_hz</code> suaviza apenas os agudos do caminho molhado (em 20 kHz esse passa-baixas é desviado sem alterar o drive) e <code>tape_asym &gt; 0</code> adiciona harmônicos pares para gerar “calor”. Já <code>tape_wow</code> e <code>tape_flutter</code> simulam oscilações lentas e rápidas do transporte, modulando o sinal inteiro (seco incluído), ao contrário do chorus que modula apenas o sinal molhado.</p>
+<aside class="note"><p><strong>Referência de engenharia (curva Pad\&#x27;e tanh, teto de normalização e latência PDC)</strong>: a curva de saturação é <code>y_sat = [pade_tanh(g·(x+tape_asym))/g − pade_tanh(g·tape_asym)/g] / pade_tanh&#x27;(g·tape_asym)</code> com <code>g = 1+9·drive</code>; quando <code>tape_asym = 0</code>, ela se reduz à curva ímpar <code>pade_tanh(g·x)/g</code>, com ganho de pequenos sinais próximo de 1. <code>tape_asym &gt; 0</code> atua somente quando o estágio é construído e é normalizado pela inclinação no ponto de operação (com teto de normalização em +18 dB e piso de inclinação em 1/8 em combinações extremas de drive e assimetria, caso em que o ganho de pequenos sinais cai cerca de 1 dB ou mais e deve ser compensado com <code>tape_trim_db</code>). A fase e a deriva do transporte são funções puras de <code>(seed, frame)</code>, garantindo renderização bit a bit idêntica para a mesma semente. O estágio de fita apresenta 31 amostras de latência de ida e volta de oversampling, derivadas pelo renderizador offline a partir da latência informada pelo próprio estágio e incluídas no PDC, sem serem gravadas na declaração de latência do dispositivo do modelo (ADR-0078).</p></aside>
 <p>Aviso: o channel strip também tem <code>filter_drive</code>; isso é drive de
 filtro (um estágio de filtro do channel strip), não saturação de fita. Ele
 se aplica a todas as faixas, faixas de sampler incluídas, porque
@@ -97,33 +79,14 @@ e antes do clipper; é um estágio de degradação de meio, não modulação.</p
 quantização realmente muda os bits baixos. Assim que o dispositivo é
 projetado, ele muda a saída; não o trate como “transparente por padrão”.</p>
 <h2>Dispositivos adjacentes que não são modulação</h2>
-<p>- <strong>Modelagem de transientes</strong>: diferença de envelope rápido/lento;
- <code>transient_attack</code> / <code>transient_sustain</code>, cada um −1–1,
- 0 é identidade; fica depois do channel strip e antes da fita. É
- modelagem dinâmica, não modulação.
-- <strong>Delay de sample</strong>: delay puro, sem feedback;
- <code>sample_delay_samples</code> 0–48000, <code>sample_delay_invert</code>
- inversão de polaridade; é alinhamento manual de fase, não chorus.
-- <strong>Fonte de ruído</strong>: fonte aditiva no início da cadeia, hiss +
- crackle, reproduzível por semente; é “ruído de meio” lofi, não
- modulação.
-- <strong>Drive de filtro</strong>: o <code>filter_drive</code> do channel strip,
- drive antes do filtro; faz parte do estágio de filtro e se aplica a
- todas as faixas, faixas de sampler incluídas. O parâmetro do channel
- strip (<code>StripField::Drive</code>) cai na cadeia de inserts de cada
- faixa, por isso a faixa de sampler também é colorida de verdade. Só a
- projeção de <code>drive</code> da voz do sintetizador
- (<code>ToneParams::from_devices</code>) não chega a faixas de sampler.
- Para saturar uma faixa de sampler, o <code>tape_drive</code> em nível de
- cadeia continua sendo a primeira escolha — uma recomendação, não porque
- o channel strip seja ineficaz ali.</p>
+<ul><li><strong>Modelagem de transientes</strong>: diferença de envelope rápido/lento; <code>transient_attack</code> / <code>transient_sustain</code>, cada um de <span class="math-inline">-1</span> a <span class="math-inline">1</span>, 0 é identidade; fica depois do channel strip e antes da fita. É modelagem dinâmica, não modulação.</li><li><strong>Delay de sample</strong>: delay puro, sem feedback; <code>sample_delay_samples</code> de 0 a 48000, <code>sample_delay_invert</code> para inversão de polaridade; é ferramenta manual de alinhamento de fase e delay curto de Haas, não chorus.</li><li><strong>Filtro pente (Comb filter)</strong>: <code>comb_freq_hz</code> / <code>comb_feedback</code> / <code>comb_mix</code>, criando picos ressonantes igualmente espaçados para coloração metálica ou de corda dedilhada.</li><li><strong>Fonte de ruído</strong>: fonte aditiva no início da cadeia, hiss + crackle, reproduzível por semente; é “ruído de meio” lofi, não modulação.</li><li><strong>Drive de filtro</strong>: o <code>filter_drive</code> do channel strip, drive antes do filtro; faz parte do estágio de filtro e se aplica a todas as faixas, faixas de sampler incluídas. Só a projeção de <code>drive</code> da voz do sintetizador não chega a faixas de sampler.</li></ul>
 <p>Nenhum deles tem botão manual de “instalação”; são escritos pelo
 projeto/MCP, ou instalados automaticamente por estilos de bateria de
 fábrica em faixas geradas. O cartão do dispositivo pode mostrar um
 dispositivo existente e seus parâmetros reconhecidos, mas não há botões
 para girar.</p>
 <h2>Dispositivos embutidos que o Yeban não tem</h2>
-<table><caption>Lacunas nos dispositivos embutidos de modulação/coloração</caption><thead><tr><th>Dispositivo</th><th>Embutido?</th><th>Alternativa/limite</th></tr></thead><tbody><tr><td>Chorus</td><td>Não oferecido</td><td>Precisa de uma linha de delay modulada; somente um efeito VST3 de terceiros ou produção externa</td></tr><tr><td>Flanger</td><td>Não oferecido</td><td>O mesmo; delay curto + feedback + LFO</td></tr><tr><td>Phaser</td><td>Não oferecido</td><td>Precisa de uma cascata all-pass; o Yeban não tem esse DSP</td></tr><tr><td>Pedal de distorção/overdrive</td><td>Não oferecido</td><td>Somente saturação de fita e soft clipping; não é um modelo de pedal/gabinete</td></tr><tr><td>Simulação de amplificador</td><td>Não oferecido</td><td>Sem gabinete, sem modelo de microfone</td></tr><tr><td>Vibrato</td><td>Não oferecido como efeito separado</td><td>A modulação de altura/delay não está nos grupos de efeitos embutidos</td></tr></tbody></table>
+<table><caption>Lacunas nos dispositivos embutidos de modulação/coloração</caption><thead><tr><th>Dispositivo</th><th>Embutido?</th><th>Alternativa/limite</th></tr></thead><tbody><tr><td>Chorus</td><td>Embutido (RT + offline)</td><td>Usa a família de parâmetros <code>chorus_*</code> (escrita via projeto/MCP)</td></tr><tr><td>Flanger</td><td>Embutido (RT + offline)</td><td>Usa a família de parâmetros <code>flanger_*</code> (delay curto + feedback + LFO)</td></tr><tr><td>Vibrato</td><td>Embutido (RT + offline)</td><td>Usa a família de parâmetros <code>vibrato_*</code> (modulação de altura por linha de delay)</td></tr><tr><td>Phaser</td><td>Não oferecido</td><td>Precisa de uma cascata all-pass; use um efeito VST3/CLAP de terceiros</td></tr><tr><td>Pedal de distorção/overdrive</td><td>Não oferecido</td><td>Somente saturação de fita e soft clipping; não é um modelo de pedal/gabinete</td></tr><tr><td>Simulação de amplificador</td><td>Não oferecido</td><td>Sem gabinete, sem modelo de microfone</td></tr></tbody></table>
 <p>Efeitos VST3 de terceiros são outro caminho: o painel de plug-ins pode
 escanear e carregar efeitos, e a renderização offline executa o primeiro
 efeito vinculado que não esteja em bypass; a reprodução/prévia em tempo
@@ -131,10 +94,7 @@ real da música inteira executa esse mesmo primeiro efeito ao vivo. Eles
 não são “efeitos embutidos do Yeban”; este capítulo não conta plug-ins
 de terceiros como embutidos.</p>
 <h2>Como usar e ouvir</h2>
-<ol><li>Decida primeiro se você precisa de “movimento no tempo” ou de
- “mudança harmônica”. Para chorus/ flanger/
- phaser, o Yeban não tem embutido; para saturação/clipping/grão, use
- fita/clipper/crusher.</li><li>Para a fita, ajuste <code>tape_mix</code> até ouvir a mistura, e
+<ol><li>Decida primeiro se você precisa de “movimento no tempo” ou de “mudança harmônica”. Para chorus/ flanger/ vibrato, use as famílias embutidas de modulação (<code>chorus_*</code> / <code>flanger_*</code> / <code>vibrato_*</code>); para phaser ou simulação de amplificador, carregue um plug-in VST3/CLAP de terceiros; para saturação/clipping/grão, use fita/clipper/crusher.</li><li>Para a fita, ajuste <code>tape_mix</code> até ouvir a mistura, e
  depois empurre <code>tape_drive</code>; use <code>tape_trim_db</code>
  para restaurar o nível, não o fader.</li><li>Para “quente”, adicione <code>tape_asym</code>; para “duro”,
  deixe em 0. Para mais brilhante, suba <code>tape_hf_hz</code>; para
@@ -150,9 +110,7 @@ de terceiros como embutidos.</p>
 <figure class="manual-fig"><img src="figures/device-rack-tape.png" alt="O cartão do dispositivo de uma faixa gerada no rack de dispositivos mostra a saturação de fita e leituras de parâmetros reconhecidos; não há botões de drive/mix." loading="lazy"><figcaption>O cartão do dispositivo de uma faixa gerada no rack de dispositivos mostra a saturação de fita e leituras de parâmetros reconhecidos; não há botões de drive/mix.</figcaption></figure>
 <figure class="manual-fig"><img src="figures/device-rack-clipper-crusher.png" alt="O rack de dispositivos mostra os cartões de soft clipper e bit crusher; os parâmetros são somente leitura." loading="lazy"><figcaption>O rack de dispositivos mostra os cartões de soft clipper e bit crusher; os parâmetros são somente leitura.</figcaption></figure>
 <h2>Erros comuns</h2>
-<ul><li><strong>Tratar chorus como um efeito embutido do Yeban.</strong> Não há
- chorus, flanger ou phaser embutido; somente efeitos VST3 de
- terceiros ou produção externa.</li><li><strong>Tratar soft clipping como um pedal de distorção.</strong> Não tem
+<ul><li><strong>Tratar phaser ou simulação de amplificador como efeitos embutidos.</strong> A modulação embutida cobre chorus, flanger e vibrato, não phaser nem modelos de amplificador/gabinete de guitarra; use um efeito VST3/CLAP de terceiros para esses casos.</li><li><strong>Tratar soft clipping como um pedal de distorção.</strong> Não tem
  controle de tom nem modelo de gabinete; é apenas clipping de joelho
  suave.</li><li><strong>Tratar o STASH0 do channel strip como
  saturação de sampler.</strong> Ele se aplica, sim, a faixas de sampler
@@ -161,14 +119,12 @@ de terceiros como embutidos.</p>
  sintetizador é o que as faixas de sampler nunca leem.</li><li><strong>Tratar wow/flutter de fita como chorus.</strong> Modula o sinal
  inteiro (seco incluído), não um delay modulado só do molhado.</li><li><strong>Tratar o padrão do crusher como transparente.</strong> 16 bit /
  1 / 0 ainda muda os bits baixos; se o dispositivo for projetado, a
- saída muda.</li><li><strong>Julgar a coloração pela monitoração em tempo real.</strong> O motor
- em tempo real liga apenas parte dos estágios; o timbre final de
- transiente/crusher/clipper/ruído é definido pela exportação offline.</li><li><strong>Contar efeitos VST3 de terceiros como embutidos.</strong> São um
+ saída muda.</li><li><strong>Presumir que a ausência de botões no rack significa ausência de DSP.</strong> Os estágios de transiente, crusher, clipper, ruído, filtro pente e modulação estão todos conectados nas cadeias em tempo real e offline, mesmo quando seus parâmetros são atualmente escritos pelos dados do projeto ou via MCP.</li><li><strong>Contar efeitos VST3 de terceiros como embutidos.</strong> São um
  caminho de plug-in, executam offline e na reprodução/prévia em
  tempo real da música inteira, o primeiro vence; não é a mesma
  entrada dos dispositivos embutidos.</li></ul>
 <h2>Exercício</h2>
-<aside class="note"><ol><li>Escolha bateria ou baixo. Mova <code>tape_drive</code> de 0 para 0,3, e depois <code>tape_mix</code> de 0 para 0,5; use <code>tape_trim_db</code> para restaurar o nível.</li><li>Faça A/B no mesmo nível de monitoração: primeiro os transientes, depois os graves, depois ruído/sibilância. Escreva “mudou/não mudou” por item; não escreva apenas “mais quente”.</li><li>Lembre-se de que a cadeia em tempo real e a cadeia de exportação offline não são totalmente idênticas; não julgue a coloração da exportação pela monitoração em tempo real.</li></ol></aside>
+<aside class="note"><ol><li>Escolha bateria ou baixo. Mova <code>tape_drive</code> de 0 para 0,3, e depois <code>tape_mix</code> de 0 para 0,5; use <code>tape_trim_db</code> para restaurar o nível.</li><li>Faça A/B no mesmo nível de monitoração: primeiro os transientes, depois os graves, depois ruído/sibilância. Escreva “mudou/não mudou” por item; não escreva apenas “mais quente”.</li><li>Depois de ajustar a coloração, verifique o resultado no MONO da Sala de Controle e confirme o headroom pelo recibo da exportação offline.</li></ol></aside>
 <h2>Mapeamento de tópicos de ajuda</h2>
 <table><caption>Mapeamento de tópicos de ajuda do Capítulo 6</caption><thead><tr><th>Seção</th><th>Tópico de ajuda (sem ponto de chegada no aplicativo)</th></tr></thead><tbody><tr><td>Três princípios</td><td><code>mod-three-principles</code></td></tr><tr><td>A cadeia de coloração embutida do Yeban</td><td><code>mod-coloration-chain</code></td></tr><tr><td>Saturação de fita</td><td><code>mod-tape</code></td></tr><tr><td>Soft clipping e bit crushing</td><td><code>mod-clipper-crusher</code></td></tr><tr><td>Dispositivos adjacentes que não são modulação</td><td><code>mod-adjacent-devices</code></td></tr><tr><td>Dispositivos embutidos que o Yeban não tem</td><td><code>mod-gaps</code></td></tr><tr><td>Como usar e ouvir</td><td><code>mod-workflow</code></td></tr><tr><td>Erros comuns</td><td><code>mod-mistakes</code></td></tr></tbody></table>
 <h2>Leitura complementar</h2>

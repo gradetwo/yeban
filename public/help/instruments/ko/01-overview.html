@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>악기와 트랙 — Yeban 악기 및 사운드 디자인 — 夜半 Yeban</title>
+<meta name="description" content="악기와 트랙 — Yeban 악기 및 사운드 디자인 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/ko/01-overview.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/01-overview.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/01-overview.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/01-overview.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/01-overview.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/01-overview.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/01-overview.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/01-overview.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/01-overview.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/01-overview.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/01-overview.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -44,6 +56,8 @@
 <p>세 가지는 새것이 옛것을 대체하는 관계가 아니라, “소리가 어디서 오는가”에 대한 세 가지 답이다. 샘플링은 실제 녹음을 빌리고, 합성은 파라미터에서 생성하며, 물리 모델링은 진동 규칙에서 생성한다. 먼저 자신이 원하는 것이 사실감인지, 설계의 자유인지, 연속적인 표현인지 정하라.</p>
 <table><caption>샘플링, 합성, 물리 모델링</caption><thead><tr><th><strong>방식</strong></th><th><strong>장점</strong></th><th><strong>비용·한계</strong></th><th><strong>업계 선호와 근거</strong></th><th><strong>Yeban에서의 진입점</strong></th></tr></thead><tbody><tr><td>샘플링 악기</td><td>실제 악기의 음색과 연주 디테일을 그대로 보존한다. 듣기에 가장 “실물 같다”.</td><td>소재가 고정되고 용량이 크다. 음역과 벨로시티 밖의 가소성은 제한되고, 편집은 녹음에 묶인다.</td><td>실제 원음이 필요한 팝, 영화, 게임 제작에서 흔하다. 근거는 사실적인 음색에서 샘플링이 차지하는 주도적 지위이다.</td><td>오디오 트랙 또는 SFZ 샘플링 악기. 음역, 루트 키, 벨로시티 레이어별로 불러온다.</td></tr><tr><td>신시사이저</td><td>음색을 처음부터 설계할 수 있고 파라미터를 오토메이션할 수 있다. 용량이 작고 변화의 폭이 넓다.</td><td>본래 사실적이지 않다. 사운드 디자인 판단이 필요하고 “프리셋 쌓기”가 되기 쉽다.</td><td>일렉트로닉, 팝, 오리지널 음색에서 흔하다. 근거는 신시사이저가 사운드 디자인의 주된 도구라는 점이다.</td><td>내장 폴리 신스와 팩토리 프리셋. 디바이스 랙과 파라미터 페이지에서 조정한다.</td></tr><tr><td>물리 모델링</td><td>음높이, 주법, 공명 관계를 연속적으로 바꿀 수 있어 표현이 섬세하고 용량도 작다.</td><td>설계가 어렵고 음색이 샘플링만큼 직관적이지 않다. 참고할 만한 대표적인 음색이 적다.</td><td>전문 가상 악기와 특수 음색에서 흔하다. 근거는 표현력 있는 악기에서 물리 모델링이 차지하는 위치이다.</td><td>이 책은 청감과 파라미터 논리를 설명한다. 내장 모델링 엔진이 있다고 주장하지 않는다.</td></tr></tbody></table>
 <p><strong>결론:</strong> 사실감이 우선이면 샘플링, 오리지널리티가 우선이면 합성, 연속적인 표현이 우선이면 모델링. 실제 프로젝트에서는 섞어 쓰는 것이 보통이며, 한 가지 경로에 모든 음색을 맡기지 말라.</p>
+<h2>실습</h2>
+<aside class="note"><ol><li>빈 프로젝트를 새로 만들고 MIDI 트랙을 세 개 연속 생성한 뒤, 각각 공장 신스 프리셋(예: Hollow Lead, Sub Bass, Choir Pad)을 지정하십시오. 동일한 4마디 C 장조 코드 진행 위에서 번갈아 솔로로 들어 보며 고역 밝기, 어택 속도, 저역 두께의 차이를 기록하십시오.</li><li>이 장의 세 가지 신호 경로(내장 신시사이저, SFZ 샘플러, 외부 VST3/CLAP 플러그인)를 대조하면서, 구상 중인 짧은 곡의 “드럼, 베이스, 화성 패드, 리드” 네 파트에 어떤 음원 경로를 배정할지와 그 이유를 적어 보십시오.</li></ol></aside>
 <h2>이 장의 도움말 주제 매핑</h2>
 <table><caption>1장 도움말 주제 매핑</caption><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>세 가지 신호 경로</td><td><code>instrument-signal-flow</code></td></tr><tr><td>트랙과 악기</td><td><code>track-instrument-routing</code></td></tr><tr><td>여섯 개의 공장 신스 프리셋</td><td><code>factory-synth-presets</code></td></tr><tr><td>프리셋 저장과 불러오기</td><td><code>preset-save-load</code></td></tr><tr><td>의사결정 비교: 샘플링, 합성, 물리 모델링</td><td><code>instrument-path-comparison</code></td></tr></tbody></table>
 <h2>더 읽을거리</h2>

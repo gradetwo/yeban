@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Сэмплирование и SFZ — Инструменты и саунд-дизайн Yeban — 夜半 Yeban</title>
+<meta name="description" content="Сэмплирование и SFZ — Инструменты и саунд-дизайн Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/ru/04-sampling-sfz.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/04-sampling-sfz.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/04-sampling-sfz.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/04-sampling-sfz.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/04-sampling-sfz.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/04-sampling-sfz.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -92,7 +104,7 @@ DJ Premier, Pete Rock и J Dilla использовали инструменты
 ощущение пэда происходит от исполнения и тайминга, а не от формата файла. SFZ в
 Yeban обрабатывает только отображение диапазона клавиш, корня, скорости и
 сэмпла; он не обрабатывает swing MPC. Для характера MPC решайте это в тайминге
-MIDI/drum machine (глава 9 описывает <code>micro_timing_ticks</code>); не ожидайте,
+MIDI/drum machine (глава 9 описывает <code>micro_timing_ticks</code>); не ожидайте,
 что изменение региона SFZ даст это.</p>
 <p>Поэтому при сборке сэмплированного инструмента сначала сделайте две вещи:
 выберите правильные корень и слои скорости, чтобы каждый пэд «ощущался как тот
@@ -105,10 +117,10 @@ MIDI/drum machine (глава 9 описывает <code>micro_timing_ticks</cod
 зацикленный сэмпл, чтобы выдавать его за «исполнение MPC».</p>
 <h2>Поддерживаемые файлы и резервные пути</h2>
 <p>Yeban направляет сэмплы по суффиксу: <code>.wav</code>/<code>.wave</code> идут через
-декодирование PCM/float WAV; другие распространённые форматы (FLAC, OGG и так
+декодирование PCM/float WAV, а другие распространённые форматы (AIFF, FLAC, OGG и так
 далее) — через общий декодер. Оба пути сохраняют каналы, а сэмплы с более чем
-двумя каналами явно отклоняются, а не молча складываются в моно.</p>
-<table><caption>Как чтение сэмплов завершается успехом и неудачей</caption><thead><tr><th>Ситуация</th><th>Поведение Yeban</th></tr></thead><tbody><tr><td>Моно/стерео WAV, FLAC, OGG и т. д.</td><td>Декодируются нормально; стерео сохраняет левый и правый каналы</td></tr><tr><td>Частота дискретизации отличается от проекта</td><td>Без ресемплирования; пересчёт по скорости воспроизведения, исходная частота сохраняется в отчёте</td></tr><tr><td>Сэмпл отсутствует или не читается</td><td>Откат к синусу 440 Гц в памяти и путь в списке missing; не молчаливый успех</td></tr><tr><td>Больше двух каналов</td><td>Сэмпл явно отклоняется</td></tr><tr><td><code>sample=*silence</code></td><td>Встроенный тихий псевдосэмпл: регион существует и срабатывает, но не даёт звука</td></tr><tr><td><code>#include</code> отсутствует или не совпадает</td><td>Загрузка продолжается; каждая проблема попадает в include_issues</td></tr></tbody></table>
+двумя каналами явно отклоняются, а не молча складываются в моно. Для крупных длинных сэмплов сэмплер SFZ поддерживает <strong>потоковое воспроизведение DFD (Direct-From-Disk)</strong> (для WAV, AIFF и FLAC): в оперативной памяти остаётся только начальный буфер предзагрузки, а фоновый поток подгружает остальные кадры с диска по требованию, что заметно снижает расход памяти для больших библиотек.</p>
+<table><caption>Как чтение сэмплов завершается успехом и неудачей</caption><thead><tr><th>Ситуация</th><th>Поведение Yeban</th></tr></thead><tbody><tr><td>Моно/стерео WAV, AIFF, FLAC, OGG и т. д.</td><td>Декодируются нормально (крупные WAV/AIFF/FLAC поддерживают потоковое чтение DFD с диска); стерео сохраняет левый и правый каналы</td></tr><tr><td>Частота дискретизации отличается от проекта</td><td>Без ресемплирования; пересчёт по скорости воспроизведения, исходная частота сохраняется в отчёте</td></tr><tr><td>Сэмпл отсутствует или не читается</td><td>Откат к синусу 440 Гц в памяти и путь в списке missing; не молчаливый успех</td></tr><tr><td>Больше двух каналов</td><td>Сэмпл явно отклоняется</td></tr><tr><td><code>sample=*silence</code></td><td>Встроенный тихий псевдосэмпл: регион существует и срабатывает, но не даёт звука</td></tr><tr><td><code>#include</code> отсутствует или не совпадает</td><td>Загрузка продолжается; каждая проблема попадает в include_issues</td></tr></tbody></table>
 <p>Резервный синус — диагностический сигнал, а не замена тембра. Чистый синус
 440 Гц означает, что сэмпл не прочитан; проверьте список missing и исправьте
 путь или файл, а не хватайтесь за EQ.</p>
@@ -140,6 +152,8 @@ MIDI/drum machine (глава 9 описывает <code>micro_timing_ticks</cod
 <ol><li><strong>Совсем нет звука</strong>: сначала подтвердите, что дорожка действительно привязана к SFZ (а не просто нажат верхний «Загрузить SFZ»), затем проверьте покрытие регионов, затем отсутствие сэмплов.</li><li><strong>Звучат только некоторые клавиши</strong>: проверьте <code>lokey</code>/<code>hikey</code>. Слоистые библиотеки обычно не пишут регион на каждый полутон.</li><li><strong>Всё на октаву ниже/выше</strong>: проверьте <code>pitch_keycenter</code> и нотацию библиотеки. Сначала подстройте на слух переопределение октавы этой дорожки (шесть шагов:
 Авто／<span class="math-inline">-2</span>／<span class="math-inline">-1</span>／<span class="math-inline">0</span>／<span class="math-inline">+1</span>／<span class="math-inline">+2</span>); оно отменяемо и никогда не перезаписывает библиотеку,
 а предупреждение квитанции — лишь ориентир.</li><li><strong>Скорость ощущается неправильно</strong>: проверьте <code>amp_veltrack</code> и <code>amp_velcurve_N</code>; не каждая библиотека отображает 0–127 линейно.</li><li><strong>Тишина после смены компьютера</strong>: проверьте, не переместился ли корень библиотеки и хранит ли проект относительный путь или абсолютный путь вне библиотеки.</li><li><strong>Библиотека установлена, но список пуст</strong>: нажмите «Проверить библиотеку сэмплов» и проверьте, что корень доступен для записи и пакет полон; не читайте пустой список как «нет инструментов».</li></ol>
+<h2>Практическое упражнение</h2>
+<aside class="note"><ol><li>Подготовьте локальный набор SFZ (или однослойный WAV-сэмпл), загрузите его на дорожку через точку входа сэмплера из этой главы и сыграйте в пиано-ролле гамму от нижнего регистра к верхнему, проверяя точность корневой ноты и границ клавиатурных зон.</li><li>На одной и той же высоте нарисуйте три ноты с разной силой нажатия — низкой (около 40), средней (около 85) и высокой (около 120) — и прослушайте их в цикле, оценивая естественность переключения слоёв velocity и отклика по громкости.</li></ol></aside>
 <h2>Связь с темами справки</h2>
 <table><caption>Связь тем справки для главы 4</caption><thead><tr><th>Раздел</th><th>Якорь встроенной справки</th></tr></thead><tbody><tr><td>Что такое SFZ и чем он не является</td><td><code>sfz-what-it-is</code></td></tr><tr><td>Три точки входа, три назначения</td><td><code>sfz-entry-points</code></td></tr><tr><td>Диапазоны клавиш, корневые клавиши и слои скорости</td><td><code>sfz-zones-velocity</code></td></tr><tr><td>Поддерживаемые файлы и резервные пути</td><td><code>sfz-file-fallback</code></td></tr><tr><td>Сравнение для принятия решения: one-shot, зацикленные мультисэмплы и несколько микрофонов</td><td><code>sfz-sample-path-comparison</code></td></tr><tr><td>Управление библиотекой сэмплов</td><td><code>sfz-library-management</code></td></tr><tr><td>Диагностика</td><td><code>sfz-troubleshooting</code></td></tr></tbody></table>
 <h2>Дополнительное чтение</h2>

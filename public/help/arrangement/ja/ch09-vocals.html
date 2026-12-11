@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>ボーカル編曲：リードを前面に保ち、コーラスで背後を支える — Yeban アレンジメントガイド — 夜半 Yeban</title>
+<meta name="description" content="ボーカル編曲：リードを前面に保ち、コーラスで背後を支える — Yeban アレンジメントガイド — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/arrangement/ja/ch09-vocals.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/arrangement/zh/ch09-vocals.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/arrangement/en/ch09-vocals.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/arrangement/es/ch09-vocals.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/arrangement/pt-BR/ch09-vocals.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/arrangement/ru/ch09-vocals.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/arrangement/ko/ch09-vocals.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/arrangement/de/ch09-vocals.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/arrangement/ja/ch09-vocals.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/arrangement/fr/ch09-vocals.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/arrangement/en/ch09-vocals.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -52,6 +64,8 @@
 <p>ボーカルは MIDI ではなくオーディオであり、Yeban での編曲手順も器楽とは異なる。</p>
 <ol><li><strong>オーディオトラックを作る</strong>：トラック <span class="math-inline">→</span> + 新規オーディオトラック で lead、double、harmony、stack を作成する。全層を 1 本のオーディオトラックに詰め込まない。</li><li><strong>録音または読み込み</strong>：ファイル <span class="math-inline">→</span> WAV へリアルタイム録音… でリードを録るか、ファイル <span class="math-inline">→</span> オーディオファイルを読み込み… で既存テイクを取り込む。取り込んだ素材はアセットプールを経てオーディオトラックへ配置される。</li><li><strong>クリップをトリムする</strong>：オーディオクリップを選んで端をドラッグして長さを調整し、ドラッグで移動する。すべてをぎりぎりまで詰めず、リードのフレーズ末尾に余白を残す。</li><li><strong>複製と整列</strong>：ダブル／ハモリが別テイクならクリップを配置してリードに揃える。リードのコピーをダブルとして誤魔化さない。子音は数ミリ秒ずれていてよい。</li><li><strong>クリップミュートで編曲する</strong>：不要な層は削除せずクリップミュートで切り、最終コーラスのスタックを素早く開けるようにしておく。</li><li><strong>フェーダーとパンで配置する</strong>：リードは中央、ダブル／ハモリはやや左右、スタックは広く振る。ミキサー（X / F8）で一気に上げず 1 層ずつ確認する。</li><li><strong>ステムを書き出す</strong>：ファイル <span class="math-inline">→</span> ステムを書き出し… で各ボーカル層を個別に書き出しミキシング／マスタリングへ渡す。レシートに書き出し本数とスキップ本数が記録される。</li></ol>
 <figure class="manual-fig"><img src="figures/arrangement-vocal-stack.png" alt="1 画面に並ぶリード・ダブル・ハモリ・スタックの 4 本のオーディオトラックとクリップ進入位置・パン配置" loading="lazy"><figcaption>1 画面に並ぶリード・ダブル・ハモリ・スタックの 4 本のオーディオトラックとクリップ進入位置・パン配置</figcaption></figure>
+<p><strong>歌声合成（SVS）の境界</strong> 
+現行ビルドでは、MCP（<code>synthesize_singing</code> / <code>svs_job</code>）および CLI 入口から外部の Lingren SVS サービスへ接続してドライなボーカルステムを生成できる一方、デスクトップ GUI 専用の SVS パネルはまだ公開されていない。GUI 上でのボーカル編曲は引き続き WAV/FLAC オーディオトラックの録音または読み込みに基づく。</p>
 <h2>よくある失敗と修正法</h2>
 <table><thead><tr><th>よくある失敗</th><th>修正法</th></tr></thead><tbody><tr><td>よくある失敗</td><td>修正法</td></tr><tr><td>ヴァースからコーラスまでずっとスタック</td><td>ヴァースはリードのみとし、ダブル／ハモリはコーラスから、スタックは最終回のみに入れる。</td></tr><tr><td>リードを複製してダブルに見せかける</td><td>複製は広がり演出にとどまる。本物のダブルには 2 本の別テイクが必要。</td></tr><tr><td>ハモリがリードと同じ音域にある</td><td>3 度／6 度下へ置き、高オクターブは最終フレーズだけにとどめる。</td></tr><tr><td>ハモリが語ごとに跳躍する</td><td>旋律線を滑らかに保ち、ロングトーンの上でだけ動かす。</td></tr><tr><td>アドリブがリードを覆う</td><td>リードの余白に半拍〜2 拍だけ置き、絶えず掛け合わない。</td></tr><tr><td>スタック 5 層すべてがリードと同じ歌詞</td><td>主旋律・下 3 度・上 3 度・母音／息に役割分担する。5 層同じ言葉にしない。</td></tr><tr><td>全ボーカルが中央に密集</td><td>リードを中央に置き、ダブル／ハモリ／スタックは左右へ広げる。</td></tr></tbody></table>
 <h2>演習</h2>

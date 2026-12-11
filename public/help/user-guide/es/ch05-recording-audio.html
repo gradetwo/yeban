@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Grabar y editar audio — Guía del usuario de Yeban — 夜半 Yeban</title>
+<meta name="description" content="Grabar y editar audio — Guía del usuario de Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/es/ch05-recording-audio.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch05-recording-audio.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch05-recording-audio.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch05-recording-audio.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch05-recording-audio.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch05-recording-audio.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -67,7 +79,7 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 (×). <code>IN</code> marca la posición actual del cursor como punto de entrada
 (punch-in), <code>OUT</code> como punto de salida (punch-out); Borrar quita ambas marcas
 a la vez (solo aparece cuando hay alguna marca). Las marcas forman parte de la
-configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: es estado de la interfaz, se pierde al cerrar el proyecto y no se guarda con él; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo ch:tracks-clips, sección «Bucle de clip».</p>
+configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: es estado de la interfaz, se pierde al cerrar el proyecto y no se guarda con él; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo 3, sección «Bucle de clip».</p>
 <p>Reglas del intervalo: solo hay intervalo de punch cuando IN y OUT están marcados y OUT
 es posterior a IN. Solo IN no define un intervalo de sustitución: al depositar no se
 recorta el intervalo ni se sustituyen clips antiguos, y la grabación no se detiene
@@ -140,7 +152,7 @@ fundido cambia solo la ganancia de reproducción y nunca los bytes originales de
 todos los clips de audio de un stem se omitieron, el recibo debería dar el recuento
 de clips omitidos y rebajar el mensaje en lugar de seguir diciendo solo «stems
 completos». Incluso cuando veas «completo», contrastar los recuentos del recibo
-(capítulo ch:export-sharing) es un buen hábito.</p>
+(capítulo 8) es un buen hábito.</p>
 <h2>El banco de recursos y la gestión de recursos de audio</h2>
 <p>Los bytes de la grabación y la importación van al banco de recursos del proyecto,
 direccionados por hash de contenido. El beneficio directo es un proyecto autónomo:

@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Инструменты физического моделирования — Инструменты и саунд-дизайн Yeban — 夜半 Yeban</title>
+<meta name="description" content="Инструменты физического моделирования — Инструменты и саунд-дизайн Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/ru/05-physical-modeling.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/05-physical-modeling.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/05-physical-modeling.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/05-physical-modeling.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/05-physical-modeling.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/05-physical-modeling.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/05-physical-modeling.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/05-physical-modeling.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/05-physical-modeling.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -83,12 +95,10 @@
 усиления мембраны — 64, у остальных трёх — 32; это ограничение компенсации для
 длинных затуханий, а не «только 32 партиала».</p>
 <h2>Текущее состояние: только DSP-ядро</h2>
-<p>Проверено перед написанием: в `yeban-dsp/src/modal.rs` есть
+<p>В текущем крейте <code>yeban-dsp</code> реализованы
 <code>ModalModel::String/Beam/Membrane/Plate</code>,
 <code>ModalParams</code>, <code>ModalVoice</code>, связь двух резонаторов и потолок
-64 партиалов на резонатор. Но `yeban-app`, `yeban-engine`, `yeban-model` и `yeban-mcp` не
-содержат ссылки на <code>yeban_dsp::modal</code> или <code>ModalModel</code>. Это
-значит:</p>
+64 партиалов на резонатор, но этот модальный синтезатор пока не подключён к слотам инструментов дорожки и элементам управления GUI/MCP (для сравнения, родственный резонатор <code>CombFilter</code> уже подключён в цепочках вставок реального времени и офлайн-рендера через <code>comb_freq_hz</code> / <code>comb_feedback</code> / <code>comb_mix</code>). Для самого модального инструмента это означает:</p>
 <ul><li>нет устройства или типа источника «инструмент физического моделирования», который можно поместить на дорожку;</li><li>нет поверхности параметров GUI; в интерфейсе нет ручек damping/stiffness/aspect;</li><li>нет заводских пресетов и идентичности инструмента для «сохранить как пресет»;</li><li>встроенные инструменты — только полисинтезатор, сэмплер SFZ и drum machine; VST3-плагины инструментов также можно загрузить через GUI; физического моделирования по-прежнему нет во встроенном списке.</li></ul>
 <p>Поэтому эта глава не может быть руководством по эксплуатации. У входа
 инструментов в рэке устройств нет категории «физическое моделирование»; если
@@ -109,6 +119,8 @@
 ещё нет, поэтому пользователям по-прежнему нужно издавать звук синтезатором или
 SFZ. Параметры и формулы здесь — проектный справочник для будущего подключения,
 а не управления, существующие сейчас.</p>
+<h2>Практическое упражнение</h2>
+<aside class="note"><ol><li>Возьмите две записи реальных акустических инструментов (например, щипок акустической гитары и удар по маримбе или металлофону) и сравните соотношение длительности начального транзиента (возбуждения) и послезвучия (резонатора), сопоставив наблюдения с четырьмя модальными моделями из этой главы.</li><li>Учитывая описанные выше границы текущей версии Yeban, соберите в проекте тембр-замену со схемой короткого возбуждения и чистого затухания на встроенном синтезаторе (например, на базе Glass Pluck или FM Bell) либо сэмплере SFZ и сравните его динамический отклик с физическим моделированием.</li></ol></aside>
 <h2>Связь с темами справки</h2>
 <table><caption>Связь тем справки для главы 5</caption><thead><tr><th>Раздел</th><th>Якорь встроенной справки</th></tr></thead><tbody><tr><td>Основная идея модального синтеза</td><td><code>modal-basics</code></td></tr><tr><td>Четыре модели</td><td><code>modal-four-models</code></td></tr><tr><td>Общие параметры</td><td><code>modal-shared-params</code></td></tr><tr><td>Возбуждение и голоса</td><td><code>modal-excitation-voices</code></td></tr><tr><td>Текущее состояние: только DSP-ядро</td><td><code>modal-current-status</code></td></tr><tr><td>Когда это будет важно</td><td><code>modal-use-cases</code></td></tr></tbody></table>
 <h2>Дополнительное чтение</h2>

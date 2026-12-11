@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>ピアノロール — Yeban ユーザーガイド — 夜半 Yeban</title>
+<meta name="description" content="ピアノロール — Yeban ユーザーガイド — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/ja/ch04-piano-roll.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch04-piano-roll.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch04-piano-roll.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch04-piano-roll.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch04-piano-roll.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch04-piano-roll.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch04-piano-roll.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch04-piano-roll.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch04-piano-roll.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -101,14 +113,14 @@ Alt+←/→ のティック刻みを使ってください）。</p>
 <p>「編集 <span class="math-inline">→</span> ドラムマシン生成 (Drums)...」でドラムダイアログが開きます。パネルの目標トラック表示が落ち先を示します：GUI と TUI は常に新しいドラムトラックを作成し、そこに既定のドラムキットを装着します（プロジェクト BPM は保持）；現在の MIDI／メロディトラックを再利用することはありません。MCP で明示的に <code>trackId</code> を指定した場合のみ既存トラックに落ちるため、ドラムクリップがオーディオトラックやマスターバスに押し込められることはありません。</p>
 <p>五つの入力と一つのスイッチ：スタイル（一つ選択）、複雑さ（0–100）、強度（0–100）、スイング（500–700‰）、小節数（1–16）、基本シード（既定はプロジェクトのシード）、そして最終小節のフィル。スタイルを選ぶとそのスタイルの固定スイング値がスイング欄に入ります。同じシードと同じパラメータなら二度目もバイト単位で同一のクリップが生成されます。</p>
 <p>生成は取り消し可能な編集としてコミットされます。目標トラックに既に音源（サンプラーまたはデバイスチェーン）があっても、あなたのキットは置き換えられません；同系統のエフェクトやオートメーションレーンも上書きされず、ユーザー設定が優先されます。</p>
-<p><strong>ドラム生成のトラブルシューティング</strong> 範囲外の値でもダイアログは閉じず、エラー行が該当欄を名指しします。取り消しセッションがなければ、エラー行には「没有撤销会话，无法生成」と中国語のまま表示されます（日本語訳はありません）。生成後に音が出ない場合は、第 ch:troubleshooting 章の無音チェックリストに従ってください：トラックがミュートになっていないか、音源が本当にロードされているか、サンプルライブラリが完全か、マスターバスが下限まで下げられていないか。別のノリでやり直すには、シードやパラメータを変えて再度生成すればよく、クリップを手で消す必要はありません。</p>
+<p><strong>ドラム生成のトラブルシューティング</strong> 範囲外の値でもダイアログは閉じず、エラー行が該当欄を名指しします。取り消しセッションがなければ、エラー行には「没有撤销会话，无法生成」と中国語のまま表示されます（日本語訳はありません）。生成後に音が出ない場合は、第 11 章の無音チェックリストに従ってください：トラックがミュートになっていないか、音源が本当にロードされているか、サンプルライブラリが完全か、マスターバスが下限まで下げられていないか。別のノリでやり直すには、シードやパラメータを変えて再度生成すればよく、クリップを手で消す必要はありません。</p>
 <h2>よく使う操作のまとめ</h2>
 <p>日常的に使う4つの操作をここにまとめます。詳細は各節にあります。</p>
-<ul><li><strong>ズームとスクロール。</strong> 通常のホイールは音高ウィンドウを動かし、Shift+ホイールは時間を横スクロールし、Shift+Alt+ホイールは横ズームです。横ズームボタン、Shift+Alt+ホイール、Cmd/Ctrl+=/– は同じズーム入口を使います（sec:ch04-zoom）。</li><li><strong>移調。</strong> ノートを選択し、Shift+↑/↓ で選択範囲を1オクターブ移動します。
- 選択とドラッグの詳細は sec:ch04-note-drag にあります。</li><li><strong>ベロシティの変更。</strong> 下部のベロシティレーンでノートの棒を上下に
- ドラッグします（sec:ch04-velocity）。</li><li><strong>クリップの複製。</strong> アレンジメントで完成した MIDI クリップを選び、Cmd/Ctrl+D を
+<ul><li><strong>ズームとスクロール。</strong> 通常のホイールは音高ウィンドウを動かし、Shift+ホイールは時間を横スクロールし、Shift+Alt+ホイールは横ズームです。横ズームボタン、Shift+Alt+ホイール、Cmd/Ctrl+=/– は同じズーム入口を使います（4.1.3）。</li><li><strong>移調。</strong> ノートを選択し、Shift+↑/↓ で選択範囲を1オクターブ移動します。
+ 選択とドラッグの詳細は 4.2.2 にあります。</li><li><strong>ベロシティの変更。</strong> 下部のベロシティレーンでノートの棒を上下に
+ ドラッグします（4.3.1）。</li><li><strong>クリップの複製。</strong> アレンジメントで完成した MIDI クリップを選び、Cmd/Ctrl+D を
  押します。複製は元の直後に置かれ、独自のノートリストを持つため、片方を編集しても
- 他方は変わりません。ロールへ戻る方法は sec:ch04-open にあります。</li></ul>
+ 他方は変わりません。ロールへ戻る方法は 4.1.1 にあります。</li></ul>
 <h2>ステップ編集と和弦サポート</h2>
 <p>ここでの「ステップ編集」とは、固定のステップずつノートを書くことです。描画ツールで各対象セルにノートを置き、クオンタイズでタイミングを整えます。ワンクリックのメロディ生成ではありません。</p>
 <p>和弦については、同じ時刻に複数の音程を重ねて描き、耳で確認する方法が利用できます。自動的な和弦進行の生成はこの章の範囲外であり、利用可能とは説明しません。</p>

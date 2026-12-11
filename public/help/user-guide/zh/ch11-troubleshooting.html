@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>故障排查 — 夜半用户手册 — 夜半 Yeban</title>
+<meta name="description" content="故障排查 — 夜半用户手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/zh/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch11-troubleshooting.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch11-troubleshooting.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -75,7 +87,7 @@ X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz�
 这层运行时开关，不要改绑定地址。</p>
 <h2>工程打不开</h2>
 <ol><li><strong>先分清「备份」是什么</strong>：Yeban 不自动生成 <code>.bak</code>。唯一的自动救援副本是工程同目录下的 <code>&lt;name&gt;.yeban.autosave</code> 草稿（同一个主名、把最后一个扩展名换成 <code>yeban.autosave</code>；只有一份，默认每 60 秒覆盖一次，不是多版本历史）；旧版还可能留下只读的 <code>&lt;name&gt;.yeban.recover</code> 旁挂。真正的备份要你自己做：把 <code>.yeban</code> 复制到别的目录或磁盘，或用「另存为」写一份副本，或依赖系统快照。恢复时用「文件 <span class="math-inline">→</span> 打开 / 恢复工程...」选中那份副本；打开它只是切换会话，不会自动合并当前工程，要保留两者就另存为新名字。</li><li><strong>崩溃或强退后怎么恢复</strong>：崩溃或强退后，启动时从恢复面板打开 <code>&lt;name&gt;.yeban.autosave</code> 草稿，或用「文件 <span class="math-inline">→</span> 打开 / 恢复工程...」选中它。草稿只有最新一份，默认每 60 秒覆盖一次；最近一个间隔内的改动可能丢失。旧版留下的 <code>&lt;name&gt;.yeban.recover</code> 是只读附属文件，启动扫描会把它一并列进恢复面板；写入器已退役。</li><li><strong>读懂「打不开」的提示</strong>：打开失败时应用不改动当前工程，显示「打开 <code>&lt;path&gt;</code> 失败（当前工程一位没动）: <code>&lt;原因&gt;</code>」。原因会区分：文件读不出；文件超过 <code>.yeban</code> 上限；缺资产（给出首个哈希、缺失数量和引用位置）；预制引用校验失败；ZIP 容器被拒绝（截断、CRC、不支持的压缩法、ZIP64、炸弹、路径穿越、缺条目、非法 <code>project.json</code>）；根本不是 <code>.yeban</code> 容器；工程由更新版本写入（显示所需与当前支持版本，要求升级，不强行改写）。版本过新的提示跟随界面语言，其余原因多为中文原文，容器层拒绝的细节是英文原文；把整行照抄记下来，再导出诊断包。读失败先查路径和权限，缺资产先补回资产池，预制失败先补回预制库，容器拒绝或不是容器时不要覆盖原文件、先试备份并导出诊断包，版本过新先升级。</li><li><strong>用正确入口</strong>：「文件 <span class="math-inline">→</span> 打开 / 恢复工程...」或命令行 <code>yeban-app --open &lt;路径&gt;</code>；启动工程选择器左栏导航里的「<strong>最近打开</strong>」（分类，不是标签页）也能回到上次的工作。</li><li><strong>资产是否同行</strong>：工程按内容哈希引用资产池里的素材；只拷了 <code>.yeban</code> 而丢了引用素材时，工程打不开：界面会报出首个缺失资产（首个哈希、数量、引用位置），打开直接失败（MissingAsset）——须先补回资产池再打开。</li><li><strong>导出诊断包</strong>：「诊断 <span class="math-inline">→</span> 导出工程诊断报告包」产出的是排障用的诊断包（不是作品音频）。找人帮忙时附上它，比只描述现象有用得多；包内清单与占位标记见下文「诊断包内容」小节。</li><li><strong>如实记录错误</strong>：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。 错误码按「码 → 含义 / 触发条件 / 处理建议」查表，见架构文档第 7.2.1 节的逐码含义表（<code>YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md</code>，以 <code>ErrorCode::ALL</code> 为准）。</li></ol>
-<p>关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第 ch:projects 章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板只处理崩溃与断电留下的草稿。</p>
+<p>关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第 2 章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板只处理崩溃与断电留下的草稿。</p>
 <h3>诊断包内容</h3>
 <p>诊断包写进系统临时目录，文件名形如
 <code>yeban-diagnostics-&lt;Unix 秒&gt;-&lt;SHA-256 前 7 位&gt;.zip</code>

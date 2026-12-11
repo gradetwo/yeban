@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>ダイナミクス処理 — Yeban ミキシング＆マスタリング — 夜半 Yeban</title>
+<meta name="description" content="ダイナミクス処理 — Yeban ミキシング＆マスタリング — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/ja/04-dynamics.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/04-dynamics.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/04-dynamics.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/04-dynamics.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/04-dynamics.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/04-dynamics.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/04-dynamics.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/04-dynamics.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/04-dynamics.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/04-dynamics.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/04-dynamics.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -40,7 +52,7 @@
 <p>キーはデバイスラックで選ぶ。「サイドチェーンキー：なし（クリックで切替）」の行をクリックするたびに、選べるトラックが順に切り替わる。同じ接続は MCP <code>connectRouting</code> のエッジ種別 <code>Sidechain</code> でも作れる。キーはトラックでなければならない。バスとマスターバスはキー源になれず、マスターバス自体もサイドチェーンの送り先にはできない。バージョン 1 では送り先あたりキーは一つまで。キーはソーストラックのレンダリング済み出力から、インサートチェーンの後（トラックではフェーダー後）で取り出される。送り先のコンプレッサーがオフのとき、キーは無視される。</p>
 <h2>リミッター、ゲート、エキスパンダーの状態</h2>
 <p>Yeban のエフェクト仕様には独立したリミッターグループがある。しきい値 <span class="math-inline">-30</span>〜<span class="math-inline">0</span> dB（初期値 <span class="math-inline">-1</span>）、シーリング <span class="math-inline">-6</span>〜<span class="math-inline">0</span> dB（初期値 <span class="math-inline">-0.3</span>）、リリース 10〜1000 ms（初期値 80）、ルックアヘッド 1〜192 フレームである。しかしワンクリックの内蔵エフェクトは EQ、リバーブ、コンプレッサーだけで、「Insert Limiter」の項目はない。UI の「Limiter: threshold -0.1 dBTP · status normal (no overs)」という行は固定テキストであり、実在するリミッターデバイスから読んだ状態ではない。</p>
-<p>ゲートとエキスパンダーには対応する内蔵エフェクトグループもラック項目もない。概念として説明できるが、このラック上の既存機能として操作することはできない。これらの処理が必要なら、現在の内蔵仕様の外にある経路を使うか、後のバージョンを待つ。マニュアルは「あるべきもの」を「今あるもの」として書かない。</p>
+<p>ゲートとエキスパンダーは現在、統合された内蔵インサートグループ <code>NoiseGate</code> として実装されており、リアルタイム再生とオフライン書き出しの双方に配線されている。ゲートモード（既定レシオ 20:1）とエキスパンダーモード（既定レシオ 2:1）に対応し、パラメータとして <code>gate.threshold_db</code>（<span class="math-inline">-80</span>〜<span class="math-inline">0</span> dB）、<code>gate.range_db</code>（<span class="math-inline">-96</span>〜<span class="math-inline">0</span> dB）、<code>gate.ratio</code>（<span class="math-inline">1</span>〜<span class="math-inline">100</span>）、<code>gate.attack_s</code>、<code>gate.hold_s</code>、<code>gate.release_s</code>、<code>gate.hysteresis_db</code>、およびサイドチェーンフィルター <code>gate.hpf_hz</code> / <code>gate.lpf_hz</code> を備える。ワンクリックのラック挿入は引き続き EQ、リバーブ、コンプレッサーのみのため、ノイズゲートのパラメータはプロジェクトデータまたは MCP 経由で書き込む。</p>
 <h2>判断の比較：シリアル圧縮とパラレル圧縮</h2>
 <p>圧縮は「どれだけ」だけの問題ではありません。同じ設定でも、シリアル圧縮とパラレル圧縮は異なる仕事をします。シリアルは信号全体のダイナミクスを変え、パラレルは元の信号を保ったまま密度の層を加えます。ピークの制御が必要か、トランジェントの保持が必要かを決めてください。</p>
 <table><caption>シリアル圧縮とパラレル圧縮</caption><thead><tr><th><strong>手法</strong></th><th><strong>利点</strong></th><th><strong>コスト / 制限</strong></th><th><strong>業界の慣行と根拠</strong></th><th><strong>Yeban での入口</strong></th></tr></thead><tbody><tr><td>シリアルコンプレッサー 1 台</td><td>設定が少なく、動作が予測しやすい。全体のダイナミクスをまず安定させるのに適している。</td><td>トランジェントとディテールを平坦化しうる。強い設定ではポンピングが起きる。</td><td>ボーカルやリズムの基本的な制御によく使われる。シリアル圧縮を標準の主制御とする確立した慣行に基づく。</td><td>トラックに Compressor を 1 台挿入する。しきい値とレシオだけから始める。</td></tr><tr><td>複数のシリアルステージ</td><td>各ステージが少しずつ担い、合計はより滑らかになる。ピークとサステインを別々に扱える。</td><td>パラメータが相互に影響し、デバッグが難しい。長いチェーンはレイテンシと色付けを蓄積する。</td><td>バスやマスターによく使われる。1 つの強いステージの代わりに複数の穏やかなステージを用いる。バスのダイナミクスを段階的に制御する慣行に基づく。</td><td>1 つのトラックに複数の Compressor を挿入する。各ステージに 1 つの役割を与える。</td></tr><tr><td>パラレル圧縮</td><td>トランジェントとディテールを保ちながら密度を加える。ボーカルやドラムに有用。</td><td>ドライ/ウェットミックスには補助リターンが必要。位相、レベル、レイテンシを確認すること。</td><td>現代のポップやロックのボーカル/ドラム処理によく使われる。パラレル圧縮の確立した慣行に基づく。</td><td>ミックス用に補助リターンへ送る。パラレル圧縮専用のボタンも、トラック複製のコマンドもない。</td></tr></tbody></table>

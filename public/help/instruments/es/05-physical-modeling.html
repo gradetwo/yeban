@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Instrumentos de modelado físico — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban</title>
+<meta name="description" content="Instrumentos de modelado físico — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/es/05-physical-modeling.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/05-physical-modeling.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/05-physical-modeling.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/05-physical-modeling.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/05-physical-modeling.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/05-physical-modeling.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/05-physical-modeling.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/05-physical-modeling.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/05-physical-modeling.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/05-physical-modeling.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -83,12 +95,15 @@ bidimensionales enumeran en el orden determinista <span class="math-inline">(1,1
 techo de compensación de ganancia de la membrana es 64 y el de los otros tres es 32;
 es un límite de compensación para caídas largas, no “solo 32 parciales”.</p>
 <h2>Estado actual: solo el núcleo DSP</h2>
-<p>Comprobado antes de escribir: `yeban-dsp/src/modal.rs` tiene
+<p>El crate <code>yeban-dsp</code> actual implementa
 <code>ModalModel::String/Beam/Membrane/Plate</code>,
-<code>ModalParams</code>, <code>ModalVoice</code>, acoplamiento de dos resonadores y el
-techo de 64 parciales por resonador. Pero `yeban-app`, `yeban-engine`, `yeban-model` y
-`yeban-mcp` no contienen ninguna referencia a <code>yeban_dsp::modal</code> ni a
-<code>ModalModel</code>. Eso significa:</p>
+<code>ModalParams</code>, <code>ModalVoice</code>, el acoplamiento de dos resonadores y el
+techo de 64 parciales por resonador, pero este sintetizador modal todavía no está
+conectado a las ranuras de instrumento de pista ni a los controles GUI/MCP (en cambio,
+el resonador relacionado <code>CombFilter</code> sí está conectado en las cadenas de
+inserción en tiempo real y sin conexión mediante <code>comb_freq_hz</code> /
+<code>comb_feedback</code> / <code>comb_mix</code>). Para el instrumento modal en sí, eso
+significa:</p>
 <ul><li>no hay ningún dispositivo ni tipo de fuente de “instrumento de modelado
  físico” que pueda colocarse en una pista;</li><li>no hay superficie de parámetros en la GUI; la interfaz no tiene mandos de
  amortiguación/rigidez/aspecto;</li><li>no hay presets de fábrica ni identidad de instrumento para “guardar como
@@ -113,6 +128,8 @@ real grabado de una biblioteca de muestras. Yeban aún no tiene esta cadena de
 instrumentos, así que los usuarios deben seguir usando el sinte o SFZ para hacer
 sonido. Los parámetros y las fórmulas de aquí son referencia de diseño para una
 conexión posterior, no controles que existan ahora.</p>
+<h2>Ejercicio práctico</h2>
+<aside class="note"><ol><li>Escucha dos grabaciones acústicas reales (por ejemplo, una guitarra acústica pulsada y una marimba o glockenspiel) fijándote en la proporción entre el transitorio inicial (excitación) y la caída de la cola (resonador), y anota a qué parámetros de los cuatro modelos modales corresponden.</li><li>Teniendo presente que el instrumento modal aún no está conectado al rack de pista, construye en tu proyecto un sustituto de «excitación corta + cola limpia» usando el sintetizador integrado (Glass Pluck o FM Bell) o un banco SFZ y compara su respuesta dinámica con la del modelado físico.</li></ol></aside>
 <h2>Mapa de temas de ayuda</h2>
 <table><caption>Mapa de temas de ayuda del capítulo 5</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>La idea básica de la síntesis modal</td><td><code>modal-basics</code></td></tr><tr><td>Cuatro modelos</td><td><code>modal-four-models</code></td></tr><tr><td>Parámetros compartidos</td><td><code>modal-shared-params</code></td></tr><tr><td>Excitación y voces</td><td><code>modal-excitation-voices</code></td></tr><tr><td>Estado actual: solo el núcleo DSP</td><td><code>modal-current-status</code></td></tr><tr><td>Cuándo importará</td><td><code>modal-use-cases</code></td></tr></tbody></table>
 <h2>Lecturas recomendadas</h2>

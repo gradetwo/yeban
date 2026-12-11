@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>总线与母带入门 — 夜半混音与母带手册 — 夜半 Yeban</title>
+<meta name="description" content="总线与母带入门 — 夜半混音与母带手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/zh/09-bus-mastering.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/09-bus-mastering.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/09-bus-mastering.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/09-bus-mastering.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/09-bus-mastering.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/09-bus-mastering.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/09-bus-mastering.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/09-bus-mastering.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/09-bus-mastering.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/09-bus-mastering.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/09-bus-mastering.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -45,7 +57,7 @@
 <table><caption>主总线限制器、导出限制器与响度归一化的区别</caption><thead><tr><th></th><th>设备链 Limiter</th><th>导出对话框限制器</th><th>响度归一化</th></tr></thead><tbody><tr><td>位置</td><td>主总线插入链内</td><td>主总线推子/自动化之后、量化之前</td><td>渲染之后、量化之前</td></tr><tr><td>参数</td><td>阈值/天花板/释放/前瞻/真峰值</td><td>固定阈值 0.9、天花板 0.95、33 帧前瞻、真峰值检测关</td><td>目标 LUFS ＋ 真峰值上限（CLI/MCP）</td></tr><tr><td>默认</td><td>插入后才存在</td><td>关</td><td>不给目标就不做</td></tr><tr><td>可调</td><td>器件参数可改</td><td>只有开/关</td><td>目标与上限可给</td></tr><tr><td>写进工程</td><td>是（设备链）</td><td>否（每次导出的修饰量）</td><td>否（每次导出的修饰量）</td></tr></tbody></table>
 <p>设备链里的 Limiter 才是可调的那只限制器；它的参数契约与导出对话框的开关分开：</p>
 <table><caption>设备链限制器的参数契约</caption><thead><tr><th>参数</th><th>含义</th><th>值域</th><th>缺省</th></tr></thead><tbody><tr><td><code>limiter_threshold_db</code></td><td>开始限制的阈值电平</td><td>−30–0 dBFS</td><td>−1 dBFS</td></tr><tr><td><code>limiter_ceiling_db</code></td><td>输出天花板上限</td><td>−6–0 dBFS</td><td>−0.3 dBFS</td></tr><tr><td><code>limiter_release_ms</code></td><td>释放时间</td><td>10–1000 ms</td><td>80 ms</td></tr><tr><td><code>limiter_lookahead</code></td><td>前瞻长度</td><td>1–192 采样</td><td>48 采样</td></tr><tr><td><code>limiter_true_peak</code></td><td>0 = 采样峰值；1 = 真峰值检测</td><td>0/1</td><td>1</td></tr></tbody></table>
-<p>这五个字段属于主总线插入链里的 Limiter 器件。表 tab:limiters 中的导出
+<p>这五个字段属于主总线插入链里的 Limiter 器件。表 9.3 中的导出
 对话框限制器是每次导出的固定开关，没有对应控件；它的 33 帧前瞻、0.9 阈值与
 0.95 天花板不要当成这五个字段的值。</p>
 <p>导出对话框的固定限制器有 33 帧前瞻延迟，导出路径会补偿这 33 帧，所以输出长度与时间轴不变；它的天花板按线性 0.95 约等于 <span class="math-inline">-0.45</span> dBFS，阈值 0.9 约等于 <span class="math-inline">-0.92</span> dBFS。它不做真峰值过采样检测，不能拿来保证“真峰值不超过 <span class="math-inline">-1.0</span> dBTP”；要那个保证，得看导出实测行，或用 CLI/MCP 的响度归一化/真峰值上限。</p>

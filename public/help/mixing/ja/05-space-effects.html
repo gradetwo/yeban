@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>空間エフェクト — Yeban ミキシング＆マスタリング — 夜半 Yeban</title>
+<meta name="description" content="空間エフェクト — Yeban ミキシング＆マスタリング — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/ja/05-space-effects.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/05-space-effects.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/05-space-effects.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/05-space-effects.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/05-space-effects.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/05-space-effects.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/05-space-effects.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/05-space-effects.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/05-space-effects.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -49,8 +61,8 @@
 <ol><li>まずインサートかセンドかを決める。一つのトラックに固有の空間なら、そのトラックを選び「install reverb」をクリックする。ドラムキットやボーカルグループで空間を共有するなら、「+ Aux Return」をクリックし、リターンにリバーブをインストールし、元のトラックで「create send」をクリックする。</li><li>インサート方式では、まず <code>reverb_wet</code> を設定して音源と残響のバランスを取る。センド方式では、まずセンドゲインを設定し、その後リターンのリバーブウェットを設定する。「ウェット／ドライ」は別の場所にあり、一方の数値をもう一方に当てはめない。</li><li><code>reverb_predelay</code> を設定する。短いプリディレイは残響を近く保ち、長いプリディレイは音源を先に語らせる。ウェット経路だけを遅らせ、トラック全体を動かすことはない。</li><li>秒単位の時間が欲しいときは <code>reverb_decay_s</code> を優先する。<code>reverb_size</code> は素早い試聴にだけ使う。両者を加算可能として扱わない。</li><li>最後に <code>reverb_damp</code> で仕上げる。残響が明るく硬ければダンピングを上げ、鈍く短ければ下げる。明るさを足すためにウェットを使わない。</li></ol>
 <figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="デバイスラックでトラックが選択され、デバイスカードにリバーブと認識済みパラメータの表示がある。下のセンドストリップにリバーブのつまみはない。" loading="lazy"><figcaption>デバイスラックでトラックが選択され、デバイスカードにリバーブと認識済みパラメータの表示がある。下のセンドストリップにリバーブのつまみはない。</figcaption></figure>
 <figure class="manual-fig"><img src="figures/send-aux-reverb.png" alt="元トラックのセンドストリップに「Send → Aux」行とゲインスライダーがあり、AUXリターントラックにはリバーブがインストールされている。" loading="lazy"><figcaption>元トラックのセンドストリップに「Send → Aux」行とゲインスライダーがあり、AUXリターントラックにはリバーブがインストールされている。</figcaption></figure>
-<aside class="note"><p><strong>付加価値：空間はドライな音に画面にはない情報を与える。</strong>第一章で紹介したシオンの三つ目の考えである。リバーブ、ディレイ、サチュレーション、空間は装飾ではない——ドライな音に、画面にはない距離、感情、物語の情報を加える。同じドライなボーカルでも、空間が違えば聴き手の知覚する場面が変わる。短いルーム、プリディレイ 0.012 s、ウェット 0.25 は、耳元に近いリハーサル室のように聴こえ、長いホール、ディケイ 2 s、ウェット 0.4 は、同じ歌詞をステージの奥へ押しやり、感情もそれに伴って大きくなる。再現可能な比較は、同じドライ音を空間設定だけ変えて二度書き出し、場面と感情を一行ずつ比べることである。過剰な代償は明瞭さである——尾が長くなれば、まず子音が覆われ、歌詞がぼやける。判据はやはり第一章のあの一文である。一行一行が努力なしに明瞭であること。<br>
-<strong>Yeban での実践</strong>：ボーカルを AUX リターンの Freeverb へ送り、リターンのリバーブを一つずつバイパスしてドライとウェットを切り替えながら比べる。まず空間を定め、次に第一章の三つの譲り方で伴奏をボーカルへ譲る。</p></aside>
+<aside class="note"><p><strong>付加価値：空間はドライな音に画面にはない情報を与える。</strong>第 1 章で紹介したシオンの三つ目の考えである。リバーブ、ディレイ、サチュレーション、空間は装飾ではない——ドライな音に、画面にはない距離、感情、物語の情報を加える。同じドライなボーカルでも、空間が違えば聴き手の知覚する場面が変わる。短いルーム、プリディレイ 0.012 s、ウェット 0.25 は、耳元に近いリハーサル室のように聴こえ、長いホール、ディケイ 2 s、ウェット 0.4 は、同じ歌詞をステージの奥へ押しやり、感情もそれに伴って大きくなる。再現可能な比較は、同じドライ音を空間設定だけ変えて二度書き出し、場面と感情を一行ずつ比べることである。過剰な代償は明瞭さである——尾が長くなれば、まず子音が覆われ、歌詞がぼやける。判据はやはり第 1 章のあの一文である。一行一行が努力なしに明瞭であること。<br>
+<strong>Yeban での実践</strong>：ボーカルを AUX リターンの Freeverb へ送り、リターンのリバーブを一つずつバイパスしてドライとウェットを切り替えながら比べる。まず空間を定め、次に第 1 章の三つの譲り方で伴奏をボーカルへ譲る。</p></aside>
 <h2>よくある誤り</h2>
 <ul><li><strong>STASH0 をパラメータ名として使う。</strong> エンジンは認識しない。正しい綴りは <code>reverb_wet</code> である。誤った名前はエラーにならず、「未認識パラメータ」に入り、音は変わらない。</li><li><strong>STASH0 と STASH1 の両方を引く。</strong> 加算されない。<code>decay_s &gt; 0</code> のとき <code>size</code> は関与しない。秒には <code>decay_s</code>、素早い試聴には <code>size</code> を使う。</li><li><strong>プリディレイをトラック全体のオフセットと見なす。</strong> ウェット経路だけを遅らせ、ドライ音は動かず、トラックが遅れて到着することもない。</li><li><strong>STASH0 をドライ／ウェット比と見なす。</strong> これはウェットレベルであり、ドライは自動的に 1−ウェットである。ウェットが増えるほどドライは減る。</li><li><strong>全トラックにリバーブを挿してから、空間が不揃いだと不満を言う。</strong> インサート方式はトラックごとの空間向けであり、共有空間には一つの AUXリターンとセンドを使う。</li><li><strong>コンボリューションリバーブを「IR ファイルを読み込む」ものと見なす。</strong> Yeban のコンボリューション IR はディケイ時間とシードから合成され、外部 IR の読み込み入口はない。</li><li><strong>STASH0 をバイパスと見なす。</strong> 段が構築されていないという意味である。デバイスがカード上に残っていても、チェーンには入っていない。</li></ul>
 <h2>リファレンストラックとミキシングエンジニアのヒント</h2>

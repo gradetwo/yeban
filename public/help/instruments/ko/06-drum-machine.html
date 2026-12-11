@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>드럼 머신 — Yeban 악기 및 사운드 디자인 — 夜半 Yeban</title>
+<meta name="description" content="드럼 머신 — Yeban 악기 및 사운드 디자인 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/ko/06-drum-machine.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/06-drum-machine.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/06-drum-machine.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/06-drum-machine.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/06-drum-machine.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/06-drum-machine.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/06-drum-machine.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/06-drum-machine.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/06-drum-machine.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/06-drum-machine.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/06-drum-machine.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -21,7 +33,7 @@
 <h1>드럼 머신</h1>
 <blockquote class="classquote"><p>鼓无当于五声，五声弗得不和。</p><cite>《礼记·学记》 / The Book of Rites, &quot;Xue Ji&quot; (On Learning)</cite><p class="gloss">번역: 북은 다섯 음 가운데 자리를 차지하지 않지만, 북이 없으면 다섯 음이 조화를 이루지 못한다. 참고: 드럼 머신은 멜로디를 담지 않지만, 그루브가 서 있는지를 결정한다.</p></blockquote>
 <p>Yeban의 &quot;드럼 머신&quot;은 <strong>생성 경로</strong>이지만, 생성된 pattern을 고치는 전용 16스텝 그리드 편집기(<code>편집 STASH0 드럼 머신 스텝 그리드 (Pattern)...</code>)도 함께 제공합니다. 스타일을 고르고 복잡도／강도／스윙／마디／시드를 정하면, 편집 가능한 MIDI 드럼 패턴을 생성하면서 키트와 이펙트 체인 함께 설치합니다. 음색 경로는 두 가지입니다 — 어쿠스틱 계열은 SFZ 샘플 키트를 바인딩하고, 일렉트로닉 계열은 내장 신스 드럼 머신을 설치합니다. 이 장에서는 먼저 드럼 음색과 스텝 시퀀싱을 설명한 뒤, Yeban이 실제로 할 수 있는 일과 할 수 없는 일을 다룹니다.</p>
-<ul><li><strong>T-FIX-2005552 정정</strong>: 공장 스타일은 <strong>26</strong>개(이전 14개가 아님)이며 <code>FACTORY_SOURCES</code>에 등록되어 있습니다. 종족 표에는 초기 14개만 있으며, 새 12개는 anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage, tech-house입니다.</li><li>배점 규칙: GUI/TUI 드럼 생성은 <strong>항상 새 드럼 트랙을 만듭니다</strong>(프로젝트 BPM 유지, 배치에 SetTempo 없음). &quot;선택된 MIDI 트랙에落점&quot;은 무효이며, MCP가 명시적으로 <code>trackId</code>를 줄 때만 기존 MIDI 트랙에 배치됩니다.</li><li>스타일 목록 아래에는 <strong>루프 역할 버튼</strong>(intro / main_a / main_b / sparse / busy / breakdown / drop / fill_phrase)이 있어 생성할 루프 구간을 정합니다.</li></ul>
+<ul><li><strong>공장 스타일</strong>: Yeban은 총 <strong>26</strong>개의 공장 스타일(어쿠스틱 7개 + 일렉트로닉 19개)을 기본 제공하며, 전체 목록은 표 6.1에 정리되어 있습니다.</li><li><strong>레인별 실시간 인서트와 PDC</strong>: 각 드럼 레인은 독립적인 실시간 이펙트 인서트 풀과 레인별 지연 보상(PDC, 최대 2048프레임)을 지원하므로, 특정 드럼 파트에 이펙트를 걸어도 키트 전체의 위상 정렬이 어긋나지 않습니다.</li><li>배점 규칙: GUI/TUI 드럼 생성은 <strong>항상 새 드럼 트랙을 만듭니다</strong>(프로젝트 BPM 유지, 배치에 SetTempo 없음). &quot;선택된 MIDI 트랙에落점&quot;은 무효이며, MCP가 명시적으로 <code>trackId</code>를 줄 때만 기존 MIDI 트랙에 배치됩니다.</li><li>스타일 목록 아래에는 <strong>루프 역할 버튼</strong>(intro / main_a / main_b / sparse / busy / breakdown / drop / fill_phrase)이 있어 생성할 루프 구간을 정합니다.</li></ul>
 <h2>두 가지 음색 경로</h2>
 <table><caption>두 드럼 키트 경로</caption><thead><tr><th>계열</th><th>음원</th><th>키</th><th>스타일</th></tr></thead><tbody><tr><td>어쿠스틱</td><td>Virtuosity Drums basic kit (SFZ, GM 매핑)</td><td>바인딩된 SFZ 프로그램의 키 맵에 따름</td><td>7: boombap / funk / jazz / pop / rnb / rock / anison</td></tr><tr><td>일렉트로닉</td><td>내장 신스 드럼 머신 <code>Yeban Drum Kit (Synth)</code></td><td>핵심 5키 + 선택 9키</td><td>19: drill / edm / hiphop / house / lofi / phonk / techno / trap <br>
 afro-house / melodic-techno / guofeng-pop / kpop / city-pop / pluggnb <br>
@@ -57,6 +69,8 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop</td></tr></tbody></tab
 <figure class="manual-fig"><img src="figures/drum-clip-piano-roll.png" alt="생성된 드럼 클립이 피아노 록에서 MIDI 노트 열로 나타나며, 키와 벨로시티별로 편집 가능." loading="lazy"><figcaption>생성된 드럼 클립이 피아노 록에서 MIDI 노트 열로 나타나며, 키와 벨로시티별로 편집 가능.</figcaption></figure>
 <h2>Yeban에 없는 것</h2>
 <ul><li><strong>전용 하드웨어 흉내는 없음.</strong> 드럼 생성은 &quot;템플릿 + 규칙 변환&quot;이지만, 생성된 pattern은 전용 16스텝 그리드에서 편집할 수 있습니다(아래 스텝 시퀀싱 절 참조).</li><li><strong>사용자 키트／스타일 저장 항목 없음.</strong> 26개 스타일은 공장 읽기 전용이며, 디바이스 카드는 드럼 파라미터를 보여 주지만 킥 튠이나 스네어 디케이를 돌릴 수는 없습니다.</li><li><strong>808/909 회로 모델링 없음.</strong> 14개 보이스는 합성 레시피이며, &quot;808/909&quot;는 트랜지스터 수준 아날로그 모델링이 아니라 파라미터 수준 레시피이고 부품 편차도 없습니다.</li><li><strong>보이스별 독립 출력, 보이스별 sends, 병렬 컴프레션 없음.</strong> 드럼 머신은 합산 출력(보이스별 팬 포함)이며, 별도 출력을 가진 랙이 아닙니다.</li><li><strong>두 번째 choke 그룹 없음.</strong> 클로즈 해트만 오픈 해트를 죽이며, 크래시, 톰 등은 choke가 없습니다.</li><li><strong>같은 트랙에 두 번째 신스 드럼 머신 없음.</strong> 한 트랙에 한 음원; 어쿠스틱과 일렉트로닉을 겹치려면 두 트랙을 쓰세요.</li></ul>
+<h2>실습</h2>
+<aside class="note"><ol><li>드럼 머신 생성 진입점을 열어 공장 스타일 프리셋 하나로 2마디 기본 드럼 패턴을 생성하고 루프 재생하면서, 16스텝 그리드 위에서 킥, 스네어, 하이햇이 어느 칸에 놓이는지 관찰하십시오.</li><li>킥과 스네어의 기본 골격은 유지한 채 하이햇 스텝 밀도나 스윙(swing) 폭만 미세하게 조정해 A/B 비교하고, 리듬이 “기계적인 직선 박”에서 “여유 있게 밀어 주는 그루브”로 넘어가는 청감 경계점을 기록하십시오.</li></ol></aside>
 <h2>도움말 주제 매핑</h2>
 <table><caption>6장 도움말 주제 매핑</caption><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>두 가지 음색 경로</td><td><code>drum-families</code></td></tr><tr><td>드럼 음색은 어떻게 합성되는가</td><td><code>drum-voice-synthesis</code></td></tr><tr><td>스텝 시퀀싱</td><td><code>drum-step-sequencing</code></td></tr><tr><td>드럼 프리셋과 생성 결과</td><td><code>drum-presets-generation</code></td></tr><tr><td>대화상자 사용하기</td><td><code>drum-dialog</code></td></tr><tr><td>Yeban에 없는 것</td><td><code>drum-current-limits</code></td></tr></tbody></table>
 <h2>더 읽을거리</h2>

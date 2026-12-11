@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>动态处理 — 夜半混音与母带手册 — 夜半 Yeban</title>
+<meta name="description" content="动态处理 — 夜半混音与母带手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/zh/04-dynamics.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/04-dynamics.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/04-dynamics.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/04-dynamics.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/04-dynamics.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/04-dynamics.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/04-dynamics.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/04-dynamics.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/04-dynamics.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/04-dynamics.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/04-dynamics.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -40,7 +52,7 @@
 <p>在设备机架里选键：“侧链键源： 无 (点击切换)”这一行每点一次就切换到下一条可选轨。同样的连接也可以用 MCP <code>connectRouting</code>、边类型 <code>Sidechain</code> 建立。键必须是轨：总线和主总线不能做键源，主总线本身也不能被侧链。版本 1 每个目标只允许一个键。键取自源轨渲染后的输出，在其插入链之后（对轨而言是推子后）；目标压缩器关闭时，键被忽略。</p>
 <h2>限制器、门限器、扩展器的现状</h2>
 <p>夜半的效果器契约里有独立的限制器组：阈值 <span class="math-inline">-30</span>–<span class="math-inline">0</span> dB（默认 <span class="math-inline">-1</span>）、天花板 <span class="math-inline">-6</span>–<span class="math-inline">0</span> dB（默认 <span class="math-inline">-0.3</span>）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。但一键插入的内置效果器只有 EQ、Reverb、Compressor 三件；限制器没有“装 Limiter”入口。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。</p>
-<p>门限器和扩展器目前没有对应的内置效果器组，也没有机架入口。它们可以在概念层讲，但不能在本机架上当现有功能操作。若需要这些处理，只能用现有压缩器/限制器契约之外的路径，或等后续版本接线；手册不把“应该会有”写成“现在就有”。</p>
+<p>门限器与扩展器已在当前版本内置为统一的 <code>NoiseGate</code> 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 <code>gate.threshold_db</code>（<span class="math-inline">-80</span> 至 <span class="math-inline">0</span> dB）、最大衰减范围 <code>gate.range_db</code>（<span class="math-inline">-96</span> 至 <span class="math-inline">0</span> dB）、比率 <code>gate.ratio</code>（<span class="math-inline">1</span> 至 <span class="math-inline">100</span>）、起音 <code>gate.attack_s</code>、保持 <code>gate.hold_s</code>、释放 <code>gate.release_s</code>、迟滞 <code>gate.hysteresis_db</code> 以及侧链高/低通 <code>gate.hpf_hz</code> / <code>gate.lpf_hz</code>。目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门需通过工程或 MCP 写入参数后生效。</p>
 <h2>决策对比：串行压缩与并行压缩</h2>
 <p>压缩不是只有“压多少”。同一组参数，串行与并行的目标不同：串行改的是整条信号的动态，并行保留原信号、只叠一层密度。先明确要控峰还是保瞬态。</p>
 <table><caption>串行与并行压缩</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>单台串行压缩</td><td>设置少、行为可预测；适合先把整体动态拉稳。</td><td>容易把瞬态和细节一起压平；重压时泵感明显。</td><td>常见于人声与节奏轨的基础控制；依据是串行压缩作为主控制器的通行做法。</td><td>当前轨装一台 Compressor，先只动阈值与比率。</td></tr><tr><td>多台串行压缩</td><td>每台只做一点，累积更平滑；峰值与持续段可以分开处理。</td><td>参数互相影响，排查困难；链过长会累积延迟与染色。</td><td>常见于总线与母带：多级轻压代替一级重压；依据是总线处理的渐进式动态控制。</td><td>同轨装多台 Compressor，逐台只承担一个目标。</td></tr><tr><td>并行压缩</td><td>保留瞬态与细节，同时给整体增加密度；适合人声、鼓组。</td><td>需要辅助返回做干湿混合；相位、电平与延迟要核对。</td><td>常见于现代流行与摇滚的人声/鼓处理；依据是并行压缩的通行实践。</td><td>走辅助返回做干湿混合；当前没有专用并行压缩按钮，也没有复制轨道的命令。</td></tr></tbody></table>

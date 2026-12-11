@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>录音与音频编辑 — 夜半用户手册 — 夜半 Yeban</title>
+<meta name="description" content="录音与音频编辑 — 夜半用户手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/zh/ch05-recording-audio.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch05-recording-audio.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch05-recording-audio.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch05-recording-audio.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch05-recording-audio.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch05-recording-audio.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -56,7 +68,7 @@ dB，所以接近满刻度时看起来变化很小。</p>
 <h3>打点录音（Punch-in / Punch-out）</h3>
 <p>走带条上有三个打点按钮：<code>IN</code>、<code>OUT</code> 和清除（×）。<code>IN</code> 把当前播放头
 记为 Punch-in，<code>OUT</code> 把当前播放头记为 Punch-out；清除同时去掉两个打点
-（只有设了打点时才出现）。打点是工程走带配置的一部分，随工程保存。循环区间（走带循环）与打点区间不同：它是界面状态，随工程关闭丢失，不随工程保存；片段循环与走带循环的区别见第 ch:tracks-clips 章「片段循环」一节。</p>
+（只有设了打点时才出现）。打点是工程走带配置的一部分，随工程保存。循环区间（走带循环）与打点区间不同：它是界面状态，随工程关闭丢失，不随工程保存；片段循环与走带循环的区别见第 3 章「片段循环」一节。</p>
 <p>区间规则：只有 IN 和 OUT 都设好、且 OUT 晚于 IN 时才构成一段合法的 punch 区间。
 只设 IN 不构成替换区间——落盘不做区间裁剪与旧片段替换，也不自动停录。设 OUT 之前必须先设 IN。双向约束：<strong>R1</strong>——设 OUT 时 OUT 必须晚于已有的 IN，否则操作被拒绝；<strong>R2</strong>——设 IN 时 IN 必须早于已有的 OUT，否则操作被拒绝。被拒绝的操作会在状态栏与错误提示中说明原因。</p>
 <p>录音进行中不能改打点：按下录音键之后再点 IN、OUT 或清除都会被拒绝。起录时
@@ -119,7 +131,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 <h3>不要被「完成」提示误导</h3>
 <p>导出分轨时，量的是实际渲染与跳过情况；如果某条分轨里的音频片段全被跳过，
 回执应如实给出片段跳过计数并将提示降级，而不是仍然只说「分轨完成」。看到
-「完成」时，仍建议对照回执里的计数核对（详见第 ch:export-sharing 章）。</p>
+「完成」时，仍建议对照回执里的计数核对（详见第 8 章）。</p>
 <h2>素材池与音频资产管理</h2>
 <p>录音与导入得到的音频字节都进工程资产池，按内容哈希寻址。它的直接好处是
 工程自带素材：拷走 <code>.yeban</code> 文件，用到的声音会随容器同行，换机器打开

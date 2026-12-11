@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Vista general del mezclador — Guía del usuario de Yeban — 夜半 Yeban</title>
+<meta name="description" content="Vista general del mezclador — Guía del usuario de Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/es/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch07-mixer-overview.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -23,7 +35,7 @@
 <p>Este capítulo sigue una señal desde una pista hasta el bus maestro: qué contiene una
 tira de canal, en qué orden surten efecto las inserciones, cómo se cablean los envíos
 y los buses, y dónde mirar la monitorización maestra y la sonoridad. Los parámetros
-individuales de cada efecto quedan fuera de alcance; el registro completo está en el capítulo ch:tracks-clips.</p>
+individuales de cada efecto quedan fuera de alcance; el registro completo está en el capítulo 3.</p>
 <h2>Tiras de canal y cadenas de inserción</h2>
 <h3>Abrir la consola del mezclador</h3>
 <p>Pulsa X, o pasa la consola inferior a su pestaña de mezcla (F8 también es una tecla directa). Cada pista tiene una tira de canal. De arriba abajo contiene: el nombre de la pista con su color (la tira seleccionada toma el borde de acento), la fila de ganancia de entrada (trim, solo con la consola maximizada), los slots de inserción, la vista previa de la curva de EQ (solo maximizada), los envíos auxiliares, silencio M / solo S / grabación R con la lectura de panorama (<code>PAN C</code> / <code>PAN L50</code>, arrastrar en horizontal o doble clic para centrar), el fader junto al medidor de nivel (88 píxeles de alto, arrastrar en vertical, doble clic para 0 dB), la placa centrada de lectura en dB y la fila del bus de salida (solo maximizada; muestra «→ nombre de bus» o «→ Master Bus»). La cadena de dispositivos completa se edita en el rack de dispositivos inferior (D). Todas las pistas acaban sumando en el bus maestro. El fader está junto al medidor, no debajo de él. El mezclador no es un sampler: la ruta del sampler SFZ (campo de texto más SET / CLR) y la anulación de octava (auto / <span class="math-inline">-2</span> / <span class="math-inline">-1</span> / 0 / <span class="math-inline">+1</span> / <span class="math-inline">+2</span>) no están en la tira de canal; viven en el rack de dispositivos y en el inspector. La pestaña de mezcla —y la pestaña apilada— del dock inferior muestran estas tiras y leen el mismo estado de proyecto.</p>
@@ -57,7 +69,7 @@ muestran como Touch y el siguiente clic las devuelve a Off.</p>
 <p>El solo sigue una regla: cuando una pista está en solo, toda pista que no esté en solo ni
 tenga <code>solo_safe</code> queda en silencio. <code>solo_safe</code> es un atributo de pista
 persistido en el archivo del proyecto; la cabecera de pista tiene un botón SS (véase el
-capítulo ch:tracks-clips), mientras que MCP no ofrece un setter. <code>SetTrackSolo</code> no lo transporta;
+capítulo 3), mientras que MCP no ofrece un setter. <code>SetTrackSolo</code> no lo transporta;
 para eso está <code>SetTrackSoloSafe</code>. Una pista con <code>solo_safe</code> sigue
 sonando mientras otras pistas están en solo (por ejemplo, un retorno de reverberación).</p>
 <p>La tira maestra también tiene botones M y S; un clic es un cambio de silencio / solo que se
@@ -75,7 +87,7 @@ espacial (sensación de espacio) y compresor dinámico (domar la dinámica, trae
 sonido hacia adelante). Los parámetros de dispositivo se pueden automatizar: expande
 un carril de automatización en el área de arreglo
 (Cmd/Ctrl+Shift+A) y los cambios de parámetro a lo largo del tiempo se registran
-con el proyecto y se aplican en la exportación (capítulo ch:automation-modulation).</p>
+con el proyecto y se aplican en la exportación (capítulo 6).</p>
 <p>Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un clic mueve un solo dispositivo y cuenta como un paso deshacible, así que un solo deshacer restaura el orden anterior. El movimiento apunta al dispositivo por su identidad, no por la fila que ocupa. Si el dispositivo ya está al principio o al final, el botón correspondiente se atenúa y el clic devuelve un rechazo (el dispositivo ya está en este extremo y no puede moverse más) sin cambiar la cadena. La cadena del bus maestro usa los mismos botones y se reordena igual.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Fuente/instrumento</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Fader</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Ganancia ent. (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Inserto 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Inserto 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Medidor</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Panorama</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bus maestro</span></div><figcaption>Orden real de señal: instrumento <span class="math-inline">→</span> fader (<code>volume_db</code>, antes de inserciones) <span class="math-inline">→</span> ganancia de entrada (trim, inicio de cadena) e inserciones (en orden) <span class="math-inline">→</span> medidor de nivel (tras inserciones, antes de pan) <span class="math-inline">→</span> pan <span class="math-inline">→</span> bus maestro</figcaption></figure>
 <p>El fader mostrado aquí es <code>volume_db</code> (volumen de pista), rango <span class="math-inline">-60</span> a <span class="math-inline">+6</span> dB; multiplica la señal antes de la cadena de inserciones, así que al moverlo cambia el nivel que ve el compresor. <code>output_gain_db</code> es otra cosa: la ganancia de salida de la tira de canal como última etapa, rango <span class="math-inline">-60</span> a <span class="math-inline">+24</span> dB, sin lectura ni control en la interfaz, y solo la automatización o MCP pueden escribirla. No leas ambos como un mismo fader.</p>
@@ -169,7 +181,7 @@ innecesariamente el flujo de señal.</p>
  sigue encendido, baje el fader y compruébelo de nuevo.</li></ol>
 <h2>Parámetros de dispositivo de un vistazo</h2>
 <p>La tabla siguiente solo recoge los parámetros que más se tocan al mezclar, no el
-registro completo de dispositivos; ese registro es la tabla de contrato de parámetros de efectos del capítulo ch:tracks-clips (tabla tab:ch03-effect-params). Los nombres son los canónicos que entienden el
+registro completo de dispositivos; ese registro es la tabla de contrato de parámetros de efectos del capítulo 3 (tabla 3.1). Los nombres son los canónicos que entienden el
 motor y los carriles de automatización (no distinguen mayúsculas de minúsculas);
 unidad, rango y valor predeterminado se copian de
 <code>crates/yeban-mcp/src/effect_params.rs</code>. El motor recorta al extremo los
@@ -200,7 +212,7 @@ abra otro proyecto y la misma biblioteca de usuario seguirá ahí. Esta versión
 <p>Este capítulo es solo una vista general: dónde encontrar los controles, a grandes
 rasgos cómo fluye una señal y cómo se cablean los envíos y los buses. Los parámetros,
 rangos y usos típicos de cada efecto pertenecen al manual separado de mezcla y
-efectos, que los documenta con los nombres reales de parámetro del código. El registro completo de parámetros de efectos está en el capítulo ch:tracks-clips. Ambos
+efectos, que los documenta con los nombres reales de parámetro del código. El registro completo de parámetros de efectos está en el capítulo 3. Ambos
 coinciden en el enfoque: este capítulo dice «dónde», ese volumen dice «cómo ajustar».</p>
 <h2>Mapa de temas de ayuda</h2>
 <table><caption>Secciones de este capítulo <span class="math-inline">→</span> temas de ayuda (anclas en la aplicación o temas externos)</caption><thead><tr><th>Sección</th><th>Tema de ayuda</th></tr></thead><tbody><tr><td>Abrir el mezclador / tira de canal</td><td><code>mixer-channel-strip</code></td></tr><tr><td>Orden de la cadena de inserción</td><td><code>mixer-insert-chain</code></td></tr><tr><td>Envíos y buses auxiliares</td><td><code>mixer-sends-buses</code></td></tr><tr><td>Sala de control</td><td><code>mixer-control-room</code></td></tr><tr><td>Reparto con el manual de mezcla</td><td><code>mixer-manual-division</code></td></tr></tbody></table>

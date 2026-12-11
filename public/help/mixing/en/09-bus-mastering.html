@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Introduction to Buses and Mastering — Yeban Mixing &amp; Mastering — 夜半 Yeban</title>
+<meta name="description" content="Introduction to Buses and Mastering — Yeban Mixing &amp; Mastering — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/en/09-bus-mastering.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/09-bus-mastering.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/09-bus-mastering.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/09-bus-mastering.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/09-bus-mastering.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/09-bus-mastering.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/09-bus-mastering.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/09-bus-mastering.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/09-bus-mastering.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/09-bus-mastering.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/09-bus-mastering.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -51,7 +63,7 @@
 contract is separate from the export-dialog switch:</p>
 <table><caption>Device-chain limiter parameter contract</caption><thead><tr><th>Parameter</th><th>Meaning</th><th>Range</th><th>Default</th></tr></thead><tbody><tr><td><code>limiter_threshold_db</code></td><td>Level where limiting begins</td><td>−30–0 dBFS</td><td>−1 dBFS</td></tr><tr><td><code>limiter_ceiling_db</code></td><td>Maximum output ceiling</td><td>−6–0 dBFS</td><td>−0.3 dBFS</td></tr><tr><td><code>limiter_release_ms</code></td><td>Release time</td><td>10–1000 ms</td><td>80 ms</td></tr><tr><td><code>limiter_lookahead</code></td><td>Lookahead length</td><td>1–192 samples</td><td>48 samples</td></tr><tr><td><code>limiter_true_peak</code></td><td>0 = sample peak; 1 = true-peak detection</td><td>0/1</td><td>1</td></tr></tbody></table>
 <p>These five fields belong to the Limiter device in the master insert chain. The
-export-dialog limiter in Table tab:limiters is a fixed per-export switch
+export-dialog limiter in Table 9.3 is a fixed per-export switch
 with no matching controls; do not read its 33-frame lookahead, 0.9 threshold or
 0.95 ceiling as values of these fields.</p>
 <p>The export-dialog limiter has a 33-frame lookahead; the export path compensates those 33 frames, so output length and timeline do not change. Its ceiling of linear 0.95 is about <span class="math-inline">-0.45</span> dBFS and its threshold of 0.9 is about <span class="math-inline">-0.92</span> dBFS. It does not do true-peak oversampling, so it cannot guarantee “true peak below <span class="math-inline">-1.0</span> dBTP”; for that guarantee, read the post-export measurement or use the CLI/MCP loudness normalization/true-peak ceiling.</p>

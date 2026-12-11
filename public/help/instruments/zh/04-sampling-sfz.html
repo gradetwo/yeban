@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>采样与 SFZ — 夜半音色与乐器手册 — 夜半 Yeban</title>
+<meta name="description" content="采样与 SFZ — 夜半音色与乐器手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/zh/04-sampling-sfz.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/04-sampling-sfz.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/04-sampling-sfz.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/04-sampling-sfz.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/04-sampling-sfz.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/04-sampling-sfz.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -55,6 +67,8 @@
 <figure class="manual-fig"><img src="figures/sfz-load-report.png" alt="装载回执展开，能看到 regions 数量、样本来源与 probe 的帧数/能量；若失败则能看到 missing 或 include 列表。" loading="lazy"><figcaption>装载回执展开，能看到 regions 数量、样本来源与 probe 的帧数/能量；若失败则能看到 missing 或 include 列表。</figcaption></figure>
 <h2>常见问题排查</h2>
 <ol><li><strong>完全没有声音</strong>：先看轨道是否真的绑了 SFZ（不是只点了顶部“装载 SFZ”），再看区域是否覆盖当前音区，最后看样本是否 missing。</li><li><strong>只有部分键有声</strong>：查 <code>lokey</code>/<code>hikey</code> 是否漏了音区；分层库通常不会为每个半音都写区域。</li><li><strong>整体低/高一个八度</strong>：查 <code>pitch_keycenter</code> 与音库记法；同时用该轨通道条的「八度覆盖」六档（自动／<span class="math-inline">-2</span>／<span class="math-inline">-1</span>／<span class="math-inline">0</span>／<span class="math-inline">+1</span>／<span class="math-inline">+2</span>）先对齐听感，它可撤销、不回写音库，回执提示可作参考。</li><li><strong>力度变化很怪</strong>：查 <code>amp_veltrack</code> 与 <code>amp_velcurve_N</code>；不是所有库都按 0–127 线性。</li><li><strong>换电脑后无声</strong>：查库根是否移动、工程里存的是相对路径还是库外绝对路径。</li><li><strong>装了采样库但列表空</strong>：先点“校验采样库”，看库根是否可写、包是否完整；不要把空列表当成“没有音源”。</li></ol>
+<h2>动手练习</h2>
+<aside class="note"><ol><li>准备一份本地 SFZ 音色包（或单层 WAV 采样），通过本章介绍的采样器入口加载到一条轨道，在钢琴卷帘里从低音区到高音区弹奏一组音阶，核对根音音高与音区边界是否正确映射。</li><li>在同一音高上分别画出低力度（如 40）、中力度（如 85）和高力度（如 120）三颗音符循环播放，听辨力度层切换与音量响应是否自然。</li></ol></aside>
 <h2>帮助主题映射</h2>
 <table><caption>第 4 章帮助主题映射</caption><thead><tr><th>小节</th><th>帮助锚点</th></tr></thead><tbody><tr><td>SFZ 是什么，不是什么</td><td><code>sfz-what-it-is</code></td></tr><tr><td>三个入口，别走错</td><td><code>sfz-entry-points</code></td></tr><tr><td>音区、根音与力度层</td><td><code>sfz-zones-velocity</code></td></tr><tr><td>支持的文件与失败回退</td><td><code>sfz-file-fallback</code></td></tr><tr><td>决策对比：one-shot、循环采样与多麦克风</td><td><code>sfz-sample-path-comparison</code></td></tr><tr><td>声库管理</td><td><code>sfz-library-management</code></td></tr><tr><td>常见问题排查</td><td><code>sfz-troubleshooting</code></td></tr></tbody></table>
 <h2>延伸阅读</h2>

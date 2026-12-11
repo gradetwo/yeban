@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Mixagem com Automação — Mixagem e Masterização no Yeban — 夜半 Yeban</title>
+<meta name="description" content="Mixagem com Automação — Mixagem e Masterização no Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/pt-BR/08-automation.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/08-automation.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/08-automation.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/08-automation.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/08-automation.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/08-automation.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/08-automation.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/08-automation.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/08-automation.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/08-automation.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/08-automation.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -145,7 +157,7 @@ Exemplo ao longo de oito compassos em 4/4 (30,720 ticks):</p>
 <table><caption>Exemplo de automação de volume; os valores são dB absolutos</caption><thead><tr><th>Tick</th><th>Compasso</th><th>Valor</th><th>Intenção</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-18</span> dB</td><td>intro começa bem baixa</td></tr><tr><td>7,680</td><td>3</td><td><span class="math-inline">-6</span> dB</td><td>verso entra</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">0</span> dB</td><td>refrão com o fader cheio</td></tr><tr><td>23,040</td><td>7</td><td><span class="math-inline">0</span> dB</td><td>segura</td></tr><tr><td>30,720</td><td>9 (fim)</td><td><span class="math-inline">-12</span> dB</td><td>outro recua</td></tr></tbody></table>
 <h3>Pan</h3>
 <p>Os valores de <code>TrackPan</code> são posições absolutas de <span class="math-inline">-1</span> a <span class="math-inline">+1</span>.
-Eles usam a lei de pan e a regra de “identidade no centro” do Capítulo 7:
+Eles usam a lei de pan e a regra de “identidade no centro” do Capítulo 7:
 em <span class="math-inline">0</span>, os dois canais são multiplicados por 1; assim que o valor sai do
 centro, ele cai na lei selecionada. A lei padrão de <span class="math-inline">-3</span> dB tem um degrau
 de 3,01 dB entre o centro e o menor valor diferente de zero. Automatizar
@@ -158,7 +170,7 @@ diferente de zero e nunca cruze <span class="math-inline">0</span>.</p>
 <table><caption>Exemplo de automação de pan; espalha no refrão, volta ao centro no outro</caption><thead><tr><th>Tick</th><th>Compasso</th><th>Valor</th><th>Intenção</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">0</span></td><td>intro centralizada</td></tr><tr><td>7,680</td><td>3</td><td><span class="math-inline">0</span></td><td>verso ainda centralizado</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">+0.6</span></td><td>refrão espalha para a direita</td></tr><tr><td>23,040</td><td>7</td><td><span class="math-inline">+0.6</span></td><td>segura</td></tr><tr><td>30,720</td><td>9 (fim)</td><td><span class="math-inline">0</span></td><td>volta ao centro</td></tr></tbody></table>
 <p>Se a fonte é mono, a automação de pan só muda a distribuição
 esquerda/direita; não cria informação estéreo nova. A largura continua
-pertencendo ao estágio M/S do channel strip (Capítulo 7).</p>
+pertencendo ao estágio M/S do channel strip (Capítulo 7).</p>
 <h3>Sends</h3>
 <p><code>SendGain</code> endereça uma aresta de roteamento, e não “o send número
 três”. A linha de send na interface não mostra o ID da aresta; o rótulo
@@ -216,7 +228,7 @@ cada mudança. Não empilhe tudo no volume:</p>
  faixa desligada não se aplica na exportação tampouco.</li></ol>
 <p>A monitoração ao vivo e a exportação offline não têm os mesmos pontos de
 aterrissagem. Mantenha-os separados:</p>
-<table><caption>Onde a automação aterrissa na monitoração e na exportação</caption><thead><tr><th>Alvo</th><th>Monitoração ao vivo</th><th>Exportação offline</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>se aplica</td><td>se aplica</td></tr><tr><td><code>TrackPan</code></td><td>se aplica</td><td>se aplica</td></tr><tr><td><code>SendGain</code></td><td>se aplica quando a aresta carrega áudio</td><td>arestas sidechain ou ausentes não se aplicam; arestas de bus ou de fonte não renderizável só na exportação</td></tr><tr><td><code>DeviceParam</code></td><td>somente <code>output_gain_db</code> na fonte do channel strip se aplica</td><td>parâmetros escalares da cadeia de inserts se aplicam; nomes desconhecidos não</td></tr><tr><td><code>Macro</code></td><td>não se aplica</td><td>se aplica quando as condições valem: a macro existe, tem pelo menos um mapeamento e cada alvo mapeado aterrissa</td></tr><tr><td><code>MidiCc</code></td><td>não se aplica</td><td>se aplica</td></tr></tbody></table>
+<table><caption>Onde a automação aterrissa na monitoração e na exportação</caption><thead><tr><th>Alvo</th><th>Monitoração ao vivo</th><th>Exportação offline</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>se aplica</td><td>se aplica</td></tr><tr><td><code>TrackPan</code></td><td>se aplica</td><td>se aplica</td></tr><tr><td><code>SendGain</code></td><td>se aplica quando a aresta carrega áudio</td><td>arestas sidechain ou ausentes não se aplicam; arestas de bus ou de fonte não renderizável só na exportação</td></tr><tr><td><code>DeviceParam</code></td><td>somente <code>output_gain_db</code> na fonte do channel strip se aplica</td><td>parâmetros escalares da cadeia de inserts se aplicam; nomes desconhecidos não</td></tr><tr><td><code>Macro</code></td><td>não se aplica</td><td>se aplica quando as condições valem: a macro existe, tem pelo menos um mapeamento e cada alvo mapeado aterrissa</td></tr><tr><td><code>MidiCc</code></td><td>aplica-se a plug-ins VST3 armados ao vivo e ao roteamento de controladores embutido</td><td>se aplica</td></tr></tbody></table>
 <p>Isso significa que “eu girei a prateleira de graves do EQ enquanto
 monitorava e gravei um ponto” não significa “eu ouvi a mudança do EQ”.
 A prateleira de graves do EQ é um <code>DeviceParam</code>; o caminho ao vivo

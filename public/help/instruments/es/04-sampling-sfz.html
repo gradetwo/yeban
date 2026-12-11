@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Muestreo y SFZ — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban</title>
+<meta name="description" content="Muestreo y SFZ — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/es/04-sampling-sfz.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/04-sampling-sfz.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/04-sampling-sfz.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/04-sampling-sfz.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/04-sampling-sfz.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/04-sampling-sfz.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/04-sampling-sfz.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/04-sampling-sfz.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -91,7 +103,7 @@ disparador. Qué raíz y qué capa de velocidad use la muestra decide lo que oye
 golpeas ese pad; la sensación del pad procede de la interpretación y el ritmo, no
 del formato de archivo. El SFZ de Yeban solo gestiona la asignación de rango de
 teclas, raíz, velocidad y muestra; no gestiona el swing de MPC. Para un arrastre
-estilo MPC, resuélvelo en el ritmo MIDI/de la caja de ritmos (el capítulo 9 cubre
+estilo MPC, resuélvelo en el ritmo MIDI/de la caja de ritmos (el capítulo 9 cubre
 <code>micro_timing_ticks</code>); no esperes que un cambio en una región SFZ lo
 proporcione.</p>
 <p>Así que al construir un instrumento muestreado, haz primero dos cosas: elige las
@@ -105,10 +117,14 @@ de velocidad; el ritmo y la interpretación en los pads pertenecen al lado MIDI/
 caja de ritmos. No uses una muestra en bucle para fingir que es “interpretación MPC”.</p>
 <h2>Archivos admitidos y alternativas</h2>
 <p>Yeban distribuye las muestras por sufijo: <code>.wav</code>/<code>.wave</code> pasan por la
-decodificación WAV PCM/flotante; otros formatos comunes (FLAC, OGG, etc.) pasan por
+decodificación WAV PCM/flotante; otros formatos comunes (AIFF, FLAC, OGG, etc.) pasan por
 el decodificador general. Ambas vías conservan los canales, y las muestras con más
-de dos canales se rechazan explícitamente en lugar de plegarse en silencio a mono.</p>
-<table><caption>Cómo aciertan y fallan las lecturas de muestras</caption><thead><tr><th>Situación</th><th>Comportamiento de Yeban</th></tr></thead><tbody><tr><td>WAV mono/estéreo, FLAC, OGG, etc.</td><td>Decodifica normalmente; el estéreo conserva izquierda y derecha</td></tr><tr><td>La frecuencia de muestreo difiere de la del proyecto</td><td>Sin remuestreo; conversión de velocidad de reproducción, la frecuencia original se conserva en el informe</td></tr><tr><td>Muestra ausente o ilegible</td><td>Recurre a un seno en memoria de 440 Hz y enumera la ruta en ausentes; no es un éxito silencioso</td></tr><tr><td>Más de dos canales</td><td>Rechaza esa muestra explícitamente</td></tr><tr><td><code>sample=*silence</code></td><td>Pseudomuestra silenciosa integrada: la región existe y se dispara, pero no produce sonido</td></tr><tr><td><code>#include</code> ausente o sin coincidencia</td><td>La carga continúa; cada problema va a include_issues</td></tr></tbody></table>
+de dos canales se rechazan explícitamente en lugar de plegarse en silencio a mono. Para
+muestras largas y pesadas, el sampler SFZ admite <strong>streaming DFD (Direct-From-Disk)</strong>
+(para WAV, AIFF y FLAC): solo el búfer inicial de precarga permanece en RAM mientras un
+hilo en segundo plano transmite las tramas restantes bajo demanda, reduciendo drásticamente
+el consumo de memoria en bibliotecas grandes.</p>
+<table><caption>Cómo aciertan y fallan las lecturas de muestras</caption><thead><tr><th>Situación</th><th>Comportamiento de Yeban</th></tr></thead><tbody><tr><td>WAV mono/estéreo, AIFF, FLAC, OGG, etc.</td><td>Decodifica normalmente (WAV/AIFF/FLAC grandes admiten streaming DFD desde disco); el estéreo conserva izquierda y derecha</td></tr><tr><td>La frecuencia de muestreo difiere de la del proyecto</td><td>Sin remuestreo; conversión de velocidad de reproducción, la frecuencia original se conserva en el informe</td></tr><tr><td>Muestra ausente o ilegible</td><td>Recurre a un seno en memoria de 440 Hz y enumera la ruta en ausentes; no es un éxito silencioso</td></tr><tr><td>Más de dos canales</td><td>Rechaza esa muestra explícitamente</td></tr><tr><td><code>sample=*silence</code></td><td>Pseudomuestra silenciosa integrada: la región existe y se dispara, pero no produce sonido</td></tr><tr><td><code>#include</code> ausente o sin coincidencia</td><td>La carga continúa; cada problema va a include_issues</td></tr></tbody></table>
 <p>El seno alternativo es una señal de diagnóstico, no un timbre sustituto. Un seno limpio
 de 440 Hz significa que la muestra no se leyó; inspecciona la lista de ausentes y
 corrige la ruta o el archivo en lugar de recurrir a la EQ.</p>
@@ -149,6 +165,8 @@ pueden romperse en otro lugar.</p>
  de la biblioteca.</li><li><strong>Biblioteca instalada pero la lista está vacía</strong>: haz clic en “Verificar
  la biblioteca de muestras” y comprueba que la raíz sea escribible y que el
  paquete esté completo; no interpretes una lista vacía como “no hay instrumentos”.</li></ol>
+<h2>Ejercicio práctico</h2>
+<aside class="note"><ol><li>Prepara un banco SFZ local (o una muestra WAV de una capa), cárgalo en una pista mediante la entrada del muestreador descrita en este capítulo y recorre una escala desde el registro grave hasta el agudo en el Piano Roll para comprobar la tecla raíz y los límites de zona.</li><li>En una misma altura, dibuja tres notas con velocidad baja (40), media (85) y alta (120) en bucle, y comprueba si el cambio de capa de velocidad y la respuesta dinámica suenan naturales.</li></ol></aside>
 <h2>Mapa de temas de ayuda</h2>
 <table><caption>Mapa de temas de ayuda del capítulo 4</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>Qué es SFZ y qué no es</td><td><code>sfz-what-it-is</code></td></tr><tr><td>Tres puntos de entrada, tres destinos</td><td><code>sfz-entry-points</code></td></tr><tr><td>Rangos de teclas, teclas raíz y capas de velocidad</td><td><code>sfz-zones-velocity</code></td></tr><tr><td>Archivos admitidos y alternativas</td><td><code>sfz-file-fallback</code></td></tr><tr><td>Comparación de decisiones: one-shot, multimuestra en bucle y multimicrófono</td><td><code>sfz-sample-path-comparison</code></td></tr><tr><td>Gestión de la biblioteca de muestras</td><td><code>sfz-library-management</code></td></tr><tr><td>Solución de problemas</td><td><code>sfz-troubleshooting</code></td></tr></tbody></table>
 <h2>Lecturas recomendadas</h2>

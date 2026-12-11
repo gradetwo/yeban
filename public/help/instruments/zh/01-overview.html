@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>乐器与音轨 — 夜半音色与乐器手册 — 夜半 Yeban</title>
+<meta name="description" content="乐器与音轨 — 夜半音色与乐器手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/instruments/zh/01-overview.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/instruments/zh/01-overview.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/instruments/en/01-overview.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/instruments/es/01-overview.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/instruments/pt-BR/01-overview.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/instruments/ru/01-overview.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/instruments/ko/01-overview.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/instruments/de/01-overview.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/instruments/ja/01-overview.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/instruments/fr/01-overview.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/instruments/en/01-overview.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -65,6 +77,8 @@
 <p>三者不是新旧替代，而是三种“声音从哪来”的答案。采样借真实录音，合成从参数生成，物理建模从振动规则生成。先决定你要的是写实、可设计，还是连续表达。</p>
 <table><caption>采样、合成与物理建模</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>采样乐器</td><td>直接保留真实乐器的音色与演奏细节；听感最容易“像”。</td><td>素材固定、体积大；音区与力度之外的可塑性有限，编辑受录音限制。</td><td>常见于需要真实原声的流行、影视与游戏制作；依据是采样在写实音色中的主导地位。</td><td>音频轨或 SFZ 采样乐器；按音区、根音、力度层装载。</td></tr><tr><td>合成器</td><td>音色可从头设计，参数可自动化；体积小、变化空间大。</td><td>不天然写实；需要声音设计判断，容易做成“预设堆叠”。</td><td>常见于电子、流行与原创音色；依据是合成器作为声音设计主工具的地位。</td><td>内置复音合成器与工厂预设；在设备机架与参数页调。</td></tr><tr><td>物理建模</td><td>音高、奏法与共鸣关系可连续变化，表达细腻且体积小。</td><td>设计难、音色不如采样直观；可参考的经典音色少。</td><td>常见于专业虚拟乐器与特例音色；依据是物理建模在表达性乐器上的定位。</td><td>本册讲听感与参数逻辑；当前不宣称内置建模引擎。</td></tr></tbody></table>
 <p><strong>取舍结论：</strong>写实优先采样，原创优先合成，连续表达优先建模；真实工程里常常混用，不要让一种路径承担所有音色。</p>
+<h2>动手练习</h2>
+<aside class="note"><ol><li>新建一个空工程，连续创建三条 MIDI 轨，分别选用工厂合成器预设（例如 Hollow Lead、Sub Bass 与 Choir Pad），在同一段四小节 C 大调和弦上轮流独奏试听，记录三者在高频亮度、起音速度与低频厚度上的差异。</li><li>对照本章的三条信号路径（内置合成器、SFZ 采样器、外部 VST3/CLAP 插件），为你正在构思的一首短歌列出“鼓、贝斯、和声垫底、主音”四个声部各自打算选用的音源路线及理由。</li></ol></aside>
 <h2>本章与帮助主题的映射</h2>
 <table><caption>第一章帮助主题映射</caption><thead><tr><th>本章小节</th><th>帮助锚点</th></tr></thead><tbody><tr><td>三条信号路径</td><td><code>instrument-signal-flow</code></td></tr><tr><td>轨道与乐器</td><td><code>track-instrument-routing</code></td></tr><tr><td>六个工厂合成器预设</td><td><code>factory-synth-presets</code></td></tr><tr><td>预设的保存与加载</td><td><code>preset-save-load</code></td></tr><tr><td>决策对比：采样、合成与物理建模</td><td><code>instrument-path-comparison</code></td></tr></tbody></table>
 <h2>延伸阅读</h2>

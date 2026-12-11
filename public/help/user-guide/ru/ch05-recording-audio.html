@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Запись и редактирование аудио — Руководство пользователя Yeban — 夜半 Yeban</title>
+<meta name="description" content="Запись и редактирование аудио — Руководство пользователя Yeban — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/ru/ch05-recording-audio.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch05-recording-audio.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch05-recording-audio.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch05-recording-audio.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch05-recording-audio.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch05-recording-audio.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -64,7 +76,7 @@
 <p>На панели транспорта есть три кнопки punch: <code>IN</code>, <code>OUT</code> и «Очистить» (×).
 <code>IN</code> ставит метку входа (punch-in) на курсоре, <code>OUT</code> — метку выхода
 (punch-out); «Очистить» убирает обе метки сразу (кнопка появляется, только когда есть
-метка). Метки — часть конфигурации транспорта проекта и сохраняются вместе с ним. Интервал цикла (транспортный цикл) отличается от интервала punch: это состояние интерфейса, оно теряется при закрытии проекта и вместе с ним не сохраняется; разница между петлёй клипа и транспортным циклом описана в главе ch:tracks-clips, разделе «Петля клипа».</p>
+метка). Метки — часть конфигурации транспорта проекта и сохраняются вместе с ним. Интервал цикла (транспортный цикл) отличается от интервала punch: это состояние интерфейса, оно теряется при закрытии проекта и вместе с ним не сохраняется; разница между петлёй клипа и транспортным циклом описана в главе 3, разделе «Петля клипа».</p>
 <p>Правила интервала: интервал punch существует, только когда заданы и IN, и OUT, причём
 OUT позже IN. Один IN не задаёт интервал замены: при посадке не будет ни обрезки по
 интервалу, ни замены старых клипов, а запись сама не остановится. OUT нельзя поставить раньше IN. Двусторонние ограничения: <strong>R1</strong> — при установке OUT он должен быть позже уже поставленного IN, иначе нажатие отклоняется; <strong>R2</strong> — при установке IN он должен быть раньше уже поставленного OUT, иначе нажатие отклоняется. Отклонённое нажатие объясняется в строке состояния и во всплывающем сообщении об ошибке.</p>
@@ -132,7 +144,7 @@ OUT позже IN. Один IN не задаёт интервал замены: 
 <p>Экспорт стемов измеряет то, что действительно отрендерено и пропущено. Если все
 аудиоклипы в стеме были пропущены, отчёт должен честно дать счётчик пропущенных клипов
 и понизить статус, а не по-прежнему говорить лишь «стемы готовы». Даже увидев «готово»,
-сверьте счётчики в отчёте (глава ch:export-sharing).</p>
+сверьте счётчики в отчёте (глава 8).</p>
 <h2>Пул ассетов и управление аудиоассетами</h2>
 <p>Байты от записи и импорта попадают в пул ассетов проекта, адресуемые по хэшу
 содержимого. Прямая выгода — самодостаточный проект: скопируйте файл <code>.yeban</code>,

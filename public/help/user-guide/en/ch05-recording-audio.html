@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>Recording and Audio Editing — Yeban User Guide — 夜半 Yeban</title>
+<meta name="description" content="Recording and Audio Editing — Yeban User Guide — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch05-recording-audio.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch05-recording-audio.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch05-recording-audio.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch05-recording-audio.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch05-recording-audio.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch05-recording-audio.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch05-recording-audio.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -71,7 +83,7 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.</
 <code>IN</code> records the current playhead as the punch-in point, <code>OUT</code> records it
 as the punch-out point; Clear removes both markers at once (it only appears once a
 marker is set). The markers are part of the project&#x27;s transport configuration and are
-saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter ch:tracks-clips, the “Clip Loop” section.</p>
+saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter 3, the “Clip Loop” section.</p>
 <p>Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
 interval trimming or old-clip replacement and recording does not stop by itself. OUT
@@ -155,7 +167,7 @@ original bytes in the asset pool.</p>
 <p>Stem export measures what was actually rendered and skipped. If every audio clip in a
 stem was skipped, the receipt should give the clip-skip count and downgrade the
 message rather than still saying merely “stems complete”. Even when you see
-“complete”, cross-check the counts in the receipt (Chapter ch:export-sharing).</p>
+“complete”, cross-check the counts in the receipt (Chapter 8).</p>
 <h2>The Asset Pool and Audio Asset Management</h2>
 <p>Bytes from recording and importing go into the project&#x27;s asset pool, addressed by
 content hash. The direct benefit is a self-contained project: copy the <code>.yeban</code>

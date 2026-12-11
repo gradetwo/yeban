@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>混音进阶实验 — 夜半混音与母带手册 — 夜半 Yeban</title>
+<meta name="description" content="混音进阶实验 — 夜半混音与母带手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/zh/11-advanced-workflow.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/11-advanced-workflow.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/11-advanced-workflow.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/11-advanced-workflow.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/11-advanced-workflow.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/11-advanced-workflow.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/11-advanced-workflow.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/11-advanced-workflow.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/11-advanced-workflow.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/11-advanced-workflow.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/11-advanced-workflow.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -42,7 +54,7 @@
 <ol><li>选一条鼓组或人声轨，建一条辅助返回轨；在返回轨上装压缩器。</li><li>把返回轨压缩器的阈值压低、比率调到 4:1–8:1，让返回信号明显更“实”；先不要管返回轨推子。</li><li>源轨发送增益从 <span class="math-inline">-20</span> dB 开始，慢慢推到能听见“实”的质感但不盖过干声；通常只需要很少的量。</li><li>旁通返回轨压缩器，比较干声与并联结果；如果差别只是“更响”，先把返回轨推子降回去，再判断质感是否真的变好。</li></ol>
 <h2>延迟、Haas 与宽度</h2>
 <p>预延迟（pre-delay）是湿声相对干声整体后推的时间。它让直达声先站住，再进空间；太短会把干声和尾巴糊在一起，太长会让声音“离墙太远”。夜半的 Freeverb 有 <code>reverb_predelay</code> 参数，但设备卡当前没有可拧的旋钮；它只能经工程/MCP 写入，不能按“界面上拖一下”来写。</p>
-<p>Haas 延迟（Haas delay）是把一个声音复制到另一侧、延迟 1–35 ms，让听者把先到的那个定位成声源。它常被误当成“加宽”，但单声道下会变成梳状滤波；真正的宽度检查必须回到 MONO。夜半当前没有独立的 Haas 延迟器件，也没有“复制到另一侧并延迟”的界面动作；不能把轨道声相或混响说成 Haas。</p>
+<p>Haas 延迟（Haas delay）是把一个声音复制到另一侧、延迟 1–35 ms，让听者把先到的那个定位成声源。它常被误当成“加宽”，但单声道下会变成梳状滤波；真正的宽度检查必须回到 MONO。夜半已内置 <code>SampleDelay</code> 采样延迟器件（<code>sample_delay_samples</code> 0–48000 采样、<code>sample_delay_invert</code> 极性反转，实时与离线双链生效），可用于精确相位对齐，或配合副轨声像做 1–35 ms 的 Haas 短延迟；但目前没有一键“复制到另一侧并延迟”的界面快捷动作，使用后务必切到控制室 MONO 核对梳状抵消。</p>
 <p>宽度在夜半不是轨道推子旁的旋钮，而是通道条的 <code>strip_width</code>（M/S 缩放）；<code>mono_below_hz</code> 可以在低频做 mono-maker。两者都只在挂了通道条时存在，当前设备卡没有宽度/mono-maker 旋钮：要改数值，走 MCP 的 <code>DeviceParam</code> 泳道，按名写 <code>strip_width</code> / <code>mono_below_hz</code>，或直接改工程里的设备参数。单声道兼容要用控制室的 MONO/SIDE 监听检查：MONO 下消失的必留声部，说明左右相消；SIDE 下该留的中心干声消失，说明中频被差信号吃掉。监听开关只改监听，不进导出。</p>
 <h3>实验 4：宽度不是“越宽越好”</h3>
 <ol><li>选一条有立体声宽度的轨（铺底、和声或鼓组），先用 MONO/SIDE 听它当前的宽度是否在单声道下塌陷；把结果记下来。</li><li>若能用 MCP，按通道条契约把 <code>strip_width</code> 从 1.0 写到 1.4，再写到 0.6；每次回到全混听一遍，并重复 MONO 检查。不能用 MCP 时不要假装设备卡上有宽度旋钮，改做第 3 步。</li><li>打开控制室 MONO，比较不同已有素材的单声道结果；记录哪一种在 MONO 下损失最少。</li><li>打开 SIDE，听差信号里还剩什么；如果中心人声/贝斯在 SIDE 里仍然很响，说明它的中心成分过多，回到 MONO 再确认。</li><li>不要把 MONO 打开时的监听电平当作导出电平；MONO/SIDE 只是检查开关。</li></ol>

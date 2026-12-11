@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>增益结构 — 夜半混音与母带手册 — 夜半 Yeban</title>
+<meta name="description" content="增益结构 — 夜半混音与母带手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/zh/02-gain-structure.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/02-gain-structure.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/02-gain-structure.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/02-gain-structure.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/02-gain-structure.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/02-gain-structure.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/02-gain-structure.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/02-gain-structure.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/02-gain-structure.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/02-gain-structure.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/02-gain-structure.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -33,10 +45,10 @@
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">音源 / 片段</span><span class="diagram-chip">设备链增益<br>EQ / 动态 / 空间</span><span class="diagram-chip">推子<br>相对音量</span><span class="diagram-chip">总线<br>汇总</span><span class="diagram-chip">主总线<br>监听 / 导出</span></div></figure>
 <p>图中“设备链增益”是设备内部的工作电平，不是混音台推子。夜半当前没有在通道条上
 提供一个可编辑的输入增益旋钮；设备链里的增益由各效果器自己的参数决定，逐项
-参数见第三章与第四章。</p>
+参数见第 3 章与第 4 章。</p>
 <h2>夜半通道条的读数</h2>
 <p>混音控制台（X / F8）的每条通道条有以下可操作项与读数。范围与默认值取自
-`TrackV3` 与推子映射代码，界面显示的是有损的一位小数。</p>
+<code>TrackV3</code> 与推子映射代码，界面显示的是有损的一位小数。</p>
 <table><caption>夜半通道条的可操作项与读数</caption><thead><tr><th>控件/读数</th><th>范围与默认</th><th>行为</th></tr></thead><tbody><tr><td>轨道推子 <code>volume_db</code></td><td>−60.0–+6.0 dB；默认 0.0 dB</td><td>推子行程线性映射；0 dB 在行程约 90.9% 处；双击归 0 dB</td></tr><tr><td>声像 <code>pan</code></td><td>−1.0–+1.0；默认 0.0</td><td>左右拖拽；双击归中</td></tr><tr><td>静音 / 独奏</td><td>布尔；默认 false</td><td>试听工具，不删除内容</td></tr><tr><td>轨道电平表</td><td>归一化 0.0–1.0</td><td>来自引擎 extttMeterFrame；下坞通道条超过 0.8 转为警告色（各视图阈值见下文）</td></tr><tr><td>主总线电平表</td><td>左/右各 0.0–1.0</td><td>控制面 60 Hz 从主总线帧镜像</td></tr><tr><td>监听响度</td><td>积分/短时 LUFS、峰值 dBTP</td><td>监听控制室显示；EBU R128 标注</td></tr><tr><td><code>IN: 0.0dB</code> / <code>Ø</code></td><td>最大化混音台时显示</td><td>当前是静态显示，没有可编辑输入增益或相位反转的接入动作</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/mixer-channel-strip.png" alt="混音控制台最大化，单条通道条完整显示：名称、IN/Ø、推子 dB、声像、电平表。" loading="lazy"><figcaption>混音控制台最大化，单条通道条完整显示：名称、IN/Ø、推子 dB、声像、电平表。</figcaption></figure>
 <p>推子位置与 dB 不是等比关系，而是线性映射到 −60.0–+6.0 dB。把推子从 0 dB
@@ -53,7 +65,7 @@ GUI 控件：用 MCP 的 <code>DeviceParam</code> 通道写入，或直接编辑
 <p>三个 <code>*_enabled</code> 字段是级开关，不是另一组界面按钮：1 为缺省并执行该级，
 0 为旁通。高通以频率本身当开关哨兵，所以 0 是旁通，20 Hz 是真实滤波而不是“关”。
 动态 EQ 位于塑形 EQ 之后、低通之前；四个 <code>deq_*</code> 字段加
-<code>deq_cut_db</code> 与第 3 章的四段塑形 EQ 是两套参数。</p>
+<code>deq_cut_db</code> 与第 3 章的四段塑形 EQ 是两套参数。</p>
 <h2>增益结构的三条原则</h2>
 <ol><li>先增益，后推子：先在设备链里把信号放到合适工作电平，再用推子做
  相对平衡。设备链里已经削波时，拉低推子只会把削波后的波形变小，不会修复

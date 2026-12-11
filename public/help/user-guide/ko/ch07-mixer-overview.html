@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>믹서 개요 — Yeban 사용자 매뉴얼 — 夜半 Yeban</title>
+<meta name="description" content="믹서 개요 — Yeban 사용자 매뉴얼 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/user-guide/ko/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/user-guide/zh/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/user-guide/en/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/user-guide/es/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/user-guide/pt-BR/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/user-guide/ru/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/user-guide/ko/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/user-guide/de/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/user-guide/ja/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/user-guide/fr/ch07-mixer-overview.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/user-guide/en/ch07-mixer-overview.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -22,7 +34,7 @@
 <blockquote class="classquote"><p>八音克谐，无相夺伦。</p><cite>Book of Documents, “Canon of Shun” (《尚书·舜典》)</cite><p class="gloss">번역: “여덟 소리가 조화를 이루어 서로의 자리를 빼앗지 않게 하라.” 믹싱은 트랙들이 서로를 가리지 않고 공존하게 합니다. 개별 소리보다 전체가 중요합니다.</p></blockquote>
 <p>이 장은 트랙에서 마스터 버스까지 신호를 따라갑니다. 채널 스트립이 무엇을 담는지,
 인서트가 어떤 순서로 작동하는지, 센드와 버스가 어떻게 연결되는지, 마스터 모니터링과
-라우드니스를 어디서 보는지 다룹니다. 개별 효과 파라미터는 범위 밖이며, 전체 등록부는 제 ch:tracks-clips 장에 있습니다.</p>
+라우드니스를 어디서 보는지 다룹니다. 개별 효과 파라미터는 범위 밖이며, 전체 등록부는 제 3 장에 있습니다.</p>
 <h2>채널 스트립과 인서트 체인</h2>
 <h3>믹서 콘솔 열기</h3>
 <p>X를 누르거나 하단 독의 믹서 탭으로 전환합니다(F8도 직접 키입니다). 활성 UI는 <code>UnifiedLowerDock</code>이며, 채널 스트립은 위에서 아래로 이름과 색 표시, 트림, 인서트 슬롯, M/S/R과 팬, 같은 행의 페이더와 레벨 미터, dB 판독판, 출력 버스 순입니다. 레벨은 단일 피크 막대 하나입니다. SFZ 샘플러 경로와 옥타브 오버라이드는 채널 스트립에 없습니다. 이전 콘솔 레이아웃 설명과 &quot;콘솔 탭 1 = 하단 독과 같은 스트립&quot; 설명은 더 이상 유효하지 않습니다. 전체 장치 체인은 하단 장치 랙(D)에서 편집합니다.</p>
@@ -50,7 +62,7 @@ Touch로 표시되고 다시 누르면 Off로 돌아갑니다.</p>
 <h3>음소거 / 솔로와 마스터 스트립</h3>
 <p>솔로 규칙은 하나다. 어떤 트랙이든 솔로 상태가 되면, 솔로도 아니고 <code>solo_safe</code>도
 아닌 트랙은 모두 무음이 된다. <code>solo_safe</code>는 프로젝트 파일에 저장되는 트랙
-속성이다. 트랙 헤더에는 SS 버튼이 있고(제 ch:tracks-clips 장 참조), MCP에는 설정 도구가 없다.
+속성이다. 트랙 헤더에는 SS 버튼이 있고(제 3 장 참조), MCP에는 설정 도구가 없다.
 <code>SetTrackSolo</code>는 이를 운반하지 않으며 <code>SetTrackSoloSafe</code>를 써야 한다.
 <code>solo_safe</code>가 있는 트랙은 다른 트랙이 솔로인 동안에도 계속
 들린다(리버브 리턴 트랙 등).</p>
@@ -66,7 +78,7 @@ Touch로 표시되고 다시 누르면 Off로 돌아갑니다.</p>
 Parametric EQ(주파수 형태 다듬기), Spatial Reverb(공간감), Dynamic
 Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 파라미터는 자동화할 수
 있습니다. 편곡 영역에서 자동화 레인을 펼치고(Cmd/Ctrl+Shift+A) 파라미터의 시간에 따른 변화를
-기록하면 프로젝트와 함께 저장되고 내보내기에 적용됩니다(제 ch:automation-modulation 장).</p>
+기록하면 프로젝트와 함께 저장되고 내보내기에 적용됩니다(제 6 장).</p>
 <p>장치 카드의 ↑/↓ 버튼으로 체인 순서를 바꿉니다. 클릭 한 번은 장치 하나만 옮기고 한 단계 되돌이 가능한 작업으로 기록되므로, 되돌리기 한 번이면 이전 순서로 복원됩니다. 이동은 행 번호가 아니라 장치 식별자로 대상이 정해집니다. 장치가 이미 맨 앞이나 맨 뒤에 있으면 해당 버튼이 흐려지고, 클릭하면 “장치가 이미 이 끝에 있어 더 이동할 수 없습니다”라는 거부가 표시되며 체인은 그대로입니다. 마스터 버스 장치 체인도 같은 버튼으로 같은 방식으로 재배열할 수 있습니다.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">소스/악기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">페이더</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">입력 게인 (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">인서트 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">인서트 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">레벨 미터</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">팬</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">마스터 버스</span></div><figcaption>실제 신호 순서: 악기 <span class="math-inline">→</span> 페이더(<code>volume_db</code>, 인서트 앞) <span class="math-inline">→</span> 입력 게인(trim, 체인 선두) 및 인서트(체인 순) <span class="math-inline">→</span> 레벨 미터(인서트 뒤, 팬 앞) <span class="math-inline">→</span> 팬 <span class="math-inline">→</span> 마스터 버스</figcaption></figure>
 <p>그림의 페이더는 <code>volume_db</code>(트랙 볼륨)이며 범위는 <span class="math-inline">-60</span> <span class="math-inline">+6</span> dB입니다. 인서트 체인 앞에서 신호에 곱해지므로 페이더를 움직이면 컴프레서가 보는 레벨도 달라집니다. <code>output_gain_db</code>는 다릅니다. 채널 스트립 마지막 단의 출력 게인이며 범위는 <span class="math-inline">-60</span> <span class="math-inline">+24</span> dB이고, 화면에는 읽기 값도 조작기도 없으며 자동화나 MCP만 쓸 수 있습니다. 둘을 같은 페이더로 보지 마세요.</p>
@@ -137,7 +149,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 <p>대략적인 밸런스를 먼저 잡고, 주파수 충돌은 EQ로 정리한 뒤, 공간 계열은 공유 버스로 보내고, 마지막에 Control Room의 라우드니스로 확인합니다.</p>
 <ol><li>각 트랙의 음량을 먼저 대략 맞춥니다. 작은 소리는 볼륨으로 올리지 말고, 먼저 밸런스를 잡은 뒤 필요하면 입력 게인(trim)으로 보정합니다.</li><li>EQ로 같은 대역을 차지하는 트랙을 정리합니다. 컷이 부스트보다 우선이며, 넓은 완만한 곡선부터 좁힙니다.</li><li>리버브·딜레이 같은 공간 효과는 aux 버스에 한 번만 두고 여러 트랙이 함께 보냅니다. 트랙마다 따로 넣으면 자원도 공간감도 제각각이 됩니다.</li><li>마지막에 Control Room의 EBU R128 라우드니스(INTEGRATED / TRUE PEAK)를 보고 마스터 fader로 마무리합니다. 클리핑 표시가 남으면 fader를 내리고 다시 확인합니다.</li></ol>
 <h2>장치 매개변수 요약</h2>
-<p>아래 표는 믹싱할 때 가장 자주 조정하는 매개변수만 나열한 것이며, 전체 장치 등록부가 아닙니다. 전체 등록부는 제 ch:tracks-clips 장의 효과 매개변수 계약표입니다(표 tab:ch03-effect-params). 매개변수 이름은 엔진과 자동화 레인이 인식하는 표준 이름이며(대소문자 구분 없음), 값은 <code>crates/yeban-mcp/src/effect_params.rs</code>를 따릅니다. 범위는 클램프 구간이지 거부 구간이 아닙니다. 범위를 벗어난 값은 엔진이 끝점으로 클램프합니다. 다만 <code>volume_db</code>(페이더), <code>pan</code>, 전송 게인(<code>SendGain</code>)은 예외로, 편집 경로는 범위를 벗어난 값을 거부합니다. 페이더와 전송 게인은 <code>GainOutOfRange</code>, 팬은 <code>PanOutOfRange</code>입니다.</p>
+<p>아래 표는 믹싱할 때 가장 자주 조정하는 매개변수만 나열한 것이며, 전체 장치 등록부가 아닙니다. 전체 등록부는 제 3 장의 효과 매개변수 계약표입니다(표 3.1). 매개변수 이름은 엔진과 자동화 레인이 인식하는 표준 이름이며(대소문자 구분 없음), 값은 <code>crates/yeban-mcp/src/effect_params.rs</code>를 따릅니다. 범위는 클램프 구간이지 거부 구간이 아닙니다. 범위를 벗어난 값은 엔진이 끝점으로 클램프합니다. 다만 <code>volume_db</code>(페이더), <code>pan</code>, 전송 게인(<code>SendGain</code>)은 예외로, 편집 경로는 범위를 벗어난 값을 거부합니다. 페이더와 전송 게인은 <code>GainOutOfRange</code>, 팬은 <code>PanOutOfRange</code>입니다.</p>
 <table><caption>제7장 장치 매개변수 요약(<code>effect_params.rs</code> 기준)</caption><thead><tr><th>기준)</th></tr></thead><tbody><tr><td>장치 / 단계</td><td>용도</td><td>매개변수(표준 이름)</td><td>단위</td><td>범위</td><td>기본값</td></tr><tr><td>장치 / 단계</td><td>용도</td><td>매개변수(표준 이름)</td><td>단위</td><td>범위</td><td>기본값</td></tr><tr><td><strong>채널 스트립</strong></td></tr><tr><td>채널 스트립</td><td>입력 게인(trim, 첫 단; GUI에서 편집 가능)</td><td><code>input_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>채널 스트립</td><td>출력 게인(마지막 단, 페이더가 아님)</td><td><code>output_gain_db</code></td><td>dB</td><td><span class="math-inline">-60…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td>채널 스트립</td><td>하이패스 차단 주파수(0 = 바이패스; 1–19 Hz는 20 Hz로 클램프)</td><td><code>hpf_hz</code></td><td>Hz</td><td><span class="math-inline">0…1000</span></td><td><span class="math-inline">0</span> (0 = 바이패스)</td></tr><tr><td>채널 스트립</td><td>스테레오 폭</td><td><code>strip_width</code></td><td>—</td><td><span class="math-inline">0…2</span></td><td><span class="math-inline">1</span></td></tr><tr><td><strong>EQ</strong></td></tr><tr><td>EQ</td><td>저역 게인</td><td><code>eq_low_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>중역 게인</td><td><code>eq_mid_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td>EQ</td><td>고역 게인</td><td><code>eq_high_gain</code></td><td>dB</td><td><span class="math-inline">-18…+18</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>다이내믹(컴프레서)</strong></td></tr><tr><td>다이내믹(컴프레서)</td><td>임계값</td><td><code>threshold_db</code></td><td>dBFS</td><td><span class="math-inline">-120…+24</span></td><td><span class="math-inline">-12</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>비율</td><td><code>ratio</code></td><td>:1</td><td><span class="math-inline">1…1000</span></td><td><span class="math-inline">4</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>어택</td><td><code>attack_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.01</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>릴리스</td><td><code>release_s</code></td><td>s</td><td><span class="math-inline">0.0001…10</span></td><td><span class="math-inline">0.1</span></td></tr><tr><td>다이내믹(컴프레서)</td><td>메이크업 게인</td><td><code>makeup_db</code></td><td>dB</td><td><span class="math-inline">-24…+24</span></td><td><span class="math-inline">0</span></td></tr><tr><td><strong>리버브(Freeverb)</strong></td></tr><tr><td>리버브(Freeverb)</td><td>웻 레벨</td><td><code>reverb_wet</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.25</span></td></tr><tr><td>리버브(Freeverb)</td><td>크기</td><td><code>reverb_size</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.45</span></td></tr><tr><td>리버브(Freeverb)</td><td>디케이 시간 T60</td><td><code>reverb_decay_s</code></td><td>s</td><td><span class="math-inline">0…10</span></td><td><span class="math-inline">0</span> (0 = 크기에 따름)</td></tr><tr><td>리버브(Freeverb)</td><td>고역 감쇠</td><td><code>reverb_damp</code></td><td>—</td><td><span class="math-inline">0…1</span></td><td><span class="math-inline">0.35</span></td></tr><tr><td>리버브(Freeverb)</td><td>프리딜레이</td><td><code>reverb_predelay</code></td><td>s</td><td><span class="math-inline">0…0.1</span></td><td><span class="math-inline">0.012</span></td></tr></tbody></table>
 <p>EQ 주파수 범위: 저역 20…1000 Hz(기본값 200), 중역 200…8000 Hz(기본값 1000), 고역 1000…16000 Hz(기본값 4000); 중역 Q는 0.3…6.0(기본값 0.9)입니다. 리버브 웻 레벨의 표준 이름은 <code>reverb_wet</code>이며, <code>reverb_mix</code>가 아닙니다. 컴프레서 임계값의 표준 이름은 <code>threshold_db</code>이며, <code>compressor_threshold</code>가 아닙니다. 자동화나 MCP에서는 표준 이름을 사용하십시오.</p>
 <h2>네이티브 프리셋 라이브러리</h2>
@@ -155,7 +167,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 <p>이 장은 개요일 뿐입니다. 컨트롤이 어디 있는지, 신호가 대략 어떻게 흐르는지, 센드와
 버스가 어떻게 연결되는지를 다룹니다. 각 효과의 파라미터, 값 범위, 전형적인 용도는
 별도의 《믹싱과 효과》 매뉴얼에 있으며, 그 책은 코드의 실제 파라미터 이름에 맞춰
-설명합니다. 전체 효과 파라미터 등록부는 제 ch:tracks-clips 장에 있습니다. 두 책은 접근이 같습니다. 이 장은 “어디”를, 그 책은 “어떻게 조정하는가”를
+설명합니다. 전체 효과 파라미터 등록부는 제 3 장에 있습니다. 두 책은 접근이 같습니다. 이 장은 “어디”를, 그 책은 “어떻게 조정하는가”를
 말합니다.</p>
 <h2>도움말 항목 매핑</h2>
 <table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>믹서 열기 / 채널 스트립</td><td><code>mixer-channel-strip</code></td></tr><tr><td>인서트 체인 순서</td><td><code>mixer-insert-chain</code></td></tr><tr><td>센드와 보조 버스</td><td><code>mixer-sends-buses</code></td></tr><tr><td>Control Room</td><td><code>mixer-control-room</code></td></tr><tr><td>믹싱 매뉴얼과의 분담</td><td><code>mixer-manual-division</code></td></tr></tbody></table>

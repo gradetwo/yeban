@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>说唱与嘻哈混音 — 夜半混音与母带手册 — 夜半 Yeban</title>
+<meta name="description" content="说唱与嘻哈混音 — 夜半混音与母带手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/zh/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/12-hiphop-rap-mixing.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/12-hiphop-rap-mixing.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -31,8 +43,10 @@
 <h2>贴脸说唱人声链与 Ad-lib 空间分层</h2>
 <p>说唱主唱的核心是<strong>词句清晰、态度贴脸、节奏咬拍</strong>，不能被厚重混响淹没：</p>
 <ol><li><strong>清理与塑形</strong>：用夜半四段塑形 EQ 切掉 80–100 Hz 以下无用低频隆隆声；若人声偏闷，在 250–350 Hz 温和衰减 2–3 dB；若唇齿音刺耳，在 5–8 kHz 适度收窄。</li><li><strong>动态控制</strong>：说唱语速快、重音起伏大，用夜半压缩器设较快起音（5–15 ms）与中短释放（50–100 ms），将增益衰减控制在 4–6 dB，让轻重音节都稳稳贴在伴奏前沿。</li><li><strong>Ad-lib 与叠唱让位</strong>：主唱保持居中偏干，仅少量发送短混响或短延迟；把 ad-lib 轨道左右声像拉开，挂高通/低通收窄成“电话感”频段，再发送到夜半<strong>乒乓延迟</strong>或<strong>Freeverb</strong>，形成前景直白、背景宽广的层次。</li></ol>
-<h2>主总线软削波与平台响度</h2>
-<p>嘻哈鼓组瞬态尖锐，单靠限制器硬压容易把底鼓压扁。在夜半主总线链末端，可先以轻微的<strong>软削波</strong>削平最尖锐的 1–2 dB 孤立瞬态峰值，再对照导出响度读数检查整体响度与单声道兼容性，做到既有力道又不失真。</p>
+<h2>主总线软削波、并行鼓组与平台响度</h2>
+<p>嘻哈鼓组瞬态尖锐，单靠限制器硬压容易把底鼓压扁。实战中常用“并行鼓组补厚 + 主总线轻削波 + 末级响度归一化”的三段组合：</p>
+<table><caption>说唱与嘻哈混音的夜半参数起点对照</caption><thead><tr><th>轨道/总线</th><th>夜半器件与参数</th><th>建议起点与目的</th></tr></thead><tbody><tr><td>808 低音轨</td><td>通道条 <code>mono_below_hz</code> + 磁带 <code>tape_drive</code> / <code>tape_asym</code></td><td><code>mono_below_hz=120</code> 锁死低频中轴；<code>tape_drive=0.25</code>、<code>tape_mix=0.4</code>、<code>tape_asym=0.2</code> 补 150–400 Hz 偶次泛音，让手机小扬声器也能听见 808。</td></tr><tr><td>主唱轨</td><td>噪声门 <code>gate.threshold_db</code> + 四段 EQ + 压缩器</td><td>噪声门阈值设 <span class="math-inline">-48</span> 至 <span class="math-inline">-42</span> dB 清理句间底噪与换气杂声；高通 90 Hz；压缩比 4:1、起音 8 ms、释放 70 ms，控峰 4–6 dB。</td></tr><tr><td>并行鼓组返回轨</td><td>辅助返回 + 压缩器（或瞬态塑形）</td><td>底鼓与军鼓推子后发送至辅助返回，压缩比 8:1、起音 10 ms、释放 50 ms，返回推子从 <span class="math-inline">-20</span> dB 慢慢抬到鼓组变厚但不发闷。</td></tr><tr><td>主总线末端</td><td>软削波 <code>clipper_*</code> + CLI/MCP 响度目标</td><td>软削波 <code>clipper_ceiling_db=-1</code>、<code>clipper_knee_db=3</code>、<code>clipper_oversample=4</code> 轻削 1–2 dB 孤立尖峰；导出配 <code>--loudness-target -9</code> 至 <code>-11</code> LUFS（流媒体交付常用 <span class="math-inline">-14</span> LUFS）与 <code>--true-peak-ceiling -1</code> dBTP。</td></tr></tbody></table>
+<p>导出前先在监听控制室（F4）切 MONO 核对 808 与底鼓是否相消、主唱中频是否发虚；CLI 导出时可直接组合 <code>--mastering-clipper</code>、<code>--loudness-target</code> 与 <code>--true-peak-ceiling</code>，并核对导出回执里的实测响度与真峰值读数。</p>
 <h2>名曲拆解与知名混音师实战 Tips</h2>
 <ul><li><strong>Kendrick Lamar《HUMBLE.》</strong>：主唱几乎完全贴脸居中，用极短的房间反射代替大混响，把全部情绪集中在咬字和重拍推进上；底鼓与低频之间留出清晰空隙，听起来拳拳到肉。</li><li><strong>Travis Scott《SICKO MODE》</strong>：多段切换里 808 低频始终稳居中轴，而 ad-lib 与氛围和声通过明显延迟与滤波甩向两侧和远处，让稀疏编排听起来极其立体。</li><li><strong>Dr. Dre《Still D.R.E.》</strong>：军鼓干脆利落、低频线条干净无拖尾，示范了极简说唱伴奏怎样靠精准电平与频段留白做到耐听。</li></ul>
 <aside class="note"><p><strong>MixedByAli（Derek Ali）实战思路</strong>（出处：<em>Sound On Sound</em> 与 <em>Mix With The Masters</em> 公开访谈）：在处理 Kendrick Lamar 等说唱作品时，先把人声和鼓组摆到最前面当成整首歌的脊梁，再让伴奏围绕人声让位；若人声感觉被压住，优先检查 200–400 Hz 与 2–4 kHz 是否有伴奏冲突，而不是一味推高人声推子。<br>

@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>自动化混音 — 夜半混音与母带手册 — 夜半 Yeban</title>
+<meta name="description" content="自动化混音 — 夜半混音与母带手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/zh/08-automation.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/08-automation.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/08-automation.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/08-automation.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/08-automation.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/08-automation.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/08-automation.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/08-automation.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/08-automation.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/08-automation.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/08-automation.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -69,10 +81,10 @@
 <p>段落用法：主歌压低、副歌还原、尾奏收。示例（8 小节，4/4，30,720 tick）：</p>
 <table><caption>音量自动化示例；值为绝对 dB</caption><thead><tr><th>tick</th><th>小节</th><th>值</th><th>意图</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-18</span> dB</td><td>前奏从很低开始</td></tr><tr><td>7,680</td><td>3</td><td><span class="math-inline">-6</span> dB</td><td>主歌进来</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">0</span> dB</td><td>副歌满推子</td></tr><tr><td>23,040</td><td>7</td><td><span class="math-inline">0</span> dB</td><td>保持</td></tr><tr><td>30,720</td><td>9（尾）</td><td><span class="math-inline">-12</span> dB</td><td>尾奏收掉</td></tr></tbody></table>
 <h3>声相</h3>
-<p><code>TrackPan</code> 的值是 <span class="math-inline">-1</span>–<span class="math-inline">+1</span> 的绝对位置。它走第 7 章的声相衰减律与“中心恒等”规则：读数为 <span class="math-inline">0</span> 时左右都不乘增益；一旦离开中心，立刻落到所选律的曲线。默认 <span class="math-inline">-3</span> dB 律在中心与极小非零之间有 <span class="math-inline">3.01</span> dB 台阶；自动化从 <span class="math-inline">0</span> 慢慢移到 <span class="math-inline">0.6</span> 时，离开中心的那一刻会有这个台阶，不能用它做“无缝从中间展开”。要避免台阶，段落内要么保持中心，要么直接从非零位置开始，别让曲线穿过 <span class="math-inline">0</span>。</p>
+<p><code>TrackPan</code> 的值是 <span class="math-inline">-1</span>–<span class="math-inline">+1</span> 的绝对位置。它走第 7 章的声相衰减律与“中心恒等”规则：读数为 <span class="math-inline">0</span> 时左右都不乘增益；一旦离开中心，立刻落到所选律的曲线。默认 <span class="math-inline">-3</span> dB 律在中心与极小非零之间有 <span class="math-inline">3.01</span> dB 台阶；自动化从 <span class="math-inline">0</span> 慢慢移到 <span class="math-inline">0.6</span> 时，离开中心的那一刻会有这个台阶，不能用它做“无缝从中间展开”。要避免台阶，段落内要么保持中心，要么直接从非零位置开始，别让曲线穿过 <span class="math-inline">0</span>。</p>
 <p>示例：主歌保持中心，副歌把双声道素材展开到 <span class="math-inline">pm0.6</span>，尾奏回中：</p>
 <table><caption>声相自动化示例；副歌展开，尾奏回中</caption><thead><tr><th>tick</th><th>小节</th><th>值</th><th>意图</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">0</span></td><td>前奏居中</td></tr><tr><td>7,680</td><td>3</td><td><span class="math-inline">0</span></td><td>主歌仍居中</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">+0.6</span></td><td>副歌向右展开</td></tr><tr><td>23,040</td><td>7</td><td><span class="math-inline">+0.6</span></td><td>保持</td></tr><tr><td>30,720</td><td>9（尾）</td><td><span class="math-inline">0</span></td><td>回中</td></tr></tbody></table>
-<p>如果素材本身是单声道，声相自动化只改变左右分配，不会产生新的立体声信息；宽度仍走通道条的 M/S 级（第 7 章）。</p>
+<p>如果素材本身是单声道，声相自动化只改变左右分配，不会产生新的立体声信息；宽度仍走通道条的 M/S 级（第 7 章）。</p>
 <h3>发送</h3>
 <p><code>SendGain</code> 寻址的是路由边，不是“第几个发送”。界面发送行不显示边 ID；泳道标签显示“发送 &lt;边 ID&gt;”，要从工程查询或工程 JSON 里取 <code>edgeId</code>。值是该边的绝对增益 dB，不是相对静态发送量的偏移；路由边 <code>gain_db</code> 为 <code>None</code> 时静态值是单位增益 0 dB。静态发送量是 <span class="math-inline">-6</span> dB 时，曲线第一个点也写 <span class="math-inline">-6</span>，否则一开自动化就会把发送量跳到 0 dB。</p>
 <p>示例：主歌保持 <span class="math-inline">-6</span> dB，副歌第一拍做一个 <span class="math-inline">+3</span> dB 的短推，再回 <span class="math-inline">-6</span>：</p>
@@ -90,7 +102,7 @@
 <p>操作顺序：</p>
 <ol><li>先定静态值：推子、声相、发送量、设备参数都先摆到“没有自动化时”的基准。</li><li>要新建泳道时，先用 MCP 写第一个点，让泳道出现；再用 <code>setAutomationLane</code> 设定读/写与显示域。</li><li>在编排视图按 <code>Cmd/Ctrl+Shift+A</code> 确认泳道可见；点击落点，或走 MCP 批量写点。</li><li>需要录制时，先确认泳道 <code>writeMode</code> 不是 <code>Off</code>，再播放，拖推子/声相/EQ 低架，松手写一个点。</li><li>读回：用 <code>yeban_edit_automation</code> 的 <code>ticks</code> 查“自动化值/静态值/实际值”，确认 <code>source</code> 是 <code>automation</code> 还是 <code>static</code>。</li><li>导出前确认读开关没有关；关掉的泳道在导出里同样不生效。</li></ol>
 <p>实时监听与离线导出的落点不同，必须分开看：</p>
-<table><caption>自动化在监听与导出里的落点</caption><thead><tr><th>目标</th><th>实时监听</th><th>离线导出</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>生效</td><td>生效</td></tr><tr><td><code>TrackPan</code></td><td>生效</td><td>生效</td></tr><tr><td><code>SendGain</code></td><td>边能搬运音频时生效</td><td>侧链或查不到的边不生效；母线或非可渲染音源边只在导出里生效</td></tr><tr><td><code>DeviceParam</code></td><td>只有通道条来源的 <code>output_gain_db</code> 生效</td><td>插入链标量参数生效；未知名字不生效</td></tr><tr><td><code>Macro</code></td><td>不生效</td><td>满足条件时生效：宏存在、有 <span class="math-inline">≥</span>1 个映射、且每个映射目标都落地</td></tr><tr><td><code>MidiCc</code></td><td>不生效</td><td>生效</td></tr></tbody></table>
+<table><caption>自动化在监听与导出里的落点</caption><thead><tr><th>目标</th><th>实时监听</th><th>离线导出</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>生效</td><td>生效</td></tr><tr><td><code>TrackPan</code></td><td>生效</td><td>生效</td></tr><tr><td><code>SendGain</code></td><td>边能搬运音频时生效</td><td>侧链或查不到的边不生效；母线或非可渲染音源边只在导出里生效</td></tr><tr><td><code>DeviceParam</code></td><td>只有通道条来源的 <code>output_gain_db</code> 生效</td><td>插入链标量参数生效；未知名字不生效</td></tr><tr><td><code>Macro</code></td><td>不生效</td><td>满足条件时生效：宏存在、有 <span class="math-inline">≥</span>1 个映射、且每个映射目标都落地</td></tr><tr><td><code>MidiCc</code></td><td>支持向已武装的实时 VST3 插件与内置控制器路由生效</td><td>生效</td></tr></tbody></table>
 <p>这意味着“在监听里拧 EQ 低架并录了一个点”并不等于“监听里听到了 EQ 变化”：EQ 低架属于 <code>DeviceParam</code>，实时侧没有该参数的槽位，点会写进工程，但监听不执行，导出才执行。混音时不要用监听判断这条曲线的效果，至少导出一次核对。</p>
 <h2>尚未提供与边界</h2>
 <table><caption>自动化混音的当前边界</caption><thead><tr><th>需求</th><th>夜半现状</th></tr></thead><tbody><tr><td>在界面上新建/删除泳道</td><td>只能先写点或改工程；没有“添加自动化目标”的菜单</td></tr><tr><td>拖点</td><td>有；命中既有点时拖动，松手一次写回新 tick 与新值，拖动期无实时预览</td></tr><tr><td>框选多点</td><td>没有；空带拖动只框选片段，不选点</td></tr><tr><td>批量删除</td><td>没有；只能 Alt+单击逐个删点</td></tr><tr><td>改点曲线形状</td><td>有；Ctrl+单击切曲线；单击保留原曲线，新点固定线性</td></tr><tr><td>读/写开关与模式选择器</td><td>写模式按钮有（每条泳道一个，<code>Off</code><span class="math-inline">↔</span><code>Touch</code>）；读开关没有，角标只读，读属性走 MCP</td></tr><tr><td><code>Write</code>/<code>Touch</code>/<code>Latch</code> 分流</td><td>没有；三种非 <code>Off</code> 模式都只走松手写一点</td></tr><tr><td>连续录制一条推子曲线</td><td>没有；一次松手只写一个点</td></tr><tr><td>发送增益推子录制</td><td>没有；只改路由边静态增益</td></tr><tr><td>宏/MIDI CC 录制</td><td>没有</td></tr><tr><td>段落级自动化容器</td><td>没有；曲线按整条轨的 tick 轴，段落移动不带曲线</td></tr><tr><td>主总线泳道可视化</td><td>编排视图不画主总线泳道</td></tr><tr><td>设备参数的稳定身份寻址</td><td>没有；泳道存槽位下标，设备链变动可能漂移</td></tr><tr><td>自动化点稀疏化/简化</td><td>没有；点写多少就存多少</td></tr></tbody></table>

@@ -3,6 +3,18 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->
 <title>空间效果 — 夜半混音与母带手册 — 夜半 Yeban</title>
+<meta name="description" content="空间效果 — 夜半混音与母带手册 — 夜半 Yeban">
+<link rel="canonical" href="https://yeban.wangda.today/help/mixing/zh/05-space-effects.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://yeban.wangda.today/help/mixing/zh/05-space-effects.html">
+<link rel="alternate" hreflang="en" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
+<link rel="alternate" hreflang="es" href="https://yeban.wangda.today/help/mixing/es/05-space-effects.html">
+<link rel="alternate" hreflang="pt-BR" href="https://yeban.wangda.today/help/mixing/pt-BR/05-space-effects.html">
+<link rel="alternate" hreflang="ru" href="https://yeban.wangda.today/help/mixing/ru/05-space-effects.html">
+<link rel="alternate" hreflang="ko" href="https://yeban.wangda.today/help/mixing/ko/05-space-effects.html">
+<link rel="alternate" hreflang="de" href="https://yeban.wangda.today/help/mixing/de/05-space-effects.html">
+<link rel="alternate" hreflang="ja" href="https://yeban.wangda.today/help/mixing/ja/05-space-effects.html">
+<link rel="alternate" hreflang="fr" href="https://yeban.wangda.today/help/mixing/fr/05-space-effects.html">
+<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/mixing/en/05-space-effects.html">
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->
 <div class="manual-shell">
@@ -49,15 +61,15 @@
 <ol><li>先决定插入还是发送。单轨要一个独立空间，选轨后点“装混响”；整组鼓、整组合唱要共享空间，先点“+ 辅助返回”建返回轨，在返回轨上装混响，再在源轨点“新建发送”。</li><li>插入式先设 <code>reverb_wet</code>，让原声和尾巴的比例合理；发送式先设发送增益，再在返回轨上设混响的 wet。两种方式的“湿干比”落点不同，不要拿一个数去套另一个。</li><li>再设 <code>reverb_predelay</code>：短预延迟让尾巴紧贴原声，长预延迟让原声先出来；它只推湿路，不会把整条轨往后挪。</li><li>衰减优先用 <code>reverb_decay_s</code> 按秒写；如果只想快速试听，再用 <code>reverb_size</code> 拉长短。两者不要同时当“叠加”用。</li><li>最后用 <code>reverb_damp</code> 压高频。尾巴亮而硬时加大 damp；尾巴闷而短时减小 damp，不要用 wet 去补亮度。</li></ol>
 <figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。" loading="lazy"><figcaption>设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。</figcaption></figure>
 <figure class="manual-fig"><img src="figures/send-aux-reverb.png" alt="源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。" loading="lazy"><figcaption>源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。</figcaption></figure>
-<aside class="note"><p><strong>增值：空间给干声加了画面里没有的信息。</strong>第一章介绍的希翁第三个概念：
+<aside class="note"><p><strong>增值：空间给干声加了画面里没有的信息。</strong>第 1 章介绍的希翁第三个概念：
 混响、延迟、饱和与空间不是装饰——它们给干声添加了画面里没有的距离、情绪与
 叙事信息。同一段干声人声，换一个空间，听众感知的场景就跟着变：短房间、
 预延迟 0.012 s、湿声 0.25，听起来像贴耳的排练房；换成长厅、衰减 2 s、湿声
 0.4，同一句歌词就退到了舞台深处，情绪也随之变大。可复现的对照是：同一干声，
 只改空间参数各导出一版，逐句对比场景感与情绪变化；过量时的代价是可懂度下降——
-尾巴一长，辅音先被盖住，歌词就听不清了，判据仍是第一章那句：每句听得清且不用费力。<br>
+尾巴一长，辅音先被盖住，歌词就听不清了，判据仍是第 1 章那句：每句听得清且不用费力。<br>
 <strong>夜半落地</strong>：用人声发送到辅助返回轨的 Freeverb 做对照，逐一旁通返回轨的
-混响、在干声与湿声之间切换；先定空间，再按第一章的三招把伴奏让给人声。</p></aside>
+混响、在干声与湿声之间切换；先定空间，再按第 1 章的三招把伴奏让给人声。</p></aside>
 <h2>决策对比：插入式空间与发送式空间</h2>
 <p>混响和延迟可以装在轨里，也可以做成共享返回。前者买“独立”，后者买“统一”。先问这条轨是需要自己的房间，还是需要和一组人待在同一个房间。</p>
 <table><caption>插入式与发送式空间</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>插入式空间</td><td>每条轨独立控制，湿干比直接；适合主唱、军鼓等“这条轨就要这个空间”。</td><td>每轨各占一台混响；多条轨空间不统一，改增益会连带改湿声。</td><td>常见于单轨特色空间；依据是插入式效果作为轨道专属处理的通行做法。</td><td>选轨后点“装混响”，在轨的插入链里设 wet。</td></tr><tr><td>发送式空间</td><td>多条轨共用一台返回，空间统一、成本低；发送增益可逐轨调。</td><td>返回参数共享，单轨不能要不同房间；要多一层路由与增益检查。</td><td>常见于鼓组、和声组和整段乐器；依据是发送—辅助返回的共享空间实践。</td><td>“+ 辅助返回”建返回轨，在返回轨装混响，源轨“新建发送”。</td></tr><tr><td>插入 + 发送混合</td><td>主唱可有独立空间，鼓组与伴唱共享另一空间；层次最灵活。</td><td>路由最复杂，容易重复计算湿声；需要逐轨核对发送与插入。</td><td>常见于密集制作：关键轨插入、群体轨发送；依据是商业混音的混合空间布局。</td><td>两种入口同时用；先定共享空间，再给关键轨补独立空间。</td></tr></tbody></table>
