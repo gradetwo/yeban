@@ -453,16 +453,16 @@ impl DfdSampleDesc {
             .map_err(|e| io::Error::other(format!("FLAC DFD decoder init failed: {e}")))?;
 
         let mut cur_frame = 0usize;
-        if start_frame > 0 {
-            if let Ok(seeked) = reader.seek(
+        if start_frame > 0
+            && let Ok(seeked) = reader.seek(
                 symphonia::core::formats::SeekMode::Accurate,
                 symphonia::core::formats::SeekTo::Timestamp {
                     ts: symphonia::core::units::Timestamp::new(start_frame as i64),
                     track_id,
                 },
-            ) {
-                cur_frame = seeked.actual_ts.get().max(0) as usize;
-            }
+            )
+        {
+            cur_frame = seeked.actual_ts.get().max(0) as usize;
         }
 
         let mut written_frames = 0usize;

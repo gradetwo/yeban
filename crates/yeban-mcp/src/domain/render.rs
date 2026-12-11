@@ -4059,9 +4059,9 @@ type AudioClipSource = yeban_render::clip_source::AudioClipSource<PreparedAsset>
 /// 一条音轨的复合源：**MIDI 合成 ⊕ 音频片段**（固定顺序相加）。
 enum MidiSource {
     /// 单引擎源（无逐件链）。
-    Plain(EngineTrackSource),
+    Plain(Box<EngineTrackSource>),
     /// 逐件分组源（有逐件链且本次渲染真的应用）。
-    Lane(LaneSplitSource),
+    Lane(Box<LaneSplitSource>),
 }
 
 impl MidiSource {
@@ -5312,13 +5312,13 @@ fn build_source(
             )
         };
         if track.lane_chains.is_empty() {
-            Some(MidiSource::Plain(
+            Some(MidiSource::Plain(Box::new(
                 timbre
                     .track_source(track.id)
                     .map_err(engine_failed)?
                     .with_pan((engine_l, engine_r))
                     .with_cc(project),
-            ))
+            )))
         } else {
             let lane = timbre
                 .lane_track_source(track.id, &track.lane_chains, project.bpm)
@@ -5326,7 +5326,7 @@ fn build_source(
                 .with_pan((engine_l, engine_r))
                 .with_cc(project);
             lane_applied = track.lane_chains.len();
-            Some(MidiSource::Lane(lane))
+            Some(MidiSource::Lane(Box::new(lane)))
         }
     };
     if sampler_bound && let Some(counter) = midi.as_ref().map(MidiSource::steal_counter) {

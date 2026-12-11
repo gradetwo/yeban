@@ -1075,6 +1075,34 @@ fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
     touched.then_some(params)
 }
 
+/// 从单台设备投影梳状滤波器参数（含 `comb_freq_hz` / `comb_resonance` / `comb_mix` 任一字段即识别）。
+#[must_use]
+pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
+    let mut freq_hz = None;
+    let mut resonance = None;
+    let mut mix = None;
+    for p in &device.params {
+        match p.name.as_str() {
+            "comb_freq_hz" | "comb_freq" => freq_hz = Some(p.value),
+            "comb_resonance" | "comb_feedback" => resonance = Some(p.value),
+            "comb_mix" | "mix" => mix = Some(p.value),
+            _ => {}
+        }
+    }
+    if freq_hz.is_none() && resonance.is_none() && mix.is_none() {
+        return None;
+    }
+    let defaults = CombParams::default();
+    Some(
+        CombParams {
+            freq_hz: freq_hz.unwrap_or(defaults.freq_hz),
+            resonance: resonance.unwrap_or(defaults.resonance),
+            mix: mix.unwrap_or(defaults.mix),
+        }
+        .sanitised(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1120,32 +1148,4 @@ mod tests {
             );
         }
     }
-}
-
-/// 从单台设备投影梳状滤波器参数（含 `comb_freq_hz` / `comb_resonance` / `comb_mix` 任一字段即识别）。
-#[must_use]
-pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
-    let mut freq_hz = None;
-    let mut resonance = None;
-    let mut mix = None;
-    for p in &device.params {
-        match p.name.as_str() {
-            "comb_freq_hz" | "comb_freq" => freq_hz = Some(p.value),
-            "comb_resonance" | "comb_feedback" => resonance = Some(p.value),
-            "comb_mix" | "mix" => mix = Some(p.value),
-            _ => {}
-        }
-    }
-    if freq_hz.is_none() && resonance.is_none() && mix.is_none() {
-        return None;
-    }
-    let defaults = CombParams::default();
-    Some(
-        CombParams {
-            freq_hz: freq_hz.unwrap_or(defaults.freq_hz),
-            resonance: resonance.unwrap_or(defaults.resonance),
-            mix: mix.unwrap_or(defaults.mix),
-        }
-        .sanitised(),
-    )
 }

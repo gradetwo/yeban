@@ -1106,6 +1106,18 @@ fn commit_staged_temps(
 
 /// [`export`] 与 [`export_streaming`] 的**唯一**实现（差别只在 `sink`）。
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+/// 单条分轨渲染结果：(序号, 轨 ID, 轨名, 文件名, 渲染产物或失败)。
+type WaveStemResult = (
+    usize,
+    EntityId,
+    String,
+    String,
+    Result<render::RenderArtifact, Fault>,
+);
+
+/// 分轨导出主流程。9 个参数均为调用点直传的独立输入（工程、请求、写盘、取消、进度）；
+/// 拆包会多一层无收益的转发，故此处保留原签名。
+#[allow(clippy::too_many_arguments)]
 fn export_with_sink(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -1481,13 +1493,7 @@ fn export_with_sink(
                 durability_warnings,
             ));
         }
-        let wave_results: Vec<(
-            usize,
-            EntityId,
-            String,
-            String,
-            Result<render::RenderArtifact, Fault>,
-        )> = if wave.len() == 1 {
+        let wave_results: Vec<WaveStemResult> = if wave.len() == 1 {
             let (position, track_id, name, file_name, path, kind) =
                 wave.into_iter().next().expect("non-empty wave");
             let rendered = render_single_stem(track_id, path, &kind);

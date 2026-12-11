@@ -3048,6 +3048,8 @@ fn render_branch(
                     // SAFETY: 每个 job 的 `bus_index` 唯一，且 `strip_start..strip_end` 在已按 `EntityId` 排序的
                     // `armed_strips` 中严格互不重叠；`proc_bus_stats[job_idx]` 按唯一 `job_idx` 写入。
                     unsafe impl<T: Send> Sync for ProcSendMutPtr<T> {}
+                    // SAFETY: 与上条同理——指针只被持有唯一 `job_idx` 的 job 解引用，
+                    // 且各 job 的 `strip_start..strip_end` 严格互不重叠；`T: Send` 保证所指数据可跨线程发送。
                     unsafe impl<T: Send> Send for ProcSendMutPtr<T> {}
 
                     let buses_ptr = ProcSendMutPtr(share.routing_buses.as_mut_ptr());
