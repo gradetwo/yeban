@@ -97,6 +97,11 @@ for (const book of BOOKS) {
       if (body.includes('$')) fail('H8', `${book}/${lang}/${chapter} 存在 $ 泄漏`);
       if (/\\(to|sharpsym|flatsym|naturalsym|frac|approx|times|allowbreak|textasciitilde)(?![A-Za-z])/.test(body) || body.includes('tocsection'))
         fail('H8', `${book}/${lang}/${chapter} 存在 LaTeX 源语法泄漏`);
+      // H8 (audit W2): no raw \ref label leaks (ch:/chap:/tab:/sec:/fig:).
+      // Strict: the label must not be preceded by a word char, so prose
+      // words such as "pitch:" are not flagged.
+      const leak = body.match(/(?<![A-Za-z0-9_])(?:ch|chap|tab|sec|fig):[a-z][a-z0-9-]*/);
+      if (leak) fail('H8', `${book}/${lang}/${chapter} 存在交叉引用标签泄漏: ${leak[0]}`);
       // H9: every fig-placeholder must be a known missing screenshot with an explicit reason
       for (const pm of body.matchAll(/<figure class="fig-placeholder"([\s\S]*?)<\/figure>/g)) {
         if (!pm[1].includes('data-missing-screenshot=') || !pm[1].includes('class="fig-reason"'))

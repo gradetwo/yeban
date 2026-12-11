@@ -15,6 +15,12 @@ Design guarantees (T-FIX-2005021):
   - TikZ diagrams (tikzpicture, \\yebangenreddraw, \\yebaniconicdraw, \\yebanflowdraw)
     render as <figure class="manual-diagram"> with extracted flow/labels and
     <figcaption>, never as bare "[图见 PDF 版]" placeholders.
+  - Cross-references (\\ref) resolve through a per-book table built from the
+    zh sources (audit W2): ch:/chap: -> chapter number following
+    <book>/zh/main.tex \\input order (\\chapter* unnumbered, verified
+    against the PDF TOC), sec: -> chapter.section(.subsection),
+    fig:/tab: -> chapter.figure/table index in source order. No raw
+    "ch:xxx" label may leak into rendered HTML (check-help H8 enforces it).
 """
 
 from __future__ import annotations
@@ -714,7 +720,7 @@ def clean_inline_tex(text: str, eq_labels: dict[str, int] | None = None) -> str:
     s = replace_one_arg(
         s,
         r"\ref",
-        lambda lbl: stash(f"{eq_labels.get(lbl.strip(), lbl.strip())}"),
+        lambda lbl: stash(f"{eq_labels.get(lbl.strip(), REF_LABELS.get(lbl.strip(), lbl.strip()))}"),
     )
     s = re.sub(r"\\addcontentsline\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}", "", s)
     s = replace_one_arg(s, r"\label", lambda _: "")
@@ -1242,6 +1248,94 @@ def collect_equation_labels(tex_src: str) -> dict[str, int]:
     return labels
 
 
+# Per-book cross-reference table, set by build_all() before rendering each
+# book (labels are identical in all 9 languages; zh is canonical).
+REF_LABELS: dict[str, str] = {}
+
+
+def collect_ref_labels(manual_root: Path, book: str) -> dict[str, str]:
+    """Build label -> display-number table for one book (audit W2).
+
+    Chapter numbers follow <book>/zh/main.tex \\input order, counting only
+    numbered \\chapter (\\chapter* such as arrangement ch00-plan does not
+    increment, matching the PDF TOC). sec: labels resolve to
+    chapter.section(.subsection); fig:/tab: labels to chapter.figure/table
+    index in source order (counting \\begin{figure}/\\screenshot and
+    \\begin{table}/\\begin{longtable}); \\section* is unnumbered and
+    does not increment. Labels in an unnumbered chapter map to its title.
+    """
+    labels: dict[str, str] = {}
+    main_tex = manual_root / book / "zh" / "main.tex"
+    stems: list[str] = []
+    if main_tex.exists():
+        stems = re.findall(r"\\input\{chapters/([^}]+)\}", main_tex.read_text(encoding="utf-8"))
+    if not stems:
+        stems = canonical_chapter_stems(manual_root, book)
+    # Labels are near-identical across languages, but not exactly: a few
+    # sec:/tab: labels exist only in the non-zh sources (e.g. user-guide
+    # sec:ch04-zoom is absent from zh). Walk every language and merge so a
+    # label defined in any language resolves (first wins; numbering is
+    # language-independent by construction).
+    chap_no = 0
+    token_re = re.compile(
+        r"\\(section|subsection|subsubsection)(?![a-zA-Z*])"
+        r"|\\begin\{(figure|table|longtable)\}"
+        r"|\\screenshot\{[^}]*\}"
+        r"|\\label\{([^}]+)\}"
+    )
+    for stem in stems:
+        for lang in LANGS:
+            tex_path = manual_root / book / lang / "chapters" / f"{stem}.tex"
+            if not tex_path.exists():
+                continue
+            raw = strip_latex_comments(tex_path.read_text(encoding="utf-8"))
+            cm = re.search(r"\\chapter\*?\s*(?:\[[^\]]*\])?\s*\{", raw)
+            numbered = bool(cm) and not cm.group(0).startswith("\\chapter*")
+            title = extract_chapter_title(raw)
+            sec = sub = subsub = 0
+            fig = tab = 0
+            # Chapter number comes from the zh walk only (all languages share
+            # the main.tex order); count it once per stem.
+            if lang == "zh" and numbered:
+                chap_no += 1
+            for m in token_re.finditer(raw):
+                if m.group(1) == "section":
+                    sec += 1
+                    sub = subsub = 0
+                elif m.group(1) == "subsection":
+                    sub += 1
+                    subsub = 0
+                elif m.group(1) == "subsubsection":
+                    subsub += 1
+                elif m.group(2) == "figure" or m.group(0).startswith("\\screenshot"):
+                    fig += 1
+                elif m.group(2) in ("table", "longtable"):
+                    tab += 1
+                elif m.group(3) is not None:
+                    lbl = m.group(3).strip()
+                    if lbl in labels:
+                        continue
+                    if lbl.startswith(("ch:", "chap:")):
+                        labels[lbl] = str(chap_no) if numbered else title
+                    elif lbl.startswith("sec:"):
+                        # A label before the first \section resolves to the
+                        # chapter number in LaTeX (e.g. sec:sound-and-pitch).
+                        if sec == 0:
+                            num = str(chap_no)
+                        else:
+                            num = f"{chap_no}.{sec}"
+                            if sub:
+                                num += f".{sub}"
+                            if subsub:
+                                num += f".{subsub}"
+                        labels[lbl] = num if numbered else title
+                    elif lbl.startswith("fig:"):
+                        labels[lbl] = f"{chap_no}.{fig}" if numbered else title
+                    elif lbl.startswith("tab:"):
+                        labels[lbl] = f"{chap_no}.{tab}" if numbered else title
+    return labels
+
+
 def lang_switcher_script(current_lang: str, filename: str) -> str:
     return (
         "<script>\n"
@@ -1302,6 +1396,13 @@ def build_chapter_page(
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         + GTM_HEAD
         + f"<title>{html.escape(title)} — {html.escape(book_title)} — 夜半 Yeban</title>\n"
+        + f'<meta name="description" content="{html.escape(title)} — {html.escape(book_title)} — 夜半 Yeban">\n'
+        + f'<link rel="canonical" href="https://yeban.wangda.today/help/{book}/{lang}/{stem}.html">\n'
+        + "".join(
+            f'<link rel="alternate" hreflang="{HTML_LANG[lg]}" href="https://yeban.wangda.today/help/{book}/{lg}/{stem}.html">\n'
+            for lg in LANGS
+        )
+        + f'<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/{book}/en/{stem}.html">\n'
         '<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>\n'
         "<body>"
         + GTM_BODY
@@ -1327,6 +1428,13 @@ def build_index_page(book: str, lang: str, chapters: list[tuple[str, str]]) -> s
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         + GTM_HEAD
         + f"<title>{html.escape(book_title)} — 夜半 Yeban</title>\n"
+        + f'<meta name="description" content="{html.escape(book_title)} — 夜半 Yeban">\n'
+        + f'<link rel="canonical" href="https://yeban.wangda.today/help/{book}/{lang}/">\n'
+        + "".join(
+            f'<link rel="alternate" hreflang="{HTML_LANG[lg]}" href="https://yeban.wangda.today/help/{book}/{lg}/">\n'
+            for lg in LANGS
+        )
+        + f'<link rel="alternate" hreflang="x-default" href="https://yeban.wangda.today/help/{book}/en/">\n'
         '<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>\n'
         "<body>"
         + GTM_BODY
@@ -1352,6 +1460,8 @@ def canonical_chapter_stems(manual_root: Path, book: str) -> list[str]:
 def build_all(manual_root: Path, help_root: Path) -> None:
     total_pages = 0
     for book in BOOKS:
+        REF_LABELS.clear()
+        REF_LABELS.update(collect_ref_labels(manual_root, book))
         fig_src = manual_root / book / "figures"
         available_pngs = {p.stem for p in fig_src.glob("*.png")}
         stems = canonical_chapter_stems(manual_root, book)
