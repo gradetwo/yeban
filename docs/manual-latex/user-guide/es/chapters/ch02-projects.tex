@@ -186,7 +186,7 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 
 Estos datos rigen las conversiones posteriores: la longitud del compás procede de la indicación de compás (\texttt{BarGrid}), y la rejilla de código de tiempo, de la indicación de compás
 del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
-del motivo literalmente (p.\ ej.\ «indicación de compás no válida, no se puede calcular la longitud del clip», localizado al idioma de la interfaz (el registro conserva el original chino)) en lugar de sustituir un valor por defecto en
+del motivo concreto (el numerador está fuera del rango 1--32 o el denominador no es uno de 1, 2, 4, 8, 16 y 32; localizado al idioma de la interfaz, el registro conserva el original chino) en lugar de sustituir un valor por defecto en
 silencio.
 
 El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.
@@ -208,7 +208,7 @@ registrada, no un fallo.
 
 Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos --- «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.
 
-De dónde puede venir el error de compás inválido: la indicación de compás en el formulario Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
+De dónde puede venir el error de compás inválido: la indicación de compás en el formulario Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que un error de validación de la indicación de compás no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
 
 \subsection{Mapa de tempo y transporte en tiempo real}
 

@@ -99,10 +99,7 @@ The section swatch sits on the section bar in the arrangement view (\texttt{sect
 Once a clip is created on a track it appears on the timeline. Its content depends on
 the track type: notes on a MIDI track (written in the piano roll, Chapter~\ref{ch:piano-roll}), audio
 material on an audio track. An empty MIDI clip defaults to four bars, its tick length
-derived from the project's time signature; if the time signature is invalid the display
-layer localizes the reason to the current UI language---in English it reads
-\texttt{invalid time signature, cannot compute clip length}---instead of inventing
-a length.
+derived from the project's time signature; if the time signature is invalid the display layer reports the specific validation reason, localized to the current UI language, instead of inventing a length.
 
 \subsection{Waveform display and zoom for audio clips}
 

@@ -179,7 +179,7 @@ empty project; they are written into the new project:
 These set the tick-0 baseline: bar length and timecode are computed from the meter;
 after a meter change, \texttt{BarGrid} takes the meter of each segment (see below).
 When a time signature is invalid,
-the app reports the reason literally (e.g.\ ``invalid time signature, cannot compute clip length'', localized to the UI language (the log keeps the Chinese original)) instead of quietly substituting a default.
+the app reports the specific reason---the numerator is out of range 1--32, or the denominator is not one of 1, 2, 4, 8, 16 and 32 (localized to the UI language; the log keeps the Chinese original)---instead of quietly substituting a default.
 
 The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in it shows ``预备'' (getting ready), while the remaining seconds are shown by the count-in status label in the transport bar; this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.
 
@@ -199,7 +199,7 @@ shows a notice about the meter gap. This is a registered limitation, not a failu
 
 Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots --- ``001.02.240'' means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.
 
-Where the invalid-meter error can come from: the meter in the New Project form is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so ``invalid time signature, cannot compute clip length'' cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
+Where the invalid-meter error can come from: the meter in the New Project form is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so a time-signature validation error cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
 
 \subsection{Tempo map and realtime transport}
 

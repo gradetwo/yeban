@@ -179,7 +179,7 @@ projeto vazio; eles são gravados no novo projeto:
 
 Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso\index{fórmula de compasso} (\texttt{BarGrid}), e a
 grade de timecode vem da fórmula de compasso do projeto. Quando uma fórmula de compasso é
-inválida, o aplicativo informa o motivo literalmente (por exemplo, ``Fórmula de compasso inválida, não é possível calcular o comprimento do clipe'', localizado no idioma da interface (o log mantém o original em chinês)) em vez de substituir silenciosamente por um padrão.
+inválida, o aplicativo informa o motivo concreto (o numerador está fora do intervalo 1--32 ou o denominador não é um de 1, 2, 4, 8, 16 e 32; localizado no idioma da interface, o log mantém o original em chinês) em vez de substituir silenciosamente por um padrão.
 
 O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, mostra «预备» (preparando); os segundos restantes aparecem no rótulo de estado da contagem regressiva na barra de transporte; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4.
 
@@ -198,7 +198,7 @@ pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra um a
 
 As leituras de timecode têm largura fixa: 3 dígitos para o compasso (a partir de 1), 2 para o tempo (a partir de 1) e 3 para o tick dentro do tempo (a partir de 0), separados por pontos --- «001.02.240» significa compasso 1, tempo 2, tick 240. Um número de compasso com mais de três dígitos é escrito por inteiro, sem truncamento.
 
-De onde pode vir o erro de compasso inválido: a indicação de compasso no formulário Novo projeto é um passo a passo --- o numerador fica limitado a 1--32 e o denominador só percorre 1, 2, 4, 8, 16 e 32 ---, então «invalid time signature, cannot compute clip length» não pode ser disparada pelo próprio fluxo de criação. Ela vem de arquivos de projeto editados à mão, gravações via API externa ou criação de clips, isto é, de entradas que não são o formulário de criação.
+De onde pode vir o erro de compasso inválido: a indicação de compasso no formulário Novo projeto é um passo a passo --- o numerador fica limitado a 1--32 e o denominador só percorre 1, 2, 4, 8, 16 e 32 ---, então um erro de validação da fórmula de compasso não pode ser disparada pelo próprio fluxo de criação. Ela vem de arquivos de projeto editados à mão, gravações via API externa ou criação de clips, isto é, de entradas que não são o formulário de criação.
 
 \subsection{Mapa de andamento e transporte em tempo real}
 
