@@ -106,7 +106,7 @@
   "quickstart.req_linux": "Linux のビルド依存：pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev libasound2-dev",
   "quickstart.req_macos": "macOS のビルド依存：Xcode Command Line Tools（xcode-select --install）",
   "quickstart.req_os": "macOS（Apple Silicon / Intel）、Linux（X11 または Wayland）、Windows",
-  "quickstart.req_rust": "Rust 1.99.0（rust-toolchain.toml で固定。rustup が自動でインストールし、rustfmt と clippy のコンポーネントも同じく固定されます）",
+  "quickstart.req_rust": "Rust 1.100.1（rust-toolchain.toml で固定。rustup が自動でインストールし、rustfmt と clippy のコンポーネントも同じく固定されます）",
   "quickstart.req_title": "動作環境",
   "quickstart.run_code": "cargo run --release -p yeban-app                  # デスクトップのメインウィンドウを開く（ディスプレイが必要）\ncargo run --release -p yeban-app -- --headless    # ディスプレイ不要：headless ok を表示して 0 で終了\ncargo run --release -p yeban-app -- --help        # すべてのスイッチと組み合わせの意味、終了コード\n\n# 以下はどれもディスプレイ不要\ncargo run --release -p yeban-app -- --save-as demo.yeban                     # 内蔵デモプロジェクトを .yeban ファイルに書き出す\ncargo run --release -p yeban-app -- --open demo.yeban --headless             # それを開いて、何が読み込まれたかを表示\ncargo run --release -p yeban-app -- --open demo.yeban --export-elements e.txt # 意味要素の一覧を書き出す\n\ncargo run --release -p yeban-mcp                  # Intent API v2 の stdio 形態（MCP サービス）",
   "quickstart.run_title": "実行",

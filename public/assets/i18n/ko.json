@@ -106,7 +106,7 @@
   "quickstart.req_linux": "Linux 빌드 의존성: pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev libasound2-dev",
   "quickstart.req_macos": "macOS 빌드 의존성: Xcode Command Line Tools(xcode-select --install)",
   "quickstart.req_os": "macOS(Apple Silicon / Intel), Linux(X11 또는 Wayland), Windows",
-  "quickstart.req_rust": "Rust 1.99.0(rust-toolchain.toml로 고정. rustup이 자동으로 설치하며, rustfmt와 clippy 구성 요소도 함께 고정됩니다)",
+  "quickstart.req_rust": "Rust 1.100.1(rust-toolchain.toml로 고정. rustup이 자동으로 설치하며, rustfmt와 clippy 구성 요소도 함께 고정됩니다)",
   "quickstart.req_title": "요구 사항",
   "quickstart.run_code": "cargo run --release -p yeban-app                  # 데스크톱 메인 창 열기(디스플레이 필요)\ncargo run --release -p yeban-app -- --headless    # 디스플레이 불필요: headless ok를 출력하고 0으로 종료\ncargo run --release -p yeban-app -- --help        # 모든 스위치와 조합 의미, 종료 코드\n\n# 아래 항목은 모두 디스플레이가 필요 없습니다\ncargo run --release -p yeban-app -- --save-as demo.yeban                     # 내장 데모 프로젝트를 .yeban 파일로 쓰기\ncargo run --release -p yeban-app -- --open demo.yeban --headless             # 그것을 열고 무엇을 읽었는지 출력\ncargo run --release -p yeban-app -- --open demo.yeban --export-elements e.txt # 의미 요소 목록 내보내기\n\ncargo run --release -p yeban-mcp                  # Intent API v2의 stdio 형태(MCP 서비스)",
   "quickstart.run_title": "실행",
