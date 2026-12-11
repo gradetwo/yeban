@@ -5,7 +5,7 @@
 
 ---
 
-## 1. 六个 workflow
+## 1. 七个 workflow
 
 | 文件 | 触发 | 用途 |
 | :--- | :--- | :--- |
@@ -14,6 +14,7 @@
 | `.github/workflows/nightly.yml` | **自动**：`push` 到 `main` 且非纯文档变更（`paths-ignore: **/*.md`）；另加 `workflow_dispatch`；**无定时 schedule** | `main` 变更后打包：把 `main` 的树用**默认 feature** 真编译一次 → 打 DMG/MSI/DEB + 归档并自验 → 删后重建 nightly Release（不重跑 `release.yml` 的重门禁；`concurrency` 组只编最新） |
 | `.github/workflows/release.yml` | **自动**：`push` 标签 `v*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ 默认自动公开发布（tag push 时 `DRAFT=false`；`workflow_dispatch` 的 `draft` 缺省也是 `false`），只有显式勾选 `draft` 才先建 draft Release、由负责人复核后手动 publish |
 | `.github/workflows/docs-manual.yml` | **自动**：`push` / `pull_request` 命中 `docs/manual-latex/**`、`scripts/gates/check_manual_*.py` 或本文件自身；另加 `workflow_dispatch`（可选 `check_links`，默认开） | 手册门禁：XeLaTeX 编 5 卷 × 8 语 = 40 个构建目标（8 语是当前默认发布子集；fr 源码存在但默认 LANGS 未含 fr；缺字须为 0）→ 手册质量门禁（外链可达、术语表；截图/帮助映射默认只报告，`--strict-screenshots` / `--strict-help-map` 才阻断） |
+| `.github/workflows/docs-manual-sync.yml` | **自动**：`push` 到 `main` 且命中 `docs/manual-latex/**` 或本文件自身；另加 `workflow_dispatch`（可选 `dry_run`，默认 `false`，只构建校验不推送） | 手册 → 网站 help 自动同步：XeLaTeX 编全部手册 PDF + 用 `website` 分支生成器生成 help HTML，校验计数/缺字后推 `website` 分支并显式 dispatch `site-deploy.yml`（详见 `docs/manual-latex/common/WEBSITE-HELP-SYNC.md`） |
 | `.github/workflows/site-deploy.yml` | **自动**：`push` 到 `website` 且命中 `public/**`、`scripts/**`、`wrangler.toml`、`package.json`、`.github/workflows/site-deploy.yml` 五条 `paths`；另加 `workflow_dispatch`（可选 `ref`；`deploy` 默认 `true`，校验通过即部署） | 官网 `yeban.wangda.today`（`website` 分支）：站点静态契约检查 → Chromium 浏览器核验（含截图归档）→ `wrangler deploy` 到 Cloudflare Workers；`main` 上的同名文件只有 `check` 与 `deploy`，`visual` job 只在 `website` 分支那份里 |
 
 ### 为什么自动档只跑这些
