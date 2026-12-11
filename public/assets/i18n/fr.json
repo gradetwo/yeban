@@ -106,7 +106,7 @@
   "quickstart.req_linux": "Dépendances de compilation Linux : pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev libasound2-dev",
   "quickstart.req_macos": "Dépendances de compilation macOS : Xcode Command Line Tools (xcode-select --install)",
   "quickstart.req_os": "macOS (Apple Silicon / Intel), Linux (X11 ou Wayland), Windows",
-  "quickstart.req_rust": "Rust 1.99.0 (épinglé par rust-toolchain.toml ; rustup l'installe automatiquement, et les composants rustfmt et clippy sont épinglés de la même façon)",
+  "quickstart.req_rust": "Rust 1.100.1 (épinglé par rust-toolchain.toml ; rustup l'installe automatiquement, et les composants rustfmt et clippy sont épinglés de la même façon)",
   "quickstart.req_title": "Prérequis",
   "quickstart.run_code": "cargo run --release -p yeban-app                  # Ouvrir la fenêtre principale (écran requis)\ncargo run --release -p yeban-app -- --headless    # Sans écran : affiche headless ok puis quitte avec 0\ncargo run --release -p yeban-app -- --help        # Tous les commutateurs, leur sémantique combinée et les codes de sortie\n\n# Rien de ce qui suit n'a besoin d'écran\ncargo run --release -p yeban-app -- --save-as demo.yeban                     # Écrire le projet de démonstration intégré dans un fichier .yeban\ncargo run --release -p yeban-app -- --open demo.yeban --headless             # L'ouvrir et afficher ce qui a été lu\ncargo run --release -p yeban-app -- --open demo.yeban --export-elements e.txt # Exporter la liste des éléments sémantiques\n\ncargo run --release -p yeban-mcp                  # Intent API v2 en mode stdio (le service MCP)",
   "quickstart.run_title": "Exécution",

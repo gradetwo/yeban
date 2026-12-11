@@ -106,7 +106,7 @@
   "quickstart.req_linux": "Dependencias de compilación en Linux: pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev libasound2-dev",
   "quickstart.req_macos": "Dependencias de compilación en macOS: Xcode Command Line Tools (xcode-select --install)",
   "quickstart.req_os": "macOS (Apple Silicon / Intel), Linux (X11 o Wayland), Windows",
-  "quickstart.req_rust": "Rust 1.99.0 (fijado por rust-toolchain.toml; rustup lo instala automáticamente, y los componentes rustfmt y clippy también están fijados)",
+  "quickstart.req_rust": "Rust 1.100.1 (fijado por rust-toolchain.toml; rustup lo instala automáticamente, y los componentes rustfmt y clippy también están fijados)",
   "quickstart.req_title": "Requisitos",
   "quickstart.run_code": "cargo run --release -p yeban-app                  # Abrir la ventana principal (requiere pantalla)\ncargo run --release -p yeban-app -- --headless    # Sin pantalla: imprime headless ok y sale con 0\ncargo run --release -p yeban-app -- --help        # Todos los modificadores, su semántica combinada y los códigos de salida\n\n# Nada de lo siguiente necesita pantalla\ncargo run --release -p yeban-app -- --save-as demo.yeban                     # Escribir el proyecto de demostración integrado en un archivo .yeban\ncargo run --release -p yeban-app -- --open demo.yeban --headless             # Abrirlo e imprimir lo que se leyó\ncargo run --release -p yeban-app -- --open demo.yeban --export-elements e.txt # Exportar la lista de elementos semánticos\n\ncargo run --release -p yeban-mcp                  # Intent API v2 en modo stdio (el servicio MCP)",
   "quickstart.run_title": "Ejecución",
