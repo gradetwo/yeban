@@ -79,11 +79,9 @@ La cible est décidée selon la priorité suivante, la première correspondance 
 
 \subsection{Enregistrement punch-in / punch-out}
 
-La barre de transport porte trois boutons de punch : \texttt{IN}, \texttt{OUT} et
-Effacer (×). \texttt{IN} place le point d'entrée (punch-in) sur la tête de lecture,
-\texttt{OUT} y place le point de sortie (punch-out) ; Effacer retire les deux points
-d'un coup (il n'apparaît que lorsqu'un point est posé). Les points font partie de la
-configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : c'est un état de l'interface, perdu à la fermeture du projet, et elle n'est pas enregistrée avec lui ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre~\ref{ch:tracks-clips}, section « Boucle du clip ».
+Les trois actions de punch---\texttt{IN}, \texttt{OUT} et Effacer (×)---se trouvent dans le menu débordant … de la barre de transport ; la barre principale n'a pas de boutons de punch propres. \texttt{IN} place le point d'entrée (punch-in) sur la tête de lecture,
+\texttt{OUT} y place le point de sortie (punch-out) ; Effacer retire les deux points d'un coup (la ligne est toujours présente ; sans point posé, elle ne fait rien). Les points font partie de la
+configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : ses ticks de début et de fin font partie de la configuration de transport du projet et sont sérialisés avec lui, mais l'interrupteur est un état de l'interface et il est réinitialisé (non restauré) à l'ouverture d'un projet ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre~\ref{ch:tracks-clips}, section « Boucle du clip ».
 
 Règles d'intervalle : un intervalle de punch n'existe que si IN et OUT sont tous les
 deux posés et si OUT est après IN. IN seul ne définit pas d'intervalle de remplacement
@@ -99,8 +97,7 @@ annulation les restaure), et l'audio hors intervalle n'est pas placé. Si
 l'enregistrement ne couvre pas tout l'intervalle, la dépose est refusée plutôt que de
 placer une prise partielle.
 
-L'intervalle de punch n'est visible que sur la barre de transport (elle affiche les
-valeurs en ticks de IN et OUT) ; la règle et la vue d'arrangement ne dessinent aucune
+Les points n'ont aujourd'hui aucune représentation visible : la barre de transport déclare seulement des propriétés de ticks IN/OUT et n'affiche aucune valeur ; la règle et la vue d'arrangement ne dessinent aucune
 bande de punch.
 
 \subsection{Métronome, décompte et enregistrement}

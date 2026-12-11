@@ -89,11 +89,10 @@ The landing target is decided by the following priority, first match wins: armed
 
 \subsection{Punch-in / Punch-out recording}
 
-The transport bar has three punch\index{punch-in / punch-out recording} buttons: \texttt{IN}, \texttt{OUT} and Clear (×).
+The three punch\index{punch-in / punch-out recording} actions---\texttt{IN}, \texttt{OUT} and Clear (×)---live in the transport bar's … overflow menu; the main transport strip has no separate punch buttons.
 \texttt{IN} records the current playhead as the punch-in point, \texttt{OUT} records it
-as the punch-out point; Clear removes both markers at once (it only appears once a
-marker is set). The markers are part of the project's transport configuration and are
-saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter~\ref{ch:tracks-clips}, the “Clip Loop” section.
+as the punch-out point; Clear removes both markers at once (the row is always present; with no markers it is a no-op). The markers are part of the project's transport configuration and are
+saved with the project. The loop range (transport cycle) is different from the punch range: its start/end ticks live in the project transport configuration and are serialized with the project, while the on/off switch is interface state and is reset, not restored, when a project opens; the difference between clip loop and transport cycle is explained in Chapter~\ref{ch:tracks-clips}, the “Clip Loop” section.
 
 Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
@@ -108,8 +107,7 @@ undo step restores them), and audio outside the interval is not placed. If the
 recording does not cover the whole interval, landing is refused rather than placing a
 partial take.
 
-The punch interval is only visible on the transport bar (it shows the IN/OUT tick
-values); the ruler and arrangement view draw no punch band.
+Markers currently have no visible representation in the interface: the transport bar only declares IN/OUT tick properties and renders no readout; the ruler and arrangement view draw no punch band.
 
 \subsection{Metronome, count-in and recording}
 

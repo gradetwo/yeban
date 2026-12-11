@@ -85,11 +85,10 @@ O destino é decidido pela seguinte prioridade, vence a primeira coincidência: 
 
 \subsection{Gravação com punch-in / punch-out}
 
-A barra de transporte tem três botões de punch: \texttt{IN}, \texttt{OUT} e Limpar (×).
+As três ações de punch---\texttt{IN}, \texttt{OUT} e Limpar (×)---ficam no menu excedente … da barra de transporte; a barra principal não tem botões de punch próprios.
 \texttt{IN} marca a posição atual de reprodução como ponto de entrada (punch-in),
-\texttt{OUT} como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez
-(só aparece quando há alguma marca). As marcas fazem parte da configuração de
-transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: é estado da interface, perdido ao fechar o projeto e não é salvo com ele; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo~\ref{ch:tracks-clips}, seção «Loop de clipe».
+\texttt{OUT} como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez (a linha está sempre presente; sem marcas, não faz nada). As marcas fazem parte da configuração de
+transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: seus ticks de início e fim ficam na configuração de transporte do projeto e são serializados com ele, mas o interruptor é estado da interface e é redefinido (não restaurado) ao abrir um projeto; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo~\ref{ch:tracks-clips}, seção «Loop de clipe».
 
 Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
 posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
@@ -104,8 +103,7 @@ intervalo são substituídos pela mesma ação (um único desfazer os restaura) 
 fora do intervalo não é depositado. Se a gravação não cobre todo o intervalo, o
 depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, o depósito inteiro também é recusado (\texttt{PunchPartialOverlap}): não há substituição parcial nem corte do clip antigo.
 
-O intervalo de punch só é visível na barra de transporte (ela mostra os valores em
-ticks de IN e OUT); a régua e a vista de arranjo não desenham nenhuma faixa de punch.
+As marcas hoje não têm representação visível: a barra de transporte apenas declara propriedades de ticks de IN e OUT e não mostra leitura de ticks; a régua e a vista de arranjo não desenham nenhuma faixa de punch.
 
 \subsection{Metrônomo, contagem de entrada e gravação}
 

@@ -85,11 +85,10 @@ Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer g
 
 \subsection{Punch-Aufnahme (Punch-in / Punch-out)}
 
-Die Transportleiste hat drei Punch-Tasten: \texttt{IN}, \texttt{OUT} und Löschen (×).
+Die drei Punch-Aktionen---\texttt{IN}, \texttt{OUT} und Löschen (×)---liegen im …-Überlaufmenü der Transportleiste; die Transportleiste selbst hat keine eigenen Punch-Tasten.
 \texttt{IN} setzt den Punch-in\index{Punch-in / Punch-out} an der Abspielposition, \texttt{OUT} den Punch-out;
-Löschen entfernt beide Marken auf einmal (die Taste erscheint erst, wenn eine Marke
-gesetzt ist). Die Marken gehören zur Transportkonfiguration des Projekts und werden
-mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Er ist Oberflächenzustand, geht beim Schließen des Projekts verloren und wird nicht mit ihm gespeichert; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel~\ref{ch:tracks-clips}, Abschnitt „Clip-Loop“.
+Löschen entfernt beide Marken auf einmal (die Zeile ist immer vorhanden und ohne gesetzte Marke ein Leerlauf). Die Marken gehören zur Transportkonfiguration des Projekts und werden
+mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Seine Start-/End-Ticks liegen in der Transportkonfiguration des Projekts und werden mit ihm serialisiert, der Ein-/Aus-Schalter ist jedoch Oberflächenzustand und wird beim Öffnen eines Projekts zurückgesetzt statt wiederhergestellt; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel~\ref{ch:tracks-clips}, Abschnitt „Clip-Loop“.
 
 Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
 und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
@@ -105,8 +104,7 @@ Rückgängigmachen stellt sie wieder her), und Audio außerhalb des Intervalls w
 abgelegt. Deckt die Aufnahme nicht das ganze Intervall ab, wird das Ablegen
 verweigert, statt einen Teil-Take abzulegen.
 
-Das Punch-Intervall ist nur auf der Transportleiste sichtbar (sie zeigt die Tick-Werte
-von IN und OUT); Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.
+Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste deklariert nur IN/OUT-Tick-Eigenschaften und zeigt keine Tick-Anzeige; Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.
 
 \subsection{Metronom, Count-in und Aufnahme}
 
