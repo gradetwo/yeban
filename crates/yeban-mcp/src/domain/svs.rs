@@ -1719,16 +1719,29 @@ mod tests {
 
     #[test]
     fn non_loopback_http_is_rejected_by_default() {
-        let err = resolve_config_with_env(None, Some("http://svs.example.com:8000"), Some("secret"), false)
-            .expect_err("非环回明文 http 必须默认拒绝");
+        let err = resolve_config_with_env(
+            None,
+            Some("http://svs.example.com:8000"),
+            Some("secret"),
+            false,
+        )
+        .expect_err("非环回明文 http 必须默认拒绝");
         let dbg = format!("{err:?}");
-        assert!(dbg.contains("insecureHttpService"), "期望包含 insecureHttpService，实际：{dbg}");
+        assert!(
+            dbg.contains("insecureHttpService"),
+            "期望包含 insecureHttpService，实际：{dbg}"
+        );
     }
 
     #[test]
     fn non_loopback_http_requires_explicit_opt_in_and_still_warns() {
-        let cfg = resolve_config_with_env(None, Some("http://svs.example.com:8000"), Some("secret"), true)
-            .expect("显式豁免后允许非环回 http");
+        let cfg = resolve_config_with_env(
+            None,
+            Some("http://svs.example.com:8000"),
+            Some("secret"),
+            true,
+        )
+        .expect("显式豁免后允许非环回 http");
         assert_eq!(cfg.warnings.len(), 1);
         assert_eq!(
             cfg.warnings[0].get("reason").and_then(Value::as_str),
@@ -1738,12 +1751,14 @@ mod tests {
 
     #[test]
     fn loopback_http_and_remote_https_are_allowed_without_warning() {
-        let local = resolve_config_with_env(None, Some("http://127.0.0.1:8000"), Some("secret"), false)
-            .expect("环回 http 允许");
+        let local =
+            resolve_config_with_env(None, Some("http://127.0.0.1:8000"), Some("secret"), false)
+                .expect("环回 http 允许");
         assert!(local.warnings.is_empty());
 
-        let remote = resolve_config_with_env(None, Some("https://svs.example.com"), Some("secret"), false)
-            .expect("远端 https 允许");
+        let remote =
+            resolve_config_with_env(None, Some("https://svs.example.com"), Some("secret"), false)
+                .expect("远端 https 允许");
         assert!(remote.warnings.is_empty());
     }
 }

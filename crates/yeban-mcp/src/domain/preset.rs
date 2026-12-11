@@ -454,7 +454,8 @@ fn sample_status_cache_key(
     }
 }
 
-fn sample_status_cache() -> &'static std::sync::Mutex<std::collections::BTreeMap<SampleStatusCacheKey, Value>> {
+fn sample_status_cache()
+-> &'static std::sync::Mutex<std::collections::BTreeMap<SampleStatusCacheKey, Value>> {
     static CACHE: std::sync::OnceLock<
         std::sync::Mutex<std::collections::BTreeMap<SampleStatusCacheKey, Value>>,
     > = std::sync::OnceLock::new();
@@ -1903,8 +1904,14 @@ mod tests {
 
         let first = sample_status(&sfz_str);
         assert_eq!(first.get("sfzPresent").and_then(Value::as_bool), Some(true));
-        assert_eq!(first.get("presentSampleCount").and_then(Value::as_u64), Some(0));
-        assert_eq!(first.get("missingSampleCount").and_then(Value::as_u64), Some(1));
+        assert_eq!(
+            first.get("presentSampleCount").and_then(Value::as_u64),
+            Some(0)
+        );
+        assert_eq!(
+            first.get("missingSampleCount").and_then(Value::as_u64),
+            Some(1)
+        );
 
         let second = sample_status(&sfz_str);
         assert_eq!(first, second, "重复调用应命中缓存并返回一致结果");
@@ -1914,8 +1921,14 @@ mod tests {
         std::fs::write(dir.join("kick.wav"), b"RIFF").expect("write sample");
         let third = sample_status(&sfz_str);
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(third.get("presentSampleCount").and_then(Value::as_u64), Some(1));
-        assert_eq!(third.get("missingSampleCount").and_then(Value::as_u64), Some(0));
+        assert_eq!(
+            third.get("presentSampleCount").and_then(Value::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            third.get("missingSampleCount").and_then(Value::as_u64),
+            Some(0)
+        );
     }
 
     #[test]

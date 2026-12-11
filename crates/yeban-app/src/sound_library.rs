@@ -646,7 +646,10 @@ pub fn verify_catalog_sha256(text: &str, expected_hex: &str) -> Result<(), Catal
             "{CATALOG_SHA256_ENV} 不是合法的 64 位十六进制 SHA-256 指纹"
         )));
     }
-    let actual: String = sha2::Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    let actual: String = sha2::Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if actual != expected {
         return Err(CatalogError::Malformed(format!(
             "目录清单 SHA-256 不匹配：期望 {expected}，实得 {actual}"

@@ -113,7 +113,11 @@ fn draw_top_bar(frame: &mut Frame<'_>, area: Rect, app: &App) {
         ),
     ];
     spans.push(Span::styled(
-        format!("  [{}] [{}]", view_name(app.view), tool_label(app.active_tool)),
+        format!(
+            "  [{}] [{}]",
+            view_name(app.view),
+            tool_label(app.active_tool)
+        ),
         Style::default().fg(theme::GOLD_DEEP),
     ));
     if !app.ai_drawer.proposals.is_empty() {
@@ -848,7 +852,10 @@ fn draw_inspector(frame: &mut Frame<'_>, area: Rect, app: &App) {
         ]),
         Line::from(vec![
             Span::styled("工具 ", dim),
-            Span::styled(tool_label(app.active_tool), Style::default().fg(theme::GOLD)),
+            Span::styled(
+                tool_label(app.active_tool),
+                Style::default().fg(theme::GOLD),
+            ),
         ]),
         Line::from(vec![
             Span::styled("响度 ", dim),
@@ -1236,7 +1243,6 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
     );
 }
 
-
 /// 绘制底部控制台多页签抽屉（对齐 GUI F3 控制台：混音台 / 设备链 / 响度电平 / AI 提案）。
 fn draw_console_drawer(frame: &mut Frame<'_>, area: Rect, app: &App, active: ConsoleTab) {
     let mut title_parts = Vec::with_capacity(ConsoleTab::ALL.len());
@@ -1257,7 +1263,9 @@ fn draw_console_drawer(frame: &mut Frame<'_>, area: Rect, app: &App, active: Con
 
     let dim = Style::default().fg(theme::INK1);
     let bright = Style::default().fg(theme::INK0);
-    let gold = Style::default().fg(theme::GOLD_BRIGHT).add_modifier(Modifier::BOLD);
+    let gold = Style::default()
+        .fg(theme::GOLD_BRIGHT)
+        .add_modifier(Modifier::BOLD);
 
     let mut lines: Vec<Line<'_>> = Vec::new();
     match active {
@@ -1296,10 +1304,7 @@ fn draw_console_drawer(frame: &mut Frame<'_>, area: Rect, app: &App, active: Con
                     Span::styled(
                         format!(
                             "  SFZ：{}",
-                            track
-                                .sampler
-                                .as_ref()
-                                .map_or("—", |s| s.path.as_str())
+                            track.sampler.as_ref().map_or("—", |s| s.path.as_str())
                         ),
                         dim,
                     ),
@@ -1373,7 +1378,11 @@ fn draw_console_drawer(frame: &mut Frame<'_>, area: Rect, app: &App, active: Con
                 Span::styled(
                     format!(
                         "{}（累计 {} 次；:autosave on|off|now）",
-                        if app.autosave.enabled { "开启" } else { "关闭" },
+                        if app.autosave.enabled {
+                            "开启"
+                        } else {
+                            "关闭"
+                        },
                         app.autosave.count
                     ),
                     bright,
@@ -1396,7 +1405,11 @@ fn draw_console_drawer(frame: &mut Frame<'_>, area: Rect, app: &App, active: Con
                 )));
             } else {
                 for (idx, p) in app.ai_drawer.proposals.iter().enumerate() {
-                    let marker = if idx == app.ai_drawer.selected { "▸" } else { " " };
+                    let marker = if idx == app.ai_drawer.selected {
+                        "▸"
+                    } else {
+                        " "
+                    };
                     let style = if idx == app.ai_drawer.selected {
                         gold
                     } else {

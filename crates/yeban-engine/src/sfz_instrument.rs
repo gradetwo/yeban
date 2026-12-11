@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use yeban_dsp::polysynth::{NO_PITCH_SHAPE, steal_fade_frames_for};
 use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
+use yeban_dsp::polysynth::{NO_PITCH_SHAPE, steal_fade_frames_for};
 use yeban_dsp::reverb::{Reverb, ReverbParams};
 use yeban_dsp::voice_filter::{
     ThreeBandEq, ThreeBandEqBand, ThreeBandEqKind, VoiceFilter, VoiceFilterKind,
@@ -7844,7 +7844,10 @@ impl BusProcessor {
                     predelay,
                     ..defaults
                 });
-                (Self::Reverb(reverb), (Some(size), Some(damp), Some(predelay)))
+                (
+                    Self::Reverb(reverb),
+                    (Some(size), Some(damp), Some(predelay)),
+                )
             }
             BusKind::Chorus => {
                 let mut chorus = Box::new(Modulation::new(sample_hz));
@@ -8095,20 +8098,31 @@ bus=fx2
 type=delay
 ";
         let inst = SfzInstrument::load(sfz.to_owned(), &ParseLimits::default()).expect("parse sfz");
-        let parsed_warnings = inst.with_instrument(|p| p.warnings().to_vec()).expect("warnings");
+        let parsed_warnings = inst
+            .with_instrument(|p| p.warnings().to_vec())
+            .expect("warnings");
         assert!(
             parsed_warnings.is_empty(),
             "chorus/delay on fx1-fx2 should not emit EffectNotProcessed: {parsed_warnings:?}"
         );
         let sample = InMemorySample::sine(440.0, 48_000.0, 512);
         let prepared = PreparedSfz::prepare(&inst, &sample, 48_000.0).expect("prepare");
-        assert_eq!(prepared.bus_effect(0).map(|b| b.kind()), Some(BusKind::Chorus));
-        assert_eq!(prepared.bus_effect(1).map(|b| b.kind()), Some(BusKind::Delay));
+        assert_eq!(
+            prepared.bus_effect(0).map(|b| b.kind()),
+            Some(BusKind::Chorus)
+        );
+        assert_eq!(
+            prepared.bus_effect(1).map(|b| b.kind()),
+            Some(BusKind::Delay)
+        );
 
         let mut out = vec![0.0_f32; 1024];
         let written = prepared.render_block_into(60, 100, &mut out);
         assert!(written > 0);
         let energy: f32 = out.iter().map(|s| s * s).sum();
-        assert!(energy > 0.0, "rendered audio with chorus+delay buses should be non-silent");
+        assert!(
+            energy > 0.0,
+            "rendered audio with chorus+delay buses should be non-silent"
+        );
     }
 }
