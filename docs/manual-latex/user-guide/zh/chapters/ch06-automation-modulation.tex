@@ -12,8 +12,8 @@
 
 
 
-自动化让参数随时间变化：你可以画一条曲线，也可以在播放中写入一个点（Touch 在松手时只写一个点）。
-这一章讲怎么显示泳道、四种写入模式各是什么意思，以及当前版本在调制上的
+自动化\index{自动化曲线 (automation)}让参数随时间变化：你可以画一条曲线，也可以在播放中写入一个点（Touch 在松手时只写一个点）。
+这一章讲怎么显示泳道、四种写入模式各是什么意思，以及当前版本在调制\index{调制 (modulation)}上的
 真实边界。
 
 \section{自动化曲线与写入模式}
@@ -123,7 +123,7 @@ Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读�
 参数控制：\texttt{lfo\_wave}（波形）、\texttt{lfo\_rate\_hz}（速率，默认
 5.0\,Hz）、\texttt{lfo\_depth}（深度，默认 0.0，即关闭）、\texttt{lfo\_target}
 （目标）。目标有三种：\texttt{Pitch}（颤音，深度单位为音分，0--1200）、
-\texttt{Amplitude}（震音，深度为线性增益分数，通常 0--1）、\texttt{Cutoff}（滤波摆动，深度单位为八度，通常 0--4）；深度大于 0 时 LFO
+\texttt{Amplitude}（震音，深度为线性增益分数，通常 0--1）、\texttt{Cutoff}（滤波摆动，深度单位为八度，通常 0--4）；深度大于 0 时 LFO\index{低频振荡器 (LFO)}
 生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*} 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（\texttt{crates/yeban-engine/src/synth.rs}）。
 
 \begin{figure}[htbp]

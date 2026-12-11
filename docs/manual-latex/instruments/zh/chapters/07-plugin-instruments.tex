@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》}{别的山上的石头也能磨玉；第三方插件乐器能把外部音源接进来，但要先看清扫描、装载与离线导出的边界。}
 
-插件乐器是把第三方音源接进夜半：你扫描本机的 VST3 与 CLAP，选中一个乐器类，把它装载到当前 MIDI 轨，工程里就多了一台“外部乐器”设备。它和内置合成器、SFZ 采样器不是同一套实现：插件内部参数不映射为夜半的普通设备卡旋钮；当前版本已支持 VST3 乐器与效果器的实时播放执行及 MIDI CC 路由（经 \texttt{IMidiMapping} 与 \texttt{IParameterChanges}），离线导出与整曲预览则走进程外隔离执行。本章按这条真实链路讲清扫描、装载、实时播放与离线导出的全部契约。
+插件乐器是把第三方音源接进夜半：你扫描本机的 VST3\index{VST3 插件} 与 CLAP\index{CLAP 插件}，选中一个乐器类，把它装载到当前 MIDI 轨，工程里就多了一台“外部乐器”设备。它和内置合成器、SFZ 采样器不是同一套实现：插件内部参数不映射为夜半的普通设备卡旋钮；当前版本已支持 VST3 乐器与效果器的实时播放执行及 MIDI CC 路由（经 \texttt{IMidiMapping} 与 \texttt{IParameterChanges}），离线导出与整曲预览则走进程外隔离执行。本章按这条真实链路讲清扫描、装载、实时播放与离线导出的全部契约。
 
 \section{支持范围}
 
@@ -28,7 +28,7 @@ AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \
 
 \section{入口与扫描}
 
-入口有两个：下坞工具栏/标签栏的“插件”按钮，以及空设备链里的“+ 插件与 ARA…”。打开的是同一个插件面板（无障碍标签“打开插件与 ARA 面板”）。
+入口有两个：下坞工具栏/标签栏的“插件”按钮，以及空设备链里的“+ 插件与 ARA\index{ARA 音频扩展}…”。打开的是同一个插件面板（无障碍标签“打开插件与 ARA 面板”）。
 
 \begin{table}[htbp]
 \centering
@@ -37,7 +37,7 @@ AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \
 \hline
 控件 & 作用 & 取值 & 备注 \\
 \hline
-额外扫描目录 & 追加到默认搜索路径 & 多个用分号 \texttt{;} 分隔 & 只影响扫描；装载还过路径门 \\
+额外扫描目录 & 追加到默认搜索路径 & 多个用分号 \texttt{;} 分隔 & 只影响扫描；装载还过路径门\index{插件路径门 (plugin path gate)} \\
 扫描 & 读取本机 VST3/CLAP 并逐类出行 & — & 坏插件以红色失败行留下，不打断整面板 \\
 行 & 一个类一行 & 类名/厂商/乐器或效果器/ARA/可用 & 模块级失败时类名为空 \\
 装载到当前轨 & 验证加载并写设备定义 & 只能选可用行 & 失败原文进结果行，不换默认插件 \\
@@ -49,9 +49,11 @@ AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \
 
 VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 可追加。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
 
-扫描完成后面板状态行报计数，口径固定：“扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用”。可用不含已禁用；失败只算真正不能实例化的处理器，等于总数减可用、跳过与已禁用；控制器／兼容类单列跳过，不计入失败；已禁用也不计入失败。没有跳过也没有禁用时状态行只报“扫描 N 个类：X 可用，Y 失败”。额外目录里不存在的路径不会被静默吞掉：状态行在计数后面逐条点名，“M 个额外扫描目录不存在，已跳过：<路径>”；只点名额外目录，默认搜索路径里的空目录不点名。
+扫描完成后，面板状态行会报告可用、失败、跳过与已禁用的数量；如果额外扫描目录里有不存在的路径，也会逐条点名提示。
 
-注意：扫描目录不等于允许装载目录。VST3 路径门认的根是 \texttt{YEBAN\_VST3\_PATHS} 环境变量加平台默认根；面板里临时填的额外目录只参与扫描，不在这个根集合里。要让额外目录里的 VST3 能装载，先把目录写进 \texttt{YEBAN\_VST3\_PATHS}，再重启应用；否则会看到“扫描得到、装载被拒”。CLAP 没有 VST3 根检查：选中的 \texttt{.clap} 只要求是真实存在的普通文件、可规范化、扩展名为 \texttt{.clap}。
+\begin{tipbox}
+\textbf{工程参考（扫描计数口径与路径门规则）}：状态行固定口径为“扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用”。可用不含已禁用；失败只算真正不能实例化的处理器，等于总数减可用、跳过与已禁用；控制器／兼容类单列跳过，不计入失败；已禁用也不计入失败。没有跳过也没有禁用时状态行只报“扫描 N 个类：X 可用，Y 失败”。额外目录里不存在的路径不会被静默吞掉：状态行在计数后面逐条点名，“M 个额外扫描目录不存在，已跳过：<路径>”；只点名额外目录，默认搜索路径里的空目录不点名。同时注意，扫描目录不等于允许装载目录：VST3 路径门认的根是 \texttt{YEBAN\_VST3\_PATHS} 环境变量加平台默认根；面板里临时填的额外目录只参与扫描，不在这个根集合里。要让额外目录里的 VST3 能装载，先把目录写进 \texttt{YEBAN\_VST3\_PATHS}，再重启应用；否则会看到“扫描得到、装载被拒”。CLAP 没有 VST3 根检查：选中的 \texttt{.clap} 只要求是真实存在的普通文件、可规范化、扩展名为 \texttt{.clap}。
+\end{tipbox}
 
 \section{装载契约}
 
@@ -67,7 +69,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 \begin{itemize}
   \item 设备名 = 插件实例名；
-  \item \texttt{latency\_samples} = 插件上报的延迟，参与轨道 PDC；
+  \item \texttt{latency\_samples} = 插件上报的延迟，参与轨道 PDC\index{插件延迟补偿 (PDC)}；
   \item \texttt{plugin} 绑定 = 路径、类名、装载时刻的状态快照；
   \item \texttt{params} 为空——夜半不把插件参数映射成自己的 DeviceParam。
 \end{itemize}
@@ -110,7 +112,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 \section{VST3 精选目录}
 
-面板里另有“VST3 精选目录”：内置一份与 gradetwo/yeban-extras 的 plugins/plugins.json 同步的快照，离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。下载只走厂商官方地址，夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标琥珀色（\texttt{Tokens.warn-amber}）、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。
+面板里另有“VST3 精选目录\index{VST3 精选目录}”：内置一份与 gradetwo/yeban-extras 的 plugins/plugins.json 同步的快照，离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。下载只走厂商官方地址，夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标琥珀色（\texttt{Tokens.warn-amber}）、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。
 
 \section{禁用与重新启用}
 
@@ -128,6 +130,15 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
   \item \textbf{第二台外部乐器不会顶替第一台。} 首台非旁通带绑定乐器胜出；其余进收据，不静默换源。
   \item \textbf{额外扫描目录不等于 VST3 可装载目录。} 要装载 VST3，目录必须进 \texttt{YEBAN\_VST3\_PATHS}；CLAP 走上面的文件门。
 \end{itemize}
+
+\section{动手练习}
+
+\begin{exercise}
+\begin{enumerate}
+  \item 从下坞打开插件面板执行一次本机扫描，对照状态行核对“可用、失败、跳过、已禁用”四项计数；若你有自定义插件目录，先将其写入 \texttt{YEBAN\_VST3\_PATHS} 重启后再验证装载。
+  \item 选中一个可用的 VST3 或 CLAP 乐器装载到当前 MIDI 轨，在钢琴卷帘写入 2 小节音符并实时播放确认发声；随后执行一次离线整轨导出，核对回执与导出 WAV 是否与实时听感一致。
+\end{enumerate}
+\end{exercise}
 
 \section{帮助主题映射}
 

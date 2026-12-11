@@ -33,7 +33,7 @@
   \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动适用于 16/24 位整型 PCM（WAV/FLAC）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 六种格式。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（WAV/FLAC）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 六种格式。
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 
@@ -75,7 +75,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 
 \subsection{读懂导出回执}
 
-导出回执给出实测读数：帧数、真峰值与限制器的工作量，以及输出位置。这些
+导出回执给出实测读数：帧数、真峰值\index{真峰值上限 (true peak ceiling)}与限制器的工作量，以及输出位置。这些
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
 注意：真峰值与限制器读数只在 GUI 回执里有；命令行 \texttt{exported-wav:} 一行没有这两项。
@@ -89,9 +89,9 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 给 \texttt{--export-wav} 配上这三个开关，就等于套用一份导出预设（与 MCP 的 \texttt{render\_master} 同口径）：
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}：响度归一化目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，偏离超过 $0.5$ LU 时响亮失败且不写文件；不给就不归一化。
+  \item \texttt{--loudness-target <lufs>}：响度归一化\index{响度归一化 (loudness normalization)}目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，偏离超过 $0.5$ LU 时响亮失败且不写文件；不给就不归一化。
   \item \texttt{--true-peak-ceiling <dbtp>}：真峰值上限，必须 $\le 0$；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。
-  \item \texttt{--mastering-clipper <spec>}：母带削波段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 \texttt{reachableIntegratedLufs} 给出当前参数的可达上限。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
+  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 \texttt{reachableIntegratedLufs} 给出当前参数的可达上限。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
 \end{itemize}
 
 \subsection{批量导出：一次调用跑完多个输出}
@@ -204,7 +204,9 @@ GUI 里开始分轨导出时，如果默认分轨文件夹里已有同名目标�
 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。回执里每条 \texttt{stem:} 行还自带 \texttt{path=}、\texttt{fileName=}、\texttt{bytes=}，不用打开 manifest 就能直接核对落盘文件；manifest 里另有每条分轨的 \texttt{sha256} 与总字节数 \texttt{bytesTotal}，两份证据互补。
 
-GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；有警告时再带 \texttt{durability\_warnings} 与 \texttt{durability\_warning}、\texttt{strip\_warnings} 与 \texttt{strip\_warning}）。持久化警告有三面：文本回执里一行 \texttt{committed=true durability=warning}、GUI 回执里 \texttt{durability\_warnings} 与 \texttt{durability\_warning} 两字段、manifest 与 MCP 里 \texttt{durabilityWarnings} 键。无警告时它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 \texttt{stripWarning} 时，结构化回执还会附带机器可读的 \texttt{reason} 字段，GUI 回执的 \texttt{strip\_warning} 会点名首条警告轨的轨名与 \texttt{trackId}。多轨分轨导出支持并行渲染（CLI 可用 \texttt{--render-threads} 控制线程数），提升大工程分轨导出速度。
+\begin{tipbox}
+\textbf{进阶与自动化参考（结构化回执字段与并行渲染）}：GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；有警告时再带 \texttt{durability\_warnings} 与 \texttt{durability\_warning}、\texttt{strip\_warnings} 与 \texttt{strip\_warning}）。持久化警告有三面：文本回执里一行 \texttt{committed=true durability=warning}、GUI 回执里 \texttt{durability\_warnings} 与 \texttt{durability\_warning} 两字段、manifest 与 MCP 里 \texttt{durabilityWarnings} 键。无警告时它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 \texttt{stripWarning} 时，结构化回执还会附带机器可读的 \texttt{reason} 字段，GUI 回执的 \texttt{strip\_warning} 会点名首条警告轨的轨名与 \texttt{trackId}。多轨分轨导出支持并行渲染（CLI 可用 \texttt{--render-threads} 控制线程数），提升大工程分轨导出速度。
+\end{tipbox}
 
 \begin{figure}[htbp]
 \centering
@@ -239,7 +241,7 @@ GUI 的目录选择与固定落点见上文「GUI 输出目录」一节。
 
 \subsection{MIDI：标准 SMF 的进出}
 
-「文件 $\to$ 导出 MIDI 文件...」把当前工程写成标准 MIDI 文件（SMF 1）：
+「文件 $\to$ 导出 MIDI 文件...」把当前工程写成标准 MIDI 文件（SMF\index{标准 MIDI 文件 (SMF)} 1）：
 conductor 轨在 tick 0 写速度与拍号基准，并写入工程 \texttt{tempo\_map} 与
 \texttt{time\_signature\_map} 在 tick $>$ 0 的变更点；每条可闻且实际有可导出 MIDI
 内容（音符或 CC）的轨道一条 MTrk，不可闻轨整条不导出但保留其通道槽位；音符的显式
@@ -250,12 +252,16 @@ PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；
 GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
 字母、数字、空格、\texttt{-}、\texttt{\_}，其余字符折成 \texttt{-}，空标题回落到
 \texttt{yeban}，截到 64 个字符），默认扩展名 \texttt{.mid}，用户删掉后缀时自动补上；
-取消则一位不写，状态行也不改。无头或装配期已定路径（NoPicker）才回落到模块路径
+取消则一位不写，状态行也不改。
+
+\begin{tipbox}
+\textbf{进阶与自动化参考（无头路径与命令行导出）}：无头或装配期已定路径（NoPicker）才回落到模块路径
 约定：环境变量 \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} 最高优先，其次是工程目录，
 新建未保存工程落文档目录下的 \texttt{Yeban/}，文件名 \texttt{ui-export.mid}。目标
 文件已存在时，对话框装配会先问一次原生覆盖确认；NoPicker 装配按拒绝覆盖处理，
 与命令行 \texttt{--export-midi} 同一策略。要明确指定任意路径，走命令行
 \texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。
+\end{tipbox}
 
 导入侧，「文件 $\to$ 导入 MIDI 文件...」先弹原生文件选择框（\texttt{.mid}/
 \texttt{.midi}），取消则不写工程；无头/测试（NoPicker）才回落到模块路径（默认
@@ -277,7 +283,7 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 
 \subsection{MusicXML 导入：从谱面导入音符}
 
-MusicXML 导入把谱面文件转成音符：命令行用 \texttt{--import-musicxml <文件>}，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。
+MusicXML\index{MusicXML 导入} 导入把谱面文件转成音符：命令行用 \texttt{--import-musicxml <文件>}，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。
 
 \subsection{实验性的 Logic 与 ALS 导出}
 
@@ -315,7 +321,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 \section{工程打包与归档}
 
 \texttt{.yeban} 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
-容器里，保存是原子写入（见第 2 章）。因此「分享工程」就是发这一个 \texttt{.yeban} 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时若缺素材会直接拒绝并列出缺失的哈希。
+容器里，保存是原子写入（见第~\ref{ch:projects}~章）。因此「分享工程」就是发这一个 \texttt{.yeban} 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时若缺素材会直接拒绝并列出缺失的哈希。
 
 「诊断 $\to$ 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。

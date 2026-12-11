@@ -3,7 +3,7 @@
 
 \classquote{其进锐者其退速。}{《孟子·尽心上》}{简注：冲得猛的，退得也快；压缩与瞬态处理要管住快起快落的峰值，而不是把整段压平。}
 
-动态处理改变的不是频率，而是\textbf{电平随时间的变化}。它让过响的峰值退让、让过轻的细节靠近，或者反过来把不该出现的声音挡住。压缩、限制、门限、扩展是四种不同目标；把“响”当成唯一目标，通常会把混音压扁。
+动态处理改变的不是频率，而是\textbf{电平随时间的变化}。它让过响的峰值退让、让过轻的细节靠近，或者反过来把不该出现的声音挡住。压缩\index{压缩器 (compressor)}、限制、门限、扩展是四种不同目标；把“响”当成唯一目标，通常会把混音压扁。
 
 \section{四种器件，四种目标}
 
@@ -14,8 +14,8 @@
 \hline
 器件 & 做什么 & 典型用途 \\
 \hline
-压缩器 & 超过阈值的部分按比率减小，未超过的部分不动 & 控制演唱/贝斯的动态，让轨在混音里更稳定 \\
-限制器 & 把峰值钉在天花板以下，比率极高、攻击极快 & 导出前防越峰，或保护后续器件 \\
+压缩器 & 超过阈值\index{阈值 (threshold)}的部分按比率减小，未超过的部分不动 & 控制演唱/贝斯的动态，让轨在混音里更稳定 \\
+限制器\index{限制器 (limiter)} & 把峰值钉在天花板以下，比率极高、攻击极快 & 导出前防越峰，或保护后续器件 \\
 门限器 & 低于阈值的部分衰减/静音 & 去掉底噪、串音、不需要的尾音 \\
 扩展器 & 低于阈值的部分进一步压低；向上扩展则抬高 & 恢复对比、做“更安静”的段落；向上扩展较少用 \\
 \hline
@@ -54,7 +54,7 @@
 参数 & 含义 & 范围 & 默认 \\
 \hline
 \texttt{threshold\_db} & 压缩起点 & $-120$–$24$ dBFS & $-12$ dBFS \\
-\texttt{ratio} & 压缩比 & 1–1000 & 4:1 \\
+\texttt{ratio} & 压缩比\index{压缩比 (ratio)} & 1–1000 & 4:1 \\
 \texttt{knee\_db} & 软膝宽度 & 0–24 dB & 6 dB \\
 \texttt{detector\_s} & RMS 检波窗口时间常数 & 0.0001–10 s & 0.005 s \\
 \texttt{attack\_s} & 增益向更小走的起振时间常数 & 0.0001–10 s & 0.01 s \\
@@ -107,7 +107,7 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。但一键插入的内置效果器只有 EQ、Reverb、Compressor 三件；限制器没有“装 Limiter”入口。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
 
-门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门需通过工程或 MCP 写入参数后生效。
+门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门\index{噪声门 (noise gate)}需通过工程或 MCP 写入参数后生效。
 
 
 \section{决策对比：串行压缩与并行压缩}

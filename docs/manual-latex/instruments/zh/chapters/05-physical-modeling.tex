@@ -7,7 +7,7 @@
 
 \section{模态合成的基本思路}
 
-一次敲击提供的是宽带激励：短脉冲、噪声 burst，或两者混合。物体本身是一组共振器，每个模态有自己的频率、阻尼和形状。激励同时进入所有模态，输出按拾取位置加权求和。改变激励位置会改变哪些模态被激起，改变拾取位置会改变哪些模态被听到；这就是“敲在不同位置、听在不同位置”的物理含义。
+一次敲击提供的是宽带激励\index{激励源 (exciter)}：短脉冲、噪声 burst，或两者混合。物体本身是一组共振器，每个模态有自己的频率、阻尼和形状。激励同时进入所有模态，输出按拾取位置加权求和。改变激励位置会改变哪些模态被激起，改变拾取位置会改变哪些模态被听到；这就是“敲在不同位置、听在不同位置”的物理含义。
 
 夜半的 \texttt{ModalVoice} 用 MIDI 音高定基频 $f_0 = 440\cdot2^{(note-69)/12}$，用力度定激励强度；note-on 时完成映射，逐样本路径只读已经算好的系数。它没有前视、没有采样播放，也不依赖外部音库。
 
@@ -87,7 +87,7 @@
 
 \section{夜半现状：只有 DSP 核心}
 
-当前版本的 \texttt{yeban-dsp} 已实现 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、双共振器耦合与每只共振器 64 分音上限；但该模态合成器尚未接入引擎轨道乐器槽位与 GUI/MCP 控制面（与之相关的梳状滤波器 \texttt{CombFilter} 已接入实时与离线效果插入链，可通过设备参数 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 做共振塑形）。也就是说，就模态乐器本身而言：
+当前版本的 \texttt{yeban-dsp} 已实现 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、双共振器耦合与每只共振器 64 分音上限；但该模态合成\index{模态合成 (modal synthesis)}器尚未接入引擎轨道乐器槽位与 GUI/MCP 控制面（与之相关的梳状滤波器 \texttt{CombFilter} 已接入实时与离线效果插入链，可通过设备参数 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 做共振塑形）。也就是说，就模态乐器本身而言：
 
 \begin{itemize}
   \item 没有可挂到轨道上的“物理建模乐器”设备或音源类型；
@@ -105,6 +105,15 @@
 物理建模的价值在于“参数连续变化”和“同一激励下的材质差异”：弦的刚度、梁的混合、膜的纵横比、板的拾取位置，都能在同一个乐器里做出采样库难以枚举的中间状态。它适合做有机械感的持续音、拟真的打击/拨弦、以及需要“同一个物体换材质”的设计。
 
 但物理建模不是“不用录音就万事大吉”：模态数量、阻尼和激励位置设错，声音会像金属噪音或没有尾音；它也不能替代采样库的真实录音细节。夜半当前没有这条乐器链，用户要发声仍应使用合成器或 SFZ；本章的参数与公式是后续接线的设计参考，不是现在可操作的控件。
+
+\section{动手练习}
+
+\begin{exercise}
+\begin{enumerate}
+  \item 找两段真实原声乐器录音（例如木吉他拨弦与马林巴/钟琴敲击），重点听辨它们“起音瞬态（激励）”与“余音衰减（共振体\index{共振体 (resonator)}）”的时间比例，对照本章四种模态模型的参数角色做笔记。
+  \item 结合本章关于夜半现状的边界说明，在你的工程里用内置合成器（如 Glass Pluck 或 FM Bell）或 SFZ 采样器搭建一个“短激励 + 干净余音”的替代音色，体会它与真实物理建模在动态响应上的异同。
+\end{enumerate}
+\end{exercise}
 
 \section{帮助主题映射}
 

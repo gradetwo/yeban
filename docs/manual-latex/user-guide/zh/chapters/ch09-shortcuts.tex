@@ -33,7 +33,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 表示该键已绑定、也能解析出动作，但宿主还没有对应实现，按下会被拒绝——那不是
 键坏了。本版本已无未实现条目，表里目前没有带该标记的行。
 
-功能键 F1--F10 在 macOS 上默认是亮度、音量等系统键；要触发本章的快捷键，需与 \texttt{Fn} 一起按，或在系统设置里把「将 F1、F2 等键用作标准功能键」打开。
+功能键 F1--F10 在 macOS 上默认是亮度、音量等系统键；要触发本章的快捷键\index{快捷键 (keyboard shortcuts)}，需与 \texttt{Fn} 一起按，或在系统设置里把「将 F1、F2 等键用作标准功能键」打开。
 
 \section{按工作流分组的常用键}
 
@@ -55,7 +55,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \begin{description}
   \item[Space] 播放 / 暂停；Shift+Space 与 Space 同效（从光标处续播未独立实现）。
   \item[Enter] 回到起点；C 循环播放开关。
-  \item[Cmd/Ctrl+T] 在播放头处切分选中的剪辑。
+  \item[Cmd/Ctrl+T] 在播放头\index{播放头跟随 (playhead follow)}处切分选中的剪辑。
   \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符或片段。
   \item[Cmd/Ctrl+A] 全选当前卷帘作用域里的音符。
   \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 时间轴水平放大 / 缩小。
@@ -67,7 +67,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
   \item[\texttt{transport-jump-to-loop-start}] 跳到循环起点：把播放头移到循环区间的起点，播放状态不变；若尚未设置循环区间，会提示先用「按选区设循环」设置区间。无默认快捷键，通过命令入口调用。
 \end{description}
 
-滚动跟随没有快捷键：经典 Catch 为缺省，Scroll in Play 由设置项 \texttt{scroll\_in\_play} 选择（当前界面暂无开关，详见第 3 章）。
+滚动跟随没有快捷键：经典 Catch 为缺省，Scroll in Play 由设置项 \texttt{scroll\_in\_play} 选择（当前界面暂无开关，详见第~\ref{ch:tracks-clips}~章）。
 
 \subsection{底部控制台与面板}
 

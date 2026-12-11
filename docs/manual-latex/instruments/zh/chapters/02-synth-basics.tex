@@ -9,9 +9,9 @@
 \section{信号链}
 
 内置合成器每轨使用一个定长声部池，最多同时容纳 16 个在响声部。每个声部有两条
-振荡器支路、一个四极梯形低通和一个振幅包络。两条支路的波形来自同一张五张波表：
+振荡器支路、一个四极梯形低通和一个振幅包络\index{包络 (envelope / ADSR)}。两条支路的波形来自同一张五张波表\index{波表合成 (wavetable synthesis)}：
 \texttt{hollow}、\texttt{organ}、\texttt{vocal}、\texttt{metallic}、\texttt{glass}。
-两条支路各自有电平与失谐，混合后进入低通与包络。
+两条支路各自有电平与失谐\index{失谐 (detune)}，混合后进入低通与包络。
 
 \begin{center}
 \begin{tikzpicture}[
@@ -35,8 +35,8 @@
 \end{tikzpicture}
 \end{center}
 
-滤波器是四极梯形低通。截止频率的有效域由器件钳在 20 Hz 到采样率的 0.45 倍之间；
-共振与驱动都是 0 到 1 的旋钮值。驱动为 0 时失真级逐位旁通，为 1 时是 +36 dB
+滤波\index{低通滤波器 (low-pass filter)}器是四极梯形低通。截止频率的有效域由器件钳在 20 Hz 到采样率的 0.45 倍之间；
+共振\index{共振 (resonance)}与驱动都是 0 到 1 的旋钮值。驱动为 0 时失真级逐位旁通，为 1 时是 +36 dB
 预增益，中间按等 dB 分布；输出侧有自补偿，拧驱动主要换谐波，不换整体音量。
 
 振幅包络是固定的 ADSR：起振 5 ms、衰减 80 ms、 sustain 0.7、释放 50 ms。
@@ -94,7 +94,7 @@
 Hollow Lead & 2400 & 0.20 & 0.00 \\
 Warm Organ & 1800 & 0.15 & 0.10 \\
 Choir Pad & 2200 & 0.25 & 0.00 \\
-FM Bell & 4200 & 0.30 & 0.15 \\
+FM\index{调频合成 (FM synthesis)} Bell & 4200 & 0.30 & 0.15 \\
 Glass Pluck & 3600 & 0.20 & 0.00 \\
 Sub Bass & 420 & 0.35 & 0.25 \\
 \hline
@@ -131,7 +131,7 @@ Sub Bass 把截止压到 420 Hz，只留低频。
 
 \subsection{三台标志合成器：减法合成的三种性格}
 
-参数表能告诉你“现在是什么”，却不能告诉你“为什么这样弹”。减法合成的历史里有三台琴，正好对应本章的三组动作：Minimoog 把“少”做成重量，Juno 把“薄”做成宽度，TB-303 把“一条线”做成律动。
+参数表能告诉你“现在是什么”，却不能告诉你“为什么这样弹”。减法\index{减法合成 (subtractive synthesis)}合成的历史里有三台琴，正好对应本章的三组动作：Minimoog 把“少”做成重量，Juno 把“薄”做成宽度，TB-303 把“一条线”做成律动。
 
 \textbf{Minimoog（1970）}把原本模块化、占房间的 Moog 合成器塞进一台可携带的琴：三个振荡器、梯形低通、没有记忆预设。它留下的不是“参数越多越好”，而是“每条支路都要有角色”。本章只有两条支路，正好练这件事：先让 \texttt{osc1} 站住，再用 \texttt{osc2} 的电平与失谐补厚度；第三层留给编曲，不要硬塞进一个音色。夜半的 Sub Bass 用 420 Hz 低通加一条 organ 支路，就是“少”的另一种写法。
 
@@ -164,6 +164,15 @@ FM 合成 & 少量算子就能产生金属、钟声与复杂边带；效率高�
 \end{table}
 
 \noindent\textbf{取舍结论：}夜半当前以减法路径为主；FM 与时间扫描波表是选型知识，不要把它们写成已经存在的内置引擎。
+
+\section{动手练习}
+
+\begin{exercise}
+\begin{enumerate}
+  \item 在一条 MIDI 轨上加载内置合成器，先将第二支路电平 \texttt{osc2\_level} 保持为 0，逐一试听 \texttt{osc1\_wave} 从 0 到 4 五种波形在 C3 与 C5 两个音区的泛音差异。
+  \item 打开第二支路（\texttt{osc2\_level = 0.7}），将 \texttt{osc2\_detune\_cents} 依次设为 0、+8、+18 音分，听辨相位拍频与厚度变化；再用截止频率 \texttt{cutoff\_hz} 与共振 \texttt{resonance} 找到“既不刺耳又不发闷”的平衡点。
+\end{enumerate}
+\end{exercise}
 
 \section{本章与帮助主题的映射}
 
