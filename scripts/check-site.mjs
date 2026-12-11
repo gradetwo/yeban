@@ -14,7 +14,7 @@
  * 退出码: 0 全过, 1 有失败项。
  */
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,6 +81,28 @@ for (const id of ["docs", "features", "contact"]) {
 
 const title = home.match(/<title>([^<]*)<\/title>/)?.[1]?.trim() ?? "";
 if (!title || !title.includes("夜半")) fail("C5", `首页 <title> 异常: "${title}"`);
+
+// C6 (audit W6): sitemap lists every deployed help page and no dead links.
+{
+  const sm = existsSync(join(PUBLIC, "sitemap.xml")) ? readFileSync(join(PUBLIC, "sitemap.xml"), "utf8") : "";
+  const listed = new Set([...sm.matchAll(/<loc>https:\/\/yeban\.wangda\.today([^<]*)<\/loc>/g)].map((m) => m[1]));
+  const expected = new Set(["/", "/help/"]);
+  const walk = (dir, prefix) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${prefix}${e.name}`;
+      if (e.isDirectory()) walk(join(dir, e.name), `${rel}/`);
+      else if (e.name.endsWith(".html")) expected.add(e.name === "index.html" ? `/${prefix}` : `/${rel}`);
+    }
+  };
+  walk(join(PUBLIC, "help"), "help/");
+  for (const u of expected) if (!listed.has(u)) fail("C6", `sitemap 缺少已部署页面: ${u}`);
+  for (const u of listed) {
+    if (u.includes("?")) { fail("C6", `sitemap 含查询串死链: ${u}`); continue; }
+    const file = u.endsWith("/") ? join(PUBLIC, u.slice(1), "index.html") : join(PUBLIC, u.slice(1));
+    if (!existsSync(file)) fail("C6", `sitemap 指向不存在的文件: ${u}`);
+  }
+  if (listed.size !== expected.size) fail("C6", `sitemap 条数 ${listed.size} != 已部署页面 ${expected.size}`);
+}
 
 if (failures.length) {
   console.error(`站点契约检查失败 (${failures.length} 项):`);
