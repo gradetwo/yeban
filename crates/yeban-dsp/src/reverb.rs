@@ -212,9 +212,9 @@ impl Allpass {
             let seg = (len - idx).min(total - offset);
             let ring = &mut self.buf[idx..idx + seg];
             let samples = &mut io[offset..offset + seg];
-            let mut b_chunks = ring.chunks_exact_mut(4);
-            let mut x_chunks = samples.chunks_exact_mut(4);
-            for (bc, xc) in b_chunks.by_ref().zip(x_chunks.by_ref()) {
+            let (b_chunks, b_rem) = ring.as_chunks_mut::<4>();
+            let (x_chunks, x_rem) = samples.as_chunks_mut::<4>();
+            for (bc, xc) in b_chunks.iter_mut().zip(x_chunks.iter_mut()) {
                 let (b0, b1, b2, b3) = (bc[0], bc[1], bc[2], bc[3]);
                 let (x0, x1, x2, x3) = (xc[0], xc[1], xc[2], xc[3]);
                 bc[0] = x0 + b0 * feedback;
@@ -226,11 +226,7 @@ impl Allpass {
                 bc[3] = x3 + b3 * feedback;
                 xc[3] = -x3 + b3;
             }
-            for (b, x) in b_chunks
-                .into_remainder()
-                .iter_mut()
-                .zip(x_chunks.into_remainder().iter_mut())
-            {
+            for (b, x) in b_rem.iter_mut().zip(x_rem.iter_mut()) {
                 let buffered = *b;
                 let input = *x;
                 *b = input + buffered * feedback;
@@ -710,15 +706,15 @@ impl Reverb {
                 allpass.process_block(&mut wet_r[..n]);
             }
 
-            let mut l_c = l_chunk.chunks_exact_mut(4);
-            let mut r_c = r_chunk.chunks_exact_mut(4);
-            let mut wl_c = wet_l[..n].chunks_exact(4);
-            let mut wr_c = wet_r[..n].chunks_exact(4);
+            let (l_c, l_rem) = l_chunk.as_chunks_mut::<4>();
+            let (r_c, r_rem) = r_chunk.as_chunks_mut::<4>();
+            let (wl_c, wl_rem) = wet_l[..n].as_chunks::<4>();
+            let (wr_c, wr_rem) = wet_r[..n].as_chunks::<4>();
             for (((lc, rc), wlc), wrc) in l_c
-                .by_ref()
-                .zip(r_c.by_ref())
-                .zip(wl_c.by_ref())
-                .zip(wr_c.by_ref())
+                .iter_mut()
+                .zip(r_c.iter_mut())
+                .zip(wl_c.iter())
+                .zip(wr_c.iter())
             {
                 for k in 0..4 {
                     let wl = wlc[k];
@@ -729,12 +725,11 @@ impl Reverb {
                     rc[k] = rc[k] * dry + (mid - side) * mix;
                 }
             }
-            for (((l, r), &wl), &wr) in l_c
-                .into_remainder()
+            for (((l, r), &wl), &wr) in l_rem
                 .iter_mut()
-                .zip(r_c.into_remainder().iter_mut())
-                .zip(wl_c.remainder().iter())
-                .zip(wr_c.remainder().iter())
+                .zip(r_rem.iter_mut())
+                .zip(wl_rem.iter())
+                .zip(wr_rem.iter())
             {
                 let mid = (wl + wr) * 0.5 * WET_GAIN;
                 let side = (wl - wr) * 0.5 * width * WET_GAIN;

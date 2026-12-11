@@ -2364,7 +2364,8 @@ fn engine_action_sets(source: &str, label: &str) -> (Vec<String>, Vec<String>) {
 /// 判据（⭐ `#212` 的**结构耦合**）：**借宿主**的动作集必须与**引擎命令**的动作集逐条相同。
 #[test]
 fn only_engine_commands_take_the_engine_borrow() {
-    let (borrow_predicate, engine_command) = engine_action_sets(include_str!("host.rs"), "LF");
+    let (borrow_predicate, engine_command) =
+        engine_action_sets(include_str!("host/devices_transport.rs"), "LF");
     observe(&format!(
         "[transport-e2e] ⑧ 借宿主的动作集={borrow_predicate:?} == 引擎命令集={engine_command:?}；\
          界面回调族（PlayPause / ResumeFromCursor / Cancel / GoToBeginning）均不在借内"
@@ -2374,7 +2375,7 @@ fn only_engine_commands_take_the_engine_borrow() {
 /// 判据（`#216` 的**防线**）：源码被 Windows 检出成 **CRLF** 时，同一套源码探针必须仍绿。
 #[test]
 fn source_probes_hold_on_a_crlf_checkout() {
-    let lf_source = lf(include_str!("host.rs"));
+    let lf_source = lf(include_str!("host/devices_transport.rs"));
     let crlf_source = as_crlf(&lf_source);
 
     assert!(!lf_source.contains('\r'), "仓库里的 `host.rs` 必须是 LF");

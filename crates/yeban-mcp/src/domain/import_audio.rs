@@ -727,6 +727,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
                 ..
             } = domain;
             let active = active.as_mut().ok_or_else(super::no_active_project)?;
+            *active.cached_digest.borrow_mut() = None;
             super::undo_session::commit(
                 graph.make_mut(),
                 &mut active.project,

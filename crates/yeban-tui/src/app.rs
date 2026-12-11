@@ -7223,7 +7223,8 @@ impl App {
             Action::Undo => self.undo(1),
             Action::Redo => self.redo(1),
             Action::SelectConsoleTab { index } => {
-                let target = ConsoleTab::from_index(usize::from(index)).unwrap_or(ConsoleTab::Mixer);
+                let target =
+                    ConsoleTab::from_index(usize::from(index)).unwrap_or(ConsoleTab::Mixer);
                 self.toggle_console_tab(target);
             }
             Action::ToggleConsoleMaximize => {
@@ -8267,7 +8268,6 @@ impl Drop for App {
     }
 }
 
-
 impl App {
     /// 切换控制台底部抽屉页签（再次选择当前页签则收起）。
     pub fn toggle_console_tab(&mut self, tab: ConsoleTab) {
@@ -8323,9 +8323,7 @@ impl App {
                     self.console_tab = Some(tab);
                     self.log_line(format!("控制台 → {}", tab.label()));
                 }
-                None => self.log_line(
-                    "用法：:console [mixer|rack|meters|ai|max|off]".to_owned(),
-                ),
+                None => self.log_line("用法：:console [mixer|rack|meters|ai|max|off]".to_owned()),
             },
         }
     }
@@ -8438,7 +8436,10 @@ impl App {
             complexity: 50,
             intensity: 75,
             swing_permille: Some(preset.swing_permille),
-            seed: self.project.rng_seed.wrapping_add(self.ai_drawer.proposals.len() as u64 + 1),
+            seed: self
+                .project
+                .rng_seed
+                .wrapping_add(self.ai_drawer.proposals.len() as u64 + 1),
             bars: 4,
             fill: true,
         };
@@ -8506,7 +8507,9 @@ impl App {
         match rest.trim().to_ascii_lowercase().as_str() {
             "on" => {
                 self.autosave.enabled = true;
-                self.log_line("已开启 TUI 自动保存（编辑后可用 :autosave now 立即落盘快照）".to_owned());
+                self.log_line(
+                    "已开启 TUI 自动保存（编辑后可用 :autosave now 立即落盘快照）".to_owned(),
+                );
             }
             "off" => {
                 self.autosave.enabled = false;
@@ -8523,7 +8526,11 @@ impl App {
                     .map_or_else(|| "尚未落盘".to_owned(), |p| p.display().to_string());
                 self.log_line(format!(
                     "自动保存：{} · 累计 {} 次 · 最近快照：{last}",
-                    if self.autosave.enabled { "开启" } else { "关闭" },
+                    if self.autosave.enabled {
+                        "开启"
+                    } else {
+                        "关闭"
+                    },
                     self.autosave.count
                 ));
             }
@@ -8586,12 +8593,16 @@ impl App {
             return None;
         };
         let duration = clip.duration_ticks.max(1) as f32;
-        let start_frac = (bar_start.saturating_sub(clip.start_tick) as f32 / duration).clamp(0.0, 1.0);
-        let end_frac = (bar_end.saturating_sub(clip.start_tick) as f32 / duration).clamp(start_frac, 1.0);
-        let raw_bytes = self
-            .archive
-            .as_ref()
-            .and_then(|a| a.assets.iter().find(|(h, _)| h == asset).map(|(_, b)| b.as_slice()));
+        let start_frac =
+            (bar_start.saturating_sub(clip.start_tick) as f32 / duration).clamp(0.0, 1.0);
+        let end_frac =
+            (bar_end.saturating_sub(clip.start_tick) as f32 / duration).clamp(start_frac, 1.0);
+        let raw_bytes = self.archive.as_ref().and_then(|a| {
+            a.assets
+                .iter()
+                .find(|(h, _)| h == asset)
+                .map(|(_, b)| b.as_slice())
+        });
         Some(
             self.waveform_cache
                 .render_slice_for(asset, raw_bytes, start_frac, end_frac, width)

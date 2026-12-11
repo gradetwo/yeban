@@ -1446,7 +1446,6 @@ fn bytes_to_hex(bytes: &[u8]) -> String {
         out.push(char::from_digit(u32::from(byte & 0x0f), 16).unwrap_or('0'));
     }
     out
-
 }
 
 #[cfg(test)]
@@ -1455,10 +1454,8 @@ mod token_rotation_tests {
 
     #[test]
     fn token_file_rotate_and_ttl_expiry() {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-token-rot-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("yeban-mcp-token-rot-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("mkdir");
         let file = TokenFile::new(dir.join("session.token"));

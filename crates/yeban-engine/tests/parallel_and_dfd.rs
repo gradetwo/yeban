@@ -981,11 +981,7 @@ fn parallel_processing_bus_channel_strip_bit_identical_to_serial() {
             },
         );
     }
-    project.routing_graph = RoutingGraph {
-        nodes,
-        edges,
-        ..RoutingGraph::default()
-    };
+    project.routing_graph = RoutingGraph { nodes, edges };
 
     let quanta = 32;
     let (serial_out, _) = render_project_with_workers(&project, 0, quanta);
@@ -1616,7 +1612,9 @@ fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
         });
     let (dry_out, _) = render_project_with_workers(&base_project, 0, 4);
     let dry_onset = dry_out
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .position(|lr| lr[0].abs() > 1e-4 || lr[1].abs() > 1e-4)
         .expect("baseline snare lane must produce audio");
 
@@ -1661,7 +1659,9 @@ fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
         );
     let (aligned_out, _) = render_project_with_workers(&aligned_project, 0, 4);
     let aligned_onset = aligned_out
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .position(|lr| lr[0].abs() > 1e-4 || lr[1].abs() > 1e-4)
         .expect("aligned snare lane must produce audio");
 

@@ -874,9 +874,7 @@ impl LaneDelayLine {
             let base = frame * channels;
             let ring_base = self.write * channels;
             for ch in 0..channels {
-                let incoming = data[base + ch];
-                data[base + ch] = self.buf[ring_base + ch];
-                self.buf[ring_base + ch] = incoming;
+                std::mem::swap(&mut data[base + ch], &mut self.buf[ring_base + ch]);
             }
             self.write += 1;
             if self.write == self.delay_frames {

@@ -505,15 +505,19 @@ pub fn verify_binary_sha256(bin: &Path, expected_hex: &str) -> Result<(), OtcpEr
     let mut hasher = sha2::Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
-        let n = file
-            .read(&mut buf)
-            .map_err(|error| OtcpError::io(format!("读取二进制 {} 失败: {error}", bin.display())))?;
+        let n = file.read(&mut buf).map_err(|error| {
+            OtcpError::io(format!("读取二进制 {} 失败: {error}", bin.display()))
+        })?;
         if n == 0 {
             break;
         }
         hasher.update(&buf[..n]);
     }
-    let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let actual: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if actual != expected {
         return Err(OtcpError::with_data(
             "otcpBinaryHashMismatch",
@@ -541,7 +545,10 @@ mod binary_hash_tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let bin = dir.path().join("OpenTune");
         fs::write(&bin, b"fake-opentune-binary").expect("write");
-        let digest: String = sha2::Sha256::digest(b"fake-opentune-binary").iter().map(|b| format!("{b:02x}")).collect();
+        let digest: String = sha2::Sha256::digest(b"fake-opentune-binary")
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
 
         verify_binary_sha256(&bin, &digest).expect("matching hash should pass");
         verify_binary_sha256(&bin, &digest.to_ascii_uppercase())

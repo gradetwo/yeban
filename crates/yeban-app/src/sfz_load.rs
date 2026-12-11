@@ -1917,8 +1917,8 @@ struct SharedSfzPlanKey {
 
 const MAX_SHARED_SFZ_PLANS: usize = 64;
 
-fn shared_sfz_plan_cache(
-) -> &'static std::sync::Mutex<BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport)>> {
+fn shared_sfz_plan_cache()
+-> &'static std::sync::Mutex<BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport)>> {
     static CACHE: std::sync::OnceLock<
         std::sync::Mutex<BTreeMap<SharedSfzPlanKey, (SfzPlan, SfzDecodeReport)>>,
     > = std::sync::OnceLock::new();

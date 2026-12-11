@@ -2206,7 +2206,8 @@ impl EngineHost {
                     let from_cache = lookup.from_cache;
                     match snapshot.attach_audio_asset(asset, lookup.pcm) {
                         Ok(()) => {
-                            let attached = snapshot.audio_pcm_spans().saturating_sub(attached_before);
+                            let attached =
+                                snapshot.audio_pcm_spans().saturating_sub(attached_before);
                             report.injected_assets = report.injected_assets.saturating_add(1);
                             report.spans_attached = report.spans_attached.saturating_add(attached);
                             if resampled {

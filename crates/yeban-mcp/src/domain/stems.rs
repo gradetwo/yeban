@@ -1481,13 +1481,14 @@ fn export_with_sink(
                 durability_warnings,
             ));
         }
-        let wave_results: Vec<(
+        type WaveStemResult = (
             usize,
             EntityId,
             String,
             String,
             Result<render::RenderArtifact, Fault>,
-        )> = if wave.len() == 1 {
+        );
+        let wave_results: Vec<WaveStemResult> = if wave.len() == 1 {
             let (position, track_id, name, file_name, path, kind) =
                 wave.into_iter().next().expect("non-empty wave");
             let rendered = render_single_stem(track_id, path, &kind);

@@ -30,10 +30,15 @@ fr	打开插件与 ARA 面板	pre-existing:cjk-residue
 fr	扫描	pre-existing:cjk-residue
 fr	扫描 VST3 插件	pre-existing:cjk-residue
 fr	插件	pre-existing:cjk-residue
+fr	没有撤销会话，无法生成	pre-existing:cjk-residue
 fr	目标轨：<name>	pre-existing:cjk-residue
+ko	单轨键盘入门	factory-template-literal-name
 ko	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
+ko	没有撤销会话，无法生成	pre-existing:cjk-residue
 ko	预备	pre-existing:cjk-residue
+ko	鼓机入门	factory-template-literal-name
 pt-BR	disponível	pre-existing:case-space-drift
+pt-BR	没有撤销会话，无法生成	pre-existing:cjk-residue
 pt-BR	预备	pre-existing:cjk-residue
 ru	+ 插件与 ARA…	pre-existing:cjk-residue
 ru	VST3 插件	pre-existing:cjk-residue
@@ -44,8 +49,7 @@ ru	打开插件与 ARA 面板	pre-existing:cjk-residue
 ru	扫描	pre-existing:cjk-residue
 ru	扫描 VST3 插件	pre-existing:cjk-residue
 ru	插件	pre-existing:cjk-residue
+ru	没有撤销会话，无法生成	pre-existing:cjk-residue
 ru	目标轨：<имя>	pre-existing:cjk-residue
 ru	预备	pre-existing:cjk-residue
 zh	设备 机架	pre-existing:case-space-drift
-ko	单轨键盘入门	factory-template-literal-name
-ko	鼓机入门	factory-template-literal-name

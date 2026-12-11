@@ -1179,10 +1179,8 @@ mod export_sandbox_tests {
 
     #[test]
     fn guard_export_root_allows_inside_and_rejects_outside() {
-        let dir = std::env::temp_dir().join(format!(
-            "yeban-mcp-export-root-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("yeban-mcp-export-root-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let root = dir.join("exports");
         fs::create_dir_all(&root).expect("mkdir");

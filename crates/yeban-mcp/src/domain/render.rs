@@ -4057,6 +4057,7 @@ impl ClipPcm for PreparedAsset {
 type AudioClipSource = yeban_render::clip_source::AudioClipSource<PreparedAsset>;
 
 /// 一条音轨的复合源：**MIDI 合成 ⊕ 音频片段**（固定顺序相加）。
+#[allow(clippy::large_enum_variant)]
 enum MidiSource {
     /// 单引擎源（无逐件链）。
     Plain(EngineTrackSource),

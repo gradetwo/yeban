@@ -7852,6 +7852,7 @@ struct EmbeddedPresetReceipt {
     included: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_save(
     domain: &mut Domain,
     path: &Path,
