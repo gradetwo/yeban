@@ -71,15 +71,12 @@ with the project and applied on export (Chapter ch:automation-modulation).</p>
 track, the lower half is always the master bus, titled “主总线 Master · 设备链” (a verbatim projected string, in Chinese in
 every UI language). It is a second, independent chain: adding or removing a device there touches
 only the master bus, never a track.</p>
-<p>Only two built-in effects can be loaded on the master bus: the “Load EQ” and “Load
-Reverb” buttons (a four-band shaping EQ and an insert-style Freeverb). New devices
-always go to the end of the chain. Each unit can be bypassed, moved up or down, and
+<p>The panel offers only two quick buttons for the master bus: “Load EQ” and “Load Reverb” (a four-band shaping EQ and an insert-style Freeverb); but the project layer and MCP are not limited to those two — <code>BuiltinEffect</code> has ten variants (EQ, Reverb, Compressor, Delay, ConvolutionReverb, SampleDelay, Clipper, Tape, Limiter, NoiseGate), so other built-in effects can be loaded on the master bus as well. New devices always go to the end of the chain. Each unit can be bypassed, moved up or down, and
 removed; those buttons address the device by identity rather than row index, so an
 insert or delete never makes a gesture land on the neighbouring unit. The EQ cell is a
 draggable <code>eq_low_gain</code> slider whose range comes from the effect contract;
 this program does not invent a second range.</p>
-<p>The in-chain order is fixed: EQ <span class="math-inline">→</span> reverb <span class="math-inline">→</span> convolution, the same insert chain
-used by export and offline rendering. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.</p>
+<p>The processing-stage order is fixed: EQ <span class="math-inline">→</span> reverb <span class="math-inline">→</span> convolution, the same insert chain used by export and offline rendering; the ↑/↓ buttons only change the device list order, not the processing-stage order — moving the reverb above the EQ does not make the reverb process first. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.</p>
 <p>When the project has no master bus, this column does not pretend: the title and the
 “Load EQ / Load Reverb” buttons state the reason verbatim (“工程没有主总线，无法给主总线装设备” — the
 project has no master bus, so devices cannot be loaded on it), and removal says the same about deleting

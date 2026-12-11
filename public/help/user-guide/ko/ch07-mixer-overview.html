@@ -76,7 +76,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 돌려주는 문자열이라 UI 언어와 무관하게 중국어). 트랙 장치 체인과는 별개인 두 번째
 체인으로, 여기서 장치를 넣고 빼는 일은 마스터 버스에만 적용되고 어떤 트랙에도
 영향을 주지 않습니다.</p>
-<p>패널은 마스터 버스에 EQ와 리버브 두 개의 빠른 버튼만 제공하지만, 엔진의 <code>BuiltinEffect</code>에는 <code>Eq</code>, <code>Reverb</code>, <code>Compressor</code> 세 변형이 있습니다. 따라서 프로젝트 계층과 MCP에서는 압축기 같은 다른 내장 효과도 올릴 수 있습니다. 새 장치는 항상 체인 끝에 추가되고, 유닛마다 개별 바이패스·위아래 이동·삭제가 가능하며 대상은 행 번호가 아니라 장치 신원으로 찾습니다. EQ 칸의 <code>eq_low_gain</code> 범위는 이펙트 계약에서 오며 프로그램이 두 번째 범위를 만들지 않습니다.</p>
+<p>패널은 마스터 버스에 EQ와 리버브 두 개의 빠른 버튼만 제공하지만, 엔진의 <code>BuiltinEffect</code>에는 <code>Eq</code>, <code>Reverb</code>, <code>Compressor</code>, <code>Delay</code>, <code>ConvolutionReverb</code>, <code>SampleDelay</code>, <code>Clipper</code>, <code>Tape</code>, <code>Limiter</code>, <code>NoiseGate</code> 열 변형이 있습니다. 따라서 프로젝트 계층과 MCP에서는 압축기 같은 다른 내장 효과도 올릴 수 있습니다. 새 장치는 항상 체인 끝에 추가되고, 유닛마다 개별 바이패스·위아래 이동·삭제가 가능하며 대상은 행 번호가 아니라 장치 신원으로 찾습니다. EQ 칸의 <code>eq_low_gain</code> 범위는 이펙트 계약에서 오며 프로그램이 두 번째 범위를 만들지 않습니다.</p>
 <p>마스터 버스 삽입 체인은 <strong>진짜 스테레오</strong>입니다. 장치가 있어도 좌우를 모노로 내리지 않으므로 좌우 차이와 하드 팬 소리가 그대로 유지됩니다. 체인 안의 장치 <strong>목록 순서</strong>는 위/아래 버튼으로 조정할 수 있지만, 각 장치의 처리 단계 자체는 엔진이 정한 고정 단계 순서를 따릅니다. &quot;EQ <span class="math-inline">→</span> 리버브 <span class="math-inline">→</span> 컨볼루션으로 고정&quot;은 목록 순서와 처리 단계를 혼동한 설명입니다.</p>
 <p>프로젝트에 마스터 버스가 없으면 이 칸은 꾸며 대지 않습니다. 제목과 「EQ 불러오기 /
 리버브 불러오기」 버튼이 이유를 그대로 적습니다(「工程没有主总线，无法给主总线装设备」

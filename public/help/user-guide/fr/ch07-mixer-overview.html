@@ -68,16 +68,13 @@ autres pistes muettes.</p>
 sélectionnée, la moitié basse est toujours le bus principal, intitulée « 主总线 Master · 设备链 » (chaîne projetée verbatim, en chinois
 dans toutes les langues d&#x27;interface). C&#x27;est une seconde chaîne, indépendante : y ajouter ou y
 retirer un appareil ne touche que le bus principal, jamais une piste.</p>
-<p>Deux effets internes seulement peuvent être chargés sur le bus principal : les boutons
-« Charger un EQ » et « Charger une réverbération » (EQ de mise en forme à quatre bandes
-et Freeverb inséré). Les nouveaux appareils vont toujours en fin de chaîne. Chaque unité
+<p>Le panneau n&#x27;offre que deux boutons rapides pour le bus principal : « Charger un EQ » et « Charger une réverbération » (EQ de mise en forme à quatre bandes et Freeverb inséré) ; mais la couche projet et MCP ne s&#x27;y limitent pas — <code>BuiltinEffect</code> compte dix variantes (EQ, Reverb, Compressor, Delay, ConvolutionReverb, SampleDelay, Clipper, Tape, Limiter, NoiseGate), si bien que d&#x27;autres effets internes peuvent aussi être chargés sur le bus principal. Les nouveaux appareils vont toujours en fin de chaîne. Chaque unité
 peut être contournée (Bypass), déplacée vers le haut ou le bas et supprimée ; ces boutons
 adressent l&#x27;appareil par identité, pas par numéro de ligne, si bien qu&#x27;un ajout ou une
 suppression ne fait jamais tomber un geste sur l&#x27;unité voisine. La cellule EQ est un
 curseur <code>eq_low_gain</code> déplaçable, dont la plage vient du contrat d&#x27;effet ; le
 programme n&#x27;en invente pas une seconde.</p>
-<p>L&#x27;ordre interne est fixe : EQ <span class="math-inline">→</span> réverbération <span class="math-inline">→</span> convolution, la même chaîne
-d&#x27;insertion que l&#x27;export et le rendu hors ligne. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n&#x27;est pas ramené en mono, et le matériel fortement panoramiqué n&#x27;est donc pas affecté. Quand le traitement de bus n&#x27;est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.</p>
+<p>L&#x27;ordre des étapes de traitement est fixe : EQ <span class="math-inline">→</span> réverbération <span class="math-inline">→</span> convolution, la même chaîne d&#x27;insertion que l&#x27;export et le rendu hors ligne ; les boutons ↑/↓ ne changent que l&#x27;ordre de la liste des appareils, pas l&#x27;ordre des étapes de traitement — remonter la réverbération au-dessus de l&#x27;EQ ne la fait pas traiter en premier. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n&#x27;est pas ramené en mono, et le matériel fortement panoramiqué n&#x27;est donc pas affecté. Quand le traitement de bus n&#x27;est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.</p>
 <p>Sans bus principal dans le projet, cette colonne ne fait pas semblant : le titre et les
 boutons « Charger un EQ / Charger une réverbération » énoncent la raison mot pour mot
 (« 工程没有主总线，无法给主总线装设备 » — le projet n&#x27;a pas de bus principal,
