@@ -66,7 +66,7 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 <code>IN</code> marca a posição atual de reprodução como ponto de entrada (punch-in),
 <code>OUT</code> como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez
 (só aparece quando há alguma marca). As marcas fazem parte da configuração de
-transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: é estado da interface, perdido ao fechar o projeto e não é salvo com ele; a diferença entre o loop de clipe e o ciclo de transporte é explicada no capítulo 3, seção «Loop de clipe».</p>
+transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: é estado da interface, perdido ao fechar o projeto e não é salvo com ele; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo ch:tracks-clips, seção «Loop de clipe».</p>
 <p>Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
 posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
 corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha.
@@ -134,7 +134,7 @@ os bytes originais do pool de assets.</p>
 <p>A exportação de stems mede o que foi de fato renderizado e ignorado. Se todos os clips de
 áudio de um stem foram ignorados, o recibo deve informar a contagem de clips ignorados e
 rebaixar a mensagem em vez de continuar dizendo apenas “stems complete”. Mesmo quando você
-vir “complete”, conferir as contagens no recibo é um bom hábito (capítulo 8).</p>
+vir “complete”, conferir as contagens no recibo é um bom hábito (Capítulo ch:export-sharing).</p>
 <h2>O pool de assets e a gestão de assets de áudio</h2>
 <p>Os bytes da gravação e da importação vão para o pool de assets do projeto, endereçados por
 hash de conteúdo. O benefício direto é um projeto autocontido: copie o arquivo

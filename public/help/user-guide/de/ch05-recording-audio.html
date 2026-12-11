@@ -66,7 +66,7 @@ tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diag
 <code>IN</code> setzt den Punch-in an der Abspielposition, <code>OUT</code> den Punch-out;
 Löschen entfernt beide Marken auf einmal (die Taste erscheint erst, wenn eine Marke
 gesetzt ist). Die Marken gehören zur Transportkonfiguration des Projekts und werden
-mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Er ist Oberflächenzustand, geht beim Schließen des Projekts verloren und wird nicht mit ihm gespeichert; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel 3, Abschnitt „Clip-Loop“.</p>
+mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Er ist Oberflächenzustand, geht beim Schließen des Projekts verloren und wird nicht mit ihm gespeichert; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel ch:tracks-clips, Abschnitt „Clip-Loop“.</p>
 <p>Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
 und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
 weder zugeschnitten noch ein alter Clip ersetzt, und die Aufnahme stoppt nicht von
@@ -136,7 +136,7 @@ und nie die Originalbytes im Asset-Pool.</p>
 <p>Der Stem-Export misst, was tatsächlich gerendert und was übersprungen wurde. Wenn jeder Audioclip in einem
 Stem übersprungen wurde, sollte die Abrechnung die Clip-Skip-Anzahl nennen und die
 Meldung herabstufen, statt weiterhin nur „Stems vollständig“ zu sagen. Selbst wenn Sie
-„vollständig“ sehen, gleichen Sie die Zählungen in der Abrechnung ab (Kapitel 8).</p>
+„vollständig“ sehen, gleichen Sie die Zählungen in der Abrechnung ab (Kapitel ch:export-sharing).</p>
 <h2>Der Asset-Pool und die Verwaltung von Audio-Assets</h2>
 <p>Bytes aus Aufnahme und Import gehen in den Asset-Pool des Projekts, adressiert über
 den Inhalts-Hash. Der direkte Vorteil ist ein selbstständiges Projekt: Kopieren Sie die <code>.yeban</code>-Datei,

@@ -60,7 +60,7 @@ signal sur l&#x27;indicateur en direct du panneau.</p>
 Effacer (×). <code>IN</code> place le point d&#x27;entrée (punch-in) sur la tête de lecture,
 <code>OUT</code> y place le point de sortie (punch-out) ; Effacer retire les deux points
 d&#x27;un coup (il n&#x27;apparaît que lorsqu&#x27;un point est posé). Les points font partie de la
-configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : c&#x27;est un état de l&#x27;interface, perdu à la fermeture du projet, et elle n&#x27;est pas enregistrée avec lui ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre 3, section « Boucle du clip ».</p>
+configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : c&#x27;est un état de l&#x27;interface, perdu à la fermeture du projet, et elle n&#x27;est pas enregistrée avec lui ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre ch:tracks-clips, section « Boucle du clip ».</p>
 <p>Règles d&#x27;intervalle : un intervalle de punch n&#x27;existe que si IN et OUT sont tous les
 deux posés et si OUT est après IN. IN seul ne définit pas d&#x27;intervalle de remplacement
 — la dépose ne rogne rien, ne remplace aucun ancien clip et l&#x27;enregistrement ne
@@ -144,7 +144,7 @@ pool d&#x27;assets.</p>
 <p>Les fondus ne modifient que l&#x27;enveloppe de gain, jamais les octets d&#x27;origine dans le pool d&#x27;assets.</p>
 <figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées" loading="lazy"><figcaption>Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées</figcaption></figure>
 <h3>Ne vous laissez pas tromper par le message « terminé »</h3>
-<p>Lors de l&#x27;exportation des stems, ce qui est mesuré, c&#x27;est le rendu réel et les éléments ignorés ; si tous les clips audio d&#x27;un stem ont été ignorés, le reçu doit donner honnêtement le nombre de clips ignorés et dégrader le message, au lieu de dire simplement « stems terminés ». Même quand vous voyez « terminé », vérifiez les comptes dans le reçu (chapitre 8).</p>
+<p>Lors de l&#x27;exportation des stems, ce qui est mesuré, c&#x27;est le rendu réel et les éléments ignorés ; si tous les clips audio d&#x27;un stem ont été ignorés, le reçu doit donner honnêtement le nombre de clips ignorés et dégrader le message, au lieu de dire simplement « stems terminés ». Même quand vous voyez « terminé », vérifiez les comptes dans le reçu (chapitre ch:export-sharing).</p>
 <h2>Pool d&#x27;actifs et gestion des actifs audio</h2>
 <p>Les octets audio obtenus par enregistrement ou importation entrent tous dans le pool d&#x27;actifs du projet, adressés par hachage de contenu. L&#x27;avantage direct est un projet autonome : copiez le fichier <code>.yeban</code> et les sons qu&#x27;il utilise voyagent avec le conteneur, donc l&#x27;ouvrir sur une autre machine ne le rend pas muet.</p>
 <figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="Le pool d&amp;#x27;actifs liste les actifs audio d&amp;#x27;un projet et leurs hachages de contenu" loading="lazy"><figcaption>Le pool d&#x27;actifs liste les actifs audio d&#x27;un projet et leurs hachages de contenu</figcaption></figure>

@@ -71,7 +71,7 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.</
 <code>IN</code> records the current playhead as the punch-in point, <code>OUT</code> records it
 as the punch-out point; Clear removes both markers at once (it only appears once a
 marker is set). The markers are part of the project&#x27;s transport configuration and are
-saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter 3, the “Clip Loop” section.</p>
+saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter ch:tracks-clips, the “Clip Loop” section.</p>
 <p>Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
 interval trimming or old-clip replacement and recording does not stop by itself. OUT
@@ -155,7 +155,7 @@ original bytes in the asset pool.</p>
 <p>Stem export measures what was actually rendered and skipped. If every audio clip in a
 stem was skipped, the receipt should give the clip-skip count and downgrade the
 message rather than still saying merely “stems complete”. Even when you see
-“complete”, cross-check the counts in the receipt (Chapter 8).</p>
+“complete”, cross-check the counts in the receipt (Chapter ch:export-sharing).</p>
 <h2>The Asset Pool and Audio Asset Management</h2>
 <p>Bytes from recording and importing go into the project&#x27;s asset pool, addressed by
 content hash. The direct benefit is a self-contained project: copy the <code>.yeban</code>
