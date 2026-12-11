@@ -131,11 +131,15 @@ def main() -> int:
     ok_count = sum(1 for _, code, _ in results if 200 <= code < 400)
     bad = [r for r in results if not (200 <= r[1] < 400)]
 
-    hard_bad = [r for r in bad if not is_transport_error(r[2])]
-    no_egress = [r for r in bad if is_transport_error(r[2])]
+    bot_blocked = [r for r in bad if r[1] in (403, 429)]
+    no_egress = [r for r in bad if r[1] == 0 and is_transport_error(r[2])]
+    hard_bad = [
+        r for r in bad if r[1] not in (403, 429) and not (r[1] == 0 and is_transport_error(r[2]))
+    ]
 
     print(
         f"Checked {len(results)} unique URL(s): {ok_count} OK, {len(hard_bad)} HTTP-failed, "
+        f"{len(bot_blocked)} bot-blocked (403/429), "
         f"{len(no_egress)} unknown (no egress from this box)."
     )
     for url, code, err in results:
@@ -143,6 +147,13 @@ def main() -> int:
         refs = ", ".join(url_map[url][:2])
         print(f"  [{status}] {url}  ({refs})")
 
+    if bot_blocked:
+        hosts = sorted({u.split("//", 1)[-1].split("/", 1)[0] for u, _, _ in bot_blocked})
+        print(
+            f"NOTE: {len(bot_blocked)} URL(s) returned HTTP 403/429 (WAF/rate-limit, not 404/410): "
+            f"{', '.join(hosts)}. Pass --strict-network to fail on bot-blocked responses.",
+            file=sys.stderr,
+        )
     if no_egress:
         hosts = sorted({u.split("//", 1)[-1].split("/", 1)[0] for u, _, _ in no_egress})
         print(
@@ -151,11 +162,12 @@ def main() -> int:
             "Run with --use-env-proxy or from a networked box before blaming the docs.",
             file=sys.stderr,
         )
-    if hard_bad or (no_egress and args.strict_network):
+    if hard_bad or ((no_egress or bot_blocked) and args.strict_network):
+        extra = ""
+        if args.strict_network:
+            extra = f" (+{len(no_egress)} no-egress, +{len(bot_blocked)} bot-blocked, --strict-network)"
         print(
-            f"FAILED: {len(hard_bad)} unreachable URL(s) found"
-            + (f" (+{len(no_egress)} no-egress, --strict-network)" if args.strict_network else "")
-            + ".",
+            f"FAILED: {len(hard_bad)} unreachable URL(s) found{extra}.",
             file=sys.stderr,
         )
         return 1
