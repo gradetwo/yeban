@@ -49,3 +49,7 @@ ru	预备	pre-existing:cjk-residue
 zh	设备 机架	pre-existing:case-space-drift
 ko	单轨键盘入门	factory-template-literal-name
 ko	鼓机入门	factory-template-literal-name
+fr	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error line (paragraph states it displays in Chinese in every locale)
+ko	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error line (paragraph states it displays in Chinese in every locale)
+pt-BR	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error line (paragraph states it displays in Chinese in every locale)
+ru	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error line (paragraph states it displays in Chinese in every locale)
