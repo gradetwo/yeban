@@ -6,11 +6,13 @@
 Un instrumento plugin trae una fuente de sonido de terceros a Yeban: escaneas VST3 y
 CLAP locales, eliges una clase de instrumento, lo cargas en la pista MIDI actual y el
 proyecto gana un dispositivo de ``instrumento externo''. No es la misma implementación
-que el sinte integrado o el sampler SFZ: sus parámetros no están en la tarjeta de
-dispositivo de Yeban; los instrumentos VST3 no se ejecutan en tiempo real y solo suenan
-en la exportación sin conexión/vista previa completa, mientras que un efecto CLAP puede
-ejecutarse en directo como se describe abajo. Este capítulo sigue esa ruta real y no
-convierte ``puede escanear'' en ``puede tocar en directo''.
+que el sinte integrado o el sampler SFZ: los parámetros internos del plugin no se asignan
+a los mandos estándar de la tarjeta de dispositivo de Yeban. La compilación actual admite
+ejecución en tiempo real en directo para instrumentos VST3, efectos VST3 y efectos CLAP
+---incluyendo enrutamiento de MIDI CC para VST3 mediante \texttt{IMidiMapping} e
+\texttt{IParameterChanges}--- mientras que la exportación sin conexión y la vista previa
+de toda la canción ejecutan VST3 con aislamiento fuera de proceso. Este capítulo cubre el
+contrato completo de escaneo, carga, tiempo real y renderizado sin conexión.
 
 \section{Alcance admitido}
 
@@ -21,9 +23,9 @@ convierte ``puede escanear'' en ``puede tocar en directo''.
 \hline
 Formato & Escaneo & Carga & Ejecución \\
 \hline
-Instrumento VST3 & Sí & Sí, como \texttt{ExternalInstrument} & No en tiempo real; la exportación sin conexión/la vista previa de toda la canción ejecuta el primero \\
-Efecto VST3 & Sí & Sí, como \texttt{ExternalEffect} & GUI sin conexión: todos los efectos vinculados no omitidos se ejecutan en orden de dispositivo; la ruta MCP antigua sigue first-effect \\
-CLAP & Sí & Sí, como \texttt{ExternalInstrument}/\texttt{ExternalEffect} & Segundo formato de la GUI; un efecto CLAP se ejecuta en directo como primero por pista; VST3 sigue solo registrado \\
+Instrumento VST3 & Sí & Sí, como \texttt{ExternalInstrument} & Ejecución en tiempo real en directo con enrutamiento MIDI CC; la exportación sin conexión/vista previa ejecuta el primer instrumento vinculado con aislamiento fuera de proceso \\
+Efecto VST3 & Sí & Sí, como \texttt{ExternalEffect} & Ejecución en tiempo real en directo; la GUI sin conexión encadena todos los efectos vinculados no omitidos en orden de dispositivo \\
+CLAP & Sí & Sí, como \texttt{ExternalInstrument}/\texttt{ExternalEffect} & Segundo formato de la GUI; un efecto CLAP en directo se ejecuta como primero por pista \\
 AU / Audio Unit & No disponible & No disponible & El panel enumera VST3 + CLAP; AU no está disponible \\
 \hline
 \end{tabular}
@@ -105,13 +107,12 @@ tiene un control aparte: el archivo debe terminar en \texttt{.clap}, existir com
 archivo regular y canonizarse; no se compara con raíces VST3. Si tiene éxito, el
 proyecto recibe un dispositivo \texttt{ExternalInstrument}:
 
-- nombre del dispositivo = nombre de la instancia del plugin;
-- \texttt{latency\_samples} = latencia informada por el plugin, incluida en el PDC
-  de la pista;
-- vinculación \texttt{plugin} = ruta, nombre de clase y una instantánea de estado
-  tomada en el momento de la carga;
-- \texttt{params} vacío — Yeban no asigna los parámetros del plugin a sus propios
-  DeviceParams.
+\begin{itemize}
+  \item nombre del dispositivo = nombre de la instancia del plugin;
+  \item \texttt{latency\_samples} = latencia informada por el plugin, incluida en el PDC de la pista;
+  \item vinculación \texttt{plugin} = ruta, nombre de clase y una instantánea de estado tomada en el momento de la carga;
+  \item \texttt{params} vacío — Yeban no asigna los parámetros del plugin a sus propios DeviceParams.
+\end{itemize}
 
 La instantánea de estado se captura en la carga: el estado del procesador y el blob
 del controlador se codifican en la vinculación. Una captura fallida rechaza la carga
@@ -119,17 +120,15 @@ de forma ruidosa; Yeban nunca guarda un estado vacío ni reabre con el valor
 predeterminado del plugin; un estado corrupto durante el renderizado falla de forma
 explícita en lugar de renderizar en silencio los valores predeterminados.
 
-\section{Ejecución: VST3 no en directo, solo exportación}
+\section{Ejecución: reproducción en tiempo real y exportación sin conexión aislada}
 
-Este es el límite más importante del capítulo: \textbf{la carga VST3 solo registra;
-la reproducción en tiempo real no ejecuta VST3}. La excepción es un efecto CLAP: la
-GUI carga y activa el primero por pista en el hilo de control, y el motor lo ejecuta
-en directo. El motor en tiempo real no tiene
-un ciclo de vida de instancia de plugin sin bloqueos; reproduce la fuente integrada
-de la pista (polisintetizador, caja de ritmos o SFZ). Si una pista solo tiene un
-instrumento externo y ningún parámetro de fuente integrada, la monitorización en
-tiempo real reproduce el polisintetizador predeterminado, no el plugin — no juzgues
-el plugin por la monitorización en directo.
+La compilación actual admite \textbf{ejecución en tiempo real para instrumentos VST3,
+efectos VST3 y efectos CLAP}: tras la carga, el hilo de control arma y activa la ranura
+en directo para que las notas y la automatización de MIDI CC (enrutadas mediante
+\texttt{IMidiMapping} e \texttt{IParameterChanges} de VST3) controlen el plugin
+directamente. Si un plugin externo falla al cargar o está puenteado, la ruta en tiempo
+real informa del estado de forma explícita o recurre únicamente a los dispositivos
+activos restantes de la pista en lugar de fingir que el plugin suena.
 
 La exportación sin conexión y la vista previa de toda la canción sí ejecutan la
 cadena de plugins: el primer instrumento externo vinculado y no omitido de la pista
@@ -146,7 +145,7 @@ explícita, sin recurrir a una fuente integrada.
   \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {usable row\\pick instrument};
   \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {path gate\\validate load};
   \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\binding + latency + state};
-  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {real time: not executed\\built-in source plays};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {tiempo real\\VST3/CLAP activos en directo};
   \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {offline export/full preview\\todos los efectos en orden};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
@@ -184,11 +183,10 @@ Un plugin que no quiera puede desactivarse desde el panel: cambie la fila selecc
 \section{Límites y riesgos}
 
 \begin{itemize}
-  \item \textbf{Sin ejecución VST3 en tiempo real.} Los VST3 solo se ejecutan en la
-        exportación sin conexión/la vista previa de toda la canción; la monitorización
-        en tiempo real reproduce una fuente integrada, posiblemente el polisintetizador
-        predeterminado. La excepción es un efecto CLAP, que se ejecuta en directo como
-        primero por pista.
+  \item \textbf{Tiempo real frente a aislamiento sin conexión.} Las instancias VST3 y CLAP
+        en directo se ejecutan armadas en proceso durante la reproducción en tiempo real
+        (con enrutamiento MIDI CC), mientras que la exportación VST3 sin conexión y la
+        vista previa de toda la canción se ejecutan en un proceso hijo aislado.
   \item \textbf{Sin editor de plugin residente (dentro de la GUI).} El panel solo escanea, carga y toma
         instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene
         asignación de parámetros. No puedes ``abrir el plugin y ajustarlo'' después de
@@ -235,7 +233,7 @@ Sección & Ancla de ayuda en la aplicación \\
 Alcance admitido & \texttt{plugin-formats} \\
 Entrada y escaneo & \texttt{plugin-scan} \\
 Contrato de carga & \texttt{plugin-load-contract} \\
-Ejecución: VST3 no en directo, solo exportación & \texttt{plugin-execution} \\
+Ejecución: reproducción en tiempo real y exportación sin conexión aislada & \texttt{plugin-execution} \\
 Uso del panel & \texttt{plugin-workflow} \\
 ARA no es un instrumento plugin & \texttt{plugin-ara-boundary} \\
 Límites y riesgos & \texttt{plugin-limits} \\

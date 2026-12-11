@@ -132,12 +132,10 @@ $x$, и $y$, потому что узловые линии мембраны и �
 
 \section{Текущее состояние: только DSP-ядро}
 
-Проверено перед написанием: в `yeban-dsp/src/modal.rs` есть
+В текущем крейте \texttt{yeban-dsp} реализованы
 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
 \texttt{ModalParams}, \texttt{ModalVoice}, связь двух резонаторов и потолок
-64 партиалов на резонатор. Но `yeban-app`, `yeban-engine`, `yeban-model` и `yeban-mcp` не
-содержат ссылки на \texttt{yeban\_dsp::modal} или \texttt{ModalModel}. Это
-значит:
+64 партиалов на резонатор, но этот модальный синтезатор пока не подключён к слотам инструментов дорожки и элементам управления GUI/MCP (для сравнения, родственный резонатор \texttt{CombFilter} уже подключён в цепочках вставок реального времени и офлайн-рендера через \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Для самого модального инструмента это означает:
 
 \begin{itemize}
   \item нет устройства или типа источника «инструмент физического моделирования», который можно поместить на дорожку;

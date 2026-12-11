@@ -118,10 +118,8 @@ da membrana é 64 e o dos outros três é 32; isso é um limite de compensação
 
 \section{Estado atual: apenas núcleo DSP}
 
-Verificado antes de escrever: `yeban-dsp/src/modal.rs` tem \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
-\texttt{ModalParams}, \texttt{ModalVoice}, acoplamento de dois ressonadores e o teto de 64 parciais por ressonador. Mas `yeban-app`,
-`yeban-engine`, `yeban-model` e `yeban-mcp` não contêm referência a \texttt{yeban\_dsp::modal} ou \texttt{ModalModel}.
-Isso significa:
+O crate \texttt{yeban-dsp} atual implementa \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
+\texttt{ModalParams}, \texttt{ModalVoice}, acoplamento de dois ressonadores e o teto de 64 parciais por ressonador, mas esse sintetizador modal ainda não está conectado aos slots de instrumento de faixa nem aos controles da GUI/MCP (em contraste, o ressonador relacionado \texttt{CombFilter} já está conectado às cadeias de insert em tempo real e offline via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Para o instrumento modal em si, isso significa:
 
 \begin{itemize}
   \item não há dispositivo ou tipo de fonte de "instrumento de modelagem física" que possa ser colocado em uma faixa;

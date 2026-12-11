@@ -1,0 +1,25 @@
+% Mixing — Glossar (Deutsch)
+
+\chapter*{Glossar}
+\addcontentsline{toc}{chapter}{Glossar}
+
+\begin{description}
+  \item[Gain Staging] Einhalten gesunder Arbeitspegel und ausreichenden Headrooms in jeder Stufe der Signalkette (Clips, Kanalzug, Inserts, Busse, Master), um ungewolltes Clipping oder Rauschaufbau zu vermeiden.
+  \item[Headroom] Der Sicherheitsabstand zwischen Signalspitzen und 0 dBFS Vollaussteuerung, beim Mischen auf dem Master-Bus typischerweise etwa 3--6 dB.
+  \item[Kanalzug (Channel Strip)] Die zentrale Bearbeitungskette pro Spur aus Filter, EQ, Dynamik und Stereobreitensteuerung (\texttt{strip\_width} / \texttt{mono\_below\_hz}).
+  \item[Equalizer (EQ)] Ein Frequenzformungswerkzeug, das ausgewählte Bänder mit Hochpass- (HPF), Tiefpass- (LPF), Kuhschwanz- (Shelf) und Glockenfiltern (Bell) anhebt oder absenkt.
+  \item[Kompressor] Ein Dynamikprozessor, der Signalspitzen oberhalb eines Schwellenwerts (Threshold) gemäß einem gewählten Verhältnis (Ratio) abschwächt.
+  \item[Sidechain-Kompression] Ansteuern des Kompressor-Detektors einer Spur durch eine andere Schlüsselspur (etwa Kick duckt 808 oder Bass), um automatisch Platz zu schaffen.
+  \item[Noise Gate / Expander] Ein Dynamikprozessor, der leises Rauschen oder Übersprechen unterhalb des Thresholds mit steiler Gate-Ratio oder sanfterer Expander-Ratio absenkt; Yebans eingebautes \texttt{NoiseGate} unterstützt beide Modi samt Sidechain-HPF/-LPF.
+  \item[Transient Shaper] Ein Dynamikwerkzeug mit doppelter Hüllkurve, das Attack und Sustain unabhängig voneinander anheben oder abschwächen kann.
+  \item[Parallele Kompression] Zumischen eines stark komprimierten Duplikatsignals zum trockenen Original, um Dichte zu gewinnen und gleichzeitig Transienten zu erhalten.
+  \item[Tape-Sättigung] Analog geprägte nichtlineare Kolorierung über eine asymmetrische Tangens-hyperbolicus-Kurve sowie optionales Transport-Wow/-Flutter.
+  \item[Soft Clipper] Eine statische nichtlineare Stufe, die vereinzelte Transienten-Spitzen nahe einer Obergrenze sanft abrundet und häufig vor einem Mastering-Limiter sitzt.
+  \item[Bit Crusher] Ein Degradations-Insert, das die Quantisierungsbittiefe reduziert und Sample-and-Hold-Downsampling für Vintage-Sampler-Textur anwendet.
+  \item[Modulierte Verzögerungen (Chorus / Flanger / Vibrato)] LFO-modulierte kurze Verzögerungsleitungen für Breite, Kammbewegung oder Tonhöhen-Vibrato; in Yeban eingebaut über \texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}.
+  \item[Faltungshall (Convolution Reverb)] Falten von Audio mit einer aufgenommenen Impulsantwort (IR), um reale akustische Räume oder Hardwaregeräte nachzubilden.
+  \item[Sample Delay] Ein rückkopplungsfreies Insert für samplegenaue Verzögerung und Polaritätsumkehr (\texttt{sample\_delay\_samples} / \texttt{sample\_delay\_invert}) zur Phasenausrichtung und für Haas-Kurzverzögerungen.
+  \item[Mono-Kompatibilität] Sicherstellen, dass ein Stereomix beim Summieren auf Mono keine tragenden Elemente durch Phasenauslöschung verliert; prüfbar über Control Room (F4) MONO / SIDE.
+  \item[Automatisierung] Zeitabhängige Parameterspuren zur Steuerung von Lautstärke, Panorama, Send-Gain, Geräteparametern, Makros oder MIDI-CC.
+  \item[Integrierte Lautheit (LUFS) und True Peak (dBTP)] Standard-Auslieferungskennzahlen für die wahrgenommene Lautheit (ITU-R BS.1770) und den per Oversampling gemessenen Intersample-Spitzenpegel.
+\end{description}

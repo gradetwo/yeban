@@ -54,9 +54,28 @@ Una voz principal de rap debe mantenerse inteligible, rítmica y cerca de quien 
   \item \textbf{Contraste de ad-libs}: mantén la voz principal centrada y mayormente seca; panea los ad-libs a izquierda/derecha, estrecha su ancho de banda y envíalos al \textbf{retardo ping-pong} o a la \textbf{Freeverb} de Yeban para una profundidad amplia de llamada y respuesta.
 \end{enumerate}
 
-\section{Recorte suave de bus y traducción de la sonoridad}
+\section{Recorte suave de bus, batería en paralelo y traducción de la sonoridad}
 
-Los transitorios agudos de la batería de hip-hop pueden disparar un bombeo fuerte del limitador si no se controlan. Colocar un \textbf{recorte suave} ligero (recortar 1--2 dB de picos sueltos) antes de la verificación final de sonoridad en el bus maestro de Yeban preserva la pegada mientras mantiene la sonoridad de exportación competitiva y segura en mono.
+Los transitorios agudos de la batería de hip-hop pueden disparar un bombeo fuerte del limitador si no se controlan. Un flujo de producción fiable combina refuerzo paralelo de batería, un \textbf{recorte suave} ligero en el bus maestro (recortando 1--2 dB de picos sueltos) y normalización de sonoridad medida:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.26\linewidth}p{0.48\linewidth}@{}}
+\toprule
+Pista / bus & Dispositivo y parámetros de Yeban & Punto de partida y objetivo \\
+\midrule
+Pista sub 808 & Tira de canal \texttt{mono\_below\_hz} + cinta \texttt{tape\_drive} / \texttt{tape\_asym} & Fija \texttt{mono\_below\_hz=120} para anclar la energía sub en el centro; \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2} añade armónicos pares de 150--400 Hz para que el 808 se traduzca en altavoces de teléfono. \\
+Voz principal & Puerta de ruido \texttt{gate.threshold\_db} + EQ de 4 bandas + compresor & Puerta alrededor de $-48$ a $-42$ dB para limpiar el ruido de sala entre frases; paso alto a 90 Hz; comprime a 4:1, 8 ms de ataque y 70 ms de liberación para 4--6 dB de reducción de ganancia. \\
+Retorno paralelo de batería & Retorno auxiliar + compresor (o modelador de transitorios) & Envía kick y caja post-fader a un retorno auxiliar comprimido a 8:1, 10 ms de ataque y 50 ms de liberación; sube el retorno desde $-20$ dB hasta que el kit gane cuerpo sin apagar los transitorios. \\
+Bus maestro & Recortador suave \texttt{clipper\_*} + objetivo de sonoridad CLI/MCP & Recorta 1--2 dB de picos aislados con \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4}; exporta con \texttt{--loudness-target -9} a \texttt{-11} LUFS (o \texttt{-14} LUFS para streaming) y \texttt{--true-peak-ceiling -1} dBTP. \\
+\bottomrule
+\end{tabular}
+\caption{Parámetros iniciales en Yeban para mezcla de hip-hop y rap}
+\label{tab:hiphop-yeban-params}
+\end{table}
+
+Antes de exportar, activa MONO en la sala de control (F4) para confirmar que la fase de kick/808 y la presencia de la voz principal se mantienen sólidas; en la CLI puedes combinar \texttt{--mastering-clipper}, \texttt{--loudness-target} y \texttt{--true-peak-ceiling} y comprobar las lecturas medidas de sonoridad y pico verdadero en el recibo de exportación.
 
 \section{Pistas de referencia y consejos de ingenieros de mezcla}
 

@@ -87,7 +87,7 @@ Le plafond partiel est de 64 par résonateur. La configuration se remplit à par
 
 \section{État actuel : noyau DSP seulement}
 
-Vérification avant rédaction: `yeban-dsp/src/modal.rs` a \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, couplage à deux résonateurs, et le plafond 64-partiel par résonateur. Mais `yeban-app`, `yeban-engine`, `yeban-modèle` et `yeban-mcp` ne contiennent aucune référence à \texttt{yeban\_dsp::modal} ou \texttt{ModalModel}. Cela signifie :
+La crate \texttt{yeban-dsp} actuelle implémente \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, le couplage à deux résonateurs et le plafond de 64 partiels par résonateur, mais ce synthétiseur modal n'est pas encore câblé dans les emplacements d'instruments de piste ni dans les contrôles GUI/MCP (en revanche, le résonateur associé \texttt{CombFilter} est bien câblé dans les chaînes d'insertion temps réel et hors ligne via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Pour l'instrument modal lui-même, cela signifie :
 
 \begin{itemize}
 \item il n'y a pas de "instrument de modélisation physique" ou de type source qui puisse être placé sur une piste;

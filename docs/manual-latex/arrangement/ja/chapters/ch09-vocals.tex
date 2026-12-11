@@ -141,6 +141,9 @@
 
 \screenshot{arrangement-vocal-stack}{1 画面に並ぶリード・ダブル・ハモリ・スタックの 4 本のオーディオトラックとクリップ進入位置・パン配置}
 
+\paragraph{歌声合成（SVS）の境界}
+現行ビルドでは、MCP（\texttt{synthesize\_singing} / \texttt{svs\_job}）および CLI 入口から外部の Lingren SVS サービスへ接続してドライなボーカルステムを生成できる一方、デスクトップ GUI 専用の SVS パネルはまだ公開されていない。GUI 上でのボーカル編曲は引き続き WAV/FLAC オーディオトラックの録音または読み込みに基づく。
+
 \section{よくある失敗と修正法}
 \label{sec:vocal-mistakes}
 

@@ -86,7 +86,7 @@ O código de tempo do LCD é BBB.BB.TTT: compasso (3 dígitos), batida (2 dígit
 Quando o projeto tem mapas de andamento ou fórmula de compasso, o timecode do transporte é gerado pelo formatador de grade do projeto (\texttt{grid.timecode\_at}), não pela fórmula fixa acima; a fórmula fixa vale apenas sem grade.
 além da exibição de andamento (BPM) com edição por clique (clique na leitura, digite um valor e pressione Enter para confirmar); o tap tempo não fica na barra de transporte, e sim no seletor inicial. A contagem de entrada é alternada pelo botão de contagem de entrada na barra de
 transporte (0/1/2 compassos) ou pelo menu ``Transporte''
-(Cmd/Ctrl+Alt+D); durante a gravação, aqui só é mostrado o tempo restante. Ao lado do interruptor do metrônomo fica o volume do metrônomo (botão $-$, leitura em porcentagem, botão $+$, passo 5, faixa 0--100, padrão 100); com a barra estreita ele vai para o menu «\ldots». À direita fica o seletor de
+(Cmd/Ctrl+Alt+D); durante a gravação, aqui só é mostrado o tempo restante. Ao lado do interruptor do metrônomo fica o volume do metrônomo (botão $-$, leitura em porcentagem, botão $+$, passo 5, faixa 0--100, padrão 100); com a barra estreita ele vai para o menu «\ldots», que também expõe as ações de exportação de áudio e de stems. À direita fica o seletor de
 espaço de trabalho: Workspace padrão, Lançamento ao vivo, Arranjo linear e Mixer Console.
 O seletor de áreas de trabalho não tem atalho numérico; as teclas 1--5 trocam as ferramentas do piano roll (1 Seleção, 2 Lápis, 3 Tesoura, 4 Velocidade, 5 Borracha).
 
@@ -100,7 +100,7 @@ Cada faixa é uma linha: a parte esquerda é o cabeçalho da faixa (nome, mudo/s
 os clips ficam na linha do tempo à direita. Os clips podem ser arrastados, redimensionados
 pelas bordas, copiados (Cmd/Ctrl+C / Cmd/Ctrl+V), recortados (Cmd/Ctrl+X) e excluídos. Acima
 ficam a régua de compassos e os marcadores de seção; abaixo é possível expandir a faixa de
-acordes e as pistas de automação. Pressione Tab para abrir a Matriz de Disparo de Clips
+acordes (atualmente uma faixa de demonstração fixa com cinco acordes que não acompanha ao vivo a harmonia do projeto) e as pistas de automação. Pressione Tab para abrir a Matriz de Disparo de Clips
 (visualização de Sessão) e disparar clips a partir de sua grade.
 
 As seções só podem ser criadas, renomeadas e excluídas por propostas MCP (yeban\_propose\_section / yeban\_edit\_notes); a interface não tem entrada direta e só pode mesclar uma proposta na gaveta de propostas. Clicar em um cartão de seção salta para o início dessa seção; use a régua de compassos (clique ou arraste), que se ajusta às linhas de compasso. O item Ir para o início do loop no menu Transport move a cabeça de reprodução para o início do intervalo de loop.

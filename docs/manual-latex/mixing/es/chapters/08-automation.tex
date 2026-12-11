@@ -358,7 +358,7 @@ Objetivo & Monitorización en vivo & Exportación sin conexión \\
 \texttt{SendGain} & se aplica cuando la arista lleva audio & aristas sidechain o inexistentes no se aplican; aristas de bus o de fuente no renderizable solo en la exportación \\
 \texttt{DeviceParam} & solo \texttt{output\_gain\_db} en la fuente de la tira de canal se aplica & se aplican los parámetros escalares de la cadena de inserción; los nombres desconocidos no \\
 \texttt{Macro} & no se aplica & se aplica cuando se cumplen las condiciones: la macro existe, tiene al menos una asignación y cada objetivo asignado aterriza \\
-\texttt{MidiCc} & no se aplica & se aplica \\
+\texttt{MidiCc} & se aplica a los plugins VST3 activos en directo y al enrutamiento de controladores integrado & se aplica \\
 \hline
 \end{tabular}
 \caption{Dónde aterriza la automatización en la monitorización y en la exportación}

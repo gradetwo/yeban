@@ -88,7 +88,7 @@ Yeban には2種類の励振があります。\texttt{NoiseBurst}（サンプル
 
 \section{現状：DSP コアのみ実装済み}
 
-執筆前のコード確認では、`yeban-dsp/src/modal.rs` に \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、2共鳴器結合、および共鳴器あたり 64 倍音の上限が実装されています。しかし `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` のいずれにも \texttt{yeban\_dsp::modal} や \texttt{ModalModel} への参照はありません。これは次を意味します。
+現行の \texttt{yeban-dsp} クレートには \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、2共鳴器結合、および共鳴器あたり 64 倍音の上限が実装されていますが、このモーダルシンセサイザー自体はトラックの楽器スロットや GUI/MCP コントロールにはまだ接続されていません（対照的に、関連する \texttt{CombFilter} 共鳴器は \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} を通じてリアルタイムおよびオフラインのインサートチェーン双方に接続済みです）。モーダル楽器本体については、これは次を意味します。
 
 \begin{itemize}
   \item トラックに配置できる「物理モデリング楽器」デバイスや音源種別は存在しない。

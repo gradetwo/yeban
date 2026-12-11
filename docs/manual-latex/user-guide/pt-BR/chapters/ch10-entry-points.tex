@@ -53,10 +53,10 @@ capítulo é um guia, não um substituto. Entradas comuns:
 
 \begin{description}
   \item[\texttt{--open <path>}] Abrir um determinado projeto diretamente (GUI ou lote).
-  \item[\texttt{--export-wav}] Exportar a mixagem completa; combine com \texttt{--loudness-target} e \texttt{--true-peak-ceiling} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
-  \item[\texttt{--export-stems <dir>}] Exportar stems com o mesmo backend da ferramenta MCP; chaves de seleção de faixa (\texttt{--stems-track-ids}, lista de ULID) podem limitá-lo às faixas listadas.
+  \item[\texttt{--export-wav}] Exportar a mixagem completa (WAV/FLAC/MP3/OGG pelo sufixo); combine com \texttt{--wav-frames} para definir o comprimento da renderização em quadros, \texttt{--render-threads} para controlar a concorrência da renderização offline em paralelo, e \texttt{--loudness-target}, \texttt{--true-peak-ceiling} e \texttt{--mastering-clipper} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
+  \item[\texttt{--export-stems <dir>}] Exportar stems em paralelo com o mesmo backend da ferramenta MCP; \texttt{--stems-track-ids} (lista de ULID) limita a exportação às faixas listadas e \texttt{--render-threads} controla a concorrência.
   \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
-  \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (ordem de colunas conforme a implementação: tensão, densidade de notas, bandas de frequência, com um resumo de anomalias).
+  \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (ordem de colunas conforme a implementação: tensão, densidade de notas, bandas de frequência, com um resumo de anomalias); \texttt{--export-song-overview-html} exporta um relatório visual em HTML e \texttt{--overview-score-only} gera a visão geral somente da partitura.
   \item[\texttt{--print-shortcuts}] Imprimir a tabela de política de atalhos (o resultado avaliado da mesma tabela de política de atalhos da Ajuda $\to$ Atalhos da GUI).
   \item[\texttt{--headless}] Executar em uma máquina sem monitor.
 \end{description}
@@ -69,7 +69,7 @@ Algumas chaves são controladas por recursos de compilação. Em uma compilaçã
 variável de ambiente \texttt{YEBAN\_MCP\_HTTP=1}. Com \texttt{--no-default-features}, chamar
 uma chave controlada produz um erro de uso nomeando o recurso (código de saída 2), nunca uma
 ignorância silenciosa. Exportações experimentais como \texttt{--export-als} e
-\texttt{--export-logic} estão desligadas por padrão e só compilam quando solicitadas. Há uma terceira porta independente: o plano de controle da UI usa \texttt{--enable-ui-mcp-http} (espaço de nomes \texttt{ui/*}, ponto de extremidade \texttt{/ui-mcp}), uma chave diferente do \texttt{--enable-mcp-http} do MCP de domínio (\texttt{yeban_*}, \texttt{/mcp}).
+\texttt{--export-logic} estão desligadas por padrão e só compilam quando solicitadas. Há uma terceira porta independente: o plano de controle da UI usa \texttt{--enable-ui-mcp-http} (espaço de nomes \texttt{ui/*}, ponto de extremidade \texttt{/ui-mcp}), uma chave diferente do \texttt{--enable-mcp-http} do MCP de domínio (\texttt{yeban\_*}, \texttt{/mcp}).
 
 \section{MCP}
 
@@ -105,11 +105,7 @@ vermelha de segurança. O \texttt{mcp-http} do próprio \texttt{yeban-mcp} nunca
 
 \subsection{Não confie em contagens de ferramentas copiadas à mão}
 
-A contagem de ferramentas deve ser lida ao vivo a partir das três constantes em
-\texttt{crates/yeban-mcp/src/tools.rs} e do enum em
-\texttt{schemas/mcp-tools.schema.json}: os números na documentação ficaram desatualizados
-repetidamente, e manuais antigos discordam entre si. Este capítulo deliberadamente não
-fornece nenhum número concreto.
+A compilação atual registra \textbf{55} ferramentas MCP de domínio (10 ferramentas principais documentadas + 45 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em \texttt{crates/yeban-mcp/src/tools.rs} e o enum em \texttt{schemas/mcp-tools.schema.json}.
 
 As ferramentas de canto SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) são um cliente MCP de um
 serviço Lingren SVS externo, não um provedor injetado pelo host: o servidor MCP envia

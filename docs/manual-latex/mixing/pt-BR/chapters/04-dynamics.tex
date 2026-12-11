@@ -145,12 +145,7 @@ embutidos de um clique são apenas EQ, Reverb e Compressor; não há entrada
 status normal (no overs)" é um texto fixo, não uma leitura de estado de
 um dispositivo limitador real.
 
-Gate e expansor não têm grupo de efeito embutido correspondente nem
-entrada no rack. Podem ser explicados como conceitos, mas não podem ser
-operados como recursos existentes neste rack. Se esses processos forem
-necessários, use um caminho fora dos contratos embutidos atuais ou aguarde
-uma versão posterior; o manual não escreve ``deveria existir'' como
-``existe agora''.
+Gate e expansor agora vêm embutidos no Yeban como um grupo de insert unificado \texttt{NoiseGate}, conectado tanto à reprodução em tempo real quanto à exportação offline. Ele oferece modo Gate (razão padrão 20:1) e modo Expansor (razão padrão 2:1), com os parâmetros \texttt{gate.threshold\_db} ($-80$ a $0$ dB), \texttt{gate.range\_db} ($-96$ a $0$ dB), \texttt{gate.ratio} ($1$ a $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db} e os filtros de sidechain \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. A inserção com um clique no rack ainda cobre apenas EQ, Reverb e Compressor, portanto os parâmetros do noise gate são escritos por meio dos dados do projeto ou via MCP.
 
 \section{Comparação de decisão: compressão serial versus paralela}
 

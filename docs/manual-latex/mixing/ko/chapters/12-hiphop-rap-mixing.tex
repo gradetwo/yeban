@@ -54,9 +54,28 @@
   \item \textbf{애드리브 대비}: 리드 보컬은 중앙에 두고 대부분 건조하게 유지한다. 애드리브는 좌우로 팬하고 대역을 좁히며 예반의 \textbf{핑퐁 딜레이}나 \textbf{Freeverb}로 보내 넓은 콜 앤드 리스폰스 깊이를 만든다.
 \end{enumerate}
 
-\section{버스 소프트 클리핑과 라우드니스 전달}
+\section{버스 소프트 클리핑, 병렬 드럼, 라우드니스 전달}
 
-날카로운 힙합 드럼 트랜지언트는 그대로 두면 리미터를 크게 펌핑시킨다. 예반 마스터 버스에서 최종 라우드니스 확인 전에 가벼운 \textbf{소프트 클리핑}(튀는 피크 1--2 dB 다듬기)을 두면 펀치를 지키면서 내보내기 라우드니스를 경쟁력 있게, 모노에서도 안전하게 유지한다.
+날카로운 힙합 드럼 트랜지언트는 그대로 두면 리미터를 크게 펌핑시킨다. 안정적인 프로덕션 워크플로는 병렬 드럼 보강, 가벼운 마스터 버스 소프트 클리핑(튀는 피크 1--2 dB 다듬기), 실측 라우드니스 정규화를 함께 조합한다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.26\linewidth}p{0.48\linewidth}@{}}
+\toprule
+트랙 / 버스 & 예반 디바이스 및 파라미터 & 출발점과 목표 \\
+\midrule
+808 서브 트랙 & 채널 스트립 \texttt{mono\_below\_hz} + 테이프 \texttt{tape\_drive} / \texttt{tape\_asym} & \texttt{mono\_below\_hz=120}으로 초저역을 정중앙에 고정하고, \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2}로 150--400 Hz 짝수 배음을 더해 휴대폰 스피커에서도 808이 전달되게 한다. \\
+리드 보컬 & 노이즈 게이트 \texttt{gate.threshold\_db} + 4밴드 EQ + 컴프레서 & $-48$--$-42$ dB 부근에서 게이트로 구절 사이 룸 노이즈를 정리하고 90 Hz 하이패스 뒤 4:1, 어택 8 ms, 릴리스 70 ms로 4--6 dB 게인 감소를 얻는다. \\
+병렬 드럼 리턴 & AUX 리턴 + 컴프레서(또는 트랜지언트 셰이퍼) & 킥과 스네어를 포스트 페이더로 AUX 리턴에 보내 8:1, 어택 10 ms, 릴리스 50 ms로 강하게 압축한 뒤, 트랜지언트가 무뎌지지 않으면서 키트가 두꺼워질 때까지 리턴을 $-20$ dB부터 서서히 올린다. \\
+마스터 버스 & 소프트 클리퍼 \texttt{clipper\_*} + CLI/MCP 라우드니스 목표 & \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4}로 고립된 피크 1--2 dB를 다듬고, \texttt{--loudness-target -9}--\texttt{-11} LUFS(스트리밍용은 \texttt{-14} LUFS)와 \texttt{--true-peak-ceiling -1} dBTP로 내보낸다. \\
+\bottomrule
+\end{tabular}
+\caption{힙합·랩 믹싱을 위한 예반 출발 파라미터}
+\label{tab:hiphop-yeban-params}
+\end{table}
+
+내보내기 전에 컨트롤 룸(F4)에서 MONO를 켜 킥/808 위상과 리드 보컬 존재감이 단단히 유지되는지 확인한다. CLI에서는 \texttt{--mastering-clipper}, \texttt{--loudness-target}, \texttt{--true-peak-ceiling}을 조합해 실행하고 내보내기 영수증에서 실측 라우드니스와 트루 피크 수치를 검증할 수 있다.
 
 \section{기준 트랙과 믹싱 엔지니어 팁}
 

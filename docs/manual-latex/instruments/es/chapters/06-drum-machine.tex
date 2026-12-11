@@ -13,7 +13,8 @@ timbre de batería y la secuenciación por pasos, y luego lo que Yeban puede hac
 realmente y lo que no puede.
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 corrección}: hay \textbf{26} estilos de fábrica (no los antiguos 14), registrados en \texttt{FACTORY\_SOURCES}. La tabla de familias solo lista los 14 originales; 12 nuevos son anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage y tech-house.
+  \item \textbf{Estilos de fábrica}: Yeban incluye \textbf{26} estilos de fábrica (7 acústicos + 19 electrónicos), enumerados al completo en la Tabla~\ref{tab:drum-families}.
+  \item \textbf{Inserciones en tiempo real y PDC por carril}: cada carril de batería admite su propio grupo de inserciones de efectos en tiempo real y compensación de retardo por carril (PDC de hasta 2048 tramas), de modo que añadir efectos a una pieza no desalinea la fase del kit.
   \item Regla de destino: la generación GUI/TUI \textbf{siempre crea una nueva pista de batería} (se conserva el BPM del proyecto, sin SetTempo en el lote). «La pista MIDI seleccionada recibe el resultado» está obsoleto; solo MCP con \texttt{trackId} explícito aterriza en una pista MIDI existente.
   \item Bajo la lista de estilos el diálogo tiene una fila de \textbf{botones de rol de loop} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) que deciden qué frase se genera.
 \end{itemize}

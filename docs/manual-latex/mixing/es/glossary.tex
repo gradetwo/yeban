@@ -1,0 +1,25 @@
+% Mezcla — Glosario (español)
+
+\chapter*{Glosario}
+\addcontentsline{toc}{chapter}{Glosario}
+
+\begin{description}
+  \item[Estructura de ganancia] Mantener niveles de trabajo saludables y margen dinámico en cada etapa de la cadena de señal (clips, tira de canal, inserciones, buses, maestro) para evitar recortes indeseados o acumulación de ruido.
+  \item[Margen dinámico (Headroom)] El margen de seguridad entre los picos de señal y el 0 dBFS de escala completa, normalmente mantenido en torno a 3--6 dB en el bus maestro durante la mezcla.
+  \item[Tira de canal] La cadena principal de procesamiento por pista que combina filtrado, EQ, dinámica y control de anchura estéreo (\texttt{strip\_width} / \texttt{mono\_below\_hz}).
+  \item[Ecualizador (EQ)] Una herramienta de modelado de frecuencias que realza o recorta bandas seleccionadas mediante filtros paso alto (HPF), paso bajo (LPF), de estante y de campana.
+  \item[Compresor] Un procesador de dinámica que atenúa los picos de señal por encima de un umbral según una relación elegida.
+  \item[Compresión sidechain] Excitar el detector del compresor de una pista desde otra pista clave (como el kick atenuando el 808 o el bajo) para crear espacio de forma automática.
+  \item[Puerta de ruido / expansor] Un procesador de dinámica que atenúa el ruido de bajo nivel o las filtraciones por debajo del umbral con una relación pronunciada de puerta o una relación más suave de expansor; el \texttt{NoiseGate} integrado de Yeban admite ambos modos más HPF/LPF de sidechain.
+  \item[Modelador de transitorios] Una herramienta de dinámica de doble envolvente que realza o suaviza de forma independiente el ataque y el sostenido.
+  \item[Compresión paralela] Mezclar una señal duplicada fuertemente comprimida junto a la señal seca para aumentar la densidad conservando los transitorios.
+  \item[Saturación de cinta] Coloración no lineal de estilo analógico basada en una curva de tangente hiperbólica asimétrica y modulación opcional de wow y flutter del transporte.
+  \item[Recortador suave (Soft clipper)] Una etapa no lineal estática que redondea suavemente los picos transitorios aislados cerca de un techo, colocada a menudo antes de un limitador de masterización.
+  \item[Bit crusher] Una inserción de degradación que reduce la profundidad de bits de cuantización y aplica submuestreo sample-and-hold para lograr textura de sampler clásico.
+  \item[Familia de retardo modulado (chorus / flanger / vibrato)] Líneas de retardo cortas moduladas por LFO que añaden anchura, movimiento en peine o vibrato de altura; integradas en Yeban mediante \texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}.
+  \item[Reverberación por convolución] Convolucionar audio con una respuesta al impulso (IR) grabada para recrear espacios acústicos reales o unidades hardware.
+  \item[Retardo de muestras (Sample delay)] Una inserción de retardo por muestra sin realimentación e inversión de polaridad (\texttt{sample\_delay\_samples} / \texttt{sample\_delay\_invert}) para alineación de fase y retardos cortos Haas.
+  \item[Compatibilidad mono] Garantizar que una mezcla estéreo no pierda elementos esenciales por cancelación de fase al sumarse a mono; compruébalo con MONO / SIDE en la sala de control (F4).
+  \item[Automatización] Carriles de parámetros variables en el tiempo que controlan volumen, panorama, ganancia de envío, parámetros de dispositivo, macros o MIDI CC.
+  \item[Sonoridad integrada (LUFS) y pico verdadero (dBTP)] Métricas estándar de entrega que miden la sonoridad perceptiva (ITU-R BS.1770) y el nivel de pico entre muestras sobremuestreado.
+\end{description}

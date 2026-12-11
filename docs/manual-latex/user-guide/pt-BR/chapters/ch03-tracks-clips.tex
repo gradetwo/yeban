@@ -134,7 +134,7 @@ arraste sem deixar um estado pela metade.
 
 \subsection{Renomear um clipe}
 
-Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação \texttt{Op::SetClipName} e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo --- o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (\texttt{crates/yeban-app/src/host/tracks_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
+Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação \texttt{Op::SetClipName} e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo --- o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
 
 \subsection{Menu de contexto do clipe no arranjo}
 
@@ -250,7 +250,7 @@ O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o 
 \item O mudo do clipe é um campo do projeto (\texttt{ClipPlacement::muted}) e acompanha o arquivo do projeto e a pilha de desfazer; não altera o conteúdo do clipe, nem o nível, nem os envios.
 \end{itemize}
 
-Nota para desenvolvimento: \texttt{clip-mutes} é uma \textbf{projeção somente leitura} (\texttt{host/mod.rs}: o único escritor é \texttt{host::apply\_view}, a interface nunca escreve, mesma família de \texttt{track-mutes}); o \texttt{old\_muted} de \texttt{SetClipPlacementMuted} é lido \textbf{valor por valor} do documento atual (\texttt{host/roll_editing.rs}); se o modelo recusar, não há nova tentativa.
+Nota para desenvolvimento: \texttt{clip-mutes} é uma \textbf{projeção somente leitura} (\texttt{host/mod.rs}: o único escritor é \texttt{host::apply\_view}, a interface nunca escreve, mesma família de \texttt{track-mutes}); o \texttt{old\_muted} de \texttt{SetClipPlacementMuted} é lido \textbf{valor por valor} do documento atual (\texttt{host/roll\_editing.rs}); se o modelo recusar, não há nova tentativa.
 
 \subsection{Disparo de cena por linha e slots}
 
@@ -355,9 +355,9 @@ plugin ausente: isso só aparece quando você realmente carrega naquela pista.
 Mais três regras regem a hospedagem de plugins nos renders offline. Os efeitos não são
 «somente o primeiro»: todo efeito externo não contornado e com vínculo de plugin roda na
 ordem da tabela de dispositivos, efeitos sem vínculo entram no recibo de não executados e os
-dispositivos **contornados** ficam fora do recibo — contornar é escolha explícita, não falha
+dispositivos \textbf{contornados} ficam fora do recibo — contornar é escolha explícita, não falha
 de hospedagem. O recibo de cadeia completa da interface e o recibo antigo do MCP são
-**nomeados separadamente**: a interface usa
+\textbf{nomeados separadamente}: a interface usa
 \texttt{unhosted\_external\_devices\_for\_chain}, então um segundo efeito deixa de ser
 informado por engano como não executado, enquanto o \texttt{unhosted\_external\_devices} do
 MCP mantém o sentido «segundo dispositivo vinculado, o primeiro vence» (o MCP não hospeda a

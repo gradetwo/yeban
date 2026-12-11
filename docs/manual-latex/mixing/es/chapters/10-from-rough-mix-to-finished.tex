@@ -145,7 +145,7 @@ No apiles el espacio de la voz principal y la guitarra en la misma pista: usa un
 
 \section{Automatización}
 
-La automatización debe fijar las diferencias entre secciones, no dibujar cada pulso. Los objetivos de automatización de Yeban son volumen, panorama, ganancia de envío, parámetros de dispositivo, macros y CC MIDI. Hoy la interfaz solo puede hacer clic en un carril existente para añadir o editar puntos; no puede crear ni eliminar un carril, arrastrar un punto, cambiar la curva ni conmutar el modo de lectura/escritura. Cuando no existe ningún carril, créalo primero mediante MCP o el JSON del proyecto; no sigas haciendo clic en un arreglo vacío esperando que aparezca un carril.
+La automatización debe fijar las diferencias entre secciones, no dibujar cada pulso. Los objetivos de automatización de Yeban son volumen, panorama, ganancia de envío, parámetros de dispositivo, macros y CC MIDI. En un carril existente, la interfaz puede hacer clic para añadir o editar puntos, arrastrar un punto (confirmado con deshacer al soltar), hacer Ctrl-clic para alternar la forma de curva, hacer Alt-clic para eliminar un punto y conmutar el modo de escritura de cada carril (\texttt{Off}$\leftrightarrow$\texttt{Touch}). Crear o eliminar carriles y seleccionar varios puntos con marco sigue haciéndose mediante MCP o el JSON del proyecto. Cuando no existe ningún carril, créalo primero mediante MCP o el JSON del proyecto; no sigas haciendo clic en un arreglo vacío esperando que aparezca un carril.
 
 El eje vertical nominal del carril de volumen es de $-60$ a $+12$ dB, mientras que el propio fader visible es de $-60$ a $+6$ dB. No son el mismo rango. Usa de $+1$ a $+3$ dB para los levantamientos normales de sección; no escribas $+12$ en la automatización y luego preguntes por qué el sonido está mal. Fija primero el fader estático de la pista cerca del objetivo y luego comprueba si los puntos de automatización son dB absolutos. La lectura está activada por defecto; apágala y la reproducción y la exportación recurren al valor estático.
 
@@ -246,7 +246,7 @@ Lectura errónea común & Lo que es realmente verdad \\
 «Insertar reverberación significa que el tamaño y lo húmedo son ajustables» & La interfaz solo inserta y pone en bypass; los parámetros van mediante MCP/JSON \\
 «La reverberación compartida predeterminada está bien» & El húmedo predeterminado de $0,25$ envía de nuevo el $75\%$ de seco, causando doble seco; un retorno compartido necesita húmedo cercano a $1,0$ \\
 «Los envíos tienen pre/post» & Una arista de envío solo tiene ganancia; no hay interruptor pre/post \\
-«La interfaz puede crear carriles de automatización» & Solo puede hacer clic en carriles existentes; crear/eliminar, arrastrar puntos y curvas van mediante MCP/JSON \\
+«La interfaz puede crear carriles de automatización» & Puede arrastrar puntos, cambiar curvas, eliminar puntos y conmutar \texttt{Off}/\texttt{Touch} en carriles existentes, pero no puede crear ni eliminar un carril; la creación de carriles va mediante MCP/JSON \\
 «El limitador de exportación es normalización de sonoridad» & Es una red de seguridad de parámetros fijos; los objetivos de sonoridad existen solo en CLI/MCP \\
 «El pico verdadero garantiza que no hay recorte» & El pico verdadero de $16\times$ tiene sublectura inherente; deja margen, no lo trates como una garantía matemática \\
 \hline

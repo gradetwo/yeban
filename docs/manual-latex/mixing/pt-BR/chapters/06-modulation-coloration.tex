@@ -7,13 +7,7 @@
 ``coloração'' adiciona harmônicos e textura por não linearidade,
 quantização ou filtragem. As duas costumam aparecer juntas, mas não são a
 mesma coisa: chorus é delay modulado, distorção/saturação é não
-linearidade estática, bit crushing é erro de quantização. Hoje o Yeban não
-tem chorus, flanger ou phaser embutidos, nem um pedal de distorção
-separado; o que ele tem é saturação de fita, soft clipping, bit crushing,
-além de dispositivos adjacentes como modelagem de transientes, delay de
-sample e uma fonte de ruído. Este capítulo escreve ``princípio + estado
-atual'' e não transforma o nome de uma categoria em um dispositivo
-existente.
+linearidade estática, bit crushing é erro de quantização. Os inserts embutidos de modulação e coloração do Yeban incluem a família de delay modulado (Chorus, Flanger e Vibrato), saturação de fita, soft clipping, bit crushing e dispositivos adjacentes como modelagem de transientes, delay de sample, filtro pente (comb filter) e fonte de ruído — todos conectados tanto ao motor em tempo real quanto ao renderizador offline. O Yeban ainda não possui phaser (cascata all-pass) nem pedal de distorção/simulação de amplificador de guitarra embutidos. Este capítulo escreve ``princípio + estado atual'' e não transforma categorias não construídas em dispositivos existentes.
 
 \section{Três princípios}
 
@@ -33,14 +27,7 @@ Quantização/\allowbreak downsampling & Reduza a profundidade de bits ou a taxa
 \label{tab:mod-coloration-principles}
 \end{table}
 
-Chorus, flanger e phaser pertencem todos ao primeiro tipo; diferem apenas
-em comprimento de delay, taxa do LFO, feedback e seco/molhado. O Yeban não
-tem nenhum dos três embutido. Distorção, overdrive e simulação de
-amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção
-separado nem simulação de gabinete — soft clipping e saturação de fita são
-os dois membros reais dessa família. Bit crushing pertence ao terceiro tipo
-e existe. Escrever ``chorus é um tipo de delay modulado'' é mais preciso
-do que escrever ``chorus é um tipo de reverb''.
+Chorus, flanger, vibrato e phaser pertencem todos ao primeiro tipo (sendo que o phaser usa uma cascata de filtros all-pass em vez de uma linha de delay). O Yeban inclui inserts embutidos de delay modulado para chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) e vibrato (\texttt{vibrato\_*}) (com \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} e \texttt{stereo\_phase}), enquanto um phaser ainda não está embutido. Distorção, overdrive e simulação de amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção de guitarra separado nem simulação de gabinete — soft clipping e saturação de fita são os dois membros embutidos reais dessa família. Bit crushing pertence ao terceiro tipo e está embutido. Escrever ``chorus é um tipo de delay modulado'' é mais preciso do que escrever ``chorus é um tipo de reverb''.
 
 \section{A cadeia de coloração embutida do Yeban}
 
@@ -68,18 +55,11 @@ A ordem de inserts da renderização offline/da música inteira é:
 \end{tikzpicture}
 \end{center}
 
-Esta é a cadeia de renderização offline, não a cadeia em tempo real: o
-motor em tempo real, em \texttt{rt.rs}, hoje liga os estágios channel strip, fita, delay de sample,
-reverb/convolução, delay ping-pong e o slot CLAP externo —
-enquanto transiente, crusher, clipper e ruído existem apenas na
-renderização offline/da música inteira. Em outras palavras, ``o que você
-ouve em tempo real'' e ``o que você exporta'' podem não ter a mesma
-coloração em transiente, crusher, clipper e ruído; não use a monitoração
-em tempo real para julgar o timbre exportado desses quatro.
+O motor em tempo real atual e o renderizador offline compartilham a mesma projeção de inserts (channel strip, noise gate, modelador de transientes, saturação de fita, bit crusher, soft clipper, filtro pente, modulação Chorus/Flanger/Vibrato, reverb/convolução/delay, delay de sample, fonte de ruído e limitador), de modo que esses estágios embutidos de coloração e modulação permanecem alinhados entre a monitoração ao vivo e a exportação offline; observe apenas que o rack de dispositivos ainda não expõe botões dedicados na GUI para todos os estágios, portanto várias famílias de parâmetros são escritas pelos dados do projeto ou via MCP.
 
 \section{Saturação de fita}
 
-A saturação de fita é o único dispositivo de saturação embutido do Yeban.
+A saturação de fita é o principal insert de coloração em estilo analógico do Yeban (atuando em conjunto com o soft clipper logo adiante).
 É um dispositivo de nível de cadeia: só é construído quando
 \texttt{tape\_drive > 0} e \texttt{tape\_mix > 0}; se um dos dois for zero,
 não é construído, e não há uma chave separada de ativação.
@@ -186,26 +166,13 @@ projetado, ele muda a saída; não o trate como ``transparente por padrão''.
 
 \section{Dispositivos adjacentes que não são modulação}
 
-- \textbf{Modelagem de transientes}: diferença de envelope rápido/lento;
-  \texttt{transient\_attack} / \texttt{transient\_sustain}, cada um −1–1,
-  0 é identidade; fica depois do channel strip e antes da fita. É
-  modelagem dinâmica, não modulação.
-- \textbf{Delay de sample}: delay puro, sem feedback;
-  \texttt{sample\_delay\_samples} 0–48000, \texttt{sample\_delay\_invert}
-  inversão de polaridade; é alinhamento manual de fase, não chorus.
-- \textbf{Fonte de ruído}: fonte aditiva no início da cadeia, hiss +
-  crackle, reproduzível por semente; é ``ruído de meio'' lofi, não
-  modulação.
-- \textbf{Drive de filtro}: o \texttt{filter\_drive} do channel strip,
-  drive antes do filtro; faz parte do estágio de filtro e se aplica a
-  todas as faixas, faixas de sampler incluídas. O parâmetro do channel
-  strip (\texttt{StripField::Drive}) cai na cadeia de inserts de cada
-  faixa, por isso a faixa de sampler também é colorida de verdade. Só a
-  projeção de \texttt{drive} da voz do sintetizador
-  (\texttt{ToneParams::from\_devices}) não chega a faixas de sampler.
-  Para saturar uma faixa de sampler, o \texttt{tape\_drive} em nível de
-  cadeia continua sendo a primeira escolha — uma recomendação, não porque
-  o channel strip seja ineficaz ali.
+\begin{itemize}
+  \item \textbf{Modelagem de transientes}: diferença de envelope rápido/lento; \texttt{transient\_attack} / \texttt{transient\_sustain}, cada um de $-1$ a $1$, 0 é identidade; fica depois do channel strip e antes da fita. É modelagem dinâmica, não modulação.
+  \item \textbf{Delay de sample}: delay puro, sem feedback; \texttt{sample\_delay\_samples} de 0 a 48000, \texttt{sample\_delay\_invert} para inversão de polaridade; é ferramenta manual de alinhamento de fase e delay curto de Haas, não chorus.
+  \item \textbf{Filtro pente (Comb filter)}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, criando picos ressonantes igualmente espaçados para coloração metálica ou de corda dedilhada.
+  \item \textbf{Fonte de ruído}: fonte aditiva no início da cadeia, hiss + crackle, reproduzível por semente; é ``ruído de meio'' lofi, não modulação.
+  \item \textbf{Drive de filtro}: o \texttt{filter\_drive} do channel strip, drive antes do filtro; faz parte do estágio de filtro e se aplica a todas as faixas, faixas de sampler incluídas. Só a projeção de \texttt{drive} da voz do sintetizador não chega a faixas de sampler.
+\end{itemize}
 
 Nenhum deles tem botão manual de ``instalação''; são escritos pelo
 projeto/MCP, ou instalados automaticamente por estilos de bateria de
@@ -222,12 +189,12 @@ para girar.
 \hline
 Dispositivo & Embutido? & Alternativa/limite \\
 \hline
-Chorus & Não oferecido & Precisa de uma linha de delay modulada; somente um efeito VST3 de terceiros ou produção externa \\
-Flanger & Não oferecido & O mesmo; delay curto + feedback + LFO \\
-Phaser & Não oferecido & Precisa de uma cascata all-pass; o Yeban não tem esse DSP \\
+Chorus & Embutido (RT + offline) & Usa a família de parâmetros \texttt{chorus\_*} (escrita via projeto/MCP) \\
+Flanger & Embutido (RT + offline) & Usa a família de parâmetros \texttt{flanger\_*} (delay curto + feedback + LFO) \\
+Vibrato & Embutido (RT + offline) & Usa a família de parâmetros \texttt{vibrato\_*} (modulação de altura por linha de delay) \\
+Phaser & Não oferecido & Precisa de uma cascata all-pass; use um efeito VST3/CLAP de terceiros \\
 Pedal de distorção/overdrive & Não oferecido & Somente saturação de fita e soft clipping; não é um modelo de pedal/gabinete \\
 Simulação de amplificador & Não oferecido & Sem gabinete, sem modelo de microfone \\
-Vibrato & Não oferecido como efeito separado & A modulação de altura/delay não está nos grupos de efeitos embutidos \\
 \hline
 \end{tabular}
 \caption{Lacunas nos dispositivos embutidos de modulação/coloração}
@@ -244,10 +211,7 @@ de terceiros como embutidos.
 \section{Como usar e ouvir}
 
 \begin{enumerate}
-  \item Decida primeiro se você precisa de ``movimento no tempo'' ou de
-        ``mudança harmônica''. Para chorus/\allowbreak flanger/\allowbreak
-        phaser, o Yeban não tem embutido; para saturação/clipping/grão, use
-        fita/clipper/crusher.
+  \item Decida primeiro se você precisa de ``movimento no tempo'' ou de ``mudança harmônica''. Para chorus/\allowbreak flanger/\allowbreak vibrato, use as famílias embutidas de modulação (\texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}); para phaser ou simulação de amplificador, carregue um plug-in VST3/CLAP de terceiros; para saturação/clipping/grão, use fita/clipper/crusher.
   \item Para a fita, ajuste \texttt{tape\_mix} até ouvir a mistura, e
         depois empurre \texttt{tape\_drive}; use \texttt{tape\_trim\_db}
         para restaurar o nível, não o fader.
@@ -274,9 +238,7 @@ de terceiros como embutidos.
 \section{Erros comuns}
 
 \begin{itemize}
-  \item \textbf{Tratar chorus como um efeito embutido do Yeban.} Não há
-        chorus, flanger ou phaser embutido; somente efeitos VST3 de
-        terceiros ou produção externa.
+  \item \textbf{Tratar phaser ou simulação de amplificador como efeitos embutidos.} A modulação embutida cobre chorus, flanger e vibrato, não phaser nem modelos de amplificador/gabinete de guitarra; use um efeito VST3/CLAP de terceiros para esses casos.
   \item \textbf{Tratar soft clipping como um pedal de distorção.} Não tem
         controle de tom nem modelo de gabinete; é apenas clipping de joelho
         suave.
@@ -290,9 +252,7 @@ de terceiros como embutidos.
   \item \textbf{Tratar o padrão do crusher como transparente.} 16 bit /
         1 / 0 ainda muda os bits baixos; se o dispositivo for projetado, a
         saída muda.
-  \item \textbf{Julgar a coloração pela monitoração em tempo real.} O motor
-        em tempo real liga apenas parte dos estágios; o timbre final de
-        transiente/crusher/clipper/ruído é definido pela exportação offline.
+  \item \textbf{Presumir que a ausência de botões no rack significa ausência de DSP.} Os estágios de transiente, crusher, clipper, ruído, filtro pente e modulação estão todos conectados nas cadeias em tempo real e offline, mesmo quando seus parâmetros são atualmente escritos pelos dados do projeto ou via MCP.
   \item \textbf{Contar efeitos VST3 de terceiros como embutidos.} São um
         caminho de plug-in, executam offline e na reprodução/prévia em
         tempo real da música inteira, o primeiro vence; não é a mesma
@@ -306,7 +266,7 @@ de terceiros como embutidos.
 \begin{enumerate}
   \item Escolha bateria ou baixo. Mova \texttt{tape\_drive} de 0 para 0,3, e depois \texttt{tape\_mix} de 0 para 0,5; use \texttt{tape\_trim\_db} para restaurar o nível.
   \item Faça A/B no mesmo nível de monitoração: primeiro os transientes, depois os graves, depois ruído/sibilância. Escreva ``mudou/não mudou'' por item; não escreva apenas ``mais quente''.
-  \item Lembre-se de que a cadeia em tempo real e a cadeia de exportação offline não são totalmente idênticas; não julgue a coloração da exportação pela monitoração em tempo real.
+  \item Depois de ajustar a coloração, verifique o resultado no MONO da Sala de Controle e confirme o headroom pelo recibo da exportação offline.
 \end{enumerate}
 \end{exercise}
 

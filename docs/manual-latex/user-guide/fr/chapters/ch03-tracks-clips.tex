@@ -126,7 +126,7 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 
 \subsection{Renommer un clip}
 
-Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host/tracks_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
+Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
 
 \subsection{Menu contextuel du clip dans l'arrangement}
 
@@ -232,7 +232,7 @@ Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que 
 \item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
 \end{itemize}
 
-Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host/mod.rs} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host/roll_editing.rs}) ; si le modèle refuse, l'application ne réessaie pas.
+Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host/mod.rs} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host/roll\_editing.rs}) ; si le modèle refuse, l'application ne réessaie pas.
 
 \subsection{Mettre un clip en sourdine}
 
@@ -289,7 +289,7 @@ d'emplacements. L'état de la table de mixage n'en fait pas partie.
 
 Glisser un clip ne change pas seulement sa position horizontale : le glisser verticalement sur une autre piste effectue le changement de piste. Avec plusieurs clips sélectionnés, tout le groupe change de piste ensemble — le groupe se déplace d'un même décalage en gardant les espacements internes ; si un seul membre dépasserait la plage des pistes, le groupe entier ne change pas de piste et un accusé visible est affiché, sans qu'un clip change de piste pendant qu'un autre reste en place. Si l'interface ne peut pas lire la géométrie des lignes de piste, le comportement retombe sur un déplacement purement horizontal, sans changement de piste. Pour déplacer un groupe entier sur une autre piste, sélectionnez d'abord les clips à déplacer dans une même sélection, puis glissez verticalement l'un d'entre eux.
 
-Quand le groupe est refusé, la barre d'état en donne la raison (texte de l'interface en chinois, \texttt{crates/yeban-app/src/host/roll_editing.rs}) : si un membre sortirait de la plage des pistes, « 整组拖动被拒：有成员会越出轨道范围（已保持原轨原位） » ; si un membre franchirait le début de la timeline, « 整组拖动被拒：有成员会越过时间轴起点（已保持组内间距） », avec le texte d'état « 整组未移动 » (\texttt{host/roll_editing.rs}) en style d'échec, et non un silence. Sans géométrie des lignes, le décalage de ligne est
+Quand le groupe est refusé, la barre d'état en donne la raison (texte de l'interface en chinois, \texttt{crates/yeban-app/src/host/roll\_editing.rs}) : si un membre sortirait de la plage des pistes, « 整组拖动被拒：有成员会越出轨道范围（已保持原轨原位） » ; si un membre franchirait le début de la timeline, « 整组拖动被拒：有成员会越过时间轴起点（已保持组内间距） », avec le texte d'état « 整组未移动 » (\texttt{host/roll\_editing.rs}) en style d'échec, et non un silence. Sans géométrie des lignes, le décalage de ligne est
 ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'affiche. Le critère est que les indices de ligne des pistes membres doivent tous pouvoir être lus : s'il manque ne serait-ce qu'un seul indice de ligne, le décalage vertical est ramené à zéro.
 
 \section{Plugins, SFZ et bibliothèque d'échantillons}
@@ -332,9 +332,9 @@ réellement sur cette piste.
 Trois autres règles régissent l'hébergement des plugins dans les rendus hors ligne. Les
 effets ne sont pas «~seulement le premier~» : tous les effets externes non contournés et
 liés à un plugin s'exécutent dans l'ordre du tableau des périphériques, les effets non liés
-entrent dans le reçu des non-exécutés, et les périphériques **contournés** restent hors du
+entrent dans le reçu des non-exécutés, et les périphériques \textbf{contournés} restent hors du
 reçu — le contournement est un choix explicite, pas un échec d'hébergement. Le reçu de
-chaîne complète de l'interface et l'ancien reçu MCP sont **nommés séparément~: l'interface
+chaîne complète de l'interface et l'ancien reçu MCP sont \textbf{nommés séparément}~: l'interface
 utilise \texttt{unhosted\_external\_devices\_for\_chain}, si bien qu'un second effet n'est
 plus signalé à tort comme non exécuté, tandis que \texttt{unhosted\_external\_devices} de
 MCP garde son sens «~second périphérique lié, le premier gagne~» (MCP n'héberge pas la

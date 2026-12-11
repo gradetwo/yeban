@@ -54,9 +54,28 @@ La voix principale de rap doit rester \textbf{intelligible, au premier plan et b
   \item \textbf{Ad-libs et chœurs en retrait} : gardez la voix principale centrée et plutôt sèche, avec seulement un peu de réverbération courte ou de délai court ; écartez les pistes d'ad-lib à gauche et à droite, resserrez-les avec un passe-haut/passe-bas pour obtenir une bande « effet téléphone », puis envoyez-les au \textbf{délai ping-pong} ou au \textbf{Freeverb} de Yeban, pour obtenir un premier plan direct et un arrière-plan large.
 \end{enumerate}
 
-\section{Écrêtage doux du bus principal et sonorité sur les plateformes}
+\section{Écrêtage doux du bus principal, batterie parallèle et traduction de la sonie}
 
-Les transitoires de la batterie hip-hop sont très marqués : compter uniquement sur un limiteur dur risque d'écraser le kick. En fin de chaîne du bus principal de Yeban, commencez par un léger \textbf{écrêtage doux} pour raboter les pics transitoires isolés les plus aigus de 1 à 2 dB, puis vérifiez la sonorité globale et la compatibilité mono à l'aide de la mesure de sonorité d'exportation, pour garder à la fois du punch et l'absence de distorsion.
+Les transitoires vifs de la batterie hip-hop peuvent déclencher un pompage prononcé du limiteur s'ils ne sont pas maîtrisés. Un flux de production fiable associe renfort parallèle de batterie, léger écrêtage doux sur le bus principal (rabotant 1 à 2 dB sur les pics isolés) et normalisation de sonie mesurée :
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.26\linewidth}p{0.48\linewidth}@{}}
+\toprule
+Piste / bus & Appareil et paramètres Yeban & Point de départ et objectif \\
+\midrule
+Piste sub 808 & Tranche de canal \texttt{mono\_below\_hz} + bande \texttt{tape\_drive} / \texttt{tape\_asym} & Réglez \texttt{mono\_below\_hz=120} pour centrer l'énergie sub ; \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2} ajoute des harmoniques paires de 150 à 400 Hz afin que la 808 reste lisible sur haut-parleur de téléphone. \\
+Voix principale & Porte de bruit \texttt{gate.threshold\_db} + EQ 4 bandes + compresseur & Porte autour de $-48$ à $-42$ dB pour nettoyer le bruit de pièce entre les phrases ; passe-haut à 90 Hz ; compression 4:1, attaque 8 ms, relâchement 70 ms pour 4 à 6 dB de réduction de gain. \\
+Retour batterie parallèle & Retour auxiliaire + compresseur (ou façonnage des transitoires) & Envoyez grosse caisse et caisse claire post-fader vers un retour auxiliaire compressé à 8:1, attaque 10 ms, relâchement 50 ms ; montez le retour depuis $-20$ dB jusqu'à épaissir le kit sans émousser les transitoires. \\
+Bus principal & Écrêteur doux \texttt{clipper\_*} + cible de sonie CLI/MCP & Rabotez 1 à 2 dB de pics isolés avec \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4} ; exportez avec \texttt{--loudness-target -9} à \texttt{-11} LUFS (ou \texttt{-14} LUFS pour le streaming) et \texttt{--true-peak-ceiling -1} dBTP. \\
+\bottomrule
+\end{tabular}
+\caption{Paramètres de départ dans Yeban pour le mixage hip-hop et rap}
+\label{tab:hiphop-yeban-params}
+\end{table}
+
+Avant d'exporter, basculez en MONO dans la régie d'écoute (F4) pour confirmer que la phase grosse caisse/808 et la présence de la voix principale restent solides ; en ligne de commande, vous pouvez combiner \texttt{--mastering-clipper}, \texttt{--loudness-target} et \texttt{--true-peak-ceiling}, puis vérifier la sonie intégrée et la crête réelle mesurées dans le reçu d'exportation.
 
 \section{Analyse de morceaux de référence et conseils pratiques de mixeurs}
 

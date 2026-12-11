@@ -51,10 +51,10 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 
 \begin{description}
   \item[\texttt{--open <path>}] 指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。
-  \item[\texttt{--export-wav}] フルミックスを書き出す。\texttt{--loudness-target} および \texttt{--true-peak-ceiling} と組み合わせることでマスタリングを行う。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
-  \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチ（\texttt{--stems-track-ids}、ULID のリスト）で列挙したトラックだけに絞ることもできる。
+  \item[\texttt{--export-wav}] フルミックスを書き出す（拡張子により WAV / FLAC / MP3 / OGG を選択）。フレーム単位の書き出し長を指定する \texttt{--wav-frames}、並列オフラインレンダリングの同時実行数を制御する \texttt{--render-threads}、およびマスタリング用の \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} と組み合わせて使用できる。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
+  \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
-  \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。
+  \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。\texttt{--export-song-overview-html} は視覚的な HTML レポートを出力し、\texttt{--overview-score-only} はスコアのみの概要を出力する。
   \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同じショートカットポリシー表の判定結果）。
   \item[\texttt{--headless}] ディスプレイのないマシン上で実行する。
 \end{description}
@@ -67,7 +67,7 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 \texttt{YEBAN\_MCP\_HTTP=1} が必要である。\texttt{--no-default-features} でビルドした場合、ゲートされた
 スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。
 \texttt{--export-als} や \texttt{--export-logic} などの実験的な書き出しはデフォルトで無効であり、
-明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 名前空間、\texttt{/ui-mcp} エンドポイント）を使い、ドメイン MCP の \texttt{--enable-mcp-http}（\texttt{yeban_*}、\texttt{/mcp}）とは別のスイッチである。
+明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 名前空間、\texttt{/ui-mcp} エンドポイント）を使い、ドメイン MCP の \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）とは別のスイッチである。
 
 \section{MCP}
 
@@ -102,14 +102,12 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 
 \subsection{手書き転記されたツール数を信用しない}
 
-ツール数は \texttt{crates/yeban-mcp/src/tools.rs} の3つの定数と
-\texttt{schemas/mcp-tools.schema.json} の enum からライブで読み取る必要がある。文書内の数値は
-これまで何度も古くなり、旧マニュアル間で互いに矛盾してきた。そのため本章では意図的に具体的な数値を記載しない。
+現行ビルドでは \textbf{55} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 45 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。
 
-SVS 歌声ツール（\texttt{synthesize_singing} / \texttt{svs_job}）は外部の Lingren SVS サービスに対する
+SVS 歌声ツール（\texttt{synthesize\_singing} / \texttt{svs\_job}）は外部の Lingren SVS サービスに対する
 MCP クライアントであり、ホストが注入するプロバイダーではない。MCP サーバーが楽譜を
 送信し HTTP でジョブを問い合わせる。送信失敗は \texttt{providerUnavailable} ではなく
-\texttt{IO_ERROR} を報告し、成功を装うことはない。
+\texttt{IO\_ERROR} を報告し、成功を装うことはない。
 
 本節では領域 MCP（\texttt{yeban-mcp}）の2形態のみを扱う。UI 制御面（\texttt{yeban-ui-mcp}）は別の制御面であり、画面の閲覧とテストモード限定での画面操作を担うため、本節の範囲外である。
 

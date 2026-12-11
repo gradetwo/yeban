@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{Tradução: Pedras de outra colina podem polir o jade. Nota: os instrumentos plug-in de terceiros trazem fontes de som externas — mas primeiro entenda os limites do escaneamento, do carregamento e da renderização offline.}
 
-Um instrumento plug-in traz uma fonte de som de terceiros para o Yeban: você escaneia os VST3 e CLAP locais, escolhe uma classe de instrumento, o carrega na faixa MIDI atual e o projeto ganha um dispositivo de "instrumento externo". Não é a mesma implementação do sinte integrado ou do sampler SFZ: seus parâmetros não estão no cartão de dispositivo do Yeban; instrumentos VST3 não rodam em tempo real e só soam na exportação offline/prévia completa, enquanto um efeito CLAP pode rodar ao vivo como descrito abaixo. Este capítulo segue esse caminho real e não transforma "pode escanear" em "pode tocar ao vivo".
+Um instrumento plug-in traz uma fonte de som de terceiros para o Yeban: você escaneia os plug-ins VST3 e CLAP locais, escolhe uma classe de instrumento, o carrega na faixa MIDI atual e o projeto ganha um dispositivo de "instrumento externo". Não é a mesma implementação do sinte integrado ou do sampler SFZ: os parâmetros internos do plug-in não são mapeados nos botões padrão do cartão de dispositivo do Yeban. A compilação atual suporta execução ao vivo em tempo real para instrumentos VST3, efeitos VST3 e efeitos CLAP — incluindo roteamento de MIDI CC em VST3 via \texttt{IMidiMapping} e \texttt{IParameterChanges} — enquanto a exportação offline e a prévia da música inteira executam VST3 em isolamento fora de processo. Este capítulo cobre o contrato completo de escaneamento, carregamento, tempo real e offline.
 
 \section{Escopo suportado}
 
@@ -14,9 +14,9 @@ Um instrumento plug-in traz uma fonte de som de terceiros para o Yeban: você es
 \hline
 Formato & Escaneamento & Carregamento & Execução \\
 \hline
-Instrumento VST3 & Sim & Sim, como \texttt{ExternalInstrument} & Sem tempo real; a exportação offline/a prévia da música inteira executa o primeiro \\
-Efeito VST3 & Sim & Sim, como \texttt{ExternalEffect} & GUI offline: todo efeito vinculado e não bypassado roda na ordem dos dispositivos; o caminho MCP antigo continua first-effect \\
-CLAP & Sim & Sim, como \texttt{ExternalInstrument}/\texttt{ExternalEffect} & Segundo formato da GUI; um efeito CLAP roda ao vivo como primeiro por faixa; VST3 permanece apenas registrado \\
+Instrumento VST3 & Sim & Sim, como \texttt{ExternalInstrument} & Execução ao vivo em tempo real com roteamento de MIDI CC; a exportação offline/prévia executa o primeiro instrumento vinculado em isolamento fora de processo \\
+Efeito VST3 & Sim & Sim, como \texttt{ExternalEffect} & Execução ao vivo em tempo real; a GUI offline encadeia todo efeito vinculado e não bypassado na ordem dos dispositivos \\
+CLAP & Sim & Sim, como \texttt{ExternalInstrument}/\texttt{ExternalEffect} & Segundo formato da GUI; um efeito CLAP ao vivo roda primeiro por faixa \\
 AU / Audio Unit & Não disponível & Não disponível & O painel lista VST3 + CLAP; AU não é fornecido \\
 \hline
 \end{tabular}
@@ -65,16 +65,18 @@ O carregamento VST3 não é "colocar um caminho de arquivo no projeto"; passa po
 
 Só então o carregamento de validação é executado: o host abre o módulo, ativa a classe (ou a primeira classe de instrumento quando nenhuma classe é nomeada) e devolve o erro original em caso de falha — sem nunca recorrer a um plug-in padrão. CLAP tem um controle separado: o arquivo deve terminar em \texttt{.clap}, existir como arquivo regular e ser canonizado; não é verificado contra raízes VST3. Em caso de sucesso, o projeto recebe um dispositivo \texttt{ExternalInstrument}:
 
-- nome do dispositivo = nome da instância do plug-in;
-- \texttt{latency\_samples} = latência informada pelo plug-in, incluída no PDC da faixa;
-- vínculo \texttt{plugin} = caminho, nome da classe e um instantâneo de estado capturado no momento do carregamento;
-- \texttt{params} vazio — o Yeban não mapeia os parâmetros do plug-in em seus próprios DeviceParams.
+\begin{itemize}
+  \item nome do dispositivo = nome da instância do plug-in;
+  \item \texttt{latency\_samples} = latência informada pelo plug-in, incluída no PDC da faixa;
+  \item vínculo \texttt{plugin} = caminho, nome da classe e um instantâneo de estado capturado no momento do carregamento;
+  \item \texttt{params} vazio — o Yeban não mapeia os parâmetros do plug-in em seus próprios DeviceParams.
+\end{itemize}
 
 O instantâneo de estado é capturado no carregamento: o estado do processador e o blob do controlador são codificados no vínculo. Uma captura com falha rejeita o carregamento de forma ruidosa; o Yeban nunca salva um estado vazio e nunca reabre no padrão do plug-in; um estado corrompido durante a renderização falha explicitamente em vez de renderizar os padrões silenciosamente.
 
-\section{Execução: VST3 sem tempo real, só exportação}
+\section{Execução: reprodução em tempo real e exportação offline isolada}
 
-Este é o limite mais importante do capítulo: \textbf{o carregamento VST3 apenas registra; a reprodução em tempo real não executa VST3}. A exceção é um efeito CLAP: a GUI carrega e ativa o primeiro por faixa na thread de controle, e o mecanismo o executa ao vivo. O mecanismo em tempo real não tem ciclo de vida de instância VST3 sem bloqueios; ele toca a fonte integrada da faixa (polysynth, drum machine ou SFZ). Se uma faixa tem apenas um instrumento externo e nenhum parâmetro de fonte integrada, o monitoramento em tempo real toca o polysynth padrão, não o plug-in — não julgue o plug-in pelo monitoramento ao vivo.
+A compilação atual suporta \textbf{execução em tempo real para instrumentos VST3, efeitos VST3 e efeitos CLAP}: após o carregamento, a thread de controle arma e ativa o slot ao vivo para que notas e automação de MIDI CC (roteadas via \texttt{IMidiMapping} e \texttt{IParameterChanges} do VST3) acionem o plug-in diretamente. Se um plug-in externo falhar ao carregar ou estiver em bypass, o caminho em tempo real informa o status explicitamente ou recorre apenas aos demais dispositivos ativos da faixa, em vez de fingir que o plug-in está soando.
 
 A exportação offline e a prévia da música inteira executam a cadeia de plug-ins: o primeiro instrumento externo vinculado e não bypassado da faixa vence o sinte do mecanismo e o vínculo do sampler; em seguida, todo efeito externo vinculado e não bypassado roda na ordem dos dispositivos. Um segundo instrumento vinculado e dispositivos não vinculados não assumem o controle silenciosamente — eles vão para o recibo de renderização como "第二台绑定设备，首台胜出" (segundo dispositivo vinculado, o primeiro vence) ou "未绑定插件" (plug-in não vinculado). Um dispositivo vinculado que não carrega faz a renderização falhar explicitamente, sem recorrer a uma fonte integrada.
 
@@ -84,7 +86,7 @@ A exportação offline e a prévia da música inteira executam a cadeia de plug-
   \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {usable row\\pick instrument};
   \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {path gate\\validate load};
   \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\binding + latency + state};
-  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {real time: not executed\\built-in source plays};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {tempo real\\VST3/CLAP armado ao vivo};
   \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {offline export/full preview\\todos os efeitos em ordem};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
@@ -117,7 +119,7 @@ Um plug-in que você não quer pode ser desativado no painel: alterne a linha se
 \section{Limites e riscos}
 
 \begin{itemize}
-  \item \textbf{Sem execução VST3 em tempo real.} Os VST3 só executam na exportação offline/prévia completa; o monitoramento em tempo real toca uma fonte integrada, possivelmente o polysynth padrão. A exceção é um efeito CLAP, que roda ao vivo como primeiro por faixa.
+  \item \textbf{Tempo real versus isolamento offline.} Instâncias VST3 e CLAP ao vivo rodam armadas em processo durante a reprodução em tempo real (com roteamento de MIDI CC), enquanto a exportação VST3 offline e a prévia da música inteira executam em um processo filho isolado.
   \item \textbf{Sem editor de plug-in residente (dentro da GUI).} O painel apenas escaneia, carrega e captura instantâneos de estado; a própria GUI do plug-in não aparece, e o Yeban não tem mapeamento de parâmetros. Não é possível "abrir o plug-in e ajustá-lo" após o carregamento. No macOS, a linha de comando pode abrir um editor modal com \texttt{--open-plugin-editor <caminho do plug-in>} (a GUI VST3 real do plug-in; só macOS na primeira fase); em outras plataformas a opção falha ruidosamente. A janela de um plug-in só muda de tamanho quando o plug-in pede e o host aceita; não é possível redimensioná-la manualmente.
   \item \textbf{Estado capturado apenas no carregamento.} Mudanças internas do plug-in após o carregamento não são gravadas de volta automaticamente; recarregue ou aguarde um editor posterior.
   \item \textbf{O isolamento está ativo para render VST3 offline, não para o escaneamento.} A exportação VST3 offline/prévia completa roda em processo filho: buffers de áudio via memória compartilhada, controle via stdin/stdout, e um watchdog mata o filho travado ou falho; não há fallback silencioso para o host em processo. O escaneamento e o carregamento de validação da GUI continuam em processo. Instâncias CLAP da GUI ficam em processo. Um plug-in defeituoso no escaneamento ainda pode afetar o processo do aplicativo; não trate o aplicativo inteiro como sandbox.
@@ -139,7 +141,7 @@ Seção & Âncora de ajuda no aplicativo \\
 Escopo suportado & \texttt{plugin-formats} \\
 Entrada e escaneamento & \texttt{plugin-scan} \\
 Contrato de carregamento & \texttt{plugin-load-contract} \\
-Execução: VST3 sem tempo real, só exportação & \texttt{plugin-execution} \\
+Execução: reprodução em tempo real e exportação offline isolada & \texttt{plugin-execution} \\
 Uso do painel & \texttt{plugin-workflow} \\
 ARA não é um instrumento plug-in & \texttt{plugin-ara-boundary} \\
 Limites e riscos & \texttt{plugin-limits} \\

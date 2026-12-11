@@ -3,7 +3,7 @@
 
 \classquote{木直中绳，輮以为轮，其曲中规。}{《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)}{Traduction : Le bois droit, redressé au cordeau, est courbé en roue, et sa courbure s'accorde au compas. Note : la modulation et la coloration remodèlent délibérément le temps, la phase, la hauteur ou les harmoniques.}
 
-La « modulation » fait bouger lentement le temps, la phase ou la hauteur ; la « coloration » ajoute des harmoniques et de la texture par non-linéarité, quantification ou filtrage. Les deux apparaissent souvent ensemble, mais ce n'est pas la même chose : le chorus est un délai modulé, la distorsion / saturation est une non-linéarité statique, le broyage de bits est une erreur de quantification. Yeban n'a actuellement ni chorus, ni flanger, ni phaser, ni pédale de distorsion séparée ; ce qu'il a vraiment, c'est la saturation de bande, l'écrêtage doux, le broyage de bits, ainsi que des dispositifs adjacents tels que le façonnage des transitoires, le délai d'échantillonnage et une source de bruit. Ce chapitre suit le plan « principe + état actuel » et ne prend pas un nom de catégorie d'effet pour un appareil existant.
+La « modulation » fait bouger lentement le temps, la phase ou la hauteur ; la « coloration » ajoute des harmoniques et de la texture par non-linéarité, quantification ou filtrage. Les deux apparaissent souvent ensemble, mais ce n'est pas la même chose : le chorus est un délai modulé, la distorsion / saturation est une non-linéarité statique, le broyage de bits est une erreur de quantification. Les inserts de modulation et de coloration intégrés à Yeban incluent la famille des délais modulés (Chorus, Flanger, Vibrato), la saturation de bande, l'écrêtage doux, le broyage de bits, ainsi que des appareils adjacents tels que le façonnage des transitoires, le délai d'échantillonnage, le filtre en peigne et une source de bruit — tous câblés à la fois dans le moteur temps réel et dans le moteur de rendu hors ligne. Yeban n'a toujours pas de phaser intégré (cascade passe-tout) ni de pédale de distorsion / simulation d'ampli guitare. Ce chapitre suit le plan « principe + état actuel » et ne transforme pas les catégories non implémentées en appareils existants.
 
 \section{Trois principes}
 
@@ -23,7 +23,7 @@ Quantification / sous-échantillonnage & Réduire la profondeur de bits ou le ta
 \label{tab:mod-coloration-principles}
 \end{table}
 
-Le chorus, le flanger et le phaser appartiennent tous au premier type ; ils ne diffèrent que par la longueur du délai, le taux du LFO, le retour et le mélange sec/humide. Yeban n'a aucun de ces trois appareils intégrés. La distorsion, la saturation et la simulation d'ampli appartiennent au deuxième type ; Yeban n'a ni pédale de distorsion ni simulation de baffle séparée — l'écrêtage doux et la saturation de bande sont les deux membres réels de cette famille. Le broyage de bits appartient au troisième type et existe. Écrire « le chorus est une sorte de délai modulé » est plus précis qu'écrire « le chorus est une sorte de réverbération ».
+Le chorus, le flanger, le vibrato et le phaser appartiennent tous au premier type (le phaser utilisant une cascade de filtres passe-tout plutôt qu'une ligne de délai). Yeban intègre des inserts de délai modulé pour le chorus (\texttt{chorus\_*}), le flanger (\texttt{flanger\_*}) et le vibrato (\texttt{vibrato\_*}) (avec \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} et \texttt{stereo\_phase}), tandis que le phaser n'est pas encore intégré. La distorsion, l'overdrive et la simulation d'ampli appartiennent au deuxième type ; Yeban n'a ni pédale de distorsion guitare séparée ni simulation de baffle — l'écrêtage doux et la saturation de bande sont les deux véritables membres intégrés de cette famille. Le broyage de bits appartient au troisième type et est intégré. Écrire « le chorus est une sorte de délai modulé » est plus précis qu'écrire « le chorus est une sorte de réverbération ».
 
 \section{Chaîne de coloration intégrée de Yeban}
 
@@ -51,11 +51,11 @@ L'ordre d'insertion de rendu hors ligne / morceau entier est :
 \end{tikzpicture}
 \end{center}
 
-C'est la chaîne de rendu hors ligne, et non la chaîne en temps réel : le pool d'insertion de `rt.rs` du moteur en temps réel relie actuellement la bande de canal, le délai d'échantillonnage, la réverbération, la convolution, la saturation de bande, le délai ping-pong et le slot CLAP externe ; seuls le transitoire, le broyage, l'écrêtage et le bruit ne s'exécutent que dans le rendu hors ligne / morceau entier. En d'autres termes, « ce que vous entendez en temps réel » et « ce que vous exportez » peut ne pas être la même coloration sur le transitoire, le broyage, l'écrêtage et le bruit ; n'utilisez pas de surveillance en temps réel pour juger le timbre exporté de ces quatre-là.
+Le moteur temps réel et le moteur de rendu hors ligne partagent désormais la même projection d'inserts (tranche de canal, porte de bruit, façonnage des transitoires, saturation de bande, broyeur de bits, écrêteur doux, filtre en peigne, modulation Chorus/Flanger/Vibrato, réverbération/convolution/délai, délai d'échantillonnage, source de bruit et limiteur), de sorte que ces étages intégrés de coloration et de modulation restent alignés entre l'écoute en direct et l'export hors ligne ; notez simplement que le rack d'appareils n'expose pas encore de boutons GUI dédiés pour chaque étage, si bien que plusieurs familles de paramètres s'écrivent via les données du projet ou MCP.
 
 \section{Saturation de bande}
 
-La saturation de bande est le seul dispositif de saturation intégré de Yeban. C'est un dispositif de niveau chaîne : il n'est construit que lorsque `tape_drive > 0` et `tape_mix > 0` ; si l'un ou l'autre vaut zéro, il n'est pas construit et il n'y a pas de commutateur enabled séparé.
+La saturation de bande est le principal insert de coloration analogique de Yeban (en complément de l'écrêteur doux en aval). C'est un dispositif de niveau chaîne : il n'est construit que lorsque \texttt{tape\_drive > 0} et \texttt{tape\_mix > 0} ; si l'un ou l'autre vaut zéro, il n'est pas construit et il n'y a pas de commutateur d'activation séparé.
 
 \begin{table}[htbp]
 \centering
@@ -80,11 +80,11 @@ Paramètre & Signification & Plage & Défaut \\
 \label{tab:tape-params}
 \end{table}
 
-La courbe de saturation est `y_sat = [pade_tanh(g·(x+tape_asym))/g − pade_tanh(g·tape_asym)/g] / pade_tanh'(g·tape_asym)` avec `g = 1+9·drive` ; quand `tape_asym = 0`, elle se réduit à `pade_tanh(g·x)/g`, avec un gain de petit signal d'environ 1 ; `tape_trim_db` compense la perte de niveau après la saturation, et non « pousser encore le drive ». `tape_hf_hz` ne comprime que les hautes fréquences du chemin humide ; poussé à 20 kHz, il équivaut à contourner cet étage de passe-bas ; il ne change pas la quantité de drive.
+La courbe de saturation utilise une tangente hyperbolique normalisée approximée par Padé (\texttt{g = 1 + 9 * drive}) ; quand \texttt{tape\_asym = 0}, elle se réduit à une courbe impaire symétrique avec un gain de petit signal proche de 1. \texttt{tape\_trim\_db} compense la perte de niveau après la saturation, et non « pousser encore le drive ». \texttt{tape\_hf\_hz} applique un passe-bas uniquement sur le chemin humide ; poussé à 20 kHz, il contourne ce passe-bas sans changer la quantité de drive.
 
-`tape_asym > 0` produit des harmoniques paires, la source du « chaud », mais seulement lorsque l'étage est construit ; il ne modifie que la répartition des harmoniques, pas le gain de petit signal (déjà normalisé selon la pente au point de fonctionnement) ; dans une combinaison de drive extrême et d'asymétrie, la normalisation est plafonnée à +18 dB (pente minimale 1/8), le niveau chute, et c'est alors qu'il faut compenser avec `tape_trim_db`. `tape_wow` / `tape_flutter` sont le pleurage et le scintillement du transport : ils modulent l'ensemble du signal (le sec compris), pas un délai modulé de style chorus seulement humide. Leur phase et leur dérive sont des fonctions pures de `(graine, trame)`, de sorte que la même graine donne un rendu bit à bit identique. L'étage de bande a un délai aller-retour de suréchantillonnage de 31 échantillons, dérivé par le moteur hors ligne de la latence déclarée par l'étage de bande lui-même et pris en compte dans le PDC ; il n'est pas écrit dans la déclaration de latence de l'appareil du modèle (ADR-0078).
+\texttt{tape\_asym > 0} produit des harmoniques paires, la source du « chaud », mais seulement lorsque l'étage est construit ; il ne modifie que la répartition des harmoniques, pas le gain de petit signal (déjà normalisé selon la pente au point de fonctionnement). Dans une combinaison de drive extrême et d'asymétrie, la normalisation est plafonnée à +18 dB (pente minimale 1/8), le niveau chute, et c'est alors qu'il faut compenser avec \texttt{tape\_trim\_db}. \texttt{tape\_wow} / \texttt{tape\_flutter} sont le pleurage et le scintillement du transport : ils modulent l'ensemble du signal (le sec compris), pas un délai modulé de style chorus seulement humide. Leur phase et leur dérive sont des fonctions pures de \texttt{(graine, trame)}, de sorte que la même graine donne un rendu bit à bit identique. L'étage de bande a un délai aller-retour de suréchantillonnage de 31 échantillons, dérivé par le moteur de rendu de la latence déclarée par l'étage de bande lui-même et pris en compte dans le PDC ; il n'est pas écrit dans la déclaration de latence de l'appareil du modèle.
 
-Avertissement : la bande de canal a aussi un `filter_drive` ; c'est un drive de filtre, pas une saturation de bande, et il ne s'applique pas aux pistes d'échantillonneur. Pour saturer une piste d'échantillonneur, utilisez l'étage de bande ; ne traitez pas `filter_drive` comme une « saturation d'échantillonneur ».
+Avertissement : la tranche de canal possède aussi \texttt{filter\_drive} ; il s'agit d'un drive de filtre (un étage de filtre de tranche de canal), pas d'une saturation de bande. Il s'applique à toutes les pistes, pistes d'échantillonneur comprises, car la tranche injecte \texttt{StripField::Drive} dans la chaîne d'inserts de chaque piste. Ce qui ne s'applique \emph{pas} aux pistes d'échantillonneur, c'est la projection \texttt{drive} des voix de synthétiseur (\texttt{ToneParams::from\_devices}), qui n'alimente que les synthétiseurs. Pour saturer une piste d'échantillonneur, l'étage de bande reste le premier choix — par recommandation musicale, et non parce que \texttt{filter\_drive} serait inactif.
 
 \section{Écrêtage doux et broyage de bits}
 
@@ -108,7 +108,7 @@ Paramètre & Signification & Plage & Défaut \\
 \label{tab:clipper-params}
 \end{table}
 
-Le broyage de bits, c'est « quantifier d'abord, puis sous-échantillonner par échantillonnage-blocage », la texture des vieux échantillonneurs : `crush_bits` est la profondeur de quantification, `crush_down` est le diviseur d'échantillonnage-blocage, `crush_aa` mélange un passe-bas à un pôle en deux étages en série avant et après le diviseur pour supprimer le repliement. Il se situe après la bande et avant l'écrêteur ; c'est un étage de « dégradation du support », pas de la modulation.
+Le broyage de bits, c'est « quantifier d'abord, puis sous-échantillonner par échantillonnage-blocage », la texture des vieux échantillonneurs : \texttt{crush\_bits} est la profondeur de quantification, \texttt{crush\_down} est le diviseur d'échantillonnage-blocage, \texttt{crush\_aa} mélange un passe-bas à un pôle en deux étages en série avant et après le diviseur pour supprimer le repliement. Il se situe après la bande et avant l'écrêteur ; c'est un étage de « dégradation du support », pas de la modulation.
 
 \begin{table}[htbp]
 \centering
@@ -130,10 +130,13 @@ Avertissement : les valeurs par défaut du broyeur, 16 bits / 1 / 0, ne sont pas
 
 \section{Appareils adjacents qui ne sont pas de la modulation}
 
-- \textbf{Façonnage des transitoires} : différence d'enveloppes rapide / lente ; `transient_attack` / `transient_sustain` chacun de −1 à 1, 0 étant l'identité ; il se situe après la bande de canal et avant la bande. C'est du façonnage dynamique, pas de la modulation.
-- \textbf{Délai d'échantillonnage} : délai pur, sans retour ; `sample_delay_samples` 0–48000, `sample_delay_invert` inversion de polarité ; c'est un alignement manuel de phase, pas un chorus.
-- \textbf{Source de bruit} : source additive en tête de chaîne, bruit de fond + craquements, reproductible par graine ; c'est le « bruit de fond du support » lofi, pas de la modulation.
-- \textbf{Drive de filtre} : le `filter_drive` de la bande de canal, un drive avant le filtre, fait partie de l'étage de filtre ; il est porté par le paramètre de bande de canal (`StripField::Drive` \ensuremath{\Rightarrow} `ChannelStripParams::filter.drive`) sur la chaîne d'insertion de chaque piste et \textbf{s'applique à toutes les pistes} — les pistes d'échantillonneur sont elles aussi réellement colorées. Ce qui « ne s'applique pas aux pistes d'échantillonneur », c'est le `drive` \textbf{de la sonorité de synthétiseur} : cette projection (`ToneParams::from_devices`) n'alimente que les voix de synthétiseur, les pistes d'échantillonneur ne la lisent pas. Pour saturer une piste d'échantillonneur, le premier choix reste le `tape_drive` de niveau chaîne — c'est une recommandation, pas « la bande de canal ne marche pas ».
+\begin{itemize}
+  \item \textbf{Façonnage des transitoires} : différence d'enveloppes rapide / lente ; \texttt{transient\_attack} / \texttt{transient\_sustain} chacun de $-1$ à $1$, 0 étant l'identité ; il se situe après la tranche de canal et avant la bande. C'est du façonnage dynamique, pas de la modulation.
+  \item \textbf{Délai d'échantillonnage} : délai pur, sans retour ; \texttt{sample\_delay\_samples} 0--48000, \texttt{sample\_delay\_invert} inversion de polarité ; c'est un outil manuel d'alignement de phase et de délai court de type Haas, pas un chorus.
+  \item \textbf{Filtre en peigne} : \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, créant des pics résonants régulièrement espacés pour des colorations métalliques ou pincées.
+  \item \textbf{Source de bruit} : source additive en tête de chaîne, bruit de fond + craquements, reproductible par graine ; c'est le « bruit de fond du support » lofi, pas de la modulation.
+  \item \textbf{Drive de filtre} : le \texttt{filter\_drive} de la tranche de canal, un drive avant le filtre, fait partie de l'étage de filtre et s'applique à toutes les pistes, pistes d'échantillonneur comprises. Seule la projection \texttt{drive} des voix de synthétiseur ignore les pistes d'échantillonneur.
+\end{itemize}
 
 Aucun de ces appareils n'a de bouton manuel « installer » ; ils sont écrits par le projet / MCP, ou installés automatiquement par les styles de boîte à rythmes d'usine sur les pistes générées, selon le préréglage. La carte d'appareil peut afficher un appareil existant et ses paramètres reconnus, mais il n'y a pas de bouton à tourner.
 
@@ -157,7 +160,7 @@ Paramètre & Signification & Plage & Défaut \\
 \label{tab:noise-params}
 \end{table}
 
-La source de bruit de la version actuelle ne passe que par le rendu hors ligne / morceau entier : la chaîne d'insertion en temps réel ne l'a pas, et l'interface n'a pas de bouton « installer ».
+La source de bruit est câblée à la fois dans les chaînes d'insertion temps réel et hors ligne dans la version actuelle, même s'il n'existe pas encore de bouton dédié « installer » dans l'interface graphique.
 Écrire seulement \texttt{noise\_level} donne un bruit de fond rose, parce que \texttt{noise\_color} vaut 1 par défaut.
 Pour les craquements, \texttt{noise\_crackle\_density} et \texttt{noise\_crackle\_level} doivent être non nuls tous les deux ;
 si l'un des deux vaut 0, c'est silencieux. \texttt{noise\_seed} est tronqué à l'entier, et la même graine reproduit la même séquence aléatoire.
@@ -171,12 +174,12 @@ si l'un des deux vaut 0, c'est silencieux. \texttt{noise\_seed} est tronqué à 
 \hline
 Appareil & Intégré à Yeban ? & Alternative / limite \\
 \hline
-Chorus & Non fourni & Nécessite une ligne de délai modulé ; seulement un effet VST3 tiers ou une production externe \\
-Flanger & Non fourni & Idem ; délai court + retour + LFO \\
-Phaser & Non fourni & Nécessite une cascade passe-tout ; Yeban n'a pas ce DSP \\
+Chorus & Intégré (TR + hors ligne) & Utilise la famille de paramètres \texttt{chorus\_*} (écrite via projet/MCP) \\
+Flanger & Intégré (TR + hors ligne) & Utilise la famille de paramètres \texttt{flanger\_*} (délai court + retour + LFO) \\
+Vibrato & Intégré (TR + hors ligne) & Utilise la famille de paramètres \texttt{vibrato\_*} (modulation de hauteur par ligne de délai) \\
+Phaser & Non fourni & Nécessite une cascade passe-tout ; utilisez un effet VST3/CLAP tiers \\
 Pédale de distorsion / overdrive & Non fourni & Seulement la saturation de bande et l'écrêtage doux, pas un modèle pédale / baffle \\
 Simulation d'ampli & Non fourni & Pas de baffle, pas de modèle de micro \\
-Vibrato & Non fourni comme effet séparé & La modulation de hauteur / de délai n'est pas dans le groupe d'effets intégrés \\
 \hline
 \end{tabular}
 \caption{Lacunes des appareils intégrés de modulation / coloration}
@@ -188,11 +191,11 @@ Les effets VST3 tiers sont une autre voie : le panneau de plugins peut scanner e
 \section{Comment utiliser et écouter}
 
 \begin{enumerate}
-\item Décidez d'abord si vous avez besoin d'un « changement dans le temps » ou d'un « changement harmonique ». Pour le chorus / le flanger / le phaser, Yeban ne les a pas en intégré ; pour la saturation / l'écrêtage / le grain, passez par la bande / l'écrêteur / le broyeur.
-\item Pour la saturation de bande, réglez d'abord `tape_mix` jusqu'à entendre la proportion, puis poussez `tape_drive` ; utilisez `tape_trim_db` pour compenser le niveau, et non le fader pour compenser la coloration.
-\item Pour du « chaud », ajoutez d'abord `tape_asym` ; pour du « dur », laissez-le à 0. Pour plus de brillance, montez `tape_hf_hz` ; pour assombrir, baissez-le.
-\item Pour l'écrêteur doux, réglez d'abord `clipper_ceiling_db`, puis poussez `clipper_drive_db` ; plus `clipper_knee_db` est grand, plus c'est doux, et baisser `clipper_mix` préserve les transitoires.
-\item Pour le broyeur, commencez par `crush_bits=8`, `crush_down=2` ; `crush_aa=0` est le plus sale, 1 le plus lisse. Ne poussez pas les trois à fond en même temps.
+\item Décidez d'abord si vous avez besoin d'un « changement dans le temps » ou d'un « changement harmonique ». Pour le chorus / le flanger / le vibrato, utilisez les familles de modulation intégrées (\texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}); pour le phaser ou la simulation d'ampli, chargez un plugin VST3/CLAP tiers ; pour la saturation / l'écrêtage / le grain, passez par la bande / l'écrêteur / le broyeur.
+\item Pour la saturation de bande, réglez d'abord \texttt{tape\_mix} jusqu'à entendre la proportion, puis poussez \texttt{tape\_drive} ; utilisez \texttt{tape\_trim\_db} pour compenser le niveau, et non le fader pour compenser la coloration.
+\item Pour du « chaud », ajoutez d'abord \texttt{tape\_asym} ; pour du « dur », laissez-le à 0. Pour plus de brillance, montez \texttt{tape\_hf\_hz} ; pour assombrir, baissez-le.
+\item Pour l'écrêteur doux, réglez d'abord \texttt{clipper\_ceiling\_db}, puis poussez \texttt{clipper\_drive\_db} ; plus \texttt{clipper\_knee\_db} est grand, plus c'est doux, et baisser \texttt{clipper\_mix} préserve les transitoires.
+\item Pour le broyeur, commencez par \texttt{crush\_bits=8}, \texttt{crush\_down=2} ; \texttt{crush\_aa=0} est le plus sale, 1 le plus lisse. Ne poussez pas les trois à fond en même temps.
 \item Aucun de ces étages n'a d'entrée manuelle ; si la carte d'appareil ne l'affiche pas, ne supposez pas qu'il y en a un autre dans le menu. Générez d'abord avec un style de boîte à rythmes ou écrivez via MCP, puis réécoutez.
 \end{enumerate}
 
@@ -203,12 +206,12 @@ Les effets VST3 tiers sont une autre voie : le panneau de plugins peut scanner e
 \section{Erreurs courantes}
 
 \begin{itemize}
-\item \textbf{Prendre le chorus pour un effet intégré de Yeban.} Il n'y a ni chorus, ni flanger, ni phaser intégré ; seulement des effets VST3 tiers ou une production externe.
+\item \textbf{Prendre le phaser ou la simulation d'ampli pour des effets intégrés.} La modulation intégrée couvre le chorus, le flanger et le vibrato, pas le phaser ni les modèles d'ampli/baffle guitare ; utilisez un effet VST3/CLAP tiers pour ces derniers.
 \item \textbf{Prendre l'écrêtage doux pour une pédale de distorsion.} Il n'a ni contrôle de tonalité ni modèle de baffle ; ce n'est que de l'écrêtage à genou doux.
-\item \textbf{Prendre le \texttt{filter\_drive} de la bande de canal pour une saturation d'échantillonneur.} Il ne s'applique pas aux pistes d'échantillonneur ; utilisez la bande pour saturer un échantillonneur.
+\item \textbf{Prendre le \texttt{filter\_drive} de la tranche de canal pour une saturation d'échantillonneur.} Il s'applique \emph{bien} aux pistes d'échantillonneur (via la chaîne d'inserts) ; la bande est simplement le premier choix pour une saturation musicale, et c'est le \texttt{drive} des voix de synthétiseur que les pistes d'échantillonneur ne lisent jamais.
 \item \textbf{Prendre le wow / flutter de bande pour un chorus.} Il module l'ensemble du signal (le sec compris), pas un délai modulé seulement humide.
 \item \textbf{Prendre le broyeur par défaut pour transparent.} 16 bits / 1 / 0 modifie encore les bits de poids faible ; si l'appareil est projeté, la sortie change.
-\item \textbf{Juger la coloration à l'écoute en temps réel.} Le moteur en temps réel relie la bande de canal, le délai d'échantillonnage, la réverbération, la convolution, la saturation de bande, le délai ping-pong et le slot CLAP externe ; la coloration finale du transitoire, du broyage, de l'écrêtage et du bruit est fixée par l'exportation hors ligne.
+\item \textbf{Supposer que l'absence de boutons dans le rack signifie l'absence de DSP.} Les étages transitoire, broyeur, écrêteur, bruit, peigne et modulation sont tous câblés en temps réel comme en hors ligne, même lorsque leurs paramètres sont actuellement écrits via les données du projet ou MCP.
 \item \textbf{Compter les effets VST3 tiers dans la liste des effets intégrés.} Ce sont des plugins, exécutés hors ligne et en lecture / pré-écoute en temps réel du morceau entier, le premier l'emporte ; ce n'est pas la même entrée que les appareils intégrés.
 \end{itemize}
 
@@ -219,7 +222,7 @@ Les effets VST3 tiers sont une autre voie : le panneau de plugins peut scanner e
 \begin{enumerate}
 \item Choisissez une piste de batterie ou de basse. Réglez \texttt{tape\_drive} de 0 à 0,3, puis \texttt{tape\_mix} de 0 à 0,5 ; utilisez \texttt{tape\_trim\_db} pour compenser le niveau.
 \item Comparez en A/B au même niveau d'écoute : d'abord les transitoires, puis les basses, puis le bruit / la sibilance. Écrivez « changé / inchangé » pour chaque élément ; n'écrivez pas simplement « plus chaud ».
-\item Souvenez-vous que la chaîne en temps réel et la chaîne d'exportation hors ligne ne sont pas entièrement identiques ; ne jugez pas la coloration d'exportation à partir de l'écoute en temps réel.
+\item Après avoir réglé la coloration, vérifiez le résultat en MONO dans la régie d'écoute et contrôlez la marge de crête dans le reçu d'exportation hors ligne.
 \end{enumerate}
 \end{exercise}
 

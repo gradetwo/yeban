@@ -54,9 +54,28 @@
   \item \textbf{アドリブのコントラスト}：リードボーカルはセンターでほぼドライに保ち、アドリブは左右に振り、帯域を狭め、Yebanの\textbf{ピンポン・ディレイ}や\textbf{Freeverb}へ送って広いコール＆レスポンスの奥行きを作る。
 \end{enumerate}
 
-\section{バス・ソフト・クリッピングとラウドネスの互換性}
+\section{バス・ソフト・クリッピング、パラレルドラムとラウドネス互換性}
 
-鋭いヒップホップのドラム・トランジェントは、放置するとリミッターの激しいポンピングを招きます。Yebanのマスターバスで最終的なラウドネス確認の前に、軽い\textbf{ソフト・クリッピング}（飛び抜けたピークを1--2 dB整える）を挟むと、パンチを保ちつつ、書き出しのラウドネスを競争力のある水準に、かつモノラル安全に保てます。
+鋭いヒップホップのドラム・トランジェントは、放置するとリミッターの激しいポンピングを招きます。安定した制作ワークフローでは、パラレルドラム補強、マスターバスでの軽いソフト・クリッピング（飛び抜けたピークを 1--2 dB 整える）、および実測に基づくラウドネス正規化を組み合わせます。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.26\linewidth}p{0.48\linewidth}@{}}
+\toprule
+トラック／バス & Yeban デバイスとパラメータ & 出発点と狙い \\
+\midrule
+808 サブトラック & チャンネルストリップ \texttt{mono\_below\_hz} ＋ テープ \texttt{tape\_drive} / \texttt{tape\_asym} & \texttt{mono\_below\_hz=120} で超低域を中央に固定し、\texttt{tape\_drive=0.25}、\texttt{tape\_mix=0.4}、\texttt{tape\_asym=0.2} で 150--400 Hz の偶数倍音を足してスマホスピーカーでも鳴るようにする。 \\
+リードボーカル & ノイズゲート \texttt{gate.threshold\_db} ＋ 4バンド EQ ＋ コンプレッサー & $-48$〜$-42$ dB 付近でゲートをかけてフレーズ間の環境音を整理し、90 Hz でハイパス、4:1・アタック 8 ms・リリース 70 ms で 4--6 dB 圧縮する。 \\
+パラレルドラム・リターン & AUX リターン ＋ コンプレッサー（またはトランジェントシェイパー） & キックとスネアをポストフェーダーで AUX リターンへ送り、8:1・アタック 10 ms・リリース 50 ms で強めに圧縮。リターンを $-20$ dB から少しずつ上げ、アタックを鈍らせずにキットの厚みを足す。 \\
+マスターバス & ソフトクリッパー \texttt{clipper\_*} ＋ CLI/MCP ラウドネス目標 & \texttt{clipper\_ceiling\_db=-1}、\texttt{clipper\_knee\_db=3}、\texttt{clipper\_oversample=4} で突出ピークを 1--2 dB クリップし、\texttt{--loudness-target -9}〜\texttt{-11} LUFS（配信向けは \texttt{-14} LUFS）および \texttt{--true-peak-ceiling -1} dBTP で書き出す。 \\
+\bottomrule
+\end{tabular}
+\caption{ヒップホップ／ラップ・ミキシングにおける Yeban の出発パラメータ}
+\label{tab:hiphop-yeban-params}
+\end{table}
+
+書き出し前にコントロールルーム（F4）で MONO に切り替え、キックと 808 の位相およびリードボーカルの存在感が崩れないことを確認します。CLI では \texttt{--mastering-clipper}、\texttt{--loudness-target}、\texttt{--true-peak-ceiling} を組み合わせて書き出し、レシートに記録された実測ラウドネスとトゥルーピーク値を検証できます。
 
 \section{リファレンス曲とミックス・エンジニアのコツ}
 

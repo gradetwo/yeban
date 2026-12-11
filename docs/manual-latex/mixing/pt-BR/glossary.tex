@@ -1,0 +1,25 @@
+% Mixagem — Glossário (português do Brasil)
+
+\chapter*{Glossário}
+\addcontentsline{toc}{chapter}{Glossário}
+
+\begin{description}
+  \item[Estrutura de ganho (Gain staging)] Manutenção de níveis operacionais saudáveis e headroom em cada estágio da cadeia de sinal (clips, channel strip, inserts, buses, master) para evitar clipping indesejado ou acúmulo de ruído.
+  \item[Headroom] Margem de segurança entre os picos do sinal e o fundo de escala de 0 dBFS, tipicamente mantida em torno de 3--6 dB no master bus durante a mixagem.
+  \item[Channel strip] Cadeia central de processamento por faixa que combina filtragem, EQ, dinâmica e controle de largura estéreo (\texttt{strip\_width} / \texttt{mono\_below\_hz}).
+  \item[Equalizador (EQ)] Ferramenta de moldagem de frequências que reforça ou atenua bandas selecionadas usando filtros passa-altas (HPF), passa-baixas (LPF), prateleira (shelf) e sino (bell).
+  \item[Compressor] Processador de dinâmica que atenua os picos do sinal acima de um limiar de acordo com a razão escolhida.
+  \item[Compressão por sidechain] Acionamento do detector do compressor de uma faixa a partir de outra faixa-chave (como o bumbo abaixando o 808 ou o baixo) para abrir espaço automaticamente.
+  \item[Noise gate / expansor] Processador de dinâmica que atenua ruído de baixo nível ou vazamento abaixo do limiar usando uma razão acentuada de gate ou uma razão mais suave de expansor; o \texttt{NoiseGate} embutido do Yeban suporta ambos os modos, além de HPF/LPF de sidechain.
+  \item[Modelador de transientes (Transient shaper)] Ferramenta de dinâmica de envelope duplo que reforça ou suaviza ataque e sustentação de forma independente.
+  \item[Compressão paralela] Mistura de uma cópia fortemente comprimida junto ao sinal seco para aumentar a densidade preservando os transientes.
+  \item[Saturação de fita] Coloração não linear em estilo analógico usando curva de tangente hiperbólica assimétrica e wow/flutter opcionais do transporte.
+  \item[Soft clipper] Estágio não linear estático que arredonda suavemente picos transientes isolados próximos a um teto, frequentemente posicionado antes de um limitador de masterização.
+  \item[Bit crusher] Insert de degradação que reduz a profundidade de bits de quantização e aplica downsampling sample-and-hold para obter textura de sampler antigo.
+  \item[Família de delay modulado (chorus / flanger / vibrato)] Linhas de delay curto moduladas por LFO que acrescentam largura, movimento em pente ou vibrato de altura; embutidas no Yeban via \texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}.
+  \item[Reverb de convolução] Convolução do áudio com uma resposta ao impulso (IR) gravada para recriar espaços acústicos reais ou unidades de hardware.
+  \item[Delay de sample] Insert de atraso por amostra sem feedback e inversão de polaridade (\texttt{sample\_delay\_samples} / \texttt{sample\_delay\_invert}) para alinhamento de fase e delays curtos de Haas.
+  \item[Compatibilidade mono] Garantia de que uma mixagem estéreo não perca elementos centrais por cancelamento de fase quando somada em mono; verifique via Sala de Controle (F4) em MONO / SIDE.
+  \item[Automação] Pistas de parâmetros variáveis no tempo que controlam volume, pan, ganho de send, parâmetros de dispositivo, macros ou MIDI CC.
+  \item[Loudness integrado (LUFS) e pico verdadeiro (dBTP)] Métricas padrão de entrega que medem o loudness perceptual (ITU-R BS.1770) e o nível de pico entre amostras com oversampling.
+\end{description}

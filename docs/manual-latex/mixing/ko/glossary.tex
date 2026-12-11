@@ -1,0 +1,25 @@
+% 믹싱 — 용어집 (한국어)
+
+\chapter*{용어집}
+\addcontentsline{toc}{chapter}{용어집}
+
+\begin{description}
+  \item[게인 스테이징 (Gain staging)] 원치 않는 클리핑이나 노이즈 누적을 피하기 위해 신호 체인의 각 단계(클립, 채널 스트립, 인서트, 버스, 마스터)에서 적절한 작업 레벨과 헤드룸을 유지하는 것.
+  \item[헤드룸 (Headroom)] 신호 피크와 0 dBFS 풀 스케일 사이의 여유 폭으로, 믹싱 중 마스터 버스에서는 보통 3--6 dB 정도를 확보.
+  \item[채널 스트립 (Channel strip)] 필터링, EQ, 다이내믹스, 스테레오 폭 제어(\texttt{strip\_width} / \texttt{mono\_below\_hz})를 하나로 묶은 트랙별 핵심 처리 체인.
+  \item[이퀄라이저 (EQ)] 하이패스(HPF), 로우패스(LPF), 셸프, 벨 필터로 선택한 주파수 대역을 부스트하거나 컷하는 주파수 조형 도구.
+  \item[컴프레서 (Compressor)] 스레시홀드를 넘는 신호 피크를 지정된 비율(레이시오)에 따라 감쇠하는 다이내믹스 프로세서.
+  \item[사이드체인 컴프레션 (Sidechain compression)] 다른 키 트랙의 신호(예: 킥으로 808이나 베이스를 덕킹)로 컴프레서 디텍터를 구동해 자동으로 공간을 만드는 기법.
+  \item[노이즈 게이트 / 익스팬더 (Noise gate / Expander)] 스레시홀드 아래의 작은 노이즈나 블리드를 가파른 게이트 비율이나 완만한 익스팬더 비율로 감쇠하는 다이내믹스 프로세서. Yeban의 내장 \texttt{NoiseGate}는 두 모드와 사이드체인 HPF/LPF를 모두 지원.
+  \item[트랜지언트 셰이퍼 (Transient shaper)] 이중 엔벨로프로 어택과 서스테인을 독립적으로 강조하거나 부드럽게 만드는 다이내믹스 도구.
+  \item[병렬 컴프레션 (Parallel compression)] 강하게 압축한 복제 신호를 드라이 신호에 섞어 트랜지언트를 보존하면서 밀도를 높이는 기법.
+  \item[테이프 새츄레이션 (Tape saturation)] 비대칭 쌍곡선 탄젠트 곡선과 선택적 트랜스포트 와우/플러터로 아날로그 성향의 비선형 컬러레이션을 더하는 처리.
+  \item[소프트 클리퍼 (Soft clipper)] 고립된 트랜지언트 피크를 실링 부근에서 부드럽게 둥글려 주는 정적 비선형 스테이지로, 흔히 마스터링 리미터 앞에 배치.
+  \item[비트 크러셔 (Bit crusher)] 양자화 비트 깊이를 낮추고 샘플 앤 홀드 다운샘플링을 적용해 빈티지 샘플러 질감을 만드는 열화 인서트.
+  \item[모듈레이션 딜레이 계열 (코러스 / 플랜저 / 비브라토)] LFO로 변조한 짧은 딜레이 라인으로 폭, 빗살 움직임, 피치 비브라토를 더하며, Yeban에 \texttt{chorus\_*} / \texttt{flanger\_*} / \texttt{vibrato\_*}로 내장됨.
+  \item[컨볼루션 리버브 (Convolution reverb)] 녹음된 임펄스 응답(IR)과 오디오를 컨볼루션해 실제 음향 공간이나 하드웨어 장비를 재현하는 리버브.
+  \item[샘플 딜레이 (Sample delay)] 위상 정렬과 하스 단기 딜레이를 위한 피드백 없는 샘플 단위 지연 및 극성 반전 인서트(\texttt{sample\_delay\_samples} / \texttt{sample\_delay\_invert}).
+  \item[모노 호환성 (Mono compatibility)] 스테레오 믹스를 모노로 합쳤을 때 위상 상쇄로 핵심 파트가 사라지지 않도록 보장하는 것. 컨트롤 룸(F4)의 MONO / SIDE로 점검.
+  \item[오토메이션 (Automation)] 볼륨, 팬, 센드 게인, 디바이스 파라미터, 매크로, MIDI CC를 시간에 따라 제어하는 파라미터 레인.
+  \item[적분 라우드니스 (LUFS)와 트루 피크 (dBTP)] 지각 음량(ITU-R BS.1770)과 오버샘플링된 인터샘플 피크 레벨을 측정하는 표준 납품 지표.
+\end{description}

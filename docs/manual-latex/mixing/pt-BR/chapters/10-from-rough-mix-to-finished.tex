@@ -145,7 +145,7 @@ Não empilhe o espaço do vocal principal e da guitarra na mesma faixa: use um r
 
 \section{Automação}
 
-A automação deve travar as diferenças entre as seções, não desenhar cada batida. Os alvos de automação do Yeban são volume, pan, ganho de send, parâmetros de dispositivo, macros e MIDI CC. Hoje a interface só consegue clicar numa lane existente para adicionar ou editar pontos; não consegue criar ou excluir uma lane, arrastar um ponto, mudar a curva ou trocar o modo de leitura/escrita. Quando não existe lane, crie-a primeiro via MCP ou pelo JSON do projeto; não fique clicando num arranjo vazio esperando que uma lane apareça.
+A automação deve travar as diferenças entre as seções, não desenhar cada batida. Os alvos de automação do Yeban são volume, pan, ganho de send, parâmetros de dispositivo, macros e MIDI CC. Numa lane existente, a interface permite clicar para adicionar ou editar pontos, arrastar um ponto (confirmado com desfazer ao soltar), clicar com Ctrl para alternar o formato da curva, clicar com Alt para excluir um ponto e alternar o modo de escrita de cada lane (\texttt{Off}$\leftrightarrow$\texttt{Touch}). Criar ou excluir lanes e selecionar vários pontos por caixa de seleção continuam passando pelo MCP ou pelo JSON do projeto. Quando não existe lane, crie-a primeiro via MCP ou pelo JSON do projeto; não fique clicando num arranjo vazio esperando que uma lane apareça.
 
 O eixo vertical nominal da lane de volume é de $-60$ a $+12$ dB, enquanto o fader visível em si vai de $-60$ a $+6$ dB. Não são a mesma faixa. Use de $+1$ a $+3$ dB para levantamentos normais de seção; não escreva $+12$ na automação e depois pergunte por que o som está errado. Ajuste o fader estático da faixa perto do alvo primeiro e depois confira se os pontos de automação estão em dB absolutos. A leitura está ativada por padrão; desligue-a e a reprodução e a exportação voltam ao valor estático.
 
@@ -246,7 +246,7 @@ Equívoco comum & O que é realmente verdade \\
 ``Insert reverb significa que tamanho e wet são ajustáveis'' & A interface só insere e faz bypass; os parâmetros passam por MCP/JSON \\
 ``O reverb compartilhado padrão está bom'' & O wet padrão de $0.25$ envia $75\%$ de seco de novo, causando seco duplicado; um retorno compartilhado precisa de wet perto de $1.0$ \\
 ``Sends têm pré/pós'' & Uma aresta de send só tem ganho; não há chave pré/pós \\
-``A interface pode criar lanes de automação'' & Ela só consegue clicar em lanes existentes; criar/excluir, arrastar pontos e curvas passam por MCP/JSON \\
+``A interface pode criar lanes de automação'' & Ela pode arrastar pontos, mudar curvas e excluir pontos em lanes existentes, mas não cria nem exclui lanes; criar/excluir lanes e alternar leitura/escrita passam por MCP/JSON \\
 ``O limitador de exportação é normalização de loudness'' & Ele é uma rede de segurança de parâmetros fixos; alvos de loudness existem só em CLI/MCP \\
 ``O true peak garante que não há clipping'' & O true peak de $16\times$ tem subleitura inerente; deixe margem, não o trate como garantia matemática \\
 \hline

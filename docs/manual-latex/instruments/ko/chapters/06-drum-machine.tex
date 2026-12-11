@@ -6,7 +6,8 @@
 Yeban의 "드럼 머신"은 \textbf{생성 경로}이지만, 생성된 pattern을 고치는 전용 16스텝 그리드 편집기(\texttt{편집 $\to$ 드럼 머신 스텝 그리드 (Pattern)...})도 함께 제공합니다. 스타일을 고르고 복잡도／강도／스윙／마디／시드를 정하면, 편집 가능한 MIDI 드럼 패턴을 생성하면서 키트와 이펙트 체인 함께 설치합니다. 음색 경로는 두 가지입니다 — 어쿠스틱 계열은 SFZ 샘플 키트를 바인딩하고, 일렉트로닉 계열은 내장 신스 드럼 머신을 설치합니다. 이 장에서는 먼저 드럼 음색과 스텝 시퀀싱을 설명한 뒤, Yeban이 실제로 할 수 있는 일과 할 수 없는 일을 다룹니다.
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 정정}: 공장 스타일은 \textbf{26}개(이전 14개가 아님)이며 \texttt{FACTORY\_SOURCES}에 등록되어 있습니다. 종족 표에는 초기 14개만 있으며, 새 12개는 anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage, tech-house입니다.
+  \item \textbf{공장 스타일}: Yeban은 총 \textbf{26}개의 공장 스타일(어쿠스틱 7개 + 일렉트로닉 19개)을 기본 제공하며, 전체 목록은 표~\ref{tab:drum-families}에 정리되어 있습니다.
+  \item \textbf{레인별 실시간 인서트와 PDC}: 각 드럼 레인은 독립적인 실시간 이펙트 인서트 풀과 레인별 지연 보상(PDC, 최대 2048프레임)을 지원하므로, 특정 드럼 파트에 이펙트를 걸어도 키트 전체의 위상 정렬이 어긋나지 않습니다.
   \item 배점 규칙: GUI/TUI 드럼 생성은 \textbf{항상 새 드럼 트랙을 만듭니다}(프로젝트 BPM 유지, 배치에 SetTempo 없음). "선택된 MIDI 트랙에落점"은 무효이며, MCP가 명시적으로 \texttt{trackId}를 줄 때만 기존 MIDI 트랙에 배치됩니다.
   \item 스타일 목록 아래에는 \textbf{루프 역할 버튼}(intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase)이 있어 생성할 루프 구간을 정합니다.
 \end{itemize}

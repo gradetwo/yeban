@@ -66,14 +66,14 @@ chercher des interrupteurs dans l'interface.
 
 Dans la ligne d'état «~Sortie actuelle : <périphérique> $\cdot$ N Hz $\cdot$ M canaux
 $\cdot$ tampon ...~», la valeur en Hz est le taux d'échantillonnage que le périphérique a
-**réellement négocié**, pas le taux du projet. Le taux du projet est autre chose : quand les
+\textbf{réellement négocié}, pas le taux du projet. Le taux du projet est autre chose : quand les
 deux diffèrent et que le périphérique peut encore lire, la ligne ajoute «~projet X Hz,
 conversion en temps réel~», ce qui signifie que l'audio est converti juste avant la sortie.
 Paramètres $\to$ Audio contient un sélecteur de taux d'échantillonnage : la première entrée,
 «~Suivre le projet (X Hz)~», efface la dérogation et demande le taux du projet ; les autres
 entrées sont les taux standard déclarés par le périphérique.
 
-Choisir un taux ne change que le taux demandé **côté périphérique**, jamais
+Choisir un taux ne change que le taux demandé \textbf{côté périphérique}, jamais
 \texttt{audio\_config.sample\_rate} du projet ; si le périphérique ne peut pas fournir le
 taux choisi, l'application retombe sur son taux préféré et passe en conversion temps réel au
 lieu de refuser d'ouvrir le périphérique. La ligne de lecture affiche «~Projet X $\cdot$
@@ -85,7 +85,7 @@ réglages, la valeur vivante de la sortie en cours et l'indice sélectionné dan
 affiche «~Échec du basculement du périphérique de sortie : ...~» (le retour au périphérique précédent est annoncé en même temps). Un échec ne laisse donc jamais l'état bancal où les réglages disent A alors que B
 joue réellement.
 
-Les millisecondes de tampon de la ligne d'état sont une valeur **nominale** (images de tampon
+Les millisecondes de tampon de la ligne d'état sont une valeur \textbf{nominale} (images de tampon
 négociées $\div$ taux d'échantillonnage), pas une latence aller-retour mesurée ; une mesure
 aller-retour demande une mesure en boucle.
 
@@ -185,8 +185,7 @@ littéral avant écriture.
 \subsection{Connaître le seuil}
 
 La cible de test de l'application est lourde : sur une machine de 8 Go,
-\texttt{cargo test -p yeban-app} a déjà été observé en manque de mémoire (OOM, consigné dans
-\texttt{docs/ledger/T-FIX-940-piano-roll-ui-sim.md}) ; la vérification côté application demande donc
+\texttt{cargo test -p yeban-app} a déjà été observé en manque de mémoire (OOM) ; la vérification côté application demande donc
 en pratique au moins 8 Go de mémoire. En dessous, les tickets côté application ne peuvent être que
 des modifications statiques — ne prétendez pas avoir exécuté les tests. Les durées exactes et la
 mémoire de pointe varient selon la machine et la version de la chaîne d'outils ; ce chapitre ne fige

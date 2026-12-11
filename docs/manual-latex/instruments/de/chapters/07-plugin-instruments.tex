@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{Übersetzung: Steine von einem anderen Hügel können Jade polieren. Anmerkung: Plugin-Instrumente von Drittanbietern bringen fremde Klangquellen herein — aber zuerst müssen die Grenzen von Scannen, Laden und Offline-Rendering verstanden werden.}
 
-Ein Plugin-Instrument bringt eine Klangquelle von Drittanbietern in Yeban: Du scannst lokale VST3- und CLAP-Plugins, wählst eine Instrumentenklasse, lädst sie auf die aktuelle MIDI-Spur, und das Projekt erhält ein Gerät „externes Instrument“. Die Implementierung ist nicht dieselbe wie beim integrierten Synth oder SFZ-Sampler: Seine Parameter stehen nicht auf Yebans Gerätekarte; VST3-Instrumente laufen nicht in Echtzeit und klingen nur bei Offline-Export und Gesamtvorschau, während ein CLAP-Effekt wie unten beschrieben live laufen kann. Dieses Kapitel folgt diesem realen Pfad und macht aus „es kann scannen“ kein „es spielt live“.
+Ein Plugin-Instrument bringt eine Klangquelle von Drittanbietern in Yeban: Du scannst lokale VST3- und CLAP-Plugins, wählst eine Instrumentenklasse, lädst sie auf die aktuelle MIDI-Spur, und das Projekt erhält ein Gerät „externes Instrument“. Die Implementierung ist nicht dieselbe wie beim integrierten Synth oder SFZ-Sampler: Interne Plugin-Parameter werden nicht auf die Standardregler von Yebans Gerätekarte abgebildet. Der aktuelle Build unterstützt die Live-Echtzeitausführung für VST3-Instrumente, VST3-Effekte und CLAP-Effekte — einschließlich VST3-MIDI-CC-Routing über \texttt{IMidiMapping} und \texttt{IParameterChanges} —, während Offline-Export und Gesamtvorschau VST3 in einer Out-of-Process-Isolation ausführen. Dieses Kapitel beschreibt den vollständigen Vertrag für Scannen, Laden, Echtzeit- und Offline-Betrieb.
 
 \section{Unterstützter Umfang}
 
@@ -14,9 +14,9 @@ Ein Plugin-Instrument bringt eine Klangquelle von Drittanbietern in Yeban: Du sc
 \hline
 Format & Scannen & Laden & Ausführung \\
 \hline
-VST3-Instrument & Ja & Ja, als \texttt{ExternalInstrument} & Nicht in Echtzeit; Offline-Export/Vorschau des ganzen Songs führt das erste aus \\
-VST3-Effekt & Ja & Ja, als \texttt{ExternalEffect} & Offline-GUI: jeder nicht gebypasste gebundene Effekt läuft in Geräte-Reihenfolge; der alte MCP-Pfad bleibt first-effect \\
-CLAP & Ja & Ja, als \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI-Zweitformat; ein CLAP-Effekt läuft live als erster pro Spur; VST3 bleibt nur registriert \\
+VST3-Instrument & Ja & Ja, als \texttt{ExternalInstrument} & Live-Echtzeitausführung mit MIDI-CC-Routing; Offline-Export/Vorschau führt das erste gebundene Instrument in Out-of-Process-Isolation aus \\
+VST3-Effekt & Ja & Ja, als \texttt{ExternalEffect} & Live-Echtzeitausführung; Offline-GUI verkettet jeden nicht gebypassten gebundenen Effekt in Geräte-Reihenfolge \\
+CLAP & Ja & Ja, als \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI-Zweitformat; ein CLAP-Effekt läuft live als erster pro Spur \\
 AU / Audio Unit & Nicht angeboten & Nicht angeboten & Das Panel listet VST3 + CLAP; AU ist nicht angeboten \\
 \hline
 \end{tabular}
@@ -65,16 +65,18 @@ VST3-Laden heißt nicht „einen Dateipfad ins Projekt schreiben“; es passiert
 
 Erst dann läuft das validierende Laden: Der Host öffnet das Modul, aktiviert die Klasse (oder die erste Instrumentenklasse, wenn keine Klasse benannt ist) und gibt bei einem Fehler den Originalfehler zurück — niemals ein Fallback auf ein Standard-Plugin. CLAP hat einen eigenen Gate: Die Datei muss auf \texttt{.clap} enden, als reguläre Datei existieren und kanonisiert werden; eine Prüfung gegen VST3-Wurzeln entfällt. Bei Erfolg erhält das Projekt ein Gerät \texttt{ExternalInstrument}:
 
-- Gerätename = Name der Plugin-Instanz;
-- \texttt{latency\_samples} = vom Plugin gemeldete Latenz, einbezogen in die Spur-PDC;
-- \texttt{plugin}-Bindung = Pfad, Klassenname und ein beim Laden aufgenommener Zustands-Snapshot;
-- \texttt{params} leer — Yeban bildet Plugin-Parameter nicht auf eigene DeviceParams ab.
+\begin{itemize}
+  \item Gerätename = Name der Plugin-Instanz;
+  \item \texttt{latency\_samples} = vom Plugin gemeldete Latenz, einbezogen in die Spur-PDC;
+  \item \texttt{plugin}-Bindung = Pfad, Klassenname und ein beim Laden aufgenommener Zustands-Snapshot;
+  \item \texttt{params} leer — Yeban bildet Plugin-Parameter nicht auf eigene DeviceParams ab.
+\end{itemize}
 
 Der Zustands-Snapshot wird beim Laden aufgenommen: Prozessorzustand und Controller-Blob werden in die Bindung kodiert. Eine fehlgeschlagene Aufnahme lehnt das Laden laut ab; Yeban speichert nie einen leeren Zustand und öffnet nie mit dem Plugin-Standard. Ein korrupter Zustand beim Rendern scheitert laut, statt still mit Standards zu rendern.
 
-\section{Ausführung: VST3 nicht live, nur Export}
+\section{Ausführung: Echtzeit-Wiedergabe und isolierter Offline-Export}
 
-Dies ist die wichtigste Grenze des Kapitels: \textbf{VST3-Laden registriert nur; die Echtzeit-Wiedergabe führt VST3 nicht aus}. Ausnahme ist ein CLAP-Effekt: Die GUI lädt und aktiviert den ersten pro Spur im Kontroll-Thread, und die Engine führt ihn live aus. Die Echtzeit-Engine hat keinen lock-freien Lebenszyklus für VST3-Instanzen; sie spielt die integrierte Quelle der Spur (Poly-Synth, Drum Machine oder SFZ). Hat eine Spur nur ein externes Instrument und keine integrierten Quellparameter, spielt das Echtzeit-Monitoring den Standard-Poly-Synth, nicht das Plugin — beurteile das Plugin nicht am Live-Monitoring.
+Der aktuelle Build unterstützt die \textbf{Echtzeitausführung für VST3-Instrumente, VST3-Effekte und CLAP-Effekte}: Nach dem Laden schaltet der Kontroll-Thread den Live-Slot scharf und aktiviert ihn, sodass Noten und MIDI-CC-Automation (über VST3 \texttt{IMidiMapping} und \texttt{IParameterChanges} geroutet) das Plugin direkt ansteuern. Schlägt das Laden eines externen Plugins fehl oder ist es auf Bypass geschaltet, meldet der Echtzeitpfad den Status laut oder fällt nur entsprechend den übrigen aktiven Spurgeräten zurück, statt vorzutäuschen, das Plugin würde klingen.
 
 Offline-Export und Vorschau des ganzen Songs führen die Plugin-Kette aus: Das erste nicht gebypasste, gebundene externe Instrument auf der Spur gewinnt gegen die Engine-Synth- und Sampler-Bindung; danach läuft jeder nicht gebypasste gebundene externe Effekt in Geräte-Reihenfolge. Ein zweites gebundenes Instrument und ungebundene Geräte übernehmen nicht still — sie erscheinen im Render-Receipt als „第二台绑定设备，首台胜出“ (zweites gebundenes Gerät, erstes gewinnt) oder „未绑定插件“ (ungebundenes Plugin). Ein gebundenes Gerät, das nicht lädt, lässt das Rendern laut scheitern, ohne Fallback auf eine integrierte Quelle.
 
@@ -84,7 +86,7 @@ Offline-Export und Vorschau des ganzen Songs führen die Plugin-Kette aus: Das e
   \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {nutzbare Zeile\\Instrument wählen};
   \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {Pfadprüfung\\validierend laden};
   \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\Bindung + Latenz + Zustand};
-  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {Echtzeit: nicht ausgeführt\\integrierte Quelle spielt};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {Echtzeit\\VST3/CLAP live scharf};
   \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {Offline-Export/Gesamtvorschau\\alle Effekte in Reihenfolge};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
@@ -117,7 +119,7 @@ Ein Plugin, das Sie nicht wollen, lässt sich im Panel deaktivieren: Schalten Si
 \section{Grenzen und Risiken}
 
 \begin{itemize}
-  \item \textbf{Keine VST3-Echtzeitausführung.} VST3-Plugins laufen nur im Offline-Export und in der Vorschau des ganzen Songs; Echtzeit-Monitoring spielt eine integrierte Quelle, möglicherweise den Standard-Poly-Synth. Ausnahme ist ein CLAP-Effekt, der live als erster pro Spur läuft.
+  \item \textbf{Echtzeit vs. Offline-Isolation.} Live-VST3- und CLAP-Instanzen laufen während der Echtzeit-Wiedergabe scharfgeschaltet im Prozess (inklusive MIDI-CC-Routing), während Offline-VST3-Export und Gesamtvorschau in einem isolierten Kindprozess ausgeführt werden.
   \item \textbf{Kein residenter Plugin-Editor (in der grafischen Oberfläche).} Das Panel scannt, lädt und snapshotet nur den Zustand; die eigene GUI des Plugins erscheint nicht, und Yeban hat keine Parameterabbildung. Nach dem Laden kann man nicht „das Plugin öffnen und daran drehen“. Unter macOS öffnet die Kommandozeile mit \texttt{--open-plugin-editor <Plugin-Pfad>} einen modalen Editor (die echte VST3-GUI des Plugins; in Phase eins nur macOS); auf anderen Plattformen schlägt der Schalter laut fehl. Ein Plugin-Fenster ändert seine Größe nur, wenn das Plugin es anfordert und der Host es annimmt; manuell lässt es sich nicht skalieren.
   \item \textbf{Zustand nur beim Laden aufgenommen.} Interne Plugin-Änderungen nach dem Laden werden nicht automatisch zurückgeschrieben; neu laden oder auf einen späteren Editor warten.
   \item \textbf{Isolation ist für Offline-VST3-Render live, nicht für den Scan.} Offline-VST3-Export und Gesamtvorschau laufen im Kindprozess: Audiopuffer über Shared Memory, Steuerung über stdin/stdout, ein Watchdog killt ein hängendes oder abgestürztes Kind; es gibt keinen stillen Fallback auf den In-Process-Host. Scannen und validierendes GUI-Laden laufen weiterhin im Prozess. CLAP-GUI-Instanzen bleiben im Prozess. Ein schlechtes Plugin kann beim Scannen den Anwendungsprozess weiterhin beeinflussen; behandle nicht die ganze App als Sandbox.
@@ -139,7 +141,7 @@ Abschnitt & Hilfe-Anker in der App \\
 Unterstützter Umfang & \texttt{plugin-formats} \\
 Einstieg und Scannen & \texttt{plugin-scan} \\
 Ladevertrag & \texttt{plugin-load-contract} \\
-Ausführung: VST3 nicht live, nur Export & \texttt{plugin-execution} \\
+Ausführung: Echtzeit-Wiedergabe und isolierter Offline-Export & \texttt{plugin-execution} \\
 Verwendung des Panels & \texttt{plugin-workflow} \\
 ARA ist kein Plugin-Instrument & \texttt{plugin-ara-boundary} \\
 Grenzen und Risiken & \texttt{plugin-limits} \\
