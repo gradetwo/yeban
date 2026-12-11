@@ -382,7 +382,7 @@ export component ControlRoomMeters inherits Rectangle {
                         y: parent.height - (root.master-meter-r * parent.height);
                         width: 14px;
                         height: root.master-meter-r * parent.height;
-                        background: root.master-meter-r > 0.85 ? Theme.status-alert : (root.master-meter-r > 0.70 ? Theme.status-warn : Theme.status-ok);
+                        background: root.master-meter-over ? Theme.status-alert : (root.master-meter-r > 0.85 ? Theme.status-alert : (root.master-meter-r > 0.70 ? Theme.status-warn : Theme.status-ok));
                         border-radius: 2px;
                     }
                 }
