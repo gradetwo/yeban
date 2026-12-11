@@ -97,7 +97,7 @@
   "oss.title": "オープンソースとガバナンス",
   "platform.body": "macOS、Linux、Windows はいずれも十分にテストされています。UI 層は引き続き改善中です。",
   "platform.title": "プラットフォーム対応",
-  "quickstart.build_code": "git clone https://github.com/gradetwo/yeban.git\ncd yeban\ncargo build --release                     # ワークスペース全体をビルド（初回は数分かかります）\ncargo build --release -p yeban-app        # デスクトップ GUI バイナリだけをビルド",
+  "quickstart.build_code": "git clone https://github.com/gradetwo/yeban.git\ncd yeban\ncargo build --release                     # ワークスペース全体をビルド（初回は約45分かかります）\ncargo build --release -p yeban-app        # デスクトップ GUI バイナリだけをビルド",
   "quickstart.build_title": "ビルド",
   "quickstart.cli_note": "開けないときは終了コード 3 でコンテナの生の理由を示し、「空のプロジェクトとして開く」ような劣化は決してしません。--save-as はアトミックな置換（一時ファイル → fsync → rename）で、失敗しても旧ファイルは一字も変わりません。--open がなければ内蔵デモプロジェクトを保存し、その旨を出力に明記します。不明なスイッチは終了コード 2 で使い方を表示します。",
   "quickstart.note": "リアルタイムエンジンはすでに音を出せます（プロジェクトの MIDI ノートを決定論的に合成します）。パンの法則、ノイズゲート、コンプレッサー、リミッター、サイドチェインのキーイング、トランスポート、EQ カーブ表示はすべて統合済みです。まだ**やらない**こと：MPE。メインウィンドウの起動時に使われるのは今もデモプロジェクトです。何が検証済みで何が PENDING かは、リポジトリの docs/ledger/gate-status.md を見てください。",
