@@ -206,4 +206,5 @@ jobs:
             tail -n 10 /tmp/help-html.log 2>/dev/null || echo "(no log)"
             echo '```'
             echo "</details>"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } 2>&1 | tee /tmp/sync-summary.md
+          cat /tmp/sync-summary.md >> "$GITHUB_STEP_SUMMARY"
