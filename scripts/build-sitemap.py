@@ -23,6 +23,8 @@ def main() -> int:
     pdf_index = PUBLIC / "help" / "pdf" / "index.html"
     if pdf_index.exists():
         urls.append(("/help/pdf/", "0.8"))
+    if (PUBLIC / "download" / "index.html").exists():
+        urls.append(("/download/", "0.8"))
     for index in sorted((PUBLIC / "help").glob("*/*/index.html")):
         rel = index.relative_to(PUBLIC).as_posix()
         urls.append((f"/{rel[:-len('index.html')]}", "0.8"))

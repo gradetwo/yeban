@@ -95,6 +95,7 @@ if (!title || !title.includes("夜半")) fail("C5", `首页 <title> 异常: "${t
     }
   };
   walk(join(PUBLIC, "help"), "help/");
+  if (existsSync(join(PUBLIC, "download", "index.html"))) expected.add("/download/");
   for (const u of expected) if (!listed.has(u)) fail("C6", `sitemap 缺少已部署页面: ${u}`);
   for (const u of listed) {
     if (u.includes("?")) { fail("C6", `sitemap 含查询串死链: ${u}`); continue; }
