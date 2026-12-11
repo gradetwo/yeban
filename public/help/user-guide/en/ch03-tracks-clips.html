@@ -81,10 +81,7 @@ mixer console (Chapter 7).</p>
 <p>Once a clip is created on a track it appears on the timeline. Its content depends on
 the track type: notes on a MIDI track (written in the piano roll, Chapter 4), audio
 material on an audio track. An empty MIDI clip defaults to four bars, its tick length
-derived from the project&#x27;s time signature; if the time signature is invalid the display
-layer localizes the reason to the current UI language—in English it reads
-<code>invalid time signature, cannot compute clip length</code>—instead of inventing
-a length.</p>
+derived from the project&#x27;s time signature; if the time signature is invalid the display layer reports the specific validation reason, localized to the current UI language, instead of inventing a length.</p>
 <h3>Waveform display and zoom for audio clips</h3>
 <p>An audio clip draws real peak bars: each bar&#x27;s height is the maximum <span class="math-inline">|sample|</span> over its time span, and the horizontal line through the middle is the 0 dB baseline. When the asset has not been analysed yet, is not in the session pool, or failed to decode, no fake waveform is drawn — only the 0 dB baseline with the label “Waveform Pending Analysis · Placeholder”. That label does not mean silence; on a clip narrower than 88 px even the label is hidden so a clipped half-word cannot mislead.</p>
 <p>The bar count follows the clip&#x27;s pixel width: about one bar per 3 px, clamped to 8..200. Horizontal zoom changes the bar count and the sampled span, never the asset itself. Each asset keeps a single 1024-bin envelope, downsampled on demand for display; with the 200-bar cap, zooming in makes the bars wider instead of splitting them further — there is no 1:1 detail level.</p>

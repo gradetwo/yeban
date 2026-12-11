@@ -76,7 +76,7 @@ contexto do cabeçalho; &quot;Renomear a faixa atual&quot; também está em F2. 
 do tipo de faixa: notas em uma faixa MIDI (escritas no Piano Roll, Capítulo 4), material
 de áudio em uma faixa de áudio. Um clip MIDI vazio tem por padrão quatro compassos, e sua
 duração em ticks deriva da fórmula de compasso do projeto; se a fórmula de compasso for
-inválida, o aplicativo informa “拍号非法，无法计算片段长度” (texto da interface em chinês) em
+inválida, o aplicativo informa o motivo concreto de validação em
 vez de inventar uma duração.</p>
 <h3>Exibição e zoom da forma de onda em clipes de áudio</h3>
 <p>Um clipe de áudio desenha barras de pico reais: a altura de cada barra é o máximo de <span class="math-inline">|sample|</span> em seu intervalo de tempo, e a linha horizontal no centro é a linha de base de 0 dB. Quando o recurso ainda não foi analisado, não está no pool da sessão ou não pôde ser decodificado, nenhuma forma de onda falsa é desenhada: resta apenas a linha de base de 0 dB com o rótulo «Forma de onda aguardando análise · ilustrativa». Isso não significa silêncio; num clipe com menos de 88 px, nem o rótulo aparece, para que uma palavra cortada não induza a erro.</p>
