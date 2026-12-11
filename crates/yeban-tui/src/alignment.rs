@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use yeban_app::input::Tool;
-use yeban_model::ids::AssetHash;
 use yeban_model::Op;
+use yeban_model::ids::AssetHash;
 
 /// 控制台底部抽屉页签（对齐 GUI `F3` / `SelectConsoleTab`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -303,7 +303,9 @@ pub fn compute_waveform_levels(bytes: &[u8], bins: usize) -> Vec<u8> {
                 let mut out = Vec::with_capacity(bins);
                 for b in 0..bins {
                     let s0 = b * sample_count / bins;
-                    let s1 = ((b + 1) * sample_count / bins).max(s0 + 1).min(sample_count);
+                    let s1 = ((b + 1) * sample_count / bins)
+                        .max(s0 + 1)
+                        .min(sample_count);
                     let mut peak = 0_u32;
                     let step = ((s1 - s0) / 64).max(1);
                     let mut s = s0;
@@ -411,11 +413,21 @@ mod tests {
 
     #[test]
     fn waveform_decodes_riff_pcm_and_renders_unicode_bars() {
-        // 构造合法的 16-bit PCM WAV：前半静音，后半满幅
+        // 构造合法的 16-bit PCM WAV（含 fmt 块，总 60 字节）：前半静音，后半满幅。
+        // 解析器只认 >= 44 字节的标准 RIFF/WAVE（此前 36 字节无 fmt 块的
+        // 残缺 blob 走字节偏差兜底，首 bin 得 7 而非 0）。
         let mut wav = Vec::new();
         wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&44_u32.to_le_bytes());
+        wav.extend_from_slice(&52_u32.to_le_bytes());
         wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16_u32.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&8_000_u32.to_le_bytes());
+        wav.extend_from_slice(&16_000_u32.to_le_bytes());
+        wav.extend_from_slice(&2_u16.to_le_bytes());
+        wav.extend_from_slice(&16_u16.to_le_bytes());
         wav.extend_from_slice(b"data");
         wav.extend_from_slice(&16_u32.to_le_bytes());
         for _ in 0..4 {
@@ -427,7 +439,10 @@ mod tests {
         let peaks = compute_waveform_levels(&wav, 4);
         assert_eq!(peaks.len(), 4);
         assert_eq!(peaks[0], 0);
-        assert!(peaks[3] >= 6, "expected high peak in loud half, got {peaks:?}");
+        assert!(
+            peaks[3] >= 6,
+            "expected high peak in loud half, got {peaks:?}"
+        );
         let rendered = render_waveform_slice(&peaks, 0.0, 1.0, 4);
         assert_eq!(rendered.chars().count(), 4);
         assert!(rendered.starts_with('▁'));
