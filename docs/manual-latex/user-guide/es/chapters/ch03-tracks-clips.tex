@@ -504,6 +504,37 @@ Parámetro & Unidad & Rango & Valor por defecto \\
 \bottomrule
 \end{longtable}
 
+Semántica del delay ping-pong (más allá de los valores de la tabla): con la
+sincronización activada, el tiempo es \texttt{time\_s = 60/bpm}
+$\times 4 \times$ \texttt{num/den} ($\times 1.5$ con puntillo), donde
+\texttt{num/den} cuenta la redonda como 1; num y den primero se limitan a
+$1\ldots16$, luego se redondean, y el resultado se limita a
+$0.001\ldots2.0$ s. La conversión se hace en la proyección y no se recalcula
+en los límites de bloque. El valor por defecto $3/8$ con puntillo equivale a
+$2.25$ negras. Con \texttt{delay\_mix = 0} la etapa entera no se construye;
+la inserción con un clic en la interfaz pone \texttt{delay\_mix} a $0.3$, a
+diferencia del $0.0$ por defecto del contrato. Los cuatro parámetros de
+sincronización (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) hoy pueden elegirse
+como destinos de automatización pero no afectan a la reproducción (defecto
+conocido, con corrección de código encargada aparte; no confíes en ello hasta
+que llegue); la automatización de los demás parámetros \texttt{delay\_*}
+funciona con normalidad. Con ping-pong, la entrada se baja a mono en la línea
+izquierda, así que la primera repetición suena a la izquierda y las siguientes
+alternan izquierda/derecha por realimentación cruzada; sin ping-pong las dos
+líneas son independientes y conservan la imagen estéreo.
+\texttt{delay\_damp} a $0$ mantiene las repeticiones brillantes; a $1$ cada
+repetición pierde muchos agudos. La realimentación se limita a $0.95$ para
+evitar la autooscilación. El máximo efectivo de \texttt{delay\_time\_s} se
+reduce con la frecuencia de muestreo: la línea guarda como máximo $192000$
+muestras, unos $1.0$ s a $192$ kHz, y el exceso se limita. Cambiar el tiempo
+desliza la lectura hasta la nueva posición (barrido de tono tipo cinta);
+mientras la línea sigue a cero y la entrada calla, salta directo al objetivo
+sin deslizamiento. Hay seis alias de parámetro: \texttt{delay\_time},
+\texttt{delay\_fb}, \texttt{delay\_wet}, \texttt{delay\_damping},
+\texttt{delay\_pingpong} y \texttt{delay\_sync}.
+
+
 Un nombre de parámetro mal escrito falla de forma audible al escribir cuando está lo bastante cerca: con una distancia de edición de 2 o menos respecto a un nombre reconocido (por ejemplo \texttt{eq\_low\_gian} frente a \texttt{eq\_low\_gain}), la escritura se rechaza con la sugerencia más cercana. Un nombre desconocido más lejano (por ejemplo \texttt{reverb\_mix}) no surte efecto en silencio; termina en los \texttt{unrecognisedParams} que se leen de vuelta.
 
 \subsection{Gestión de SFZ y de la biblioteca de samples}

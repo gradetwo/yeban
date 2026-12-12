@@ -476,6 +476,38 @@ Paramètre & Unité & Plage & Par défaut \\
 \bottomrule
 \end{longtable}
 
+Sémantique du délai ping-pong (au-delà des valeurs du tableau) : avec la
+synchronisation activée, le temps vaut \texttt{time\_s = 60/bpm}
+$\times 4 \times$ \texttt{num/den} ($\times 1.5$ si pointé), où
+\texttt{num/den} compte la ronde pour 1 ; num et den sont d'abord limités à
+$1\ldots16$, puis arrondis, et le résultat est limité à $0.001\ldots2.0$ s.
+La conversion se fait à la projection et n'est pas recalculée aux frontières
+de bloc. Le défaut $3/8$ pointé vaut $2.25$ noires. Avec
+\texttt{delay\_mix = 0}, l'étage entier n'est pas construit ; l'insertion en
+un clic dans l'interface met \texttt{delay\_mix} à $0.3$, contrairement au
+défaut contractuel de $0.0$. Les quatre paramètres de synchronisation
+(\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) peuvent actuellement
+être choisis comme cibles d'automation mais restent sans effet à la lecture
+(défaut connu, correction de code commandée séparément ; ne comptez pas
+dessus avant son arrivée) ; l'automation des autres paramètres
+\texttt{delay\_*} fonctionne normalement. En ping-pong, l'entrée est réduite
+en mono dans la ligne gauche : la première répétition est à gauche, puis les
+suivantes alternent gauche/droite par rétroaction croisée ; sans ping-pong,
+les deux lignes sont indépendantes et gardent l'image stéréo.
+\texttt{delay\_damp} à $0$ garde des répétitions brillantes ; à $1$, chaque
+répétition perd beaucoup d'aigus. La rétroaction est plafonnée à $0.95$ pour
+éviter l'auto-oscillation. Le maximum effectif de \texttt{delay\_time\_s}
+diminue avec la fréquence d'échantillonnage : la ligne contient au plus
+$192000$ échantillons, environ $1.0$ s à $192$ kHz, et l'excès est limité.
+Changer le temps fait glisser la lecture vers la nouvelle position (glissement
+de hauteur façon bande) ; tant que la ligne est encore à zéro et l'entrée
+silencieuse, elle saute directement à la cible sans glissement. Il existe six
+alias de paramètres : \texttt{delay\_time}, \texttt{delay\_fb},
+\texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} et
+\texttt{delay\_sync}.
+
+
 Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand il est assez proche : à une distance d'édition de 2 ou moins d'un nom reconnu (par exemple \texttt{eq\_low\_gian} contre \texttt{eq\_low\_gain}), l'écriture est refusée avec la suggestion la plus proche. Un nom inconnu plus éloigné (par exemple \texttt{reverb\_mix}) ne prend pas effet silencieusement ; il atterrit dans les \texttt{unrecognisedParams} relus.
 
 \subsection{SFZ et gestion de la bibliothèque d'échantillons}

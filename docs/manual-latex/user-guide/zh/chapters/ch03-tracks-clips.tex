@@ -449,6 +449,26 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \bottomrule
 \end{longtable}
 
+乒乓延迟的语义（上表数值之外）：同步开启时延迟时间按
+\texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den}（附点再
+$\times 1.5$）换算，\texttt{num/den} 以全音符为 1，先钳到 $1\ldots16$ 再取整，
+结果钳到 $0.001\ldots2.0$ s；换算在投影期做，不在块边界重算。缺省
+$3/8$ 加附点等于 $2.25$ 个四分音符。\texttt{delay\_mix = 0} 时整级不建；
+界面一键插入会把 \texttt{delay\_mix} 置 $0.3$，与契约缺省 $0.0$ 不同。
+同步四参数（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）当前可被选为自动化
+目标但回放无效果（已知缺陷，代码修复单另派；落地前不要依赖它），其余
+\texttt{delay\_*} 参数自动化正常生效。乒乓开启时输入先下混单声道写入左线，
+首拍在左、此后经交叉反馈左右交替；关乒乓时两条线独立、保留声像。
+\texttt{delay\_damp} 为 $0$ 时重复明亮，为 $1$ 时每次重复大幅失去高频；
+反馈上限 $0.95$，防自激。\texttt{delay\_time\_s} 的实际上限随采样率收缩：
+延迟线最多 $192000$ 个样本，$192$ kHz 时约 $1.0$ s，超限钳制。改延迟时间时
+抽头滑行到新位置（磁带式变调感）；延迟线尚全零且输入全零时直接跳到目标、
+无滑行。参数别名共六条：\texttt{delay\_time}、\texttt{delay\_fb}、
+\texttt{delay\_wet}、\texttt{delay\_damping}、\texttt{delay\_pingpong}、
+\texttt{delay\_sync}。
+
+
 写错参数名时，写入会在够近时响亮失败：与某个已识别名字的编辑距离不超过 2（如 \texttt{eq\_low\_gian} 与 \texttt{eq\_low\_gain}），写入被拒绝并给出最近邻建议；离得更远的未知名字（如 \texttt{reverb\_mix}）不会静默生效，会进读回的 \texttt{unrecognisedParams}。
 
 \subsection{SFZ 与采样库管理}

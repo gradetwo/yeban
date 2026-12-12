@@ -148,10 +148,23 @@ insert or delete never makes a gesture land on the neighbouring unit. The EQ cel
 draggable \texttt{eq\_low\_gain} slider whose range comes from the effect contract;
 this program does not invent a second range.
 
+<<<<<<< ours
 % T-FIX-2016872 vocal-polish
 The noise gate in the list above is called Noise Gate (\texttt{NoiseGate}) throughout this volume: its parameters can be written from MCP or the project, while the rack's one-click buttons still cover only EQ, reverb and compressor. The File menu entry ``Vocal Polish (Noise Gate / Breath / EQ)'' runs only that gate with default parameters; the clip semantics and the actual behaviour are in chapter~\ref{ch:recording-audio}, and the seven parameter ranges plus the two \texttt{mode} values are in chapter~4 (Dynamics) of the Mixing Manual.
 
 The processing-stage order is fixed: EQ $\to$ reverb $\to$ convolution, the same insert chain used by export and offline rendering; the ↑/↓ buttons only change the device list order, not the processing-stage order --- moving the reverb above the EQ does not make the reverb process first. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.
+=======
+The processing-stage order is fixed: EQ $\to$ reverb $\to$ convolution $\to$ delay, the same insert chain used by export and offline rendering; the ↑/↓ buttons only change the device list order, not the processing-stage order --- moving the reverb above the EQ does not make the reverb process first. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.
+
+Delay has three interface insertion entries: the rack's install-delay button,
+the lower dock's insert-delay button (also reachable from an empty slot, acting
+on the currently focused track), and the arrangement track-header context
+menu's insert ping-pong delay item. The master-bus section has only two
+shortcut buttons (install EQ, install reverb); the track section has three
+(EQ, reverb, delay). Delay is fixed at the tail of the processing chain: the
+chain order above ends with delay, and reordering the device list does not
+change that.
+>>>>>>> theirs
 
 When the project has no master bus, this column does not pretend: the title and the
 ``Load EQ / Load Reverb'' buttons state the reason verbatim (``工程没有主总线，无法给主总线装设备'' — the

@@ -517,6 +517,37 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \bottomrule
 \end{longtable}
 
+Semantik des Ping-Pong-Delays (über die Tabellenwerte hinaus): Bei
+eingeschalteter Synchronisation ist die Delay-Zeit
+\texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den} (punktiert
+$\times 1.5$), wobei \texttt{num/den} eine ganze Note als 1 zählt; num und den
+werden zuerst auf $1\ldots16$ begrenzt, dann gerundet, und das Ergebnis wird
+auf $0.001\ldots2.0$ s begrenzt. Die Umrechnung geschieht bei der Projektion
+und wird an Blockgrenzen nicht neu berechnet. Der Standard $3/8$ punktiert
+entspricht $2.25$ Vierteln. Bei \texttt{delay\_mix = 0} wird die ganze Stufe
+nicht gebaut; das Einfügen per Klick in der Oberfläche setzt
+\texttt{delay\_mix} auf $0.3$, anders als der Vertragsstandard $0.0$. Die vier
+Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) lassen sich derzeit
+als Automationsziele wählen, wirken bei der Wiedergabe aber nicht (bekannter
+Fehler, Code-Fix gesondert beauftragt; bis dahin nicht darauf verlassen); die
+Automation der übrigen \texttt{delay\_*}-Parameter wirkt normal. Bei
+Ping-Pong wird der Eingang mono in die linke Linie gemischt, die erste
+Wiederholung liegt also links und spätere wechseln per Kreuzkopplung
+links/rechts; ohne Ping-Pong sind beide Linien unabhängig und behalten das
+Stereobild. \texttt{delay\_damp} bei $0$ hält Wiederholungen hell, bei $1$
+verliert jede Wiederholung stark Höhen. Die Rückkopplung ist auf $0.95$
+begrenzt, gegen Selbstschwingung. Das wirksame Maximum von
+\texttt{delay\_time\_s} sinkt mit der Samplerate: Die Linie fasst höchstens
+$192000$ Samples, bei $192$ kHz etwa $1.0$ s; Überschuss wird begrenzt. Eine
+Änderung der Delay-Zeit lässt den Lesekopf zur neuen Position gleiten
+(bandartige Tonhöhenbewegung); solange die Linie noch ganz null ist und der
+Eingang schweigt, springt er ohne Gleiten direkt ans Ziel. Es gibt sechs
+Parameter-Aliase: \texttt{delay\_time}, \texttt{delay\_fb},
+\texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} und
+\texttt{delay\_sync}.
+
+
 Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn er nahe genug liegt: Bei einem Editierabstand von höchstens 2 zu einem erkannten Namen (zum Beispiel \texttt{eq\_low\_gian} gegenüber \texttt{eq\_low\_gain}) wird der Schreibvorgang mit dem nächstliegenden Vorschlag abgelehnt. Ein weiter entfernter unbekannter Name (zum Beispiel \texttt{reverb\_mix}) wird nicht stillschweigend wirksam, sondern landet in den zurückgelesenen \texttt{unrecognisedParams}.
 
 \subsection{SFZ und Sample-Bibliothek verwalten}

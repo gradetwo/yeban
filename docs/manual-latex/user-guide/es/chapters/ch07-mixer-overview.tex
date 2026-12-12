@@ -161,10 +161,23 @@ identidad, no por índice de fila, así que un gesto nunca cae en la unidad veci
 de EQ es un deslizador \texttt{eq\_low\_gain} arrastrable cuyo rango viene del contrato
 del efecto; el programa no inventa un segundo rango.
 
+<<<<<<< ours
 % T-FIX-2016872 vocal-polish
 La puerta de ruido de la lista anterior se llama en todo este volumen Noise Gate (\texttt{NoiseGate}): sus parámetros se pueden escribir desde MCP o el proyecto, mientras que los botones de un clic del rack siguen cubriendo solo EQ, reverb y compresor. La entrada «Pulir voz (Puerta de ruido / Respiración / EQ)» del menú Archivo ejecuta solo esa puerta con parámetros por defecto; la semántica del clip y el comportamiento real están en el capítulo~\ref{ch:recording-audio}, y los siete rangos de parámetros y los dos valores de \texttt{mode}, en el capítulo~4 (Dinámica) del Manual de mezcla.
 
 El orden de las etapas de procesado es fijo: EQ $\to$ reverb $\to$ convolución, la misma cadena de inserción que usan la exportación y el renderizado offline; los botones ↑/↓ solo cambian el orden de la lista de dispositivos, no el orden de las etapas de procesado --- subir la reverb por encima del EQ no hace que la reverb se procese primero. El bus maestro conserva las diferencias izquierda/derecha: aunque lleve una unidad armada, no se baja a mono, así que el material muy paneado no cambia. Si no hace falta procesar el bus, bypassa o elimina las unidades en lugar de dejarlas a cero.
+=======
+El orden de las etapas de procesado es fijo: EQ $\to$ reverb $\to$ convolución $\to$ delay, la misma cadena de inserción que usan la exportación y el renderizado offline; los botones ↑/↓ solo cambian el orden de la lista de dispositivos, no el orden de las etapas de procesado --- subir la reverb por encima del EQ no hace que la reverb se procese primero. El bus maestro conserva las diferencias izquierda/derecha: aunque lleve una unidad armada, no se baja a mono, así que el material muy paneado no cambia. Si no hace falta procesar el bus, bypassa o elimina las unidades en lugar de dejarlas a cero.
+
+El delay tiene tres entradas de inserción en la interfaz: el botón de instalar
+delay del rack, el botón de insertar delay del dock inferior (también
+alcanzable desde una ranura vacía, actúa sobre la pista enfocada) y la opción
+de insertar delay ping-pong del menú contextual de la cabecera de pista en el
+arreglo. La sección del bus maestro solo tiene dos botones rápidos (instalar
+EQ, instalar reverb); la sección de pista tiene tres (EQ, reverb, delay). El
+delay está fijo al final de la cadena de procesado: el orden anterior termina
+en delay y reordenar la lista de dispositivos no lo cambia.
+>>>>>>> theirs
 
 Cuando el proyecto no tiene bus maestro, esta columna no disimula: el título y los
 botones «Cargar EQ / Cargar reverb» dicen el motivo verbatim («工程没有主总线，无法给主总线

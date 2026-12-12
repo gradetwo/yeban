@@ -471,6 +471,31 @@ Session はミキサーのスナップショットを保存も呼び出しもし
 \bottomrule
 \end{longtable}
 
+ピンポン・ディレイの意味（表の数値の先）：同期オンでは遅延時間は
+\texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den}（付点で
+$\times 1.5$）で、\texttt{num/den} は全音符を 1 と数えます。num と den は
+まず $1\ldots16$ にクランプしてから丸め、結果は $0.001\ldots2.0$ s に
+クランプされます。換算は投影時に行い、ブロック境界では再計算しません。
+既定の付点 $3/8$ は四分音符 $2.25$ 個分です。\texttt{delay\_mix = 0} では
+段そのものが作られません。画面のワンクリック挿入は \texttt{delay\_mix} を
+$0.3$ にし、契約の既定 $0.0$ と異なります。同期の 4 パラメータ
+（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）は現在オートメーション
+先に選べますが再生には効きません（既知の不具合で、コード修正は別途発注済み。
+入るまでは頼らないでください）。他の \texttt{delay\_*} のオートメーションは
+通常どおり効きます。ピンポン・オンでは入力はモノに落として左ラインへ入り、
+最初の繰り返しは左、以後は交叉フィードバックで左右交互になります。オフでは
+2 本のラインは独立でステレオ像を保ちます。\texttt{delay\_damp} が $0$ なら
+繰り返しは明るく、$1$ なら繰り返しのたびに高域を大きく失います。フィード
+バック上限は $0.95$ で、発振を防ぎます。\texttt{delay\_time\_s} の実効上限は
+サンプルレートとともに縮みます。ラインは最大 $192000$ サンプルで、$192$ kHz
+では約 $1.0$ s、超過分はクランプされます。遅延時間を変えると読み取り位置が
+新しい位置へ滑ります（テープ式の音程変化）。ラインがまだ全ゼロで入力も無音の
+間は滑らずに直接目標へ跳びます。パラメータ別名は 6 つあります。
+\texttt{delay\_time}、\texttt{delay\_fb}、\texttt{delay\_wet}、
+\texttt{delay\_damping}、\texttt{delay\_pingpong}、\texttt{delay\_sync} です。
+
+
 パラメータ名の綴り間違いは、十分に近い場合、書き込み時に明示的に失敗します。認識済みの名前との編集距離が 2 以内（たとえば \texttt{eq\_low\_gian} と \texttt{eq\_low\_gain}）の場合、書き込みは最も近い候補とともに拒否されます。もっと離れた未知の名前（たとえば \texttt{reverb\_mix}）は黙って有効になることはなく、読み戻される \texttt{unrecognisedParams} に入ります。
 
 \subsection{SFZ とサンプルライブラリの管理}

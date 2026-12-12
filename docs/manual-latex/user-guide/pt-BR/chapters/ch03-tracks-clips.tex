@@ -499,6 +499,36 @@ Parâmetro & Unidade & Faixa & Padrão \\
 \bottomrule
 \end{longtable}
 
+Semântica do delay ping-pong (além dos valores da tabela): com a sincronização
+ligada, o tempo é \texttt{time\_s = 60/bpm} $\times 4 \times$
+\texttt{num/den} ($\times 1.5$ com ponto), onde \texttt{num/den} conta a
+semibreve como 1; num e den primeiro são limitados a $1\ldots16$, depois
+arredondados, e o resultado é limitado a $0.001\ldots2.0$ s. A conversão é
+feita na projeção e não é recalculada nas fronteiras de bloco. O padrão $3/8$
+com ponto equivale a $2.25$ semínimas. Com \texttt{delay\_mix = 0} o estágio
+inteiro não é construído; a inserção com um clique na interface coloca
+\texttt{delay\_mix} em $0.3$, diferente do padrão de contrato $0.0$. Os
+quatro parâmetros de sincronização (\texttt{delay\_sync\_enabled}/
+\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/
+\texttt{delay\_sync\_dotted}) hoje podem ser escolhidos como alvos de
+automação, mas não afetam a reprodução (defeito conhecido, com correção de
+código encomendada à parte; não dependa disso até ela chegar); a automação dos
+demais parâmetros \texttt{delay\_*} funciona normalmente. Com ping-pong, a
+entrada é reduzida a mono na linha esquerda, então a primeira repetição fica
+à esquerda e as seguintes alternam esquerda/direita por realimentação
+cruzada; sem ping-pong as duas linhas são independentes e mantêm a imagem
+estéreo. \texttt{delay\_damp} em $0$ mantém as repetições brilhantes; em $1$
+cada repetição perde muitos agudos. A realimentação é limitada a $0.95$ para
+evitar auto-oscilação. O máximo efetivo de \texttt{delay\_time\_s} encolhe
+com a taxa de amostragem: a linha guarda no máximo $192000$ amostras, cerca
+de $1.0$ s a $192$ kHz, e o excesso é limitado. Mudar o tempo desliza a
+leitura até a nova posição (deslizamento de altura tipo fita); enquanto a linha
+ainda está toda em zero e a entrada está muda, ela salta direto ao alvo sem
+deslizar. Há seis aliases de parâmetro: \texttt{delay\_time},
+\texttt{delay\_fb}, \texttt{delay\_wet}, \texttt{delay\_damping},
+\texttt{delay\_pingpong} e \texttt{delay\_sync}.
+
+
 Um nome de parâmetro digitado errado falha ruidosamente na escrita quando está perto o bastante: com uma distância de edição de 2 ou menos em relação a um nome reconhecido (por exemplo \texttt{eq\_low\_gian} contra \texttt{eq\_low\_gain}), a escrita é recusada com a sugestão mais próxima. Um nome desconhecido mais distante (por exemplo \texttt{reverb\_mix}) não passa a valer em silêncio; ele vai parar nos \texttt{unrecognisedParams} lidos de volta.
 
 \subsection{Gestão de SFZ e da biblioteca de samples}

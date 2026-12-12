@@ -504,6 +504,35 @@ Parameter & Unit & Range & Default \\
 \bottomrule
 \end{longtable}
 
+Ping-pong delay semantics (beyond the table values): with sync on, the delay
+time is \texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den} (times
+$1.5$ when dotted), where \texttt{num/den} counts a whole note as 1; num and
+den are first clamped to $1\ldots16$, then rounded, and the result is clamped
+to $0.001\ldots2.0$ s. The conversion happens at projection time and is not
+recomputed at block boundaries. The default $3/8$ dotted equals $2.25$ quarter
+notes. With \texttt{delay\_mix = 0} the whole stage is not built; one-click
+insertion in the interface sets \texttt{delay\_mix} to $0.3$, unlike the
+contract default of $0.0$. The four sync parameters
+(\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) can currently be
+chosen as automation targets but have no effect on playback (a known defect
+with a separate code fix dispatched; do not rely on it until that lands);
+automation of the other \texttt{delay\_*} parameters works normally. With
+ping-pong on, the input is downmixed to mono into the left line, so the first
+repeat is on the left and later repeats alternate left/right through cross
+feedback; with ping-pong off the two lines are independent and keep the stereo
+image. \texttt{delay\_damp} at $0$ keeps repeats bright; at $1$ each repeat
+loses much of its high frequencies. Feedback is capped at $0.95$ to prevent
+self-oscillation. The effective maximum of \texttt{delay\_time\_s} shrinks
+with sample rate: the line holds at most $192000$ samples, about $1.0$ s at
+$192$ kHz, and excess is clamped. Changing the delay time glides the read tap
+to the new position (a tape-like pitch sweep); while the line is still all
+zero and the input is silent it jumps straight to the target with no glide.
+There are six parameter aliases: \texttt{delay\_time}, \texttt{delay\_fb},
+\texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} and
+\texttt{delay\_sync}.
+
+
 A misspelled parameter name fails loudly at write time when it is close enough: within an edit distance of 2 of a recognised name (for example \texttt{eq\_low\_gian} against \texttt{eq\_low\_gain}), the write is refused with the nearest suggestion. A more distant unknown name (for example \texttt{reverb\_mix}) does not silently take effect; it lands in the read-back \texttt{unrecognisedParams}.
 
 \subsection{SFZ and sample-library management}
