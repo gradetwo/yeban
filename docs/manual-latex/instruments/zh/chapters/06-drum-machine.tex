@@ -31,6 +31,47 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
+对话框风格列表显示的是中文预置名（\texttt{name\_zh}），本手册上表用英文 id/小写短名（如 \texttt{boombap}、\texttt{drill}）；两者一一对应、是同一风格，下表给出 26 项对照。每种预置自带 BPM 标注（默认值与范围，照录预置数据）；对话框详情列显示该预置 BPM 与族（原声采样/电子合成），只是只读标注——预置 BPM 不改工程速度，生成一律保留工程 BPM（见本章落点条）。
+
+\begin{longtable}{@{}p{0.24\linewidth}p{0.42\linewidth}p{0.24\linewidth}@{}}
+\caption{26 种出厂风格：英文 id、对话框显示名与预置 BPM}\\
+\hline
+英文 id & 对话框显示名（name\_zh） & 预置 BPM（默认，范围） \\
+\hline
+\endfirsthead
+\hline
+英文 id & 对话框显示名（name\_zh） & 预置 BPM（默认，范围） \\
+\hline
+\endhead
+\texttt{afro-house} & 非洲浩室 Afro House & 122 (118--126) \\
+\texttt{amapiano} & 阿马钢琴 Amapiano & 113 (108--118) \\
+\texttt{anison} & 原声 日系流行 Anison 乐队驱动 & 174 (150--190) \\
+\texttt{bedroom-pop} & 卧室流行 Bedroom Pop & 76 (70--85) \\
+\texttt{boombap} & 原声嘻哈 Acoustic Boom Bap & 90 (85--95) \\
+\texttt{city-pop} & 城市流行 City Pop & 112 (90--130) \\
+\texttt{drill} & 钻头 Drill & 142 (140--145) \\
+\texttt{edm} & 大房间 EDM & 128 (126--130) \\
+\texttt{funk} & 原声放克 Acoustic Funk & 105 (90--130) \\
+\texttt{guofeng-pop} & 国风流行 Guofeng Pop & 108 (100--120) \\
+\texttt{hiphop} & 嘻哈 Hip-Hop & 92 (85--100) \\
+\texttt{house} & 浩室 House & 124 (120--128) \\
+\texttt{jazz} & 原声爵士 Acoustic Jazz & 150 (120--260) \\
+\texttt{kpop} & 韩式偶像舞曲 K-Pop & 128 (122--130) \\
+\texttt{lofi} & 低保真 Lo-Fi & 80 (70--85) \\
+\texttt{melodic-techno} & 旋律科技舞曲 & 122 (118--128) \\
+\texttt{phonk} & 冯克 Phonk & 135 (130--145) \\
+\texttt{pluggnb} & 旋律 R\&B Pluggnb & 136 (120--150) \\
+\texttt{pop} & 原声流行 Acoustic Pop & 120 (115--130) \\
+\texttt{rage} & 狂躁陷阱 Rage Trap & 145 (138--150) \\
+\texttt{rnb} & 原声节奏布鲁斯 Acoustic R\&B & 88 (64--104) \\
+\texttt{rock} & 原声摇滚 Acoustic Rock & 125 (115--140) \\
+\texttt{speed-garage} & 速度车库 & 132 (120--132) \\
+\texttt{tech-house} & 科技浩室 Tech House & 126 (122--130) \\
+\texttt{techno} & 铁克诺 Techno & 128 (125--135) \\
+\texttt{trap} & 陷阱 Trap & 140 (130--150) \\
+\hline
+\end{longtable}
+
 引擎一条轨只能挂一件音源，所以原声与电子不能在同一轨里并行。要同时用采样鼓组和合成鼓机，只能分两条轨。电子族的键位是 GM 打击乐键：核心 36 底鼓\index{底鼓 (kick)}、38 军鼓\index{军鼓 (snare)}、39 拍手、42 闭镲、46 开镲；可选 37 边击、43/45/48 低/中/高桶鼓、49 碎镲、51 叮叮镲、56 牛铃、82 沙锤、35 独立 808 低音。
 
 原声族的具体键位以绑定的 SFZ 程序为准，不能拿电子族的 46 开镲规则硬套：部分原声程序把开镲并在 42，用 CC4 踏板控制开合；夜半的默认基础组装的是哪套键位图，要看实际 SFZ 文件，而不是看本章的电子族表。
@@ -52,7 +93,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 拍手 Clap & 带通白噪声 × 多次短促 onset，最后一个 onset 走长尾 & 上下沿、burst 数、burst 间隔/衰减、尾巴衰减 \\
 \hline
 \end{tabular}
-\caption{五个核心音色的合成结构}
+\caption{五个核心音色的合成结构（闭镲与开镲共用一行与同一配方）}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -150,6 +191,7 @@ GUI 与 TUI 的鼓机生成一律新建一条鼓轨（保留工程 BPM，生成�
 \end{table}
 
 风格默认不是盲目取第一项。首次打开时对话框选第一个可用风格；再次打开保留上次有效选择，若该风格已不可用则回退到第一个可用。所需 SFZ 资产缺失的风格永不被选中。
+注意小节长度的口径：鼓生成的小节长度按固定 4/4 计算（每小节 3840 tick、每步 240 tick），与工程拍号无关。 在 3/4 或 6/8 工程里生成「4 小节」，实占 $4\times3840 = 15360$ tick，按工程小节线算是 $5\frac{1}{3}$ 小节，会与小节线错位。 这是既定行为，不是 bug。
 
 选风格时，摇摆框会被播种成该风格的定值；复杂度、强度、小节数留空时分别按 50、80、4 播种；种子留空时用工程种子。解析失败时对话框不关，错误行写出原因，不会提交半成品。同一风格同一组参数两次生成，片段内容逐字节一致。
 

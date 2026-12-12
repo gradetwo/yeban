@@ -38,6 +38,47 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
+La lista de estilos del diálogo muestra el nombre chino del preset (\texttt{name\_zh}), mientras que la tabla anterior usa ids en inglés / nombres cortos en minúsculas (como \texttt{boombap} y \texttt{drill}); ambos se corresponden uno a uno y denotan el mismo estilo, y la tabla siguiente enumera los 26 pares. Cada preset lleva además una anotación de BPM (valor por defecto y rango, copiados de los datos del preset); la línea de detalle del diálogo muestra ese BPM del preset y la familia (muestras acústicas / síntesis electrónica) como anotación de solo lectura: el BPM del preset no cambia el tempo del proyecto, y la generación siempre conserva el BPM del proyecto (véase la regla de destino en este capítulo).
+
+\begin{longtable}{@{}p{0.24\linewidth}p{0.42\linewidth}p{0.24\linewidth}@{}}
+\caption{Los 26 estilos de fábrica: id en inglés, nombre mostrado en el diálogo y BPM del preset}\\
+\hline
+Id en inglés & Nombre mostrado en el diálogo (name\_zh) & BPM del preset (defecto, rango) \\
+\hline
+\endfirsthead
+\hline
+Id en inglés & Nombre mostrado en el diálogo (name\_zh) & BPM del preset (defecto, rango) \\
+\hline
+\endhead
+\texttt{afro-house} & 非洲浩室 Afro House & 122 (118--126) \\
+\texttt{amapiano} & 阿马钢琴 Amapiano & 113 (108--118) \\
+\texttt{anison} & 原声 日系流行 Anison 乐队驱动 & 174 (150--190) \\
+\texttt{bedroom-pop} & 卧室流行 Bedroom Pop & 76 (70--85) \\
+\texttt{boombap} & 原声嘻哈 Acoustic Boom Bap & 90 (85--95) \\
+\texttt{city-pop} & 城市流行 City Pop & 112 (90--130) \\
+\texttt{drill} & 钻头 Drill & 142 (140--145) \\
+\texttt{edm} & 大房间 EDM & 128 (126--130) \\
+\texttt{funk} & 原声放克 Acoustic Funk & 105 (90--130) \\
+\texttt{guofeng-pop} & 国风流行 Guofeng Pop & 108 (100--120) \\
+\texttt{hiphop} & 嘻哈 Hip-Hop & 92 (85--100) \\
+\texttt{house} & 浩室 House & 124 (120--128) \\
+\texttt{jazz} & 原声爵士 Acoustic Jazz & 150 (120--260) \\
+\texttt{kpop} & 韩式偶像舞曲 K-Pop & 128 (122--130) \\
+\texttt{lofi} & 低保真 Lo-Fi & 80 (70--85) \\
+\texttt{melodic-techno} & 旋律科技舞曲 & 122 (118--128) \\
+\texttt{phonk} & 冯克 Phonk & 135 (130--145) \\
+\texttt{pluggnb} & 旋律 R\&B Pluggnb & 136 (120--150) \\
+\texttt{pop} & 原声流行 Acoustic Pop & 120 (115--130) \\
+\texttt{rage} & 狂躁陷阱 Rage Trap & 145 (138--150) \\
+\texttt{rnb} & 原声节奏布鲁斯 Acoustic R\&B & 88 (64--104) \\
+\texttt{rock} & 原声摇滚 Acoustic Rock & 125 (115--140) \\
+\texttt{speed-garage} & 速度车库 & 132 (120--132) \\
+\texttt{tech-house} & 科技浩室 Tech House & 126 (122--130) \\
+\texttt{techno} & 铁克诺 Techno & 128 (125--135) \\
+\texttt{trap} & 陷阱 Trap & 140 (130--150) \\
+\hline
+\end{longtable}
+
 Una pista solo puede alojar una fuente, así que lo acústico y lo electrónico no
 pueden sonar en paralelo en la misma pista. Para usar tanto un kit muestreado como
 la caja de ritmos de sinte, usa dos pistas. El mapa de teclas electrónico es
@@ -72,7 +113,7 @@ Hi-hat & Seis ondas cuadradas inarmónicas sumadas → aproximación de paso ban
 Clap & Ruido blanco con paso banda × varios ataques cortos; el último ataque lleva una larga cola & Bordes, recuento de ráfagas, espaciado/caída de ráfagas, caída de cola \\
 \hline
 \end{tabular}
-\caption{Estructuras de síntesis de las cinco voces principales}
+\caption{Estructuras de síntesis de las cinco voces principales (el charles cerrado y el abierto comparten una fila y una receta)}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -226,6 +267,7 @@ Fill del último compás & Sustituir el último compás por el fill & activado/d
 \end{table}
 
 El valor por defecto de estilo no es ciegamente el primer elemento. En la primera apertura, el diálogo selecciona el primer estilo disponible; en una apertura posterior conserva la última selección válida y, si ese estilo ha dejado de estar disponible, retrocede al primero disponible. Un estilo cuyos assets SFZ necesarios faltan nunca se selecciona.
+Tenga en cuenta la convención de longitud de compás: la generación de batería calcula la longitud del compás en 4/4 fijo (3840 ticks por compás, 240 ticks por paso), independientemente del compás del proyecto. Generar «4 compases» en un proyecto en 3/4 o 6/8 ocupa por tanto $4\times3840 = 15360$ ticks, es decir, $5\frac{1}{3}$ compases según las líneas de compás del proyecto, y no coincidirá con ellas. Es un comportamiento establecido, no un error.
 
 Elegir un estilo siembra el campo de swing con el valor fijo de ese estilo; los
 campos de complejidad, intensidad y compases en blanco se siembran como 50, 80 y 4;

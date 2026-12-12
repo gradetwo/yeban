@@ -31,6 +31,47 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
+The dialog's style list shows the Chinese preset name (\texttt{name\_zh}), while the table above uses English ids / lowercase short names (such as \texttt{boombap} and \texttt{drill}); the two correspond one-to-one and denote the same style, and the table below lists all 26 pairs. Each preset also carries a BPM annotation (default and range, copied from the preset data); the dialog's detail line shows that preset BPM and family (acoustic samples / electronic synthesis) as a read-only annotation --- the preset BPM does not change the project tempo, and generation always preserves the project BPM (see the landing rule in this chapter).
+
+\begin{longtable}{@{}p{0.24\linewidth}p{0.42\linewidth}p{0.24\linewidth}@{}}
+\caption{The 26 factory styles: English id, dialog display name, and preset BPM}\\
+\hline
+English id & Dialog display name (name\_zh) & Preset BPM (default, range) \\
+\hline
+\endfirsthead
+\hline
+English id & Dialog display name (name\_zh) & Preset BPM (default, range) \\
+\hline
+\endhead
+\texttt{afro-house} & 非洲浩室 Afro House & 122 (118--126) \\
+\texttt{amapiano} & 阿马钢琴 Amapiano & 113 (108--118) \\
+\texttt{anison} & 原声 日系流行 Anison 乐队驱动 & 174 (150--190) \\
+\texttt{bedroom-pop} & 卧室流行 Bedroom Pop & 76 (70--85) \\
+\texttt{boombap} & 原声嘻哈 Acoustic Boom Bap & 90 (85--95) \\
+\texttt{city-pop} & 城市流行 City Pop & 112 (90--130) \\
+\texttt{drill} & 钻头 Drill & 142 (140--145) \\
+\texttt{edm} & 大房间 EDM & 128 (126--130) \\
+\texttt{funk} & 原声放克 Acoustic Funk & 105 (90--130) \\
+\texttt{guofeng-pop} & 国风流行 Guofeng Pop & 108 (100--120) \\
+\texttt{hiphop} & 嘻哈 Hip-Hop & 92 (85--100) \\
+\texttt{house} & 浩室 House & 124 (120--128) \\
+\texttt{jazz} & 原声爵士 Acoustic Jazz & 150 (120--260) \\
+\texttt{kpop} & 韩式偶像舞曲 K-Pop & 128 (122--130) \\
+\texttt{lofi} & 低保真 Lo-Fi & 80 (70--85) \\
+\texttt{melodic-techno} & 旋律科技舞曲 & 122 (118--128) \\
+\texttt{phonk} & 冯克 Phonk & 135 (130--145) \\
+\texttt{pluggnb} & 旋律 R\&B Pluggnb & 136 (120--150) \\
+\texttt{pop} & 原声流行 Acoustic Pop & 120 (115--130) \\
+\texttt{rage} & 狂躁陷阱 Rage Trap & 145 (138--150) \\
+\texttt{rnb} & 原声节奏布鲁斯 Acoustic R\&B & 88 (64--104) \\
+\texttt{rock} & 原声摇滚 Acoustic Rock & 125 (115--140) \\
+\texttt{speed-garage} & 速度车库 & 132 (120--132) \\
+\texttt{tech-house} & 科技浩室 Tech House & 126 (122--130) \\
+\texttt{techno} & 铁克诺 Techno & 128 (125--135) \\
+\texttt{trap} & 陷阱 Trap & 140 (130--150) \\
+\hline
+\end{longtable}
+
 The engine selects exactly one source per track, in the priority order drum machine, then SFZ, then polyphonic synth. The model is not limited to one source: several may coexist on the same track, but only the selected one sounds and the UI reports which sources are ignored. Consequently acoustic and electronic cannot sound in parallel on one track; to use both a sampled kit and the synth drum machine, use two tracks. The electronic key map is GM percussion: core 36 kick\index{kick drum}, 38 snare\index{snare drum}, 39 clap, 42 closed hat, 46 open hat; optional 37 rim, 43/45/48 low/mid/high tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 independent 808 bass.
 
 The acoustic key map follows the bound SFZ program; do not apply the electronic 46 open-hat rule blindly. Some acoustic programs fold the open hat into 42 and control it with CC4 pedal; which map Yeban's default basic kit uses depends on the actual SFZ file, not on this chapter's electronic table.
@@ -134,7 +175,7 @@ The entry is "Edit → Drum Machine (Drums)...". The dialog's left column lists 
 \hline
 Control & Meaning & Range & Default \\
 \hline
-Style & Factory preset, choose one & 26 items & first available; last valid on reopen \\
+Style & Factory preset, choose one & 26 items & first item (falls back to the first available style if its sound source is missing); last valid on reopen \\
 Complexity & Density/layers & 0–100 & 50 \\
 Intensity & Velocity scaling & 0–100 & 80 \\
 Swing & Odd-sixteenth delay (per-mille) & UI 500–700 & preset value \\
@@ -146,6 +187,8 @@ Last-bar fill & Replace last bar with fill & on/off & on \\
 \caption{Controls in the drum generation dialog}
 \label{tab:drum-dialog}
 \end{table}
+
+Note the bar-length convention: drum generation computes bar length in fixed 4/4 (3840 ticks per bar, 240 ticks per step), independent of the project time signature. Generating ``4 bars'' in a 3/4 or 6/8 project therefore occupies $4\times3840 = 15360$ ticks, which is $5\frac{1}{3}$ bars on the project's bar lines and will not align with them. This is established behavior, not a bug.
 
 The Style default is not blindly the first item. On the first open, the dialog selects the first available style; on a later open it keeps the last valid selection, and if that style has become unavailable it falls back to the first available one. A style whose required SFZ assets are missing is never selected.
 

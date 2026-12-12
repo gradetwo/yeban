@@ -32,6 +32,40 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \end{table}
 
 Une piste peut héberger une seule source, de sorte que l'acoustique et l'électronique ne peuvent pas fonctionner en parallèle sur la même piste. Pour utiliser un kit échantillonné et la boîte à rythmes de synth, utilisez deux pistes. La carte électronique de la clé est GM percussions: grosse caisse 36, caisse claire 38, clap 39, charleston fermé 42, charleston ouvert 46 ; optionnel : rim 37, toms grave/médium/aigu 43/45/48, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 basse indépendante 808.
+La liste des styles de la boîte de dialogue affiche le nom chinois du préréglage (\texttt{name\_zh}), tandis que le tableau ci-dessus utilise des identifiants anglais / noms courts en minuscules (comme \texttt{boombap} et \texttt{drill}) ; les deux se correspondent un à un et désignent le même style, et le tableau ci-dessous énumère les 26 paires. Chaque préréglage porte aussi une annotation BPM (valeur par défaut et plage, copiées des données du préréglage) ; la ligne de détail de la boîte de dialogue affiche ce BPM du préréglage et la famille (échantillons acoustiques / synthèse électronique) comme annotation en lecture seule --- le BPM du préréglage ne change pas le tempo du projet, et la génération conserve toujours le BPM du projet (voir la règle d'atterrissage dans ce chapitre).
+\begin{longtable}{@{}p{0.24\linewidth}p{0.42\linewidth}p{0.24\linewidth}@{}}
+\caption{Les 26 styles d'usine : identifiant anglais, nom affiché dans la boîte de dialogue et BPM du préréglage}\\
+Identifiant anglais & Nom affiché (name\_zh) & BPM du préréglage (défaut, plage) \\
+\endfirsthead
+Identifiant anglais & Nom affiché (name\_zh) & BPM du préréglage (défaut, plage) \\
+\endhead
+\texttt{afro-house} & 非洲浩室 Afro House & 122 (118--126) \\
+\texttt{amapiano} & 阿马钢琴 Amapiano & 113 (108--118) \\
+\texttt{anison} & 原声 日系流行 Anison 乐队驱动 & 174 (150--190) \\
+\texttt{bedroom-pop} & 卧室流行 Bedroom Pop & 76 (70--85) \\
+\texttt{boombap} & 原声嘻哈 Acoustic Boom Bap & 90 (85--95) \\
+\texttt{city-pop} & 城市流行 City Pop & 112 (90--130) \\
+\texttt{drill} & 钻头 Drill & 142 (140--145) \\
+\texttt{edm} & 大房间 EDM & 128 (126--130) \\
+\texttt{funk} & 原声放克 Acoustic Funk & 105 (90--130) \\
+\texttt{guofeng-pop} & 国风流行 Guofeng Pop & 108 (100--120) \\
+\texttt{hiphop} & 嘻哈 Hip-Hop & 92 (85--100) \\
+\texttt{house} & 浩室 House & 124 (120--128) \\
+\texttt{jazz} & 原声爵士 Acoustic Jazz & 150 (120--260) \\
+\texttt{kpop} & 韩式偶像舞曲 K-Pop & 128 (122--130) \\
+\texttt{lofi} & 低保真 Lo-Fi & 80 (70--85) \\
+\texttt{melodic-techno} & 旋律科技舞曲 & 122 (118--128) \\
+\texttt{phonk} & 冯克 Phonk & 135 (130--145) \\
+\texttt{pluggnb} & 旋律 R\&B Pluggnb & 136 (120--150) \\
+\texttt{pop} & 原声流行 Acoustic Pop & 120 (115--130) \\
+\texttt{rage} & 狂躁陷阱 Rage Trap & 145 (138--150) \\
+\texttt{rnb} & 原声节奏布鲁斯 Acoustic R\&B & 88 (64--104) \\
+\texttt{rock} & 原声摇滚 Acoustic Rock & 125 (115--140) \\
+\texttt{speed-garage} & 速度车库 & 132 (120--132) \\
+\texttt{tech-house} & 科技浩室 Tech House & 126 (122--130) \\
+\texttt{techno} & 铁克诺 Techno & 128 (125--135) \\
+\texttt{trap} & 陷阱 Trap & 140 (130--150) \\
+\end{longtable}
 
 La carte acoustique suit le programme SFZ lié; n'applique pas la règle électronique 46 open-hat aveuglément. Certains programmes acoustiques plient le chapeau ouvert en 42 et le contrôlent avec la pédale CC4 ; la carte du kit de base par défaut d'Yeban dépend du fichier SFZ réel, et non de la table électronique de ce chapitre.
 
@@ -64,7 +98,7 @@ La boîte à rythmes a 16 emplacements. Un 17e déclencheur simultané vole un e
 
 \section{Programmation pas à pas}
 
-Une barre de style usine est 16 étapes de 16 notes (PPQ 960, 4 beats/bar $\Rightarrow$ 240 tiques par étape). Chaque étape stocke trois choses : vitesse, cliquet et niveau.
+Une mesure de style d'usine compte 16 étapes de seizièmes de note (PPQ 960, 4 temps par mesure $\Rightarrow$ 240 ticks par étape). Chaque étape stocke trois choses : vitesse, cliquet et niveau.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=6.4mm, y=7mm]
@@ -187,6 +221,7 @@ Fill de dernière mesure & Remplacer la dernière mesure par le fill & on/off & 
 \end{table}
 
 Le style par défaut n'est pas aveuglément le premier élément. À la première ouverture, la boîte de dialogue sélectionne le premier style disponible ; à une ouverture ultérieure, elle conserve la dernière sélection valide et, si ce style est devenu indisponible, revient au premier disponible. Un style dont les assets SFZ requis manquent n'est jamais sélectionné.
+Notez la convention de longueur de mesure : la génération de batterie calcule la longueur de mesure en 4/4 fixe (3840 ticks par mesure, 240 ticks par pas), indépendamment de la signature rythmique du projet. Générer « 4 mesures » dans un projet en 3/4 ou 6/8 occupe donc $4\times3840 = 15360$ ticks, soit $5\frac{1}{3}$ mesures sur les barres de mesure du projet, sans s'aligner sur elles. C'est un comportement établi, pas un bug.
 
 Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la complexité blanche, l'intensité et les barres graines 50, 80 et 4; une graine blanche utilise la graine projet. L'échec d'analyse laisse le dialogue ouvert, écrit la raison dans la ligne d'erreur, et ne soumet rien. Générer deux fois avec le même style et les mêmes paramètres produit un contenu de clip identique octet.
 
