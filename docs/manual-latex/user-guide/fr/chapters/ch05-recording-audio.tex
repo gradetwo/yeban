@@ -121,6 +121,8 @@ Le décompte a trois positions, en boucle 0 → 1 → 2 → 0, où 0 signifie ar
 
 Il n'existe pas d'option de pré-roulis d'enregistrement distincte : l'amorce avant une prise se limite au décompte et à la plage de punch, il n'y a pas de troisième interrupteur à chercher. Pendant le décompte, la barre de transport affiche « décompte restant N s », qui décroît.
 
+Le clic lui-même est fixe : un sinus de 1000 Hz, long de 4 ms, sans option de timbre ni de bibliothèque de sons. L'accent est fixe aussi : seul le premier temps de chaque mesure est fort, avec environ le double d'amplitude des temps faibles ; il n'y a pas d'option de motif d'accents (pas de 3+3+2, pas d'accents secondaires en 6/8, pas de clics de subdivision). En 4/4, le décompte produit 4 clics pour une mesure et 8 pour deux mesures (un clic par temps, 4--8 clics). Que le premier clic soit fort ou faible dépend de la position absolue en ticks : si l'enregistrement ne commence pas sur une barre de mesure, le premier clic est faible. Pendant le décompte, la barre de transport affiche un compte à rebours des secondes restantes.
+
 \subsection{Lire la bande de sections}
 
 Au-dessus de l'arrangement, juste au-dessus de la règle, court la bande de sections

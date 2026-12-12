@@ -126,6 +126,8 @@ A contagem de entrada tem três posições e cicla 0 → 1 → 2 → 0, em que 0
 
 Não existe opção separada de pré-rolagem de gravação: a introdução antes de uma tomada é apenas a contagem de entrada e a faixa de punch, não há um terceiro interruptor a procurar. Durante a contagem, a barra de transporte mostra «contagem restante N s», que diminui.
 
+O clique em si é fixo: um seno de 1000 Hz, com 4 ms, sem opções de timbre nem de biblioteca de sons. O acento também é fixo: só o primeiro tempo de cada compasso é forte, com cerca do dobro da amplitude dos tempos fracos; não há opções de padrão de acentos (sem 3+3+2, sem acentos secundários em 6/8, sem cliques de subdivisão). Em 4/4, a contagem de entrada soa 4 cliques em um compasso e 8 em dois compassos (um clique por tempo, 4--8 cliques). Se o primeiro clique é forte ou fraco depende da posição absoluta em ticks: se a gravação não começa numa linha de compasso, o primeiro clique é fraco. Durante a contagem, a barra de transporte mostra uma contagem regressiva dos segundos restantes.
+
 \subsection{Entrada MIDI por hardware}
 
 Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos e escreve as notas emparelhadas na primeira trilha que não é o bus principal e contém um clip MIDI. Sem essa trilha, a captura falha e explica o motivo.
