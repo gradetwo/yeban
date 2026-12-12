@@ -808,6 +808,17 @@ Escopo do bake e exportação: o bus master não pode ser congelado. Uma faixa s
 
 \textbf{Sem chave de congelamento na linha de comando:} A superfície de parâmetros CLI (\texttt{crates/yeban-app/src/cli.rs}) não tem \texttt{--freeze}, \texttt{--unfreeze} nem chave de bounce; congelar e descongelar só funcionam pelo menu GUI, pelo botão FRZ ou pelas ferramentas MCP acima. Não invente esses parâmetros em scripts; argumentos desconhecidos são rejeitados em voz alta.
 
+\textbf{Exportação e reprodução:} a exportação offline da mixagem completa e dos stems não lê o bake de congelamento; ela renderiza novamente a partir da fonte ao vivo. O bake só é injetado na reprodução em tempo real, então a economia de CPU ao congelar vale para a reprodução, não para a exportação.
+
+\textbf{Receita do bake:} o fader, o panorama, a fase e o atraso da própria faixa, e suas pistas de automação de volume e panorama, não entram no bake; são aplicados ao vivo na reprodução, então o fader continua funcionando após congelar. As arestas de envio são excluídas do clone de bake e os envios são calculados ao vivo; os dispositivos do master, incluindo o limitador, não entram no bake, e os dispositivos dos nós a jusante são limpos no clone. O mute e o solo de audição são restaurados para audível no bake. A renderização usa \texttt{normalize=false}, estéreo Float32 na taxa de amostragem do projeto.
+
+\textbf{O que pode ser congelado:} o barramento master não pode ser congelado; pressionar FRZ na GUI com o master selecionado só mostra um aviso de que o congelamento falhou. Uma faixa vazia, ou sem conteúdo audível, pode ser enviada para congelar, mas o bake relata \texttt{NoAudibleContent} e a reprodução volta à fonte ao vivo. Uma faixa de barramento só pode ser assada se tiver uma aresta de entrada de áudio, um caminho até o barramento master e conteúdo entre seus ancestrais.
+
+\textbf{Detalhes do bloqueio:} se uma entrada compartilhada do pool de clips tiver uma colocação em uma faixa congelada, renomeá-la, mudar seu ganho, substituir seu asset e excluí-la são todos recusados, inclusive para colocações em faixas não congeladas. Se qualquer extremidade de uma aresta de roteamento estiver congelada, conectar, desconectar e mudar o ganho da aresta são todos recusados. Renomear a faixa, sua cor, seu pai de pasta e seu estado arm estão fora da guarda e continuam editáveis.
+
+\textbf{Pontos de entrada:} não há comando CLI de congelamento nem atalho de teclado. A ação aether só congela e não descongela, e explicitamente não há entrada bounce-in-place. As duas ferramentas MCP criam uma proposta por padrão e só escrevem no projeto com \texttt{autoMerge}; congelar uma faixa já congelada gera o conflito \texttt{alreadyFrozen}, e descongelar uma faixa não congelada gera o conflito \texttt{notFrozen}.
+
+\textbf{Arquivo de bake e motor em tempo real:} o WAV assado cai no diretório temporário do sistema, não no contêiner do projeto, então reabrir o projeto exige um novo bake. No motor em tempo real, uma faixa congelada pula trabalhos paralelos e inserts de barramento, e seu roteamento de entrada é pulado, então mudanças ao vivo a montante de um barramento congelado não entram na reprodução.
 
 \section{Mapeamento de tópicos de ajuda}
 

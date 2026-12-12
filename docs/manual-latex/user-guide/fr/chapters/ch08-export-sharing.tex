@@ -293,7 +293,7 @@ n'ont pas de chemin hors ligne et sont ignorés. L'avertissement nomme l'apparei
 et ses paramètres ignorés ; fusionnez les paramètres dans le premier appareil de la piste,
 ou réordonnez les appareils, puis exportez à nouveau.
 
-\textbf{L'exportation ne lit pas le bake de gel :} l'exportation hors ligne du mix complet comme celle des stems re-rendent depuis la source en direct et ne consomment pas le bake de gel (\texttt{yeban-frozen-bake-<track>.wav}). Avec un plug-in manquant ou un rendu non déterministe, l'exportation peut différer de la lecture gelée --- « geler d'abord, exporter ensuite pour plus de stabilité » ne tient pas ; le gel n'affecte que la lecture.
+\textbf{L'exportation ne lit pas le bake de gel :} l'exportation hors ligne du mix complet comme celle des stems re-rendent depuis la source en direct et ne consomment pas le bake de gel (\texttt{yeban-frozen-bake-<track>.wav}). Avec un plug-in manquant ou un rendu non déterministe, l'exportation peut différer de la lecture gelée --- « geler d'abord, exporter ensuite pour plus de stabilité » ne tient pas ; le gel n'affecte que la lecture. L'économie de CPU du gel vaut donc seulement pour la lecture en temps réel, pas pour l'exportation hors ligne.
 
 \subsection{Répertoire de sortie de l'interface : sélecteur et repli fixe}
 

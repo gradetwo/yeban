@@ -294,7 +294,7 @@ track have no offline path and are ignored. The warning names the affected devic
 and its ignored parameters; merge the parameters into the track's first device, or
 reorder the devices, and re-export.
 
-\textbf{Export does not read the freeze bake:} both full-mix and stem offline exports re-render from the live source and do not consume the freeze bake (\texttt{yeban-frozen-bake-<track>.wav}). With a missing plug-in or non-deterministic rendering, the export can differ from frozen playback --- ``freeze first, then export for stability'' does not hold; freezing affects playback only.
+\textbf{Export does not read the freeze bake:} both full-mix and stem offline exports re-render from the live source and do not consume the freeze bake (\texttt{yeban-frozen-bake-<track>.wav}). With a missing plug-in or non-deterministic rendering, the export can differ from frozen playback --- ``freeze first, then export for stability'' does not hold; freezing affects playback only. The CPU saving from freezing therefore applies to real-time playback only, not to offline export.
 
 \subsection{GUI output directory: picker and fixed fallback}
 

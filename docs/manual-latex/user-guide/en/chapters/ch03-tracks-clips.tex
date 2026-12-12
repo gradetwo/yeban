@@ -809,6 +809,17 @@ Bake scope and export: the master bus cannot be frozen. A track with no audible 
 
 \textbf{No freeze switch on the command line:} The CLI parameter surface (\texttt{crates/yeban-app/src/cli.rs}) has no \texttt{--freeze}, \texttt{--unfreeze} or bounce switch; freezing and unfreezing work only through the GUI menu, the FRZ button or the MCP tools above. Do not invent such flags in scripts; unknown arguments are rejected loudly.
 
+\textbf{Export versus playback:} offline full-mix and stem exports do not read the freeze bake; they re-render from the live source. The bake is injected only into real-time playback, so the CPU saving from freezing applies to playback, not to export.
+
+\textbf{Bake recipe:} the track's own fader, pan, phase and delay, and its volume and pan automation lanes, are not baked in; they are applied live at playback, so the fader still works after freezing. Send edges are deleted from the bake clone and sends are computed live; master devices, including the limiter, are not baked in, and devices on downstream nodes are cleared in the clone. Audition mute and solo are reset to audible for the bake. The render uses \texttt{normalize=false}, Float32 stereo at the project sample rate.
+
+\textbf{What can be frozen:} the master bus cannot be frozen; pressing FRZ in the GUI with it selected only shows a freeze-failed notice. An empty track, or one with no audible content, can be submitted for freezing, but the bake reports \texttt{NoAudibleContent} and playback falls back to the live source. A bus track can be baked only when it has an audio input edge, a path to the master bus, and content among its ancestors.
+
+\textbf{Locking details:} if a shared clip-pool entry has a placement on a frozen track, renaming it, changing its gain, replacing its asset and deleting it are all refused, including for placements on unfrozen tracks. If either endpoint of a routing edge is frozen, connecting, disconnecting and changing the edge gain are all refused. Renaming the track, its colour, its folder parent and its arm state are outside the guard and remain editable.
+
+\textbf{Entry points:} there is no CLI freeze command and no keyboard shortcut. The aether action freezes only and does not unfreeze, and there is explicitly no bounce-in-place entry. The two MCP tools create a proposal by default and write to the project only with \texttt{autoMerge}; freezing an already frozen track conflicts with \texttt{alreadyFrozen}, and unfreezing a track that is not frozen conflicts with \texttt{notFrozen}.
+
+\textbf{Bake file and real-time engine:} the baked WAV lands in the system temporary directory, not in the project container, so reopening the project requires a fresh bake. In the real-time engine a frozen track skips parallel jobs and bus inserts, and its input routing is skipped, so live changes upstream of a frozen bus do not enter playback.
 
 \section{Help Topic Mapping}
 

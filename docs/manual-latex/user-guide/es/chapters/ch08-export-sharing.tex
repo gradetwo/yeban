@@ -299,7 +299,7 @@ misma pista no tienen ruta offline y se ignoran. La advertencia nombra el dispos
 afectado y sus parámetros ignorados; fusione los parámetros en el primer dispositivo de
 la pista, o reordene los dispositivos, y vuelva a exportar.
 
-\textbf{La exportación no lee el bake de congelación:} tanto la exportación offline de la mezcla completa como la de stems vuelven a renderizar desde la fuente en vivo y no consumen el bake de congelación (\texttt{yeban-frozen-bake-<track>.wav}). Con un plug-in ausente o un render no determinista, la exportación puede diferir de la reproducción congelada: «congelar primero y exportar después para más estabilidad» no se cumple; congelar solo afecta a la reproducción.
+\textbf{La exportación no lee el bake de congelación:} tanto la exportación offline de la mezcla completa como la de stems vuelven a renderizar desde la fuente en vivo y no consumen el bake de congelación (\texttt{yeban-frozen-bake-<track>.wav}). Con un plug-in ausente o un render no determinista, la exportación puede diferir de la reproducción congelada: «congelar primero y exportar después para más estabilidad» no se cumple; congelar solo afecta a la reproducción. El ahorro de CPU al congelar vale por tanto solo para la reproducción en tiempo real, no para la exportación offline.
 
 \subsection{Directorio de salida: selector de la GUI y directorio fijo de reserva}
 

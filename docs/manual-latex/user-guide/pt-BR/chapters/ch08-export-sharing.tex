@@ -294,7 +294,7 @@ caminho offline e são ignorados. O aviso nomeia o dispositivo afetado e seus pa
 ignorados; mescle os parâmetros no primeiro dispositivo da faixa, ou reordene os
 dispositivos, e exporte novamente.
 
-\textbf{A exportação não lê o bake de congelamento:} tanto a exportação offline da mixagem completa quanto a de stems renderizam novamente a partir da fonte ao vivo e não consomem o bake de congelamento (\texttt{yeban-frozen-bake-<track>.wav}). Com um plug-in ausente ou renderização não determinística, a exportação pode diferir da reprodução congelada --- «congelar primeiro e exportar depois para mais estabilidade» não vale; congelar afeta apenas a reprodução.
+\textbf{A exportação não lê o bake de congelamento:} tanto a exportação offline da mixagem completa quanto a de stems renderizam novamente a partir da fonte ao vivo e não consomem o bake de congelamento (\texttt{yeban-frozen-bake-<track>.wav}). Com um plug-in ausente ou renderização não determinística, a exportação pode diferir da reprodução congelada --- «congelar primeiro e exportar depois para mais estabilidade» não vale; congelar afeta apenas a reprodução. A economia de CPU ao congelar vale, portanto, apenas para a reprodução em tempo real, não para a exportação offline.
 
 \subsection{Diretório de saída na GUI: seletor e caminho fixo}
 

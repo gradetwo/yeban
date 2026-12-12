@@ -839,6 +839,17 @@ Alcance del horneado y exportación: el bus maestro no se puede congelar. Una pi
 
 \textbf{Sin interruptor de congelación en la línea de comandos:} La superficie de parámetros CLI (\texttt{crates/yeban-app/src/cli.rs}) no tiene interruptor \texttt{--freeze}, \texttt{--unfreeze} ni de bounce; congelar y descongelar solo funciona con el menú GUI, el botón FRZ o las herramientas MCP anteriores. No invente esos parámetros en scripts; los argumentos desconocidos se rechazan en voz alta.
 
+\textbf{Exportación y reproducción:} la exportación offline de la mezcla completa y de los stems no lee el bake de congelación; vuelve a renderizar desde la fuente en vivo. El bake solo se inyecta en la reproducción en tiempo real, así que el ahorro de CPU al congelar vale para la reproducción, no para la exportación.
+
+\textbf{Receta del bake:} el fader, el panorama, la fase y el retardo propios de la pista, y sus carriles de automatización de volumen y panorama, no se hornean; se aplican en vivo al reproducir, así que el fader sigue funcionando tras congelar. Las aristas de envío se eliminan del clon de bake y los envíos se calculan en vivo; los dispositivos del master, incluido el limitador, no se hornean, y los dispositivos de los nodos posteriores se vacían en el clon. El mute y el solo de escucha se restablecen a audible para el bake. El render usa \texttt{normalize=false}, estéreo Float32 a la frecuencia de muestreo del proyecto.
+
+\textbf{Qué se puede congelar:} el bus master no se puede congelar; pulsar FRZ en la GUI con el master seleccionado solo muestra un aviso de que la congelación falló. Una pista vacía, o sin contenido audible, puede enviarse a congelar, pero el bake informa \texttt{NoAudibleContent} y la reproducción vuelve a la fuente en vivo. Una pista de bus solo puede hornearse si tiene una arista de entrada de audio, un camino al bus master y contenido entre sus ancestros.
+
+\textbf{Detalles del bloqueo:} si una entrada compartida del pool de clips tiene una colocación en una pista congelada, renombrarla, cambiar su ganancia, reemplazar su asset y eliminarla se rechazan todos, también para colocaciones en pistas no congeladas. Si cualquier extremo de una arista de enrutamiento está congelado, conectar, desconectar y cambiar la ganancia de la arista se rechazan todos. Renombrar la pista, su color, su padre de carpeta y su estado arm están fuera de la guardia y siguen siendo editables.
+
+\textbf{Puntos de entrada:} no hay comando CLI de congelación ni atajo de teclado. La acción aether solo congela y no descongela, y explícitamente no hay entrada bounce-in-place. Las dos herramientas MCP crean una propuesta por defecto y solo escriben en el proyecto con \texttt{autoMerge}; congelar una pista ya congelada da el conflicto \texttt{alreadyFrozen}, y descongelar una pista no congelada da el conflicto \texttt{notFrozen}.
+
+\textbf{Archivo de bake y motor en tiempo real:} el WAV horneado cae en el directorio temporal del sistema, no en el contenedor del proyecto, así que reabrir el proyecto exige un bake nuevo. En el motor en tiempo real una pista congelada salta los trabajos paralelos y los inserts de bus, y su enrutamiento de entrada se salta, así que los cambios en vivo aguas arriba de un bus congelado no entran en la reproducción.
 
 \section{Mapa de temas de ayuda}
 

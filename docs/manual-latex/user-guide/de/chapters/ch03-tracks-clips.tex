@@ -841,6 +841,17 @@ Umfang des Bakes und Export: Der Master-Bus kann nicht eingefroren werden. Eine 
 
 \textbf{Kein Freeze-Schalter auf der Kommandozeile:} Die CLI-Parameterfläche (\texttt{crates/yeban-app/src/cli.rs}) hat keinen Schalter \texttt{--freeze}, \texttt{--unfreeze} oder für Bounce; Einfrieren und Auftauen gehen nur über das oben genannte GUI-Menü, die FRZ-Schaltfläche oder die MCP-Werkzeuge. Erfinden Sie solche Parameter in Skripten nicht; unbekannte Parameter werden laut abgelehnt.
 
+\textbf{Export und Wiedergabe:} Der Offline-Export der Gesamtmischung und der Stems liest den Freeze-Bake nicht; er rendert aus der Live-Quelle neu. Der Bake wird nur in die Echtzeit-Wiedergabe injiziert, die CPU-Ersparnis durch Einfrieren gilt also für die Wiedergabe, nicht für den Export.
+
+\textbf{Bake-Rezept:} Fader, Pan, Phase und Delay der Spur selbst sowie ihre Automationsspuren für Lautstärke und Pan werden nicht mitgebacken; sie werden bei der Wiedergabe live angewendet, der Fader bleibt nach dem Einfrieren also wirksam. Send-Kanten werden aus dem Bake-Klon gelöscht und Sends live berechnet; Master-Geräte einschließlich des Limiters werden nicht mitgebacken, und Geräte an nachgelagerten Knoten werden im Klon geleert. Stumm und Solo der Vorhörung werden für den Bake auf hörbar zurückgesetzt. Das Rendering nutzt \texttt{normalize=false}, Float32-Stereo mit der Sample-Rate des Projekts.
+
+\textbf{Was eingefroren werden kann:} Der Master-Bus kann nicht eingefroren werden; FRZ in der GUI bei ausgewähltem Master zeigt nur einen Hinweis, dass das Einfrieren fehlgeschlagen ist. Eine leere Spur oder eine ohne hörbaren Inhalt kann zum Einfrieren eingereicht werden, ihr Bake meldet aber \texttt{NoAudibleContent} und die Wiedergabe fällt auf die Live-Quelle zurück. Eine Bus-Spur lässt sich nur backen, wenn sie eine Audio-Eingangskante, einen Weg zum Master-Bus und Inhalt unter ihren Vorfahren hat.
+
+\textbf{Sperrdetails:} Hat ein geteilter Clip-Pool-Eintrag eine Platzierung auf einer eingefrorenen Spur, werden Umbenennen, Gain-Änderung, Asset-Austausch und Löschen alle abgelehnt, auch für Platzierungen auf nicht eingefrorenen Spuren. Ist ein Endpunkt einer Routing-Kante eingefroren, werden Verbinden, Trennen und Ändern des Kanten-Gains alle abgelehnt. Umbenennen der Spur, ihre Farbe, ihr Ordner-Elternteil und ihr Arm-Zustand liegen außerhalb der Sperre und bleiben änderbar.
+
+\textbf{Einstiegspunkte:} Es gibt keinen CLI-Befehl zum Einfrieren und kein Tastenkürzel. Die aether-Aktion friert nur ein und taut nicht auf, und es gibt ausdrücklich keinen Bounce-in-Place-Eintrag. Die beiden MCP-Werkzeuge erstellen standardmäßig einen Vorschlag und schreiben nur mit \texttt{autoMerge} ins Projekt; erneutes Einfrieren einer eingefrorenen Spur gibt den Konflikt \texttt{alreadyFrozen}, Auftauen einer nicht eingefrorenen Spur den Konflikt \texttt{notFrozen}.
+
+\textbf{Bake-Datei und Echtzeit-Engine:} Die gebackene WAV landet im temporären Systemverzeichnis, nicht im Projektcontainer; erneutes Öffnen des Projekts erfordert daher ein neues Bake. In der Echtzeit-Engine überspringt eine eingefrorene Spur parallele Jobs und Bus-Inserts, und ihr Eingangs-Routing wird übersprungen, sodass Live-Änderungen stromaufwärts eines eingefrorenen Busses nicht in die Wiedergabe eingehen.
 
 \section{Zuordnung der Hilfethemen}
 
