@@ -23,6 +23,8 @@ importado vai para o pool de assets\index{pool de assets (media pool)} do projet
 A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Arquivo $\to$ Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
 Arm apenas muda o estado de armado e não ativa a monitoração; é preciso ligar também o interruptor da barra de monitoração de entrada (desligado por padrão). Para o campo de latência de entrada e a compensação do ponto de início da gravação, veja o capítulo 11.
 
+A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. A barra de monitoramento de entrada tem um interruptor de monitoramento (desligado por padrão): Arm só muda o estado de armado e não ativa o monitoramento --- é preciso ligar também esse interruptor; o nível de entrada é só uma leitura do medidor, não monitoramento. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
+
 \screenshot{ch05-record-panel}{O diálogo «Configurações de áudio» com seleção de dispositivo de entrada e nível de entrada ao vivo (sem chave Arm; Arm fica no cabeçalho da faixa)}
 
 \subsection{Como ler o medidor de nível de entrada}
@@ -43,6 +45,9 @@ da faixa de canal (o parâmetro \texttt{input\_gain\_db} do primeiro dispositivo
 
 \paragraph{Sobre a monitoração de entrada: o motor tem caminho, e a barra de monitoração tem um interruptor}
 O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) delega a \texttt{toggle\_input\_monitor} (\texttt{host/tracks\_mixer.rs}), escritor único, que escreve \texttt{EngineHost::set\_input\_monitor\_enabled} (\texttt{engine\_host.rs}), e o armado deriva das faixas armadas (\texttt{host/tracks\_mixer.rs}); o interruptor vem desligado por padrão. Ligá-lo abre o caminho audível: com a monitoração ligada, a faixa armada e o dispositivo presente, a entrada é ouvida pelo bus de monitoração. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
+
+\paragraph{Os quatro estados de monitoramento e o ganho de monitoramento}
+O estado de monitoramento é derivado do interruptor, do armado e do dispositivo, e tem quatro valores: \texttt{Disabled} (interruptor desligado; o monitoramento não existe e o fluxo de entrada não é aberto para ele); \texttt{Idle} (interruptor ligado, mas nenhuma faixa de áudio armada; a tomada está em silêncio, esperando o armado); \texttt{Active} (interruptor ligado, armado, dispositivo presente; a tomada soa); \texttt{DeviceLost} (dispositivo perdido; a tomada drena silêncio e o estado é exibido de forma chamativa, com prioridade sobre os outros três). Distinga os dois tipos de «sem som»: \texttt{Idle} significa ligado, mas não armado --- arme uma faixa de áudio e ele soa; \texttt{DeviceLost} significa que o dispositivo sumiu e precisa ser restaurado primeiro. O ganho de monitoramento é um ganho linear, por padrão $1.0$ (unity: nem amplificação nem atenuação).
 
 Ao abrir Configurações $\to$ Áudio..., o app abre um fluxo temporário de teste de
 entrada para a entrada escolhida e a leitura mostra primeiro «Teste de entrada
@@ -113,6 +118,11 @@ As marcas hoje não têm representação visível: a barra de transporte apenas 
 
 \subsection{Metrônomo, contagem regressiva e gravação}
 
+\paragraph{Não há gravação em loop}
+O ciclo de transporte só afeta a porta de reprodução; ele não segmenta a gravação nem empilha takes: este aplicativo não tem gravação em loop. Ao gravar, chegar ao fim do ciclo não volta automaticamente ao início para outra passagem; para gravar várias passagens, pare e inicie de novo manualmente, ou use um intervalo de punch para limitar o alcance da substituição.
+
+\subsection{Metrônomo, contagem de entrada e gravação}
+
 Os cliques da contagem de entrada\index{contagem de entrada (count-in)}\index{contagem regressiva (count-in)} são os do metrônomo: mesmo som, mesmo volume, definido pelo
 volume do metrônomo da barra de transporte ($-$ , porcentagem, $+$ , passo 5, faixa 0--100,
 padrão 100; em barra estreita vai para o menu «\ldots»). A contagem regressiva só conta compassos
@@ -180,6 +190,20 @@ A entrada por linha de comando consiste em cinco opções; os padrões e as regr
 «A partitura reage» e «o som reage» são duas coisas diferentes: só \texttt{--midi-in-write-notes} toca o projeto, e só \texttt{--midi-in-render} produz som.
 
 \emph{Nota: esta subseção foi traduzida do chinês e não foi revisada por um falante nativo.}
+
+\subsection{Captura MIDI por linha de comando: interruptores, duração e destino}
+
+A entrada por linha de comando consiste em cinco interruptores; os valores padrão e as regras de recusa são fixos:
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: A porta como índice totalmente decimal ou como substring do nome da porta (sensível a maiúsculas); se uma substring corresponder a mais de uma porta, há erro com a lista de candidatas, sem adivinhar. Requer o recurso \texttt{midi-input}.
+  \item \texttt{--midi-in-seconds <n>}: Duração da captura, 3 segundos por padrão, no máximo 600 segundos; o comando sempre termina quando o tempo acaba. A linha de relatório traz dois totais acumulados: \texttt{unsupported=} (mensagens recebidas que não são transportadas) e \texttt{dropped-events=} (eventos descartados por anel cheio), de modo que «capturar 3 segundos e ouvir menos notas» diz explicitamente quantas faltam.
+  \item \texttt{--midi-in-write-notes}: Escreve estas notas no projeto. Cada nota é um \texttt{Op::AddNote} com origem \texttt{OpOrigin::MidiInput}, todo o lote em um único commit (desfazível, no histórico); a exportação e o \texttt{--save-as} do mesmo comando veem estas notas.
+  \item \texttt{--midi-in-render <path>}: Empurra os mesmos eventos para o anel \texttt{EngineEvent} e renderiza offline um WAV de 24 bits. Passa pelo mesmo \texttt{process\_quantum} do callback do dispositivo, então o produto é o som de «os eventos atuam de verdade sobre o sintetizador»; a linha de relatório \texttt{poly-notes-triggered=} atesta que os eventos chegaram ao dispositivo. Este caminho não precisa escrever o projeto antes; quadros, taxa de amostragem e canais tomam os padrões de \texttt{--export-wav} (8 segundos, 48 kHz, estéreo) e a mesma quantização, e os produtos são comparáveis.
+  \item \texttt{--midi-in-track} (valor: índice ou substring de nome): Em qual faixa as notas são escritas e para qual os eventos são enviados. As mesmas regras da escolha de porta: totalmente decimal é índice (a partir de 0), caso contrário substring de nome (sensível a maiúsculas); zero correspondências listam as faixas disponíveis, mais de uma lista as candidatas sem adivinhar. \textbf{Os dois padrões diferem}: escrever notas vai por padrão para a primeira faixa não master com clip MIDI, e sem uma faixa assim é recusado em voz alta; só renderizar vai por padrão para a primeira faixa não master, sem exigir clip MIDI.
+\end{itemize}
+
+«A partitura reage» e «o som reage» são duas coisas: só \texttt{--midi-in-write-notes} mexe no projeto, só \texttt{--midi-in-render} produz som.
 
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 

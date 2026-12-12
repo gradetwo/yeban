@@ -23,6 +23,8 @@ Material geht in den Asset-Pool\index{Medienpool} des Projekts über und reist m
 Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]"\index{Aufnahmebereitschaft (Arm)} scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „Datei $\to$ Testton-WAV erzeugen..." (Testton, kein Mikrofon). Stopp beendet das Schreiben.
 Zum Eingangslatenz-Feld und zur Kompensation des Aufnahme-Startpunkts siehe Kapitel 11.
 
+Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]"\index{Aufnahmebereitschaft (Arm)} scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Eingangs-Monitorleiste trägt einen Monitor-Schalter (standardmäßig aus): Arm ändert nur die Aufnahmebereitschaft und aktiviert kein Monitoring --- der Schalter muss zusätzlich eingeschaltet werden; der Eingangspegel ist nur eine Meteranzeige, kein Monitoring. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „生成测试音 WAV" (Testton, kein Mikrofon). Stopp beendet das Schreiben.
+
 \screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
 \subsection{Das Eingangspegel-Meter lesen}
@@ -44,6 +46,9 @@ Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette). Dieser Regler exi
 
 \paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, und die Monitoring-Leiste hat einen Schalter}
 Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet, steht standardmäßig aus und übernimmt den Arm-Zustand aus den scharfgeschalteten Spuren. Ihn einzuschalten aktiviert die residente Sonde und das Pegelmeter — ob der Eingang tatsächlich über die Lautsprecher zu hören ist, hängt weiterhin vom Eingangsbus der Engine und dem Monitor-Routing ab. Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
+
+\paragraph{Die vier Monitorzustände und die Monitorverstärkung}
+Der Monitorzustand wird aus Schalter, Scharfschaltung und Gerät abgeleitet und hat vier Werte: \texttt{Disabled} (Schalter aus; Monitoring existiert nicht, und der Eingangsstrom wird dafür nicht geöffnet); \texttt{Idle} (Schalter an, aber keine Audiospur scharf; der Abgriff ist stumm und wartet aufs Scharfschalten); \texttt{Active} (Schalter an, scharf, Gerät vorhanden; der Abgriff klingt); \texttt{DeviceLost} (Gerät verloren; der Abgriff entleert Stille, und der Zustand wird laut angezeigt, mit Vorrang vor den anderen drei). Halten Sie die beiden Arten von „kein Ton“ auseinander: \texttt{Idle} heißt an, aber nicht scharf --- eine Audiospur scharf schalten, dann klingt es; \texttt{DeviceLost} heißt, das Gerät ist weg und muss erst wiederhergestellt werden. Die Monitorverstärkung ist eine lineare Verstärkung mit Standardwert $1.0$ (Unity: weder Anhebung noch Absenkung).
 
 Beim Öffnen des Dialogs Einstellungen $\to$ Audio... öffnet die App einen
 temporären Eingangstest-Stream für den gewählten Eingang; die Anzeige zeigt
@@ -115,6 +120,11 @@ Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste dekl
 
 \subsection{Metronom, Einzähler und Aufnahme}
 
+\paragraph{Es gibt keine Loop-Aufnahme}
+Der Transport-Cycle wirkt nur auf das Wiedergabe-Gate; er steuert keine Aufnahmesegmentierung und stapelt keine Takes: Diese Anwendung hat keine Loop-Aufnahme. Erreicht die Aufnahme das Cycle-Ende, springt sie nicht automatisch an den Cycle-Anfang für einen weiteren Durchlauf; für mehrere Durchläufe stoppen und starten Sie manuell neu, oder begrenzen Sie den Ersatzbereich mit einem Punch-Intervall.
+
+\subsection{Metronom, Count-in und Aufnahme}
+
 Die Einzähler-Klicks\index{Einzähler (count-in)} sind Metronom-Klicks: gleicher Klang, gleiche Lautstärke, gesteuert über die
 Metronom-Lautstärke der Transportleiste ($-$-Taste, Prozentanzeige, $+$-Taste, Schrittweite 5,
 Bereich 0--100, Vorgabe 100; bei schmaler Leiste im „\ldots“-Popup). Der Einzähler zählt Takte nur
@@ -180,6 +190,20 @@ Der Kommandozeilen-Einstieg besteht aus fünf Schaltern; Vorgaben und Ablehnungs
 
 \emph{Hinweis: Dieser Unterabschnitt wurde aus dem Chinesischen übersetzt und nicht von einem Muttersprachler geprüft.}
 Die MCP-Seite verwendet eine andere Domäne. \texttt{setTransportConfig} nimmt \texttt{countInBars} als ganze Zahl \texttt{0..=255} (\texttt{op\_schema.rs}) und lässt damit mehr als 2 Takte zu --- deutlich weiter als der obige \textbf{0 → 1 → 2 → 0}-Zyklus. Die Oberfläche kann keine Stufe über 2 anzeigen, deshalb passen beide Domänen nicht zusammen: Nach 3 oder mehr über MCP setzt ein weiterer Druck auf die Count-in-Stufe in der Oberfläche den Count-in nicht auf 4, sondern direkt auf 0 (\texttt{next\_count\_in\_bars} liefert für alles über 2 die 0, \texttt{host/exports\_library.rs}). \texttt{setTransportConfig} ersetzt außerdem die gesamte Konfiguration: \texttt{metronomeEnabled}, \texttt{countInBars} und \texttt{launchQuantization} sind alle Pflicht, die Lautstärke gehört nicht dazu, ein übergebenes Volume wird als nicht unterstützter Schlüssel mit \texttt{unknownTransportConfigField} abgelehnt, und jeder Aufruf schreibt die Lautstärke auf die Vorgabe 100 zurück (\texttt{notes.rs}) --- wer nur die Count-in-Länge ändern will, verliert die aktuelle Lautstärke trotzdem.
+
+\subsection{CLI-MIDI-Aufnahme: Schalter, Dauer und Ziel}
+
+Der CLI-Einstieg besteht aus fünf Schaltern; Standardwerte und Ablehnungsregeln sind fest:
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: Der Port als rein dezimaler Index oder als Teilstring des Portnamens (Groß-/Kleinschreibung beachten); trifft ein Teilstring mehr als einen Port, gibt es einen Fehler mit Kandidatenliste statt zu raten. Erfordert das \texttt{midi-input}-Feature.
+  \item \texttt{--midi-in-seconds <n>}: Aufnahmedauer, standardmäßig 3 Sekunden, höchstens 600 Sekunden; der Befehl endet immer, wenn die Zeit um ist. Die Berichtszeile nennt zwei Summen: \texttt{unsupported=} (empfangene Nachrichten, die nicht getragen werden) und \texttt{dropped-events=} (Ereignisse, die bei vollem Ring verworfen wurden) --- „3 Sekunden aufgenommen, ein paar Noten fehlen“ sagt also ausdrücklich, wie viele fehlen.
+  \item \texttt{--midi-in-write-notes}: Schreibt diese Noten ins Projekt. Jede Note ist eine \texttt{Op::AddNote} mit Herkunft \texttt{OpOrigin::MidiInput}, die ganze Charge ein Commit (rückgängig zu machen, im Commit-Verlauf); Export und \texttt{--save-as} im selben Befehl sehen diese Noten.
+  \item \texttt{--midi-in-render <path>}: Schiebt dieselben Ereignisse in den \texttt{EngineEvent}-Ring und rendert offline ein 24-Bit-WAV. Es läuft über dasselbe \texttt{process\_quantum} wie der Geräte-Callback, das Ergebnis ist also der Klang von „Ereignisse wirken wirklich auf den Synthesizer“; die Berichtszeile \texttt{poly-notes-triggered=} bezeugt, dass Ereignisse das Gerät erreicht haben. Dieser Weg muss das Projekt nicht vorher schreiben; Frames, Sample-Rate und Kanäle nehmen die Standards von \texttt{--export-wav} (8 Sekunden, 48 kHz, Stereo) und dieselbe Quantisierung, die Ergebnisse sind vergleichbar.
+  \item \texttt{--midi-in-track} (Wert: Index oder Namensteilstring): In welche Spur Noten geschrieben und an welche Ereignisse gesendet werden. Dieselben Regeln wie bei der Portwahl: rein dezimal heißt Index (ab 0), sonst Namensteilstring (Groß-/Kleinschreibung beachten); null Treffer listen die verfügbaren Spuren, mehr als ein Treffer listet die Kandidaten statt zu raten. \textbf{Die beiden Standards unterscheiden sich}: Noten schreiben standardmäßig auf die erste Nicht-Master-Spur mit MIDI-Clip, ohne eine solche Spur wird laut abgelehnt; nur Rendern nimmt standardmäßig die erste Nicht-Master-Spur, ohne MIDI-Clip-Anforderung.
+\end{itemize}
+
+„Die Partitur reagiert“ und „der Klang reagiert“ sind zwei Dinge: Nur \texttt{--midi-in-write-notes} verändert das Projekt, nur \texttt{--midi-in-render} erzeugt Klang.
 
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 

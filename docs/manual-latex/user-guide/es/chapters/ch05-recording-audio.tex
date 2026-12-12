@@ -22,6 +22,8 @@ grabado e importado va al banco de recursos del proyecto y viaja con él.
 
 La grabación no se hace desde un panel propio; son tres pasos. Primero elija el dispositivo de entrada en Ajustes $\to$ Audio... y observe el nivel de entrada (en vivo mientras el diálogo está abierto). Luego active la pista de destino con el botón «Armado (Arm) [R]» en la cabecera de la pista. Por último pulse el botón de grabación (\ensuremath{\bullet}) en la barra de transporte para iniciar y de nuevo para detener. La ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto). El menú «Grabar WAV en tiempo real» no existe; «Archivo $\to$ Generar WAV de tono de prueba...» crea un tono de 440 Hz, no audio del micrófono. Detener termina la escritura. Arm solo cambia el estado de armado y no activa la monitorización; hay que encender además el interruptor de la barra de monitorización de entrada (desactivado por defecto). Para el campo de latencia de entrada y la compensación del punto de inicio de la grabación, véase el capítulo 11.
 
+La grabación no se hace desde un panel propio; son tres pasos. Primero elija el dispositivo de entrada en Ajustes $\to$ Audio... y observe el nivel de entrada (en vivo mientras el diálogo está abierto). Luego active la pista de destino con el botón «Armado (Arm) [R]» en la cabecera de la pista. Por último pulse el botón de grabación (\ensuremath{\bullet}) en la barra de transporte para iniciar y de nuevo para detener. La barra de monitoreo de entrada lleva un interruptor de monitoreo (desactivado por defecto): Arm solo cambia el estado de armado y no activa el monitoreo --- también hay que encender ese interruptor; el nivel de entrada es solo una lectura del medidor, no monitoreo. La ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto). El menú «Grabar WAV en tiempo real» no existe; «Archivo $\to$ Generar WAV de tono de prueba...» crea un tono de 440 Hz, no audio del micrófono. Detener termina la escritura.
+
 \screenshot{ch05-record-panel}{El diálogo «Ajustes de audio» con selección de dispositivo de entrada y nivel de entrada en vivo (sin interruptor de armado; Arm está en la cabecera de la pista)}
 
 \subsection{Cómo leer el medidor de nivel de entrada}
@@ -43,6 +45,9 @@ ganancia de entrada del canal (primera etapa de la cadena de inserts). Este cont
 
 \paragraph{Sobre la monitorización de entrada: el motor tiene ruta, y la barra de monitorización tiene un interruptor}
 El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{engine\_host.rs}), y el armado se deriva de las pistas armadas (\texttt{host/tracks\_mixer.rs}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor. Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
+
+\paragraph{Los cuatro estados de monitoreo y la ganancia de monitoreo}
+El estado de monitoreo se deriva del interruptor, el armado y el dispositivo, y tiene cuatro valores: \texttt{Disabled} (interruptor apagado; el monitoreo no existe y el flujo de entrada no se abre para él); \texttt{Idle} (interruptor encendido pero ninguna pista de audio armada; la toma está en silencio, esperando el armado); \texttt{Active} (interruptor encendido, armado, dispositivo presente; la toma suena); \texttt{DeviceLost} (dispositivo perdido; la toma drena silencio y el estado se muestra de forma llamativa, con prioridad sobre los otros tres). Distinga las dos clases de «sin sonido»: \texttt{Idle} significa encendido pero sin armar --- arme una pista de audio y sonará; \texttt{DeviceLost} significa que el dispositivo desapareció y hay que restaurarlo primero. La ganancia de monitoreo es una ganancia lineal, por defecto $1.0$ (unity: ni amplificación ni atenuación).
 
 Al abrir Ajustes $\to$ Audio..., la app abre un flujo temporal de prueba de
 entrada para la entrada elegida y la lectura muestra primero «Prueba de
@@ -111,6 +116,11 @@ rechaza en lugar de depositar una toma parcial. Si un clip antiguo solo se solap
 Las marcas no tienen hoy representación visible: la barra de transporte solo declara propiedades de ticks de IN y OUT y no muestra ninguna lectura; la regla y la vista de arreglo no dibujan ninguna banda de punch. La grabación en bucle tiene dos degradaciones: si el intervalo de bucle tiene longitud cero o no se puede convertir, o si el inicio de captura ya pasó el fin del bucle, la pasada degrada a grabación de una sola pasada y ya no corta tomas por vuelta.
 
 \subsection{Metrónomo, compás de entrada y grabación}
+
+\paragraph{No hay grabación en bucle}
+El ciclo de transporte solo afecta a la puerta de reproducción; no segmenta la grabación ni apila tomas: esta aplicación no tiene grabación en bucle. Al grabar, llegar al final del ciclo no salta de vuelta al inicio para otra pasada; para grabar varias pasadas, detenga y vuelva a iniciar manualmente, o use un intervalo de punch para acotar el rango de reemplazo.
+
+\subsection{Metrónomo, cuenta previa y grabación}
 
 Los clics del compás de entrada\index{compás de entrada (count-in)}\index{cuenta previa (count-in)} son los del metrónomo: mismo sonido y mismo volumen, fijado por el
 volumen del metrónomo de la barra de transporte ($-$ , porcentaje, $+$ , paso 5, rango 0--100,
@@ -181,6 +191,20 @@ La entrada por línea de comandos consta de cinco conmutadores; sus valores pred
 \emph{Nota: esta subsección se tradujo del chino y no ha sido revisada por un hablante nativo.}
 
 El lado MCP usa otro dominio. \texttt{setTransportConfig} acepta \texttt{countInBars} como entero \texttt{0..=255} (\texttt{op\_schema.rs}), así que permite más de 2 compases: mucho más ancho que el ciclo \textbf{0 → 1 → 2 → 0} de arriba. La interfaz no puede mostrar una posición por encima de 2, de modo que ambos dominios no encajan: tras fijar 3 o más por MCP, una pulsación más de la posición de cuenta previa en la interfaz no llega a 4 sino que vuelve directamente a 0 (\texttt{next\_count\_in\_bars} devuelve 0 para todo lo que pase de 2, \texttt{host/exports\_library.rs}). Además \texttt{setTransportConfig} sustituye toda la configuración: \texttt{metronomeEnabled}, \texttt{countInBars} y \texttt{launchQuantization} son obligatorios, el volumen no está entre ellos, pasar un volumen se rechaza como clave no admitida con \texttt{unknownTransportConfigField}, y toda llamada reescribe el volumen al valor por defecto 100 (\texttt{notes.rs}): cambiar solo la longitud de la cuenta previa hace perder igualmente el volumen actual.
+
+\subsection{Captura MIDI por línea de comandos: interruptores, duración y destino}
+
+La entrada por línea de comandos consta de cinco interruptores; los valores por defecto y las reglas de rechazo son fijos:
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: El puerto como índice totalmente decimal o como subcadena del nombre del puerto (sensible a mayúsculas); si una subcadena coincide con más de un puerto, hay error con la lista de candidatos, sin adivinar. Requiere la característica \texttt{midi-input}.
+  \item \texttt{--midi-in-seconds <n>}: Duración de captura, 3 segundos por defecto, máximo 600 segundos; el comando siempre termina al cumplirse el plazo. La línea de informe da dos totales acumulados: \texttt{unsupported=} (mensajes recibidos que no se transportan) y \texttt{dropped-events=} (eventos descartados por anillo lleno), de modo que «capturar 3 segundos y oír menos notas» dice explícitamente cuántas faltan.
+  \item \texttt{--midi-in-write-notes}: Escribe estas notas en el proyecto. Cada nota es un \texttt{Op::AddNote} con origen \texttt{OpOrigin::MidiInput}, todo el lote en un solo commit (deshacible, en el historial); la exportación y \texttt{--save-as} del mismo comando ven estas notas.
+  \item \texttt{--midi-in-render <path>}: Empuja los mismos eventos al anillo \texttt{EngineEvent} y renderiza sin conexión un WAV de 24 bits. Pasa por el mismo \texttt{process\_quantum} que la devolución de llamada del dispositivo, así que el producto es el sonido de «los eventos actúan de verdad sobre el sintetizador»; la línea de informe \texttt{poly-notes-triggered=} atestigua que los eventos llegaron al dispositivo. Esta vía no necesita escribir antes el proyecto; fotogramas, frecuencia de muestreo y canales toman los valores por defecto de \texttt{--export-wav} (8 segundos, 48 kHz, estéreo) y la misma cuantización, y los productos son comparables.
+  \item \texttt{--midi-in-track} (valor: índice o subcadena de nombre): En qué pista se escriben las notas y a cuál se envían los eventos. Las mismas reglas que la elección de puerto: totalmente decimal es índice (desde 0), en caso contrario subcadena de nombre (sensible a mayúsculas); cero coincidencias enumeran las pistas disponibles, más de una enumera los candidatos sin adivinar. \textbf{Los dos valores por defecto difieren}: escribir notas va por defecto a la primera pista no maestra con clip MIDI, y sin una pista así se rechaza en voz alta; solo renderizar va por defecto a la primera pista no maestra, sin exigir clip MIDI.
+\end{itemize}
+
+«La partitura reacciona» y «el sonido reacciona» son dos cosas: solo \texttt{--midi-in-write-notes} toca el proyecto, solo \texttt{--midi-in-render} produce sonido.
 
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 

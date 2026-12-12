@@ -290,6 +290,8 @@ El panel tiene un conmutador de bus de monitorización A/B: A: Monitores princip
 
 El panel tiene un conmutador de buses de monitorización A/B: A son los monitores estéreo de campo cercano principales (main), B es una referencia mono (alt). Junto a él hay tres botones: DIM atenúa la monitorización 20 dB, MONO suma a mono para comprobar la cancelación de fase, SIDE deja solo la señal de diferencia estéreo (S = L − R). Toda la cadena solo actúa sobre la escucha en vivo: el renderizado y la exportación usan \texttt{monitor\_bypass} y no se ven afectados.
 
+El panel tiene un conmutador de buses de monitoreo A/B: A es el monitoreo principal (main, estéreo de campo cercano), B es el monitoreo alternativo (alt, una referencia mono), y A está seleccionado por defecto. Los tres botones de al lado están desactivados por defecto: DIM atenúa el monitoreo de forma fija a $\times 0.1$ (unos $-20$ dB, sin pasos); MONO suma izquierda y derecha a $(L+R)/2$ en ambos canales, para comprobar la cancelación de fase; SIDE conserva solo la señal diferencia $L-R$ en ambos canales. Los tres se pueden combinar, en el orden de proceso fijo SIDE $\to$ MONO $\to$ DIM. Toda la cadena actúa solo sobre el monitoreo en vivo; el renderizado sin conexión y la exportación la omiten por completo con \texttt{monitor\_bypass}.
+
 \screenshot{ch07-control-room}{El panel de la sala de control mostrando el nivel del bus maestro y las lecturas de sonoridad}
 
 \subsection{Medidores e indicación de recorte}

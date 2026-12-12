@@ -282,6 +282,8 @@ O painel tem uma chave de barramento de monitoração A/B: A: Monitores nearfiel
 
 O painel tem uma chave de buses de monitoração A/B: A são os monitores estéreo near-field principais (main), B é uma referência mono (alt). Ao lado há três botões: DIM abaixa a monitoração em 20 dB, MONO soma em mono para verificar o cancelamento de fase, SIDE deixa apenas o sinal de diferença estéreo (S = L − R). Toda a cadeia só age sobre a escuta ao vivo: renderização e exportação usam \texttt{monitor\_bypass} e não são afetadas.
 
+O painel tem um comutador de buses de monitoramento A/B: A é o monitoramento principal (main, estéreo de campo próximo), B é o monitoramento alternativo (alt, uma referência mono), e A vem selecionado por padrão. Os três botões ao lado estão todos desligados por padrão: DIM atenua o monitoramento de forma fixa para $\times 0.1$ (cerca de $-20$ dB, sem degraus); MONO soma esquerda e direita em $(L+R)/2$ nos dois canais, para verificar cancelamento de fase; SIDE mantém só o sinal de diferença $L-R$ nos dois canais. Os três podem ser combinados, na ordem de processo fixa SIDE $\to$ MONO $\to$ DIM. Toda a cadeia atua só no monitoramento ao vivo; a renderização offline e a exportação a ignoram por completo com \texttt{monitor\_bypass}.
+
 \screenshot{ch07-control-room}{O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness}
 
 \subsection{Medidores e indicação de clipping}

@@ -266,6 +266,8 @@ Les trois lectures portent leur unité : Intégré et Court terme en LUFS, Vrai 
 
 Le panneau comporte un commutateur de bus de monitoring A/B : A, les moniteurs stéréo de proximité principaux (main) ; B, une référence mono (alt). À côté, trois boutons : DIM atténue le monitoring de 20 dB, MONO somme en mono pour vérifier l'annulation de phase, SIDE ne garde que le signal de différence stéréo (S = L − R). Toute la chaîne n'agit que sur l'écoute en direct : le rendu et l'export passent par \texttt{monitor\_bypass} et ne sont pas affectés.
 
+Le panneau comporte un commutateur de bus de monitoring A/B : A est le monitoring principal (main, stéréo de proximité), B le monitoring alternatif (alt, une référence mono), et A est sélectionné par défaut. Les trois boutons à côté sont tous désactivés par défaut : DIM atténue le monitoring de façon fixe à $\times 0.1$ (environ $-20$ dB, sans paliers) ; MONO somme gauche et droite en $(L+R)/2$ sur les deux canaux, pour vérifier l'annulation de phase ; SIDE ne garde que le signal de différence $L-R$ sur les deux canaux. Les trois se combinent, dans l'ordre de traitement fixe SIDE $\to$ MONO $\to$ DIM. Toute la chaîne n'agit que sur le monitoring en direct ; le rendu hors ligne et l'export l'ignorent entièrement sous \texttt{monitor\_bypass}.
+
 \screenshot{ch07-control-room}{Le panneau de la régie d'écoute, avec le niveau du bus principal et les mesures de sonie}
 
 \subsection{Vu-mètres et indication d'écrêtage}

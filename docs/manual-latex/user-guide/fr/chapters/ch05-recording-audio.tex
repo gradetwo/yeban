@@ -42,6 +42,9 @@ le gain sur le trim d'entrée de la tranche de canal (le paramètre \texttt{inpu
 \paragraph{À propos du monitoring d'entrée : le moteur a un chemin, et la barre de monitoring a un commutateur}
 Le moteur possède bien un chemin de monitoring d'entrée : le prélèvement ne pousse des trames que si « monitoring activé + armé + appareil présent », les mélange à l'étage de monitoring (DIM / MONO / SIDE et le trim de bus s'y appliquent) et le rendu hors ligne saute tout le bloc via \texttt{monitor\_bypass} — le son monitoré \textbf{n'entre donc jamais dans l'export}. Le commutateur de la barre de monitoring d'entrée est câblé : \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) écrit \texttt{EngineHost::set\_input\_monitor\_enabled} dans le même temps (\texttt{engine\_host.rs}), et l'armement est dérivé des pistes armées (\texttt{host/tracks\_mixer.rs}) ; le commutateur est désactivé par défaut. L'activer ouvre la sonde résidente et son vu-mètre ; quand au moins une piste audio est armée et que le périphérique est présent, l'entrée est aussi audible par le bus de monitoring du moteur — sans piste armée, le commutateur ne fait qu'ouvrir la sonde et son vu-mètre, on voit le niveau sans entendre l'entrée. Pour vérifier que l'entrée porte un signal, regardez le vu-mètre résident de la barre de monitoring (il continue de tourner même quand le panneau est fermé), ou utilisez le vu-mètre d'entrée de Paramètres $\to$ Audio : il \textbf{ne fait que mesurer, il ne sonne pas}, et il n'existe que pendant que le panneau est ouvert (fermé, il n'y a pas de monitoring d'arrière-plan ; le flux d'entrée temporaire est démonté).
 
+\paragraph{Les quatre états de monitoring et le gain de monitoring}
+L'état de monitoring est dérivé de l'interrupteur, de l'armement et du périphérique, et prend quatre valeurs : \texttt{Disabled} (interrupteur éteint ; le monitoring n'existe pas et le flux d'entrée n'est pas ouvert pour lui) ; \texttt{Idle} (interrupteur allumé mais aucune piste audio armée ; la prise est silencieuse, en attente d'armement) ; \texttt{Active} (interrupteur allumé, armé, périphérique présent ; la prise sonne) ; \texttt{DeviceLost} (périphérique perdu ; la prise draine du silence et l'état s'affiche de façon voyante, avec priorité sur les trois autres). Distinguez les deux sortes de « pas de son » : \texttt{Idle} signifie allumé mais non armé --- armez une piste audio et ça sonne ; \texttt{DeviceLost} signifie que le périphérique a disparu et doit d'abord être restauré. Le gain de monitoring est un gain linéaire, par défaut $1.0$ (unity : ni amplification ni atténuation).
+
 À l'ouverture de Paramètres $\to$ Audio..., l'application ouvre un flux de test
 d'entrée temporaire pour l'entrée choisie, et l'affichage indique d'abord «
 Test d'entrée en cours · -∞ dBFS » : -∞ signifie qu'aucune crête n'a encore
@@ -107,6 +110,11 @@ Les points n'ont aujourd'hui aucune représentation visible : la barre de transp
 bande de punch. L'enregistrement en boucle a deux dégradations : si la plage de boucle est de longueur nulle ou inconvertible, ou si le départ de capture est déjà après la fin de boucle, le passage dégrade en enregistrement en un seul passage et ne coupe plus de prises par tour.
 
 \subsection{Métronome, compte à rebours et enregistrement}
+
+\paragraph{Il n'y a pas d'enregistrement en boucle}
+Le cycle de transport n'affecte que la porte de lecture ; il ne segmente pas l'enregistrement et n'empile pas les prises : cette application n'a pas d'enregistrement en boucle. Pendant l'enregistrement, atteindre la fin du cycle ne ramène pas automatiquement au début pour un autre passage ; pour enregistrer plusieurs passages, arrêtez et redémarrez manuellement, ou utilisez un intervalle de punch pour borner la plage de remplacement.
+
+\subsection{Métronome, décompte et enregistrement}
 
 Les clics du compte à rebours\index{compte à rebours (count-in)}\index{décompte (count-in)} sont ceux du métronome : même son, même volume, réglé par le volume du
 métronome de la barre de transport ($-$ , pourcentage, $+$ , pas de 5, plage 0--100, défaut 100 ;

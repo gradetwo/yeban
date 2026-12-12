@@ -289,6 +289,8 @@ Das Panel hat einen Monitorbus-Umschalter A/B: A: Haupt-Nahfeldmonitore (main), 
 
 Im Panel gibt es einen A/B-Monitorbus-Umschalter: A sind die Haupt-Nahfeld-Stereomonitore (main), B ist eine Mono-Referenz (alt). Daneben drei Tasten: DIM senkt das Monitoring um 20 dB, MONO summiert zu Mono, um Phasenauslöschung zu prüfen, SIDE lässt nur das Stereo-Differenzsignal (S = L − R) übrig. Die ganze Kette wirkt nur auf das Live-Monitoring: Rendern und Export laufen mit \texttt{monitor\_bypass} und sind nicht betroffen.
 
+Das Panel hat einen Monitorbus-Schalter A/B: A ist das Hauptmonitoring (main, Nahfeld-Stereo), B das Alternativmonitoring (alt, eine Mono-Referenz), und A ist standardmäßig gewählt. Die drei Tasten daneben sind standardmäßig alle aus: DIM senkt das Monitoring fest auf $\times 0.1$ (etwa $-20$ dB, keine Stufen); MONO summiert links und rechts zu $(L+R)/2$ auf beiden Kanälen, zur Prüfung von Phasenauslöschung; SIDE behält nur das Differenzsignal $L-R$ auf beiden Kanälen. Die drei lassen sich kombinieren, in der festen Verarbeitungsreihenfolge SIDE $\to$ MONO $\to$ DIM. Die ganze Kette wirkt nur auf das Live-Monitoring; Offline-Rendering und Export überspringen sie unter \texttt{monitor\_bypass} vollständig.
+
 \screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
 
 \subsection{Pegelanzeigen und Übersteuerungsanzeige}

@@ -25,6 +25,9 @@ input device in Settings $\to$ Audio... and watch the input level (shown live wh
 the panel is open) to confirm a signal is coming in. Then arm\index{record arm} the target track with
 the Arm button (the button always shows R and the armed state is shown by a red background; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
 transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
+
+the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
+transport bar to start recording, and press it again to stop. The input monitor bar carries a monitoring switch (off by default): Arm only changes the armed state and does not enable monitoring --- the switch must also be turned on; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
 stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input. For the input-latency field and recording start-point compensation, see Chapter 11.
 
@@ -48,6 +51,9 @@ This control exists only when the track has a Channel Strip device; a track with
 
 \paragraph{About input monitoring: the engine has a path, and the monitor bar has a switch}
 The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up and defaults to off, updating armed state from the armed tracks. Turning it on enables the resident probe and level meter — whether input audio is actually heard at the speakers still depends on the engine input bus and monitor routing. To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
+
+\paragraph{The four monitor states and monitor gain}
+The monitor state is derived from the switch, arming and the device, and has four values: \texttt{Disabled} (switch off; monitoring does not exist and the input stream is not opened for it); \texttt{Idle} (switch on but no audio track armed; the tap is silent, waiting for arming); \texttt{Active} (switch on, armed, device present; the tap is sounding); \texttt{DeviceLost} (device lost; the tap drains silence and the state is loud, taking display priority over the other three). Keep the two kinds of ``no sound'' apart: \texttt{Idle} means on but not armed --- arm an audio track and it sounds; \texttt{DeviceLost} means the device is gone and must be restored first. Monitor gain is a linear gain, defaulting to $1.0$ (unity: neither boost nor attenuation).
 
 When the Settings $\to$ Audio... panel opens, the app opens a temporary input test
 stream for the selected input, and the readout first shows “Input test running
@@ -114,6 +120,9 @@ recording does not cover the whole interval, landing is refused rather than plac
 partial take. If an old clip only partially overlaps the punch interval, it is split into the left and right residual segments outside the interval and replaced by the same commit (one undo step restores it).
 
 Markers currently have no visible representation in the interface: the transport bar only declares IN/OUT tick properties and renders no readout; the ruler and arrangement view draw no punch band. Loop recording has two degradations: when the loop range is zero-length or cannot be converted, or when the capture start is already past the loop end, the pass degrades to single-pass recording and no longer cuts per-pass takes.
+
+\paragraph{There is no loop recording}
+The transport cycle only affects the playback gate; it does not drive recording segmentation or stack takes: this application has no loop recording. While recording, reaching the cycle end does not jump back to the cycle start for another pass; to record several passes, stop and start again manually, or use a punch interval to bound the replacement range.
 
 \subsection{Metronome, count-in and recording}
 
