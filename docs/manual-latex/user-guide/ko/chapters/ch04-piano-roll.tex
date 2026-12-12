@@ -309,6 +309,8 @@ $\to$ 드럼 머신 생성 (Drums)...에서 대화상자가 열립니다. 스타
 \end{tabular}
 \end{center}
 
+등록 보완(현황과 부재): OpenTune 보정 입구는 오디오 클립 선택 시 「편집 $\rightarrow$ 음정 보정 (OTCP)…」 또는 MCP 도구 \texttt{yeban\_correct\_pitch}이다. 흐름은 백그라운드 비동기 작업(동시 최대 4) $\rightarrow$ \texttt{yeban\_correct\_pitch\_job} 폴링 $\rightarrow$ 제안 전달로 자산 교체(기존 자산 유지), \texttt{autoMerge} 기본 끔, \texttt{predictOnly}는 예측 음표만 반환, 실패 시 아무것도 쓰지 않는다. 포먼트 보정은 미구현이다: \texttt{formant\_factor}는 1.0만 허용하고 그 외 값은 생성 시 강하게 거부되며, signalsmith에도 포먼트 유지 옵션이 없다. 제한과 거부면: 모노만 가능(스테레오는 \texttt{otcpStereoUnsupported}), 기존 OpenTune 외부 바인딩이 있으면 이중 보정 거부(\texttt{otcpDoubleCorrection}), \texttt{mode}는 \texttt{snapNotes}만, \texttt{keyRoot} 0--11, \texttt{scale} 8개 값, \texttt{tuningHz} (0, 20000] 기본 440, OpenTune 바이너리는 사용자가 제공하는 API 브랜치 빌드여야 하며(\texttt{YEBAN\_OPENTUNE\_BIN} 또는 \textasciitilde{}/.local/bin/OpenTune), 없거나 기능이 부족하면 크게 오류를 낸다. 보컬 전조 DSP 아홉 매개변수: \texttt{shift\_cents} 센트(기본 0, $\pm$1200 상한), \texttt{snap\_to\_semitone} 불리언(기본 끔, 100센트 배수에 스냅), \texttt{formant\_factor} 무차원(1.0만), \texttt{lookahead\_samples} 샘플(기본 5, 상한 64), \texttt{chunk\_samples} 샘플(기본 480), \texttt{estimation\_window\_samples} 샘플(기본 2048, 하한 512), \texttt{min\_autocorr\_peak} 무차원(기본 0.5, (0, 1)), \texttt{reanchor\_relative\_change} 상대 편차(기본 0.02, (0, 0.5]), \texttt{transition\_fade\_s} 초(기본 0.005, 음수 불가). 슬라이스 shift 실제 기준: \texttt{chunk\_samples} 슬라이스 단위로 처리하고 chunk마다 영수증과 유성 플래그를 낸다. 샘플 조율은 $|\mathrm{shift}| \le 0.5$센트 데드밴드에서 그대로 통과, 1200센트 초과 거부, 길이 불변. 보정 음표표는 OpenTune이 검출한 음표이며 야반 악보가 아니고, 프로브는 과분할되어 짧은 조각을 포함한다. 작업 영수증이 없으면 빈 표 대신 \texttt{otcpNotesUnavailable}를 보고하며 v1은 음표를 즉석 계산하지 않는다.
+
 \section{도움말 항목 매핑}
 
 \begin{table}[htbp]

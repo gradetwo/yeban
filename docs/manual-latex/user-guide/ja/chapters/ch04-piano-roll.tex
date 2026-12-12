@@ -295,6 +295,8 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 \end{tabular}
 \end{center}
 
+登記補遺（現状と不在）：OpenTune 補正の入口は、オーディオクリップ選択時の「編集 $\rightarrow$ 音程補正 (OTCP)…」または MCP ツール \texttt{yeban\_correct\_pitch}。流れはバックグラウンド非同期ジョブ（同時最大 4）$\rightarrow$ \texttt{yeban\_correct\_pitch\_job} でポーリング $\rightarrow$ 提案交付でアセットを差し替え（旧アセット保持）、\texttt{autoMerge} は既定オフ、\texttt{predictOnly} は予測音符のみ返し、失敗時は何も書き込まない。フォルマント補正は未実装：\texttt{formant\_factor} は 1.0 のみ受け付け、他値は構築時に硬く拒否され、signalsmith にもフォルマント保持オプションはない。制限と拒否面：モノラルのみ（ステレオは \texttt{otcpStereoUnsupported}）、既存の OpenTune 外部バインディングがあると二重補正を拒否（\texttt{otcpDoubleCorrection}）、\texttt{mode} は \texttt{snapNotes} のみ、\texttt{keyRoot} 0--11、\texttt{scale} 8 値、\texttt{tuningHz} (0, 20000] 既定 440、OpenTune バイナリはユーザーが用意する API ブランチビルド必須（\texttt{YEBAN\_OPENTUNE\_BIN} または \textasciitilde{}/.local/bin/OpenTune）で、欠落・能力不足は大きくエラーになる。人声移調 DSP の九パラメータ：\texttt{shift\_cents} セント（既定 0、$\pm$1200 上限）、\texttt{snap\_to\_semitone} 真偽値（既定オフ、100 セント倍数へ吸着）、\texttt{formant\_factor} 無次元（1.0 のみ）、\texttt{lookahead\_samples} サンプル（既定 5、上限 64）、\texttt{chunk\_samples} サンプル（既定 480）、\texttt{estimation\_window\_samples} サンプル（既定 2048、下限 512）、\texttt{min\_autocorr\_peak} 無次元（既定 0.5、(0, 1)）、\texttt{reanchor\_relative\_change} 相対偏差（既定 0.02、(0, 0.5]）、\texttt{transition\_fade\_s} 秒（既定 0.005、非負）。スライス shift の実際：\texttt{chunk\_samples} のスライス単位で処理し chunk ごとにレシートと有声フラグを出す。サンプル調律は $|\mathrm{shift}| \le 0.5$ セントの不感帯では素通し、1200 セント超は拒否、長さ不変。補正音符表は OpenTune が検出した音符で夜半の楽譜ではなく、プローブは過分割し短い断片を含む。ジョブレシートが無ければ空表でなく \texttt{otcpNotesUnavailable} を報告し、v1 は音符を随時計算しない。
+
 \section{ヘルプトピックの対応}
 
 \begin{table}[htbp]

@@ -268,6 +268,8 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 \end{tabular}
 \end{center}
 
+登记补遗（现状与缺席）：OpenTune 校正入口为选中音频片段后「编辑 $\rightarrow$ 音高校正 (OTCP)…」或 MCP \texttt{yeban\_correct\_pitch}；流程为后台异步任务（同时最多 4 个）$\rightarrow$ \texttt{yeban\_correct\_pitch\_job} 轮询 $\rightarrow$ 提案交付换资产（旧资产保留），\texttt{autoMerge} 缺省关、\texttt{predictOnly} 只返预测音符，失败不落盘。共振峰修正未实现：\texttt{formant\_factor} 只接受 1.0，其余值构造期硬拒绝，signalsmith 亦无共振峰保持选项。限定与拒绝面：仅单声道（立体声 \texttt{otcpStereoUnsupported}）、已挂 OpenTune 外部绑定拒绝双重校正（\texttt{otcpDoubleCorrection}）、\texttt{mode} 仅 \texttt{snapNotes}、\texttt{keyRoot} 0--11、\texttt{scale} 八值、\texttt{tuningHz} (0, 20000] 缺省 440、OpenTune 二进制须用户自备 API 分支构建（\texttt{YEBAN\_OPENTUNE\_BIN} 或 \textasciitilde{}/.local/bin/OpenTune），缺失或能力不足响亮报错。人声移调 DSP 九参数：\texttt{shift\_cents} 音分（缺省 0，$\pm$1200 上限）、\texttt{snap\_to\_semitone} 布尔（缺省关，吸附 100 音分整数倍）、\texttt{formant\_factor} 无量纲（只 1.0）、\texttt{lookahead\_samples} 采样（缺省 5，上限 64）、\texttt{chunk\_samples} 采样（缺省 480）、\texttt{estimation\_window\_samples} 采样（缺省 2048，下限 512）、\texttt{min\_autocorr\_peak} 无量纲（缺省 0.5，(0, 1)）、\texttt{reanchor\_relative\_change} 相对偏差（缺省 0.02，(0, 0.5]）、\texttt{transition\_fade\_s} 秒（缺省 0.005，非负）。切片 shift 实际口径：移调按 \texttt{chunk\_samples} 切片处理、逐 chunk 出收据与浊音标志；样本音准校正 $|\mathrm{shift}| \le 0.5$ 音分死区直通、$>1200$ 音分拒绝、时长不变。校正音符表是 OpenTune 检测到的音符、不是夜半乐谱，探针会过分割含短碎片；无任务收据时报 \texttt{otcpNotesUnavailable} 不返空表，v1 不现算。
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]
