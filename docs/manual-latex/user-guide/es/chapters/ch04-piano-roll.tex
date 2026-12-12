@@ -216,6 +216,8 @@ La generación se envía como una edición deshacible. Si la pista destino ya ti
 
 \paragraph{Resolución de problemas de la batería} Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «没有撤销会话，无法生成» (la línea de error de este diálogo aún no está localizada: en la interfaz en español se muestra en chino). Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo~\ref{ch:troubleshooting}: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.
 
+Al final de este capítulo, la sección «Inicio rápido de la máquina de tambores» resume brevemente lo mismo.
+
 \section{Resumen: acciones frecuentes}
 
 Las cuatro acciones que más se usan al escribir día a día están reunidas aquí; los
@@ -263,6 +265,7 @@ Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta
 \section{Corrección de tono (OTCP)}
 
 Para abrirla, selecciona un clip de audio y usa «Editar $\rightarrow$ Corrección de tono (OTCP)…»; las herramientas MCP \texttt{yeban\_correct\_pitch} (enviar), \texttt{yeban\_correct\_pitch\_job} (consultar el estado) y \texttt{yeban\_correct\_pitch\_notes} (leer la tabla de notas) hacen lo mismo. La corrección ajusta las notas detectadas en el clip a la tonalidad y la escala indicadas: cada nota recibe una altura MIDI objetivo, y su desviación se mide en cents.
+La descripción más completa y la resolución de problemas están más arriba en este capítulo, en la subsección «Generación de batería: inicio rápido y resolución de problemas».
 
 Parámetros: \texttt{keyRoot} es un entero de 0 a 11 (C=0); \texttt{scale} es un nombre de escala (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} es por defecto \texttt{snapNotes}, y v1 solo ejecuta ese modo (regenerate y notesOnly aún no están abiertos); \texttt{tuningHz} es la frecuencia de referencia, por defecto 440, en (0, 20000]; \texttt{autoMerge} en verdadero fusiona automáticamente la propuesta de entrega; \texttt{predictOnly} en verdadero solo predice notas, sin exportar ni entregar; \texttt{noteOps} es un array de objetos, que se pasa sin cambios a la edición de notas.
 
