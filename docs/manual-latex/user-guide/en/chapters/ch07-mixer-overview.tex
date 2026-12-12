@@ -36,8 +36,7 @@ first: it defaults to Off (not recording), and in that state a parameter change
 during playback is just a static edit — one ordinary change, never a curve over
 time. Each lane's label layer carries a write-mode button (accessibility id shaped
 like \texttt{track-0-automation-volume-write-mode}); one click toggles between Off
-and Touch, and Touch writes only while that parameter is being held, stopping when
-you let go. The model also has Write and Latch; this version has no recording
+and Touch; Touch writes a single point at the playhead when you let go --- while held it only previews/changes the current value and does not write a continuous curve. The model also has Write and Latch; this version has no recording
 behaviour behind them, so lanes carrying those values from older projects display
 as Touch and the next click returns them to Off.
 

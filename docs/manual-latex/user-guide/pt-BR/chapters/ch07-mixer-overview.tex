@@ -34,6 +34,7 @@ mesmo estado do projeto, então os valores exibidos concordam com o mixer.
 
 Nenhum selo na tira de canal\index{tira de canal (channel strip)} informa a leitura de automação. O selo fica em cada lane de automação do arranjo (\texttt{automation.rs}, \texttt{badge\_in}): com a leitura desligada mostra «Leitura desligada»; com um modo de escrita armado acrescenta «$\bullet$ Touch» (ou o modo armado). O selo apenas informa o estado e não altera nenhum parâmetro. Com a leitura ligada, a posição do fader e a leitura em dB vêm do valor de automação na cabeça de reprodução; com ela desligada, a leitura continua sendo o valor estático do projeto.
 READ significa que alguma lane de automação da faixa tem a leitura ligada (read_enabled); AUTO significa que existe lane mas a leitura está desligada; sem selo, a faixa ainda não tem lane.
+continua sendo o valor estático do projeto; sem selo, a faixa ainda não tem pista.
 
 Para que «ajustar enquanto ouve» realmente fique no projeto, veja primeiro o modo de
 gravação: ele vem em Desligado (Off) por padrão (sem gravar), e nesse estado uma mudança durante
@@ -44,6 +45,7 @@ alterna entre Desligado e Toque (Touch), e Toque grava apenas enquanto o parâme
 segurado, parando ao soltar. O modelo também conhece Write e Latch; esta versão não
 tem comportamento de gravação por trás deles, então lanes com esses valores vindas de
 projetos antigos aparecem como Toque e o próximo clique as devolve para Desligado.
+alterna entre Off e Touch; Touch grava um único ponto na cabeça de reprodução ao soltar --- enquanto segurado, apenas pré-visualiza/altera o valor atual, sem gravar uma curva contínua.
 
 \screenshot{ch07-mixer-console}{O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus}
 

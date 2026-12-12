@@ -42,7 +42,7 @@ chapter	section	anchor
 05	Lassen Sie sich nicht von „vollständig“ täuschen	audio-receipt-honesty
 05	Hardware-MIDI-Ausgang und Clock-Host	midi-clock-host
 05	Asset-Pool und Audio-Assets	audio-asset-pool
-06	Automationsspuren anzeigen	automation-show-lanes
+06	Automations-Lanes anzeigen	automation-show-lanes
 06	Kurve zeichnen und bearbeiten	automation-edit-curve
 06	Schreibmodi	automation-write-modes
 06	Einen Parameter binden	automation-target-binding

@@ -30,17 +30,19 @@ Le badge READ / AUTO d'une tranche de console indique si l'automation est lue :
 READ signifie qu'au moins une lane d'automation de la piste a sa lecture activée (read_enabled) ; AUTO signifie qu'une lane existe
 mais que la lecture est coupée ; pas de
 badge signifie qu'aucune lane n'existe encore.
+résultat d'automatisation à la tête de lecture ; AUTO signifie qu'une voie existe
 
 Pour que « régler en écoutant » soit réellement enregistré, vérifiez d'abord le mode
 d'écriture : il vaut Arrêt (Off) par défaut (pas d'enregistrement), et dans cet état une
 modification pendant la lecture n'est qu'une édition statique — une modification
-ordinaire, jamais une courbe dans le temps. La couche d'étiquette de chaque lane
+ordinaire, jamais une courbe dans le temps. La couche d'étiquette de chaque voie
 porte un bouton de mode d'écriture (identifiant d'accessibilité de la forme
 \texttt{track-0-automation-volume-write-mode}), qui affiche « mode d'écriture Arrêt / Touche » : un clic bascule entre Arrêt et Touche (Touch),
 et Touche n'écrit que pendant que le paramètre est tenu, en s'arrêtant au relâchement.
 Le modèle connaît aussi Write et Latch ; cette version n'a aucun comportement
 d'enregistrement derrière eux : les lanes qui portent ces valeurs depuis d'anciens
 projets s'affichent comme Touche et le clic suivant les ramène à Arrêt.
+et Touch ; Touch écrit un seul point à la tête de lecture au relâchement --- pendant le maintien, il ne fait qu'apercevoir/modifier la valeur actuelle, sans écrire de courbe continue.
 
 \screenshot{ch07-mixer-console}{La console de mixage en entier, avec les tranches de console, les faders, mute/solo et le bus principal}
 

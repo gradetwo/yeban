@@ -41,13 +41,14 @@ pero la lectura está apagada; sin insignia, la pista aún no tiene lane.
 Para que «ajustar mientras escuchas» quede de verdad en el proyecto, mira primero el
 modo de escritura: viene en Apagado (Off) por defecto (sin grabar), y en ese estado un cambio
 durante la reproducción es solo una edición estática —un cambio normal, nunca una
-curva en el tiempo. La capa de etiqueta de cada lane lleva un botón de modo de
+curva en el tiempo. La capa de etiqueta de cada carril lleva un botón de modo de
 escritura (id de accesibilidad con la forma
 \texttt{track-0-automation-volume-write-mode}), que muestra «modo de escritura Apagado / Toque»: un clic alterna entre Apagado y Toque (Touch), y
 Toque escribe solo mientras se mantiene el parámetro, deteniéndose al soltar. El
 modelo conoce además Write y Latch; esta versión no tiene comportamiento de grabación
 detrás de ellos, así que las lanes que traen esos valores de proyectos antiguos se
 muestran como Toque y el siguiente clic las devuelve a Apagado.
+Touch escribe un solo punto en la cabeza de reproducción al soltar; mientras se mantiene, solo previsualiza/cambia el valor actual, sin escribir una curva continua.
 
 \screenshot{ch07-mixer-console}{La consola del mezclador completa, con las tiras de canal, los faders, silencio/solo y el bus maestro etiquetados}
 
