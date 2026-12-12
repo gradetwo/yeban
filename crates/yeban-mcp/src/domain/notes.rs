@@ -3322,11 +3322,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         ));
                     }
                     Some(Value::Null) => None,
-                    Some(value) => Some(read_non_empty_string(
+                    Some(value) => Some(read_hex_color(
                         SET_TRACK_COLOR_KIND,
                         value,
                         SET_TRACK_COLOR_COLOR_FIELD,
-                        "trackColorMustBeNonEmptyString",
+                        "trackColorMustBeHexColor",
                     )?),
                 },
             })
@@ -4865,11 +4865,11 @@ fn parse_section_patch(payload: &Map<String, Value>) -> Result<SectionPatch, Fau
     let color = match payload.get(SECTION_COLOR_FIELD) {
         None => None,
         Some(Value::Null) => Some(None),
-        Some(value) => Some(Some(read_non_empty_string(
+        Some(value) => Some(Some(read_hex_color(
             SECTION_PAYLOAD_FIELD,
             value,
             SECTION_COLOR_FIELD,
-            "sectionColorMustBeNonEmptyString",
+            "sectionColorMustBeHexColor",
         )?)),
     };
     Ok(SectionPatch {
@@ -4929,14 +4929,35 @@ fn parse_scene_patch(payload: &Map<String, Value>) -> Result<ScenePatch, Fault> 
     let color = match payload.get(SCENE_COLOR_FIELD) {
         None => None,
         Some(Value::Null) => Some(None),
-        Some(value) => Some(Some(read_non_empty_string(
+        Some(value) => Some(Some(read_hex_color(
             SCENE_PAYLOAD_FIELD,
             value,
             SCENE_COLOR_FIELD,
-            "sceneColorMustBeNonEmptyString",
+            "sceneColorMustBeHexColor",
         )?)),
     };
     Ok(ScenePatch { name, tempo, color })
+}
+
+/// 读一个**十六进制色标**键：非空字符串且须合显示侧同一解析口径
+/// （[`yeban_model::color::parse_hex_color`]，可选 `#` + 3/6 位十六进制），
+/// 非法值响亮拒绝——不得写入后再由显示侧静默回退。
+fn read_hex_color(
+    payload_field: &str,
+    value: &Value,
+    field: &str,
+    reason: &str,
+) -> Result<String, Fault> {
+    let text = read_non_empty_string(payload_field, value, field, reason)?;
+    if yeban_model::color::parse_hex_color(&text).is_none() {
+        return Err(fault_json!(invalid_param, format!(
+                "`{payload_field}.{field}` 不是合法色标: {text:?} \
+                 (合法写法: 可选 `#` + 3/6 位十六进制, 如 `#RGB` 或 `#RRGGBB`)"
+            ), "field": format!("{payload_field}.{field}"),
+                "reason": reason,
+                "received": text,));
+    }
+    Ok(text)
 }
 
 /// 读一个**必须是非空字符串**的文本键。
@@ -9140,6 +9161,24 @@ mod transport_config_tests {
                 ..
             } => (message.as_str(), data),
             other => panic!("期望领域失败, 实际 {other:?}"),
+
+mod hex_color_write_tests {
+    use super::*;
+
+    fn fault_text(fault: &Fault) -> String {
+        format!("{fault:?}")
+    }
+
+    #[test]
+    fn section_color_rejects_invalid_hex_loudly() {
+        for bad in ["red", "#12", "#gggggg"] {
+            let payload: Map<String, Value> =
+                serde_json::from_value(serde_json::json!({ "color": bad })).unwrap();
+            let fault = parse_section_patch(&payload).expect_err("非法段落色必须被拒");
+            assert!(
+                fault_text(&fault).contains("#RRGGBB"),
+                "错误信息须含合法写法: {fault:?}"
+            );
         }
     }
 
@@ -9180,5 +9219,44 @@ mod transport_config_tests {
             "改预备拍不得把用户调好的音量打回缺省"
         );
         assert_eq!(new_config.count_in_bars, 1);
+
+    fn scene_color_rejects_invalid_hex_loudly() {
+        let payload: Map<String, Value> =
+            serde_json::from_value(serde_json::json!({ "color": "red" })).unwrap();
+        let fault = parse_scene_patch(&payload).expect_err("非法场景色必须被拒");
+        assert!(fault_text(&fault).contains("#RRGGBB"), "{fault:?}");
+    }
+
+    #[test]
+    fn section_and_scene_color_accept_legal_hex() {
+        for good in ["#abc", "abc", "#2C3A63", "2c3a63"] {
+            let payload: Map<String, Value> =
+                serde_json::from_value(serde_json::json!({ "color": good })).unwrap();
+            assert_eq!(
+                parse_section_patch(&payload).unwrap().color,
+                Some(Some(good.to_owned()))
+            );
+            assert_eq!(
+                parse_scene_patch(&payload).unwrap().color,
+                Some(Some(good.to_owned()))
+            );
+        }
+    }
+
+    #[test]
+    fn track_color_rejects_invalid_hex_loudly() {
+        let ops = serde_json::json!([{
+            "kind": "setTrackColor",
+            "trackId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "color": "red",
+        }]);
+        let fault = parse_ops(&ops).expect_err("非法轨道色必须被拒");
+        assert!(fault_text(&fault).contains("#RRGGBB"), "{fault:?}");
+        let ops = serde_json::json!([{
+            "kind": "setTrackColor",
+            "trackId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "color": "#2C3A63",
+        }]);
+        assert!(parse_ops(&ops).is_ok());
     }
 }

@@ -63,6 +63,7 @@ pub mod beat_import;
 pub mod builtin_instrument;
 pub mod clip_fade;
 pub mod clip_ops;
+pub mod color;
 pub mod commit;
 pub mod container;
 pub mod drums;
