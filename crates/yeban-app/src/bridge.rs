@@ -7944,15 +7944,21 @@ impl ViewState {
                 });
             }
         } else {
-            for id in selected_ulids {
-                for note in &self.notes {
-                    if &note.id != id {
-                        continue;
-                    }
-                    span = Some(match span {
-                        None => (note.start_tick, note.end_tick),
-                        Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
-                    });
+            let mut matched = 0usize;
+            for note in &self.notes {
+                let freq = selected_ulids
+                    .iter()
+                    .filter(|id| id.as_str() == note.id.as_str())
+                    .count();
+                if freq == 0 {
+                    continue;
+                }
+                span = Some(match span {
+                    None => (note.start_tick, note.end_tick),
+                    Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
+                });
+                matched += freq;
+                if matched == selected_ulids.len() {
                     break;
                 }
             }
@@ -7982,15 +7988,21 @@ impl ViewState {
                 });
             }
         } else {
-            for id in selected_placement_ids {
-                for clip in &self.clips {
-                    if &clip.placement_id != id {
-                        continue;
-                    }
-                    span = Some(match span {
-                        None => (clip.start_tick, clip.end_tick),
-                        Some((start, end)) => (start.min(clip.start_tick), end.max(clip.end_tick)),
-                    });
+            let mut matched = 0usize;
+            for clip in &self.clips {
+                let freq = selected_placement_ids
+                    .iter()
+                    .filter(|id| id.as_str() == clip.placement_id.as_str())
+                    .count();
+                if freq == 0 {
+                    continue;
+                }
+                span = Some(match span {
+                    None => (clip.start_tick, clip.end_tick),
+                    Some((start, end)) => (start.min(clip.start_tick), end.max(clip.end_tick)),
+                });
+                matched += freq;
+                if matched == selected_placement_ids.len() {
                     break;
                 }
             }
@@ -8000,15 +8012,8 @@ impl ViewState {
 
     /// 工程的**内容末端 tick**：全部剪辑摆放与全部段落的 `end_tick` 的最大值。
     #[must_use]
-    pub fn content_end_tick(&self) -> u64 {
-        let mut end = 0_u64;
-        for clip in &self.clips {
-            end = end.max(clip.end_tick);
-        }
-        for section in &self.sections {
-            end = end.max(section.end_tick);
-        }
-        end
+    pub const fn content_end_tick(&self) -> u64 {
+        self.content_end_tick
     }
 
     /// 工程的**可闻末端 tick**：未静音剪辑摆放的 `end_tick` 最大值。

@@ -3217,6 +3217,22 @@ pub(super) fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
             if !volume_db.is_finite() {
                 continue;
             }
+            let fraction = crate::bridge::volume_fraction(*volume_db);
+            let fraction_same = fractions_vec
+                .row_data(index)
+                .is_some_and(|cur| cur.to_bits() == fraction.to_bits());
+            let Some(mut row) = tracks.row_data(index) else {
+                continue;
+            };
+            let db_same = row.volume_db.to_bits() == volume_db.to_bits();
+            if db_same
+                && fraction_same
+                && volumes_vec
+                    .row_data(index)
+                    .is_some_and(|cur| !cur.is_empty())
+            {
+                continue;
+            }
             let display = volume_display_of(*volume_db);
             if volumes_vec
                 .row_data(index)
@@ -3224,17 +3240,10 @@ pub(super) fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
             {
                 volumes_vec.set_row_data(index, display.into());
             }
-            let fraction = crate::bridge::volume_fraction(*volume_db);
-            if fractions_vec
-                .row_data(index)
-                .is_none_or(|cur| cur.to_bits() != fraction.to_bits())
-            {
+            if !fraction_same {
                 fractions_vec.set_row_data(index, fraction);
             }
-            let Some(mut row) = tracks.row_data(index) else {
-                continue;
-            };
-            if row.volume_db.to_bits() != volume_db.to_bits() {
+            if !db_same {
                 row.volume_db = *volume_db;
                 tracks.set_row_data(index, row);
             }

@@ -4643,31 +4643,47 @@ pub(super) fn view_to_eq_rows(view: &ViewState) -> Vec<EqTrackData> {
 }
 
 pub(super) fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
+    let track_count = view.tracks.len();
+    let mut track_clips: Vec<([&str; 4], usize)> = vec![([""; 4], 0); track_count];
+    let mut remaining = track_count;
+    for c in &view.clips {
+        if remaining == 0 {
+            break;
+        }
+        if let Some((names, count)) = track_clips.get_mut(c.track_index)
+            && *count < 4
+        {
+            names[*count] = c.clip_name.as_str();
+            *count += 1;
+            if *count == 4 {
+                remaining -= 1;
+            }
+        }
+    }
     view.tracks
         .iter()
         .map(|trk| {
             let next_id = (trk.index + 1) as i32;
-            let mut clip_names = [""; 4];
-            let mut found = 0usize;
-            for c in &view.clips {
-                if c.track_index == trk.index {
-                    clip_names[found] = c.clip_name.as_str();
-                    found += 1;
-                    if found == 4 {
-                        break;
-                    }
-                }
-            }
-            let [clip1, clip2, clip3, clip4] = clip_names;
+            let [clip1, clip2, clip3, clip4] = track_clips
+                .get(trk.index)
+                .map_or([""; 4], |(names, _)| *names);
+            let kind = match trk.kind {
+                "midi" => SharedString::from("MIDI"),
+                "audio" => SharedString::from("AUDIO"),
+                "bus" => SharedString::from("BUS"),
+                "master" => SharedString::from("MASTER"),
+                "folder" => SharedString::from("FOLDER"),
+                other => other.to_uppercase().into(),
+            };
 
             TrackData {
                 id: next_id,
-                name: trk.name.clone().into(),
-                kind: trk.kind.to_uppercase().into(),
+                name: SharedString::from(trk.name.as_str()),
+                kind,
                 color: to_color(trk.color_rgb),
-                bus: trk.bus_name.clone().into(),
+                bus: SharedString::from(trk.bus_name.as_str()),
                 volume_db: trk.volume_db,
-                pan: trk.pan_display.clone().into(),
+                pan: SharedString::from(trk.pan_display.as_str()),
                 muted: trk.mute,
                 soloed: trk.solo,
                 solo_safe: trk.solo_safe,
@@ -4737,11 +4753,17 @@ pub(super) fn timeline_block_data(
     } else {
         i32::try_from(clip.note_count).unwrap_or(i32::MAX)
     };
+    let peaks = waveform_peaks_for(clip);
+    let waveform_peaks = if peaks.is_empty() {
+        ModelRc::default()
+    } else {
+        ModelRc::new(VecModel::from(peaks))
+    };
     TimelineBlockData {
         index: i32::try_from(index).unwrap_or(i32::MAX),
         track_id,
-        clip_ulid: clip.placement_id.clone().into(),
-        label: clip.label.clone().into(),
+        clip_ulid: SharedString::from(clip.placement_id.as_str()),
+        label: SharedString::from(clip.label.as_str()),
         start_px: clip.x.max(0.0),
         width_px: clip.width.max(12.0),
         is_audio,
@@ -4753,7 +4775,7 @@ pub(super) fn timeline_block_data(
         marker_color: to_color(marker_rgb),
         fade_color: to_color(fade_rgb),
         note_count,
-        waveform_peaks: ModelRc::new(VecModel::from(waveform_peaks_for(clip))),
+        waveform_peaks,
         fade_in_ticks: i32::try_from(clip.fade_in_ticks).unwrap_or(i32::MAX),
         fade_out_ticks: i32::try_from(clip.fade_out_ticks).unwrap_or(i32::MAX),
     }
