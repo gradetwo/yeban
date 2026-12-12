@@ -35,6 +35,8 @@ Master-Bus: Er wird nicht als Erstellungseintrag angeboten, das Menü hat keinen
 über MCP mit \texttt{Master} wird laut abgelehnt und nennt die vorhandene Master-Bus-Spur, statt still eine zweite
 anzulegen.
 
+Der Standardname einer neuen Spur ist „Typpräfix + vorhandene Spuren derselben Art + 1“: \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{} für MIDI-Spuren, \texttt{Audio 1}, \ldots{} für Audiospuren und \texttt{Aux 1}, \ldots{} für Aux-Bus-Spuren. Gezählt werden nur Spuren derselben Art; nach einem Löschen kann eine neue Spur daher denselben Namen wie eine vorhandene bekommen --- Namen sind nicht garantiert eindeutig. Beim Erstellen einer MIDI-Spur wird außerdem automatisch der eingebaute Synthesizer in den ersten Slot (Slot 0) eingefügt, sodass die neue Spur sofort klingt; Audio- und Aux-Bus-Spuren erhalten kein automatisch eingefügtes Instrument.
+
 Der Eintrag „Ausgewählte Spur löschen" entfernt die ausgewählte Spur.
 
 Songtexte sind kein vierter Spurtyp: Die projektweite ``Lyrics timeline'' (Text-Zeitachse) steht im gleichnamigen Abschnitt in Kapitel 8; sie nimmt weder am Mix noch am Routing teil.

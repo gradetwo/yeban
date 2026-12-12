@@ -32,6 +32,8 @@ qu'une : elle n'est pas proposée comme entrée de création, le menu n'a aucune
 côté MCP avec \texttt{Master} est refusé bruyamment, en nommant la piste de bus master existante, au lieu de créer
 silencieusement une seconde piste.
 
+Le nom par défaut d'une nouvelle piste est « préfixe de type + pistes existantes du même type + 1 » : \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{} pour les pistes MIDI, \texttt{Audio 1}, \ldots{} pour les pistes audio et \texttt{Aux 1}, \ldots{} pour les pistes de bus auxiliaire. Seules les pistes du même type sont comptées ; après une suppression, une nouvelle piste peut donc porter le même nom qu'une piste existante --- les noms ne sont pas garantis uniques. La création d'une piste MIDI insère aussi automatiquement le synthétiseur intégré dans le premier emplacement (slot 0), de sorte que la nouvelle piste sonne immédiatement ; les pistes audio et de bus auxiliaire ne reçoivent aucun instrument automatiquement.
+
 « Supprimer la piste sélectionnée » retire la piste sélectionnée du menu.
 
 Les paroles ne sont pas un quatrième type de piste : la ``Lyrics timeline'' (chronologie des paroles), au niveau du projet, est décrite dans la section du même nom au chapitre 8 ; elle ne participe ni au mixage ni au routage.

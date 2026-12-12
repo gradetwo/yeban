@@ -34,6 +34,8 @@ ela não é oferecida como entrada de criação, o menu não tem entrada para el
 \texttt{Master} é recusado de forma ruidosa, nomeando a faixa de bus master existente, em vez de criar em silêncio
 uma segunda.
 
+O nome padrão de uma faixa nova é ``prefixo do tipo + faixas existentes do mesmo tipo + 1'': \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{} para faixas MIDI, \texttt{Audio 1}, \ldots{} para faixas de áudio e \texttt{Aux 1}, \ldots{} para faixas de bus auxiliar. Só contam as faixas do mesmo tipo, então, depois de uma exclusão, uma faixa nova pode ficar com o mesmo nome de outra existente; os nomes não têm unicidade garantida. Criar uma faixa MIDI também insere automaticamente o sintetizador integrado no primeiro slot (slot 0), de modo que a faixa nova soa de imediato; faixas de áudio e de bus auxiliar não recebem instrumento automaticamente.
+
 A entrada Excluir faixa selecionada remove a faixa selecionada.
 
 A letra não é um quarto tipo de faixa: a ``Lyrics timeline'' (linha do tempo da letra), no nível do projeto, está na seção de mesmo nome do capítulo 8; ela não participa da mixagem nem do roteamento.

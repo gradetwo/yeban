@@ -35,6 +35,8 @@ una sola: no se ofrece como entrada de creación, el menú no tiene entrada para
 con \texttt{Master} se rechaza de forma ruidosa, nombrando la pista de bus maestro existente, en lugar de crear en
 silencio una segunda.
 
+El nombre por defecto de una pista nueva es «prefijo de tipo + pistas existentes del mismo tipo + 1»: \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{} para pistas MIDI, \texttt{Audio 1}, \ldots{} para pistas de audio y \texttt{Aux 1}, \ldots{} para pistas de bus auxiliar. Solo se cuentan las pistas del mismo tipo, así que tras borrar una, una pista nueva puede acabar con el mismo nombre que otra existente; los nombres no están garantizados como únicos. Al crear una pista MIDI también se inserta automáticamente el sintetizador integrado en la primera ranura (slot 0), de modo que la pista nueva suena de inmediato; las pistas de audio y de bus auxiliar no reciben ningún instrumento automáticamente.
+
 Eliminar pista seleccionada quita la pista seleccionada desde el menú.
 
 La letra no es un cuarto tipo de pista: la ``Lyrics timeline'' (línea de tiempo de la letra), a nivel de proyecto, se describe en la sección homónima del capítulo 8; no participa en la mezcla ni en el enrutado.

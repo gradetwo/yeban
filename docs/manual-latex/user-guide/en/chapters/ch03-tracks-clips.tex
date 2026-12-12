@@ -33,6 +33,8 @@ The model also has a built-in master bus track (\texttt{TrackKind::Master}). The
 system: it is not offered as a creation entry, the menu has no entry for it, and MCP \texttt{addTrack} with
 \texttt{Master} is rejected loudly, naming the existing master bus track, instead of quietly creating a second one.
 
+A new track's default name is ``type prefix + existing tracks of the same kind + 1'': \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{} for MIDI tracks, \texttt{Audio 1}, \ldots{} for audio tracks and \texttt{Aux 1}, \ldots{} for aux bus tracks. Only tracks of the same kind are counted, so after a deletion a new track can end up with the same name as an existing one; names are not guaranteed unique. Creating a MIDI track also automatically inserts the built-in synthesizer in the first slot (slot 0), so the new track sounds right away; audio and aux bus tracks get no instrument inserted automatically.
+
 Delete Selected Track removes the selected track from the menu.
 
 Lyrics are not a fourth track type: the project-level ``Lyrics timeline'' is covered in the section of that name in Chapter 8; it takes no part in mixing or routing.
