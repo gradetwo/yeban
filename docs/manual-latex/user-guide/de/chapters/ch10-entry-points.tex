@@ -29,6 +29,8 @@ Start mit \texttt{yeban-tui [Projekt.yeban]} (ohne Argument öffnet sich das Dem
 
 Die TUI-Zwischenablage ist von der GUI getrennt: Clips und Noten haben je eine eigene Zwischenablage (Ctrl+C kopieren, Ctrl+V einfügen, Ctrl+X ausschneiden, je nach Fokus im Clip-Raster oder in der Notenansicht), Clip-Einfügen landet am Takt-Cursor auf der ausgewählten Spur und Noten-Einfügen am Cursor-Tick in der Notenansicht; die TUI hat keine Automations-Zwischenablage und tauscht nichts mit der GUI-Zwischenablage aus.
 
+Der TUI-Befehlsmodus kennt \texttt{:quantize [Raster-Ticks] [Stärke] [Swing]}: Das Raster ist eine beliebige positive Tick-Zahl (Standard 240, also 1/16 bei 960 PPQ), die Stärke 0--100 mit Standard 100, der Swing 0--100 mit Standard 0; Werte außerhalb des Bereichs oder überzählige Argumente drucken nur die Nutzungszeile und ändern das Projekt nicht. Anders als im GUI-Dialog, wo das Raster als Notenwert gewählt wird, steht hier direkt die Tick-Zahl. Auch der Geltungsbereich ist abgesichert: Liegt unter dem Cursor kein Clip, wird der Befehl mit dem Hinweis abgelehnt, den Cursor zuerst auf einen Clip zu setzen --- er wirkt nie auf das ganze Projekt. In der Notenansicht mit ausgewählten Noten werden nur diese quantisiert, sonst alle Noten des Clips unter dem Cursor; Nicht-MIDI-Clips und Clips ohne Noten werden ebenfalls abgelehnt.
+
 \begin{table}[htbp]
 \centering
 \caption{Wofür welcher Einstieg passt}

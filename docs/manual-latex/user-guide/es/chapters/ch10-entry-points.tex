@@ -31,6 +31,8 @@ Se inicia con \texttt{yeban-tui [proyecto.yeban]} (sin argumento abre el proyect
 
 El portapapeles del TUI está separado del de la interfaz gráfica: los clips y las notas tienen cada uno su portapapeles (Ctrl+C copiar, Ctrl+V pegar, Ctrl+X cortar, según el foco en la cuadrícula de clips o la vista de notas), el pegado de clips cae en el cursor de compás de la pista seleccionada y el de notas en el tick del cursor dentro de la vista de notas; el TUI no tiene portapapeles de automatización y no intercambia nada con el de la interfaz gráfica.
 
+El modo de comandos de la TUI tiene \texttt{:quantize [ticks de rejilla] [intensidad] [swing]}: la rejilla es cualquier número entero positivo de ticks (por defecto 240, es decir, 1/16 a 960 PPQ), la intensidad es 0--100 con valor por defecto 100 y el swing es 0--100 con valor por defecto 0; los valores fuera de rango o los argumentos de más solo imprimen la línea de uso y no modifican el proyecto. A diferencia del diálogo de la GUI, donde la rejilla se elige como valor de nota, aquí se da directamente el número de ticks. El alcance también está protegido: si no hay ningún clip bajo el cursor, el comando se rechaza con el aviso de mover primero el cursor sobre un clip; nunca se aplica a todo el proyecto. En la vista de notas con notas seleccionadas solo se cuantizan esas notas; en caso contrario, todas las notas del clip bajo el cursor. Los clips que no son MIDI y los clips sin notas también se rechazan.
+
 \begin{table}[htbp]
 \centering
 \caption{Para qué sirve cada punto de entrada}

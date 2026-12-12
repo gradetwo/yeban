@@ -30,6 +30,8 @@ Inicie com \texttt{yeban-tui [projeto.yeban]} (sem argumento abre o projeto de d
 
 A área de transferência do TUI é separada da interface gráfica: clipes e notas têm cada um a sua (Ctrl+C copiar, Ctrl+V colar, Ctrl+X recortar, agindo na grade de clipes ou na vista de notas conforme o foco), a colagem de clipe cai no cursor de compasso da faixa selecionada e a de notas no tick do cursor dentro da vista de notas; o TUI não tem área de transferência de automação e não troca nada com a da interface gráfica.
 
+O modo de comando da TUI tem \texttt{:quantize [ticks da grade] [intensidade] [swing]}: a grade é qualquer número inteiro positivo de ticks (padrão 240, ou seja, 1/16 a 960 PPQ), a intensidade é 0--100 com padrão 100 e o swing é 0--100 com padrão 0; valores fora do intervalo ou argumentos a mais apenas imprimem a linha de uso e não alteram o projeto. Diferente da caixa de diálogo da GUI, em que a grade é escolhida como valor de nota, aqui você informa diretamente o número de ticks. O escopo também é protegido: sem nenhum clipe sob o cursor, o comando é recusado com o aviso de mover primeiro o cursor para um clipe --- ele nunca se aplica ao projeto inteiro. Na vista de notas com notas selecionadas, só essas notas são quantizadas; caso contrário, todas as notas do clipe sob o cursor. Clipes que não são MIDI e clipes sem notas também são recusados.
+
 \begin{table}[htbp]
 \centering
 \caption{Para que serve cada ponto de entrada}

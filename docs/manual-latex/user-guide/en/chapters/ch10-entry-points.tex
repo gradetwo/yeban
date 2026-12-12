@@ -29,6 +29,8 @@ Start it with \texttt{yeban-tui [project.yeban]} (no argument opens the demo pro
 
 The TUI clipboard is separate from the GUI: clips and notes each have their own clipboard (Ctrl+C copy, Ctrl+V paste, Ctrl+X cut, acting on the clip grid or the note view depending on focus), clip paste lands at the bar cursor on the selected track and note paste lands at the cursor tick inside the note view; the TUI has no automation clipboard and does not interchange with the GUI clipboard.
 
+TUI command mode has \texttt{:quantize [grid ticks] [strength] [swing]}: the grid is any positive integer tick count (default 240, i.e.\ 1/16 at 960 PPQ), strength is 0--100 with default 100, and swing is 0--100 with default 0; out-of-range values or extra arguments only print the usage line and leave the project unchanged. Unlike the GUI dialog, where the grid is picked as a note value, here you give the tick count directly. The scope is guarded too: with no clip under the cursor the command is refused with a prompt to move the cursor onto a clip first --- it never applies to the whole project. In the notes view with notes selected, only those notes are quantized; otherwise all notes of the clip under the cursor are. Non-MIDI clips and clips without notes are likewise refused.
+
 \begin{table}[htbp]
 \centering
 \caption{What each entry point suits}

@@ -208,7 +208,7 @@ The beat count is the project time signature's numerator --- 4/4 is not hard-cod
 \subsection{Snapping while dragging clips: the switch and the grid}
 The arrangement toolbar carries its own pair of controls: the snap switch (\texttt{arr-snap-enabled}, on by default, labelled ``Snap'') and the grid precision (\texttt{arr-grid-note}, 0..6 for 1/1..1/64, default 4 = 1/16; each click steps to the next value). The arrangement grid only offers straight divisions (1/1 to 1/64) and has no dotted or triplet modifier --- grid modifiers exist only in the piano roll, so arrangement drag snapping always uses straight divisions.
 
-A clip drag lands on that pair: with snapping on, the target tick is rounded onto the grid computed from the \emph{same} note-value table the piano roll uses (\texttt{arr\_snap\_ticks\_from\_ui}); with snapping off the grid is 0, \texttt{snap\_tick} returns the tick unchanged, and the target is the raw tick from pointer pixels, so the clip follows the pointer freely.
+A clip drag lands on that pair: with snapping on, the target tick is rounded onto the grid computed from the \emph{same} note-value table the piano roll uses (\texttt{arr\_snap\_ticks\_from\_ui}); with snapping off the grid is 0, \texttt{snap\_tick} returns the tick unchanged, and the target is the raw tick from pointer pixels, so the clip follows the pointer freely. The arrangement grid value and snap switch are likewise view state, saved with neither the project nor the settings; after a restart they return to 1/16 with snapping on.
 
 ``Always snaps to 1/16 and cannot be turned off'' is therefore out of date: that was the old implementation. The fixed 240-tick conversion is kept only for tests and non-UI callers; every UI path goes through this pair.
 

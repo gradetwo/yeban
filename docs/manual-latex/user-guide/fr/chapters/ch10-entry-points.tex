@@ -29,6 +29,8 @@ On le lance avec \texttt{yeban-tui [projet.yeban]} (sans argument, le projet de 
 
 Le presse-papiers du TUI est séparé de celui de l'interface graphique : les clips et les notes ont chacun leur presse-papiers (Ctrl+C copier, Ctrl+V coller, Ctrl+X couper, selon le focus sur la grille de clips ou la vue des notes), le collage de clip atterrit au curseur de mesure sur la piste sélectionnée et le collage de notes au tick du curseur dans la vue des notes ; le TUI n'a pas de presse-papiers d'automation et n'échange rien avec celui de l'interface graphique.
 
+Le mode commande de la TUI propose \texttt{:quantize [ticks de grille] [intensité] [swing]} : la grille est un nombre entier positif quelconque de ticks (240 par défaut, soit 1/16 à 960 PPQ), l'intensité va de 0--100 avec 100 par défaut, et le swing de 0--100 avec 0 par défaut ; les valeurs hors limites ou les arguments en trop affichent seulement la ligne d'usage et ne modifient pas le projet. Contrairement à la boîte de dialogue de l'interface graphique, où la grille se choisit comme valeur de note, on donne ici directement le nombre de ticks. La portée est elle aussi protégée : sans clip sous le curseur, la commande est refusée avec l'invitation à placer d'abord le curseur sur un clip --- elle ne s'applique jamais à tout le projet. Dans la vue des notes avec des notes sélectionnées, seules celles-ci sont quantifiées ; sinon, toutes les notes du clip sous le curseur le sont. Les clips non MIDI et les clips sans notes sont également refusés.
+
 \begin{table}[htbp]
 \centering
 \caption{À quoi convient chaque point d'entrée}
