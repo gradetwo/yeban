@@ -2026,8 +2026,13 @@ fn export_midi_failures_reuse_the_existing_exit_codes_and_write_nothing() {
     ]);
     assert_eq!(run2.code, 5, "写不出去是退出码 5: {run2:?}");
     assert!(run2.stdout.is_empty(), "失败时 stdout 必须为空: {run2:?}");
+    // Linux 在写临时文件那步失败；Windows 先被 `normalize_save_target`
+    // （T-FIX-2016205）拦在 `SaveError::Path`，精确动作是「无法取得 Windows 长名 ⇒
+    // 拒绝写盘」。两种都是精确的 I/O 动作，判据认其一即可。
     assert!(
-        run2.stderr.contains("导出 MIDI 到") && run2.stderr.contains("写临时文件"),
+        run2.stderr.contains("导出 MIDI 到")
+            && (run2.stderr.contains("写临时文件")
+                || run2.stderr.contains("无法取得 Windows 长名")),
         "必须说清是导出 MIDI 失败以及精确的 I/O 动作: {run2:?}"
     );
     assert!(!blocked.exists(), "失败不得留下目标文件");
@@ -2274,8 +2279,12 @@ fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
     ]);
     assert_eq!(run3.code, 5, "写不出去是退出码 5: {run3:?}");
     assert!(run3.stdout.is_empty(), "失败时 stdout 必须为空: {run3:?}");
+    // 与导出 MIDI 同理：Windows 先被 `normalize_save_target` 拦住，
+    // 精确动作是「无法取得 Windows 长名 ⇒ 拒绝写盘」。
     assert!(
-        run3.stderr.contains("导出 .als 到") && run3.stderr.contains("写临时文件"),
+        run3.stderr.contains("导出 .als 到")
+            && (run3.stderr.contains("写临时文件")
+                || run3.stderr.contains("无法取得 Windows 长名")),
         "必须说清是导出 ALS 失败以及精确的 I/O 动作: {run3:?}"
     );
     assert!(!blocked.exists(), "失败不得留下目标文件");

@@ -78,7 +78,21 @@ fn failed_demo_download_is_visible() {
         ui.get_startup_demo_download_state() != 0,
         "immediate bar must show"
     );
-    for _ in 0..20 {
+    // 失败由 worker 线程送达、再由心跳定时器（50ms）排空：200ms 固定窗口在
+    // Windows runner 上不够（线程启动 + ureq 建连的调度抖动），判据只认状态迁移
+    // 本身，不认墙钟。带截止轮询，到时仍未落成可重试态即响亮失败。
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        if ui.get_startup_demo_download_state() == 3 {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            panic!(
+                "失败未在 10s 内由心跳定时器落成可重试的失败态：末态 state={} progress={}",
+                ui.get_startup_demo_download_state(),
+                ui.get_startup_demo_download_progress()
+            );
+        }
         std::thread::sleep(Duration::from_millis(10));
         yeban_app::ui_scheduler::pump();
     }
