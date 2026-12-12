@@ -152,7 +152,7 @@ Champs de plage du reçu : pour une plage de cycle ou de sélection (tout sauf l
 
 \subsection{Métadonnées, BEXT et noms de fichiers par défaut}
 
-L'interface accepte sept suffixes de sortie : \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} et \texttt{.ogg} ; \texttt{.wave} est un alias de WAV et \texttt{.rf64} de la famille RF64/BW64. MCP \texttt{yeban\_render\_master} n'accepte que cinq noms de format (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), sans \texttt{flac} ni \texttt{wave}. Les champs d'informations du projet s'éditent dans la sous-section Informations du projet du chapitre 2 ; les tableaux ci-dessous montrent où ils sont exportés.
+L'interface accepte sept suffixes de sortie : \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} et \texttt{.ogg} ; \texttt{.wave} est un alias de WAV et \texttt{.rf64} de la famille RF64/BW64. MCP \texttt{yeban\_render\_master} accepte six noms de format (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sans \texttt{wave}. Les champs d'informations du projet s'éditent dans la sous-section Informations du projet du chapitre 2 ; les tableaux ci-dessous montrent où ils sont exportés.
 
 \textbf{Où vont les champs de métadonnées du projet}
 
@@ -197,6 +197,8 @@ Seul l'export master MCP consomme en plus \texttt{metadata.created\_at\_unix\_ms
 \normalsize
 
 Seul le mastering MCP Pcm24 écrit BEXT ; MCP Float32 ne l'écrit pas, le BW64 de l'interface passe un paramètre bext explicitement vide, et un WAV simple de l'interface ne contient aucun bloc Bext.
+
+Largeurs fixes des champs BEXT : \texttt{Description} 256 octets, \texttt{Originator} 32 octets, \texttt{OriginatorReference} 32 octets, \texttt{OriginationDate} 10 octets, \texttt{OriginationTime} 8 octets ; un texte trop large est tronqué à une limite de caractère à la largeur du champ (pas refusé ; un titre long ne garde que ses 256 premiers octets), tandis qu'un champ contenant NUL est refusé franchement. La sentinelle de sonie inconnue est \texttt{i16::MIN}, les cinq champs de sonie valant $-32768$. Le master FLAC MCP s'appelle par défaut \texttt{<stem>.master.flac}, sans perte 24 bits avec arrondi déterministe, sans dither et sans bloc BEXT ni de sonie.
 
 \textbf{Points d'entrée et noms par défaut}
 

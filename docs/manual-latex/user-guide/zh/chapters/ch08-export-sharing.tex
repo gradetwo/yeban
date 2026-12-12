@@ -37,7 +37,7 @@
   \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
 
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
@@ -141,7 +141,7 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 
 \subsection{元数据、BEXT 与默认文件名}
 
-图形界面接受七种输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名、\texttt{.rf64} 是 RF64/BW64 家族的别名。MCP 的 \texttt{yeban\_render\_master} 只接受五种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}），没有 \texttt{flac} 与 \texttt{wave}。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面接受七种输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名、\texttt{.rf64} 是 RF64/BW64 家族的别名。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 \textbf{工程元数据字段去向}
 
@@ -186,6 +186,8 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 \normalsize
 
 只有 MCP 的 Pcm24 母带写 BEXT；MCP Float32 不写，图形界面 BW64 的 bext 参数显式为空，图形界面普通 WAV 全文件没有 Bext 块。
+
+BEXT 固定字段宽度：\texttt{Description} 256 字节、\texttt{Originator} 32 字节、\texttt{OriginatorReference} 32 字节、\texttt{OriginationDate} 10 字节、\texttt{OriginationTime} 8 字节；超宽文本按字符边界截断到字段宽度（不拒写，长标题只保留前 256 字节），含 NUL 的字段则响亮拒绝。响度未知哨兵是 \texttt{i16::MIN}，五个响度字段均为 $-32768$。MCP FLAC 母带默认名为 \texttt{<stem>.master.flac}，24 位无损、确定性舍入、无抖动，不写 BEXT 与响度块。
 
 \textbf{入口与默认文件名}
 

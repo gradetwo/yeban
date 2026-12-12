@@ -152,7 +152,7 @@ Campos de rango del recibo: con un rango de ciclo o de selección (todo menos la
 
 \subsection{Metadatos, BEXT y nombres de archivo por defecto}
 
-La GUI acepta siete sufijos de salida: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} y \texttt{.ogg}; \texttt{.wave} es un alias de WAV y \texttt{.rf64} de la familia RF64/BW64. MCP \texttt{yeban\_render\_master} acepta solo cinco nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), sin \texttt{flac} ni \texttt{wave}. Los campos de información del proyecto se editan en la subsección Información del proyecto del capítulo 2; las tablas siguientes muestran adónde se exportan.
+La GUI acepta siete sufijos de salida: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} y \texttt{.ogg}; \texttt{.wave} es un alias de WAV y \texttt{.rf64} de la familia RF64/BW64. MCP \texttt{yeban\_render\_master} acepta seis nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sin \texttt{wave}. Los campos de información del proyecto se editan en la subsección Información del proyecto del capítulo 2; las tablas siguientes muestran adónde se exportan.
 
 \textbf{Adónde van los campos de metadatos del proyecto}
 
@@ -197,6 +197,8 @@ Solo la exportación master de MCP consume además \texttt{metadata.created\_at\
 \normalsize
 
 Solo el mastering Pcm24 de MCP escribe BEXT; MCP Float32 no, el BW64 de la GUI pasa un parámetro bext explícitamente vacío y un WAV simple de la GUI no contiene ningún bloque Bext.
+
+Anchos fijos de campo BEXT: \texttt{Description} 256 bytes, \texttt{Originator} 32 bytes, \texttt{OriginatorReference} 32 bytes, \texttt{OriginationDate} 10 bytes, \texttt{OriginationTime} 8 bytes; el texto demasiado ancho se trunca en un límite de carácter al ancho del campo (no se rechaza; un título largo conserva solo sus primeros 256 bytes), mientras que un campo con NUL se rechaza en voz alta. El centinela de sonoridad desconocida es \texttt{i16::MIN}, con los cinco campos de sonoridad en $-32768$. El máster FLAC de MCP se llama por defecto \texttt{<stem>.master.flac}, sin pérdida de 24 bits con redondeo determinista, sin dither y sin bloque BEXT ni de sonoridad.
 
 \textbf{Puntos de entrada y nombres por defecto}
 

@@ -149,7 +149,7 @@ FLAC 내보내기의 샘플 레이트 상한은 655350 Hz(합법 범위 1--65535
 
 \subsection{메타데이터, BEXT 및 기본 파일 이름}
 
-GUI는 일곱 가지 출력 확장자를 받습니다: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg}. \texttt{.wave}는 WAV의 별칭이고 \texttt{.rf64}는 RF64/BW64 계열의 별칭입니다. MCP \texttt{yeban\_render\_master}는 다섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg})만 받으며 \texttt{flac}과 \texttt{wave}는 없습니다. 프로젝트 정보 필드 자체는 2장의 프로젝트 정보 소절에서 편집하고, 아래 표는 그 내보내기 대상을 보여줍니다.
+GUI는 일곱 가지 출력 확장자를 받습니다: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg}. \texttt{.wave}는 WAV의 별칭이고 \texttt{.rf64}는 RF64/BW64 계열의 별칭입니다. MCP \texttt{yeban\_render\_master}는 여섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac})을 받으며 \texttt{wave}는 없습니다. 프로젝트 정보 필드 자체는 2장의 프로젝트 정보 소절에서 편집하고, 아래 표는 그 내보내기 대상을 보여줍니다.
 
 \textbf{프로젝트 메타데이터 필드의 행선지}
 
@@ -194,6 +194,8 @@ MCP 마스터 내보내기만 추가로 \texttt{metadata.created\_at\_unix\_ms}�
 \normalsize
 
 BEXT를 기록하는 것은 MCP Pcm24 마스터링뿐입니다. MCP Float32는 기록하지 않고, GUI BW64는 bext 매개변수를 명시적으로 비워 전달하며, GUI 일반 WAV에는 Bext 블록이 전혀 없습니다.
+
+BEXT 고정 필드 너비: \texttt{Description} 256바이트, \texttt{Originator} 32바이트, \texttt{OriginatorReference} 32바이트, \texttt{OriginationDate} 10바이트, \texttt{OriginationTime} 8바이트. 너비를 넘는 텍스트는 문자 경계에서 필드 너비로 잘립니다(거부되지 않으며 긴 제목은 앞 256바이트만 남습니다). NUL을 포함한 필드는 분명히 거부됩니다. 라우드니스 미지 센티널은 \texttt{i16::MIN}이며 다섯 라우드니스 필드가 모두 $-32768$입니다. MCP FLAC 마스터 기본 이름은 \texttt{<stem>.master.flac}, 24비트 무손실·결정적 반올림·디더 없음이며 BEXT와 라우드니스 블록을 쓰지 않습니다.
 
 \textbf{진입점과 기본 파일 이름}
 

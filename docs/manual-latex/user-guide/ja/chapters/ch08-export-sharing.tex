@@ -150,7 +150,7 @@ FLAC 書き出しのサンプルレート上限は 655350 Hz（合法範囲 1--6
 
 \subsection{メタデータ・BEXT・既定ファイル名}
 
-GUI が受け付ける出力拡張子は 7 種です：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}。\texttt{.wave} は WAV の別名、\texttt{.rf64} は RF64/BW64 系の別名です。MCP の \texttt{yeban\_render\_master} は 5 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}）のみで、\texttt{flac} と \texttt{wave} はありません。プロジェクト情報フィールド自体の編集は第 2 章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
+GUI が受け付ける出力拡張子は 7 種です：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}。\texttt{.wave} は WAV の別名、\texttt{.rf64} は RF64/BW64 系の別名です。MCP の \texttt{yeban\_render\_master} は 6 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。プロジェクト情報フィールド自体の編集は第 2 章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
 
 \textbf{プロジェクト・メタデータ項目の行き先}
 
@@ -195,6 +195,8 @@ MCP マスター書き出しだけが追加で \texttt{metadata.created\_at\_uni
 \normalsize
 
 BEXT を書くのは MCP Pcm24 マスタリングのみです。MCP Float32 は書かず、GUI BW64 は bext パラメータを明示的に空で渡し、GUI の通常 WAV には Bext ブロックが一切ありません。
+
+BEXT 固定フィールド幅：\texttt{Description} 256 バイト、\texttt{Originator} 32 バイト、\texttt{OriginatorReference} 32 バイト、\texttt{OriginationDate} 10 バイト、\texttt{OriginationTime} 8 バイト。幅を超えるテキストは文字境界でフィールド幅に切り詰められます（拒否されず、長いタイトルは先頭 256 バイトだけが残ります）。NUL を含むフィールドは明確に拒否されます。ラウドネス不明のセンチネルは \texttt{i16::MIN} で、5 つのラウドネスフィールドはすべて $-32768$ です。MCP FLAC マスターの既定名は \texttt{<stem>.master.flac}、24 ビット可逆・決定的丸め・ディザなしで、BEXT とラウドネスブロックは書きません。
 
 \textbf{入口と既定ファイル名}
 

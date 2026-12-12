@@ -154,7 +154,7 @@ MP3 & \texttt{.mp3} & не импортируется (только формат
 
 \subsection{Метаданные, BEXT и имена файлов по умолчанию}
 
-GUI принимает семь выходных суффиксов: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} и \texttt{.ogg}; \texttt{.wave} --- псевдоним WAV, а \texttt{.rf64} --- семейства RF64/BW64. MCP \texttt{yeban\_render\_master} принимает только пять имён форматов (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), без \texttt{flac} и \texttt{wave}. Сами поля информации о проекте редактируются в подразделе «Информация о проекте» главы 2; таблицы ниже показывают, куда они экспортируются.
+GUI принимает семь выходных суффиксов: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} и \texttt{.ogg}; \texttt{.wave} --- псевдоним WAV, а \texttt{.rf64} --- семейства RF64/BW64. MCP \texttt{yeban\_render\_master} принимает шесть имён форматов (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), без \texttt{wave}. Сами поля информации о проекте редактируются в подразделе «Информация о проекте» главы 2; таблицы ниже показывают, куда они экспортируются.
 
 \textbf{Куда попадают поля метаданных проекта}
 
@@ -199,6 +199,8 @@ GUI принимает семь выходных суффиксов: \texttt{.wa
 \normalsize
 
 BEXT записывает только MCP-мастеринг Pcm24; MCP Float32 не записывает, GUI BW64 передаёт явно пустой параметр bext, а обычный GUI WAV не содержит блока Bext нигде.
+
+Фиксированные ширины полей BEXT: \texttt{Description} 256 байт, \texttt{Originator} 32 байта, \texttt{OriginatorReference} 32 байта, \texttt{OriginationDate} 10 байт, \texttt{OriginationTime} 8 байт; слишком широкий текст обрезается по границе символа до ширины поля (не отклоняется; длинный заголовок сохраняет только первые 256 байт), а поле с NUL громко отклоняется. Сторожевое значение неизвестной громкости --- \texttt{i16::MIN}, все пять полей громкости равны $-32768$. FLAC-мастер MCP по умолчанию называется \texttt{<stem>.master.flac}, 24 бита без потерь с детерминированным округлением, без дизеринга и без блока BEXT и громкости.
 
 \textbf{Точки входа и имена по умолчанию}
 

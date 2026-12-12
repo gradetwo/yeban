@@ -151,7 +151,7 @@ Range receipt fields: for a cycle or selection range (anything but the full song
 
 \subsection{Metadata, BEXT and default file names}
 
-The GUI accepts seven output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}; \texttt{.wave} is an alias for WAV and \texttt{.rf64} for the RF64/BW64 family. MCP \texttt{yeban\_render\_master} accepts only five format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), with no \texttt{flac} or \texttt{wave}. The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
+The GUI accepts seven output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}; \texttt{.wave} is an alias for WAV and \texttt{.rf64} for the RF64/BW64 family. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}. The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
 
 \textbf{Where project metadata fields go}
 
@@ -196,6 +196,8 @@ Only the MCP master export additionally consumes \texttt{metadata.created\_at\_u
 \normalsize
 
 Only MCP Pcm24 mastering writes BEXT; MCP Float32 does not, GUI BW64 passes an explicitly empty bext parameter, and a plain GUI WAV contains no Bext chunk anywhere.
+
+BEXT fixed field widths: \texttt{Description} 256 bytes, \texttt{Originator} 32 bytes, \texttt{OriginatorReference} 32 bytes, \texttt{OriginationDate} 10 bytes, \texttt{OriginationTime} 8 bytes; over-wide text is truncated at a character boundary to the field width (not refused; a long title keeps only its first 256 bytes), while a field containing NUL is refused loudly. The unknown-loudness sentinel is \texttt{i16::MIN}, with all five loudness fields $-32768$. The MCP FLAC master defaults to \texttt{<stem>.master.flac}, 24-bit lossless with deterministic rounding, no dither, and no BEXT or loudness block.
 
 \textbf{Entry points and default file names}
 

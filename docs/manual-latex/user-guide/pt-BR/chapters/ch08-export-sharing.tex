@@ -153,7 +153,7 @@ Campos de intervalo do recibo: para um intervalo de ciclo ou de seleção (qualq
 
 \subsection{Metadados, BEXT e nomes de arquivo padrão}
 
-A GUI aceita sete sufixos de saída: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} e \texttt{.ogg}; \texttt{.wave} é alias de WAV e \texttt{.rf64} da família RF64/BW64. O MCP \texttt{yeban\_render\_master} aceita apenas cinco nomes de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), sem \texttt{flac} nem \texttt{wave}. Os campos de informações do projeto são editados na subseção Informações do projeto do capítulo 2; as tabelas abaixo mostram para onde são exportados.
+A GUI aceita sete sufixos de saída: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} e \texttt{.ogg}; \texttt{.wave} é alias de WAV e \texttt{.rf64} da família RF64/BW64. O MCP \texttt{yeban\_render\_master} aceita seis nomes de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sem \texttt{wave}. Os campos de informações do projeto são editados na subseção Informações do projeto do capítulo 2; as tabelas abaixo mostram para onde são exportados.
 
 \textbf{Para onde vão os campos de metadados do projeto}
 
@@ -198,6 +198,8 @@ Somente a exportação master do MCP consome também \texttt{metadata.created\_a
 \normalsize
 
 Somente a masterização Pcm24 do MCP grava BEXT; o MCP Float32 não grava, o BW64 da GUI passa um parâmetro bext explicitamente vazio e um WAV simples da GUI não contém nenhum bloco Bext.
+
+Larguras fixas dos campos BEXT: \texttt{Description} 256 bytes, \texttt{Originator} 32 bytes, \texttt{OriginatorReference} 32 bytes, \texttt{OriginationDate} 10 bytes, \texttt{OriginationTime} 8 bytes; texto largo demais é truncado numa fronteira de caractere até a largura do campo (não é recusado; um título longo mantém só os primeiros 256 bytes), enquanto um campo com NUL é recusado em voz alta. A sentinela de loudness desconhecido é \texttt{i16::MIN}, com os cinco campos de loudness em $-32768$. O master FLAC do MCP chama-se por padrão \texttt{<stem>.master.flac}, sem perda de 24 bits com arredondamento determinístico, sem dither e sem bloco BEXT nem de loudness.
 
 \textbf{Pontos de entrada e nomes padrão}
 
