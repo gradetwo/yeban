@@ -184,7 +184,7 @@ LUFS integrado da sala de controle & uma aproximação do lado da interface: cad
 
 LUFS integrado da sala de controle & loudness integrado com gate BS.1770 (aproximado: alimentado pela leitura momentânea a cada novo quantum do instantâneo da interface; veja abaixo), atualizado em tempo de execução & leitura de monitoramento; a linha medida após a exportação continua sendo a leitura de entrega \\
 dBTP da sala de controle & retenção de true peak inter-amostra $4\times$ do medidor master, atualizada em tempo de execução & leitura de monitoramento; a linha medida após a exportação continua sendo a leitura de entrega \\
-Medição pós-exportação & após exportar, cinco medições: loudness integrado, LRA, true peak de 16$\times$, máximo momentâneo e máximo de curto prazo & a única leitura de entrega utilizável; as cinco vão para o bloco de loudness bext v2 EBU R128 do arquivo; valores não mensuráveis são impressos como ``not measured'' \\
+Medição pós-exportação & três valores: LUFS integrado, LRA, true peak 16$\times$ & leitura de entrega; sem máximo momentâneo/curto prazo, WAV GUI sem \texttt{bext}, \texttt{bext} MCP Pcm24 UNKNOWN nos cinco campos; não mensurável mostra ``not measured'' \\
 \hline
 \end{tabular}
 \caption{LUFS na UI versus a medição pós-exportação}
@@ -199,17 +199,16 @@ Isto não é implicância com nomes. A leitura do master é uma leitura momentâ
 
 \screenshot{export-wav-dialog}{Caixa de diálogo de exportação WAV: taxa de amostragem, profundidade de bits, duração, chave do limitador de bus e linha de medição pós-exportação}
 
-Os cinco números na linha pós-exportação são:
+Os três números na linha pós-exportação são:
 
 \begin{itemize}
   \item \textbf{True peak}: uma leitura em dBTP a partir de oversampling de $16\times$; 0 é a escala cheia, valores positivos estão acima.
   \item \textbf{Loudness integrado}: LUFS integrado com gate da BS.1770-4; programas com menos de 400 ms, ou totalmente abaixo do gate absoluto, mostram ``not measured''.
   \item \textbf{LRA}: P95$-$P10 do histograma de curto prazo de 3 s com gate relativo de $-20$ LU; com menos de 3 s, ou sem valor de curto prazo acima do gate, mostra ``not measured''. Os valores de curto prazo são amostrados em passo de 1 s, não de 100 ms.
-  \item \textbf{Máximo momentâneo}: o maior valor momentâneo (LUFS) de 400 ms em toda a música; mostra o instante mais alto, não o loudness integrado.
-  \item \textbf{Máximo de curto prazo}: o maior valor de curto prazo (LUFS) de 3 s em toda a música; mostra os três segundos mais altos, não o loudness integrado.
+  \item \textbf{Sem máximo momentâneo/curto prazo na linha}: a linha GUI e \texttt{WavExportReport} só trazem true peak, LUFS integrado e LRA; não há campos de máximo momentâneo/curto prazo.
 \end{itemize}
 
-As cinco (loudness integrado, LRA, true peak de 16$\times$, máximo momentâneo e máximo de curto prazo) vão para o bloco de loudness bext v2 EBU R128 do arquivo exportado (\texttt{to\_bext\_loudness}); reabrir esse WAV mostra os mesmos números sem precisar ouvir de novo.
+Correção: é falso que cinco valores sejam escritos no \texttt{bext} e relidos iguais. O WAV GUI não tem \texttt{bext}; só MCP Pcm24 escreve \texttt{bext}, com os cinco campos de loudness UNKNOWN. \texttt{export\_master} não tem chamador em produção.
 
 Regras de reinício: parar ou pausar o transporte zera o loudness integrado e a retenção de true peak (cada atualização verifica se está reproduzindo e limpa quando não está); a reprodução em loop continua acumulando e não é limpa; reconstruir o motor ou trocar de fluxo também reinicia os dois.
 
@@ -224,7 +223,8 @@ A curva de LUFS na visão geral da música é o máximo momentâneo (400 ms) por
 O que segue registra as superfícies de dados que realmente existem na versão atual; não presuma uma curva de histórico como a de outra DAW:
 
 \begin{itemize}
-  \item \textbf{O bloco de loudness \texttt{bext} v2}: além de loudness integrado, LRA e pico verdadeiro máximo, a medição de masterização offline também mede o momentâneo máximo (400 ms) \texttt{max\_momentary\_lufs} e o de curto prazo máximo (3 s) \texttt{max\_short\_term\_lufs}. Os cinco valores são gravados apenas no bloco de loudness EBU R128 de um chunk \texttt{bext} v2 em WAV/BW64 (integrado, LRA, pico verdadeiro máximo, momentâneo máximo, curto prazo máximo); o momentâneo máximo e o de curto prazo máximo não aparecem no relatório de exportação, nem na linha de medição na tela, nem nas respostas MCP. Um valor não mensurável é gravado como sentinela de desconhecido, nunca como um 0 falso; o \texttt{bext} v1 não tem campos de loudness e não pode carregá-los.
+  \item \textbf{Verdade \texttt{bext}}: WAV GUI sem \texttt{bext}; MCP Pcm24 escreve \texttt{bext} mas os cinco campos são UNKNOWN e não carregam medidas; \texttt{bext} v1 não tem campos de loudness. Máximo momentâneo/curto prazo não está na linha GUI, \texttt{WavExportReport} nem respostas MCP.
+  \item Resíduos: CLI \texttt{--limiter} deve ir com \texttt{--export-wav}, limitador de bus após o fader principal (desligado por padrão, lookahead de 33 frames compensado). TUI \texttt{:measure}/\texttt{:loudness} renderiza sem escrever e mede true peak/integrado/LRA contra referência $-1{,}0$ dBTP (só julgamento). Vocabulário MCP: \texttt{verdict}, \texttt{gainBound}, \texttt{reachability.cause}, \texttt{measurementNote}, \texttt{reasonKind} de falha; \texttt{reachableIntegratedLufs} só em respostas MCP, não recibos CLI. Mono: limitador de bus e presets recusam não estéreo, medição mono duplica para dual mono, e GUI mono com pré-verificação quente ativa o limitador e depois falha. Stems sem alvo de loudness/\texttt{normalize} (MCP fixo false/none). Validação: interruptores duplicados recusados, \texttt{--true-peak-ceiling} só $\le0$ sem limite inferior, interruptores de loudness sem \texttt{--export-wav} são erros de uso, MCP \texttt{masteringClipper} sozinho dá \texttt{INVALID\_PARAMETER\_RANGE}. O diálogo GUI não tem normalização de pico, mas o menu de contexto do clip tem, a $-1{,}0$ dBFS. Medição em amostras float antes de quantizar/codificar; pode diferir após decodificar. A pré-verificação do limitador automático não dispara sem ponderação K e em mono dispara e falha.
   \item \textbf{Sem curva de histórico de loudness nem exportação de série}: a série interna de curto prazo de 3 s amostrada a cada 1 s (\texttt{short\_term\_values}) existe só para calcular o LRA e não tem consumidor em produção; não há gráfico de histórico na interface nem exportação CSV ou de outra série. Ao vivo há só um acumulador de histograma, e no MCP só a cauda de 64 leituras abaixo.
   \item \textbf{Histórico de leituras MCP}: o \texttt{readingsStream} em \texttt{yeban\_query\_engine\_state} mantém apenas as 64 leituras de motor mais recentes. Passe o \texttt{readingsRevision} da resposta anterior como cursor \texttt{since} para receber apenas leituras com revisão maior; um cursor que já saiu da cauda de 64 retorna \texttt{agedOut} sem incrementos. Cada leitura carrega cinco campos de loudness: \texttt{integratedLufs}, \texttt{momentaryLufs}, \texttt{shortTermLufs}, \texttt{loudnessRangeLu} e \texttt{truePeakDbtp}; um campo \texttt{null} significa não medido, ou sem espelho do motor hospedeiro, não 0.
   \item \textbf{Campos de estatísticas de nível da exportação}: \texttt{headroomDb} é a margem, igual a $-\texttt{truePeakDbtp}$ (negativa significa que já passou; \texttt{null} quando não mensurável); \texttt{clippedSamples} conta as amostras com $|sample|>1.0$ que o quantizador de 24 bits prenderá em $\pm1.0$; \texttt{limiter\_reductions} (note o sublinhado) conta as amostras que o limitador de barramento de exportação reduziu desta vez; \texttt{loudestSource} é a fonte com o maior pico por fonte. Se a fonte mais alta por si só não passa da escala cheia e mesmo assim o master clipa, o clipping vem da soma de várias fontes, e reduzir só essa fonte não resolverá; reduza o master como sugerido ou reequilibre fonte por fonte.
@@ -236,7 +236,7 @@ Energia por bandas e as leituras de loudness desta seção são duas medidas dif
 
 \section{Opções de exportação e alvos de loudness}
 
-A superfície de controles do diálogo de exportação lê-se por esta tabela (a formulação antiga de «oito controles» está retirada: qualquer contagem varia entre versões, então nenhuma é dada aqui):
+O diálogo de exportação tem nove grupos de controles (incluído o alcance): caminho de saída, taxa de amostragem, profundidade de bits, canais, contêiner, diretório ADM, alcance de exportação, duração e limitador de bus; veja a tabela:
 
 \begin{table}[htbp]
 \centering
@@ -298,7 +298,7 @@ Em uma exportação de trecho, o alvo é medido no \textbf{trecho exportado}, n�
 \subsection{Cadeia de masterização: clipper, limitador automático e definições de medição}
 
 \begin{itemize}
-  \item \textbf{Estágio clipper de masterização}: CLI \texttt{--mastering-clipper} e MCP \texttt{masteringClipper} são o mesmo estágio, com \texttt{clipper\_drive\_db} (0--24, padrão 6), \texttt{clipper\_ceiling\_db} ($-6$--0, padrão $-1$), \texttt{clipper\_knee\_db} (0--6, padrão 3), \texttt{clipper\_mix} (0--1, padrão 1) e \texttt{clipper\_oversample} (1/2/4/8, padrão 4). Fica após a saturação de fita e antes do limitador; deve ser dado junto com um alvo de loudness e atua antes do ganho de loudness para reduzir primeiro o fator de crista. Com \texttt{mix} abaixo de 1 o sinal seco contorna o clipper e o alvo pode ser fisicamente inalcançável; \texttt{reachableIntegratedLufs} do relatório dá o teto alcançável.
+  \item \textbf{Estágio clipper de masterização}: CLI \texttt{--mastering-clipper} e MCP \texttt{masteringClipper} são o mesmo estágio, com \texttt{clipper\_drive\_db} (0--24, padrão 6), \texttt{clipper\_ceiling\_db} ($-6$--0, padrão $-1$), \texttt{clipper\_knee\_db} (0--6, padrão 3), \texttt{clipper\_mix} (0--1, padrão 1) e \texttt{clipper\_oversample} (1/2/4/8, padrão 4). Fica após a saturação de fita e antes do limitador; deve ser dado junto com um alvo de loudness e atua antes do ganho de loudness para reduzir primeiro o fator de crista. Com \texttt{mix} abaixo de 1 o sinal seco contorna o clipper e o alvo pode ser fisicamente inalcançável; \texttt{reachableIntegratedLufs} do relatório dá o teto alcançável. (Nota: \texttt{reachableIntegratedLufs} só MCP, não CLI; stems sem alvo; normalização de pico GUI só no menu de contexto do clip a $-1{,}0$ dBFS.)
   \item \textbf{Pré-verificação automática do limitador GUI}: a frase ``desligado por padrão, só liga/desliga'' precisa de correção --- sem desligamento explícito (explicit-off) e com pico verdadeiro da pré-verificação acima de $-0{,}1$ dBFS, a exportação GUI ativa o limitador e renderiza de novo, relatando \texttt{auto\_limiter\_on}; só explicit-off desativa de verdade.
   \item \textbf{Sem seletor de presets de loudness}: as linhas streaming $-14$ / EBU R128 $-23$ são só exemplos numéricos; CLI/MCP só aceitam alvos numéricos, sem preset embutido selecionável. O teto de pico verdadeiro MCP é fixo $-1{,}0$ dBTP e não pode ser ajustado à parte; só CLI \texttt{--true-peak-ceiling} ajusta à parte, e um teto sozinho só atenua, nunca sobe o loudness.
   \item \textbf{Normalização de pico MCP}: a GUI não tem normalização de pico, mas MCP \texttt{normalize:true} tem: sobe o pico de amostra à escala completa e depois faz trim para um teto de pico verdadeiro de $0{,}0$ dBTP; junto com \texttt{targetLufs}, primeiro a normalização de pico, depois o loudness.

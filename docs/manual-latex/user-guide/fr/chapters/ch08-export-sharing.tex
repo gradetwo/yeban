@@ -225,6 +225,8 @@ Il n'y a pas de préréglage d'export nommé : la ligne de commande et MCP n'off
 Passer ces trois commutateurs à \texttt{--export-wav} constitue un jeu de commutateurs d'export (pas un préréglage nommé) (même définition que \texttt{render\_master} côté MCP) :
 
 \begin{itemize}
+  \item \texttt{--limiter} : doit aller avec \texttt{--export-wav} ; limiteur de bus après le fader principal (désactivé par défaut, 33 frames compensées) ; doublons refusés.
+  \item Validation et limites : commutateurs de sonorité sans \texttt{--export-wav} = erreurs d'usage ; \texttt{--true-peak-ceiling} seulement $\le0$ sans borne inférieure ; MCP \texttt{masteringClipper} seul donne \texttt{INVALID\_PARAMETER\_RANGE}. Stems sans cible/\texttt{normalize}. \texttt{reachableIntegratedLufs} MCP seulement, pas CLI. Mesure avant quantification/encodage ; peut différer après décodage.
   \item \texttt{--loudness-target <lufs>} : cible de normalisation\index{normalisation de sonie (LUFS)} de loudness, de $-70$ à $0$ ; un gain est appliqué après le rendu pour l'atteindre, et le contrôle de tolérance de $0{,}5$ LU ne s'exécute que lorsque le gain a été fixé par la cible : c'est seulement alors qu'un écart supérieur à la tolérance échoue bruyamment sans écrire de fichier ; quand le plafond de crête réelle l'emporte, aucun écart n'est jugé un échec et le rapport déclare l'écart honnêtement ; sans ce commutateur, aucune normalisation.
 
 Ce préréglage ne prend en charge que les masters stéréo ; un export mono est refusé par une erreur explicite.

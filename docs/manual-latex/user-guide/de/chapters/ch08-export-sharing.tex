@@ -233,6 +233,8 @@ Diese drei Schalter an \texttt{--export-wav} sind eine Gruppe von Export-Schalte
 Diese drei Schalter an \texttt{--export-wav} sind die Export-Voreinstellung (gleiche Definition wie \texttt{yeban\_render\_master} im MCP):
 
 \begin{itemize}
+  \item \texttt{--limiter}: nur mit \texttt{--export-wav}; Bus-Limiter nach dem Master-Fader (aus als Standard, 33 Frames kompensiert); Duplikate abgelehnt.
+  \item Validierung und Grenzen: Loudness-Schalter ohne \texttt{--export-wav} sind Nutzungsfehler; \texttt{--true-peak-ceiling} nur $\le0$ ohne Untergrenze; MCP \texttt{masteringClipper} allein gibt \texttt{INVALID\_PARAMETER\_RANGE}. Stems ohne Loudness-Ziel/\texttt{normalize}. \texttt{reachableIntegratedLufs} nur MCP, nicht CLI. Messung vor Quantisierung/Kodierung, kann nach Dekodierung abweichen.
   \item \texttt{--loudness-target <lufs>}: Ziel der Loudness-Normalisierung\index{Loudness-Normalisierung}, $-70$ bis $0$; nach dem Rendern wird Verstärkung angewendet, um es zu erreichen, und die Toleranzprüfung von $0{,}5$ LU läuft nur, wenn die Verstärkung durch das Ziel festgelegt wurde: Nur dann scheitert eine Abweichung über der Toleranz laut, ohne eine Datei zu schreiben; gewinnt der True-Peak-Deckel, wird keine Abweichung als Fehlschlag gewertet und der Bericht nennt die Lücke ehrlich; ohne den Schalter wird nicht normalisiert.
 
 Diese Vorgabe unterstützt nur Stereo-Master; ein Mono-Export wird mit ausdrücklichem Fehler abgelehnt.

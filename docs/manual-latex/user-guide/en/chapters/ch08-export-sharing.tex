@@ -224,6 +224,8 @@ There are no named export presets: the command line and MCP offer only a set of 
 Giving \texttt{--export-wav} these three switches is a set of export switches (not a named preset) (same definition as MCP \texttt{yeban\_render\_master}):
 
 \begin{itemize}
+  \item \texttt{--limiter}: must pair with \texttt{--export-wav}; runs the bus limiter after the master fader (off by default, 33-frame lookahead compensated, length unchanged); duplicates are refused.
+  \item Validation and boundaries: loudness switches without \texttt{--export-wav} are usage errors; \texttt{--true-peak-ceiling} is only $\le0$ with no lower bound; MCP \texttt{masteringClipper} alone gives \texttt{INVALID\_PARAMETER\_RANGE}. Stems have no loudness target/\texttt{normalize}. \texttt{reachableIntegratedLufs} is MCP-only, absent from CLI receipts. Measurement is pre-quantization/pre-encoding float samples and may differ after decoding.
   \item \texttt{--loudness-target <lufs>}: loudness normalisation\index{loudness normalization} target, $-70$ to $0$; gain is applied after rendering to reach it, and the $0.5$ LU tolerance check runs only when the gain was set by the target: only then does a miss beyond the tolerance fail loudly without writing a file; when the true-peak ceiling wins, no shortfall is judged a failure and the report states the gap honestly; leave it out and nothing is normalised.
 
 This preset supports stereo masters only; a mono export is refused with an explicit error.

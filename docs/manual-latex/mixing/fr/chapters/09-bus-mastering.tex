@@ -237,7 +237,7 @@ LUFS du bus principal de la console & lecture momentanée BS.1770, pondérée K,
 LUFS à court terme de la salle de contrôle & lecture à court terme BS.1770 de 3 s issue du même compteur principal, mise à jour à l'exécution & lecture de monitoring ; pas une sonorité intégrée à seuil, et pas la mesure post-exportation \\
 LUFS intégré de la salle de contrôle & une approximation côté interface : chaque rafraîchissement ne retient que la dernière trame momentanée de 400 ms et l'injecte dans un accumulateur d'histogramme à seuil (cases de 0,1 LU, plancher $-70$ LUFS, seuil relatif $-10$ LU), et non une suite de blocs à seuil par pas de 100 ms & la pondération suit le rafraîchissement de l'interface, pas le temps audio ; l'algorithme diffère de l'intégrale à seuil hors ligne, la valeur de même nom peut donc s'en écarter systématiquement ; elle reste une lecture de monitoring, la ligne mesurée après exportation restant la lecture de livraison \\
 dBTP de la salle de contrôle & maintien de crête inter-échantillons $4\times$ du compteur principal, mis à jour à l'exécution & lecture de monitoring ; la ligne mesurée après exportation reste la lecture de livraison \\
-Post-export measurement & après exportation, cinq mesures : sonie intégrée, LRA, crête vraie 16$\times$, maximum momentané, maximum court terme & la seule lecture de livraison utilisable ; les cinq sont écrites dans le bloc de sonie bext v2 EBU R128 du fichier ; les valeurs non mesurables s'affichent « non mesuré » \\
+Mesure après export & trois valeurs : LUFS intégrée, LRA, crête vraie 16$\times$ & lecture de livraison ; pas de maximum momentané/court terme, WAV GUI sans \texttt{bext}, \texttt{bext} MCP Pcm24 UNKNOWN dans les cinq champs ; non mesurable affiche « non mesuré » \\
 \hline
 \end{tabular}
 \caption{LUFS dans l'interface et mesure post-exportation}
@@ -263,17 +263,16 @@ Ce n'est pas une querelle de nom : la lecture du compteur principal est une mesu
 
 \screenshot{export-wav-dialog}{Boîte de dialogue d'exportation WAV : taux d'échantillonnage, profondeur de bits, durée, commutateur de limiteur de bus et ligne de mesure après exportation}
 
-Les cinq numéros de la ligne après exportation sont:
+Les trois nombres de la ligne après exportation sont :
 
 \begin{itemize}
 \item \textbf{Vraie crête} : une lecture dBTP avec suréchantillonnage 16$\times$ ; 0 est la pleine échelle, les valeurs positives indiquent un dépassement.
 \item \textbf{Sonorité intégrée} : LUFS intégrés avec seuil BS.1770-4 ; les programmes de moins de 400 ms, ou entièrement sous le seuil absolu, affichent « non mesuré ».
 \item \textbf{LRA} : P95$-$P10 de l'histogramme court terme de 3 s avec un seuil relatif de $-20$ LU ; moins de 3 s, ou aucune valeur court terme au-dessus du seuil, affiche « non mesuré ». Les valeurs court terme sont échantillonnées par pas de 1 s, et non de 100 ms.
-\item \textbf{Maximum momentané} : la valeur momentanée (LUFS) la plus forte sur 400 ms dans tout le morceau ; elle indique l'instant le plus fort, pas la sonie intégrée.
-\item \textbf{Maximum court terme} : la valeur court terme (LUFS) la plus forte sur 3 s dans tout le morceau ; elle indique les trois secondes les plus fortes, pas la sonie intégrée.
+  \item \textbf{Pas de maximum momentané/court terme dans la ligne} : la ligne GUI et \texttt{WavExportReport} ne portent que crête vraie, LUFS intégrée et LRA ; aucun champ de maximum momentané/court terme.
 \end{itemize}
 
-Les cinq (sonie intégrée, LRA, crête vraie 16$\times$, maximum momentané, maximum court terme) sont écrites dans le bloc de sonie bext v2 EBU R128 du fichier exporté (\texttt{to\_bext\_loudness}) ; rouvrir ce WAV redonne les mêmes nombres sans réécoute.
+Correction : l'ancienne affirmation selon laquelle cinq valeurs sont écrites dans \texttt{bext} et relues à l'identique est fausse. Le WAV GUI n'a pas de \texttt{bext} ; seul MCP Pcm24 écrit \texttt{bext}, ses cinq champs de sonorité étant UNKNOWN. \texttt{export\_master} n'a aucun appelant en production.
 
 Règles de remise à zéro : l'arrêt ou la pause du transport remet à zéro la sonie intégrée et le maintien de crête vraie (chaque rafraîchissement vérifie si la lecture est en cours et efface sinon) ; la lecture en boucle continue d'accumuler sans effacer ; reconstruire le moteur ou changer de flux les réinitialise aussi.
 
@@ -288,7 +287,8 @@ La courbe LUFS de la vue d'ensemble du morceau est le maximum momentané (400 ms
 Ce qui suit enregistre les surfaces de données qui existent réellement dans la version actuelle ; ne supposez pas une courbe d'historique comme dans un autre DAW :
 
 \begin{itemize}
-  \item \textbf{Le bloc de sonorité \texttt{bext} v2} : outre la sonorité intégrée, le LRA et la vraie crête maximale, la mesure de mastering hors ligne mesure aussi l'instantané maximal (400 ms) \texttt{max\_momentary\_lufs} et le court terme maximal (3 s) \texttt{max\_short\_term\_lufs}. Les cinq valeurs ne sont écrites que dans le bloc de sonorité EBU R128 d'un chunk \texttt{bext} v2 en WAV/BW64 (intégrée, LRA, vraie crête maximale, instantané maximal, court terme maximal) ; l'instantané maximal et le court terme maximal n'apparaissent ni dans le rapport d'exportation, ni dans la ligne de mesure à l'écran, ni dans les réponses MCP. Une valeur non mesurable est écrite comme sentinelle « inconnu », jamais comme un faux 0 ; \texttt{bext} v1 n'a pas de champs de sonorité et ne peut pas les porter.
+  \item \textbf{Vérité \texttt{bext}} : WAV GUI sans \texttt{bext} ; MCP Pcm24 écrit \texttt{bext} mais ses cinq champs sont UNKNOWN et ne portent aucune mesure ; \texttt{bext} v1 n'a pas de champs de sonorité. Maximum momentané/court terme absent de la ligne GUI, de \texttt{WavExportReport} et des réponses MCP.
+  \item Résidus : CLI \texttt{--limiter} doit aller avec \texttt{--export-wav}, limiteur de bus après le fader principal (désactivé par défaut, lookahead de 33 frames compensé). TUI \texttt{:measure}/\texttt{:loudness} rend sans écrire et mesure crête vraie/intégrée/LRA contre une référence $-1{,}0$ dBTP (jugement seul). Vocabulaire MCP : \texttt{verdict}, \texttt{gainBound}, \texttt{reachability.cause}, \texttt{measurementNote}, \texttt{reasonKind} d'échec ; \texttt{reachableIntegratedLufs} seulement dans les réponses MCP, pas les reçus CLI. Mono : limiteur de bus et presets refusent le non-stéréo, la mesure mono duplique en double mono, et GUI mono avec pré-contrôle chaud active le limiteur puis échoue. Stems sans cible de sonorité/\texttt{normalize} (MCP fixe false/none). Validation : commutateurs dupliqués refusés, \texttt{--true-peak-ceiling} seulement $\le0$ sans borne inférieure, commutateurs de sonorité sans \texttt{--export-wav} = erreurs d'usage, MCP \texttt{masteringClipper} seul donne \texttt{INVALID\_PARAMETER\_RANGE}. La boîte GUI n'a pas de normalisation de crête, mais le menu contextuel du clip en a une à $-1{,}0$ dBFS. Mesure sur échantillons flottants avant quantification/encodage ; peut différer après décodage. Le pré-contrôle du limiteur automatique ne se déclenche pas sans pondération K, et en mono se déclenche puis échoue.
   \item \textbf{Ni courbe d'historique de sonorité ni export de série} : la série interne de court terme de 3 s échantillonnée toutes les 1 s (\texttt{short\_term\_values}) ne sert qu'au calcul du LRA et n'a aucun consommateur en production ; il n'y a ni graphique d'historique dans l'interface ni export CSV ou autre série. En direct, il n'y a qu'un accumulateur d'histogramme, et côté MCP seulement la queue de 64 lectures ci-dessous.
   \item \textbf{Historique des lectures MCP} : \texttt{readingsStream} dans \texttt{yeban\_query\_engine\_state} ne conserve que les 64 lectures moteur les plus récentes. Passez le \texttt{readingsRevision} de la réponse précédente comme curseur \texttt{since} pour ne recevoir que les lectures de révision supérieure ; un curseur déjà sorti de la queue de 64 renvoie \texttt{agedOut} sans incréments. Chaque lecture porte cinq champs de sonorité : \texttt{integratedLufs}, \texttt{momentaryLufs}, \texttt{shortTermLufs}, \texttt{loudnessRangeLu} et \texttt{truePeakDbtp} ; un champ \texttt{null} signifie non mesuré, ou pas de miroir du moteur hôte, pas 0.
   \item \textbf{Champs de statistiques de niveau à l'exportation} : \texttt{headroomDb} est la marge, égale à $-\texttt{truePeakDbtp}$ (négative signifie déjà au-delà ; \texttt{null} si non mesurable) ; \texttt{clippedSamples} compte les échantillons avec $|sample|>1.0$ que le quantificateur 24 bits bloquera à $\pm1.0$ ; \texttt{limiter\_reductions} (notez le tiret bas) compte les échantillons que le limiteur de bus d'exportation a réduits cette fois ; \texttt{loudestSource} est la source au pic par source le plus grand. Si la source la plus forte ne dépasse pas à elle seule la pleine échelle et que le master écrête quand même, l'écrêtage vient de la somme de plusieurs sources, et baisser cette seule source ne le corrigera pas ; baissez le master comme suggéré, ou rééquilibrez source par source.
@@ -300,7 +300,7 @@ L'énergie par bande et les lectures de sonie de cette section sont deux mesures
 
 \section{Options d'exportation et cibles de sonorité}
 
-La surface de contrôles de la boîte d'export se lit dans ce tableau (la formulation « huit contrôles » est retirée : tout décompte dérive d'une version à l'autre, donc aucun n'est donné ici) :
+La boîte d'export compte neuf groupes de contrôles (plage d'export incluse) : chemin de sortie, fréquence d'échantillonnage, profondeur de bits, canaux, conteneur, répertoire ADM, plage d'export, durée et limiteur de bus ; voir le tableau :
 
 \begin{table}[htbp]
 \centering
@@ -314,10 +314,10 @@ Taux d'échantillonnage & \texttt{auto} & suit le projet, ou choisissez \texttt{
 Profondeur de bits & \texttt{24} & les entiers 16/24 bits utilisent le dither TPDF ; les flottants 32f passent sans dither \\
 Secondes & fin audible du projet & initialisé à l'ouverture de la boîte de dialogue ; l'effacer retombe sur le défaut de 8 s, pas sur tout le morceau. Vérifiez vous-même les longues queues et les queues silencieuses \\
 Limiteur de bus & désactivé & un booléen par exportation ; paramètres fixes ; non enregistré dans le projet, non annulable \\
-Output path & none & browse or type; filling the path does not export \\
-Sample rate & \texttt{auto} & follows the project; it does not display the project rate, so do not read \texttt{auto} as a fixed 48 kHz \\
-Seconds & audible project end & seeded when the dialog opens; clearing it falls back to the 8 s default, not the whole song. Check long tails and silent tails yourself \\
-Bus limiter & off & a per-export boolean; fixed parameters; not stored in the project, not undoable \\
+Chemin de sortie & aucun & parcourir ou saisir ; remplir le chemin n'exporte pas \\
+Taux d'échantillonnage & \texttt{auto} & suit le projet ; il n'affiche pas le taux du projet, ne lisez donc pas \texttt{auto} comme un 48 kHz fixe \\
+Secondes & fin audible du projet & initialisé à l'ouverture de la boîte de dialogue ; l'effacer retombe sur le défaut de 8 s, pas sur tout le morceau. Vérifiez vous-même les longues queues et les queues silencieuses \\
+Limiteur de bus & désactivé & un booléen par exportation ; paramètres fixes ; non enregistré dans le projet, non annulable \\
 \hline
 \end{tabular}
 \caption{Les vrais contrôles de la boîte de dialogue d'exportation WAV}
@@ -386,7 +386,7 @@ Pour une exportation de plage, la cible est mesurée sur le segment \textbf{expo
 \subsection{Chaîne de mastering : clipper, limiteur automatique et définitions de mesure}
 
 \begin{itemize}
-  \item \textbf{Étage clipper de mastering} : CLI \texttt{--mastering-clipper} et MCP \texttt{masteringClipper} sont le même étage, avec \texttt{clipper\_drive\_db} (0--24, défaut 6), \texttt{clipper\_ceiling\_db} ($-6$--0, défaut $-1$), \texttt{clipper\_knee\_db} (0--6, défaut 3), \texttt{clipper\_mix} (0--1, défaut 1) et \texttt{clipper\_oversample} (1/2/4/8, défaut 4). Il se place après la saturation de bande et avant le limiteur ; il doit être donné avec une cible de sonorité et agit avant le gain de sonorité pour réduire d'abord le facteur de crête. Sous \texttt{mix} 1, le signal sec contourne le clipper et la cible peut être physiquement inatteignable ; \texttt{reachableIntegratedLufs} du rapport donne le plafond atteignable.
+  \item \textbf{Étage clipper de mastering} : CLI \texttt{--mastering-clipper} et MCP \texttt{masteringClipper} sont le même étage, avec \texttt{clipper\_drive\_db} (0--24, défaut 6), \texttt{clipper\_ceiling\_db} ($-6$--0, défaut $-1$), \texttt{clipper\_knee\_db} (0--6, défaut 3), \texttt{clipper\_mix} (0--1, défaut 1) et \texttt{clipper\_oversample} (1/2/4/8, défaut 4). Il se place après la saturation de bande et avant le limiteur ; il doit être donné avec une cible de sonorité et agit avant le gain de sonorité pour réduire d'abord le facteur de crête. Sous \texttt{mix} 1, le signal sec contourne le clipper et la cible peut être physiquement inatteignable ; \texttt{reachableIntegratedLufs} du rapport donne le plafond atteignable. (Note : \texttt{reachableIntegratedLufs} MCP seulement, pas CLI ; stems sans cible ; normalisation de crête GUI seulement dans le menu contextuel du clip à $-1{,}0$ dBFS.)
   \item \textbf{Pré-contrôle automatique du limiteur GUI} : la formule « désactivé par défaut, seulement marche/arrêt » doit être corrigée --- sans désactivation explicite (explicit-off) et si la crête vraie du pré-contrôle dépasse $-0{,}1$ dBFS, l'export GUI active le limiteur et re-rend, avec \texttt{auto\_limiter\_on} au rapport ; seul explicit-off le désactive vraiment.
   \item \textbf{Pas de sélecteur de preset de sonorité} : les lignes streaming $-14$ / EBU R128 $-23$ ne sont que des exemples numériques ; CLI/MCP n'acceptent que des cibles numériques, sans preset intégré sélectionnable. Le plafond de crête vraie MCP est fixe à $-1{,}0$ dBTP et non réglable séparément ; seul CLI \texttt{--true-peak-ceiling} le règle séparément, et un plafond seul atténue sans jamais monter la sonorité.
   \item \textbf{Normalisation de crête MCP} : la GUI n'a pas de normalisation de crête, mais MCP \texttt{normalize:true} oui : la crête d'échantillon monte à pleine échelle puis est ramenée à un plafond de crête vraie de $0{,}0$ dBTP ; avec \texttt{targetLufs}, la normalisation de crête passe d'abord, la sonorité ensuite.

@@ -190,7 +190,7 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 
 コントロールルームの積分 LUFS & BS.1770 ゲート付き積分ラウドネス（近似：UI スナップショットの新しい量子ごとにモーメンタリー読値を投入。下記参照）、実行中に更新 & モニタリング読値。書き出し後の測定行が引き続き納品読値 \\
 コントロールルームの dBTP & マスターメーターの $4\times$ サンプル間トゥルーピークホールド、実行中に更新 & モニタリング読値。書き出し後の測定行が引き続き納品読値 \\
-書き出し後の測定 & 書き出し後に 5 項目を測る：積分 LUFS、LRA、16$\times$ トゥルーピーク、最大モーメンタリー、最大ショートターム & 唯一使える納品表示。5 項目ともファイルの bext v2 EBU R128 ラウドネスブロックに書き込まれる。測定不能値は「not measured」と表示される \\
+書き出し後測定 & 3値：積分 LUFS、LRA、16$\times$ トゥルーピーク & 納品読み値。最大モーメンタリー/ショートタームなし、GUI WAV に \texttt{bext} なし、MCP Pcm24 の \texttt{bext} ラウドネス5項目は全て UNKNOWN。測定不可は「not measured」 \\
 \hline
 \end{tabular}
 \caption{UI の LUFS と書き出し後の測定}
@@ -205,17 +205,16 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 
 \screenshot{export-wav-dialog}{WAV 書き出しダイアログ。サンプルレート、ビット深度、長さ、バスリミッタースイッチ、書き出し後の測定行}
 
-書き出し後の行の五つの数値:
+書き出し後の行の3つの数値は:
 
 \begin{itemize}
   \item \textbf{トゥルーピーク}: 16$\times$ オーバーサンプリングによる dBTP 表示。0 はフルスケール、正値はオーバー。
   \item \textbf{積分ラウドネス}: BS.1770-4 のゲート付き積分 LUFS。400 ms 未満、または絶対ゲート未満のプログラムは「not measured」と表示する。
   \item \textbf{LRA}: 3秒短期ヒストグラムの P95$-$P10 に $-20$ LU の相対ゲートを適用した値。3秒未満、またはゲートを超える短期値がない場合は「not measured」と表示する。ショートターム値は 1 秒刻みでサンプリングされ、100 ms 刻みではない。
-  \item \textbf{最大モーメンタリー}: 曲全体で最も大きい 400 ms モーメンタリーの LUFS。最も大きい瞬間を示すもので、積分ラウドネスではない。
-  \item \textbf{最大ショートターム}: 曲全体で最も大きい 3 秒ショートタームの LUFS。最も大きい 3 秒間を示すもので、積分ラウドネスではない。
+  \item \textbf{最大モーメンタリー/ショートタームは行にない}：GUI 測定行と \texttt{WavExportReport} はトゥルーピーク、積分 LUFS、LRA のみで、最大モーメンタリー/ショートターム項目はない。
 \end{itemize}
 
-5 項目（積分 LUFS、LRA、16$\times$ トゥルーピーク、最大モーメンタリー、最大ショートターム）は書き出したファイルの bext v2 EBU R128 ラウドネスブロックに入る（\texttt{to\_bext\_loudness}）。この WAV を開き直せば同じ数値が読めるので、聴き直す必要はない。
+訂正：5値が \texttt{bext} に書かれ同じ数で読み戻せるという旧記述は誤り。GUI WAV に \texttt{bext} はなく、MCP Pcm24 のみ \texttt{bext} を書き、ラウドネス5項目は全て UNKNOWN。\texttt{export\_master} に本番呼び出しはない。
 
 リセット規則：再生の停止または一時停止で積分ラウドネスとトゥルーピークホールドはクリアされる（各ポンプ刻みで再生中かどうかを確認し、再生していなければクリア）。ループ再生では累積が続きクリアされない。エンジンの再構築やストリーム切り替えでもリセットされる。
 
@@ -230,7 +229,8 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 以下は現行ビルドに実際に存在するデータ面の登録である。他の DAW のような履歴カーブを前提にしないこと。
 
 \begin{itemize}
-  \item \textbf{\texttt{bext} v2 ラウドネスブロック}：オフラインのマスタリング測定は、積分ラウドネス、LRA、最大トゥルーピークに加え、最大モーメンタリー（400 ms）\texttt{max\_momentary\_lufs} と最大ショートターム（3 s）\texttt{max\_short\_term\_lufs} も測る。この五つは WAV/BW64 の \texttt{bext} v2 チャンクの EBU R128 ラウドネスブロック（積分、LRA、最大トゥルーピーク、最大モーメンタリー、最大ショートターム）にだけ書かれる。最大モーメンタリーと最大ショートタームは書き出しレポートにも画面の測定行にも MCP 応答にも現れない。測れない値は未知センチネルとして書かれ、偽の 0 にはならない。\texttt{bext} v1 にはラウドネスフィールドがなく、これらを載せられない。
+  \item \textbf{\texttt{bext} の真相}：GUI WAV に \texttt{bext} なし。MCP Pcm24 は \texttt{bext} を書くが5項目全て UNKNOWN で測定値を運ばない。\texttt{bext} v1 にラウドネス項目はない。最大モーメンタリー/ショートタームは GUI 行、\texttt{WavExportReport}、MCP 応答のいずれにもない。
+  \item 残留：CLI \texttt{--limiter} は \texttt{--export-wav} と必須ペアで、メインフェーダー後にバスリミッターを実行（既定オフ、33フレーム先読み補償）。TUI \texttt{:measure}/\texttt{:loudness} は書かずにレンダリングしトゥルーピーク/積分/LRA を測り、$-1.0$ dBTP 参照で判定（判定のみ）。MCP 語彙は \texttt{verdict}、\texttt{gainBound}、\texttt{reachability.cause}、\texttt{measurementNote}、失敗 \texttt{reasonKind}。\texttt{reachableIntegratedLufs} は MCP 応答のみで CLI レシートにない。モノ境界：バスリミッターとラウドネスプリセットは非ステレオを拒否、モノ測定はデュアルモノ複製、GUI モノ＋熱い事前検査はリミッターを自動有効化してから失敗。ステムにラウドネス目標/\texttt{normalize} なし（MCP 固定 false/none）。検証：重複スイッチ拒否、\texttt{--true-peak-ceiling} は $\le0$ のみで下限なし、\texttt{--export-wav} なしのラウドネススイッチは用法エラー、MCP \texttt{masteringClipper} 単独は \texttt{INVALID\_PARAMETER\_RANGE}。GUI 書き出しダイアログにピーク正規化はないが、クリップ右クリックメニューに $-1.0$ dBFS ピーク正規化がある。測定は量子化/符号化前の浮動小数サンプルで、デコード後と差が出うる。自動リミッター事前検査は K 重み付け非対応レートでは発動せず、モノでは発動して失敗する。
   \item \textbf{ラウドネス履歴カーブも系列書き出しもない}：1 s ごとにサンプリングされる内部の 3 s ショートターム系列（\texttt{short\_term\_values}）は LRA 計算のためだけに存在し、本番の消費者はいない。UI に履歴グラフはなく、CSV やその他の系列書き出しもない。ライブ側にあるのはヒストグラム累積器だけ、MCP 側にあるのは次の 64 件の読値テールだけである。
   \item \textbf{MCP 読値履歴}：\texttt{yeban\_query\_engine\_state} の \texttt{readingsStream} は直近 64 件のエンジン読値だけを保持する。前回応答の \texttt{readingsRevision} を \texttt{since} カーソルとして渡すと、それより大きいリビジョンの読値だけが返る。64 件のテールから既に外れたカーソルは \texttt{agedOut} を返し、増分は返らない。各読値は五つのラウドネスフィールド \texttt{integratedLufs}、\texttt{momentaryLufs}、\texttt{shortTermLufs}、\texttt{loudnessRangeLu}、\texttt{truePeakDbtp} を持つ。フィールドが \texttt{null} の場合は未測定、またはホストエンジンのミラーがないことを意味し、0 ではない。
   \item \textbf{書き出しレベル統計フィールド}：\texttt{headroomDb} はヘッドルームで $-\texttt{truePeakDbtp}$ に等しい（負なら既に超過、測れなければ \texttt{null}）。\texttt{clippedSamples} は $|sample|>1.0$ で 24-bit 量子化器に $\pm1.0$ へクランプされるサンプル数。\texttt{limiter\_reductions}（アンダースコア表記に注意）は今回書き出しバスリミッターが下げたサンプル数。\texttt{loudestSource} はソース別ピークが最大のソースである。最も大きいソース自体はフルスケールを超えていないのにマスターがクリップする場合、クリップは複数ソースの加算によるもので、そのソースだけを下げても直らない。提案どおりマスターを下げるか、ソースごとにバランスを取り直すこと。
@@ -242,7 +242,7 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 
 \section{書き出しオプションとラウドネス目標}
 
-書き出しダイアログの操作面は次の表で読みます（以前の「8 個のコントロール」という書き方は撤回しました。数は版ごとに動くため、ここでは数を示しません）。
+書き出しダイアログは9グループ（書き出し範囲含む）：出力パス、サンプルレート、ビット深度、チャンネル、コンテナ、ADM データディレクトリ、書き出し範囲、長さ、バスリミッター。次の表で読む：
 
 \begin{table}[htbp]
 \centering
@@ -304,7 +304,7 @@ MCP レンダリングの \texttt{targetLufs} は $[-70,0]$ を受けける。�
 \subsection{マスタリングチェーン登記：クリッパー、自動リミッター、計量の定義}
 
 \begin{itemize}
-  \item \textbf{マスタリング・クリッパー段}：CLI \texttt{--mastering-clipper} と MCP \texttt{masteringClipper} は同じ段で、パラメータは \texttt{clipper\_drive\_db}（0--24、既定 6）、\texttt{clipper\_ceiling\_db}（$-6$--0、既定 $-1$）、\texttt{clipper\_knee\_db}（0--6、既定 3）、\texttt{clipper\_mix}（0--1、既定 1）、\texttt{clipper\_oversample}（1/2/4/8、既定 4）。テープサチュレーションの後、リミッターの前に位置し、ラウドネス目標と一緒に指定しなければならず、ラウドネスゲインの前にクレストファクターを下げる。\texttt{mix} が 1 未満ではドライ信号がクリッパーを迂回し、目標に物理的に到達できないことがある。レポートの \texttt{reachableIntegratedLufs} が到達可能な上限を示す。
+  \item \textbf{マスタリング・クリッパー段}：CLI \texttt{--mastering-clipper} と MCP \texttt{masteringClipper} は同じ段で、パラメータは \texttt{clipper\_drive\_db}（0--24、既定 6）、\texttt{clipper\_ceiling\_db}（$-6$--0、既定 $-1$）、\texttt{clipper\_knee\_db}（0--6、既定 3）、\texttt{clipper\_mix}（0--1、既定 1）、\texttt{clipper\_oversample}（1/2/4/8、既定 4）。テープサチュレーションの後、リミッターの前に位置し、ラウドネス目標と一緒に指定しなければならず、ラウドネスゲインの前にクレストファクターを下げる。\texttt{mix} が 1 未満ではドライ信号がクリッパーを迂回し、目標に物理的に到達できないことがある。レポートの \texttt{reachableIntegratedLufs} が到達可能な上限を示す。（注：\texttt{reachableIntegratedLufs} は MCP のみで CLI にない。ステムに目標なし。GUI ピーク正規化はクリップ右クリック $-1.0$ dBFS のみ。）
   \item \textbf{GUI 書き出しリミッターの自動事前チェック}：上記の「既定オフ、オン/オフのみ」は訂正が必要である。明示的にオフ（explicit-off）にしておらず、事前チェックの真ピークが $-0.1$ dBFS を超えると、GUI 書き出しは自動でリミッターを有効にして再レンダリングし、レポートに \texttt{auto\_limiter\_on} を出す。本当に無効化するのは explicit-off のみである。
   \item \textbf{ラウドネスプリセット選択入口はない}：上表のストリーミング $-14$ / EBU R128 $-23$ は数値例にすぎず、CLI/MCP は数値目標のみを受け付け、選択可能な内蔵プリセットはない。MCP の真ピーク上限は $-1.0$ dBTP 固定で単独設定できず、単独設定できるのは CLI \texttt{--true-peak-ceiling} のみで、上限のみの場合は減衰だけを行いラウドネスは上げない。
   \item \textbf{MCP ピーク正規化}：GUI にピーク正規化はないが、MCP \texttt{normalize:true} にはある。サンプルピークをフルスケールまで上げ、次に $0.0$ dBTP の真ピーク天井で trim する。\texttt{targetLufs} と併用する場合はピーク正規化が先、ラウドネス適用が後である。

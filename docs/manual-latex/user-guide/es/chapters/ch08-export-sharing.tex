@@ -227,6 +227,8 @@ Pasar estos tres interruptores a \texttt{--export-wav} es un conjunto de interru
 Pasar estos tres interruptores a \texttt{--export-wav} equivale a aplicar un ajuste predefinido de exportación (misma definición que \texttt{yeban\_render\_master} en MCP):
 
 \begin{itemize}
+  \item \texttt{--limiter}: debe ir con \texttt{--export-wav}; limitador de bus tras el fader principal (apagado por defecto, 33 frames compensados); duplicados rechazados.
+  \item Validación y límites: interruptores de sonoridad sin \texttt{--export-wav} son errores de uso; \texttt{--true-peak-ceiling} solo $\le0$ sin cota inferior; MCP \texttt{masteringClipper} solo da \texttt{INVALID\_PARAMETER\_RANGE}. Stems sin objetivo/\texttt{normalize}. \texttt{reachableIntegratedLufs} solo MCP, no CLI. Medición antes de cuantizar/codificar; puede diferir tras decodificar.
   \item \texttt{--loudness-target <lufs>}: objetivo de normalización de loudness\index{normalización de sonoridad (LUFS)}, de $-70$ a $0$; tras el render se aplica ganancia para alcanzarlo, y la comprobación de tolerancia de $0{,}5$ LU solo se ejecuta cuando la ganancia la fijó el objetivo: solo entonces una desviación superior a la tolerancia falla de forma ruidosa sin escribir archivo; cuando gana el techo de pico real, ninguna diferencia se juzga fallo y el informe declara la brecha con honestidad; sin él no se normaliza.
 
 Este ajuste solo admite másteres estéreo; una exportación mono se rechaza con un error explícito.
