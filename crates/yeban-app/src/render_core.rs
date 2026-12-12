@@ -14,7 +14,8 @@ use yeban_render::automation::{
 use yeban_render::inserts::project_inserts_with_forced_instances;
 use yeban_render::render::{
     AudioSource, BlockContext, InputStage, LaneKeyRoute, OutputStage, RenderError, RenderOptions,
-    RenderOutput, RenderPlan, SilentSource, db_to_linear, project_phase_align, track_latencies,
+    RenderOutput, RenderPlan, SidechainSkip, SilentSource, db_to_linear, project_phase_align,
+    track_latencies,
 };
 
 use yeban_engine::mixer::{BusLimiter, LOOKAHEAD_SAMPLES, PanLaw, pan_gains};
@@ -29,6 +30,20 @@ use yeban_render::engine_source::{EngineTrackSource, LaneSplitSource};
 use yeban_render::plugin_effect::PluginEffectSource;
 use yeban_render::plugin_hosting::{self, PLUGIN_MAX_BLOCK};
 use yeban_render::plugin_source::PluginTrackSource;
+
+/// 侧链跳过诊断的**唯一**打印点（ADR 4148）：每次编译打印一遍，⛔ 不逐块刷屏。
+fn report_sidechain_skips(skips: &[SidechainSkip]) {
+    if skips.is_empty() {
+        return;
+    }
+    eprintln!(
+        "[yeban-app] 侧链跳过: {} 条侧链边没有生效（不改渲染结果，逐条原因如下）",
+        skips.len()
+    );
+    for skip in skips {
+        eprintln!("[yeban-app]   {}", skip.report_line());
+    }
+}
 
 /// 一条轨的复合源：**先 MIDI 基座、后音频片段**（顺序与 MCP 的 `TrackSource` 相同，
 struct TrackSource {
@@ -550,6 +565,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
 
     plan.attach_key_armed_nodes(&compressing);
     plan.attach_lane_key_routes(&lane_key_layouts(project, options.sample_rate));
+    report_sidechain_skips(plan.sidechain_skips());
 
     let any_solo = project.any_solo_excluding_master();
     let pan_law = PanLaw::from_model(project.audio_config.pan_law);
