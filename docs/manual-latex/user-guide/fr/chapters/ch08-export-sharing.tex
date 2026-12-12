@@ -212,6 +212,10 @@ Nom suggéré MIDI (voir la sous-section MIDI) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
+\subsection{Mappage des canaux des ressources et masque de canaux}
+
+Les ressources audio atteignent le bus selon trois règles de mappage des canaux seulement : même nombre de canaux, passage inchangé (\texttt{identity}) ; le mono est copié sur tous les canaux du bus (\texttt{mono-to-all}) ; le stéréo dans un bus mono est moyenné (\texttt{stereo-to-mono}). Toute autre combinaison (par exemple une ressource 6 canaux sur un bus stéréo) n'est ni devinée ni réduite : le clip est sauté et nommé dans le rapport (« ressource de N canaux impossible à mapper sur un bus de M canaux (sauté, aucun canal abandonné en silence) »), et les autres clips sont rendus normalement. Le masque de canaux WAV/RF64 suit l'affectation conventionnelle selon le nombre de canaux ; l'export n'en utilise que deux : mono en centre (FC) et stéréo en avant gauche/droit (FL/FR).
+
 \section{Commutateurs d'export et export par lots}
 
 Il n'y a pas de préréglage d'export nommé : la ligne de commande et MCP n'offrent qu'un jeu de commutateurs d'export (pas un préréglage nommé), et l'interface graphique n'a pas de gestionnaire de préréglages d'export, ni d'endroit où enregistrer un jeu « loudness + mastering » réutilisable ; « Fichier $\to$ Préréglages natifs... » gère les préréglages d'instruments et d'effets, pas l'export.

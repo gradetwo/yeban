@@ -213,6 +213,10 @@ Nome sugerido MIDI (ver a subseção MIDI) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
+\subsection{Mapeamento de canais de recursos e máscara de canais}
+
+Os recursos de áudio chegam ao barramento por apenas três regras de mapeamento de canais: mesmo número de canais passa sem alteração (\texttt{identity}); mono é copiado para todos os canais do barramento (\texttt{mono-to-all}); estéreo em barramento mono é mediado (\texttt{stereo-to-mono}). Qualquer outra combinação (como um recurso de 6 canais em barramento estéreo) não é adivinhada nem reduzida: esse clipe é pulado e nomeado no relatório (``recurso de N canais não pode ser mapeado para barramento de M canais (pulado, canais não são descartados em silêncio)''), e os demais clipes renderizam normalmente. A máscara de canais WAV/RF64 usa a atribuição convencional pelo número de canais; a exportação usa só duas: mono como central (FC) e estéreo como frontal esquerdo/direito (FL/FR).
+
 \section{Interruptores de exportação e exportação em lote}
 
 Não há preajustes de exportação nomeados: a linha de comando e o MCP oferecem apenas um conjunto de interruptores de exportação (não um preajuste nomeado), e a interface gráfica não tem gerenciador de preajustes de exportação nem um lugar para guardar um conjunto reutilizável de «loudness + mastering»; «Arquivo $\to$ Presets nativos...» cuida de preajustes de timbres e efeitos, não de exportação.

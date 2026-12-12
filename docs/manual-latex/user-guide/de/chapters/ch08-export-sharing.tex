@@ -218,6 +218,10 @@ MIDI-Vorschlagsname (siehe MIDI-Abschnitt) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
+\subsection{Kanalzuordnung von Assets und Kanalmaske}
+
+Für Audio-Assets auf dem Bus gibt es nur drei Regeln der Kanalzuordnung: gleiche Kanalzahl unverändert durchreichen (\texttt{identity}); Mono auf alle Buskanäle kopieren (\texttt{mono-to-all}); Stereo in einen Mono-Bus mitteln (\texttt{stereo-to-mono}). Andere Kombinationen (etwa ein 6-Kanal-Asset auf einem Stereo-Bus) werden nicht geraten und nicht heruntergemischt: Der Clip wird übersprungen und im Bericht namentlich genannt („Asset mit N Kanälen kann nicht auf einen Bus mit M Kanälen abgebildet werden (übersprungen, keine Kanäle still verworfen)“); die übrigen Clips rendern normal. Die Kanalmaske von WAV/RF64 folgt der üblichen Belegung nach Kanalzahl; der Export nutzt nur zwei Stufen: Mono als Center (FC), Stereo als vorne links/rechts (FL/FR).
+
 \section{Export-Schalter und Stapel-Export}
 
 Benannte Export-Voreinstellungen gibt es nicht: Kommandozeile und MCP bieten nur eine Gruppe von Export-Schaltern (keine benannte Voreinstellung), und die grafische Oberfläche hat keinen Verwalter für Export-Voreinstellungen und keinen Ort, um ein wiederverwendbares „Loudness + Mastering“-Set zu speichern; „Datei $\to$ Native Presets...“ verwaltet Instrument- und Effekt-Presets, nicht den Export.

@@ -211,6 +211,10 @@ MIDI suggested name (see the MIDI subsection) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
+\subsection{Asset channel mapping and channel mask}
+
+Audio assets reach the bus through exactly three channel-mapping rules: same channel count passes through unchanged (\texttt{identity}); mono is copied to every bus channel (\texttt{mono-to-all}); stereo into a mono bus is averaged (\texttt{stereo-to-mono}). Any other combination (such as a 6-channel asset on a stereo bus) is not guessed and not downmixed: that clip is skipped and named in the report (``asset with N channels cannot map to an M-channel bus (skipped, channels are not silently dropped)''), and the remaining clips render as usual. The WAV/RF64 channel mask uses the conventional assignment for the channel count; export only ever uses two of them: mono as center (FC) and stereo as front left/right (FL/FR).
+
 \section{Export Switches and Batch Export}
 
 There are no named export presets: the command line and MCP offer only a set of export switches (not a named preset), and the graphical interface has no export preset manager and no place to save a reusable "loudness + mastering" set; ``File $\to$ Native presets...'' in the interface manages instrument and effect presets, not export.

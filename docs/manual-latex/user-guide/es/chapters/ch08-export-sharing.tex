@@ -212,6 +212,10 @@ Nombre sugerido MIDI (ver la subsección MIDI) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
+\subsection{Asignación de canales de recursos y máscara de canales}
+
+Los recursos de audio llegan al bus con solo tres reglas de asignación de canales: el mismo número de canales pasa sin cambios (\texttt{identity}); el mono se copia a todos los canales del bus (\texttt{mono-to-all}); el estéreo en un bus mono se promedia (\texttt{stereo-to-mono}). Cualquier otra combinación (como un recurso de 6 canales en un bus estéreo) no se adivina ni se reduce: ese clip se salta y se nombra en el informe («el recurso de N canales no puede asignarse a un bus de M canales (saltado, no se descartan canales en silencio)»), y los demás clips se renderizan como siempre. La máscara de canales de WAV/RF64 usa la asignación convencional según el número de canales; la exportación solo usa dos: mono como central (FC) y estéreo como frontal izquierdo/derecho (FL/FR).
+
 \section{Interruptores de exportación y exportación por lotes}
 
 No hay ajustes predefinidos de exportación con nombre: la línea de comandos y MCP ofrecen solo un conjunto de interruptores de exportación (no un ajuste con nombre), y la interfaz gráfica no tiene gestor de ajustes de exportación ni un lugar donde guardar un conjunto reutilizable de «loudness + mastering»; «Archivo $\to$ Preajustes nativos...» gestiona ajustes de instrumentos y efectos, no la exportación.
