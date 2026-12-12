@@ -5446,3 +5446,6 @@ msgstr "Automationspunkt nicht verschoben: Die Ablage rastet auf den ursprüngli
 
 msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
 msgstr "[yeban-app] Automationspunkt nicht verschoben: Ablage gleich ursprünglicher Punkt; ursprünglicher Wert bleibt"
+
+msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
+msgstr "MusicXML-Import hat {} Elementarten / {} Vorkommen übersprungen: {}"

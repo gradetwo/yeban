@@ -7277,32 +7277,53 @@ pub fn wire_module_actions_with_shared(
             let (receipt, ok, loss_line) = match result {
                 Ok((report, origin_str)) => {
                     let loss_line = report.losses.loss_summary(report.lyrics);
-                    let receipt = module_receipt(
-                        action,
-                        &[
-                            "outcome=ok".to_owned(),
-                            format!(
-                                "path={}",
-                                report.path.as_ref().map_or_else(
-                                    || "<bytes>".to_owned(),
-                                    |path| path.display().to_string()
+                    let mut fields = vec![
+                        "outcome=ok".to_owned(),
+                        format!(
+                            "path={}",
+                            report.path.as_ref().map_or_else(
+                                || "<bytes>".to_owned(),
+                                |path| path.display().to_string()
+                            )
+                        ),
+                        format!("notes={}", report.notes),
+                        format!("audibleNotes={}", report.audible_notes),
+                        format!("clippedNotes={}", report.clipped_notes),
+                        format!("targetDurationTicks={}", report.target_duration_ticks),
+                        format!("requiredDurationTicks={}", report.required_duration_ticks),
+                        format!("track={}", report.track_id.to_canonical_string()),
+                        format!("clip={}", report.clip_id.to_canonical_string()),
+                        format!("commit={}", report.commit.to_canonical_string()),
+                        format!("origin={origin_str}"),
+                        format!("losses=\"{loss_line}\""),
+                        format!("loss_detail=\"{}\"", report.losses.loss_detail()),
+                        format!("lyrics_detail=\"{}\"", report.lyrics),
+                    ];
+                    // ⭐ T-FIX-2017018：解析期跳过的元素不许静默——回执带计数，告警带明细。
+                    let skip_alert =
+                        report
+                            .skipped_elements
+                            .as_ref()
+                            .map_or_else(String::new, |skips| {
+                                fields.push(format!("skippedElements={}", skips.classes));
+                                fields.push(format!("skippedOccurrences={}", skips.occurrences));
+                                fields.push(format!("skippedDetail=\"{}\"", skips.detail));
+                                crate::trf!(
+                                    "MusicXML 导入跳过了 {} 类/{} 次元素：{}",
+                                    skips.classes,
+                                    skips.occurrences,
+                                    skips.detail
                                 )
-                            ),
-                            format!("notes={}", report.notes),
-                            format!("audibleNotes={}", report.audible_notes),
-                            format!("clippedNotes={}", report.clipped_notes),
-                            format!("targetDurationTicks={}", report.target_duration_ticks),
-                            format!("requiredDurationTicks={}", report.required_duration_ticks),
-                            format!("track={}", report.track_id.to_canonical_string()),
-                            format!("clip={}", report.clip_id.to_canonical_string()),
-                            format!("commit={}", report.commit.to_canonical_string()),
-                            format!("origin={origin_str}"),
-                            format!("losses=\"{loss_line}\""),
-                            format!("loss_detail=\"{}\"", report.losses.loss_detail()),
-                            format!("lyrics_detail=\"{}\"", report.lyrics),
-                        ],
-                    );
-                    (receipt, true, loss_line)
+                            });
+                    let receipt = module_receipt(action, &fields);
+                    let alert = if skip_alert.is_empty() {
+                        loss_line.clone()
+                    } else if loss_line.is_empty() {
+                        skip_alert
+                    } else {
+                        format!("{skip_alert} {loss_line}")
+                    };
+                    (receipt, true, alert)
                 }
                 Err((msg, next)) => (
                     module_receipt(action, &module_error_fields_with_next(action, &msg, next)),
@@ -7488,13 +7509,14 @@ pub fn wire_module_actions_with_shared(
                 "当前工程未处于可编辑状态，无法导入 MusicXML。",
                 "当前工程已被关闭，无法导入 MusicXML。",
                 |source| {
-                    crate::import_musicxml::read_score(source)
+                    crate::import_musicxml::read_score_with_report(source)
                         .map_err(crate::import_musicxml::MusicXmlImportError::Parse)
                         .map_err(|e| (e.to_string(), e.next_action()))
                 },
-                |port, source, score, opts, ts| {
-                    crate::import_musicxml::import_musicxml_score_with_options(
-                        port, &score, opts, ts,
+                |port, source, parsed, opts, ts| {
+                    let (score, skips) = parsed;
+                    crate::import_musicxml::import_musicxml_score_with_options_and_skips(
+                        port, &score, &skips, opts, ts,
                     )
                     .map(|mut report| {
                         report.path = Some(source.to_path_buf());
@@ -7502,6 +7524,8 @@ pub fn wire_module_actions_with_shared(
                             yeban_model::OpOrigin::Import => "import",
                             _ => "other",
                         };
+                        let skipped_elements =
+                            crate::import_musicxml::gui_skip_summary(&report.skips);
                         let mapped = crate::import_midi::MidiImportReport {
                             path: report.path,
                             notes: report.notes,
@@ -7515,6 +7539,7 @@ pub fn wire_module_actions_with_shared(
                             origin: report.origin,
                             losses: report.losses,
                             lyrics: report.lyrics,
+                            skipped_elements,
                         };
                         (mapped, origin)
                     })

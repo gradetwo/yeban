@@ -7,7 +7,7 @@ use yeban_midi::import::{
     MidiLyricCounts, plan_midi_import,
 };
 use yeban_midi::midi::ParsedMidi;
-use yeban_midi::musicxml::MusicXmlScore;
+use yeban_midi::musicxml::{MusicXmlImportReport as MusicXmlSkips, MusicXmlScore};
 use yeban_model::{
     ClipContent, ClipPlacement, ClipPoolEntry, EntityId, MidiNote, Op, OpOrigin, RoutingEdge,
     RoutingKind, TrackKind, TrackV3, YebanProjectV1,
@@ -16,7 +16,9 @@ use yeban_model::{
 use crate::undo::UndoPort;
 
 /// 读文件并按扩展名选 `.mxl`（zip 容器）或 `.musicxml`（纯 XML）解析。
-pub fn read_score(path: &Path) -> Result<MusicXmlScore, String> {
+///
+/// ⭐ T-FIX-2017018：**带着解析层的跳过回执一起返回**——跳过元素绝不静默丢弃。
+pub fn read_score_with_report(path: &Path) -> Result<(MusicXmlScore, MusicXmlSkips), String> {
     let bytes =
         std::fs::read(path).map_err(|error| format!("读取 `{}` 失败: {error}", path.display()))?;
     let is_mxl = path
@@ -24,12 +26,18 @@ pub fn read_score(path: &Path) -> Result<MusicXmlScore, String> {
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("mxl"));
     if is_mxl {
-        yeban_midi::mxl::parse_mxl(&bytes)
+        yeban_midi::mxl::parse_mxl_with_report(&bytes)
             .map_err(|error| format!("解析 `{}` 的 MXL 容器失败: {error}", path.display()))
     } else {
-        yeban_midi::musicxml::parse_musicxml(&bytes)
+        yeban_midi::musicxml::parse_musicxml_with_report(&bytes)
             .map_err(|error| format!("解析 `{}` 失败: {error}", path.display()))
     }
+}
+
+/// 只要乐谱、丢掉跳过回执的读法（⛔ 仅限自带回执的调用方；新代码用
+/// [`read_score_with_report`]，跳过元素不许静默）。
+pub fn read_score(path: &Path) -> Result<MusicXmlScore, String> {
+    read_score_with_report(path).map(|(score, _skips)| score)
 }
 
 /// 把已解析分数按部件顺序摊成模型音符（960 PPQ 原样、力度原样）。
@@ -117,6 +125,23 @@ pub struct MusicXmlImportReport {
     pub lyrics: MidiLyricCounts,
     /// 逐类丢失读数。
     pub losses: MidiImportLosses,
+    /// ⭐ T-FIX-2017018：解析期被跳过元素的回执（类数/次数/逐类明细）。
+    pub skips: MusicXmlSkips,
+}
+
+/// ⭐ T-FIX-2017018：解析回执 → GUI 回执载体的**唯一**换算点。
+#[must_use]
+pub fn gui_skip_summary(
+    skips: &MusicXmlSkips,
+) -> Option<crate::import_midi::ImportSkippedElements> {
+    if skips.is_empty() {
+        return None;
+    }
+    Some(crate::import_midi::ImportSkippedElements {
+        classes: skips.skipped_element_count(),
+        occurrences: skips.skipped_occurrences(),
+        detail: skips.detail(),
+    })
 }
 
 /// T-FIX-2005996：`imported-musicxml:` 回执行（CLI 批处理与 GUI
@@ -125,7 +150,8 @@ pub fn imported_musicxml_line(report: &MusicXmlImportReport) -> String {
     format!(
         "imported-musicxml: path={} notes={} audibleNotes={} clippedNotes={} \
          targetDurationTicks={} requiredDurationTicks={} track={} clip={} \
-         commit={} origin=import {}",
+         commit={} origin=import skippedElements={} skippedOccurrences={} \
+         skippedDetail=\"{}\" {}",
         report
             .path
             .as_ref()
@@ -138,6 +164,9 @@ pub fn imported_musicxml_line(report: &MusicXmlImportReport) -> String {
         report.track_id,
         report.clip_id,
         report.commit,
+        report.skips.skipped_element_count(),
+        report.skips.skipped_occurrences(),
+        report.skips.detail(),
         report.losses.loss_detail(),
     )
 }
@@ -155,6 +184,23 @@ pub fn import_musicxml_score(
 pub fn import_musicxml_score_with_options(
     port: &UndoPort,
     score: &MusicXmlScore,
+    options: &MidiImportOptions,
+    now_ms: u64,
+) -> Result<MusicXmlImportReport, MusicXmlImportError> {
+    import_musicxml_score_with_options_and_skips(
+        port,
+        score,
+        &MusicXmlSkips::default(),
+        options,
+        now_ms,
+    )
+}
+
+/// ⭐ T-FIX-2017018：带解析期跳过回执的核心入口（GUI/CLI 文件路径都走它）。
+pub fn import_musicxml_score_with_options_and_skips(
+    port: &UndoPort,
+    score: &MusicXmlScore,
+    skips: &MusicXmlSkips,
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MusicXmlImportReport, MusicXmlImportError> {
@@ -189,6 +235,7 @@ pub fn import_musicxml_score_with_options(
         origin: OpOrigin::Import,
         lyrics: plan.lyrics,
         losses: plan.losses,
+        skips: skips.clone(),
     })
 }
 
@@ -208,8 +255,9 @@ pub fn import_musicxml_file_with_options(
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MusicXmlImportReport, MusicXmlImportError> {
-    let score = read_score(path).map_err(MusicXmlImportError::Parse)?;
-    let mut report = import_musicxml_score_with_options(port, &score, options, now_ms)?;
+    let (score, skips) = read_score_with_report(path).map_err(MusicXmlImportError::Parse)?;
+    let mut report =
+        import_musicxml_score_with_options_and_skips(port, &score, &skips, options, now_ms)?;
     report.path = Some(path.to_path_buf());
     Ok(report)
 }

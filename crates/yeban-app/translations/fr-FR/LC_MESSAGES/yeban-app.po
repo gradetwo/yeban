@@ -5446,3 +5446,6 @@ msgstr "Point d'automatisation non déplacé : le dépôt revient au point d'ori
 
 msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
 msgstr "[yeban-app] Point d'automatisation non déplacé : dépôt identique au point d'origine ; valeur conservée"
+
+msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
+msgstr "L'import MusicXML a ignoré {} types d'éléments / {} occurrences : {}"

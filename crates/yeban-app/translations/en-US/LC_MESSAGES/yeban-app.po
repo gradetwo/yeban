@@ -5446,3 +5446,6 @@ msgstr "Automation point not moved: the drop snapped back to the original point;
 
 msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
 msgstr "[yeban-app] Automation point not moved: drop equals the original point; keeping the original value"
+
+msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
+msgstr "MusicXML import skipped {} element kinds / {} occurrences: {}"

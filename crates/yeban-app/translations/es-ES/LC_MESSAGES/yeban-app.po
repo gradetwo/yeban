@@ -5446,3 +5446,6 @@ msgstr "Punto de automatización sin mover: la soltada vuelve al punto original 
 
 msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
 msgstr "[yeban-app] Punto de automatización sin mover: la soltada coincide con el punto original; se conserva el valor"
+
+msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
+msgstr "La importación de MusicXML omitió {} clases de elementos / {} apariciones: {}"

@@ -35,6 +35,19 @@ pub struct MidiImportReport {
     pub lyrics: MidiLyricCounts,
     /// ⭐ `#318`：音符/歌词以外的逐类丢失读数（`format` / `file-tracks` /
     pub losses: MidiImportLosses,
+    /// ⭐ T-FIX-2017018：MusicXML 解析期**跳过元素**的读数（MIDI 导入恒为 `None`）。
+    pub skipped_elements: Option<ImportSkippedElements>,
+}
+
+/// ⭐ T-FIX-2017018：解析期被跳过元素的计数与明细（GUI 回执/告警用）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportSkippedElements {
+    /// 跳过的**元素名类数**。
+    pub classes: usize,
+    /// 跳过的**出现次数**总和。
+    pub occurrences: u64,
+    /// 逐类明细（元素名 + 次数 + 影响小节），来自解析层的 `detail()`。
+    pub detail: String,
 }
 
 impl MidiImportReport {
@@ -222,6 +235,7 @@ pub fn import_midi_parsed(
         origin: OpOrigin::MidiInput,
         lyrics: plan.lyrics,
         losses: plan.losses,
+        skipped_elements: None,
     })
 }
 
