@@ -1349,24 +1349,68 @@ pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Faul
             error.utf8_error().valid_up_to()
         ))
     })?;
-    let Some((sources, _issues, _hits)) = resolve_include_sources(&text, sfz_path)? else {
+    let Some((sources, issues, _hits)) = resolve_include_sources(&text, sfz_path)? else {
         let instrument = parse(&text)?;
-        return Ok(instrument
-            .regions()
-            .iter()
-            .filter(|region| !region.is_builtin_silence())
-            .map(|region| region.sample_path().into_owned())
-            .filter(|sample| !sample.trim().is_empty())
-            .collect());
+        return Ok(declared_paths_of(&instrument));
     };
+    // ISS-MXJE2719-F7B8F5：`#include` 目标缺失时**不再**退回「只解析根文本」——
+    // 那条路会把被包含文件里声明的 region 全丢掉，返回空声明；`sample_status`
+    // 于是走「声明 0」分支，用户看到 `sfzPresent=true / declared 0 / present 0`
+    // 的「0/0 空库」，而不是「解析失败」。缺失的 include 是真实缺陷：响亮报
+    // `IncludeNotFound`，点明缺失片段与行号，让调用方拿到 `parseError`。
+    if let Some(fault) = missing_include_fault(&issues, sfz_path) {
+        return Err(fault);
+    }
     let instrument = parse_expanded(&text, Some(&sources))?;
-    Ok(instrument
+    Ok(declared_paths_of(&instrument))
+}
+
+/// 从已解析乐器取**声明样本路径**（去内建静音与空 `sample=`，保持解析顺序）。
+fn declared_paths_of(instrument: &Instrument<'_>) -> Vec<String> {
+    instrument
         .regions()
         .iter()
         .filter(|region| !region.is_builtin_silence())
         .map(|region| region.sample_path().into_owned())
         .filter(|sample| !sample.trim().is_empty())
-        .collect())
+        .collect()
+}
+
+/// ISS-MXJE2719-F7B8F5：把「`#include` 目标不存在」的既有 issue 提成 [`Fault`]。
+///
+/// `#include` 展开是**容错**的（`resolve_text_lossy`：缺失的目标只记一条
+/// [`IncludeIssue`] 继续走），列表面板因此一直在「悄悄少几个 region」与
+/// 「整库声明 0」之间二选一。对 `yeban_list_presets` 的样本可用状态来说，
+/// 「少片段」和「没样本」是两件事，必须区分开 ⇒ 这里把缺失提成领域错误。
+///
+/// ⛔ 只处理 [`IncludeIssueKind::NotFound`]：glob 无命中（`NoMatch`）在既有
+/// 语义里是合法的可选片段，保持原样不报错。
+fn missing_include_fault(issues: &[IncludeIssue], sfz_path: &Path) -> Option<Fault> {
+    let missing: Vec<&IncludeIssue> = issues
+        .iter()
+        .filter(|issue| matches!(issue.kind, IncludeIssueKind::NotFound))
+        .collect();
+    let first = *missing.first()?;
+    let listed: Vec<String> = missing
+        .iter()
+        .map(|issue| format!("{} (line {})", issue.path, issue.line))
+        .collect();
+    Some(fault_json!(
+        domain_with_data,
+        CODE_RANGE,
+        format!(
+            "SFZ 的 #include 目标不存在: IncludeNotFound `{}` (第 {} 行), 共 {} 处; \
+             缺失片段不会被展开, 声明样本数不可信: `{}`",
+            first.path,
+            first.line,
+            missing.len(),
+            sfz_path.display()
+        ),
+        "reason": "sfzIncludeNotFound",
+        "sfzPath": sfz_path.display().to_string(),
+        "includeNotFound": listed,
+        "missingIncludeCount": missing.len(),
+    ))
 }
 
 /// T-FIX-661：从 SFZ（**含 `#include` 展开**）提取独占组关系，返回
@@ -4277,4 +4321,154 @@ fn record_layer_cut(cut: &mut VoiceCut, region: usize, end: u64, fade: u64) {
         return;
     }
     cut.layers.push((region, end, fade));
+}
+
+/// ISS-MXJE2719-F7B8F5：`#include` 缺失必须报错、齐全必须照常计数。
+#[cfg(test)]
+mod include_missing_tests {
+    use super::declared_sample_paths;
+    use crate::domain::error::Fault;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn probe_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-sfz-include-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        dir
+    }
+
+    fn fault_parts(fault: &Fault) -> (String, serde_json::Value) {
+        match fault {
+            Fault::Domain { message, data, .. } => (
+                message.clone(),
+                data.clone().unwrap_or(serde_json::Value::Null),
+            ),
+            other => panic!("期望领域错误，实际 {other:?}"),
+        }
+    }
+
+    /// 缺 `#include`：⛔ 不得静默 0 声明，必须带缺失片段名/行号报错。
+    #[test]
+    fn missing_include_is_reported_not_silently_empty() {
+        let dir = probe_dir("missing");
+        let root = dir.join("root.sfz");
+        std::fs::write(
+            &root,
+            "<global>\n<group>\n#include \"legato/mapping.sfz\"\n#include \"legato/extra.sfz\"\n",
+        )
+        .expect("写根 SFZ");
+
+        let fault =
+            declared_sample_paths(&root).expect_err("缺 include 必须报错，⛔ 不得返回空声明");
+        let (message, data) = fault_parts(&fault);
+        assert_eq!(data["reason"], "sfzIncludeNotFound", "{message}");
+        assert_eq!(data["missingIncludeCount"], 2, "{message}");
+        let listed = data["includeNotFound"]
+            .as_array()
+            .expect("缺失清单必须是数组");
+        let joined = listed
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(joined.contains("legato/mapping.sfz"), "{joined}");
+        assert!(joined.contains("legato/extra.sfz"), "{joined}");
+        assert!(joined.contains("line 3"), "{joined}");
+        assert!(message.contains("IncludeNotFound"), "{message}");
+        assert!(message.contains("root.sfz"), "{message}");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// include 目标齐全：被包含文件里的 region 照常计入声明（2 个 ⇒ 2 条）。
+    #[test]
+    fn complete_includes_keep_declared_counts() {
+        let dir = probe_dir("complete");
+        std::fs::create_dir_all(dir.join("legato")).expect("建 include 子目录");
+        std::fs::write(
+            dir.join("legato/mapping.sfz"),
+            "<region> sample=bear_a.wav lokey=60 hikey=60\n<region> sample=bear_b.wav lokey=62 hikey=62\n",
+        )
+        .expect("写被包含文件");
+        let root = dir.join("root.sfz");
+        std::fs::write(&root, "<global>\n#include \"legato/mapping.sfz\"\n").expect("写根 SFZ");
+
+        let declared = declared_sample_paths(&root).expect("include 齐全必须成功");
+        assert_eq!(
+            declared,
+            vec!["bear_a.wav".to_owned(), "bear_b.wav".to_owned()],
+            "被包含文件里的 region 必须计入声明"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 纯净文本（无 `#include`）仍走原路：⛔ 不因新判据把正常 SFZ 打成解析失败。
+    #[test]
+    fn sfz_without_includes_still_parses() {
+        let dir = probe_dir("plain");
+        let root = dir.join("plain.sfz");
+        std::fs::write(
+            &root,
+            "<region> sample=only.wav lokey=60 hikey=60\n<region> sample=second.wav lokey=64 hikey=64\n",
+        )
+        .expect("写纯文本 SFZ");
+
+        let declared = declared_sample_paths(&root).expect("无 include 的 SFZ 必须照常解析");
+        assert_eq!(
+            declared,
+            vec!["only.wav".to_owned(), "second.wav".to_owned()]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ISS-MXJE2719-F7B8F5 的**工具面**收口：`yeban_list_presets` 的
+    /// `sampleStatus` 必须带 `parseError`（`sfzIncludeNotFound`），
+    /// ⛔ 不再静默成 `declared 0 / present 0` 的「空库」。
+    #[test]
+    fn list_presets_sample_status_reports_missing_include() {
+        let dir = probe_dir("list-status");
+        std::fs::create_dir_all(dir.join("Programs")).expect("建库外 Programs");
+        // 只拷 Programs 根文件、不拷 legato/ 片段 —— 正是上报人的「库外库根」现场。
+        let root = dir.join("Programs").join("ext-solo.sfz");
+        std::fs::write(
+            &root,
+            "<global>\n<group>\n#include \"legato/mapping.sfz\"\n",
+        )
+        .expect("写库外 SFZ");
+        let sfz = root.to_string_lossy().into_owned();
+
+        let status = crate::domain::preset::sample_status(&sfz);
+
+        assert_eq!(
+            status["sfzPresent"],
+            serde_json::Value::Bool(true),
+            "{status}"
+        );
+        assert_eq!(
+            status["declaredSampleCount"],
+            serde_json::Value::Null,
+            "缺 include 时不得给出 0 声明计数: {status}"
+        );
+        let parse_error = status["parseError"].as_str().unwrap_or_default();
+        assert!(
+            parse_error.contains("sfzIncludeNotFound"),
+            "parseError 必须点明 IncludeNotFound: {status}"
+        );
+        assert!(
+            parse_error.contains("legato/mapping.sfz"),
+            "parseError 必须点明缺失片段: {status}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
