@@ -2,6 +2,13 @@
 
 use serde_json::{Value, json};
 
+use yeban_model::effect_defaults::gate as gate_spec;
+
+/// `f32` 常量 `-> f64` 的无损提升（契约字段是 `f64`，DSP 定义域是 `f32`）。
+const fn as_f64(value: f32) -> f64 {
+    value as f64
+}
+
 /// 一个**引擎真正认**的效果器参数（规范名 + 别名 + 单位 + 钳制域 + 缺省值）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EffectParam {
@@ -1065,63 +1072,67 @@ const NOISE: EffectGroup = EffectGroup {
 };
 
 /// 噪声门 / 扩展器 / 闪避器（支持交叉轨侧链输入）。
+///
+/// 数值（`min`/`max`/`default`）一律取自 `yeban_dsp::gate::spec` 的唯一事实源
+/// （经 `yeban_model::effect_defaults` 转出，因为依赖方向门禁不许 MCP 直连音频栈）；
+/// 这里的 `as_f64` 只做 `f32 -> f64` 的无损提升，不引入第二份字面量。
 const GATE: EffectGroup = EffectGroup {
     id: "gate",
     title: "噪声门",
-    summary: "实时噪声门/扩展器/闪避器，支持交叉轨侧链键入（threshold/range/ratio/attack/hold/release/mode）。",
+    summary: "实时噪声门/扩展器/闪避器，支持交叉轨侧链键入（threshold/range/ratio/attack/hold/release/mode）。侧链滤波（hpf/lpf）与迟滞（hysteresis）引擎认、可按名写，但混音台面板没有旋钮（T-FIX-2017160 明示）。一键插入时按插入种子播种（-60 dB / 10:1 / 2 ms / 50 ms / 120 ms），与引擎缺省不同。",
     params: &[
         EffectParam {
             name: "gate_threshold_db",
             aliases: &["gate.threshold_db"],
             unit: "dB",
-            min: -80.0,
-            max: 0.0,
-            default: -40.0,
+            min: as_f64(gate_spec::THRESHOLD_DB.0),
+            max: as_f64(gate_spec::THRESHOLD_DB.1),
+            default: as_f64(gate_spec::THRESHOLD_DB_DEFAULT),
             doc: "开门阈值（dBFS）：低于此电平开始按比率衰减",
         },
         EffectParam {
             name: "gate_range_db",
             aliases: &["gate.range_db"],
             unit: "dB",
-            min: -96.0,
-            max: 0.0,
-            default: -60.0,
+            min: as_f64(gate_spec::RANGE_DB.0),
+            max: as_f64(gate_spec::RANGE_DB.1),
+            default: as_f64(gate_spec::RANGE_DB_DEFAULT),
             doc: "最大衰减下限（dB）：关门时的最深增益衰减量",
         },
         EffectParam {
             name: "gate_ratio",
             aliases: &["gate.ratio"],
             unit: ":1",
-            min: 1.0,
-            max: 100.0,
-            default: 10.0,
+            min: as_f64(gate_spec::RATIO.0),
+            max: as_f64(gate_spec::RATIO.1),
+            default: as_f64(gate_spec::RATIO_DEFAULT),
             doc: "关门/扩展斜率比率（1 = 不衰减，100 = 硬门限）",
         },
         EffectParam {
             name: "gate_attack_s",
             aliases: &["gate.attack_s"],
             unit: "s",
-            min: 0.0005,
-            max: 0.25,
-            default: 0.002,
+            min: as_f64(gate_spec::ATTACK_S.0),
+            max: as_f64(gate_spec::ATTACK_S.1),
+            default: as_f64(gate_spec::ATTACK_S_DEFAULT),
             doc: "起振开门时间（秒）",
         },
         EffectParam {
             name: "gate_hold_s",
             aliases: &["gate.hold_s"],
             unit: "s",
-            min: 0.0,
-            max: 1.0,
-            default: 0.05,
+            min: as_f64(gate_spec::HOLD_S.0),
+            max: as_f64(gate_spec::HOLD_S.1),
+            default: as_f64(gate_spec::HOLD_S_DEFAULT),
             doc: "保持开门时间（秒）",
         },
         EffectParam {
             name: "gate_release_s",
             aliases: &["gate.release_s"],
             unit: "s",
-            min: 0.005,
-            max: 2.0,
-            default: 0.12,
+            min: as_f64(gate_spec::RELEASE_S.0),
+            max: as_f64(gate_spec::RELEASE_S.1),
+            default: as_f64(gate_spec::RELEASE_S_DEFAULT),
             doc: "释放关门时间（秒）",
         },
         EffectParam {
@@ -1137,28 +1148,28 @@ const GATE: EffectGroup = EffectGroup {
             name: "gate_hpf_hz",
             aliases: &["gate.hpf_hz"],
             unit: "Hz",
-            min: 20.0,
-            max: 2000.0,
-            default: 0.0,
-            doc: "侧链高通截止（Hz）：只让检波看高频侧，<= 20 = 旁通",
+            min: as_f64(gate_spec::HPF_HZ.0),
+            max: as_f64(gate_spec::HPF_HZ.1),
+            default: as_f64(gate_spec::HPF_HZ_DEFAULT),
+            doc: "侧链高通截止（Hz）：只让检波看高频侧，<= 20 = 旁通；引擎认、混音台无旋钮",
         },
         EffectParam {
             name: "gate_lpf_hz",
             aliases: &["gate.lpf_hz"],
             unit: "Hz",
-            min: 200.0,
-            max: 20000.0,
-            default: 20000.0,
-            doc: "侧链低通截止（Hz）：只让检波看低频侧，>= 20000 = 旁通",
+            min: as_f64(gate_spec::LPF_HZ.0),
+            max: as_f64(gate_spec::LPF_HZ.1),
+            default: as_f64(gate_spec::LPF_HZ_DEFAULT),
+            doc: "侧链低通截止（Hz）：只让检波看低频侧，>= 20000 = 旁通；引擎认、混音台无旋钮",
         },
         EffectParam {
             name: "gate_hysteresis_db",
             aliases: &["gate.hysteresis_db"],
             unit: "dB",
-            min: 0.0,
-            max: 24.0,
-            default: 2.0,
-            doc: "关门迟滞（dB）：关门阈值比开门阈值再低这么多，防临界抖动",
+            min: as_f64(gate_spec::HYSTERESIS_DB.0),
+            max: as_f64(gate_spec::HYSTERESIS_DB.1),
+            default: as_f64(gate_spec::HYSTERESIS_DB_DEFAULT),
+            doc: "关门迟滞（dB）：关门阈值比开门阈值再低这么多，防临界抖动；引擎认、混音台无旋钮",
         },
     ],
 };
@@ -1379,6 +1390,42 @@ mod gate_group_tests {
             ("gate_hysteresis_db", "gate.hysteresis_db"),
         ] {
             assert!(gate_param(snake).aliases.contains(&dot));
+        }
+    }
+
+    /// 裁决 4450 / 审计 359（T-FIX-2017160）：契约的 `min`/`max`/`default` 必须逐条等于
+    /// DSP 的**唯一**事实源（`yeban_dsp::gate::spec`，经 `yeban_model` 转出），
+    /// 不许契约与 `NoiseGateParams` 各写一份。
+    #[test]
+    fn gate_group_numbers_come_from_dsp_spec() {
+        use yeban_model::effect_defaults::gate as spec;
+        for (name, (min, max), default) in [
+            (
+                "gate_threshold_db",
+                spec::THRESHOLD_DB,
+                spec::THRESHOLD_DB_DEFAULT,
+            ),
+            ("gate_range_db", spec::RANGE_DB, spec::RANGE_DB_DEFAULT),
+            ("gate_ratio", spec::RATIO, spec::RATIO_DEFAULT),
+            ("gate_attack_s", spec::ATTACK_S, spec::ATTACK_S_DEFAULT),
+            ("gate_hold_s", spec::HOLD_S, spec::HOLD_S_DEFAULT),
+            ("gate_release_s", spec::RELEASE_S, spec::RELEASE_S_DEFAULT),
+            (
+                "gate_hysteresis_db",
+                spec::HYSTERESIS_DB,
+                spec::HYSTERESIS_DB_DEFAULT,
+            ),
+            ("gate_hpf_hz", spec::HPF_HZ, spec::HPF_HZ_DEFAULT),
+            ("gate_lpf_hz", spec::LPF_HZ, spec::LPF_HZ_DEFAULT),
+        ] {
+            let param = gate_param(name);
+            assert_eq!(param.min, f64::from(min), "{name}.min 与 DSP 定义域不一致");
+            assert_eq!(param.max, f64::from(max), "{name}.max 与 DSP 定义域不一致");
+            assert_eq!(
+                param.default,
+                f64::from(default),
+                "{name}.default 与 DSP 缺省不一致"
+            );
         }
     }
 }

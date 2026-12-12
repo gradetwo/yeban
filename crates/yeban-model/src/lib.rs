@@ -67,6 +67,7 @@ pub mod color;
 pub mod commit;
 pub mod container;
 pub mod drums;
+pub mod effect_defaults;
 pub mod error;
 pub mod history_label;
 pub mod ids;

@@ -3629,6 +3629,30 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
             }
         }
     }
+    // ⭐ T-FIX-2017160：门设备的**插入种子**。契约缺省与 DSP 缺省已统一到引擎缺省
+    // （−80 dB / 20:1 / 1 ms / 20 ms / 100 ms，见 `yeban_dsp::gate::spec`），但那组值同时
+    // 服务「设备缺参数回退」与「人声去噪」，插入时改用它会让新插的门比历来更凶
+    // （range −80 近乎整级静音）。插入点按 `NoiseGateParams::INSERT_SEED` 播种，
+    // 可听行为与 T-FIX-2017160 之前逐值一致。
+    if effect == BuiltinEffect::NoiseGate {
+        let seed = yeban_dsp::gate::NoiseGateParams::INSERT_SEED;
+        for param in &mut params {
+            param.value = match param.name.as_str() {
+                "gate_threshold_db" => seed.threshold_db,
+                "gate_range_db" => seed.range_db,
+                "gate_ratio" => seed.ratio,
+                "gate_attack_s" => seed.attack_s,
+                "gate_hold_s" => seed.hold_s,
+                "gate_release_s" => seed.release_s,
+                "gate_hysteresis_db" => seed.hysteresis_db,
+                "gate_hpf_hz" => seed.hpf_hz,
+                "gate_lpf_hz" => seed.lpf_hz,
+                "gate_mode" => 0.0,
+                // 契约里将来给门加新参数时：不认识的按契约缺省留着，别静默改成 0。
+                _ => continue,
+            };
+        }
+    }
     Some(DeviceDefinition {
         id: EntityId::new(),
         name: effect.display_name().to_owned(),
@@ -6213,8 +6237,8 @@ pub struct ViewState {
     pub eq_curve_params: Option<yeban_dsp::shaping::EqParams>,
     /// 展示轨 EQ 的低通截止频率（无设备时为 `None`）。
     pub eq_curve_cutoff: Option<f32>,
-    /// ⭐ G-S1：展示轨侧链键源标签（如 `"侧链键源: 轨 鼓 (点击切换)"` / `"侧链键源: 无 (点击切换)"`）。
-    pub sidechain_key_label: String,
+    /// ⭐ G-S1：展示轨侧链键源**状态**（标签按语言现算，见 [`SidechainKeyState::label`]）。
+    pub sidechain_key_state: SidechainKeyState,
     /// ⭐ G-S1：侧链切换是否可用。
     pub sidechain_available: bool,
     /// ⭐ G-D6：压缩器参数与衰减读数（如 `"压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB"`）。
@@ -6552,7 +6576,7 @@ impl ViewState {
         let (eq_params, eq_cutoff) = extract_eq_params_from_device(eq_device);
         let (eq_curve_svg, eq_curve_fill_svg, eq_curve_info) =
             eq_curve_projection_from_params(eq_device.is_some(), &eq_params, eq_cutoff);
-        let (sidechain_key_label, sidechain_available) = project_sidechain_info(project, display);
+        let (sidechain_key_state, sidechain_available) = project_sidechain_key(project, display);
         let (compressor_info, compressor_available) = project_compressor_info(project, display);
         let compressor_curve_svg = project_compressor_curve(project, display);
         let (limiter_info, limiter_available) = project_limiter_info(project, display);
@@ -6767,7 +6791,7 @@ impl ViewState {
             eq_curve_info,
             eq_curve_params: eq_device.map(|_| eq_params),
             eq_curve_cutoff: eq_cutoff,
-            sidechain_key_label,
+            sidechain_key_state,
             sidechain_available,
             compressor_info,
             compressor_curve_svg,
@@ -7368,10 +7392,10 @@ impl ViewState {
         }
     }
 
-    /// 展示轨侧链键源标签。
+    /// 按界面语言格式化展示轨侧链键源标签。
     #[must_use]
-    pub fn sidechain_key_label(&self) -> &str {
-        &self.sidechain_key_label
+    pub fn sidechain_key_label_in(&self, lang: crate::cli::Language) -> String {
+        self.sidechain_key_state.label(lang)
     }
 
     /// 侧链切换是否可用。
@@ -9786,12 +9810,47 @@ pub fn find_eq_device(track: &TrackV3) -> Option<&DeviceDefinition> {
     })
 }
 
-/// 计算展示轨的侧链键源读数与可用性 (G-S1)。
+/// 展示轨侧链键源的**状态**（T-FIX-2017160）：只存状态、不存已格式化的中文串，
+/// 标签在注入时按当前界面语言现算，语言一切换就跟着换。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SidechainKeyState {
+    /// 没有可显示的展示轨。
+    NoTrack,
+    /// 展示轨就是主总线，不能当键源。
+    MasterBus,
+    /// 已接侧链：键源轨名（工程里找不到那条轨时 `None`，按「未知轨」渲染）。
+    Source(Option<String>),
+    /// 可切但没有键源。
+    None,
+}
+
+impl SidechainKeyState {
+    /// 按界面语言格式化侧链键源标签。
+    #[must_use]
+    pub fn label(&self, lang: crate::cli::Language) -> String {
+        match self {
+            Self::NoTrack => crate::i18n::tr_in(lang, "侧链键源： 无可显示的音轨").to_owned(),
+            Self::MasterBus => crate::i18n::tr_in(lang, "侧链键源： 主总线不可侧链").to_owned(),
+            Self::Source(name) => {
+                let name = name
+                    .clone()
+                    .unwrap_or_else(|| crate::i18n::tr_in(lang, "未知轨"));
+                crate::i18n::trf_in(lang, "侧链键源： 轨 {} (点击切换)", &[name])
+            }
+            Self::None => crate::i18n::tr_in(lang, "侧链键源： 无 (点击切换)").to_owned(),
+        }
+    }
+}
+
+/// 计算展示轨的侧链键源状态与可用性 (G-S1)。
 #[must_use]
-pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
-    let track = some_or_return!(track, ("侧链键源: 无可显示的音轨".to_owned(), false));
+pub fn project_sidechain_key(
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+) -> (SidechainKeyState, bool) {
+    let track = some_or_return!(track, (SidechainKeyState::NoTrack, false));
     if track.id == project.master_bus_track_id {
-        return ("侧链键源: 主总线不可侧链".to_owned(), false);
+        return (SidechainKeyState::MasterBus, false);
     }
     let sidechain_edge = project
         .routing_graph
@@ -9802,11 +9861,10 @@ pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>)
         let src_name = project
             .tracks
             .get(&edge.source_node)
-            .map(|t| t.name.as_str())
-            .unwrap_or("未知轨");
-        (format!("侧链键源: 轨 {src_name} (点击切换)"), true)
+            .map(|t| t.name.clone());
+        (SidechainKeyState::Source(src_name), true)
     } else {
-        ("侧链键源: 无 (点击切换)".to_owned(), true)
+        (SidechainKeyState::None, true)
     }
 }
 
@@ -10576,6 +10634,70 @@ mod tests {
         assert_eq!(filter_sidebar_indices(&content, "zzz"), Vec::<usize>::new());
         let shown = filter_sidebar_content(&content, "warm organ");
         assert_eq!(shown.items, vec!["Warm Organ", "Warm Organ"]);
+    }
+
+    /// T-FIX-2017160：侧链键源标签在**九个语言**下都要真的走词表 —— 非中文语言的标签
+    /// 不得等于中文源串（缺登/漏翻时 `tr_in` 会静默回退中文，本判据就是那条防线）。
+    #[test]
+    fn sidechain_key_labels_are_translated_in_every_language() {
+        let states = [
+            SidechainKeyState::NoTrack,
+            SidechainKeyState::MasterBus,
+            SidechainKeyState::Source(Some("Drums".to_owned())),
+            SidechainKeyState::Source(None),
+            SidechainKeyState::None,
+        ];
+        for state in &states {
+            let zh = state.label(crate::cli::Language::ZhCn);
+            assert!(
+                zh.contains("侧链键源："),
+                "{state:?} 的中文标签丢了前缀: {zh}"
+            );
+            for lang in crate::cli::Language::ALL {
+                if lang == crate::cli::Language::ZhCn {
+                    continue;
+                }
+                let translated = state.label(lang);
+                assert_ne!(
+                    translated, zh,
+                    "{lang:?} 下 {state:?} 仍是中文源串（词表缺这条 msgid）"
+                );
+                assert!(
+                    translated.contains("Drums") == zh.contains("Drums"),
+                    "{lang:?} 下 {state:?} 丢了轨名占位: {translated}"
+                );
+            }
+        }
+    }
+
+    /// T-FIX-2017160：一键插入的门设备按**插入种子**播种 —— 那组值等于改动前的契约缺省，
+    /// 所以「插上一个门」的第一声与历来一致（去掉插入点的覆写，本判据立刻红）。
+    #[test]
+    fn builtin_gate_device_inserts_with_the_audible_seed() {
+        let device = builtin_effect_device(BuiltinEffect::NoiseGate).expect("gate 必须可一键插入");
+        let seed = yeban_dsp::gate::NoiseGateParams::INSERT_SEED;
+        for (name, want) in [
+            ("gate_threshold_db", seed.threshold_db),
+            ("gate_range_db", seed.range_db),
+            ("gate_ratio", seed.ratio),
+            ("gate_attack_s", seed.attack_s),
+            ("gate_hold_s", seed.hold_s),
+            ("gate_release_s", seed.release_s),
+            ("gate_hysteresis_db", seed.hysteresis_db),
+            ("gate_hpf_hz", seed.hpf_hz),
+            ("gate_lpf_hz", seed.lpf_hz),
+        ] {
+            let param = device
+                .params
+                .iter()
+                .find(|param| param.name == name)
+                .unwrap_or_else(|| panic!("插入的门设备缺参数 {name}"));
+            assert!(
+                (param.value - want).abs() < 1e-6,
+                "{name}: 插入值 {} != 插入种子 {want}",
+                param.value
+            );
+        }
     }
 
     #[test]

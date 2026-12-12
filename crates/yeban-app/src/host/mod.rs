@@ -2031,11 +2031,10 @@ pub fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
 
 /// ⭐ G-S1 / G-D4 / G-D5 / G-D6：动态与侧链控制扩展的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
 pub fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
-    set_str_if_changed(
-        ui.get_sidechain_key_label(),
-        view.sidechain_key_label(),
-        |v| ui.set_sidechain_key_label(v),
-    );
+    let sidechain_label = view.sidechain_key_label_in(current_language());
+    set_str_if_changed(ui.get_sidechain_key_label(), &sidechain_label, |v| {
+        ui.set_sidechain_key_label(v)
+    });
     set_val_if_changed(
         ui.get_sidechain_available(),
         view.sidechain_available(),

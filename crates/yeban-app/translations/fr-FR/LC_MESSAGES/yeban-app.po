@@ -124,6 +124,18 @@ msgstr "Transient Shaper : attaque +0.0 · sustain +0.0 (inactif)"
 msgid "侧链键源： 无 (点击切换)"
 msgstr "Source sidechain : aucune (cliquer pour changer)"
 
+msgid "侧链键源： 无可显示的音轨"
+msgstr "Source sidechain : aucune piste à afficher"
+
+msgid "侧链键源： 主总线不可侧链"
+msgstr "Source sidechain : le bus master ne peut pas servir de clé"
+
+msgid "侧链键源： 轨 {} (点击切换)"
+msgstr "Source sidechain : piste {} (cliquer pour changer)"
+
+msgid "未知轨"
+msgstr "Piste inconnue"
+
 msgid "均衡"
 msgstr "Équilibré"
 
