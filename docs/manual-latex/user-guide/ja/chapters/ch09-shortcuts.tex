@@ -232,7 +232,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 \texttt{transport-jump-to-loop-start}（ループ開始位置へ移動）はトランスポートメニューの項目で、パレットの 13 件には含まれません。既定のショートカットはなく、メニューから呼び出します。
 
-能力の境界：キーはカスタマイズできません——ポリシー表はコンパイル時定数で、再割り当ての入口がありません。マクロコマンドの記録もありません（マクロはデバイス／トラックのパラメータマクロです。第~\ref{ch:automation-modulation}~章参照）。スクリプトエンジンもありません（\texttt{--apply-ops} / \texttt{--dry-run} によるバッチ実行は第~\ref{ch:entry-points}~章参照）。
+能力の境界：キーはカスタマイズできません——ポリシー表はコンパイル時定数で、再割り当ての入口がありません。マクロコマンドの記録もありません（マクロはデバイス／トラックのパラメータマクロです。第~\ref{ch:automation-modulation}~章参照）。スクリプトエンジンもありません（\texttt{--apply-ops} / \texttt{--dry-run} によるバッチ実行は第~\ref{ch:entry-points}~章参照）。 コマンドパレットのコマンド集合は固定集合（現在 46 件、\texttt{modals.slint} にハードコード）で、追加も削除もできません。ユーザーのマクロコマンドやコマンド列はなく、「マクロ」はプリセットに付いてくるパラメータのノブです（第~\ref{ch:automation-modulation}~章参照）。
 
 同一セルの多義と UI 直達キー：別名が 3 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / Cmd/Ctrl+=} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しません。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。
 
