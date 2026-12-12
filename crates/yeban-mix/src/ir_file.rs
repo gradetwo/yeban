@@ -124,6 +124,7 @@ struct RawIr {
     sample_rate: u32,
     frames: usize,
     interleaved: Vec<f32>,
+    guaranteed_finite: bool,
 }
 
 /// 读取并烘焙一条真实 IR 文件到 `sample_rate`（工程采样率）。
@@ -167,8 +168,53 @@ pub fn bake_impulse_response_bytes(
     bake_raw_ir(raw, sample_rate)
 }
 
+fn max_abs_and_finite(samples: &[f32], check_finite: bool) -> Result<f32, IrImportError> {
+    let (chunks, rem) = samples.as_chunks::<4>();
+    let mut m0 = 0.0f32;
+    let mut m1 = 0.0f32;
+    let mut m2 = 0.0f32;
+    let mut m3 = 0.0f32;
+    if check_finite {
+        for c in chunks {
+            let (a0, a1, a2, a3) = (c[0].abs(), c[1].abs(), c[2].abs(), c[3].abs());
+            if !(a0.is_finite() && a1.is_finite() && a2.is_finite() && a3.is_finite()) {
+                return Err(IrImportError::Malformed("IR 含 NaN 或无穷样本".to_owned()));
+            }
+            m0 = m0.max(a0);
+            m1 = m1.max(a1);
+            m2 = m2.max(a2);
+            m3 = m3.max(a3);
+        }
+        let mut peak = m0.max(m1).max(m2).max(m3);
+        for &v in rem {
+            let a = v.abs();
+            if !a.is_finite() {
+                return Err(IrImportError::Malformed("IR 含 NaN 或无穷样本".to_owned()));
+            }
+            peak = peak.max(a);
+        }
+        Ok(peak)
+    } else {
+        for c in chunks {
+            m0 = m0.max(c[0].abs());
+            m1 = m1.max(c[1].abs());
+            m2 = m2.max(c[2].abs());
+            m3 = m3.max(c[3].abs());
+        }
+        let mut peak = m0.max(m1).max(m2).max(m3);
+        for &v in rem {
+            peak = peak.max(v.abs());
+        }
+        Ok(peak)
+    }
+}
+
 fn bake_raw_ir(mut raw: RawIr, sample_rate: u32) -> Result<BakedImpulseResponse, IrImportError> {
-    if raw.interleaved.iter().any(|sample| !sample.is_finite()) {
+    let needs_resample = raw.sample_rate != sample_rate;
+    if needs_resample
+        && !raw.guaranteed_finite
+        && raw.interleaved.iter().any(|sample| !sample.is_finite())
+    {
         return Err(IrImportError::Malformed("IR 含 NaN 或无穷样本".to_owned()));
     }
     let source_seconds = raw.frames as f64 / f64::from(raw.sample_rate);
@@ -179,21 +225,41 @@ fn bake_raw_ir(mut raw: RawIr, sample_rate: u32) -> Result<BakedImpulseResponse,
         });
     }
     let channels = usize::from(raw.channels);
-    if raw.sample_rate != sample_rate {
+    if needs_resample {
         raw.interleaved =
             resample_interleaved(&raw.interleaved, raw.channels, raw.sample_rate, sample_rate)
                 .map_err(|error| IrImportError::Resample(error.to_string()))?;
     }
-    if raw.interleaved.len() / channels == 0 {
+    let total_frames = raw.interleaved.len() / channels;
+    if total_frames == 0 {
         return Err(IrImportError::Empty);
     }
-    let trimmed_frames = trim_leading(&mut raw.interleaved, channels)?;
-    let frames = raw.interleaved.len() / channels;
+
+    // 单遍完成有限性校验（仅未重采样且来自浮点容器时需要）与全局峰值扫描；
+    // 被裁掉的首波前缀全部严格小于 peak * 0.05 < peak，因此裁剪后峰值与全局峰值必然相同。
+    let peak = max_abs_and_finite(&raw.interleaved, !needs_resample && !raw.guaranteed_finite)?;
+    if peak == 0.0 {
+        return Err(IrImportError::Silent);
+    }
+
+    let threshold = peak * FIRST_WAVE_RELATIVE_THRESHOLD;
+    let trimmed_frames = if channels == 1 {
+        raw.interleaved
+            .iter()
+            .position(|&s| s.abs() >= threshold)
+            .unwrap_or(0)
+    } else {
+        raw.interleaved
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .position(|frame| frame[0].abs() >= threshold || frame[1].abs() >= threshold)
+            .unwrap_or(0)
+    };
+    let frames = total_frames - trimmed_frames;
     if frames == 0 {
         return Err(IrImportError::Empty);
     }
-    normalize(&mut raw.interleaved);
-    apply_tail_fade(&mut raw.interleaved, channels, frames, sample_rate);
     let seconds = frames as f64 / f64::from(sample_rate);
     if seconds > MAX_IR_SECONDS {
         return Err(IrImportError::TooLong {
@@ -201,14 +267,32 @@ fn bake_raw_ir(mut raw: RawIr, sample_rate: u32) -> Result<BakedImpulseResponse,
             limit: MAX_IR_SECONDS,
         });
     }
-    let mut left = Vec::with_capacity(frames);
-    let mut right = (raw.channels == 2).then(|| Vec::with_capacity(frames));
-    for frame in raw.interleaved.chunks_exact(channels) {
-        left.push(frame[0]);
-        if let Some(right) = &mut right {
-            right.push(frame[1]);
+
+    let gain = 1.0 / peak;
+    let (mut left, mut right) = if channels == 1 {
+        let mut mono = if trimmed_frames == 0 {
+            // 零裁剪单声道直接复用 raw.interleaved，免去一次整段分配与拷贝。
+            raw.interleaved
+        } else {
+            raw.interleaved[trimmed_frames..].to_vec()
+        };
+        for sample in &mut mono {
+            *sample *= gain;
         }
-    }
+        (mono, None)
+    } else {
+        let active = &raw.interleaved[trimmed_frames * 2..];
+        let mut l = Vec::with_capacity(frames);
+        let mut r = Vec::with_capacity(frames);
+        for frame in active.as_chunks::<2>().0 {
+            l.push(frame[0] * gain);
+            r.push(frame[1] * gain);
+        }
+        (l, Some(r))
+    };
+
+    apply_tail_fade_planar(&mut left, right.as_deref_mut(), sample_rate);
+
     Ok(BakedImpulseResponse {
         left,
         right,
@@ -219,54 +303,32 @@ fn bake_raw_ir(mut raw: RawIr, sample_rate: u32) -> Result<BakedImpulseResponse,
     })
 }
 
-fn trim_leading(interleaved: &mut Vec<f32>, channels: usize) -> Result<usize, IrImportError> {
-    let frames = interleaved.len() / channels;
-    let peak = interleaved
-        .iter()
-        .fold(0.0f32, |acc, value| acc.max(value.abs()));
-    if peak == 0.0 {
-        return Err(IrImportError::Silent);
-    }
-    let threshold = peak * FIRST_WAVE_RELATIVE_THRESHOLD;
-    let first = (0..frames)
-        .find(|&frame| {
-            (0..channels).any(|channel| interleaved[frame * channels + channel].abs() >= threshold)
-        })
-        .unwrap_or(0);
-    if first > 0 {
-        interleaved.drain(0..first * channels);
-    }
-    Ok(first)
-}
-
-fn normalize(interleaved: &mut [f32]) {
-    let peak = interleaved
-        .iter()
-        .fold(0.0f32, |acc, value| acc.max(value.abs()));
-    if peak > 0.0 {
-        let gain = 1.0 / peak;
-        for sample in interleaved {
-            *sample *= gain;
-        }
-    }
-}
-
-fn apply_tail_fade(interleaved: &mut [f32], channels: usize, frames: usize, sample_rate: u32) {
+fn apply_tail_fade_planar(left: &mut [f32], right: Option<&mut [f32]>, sample_rate: u32) {
+    let frames = left.len();
     let fade_frames = (sample_rate / FADE_SECONDS_DIVISOR).max(1) as usize;
     let fade_frames = fade_frames.min(frames / 2);
     if fade_frames == 0 {
         return;
     }
-    for offset in 0..fade_frames {
-        let t = offset as f32 / fade_frames as f32;
-        let gain = 0.5 * (1.0 + libm::cosf(core::f32::consts::PI * t));
-        let frame = frames - fade_frames + offset;
-        for channel in 0..channels {
-            interleaved[frame * channels + channel] *= gain;
+    let tail_start = frames - fade_frames;
+    let left_tail = &mut left[tail_start..];
+    if let Some(right) = right {
+        let right_tail = &mut right[tail_start..];
+        for offset in 0..fade_frames {
+            let t = offset as f32 / fade_frames as f32;
+            let gain = 0.5 * (1.0 + libm::cosf(core::f32::consts::PI * t));
+            left_tail[offset] *= gain;
+            right_tail[offset] *= gain;
         }
-    }
-    for channel in 0..channels {
-        interleaved[(frames - 1) * channels + channel] = 0.0;
+        left[frames - 1] = 0.0;
+        right[frames - 1] = 0.0;
+    } else {
+        for (offset, sample) in left_tail.iter_mut().enumerate() {
+            let t = offset as f32 / fade_frames as f32;
+            let gain = 0.5 * (1.0 + libm::cosf(core::f32::consts::PI * t));
+            *sample *= gain;
+        }
+        left[frames - 1] = 0.0;
     }
 }
 
@@ -359,58 +421,110 @@ fn parse_wav(bytes: &[u8]) -> Result<RawIr, IrImportError> {
     if frames == 0 {
         return Err(IrImportError::Empty);
     }
-    let mut interleaved = Vec::with_capacity(frames * usize::from(format.channels));
-    for frame in 0..frames {
-        let base = start + frame * usize::from(format.block_align);
-        for channel in 0..usize::from(format.channels) {
-            let offset = base + channel * bytes_per_sample;
-            let sample = match (format.tag, format.bits) {
-                (1, 8) => (bytes[offset] as f32 - 128.0) / 128.0,
-                (1, 16) => {
-                    f32::from(i16::from_le_bytes([bytes[offset], bytes[offset + 1]])) / 32768.0
+    const INV_128: f32 = 1.0 / 128.0;
+    const INV_32768: f32 = 1.0 / 32_768.0;
+    const INV_8388608: f32 = 1.0 / 8_388_608.0;
+    const INV_2147483648: f32 = 1.0 / 2_147_483_648.0;
+
+    let channels = usize::from(format.channels);
+    let block_align = usize::from(format.block_align);
+    let total_samples = frames * channels;
+    let mut interleaved = Vec::with_capacity(total_samples);
+    let guaranteed_finite = format.tag == 1;
+
+    if block_align == expected_align {
+        let pcm = &bytes[start..start + frames * expected_align];
+        match (format.tag, format.bits) {
+            (1, 8) => {
+                for &b in pcm {
+                    interleaved.push((b as f32 - 128.0) * INV_128);
                 }
-                (1, 24) => {
-                    let raw = i32::from_le_bytes([
-                        bytes[offset],
-                        bytes[offset + 1],
-                        bytes[offset + 2],
-                        0,
-                    ]);
-                    ((raw << 8) >> 8) as f32 / 8_388_608.0
+            }
+            (1, 16) => {
+                for &c in pcm.as_chunks::<2>().0 {
+                    interleaved.push(f32::from(i16::from_le_bytes(c)) * INV_32768);
                 }
-                (1, 32) => {
-                    i32::from_le_bytes([
-                        bytes[offset],
-                        bytes[offset + 1],
-                        bytes[offset + 2],
-                        bytes[offset + 3],
-                    ]) as f32
-                        / 2_147_483_648.0
+            }
+            (1, 24) => {
+                for &c in pcm.as_chunks::<3>().0 {
+                    let raw = i32::from_le_bytes([c[0], c[1], c[2], 0]);
+                    interleaved.push(((raw << 8) >> 8) as f32 * INV_8388608);
                 }
-                (3, 32) => f32::from_le_bytes([
-                    bytes[offset],
-                    bytes[offset + 1],
-                    bytes[offset + 2],
-                    bytes[offset + 3],
-                ]),
-                (3, 64) => f64::from_le_bytes([
-                    bytes[offset],
-                    bytes[offset + 1],
-                    bytes[offset + 2],
-                    bytes[offset + 3],
-                    bytes[offset + 4],
-                    bytes[offset + 5],
-                    bytes[offset + 6],
-                    bytes[offset + 7],
-                ]) as f32,
-                _ => {
-                    return Err(IrImportError::Unsupported(format!(
-                        "WAV PCM/float 位深 {}",
-                        format.bits
-                    )));
+            }
+            (1, 32) => {
+                for &c in pcm.as_chunks::<4>().0 {
+                    interleaved.push(i32::from_le_bytes(c) as f32 * INV_2147483648);
                 }
-            };
-            interleaved.push(sample);
+            }
+            (3, 32) => {
+                for &c in pcm.as_chunks::<4>().0 {
+                    interleaved.push(f32::from_le_bytes(c));
+                }
+            }
+            (3, 64) => {
+                for &c in pcm.as_chunks::<8>().0 {
+                    interleaved.push(f64::from_le_bytes(c) as f32);
+                }
+            }
+            _ => {
+                return Err(IrImportError::Unsupported(format!(
+                    "WAV PCM/float 位深 {}",
+                    format.bits
+                )));
+            }
+        }
+    } else {
+        let pcm = &bytes[start..start + frames * block_align];
+        match (format.tag, format.bits) {
+            (1, 8) => {
+                for frame in pcm.chunks_exact(block_align) {
+                    for &b in &frame[..channels] {
+                        interleaved.push((b as f32 - 128.0) * INV_128);
+                    }
+                }
+            }
+            (1, 16) => {
+                for frame in pcm.chunks_exact(block_align) {
+                    for &c in frame[..expected_align].as_chunks::<2>().0 {
+                        interleaved.push(f32::from(i16::from_le_bytes(c)) * INV_32768);
+                    }
+                }
+            }
+            (1, 24) => {
+                for frame in pcm.chunks_exact(block_align) {
+                    for &c in frame[..expected_align].as_chunks::<3>().0 {
+                        let raw = i32::from_le_bytes([c[0], c[1], c[2], 0]);
+                        interleaved.push(((raw << 8) >> 8) as f32 * INV_8388608);
+                    }
+                }
+            }
+            (1, 32) => {
+                for frame in pcm.chunks_exact(block_align) {
+                    for &c in frame[..expected_align].as_chunks::<4>().0 {
+                        interleaved.push(i32::from_le_bytes(c) as f32 * INV_2147483648);
+                    }
+                }
+            }
+            (3, 32) => {
+                for frame in pcm.chunks_exact(block_align) {
+                    for &c in frame[..expected_align].as_chunks::<4>().0 {
+                        interleaved.push(f32::from_le_bytes(c));
+                    }
+                }
+            }
+            (3, 64) => {
+                for frame in pcm.chunks_exact(block_align) {
+                    for &c in frame[..expected_align].as_chunks::<8>().0 {
+                        interleaved.push(f64::from_le_bytes(c) as f32);
+                    }
+                }
+            }
+            _ => {
+                return Err(IrImportError::Unsupported(format!(
+                    "WAV PCM/float 位深 {}",
+                    format.bits
+                )));
+            }
         }
     }
     Ok(RawIr {
@@ -418,6 +532,7 @@ fn parse_wav(bytes: &[u8]) -> Result<RawIr, IrImportError> {
         sample_rate: format.sample_rate,
         frames,
         interleaved,
+        guaranteed_finite,
     })
 }
 
@@ -503,75 +618,69 @@ fn parse_aiff(bytes: &[u8]) -> Result<RawIr, IrImportError> {
             "AIFF 声明的帧数与 SSND 长度不自洽".to_owned(),
         ));
     }
+    const INV_128: f32 = 1.0 / 128.0;
+    const INV_32768: f32 = 1.0 / 32_768.0;
+    const INV_8388608: f32 = 1.0 / 8_388_608.0;
+    const INV_2147483648: f32 = 1.0 / 2_147_483_648.0;
+
+    let pcm = &bytes[start..start + declared_frames * frame_bytes];
     let mut interleaved = Vec::with_capacity(declared_frames * usize::from(channels));
-    for frame in 0..declared_frames {
-        let base = start + frame * frame_bytes;
-        for channel in 0..usize::from(channels) {
-            let offset = base + channel * bytes_per_sample;
-            let little = compression == *b"sowt";
-            let sample = if compression == *b"NONE" || little {
-                match bits {
-                    8 if !little => f32::from(i8::from_be_bytes([bytes[offset]])) / 128.0,
-                    16 if little => {
-                        f32::from(i16::from_le_bytes([bytes[offset], bytes[offset + 1]])) / 32768.0
-                    }
-                    16 => {
-                        f32::from(i16::from_be_bytes([bytes[offset], bytes[offset + 1]])) / 32768.0
-                    }
-                    24 => {
-                        let raw = i32::from_be_bytes([
-                            bytes[offset],
-                            bytes[offset + 1],
-                            bytes[offset + 2],
-                            0,
-                        ]);
-                        ((raw << 8) >> 8) as f32 / 8_388_608.0
-                    }
-                    32 => {
-                        i32::from_be_bytes([
-                            bytes[offset],
-                            bytes[offset + 1],
-                            bytes[offset + 2],
-                            bytes[offset + 3],
-                        ]) as f32
-                            / 2_147_483_648.0
-                    }
-                    _ => {
-                        return Err(IrImportError::Unsupported(format!("AIFF PCM 位深 {bits}")));
-                    }
+    let little = compression == *b"sowt";
+    let guaranteed_finite = if compression == *b"NONE" || little {
+        match bits {
+            8 if !little => {
+                for &b in pcm {
+                    interleaved.push(f32::from(i8::from_be_bytes([b])) * INV_128);
                 }
-            } else if matches!(&compression, b"fl32" | b"FL32") && bits == 32 {
-                f32::from_be_bytes([
-                    bytes[offset],
-                    bytes[offset + 1],
-                    bytes[offset + 2],
-                    bytes[offset + 3],
-                ])
-            } else if matches!(&compression, b"fl64" | b"FL64") && bits == 64 {
-                f64::from_be_bytes([
-                    bytes[offset],
-                    bytes[offset + 1],
-                    bytes[offset + 2],
-                    bytes[offset + 3],
-                    bytes[offset + 4],
-                    bytes[offset + 5],
-                    bytes[offset + 6],
-                    bytes[offset + 7],
-                ]) as f32
-            } else {
-                return Err(IrImportError::Unsupported(format!(
-                    "AIFC 压缩类型 {:?}",
-                    compression
-                )));
-            };
-            interleaved.push(sample);
+            }
+            16 if little => {
+                for &c in pcm.as_chunks::<2>().0 {
+                    interleaved.push(f32::from(i16::from_le_bytes(c)) * INV_32768);
+                }
+            }
+            16 => {
+                for &c in pcm.as_chunks::<2>().0 {
+                    interleaved.push(f32::from(i16::from_be_bytes(c)) * INV_32768);
+                }
+            }
+            24 => {
+                for &c in pcm.as_chunks::<3>().0 {
+                    let raw = i32::from_be_bytes([c[0], c[1], c[2], 0]);
+                    interleaved.push(((raw << 8) >> 8) as f32 * INV_8388608);
+                }
+            }
+            32 => {
+                for &c in pcm.as_chunks::<4>().0 {
+                    interleaved.push(i32::from_be_bytes(c) as f32 * INV_2147483648);
+                }
+            }
+            _ => {
+                return Err(IrImportError::Unsupported(format!("AIFF PCM 位深 {bits}")));
+            }
         }
-    }
+        true
+    } else if matches!(&compression, b"fl32" | b"FL32") && bits == 32 {
+        for &c in pcm.as_chunks::<4>().0 {
+            interleaved.push(f32::from_be_bytes(c));
+        }
+        false
+    } else if matches!(&compression, b"fl64" | b"FL64") && bits == 64 {
+        for &c in pcm.as_chunks::<8>().0 {
+            interleaved.push(f64::from_be_bytes(c) as f32);
+        }
+        false
+    } else {
+        return Err(IrImportError::Unsupported(format!(
+            "AIFC 压缩类型 {:?}",
+            compression
+        )));
+    };
     Ok(RawIr {
         channels,
         sample_rate,
         frames: declared_frames,
         interleaved,
+        guaranteed_finite,
     })
 }
 

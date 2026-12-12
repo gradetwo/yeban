@@ -38,7 +38,7 @@ impl Default for DecodeOptions {
 }
 
 /// 内存单遍 WAV 快速解码的文件体积上限（64 MiB；超限走流式读取避免整文件读入内存）。
-const FAST_WAV_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const FAST_WAV_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// 解码磁盘上的文件。
 pub fn decode_path(path: &Path, options: &DecodeOptions) -> DecodeResult<DecodedAsset> {
@@ -72,6 +72,31 @@ pub fn decode_path(path: &Path, options: &DecodeOptions) -> DecodeResult<Decoded
     decode_source(Box::new(file), &hint, options)
 }
 
+/// 解码已读入内存的字节（保留扩展名提示，供 [`crate::asset::import_path`] 单次读盘复用）。
+pub(crate) fn decode_owned_bytes_with_hint(
+    bytes: Vec<u8>,
+    ext: Option<&str>,
+    options: &DecodeOptions,
+) -> DecodeResult<DecodedAsset> {
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    limits::check_input_len(len, &options.budget)?;
+    if crate::aiff::is_aiff_bytes(&bytes) {
+        return crate::aiff::decode_aiff_bytes(&bytes, options);
+    }
+    if bytes.len() >= 12
+        && &bytes[0..4] == b"RIFF"
+        && &bytes[8..12] == b"WAVE"
+        && let Some(asset) = try_decode_fast_wav_bytes(&bytes, options)?
+    {
+        return Ok(asset);
+    }
+    let mut hint = Hint::new();
+    if let Some(ext) = ext {
+        hint.with_extension(ext);
+    }
+    decode_source(Box::new(Cursor::new(bytes)), &hint, options)
+}
+
 /// 只读**容器/编解码文件头**的探针（不解码任何帧）。
 pub fn probe_path(path: &Path) -> DecodeResult<MediaProbe> {
     let len = std::fs::metadata(path)?.len();
@@ -85,7 +110,11 @@ pub fn probe_path(path: &Path) -> DecodeResult<MediaProbe> {
         },
         ..DecodeOptions::default()
     };
-    let file = File::open(path)?;
+    let mut file = File::open(path)?;
+    if let Some(probe) = try_probe_fast_wav_file(&mut file, len, &options)? {
+        return Ok(probe);
+    }
+    file.seek(SeekFrom::Start(0))?;
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -807,6 +836,183 @@ struct FastWavHeader<'a> {
     tags: DecodeTags,
 }
 
+/// 解析标准 RIFF/WAVE `fmt ` 负载，返回 `(channels, sample_rate, bits_per_sample, block_align, pcm_format)`。
+fn parse_fast_wav_fmt(payload: &[u8]) -> Option<(u16, u32, u16, u16, PcmFormat)> {
+    if payload.len() < 16 {
+        return None;
+    }
+    let format_tag = u16::from_le_bytes([payload[0], payload[1]]);
+    let channels = u16::from_le_bytes([payload[2], payload[3]]);
+    let sample_rate = u32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]);
+    let block_align = u16::from_le_bytes([payload[12], payload[13]]);
+    let bits_per_sample = u16::from_le_bytes([payload[14], payload[15]]);
+    if channels == 0 || sample_rate == 0 {
+        return None;
+    }
+    let pcm_format = match format_tag {
+        WAVE_FORMAT_PCM => match bits_per_sample {
+            16 => PcmFormat::S16,
+            24 => PcmFormat::S24,
+            32 => PcmFormat::S32,
+            _ => return None,
+        },
+        WAVE_FORMAT_IEEE_FLOAT => match bits_per_sample {
+            32 => PcmFormat::F32,
+            _ => return None,
+        },
+        WAVE_FORMAT_EXTENSIBLE => {
+            if payload.len() < 40 {
+                return None;
+            }
+            let cb_size = u16::from_le_bytes([payload[16], payload[17]]);
+            let valid_bits = u16::from_le_bytes([payload[18], payload[19]]);
+            let channel_mask =
+                u32::from_le_bytes([payload[20], payload[21], payload[22], payload[23]]);
+            let sub_format = &payload[24..40];
+            if cb_size != 22
+                || valid_bits != bits_per_sample
+                || would_channel_mask_fix_overflow(channels, channel_mask)
+            {
+                return None;
+            }
+            if sub_format == WAVE_SUBTYPE_PCM {
+                match bits_per_sample {
+                    16 => PcmFormat::S16,
+                    24 => PcmFormat::S24,
+                    32 => PcmFormat::S32,
+                    _ => return None,
+                }
+            } else if sub_format == WAVE_SUBTYPE_IEEE_FLOAT {
+                match bits_per_sample {
+                    32 => PcmFormat::F32,
+                    _ => return None,
+                }
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    let bytes_per_sample = bits_per_sample / 8;
+    let expected_align = channels.checked_mul(bytes_per_sample)?;
+    if block_align != expected_align || block_align == 0 {
+        return None;
+    }
+    Some((
+        channels,
+        sample_rate,
+        bits_per_sample,
+        block_align,
+        pcm_format,
+    ))
+}
+
+/// 单次栈缓冲读头探针：标准 RIFF/WAVE 免实例化 symphonia 解码器。
+fn try_probe_fast_wav_file(
+    file: &mut File,
+    file_len: u64,
+    options: &DecodeOptions,
+) -> DecodeResult<Option<MediaProbe>> {
+    if file_len < 44 {
+        return Ok(None);
+    }
+    let mut buf = [0u8; 512];
+    let target = usize::try_from(file_len.min(buf.len() as u64)).unwrap_or(buf.len());
+    let mut filled = 0usize;
+    while filled < target {
+        match file.read(&mut buf[filled..target]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    if filled < 12 || &buf[0..4] != b"RIFF" || &buf[8..12] != b"WAVE" {
+        return Ok(None);
+    }
+    let riff_len = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);
+    if riff_len < 4 || riff_len == u32::MAX {
+        return Ok(None);
+    }
+    let riff_end = 8u64 + u64::from(riff_len);
+    if riff_end > file_len {
+        return Ok(None);
+    }
+
+    let mut fmt_info: Option<(u16, u32, u16, u16, PcmFormat)> = None;
+    let mut data_bytes: Option<u64> = None;
+    let mut offset = 12usize;
+    let mut chunks_seen = 0u32;
+
+    while offset + 8 <= filled && (offset as u64) < riff_end {
+        if chunks_seen >= RIFF_PRECHECK_MAX_CHUNKS {
+            return Ok(None);
+        }
+        chunks_seen += 1;
+        let tag = &buf[offset..offset + 4];
+        let size = u64::from(u32::from_le_bytes([
+            buf[offset + 4],
+            buf[offset + 5],
+            buf[offset + 6],
+            buf[offset + 7],
+        ]));
+        let body = offset as u64 + 8;
+        let Some(body_end) = body.checked_add(size) else {
+            return Ok(None);
+        };
+        if body_end > riff_end {
+            return Ok(None);
+        }
+        if tag == b"fmt " {
+            if fmt_info.is_some() || body_end > filled as u64 {
+                return Ok(None);
+            }
+            let Some(parsed) = parse_fast_wav_fmt(&buf[body as usize..body_end as usize]) else {
+                return Ok(None);
+            };
+            if parsed.0 > 2 {
+                return Ok(None);
+            }
+            fmt_info = Some(parsed);
+            if data_bytes.is_some() {
+                break;
+            }
+        } else if tag == b"data" {
+            if data_bytes.is_some() {
+                return Ok(None);
+            }
+            data_bytes = Some(size);
+            if fmt_info.is_some() {
+                break;
+            }
+        }
+        let next = body_end.saturating_add(size & 1);
+        if next > filled as u64 {
+            return Ok(None);
+        }
+        offset = next as usize;
+    }
+
+    let (Some((channels, sample_rate, _, block_align, _)), Some(data_len)) = (fmt_info, data_bytes)
+    else {
+        return Ok(None);
+    };
+    let align = u64::from(block_align);
+    if align == 0 || !data_len.is_multiple_of(align) {
+        return Ok(None);
+    }
+    let frames = data_len / align;
+    if frames == 0 {
+        return Ok(None);
+    }
+    limits::check_layout(1, sample_rate, frames, &options.budget)?;
+    Ok(Some(MediaProbe {
+        channels,
+        sample_rate,
+        declared_frames: Some(frames),
+    }))
+}
+
 /// 单遍解析标准 RIFF/WAVE 字节切片；遇到非标准格式、截断或含 ID3 标签时返回 `None` 交回 symphonia。
 fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
@@ -851,73 +1057,10 @@ fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
         let payload = &bytes[body..body_end];
 
         if tag == b"fmt " {
-            if fmt_info.is_some() || size < 16 {
+            if fmt_info.is_some() {
                 return None;
             }
-            let format_tag = u16::from_le_bytes([payload[0], payload[1]]);
-            let channels = u16::from_le_bytes([payload[2], payload[3]]);
-            let sample_rate = u32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]);
-            let block_align = u16::from_le_bytes([payload[12], payload[13]]);
-            let bits_per_sample = u16::from_le_bytes([payload[14], payload[15]]);
-            if channels == 0 || sample_rate == 0 {
-                return None;
-            }
-            let pcm_format = match format_tag {
-                WAVE_FORMAT_PCM => match bits_per_sample {
-                    16 => PcmFormat::S16,
-                    24 => PcmFormat::S24,
-                    32 => PcmFormat::S32,
-                    _ => return None,
-                },
-                WAVE_FORMAT_IEEE_FLOAT => match bits_per_sample {
-                    32 => PcmFormat::F32,
-                    _ => return None,
-                },
-                WAVE_FORMAT_EXTENSIBLE => {
-                    if size < 40 {
-                        return None;
-                    }
-                    let cb_size = u16::from_le_bytes([payload[16], payload[17]]);
-                    let valid_bits = u16::from_le_bytes([payload[18], payload[19]]);
-                    let channel_mask =
-                        u32::from_le_bytes([payload[20], payload[21], payload[22], payload[23]]);
-                    let sub_format = &payload[24..40];
-                    if cb_size != 22
-                        || valid_bits != bits_per_sample
-                        || would_channel_mask_fix_overflow(channels, channel_mask)
-                    {
-                        return None;
-                    }
-                    if sub_format == WAVE_SUBTYPE_PCM {
-                        match bits_per_sample {
-                            16 => PcmFormat::S16,
-                            24 => PcmFormat::S24,
-                            32 => PcmFormat::S32,
-                            _ => return None,
-                        }
-                    } else if sub_format == WAVE_SUBTYPE_IEEE_FLOAT {
-                        match bits_per_sample {
-                            32 => PcmFormat::F32,
-                            _ => return None,
-                        }
-                    } else {
-                        return None;
-                    }
-                }
-                _ => return None,
-            };
-            let bytes_per_sample = bits_per_sample / 8;
-            let expected_align = channels.checked_mul(bytes_per_sample)?;
-            if block_align != expected_align || block_align == 0 {
-                return None;
-            }
-            fmt_info = Some((
-                channels,
-                sample_rate,
-                bits_per_sample,
-                block_align,
-                pcm_format,
-            ));
+            fmt_info = Some(parse_fast_wav_fmt(payload)?);
         } else if tag == b"data" {
             if data_slice.is_some() {
                 return None;
