@@ -525,15 +525,15 @@ GUI 已有冻结/解冻入口：菜单「冻结/解冻当前轨」与走带条 F
 
 \textbf{没有反弹（bounce-in-place）：}Yeban 没有「反弹到新轨／原地并轨」入口；动作 \texttt{track:freeze-bounce} 名字里带 bounce，实际只做冻结、不做反弹。\textbf{烘焙范围：}发送、母带与下游器件、推子、声相、延时与相位都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙产物是 Float32 立体声 WAV，落在系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}，不随工程走，不能当工程素材备份或迁移。\textbf{两条边界：}空轨可以冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源；主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 会被拒绝。\textbf{发送增益分两条路径：}经 \texttt{SetParam} 的 \texttt{SendGain} 目标改发送增益放行；经 \texttt{SetRoutingGain} 改发送边增益时，只要边触及冻结轨就被拒绝——上文「发送增益不在锁定范围」只对前一条路径成立。
 
-\section{轨道分组与折叠}
+\section{轨道文件夹与折叠}
 
 每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会把目标值一次性写到文件夹自身与其全部后代轨，并落在同一个撤销批里——所以父轨的 M 亮起时整组子轨会一起静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
 
 显示父级存在轨道的 \texttt{folder\_id} 字段里（\texttt{project.rs}），\texttt{None} 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs}）。每条轨道至多一个父级，父子关系始终是一片森林。
 
-非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 前置条件；\texttt{project.rs} 悬空检查 判环）。
+非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 的 \texttt{SetTrackFolder} 前置条件；\texttt{project.rs} 的悬空 \texttt{folder\_id} 检查，以及 \texttt{folder\_cycle\_path} 的判环检查）。
 
-设置父级已有界面入口：轨道右键菜单提供分组操作（\texttt{folder-create}、\texttt{folder-move-in}、\texttt{folder-move-out}），轨道头另有折叠切换按钮（\texttt{track-<idx>-folder-toggle}），可折叠/展开分组。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
+设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有前两项会改变轨道列表。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
 
 \section{帮助主题映射}
 
