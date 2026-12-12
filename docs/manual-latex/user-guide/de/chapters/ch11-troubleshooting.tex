@@ -135,6 +135,19 @@ niemals \texttt{0.0.0.0}; ein Standard-Build lauscht überhaupt nicht, außer Si
 Sie versucht sind, das Lauschen zu öffnen, prüfen Sie zuerst diesen Laufzeitschalter — ändern Sie nicht
 die Bind-Adresse.
 
+\subsection{Parallele Arbeits-Threads und lokale Einstellungsschlüssel}
+
+Im Audiopanel unter Einstellungen $\to$ Audio\ldots\ gibt es eine zyklische Schaltfläche \textbf{Parallele Arbeits-Threads}: jeder Klick schaltet eine Stufe weiter — Automatisch (keine Überschreibung, die App entscheidet) $\to$ ein Thread (\texttt{0}) $\to$ 1 Kern $\to$ 2 Kerne $\to$ 4 Kerne $\to$ 8 Kerne — und der sechste Klick führt zurück auf Automatisch. Sie schreibt nur \texttt{audio\_parallel\_workers} in die lokale \texttt{settings.json} und berührt das Projekt nicht.
+
+Vier Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} von Hand bearbeiten (ein ungültiger Wert wird beim Parsen ignoriert und fällt auf den Standard zurück: kein Fehler, nichts wird zurückgeschrieben):
+
+\begin{itemize}
+  \item \texttt{audio\_buffer\_size}: Puffergröße in Frames; akzeptiert nur 64 / 128 / 256 / 512 / 1024 / 2048. Beachten Sie: Die Blocklängen-Enumeration des Projekts hat fünf Stufen (64 / 128 / 256 / 512 / 1024, Standard 256); \texttt{2048} gibt es nur als lokale Überschreibung und es gelangt nie ins Projekt.
+  \item \texttt{audio\_sample\_rate}: Überschreibung der Geräte-Samplerate in Hz; akzeptiert nur 44100 / 48000 / 88200 / 96000 / 192000.
+  \item \texttt{audio\_parallel\_workers}: Überschreibung der parallelen Arbeits-Threads; Standard \texttt{null} bedeutet Automatisch, \texttt{0} bedeutet ein Thread, sonst eine ganzzahlige Kernzahl von 1--64 (die Panel-Schaltfläche bietet nur 1 / 2 / 4 / 8).
+  \item \texttt{input\_latency\_ms}: Eingangslatenz in Millisekunden; akzeptiert nur 0--5000; ein leerer Wert bedeutet „nicht gemessen, keine Kompensation“.
+\end{itemize}
+
 \section{Ein Projekt lässt sich nicht öffnen}
 
 \begin{enumerate}

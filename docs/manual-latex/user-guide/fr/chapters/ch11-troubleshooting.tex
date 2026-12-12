@@ -138,6 +138,19 @@ jamais à \texttt{0.0.0.0} ; la build par défaut n'écoute rien du tout, sauf s
 connecte pas » et que vous êtes tenté d'ouvrir l'écoute, vérifiez d'abord ce commutateur d'exécution —
 ne changez pas l'adresse de liaison.
 
+\subsection{Threads de travail parallèles et clés de réglages locales}
+
+Le panneau audio de « Réglages $\to$ Audio... » propose un bouton cyclique \textbf{threads de travail parallèles} : chaque clic avance d'un cran — Automatique (aucune surcharge, l'application décide) $\to$ un seul thread (\texttt{0}) $\to$ 1 cœur $\to$ 2 cœurs $\to$ 4 cœurs $\to$ 8 cœurs — et le sixième clic revient à Automatique. Il n'écrit que \texttt{audio\_parallel\_workers} dans le \texttt{settings.json} local et ne touche jamais au projet.
+
+Quatre clés audio sont disponibles si vous éditez \texttt{settings.json} à la main (une valeur illégale est ignorée à l'analyse et retombe sur la valeur par défaut : pas d'erreur, rien n'est réécrit) :
+
+\begin{itemize}
+  \item \texttt{audio\_buffer\_size} : taille du tampon en trames ; seules 64 / 128 / 256 / 512 / 1024 / 2048 sont acceptées. À noter : l'énumération de taille de bloc du projet ne compte que cinq crans (64 / 128 / 256 / 512 / 1024, défaut 256) ; \texttt{2048} n'existe que comme surcharge locale et n'entre jamais dans le projet.
+  \item \texttt{audio\_sample\_rate} : surcharge de la fréquence d'échantillonnage de l'appareil en Hz ; seules 44100 / 48000 / 88200 / 96000 / 192000 sont acceptées.
+  \item \texttt{audio\_parallel\_workers} : surcharge des threads parallèles ; \texttt{null} par défaut signifie Automatique, \texttt{0} un seul thread, sinon un nombre entier de cœurs entre 1 et 64 (le bouton du panneau n'offre que 1 / 2 / 4 / 8).
+  \item \texttt{input\_latency\_ms} : latence d'entrée en millisecondes ; seules 0--5000 sont acceptées ; une valeur vide signifie « non mesurée, aucune compensation ».
+\end{itemize}
+
 \section{Un projet ne s'ouvre pas}
 
 \begin{enumerate}

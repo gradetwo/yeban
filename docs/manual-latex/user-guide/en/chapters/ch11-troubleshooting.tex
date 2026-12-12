@@ -134,6 +134,19 @@ never \texttt{0.0.0.0}; a default build does not listen at all unless you explic
 you are tempted to open up listening, check that runtime switch first — do not change
 the bind address.
 
+\subsection{Parallel workers and local settings keys}
+
+The audio panel under Settings $\to$ Audio\ldots\ has a \textbf{parallel worker threads} cycling button: each click advances one step — Auto (no override; the app decides) $\to$ single thread (\texttt{0}) $\to$ 1 core $\to$ 2 cores $\to$ 4 cores $\to$ 8 cores — and the sixth click returns to Auto. It only writes \texttt{audio\_parallel\_workers} in the local \texttt{settings.json}; it never touches the project.
+
+Four audio keys are available when you edit \texttt{settings.json} by hand (an illegal value is ignored at parse time and falls back to the default: no error, nothing written back):
+
+\begin{itemize}
+  \item \texttt{audio\_buffer\_size}: buffer size in frames; only 64 / 128 / 256 / 512 / 1024 / 2048 are accepted. Note that the project's own block-size enum has five steps (64 / 128 / 256 / 512 / 1024, default 256); \texttt{2048} exists only as a local override and never enters the project.
+  \item \texttt{audio\_sample\_rate}: device sample-rate override in Hz; only 44100 / 48000 / 88200 / 96000 / 192000 are accepted.
+  \item \texttt{audio\_parallel\_workers}: parallel worker override; the default \texttt{null} means Auto, \texttt{0} means single thread, otherwise an integer core count in 1--64 (the panel button offers only 1 / 2 / 4 / 8).
+  \item \texttt{input\_latency\_ms}: input latency in milliseconds; only 0--5000 is accepted, and an empty value means ``not measured, no compensation''.
+\end{itemize}
+
 \section{A Project Will Not Open}
 
 \begin{enumerate}

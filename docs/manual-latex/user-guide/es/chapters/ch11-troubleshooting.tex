@@ -142,6 +142,19 @@ fijes \texttt{YEBAN\_MCP\_HTTP=1}. Si MCP «no conecta» y te tienta abrir la es
 comprueba primero ese interruptor de tiempo de ejecución — no cambies la dirección
 de vinculación.
 
+\subsection{Hilos de trabajo en paralelo y claves locales de ajustes}
+
+El panel de audio de «Ajustes $\to$ Audio...» tiene un botón cíclico de \textbf{hilos de trabajo en paralelo}: cada pulsación avanza un paso — Automático (sin sobrescritura, decide la aplicación) $\to$ un solo hilo (\texttt{0}) $\to$ 1 núcleo $\to$ 2 núcleos $\to$ 4 núcleos $\to$ 8 núcleos — y la sexta vuelve a Automático. Solo escribe \texttt{audio\_parallel\_workers} en el \texttt{settings.json} local y nunca toca el proyecto.
+
+Hay cuatro claves de audio disponibles si editas \texttt{settings.json} a mano (un valor ilegal se ignora al analizar y cae al valor por defecto: sin error y sin reescritura):
+
+\begin{itemize}
+  \item \texttt{audio\_buffer\_size}: tamaño del búfer en tramas; solo se aceptan 64 / 128 / 256 / 512 / 1024 / 2048. Ojo: la enumeración de tamaño de bloque del proyecto tiene cinco escalones (64 / 128 / 256 / 512 / 1024, por defecto 256); \texttt{2048} solo existe como sobrescritura local y nunca entra en el proyecto.
+  \item \texttt{audio\_sample\_rate}: sobrescritura de la frecuencia de muestreo del dispositivo en Hz; solo se aceptan 44100 / 48000 / 88200 / 96000 / 192000.
+  \item \texttt{audio\_parallel\_workers}: sobrescritura de hilos paralelos; \texttt{null} por defecto significa Automático, \texttt{0} un solo hilo y, en otro caso, un número entero de núcleos entre 1 y 64 (el botón del panel solo ofrece 1 / 2 / 4 / 8).
+  \item \texttt{input\_latency\_ms}: latencia de entrada en milisegundos; solo se aceptan 0--5000; un valor vacío significa «sin medir, sin compensación».
+\end{itemize}
+
 \section{Un proyecto no se abre}
 
 \begin{enumerate}

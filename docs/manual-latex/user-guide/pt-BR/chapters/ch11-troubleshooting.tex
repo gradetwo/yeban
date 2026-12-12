@@ -136,6 +136,19 @@ que você passe explicitamente \texttt{--enable-mcp-http} ou defina \texttt{YEBA
 Se o MCP ``não conecta'' e você sentir vontade de abrir a escuta, verifique primeiro aquela
 chave de tempo de execução — não mude o endereço de vinculação.
 
+\subsection{Threads de trabalho paralelas e chaves locais de ajustes}
+
+O painel de áudio em «Ajustes $\to$ Áudio...» tem um botão cíclico de \textbf{threads de trabalho paralelas}: cada clique avança um passo — Automático (sem sobrescrita; o app decide) $\to$ thread única (\texttt{0}) $\to$ 1 núcleo $\to$ 2 núcleos $\to$ 4 núcleos $\to$ 8 núcleos — e o sexto clique volta a Automático. Ele grava apenas \texttt{audio\_parallel\_workers} no \texttt{settings.json} local e nunca toca no projeto.
+
+Quatro chaves de áudio estão disponíveis se você editar \texttt{settings.json} à mão (um valor inválido é ignorado na análise e volta ao padrão: sem erro e sem regravação):
+
+\begin{itemize}
+  \item \texttt{audio\_buffer\_size}: tamanho do buffer em quadros; só 64 / 128 / 256 / 512 / 1024 / 2048 são aceitos. Atenção: a enumeração de tamanho de bloco do projeto tem cinco degraus (64 / 128 / 256 / 512 / 1024, padrão 256); \texttt{2048} existe apenas como sobrescrita local e nunca entra no projeto.
+  \item \texttt{audio\_sample\_rate}: sobrescrita da taxa de amostragem do dispositivo em Hz; só 44100 / 48000 / 88200 / 96000 / 192000 são aceitos.
+  \item \texttt{audio\_parallel\_workers}: sobrescrita das threads paralelas; \texttt{null} por padrão significa Automático, \texttt{0} thread única e, nos demais casos, um número inteiro de núcleos entre 1 e 64 (o botão do painel oferece apenas 1 / 2 / 4 / 8).
+  \item \texttt{input\_latency\_ms}: latência de entrada em milissegundos; só 0--5000 são aceitos, e um valor vazio significa «não medida, sem compensação».
+\end{itemize}
+
 \section{Um projeto não abre}
 
 \begin{enumerate}

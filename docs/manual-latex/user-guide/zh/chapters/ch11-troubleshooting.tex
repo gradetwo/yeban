@@ -123,6 +123,19 @@ X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz�
 或设 \texttt{YEBAN\_MCP\_HTTP=1}。如果你以为「MCP 没连上」而想开放监听，先确认
 这层运行时开关，不要改绑定地址。
 
+\subsection{并行工作线程与本机设置键}
+
+「设置 $\to$ 音频...」的音频面板有一个\textbf{并行工作线程}循环按钮，点一次前进一档，顺序是：自动（不写覆盖、由应用自己决定）$\to$ 单线程（\texttt{0}）$\to$ 1 核 $\to$ 2 核 $\to$ 4 核 $\to$ 8 核，第六次回到自动。它只改本机 \texttt{settings.json} 的 \texttt{audio\_parallel\_workers}，不动工程。
+
+手工编辑 \texttt{settings.json} 时可用的四个音频键（非法值在解析时被忽略、落回缺省：不报错，也不写回）：
+
+\begin{itemize}
+  \item \texttt{audio\_buffer\_size}：缓冲大小（帧），只接受 64 / 128 / 256 / 512 / 1024 / 2048。注意工程自己的块长枚举只有 64 / 128 / 256 / 512 / 1024 五档、缺省 256；\texttt{2048} 只存在于本机设置覆盖，不进工程。
+  \item \texttt{audio\_sample\_rate}：设备采样率覆盖（Hz），只接受 44100 / 48000 / 88200 / 96000 / 192000。
+  \item \texttt{audio\_parallel\_workers}：并行工作线程覆盖，缺省 \texttt{null} 为自动，\texttt{0} 为单线程，其余为 1--64 的整数核数（面板按钮只给 1 / 2 / 4 / 8 四档）。
+  \item \texttt{input\_latency\_ms}：输入延迟（毫秒），只接受 0--5000；留空表示未测量、不做补偿。
+\end{itemize}
+
 \section{工程打不开}
 
 \begin{enumerate}
