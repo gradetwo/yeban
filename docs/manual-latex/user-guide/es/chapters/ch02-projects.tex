@@ -473,6 +473,8 @@ Superficie programática y dirección de paso de la armadura: además de la GUI,
 
 Del lado del proyecto, \texttt{audio\_config.block\_size} tiene cinco tamaños (64/128/256/512/1024 frames); la anulación de búfer del dispositivo tiene seis (hasta 2048 frames), véase el capítulo 11.
 
+Las etiquetas de búfer de la interfaz usan la unidad \texttt{smp} (p. ej. \texttt{512 smp}): \texttt{smp} abrevia tramas de muestreo, y el número es el mismo que las «tramas» de esta sección (512 smp = 512 tramas), no milisegundos; para pasar a milisegundos hay que dividir el número de tramas entre la frecuencia de muestreo (p. ej. 512 tramas a 48 kHz son unos 10,7 ms), y el capítulo 11 compara los seis escalones de etiqueta con los milisegundos.
+
 \section{Temas y apariencia}
 
 Los colores y la textura de la interfaz se cambian desde el menú Ajustes; la elección se aplica de inmediato, sin reiniciar:

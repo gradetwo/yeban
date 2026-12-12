@@ -467,6 +467,8 @@ Surface programmatique et sens de pas de l'armure : outre la GUI, l'opération M
 
 Côté projet, \texttt{audio\_config.block\_size} a cinq crans (64/128/256/512/1024 frames) ; le remplacement de tampon du périphérique en a six (jusqu'à 2048 frames), voir le chapitre 11.
 
+Les étiquettes de tampon de l'interface utilisent l'unité \texttt{smp} (p. ex. \texttt{512 smp}) : \texttt{smp} abrège les trames d'échantillonnage, et le nombre est le même que les « trames » de cette section (512 smp = 512 trames), pas des millisecondes ; pour convertir en millisecondes, divisez le nombre de trames par la fréquence d'échantillonnage (p. ex. 512 trames à 48 kHz font environ 10,7 ms), et le chapitre 11 compare les six paliers d'étiquette aux millisecondes.
+
 \section{Thèmes et apparence}
 
 Les couleurs et la texture de l'interface se changent depuis le menu Paramètres ; le choix s'applique aussitôt, sans redémarrage :

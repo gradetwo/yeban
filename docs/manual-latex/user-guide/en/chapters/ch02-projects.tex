@@ -454,6 +454,8 @@ Key-signature program surface and stepping direction: besides the GUI, the MCP e
 
 The project-side \texttt{audio\_config.block\_size} has five slots (64/128/256/512/1024 frames); the device buffer override has six (up to 2048 frames), see Chapter 11.
 
+Buffer labels in the interface use the unit \texttt{smp} (e.g. \texttt{512 smp}): \texttt{smp} abbreviates sample frames, and the number is the same number as the ``frames'' in this section (512 smp = 512 frames), not milliseconds; to convert to milliseconds, divide the frame count by the sample rate (e.g. 512 frames at 48 kHz is about 10.7 ms), and see Chapter 11 for the six label steps against milliseconds.
+
 \section{Themes and Appearance}
 
 Yeban's interface colours and texture switch from the Settings menu; a pick applies immediately, no restart needed:

@@ -458,6 +458,8 @@ Superfície programática e direção de passo da armadura: além da GUI, a oper
 
 Do lado do projeto, \texttt{audio\_config.block\_size} tem cinco tamanhos (64/128/256/512/1024 frames); a substituição de buffer do dispositivo tem seis (até 2048 frames), veja o capítulo 11.
 
+Os rótulos de buffer na interface usam a unidade \texttt{smp} (p. ex. \texttt{512 smp}): \texttt{smp} abrevia quadros de amostragem, e o número é o mesmo que os ``quadros'' desta seção (512 smp = 512 quadros), não milissegundos; para converter em milissegundos, divida o número de quadros pela taxa de amostragem (p. ex. 512 quadros a 48 kHz são cerca de 10,7 ms), e o capítulo 11 compara os seis degraus de rótulo com os milissegundos.
+
 \section{Temas e aparência}
 
 As cores e a textura da interface mudam no menu Configurações; a escolha se aplica na hora, sem reiniciar:

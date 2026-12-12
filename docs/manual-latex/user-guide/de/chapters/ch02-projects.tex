@@ -462,6 +462,8 @@ Programmschnittstelle und Schrittrichtung der Tonart: Neben der GUI schreibt auc
 
 Projektseitig hat \texttt{audio\_config.block\_size} fünf Stufen (64/128/256/512/1024 Frames); die Geräte-Puffer-Überschreibung hat sechs (bis 2048 Frames), siehe Kapitel 11.
 
+Pufferbeschriftungen in der Oberfläche verwenden die Einheit \texttt{smp} (z. B. \texttt{512 smp}): \texttt{smp} ist die Abkürzung für Sample-Frames, und die Zahl ist dieselbe wie die „Frames“ in diesem Abschnitt (512 smp = 512 Frames), keine Millisekunden; für Millisekunden die Framezahl durch die Abtastrate teilen (z. B. sind 512 Frames bei 48 kHz etwa 10,7 ms), die sechs Beschriftungsstufen gegen Millisekunden stehen in Kapitel 11.
+
 \section{Designs und Erscheinungsbild}
 
 Farben und Textur der Oberfläche wechseln Sie im Menü Einstellungen; die Auswahl gilt sofort, ohne Neustart:
