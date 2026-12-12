@@ -445,15 +445,15 @@ Yeban hat keine separate Funktion „Versionsverlauf“: Jede Bearbeitung ist ei
 Wiederholen bewegen sich nur entlang dieser Commit-Kette.
 
 \begin{itemize}
-  \item \textbf{Rückgängig}: Cmd/Ctrl+Z; \textbf{Wiederholen}: Cmd/Ctrl+Shift+Z (unter Windows/Linux wiederholt auch Ctrl+Y).
+  \item \textbf{Rückgängig}: Cmd/Ctrl+Z; \textbf{Wiederholen}: Cmd/Ctrl+Shift+Z (Cmd+Y und Ctrl+Y wiederholen auf jeder Plattform, auch unter macOS).
   \item \textbf{Arrangement-Zeitmaschine (Undo-Tree)}: Bearbeiten $\to$ Arrangement-Zeitmaschine (Undo-Tree)...; Cmd/Ctrl+Shift+H öffnet sie ebenfalls.
 \end{itemize}
 
 Gibt es nichts rückgängig zu machen und nichts zu wiederholen, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken: aktiv nutzt die Akzentfarbe des Themes, deaktiviert den gedimmten Token (\texttt{skin-text-dim}); die Standardaktion für Screenreader ist dagegen nicht gesperrt: sie kann auch im deaktivierten Zustand ausgelöst werden (bei leerer Historie weist der Host dies lautstark zurück). Der Zustand wird nicht von der Oberfläche geraten: Nach jedem Commit schreibt der Host die beiden Wahrheitswerte „rückgängig möglich“ und „wiederholen möglich“ aus dem Undo-Stack, und die Schaltflächen folgen nur diesen Werten. Die Screenreader-Beschriftungen lauten ``Rückgängig (Cmd/Ctrl+Z)'' und ``Wiederholen (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
-Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine lineare Undo-Historie), höchstens 6 Knoten: Klicken Sie auf einen gezeichneten Versionsknoten,
-um das Projekt in diesen Zustand zurückzuversetzen; Versionen auf anonymen Zweigen werden nicht gezeichnet. Wenn zu viele ältere Versionen nicht passen,
-meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Die Mehrzweig-Ansicht ist noch nicht freigeschaltet; hier lassen sich keine Zweige wechseln oder Commits erstellen. Der History-Graph wird mit dem Projekt gespeichert, behält aber standardmäßig höchstens \textbf{1024 Commits} (\texttt{DEFAULT\_MAX\_COMMITS}) und beschneidet beim Schreiben die ältesten — alte Versionen sind also nicht dauerhaft erhalten.
+Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine lineare Undo-Historie), höchstens 6 Knoten (einschließlich des Zweigkopfs selbst): Klicken Sie auf einen gezeichneten Versionsknoten,
+um das Projekt in diesen Zustand zurückzuversetzen; vom Zweigkopf aus macht ein Klick auf den fernsten gezeichneten Knoten höchstens 5 Schritte auf einmal rückgängig. Versionen auf nicht aktiven Zweigen werden nicht gezeichnet; ist ein anonymer Zweig (\texttt{anon-*}) der aktive, wird seine First-Parent-Kette wie bei jedem anderen Zweig gezeichnet. Wenn zu viele ältere Versionen nicht passen,
+meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Die Mehrzweig-Ansicht ist noch nicht freigeschaltet; hier lassen sich keine Zweige wechseln oder Commits erstellen. Der History-Graph wird mit dem Projekt gespeichert, behält aber standardmäßig höchstens \textbf{1024 Commits} (\texttt{DEFAULT\_MAX\_COMMITS}) und beschneidet beim Schreiben in Richtung dieser Grenze — alte Versionen sind also nicht dauerhaft erhalten. Kandidaten für das Beschneiden sind nur Commits, die von einem einzigen Zweigkopf aus erreichbar sind (gemeinsame Vorfahren mehrerer Zweige und die Zweigköpfe selbst werden nie beschnitten), flachste zuerst: Nach einer anonymen Abzweigung sind die rückgängig gemachten Commits auf dem alten Zweig genau solche Kandidaten und können beschnitten werden, obwohl sie neuer sind als die gemeinsame Historie — es gilt nicht global „älteste zuerst“. Gibt es zu wenige Kandidaten, wird weniger beschnitten: 1024 ist ein Zielwert, keine harte Obergrenze, und der Graph kann darüber bleiben.
 
 Alle 256 Commits wird zusätzlich eine Snapshot-Platzhalterreferenz geschrieben (\texttt{SNAPSHOT\_INTERVAL}): Sie ist nur eine deterministische Prüfsumme der Ops, enthält keine Snapshot-Nutzlast, und es gibt keinen Pfad zum Wiederherstellen aus einem Snapshot — tiefes Rückgängig spielt die Ops weiterhin einzeln entlang des ersten Parents ab.
 
@@ -462,21 +462,22 @@ ist, einen \textbf{anonymen Zweig} ab (Name \texttt{anon-<Commit-ULID>}): der al
 bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen unterliegen derselben Beschneidung auf 1024 Commits und werden danach verworfen. Rückgängig verschiebt also nur den Cursor
 zurück; es löscht niemals Verlauf.
 
+bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen bleiben auf dem alten Zweigkopf. Das Verschieben des Cursors selbst löscht keinen Commit; wie oben beschrieben kann das Beschneiden der Historie diese nur von einem Kopf erreichbaren Commits aber schließlich entfernen — dauerhaft erhalten sind sie also nicht. Rückgängig verschiebt nur den Cursor zurück; gelöscht wird nur beim Beschneiden über der Grenze.
+
 Dieselbe Operation lässt sich nicht zweimal rückgängig machen: Rückgängig läuft die
 Erst-Eltern-Kette des aktuellen Zweigkopfs zurück, in der jede Operation genau einmal
 vorkommt; an der Wurzel angekommen meldet ein weiteres Rückgängig ehrlich, dass kein
 Verlauf mehr übrig ist.
 
-Versionen an anonymen Zweigen werden in der Zeitmaschine nicht gezeichnet und sind damit
-auch nicht anklickbar — Versionen auf einem nicht aktiven Zweig sind derzeit nicht
-erreichbar: Der Zweigwechsel ist nicht verdrahtet, man kann also von einer solchen Version
+Versionen auf nicht aktiven Zweigen (einschließlich eines nicht mehr aktiven anonymen Zweigs) werden in der Zeitmaschine nicht gezeichnet und sind damit
+auch nicht anklickbar und derzeit nicht erreichbar: Der Zweigwechsel ist nicht verdrahtet, man kann also von einer solchen Version
 nicht weiterarbeiten. Nur gezeichnete Knoten sind Versionen, zu denen ein Klick
 zurückführt.
 
 Wenn Sie nach einem Rückgängig weiterbearbeiten, zweigt die Bearbeitung einen neuen Zweig ab: Die Versionen, die Sie auf dem alten Zweig rückgängig gemacht haben, sind nicht mehr erreichbar — weder per Wiederholen noch per Klick in der Zeitmaschine; das Panel zeichnet nur die erste Elternkette des aktiven Zweigs.
 
 
-Die Beschriftung eines Knotens ist die Commit-Nachricht --- keine Versionsnummer, kein Datum, keine laufende Nummer; Commits mit gleicher oder leerer Nachricht sind auf dem Graphen nicht unterscheidbar. Beim erneuten Öffnen leitet die Anwendung den Cursor aus dem gespeicherten Dokument und dem Verlaufsgraphen neu ab: Ein Zustand, der vor dem Schließen rückgängig gemacht, aber noch nicht wiederholt wurde, bleibt nach dem Öffnen rückgängig --- und bleibt wiederholbar. Ein neues Projekt beginnt mit leerer Historie, und das Öffnen eines anderen Projekts wechselt auf dessen eigenen Graphen; es gibt keine Aktion „Verlauf löschen“. Die Panel-Anzeige „Rollback nicht verdrahtet“ widerspricht dem Handbuch nicht: Ein Klick auf einen Knoten bewegt nur den Cursor --- ältere Commits bleiben wiederholbar ---, während „Rollback“ im Panel das Einreichen einer Rollback- oder Zweigwechsel-Aktion meint, die nicht verdrahtet ist. Die Grenze von 10.000 Schritten je Undo- oder Redo-Aktion gilt nur für den \texttt{steps}-Parameter von MCP-\texttt{yeban\_undo}/\texttt{yeban\_redo}; die GUI kann sie nicht erreichen (Knotensprünge höchstens 6 Schritte, Tastatur Schritt für Schritt).
+Die Beschriftung eines Knotens ist die Commit-Nachricht --- keine Versionsnummer, kein Datum, keine laufende Nummer; Commits mit gleicher oder leerer Nachricht sind auf dem Graphen nicht unterscheidbar. Beim erneuten Öffnen leitet die Anwendung den Cursor aus dem gespeicherten Dokument und dem Verlaufsgraphen neu ab: Ein Zustand, der vor dem Schließen rückgängig gemacht, aber noch nicht wiederholt wurde, bleibt nach dem Öffnen rückgängig --- und bleibt wiederholbar. Ein neues Projekt beginnt mit leerer Historie, und das Öffnen eines anderen Projekts wechselt auf dessen eigenen Graphen; es gibt keine Aktion „Verlauf löschen“. Die Panel-Anzeige „Rollback nicht verdrahtet“ widerspricht dem Handbuch nicht: Ein Klick auf einen Knoten bewegt nur den Cursor --- ältere Commits bleiben wiederholbar ---, während „Rollback“ im Panel das Einreichen einer Rollback- oder Zweigwechsel-Aktion meint, die nicht verdrahtet ist. Eine einzelne Undo- oder Redo-Aktion ist auf 10.000 Schritte begrenzt. Der \texttt{steps}-Parameter von MCP-\texttt{yeban\_undo}/\texttt{yeban\_redo} ist standardmäßig 1, eine ausdrückliche 0 ist ungültig und wird abgelehnt, und der wirksame Bereich ist 1..=10.000 (größere Werte werden als 10.000 ausgeführt). Auch die GUI kann die Grenze erreichen: Die Tastatur geht Schritt für Schritt und ein Knotenklick vom Zweigkopf macht höchstens 5 Schritte rückgängig, aber nach einem tiefen Rückgängig wiederholt ein Klick auf einen oberen Knoten bis zu 10.000 Schritte auf einmal.
 
 Wenn es nichts rückgängig zu machen oder zu wiederholen gibt, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken.
 

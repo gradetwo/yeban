@@ -446,15 +446,15 @@ Trois autres points d'entrée ont leur place ici : l'argument de lancement \text
 Yeban n'a pas de fonction « historique des versions » à part : chaque modification est un commit, et annuler comme refaire ne font que déplacer le long de cette chaîne de commits.
 
 \begin{itemize}
-  \item \textbf{Annuler} : Cmd/Ctrl+Z ; \textbf{Rétablir} : Cmd/Ctrl+Shift+Z (sous Windows/Linux, Ctrl+Y refait aussi).
+  \item \textbf{Annuler} : Cmd/Ctrl+Z ; \textbf{Rétablir} : Cmd/Ctrl+Shift+Z (Cmd+Y et Ctrl+Y refont aussi sur toutes les plateformes, macOS compris).
   \item \textbf{Machine à remonter le temps des versions (Undo Tree)} : Édition $\to$ Machine à remonter le temps des versions (Undo Tree)...; Cmd/Ctrl+Shift+H l'ouvre également.
 \end{itemize}
 
 Quand il n'y a rien à annuler ni rien à refaire, les boutons \textbf{Annuler} et \textbf{Rétablir} de la barre de transport s'assombrissent et ne sont pas cliquables : l'état actif utilise la couleur d'accent du thème, l'état inactif le ton atténué (\texttt{skin-text-dim}) ; l'action par défaut d'accessibilité n'est en revanche pas bloquée : un lecteur d'écran peut donc la déclencher tant que le bouton est désactivé (l'hôte refuse bruyamment en cas d'historique vide). L'état n'est pas deviné par l'interface : après chaque commit, l'hôte écrit les deux booléens « annulation possible » et « rétablissement possible » à partir de la lecture de la pile d'annulation, et les boutons ne suivent que ces valeurs. Les étiquettes de lecteur d'écran sont ``Annuler (Cmd/Ctrl+Z)'' et ``Rétablir (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
-La machine à remonter le temps des versions ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum: cliquez sur n'importe quel nœud de version dessiné pour
-rendre le projet à cet état; les versions des branches anonymes ne sont pas dessinées. S'il y a trop d'anciennes versions pour tenir à l'écran, le panneau indique combien
-n'ont pas été dessinées au lieu de laisser croire que tout est affiché. La vue des branches n'est pas encore câblée dans cette version : impossible ici de changer de branche ou de créer un commit. Le graphe d'historique est sauvegardé avec le projet, mais ne conserve par défaut que \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) et élimine les plus anciens à chaque écriture ; les anciennes versions ne sont donc pas conservées indéfiniment.
+La machine à remonter le temps des versions ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum (tête de branche comprise) : cliquez sur n'importe quel nœud de version dessiné pour
+rendre le projet à cet état ; depuis la tête de branche, cliquer le nœud dessiné le plus éloigné annule au plus 5 pas d'un coup. Les versions des branches non actives ne sont pas dessinées ; quand une branche anonyme (\texttt{anon-*}) est la branche active, sa chaîne des premiers parents est dessinée comme celle de n'importe quelle branche. S'il y a trop d'anciennes versions pour tenir à l'écran, le panneau indique combien
+n'ont pas été dessinées au lieu de laisser croire que tout est affiché. La vue des branches n'est pas encore câblée dans cette version : impossible ici de changer de branche ou de créer un commit. Le graphe d'historique est sauvegardé avec le projet, mais ne conserve par défaut que \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) et élagage vers cette limite à chaque écriture ; les anciennes versions ne sont donc pas conservées indéfiniment. Les candidats à l'élagage sont uniquement les commits atteignables depuis une seule tête de branche (les ancêtres partagés de plusieurs branches et les têtes elles-mêmes ne sont jamais élagués), du moins profond au plus profond : après une bifurcation anonyme, les commits annulés de l'ancienne branche sont exactement ces candidats et peuvent être élagués bien qu'ils soient plus récents que l'historique partagé ; ce n'est pas « le plus ancien global d'abord ». S'il y a trop peu de candidats, on élagage moins : 1024 est une cible, pas un plafond dur, et le graphe peut rester au-dessus.
 
 Tous les 256 commits, une référence d'instantané est également inscrite (\texttt{SNAPSHOT\_INTERVAL}) : ce n'est qu'un condensé déterministe des ops, sans charge d'instantané, et il n'existe aucun chemin de restauration depuis un instantané — l'annulation profonde rejoue les ops une à une le long du premier parent.
 
@@ -462,6 +462,8 @@ Continuer à éditer après une annulation dérive une \textbf{branche anonyme} 
 où vous êtes revenu (nommée \texttt{anon-<ULID de commit>}) : l'ancienne tête de branche
 reste en place comme un îlot en lecture seule, et les opérations annulées sont soumises à la même élimination à 1024 commits et jetées ensuite. Annuler ne fait donc que reculer le curseur, cela ne
 supprime jamais l'historique.
+
+reste en place comme un îlot en lecture seule, et les opérations annulées restent sur l'ancienne tête de branche. Déplacer le curseur ne supprime en soi aucun commit ; mais, comme indiqué ci-dessus, l'élagage de l'historique peut finir par retirer ces commits à tête unique, ils ne sont donc pas conservés définitivement. Annuler ne fait que reculer le curseur ; la suppression n'a lieu que lors de l'élagage au-delà de la limite.
 
 Une même opération ne peut pas être annulée deux fois : l'annulation remonte la chaîne des
 premiers parents de la tête de branche courante, où chaque opération n'apparaît qu'une
@@ -471,13 +473,16 @@ plus d'historique à annuler.
 Les versions des branches anonymes ne sont pas dessinées dans la machine à remonter le
 temps, donc elles ne sont pas cliquables non plus — les versions d'une branche non active
 sont actuellement indisponibles : le changement de branche n'est pas câblé, on ne peut donc
+
+Les versions des branches non actives (y compris une branche anonyme qui n'est plus active) ne sont pas dessinées dans la machine à remonter le
+temps, donc elles ne sont pas cliquables non plus et sont actuellement inaccessibles : le changement de branche n'est pas câblé, on ne peut donc
 pas repartir de l'une d'elles. Seuls les nœuds dessinés sont des versions
 vers lesquelles on peut revenir d'un clic.
 
 Si vous modifiez après avoir annulé, la modification ouvre une nouvelle branche : les versions annulées sur l'ancienne branche ne sont plus accessibles — ni par rétablir, ni en cliquant dans la machine de temps ; le panneau ne dessine que la première chaîne parente de la branche active.
 
 
-L'étiquette d'un nœud est le message du commit, et non un numéro de version, une date ou un rang ; deux commits au message identique ou vide sont indiscernables sur le graphe. À la réouverture, l'application redéduit le curseur à partir du document enregistré et du graphe d'historique : un état annulé mais non rétabli avant la fermeture reste annulé après la réouverture — et reste rétablissable. Un nouveau projet part d'un historique vide, et ouvrir un autre projet bascule sur le graphe de ce projet ; il n'existe aucune action « effacer l'historique ». Le libellé « annulation non câblée » du panneau ne contredit pas le manuel : cliquer sur un nœud déplace seulement le curseur — les anciens commits restent rétablissables — alors que « annulation » dans le panneau désignerait la soumission d'une action d'annulation ou de bascule de branche, qui n'est pas câblée. La limite de 10\,000 pas par action d'annulation ou de rétablissement ne concerne que les appels MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} : l'interface graphique ne peut pas l'atteindre (saut de nœud limité à 6 pas, clavier pas à pas).
+L'étiquette d'un nœud est le message du commit, et non un numéro de version, une date ou un rang ; deux commits au message identique ou vide sont indiscernables sur le graphe. À la réouverture, l'application redéduit le curseur à partir du document enregistré et du graphe d'historique : un état annulé mais non rétabli avant la fermeture reste annulé après la réouverture — et reste rétablissable. Un nouveau projet part d'un historique vide, et ouvrir un autre projet bascule sur le graphe de ce projet ; il n'existe aucune action « effacer l'historique ». Le libellé « annulation non câblée » du panneau ne contredit pas le manuel : cliquer sur un nœud déplace seulement le curseur — les anciens commits restent rétablissables — alors que « annulation » dans le panneau désignerait la soumission d'une action d'annulation ou de bascule de branche, qui n'est pas câblée. Une seule action d'annulation ou de rétablissement est plafonnée à 10\,000 pas. Le paramètre \texttt{steps} des appels MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} vaut 1 par défaut, un 0 explicite est illégal et rejeté, et la plage effective est 1..=10\,000 (les valeurs supérieures s'exécutent comme 10\,000). L'interface graphique peut aussi atteindre le plafond : le clavier avance pas à pas et un clic de nœud depuis la tête de branche annule au plus 5 pas, mais après une annulation profonde, cliquer un nœud supérieur rétablit jusqu'à 10\,000 pas d'un coup.
 
 Lorsqu'il n'y a rien à annuler ou à rétablir, les boutons \textbf{Annuler} et \textbf{Rétablir} de la barre de transport s'assombrissent et ne sont pas cliquables.
 

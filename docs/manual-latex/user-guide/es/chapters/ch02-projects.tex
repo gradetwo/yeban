@@ -453,15 +453,17 @@ commit, y deshacer/rehacer solo se mueve por esa cadena de commits.
 
 \begin{itemize}
   \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer (Redo)}: Cmd/Ctrl+Shift+Z (en Windows/Linux, Ctrl+Y también rehace).
+
+  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Shift+Z (Cmd+Y y Ctrl+Y también rehacen en todas las plataformas, macOS incluido).
   \item \textbf{Máquina del tiempo de versiones (árbol de deshacer)}: Editar $\to$ Máquina del tiempo de versiones (árbol de deshacer)...; Cmd/Ctrl+Shift+H también la abre.
 \end{itemize}
 
 Cuando no hay nada que deshacer ni nada que rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar: el estado activo usa el color de acento del tema y el inactivo el tono atenuado (\texttt{skin-text-dim}); la acción predeterminada de accesibilidad, en cambio, no queda bloqueada, así que el lector de pantalla sí puede dispararla mientras el botón está desactivado (el host rechaza en voz alta si no hay historial). El estado no lo adivina la interfaz: tras cada commit el host escribe los dos valores booleanos «se puede deshacer» y «se puede rehacer» a partir de la lectura de la pila de deshacer, y los botones solo siguen esos valores. Las etiquetas de lector de pantalla son ``Deshacer (Cmd/Ctrl+Z)'' y ``Rehacer (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
-La máquina del tiempo de versiones\index{máquina del tiempo (undo history)} dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos: haz clic en
-cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las versiones de ramas anónimas no se dibujan. Si hay demasiadas
+La máquina del tiempo de versiones\index{máquina del tiempo (undo history)} dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos (incluida la propia cabeza de rama): haz clic en
+cualquier nodo de versión dibujado para devolver el proyecto a ese estado; desde la cabeza de rama, pulsar el nodo dibujado más lejano deshace como máximo 5 pasos de una vez. Las versiones de ramas no activas no se dibujan; cuando una rama anónima (\texttt{anon-*}) es la activa, su cadena de primeros padres se dibuja como la de cualquier otra rama. Si hay demasiadas
 versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar
-de fingir que se muestran todas. La vista multirrama todavía no está expuesta: aquí no se pueden cambiar ramas ni crear commits. El grafo de historial se guarda con el proyecto, pero por defecto conserva como máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) y poda los más antiguos en cada escritura; por tanto, las versiones antiguas no se conservan para siempre.
+de fingir que se muestran todas. La vista multirrama todavía no está expuesta: aquí no se pueden cambiar ramas ni crear commits. El grafo de historial se guarda con el proyecto, pero por defecto conserva como máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) y poda hacia ese límite en cada escritura; por tanto, las versiones antiguas no se conservan para siempre. Los candidatos a poda son solo commits alcanzables desde una única cabeza de rama (los ancestros compartidos de varias ramas y las propias cabezas nunca se podan), del menos profundo al más profundo: tras una bifurcación anónima, los commits deshechos de la rama anterior son exactamente esos candidatos y pueden podarse aunque sean más recientes que el historial compartido; no es «el más antiguo global primero». Si hay pocos candidatos, se poda menos: 1024 es un objetivo, no un tope duro, y el grafo puede quedarse por encima.
 
 Cada 256 commits se registra además una referencia de instantánea de marcador (\texttt{SNAPSHOT\_INTERVAL}): es solo un resumen determinista de las ops, no lleva carga de instantánea y no existe una ruta de restauración desde instantánea — el deshacer profundo sigue reproduciendo las ops una a una por el primer padre.
 
@@ -470,19 +472,21 @@ volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se
 está como una isla de solo lectura, y las operaciones deshechas están sujetas a la misma poda de 1024 commits y se tiran al podarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
 historial.
 
+está como una isla de solo lectura, y las operaciones deshechas quedan en la cabeza de rama anterior. Mover el cursor en sí no borra ningún commit; pero, como se ha dicho, la poda del historial puede acabar eliminando esos commits de una sola cabeza, así que no se conservan para siempre. Deshacer solo mueve el cursor hacia atrás; el borrado solo ocurre al podar por encima del límite.
+
 Una misma operación no se puede deshacer dos veces: deshacer recorre la cadena de primeros
 padres de la cabeza de rama actual, donde cada operación aparece una sola vez; al llegar a la
 raíz, volver a pulsar deshacer informa con honestidad de que ya no queda historial que
 deshacer.
 
-Las versiones de las ramas anónimas no se dibujan en la máquina del tiempo, así que tampoco
-se pueden pulsar — las versiones de una rama no activa son actualmente inalcanzables: el
+Las versiones de ramas no activas (incluida una rama anónima que ya no está activa) no se dibujan en la máquina del tiempo, así que tampoco
+se pueden pulsar y actualmente son inalcanzables: el
 cambio de rama no está conectado, así que no se puede seguir desde una de ellas. Solo los nodos dibujados son versiones a las que se puede volver con un clic.
 
 Si editas después de deshacer, la edición abre una rama nueva: las versiones que habías deshecho en la rama anterior ya no son alcanzables — ni con rehacer ni haciendo clic en la máquina del tiempo de versiones; el panel solo dibuja la cadena de primeros padres de la rama activa.
 
 
-La etiqueta de un nodo es el mensaje del commit, no un número de versión, una fecha ni un índice; los commits con mensaje idéntico o vacío son indistinguibles en el grafo. Al reabrir un proyecto, la aplicación vuelve a deducir el cursor a partir del documento guardado y del grafo del historial: un estado deshecho pero aún no rehecho antes de cerrar sigue deshecho tras reabrir, y sigue siendo rehacible. Un proyecto nuevo empieza con el historial vacío, y abrir otro proyecto cambia al grafo propio de ese proyecto; no existe ninguna acción de «borrar historial». El «revertir no conectado» del panel no contradice el «haz clic en un nodo para devolver el proyecto a ese estado» del manual: hacer clic en un nodo solo mueve el cursor --- los commits antiguos siguen siendo rehacibles ---, mientras que «revertir» en el panel significa enviar una acción de revertir o de cambio de rama, que no está conectada. El límite de 10.000 pasos por acción de deshacer o rehacer solo afecta al parámetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} por MCP; la GUI no puede alcanzarlo (los saltos de nodo son de 6 pasos como máximo, el teclado avanza de uno en uno).
+La etiqueta de un nodo es el mensaje del commit, no un número de versión, una fecha ni un índice; los commits con mensaje idéntico o vacío son indistinguibles en el grafo. Al reabrir un proyecto, la aplicación vuelve a deducir el cursor a partir del documento guardado y del grafo del historial: un estado deshecho pero aún no rehecho antes de cerrar sigue deshecho tras reabrir, y sigue siendo rehacible. Un proyecto nuevo empieza con el historial vacío, y abrir otro proyecto cambia al grafo propio de ese proyecto; no existe ninguna acción de «borrar historial». El «revertir no conectado» del panel no contradice el «haz clic en un nodo para devolver el proyecto a ese estado» del manual: hacer clic en un nodo solo mueve el cursor --- los commits antiguos siguen siendo rehacibles ---, mientras que «revertir» en el panel significa enviar una acción de revertir o de cambio de rama, que no está conectada. Una sola acción de deshacer o rehacer tiene un tope de 10.000 pasos. El parámetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} por MCP vale 1 por defecto, un 0 explícito es ilegal y se rechaza, y el rango efectivo es 1..=10.000 (valores mayores se ejecutan como 10.000). La GUI también puede alcanzar el tope: el teclado avanza de uno en uno y un clic de nodo desde la cabeza de rama deshace como máximo 5 pasos, pero tras un deshacer profundo, pulsar un nodo superior rehace hasta 10.000 pasos de una vez.
 
 Cuando no hay nada que deshacer o rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar.
 
