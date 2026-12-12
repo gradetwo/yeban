@@ -95,7 +95,7 @@ Il y a 26 préréglages de style d'usine compilés dans le programme et listés 
 Lors de la génération d'une nouvelle piste de tambour, Yeban fait ce qui suit :
 
 \begin{enumerate}
-\item Créez une piste nommée «<préset>Trums» à −6 dB, acheminée vers le bus principal. Si le préréglage a un bus à tambour, créez d'abord un bus à tambour \texttt{AuxReturn} avec compression de colle et Soft Clipper; la piste de tambour alimente le bus, et le bus alimente le maître.
+\item Créez une piste nommée «<préset>Drums» à −6 dB, acheminée vers le bus principal. Si le préréglage a un bus à tambour, créez d'abord un bus à tambour \texttt{AuxReturn} avec compression de colle et Soft Clipper; la piste de tambour alimente le bus, et le bus alimente le maître.
 \item Si la piste cible n'a pas encore de source, installez le kit par défaut par famille : acoustique lie la base de Virtuosité SFZ ; électronique insère une batterie de synth. Une source existante est laissée seule; le kit de l'utilisateur gagne.
 \item Ajouter la couche \texttt{fx} du préréglage : la bande de canal et la réverbération sont la base ; certains styles portent également du ruban adhésif, du retard, du façonnage transitoire, du broyage par bits ou du bruit. Ne pas reproduire un effet non détourné existant de la même famille; effets utilisateur gagne.
 \item Écrire le \texttt{lane\_chains} du préréglage; les chaînes de voies utilisateur existantes ne sont pas écrasées.
@@ -133,7 +133,7 @@ effets et un bus.
 Lors de la génération d'une nouvelle piste de batterie, Yeban effectue les opérations suivantes :
 
 \begin{enumerate}
-  \item Crée une piste nommée « <préréglage> Drums » à $-6$ dB, routée vers le bus principal. Si le préréglage possède un bus de batterie, crée d'abord un bus de batterie \texttt{AuxReturn} avec compression glue et Soft Clipper ; la piste de batterie alimente le bus, et le bus alimente le principal.
+  \item Crée une piste nommée « <préréglage> Drums » (rôle main\_a ; les autres rôles de phrase s'appellent « <préréglage> <nom du rôle> Drums ») à $-6$ dB, routée vers le bus principal. Si le préréglage possède un bus de batterie, crée d'abord un bus de batterie \texttt{AuxReturn} avec compression glue et Soft Clipper ; la piste de batterie alimente le bus, et le bus alimente le principal.
   \item Si la piste cible n'a pas encore de source, installe le kit par défaut selon la famille : acoustique lie le SFZ de base Virtuosity ; électronique insère une boîte à rythmes de synthèse. Une source existante est laissée intacte ; le kit de l'utilisateur gagne.
   \item Ajoute la couche \texttt{fx} du préréglage : tranche de canal et réverbération forment la base ; certains styles portent aussi bande, délai, façonnage de transitoires, réduction de bits ou bruit. Ne pas dupliquer un effet existant non contourné de la même famille ; les effets de l'utilisateur gagnent.
   \item Écrit les \texttt{lane\_chains} du préréglage ; les chaînes de voies existantes de l'utilisateur ne sont pas écrasées.
@@ -162,7 +162,7 @@ La génération GUI/TUI crée toujours une nouvelle piste de batterie (BPM du pr
 
 \section{Utiliser l'interface}
 
-L'entrée est "Éditer → Génération de tambours (Trums)...". La colonne de gauche de la boîte de dialogue énumère les 26 styles; la colonne de droite comporte cinq champs de texte, une barre de remplissage de dernière ligne, une ligne de piste cible et un bouton « Générer ».
+L'entrée est "Éditer → Boîte à rythmes (Drums)...". La colonne de gauche de la boîte de dialogue énumère les 26 styles; la colonne de droite comporte cinq champs de texte, une barre de remplissage de dernière ligne, une ligne de piste cible et un bouton « Générer ».
 
 \begin{table}[htbp]
 \centering
@@ -194,7 +194,7 @@ Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la 
 
 \subsection{La grille de pas de la boîte à rythmes (édition d'un motif existant)}
 
-L'entrée est Édition $\to$ Grille de pas (Pattern)... . Elle édite un clip de batterie déjà présent dans le projet ; elle ne génère pas un nouveau clip :
+L'entrée est Édition $\to$ Grille de pas batterie (Pattern)... . Elle édite un clip de batterie déjà présent dans le projet ; elle ne génère pas un nouveau clip :
 
 \begin{itemize}
   \item \textbf{Une ligne = une voie de batterie (une touche GM).} Chaque ligne à gauche de la grille correspond à une voie de la phrase d'usine ; le libellé de la ligne est le nom du timbre de cette touche GM.
@@ -203,6 +203,9 @@ L'entrée est Édition $\to$ Grille de pas (Pattern)... . Elle édite un clip de
 \end{itemize}
 
 « Nombre de mesures (1--16, défaut 4) » dans la boîte de dialogue de génération décide \textbf{de la longueur du clip généré} ; « Longueur du motif (mesures) » ici ne décide que \textbf{de la fenêtre d'édition et de lecture}. Ce sont deux champs différents.
+
+\paragraph{Probabilité de déclenchement, paramètres MCP et subdivision par note}
+Les notes portent une probabilité de déclenchement \texttt{probability} (0--1) : sans valeur (None) elles se déclenchent toujours, 0 jamais, et les valeurs intermédiaires sont décidées par un hachage déterministe de la graine du projet \texttt{project.rng\_seed} et de l'identité de la note, donc chaque lecture/export du même projet donne le même résultat reproductible. L'interface n'a aucun contrôle de probabilité ; elle ne se règle que via MCP lors de l'écriture des notes. La surface de paramètres de MCP \texttt{yeban\_generate\_drum\_pattern} : \texttt{style} est requis (26 identifiants de styles intégrés) ; \texttt{loop} choisit l'un des huit rôles de phrase (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, défaut main\_a) ; \texttt{complexity} 0--100 (défaut 50), \texttt{intensity} 0--100 (défaut 80), \texttt{swingPermille} 500--1000 (défaut : valeur fixe du style), \texttt{bars} 1--16 (défaut 4), \texttt{fill} activé par défaut, \texttt{startTick} défaut 0, \texttt{trackId} crée par défaut une nouvelle piste de batterie et \texttt{autoMerge} ne crée par défaut qu'une proposition. La graine par défaut a deux sources différentes : laissée vide, la boîte de dialogue utilise la graine du projet, tandis qu'un \texttt{seed} MCP omis vaut 0. La grille de pas ne peut qu'activer et désactiver des cellules ; elle ne peut changer ni vélocité, ni ratchet, ni tier. Le \texttt{ratchet} par note va de 1..=16 (sans valeur, équivaut à 1) et n'est pas le même champ que le ratchet de préréglage des cellules, plafonné à 8 ; \texttt{microTimingTicks} va de $\pm$240 ticks (sans valeur, équivaut à 0).
 
 \section{Ce que Yeban n'a pas}
 

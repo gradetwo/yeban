@@ -185,7 +185,7 @@ O snap de escala só existe pela correção de altura (OTCP): um diálogo GUI ma
 
 «Editar $\to$ Caixa de ritmos (Drums)...» abre a caixa de diálogo. A linha de faixa destino no painel indica onde o resultado cai: a interface e o TUI sempre criam uma nova faixa de bateria e nela instalam o kit padrão (BPM do projeto preservado); nunca reaproveitam a faixa MIDI ou melódica atual. Somente MCP com um \texttt{trackId} explícito cai numa faixa existente, de modo que um clip de bateria nunca é forçado numa faixa de áudio nem no bus mestre.
 
-Cinco entradas e uma chave: estilo (um), complexidade (0--100), intensidade (0--100), swing (500--700‰), compassos (1--16), semente base (por padrão a do projeto) e preenchimento do último compasso. Escolher um estilo coloca o valor de swing fixo daquele estilo no campo de swing. A mesma semente e os mesmos parâmetros produzem na segunda execução um clip idêntico byte a byte.
+Cinco entradas numéricas, uma seleção de estilo e uma chave: estilo (um), complexidade (0--100), intensidade (0--100), swing (interface 500--700‰, núcleo/MCP 500--1000‰), compassos (1--16), semente base (por padrão a do projeto) e preenchimento do último compasso. Escolher um estilo coloca o valor de swing fixo daquele estilo no campo de swing. A mesma semente e os mesmos parâmetros produzem na segunda execução um clip idêntico byte a byte.
 
 A geração é enviada como uma edição desfazível. Se a faixa destino já tem uma fonte sonora (amostrador ou cadeia de dispositivos), seu kit não é substituído; efeitos da mesma família ou faixas de automação existentes também não são sobrescritos — as configurações do usuário têm prioridade.
 

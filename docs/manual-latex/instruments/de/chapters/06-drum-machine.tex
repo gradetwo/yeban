@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Übersetzung: Die Trommel hat keinen Platz unter den fünf Tönen, doch ohne sie können die fünf Töne nicht zusammenklingen. Anmerkung: Eine Drum Machine trägt keine Melodie, aber sie entscheidet, ob der Groove steht.}
 
-Yebans „Drum Machine“\index{Drum-Machine} ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor\index{Step-Sequencer} für das generierte Pattern (\texttt{Datei $\to$ Drum-Step-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
+Yebans „Drum Machine“\index{Drum-Machine} ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor\index{Step-Sequencer} für das generierte Pattern (\texttt{Bearbeiten $\to$ Drum-Schritt-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
 
 \begin{itemize}
   \item \textbf{Factory-Stile}: Yeban wird mit \textbf{26} Factory-Stilen ausgeliefert (7 akustisch + 19 elektronisch), vollständig aufgeführt in Tabelle~\ref{tab:drum-families}.
@@ -88,7 +88,7 @@ Fill wirkt nur, wenn „Fill angefordert, Preset hat Fill und Gesamttakte $\geq$
 
 Determinismus ist ein harter Vertrag: gleicher Stil, gleiche Parameter, gleicher Seed $\Rightarrow$ byte-identischer Clip. Einzige Zufallsquelle ist die Ghost-Note-Entscheidung, ein reiner Hash aus Seed, GM-Taste und globalem Schritt; sie liest keine Uhr und keinen globalen Zustand.
 
-\paragraph{Bearbeitung im Step-Raster.} \texttt{Datei $\to$ Drum-Step-Raster (Pattern)...} öffnet das Raster des generierten Patterns. Eine Zeile entspricht einer Drum-Spur (oder GM-Taste), eine Seite einem Takt $\times$ 16 Sechzehntel-Schritten (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). Die Pattern-Länge (1..=16 Takte) ist die Platzierungslänge: sie ändert nur das Wiedergabefenster und \textbf{löscht keine} Noten im Clip-Pool; nach Verkürzen und erneutem Verlängern sind die Noten wieder da. Diese Länge ist von der Anzahl neu generierter Takte zu unterscheiden.
+\paragraph{Bearbeitung im Step-Raster.} \texttt{Bearbeiten $\to$ Drum-Schritt-Raster (Pattern)...} öffnet das Raster des generierten Patterns. Eine Zeile entspricht einer Drum-Spur (oder GM-Taste), eine Seite einem Takt $\times$ 16 Sechzehntel-Schritten (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). Die Pattern-Länge (1..=16 Takte) ist die Platzierungslänge: sie ändert nur das Wiedergabefenster und \textbf{löscht keine} Noten im Clip-Pool; nach Verkürzen und erneutem Verlängern sind die Noten wieder da. Diese Länge ist von der Anzahl neu generierter Takte zu unterscheiden.
 
 \section{Drum-Presets und was die Generierung erzeugt}
 
@@ -97,7 +97,7 @@ Es gibt 26 in das Programm kompilierte Factory-Stil-Presets, die die UI in feste
 Beim Generieren einer neuen Drum-Spur macht Yeban Folgendes:
 
 \begin{enumerate}
-  \item Eine Spur namens „<Preset> Drums“ mit −6 dB anlegen, geroutet zum Master-Bus. Hat das Preset einen Drum-Bus, zuerst einen \texttt{AuxReturn}-Drum-Bus mit Glue-Kompression und Soft Clipper anlegen; die Drum-Spur speist den Bus, der Bus speist den Master.
+  \item Eine Spur namens „<Preset> Drums“ (Rolle main\_a; andere Phrasenrollen heißen „<Preset> <Rollenname> Drums“) mit −6 dB anlegen, geroutet zum Master-Bus. Hat das Preset einen Drum-Bus, zuerst einen \texttt{AuxReturn}-Drum-Bus mit Glue-Kompression und Soft Clipper anlegen; die Drum-Spur speist den Bus, der Bus speist den Master.
   \item Hat die Zielspur noch keine Quelle, das Standard-Kit nach Familie installieren: akustisch bindet das Virtuosity-Basic-SFZ; elektronisch fügt eine Synth-Drum-Machine ein. Eine vorhandene Quelle bleibt unangetastet; das Kit des Nutzers gewinnt.
   \item Den \texttt{fx}-Layer des Presets anhängen: Channel Strip und Reverb sind die Basis; manche Stile tragen zusätzlich Tape, Delay, Transient Shaping, Bit Crushing oder Noise. Einen vorhandenen, nicht gebypassten Effekt derselben Familie nicht duplizieren; Nutzereffekte gewinnen.
   \item Die \texttt{lane\_chains} des Presets schreiben; vorhandene Nutzer-Lane-Ketten werden nicht überschrieben.
@@ -125,7 +125,7 @@ Die GUI/TUI-Drumgenerierung erzeugt immer eine neue Drum-Spur (Projekt-BPM bleib
 
 \section{Verwendung des Dialogs}
 
-Der Einstieg ist „Bearbeiten → Drum-Generierung (Drums) …“. Die linke Spalte des Dialogs listet die 26 Stile; die rechte Spalte hat fünf Textfelder, einen Schalter für den Fill im letzten Takt, eine Zeile für die Zielspur und eine Schaltfläche „Generieren“.
+Der Einstieg ist „Bearbeiten → Drum Machine (Drums)...“. Die linke Spalte des Dialogs listet die 26 Stile; die rechte Spalte hat fünf Textfelder, einen Schalter für den Fill im letzten Takt, eine Zeile für die Zielspur und eine Schaltfläche „Generieren“.
 
 \begin{table}[htbp]
 \centering
@@ -154,6 +154,9 @@ Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor;
 \screenshot{drum-track-device-rack}{Die generierte elektronische Drum-Spur zeigt im Geräterack die Synth-Drum-Machine, Channel Strip, Reverb und optional Delay; die Parameter sind schreibgeschützt.}
 
 \screenshot{drum-clip-piano-roll}{Der generierte Drum-Clip erscheint in der Piano-Rolle als Spalte aus MIDI-Noten, editierbar nach Taste und Anschlagstärke.}
+
+\paragraph{Wahrscheinlichkeit, MCP-Parameter und Noten-Unterteilung}
+Noten tragen eine Auslösewahrscheinlichkeit \texttt{probability} (0--1): ohne Angabe (None) lösen sie immer aus, 0 nie; Zwischenwerte entscheidet ein deterministischer Hash aus dem Projekt-Seed \texttt{project.rng\_seed} und der Notenidentität, also bei jedem Abspielen/Export desselben Projekts gleich und reproduzierbar. Die Oberfläche hat kein Wahrscheinlichkeits-Steuerelement; setzen lässt sie sich nur über MCP beim Schreiben von Noten. Die Parameter von MCP \texttt{yeban\_generate\_drum\_pattern}: \texttt{style} ist Pflicht (26 eingebaute Stil-IDs); \texttt{loop} wählt eine von acht Phrasenrollen (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, Standard main\_a); \texttt{complexity} 0--100 (Standard 50), \texttt{intensity} 0--100 (Standard 80), \texttt{swingPermille} 500--1000 (Standard: fester Stilwert), \texttt{bars} 1--16 (Standard 4), \texttt{fill} standardmäßig an, \texttt{startTick} Standard 0, \texttt{trackId} ohne Angabe neue Drum-Spur, \texttt{autoMerge} erzeugt standardmäßig nur einen Vorschlag. Der Seed-Standard kommt aus zwei Quellen: leer gelassen nimmt die Oberfläche den Projekt-Seed, bei MCP ist ein weggelassenes \texttt{seed} gleich 0. Das Step-Raster kann Zellen nur ein- und ausschalten; Anschlagstärke, Ratchet und Tier lassen sich dort nicht ändern. Das notenbezogene \texttt{ratchet} reicht von 1..=16 (ohne Angabe wie 1) und ist nicht dasselbe Feld wie das Preset-Ratchet der Step-Zellen mit Obergrenze 8; \texttt{microTimingTicks} reicht $\pm$240 Ticks (ohne Angabe wie 0).
 
 \section{Was Yeban nicht hat}
 

@@ -188,14 +188,14 @@ Scale snapping exists only through pitch correction (OTCP): a GUI dialog plus th
 
 \subsection{Drum generation: quick start and troubleshooting}
 
-Edit $\to$ Drum Generation (Drums)... opens the drum dialog. The target-track line
+Edit $\to$ Drum Machine (Drums)... opens the drum dialog. The target-track line
 names the destination: GUI and TUI always create a new drum track and install the
 default drum kit on it (project BPM preserved); they never reuse the current MIDI or
 melodic track. Only MCP with an explicit \texttt{trackId} lands on an existing track,
 so a drum clip is never forced onto an audio track or the master bus.
 
 There are five numeric inputs, one style selector and one switch: style (choose one), complexity (0--100),
-intensity (0--100), swing (500--700‰), bars (1--16), base seed (defaults to the
+intensity (0--100), swing (dialog 500--700‰, core/MCP 500--1000‰), bars (1--16), base seed (defaults to the
 project seed), and last-bar fill. Choosing a style seeds its fixed swing value into
 the swing field. The same seed and the same parameters produce a byte-identical
 clip on a second run.
@@ -214,7 +214,7 @@ is pulled down. To try another feel, change the seed or parameters and generate
 again; you do not need to delete the clip by hand.
 
 
-\paragraph{Drum step grid} An existing drum clip can also be edited directly with Edit $\to$ Drum Step Grid (Pattern)... : one row is one drum lane (one GM key), one page is one bar $\times$ 16 sixteenth steps, and "Pattern length (bars, 1--16)" only changes the placement/playback window. It does not delete notes from the clip pool, and shortening then lengthening the window restores them. This is not the same field as "Bars" in the Drum Generation dialog, which decides how long the generated clip is. See the drum chapter of the instruments volume.
+\paragraph{Drum step grid} An existing drum clip can also be edited directly with Edit $\to$ Drum step grid (Pattern)... : one row is one drum lane (one GM key), one page is one bar $\times$ 16 sixteenth steps, and "Pattern length (bars, 1--16)" only changes the placement/playback window. It does not delete notes from the clip pool, and shortening then lengthening the window restores them. This is not the same field as "Bars" in the Drum Generation dialog, which decides how long the generated clip is. See the drum chapter of the instruments volume.
 
 \section{Common Operations}
 
@@ -239,7 +239,7 @@ chapter's scope and is not described as available.
 
 \section{Drum Machine Quick Start}
 
-Edit $\to$ Drum Generation (Drums)... opens the drum dialog: pick a style, set complexity/intensity/swing/bars/seed and generate an editable MIDI drum pattern. GUI and TUI always create a new drum track (project BPM preserved); they do not land on the current MIDI track — only MCP with an explicit \texttt{trackId} uses an existing track. The dialog lists 26 factory styles on the left, with a row of loop-role buttons below them deciding which phrase is generated. Generation is one undoable edit and does not overwrite existing instruments or effects. See the instruments book, chapter 6, for full details.
+Edit $\to$ Drum Machine (Drums)... opens the drum dialog: pick a style, set complexity/intensity/swing/bars/seed and generate an editable MIDI drum pattern. GUI and TUI always create a new drum track (project BPM preserved); they do not land on the current MIDI track — only MCP with an explicit \texttt{trackId} uses an existing track. The dialog lists 26 factory styles on the left, with a row of loop-role buttons below them deciding which phrase is generated. Generation is one undoable edit and does not overwrite existing instruments or effects. See the instruments book, chapter 6, for full details.
 
 \section{Help Topic Mapping}
 

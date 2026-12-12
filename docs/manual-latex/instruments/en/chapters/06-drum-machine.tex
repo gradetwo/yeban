@@ -95,7 +95,7 @@ There are 26 factory style presets compiled into the program and listed by the U
 When generating a new drum track, Yeban does the following:
 
 \begin{enumerate}
-  \item Create a track named "<preset> Drums" at −6 dB, routed to the master bus. If the preset has a drum bus, first create an \texttt{AuxReturn} drum bus with glue compression and Soft Clipper; the drum track feeds the bus, and the bus feeds the master.
+  \item Create a track named "<preset> Drums" (the main\_a role; other phrase roles are named "<preset> <role name> Drums") at −6 dB, routed to the master bus. If the preset has a drum bus, first create an \texttt{AuxReturn} drum bus with glue compression and Soft Clipper; the drum track feeds the bus, and the bus feeds the master.
   \item If the target track has no source yet, install the default kit by family: acoustic binds the Virtuosity basic SFZ; electronic inserts a synth drum machine. An existing source is left alone; the user's kit wins.
   \item Append the preset's \texttt{fx} layer: channel strip and reverb are the base; some styles also carry tape, delay, transient shaping, bit crushing, or noise. Do not duplicate an existing non-bypassed effect of the same family; user effects win.
   \item Write the preset's \texttt{lane\_chains}; existing user lane chains are not overwritten.
@@ -123,7 +123,7 @@ GUI and TUI drum generation always creates a new drum track (project BPM preserv
 
 \section{Using the dialog}
 
-The entry is "Edit → Drum Generation (Drums)...". The dialog's left column lists the 26 styles; the right column has five text fields, a last-bar fill toggle, a target-track line, and a "Generate" button.
+The entry is "Edit → Drum Machine (Drums)...". The dialog's left column lists the 26 styles; the right column has five text fields, a last-bar fill toggle, a target-track line, and a "Generate" button.
 
 \begin{table}[htbp]
 \centering
@@ -157,7 +157,7 @@ Picking a style seeds the swing field with that style's fixed value; blank compl
 
 \subsection{The drum step grid (editing an existing pattern)}
 
-The entry is Edit $\to$ Drum Step Grid (Pattern)... . It edits a drum clip that already exists in the project; it does not generate a new one:
+The entry is Edit $\to$ Drum step grid (Pattern)... . It edits a drum clip that already exists in the project; it does not generate a new one:
 
 \begin{itemize}
   \item \textbf{One row = one drum lane (one GM key).} Each row on the left of the grid is one lane of the preset phrase; the row label is the voice name of that GM key.
@@ -166,6 +166,9 @@ The entry is Edit $\to$ Drum Step Grid (Pattern)... . It edits a drum clip that 
 \end{itemize}
 
 "Bars (1--16, default 4)" in the Drum Generation dialog decides \textbf{how long the generated clip is}; "Pattern length (bars)" here only decides \textbf{how long the editing and playback window is}. They are different fields.
+
+\paragraph{Trigger probability, MCP parameters, and note-level subdivision}
+Notes carry a trigger \texttt{probability} (0--1): unset (None) always triggers, 0 never triggers, and in-between values are decided by a deterministic hash of the project seed \texttt{project.rng\_seed} and the note identity, so every playback/export of the same project gives the same, reproducible result. There is no probability control in the interface; it can only be set via MCP when writing notes. The MCP \texttt{yeban\_generate\_drum\_pattern} parameter surface: \texttt{style} is required (26 built-in style ids); \texttt{loop} picks one of eight phrase roles (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, default main\_a); \texttt{complexity} 0--100 (default 50), \texttt{intensity} 0--100 (default 80), \texttt{swingPermille} 500--1000 (default: the style's fixed value), \texttt{bars} 1--16 (default 4), \texttt{fill} on by default, \texttt{startTick} default 0, \texttt{trackId} defaults to a new drum track, and \texttt{autoMerge} by default only creates a proposal. The seed default has two different sources: left blank, the dialog uses the project seed, while an omitted MCP \texttt{seed} is 0. The step grid can only toggle cells; it cannot change velocity, ratchet, or tier. Note-level \texttt{ratchet} runs 1..=16 (unset equals 1) and is not the same field as the preset step-cell ratchet capped at 8; \texttt{microTimingTicks} runs $\pm$240 ticks (unset equals 0).
 
 \section{What Yeban does not have}
 

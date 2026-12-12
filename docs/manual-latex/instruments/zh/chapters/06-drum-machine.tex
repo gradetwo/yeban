@@ -95,7 +95,7 @@ fill 只在“请求了 fill、预置带 fill、总小节数 $\geq$ 2”时生�
 生成一条新鼓轨时，夜半会做这些事：
 
 \begin{enumerate}
-  \item 建轨，轨名是“<预置名> Drums”，轨电平 −6 dB，路由到主总线；如果预置带鼓总线，先建一条 \texttt{AuxReturn} 鼓总线，装胶水压缩与 Soft Clipper，鼓轨先进总线，总线再进主总线。
+  \item 建轨，轨名是“<预置名> Drums”（main\_a 角色；其它乐句角色为“<预置名> <角色名> Drums”），轨电平 −6 dB，路由到主总线；如果预置带鼓总线，先建一条 \texttt{AuxReturn} 鼓总线，装胶水压缩与 Soft Clipper，鼓轨先进总线，总线再进主总线。
   \item 目标轨还没有音源时，按族装默认鼓组：原声族绑 Virtuosity 基础组 SFZ，电子族插一台合成鼓机。已有音源就不动，用户鼓组优先。
   \item 按预置的 \texttt{fx} 段追加效果层：通道条与混响是基础，部分风格还带磁带、延迟、瞬态塑形、比特碾碎或噪声。已有同族非旁通效果时不重复叠加，用户效果优先。
   \item 按预置的 \texttt{lane\_chains} 段写逐件链；已有用户逐件链时不覆盖。
@@ -164,6 +164,9 @@ GUI 与 TUI 的鼓机生成一律新建一条鼓轨（保留工程 BPM，生成�
 \end{itemize}
 
 “鼓机生成”对话框里的“小节数（1--16，缺省 4）”决定\textbf{生成多长}；这里的“Pattern 长度（小节）”只决定\textbf{编辑与播放窗口多长}，两者不是同一个字段。
+
+\paragraph{概率触发、MCP 参数与音符级细分}
+音符带 \texttt{probability} 触发概率（0--1）：缺省（None）恒触发，0 永不触发，中间值由工程种子 \texttt{project.rng\_seed} 与音符身份做确定性哈希判定，同工程每次播放/导出结果一致、可复现。界面没有概率控件，只能经 MCP 写音符时设置。MCP \texttt{yeban\_generate\_drum\_pattern} 的参数面：\texttt{style} 必填（26 个出厂风格 id）；\texttt{loop} 乐句角色八选一（intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase，缺省 main\_a）；\texttt{complexity} 0--100（缺省 50）、\texttt{intensity} 0--100（缺省 80）、\texttt{swingPermille} 500--1000（缺省取风格定值）、\texttt{bars} 1--16（缺省 4）、\texttt{fill} 缺省开、\texttt{startTick} 缺省 0、\texttt{trackId} 缺省新建鼓轨、\texttt{autoMerge} 缺省只建提案。种子缺省两面不同源：界面留空取工程种子，MCP 省略 \texttt{seed} 为 0。步进网格只能开关格，不能改力度、ratchet 或 tier。音符级 \texttt{ratchet} 为 1..=16（缺省等价 1），与预置步进格 ratchet 上限 8 不是同一字段；\texttt{microTimingTicks} 为 $\pm$240 tick（缺省等价 0）。
 
 \section{夜半没有的东西}
 

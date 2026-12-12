@@ -192,7 +192,7 @@ El ajuste a la escala solo existe mediante la corrección de tono (OTCP): un di�
 
 «Editar $\to$ Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
 
-Cinco entradas y un interruptor: estilo (uno), complejidad (0--100), intensidad (0--100), swing (500--700‰), compases (1--16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.
+Cinco entradas numéricas, una selección de estilo y un interruptor: estilo (uno), complejidad (0--100), intensidad (0--100), swing (interfaz 500--700‰, núcleo/MCP 500--1000‰), compases (1--16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.
 
 La generación se envía como una edición deshacible. Si la pista destino ya tiene una fuente sonora (muestreador o cadena de dispositivos), su kit no se sustituye; tampoco se sobrescriben los efectos de la misma familia ni las pistas de automatización existentes: los ajustes del usuario tienen prioridad.
 

@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Tradução: O tambor não tem lugar entre os cinco tons, mas sem ele os cinco tons não podem estar em harmonia. Nota: uma drum machine não carrega melodia, mas decide se o groove se sustenta.}
 
-A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing\index{swing na bateria}/compassos/semente, e ela gera um padrão\index{padrão de bateria} de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
+A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing\index{swing na bateria}/compassos/semente, e ela gera um padrão\index{padrão de bateria} de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
 
 \begin{itemize}
   \item \textbf{Estilos de fábrica}: o Yeban inclui \textbf{26} estilos de fábrica (7 acústicos + 19 eletrônicos), listados na íntegra na Tabela~\ref{tab:drum-families}.
@@ -88,7 +88,7 @@ O fill só tem efeito quando "fill solicitado, preset tem fill e total de compas
 
 O determinismo é um contrato rígido: mesmo estilo, mesmos parâmetros, mesma semente $\Rightarrow$ clip idêntico byte a byte. A única fonte aleatória é a decisão de ghost note, um hash puro de semente, tecla GM e passo global; ela não lê relógio nem estado global.
 
-\paragraph{Edição na grade de passos.} \texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...} abre a grade do pattern gerado. Cada linha é uma faixa de bateria (ou tecla GM), e cada página é um compasso $\times$ 16 passos de semicolcheia (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). O comprimento do pattern (1..=16 compassos) é o comprimento da colocação — altera apenas a janela de reprodução e \textbf{não apaga} as notas do pool de clipes; encurtar e depois estender restaura as notas. Esse comprimento é distinto do número de compassos gerados ao criar um clipe novo.
+\paragraph{Edição na grade de passos.} \texttt{Editar $\to$ Grade de bateria (Pattern)...} abre a grade do pattern gerado. Cada linha é uma faixa de bateria (ou tecla GM), e cada página é um compasso $\times$ 16 passos de semicolcheia (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). O comprimento do pattern (1..=16 compassos) é o comprimento da colocação — altera apenas a janela de reprodução e \textbf{não apaga} as notas do pool de clipes; encurtar e depois estender restaura as notas. Esse comprimento é distinto do número de compassos gerados ao criar um clipe novo.
 
 \section{Presets de bateria e o que a geração produz}
 
@@ -97,7 +97,7 @@ Há 26 presets de estilo de fábrica compilados no programa e listados pela inte
 Ao gerar uma nova faixa de bateria, o Yeban faz o seguinte:
 
 \begin{enumerate}
-  \item Crie uma faixa chamada "<preset> Drums" a −6 dB, roteada para o master bus. Se o preset tiver um bus de bateria, primeiro crie um bus de bateria \texttt{AuxReturn} com compressão glue e Soft Clipper; a faixa de bateria alimenta o bus, e o bus alimenta o master.
+  \item Crie uma faixa chamada "<preset> Drums" (papel main\_a; os demais papéis de frase chamam-se "<preset> <nome do papel> Drums") a −6 dB, roteada para o master bus. Se o preset tiver um bus de bateria, primeiro crie um bus de bateria \texttt{AuxReturn} com compressão glue e Soft Clipper; a faixa de bateria alimenta o bus, e o bus alimenta o master.
   \item Se a faixa de destino ainda não tiver fonte, instale o kit padrão por família: a acústica vincula o SFZ básico Virtuosity; a eletrônica insere uma drum machine de sintetizador. Uma fonte existente é deixada como está; o kit do usuário vence.
   \item Anexe a camada \texttt{fx} do preset: channel strip e reverb são a base; alguns estilos também carregam tape, delay, modelagem de transientes, bit crushing ou ruído. Não duplique um efeito existente não bypassado da mesma família; os efeitos do usuário vencem.
   \item Escreva as \texttt{lane\_chains} do preset; as cadeias de pistas existentes do usuário não são sobrescritas.
@@ -125,7 +125,7 @@ A geração GUI/TUI sempre cria uma nova faixa de bateria (BPM do projeto preser
 
 \section{Uso da caixa de diálogo}
 
-A entrada é "Editar $\to$ Geração de bateria (Bateria)...". A coluna esquerda da caixa de diálogo lista os 26 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão "Gerar".
+A entrada é "Editar $\to$ Caixa de ritmos (Drums)...". A coluna esquerda da caixa de diálogo lista os 26 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão "Gerar".
 
 \begin{table}[htbp]
 \centering
@@ -154,6 +154,9 @@ Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; co
 \screenshot{drum-track-device-rack}{A faixa de bateria eletrônica gerada no rack de dispositivos mostra a drum machine de sintetizador, o channel strip, o reverb e o delay opcional; os parâmetros são somente leitura.}
 
 \screenshot{drum-clip-piano-roll}{O clip de bateria gerado aparece como uma coluna de notas MIDI no piano roll, editável por tecla e velocidade.}
+
+\paragraph{Probabilidade de disparo, parâmetros MCP e subdivisão por nota}
+As notas carregam uma probabilidade de disparo \texttt{probability} (0--1): sem valor (None) sempre disparam, 0 nunca dispara e os valores intermediários são decididos por um hash determinístico da semente do projeto \texttt{project.rng\_seed} e da identidade da nota, de modo que cada reprodução/exportação do mesmo projeto dá o mesmo resultado reproduzível. A interface não tem controle de probabilidade; ela só pode ser definida via MCP ao escrever notas. A superfície de parâmetros do MCP \texttt{yeban\_generate\_drum\_pattern}: \texttt{style} é obrigatório (26 ids de estilos integrados); \texttt{loop} escolhe um de oito papéis de frase (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, padrão main\_a); \texttt{complexity} 0--100 (padrão 50), \texttt{intensity} 0--100 (padrão 80), \texttt{swingPermille} 500--1000 (padrão: valor fixo do estilo), \texttt{bars} 1--16 (padrão 4), \texttt{fill} ligado por padrão, \texttt{startTick} padrão 0, \texttt{trackId} por padrão cria uma nova faixa de bateria e \texttt{autoMerge} por padrão só cria uma proposta. A semente padrão tem duas fontes diferentes: em branco, a caixa de diálogo usa a semente do projeto, enquanto um \texttt{seed} MCP omitido vale 0. A grade de passos só pode ligar e desligar células; não pode mudar velocidade, ratchet ou tier. O \texttt{ratchet} por nota vai de 1..=16 (sem valor equivale a 1) e não é o mesmo campo que o ratchet de preset das células, com teto 8; \texttt{microTimingTicks} vai de $\pm$240 ticks (sem valor equivale a 0).
 
 \section{O que o Yeban não tem}
 
