@@ -191,6 +191,8 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 
 监听总线另有 MON A / MON B 两路：MON A 是近场全频立体声，MON B 是单声道下混参考（下混公式 $m=(L+R)/2$ 见第一章），切到 MON B 只改监听。MON A 的 trim/mute 状态仍生效：trim 缩放两声道、mute 写零，只有增益为 $1$ 且未静音时才逐位不动；界面未暴露这两个控件，属状态面。另有两处缺席须明示：轨道层只有单 \texttt{pan}，没有 dual-pan/balance 双声相模式（SFZ 立体声 \texttt{pan} 的平衡语义不等于轨道双声相）；导出固定立体声，没有单声道下混导出选项，\texttt{MONO} 与 MON B 都只是监听检查，不会把导出变成单声道。总线级在 \texttt{DIM}/\texttt{MONO}/\texttt{SIDE} 之前施加：先按所选总线处理（MON A 原样、MON B 折叠为 $(L+R)/2$），再过三个开关；因此 MON B 与 \texttt{SIDE} 同开时先折叠成单声道再取差分，结果是静音，不是差信号。每路总线各有自己的增益 trim 与静音，界面均无入口。\texttt{DIM}/\texttt{MONO}/\texttt{SIDE} 与总线选择都不进 \texttt{settings.json}，重启后回到全关与总线 A。
 
+另两项边界须明示。其一，\texttt{DIM}/\texttt{MONO}/\texttt{SIDE} 与 MON A/B 总线选择都不持久化：它们只是本次会话的监听状态，不随工程保存、也不写入应用设置（设置里只存控制室的显隐与宽度）；重启应用后回到三开关全关、选中 MON A。同一会话内引擎重载或换设备时会沿用当前状态，不会中途清零。其二，MON A 与 MON B 各自的增益 trim 与静音同样没有界面控件：引擎里只有校准口（\texttt{set\_monitor\_bus\_gain}/\texttt{set\_monitor\_bus\_mute}），界面、MCP 与 CLI 都没有入口，缺省两路都是增益 $1$、未静音；因此当前版本无法在界面上把 A/B 两路校准到等响，也无法单独静音某一路监听，trim/mute 的值同样不持久化。
+
 \screenshot{control-room-mono-side}{F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。}
 
 \begin{table}[htbp]
