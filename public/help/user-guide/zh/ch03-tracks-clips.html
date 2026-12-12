@@ -146,6 +146,8 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 <p>这组参数只作用于音频片段：选中 MIDI 片段时整张卡不出现；绕过界面直接设置会被拒绝，提示说明弹性参数只作用于音频片段（当前是 MIDI），不会静默忽略。</p>
 <p>拉伸与音高是两个独立字段（<code>stretch_ratio</code>、<code>pitch_shift_cents</code>），不是从速度图推导出来的：改工程速度或加场景速度覆盖只改时间轴换算与播放速度，不会自动拉伸音频片段；要让音频变慢或变快，得在这里或用 CLI 的 <code>--slice-transform stretch:</code> 显式给比值。拉伸只改播放时长与淡入淡出长度，音频本体不动。</p>
 <p>走带循环的开关在此汇总一处：它由两个界面标志共同决定，<code>cycle-enabled</code> 与 <code>is-looping</code> 同时为真时循环计划才生效，任一为假都不回卷。走带栏循环按钮（C）与「按选区设循环」会把两者一起翻转或置位，所以日常操作只看到一个开关；编曲区的循环色带只看 <code>is-looping</code> 是否显示。区间读数显示的是原始 tick，格式为 <code>start - end</code>（例如 <code>0 - 7680</code>），不是小节.拍；需要换算时按 960 tick 一拍自行除算。</p>
+<h3>音频片段变调</h3>
+<p>音频片段带一个变调字段 <code>pitch_shift_cents</code>：单位音分（100 音分等于 1 半音），默认 0，正值升高、负值降低，与弹性拉伸比相互独立。选中音频片段后，检查器片段卡上有变调步进器，读数形如 <code>+0</code> 音分；每步 10 音分，范围 <span class="math-inline">-1200</span> 到 <span class="math-inline">+1200</span> 音分（上下一个八度）。MIDI 片段没有这个参数，片段卡上不出现该入口。</p>
 <h2>片段静音</h2>
 <p>片段静音只作用于<strong>单个片段</strong>，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。</p>
 <ul><li>选中片段后按 <code>Cmd/Ctrl+M</code> 切换静音。</li><li>静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 <code>Muted</code>，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs）；撤销后标签随之消失。</li><li>片段静音是工程字段（<code>ClipPlacement::muted</code>），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。</li></ul>

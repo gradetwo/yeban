@@ -94,7 +94,9 @@ Los clips se pueden arrastrar, redimensionar por los bordes, copiar (Cmd/Ctrl+C 
 Cmd/Ctrl+V), cortar (Cmd/Ctrl+X) y eliminar. Arriba están la regla de compases y los
 marcadores de sección; debajo puedes expandir el carril de acordes (actualmente una tira de demostración fija de cinco acordes que no sigue en vivo la armonía del proyecto) y los carriles de
 automatización. Con Vista <span class="math-inline">→</span> Mostrar / ocultar la pista de acordes se activa o desactiva el carril de acordes, y con el botón Expandir acordes / Contraer acordes se expande o se contrae; el carril contiene una tira de demostración fija de cinco acordes (Cm9, AbMaj7, Fm11, G7#9, Cm11), no acordes del proyecto: haz clic en un bloque de demostración para escucharlo. Pulsa Tab para abrir la matriz de lanzamiento de clips (vista de
-Al hacer clic en una ficha de acorde se escucha, en la primera pista del proyecto que tenga una fuente de sonido.
+Al hacer clic en una ficha de acorde se escucha, en la primera pista del proyecto que tenga una fuente de sonido.</p>
+<p>marcadores de sección; debajo puedes expandir el carril de acordes (actualmente una tira de demostración fija de cinco acordes que no sigue en vivo la armonía del proyecto; haz clic en cualquiera de los cinco acordes para escucharlo) y los carriles de
+automatización. Pulsa Tab para abrir la matriz de lanzamiento de clips (vista de
 sesión) y disparar clips desde su cuadrícula.</p>
 <p>Las secciones solo se pueden crear, renombrar y eliminar mediante propuestas MCP (yeban_propose_section / yeban_edit_notes); la interfaz no tiene entrada directa y solo puede combinar una propuesta desde el cajón de propuestas. Hacer clic en una tarjeta de sección salta al inicio de esa sección; use la regla de compases (haga clic o arrastre), que se ajusta a los límites de compás. La opción Ir al inicio del bucle del menú Transport lleva el cursor al inicio del rango de bucle.
 Los marcadores de reproducción y las secciones son dos cosas distintas: un marcador de reproducción es un punto localizador a nivel de proyecto (nombre opcional, sin campo de color ni de tipo, se guarda con el proyecto), mientras que una sección es una tarjeta de forma con extensión. Desde la barra de transporte (o el menú desbordado si es estrecha) puedes añadir un marcador (en el cabezal, nombre por defecto <code>Marker N</code>, donde N es el número actual de marcadores más uno, sin garantía de unicidad), saltar al marcador anterior/siguiente (estrictamente antes/después del cabezal; un marcador justo bajo el cabezal lo saltan ambos), abrir la lista de marcadores y hacer clic para saltar, renombrar (el marcador exactamente en el cabezal, si no el más cercano anterior; los nombres vacíos o sin cambio no se confirman) y eliminar (solo el marcador en el tick exacto del cabezal, si no un aviso claro); añadir/renombrar/eliminar se pueden deshacer. Los marcadores de reproducción no tienen atajo por defecto ni superficie MCP: solo interfaz. No hay un tipo localizador/cue independiente; la localización son los marcadores de reproducción, las tarjetas de sección y la regla de compases.</p>
@@ -122,7 +124,8 @@ de la cabecera.</p>
 maximiza/restaura la consola. A la derecha puedes abrir la
 sala de control (F4), que muestra la monitorización maestra y las lecturas de
 sonoridad. La barra de estado inferior muestra información de selección,
-la celda de acordes (actualmente muestra (none): el reconocimiento de acordes es una carencia registrada, no una lectura en vivo), sugerencias de atajos y la configuración de audio
+la celda de acordes (actualmente muestra (none): el reconocimiento de acordes es una carencia registrada, no una lectura en vivo), sugerencias de atajos y la configuración de audio</p>
+<p>la celda de acordes (sin lectura por ahora: muestra (none)), sugerencias de atajos y la configuración de audio
 del proyecto (frecuencia de muestreo / profundidad de bits) — lo que pide el proyecto,
 no lo que negoció el dispositivo; el nombre real del dispositivo y el resultado negociado
 están en Ajustes, página Audio; debajo está el panel de resumen de la canción. Al pasar el cursor sobre un
