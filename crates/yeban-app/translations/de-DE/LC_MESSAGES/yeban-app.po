@@ -4881,3 +4881,266 @@ msgstr "Sample-Ordner existiert nicht: {}"
 
 msgid "音分"
 msgstr "Cent"
+
+# --- T-FIX-2016503: devices_transport.rs toast paths (ruling 3577 F-2) ---
+
+msgid "[设备] 已装 {} 到{}"
+msgstr "[Gerät] {} auf {} installiert"
+
+msgid "当前轨"
+msgstr "aktuelle Spur"
+
+msgid "主总线"
+msgstr "Master-Bus"
+
+msgid "已新建轨道：{}（Ctrl+Z 撤销，Del 删除当前轨）"
+msgstr "Spur erstellt: {} (Ctrl+Z zum Rückgängigmachen, Del zum Löschen der aktuellen Spur)"
+
+msgid "已新建轨道（Ctrl+Z 撤销，Del 删除当前轨）"
+msgstr "Spur erstellt (Ctrl+Z zum Rückgängigmachen, Del zum Löschen der aktuellen Spur)"
+
+msgid "已删除轨道「{}」（Ctrl+Z 可撤销）"
+msgstr "Spur „{}“ gelöscht (Ctrl+Z zum Rückgängigmachen)"
+
+msgid "输入监听已开启：武装一条音频轨后即可听到输入（监听中）"
+msgstr "Eingangsmonitoring ein: Einen Audiotrack scharfschalten, um den Eingang zu hören (Monitoring läuft)"
+
+msgid "输入监听已关闭"
+msgstr "Eingangsmonitoring aus"
+
+msgid "输入监听未接通：{}"
+msgstr "Eingangsmonitoring nicht verbunden: {}"
+
+msgid "启动量化档位无效（{}）"
+msgstr "Ungültige Launch-Quantisierung ({})"
+
+msgid "没有活跃工程，无法设置启动量化"
+msgstr "Kein aktives Projekt; Launch-Quantisierung kann nicht eingestellt werden"
+
+msgid "未设置循环区间：请先用「按选区设循环」设置循环区间，再跳转到循环起点。"
+msgstr "Kein Loop-Bereich festgelegt: Lege zuerst mit „Loop aus Auswahl setzen“ einen Bereich fest und springe dann zum Loop-Anfang."
+
+msgid "[走带] 已跳转到循环起点：{} ticks。"
+msgstr "[Transport] Zum Loop-Anfang gesprungen: {} Ticks."
+
+msgid "[退出] 录音已保存：{}（{} 帧）"
+msgstr "[Beenden] Aufnahme gespeichert: {} ({} Frames)"
+
+msgid "[退出] 录音未能落盘：{} · 已取消退出"
+msgstr "[Beenden] Aufnahme konnte nicht auf die Platte geschrieben werden: {}. Beenden abgebrochen"
+
+msgid "循环区间无效：结束 tick 必须大于开始 tick（{} - {}），请换一个片段再试。"
+msgstr "Ungültiger Loop-Bereich: Der End-Tick muss größer als der Start-Tick sein ({} - {}). Versuche es mit einem anderen Clip."
+
+msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
+msgstr "[Loop-Bereich] Loop-Bereich aus Auswahl gesetzt: {} - {} Ticks."
+
+msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
+msgstr "Slot entfernt: {} (diese Zeile ist aus dem Kanalzug verschwunden; ⌘Z zum Rückgängigmachen)"
+
+msgid "删除轨道没有生效：当前没有打开工程。"
+msgstr "Spur löschen ohne Wirkung: Es ist kein Projekt geöffnet."
+
+msgid "删除当前轨被拒绝：{}"
+msgstr "Löschen der aktuellen Spur abgelehnt: {}"
+
+msgid "删除当前轨没有生效：没有可删除的展示轨（主总线不可删除）。"
+msgstr "Löschen der aktuellen Spur ohne Wirkung: Es gibt keine angezeigte Spur zum Löschen (der Master-Bus kann nicht gelöscht werden)."
+
+msgid "新建轨道被拒绝：会话里没有活跃工程"
+msgstr "Neue Spur abgelehnt: Die Sitzung hat kein aktives Projekt"
+
+msgid "新建轨道被拒绝：{}"
+msgstr "Neue Spur abgelehnt: {}"
+
+msgid "[轨道]"
+msgstr "[Spur]"
+
+msgid "已播放到工程结尾，自动停止（位置保留）"
+msgstr "Ende des Projekts erreicht; automatisch gestoppt (Position behalten)"
+
+msgid "工程未就绪，无法定位播放头"
+msgstr "Projekt nicht bereit; Abspielposition kann nicht gefunden werden"
+
+msgid "正在保存录音…"
+msgstr "Aufnahme wird gespeichert…"
+
+msgid "正在保存录音…（上一段仍在保存，共 {} 段待保存）"
+msgstr "Aufnahme wird gespeichert… (der vorherige Take wird noch gespeichert; {} Takes warten)"
+
+msgid "起录没能启动走带：本次 take 的落点固定在当前播放头（录音照常进行）"
+msgstr "Transport konnte beim Aufnahmestart nicht gestartet werden: Dieser Take ist an der aktuellen Abspielposition verankert (die Aufnahme läuft normal weiter)"
+
+msgid "预备拍没有声音：引擎发声通路不可用，录音照常开始（这段预备拍是静音的）"
+msgstr "Kein Einzähler-Ton: Der Audiopfad der Engine ist nicht verfügbar; die Aufnahme startet normal (dieser Einzähler ist stumm)"
+
+msgid "录音已停，正在后台分析并导入工程…"
+msgstr "Aufnahme gestoppt; Analyse und Import ins Projekt laufen im Hintergrund…"
+
+msgid "{}：已取消录音准备"
+msgstr "{}: Aufnahmeschärfung abgebrochen"
+
+msgid "{}：录音就绪"
+msgstr "{}: aufnahmebereit"
+
+msgid "A/B 盲听被引擎拒绝"
+msgstr "A/B-Blindhören von der Engine abgelehnt"
+
+msgid "A/B 盲听投影失败"
+msgstr "A/B-Blindhör-Projektion fehlgeschlagen"
+
+msgid "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"
+msgstr "Noch kein KI-Vorschlag: Öffne die Vorschlagsleiste, wähle einen aus und drücke ] zum Anhören"
+
+msgid "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）"
+msgstr "A/B-Blindhören gestartet: Hauptlinie vs. Vorschlagszweig (leistungsgleicher Sofortwechsel am nächsten Beat ausgerichtet)"
+
+msgid "盲听结束，已回主线"
+msgstr "Blindhören beendet; zurück auf der Hauptlinie"
+
+msgid "A/B 盲听暂不可用：设备腿接管音频中"
+msgstr "A/B-Blindhören derzeit nicht verfügbar: Ein Gerätezweig hat den Ton übernommen"
+
+msgid "与上次保存无差异，没有可试听的内容"
+msgstr "Kein Unterschied zum letzten Speichern; nichts anzuhören"
+
+msgid "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"
+msgstr "Noch kein Speicherpunkt: Speichere zuerst das Projekt und drücke dann [ oder ] für einen A/B-Vergleich"
+
+msgid "上次保存的工程"
+msgstr "Zuletzt gespeichertes Projekt"
+
+msgid "未选中任何片段：请先在编曲区选中一个片段，再点「按选区设循环」。"
+msgstr "Kein Clip ausgewählt: Wähle zuerst einen Clip im Arrangement aus und klicke dann auf „Loop aus Auswahl setzen“."
+
+msgid "播放头处没有标记（tick {}）；删除只作用于播放头精确标记，请先定位到要删的标记。"
+msgstr "Kein Marker an der Abspielposition (Tick {}); Löschen gilt nur für einen Marker genau an der Abspielposition. Gehe zuerst zu dem Marker, der gelöscht werden soll."
+
+msgid "已删除标记：{}（tick {}）"
+msgstr "Marker gelöscht: {} (Tick {})"
+
+msgid "未命名标记"
+msgstr "Unbenannter Marker"
+
+msgid "拍号图无效，无法拖动循环区间；请先修复拍号设置。"
+msgstr "Taktartkarte ungültig; Loop-Bereich kann nicht gezogen werden. Korrigiere zuerst die Taktarteinstellungen."
+
+msgid "循环区间至少保留 1 tick：已把端点夹在合法边界内。"
+msgstr "Der Loop-Bereich muss mindestens 1 Tick behalten: Der Endpunkt wurde an die zulässige Grenze geklemmt."
+
+msgid "{} 条走带命令在事件环上排了队但超时没有生效，引擎仍停在原状态。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+msgstr "{} Transportbefehle standen im Ereignisring in der Warteschlange, sind aber wirkungslos abgelaufen; die Engine ist noch im alten Zustand. Drücke erneut; wenn weiterhin nichts passiert, wird der Ring von einem anderen Schreiber belegt."
+
+msgid "走带命令没有生效：引擎事件环已满，命令没能送进去。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+msgstr "Transportbefehl ohne Wirkung: Der Ereignisring der Engine ist voll und der Befehl konnte nicht gesendet werden. Drücke erneut; wenn weiterhin nichts passiert, wird der Ring von einem anderen Schreiber belegt."
+
+msgid "拍号图无效，无法按小节定位"
+msgstr "Taktartkarte ungültig; Positionierung nach Takt nicht möglich"
+
+msgid "无法定位：小节号或时间码无效"
+msgstr "Positionierung nicht möglich: Taktnummer oder Timecode ungültig"
+
+msgid "时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）"
+msgstr "Ungültiger Timecode: Bitte Takt:Schlag oder Std:Min:Sek (oder 001.01.000) verwenden"
+
+msgid "拍号已修改：小节线按新拍号重排；已有片段的绝对 tick 不变，不会自动搬移。"
+msgstr "Taktart geändert: Taktstriche werden nach der neuen Taktart neu angeordnet; bestehende Clips behalten ihre absoluten Ticks und werden nicht automatisch verschoben."
+
+msgid "这一步暂时没执行：音频引擎正忙（可能在渲染或导出）。等它停下再点一次。"
+msgstr "Dieser Schritt wurde vorerst nicht ausgeführt: Die Audio-Engine ist beschäftigt (möglicherweise rendert oder exportiert sie). Versuche es erneut, wenn sie stoppt."
+
+msgid "走带命令 {} ms 未确认，已回弹到引擎实际读数（请检查音频设备是否卡住）"
+msgstr "Transportbefehl nach {} ms unbestätigt; auf den tatsächlichen Engine-Wert zurückgesetzt (prüfe, ob das Audiogerät hängt)"
+
+msgid "混音台电平接入中：工程通道正在同步，完成后自动显示。"
+msgstr "Mixerpegel werden verbunden: Projektkanäle werden synchronisiert; sie erscheinen danach automatisch."
+
+msgid "混音台电平暂停：界面 {} 条通道、电平投影 {} 条（非主总线轨）；换工程完成后自动恢复。"
+msgstr "Mixerpegel pausiert: UI zeigt {} Kanäle, Pegelprojektion hat {} (ohne Master-Spuren); nach Projektwechsel automatisch wiederhergestellt."
+
+msgid "混音台电平暂停"
+msgstr "Mixerpegel pausiert"
+
+msgid "混音台电平接入中"
+msgstr "Mixerpegel werden verbunden"
+
+msgid "录音已经存成 WAV，但工程里没有选中的音频轨可放。请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
+msgstr "Die Aufnahme wurde als WAV gespeichert, aber es gibt keine ausgewählte Audiospur im Projekt, auf der sie abgelegt werden kann. Wähle eine Audiospur in der Arrangementsicht aus oder schalte zuerst eine Audiospur scharf und drücke dann erneut „Aufnehmen“, um neu aufzunehmen; die gerade aufgenommene Datei liegt weiterhin auf der Platte und geht nicht verloren."
+
+msgid "录音已经存成 WAV，但{}；为避免两条素材同时响，这次没能放进这个工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。"
+msgstr "Die Aufnahme wurde als WAV gespeichert, aber {}; damit nicht zwei Clips gleichzeitig klingen, konnte sie diesmal nicht in dieses Projekt gelegt werden. Wähle eine leere Zeitspanne oder verschiebe zuerst den überlappenden Clip und drücke dann erneut „Aufnehmen“, um neu aufzunehmen; die Datei liegt weiterhin auf der Platte und geht nicht verloren."
+
+msgid "录音已经存成 WAV，但目标音频轨在这段时间已有会发声的片段；为避免两条素材同时响，这次没有放进工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。"
+msgstr "Die Aufnahme wurde als WAV gespeichert, aber die Ziel-Audiospur hat in diesem Zeitraum bereits einen klingenden Clip; damit nicht zwei Clips gleichzeitig klingen, wurde sie diesmal nicht ins Projekt gelegt. Wähle eine leere Zeitspanne oder verschiebe zuerst den überlappenden Clip und drücke dann erneut „Aufnehmen“, um neu aufzunehmen; die Datei liegt weiterhin auf der Platte und geht nicht verloren."
+
+msgid "这个工程里没有音频轨，录音没有进工程。先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。"
+msgstr "Dieses Projekt hat keine Audiospur, daher ist die Aufnahme nicht ins Projekt gelangt. Füge zuerst eine Audiospur hinzu und drücke dann erneut „Aufnehmen“, um es erneut zu versuchen; die gerade aufgenommene Datei liegt weiterhin auf der Platte und geht nicht verloren."
+
+msgid "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。"
+msgstr "Die Aufnahme wurde in eine Datei gespeichert, konnte aber nicht in dieses Projekt gelegt werden. Die Datei liegt weiterhin auf der Platte und geht nicht verloren; erneutes Drücken von „Aufnehmen“ startet eine neue Aufnahme."
+
+msgid "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。这条 take 没有保存，检查设备后再按一次「录音」重试。"
+msgstr "Aufnahme gestoppt: Das Eingabegerät liefert hintereinander keine Frames (es wurde möglicherweise gezogen oder der Audiodienst neu gestartet). Dieser Take wurde nicht gespeichert; prüfe das Gerät und drücke dann erneut „Aufnehmen“, um es erneut zu versuchen."
+
+msgid "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。检查输入设备是否仍在，然后按一次「录音」重试。"
+msgstr "Aufnahme gestoppt: Das Audio-Backend des Eingabegeräts meldet einen ungültigen Endpunkt; dieser Take wurde nicht gespeichert. Prüfe, ob das Eingabegerät noch da ist, und drücke dann erneut „Aufnehmen“, um es erneut zu versuchen."
+
+msgid "录音已经保存，但输入设备的音频后端报告了错误；这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。"
+msgstr "Die Aufnahme wurde gespeichert, aber das Audio-Backend des Eingabegeräts hat einen Fehler gemeldet; dieser Take liegt bereits auf der Platte. Prüfe das Eingabegerät oder den Audiodienst, bevor du weiter aufnimmst."
+
+msgid "录音已经在进行中，不用再按一次。等这一条录完再看结果。"
+msgstr "Die Aufnahme läuft bereits; kein erneutes Drücken nötig. Warte, bis dieser Take fertig ist, und prüfe dann das Ergebnis."
+
+msgid "录音没能开始：{}。检查一下录音设备是否可用，然后按一次「录音」重试。"
+msgstr "Aufnahme konnte nicht gestartet werden: {}. Prüfe, ob das Aufnahmegerät verfügbar ist, und drücke dann erneut „Aufnehmen“, um es erneut zu versuchen."
+
+msgid "录音完成，共 {} 遍 take（第 1 遍已落地，另 {} 遍已挂到同一片段上）"
+msgstr "Aufnahme fertig: insgesamt {} Takes (Take 1 ist platziert; die anderen {} Takes hängen am selben Clip)"
+
+msgid "录音完成，共 {} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）"
+msgstr "Aufnahme fertig: insgesamt {} Takes (Take 1 ist auf {} Spuren platziert; die anderen Takes hängen an den Clips der jeweiligen Spuren als Takes)"
+
+msgid "录音完成，共 {} 遍 take，但有 {} 遍次没能挂进工程：{}"
+msgstr "Aufnahme fertig: insgesamt {} Takes, aber {} Take(s) konnten nicht ins Projekt übernommen werden: {}"
+
+msgid "；"
+msgstr ";"
+
+msgid "第 {} 遍（轨 {}）与已有 take 内容相同，未重复加入（{}）"
+msgstr "Take {} (Spur {}) ist mit einem vorhandenen Take identisch und wurde nicht erneut hinzugefügt ({})"
+
+msgid "第 {} 遍（轨 {}）没能挂进工程：{}。WAV：{}"
+msgstr "Take {} (Spur {}) konnte nicht ins Projekt übernommen werden: {}. WAV: {}"
+
+msgid "录音完成但检测到输入时长缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）。WAV 已保留：{}；本条 take 不作为无缺口成功。"
+msgstr "Aufnahme fertig, aber es wurden Eingangs-Lücken erkannt: {} Abschnitte, insgesamt {} ms (max. {} ms, {} %). Das WAV wurde behalten: {}; dieser Take zählt nicht als lückenloser Erfolg."
+
+msgid "录音完成，但有 {} 条音频片段被跳过：{}"
+msgstr "Aufnahme fertig, aber {} Audioclips wurden übersprungen: {}"
+
+msgid "录音已落盘，但启动后台导入线程失败：{}"
+msgstr "Die Aufnahme wurde auf die Platte geschrieben, aber der Hintergrund-Import-Thread konnte nicht gestartet werden: {}"
+
+msgid "录音写入 0 帧（pushed={} dropped={} source={}；墙钟 {} ms 里连续零帧 {} ms，输入流重建 {} 次、失败 {} 次{}）⇒ 输入设备没有送来任何帧；{} 是一条**空** WAV"
+msgstr "Die Aufnahme schrieb 0 Frames (pushed={} dropped={} source={}; {} ms durchgehend Null-Frames innerhalb von {} ms Wanduhr; Eingangsstrom {}-mal neu aufgebaut, {} Fehlschläge{}) — das Eingabegerät hat überhaupt keine Frames geliefert; {} ist ein **leeres** WAV"
+
+msgid "（最后一次重建失败：{}）"
+msgstr "(letzter Neuaufbau fehlgeschlagen: {})"
+
+msgid "没有录音目标：请先 Arm 一条音频轨，或在编曲视图选中一条音频轨，再开始录音。"
+msgstr "Kein Aufnahmeziel: Schalte zuerst eine Audiospur scharf oder wähle eine Audiospur in der Arrangementsicht aus und starte dann die Aufnahme."
+
+msgid "没有录音目标：这个工程没有可落录音的音频轨。请先添加一条音频轨并 Arm，再开始录音。"
+msgstr "Kein Aufnahmeziel: Dieses Projekt hat keine Audiospur, auf die aufgenommen werden kann. Füge zuerst eine Audiospur hinzu und schalte sie scharf, dann starte die Aufnahme."
+
+msgid "读不到当前工程的采样率（当前没有打开的工程）"
+msgstr "Die Sample-Rate des aktuellen Projekts kann nicht gelesen werden (kein Projekt geöffnet)"
+
+msgid "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
+msgstr "Punch-out (Tick {}) liegt bereits vor dem Aufnahmestartpunkt (Tick {}), sodass kein einziger Frame aufgenommen würde; Aufnahme abgelehnt. Lösche oder setze zuerst die Punch-Punkte zurück."
+
+msgid "录音器正忙（停录/落地尚未结束）"
+msgstr "Recorder ist beschäftigt (Stopp/Landung noch nicht beendet)"
+
+msgid "没有录音目标"
+msgstr "Kein Aufnahmeziel"

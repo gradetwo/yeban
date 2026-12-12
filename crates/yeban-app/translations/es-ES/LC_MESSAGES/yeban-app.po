@@ -4881,3 +4881,266 @@ msgstr "La carpeta de la muestra no existe: {}"
 
 msgid "音分"
 msgstr "cents"
+
+# --- T-FIX-2016503: devices_transport.rs toast paths (ruling 3577 F-2) ---
+
+msgid "[设备] 已装 {} 到{}"
+msgstr "[Dispositivo] {} instalado en {}"
+
+msgid "当前轨"
+msgstr "pista actual"
+
+msgid "主总线"
+msgstr "bus maestro"
+
+msgid "已新建轨道：{}（Ctrl+Z 撤销，Del 删除当前轨）"
+msgstr "Pista creada: {} (Ctrl+Z para deshacer, Del para eliminar la pista actual)"
+
+msgid "已新建轨道（Ctrl+Z 撤销，Del 删除当前轨）"
+msgstr "Pista creada (Ctrl+Z para deshacer, Del para eliminar la pista actual)"
+
+msgid "已删除轨道「{}」（Ctrl+Z 可撤销）"
+msgstr "Pista «{}» eliminada (Ctrl+Z para deshacer)"
+
+msgid "输入监听已开启：武装一条音频轨后即可听到输入（监听中）"
+msgstr "Monitoreo de entrada activado: arme una pista de audio para escuchar la entrada (monitoreando)"
+
+msgid "输入监听已关闭"
+msgstr "Monitoreo de entrada desactivado"
+
+msgid "输入监听未接通：{}"
+msgstr "Monitoreo de entrada no conectado: {}"
+
+msgid "启动量化档位无效（{}）"
+msgstr "Cuantización de lanzamiento no válida ({})"
+
+msgid "没有活跃工程，无法设置启动量化"
+msgstr "No hay un proyecto activo; no se puede ajustar la cuantización de lanzamiento"
+
+msgid "未设置循环区间：请先用「按选区设循环」设置循环区间，再跳转到循环起点。"
+msgstr "No hay un intervalo de bucle definido: use «Establecer bucle desde la selección» para definirlo primero y luego salte al inicio del bucle."
+
+msgid "[走带] 已跳转到循环起点：{} ticks。"
+msgstr "[Transporte] Salto al inicio del bucle: {} ticks."
+
+msgid "[退出] 录音已保存：{}（{} 帧）"
+msgstr "[Salir] Grabación guardada: {} ({} fotogramas)"
+
+msgid "[退出] 录音未能落盘：{} · 已取消退出"
+msgstr "[Salir] No se pudo guardar la grabación en disco: {}. Salida cancelada"
+
+msgid "循环区间无效：结束 tick 必须大于开始 tick（{} - {}），请换一个片段再试。"
+msgstr "Intervalo de bucle no válido: el tick final debe ser mayor que el inicial ({} - {}). Pruebe con otro clip."
+
+msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
+msgstr "[Intervalo de bucle] Intervalo de bucle establecido desde la selección: {} - {} ticks."
+
+msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
+msgstr "Ranura eliminada: {} (esta fila desapareció de la tira de canal; ⌘Z para deshacer)"
+
+msgid "删除轨道没有生效：当前没有打开工程。"
+msgstr "Eliminar la pista no tuvo efecto: no hay ningún proyecto abierto."
+
+msgid "删除当前轨被拒绝：{}"
+msgstr "Eliminación de la pista actual rechazada: {}"
+
+msgid "删除当前轨没有生效：没有可删除的展示轨（主总线不可删除）。"
+msgstr "Eliminar la pista actual no tuvo efecto: no hay ninguna pista visible que eliminar (el bus maestro no se puede eliminar)."
+
+msgid "新建轨道被拒绝：会话里没有活跃工程"
+msgstr "Nueva pista rechazada: la sesión no tiene un proyecto activo"
+
+msgid "新建轨道被拒绝：{}"
+msgstr "Nueva pista rechazada: {}"
+
+msgid "[轨道]"
+msgstr "[Pista]"
+
+msgid "已播放到工程结尾，自动停止（位置保留）"
+msgstr "Se llegó al final del proyecto; parada automática (posición conservada)"
+
+msgid "工程未就绪，无法定位播放头"
+msgstr "El proyecto no está listo; no se puede localizar el cabezal de reproducción"
+
+msgid "正在保存录音…"
+msgstr "Guardando la grabación…"
+
+msgid "正在保存录音…（上一段仍在保存，共 {} 段待保存）"
+msgstr "Guardando la grabación… (la toma anterior aún se está guardando; {} tomas pendientes)"
+
+msgid "起录没能启动走带：本次 take 的落点固定在当前播放头（录音照常进行）"
+msgstr "No se pudo iniciar el transporte al comenzar la grabación: esta toma queda fijada en el cabezal actual (la grabación continúa con normalidad)"
+
+msgid "预备拍没有声音：引擎发声通路不可用，录音照常开始（这段预备拍是静音的）"
+msgstr "Sin sonido de preconteo: la ruta de audio del motor no está disponible; la grabación comienza con normalidad (este preconteo es silencioso)"
+
+msgid "录音已停，正在后台分析并导入工程…"
+msgstr "Grabación detenida; analizando e importando al proyecto en segundo plano…"
+
+msgid "{}：已取消录音准备"
+msgstr "{}: preparación de grabación cancelada"
+
+msgid "{}：录音就绪"
+msgstr "{}: listo para grabar"
+
+msgid "A/B 盲听被引擎拒绝"
+msgstr "Escucha A/B a ciegas rechazada por el motor"
+
+msgid "A/B 盲听投影失败"
+msgstr "Falló la proyección de escucha A/B a ciegas"
+
+msgid "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"
+msgstr "Aún no hay propuesta de IA: abra el cajón de propuestas, elija una y pulse ] para escuchar"
+
+msgid "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）"
+msgstr "Escucha A/B a ciegas iniciada: línea principal frente a rama de propuesta (cambio instantáneo a igual potencia alineado con el siguiente pulso)"
+
+msgid "盲听结束，已回主线"
+msgstr "Escucha a ciegas terminada; de vuelta en la línea principal"
+
+msgid "A/B 盲听暂不可用：设备腿接管音频中"
+msgstr "Escucha A/B a ciegas no disponible por ahora: una rama de dispositivo ha tomado el audio"
+
+msgid "与上次保存无差异，没有可试听的内容"
+msgstr "Sin diferencias con el último guardado; no hay nada que escuchar"
+
+msgid "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"
+msgstr "Aún no hay punto de guardado: guarde primero el proyecto y luego pulse [ o ] para comparar A/B"
+
+msgid "上次保存的工程"
+msgstr "Último proyecto guardado"
+
+msgid "未选中任何片段：请先在编曲区选中一个片段，再点「按选区设循环」。"
+msgstr "No hay ningún clip seleccionado: seleccione primero un clip en el arreglo y luego haga clic en «Establecer bucle desde la selección»."
+
+msgid "播放头处没有标记（tick {}）；删除只作用于播放头精确标记，请先定位到要删的标记。"
+msgstr "No hay ningún marcador en el cabezal (tick {}); la eliminación solo se aplica a un marcador exactamente en el cabezal. Colóquese primero sobre el marcador que va a eliminar."
+
+msgid "已删除标记：{}（tick {}）"
+msgstr "Marcador eliminado: {} (tick {})"
+
+msgid "未命名标记"
+msgstr "Marcador sin nombre"
+
+msgid "拍号图无效，无法拖动循环区间；请先修复拍号设置。"
+msgstr "El mapa de compases no es válido; no se puede arrastrar el intervalo de bucle. Corrija primero los ajustes de compás."
+
+msgid "循环区间至少保留 1 tick：已把端点夹在合法边界内。"
+msgstr "El intervalo de bucle debe conservar al menos 1 tick: el extremo se ajustó al límite permitido."
+
+msgid "{} 条走带命令在事件环上排了队但超时没有生效，引擎仍停在原状态。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+msgstr "{} comandos de transporte en cola en el anillo de eventos que caducaron sin efecto; el motor sigue en su estado anterior. Pulse de nuevo; si sigue sin responder, el anillo está ocupado por otro escritor."
+
+msgid "走带命令没有生效：引擎事件环已满，命令没能送进去。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+msgstr "El comando de transporte no tuvo efecto: el anillo de eventos del motor está lleno y el comando no pudo enviarse. Pulse de nuevo; si sigue sin responder, el anillo está ocupado por otro escritor."
+
+msgid "拍号图无效，无法按小节定位"
+msgstr "El mapa de compases no es válido; no se puede localizar por compás"
+
+msgid "无法定位：小节号或时间码无效"
+msgstr "No se puede localizar: el número de compás o el código de tiempo no es válido"
+
+msgid "时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）"
+msgstr "Código de tiempo no válido: use Compás:Pulso o H:Min:Seg (o 001.01.000)"
+
+msgid "拍号已修改：小节线按新拍号重排；已有片段的绝对 tick 不变，不会自动搬移。"
+msgstr "Compás modificado: las líneas de compás se reordenan según el nuevo compás; los clips existentes conservan sus ticks absolutos y no se mueven automáticamente."
+
+msgid "这一步暂时没执行：音频引擎正忙（可能在渲染或导出）。等它停下再点一次。"
+msgstr "Este paso no se ejecutó por ahora: el motor de audio está ocupado (puede estar renderizando o exportando). Inténtelo de nuevo cuando se detenga."
+
+msgid "走带命令 {} ms 未确认，已回弹到引擎实际读数（请检查音频设备是否卡住）"
+msgstr "Comando de transporte sin confirmar tras {} ms; se volvió a la lectura real del motor (compruebe si el dispositivo de audio está bloqueado)"
+
+msgid "混音台电平接入中：工程通道正在同步，完成后自动显示。"
+msgstr "Niveles de la mesa conectándose: los canales del proyecto se están sincronizando; se mostrarán automáticamente al terminar."
+
+msgid "混音台电平暂停：界面 {} 条通道、电平投影 {} 条（非主总线轨）；换工程完成后自动恢复。"
+msgstr "Niveles de la mesa en pausa: la interfaz muestra {} canales y la proyección de niveles tiene {} (pistas sin bus maestro); se reanuda automáticamente al cambiar de proyecto."
+
+msgid "混音台电平暂停"
+msgstr "Niveles de la mesa en pausa"
+
+msgid "混音台电平接入中"
+msgstr "Niveles de la mesa conectándose"
+
+msgid "录音已经存成 WAV，但工程里没有选中的音频轨可放。请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
+msgstr "La grabación se guardó como WAV, pero no hay ninguna pista de audio seleccionada en el proyecto donde colocarla. Seleccione una pista de audio en la vista de arreglo, o arme primero una pista de audio y pulse de nuevo «Grabar» para volver a grabar; el archivo recién grabado sigue en el disco y no se perderá."
+
+msgid "录音已经存成 WAV，但{}；为避免两条素材同时响，这次没能放进这个工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。"
+msgstr "La grabación se guardó como WAV, pero {}; para evitar que dos clips suenen a la vez, no se pudo colocar en este proyecto. Elija un tramo vacío, o aparte primero el clip superpuesto y pulse de nuevo «Grabar» para volver a grabar; el archivo sigue en el disco y no se perderá."
+
+msgid "录音已经存成 WAV，但目标音频轨在这段时间已有会发声的片段；为避免两条素材同时响，这次没有放进工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。"
+msgstr "La grabación se guardó como WAV, pero la pista de audio de destino ya tiene un clip sonoro en este rango de tiempo; para evitar que dos clips suenen a la vez, no se colocó en el proyecto. Elija un tramo vacío, o aparte primero el clip superpuesto y pulse de nuevo «Grabar» para volver a grabar; el archivo sigue en el disco y no se perderá."
+
+msgid "这个工程里没有音频轨，录音没有进工程。先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。"
+msgstr "Este proyecto no tiene pistas de audio, así que la grabación no entró en el proyecto. Añada primero una pista de audio y pulse de nuevo «Grabar» para reintentarlo; el archivo recién grabado sigue en el disco y no se perderá."
+
+msgid "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。"
+msgstr "La grabación se guardó en un archivo, pero no se pudo colocar en este proyecto. El archivo sigue en el disco y no se perderá; pulsar de nuevo «Grabar» grabará una nueva toma."
+
+msgid "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。这条 take 没有保存，检查设备后再按一次「录音」重试。"
+msgstr "Grabación detenida: el dispositivo de entrada lleva un rato sin enviar fotogramas (puede haberse desconectado o el servicio de audio se reinició). Esta toma no se guardó; compruebe el dispositivo y pulse de nuevo «Grabar» para reintentarlo."
+
+msgid "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。检查输入设备是否仍在，然后按一次「录音」重试。"
+msgstr "Grabación detenida: el backend de audio del dispositivo de entrada informa de un punto de conexión no válido; esta toma no se guardó. Compruebe que el dispositivo de entrada sigue ahí y pulse de nuevo «Grabar» para reintentarlo."
+
+msgid "录音已经保存，但输入设备的音频后端报告了错误；这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。"
+msgstr "La grabación se guardó, pero el backend de audio del dispositivo de entrada informó de un error; esta toma ya está en el disco. Compruebe el dispositivo de entrada o el servicio de audio antes de seguir grabando."
+
+msgid "录音已经在进行中，不用再按一次。等这一条录完再看结果。"
+msgstr "La grabación ya está en curso; no hace falta pulsar de nuevo. Espere a que termine esta toma y luego compruebe el resultado."
+
+msgid "录音没能开始：{}。检查一下录音设备是否可用，然后按一次「录音」重试。"
+msgstr "No se pudo iniciar la grabación: {}. Compruebe que el dispositivo de grabación está disponible y pulse de nuevo «Grabar» para reintentarlo."
+
+msgid "录音完成，共 {} 遍 take（第 1 遍已落地，另 {} 遍已挂到同一片段上）"
+msgstr "Grabación completa: {} tomas en total (la 1.ª ya está colocada; las otras {} tomas están adjuntas al mismo clip)"
+
+msgid "录音完成，共 {} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）"
+msgstr "Grabación completa: {} tomas en total (la 1.ª ya está colocada en {} pistas; las demás tomas están adjuntas a los clips de cada pista como tomas)"
+
+msgid "录音完成，共 {} 遍 take，但有 {} 遍次没能挂进工程：{}"
+msgstr "Grabación completa: {} tomas en total, pero {} toma(s) no se pudieron añadir al proyecto: {}"
+
+msgid "；"
+msgstr ";"
+
+msgid "第 {} 遍（轨 {}）与已有 take 内容相同，未重复加入（{}）"
+msgstr "La toma {} (pista {}) es idéntica a una toma existente y no se añadió de nuevo ({})"
+
+msgid "第 {} 遍（轨 {}）没能挂进工程：{}。WAV：{}"
+msgstr "La toma {} (pista {}) no se pudo añadir al proyecto: {}. WAV: {}"
+
+msgid "录音完成但检测到输入时长缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）。WAV 已保留：{}；本条 take 不作为无缺口成功。"
+msgstr "Grabación terminada, pero se detectaron huecos de entrada: {} segmentos, {} ms en total (máx. {} ms, {} %). El WAV se conservó: {}; esta toma no cuenta como un éxito sin huecos."
+
+msgid "录音完成，但有 {} 条音频片段被跳过：{}"
+msgstr "Grabación terminada, pero se omitieron {} clips de audio: {}"
+
+msgid "录音已落盘，但启动后台导入线程失败：{}"
+msgstr "La grabación se escribió en el disco, pero no se pudo iniciar el hilo de importación en segundo plano: {}"
+
+msgid "录音写入 0 帧（pushed={} dropped={} source={}；墙钟 {} ms 里连续零帧 {} ms，输入流重建 {} 次、失败 {} 次{}）⇒ 输入设备没有送来任何帧；{} 是一条**空** WAV"
+msgstr "La grabación escribió 0 fotogramas (pushed={} dropped={} source={}; {} ms de ceros continuos en {} ms de reloj; flujo de entrada reconstruido {} veces, {} fallos{}) — el dispositivo de entrada no envió ningún fotograma; {} es un WAV **vacío**"
+
+msgid "（最后一次重建失败：{}）"
+msgstr "(última reconstrucción fallida: {})"
+
+msgid "没有录音目标：请先 Arm 一条音频轨，或在编曲视图选中一条音频轨，再开始录音。"
+msgstr "Sin objetivo de grabación: arme primero una pista de audio, o seleccione una pista de audio en la vista de arreglo, y luego inicie la grabación."
+
+msgid "没有录音目标：这个工程没有可落录音的音频轨。请先添加一条音频轨并 Arm，再开始录音。"
+msgstr "Sin objetivo de grabación: este proyecto no tiene pistas de audio en las que grabar. Añada primero una pista de audio y ármela, y luego inicie la grabación."
+
+msgid "读不到当前工程的采样率（当前没有打开的工程）"
+msgstr "No se puede leer la frecuencia de muestreo del proyecto actual (no hay ningún proyecto abierto)"
+
+msgid "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
+msgstr "El punch-out (tick {}) ya está antes del punto de inicio de grabación (tick {}), así que no se grabaría ni un fotograma; grabación rechazada. Borre o restablezca primero los puntos de punch."
+
+msgid "录音器正忙（停录/落地尚未结束）"
+msgstr "La grabadora está ocupada (la parada/la colocación aún no ha terminado)"
+
+msgid "没有录音目标"
+msgstr "Sin objetivo de grabación"
