@@ -6144,13 +6144,6 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
         DropImportKind::Unsupported => {
             report_notice(
                 ui,
-                &format!(
-                    "不支持拖入的文件类型：{}（后缀 {}）；可接受：{}",
-                    path.display(),
-                    crate::drop_route::drop_extension_label(path),
-                    crate::drop_route::accepted_drop_extensions_label()
-                ),
-
                 &unsupported_drop_message(path, current_language()),
                 true,
             );
