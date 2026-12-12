@@ -650,30 +650,30 @@ const COMPAT_WRITER_IN: [&str; 9] = [
     "Projekt geschrieben von `{1}` (aktueller Build `{2}`); schema_version={3} (Leser unterstützt bis {4}); mit dem ursprünglichen Schema gelesen, keine Feldmigration",
 ];
 
-/// 兼容提示 · 迁移/补登一行（`{1}` = 项数，`{2}` = 逐条内容）。
+/// 兼容提示 · 装载处理一行（`{1}` = 项数，`{2}` = 逐条内容）。
 const COMPAT_NOTES_IN: [&str; 9] = [
-    "装载时自动迁移/补登 {1} 项：{2}",
-    "Automatic migration / back-fill on load: {1} items: {2}",
-    "Migration / complément automatique au chargement : {1} éléments : {2}",
-    "Migración / relleno automático al cargar: {1} elementos: {2}",
-    "Migração / preenchimento automático ao carregar: {1} itens: {2}",
-    "読み込み時の自動移行 / 補完：{1} 件：{2}",
-    "불러올 때 자동 이관 / 보충: {1}개 항목: {2}",
-    "Автоматическая миграция / дополнение при загрузке: {1} шт.: {2}",
-    "Automatische Migration / Nachpflege beim Laden: {1} Einträge: {2}",
+    "装载时自动处理 {1} 项：{2}",
+    "Automatic handling on load: {1} items: {2}",
+    "Traitement automatique au chargement : {1} éléments : {2}",
+    "Procesamiento automático al cargar: {1} elementos: {2}",
+    "Processamento automático ao carregar: {1} itens: {2}",
+    "読み込み時の自動処理：{1} 件：{2}",
+    "불러올 때 자동 처리: {1}개 항목: {2}",
+    "Автоматическая обработка при загрузке: {1} шт.: {2}",
+    "Automatische Verarbeitung beim Laden: {1} Einträge: {2}",
 ];
 
 /// 兼容提示 · 外层包装（`{1}` = 各行内容以“。”连接）。
 const COMPAT_WRAPPER_IN: [&str; 9] = [
-    "旧版工程兼容提示：{1}。原文件未被改写；下次保存会把迁移后的内容一并写出。",
-    "Legacy project compatibility notice: {1}. The original file was not rewritten; the migrated content will be written out together on the next save.",
-    "Avis de compatibilité de projet ancien : {1}. Le fichier d'origine n'a pas été réécrit ; le contenu migré sera écrit en même temps à la prochaine sauvegarde.",
-    "Aviso de compatibilidad de proyecto antiguo: {1}. El archivo original no se reescribió; el contenido migrado se escribirá junto con el próximo guardado.",
-    "Aviso de compatibilidade de projeto antigo: {1}. O arquivo original não foi regravado; o conteúdo migrado será escrito junto no próximo salvamento.",
-    "旧版プロジェクト互換性の注意：{1}。元のファイルは書き換えられていません。移行後の内容は次回保存時にまとめて書き出されます。",
-    "구버전 프로젝트 호환 안내: {1}. 원본 파일은 다시 쓰이지 않았습니다. 이관된 내용은 다음 저장 때 함께 기록됩니다.",
-    "Уведомление о совместимости со старым проектом: {1}. Исходный файл не перезаписан; перенесённое содержимое будет записано вместе с ним при следующем сохранении.",
-    "Kompatibilitätshinweis für Altprojekte: {1}. Die Originaldatei wurde nicht umgeschrieben; der migrierte Inhalt wird beim nächsten Speichern mitgeschrieben.",
+    "旧版工程兼容提示：{1}。原文件未被改写；下次保存会把处理后的内容一并写出。",
+    "Legacy project compatibility notice: {1}. The original file was not rewritten; the handled content will be written out together on the next save.",
+    "Avis de compatibilité de projet ancien : {1}. Le fichier d'origine n'a pas été réécrit ; le contenu traité sera écrit en même temps à la prochaine sauvegarde.",
+    "Aviso de compatibilidad de proyecto antiguo: {1}. El archivo original no se reescribió; el contenido procesado se escribirá junto con el próximo guardado.",
+    "Aviso de compatibilidade de projeto antigo: {1}. O arquivo original não foi regravado; o conteúdo processado será gravado junto no próximo salvamento.",
+    "旧版プロジェクト互換性の注意：{1}。元のファイルは書き換えられていません。処理後の内容は次回保存時にまとめて書き出されます。",
+    "구버전 프로젝트 호환 안내: {1}. 원본 파일은 다시 쓰이지 않았습니다. 처리된 내용은 다음 저장 때 함께 기록됩니다.",
+    "Уведомление о совместимости со старым проектом: {1}. Исходный файл не перезаписан; обработанное содержимое будет записано вместе с ним при следующем сохранении.",
+    "Kompatibilitätshinweis für Altprojekte: {1}. Die Originaldatei wurde nicht umgeschrieben; der aufbereitete Inhalt wird beim nächsten Speichern mitgeschrieben.",
 ];
 
 /// GUI 打开失败的**外层包装句**（`{1}` = 路径，`{2}` = `describe_open_error_in` 的正文）。

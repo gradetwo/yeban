@@ -49,12 +49,14 @@
     "schema_version": {
       "type": "integer",
       "minimum": 1,
-      "description": "Document schema version (first stable schema = 1, ADR-0001 D3)"
+      "maximum": 1,
+      "description": "Document schema version (first stable schema = 1, ADR-0001 D3); the upper bound tracks READER_SCHEMA_VERSION in crates/yeban-model/src/project.rs"
     },
     "min_reader_version": {
       "type": "integer",
       "minimum": 1,
-      "description": "Minimum required reader version"
+      "maximum": 1,
+      "description": "Minimum required reader version; the upper bound tracks READER_SCHEMA_VERSION in crates/yeban-model/src/project.rs"
     },
     "writer_version": {
       "type": "string",
