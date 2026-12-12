@@ -65,7 +65,7 @@ Track height is session state: it lives only in the current process. After resta
 
 \subsection{Track colors}
 
-A track color is a swatch saved in the project to tell tracks apart at a glance. It appears in two places: the vertical strip on the left of the track header in the arrangement view (slightly wider for the selected track), and the small swatch on each channel strip in the mixer console. Clip body colors are derived from the track color, not set separately.
+Code-name cross-reference: field \texttt{TrackV3.color}, model operation \texttt{SetTrackColor}, MCP tool \texttt{setTrackColor}. A track color is a swatch saved in the project to tell tracks apart at a glance. It appears in two places: the vertical strip on the left of the track header in the arrangement view (slightly wider for the selected track), and the small swatch on each channel strip in the mixer console. Clip body colors are derived from the track color, not set separately.
 
 The color comes from the project's optional track color field. Valid syntax is an optional \texttt{\#} followed by 3 or 6 hexadecimal digits (case-insensitive); 3 digits expand CSS-style. The UI normalizes it to \texttt{\#RRGGBB}. If the field is missing, empty, or invalid (whitespace, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} and the like), the UI falls back to the neutral slate \texttt{\#2C3A63} rather than guessing a close color.
 

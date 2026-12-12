@@ -63,7 +63,7 @@ Die Spurhöhe ist Sitzungszustand: Sie existiert nur im aktuellen Prozess. Nach 
 
 \subsection{Spurfarben}
 
-Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell zu unterscheiden. Sie erscheint an zwei Stellen: als senkrechter Farbstreifen links im Spur-Header der Arrangement-Ansicht (bei ausgewählter Spur etwas breiter) und als kleines Farbfeld auf jedem Kanalzug im Mischpult. Die Clip-Farbe wird aus der Spurfarbe abgeleitet und ist keine eigene Einstellung.
+Namen im Code: Feld \texttt{TrackV3.color}, Modelloperation \texttt{SetTrackColor}, MCP-Werkzeug \texttt{setTrackColor}. Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell zu unterscheiden. Sie erscheint an zwei Stellen: als senkrechter Farbstreifen links im Spur-Header der Arrangement-Ansicht (bei ausgewählter Spur etwas breiter) und als kleines Farbfeld auf jedem Kanalzug im Mischpult. Die Clip-Farbe wird aus der Spurfarbe abgeleitet und ist keine eigene Einstellung.
 
 Die Farbe stammt aus dem optionalen Spurfarbenfeld des Projekts. Zulässig ist ein optionales \texttt{\#} gefolgt von 3 oder 6 Hexadezimalziffern (Groß-/Kleinschreibung egal); 3 Ziffern werden nach CSS-Regeln erweitert. Die Oberfläche normalisiert die Anzeige auf \texttt{\#RRGGBB}. Fehlt das Feld, ist es leer oder ungültig (Leerzeichen, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} usw.), wird auf das neutrale Schieferblau \texttt{\#2C3A63} zurückgefallen; es wird keine ähnliche Farbe geraten.
 

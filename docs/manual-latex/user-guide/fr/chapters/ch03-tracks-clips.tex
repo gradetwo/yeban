@@ -58,7 +58,7 @@ La hauteur de piste est un état de session : elle n'existe que dans le processu
 
 \subsection{Couleurs de piste}
 
-La couleur de piste est un repère de couleur enregistré dans le projet pour distinguer les pistes d'un coup d'œil. Elle apparaît à deux endroits : la bande verticale à gauche de l'en-tête de piste dans la vue d'arrangement (un peu plus large lorsque la piste est sélectionnée) et le petit repère de couleur sur chaque tranche de la console de mixage. La couleur des clips est dérivée de la couleur de piste et ne constitue pas un réglage distinct.
+Correspondance des noms dans le code : champ \texttt{TrackV3.color}, opération de modèle \texttt{SetTrackColor}, outil MCP \texttt{setTrackColor}. La couleur de piste est un repère de couleur enregistré dans le projet pour distinguer les pistes d'un coup d'œil. Elle apparaît à deux endroits : la bande verticale à gauche de l'en-tête de piste dans la vue d'arrangement (un peu plus large lorsque la piste est sélectionnée) et le petit repère de couleur sur chaque tranche de la console de mixage. La couleur des clips est dérivée de la couleur de piste et ne constitue pas un réglage distinct.
 
 La couleur provient du champ de couleur de piste du projet, qui est facultatif. La syntaxe valide est un \texttt{\#} facultatif suivi de 3 ou 6 chiffres hexadécimaux (sans distinction de casse) ; les 3 chiffres sont étendus selon les règles CSS. L'interface normalise l'affichage en \texttt{\#RRGGBB}. Si le champ est absent, vide ou invalide (espaces, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} etc.), l'interface revient au gris ardoise neutre \texttt{\#2C3A63} plutôt que de deviner une couleur proche.
 

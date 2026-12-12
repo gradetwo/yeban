@@ -63,7 +63,7 @@ La altura de pista es estado de sesión: solo existe en el proceso actual. Tras 
 
 \subsection{Colores de pista}
 
-El color de pista es una marca de color guardada en el proyecto para distinguir las pistas de un vistazo. Aparece en dos lugares: la franja vertical a la izquierda de la cabecera de pista en la vista de arreglo (un poco más ancha cuando la pista está seleccionada) y la pequeña muestra de color en cada canal de la consola de mezcla. El color de los clips se deriva del color de pista y no es un ajuste independiente.
+Correspondencia de nombres en el código: campo \texttt{TrackV3.color}, operación de modelo \texttt{SetTrackColor}, herramienta MCP \texttt{setTrackColor}. El color de pista es una marca de color guardada en el proyecto para distinguir las pistas de un vistazo. Aparece en dos lugares: la franja vertical a la izquierda de la cabecera de pista en la vista de arreglo (un poco más ancha cuando la pista está seleccionada) y la pequeña muestra de color en cada canal de la consola de mezcla. El color de los clips se deriva del color de pista y no es un ajuste independiente.
 
 El color procede del campo de color de pista del proyecto, que es opcional. La sintaxis válida es un \texttt{\#} opcional seguido de 3 o 6 dígitos hexadecimales (sin distinción de mayúsculas); los 3 dígitos se expanden según las reglas CSS. La interfaz lo normaliza a \texttt{\#RRGGBB}. Si el campo falta, está vacío o es inválido (espacios, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} y similares), se usa como respaldo el gris pizarra neutro \texttt{\#2C3A63}; no se intenta adivinar un color parecido.
 

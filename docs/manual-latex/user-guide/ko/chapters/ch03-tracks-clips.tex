@@ -61,7 +61,7 @@
 
 \subsection{트랙 색상}
 
-트랙 색상은 트랙을 한눈에 구분할 수 있도록 프로젝트에 저장된 색 표식입니다. 표시 위치는 두 곳입니다. 편곡 화면의 트랙 헤더 왼쪽 세로 색 띠(선택된 트랙에서는 조금 더 넓어짐)와 믹싱 콘솔의 각 채널 스트립에 있는 작은 색 표식입니다. 클립 본문 색은 트랙 색상에서 파생되며 별도의 설정이 아닙니다.
+코드 이름 대응: 필드 \texttt{TrackV3.color}, 모델 연산 \texttt{SetTrackColor}, MCP 도구 \texttt{setTrackColor}.트랙 색상은 트랙을 한눈에 구분할 수 있도록 프로젝트에 저장된 색 표식입니다. 표시 위치는 두 곳입니다. 편곡 화면의 트랙 헤더 왼쪽 세로 색 띠(선택된 트랙에서는 조금 더 넓어짐)와 믹싱 콘솔의 각 채널 스트립에 있는 작은 색 표식입니다. 클립 본문 색은 트랙 색상에서 파생되며 별도의 설정이 아닙니다.
 
 색은 프로젝트의 선택적 트랙 색상 필드에서 가져옵니다. 올바른 형식은 선택적 \texttt{\#} 뒤에 3자리 또는 6자리 16진수(대소문자 구분 없음)이며, 3자리는 CSS 규칙에 따라 확장됩니다. 화면에는 \texttt{\#RRGGBB}로 정규화되어 표시됩니다. 필드가 없거나 비어 있거나 잘못된 형식(공백 포함, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} 등)이면 비슷한 색을 추측하지 않고 중립 슬레이트색 \texttt{\#2C3A63}으로 대체합니다.
 
@@ -78,6 +78,7 @@
 트랙 헤더에는 유형 색 띠도 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 배지도 표시되지 않습니다. 트랙 유형은 트랙 내용과 새 트랙 메뉴 항목으로 구분합니다. 별도 아이콘 글리프는 없습니다.
 
 섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}) 표시됩니다. 기록도 MCP로만 합니다(\texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드, \texttt{notes.rs}). 화면에서는 바꿀 수 없습니다.
+기록할 때는 색 문자열을 검증하지 않습니다. MCP의 \texttt{setTrackColor}는 어떤 색 문자열도 받으며, 잘못된 값도 기록해 저장할 수 있고 거부되지 않습니다. 표시할 때만 \texttt{\#2C3A63}으로 대체합니다.
 
 \subsection{트랙 묶음과 접기}
 

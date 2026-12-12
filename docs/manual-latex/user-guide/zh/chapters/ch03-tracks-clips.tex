@@ -58,7 +58,7 @@
 
 \subsection{轨道颜色}
 
-轨道颜色是工程里保存的色标，用来快速区分轨道。它出现在两处：编曲视图轨道头左侧的竖向色条（选中该轨时稍宽），以及混音控制台通道条上的小色块；片段底色由轨道色派生，不是另一项独立设置。
+代码名对照：字段 \texttt{TrackV3.color}、模型操作 \texttt{SetTrackColor}、MCP 工具 \texttt{setTrackColor}。轨道颜色是工程里保存的色标，用来快速区分轨道。它出现在两处：编曲视图轨道头左侧的竖向色条（选中该轨时稍宽），以及混音控制台通道条上的小色块；片段底色由轨道色派生，不是另一项独立设置。
 
 颜色取自工程的轨道色字段（可为空）。合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字，大小写不限，3 位按 CSS 规则展开成 6 位；界面显示时统一规范为 \texttt{\#RRGGBB}。字段缺失、留空或写法非法（含空白、\texttt{\#RRGGBBAA}、\texttt{rgb(...)} 等）时，回退到中性石板色 \texttt{\#2C3A63}，不会猜测相近颜色。
 
@@ -70,11 +70,12 @@
 
 改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。
 
+
 改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
 
 轨道头不显示类型色条与 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标：轨道类型靠轨道内容与新建轨道菜单项区分。没有另配图标字形。
 
-场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）；写入同样只经 MCP（\texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段，\texttt{notes.rs}），界面不可改。
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
 \section{片段的创建、移动、复制与分割}
 
