@@ -804,7 +804,9 @@ ohne den Zeitbereich zu ändern; das Clip-Panorama \texttt{pan} ist $-1.0$ (ganz
 (ganz rechts); der Clip-Hall-Send \texttt{send\_db} gilt ab $-60.0$\,dB und darunter als kein Send. Alle drei
 gehören zum Clip und sind nicht das Spur-Panorama aus dem Abschnitt „Spurkopf“ dieses Kapitels. Auf der MCP-Seite laufen Umkehr, Panorama und Send über das eine Literal \texttt{setClipAudioExtras};
 Dehnungsverhältnis und Transponierung haben derzeit nur einen Oberflächen-Einstieg, kein MCP-Literal (und keines
-wird vorgetäuscht).
+wird vorgetäuscht).Die Platzierungsregel für das Clip-Panorama entspricht dem Abschnitt zum Clip-Panorama in Kapitel 7 des Mixing-Handbuchs.
+
+Die Oberfläche hat keine Regler für Umkehr oder Clip-Send, und auch das Panorama fehlt im Inspektor: Alle drei werden nur über MCP \texttt{setClipAudioExtras} geschrieben; ihr Fehlen in der Oberfläche heißt nicht, dass die Funktion fehlt. Sie liegen am Clip-Pool-Eintrag, sodass jede Platzierung desselben Clips dieselben Werte teilt. Die Umkehr dreht zuerst die gesamte Quelle bildweise um, danach folgen Dehnung und Transponierung; die drei stapeln sich also in fester Reihenfolge. \texttt{send\_db} ist der Send-Pegel zum Hall-Return, $-60$\,dB und darunter bedeutet kein Send, \texttt{pan} reicht von $-1.0$ bis $1.0$.
 
 Eine missverständliche Formulierung wird hier korrigiert: Das Ziehen an der Clip-Kante ändert nur den
 Zeitbereich und die Abspielspanne, nie Dehnungsverhältnis oder Tonhöhe; für Elastizität und Transponierung

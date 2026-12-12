@@ -771,7 +771,9 @@ The same clip also carries three per-clip parameters: reverse \texttt{reverse} p
 without changing its time range; clip pan \texttt{pan} takes $-1.0$ (hard left), $0$ (centre) and $1.0$ (hard
 right); clip reverb send \texttt{send\_db} counts as no send at $-60.0$\,dB and below. All three belong to the
 clip itself and are not the track pan described in the track-header section of this chapter. On the MCP side reverse, pan and send go through the single literal \texttt{setClipAudioExtras}; the stretch ratio
-and the transposition currently have a UI entry only, with no MCP literal (and none is pretended to exist).
+and the transposition currently have a UI entry only, with no MCP literal (and none is pretended to exist).The clip-pan placement convention matches the clip-pan section in Chapter 7 of the Mixing Manual.
+
+The GUI has no reverse or clip-send controls, and pan is not in the inspector either: all three are written only through MCP \texttt{setClipAudioExtras}, so their absence from the interface does not mean the feature is missing. They live on the clip-pool entry, so every placement of the same clip shares one set of values. Reverse flips the whole source frame by frame first, then stretch and transposition run, so the three stack in a fixed order; \texttt{send\_db} is the send level to the reverb return, $-60$\,dB and below means no send, and \texttt{pan} ranges from $-1.0$ to $1.0$.
 
 One wording is worth correcting here: dragging a clip edge changes only its time range and playback span, never
 the stretch ratio or the pitch; use the inspector card for elasticity and transposition.

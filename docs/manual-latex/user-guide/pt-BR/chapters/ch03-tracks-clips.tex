@@ -765,7 +765,9 @@ O mesmo clipe traz três parâmetros próprios: a inversão \texttt{reverse} rep
 mudar o intervalo de tempo; o pan do clipe \texttt{pan} vale $-1.0$ (todo à esquerda), $0$ (centro) e $1.0$
 (todo à direita); o envio de reverb do clipe \texttt{send\_db} conta como sem envio em $-60.0$\,dB e abaixo. Os
 três pertencem ao clipe e não são o pan de faixa descrito na seção «cabeçalho de faixa» deste capítulo. No lado MCP a inversão, o pan e o envio passam pelo único literal \texttt{setClipAudioExtras}; a razão de
-alongamento e a transposição hoje têm só entrada de interface, sem literal MCP (e nenhum é fingido).
+alongamento e a transposição hoje têm só entrada de interface, sem literal MCP (e nenhum é fingido).O critério de posicionamento do pan do clipe é o mesmo da seção de pan do clipe no capítulo 7 do Manual de Mixagem.
+
+A interface não tem controles de inversão nem de envio do clipe, e o pan também não está no inspetor: os três são gravados apenas por MCP \texttt{setClipAudioExtras}, então a ausência na interface não significa que o recurso não exista. Eles ficam na entrada do pool de clipes, portanto cada colocação do mesmo clipe compartilha um único conjunto de valores. A inversão primeiro reverte toda a fonte quadro a quadro e depois atuam o alongamento e a transposição, então os três se acumulam em ordem fixa; \texttt{send\_db} é o nível de envio para o retorno de reverberação, $-60$\,dB ou menos equivale a sem envio, e \texttt{pan} vai de $-1.0$ a $1.0$.
 
 Uma frase fácil de ler errado é corrigida aqui: arrastar a borda do clipe muda apenas o intervalo de tempo e o
 trecho de reprodução, nunca a razão de alongamento ou a altura; para elasticidade e transposição use o cartão do

@@ -767,7 +767,9 @@ $0$ (centre) ou $1.0$ (tout à droite) ; l'envoi de reverb de clip \texttt{send\
 $-60.0$\,dB et en dessous. Ces trois paramètres appartiennent au clip et ne sont pas le panoramique de piste
 décrit dans la section « tête de piste » de ce chapitre. Côté MCP, l'inversion, le panoramique et l'envoi passent par le littéral unique \texttt{setClipAudioExtras} ;
 le taux d'étirement et la transposition n'ont aujourd'hui qu'une entrée d'interface, sans littéral MCP (et aucun
-n'est feint).
+n'est feint).La convention de placement du panoramique de clipe correspond à la section « panoramique de clipe » du chapitre 7 du Manuel de mixage.
+
+L'interface n'a pas de réglage d'inversion ni d'envoi de clipe, et le panoramique n'est pas non plus dans l'inspecteur : les trois s'écrivent uniquement via MCP \texttt{setClipAudioExtras} ; leur absence de l'interface ne signifie pas que la fonction manque. Ils résident sur l'entrée du pool de clipes, donc chaque placement du même clipe partage un seul jeu de valeurs. L'inversion retourne d'abord toute la source trame par trame, puis le stretch et la transposition s'appliquent : les trois se cumulent dans un ordre fixe. \texttt{send\_db} est le niveau d'envoi vers le retour de réverbération, $-60$\,dB et moins vaut aucun envoi, et \texttt{pan} va de $-1.0$ à $1.0$.
 
 Une formulation mérite d'être corrigée ici : tirer le bord d'un clip ne change que son intervalle de temps et
 sa plage de lecture, jamais le taux d'étirement ni la hauteur ; pour l'élasticité et la transposition, utilisez

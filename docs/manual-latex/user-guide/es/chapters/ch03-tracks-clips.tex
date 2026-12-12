@@ -796,7 +796,9 @@ cambiar su intervalo de tiempo; el panorama del clip \texttt{pan} toma $-1.0$ (t
 $-60.0$\,dB y por debajo. Los tres son del clip y no son el panorama de pista que describe la sección «cabecera
 de pista» de este capítulo. En el lado MCP la inversión, el panorama y el envío pasan por el único literal \texttt{setClipAudioExtras};
 la relación de estiramiento y la transposición hoy solo tienen entrada de interfaz, sin literal MCP (y no se
-finge que exista).
+finge que exista).El criterio de colocación del panorama de clipe coincide con la sección de panorama de clipe del capítulo 7 del Manual de mezcla.
+
+La interfaz no tiene controles de inversión ni de envío de clipe, y el panorama tampoco está en el inspector: los tres se escriben solo por MCP \texttt{setClipAudioExtras}, así que su ausencia en la interfaz no significa que falte la función. Viven en la entrada del pool de clipes, de modo que cada colocación del mismo clipe comparte un único juego de valores. La inversión voltea primero toda la fuente fotograma a fotograma y después actúan el estiramiento y la transposición, así que los tres se apilan en un orden fijo; \texttt{send\_db} es el nivel de envío al retorno de reverberación, $-60$\,dB y menos equivale a no enviar, y \texttt{pan} va de $-1.0$ a $1.0$.
 
 Una frase fácil de malinterpretar se corrige aquí: arrastrar el borde de un clip solo cambia su intervalo de
 tiempo y su tramo de reproducción, nunca la relación de estiramiento ni el tono; para elasticidad y
