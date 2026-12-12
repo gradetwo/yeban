@@ -6089,11 +6089,6 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             });
         }
         DropImportKind::Unsupported => {
-            let audio = crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
-                .iter()
-                .map(|extension| format!(".{extension}"))
-                .collect::<Vec<_>>()
-                .join(" / ");
             report_notice(
                 ui,
                 &format!(
