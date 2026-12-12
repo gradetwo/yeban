@@ -18,9 +18,9 @@ be able to save work confidently, find it again, and return to any past state.
 
 \section{Create, Open and Save}
 
-\subsection{Seven entries in the File menu}
+\subsection{Eight entries in the File menu}
 
-The File menu has seven project-related items:
+The File menu has eight project-related items:
 
 \begin{itemize}
   \item \textbf{New Blank Project}: a project with only the master bus.
@@ -30,11 +30,12 @@ The File menu has seven project-related items:
   \item \textbf{Save As (Cmd/Ctrl+Shift+S)}: save under a different name or location.
   \item \textbf{Save As Template...}: save the current project as a user template.
   \item \textbf{Rename Project...}: change the current project's name.
+  \item \textbf{Project info...}: edit the author, project description and tags.
 \end{itemize}
 
 You can also open directly from the command line: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project}
+\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template, Rename Project and Project info}
 
 \subsection{Rename the Project}
 
@@ -43,6 +44,7 @@ You can also open directly from the command line: \texttt{yeban-app --open <path
 \subsection{Project Info}
 
 ``Project info...'' in the File menu opens the project-info dialog, where the author, project description and tags can be edited; tags go one per line and blank lines are ignored. The license and attribution still have no GUI editing entry. The title is changed under ``Rename Project...''. Where these fields are exported is shown in the metadata tables in Chapter 8.
+Author, project description and tags can be edited in ``File $\to$ Project info...'' (undoable, written at the next save); the license currently has no GUI editing entry.
 
 \subsection{The startup project chooser}
 

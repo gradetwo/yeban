@@ -18,9 +18,9 @@ zuversichtlich speichern, wiederfinden und zu jedem früheren Zustand zurückkeh
 
 \section{Erstellen, Öffnen und Speichern}
 
-\subsection{Sieben Einträge im Datei-Menü}
+\subsection{Acht Einträge im Datei-Menü}
 
-Das Datei-Menü enthält sieben projektbezogene Einträge:
+Das Datei-Menü enthält acht projektbezogene Einträge:
 
 \begin{itemize}
   \item \textbf{Neues leeres Projekt}: ein Projekt mit nur dem Master-Bus.
@@ -30,11 +30,12 @@ Das Datei-Menü enthält sieben projektbezogene Einträge:
   \item \textbf{Speichern unter (Cmd/Ctrl+Shift+S)}: unter einem anderen Namen oder an einem anderen Ort speichern.
   \item \textbf{Als Vorlage speichern...}: den aktuellen Projektstand als Benutzervorlage sichern.
   \item \textbf{Projekt umbenennen...}: den Namen des aktuellen Projekts ändern.
+  \item \textbf{Projektinformationen...}: Autor, Projektbeschreibung und Tags bearbeiten.
 \end{itemize}
 
 Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern und Projekt umbenennen}
+\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern, Projekt umbenennen und Projektinformationen}
 
 \subsection{Projekt umbenennen}
 
@@ -43,6 +44,7 @@ Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open 
 \subsection{Projektinfo}
 
 „Projektinfo...“ im Datei-Menü öffnet den Projektinfo-Dialog, in dem Autor, Projektbeschreibung und Tags bearbeitet werden können; Tags stehen eine pro Zeile, Leerzeilen werden ignoriert. Lizenz und Attribution haben weiterhin keinen GUI-Bearbeitungseinstieg. Der Titel wird unter „Projekt umbenennen...“ geändert. Wohin diese Felder exportiert werden, zeigen die Metadaten-Tabellen in Kapitel 8.
+Autor, Projektbeschreibung und Tags lassen sich unter „Datei $\to$ Projektinformationen...“ bearbeiten (rückgängig zu machen, wird beim nächsten Speichern geschrieben); für die Lizenz gibt es derzeit keinen Bearbeitungseintrag in der grafischen Oberfläche.
 
 \subsection{Die Start-Projektauswahl}
 
