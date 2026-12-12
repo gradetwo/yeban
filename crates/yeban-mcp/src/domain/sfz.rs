@@ -4472,3 +4472,42 @@ mod include_missing_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probe_sample_header_accepts_aiff() {
+        // 立体声 48 kHz、2 帧、16-bit 的最小 AIFF 夹具：同一文件 SFZ
+        // 装载腿可解码，样本探针不得再报 Unsupported。
+        let mut comm = Vec::new();
+        comm.extend_from_slice(&2u16.to_be_bytes());
+        comm.extend_from_slice(&2u32.to_be_bytes());
+        comm.extend_from_slice(&16u16.to_be_bytes());
+        comm.extend_from_slice(&[0x40, 0x0E, 0xBB, 0x80, 0, 0, 0, 0, 0, 0]);
+        let mut ssnd = vec![0u8; 8];
+        for sample in [16384i16, -16384, 0, 8192] {
+            ssnd.extend_from_slice(&sample.to_be_bytes());
+        }
+        let mut form = Vec::new();
+        form.extend_from_slice(b"FORM");
+        let body_len = (4 + 8 + comm.len() + 8 + ssnd.len()) as u32;
+        form.extend_from_slice(&body_len.to_be_bytes());
+        form.extend_from_slice(b"AIFF");
+        form.extend_from_slice(b"COMM");
+        form.extend_from_slice(&(comm.len() as u32).to_be_bytes());
+        form.extend_from_slice(&comm);
+        form.extend_from_slice(b"SSND");
+        form.extend_from_slice(&(ssnd.len() as u32).to_be_bytes());
+        form.extend_from_slice(&ssnd);
+
+        let dir = std::env::temp_dir().join(format!("yeban-sfz-probe-aiff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("sample.aiff");
+        std::fs::write(&path, &form).expect("write fixture");
+        let outcome = probe_sample_header(&path);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(outcome.is_ok(), "AIFF probe must pass: {outcome:?}");
+    }
+}

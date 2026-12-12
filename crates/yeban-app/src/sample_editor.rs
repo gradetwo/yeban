@@ -448,7 +448,9 @@ fn collect_jobs(
     }
 }
 
-/// 递归收集目录下的音频文件（`.wav` / `.wave` / `.flac` / `.ogg`）。
+/// 递归收集目录下的音频文件，扩展名口径复用导入唯一事实源
+/// [`crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS`]（含 AIFF 族），
+/// 不得手抄清单——手抄曾漏掉 `.aif` / `.aiff` / `.aifc` 致目录批处理无声漏件。
 fn collect_audio_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|error| format!("读目录失败: {error}"))?;
     for entry in entries {
@@ -460,10 +462,9 @@ fn collect_audio_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String>
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| {
-                ext.eq_ignore_ascii_case("wav")
-                    || ext.eq_ignore_ascii_case("wave")
-                    || ext.eq_ignore_ascii_case("flac")
-                    || ext.eq_ignore_ascii_case("ogg")
+                crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+                    .iter()
+                    .any(|supported| ext.eq_ignore_ascii_case(supported))
             })
         {
             out.push(path);
@@ -920,5 +921,42 @@ fn process_one(job: &mut SampleJob, options: &SampleEditCliOptions, target_rms: 
         layers: layer_rows,
         status: "ok",
         reason: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collect_audio_files_includes_aiff_family() {
+        let dir = std::env::temp_dir().join(format!("yeban-collect-audio-{}", std::process::id()));
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).expect("temp dir");
+        for name in [
+            "a.aif", "b.aiff", "c.aifc", "d.wav", "e.flac", "f.ogg", "g.txt", "h",
+        ] {
+            std::fs::write(dir.join(name), b"x").expect("write fixture");
+        }
+        std::fs::write(sub.join("i.AIFF"), b"x").expect("write fixture");
+        let mut out = Vec::new();
+        collect_audio_files(&dir, &mut out).expect("collect");
+        let mut names: Vec<String> = out
+            .iter()
+            .map(|path| {
+                path.file_name()
+                    .expect("file name")
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "a.aif", "b.aiff", "c.aifc", "d.wav", "e.flac", "f.ogg", "i.AIFF"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

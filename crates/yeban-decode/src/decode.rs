@@ -62,6 +62,24 @@ pub fn probe_path(path: &Path) -> DecodeResult<MediaProbe> {
     let len = std::fs::metadata(path)?.len();
     let defaults = PcmBudget::default();
     limits::check_input_len(len, &defaults)?;
+    // AIFF/AIFC 走自研解码腿（symphonia aiff feature 刻意不启用），探针
+    // 须同口径分派，否则可解码的 AIFF 会被误判不支持。按魔数判定，
+    // .aif/.aiff/.aifc 后缀与误命名文件一并覆盖。
+    {
+        let mut magic = [0_u8; 12];
+        let read = File::open(path)?.read(&mut magic)?;
+        if crate::aiff::is_aiff_bytes(&magic[..read]) {
+            let bytes = std::fs::read(path)?;
+            let probe = crate::aiff::probe_aiff_bytes(&bytes)?;
+            if probe.channels > 2 {
+                return Err(DecodeError::TooManyStreamChannels {
+                    channels: probe.channels,
+                    limit: 2,
+                });
+            }
+            return Ok(probe);
+        }
+    }
     let options = DecodeOptions {
         budget: PcmBudget {
             max_pcm_bytes: u64::MAX,
@@ -1075,5 +1093,54 @@ where
 
     fn byte_len(&self) -> Option<u64> {
         Some(self.len)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 立体声 48 kHz、2 帧、16-bit 的最小 AIFF/AIFC 夹具。
+    fn aiff_fixture(aifc: bool) -> Vec<u8> {
+        let mut comm = Vec::new();
+        comm.extend_from_slice(&2u16.to_be_bytes());
+        comm.extend_from_slice(&2u32.to_be_bytes());
+        comm.extend_from_slice(&16u16.to_be_bytes());
+        // 48000 的 IEEE 754 80-bit 扩展浮点（大端）。
+        comm.extend_from_slice(&[0x40, 0x0E, 0xBB, 0x80, 0, 0, 0, 0, 0, 0]);
+        if aifc {
+            comm.extend_from_slice(b"NONE");
+        }
+        let mut ssnd = vec![0u8; 8];
+        for sample in [16384i16, -16384, 0, 8192] {
+            ssnd.extend_from_slice(&sample.to_be_bytes());
+        }
+        let mut form = Vec::new();
+        form.extend_from_slice(b"FORM");
+        let body_len = (4 + 8 + comm.len() + 8 + ssnd.len()) as u32;
+        form.extend_from_slice(&body_len.to_be_bytes());
+        form.extend_from_slice(if aifc { b"AIFC" } else { b"AIFF" });
+        form.extend_from_slice(b"COMM");
+        form.extend_from_slice(&(comm.len() as u32).to_be_bytes());
+        form.extend_from_slice(&comm);
+        form.extend_from_slice(b"SSND");
+        form.extend_from_slice(&(ssnd.len() as u32).to_be_bytes());
+        form.extend_from_slice(&ssnd);
+        form
+    }
+
+    #[test]
+    fn probe_path_reads_aiff_family_headers() {
+        let dir = std::env::temp_dir().join(format!("yeban-probe-aiff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        for (name, aifc) in [("a.aif", false), ("b.aiff", false), ("c.aifc", true)] {
+            let path = dir.join(name);
+            std::fs::write(&path, aiff_fixture(aifc)).expect("write fixture");
+            let probe = probe_path(&path).expect("AIFF probe must succeed");
+            assert_eq!(probe.channels, 2, "{name}");
+            assert_eq!(probe.sample_rate, 48_000, "{name}");
+            assert_eq!(probe.declared_frames, Some(2), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
