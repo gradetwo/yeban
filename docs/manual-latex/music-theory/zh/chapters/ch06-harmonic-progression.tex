@@ -214,6 +214,19 @@ I–V–vi–IV 的循环感来自“主—属—主替补—下属”：vi 把 
 
 \textbf{范围说明：}夜半当前没有自动功能分析、终止式识别、转调检测，也没有和弦轨编辑或“按和弦名自动铺音”；和弦轨五块是固定演示数据，不是工程内可编辑和弦。和弦试听解析按和弦质量直接展开扩展音：\texttt{Cm9} 发 C--E$\flat$--G--B$\flat$--D，\texttt{Fm11} 发 F--A$\flat$--C--E$\flat$--G--B$\flat$，\texttt{G7\sharpsym9} 发 G--B--D--F--A$\sharp$，\texttt{Cm11} 发 C--E$\flat$--G--B$\flat$--D--F；9/11/\sharpsym9 扩展音已经发声，不需要在卷帘里自己叠。上述分析与转调判断都要靠耳朵和纸面分析，应用不替你做。
 
+\subsection{用 MCP 生成和弦进行，以及借用和弦怎么写进去}
+
+和弦进行生成没有 GUI 入口，只在 MCP 侧经 \texttt{yeban\_propose\_section} 提供（锚点 \texttt{crates/yeban-mcp/src/tools.rs:999}）。选项集如下：
+
+\begin{itemize}
+  \item \texttt{stylePreset}（必填）与 \texttt{bars}（必填，正整数）。流派预置共 182 条，每条自带 \texttt{typical\_progressions}、\texttt{typical\_scales}、拍号与 BPM 区间（锚点 \texttt{crates/yeban-theory/src/genre.rs:334}）。
+  \item \texttt{materialSource}：缺省 \texttt{project} 从工程片段池的可用 MIDI 材料装配段落；\texttt{theory} 则展开和弦走向并做声部连接生成骨架。下面的 \texttt{progression} 与 \texttt{harmonySeed} 只在 \texttt{theory} 路径被消费。
+  \item \texttt{progression}：缺省取该流派登记的首选走向，无登记时兜底 \texttt{I-V-vi-IV}。接受两种文本语法：罗马级数（在目标调式上展开）与绝对和弦符号（如 \texttt{Dm7-G7-Cmaj7}，符号自带根音与性质）。整串先按罗马试、失败再按符号试；\texttt{I-Dm7} 这类混合写法两边都拒。
+  \item \texttt{harmonySeed}：不给时走向取流派首选、音阶取 \texttt{primary\_scale}；给了种子，未显式给出的走向/音阶槽位从流派登记列表中确定性抽取，同种子加同其余参数得同结果。与显式 \texttt{progression} 加显式 \texttt{scale} 同时给出会被响亮拒绝，因为没有槽位可供种子消费。
+  \item 展开规则：解析走向文本时缺省 4/4、4 小节（锚点 \texttt{crates/yeban-theory/src/progression.rs:348}）；MCP 调用里 \texttt{bars} 覆盖小节数，拍号跟随工程。小节数不少于和弦数时一小节一和弦、走向循环；小节更少时和弦均分总时长。过密到 tick 网格装不下会报错，绝不静默挤压（锚点 \texttt{crates/yeban-theory/src/progression.rs:403}）。
+  \item 借用和弦没有专用开关或枚举：把变音记号直接写进 \texttt{progression} 的级数文本，如 \texttt{bVII}、\texttt{iv}、$\sharp$iv$^\circ$，生成的就是借用和弦（锚点 \texttt{crates/yeban-theory/src/progression.rs:150}）。大小写也能覆盖性质：在大调写 \texttt{II} 得到大三和弦，即副属式借用（锚点 \texttt{crates/yeban-theory/src/progression.rs:264}）；绝对符号路径（\texttt{Dm7-G7-Cmaj7}）是第三条入口。借什么、怎么回，见本章前面的借用和弦教学节。
+\end{itemize}
+
 \section{名曲里的和声进行}
 
 \begin{itemize}

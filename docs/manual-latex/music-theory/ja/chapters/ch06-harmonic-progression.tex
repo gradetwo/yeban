@@ -214,6 +214,19 @@ I--V--vi--IV のループは「主、属、主和音の代理、下属」から�
 
 \textbf{範囲に関する注記：} Yeban には現在、自動機能分析、終止検出、転調検出はなく、コードレーンの編集もない。UI には「名前からコードを綴る」操作もない。五つのコードレーンのブロックは固定のデモデータであり、編集可能なプロジェクトコードではない。試聴のパーサーはテンション音も解決する。\texttt{Cm9}、\texttt{Fm11}、\texttt{Cm11} は 9 度・11 度の音を含んで鳴り、\texttt{G7\sharpsym9} は \sharpsym{}9 の音を含んで鳴る。ただし、これは試聴側のパーサー（\texttt{host.rs} の \texttt{parse\_chord\_quality}）の能力である。理論ライブラリのパーサー（\texttt{Chord::from\_symbol}）も接尾辞表に載る形を受け付ける。接尾辞表には \texttt{Maj7}・\texttt{m11}・\texttt{7\#9}（および \texttt{7\sharpsym9} の別名）が含まれており、\texttt{G7\sharpsym9}・\texttt{Fm11}・\texttt{Cm11}・\texttt{AbMaj7} はそちらでも解析できる。接尾辞表に載らない接尾辞はエラー（\texttt{ChordQualityUnknown}）として拒否される。テンション音は聴こえる音に含まれる。テンション音を省いたり別の配置で聴いたりするには、自分でロールに音を積むこと。ここでの分析と転調の判断はすべて耳と紙の上で行うものであり、アプリが代わりに行うことはない。
 
+\subsection{MCP でコード進行を生成し、借用コードを入力する}
+
+コード進行の生成に GUI の入口はない。MCP 側の \texttt{yeban\_propose\_section} でのみ提供される（アンカー \texttt{crates/yeban-mcp/src/tools.rs:999}）。オプション一式は次のとおり。
+
+\begin{itemize}
+  \item \texttt{stylePreset}（必須）と \texttt{bars}（必須、正の整数）。ジャンルプリセットは 182 件あり、それぞれ \texttt{typical\_progressions}、\texttt{typical\_scales}、拍子、BPM 範囲を持つ（アンカー \texttt{crates/yeban-theory/src/genre.rs:334}）。
+  \item \texttt{materialSource}：既定の \texttt{project} はプロジェクトのクリッププールにある使用可能な MIDI 素材からセクションを組み立てる。\texttt{theory} は代わりにコード進行を展開し、声部進行を付けて骨格を生成する。以下の \texttt{progression} と \texttt{harmonySeed} は \texttt{theory} 経路でのみ消費される。
+  \item \texttt{progression}：既定ではそのジャンルに登録された最初の典型進行を使い、登録がなければ \texttt{I-V-vi-IV} にフォールバックする。テキスト構文は二つ受け付ける。ローマ数字の度数（対象スケール上で展開）と、\texttt{Dm7-G7-Cmaj7} のような絶対コード記号（ルートと性質は記号自体が持つ）である。文字列全体をまずローマ数字として、失敗したら記号として試す。\texttt{I-Dm7} のような混合表記は両方に拒否される。
+  \item \texttt{harmonySeed}：種がなければ進行はジャンルの最初の典型進行、スケールは \texttt{primary\_scale} になる。種を与えると、明示されなかった進行／スケールの枠がジャンルの登録リストから決定的に抽出される。同じ種と同じ他パラメータでは同じ結果になる。明示した \texttt{progression} と明示した \texttt{scale} の両方と種を同時に与えると、種が埋める枠が残っていないため、はっきりと拒否される。
+  \item 展開規則：進行テキストの解析は既定で 4/4、4 小節である（アンカー \texttt{crates/yeban-theory/src/progression.rs:348}）。MCP 呼び出しでは \texttt{bars} が小節数を上書きし、拍子はプロジェクトに従う。小節数がコード数以上なら 1 小節に 1 コードで進行が循環し、小節が少なければコードが総時間を均等に分ける。tick グリッドに収まらないほど密な進行はエラーであり、黙って圧縮されることはない（アンカー \texttt{crates/yeban-theory/src/progression.rs:403}）。
+  \item 借用コードに専用スイッチや列挙はない。\texttt{bVII}、\texttt{iv}、$\sharp$iv$^\circ$ のように変化記号を \texttt{progression} の度数テキスト自体に書けば、生成されるのは借用コードである（アンカー \texttt{crates/yeban-theory/src/progression.rs:150}）。大文字小文字も性質を上書きする。長調で \texttt{II} と書けば長三和音になり、副属和音式の借用になる（アンカー \texttt{crates/yeban-theory/src/progression.rs:264}）。絶対記号経路（\texttt{Dm7-G7-Cmaj7}）が第三の入口である。何を借りてどう戻るかは、本章前半の借用コードの節を参照。
+\end{itemize}
+
 \section{実際の曲における和声進行}
 
 \begin{itemize}

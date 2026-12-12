@@ -214,6 +214,19 @@ I--V--vi--IV 루프는 '주음, 지배, 주음 대체, 속음'에서 온다. vi�
 
 \textbf{범위 알림:} Yeban에는 현재 자동 기능 분석, 카덴자 감지, 전조 감지도 없고 화음 레인 편집이나 '이름으로 화음 쓰기' 동작도 없다. 다섯 화음 레인 블록은 편집 가능한 프로젝트 화음이 아니라 고정된 데모 데이터다. 시연 파서는 화음 품질에 따라 확장음을 직접 펼친다: \texttt{Cm9}는 C--E\flatsym{}--G--B\flatsym{}--D, \texttt{Fm11}는 F--A\flatsym{}--C--E\flatsym{}--G--B\flatsym{}, \texttt{G7\sharpsym{}9}는 G--B--D--F--A\sharpsym{}, \texttt{Cm11}는 C--E\flatsym{}--G--B\flatsym{}--D--F로 울린다. 9/11/\sharpsym{}9 확장음은 이미 소리 나므로 롤에서 직접 음을 쌓을 필요가 없다. 여기서의 모든 분석과 전조 판단은 귀와 종이로 하며, 앱이 대신해 주지 않는다.
 
+\subsection{MCP로 화음 진행 생성하기와 차용 화음 입력}
+
+화음 진행 생성에는 GUI 진입점이 없다. MCP 쪽의 \texttt{yeban\_propose\_section}으로만 제공된다(앵커 \texttt{crates/yeban-mcp/src/tools.rs:999}). 옵션 집합은 다음과 같다.
+
+\begin{itemize}
+  \item \texttt{stylePreset}(필수)과 \texttt{bars}(필수, 양의 정수). 장르 프리셋은 182개이며 각각 \texttt{typical\_progressions}, \texttt{typical\_scales}, 박자표, BPM 범위를 가진다(앵커 \texttt{crates/yeban-theory/src/genre.rs:334}).
+  \item \texttt{materialSource}: 기본값 \texttt{project}는 프로젝트 클립 풀의 사용 가능한 MIDI 재료로 섹션을 조립하고, \texttt{theory}는 대신 화음 진행을 전개해 성부 진행을 붙인 골격을 만든다. 아래 \texttt{progression}과 \texttt{harmonySeed} 옵션은 \texttt{theory} 경로에서만 소비된다.
+  \item \texttt{progression}: 기본값은 그 장르에 등록된 첫 번째 전형 진행이며, 등록이 없으면 \texttt{I-V-vi-IV}로 대체된다. 텍스트 문법은 두 가지다. 로마 숫자 급수(대상 음계 위에서 전개)와 \texttt{Dm7-G7-Cmaj7} 같은 절대 화음 기호(근음과 성질은 기호 자체가 가진다)다. 문자열 전체를 먼저 로마 숫자로, 실패하면 기호로 시도한다. \texttt{I-Dm7} 같은 혼합 표기는 양쪽 모두 거부한다.
+  \item \texttt{harmonySeed}: 씨앗이 없으면 진행은 장르의 첫 전형 진행, 음계는 \texttt{primary\_scale}이다. 씨앗을 주면 명시하지 않은 진행/음계 자리가 장르 등록 목록에서 결정적으로 뽑힌다. 같은 씨앗과 같은 나머지 매개변수에서는 같은 결과가 나온다. 명시한 \texttt{progression}과 명시한 \texttt{scale}을 씨앗과 함께 주면 씨앗이 채울 자리가 남아 있지 않아 크게 거부된다.
+  \item 전개 규칙: 진행 텍스트 파싱은 기본 4/4, 4마디다(앵커 \texttt{crates/yeban-theory/src/progression.rs:348}). MCP 호출에서는 \texttt{bars}가 마디 수를 덮어쓰고 박자표는 프로젝트를 따른다. 마디 수가 화음 수 이상이면 한 마디에 화음 하나씩 진행이 순환하고, 마디가 적으면 화음이 전체 길이를 균등하게 나눈다. tick 격자에 들어가지 않을 만큼 조밀한 진행은 오류이며 조용히 압축되지 않는다(앵커 \texttt{crates/yeban-theory/src/progression.rs:403}).
+  \item 차용 화음에는 전용 스위치나 열거형이 없다. \texttt{bVII}, \texttt{iv}, $\sharp$iv$^\circ$처럼 변화 기호를 \texttt{progression}의 급수 텍스트 자체에 쓰면 생성되는 화음이 곧 차용 화음이다(앵커 \texttt{crates/yeban-theory/src/progression.rs:150}). 대소문자도 성질을 덮어쓴다. 장조에서 \texttt{II}라고 쓰면 장3화음이 되어 부속화음식 차용이 된다(앵커 \texttt{crates/yeban-theory/src/progression.rs:264}). 절대 기호 경로(\texttt{Dm7-G7-Cmaj7})가 세 번째 입구다. 무엇을 빌리고 어떻게 돌아오는지는 이 장 앞부분의 차용 화음 절을 보라.
+\end{itemize}
+
 \section{실제 곡의 화음 진행}
 
 \begin{itemize}
