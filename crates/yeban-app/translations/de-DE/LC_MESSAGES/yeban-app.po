@@ -880,6 +880,15 @@ msgstr "Instrument / Insert von Spur #{} wechseln"
 msgid "+ 添加总线效果"
 msgstr "+ Bus-Effekt hinzufügen"
 
+msgid "双振荡器 3D 波表合成器"
+msgstr "Dual-Oszillator-3D-Wavetable-Synth"
+
+msgid "含 64 个多麦克风分层鼓组"
+msgstr "Drum-Kit mit 64 Multi-Mic-Layern"
+
+msgid "模拟 SSL 4000G 总线粘合压缩"
+msgstr "SSL-4000G-artiger Bus-Glue-Kompressor"
+
 msgid "通道检查器"
 msgstr "Kanal-Inspektor"
 
@@ -1274,8 +1283,8 @@ msgstr "Spurnamen, Part-Farben und zentrale M/S/R-Überwachung liegen im goldene
 msgid "② 内联全功能 DSP 设备机架 (Zero Popups)"
 msgstr "② Inline-DSP-Geräte-Rack mit vollem Funktionsumfang (keine Pop-ups)"
 
-msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达并具备毫秒级实时频谱。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
-msgstr "Nativer Wavetable-Synth, 8-Band-Dynamik-EQ und Bus-Glue-Kompressor liegen direkt inline im unteren Rack — alle Parameter auf einem Bildschirm, mit Echtzeitspektrum im Millisekundenbereich.\nKeine überlappenden Pop-ups mehr, die wie in klassischen Workstations die Timeline verdecken; per Doppelklick lässt sich ein Gerät bei Bedarf in ein eigenes Fenster ausklappen."
+msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
+msgstr "Nativer Wavetable-Synth, 8-Band-Dynamik-EQ und Bus-Glue-Kompressor liegen direkt inline im unteren Rack — alle Parameter auf einem Bildschirm, der EQ als parametrische Frequenzgangkurve dargestellt.\nKeine überlappenden Pop-ups mehr, die wie in klassischen Workstations die Timeline verdecken; per Doppelklick lässt sich ein Gerät bei Bedarf in ein eigenes Fenster ausklappen."
 
 msgid "③ 即时混合工作流与无感缓冲热切"
 msgstr "③ Sofortiger Hybrid-Workflow & nahtloser Puffer-Hot-Swap"

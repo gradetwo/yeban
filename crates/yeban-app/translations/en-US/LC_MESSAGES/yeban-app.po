@@ -880,6 +880,15 @@ msgstr "Switch Track #{} Instrument / Insert"
 msgid "+ 添加总线效果"
 msgstr "+ Add Bus Effect"
 
+msgid "双振荡器 3D 波表合成器"
+msgstr "Dual-Oscillator 3D Wavetable Synth"
+
+msgid "含 64 个多麦克风分层鼓组"
+msgstr "Layered Drum Kit with 64 Multi-Mic Samples"
+
+msgid "模拟 SSL 4000G 总线粘合压缩"
+msgstr "SSL 4000G-Style Bus Glue Compressor"
+
 msgid "通道检查器"
 msgstr "Channel Inspector"
 
@@ -1274,8 +1283,8 @@ msgstr "Track names, part colors, and core M/S/R monitoring sit in the golden si
 msgid "② 内联全功能 DSP 设备机架 (Zero Popups)"
 msgstr "② Inline Full-Feature DSP Device Rack (Zero Popups)"
 
-msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达并具备毫秒级实时频谱。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
-msgstr "A native wavetable synth, an 8-band dynamic EQ, and a bus glue compressor live inline in the lower rack — every parameter one screen away, with millisecond real-time spectra.\nNo more overlapping popups hiding the timeline as in traditional workstations; double-click to pop a device out into its own window when needed."
+msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
+msgstr "A native wavetable synth, an 8-band dynamic EQ, and a bus glue compressor live inline in the lower rack — every parameter one screen away, with the EQ shown as a parametric response curve.\nNo more overlapping popups hiding the timeline as in traditional workstations; double-click to pop a device out into its own window when needed."
 
 msgid "③ 即时混合工作流与无感缓冲热切"
 msgstr "③ Instant Hybrid Workflow & Seamless Buffer Hot-Swap"

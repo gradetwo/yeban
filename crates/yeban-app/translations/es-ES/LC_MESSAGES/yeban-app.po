@@ -880,6 +880,15 @@ msgstr "Cambiar instrumento / inserción de la pista #{}"
 msgid "+ 添加总线效果"
 msgstr "+ Añadir efecto de bus"
 
+msgid "双振荡器 3D 波表合成器"
+msgstr "Sintetizador wavetable 3D de dos osciladores"
+
+msgid "含 64 个多麦克风分层鼓组"
+msgstr "Kit de batería con 64 samples multicapa y varios micrófonos"
+
+msgid "模拟 SSL 4000G 总线粘合压缩"
+msgstr "Compresión de pegado de bus estilo SSL 4000G"
+
 msgid "通道检查器"
 msgstr "Inspector de canal"
 
@@ -1274,8 +1283,8 @@ msgstr "Los nombres de pista, los colores de parte y la monitorización principa
 msgid "② 内联全功能 DSP 设备机架 (Zero Popups)"
 msgstr "② Rack de dispositivos DSP completo en línea (sin ventanas emergentes)"
 
-msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达并具备毫秒级实时频谱。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
-msgstr "Un sintetizador wavetable nativo, un EQ dinámico de 8 bandas y un compresor de pegado de bus viven en línea en el rack inferior: todos los parámetros a una pantalla de distancia, con espectro en tiempo real de milisegundos.\nAdiós a las ventanas emergentes que tapaban la línea de tiempo en las estaciones tradicionales; haz doble clic para abrir un dispositivo en su propia ventana cuando lo necesites."
+msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
+msgstr "Un sintetizador wavetable nativo, un EQ dinámico de 8 bandas y un compresor de pegado de bus viven en línea en el rack inferior: todos los parámetros a una pantalla de distancia, con el EQ mostrado como curva de respuesta paramétrica.\nAdiós a las ventanas emergentes que tapaban la línea de tiempo en las estaciones tradicionales; haz doble clic para abrir un dispositivo en su propia ventana cuando lo necesites."
 
 msgid "③ 即时混合工作流与无感缓冲热切"
 msgstr "③ Flujo de trabajo híbrido instantáneo y cambio de búfer en caliente sin interrupciones"

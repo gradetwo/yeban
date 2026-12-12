@@ -880,6 +880,15 @@ msgstr "Changer l'instrument / l'insert de la piste #{}"
 msgid "+ 添加总线效果"
 msgstr "+ Ajouter un effet de bus"
 
+msgid "双振荡器 3D 波表合成器"
+msgstr "Synthé à table d'ondes 3D à double oscillateur"
+
+msgid "含 64 个多麦克风分层鼓组"
+msgstr "Kit de batterie multicouche à 64 échantillons multi-micros"
+
+msgid "模拟 SSL 4000G 总线粘合压缩"
+msgstr "Compresseur de bus colle façon SSL 4000G"
+
 msgid "通道检查器"
 msgstr "Inspecteur de piste"
 
@@ -1274,8 +1283,8 @@ msgstr "Les noms de pistes, les couleurs des parties et le contrôle principal M
 msgid "② 内联全功能 DSP 设备机架 (Zero Popups)"
 msgstr "② Rack DSP complet intégré (zéro fenêtre pop-up)"
 
-msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达并具备毫秒级实时频谱。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
-msgstr "Un synthé à table d'ondes natif, un EQ dynamique 8 bandes et un compresseur de bus colle vivent directement dans le rack inférieur — tous les paramètres à portée d'un écran, avec un spectre temps réel à la milliseconde.\nFini les fenêtres pop-up qui se chevauchent et masquent la timeline comme dans les stations traditionnelles ; double-cliquez pour ouvrir un appareil dans sa propre fenêtre si besoin."
+msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
+msgstr "Un synthé à table d'ondes natif, un EQ dynamique 8 bandes et un compresseur de bus colle vivent directement dans le rack inférieur — tous les paramètres à portée d'un écran, l'EQ affiché en courbe de réponse paramétrique.\nFini les fenêtres pop-up qui se chevauchent et masquent la timeline comme dans les stations traditionnelles ; double-cliquez pour ouvrir un appareil dans sa propre fenêtre si besoin."
 
 msgid "③ 即时混合工作流与无感缓冲热切"
 msgstr "③ Workflow hybride instantané et changement de buffer à chaud sans couture"
