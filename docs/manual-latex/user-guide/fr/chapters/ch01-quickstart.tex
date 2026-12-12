@@ -180,7 +180,7 @@ carte son ; le nom réel de l'appareil et le résultat de la négociation se
 consultent dans l'onglet audio du panneau des paramètres. Au-dessus de la barre d'état se trouve le
 panneau de vue d'ensemble du morceau, qui montre l'énergie et la structure du
 morceau entier en un seul graphique. Survoler un contrôle affiche une info-bulle ;
-T active / désactive l'ensemble des info-bulles. Quand des notes sont sélectionnées, la case de sélection se lit « Sélection {nombre}·{hauteur}[–{hauteur}]·{piste} {début} – {fin} » ; par exemple, « Sélection 3·60–67·Piano 001.01.000 – 002.01.000 » signifie 3 notes sélectionnées, hauteurs MIDI de 60 à 67, sur la piste Piano, du timecode 001.01.000 au 002.01.000 ; un nom de piste de plus de 16 caractères est tronqué avec des points de suspension.
+T active / désactive l'ensemble des info-bulles. Quand des notes sont sélectionnées, la case de sélection se lit « Sélection {nombre}·{hauteur}[–{hauteur}]·{piste} {début} – {fin} » ; par exemple, « Sélection 3·60–67·Piano 001.01.000 – 002.01.000 » signifie 3 notes sélectionnées, hauteurs MIDI de 60 à 67, sur la piste Piano, du timecode 001.01.000 au 002.01.000 ; un nom de piste de plus de 16 caractères est tronqué avec des points de suspension. Si le projet comporte une \texttt{time\_signature\_map} non vide, le panorama affiche un avis sur la lacune de mesure : l'axe des temps des notes utilise encore le chiffrage supérieur et l'appartenance aux mesures après un changement n'est pas recalculée avec le nouveau chiffrage ; c'est une limitation enregistrée, pas une panne.
 
 \begin{table}[htbp]
 \centering

@@ -118,7 +118,7 @@ die verbleibende Zeit angezeigt. Neben dem Metronom-Schalter sitzt die Metronom-
 Linearer Arrangement-Modus (Timeline-Flow) und Mix- \& Mastering-Modus (Mischpult-Flow). Der Arbeitsbereich-Umschalter hat keine Zifferntasten-Bindung; nackte Zifferntasten 1--5 wechseln die Piano-Roll-Werkzeuge (1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer).
 
 Der LCD-Zeitcode lautet BBB.BB.TTT: Takt (3 Stellen), Schlag (2 Stellen), Unterteilung/Tick (3 Stellen), jeweils mit Nullen aufgefüllt; Takt und Schlag beginnen bei 1, der Tick bei 0.
-Enthält das Projekt Tempo- oder Taktart-Zuordnungen, wird der Transport-Timecode vom Projekt-Rasterformatterierer (\texttt{grid.timecode\_at}) erzeugt und nicht nach der festen Formel oben; die feste Formel gilt nur ohne Raster.
+Enthält das Projekt Tempo- oder Taktartkarten, wird der Transport-Timecode vom Projekt-Rasterformatterierer (\texttt{grid.timecode\_at}) erzeugt und nicht nach der festen Formel oben; die feste Formel gilt nur ohne Raster.
 
 Direkt rechts neben dem Tempo steht die \textbf{Taktart}-Anzeige (Projektvorgabe \texttt{4/4}): Anklicken öffnet die Eingabe, „Zähler/Nenner“ (z.\,B.\ \texttt{3/4}) eintippen und mit Enter bestätigen oder mit Esc abbrechen; der Zähler liegt bei 1--32, der Nenner ist einer von 1, 2, 4, 8, 16, 32. Nach dem Bestätigen werden die Taktstriche auf die neue Taktart umgelegt, die absoluten Ticks bestehender Clips bleiben unverändert und werden nicht verschoben; Eingaben außerhalb dieser Grenzen werden nicht übernommen.
 
@@ -166,6 +166,8 @@ nicht das ausgehandelte Geräteergebnis; echter Gerätename und Aushandlung steh
 Einstellungen auf der Seite Audio;
 darüber befindet sich das Song-Übersicht-Panel. Wenn Sie mit der Maus über ein Steuerelement
 fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·60–67·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von 60 bis 67 (MIDI-Nummern), auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen.
+
+fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·60–64·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von 60 bis 64 (MIDI-Nummern), auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen. Enthält das Projekt eine nicht leere \texttt{time\_signature\_map}, zeigt die Übersicht einen Hinweis zur Taktart-Lücke: Die Noten-Taktachse verwendet weiterhin die oberste Taktart, und die Taktzugehörigkeit nach einem Wechsel wird nicht mit der neuen Taktart neu berechnet; das ist eine registrierte Einschränkung, kein Fehler.
 
 \begin{table}[htbp]
 \centering

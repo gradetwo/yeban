@@ -168,7 +168,7 @@ la celda de acordes (actualmente muestra (none): el reconocimiento de acordes es
 del proyecto (frecuencia de muestreo / profundidad de bits) --- lo que pide el proyecto,
 no lo que negoció el dispositivo; el nombre real del dispositivo y el resultado negociado
 están en Ajustes, página Audio; debajo está el panel de resumen de la canción. Al pasar el cursor sobre un
-control aparece un tooltip; T los conmuta. Con notas seleccionadas, la celda de selección se lee «Selección {número}·{altura}[–{altura}]·{pista} {inicio} – {fin}»; por ejemplo, «Selección 3·60–67·Piano 001.01.000 – 002.01.000» significa 3 notas seleccionadas, alturas MIDI de 60 a 67, en la pista Piano, desde el timecode 001.01.000 hasta el 002.01.000; un nombre de pista de más de 16 caracteres se trunca con puntos suspensivos.
+control aparece un tooltip; T los conmuta. Con notas seleccionadas, la celda de selección se lee «Selección {número}·{altura}[–{altura}]·{pista} {inicio} – {fin}»; por ejemplo, «Selección 3·60–67·Piano 001.01.000 – 002.01.000» significa 3 notas seleccionadas, alturas MIDI de 60 a 67, en la pista Piano, desde el timecode 001.01.000 hasta el 002.01.000; un nombre de pista de más de 16 caracteres se trunca con puntos suspensivos. Si el proyecto tiene un \texttt{time\_signature\_map} no vacío, el resumen muestra un aviso sobre el hueco de compás: el eje de pulsos de las notas sigue usando la indicación superior y la pertenencia a compases tras un cambio no se recalcula con la nueva indicación; es una limitación registrada, no un fallo.
 
 \begin{table}[htbp]
 \centering

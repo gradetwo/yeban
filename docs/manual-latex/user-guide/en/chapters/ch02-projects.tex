@@ -294,6 +294,8 @@ editor; the map has three write paths: the MCP \texttt{setTempoPoint} call, a MI
 import and a Logic import. A MIDI tempo adoption sets no empty-project gate: tempo
 points read into a non-empty project still enter the map, which is not symmetric with
 the meter rules. Offline export, MCP master rendering and realtime transport
+editor; the map can only be written through the MCP \texttt{setTempoPoint} call or
+adopted from a MIDI or Logic import into a new project.
 all use the map for tick-to-frame conversion: the transport clock consumes tempo\_map
 and changes speed at its points, so heard time and displayed transport time stay aligned.
 
