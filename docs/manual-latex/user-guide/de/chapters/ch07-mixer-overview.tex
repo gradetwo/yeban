@@ -261,6 +261,8 @@ Rücksetzregeln: Stop oder Pause löscht die integrierte Loudness und den True-P
 
 True-Peak-Werte nutzen drei Basen: Das Echtzeit-Meter interpoliert mit $4\times$ Oversampling, der allgemeine Detektor voreingestellt $8\times$, Export/Mastering $16\times$. Durch die verschiedenen Basen können Echtzeit-Meter und Exportbericht um einige Zehntel dB abweichen; für die Auslieferung gilt der Exportbericht.
 
+Im Panel gibt es einen A/B-Monitorbus-Umschalter: A sind die Haupt-Nahfeld-Stereomonitore (main), B ist eine Mono-Referenz (alt). Daneben drei Tasten: DIM senkt das Monitoring um 20 dB, MONO summiert zu Mono, um Phasenauslöschung zu prüfen, SIDE lässt nur das Stereo-Differenzsignal (S = L − R) übrig. Die ganze Kette wirkt nur auf das Live-Monitoring: Rendern und Export laufen mit \texttt{monitor\_bypass} und sind nicht betroffen.
+
 \screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
 
 \subsection{Pegelanzeigen und Übersteuerungsanzeige}

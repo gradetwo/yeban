@@ -20,7 +20,7 @@ importado vai para o pool de assets do projeto e viaja com ele.
 
 \subsection{Iniciar a gravação}
 
-A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
+A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Arquivo $\to$ Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
 
 \screenshot{ch05-record-panel}{O diálogo «Configurações de áudio» com seleção de dispositivo de entrada e nível de entrada ao vivo (sem chave Arm; Arm fica no cabeçalho da faixa)}
 
@@ -36,10 +36,10 @@ O medidor de entrada não tem retenção de pico nem lâmpada de clipping: uma s
 breve pode passar despercebida; julgue o clipping pela contagem de amostras recortadas
 e pela redução sugerida no relatório de exportação. Não há controle de ganho de entrada
 no painel de gravação nem em Configurações $\to$ Áudio...; ajuste o ganho no ganho de entrada
-da faixa de canal (primeiro estágio da cadeia de inserts). Isto só vale se a faixa tiver um dispositivo Channel Strip: o ganho de entrada é o parâmetro \texttt{input\_gain\_db} desse dispositivo; sem ele, a entrada trim mostra «—» e não pode ser ajustada — o host recusa a escrita com um aviso explícito.
+da faixa de canal (o parâmetro \texttt{input\_gain\_db} do primeiro dispositivo da faixa que o expõe; ele não fica no início da cadeia de inserts — o estágio de atraso de amostragem vem antes). Isto só vale se a faixa tiver um dispositivo Channel Strip: o ganho de entrada é o parâmetro \texttt{input\_gain\_db} desse dispositivo; sem ele, a entrada trim mostra «—» e não pode ser ajustada — o host recusa a escrita com um aviso explícito.
 
 \paragraph{Sobre a monitoração de entrada: o motor tem caminho, e a barra de monitoração tem um interruptor}
-O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) delega a \texttt{toggle\_input\_monitor} (\texttt{host/tracks\_mixer.rs}), escritor único, que escreve \texttt{EngineHost::set\_input\_monitor\_enabled} (\texttt{engine\_host.rs}), e o armado deriva das faixas armadas (\texttt{host/tracks\_mixer.rs}); o interruptor vem desligado por padrão. Ligá-lo abre o caminho audível: com a monitoração ligada, a faixa armada e o dispositivo presente, a entrada é ouvida pelo master. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
+O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) delega a \texttt{toggle\_input\_monitor} (\texttt{host/tracks\_mixer.rs}), escritor único, que escreve \texttt{EngineHost::set\_input\_monitor\_enabled} (\texttt{engine\_host.rs}), e o armado deriva das faixas armadas (\texttt{host/tracks\_mixer.rs}); o interruptor vem desligado por padrão. Ligá-lo abre o caminho audível: com a monitoração ligada, a faixa armada e o dispositivo presente, a entrada é ouvida pelo bus de monitoração. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
 
 Ao abrir Configurações $\to$ Áudio..., o app abre um fluxo temporário de teste de
 entrada para a entrada escolhida e a leitura mostra primeiro «Teste de entrada
@@ -55,8 +55,7 @@ A monitoração tem quatro estados, mostrados como texto na área de monitoraç�
 
 \subsection{Onde as gravações vão parar}
 
-Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto com seus fatos
-reais decodificados (frames, taxa de amostragem, canais, profundidade de bits) e, quando a
+Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto (frames e taxa de amostragem não são registrados na deposição, e o índice de assets não guarda canais nem profundidade de bits) e, quando a
 fiação está completa, uma operação de ``adição de clip'' é confirmada no projeto — assim a
 gravação aparece na linha do tempo, não apenas como um WAV no disco. Se a montagem atual
 não conecta a face de gravação ao projeto, o aplicativo apenas grava no disco e não finge
@@ -133,13 +132,22 @@ Padrões: um projeto novo começa com o metrônomo desligado e a contagem de ent
 
 \subsection{Entrada MIDI por hardware}
 
-Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos (duração ajustável pela variável de ambiente \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS}, até 600 segundos) e escreve as notas emparelhadas na primeira trilha que não é o bus principal e contém um clip MIDI. Sem essa trilha, a captura falha e explica o motivo.
+Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos por padrão, duração configurável com a variável de ambiente \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} (até 600 segundos), e escreve as notas emparelhadas na primeira trilha que não é o bus principal e contém um clip MIDI. Sem essa trilha, a captura falha e explica o motivo.
 
-A linha de status da caixa indica o estado atual, e a lista de portas marca o dispositivo conectado com uma marca de seleção. «Atualizar dispositivos» enumera as portas novamente; se o dispositivo conectado desaparecer, ou seu nome deixar de ser único, o aplicativo o desconecta e pede para escolher outro. Os eventos ao vivo vão para a trilha MIDI selecionada no momento. Se a compilação foi feita sem o recurso \texttt{midi-input}, abrir a caixa mostra o erro de recurso desativado em vez da lista de portas.
+A linha de status da caixa indica o estado atual, e a lista de portas marca o dispositivo conectado com uma marca de seleção. «Atualizar dispositivos» enumera as portas novamente; se o dispositivo conectado desaparecer, ou seu nome deixar de ser único, o aplicativo o desconecta e pede para escolher outro. Os eventos ao vivo vão para a trilha MIDI selecionada no momento, desde que ela tenha uma colocação de clip MIDI; sem ela, o destino é recusado com um erro. Se a compilação foi feita sem o recurso \texttt{midi-input}, abrir a caixa mostra o erro de recurso desativado em vez da lista de portas.
 
-Entrada em linha de comando: \texttt{--midi-in} abre uma porta de entrada MIDI física, captura durante uma janela fixa (\texttt{--midi-in-seconds}, 3 segundos por padrão, 600 no máximo; o comando sempre termina quando a janela acaba) e depois deposita os eventos na partitura ou em som.
+Entrada em linha de comando: \texttt{--midi-in} abre uma porta de entrada MIDI física, captura durante uma janela fixa (\texttt{--midi-in-seconds}, 3 segundos por padrão, 600 no máximo; o comando sempre termina quando a janela acaba; a linha de relatório traz dois contadores: \texttt{unsupported=} (mensagens recebidas sem conteúdo) e \texttt{dropped-events=} (eventos descartados porque o anel estava cheio)) e depois deposita os eventos na partitura ou em som.
 
-A compilação padrão do \texttt{yeban-app} inclui o recurso \texttt{midi-input}; somente uma compilação própria que remova os recursos padrão com \texttt{--no-default-features} devolve o erro estruturado e explica como recompilar.
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: a porta é um índice totalmente decimal ou uma subcadeia do nome da porta (sensível a maiúsculas); se a subcadeia corresponder a mais de uma porta, a execução falha e enumera os candidatos em vez de adivinhar. Requer o recurso \texttt{midi-input}.
+
+  \item Partitura: \texttt{--midi-in-write-notes} converte cada nota em uma operação \texttt{Op::AddNote} com origem \texttt{OpOrigin::MidiInput}, em um único envio $\Rightarrow$ pode ser desfeita e fica no histórico de envios; a exportação e o salvar como do mesmo comando as veem.
+  \item Som: \texttt{--midi-in-render <path>} empurra os mesmos eventos pelo anel de eventos do motor e renderiza um WAV de 24 bits offline; a linha de relatório \texttt{poly-notes-triggered=} atesta que os eventos chegaram ao instrumento. Este caminho não exige escrever o projeto antes; quadros, taxa de amostragem e canais seguem os padrões de \texttt{--export-wav} (8 s, 48 kHz, estéreo). As duas opções podem ser dadas juntas, e as linhas do relatório descrevem cada resultado.
+  \item Trilha de destino: \texttt{--midi-in-track} escolhe a trilha por número ou por subcadeia do nome (as mesmas regras da seleção de porta); o padrão depende do caminho: para escrever notas, a primeira trilha que não é o bus principal e contém um clip MIDI — sem ela, a escrita é recusada com um aviso explícito; apenas para renderizar, a primeira trilha que não é o bus principal, sem exigir clip MIDI.
+  \item Pré-requisito de build: a compilação padrão do \texttt{yeban-app} inclui o recurso \texttt{midi-input}; somente uma compilação própria que remova os recursos padrão com \texttt{--no-default-features} devolve o erro estruturado e explica como recompilar.
+\end{itemize}
+
+«A partitura reage» e «o som reage» são duas coisas distintas: só \texttt{--midi-in-write-notes} toca o projeto, e só \texttt{--midi-in-render} produz som.
 
 Backends de plataforma: a entrada MIDI física é fornecida pela biblioteca \texttt{midir}. No Windows ela usa o backend padrão do Windows do midir, no macOS o CoreMIDI, no Linux o ALSA; um dispositivo precisa estar visível para o sistema operacional antes de poder aparecer na lista de portas.
 
@@ -191,8 +199,7 @@ punch e a faixa selecionada (ver a subseção anterior).
 
 Arquivo $\to$ Importar arquivo de áudio... lê áudio para dentro do projeto; As extensões de áudio aceitas são \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} e \texttt{.aifc}. \texttt{.mp3} não pode ser importado (é um formato só de exportação); arrastar ou importar um arquivo \texttt{.mp3} é explicitamente recusado. Faixa $\to$
 Colocar o áudio importado mais recente na faixa de áudio atual o coloca na linha do tempo
-da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada, então
-confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
+da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada — se nenhuma faixa de áudio válida estiver selecionada, o clip cai na primeira faixa de áudio do projeto —, então confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
 
 \subsection{Importação por arrastar e soltar}
 

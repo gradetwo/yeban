@@ -23,8 +23,8 @@ material goes into the project's asset pool and travels with it.
 Recording is not done from a separate panel; it takes three steps. First pick the
 input device in Settings $\to$ Audio... and watch the input level (shown live while
 the panel is open) to confirm a signal is coming in. Then arm\index{record arm} the target track with
-the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
-transport bar to start recording, and press it again to stop. Input monitoring is controlled separately by the switch on the monitor strip: it is wired and off by default, and Arm only changes the armed state without enabling monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
+the Arm button (the button always shows R and the armed state is shown by a red background; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
+transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
 stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
 
@@ -41,7 +41,7 @@ by dB, so near full scale it barely appears to move.
 The input meter has no peak hold and no clipping lamp: a brief overload can go unseen;
 judge clipping from the clipped-sample count and suggested trim in the export report.
 There is no input-gain control on the recording panel or in Settings $\to$ Audio...;
-adjust gain at the channel strip's input gain (the first stage of the insert chain).
+adjust gain at the channel strip's input gain (the \texttt{input\_gain\_db} parameter of the first device on the track that exposes it; it does not sit at the head of the insert chain — the sample delay stage comes before it).
 
 \paragraph{About input monitoring: the engine has a path, and the monitor bar has a switch}
 The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up and defaults to off, updating armed state from the armed tracks. Turning it on enables the resident probe and level meter — whether input audio is actually heard at the speakers still depends on the engine input bus and monitor routing. To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
@@ -59,8 +59,7 @@ The monitor has four states, shown as text in the monitor area of the transport 
 
 \subsection{Where recordings land}
 
-After a successful stop, the bytes land in the project's asset pool with their real
-decoded facts (frames, sample rate, channels, bit depth) and, when the wiring is
+After a successful stop, the bytes land in the project's asset pool (frames and sample rate are not recorded at landing, and the asset index keeps neither channels nor bit depth) and, when the wiring is
 complete, an ``add clip'' operation is committed to the project — so the recording
 appears on the timeline, not only as a WAV on disk. If the current assembly does not
 wire the recording write face into the project, the app only writes to disk and does
@@ -89,7 +88,7 @@ One press of the record button uses a single input stream from a single input de
 
 With the loop on and a valid range (end after start), every pass around the loop records another take: passes are cut at the full loop length, each pass is its own WAV (first \texttt{base.wav}, then \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), all passes hang on the first pass's clip as a take group, and identical passes are deduplicated; with multiple passes the receipt appends \texttt{takes=N}. The take group is visible through the MCP view's \texttt{take\_groups} and playback uses the active take, but the interface currently has no take-switching control --- takes cannot be switched in the GUI; for take groups and placements see Chapter~\ref{ch:tracks-clips}.
 
-The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval --- then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track.
+The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval --- then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track. If an old clip only partially overlaps the punch interval, the whole landing is likewise refused (\texttt{PunchPartialOverlap}): no partial replacement and no trimming of the old clip.
 
 \subsection{Punch-in / Punch-out recording}
 
@@ -155,11 +154,7 @@ punch interval and the selected track (see the previous subsection).
 GUI entry: Settings $\to$ MIDI Input... opens the MIDI Input Settings dialog, where you
 can refresh and select a physical MIDI input port. Selecting a port connects immediately;
 the device name is remembered and restored on the next launch. Disable MIDI Input
-disconnects it. While connected, events are sent to the engine as they arrive and can be
-heard directly. The MIDI Input (Hardware) button in the module rail performs a separate
-3-second capture (the duration can be changed with the \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} environment variable, up to 600 seconds) and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.
-
-The dialog's status line shows the current state, and the port list marks the connected device with a check mark. ``Refresh devices'' re-enumerates the ports; if the connected device disappears, or its name stops being unique, the application disconnects it and asks you to choose another. Live events go to the currently selected MIDI track; when no MIDI track is selected they are dropped. If the build lacks the \texttt{midi-input} feature, opening the dialog shows the feature-not-enabled error instead of the port list.
+disconnects it. While connected, events are sent to the engine as they arrive and can be heard directly. Live events go to the currently selected MIDI track, which must contain a MIDI clip placement; without one, the target is refused loudly. The MIDI Input (Hardware) button in the module rail performs a separate 3-second capture by default, configurable with the \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} environment variable (up to 600 seconds), and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.
 
 Platform backends: physical MIDI input is provided by the \texttt{midir} library. On
 Windows it uses midir's default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
@@ -204,8 +199,7 @@ The command-line entry consists of five switches; their defaults and refusal rul
 
 File $\to$ Import Audio File... reads audio into the project; Accepted audio extensions are \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} and \texttt{.aifc}. \texttt{.mp3} cannot be imported (it is an export-only format); dragging in or importing an \texttt{.mp3} file is explicitly refused. Track $\to$ Place Latest
 Imported Audio on Current Audio Track puts it on the current audio track's timeline.
-The landing point follows the playhead and the selected track, so check both before
-placing to avoid putting material on the wrong track or at the wrong position.
+The landing point follows the playhead and the selected track — if no valid audio track is selected, the clip lands on the project's first audio track — so check both before placing to avoid putting material on the wrong track or at the wrong position.
 
 \subsection{Drag-and-drop import}
 
@@ -305,7 +299,7 @@ Asset pool and audio assets & \texttt{audio-asset-pool} \\
 \paragraph{What you will be able to do} Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.
 
 \begin{exercise}
-Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings $\to$ Audio..., arm the track with its Arm button (showing R while armed), then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
+Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings $\to$ Audio..., arm the track with its Arm button (always showing R; the armed state is shown by a red background), then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
 \end{exercise}
 
 \textbf{Input latency compensation and the record-start notices}: the input latency typed in

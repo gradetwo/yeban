@@ -263,6 +263,8 @@ Reglas de reinicio: detener o pausar el transporte pone a cero la sonoridad inte
 
 Las lecturas de pico real usan tres bases: el medidor en tiempo real interpola con sobremuestreo $4\times$, el detector general por defecto $8\times$ y la exportación/mastering $16\times$. Con bases distintas, el medidor en tiempo real y el informe de exportación pueden diferir en unas décimas de dB; para la entrega manda el informe de exportación.
 
+El panel tiene un conmutador de buses de monitorización A/B: A son los monitores estéreo de campo cercano principales (main), B es una referencia mono (alt). Junto a él hay tres botones: DIM atenúa la monitorización 20 dB, MONO suma a mono para comprobar la cancelación de fase, SIDE deja solo la señal de diferencia estéreo (S = L − R). Toda la cadena solo actúa sobre la escucha en vivo: el renderizado y la exportación usan \texttt{monitor\_bypass} y no se ven afectados.
+
 \screenshot{ch07-control-room}{El panel de la sala de control mostrando el nivel del bus maestro y las lecturas de sonoridad}
 
 \subsection{Medidores e indicación de recorte}

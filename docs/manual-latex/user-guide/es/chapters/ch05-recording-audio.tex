@@ -36,7 +36,7 @@ El medidor de entrada no tiene retención de pico ni piloto de recorte: una sobr
 breve puede pasar inadvertida; juzga el recorte por el número de muestras recortadas y
 la reducción sugerida en el informe de exportación. No hay control de ganancia de entrada
 ni en el panel de grabación ni en Ajustes $\to$ Audio...; ajusta la ganancia en la
-ganancia de entrada del canal (primera etapa de la cadena de inserts).
+ganancia de entrada del canal (el parámetro \texttt{input\_gain\_db} del primer dispositivo de la pista que lo expone; no está a la cabeza de la cadena de inserts — la etapa de retardo de muestreo va antes).
 
 \paragraph{Sobre la monitorización de entrada: el motor tiene ruta, y la barra de monitorización tiene un interruptor}
 El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{engine\_host.rs}), y el armado se deriva de las pistas armadas (\texttt{host/tracks\_mixer.rs}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor. Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
@@ -55,9 +55,7 @@ La monitorización tiene cuatro estados, que se muestran como texto en la zona d
 
 \subsection{Dónde caen las grabaciones}
 
-Tras una parada correcta, los bytes caen en el banco de recursos del proyecto con
-sus datos reales decodificados (tramas, frecuencia de muestreo, canales, profundidad
-de bits) y, cuando el cableado está completo, se confirma una operación de «añadir
+Tras una parada correcta, los bytes caen en el banco de recursos del proyecto (al depositar no se registran las tramas ni la frecuencia de muestreo, y el índice de recursos no guarda ni los canales ni la profundidad de bits) y, cuando el cableado está completo, se confirma una operación de «añadir
 clip» al proyecto — de modo que la grabación aparece en la línea de tiempo, no solo
 como un WAV en el disco. Si el ensamblaje actual no conecta la cara de escritura de
 la grabación con el proyecto, la aplicación solo escribe en el disco y no finge que
@@ -86,7 +84,7 @@ Una pulsación del botón de grabación usa una única corriente de entrada de u
 
 Con el bucle activado y un intervalo válido (fin posterior al inicio), cada vuelta graba otra toma: las pasadas se cortan a la longitud completa del bucle, cada pasada es un WAV propio (primero \texttt{base.wav}, luego \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), todas cuelgan del clip de la primera pasada como grupo de tomas y las pasadas idénticas se deduplican; con varias pasadas el recibo añade \texttt{takes=N}. El grupo de tomas se ve en \texttt{take\_groups} de la vista MCP y la reproducción usa la toma activa, pero la interfaz no tiene hoy control para cambiar de toma: no se puede cambiar en la GUI; sobre grupos de tomas y colocaciones, véase el capítulo~\ref{ch:tracks-clips}.
 
-El destino se decide por la siguiente prioridad, gana la primera coincidencia: pistas de audio armadas; la pista de audio seleccionada; el proyecto tiene exactamente una pista de audio; en caso contrario la grabación se rechaza con un aviso y nunca cae silenciosamente en la primera pista. Hay tres casos de rechazo: el proyecto no tiene pistas de audio; hay varias pistas de audio pero ninguna armada ni seleccionada; alguna pista armada ya tiene un clip sin silenciar que se solapa con el intervalo de caída — entonces se rechaza toda la caída, sin confirmación parcial. Las reglas de punch se combinan con la multipista: el reemplazo de clips antiguos dentro del intervalo de punch se aplica por cada pista armada.
+El destino se decide por la siguiente prioridad, gana la primera coincidencia: pistas de audio armadas; la pista de audio seleccionada; el proyecto tiene exactamente una pista de audio; en caso contrario la grabación se rechaza con un aviso y nunca cae silenciosamente en la primera pista. Hay tres casos de rechazo: el proyecto no tiene pistas de audio; hay varias pistas de audio pero ninguna armada ni seleccionada; alguna pista armada ya tiene un clip sin silenciar que se solapa con el intervalo de caída — entonces se rechaza toda la caída, sin confirmación parcial. Las reglas de punch se combinan con la multipista: el reemplazo de clips antiguos dentro del intervalo de punch se aplica por cada pista armada. Si un clip antiguo solo se solapa parcialmente con el intervalo de punch, toda la caída también se rechaza (\texttt{PunchPartialOverlap}): no hay sustitución parcial ni recorte del clip antiguo.
 
 \subsection{Grabación con punch-in / punch-out}
 
@@ -134,13 +132,22 @@ Valores por defecto: un proyecto nuevo empieza con el metrónomo apagado y la cu
 
 \subsection{Entrada MIDI por hardware}
 
-Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración de entrada MIDI», donde se puede actualizar y elegir un puerto de entrada MIDI físico. Elegir un puerto lo conecta de inmediato; el nombre del dispositivo se recuerda y se restaura en el próximo inicio. «Desactivar entrada MIDI» desconecta. Mientras dura la conexión, los eventos llegan al motor en cuanto aparecen y se pueden escuchar directamente. El botón «Entrada MIDI (hardware)» de la barra de módulos hace una captura separada de 3 segundos (duración ajustable con la variable de entorno \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS}, hasta 600 segundos) y escribe las notas emparejadas en la primera pista que no es el bus principal y tiene una colocación de clip MIDI; si no hay ninguna pista así, la captura se rechaza con un aviso (no se crea automáticamente ninguna pista ni ningún clip).
+Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración de entrada MIDI», donde se puede actualizar y elegir un puerto de entrada MIDI físico. Elegir un puerto lo conecta de inmediato; el nombre del dispositivo se recuerda y se restaura en el próximo inicio. «Desactivar entrada MIDI» desconecta. Mientras dura la conexión, los eventos llegan al motor en cuanto aparecen y se pueden escuchar directamente. El botón «Entrada MIDI (hardware)» de la barra de módulos hace una captura separada de 3 segundos por defecto, duración configurable con la variable de entorno \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} (hasta 600 segundos), y escribe las notas emparejadas en la primera pista que no es el bus principal y tiene una colocación de clip MIDI; si no hay ninguna pista así, la captura se rechaza con un aviso (no se crea automáticamente ninguna pista ni ningún clip).
 
 La línea de estado del cuadro indica el estado actual, y la lista de puertos marca el dispositivo conectado con una marca de verificación. «Actualizar dispositivos» vuelve a enumerar los puertos; si el dispositivo conectado desaparece, o su nombre deja de ser único, la aplicación lo desconecta y pide elegir otro. Los eventos en vivo van a la pista MIDI seleccionada en ese momento; si no hay ninguna pista MIDI seleccionada, se descartan. Si la compilación se hizo sin la característica \texttt{midi-input}, abrir el cuadro muestra el error de característica desactivada en lugar de la lista de puertos.
 
-Entrada en línea de comando: \texttt{--midi-in} abre un puerto de entrada MIDI físico, captura durante una ventana fija (\texttt{--midi-in-seconds}, 3 segundos por defecto, 600 como máximo; el comando siempre termina cuando se acaba la ventana) y luego deposita los eventos en la partitura o en sonido.
+Entrada en línea de comando: \texttt{--midi-in} abre un puerto de entrada MIDI físico, captura durante una ventana fija (\texttt{--midi-in-seconds}, 3 segundos por defecto, 600 como máximo; el comando siempre termina cuando se acaba la ventana; la línea de informe lleva dos contadores: \texttt{unsupported=} (mensajes recibidos sin contenido) y \texttt{dropped-events=} (eventos descartados porque el anillo estaba lleno)) y luego deposita los eventos en la partitura o en sonido.
 
-La compilación predeterminada de \texttt{yeban-app} incluye la característica \texttt{midi-input}; solo una compilación propia que quite las características predeterminadas con \texttt{--no-default-features} devuelve el error estructurado y explica cómo recompilar.
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: el puerto es un índice totalmente decimal o una subcadena del nombre del puerto (sensible a mayúsculas); si la subcadena coincide con más de un puerto, la ejecución falla y enumera los candidatos en lugar de adivinar. Requiere la característica \texttt{midi-input}.
+
+  \item Partitura: \texttt{--midi-in-write-notes} convierte cada nota en una operación \texttt{Op::AddNote} con origen \texttt{OpOrigin::MidiInput}, en un solo envío $\Rightarrow$ se puede deshacer y queda en el historial de envíos; la exportación y el guardar como del mismo comando las ven.
+  \item Sonido: \texttt{--midi-in-render <path>} empuja los mismos eventos por el anillo de eventos del motor y renderiza un WAV de 24 bits sin conexión; la línea de informe \texttt{poly-notes-triggered=} atestigua que los eventos llegaron al instrumento. Este camino no requiere escribir antes el proyecto; tramas, frecuencia de muestreo y canales siguen los valores por defecto de \texttt{--export-wav} (8 s, 48 kHz, estéreo). Las dos opciones pueden darse juntas, y las líneas del informe describen cada resultado.
+  \item Pista de destino: \texttt{--midi-in-track} elige la pista por número o por subcadena del nombre (las mismas reglas que la selección de puerto); el valor por defecto depende de la rama: al escribir notas, la primera pista que no es el bus principal y tiene una colocación de clip MIDI (sin ninguna pista así se rechaza con un aviso); solo al renderizar, la primera pista que no es el bus principal (sin requerir clip MIDI).
+  \item Requisito de compilación: la compilación predeterminada de \texttt{yeban-app} incluye la característica \texttt{midi-input}; solo una compilación propia que quite las características predeterminadas con \texttt{--no-default-features} devuelve el error estructurado y explica cómo recompilar.
+\end{itemize}
+
+«La partitura reacciona» y «el sonido reacciona» son dos cosas distintas: solo \texttt{--midi-in-write-notes} toca el proyecto, y solo \texttt{--midi-in-render} produce sonido.
 
 Backends de plataforma: la entrada MIDI física la proporciona la biblioteca \texttt{midir}. En Windows usa el backend predeterminado de Windows de midir, en macOS CoreMIDI, en Linux ALSA; un dispositivo debe ser visible para el sistema operativo antes de poder aparecer en la lista de puertos.
 
@@ -193,8 +200,7 @@ punch y la pista seleccionada (véase la subsección anterior).
 
 Archivo $\to$ Importar archivo de audio... lee audio en el proyecto; Las extensiones de audio aceptadas son \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} y \texttt{.aifc}. \texttt{.mp3} no se puede importar (es solo un formato de exportación); arrastrar o importar un archivo \texttt{.mp3} se rechaza explícitamente. Pista $\to$
 Colocar el último audio importado en la pista de audio actual lo pone en la línea de
-tiempo de la pista de audio actual. El punto de colocación sigue al cabezal de
-reproducción y a la pista seleccionada, así que comprueba ambos antes de colocar
+tiempo de la pista de audio actual. El punto de colocación sigue al cabezal de reproducción y a la pista seleccionada — si no hay ninguna pista de audio válida seleccionada, el clip cae en la primera pista de audio del proyecto —, así que comprueba ambos antes de colocar
 para no poner material en la pista equivocada o en la posición equivocada.
 
 \subsection{Importación por arrastrar y soltar}

@@ -20,7 +20,7 @@ Material geht in den Asset-Pool\index{Medienpool} des Projekts über und reist m
 
 \subsection{Aufnahme starten}
 
-Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]"\index{Aufnahmebereitschaft (Arm)} scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „生成测试音 WAV" (Testton, kein Mikrofon). Stopp beendet das Schreiben.
+Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]"\index{Aufnahmebereitschaft (Arm)} scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „Datei $\to$ Testton-WAV erzeugen..." (Testton, kein Mikrofon). Stopp beendet das Schreiben.
 
 \screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
@@ -36,7 +36,7 @@ Das Eingangsmeter hat weder Peak-Hold noch eine Clipping-Lampe: eine kurze Über
 kann unbemerkt bleiben; beurteilen Sie Clipping über die Zahl übersteuerter Samples und
 die vorgeschlagene Absenkung im Exportbericht. Weder im Aufnahmepanel noch unter
 Einstellungen $\to$ Audio... gibt es einen Eingangsgain-Regler; stellen Sie den Gain am
-Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).
+Eingangsgain des Kanalzugs ein (der Parameter \texttt{input\_gain\_db} des ersten Geräts der Spur, das ihn anbietet; er sitzt nicht an der Spitze der Insert-Kette — die Sample-Verzögerung liegt davor).
 
 \paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, und die Monitoring-Leiste hat einen Schalter}
 Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet, steht standardmäßig aus und übernimmt den Arm-Zustand aus den scharfgeschalteten Spuren. Ihn einzuschalten aktiviert die residente Sonde und das Pegelmeter — ob der Eingang tatsächlich über die Lautsprecher zu hören ist, hängt weiterhin vom Eingangsbus der Engine und dem Monitor-Routing ab. Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
@@ -55,8 +55,7 @@ Das Monitoring kennt vier Zustände, die als Text im Monitoring-Bereich der Tran
 
 \subsection{Wo Aufnahmen landen}
 
-Nach einem erfolgreichen Stopp landen die Bytes im Asset-Pool des Projekts mit ihren tatsächlich
-dekodierten Fakten (Frames, Sample-Rate, Kanäle, Bittiefe) und, wenn die Verdrahtung vollständig ist,
+Nach einem erfolgreichen Stopp landen die Bytes im Asset-Pool des Projekts (Frames und Sample-Rate werden bei der Ablage nicht erfasst, und der Asset-Index speichert weder Kanäle noch Bittiefe) und, wenn die Verdrahtung vollständig ist,
 wird eine Operation „Clip hinzufügen“ im Projekt festgeschrieben — die Aufnahme
 erscheint also auf der Timeline, nicht nur als WAV auf der Festplatte. Wenn die aktuelle Assembly die
 Aufnahme-Schreibfläche nicht in das Projekt verdrahtet, schreibt die App nur auf die Festplatte und
@@ -85,7 +84,7 @@ Ein Druck auf die Aufnahmetaste nutzt nur einen Eingangsstrom von einem einzigen
 
 Bei eingeschaltetem Loop und gültigem Bereich (Ende nach Start) nimmt jede Runde einen weiteren Take auf: Die Durchgänge werden auf die volle Loop-Länge geschnitten, jeder Durchgang ist eine eigene WAV (zuerst \texttt{base.wav}, dann \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), alle Durchgänge hängen als Take-Gruppe am Clip des ersten Durchgangs, und identische Durchgänge werden dedupliziert; bei mehreren Durchgängen hängt die Quittung \texttt{takes=N} an. Die Take-Gruppe ist über \texttt{take\_groups} in der MCP-Ansicht sichtbar und die Wiedergabe nutzt den aktiven Take, aber die Oberfläche hat derzeit keine Take-Umschaltung --- Takes lassen sich in der GUI nicht wechseln; zu Take-Gruppen und Platzierungen siehe Kapitel~\ref{ch:tracks-clips}.
 
-Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer gewinnt: scharf geschaltete Audiospuren; die ausgewählte Audiospur; das Projekt hat genau eine Audiospur; andernfalls wird die Aufnahme lautstark abgelehnt und landet niemals stillschweigend auf der ersten Spur. Es gibt drei Ablehnungsfälle: Das Projekt hat keine Audiospur; es gibt mehrere Audiospuren, aber keine ist scharf geschaltet und keine ausgewählt; eine scharf geschaltete Spur hat bereits einen nicht stummgeschalteten Clip im Landungsintervall — dann wird die gesamte Landung abgelehnt, ohne Teil-Commit. Punch-Regeln lassen sich mit Mehrspur kombinieren: Das Ersetzen alter Clips innerhalb des Punch-Intervalls wird pro scharf geschalteter Spur angewendet.
+Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer gewinnt: scharf geschaltete Audiospuren; die ausgewählte Audiospur; das Projekt hat genau eine Audiospur; andernfalls wird die Aufnahme lautstark abgelehnt und landet niemals stillschweigend auf der ersten Spur. Es gibt drei Ablehnungsfälle: Das Projekt hat keine Audiospur; es gibt mehrere Audiospuren, aber keine ist scharf geschaltet und keine ausgewählt; eine scharf geschaltete Spur hat bereits einen nicht stummgeschalteten Clip im Landungsintervall — dann wird die gesamte Landung abgelehnt, ohne Teil-Commit. Punch-Regeln lassen sich mit Mehrspur kombinieren: Das Ersetzen alter Clips innerhalb des Punch-Intervalls wird pro scharf geschalteter Spur angewendet. Überlappt ein alter Clip das Punch-Intervall nur teilweise, wird die gesamte Ablage ebenfalls abgelehnt (\texttt{PunchPartialOverlap}): kein teilweiser Ersatz, kein Beschneiden des alten Clips.
 
 \subsection{Punch-Aufnahme (Punch-in / Punch-out)}
 
@@ -133,13 +132,22 @@ Vorgaben: Ein neues Projekt startet mit ausgeschaltetem Metronom und Count-in be
 
 \subsection{Hardware-MIDI-Eingang}
 
-GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch (Dauer über die Umgebungsvariable \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} einstellbar, höchstens 600 Sekunden) und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist und eine MIDI-Clip-Platzierung hat; gibt es keine solche Spur, wird die Aufnahme lautstark abgelehnt (es wird weder eine Spur noch ein Clip automatisch angelegt).
+GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch (Dauer per Umgebungsvariable \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} einstellbar, bis zu 600 Sekunden) und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist und eine MIDI-Clip-Platzierung hat; gibt es keine solche Spur, wird die Aufnahme lautstark abgelehnt (es wird weder eine Spur noch ein Clip automatisch angelegt).
 
-Die Statuszeile des Dialogs zeigt den aktuellen Zustand, und die Portliste markiert das verbundene Gerät mit einem Häkchen. „Geräte aktualisieren“ zählt die Ports neu auf; verschwindet das verbundene Gerät, oder ist sein Name nicht mehr eindeutig, trennt die Anwendung die Verbindung und bittet um eine neue Auswahl. Live-Ereignisse gehen an die aktuell ausgewählte MIDI-Spur. Wurde der Build ohne das \texttt{midi-input}-Feature erstellt, zeigt das Öffnen des Dialogs stattdessen den Fehler für das deaktivierte Feature.
+Die Statuszeile des Dialogs zeigt den aktuellen Zustand, und die Portliste markiert das verbundene Gerät mit einem Häkchen. „Geräte aktualisieren“ zählt die Ports neu auf; verschwindet das verbundene Gerät, oder ist sein Name nicht mehr eindeutig, trennt die Anwendung die Verbindung und bittet um eine neue Auswahl. Live-Ereignisse gehen an die aktuell ausgewählte MIDI-Spur, sofern sie eine MIDI-Clip-Platzierung hat; ohne eine solche wird das Ziel lautstark abgelehnt. Wurde der Build ohne das \texttt{midi-input}-Feature erstellt, zeigt das Öffnen des Dialogs stattdessen den Fehler für das deaktivierte Feature.
 
-CLI-Einstieg: \texttt{--midi-in} öffnet einen physikalischen MIDI-Eingangsport, nimmt ein festes Zeitfenster auf (\texttt{--midi-in-seconds}, standardmäßig 3 Sekunden, höchstens 600; der Befehl beendet sich immer, wenn das Fenster endet) und legt die Ereignisse danach auf der Partitur oder im Klang ab.
+CLI-Einstieg: \texttt{--midi-in} öffnet einen physikalischen MIDI-Eingangsport, nimmt ein festes Zeitfenster auf (\texttt{--midi-in-seconds}, standardmäßig 3 Sekunden, höchstens 600; der Befehl beendet sich immer, wenn das Fenster endet; die Berichtszeile trägt zwei Zähler: \texttt{unsupported=} (empfangene Nachrichten ohne Inhalt) und \texttt{dropped-events=} (Ereignisse, die wegen eines vollen Rings verworfen wurden)) und legt die Ereignisse danach auf der Partitur oder im Klang ab.
 
-Der Standard-Build von \texttt{yeban-app} enthält das \texttt{midi-input}-Feature; nur ein selbst gebauter Build, der die Standard-Features mit \texttt{--no-default-features} entfernt, meldet den strukturierten Fehler und erklärt, wie man neu baut.
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: Der Port ist entweder ein rein dezimaler Index oder ein Teilstring des Portnamens (Groß-/Kleinschreibung beachten); passt der Teilstring auf mehr als einen Port, bricht der Lauf ab und listet die Kandidaten auf, statt zu raten. Erfordert das \texttt{midi-input}-Feature.
+
+  \item Partitur: \texttt{--midi-in-write-notes} macht aus jeder Note eine \texttt{Op::AddNote}-Operation mit Herkunft \texttt{OpOrigin::MidiInput}, in einem einzigen Commit $\Rightarrow$ rückgängig zu machen und im Commit-Verlauf; Exporte und „Speichern unter“ im selben Befehl sehen sie.
+  \item Klang: \texttt{--midi-in-render <path>} schiebt dieselben Ereignisse durch den Ereignisring der Engine und rendert offline ein 24-Bit-WAV; die Berichtszeile \texttt{poly-notes-triggered=} belegt, dass die Ereignisse das Instrument erreicht haben. Dieser Weg erfordert kein vorheriges Schreiben des Projekts; Frames, Sample-Rate und Kanäle folgen den \texttt{--export-wav}-Vorgaben (8 s, 48 kHz, Stereo). Beide Schalter können zusammen angegeben werden, und die Berichtszeile beschreibt jedes Ergebnis.
+  \item Zielspur: \texttt{--midi-in-track} wählt nach Index oder Namens-Teilstring (dieselben Regeln wie die Portauswahl); der Standard hängt vom Zweig ab: Beim Schreiben von Noten ist es die erste Spur, die kein Master-Bus ist und eine MIDI-Clip-Platzierung hat (ohne eine solche Spur wird lautstark abgelehnt); nur beim Rendern ist es die erste Spur, die kein Master-Bus ist (ohne MIDI-Clip-Anforderung).
+  \item Build-Voraussetzung: Der Standard-Build von \texttt{yeban-app} enthält das \texttt{midi-input}-Feature; nur ein selbst gebauter Build, der die Standard-Features mit \texttt{--no-default-features} entfernt, meldet den strukturierten Fehler und erklärt, wie man neu baut.
+\end{itemize}
+
+„Partitur reagiert“ und „Klang reagiert“ sind zwei verschiedene Dinge: Nur \texttt{--midi-in-write-notes} berührt das Projekt, und nur \texttt{--midi-in-render} erzeugt Klang.
 
 Plattform-Backends: Der physikalische MIDI-Eingang wird von der Bibliothek \texttt{midir} bereitgestellt. Unter Windows nutzt sie midirs Standard-Windows-Backend, unter macOS CoreMIDI, unter Linux ALSA; ein Gerät muss für das Betriebssystem sichtbar sein, bevor es in der Portliste erscheinen kann.
 
@@ -192,8 +200,7 @@ nach Punch-Intervall und ausgewählter Spur (siehe vorigen Unterabschnitt).
 
 Datei $\to$ Audiodatei importieren... liest Audio in das Projekt ein; Lesbar sind die Audio-Erweiterungen \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} und \texttt{.aifc}. \texttt{.mp3} kann nicht importiert werden (nur als Exportformat); ein \texttt{.mp3}-Import oder -Drag-in wird ausdrücklich abgelehnt. Spur $\to$ Neuestes importiertes
 Audio auf die aktuelle Audiospur legen setzt es auf die Timeline der aktuellen Audiospur.
-Der Landepunkt folgt dem Playhead und der ausgewählten Spur, prüfen Sie also beides vor
-dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen.
+Der Landepunkt folgt dem Playhead und der ausgewählten Spur — ist keine gültige Audiospur ausgewählt, landet der Clip auf der ersten Audiospur des Projekts —, prüfen Sie also beides vor dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen.
 
 \subsection{Import per Drag-and-drop}
 
@@ -292,7 +299,7 @@ Asset-Pool und Audio-Assets & \texttt{audio-asset-pool} \\
 
 \paragraph{Was Sie danach können} Aufnehmen und einen Clip auf der gewünschten Spur landen, Audio importieren und kürzen, Ein-/Ausblendungen hinzufügen und einen Export gegen die Abrechnung prüfen.
 
-\paragraph{Praktische Übung} Erstellen Sie eine Audiospur und setzen Sie den Playhead auf 001.01.000; bestätigen Sie zuerst Eingabegerät und Eingangspegel in „Einstellungen $\to$ Audio...“, schalten Sie die Spur mit ihrem Arm-Schalter scharf (die Schaltfläche zeigt im aktivierten Zustand ein „R“), nehmen Sie dann mit der Aufnahmetaste (\ensuremath{\bullet}) der Transportleiste zwei Takte auf und drücken Sie sie erneut zum Stoppen, und prüfen Sie, ob der Clip auf der Timeline erscheint; kürzen Sie die führende Stille und fügen Sie ein Ausblenden hinzu; importieren Sie eine weitere Datei und platzieren Sie sie mit „Neuestes importiertes Audio...“ auf einer zweiten Spur; exportieren Sie schließlich Stems und vergleichen Sie die Clip-Zählungen in der Abrechnung.
+\paragraph{Praktische Übung} Erstellen Sie eine Audiospur und setzen Sie den Playhead auf 001.01.000; bestätigen Sie zuerst Eingabegerät und Eingangspegel in „Einstellungen $\to$ Audio...“, schalten Sie die Spur mit ihrem Arm-Schalter scharf (die Schaltfläche zeigt immer ein „R“; der aktivierte Zustand wird durch einen roten Hintergrund angezeigt), nehmen Sie dann mit der Aufnahmetaste (\ensuremath{\bullet}) der Transportleiste zwei Takte auf und drücken Sie sie erneut zum Stoppen, und prüfen Sie, ob der Clip auf der Timeline erscheint; kürzen Sie die führende Stille und fügen Sie ein Ausblenden hinzu; importieren Sie eine weitere Datei und platzieren Sie sie mit „Neuestes importiertes Audio...“ auf einer zweiten Spur; exportieren Sie schließlich Stems und vergleichen Sie die Clip-Zählungen in der Abrechnung.
 
 \textbf{Eingangslatenz-Kompensation und Hinweise beim Aufnahmestart}: Die in den Einstellungen
 eingetragene Eingangslatenz akzeptiert nur endliche Werte von $0$ bis 5000\,ms; ein leeres Feld

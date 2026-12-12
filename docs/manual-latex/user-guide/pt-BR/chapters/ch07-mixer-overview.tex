@@ -259,6 +259,8 @@ Regras de reinício: parar ou pausar o transporte zera o loudness integrado e a 
 
 As leituras de pico real usam três bases: o medidor em tempo real interpola com sobreamostragem $4\times$, o detector geral por padrão $8\times$ e a exportação/mastering $16\times$. Com bases diferentes, o medidor em tempo real e o relatório de exportação podem diferir por alguns décimos de dB; para a entrega vale o relatório de exportação.
 
+O painel tem uma chave de buses de monitoração A/B: A são os monitores estéreo near-field principais (main), B é uma referência mono (alt). Ao lado há três botões: DIM abaixa a monitoração em 20 dB, MONO soma em mono para verificar o cancelamento de fase, SIDE deixa apenas o sinal de diferença estéreo (S = L − R). Toda a cadeia só age sobre a escuta ao vivo: renderização e exportação usam \texttt{monitor\_bypass} e não são afetadas.
+
 \screenshot{ch07-control-room}{O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness}
 
 \subsection{Medidores e indicação de clipping}
