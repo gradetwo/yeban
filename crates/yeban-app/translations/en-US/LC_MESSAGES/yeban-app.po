@@ -5575,11 +5575,52 @@ msgstr "Scroll the device chain left"
 msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
 msgstr "Change the file name suffix to match the chosen format (wav / bw64 / flac / mp3 / ogg), or change the format in the dialog to match the suffix, then try again."
 
+msgid "已冻结当前轨（触发烘焙 WAV）"
+msgstr "Freeze applied to current track (WAV bake triggered)"
+
+msgid "已冻结当前轨（烘焙写出 WAV）"
+msgstr "Freeze applied to current track (WAV bake written)"
+
+msgid "已解冻当前轨（恢复实时渲染）"
+msgstr "Unfroze current track (live rendering restored)"
+
+msgid "请先选中一条要冻结/解冻的音轨"
+msgstr "Select a track to freeze / unfreeze first"
+
+msgid "没有可切换冻结状态的工程"
+msgstr "No project with a switchable freeze state"
+
+msgid "选中的音轨不在工程里"
+msgstr "The selected track is not in the project"
+
+msgid "冻结失败：{}"
+msgstr "Freeze failed: {}"
+
+msgid "解冻失败：{}"
+msgstr "Unfreeze failed: {}"
+
+msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
+msgstr "Track is already frozen: no repeat bake, and the project is unchanged"
+
+msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
+msgstr "Freeze bake skipped: track \"{}\" was not baked and falls back to the live source; reason: {}"
+
+msgid "向右滚动设备链"
+msgstr "Scroll device chain right"
+
+msgid "向左滚动设备链"
+msgstr "Scroll device chain left"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "Change the file name suffix to match the selected format (wav / bw64 / flac / mp3 / ogg), or change the format in the dialog to match the suffix, then retry."
+
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Clean up unreferenced assets (list first, then confirm deletion)"
 
 msgid "清理未用"
 msgstr "Clean up unused"
+
+msgstr "Clean unused"
 
 msgid "确认清理"
 msgstr "Confirm cleanup"
@@ -5616,3 +5657,5 @@ msgstr "MusicXML parsing failed: {}"
 
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "Confirm the file is .musicxml / .mxl; if it still fails, re-export it from the source application and try again"
+
+msgstr "Device chain horizontal scroll bar"

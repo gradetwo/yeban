@@ -5569,6 +5569,36 @@ msgstr "MIDI-Eingang: nicht verarbeitbare Nachrichten oder verlorene Events (nic
 msgid "MIDI 输入已停用，保存设备选择失败：{}"
 msgstr "MIDI-Eingang ist deaktiviert, Geräteauswahl konnte nicht gespeichert werden: {}"
 
+msgid "已冻结当前轨（触发烘焙 WAV）"
+msgstr "Aktueller Track eingefroren (WAV-Bake ausgelöst)"
+
+msgid "已冻结当前轨（烘焙写出 WAV）"
+msgstr "Aktueller Track eingefroren (WAV-Bake geschrieben)"
+
+msgid "已解冻当前轨（恢复实时渲染）"
+msgstr "Aktueller Track aufgetaut (Echtzeit-Wiedergabe wiederhergestellt)"
+
+msgid "请先选中一条要冻结/解冻的音轨"
+msgstr "Zuerst eine Spur zum Einfrieren / Auftauen auswählen"
+
+msgid "没有可切换冻结状态的工程"
+msgstr "Kein Projekt mit umschaltbarem Freeze-Zustand"
+
+msgid "选中的音轨不在工程里"
+msgstr "Die gewählte Spur ist nicht im Projekt"
+
+msgid "冻结失败：{}"
+msgstr "Einfrieren fehlgeschlagen: {}"
+
+msgid "解冻失败：{}"
+msgstr "Auftauen fehlgeschlagen: {}"
+
+msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
+msgstr "Die Spur ist bereits eingefroren: kein erneuter Bake, Projekt unverändert"
+
+msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
+msgstr "Freeze-Bake übersprungen: Spur „{}“ wurde nicht gebacken und nutzt wieder die Live-Quelle; Grund: {}"
+
 msgid "向右滚动设备链"
 msgstr "Gerätekette nach rechts scrollen"
 
@@ -5583,6 +5613,14 @@ msgstr "Nicht referenzierte Assets aufräumen (erst auflisten, dann Löschen bes
 
 msgid "清理未用"
 msgstr "Unbenutzte aufräumen"
+
+msgstr "Dateinamens-Endung an das gewählte Format anpassen (wav / bw64 / flac / mp3 / ogg) oder im Dialog das Format an die Endung anpassen, dann erneut versuchen."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Nicht referenzierte Assets aufräumen (zuerst Liste, dann Löschen bestätigen)"
+
+msgid "清理未用"
+msgstr "Ungenutztes aufräumen"
 
 msgid "确认清理"
 msgstr "Aufräumen bestätigen"
@@ -5619,3 +5657,5 @@ msgstr "MusicXML-Analyse fehlgeschlagen: {}"
 
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "Prüfen Sie, ob die Datei .musicxml / .mxl ist; wenn es weiterhin fehlschlägt, exportieren Sie sie erneut aus der Quellsoftware"
+
+msgstr "Horizontale Bildlaufleiste der Gerätekette"

@@ -5566,6 +5566,36 @@ msgstr "Entrée MIDI : messages non traités ou événements perdus (non pris en
 msgid "MIDI 输入已停用，保存设备选择失败：{}"
 msgstr "L'entrée MIDI est désactivée, échec de l'enregistrement du choix de périphérique : {}"
 
+msgid "已冻结当前轨（触发烘焙 WAV）"
+msgstr "Piste actuelle gelée (rendu WAV déclenché)"
+
+msgid "已冻结当前轨（烘焙写出 WAV）"
+msgstr "Piste actuelle gelée (rendu WAV écrit)"
+
+msgid "已解冻当前轨（恢复实时渲染）"
+msgstr "Piste actuelle dégelée (rendu temps réel rétabli)"
+
+msgid "请先选中一条要冻结/解冻的音轨"
+msgstr "Sélectionnez d'abord une piste à geler / dégeler"
+
+msgid "没有可切换冻结状态的工程"
+msgstr "Aucun projet avec un état de gel commutable"
+
+msgid "选中的音轨不在工程里"
+msgstr "La piste sélectionnée n'est pas dans le projet"
+
+msgid "冻结失败：{}"
+msgstr "Échec du gel : {}"
+
+msgid "解冻失败：{}"
+msgstr "Échec du dégel : {}"
+
+msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
+msgstr "La piste est déjà gelée : pas de nouveau rendu, projet inchangé"
+
+msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
+msgstr "Rendu de gel ignoré : la piste « {} » n'a pas été rendue et repasse à la source temps réel ; raison : {}"
+
 msgid "向右滚动设备链"
 msgstr "Faire défiler la chaîne de périphériques vers la droite"
 
@@ -5575,11 +5605,15 @@ msgstr "Faire défiler la chaîne de périphériques vers la gauche"
 msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
 msgstr "Changez le suffixe du nom de fichier pour qu'il corresponde au format choisi (wav / bw64 / flac / mp3 / ogg), ou changez le format dans la boîte de dialogue pour qu'il corresponde au suffixe, puis réessayez."
 
+msgstr "Remplacez le suffixe du nom de fichier par celui du format choisi (wav / bw64 / flac / mp3 / ogg), ou changez le format dans la boîte de dialogue pour qu'il corresponde au suffixe, puis réessayez."
+
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Nettoyer les ressources non référencées (lister d'abord, puis confirmer la suppression)"
 
 msgid "清理未用"
 msgstr "Nettoyer l'inutilisé"
+
+msgstr "Nettoyer les inutilisés"
 
 msgid "确认清理"
 msgstr "Confirmer le nettoyage"

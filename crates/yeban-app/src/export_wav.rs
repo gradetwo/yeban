@@ -1354,6 +1354,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
     planned_export_container(target.path(), options.container)?;
+
+    let _planned_container = planned_export_container(target.path(), options.container)?;
     let unmuted = unmute_master_for_export(project);
     let project: &YebanProjectV1 = unmuted.as_ref().unwrap_or(project);
     if wav_export_cancelled(cancel.as_ref()) {
@@ -1718,6 +1720,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
     planned_export_container(path, options.container)?;
+
+    let _planned_container = planned_export_container(path, options.container)?;
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
             Ok(_) => {

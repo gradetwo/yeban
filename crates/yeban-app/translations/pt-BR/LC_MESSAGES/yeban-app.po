@@ -5572,6 +5572,36 @@ msgstr "Entrada MIDI: mensagens não processáveis ou eventos perdidos (sem supo
 msgid "MIDI 输入已停用，保存设备选择失败：{}"
 msgstr "A entrada MIDI está desativada; falha ao salvar a escolha do dispositivo: {}"
 
+msgid "已冻结当前轨（触发烘焙 WAV）"
+msgstr "Faixa atual congelada (renderização WAV disparada)"
+
+msgid "已冻结当前轨（烘焙写出 WAV）"
+msgstr "Faixa atual congelada (renderização WAV gravada)"
+
+msgid "已解冻当前轨（恢复实时渲染）"
+msgstr "Faixa atual descongelada (renderização em tempo real restaurada)"
+
+msgid "请先选中一条要冻结/解冻的音轨"
+msgstr "Selecione primeiro uma faixa para congelar / descongelar"
+
+msgid "没有可切换冻结状态的工程"
+msgstr "Não há projeto com estado de congelamento alternável"
+
+msgid "选中的音轨不在工程里"
+msgstr "A faixa selecionada não está no projeto"
+
+msgid "冻结失败：{}"
+msgstr "Falha ao congelar: {}"
+
+msgid "解冻失败：{}"
+msgstr "Falha ao descongelar: {}"
+
+msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
+msgstr "A faixa já está congelada: sem nova renderização e o projeto não muda"
+
+msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
+msgstr "Renderização de congelamento ignorada: a faixa «{}» não foi renderizada e volta à fonte em tempo real; motivo: {}"
+
 msgid "向右滚动设备链"
 msgstr "Rolar a cadeia de dispositivos para a direita"
 
@@ -5583,6 +5613,11 @@ msgstr "Altere o sufixo do nome do arquivo para coincidir com o formato escolhid
 
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Limpar recursos sem referência (primeiro a lista, depois confirmar a exclusão)"
+
+msgstr "Altere o sufixo do nome do arquivo para o formato escolhido (wav / bw64 / flac / mp3 / ogg), ou mude o formato na caixa de diálogo para o do sufixo e tente de novo."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Limpar os recursos não referenciados (primeiro a lista, depois confirme a exclusão)"
 
 msgid "清理未用"
 msgstr "Limpar não usados"

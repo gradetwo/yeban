@@ -1175,6 +1175,71 @@ pub(super) fn track_audible_for_pitches(
     track_can_play_pitches(track, pitches)
 }
 
+/// 冻结/解冻被拒的统一出口：toast 里给**具体原因**，detail 走可复制通道。
+///
+/// `message` 已按当前界面语言本地化（含原因），`detail` 是原始原因（供「复制详情」）。
+fn report_freeze_failure(ui: &MainWindow, message: String, detail: String) {
+    ui.set_module_status(message.clone().into());
+    ui.set_module_status_text(message.clone().into());
+    ui.set_module_status_succeeded(false);
+    ui.set_toast_is_error(true);
+    ui.set_toast_message(message.into());
+    ui.set_toast_detail_text(detail.into());
+    ui.set_toast_action_label(crate::tr!("复制详情").into());
+    ui.set_toast_action_visible(true);
+    ui.set_toast_action_copies_details(true);
+    ui.set_show_floating_toast(true);
+}
+
+/// 冻结后把「烘焙跳过」从 stderr 抬到 GUI：点名轨道 + 原因，回退实时声源。
+///
+/// 烘焙仍由 `EngineHost` 唯一执行（本函数只 publish 一次并读 `frozen_bake_report()`），
+/// ⛔ 不在这里另起一口烘焙器。
+fn report_freeze_bake_skip(
+    ui: &MainWindow,
+    port: &UndoPort,
+    engine: &Rc<RefCell<EngineHost>>,
+    track_id: EntityId,
+) {
+    publish_project_for_audition(port, engine);
+    let reason = {
+        let host = engine.borrow();
+        host.frozen_bake_report()
+            .skipped
+            .iter()
+            .find(|skip| skip.track == track_id)
+            .map(|skip| skip.reason.clone())
+    };
+    let Some(reason) = reason else {
+        return;
+    };
+    let label = port
+        .with_project(|project| freeze_track_label(project, track_id))
+        .unwrap_or_else(|| track_id.to_canonical_string());
+    report_freeze_failure(
+        ui,
+        crate::trf!(
+            "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
+            label,
+            reason
+        ),
+        reason,
+    );
+}
+
+/// 报错时点名轨道用的标签：轨名优先，空名回退工程内 ULID。
+fn freeze_track_label(project: &YebanProjectV1, track_id: EntityId) -> String {
+    project
+        .tracks
+        .get(&track_id)
+        .map(|track| track.name.trim())
+        .filter(|name| !name.is_empty())
+        .map_or_else(
+            || track_id.to_canonical_string(),
+            std::string::ToString::to_string,
+        )
+}
+
 pub(super) fn publish_project_for_audition(port: &UndoPort, engine: &Rc<RefCell<EngineHost>>) {
     let mark = crate::engine_host::EditMark::from_display(&port.display());
     let should = {
@@ -2431,6 +2496,7 @@ pub fn wire_aether_actions(
     ui.on_track_instrument_change({
         let w = weak.clone();
         let port = Rc::clone(&port);
+        let engine = Rc::clone(&engine);
         move |id: i32, inst: SharedString| {
             let ui = try_upgrade_ui!(w);
             let inst_str = inst.as_str();
@@ -2534,6 +2600,14 @@ pub fn wire_aether_actions(
                             })
                             .flatten();
                         if let Some(old_frozen) = old_frozen {
+                            if old_frozen {
+                                report_notice(
+                                    &ui,
+                                    &crate::tr!("该轨已经是冻结状态：不重复烘焙，也不改工程"),
+                                    false,
+                                );
+                                return;
+                            }
                             let ops = vec![yeban_model::Op::SetTrackFrozen {
                                 track_id: tid,
                                 old_frozen,
@@ -2544,7 +2618,12 @@ pub fn wire_aether_actions(
                                 .is_ok()
                             {
                                 refresh_undo_window(&ui, &port, true);
-                                report_notice(&ui, "已冻结当前轨（触发烘焙 WAV）", false);
+                                report_notice(
+                                    &ui,
+                                    &crate::tr!("已冻结当前轨（触发烘焙 WAV）"),
+                                    false,
+                                );
+                                report_freeze_bake_skip(&ui, &port, &engine, tid);
                             }
                         }
                     }
@@ -3265,17 +3344,17 @@ pub fn wire_aether_actions(
                     }
                     "freeze-track" => {
                         let Some(track_id) = selected_track_entity(&ui) else {
-                            update_toast(&ui, "请先选中一条要冻结/解冻的音轨");
+                            update_toast(&ui, crate::tr!("请先选中一条要冻结/解冻的音轨"));
                             return;
                         };
                         let Some(old_frozen_opt) = port.with_project(|project| {
                             project.tracks.get(&track_id).map(|track| track.is_frozen())
                         }) else {
-                            update_toast(&ui, "没有可切换冻结状态的工程");
+                            update_toast(&ui, crate::tr!("没有可切换冻结状态的工程"));
                             return;
                         };
                         let Some(old_frozen) = old_frozen_opt else {
-                            update_toast(&ui, "选中的音轨不在工程里");
+                            update_toast(&ui, crate::tr!("选中的音轨不在工程里"));
                             return;
                         };
                         let new_frozen = !old_frozen;
@@ -3286,13 +3365,15 @@ pub fn wire_aether_actions(
                         }];
                         if let Err(err) = port.commit_ops(now_ms(), "GUI: 切换轨冻结", ops) {
                             eprintln!("[yeban-app] 冻结切换被拒绝：{err}");
-                            update_toast(
+                            let reason = err.to_string();
+                            report_freeze_failure(
                                 &ui,
                                 if new_frozen {
-                                    "冻结失败，详见日志"
+                                    crate::trf!("冻结失败：{}", reason)
                                 } else {
-                                    "解冻失败，详见日志"
+                                    crate::trf!("解冻失败：{}", reason)
                                 },
+                                reason,
                             );
                             return;
                         }
@@ -3300,11 +3381,14 @@ pub fn wire_aether_actions(
                         update_toast(
                             &ui,
                             if new_frozen {
-                                "已冻结当前轨（烘焙写出 WAV）"
+                                crate::tr!("已冻结当前轨（烘焙写出 WAV）")
                             } else {
-                                "已解冻当前轨（恢复实时渲染）"
+                                crate::tr!("已解冻当前轨（恢复实时渲染）")
                             },
                         );
+                        if new_frozen {
+                            report_freeze_bake_skip(&ui, &port, &engine, track_id);
+                        }
                     }
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
@@ -7391,4 +7475,111 @@ pub(super) fn selected_ulids_vec(ui: &MainWindow) -> Vec<String> {
         .iter()
         .map(|id| id.to_string())
         .collect()
+}
+
+#[cfg(test)]
+mod freeze_feedback_tests {
+    use super::*;
+    use crate::cli::Language;
+
+    /// 八份目标语言词表（源语言中文不在其列）。
+    const LANGS: [Language; 8] = [
+        Language::DeDe,
+        Language::EnUs,
+        Language::EsEs,
+        Language::FrFr,
+        Language::JaJp,
+        Language::KoKr,
+        Language::PtBr,
+        Language::RuRu,
+    ];
+
+    /// 冻结/解冻反馈的全部 msgid（与接线处一一对应）。
+    const MSGIDS: [&str; 10] = [
+        "已冻结当前轨（触发烘焙 WAV）",
+        "已冻结当前轨（烘焙写出 WAV）",
+        "已解冻当前轨（恢复实时渲染）",
+        "请先选中一条要冻结/解冻的音轨",
+        "没有可切换冻结状态的工程",
+        "选中的音轨不在工程里",
+        "冻结失败：{}",
+        "解冻失败：{}",
+        "该轨已经是冻结状态：不重复烘焙，也不改工程",
+        "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
+    ];
+
+    /// 八语词表都必须给出真译文（回退等于 msgid 的条目视为缺译）。
+    #[test]
+    fn every_freeze_msgid_is_translated_in_all_catalogs() {
+        for lang in LANGS {
+            for msgid in MSGIDS {
+                let text = crate::i18n::tr_in(lang, msgid);
+                assert_ne!(text, msgid, "{lang:?} 缺译：{msgid}");
+                assert!(!text.trim().is_empty(), "{lang:?} 空译：{msgid}");
+            }
+        }
+    }
+
+    /// 被拒提示必须当场给出具体原因，而不是「详见日志」。
+    #[test]
+    fn freeze_failure_carries_the_concrete_reason() {
+        let reason = "轨道已被冻结：不允许改动内容（TrackFrozen）";
+        let zh = crate::i18n::trf_in(Language::ZhCn, "冻结失败：{}", &[reason.to_owned()]);
+        assert!(zh.contains(reason), "中文提示必须含原因：{zh}");
+        let en = crate::i18n::trf_in(Language::EnUs, "冻结失败：{}", &[reason.to_owned()]);
+        assert!(en.starts_with("Freeze failed: "), "英文提示前缀：{en}");
+        assert!(en.contains(reason), "英文提示必须含原因：{en}");
+        let ru = crate::i18n::trf_in(Language::RuRu, "解冻失败：{}", &[reason.to_owned()]);
+        assert!(ru.contains(reason), "俄文提示必须含原因：{ru}");
+    }
+
+    /// 重复冻结不静默：八语都有一条明确说明。
+    #[test]
+    fn repeat_freeze_notice_is_explicit() {
+        let zh = crate::i18n::tr_in(Language::ZhCn, "该轨已经是冻结状态：不重复烘焙，也不改工程");
+        assert!(zh.contains("已经是冻结状态"));
+        for lang in LANGS {
+            let text = crate::i18n::tr_in(lang, "该轨已经是冻结状态：不重复烘焙，也不改工程");
+            assert!(
+                text.chars().count() > 8,
+                "{lang:?} 的重复冻结提示过短：{text}"
+            );
+        }
+    }
+
+    /// 烘焙跳过提示必须点名轨道并带原因（两个占位都替换）。
+    #[test]
+    fn bake_skip_notice_names_track_and_reason() {
+        let text = crate::i18n::trf_in(
+            Language::ZhCn,
+            "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
+            &["Drums".to_owned(), "NoAudibleContent".to_owned()],
+        );
+        assert!(text.contains("Drums"), "必须点名轨道：{text}");
+        assert!(text.contains("NoAudibleContent"), "必须带原因：{text}");
+        assert!(!text.contains("{}"), "占位必须全部替换：{text}");
+    }
+
+    /// 轨道标签：轨名优先，空名回退 ULID（避免提示里出现空白引号）。
+    #[test]
+    fn track_label_falls_back_to_ulid() {
+        let mut project = yeban_model::samples::demo_project();
+        let track_id = project
+            .tracks
+            .keys()
+            .copied()
+            .find(|id| *id != project.master_bus_track_id)
+            .expect("演示工程至少一条非 master 轨");
+        if let Some(track) = project.tracks.get_mut(&track_id) {
+            track.name = "   ".to_owned();
+        }
+        assert_eq!(
+            freeze_track_label(&project, track_id),
+            track_id.to_canonical_string()
+        );
+        if let Some(track) = project.tracks.get_mut(&track_id) {
+            track.name = "Drums".to_owned();
+        }
+        assert_eq!(freeze_track_label(&project, track_id), "Drums");
+    }
 }
