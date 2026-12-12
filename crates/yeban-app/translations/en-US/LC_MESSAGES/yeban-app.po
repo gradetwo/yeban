@@ -63,8 +63,8 @@ msgstr "Project Tempo: Click to edit (20-999, decimals supported)"
 msgid "全局工程调式： 点击循环切换"
 msgstr "Project Key / Scale: Click to Cycle"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"
-msgstr "Audio Buffer: Click to Hot-Swap (64/128/512/2048 smp)"
+msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
+msgstr "Audio Buffer: Click to Hot-Swap (64/128/256/512/1024/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Real-Time Audio DSP CPU Load"
@@ -5147,3 +5147,9 @@ msgstr "No recording target"
 
 msgid "延迟 {} 采样"
 msgstr "Latency {} samples"
+
+msgid "固定 {} 帧"
+msgstr "Fixed {} frames"
+
+msgid "后端默认"
+msgstr "Backend default"

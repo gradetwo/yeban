@@ -4728,7 +4728,10 @@ pub fn audio_device_status_line(
         name,
         negotiated.sample_rate,
         negotiated.channels,
-        negotiated.buffer_label()
+        match negotiated.buffer_frames() {
+            Some(frames) => crate::trf!("固定 {} 帧", frames),
+            None => crate::tr!("后端默认"),
+        }
     );
     if let Some(ms) = negotiated.nominal_latency_ms() {
         line.push_str(&crate::trf!("（约 {} ms，名义值）", format!("{ms:.1}")));

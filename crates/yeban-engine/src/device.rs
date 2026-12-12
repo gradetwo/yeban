@@ -593,15 +593,6 @@ impl NegotiatedConfig {
         }
     }
 
-    /// ⭐ 缓冲模式的人读描述（T-FIX-71，控制面/状态行用）：固定缓冲 ⇒
-    #[must_use]
-    pub fn buffer_label(&self) -> String {
-        match self.buffer_size {
-            BufferSize::Fixed(frames) => format!("固定 {frames} 帧"),
-            BufferSize::Default => "后端默认".to_owned(),
-        }
-    }
-
     /// ⭐ **名义**单向延迟（毫秒）：固定缓冲帧数 ÷ 设备采样率。
     #[must_use]
     pub fn nominal_latency_ms(&self) -> Option<f64> {

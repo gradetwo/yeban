@@ -63,8 +63,8 @@ msgstr "Tempo du projet : cliquer pour modifier (20-999, décimales prises en ch
 msgid "全局工程调式： 点击循环切换"
 msgstr "Tonalité / gamme du projet : cliquer pour changer"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"
-msgstr "Latence du buffer audio : cliquer pour changer à chaud (64/128/512/2048 éch.)"
+msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
+msgstr "Latence du buffer audio : cliquer pour changer à chaud (64/128/256/512/1024/2048 éch.)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Charge CPU DSP audio temps réel"
@@ -5147,3 +5147,9 @@ msgstr "Aucune cible d’enregistrement"
 
 msgid "延迟 {} 采样"
 msgstr "Latence {} échantillons"
+
+msgid "固定 {} 帧"
+msgstr "{} images fixes"
+
+msgid "后端默认"
+msgstr "Par défaut du backend"

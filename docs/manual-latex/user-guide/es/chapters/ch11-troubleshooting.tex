@@ -94,27 +94,24 @@ el selector de tamaño de búfer en Ajustes $\to$ Audio en lugar de buscar inter
 En la línea de estado, el dispositivo, la frecuencia negociada, el número de canales y
 el tamaño del búfer aparecen como lectura actual; el valor en Hz es la frecuencia que el
 dispositivo \textbf{negoció realmente}, no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
-dispositivo aún puede reproducir, la línea añade «~proyecto X Hz, conversión en tiempo real~»,
+dispositivo aún puede reproducir, la línea añade « · conversión en tiempo real del proyecto a {} Hz»,
 es decir, el audio se convierte justo antes de la salida. Ajustes $\to$ Audio tiene un
-selector de frecuencia: la primera entrada pide seguir la frecuencia del proyecto y borra la
+selector de frecuencia: la primera entrada es «Seguir el proyecto ({} Hz)» y borra la
 excepción; las demás son las frecuencias estándar que
 declara el dispositivo.
 
 Elegir una frecuencia solo cambia la frecuencia solicitada \textbf{del lado del dispositivo},
 nunca \texttt{audio\_config.sample\_rate} del proyecto; si el dispositivo no puede dar la
 frecuencia elegida, la aplicación recurre a su frecuencia preferida y pasa a conversión en
-tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura muestra las
-frecuencias del proyecto y del dispositivo, y si no coinciden indica aparte que no coinciden
-y que el audio se convierte en tiempo real. Sin dispositivo de salida, no se muestra el selector y el panel indica que no hay dispositivo de salida y no se puede cambiar la frecuencia de muestreo; con dispositivo pero menos de dos frecuencias estándar declaradas, no se muestra el selector y el panel indica que el dispositivo no admite cambiar de frecuencia de muestreo.
+tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura muestra «Proyecto {} · Dispositivo {}»; si las frecuencias no coinciden, indica aparte «Frecuencia de muestreo distinta: proyecto {} Hz, dispositivo {} Hz; conversión en tiempo real» y añade el sufijo « · conversión en tiempo real del proyecto a {} Hz». Sin dispositivo de salida, no se muestra el selector y el panel indica que no hay dispositivo de salida y no se puede cambiar la frecuencia de muestreo; con dispositivo pero menos de dos frecuencias estándar declaradas, no se muestra el selector y el panel indica que el dispositivo no admite cambiar de frecuencia de muestreo.
 
 Al elegir otra salida y no poder abrirse la nueva, la aplicación revierte tres lugares a la
 vez — la entrada del dispositivo en el archivo de ajustes, el valor vivo de la salida en
-marcha y el índice seleccionado en el panel — y avisa de que no se pudo cambiar la salida y
-se volvió al dispositivo anterior. Un cambio fallido nunca deja el estado a medias en el que
+marcha y el índice seleccionado en el panel . El toast muestra una sola línea: «Se sigue usando «{}»: no se pudo abrir el dispositivo de salida «{}» ({}).»; el detalle muestra cuatro líneas: «Error al cambiar el dispositivo de salida: {}» / «Motivo: {}» / «Se volvió a: {}» / «Pruebe: volver a los altavoces; cerrar el programa que usa este dispositivo; desconectar y volver a conectar el dispositivo o reiniciar el servicio de audio.» Un cambio fallido nunca deja el estado a medias en el que
 los ajustes dicen A y en realidad suena B.
 
 
-Cambiar el tamaño del búfer también retrocede: si el nuevo nivel no se abre, la aplicación revierte tres lugares a la vez — la entrada del tamaño de búfer en el archivo de ajustes, el índice seleccionado en el panel y la lectura del búfer en la barra de transporte — y avisa «Error al cambiar el tamaño del búfer: …; se volvió al tamaño de búfer anterior». Un cambio fallido nunca deja un nivel que nunca llegó a aplicarse como mal valor por defecto en el próximo arranque. Si tiene éxito, avisa «Tamaño de búfer cambiado a N fotogramas (aplicado y guardado)». Nota: los dos avisos citados en este párrafo se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido..
+Cambiar el tamaño del búfer también retrocede: si el nuevo nivel no se abre, la aplicación revierte tres lugares a la vez — la entrada del tamaño de búfer en el archivo de ajustes, el índice seleccionado en el panel y la lectura del búfer en la barra de transporte — y avisa «Error al cambiar el tamaño del búfer: …; se volvió al tamaño de búfer anterior». Un cambio fallido nunca deja un nivel que nunca llegó a aplicarse como mal valor por defecto en el próximo arranque. Si tiene éxito, avisa «Tamaño de búfer cambiado a N fotogramas (aplicado y guardado)». Nota: los dos avisos citados en este párrafo se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido. «smp» equivale a fotogramas.
 
 Detalles de búfer y frecuencia: cambiar el tamaño de búfer tiene un tercer desenlace --- el dispositivo se abre pero el bloque fijo se descarta y en realidad corre el valor por defecto del backend; entonces no hay reversión y el valor real está en la línea de estado (``fijo N frames / defecto del backend''). Una anulación de búfer en ajustes (\texttt{audio\_buffer\_size}) gana incondicionalmente sobre \texttt{audio\_config.block\_size} del proyecto; el selector de búfer no tiene opción ``seguir al proyecto'' ni la interfaz entrada para borrarla: una vez elegida es permanente, y volver al valor del proyecto exige borrar esa entrada de ajustes. La anulación de frecuencia vive en los ajustes globales y persiste entre proyectos; solo ``seguir al proyecto'' vuelve a la frecuencia del proyecto. El selector lista solo la intersección de frecuencias estándar del dispositivo y las cinco del proyecto; las frecuencias propias del dispositivo (como 176.4 kHz) nunca aparecen. Si el dispositivo no puede dar la frecuencia elegida, se toma en orden reportado el primer rango que pueda dar una frecuencia estándar; si ningún rango puede, se rechaza la apertura y aplica la reversión por fallo de cambio. El tono de prueba de salida es 1 kHz, cerca de 1 segundo, a $-12$ dBFS. La lectura de búfer en la barra de transporte no es el valor negociado (una fila del menú desbordado puede cambiarla sin escribir ajustes); el valor real está en la línea de estado. Los ajustes permiten un búfer de 2048 frames mientras el bloque del proyecto llega a 1024 frames: las dos escalas difieren. El campo de latencia de entrada solo acepta valores finitos de 0--5000 ms; fuera de rango o no numérico se rechaza en voz alta. La compensación adelanta el inicio de grabación, como máximo hasta el inicio del proyecto; con el cabezal en 0 y sin cuenta previa no surte efecto. Cada inicio de grabación anuncia uno de tres estados: sin medir, calibrado a cero, o compensando N ms con el inicio adelantado N ticks. Tras grabar, un resumen de calidad recomienda el siguiente tamaño de búfer si hubo huecos o xruns; en el tamaño mayor apunta en cambio a la tarjeta física y al modo exclusivo. Nota: los dos avisos de cambio de búfer citados arriba se muestran actualmente en chino sea cual sea el idioma de la interfaz.
 
@@ -210,9 +207,9 @@ Lea el caso que vea y sígalo: un dispositivo designado por su nombre y ausente 
 
 \subsection{Contador de errores del backend}
 
-Cuando hay una rama de errores del backend, la línea de estado siempre escribe «Errores del motor N» (incluso 0 — lo que importa es que el número esté ahí y se mueva); sin rama de errores del backend se omite. Se cuenta por separado de la lectura xrun, nunca se fusiona en un solo número.
+Cuando hay una rama de errores del backend, la línea de estado siempre escribe «Errores del backend N» (incluso 0 — lo que importa es que el número esté ahí y se mueva); sin rama de errores del backend se omite. Se cuenta por separado de la lectura xrun, nunca se fusiona en un solo número.
 
-Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El motor de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
+Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El backend de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
 
 \subsection{Valores seguros por defecto}
 

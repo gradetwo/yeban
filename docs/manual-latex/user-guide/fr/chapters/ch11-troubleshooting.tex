@@ -103,8 +103,7 @@ Périphérique Y~», et en cas d'écart une ligne en dessous indique «~Taux d'�
 
 Lorsque vous choisissez un autre périphérique de sortie et que le nouveau refuse de s'ouvrir,
 l'application rétablit ensemble trois endroits — l'entrée du périphérique dans le fichier de
-réglages, la valeur vivante de la sortie en cours et l'indice sélectionné dans le panneau — et
-affiche «~Échec du basculement du périphérique de sortie : ...~» (le retour au périphérique précédent est annoncé en même temps). Un échec ne laisse donc jamais l'état bancal où les réglages disent A alors que B
+réglages, la valeur vivante de la sortie en cours et l'indice sélectionné dans le panneau. Le toast affiche une seule ligne : « Toujours sur « {} » : impossible d'ouvrir le périphérique de sortie « {} » ({}). » ; le détail affiche quatre lignes : « Échec du basculement du périphérique de sortie : {} » / « Cause : {} » / « Repli sur : {} » / « Essayez : revenir aux haut-parleurs ; fermer le programme qui utilise ce périphérique ; débrancher puis rebrancher le périphérique ou redémarrer le service audio. » Un échec ne laisse donc jamais l'état bancal où les réglages disent A alors que B
 joue réellement.
 
 Les millisecondes de tampon de la ligne d'état sont une valeur \textbf{nominale} (images de tampon
@@ -213,9 +212,9 @@ Lisez le cas que vous voyez et suivez-le : un périphérique désigné par son n
 
 \subsection{Compteur d'erreurs backend}
 
-Quand il existe une branche d'erreurs backend, la ligne d'état écrit toujours « Erreurs du moteur N » (même 0 — ce qui compte, c'est que le nombre soit là et qu'il bouge) ; sans branche d'erreurs backend, il est omis. Il est compté séparément de la lecture xrun, jamais fusionné en un seul nombre.
+Quand il existe une branche d'erreurs backend, la ligne d'état écrit toujours « Erreurs du backend N » (même 0 — ce qui compte, c'est que le nombre soit là et qu'il bouge) ; sans branche d'erreurs backend, il est omis. Il est compté séparément de la lecture xrun, jamais fusionné en un seul nombre.
 
-Quand le compteur augmente, l'application affiche un avis de niveau erreur : « Le moteur audio a signalé N erreurs (voir la sortie de débogage pour les détails) » ; quand il est inchangé ou retombe (il repart de 0 après une reconstruction du flux), il n'y a pas de dérangement. Une erreur backend est une vraie erreur, pas un avis neutre de « récupération automatique » : si le compteur continue de monter, consultez la sortie de débogage, puis l'état du backend et du périphérique.
+Quand le compteur augmente, l'application affiche un avis de niveau erreur : « Le backend audio a signalé N erreurs (voir la sortie de débogage pour les détails) » ; quand il est inchangé ou retombe (il repart de 0 après une reconstruction du flux), il n'y a pas de dérangement. Une erreur backend est une vraie erreur, pas un avis neutre de « récupération automatique » : si le compteur continue de monter, consultez la sortie de débogage, puis l'état du backend et du périphérique.
 
 \subsection{Valeurs sûres par défaut}
 

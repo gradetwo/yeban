@@ -104,7 +104,7 @@ Abweichung steht darunter „Samplerate-Abweichung: Projekt X Hz, Gerät Y Hz; E
 
 Wird ein anderes Ausgabegerät gewählt und das neue öffnet nicht, setzt die App drei Stellen
 gemeinsam zurück — den Geräteeintrag in der Einstellungsdatei, den Live-Wert der laufenden
-Ausgabe und den gewählten Index im Panel — und meldet „Wechseln des Ausgabegeräts fehlgeschlagen: …`` (die Rückkehr zum vorherigen Ausgabegerät wird daneben gemeldet). Ein gescheiterter Wechsel hinterlässt
+Ausgabe und den gewählten Index im Panel. Der Toast zeigt eine einzige Zeile: „Weiter mit „{}“: Ausgabegerät „{}“ konnte nicht geöffnet werden ({}).“; die Detailmeldung zeigt vier Zeilen: „Wechseln des Ausgabegeräts fehlgeschlagen: {}“ / „Ursache: {}“ / „Zurückgefallen auf: {}“ / „Versuchen Sie: zurück zu den Lautsprechern wechseln; das Programm schließen, das dieses Gerät verwendet; das Gerät neu anstecken oder den Audiodienst neu starten.“ Ein gescheiterter Wechsel hinterlässt
 also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B spielt; ein nur gerade abwesendes Gerät wird so nie zum schlechten Standard beim nächsten Start.
 
 

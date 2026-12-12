@@ -63,8 +63,8 @@ msgstr "Projekttempo: Klicken zum Bearbeiten (20-999, Dezimalzahlen unterstützt
 msgid "全局工程调式： 点击循环切换"
 msgstr "Projekttonart / Tonleiter: Klicken zum Wechseln"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"
-msgstr "Audiopuffer: Klicken zum Hot-Swap (64/128/512/2048 smp)"
+msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
+msgstr "Audiopuffer: Klicken zum Hot-Swap (64/128/256/512/1024/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Echtzeit-Audio-DSP-CPU-Last"
@@ -5147,3 +5147,9 @@ msgstr "Kein Aufnahmeziel"
 
 msgid "延迟 {} 采样"
 msgstr "Latenz {} Samples"
+
+msgid "固定 {} 帧"
+msgstr "Fest {} Frames"
+
+msgid "后端默认"
+msgstr "Backend-Standard"

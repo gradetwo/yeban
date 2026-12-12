@@ -99,7 +99,7 @@ time''. With no output device, the selector is not shown and the panel says ``No
 
 When you pick a different output device and the new one fails to open, the app rolls three
 places back together — the device entry in the settings file, the live value of the running
-output, and the selected index in the panel — and reports ``Failed to switch output device: ...'' (the return to the previous output device is announced alongside it). A failed switch therefore never leaves you in
+output, and the selected index in the panel . The toast shows a single line, ``Still using “{}”: could not open output device “{}” ({}).''; the detail shows four lines, ``Failed to switch output device: {}'' / ``Reason: {}'' / ``Fell back to: {}'' / ``Try: switch back to the speakers; close the program using this device; unplug and replug the device or restart the audio service.'' A failed switch therefore never leaves you in
 the half-state where the settings say A while B is actually playing.
 
 The buffer milliseconds in the status line are a \textbf{nominal} value (negotiated buffer frames
