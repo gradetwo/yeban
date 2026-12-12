@@ -71,14 +71,14 @@ Les retours auxiliaires sont pour le traitement partagé par plusieurs pistes:
 \small
 \begin{tabular}{@{}p{0.22\linewidth}p{0.30\linewidth}p{0.38\linewidth}@{}}
 \hline
-Use & Where & Reason \\
+Usage & Où & Raison \\
 \hline
-Shared reverb & Reverb on the aux return; level via the send-edge gain & Several tracks feed one reverb and share one tail; do not insert an identical reverb on every track \\
-Shared delay & Delay on the aux return & One delay time/feedback for alignment \\
-Group compression & Several tracks into one aux return, then to master & Compress only that group, not the whole song; the aux fader still rides the group \\
+Réverbération partagée & Réverbération sur le retour auxiliaire ; niveau par le gain du bord d'envoi & Plusieurs pistes alimentent une seule réverbération et partagent une même queue ; n'insérez pas une réverbération identique sur chaque piste \\
+Delay partagé & Delay sur le retour auxiliaire & Un seul temps de delay et un seul feedback, faciles à aligner \\
+Compression de groupe & Plusieurs pistes vers un retour auxiliaire, puis vers le master & Compresser ce groupe seulement, pas tout le morceau ; le fader auxiliaire pilote toujours le groupe \\
 \hline
 \end{tabular}
-\caption{Common uses of auxiliary returns}
+\caption{Usages courants des retours auxiliaires}
 \label{tab:aux-return-uses}
 \end{table}
 
@@ -104,6 +104,16 @@ Limiteur d'export & l'interrupteur du limiteur de bus dans la boîte de dialogue
 \hline
 \end{tabular}
 \caption{À quoi sert chaque étape du bus master, et à quoi elle ne sert pas}
+
+Étape & Point d'entrée & À ne pas utiliser pour \\
+\hline
+Sommation & le graphe de routage envoie chaque piste et chaque retour auxiliaire dans \texttt{Master} & corriger la réponse en fréquence ou la dynamique d'une seule piste \\
+Fader & fader principal dans la console de mixage (F8/X) & remplacer un limiteur ou une normalisation de sonorité \\
+Chaîne d'inserts & l'insertion rapide du rack du bus principal ne propose que EQ et Reverb ; Compressor, Delay et Limiter doivent être ajoutés au bus principal via ops/MCP \texttt{insertDevice} ou un preset utilisateur (Compressor peut aussi être ajouté à une piste de retour auxiliaire depuis le menu de piste) & empiler un long « preset de mastering » ; chaque périphérique doit avoir une raison explicite \\
+Limiteur d'exportation & l'interrupteur du limiteur de bus dans la boîte de dialogue d'exportation & un limiteur de mastering réglable ; il est fixe et propre à chaque exportation \\
+\hline
+\end{tabular}
+\caption{À quoi sert chaque étape du bus principal, et à quoi elle ne sert pas}
 \label{tab:master-stages}
 \end{table}
 
@@ -133,11 +143,19 @@ Le traitement du bus commence par « régler la source d'abord, puis le bus ». 
 Position & dans la chaîne d'inserts du bus principal & après le fader du bus principal/\allowbreak l'automatisation, avant la quantification & après le rendu, avant la quantification \\
 Paramètres & seuil/\allowbreak plafond/\allowbreak release/\allowbreak lookahead/\allowbreak vraie crête & seuil fixe de 0,9, plafond de 0,95, lookahead de 33 frames, détection de vraie crête désactivée & LUFS cible\index{sonie intégrée (LUFS)} + plafond de vraie crête (CLI/MCP) \\
 Par défaut & existe seulement une fois inséré & désactivé & pas de cible, pas d'action \\
+
+ & Limiteur de la chaîne de périphériques & Limiteur de la boîte de dialogue d'exportation & Normalisation de sonorité \\
+\hline
+Position & dans la chaîne d'inserts du bus principal & après le fader principal/\allowbreak l'automation, avant la quantification & après le rendu, avant la quantification \\
+Paramètres & seuil/\allowbreak plafond/\allowbreak release/\allowbreak lookahead/\allowbreak vraie crête & seuil fixe 0,9, plafond 0,95, lookahead de 33 frames, détection de vraie crête désactivée & LUFS cible\index{sonie intégrée (LUFS)} + plafond de vraie crête (CLI/MCP) \\
+Défaut & n'existe qu'une fois inséré & désactivé & pas de cible, pas d'action \\
 Réglable & paramètres du périphérique & marche/arrêt seulement & cible et plafond \\
 Enregistré dans le projet & oui (chaîne de périphériques) & non (modificateur par exportation) & non (modificateur par exportation) \\
 \hline
 \end{tabular}
 \caption{Le limiteur de chaîne de périphériques, le limiteur d'exportation et la normalisation de la sonorité sont trois choses différentes}
+
+\caption{Le limiteur de la chaîne de périphériques, le limiteur d'exportation et la normalisation de sonorité sont des choses différentes}
 \label{tab:limiters}
 \end{table}
 
@@ -165,6 +183,21 @@ Ces cinq champs appartiennent au périphérique Limiteur dans la chaîne d'inser
 
 
 Ces cinq champs appartiennent à l'appareil Limiteur dans la chaîne d'inserts du bus principal. Le limiteur de la boîte de dialogue d'exportation du tableau~\ref{tab:limiters} est un commutateur fixe par exportation, sans contrôle correspondant ; ne prenez pas son anticipation de 33 trames, son seuil de 0,9 et son plafond de 0,95 pour les valeurs de ces cinq champs.
+
+Paramètre & Signification & Plage & Défaut \\
+\hline
+\texttt{limiter\_threshold\_db} & niveau de seuil où la limitation commence & −30–0 dBFS & −1 dBFS \\
+\texttt{limiter\_ceiling\_db} & plafond de sortie maximal & −6–0 dBFS & −0,3 dBFS \\
+\texttt{limiter\_release\_ms} & temps de release & 10–1000 ms & 80 ms \\
+\texttt{limiter\_lookahead} & longueur de lookahead & 1–192 échantillons & 48 échantillons \\
+\texttt{limiter\_true\_peak} & 0 = crête d'échantillon ; 1 = détection de vraie crête & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{Contrat de paramètres du limiteur de la chaîne de périphériques}
+\label{tab:limiter-params}
+\end{table}
+
+Ces cinq champs appartiennent au périphérique Limiteur dans la chaîne d'inserts du bus principal. Le limiteur de la boîte de dialogue d'exportation du tableau~\ref{tab:limiters} est un interrupteur fixe propre à chaque exportation, sans commande correspondante ; ne prenez pas son lookahead de 33 frames, son seuil de 0,9 et son plafond de 0,95 pour les valeurs de ces cinq champs.
 
 Le limiteur fixe de la boîte de dialogue d'exportation a un délai de lookahead de 33 frames ; le chemin d'exportation compense ces 33 frames, de sorte que la longueur de sortie et la chronologie ne changent pas. Son plafond linéaire de 0,95 vaut environ $-0,45$ dBFS et son seuil de 0,9 environ $-0,92$ dBFS. Il ne fait pas de détection de vraie crête par suréchantillonnage, il ne peut donc pas garantir une « vraie crête sous $-1,0$ dBTP » ; pour cette garantie, lisez la ligne de mesure après exportation ou utilisez le plafond de normalisation de la sonorité CLI/MCP.
 
@@ -194,6 +227,19 @@ Le maintien de crête vraie utilise la même balistique que les vu-mètres du mi
 
 Ce n'est pas une querelle de nom : la lecture du compteur principal est une mesure instantanée (momentary) BS.1770, pondérée K, avec une fenêtre glissante de 400 ms ; ce n'est pas une sonorité intégrée avec seuil, et il n'y a pas de fenêtre courte de 3 s. Elle peut vous aider à juger approximativement du niveau actuel, mais elle ne peut pas prouver que « cette chanson atteint $-14$ LUFS ». Dans la version actuelle, les champs LUFS intégré, LUFS à court terme de 3 s et dBTP de la salle de contrôle sont des lectures vivantes : la sonorité intégrée s'accumule par blocs de 400 ms avec seuil, la sonorité à court terme utilise une fenêtre de 3 s, et le dBTP maintient une crête inter-échantillons $4\times$. Ils se mettent à jour à l'exécution et ne sont plus des valeurs de substitution, mais restent des lectures de monitoring ; la ligne mesurée après exportation demeure la lecture de livraison. Pour obtenir cette lecture de livraison, exportez une fois et lisez la ligne de mesure.
 
+LUFS du master du mixeur & lecture instantanée BS.1770, pondérée K, fenêtre glissante de 400 ms & seulement un repère de niveau grossier ; pas une sonorité intégrée à seuil BS.1770, ne rapportez donc pas « la chanson est à $-14$ LUFS » à partir d'elle \\
+LUFS à court terme de la salle de contrôle & lecture à court terme BS.1770 de 3 s issue du même compteur principal, mise à jour à l'exécution & lecture de monitoring ; pas une sonorité intégrée à seuil, et pas la mesure post-exportation \\
+LUFS intégré de la salle de contrôle & sonorité intégrée à seuil BS.1770 (approximative : alimentée par la lecture instantanée à chaque nouveau quantum d'instantané de l'interface ; voir ci-dessous), mise à jour à l'exécution & lecture de monitoring ; la ligne mesurée après exportation reste la lecture de livraison \\
+dBTP de la salle de contrôle & maintien de crête inter-échantillons $4\times$ du compteur principal, mis à jour à l'exécution & lecture de monitoring ; la ligne mesurée après exportation reste la lecture de livraison \\
+Mesure après exportation & vraie crête 16$\times$, LUFS intégré à seuil, LRA & la seule lecture de livraison utilisable ; les valeurs non mesurables sont imprimées « non mesuré » \\
+\hline
+\end{tabular}
+\caption{LUFS dans l'interface contre mesure après exportation}
+\label{tab:loudness-readings}
+\end{table}
+
+Ce n'est pas une querelle de nom : la lecture du compteur principal est une mesure instantanée (momentary) BS.1770, pondérée K, avec une fenêtre glissante de 400 ms ; ce n'est pas une sonorité intégrée avec seuil, et il n'y a pas de fenêtre courte de 3 s. Elle peut vous aider à juger approximativement du niveau actuel, mais elle ne peut pas prouver que « cette chanson atteint $-14$ LUFS ». Dans la version actuelle, les champs LUFS intégré, LUFS à court terme de 3 s et dBTP de la salle de contrôle sont des lectures vivantes : la sonorité intégrée a un seuil, mais ne s'accumule pas strictement bloc par bloc en blocs de 400 ms ; elle est alimentée par la lecture instantanée du moment à chaque nouveau quantum de l'interface, pondérée par le rythme d'interrogation de l'interface, et donc approximative, la sonorité à court terme utilise une fenêtre de 3 s, et le dBTP maintient une crête inter-échantillons $4\times$. Ils se mettent à jour à l'exécution et ne sont plus des valeurs de substitution, mais restent des lectures de monitoring ; la ligne mesurée après exportation demeure la lecture de livraison. Pour obtenir cette lecture de livraison, exportez une fois et lisez la ligne de mesure.
+
 \screenshot{export-wav-dialog}{Boîte de dialogue d'exportation WAV : taux d'échantillonnage, profondeur de bits, durée, commutateur de limiteur de bus et ligne de mesure après exportation}
 
 Les cinq numéros de la ligne après exportation sont:
@@ -215,6 +261,19 @@ Règles de remise à zéro : l'arrêt ou la pause du transport remet à zéro la
 \texttt{--} signifie non mesuré ou donnée périmée ; périmée veut dire 12 rafraîchissements de suite sans nouveau quantum ; reconstruire le moteur ou changer de flux réinitialise aussi la valeur intégrée et le maintien de crête vraie.
 
 La courbe LUFS de la vue d'ensemble du morceau est le maximum momentané (400 ms) mesure par mesure, ni une courbe intégrée ni une courbe court terme ; ne la lisez pas comme la sonie intégrée du morceau.
+
+\subsection{Historique de sonorité, statistiques de niveau et registre des champs}
+
+Ce qui suit enregistre les surfaces de données qui existent réellement dans la version actuelle ; ne supposez pas une courbe d'historique comme dans un autre DAW :
+
+\begin{itemize}
+  \item \textbf{Le bloc de sonorité \texttt{bext} v2} : outre la sonorité intégrée, le LRA et la vraie crête maximale, la mesure de mastering hors ligne mesure aussi l'instantané maximal (400 ms) \texttt{max\_momentary\_lufs} et le court terme maximal (3 s) \texttt{max\_short\_term\_lufs}. Les cinq valeurs ne sont écrites que dans le bloc de sonorité EBU R128 d'un chunk \texttt{bext} v2 en WAV/BW64 (intégrée, LRA, vraie crête maximale, instantané maximal, court terme maximal) ; l'instantané maximal et le court terme maximal n'apparaissent ni dans le rapport d'exportation, ni dans la ligne de mesure à l'écran, ni dans les réponses MCP. Une valeur non mesurable est écrite comme sentinelle « inconnu », jamais comme un faux 0 ; \texttt{bext} v1 n'a pas de champs de sonorité et ne peut pas les porter.
+  \item \textbf{Ni courbe d'historique de sonorité ni export de série} : la série interne de court terme de 3 s échantillonnée toutes les 1 s (\texttt{short\_term\_values}) ne sert qu'au calcul du LRA et n'a aucun consommateur en production ; il n'y a ni graphique d'historique dans l'interface ni export CSV ou autre série. En direct, il n'y a qu'un accumulateur d'histogramme, et côté MCP seulement la queue de 64 lectures ci-dessous.
+  \item \textbf{Historique des lectures MCP} : \texttt{readingsStream} dans \texttt{yeban\_query\_engine\_state} ne conserve que les 64 lectures moteur les plus récentes. Passez le \texttt{readingsRevision} de la réponse précédente comme curseur \texttt{since} pour ne recevoir que les lectures de révision supérieure ; un curseur déjà sorti de la queue de 64 renvoie \texttt{agedOut} sans incréments. Chaque lecture porte cinq champs de sonorité : \texttt{integratedLufs}, \texttt{momentaryLufs}, \texttt{shortTermLufs}, \texttt{loudnessRangeLu} et \texttt{truePeakDbtp} ; un champ \texttt{null} signifie non mesuré, ou pas de miroir du moteur hôte, pas 0.
+  \item \textbf{Champs de statistiques de niveau à l'exportation} : \texttt{headroomDb} est la marge, égale à $-\texttt{truePeakDbtp}$ (négative signifie déjà au-delà ; \texttt{null} si non mesurable) ; \texttt{clippedSamples} compte les échantillons avec $|sample|>1.0$ que le quantificateur 24 bits bloquera à $\pm1.0$ ; \texttt{limiter\_reductions} (notez le tiret bas) compte les échantillons que le limiteur de bus d'exportation a réduits cette fois ; \texttt{loudestSource} est la source au pic par source le plus grand. Si la source la plus forte ne dépasse pas à elle seule la pleine échelle et que le master écrête quand même, l'écrêtage vient de la somme de plusieurs sources, et baisser cette seule source ne le corrigera pas ; baissez le master comme suggéré, ou rééquilibrez source par source.
+  \item \textbf{Constantes du compteur} : la libération du maintien de crête est de 20 dB/s ; le RMS lissé est un passe-bas du premier ordre de constante de temps $\tau=300$ ms ; après plus de 12 ticks consécutifs sans nouveau quantum, les compteurs sont stale, les barres grisent et le texte affiche \texttt{--} ; le facteur de crête retiré par l'étage écrêteur est rapporté dans le rapport de normalisation de sonorité sous le nom \texttt{crestReductionDb}.
+  \item \textbf{La lecture intégrée en direct est approximative} : la valeur intégrée de la salle de contrôle ne s'accumule pas strictement bloc par bloc en blocs de 400 ms. Chaque fois qu'un instantané de l'interface voit un nouveau quantum du bus principal, la lecture instantanée du moment est injectée une fois dans l'accumulateur d'histogramme à seuil ; la pondération suit donc le rythme d'interrogation de l'interface et le résultat est une approximation ; la mesure après exportation reste la valeur de livraison. Pendant l'arrêt de la lecture, chaque tick du compteur efface les verrous de surcharge, l'accumulation intégrée et le maintien de vraie crête, de sorte que relancer après un arrêt intègre depuis zéro au lieu de continuer l'accumulation d'avant l'arrêt.
+\end{itemize}
 
 \section{Options d'exportation et cibles de sonorité}
 
@@ -239,6 +298,17 @@ Bus limiter & off & a per-export boolean; fixed parameters; not stored in the pr
 \hline
 \end{tabular}
 \caption{Les vrais contrôles de la boîte de dialogue d'exportation WAV}
+
+Commande & Défaut & Sémantique \\
+\hline
+Chemin de sortie & aucun & parcourir ou saisir ; remplir le chemin n'exporte pas \\
+Taux d'échantillonnage & \texttt{auto} & suit le projet ; il n'affiche pas le taux du projet, ne lisez donc pas \texttt{auto} comme un 48 kHz fixe \\
+Profondeur de bits & \texttt{24} & les entiers 16/24 bits utilisent le dither TPDF ; les flottants 32f passent sans dither \\
+Secondes & fin audible du projet & initialisé à l'ouverture de la boîte de dialogue ; l'effacer retombe sur le défaut de 8 s, pas tout le morceau. Vérifiez vous-même les longues queues et les queues silencieuses \\
+Limiteur de bus & désactivé & un booléen par exportation ; paramètres fixes ; non enregistré dans le projet, non annulable \\
+\hline
+\end{tabular}
+\caption{Les vraies commandes de la boîte de dialogue d'exportation WAV}
 \label{tab:export-options}
 \end{table}
 
@@ -252,12 +322,16 @@ Seule la voie CLI/MCP a une normalisation de la sonorité :
 \begin{tabular}{@{}p{0.22\linewidth}p{0.20\linewidth}p{0.20\linewidth}p{0.30\linewidth}@{}}
 \hline
 Préréglage & LUFS cible & Plafond de vraie crête & Entrée \\
+
+Preset & LUFS cible & Plafond de vraie crête & Entrée \\
 \hline
 Streaming & $-14$ & $-1,0$ dBTP & CLI/MCP ; pas l'interface graphique \\
 EBU R128 & $-23$ & $-1,0$ dBTP & CLI/MCP ; pas l'interface graphique \\
 \hline
 \end{tabular}
 \caption{Préréglages de sonie intégrés ; les nombres sont des choix de produit, pas un mandat normatif}
+
+\caption{Presets de sonorité intégrés ; les chiffres sont des choix de produit, pas une obligation normative}
 \label{tab:loudness-presets}
 \end{table}
 
@@ -295,16 +369,16 @@ Pour une exportation de plage, la cible est mesurée sur le segment \textbf{expo
 \small
 \begin{tabular}{@{}p{0.28\linewidth}p{0.62\linewidth}@{}}
 \hline
-Check & Pass condition \\
+Contrôle & Condition de réussite \\
 \hline
-Master clipping & post-export true peak is within the target ceiling; if a clipping warning appears, reduce the source or the master first \\
-Loudness & within $\pm0.5$ LU when a target is set; without a target, record the measurement and do not claim compliance \\
-Format & sample rate matches delivery; bit depth matches downstream; integer depths are dithered \\
-Duration & covers the whole song, including the outro, not the 8 s fallback \\
-Monitoring & no must-keep part disappears in MONO; no centred dry signal dominates SIDE \\
+Écrêtage du master & la vraie crête après exportation est dans le plafond cible ; si un avertissement d'écrêtage apparaît, réduisez d'abord la source ou le master \\
+Sonorité & dans $\pm0,5$ LU quand une cible est définie ; sans cible, enregistrez la mesure et ne prétendez pas la conformité \\
+Format & le taux d'échantillonnage correspond à la livraison ; la profondeur de bits correspond à l'aval ; les profondeurs entières sont ditherées \\
+Durée & couvre tout le morceau, outro incluse, pas le repli de 8 s \\
+Écoute & aucune partie à conserver ne disparaît en MONO ; aucun signal sec centré ne domine le SIDE \\
 \hline
 \end{tabular}
-\caption{Pre-export checklist}
+\caption{Liste de contrôle préalable à l'exportation}
 \label{tab:export-checklist}
 \end{table}
 
@@ -330,6 +404,14 @@ Automatic loudness matching/reference level alignment & none; the reference trac
 Send pre/post switch & none; a routing edge has gain only \\
 An absolute ``never clips'' true-peak guarantee & none; 16$\times$ still has inherent under-read, so the reading is not a mathematical guarantee \\
 Storing export-limiter settings in the project & none; it is a per-export boolean \\
+
+Cible de sonorité/plafond de vraie crête dans l'interface & aucun ; CLI/MCP seulement \\
+LUFS intégré/crête réelle/LRA en direct dans l'interface & disponibles ; la LUFS intégrée, la LUFS à court terme de 3 s et le dBTP de la salle de contrôle se mettent à jour à l'exécution depuis le compteur principal ; la ligne post-exportation reste la lecture de livraison \\
+Alignement automatique de sonorité/niveau de référence & aucun ; la piste de référence ne sert qu'à l'A/B, sans alignement automatique de niveau \\
+Commutateur d'envoi pré/post & aucun ; un bord de routage n'a que le gain \\
+Mode de dither/noise shaping & aucun ; les profondeurs entières utilisent le TPDF fixe, le 32f passe tel quel \\
+Une garantie absolue de vraie crête « n'écrête jamais » & aucune ; le 16$\times$ a encore une sous-lecture inhérente, la lecture n'est donc pas une garantie mathématique \\
+Enregistrer les réglages du limiteur d'exportation dans le projet & aucun ; c'est un booléen par exportation \\
 \hline
 \end{tabular}
 \caption{Limites actuelles des bus et du mastering}
@@ -365,7 +447,7 @@ Le conteneur d'export est WAV ou BW64, et seul BW64 peut porter de l'ADM : les q
 \small
 \begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
 \hline
-Section & Help anchor \\
+Section & Ancre d'aide \\
 \hline
 Flux de signaux des pistes vers le fichier & \texttt{master-signal-flow} \\
 Retours auxiliaires et envois & \texttt{aux-return-sends} \\
@@ -377,7 +459,7 @@ Liste de contrôle préalable à l'exportation & \texttt{export-checklist} \\
 Non encore fourni et limites & \texttt{mastering-gaps} \\
 \hline
 \end{tabular}
-\caption{Chapter 9 help-topic mapping}
+\caption{Correspondance des sujets d'aide du chapitre 9}
 \label{tab:mastering-help-map}
 \end{table}
 
