@@ -129,9 +129,9 @@ Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, 
 Drei Bedienelemente im Kopf der Rolle bestimmen, wo eine Bearbeitung landet: die
 Rasterwert-Schaltfläche (sie zeigt den aktuellen Wert, etwa \texttt{1/16}, und
 öffnet die Liste von 1/1 bis 1/64), die Modifikator-Schaltfläche (Gleichmäßig,
-Punktiert, Triolisch) und der Schalter „Piano-Roll-Einrasten“ (Ein/Aus). Gerechnet
+Punktiert, Triolisch) und der Schalter „Piano-Roll-Einrasten“ (Ein/Aus, standardmäßig an). Gerechnet
 wird in 960 PPQ: im Standard-4/4 ist ein gleichmäßiges 1/16-Raster 240 Ticks wert,
-ein punktiertes 1,5-mal so viel, ein triolisches 2/3. Die Statuszeile unten in der
+ein punktiertes 1,5-mal so viel, ein triolisches 2/3. Die Statuszeile oben in der
 Rolle zeigt „Einrasten 1/16 $\cdot$ PPQ 960 $\cdot$ Tonhöhenbereich“ und liest
 \texttt{OFF}, sobald das Einrasten aus ist.
 960 PPQ ist die Genauigkeit des Koordinatensystems: die Einraststufe folgt
@@ -174,6 +174,7 @@ Bearbeiten $\to$ Noten quantisieren (Quantize)... öffnet den Quantisieren-Dialo
 Bearbeiten $\to$ Noten humanisieren... öffnet den Humanisieren-Dialog mit „Timing-Jitter (Ticks)“, „Anschlagstärke-Jitter (±n)“ und „Basis-Seed (Standard: Projekt-Seed)“, damit mechanische Ergebnisse natürlicher klingen. Die Stärke gehört nur zum Quantisieren, nicht zu den Humanisieren-Parametern. Beide wirken nur auf die aktuelle Auswahl, ohne ausgewählte Noten auf den ganzen Clip. Der Timing-Jitter ist ein Mikro-Timing-Versatz innerhalb von ±240 Micro-Ticks; Eingaben über 240 sättigen still auf ±240, und der Anschlagstärke-Jitter ist auf 0--127 begrenzt.
 
 Quantisieren und Humanisieren sind derselbe Dialog („Humanisieren $\cdot$ Quantisieren“); die beiden Menüeinträge unterscheiden sich nur darin, welcher Abschnitt beim Öffnen den Fokus erhält --- Quantisieren fokussiert den Quantisieren-Abschnitt, Humanisieren den Humanisieren-Abschnitt.
+Beide Einträge öffnen denselben Dialog; nur der Fokus beim Öffnen unterscheidet sich.
 
 Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihrer Liste wählen Sie 1/1 bis 1/64. Ganz oben steht der Schalter „Piano-Roll-Einrasten“ (Ein / Aus), und die benachbarte Schaltfläche „Raster-Modifikator umschalten“ wechselt zwischen „Gleichmäßig / Punktiert / Triolisch“. Bei ausgeschaltetem Einrasten richten Zeichnen, Ziehen, Teilen, Kopieren und Feinverschieben nicht mehr am Raster aus; Quantisieren verwendet weiterhin das im Quantisieren-Dialog gewählte Raster.
 

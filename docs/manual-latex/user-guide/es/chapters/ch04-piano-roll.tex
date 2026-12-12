@@ -129,9 +129,9 @@ Una nota seleccionada se marca con un borde de 2px en el color de selección, qu
 Tres controles en la cabecera del rollo deciden dónde cae una edición: el botón de
 valor de rejilla (muestra el valor actual, por ejemplo \texttt{1/16}, y abre la
 lista de 1/1 a 1/64), el botón de modificador (Regular, Con puntillo, Tresillo) y
-el interruptor Snap del piano roll (activado/desactivado). Todo se calcula a
+el interruptor Snap del piano roll (activado/desactivado, activado por omisión). Todo se calcula a
 960 PPQ: en 4/4 por omisión, una rejilla 1/16 regular vale 240 ticks, una con
-puntillo 1,5 veces más y una de tresillo 2/3. La línea de estado al pie del rollo
+puntillo 1,5 veces más y una de tresillo 2/3. La línea de estado en la cabecera del rollo
 dice «Ajuste 1/16 $\cdot$ PPQ 960 $\cdot$ rango de alturas», y muestra \texttt{OFF}
 cuando el ajuste está apagado.
 960 PPQ es la precisión del sistema de coordenadas: el paso de ajuste sigue
@@ -175,6 +175,7 @@ Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En
 Editar $\to$ Humanizar notas... abre el diálogo de humanización con variación de tiempo, variación de velocidad y semilla base para que el resultado mecánico suene más natural. La intensidad pertenece solo a la sección de cuantización, no a los parámetros de humanización. Ambas operaciones afectan solo a la selección actual, o a todo el clip si no hay notas seleccionadas. La variación de tiempo es un desplazamiento de microtiempo dentro de ±240 micro ticks; un valor mayor que 240 se satura en silencio a ±240, y la variación de velocidad está limitada a 0--127.
 
 Cuantizar y humanizar son el mismo diálogo («Humanizar $\cdot$ Cuantizar»); las dos entradas de menú solo difieren en qué sección recibe el foco al abrirse: Cuantizar enfoca la sección de cuantización y Humanizar la de humanización.
+Ambas entradas abren el mismo diálogo; solo cambia dónde cae el foco al abrirlo.
 
 El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual; al abrir su lista se elige de 1/1 a 1/64. Arriba está el interruptor «Snap del piano roll» (Sí / No), y el botón contiguo «Cambiar el carácter de rejilla» alterna «Regular / Con puntillo / Tresillo». Con el snap desactivado, dibujar, arrastrar, dividir, copiar y mover con precisión ya no se alinean a la rejilla; Cuantizar sigue usando la rejilla elegida en el diálogo.
 
