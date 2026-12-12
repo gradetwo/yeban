@@ -174,6 +174,13 @@ pub enum ModelError {
         tick: u64,
     },
 
+    /// 要删除的弯音点在该 tick 不存在（绕过 validate 直接 apply 注入时响亮拒绝，不 panic）。
+    #[error("pitch bend point not found at tick {tick}")]
+    PitchBendPointNotFound {
+        /// 找不到弯音点的 tick。
+        tick: u64,
+    },
+
     /// 歌词行文本为空：LRC 行没有落点，是退化数据。
     #[error("lyric line at tick {start_tick} has empty text")]
     LyricTextEmpty {

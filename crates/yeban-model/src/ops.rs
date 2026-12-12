@@ -3834,7 +3834,11 @@ impl Op {
                     (Err(index), Some(cents)) => {
                         note.pitch_bend_curve.insert(index, (*tick, *cents))
                     }
-                    (Err(_), None) => unreachable!("precondition 已钉住旧点存在"),
+                    // precondition 已钉住旧点存在；但 commit 对任意输入
+                    // 必须总——绕过 precondition 的注入响亮报错，不 panic。
+                    (Err(_), None) => {
+                        return Err(ModelError::PitchBendPointNotFound { tick: *tick });
+                    }
                 }
                 Ok(())
             }
@@ -4660,4 +4664,104 @@ fn read_automation_point<'a>(
     Ok(doc
         .automation_lane(target)
         .and_then(|lane| lane.points.get(point_id)))
+}
+
+#[cfg(test)]
+mod pitch_bend_point_tests {
+    use std::collections::BTreeMap;
+    use std::str::FromStr;
+
+    use super::*;
+
+    fn fixture() -> (YebanProjectV1, EntityId, EntityId, EntityId) {
+        let track_id = EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P1F9").expect("track ulid");
+        let clip_id = EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P1G6").expect("clip ulid");
+        let note_id = EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P1H3").expect("note ulid");
+        let mut note = MidiNote::new(note_id, 0, 60, 960);
+        note.pitch_bend_curve = vec![(960, 100)];
+        let mut notes = BTreeMap::new();
+        notes.insert(note_id, note);
+        let mut doc = YebanProjectV1::default();
+        doc.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "Lead".to_owned(),
+                ..TrackV3::default()
+            },
+        );
+        doc.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "clip".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        (doc, track_id, clip_id, note_id)
+    }
+
+    fn point_op(
+        track_id: EntityId,
+        clip_id: EntityId,
+        note_id: EntityId,
+        tick: u64,
+        old_cents: Option<i16>,
+        new_cents: Option<i16>,
+    ) -> StampedOp {
+        StampedOp::user_ui(
+            1,
+            Op::SetNotePitchBendPoint {
+                track_id,
+                clip_id,
+                note_id,
+                tick,
+                old_cents,
+                new_cents,
+            },
+        )
+    }
+
+    #[test]
+    fn apply_without_validate_rejects_deleting_absent_pitch_bend_point() {
+        let (mut doc, track_id, clip_id, note_id) = fixture();
+        // 绕过上层 validate 直接 apply 注入：old/new 均为 None 且 tick 不在
+        // 曲线上。apply 的 precondition 先响亮拒绝（ModelError，不 panic）。
+        let op = point_op(track_id, clip_id, note_id, 480, None, None);
+        assert_eq!(
+            op.apply(&mut doc),
+            Err(ModelError::OpStateMismatch {
+                op: "SetNotePitchBendPoint"
+            })
+        );
+        // commit 层本身也必须对任意输入总：绕过 precondition 直达 commit
+        // 时返回 PitchBendPointNotFound，而不是 unreachable! panic。
+        assert_eq!(
+            op.op.commit(&mut doc),
+            Err(ModelError::PitchBendPointNotFound { tick: 480 })
+        );
+        // 失败不得改动曲线。
+        assert_eq!(
+            doc.note(&clip_id, &note_id).expect("note").pitch_bend_curve,
+            vec![(960, 100)]
+        );
+    }
+
+    #[test]
+    fn pitch_bend_point_add_modify_delete_still_work() {
+        let (mut doc, track_id, clip_id, note_id) = fixture();
+        point_op(track_id, clip_id, note_id, 480, None, Some(-50))
+            .apply(&mut doc)
+            .expect("add");
+        point_op(track_id, clip_id, note_id, 960, Some(100), Some(200))
+            .apply(&mut doc)
+            .expect("modify");
+        point_op(track_id, clip_id, note_id, 480, Some(-50), None)
+            .apply(&mut doc)
+            .expect("delete");
+        assert_eq!(
+            doc.note(&clip_id, &note_id).expect("note").pitch_bend_curve,
+            vec![(960, 200)]
+        );
+    }
 }
