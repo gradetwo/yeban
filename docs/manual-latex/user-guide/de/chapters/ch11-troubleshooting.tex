@@ -289,6 +289,8 @@ Sechs Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} vo
   \item \texttt{audio\_input\_device}: der gespeicherte Anzeigename des Eingangsgeräts, mit denselben Regeln wie der Ausgangsschlüssel.
 \end{itemize}
 
+Unbekannte Schlüssel (einschließlich eines von Hand hinzugefügten \texttt{shortcuts}) werden beim Einlesen still ignoriert und beim nächsten Speichern der Einstellungen verworfen, ohne Konflikthinweis; durch Bearbeiten von \texttt{settings.json} lassen sich nur vorhandene Schlüssel ändern, keine Funktionen durch neue Schlüssel hinzufügen.
+
 \section{Ein Projekt lässt sich nicht öffnen}
 
 \begin{enumerate}

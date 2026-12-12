@@ -391,6 +391,8 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。
 
+设置菜单完整清单共十项：语言（子菜单）、质感（子菜单）、主题（子菜单）、调试输出、GitHub 代理加速、恢复默认布局、音频...、MIDI 输入...、MIDI 输出...、音源管理...；「恢复默认布局」把窗口布局清回默认并清除已保存的布局。设置里没有快捷键项，键位不可自定义（见第 9 章）。
+
 \section{读屏与键盘可达性}
 
 界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。按当前源码实测，界面文件里 \texttt{accessible-label} 有 804 处、\texttt{accessible-role} 有 815 处、\texttt{accessible-action-default} 有 420 处。

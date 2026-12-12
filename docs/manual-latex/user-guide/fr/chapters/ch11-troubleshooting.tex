@@ -296,6 +296,8 @@ Six clés audio sont disponibles si vous éditez \texttt{settings.json} à la ma
   \item \texttt{audio\_input\_device} : le nom d'affichage enregistré du périphérique d'entrée, avec les mêmes règles que la clé de sortie.
 \end{itemize}
 
+Les clés inconnues (y compris un \texttt{shortcuts} ajouté à la main) sont ignorées en silence à l'analyse et abandonnées au prochain enregistrement des paramètres, sans avertissement de conflit ; modifier \texttt{settings.json} à la main ne peut changer que les clés existantes, pas ajouter de fonctions par de nouvelles clés.
+
 \section{Un projet ne s'ouvre pas}
 
 \begin{enumerate}

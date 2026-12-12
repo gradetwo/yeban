@@ -264,6 +264,8 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
   \item \texttt{audio\_input\_device}：已保存的输入设备显示名，规则与输出键相同。
 \end{itemize}
 
+未知键（含手加的 \texttt{shortcuts}）在解析时被静默忽略，下次保存设置时被丢弃，不会给出冲突提示；手改 \texttt{settings.json} 只能改已有键，不能靠加键新增功能。
+
 \section{工程打不开}
 
 \begin{enumerate}

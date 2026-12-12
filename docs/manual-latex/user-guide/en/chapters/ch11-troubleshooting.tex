@@ -288,6 +288,8 @@ Six audio keys are available when you edit \texttt{settings.json} by hand (an il
   \item \texttt{audio\_input\_device}: the saved input-device display name, with the same rules as the output key.
 \end{itemize}
 
+Unknown keys (including a hand-added \texttt{shortcuts}) are silently ignored when parsing and dropped the next time settings are saved, with no conflict prompt; hand-editing \texttt{settings.json} can only change existing keys and cannot add features by adding keys.
+
 \section{A Project Will Not Open}
 
 \begin{enumerate}

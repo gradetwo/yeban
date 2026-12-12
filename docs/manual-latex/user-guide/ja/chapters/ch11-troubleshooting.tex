@@ -262,6 +262,8 @@ DAC/ADC のアナログ段は\textbf{含まない}）。仮想ループバック
   \item \texttt{audio\_input\_device}: 保存済み入力デバイスの表示名。規則は出力キーと同じです。
 \end{itemize}
 
+未知のキー（手で追加した \texttt{shortcuts} を含む）は解析時に静かに無視され、次回設定保存時に破棄されます。競合の警告も出ません。\texttt{settings.json} の手編集で変えられるのは既存キーだけで、キーを足して機能を追加することはできません。
+
 \section{プロジェクトが開けない}
 
 \begin{enumerate}

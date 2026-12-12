@@ -428,6 +428,8 @@ MCP의 \texttt{setTimeSignaturePoint}는 GUI 배치 규칙에 묶이지 않습�
 
 없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 또 \texttt{--theme}이 선택하는 것은 실행 중 팔레트이며, 빌드 시 \texttt{SLINT\_STYLE}로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다. 마찬가지로 고대비 모드도, UI 배율 / 글꼴 크기 배율 설정도, 모션 줄이기(reduce motion) 스위치도 없습니다.
 
+설정 메뉴는 모두 10개 항목입니다: 언어(하위 메뉴), 질감(하위 메뉴), 테마(하위 메뉴), 디버그 출력, GitHub 프록시 가속, 기본 레이아웃 복원, 오디오..., MIDI 입력..., MIDI 출력..., 음원 관리.... 기본 레이아웃 복원은 창 레이아웃을 기본값으로 되돌리고 저장된 레이아웃을 지웁니다. 설정에는 단축키 항목이 없으며 키 바인딩을 사용자 지정할 수 없습니다(9장 참조).
+
 \section{스크린 리더와 키보드 접근성}
 
 인터페이스는 Slint의 접근성 지원을 통해 운영체제의 접근성 트리(AccessKit)에 참여하므로, 스크린 리더는 픽셀이 아니라 컨트롤의 역할, 레이블, 기본 동작을 읽습니다. 주석 규약은 이렇습니다. 조작 가능한 컨트롤에는 \texttt{accessible-role}(button, slider, switch, tab 등), \texttt{accessible-label}(스크린 리더가 읽는 레이블. ``Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)'' 같은 단축키 힌트 포함), 안정적인 \texttt{accessible-id}가 붙습니다. 주요 컨트롤에는 \texttt{accessible-action-default}도 붙어 있으며, 스크린 리더에서 실행하면 클릭과 같습니다. 현재 소스에서 실측하면 인터페이스 파일에는 \texttt{accessible-label} 804곳, \texttt{accessible-role} 815곳, \texttt{accessible-action-default} 420곳이 있습니다.

@@ -291,6 +291,8 @@ Seis chaves de áudio estão disponíveis se você editar \texttt{settings.json}
   \item \texttt{audio\_input\_device}: o nome de exibição salvo do dispositivo de entrada, com as mesmas regras da chave de saída.
 \end{itemize}
 
+Chaves desconhecidas (incluindo um \texttt{shortcuts} adicionado à mão) são ignoradas em silêncio na análise e descartadas na próxima vez que as configurações forem salvas, sem aviso de conflito; editar \texttt{settings.json} à mão só altera chaves existentes e não adiciona recursos com chaves novas.
+
 \section{Um projeto não abre}
 
 \begin{enumerate}
