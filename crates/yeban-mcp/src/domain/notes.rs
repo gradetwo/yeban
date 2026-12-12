@@ -7971,6 +7971,8 @@ fn compile_inner(
                     previous_index,
                     previous_routing_node,
                     previous_routing_edges,
+                    // T-FIX-2017657：子轨改挂祖父级，清单随载荷供撤销还原。
+                    previous_child_track_ids: project.child_track_ids(target),
                 }
             }
             NoteOp::InsertDevice {

@@ -2806,13 +2806,33 @@ impl YebanProjectV1 {
         (node, edges)
     }
 
+    /// 直接子轨身份（`folder_id` 指向 `id`），按身份排序，供删除载荷与界面共用。
+    #[must_use]
+    pub fn child_track_ids(&self, id: &EntityId) -> Vec<EntityId> {
+        self.tracks
+            .values()
+            .filter(|track| track.folder_id == Some(*id))
+            .map(|track| track.id)
+            .collect()
+    }
+
     /// 移除音轨并返回它（撤销需要 `previous_track` 与可选 `previous_index` 载荷）。
+    ///
+    /// T-FIX-2017657（审计 465 M-1）：被删轨若是文件夹父轨，其直接子轨改挂
+    /// 被删轨自己的父级（祖父级；无祖父级则升为根轨），绝不留下悬空
+    /// `folder_id`。子轨清单由调用方经 `Op::RemoveTrack` 载荷携带，撤销时
+    /// 同批还原（见 `ops.rs`）。
     pub fn remove_track(&mut self, id: &EntityId) -> Result<TrackV3, ModelError> {
         if !self.tracks.contains_key(id) {
             return Err(ModelError::track_not_found(*id));
         }
         self.track_order.retain(|candidate| candidate != id);
         let removed = self.tracks.remove(id).expect("刚才已确认音轨存在");
+        for track in self.tracks.values_mut() {
+            if track.folder_id == Some(*id) {
+                track.folder_id = removed.folder_id;
+            }
+        }
         self.routing_graph
             .edges
             .retain(|_, edge| edge.source_node != *id && edge.destination_node != *id);

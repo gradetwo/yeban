@@ -480,6 +480,10 @@ pub enum Op {
         /// 删除前所有**端点命中该轨**的路由边（源端与目的端都算）。
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         previous_routing_edges: Vec<RoutingEdge>,
+        /// 删除前 `folder_id` 指向该轨的**直接子轨**（T-FIX-2017657，审计
+        /// 465 M-1）：删除时子轨改挂被删轨的父级，撤销时凭此清单同批挂回。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        previous_child_track_ids: Vec<EntityId>,
     },
     /// 移动音轨在显示顺序里的位置（2026-11-07 夜半 UI 轨道交互修复线）。
     MoveTrack {
@@ -1720,6 +1724,7 @@ impl Op {
                 track_id,
                 previous_track,
                 previous_index,
+                previous_child_track_ids,
                 ..
             } => {
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
@@ -1727,6 +1732,11 @@ impl Op {
                 }
                 let current = doc.track(track_id)?;
                 self.reject_if(current != previous_track)?;
+                // T-FIX-2017657：子轨清单必须与活文档一致，漏报子轨的载荷
+                // 响亮拒绝，绝不让删除留下悬空 folder_id 或撤销漏还原。
+                let mut claimed = previous_child_track_ids.clone();
+                claimed.sort();
+                self.reject_if(claimed != doc.child_track_ids(track_id))?;
                 if let Some(expected_index) = previous_index {
                     let current_index =
                         doc.display_track_ids().iter().position(|id| id == track_id);
@@ -3109,19 +3119,24 @@ impl Op {
                 previous_index: *index,
                 previous_routing_node: false,
                 previous_routing_edges: Vec::new(),
+                previous_child_track_ids: Vec::new(),
             },
             Self::RemoveTrack {
                 previous_track,
                 previous_index,
                 previous_routing_node,
                 previous_routing_edges,
+                previous_child_track_ids,
                 ..
             } => {
                 let add = Self::AddTrack {
                     track: previous_track.clone(),
                     index: *previous_index,
                 };
-                if !*previous_routing_node && previous_routing_edges.is_empty() {
+                if !*previous_routing_node
+                    && previous_routing_edges.is_empty()
+                    && previous_child_track_ids.is_empty()
+                {
                     add
                 } else {
                     let mut ops = vec![add];
@@ -3135,6 +3150,14 @@ impl Op {
                             .iter()
                             .map(|edge| Self::ConnectRouting { edge: *edge }),
                     );
+                    // T-FIX-2017657：子轨删除时改挂祖父级，撤销同批挂回父轨。
+                    ops.extend(previous_child_track_ids.iter().map(|child_id| {
+                        Self::SetTrackFolder {
+                            track_id: *child_id,
+                            old_folder: previous_track.folder_id,
+                            new_folder: Some(previous_track.id),
+                        }
+                    }));
                     Self::Batch {
                         ops,
                         description: "restore removed track routing".to_owned(),
