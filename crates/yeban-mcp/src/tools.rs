@@ -3248,7 +3248,17 @@ const TOOLS_LIST_CURSOR_PREFIX: &str = "tools-list:";
 /// 工具级描述的字符上限（T-FIX-2006324）：最长的几条 summary 把历史实现细节
 const TOOL_DESCRIPTION_MAX_CHARS: usize = 140;
 
-/// 工具级摘要的逐字保留标记：命中任一标记就跳过截断（判据按这些句子钉契约）。
+/// 最终 description（含固定后缀与 build note）的字符上限
+/// （T-FIX-2016924 / ISS-MXJV8OHK-FABF07）：常见 MCP 客户端对 tool
+/// description 有 1024 字符上限，超限会被客户端截断。
+const TOOL_DESCRIPTION_FINAL_MAX_CHARS: usize = 1024;
+
+/// 每条最终 description 末尾的固定后缀，长度计入上限预算。
+const TOOL_DESCRIPTION_SUFFIX: &str = "\n\n读 `data`；错误读 `result.error` 与 `data.nextStep`。";
+
+/// 工具级摘要的逐字保留标记：命中标记的句子不得被截断丢弃
+/// （判据按这些句子钉契约）。标记只保护所在句子，不再豁免整段截断
+/// （T-FIX-2016924：旧口径整段保留使 `yeban_edit_notes` 达 1451 字符）。
 const TOOL_DESCRIPTION_KEEP: [&str; 8] = [
     "stdio 活跃工程每进程独立",
     "形态 B",
@@ -3260,20 +3270,80 @@ const TOOL_DESCRIPTION_KEEP: [&str; 8] = [
     "官方 nightly/release 默认档已含",
 ];
 
-fn compact_tool_description(text: &str) -> String {
-    if TOOL_DESCRIPTION_KEEP
-        .iter()
-        .any(|marker| text.contains(marker))
-        || text.chars().count() <= TOOL_DESCRIPTION_MAX_CHARS
-    {
+/// 按句末标点切分摘要，标点保留在句尾；无标点的尾巴自成一句。
+fn split_description_sentences(text: &str) -> Vec<&str> {
+    let mut sentences = Vec::new();
+    let mut start = 0;
+    for (index, ch) in text.char_indices() {
+        if matches!(ch, '。' | '；' | '！' | '？' | '\n') {
+            let end = index + ch.len_utf8();
+            sentences.push(&text[start..end]);
+            start = end;
+        }
+    }
+    if start < text.len() {
+        sentences.push(&text[start..]);
+    }
+    sentences
+}
+
+/// 把摘要压进 `budget` 字符（后缀与 build note 已由调用方扣除）。
+/// 命中 KEEP 标记的句子逐字保留；其余句子按原序整句装入剩余预算，
+/// 装不下的丢弃并以 `…` 标明。未命中标记时维持旧口径：
+/// 不超过 [`TOOL_DESCRIPTION_MAX_CHARS`] 整段保留，否则截断加 `…`。
+fn compact_tool_description(text: &str, budget: usize) -> String {
+    let is_key = |sentence: &str| {
+        TOOL_DESCRIPTION_KEEP
+            .iter()
+            .any(|marker| sentence.contains(marker))
+    };
+    if !is_key(text) {
+        if text.chars().count() <= TOOL_DESCRIPTION_MAX_CHARS {
+            return text.to_owned();
+        }
+        return format!(
+            "{}…",
+            text.chars()
+                .take(TOOL_DESCRIPTION_MAX_CHARS.min(budget.saturating_sub(1)))
+                .collect::<String>()
+        );
+    }
+    if text.chars().count() <= budget {
         return text.to_owned();
     }
-    format!(
-        "{}…",
-        text.chars()
-            .take(TOOL_DESCRIPTION_MAX_CHARS)
-            .collect::<String>()
-    )
+    let sentences = split_description_sentences(text);
+    let key_chars: usize = sentences
+        .iter()
+        .filter(|sentence| is_key(sentence))
+        .map(|sentence| sentence.chars().count())
+        .sum();
+    // 预留 1 字符给省略号；关键句本身超预算时也硬截断，上限不可破。
+    let rest_budget = budget.saturating_sub(key_chars).saturating_sub(1);
+    let mut out = String::new();
+    let mut rest_used = 0;
+    let mut dropped = false;
+    for sentence in &sentences {
+        if is_key(sentence) {
+            out.push_str(sentence);
+        } else if rest_used + sentence.chars().count() <= rest_budget {
+            rest_used += sentence.chars().count();
+            out.push_str(sentence);
+        } else {
+            dropped = true;
+        }
+    }
+    if dropped {
+        out.push('…');
+    }
+    if out.chars().count() > budget {
+        out = format!(
+            "{}…",
+            out.chars()
+                .take(budget.saturating_sub(1))
+                .collect::<String>()
+        );
+    }
+    out
 }
 
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
@@ -3465,11 +3535,11 @@ impl ToolSpec {
         } else {
             String::new()
         };
-        let summary = compact_tool_description(self.summary);
-        let description = format!(
-            "{}{}\n\n读 `data`；错误读 `result.error` 与 `data.nextStep`。",
-            summary, build_note
-        );
+        let budget = TOOL_DESCRIPTION_FINAL_MAX_CHARS
+            .saturating_sub(TOOL_DESCRIPTION_SUFFIX.chars().count())
+            .saturating_sub(build_note.chars().count());
+        let summary = compact_tool_description(self.summary, budget);
+        let description = format!("{summary}{build_note}{TOOL_DESCRIPTION_SUFFIX}");
         map.insert("description".to_owned(), Value::from(description));
         map.insert("inputSchema".to_owned(), self.input_schema());
         if let Some(schema) = crate::output_schema::for_tool(self.name) {
@@ -3902,7 +3972,54 @@ impl ToolResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{ErrorCode, tools_declaring};
+    use super::{ErrorCode, TOOLS, tools_declaring};
+
+    /// T-FIX-2016924（ISS-MXJV8OHK-FABF07）：全部工具最终 description
+    /// （含固定后缀与 build note）不得超过 1024 字符——常见 MCP 客户端
+    /// 的 tool description 上限。红对照：修前 `yeban_edit_notes` 因
+    /// KEEP 白名单跳过截断，实测约 1451 字符，本断言失败。
+    #[test]
+    fn final_descriptions_within_1024_chars_2016924() {
+        let mut offenders = Vec::new();
+        for spec in &TOOLS {
+            let descriptor = spec.descriptor();
+            let description = descriptor["description"]
+                .as_str()
+                .expect("descriptor description is a string");
+            let chars = description.chars().count();
+            if chars > 1024 {
+                offenders.push(format!("{}: {chars} chars", spec.name));
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "final descriptions over 1024 chars: {offenders:?}"
+        );
+    }
+
+    /// T-FIX-2016924：截断不得丢掉 `yeban_edit_notes` 的关键契约句
+    /// （KEEP 白名单的本意），且最终 description 仍在上限内。
+    #[test]
+    fn edit_notes_description_keeps_contract_sentence_2016924() {
+        let spec = TOOLS
+            .iter()
+            .find(|spec| spec.name == "yeban_edit_notes")
+            .expect("yeban_edit_notes registered");
+        let descriptor = spec.descriptor();
+        let description = descriptor["description"]
+            .as_str()
+            .expect("descriptor description is a string");
+        assert!(
+            description
+                .contains("本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main"),
+            "key contract sentence must survive compaction: {description}"
+        );
+        assert!(
+            description.chars().count() <= 1024,
+            "edit_notes final description {} chars over 1024",
+            description.chars().count()
+        );
+    }
 
     /// T-FIX-2014520：打开容器时路由成环运行期回 `ROUTING_CYCLE_DETECTED`
     /// （domain/store.rs container_fault），声明表必须同步列出。
