@@ -566,7 +566,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
 整轨 WAV & 一份文件就能听、能发；交付与试听最直接。 & 不能分轨修改；母带/混音接手时要从头处理。 & 常见于最终交付与试听；依据是 WAV mixdown 的交付地位。 & “文件 $\to$ 导出音频 (WAV)...” ；核对帧数、真峰值与输出位置。 \\
-分轨 Stems & 每条能出信号的轨单独一份（源节点轨 + 显式 includeBuses: true 时有内容的辅助返回轨（AuxReturn 缺省跳过）；主总线/空轨/无通路轨跳过）；混音、母带与协作方能改。 & 文件多、体积大；要核对 manifest 与跳过计数。 & 常见于混音/母带交接；依据是 stems 的协作流程。 & “文件 $\to$ 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。 \\
+分轨 Stems & 每条能出信号的轨单独一份（源节点轨 + 显式 includeBuses: true 时有内容的辅助返回轨（AuxReturn 缺省跳过）；主总线/空轨/无通路轨跳过）；混音、母带可重混，协作方可重混、不能回改工程。 & 文件多、体积大；要核对 manifest 与跳过计数。 & 常见于混音/母带交接；依据是 stems 的协作流程。 & “文件 $\to$ 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。 \\
 工程归档 & 保留工程、路由与设备状态；可回改、可复查。 & 体积最大、版本敏感；对方需要同版本夜半。 & 常见于制作归档与交接；依据是 project archive 的可恢复性。 & “文件 $\to$ 保存工程/另存为” ；连同素材与版本说明一起交付。 \\
 \bottomrule
 \end{tabular}
