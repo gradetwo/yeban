@@ -66,6 +66,8 @@ Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un cli
 
 \screenshot{device-rack-eq-curve}{La pista actual tiene una EQ insertada; el rack de dispositivos muestra la curva de respuesta, el deslizador de ganancia de graves está visible y la curva no es plana.}
 
+Límites de pendiente y tipo de banda: el corte de graves es un paso alto RBJ de segundo orden con una sola pendiente, 12 dB/oct, y \(Q\) fijo Butterworth \(1/\sqrt{2}\); el paso bajo es una escalera TPT de cuatro polos de unos 24 dB/oct. No hay elección de pendiente 6/12/18/24/48 dB/oct ni opción de orden; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} y \texttt{drive} (alias \texttt{filter\_drive}) no tienen controles GUI y solo se escriben vía MCP \texttt{DeviceParam}. Las cuatro bandas son tipos fijos: no hay banda notch, así que tras barrer para hallar una resonancia el sustituto es un recorte peaking con \(Q=6\); no se pueden añadir ni quitar bandas; ambos picos medios llegan a 8000 Hz, y por encima de 8 kHz solo está el estante de agudos. Coexisten tres escalas de \(Q\): el \(Q\) medio 0.3--6 es \(Q\) peaking RBJ (\(Q=6\) equivale a unos 0.24 octavas de ancho de banda, \(Q=0.9\) a unos 1.4 octavas), \texttt{deq\_q} de la EQ dinámica va de 0.3 a 8, y los instrumentos sampler SFZ llevan su propia EQ ARIA de tres bandas (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, tipos \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) con ancho de banda en octavas \texttt{bw\_octaves} (por defecto 1.0) y modulación CC: es EQ de timbre interna del instrumento, separada de la EQ de canal de cuatro bandas; véase el capítulo del sampler del libro de instrumentos.
+
 \section{Arrastrar sobre la curva}
 
 El gráfico de respuesta es también una superficie de arrastre. Un arrastre escribe dos parámetros a la vez: la ganancia de la banda y su frecuencia.
@@ -157,6 +159,7 @@ Dos etapas de EQ & Una etapa corrige problemas y otra da forma al tono; el diagn
 \begin{tipbox}
 \textbf{Enfoque de Dave Pensado} (fuente: serie «Into The Lair» de \emph{Pensado's Place}): Antes de realzar los agudos para dar brillo, pasa por alto la energía innecesaria de subgraves en las pistas que no son de bajo; muy a menudo una mezcla suena apagada porque la acumulación de graves enmascara el rango de medios-altos.\\
 \textbf{En Yeban}: Corta primero los graves innecesarios en voces, guitarras y teclados con la EQ de modelado de 4 bandas, y luego reevalúa la claridad general antes de realzar los agudos.
+Ten en cuenta que el corte de graves de Yeban tiene una sola pendiente, 12 dB/oct; limpia los subgraves contando con esa pendiente, no con una más pronunciada.
 \end{tipbox}
 
 \section{Ejercicio}

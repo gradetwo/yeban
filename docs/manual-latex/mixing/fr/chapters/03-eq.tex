@@ -66,6 +66,8 @@ Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un cli
 
 \screenshot{device-rack-eq-curve}{La piste actuelle porte un EQ inséré ; le rack d'appareils montre la courbe de réponse, le curseur de gain du plateau bas est visible et la courbe n'est pas plate.}
 
+Limites de pente et de type de bande : le coupe-bas est un passe-haut RBJ du second ordre à une seule pente, 12 dB/oct, avec un \(Q\) Butterworth fixe de \(1/\sqrt{2}\) ; le passe-bas est une échelle TPT à quatre pôles d'environ 24 dB/oct. Il n'y a ni choix de pente 6/12/18/24/48 dB/oct ni option d'ordre ; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} et \texttt{drive} (alias \texttt{filter\_drive}) n'ont aucun contrôle GUI et ne s'écrivent que via MCP \texttt{DeviceParam}. Les quatre bandes sont des types fixes : il n'y a pas de bande notch, donc après un balayage pour trouver une résonance, le substitut est une atténuation peaking à \(Q=6\) ; on ne peut ni ajouter ni retirer de bande ; les deux pics médiums plafonnent à 8000 Hz, et au-dessus de 8 kHz il n'y a que le plateau aigu. Trois échelles de \(Q\) coexistent : le \(Q\) médium 0.3--6 est le \(Q\) peaking RBJ (\(Q=6\) vaut environ 0.24 octave de bande passante, \(Q=0.9\) environ 1.4 octave), \texttt{deq\_q} de l'EQ dynamique va de 0.3 à 8, et les instruments sampler SFZ portent leur propre EQ ARIA trois bandes (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, types \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) avec bande passante en octaves \texttt{bw\_octaves} (1.0 par défaut) et modulation CC---c'est une EQ de timbre interne à l'instrument, distincte de l'EQ de canal à quatre bandes ; voir le chapitre sampler du livre des instruments.
+
 \section{Glisser sur la courbe}
 
 Le graphique de réponse est aussi une surface de glisser. Un glisser écrit deux paramètres à la fois : le gain de la bande et sa fréquence.
@@ -158,6 +160,7 @@ EQ correctif et EQ de modelage sur deux appareils & Un appareil ne corrige que l
 \begin{tipbox}
 \textbf{Approche de Dave Pensado} (source : \emph{Pensado's Place}, série « Into The Lair ») : avant de rehausser les aigus pour la brillance, utilisez un filtre passe-haut pour nettoyer les sous-graves inaudibles mais gourmands en réserve sur les pistes qui ne sont pas des basses ; très souvent, un mix sonne terne parce que l'accumulation de graves masque le haut du spectre.\\
 \textbf{Dans Yeban} : coupez d'abord les graves inutiles sur les voix, les guitares et les claviers avec l'égaliseur de modelage à quatre bandes, puis réévaluez la clarté globale avant de rehausser les aigus.
+Notez que le coupe-bas de Yeban n'a qu'une seule pente, 12 dB/oct ; nettoyez les infra-graves en comptant sur cette pente, pas sur une plus raide.
 \end{tipbox}
 
 \section{Exercices}

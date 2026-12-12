@@ -103,6 +103,7 @@ trim 文本框直接显示并可编辑 \texttt{input\_gain\_db}（高通级之�
 \texttt{hpf\_hz} & 高通转折；$\le 0$ 旁通，20–1000 Hz 为实际滤波 & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & 低通截止；20 kHz 是最透明端 & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & 低通谐振量 & 0–1 & 0 \\
+\texttt{drive}（别名 \texttt{filter\_drive}） & 滤波器驱动；等 dB 映射到 +36 dB 预增益并自补偿，与链级 \texttt{tape\_drive} 不同 & 0–1 & 0 \\
 \texttt{deq\_freq} & 动态 EQ 处理带中心 & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & 动态 EQ 触发阈值（带内电平） & −60–0 dBFS & −24 dBFS \\
 \texttt{deq\_cut\_db} & 动态 EQ 最大衰减；0 = 旁通 & 0–18 dB & 0 dB \\

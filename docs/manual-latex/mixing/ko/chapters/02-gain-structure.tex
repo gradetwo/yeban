@@ -106,6 +106,7 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 \texttt{hpf\_hz} & 하이패스 코너 주파수. $\le 0$ 이면 끔, 20–1000 Hz 에서 동작 & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & 로우패스 차단 주파수. 20 kHz 가 투명한 상한 & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & 로우패스의 레조넌스 양 & 0–1 & 0 \\
+\texttt{drive}(별칭 \texttt{filter\_drive}) & 필터 드라이브. 등 dB로 +36 dB 프리게인에 매핑하고 자체 보상. 체인급 \texttt{tape\_drive}와 다름 & 0–1 & 0 \\
 \texttt{deq\_freq} & 다이내믹 EQ 밴드 중심 & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & 다이내믹 EQ 발동 문턱값(밴드 레벨) & $-60$–$0$ dBFS & $-24$ dBFS \\
 \texttt{deq\_cut\_db} & 다이내믹 EQ 최대 감쇠량. 0 = 끔 & 0–18 dB & 0 dB \\

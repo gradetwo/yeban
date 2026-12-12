@@ -66,6 +66,8 @@
 
 \screenshot{device-rack-eq-curve}{当前轨已装 EQ，设备机架中央显示频响曲线，低架增益滑块可见，曲线不是平线。}
 
+斜率与段型边界：低切是二阶 RBJ 高通，只有 12 dB/oct 一档，\(Q\) 固定为 Butterworth 的 \(1/\sqrt{2}\)；低通是四极 TPT 梯形，约 24 dB/oct。没有 6/12/18/24/48 dB/oct 斜率选择，也没有阶数选项；\texttt{hpf\_hz}、\texttt{cutoff\_hz}、\texttt{resonance}、\texttt{drive}（别名 \texttt{filter\_drive}）没有 GUI 控件，只能经 MCP \texttt{DeviceParam} 写入。四段是固定段型：没有 notch 段，扫频找到共振后只能用 \(Q=6\) 的峰值衰减代替；不能增删段；两个中峰频率上限都是 8000 Hz，8 kHz 以上只有高架一档。\(Q\) 标尺三套并存：中峰 \(Q\) 0.3--6 是 RBJ peaking \(Q\)（\(Q=6\) 约相当于 0.24 个八度带宽，\(Q=0.9\) 约 1.4 个八度），动态 EQ 的 \texttt{deq\_q} 是 0.3--8，而 SFZ 采样器乐器自带 ARIA 三段 EQ（\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}，型别 \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}）用 \texttt{bw\_octaves} 八度带宽（缺省 1.0）并可被 CC 调制——那是乐器内部的音色 EQ，与通道四段 EQ 是两套，见乐器册采样器章。
+
 \section{在曲线上拖动}
 
 频响图不只是显示，它是一块可拖动区域。拖动位置会同时写两个参数：本段的增益和本段的频率。
@@ -158,6 +160,7 @@
 \begin{tipbox}
 \textbf{Dave Pensado 实战思路}（出处：\emph{Pensado's Place} ``Into The Lair'' 教学系列）：在决定加高频提亮之前，先用高通滤波器清理非低音乐器里听不见却吃余量的次低频，很多时候“不够亮”其实是低频浑浊遮住了中高频。\\
 \textbf{夜半落地}：在人声、吉他、键盘轨的四段塑形 EQ 上先做低频减法清理，再回听整体明亮度决定是否需要微幅提亮。
+注意夜半的低切只有 12 dB/oct 一档，清理次低频时按这一档的预期下手，不要等更陡的斜率。
 \end{tipbox}
 
 \section{练习}

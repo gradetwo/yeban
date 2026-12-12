@@ -114,6 +114,7 @@ Parâmetro & Função & Faixa & Padrão \\
 \texttt{hpf\_hz} & Frequência de corte do passa-alta; $\le 0$ desligado, 20–1000 Hz ativo & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & Frequência de corte do passa-baixa; 20 kHz é a extremidade transparente & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & Quantidade de ressonância do passa-baixa & 0–1 & 0 \\
+\texttt{drive} (alias \texttt{filter\_drive}) & Drive do filtro; mapeamento em dB iguais para +36 dB de pré-ganho com autocompensação, diferente do \texttt{tape\_drive} de cadeia & 0–1 & 0 \\
 \texttt{deq\_freq} & Frequência central da banda do EQ dinâmico & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & Limiar de acionamento do EQ dinâmico (nível na banda) & $-60$–$0$ dBFS & $-24$ dBFS \\
 \texttt{deq\_cut\_db} & Redução máxima do EQ dinâmico; 0 = desligado & 0–18 dB & 0 dB \\

@@ -97,6 +97,7 @@ Paramètre & Fonction & Plage & Défaut \\
 \texttt{hpf\_hz} & Fréquence de coupure du passe-haut ; $\le 0$ contourne, 20–1000 Hz est le filtrage réel & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & Fréquence de coupure du passe-bas ; 20 kHz est l'extrémité la plus transparente & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & Quantité de résonance du passe-bas & 0–1 & 0 \\
+\texttt{drive} (alias \texttt{filter\_drive}) & Drive du filtre ; correspondance à dB égaux vers +36 dB de pré-gain avec auto-compensation, différent du \texttt{tape\_drive} de chaîne & 0–1 & 0 \\
 \texttt{deq\_freq} & Fréquence centrale de la bande traitée par l'EQ dynamique & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & Seuil de déclenchement de l'EQ dynamique (niveau dans la bande) & −60–0 dBFS & −24 dBFS \\
 \texttt{deq\_cut\_db} & Atténuation maximale de l'EQ dynamique ; 0 = contournement & 0–18 dB & 0 dB \\

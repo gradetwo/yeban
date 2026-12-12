@@ -112,6 +112,8 @@ Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique mo
 
 \screenshot{device-rack-eq-curve}{A faixa atual tem um EQ inserido; o rack de dispositivos mostra a curva de resposta, o controle deslizante de ganho de graves está visível e a curva não está plana.}
 
+Limites de inclinação e tipo de banda: o corte de graves é um passa-alta RBJ de segunda ordem com uma só inclinação, 12 dB/oct, e \(Q\) Butterworth fixo de \(1/\sqrt{2}\); o passa-baixa é uma escada TPT de quatro polos de cerca de 24 dB/oct. Não há escolha de inclinação 6/12/18/24/48 dB/oct nem opção de ordem; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} e \texttt{drive} (alias \texttt{filter\_drive}) não têm controles GUI e só se escrevem via MCP \texttt{DeviceParam}. As quatro bandas são tipos fixos: não há banda notch, então, após varrer para achar uma ressonância, o substituto é um corte peaking com \(Q=6\); não se pode adicionar nem remover bandas; ambos os picos médios vão até 8000 Hz, e acima de 8 kHz só há a prateleira de agudos. Três escalas de \(Q\) coexistem: o \(Q\) médio 0.3--6 é \(Q\) peaking RBJ (\(Q=6\) equivale a cerca de 0.24 oitava de largura de banda, \(Q=0.9\) a cerca de 1.4 oitava), \texttt{deq\_q} da EQ dinâmica vai de 0.3 a 8, e instrumentos sampler SFZ trazem sua própria EQ ARIA de três bandas (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, tipos \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) com largura de banda em oitavas \texttt{bw\_octaves} (padrão 1.0) e modulação CC---é EQ de timbre interna do instrumento, separada da EQ de canal de quatro bandas; veja o capítulo do sampler do livro de instrumentos.
+
 \section{Arrastar na curva}
 
 O gráfico de resposta também é uma superfície de arraste. Um arraste
@@ -256,6 +258,7 @@ graves mascara os médios-altos.\\
 \textbf{No Yeban}: Corte primeiro os graves desnecessários em vocais,
 guitarras e teclados com o EQ de modelagem de 4 bandas, e depois
 reavalie a clareza geral antes de aumentar os agudos.
+Note que o corte de graves do Yeban tem uma só inclinação, 12 dB/oct; limpe os subgraves contando com essa inclinação, não com uma mais íngreme.
 \end{tipbox}
 
 \section{Exercício}

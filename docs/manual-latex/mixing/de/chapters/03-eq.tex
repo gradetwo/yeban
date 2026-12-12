@@ -66,6 +66,8 @@ Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick versch
 
 \screenshot{device-rack-eq-curve}{Auf der aktuellen Spur ist ein EQ eingefügt; das Geräterack zeigt die Frequenzgangkurve, der Low-Gain-Schieber ist sichtbar und die Kurve ist nicht flach.}
 
+Grenzen von Flankensteilheit und Bandtyp: Der Low-Cut ist ein RBJ-Hochpass zweiter Ordnung mit nur einer Flanke, 12 dB/oct, und festem Butterworth-\(Q\) von \(1/\sqrt{2}\); der Tiefpass ist eine vierpolige TPT-Leiter mit etwa 24 dB/oct. Es gibt keine Wahl zwischen 6/12/18/24/48 dB/oct und keine Ordnungs-Option; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} und \texttt{drive} (Alias \texttt{filter\_drive}) haben keine GUI-Regler und lassen sich nur per MCP-\texttt{DeviceParam} schreiben. Die vier Bänder sind feste Typen: Es gibt kein Notch-Band; nach dem Sweep zum Finden einer Resonanz ersetzt eine Peaking-Absenkung mit \(Q=6\) den Notch; Bänder lassen sich nicht hinzufügen oder entfernen; beide Mitten-Peaks enden bei 8000 Hz, und über 8 kHz gibt es nur das High-Shelf. Drei \(Q\)-Skalen bestehen nebeneinander: Mitten-\(Q\) 0.3--6 ist RBJ-Peaking-\(Q\) (\(Q=6\) entspricht etwa 0.24 Oktaven Bandbreite, \(Q=0.9\) etwa 1.4 Oktaven), \texttt{deq\_q} des dynamischen EQ läuft 0.3--8, und SFZ-Sampler-Instrumente tragen ihre eigene ARIA-Dreiband-EQ (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, Typen \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) mit \texttt{bw\_octaves}-Oktavbandbreite (Standard 1.0) und CC-Modulation---das ist instrumenteninterne Klang-EQ, getrennt vom vierteiligen Kanal-EQ; siehe Sampler-Kapitel des Instrumentenbuchs.
+
 \section{Ziehen auf der Kurve}
 
 Das Frequenzgang-Diagramm ist auch eine Ziehfläche. Ein Zug schreibt zwei Parameter gleichzeitig: die Verstärkung des Bands und seine Frequenz.
@@ -157,6 +159,7 @@ Zwei EQ-Stufen & Eine Stufe korrigiert Probleme, eine formt den Klang; Diagnose 
 \begin{tipbox}
 \textbf{Ansatz von Dave Pensado} (Quelle: \emph{Pensado's Place}, Reihe „Into The Lair“): Bevor man Höhen für Helligkeit anhebt, auf Nicht-Bass-Spuren unnötige Sub-Energie hochpassen; sehr oft klingt ein Mix dumpf, weil Tiefmittenauftrieb die oberen Mitten maskiert.\\
 \textbf{In Yeban}: Zuerst mit dem vierteiligen Formungs-EQ unnötige Tiefen bei Stimme, Gitarren und Keys absenken und dann die Gesamtklarheit neu beurteilen, bevor Höhen angehoben werden.
+Beachten Sie: Der Low-Cut von Yeban hat nur eine Flanke, 12 dB/oct; räumen Sie Sub-Tiefen mit dieser Erwartung auf, nicht mit einer steileren.
 \end{tipbox}
 
 \section{Übung}
