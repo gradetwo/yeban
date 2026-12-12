@@ -243,3 +243,20 @@ Ejercicio & \texttt{arrangement-rhythm-exercise} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}
+
+\section{Cambiar de tempo y de compás a mitad de canción}
+\label{sec:arrangement-tempo-meter}
+
+Cambiar el tempo o el compás a mitad de una canción terminada empieza como datos en Yeban, no como una decisión de interpretación: con datos equivocados, toda ejecución sale mal.
+
+\subsection{Mapa de tempo: puntos después del tick 0}
+\label{sec:arrangement-tempo-map}
+
+El tick 0 es el valor superior: el campo Tempo del formulario Nuevo proyecto es el BPM base. El proyecto guarda además un mapa de tempo (\texttt{tempo\_map}); un punto en un tick mayor que 0 pasa a su BPM desde ese tick, y el transporte, la exportación fuera de línea y el renderizado master convierten fotogramas con ese mapa, así que el tiempo oído coincide con la lectura del transporte. El BPM acepta 20--999 y rechaza los valores fuera de rango en lugar de recortarlos en silencio. Hay tres vías de escritura: la llamada MCP \texttt{setTempoPoint}, una importación MIDI y una importación Logic; la interfaz no tiene editor de mapa de tempo. La adopción MIDI de tempo no impone umbral de proyecto vacío: los puntos de tempo leídos en un proyecto no vacío entran igualmente en el mapa.
+
+\subsection{Mapa de compás: puntos después del tick 0}
+\label{sec:arrangement-meter-map}
+
+El tick 0 usa la indicación de compás superior (4/4 por defecto). Un punto de \texttt{time\_signature\_map} cambia el compás desde ese tick; las líneas de compás y el código de tiempo leen el \texttt{BarGrid} por tramos, así que los compases posteriores al cambio siguen el compás nuevo. El numerador acepta 1--32 y el denominador solo 1, 2, 4, 8, 16 o 32; lo demás se rechaza. Hay cuatro vías de escritura: hacer clic en la lectura de compás de la barra de transporte, las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (punto del mapa), una importación MIDI y una importación Logic. Los puntos de compás MIDI solo se adoptan en un proyecto vacío -- un proyecto no vacío los descarta por completo, y un solo evento, algún evento descartado o un valor fuera de rango significan que el mapa de compás entero no se adopta.
+
+Pon los cambios de tempo en los límites de sección (alineados con la tarjeta de estructura) y no partas nunca una frase vocal con un cambio de compás; cambia primero los datos y después la interpretación, y revisa las líneas de compás en la vista general antes de exportar. Los detalles están en las secciones «Mapa de tempo y transporte en tiempo real» y «Cambios de compás (time signature map) y límites de la vista general» del manual de usuario.

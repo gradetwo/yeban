@@ -241,7 +241,7 @@ Un projet utilise le chiffrage de mesure de niveau supérieur au tick 0 ; les po
 barres de mesure et le timecode lisent \texttt{BarGrid} segment par segment : après un
 passage de 4/4 à 3/4, la longueur de mesure et le timecode suivent la nouvelle mesure à
 partir de ce point. L'indicateur supérieur et l'étiquette de mesure du piano roll
-affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet vide ; un projet non vide les rejette entièrement) et un import Logic. Un changement de mesure ne modifie pas la durée audio ni la
+affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet vide ; un projet non vide les rejette entièrement) et un import Logic. Les détails d'adoption sont consignés séparément : les points de mesure d'un import MIDI ne sont adoptés que dans un projet vide, et quand un seul événement a été lu, qu'un événement a été rejeté ou qu'un numérateur ou dénominateur sort de la plage, la carte de mesure entière n'est pas adoptée. Un changement de mesure ne modifie pas la durée audio ni la
 longueur des clips, et ne déplace pas les notes ou clips existants. L'axe des temps du
 panorama utilise encore la mesure supérieure ; une carte non vide affiche un avis sur la lacune de mesure. C'est une limitation enregistrée, pas une panne.
 
@@ -254,8 +254,10 @@ D'où peut venir l'erreur de chiffrage de mesure invalide : dans le formulaire �
 La valeur Tempo du formulaire « Nouveau projet » n'est que le BPM de base (tick 0). Un projet
 conserve aussi une carte de tempo (\texttt{tempo\_map}) : le tick 0 utilise le BPM de base,
 et un point au tick $>0$ change le tempo à partir de ce tick. L'interface actuelle n'a pas
-d'éditeur de carte de tempo ; la carte ne peut être écrite que par l'appel MCP
-\texttt{setTempoPoint} ou adoptée lors d'un import MIDI. L'export hors ligne, le rendu
+d'éditeur de carte de tempo ; la carte a trois voies d'écriture : l'appel MCP \texttt{setTempoPoint}, un import MIDI
+et un import Logic. Une adoption de tempo par import MIDI ne pose aucun seuil de projet
+vide : des points de tempo lus dans un projet non vide entrent quand même dans la carte,
+ce qui n'est pas symétrique avec les règles de mesure. L'export hors ligne, le rendu
 master MCP et le transport temps réel utilisent la carte pour la conversion tick--frame :
 l'horloge de transport consomme tempo\_map et change de vitesse à ses points, de sorte que
 le temps entendu et le temps affiché restent alignés.

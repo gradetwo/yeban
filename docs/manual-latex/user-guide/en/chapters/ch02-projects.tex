@@ -237,7 +237,7 @@ A project uses the top-level time signature at tick 0; points in
 Bar lines and timecode read \texttt{BarGrid} segment by segment, so after a 4/4 to
 3/4 change, bar length and timecode follow the new meter from that point. The
 top-bar meter readout and the piano-roll meter label still show only the top-level
-value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into an empty project; a non-empty project drops them wholesale), and a Logic import. Meter changes do not
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into an empty project; a non-empty project drops them wholesale), and a Logic import. Adoption details are recorded separately: MIDI meter points are adopted only into an empty project, and when exactly one event was read, any event was discarded, or a numerator or denominator is out of range, the whole meter map is not adopted. Meter changes do not
 alter audio duration or clip length, and do not move existing notes or clips. The
 song overview's note beat axis still uses the top-level meter; a non-empty map
 shows a notice about the meter gap. This is a registered limitation, not a failure.
@@ -251,8 +251,10 @@ Where the invalid-meter error can come from: the meter in the New Project form i
 The Tempo value in the New Project form is only the base BPM (tick 0). A project also
 stores a tempo map (\texttt{tempo\_map}): tick 0 uses the base BPM, and a point at
 tick $>0$ changes the tempo from that tick onward. The current GUI has no tempo-map
-editor; the map can only be written through the MCP \texttt{setTempoPoint} call or
-adopted from a MIDI import. Offline export, MCP master rendering and realtime transport
+editor; the map has three write paths: the MCP \texttt{setTempoPoint} call, a MIDI
+import and a Logic import. A MIDI tempo adoption sets no empty-project gate: tempo
+points read into a non-empty project still enter the map, which is not symmetric with
+the meter rules. Offline export, MCP master rendering and realtime transport
 all use the map for tick-to-frame conversion: the transport clock consumes tempo\_map
 and changes speed at its points, so heard time and displayed transport time stay aligned.''
 

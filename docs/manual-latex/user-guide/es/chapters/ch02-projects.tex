@@ -250,7 +250,7 @@ Un proyecto usa la indicación de compás superior en el tick 0; los puntos de
 de compás y el código de tiempo leen \texttt{BarGrid} por tramos: tras un cambio de 4/4
 a 3/4, la longitud del compás y el código de tiempo siguen el nuevo compás desde ese
 punto. El indicador superior y la etiqueta de compás de la barra de transporte siguen mostrando solo
-el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic.
+el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic. Los detalles de adopción se registran aparte: los puntos de compás de una importación MIDI solo se adoptan en un proyecto vacío, y cuando se leyó un solo evento, se descartó algún evento o un numerador o denominador queda fuera de rango, el mapa de compás entero no se adopta.
 El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
 mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
 compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
@@ -265,8 +265,10 @@ De dónde puede venir el error de compás inválido: la indicación de compás e
 El valor Tempo del formulario Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
 también guarda un mapa de tempo (\texttt{tempo\_map}): el tick 0 usa el BPM base y un
 punto en tick $>0$ cambia el tempo desde ese tick. La interfaz actual no tiene editor
-de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
-\texttt{setTempoPoint} o adoptarse en una importación MIDI. La exportación fuera de
+de mapa de tempo; el mapa tiene tres vías de escritura: la llamada MCP
+\texttt{setTempoPoint}, una importación MIDI y una importación Logic. La adopción de tempo
+por importación MIDI no impone umbral de proyecto vacío: los puntos de tempo leídos en un
+proyecto no vacío entran igualmente en el mapa, lo que no es simétrico con las reglas de compás. La exportación fuera de
 línea, el renderizado master MCP y el transporte en tiempo real usan el mapa para
 convertir tick a fotograma: el reloj de transporte consume tempo\_map y cambia de
 velocidad en sus puntos, así que el tiempo oído y el tiempo mostrado coinciden.

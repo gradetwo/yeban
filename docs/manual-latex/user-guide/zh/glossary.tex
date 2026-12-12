@@ -30,6 +30,8 @@
   \item[速度（tempo）] 以 BPM 表示的播放速度。
   \item[拍（beat）] 音乐的基本时间单位；拍号规定每小节有几拍、每拍多长。
   \item[拍号（time signature）] 每小节拍数与拍值。
+  \item[速度图（tempo map）] 工程内 tick 大于 0 的变速点集合 \texttt{tempo\_map}；tick 0 用基准 BPM。
+  \item[拍号映射（time signature map）] 工程内 tick 大于 0 的变拍点集合 \texttt{time\_signature\_map}；tick 0 用顶层拍号。
   \item[小节（bar / measure）] 按拍号划分的时间单位。
   \item[tick] 时间码里的最小单位；时间码形如 BBB.BB.TTT，末段即 tick，PPQ 为 960。
   \item[时间码（timecode）] BBB.BB.TTT 格式的位置读数：小节（3 位）、拍（2 位）、tick（3 位）。
