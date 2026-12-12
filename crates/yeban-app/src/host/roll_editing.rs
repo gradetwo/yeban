@@ -4621,14 +4621,89 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
     true
 }
 
+/// 跨工程粘贴的资产校验（裁决 3683 F-01）：剪贴板是进程内 `thread_local`，
+/// 音频片段只带资产哈希、不迁移源工程的资产元数据/字节。目标工程
+/// `assets` 缺该哈希时粘贴出的片段会在保存时被 `MissingAsset` 拒绝，故
+/// 粘贴前先查。返回第一个缺失的资产哈希；MIDI 片段无资产引用，永不命中。
+#[must_use]
+pub fn clipboard_paste_missing_audio_asset(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+    )],
+    assets: &std::collections::BTreeMap<
+        yeban_model::AssetHash,
+        yeban_model::project::AssetMetadata,
+    >,
+) -> Option<yeban_model::AssetHash> {
+    entries.iter().find_map(|(entry, _)| match &entry.content {
+        yeban_model::project::ClipContent::Audio { asset, .. } if !assets.contains_key(asset) => {
+            Some(asset.clone())
+        }
+        _ => None,
+    })
+}
+
+/// 缺资产拒绝的用户可见原因（GUI 各粘贴路径共用同一文案）。
+pub fn report_clipboard_paste_missing_asset(ui: &MainWindow, asset: &yeban_model::AssetHash) {
+    report_rejected_with_reason(
+        ui,
+        "粘贴片段",
+        &format!("目标工程缺少该音频资产（{asset}），请先在目标工程导入同一音频资产后再粘贴"),
+    );
+}
+
+/// 一组剪贴板条目 ⇒ 待提交 ops（纯函数，有判据）：先做跨工程资产校验，
+/// 任一音频条目的资产不在目标工程 `assets` 中即整组拒绝
+/// （`Err(缺失哈希)`，不产出任何 ops、不建片段）；校验通过后按来源起点
+/// 排序、以 `anchor_tick` 为落点逐条生成 ops。返回 (ops, 新摆放身份集)。
+pub fn clipboard_paste_ops_for_entries(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+    )],
+    assets: &std::collections::BTreeMap<
+        yeban_model::AssetHash,
+        yeban_model::project::AssetMetadata,
+    >,
+    track_id: yeban_model::EntityId,
+    anchor_tick: u64,
+) -> Result<(Vec<yeban_model::ops::Op>, Vec<yeban_model::EntityId>), yeban_model::AssetHash> {
+    if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
+        return Err(missing);
+    }
+    let mut sorted: Vec<_> = entries.iter().collect();
+    sorted.sort_by_key(|(_, placement)| placement.start_tick);
+    let first_start = sorted
+        .first()
+        .map(|(_, placement)| placement.start_tick)
+        .unwrap_or(0);
+    let mut ops = Vec::new();
+    let mut new_ids = Vec::new();
+    for (entry, base) in sorted {
+        let start_tick = anchor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
+        let (mut entry_ops, placement_id) =
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
+        new_ids.push(placement_id);
+        ops.append(&mut entry_ops);
+    }
+    Ok((ops, new_ids))
+}
+
 /// 粘贴到**当前选中轨**的播放头位置（**一步**撤销）。返回 `false` = 无剪贴板/无目标轨。
 pub fn clipboard_paste(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
-    let mut entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    let entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
     if entries.is_empty() {
+        return false;
+    }
+    // 缺资产先于目标轨校验响亮拒绝：派发层据同一谓词决定不以通用
+    // 「粘贴未生效」toast 覆盖这里的具体原因。
+    if let Some(missing) = clipboard_paste_missing_audio_asset(&entries, &project.assets) {
+        report_clipboard_paste_missing_asset(ui, &missing);
         return false;
     }
     let track_id = some_or_return!(
@@ -4638,27 +4713,25 @@ pub fn clipboard_paste(
     if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
         return false;
     }
-    entries.sort_by_key(|(_, placement)| placement.start_tick);
-    let first_start = entries
-        .first()
-        .map(|(_, placement)| placement.start_tick)
-        .unwrap_or(0);
-    let playhead = playhead_tick(ui);
-    let mut ops = Vec::new();
-    let mut new_ids = Vec::new();
-    for (entry, base) in &entries {
-        let start_tick = playhead.saturating_add(base.start_tick.saturating_sub(first_start));
-        let (mut entry_ops, placement_id) =
-            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
-        new_ids.push(placement_id.to_string());
-        ops.append(&mut entry_ops);
-    }
+    let (ops, new_ids) = match clipboard_paste_ops_for_entries(
+        &entries,
+        &project.assets,
+        track_id,
+        playhead_tick(ui),
+    ) {
+        Ok(built) => built,
+        Err(missing) => {
+            report_clipboard_paste_missing_asset(ui, &missing);
+            return false;
+        }
+    };
     if ops.is_empty() {
         return false;
     }
     if port.commit_ops(now_ms(), "paste clip", ops).is_err() {
         return false;
     }
+    let new_ids: Vec<String> = new_ids.iter().map(ToString::to_string).collect();
     let primary = new_ids.first().cloned().unwrap_or_default();
     apply_clip_selection(ui, &new_ids, &primary);
     refresh_undo_window(ui, port, true);
@@ -4748,6 +4821,133 @@ mod paste_route_tests {
     }
 }
 
+#[cfg(test)]
+mod clipboard_paste_asset_tests {
+    use super::{clipboard_paste_missing_audio_asset, clipboard_paste_ops_for_entries};
+    use std::collections::BTreeMap;
+    use yeban_model::project::{
+        AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig, MediaKind,
+    };
+    use yeban_model::{AssetHash, EntityId};
+
+    fn placement(clip_id: EntityId) -> ClipPlacement {
+        ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 960,
+            loop_config: LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        }
+    }
+
+    fn audio_entry(asset: AssetHash) -> (ClipPoolEntry, ClipPlacement) {
+        let entry = ClipPoolEntry {
+            id: EntityId::new(),
+            name: "跨工程音频".to_owned(),
+            content: ClipContent::Audio {
+                asset,
+                gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
+            },
+        };
+        let base = placement(entry.id);
+        (entry, base)
+    }
+
+    fn midi_entry() -> (ClipPoolEntry, ClipPlacement) {
+        let entry = ClipPoolEntry {
+            id: EntityId::new(),
+            name: "MIDI 片段".to_owned(),
+            content: ClipContent::Midi {
+                notes: BTreeMap::new(),
+            },
+        };
+        let base = placement(entry.id);
+        (entry, base)
+    }
+
+    fn assets_with(hash: &AssetHash) -> BTreeMap<AssetHash, AssetMetadata> {
+        BTreeMap::from([(
+            hash.clone(),
+            AssetMetadata {
+                hash: hash.clone(),
+                original_path: "imported.wav".to_owned(),
+                byte_len: 4,
+                media_kind: MediaKind::Audio,
+                license: "test".to_owned(),
+                frames: None,
+                sample_rate: None,
+            },
+        )])
+    }
+
+    #[test]
+    fn missing_asset_audio_paste_is_rejected_without_ops() {
+        // 裁决 3683 F-01：工程 A 复制的音频片段粘到无该资产的工程 B，
+        // 必须整组拒绝且不产出任何 ops（调用方无从建片段）。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![audio_entry(hash.clone())];
+        let assets = BTreeMap::new();
+        assert_eq!(
+            clipboard_paste_missing_audio_asset(&entries, &assets),
+            Some(hash.clone())
+        );
+        let result = clipboard_paste_ops_for_entries(&entries, &assets, EntityId::new(), 960);
+        assert_eq!(result.err(), Some(hash));
+    }
+
+    #[test]
+    fn present_asset_audio_paste_succeeds() {
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![audio_entry(hash.clone())];
+        let assets = assets_with(&hash);
+        assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
+        let (ops, new_ids) =
+            clipboard_paste_ops_for_entries(&entries, &assets, EntityId::new(), 960)
+                .expect("资产在位时粘贴应成功");
+        assert_eq!(ops.len(), 2, "AddClip + AddClipPlacement");
+        assert_eq!(new_ids.len(), 1);
+        let yeban_model::ops::Op::AddClip { clip } = &ops[0] else {
+            panic!("首步应为 AddClip，实测 {:?}", ops[0]);
+        };
+        assert!(
+            matches!(&clip.content, ClipContent::Audio { asset, .. } if *asset == hash),
+            "粘贴副本应引用同一资产哈希"
+        );
+    }
+
+    #[test]
+    fn midi_paste_is_unaffected_by_missing_assets() {
+        let entries = vec![midi_entry()];
+        let assets = BTreeMap::new();
+        assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
+        let (ops, new_ids) =
+            clipboard_paste_ops_for_entries(&entries, &assets, EntityId::new(), 960)
+                .expect("MIDI 粘贴不受资产校验影响");
+        assert_eq!(ops.len(), 2);
+        assert_eq!(new_ids.len(), 1);
+    }
+
+    #[test]
+    fn mixed_group_with_one_missing_asset_is_rejected_wholly() {
+        // 混合组任一音频缺资产即整组拒绝，不部分粘贴 MIDI 条目。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![midi_entry(), audio_entry(hash.clone())];
+        let result =
+            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), EntityId::new(), 960);
+        assert_eq!(result.err(), Some(hash));
+    }
+}
+
 /// 菜单/快捷键共用的粘贴派发：音符剪贴板非空 ⇒ 音符；自动化剪贴板非空 ⇒
 /// 自动化；否则片段（T-FIX-2015984：仅有音符选区、音符剪贴板为空时回落片段，
 /// 不再直接失败；T-FIX-2016159 追加自动化分支）。
@@ -4772,7 +4972,16 @@ pub fn clipboard_paste_from_context(
         PasteRoute::Automation => clipboard_paste_automation(ui, port, project) > 0,
         PasteRoute::Clip => {
             let ok = clipboard_paste(ui, port, project);
-            report_clipboard(ui, ClipboardVerb::Paste, ok);
+            // 缺资产拒绝已由 clipboard_paste 给出具体原因，不以通用回执覆盖。
+            let missing_asset = !ok
+                && CLIP_CLIPBOARD.with(|cell| {
+                    cell.borrow().as_ref().is_some_and(|entries| {
+                        clipboard_paste_missing_audio_asset(entries, &project.assets).is_some()
+                    })
+                });
+            if !missing_asset {
+                report_clipboard(ui, ClipboardVerb::Paste, ok);
+            }
             ok
         }
     }
