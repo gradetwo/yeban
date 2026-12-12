@@ -104,6 +104,39 @@ Une exception à Arrêt : déplacer le fader de volume d'une piste décale quand
 
 Presse-papiers, accrochage, pliage et limites MCP : copier prend toutes les voies avec points de la piste sélectionnée (rien pour le bus principal ou une piste sans points) ; coller ancre le premier point à la tête de lecture, garde les décalages relatifs, supprime avant de coller au même tick, borne les valeurs au domaine cible et forme une seule étape d'annulation ; entre pistes \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} sont redirigés, tandis que \texttt{DeviceParam}/\texttt{SendGain} sont refusés entre pistes (automation clipboard). L'ajout/édition au clic, l'ajout forcé Maj+clic et le dépôt par glisser s'accrochent à la grille du piano roll via \texttt{snap\_tick} (interrupteur d'accrochage inclus) ; supprimer un point et changer de courbe ne s'accrochent pas, seulement le point le plus proche à 8 px près. Le bouton plier/déplier de la tête de voie ne vit que dans le modèle d'interface \texttt{automation-lane-folded}, n'est pas enregistré dans le projet, et tout commence déplié à la réouverture ; le bouton commutateur de lecture de la tête de voie bascule \texttt{readEnabled} et supprime la voie si elle devient la forme implicite. MCP \texttt{yeban\_edit\_automation} écrit un point par appel, est en lecture seule par défaut, lit au plus 256 ticks (\texttt{MAX\_READ\_TICKS}), n'accepte que les noms canoniques de courbe Linear/Exponential/Logarithmic/SCurve et dérive pointId de façon déterministe par défaut ; supprimez via \texttt{removeAutomationPoint}, changez les attributs via \texttt{setAutomationLane}. Résumé de l'asymétrie de suivi : seul le fader de volume décale la voie de volume à lecture activée (borne par point $-60..+12$, même étape d'annulation) ; les changements statiques de panoramique/envoi/paramètre d'appareil ne décalent pas leurs voies.
 
+\subsection{CC MIDI vers les pistes d'automatisation}
+
+À l'import d'un MIDI ou à l'enregistrement de changements de contrôle, le numéro de contrôleur décide dans quelle piste la valeur atterrit. Le tableau donne la conversion ; les nombres correspondent mot pour mot au code.
+
+\begin{table}[htbp]
+\centering
+\caption{Numéros de CC et pistes d'automatisation}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
+Contrôleur & Valeur & Piste cible & Conversion \\
+\hline
+CC 7 (volume de canal) & 0--127 & Piste de volume (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, borné à $-60$..$+12$ : 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (panoramique) & 0--127 & Piste de panoramique (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ : $(v-64)/64$, $v>64$ : $(v-64)/63$ ; 64 $\Rightarrow$ centre \\
+Autres CC & 0--127 & Leur propre piste \texttt{MidiCc} (une par numéro de contrôleur) & La valeur brute sur 7 bits : ni conversion ni normalisation \\
+\hline
+\end{tabular}
+\end{table}
+
+À l'import MIDI, CC 7 et CC 10 sont absorbés dans les pistes de volume et de panoramique et aucune piste \texttt{MidiCc} n'est créée ; à l'export ils ne sont jamais écrits deux fois — ces deux numéros ne vivent que dans les pistes de volume et de panoramique.
+
+La sensibilité de bend par RPN passe elle aussi par les quatre CC standard : CC 101 et CC 100 choisissent le numéro de RPN, CC 6 et CC 38 écrivent les données. Seul le RPN 0 (\texttt{(0, 0)}) sélectionné fait écrire par CC 6 la part en demi-tons et par CC 38 la part en cents ; la plage de bend vaut $=$ demi-tons $\times 100 +$ cents (en cents), par défaut 2 demi-tons et 0 cent ; écrire CC 99 ou CC 98 (NRPN) annule la sélection de RPN. À l'export, le réglage de bend est déplié en \texttt{(101,0)(100,0)(6,demi-tons)(38,0)} ; les CC d'un même tick et d'un même canal sont triés selon le protocole : 101, 100, 99, 98, 6 et 38 avant les autres contrôleurs, eux-mêmes par numéro croissant.
+
+
+\subsection{Pédale de sustain CC 64}
+
+CC 64 est la pédale de sustain (Damper Pedal / Sustain). 0--63 vaut relevé, 64--127 vaut enfoncé ; la demi-pédale met à l'échelle l'intervalle de maintien par $v/64$. La pédale pilote le release : les notes relâchées pédale enfoncée continuent de sonner et ne sont libérées qu'au relâchement, la fin de son étant repoussée par \texttt{pedal\_hold\_end\_tick}. Lecture temps réel et export hors ligne partagent la même source.
+
+\subsection{CC 74 et l'axe de glissement MPE}
+
+MPE donne trois axes par canal : bend, pression et glissement ; l'axe de glissement est CC 74. Les canaux membres 1--15 ont par défaut une plage de bend de $\pm 48$ demi-tons, le canal maître 0 de $\pm 2$ demi-tons.
+
+
 \section{Liaison des paramètres et LFO}
 
 \subsection{Lier un paramètre}

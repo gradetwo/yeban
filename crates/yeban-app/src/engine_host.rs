@@ -1101,6 +1101,8 @@ pub fn unapplied_automation_lanes(project: &YebanProjectV1) -> UnappliedAutomati
                     lanes.macro_lanes = lanes.macro_lanes.saturating_add(1);
                 }
                 AutomationTarget::MidiCc { .. } => {
+                    // MidiCc 泳道已实时落地（见 automation_lane_is_unapplied），走不到这里；
+                    // 计数恒 0，保留字段只为与旧日志格式兼容。
                     lanes.midi_cc = lanes.midi_cc.saturating_add(1);
                 }
                 AutomationTarget::TrackVolume { .. } | AutomationTarget::TrackPan { .. } => {}
@@ -1120,8 +1122,9 @@ pub fn automation_unapplied_line(lanes: UnappliedAutomationLanes) -> String {
          （离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点\
          （拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP \
          渲染里有落点（卷积 IR 形状没有），Macro 在映射到有实时落点的目标时监听生效\
-         （未映射/映射到无落点目标时只在离线导出/MCP 按映射级联），MIDI CC 在监听里没有落点\
-         （离线导出/MCP 把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）\"",
+         （未映射/映射到无落点目标时只在离线导出/MCP 按映射级联），MIDI CC 的泳道在监听里实时落地\
+         （与 TrackVolume/TrackPan 同列、不进未落地计数，故 midi-cc 计数恒为 0；离线导出/MCP \
+         同样把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）\"",
         lanes.total(),
         lanes.send_gain,
         lanes.device_param,

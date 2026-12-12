@@ -105,6 +105,39 @@ Eine Ausnahme von Aus: Das Bewegen des Lautstärke-Faders einer Spur verschiebt 
 
 Zwischenablage, Einrasten, Falten und MCP-Grenzen: Kopieren nimmt alle Spuren mit Punkten der ausgewählten Spur (nichts für die Hauptbus-Spur oder eine Spur ohne Punkte); Einfügen verankert den ersten Punkt am Playhead, behält relative Abstände, löscht vor dem Einfügen am selben Tick, klemmt Werte auf die Zieldomain und ist ein Undo-Schritt; spurübergreifend werden \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} umgeleitet, \texttt{DeviceParam}/\texttt{SendGain} werden spurübergreifend abgelehnt (automation clipboard). Klick-Hinzufügen/Ändern, Shift+Klick-Erzwingen und Drag-Ablage rasten über \texttt{snap\_tick} ins Piano-Roll-Raster ein (samt Einrast-Schalter); Löschen und Kurvenwechsel rasten nicht ein, nur der nächste Punkt innerhalb von 8 px. Die Falt-/Aufklapp-Schaltfläche am Spurkopf lebt nur im UI-Modell \texttt{automation-lane-folded}, wird nicht im Projekt gespeichert, und beim Wiederöffnen ist alles aufgeklappt; die Leseschalter-Schaltfläche am Spurkopf schaltet \texttt{readEnabled} um und entfernt die Spur, wenn sie zur impliziten Form wird. MCP \texttt{yeban\_edit\_automation} schreibt einen Punkt pro Aufruf, ist standardmäßig nur lesend, liest höchstens 256 Ticks (\texttt{MAX\_READ\_TICKS}), akzeptiert nur kanonische Kurvennamen Linear/Exponential/Logarithmic/SCurve und leitet pointId standardmäßig deterministisch ab; Löschen über \texttt{removeAutomationPoint}, Attribute über \texttt{setAutomationLane}. Folge-Asymmetrie im Überblick: Nur der Lautstärke-Fader verschiebt die leseaktivierte Lautstärkespur (Klemmung pro Punkt $-60..+12$, selber Undo-Schritt); statische Pan-/Send-/Geräteparameteränderungen verschieben ihre Spuren nicht.
 
+\subsection{MIDI-CC auf Automationsspuren}
+
+Beim Import von MIDI oder beim Aufzeichnen von Control Changes entscheidet die Controllernummer, in welcher Spur der Wert landet. Die Tabelle listet die Umrechnung; die Zahlen stimmen wörtlich mit dem Code überein.
+
+\begin{table}[htbp]
+\centering
+\caption{CC-Nummern und ihre Automationsspuren}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
+Controller & Wert & Zielspur & Umrechnung \\
+\hline
+CC 7 (Kanal-Lautstärke) & 0--127 & Lautstärkespur (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, begrenzt auf $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (Panorama) & 0--127 & Panoramaspur (\texttt{AutomationTarget::TrackPan}) & $v\le 64$: $(v-64)/64$, $v>64$: $(v-64)/63$; 64 $\Rightarrow$ Mitte \\
+Übrige CC & 0--127 & eigene \texttt{MidiCc}-Spur (eine je Controllernummer) & roher 7-Bit-Wert: keine Umrechnung, keine Normalisierung \\
+\hline
+\end{tabular}
+\end{table}
+
+Beim MIDI-Import werden CC 7 und CC 10 abgefangen und direkt in die Lautstärke- bzw. Panoramaspur geschrieben; es entsteht keine \texttt{MidiCc}-Spur. Der Export schreibt sie nie doppelt — diese beiden Nummern leben nur in der Lautstärke- und der Panoramaspur.
+
+Die RPN-Bend-Empfindlichkeit läuft ebenfalls über die vier Standard-CCs: CC 101 und CC 100 wählen die RPN-Nummer, CC 6 und CC 38 schreiben die Daten. Nur bei gewähltem RPN 0 (\texttt{(0, 0)}) schreibt CC 6 den Halbtonanteil und CC 38 den Centanteil; der Bend-Bereich ist $=$ Halbtöne $\times 100 +$ Cents (in Cents), Standard 2 Halbtöne und 0 Cents. CC 99 oder CC 98 (NRPN) hebt die RPN-Auswahl auf. Beim Export wird die Bend-Einstellung zu \texttt{(101,0)(100,0)(6,Halbtöne)(38,0)} expandiert; CCs am selben Tick und Kanal werden in Protokollreihenfolge sortiert — 101, 100, 99, 98, 6 und 38 vor den übrigen Controllern, diese aufsteigend nach Nummer.
+
+
+\subsection{CC 64 Haltepedal}
+
+CC 64 ist das Dämpferpedal (Sustain). 0--63 gilt als losgelassen, 64--127 als getreten; Halbpedal skaliert das Halteintervall mit $v/64$. Das Pedal steuert das Release: Noten, die bei getretenem Pedal losgelassen werden, klingen weiter und werden erst beim Lösen freigegeben; das Klangende wird um \texttt{pedal\_hold\_end\_tick} nach hinten geschoben. Echtzeit-Wiedergabe und Offline-Export nutzen dieselbe Quelle.
+
+\subsection{CC 74 und die MPE-Gleitachse}
+
+MPE gibt jedem Kanal drei Achsen: Pitch Bend, Pressure und Slide; die Gleitachse ist CC 74. Mitgliedskanäle 1--15 haben standardmäßig $\pm 48$ Halbtöne Bend-Bereich, der Master-Kanal 0 $\pm 2$ Halbtöne.
+
+
 \section{Parameterbindung und LFO}
 
 \subsection{Einen Parameter binden}

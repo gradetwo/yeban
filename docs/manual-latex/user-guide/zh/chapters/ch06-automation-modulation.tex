@@ -104,6 +104,39 @@ Latch & 无真实行为（按 Touch 处理） \\
 
 剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。
 
+\subsection{MIDI CC 到自动化泳道的映射}
+
+导入 MIDI 或录制 MIDI 控制变化时，控制器号决定它落进哪条泳道；下表按号列出换算，数值与代码逐字对位。
+
+\begin{table}[htbp]
+\centering
+\caption{CC 号到自动化泳道的映射}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
+控制器 & 值 & 目标泳道 & 换算 \\
+\hline
+CC 7（通道音量） & 0--127 & 音量泳道（\texttt{AutomationTarget::TrackVolume}） & $40\log_{10}(v/127)$\,dB，钳在 $-60$..$+12$：0 $\Rightarrow$ $-60$\,dB，127 $\Rightarrow$ 0\,dB \\
+CC 10（声相） & 0--127 & 声相泳道（\texttt{AutomationTarget::TrackPan}） & $v\le 64$ 取 $(v-64)/64$，$v>64$ 取 $(v-64)/63$；64 $\Rightarrow$ 居中 \\
+其余 CC & 0--127 & 各自的 \texttt{MidiCc} 泳道（按控制器号分条） & 原样取 7 位值：不换算、不归一化 \\
+\hline
+\end{tabular}
+\end{table}
+
+导入 MIDI 时 CC 7 与 CC 10 被吃掉，直接进音量、声相泳道，不再生成 \texttt{MidiCc} 泳道；导出时也不双写——这两个号只活在音量、声相泳道里。
+
+RPN 弯音灵敏度也按标准四条 CC 走：CC 101 与 CC 100 选 RPN 号，CC 6 与 CC 38 写数据。只有选中 RPN 0（\texttt{(0, 0)}）时，CC 6 写半音部分、CC 38 写音分部分，弯音范围 $=$ 半音 $\times 100 +$ 音分（单位音分），默认 2 半音 0 音分；写 CC 99 或 CC 98（NRPN）会取消 RPN 选择。导出时弯音设定展开成 \texttt{(101,0)(100,0)(6,半音)(38,0)} 四条；同一 tick 同一通道的 CC 按协议序排序——101、100、99、98、6、38 排在其余控制器之前，其余按控制器号升序。
+
+
+\subsection{CC 64 延音踏板}
+
+CC 64 即延音踏板（Damper Pedal / Sustain）。0--63 判为抬起，64--127 判为踩下；半踏板按 $v/64$ 缩放保持区间。踏板驱动 release：踩下期间松键的音符继续发声，抬起时才释放，发声终点按 \texttt{pedal\_hold\_end\_tick} 延后。实时走带与离线导出同源。
+
+\subsection{CC 74 与 MPE 滑音轴}
+
+MPE 每通道三轴：弯音、压力、滑音；滑音轴就是 CC 74。成员通道 1--15 默认 $\pm 48$ 半音弯音范围，主通道 0 默认 $\pm 2$ 半音。
+
+
 \section{参数绑定与 LFO}
 
 \subsection{参数绑定}

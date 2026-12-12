@@ -134,18 +134,19 @@ run `37242779089` 的 `rust (yeban-app)` job 里有一行原始日志
 > 旧读数（211 / 6149 / 28221 / 5929）来自更早的演示工程，已失效。
 > 另：`project:` 行现带 `author="Yeban project contributors"`；无头输出里还有
 > `automation-engine:` 行（§2.4 模板与下文实测原样收录）。
+> **2026-12-12 复测（基线 `2895d5873` + T-FIX-2016690）**：`automation-engine:` 行只在 `--debug` 下打印，下文两条样例已按实跑输出逐字刷新（命令为 `--headless --debug`）；`--save-as` 现为 104322 字节，旧的 104238 是 `e920cc71` 时期读数。
 
 ```text
 $ yeban-app --version
 yeban-app 0.0.1+g<12 位短 SHA>
 exit=0
 
-$ yeban-app --headless
+$ yeban-app --headless --debug
 headless ok
 project-source: sample=default (内置演示工程; 未给 --open ⇒ 未读任何文件)
 project: id=01J8Z5Q0R7K3M9X2V4B6N8P0P0 bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban project contributors"
 project-counts: tracks-all=7 master-track=1 scenes=4 sections=4 clips-pool=2 midi-notes=6 assets-indexed=1 asset-blobs=1 history-bytes=0
-automation-engine: unapplied-lanes=0 send-gain=0 device-param=0 macro=0 midi-cc=0 note="有 0 条自动化泳道在监听里没落地；SendGain 的边在监听里没有落点（离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点（拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP 渲染里有落点（卷积 IR 形状没有），Macro 在监听里没有落点（离线导出/MCP 只在存在 Macro 泳道时按映射级联），MIDI CC 在监听里没有落点（离线导出/MCP 把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）"
+automation-engine: unapplied-lanes=0 send-gain=0 device-param=0 macro=0 midi-cc=0 note="有 0 条自动化泳道在监听里没落地；SendGain 的边在监听里没有落点（离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点（拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP 渲染里有落点（卷积 IR 形状没有），Macro 在映射到有实时落点的目标时监听生效（未映射/映射到无落点目标时只在离线导出/MCP 按映射级联），MIDI CC 的泳道在监听里实时落地（与 TrackVolume/TrackPan 同列、不进未落地计数，故 midi-cc 计数恒为 0；离线导出/MCP 同样把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）"
 view-counts: tracks=6 master=1 clips=3 notes=6 sections=4 scenes=4 elements=947 dynamic-regions=17
 headless: 未构造 MainWindow, 未初始化 Slint 后端, 未渲染任何像素 —— 控件树断言需要 crates/yeban-ui-test-port 的 testing backend
 exit=0
@@ -160,7 +161,7 @@ headless ok
 opened: path=/tmp/demo.yeban bytes=104238 format=yeban-container
 project: id=01J8Z5Q0R7K3M9X2V4B6N8P0P0 bpm=120.00 ts=4/4 title="夜半 Yeban" author="Yeban project contributors"
 project-counts: tracks-all=7 master-track=1 scenes=4 sections=4 clips-pool=2 midi-notes=6 assets-indexed=1 asset-blobs=1 history-bytes=0
-automation-engine: unapplied-lanes=0 send-gain=0 device-param=0 macro=0 midi-cc=0 note="有 0 条自动化泳道在监听里没落地；SendGain 的边在监听里没有落点（离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点（拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP 渲染里有落点（卷积 IR 形状没有），Macro 在监听里没有落点（离线导出/MCP 只在存在 Macro 泳道时按映射级联），MIDI CC 在监听里没有落点（离线导出/MCP 把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）"
+automation-engine: unapplied-lanes=0 send-gain=0 device-param=0 macro=0 midi-cc=0 note="有 0 条自动化泳道在监听里没落地；SendGain 的边在监听里没有落点（离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点（拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP 渲染里有落点（卷积 IR 形状没有），Macro 在映射到有实时落点的目标时监听生效（未映射/映射到无落点目标时只在离线导出/MCP 按映射级联），MIDI CC 的泳道在监听里实时落地（与 TrackVolume/TrackPan 同列、不进未落地计数，故 midi-cc 计数恒为 0；离线导出/MCP 同样把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）"
 view-counts: tracks=6 master=1 clips=3 notes=6 sections=4 scenes=4 elements=947 dynamic-regions=17
 headless: 未构造 MainWindow, …
 exit=0

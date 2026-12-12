@@ -109,6 +109,39 @@ Una excepción a Apagado: mover el fader de volumen de una pista sigue desplazan
 
 Portapapeles, ajuste, plegado y límites MCP: copiar toma todos los carriles con puntos de la pista seleccionada (nada para el bus principal o una pista sin puntos); pegar ancla el primer punto en el cabezal, mantiene los desplazamientos relativos, borra antes de pegar en el mismo tick, limita los valores al dominio destino y es un solo paso de deshacer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} se redirigen, mientras que \texttt{DeviceParam}/\texttt{SendGain} se rechazan entre pistas (automation clipboard). Añadir/editar con clic, forzar con Shift+clic y soltar al arrastrar se ajustan a la rejilla del piano roll mediante \texttt{snap\_tick} (incluido el interruptor de ajuste); borrar puntos y cambiar la curva no se ajustan, solo el punto más cercano dentro de 8 px. El botón de plegar/desplegar de la cabecera vive solo en el modelo de interfaz \texttt{automation-lane-folded}, no se guarda en el proyecto y todo empieza desplegado al reabrir; el botón de interruptor de lectura de la cabecera alterna \texttt{readEnabled} y elimina el carril si pasa a la forma implícita. MCP \texttt{yeban\_edit\_automation} escribe un punto por llamada, es de solo lectura por defecto, lee como máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), acepta solo nombres canónicos de curva Linear/Exponential/Logarithmic/SCurve y deriva pointId determinísticamente por defecto; borra con \texttt{removeAutomationPoint}, cambia atributos con \texttt{setAutomationLane}. Resumen de la asimetría de seguimiento: solo el fader de volumen desplaza el carril de volumen con lectura activada (límite por punto $-60..+12$, mismo paso de deshacer); los cambios estáticos de panorama/envío/parámetro de dispositivo no desplazan sus carriles.
 
+\subsection{CC MIDI a las pistas de automatización}
+
+Al importar MIDI o grabar cambios de control, el número de controlador decide en qué pista cae el valor. La tabla recoge la conversión; los números coinciden literalmente con el código.
+
+\begin{table}[htbp]
+\centering
+\caption{Números de CC y sus pistas de automatización}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
+Controlador & Valor & Pista destino & Conversión \\
+\hline
+CC 7 (volumen de canal) & 0--127 & Pista de volumen (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, acotado a $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (panorama) & 0--127 & Pista de panorama (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ usa $(v-64)/64$, $v>64$ usa $(v-64)/63$; 64 $\Rightarrow$ centro \\
+Otros CC & 0--127 & Su propia pista \texttt{MidiCc} (una por número de controlador) & El valor bruto de 7 bits: sin conversión ni normalización \\
+\hline
+\end{tabular}
+\end{table}
+
+Al importar MIDI, CC 7 y CC 10 se absorben en las pistas de volumen y panorama y no se crea ninguna pista \texttt{MidiCc}; la exportación nunca los escribe dos veces: esos dos números solo viven en las pistas de volumen y panorama.
+
+La sensibilidad de bend por RPN también usa los cuatro CC estándar: CC 101 y CC 100 eligen el número de RPN, CC 6 y CC 38 escriben los datos. Solo con RPN 0 (\texttt{(0, 0)}) seleccionado, CC 6 escribe la parte de semitonos y CC 38 la de cents; el rango de bend es $=$ semitonos $\times 100 +$ cents (en cents), por defecto 2 semitonos y 0 cents; escribir CC 99 o CC 98 (NRPN) anula la selección de RPN. Al exportar, el ajuste de bend se expande a \texttt{(101,0)(100,0)(6,semitonos)(38,0)}; los CC del mismo tick y canal se ordenan por protocolo: 101, 100, 99, 98, 6 y 38 antes que los demás controladores, que quedan en orden ascendente de número.
+
+
+\subsection{Pedal de sostenido CC 64}
+
+CC 64 es el pedal de resonancia (Damper Pedal / Sustain). 0--63 cuenta como levantado, 64--127 como pisado; el medio pedal escala el intervalo de retención por $v/64$. El pedal gobierna el release: las notas soltadas con el pedal pisado siguen sonando y solo se liberan al levantarlo, con el final retrasado según \texttt{pedal\_hold\_end\_tick}. La reproducción en tiempo real y la exportación offline comparten la misma fuente.
+
+\subsection{CC 74 y el eje de deslizamiento MPE}
+
+MPE da tres ejes por canal: pitch bend, presión y deslizamiento; el eje de deslizamiento es CC 74. Los canales miembro 1--15 usan por defecto un rango de bend de $\pm 48$ semitonos; el canal maestro 0, $\pm 2$ semitonos.
+
+
 \section{Vinculación de parámetros y LFO}
 
 \subsection{Vincular un parámetro}
