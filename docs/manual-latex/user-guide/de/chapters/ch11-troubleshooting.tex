@@ -76,7 +76,7 @@ Wenn Sie spielen und kein MIDI-Signal ankommt, prüfen Sie drei Dinge in dieser 
 
 \subsection{Ausgang und Latenz}
 
-Beim Wechsel des Ausgangsgeräts unter Einstellungen $\to$ Audio... bleibt die Auswahl mit dem tatsächlich geöffneten Gerät synchron: Nach einem erfolgreichen Wechsel zeigt der Selektor auf das echte Gerät (nicht zwingend auf die angeklickte Zeile ``Systemstandard), bei einem Fehlschlag werden gespeicherte Einstellung, aktives Gerät und Selektor gemeinsam zurückgerollt; ist das Rücksetz-Ziel nicht mehr in der aktuellen Aufzählung, behält der Selektor eine Zeile mit der Markierung „nicht verbunden“ und lässt sie ausgewählt, damit der Geräteverlust sichtbar bleibt. „Geräte aktualisieren“ liest das aktive Gerät erneut und richtet den Selektor danach aus; Bearbeitung und Export funktionieren in beiden Fällen weiter.
+Beim Wechsel des Ausgangsgeräts unter Einstellungen $\to$ Audio... stimmt die Auswahl nur dann mit dem geöffneten Gerät überein, wenn Sie ein explizites Gerät wählen: Nach der Zeile „Systemstandard“ öffnet sich zwar ein Gerät, doch der Selektor bleibt auf dieser Zeile, während die Statuszeile das tatsächlich geöffnete Gerät nennt; beides ist sichtbar verschieden. Bei einem Fehlschlag werden gespeicherte Einstellung, aktives Gerät und Selektor gemeinsam zurückgerollt; ist das Rücksetz-Ziel nicht mehr in der aktuellen Aufzählung, behält der Selektor eine Zeile mit der Markierung „nicht verbunden“ und lässt sie ausgewählt, damit der Geräteverlust sichtbar bleibt. „Geräte aktualisieren“ liest das aktive Gerät erneut und richtet den Selektor danach aus; Bearbeitung und Export funktionieren in beiden Fällen weiter.
 
 Wenn das projektseitige Meter Pegel zeigt, Sie aber nichts hören, prüfen Sie das System-Ausgabegerät
 und den Master-Bus-Wert des Control Room. Yeban zielt auf niedrige Latenz und
@@ -115,7 +115,7 @@ Wenn Sie in den Einstellungen ein Ausgabegerät namentlich gewählt haben und es
 
 \subsection{Aufzählungsfehler und Geräteherabstufung}
 
-Schlägt die Aufzählung der Ausgabegeräte (oder Eingabegeräte) fehl, schreibt die Statuszeile das hin — „Aufzählung der Ausgabegeräte fehlgeschlagen: …“ (Eingabeseite entsprechend) — und lässt niemals nur eine Zeile „Systemstandard“ stehen. Lesen Sie zuerst mit „Geräte aktualisieren“ die Geräte neu ein; schlägt das weiter fehl, prüfen Sie Treiber und System-Audioeinstellungen.
+Schlägt die Aufzählung der Ausgabegeräte (oder Eingabegeräte) fehl, schreibt die Statuszeile das hin — „Aufzählung der Ausgabegeräte fehlgeschlagen: …“ (Eingabeseite entsprechend) — und der Selektor enthält dann nur noch die Zeile „Systemstandard“, weil die Aufzählung leer zurückkam und die Oberfläche das so zeigt, statt eine vollständige Liste zu erfinden. Lesen Sie zuerst mit „Geräte aktualisieren“ die Geräte neu ein; schlägt das weiter fehl, prüfen Sie Treiber und System-Audioeinstellungen.
 
 Lässt sich die Standardkonfiguration eines Geräts nicht lesen, verschwindet das Gerät nicht aus der Liste, sondern wird als herabgestuft geführt: „Gerät herabgestuft: … Standardkonfiguration nicht lesbar (Grund), nach unterstütztem Bereich / Namen aufgeführt (Einzelheiten in der Debug-Ausgabe)“. Ein herabgestuftes Gerät lässt sich weiterhin innerhalb seines unterstützten Bereichs öffnen; den genauen Grund finden Sie in der Debug-Ausgabe. Hinweis: Die in diesem Unterabschnitt zitierten Meldungen werden derzeit unabhängig von der UI-Sprache auf Chinesisch angezeigt; das Deutsche hier übersetzt ihren Inhalt.
 

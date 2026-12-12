@@ -70,7 +70,7 @@ If you play and get no MIDI signal, check three things in order: is the device c
 
 \subsection{Output and latency}
 
-Switching the output device in Settings $\to$ Audio... keeps the selector in step with the device that actually opens: a successful switch moves the selector to the real device (not necessarily the clicked ``System default row), and a failed switch rolls back the saved setting, the live device and the selector together; if the rollback target is no longer in the current enumeration, the selector keeps a row marked “not connected” and leaves it selected so the device loss stays visible. “Refresh devices” re-reads the active device and realigns the selector; editing and export keep working either way.
+Switching the output device in Settings $\to$ Audio... keeps the selector on the opened device only when you pick an explicit device: after choosing the ``System default'' row and opening a device successfully, the selector stays on that row while the panel status line names the device that actually opened, so the two visibly differ. A failed switch rolls back the saved setting, the live device and the selector together; if the rollback target is no longer in the current enumeration, the selector keeps a row marked “not connected” and leaves it selected so the device loss stays visible. “Refresh devices” re-reads the active device and realigns the selector; editing and export keep working either way.
 
 If the project-side meter shows level but you hear nothing, check the system output
 device and the Control Room's master-bus reading. Yeban targets low-latency
@@ -114,7 +114,7 @@ If you named a specific output device in settings and it is currently absent, th
 
 \subsection{Enumeration failure and device degradation}
 
-If enumerating output devices (or input devices) fails, the panel status line says so — ``Output device enumeration failed: ...'' (input side likewise) — and never leaves only a ``System default'' row. When you see this message, first use “Refresh devices” to re-enumerate; if it still fails, check the driver and the system audio settings.
+If enumerating output devices (or input devices) fails, the panel status line says so — “Output device enumeration failed: ...” (input side likewise) — and the selector then holds only the “System default” row, because the enumeration came back empty and the UI shows that rather than inventing a full list. When you see this message, first use “Refresh devices” to re-enumerate; if it still fails, check the driver and the system audio settings.
 
 If a device's default configuration cannot be read, the device is not dropped from the list; it is listed as degraded: ``Device degraded: ... default configuration unreadable (reason), listed by supported range / name (see debug output for details)''. A degraded device can still be opened within its supported range; see the debug output for the exact reason. Note: the messages quoted in this subsection are currently shown in Chinese regardless of the UI language; the English here translates what they say.
 

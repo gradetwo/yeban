@@ -78,7 +78,7 @@ Si toca y no llega señal MIDI, compruebe tres cosas en orden: ¿está conectado
 
 \subsection{Salida y latencia}
 
-Al cambiar el dispositivo de salida en Ajustes $\to$ Audio..., el selector sigue al dispositivo que realmente se abre: un cambio correcto coloca el selector en el dispositivo real (no necesariamente en la fila «Predeterminado del sistema» pulsada) y un fallo revierte juntos el ajuste guardado, el dispositivo activo y el selector; si el destino de la reversión ya no está en la enumeración actual, el selector conserva una fila marcada «no conectado» y la deja seleccionada para que la pérdida del dispositivo siga visible. «Actualizar dispositivos» vuelve a leer el dispositivo activo y realinea el selector; la edición y la exportación siguen funcionando en ambos casos.
+Al cambiar el dispositivo de salida en Ajustes $\to$ Audio..., el selector coincide con el dispositivo abierto solo cuando elige un dispositivo explícito: tras pulsar la fila «Predeterminado del sistema» y abrir un dispositivo, el selector se queda en esa fila mientras la línea de estado nombra el dispositivo que realmente se abrió, de modo que ambos se ven distintos. Un fallo revierte juntos el ajuste guardado, el dispositivo activo y el selector; si el destino de la reversión ya no está en la enumeración actual, el selector conserva una fila marcada «no conectado» y la deja seleccionada para que la pérdida del dispositivo siga visible. «Actualizar dispositivos» vuelve a leer el dispositivo activo y realinea el selector; la edición y la exportación siguen funcionando en ambos casos.
 
 Si el medidor del lado del proyecto muestra nivel pero no oyes nada, comprueba el
 dispositivo de salida del sistema y la lectura del bus maestro de la sala de
@@ -121,7 +121,7 @@ Si en los ajustes designó un dispositivo de salida por su nombre y ahora no est
 
 \subsection{Fallo de enumeración y degradación de dispositivo}
 
-Si la enumeración de los dispositivos de salida (o de entrada) falla, la línea de estado lo indica — «Error de enumeración de dispositivos de salida: …» (igual en el lado de entrada) — y nunca deja solo una fila «Predeterminado del sistema». Use primero «Actualizar dispositivos» para volver a enumerar; si sigue fallando, revise el controlador y los ajustes de audio del sistema.
+Si la enumeración de los dispositivos de salida (o de entrada) falla, la línea de estado lo indica — «Error de enumeración de dispositivos de salida: …» (igual en el lado de entrada) — y el selector se queda entonces solo con la fila «Predeterminado del sistema», porque la enumeración volvió vacía y la interfaz lo muestra así en lugar de inventar una lista completa. Use primero «Actualizar dispositivos» para volver a enumerar; si sigue fallando, revise el controlador y los ajustes de audio del sistema.
 
 Si la configuración predeterminada de un dispositivo no se puede leer, el dispositivo no desaparece de la lista; se muestra como degradado: «Dispositivo degradado: … configuración predeterminada ilegible (motivo), listado según rango admitido / nombre (véase la salida de depuración para más detalles)». Un dispositivo degradado aún se puede abrir dentro de su rango admitido; el motivo exacto está en la salida de depuración. Nota: los mensajes citados en esta subsección se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido.
 

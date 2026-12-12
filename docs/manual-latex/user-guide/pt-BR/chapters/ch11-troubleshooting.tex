@@ -77,7 +77,7 @@ Se você tocar e não houver sinal MIDI, verifique três coisas em ordem: o disp
 
 \subsection{Saída e latência}
 
-Ao trocar o dispositivo de saída em Configurações $\to$ Áudio..., o seletor acompanha o dispositivo que realmente abre: uma troca bem-sucedida aponta para o aparelho real (não necessariamente a linha "Padrão do sistema" clicada) e uma falha reverte juntos a configuração salva, o dispositivo ativo e o seletor; se o dispositivo selecionado não estiver mais na enumeração, o seletor mostra a linha dele marcada como não conectado e a mantém selecionada, para que a perda do dispositivo fique visível. «Atualizar dispositivos» relê o dispositivo ativo e realinha o seletor; edição e exportação continuam funcionando nos dois casos.
+Ao trocar o dispositivo de saída em Configurações $\to$ Áudio..., o seletor só coincide com o dispositivo aberto quando você escolhe um dispositivo explícito: depois de escolher a linha "Padrão do sistema" e abrir um dispositivo, o seletor fica nessa linha enquanto a linha de status do painel nomeia o dispositivo que realmente abriu, então os dois aparecem diferentes. Uma falha reverte juntos a configuração salva, o dispositivo ativo e o seletor; se o destino da reversão não estiver mais na enumeração atual, o seletor mostra a linha dele marcada como não conectado e a mantém selecionada, para que a perda do dispositivo fique visível. «Atualizar dispositivos» relê o dispositivo ativo e realinha o seletor; edição e exportação continuam funcionando nos dois casos.
 
 Se o medidor do lado do projeto mostra nível, mas você não ouve nada, verifique o dispositivo
 de saída do sistema e a leitura do master bus da Sala de Controle. O Yeban busca determinismo
@@ -116,7 +116,7 @@ Se você designou um dispositivo de saída pelo nome nas configurações e ele n
 
 \subsection{Falha de enumeração e degradação de dispositivo}
 
-Se a enumeração dos dispositivos de saída (ou de entrada) falhar, a linha de status indica — «Falha na enumeração dos dispositivos de saída: …» (igual no lado de entrada) — e nunca deixa só uma linha «Padrão do sistema». Use primeiro «Atualizar dispositivos» para enumerar novamente; se continuar falhando, verifique o driver e as configurações de áudio do sistema.
+Se a enumeração dos dispositivos de saída (ou de entrada) falhar, a linha de status indica — «Falha na enumeração dos dispositivos de saída: …» (igual no lado de entrada) — e o seletor fica então só com a linha «Padrão do sistema», porque a enumeração voltou vazia e a interface mostra isso em vez de inventar uma lista completa. Use primeiro «Atualizar dispositivos» para enumerar novamente; se continuar falhando, verifique o driver e as configurações de áudio do sistema.
 
 Se a configuração padrão de um dispositivo não puder ser lida, o dispositivo não some da lista; ele fica listado como degradado: «Dispositivo degradado: … configuração padrão ilegível (motivo), listado por faixa admitida / nome (veja a saída de depuração para mais detalhes)». Um dispositivo degradado ainda pode ser aberto dentro de sua faixa admitida; o motivo exato está na saída de depuração. Nota: as mensagens citadas nesta subseção são mostradas atualmente em chinês, independentemente do idioma da interface; o português aqui traduz o seu conteúdo.
 

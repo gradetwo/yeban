@@ -73,7 +73,7 @@ Si vous jouez sans obtenir de signal MIDI, vérifiez trois choses dans l'ordre :
 
 \subsection{Sortie et latence}
 
-Lors d'un changement de périphérique de sortie dans Paramètres $\to$ Audio..., le sélecteur reste synchronisé avec l'appareil réellement ouvert : en cas de réussite il pointe sur le vrai périphérique (pas forcément la ligne « Par défaut du système » cliquée) et en cas d'échec le réglage enregistré, l'appareil actif et le sélecteur reculent ensemble ; si la cible du retour arrière n'est plus dans l'énumération courante, le sélecteur conserve une ligne marquée « non connecté » et la laisse sélectionnée pour que la perte du périphérique reste visible. « Rafraîchir les périphériques » relit l'appareil actif et réaligne le sélecteur ; l'édition et l'export continuent de fonctionner dans les deux cas.
+Lors d'un changement de périphérique de sortie dans Paramètres $\to$ Audio..., le sélecteur ne coïncide avec le périphérique ouvert que si vous choisissez un périphérique explicite : après la ligne « Par défaut du système », un périphérique s'ouvre bien, mais le sélecteur reste sur cette ligne tandis que la ligne d'état nomme l'appareil réellement ouvert ; les deux diffèrent visiblement. En cas d'échec, le réglage enregistré, l'appareil actif et le sélecteur reculent ensemble ; si la cible du retour arrière n'est plus dans l'énumération courante, le sélecteur conserve une ligne marquée « non connecté » et la laisse sélectionnée pour que la perte du périphérique reste visible. « Rafraîchir les périphériques » relit l'appareil actif et réaligne le sélecteur ; l'édition et l'export continuent de fonctionner dans les deux cas.
 
 Si vous n'entendez rien alors que les niveaux côté projet sont normaux, vérifiez le périphérique
 de sortie système et la lecture du bus principal dans la régie d'écoute. Yeban vise une faible
@@ -118,7 +118,7 @@ Si vous avez désigné un périphérique de sortie par son nom dans les réglage
 
 \subsection{Échec d'énumération et dégradation de périphérique}
 
-Si l'énumération des périphériques de sortie (ou d'entrée) échoue, la ligne d'état l'indique — « Échec de l'énumération des périphériques de sortie : … » (côté entrée de même) — et ne laisse jamais une seule ligne « Par défaut du système ». Utilisez d'abord « Rafraîchir les périphériques » pour ré-énumérer ; si l'échec persiste, vérifiez le pilote et les réglages audio du système.
+Si l'énumération des périphériques de sortie (ou d'entrée) échoue, la ligne d'état l'indique — « Échec de l'énumération des périphériques de sortie : … » (côté entrée de même) — et le sélecteur ne garde alors que la ligne « Par défaut du système », parce que l'énumération est revenue vide et que l'interface le montre ainsi au lieu d'inventer une liste complète. Utilisez d'abord « Rafraîchir les périphériques » pour ré-énumérer ; si l'échec persiste, vérifiez le pilote et les réglages audio du système.
 
 Si la configuration par défaut d'un périphérique ne peut pas être lue, le périphérique ne disparaît pas de la liste : il est listé comme dégradé — « Périphérique dégradé : … configuration par défaut illisible (raison), listé selon la plage prise en charge / le nom (voir la sortie de débogage pour les détails) ». Un périphérique dégradé peut toujours être ouvert dans sa plage prise en charge ; la raison exacte figure dans la sortie de débogage. Remarque : les messages cités dans cette sous-section s'affichent actuellement en chinois, quelle que soit la langue de l'interface ; le français ici traduit leur contenu.
 
