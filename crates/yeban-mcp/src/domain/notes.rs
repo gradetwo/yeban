@@ -696,8 +696,44 @@ pub const SET_AUTOMATION_LANE_FIELDS: [&str; 10] = [
     LANE_REMOVE_FIELD,
 ];
 
-/// `AutomationWriteMode` 的规范变体名（错误信息的 `allowed` 与判据共用）。
-pub const LANE_WRITE_MODES: [&str; 4] = ["Off", "Write", "Touch", "Latch"];
+/// 写模式规范名 ↔ 变体的**唯一**对照表（审计385 C-1 单源化）：清单、解析、回写名
+/// 都从这里派生，不再各写一份字面量。
+const LANE_WRITE_MODE_TABLE: [(&str, AutomationWriteMode); 4] = [
+    ("Off", AutomationWriteMode::Off),
+    ("Write", AutomationWriteMode::Write),
+    ("Touch", AutomationWriteMode::Touch),
+    ("Latch", AutomationWriteMode::Latch),
+];
+
+/// `AutomationWriteMode` 的规范变体名（错误信息的 `allowed` 与判据共用），由对照表派生。
+pub const LANE_WRITE_MODES: [&str; 4] = {
+    let mut names = [""; 4];
+    let mut index = 0;
+    while index < LANE_WRITE_MODE_TABLE.len() {
+        names[index] = LANE_WRITE_MODE_TABLE[index].0;
+        index += 1;
+    }
+    names
+};
+
+/// 规范名 → 写模式；未知/别名写法返回 `None`。
+#[must_use]
+pub(crate) fn parse_lane_write_mode(text: &str) -> Option<AutomationWriteMode> {
+    LANE_WRITE_MODE_TABLE
+        .iter()
+        .find(|(name, _)| *name == text)
+        .map(|(_, mode)| *mode)
+}
+
+/// 写模式 → 规范名（对照表覆盖全部变体，`unknown` 只是不可达兜底）。
+#[must_use]
+pub(crate) fn lane_write_mode_name(mode: AutomationWriteMode) -> &'static str {
+    LANE_WRITE_MODE_TABLE
+        .iter()
+        .find(|(_, candidate)| *candidate == mode)
+        .map(|(name, _)| *name)
+        .unwrap_or("unknown")
+}
 
 /// `ops[].kind` 的**自动化点取走**形态名（写 [`Op::RemoveAutomationPoint`]）。
 pub const REMOVE_AUTOMATION_POINT_KIND: &str = "removeAutomationPoint";
@@ -5621,20 +5657,12 @@ fn read_optional_write_mode(
                 "reason": "writeModeMustBeString",
                 "allowed": LANE_WRITE_MODES,)
     })?;
-    let mode = match text {
-        "Off" => AutomationWriteMode::Off,
-        "Write" => AutomationWriteMode::Write,
-        "Touch" => AutomationWriteMode::Touch,
-        "Latch" => AutomationWriteMode::Latch,
-        other => {
-            return Err(
-                fault_json!(invalid_param, format!("未知写模式 `{other}`"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
-                    "reason": "unknownWriteMode",
-                    "received": other,
-                    "allowed": LANE_WRITE_MODES,),
-            );
-        }
-    };
+    let mode = parse_lane_write_mode(text).ok_or_else(|| {
+        fault_json!(invalid_param, format!("未知写模式 `{text}`"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
+                "reason": "unknownWriteMode",
+                "received": text,
+                "allowed": LANE_WRITE_MODES,)
+    })?;
     Ok(Some(mode))
 }
 
@@ -5655,10 +5683,7 @@ fn parse_lane_domain(value: &Value) -> Result<AutomationValueDomain, Fault> {
 /// 写模式的**规范名**（与 [`read_optional_write_mode`] 的词表同源）。
 #[must_use]
 pub fn write_mode_name(mode: AutomationWriteMode) -> String {
-    serde_json::to_value(mode)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "unknown".to_owned())
+    lane_write_mode_name(mode).to_owned()
 }
 
 /// 读一个**有限**的 JSON 数字（`f64` → `f32`，与 `value` 的模型类型同宽）。
@@ -9361,5 +9386,37 @@ mod quantize_clip_swing_tests {
             swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240, "swingPermille": 1001}]))
                 .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod lane_write_mode_tests {
+    use super::{
+        AutomationWriteMode, LANE_WRITE_MODES, lane_write_mode_name, parse_lane_write_mode,
+        write_mode_name,
+    };
+
+    #[test]
+    fn canonical_names_parse_and_roundtrip() {
+        let expected = [
+            ("Off", AutomationWriteMode::Off),
+            ("Write", AutomationWriteMode::Write),
+            ("Touch", AutomationWriteMode::Touch),
+            ("Latch", AutomationWriteMode::Latch),
+        ];
+        assert_eq!(LANE_WRITE_MODES.len(), expected.len());
+        for (index, (name, mode)) in expected.iter().enumerate() {
+            assert_eq!(LANE_WRITE_MODES[index], *name);
+            assert_eq!(parse_lane_write_mode(name), Some(*mode));
+            assert_eq!(lane_write_mode_name(*mode), *name);
+            assert_eq!(write_mode_name(*mode), *name);
+        }
+    }
+
+    #[test]
+    fn unknown_or_alias_names_rejected() {
+        for text in ["", "off", "OFF", "write", "Read", " Off", "Off "] {
+            assert_eq!(parse_lane_write_mode(text), None, "{text:?}");
+        }
     }
 }
