@@ -198,10 +198,10 @@ fn encode_flac_pcm(
     // MD5 signature (16 zero bytes = unset, valid per RFC 9639 §8.2)
     out.extend_from_slice(&[0u8; 16]);
 
-    // Reusable per-channel block & residual scratch buffers
-    let mut chan_buf = Vec::with_capacity(BLOCK_SIZE);
-    let mut residuals = Vec::with_capacity(BLOCK_SIZE);
-    let mut best_residuals = Vec::with_capacity(BLOCK_SIZE);
+    // Reusable per-channel block & zigzag residual scratch buffers
+    let mut chan_buf = Vec::with_capacity(if ch == 1 { 0 } else { BLOCK_SIZE });
+    let mut zigzag_buf = Vec::with_capacity(BLOCK_SIZE);
+    let mut best_zigzag = Vec::with_capacity(BLOCK_SIZE);
 
     let mut frame_index: u64 = 0;
     let mut offset_frames: usize = 0;
@@ -219,18 +219,29 @@ fn encode_flac_pcm(
         );
 
         let mut bw = BitWriter::new(&mut out);
-        for c in 0..ch {
-            chan_buf.clear();
-            for f in 0..block_frames {
-                chan_buf.push(pcm[(offset_frames + f) * ch + c]);
-            }
+        if ch == 1 {
             encode_subframe(
                 &mut bw,
-                &chan_buf,
+                &pcm[offset_frames..offset_frames + block_frames],
                 u32::from(bits_per_sample),
-                &mut residuals,
-                &mut best_residuals,
+                &mut zigzag_buf,
+                &mut best_zigzag,
             );
+        } else {
+            let pairs = pcm[offset_frames * 2..(offset_frames + block_frames) * 2]
+                .as_chunks::<2>()
+                .0;
+            for c in 0..2 {
+                chan_buf.clear();
+                chan_buf.extend(pairs.iter().map(|pair| pair[c]));
+                encode_subframe(
+                    &mut bw,
+                    &chan_buf,
+                    u32::from(bits_per_sample),
+                    &mut zigzag_buf,
+                    &mut best_zigzag,
+                );
+            }
         }
         bw.pad_to_byte();
 
@@ -244,68 +255,105 @@ fn encode_flac_pcm(
     Ok(out)
 }
 
-#[inline]
+#[inline(always)]
 fn zigzag_encode(r: i64) -> u64 {
-    if r >= 0 {
-        (r as u64) << 1
-    } else {
-        (((-r - 1) as u64) << 1) | 1
-    }
+    ((r << 1) ^ (r >> 63)) as u64
 }
 
-fn compute_fixed_residuals(samples: &[i32], order: usize, out: &mut Vec<i64>) {
+/// 计算指定阶数 FIXED 预测残差的 zigzag 编码，同时返回最大 zigzag 值供 Rice 参数快速筛选。
+fn compute_fixed_residuals_zigzag(samples: &[i32], order: usize, out: &mut Vec<u64>) -> u64 {
     out.clear();
-    let n = samples.len();
-    for i in order..n {
-        let s = i64::from(samples[i]);
-        let pred = match order {
-            0 => 0,
-            1 => i64::from(samples[i - 1]),
-            2 => 2 * i64::from(samples[i - 1]) - i64::from(samples[i - 2]),
-            3 => {
-                3 * i64::from(samples[i - 1]) - 3 * i64::from(samples[i - 2])
-                    + i64::from(samples[i - 3])
+    let mut max_u = 0u64;
+    match order {
+        0 => {
+            for &s in samples {
+                let u = zigzag_encode(i64::from(s));
+                if u > max_u {
+                    max_u = u;
+                }
+                out.push(u);
             }
-            4 => {
-                4 * i64::from(samples[i - 1]) - 6 * i64::from(samples[i - 2])
-                    + 4 * i64::from(samples[i - 3])
-                    - i64::from(samples[i - 4])
+        }
+        1 => {
+            for w in samples.windows(2) {
+                let r = i64::from(w[1]) - i64::from(w[0]);
+                let u = zigzag_encode(r);
+                if u > max_u {
+                    max_u = u;
+                }
+                out.push(u);
             }
-            _ => unreachable!(),
-        };
-        out.push(s - pred);
+        }
+        2 => {
+            for w in samples.windows(3) {
+                let r = i64::from(w[2]) - (2 * i64::from(w[1]) - i64::from(w[0]));
+                let u = zigzag_encode(r);
+                if u > max_u {
+                    max_u = u;
+                }
+                out.push(u);
+            }
+        }
+        3 => {
+            for w in samples.windows(4) {
+                let r =
+                    i64::from(w[3]) - (3 * i64::from(w[2]) - 3 * i64::from(w[1]) + i64::from(w[0]));
+                let u = zigzag_encode(r);
+                if u > max_u {
+                    max_u = u;
+                }
+                out.push(u);
+            }
+        }
+        4 => {
+            for w in samples.windows(5) {
+                let r = i64::from(w[4])
+                    - (4 * i64::from(w[3]) - 6 * i64::from(w[2]) + 4 * i64::from(w[1])
+                        - i64::from(w[0]));
+                let u = zigzag_encode(r);
+                if u > max_u {
+                    max_u = u;
+                }
+                out.push(u);
+            }
+        }
+        _ => unreachable!(),
     }
+    max_u
 }
 
-/// 为当前残差序列在 RICE（4-bit 参数 0..=14）或 RICE2（5-bit 参数 0..=30）中找最优参数。
+/// 为当前 zigzag 残差序列在 RICE（4-bit 参数 0..=14）或 RICE2（5-bit 参数 0..=30）中找最优参数。
 /// 返回 `(use_rice2, rice_param, total_bits)`。
-fn best_rice_param(residuals: &[i64], bps: u32) -> Option<(bool, u32, u64)> {
+fn best_rice_param(zigzag: &[u64], max_u: u64, bps: u32) -> Option<(bool, u32, u64)> {
     let use_rice2 = bps > 16;
     let max_k: u32 = if use_rice2 { 30 } else { 14 };
     let header_bits: u64 = 2 + 4 + if use_rice2 { 5 } else { 4 };
+    let n = zigzag.len() as u64;
 
     let mut best_k = 0u32;
     let mut best_bits = u64::MAX;
 
     for k in 0..=max_k {
-        let mut bits = header_bits;
-        let mut overflow = false;
-        for &r in residuals {
-            let u = zigzag_encode(r);
-            let q = u >> k;
-            // 防止异常尖峰产生超长一元码
-            if q > 65_535 {
-                overflow = true;
-                break;
-            }
-            bits = bits.saturating_add(q + 1 + u64::from(k));
-            if bits >= best_bits {
-                break;
-            }
+        // 任一样本商 > 65_535 等价于 max_u >> k > 65_535，O(1) 跳过避免内层分支
+        if (max_u >> k) > 65_535 {
+            continue;
         }
-        if !overflow && bits < best_bits {
+        let base_bits = header_bits + n * (1 + u64::from(k));
+        if base_bits >= best_bits {
+            break;
+        }
+        let mut sum_q: u64 = 0;
+        for &u in zigzag {
+            sum_q += u >> k;
+        }
+        let bits = base_bits + sum_q;
+        if bits < best_bits {
             best_bits = bits;
             best_k = k;
+        } else {
+            // bits(k) = header + n*(1+k) + sum(u >> k) 对 k 严格离散凸：
+            // 首次不再下降后，所有更大的 k 均不可能优于 best_bits。
+            break;
         }
     }
 
@@ -320,8 +368,8 @@ fn encode_subframe(
     bw: &mut BitWriter<'_>,
     samples: &[i32],
     bps: u32,
-    residuals: &mut Vec<i64>,
-    best_residuals: &mut Vec<i64>,
+    zigzag: &mut Vec<u64>,
+    best_zigzag: &mut Vec<u64>,
 ) {
     let n = samples.len();
     // 1. CONSTANT 子帧（静音或恒定直流块，极小体积）
@@ -339,8 +387,8 @@ fn encode_subframe(
 
     let max_order = 4.min(n.saturating_sub(1));
     for order in 0..=max_order {
-        compute_fixed_residuals(samples, order, residuals);
-        if let Some((use_rice2, k, res_bits)) = best_rice_param(residuals, bps) {
+        let max_u = compute_fixed_residuals_zigzag(samples, order, zigzag);
+        if let Some((use_rice2, k, res_bits)) = best_rice_param(zigzag, max_u, bps) {
             let total_bits = 8 + (order as u64) * u64::from(bps) + res_bits;
             let better = match best_choice {
                 None => total_bits < verbatim_bits,
@@ -348,8 +396,7 @@ fn encode_subframe(
             };
             if better {
                 best_choice = Some((order, use_rice2, k, total_bits));
-                best_residuals.clear();
-                best_residuals.extend_from_slice(residuals);
+                core::mem::swap(zigzag, best_zigzag);
             }
         }
     }
@@ -369,12 +416,17 @@ fn encode_subframe(
         // Rice parameter (4 bits for RICE, 5 bits for RICE2)
         bw.write_bits(u64::from(k), if use_rice2 { 5 } else { 4 });
         let rem_mask = if k == 0 { 0 } else { (1u64 << k) - 1 };
-        for &r in best_residuals.iter() {
-            let u = zigzag_encode(r);
+        let stop_bit = 1u64 << k;
+        for &u in best_zigzag.iter() {
             let q = u >> k;
-            bw.write_unary_zeros(q);
-            if k > 0 {
-                bw.write_bits(u & rem_mask, k);
+            let total = q + 1 + u64::from(k);
+            if total <= 56 {
+                bw.write_bits(stop_bit | (u & rem_mask), total as u32);
+            } else {
+                bw.write_unary_zeros(q);
+                if k > 0 {
+                    bw.write_bits(u & rem_mask, k);
+                }
             }
         }
     } else {
@@ -481,17 +533,50 @@ fn write_utf8_u64(out: &mut Vec<u8>, value: u64) {
     }
 }
 
-fn flac_crc8(data: &[u8]) -> u8 {
-    let mut crc: u8 = 0;
-    for &b in data {
-        crc ^= b;
-        for _ in 0..8 {
+const CRC8_TABLE: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let mut crc = i as u8;
+        let mut b = 0;
+        while b < 8 {
             if (crc & 0x80) != 0 {
                 crc = (crc << 1) ^ 0x07;
             } else {
                 crc <<= 1;
             }
+            b += 1;
         }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+};
+
+const CRC16_TABLE: [u16; 256] = {
+    let mut table = [0u16; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let mut crc = (i as u16) << 8;
+        let mut b = 0;
+        while b < 8 {
+            if (crc & 0x8000) != 0 {
+                crc = (crc << 1) ^ 0x8005;
+            } else {
+                crc <<= 1;
+            }
+            b += 1;
+        }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+};
+
+fn flac_crc8(data: &[u8]) -> u8 {
+    let mut crc: u8 = 0;
+    for &b in data {
+        crc = CRC8_TABLE[usize::from(crc ^ b)];
     }
     crc
 }
@@ -499,14 +584,8 @@ fn flac_crc8(data: &[u8]) -> u8 {
 fn flac_crc16(data: &[u8]) -> u16 {
     let mut crc: u16 = 0;
     for &b in data {
-        crc ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            if (crc & 0x8000) != 0 {
-                crc = (crc << 1) ^ 0x8005;
-            } else {
-                crc <<= 1;
-            }
-        }
+        let idx = ((crc >> 8) as u8) ^ b;
+        crc = (crc << 8) ^ CRC16_TABLE[usize::from(idx)];
     }
     crc
 }

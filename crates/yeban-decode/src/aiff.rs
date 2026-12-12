@@ -149,53 +149,59 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
 
     let total_samples_usize =
         usize::try_from(total_samples).map_err(|_| DecodeError::UnsupportedFormat)?;
-    let mut samples = Vec::with_capacity(total_samples_usize);
-    for i in 0..total_samples_usize {
-        let base = i * bytes_per_sample;
-        let sample_f32 = match bytes_per_sample {
-            1 => f32::from(audio[base] as i8) / 128.0,
-            2 => {
-                let v = if little_endian {
-                    i16::from_le_bytes([audio[base], audio[base + 1]])
-                } else {
-                    i16::from_be_bytes([audio[base], audio[base + 1]])
-                };
-                f32::from(v) / 32_768.0
-            }
-            3 => {
-                let raw = if little_endian {
-                    i32::from(audio[base])
-                        | (i32::from(audio[base + 1]) << 8)
-                        | (i32::from(audio[base + 2] as i8) << 16)
-                } else {
-                    (i32::from(audio[base] as i8) << 16)
-                        | (i32::from(audio[base + 1]) << 8)
-                        | i32::from(audio[base + 2])
-                };
+    let byte_len = total_samples_usize
+        .checked_mul(bytes_per_sample)
+        .ok_or(DecodeError::UnsupportedFormat)?;
+    let pcm_bytes = &audio[..byte_len];
+    let samples: Vec<f32> = match (bytes_per_sample, little_endian) {
+        (1, _) => pcm_bytes
+            .iter()
+            .map(|&b| f32::from(b as i8) / 128.0)
+            .collect(),
+        (2, true) => pcm_bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&b| f32::from(i16::from_le_bytes(b)) / 32_768.0)
+            .collect(),
+        (2, false) => pcm_bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&b| f32::from(i16::from_be_bytes(b)) / 32_768.0)
+            .collect(),
+        (3, true) => pcm_bytes
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&b| {
+                let raw = i32::from(b[0]) | (i32::from(b[1]) << 8) | (i32::from(b[2] as i8) << 16);
                 (raw as f32) / 8_388_608.0
-            }
-            4 => {
-                let v = if little_endian {
-                    i32::from_le_bytes([
-                        audio[base],
-                        audio[base + 1],
-                        audio[base + 2],
-                        audio[base + 3],
-                    ])
-                } else {
-                    i32::from_be_bytes([
-                        audio[base],
-                        audio[base + 1],
-                        audio[base + 2],
-                        audio[base + 3],
-                    ])
-                };
-                (v as f64 / 2_147_483_648.0) as f32
-            }
-            _ => unreachable!(),
-        };
-        samples.push(sample_f32);
-    }
+            })
+            .collect(),
+        (3, false) => pcm_bytes
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&b| {
+                let raw = (i32::from(b[0] as i8) << 16) | (i32::from(b[1]) << 8) | i32::from(b[2]);
+                (raw as f32) / 8_388_608.0
+            })
+            .collect(),
+        (4, true) => pcm_bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&b| (f64::from(i32::from_le_bytes(b)) / 2_147_483_648.0) as f32)
+            .collect(),
+        (4, false) => pcm_bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&b| (f64::from(i32::from_be_bytes(b)) / 2_147_483_648.0) as f32)
+            .collect(),
+        _ => unreachable!(),
+    };
 
     let duration = reconcile(
         Some(declared_frames),
