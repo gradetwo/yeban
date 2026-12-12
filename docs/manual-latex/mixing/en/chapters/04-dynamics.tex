@@ -119,6 +119,7 @@ The defaults are as follows. Gate: threshold $-40$ dB, range $-80$ dB, ratio $20
 The Ducker is driven by a sidechain key signal: the key source is another track (the same key-source selection as compressor sidechain; see the sidechain section of this chapter). When the key signal rises above the threshold, the program signal is ducked. A good starting point is threshold $-24$ dB and ratio 10:1 (the recommended \texttt{ducker\_preset} preset); fine-tune from there for the desired ducking depth. One-click rack insertion still covers only EQ, Reverb, and Compressor, so noise-gate\index{noise gate} parameters are written via project data or MCP.
 Those two filters sit on the \textbf{key} signal, not on the program: in Ducker mode the program is turned down while the key stays above the threshold, and the key itself never enters the mix.
 
+The File-menu vocal polish uses default gate settings only and runs neither breath detection nor per-note EQ; its boundary is described in Section~\ref{sec:vocal-polish} of Chapter~\ref{chap:advanced-lab}.
 
 \section{Decision comparison: serial versus parallel compression}
 

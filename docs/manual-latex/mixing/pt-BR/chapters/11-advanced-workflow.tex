@@ -68,6 +68,11 @@ Ambos agem abaixo do limiar, o oposto de um compressor. O DSP do Yeban contém u
 
 A \term{compressão paralela} combina um sinal seco com uma cópia fortemente comprimida, para que os transientes e os detalhes sobrevivam enquanto as partes sustentadas ficam mais densas. O Yeban pode aproximar isso: crie uma faixa de retorno auxiliar, insira um compressor no retorno, envie a fonte para ele e deixe o retorno alimentar o master enquanto o caminho seco fica na faixa original. Sends e retornos são tratados no Capítulo~\ref{chap:space-effects}; os parâmetros do compressor, no Capítulo~\ref{chap:dynamics}. Isto não é uma chave ``paralela'' de plug-in, e sim a soma de dois caminhos de sinal; o compressor do retorno processa todas as faixas enviadas para ele.
 
+\subsection{Polir voz pelo menu Arquivo}
+\label{sec:vocal-polish}
+
+A entrada ``Polir voz (Noise Gate / Respiração / EQ)'' do menu Arquivo (comando \texttt{audio:vocal-polish}) é uma ação de um clique, não uma caixa de parâmetros: ela sempre trata o primeiro clipe de áudio da trilha selecionada, sem permitir escolher outro. O processamento roda uma vez com os parâmetros \emph{padrão} do gate --- limiar, faixa, razão, os três tempos e os filtros de sidechain são os valores de fábrica de \texttt{NoiseGateParams}, não os que você ajustou no insert de gate. Detecção de respirações e EQ por nota não são executados nesta build: a chamada passa intervalos de respiração vazios e bandas por nota vazias, então as contagens de respirações e de EQ por nota no aviso final são sempre $0$. O áudio é gravado como um clipe novo, com o nome original mais o sufixo ``(polido)'', no início e na duração do clipe original; o clipe original e seu asset ficam intactos, então isso nunca sobrescreve sua gravação, e a ação inteira é um passo comum de desfazer. Trate a entrada como uma passada rápida de gate com valores padrão, não como uma cadeia de voz ajustada.
+
 \subsection{Experimento 3: compressão paralela por send}
 
 \begin{enumerate}

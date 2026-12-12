@@ -68,6 +68,11 @@ Ambos actúan por debajo del umbral, lo contrario de un compresor. El DSP de Yeb
 
 La \term{compresión paralela} combina una señal seca con una copia muy comprimida para que los transitorios y el detalle sobrevivan mientras las partes sostenidas se vuelven más densas. Yeban puede aproximarla: crea una pista de retorno auxiliar, inserta un compresor en el retorno, envía la fuente hacia él, y deja que el retorno alimente el maestro mientras la ruta seca permanece en la pista original. Los envíos y retornos se tratan en el capítulo~\ref{chap:space-effects}; los parámetros del compresor en el capítulo~\ref{chap:dynamics}. Esto no es un interruptor «paralelo» de plugin sino una suma de dos rutas de señal; el compresor del retorno procesa cada pista enviada a él.
 
+\subsection{Pulir voz desde el menú Archivo}
+\label{sec:vocal-polish}
+
+La entrada ``Pulir voz (Puerta de ruido / Respiración / EQ)'' del menú Archivo (comando \texttt{audio:vocal-polish}) es una acción de un solo clic, no un diálogo de parámetros: siempre trabaja sobre el primer clip de audio de la pista seleccionada y no permite elegir otro. El procesado corre una vez con los parámetros \emph{predeterminados} de la puerta: umbral, rango, relación, los tres tiempos y los filtros de sidechain son los valores de fábrica de \texttt{NoiseGateParams}, no los que hayas ajustado en la inserción de puerta. La detección de respiraciones y el EQ por nota no se ejecutan en esta compilación: la llamada pasa intervalos de respiración vacíos y bandas por nota vacías, así que los recuentos de respiraciones y de EQ por nota del aviso final son siempre $0$. El audio se escribe como un clip nuevo, con el nombre original más el sufijo ``(pulido)'', en el inicio y la duración del clip original; el clip original y su asset no se tocan, de modo que esto nunca sobrescribe tu grabación, y toda la acción es un solo paso de deshacer normal. Trata la entrada como una pasada rápida de puerta con valores predeterminados, no como una cadena de voz ajustada.
+
 \subsection{Experimento 3: compresión paralela mediante un envío}
 
 \begin{enumerate}

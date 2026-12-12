@@ -68,6 +68,11 @@ Beide wirken unter der Schwelle, also entgegengesetzt zu einem Kompressor. Yeban
 
 \term{Parallelkompression} kombiniert ein Dry-Signal mit einer stark komprimierten Kopie, sodass Transienten und Details überleben, während sustainete Anteile dichter werden. Yeban kann das annähern: Erzeugen Sie eine Aux-Return-Spur, fügen Sie einen Kompressor auf dem Return ein, senden Sie die Quelle hinein und lassen Sie den Return zum Master führen, während der Dry-Pfad auf der Originalspur bleibt. Sends und Returns werden in Kapitel~\ref{chap:space-effects} behandelt; Kompressorparameter in Kapitel~\ref{chap:dynamics}. Das ist kein Plug-in-Schalter „parallel“, sondern die Summierung zweier Signalpfade; der Return-Kompressor bearbeitet jede Spur, die dorthin gesendet wird.
 
+\subsection{Gesang veredeln aus dem Dateimenü}
+\label{sec:vocal-polish}
+
+Der Eintrag ``Gesang veredeln (Noise Gate / Atem / EQ)'' im Dateimenü (Befehl \texttt{audio:vocal-polish}) ist eine Ein-Klick-Aktion, kein Parameterdialog: Er bearbeitet immer das erste Audioclip der gewählten Spur, eine Auswahl eines anderen Clips gibt es nicht. Die Verarbeitung läuft einmal mit den \emph{Standardwerten} des Gates --- Schwelle, Bereich, Verhältnis, die drei Zeiten und die Sidechain-Filter sind die Werkseinstellungen von \texttt{NoiseGateParams}, nicht die Werte, die Sie in den Gate-Insert gedreht haben. Atemerkennung und Per-Note-EQ werden in diesem Build nicht ausgeführt: Der Aufruf übergibt leere Atemintervalle und leere Per-Note-Bänder, deshalb sind die Atem- und Per-Note-EQ-Zahlen in der Abschlussmeldung immer $0$. Das Audio wird als neues Clip geschrieben, benannt wie das Original mit dem Zusatz ``(veredelt)'', an Start und Länge des Originalclips; Originalclip und Asset bleiben unberührt, das überschreibt also nie Ihre Aufnahme, und die ganze Aktion ist ein gewöhnlicher Rückgängig-Schritt. Behandeln Sie den Eintrag als schnellen Gate-Durchlauf mit Standardwerten, nicht als abgestimmte Gesangskette.
+
 \subsection{Experiment 3: Parallelkompression über einen Send}
 
 \begin{enumerate}

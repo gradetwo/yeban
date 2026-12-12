@@ -68,6 +68,11 @@ Both act below threshold, the opposite of a compressor. Yeban's DSP contains a s
 
 \term{Parallel compression} combines a dry signal with a heavily compressed copy so transients and detail survive while sustained parts become denser. Yeban can approximate this: create an aux return track, insert a compressor on the return, send the source into it, and let the return feed the master while the dry path stays on the original track. Sends and returns are covered in Chapter~\ref{chap:space-effects}; compressor parameters in Chapter~\ref{chap:dynamics}. This is not a plug-in ``parallel'' switch but a summing of two signal paths; the return compressor processes every track sent to it.
 
+\subsection{Vocal polish from the File menu}
+\label{sec:vocal-polish}
+
+The File menu's ``Vocal Polish (Noise Gate / Breath / EQ)'' entry (command \texttt{audio:vocal-polish}) is a single press-to-run action, not a parameter dialog: it always targets the first audio clip on the selected track, with no way to choose another one. Processing runs once with the \emph{default} gate parameters --- threshold, range, ratio, the three timings and the sidechain filters are the factory defaults of \texttt{NoiseGateParams}, not values you dialled into the gate insert. Breath detection and per-note EQ are not executed in this build: the call passes empty breath spans and empty per-note bands, so the completion notice's breath and per-note-EQ counts are always $0$. The audio is written as a new clip named after the original with a ``(polished)'' suffix, at the original clip's start and length; the original clip and its asset stay untouched, so this never overwrites your recording, and the whole action is one ordinary undo step. Treat the entry as a quick default gate pass, not as a tuned vocal chain.
+
 \subsection{Experiment 3: parallel compression through a send}
 
 \begin{enumerate}
