@@ -90,7 +90,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 \hline
 单/双声道 WAV、AIFF、FLAC、OGG 等 & 正常解码（大体积 WAV/AIFF/FLAC 支持 DFD 流式播放）；立体声保留左右声道 \\
 采样率与工程不同 & 不重采样；按播放速率换算，报告里保留原采样率 \\
-样本文件缺失/读不动 & 回退到 440 Hz 内存正弦，并把路径列入 missing；不是静默成功 \\
+样本文件缺失/读不动 & 两条路径分开：引擎/装载把缺样本区域\textbf{逐区域静音}并计入 \texttt{silentRegionCount}；离线渲染与 \texttt{--sfz} 旁路把缺样本区域回退成 440 Hz 正弦并在回执标 \texttt{fallback=sine(missing=N)}；不是静默成功 \\
 超过双声道 & 明确拒绝该样本 \\
 \texttt{sample=*silence} & 内建静音伪样本：区域存在、会触发，但不发声 \\
 \texttt{\#include} 缺失或无匹配 & 装载继续，逐条列入 include\_issues \\
@@ -100,7 +100,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 \label{tab:sfz-samples}
 \end{table}
 
-回退正弦是诊断信号，不是“替代音色”。听到整齐的 440 Hz 正弦，说明样本没读到；这时看装载回执的 missing 列表，修路径或补文件，而不是调 EQ。
+别把两种回退混成一句。引擎与装载路径不拿正弦顶替：缺样本的区域逐区域静音、计入 \texttt{silentRegionCount}，其它区域照常发声；离线渲染与 \texttt{--sfz} 旁路才回退 440 Hz 正弦，回执标 \texttt{fallback=sine(missing=N)}。另外那支 440 Hz 内存正弦还用于装载前的探测试音，它只回答“这个音符会不会发声”，不代表真实音色。
 
 每条轨的 SFZ 声部池是 16 个；超过时按既有窃取策略换掉旧声部，并累计窃取计数。这个上限对普通编曲足够，但超大编制或长释放叠置时要知道它会窃取，而不是无限扩声部。
 
@@ -135,6 +135,16 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 夜半的采样库根目录由程序统一管理，不在工程目录里。设备机架的采样库按钮在未安装时显示“下载采样库”；已安装时同一按钮变成“校验采样库”。下载只在用户点击时发生，不会在后台偷偷拉取。
 
 音源包安装前会校验 SHA-256 与体积；校验不过不会落盘，也不会留下半个目录。删除某个库时，程序会列出仍绑定在该库上的轨道名，提醒这些轨会失去音源；删除是显式动作，不是“清理缓存”。工程里库内路径会存成相对库根的 \texttt{assets/samples/...} 形式，换机器后只要库根还在同一位置就能找回；库外绝对路径不迁移，换机器就可能断。
+
+\paragraph{库根与清单} 采样库根由程序统一决定：环境变量 \texttt{YEBAN\_SAMPLE\_LIBRARY} 非空时原样用它（每次调用重读，改完不必重启进程）；否则按平台预设——macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}、Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples}（未设 \texttt{XDG\_DATA\_HOME} 时 \texttt{\textasciitilde/.local/share/yeban/samples}）、Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}。音源列表来自 \texttt{assets/samples/manifest.json} 这份清单的过滤结果，不是扫目录：自己往库根塞一份 SFZ 不会出现在列表里。清单解析失败时列表静默变成空表，不报错。
+
+\paragraph{列表缓存与换清单} 列表结果缓存 2 秒，过期后由后台线程刷新（刷新失败就继续用旧表）。清单在进程内是 \texttt{OnceLock} 级缓存：运行中替换 \texttt{manifest.json} 必须重启才生效。
+
+\paragraph{缺失样本怎么找} 相对 SFZ 路径按固定顺序试四个位置：工程目录 → 采样库根（先剥掉 \texttt{assets/samples} 前缀）→ 资产/仓库根 → 进程工作目录，第一个存在的胜出；绝对路径原样使用。四处都没有时，错误逐个列出试过的候选路径，不会只说“找不到”。历史 demo 工程的路径有精确重定向表（例如 \texttt{assets/samples/\_suite/emily\_basic.sfz} → \texttt{assets/samples/karoryfer-emilyguitar/Emilyguitar/emily\_basic.sfz}）。工程目录里放一份同名 SFZ 会遮蔽库内版本——这是排查“改了库里的样本却不生效”的第一现场。这套顺序只对 SFZ 文件路径成立；\texttt{sample=} 的库内沙箱解析是另一套口径（见用户指南的排障章）。
+
+\paragraph{缺音源救援面板} 打开工程时若有缺口，救援面板会自动弹出；“忽略，不再提醒”按工程持久化，同一个工程下次打开不再自动弹。面板给六个入口：下载原音源、换同类候选、选择本地 SFZ、重试扫描、复制原因、去音源管理。同类候选是按轨名与路径里的关键词猜 Kind 后给出的，猜错就会换到不对的音源——换之前先看候选名。
+
+\paragraph{下载体积与安装判定} 未安装时提示逐字写“采样库未安装，点此下载（9.4 GiB）”。已安装的判定是有安装戳 \texttt{.yeban-samples-installed.json}，或清单过滤结果非空。设备架同一个位置在未安装时是“下载采样库”、已安装后变成“校验采样库”，两个动作同位切换，不会同时出现。清单文件在运行中替换同样要重启才生效。
 
 \screenshot{sfz-load-report}{装载回执展开，能看到 regions 数量、样本来源与 probe 的帧数/能量；若失败则能看到 missing 或 include 列表。}
 

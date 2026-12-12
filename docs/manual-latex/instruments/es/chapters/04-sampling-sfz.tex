@@ -161,7 +161,7 @@ Situación & Comportamiento de Yeban \\
 \hline
 WAV mono/estéreo, AIFF, FLAC, OGG, etc. & Decodifica normalmente (WAV/AIFF/FLAC grandes admiten streaming DFD desde disco); el estéreo conserva izquierda y derecha \\
 La frecuencia de muestreo difiere de la del proyecto & Sin remuestreo; conversión de velocidad de reproducción, la frecuencia original se conserva en el informe \\
-Muestra ausente o ilegible & Recurre a un seno en memoria de 440 Hz y enumera la ruta en ausentes; no es un éxito silencioso \\
+Muestra ausente o ilegible & Dos rutas separadas: motor/carga silencia las regiones afectadas región por región y las cuenta en \texttt{silentRegionCount}; el render offline y el bypass \texttt{--sfz} recurren a un seno de 440 Hz y marcan \texttt{fallback=sine(missing=N)} en el recibo; no es un éxito silencioso \\
 Más de dos canales & Rechaza esa muestra explícitamente \\
 \texttt{sample=*silence} & Pseudomuestra silenciosa integrada: la región existe y se dispara, pero no produce sonido \\
 \texttt{\#include} ausente o sin coincidencia & La carga continúa; cada problema va a include\_issues \\
@@ -171,9 +171,7 @@ Más de dos canales & Rechaza esa muestra explícitamente \\
 \label{tab:sfz-samples}
 \end{table}
 
-El seno alternativo es una señal de diagnóstico, no un timbre sustituto. Un seno limpio
-de 440 Hz significa que la muestra no se leyó; inspecciona la lista de ausentes y
-corrige la ruta o el archivo en lugar de recurrir a la EQ.
+No mezcles los dos respaldos en una sola frase. El motor y la ruta de carga no sustituyen con un seno: las regiones sin muestra se silencian región por región y se cuentan en \texttt{silentRegionCount}, mientras las demás siguen sonando. Solo el render offline y el bypass \texttt{--sfz} recurren a un seno de 440 Hz y marcan \texttt{fallback=sine(missing=N)} en el recibo. El seno de 440 Hz en memoria también sirve para la prueba previa a la carga: solo responde «¿sonará esta nota?», no al timbre real.
 
 El banco de voces SFZ de cada pista tiene 16 voces. Más allá, la política de robo
 existente sustituye las voces más antiguas y acumula un recuento de robos. Ese techo
@@ -221,6 +219,16 @@ biblioteca se guardan relativas a la raíz de la biblioteca como
 \texttt{assets/samples/...}, así que sobreviven a un cambio de máquina mientras la raíz
 esté en el mismo lugar. Las rutas absolutas fuera de la biblioteca no se migran y
 pueden romperse en otro lugar.
+
+\paragraph{Raíz de la biblioteca y manifiesto} La raíz la decide el programa: si \texttt{YEBAN\_SAMPLE\_LIBRARY} no está vacía se usa tal cual (se relee en cada llamada, sin reiniciar); si no, se aplica el valor de la plataforma — macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (o \texttt{\textasciitilde/.local/share/yeban/samples} sin \texttt{XDG\_DATA\_HOME}), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. La lista de instrumentos sale de filtrar \texttt{assets/samples/manifest.json}, no de recorrer directorios: un SFZ que pongas tú no aparece. Si el manifiesto no se puede analizar, la lista queda vacía en silencio, sin error.
+
+\paragraph{Caché de la lista y cambio de manifiesto} El resultado se cachea 2 segundos y luego lo refresca un hilo en segundo plano (si falla, se sigue usando la lista vieja). El manifiesto vive en un \texttt{OnceLock} por proceso: sustituir \texttt{manifest.json} en caliente solo surte efecto tras reiniciar.
+
+\paragraph{Cómo se localizan las muestras ausentes} Una ruta SFZ relativa se prueba en orden fijo en cuatro sitios: directorio del proyecto → raíz de la biblioteca (quitando el prefijo \texttt{assets/samples}) → raíz de activos/repositorio → directorio de trabajo del proceso; gana el primero que exista. Las rutas absolutas se usan tal cual. Si fallan los cuatro, el error enumera cada candidato probado en vez de decir solo «no encontrado». Los proyectos demo antiguos tienen una tabla de redirección exacta (por ejemplo \texttt{assets/samples/\_suite/emily\_basic.sfz} → \texttt{assets/samples/karoryfer-emilyguitar/Emilyguitar/emily\_basic.sfz}). Un SFZ con el mismo nombre en el directorio del proyecto tapa la versión de la biblioteca: el primer sitio donde mirar cuando «cambié la muestra y no pasa nada». Este orden solo vale para rutas de archivo SFZ; la resolución en caja de arena de \texttt{sample=} sigue otra regla (ver el capítulo de resolución de problemas).
+
+\paragraph{Panel de rescate de fuentes ausentes} Si un proyecto abierto tiene huecos, el panel de rescate se abre solo; «Ignorar, no volver a avisar» se guarda por proyecto, así que ese proyecto ya no lo abre por su cuenta. El panel ofrece seis entradas: descargar la fuente original, cambiar a un candidato del mismo tipo, elegir un SFZ local, reintentar el escaneo, copiar el motivo, ir a la gestión de fuentes. Los candidatos del mismo tipo nacen de adivinar el Kind con palabras clave de la pista y la ruta: si acierta mal, cambia a una fuente equivocada; mira el nombre del candidato antes de cambiar.
+
+\paragraph{Tamaño de descarga y criterio de instalación} Sin instalar, el aviso dice literalmente «采样库未安装，点此下载（9.4 GiB）» (biblioteca de muestras no instalada, haz clic para descargar, 9.4 GiB). Se considera instalada si existe el sello \texttt{.yeban-samples-installed.json} o si la lista filtrada del manifiesto no está vacía. El mismo sitio del rack dice «descargar biblioteca de muestras» antes de instalar y «verificar biblioteca de muestras» después: las dos acciones se alternan en el mismo lugar y nunca coinciden. Sustituir el manifiesto en caliente también exige reiniciar.
 
 \screenshot{sfz-load-report}{El recibo de carga está expandido y muestra el recuento de regiones, la fuente de la muestra y el recuento de tramas y la energía de la sonda; en caso de fallo, se ve una lista de ausentes o de includes.}
 

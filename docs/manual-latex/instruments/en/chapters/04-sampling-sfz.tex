@@ -90,7 +90,7 @@ Situation & Yeban's behavior \\
 \hline
 Mono/stereo WAV, AIFF, FLAC, OGG, etc. & Decodes normally (large WAV/AIFF/FLAC support DFD disk streaming); stereo keeps left and right \\
 Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\
-Sample missing or unreadable & Falls back to a 440 Hz in-memory sine and lists the path under missing; not a silent success \\
+Sample missing or unreadable & Two separate paths: engine/load mutes the affected regions region by region and counts them in \texttt{silentRegionCount}; offline render and the \texttt{--sfz} bypass fall back to a 440 Hz sine and mark \texttt{fallback=sine(missing=N)} in the receipt; not a silent success \\
 More than two channels & Explicitly rejects that sample \\
 \texttt{sample=*silence} & Built-in silent pseudo-sample: the region exists and triggers, but produces no sound \\
 \texttt{\#include} missing or unmatched & Loading continues; each issue goes into include\_issues \\
@@ -100,7 +100,7 @@ More than two channels & Explicitly rejects that sample \\
 \label{tab:sfz-samples}
 \end{table}
 
-The fallback sine is a diagnostic signal, not a substitute timbre. A clean 440 Hz sine means the sample was not read; inspect the missing list and fix the path or file instead of reaching for EQ.
+Do not merge the two fallbacks into one sentence. The engine and load path never substitute a sine: regions without samples are muted region by region and counted in \texttt{silentRegionCount}, while other regions keep sounding. Only offline rendering and the \texttt{--sfz} bypass fall back to a 440 Hz sine, marking \texttt{fallback=sine(missing=N)} in the receipt. The 440 Hz in-memory sine is also used for the pre-load probe, which answers only “will this note sound”, not what it will sound like.
 
 Each track's SFZ voice pool holds 16 voices. Beyond that, the existing steal policy replaces older voices and accumulates a steal count. That ceiling is enough for ordinary arrangements, but large ensembles or long release overlaps should expect stealing rather than infinite polyphony.
 
@@ -135,6 +135,16 @@ Multi-mic sample & Choose room and depth in the mix; common in film and orchestr
 Yeban manages a single sample-library root outside the project directory. When no library is installed, the device-rack sample-library button reads "Download sample library"; once installed, the same button becomes "Verify sample library". Downloads happen only when the user clicks, never silently in the background.
 
 A pack is verified by SHA-256 and size before installation; a failed check writes nothing and leaves no half-installed directory. Deleting a library lists the tracks still bound to it and warns that they will lose their source; deletion is explicit, not "cache cleanup". Paths inside the library are stored relative to the library root as \texttt{assets/samples/...}, so they survive a machine change as long as the root is in the same place. Absolute paths outside the library are not migrated and may break elsewhere.
+
+\paragraph{Library root and manifest} The sample library root is decided by the program: when \texttt{YEBAN\_SAMPLE\_LIBRARY} is non-empty it is used verbatim (re-read on every call, so no restart needed); otherwise the platform preset applies — macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (or \texttt{\textasciitilde/.local/share/yeban/samples} when \texttt{XDG\_DATA\_HOME} is unset), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. The instrument list comes from filtering \texttt{assets/samples/manifest.json}, not from scanning directories: dropping your own SFZ into the library root does not make it appear. If the manifest fails to parse, the list silently becomes empty — no error is raised.
+
+\paragraph{List cache and changing the manifest} The list is cached for 2 seconds and then refreshed by a background thread (if the refresh fails, the old list stays). The manifest is cached per process in a \texttt{OnceLock}: replacing \texttt{manifest.json} while the app runs only takes effect after a restart.
+
+\paragraph{How missing samples are located} A relative SFZ path is tried in a fixed order at four places: project directory → sample library root (with the \texttt{assets/samples} prefix stripped) → asset/repository root → process working directory; the first one that exists wins. Absolute paths are used as-is. When all four miss, the error lists every candidate it tried instead of just saying “not found”. Historical demo projects have an exact redirect table (for example \texttt{assets/samples/\_suite/emily\_basic.sfz} → \texttt{assets/samples/karoryfer-emilyguitar/Emilyguitar/emily\_basic.sfz}). An SFZ of the same name in the project directory shadows the library copy — the first place to look when “I changed the sample and nothing happened”. This order applies to SFZ file paths only; \texttt{sample=} sandbox resolution follows a different rule (see the troubleshooting chapter).
+
+\paragraph{Missing-sound rescue dialog} When an opened project has gaps, the rescue dialog opens automatically; “Ignore, do not remind again” is persisted per project, so the same project no longer opens it by itself. The dialog offers six entries: download the original source, swap in a same-kind candidate, choose a local SFZ, retry the scan, copy the reason, go to sound management. Same-kind candidates come from a Kind guess based on track and path keywords — a wrong guess swaps in the wrong source, so read the candidate name before swapping.
+
+\paragraph{Download size and installed test} Before installation the hint reads verbatim “采样库未安装，点此下载（9.4 GiB）” (sample library not installed, click to download, 9.4 GiB). Installed means the stamp \texttt{.yeban-samples-installed.json} exists, or the filtered manifest list is non-empty. The same rack slot reads “download sample library” before installation and “verify sample library” after: the two actions swap in place and never appear together. Replacing the manifest while running also needs a restart.
 
 To inspect a loaded SFZ, click ``Details'' on the module receipt line to expand the SFZ load details: the receipt shows the region count, the sample source, and the probe's frame count and energy; on failure, a missing-sample or include list is visible.
 
