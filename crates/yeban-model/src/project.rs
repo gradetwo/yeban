@@ -2467,6 +2467,25 @@ impl YebanProjectV1 {
         Ok(())
     }
 
+    /// 工程里已存在的那条主总线轨（T-FIX-2016758）：先认 `master_bus_track_id` 指到的那条，
+    /// 否则扫一遍 `kind == TrackKind::Master` 的轨（合法性尚未定型的导入态也能拒住第二条）。
+    /// 结果为 `None` 时才是唯一允许新建主总线轨的情形。
+    #[must_use]
+    pub fn existing_master_bus_track_id(&self) -> Option<EntityId> {
+        if !self.master_bus_track_id.is_nil()
+            && self
+                .tracks
+                .get(&self.master_bus_track_id)
+                .is_some_and(|track| track.kind == TrackKind::Master)
+        {
+            return Some(self.master_bus_track_id);
+        }
+        self.tracks
+            .values()
+            .find(|track| track.kind == TrackKind::Master)
+            .map(|track| track.id)
+    }
+
     /// 结构校验：全部数值范围与跨实体引用自洽性。
     pub fn validate(&self) -> Result<(), ModelError> {
         if !self.bpm.is_finite() {

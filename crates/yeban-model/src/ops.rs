@@ -1699,6 +1699,14 @@ impl Op {
                 if doc.tracks.contains_key(&track.id) {
                     return Err(ModelError::duplicate_entity_id(track.id));
                 }
+                // 主总线全工程唯一（T-FIX-2016758）：第二条 kind=Master 的轨既不接主总线也不接
+                // 任何节点，新建时会被静默丢线且显示名仍是「主总线」，故在 op 层（GUI 与 MCP 同一入口）
+                // 响亮拒绝，并点明已存在的那一条。
+                if track.kind == TrackKind::Master
+                    && let Some(existing) = doc.existing_master_bus_track_id()
+                {
+                    return Err(ModelError::master_bus_already_present(existing));
+                }
                 if let Some(target_index) = index {
                     self.reject_if(track.id == doc.master_bus_track_id && !track.id.is_nil())?;
                     self.reject_if(*target_index > doc.display_track_ids().len())?;

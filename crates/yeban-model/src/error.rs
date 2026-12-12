@@ -736,6 +736,16 @@ pub enum ModelError {
         value: f32,
     },
 
+    /// 工程已有主总线，却又要新建第二条 `TrackKind::Master` 轨（T-FIX-2016758，裁决 3954 F-04）。
+    #[error(
+        "only one master bus is allowed; this project already has master bus track {existing} — \
+         do not pass trackKind=Master to addTrack"
+    )]
+    MasterBusAlreadyPresent {
+        /// 工程里已有的那条主总线。
+        existing: EntityId,
+    },
+
     /// 操作载荷与文档当前状态不一致。
     #[error("`{op}` does not match the document state (payload / post-condition mismatch)")]
     OpStateMismatch {
@@ -772,6 +782,11 @@ pub enum ModelError {
 }
 
 impl ModelError {
+    #[inline]
+    pub(crate) const fn master_bus_already_present(existing: EntityId) -> Self {
+        Self::MasterBusAlreadyPresent { existing }
+    }
+
     #[inline]
     pub(crate) const fn op_state_mismatch(op: &'static str) -> Self {
         Self::OpStateMismatch { op }

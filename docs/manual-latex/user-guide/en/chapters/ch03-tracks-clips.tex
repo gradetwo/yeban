@@ -27,7 +27,11 @@ The Track menu offers three creation entries:
   \item \textbf{New Aux Bus Track}: receives sends from other tracks for summing and group processing.
 \end{itemize}
 
-The model also has a built-in master bus track (\texttt{TrackKind::Master}); it is not offered as a creation entry and cannot be created from the menu.
+The two creation entries are worded differently: the track menu says ``+ New Aux Send Track, the top menu says ``+ New Aux Bus Track, and both create the same 	exttt{AuxReturn} track; the mixing volume calls it an aux bus track, this chapter calls it an aux return track.
+
+The model also has a built-in master bus track (\texttt{TrackKind::Master}). There is exactly one master bus in the
+system: it is not offered as a creation entry, the menu has no entry for it, and MCP \texttt{addTrack} with
+\texttt{Master} is rejected loudly, naming the existing master bus track, instead of quietly creating a second one.
 
 Delete Selected Track removes the selected track from the menu.
 
@@ -707,6 +711,24 @@ SFZ has four named extended CC constants; all of them are greater than 127, whic
   \item CC 140 semitones (coarse): 1 step = 1 semitone, read as \text{raw};
   \item CC 141 semitones (fine): 1 step = 0.5 semitone, read as $\text{raw}/2$.
 \end{itemize}
+
+\section{Audio-clip elasticity, reverse, pan and send}
+
+An audio clip carries its own transform parameters besides its position on the timeline. With an audio clip
+selected, the inspector card "Elasticity · stretch 5% / pitch 10 cents" offers two steppers: the upper row is
+the stretch ratio \texttt{stretch\_ratio} (playback rate only, 1.00$\times$ = original speed, printed with two
+decimals), the lower row is the transposition \texttt{pitch\_shift\_cents} (cents, signed). The two are
+independent: stretching changes duration only, transposing changes pitch only. The card only appears for audio
+clips and reads as unavailable for MIDI clips or when the values cannot be projected.
+
+The same clip also carries three per-clip parameters: reverse \texttt{reverse} plays the whole audio backwards
+without changing its time range; clip pan \texttt{pan} takes $-1.0$ (hard left), $0$ (centre) and $1.0$ (hard
+right); clip reverb send \texttt{send\_db} counts as no send at $-60.0$\,dB and below. All three belong to the
+clip itself and are not the track pan described in the track-header section of this chapter. On the MCP side reverse, pan and send go through the single literal \texttt{setClipAudioExtras}; the stretch ratio
+and the transposition currently have a UI entry only, with no MCP literal (and none is pretended to exist).
+
+One wording is worth correcting here: dragging a clip edge changes only its time range and playback span, never
+the stretch ratio or the pitch; use the inspector card for elasticity and transposition.
 
 \section{Playhead and View Following}
 

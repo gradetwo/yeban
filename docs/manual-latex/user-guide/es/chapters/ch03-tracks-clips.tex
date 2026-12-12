@@ -28,7 +28,12 @@ El menú Pista ofrece tres entradas de creación:
   \item \textbf{Nueva pista de bus auxiliar}: recibe envíos de otras pistas para sumar y procesar en grupo.
 \end{itemize}
 
-El modelo también tiene una pista de bus maestro integrada (\texttt{TrackKind::Master}); no se ofrece como entrada de creación ni puede crearse desde el menú.
+Las dos entradas de creación se escriben distinto: el menú de pista dice «+ Nueva pista de envío auxiliar», el menú superior «+ Nueva pista de bus auxiliar», y ambas crean la misma pista 	exttt{AuxReturn}; el volumen de mezcla la llama pista de bus auxiliar, este capítulo pista de retorno auxiliar.
+
+El modelo también tiene una pista de bus maestro integrada (\texttt{TrackKind::Master}). En todo el sistema hay
+una sola: no se ofrece como entrada de creación, el menú no tiene entrada para ella, y \texttt{addTrack} por MCP
+con \texttt{Master} se rechaza de forma ruidosa, nombrando la pista de bus maestro existente, en lugar de crear en
+silencio una segunda.
 
 Eliminar pista seleccionada quita la pista seleccionada desde el menú.
 
@@ -726,6 +731,28 @@ SFZ tiene cuatro constantes de CC extendidos con nombre; las cuatro superan 127,
   \item CC 140 semitonos (grueso): 1 paso = 1 semitono, leído como \text{raw};
   \item CC 141 semitonos (fino): 1 paso = 0,5 semitonos, leído como $\text{raw}/2$.
 \end{itemize}
+
+\section{Elasticidad, inversión, panorama y envío de los clips de audio}
+
+Un clip de audio lleva sus propios parámetros de transformación además de su posición. Con un clip de audio
+seleccionado, la tarjeta «Elasticidad · estiramiento 5\,\% / tono 10 cents» del inspector ofrece dos filas de
+paso: la superior es la relación de estiramiento \texttt{stretch\_ratio} (solo velocidad de reproducción,
+1,00$\times$ = velocidad original, con dos decimales), la inferior la transposición
+\texttt{pitch\_shift\_cents} (cents, con signo). Ambas son independientes: estirar solo cambia la duración,
+transponer solo cambia el tono. La tarjeta solo aparece en clips de audio y se muestra como no disponible en
+clips MIDI o cuando los valores no se pueden proyectar.
+
+El mismo clip lleva tres parámetros propios: la inversión \texttt{reverse} reproduce todo el audio al revés sin
+cambiar su intervalo de tiempo; el panorama del clip \texttt{pan} toma $-1.0$ (todo a la izquierda), $0$
+(centro) y $1.0$ (todo a la derecha); el envío de reverb del clip \texttt{send\_db} cuenta como sin envío en
+$-60.0$\,dB y por debajo. Los tres son del clip y no son el panorama de pista que describe la sección «cabecera
+de pista» de este capítulo. En el lado MCP la inversión, el panorama y el envío pasan por el único literal \texttt{setClipAudioExtras};
+la relación de estiramiento y la transposición hoy solo tienen entrada de interfaz, sin literal MCP (y no se
+finge que exista).
+
+Una frase fácil de malinterpretar se corrige aquí: arrastrar el borde de un clip solo cambia su intervalo de
+tiempo y su tramo de reproducción, nunca la relación de estiramiento ni el tono; para elasticidad y
+transposición, use la tarjeta del inspector.
 
 \section{Cabeza de reproducción y seguimiento de la vista}
 

@@ -44,9 +44,12 @@ In the offline/export path the master fader sits \textbf{before} the insert chai
 An auxiliary return track has kind \texttt{AuxReturn}; it exists for summing and shared processing, not for hosting an instrument. There are two creation entries:
 
 \begin{itemize}
-  \item the track menu item ``+ New Aux Bus Track'';
+  \item the track menu item ``+ New Aux Send Track'' (the same command reads ``+ New Aux Bus Track'' in the top menu; both create an \texttt{AuxReturn} track);
   \item the device rack's ``+ Aux Return'' button in the send area.
 \end{itemize}
+
+The two entries word it differently but mean the same track: the track chapter of the user guide calls it an ``aux return track, as does the title of this chapter, while the menu wording ``send track versus ``bus track only reflects where the entry lives.
+
 
 Once it exists, open a display track's device rack, cycle to the desired auxiliary return with the destination selector, then click ``New send''. A send edge carries one gain field, \texttt{gain\_db}; there is no pre/post switch. The UI has no ``send point before/after fader'' choice, so do not assume another DAW's pre/post convention.
 

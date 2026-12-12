@@ -28,7 +28,12 @@ Das Spurmenü bietet drei Erstellungseinträge:
   \item \textbf{Neue Aux-Bus-Spur}: empfängt Sends\index{Aux-Bus} von anderen Spuren zum Summieren und zur Gruppenbearbeitung.
 \end{itemize}
 
-Das Modell hat außerdem eine eingebaute Master-Bus-Spur (\texttt{TrackKind::Master}); sie wird nicht als Erstellungseintrag angeboten und kann nicht aus dem Menü erstellt werden.
+Die beiden Anlagewege sind unterschiedlich beschriftet: das Spurnmenü sagt „+ Neue Aux-Send-Spur“, das obere Menü „+ Neue Aux-Bus-Spur“, und beide legen dieselbe 	exttt{AuxReturn}-Spur an; der Mixing-Band nennt sie Aux-Bus-Spur, dieses Kapitel Aux-Return-Spur.
+
+Das Modell hat außerdem eine eingebaute Master-Bus-Spur (\texttt{TrackKind::Master}). Es gibt genau einen
+Master-Bus: Er wird nicht als Erstellungseintrag angeboten, das Menü hat keinen Eintrag dafür, und \texttt{addTrack}
+über MCP mit \texttt{Master} wird laut abgelehnt und nennt die vorhandene Master-Bus-Spur, statt still eine zweite
+anzulegen.
 
 Der Eintrag „Ausgewählte Spur löschen" entfernt die ausgewählte Spur.
 
@@ -737,6 +742,26 @@ SFZ kennt vier benannte erweiterte CC-Konstanten; alle liegen über 127, gehöre
   \item CC 140 Halbtöne (grob): 1 Schritt = 1 Halbton, gelesen als \text{raw};
   \item CC 141 Halbtöne (fein): 1 Schritt = 0,5 Halbtöne, gelesen als $\text{raw}/2$.
 \end{itemize}
+
+\section{Elastizität, Umkehr, Panorama und Send von Audio-Clips}
+
+Ein Audio-Clip trägt neben seiner Position eigene Transformationsparameter. Bei ausgewähltem Audio-Clip zeigt
+die Inspektor-Karte „Elastizität · Dehnung 5\,\% / Tonhöhe 10 Cent“ zwei Schrittzeilen: oben das
+Dehnungsverhältnis \texttt{stretch\_ratio} (nur Abspielgeschwindigkeit, 1,00$\times$ = Originaltempo, mit zwei
+Nachkommastellen), unten die Transponierung \texttt{pitch\_shift\_cents} (Cent, vorzeichenbehaftet). Beide sind
+unabhängig: Dehnen ändert nur die Dauer, Transponieren nur die Tonhöhe. Die Karte erscheint nur bei Audio-Clips
+und gilt bei MIDI-Clips oder nicht projizierbaren Werten als nicht verfügbar.
+
+Derselbe Clip trägt drei weitere Clip-Parameter: die Umkehr \texttt{reverse} spielt das ganze Audio rückwärts,
+ohne den Zeitbereich zu ändern; das Clip-Panorama \texttt{pan} ist $-1.0$ (ganz links), $0$ (Mitte) oder $1.0$
+(ganz rechts); der Clip-Hall-Send \texttt{send\_db} gilt ab $-60.0$\,dB und darunter als kein Send. Alle drei
+gehören zum Clip und sind nicht das Spur-Panorama aus dem Abschnitt „Spurkopf“ dieses Kapitels. Auf der MCP-Seite laufen Umkehr, Panorama und Send über das eine Literal \texttt{setClipAudioExtras};
+Dehnungsverhältnis und Transponierung haben derzeit nur einen Oberflächen-Einstieg, kein MCP-Literal (und keines
+wird vorgetäuscht).
+
+Eine missverständliche Formulierung wird hier korrigiert: Das Ziehen an der Clip-Kante ändert nur den
+Zeitbereich und die Abspielspanne, nie Dehnungsverhältnis oder Tonhöhe; für Elastizität und Transponierung
+dient die Karte im Inspektor.
 
 \section{Abspielkopf und Ansichts-Folgen}
 

@@ -27,7 +27,12 @@ O menu Faixa oferece três entradas de criação:
   \item \textbf{Nova faixa de bus auxiliar}: recebe sends de outras faixas para soma e processamento em grupo.
 \end{itemize}
 
-O modelo também tem uma faixa de bus master integrada (\texttt{TrackKind::Master}); ela não é oferecida como entrada de criação e não pode ser criada pelo menu.
+As duas entradas de criação têm redação diferente: o menu de faixa diz ``+ Nova faixa de send auxiliar, o menu superior diz ``+ Nova faixa de bus auxiliar, e ambas criam a mesma faixa 	exttt{AuxReturn}; o volume de mixagem a chama de faixa de bus auxiliar, este capítulo de faixa de retorno auxiliar.
+
+O modelo também tem uma faixa de bus master integrada (\texttt{TrackKind::Master}). Há exatamente uma no sistema:
+ela não é oferecida como entrada de criação, o menu não tem entrada para ela, e \texttt{addTrack} no lado MCP com
+\texttt{Master} é recusado de forma ruidosa, nomeando a faixa de bus master existente, em vez de criar em silêncio
+uma segunda.
 
 A entrada Excluir faixa selecionada remove a faixa selecionada.
 
@@ -700,6 +705,26 @@ O SFZ tem quatro constantes nomeadas de CC estendidos; todas passam de 127, port
   \item CC 140 semitons (grosso): 1 passo = 1 semitom, lido como \text{raw};
   \item CC 141 semitons (fino): 1 passo = 0,5 semitom, lido como $\text{raw}/2$.
 \end{itemize}
+
+\section{Elasticidade, inversão, pan e envio dos clipes de áudio}
+
+Um clipe de áudio carrega seus próprios parâmetros de transformação além da posição na linha do tempo. Com um
+clipe de áudio selecionado, o cartão «Elasticidade · alongamento 5\,\% / altura 10 cents» do inspetor oferece
+duas linhas de passo: a de cima é a razão de alongamento \texttt{stretch\_ratio} (apenas velocidade de
+reprodução, 1,00$\times$ = velocidade original, com duas casas decimais), a de baixo a transposição
+\texttt{pitch\_shift\_cents} (cents, com sinal). As duas são independentes: alongar muda só a duração,
+transpor muda só a altura. O cartão só aparece em clipes de áudio e fica indisponível em clipes MIDI ou quando
+os valores não podem ser projetados.
+
+O mesmo clipe traz três parâmetros próprios: a inversão \texttt{reverse} reproduz todo o áudio ao contrário sem
+mudar o intervalo de tempo; o pan do clipe \texttt{pan} vale $-1.0$ (todo à esquerda), $0$ (centro) e $1.0$
+(todo à direita); o envio de reverb do clipe \texttt{send\_db} conta como sem envio em $-60.0$\,dB e abaixo. Os
+três pertencem ao clipe e não são o pan de faixa descrito na seção «cabeçalho de faixa» deste capítulo. No lado MCP a inversão, o pan e o envio passam pelo único literal \texttt{setClipAudioExtras}; a razão de
+alongamento e a transposição hoje têm só entrada de interface, sem literal MCP (e nenhum é fingido).
+
+Uma frase fácil de ler errado é corrigida aqui: arrastar a borda do clipe muda apenas o intervalo de tempo e o
+trecho de reprodução, nunca a razão de alongamento ou a altura; para elasticidade e transposição use o cartão do
+inspetor.
 
 \section{Cabeça de reprodução e acompanhamento da vista}
 

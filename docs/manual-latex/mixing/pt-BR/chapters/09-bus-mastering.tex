@@ -52,9 +52,12 @@ O master fader fica \textbf{antes} da cadeia de inserts, não depois dela. Suba 
 Uma faixa de retorno auxiliar tem o tipo \texttt{AuxReturn}; ela existe para soma e processamento compartilhado, não para hospedar um instrumento. Há duas entradas de criação:
 
 \begin{itemize}
-  \item o item de menu de faixa ``+ Nova faixa de bus auxiliar'';
+  \item o item de menu de faixa ``+ Nova faixa de send auxiliar'' (o mesmo comando aparece como ``+ Nova faixa de bus auxiliar'' no menu superior; ambos criam uma faixa \texttt{AuxReturn});
   \item o botão ``+ Retorno auxiliar'' do rack de dispositivos na área de sends.
 \end{itemize}
+
+As duas entradas têm redação diferente mas são a mesma faixa: o capítulo de faixas do guia do usuário a chama de «faixa de retorno auxiliar», como o título deste capítulo, enquanto «faixa de send» e «faixa de bus» só indicam onde fica a entrada.
+
 
 Depois que ele existe, abra o rack de dispositivos de uma faixa de exibição, percorra os retornos auxiliares no seletor até o destino desejado e clique em ``Novo send''. Uma aresta de send carrega um só campo de ganho, \texttt{gain\_db}; não há chave pré/pós. A UI não tem a opção ``send point before/after fader'', então não presuma a convenção pré/pós de outra DAW.
 

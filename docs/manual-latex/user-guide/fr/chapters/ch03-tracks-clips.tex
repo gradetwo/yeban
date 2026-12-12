@@ -25,7 +25,12 @@ Le menu Track propose trois entrées de création :
   \item \textbf{Nouvelle piste de bus auxiliaire} : reçoit des envois d'autres pistes pour la sommation et le traitement de groupe.
 \end{itemize}
 
-Le modèle possède aussi une piste de bus master intégrée (\texttt{TrackKind::Master}) ; elle n'est pas proposée comme entrée de création et ne peut pas être créée depuis le menu.
+Les deux entrées de création ne sont pas libellées pareil : le menu de piste dit «+ Nouvelle piste d'envoi auxiliaire», le menu supérieur «+ Nouvelle piste de bus auxiliaire», et les deux créent la même piste 	exttt{AuxReturn} ; le volume de mixage parle de piste de bus auxiliaire, ce chapitre de piste de retour auxiliaire.
+
+Le modèle possède aussi une piste de bus master intégrée (\texttt{TrackKind::Master}). Le système n'en compte
+qu'une : elle n'est pas proposée comme entrée de création, le menu n'a aucune entrée pour elle, et \texttt{addTrack}
+côté MCP avec \texttt{Master} est refusé bruyamment, en nommant la piste de bus master existante, au lieu de créer
+silencieusement une seconde piste.
 
 « Supprimer la piste sélectionnée » retire la piste sélectionnée du menu.
 
@@ -699,6 +704,28 @@ SFZ compte quatre constantes de CC étendus nommées ; toutes dépassent 127, do
   \item CC 140 demi-tons (grossier) : 1 pas = 1 demi-ton, lu comme \text{raw} ;
   \item CC 141 demi-tons (fin) : 1 pas = 0,5 demi-ton, lu comme $\text{raw}/2$.
 \end{itemize}
+
+\section{Élasticité, inversion, panoramique et envoi des clips audio}
+
+Un clip audio porte ses propres paramètres de transformation en plus de sa position. Quand un clip audio est
+sélectionné, la carte « Élasticité · étirement 5\,\% / hauteur 10 cents » de l'inspecteur propose deux lignes à
+pas : la ligne du haut est le taux d'étirement \texttt{stretch\_ratio} (vitesse de lecture seule, 1,00$\times$ =
+vitesse d'origine, affiché avec deux décimales), celle du bas la transposition \texttt{pitch\_shift\_cents}
+(en cents, signés). Les deux sont indépendantes : étirer ne change que la durée, transposer ne change que la
+hauteur. La carte n'apparaît que pour les clips audio et s'affiche comme indisponible pour un clip MIDI ou
+lorsque les valeurs ne peuvent pas être projetées.
+
+Le même clip porte aussi trois paramètres propres au clip : l'inversion \texttt{reverse} lit tout l'audio à
+l'envers sans changer son intervalle de temps ; le panoramique de clip \texttt{pan} vaut $-1.0$ (tout à gauche),
+$0$ (centre) ou $1.0$ (tout à droite) ; l'envoi de reverb de clip \texttt{send\_db} compte comme aucun envoi à
+$-60.0$\,dB et en dessous. Ces trois paramètres appartiennent au clip et ne sont pas le panoramique de piste
+décrit dans la section « tête de piste » de ce chapitre. Côté MCP, l'inversion, le panoramique et l'envoi passent par le littéral unique \texttt{setClipAudioExtras} ;
+le taux d'étirement et la transposition n'ont aujourd'hui qu'une entrée d'interface, sans littéral MCP (et aucun
+n'est feint).
+
+Une formulation mérite d'être corrigée ici : tirer le bord d'un clip ne change que son intervalle de temps et
+sa plage de lecture, jamais le taux d'étirement ni la hauteur ; pour l'élasticité et la transposition, utilisez
+la carte de l'inspecteur.
 
 \section{Tête de lecture et suivi de la vue}
 

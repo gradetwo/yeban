@@ -1,0 +1,7 @@
+thread 'a_second_master_bus_track_is_rejected_and_named' (1981414) panicked at crates/yeban-model/tests/master_bus_uniqueness.rs:34:6:
+第二条主总线必须被拒绝，不得静默落盘: ()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p yeban-model --test master_bus_uniqueness`

@@ -1402,7 +1402,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "addTrack",
-                "新增一条空形状音轨；Midi/Audio/AuxReturn 轨会自动加入 routing_graph.nodes 并连到主总线（不要同批再补 addRoutingNode）；Master 轨或无主总线时不接线。`trackId` 可省略：省略时服务端按 `(name, trackKind, 批内序号)` 确定性派生并在成功回执的 `createdTrackIds[]` 点名；显式给出且已存在 ⇒ `CONFLICT/trackAlreadyExists`（幂等拒绝），请改用省略形态或换一个未被占用的 26 字符 ULID",
+                "新增一条空形状音轨；Midi/Audio/AuxReturn 轨会自动加入 routing_graph.nodes 并连到主总线（不要同批再补 addRoutingNode）；Midi/Audio/AuxReturn 轨接主总线；工程里没有主总线时不接线。`kind: \"Master\"` 不接线，而且全系统只有一条主总线：工程里已有主总线轨时传 `Master` 会被响亮拒绝（错误点名已存在的那条主总线轨），不会静默建出第二条。`trackId` 可省略：省略时服务端按 `(name, trackKind, 批内序号)` 确定性派生并在成功回执的 `createdTrackIds[]` 点名；显式给出且已存在 ⇒ `CONFLICT/trackAlreadyExists`（幂等拒绝），请改用省略形态或换一个未被占用的 26 字符 ULID",
                 &["kind", "name", "trackKind"],
                 json!({
                     "kind": kind("addTrack"),

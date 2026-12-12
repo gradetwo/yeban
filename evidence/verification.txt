@@ -1,0 +1,89 @@
+T-FIX-2016758 判据（手册侧）：九语 ch03 音频片段节与主总线句 + 九语 ch09 菜单名/互指
+==============================================================================
+[zh] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[en] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[fr] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[de] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[es] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[ja] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[ko] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[pt-BR] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+[ru] OK
+   PASS  新节标题恰出现 1 次
+   PASS  主总线唯一性措辞恰 1 次
+   PASS  MCP addTrack 拒绝被登记（addTrack 恰 1 次）
+   PASS  setClipAudioExtras 字面名恰 1 次
+   PASS  弹性/移调两参数字面名都在（\texttt{stretch\_ratio} + \texttt{pitch\_shift\_cents}）
+   PASS  拖边缘澄清句存在（不提改弹性比/音高）
+   PASS  mixing 菜单名逐字等于词表译文（1 次）
+   PASS  mixing 互指句存在（AuxReturn 至少 2 次）
+==============================================================================
+MCP setClipAudioExtras 覆盖 reverse/pan/sendDb： True
+MCP 无 stretchRatio/pitchShift 字面名（手册据此写明“无字面名”）： True
+UI 卡片源文案存在（left_panel.slint）： True
+outline zh/en 各含新节标题： True True
+失败语言数： 0
