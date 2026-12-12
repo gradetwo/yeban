@@ -387,7 +387,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 更早的版本太多、画布放不下，面板会如实报出没有画出的数量，而不是假装都
 画了。多分支视图尚未开放，不要以为能在这里切换分支或提交。提交图谱随工程一起保存；图谱默认最多保留 \textbf{1024 个提交}（\texttt{DEFAULT\_MAX\_COMMITS}），每次写入后按上限裁剪，所以旧版本并非永久保全。裁剪候选只包括只被一个分支头引用的提交（各分支的共同祖先与分支头本身永不裁剪），按深度由浅到深取：派生匿名分支后，旧分支上被撤销的提交正是这类候选，即使比共同历史更新也可能先被裁掉，并非全局最老优先。候选不足时裁得更少——1024 是目标上限，不是硬上界，图谱可以长期高于它。
 
-每 256 个提交还会记一个快照占位引用（\texttt{SNAPSHOT\_INTERVAL}）：它只是 ops 的确定性摘要，不含快照载荷，也没有「从快照恢复」的路径——深撤销仍沿第一父链逐条重放 ops。
+每 256 个提交还会记一个快照占位引用（\texttt{SNAPSHOT\_INTERVAL}）：它只是 ops 的确定性摘要，不含快照载荷，也没有「从快照恢复」的路径——深撤销仍沿第一父链逐条重放 ops。请把它当作确定性核对的检查点标记，不要当作可以回到的备份或恢复点。
 
 撤销之后再继续编辑，会从你回到的那一版派生一条\textbf{匿名分支}（名字形如
 \texttt{anon-<提交 ULID>}）：原来的分支头原地不动，成为只读孤岛，被撤销的那些操作
@@ -412,6 +412,10 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 版本只有提交图谱这一套：没有命名版本、命名检查点或里程碑标记，想留一个有名有姓的里程碑，就「另存为」一份工程文件。要对比两版编曲的差异，MCP 的 \texttt{compare\_song\_snapshots} 把两份 Songmap 快照（\texttt{get\_song\_overview} 的结果原样）做 A/B diff，按小节列出差值与增删；它只读，不改工程。
 
 提交与撤销的上限和拒绝面一并登记如下。一次提交最多携带 250000 条子操作（\texttt{MAX\_COMMIT\_OPS}）；超过上限会被响亮拒绝（\texttt{BatchTooLarge}），不会静默截断，出口是分批提交（每批仍是一步撤销）或缩小选区。经 MCP 的 \texttt{yeban\_undo}/\texttt{yeban\_redo} 一次最多撤销或重做 10000 步（\texttt{MAX\_STEPS}），\texttt{steps} 缺省为 1；\texttt{steps} 必须是至少为 1 的整数，0、负数或非整数按 \texttt{InvalidParameterRange} 拒绝，给出大于 10000 的值则按 10000 步夹取执行。撤销或重做被拒时，原因属于 \texttt{UndoRefusal} 拒绝面：\texttt{NoHistory}（没有可撤销的历史）、\texttt{NoRedo}（没有可重做的步骤，游标已在头上）、\texttt{NoBranch}（活跃分支不在提交图谱里，图谱未初始化或被外部改坏）、\texttt{NotAtCommitBoundary}（撤销位置不落在提交边界上）、\texttt{Model}（模型层拒绝，工程保持原样）、\texttt{StateMismatch}（重做栈与当前工程不一致，典型情形是保存已撤销的工程后重开，此时重做被拒）、\texttt{RolledBack}（多步撤销或重做中途失败，整批回滚，工程与游标回到批前）、\texttt{Serialization}（工程容器写出失败）与 \texttt{BatchTooLarge}（一次提交的子操作超过上限）。历史面板与顶栏的分支标签 \texttt{main} 与「无分支」是固定标识：主分支恒显示 \texttt{main}，没有活跃分支时恒显示「无分支」，两处都保留原文、不做本地化，九种界面语言下看到的都是这两个字面量。
+
+走提案路径的 AI/MCP 编辑，在合并之前不会落到主线上。审查这一步的 MCP 表面是三个工具：\texttt{yeban\_list\_proposals}（只读，列出尚未合并的提案，可用 \texttt{kind} 过滤）、\texttt{yeban\_merge\_proposal}（必须给 \texttt{proposalId}，\texttt{commitMessage} 可选；合并只改活跃工程的内存状态，要看回执的 \texttt{persisted}，为 false 时还要保存工程）、\texttt{yeban\_reject\_proposal}（必须给 \texttt{proposalId} 和非空的 \texttt{reason}；提案被拒绝并归档）。接受 \texttt{autoMerge} 的建提案工具默认取 false，即只建提案、工程保持不变、等待合并；\texttt{autoMerge} 取 true 时在同一次调用里直接合并，不再等单独的合并步骤。
+
+协作到此为止：Yeban 没有工程内的评论串，没有钉在时间线或轨道上的批注，也没有多用户同时编辑。不要在提案或版本节点上找回复框——审查提案就是合并或拒绝它，不是在工程里开串讨论。
 
 \screenshot{ch02-undo-tree}{编曲版本时光机图谱，选中某个历史节点并高亮}
 
