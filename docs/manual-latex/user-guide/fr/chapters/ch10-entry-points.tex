@@ -245,6 +245,30 @@ Le tableau ci-dessous est généré par script depuis le registre \texttt{TOOLS}
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
+\subsection{L'entrée MCP de la correction de hauteur (OTCP)}
+
+La correction de hauteur passe par le service externe OpenTune et se répartit sur trois outils :
+\texttt{yeban\_correct\_pitch} soumet (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} interroge par
+\texttt{job\_id}, et \texttt{yeban\_correct\_pitch\_notes} lit la table de notes détectée lors de la dernière
+exécution du clip (lecture seule ; sans tâche il signale \texttt{otcpNotesUnavailable} au lieu d'une table
+vide). La soumission renvoie immédiatement \texttt{running} et ne bloque pas.
+
+Paramètres obligatoires : \texttt{trackId}, \texttt{clipId} (clé du pool de clips), \texttt{keyRoot} (0--11,
+C=0 ; hors plage signale \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{crates/yeban-otcp/src/pipeline.rs:43}) et \texttt{scale}. \texttt{scale}
+n'accepte que les huit noms canoniques, chacun portant un ensemble de classes de hauteur (décalages en
+demi-tons) : major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10] (liste dans \texttt{crates/yeban-otcp/src/pipeline.rs:29}, ensembles dans \texttt{crates/yeban-otcp/src/pipeline.rs:60}). Seul le mono est
+accepté : un clip stéréo signale \texttt{otcpStereoUnsupported} ; un clip déjà lié à un OpenTune externe
+signale \texttt{otcpDoubleCorrection}.
+
+\texttt{mode} a trois valeurs légales, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), mais la v1 n'exécute que \texttt{snapNotes} : les deux autres sont refusées avec
+\texttt{INVALID\_PARAMETER\_RANGE}, sans repli silencieux. Facultatifs : \texttt{tuningHz} (référence A4,
+440 par défaut), \texttt{autoMerge} (false par défaut, simple proposition ; true fusionne sur place),
+\texttt{predictOnly} (exécute le pipeline mais ne renvoie que les notes prédites, sans livraison --- à la
+différence de \texttt{dryRun}, qui ne valide que les paramètres) et \texttt{noteOps} (liste d'opérations de
+notes transmise telle quelle à OpenTune). Un échec signale \texttt{RENDER\_FAILED} et laisse le clip source
+intact.
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

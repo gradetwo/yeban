@@ -217,6 +217,14 @@ $^\dagger$ 표시가 있는 4개 도구에는 \texttt{yeban\_} 접두사가 없�
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
+\subsection{음높이 보정(OTCP)의 MCP 진입점}
+
+음높이 보정은 외부 OpenTune 서비스를 쓰며 세 도구로 나뉩니다. \texttt{yeban\_correct\_pitch}가 제출하고(\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job}이 \texttt{job\_id}로 조회하며, \texttt{yeban\_correct\_pitch\_notes}가 해당 클립의 최근 실행에서 검출된 음표 표를 읽습니다(읽기 전용. 작업이 없으면 빈 표 대신 \texttt{otcpNotesUnavailable}을 냅니다). 제출은 즉시 \texttt{running}을 반환하고 블록하지 않습니다.
+
+필수 매개변수는 \texttt{trackId}, \texttt{clipId}(클립 풀 키), \texttt{keyRoot}(0--11, C=0. 범위를 벗어나면 \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{crates/yeban-otcp/src/pipeline.rs:43}), \texttt{scale}입니다. \texttt{scale}은 여덟 개 정규 이름만 받고, 각 이름은 음정류 집합(반음 오프셋)을 가집니다: major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10] (이름 목록은 \texttt{crates/yeban-otcp/src/pipeline.rs:29}, 집합은 \texttt{crates/yeban-otcp/src/pipeline.rs:60}). 모노만 허용하며, 스테레오 클립은 \texttt{otcpStereoUnsupported}, 외부 OpenTune에 이미 묶인 클립은 \texttt{otcpDoubleCorrection}을 냅니다.
+
+\texttt{mode}에는 \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly} 세 정규값이 있지만(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), v1이 실행하는 것은 \texttt{snapNotes}뿐입니다. 나머지 둘은 조용히 낮춰 실행되지 않고 \texttt{INVALID\_PARAMETER\_RANGE}로 거부됩니다. 선택 매개변수는 \texttt{tuningHz}(A4 기준, 기본 440), \texttt{autoMerge}(기본 false로 제안만, true면 즉시 병합), \texttt{predictOnly}(과정은 돌리되 예측 음표만 반환하고 납품하지 않음. 매개변수만 검증하는 \texttt{dryRun}과 다름), \texttt{noteOps}(OpenTune에 그대로 넘기는 음표 연산 목록)입니다. 실패는 \texttt{RENDER\_FAILED}를 내고 원본 클립은 그대로 둡니다.
+
 \section{도움말 토픽 매핑}
 
 \begin{table}[htbp]

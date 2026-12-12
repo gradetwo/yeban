@@ -245,6 +245,29 @@ Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{cr
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
+\subsection{Der MCP-Einstieg für die Tonhöhenkorrektur (OTCP)}
+
+Die Tonhöhenkorrektur läuft über den externen OpenTune-Dienst und verteilt sich auf drei Werkzeuge:
+\texttt{yeban\_correct\_pitch} reicht ein (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} fragt per
+\texttt{job\_id} ab, und \texttt{yeban\_correct\_pitch\_notes} liest die im letzten Lauf erkannte Notentabelle des
+Clips (nur lesend; ohne Auftrag meldet es \texttt{otcpNotesUnavailable} statt einer leeren Tabelle). Die
+Einreichung liefert sofort \texttt{running} und blockiert nicht.
+
+Pflichtparameter sind \texttt{trackId}, \texttt{clipId} (Schlüssel im Clip-Pool), \texttt{keyRoot} (0--11,
+C=0; außerhalb meldet \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{crates/yeban-otcp/src/pipeline.rs:43}) und \texttt{scale}. \texttt{scale}
+akzeptiert nur die acht kanonischen Namen, jeder mit einer Tonklassenmenge (Halbton-Offsets): major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10]
+(Liste in \texttt{crates/yeban-otcp/src/pipeline.rs:29}, Mengen in \texttt{crates/yeban-otcp/src/pipeline.rs:60}). Nur Mono wird angenommen: ein Stereo-Clip meldet
+\texttt{otcpStereoUnsupported}, ein bereits an ein externes OpenTune gebundener Clip
+\texttt{otcpDoubleCorrection}.
+
+\texttt{mode} hat drei gültige Werte, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), aber v1 führt nur \texttt{snapNotes} aus: die beiden anderen werden mit
+\texttt{INVALID\_PARAMETER\_RANGE} abgelehnt statt still herabgestuft. Optional: \texttt{tuningHz} (A4-Referenz,
+Standard 440), \texttt{autoMerge} (Standard false, nur Vorschlag; true führt sofort zusammen),
+\texttt{predictOnly} (führt die Verarbeitung aus, liefert aber nur die vorhergesagten Noten --- anders als
+\texttt{dryRun}, das lediglich Parameter prüft) und \texttt{noteOps} (Notenoperationsliste, unverändert an
+OpenTune durchgereicht). Ein Fehler meldet \texttt{RENDER\_FAILED} und lässt den Quell-Clip unverändert.
+
 \section{Zuordnung zu Hilfethemen}
 
 \begin{table}[htbp]

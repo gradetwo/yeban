@@ -246,6 +246,29 @@ A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \pat
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
+\subsection{A entrada MCP da correção de altura (OTCP)}
+
+A correção de altura usa o serviço externo OpenTune e se divide em três ferramentas:
+\texttt{yeban\_correct\_pitch} envia (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} consulta por
+\texttt{job\_id} e \texttt{yeban\_correct\_pitch\_notes} lê a tabela de notas detectada na última execução do
+clipe (somente leitura; sem tarefa informa \texttt{otcpNotesUnavailable} em vez de uma tabela vazia). O envio
+retorna \texttt{running} na hora e não bloqueia.
+
+Parâmetros obrigatórios: \texttt{trackId}, \texttt{clipId} (chave do pool de clipes), \texttt{keyRoot}
+(0--11, C=0; fora da faixa informa \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{crates/yeban-otcp/src/pipeline.rs:43}) e \texttt{scale}.
+\texttt{scale} aceita apenas os oito nomes canônicos, cada um com seu conjunto de classes de altura
+(deslocamentos em semitons): major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10] (lista em \texttt{crates/yeban-otcp/src/pipeline.rs:29}, conjuntos em \texttt{crates/yeban-otcp/src/pipeline.rs:60}). Só
+mono é aceito: um clipe estéreo informa \texttt{otcpStereoUnsupported}; um clipe já vinculado a um OpenTune
+externo informa \texttt{otcpDoubleCorrection}.
+
+\texttt{mode} tem três valores válidos, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), mas a v1 executa apenas \texttt{snapNotes}: os outros dois são recusados com
+\texttt{INVALID\_PARAMETER\_RANGE}, sem rebaixamento silencioso. Opcionais: \texttt{tuningHz} (referência A4,
+440 por padrão), \texttt{autoMerge} (false por padrão, só proposta; true mescla na hora),
+\texttt{predictOnly} (roda o processo mas devolve apenas as notas previstas, sem entregar --- diferente de
+\texttt{dryRun}, que só valida parâmetros) e \texttt{noteOps} (lista de operações de notas repassada ao
+OpenTune como está). Uma falha informa \texttt{RENDER\_FAILED} e deixa o clipe de origem intacto.
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]

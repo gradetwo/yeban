@@ -246,6 +246,29 @@ MCP имеет две формы, разделяющие один реестр \
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
+\subsection{MCP-вход коррекции высоты тона (OTCP)}
+
+Коррекция высоты тона идёт через внешний сервис OpenTune и разделена на три инструмента:
+\texttt{yeban\_correct\_pitch} отправляет задачу (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} опрашивает
+по \texttt{job\_id}, а \texttt{yeban\_correct\_pitch\_notes} читает таблицу нот, найденных в последнем прогоне
+клипа (только чтение; без задачи возвращается \texttt{otcpNotesUnavailable}, а не пустая таблица).
+Отправка сразу возвращает \texttt{running} и не блокирует.
+
+Обязательные параметры: \texttt{trackId}, \texttt{clipId} (ключ пула клипов), \texttt{keyRoot} (0--11,
+C=0; вне диапазона --- \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{crates/yeban-otcp/src/pipeline.rs:43}) и \texttt{scale}. \texttt{scale}
+принимает только восемь канонических имён, каждое со своим набором звуковысотных классов (смещения в
+полутонах): major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10] (список в \texttt{crates/yeban-otcp/src/pipeline.rs:29}, наборы в \texttt{crates/yeban-otcp/src/pipeline.rs:60}). Принимается только моно:
+стереоклип возвращает \texttt{otcpStereoUnsupported}, а клип, уже привязанный к внешнему OpenTune, ---
+\texttt{otcpDoubleCorrection}.
+
+У \texttt{mode} три допустимых значения, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), но v1 исполняет только \texttt{snapNotes}: два других отклоняются с
+\texttt{INVALID\_PARAMETER\_RANGE}, без тихого понижения. Необязательные: \texttt{tuningHz} (опора A4,
+по умолчанию 440), \texttt{autoMerge} (по умолчанию false --- только предложение; true сливает сразу),
+\texttt{predictOnly} (прогон идёт, но возвращаются только предсказанные ноты без выдачи результата ---
+в отличие от \texttt{dryRun}, который лишь проверяет параметры) и \texttt{noteOps} (список операций с нотами,
+передаваемый в OpenTune как есть). Ошибка даёт \texttt{RENDER\_FAILED} и не трогает исходный клип.
+
 \section{Связь с темами справки}
 
 \begin{table}[htbp]

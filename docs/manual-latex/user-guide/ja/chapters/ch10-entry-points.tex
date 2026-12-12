@@ -242,6 +242,14 @@ $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
+\subsection{音高校正（OTCP）の MCP 入口}
+
+音高校正は外部の OpenTune サービスを使い、3 つのツールに分かれます。\texttt{yeban\_correct\_pitch} が送信（\texttt{crates/yeban-mcp/src/tools.rs:2664}）、\texttt{yeban\_correct\_pitch\_job} が \texttt{job\_id} で問い合わせ、\texttt{yeban\_correct\_pitch\_notes} がそのクリップの直近の実行で検出された音符表を読みます（読み取り専用。タスクが無いときは空表ではなく \texttt{otcpNotesUnavailable} を返します）。送信はすぐに \texttt{running} を返し、ブロックしません。
+
+必須パラメータは \texttt{trackId}、\texttt{clipId}（クリッププールのキー）、\texttt{keyRoot}（0--11、C=0。範囲外は \texttt{INVALID\_PARAMETER\_RANGE}、\texttt{crates/yeban-otcp/src/pipeline.rs:43}）、\texttt{scale} です。\texttt{scale} は 8 つの正規名だけを受け付け、各名が音級集合（半音オフセット）を持ちます：major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10]（名前一覧は \texttt{crates/yeban-otcp/src/pipeline.rs:29}、集合は \texttt{crates/yeban-otcp/src/pipeline.rs:60}）。受け付けるのはモノラルのみで、ステレオのクリップは \texttt{otcpStereoUnsupported}、外部 OpenTune に既に結び付いたクリップは \texttt{otcpDoubleCorrection} を返します。
+
+\texttt{mode} には \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly} の 3 つの正規値がありますが（\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}）、v1 が実行するのは \texttt{snapNotes} だけです。後の 2 つは黙って格下げされず、\texttt{INVALID\_PARAMETER\_RANGE} を返します。任意パラメータは \texttt{tuningHz}（A4 基準、既定 440）、\texttt{autoMerge}（既定 false で提案のみ、true ならその場で結合）、\texttt{predictOnly}（処理は回すが予測音符だけを返し納品しない。パラメータ検証だけの \texttt{dryRun} とは別物）、\texttt{noteOps}（OpenTune にそのまま渡す音符操作の一覧）です。失敗は \texttt{RENDER\_FAILED} を返し、元のクリップは変わりません。
+
 \section{ヘルプトピック対応表}
 
 \begin{table}[htbp]
