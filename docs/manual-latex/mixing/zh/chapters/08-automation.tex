@@ -214,6 +214,8 @@ Shift+单击 & 明确新增一个点 & 落在既有点 8 像素容差内也新�
 
 剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开。MCP \texttt{yeban\_edit\_automation} 一次写一个点 \{tick,value,curve?\}、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省由（目标,tick）确定性派生，同 tick 重写更新同一点；删点走 \texttt{removeAutomationPoint}、改读/写属性走 \texttt{setAutomationLane}（经 \texttt{yeban\_edit\_notes} ops）。跟随不对称：推子改音量时已读启用 \texttt{TrackVolume} 泳道整体平移同 dB、逐点钳 $-60..+12$、同撤销步；声相/发送/设备参数改静态值不平移对应泳道。
 
+快捷键的分流在这里只留一句口径：\texttt{Cmd/Ctrl+C} 的回落顺序是音符选区 $\to$ 片段选区 $\to$ 选中轨自动化点集 $\to$ 响亮失败；\texttt{Cmd/Ctrl+V} 只按剪贴板内容分流，优先级音符 $\to$ 自动化 $\to$ 片段（选区不参与），三槽互斥、复制其一清空另两个。完整规则见第~\ref{ch:automation-modulation}~章与第~\ref{ch:shortcuts}~章。
+
 推子平移与触发面订正：未发生自动录制时移动轨音量推子，整条已读启用音量曲线同 dB 平移（逐点钳 $[-60,+12]$，同一撤销步），不限于关——Touch 未播放、或播放中但未实际录制时同样平移；只有播放中真正录制写点时才不平移。读开关不门控录制，读关照录。MCP 词表：\texttt{setAutomationLane} 的 \texttt{lane.writeMode} 只认规范名 \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch}（大小写敏感、省略保留现值），总览读回小写 \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch} 不能原样写回。「空泳道不能建」过宽：隐式形状（无点、读开、关、无值域覆盖）不持久化，但 MCP 可直建空 Touch 泳道并持久化，空 Touch 切回关成隐式形状则整条移除。「恰三手势只在松手录制」也过窄：三类手势（轨音量/轨声相/EQ 低架增益，主总线不录）之外，文本输入、a11y 步进、set-value 与编排区变更在播放中且模式非关时同样写点；同 tick 覆盖保留原曲线与身份、无松手回补点、tick 取提交时刻。
 
 \section{四类目标怎么写}
@@ -405,6 +407,8 @@ tick & 小节 & 值 & 意图 \\
 数值输入改点值 & 没有；只能拖动或单击改值，没有数值输入框 \\
 键盘 Delete 删点 & 没有；只能 Alt+单击逐个删点（或走 MCP） \\
 点选区 & 没有；空带拖动只框选片段，不选点，也没有点选区批量编辑 \\
+片段淡化的形状选择 & 没有；只有 \texttt{fade\_in\_ticks}/\texttt{fade\_out\_ticks} 两个长度，形状恒为等功率 $\sqrt{t}$，见第~\ref{ch:tracks-clips}~章 \\
+速度/拍号自动化泳道 & 没有；六类目标里没有 Tempo，\texttt{tempo\_map} 阶梯点也没有界面编辑器，见第~\ref{ch:projects}~章 \\
 \hline
 \end{tabular}
 \caption{自动化混音的当前边界}

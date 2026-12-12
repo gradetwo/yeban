@@ -120,6 +120,8 @@ Write 与 Latch 并不是「只在模型里存在」：MCP 的 \texttt{setAutoma
 
 剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。 泳道头的写模式按钮本身是一个带文字的按钮：文案形如「写入模式 {}（点击切换）」，括号里的 {} 是当前模式（Off/Touch/Write/Latch 的界面显示名）；点一下按上面的循环换档，Write/Latch 会被直接推回「关」。切档会写一条回执，形如「自动化写入模式：{} → {}（{} · {}）」——旧模式、新模式、轨名、目标名四段齐全；而删点、切曲线、拖动顶点都不写回执，只有单击改值写改值回执，两者的差别在反馈上看得见。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。 MCP 写点时 \texttt{value} 超出泳道有效值域会被响亮拒绝、不是钳制（与剪贴板粘贴的钳制不同）；\texttt{curve} 省略时缺省 \texttt{Linear}。
 
+快捷键那条路也要说清：时间线与卷帘共用同一个 Cmd/Ctrl+C，复制什么由选区决定、并按固定顺序回落——有音符选区就复制音符，没有就复制片段选区，再没有就复制选中轨的全部自动化点集，三样都没有才响亮提示失败；复制任一类都会清空另外两类（音符/自动化/片段三槽互斥）。Cmd/Ctrl+V 只按剪贴板里有什么分流，优先级固定为音符 $\to$ 自动化 $\to$ 片段：音符槽非空走音符粘贴，为空才看自动化槽，两者都空才贴片段；选区不参与这条判据，所以「有音符选区但音符槽为空」时贴出来的是片段，而不是直接失败。键位与编辑菜单的改写见第~\ref{ch:shortcuts}~章。
+
 自动化目标共六种：\texttt{TrackVolume}（音轨音量）、\texttt{TrackPan}（音轨声相）、\texttt{SendGain}（发送增益，以所属音轨与路由边寻址，值域 $-60$--$+12$\,dB）、\texttt{DeviceParam}（设备参数）、\texttt{Macro}（宏）与 \texttt{MidiCc}（MIDI 控制器）；发送增益与设备参数同属正式目标，不是附带项。触碰写入（Touch）的手势只有三类：混音台音量推子、混音台声相与 EQ 低架增益，松手时在播放头写一个点；声相可以这样触写；发送增益、宏与 MIDI CC 没有自动录制路径。点选容差按当前缩放换算：横向容差为 $8 \times$ 当前 tick/px，默认缩放为 30 tick/px，故默认等 240 tick、即 8 像素；缩放改变时 tick 数随之缩放，像素宽度仍为 8。
 
 写模式在泳道头的写入模式按钮上切换（按钮带当前模式短名：关/触碰/写入/锁存；非关时泳道角标显示「\textbullet{} 触碰」一类标记，读关另有「读关」标记）：点按只在关与触碰之间循环，Write/Latch 点一次直接回关；每次切换弹 toast 回执，写明旧模式、新模式、轨名与目标名。播放中可录制的面恰三类：轨音量、轨声相与 EQ 低架增益，主总线不录，发送增益、宏与 MIDI CC 也没有自动录制路径。MCP 词表要分清：\texttt{setAutomationLane} 的 \texttt{lane.writeMode} 只认规范名 \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch}（大小写敏感），省略该键保留现值；总览读回的是小写 \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}，不能原样写回，写回前须改成规范名。读开关不门控录制：读关照录（只是播放/导出不应用曲线）。同 tick 覆盖时保留原曲线形状与点身份，不补松手回补点，tick 取提交时刻的值；空 Touch 泳道切回关即成隐式形状（无点、读开、关、无值域覆盖），整条移除。
@@ -193,6 +195,8 @@ MPE 每通道三轴：弯音、压力、滑音；滑音轴就是 CC 74。成员�
 
 四个键都按设备参数下标取值：\texttt{lfo\_wave} 的 0、1、2 依次为正弦、三角、方波，其余值为锯齿；\texttt{lfo\_target} 的 0、1 依次为 Pitch、Amplitude，其余值为 Cutoff。速率钳在 0--100\,Hz，非有限或负值回落到 5.0；深度钳在 0--1200，非有限或负值回落到 0.0（即关闭）；钳后深度大于 0 才生效。
 
+相位只有一份：LFO 状态挂在合成器实例上，所有声部共用同一个相位，不是每个音符各一份。它只在「这一帧还有声部在响」时推进——逐帧判断，只要有一个已起振的声部在本帧发声就推进一个采样；全部声部静默时相位冻结、恢复发声时从冻结点继续，不回起点。唯一的复位点是走带定位与重置（\texttt{PolySynth::reset}），所以定位后重新播放时相位从 0 开始。逐音符不重触发：新音符起振只初始化自己的振荡器与包络，不动 LFO 相位。也没有 one-shot（跑完一个周期停住）和速度同步（按拍值设速率）的入口：\texttt{lfo\_rate\_hz} 只按赫兹取值，引擎里的 \texttt{one\_shot} 与 \texttt{retrigger} 当前没有接线，别在界面或工程键里找这两个开关。
+
 合成器的 ADSR 包络由四个乐器键设置：\texttt{attack\_s}、\texttt{decay\_s}、\texttt{sustain} 与 \texttt{release\_s}（时间为秒，sustain 为电平）。其形状固定、不可选：线性 attack 加一极点指数 decay/release，约 6 个时间常数到位（约 99.75\%）；没有可选的包络形状。
 
 \begin{figure}[htbp]
@@ -220,7 +224,8 @@ MPE 每通道三轴：弯音、压力、滑音；滑音轴就是 CC 74。成员�
   \item \textbf{只有四种连续曲线}：线性、指数、对数、S 型，缺省线性；没有阶梯（Hold）或保持曲线。需要近似「保持到下一个点」，就在同一 tick 放两个点，用前一个点的值撑住。
   \item \textbf{单位随目标而定}：音量与发送增益是 dB，声相是双极值，宏是归一化值，设备参数与 MIDI CC 是原生值，不做换算。
   \item \textbf{同一 tick 上有多个点}：求值按 (tick, id) 升序排序后取最前一点，所以首个 tick 之前显示的是该点的值；同 tick 多点时，首点之前与首点处可能不同，会看到一次跳变。同 tick 以 id 最小者为准，不取最大者。
-  \item \textbf{速度不在自动化目标里}：目标枚举中没有 Tempo，变速走速度地图，见工程设置一节。
+  \item \textbf{速度与拍号不是自动化目标}：六类目标里没有 Tempo（也没有拍号），变速走 \texttt{tempo\_map}——tick $\to$ BPM 的阶梯点，速度在两点之间恒定；这份阶梯点没有界面编辑器，MCP 与命令行也没有设点命令，只能由 MIDI 导入写入或手改工程文件，详见第~\ref{ch:projects}~章。
+  \item \textbf{片段淡化只有长度，没有形状可选}：音频摆放只存 \texttt{fade\_in\_ticks} 与 \texttt{fade\_out\_ticks} 两个长度（单位 tick），增益曲线恒为等功率 $\sqrt{t}$（淡出用剩余比例开方），没有线性/对数/指数之选，也没有逐段曲线；长度与拒绝条件见第~\ref{ch:tracks-clips}~章。
 \end{itemize}
 \section{帮助主题映射}
 

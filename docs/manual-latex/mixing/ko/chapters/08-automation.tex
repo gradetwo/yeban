@@ -259,6 +259,8 @@ Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록�
 
 클립보드, 스냅, 접기, MCP 한계: 복사는 선택 트랙에서 포인트가 있는 모든 레인을 가져간다(마스터 버스나 포인트 없는 트랙에서는 비어 있음). 붙여넣기는 첫 포인트를 재생 헤드에 고정하고, 상대 오프셋을 유지하며, 같은 tick에서는 먼저 삭제한 뒤 붙이고, 값을 대상 도메인으로 클램프하며, 실행 취소는 한 단계다. 트랙을 건너면 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc}는 대상을 바꿀 수 있고, \texttt{DeviceParam}/\texttt{SendGain}은 트랙 간 거부된다(automation clipboard). 클릭 추가/편집, Shift+클릭 강제 추가, 드래그 드롭의 tick은 \texttt{snap\_tick}으로 피아노 롤 그리드에 스냅한다(스냅 스위치 포함). 포인트 삭제와 커브 전환은 스냅하지 않고 8 px 이내 가장 가까운 포인트만 잡는다. 레인 머리의 접기/펼치기 버튼은 UI 모델 \texttt{automation-lane-folded}에만 있으며 프로젝트에 저장되지 않고, 다시 열면 모두 펼쳐진다. MCP \texttt{yeban\_edit\_automation}은 한 번에 포인트 하나 \{tick,value,curve?\}를 쓰고, 기본은 읽기 전용이며, ticks 읽기는 최대 256(\texttt{MAX\_READ\_TICKS}), curve는 정규 이름 Linear/Exponential/Logarithmic/SCurve만 받으며, pointId는 기본으로 (대상,tick)에서 결정적으로 파생되어 같은 tick 재작성은 같은 포인트를 갱신한다. 포인트 삭제는 \texttt{removeAutomationPoint}, 읽기/쓰기 속성 변경은 \texttt{setAutomationLane}(\texttt{yeban\_edit\_notes} ops 경유). 추종 비대칭: 볼륨 페이더를 움직이면 읽기 활성화된 \texttt{TrackVolume} 레인 전체가 같은 dB만큼 평행 이동하고 포인트마다 $-60..+12$로 클램프되며 같은 실행 취소 단계에 들어간다. 팬/센드/장치 파라미터의 정적 값을 바꿔도 해당 레인은 이동하지 않는다.
 
+단축키 분기를 한 줄로 정리하면: \texttt{Cmd/Ctrl+C}는 음표 선택 $\to$ 클립 선택 $\to$ 선택 트랙의 오토메이션 점 $\to$ 큰 실패 순으로 내려갑니다. \texttt{Cmd/Ctrl+V}는 클립보드 내용만으로 분기하며 우선순위는 음표 $\to$ 오토메이션 $\to$ 클립(선택은 관여하지 않음)이고, 세 슬롯은 상호 배타라 하나를 복사하면 나머지 둘이 비워집니다. 전체 규칙은 제~\ref{ch:automation-modulation}~장과 제~\ref{ch:shortcuts}~장에 있습니다.
+
 페이더 평행 이동과 트리거 면 정정: 자동 녹음이 일어나지 않을 때 트랙 음량 페이더를 움직이면 읽기 켜진 음량 곡선 전체가 같은 dB만큼 평행 이동합니다(점마다 $[-60,+12]$로 클램프, 같은 실행 취소 단계). 이는 꺼짐에만 한정되지 않아, 터치 정지 상태에서도, 재생 중 실제로 녹음이 일어나지 않을 때도 마찬가지로 이동하며, 재생 중 정말로 점을 녹음할 때만 이동을 건너뜁니다. 읽기 스위치는 녹음을 막지 않아 읽기꺼짐이어도 녹음됩니다. MCP 어휘: \texttt{setAutomationLane}의 \texttt{lane.writeMode}는 정규 이름 \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch}만 받으며(대소문자 구분, 생략하면 현재 값 유지), 개요 읽기는 소문자 \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}로 돌아와 그대로 다시 쓸 수 없습니다. ``빈 레인은 만들 수 없다''는 너무 넓습니다. 암시적 모양(점 없음, 읽기 켜짐, 꺼짐, 도메인 재정의 없음)은 지속되지 않지만, MCP는 빈 터치 레인을 직접 만들어 지속시킬 수 있고, 빈 터치 레인을 꺼짐으로 되돌리면 암시적 모양이 되어 레인 전체가 제거됩니다. ``정확히 세 제스처만 손을 뗄 때 녹음한다''도 너무 좁습니다. 세 제스처(트랙 음량, 트랙 팬, EQ 로우셸프 게인. 마스터 버스는 녹음하지 않음) 외에도 텍스트 입력, a11y 스텝, set-value, 편곡 영역 변경도 재생 중 모드가 꺼짐이 아니면 마찬가지로 점을 씁니다. 같은 tick 덮어쓰기는 원래 곡선과 정체성을 유지하고, 손을 뗄 때 보정 점은 없으며, tick은 확정 시점의 것을 취합니다.
 
 \section{네 가지 주요 대상 쓰기}
@@ -487,6 +489,8 @@ UI에서 레인 생성/삭제 & 포인트를 쓰거나 프로젝트를 편집하
 포인트 값 숫자 입력 & 없음; 드래그나 클릭으로 값을 바꿀 뿐 숫자 입력 칸은 없음 \\
 키보드 Delete로 포인트 삭제 & 없음; Alt+클릭으로 하나씩 삭제(또는 MCP 사용) \\
 포인트 선택 & 없음; 빈 레인 드래그는 클립만 상자로 고르고 포인트를 고르지 않으며, 포인트 선택 일괄 편집도 없음 \\
+클립 페이드 모양 선택 & 없음. 길이 \texttt{fade\_in\_ticks}/\texttt{fade\_out\_ticks}만 있고 모양은 항상 등출력 $\sqrt{t}$. 제~\ref{ch:tracks-clips}~장 참조 \\
+템포/박자 오토메이션 레인 & 없음. 여섯 대상에 Tempo가 없고 \texttt{tempo\_map} 계단에도 화면 편집기가 없습니다. 제~\ref{ch:projects}~장 참조 \\
 \hline
 \end{tabular}
 \caption{자동화 믹싱의 현재 경계}
