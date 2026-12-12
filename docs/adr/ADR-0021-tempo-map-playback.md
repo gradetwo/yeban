@@ -51,7 +51,11 @@ tick → 帧换算**只乘 `project.bpm`** ⇒ 变速工程在母带里**静默�
 空表与既有 `yeban-render::automation::tick_at_frame` 的算式**同一条、同一个顺序**
 （该函数保留为恒定速度的适配器，判据仍钉着它）。
 
-### D4 离线专用入口；实时走带**不改**
+> **2026-12-12 订正**：本决策的「实时走带不改」前提已被推翻——实时走带已于
+> 2026-12-10 提交 `4c40ae45d` 接入速度图（见「诚实的边界」第 1 条）。D4 保留为
+> 当时的决策记录，其“离线专用入口”部分仍成立，其“实时侧保持恒定”的结论不再成立。
+
+### D4 离线专用入口；实时走带**不改**（**已被 2026-12-10 的实时变速推翻，见上方订正**）
 
 - 新增 `EngineSnapshot::from_project_with_tempo(project, revision, &TempoMap)`；
 - `from_project` / `from_project_with_limiter` / `from_project_with_latencies`
@@ -84,10 +88,24 @@ tick → 帧换算**只乘 `project.bpm`** ⇒ 变速工程在母带里**静默�
 
 ## 诚实的边界（不假装做过）
 
-1. **实时走带尚未变速**：`EngineRuntime` 的位置推进、节拍器
-   （`MetronomePlan`）、循环边界、UI 拍格仍按 `project.bpm` 恒定速度。
-   实时槽的 `engine_host` 仍走 `from_project`；**离线侧已经接上**：
-   `yeban-app` 的 `render_core` 调 `EngineSnapshot::from_project_with_tempo`
+> 逐条复核：2026-12-12，活尖端 `37617da2f`。第 1 条已订正（见下）；
+> 第 2、3、4 条与活尖端一致，未过期（复核锚点见各级条目内引用）。
+
+1. **实时走带已接入速度图（2026-12-10 提交 `4c40ae45d`「realtime ir」起）**：
+   实时槽的 `engine_host` 不再走恒定速度的 `from_project`——`EngineSnapshot::from_project`
+   已改为经 `from_project_with_latencies_and_tempo_and_ir(…, &project.tempo(), …)`
+   附上速度图（`crates/yeban-engine/src/snapshot.rs:747`（调用）、`:751`（`&project.tempo()`）、
+   `:762`（第二条入口）、`:771`（定义）），实时循环直接消费快照里的速度点：
+   `Transport::apply_with_tempo`（`crates/yeban-engine/src/rt.rs:6237`，速度点取自
+   `current_snapshot.tempo_points()`，`:6233-6234`）与 `advance_frames_with_tempo`
+   （`:7591`）。因此「实时走带的位置推进仍按 `project.bpm` 恒定」这一口径**已过期**，
+   现行事实是实时走带与离线渲染同源读 `tempo_map`。
+   **仍然恒定的部分**（截至 2026-12-12 活尖端 `37617da2f` 实测）：节拍器计划
+   （`MetronomePlan` 无速度点输入——`crates/yeban-engine/src/metronome.rs` 内无 tempo
+   读取，`crates/yeban-engine/src/snapshot.rs:908` 只按 `BarGrid` 建计划）、以及
+   UI 走带拍格与循环边界的显示/边界口径。它们不是「位置推进」本身，但会与变速推进
+   产生可见偏差，登记为后续项。
+   离线侧同源：`yeban-app` 的 `render_core` 调 `EngineSnapshot::from_project_with_tempo`
    （`render_core.rs:835-840`），`yeban-render::EngineTimbre` 也走同一入口。
    另注意：本条所说的“UI 拍格”指走带拍格，与片段 span 换算不同；应用层
    `crates/yeban-app/src/audio_clip.rs` 的片段 span、显式 fade 帧数与循环展开换算
