@@ -5389,3 +5389,6 @@ msgstr "プリセット「{}」をトラック{}へ適用"
 
 msgid "加载插件：{} → {}"
 msgstr "プラグイン読込：{} → {}"
+
+msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
+msgstr "カウントイン切替 (Cmd/Ctrl+Alt+D)"

@@ -5389,3 +5389,6 @@ msgstr "Preset „{}“ auf Spur {} anwenden"
 
 msgid "加载插件：{} → {}"
 msgstr "Plugin laden: {} → {}"
+
+msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
+msgstr "Vorzähler umschalten (Cmd/Ctrl+Alt+D)"

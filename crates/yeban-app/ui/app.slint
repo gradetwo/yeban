@@ -3376,7 +3376,6 @@ export component MainWindow inherits Window {
                 else if (id == "tab-pianoroll") { root.show-lower-dock = true; root.apply-dock-tab("pianoroll"); }
                 else if (id == "tab-routing") { root.show-lower-dock = true; root.apply-dock-tab("routing"); }
                 else if (id == "toggle-undo-tree") { root.toggle-undo-tree(); }
-                else if (id == "action-add-track") { root.track-add-requested(); }
                 else { root.command-execute(id); }
             }
         }

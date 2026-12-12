@@ -5389,3 +5389,6 @@ msgstr "Aplicar preset «{}» a la pista {}"
 
 msgid "加载插件：{} → {}"
 msgstr "Cargar plugin: {} → {}"
+
+msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
+msgstr "Alternar cuenta de entrada (Cmd/Ctrl+Alt+D)"

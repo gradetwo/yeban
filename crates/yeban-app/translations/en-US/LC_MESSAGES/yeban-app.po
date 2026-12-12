@@ -5389,3 +5389,6 @@ msgstr "Apply preset “{}” to track {}"
 
 msgid "加载插件：{} → {}"
 msgstr "Load plugin: {} → {}"
+
+msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
+msgstr "Count-in toggle (Cmd/Ctrl+Alt+D)"

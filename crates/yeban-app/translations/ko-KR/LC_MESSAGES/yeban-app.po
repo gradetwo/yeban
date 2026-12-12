@@ -5389,3 +5389,6 @@ msgstr "프리셋 '{}'을(를) 트랙 {}에 적용"
 
 msgid "加载插件：{} → {}"
 msgstr "플러그인 로드: {} → {}"
+
+msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
+msgstr "카운트인 토글 (Cmd/Ctrl+Alt+D)"

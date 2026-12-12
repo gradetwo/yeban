@@ -5389,3 +5389,6 @@ msgstr "Appliquer le preset « {} » à la piste {}"
 
 msgid "加载插件：{} → {}"
 msgstr "Charger le plugin : {} → {}"
+
+msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
+msgstr "Basculer le décompte (Cmd/Ctrl+Alt+D)"
