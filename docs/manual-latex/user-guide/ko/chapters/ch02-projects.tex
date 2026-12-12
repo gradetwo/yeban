@@ -197,7 +197,7 @@ last\_heartbeat, project\_path가 들어갑니다(lock.rs:161-176). 하트비트
 이루어집니다(crates/yeban-mcp/src/domain/mod.rs:79). 제안 서랍과 A/B 시청은
 제~\ref{ch:quickstart}~장과 제~\ref{ch:shortcuts}~장에 있습니다.
 
-세 버전 번호의 출처와 문의 위치는 이렇습니다. \texttt{writer\_version}은 저장할 때마다 이 빌드의 식별자로 찍힙니다. 빌드 시 주입된 \texttt{YEBAN\_BUILD\_VERSION}(패키지 버전 + 빌드 메타데이터)이며, 주입된 값이 없으면 패키지 버전 \texttt{CARGO\_PKG\_VERSION}으로 대체되므로 어떤 빌드가 파일을 썼는지 알 수 있습니다. 읽기 문은 두 상수 \texttt{READER\_SCHEMA\_VERSION}과 \texttt{MIN\_SCHEMA\_VERSION}(현재 둘 다 1)으로 정해집니다. \texttt{schema\_version}이 전자보다 크거나 후자보다 작거나, \texttt{min\_reader\_version}이 전자보다 크면 업그레이드 안내와 함께 거부됩니다.
+세 버전 번호의 출처와 문의 위치는 이렇습니다. \texttt{writer\_version}은 저장할 때마다 이 빌드의 식별자로 찍힙니다. 빌드 시 주입된 \texttt{YEBAN\_BUILD\_VERSION}(패키지 버전 + 빌드 메타데이터)이며, 주입된 값이 없으면 패키지 버전 \texttt{CARGO\_PKG\_VERSION}으로 대체되므로 어떤 빌드가 파일을 썼는지 알 수 있습니다. 읽기 문은 두 상수 \texttt{READER\_SCHEMA\_VERSION}과 \texttt{MIN\_SCHEMA\_VERSION}(현재 둘 다 1)으로 정해집니다. \texttt{schema\_version}이 전자보다 크거나 후자보다 작거나, \texttt{min\_reader\_version}이 전자보다 크면 업그레이드 안내와 함께 거부됩니다. 세 가지 거부는 각각 명시적인 오류 이름을 가집니다. \texttt{schema\_version}이 하한보다 낮으면 \texttt{SchemaVersionTooOld}, 상한보다 높으면 \texttt{SchemaVersionTooNew}, \texttt{min\_reader\_version}이 이 리더보다 높으면 \texttt{ReaderTooOld}입니다. 셋 모두 추측하거나 저하된 읽기로 폴백하지 않습니다.
 
 \section{프로젝트 파일과 자산 풀}
 
@@ -482,7 +482,7 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 \end{itemize}
 
 
-256개 커밋마다 스냅샷 자리표시자 참조도 기록합니다(\texttt{SNAPSHOT\_INTERVAL}). 이는 ops의 결정적 요약일 뿐이며 스냅샷 페이로드도, 스냅샷에서 복원하는 경로도 없습니다. 깊은 실행 취소는 여전히 첫 번째 부모를 따라 ops를 하나씩 재생합니다. 결정성 검사를 위한 표시로 취급하고, 돌아갈 수 있는 백업이나 복원 지점으로 여기지 마세요.
+256개 커밋마다 스냅샷 자리표시자 참조도 기록합니다(\texttt{SNAPSHOT\_INTERVAL}). 이는 ops의 결정적 요약일 뿐이며 스냅샷 페이로드도, 스냅샷에서 복원하는 경로도 없습니다. 깊은 실행 취소는 여전히 첫 번째 부모를 따라 ops를 하나씩 재생합니다. 결정성 검사를 위한 표시로 취급하고, 돌아갈 수 있는 백업이나 복원 지점으로 여기지 마세요. 가지치기 후에는 각 커밋의 \texttt{snapshot\_ref}가 새 깊이에서 다시 계산됩니다. 스냅샷 깊이에서 참조가 없으면 다이제스트로 채워지고, 깊이에 이르기 전에 가진 참조는 지워집니다.
 
 실행 취소 뒤에 계속 편집하면 돌아간 버전에서 \textbf{익명 브랜치}(이름은
 \texttt{anon-<커밋 ULID>})가 파생됩니다. 원래 브랜치 머리는 그 자리에 읽기 전용 섬으로

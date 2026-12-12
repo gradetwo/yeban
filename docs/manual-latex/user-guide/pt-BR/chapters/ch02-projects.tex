@@ -220,7 +220,7 @@ entre várias pessoas nem fusão de conflitos: a colaboração vai por ramos de 
 (crates/yeban-mcp/src/domain/mod.rs:79); a gaveta e a audição A/B estão no
 Capítulo~\ref{ch:quickstart} e no Capítulo~\ref{ch:shortcuts}.
 
-De onde vêm os três números de versão e onde fica o limiar: \texttt{writer\_version} é carimbado a cada salvamento com a identidade desta compilação — o \texttt{YEBAN\_BUILD\_VERSION} injetado na compilação (versão do pacote mais metadados de compilação), ou, na falta dele, a versão do pacote \texttt{CARGO\_PKG\_VERSION} —, de modo que dá para saber qual compilação escreveu um arquivo. A porta de leitura é definida por duas constantes, \texttt{READER\_SCHEMA\_VERSION} e \texttt{MIN\_SCHEMA\_VERSION}, ambas atualmente 1: um \texttt{schema\_version} acima da primeira ou abaixo da segunda, ou um \texttt{min\_reader\_version} acima da primeira, é recusado com um aviso de atualização.
+De onde vêm os três números de versão e onde fica o limiar: \texttt{writer\_version} é carimbado a cada salvamento com a identidade desta compilação — o \texttt{YEBAN\_BUILD\_VERSION} injetado na compilação (versão do pacote mais metadados de compilação), ou, na falta dele, a versão do pacote \texttt{CARGO\_PKG\_VERSION} —, de modo que dá para saber qual compilação escreveu um arquivo. A porta de leitura é definida por duas constantes, \texttt{READER\_SCHEMA\_VERSION} e \texttt{MIN\_SCHEMA\_VERSION}, ambas atualmente 1: um \texttt{schema\_version} acima da primeira ou abaixo da segunda, ou um \texttt{min\_reader\_version} acima da primeira, é recusado com um aviso de atualização. As três recusas têm cada uma um nome de erro explícito: um \texttt{schema\_version} abaixo do mínimo é \texttt{SchemaVersionTooOld}, acima do máximo \texttt{SchemaVersionTooNew}, e um \texttt{min\_reader\_version} acima deste leitor \texttt{ReaderTooOld}; nenhuma das três adivinha nem recorre a uma leitura degradada.
 
 \section{Arquivos de projeto e o pool de assets}
 
@@ -514,7 +514,7 @@ caber, o painel informa quantas não foram desenhadas em vez de fingir que todas
 \end{itemize}
 
 
-A cada 256 commits também se registra uma referência de instantâneo de marcador (\texttt{SNAPSHOT\_INTERVAL}): é apenas um resumo determinístico das ops, não carrega payload de instantâneo e não existe caminho de restauração a partir de instantâneo — o desfazer profundo continua reproduzindo as ops uma a uma pelo primeiro pai. Trate-a como um marcador de verificação de determinismo, não como um backup nem um ponto de restauração ao qual se possa voltar.
+A cada 256 commits também se registra uma referência de instantâneo de marcador (\texttt{SNAPSHOT\_INTERVAL}): é apenas um resumo determinístico das ops, não carrega payload de instantâneo e não existe caminho de restauração a partir de instantâneo — o desfazer profundo continua reproduzindo as ops uma a uma pelo primeiro pai. Trate-a como um marcador de verificação de determinismo, não como um backup nem um ponto de restauração ao qual se possa voltar. Após a poda, o \texttt{snapshot\_ref} de cada commit é recalculado a partir de sua nova profundidade: uma referência ausente em profundidade de instantâneo é preenchida com o resumo, e uma referência carregada antes de sua profundidade é apagada.
 
 Continuar editando depois de desfazer deriva um \textbf{ramo anônimo} da versão para a qual você
 voltou (nomeada \texttt{anon-<ULID do commit>}): a cabeça antiga do ramo fica onde está como

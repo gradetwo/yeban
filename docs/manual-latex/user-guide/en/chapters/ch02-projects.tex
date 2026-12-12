@@ -207,7 +207,7 @@ collaboration goes through MCP proposal branches \texttt{ai/proposal-\{ulid\}} m
 drawer (crates/yeban-mcp/src/domain/mod.rs:79); the drawer and A/B audition are covered in
 Chapter~\ref{ch:quickstart} and Chapter~\ref{ch:shortcuts}.
 
-Where the three version numbers come from, and where the gate sits: \texttt{writer\_version} is stamped on every save with this build's identity — the build-injected \texttt{YEBAN\_BUILD\_VERSION} (package version plus build metadata), falling back to the package version \texttt{CARGO\_PKG\_VERSION} when nothing was injected — so you can tell which build wrote a file. The reader gate is set by two constants, \texttt{READER\_SCHEMA\_VERSION} and \texttt{MIN\_SCHEMA\_VERSION}, both currently 1: a \texttt{schema\_version} above the former or below the latter, or a \texttt{min\_reader\_version} above the former, is refused with an upgrade prompt.
+Where the three version numbers come from, and where the gate sits: \texttt{writer\_version} is stamped on every save with this build's identity — the build-injected \texttt{YEBAN\_BUILD\_VERSION} (package version plus build metadata), falling back to the package version \texttt{CARGO\_PKG\_VERSION} when nothing was injected — so you can tell which build wrote a file. The reader gate is set by two constants, \texttt{READER\_SCHEMA\_VERSION} and \texttt{MIN\_SCHEMA\_VERSION}, both currently 1: a \texttt{schema\_version} above the former or below the latter, or a \texttt{min\_reader\_version} above the former, is refused with an upgrade prompt. The three refusals each carry a loud error name: a \texttt{schema\_version} below the floor is \texttt{SchemaVersionTooOld}, above the ceiling \texttt{SchemaVersionTooNew}, and a \texttt{min\_reader\_version} above this reader \texttt{ReaderTooOld}; none of the three guesses or falls back to a degraded read.
 
 \section{Project Files and the Asset Pool}
 
@@ -508,7 +508,7 @@ panel reports how many were not drawn rather than pretending all are shown. The 
 \end{itemize}
 
 
-Every 256 commits also records a snapshot placeholder reference (\texttt{SNAPSHOT\_INTERVAL}): it is only a deterministic digest of the ops, carries no snapshot payload, and there is no restore-from-snapshot path — deep undo still replays ops one by one along the first parent. Treat it as a checkpoint marker for determinism checks, not as a backup or a restore point you can return to.
+Every 256 commits also records a snapshot placeholder reference (\texttt{SNAPSHOT\_INTERVAL}): it is only a deterministic digest of the ops, carries no snapshot payload, and there is no restore-from-snapshot path — deep undo still replays ops one by one along the first parent. Treat it as a checkpoint marker for determinism checks, not as a backup or a restore point you can return to. After pruning, each commit's \texttt{snapshot\_ref} is recomputed from its new depth: a missing reference at a snapshot depth is backfilled with the digest, and a reference carried before its depth is cleared.
 
 Continuing to edit after undoing derives an \textbf{anonymous branch} from the version you
 returned to (named \texttt{anon-<commit ULID>}): the old branch head stays where it is as a

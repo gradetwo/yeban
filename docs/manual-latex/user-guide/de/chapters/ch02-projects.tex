@@ -217,7 +217,7 @@ MCP-Vorschlagszweige \texttt{ai/proposal-\{ulid\}}, die aus der Vorschlagslade z
 (crates/yeban-mcp/src/domain/mod.rs:79); Lade und A/B-Anhören stehen in Kapitel~\ref{ch:quickstart} und
 Kapitel~\ref{ch:shortcuts}.
 
-Woher die drei Versionsnummern kommen und wo die Schwelle liegt: \texttt{writer\_version} wird bei jedem Speichern mit der Kennung dieses Builds gestempelt — dem beim Bau injizierten \texttt{YEBAN\_BUILD\_VERSION} (Paketversion plus Build-Metadaten), ersatzweise der Paketversion \texttt{CARGO\_PKG\_VERSION}, wenn nichts injiziert wurde —, sodass erkennbar ist, welcher Build eine Datei geschrieben hat. Die Leseschwelle bestimmen zwei Konstanten, \texttt{READER\_SCHEMA\_VERSION} und \texttt{MIN\_SCHEMA\_VERSION}, beide derzeit 1: Ein \texttt{schema\_version} über dem ersten oder unter dem zweiten Wert oder ein \texttt{min\_reader\_version} über dem ersten wird mit einem Upgrade-Hinweis abgelehnt.
+Woher die drei Versionsnummern kommen und wo die Schwelle liegt: \texttt{writer\_version} wird bei jedem Speichern mit der Kennung dieses Builds gestempelt — dem beim Bau injizierten \texttt{YEBAN\_BUILD\_VERSION} (Paketversion plus Build-Metadaten), ersatzweise der Paketversion \texttt{CARGO\_PKG\_VERSION}, wenn nichts injiziert wurde —, sodass erkennbar ist, welcher Build eine Datei geschrieben hat. Die Leseschwelle bestimmen zwei Konstanten, \texttt{READER\_SCHEMA\_VERSION} und \texttt{MIN\_SCHEMA\_VERSION}, beide derzeit 1: Ein \texttt{schema\_version} über dem ersten oder unter dem zweiten Wert oder ein \texttt{min\_reader\_version} über dem ersten wird mit einem Upgrade-Hinweis abgelehnt. Die drei Ablehnungen tragen jeweils einen lauten Fehlernamen: ein \texttt{schema\_version} unter der Untergrenze ist \texttt{SchemaVersionTooOld}, über der Obergrenze \texttt{SchemaVersionTooNew}, und ein \texttt{min\_reader\_version} über diesem Leser \texttt{ReaderTooOld}; keine der drei rät oder fällt auf ein eingeschränktes Lesen zurück.
 
 \section{Projektdateien und der Asset-Pool}
 
@@ -516,7 +516,7 @@ meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle 
 \end{itemize}
 
 
-Alle 256 Commits wird zusätzlich eine Snapshot-Platzhalterreferenz geschrieben (\texttt{SNAPSHOT\_INTERVAL}): Sie ist nur eine deterministische Prüfsumme der Ops, enthält keine Snapshot-Nutzlast, und es gibt keinen Pfad zum Wiederherstellen aus einem Snapshot — tiefes Rückgängig spielt die Ops weiterhin einzeln entlang des ersten Parents ab. Betrachten Sie sie als Prüfpunkt-Markierung für Determinismusprüfungen, nicht als Sicherung oder Wiederherstellungspunkt, zu dem Sie zurückkehren können.
+Alle 256 Commits wird zusätzlich eine Snapshot-Platzhalterreferenz geschrieben (\texttt{SNAPSHOT\_INTERVAL}): Sie ist nur eine deterministische Prüfsumme der Ops, enthält keine Snapshot-Nutzlast, und es gibt keinen Pfad zum Wiederherstellen aus einem Snapshot — tiefes Rückgängig spielt die Ops weiterhin einzeln entlang des ersten Parents ab. Betrachten Sie sie als Prüfpunkt-Markierung für Determinismusprüfungen, nicht als Sicherung oder Wiederherstellungspunkt, zu dem Sie zurückkehren können. Nach dem Beschneiden wird das \texttt{snapshot\_ref} jedes Commits aus seiner neuen Tiefe neu berechnet: eine fehlende Referenz auf Snapshot-Tiefe wird mit der Prüfsumme nachgetragen, eine vor ihrer Tiefe getragene Referenz wird gelöscht.
 
 Wer nach einem Rückgängig weiter editiert, leitet von der Version, zu der er zurückgekehrt
 ist, einen \textbf{anonymen Zweig} ab (Name \texttt{anon-<Commit-ULID>}): der alte Zweigkopf

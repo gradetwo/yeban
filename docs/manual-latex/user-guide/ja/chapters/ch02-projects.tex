@@ -197,7 +197,7 @@ mtime は下書きの陳旧判定（autosave.rs:320）とカバー画像のキ�
 （crates/yeban-mcp/src/domain/mod.rs:79）。提案ドロワーと A/B 試聴は
 第~\ref{ch:quickstart}~章と第~\ref{ch:shortcuts}~章にあります。
 
-3つのバージョン番号の由来と門の位置は次のとおりです。\texttt{writer\_version} は保存のたびにこのビルドの識別子で刻印されます。ビルド時に注入された \texttt{YEBAN\_BUILD\_VERSION}（パッケージバージョン＋ビルドメタデータ）で、注入がなければパッケージバージョン \texttt{CARGO\_PKG\_VERSION} にフォールバックします。これにより、どのビルドがファイルを書いたか判別できます。読み取りの門は2つの定数 \texttt{READER\_SCHEMA\_VERSION} と \texttt{MIN\_SCHEMA\_VERSION}（いずれも現在1）で決まります。\texttt{schema\_version} が前者より大きい、または後者より小さい場合、あるいは \texttt{min\_reader\_version} が前者より大きい場合は、アップグレードの案内とともに拒否されます。
+3つのバージョン番号の由来と門の位置は次のとおりです。\texttt{writer\_version} は保存のたびにこのビルドの識別子で刻印されます。ビルド時に注入された \texttt{YEBAN\_BUILD\_VERSION}（パッケージバージョン＋ビルドメタデータ）で、注入がなければパッケージバージョン \texttt{CARGO\_PKG\_VERSION} にフォールバックします。これにより、どのビルドがファイルを書いたか判別できます。読み取りの門は2つの定数 \texttt{READER\_SCHEMA\_VERSION} と \texttt{MIN\_SCHEMA\_VERSION}（いずれも現在1）で決まります。\texttt{schema\_version} が前者より大きい、または後者より小さい場合、あるいは \texttt{min\_reader\_version} が前者より大きい場合は、アップグレードの案内とともに拒否されます。 3つの拒否にはそれぞれ明示的なエラー名があります。\texttt{schema\_version} が下限未満なら \texttt{SchemaVersionTooOld}、上限超えなら \texttt{SchemaVersionTooNew}、\texttt{min\_reader\_version} がこのリーダーより高ければ \texttt{ReaderTooOld} です。いずれも推測したり、劣化した読み取りにフォールバックしたりしません。
 
 \section{プロジェクトファイルとアセットプール}
 
@@ -451,7 +451,7 @@ Yeban には独立した「履歴バージョン」機能はありません。�
 \end{itemize}
 
 
-256 コミットごとにスナップショットのプレースホルダ参照も記録します（\texttt{SNAPSHOT\_INTERVAL}）。これは ops の決定論的な要約にすぎず、スナップショットのペイロードも、スナップショットからの復元経路もありません。深い取り消しは今も最初の親に沿って ops を 1 つずつ再生します。決定論チェックのための目印として扱い、戻れるバックアップや復元ポイントとは考えないでください。
+256 コミットごとにスナップショットのプレースホルダ参照も記録します（\texttt{SNAPSHOT\_INTERVAL}）。これは ops の決定論的な要約にすぎず、スナップショットのペイロードも、スナップショットからの復元経路もありません。深い取り消しは今も最初の親に沿って ops を 1 つずつ再生します。決定論チェックのための目印として扱い、戻れるバックアップや復元ポイントとは考えないでください。 剪定の後は、各コミットの \texttt{snapshot\_ref} が新しい深さから再計算されます。スナップショット深さで参照が欠けていればダイジェストで補われ、深さに達する前に持っていた参照は消去されます。
 
 取り消したあとに編集を続けると、戻した版から\textbf{匿名ブランチ}（名前は
 \texttt{anon-<コミット ULID>}）が派生します。元のブランチの先頭はその場に読み取り専用の

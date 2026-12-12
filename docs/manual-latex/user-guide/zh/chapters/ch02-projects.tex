@@ -175,7 +175,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 （crates/yeban-mcp/src/domain/mod.rs:79），提案抽屉与 A/B 试听见第~\ref{ch:quickstart}~章与
 第~\ref{ch:shortcuts}~章。
 
-三个版本号的来源与门槛是：\texttt{writer\_version} 在每次保存时盖上本次构建的标识——构建注入的 \texttt{YEBAN\_BUILD\_VERSION}（包版本加构建元数据），未注入时回落包版本 \texttt{CARGO\_PKG\_VERSION}——可用来比对文件由哪一构建写出。读取门由两个常量决定，\texttt{READER\_SCHEMA\_VERSION} 与 \texttt{MIN\_SCHEMA\_VERSION} 当前都为 1：\texttt{schema\_version} 高于前者或低于后者、或 \texttt{min\_reader\_version} 高于前者，都会被拒绝并提示升级。
+三个版本号的来源与门槛是：\texttt{writer\_version} 在每次保存时盖上本次构建的标识——构建注入的 \texttt{YEBAN\_BUILD\_VERSION}（包版本加构建元数据），未注入时回落包版本 \texttt{CARGO\_PKG\_VERSION}——可用来比对文件由哪一构建写出。读取门由两个常量决定，\texttt{READER\_SCHEMA\_VERSION} 与 \texttt{MIN\_SCHEMA\_VERSION} 当前都为 1：\texttt{schema\_version} 高于前者或低于后者、或 \texttt{min\_reader\_version} 高于前者，都会被拒绝并提示升级。 三支拒绝各有响亮的错误名：\texttt{schema\_version} 低于下界为 \texttt{SchemaVersionTooOld}，高于上限为 \texttt{SchemaVersionTooNew}，\texttt{min\_reader\_version} 高于本读取器为 \texttt{ReaderTooOld}；三者都不猜测、不降级读取。
 
 \section{工程文件与资产池}
 
@@ -449,7 +449,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 \end{itemize}
 
 
-每 256 个提交还会记一个快照占位引用（\texttt{SNAPSHOT\_INTERVAL}）：它只是 ops 的确定性摘要，不含快照载荷，也没有「从快照恢复」的路径——深撤销仍沿第一父链逐条重放 ops。请把它当作确定性核对的检查点标记，不要当作可以回到的备份或恢复点。
+每 256 个提交还会记一个快照占位引用（\texttt{SNAPSHOT\_INTERVAL}）：它只是 ops 的确定性摘要，不含快照载荷，也没有「从快照恢复」的路径——深撤销仍沿第一父链逐条重放 ops。请把它当作确定性核对的检查点标记，不要当作可以回到的备份或恢复点。 裁剪之后还会按新深度重算每个提交的 \texttt{snapshot\_ref}：到了快照深度却缺引用时补写摘要，未到深度却带着引用时清掉。
 
 撤销之后再继续编辑，会从你回到的那一版派生一条\textbf{匿名分支}（名字形如
 \texttt{anon-<提交 ULID>}）：原来的分支头原地不动，成为只读孤岛，被撤销的那些操作

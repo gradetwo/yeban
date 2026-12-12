@@ -224,7 +224,7 @@ MCP \texttt{ai/proposal-\{ulid\}} fusionadas desde el cajón de propuestas
 (crates/yeban-mcp/src/domain/mod.rs:79); el cajón y la audición A/B están en el
 capítulo~\ref{ch:quickstart} y el capítulo~\ref{ch:shortcuts}.
 
-De dónde salen los tres números de versión y dónde está el umbral: \texttt{writer\_version} se estampa en cada guardado con la identidad de esta compilación —el \texttt{YEBAN\_BUILD\_VERSION} inyectado al compilar (versión del paquete más metadatos de compilación), o en su defecto la versión del paquete \texttt{CARGO\_PKG\_VERSION} si no se inyectó nada—, de modo que puede saberse qué compilación escribió un archivo. La puerta de lectura la fijan dos constantes, \texttt{READER\_SCHEMA\_VERSION} y \texttt{MIN\_SCHEMA\_VERSION}, ambas actualmente 1: un \texttt{schema\_version} por encima de la primera o por debajo de la segunda, o un \texttt{min\_reader\_version} por encima de la primera, se rechaza con un aviso de actualización.
+De dónde salen los tres números de versión y dónde está el umbral: \texttt{writer\_version} se estampa en cada guardado con la identidad de esta compilación —el \texttt{YEBAN\_BUILD\_VERSION} inyectado al compilar (versión del paquete más metadatos de compilación), o en su defecto la versión del paquete \texttt{CARGO\_PKG\_VERSION} si no se inyectó nada—, de modo que puede saberse qué compilación escribió un archivo. La puerta de lectura la fijan dos constantes, \texttt{READER\_SCHEMA\_VERSION} y \texttt{MIN\_SCHEMA\_VERSION}, ambas actualmente 1: un \texttt{schema\_version} por encima de la primera o por debajo de la segunda, o un \texttt{min\_reader\_version} por encima de la primera, se rechaza con un aviso de actualización. Los tres rechazos llevan cada uno un nombre de error explícito: un \texttt{schema\_version} por debajo del mínimo es \texttt{SchemaVersionTooOld}, por encima del máximo \texttt{SchemaVersionTooNew}, y un \texttt{min\_reader\_version} por encima de este lector \texttt{ReaderTooOld}; ninguno de los tres adivina ni recurre a una lectura degradada.
 
 \section{Archivos de proyecto y el banco de recursos}
 
@@ -530,7 +530,7 @@ de fingir que se muestran todas. La vista multirrama todavía no está expuesta:
 \end{itemize}
 
 
-Cada 256 commits se registra además una referencia de instantánea de marcador (\texttt{SNAPSHOT\_INTERVAL}): es solo un resumen determinista de las ops, no lleva carga de instantánea y no existe una ruta de restauración desde instantánea — el deshacer profundo sigue reproduciendo las ops una a una por el primer padre. Trátala como un marcador de control de determinismo, no como una copia de seguridad ni un punto de restauración al que puedas volver.
+Cada 256 commits se registra además una referencia de instantánea de marcador (\texttt{SNAPSHOT\_INTERVAL}): es solo un resumen determinista de las ops, no lleva carga de instantánea y no existe una ruta de restauración desde instantánea — el deshacer profundo sigue reproduciendo las ops una a una por el primer padre. Trátala como un marcador de control de determinismo, no como una copia de seguridad ni un punto de restauración al que puedas volver. Tras la poda, el \texttt{snapshot\_ref} de cada commit se recalcula desde su nueva profundidad: una referencia ausente en profundidad de instantánea se rellena con el resumen, y una referencia llevada antes de su profundidad se borra.
 
 Seguir editando después de deshacer deriva una \textbf{rama anónima} desde la versión a la que
 volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se queda donde
