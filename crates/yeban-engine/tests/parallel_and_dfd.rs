@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Write;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use yeban_engine::{
     block::DEFAULT_BLOCK_FRAMES,
@@ -222,6 +222,27 @@ fn write_stereo_pcm16_wav(path: &std::path::Path, frames: usize) -> (Vec<f32>, V
     (expected_l, expected_r)
 }
 
+/// 条件等待后台 I/O 线程把 DFD 续读流到 `target_frames` 帧（带超时），替代固定 sleep：
+/// 全量并行负载下 I/O 线程可能被饿死任意时长，固定睡眠无法保证渲染开始时磁盘区已缓冲，
+/// 曾致欠载计数 flaky 红（ISS-MXI763SQ-BBDCA6）。两例样本剩余帧数均小于初始预取量
+/// （2 块续读），等到流完后渲染全程不再依赖 I/O 线程调度，欠载断言保持不变。
+fn wait_for_dfd_streamed(streamer: &DfdStreamer, target_frames: u64) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let stats = streamer.stats();
+        if stats.frames_streamed >= target_frames {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "等待 DFD 后台流式读取超时: frames_streamed={} target={target_frames} chunks_read={}",
+            stats.frames_streamed,
+            stats.chunks_read
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn sfz_dfd_voice_streams_past_preload_head_bit_accurately() {
     let total_frames = 20_000usize;
@@ -270,8 +291,8 @@ fn sfz_dfd_voice_streams_past_preload_head_bit_accurately() {
         "触发 DFD 声部后应占用 1 个流槽"
     );
 
-    // 稍作等待让后台 I/O 线程预填第一段磁盘流，随后逐块渲染跨越 4,096 帧预加载边界。
-    std::thread::sleep(Duration::from_millis(30));
+    // 条件等待后台 I/O 线程流完预加载头之后的全部帧，随后逐块渲染跨越 4,096 帧预加载边界。
+    wait_for_dfd_streamed(&streamer, (total_frames - preload_frames) as u64);
 
     let render_blocks = 100usize; // 12,800 帧 > 4,096 帧预加载头
     let mut rendered_l = Vec::with_capacity(render_blocks * DEFAULT_BLOCK_FRAMES);
@@ -286,9 +307,6 @@ fn sfz_dfd_voice_streams_past_preload_head_bit_accurately() {
         pool.render_into_stereo_with_probes(&prepared, pos, &mut block_l, &mut block_r, None, None);
         rendered_l.extend_from_slice(&block_l);
         rendered_r.extend_from_slice(&block_r);
-        if blk % 16 == 0 {
-            std::thread::sleep(Duration::from_millis(2));
-        }
     }
 
     // 验证 RAM 预加载头区（帧 512..1024）与磁盘流区（帧 6000..10000）均精确还原立体声 PCM。
@@ -1205,7 +1223,8 @@ fn sfz_dfd_flac_streaming_reads_preload_and_disk_accurately() {
     let mut pool = SfzVoicePool::new(48_000.0);
     pool.set_dfd_streamer(Arc::clone(&streamer));
     pool.trigger_note(&prepared, 60, 127, u64::MAX, 1.0, None);
-    std::thread::sleep(Duration::from_millis(40));
+    // 与 WAV 用例同型：条件等待后台流完剩余帧，替代固定 sleep（ISS-MXI763SQ-BBDCA6）。
+    wait_for_dfd_streamed(&streamer, (total_frames - preload_frames) as u64);
 
     let render_blocks = 80usize; // 10,240 帧 > 4,096 帧预加载头
     let mut rendered_l = Vec::with_capacity(render_blocks * DEFAULT_BLOCK_FRAMES);
@@ -1220,9 +1239,6 @@ fn sfz_dfd_flac_streaming_reads_preload_and_disk_accurately() {
         pool.render_into_stereo_with_probes(&prepared, pos, &mut block_l, &mut block_r, None, None);
         rendered_l.extend_from_slice(&block_l);
         rendered_r.extend_from_slice(&block_r);
-        if blk % 12 == 0 {
-            std::thread::sleep(Duration::from_millis(3));
-        }
     }
 
     let mut max_err_streamed = 0.0f32;
