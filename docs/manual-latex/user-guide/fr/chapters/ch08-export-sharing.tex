@@ -31,7 +31,7 @@ permet de régler :
   \item \textbf{Limiteur\index{plafond de crête vraie (true peak)} master} : désactivé par défaut ; quand il est activé, le rendu applique une limitation de crête sur le bus pour éviter l'écrêtage. Mais sans désactivation explicite et si la crête vraie du pré-contrôle dépasse $-0{,}1$ dBFS, le limiteur s'active automatiquement et l'export est re-rendu (champ \texttt{auto\_limiter\_on}) ; seul explicit-off le désactive vraiment.
   \item \textbf{Canaux} : \texttt{1} (mono) / \texttt{2} (stéréo), stéréo par défaut.
   \item \textbf{Plage d'exportation} : mixage complet, plage de cycle ou sélection, mixage complet par défaut (le cycle et la sélection ne sont disponibles que s'ils existent).
-  \item \textbf{Répertoire de données ADM} : avec BW64, indiquez un répertoire contenant les quatre fichiers ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (les noms de fichier sont les noms de bloc) ; avec WAV, laissez-le vide. Le format est choisi par le sélecteur explicite WAV / BW64, et non par le fait que ce répertoire soit vide.
+  \item \textbf{Répertoire de données ADM} : avec BW64, indiquez un répertoire contenant les quatre fichiers ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (les noms de fichier sont les noms de bloc) ; avec WAV, laissez-le vide. Les cinq boutons de format explicites sont WAV / BW64 / FLAC / MP3 / OGG ; le format n'est pas choisi selon que ce répertoire soit vide ou non.
 \end{itemize}
 
 L'extension du fichier choisit également la compression sans perte et les codecs avec perte : en plus du WAV, \texttt{.flac} (PCM sans perte 16 et 24 bits), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) et \texttt{.ogg} (Ogg Vorbis, qualité 4.0, prenant en charge l'export mono et stéréo) sont pris en charge. La boîte de dialogue propose aussi un sélecteur explicite de conteneur sans perte (WAV / BW64), et sur les fenêtres étroites, le menu de débordement de la barre de transport propose également les actions d'exportation audio et de stems\index{export de stems}. Le format et le répertoire ADM doivent concorder : WAV exige un répertoire vide, BW64 un répertoire rempli, et tout désaccord est refusé bruyamment avant le moindre octet. Changer le suffixe seul ne choisit pas BW64 ; la navigation ne produit que du \texttt{.wav}, donc saisissez \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manuellement dans le champ du chemin. Le dithering\index{dithering TPDF} TPDF s'applique au PCM entier 16/24 bits (WAV/BW64 uniquement ; FLAC est une quantification 16/24 bits sans dithering) ; les options de fréquence 88.2/96/192 kHz s'appliquent au WAV, au FLAC et à l'OGG, et 44.1/48 kHz fonctionnent pour tous les formats ; MP3 n'accepte que les neuf fréquences MPEG et n'est jamais rééchantillonné. MCP \texttt{yeban\_render\_master} accepte cinq formats : \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
@@ -46,19 +46,21 @@ Les exports ne contiennent pas le clic du métronome : l'export hors ligne ne re
 \subsection{Format, profondeur de bits et dither}
 
 \begin{itemize}
-  \item \textbf{Format/conteneur} : le conteneur sans perte se choisit explicitement
-        avec le sélecteur WAV / BW64. WAV exige un répertoire ADM vide, BW64 un
+  \item \textbf{Format/conteneur} : la boîte de dialogue propose cinq boutons de format
+        explicites (WAV / BW64 / FLAC / MP3 / OGG). WAV exige un répertoire ADM vide, BW64 un
         répertoire rempli. Un répertoire rempli contient les quatre fichiers ADM
         \texttt{axml}, \texttt{bxml}, \texttt{sxml} et \texttt{chna} (chaque nom de
         fichier est son nom de bloc). Tout désaccord est refusé bruyamment avant
-        le moindre octet. Un chemin se terminant par \texttt{.mp3} / \texttt{.ogg}
-        choisit le
-        codec avec perte correspondant ; changer le suffixe seul ne choisit pas BW64.
+        le moindre octet. Un chemin se terminant par \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}
+        choisit le format par suffixe et a priorité sur le bouton de format ;
+        sinon le bouton décide du conteneur, et changer le suffixe seul ne
+        choisit pas BW64.
   \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f},
         par défaut, la profondeur de bits du projet en cours (24 quand aucun projet n'est ouvert). Un \texttt{32} seul est refusé : le 32 bits n'a ici que
-        le conteneur flottant, donc \texttt{32f} est l'écriture non ambiguë.
-  \item \textbf{Dither} : la sortie entière 16/24 bits reçoit toujours un dither
-        TPDF, sans interrupteur ; \texttt{32f} passe tel quel.
+        le conteneur flottant, donc \texttt{32f} est l'écriture non ambiguë. Le FLAC n'accepte que \texttt{16} / \texttt{24} ; pour \texttt{32f}, choisissez WAV ou BW64 et ne combinez pas \texttt{32f} avec FLAC.
+  \item \textbf{Dither} : la sortie entière 16/24 bits en WAV/BW64 reçoit toujours
+        un dither TPDF, sans interrupteur ; le FLAC utilise un arrondi
+        déterministe sans TPDF ; \texttt{32f} passe tel quel en WAV/BW64.
   \item \textbf{ADM} : uniquement dans BW64 ; avec une cible \texttt{.mp3} /
         \texttt{.ogg}, l'export est refusé bruyamment avant tout octet.
 \end{itemize}

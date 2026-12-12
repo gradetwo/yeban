@@ -32,7 +32,7 @@ Der Dialog bietet:
   \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern. Wenn aber nicht explizit ausgeschaltet und der True Peak der Vorprüfung über $-0{,}1$ dBFS liegt, wird der Limiter automatisch aktiviert und neu gerendert (Berichtsfeld \texttt{auto\_limiter\_on}); nur explicit-off deaktiviert ihn wirklich.
   \item \textbf{Kanäle}: \texttt{1} (Mono) / \texttt{2} (Stereo), standardmäßig Stereo.
   \item \textbf{Exportbereich}: Gesamtmix, Cycle-Bereich oder Auswahl, standardmäßig Gesamtmix (Cycle und Auswahl nur verfügbar, wenn ein Cycle bzw. eine Auswahl existiert).
-  \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Das Format wird über den expliziten WAV-/BW64-Auswahlschalter bestimmt, nicht danach, ob dieses Verzeichnis leer ist.
+  \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Die fünf expliziten Formatknöpfe sind WAV / BW64 / FLAC / MP3 / OGG; das Format wird nicht danach bestimmt, ob dieses Verzeichnis leer ist.
 \end{itemize}
 
 Über die Dateiendung stehen neben WAV auch verlustfreie Kompression und verlustbehaftete Codecs bereit: \texttt{.flac} (16- und 24-Bit verlustfreies PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4,0, sowohl Mono als auch Stereo). Der Dialog bietet zudem eine explizite Auswahl für den verlustfreien Container (WAV / BW64), und bei schmalen Fenstern stellt das Überlauf-Popup der Transportleiste ebenfalls Aktionen für den Audio- und Stem-Export bereit. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Nur die Endung ändern wählt BW64 nicht; der Durchsuchen-Knopf erzeugt standardmäßig \texttt{.wav}, sodass \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} im Pfadfeld von Hand eingetragen werden müssen. TPDF-Dither\index{TPDF-Dithering} gilt für 16-/24-Bit-Integer-PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). Die Optionen 88.2/96/192 kHz gelten für WAV, FLAC und OGG, während 44.1/48 kHz für alle Formate funktionieren; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
@@ -47,16 +47,17 @@ Exporte enthalten keinen Metronom-Klick: Der Offline-Export rendert nur das Proj
 \subsection{Format, Bittiefe und Dither}
 
 \begin{itemize}
-  \item \textbf{Format/Container}: explizite Auswahl WAV / BW64. WAV verlangt ein
+  \item \textbf{Format/Container}: fünf explizite Formatknöpfe (WAV / BW64 / FLAC / MP3 / OGG). WAV verlangt ein
         leeres ADM-Verzeichnis, BW64 ein gefülltes, und jede Abweichung wird vor
-        dem Schreiben abgelehnt. Ein Zielpfad auf \texttt{.mp3} / \texttt{.ogg}
-        wählt per Suffix den verlustbehafteten Codec; nur die Endung ändern wählt
-        BW64 nicht.
+        dem Schreiben abgelehnt. Ein Zielpfad auf \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} wählt per
+        Suffix das Format und hat Vorrang vor dem Formatknopf; sonst bestimmt der
+        Formatknopf den Container, und nur die Endung ändern wählt BW64 nicht.
   \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, Standard
         ist die Bittiefe des aktuellen Projekts (24, wenn kein Projekt geöffnet ist). Ein blankes \texttt{32} wird abgelehnt: 32 Bit hat hier nur den
-        Float-Container, \texttt{32f} ist die eindeutige Schreibweise.
-  \item \textbf{Dither}: 16/24-Bit-Integer-Ausgabe bekommt immer TPDF-Dither,
-        ohne Ausschalter; \texttt{32f} wird unverändert durchgereicht.
+        Float-Container, \texttt{32f} ist die eindeutige Schreibweise. FLAC akzeptiert nur \texttt{16} / \texttt{24}; für \texttt{32f} WAV oder BW64 wählen und \texttt{32f} nicht mit FLAC kombinieren.
+  \item \textbf{Dither}: 16/24-Bit-Integer-Ausgabe in WAV/BW64 bekommt immer
+        TPDF-Dither, ohne Ausschalter; FLAC nutzt deterministisches Runden ohne
+        TPDF; \texttt{32f} wird in WAV/BW64 unverändert durchgereicht.
   \item \textbf{ADM}: nur BW64; bei Ziel-Endung \texttt{.mp3} / \texttt{.ogg} wird
         der Export vor dem ersten Byte laut abgelehnt.
 \end{itemize}
@@ -65,6 +66,8 @@ Die Bittiefe wird zeichengenau verglichen, deshalb werden auch \texttt{32F} oder
 
 TPDF-Dither gilt nur für WAV/BW64; FLAC ist unditherte 16/24-Bit-Quantisierung.
 88.2/96/192 kHz gelten für WAV, FLAC und OGG. \texttt{.mp3} / \texttt{.ogg} sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
+TPDF-Dither gilt derzeit nur
+für WAV/BW64; FLAC nutzt deterministisches Runden.
 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; ein MP3-Export mit
 88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis
 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder

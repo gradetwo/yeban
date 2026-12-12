@@ -30,7 +30,7 @@
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 $-0.1$ dBFS 时会自动打开限制器重渲染（回执 \texttt{auto\_limiter\_on}），只有显式关闭才真正禁用。
   \item \textbf{声道}：\texttt{1}（单声道）/ \texttt{2}（立体声），默认立体声。
   \item \textbf{导出范围}：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。
-  \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。
+  \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
 输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
@@ -43,15 +43,15 @@
 \subsection{格式、位深与抖动}
 
 \begin{itemize}
-  \item \textbf{格式/容器}：无损容器用 WAV / BW64 格式选择器显式选择。WAV
+  \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。WAV
         要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前
-        响亮拒绝。输出路径以 \texttt{.mp3} / \texttt{.ogg} 结尾时按后缀走对应
-        有损编码，只改后缀不会选 BW64。
+        响亮拒绝。输出路径以 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 结尾时后缀
+        优先于格式按钮，否则由格式按钮决定容器；只改后缀不会选 BW64。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
         跟随当前工程位深（无工程打开时为 24 位）。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
-        容器，\texttt{32f} 才是无歧义写法。
-  \item \textbf{抖动}：16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
-        \texttt{32f} 原样透传，不加抖动。
+        容器，\texttt{32f} 才是无歧义写法。FLAC 只接受 \texttt{16} / \texttt{24}；\texttt{32f} 请选 WAV 或 BW64，不要把 \texttt{32f} 与 FLAC 组合。
+  \item \textbf{抖动}：WAV/BW64 的 16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
+        FLAC 使用确定性舍入，不加 TPDF；\texttt{32f} 在 WAV/BW64 原样透传，不加抖动。
   \item \textbf{ADM}：只能写进 BW64；目标后缀是 \texttt{.mp3} / \texttt{.ogg}
         时会响亮拒绝，一个字节都不落。
 \end{itemize}

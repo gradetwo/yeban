@@ -214,7 +214,7 @@ Control & Default & Semantics \\
 \hline
 Output path & none & browse or type; filling the path does not export \\
 Sample rate & \texttt{auto} & follows the project, or choose \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} or \texttt{192000}; it does not display the project rate, so do not read \texttt{auto} as a fixed 48 kHz \\
-Bit depth & \texttt{24} & 16/24-bit integers use TPDF dither; 32f floats pass through without dither \\
+Bit depth & \texttt{24} & 16/24-bit integers in WAV/BW64 use TPDF dither, FLAC rounds deterministically without dither; 32f floats pass through in WAV/BW64 \\
 Channels & \texttt{2} & 1 = mono, 2 = stereo; only these two values are accepted \\
 Container & \texttt{WAV} & choose WAV or BW64; BW64 can carry ADM, plain WAV cannot \\
 ADM data directory & empty & required when the container is BW64; reads \texttt{axml}, \texttt{bxml}, \texttt{sxml} and \texttt{chna}; leave empty for WAV \\
@@ -271,7 +271,7 @@ For a range export the target is measured on the \textbf{exported slice}, not th
   \item \textbf{Export once with the limiter off}: read the post-export true peak, integrated LUFS and LRA as the unrestricted baseline.
   \item \textbf{Clipping warning}: if ``master clipped N samples, reduce by X dB'' appears, follow the suggestion on the master or the loudest source; do not ignore it and ship anyway.
   \item \textbf{Targets}: when a target is required, use the CLI/MCP \texttt{targetLufs}/\texttt{--loudness-target}, not the GUI; confirm the sample rate is supported.
-  \item \textbf{Format}: 24-bit integer (TPDF) is the common delivery choice; use 32f when downstream processing continues; use 16-bit only when the downstream explicitly asks. Keep the project sample rate unless there is a delivery reason to change it.
+  \item \textbf{Format}: 24-bit integer (WAV/BW64 with TPDF, FLAC with deterministic rounding) is the common delivery choice; use 32f when downstream processing continues; use 16-bit only when the downstream explicitly asks. Keep the project sample rate unless there is a delivery reason to change it.
   \item \textbf{Duration}: confirm the seconds field is not the 8 s default; include the outro, silent tail and fade.
   \item \textbf{Final listen}: use the F4 control room for MONO/SIDE checks; these switches do not affect export, so do not judge export level with MONO on.
 \end{enumerate}
@@ -309,7 +309,7 @@ GUI loudness target/true-peak ceiling & none; CLI/MCP only \\
 Live integrated LUFS/true peak/LRA in the UI & available; control-room integrated LUFS, 3 s short-term LUFS and dBTP update at runtime from the master meter; the post-export line remains the delivery reading \\
 Automatic loudness matching/reference level alignment & none; the reference track is for A/B only, with no automatic level match \\
 Send pre/post switch & none; a routing edge has gain only \\
-Dither mode/noise shaping & none; integer depths use fixed TPDF, 32f passes through \\
+Dither mode/noise shaping & none; integer depths in WAV/BW64 use fixed TPDF, FLAC rounds deterministically, 32f passes through \\
 An absolute ``never clips'' true-peak guarantee & none; 16$\times$ still has inherent under-read, so the reading is not a mathematical guarantee \\
 Storing export-limiter settings in the project & none; it is a per-export boolean \\
 \hline

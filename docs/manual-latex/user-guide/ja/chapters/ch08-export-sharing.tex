@@ -26,11 +26,11 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 \begin{itemize}
   \item \textbf{出力パス}：Cmd/Ctrl+O で参照・選択できる。
   \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
-  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動位深モードではプロジェクト設定（\texttt{project.audio\_config.bit\_depth}）に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
+  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度モードではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。
   \item \textbf{チャンネル}：\texttt{1}（モノラル）/ \texttt{2}（ステレオ）、既定はステレオ。
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
-  \item \textbf{形式（WAV / BW64）}：可逆出力のコンテナ形式を WAV と BW64 から明示的に選択する。
+  \item \textbf{形式}：五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）から選択する。
   \item \textbf{ADM データディレクトリ}：BW64 書き出し時に \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} を含むディレクトリを指定する（WAV 選択時は空にする）。
   \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
@@ -47,18 +47,20 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 \subsection{形式・ビット深度・ディザ}
 
 \begin{itemize}
-  \item \textbf{形式／コンテナ}: 出力パスが \texttt{.mp3} / \texttt{.ogg} で終わる場合は
-        サフィックスで対応する非可逆コーデックを選びます。可逆出力ではダイアログで
-        \textbf{WAV / BW64} を明示的に選択し、ADM データディレクトリとの整合性が必須です：
+  \item \textbf{形式／コンテナ}: ダイアログには五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）
+        があります。出力パスが \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} で終わる場合は
+        サフィックスが形式ボタンより優先され、それ以外は形式ボタンがコンテナを
+        決めます。ADM データディレクトリとの整合性が必須です：
         \textbf{BW64} を選んだ場合は ADM データディレクトリ（\texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna}）
         の指定が必須であり、\textbf{WAV} を選んだ場合は ADM データディレクトリを空にする必要があります。
         不整合な組み合わせは 1 バイトも書かずに明確に拒否されます。
-  \item \textbf{ビット深度}: \texttt{16} / \texttt{24} / \texttt{32f}。自動位深では
-        プロジェクトのビット深度（\texttt{project.audio\_config.bit\_depth}）に従い、
+  \item \textbf{ビット深度}: \texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度では
+        プロジェクトのビット深度に従い、
         プロジェクト未読込時のみ \texttt{24} になります。裸の \texttt{32} は拒否されます。
-        ここでは 32 ビットは浮動小数点コンテナだけなので、\texttt{32f} が曖昧でない表記です。
-  \item \textbf{ディザ}: 16/24 ビット整数出力には常に TPDF ディザが付き、
-        オフスイッチはありません。\texttt{32f} はそのまま通します。
+        ここでは 32 ビットは浮動小数点コンテナだけなので、\texttt{32f} が曖昧でない表記です。FLAC は \texttt{16} / \texttt{24} のみを受け付けます。\texttt{32f} では WAV か BW64 を選び、\texttt{32f} と FLAC を組み合わせないでください。
+  \item \textbf{ディザ}: WAV/BW64 の 16/24 ビット整数出力には常に TPDF ディザが付き、
+        オフスイッチはありません。FLAC は決定的な丸めを使い TPDF は付きません。
+        \texttt{32f} は WAV/BW64 でそのまま通します。
   \item \textbf{ADM}: BW64 専用です。出力サフィックスが \texttt{.mp3} / \texttt{.ogg}
         の場合、または形式が WAV のまま ADM ディレクトリが指定されている場合は、
         1 バイトも書く前に明確に拒否します。

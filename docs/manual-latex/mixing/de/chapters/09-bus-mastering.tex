@@ -273,7 +273,7 @@ Bei einem Bereichsexport wird das Ziel auf dem \textbf{exportierten Ausschnitt} 
   \item \textbf{Einmal mit ausgeschaltetem Limiter exportieren}: True Peak, integrierte LUFS und LRA nach dem Export als unbegrenzte Basis lesen.
   \item \textbf{Clipping-Warnung}: erscheint „master clipped N samples, reduce by X dB“, der Empfehlung am Master oder an der lautesten Quelle folgen; nicht ignorieren und trotzdem ausliefern.
   \item \textbf{Ziele}: wenn ein Ziel gefordert ist, \texttt{targetLufs}/\texttt{--loudness-target} über CLI/MCP nutzen, nicht die GUI; bestätigen, dass die Samplerate unterstützt wird.
-  \item \textbf{Format}: 24-Bit-Integer (TPDF) ist die übliche Lieferwahl; 32f nutzen, wenn die Nachbearbeitung weitergeht; 16 Bit nur, wenn die Nachstufe es ausdrücklich verlangt. Die Projekt-Samplerate behalten, solange kein Liefergrund für eine Änderung besteht.
+  \item \textbf{Format}: 24-Bit-Integer (WAV/BW64 mit TPDF, FLAC mit deterministischem Runden) ist die übliche Lieferwahl; 32f nutzen, wenn die Nachbearbeitung weitergeht; 16 Bit nur, wenn die Nachstufe es ausdrücklich verlangt. Die Projekt-Samplerate behalten, solange kein Liefergrund für eine Änderung besteht.
   \item \textbf{Dauer}: bestätigen, dass das Sekundenfeld nicht der 8-s-Standard ist; Outro, stille Fahne und Fade einschließen.
   \item \textbf{Letztes Hören}: den Control Room mit F4 für MONO/SIDE-Prüfungen nutzen; diese Schalter beeinflussen den Export nicht, also den Exportpegel nicht mit eingeschaltetem MONO beurteilen.
 \end{enumerate}
@@ -311,7 +311,7 @@ Loudness-Ziel/True-Peak-Decke in der GUI & keine; nur CLI/MCP \\
 Live integrierte LUFS/True Peak/LRA in der UI & vorhanden; integrierte LUFS, 3-s-Kurzzeit-LUFS und dBTP im Control Room werden zur Laufzeit aus dem Master-Meter aktualisiert; die Messzeile nach dem Export bleibt die Lieferanzeige \\
 Automatischer Loudness-Abgleich/Referenzpegel-Ausrichtung & keiner; die Referenzspur dient nur dem A/B, ohne automatischen Pegelabgleich \\
 Pre/Post-Schalter für Sends & keiner; eine Routing-Kante hat nur Gain \\
-Dither-Modus/Noise Shaping & keiner; Integer-Tiefen nutzen festes TPDF, 32f geht durch \\
+Dither-Modus/Noise Shaping & keiner; Integer-Tiefen in WAV/BW64 nutzen festes TPDF, FLAC rundet deterministisch, 32f geht durch \\
 Eine absolute „clippt nie“-True-Peak-Garantie & keine; 16$\times$ hat weiterhin inhärente Unterlesung, die Anzeige ist keine mathematische Garantie \\
 Export-Limiter-Einstellungen im Projekt speichern & keine; es ist ein Boolean pro Export \\
 \hline

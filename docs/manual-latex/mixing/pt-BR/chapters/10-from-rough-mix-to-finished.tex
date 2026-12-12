@@ -53,7 +53,7 @@ Outro & 3:35--3:50 & Cauda limpa, sem corte abrupto & Cauda de reverb, fade de v
 
 \section{Preparação e a faixa de referência}
 
-Salve o projeto uma vez e confira a taxa de amostragem nas configurações de áudio. A caixa de diálogo de exportação usa por padrão \texttt{auto}, que segue o projeto; não mude a taxa de amostragem só na hora de exportar. Para uma faixa de referência, use ``Arquivo $\rightarrow$ Importar arquivo de áudio...''. A importação pela interface do Yeban aceita somente WAV, AIF e AIFF; outros formatos precisam passar pelo caminho de importação do MCP. Um seletor de arquivos que ignora um FLAC não é um projeto quebrado.
+Salve o projeto uma vez e confira a taxa de amostragem nas configurações de áudio. A caixa de diálogo de exportação usa por padrão \texttt{auto}, que segue o projeto; não mude a taxa de amostragem só na hora de exportar. Para uma faixa de referência, use ``Arquivo $\rightarrow$ Importar arquivo de áudio...''. A importação pela interface do Yeban aceita sete extensões: WAV, WAVE, FLAC, OGG, AIF, AIFC e AIFF; MP3 não pode ser importado.
 
 Depois de importar, selecione uma faixa de áudio e use ``Faixa $\rightarrow$ Colocar o áudio importado mais recentemente na faixa de áudio atual''. Não existe um tipo separado de ``faixa de referência'' nem uma correspondência automática de loudness: a referência é uma faixa de áudio comum e ainda passa pelo master bus. Para A/B, use solo/mudo e o bypass dos dispositivos dessa faixa. Não afirme que existe um ``bus de referência que contorna o master''; o Yeban não tem essa entrada.
 
@@ -189,7 +189,7 @@ Controle & Padrão & Notas \\
 \hline
 Caminho de saída & Vazio = padrão do host & Digite ou use ``Procurar...''; preencher o campo não exporta \\
 Taxa de amostragem & \texttt{auto} & Segue o projeto; digite Hz só quando realmente precisar mudar \\
-Profundidade de bits & \texttt{24} & Inteiros 16/24 usam dither TPDF; float 32f passa direto sem dither \\
+Profundidade de bits & \texttt{24} & Inteiros 16/24 em WAV/BW64 usam dither TPDF, o FLAC arredonda deterministicamente sem dither; float 32f passa direto em WAV/BW64 \\
 Duração & Fim audível do projeto & Limpá-la volta para 8 segundos; não é ``clipe selecionado'' \\
 Limitador de bus & Desligado & Só esta exportação; parâmetros fixos, não é normalização de loudness \\
 \hline

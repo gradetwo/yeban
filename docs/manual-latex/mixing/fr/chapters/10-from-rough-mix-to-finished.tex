@@ -53,7 +53,7 @@ Outro & 3:35--3:50 & Clean tail, no abrupt cut & Reverb tail, volume fade \\
 
 \section{Préparation et piste de référence}
 
-Enregistrez le projet une fois, puis vérifiez le taux d'échantillonnage dans les paramètres audio. Le taux d'échantillonnage de la boîte de dialogue d'exportation est par défaut \texttt{auto} : il suit le projet. Ne changez pas le taux d'échantillonnage seulement au moment de l'exportation. Pour importer une piste de référence, utilisez « Fichier → Importer un fichier audio… ». L'importation par l'interface graphique de Yeban n'accepte que WAV, AIF et AIFF ; les autres formats doivent passer par le chemin d'importation MCP. Un sélecteur de fichiers qui ignore un FLAC ne signifie pas que le projet est cassé.
+Enregistrez le projet une fois, puis vérifiez le taux d'échantillonnage dans les paramètres audio. Le taux d'échantillonnage de la boîte de dialogue d'exportation est par défaut \texttt{auto} : il suit le projet. Ne changez pas le taux d'échantillonnage seulement au moment de l'exportation. Pour importer une piste de référence, utilisez « Fichier → Importer un fichier audio… ». L'importation par l'interface graphique de Yeban accepte sept extensions : WAV, WAVE, FLAC, OGG, AIF, AIFC et AIFF ; le MP3 ne peut pas être importé.
 
 Après l'importation, sélectionnez une piste audio et utilisez « Piste → Placer le dernier audio importé sur la piste audio actuelle ». Il n'existe pas de type distinct « piste de référence », ni de correspondance automatique de sonorité : la référence est une piste audio ordinaire et elle passe toujours par le bus principal. Pour comparer en A/B, utilisez solo/muet et contournez les appareils de la piste. Ne prétendez pas disposer d'un « bus de référence qui contourne le bus principal » ; Yeban n'a pas cette entrée.
 
@@ -195,7 +195,7 @@ Control & Default & Notes \\
 \hline
 Output path & Empty = host default & Type it or use ``Browse...''; filling the field does not export \\
 Sample rate & \texttt{auto} & Follows the project; enter Hz only when you really need a change \\
-Bit depth & \texttt{24} & 16/24 integers use TPDF dither; 32f float passes through without dither \\
+Bit depth & \texttt{24} & les entiers 16/24 en WAV/BW64 utilisent un dither TPDF, le FLAC arrondit de façon déterministe sans dither ; le flottant 32f passe en WAV/BW64 \\
 Duration & Project audible end & Clearing it falls back to 8 seconds; it is not ``selected clip'' \\
 Limiteur de bus & Désactivé & Cette exportation seulement ; paramètres fixes, pas une normalisation de la sonie \\
 \hline

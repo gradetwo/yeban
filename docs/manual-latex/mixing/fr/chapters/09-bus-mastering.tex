@@ -257,6 +257,10 @@ Taux d'échantillonnage & \texttt{auto} & suit le projet, ou choisissez \texttt{
 Profondeur de bits & \texttt{24} & les entiers 16/24 bits utilisent le dither TPDF ; les flottants 32f passent sans dither \\
 Secondes & fin audible du projet & initialisé à l'ouverture de la boîte de dialogue ; l'effacer retombe sur le défaut de 8 s, pas sur tout le morceau. Vérifiez vous-même les longues queues et les queues silencieuses \\
 Limiteur de bus & désactivé & un booléen par exportation ; paramètres fixes ; non enregistré dans le projet, non annulable \\
+Output path & none & browse or type; filling the path does not export \\
+Sample rate & \texttt{auto} & follows the project; it does not display the project rate, so do not read \texttt{auto} as a fixed 48 kHz \\
+Seconds & audible project end & seeded when the dialog opens; clearing it falls back to the 8 s default, not the whole song. Check long tails and silent tails yourself \\
+Bus limiter & off & a per-export boolean; fixed parameters; not stored in the project, not undoable \\
 \hline
 \end{tabular}
 \caption{Les vrais contrôles de la boîte de dialogue d'exportation WAV}
@@ -306,7 +310,7 @@ Pour une exportation de plage, la cible est mesurée sur le segment \textbf{expo
 \item \textbf{Exportez une fois avec le limiteur désactivé} : lisez la vraie crête post-exportation, le LUFS intégré et le LRA comme référence sans limitation.
 \item \textbf{Avertissement d'écrêtage} : si « master clipped N samples, reduc by X dB » apparaît, suivez la suggestion sur le bus principal ou sur la source la plus forte ; ne l'ignorez pas pour expédier quand même.
 \item \textbf{Cibles} : quand une cible est nécessaire, utilisez le CLI/MCP \texttt{targetLufs}/\texttt{--loudness-target}, et non l'interface graphique ; confirmez que le taux d'échantillonnage est pris en charge.
-\item \textbf{Format} : l'entier 24 bits (TPDF) est le choix de livraison courant ; utilisez le 32f quand le traitement en aval continue ; utilisez le 16 bits seulement quand l'aval l'exige explicitement. Conservez le taux d'échantillonnage du projet, sauf raison de le modifier.
+\item \textbf{Format} : l'entier 24 bits (WAV/BW64 avec TPDF, FLAC avec arrondi déterministe) est le choix de livraison courant ; utilisez le 32f quand le traitement en aval continue ; utilisez le 16 bits seulement quand l'aval l'exige explicitement. Conservez le taux d'échantillonnage du projet, sauf raison de le modifier.
 \item \textbf{Durée} : confirmez que le champ des secondes n'est pas la valeur par défaut de 8 s ; incluez l'outro, la queue silencieuse et le fondu.
 \item \textbf{Écoute finale} : utilisez la salle de contrôle F4 pour les vérifications MONO/SIDE ; ces commutateurs n'affectent pas l'exportation, donc ne jugez pas le niveau d'exportation avec MONO.
 \end{enumerate}
@@ -347,6 +351,10 @@ Commutateur d'envoi pré/post & aucun ; une arête de routage n'a que le gain \\
 Mode de dither/mise en forme du bruit & aucun ; les profondeurs entières utilisent le TPDF fixe, le 32f passe tel quel \\
 Une garantie absolue de vraie crête « n'écrête jamais » & aucune ; le 16$\times$ sous-lit encore par nature, donc la lecture n'est pas une garantie mathématique \\
 Enregistrer les réglages du limiteur d'exportation dans le projet & aucun ; c'est un booléen par exportation \\
+Automatic loudness matching/reference level alignment & none; the reference track is for A/B only, with no automatic level match \\
+Send pre/post switch & none; a routing edge has gain only \\
+An absolute ``never clips'' true-peak guarantee & none; 16$\times$ still has inherent under-read, so the reading is not a mathematical guarantee \\
+Storing export-limiter settings in the project & none; it is a per-export boolean \\
 \hline
 \end{tabular}
 \caption{Limites actuelles des bus et du mastering}

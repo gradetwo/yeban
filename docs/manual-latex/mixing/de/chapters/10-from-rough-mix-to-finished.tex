@@ -53,7 +53,7 @@ Outro & 3:35--3:50 & Sauberer Ausklang, kein abrupter Schnitt & Hall-Ausklang, L
 
 \section{Vorbereitung und die Referenzspur}
 
-Speichern Sie das Projekt einmal und prüfen Sie dann die Abtastrate in den Audioeinstellungen. Der Exportdialog steht standardmäßig auf \texttt{auto}, was dem Projekt folgt; ändern Sie die Abtastrate nicht erst beim Export. Für eine Referenzspur verwenden Sie „Datei $\rightarrow$ Audiodatei importieren ...“. Der GUI-Import von Yeban akzeptiert nur WAV, AIF und AIFF; andere Formate müssen über den MCP-Import laufen. Ein Dateiauswahldialog, der eine FLAC ignoriert, ist kein kaputtes Projekt.
+Speichern Sie das Projekt einmal und prüfen Sie dann die Abtastrate in den Audioeinstellungen. Der Exportdialog steht standardmäßig auf \texttt{auto}, was dem Projekt folgt; ändern Sie die Abtastrate nicht erst beim Export. Für eine Referenzspur verwenden Sie „Datei $\rightarrow$ Audiodatei importieren ...“. Der GUI-Import von Yeban akzeptiert sieben Endungen: WAV, WAVE, FLAC, OGG, AIF, AIFC und AIFF; MP3 kann nicht importiert werden.
 
 Wählen Sie nach dem Import eine Audiospur und verwenden Sie „Spur $\rightarrow$ Neuestes importiertes Audio auf die aktuelle Audiospur legen“. Es gibt keinen separaten Spurtyp „Referenzspur“ und keinen automatischen Loudness-Abgleich: Die Referenz ist eine gewöhnliche Audiospur und läuft weiterhin durch den Master-Bus. Für A/B verwenden Sie Solo/Stumm und bypassen die Geräte dieser Spur. Behaupten Sie nicht, es gäbe einen „Referenz-Bus, der den Master umgeht“; Yeban hat keinen solchen Eintrag.
 
@@ -189,7 +189,7 @@ Bedienelement & Standard & Hinweise \\
 \hline
 Ausgabepfad & Leer = Host-Standard & Eintippen oder „Durchsuchen…“; Feld füllen exportiert nicht \\
 Abtastrate & \texttt{auto} & Folgt dem Projekt; Hz nur eingeben, wenn wirklich nötig \\
-Bittiefe & \texttt{24} & 16/24 Ganzzahl nutzt TPDF-Dither; 32f Float läuft ohne Dither durch \\
+Bittiefe & \texttt{24} & 16/24 Ganzzahl in WAV/BW64 nutzt TPDF-Dither, FLAC rundet deterministisch ohne Dither; 32f Float läuft in WAV/BW64 durch \\
 Dauer & Hörbares Projektende & Leeren fällt auf 8 Sekunden zurück; das ist nicht „ausgewählter Clip“ \\
 Bus-Limiter & Aus & Nur dieser Export; feste Parameter, keine Loudness-Normalisierung \\
 \hline

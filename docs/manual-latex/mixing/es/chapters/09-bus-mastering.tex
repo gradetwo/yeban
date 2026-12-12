@@ -271,7 +271,7 @@ Para una exportación por rango, el objetivo se mide sobre el \textbf{fragmento 
   \item \textbf{Exporta una vez con el limitador desactivado}: lee el pico verdadero, la sonoridad integrada LUFS y la LRA posteriores a la exportación como línea base sin restricciones.
   \item \textbf{Advertencia de recorte}: si aparece «el maestro recortó N muestras, reduce X dB», sigue la sugerencia en el maestro o en la fuente más fuerte; no la ignores y entregues igualmente.
   \item \textbf{Objetivos}: cuando se requiera un objetivo, usa el \texttt{targetLufs}/\texttt{--loudness-target} de CLI/MCP, no la interfaz; confirma que la frecuencia de muestreo es compatible.
-  \item \textbf{Formato}: el entero de 24 bits (TPDF) es la elección común de entrega; usa 32f cuando continúe el procesamiento posterior; usa 16 bits solo cuando el destino lo pida explícitamente. Mantén la frecuencia de muestreo del proyecto salvo que haya una razón de entrega para cambiarla.
+  \item \textbf{Formato}: el entero de 24 bits (WAV/BW64 con TPDF, FLAC con redondeo determinista) es la elección común de entrega; usa 32f cuando continúe el procesamiento posterior; usa 16 bits solo cuando el destino lo pida explícitamente. Mantén la frecuencia de muestreo del proyecto salvo que haya una razón de entrega para cambiarla.
   \item \textbf{Duración}: confirma que el campo de segundos no es el valor predeterminado de 8 s; incluye el outro, la cola silenciosa y el fundido.
   \item \textbf{Escucha final}: usa la sala de control F4 para las comprobaciones MONO/SIDE; estos interruptores no afectan a la exportación, así que no juzgues el nivel de exportación con MONO activado.
 \end{enumerate}
@@ -309,7 +309,7 @@ Objetivo de sonoridad/techo de pico verdadero en la interfaz & ninguno; solo CLI
 LUFS integrada/pico verdadero/LRA en vivo en la interfaz & disponibles; la LUFS integrada, la LUFS a corto plazo de 3 s y dBTP de la sala de control se actualizan en tiempo de ejecución desde el medidor maestro; la línea posterior a la exportación sigue siendo la lectura de entrega \\
 Igualación automática de sonoridad/alineación de nivel de referencia & ninguna; la pista de referencia es solo para A/B, sin igualación automática de nivel \\
 Interruptor pre/post de envío & ninguno; una arista de enrutado solo tiene ganancia \\
-Modo de dither/conformado de ruido & ninguno; las profundidades enteras usan TPDF fijo, 32f pasa sin dither \\
+Modo de dither/conformado de ruido & ninguno; las profundidades enteras en WAV/BW64 usan TPDF fijo, FLAC redondea determinísticamente, 32f pasa sin dither \\
 Una garantía absoluta de «nunca recorta» de pico verdadero & ninguna; 16$\times$ sigue teniendo sublectura inherente, así que la lectura no es una garantía matemática \\
 Guardar los ajustes del limitador de exportación en el proyecto & ninguno; es un booleano por exportación \\
 \hline

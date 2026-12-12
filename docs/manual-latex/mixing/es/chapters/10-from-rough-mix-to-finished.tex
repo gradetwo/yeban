@@ -53,7 +53,7 @@ Outro & 3:35--3:50 & Cola limpia, sin corte brusco & Cola de reverberación, fun
 
 \section{Preparación y pista de referencia}
 
-Guarda el proyecto una vez y luego comprueba la frecuencia de muestreo en los ajustes de audio. El diálogo de exportación usa \texttt{auto} por defecto, que sigue al proyecto; no cambies la frecuencia de muestreo solo en el momento de exportar. Para una pista de referencia, usa «Archivo $\rightarrow$ Importar archivo de audio...». La importación de la interfaz de Yeban acepta solo WAV, AIF y AIFF; otros formatos tienen que pasar por la ruta de importación MCP. Un selector de archivos que ignora un FLAC no es un proyecto roto.
+Guarda el proyecto una vez y luego comprueba la frecuencia de muestreo en los ajustes de audio. El diálogo de exportación usa \texttt{auto} por defecto, que sigue al proyecto; no cambies la frecuencia de muestreo solo en el momento de exportar. Para una pista de referencia, usa «Archivo $\rightarrow$ Importar archivo de audio...». La importación de la interfaz de Yeban acepta siete extensiones: WAV, WAVE, FLAC, OGG, AIF, AIFC y AIFF; MP3 no se puede importar.
 
 Después de importar, selecciona una pista de audio y usa «Pista $\rightarrow$ Colocar el audio importado más recientemente en la pista de audio actual». No hay un tipo independiente de «pista de referencia» ni igualación automática de sonoridad: la referencia es una pista de audio ordinaria y sigue pasando por el bus maestro. Para A/B, usa solo/silencio y pon en bypass los dispositivos de esa pista. No afirmes que existe una «bus de referencia que omite el maestro»; Yeban no tiene esa entrada.
 
@@ -189,7 +189,7 @@ Control & Valor predeterminado & Notas \\
 \hline
 Ruta de salida & Vacía = predeterminada del host & Escríbela o usa «Explorar...»; rellenar el campo no exporta \\
 Frecuencia de muestreo & \texttt{auto} & Sigue al proyecto; introduce Hz solo cuando realmente necesites un cambio \\
-Profundidad de bits & \texttt{24} & Los enteros de 16/24 usan dither TPDF; el flotante de 32f pasa sin dither \\
+Profundidad de bits & \texttt{24} & Los enteros de 16/24 en WAV/BW64 usan dither TPDF, FLAC redondea determinísticamente sin dither; el flotante de 32f pasa en WAV/BW64 \\
 Duración & Final audible del proyecto & Borrarla recurre a 8 segundos; no es un «clip seleccionado» \\
 Limitador de bus & Desactivado & Solo esta exportación; parámetros fijos, no normalización de sonoridad \\
 \hline

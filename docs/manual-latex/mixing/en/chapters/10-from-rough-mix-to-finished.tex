@@ -53,7 +53,7 @@ Outro & 3:35--3:50 & Clean tail, no abrupt cut & Reverb tail, volume fade \\
 
 \section{Preparation and the reference track}
 
-Save the project once, then check the sample rate in the audio settings. The export dialog defaults to \texttt{auto}, which follows the project; do not change the sample rate only at export time. For a reference track, use ``File $\rightarrow$ Import audio file...''. Yeban's GUI import accepts WAV, AIF and AIFF only; other formats have to go through the MCP import path. A file picker that ignores a FLAC is not a broken project.
+Save the project once, then check the sample rate in the audio settings. The export dialog defaults to \texttt{auto}, which follows the project; do not change the sample rate only at export time. For a reference track, use ``File $\rightarrow$ Import audio file...''. Yeban's GUI import accepts seven extensions: WAV, WAVE, FLAC, OGG, AIF, AIFC and AIFF; MP3 cannot be imported.
 
 After importing, select an audio track and use ``Track $\rightarrow$ Place the most recently imported audio on the current audio track''. There is no separate ``reference track'' type and no automatic loudness match: the reference is an ordinary audio track and it still goes through the master bus. For A/B, use solo/mute and bypass that track's devices. Do not claim a ``reference bus that bypasses the master''; Yeban has no such entry.
 
@@ -190,7 +190,7 @@ Control & Default & Notes \\
 Output path & Empty = host default & Type it or use ``Browse...''; filling the field does not export \\
 ADM data directory & Empty = no ADM, plain WAV & Filling it exports BW64 and reads axml/bxml/sxml/chna from that directory \\
 Sample rate & \texttt{auto} & Follows the project; enter Hz only when you really need a change \\
-Bit depth & \texttt{24} & 16/24 integers use TPDF dither; 32f float passes through without dither \\
+Bit depth & \texttt{24} & 16/24 integers in WAV/BW64 use TPDF dither, FLAC rounds deterministically without dither; 32f float passes through in WAV/BW64 \\
 Channels & 2 (stereo) & 1 is mono; the host validates the choice \\
 Export range & Full (whole song) & Cycle and Selection need a loop or a selected clip; without one the export refuses loudly instead of falling back to the full song \\
 Duration & Project audible end & With range ``Full'' the export covers the whole song; with ``Selection'' it covers the selected clip(s). Clearing the field falls back to 8 seconds only when the project has no audible end (an empty project) \\

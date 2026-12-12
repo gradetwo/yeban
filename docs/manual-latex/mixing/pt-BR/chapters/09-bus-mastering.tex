@@ -269,7 +269,7 @@ Em uma exportação de trecho, o alvo é medido no \textbf{trecho exportado}, n�
   \item \textbf{Exporte uma vez com o limitador desligado}: leia o true peak pós-exportação, o loudness integrado e o LRA como linha de base sem restrições.
   \item \textbf{Aviso de clipping}: se ``master clipped N samples, reduce by X dB'' aparecer, siga a sugestão no master ou na fonte mais alta; não ignore e entregue assim mesmo.
   \item \textbf{Alvos}: quando um alvo for necessário, use o \texttt{targetLufs}/\texttt{--loudness-target} do CLI/MCP, não a GUI; confirme se a taxa de amostragem é suportada.
-  \item \textbf{Formato}: inteiro de 24 bits (TPDF) é a escolha comum de entrega; use 32f quando o processamento posterior continuar; use 16 bits só quando o destino pedir explicitamente. Mantenha a taxa de amostragem do projeto, a menos que haja um motivo de entrega para mudá-la.
+  \item \textbf{Formato}: inteiro de 24 bits (WAV/BW64 com TPDF, FLAC com arredondamento determinístico) é a escolha comum de entrega; use 32f quando o processamento posterior continuar; use 16 bits só quando o destino pedir explicitamente. Mantenha a taxa de amostragem do projeto, a menos que haja um motivo de entrega para mudá-la.
   \item \textbf{Duração}: confirme se o campo de segundos não está no padrão de 8 s; inclua o outro, a cauda silenciosa e o fade.
   \item \textbf{Escuta final}: use a sala de controle F4 para as verificações MONO/SIDE; essas chaves não afetam a exportação, então não julgue o nível de exportação com o MONO ligado.
 \end{enumerate}
@@ -307,7 +307,7 @@ Alvo de loudness/teto de true peak na GUI & nenhum; só CLI/MCP \\
 LUFS integrado/true peak/LRA ao vivo na UI & disponíveis; LUFS integrado, LUFS de curto prazo de 3 s e dBTP da sala de controle são atualizados em tempo de execução pelo medidor master; a linha pós-exportação continua sendo a leitura de entrega \\
 Correspondência automática de loudness/alinhamento de nível de referência & nenhuma; a faixa de referência é só para A/B, sem correspondência automática de nível \\
 Chave pré/pós de send & nenhuma; uma aresta de roteamento só tem ganho \\
-Modo de dither/modelagem de ruído & nenhum; profundidades inteiras usam TPDF fixo, 32f passa direto \\
+Modo de dither/modelagem de ruído & nenhum; profundidades inteiras em WAV/BW64 usam TPDF fixo, o FLAC arredonda deterministicamente, 32f passa direto \\
 Uma garantia absoluta de true peak ``nunca clipa'' & nenhuma; o $16\times$ ainda tem subleitura inerente, então a leitura não é uma garantia matemática \\
 Salvar as configurações do limitador de exportação no projeto & nenhuma; é um booleano por exportação \\
 \hline
