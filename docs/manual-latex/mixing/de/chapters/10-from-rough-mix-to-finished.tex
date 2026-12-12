@@ -190,8 +190,11 @@ Ist der Limiter nicht ausdrücklich aus und liegt der True Peak der Vorprüfung 
 Bedienelement & Standard & Hinweise \\
 \hline
 Ausgabepfad & Leer = Host-Standard & Eintippen oder „Durchsuchen…“; Feld füllen exportiert nicht \\
+ADM-Datenverzeichnis & leer = kein ADM, plain WAV & Ausfüllen exportiert BW64 und liest axml/bxml/sxml/chna aus diesem Verzeichnis \\
 Abtastrate & \texttt{auto} & Folgt dem Projekt; Hz nur eingeben, wenn wirklich nötig \\
 Bittiefe & \texttt{24} & 16/24 Ganzzahl in WAV/BW64 nutzt TPDF-Dither, FLAC rundet deterministisch ohne Dither; 32f Float läuft in WAV/BW64 durch \\
+Kanäle & 2 (Stereo) & 1 ist Mono; der Host prüft die Wahl \\
+Exportbereich & Voll (ganzer Song) & Cycle und Auswahl brauchen einen Loop oder einen gewählten Clip; ohne wird deutlich abgelehnt statt auf den ganzen Song zurückzufallen \\
 Dauer & Hörbares Projektende & Leeren fällt auf 8 Sekunden zurück; das ist nicht „ausgewählter Clip“ \\
 Bus-Limiter & Aus & Nur dieser Export; feste Parameter, keine Loudness-Normalisierung \\
 \hline

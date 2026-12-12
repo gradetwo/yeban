@@ -190,8 +190,11 @@ Si el limitador no está desactivado de forma explícita y el pico real de la pr
 Control & Valor predeterminado & Notas \\
 \hline
 Ruta de salida & Vacía = predeterminada del host & Escríbela o usa «Explorar...»; rellenar el campo no exporta \\
+Directorio de datos ADM & vacío = sin ADM, WAV simple & Rellenarlo exporta BW64 y lee axml/bxml/sxml/chna de ese directorio \\
 Frecuencia de muestreo & \texttt{auto} & Sigue al proyecto; introduce Hz solo cuando realmente necesites un cambio \\
 Profundidad de bits & \texttt{24} & Los enteros de 16/24 en WAV/BW64 usan dither TPDF, FLAC redondea determinísticamente sin dither; el flotante de 32f pasa en WAV/BW64 \\
+Canales & 2 (estéreo) & 1 es mono; el anfitrión valida la elección \\
+Rango de exportación & Completo (canción entera) & Ciclo y Selección necesitan un bucle o un clip seleccionado; sin ellos se rechaza en voz alta en vez de volver a la canción entera \\
 Duración & Final audible del proyecto & Borrarla recurre a 8 segundos; no es un «clip seleccionado» \\
 Limitador de bus & Desactivado & Solo esta exportación; parámetros fijos, no normalización de sonoridad \\
 \hline

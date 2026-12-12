@@ -38,14 +38,16 @@
 
 출력 파일 확장자는 무손실 압축 및 손실 코덱도 선택합니다. WAV 외에 \texttt{.flac}(16비트 및 24비트 무손실 PCM), \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps), \texttt{.ogg}(Ogg Vorbis, quality 4.0)를 지원합니다. 대화상자에는 무손실 컨테이너용 WAV / BW64 형식 선택기가 있으며, 좁은 창에서는 전송 바의 오버플로 팝업에서도 오디오 및 스템 내보내기\index{스템 내보내기 (stems export)} 동작을 바로 열 수 있습니다. 형식과 ADM 데이터 디렉터리가 일치해야 합니다. WAV는 ADM 디렉터리를 비워야 하고 BW64는 채워야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 확장자만 바꿔서는 BW64를 고를 수 없습니다. 찾아보기는 기본적으로 \texttt{.wav}를 생성하므로 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}는 경로 입력란에 직접 입력해야 합니다. TPDF 디더\index{TPDF 디더 (dithering)}는 16/24비트 정수 PCM(WAV/BW64 전용; FLAC은 디더 없는 16/24비트 양자화)에 적용됩니다. 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV, FLAC, OGG에 적용되며 44.1/48 kHz는 모든 형식에서 동작합니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg} 다섯 형식을 지원합니다. 대화상자의 채널 선택(\texttt{1} 모노 / \texttt{2} 스테레오)은 모든 내보내기 컨테이너(WAV / BW64 / FLAC / MP3 / OGG)에 적용되며 OGG 전용이 아닙니다.
 
-비트 깊이와 디더는 WAV와 마찬가지로 BW64에도 적용됩니다. FLAC은 16/24비트만 지원하므로 \texttt{32f}는 16비트로 쓰입니다.
+비트 깊이와 디더는 WAV와 마찬가지로 BW64에도 적용됩니다. FLAC은 16/24비트만 지원하며, \texttt{32f}와의 조합은 분명히 거부되고 파일을 쓰지 않습니다.
 
 두 손실 파라미터는 고정이며 조정할 수 없습니다. MP3 비트레이트 192 kbps와 OGG quality 4.0이 제품 기본값이고, GUI·CLI·MCP 어디에도 대응 스위치가 없습니다.
 
 마스터링에는 비동기 대응 진입점도 있다. \texttt{yeban\_render\_master\_start}는 백그라운드 렌더링을 제출하고 \texttt{renderId}를 반환하며, \texttt{yeban\_render\_master\_status}는 \texttt{renderId}로 진행 상황과 결과를 폴링한다. 정확한 동작은 \path{docs/mcp/tools/yeban_render_master_start.md}와 \path{docs/mcp/tools/yeban_render_master_status.md}를 기준으로 한다.
-파일이 4 GiB를 넘으면 RF64 헤더로 자동 전환된다(RIFF 한계는 4 GiB $-$ 1). 파일 이름에 \texttt{.rf64} 확장자를 써도 바로 RF64가 된다. 인터페이스에는 RF64 버튼이 없으며, 이 전환은 자동이라 선택할 수도 끌 수도 없다.
+파일이 4 GiB를 넘으면 RF64 헤더로 자동 전환된다(RIFF 한계는 4 GiB $-$ 1). 그러나 파일 이름에 \texttt{.rf64} 확장자를 쓰면 분명히 거부된다. GUI와 CLI에는 고를 수 있는 RF64 컨테이너가 없으며, RF64 헤더는 한계 초과 시 자동 전환이나 MCP 형식 \texttt{rf64}의 강제에서만 생긴다. 인터페이스에는 RF64 버튼이 없으며, 이 전환은 자동이라 선택할 수도 끌 수도 없다.
 
 한쪽에서만 성립하는 규칙이 셋 있어 혼동하기 쉽습니다. 샘플레이트: 화면과 명령줄은 내보내기 레이트가 프로젝트와 같아야 하며 다르면 \texttt{SampleRateMismatch}로 거부하고 파일을 쓰지 않습니다. 반면 MCP \texttt{yeban\_render\_master}의 \texttt{sampleRate}는 기본값이 프로젝트 레이트(그대로 전달, 리샘플링 없음)이고, 명시적으로 다른 값을 줄 때만 rubato sinc로 리샘플링하며 잘못된 값은 여전히 거부합니다. 비트 심도 기본값은 네 곳에서 다릅니다: 화면은 프로젝트를 따르고(모델 기본 \texttt{32f}), 명령줄은 \texttt{24}, MCP는 항상 \texttt{24}이며 비트 심도 인자가 없고, 스템은 항상 \texttt{32f}입니다. 허용값은 \texttt{16}/\texttt{24}/\texttt{32f}뿐이고 맨 \texttt{32}는 거부됩니다. 채널: 버스 리미터는 스테레오만 지원하므로 모노 내보내기에서 요구하면 크게 실패합니다. 모노 소재는 업믹스 없이 모노로 기록됩니다.
+
+CLI와 MCP의 비트 깊이/채널에 대해 네 가지를 더 밝힌다. CLI는 \texttt{--wav-bit-depth}(\texttt{16}/\texttt{24}/\texttt{32f}, 기본 \texttt{24}, 프로젝트 깊이를 따르지 않음)와 \texttt{--wav-sample-rate}(프로젝트 레이트만)로 깊이와 레이트를 고르며, \texttt{.flac}와 \texttt{.bw64} 확장자도 CLI에서 쓸 수 있고, FLAC과 \texttt{32f}의 조합은 CLI에서도 대화상자와 마찬가지로 분명히 거부되며 파일을 쓰지 않는다. MCP에는 \texttt{bitDepth} 파라미터도 채널 파라미터도 없어 마스터는 항상 24비트 스테레오, 스템은 항상 \texttt{32f}이며 깊이나 채널을 고를 수 없다. RF64는 MCP 형식 \texttt{rf64}가 강제할 때만 쓰이고(크기와 무관하게 RF64 헤더), GUI/CLI 출력 파일 이름에 \texttt{.rf64} 확장자를 붙이면 분명히 거부된다(이 빌드에는 해당 컨테이너가 없다). \texttt{.wav} 페이로드가 RF64 헤더로 자동 전환되는 것은 4 GiB를 넘을 때뿐이다. MP3/OGG는 손실 코덱이라 비트 깊이 의미가 없어 \texttt{16}비트(또는 임의의 깊이)를 명시적으로 골라도 조용히 무시될 뿐 거부되지 않는다. FLAC과 \texttt{32f}의 분명한 거부와 비대칭이므로, 고른 깊이를 손실 파일의 속성으로 취급해서는 안 된다.
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 
@@ -76,9 +78,9 @@
         \texttt{.ogg}이면 바이트를 쓰기 전에 크게 거부합니다.
 \end{itemize}
 
-비트 깊이는 문자열 그대로 비교하므로 \texttt{32F}나 \texttt{f32}도 거부되며, 명령줄에서도 같은 오타는 같은 이유로 실패한다. 샘플 레이트·비트 깊이·길이 중 하나라도 쓸 수 없으면 내보내기는 메시지를 내고 실패하며 \textbf{파일을 쓰지 않는다}. 잘린 파일도, 조용히 다른 깊이로 바꾼 결과도 남지 않는다(현재 유일한 예외는 아래 FLAC 32f가 16비트로 기록되는 경우).
+비트 깊이는 문자열 그대로 비교하므로 \texttt{32F}나 \texttt{f32}도 거부되며, 명령줄에서도 같은 오타는 같은 이유로 실패한다. 샘플 레이트·비트 깊이·길이 중 하나라도 쓸 수 없으면 내보내기는 메시지를 내고 실패하며 \textbf{파일을 쓰지 않는다}. 잘린 파일도, 조용히 다른 깊이로 바꾼 결과도 남지 않는다.
 
-형식 경계를 한곳에 모은다(실제로 기록된 파일이 기준): \texttt{.wave}와 \texttt{.rf64} 확장자도 지원되며, WAV 페이로드가 4 GiB를 넘으면 자동으로 RF64 컨테이너로 바뀐다. \texttt{32f}를 고르고 확장자가 \texttt{.flac}이면 현재 실제로 기록되는 것은 16비트 PCM이다(FLAC은 16/24비트로만 기록되며, 24비트로 기록하려면 24비트를 골라야 한다). 납품 전에 실제 비트 깊이를 확인하고 32f로 기록됐다고 주장하지 말 것. 내보내기 샘플 레이트는 프로젝트 샘플 레이트와 같을 수밖에 없으며, 바꾸려면 먼저 프로젝트 쪽을 바꿔야 한다. 프로젝트 레이트는 44100/48000/88200/96000/192000 Hz 다섯 가지뿐이고 176.4 kHz도 384 kHz도 없다. MP3는 CBR 192 kbps 고정, OGG는 quality 4.0 고정으로 둘 다 조절할 수 없고 VBR 선택지도 없다. streaming $-14$ LUFS나 EBU R128 $-23$ LUFS 같은 이름 있는 프리셋에는 GUI/CLI/MCP 입구가 없으므로 \texttt{--loudness-target}에 직접 수치를 넣는다. 내보내기 채널은 모노나 스테레오뿐이며 5.1 멀티채널 내보내기는 없고 BW64/ADM으로도 달라지지 않는다.
+형식 경계를 한곳에 모은다(실제로 기록된 파일이 기준): \texttt{.wave} 확장자도 지원되지만 \texttt{.rf64} 확장자는 분명히 거부되며, WAV 페이로드가 4 GiB를 넘으면 자동으로 RF64 컨테이너로 바뀐다.\texttt{32f}를 고르고 확장자가 \texttt{.flac}이면 내보내기는 분명히 거부되고 파일을 쓰지 않는다(FLAC은 16/24비트로만 기록된다). 조용히 16비트로 기록되는 일은 없다. 내보내기 샘플 레이트는 프로젝트 샘플 레이트와 같을 수밖에 없으며, 바꾸려면 먼저 프로젝트 쪽을 바꿔야 한다. 프로젝트 레이트는 44100/48000/88200/96000/192000 Hz 다섯 가지뿐이고 176.4 kHz도 384 kHz도 없다. MP3는 CBR 192 kbps 고정, OGG는 quality 4.0 고정으로 둘 다 조절할 수 없고 VBR 선택지도 없다. streaming $-14$ LUFS나 EBU R128 $-23$ LUFS 같은 이름 있는 프리셋에는 GUI/CLI/MCP 입구가 없으므로 \texttt{--loudness-target}에 직접 수치를 넣는다. 내보내기 채널은 모노나 스테레오뿐이며 5.1 멀티채널 내보내기는 없고 BW64/ADM으로도 달라지지 않는다.
 
 디더는 결정적이며 시드는 진입점마다 다릅니다. GUI 와 CLI 내보내기는 기본 시드가 \textbf{1} 이므로 같은 프로젝트를 두 번 내보내면 바이트 단위로 같습니다. MCP \texttt{yeban\_render\_master} 는 "프로젝트의 \texttt{rng\_seed} + 마스터 버스 노드"에서 시드를 파생하므로 같은 프로젝트라도 GUI 와 MCP 내보내기의 디더 열이 다릅니다(오디오 내용은 같고 디더 바닥만 다릅니다). 녹음은 항상 시드 1 입니다. "내보내기 디더"가 아닌 경로가 셋 있습니다. 녹음은 항상 24비트 정수에 TPDF 를 더해 씁니다. 샘플 편집 쓰기는 원본 파일 비트 깊이로 반올림만 하고 디더를 \textbf{걸지 않습니다}. 스템 내보내기는 항상 32-bit Float 이며 디더가 없습니다.
 
@@ -149,7 +151,7 @@ FLAC 내보내기의 샘플 레이트 상한은 655350 Hz(합법 범위 1--65535
 
 \subsection{메타데이터, BEXT 및 기본 파일 이름}
 
-GUI는 일곱 가지 출력 확장자를 받습니다: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg}. \texttt{.wave}는 WAV의 별칭이고 \texttt{.rf64}는 RF64/BW64 계열의 별칭입니다. MCP \texttt{yeban\_render\_master}는 여섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac})을 받으며 \texttt{wave}는 없습니다. 프로젝트 정보 필드 자체는 2장의 프로젝트 정보 소절에서 편집하고, 아래 표는 그 내보내기 대상을 보여줍니다.
+GUI는 일곱 가지 출력 확장자를 받습니다: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg}. \texttt{.wave}는 WAV의 별칭이고 \texttt{.rf64}는 고를 수 있는 컨테이너가 아니며 그 확장자로 쓰는 것은 분명히 거부된다. MCP \texttt{yeban\_render\_master}는 여섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac})을 받으며 \texttt{wave}는 없습니다. 프로젝트 정보 필드 자체는 2장의 프로젝트 정보 소절에서 편집하고, 아래 표는 그 내보내기 대상을 보여줍니다.
 
 \textbf{프로젝트 메타데이터 필드의 행선지}
 

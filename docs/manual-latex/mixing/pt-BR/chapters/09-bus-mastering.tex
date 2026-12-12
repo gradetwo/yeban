@@ -248,15 +248,9 @@ O diálogo de exportação tem nove grupos de controles (incluído o alcance): c
 \hline
 Controle & Padrão & Comportamento \\
 \hline
-Caminho de saída & nenhum & navegue ou digite; preencher o caminho não exporta \\
-Taxa de amostragem & \texttt{auto} & segue o projeto, ou escolha \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} ou \texttt{192000}; não mostra a taxa do projeto, então não leia \texttt{auto} como 48 kHz fixos \\
-Profundidade de bits & \texttt{24} & inteiros 16/24 usam dither TPDF; float 32f passa direto sem dither \\
-Duração & Fim audível do projeto & preenchida quando a caixa de diálogo abre; limpá-la volta para o padrão de 8 s, não para a música inteira. Confira você mesmo as caudas longas e as caudas silenciosas \\
-Limitador de bus & desligado & um booleano por exportação; parâmetros fixos; não fica salvo no projeto, não pode ser desfeito \\
-
 Caminho de saída & nenhum & procurar ou digitar; só o caminho não exporta \\
 Taxa de amostragem & \texttt{auto} & segue o projeto; a taxa atual não é mostrada, então \texttt{auto} não é um 48 kHz fixo \\
-Profundidade de bits & \texttt{24} & 16/24 inteiros passam por dither TPDF; 32f flutua sem dither \\
+Profundidade de bits & \texttt{24} & 16/24 inteiros passam por dither TPDF; 32f flutua sem dither; FLAC arredonda deterministicamente sem dither, 32f com FLAC é recusado em voz alta \\
 Canais & \texttt{2} & mono 1 / estéreo 2, estéreo por padrão \\
 Contêiner & \texttt{WAV} & WAV ou BW64 \\
 Diretório de dados ADM & vazio & vazio = sem ADM; preenchido exporta BW64 \\
