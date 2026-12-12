@@ -185,6 +185,8 @@ Cmd/Ctrl+Shift+S，触发另存为。两列的说法要分清：\texttt{--print-
 
 走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout} / \texttt{-up}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。
 
+这一段说的是界面与模型层；MCP 那条路不能改音量。MCP 的 \texttt{setTransportConfig} 载荷里没有 \texttt{metronomeVolume} 字段：schema 只声明 \texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}，后三者全部必填，多带的键会把整份载荷拒掉并回 \texttt{unknownTransportConfigField}。解析载荷时音量只是临时填缺省 100，真正应用到工程时保留工程现值——所以 MCP 既设不了音量，也不会把它重置成 100。上一段提到的 \texttt{Op::SetTransportConfig} 是模型层的撤销单元，不是 MCP 的同名操作，别把两者混为一谈。音量数值是线性百分比、不是 dB 标度；0 即静音，但节拍器开关保持原状；缺省 100 时工程文件省略 \texttt{metronome\_volume} 键，旧工程无此键按 100 读。满音量强拍峰值 0.5。
+
 预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
 
 \section{帮助主题映射}

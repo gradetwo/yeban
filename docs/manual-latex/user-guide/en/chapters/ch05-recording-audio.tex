@@ -120,6 +120,8 @@ starting a recording with a 1- or 2-bar count-in plays exactly that many clicks 
 metronome plan for the pre-roll and restores the pre-recording state when the take starts).
 To have a click on every beat while recording, leave the metronome switch on.
 
+The readout itself is a linear percentage, not a dB scale: the sounding side multiplies it in linearly. Setting it to 0 silences the click, but the metronome switch state stays as it was (volume and the switch are two independent fields). The readout box is not editable and there is no draggable slider --- only the $-$ / $+$ buttons, five steps each; starting from the default 100 every reachable value is a multiple of five, so a value such as 37 can only be typed into the project file by hand, after which the buttons step from that current value.
+
 \subsection{Reading the section band}
 
 Above the arrangement and just above the ruler sits the section band (18 pixels high):

@@ -116,6 +116,8 @@ previa produce 4–8 clics en 4/4 — uno por pulso (1 compás = 4 clics, 2 comp
 el estado anterior al empezar la toma). Para tener un clic en cada pulso durante la grabación, deje el
 metrónomo encendido.
 
+La lectura en sí es un porcentaje lineal, no una escala en dB: la reproducción lo multiplica linealmente. A 0 el clic queda en silencio, pero el estado del interruptor del metrónomo no cambia (volumen y encendido/apagado son dos campos independientes). La lectura no es editable y no hay deslizador que arrastrar --- solo los botones $-$ y $+$ , de cinco en cinco; partiendo del valor por defecto 100 todos los valores alcanzables son múltiplos de cinco, así que un valor como 37 solo se puede escribir a mano en el archivo del proyecto, y después los botones parten de ese valor actual.
+
 \subsection{Entrada MIDI por hardware}
 
 Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración de entrada MIDI», donde se puede actualizar y elegir un puerto de entrada MIDI físico. Elegir un puerto lo conecta de inmediato; el nombre del dispositivo se recuerda y se restaura en el próximo inicio. «Desactivar entrada MIDI» desconecta. Mientras dura la conexión, los eventos llegan al motor en cuanto aparecen y se pueden escuchar directamente. El botón «Entrada MIDI (hardware)» de la barra de módulos hace una captura separada de 3 segundos y escribe las notas emparejadas en la primera pista que no es el bus principal y tiene una colocación de clip MIDI; si no hay ninguna pista así, la captura se rechaza con un aviso (no se crea automáticamente ninguna pista ni ningún clip).

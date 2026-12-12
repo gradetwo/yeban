@@ -116,6 +116,8 @@ Deshalb klickt er auch bei ausgeschaltetem Metronom: Ein Start mit 1 oder 2 Takt
 diese Klicks (der Host erzwingt dafür einen Metronom-Plan und stellt den Zustand vor der Aufnahme beim
 Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Klick will, lässt das Metronom an.
 
+Die Anzeige selbst ist ein linearer Prozentwert, keine dB-Skala: die Klangseite multipliziert ihn linear hinein. Bei 0 ist der Klick stumm, der Schaltzustand des Metronoms bleibt aber unverändert (Lautstärke und Ein/Aus sind zwei unabhängige Felder). Die Anzeige ist nicht editierbar, es gibt keinen ziehbaren Regler --- nur die Tasten $-$ und $+$ mit je fünf Schritten; vom Standard 100 aus sind alle erreichbaren Werte Vielfache von fünf, ein Wert wie 37 lässt sich nur von Hand in der Projektdatei setzen, danach schreiten die Tasten von diesem aktuellen Wert aus.
+
 \subsection{Hardware-MIDI-Eingang}
 
 GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist und eine MIDI-Clip-Platzierung hat; gibt es keine solche Spur, wird die Aufnahme lautstark abgelehnt (es wird weder eine Spur noch ein Clip automatisch angelegt).

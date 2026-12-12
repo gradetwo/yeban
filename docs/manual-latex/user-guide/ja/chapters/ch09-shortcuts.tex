@@ -196,6 +196,8 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout} / \texttt{-up}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{crates/yeban-model/src/project.rs}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。
 
+この段落が説明しているのは画面とモデル層で、MCP の経路では音量を変えられません。MCP の \texttt{setTransportConfig} のペイロードに \texttt{metronomeVolume} フィールドはありません。スキーマが宣言するのは \texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} だけで、後ろの 3 つはすべて必須です。余分なキーがあるとペイロード全体が拒否され、\texttt{unknownTransportConfigField} が返ります。ペイロードの解析時に音量は既定 100 で仮に埋められるだけで、プロジェクトへ適用するときはプロジェクトの現在値が保たれます。つまり MCP は音量を設定できず、100 に戻すこともありません。前の段落の \texttt{Op::SetTransportConfig} はモデル層の取り消し単位であり、同名の MCP 操作ではありません。両者を混同しないでください。値は線形のパーセントで、dB スケールではありません。0 は無音ですが、メトロノームのスイッチ状態はそのままです。既定 100 のときプロジェクトファイルは \texttt{metronome\_volume} キーを省略し、そのキーのない旧プロジェクトは 100 として読みます。満音量での強拍のピークは 0.5 です。
+
 カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
 
 \section{ヘルプトピック対応表}

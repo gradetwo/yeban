@@ -111,6 +111,8 @@ décompte produit exactement ces clics (l'hôte force un plan de métronome pour
 l'état d'avant la prise au départ de celle-ci). Pour un clic sur chaque temps pendant l'enregistrement,
 laissez le métronome activé.
 
+La valeur elle-même est un pourcentage linéaire, pas une échelle en dB : la restitution la multiplie linéairement. À 0 le clic est muet, mais l'état de l'interrupteur du métronome ne change pas (volume et marche/arrêt sont deux champs indépendants). La valeur n'est pas éditable et il n'y a pas de curseur à glisser --- seuls les boutons $-$ et $+$ , par pas de cinq ; depuis le défaut 100, toutes les valeurs atteignables sont des multiples de cinq, une valeur comme 37 ne peut être saisie qu'à la main dans le fichier du projet, après quoi les boutons partent de cette valeur courante.
+
 \subsection{Lire la bande de sections}
 
 Au-dessus de l'arrangement, juste au-dessus de la règle, court la bande de sections
