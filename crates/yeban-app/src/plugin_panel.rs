@@ -30,9 +30,21 @@ pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String>
 /// 插件装载的执行口径（T-FIX-338，T-FIX-2005304 / 审计 B7 修订）。
 pub const PLUGIN_REGISTRATION_NOTE: &str = "VST3 乐器/效果器与 CLAP 效果器（每轨首台）均在实时播放中执行；离线导出与整曲预览按顺序执行已装载的插件链（每轨首台乐器 + 全部效果器）。";
 
-/// 在 `lang` 下的插件登记说明。中文态直接返回常量；其余八语不得残留中文。
+/// 面板常驻说明（T-FIX-2016612 / 裁决 3697 F-02）：登记说明后附崩溃与
+/// 原生代码风险声明。打开「插件与 ARA」面板与语言刷新时，宿主把本函数
+/// 结果写入 `plugin_notice` 可见区，故用户在装载第三方插件前即可看到
+/// 风险声明（不藏二级菜单、不等崩溃后才出现）；九语随当前语言取译文。
 #[must_use]
-pub fn plugin_registration_note_in(lang: Language) -> &'static str {
+pub fn plugin_registration_note_in(lang: Language) -> String {
+    format!(
+        "{} {}",
+        plugin_registration_only_note_in(lang),
+        plugin_crash_risk_note_in(lang)
+    )
+}
+
+/// 在 `lang` 下的插件登记说明。中文态直接返回常量；其余八语不得残留中文。
+fn plugin_registration_only_note_in(lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
         ZhCn => PLUGIN_REGISTRATION_NOTE,
@@ -1484,6 +1496,41 @@ mod scan_status_text_tests {
         ];
         for (lang, want) in LANGS.iter().zip(expected.iter()) {
             assert_eq!(r.status_text_in(*lang), *want, "lang {lang:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        PLUGIN_CRASH_RISK_NOTE, plugin_crash_risk_note_in, plugin_registration_note_in,
+        plugin_registration_only_note_in,
+    };
+    use crate::cli::Language;
+
+    /// T-FIX-2016612：面板常驻说明路径必须带上崩溃风险声明——九语各取
+    /// 对应非空译文、逐字附在登记说明之后，非中文语无中文原文残留。
+    #[test]
+    fn panel_notice_includes_crash_risk_note_in_all_languages() {
+        use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        for lang in [ZhCn, EnUs, FrFr, EsEs, PtBr, JaJp, KoKr, RuRu, DeDe] {
+            let crash = plugin_crash_risk_note_in(lang);
+            assert!(!crash.is_empty(), "{lang:?} crash note must be non-empty");
+            let notice = plugin_registration_note_in(lang);
+            assert_eq!(
+                notice,
+                format!("{} {crash}", plugin_registration_only_note_in(lang)),
+                "{lang:?} panel notice must append the crash note verbatim"
+            );
+            if lang == ZhCn {
+                assert_eq!(crash, PLUGIN_CRASH_RISK_NOTE);
+            } else {
+                assert_ne!(crash, PLUGIN_CRASH_RISK_NOTE, "{lang:?}");
+                assert!(
+                    !notice.contains("扫描/验证已在独立进程隔离"),
+                    "{lang:?} panel notice must not retain the Chinese crash note"
+                );
+            }
         }
     }
 }
