@@ -200,6 +200,9 @@ pub fn synthesise_impulse_response_mix3(
     };
     if pre > 0 {
         ir.rotate_right(pre);
+        // rotate 只是把尾部回卷到头部；头部 pre 帧必须置零才是真静音
+        // （审计 552 I1），否则短 len / 长 decay 时主起音前漏尾巴噪声。
+        ir[..pre].fill(0.0);
     }
     // L2 能量归一化（Σ ir² = 1）；全零时原样返回（静音 IR，卷积系数会拒绝）。
     let energy: f64 = ir.iter().fold(0.0f64, |acc, value| {
@@ -1077,6 +1080,27 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
 mod tests {
     use super::*;
     use yeban_model::ParameterValue;
+
+    /// 审计 552 I1：mix3 前置静音必须是真静音——头部 `pre` 帧全零，
+    /// 不能只是 `rotate_right` 把 IR 尾部回卷到主起音之前。
+    #[test]
+    fn mix3_predelay_head_is_true_silence() {
+        // 480 帧、长 decay（尾部显著非零）、predelay 1ms @48k = 48 帧。
+        let ir = synthesise_impulse_response_mix3(480, 10.0, 48_000, 7, 0.0, 0.0, 0.001);
+        assert_eq!(ir.len(), 480);
+        assert!(
+            ir[..48].iter().all(|v| *v == 0.0),
+            "头部 pre=48 帧必须全零，实际前几帧: {:?}",
+            &ir[..8]
+        );
+        // 静音之后仍有信号，且 L2 能量归一化保持。
+        assert!(ir[48..].iter().any(|v| *v != 0.0));
+        let energy: f64 = ir.iter().map(|v| f64::from(*v) * f64::from(*v)).sum();
+        assert!((energy - 1.0).abs() < 1e-5, "energy={energy}");
+        // predelay 超长时封顶 frames-1：除最后一帧外全零。
+        let capped = synthesise_impulse_response_mix3(64, 10.0, 48_000, 7, 0.0, 0.0, 1.0);
+        assert!(capped[..63].iter().all(|v| *v == 0.0));
+    }
 
     /// T-FIX-2016253：`strip_param_names` 与 `strip_of` 的识别集必须一致——
     /// 对 `StripField::SPELLINGS` 的每一个名字，单参数设备须同时被两者识别；
