@@ -6551,6 +6551,16 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     let path = match arg_str(call, "path") {
         Some(raw) if !raw.trim().is_empty() => {
             let path = PathBuf::from(raw);
+            // T-FIX-2017723：导出为纯 XML 文本，`.mxl` 压缩容器后缀响亮拒绝。
+            if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("mxl"))
+            {
+                return Err(Fault::invalid_param_msg(format!(
+                    "拒绝导出到 `{}`：MusicXML 导出为纯 XML 文本，不是 .mxl 压缩容器；请改用 .musicxml 或 .xml 后缀",
+                    path.display()
+                )));
+            }
             store::guard_file_output_with_extensions(
                 &path,
                 Some(domain.active_path().expect("require_active 已保证")),

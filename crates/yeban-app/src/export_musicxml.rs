@@ -6,6 +6,20 @@ use std::path::Path;
 use yeban_midi::musicxml_export::{MusicXmlExport, export_musicxml};
 use yeban_model::YebanProjectV1;
 
+/// T-FIX-2017723：导出恒写纯 XML 文本，`.mxl` 是 ZIP 压缩容器后缀——落纯文本
+/// 冒充容器会让下游按 zip 解析必失败且无警告（静默误导）。大小写不敏感拒绝。
+fn mxl_extension_rejection(path: &Path) -> Option<String> {
+    let is_mxl = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mxl"));
+    is_mxl.then(|| {
+        format!(
+            "拒绝导出到 `{}`：MusicXML 导出为纯 XML 文本，不是 .mxl 压缩容器；请改用 .musicxml 或 .xml 后缀",
+            path.display()
+        )
+    })
+}
+
 /// 工程 → MusicXML 文本（含报告）。
 pub fn export_project_musicxml(project: &YebanProjectV1) -> Result<MusicXmlExport, String> {
     let (score, skipped) = yeban_midi::musicxml_export::project_to_export_score(project);
@@ -22,6 +36,9 @@ pub fn write_project_musicxml(
     project: &YebanProjectV1,
     path: &Path,
 ) -> Result<MusicXmlExport, String> {
+    if let Some(rejection) = mxl_extension_rejection(path) {
+        return Err(rejection);
+    }
     let export = export_project_musicxml(project)?;
     std::fs::write(path, export.xml.as_bytes())
         .map_err(|error| format!("写入 `{}` 失败: {error}", path.display()))?;
@@ -86,6 +103,11 @@ pub enum MusicXmlExportError {
         /// 已存在的目标路径。
         path: std::path::PathBuf,
     },
+    /// T-FIX-2017723：目标后缀为 `.mxl`（压缩容器），导出为纯 XML 文本，拒绝落盘。
+    MxlExtension {
+        /// 被拒绝的目标路径。
+        path: std::path::PathBuf,
+    },
     /// 写出失败（结构/拍号参数非法）。
     Export(String),
     /// 原子写盘失败。
@@ -98,6 +120,11 @@ impl std::fmt::Display for MusicXmlExportError {
             Self::TargetExists { path } => {
                 write!(f, "目标已存在，拒绝覆盖：{}", path.display())
             }
+            Self::MxlExtension { path } => write!(
+                f,
+                "{}",
+                mxl_extension_rejection(path).unwrap_or_else(|| path.display().to_string())
+            ),
             Self::Export(detail) => write!(f, "{detail}"),
             Self::Save(detail) => write!(f, "{detail}"),
         }
@@ -112,6 +139,11 @@ pub fn write_project_musicxml_with_policy(
     path: &Path,
     overwrite: bool,
 ) -> Result<MusicXmlExportFileReport, MusicXmlExportError> {
+    if mxl_extension_rejection(path).is_some() {
+        return Err(MusicXmlExportError::MxlExtension {
+            path: path.to_path_buf(),
+        });
+    }
     let existed = path.exists();
     if existed && !overwrite {
         return Err(MusicXmlExportError::TargetExists {
@@ -132,4 +164,44 @@ pub fn write_project_musicxml_with_policy(
         rests: export.report.rests,
         unsupported: export.report.unsupported,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-FIX-2017723 判据：`.mxl`（含大写）两面写入口都响亮拒绝且不落盘；
+    /// `.musicxml`/`.xml` 正常写出纯 XML。
+    #[test]
+    fn mxl_extension_is_rejected_loudly_and_writes_nothing() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-musicxml-mxl-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let project = YebanProjectV1::default();
+        for name in ["score.mxl", "score.MXL", "score.MxL"] {
+            let path = dir.join(name);
+            let err =
+                write_project_musicxml_with_policy(&project, &path, true).expect_err("mxl 应被拒");
+            assert!(
+                matches!(err, MusicXmlExportError::MxlExtension { .. }),
+                "{err}"
+            );
+            let text = err.to_string();
+            assert!(
+                text.contains("纯 XML") && text.contains(".musicxml"),
+                "{text}"
+            );
+            assert!(!path.exists(), "{name} 不应落盘");
+            assert!(write_project_musicxml(&project, &path).is_err());
+            assert!(!path.exists(), "{name} 不应落盘");
+        }
+        for name in ["score.musicxml", "score.xml"] {
+            let path = dir.join(name);
+            write_project_musicxml_with_policy(&project, &path, true)
+                .unwrap_or_else(|error| panic!("{name} 应通过：{error}"));
+            assert!(path.exists(), "{name} 应落盘");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
