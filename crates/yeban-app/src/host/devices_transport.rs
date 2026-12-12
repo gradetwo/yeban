@@ -6989,6 +6989,77 @@ pub(super) fn apply_loop_range_from_selection(
         false,
     );
 }
+/// 严格匹配 `^Marker (\d+)$` 的标签编号；其它标签返回 `None`。
+fn marker_label_number(label: &str) -> Option<u64> {
+    let digits = label.strip_prefix("Marker ")?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// T-FIX-2016787：新标记默认名 `Marker N` 的单一命名口径。
+///
+/// N 取现存 `Marker <数字>` 后缀最大值与本会话已发高水位
+/// `issued_high_water` 二者较大者 + 1；无此类标签且高水位为 0 时为 1；
+/// 若该编号已被占用则顺延到未用编号。删除后不重名，也不复用已删名字
+/// （含删掉最大号：高水位保证不回退）。
+fn next_marker_label(existing_labels: &[&str], issued_high_water: u64) -> String {
+    let mut next = existing_labels
+        .iter()
+        .filter_map(|label| marker_label_number(label))
+        .max()
+        .unwrap_or(0)
+        .max(issued_high_water)
+        .saturating_add(1);
+    while existing_labels
+        .iter()
+        .any(|label| marker_label_number(label) == Some(next))
+    {
+        next = next.saturating_add(1);
+    }
+    format!("Marker {next}")
+}
+
+#[cfg(test)]
+mod marker_naming_tests {
+    use super::next_marker_label;
+
+    /// 加 3 颗、删其中 1 颗、再加 1 颗：现存 3 颗标签互不相同。
+    #[test]
+    fn marker_label_after_delete_does_not_collide() {
+        let mut labels: Vec<String> = Vec::new();
+        let mut issued = 0_u64;
+        for _ in 0..3 {
+            let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+            let label = next_marker_label(&refs, issued);
+            issued = issued.max(super::marker_label_number(&label).unwrap_or(0));
+            labels.push(label);
+        }
+        assert_eq!(labels, ["Marker 1", "Marker 2", "Marker 3"]);
+        labels.remove(0);
+        let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let label = next_marker_label(&refs, issued);
+        labels.push(label);
+        let mut sorted = labels.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), labels.len(), "labels collide: {labels:?}");
+    }
+
+    /// 删掉最大号后新加不复用该号。
+    #[test]
+    fn marker_label_after_deleting_max_does_not_reuse_it() {
+        let labels = ["Marker 1", "Marker 2"];
+        // 本会话曾发出 Marker 3（已删），高水位为 3。
+        assert_eq!(next_marker_label(&labels, 3), "Marker 4");
+        // 无高水位时按现存最大值 + 1；无此类标签时为 1。
+        assert_eq!(next_marker_label(&labels, 0), "Marker 3");
+        assert_eq!(next_marker_label(&[], 0), "Marker 1");
+        assert_eq!(next_marker_label(&["Intro", "Marker x"], 0), "Marker 1");
+    }
+}
+
 /// T-FIX-2006665：播放标记动作的接线（添加 / 跳转 / 重命名 / 删除）。
 pub fn wire_marker_actions(
     ui: &MainWindow,
@@ -6997,16 +7068,26 @@ pub fn wire_marker_actions(
 ) {
     let undo_for_marker = undo.clone();
     let marker_seek_engine = Rc::clone(&engine);
+    // T-FIX-2016787：本会话已发出的 Marker 编号高水位。纯现存标签口径下
+    // 删掉最大号后 max+1 会复用该号，故命名同时参考高水位，删除不复用。
+    let marker_issued_high_water = Rc::new(Cell::new(0_u64));
     ui.on_marker_add({
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
+        let issued_high_water = Rc::clone(&marker_issued_high_water);
         move || {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let label = port
-                .with_project(|p| format!("Marker {}", p.markers.len() + 1))
+                .with_project(|p| {
+                    let labels: Vec<&str> = p.markers.iter().map(|m| m.label.as_str()).collect();
+                    next_marker_label(&labels, issued_high_water.get())
+                })
                 .unwrap_or_else(|| "Marker".to_owned());
+            if let Some(number) = marker_label_number(&label) {
+                issued_high_water.set(issued_high_water.get().max(number));
+            }
             let op = yeban_model::Op::AddPlaybackMarker {
                 marker: yeban_model::PlaybackMarker {
                     id: yeban_model::EntityId::new(),
