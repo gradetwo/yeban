@@ -31,8 +31,9 @@
   \item[temps (beat)] L'unité rythmique de base ; le chiffrage de mesure compte les temps par mesure et leur valeur. 拍。
   \item[chiffrage de mesure] Le nombre de temps par mesure et la valeur du temps. 拍号。
   \item[mesure] Une unité de temps définie par le chiffrage de mesure. 小节。
-  \item[carte de tempo] Changements de tempo aux ticks supérieurs à 0 (\texttt{tempo\_map}) ; le tick 0 utilise le BPM de base. 速度图。
+  \item[carte de tempo] Un tableau des changements de tempo par tick : le tick 0 utilise le BPM de base du projet, un point à tick $>0$ passe à son BPM à partir de ce tick. 速度图。
   \item[carte de mesure] Changements de mesure aux ticks supérieurs à 0 (\texttt{time\_signature\_map}) ; le tick 0 utilise la mesure supérieure. 拍号映射。
+  \item[étirement élastique] Une transformation audio par clip qui change la durée de lecture et la longueur des fondus sans changer la hauteur ni les données audio ; le rapport vit dans \texttt{stretch\_ratio} et ne suit pas la carte de tempo. 弹性拉伸。
   \item[mesure] Une unité de temps définie par la chiffrage de mesure. 小节。
   \item[tick] La plus petite unité du code temporel ; le code temporel se lit BBB.BB.TTT et le dernier groupe est en ticks, à PPQ 960. tick。
   \item[code temporel (timecode)] Une lecture de position au format BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres), tick (3 chiffres). 时间码。

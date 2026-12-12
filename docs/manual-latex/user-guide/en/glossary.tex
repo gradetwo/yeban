@@ -28,6 +28,8 @@
   \item[metronome / count-in] The metronome is a continuous beat during playback (toggled with Cmd/Ctrl+Alt+N); the count-in is a pre-record count, not a switch but a 0/1/2-bar cycle (Cmd/Ctrl+Alt+D, ToggleCountIn). The two are controlled separately. 节拍器与预备拍.
   \item[cycle / loop] Repeated playback over a selected range; key C. 循环.
   \item[tempo] Playback speed expressed in BPM. 速度.
+  \item[tempo map] A table of tempo changes by tick: tick 0 uses the project base BPM, and a point at tick $>0$ switches to its BPM from that tick on. 速度图.
+  \item[elastic stretch] A clip-level audio transform that changes playback duration and fade length without changing pitch or the audio data; the ratio lives in \texttt{stretch\_ratio} and does not follow the tempo map. 弹性拉伸.
   \item[beat] The basic musical time unit; the time signature counts beats per bar and their value. 拍.
   \item[time signature] Beats per bar and the beat value. 拍号.
   \item[tempo map] Tempo changes at ticks greater than 0 (\texttt{tempo\_map}); tick 0 uses the base BPM. 速度图.

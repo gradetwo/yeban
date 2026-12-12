@@ -273,6 +273,14 @@ Der Wert ist in dB und muss nur endlich sein: es gibt keine dB-Unter- oder Oberg
 und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (etwa
 \texttt{-1.5dB}); ein stummgeschalteter Clip zeigt Muted, ein MIDI-Clip gar keinen dB-Wert.
 
+\section{Elastische Dehnung: Stretch und Pitch}
+
+Die Karte „Region`` im Inspektor enthält zusätzlich elastische Parameter, die nur für Audioclips gelten. Die Karte heißt „Elastisch · Stretch 5\% / Pitch 10 Cent`` und hat zwei Zeilen, „Stretch`` und „Pitch``, jeweils mit Verkleinern, Vergrößern und dem aktuellen Wert. Stretch bewegt sich pro Klick um 5 Prozentpunkte und ist auf 25\%--400\% (0.25×--4.00×) begrenzt; der Wert wird mit zwei Nachkommastellen angezeigt, zum Beispiel \texttt{1.05×}. Pitch bewegt sich pro Klick um 10 Cent und ist auf $\pm$1200 Cent (eine Oktave) begrenzt. Ein Klick ist ein \texttt{Op::SetClipAudioTransform}, also ein Schritt Rückgängig.
+
+Die Parameter gelten nur für Audioclips. Bei ausgewähltem MIDI-Clip erscheint die Karte nicht; ein direkter Aufruf außerhalb der Oberfläche wird abgelehnt, mit dem Hinweis, dass elastische Parameter nur für Audioclips gelten, und nicht stillschweigend ignoriert.
+
+Stretch und Pitch sind zwei unabhängige Felder (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}) und werden nicht aus der Tempo-map abgeleitet: Eine Tempoänderung oder eine Szenen-Tempo-Überschreibung ändert nur die Zeitachsenumrechnung und das Abspieltempo, dehnt Audioclips aber nicht automatisch. Die Dehnung ändert die Abspieldauer und die Länge der Ein- und Ausblendungen, nicht die Audiodaten selbst.
+
 \section{Clip-Stummschaltung}
 
 Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.

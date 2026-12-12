@@ -247,6 +247,14 @@ La valeur est en dB et doit seulement être finie : il n'y a ni plancher ni plaf
 en dB, puis convertit en gain linéaire. L'étiquette de la timeline affiche le gain réel
 (par exemple \texttt{-1.5dB}) ; un clip muet affiche Muted, un clip MIDI n'affiche aucun dB.
 
+\section{Élastique : étirement et hauteur}
+
+La carte « Région » de l'inspecteur contient en plus des paramètres élastiques qui ne s'appliquent qu'aux clips audio. La carte s'intitule « Élastique · étirement 5\% / hauteur 10 cents » et comporte deux lignes, « Étirement » et « Hauteur », chacune avec un bouton de réduction, un bouton d'augmentation et la valeur courante. L'étirement avance de 5 points de pourcentage par clic et reste borné à 25\%--400\% (0.25×--4.00×) ; la valeur s'affiche avec deux décimales, par exemple \texttt{1.05×}. La hauteur avance de 10 cents par clic et reste bornée à $\pm$1200 cents (une octave). Un clic vaut un \texttt{Op::SetClipAudioTransform}, donc une étape d'annulation.
+
+Ces paramètres ne s'appliquent qu'aux clips audio. Avec un clip MIDI sélectionné, la carte n'apparaît pas ; une écriture hors interface est refusée par un message indiquant que les paramètres élastiques ne concernent que les clips audio, au lieu d'être ignorée.
+
+Étirement et hauteur sont deux champs indépendants (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), et non dérivés de la carte de tempo : changer le tempo du projet ou ajouter une dérogation de tempo de scène ne modifie que la conversion de la ligne de temps et la vitesse de lecture, sans étirer automatiquement un clip audio. L'étirement change la durée de lecture et la longueur des fondus, pas les données audio.
+
 \section{Muet du clip}
 
 Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.

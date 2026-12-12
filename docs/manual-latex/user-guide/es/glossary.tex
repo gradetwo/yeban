@@ -25,6 +25,8 @@
   \item[metrónomo / cuenta atrás] El metrónomo es un pulso continuo durante la reproducción (Cmd/Ctrl+Alt+N para encenderlo y apagarlo); la cuenta de entrada es un conteo previo a la grabación, no un interruptor, sino un ciclo de 0/1/2 compases (Cmd/Ctrl+Alt+D, ToggleCountIn). Ambos se controlan por separado. 节拍器与预备拍。
   \item[punch-in / punch-out] El tramo de punch de la barra de transporte: la grabación empieza en el punto de punch-in y termina en el de punch-out; \texttt{punch-in-ticks} = -1 indica que no hay punch. 打点入 / 打点出。
   \item[tempo] La velocidad de reproducción expresada en BPM. 速度。
+  \item[mapa de tempo] Una tabla de cambios de tempo por tick: el tick 0 usa el BPM base del proyecto y un punto en tick $>0$ cambia a su BPM desde ese tick. 速度图。
+  \item[estiramiento elástico] Una transformación de audio por clip que cambia la duración de reproducción y la longitud de los fundidos sin cambiar el tono ni los datos de audio; la relación vive en \texttt{stretch\_ratio} y no sigue el mapa de tempo. 弹性拉伸。
   \item[frecuencia de muestreo] La frecuencia de muestreo de la señal de audio, en hercios; forma parte de los ajustes del proyecto. 采样率。
   \item[indicación de compás] El número de pulsos por compás y el valor del pulso. 拍号。
   \item[mapa de tempo] Cambios de tempo en ticks mayores que 0 (\texttt{tempo\_map}); el tick 0 usa el BPM base. 速度图。

@@ -27,6 +27,8 @@
   \item[metrônomo / contagem] O metrônomo é uma batida contínua durante a reprodução (Cmd/Ctrl+Alt+N para ligar e desligar); a contagem de entrada é uma contagem antes da gravação, não um interruptor, mas um ciclo de 0/1/2 compassos (Cmd/Ctrl+Alt+D, ToggleCountIn). Os dois são controlados separadamente. 节拍器与预备拍。
   \item[punch-in / punch-out] O trecho de punch da barra de transporte: a gravação começa no ponto de punch-in e termina no de punch-out; \texttt{punch-in-ticks} = -1 indica punch não definido. 打点入 / 打点出。
   \item[andamento] Velocidade de reprodução expressa em BPM. 速度.
+  \item[mapa de andamento] Uma tabela de mudanças de andamento por tick: o tick 0 usa o BPM base do projeto e um ponto em tick $>0$ passa ao seu BPM a partir desse tick. 速度图.
+  \item[esticamento elástico] Uma transformação de áudio por clipe que muda a duração de reprodução e o comprimento dos fades sem mudar o pitch nem os dados de áudio; a razão fica em \texttt{stretch\_ratio} e não segue o mapa de andamento. 弹性拉伸.
   \item[taxa de amostragem] O número de amostras de áudio por segundo (Hz); uma configuração de áudio do projeto. 采样率.
   \item[fórmula de compasso] Batidas por compasso e o valor da batida. 拍号.
   \item[mapa de andamento] Mudanças de andamento em ticks maiores que 0 (\texttt{tempo\_map}); o tick 0 usa o BPM base. 速度图。

@@ -266,6 +266,14 @@ El valor está en dB y solo debe ser finito: no hay suelo ni techo en dB (no se 
 convierte a ganancia lineal. La etiqueta de la línea de tiempo muestra la ganancia real
 (por ejemplo \texttt{-1.5dB}); un clip silenciado muestra Muted y un clip MIDI no muestra dB.
 
+\section{Elástico: estiramiento y tono}
+
+La tarjeta «Región» del inspector incluye además parámetros elásticos que solo afectan a los clips de audio. La tarjeta se titula «Elástico · estiramiento 5\% / tono 10 cents» y tiene dos filas, «Estiramiento» y «Tono», cada una con botones de reducir y aumentar más la lectura actual. El estiramiento avanza 5 puntos porcentuales por clic y se limita al 25\%--400\% (0.25×--4.00×); la lectura usa dos decimales, por ejemplo \texttt{1.05×}. El tono avanza 10 cents por clic y se limita a $\pm$1200 cents (una octava). Un clic es un \texttt{Op::SetClipAudioTransform}, es decir, un paso de deshacer.
+
+Los parámetros solo se aplican a clips de audio. Con un clip MIDI seleccionado la tarjeta no aparece; si se ajustan fuera de la interfaz, la operación se rechaza con un mensaje que indica que los parámetros elásticos solo se aplican a clips de audio, en lugar de ignorarse en silencio.
+
+Estiramiento y tono son dos campos independientes (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), no derivados del mapa de tempo: cambiar el tempo del proyecto o añadir una anulación de tempo de escena solo cambia la conversión de la línea de tiempo y la velocidad de reproducción, y nunca estira un clip de audio automáticamente. El estiramiento cambia la duración de reproducción y la longitud de los fundidos, no los datos de audio.
+
 \section{Silenciar un clip}
 
 Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.

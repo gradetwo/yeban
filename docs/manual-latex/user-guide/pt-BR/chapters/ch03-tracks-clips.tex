@@ -264,6 +264,14 @@ O valor é em dB e só precisa ser finito: não há piso nem teto em dB (nada de
 para ganho linear. O rótulo na linha do tempo mostra o ganho real (por exemplo
 \texttt{-1.5dB}); um clipe silenciado mostra Muted, e um clipe MIDI não mostra dB algum.
 
+\section{Elástico: estiramento e pitch}
+
+O cartão «Região» do inspetor também traz parâmetros elásticos que só valem para clipes de áudio. O cartão se chama «Elástico · estiramento 5\% / pitch 10 cents» e tem duas linhas, «Estiramento» e «Pitch», cada uma com botões de diminuir e aumentar e a leitura atual. O estiramento anda 5 pontos percentuais por clique e fica limitado a 25\%--400\% (0.25×--4.00×); a leitura usa duas casas decimais, por exemplo \texttt{1.05×}. O pitch anda 10 cents por clique e fica limitado a $\pm$1200 cents (uma oitava). Um clique é um \texttt{Op::SetClipAudioTransform}, ou seja, um passo de desfazer.
+
+Os parâmetros só se aplicam a clipes de áudio. Com um clipe MIDI selecionado o cartão não aparece; uma escrita fora da interface é recusada com a mensagem de que parâmetros elásticos só valem para clipes de áudio, em vez de ser ignorada em silêncio.
+
+Estiramento e pitch são dois campos independentes (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), não derivados do mapa de andamento: mudar o andamento do projeto ou acrescentar uma sobreposição de andamento de cena só altera a conversão da linha do tempo e a velocidade de reprodução, e nunca estica um clipe de áudio automaticamente. O estiramento muda a duração de reprodução e o comprimento dos fades, não os dados de áudio.
+
 \section{Mudo do clipe}
 
 O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clipe silencia apenas o clipe selecionado.

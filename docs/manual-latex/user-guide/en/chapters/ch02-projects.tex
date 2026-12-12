@@ -295,7 +295,7 @@ import and a Logic import. A MIDI tempo adoption sets no empty-project gate: tem
 points read into a non-empty project still enter the map, which is not symmetric with
 the meter rules. Offline export, MCP master rendering and realtime transport
 all use the map for tick-to-frame conversion: the transport clock consumes tempo\_map
-and changes speed at its points, so heard time and displayed transport time stay aligned.''
+and changes speed at its points, so heard time and displayed transport time stay aligned.
 
 The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to \texttt{auto} (\texttt{project.sample\_rate()}); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project's audio sample rate is unchanged. MCP \texttt{yeban\_render\_master} uses an explicit \texttt{sampleRate} through the same override path.
 

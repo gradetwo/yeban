@@ -267,6 +267,14 @@ clamping). Playback adds clip gain and track volume in dB and then converts to l
 gain. The timeline label shows the clip's real gain (for example \texttt{-1.5dB}); a muted
 clip shows Muted, and a MIDI clip shows no dB value at all.
 
+\section{Elastic: stretch and pitch}
+
+The Region card in the inspector also carries elastic parameters that apply to audio clips only. The card is titled ``Elastic · stretch 5\% / pitch 10 cents'' and has two rows, ``Stretch'' and ``Pitch'', each with a decrease and an increase button plus the current reading. Stretch moves by 5 percentage points per click and is clamped to 25\%--400\% (0.25×--4.00×); the reading uses two decimals, for example \texttt{1.05×}. Pitch moves by 10 cents per click and is clamped to $\pm$1200 cents (one octave). One click is one \texttt{Op::SetClipAudioTransform}, that is, one undo step.
+
+These parameters apply to audio clips only. With a MIDI clip selected the card does not appear at all; setting the values outside the interface is rejected with a message saying that elastic parameters apply to audio clips only, rather than being ignored.
+
+Stretch and pitch are two independent fields (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), not derived from the tempo map: changing the project tempo or adding a scene tempo override only changes timeline conversion and playback speed, and never stretches an audio clip automatically. Stretching changes the playback duration and the length of fades, not the audio data itself.
+
 \section{Clip Mute}
 
 Clip mute\index{clip mute} acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.
