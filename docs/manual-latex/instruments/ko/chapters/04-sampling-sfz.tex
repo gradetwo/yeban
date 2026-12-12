@@ -159,6 +159,53 @@ Yeban은 프로젝트 디렉터리 외부에 단일 샘플 라이브러리 루�
 
 \screenshot{sfz-load-report}{로드 리포트가 펼쳐져 있으며 리전 수, 샘플 출처, 프로브의 프레임 수와 에너지가 표시되고, 실패 시 missing 또는 include 목록이 나타난다.}
 
+\section{오디오 슬라이싱: 배치 출구와 다섯 가지 수정 스위치}
+
+오디오를 샘플러 리전으로 자르는 것은 배치 출구
+\texttt{--slice-audio <input.wav>}를 거친다. 출력 디렉터리
+\texttt{--slice-out <dir>}는 필수다(부모 디렉터리까지 만든다). 슬라이싱의
+입구는 이 CLI뿐이다. GUI에는 슬라이싱 화면이 없고 MCP에도 슬라이싱 도구가
+없다. 아래 다섯 수정 스위치를 단독으로(\texttt{--slice-audio} 없이) 주는 것은
+사용법 오류다.
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}: 변형. \texttt{none}(기본값, 변형
+없음), \texttt{tape:<ratio>}(배리스피드: 템포와 음높이가 함께 움직임),
+\texttt{shift:<cents>}(이조, 길이 불변), \texttt{stretch:<ratio>}(타임
+스트레치, 음높이 불변). 비율은 0.25--4, 센트는 $-1200$--$1200$ 범위여야 하며
+벗어나면 작업 전체가 실패한다.
+\item \texttt{--slice-base-key <0..127>}: 슬라이스 0의 루트 키(MIDI, 기본값
+60 = C4). 슬라이스 i의 루트 키는 base + i다. 127을 넘으면 작업 전체가
+실패하고 아무것도 쓰지 않는다.
+\item \texttt{--slice-cuts <csv>}: 명시적 컷 지점(초, 쉼표 구분. 예
+0.25,0.5). 주면 어택 감지를 덮어써서 0프레임부터 자르고 아무것도 버리지
+않는다. 컷 0은 파일 시작이며 첫 경계와 중복 제거되므로 빈 슬라이스가
+생기지 않는다.
+\item \texttt{--slice-min-gap-ms <ms>}: 감지된 어택 컷 사이의 최소 간격.
+기본값 80.
+\item \texttt{--slice-threshold-db <db>}: 어택 감지의 절대 하한(dBFS).
+기본값 $-50$.
+\end{itemize}
+
+감지 모드에서는 첫 어택 앞의 오디오가 버려지고, 버린 프레임 수는 영수증의
+\texttt{droppedLeadingFrames}에 기록된다. 어택이 하나도 감지되지 않으면
+파일 전체가 슬라이스 하나가 된다. 감지 감도에서 조정할 수 있는 것은 최소
+간격과 절대 하한 두 항목뿐이며, 홉 길이, 창 길이, 적응 임계 계수는 고정값이라
+그 이상의 손잡이는 없다.
+
+출력 형식은 고정이다. 각 슬라이스는 변형 후 4 ms 페이드인과 10 ms
+페이드아웃을 입혀 \texttt{<stem>\_<nnn>.wav}(32비트 부동소수점, 입력과 같은
+샘플레이트와 채널 수)로 쓰이고, 슬라이스마다 리전 하나인
+\texttt{<stem>.sfz}가 함께 생성된다. 각 리전은
+\texttt{lokey}=\texttt{hikey}=\texttt{pitch\_keycenter}=해당 슬라이스의 루트
+키다(단일 키 트리거이며 음역으로 펼치지 않는다). 성공 시 영수증은 한 줄이다:
+\texttt{sliced-audio: input=... out=... sfz=... slices=N transform=...
+baseKey=... droppedLeadingFrames=...}.
+
+입력 게이트: WAV만 받는다. 256 MiB를 넘는 입력은 잘라내지 않고 그대로
+거부한다. 어느 단계에서 실패해도 부분 출력은 남지 않으며, 이미 쓴 슬라이스는
+삭제된다.
+
 \section{문제 해결}
 
 \begin{enumerate}

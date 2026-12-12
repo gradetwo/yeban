@@ -204,6 +204,22 @@ El estiramiento elástico/cambio de tono está en la tarjeta del inspector ``El�
   \item \textbf{Afinación de pista no es cambio de tono del clip}: \texttt{tune\_offset\_cents} de una pista se limita a $\pm 100$ cents, mientras que \texttt{pitch\_shift\_cents} de un clip admite $\pm 1200$ cents: dos magnitudes distintas. No hay control de afinación de pista en la interfaz; se ajusta por MCP (\texttt{setTrackTune}) o editando el archivo de proyecto.
 \end{itemize}
 
+Estirar no tiene marcadores por punto (warp markers): un clip de audio se
+estira con una única razón para todo el clip. No hay warp markers ni
+superficie de arrastre para alinear; para llevar un transitorio concreto a
+la rejilla, divide el clip y mueve las piezas, o vuelve a cortarlo con la
+salida de corte (véase el capítulo 4 del volumen de instrumentos).
+
+Cuantizar también actúa solo sobre notas: la operación MCP
+\texttt{quantizeClip} cuantiza solo notas MIDI (\texttt{gridTicks} es
+obligatorio y distinto de cero; \texttt{strengthPermille} es una fuerza en
+tanto por mil 0..=1000, por defecto 1000 = ajuste completo). No existe
+cuantización de transitorios de audio: cuantizar nunca atrae los
+transitorios de un clip de audio a la rejilla. La sensibilidad de detección
+de ataques del corte también tiene solo dos ajustes (separación mínima y
+suelo absoluto); el resto es fijo (véase el capítulo 4 del volumen de
+instrumentos).
+
 \section{Parámetros de clip y la matriz de lanzamiento de clips}
 
 Al seleccionar un clip se muestran su identidad (nombre, pista propietaria) y sus

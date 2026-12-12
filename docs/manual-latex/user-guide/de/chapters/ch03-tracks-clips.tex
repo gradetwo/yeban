@@ -209,6 +209,23 @@ Elastisches Stretch/Pitch-Shift sitzt auf der Inspektor-Karte ``Elastisch $\cdot
   \item \textbf{Spur-Stimmung ist nicht Clip-Tonhöhe}: \texttt{tune\_offset\_cents} einer Spur ist auf $\pm 100$ Cent begrenzt, \texttt{pitch\_shift\_cents} eines Clips erlaubt $\pm 1200$ Cent --- zwei verschiedene Größenordnungen. In der Oberfläche gibt es kein Spur-Stimmungs-Widget; setzen lässt es sich über MCP (\texttt{setTrackTune}) oder durch Bearbeiten der Projektdatei.
 \end{itemize}
 
+Dehnen hat keine punktweisen Marker (Warp-Marker): Ein Audio-Clip wird mit
+einem einzigen Verhältnis für den ganzen Clip gedehnt. Es gibt keine
+Warp-Marker und keine Zieh-zum-Ausrichten-Oberfläche; um einen bestimmten
+Transienten ans Raster zu legen, teile den Clip und verschiebe die Stücke,
+oder schneide ihn mit dem Slicing-Ausgang neu (siehe Kapitel 4 des
+Instrumentenbands).
+
+Quantisieren wirkt ebenso nur auf Noten: Die MCP-Operation
+\texttt{quantizeClip} quantisiert nur MIDI-Noten (\texttt{gridTicks} ist
+Pflicht und ungleich null; \texttt{strengthPermille} ist eine Stärke in
+Promille 0..=1000, Standard 1000 = vollständig eingerastet). Eine
+Quantisierung von Audio-Transienten gibt es nicht --- Quantisieren zieht die
+Transienten eines Audio-Clips nie ans Raster. Auch die Empfindlichkeit der
+Onset-Erkennung beim Slicing hat nur zwei einstellbare Größen (Mindestabstand
+und absolute Untergrenze); der Rest ist fest (siehe Kapitel 4 des
+Instrumentenbands).
+
 \section{Clip-Parameter und die Clip-Launch-Matrix}
 
 Das Auswählen eines Clips zeigt seine Identität (Name, besitzende Spur) und bearbeitbare

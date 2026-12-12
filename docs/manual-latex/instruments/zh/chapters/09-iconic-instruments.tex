@@ -440,9 +440,10 @@ Leslie 旋转扬声器用双速旋转的喇叭制造 Doppler 与幅度调制。
 
 夜半的切片出口是批处理：\texttt{--slice-audio} 按 onset 生成
 每片 WAV 与一份 SFZ，采样器加载后由 MIDI 音符触发；swing 或
-微时值应加在 MIDI 触发层，而不是指望切片自动重排。要保留
-原鼓loop的律动，切点应选在瞬态之间；要重排律动，先切干净，
-再在钢琴卷帘里移触发点。
+微时值应加在 MIDI 触发层，而不是指望切片自动重排。要保留原鼓loop的律动，靠 onset 检测把切点落在瞬态上（切点由检测自动
+决定，没有手动选切点的界面；只能用 \texttt{--slice-min-gap-ms} 与
+\texttt{--slice-threshold-db} 调检测，或改用 \texttt{--slice-cuts}
+显式给切点，见第 4 章）；要重排律动，先切干净，再在钢琴卷帘里移触发点。
 
 \subsection{为什么 707 与 909 的“金属”不一样}
 \label{sec:iconic-why-707-909}

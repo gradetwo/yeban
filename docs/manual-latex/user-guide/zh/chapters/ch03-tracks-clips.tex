@@ -183,6 +183,16 @@
   \item \textbf{轨道级调律与片段级移调不是一回事}：轨道的 \texttt{tune\_offset\_cents} 合法域是 $\pm 100$ 音分，片段级 \texttt{pitch\_shift\_cents} 是 $\pm 1200$ 音分——两级不同量级。界面没有轨道调律控件，只能经 MCP（\texttt{setTrackTune}）或直接改工程文件设置。
 \end{itemize}
 
+拉伸没有逐点标记（warp markers）：音频片段的拉伸是整片段单一拉伸比，
+没有逐点标记、也没有拖拽对齐的编辑面；想让某个瞬态对齐到网格，只能切分
+片段后分别移动，或用切片出口重切（见乐器卷第 4 章）。
+
+量化同样只作用于音符：MCP 的 \texttt{quantizeClip} 只量化 MIDI 音符
+（\texttt{gridTicks} 必填且非零，\texttt{strengthPermille} 为 0..=1000 的
+千分比强度，缺省 1000 = 完全贴格），没有音频瞬态量化——音频片段不会因为
+量化而把瞬态吸到网格上。切片的 onset 检测灵敏度也只有最小间隔与绝对底线
+两项可调，其余参数固定（见乐器卷第 4 章）。
+
 \section{片段参数与 Clip 激发矩阵}
 
 选中片段后，检查器与片段参数区显示它的身份（名称、所属轨道）与可编辑参数。

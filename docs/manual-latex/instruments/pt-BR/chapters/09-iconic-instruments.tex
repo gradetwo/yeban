@@ -579,9 +579,13 @@ A saída de fatiamento do Yeban é um processo em lote:
 \texttt{--slice-audio} gera um WAV por onset e um SFZ, e o sampler os
 toca a partir de notas MIDI. Swing ou micro-timing pertence à camada de
 disparo MIDI, não à expectativa de que as fatias se rearranjem sozinhas.
-Para preservar o groove de um loop de bateria, coloque os cortes entre
-os transientes; para rearranjar o groove, corte com precisão primeiro e
-depois mova os disparos no Piano Roll.
+Para preservar o groove de um loop de bateria, deixe a detecção de ataques
+colocar os cortes sobre os transientes (os cortes são escolhidos
+automaticamente; não há interface para colocá-los à mão --- ajuste a detecção
+com \texttt{--slice-min-gap-ms} e \texttt{--slice-threshold-db}, ou dê
+cortes explícitos com \texttt{--slice-cuts}; veja o capítulo 4); para
+rearranjar o groove, corte com precisão primeiro e depois mova os disparos no
+Piano Roll.
 
 \subsection{Por que o metal da 707 e da 909 soa diferente}
 \label{sec:iconic-why-707-909}

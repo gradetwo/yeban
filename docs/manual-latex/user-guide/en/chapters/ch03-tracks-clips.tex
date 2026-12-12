@@ -206,6 +206,20 @@ Elastic stretch/pitch shift lives on the inspector ``Elastic $\cdot$ Stretch 5\%
   \item \textbf{Track tuning is not clip pitch shift}: a track's \texttt{tune\_offset\_cents} is limited to $\pm 100$ cents, while a clip's \texttt{pitch\_shift\_cents} allows $\pm 1200$ cents --- two different magnitudes. There is no track-tuning control in the interface; set it through MCP (\texttt{setTrackTune}) or by editing the project file.
 \end{itemize}
 
+Stretching has no per-point markers (warp markers): an audio clip stretches
+by a single whole-clip ratio. There are no warp markers and no drag-to-align
+editing surface; to line a particular transient up with the grid, split the
+clip and move the pieces, or re-cut it with the slicing exit (see chapter 4
+of the instruments volume).
+
+Quantize likewise acts on notes only: the MCP \texttt{quantizeClip} op
+quantizes MIDI notes only (\texttt{gridTicks} is required and non-zero;
+\texttt{strengthPermille} is a 0..=1000 per-mille strength, default 1000 =
+fully snapped). There is no audio transient quantization --- quantizing
+never pulls an audio clip's transients onto the grid. Slicing onset-detection
+sensitivity likewise has only two adjustable items (minimum gap and absolute
+floor); the rest is fixed (see chapter 4 of the instruments volume).
+
 \section{Clip Parameters and the Clip Launch Matrix}
 
 Selecting a clip shows its identity (name, owning track) and editable parameters in

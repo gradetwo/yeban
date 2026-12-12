@@ -260,6 +260,57 @@ werden nicht migriert und können anderswo brechen.
 
 \screenshot{sfz-load-report}{Die Ladequittung ist aufgeklappt und zeigt die Regionsanzahl, die Sample-Quelle sowie Frame-Anzahl und Energie der Prüfnote; bei einem Fehler ist eine Liste fehlender Samples oder Include-Dateien sichtbar.}
 
+\section{Audio-Slicing: der Batch-Ausgang und seine fünf Modifikatoren}
+
+Audio in Sampler-Regionen zu schneiden läuft über den Batch-Ausgang
+\texttt{--slice-audio <input.wav>}; das Ausgabeverzeichnis
+\texttt{--slice-out <dir>} ist Pflicht (es wird inklusive Elternverzeichnissen
+angelegt). Slicing hat nur diesen CLI-Einstieg: Die GUI hat keine
+Slicing-Oberfläche und MCP kein Slicing-Werkzeug. Jeder der fünf
+Modifikatoren unten allein angegeben (ohne \texttt{--slice-audio}) ist ein
+Anwendungsfehler.
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}: die Transformation. \texttt{none}
+(Standard, keine Transformation), \texttt{tape:<ratio>} (Varispeed: Tempo
+und Tonhöhe bewegen sich gemeinsam), \texttt{shift:<cents>}
+(Tonhöhenverschiebung, Dauer unverändert), \texttt{stretch:<ratio>}
+(Zeitdehnung, Tonhöhe unverändert). Verhältnisse müssen 0.25--4 und Cent
+$-1200$--$1200$ sein; außerhalb scheitert der ganze Auftrag.
+\item \texttt{--slice-base-key <0..127>}: die Grundtaste von Slice 0 (MIDI,
+Standard 60 = C4); Slice i bekommt Grundtaste Basis + i. Über 127 scheitert
+der ganze Auftrag und schreibt nichts.
+\item \texttt{--slice-cuts <csv>}: ausdrückliche Schnittpunkte in Sekunden,
+kommagetrennt (zum Beispiel 0.25,0.5). Angegeben ersetzen sie die
+Onset-Erkennung: Geschnitten wird ab Frame 0 und nichts wird verworfen. Ein
+Schnitt bei 0 ist der Dateianfang und wird mit der ersten Grenze
+dedupliziert, erzeugt also nie einen leeren Slice.
+\item \texttt{--slice-min-gap-ms <ms>}: Mindestabstand zwischen erkannten
+Onset-Schnitten, Standard 80.
+\item \texttt{--slice-threshold-db <db>}: absolute Untergrenze der
+Onset-Erkennung in dBFS, Standard $-50$.
+\end{itemize}
+
+Im Erkennungsmodus wird Audio vor dem ersten Onset verworfen; die Zahl der
+verworfenen Frames steht als \texttt{droppedLeadingFrames} in der Quittung.
+Wird gar kein Onset erkannt, wird die ganze Datei ein Slice. Die
+Empfindlichkeit der Erkennung hat nur diese zwei einstellbaren Größen
+(Mindestabstand und absolute Untergrenze); Hop-Länge, Fensterlänge und der
+adaptive Schwellenfaktor sind feste Werte ohne weitere Regler.
+
+Das Ausgabeformat ist fest: Jeder Slice wird transformiert, bekommt 4 ms
+Fade-in und 10 ms Fade-out und wird als \texttt{<stem>\_<nnn>.wav}
+geschrieben (32-Bit-Float, gleiche Samplerate und Kanalzahl wie die
+Eingabe), dazu eine \texttt{<stem>.sfz} mit einer Region pro Slice, bei der
+\texttt{lokey}=\texttt{hikey}=\texttt{pitch\_keycenter}=Grundtaste des
+Slice gilt (Einzeltasten-Auslösung, keine Tastaturspreizung). Bei Erfolg ist
+die Quittung eine Zeile: \texttt{sliced-audio: input=... out=... sfz=...
+slices=N transform=... baseKey=... droppedLeadingFrames=...}.
+
+Eingangstor: Akzeptiert wird nur WAV; Eingaben über 256 MiB werden
+abgelehnt, nie abgeschnitten; und ein Fehler an irgendeiner Stelle lässt
+keine Teilausgabe zurück --- bereits geschriebene Slices werden entfernt.
+
 \section{Fehlerbehebung}
 
 \begin{enumerate}

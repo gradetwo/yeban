@@ -537,9 +537,13 @@ après le swing coupe la queue et le résultat sonne plus haché, et non plus fl
 La sortie de slice de Yeban est un processus par lots : \texttt{--slice-audio} génère
 un WAV par apparition et une SFZ, et l'échantillonneur les joue à partir de notes MIDI.
 Le swing ou le micro-timing appartient à la couche de déclenchement MIDI, et non pas dans l'attente.
-que les tranches se réarrangeront. Pour préserver la rainure d'une boucle de tambour, mettre
-les coupes entre transitoires; pour réarranger la rainure, couper en premier, puis
-déplacer les déclencheurs dans le rouleau de piano.
+que les tranches se réarrangeront. Pour préserver le groove d'une boucle de tambour, laissez la détection
+d'attaques placer les coupes sur les transitoires (les coupes sont choisies
+automatiquement ; il n'y a pas d'interface pour les placer à la main : réglez
+la détection avec \texttt{--slice-min-gap-ms} et
+\texttt{--slice-threshold-db}, ou donnez des coupes explicites avec
+\texttt{--slice-cuts} ; voir le chapitre 4) ; pour réarranger le groove,
+coupez proprement d'abord, puis déplacez les déclencheurs dans le piano roll.
 
 \subsection{Pourquoi les 707 et 909 ont des timbres métalliques différents}
 \label{sec:iconic-why-707-909}

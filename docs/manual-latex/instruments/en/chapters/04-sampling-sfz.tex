@@ -159,6 +159,55 @@ A pack is verified by SHA-256 and size before installation; a failed check write
 
 To inspect a loaded SFZ, click ``Details'' on the module receipt line to expand the SFZ load details: the receipt shows the region count, the sample source, and the probe's frame count and energy; on failure, a missing-sample or include list is visible.
 
+\section{Audio Slicing: the Batch Exit and Its Five Modifier Switches}
+
+Cutting audio into sampler regions goes through the batch exit
+\texttt{--slice-audio <input.wav>}; the output directory
+\texttt{--slice-out <dir>} is required (it is created, including parents).
+Slicing has only this CLI entry point: the GUI has no slicing surface and MCP
+has no slicing tool. Giving any of the five modifier switches below on its
+own (without \texttt{--slice-audio}) is a usage error.
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}: the transform. \texttt{none}
+(default, no transform), \texttt{tape:<ratio>} (varispeed: tempo and pitch
+move together), \texttt{shift:<cents>} (pitch shift, duration unchanged),
+\texttt{stretch:<ratio>} (time-stretch, pitch unchanged). Ratios must be
+0.25--4 and cents $-1200$--$1200$; out of range fails the whole job.
+\item \texttt{--slice-base-key <0..127>}: the root key of slice 0 (MIDI,
+default 60 = C4); slice i gets root key base + i. Exceeding 127 fails the
+whole job and writes nothing.
+\item \texttt{--slice-cuts <csv>}: explicit cut points in seconds,
+comma-separated (for example 0.25,0.5). When given, they override onset
+detection: cutting starts at frame 0 and nothing is dropped. A cut at 0 is
+the file start and is deduplicated against the first boundary, so it never
+produces an empty slice.
+\item \texttt{--slice-min-gap-ms <ms>}: minimum spacing between detected
+onset cuts, default 80.
+\item \texttt{--slice-threshold-db <db>}: absolute floor for onset
+detection in dBFS, default $-50$.
+\end{itemize}
+
+In onset-detection mode, audio before the first onset is discarded, and the
+number of discarded frames is reported as \texttt{droppedLeadingFrames} in
+the receipt; if no onset is detected at all, the whole file becomes one
+slice. Detection sensitivity has only these two adjustable items (minimum
+gap and absolute floor); the hop length, window length and adaptive
+threshold factor are fixed values with no further knobs.
+
+The output format is fixed: each slice is transformed, given a 4 ms fade-in
+and a 10 ms fade-out, and written as \texttt{<stem>\_<nnn>.wav} (32-bit
+float, same sample rate and channel count as the input), plus one
+\texttt{<stem>.sfz} with one region per slice where
+\texttt{lokey}=\texttt{hikey}=\texttt{pitch\_keycenter}=that slice's root
+key (single-key triggering, no key-range spread). On success the receipt is
+one line: \texttt{sliced-audio: input=... out=... sfz=... slices=N
+transform=... baseKey=... droppedLeadingFrames=...}.
+
+Input gate: only WAV is accepted; input over 256 MiB is refused outright,
+never truncated; and a failure at any step leaves no partial output --- any
+slices already written are removed.
+
 \section{Troubleshooting}
 
 \begin{enumerate}

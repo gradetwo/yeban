@@ -541,9 +541,12 @@ groovy.
 Yeban's slicing exit is a batch process: \texttt{--slice-audio} generates
 one WAV per onset and an SFZ, and the sampler plays them from MIDI notes.
 Swing or micro-timing belongs on the MIDI trigger layer, not in an expectation
-that slices will rearrange themselves. To preserve a drum loop's groove, put
-the cuts between transients; to rearrange the groove, cut cleanly first, then
-move triggers in the piano roll.
+that slices will rearrange themselves. To preserve a drum loop's groove, rely on onset detection to land the cuts
+on the transients (cuts are chosen automatically; there is no interface for
+placing them by hand --- tune detection with \texttt{--slice-min-gap-ms} and
+\texttt{--slice-threshold-db}, or give explicit cuts with
+\texttt{--slice-cuts}; see chapter 4); to rearrange the groove, cut cleanly
+first, then move triggers in the piano roll.
 
 \subsection{Why 707 and 909 metal sound different}
 \label{sec:iconic-why-707-909}

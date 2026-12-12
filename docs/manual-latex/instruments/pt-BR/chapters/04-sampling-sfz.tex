@@ -213,6 +213,57 @@ estiver no mesmo lugar. Caminhos absolutos fora da biblioteca não são migrados
 
 \screenshot{sfz-load-report}{O recibo de carregamento está expandido, mostrando a contagem de regiões, a fonte do sample e a contagem de quadros e a energia da sondagem; em caso de falha, uma lista de ausentes ou de includes é visível.}
 
+\section{Fatiamento de áudio: a saída em lote e seus cinco modificadores}
+
+Cortar áudio em regiões de sampler passa pela saída em lote
+\texttt{--slice-audio <input.wav>}; o diretório de saída
+\texttt{--slice-out <dir>} é obrigatório (é criado, incluindo os pais). O
+fatiamento só tem este ponto de entrada CLI: a GUI não tem superfície de
+fatiamento e o MCP não tem ferramenta de fatiamento. Dar qualquer um dos
+cinco modificadores abaixo sozinho (sem \texttt{--slice-audio}) é erro de
+uso.
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}: a transformação. \texttt{none}
+(padrão, sem transformação), \texttt{tape:<ratio>} (varispeed: andamento e
+altura se movem juntos), \texttt{shift:<cents>} (mudança de altura, duração
+inalterada), \texttt{stretch:<ratio>} (esticamento temporal, altura
+inalterada). As razões devem ser 0.25--4 e os cents $-1200$--$1200$; fora
+da faixa, o trabalho inteiro falha.
+\item \texttt{--slice-base-key <0..127>}: a tecla raiz da fatia 0 (MIDI,
+padrão 60 = C4); a fatia i recebe raiz base + i. Passar de 127 faz o
+trabalho inteiro falhar e não escreve nada.
+\item \texttt{--slice-cuts <csv>}: pontos de corte explícitos em segundos,
+separados por vírgula (por exemplo 0.25,0.5). Quando dados, substituem a
+detecção de ataques: o corte começa no frame 0 e nada é descartado. Um corte
+em 0 é o início do arquivo e é deduplicado com a primeira fronteira, logo
+nunca produz fatia vazia.
+\item \texttt{--slice-min-gap-ms <ms>}: espaçamento mínimo entre cortes de
+ataque detectados, padrão 80.
+\item \texttt{--slice-threshold-db <db>}: piso absoluto da detecção de
+ataques em dBFS, padrão $-50$.
+\end{itemize}
+
+No modo de detecção, o áudio antes do primeiro ataque é descartado, e o
+número de frames descartados é relatado como \texttt{droppedLeadingFrames}
+no recibo; se nenhum ataque for detectado, o arquivo inteiro vira uma única
+fatia. A sensibilidade da detecção só tem estes dois ajustes (espaçamento
+mínimo e piso absoluto); comprimento do salto, comprimento da janela e fator
+de limiar adaptativo são valores fixos, sem outros controles.
+
+O formato de saída é fixo: cada fatia é transformada, recebe fade-in de
+4 ms e fade-out de 10 ms, e é escrita como \texttt{<stem>\_<nnn>.wav}
+(ponto flutuante de 32 bits, mesma taxa de amostragem e número de canais da
+entrada), mais um \texttt{<stem>.sfz} com uma região por fatia onde
+\texttt{lokey}=\texttt{hikey}=\texttt{pitch\_keycenter}=tecla raiz daquela
+fatia (disparo em tecla única, sem espalhar por faixa). Em caso de sucesso,
+o recibo é uma linha: \texttt{sliced-audio: input=... out=... sfz=...
+slices=N transform=... baseKey=... droppedLeadingFrames=...}.
+
+Porta de entrada: só WAV é aceito; entrada acima de 256 MiB é recusada de
+imediato, nunca truncada; e uma falha em qualquer etapa não deixa saída
+parcial --- fatias já escritas são removidas.
+
 \section{Solução de problemas}
 
 \begin{enumerate}

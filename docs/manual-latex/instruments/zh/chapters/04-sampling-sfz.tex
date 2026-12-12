@@ -159,6 +159,43 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 
 \screenshot{sfz-load-report}{装载回执展开，能看到 regions 数量、样本来源与 probe 的帧数/能量；若失败则能看到 missing 或 include 列表。}
 
+\section{音频切片：批处理出口与五修饰开关}
+
+把一段音频切成采样器 region 走批处理出口 \texttt{--slice-audio <input.wav>}，
+输出目录 \texttt{--slice-out <dir>} 必填（会创建，含父目录）。切片只有这一个
+CLI 入口：GUI 没有切片界面，MCP 也没有切片工具；下面五个修饰开关单独给出
+（没有 \texttt{--slice-audio}）都是用法错误。
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}：变形。\texttt{none}（缺省，不变形）、
+\texttt{tape:<ratio>}（变速变调）、\texttt{shift:<cents>}（移调、时长不变）、
+\texttt{stretch:<ratio>}（拉伸、音高不变）；比值合法域 0.25--4，音分合法域
+$-1200$--$1200$，越界整单失败。
+\item \texttt{--slice-base-key <0..127>}：第 0 片根音（MIDI，缺省 60 = C4），
+第 i 片根音逐片 +1；超出 127 整单失败，不写任何产物。
+\item \texttt{--slice-cuts <csv>}：显式切点（秒，逗号分隔，如 0.25,0.5）。
+给定时覆盖 onset 检测，从第 0 帧起切、什么都不丢；切点 0 是文件起点，
+与首边界去重，不产生空片。
+\item \texttt{--slice-min-gap-ms <ms>}：onset 检测的最小切点间隔，缺省 80。
+\item \texttt{--slice-threshold-db <db>}：onset 检测的绝对底线（dBFS），
+缺省 $-50$。
+\end{itemize}
+
+onset 检测模式下，首个 onset 之前的音频被丢弃，丢弃帧数记在回执的
+\texttt{droppedLeadingFrames} 里；一个 onset 都没检出时整段文件切成一片。
+检测灵敏度只有最小间隔与绝对底线两项可调，帧跳长、帧窗长与自适应阈值系数
+都是固定值，没有更多旋钮。
+
+产物口径固定：每片先变形再加 4 ms 淡入、10 ms 淡出，写成
+\texttt{<stem>\_<nnn>.wav}（32 位浮点，与输入同采样率同声道），并生成一份
+\texttt{<stem>.sfz}，每片一个 region 且 \texttt{lokey}=\texttt{hikey}=
+\texttt{pitch\_keycenter}=该片根音（单键触发，不做音区铺开）。成功时回执一行：
+\texttt{sliced-audio: input=... out=... sfz=... slices=N transform=...
+baseKey=... droppedLeadingFrames=...}。
+
+输入门：只接受 WAV；超过 256 MiB 直接拒绝、不截断；任何一步失败都不留部分
+产物，已写出的切片会被删除。
+
 \section{常见问题排查}
 
 \begin{enumerate}

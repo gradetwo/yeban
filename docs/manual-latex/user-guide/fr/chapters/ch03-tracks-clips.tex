@@ -190,6 +190,22 @@ L'étirement élastique/changement de hauteur est sur la carte inspecteur « Él
   \item \textbf{L'accord de piste n'est pas le changement de hauteur du clip} : \texttt{tune\_offset\_cents} d'une piste est limité à $\pm 100$ cents, alors que \texttt{pitch\_shift\_cents} d'un clip autorise $\pm 1200$ cents --- deux ordres de grandeur différents. Aucun contrôle d'accord de piste n'existe dans l'interface ; réglez-le par MCP (\texttt{setTrackTune}) ou en modifiant le fichier de projet.
 \end{itemize}
 
+L'étirement n'a pas de marqueurs ponctuels (warp markers) : un clip audio
+s'étire selon un seul ratio pour tout le clip. Il n'y a ni warp markers ni
+surface d'alignement par glisser ; pour amener un transitoire précis sur la
+grille, divisez le clip et déplacez les morceaux, ou recoupez-le avec la
+sortie de découpage (voir le chapitre 4 du volume des instruments).
+
+La quantification n'agit elle aussi que sur les notes : l'opération MCP
+\texttt{quantizeClip} ne quantifie que les notes MIDI (\texttt{gridTicks}
+est obligatoire et non nul ; \texttt{strengthPermille} est une force en pour
+mille 0..=1000, par défaut 1000 = alignement complet). Il n'existe pas de
+quantification des transitoires audio : quantifier n'attire jamais les
+transitoires d'un clip audio sur la grille. La sensibilité de détection
+d'attaques du découpage n'a elle aussi que deux réglages (espacement minimal
+et plancher absolu) ; le reste est fixe (voir le chapitre 4 du volume des
+instruments).
+
 \section{Paramètres du clip et matrice de lancement de clips}
 
 Sélectionner un clip montre son identité (nom, piste d'appartenance) et les paramètres modifiables dans la zone inspecteur / paramètres du clip. Appuyez sur Tab pour ouvrir la \textbf{Matrice de lancement de clips} (vue Session) : l'interface devient une grille de clips ; cliquez sur une cellule pour déclencher le clip correspondant, ce qui convient au lancement en direct et aux arrangements improvisés. F5 bascule aussi vers la vue Session ; F6 revient à la vue Arrangement (arrangement linéaire).

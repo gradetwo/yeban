@@ -203,6 +203,21 @@ O alongamento elástico/mudança de altura fica no cartão do inspetor ``Elásti
   \item \textbf{A afinação de faixa não é a mudança de tom do clipe}: \texttt{tune\_offset\_cents} de uma faixa é limitado a $\pm 100$ cents, enquanto \texttt{pitch\_shift\_cents} de um clipe aceita $\pm 1200$ cents --- duas ordens de grandeza diferentes. Não há controle de afinação de faixa na interface; ajuste por MCP (\texttt{setTrackTune}) ou editando o arquivo de projeto.
 \end{itemize}
 
+Esticar não tem marcadores por ponto (warp markers): um clip de áudio estica
+por uma única razão para o clip inteiro. Não há warp markers nem superfície
+de arrastar para alinhar; para levar um transiente específico à grade, divida
+o clip e mova os pedaços, ou recorte-o com a saída de fatiamento (veja o
+capítulo 4 do volume de instrumentos).
+
+Quantizar também age só sobre notas: a operação MCP \texttt{quantizeClip}
+quantiza apenas notas MIDI (\texttt{gridTicks} é obrigatório e diferente de
+zero; \texttt{strengthPermille} é uma força em permilagem 0..=1000, padrão
+1000 = encaixe completo). Não existe quantização de transientes de áudio ---
+quantizar nunca puxa os transientes de um clip de áudio para a grade. A
+sensibilidade de detecção de ataques do fatiamento também só tem dois ajustes
+(espaçamento mínimo e piso absoluto); o resto é fixo (veja o capítulo 4 do
+volume de instrumentos).
+
 \section{Parâmetros de clip e a Matriz de Disparo de Clips}
 
 Selecionar um clip mostra sua identidade (nome, faixa proprietária) e parâmetros editáveis

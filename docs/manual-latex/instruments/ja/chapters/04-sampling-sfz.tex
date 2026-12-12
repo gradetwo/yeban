@@ -158,6 +158,53 @@ Yeban はプロジェクトディレクトリの外側に単一のサンプル�
 
 \screenshot{sfz-load-report}{読み込みレシートが展開され、リージョン数、サンプル元、プローブのフレーム数とエネルギーが表示されている。失敗時には missing または include 一覧が表示される。}
 
+\section{オーディオスライス：バッチ出口と5つの修飾スイッチ}
+
+オーディオをサンプラーのリージョンに切るのはバッチ出口
+\texttt{--slice-audio <input.wav>} を通る。出力ディレクトリ
+\texttt{--slice-out <dir>} は必須（親ディレクトリ含め作成される）。スライスの
+入口はこの CLI だけである。GUI にスライス画面はなく、MCP にもスライス
+ツールはない。以下の5つの修飾スイッチを単独で（\texttt{--slice-audio} なしで）
+与えるのは用法エラーである。
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}：変形。\texttt{none}（デフォルト、
+変形なし）、\texttt{tape:<ratio>}（バリスピード：テンポと音高が一緒に動く）、
+\texttt{shift:<cents>}（移調、長さ不変）、\texttt{stretch:<ratio>}
+（タイムストレッチ、音高不変）。比は 0.25--4、セントは $-1200$--$1200$ の
+範囲でなければならず、外れるとジョブ全体が失敗する。
+\item \texttt{--slice-base-key <0..127>}：スライス0のルートキー（MIDI、
+デフォルト 60 = C4）。スライス i のルートキーは base + i。127 を超えると
+ジョブ全体が失敗し、何も書かれない。
+\item \texttt{--slice-cuts <csv>}：明示的な切点（秒、カンマ区切り。例
+0.25,0.5）。与えるとオンセット検出を上書きし、第0フレームから切って何も
+捨てない。切点0はファイル先頭であり、最初の境界と重複排除されるため空の
+スライスは生じない。
+\item \texttt{--slice-min-gap-ms <ms>}：検出されたオンセット切点の最小間隔。
+デフォルト 80。
+\item \texttt{--slice-threshold-db <db>}：オンセット検出の絶対下限（dBFS）。
+デフォルト $-50$。
+\end{itemize}
+
+検出モードでは最初のオンセットより前のオーディオは捨てられ、捨てた
+フレーム数はレシートの \texttt{droppedLeadingFrames} に記録される。
+オンセットが1つも検出されなければファイル全体が1スライスになる。検出感度で
+調整できるのは最小間隔と絶対下限の2項目だけで、ホップ長・窓長・適応
+しきい値係数は固定値であり、それ以上のつまみはない。
+
+出力形式は固定である。各スライスは変形の後 4 ms のフェードインと 10 ms の
+フェードアウトを付けられ、\texttt{<stem>\_<nnn>.wav}（32ビット浮動小数点、
+入力と同じサンプルレートとチャンネル数）として書かれ、さらにスライスごとに
+1リージョンの \texttt{<stem>.sfz} が生成される。各リージョンは
+\texttt{lokey}=\texttt{hikey}=\texttt{pitch\_keycenter}=そのスライスの
+ルートキー（単鍵トリガーで、音域への展開はない）。成功時のレシートは1行：
+\texttt{sliced-audio: input=... out=... sfz=... slices=N transform=...
+baseKey=... droppedLeadingFrames=...}。
+
+入力ゲート：受け付けるのは WAV のみ。256 MiB を超える入力は切り詰めずに
+そのまま拒否される。どの段階で失敗しても部分的な出力は残らず、書き済みの
+スライスは削除される。
+
 \section{トラブルシューティング}
 
 \begin{enumerate}

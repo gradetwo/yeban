@@ -542,9 +542,12 @@ suena más troceado, no con más groove.
 La salida de corte de Yeban es un proceso por lotes: \texttt{--slice-audio} genera
 un WAV por ataque y un SFZ, y el sampler los reproduce desde notas MIDI. El swing o
 la microtemporización pertenecen a la capa de disparo MIDI, no a la expectativa de
-que los cortes se reordenen solos. Para conservar el groove de un bucle de batería,
-pon los cortes entre transitorios; para reordenar el groove, corta limpio primero y
-luego mueve los disparos en el piano roll.
+que los cortes se reordenen solos. Para conservar el groove de un bucle de batería, deja que la detección de
+ataques ponga los cortes sobre los transitorios (los cortes se eligen
+automáticamente; no hay interfaz para colocarlos a mano: ajusta la detección
+con \texttt{--slice-min-gap-ms} y \texttt{--slice-threshold-db}, o da cortes
+explícitos con \texttt{--slice-cuts}; véase el capítulo 4); para reordenar el
+groove, corta limpio primero y luego mueve los disparos en el piano roll.
 
 \subsection{Por qué el metal de la 707 y de la 909 suena distinto}
 \label{sec:iconic-why-707-909}

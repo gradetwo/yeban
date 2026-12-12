@@ -165,6 +165,58 @@ Un paquet est vérifié par SHA-256 et la taille avant l'installation; un contr�
 
 \screenshot{sfz-load-report}{Le récépissé de charge est élargi, montrant le nombre de régions, la source d'échantillon, le nombre de cadres et l'énergie de la sonde; en cas de défaillance, une liste manquante ou incluse est visible.}
 
+\section{Découpage audio : la sortie par lots et ses cinq modificateurs}
+
+Découper de l'audio en régions de sampler passe par la sortie par lots
+\texttt{--slice-audio <input.wav>} ; le répertoire de sortie
+\texttt{--slice-out <dir>} est obligatoire (il est créé, parents compris).
+Le découpage n'a que ce point d'entrée CLI : la GUI n'a pas de surface de
+découpage et MCP n'a pas d'outil de découpage. Donner l'un des cinq
+modificateurs ci-dessous seul (sans \texttt{--slice-audio}) est une erreur
+d'usage.
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>} : la transformation. \texttt{none}
+(par défaut, aucune transformation), \texttt{tape:<ratio>} (varispeed :
+tempo et hauteur bougent ensemble), \texttt{shift:<cents>} (transposition,
+durée inchangée), \texttt{stretch:<ratio>} (étirement temporel, hauteur
+inchangée). Les ratios doivent être 0.25--4 et les cents $-1200$--$1200$ ;
+hors plage, tout le travail échoue.
+\item \texttt{--slice-base-key <0..127>} : la touche racine de la tranche 0
+(MIDI, par défaut 60 = C4) ; la tranche i reçoit racine base + i. Dépasser
+127 fait échouer tout le travail et n'écrit rien.
+\item \texttt{--slice-cuts <csv>} : points de coupe explicites en secondes,
+séparés par des virgules (par exemple 0.25,0.5). Lorsqu'ils sont donnés, ils
+remplacent la détection d'attaques : la coupe commence à la frame 0 et rien
+n'est jeté. Une coupe à 0 est le début du fichier et est dédupliquée avec la
+première frontière, donc elle ne produit jamais de tranche vide.
+\item \texttt{--slice-min-gap-ms <ms>} : espacement minimal entre les
+coupes d'attaque détectées, par défaut 80.
+\item \texttt{--slice-threshold-db <db>} : plancher absolu de la détection
+d'attaques en dBFS, par défaut $-50$.
+\end{itemize}
+
+En mode détection, l'audio avant la première attaque est jeté, et le nombre
+de frames jetées est rapporté comme \texttt{droppedLeadingFrames} dans le
+reçu ; si aucune attaque n'est détectée, tout le fichier devient une seule
+tranche. La sensibilité de détection n'a que ces deux réglages (espacement
+minimal et plancher absolu) ; la longueur de saut, la longueur de fenêtre et
+le facteur de seuil adaptatif sont des valeurs fixes sans autres boutons.
+
+Le format de sortie est fixe : chaque tranche est transformée, reçoit un
+fade-in de 4 ms et un fade-out de 10 ms, et est écrite comme
+\texttt{<stem>\_<nnn>.wav} (flottant 32 bits, même fréquence d'échantillonnage
+et même nombre de canaux que l'entrée), plus un \texttt{<stem>.sfz} avec une
+région par tranche où \texttt{lokey}=\texttt{hikey}=
+\texttt{pitch\_keycenter}=touche racine de cette tranche (déclenchement sur
+une seule touche, pas d'étalement sur une plage). En cas de succès, le reçu
+tient en une ligne : \texttt{sliced-audio: input=... out=... sfz=...
+slices=N transform=... baseKey=... droppedLeadingFrames=...}.
+
+Porte d'entrée : seul le WAV est accepté ; une entrée de plus de 256 Mio est
+refusée d'emblée, jamais tronquée ; et un échec à n'importe quelle étape ne
+laisse aucune sortie partielle --- les tranches déjà écrites sont supprimées.
+
 \section{Dépannage}
 
 \begin{enumerate}
