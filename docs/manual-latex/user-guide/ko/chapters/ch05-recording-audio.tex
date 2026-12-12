@@ -165,6 +165,8 @@ $-∞$ dBFS로 표시합니다. 막대는 선형 진폭(0~1)으로 구동되며 
 
 MCP 쪽은 다른 영역을 씁니다. \texttt{setTransportConfig} 의 \texttt{countInBars} 는 정수 \texttt{0..=255}(\texttt{op\_schema.rs})여서 2마디보다 크게 설정할 수 있습니다. 위의 \textbf{0 → 1 → 2 → 0} 세 단계보다 훨씬 넓습니다. 화면은 2 를 넘는 단계를 표시할 수 없어 두 영역이 맞지 않습니다. MCP 로 3 이상을 설정한 뒤 화면에서 카운트인 단계를 한 번 더 누르면 4 가 아니라 곧바로 0 으로 돌아갑니다(\texttt{next\_count\_in\_bars} 는 2 초과를 모두 0 으로 반환합니다, \texttt{host/exports\_library.rs}). 또한 \texttt{setTransportConfig} 는 설정 전체를 교체합니다. \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization} 세 필드가 모두 필수이며 볼륨은 포함되지 않습니다. 볼륨을 넘기면 지원하지 않는 키로 \texttt{unknownTransportConfigField} 오류가 나고, 호출할 때마다 현재 볼륨과 punch, playhead가 상속되어 유지됩니다(\texttt{notes.rs}). 유지되지 않는 것은 cycle 구간뿐입니다.
 
+MCP 쪽은 이제 화면과 같은 영역을 씁니다. \texttt{setTransportConfig}의 \texttt{countInBars}는 정수 \texttt{0..=2}(\texttt{MAX\_COUNT\_IN\_BARS})로 화면의 \textbf{0 → 1 → 2 → 0} 세 단계와 같습니다. 2를 넘는 값은 크게 거부되며 클램프되지 않고, 2를 넘게 저장된 프로젝트도 불러올 때 거부됩니다. \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization} 세 필드가 모두 필수입니다. 메트로놈 볼륨은 페이로드에 없고 GUI-only(트랜스포트 바 스테퍼로만 조정)이며, 볼륨 키를 넘기면 요청 전체가 \texttt{unknownTransportConfigField}로 거부되고(허용 집합을 함께 반환), 적용할 때는 프로젝트의 현재 볼륨이 유지되어 100으로 되돌아가지 않습니다. 카운트인은 녹음 경로에서만 읽으며, 장면 실행·일반 재생·CLI \texttt{--midi-in} 캡처에서는 세지 않습니다.
+
 \subsection{클릭 파라미터, 전환, MCP 트랜스포트 설정}
 
 클릭 파형은 구성 단계에서 미리 계산하고, 실시간 쪽은 위치 비교와 곱셈-덧셈만 합니다. 네 파라미터는 모두 상수이며 화면에 나오지 않습니다: 기본 주파수 1000 Hz(\texttt{CLICK\_HZ}), 길이 4 ms(\texttt{CLICK\_MS}, 샘플레이트로 환산한 뒤 1--1024 프레임으로 클램프), 강박(마디 첫 박) 게인 0.5(\texttt{STRONG\_GAIN}), 약박 게인 0.25(\texttt{WEAK\_GAIN}). 강약 비는 2:1 고정이라 바꿀 수 없고, 바꿀 수 있는 것은 트랜스포트 바의 메트로놈 볼륨(0--100)뿐이며 이는 전체 게인으로 두 단을 함께 조절합니다. 한 퀀텀에서 울리는 박은 최대 4개(\texttt{MAX\_BEATS\_PER\_QUANTUM})이므로, 박이 더 촘촘한 박자에서도 같은 퀀텀이 여러 번 울리지 않습니다.
@@ -189,6 +191,8 @@ MCP \texttt{setTransportConfig}는 네 키(\texttt{kind}, \texttt{metronome}, \t
 떨어지는 위치는 여전히 펀치 구간과 선택된 트랙이 결정합니다(앞 절 참조).
 
 섹션의 쓰기 형태는 \texttt{setSection}과 \texttt{removeSection} 두 가지뿐입니다. \texttt{setSection}은 페이로드에 \texttt{create=true}가 있으면 새 섹션을 만들고, 기존 섹션과 충돌하는 식별자는 거부됩니다. \texttt{create}가 없으면 \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}를 키별로 병합해 주어진 키만 바꾸며, \texttt{color}에 \texttt{null}을 주면 색 표시가 지워집니다——이름 변경과 경계 이동 모두 이 패치 경로를 거칩니다. \texttt{removeSection}은 \texttt{sectionId}나 \texttt{sectionName} 중 하나로 지정한 섹션을 삭제합니다. 둘 다 주면 거부됩니다. 섹션 구간의 검증은 종료 틱이 시작 틱보다 큰지뿐입니다. 경계는 임의의 틱에 놓일 수 있고 마디에 맞출 필요가 없으며, 섹션끼리 겹치거나 틈이 있어도 됩니다. 겹치는 부분은 섹션 식별자 순서대로 겹쳐 그려져 뒤의 것이 앞의 것을 덮습니다.
+
+MCP \texttt{setTransportConfig}는 네 키(\texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization})만 받고 볼륨 필드가 없습니다. 볼륨은 GUI-only이며, 볼륨 키를 넣으면 요청 전체가 거부되고(\texttt{unknownTransportConfigField}, 허용 집합을 함께 반환) 프로젝트의 현재 볼륨은 유지되어 100으로 되돌아가지 않습니다. \texttt{countInBars}는 정수 0--2만 받으며, 범위를 벗어나면 크게 거부되고 클램프도 저장도 되지 않습니다. 화면의 0 → 1 → 2 → 0과 같은 영역입니다.
 
 \subsection{하드웨어 MIDI 입력}
 

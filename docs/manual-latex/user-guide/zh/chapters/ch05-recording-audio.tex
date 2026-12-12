@@ -135,6 +135,8 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 宿主为垫拍强制发布节拍器计划，起录时尝试恢复到起录前的状态（恢复失败只写日志，不保证一定回到原状）。录音时想让每一拍都有咔哒声，就保持节拍器开启。 开关路径：\texttt{Cmd/Ctrl+Alt+D} 在 0 $\to$ 1 $\to$ 2 $\to$ 0 小节三档间循环，菜单有「预备拍：关 / 1 小节 / 2 小节」三项，缺省 0（关）；起录前界面显示剩余秒数倒数。
 
 也正因如此，节拍器开关关着时，把预备拍设成 1 或 2 小节再按录音，仍会响对应小节数的咔哒声（4/4 下 1 小节 4 次、2 小节 8 次，每拍一次）：
+
+也正因如此，节拍器开关关着时，把预备拍设成 1 或 2 小节再按录音，仍会响相应小节数的咔哒声：
 宿主为垫拍强制发布节拍器计划，起录后恢复到起录前的状态。录音时想让每一拍都有咔哒声，就保持节拍器开启。 开关路径：\texttt{Cmd/Ctrl+Alt+D} 在 0 $\to$ 1 $\to$ 2 $\to$ 0 小节三档间循环，菜单有「预备拍：关 / 1 小节 / 2 小节」三项，缺省 0（关）；起录前界面显示剩余秒数倒数。
 
 读数本身是线性百分比、不是 dB 标度：发声侧直接按百分比线性乘入。调到 0 就是静音，但节拍器开关状态不变（音量与开关是两个独立字段）。读数框不可编辑、也没有可拖动的滑杆，只能点 $-$ / $+$ 各走 5；从缺省 100 一路点下去，界面可达的值都是 5 的倍数，像 37 这样的值只能在工程文件里手改，手改后界面步进以该现值为起点。
@@ -152,6 +154,8 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 
 MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=255}（\texttt{op\_schema.rs}），能设到 2 小节以上，远宽于上面 \textbf{0 → 1 → 2 → 0} 的三档。界面显示不出 3 以上的档位，两个域因此对不上：经 MCP 设成 3 或更大之后，在界面上再点一次预备档位，预备拍不会变成 4，而是直接回到 0（\texttt{next\_count\_in\_bars} 对 2 以上一律返回 0，\texttt{host/exports\_library.rs}）。另外 \texttt{setTransportConfig} 是整体替换：\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填，音量不在其中，传音量会被当作不支持的键直接报 \texttt{unknownTransportConfigField}，调用时继承并保留当前音量、punch 与 playhead（\texttt{notes.rs}），只有 cycle 区间不保留。
 
+MCP 侧如今与界面同域：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=2}（\texttt{MAX\_COUNT\_IN\_BARS}），与界面 \textbf{0 → 1 → 2 → 0} 三档一致；大于 2 响亮拒绝、不夹取，工程载入时大于 2 的值同样被拒。\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填；节拍器音量不在载荷里，属 GUI-only（只能用走带栏步进控件改），传音量键会整条拒绝并报 \texttt{unknownTransportConfigField}（回列支持集合）；应用时保留工程现值音量，不会重置回 100。预备拍只在录音路径读：场景启动、普通播放与命令行 \texttt{--midi-in} 采集都不数预备拍。
+
 段落的写入形态只有两个：\texttt{setSection} 与 \texttt{removeSection}。\texttt{setSection} 的载荷带 \texttt{create=true} 时新建段落，身份与已有段落冲突会被拒绝；不带 \texttt{create} 时按 \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} 逐键合并，只改给出的键，\texttt{color} 给 \texttt{null} 即清空色标——改名与移动边界都走这条 patch 路径。\texttt{removeSection} 按 \texttt{sectionId} 或 \texttt{sectionName} 二选一删除段落，两者并存会被拒绝。段落区间只校验结束 tick 大于起始 tick：起止可落在任意 tick，不要求对齐小节，段落之间可以重叠、也可以留空隙；重叠处按段落身份顺序叠画，后画的盖住先画的。
 
 \subsection{咔哒声参数、拨开关与 MCP 走带配置}
@@ -161,6 +165,8 @@ MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{
 拨节拍器开关走的是「停走带 → 按新开关重载工程 → 把走带摆回原位」：原来在播放就继续播放并回到原位置，原来停着就保持停止；录音中拨开关会先停下、不会自动续录。恢复位置允许有界漂移，上限 16 tick（\texttt{MAX\_RESTORE\_DRIFT\_TICKS}）；本版界面不给这一读数，开关只按成败拨过去，界面上看不到漂移量。
 
 MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronome}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而当前节拍器音量会被保留，punch 与 playhead 同样保留，只有 cycle 区间会被清空。\texttt{countInBars} 接受 0--255 的整数并原样写进工程，没有 0--2 的夹取；界面上的预备拍键只在 0 → 1 → 2 → 0 之间循环，所以 3 及以上的值只能经 MCP 写入，保存与录音都按写入值执行。这两处行为本版尚未改变。
+
+MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段，音量属 GUI-only：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而工程现值音量会被保留、不会重置回 100。\texttt{countInBars} 只接受 0--2 的整数，越界响亮拒绝、不夹取也不写入，与界面 0 → 1 → 2 → 0 同域。
 
 \subsection{段落带怎么读}
 

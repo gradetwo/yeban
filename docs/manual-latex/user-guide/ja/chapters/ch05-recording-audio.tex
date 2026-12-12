@@ -138,6 +138,9 @@ dBFS」と表示されます。-∞
 
 そのためメトロノームのスイッチが切れていても、カウントインを 1 または 2 小節にして録音を押すと
 その小節数だけクリックが鳴ります（4/4 で 1 小節 4 回、2 小節 8 回、1 拍に 1 回）（ホストがプリロール用のメトロノーム計画を強制し、録音開始時に
+
+そのためメトロノームのスイッチが切れていても、カウントインを 1 または 2 小節にして録音を押すと
+その小節数だけクリックが鳴ります（ホストがプリロール用のメトロノーム計画を強制し、録音開始時に
 録音前の状態へ戻します）。録音中に毎拍クリックが欲しい場合はメトロノームを入れたままにしてください。 スイッチ経路：\texttt{Cmd/Ctrl+Alt+D} で 0 $\to$ 1 $\to$ 2 $\to$ 0 小節の三档を循環し、メニューには「カウントイン：オフ／1 小節／2 小節」の三項があり、既定は 0（オフ）です。起録前、画面には残り秒数のカウントダウンが表示されます。
 
 読み値そのものは線形のパーセントで、dB スケールではありません。発音側はその値をそのまま線形に掛けます。0 にするとクリックは無音になりますが、メトロノームのオン/オフ状態は変わりません（音量とスイッチは独立した 2 つのフィールドです）。読み値は編集できず、ドラッグできるスライダーもありません。$-$ / $+$ ボタンで 5 ずつ動くだけで、既定 100 から到達できる値はすべて 5 の倍数です。37 のような値はプロジェクトファイルを手で書き換えるしかなく、書き換えた後はボタンはその現在値を起点に 5 ずつ動きます。
@@ -154,6 +157,8 @@ dBFS」と表示されます。-∞
 カウントインの長さは、カウントイン小節数 × プロジェクトの最上位拍子の分子の拍数で、プロジェクトの BPM で数えます（BPM が無効な場合は 120 に戻ります）。
 
 MCP 側は別のドメインです。\texttt{setTransportConfig} の \texttt{countInBars} は整数 \texttt{0..=255}（\texttt{op\_schema.rs}）で、2 小節より大きく設定できます。上の \textbf{0 → 1 → 2 → 0} の三段よりはるかに広い範囲です。画面は 2 を超える段階を表示できないため、二つのドメインは一致しません。MCP で 3 以上に設定したあと、画面でカウントインの段階をもう一度押すと 4 にはならず、そのまま 0 に戻ります（\texttt{next\_count\_in\_bars} は 2 より上をすべて 0 で返します、\texttt{host/exports\_library.rs}）。また \texttt{setTransportConfig} は設定全体の置き換えです。\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} はすべて必須で、音量は含まれません。音量を渡すと未対応キーとして \texttt{unknownTransportConfigField} で拒否され、呼び出しのたびに現在の音量・punch・playhead が継承され保持されます（\texttt{notes.rs}）。保持されないのは cycle 区間だけです。
+
+MCP 側は現在インターフェースと同じドメインです。\texttt{setTransportConfig} の \texttt{countInBars} は整数 \texttt{0..=2}（\texttt{MAX\_COUNT\_IN\_BARS}）で、画面の \textbf{0 → 1 → 2 → 0} 三档と同じです。2 を超える値は大きく拒否され、クランプされず、2 を超えて保存されたプロジェクトも読み込み時に拒否されます。\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} はすべて必須です。メトロノーム音量はペイロードになく GUI-only（トランスポートバーのステップ操作のみ）で、音量キーを渡すと操作全体が \texttt{unknownTransportConfigField} で拒否され（対応集合を列挙）、適用時はプロジェクトの現在の音量が保持され、100 に戻されません。カウントインは録音経路でのみ読まれ、シーン起動・通常再生・CLI \texttt{--midi-in} キャプチャでは数えません。
 
 \subsection{クリックのパラメーター、切り替え、MCP のトランスポート設定}
 
@@ -180,6 +185,8 @@ MCP の \texttt{setTransportConfig} が受け付けるのは四つのキー（\t
 決まります（前の小節を参照）。
 
 セクションの書き込み形態は \texttt{setSection} と \texttt{removeSection} の二つだけです。\texttt{setSection} はペイロードに \texttt{create=true} があると新しいセクションを作り、既存セクションと衝突する識別子は拒否されます。\texttt{create} がなければ \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} をキーごとにマージし、与えられたキーだけを変更します。\texttt{color} に \texttt{null} を与えると色標が消えます——改名も境界の移動もこのパッチ経路を通ります。\texttt{removeSection} は \texttt{sectionId} か \texttt{sectionName} のどちらか一方で指定したセクションを削除します。両方与えると拒否されます。セクション区間の検証は終了 tick が開始 tick より大きいことだけです。境界は任意の tick に置け、小節への整列は不要で、セクション同士は重なっても隙間があってもかまいません。重なる部分はセクション識別子の順に重ねて描かれ、後のものが先のものを覆います。
+
+MCP の \texttt{setTransportConfig} が受け付けるのは四つのキー（\texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}）だけで、音量フィールドはありません。音量は GUI-only で、音量キーを渡すと操作全体が拒否され（\texttt{unknownTransportConfigField}、対応集合を列挙）、プロジェクトの現在の音量は保持され 100 に戻されません。\texttt{countInBars} は整数 0--2 のみを受け付け、範囲外は大きく拒否され、クランプも保存もされません。画面の 0 → 1 → 2 → 0 と同ドメインです。
 
 \subsection{ハードウェア MIDI 入力}
 
