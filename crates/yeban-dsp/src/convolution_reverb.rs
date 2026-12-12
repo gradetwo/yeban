@@ -131,19 +131,23 @@ impl ConvolutionReverb {
 
     /// 设定普通立体声的两条脉冲响应：`h_l`（`L → L`）与 `h_r`（`R → R`）。
     pub fn set_stereo_impulse_response(&mut self, h_l: &[f32], h_r: &[f32]) -> usize {
-        if h_l.len() != h_r.len() {
-            return self.set_impulse_response(&[], &[], &[], &[]);
-        }
+        self.retune_pre_delay();
         let frames = h_l.len().min(CONV_MAX_IR_FRAMES);
-        let silence = vec![0.0f32; frames];
-        self.set_impulse_response(&h_l[..frames], &silence, &silence, &h_r[..frames])
+        if h_l.len() != h_r.len() || frames == 0 {
+            return self.kernels.set_impulse_response(&[], &[], &[], &[]);
+        }
+        self.kernels
+            .set_stereo_impulse_response(&h_l[..frames], &h_r[..frames])
     }
 
     /// 设定一条单声道脉冲响应，喂给**两个输出声道**（`h_LL = h_RR = ir`，两条交叉
     pub fn set_mono_impulse_response(&mut self, ir: &[f32]) -> usize {
+        self.retune_pre_delay();
         let frames = ir.len().min(CONV_MAX_IR_FRAMES);
-        let silence = vec![0.0f32; frames];
-        self.set_impulse_response(&ir[..frames], &silence, &silence, &ir[..frames])
+        if frames == 0 {
+            return self.kernels.set_impulse_response(&[], &[], &[], &[]);
+        }
+        self.kernels.set_mono_impulse_response(&ir[..frames])
     }
 
     /// 设定参数（**零分配**，可以逐块调用）。
@@ -234,39 +238,49 @@ impl ConvolutionReverb {
             self.pre_index = 0;
             return;
         }
-        for sample in chunk.iter_mut() {
+        let samples = 2 * frames;
+        for sample in &mut chunk[..samples] {
             *sample = crate::math::finite_or_zero(*sample);
         }
         let wet = self.params.wet;
         let dry = self.params.dry;
         let gain = self.ir_gain;
-        let modulus = if self.pre_len == 0 { 1 } else { self.pre_len };
 
-        for i in 0..frames {
-            let left = chunk[2 * i];
-            let right = chunk[2 * i + 1];
-            let (wet_left, wet_right) = if self.pre_len == 0 {
-                (left, right)
-            } else {
-                (self.pre[0][self.pre_index], self.pre[1][self.pre_index])
-            };
-            self.pre[0][self.pre_index] = left;
-            self.pre[1][self.pre_index] = right;
-            self.pre_index += 1;
-            if self.pre_index >= modulus {
-                self.pre_index = 0;
+        if self.pre_len == 0 {
+            self.wet_scratch[..samples].copy_from_slice(&chunk[..samples]);
+            self.pre[0][0] = chunk[samples - 2];
+            self.pre[1][0] = chunk[samples - 1];
+            self.pre_index = 0;
+        } else {
+            let modulus = self.pre_len;
+            let [pre_l_buf, pre_r_buf] = &mut self.pre;
+            let pre_l = &mut pre_l_buf[..modulus];
+            let pre_r = &mut pre_r_buf[..modulus];
+            let mut idx = self.pre_index;
+            for i in 0..frames {
+                let left = chunk[2 * i];
+                let right = chunk[2 * i + 1];
+                let wet_left = pre_l[idx];
+                let wet_right = pre_r[idx];
+                pre_l[idx] = left;
+                pre_r[idx] = right;
+                idx += 1;
+                if idx >= modulus {
+                    idx = 0;
+                }
+                self.wet_scratch[2 * i] = wet_left;
+                self.wet_scratch[2 * i + 1] = wet_right;
             }
-            self.wet_scratch[2 * i] = wet_left;
-            self.wet_scratch[2 * i + 1] = wet_right;
+            self.pre_index = idx;
         }
 
-        self.kernels.process(&mut self.wet_scratch[..2 * frames]);
+        self.kernels.process(&mut self.wet_scratch[..samples]);
 
-        for i in 0..frames {
-            let left = chunk[2 * i];
-            let right = chunk[2 * i + 1];
-            chunk[2 * i] = left * dry + self.wet_scratch[2 * i] * gain * wet;
-            chunk[2 * i + 1] = right * dry + self.wet_scratch[2 * i + 1] * gain * wet;
+        for (dst, &w) in chunk[..samples]
+            .iter_mut()
+            .zip(self.wet_scratch[..samples].iter())
+        {
+            *dst = *dst * dry + w * gain * wet;
         }
     }
 

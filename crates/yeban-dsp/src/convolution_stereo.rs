@@ -71,6 +71,55 @@ impl TrueStereoConvolution {
         frames
     }
 
+    /// 普通立体声快速配置（`h_lr` 与 `h_rl` 恒为零，免分配临时静音切片与零谱缓冲）。
+    pub(crate) fn set_stereo_impulse_response(&mut self, h_l: &[f32], h_r: &[f32]) -> usize {
+        if h_l.len() != h_r.len() {
+            self.reject();
+            return 0;
+        }
+        let frames = h_l.len().min(CONV_MAX_IR_FRAMES);
+        if frames == 0 {
+            self.reject();
+            return 0;
+        }
+        let accepted_ll = self.kernels[0][0].set_impulse_response(&h_l[..frames]);
+        let accepted_rr = self.kernels[1][1].set_impulse_response(&h_r[..frames]);
+        if accepted_ll != frames || accepted_rr != frames {
+            self.reject();
+            return 0;
+        }
+        self.kernels[0][1].set_silent_impulse_response(frames);
+        self.kernels[1][0].set_silent_impulse_response(frames);
+        self.ir_frames = frames;
+        self.configured = true;
+        frames
+    }
+
+    /// 单声道快速配置（`h_ll == h_rr == ir`，复用预计算 IR 频谱免重复 FFT，交叉通路恒为零）。
+    pub(crate) fn set_mono_impulse_response(&mut self, ir: &[f32]) -> usize {
+        let frames = ir.len().min(CONV_MAX_IR_FRAMES);
+        if frames == 0 {
+            self.reject();
+            return 0;
+        }
+        let accepted_ll = self.kernels[0][0].set_impulse_response(&ir[..frames]);
+        if accepted_ll != frames {
+            self.reject();
+            return 0;
+        }
+        let [row0, row1] = &mut self.kernels;
+        let accepted_rr = row1[1].clone_ir_from(&row0[0]);
+        if accepted_rr != frames {
+            self.reject();
+            return 0;
+        }
+        row0[1].set_silent_impulse_response(frames);
+        row1[0].set_silent_impulse_response(frames);
+        self.ir_frames = frames;
+        self.configured = true;
+        frames
+    }
+
     /// 拒绝一次配置：置回未配置的**直通**，并把四条核的 IR 频谱与历史都清空。
     fn reject(&mut self) {
         for row in &mut self.kernels {
@@ -128,26 +177,53 @@ impl TrueStereoConvolution {
             return frames;
         }
 
-        for (channel, scratch) in self.in_scratch.iter_mut().enumerate() {
+        let [in_l, in_r] = &mut self.in_scratch;
+        for i in 0..frames {
+            in_l[i] = crate::math::finite_or_zero(block[2 * i]);
+            in_r[i] = crate::math::finite_or_zero(block[2 * i + 1]);
+        }
+
+        // 普通立体声/单声道快路径：交叉通路全零，原地处理主通路，免多余复制与交叉核调用。
+        if self.kernels[0][1].is_ir_all_zero() && self.kernels[1][0].is_ir_all_zero() {
+            self.kernels[0][0].process(&mut self.in_scratch[0][..frames]);
+            self.kernels[1][1].process(&mut self.in_scratch[1][..frames]);
+            let [out_l, out_r] = &self.in_scratch;
             for i in 0..frames {
-                scratch[i] = crate::math::finite_or_zero(block[2 * i + channel]);
+                // 加 `+ 0.0` 保持与 `out[0][0] + 0.0` 逐位一致（消除 `-0.0` 差异）。
+                block[2 * i] = out_l[i] + 0.0;
+                block[2 * i + 1] = out_r[i] + 0.0;
+            }
+            return frames;
+        }
+
+        // 真立体声路径：每个输入声道共享一次正向 FFT 与频域延迟线。
+        for channel in 0..2 {
+            let [k0, k1] = &mut self.kernels[channel];
+            let [out0, out1] = &mut self.out_scratch[channel];
+            let input = &self.in_scratch[channel][..frames];
+            if k0.is_ir_all_zero() && k1.is_ir_all_zero() {
+                out0[..frames].fill(0.0);
+                out1[..frames].fill(0.0);
+            } else if k1.is_ir_all_zero() {
+                out0[..frames].copy_from_slice(input);
+                k0.process(&mut out0[..frames]);
+                out1[..frames].fill(0.0);
+            } else if k0.is_ir_all_zero() {
+                out0[..frames].fill(0.0);
+                out1[..frames].copy_from_slice(input);
+                k1.process(&mut out1[..frames]);
+            } else {
+                Convolution::process_pair(k0, k1, input, &mut out0[..frames], &mut out1[..frames]);
             }
         }
 
-        for channel in 0..2 {
-            let mut copy = [0.0f32; CONV_BLOCK_FRAMES];
-            copy[..frames].copy_from_slice(&self.in_scratch[channel][..frames]);
-            self.kernels[channel][1].process(&mut copy[..frames]);
-            self.out_scratch[channel][1][..frames].copy_from_slice(&copy[..frames]);
-            let mut original = [0.0f32; CONV_BLOCK_FRAMES];
-            core::mem::swap(&mut original, &mut self.in_scratch[channel]);
-            self.kernels[channel][0].process(&mut original[..frames]);
-            self.out_scratch[channel][0][..frames].copy_from_slice(&original[..frames]);
-        }
-
+        let out_ll = &self.out_scratch[0][0];
+        let out_lr = &self.out_scratch[0][1];
+        let out_rl = &self.out_scratch[1][0];
+        let out_rr = &self.out_scratch[1][1];
         for i in 0..frames {
-            block[2 * i] = self.out_scratch[0][0][i] + self.out_scratch[1][0][i];
-            block[2 * i + 1] = self.out_scratch[0][1][i] + self.out_scratch[1][1][i];
+            block[2 * i] = out_ll[i] + out_rl[i];
+            block[2 * i + 1] = out_lr[i] + out_rr[i];
         }
         frames
     }

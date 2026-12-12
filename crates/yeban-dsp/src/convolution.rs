@@ -164,6 +164,65 @@ fn fft_radix2_impl<const INVERSE: bool>(
     }
 }
 
+/// 单核频域复数乘加（无 unsafe，定长切片便于自动向量化）。
+#[inline]
+fn mac_bins(
+    acc_re: &mut [f32; CONV_BINS],
+    acc_im: &mut [f32; CONV_BINS],
+    ir_re: &[f32],
+    ir_im: &[f32],
+    hist_re: &[f32],
+    hist_im: &[f32],
+) {
+    let ir_re = &ir_re[..CONV_BINS];
+    let ir_im = &ir_im[..CONV_BINS];
+    let hist_re = &hist_re[..CONV_BINS];
+    let hist_im = &hist_im[..CONV_BINS];
+    for k in 0..CONV_BINS {
+        let hr = ir_re[k];
+        let hi = ir_im[k];
+        let xr = hist_re[k];
+        let xi = hist_im[k];
+        acc_re[k] += hr * xr - hi * xi;
+        acc_im[k] += hr * xi + hi * xr;
+    }
+}
+
+/// 双核共享输入频谱的复数乘加：一次加载 `hist_re/im`，同时累加两条输出通路。
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn mac_dual_bins(
+    acc_a_re: &mut [f32; CONV_BINS],
+    acc_a_im: &mut [f32; CONV_BINS],
+    acc_b_re: &mut [f32; CONV_BINS],
+    acc_b_im: &mut [f32; CONV_BINS],
+    ir_a_re: &[f32],
+    ir_a_im: &[f32],
+    ir_b_re: &[f32],
+    ir_b_im: &[f32],
+    hist_re: &[f32],
+    hist_im: &[f32],
+) {
+    let ir_a_re = &ir_a_re[..CONV_BINS];
+    let ir_a_im = &ir_a_im[..CONV_BINS];
+    let ir_b_re = &ir_b_re[..CONV_BINS];
+    let ir_b_im = &ir_b_im[..CONV_BINS];
+    let hist_re = &hist_re[..CONV_BINS];
+    let hist_im = &hist_im[..CONV_BINS];
+    for k in 0..CONV_BINS {
+        let xr = hist_re[k];
+        let xi = hist_im[k];
+        let har = ir_a_re[k];
+        let hai = ir_a_im[k];
+        acc_a_re[k] += har * xr - hai * xi;
+        acc_a_im[k] += har * xi + hai * xr;
+        let hbr = ir_b_re[k];
+        let hbi = ir_b_im[k];
+        acc_b_re[k] += hbr * xr - hbi * xi;
+        acc_b_im[k] += hbr * xi + hbi * xr;
+    }
+}
+
 /// 单声道的均匀分块卷积器。
 pub struct Convolution {
     /// 预计算的 IR 分区频谱，`partitions · CONV_BINS` 个 `f32`（实部）。
@@ -192,6 +251,8 @@ pub struct Convolution {
     ir_frames: usize,
     /// 是否已配置。未配置时 [`Self::process`] 是直通。
     configured: bool,
+    /// 整条 IR 是否全为零（配置期预计算；为真时 `process` 直接输出零，免 FFT 与 MAC）。
+    ir_all_zero: bool,
     /// 连续零输入块计数；超过 `partitions` 时频域延迟线与 OLA 尾均为精确零，可跳过 FFT 与全部分区乘加。
     silent_blocks: usize,
     /// 各 IR 分区频谱是否非零（配置期预计算，全零分区跳过复数乘加）。
@@ -218,6 +279,7 @@ impl Convolution {
             partitions: 0,
             ir_frames: 0,
             configured: false,
+            ir_all_zero: true,
             silent_blocks: usize::MAX,
             ir_nonzero: Vec::new(),
             hist_nonzero: Vec::new(),
@@ -229,6 +291,10 @@ impl Convolution {
         let frames = ir.len().min(CONV_MAX_IR_FRAMES);
         if frames == 0 {
             return self.reject_impulse_response();
+        }
+
+        if ir[..frames].iter().all(|&v| v == 0.0) {
+            return self.set_silent_impulse_response(frames);
         }
 
         let partitions = frames.div_ceil(CONV_BLOCK_FRAMES);
@@ -258,13 +324,31 @@ impl Convolution {
                 self.tw_im.push(libm::sinf(angle));
             }
         }
+        if self.ir_nonzero.len() < partitions {
+            self.ir_nonzero.resize(partitions, false);
+        }
+        if self.hist_nonzero.len() < partitions {
+            self.hist_nonzero.resize(partitions, false);
+        }
 
+        let mut any_ir_nonzero = false;
         for p in 0..partitions {
             let start = p * CONV_BLOCK_FRAMES;
             let end = (start + CONV_BLOCK_FRAMES).min(frames);
+            let seg = &ir[start..end];
+            let slot = p * CONV_BINS;
+            if seg.iter().all(|&v| v == 0.0) {
+                self.ir_re[slot..slot + CONV_BINS].fill(0.0);
+                self.ir_im[slot..slot + CONV_BINS].fill(0.0);
+                self.ir_nonzero[p] = false;
+                continue;
+            }
+            if !seg.iter().all(|v| v.is_finite()) {
+                return self.reject_impulse_response();
+            }
             self.work_re.fill(0.0);
             self.work_im.fill(0.0);
-            self.work_re[..end - start].copy_from_slice(&ir[start..end]);
+            self.work_re[..end - start].copy_from_slice(seg);
             fft_radix2(
                 &mut self.work_re,
                 &mut self.work_im,
@@ -272,33 +356,85 @@ impl Convolution {
                 &self.tw_im,
                 false,
             );
-            let slot = p * CONV_BINS;
-            self.ir_re[slot..slot + CONV_BINS].copy_from_slice(&self.work_re[..CONV_BINS]);
-            self.ir_im[slot..slot + CONV_BINS].copy_from_slice(&self.work_im[..CONV_BINS]);
+            let spec_re = &self.work_re[..CONV_BINS];
+            let spec_im = &self.work_im[..CONV_BINS];
+            if !spec_re.iter().all(|v| v.is_finite()) || !spec_im.iter().all(|v| v.is_finite()) {
+                return self.reject_impulse_response();
+            }
+            self.ir_re[slot..slot + CONV_BINS].copy_from_slice(spec_re);
+            self.ir_im[slot..slot + CONV_BINS].copy_from_slice(spec_im);
+            let nz = spec_re.iter().any(|&v| v != 0.0) || spec_im.iter().any(|&v| v != 0.0);
+            self.ir_nonzero[p] = nz;
+            any_ir_nonzero |= nz;
         }
 
-        if !self.ir_re[..span].iter().all(|v| v.is_finite())
-            || !self.ir_im[..span].iter().all(|v| v.is_finite())
-        {
-            return self.reject_impulse_response();
-        }
-
-        if self.ir_nonzero.len() < partitions {
-            self.ir_nonzero.resize(partitions, false);
-        }
-        if self.hist_nonzero.len() < partitions {
-            self.hist_nonzero.resize(partitions, false);
-        }
-        for p in 0..partitions {
-            let h = p * CONV_BINS;
-            self.ir_nonzero[p] = self.ir_re[h..h + CONV_BINS].iter().any(|&v| v != 0.0)
-                || self.ir_im[h..h + CONV_BINS].iter().any(|&v| v != 0.0);
-        }
         self.partitions = partitions;
         self.ir_frames = frames;
         self.configured = true;
+        self.ir_all_zero = !any_ir_nonzero;
         self.reset();
         frames
+    }
+
+    /// 配置一条全零脉冲响应（免分配频谱缓冲与免跑 FFT）。
+    pub(crate) fn set_silent_impulse_response(&mut self, frames: usize) -> usize {
+        let frames = frames.min(CONV_MAX_IR_FRAMES);
+        if frames == 0 {
+            return self.reject_impulse_response();
+        }
+        self.partitions = frames.div_ceil(CONV_BLOCK_FRAMES);
+        self.ir_frames = frames;
+        self.configured = true;
+        self.ir_all_zero = true;
+        self.ir_nonzero.fill(false);
+        self.reset();
+        frames
+    }
+
+    /// 从另一条已配置好的卷积核直接克隆预计算 IR 频谱（供单声道混响复用 `L`/`R` 核，免重复 FFT）。
+    pub(crate) fn clone_ir_from(&mut self, src: &Self) -> usize {
+        if !src.configured || src.partitions == 0 {
+            return self.reject_impulse_response();
+        }
+        if src.ir_all_zero {
+            return self.set_silent_impulse_response(src.ir_frames);
+        }
+        let partitions = src.partitions;
+        let span = partitions * CONV_BINS;
+        if self.ir_re.len() != span {
+            self.ir_re = vec![0.0; span];
+            self.ir_im = vec![0.0; span];
+        }
+        self.ir_re[..span].copy_from_slice(&src.ir_re[..span]);
+        self.ir_im[..span].copy_from_slice(&src.ir_im[..span]);
+        if self.hist_re.len() != span {
+            self.hist_re = vec![0.0; span];
+            self.hist_im = vec![0.0; span];
+        }
+        if self.work_re.len() != CONV_FFT_FRAMES {
+            self.work_re = vec![0.0; CONV_FFT_FRAMES];
+            self.work_im = vec![0.0; CONV_FFT_FRAMES];
+        }
+        if self.ola.len() != CONV_BLOCK_FRAMES {
+            self.ola = vec![0.0; CONV_BLOCK_FRAMES];
+        }
+        if self.tw_re.len() != src.tw_re.len() {
+            self.tw_re = src.tw_re.clone();
+            self.tw_im = src.tw_im.clone();
+        }
+        if self.ir_nonzero.len() < partitions {
+            self.ir_nonzero.resize(partitions, false);
+        }
+        self.ir_nonzero[..partitions].copy_from_slice(&src.ir_nonzero[..partitions]);
+        if self.hist_nonzero.len() < partitions {
+            self.hist_nonzero.resize(partitions, false);
+        }
+        self.partitions = partitions;
+        self.ir_frames = src.ir_frames;
+        self.configured = true;
+        self.ir_all_zero = false;
+        self.reset();
+        src.ir_frames
     }
 
     /// 是否已经过 [`Self::set_impulse_response`]（且 IR 非空）。
@@ -325,10 +461,16 @@ impl Convolution {
         CONV_LATENCY
     }
 
+    /// 整条 IR 是否全为零（已配置但输出恒零）。
+    #[inline]
+    pub(crate) const fn is_ir_all_zero(&self) -> bool {
+        self.ir_all_zero
+    }
+
     /// 延迟线尾巴与重叠区是否均已归零（静音块可直接跳过）。
     #[inline]
     pub(crate) fn is_idle_silent(&self) -> bool {
-        self.silent_blocks > self.partitions
+        self.ir_all_zero || self.silent_blocks > self.partitions
     }
 
     /// 清空频域延迟线与重叠相加尾（零分配）。下一个块与刚配置完时逐位相同。
@@ -346,6 +488,7 @@ impl Convolution {
         self.configured = false;
         self.partitions = 0;
         self.ir_frames = 0;
+        self.ir_all_zero = true;
         self.ir_re.fill(0.0);
         self.ir_im.fill(0.0);
         self.ir_nonzero.fill(false);
@@ -353,10 +496,56 @@ impl Convolution {
         0
     }
 
+    /// 把频域累加结果做共轭对称还原、逆 FFT 并与 OLA 尾叠加写出到 `out[..n]`。
+    #[inline]
+    fn finish_ifft_and_ola(
+        &mut self,
+        acc_re: &[f32; CONV_BINS],
+        acc_im: &[f32; CONV_BINS],
+        any_mac: bool,
+        out: &mut [f32],
+        n: usize,
+        next_head: usize,
+    ) {
+        if !any_mac {
+            out[..n].copy_from_slice(&self.ola[..n]);
+            self.ola.fill(0.0);
+            self.head = next_head;
+            return;
+        }
+
+        self.work_re[..CONV_BINS].copy_from_slice(acc_re);
+        self.work_im[..CONV_BINS].copy_from_slice(acc_im);
+        for k in CONV_BINS..CONV_FFT_FRAMES {
+            let mirror = CONV_FFT_FRAMES - k;
+            self.work_re[k] = acc_re[mirror];
+            self.work_im[k] = -acc_im[mirror];
+        }
+
+        fft_radix2(
+            &mut self.work_re,
+            &mut self.work_im,
+            &self.tw_re,
+            &self.tw_im,
+            true,
+        );
+
+        for (i, dst) in out[..n].iter_mut().enumerate() {
+            *dst = self.work_re[i] + self.ola[i];
+        }
+        self.ola
+            .copy_from_slice(&self.work_re[CONV_BLOCK_FRAMES..CONV_FFT_FRAMES]);
+        self.head = next_head;
+    }
+
     /// 原地处理一个块，返回处理的帧数。
     pub fn process(&mut self, block: &mut [f32]) -> usize {
         let n = block.len().min(CONV_BLOCK_FRAMES);
         if !self.configured || self.partitions == 0 {
+            return n;
+        }
+        if self.ir_all_zero {
+            block[..n].fill(0.0);
             return n;
         }
 
@@ -368,15 +557,13 @@ impl Convolution {
             }
         }
         let slot = self.head;
+        let partitions = self.partitions;
+        let next_head = if slot + 1 == partitions { 0 } else { slot + 1 };
         let base = slot * CONV_BINS;
         if all_zero {
-            if self.silent_blocks > self.partitions {
+            if self.silent_blocks > partitions {
                 block[..n].fill(0.0);
-                self.head = if slot + 1 == self.partitions {
-                    0
-                } else {
-                    slot + 1
-                };
+                self.head = next_head;
                 return n;
             }
             self.silent_blocks = self.silent_blocks.saturating_add(1);
@@ -400,91 +587,206 @@ impl Convolution {
             self.hist_nonzero[slot] = true;
         }
 
-        let work_re = &mut self.work_re[..CONV_BINS];
-        let work_im = &mut self.work_im[..CONV_BINS];
-        work_re.fill(0.0);
-        work_im.fill(0.0);
-        let partitions = self.partitions;
-        let mut past = slot;
+        let mut acc_re = [0.0f32; CONV_BINS];
+        let mut acc_im = [0.0f32; CONV_BINS];
         let mut any_mac = false;
-        for p in 0..partitions {
+
+        for p in 0..=slot {
+            let past = slot - p;
             if self.hist_nonzero[past] && self.ir_nonzero[p] {
                 any_mac = true;
                 let h = p * CONV_BINS;
                 let x = past * CONV_BINS;
-                let ir_re = &self.ir_re[h..h + CONV_BINS];
-                let ir_im = &self.ir_im[h..h + CONV_BINS];
-                let hist_re = &self.hist_re[x..x + CONV_BINS];
-                let hist_im = &self.hist_im[x..x + CONV_BINS];
-                // 4 路分块展开（无 unsafe），便于编译器自动向量化生成 AVX2/NEON FMA
-                let (w_re_c, w_re_r) = work_re.as_chunks_mut::<4>();
-                let (w_im_c, w_im_r) = work_im.as_chunks_mut::<4>();
-                let (ir_re_c, ir_re_r) = ir_re.as_chunks::<4>();
-                let (ir_im_c, ir_im_r) = ir_im.as_chunks::<4>();
-                let (h_re_c, h_re_r) = hist_re.as_chunks::<4>();
-                let (h_im_c, h_im_r) = hist_im.as_chunks::<4>();
-                for (((((wr, wi), hrc), hic), xrc), xic) in w_re_c
-                    .iter_mut()
-                    .zip(w_im_c.iter_mut())
-                    .zip(ir_re_c.iter())
-                    .zip(ir_im_c.iter())
-                    .zip(h_re_c.iter())
-                    .zip(h_im_c.iter())
-                {
-                    wr[0] += hrc[0] * xrc[0] - hic[0] * xic[0];
-                    wi[0] += hrc[0] * xic[0] + hic[0] * xrc[0];
-                    wr[1] += hrc[1] * xrc[1] - hic[1] * xic[1];
-                    wi[1] += hrc[1] * xic[1] + hic[1] * xrc[1];
-                    wr[2] += hrc[2] * xrc[2] - hic[2] * xic[2];
-                    wi[2] += hrc[2] * xic[2] + hic[2] * xrc[2];
-                    wr[3] += hrc[3] * xrc[3] - hic[3] * xic[3];
-                    wi[3] += hrc[3] * xic[3] + hic[3] * xrc[3];
-                }
-                for (((((wr, wi), &hr), &hi), &xr), &xi) in w_re_r
-                    .iter_mut()
-                    .zip(w_im_r.iter_mut())
-                    .zip(ir_re_r.iter())
-                    .zip(ir_im_r.iter())
-                    .zip(h_re_r.iter())
-                    .zip(h_im_r.iter())
-                {
-                    *wr += hr * xr - hi * xi;
-                    *wi += hr * xi + hi * xr;
+                mac_bins(
+                    &mut acc_re,
+                    &mut acc_im,
+                    &self.ir_re[h..h + CONV_BINS],
+                    &self.ir_im[h..h + CONV_BINS],
+                    &self.hist_re[x..x + CONV_BINS],
+                    &self.hist_im[x..x + CONV_BINS],
+                );
+            }
+        }
+        for p in (slot + 1)..partitions {
+            let past = partitions + slot - p;
+            if self.hist_nonzero[past] && self.ir_nonzero[p] {
+                any_mac = true;
+                let h = p * CONV_BINS;
+                let x = past * CONV_BINS;
+                mac_bins(
+                    &mut acc_re,
+                    &mut acc_im,
+                    &self.ir_re[h..h + CONV_BINS],
+                    &self.ir_im[h..h + CONV_BINS],
+                    &self.hist_re[x..x + CONV_BINS],
+                    &self.hist_im[x..x + CONV_BINS],
+                );
+            }
+        }
+
+        self.finish_ifft_and_ola(&acc_re, &acc_im, any_mac, block, n, next_head);
+        n
+    }
+
+    /// 共享同一输入声道的双核并行频域卷积（供真立体声复用正向 FFT 与频域延迟线，100% 逐位一致）。
+    ///
+    /// 调用前提：`primary` 与 `secondary` 同步配置/重置（`partitions` 与 `head` 恒相等）且均非全零 IR。
+    pub(crate) fn process_pair(
+        primary: &mut Self,
+        secondary: &mut Self,
+        input: &[f32],
+        out_primary: &mut [f32],
+        out_secondary: &mut [f32],
+    ) -> usize {
+        let n = input.len().min(CONV_BLOCK_FRAMES);
+        let partitions = primary.partitions;
+        let slot = primary.head;
+        let next_head = if slot + 1 == partitions { 0 } else { slot + 1 };
+
+        let mut all_zero = true;
+        for &src in &input[..n] {
+            if crate::math::finite_or_zero(src) != 0.0 {
+                all_zero = false;
+                break;
+            }
+        }
+
+        if all_zero {
+            if primary.silent_blocks > partitions {
+                out_primary[..n].fill(0.0);
+                out_secondary[..n].fill(0.0);
+                primary.head = next_head;
+                secondary.head = next_head;
+                return n;
+            }
+            primary.silent_blocks = primary.silent_blocks.saturating_add(1);
+            secondary.silent_blocks = primary.silent_blocks;
+            primary.hist_nonzero[slot] = false;
+        } else {
+            primary.silent_blocks = 0;
+            secondary.silent_blocks = 0;
+            primary.work_re.fill(0.0);
+            primary.work_im.fill(0.0);
+            for (dst, &src) in primary.work_re[..n].iter_mut().zip(input[..n].iter()) {
+                *dst = crate::math::finite_or_zero(src);
+            }
+            fft_radix2(
+                &mut primary.work_re,
+                &mut primary.work_im,
+                &primary.tw_re,
+                &primary.tw_im,
+                false,
+            );
+            let base = slot * CONV_BINS;
+            primary.hist_re[base..base + CONV_BINS].copy_from_slice(&primary.work_re[..CONV_BINS]);
+            primary.hist_im[base..base + CONV_BINS].copy_from_slice(&primary.work_im[..CONV_BINS]);
+            primary.hist_nonzero[slot] = true;
+        }
+
+        let mut acc_a_re = [0.0f32; CONV_BINS];
+        let mut acc_a_im = [0.0f32; CONV_BINS];
+        let mut acc_b_re = [0.0f32; CONV_BINS];
+        let mut acc_b_im = [0.0f32; CONV_BINS];
+        let mut any_mac_a = false;
+        let mut any_mac_b = false;
+
+        for p in 0..=slot {
+            let past = slot - p;
+            if primary.hist_nonzero[past] {
+                let x = past * CONV_BINS;
+                let hist_re = &primary.hist_re[x..x + CONV_BINS];
+                let hist_im = &primary.hist_im[x..x + CONV_BINS];
+                let h = p * CONV_BINS;
+                let do_a = primary.ir_nonzero[p];
+                let do_b = secondary.ir_nonzero[p];
+                if do_a && do_b {
+                    any_mac_a = true;
+                    any_mac_b = true;
+                    mac_dual_bins(
+                        &mut acc_a_re,
+                        &mut acc_a_im,
+                        &mut acc_b_re,
+                        &mut acc_b_im,
+                        &primary.ir_re[h..h + CONV_BINS],
+                        &primary.ir_im[h..h + CONV_BINS],
+                        &secondary.ir_re[h..h + CONV_BINS],
+                        &secondary.ir_im[h..h + CONV_BINS],
+                        hist_re,
+                        hist_im,
+                    );
+                } else if do_a {
+                    any_mac_a = true;
+                    mac_bins(
+                        &mut acc_a_re,
+                        &mut acc_a_im,
+                        &primary.ir_re[h..h + CONV_BINS],
+                        &primary.ir_im[h..h + CONV_BINS],
+                        hist_re,
+                        hist_im,
+                    );
+                } else if do_b {
+                    any_mac_b = true;
+                    mac_bins(
+                        &mut acc_b_re,
+                        &mut acc_b_im,
+                        &secondary.ir_re[h..h + CONV_BINS],
+                        &secondary.ir_im[h..h + CONV_BINS],
+                        hist_re,
+                        hist_im,
+                    );
                 }
             }
-            past = if past == 0 { partitions - 1 } else { past - 1 };
         }
-        if !any_mac {
-            block[..n].copy_from_slice(&self.ola[..n]);
-            self.ola.fill(0.0);
-            self.head = if slot + 1 == self.partitions {
-                0
-            } else {
-                slot + 1
-            };
-            return n;
+        for p in (slot + 1)..partitions {
+            let past = partitions + slot - p;
+            if primary.hist_nonzero[past] {
+                let x = past * CONV_BINS;
+                let hist_re = &primary.hist_re[x..x + CONV_BINS];
+                let hist_im = &primary.hist_im[x..x + CONV_BINS];
+                let h = p * CONV_BINS;
+                let do_a = primary.ir_nonzero[p];
+                let do_b = secondary.ir_nonzero[p];
+                if do_a && do_b {
+                    any_mac_a = true;
+                    any_mac_b = true;
+                    mac_dual_bins(
+                        &mut acc_a_re,
+                        &mut acc_a_im,
+                        &mut acc_b_re,
+                        &mut acc_b_im,
+                        &primary.ir_re[h..h + CONV_BINS],
+                        &primary.ir_im[h..h + CONV_BINS],
+                        &secondary.ir_re[h..h + CONV_BINS],
+                        &secondary.ir_im[h..h + CONV_BINS],
+                        hist_re,
+                        hist_im,
+                    );
+                } else if do_a {
+                    any_mac_a = true;
+                    mac_bins(
+                        &mut acc_a_re,
+                        &mut acc_a_im,
+                        &primary.ir_re[h..h + CONV_BINS],
+                        &primary.ir_im[h..h + CONV_BINS],
+                        hist_re,
+                        hist_im,
+                    );
+                } else if do_b {
+                    any_mac_b = true;
+                    mac_bins(
+                        &mut acc_b_re,
+                        &mut acc_b_im,
+                        &secondary.ir_re[h..h + CONV_BINS],
+                        &secondary.ir_im[h..h + CONV_BINS],
+                        hist_re,
+                        hist_im,
+                    );
+                }
+            }
         }
 
-        for k in CONV_BINS..CONV_FFT_FRAMES {
-            let mirror = CONV_FFT_FRAMES - k;
-            self.work_re[k] = self.work_re[mirror];
-            self.work_im[k] = -self.work_im[mirror];
-        }
-
-        fft_radix2(
-            &mut self.work_re,
-            &mut self.work_im,
-            &self.tw_re,
-            &self.tw_im,
-            true,
-        );
-
-        for (i, out) in block[..n].iter_mut().enumerate() {
-            *out = self.work_re[i] + self.ola[i];
-        }
-        self.ola
-            .copy_from_slice(&self.work_re[CONV_BLOCK_FRAMES..CONV_FFT_FRAMES]);
-        self.head = (slot + 1) % self.partitions;
+        primary.finish_ifft_and_ola(&acc_a_re, &acc_a_im, any_mac_a, out_primary, n, next_head);
+        secondary.finish_ifft_and_ola(&acc_b_re, &acc_b_im, any_mac_b, out_secondary, n, next_head);
         n
     }
 }
