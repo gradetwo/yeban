@@ -181,7 +181,7 @@ escrito, e nada recorre a gravar um caminho local (isso criaria um segundo escri
 (save\_action.rs:249-260).
 
 \textbf{Não confunda este «somente leitura» com outros três usos.} Modelos de fábrica em somente leitura,
-o timecode como exibição somente leitura e a cor da faixa como projeção somente leitura descrevem
+o timecode como exibição somente leitura exceto a digitação e a cor da faixa como projeção somente leitura descrevem
 apresentação ou procedência de dados; o modo somente leitura do projeto é exatamente a forma de montagem
 acima, e não são a mesma coisa.
 
@@ -359,7 +359,7 @@ Clique no timecode do transporte para digitar uma posição, em quatro sintaxes:
 
 O timecode de cinema está expressamente ausente: sem formato HH:MM:SS:FF, sem níveis de taxa de quadros, sem drop-frame, sem deslocamento inicial; o timecode só fala compasso.pulso.tick. Superfícies vizinhas SMPTE: um arquivo MIDI com divisão temporal SMPTE é rejeitado ruidosamente na análise durante a importação; metaeventos de deslocamento SMPTE (FF 54) não têm campo no modelo, são descartados e contados (verifique a contagem no relatório de importação); o frame\_rate informado a hosts ARA/VST3 é sempre 0, portanto é esperado que plugins não recebam taxa de quadros.
 
-O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, mostra «预备» (preparando); os segundos restantes aparecem no rótulo de estado da contagem regressiva na barra de transporte; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4. O MIDI Clock de entrada apenas detecta os BPM e atualiza a leitura de BPM; Start/Stop não acionam o transporte nem travam a fase.
+O timecode é uma exibição somente leitura (a posição se digita, não se arrasta), no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, mostra «预备» (preparando); os segundos restantes aparecem no rótulo de estado da contagem regressiva na barra de transporte; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4. O MIDI Clock de entrada apenas detecta os BPM e atualiza a leitura de BPM; Start/Stop não acionam o transporte nem travam a fase.
 
 O timecode aceita digitação para buscar posição (gramáticas registradas após a subseção do mapa de andamento) e também é leitura de posição, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, mostra «预备» (preparando); os segundos restantes aparecem no rótulo de estado da contagem regressiva na barra de transporte; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). A conversão do timecode depende da projeção TimecodeGrid: quando a fórmula de compasso é inválida ou não há projeção, o timecode volta ao texto de ticks e nunca inventa uma leitura em 4/4.
 

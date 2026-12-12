@@ -184,7 +184,7 @@ no se escribe ni un byte, y tampoco se recurre a escribir una ruta local (eso cr
 escritor) (save\_action.rs:249-260).
 
 \textbf{No confunda este «solo lectura» con otros tres usos.} Las plantillas de fábrica en solo lectura,
-el timecode como visualización de solo lectura y el color de pista como proyección de solo lectura
+el timecode como visualización de solo lectura salvo la entrada escrita y el color de pista como proyección de solo lectura
 describen presentación o procedencia de datos; el modo de solo lectura del proyecto es exactamente la
 forma de montaje anterior, y no son lo mismo.
 
@@ -362,7 +362,7 @@ Haz clic en el código de tiempo del transporte para escribir una posición, en 
 
 El código de tiempo cinematográfico está expresamente ausente: sin formato HH:MM:SS:FF, sin niveles de velocidad de fotogramas, sin drop-frame, sin desplazamiento inicial; el código solo habla compás.pulso.tick. Superficies vecinas SMPTE: un archivo MIDI con división temporal SMPTE se rechaza ruidosamente al analizarlo en la importación; los metaeventos de desplazamiento SMPTE (FF 54) no tienen campo en el modelo, se descartan y se cuentan (revisa el conteo en el informe de importación); el frame\_rate informado a anfitriones ARA/VST3 es siempre 0, así que es esperado que los plugins no reciban velocidad de fotogramas.
 
-El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4. El MIDI Clock entrante solo detecta los BPM y actualiza la lectura de BPM; Start/Stop no impulsan el transporte ni bloquean la fase.
+El código de tiempo es solo de lectura (la posición se escribe, no se arrastra), en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4. El MIDI Clock entrante solo detecta los BPM y actualiza la lectura de BPM; Start/Stop no impulsan el transporte ni bloquean la fase.
 
 El código de tiempo acepta escritura para buscar posición (gramáticas registradas tras la subsección del mapa de tempo) y también es lectura de posición, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.
 
