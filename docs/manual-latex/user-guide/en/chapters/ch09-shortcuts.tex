@@ -52,6 +52,10 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[Cmd/Ctrl+S] Save project; Cmd/Ctrl+Shift+S save as.
   \item[Cmd/Ctrl+Z] Undo; Cmd/Ctrl+Shift+Z redo; Ctrl+Y also redoes on Windows/Linux.
   \item[Tab] View switch (canvas focus only); F5 Session view, F6 Arrangement view.
+  \item[Cmd/Ctrl+K] Open the command palette.
+  \item[Alt+1 / Alt+2] Switch to the Session / Arrangement view.
+  \item[Z] Fit the selection to the viewport.
+  \item[Shift+Z] Overview of the whole song.
 \end{description}
 
 \subsection{Arranging and editing clips}
@@ -59,14 +63,19 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
 \begin{description}
   \item[Space] Play/pause; Shift+Space behaves like Space (resume from cursor is not independently implemented).
   \item[Enter] Return to start; C cycle playback toggle.
+  \item[Cmd/Ctrl+Alt+N] Metronome on/off.
   \item[Cmd/Ctrl+T] Split selected clip at the playhead\index{playhead}.
   \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes, clips, or automation.
   \item[Cmd/Ctrl+A] Select all notes in the current piano-roll scope.
+  \item[Cmd/Ctrl+Alt+D] Cycle the count-in through 0/1/2 bars.
+  \item[Cmd/Ctrl+M] Mute the selected clip.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Zoom the timeline horizontally in/out.
-  \item[Cmd/Ctrl+Up/Down] Zoom tracks vertically out/in.
+  \item[Cmd/Ctrl+↑/↓] Zoom tracks vertically out/in.
   \item[1--5] Piano roll tools: 1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser.
-  \item[Cmd/Ctrl+Alt+Up/Down] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
-  \item[Cmd/Ctrl+Alt+Right/Left] Selected track pan right / left 0.1 (0.1 = 10 percentage points in the PAN readout).
+  \item[Cmd/Ctrl+Alt+↑/↓] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
+  \item[Cmd/Ctrl+Alt+→/←] Selected track pan right / left 0.1 (0.1 = 10 percentage points in the PAN readout).
+  \item[M] Mute the selected track.
+  \item[S] Solo the selected track.
   \item[Q / H] Only when the bottom console is open on the Piano Roll tab: Q opens Quantize, H opens Humanize; outside the Piano Roll, H toggles the hotspot overlay.
   \item[\texttt{transport-jump-to-loop-start}] Jump to loop start: moves the playhead to the start of the loop range without changing playback state; if no loop range is set, it prompts you to set one first (with ``Set loop from selection''). No default shortcut; call it from ``Jump to loop start'' in the \texttt{Transport} menu, or run \texttt{transport-jump-to-loop-start} from the command entry.
 \end{description}
@@ -79,7 +88,9 @@ Following mode has no shortcut: Classic Catch is the default, Scroll in Play is 
   \item[P / F7] Piano roll (P toggles the editor: with the piano roll showing it collapses the lower console, otherwise it opens the console on the piano-roll tab; F7 opens the console and switches to the piano roll); X / F8 mixer console (X toggles the mixer: with the mixer showing it collapses the lower console, otherwise it opens the console on the mixer tab; F8 opens the console and switches to the mixer tab); D / F9 device rack (both open the console and switch to the device rack); F3 opens the console on the device-stack tab.
   \item[Alt+S / Shift+Tab] Alt+S device stack (same as F3); Shift+Tab device rack (same as F9).
   \item[F4] Toggle the right-hand Control Room and loudness meter panel (UI-layer direct key, not a policy-table entry).
+  \item[T] Toggle hover hints (UI-layer direct key, not a policy-table entry).
   \item[I] Toggle the left inspector.
+  \item[Cmd/Ctrl+F] Focus the left inspector search field.
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
   \item[Cmd/Ctrl+Shift+B] Open the unified browser (sounds/samples/presets/effects).
   \item[P / E] Toggle editor view (P and E perform the same action).
@@ -94,6 +105,8 @@ The left sidebar search box only filters the display and does not write to the p
   \item[Cmd/Ctrl+Shift+H] Time Machine.
   \item[Esc] Close the command palette / hotspot overlay.
   \item[F1/Ctrl+Q] Unbound: does not open Help and does not quit the application.
+  \item[\texttt{[}] Blind-audition the main line.
+  \item[\texttt{]}] Blind-audition the AI proposal branch.
 \end{description}
 
 The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be clicked to type a position (see below); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. External timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see ``Hardware MIDI output and clock host'' in Chapter 5).
@@ -214,6 +227,7 @@ after committing the composition. F5/F6 are no exception: they are swallowed by 
 In plain text input without IME composition, keys go to the text box
 (\texttt{PassThrough}) — Tab moves focus between fields, as in a normal form —
 and do not trigger the actions above. The pass-through rule, as registered in the source (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc passes through; arrow keys do not; Cmd/Ctrl+C/V/X/A/Z/Y do not (they stay with the text box for copy, paste, cut, select all, undo, and redo); every other Cmd/Ctrl and Alt combination passes through, including Ctrl+S save and Cmd/Ctrl+Shift+S Save As. The policy table has separate columns
+What still fires is Esc and every chord not used for text editing (except C/V/X/A/Z/Y and the arrow keys): for example Cmd/Ctrl+S saves, Cmd/Ctrl+Shift+S opens Save As, and Alt chords still trigger their actions.
 explaining "canvas focus" versus "text input + IME composition".
 
 \screenshot{ch09-shortcuts-panel}{The Help $\to$ Keyboard Shortcuts panel showing three columns: keys (with canonical form), actions, and implementation status (empty in this release)}

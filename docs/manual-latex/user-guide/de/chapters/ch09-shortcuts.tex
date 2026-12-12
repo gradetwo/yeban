@@ -59,8 +59,8 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
 \subsection{Arrangieren und Clips bearbeiten}
 
 \begin{description}
-  \item[Space] Wiedergabe/Pause; Shift+Space wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert).
-  \item[Enter] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
+  \item[Leertaste] Wiedergabe/Pause; Shift+Leertaste wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert).
+  \item[Eingabetaste] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
   \item[Cmd/Ctrl+Alt+N] Metronom ein-/ausschalten.
   \item[Cmd/Ctrl+T] Ausgewählten Clip am Playhead\index{Playhead} teilen.
   \item[Cmd/Ctrl+C / V / X] Noten, Clips oder Automation kopieren / einfügen / ausschneiden.
@@ -72,7 +72,7 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[M] Ausgewählte Spur stummschalten.
   \item[S] Ausgewählte Spur solo schalten.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Timeline horizontal hinein-/herauszoomen.
-  \item[Cmd/Ctrl+Up/Down] Spuren vertikal heraus-/hineinzoomen.
+  \item[Cmd/Ctrl+↑/↓] Spuren vertikal heraus-/hineinzoomen.
   \item[1--5] Piano-Roll-Werkzeug wechseln: 1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer.
   \item[Q / H] Nur bei aktivem Piano-Roll-Tab: Q öffnet Quantisieren, H öffnet Humanize; außerhalb des Roll schaltet H die Hotspot-Überlagerung um.
   \item[\texttt{transport-jump-to-loop-start}] Zum Loop-Anfang springen: setzt den Playhead an den Anfang des Schleifenbereichs, ohne den Wiedergabestatus zu ändern; ist kein Schleifenbereich gesetzt, fordert er dazu auf, zuerst einen zu setzen (mit „Schleife aus Auswahl setzen“). Kein Standard-Kurzbefehl; Aufruf über „Zum Loop-Anfang springen" im \texttt{Transport}-Menü oder über den Befehlseingang mit \texttt{transport-jump-to-loop-start}.
@@ -105,6 +105,8 @@ Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht 
   \item[F1/Ctrl+Q] Nicht belegt: öffnet keine Hilfe und beendet das Programm nicht.
   \item \texttt{[} Auf der Hauptversion bleiben (erneutes Drücken ändert nichts)
   \item \texttt{]} Auf dem KI-Vorschlagszweig bleiben (erneutes Drücken ändert nichts)
+  \item[\texttt{[}] Blindabhörung der Hauptlinie
+  \item[\texttt{]}] Blindabhörung des KI-Vorschlagszweigs
 \end{description}
 
 Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel 5).
