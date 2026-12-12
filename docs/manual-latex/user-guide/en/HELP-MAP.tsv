@@ -8,7 +8,7 @@ chapter	section	anchor
 01	New project / demo project	project-new-demo
 01	Track, clip and playback	project-first-arrange
 01	Save and export	project-save-export
-02	Seven entries in the File menu	project-file-menu
+02	Eight entries in the File menu	project-file-menu
 02	Startup project chooser	project-startup-chooser
 02	Saving is atomic	project-atomic-save
 02	Project files and asset pool	project-container-assets

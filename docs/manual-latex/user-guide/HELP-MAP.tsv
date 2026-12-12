@@ -8,7 +8,7 @@ chapter	section	anchor
 01	新建，或先用演示工程	project-new-demo
 01	建轨、放片段、播放	project-first-arrange
 01	保存与导出	project-save-export
-02	文件菜单里的七个入口	project-file-menu
+02	文件菜单里的八个入口	project-file-menu
 02	启动工程选择器	project-startup-chooser
 02	保存是原子的	project-atomic-save
 02	工程文件与资产池	project-container-assets

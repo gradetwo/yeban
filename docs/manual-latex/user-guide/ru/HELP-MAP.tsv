@@ -8,7 +8,7 @@ chapter	section	anchor
 01	Новый проект / демо-проект	project-new-demo
 01	Дорожка, клип и воспроизведение	project-first-arrange
 01	Сохранение и экспорт	project-save-export
-02	Семь пунктов меню «Файл»	project-file-menu
+02	Восемь пунктов меню «Файл»	project-file-menu
 02	Начальный выбор проекта	project-startup-chooser
 02	Атомарность сохранения	project-atomic-save
 02	Файлы проекта и пул ассетов	project-container-assets

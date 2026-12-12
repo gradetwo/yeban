@@ -8,7 +8,7 @@ chapter	section	anchor
 01	Proyecto nuevo / proyecto de demostración	project-new-demo
 01	Pista, clip y reproducción	project-first-arrange
 01	Guardar y exportar	project-save-export
-02	Siete entradas en el menú Archivo	project-file-menu
+02	Ocho entradas en el menú Archivo	project-file-menu
 02	Selector de proyectos al arrancar	project-startup-chooser
 02	Guardar es atómico	project-atomic-save
 02	Archivos de proyecto y banco de recursos	project-container-assets

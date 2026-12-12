@@ -8,7 +8,7 @@ chapter	section	anchor
 01	新規／デモプロジェクト	project-new-demo
 01	トラック、クリップ、再生	project-first-arrange
 01	保存と書き出し	project-save-export
-02	ファイルメニューの7つの項目	project-file-menu
+02	ファイルメニューの8つの項目	project-file-menu
 02	起動時プロジェクト選択画面	project-startup-chooser
 02	保存はアトミック	project-atomic-save
 02	プロジェクトファイルとアセットプール	project-container-assets
