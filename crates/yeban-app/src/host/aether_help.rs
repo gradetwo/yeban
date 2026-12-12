@@ -2324,7 +2324,7 @@ pub fn wire_aether_actions(
     let transport = port
         .with_project(|project| project.transport)
         .unwrap_or_default();
-    sync_punch_view(ui, transport);
+    sync_transport_range_views(ui, transport, CycleSwitch::KeepCurrent);
     refresh_marker_list(ui, &port);
     on_ui!(ui, on_set_punch_in, weak, port, move || {
         if let Some(ui) = weak.upgrade() {

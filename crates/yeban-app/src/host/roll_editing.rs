@@ -8137,8 +8137,8 @@ pub(super) fn refresh_undo_window_domains(
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
     };
+    sync_transport_range_views(ui, snapshot.transport, CycleSwitch::KeepCurrent);
     if full {
-        sync_punch_view(ui, snapshot.transport);
         write_marker_list(ui, &snapshot.markers);
         apply_region_card(
             ui,

@@ -901,6 +901,15 @@ impl PortOpenProject {
         apply_opened_project_save_status(ui, source_path);
         reset_plugin_panel_for_project_switch(ui);
         reset_session_view_state_for_project_switch(ui);
+        // 换工程时把**保存的** punch 打点与循环区间一起投影回界面：区间可见、
+        // `current_loop_plan` 可用，但开关按现行口径保持关闭（打开工程不自动开循环）。
+        sync_transport_range_views(
+            ui,
+            self.port
+                .with_project(|project| project.transport)
+                .unwrap_or_default(),
+            CycleSwitch::ForceOff,
+        );
         ui.set_roll_framed_scope("".into());
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);

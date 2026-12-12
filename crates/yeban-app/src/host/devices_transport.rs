@@ -3979,26 +3979,75 @@ pub fn resolve_record_gate(
 ) -> Result<(crate::record_wav::RecordGate, u64), String> {
     let compute =
         |project: &YebanProjectV1| compute_record_gate(project, ui, start_tick, sample_rate);
-    match undo {
-        Some(port) => port
-            .with_project(compute)
-            .unwrap_or(Ok((crate::record_wav::RecordGate::default(), start_tick))),
+    let resolved = match undo {
+        Some(port) => port.with_project(compute).unwrap_or(Ok((
+            crate::record_wav::RecordGate::default(),
+            start_tick,
+            None,
+        ))),
         None => frozen.map_or(
-            Ok((crate::record_wav::RecordGate::default(), start_tick)),
+            Ok((crate::record_wav::RecordGate::default(), start_tick, None)),
             compute,
         ),
+    }?;
+    let (gate, record_start_tick, degradation) = resolved;
+    // 降级必须让用户看见：本遍只录一遍，界面不能一声不响。
+    if let (Some(ui), Some(degradation)) = (ui, degradation) {
+        report_notice(ui, &degradation.notice_text(), true);
+    }
+    Ok((gate, record_start_tick))
+}
+
+/// 起录闸门的**降级**：本遍只会录一遍的原因（界面必须说出来，不能只写 stderr）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RecordGateDegradation {
+    /// 捕获起点已在循环尾之后 ⇒ 多遍 take 的打点落不进循环。
+    CaptureAfterLoopEnd {
+        capture_start_tick: u64,
+        loop_end_tick: u64,
+    },
+    /// 循环区间换算无解或零长 ⇒ 跨不出一个 take。
+    LoopSpanUnresolved { start_tick: u64, end_tick: u64 },
+}
+
+impl RecordGateDegradation {
+    /// 用户可见文案（状态栏与浮动提示共用这一句）。
+    pub(super) fn notice_text(self) -> String {
+        match self {
+            Self::CaptureAfterLoopEnd {
+                capture_start_tick,
+                loop_end_tick,
+            } => format!(
+                "捕获起点（tick {capture_start_tick}）已在循环尾（tick {loop_end_tick}）之后 ⇒ 本遍单遍录制（多遍 take 需要打点落在循环内）"
+            ),
+            Self::LoopSpanUnresolved {
+                start_tick,
+                end_tick,
+            } => format!("循环区间换算无解／零长（{start_tick} - {end_tick}）⇒ 本遍单遍录制"),
+        }
     }
 }
 
 /// ⭐ **T-FIX-2005294：`resolve_record_gate` 的纯算一半**（见其文档）。
+///
+/// 第三个返回值是**降级原因**（`None` = 按循环多遍录，一切正常）：调用侧必须把它
+/// 变成用户可见提示，stderr 只作诊断。
 pub(super) fn compute_record_gate(
     project: &YebanProjectV1,
     ui: Option<&MainWindow>,
     start_tick: u64,
     sample_rate: u32,
-) -> Result<(crate::record_wav::RecordGate, u64), String> {
+) -> Result<
+    (
+        crate::record_wav::RecordGate,
+        u64,
+        Option<RecordGateDegradation>,
+    ),
+    String,
+> {
     use yeban_model::PPQ;
     let mut gate = crate::record_wav::RecordGate::default();
+    let mut degradation = None;
     let tempo = project.tempo();
     let capture_start_tick = project
         .transport
@@ -4036,6 +4085,10 @@ pub(super) fn compute_record_gate(
             match tempo.frames_between_ticks(plan.start_tick, plan.end_tick, PPQ, sample_rate) {
                 Some(span_frames) if span_frames > 0 => {
                     if capture_start_tick >= plan.end_tick {
+                        degradation = Some(RecordGateDegradation::CaptureAfterLoopEnd {
+                            capture_start_tick,
+                            loop_end_tick: plan.end_tick,
+                        });
                         eprintln!(
                             "[yeban-app] 捕获起点（tick {capture_start_tick}）已在循环尾（tick {}）之后 ⇒ 本遍单遍录制（多遍 take 需要打点落在循环内）",
                             plan.end_tick
@@ -4055,14 +4108,20 @@ pub(super) fn compute_record_gate(
                         );
                     }
                 }
-                _ => eprintln!(
-                    "[yeban-app] 循环区间换算无解／零长（{} - {}）⇒ 本遍单遍录制",
-                    plan.start_tick, plan.end_tick
-                ),
+                _ => {
+                    degradation = Some(RecordGateDegradation::LoopSpanUnresolved {
+                        start_tick: plan.start_tick,
+                        end_tick: plan.end_tick,
+                    });
+                    eprintln!(
+                        "[yeban-app] 循环区间换算无解／零长（{} - {}）⇒ 本遍单遍录制",
+                        plan.start_tick, plan.end_tick
+                    );
+                }
             }
         }
     }
-    Ok((gate, capture_start_tick))
+    Ok((gate, capture_start_tick, degradation))
 }
 
 thread_local! {

@@ -8462,10 +8462,89 @@ pub(super) fn commit_transport_config(
     true
 }
 
-/// Project punch markers are mirrored into the transport view.
-pub(super) fn sync_punch_view(ui: &MainWindow, transport: yeban_model::TransportConfig) {
+/// 换工程时循环开关的落位口径：打开工程**不**自动开循环。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CycleSwitch {
+    /// 换工程／首次投影：区间照恢复，开关强制关闭。
+    ForceOff,
+    /// 同工程刷新（撤销重放、动作同步）：沿用用户当前开关。
+    KeepCurrent,
+}
+
+/// 工程里的循环区间写坏时的告警原文。
+pub(super) const CYCLE_SPAN_REJECTED_NOTICE: &str =
+    "工程里的循环区间无效（终点须晚于起点、两端齐全）⇒ 本次未恢复，请重设区间";
+
+/// 从文档读出的循环区间该不该恢复：`Ok(None)` = 未设；`Err` = 写坏。
+pub(super) fn cycle_span_from_transport(
+    transport: &yeban_model::TransportConfig,
+) -> Result<Option<(u64, u64)>, &'static str> {
+    match (transport.cycle_start_tick, transport.cycle_end_tick) {
+        (None, None) => Ok(None),
+        (Some(start), Some(end)) if end > start => Ok(Some((start, end))),
+        _ => Err(CYCLE_SPAN_REJECTED_NOTICE),
+    }
+}
+
+/// 清成「未设区间」的界面态（读数显示 `—`）。
+fn clear_cycle_view(ui: &MainWindow) {
+    ui.set_cycle_start_ticks(0);
+    ui.set_cycle_end_ticks(0);
+    ui.set_cycle_enabled(false);
+    ui.set_cycle_range_readout("—".into());
+    ui.set_cycle_range_readout_width(48.0);
+}
+
+/// 把文档里的循环区间投影到界面（起点/终点/读数/读数宽一次完成）。
+fn show_cycle_span(ui: &MainWindow, start: u64, end: u64, switch: CycleSwitch) {
+    ui.set_cycle_start_ticks(tick_to_i32_saturating(start));
+    ui.set_cycle_end_ticks(tick_to_i32_saturating(end));
+    if switch == CycleSwitch::ForceOff {
+        ui.set_cycle_enabled(false);
+    }
+    let readout = format!("{start} - {end}");
+    ui.set_cycle_range_readout_width(devices_transport::cycle_range_readout_width(&readout));
+    ui.set_cycle_range_readout(readout.into());
+}
+
+thread_local! {
+    /// 同一条坏区间只告警一次（刷新会反复走这条同步）。
+    static LAST_BAD_CYCLE: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
+}
+
+/// 走带区间（punch 打点 + 循环区间）**唯一的**文档→界面同步落点。
+///
+/// 打开工程、撤销重放、动作同步都走这里：打点与循环区间各只有一份同步代码，
+/// 不允许为其中一半另抄一份。
+pub fn sync_transport_range_views(
+    ui: &MainWindow,
+    transport: yeban_model::TransportConfig,
+    switch: CycleSwitch,
+) {
     ui.set_punch_in_ticks(transport.punch_in_tick.map_or(-1, tick_to_i32_saturating));
     ui.set_punch_out_ticks(transport.punch_out_tick.map_or(-1, tick_to_i32_saturating));
+    match cycle_span_from_transport(&transport) {
+        Ok(Some((start, end))) => show_cycle_span(ui, start, end, switch),
+        Ok(None) => clear_cycle_view(ui),
+        Err(notice) => {
+            clear_cycle_view(ui);
+            let key = (
+                transport.cycle_start_tick.unwrap_or(u64::MAX),
+                transport.cycle_end_tick.unwrap_or(u64::MAX),
+            );
+            let first_sighting = LAST_BAD_CYCLE.with(|cell| {
+                if cell.get() == Some(key) {
+                    false
+                } else {
+                    cell.set(Some(key));
+                    true
+                }
+            });
+            if first_sighting {
+                report_notice(ui, notice, true);
+            }
+        }
+    }
 }
 
 /// T-FIX-2006457: project markers -> jump-list rows (pure function, unit-tested).

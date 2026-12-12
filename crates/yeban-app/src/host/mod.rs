@@ -2353,6 +2353,7 @@ pub use project_io::wire_startup_open_load;
 #[allow(unused_imports)]
 use project_io::*;
 mod exports_library;
+pub use exports_library::CycleSwitch;
 pub use exports_library::EngineCommandContext;
 pub use exports_library::LiveNoteCommit;
 pub use exports_library::LiveNoteCommitReport;
@@ -2397,6 +2398,7 @@ pub use exports_library::set_preset_list_hook;
 pub use exports_library::sfz_load_progress;
 pub use exports_library::sfz_load_state;
 pub use exports_library::stems_export_in_flight;
+pub use exports_library::sync_transport_range_views;
 pub use exports_library::tick_at_content_px;
 pub use exports_library::track_index_at_y;
 pub use exports_library::undo_refusal_feedback;
