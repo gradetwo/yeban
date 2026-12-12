@@ -9851,30 +9851,6 @@ pub fn project_sidechain_key(
     let track = some_or_return!(track, (SidechainKeyState::NoTrack, false));
     if track.id == project.master_bus_track_id {
         return (SidechainKeyState::MasterBus, false);
-
-pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
-    project_sidechain_info_in(crate::host::current_language(), project, track)
-}
-
-/// 指定界面语言下的侧链键源读数 (G-S1)：四条变体一律走词表，
-/// 判据可直接喂语言而不碰全局态（T-FIX-2016589）。
-#[must_use]
-pub fn project_sidechain_info_in(
-    lang: crate::cli::Language,
-    project: &YebanProjectV1,
-    track: Option<&TrackV3>,
-) -> (String, bool) {
-    let Some(track) = track else {
-        return (
-            crate::i18n::trf_in(lang, "侧链键源： 无可显示的音轨", &[]),
-            false,
-        );
-    };
-    if track.id == project.master_bus_track_id {
-        return (
-            crate::i18n::trf_in(lang, "侧链键源： 主总线不可侧链", &[]),
-            false,
-        );
     }
     let sidechain_edge = project
         .routing_graph
@@ -9889,19 +9865,23 @@ pub fn project_sidechain_info_in(
         (SidechainKeyState::Source(src_name), true)
     } else {
         (SidechainKeyState::None, true)
-
-            .map(|t| t.name.clone())
-            .unwrap_or_else(|| "未知轨".to_owned());
-        (
-            crate::i18n::trf_in(lang, "侧链键源： 轨 {} (点击切换)", &[src_name]),
-            true,
-        )
-    } else {
-        (
-            crate::i18n::trf_in(lang, "侧链键源： 无 (点击切换)", &[]),
-            true,
-        )
     }
+}
+
+pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
+    project_sidechain_info_in(crate::host::current_language(), project, track)
+}
+
+/// 指定界面语言下的侧链键源读数 (G-S1)：四条变体一律走词表，
+/// 判据可直接喂语言而不碰全局态（T-FIX-2016589）。
+#[must_use]
+pub fn project_sidechain_info_in(
+    lang: crate::cli::Language,
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+) -> (String, bool) {
+    let (state, available) = project_sidechain_key(project, track);
+    (state.label(lang), available)
 }
 
 /// 循环切换展示轨的侧链键源 (G-S1)。
