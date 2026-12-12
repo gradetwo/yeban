@@ -90,6 +90,61 @@ Os três pontos de entrada para salvar diferem nas opções: o MCP \texttt{yeban
 
 Durante a gravação, Salvar e Salvar como são recusados na hora (\texttt{refuse\_save\_while\_recording}); eles não ficam na fila até a gravação parar---pare a gravação primeiro e depois salve. A caixa Salvar como pré-preenche o nome do destino atual, ou o título do projeto quando ainda não há destino (um projeto sem título recebe um nome localizado); um nome escolhido sem extensão ganha \texttt{.yeban} automaticamente. A confirmação de sobrescrita só aparece quando o destino já existe e não é o destino atual; escolher de novo o destino atual não pergunta nada. Cancelar a caixa, ou não ter uma caixa utilizável neste ambiente, produz nos dois casos um aviso visível (``Salvar como cancelado'' ou ``Falha ao Salvar como: nenhuma caixa de arquivos utilizável''), o projeto continua não salvo em disco e nada falha em silêncio. As configurações locais vivem em \texttt{settings.json} dentro do diretório de configuração: \texttt{\textasciitilde/Library/Application Support/yeban/} no macOS, \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} no Windows, e \texttt{yeban/} sob \texttt{\$XDG\_CONFIG\_HOME} (ou \texttt{\textasciitilde/.config} se não definido) no Linux; \texttt{YEBAN\_SETTINGS\_PATH} o substitui. As gravações são serializadas pela trava entre processos \texttt{settings.json.lock} no mesmo diretório e passam por um nome temporário único \texttt{settings.json.tmp.<pid>.<milissegundos>.<nº>} antes de uma renomeação atômica; um \texttt{.tmp} restante não é o arquivo de configurações.
 
+\subsection{Quando salvar falha: as classes de erro}
+
+Um salvamento que falha nunca é engolido em silêncio nem deixa um arquivo
+escrito pela metade fingindo sucesso: cada falha tem uma classe explícita (as
+variantes \texttt{SaveError} do código-fonte) e a mensagem indica a classe e o
+caminho afetado. Os casos comuns e o que fazer:
+
+\begin{itemize}
+\item \textbf{Locked}: o bloqueio exclusivo de escrita \texttt{.yeban.lock} do
+projeto de destino está com outra instância em execução, então a escrita é
+recusada; o Yeban nunca contorna o bloqueio para sobrescrever o projeto de
+outra pessoa. A mensagem mostra o caminho do arquivo de bloqueio e um retrato
+do detentor. O que fazer: espere a outra instância fechar o projeto ou salve
+uma cópia separada com Salvar como; não apague o arquivo de bloqueio à mão para
+forçar o salvamento.
+\item \textbf{LockUnsupported}: a plataforma atual não tem um bloqueio
+consultivo do sistema operacional utilizável, então a escrita é recusada
+explicitamente em vez de permitir escritas simultâneas em silêncio. O que
+fazer: salve em uma plataforma com bloqueios consultivos, ou salve primeiro em
+um sistema de arquivos local compatível e mova o arquivo depois.
+\item \textbf{TargetExists}: o arquivo de destino de um projeto novo já existe
+e a entrada de projeto novo se recusa a sobrescrevê-lo. O que fazer: escolha
+outro nome de arquivo, ou use a entrada explícita de sobrescrever / Salvar
+como e confirme.
+\item \textbf{RequiresArchive}: se o projeto contém clipes de áudio, a entrada
+de projeto nu (que escreve um pool de assets vazio) produziria um arquivo
+quebrado sem seus materiais, então ela recusa e informa o número de clipes de
+áudio. O que fazer: use a entrada de arquivo fiel
+\texttt{save\_archive\_file} (o salvamento normal da interface já segue esse
+caminho).
+\item \textbf{MissingAsset}: um asset de áudio referenciado por um clipe não
+tem entrada no índice de assets / pool de bytes, então a entrada de arquivo
+recusa antes de escrever e lista os hashes que faltam. O que fazer: importe de
+novo o material que falta ou corrija a referência do clipe e salve outra vez;
+salvar não conserta isso por você.
+\item \textbf{NoFileName}: o caminho de destino não tem nome de arquivo (por
+exemplo termina com um separador de diretório), então não dá para construir o
+temporário no mesmo diretório. O que fazer: informe um caminho completo com
+nome de arquivo.
+\item \textbf{Container}: a serialização do contêiner foi recusada pela camada
+de contêiner (por exemplo método de compressão, caminho de entrada ou regras
+de soma de verificação) e o veredito do contêiner é relatado como está. O que
+fazer: corrija o conteúdo do projeto como diz a mensagem e tente de novo; se
+persistir, relate com a mensagem completa.
+\item \textbf{Io}: falha de E/S ao escrever o temporário, descarregar para o
+disco, renomear atomicamente ou descarregar o diretório; a mensagem indica o
+caminho, a ação e o erro subjacente. O que fazer: verifique espaço em disco,
+permissões do diretório e estado da mídia, e tente de novo; até a renomeação
+dar certo, o arquivo original continua na versão anterior.
+\item \textbf{Path}: o caminho de destino não pode ser normalizado para um nome
+longo do Windows, então a escrita é recusada em vez de transformar um nome
+longo em nome curto 8.3. O que fazer: tente de novo com um caminho ou nome que
+possa ser normalizado.
+\end{itemize}
+
 \subsection{Versão do formato e compatibilidade}
 
 Todo arquivo de projeto registra três números de versão: \texttt{schema\_version}

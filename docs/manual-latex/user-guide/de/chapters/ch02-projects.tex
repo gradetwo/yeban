@@ -89,6 +89,61 @@ Die drei Speicher-Einstiege unterscheiden sich in den Optionen: MCP \texttt{yeba
 
 Während einer Aufnahme werden Speichern und Speichern unter direkt abgelehnt (\texttt{refuse\_save\_while\_recording}); sie werden nicht bis zum Aufnahmeende vorgemerkt---zuerst die Aufnahme stoppen, dann speichern. Der Dialog ``Speichern unter'' füllt den Dateinamen des aktuellen Ziels vor, ohne Ziel den Projekttitel (ein unbenanntes Projekt erhält eine lokalisierte Vorgabe); ein gewählter Name ohne Endung erhält automatisch \texttt{.yeban}. Die Überschreib-Bestätigung erscheint nur, wenn das Ziel bereits existiert und nicht das aktuelle Ziel ist; die erneute Wahl des aktuellen Ziels fragt nichts. Abbrechen des Dialogs oder ein in dieser Umgebung nicht verfügbarer Dialog erzeugen beide eine sichtbare Rückmeldung (``Speichern unter abgebrochen'' bzw. ``Speichern unter fehlgeschlagen: kein verwendbarer Dateidialog''), das Projekt bleibt ungespeichert auf der Platte, nichts scheitert still. Die lokalen Einstellungen liegen als \texttt{settings.json} im Konfigurationsverzeichnis: unter macOS in \texttt{\textasciitilde/Library/Application Support/yeban/}, unter Windows in \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}, unter Linux in \texttt{yeban/} unterhalb von \texttt{\$XDG\_CONFIG\_HOME} (sonst \texttt{\textasciitilde/.config}); \texttt{YEBAN\_SETTINGS\_PATH} überschreibt den Pfad. Schreibzugriffe laufen über die prozessübergreifende Sperre \texttt{settings.json.lock} im selben Verzeichnis und zuerst in einen eindeutigen temporären Namen \texttt{settings.json.tmp.<pid>.<Millisekunden>.<Nr.>}, dann atomar umbenannt; eine übrig gebliebene \texttt{.tmp}-Datei ist nicht die Einstellungsdatei selbst.
 
+\subsection{Wenn das Speichern fehlschlägt: die Fehlerklassen}
+
+Ein fehlgeschlagenes Speichern wird nie still verschluckt und hinterlässt nie
+eine halb geschriebene Datei als angeblichen Erfolg: Jeder Fehler hat eine
+ausdrückliche Klasse (die \texttt{SaveError}-Varianten im Quellcode), und die
+Meldung nennt Klasse und betroffenen Pfad. Die häufigsten Fälle und die
+jeweilige Vorgehensweise:
+
+\begin{itemize}
+\item \textbf{Locked}: Die exklusive Schreibsperre \texttt{.yeban.lock} des
+Zielprojekts wird von einer anderen laufenden Instanz gehalten, das Schreiben
+wird verweigert; Yeban umgeht die Sperre nie, um ein fremdes Projekt zu
+überschreiben. Die Meldung zeigt Sperrdatei-Pfad und eine Momentaufnahme des
+Inhabers. Vorgehen: warten, bis die andere Instanz das Projekt schließt, oder
+als separate Kopie speichern; die Sperrdatei nicht von Hand löschen, um ein
+Speichern zu erzwingen.
+\item \textbf{LockUnsupported}: Die aktuelle Plattform hat keine nutzbare
+OS-Advisory-Sperre, das Schreiben wird ausdrücklich verweigert, statt
+gleichzeitiges Schreiben still zuzulassen. Vorgehen: auf einer Plattform mit
+Advisory-Sperren speichern oder zuerst auf ein unterstütztes lokales
+Dateisystem speichern und die Datei danach verschieben.
+\item \textbf{TargetExists}: Die Zieldatei für ein neues Projekt existiert
+bereits, und der Neu-Einstieg verweigert das Überschreiben. Vorgehen: anderen
+Dateinamen wählen oder den ausdrücklichen Überschreiben-/Speichern-unter-Weg
+nutzen und bestätigen.
+\item \textbf{RequiresArchive}: Enthält das Projekt Audio-Clips, würde der
+nackte Projekteinstieg (der einen leeren Asset-Pool schreibt) eine kaputte
+Datei ohne Materialien erzeugen; er verweigert daher und nennt die Zahl der
+Audio-Clips. Vorgehen: den treuen Archiv-Einstieg
+\texttt{save\_archive\_file} nutzen (das normale Speichern der Oberfläche
+nimmt bereits diesen Weg).
+\item \textbf{MissingAsset}: Ein von einem Clip referenziertes Audio-Asset hat
+keinen Eintrag im Asset-Index / Byte-Pool; der Archiv-Einstieg verweigert vor
+dem Schreiben und listet die fehlenden Asset-Hashes. Vorgehen: fehlendes
+Material erneut importieren oder die Clip-Referenz korrigieren und erneut
+speichern; das Speichern repariert es nicht selbst.
+\item \textbf{NoFileName}: Der Zielpfad hat keinen Dateinamen (endet etwa mit
+einem Verzeichnistrenner), sodass keine Temporärdatei im selben Verzeichnis
+gebaut werden kann. Vorgehen: vollständigen Pfad samt Dateinamen angeben.
+\item \textbf{Container}: Die Container-Serialisierung wurde von der
+Container-Schicht verweigert (etwa Kompressionsverfahren, Eintragspfad oder
+Prüfsummenregeln); das Container-Urteil wird unverändert gemeldet. Vorgehen:
+Projektinhalt gemäß Meldung korrigieren und erneut versuchen; bleibt es dabei,
+mit der vollständigen Meldung melden.
+\item \textbf{Io}: I/O-Fehler beim Schreiben der Temporärdatei, beim Flush,
+beim atomaren Umbenennen oder beim Flush des Verzeichnisses; die Meldung nennt
+Pfad, Aktion und zugrunde liegenden Fehler. Vorgehen: Speicherplatz,
+Verzeichnisrechte und Datenträgerzustand prüfen und erneut versuchen; bis das
+Umbenennen gelingt, bleibt die Originaldatei auf der vorherigen Version.
+\item \textbf{Path}: Der Zielpfad lässt sich nicht zu einem Windows-Langnamen
+normalisieren; das Schreiben wird verweigert, statt einen langen Dateinamen in
+einen 8.3-Kurznamen zu verwandeln. Vorgehen: mit einem normalisierbaren Pfad
+oder Dateinamen erneut versuchen.
+\end{itemize}
+
 \subsection{Formatversion und Kompatibilität}
 
 Jede Projektdatei führt drei Versionsnummern: \texttt{schema\_version} (das

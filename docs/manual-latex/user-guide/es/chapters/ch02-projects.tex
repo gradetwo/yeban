@@ -92,6 +92,61 @@ Los tres puntos de entrada para guardar difieren en opciones: MCP \texttt{yeban\
 
 Durante la grabación, Guardar y Guardar como se rechazan directamente (\texttt{refuse\_save\_while\_recording}); no quedan en cola hasta que pare la grabación: detenga primero la grabación y luego guarde. El diálogo Guardar como prerrellena el nombre del destino actual, o el título del proyecto si aún no hay destino (un proyecto sin título recibe un nombre localizado); un nombre elegido sin extensión gana \texttt{.yeban} automáticamente. La confirmación de sobrescritura solo aparece cuando el destino ya existe y no es el destino actual; volver a elegir el destino actual no pregunta nada. Cancelar el diálogo, o no tener un diálogo utilizable en este entorno, produce en ambos casos un aviso visible («Guardar como cancelado» o «Guardar como falló: no hay diálogo de archivos utilizable»), el proyecto sigue sin guardarse en disco y nada falla en silencio. Los ajustes locales viven en \texttt{settings.json} dentro del directorio de configuración: \texttt{\textasciitilde/Library/Application Support/yeban/} en macOS, \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} en Windows, y \texttt{yeban/} bajo \texttt{\$XDG\_CONFIG\_HOME} (o \texttt{\textasciitilde/.config} si no está definido) en Linux; \texttt{YEBAN\_SETTINGS\_PATH} lo sustituye. Las escrituras se serializan con el bloqueo entre procesos \texttt{settings.json.lock} en el mismo directorio y pasan por un nombre temporal único \texttt{settings.json.tmp.<pid>.<milisegundos>.<n.º>} antes de un renombrado atómico; un \texttt{.tmp} residual no es el archivo de ajustes.
 
+\subsection{Cuando guardar falla: las clases de error}
+
+Un guardado fallido nunca se traga en silencio ni deja un archivo a medio
+escribir fingiendo éxito: cada fallo tiene una clase explícita (las variantes
+\texttt{SaveError} del código fuente) y el mensaje indica la clase y la ruta
+afectada. Los casos comunes y qué hacer:
+
+\begin{itemize}
+\item \textbf{Locked}: el bloqueo exclusivo de escritura \texttt{.yeban.lock}
+del proyecto destino lo tiene otra instancia en ejecución, así que la escritura
+se rechaza; Yeban nunca salta el bloqueo para sobrescribir el proyecto de
+otro. El mensaje muestra la ruta del archivo de bloqueo y una instantánea del
+titular. Qué hacer: espera a que la otra instancia cierre el proyecto o guarda
+una copia aparte con Guardar como; no borres el archivo de bloqueo a mano para
+forzar el guardado.
+\item \textbf{LockUnsupported}: la plataforma actual no tiene un bloqueo
+consultivo del sistema operativo utilizable, así que la escritura se rechaza
+explícitamente en lugar de permitir escrituras concurrentes en silencio. Qué
+hacer: guarda en una plataforma con bloqueos consultivos, o guarda primero en
+un sistema de archivos local compatible y mueve el archivo después.
+\item \textbf{TargetExists}: el archivo destino de un proyecto nuevo ya existe
+y la entrada de proyecto nuevo se niega a sobrescribirlo. Qué hacer: elige otro
+nombre de archivo, o usa la entrada explícita de sobrescribir / Guardar como y
+confirma.
+\item \textbf{RequiresArchive}: si el proyecto contiene clips de audio, la
+entrada de proyecto desnudo (que escribe un pool de assets vacío) produciría un
+archivo roto sin sus materiales, así que se niega e indica el número de clips
+de audio. Qué hacer: usa la entrada de archivo fiel
+\texttt{save\_archive\_file} (el guardado normal de la interfaz ya toma ese
+camino).
+\item \textbf{MissingAsset}: un asset de audio referenciado por un clip no
+tiene entrada en el índice de assets / pool de bytes, así que la entrada de
+archivo se niega antes de escribir y enumera los hashes que faltan. Qué hacer:
+vuelve a importar el material que falta o corrige la referencia del clip y
+guarda de nuevo; guardar no lo repara por ti.
+\item \textbf{NoFileName}: la ruta destino no tiene nombre de archivo (por
+ejemplo termina en un separador de directorio), así que no se puede construir
+el temporal en el mismo directorio. Qué hacer: da una ruta completa con nombre
+de archivo.
+\item \textbf{Container}: la serialización del contenedor fue rechazada por la
+capa de contenedor (por ejemplo método de compresión, ruta de entrada o reglas
+de suma de verificación) y el veredicto del contenedor se informa tal cual. Qué
+hacer: corrige el contenido del proyecto como dice el mensaje y reintenta; si
+persiste, repórtalo con el mensaje completo.
+\item \textbf{Io}: fallo de E/S al escribir el temporal, vaciar a disco,
+renombrar atómicamente o vaciar el directorio; el mensaje indica la ruta, la
+acción y el error subyacente. Qué hacer: revisa espacio en disco, permisos del
+directorio y estado del medio, y reintenta; hasta que el renombrado tenga
+éxito, el archivo original sigue en la versión anterior.
+\item \textbf{Path}: la ruta destino no se puede normalizar a un nombre largo
+de Windows, así que la escritura se rechaza en lugar de convertir un nombre
+largo en un nombre corto 8.3. Qué hacer: reintenta con una ruta o nombre que sí
+se pueda normalizar.
+\end{itemize}
+
 \subsection{Versión del formato y compatibilidad}
 
 Cada archivo de proyecto registra tres números de versión: \texttt{schema\_version}

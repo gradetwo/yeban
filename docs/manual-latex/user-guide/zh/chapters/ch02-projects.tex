@@ -87,6 +87,38 @@
 
 录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认只在目标已存在、且不是当前落点时才出现；选回当前落点不弹确认。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。
 
+\subsection{保存失败的错误面}
+
+保存失败不会静默吞掉，也不会写出半个文件冒充成功：每一种失败都有明确类别
+（源码 \texttt{SaveError}），提示里会带类别与相关路径。常见处置对照如下：
+
+\begin{itemize}
+\item \textbf{Locked}：目标工程的 \texttt{.yeban.lock} 排他写锁被另一个仍在运行的
+实例占用，拒绝写入，绝不绕过锁覆盖别人的工程；提示带锁文件路径与持有者快照。
+处置：等对方关闭该工程，或先另存为另一份，不要手动删锁文件强行保存。
+\item \textbf{LockUnsupported}：当前平台没有可用的 OS 建议锁，显式拒绝写入，
+绝不静默放任并发写。处置：换到支持建议锁的平台保存，或先另存到本地受支持的
+文件系统再转移。
+\item \textbf{TargetExists}：新建工程的目标文件已存在，新建入口拒绝覆盖。
+处置：换一个文件名，或明确走覆盖/另存为入口确认覆盖。
+\item \textbf{RequiresArchive}：工程含音频片段时，裸工程入口只写空资产池，
+会写成缺素材的坏文件，故拒绝写出，并报音频片段条数。处置：改用保真归档
+入口 \texttt{save\_archive\_file}（界面正常保存即走此路）。
+\item \textbf{MissingAsset}：片段引用的音频资产在资产索引/字节池缺条目，归档
+入口在写盘前拒绝，并列出缺失资产哈希。处置：重新导入缺失素材或修复片段
+引用后再保存，不要指望保存时自动补齐。
+\item \textbf{NoFileName}：目标路径没有文件名（例如以目录分隔符结尾），无法
+构造同目录临时文件。处置：给出带文件名的完整路径。
+\item \textbf{Container}：容器序列化被容器层拒绝（如压缩法、条目路径或校验
+不合规），原样上报容器裁决。处置：按提示修正工程内容后重试，仍失败请附
+提示全文报障。
+\item \textbf{Io}：写临时文件、刷盘、原子重命名或刷盘目录时 I/O 失败，提示
+带路径、动作与底层错误。处置：检查磁盘空间、目录权限与介质状态后重试；
+原文件在重命名成功前保持上一版。
+\item \textbf{Path}：目标路径无法规范化为 Windows 长名时拒绝写盘，避免把长
+文件名改成 8.3 短名。处置：换一个可规范化的路径或文件名后重试。
+\end{itemize}
+
 \subsection{格式版本与兼容性}
 
 每个工程文件都记录三个版本号：\texttt{schema\_version}（文档格式版本，当前为 1）、

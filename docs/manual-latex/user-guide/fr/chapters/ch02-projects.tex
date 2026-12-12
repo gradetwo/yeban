@@ -88,6 +88,61 @@ Les trois points d'entrée d'enregistrement diffèrent par leurs options : MCP \
 
 Pendant l'enregistrement, Enregistrer et Enregistrer sous sont refusés d'emblée (\texttt{refuse\_save\_while\_recording}) ; ils ne sont pas mis en attente jusqu'à la fin de l'enregistrement---arrêtez d'abord l'enregistrement, puis enregistrez. La boîte Enregistrer sous préremplit le nom du fichier cible actuel, ou le titre du projet s'il n'y a pas encore de cible (un projet sans titre reçoit un nom localisé) ; un nom choisi sans extension reçoit automatiquement \texttt{.yeban}. La confirmation d'écrasement n'apparaît que si la cible existe déjà et n'est pas la cible actuelle ; rechoisir la cible actuelle ne demande rien. Annuler la boîte, ou ne pas avoir de boîte utilisable dans cet environnement, produit dans les deux cas un retour visible (« Enregistrer sous annulé » ou « Échec d'Enregistrer sous : aucune boîte de fichiers utilisable »), le projet reste non enregistré sur le disque et rien n'échoue en silence. Les réglages locaux vivent dans \texttt{settings.json} au sein du répertoire de configuration : \texttt{\textasciitilde/Library/Application Support/yeban/} sous macOS, \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} sous Windows, et \texttt{yeban/} sous \texttt{\$XDG\_CONFIG\_HOME} (ou \texttt{\textasciitilde/.config} à défaut) sous Linux ; \texttt{YEBAN\_SETTINGS\_PATH} le remplace. Les écritures sont sérialisées par le verrou inter-processus \texttt{settings.json.lock} dans le même répertoire et passent par un nom temporaire unique \texttt{settings.json.tmp.<pid>.<millisecondes>.<n°>} avant un renommage atomique ; un \texttt{.tmp} restant n'est pas le fichier de réglages lui-même.
 
+\subsection{Quand la sauvegarde échoue : les classes d'erreur}
+
+Une sauvegarde échouée n'est jamais avalée en silence et ne laisse jamais un
+fichier à moitié écrit en guise de succès : chaque échec a une classe
+explicite (les variantes \texttt{SaveError} du code source), et le message
+indique la classe et le chemin concerné. Les cas courants et la conduite à
+tenir :
+
+\begin{itemize}
+\item \textbf{Locked} : le verrou d'écriture exclusif \texttt{.yeban.lock} du
+projet cible est détenu par une autre instance en cours, l'écriture est donc
+refusée ; Yeban ne contourne jamais le verrou pour écraser le projet d'autrui.
+Le message montre le chemin du fichier de verrou et un instantané du
+détenteur. À faire : attendre que l'autre instance ferme le projet, ou
+enregistrer une copie séparée via Enregistrer sous ; ne supprimez pas le
+fichier de verrou à la main pour forcer une sauvegarde.
+\item \textbf{LockUnsupported} : la plateforme actuelle n'a pas de verrou
+consultatif du système utilisable, l'écriture est donc refusée explicitement
+plutôt que de laisser passer des écritures concurrentes en silence. À faire :
+enregistrer sur une plateforme dotée de verrous consultatifs, ou d'abord sur
+un système de fichiers local pris en charge puis déplacer le fichier.
+\item \textbf{TargetExists} : le fichier cible d'un nouveau projet existe
+déjà, et l'entrée nouveau projet refuse de l'écraser. À faire : choisir un
+autre nom de fichier, ou passer par l'entrée explicite écraser / Enregistrer
+sous et confirmer.
+\item \textbf{RequiresArchive} : si le projet contient des clips audio,
+l'entrée projet nu (qui écrit un pool d'assets vide) produirait un fichier
+cassé sans ses matériaux ; elle refuse donc et indique le nombre de clips
+audio. À faire : utiliser l'entrée archive fidèle
+\texttt{save\_archive\_file} (la sauvegarde normale de l'interface prend déjà
+ce chemin).
+\item \textbf{MissingAsset} : un asset audio référencé par un clip n'a pas
+d'entrée dans l'index d'assets / le pool d'octets ; l'entrée archive refuse
+avant d'écrire et énumère les hachages manquants. À faire : réimporter le
+matériau manquant ou corriger la référence du clip, puis enregistrer à
+nouveau ; la sauvegarde ne le répare pas à votre place.
+\item \textbf{NoFileName} : le chemin cible n'a pas de nom de fichier (il se
+termine par exemple par un séparateur de répertoire), aucun temporaire dans le
+même répertoire ne peut donc être construit. À faire : donner un chemin
+complet avec nom de fichier.
+\item \textbf{Container} : la sérialisation du conteneur a été refusée par la
+couche conteneur (par exemple méthode de compression, chemin d'entrée ou
+règles de somme de contrôle) et le verdict du conteneur est rapporté tel quel.
+À faire : corriger le contenu du projet comme l'indique le message et
+réessayer ; si cela persiste, le signaler avec le message complet.
+\item \textbf{Io} : échec d'E/S lors de l'écriture du temporaire, du flush, du
+renommage atomique ou du flush du répertoire ; le message indique le chemin,
+l'action et l'erreur sous-jacente. À faire : vérifier l'espace disque, les
+droits du répertoire et l'état du support, puis réessayer ; tant que le
+renommage n'a pas réussi, le fichier d'origine reste à la version précédente.
+\item \textbf{Path} : le chemin cible ne peut pas être normalisé en nom long
+Windows ; l'écriture est refusée plutôt que de transformer un nom long en nom
+court 8.3. À faire : réessayer avec un chemin ou un nom normalisable.
+\end{itemize}
+
 \subsection{Version du format et compatibilité}
 
 Chaque fichier de projet enregistre trois numéros de version : \texttt{schema\_version}
