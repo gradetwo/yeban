@@ -281,6 +281,10 @@ Quand la barre fait moins de 2200 px de large, le sélecteur et le bouton de mé
 Valeurs par défaut : le métronome démarre coupé et le décompte à 0 mesure (le projet de démonstration prérègle 2 mesures).
 
 
+Le côté MCP dispose d'un domaine de décompte plus large : \texttt{setTransportConfig} prend \texttt{countInBars} comme entier \texttt{0..=255} (\texttt{op\_schema.rs}) et autorise plus de 2 mesures, tandis que l'interface n'a que le cycle \textbf{0 → 1 → 2 → 0} décrit ici et ne peut rien afficher au-delà de 2. L'écart est observable : après avoir réglé 3 ou plus via MCP, un appui de plus sur le palier de décompte ramène le décompte à 0, et non à 4 (\texttt{next\_count\_in\_bars} renvoie 0 pour tout ce qui dépasse 2, \texttt{host/exports\_library.rs}). Notez aussi que \texttt{setTransportConfig} remplace toute la configuration : \texttt{metronomeEnabled}, \texttt{countInBars} et \texttt{launchQuantization} sont tous obligatoires et le volume n'en fait pas partie ; un volume transmis déclenche \texttt{unknownTransportConfigField} comme clé non prise en charge, et chaque appel remet le volume du métronome à la valeur par défaut 100 (\texttt{notes.rs}), même si seule la longueur du décompte était visée.
+
+Le temps accentué ne peut être ni coupé ni modifié : le premier temps d'une mesure est toujours le temps fort et tous les autres sont faibles. Il n'y a pas d'interrupteur dans l'interface, pas de champ via MCP et aucune option qui le coupe ou change le rapport fort/faible.
+
 \section{Cartographie des sujets d'aide}
 
 \paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] sont directionnelles, et non les deux côtés d'un même interrupteur --- [ fixe la ligne principale, ] fixe la branche de proposition IA. La proposition par défaut est le dernier état enregistré. Textes des messages (Toast, mot pour mot, en chinois) : « 暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听 » ; « 与上次保存无差异，没有可试听的内容 » ; « 还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比 ».

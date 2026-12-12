@@ -180,6 +180,8 @@ La entrada por línea de comandos consta de cinco conmutadores; sus valores pred
 
 \emph{Nota: esta subsección se tradujo del chino y no ha sido revisada por un hablante nativo.}
 
+El lado MCP usa otro dominio. \texttt{setTransportConfig} acepta \texttt{countInBars} como entero \texttt{0..=255} (\texttt{op\_schema.rs}), así que permite más de 2 compases: mucho más ancho que el ciclo \textbf{0 → 1 → 2 → 0} de arriba. La interfaz no puede mostrar una posición por encima de 2, de modo que ambos dominios no encajan: tras fijar 3 o más por MCP, una pulsación más de la posición de cuenta previa en la interfaz no llega a 4 sino que vuelve directamente a 0 (\texttt{next\_count\_in\_bars} devuelve 0 para todo lo que pase de 2, \texttt{host/exports\_library.rs}). Además \texttt{setTransportConfig} sustituye toda la configuración: \texttt{metronomeEnabled}, \texttt{countInBars} y \texttt{launchQuantization} son obligatorios, el volumen no está entre ellos, pasar un volumen se rechaza como clave no admitida con \texttt{unknownTransportConfigField}, y toda llamada reescribe el volumen al valor por defecto 100 (\texttt{notes.rs}): cambiar solo la longitud de la cuenta previa hace perder igualmente el volumen actual.
+
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 
 La gestión de asignaciones de MIDI Learn (vincular un CC al volumen o al panorama de la pista seleccionada) tiene solo el acceso del diálogo de ajustes de la GUI descrito en esta subsección; MCP, la CLI y los atajos de teclado no ofrecen ese acceso. La curva de asignación y las reglas de accionamiento están en el capítulo 11.

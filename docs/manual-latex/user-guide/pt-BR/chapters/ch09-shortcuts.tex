@@ -256,6 +256,10 @@ Quando a barra tem menos de 2200 px de largura, o controle escalonado e o botão
 Padrões: o metrônomo começa desligado e a contagem de entrada em 0 compassos (o projeto de demonstração pré-define 2 compassos).
 
 
+No lado MCP existe um domínio de contagem mais amplo: \texttt{setTransportConfig} recebe \texttt{countInBars} como inteiro \texttt{0..=255} (\texttt{op\_schema.rs}) e permite mais de 2 compassos, enquanto a interface só tem o ciclo \textbf{0 → 1 → 2 → 0} descrito aqui e não exibe nada acima de 2. A diferença é observável: depois de definir 3 ou mais pelo MCP, mais um toque na posição da contagem regressiva volta a contagem para 0, não para 4 (\texttt{next\_count\_in\_bars} devolve 0 para tudo acima de 2, \texttt{host/exports\_library.rs}). Note também que \texttt{setTransportConfig} substitui a configuração inteira: \texttt{metronomeEnabled}, \texttt{countInBars} e \texttt{launchQuantization} são obrigatórios e o volume não está entre eles, então enviar volume dispara \texttt{unknownTransportConfigField} como chave não suportada e toda chamada devolve o volume do metrônomo ao padrão 100 (\texttt{notes.rs}), mesmo quando só se queria mudar o comprimento da contagem.
+
+O tempo acentuado não pode ser desligado nem alterado: o primeiro tempo do compasso é sempre o forte e todos os outros são fracos. Não há interruptor na interface, nem campo pelo MCP, nem qualquer opção que o desligue ou mude a relação forte/fraco.
+
 \section{Mapeamento de tópicos de ajuda}
 
 \paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] são direcionais, não os dois lados de um mesmo interruptor --- [ fixa a linha principal, ] fixa a ramificação de proposta de IA. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".

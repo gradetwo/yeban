@@ -179,6 +179,7 @@ Der Kommandozeilen-Einstieg besteht aus fünf Schaltern; Vorgaben und Ablehnungs
 „Partitur reagiert“ und „Klang reagiert“ sind zwei verschiedene Dinge: Nur \texttt{--midi-in-write-notes} berührt das Projekt, und nur \texttt{--midi-in-render} erzeugt Klang.
 
 \emph{Hinweis: Dieser Unterabschnitt wurde aus dem Chinesischen übersetzt und nicht von einem Muttersprachler geprüft.}
+Die MCP-Seite verwendet eine andere Domäne. \texttt{setTransportConfig} nimmt \texttt{countInBars} als ganze Zahl \texttt{0..=255} (\texttt{op\_schema.rs}) und lässt damit mehr als 2 Takte zu --- deutlich weiter als der obige \textbf{0 → 1 → 2 → 0}-Zyklus. Die Oberfläche kann keine Stufe über 2 anzeigen, deshalb passen beide Domänen nicht zusammen: Nach 3 oder mehr über MCP setzt ein weiterer Druck auf die Count-in-Stufe in der Oberfläche den Count-in nicht auf 4, sondern direkt auf 0 (\texttt{next\_count\_in\_bars} liefert für alles über 2 die 0, \texttt{host/exports\_library.rs}). \texttt{setTransportConfig} ersetzt außerdem die gesamte Konfiguration: \texttt{metronomeEnabled}, \texttt{countInBars} und \texttt{launchQuantization} sind alle Pflicht, die Lautstärke gehört nicht dazu, ein übergebenes Volume wird als nicht unterstützter Schlüssel mit \texttt{unknownTransportConfigField} abgelehnt, und jeder Aufruf schreibt die Lautstärke auf die Vorgabe 100 zurück (\texttt{notes.rs}) --- wer nur die Count-in-Länge ändern will, verliert die aktuelle Lautstärke trotzdem.
 
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 

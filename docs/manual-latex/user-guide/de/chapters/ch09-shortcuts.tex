@@ -255,6 +255,7 @@ Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in d
 
 Vorgaben: Das Metronom startet ausgeschaltet, der Count-in bei 0 Takten (das Demo-Projekt stellt 2 Takte ein).
 Ist die Leiste schmaler als 2200 px, wandern Stepper und Metronom-Taste in das „\ldots“-Überlauf-Popup. Der Klick hat 1 kHz und 4 ms Dauer, mit Verstärkung 0.5 auf dem starken und 0.25 auf dem schwachen Schlag (etwa 6 dB Unterschied), spitzennormalisiert und bei 1024 Frames abgeschnitten. Der Metronom-Schalter ist standardmäßig aus (\texttt{metronome\_enabled=false}) und wird im Projekt gespeichert.
+Der betonte Schlag lässt sich weder abschalten noch ändern: Der erste Schlag eines Takts ist immer der starke Schlag, jeder andere Schlag ist schwach. Es gibt keinen Schalter in der Oberfläche, kein Feld über MCP und überhaupt keine Option, die ihn abschaltet oder das Verhältnis stark/schwach verändert.
 
 \section{Zuordnung zu Hilfethemen}
 

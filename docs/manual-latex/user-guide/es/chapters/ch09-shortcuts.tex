@@ -257,6 +257,10 @@ Cuando la barra es más estrecha que 2200 px, el control escalonado y el botón 
 Valores por defecto: el metrónomo empieza apagado y la cuenta de entrada en 0 compases (el proyecto de demostración preajusta 2 compases).
 
 
+En el lado MCP existe un dominio de cuenta previa más amplio: \texttt{setTransportConfig} acepta \texttt{countInBars} como entero \texttt{0..=255} (\texttt{op\_schema.rs}) y permite más de 2 compases, mientras que la interfaz solo tiene el ciclo \textbf{0 → 1 → 2 → 0} descrito aquí y no puede mostrar nada por encima de 2. La discrepancia se nota: tras fijar 3 o más por MCP, una pulsación más de la posición de cuenta previa devuelve la cuenta previa a 0, no a 4 (\texttt{next\_count\_in\_bars} devuelve 0 para todo lo que pase de 2, \texttt{host/exports\_library.rs}). Conviene notar además que \texttt{setTransportConfig} sustituye toda la configuración: \texttt{metronomeEnabled}, \texttt{countInBars} y \texttt{launchQuantization} son obligatorios y el volumen no está entre ellos, así que pasar un volumen provoca \texttt{unknownTransportConfigField} por clave no admitida y toda llamada devuelve el volumen del metrónomo al valor por defecto 100 (\texttt{notes.rs}), incluso si solo se quería cambiar la longitud de la cuenta previa.
+
+El tiempo acentuado no se puede apagar ni modificar: el primer tiempo de un compás es siempre el fuerte y todos los demás son débiles. No hay interruptor en la interfaz, ni campo por MCP, ni opción alguna que lo apague o cambie la relación fuerte/débil.
+
 \section{Mapa de temas de ayuda}
 
 \paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] son direccionales, no los dos lados de un mismo interruptor --- [ fija la línea principal, ] fija la rama de propuesta de IA. La propuesta predeterminada es el último estado guardado. Textos de los avisos (Toast, literales, en chino): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听»; «与上次保存无差异，没有可试听的内容»; «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».

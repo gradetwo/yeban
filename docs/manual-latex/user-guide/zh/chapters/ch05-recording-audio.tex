@@ -116,6 +116,8 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 缺省档位：新建工程节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）；音量缺省 100。其他入口：TUI 用 \texttt{:metronome [on|off|toggle]} 与 \texttt{:count-in [0|1|2]} 直接设值，命令动作 \texttt{transport-metronome} 与 \texttt{transport-count-in} 同样可达。没有逐拍视觉闪烁或拍指示灯：只有开关的开态高亮与预备拍剩余秒数标签。
 预备拍长度 = 预备小节数 × 工程顶层拍号的分子拍数，按工程 BPM 计（BPM 无效时回落 120）；拍号变化网格（\texttt{time\_signature\_map}）决定预备拍咔哒的重音位置，但不改变预备拍长度。
 
+MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=255}（\texttt{op\_schema.rs}），能设到 2 小节以上，远宽于上面 \textbf{0 → 1 → 2 → 0} 的三档。界面显示不出 3 以上的档位，两个域因此对不上：经 MCP 设成 3 或更大之后，在界面上再点一次预备档位，预备拍不会变成 4，而是直接回到 0（\texttt{next\_count\_in\_bars} 对 2 以上一律返回 0，\texttt{host/exports\_library.rs}）。另外 \texttt{setTransportConfig} 是整体替换：\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填，音量不在其中，传音量会被当作不支持的键直接报 \texttt{unknownTransportConfigField}，调用时音量一律写回缺省 100（\texttt{notes.rs}）——只想改预备拍长度，也会把当前音量丢掉。
+
 \subsection{段落带怎么读}
 
 编曲区顶部、标尺上方有一条段落带（高 18 像素）：它只画曲式段落，不画音频。工程里
