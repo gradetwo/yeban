@@ -68,6 +68,12 @@ del codificador, no un máster.
 
 Para esos proyectos elige \texttt{wav} (cualquier frecuencia del proyecto) u \texttt{ogg} (Vorbis acepta de 1 Hz a 192 kHz).
 
+\subsection{Etiquetas y portada: no se incrustan}
+
+La exportación no escribe etiquetas de metadatos ni incrusta portada, y el diálogo de exportación no tiene campos de título, artista o portada que rellenar: el MP3 no lleva etiqueta ID3, los comentarios OGG están vacíos, el FLAC no lleva comentario Vorbis ni bloque PICTURE, y el WAV no lleva bloque LIST/INFO. Que un MP3/FLAC exportado se vea sin título y sin portada en un reproductor es el comportamiento esperado, no un archivo dañado ni un ajuste oculto; si necesitas etiquetas y portada, añádelas después de exportar con una herramienta de etiquetado.
+
+Dos detalles de implementación: la cadena vendor de la cabecera de comentarios OGG es el nombre de la biblioteca codificadora --- \texttt{remade\_ffmpeg\_rs} en estéreo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} en mono --- y la lista de comentarios de usuario está vacía; FLAC tiene exactamente un bloque de metadatos, STREAMINFO (marcado como último bloque), y ningún otro bloque de metadatos.
+
 \subsection{Qué pasa si el destino ya existe}
 
 En la interfaz gráfica, al pulsar Exportar con un archivo del mismo nombre ya en la ruta de salida, el programa no lo sobrescribe directamente ni lo renombra en silencio: primero aparece una capa de confirmación. Su título es «El archivo de destino ya existe», muestra la ruta completa resuelta del destino y pregunta «¿Sobrescribirlo con esta exportación?». La capa aparece antes de que empiece el renderizado: hasta confirmar, no se escribe ni un byte.
@@ -226,6 +232,8 @@ produce los mismos nombres:
         solo mientras su posición en el proyecto no cambie. Los scripts que asocian stems con
         pistas deben usar el \texttt{trackId} del manifiesto, no el nombre de archivo.
 \end{itemize}
+
+No hay plantilla de nombres: las reglas de nombrado de stems anteriores son fijas y no configurables, el nombre del archivo de la mezcla completa se escribe a mano, y no existen variables de plantilla como \texttt{\{title\}} o \texttt{\{date\}}. Si una entrega por lotes necesita otro esquema de nombres, renombra los archivos después de exportar.
 
 \subsection{Directorio de salida: dónde caen los archivos}
 

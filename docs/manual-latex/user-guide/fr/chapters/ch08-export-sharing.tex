@@ -69,6 +69,12 @@ l'encodeur, pas un master.
 
 Pour ces projets, choisissez \texttt{wav} (toute fréquence du projet) ou \texttt{ogg} (Vorbis accepte 1 Hz à 192 kHz).
 
+\subsection{Tags et pochette : non intégrés}
+
+L'exportation n'écrit aucun tag de métadonnées et n'intègre aucune pochette, et la boîte de dialogue d'exportation n'a aucun champ titre, artiste ou pochette à remplir : le MP3 ne porte aucun tag ID3, les commentaires OGG sont vides, le FLAC ne porte ni commentaire Vorbis ni bloc PICTURE, et le WAV ne porte aucun bloc LIST/INFO. Qu'un MP3/FLAC exporté s'affiche sans titre et sans pochette dans un lecteur est le comportement attendu, pas un fichier endommagé ni un réglage caché ; si vous avez besoin de tags et d'une pochette, ajoutez-les après l'exportation avec un outil d'étiquetage dédié.
+
+Deux détails d'implémentation : la chaîne vendor de l'en-tête de commentaire OGG est le nom de la bibliothèque d'encodage --- \texttt{remade\_ffmpeg\_rs} en stéréo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} en mono --- et la liste des commentaires utilisateur est vide ; FLAC n'a qu'un seul bloc de métadonnées, STREAMINFO (marqué comme dernier bloc), et aucun autre bloc de métadonnées.
+
 \subsection{Que se passe-t-il si la cible existe déjà}
 
 Dans l'interface graphique, cliquer sur Exporter alors qu'un fichier du même nom existe déjà au chemin de sortie n'écrase pas directement le fichier et ne le renomme jamais en silence : une couche de confirmation apparaît d'abord. Son titre est « Le fichier cible existe déjà », elle affiche le chemin cible complet résolu et demande « L'écraser avec cet export ? » La couche apparaît avant le début du rendu : rien n'est écrit tant que vous n'avez pas confirmé.
@@ -224,6 +230,8 @@ les mêmes noms :
         tant que sa position dans le projet ne change pas. Les scripts qui associent des stems à
         des pistes doivent utiliser le \texttt{trackId} du manifeste, pas le nom de fichier.
 \end{itemize}
+
+Il n'y a pas de modèle de nommage : les règles de nommage des stems ci-dessus sont fixes et non configurables, le nom du fichier du mixage complet se saisit à la main, et il n'existe aucune variable de modèle comme \texttt{\{title\}} ou \texttt{\{date\}}. Si une livraison par lots exige un autre schéma de noms, renommez les fichiers après l'exportation.
 
 \subsection{Répertoire de sortie : où atterrissent les fichiers}
 

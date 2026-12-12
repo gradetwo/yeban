@@ -69,6 +69,12 @@ profundidade no recibo é só a precisão de entrada do codificador, não um mas
 
 Para esses projetos escolha \texttt{wav} (qualquer taxa do projeto) ou \texttt{ogg} (o Vorbis aceita 1 Hz a 192 kHz).
 
+\subsection{Tags e capa: não incorporados}
+
+A exportação não grava tags de metadados nem incorpora capa, e a caixa de diálogo de exportação não tem campos de título, artista ou capa para preencher: o MP3 não leva tag ID3, os comentários OGG estão vazios, o FLAC não leva comentário Vorbis nem bloco PICTURE, e o WAV não leva bloco LIST/INFO. Um MP3/FLAC exportado aparecer sem título e sem capa num reprodutor é o comportamento esperado, não um arquivo danificado nem um ajuste escondido; se você precisa de tags e capa, adicione-os depois da exportação com uma ferramenta de tags dedicada.
+
+Dois detalhes de implementação: a cadeia vendor do cabeçalho de comentários OGG é o nome da biblioteca codificadora --- \texttt{remade\_ffmpeg\_rs} em estéreo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} em mono --- e a lista de comentários do usuário está vazia; o FLAC tem exatamente um bloco de metadados, STREAMINFO (marcado como último bloco), e nenhum outro bloco de metadados.
+
 \subsection{O que acontece quando o destino já existe}
 
 Na interface gráfica, ao clicar em Exportar com um arquivo de mesmo nome já no caminho de saída, o programa não o sobrescreve diretamente nem o renomeia em silêncio: primeiro surge uma camada de confirmação. Seu título é «O arquivo de destino já existe», ela mostra o caminho completo resolvido do destino e pergunta «Sobrescrevê-lo com esta exportação?». A camada aparece antes do início da renderização: até confirmar, nenhum byte é escrito.
@@ -225,6 +231,8 @@ os mesmos nomes:
         somente enquanto sua posição no projeto não mudar. Scripts que associam stems a
         faixas devem usar o \texttt{trackId} do manifesto, não o nome de arquivo.
 \end{itemize}
+
+Não há modelo de nomeação: as regras de nomeação de stems acima são fixas e não configuráveis, o nome do arquivo da mixagem completa é digitado à mão, e não existem variáveis de modelo como \texttt{\{title\}} ou \texttt{\{date\}}. Se uma entrega em lote precisar de outro esquema de nomes, renomeie os arquivos depois da exportação.
 
 \subsection{Diretório de saída: onde os arquivos caem}
 

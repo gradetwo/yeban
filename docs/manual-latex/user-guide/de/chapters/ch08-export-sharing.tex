@@ -68,6 +68,12 @@ Encoders, kein Master.
 
 Für solche Projekte \texttt{wav} (jede Projektrate) oder \texttt{ogg} (Vorbis akzeptiert 1 Hz bis 192 kHz) wählen.
 
+\subsection{Tags und Cover: nicht eingebettet}
+
+Der Export schreibt keine Metadaten-Tags und bettet kein Cover ein; der Exportdialog hat keine Felder für Titel, Interpret oder Cover: MP3 trägt keinen ID3-Tag, OGG-Kommentare sind leer, FLAC trägt weder Vorbis-Comment noch PICTURE-Block, und WAV trägt keinen LIST/INFO-Chunk. Dass eine exportierte MP3/FLAC im Player ohne Titel und ohne Cover erscheint, ist erwartetes Verhalten, keine beschädigte Datei und keine versteckte Einstellung; wer Tags und Cover braucht, ergänzt sie nach dem Export mit einem eigenen Tagging-Werkzeug.
+
+Zwei Implementierungsdetails: Die Vendor-Zeichenkette im OGG-Comment-Header ist der Name der Encoder-Bibliothek --- \texttt{remade\_ffmpeg\_rs} für Stereo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} für Mono --- und die Liste der Nutzerkommentare ist leer; FLAC hat genau einen Metadata-Block, STREAMINFO (als letzter Block markiert), und keine weiteren Metadata-Blöcke.
+
 \subsection{Was passiert, wenn das Ziel bereits existiert}
 
 In der grafischen Oberfläche führt ein Klick auf Exportieren bei einer bereits vorhandenen Datei am Zielpfad weder zu einem direkten Überschreiben noch zu einem stillen Umbenennen — zuerst erscheint eine Bestätigungsebene. Ihr Titel lautet „Die Zieldatei existiert bereits“, sie zeigt den aufgelösten vollständigen Zielpfad und fragt „Mit diesem Export überschreiben?“ Die Ebene erscheint vor Beginn des Renderings: Bis zur Bestätigung wird kein einziges Byte geschrieben.
@@ -227,6 +233,8 @@ dieselben Dateinamen erzeugt:
         solange sich ihre Position im Projekt nicht ändert. Skripte, die Stems Spuren zuordnen,
         sollten die \texttt{trackId} des Manifests verwenden, nicht den Dateinamen.
 \end{itemize}
+
+Es gibt keine Benennungsvorlage: Die obigen Stem-Benennungsregeln sind fest und nicht konfigurierbar, der Dateiname des Gesamtmixes wird von Hand getippt, und es gibt keine Vorlagenvariablen wie \texttt{\{title\}} oder \texttt{\{date\}}. Braucht eine Stapel-Lieferung ein anderes Namensschema, benennen Sie die Dateien nach dem Export um.
 
 \subsection{Ausgabeverzeichnis: wohin die Dateien kommen}
 

@@ -62,6 +62,12 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 
 这类工程请选 \texttt{wav}（任意工程采样率）或 \texttt{ogg}（Vorbis 接受 1 Hz 至 192 kHz）。
 
+\subsection{标签与封面：不嵌入}
+
+导出不写元数据标签，也不嵌入封面图，导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。
+
+两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 \texttt{remade\_ffmpeg\_rs}，单声道为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。
+
 \subsection{目标已存在时会发生什么}
 
 在图形界面里点「导出」时，如果输出路径上已经有一个同名文件，程序不会直接覆盖，也不会悄悄改名——先弹一层确认：标题是「目标文件已存在」，下面写着解析后的完整目标路径，并问「是否用这次导出覆盖它？」。这层确认在渲染开始之前弹出：没点确认之前，一个字节都不会写。
@@ -209,6 +215,8 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
   \item \textbf{文件名不是稳定 ID}：同一条轨只有在其工程内位置不变时才保持同名。
         脚本要按轨匹配分轨时请用 manifest 的 \texttt{trackId}，不要用文件名。
 \end{itemize}
+
+没有命名模板：上面的分轨命名规则固定、不可配置，整轨混音的文件名全靠手填，也没有 \texttt{\{title\}}、\texttt{\{date\}} 这类模板变量。批量交付需要别的命名口径时，请在导出后自行改名。
 
 \subsection{输出目录：文件落在哪里}
 
