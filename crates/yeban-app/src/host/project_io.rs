@@ -6163,8 +6163,11 @@ pub fn wire_import_audio(
         if cancel_active_audio_import(&ui) {
             return;
         }
-        let request = crate::file_picker::PickerRequest::open("导入音频")
-            .with_extensions(crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS);
+        let request = crate::file_picker::PickerRequest::open("导入音频").with_extensions(
+            crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+                .iter()
+                .copied(),
+        );
         let path = some_or_return!(picker.choose_open(&request));
         import_audio_path(&ui, Rc::clone(&port_import), &path);
     });

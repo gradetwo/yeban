@@ -5913,8 +5913,10 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
     Ok(Plan::ListInstruments { data })
 }
 
-/// 目录模式下算作**样本文件**的扩展名（小写比较）。样本不是乐器定义，
-const LIST_DIRECTORY_SAMPLE_EXTENSIONS: [&str; 6] = ["wav", "flac", "ogg", "mp3", "aif", "aiff"];
+// 目录模式下算作**样本文件**的扩展名（小写比较）与音频导入共用唯一事实源
+// `yeban_decode::SUPPORTED_AUDIO_IMPORT_EXTENSIONS`，⛔ 不得手抄一份清单
+// （旧手抄表含不可导入的 mp3、漏可导入的 wave/aifc，双向误报，
+// T-FIX-2016700）。样本不是乐器定义。
 
 /// 递归收集 `root` 下的全部普通文件（路径升序，确定性）。读目录失败
 fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
@@ -6190,7 +6192,7 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
                 total_missing += entry["missingSampleCount"].as_u64().unwrap_or(0) as usize;
             }
             instruments.push(entry);
-        } else if LIST_DIRECTORY_SAMPLE_EXTENSIONS.contains(&extension.as_str()) {
+        } else if yeban_decode::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
             sample_file_count += 1;
         } else {
             unsupported.push(path.display().to_string());
@@ -9292,5 +9294,75 @@ impl render::AssetStore for Domain {
     /// 会话 CAS 池的只读投影（`ARCH-SEC-003` 的 `assets/{sha256}`）。
     fn asset(&self, hash: &AssetHash) -> Option<&[u8]> {
         Domain::asset(self, hash)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-FIX-2016700（裁决 3868 F-05）：目录盘点的样本口径必须与音频导入常量
+    /// 同源——wave/aifc 计入 sampleFileCount 且不在 unsupported 清单；
+    /// mp3 是否计数完全由导入常量决定（2012321 把 mp3 入表后自动翻转，
+    /// 本判据不写死清单项数）。
+    #[test]
+    fn t2016700_directory_sample_extensions_follow_import_constant() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-t2016700-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&dir).expect("建判据临时目录");
+        for name in [
+            "kick.wave",
+            "snare.aifc",
+            "hat.wav",
+            "loop.mp3",
+            "notes.txt",
+        ] {
+            std::fs::write(dir.join(name), b"x").expect("写判据样本文件");
+        }
+        let plan =
+            plan_list_instruments_directory(&dir.to_string_lossy()).expect("目录盘点必须成功");
+        let data = match plan {
+            Plan::ListInstruments { data } => data,
+            _ => panic!("目录模式必须产出 ListInstruments"),
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        let mp3_is_sample = yeban_decode::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&"mp3");
+        assert_eq!(
+            data["sampleFileCount"].as_u64(),
+            Some(if mp3_is_sample { 4 } else { 3 }),
+            "wave/aifc/wav 必须计入 sampleFileCount，mp3 按导入常量口径: {data}"
+        );
+        let unsupported = data["unsupportedExamples"]
+            .as_array()
+            .expect("unsupportedExamples 必须是数组");
+        for entry in unsupported {
+            let text = entry.as_str().unwrap_or_default();
+            assert!(
+                !text.ends_with(".wave") && !text.ends_with(".aifc"),
+                "wave/aifc 不得出现在 unsupported 清单: {text}"
+            );
+            assert!(
+                !text.ends_with(".mp3") || !mp3_is_sample,
+                "mp3 在导入常量内时不得出现在 unsupported 清单: {text}"
+            );
+        }
+        assert_eq!(
+            unsupported
+                .iter()
+                .any(|entry| entry.as_str().unwrap_or_default().ends_with(".mp3")),
+            !mp3_is_sample,
+            "mp3 的 unsupported 归属必须与导入常量一致: {data}"
+        );
+        assert_eq!(
+            data["unsupportedFileCount"].as_u64(),
+            Some(if mp3_is_sample { 1 } else { 2 }),
+            "unsupported 只剩 notes.txt（mp3 按导入常量口径）: {data}"
+        );
     }
 }
