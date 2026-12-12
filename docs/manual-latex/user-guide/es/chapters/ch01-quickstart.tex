@@ -158,6 +158,16 @@ de pista, para crear pistas y operar la vista del arreglo; las operaciones propi
 pista (renombrar, eliminar, armar grabación, insertar efectos) están en el menú contextual
 de la cabecera.
 
+\subsection{Navegador unificado: cinco pestañas, dos criterios de búsqueda}
+
+El navegador unificado del panel izquierdo (Cmd/Ctrl+Shift+B) tiene cinco pestañas: Todo, Instrumentos, Efectos, Muestras, Presets. Las pestañas solo comprueban si están vacías y nunca muestran un número: una pestaña vacía sustituye la lista por una frase de motivo en lugar de «0 elementos». Hoy solo dos tienen entradas reales —Instrumentos es la lista SFZ de la biblioteca y Muestras la proyección del pool de recursos del proyecto—, mientras que Efectos y Presets están siempre vacías, con el texto de la interfaz: efectos «aún no hay proyección de escaneo de bibliotecas de efectos externas; el panel izquierdo no dibuja efectos de demostración: las entradas aparecerán cuando se conecte un escaneo real», presets «la capa de modelo aún no tiene soporte de presets (ni entidad preset ni variante de Op correspondiente), así que esta categoría no tiene entradas». Ambas frases describen la implementación, no una promesa de producto; el acceso propio de la biblioteca de presets es Archivo $\to$ Biblioteca nativa de presets..., descrito en la sección de la biblioteca nativa de presets del capítulo de mezcla, no esta pestaña.
+
+Hay tres órdenes fijos: la pestaña Todo muestra siempre primero instrumentos y luego muestras, cada fuente en su propio orden sin mezclarse. En el panel de complementos solo las filas fallidas se fijan arriba (para que la fila de fallo de un complemento dañado se vea en la primera pantalla); las filas omitidas y deshabilitadas no se fijan y se ordenan junto a las usables. La biblioteca de sonidos va al revés: los paquetes no instalados van delante y los instalados caen al fondo.
+
+Hay dos criterios de búsqueda y no son intercambiables. El cuadro del panel izquierdo recorta espacios, divide por espacios, exige todas las palabras (AND) y solo compara el nombre visible de la entrada (nombre de la biblioteca, nombre de la fila del pool), nunca el texto descriptivo; el marcador «搜索音色、插件、采样包...» promete más de lo que la fuente ofrece: no busca complementos ni el interior de los paquetes. Las otras cuatro superficies —selector de proyectos de inicio, selector de plantillas, panel de la biblioteca de sonidos y lista destacada de VST3— tratan la cadena entera como una aguja y aceptan coincidencia en cualquier campo; si la consulta tiene espacios y ningún campo coincide, recurren a comparar los campos unidos.
+
+Cuando hay N entradas pero ninguna coincide, el estado vacío dice «ninguna entrada coincide con «<consulta>» (N en esta categoría; vacía el cuadro para verlo todo)», que es una frase distinta de «esta categoría está vacía»: significa que hay contenido, solo que no coincide.
+
 \subsection{Consola inferior y bordes}
 
 La consola inferior tiene cinco pestañas: Piano Roll (P / F7), consola del mezclador

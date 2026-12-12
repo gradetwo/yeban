@@ -166,6 +166,16 @@ Le premier bouton de la rangée d'outils de l'en-tête de piste est le bouton
 opérations propres à cette piste (renommer, supprimer, armer l'enregistrement, insérer des
 effets) sont dans le menu contextuel de l'en-tête.
 
+\subsection{Navigateur unifié : cinq onglets, deux critères de recherche}
+
+Le navigateur unifié du panneau gauche (Cmd/Ctrl+Shift+B) compte cinq onglets : Tout, Instruments, Effets, Échantillons, Préréglages. Les onglets ne testent que le vide et n'affichent jamais de nombre : un onglet vide remplace la liste par une phrase de justification au lieu de « 0 élément ». Seuls deux onglets ont de vraies entrées aujourd'hui — Instruments est la liste SFZ de la bibliothèque, Échantillons la projection du pool de ressources du projet —, tandis qu'Effets et Préréglages sont toujours vides, avec le libellé de l'interface : effets « pas encore de projection par analyse des bibliothèques d'effets externes ; le panneau gauche ne dessine pas d'effets de démonstration : les entrées apparaîtront dès qu'une analyse réelle sera branchée », préréglages « la couche modèle n'a pas encore de support de préréglage (ni entité preset, ni variante d'Op correspondante), donc aucune entrée dans cette catégorie ». Ces deux phrases décrivent l'implémentation, pas une promesse produit ; l'entrée propre de la bibliothèque de préréglages est Fichier $\to$ Bibliothèque de préréglages native..., décrite dans la section correspondante du chapitre de mixage, pas cet onglet.
+
+Trois ordres sont fixes : l'onglet Tout affiche toujours les instruments puis les échantillons, chaque source poursuivant son propre ordre sans mélange. Dans le panneau des greffons, seules les lignes en échec sont épinglées en haut (pour que la ligne d'échec d'un greffon défectueux soit visible dès le premier écran) ; les lignes ignorées et désactivées ne sont pas épinglées et se trient avec les lignes utilisables. La bibliothèque de sons fait l'inverse : les paquets non installés passent devant, les installés descendent en bas.
+
+Il existe deux critères de recherche, non interchangeables. Le champ du panneau gauche coupe les espaces, découpe sur les espaces, exige chaque mot (ET) et ne compare que le nom affiché de l'entrée (nom de bibliothèque, nom de ligne du pool), jamais le texte de description ; le texte indicatif « 搜索音色、插件、采样包... » promet plus que la source n'offre : il ne cherche ni les greffons, ni l'intérieur des paquets. Les quatre autres surfaces — sélecteur de projets au démarrage, sélecteur de modèles, panneau de la bibliothèque de sons et liste mise en avant VST3 — traitent la chaîne entière comme une aiguille et acceptent une correspondance dans n'importe quel champ ; si la requête contient un espace et qu'aucun champ ne correspond, elles comparent les champs réunis.
+
+Quand N entrées existent mais qu'aucune ne correspond, l'état vide affiche « aucune entrée ne correspond à « <requête> » (N dans cette catégorie ; videz le champ pour tout voir) », phrase différente de « cette catégorie est vide » : elle signifie qu'il y a du contenu, simplement sans correspondance.
+
 \subsection{Console inférieure et bords}
 
 La console inférieure comporte cinq onglets : rouleau de piano (P / F7),

@@ -151,6 +151,16 @@ de ferramentas do cabeçalho da faixa é o Menu da faixa, para criar faixas e op
 visualização do arranjo; as operações da própria faixa (renomear, excluir, armar gravação,
 inserir efeitos) ficam no menu de contexto do cabeçalho da faixa.
 
+\subsection{Navegador unificado: cinco abas, dois critérios de busca}
+
+O navegador unificado do painel esquerdo (Cmd/Ctrl+Shift+B) tem cinco abas: Tudo, Instrumentos, Efeitos, Amostras, Presets. As abas apenas testam se estão vazias e nunca mostram contagem: uma aba vazia troca a lista por uma frase de motivo em vez de ``0 itens''. Hoje só duas têm entradas reais — Instrumentos é a lista SFZ da biblioteca e Amostras é a projeção do pool de recursos do projeto —, enquanto Efeitos e Presets estão sempre vazias, com o texto da interface: efeitos ``ainda não há projeção do «Escaneie» de bibliotecas de efeitos externas; o painel esquerdo não desenha efeitos de demonstração: as entradas aparecem quando um «Escaneie» real for ligado'', presets ``a camada de modelo ainda não tem suporte de preset (nem entidade preset nem variante de Op correspondente), então esta categoria não tem entradas''. As duas frases descrevem a implementação, não uma promessa de produto; a entrada própria da biblioteca de presets é Arquivo $\to$ Biblioteca nativa de presets..., descrita na seção homônima do capítulo de mixagem, não esta aba.
+
+Três ordens são fixas: a aba Tudo mostra sempre instrumentos primeiro e amostras depois, cada fonte seguindo a própria ordem sem mistura. No painel de plug-ins apenas as linhas com falha são fixadas no topo (para que a linha de falha de um plug-in defeituoso apareça na primeira tela); linhas ignoradas e desativadas não são fixadas e se ordenam junto às utilizáveis. A biblioteca de sons é o contrário: pacotes não instalados vêm na frente e os instalados afundam no fim.
+
+Há dois critérios de busca e eles não são intercambiáveis. O campo do painel esquerdo apara espaços, divide por espaços, exige todas as palavras (AND) e compara apenas o nome exibido da entrada (nome da biblioteca, nome da linha do pool), nunca o texto descritivo; o marcador ``搜索音色、插件、采样包...'' promete mais do que a fonte oferece: não busca plug-ins nem o interior dos pacotes. As outras quatro superfícies — seletor de projetos na inicialização, seletor de modelos, painel da biblioteca de sons e lista em destaque do VST3 — tratam a cadeia inteira como uma agulha e aceitam acerto em qualquer campo; se a consulta tiver espaço e nenhum campo isolado acertar, caem para a comparação dos campos unidos.
+
+Quando há N entradas e nenhuma acerta, o estado vazio diz ``nenhuma entrada corresponde a ``<consulta>'' (N nesta categoria; limpe o campo para ver tudo)'', que é uma frase diferente de ``esta categoria está vazia'': significa que há conteúdo, só não houve correspondência.
+
 \subsection{Console inferior e bordas}
 
 A console inferior tem cinco abas: Piano Roll (P / F7), console do Mixer (X / F8), rack de dispositivos (D / F9),

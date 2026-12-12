@@ -154,6 +154,16 @@ where you browse presets and SFZ libraries. The first button in the track-header
 row is the Track Menu for new-track and arrangement-view commands; this track's own
 operations (rename, delete, record-arm, insert effects) are in the track-header context menu.
 
+\subsection{Unified browser: five tabs, two search semantics}
+
+The left panel's unified browser (Cmd/Ctrl+Shift+B) has five tabs: All, Instruments, Effects, Samples, Presets. Tabs only test emptiness and never show an item count: an empty tab replaces the list with one sentence of reasoning rather than "0 items". Only two tabs have real entries today — Instruments is the in-library SFZ list and Samples is a projection of the project asset pool — while Effects and Presets are always empty, with the on-screen wording: effects "no scan projection of external effect libraries yet; the left panel does not draw demo effects — entries appear once a real scan is wired in", presets "the model layer has no preset carrier yet (no preset entity, no matching Op variant), so this category has no entries". Both sentences describe the implementation, not a product promise; the preset library's own entry point is File $\to$ Native preset library..., covered by the native-preset-library section of the mixing chapter, not this tab.
+
+Three orders are fixed, not incidental: the All tab is always instruments first, then samples, each source continuing in its own order without interleaving. In the plugin panel only failed rows are pinned to the top (so a broken plug-in's failure row is visible on the first screen); skipped and disabled rows are not pinned and sort together with usable ones. The sound library is the other way round: uninstalled packages come first and installed ones sink to the bottom.
+
+There are two search semantics and they are not interchangeable. The left-panel box trims the query, splits it on whitespace, requires every word (AND), and matches only an entry's display name (library name, asset-pool row name), never the description text; the placeholder "搜索音色、插件、采样包..." promises more than the source provides — it does not search plug-ins, nor inside sample packs. The other four surfaces — startup project chooser, template chooser, sound-library panel and the VST3 featured list — treat the whole string as one needle and accept a hit in any field; if the query contains a space and no single field matches, they fall back to matching the joined fields.
+
+When N entries exist but none match, the empty state says "no entries match "<query>" (N in this category; clear the box to see all)", which is a different sentence from "this category has nothing"; read it as "there is content, it just did not match", not as an empty library.
+
 \subsection{Bottom console and edges}
 
 The bottom console has five tabs: piano roll (P / F7), mixer console (X / F8),

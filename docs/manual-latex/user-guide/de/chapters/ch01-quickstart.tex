@@ -156,6 +156,16 @@ Ansichtsoperationen der Arrangement-Zone; die eigenen Operationen dieser Spur
 (Umbenennen, Löschen, Aufnahme-Schalter, Effekte einfügen) liegen im Kontextmenü des
 Spur-Headers.
 
+\subsection{Einheitlicher Browser: fünf Reiter, zwei Suchregeln}
+
+Der einheitliche Browser in der linken Spalte (Cmd/Ctrl+Shift+B) hat fünf Reiter: Alle, Instrumente, Effekte, Samples, Presets. Reiter prüfen nur auf Leerheit und zeigen nie eine Anzahl: Ein leerer Reiter ersetzt die Liste durch einen Satz Begründung statt „0 Einträge“. Echte Einträge gibt es derzeit nur in zwei Reitern — Instrumente ist die SFZ-Liste der Bibliothek, Samples die Projektion des Projekt-Asset-Pools —, während Effekte und Presets immer leer sind, mit dem Wortlaut der Oberfläche: Effekte „noch keine Scan-Projektion externer Effektbibliotheken; die linke Spalte zeichnet keine Demo-Effekte — Einträge erscheinen, sobald ein echter Scan angebunden ist“, Presets „die Modellebene hat noch keinen Preset-Träger (keine preset-Entität, keine passende Op-Variante), daher keine Einträge in dieser Kategorie“. Beide Sätze beschreiben die Implementierung, kein Produktversprechen; der eigene Einstieg der Preset-Bibliothek ist Datei $\to$ Native Preset-Bibliothek..., beschrieben im Abschnitt zur nativen Preset-Bibliothek des Mixing-Kapitels, nicht dieser Reiter.
+
+Drei Reihenfolgen sind fest: Der Reiter „Alle“ zeigt immer zuerst Instrumente, dann Samples, jede Quelle in ihrer eigenen Reihenfolge ohne Verschmelzung. Im Plug-in-Panel werden nur fehlgeschlagene Zeilen stabil nach oben sortiert (damit die Fehlerzeile eines defekten Plug-ins auf dem ersten Bildschirm sichtbar ist); übersprungene und deaktivierte Zeilen werden nicht nach oben gezogen und sortieren mit den nutzbaren. Die Klangbibliothek ist umgekehrt: nicht installierte Pakete stehen vorn, installierte sinken nach unten.
+
+Es gibt zwei Suchregeln, und sie sind nicht austauschbar. Das Feld in der linken Spalte schneidet Leerraum ab, teilt an Leerraum, verlangt jedes Wort (UND) und gleicht nur den Anzeigenamen eines Eintrags ab (Bibliotheksname, Zeilenname des Asset-Pools), nie den Beschreibungstext; der Platzhalter „搜索音色、插件、采样包...“ verspricht mehr als die Quelle hergibt — er durchsucht keine Plug-ins und nicht das Innere von Sample-Paketen. Die anderen vier Suchflächen — Start-Projektauswahl, Vorlagenauswahl, Klangbibliotheks-Panel und die VST3-Empfehlungsliste — behandeln die ganze Zeichenkette als einen Nadel-String und akzeptieren einen Treffer in irgendeinem Feld; enthält die Eingabe ein Leerzeichen und kein Einzelfeld passt, wird ersatzweise über die zusammengefügten Felder gematcht.
+
+Gibt es N Einträge, aber keinen Treffer, lautet der Leerzustand „keine Einträge passen zu „<Suche>“ (N in dieser Kategorie; Feld leeren zeigt alle)“ — ein anderer Satz als „diese Kategorie ist leer“. Er bedeutet: Es gibt Inhalt, er passt nur nicht.
+
 \subsection{Untere Konsole und Ränder}
 
 Die untere Konsole hat fünf Registerkarten: Piano-Rolle (P / F7), Mischpult (X / F8),
