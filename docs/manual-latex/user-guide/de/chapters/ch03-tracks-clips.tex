@@ -397,7 +397,14 @@ einzeln beim Namen genannt.
 Schalter „Deaktivieren“. Deaktiviert wird der Eintrag zu „Deaktiviert“, zählt nicht
 mehr als verfügbar und lässt sich nicht laden; ein Klick „Aktivieren“ auf einer
 deaktivierten Zeile startet sofort einen neuen Scan, damit der Eintrag wieder in
-die Zählung eingeht.
+die Zählung eingeht. Die Deaktivierungsliste (Blacklist) wird in der lokalen
+Einstellungsdatei \texttt{settings.json} unter dem Schlüssel
+\texttt{plugin\_status} gespeichert; sie ist lokale Konfiguration und wird
+nicht mit der Projektdatei gespeichert. Löschen Sie den Schlüssel
+\texttt{plugin\_status} aus \texttt{settings.json}, um die gesamte Liste zu
+leeren; ein fehlender Schlüssel gilt als leere Liste. Um alles wieder zu
+aktivieren, klicken Sie in jeder deaktivierten Zeile auf „Aktivieren“ oder
+löschen Sie den Schlüssel und scannen Sie erneut.
 
 \textbf{Erneut scannen}: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
 geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.

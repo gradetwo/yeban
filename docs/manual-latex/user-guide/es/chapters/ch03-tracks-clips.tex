@@ -382,7 +382,14 @@ uno por uno.
 \textbf{Desactivar y reactivar}: cada fila «disponible» tiene un interruptor
 «Desactivar». Al desactivarla, la entrada pasa a «Desactivado», deja de contar
 como disponible y no se puede cargar; pulsar «Activar» en una fila «Desactivado»
-lanza de inmediato un nuevo escaneo para que vuelva a contar.
+lanza de inmediato un nuevo escaneo para que vuelva a contar. La lista de
+desactivados (lista negra) se guarda en el archivo local de ajustes
+\texttt{settings.json}, en la clave \texttt{plugin\_status}; es configuración
+local y no se guarda con el archivo del proyecto. Borrar la clave
+\texttt{plugin\_status} de \texttt{settings.json} vacía toda la lista, y si
+la clave no existe se trata como una lista vacía. Para volver a activarlo
+todo, pulse «Activar» en cada fila desactivada o borre la clave y vuelva a
+escanear.
 
 \textbf{Escanear de nuevo}: no hay un botón «Volver a escanear» aparte — pulsar
 «Escanear» otra vez tras cambiar los directorios es el nuevo escaneo. Si aún hay

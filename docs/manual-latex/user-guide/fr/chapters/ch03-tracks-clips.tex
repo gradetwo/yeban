@@ -357,7 +357,14 @@ d'analyse supplémentaires inexistants sont nommés un par un.
 \textbf{Désactiver et réactiver} : chaque ligne « disponible » a un commutateur
 « Désactiver ». Une entrée désactivée devient « désactivée », ne compte plus comme
 disponible et ne peut plus être chargée ; un clic sur « Activer » sur une ligne
-désactivée relance aussitôt une analyse pour qu'elle compte de nouveau.
+désactivée relance aussitôt une analyse pour qu'elle compte de nouveau. La
+liste des désactivés (liste noire) est conservée dans le fichier de réglages
+local \texttt{settings.json}, sous la clé \texttt{plugin\_status} ; c'est
+une configuration locale, non enregistrée avec le fichier de projet.
+Supprimer la clé \texttt{plugin\_status} de \texttt{settings.json} vide
+toute la liste, et une clé absente vaut liste vide. Pour tout réactiver,
+cliquez sur « Activer » dans chaque ligne désactivée, ou supprimez la clé
+puis relancez une analyse.
 
 \textbf{Analyser à nouveau} : il n'y a pas de bouton « Analyser à nouveau » séparé — appuyer
 de nouveau sur « Analyser » après avoir changé les répertoires, c'est la nouvelle
