@@ -1178,6 +1178,26 @@ pub(super) fn track_audible_for_pitches(
 /// 冻结/解冻被拒的统一出口：toast 里给**具体原因**，detail 走可复制通道。
 ///
 /// `message` 已按当前界面语言本地化（含原因），`detail` 是原始原因（供「复制详情」）。
+/// Aether 冻结动作的处置判定（T-FIX-2017665 / 审计 549 R3）：已冻结与无目标
+/// 都必须响亮提示，绝不构造等值 `SetTrackFrozen` 冒充新冻结、也不静默返回。
+#[derive(Debug, PartialEq, Eq)]
+enum FreezeBounceDecision {
+    /// 解析不到目标轨（无工程 / 轨不在工程里）。
+    NoTrack,
+    /// 目标轨已冻结：提示已冻结，不重复烘焙。
+    AlreadyFrozen,
+    /// 未冻结：提交 `SetTrackFrozen`；提交失败（如主总线）由调用方响亮报错。
+    Proceed,
+}
+
+fn freeze_bounce_decision(old_frozen: Option<bool>) -> FreezeBounceDecision {
+    match old_frozen {
+        None => FreezeBounceDecision::NoTrack,
+        Some(true) => FreezeBounceDecision::AlreadyFrozen,
+        Some(false) => FreezeBounceDecision::Proceed,
+    }
+}
+
 fn report_freeze_failure(ui: &MainWindow, message: String, detail: String) {
     ui.set_module_status(message.clone().into());
     ui.set_module_status_text(message.clone().into());
@@ -2593,37 +2613,58 @@ pub fn wire_aether_actions(
                 }
                 "track:freeze-bounce" => {
                     select_aether_track_for_action(&ui, id);
-                    if let Some(tid) = resolve_instrument_target_track(&ui, &port, id) {
-                        let old_frozen = port
-                            .with_project(|project| {
-                                project.tracks.get(&tid).map(|tr| tr.is_frozen())
-                            })
-                            .flatten();
-                        if let Some(old_frozen) = old_frozen {
-                            if old_frozen {
-                                report_notice(
-                                    &ui,
-                                    &crate::tr!("该轨已经是冻结状态：不重复烘焙，也不改工程"),
-                                    false,
-                                );
-                                return;
-                            }
+                    let target = resolve_instrument_target_track(&ui, &port, id).and_then(|tid| {
+                        port.with_project(|project| {
+                            project
+                                .tracks
+                                .get(&tid)
+                                .map(|tr| (tid, tr.is_frozen()))
+                        })
+                        .flatten()
+                    });
+                    match freeze_bounce_decision(target.map(|(_, frozen)| frozen)) {
+                        FreezeBounceDecision::NoTrack => {
+                            report_notice(
+                                &ui,
+                                &crate::tr!("请先选中一条要冻结/解冻的音轨"),
+                                true,
+                            );
+                        }
+                        FreezeBounceDecision::AlreadyFrozen => {
+                            report_notice(
+                                &ui,
+                                &crate::tr!("该轨已经是冻结状态：不重复烘焙，也不改工程"),
+                                false,
+                            );
+                        }
+                        FreezeBounceDecision::Proceed => {
+                            let (tid, old_frozen) = target.expect("Proceed 必有目标轨");
                             let ops = vec![yeban_model::Op::SetTrackFrozen {
                                 track_id: tid,
                                 old_frozen,
                                 new_frozen: true,
                             }];
-                            if port
-                                .commit_ops(now_ms(), "冻结轨道（烘焙 WAV）", ops)
-                                .is_ok()
-                            {
-                                refresh_undo_window(&ui, &port, true);
-                                report_notice(
-                                    &ui,
-                                    &crate::tr!("已冻结当前轨（触发烘焙 WAV）"),
-                                    false,
-                                );
-                                report_freeze_bake_skip(&ui, &port, &engine, tid);
+                            match port.commit_ops(now_ms(), "冻结轨道（烘焙 WAV）", ops) {
+                                Ok(_) => {
+                                    refresh_undo_window(&ui, &port, true);
+                                    report_notice(
+                                        &ui,
+                                        &crate::tr!("已冻结当前轨（触发烘焙 WAV）"),
+                                        false,
+                                    );
+                                    report_freeze_bake_skip(&ui, &port, &engine, tid);
+                                }
+                                Err(err) => {
+                                    // 主总线等拒绝不得静默：与 GUI 冻结切换同口径，
+                                    // toast 带具体原因（审计 549 R3）。
+                                    eprintln!("[yeban-app] Aether 冻结被拒绝：{err}");
+                                    let reason = err.to_string();
+                                    report_freeze_failure(
+                                        &ui,
+                                        crate::trf!("冻结失败：{}", reason),
+                                        reason,
+                                    );
+                                }
                             }
                         }
                     }
@@ -7418,6 +7459,21 @@ mod freeze_feedback_tests {
         assert!(en.contains(reason), "英文提示必须含原因：{en}");
         let ru = crate::i18n::trf_in(Language::RuRu, "解冻失败：{}", &[reason.to_owned()]);
         assert!(ru.contains(reason), "俄文提示必须含原因：{ru}");
+    }
+
+    /// Aether 冻结判定三路：无目标 / 已冻结 / 未冻结各走各的响亮处置，
+    /// 已冻结绝不落到提交等值 op 冒充新冻结（审计 549 R3）。
+    #[test]
+    fn freeze_bounce_decision_covers_no_track_already_frozen_and_proceed() {
+        assert_eq!(freeze_bounce_decision(None), FreezeBounceDecision::NoTrack);
+        assert_eq!(
+            freeze_bounce_decision(Some(true)),
+            FreezeBounceDecision::AlreadyFrozen
+        );
+        assert_eq!(
+            freeze_bounce_decision(Some(false)),
+            FreezeBounceDecision::Proceed
+        );
     }
 
     /// 重复冻结不静默：八语都有一条明确说明。

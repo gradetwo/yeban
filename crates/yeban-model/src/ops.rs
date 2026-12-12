@@ -2667,7 +2667,7 @@ impl Op {
                 return Err(ModelError::FrozenTrack {
                     track_id,
                     op,
-                    detail: "frozen tracks only accept mix changes (mute/solo) and SetTrackFrozen; unfreeze first to edit content",
+                    detail: "frozen tracks only accept mix changes (mute/solo, volume/pan/send-gain parameters), rename/colour/folder/arm changes and SetTrackFrozen; unfreeze first to edit content",
                 });
             }
             Ok(())
