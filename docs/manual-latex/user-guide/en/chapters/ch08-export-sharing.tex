@@ -16,7 +16,7 @@ Once a piece is finished it needs to leave Yeban: for mixing elsewhere, for mast
 or simply as a playable file. This chapter covers what each export route produces and
 how to verify the result — the word "complete" alone does not mean it exported right.
 
-\section{Audio Export (WAV / MP3 / OGG)}
+\section{Audio Export (WAV / BW64 / FLAC / MP3 / OGG)}
 
 \subsection{Export the full mix}
 
@@ -34,7 +34,7 @@ offers:
   \item \textbf{ADM data directory}: when BW64 is selected, specify a directory containing the four ADM files \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names); when WAV is selected, leave it empty. The format is chosen by the explicit WAV / BW64 selector, not by whether this directory is empty.
 \end{itemize}
 
-The output file suffix also selects lossless compression and lossy codecs: \texttt{.flac} (16-bit and 24-bit lossless PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0, supporting both mono and stereo export) are supported in addition to WAV. The dialog also has an explicit lossless-container format selector (WAV / BW64), and on narrow windows the transport overflow popup likewise provides audio and stem export\index{stem export} actions. Format and ADM data directory must agree: WAV requires an empty directory, BW64 a filled one, and a mismatch is refused loudly before any byte is written. Changing the suffix alone does not select BW64; browsing defaults to \texttt{.wav}, so type \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manually in the path field. TPDF dither\index{TPDF dither} applies to 16/24-bit integer PCM (WAV/FLAC). The 88.2/96/192 kHz sample-rate options apply to WAV, FLAC and OGG, and 44.1/48 kHz work for all formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+The output file suffix also selects lossless compression and lossy codecs: \texttt{.flac} (16-bit and 24-bit lossless PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0, supporting both mono and stereo export) are supported in addition to WAV. The dialog also has an explicit lossless-container format selector (WAV / BW64), and on narrow windows the transport overflow popup likewise provides audio and stem export\index{stem export} actions. Format and ADM data directory must agree: WAV requires an empty directory, BW64 a filled one, and a mismatch is refused loudly before any byte is written. Changing the suffix alone does not select BW64; browsing defaults to \texttt{.wav}, so type \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manually in the path field. TPDF dither\index{TPDF dither} applies to 16/24-bit integer PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). The 88.2/96/192 kHz sample-rate options apply to WAV, FLAC and OGG, and 44.1/48 kHz work for all formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
 
@@ -85,6 +85,68 @@ workload, plus the output location. These numbers come from the actual render, n
 from copying back the input fields; whether the limiter was on and whether clipping
 occurred should be read from the receipt, not guessed.
 Note: true-peak and limiter readings appear only in the GUI receipt; the CLI \texttt{exported-wav:} line has neither.
+
+\subsection{Metadata, BEXT and default file names}
+
+The GUI accepts seven output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}; \texttt{.wave} is an alias for WAV and \texttt{.rf64} for the RF64/BW64 family. MCP \texttt{yeban\_render\_master} accepts only five format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), with no \texttt{flac} or \texttt{wave}. The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
+
+\textbf{Where project metadata fields go}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & yes & no & yes & no \\
+  \texttt{author} & yes & no & yes & no \\
+  \texttt{license} & yes & no & no & no \\
+  \texttt{attribution} & yes & no & no & no \\
+  \texttt{metadata.description} & yes & no & no & no \\
+  \texttt{metadata.tags} & yes & no & no & no \\
+  \texttt{metadata.created\_at\_unix\_ms} & yes & no & no & no \\
+  \texttt{metadata.modified\_at\_unix\_ms} & yes & no & no & no \\
+  \texttt{id} & yes & no & no & no \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Only the MCP master export additionally consumes \texttt{metadata.created\_at\_unix\_ms} and \texttt{id} (written into BEXT, see below). \texttt{metadata.tags}, \texttt{metadata.description}, \texttt{license} and \texttt{attribution} stay inside the \texttt{.yeban} project file only and are not embedded in WAV/BW64, MIDI or the stems manifest; GUI WAV/BW64 export reads no project metadata at all.
+
+\textbf{BEXT (bext) fields: only MCP Pcm24 writes them}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & empty & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, all zero & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Only MCP Pcm24 mastering writes BEXT; MCP Float32 does not, GUI BW64 passes an explicitly empty bext parameter, and a plain GUI WAV contains no Bext chunk anywhere.
+
+\textbf{Entry points and default file names}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+GUI WAV browse dialog & \texttt{ui-export.wav} \\
+Headless ALS export & \texttt{ui-export.als} \\
+Headless Logic export & \texttt{ui-export.logicx} \\
+MCP master (same directory as the project; \texttt{master.master.<format>} when there is no project path) & \texttt{<stem>.master.<format>} \\
+MIDI suggested name (see the MIDI subsection) & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
 
 \section{Export Presets and Batch Export}
 
@@ -284,6 +346,27 @@ need the whole project. Slides fold into the pitch-bend curve (the standard E0 c
 If a time signature denominator is not a power of two, the whole SMF export fails (\texttt{UnsupportedTimeSignature}) rather than skipping that point; no normal entry point can create such a project --- only hand-editing a project file can trigger it.
 
 This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name. The suggested name is derived from the project title (keeps letters, digits, spaces, \texttt{-} and \texttt{\_}; every other character becomes \texttt{-}; an empty title falls back to \texttt{yeban}; truncated to 64 characters), with the default extension \texttt{.mid}, which is added back if the user deletes the suffix; cancelling writes nothing.
+
+\textbf{MIDI meta/channel events written}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+Event & Trigger \\
+\midrule
+  \texttt{FF 02 Copyright} & Written when the project \texttt{author} is non-empty; \texttt{attribution} is a separate field and is not written to MIDI \\
+  \texttt{FF 03 TrackName} & Conductor track carries the project title (or \texttt{Yeban Conductor} when empty); every other track writes its track name \\
+  \texttt{FF 05 Lyric} & One per note that has lyric text \\
+  \texttt{FF 06 Marker} & Generated from project sections: non-empty name, end tick after start tick, de-duplicated at the same tick \\
+  \texttt{FF 08 ProgramName} & Written automatically when a track name matches a GM instrument name, together with a Program Change \\
+  \texttt{FF 51 Tempo} & Tempo-map baseline at tick 0 and its change points \\
+  \texttt{FF 58 TimeSignature} & Time-signature-map baseline at tick 0 and its change points \\
+  \texttt{FF 59 KeySignature} & The project key signature \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+The suggested file name is derived in this order: first truncate the title to its first 64 Unicode characters, then sanitize (letters, digits, spaces, \texttt{-} and \texttt{\_} are kept, everything else folds to \texttt{-}), then trim; if nothing remains (including all-punctuation or all-whitespace titles) it falls back to \texttt{yeban}.
 
 \begin{tipbox}
 \textbf{Engineering / Automation Reference: Headless (NoPicker) Paths and CLI Export}: The module path is only the headless/test (NoPicker) fallback: a saved

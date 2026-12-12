@@ -16,7 +16,7 @@
 あるいは単に再生可能なファイルとして残すためである。本章では各書き出しルートが何を出力し、その結果を
 どのように検証するかを解説する——「完了」という表示だけでは、正しく書き出されたとは限らないからである。
 
-\section{オーディオ書き出し（WAV / MP3 / OGG）}
+\section{オーディオ書き出し（WAV / BW64 / FLAC / MP3 / OGG）}
 
 \subsection{フルミックスを書き出す}
 
@@ -35,7 +35,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
 
-出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0、モノラルおよびステレオ書き出しに対応）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV / FLAC）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
+出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0、モノラルおよびステレオ書き出しに対応）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
 
 \screenshot{ch08-export-wav-dialog}{「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示}
 
@@ -86,6 +86,68 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 そして出力先パスである。これらの数値は入力欄の値を転記したものではなく、実際のレンダリングから計測されたものである。
 リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。
 注意：真のピークとリミッターの読み値は GUI のレシートにのみあり、CLI の \texttt{exported-wav:} 行にはない。
+
+\subsection{メタデータ・BEXT・既定ファイル名}
+
+GUI が受け付ける出力拡張子は 7 種です：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}。\texttt{.wave} は WAV の別名、\texttt{.rf64} は RF64/BW64 系の別名です。MCP の \texttt{yeban\_render\_master} は 5 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}）のみで、\texttt{flac} と \texttt{wave} はありません。プロジェクト情報フィールド自体の編集は第 2 章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
+
+\textbf{プロジェクト・メタデータ項目の行き先}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & はい & いいえ & はい & いいえ \\
+  \texttt{author} & はい & いいえ & はい & いいえ \\
+  \texttt{license} & はい & いいえ & いいえ & いいえ \\
+  \texttt{attribution} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.description} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.tags} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.created\_at\_unix\_ms} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.modified\_at\_unix\_ms} & はい & いいえ & いいえ & いいえ \\
+  \texttt{id} & はい & いいえ & いいえ & いいえ \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+MCP マスター書き出しだけが追加で \texttt{metadata.created\_at\_unix\_ms} と \texttt{id} を消費します（BEXT に書き込み、下表参照）。\texttt{metadata.tags}、\texttt{metadata.description}、\texttt{license}、\texttt{attribution} は \texttt{.yeban} プロジェクトファイル内だけに残り、WAV/BW64・MIDI・ステム manifest には埋め込まれません。GUI の WAV/BW64 書き出しはプロジェクト・メタデータを一切読みません。
+
+\textbf{BEXT（bext）項目：書くのは MCP Pcm24 のみ}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & 空 & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, 全て 0 & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+BEXT を書くのは MCP Pcm24 マスタリングのみです。MCP Float32 は書かず、GUI BW64 は bext パラメータを明示的に空で渡し、GUI の通常 WAV には Bext ブロックが一切ありません。
+
+\textbf{入口と既定ファイル名}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+GUI WAV 参照ダイアログ & \texttt{ui-export.wav} \\
+ALS ヘッドレス書き出し & \texttt{ui-export.als} \\
+Logic ヘッドレス書き出し & \texttt{ui-export.logicx} \\
+MCP マスター（プロジェクトと同じディレクトリ。プロジェクトパスが無ければ \texttt{master.master.<format>}） & \texttt{<stem>.master.<format>} \\
+MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
 
 \section{書き出しプリセットとバッチ書き出し}
 
@@ -278,6 +340,27 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 拍子の分母が 2 の冪でない場合、その点を飛ばすのではなく SMF 書き出し全体が失敗します（\texttt{UnsupportedTimeSignature}）。通常の入口ではそのようなプロジェクトは作れず、プロジェクトファイルを手で編集した場合にだけ起こります。
 
 この GUI の入口は先にネイティブの保存ダイアログを開きます。推奨名はプロジェクトタイトルから派生します（文字・数字・空白・\texttt{-}・\texttt{\_} を残し、それ以外の文字は \texttt{-} に置換し、空のタイトルは \texttt{yeban} にフォールバックし、64 文字に切り詰めます）。既定の拡張子は \texttt{.mid} で、ダイアログで名前の変更と保存先の変更ができます。キャンセルすると何も書き込みません。拡張子を消した場合はアプリが補います。保存先ファイルがすでに存在する場合はネイティブの上書き確認ダイアログが 1 回表示され、許可したときだけ上書きします。
+
+\textbf{書き出される MIDI meta/チャンネルイベント}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+イベント & 条件 \\
+\midrule
+  \texttt{FF 02 Copyright} & プロジェクトの \texttt{author} が空でないときに書く。\texttt{attribution} は別項目で MIDI には書かない \\
+  \texttt{FF 03 TrackName} & コンダクタートラックはプロジェクトタイトル（空なら \texttt{Yeban Conductor}）。他の各トラックはトラック名を書く \\
+  \texttt{FF 05 Lyric} & 歌詞テキストのある音符ごとに 1 件 \\
+  \texttt{FF 06 Marker} & プロジェクトのセクションから生成：名前が空でなく、終了 tick が開始 tick より後、同 tick は重複排除 \\
+  \texttt{FF 08 ProgramName} & トラック名が GM 楽器名に一致すると Program Change と共に自動で書く \\
+  \texttt{FF 51 Tempo} & テンポマップの tick 0 基準と変更点 \\
+  \texttt{FF 58 TimeSignature} & 拍子マップの tick 0 基準と変更点 \\
+  \texttt{FF 59 KeySignature} & プロジェクトの調号 \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+推奨ファイル名の生成順序：まずタイトルを Unicode 文字で先頭 64 文字に切り取り、次にサニタイズし（英数字・空白・\texttt{-}・\texttt{\_} を残し、それ以外は \texttt{-} に折る）、最後に trim します。何も残らなければ（全て句読点／空白のタイトル含む）\texttt{yeban} にフォールバックします。
 
 \begin{tipbox}
 \textbf{上級・自動化向けリファレンス（ヘッドレス時のパス規約と CLI 書き出し）}：上書き確認を拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。

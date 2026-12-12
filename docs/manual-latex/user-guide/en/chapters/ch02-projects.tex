@@ -38,7 +38,11 @@ You can also open directly from the command line: \texttt{yeban-app --open <path
 
 \subsection{Rename the Project}
 
-``Rename Project...'' in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save. Author, license and project description currently have no GUI editing entry.
+``Rename Project...'' in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save.
+
+\subsection{Project Info}
+
+``Project Info...'' in the File menu opens the project-info dialog, where the author, project description and tags can be edited; tags go one per line and blank lines are ignored. The license and attribution still have no GUI editing entry. The title is changed under ``Rename Project...''. Where these fields are exported is shown in the metadata tables in Chapter 8.
 
 \subsection{The startup project chooser}
 

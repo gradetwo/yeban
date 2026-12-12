@@ -17,7 +17,7 @@ Mastering oder einfach als abspielbare Datei. Dieses Kapitel beschreibt, was jed
 Exportweg erzeugt und wie das Ergebnis geprüft wird — das Wort „fertig“ allein
 bedeutet nicht, dass der Export korrekt war.
 
-\section{Audioexport (WAV / BW64 / MP3 / OGG)}
+\section{Audioexport (WAV / BW64 / FLAC / MP3 / OGG)}
 
 \subsection{Den Gesamtmix exportieren}
 
@@ -35,7 +35,7 @@ Der Dialog bietet:
   \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Das Format wird über den expliziten WAV-/BW64-Auswahlschalter bestimmt, nicht danach, ob dieses Verzeichnis leer ist.
 \end{itemize}
 
-Über die Dateiendung stehen neben WAV auch verlustfreie Kompression und verlustbehaftete Codecs bereit: \texttt{.flac} (16- und 24-Bit verlustfreies PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4,0, sowohl Mono als auch Stereo). Der Dialog bietet zudem eine explizite Auswahl für den verlustfreien Container (WAV / BW64), und bei schmalen Fenstern stellt das Überlauf-Popup der Transportleiste ebenfalls Aktionen für den Audio- und Stem-Export bereit. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Nur die Endung ändern wählt BW64 nicht; der Durchsuchen-Knopf erzeugt standardmäßig \texttt{.wav}, sodass \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} im Pfadfeld von Hand eingetragen werden müssen. TPDF-Dither\index{TPDF-Dithering} gilt für 16-/24-Bit-Integer-PCM (WAV/FLAC). Die Optionen 88.2/96/192 kHz gelten für WAV, FLAC und OGG, während 44.1/48 kHz für alle Formate funktionieren; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+Über die Dateiendung stehen neben WAV auch verlustfreie Kompression und verlustbehaftete Codecs bereit: \texttt{.flac} (16- und 24-Bit verlustfreies PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4,0, sowohl Mono als auch Stereo). Der Dialog bietet zudem eine explizite Auswahl für den verlustfreien Container (WAV / BW64), und bei schmalen Fenstern stellt das Überlauf-Popup der Transportleiste ebenfalls Aktionen für den Audio- und Stem-Export bereit. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Nur die Endung ändern wählt BW64 nicht; der Durchsuchen-Knopf erzeugt standardmäßig \texttt{.wav}, sodass \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} im Pfadfeld von Hand eingetragen werden müssen. TPDF-Dither\index{TPDF-Dithering} gilt für 16-/24-Bit-Integer-PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). Die Optionen 88.2/96/192 kHz gelten für WAV, FLAC und OGG, während 44.1/48 kHz für alle Formate funktionieren; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Abtastrate, Bittiefe, Exportdauer und Limiter-Schalter}
 
@@ -58,8 +58,8 @@ Der Dialog bietet:
 
 Die Bittiefe wird zeichengenau verglichen, deshalb werden auch \texttt{32F} oder \texttt{f32} abgelehnt; derselbe Tippfehler scheitert in der Kommandozeile genauso. Eine unbrauchbare Samplerate, Bittiefe oder Dauer lässt den Export mit einer Meldung scheitern, und es wird \textbf{keine Datei geschrieben} --- weder eine abgeschnittene noch stillschweigend eine andere Tiefe.
 
-Bittiefe und Dither gelten nur für WAV; 88.2/96/192 kHz gelten für WAV und
-OGG. \texttt{.mp3} / \texttt{.ogg} sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
+TPDF-Dither gilt nur für WAV/BW64; FLAC ist unditherte 16/24-Bit-Quantisierung.
+88.2/96/192 kHz gelten für WAV, FLAC und OGG. \texttt{.mp3} / \texttt{.ogg} sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; ein MP3-Export mit
 88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis
 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder
@@ -87,6 +87,68 @@ tatsächlichen Rendern, nicht aus dem Zurückkopieren der Eingabefelder; ob der
 Limiter aktiv war und ob Clipping auftrat, sollte aus der Quittung gelesen und
 nicht geraten werden.
 Hinweis: True-Peak-\index{True-Peak-Deckel} und Limiter-Werte stehen nur in der Quittung der grafischen Oberfläche; die CLI-Zeile \texttt{exported-wav:} enthält sie nicht.
+
+\subsection{Metadaten, BEXT und Standard-Dateinamen}
+
+Die GUI akzeptiert sieben Ausgabe-Endungen: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} und \texttt{.ogg}; \texttt{.wave} ist ein Alias für WAV und \texttt{.rf64} für die RF64/BW64-Familie. MCP \texttt{yeban\_render\_master} akzeptiert nur fünf Formatnamen (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), ohne \texttt{flac} und \texttt{wave}. Die Projektinfo-Felder selbst werden im Abschnitt Projektinfo in Kapitel 2 bearbeitet; die Tabellen unten zeigen, wohin sie exportiert werden.
+
+\textbf{Wohin die Projekt-Metadatenfelder gehen}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & ja & nein & ja & nein \\
+  \texttt{author} & ja & nein & ja & nein \\
+  \texttt{license} & ja & nein & nein & nein \\
+  \texttt{attribution} & ja & nein & nein & nein \\
+  \texttt{metadata.description} & ja & nein & nein & nein \\
+  \texttt{metadata.tags} & ja & nein & nein & nein \\
+  \texttt{metadata.created\_at\_unix\_ms} & ja & nein & nein & nein \\
+  \texttt{metadata.modified\_at\_unix\_ms} & ja & nein & nein & nein \\
+  \texttt{id} & ja & nein & nein & nein \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Nur der MCP-Master-Export verbraucht zusätzlich \texttt{metadata.created\_at\_unix\_ms} und \texttt{id} (in BEXT geschrieben, siehe unten). \texttt{metadata.tags}, \texttt{metadata.description}, \texttt{license} und \texttt{attribution} bleiben nur in der \texttt{.yeban}-Projektdatei und werden nicht in WAV/BW64, MIDI oder das Stems-Manifest eingebettet; der GUI-WAV/BW64-Export liest gar keine Projekt-Metadaten.
+
+\textbf{BEXT-Felder (bext): nur MCP Pcm24 schreibt sie}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & leer & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, alle 0 & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Nur das MCP-Pcm24-Mastering schreibt BEXT; MCP Float32 nicht, GUI-BW64 übergibt einen ausdrücklich leeren bext-Parameter, und ein einfaches GUI-WAV enthält nirgends einen Bext-Block.
+
+\textbf{Einstiege und Standard-Dateinamen}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+GUI-WAV-Dateidialog & \texttt{ui-export.wav} \\
+ALS-Export ohne Dialog & \texttt{ui-export.als} \\
+Logic-Export ohne Dialog & \texttt{ui-export.logicx} \\
+MCP-Master (gleiches Verzeichnis wie das Projekt; \texttt{master.master.<format>} ohne Projektpfad) & \texttt{<stem>.master.<format>} \\
+MIDI-Vorschlagsname (siehe MIDI-Abschnitt) & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
 
 \section{Export-Voreinstellungen und Stapel-Export}
 
@@ -282,6 +344,27 @@ Datei $\to$ MIDI-Datei exportieren... schreibt das aktuelle Projekt als Standard
 Ist der Nenner einer Taktart keine Zweierpotenz, schlägt der gesamte SMF-Export fehl (\texttt{UnsupportedTimeSignature}), statt diesen Punkt zu überspringen; über normale Eingänge lässt sich ein solches Projekt nicht erzeugen --- nur das manuelle Bearbeiten einer Projektdatei kann das auslösen.
 
 Diese GUI-Eingabe öffnet zuerst den nativen Speichern-Dialog. Der vorgeschlagene Name leitet sich vom Projekttitel ab (Buchstaben, Ziffern, Leerzeichen, \texttt{-} und \texttt{\_} bleiben erhalten; alle anderen Zeichen werden zu \texttt{-}; ein leerer Titel fällt auf \texttt{yeban} zurück; auf 64 Zeichen gekürzt) und trägt die Standardendung \texttt{.mid}; im Dialog lässt sich der Name ändern und ein anderes Verzeichnis wählen. Abbrechen schreibt nichts. Wird die Endung im Namensfeld gelöscht, ergänzt die App sie wieder.
+
+\textbf{Geschriebene MIDI-Meta-/Kanalereignisse}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+Ereignis & Auslöser \\
+\midrule
+  \texttt{FF 02 Copyright} & Geschrieben, wenn der Projekt-\texttt{author} nicht leer ist; \texttt{attribution} ist ein eigenes Feld und wird nicht in MIDI geschrieben \\
+  \texttt{FF 03 TrackName} & Die Conductor-Spur trägt den Projekttitel (oder \texttt{Yeban Conductor}, wenn leer); jede andere Spur schreibt ihren Spurnamen \\
+  \texttt{FF 05 Lyric} & Eines pro Note mit Liedtext \\
+  \texttt{FF 06 Marker} & Aus den Projektabschnitten (sections) erzeugt: Name nicht leer, End-Tick nach Start-Tick, am gleichen Tick dedupliziert \\
+  \texttt{FF 08 ProgramName} & Automatisch geschrieben, wenn ein Spurname zu einem GM-Instrumentennamen passt, zusammen mit einem Program Change \\
+  \texttt{FF 51 Tempo} & Tempo-Map-Basis bei Tick 0 und ihre Änderungspunkte \\
+  \texttt{FF 58 TimeSignature} & Taktart-Map-Basis bei Tick 0 und ihre Änderungspunkte \\
+  \texttt{FF 59 KeySignature} & Die Tonart des Projekts \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Der Vorschlagsname entsteht in dieser Reihenfolge: zuerst den Titel auf die ersten 64 Unicode-Zeichen kürzen, dann bereinigen (Buchstaben, Ziffern, Leerzeichen, \texttt{-} und \texttt{\_} bleiben, alles andere wird zu \texttt{-}), dann trimmen; bleibt nichts übrig (auch bei Titeln nur aus Satzzeichen oder Leerzeichen), gilt \texttt{yeban}.
 
 \begin{tipbox}
 \textbf{Fortgeschrittene- und Automatisierungsreferenz (Headless-Pfade und CLI-Export)}: Nur die Assembly ohne Dialog (\texttt{NoPicker}, headless) fällt auf die Modulpfad-Konvention zurück: ein gespeichertes Projekt schreibt in sein Projektverzeichnis, ein ungespeichertes nach \texttt{Yeban/} unter dem Dokumentenverzeichnis als \texttt{ui-export.mid}; \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} überschreibt diesen Rückfall. Für einen beliebigen Pfad weiterhin \texttt{--export-midi <path>} verwenden; ohne \texttt{--open} exportiert die CLI das Demoprojekt.

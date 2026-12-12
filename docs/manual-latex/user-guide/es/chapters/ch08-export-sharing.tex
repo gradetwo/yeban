@@ -17,7 +17,7 @@ lugar, para masterizarla o simplemente como un archivo reproducible. Este capít
 cubre lo que produce cada ruta de exportación y cómo verificar el resultado — la
 palabra «completo» por sí sola no significa que se exportara bien.
 
-\section{Exportación de audio (WAV / BW64 / MP3 / OGG)}
+\section{Exportación de audio (WAV / BW64 / FLAC / MP3 / OGG)}
 
 \subsection{Exportar la mezcla completa}
 
@@ -35,7 +35,7 @@ diálogo ofrece:
   \item \textbf{Directorio de datos ADM}: con BW64, especifique un directorio con los cuatro archivos ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (los nombres de archivo son los nombres de bloque); con WAV, déjelo vacío. El formato lo elige el selector explícito WAV / BW64, no el hecho de que este directorio esté vacío.
 \end{itemize}
 
-La extensión del archivo de salida también elige compresión sin pérdida y códecs con pérdida: además de WAV se admiten \texttt{.flac} (PCM sin pérdida de 16 y 24 bits), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4,0, compatible con exportación mono y estéreo). El diálogo también ofrece una selección explícita de contenedor sin pérdida (WAV / BW64), y en ventanas estrechas el menú emergente de desbordamiento del transporte también expone las acciones de exportación de audio y de stems. El formato debe coincidir con el directorio ADM: WAV exige un directorio ADM vacío y BW64 uno relleno; cualquier incoherencia se rechaza ruidosamente antes de escribir ningún byte. Cambiar solo el sufijo no elige BW64; el botón Examinar genera por defecto \texttt{.wav}, así que \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} deben escribirse a mano en el campo de ruta. El dithering TPDF se aplica al PCM entero de 16/24 bits (WAV y FLAC). Las opciones de 88.2/96/192 kHz son válidas para WAV, FLAC y OGG, y 44.1/48 kHz funcionan para todos los formatos; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+La extensión del archivo de salida también elige compresión sin pérdida y códecs con pérdida: además de WAV se admiten \texttt{.flac} (PCM sin pérdida de 16 y 24 bits), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4,0, compatible con exportación mono y estéreo). El diálogo también ofrece una selección explícita de contenedor sin pérdida (WAV / BW64), y en ventanas estrechas el menú emergente de desbordamiento del transporte también expone las acciones de exportación de audio y de stems. El formato debe coincidir con el directorio ADM: WAV exige un directorio ADM vacío y BW64 uno relleno; cualquier incoherencia se rechaza ruidosamente antes de escribir ningún byte. Cambiar solo el sufijo no elige BW64; el botón Examinar genera por defecto \texttt{.wav}, así que \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} deben escribirse a mano en el campo de ruta. El dithering TPDF se aplica al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither). Las opciones de 88.2/96/192 kHz son válidas para WAV, FLAC y OGG, y 44.1/48 kHz funcionan para todos los formatos; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{El diálogo Exportar audio (WAV) con la ruta, la frecuencia de muestreo, la profundidad de bits, la duración y el conmutador del limitador etiquetados}
 
@@ -58,7 +58,7 @@ La extensión del archivo de salida también elige compresión sin pérdida y c�
 
 La profundidad de bits se compara carácter a carácter, así que \texttt{32F} o \texttt{f32} también se rechazan; la misma errata falla igual en la línea de comandos. Una frecuencia, profundidad o duración inservible hace que la exportación falle con un mensaje y \textbf{no se escribe ningún archivo}: nunca un archivo truncado ni un cambio silencioso a otra profundidad.
 
-La profundidad de bits y el dither TPDF\index{dither TPDF (dithering)} se aplican al PCM entero de 16/24 bits (WAV y FLAC); 88.2/96/192 kHz son
+La profundidad de bits y el dither TPDF\index{dither TPDF (dithering)} se aplican al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither); 88.2/96/192 kHz son
 válidas para WAV, FLAC y OGG. \texttt{.mp3} / \texttt{.ogg} son códecs con pérdida: MP3 solo acepta las
 nueve tasas 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; una
 exportación MP3 a 88.2 / 96 / 192 kHz falla sin remuestreo silencioso; OGG
@@ -86,6 +86,68 @@ la carga de trabajo del limitador, además de la ubicación de salida. Estos nú
 proceden del renderizado real, no de copiar de vuelta los campos de entrada; si el
 limitador estaba activado y si hubo recorte debe leerse en el recibo, no adivinarse.
 Nota: las lecturas de pico verdadero y del limitador sólo aparecen en el recibo de la GUI; la línea normal \texttt{exported-wav:} de la CLI no las incluye (el perfil de depuración de la CLI sí puede imprimirlas).
+
+\subsection{Metadatos, BEXT y nombres de archivo por defecto}
+
+La GUI acepta siete sufijos de salida: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} y \texttt{.ogg}; \texttt{.wave} es un alias de WAV y \texttt{.rf64} de la familia RF64/BW64. MCP \texttt{yeban\_render\_master} acepta solo cinco nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), sin \texttt{flac} ni \texttt{wave}. Los campos de información del proyecto se editan en la subsección Información del proyecto del capítulo 2; las tablas siguientes muestran adónde se exportan.
+
+\textbf{Adónde van los campos de metadatos del proyecto}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & sí & no & sí & no \\
+  \texttt{author} & sí & no & sí & no \\
+  \texttt{license} & sí & no & no & no \\
+  \texttt{attribution} & sí & no & no & no \\
+  \texttt{metadata.description} & sí & no & no & no \\
+  \texttt{metadata.tags} & sí & no & no & no \\
+  \texttt{metadata.created\_at\_unix\_ms} & sí & no & no & no \\
+  \texttt{metadata.modified\_at\_unix\_ms} & sí & no & no & no \\
+  \texttt{id} & sí & no & no & no \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Solo la exportación master de MCP consume además \texttt{metadata.created\_at\_unix\_ms} e \texttt{id} (escritos en BEXT, ver abajo). \texttt{metadata.tags}, \texttt{metadata.description}, \texttt{license} y \texttt{attribution} quedan solo dentro del archivo de proyecto \texttt{.yeban} y no se incrustan en WAV/BW64, MIDI ni el manifiesto de stems; la exportación WAV/BW64 de la GUI no lee ningún metadato del proyecto.
+
+\textbf{Campos BEXT (bext): solo MCP Pcm24 los escribe}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & vacío & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, todo 0 & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Solo el mastering Pcm24 de MCP escribe BEXT; MCP Float32 no, el BW64 de la GUI pasa un parámetro bext explícitamente vacío y un WAV simple de la GUI no contiene ningún bloque Bext.
+
+\textbf{Puntos de entrada y nombres por defecto}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+Diálogo Examinar WAV de la GUI & \texttt{ui-export.wav} \\
+Exportación ALS sin diálogo & \texttt{ui-export.als} \\
+Exportación Logic sin diálogo & \texttt{ui-export.logicx} \\
+Master de MCP (mismo directorio que el proyecto; \texttt{master.master.<format>} sin ruta de proyecto) & \texttt{<stem>.master.<format>} \\
+Nombre sugerido MIDI (ver la subsección MIDI) & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
 
 \section{Ajustes predefinidos de exportación y exportación por lotes}
 
@@ -278,6 +340,27 @@ Archivo $\to$ Exportar archivo MIDI... escribe el proyecto actual como un archiv
 Si el denominador de una indicación de compás no es una potencia de dos, toda la exportación SMF falla (\texttt{UnsupportedTimeSignature}) en lugar de saltarse ese punto; ninguna vía normal puede crear un proyecto así: solo editar a mano un archivo de proyecto puede provocarlo.
 
 Esta entrada de la interfaz abre primero el diálogo nativo de guardado. El nombre sugerido se deriva del título del proyecto (se conservan letras, dígitos, espacios, \texttt{-} y \texttt{\_}; cualquier otro carácter se convierte en \texttt{-}; un título vacío recae en \texttt{yeban}; se trunca a 64 caracteres) con la extensión predeterminada \texttt{.mid}; en el diálogo puedes cambiarlo y elegir otra carpeta. Cancelar no escribe nada. Si borras la extensión, la aplicación la añade.
+
+\textbf{Eventos meta/canal MIDI escritos}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+Evento & Condición \\
+\midrule
+  \texttt{FF 02 Copyright} & Se escribe cuando el \texttt{author} del proyecto no está vacío; \texttt{attribution} es un campo distinto y no se escribe en MIDI \\
+  \texttt{FF 03 TrackName} & La pista conductora lleva el título del proyecto (o \texttt{Yeban Conductor} si está vacío); cada otra pista escribe su nombre \\
+  \texttt{FF 05 Lyric} & Uno por cada nota con texto de letra \\
+  \texttt{FF 06 Marker} & Generado desde las secciones del proyecto: nombre no vacío, tick final posterior al inicial, sin duplicados en el mismo tick \\
+  \texttt{FF 08 ProgramName} & Se escribe automáticamente cuando el nombre de una pista coincide con un instrumento GM, junto con un Program Change \\
+  \texttt{FF 51 Tempo} & Base del mapa de tempo en el tick 0 y sus puntos de cambio \\
+  \texttt{FF 58 TimeSignature} & Base del mapa de métrica en el tick 0 y sus puntos de cambio \\
+  \texttt{FF 59 KeySignature} & La armadura del proyecto \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+El nombre sugerido se deriva en este orden: primero se truncan los primeros 64 caracteres Unicode del título, luego se limpia (se conservan letras, dígitos, espacios, \texttt{-} y \texttt{\_}; el resto se convierte en \texttt{-}) y por último se recorta; si no queda nada (incluidos títulos solo de puntuación o espacios) se usa \texttt{yeban}.
 
 \begin{tipbox}
 \textbf{Referencia avanzada y de automatización (rutas sin selector y exportación por CLI)}: Solo el montaje sin diálogo (\texttt{NoPicker}, sin interfaz) recurre a la convención de ruta de módulo: un proyecto guardado escribe en su directorio de proyecto; uno sin guardar escribe en \texttt{Yeban/} dentro del directorio de documentos como \texttt{ui-export.mid}; \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} sustituye ese respaldo. Para una ruta arbitraria sigue usando la CLI \texttt{--export-midi <path>}; sin \texttt{--open}, la CLI exporta el proyecto de demostración.

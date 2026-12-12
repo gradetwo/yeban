@@ -16,7 +16,7 @@
 단순히 재생 가능한 파일로 남기기 위해서일 수도 있다. 이 장에서는 각 내보내기 경로가 무엇을 생성하고
 그 결과를 어떻게 검증하는지 다룬다. 단순히 “완료”라는 단어만으로는 올바르게 내보내졌다고 단정할 수 없기 때문이다.
 
-\section{오디오 내보내기 (WAV / MP3 / OGG)}
+\section{오디오 내보내기 (WAV / BW64 / FLAC / MP3 / OGG)}
 
 \subsection{전체 믹스 내보내기}
 
@@ -34,7 +34,7 @@
   \item \textbf{ADM 데이터 디렉터리}: BW64를 선택하면 네 개의 ADM 파일 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna}가 들어 있는 디렉터리를 지정합니다(파일 이름이 블록 이름입니다). WAV를 선택하면 비워 둡니다. 형식은 이 디렉터리가 비어 있는지가 아니라 명시적인 WAV / BW64 선택기로 정해집니다.
 \end{itemize}
 
-출력 파일 확장자는 무손실 압축 및 손실 코덱도 선택합니다. WAV 외에 \texttt{.flac}(16비트 및 24비트 무손실 PCM), \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps), \texttt{.ogg}(Ogg Vorbis, quality 4.0, 모노 및 스테레오 내보내기 모두 지원)를 지원합니다. 대화상자에는 무손실 컨테이너용 WAV / BW64 형식 선택기가 있으며, 좁은 창에서는 전송 바의 오버플로 팝업에서도 오디오 및 스템 내보내기\index{스템 내보내기 (stems export)} 동작을 바로 열 수 있습니다. 형식과 ADM 데이터 디렉터리가 일치해야 합니다. WAV는 ADM 디렉터리를 비워야 하고 BW64는 채워야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 확장자만 바꿔서는 BW64를 고를 수 없습니다. 찾아보기는 기본적으로 \texttt{.wav}를 생성하므로 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}는 경로 입력란에 직접 입력해야 합니다. TPDF 디더\index{TPDF 디더 (dithering)}는 16/24비트 정수 PCM(WAV/FLAC)에 적용됩니다. 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV, FLAC, OGG에 적용되며 44.1/48 kHz는 모든 형식에서 동작합니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg} 다섯 형식을 지원합니다.
+출력 파일 확장자는 무손실 압축 및 손실 코덱도 선택합니다. WAV 외에 \texttt{.flac}(16비트 및 24비트 무손실 PCM), \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps), \texttt{.ogg}(Ogg Vorbis, quality 4.0, 모노 및 스테레오 내보내기 모두 지원)를 지원합니다. 대화상자에는 무손실 컨테이너용 WAV / BW64 형식 선택기가 있으며, 좁은 창에서는 전송 바의 오버플로 팝업에서도 오디오 및 스템 내보내기\index{스템 내보내기 (stems export)} 동작을 바로 열 수 있습니다. 형식과 ADM 데이터 디렉터리가 일치해야 합니다. WAV는 ADM 디렉터리를 비워야 하고 BW64는 채워야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 확장자만 바꿔서는 BW64를 고를 수 없습니다. 찾아보기는 기본적으로 \texttt{.wav}를 생성하므로 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}는 경로 입력란에 직접 입력해야 합니다. TPDF 디더\index{TPDF 디더 (dithering)}는 16/24비트 정수 PCM(WAV/BW64 전용; FLAC은 디더 없는 16/24비트 양자화)에 적용됩니다. 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV, FLAC, OGG에 적용되며 44.1/48 kHz는 모든 형식에서 동작합니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg} 다섯 형식을 지원합니다.
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 
@@ -84,6 +84,68 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 출력 위치가 여기에 포함된다. 이 수치들은 입력 필드를 그대로 복사한 것이 아니라 실제 렌더링에서 측정된 값이다.
 리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.
 참고: 트루 피크와 리미터 수치는 GUI 영수증에만 있으며, CLI의 \texttt{exported-wav:} 행에는 없다.
+
+\subsection{메타데이터, BEXT 및 기본 파일 이름}
+
+GUI는 일곱 가지 출력 확장자를 받습니다: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg}. \texttt{.wave}는 WAV의 별칭이고 \texttt{.rf64}는 RF64/BW64 계열의 별칭입니다. MCP \texttt{yeban\_render\_master}는 다섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg})만 받으며 \texttt{flac}과 \texttt{wave}는 없습니다. 프로젝트 정보 필드 자체는 2장의 프로젝트 정보 소절에서 편집하고, 아래 표는 그 내보내기 대상을 보여줍니다.
+
+\textbf{프로젝트 메타데이터 필드의 행선지}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & 예 & 아니요 & 예 & 아니요 \\
+  \texttt{author} & 예 & 아니요 & 예 & 아니요 \\
+  \texttt{license} & 예 & 아니요 & 아니요 & 아니요 \\
+  \texttt{attribution} & 예 & 아니요 & 아니요 & 아니요 \\
+  \texttt{metadata.description} & 예 & 아니요 & 아니요 & 아니요 \\
+  \texttt{metadata.tags} & 예 & 아니요 & 아니요 & 아니요 \\
+  \texttt{metadata.created\_at\_unix\_ms} & 예 & 아니요 & 아니요 & 아니요 \\
+  \texttt{metadata.modified\_at\_unix\_ms} & 예 & 아니요 & 아니요 & 아니요 \\
+  \texttt{id} & 예 & 아니요 & 아니요 & 아니요 \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+MCP 마스터 내보내기만 추가로 \texttt{metadata.created\_at\_unix\_ms}와 \texttt{id}를 소비합니다(BEXT에 기록, 아래 표 참조). \texttt{metadata.tags}, \texttt{metadata.description}, \texttt{license}, \texttt{attribution}은 \texttt{.yeban} 프로젝트 파일 안에만 남고 WAV/BW64, MIDI, 스템 manifest에 삽입되지 않습니다. GUI WAV/BW64 내보내기는 프로젝트 메타데이터를 전혀 읽지 않습니다.
+
+\textbf{BEXT(bext) 필드: MCP Pcm24만 기록}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & 빈 값 & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, 전부 0 & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+BEXT를 기록하는 것은 MCP Pcm24 마스터링뿐입니다. MCP Float32는 기록하지 않고, GUI BW64는 bext 매개변수를 명시적으로 비워 전달하며, GUI 일반 WAV에는 Bext 블록이 전혀 없습니다.
+
+\textbf{진입점과 기본 파일 이름}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+GUI WAV 찾아보기 대화상자 & \texttt{ui-export.wav} \\
+ALS 헤드리스 내보내기 & \texttt{ui-export.als} \\
+Logic 헤드리스 내보내기 & \texttt{ui-export.logicx} \\
+MCP 마스터(프로젝트와 같은 디렉터리. 프로젝트 경로가 없으면 \texttt{master.master.<format>}) & \texttt{<stem>.master.<format>} \\
+MIDI 권장 이름(MIDI 소절 참조) & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
 
 \section{내보내기 프리셋과 일괄 내보내기}
 
@@ -267,6 +329,27 @@ CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --
 박자 분모가 2의 거듭제곱이 아니면 그 지점을 건너뛰는 대신 SMF 내보내기 전체가 실패합니다(\texttt{UnsupportedTimeSignature}). 정상적인 진입 경로로는 그런 프로젝트를 만들 수 없으며, 프로젝트 파일을 손으로 편집한 경우에만 발생합니다.
 
 이 GUI 진입점은 먼저 저장 위치를 묻습니다. 네이티브 저장 대화상자가 프로젝트 제목을 권장 파일 이름으로 하여 열립니다. 권장 이름은 프로젝트 제목에서 파생됩니다(문자, 숫자, 공백, \texttt{-}, \texttt{\_}는 유지하고, 그 밖의 문자는 \texttt{-}로 바꾸며, 빈 제목은 \texttt{yeban}으로 폴백하고, 64자로 자릅니다). 기본 확장자는 \texttt{.mid}이며, 접미사를 지우면 자동으로 보완됩니다. 취소하면 아무것도 쓰지 않습니다.
+
+\textbf{기록되는 MIDI meta/채널 이벤트}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+이벤트 & 조건 \\
+\midrule
+  \texttt{FF 02 Copyright} & 프로젝트 \texttt{author}가 비어 있지 않을 때 기록. \texttt{attribution}은 별도 필드로 MIDI에 기록하지 않음 \\
+  \texttt{FF 03 TrackName} & 컨덕터 트랙은 프로젝트 제목(비어 있으면 \texttt{Yeban Conductor}). 다른 각 트랙은 트랙 이름을 기록 \\
+  \texttt{FF 05 Lyric} & 가사 텍스트가 있는 음표마다 하나 \\
+  \texttt{FF 06 Marker} & 프로젝트 섹션에서 생성: 이름이 비어 있지 않고 종료 tick이 시작 tick보다 뒤이며 같은 tick은 중복 제거 \\
+  \texttt{FF 08 ProgramName} & 트랙 이름이 GM 악기 이름과 일치하면 Program Change와 함께 자동 기록 \\
+  \texttt{FF 51 Tempo} & 템포 맵의 tick 0 기준과 변경점 \\
+  \texttt{FF 58 TimeSignature} & 박자 맵의 tick 0 기준과 변경점 \\
+  \texttt{FF 59 KeySignature} & 프로젝트 조표 \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+권장 파일 이름 생성 순서: 먼저 제목을 Unicode 문자 기준 앞 64자로 자르고, 다음으로 정리하며(문자, 숫자, 공백, \texttt{-}, \texttt{\_}는 유지하고 나머지는 \texttt{-}로 접음), 마지막으로 trim합니다. 아무것도 남지 않으면(전부 구두점/공백인 제목 포함) \texttt{yeban}으로 폴백합니다.
 
 \begin{tipbox}
 \textbf{심화 및 자동화 참고(헤드리스 경로 및 명령줄 내보내기)}: 모듈 경로는 헤드리스/테스트(NoPicker) 폴백일 뿐입니다. 저장된 프로젝트는 프로젝트 디렉터리에 쓰고, 저장되지 않은 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}에 파일 이름 \texttt{ui-export.mid}로 씁니다. \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}로 재정의할 수 있습니다. 임의의 경로를 지정하려면 CLI \texttt{--export-midi <path>}를 사용하십시오. \texttt{--open}이 없으면 CLI는 데모 프로젝트를 내보냅니다.
