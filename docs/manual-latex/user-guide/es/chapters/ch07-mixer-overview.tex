@@ -498,6 +498,16 @@ Reparto con el manual de mezcla & \texttt{mixer-manual-division} \\
 
 \paragraph{Ejercicio práctico} Pulsa X para abrir el mezclador, inserta un ecualizador paramétrico en una pista y haz bypass/restaura una vez desde el rack de dispositivos; crea una pista de retorno auxiliar, añade un envío desde la pista original y baja su ganancia; pulsa F4 para la sala de control y lee el nivel del bus maestro; por último restablece el fader maestro a 0 dB y confirma que los faders de pista no se movieron.
 
+\section{Dónde limita la congelación en la mezcla}
+
+Congelar es un bloqueo de contenido. Con la pista congelada, el modelo rechaza añadir, quitar o mover dispositivos, el bypass por dispositivo, el bypass total, los cambios de preset y de sampler, crear o quitar envíos, las conexiones y ganancias del grafo de rutado y los cambios de la clave de cadena lateral; responde que las pistas congeladas solo aceptan cambios de mezcla (silencio/solo) y descongelar, así que editar contenido exige descongelar antes (véase la sección de congelación del capítulo~\ref{ch:tracks-clips}). El fader, el panorama, la ganancia de envío, el silencio y el solo siguen disponibles: se congela el contenido, no la mezcla.
+
+\begin{itemize}
+  \item \textbf{Las superficies de parámetros difieren}: el trim del canal, \texttt{output\_gain} y los parámetros del propio canal son parámetros de dispositivo y quedan \textbf{bloqueados} al congelar; el fader, el panorama y la ganancia de envío están \textbf{permitidos}. Conviven en la misma tabla con reglas distintas.
+  \item \textbf{Cadena lateral y congelación}: si la pista fuente de la clave o la de destino está congelada, se bloquea crear, quitar o editar la arista de cadena lateral. El horneado aísla por pista: conserva la arista y silencia los demás nodos de origen.
+  \item \textbf{Medición}: la cadena de inserts de una pista congelada ya no procesa en vivo, pero el medidor sigue midiendo la señal horneada y su lectura es fiable. El canal \textbf{no} lleva distintivo de congelación; el estado solo se ve en el botón y el menú de congelar de la barra de transporte.
+  \item \textbf{Fuera de este capítulo}: el limitador offline y la normalización de sonoridad están en el capítulo~\ref{ch:export-sharing}.
+\end{itemize}
 \section*{Lecturas complementarias}
 \begin{itemize}
   \item \url{https://www.waves.com/learn}——Biblioteca de aprendizaje de Waves: conceptos de bus de mezcla, envíos y channel strips que amplían el marco de decisión más allá de la consola.

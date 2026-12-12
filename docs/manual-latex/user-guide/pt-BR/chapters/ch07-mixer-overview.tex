@@ -468,6 +468,16 @@ Divisão com o manual de mixagem & \texttt{mixer-manual-division} \\
 
 \paragraph{Exercício prático} Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de retorno auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0 dB e confirme que os faders das faixas não se moveram.
 
+\section{Onde o congelamento limita a mesa}
+
+Congelar é um bloqueio de conteúdo. Com a faixa congelada, o modelo recusa adicionar, remover ou mover dispositivos, o bypass por dispositivo, o bypass total, trocas de preset e de sampler, criar ou remover envios, conexões e ganhos do grafo de roteamento e mudanças da chave de sidechain; ele responde que faixas congeladas só aceitam mudanças de mixagem (mute/solo) e descongelar, então editar conteúdo exige descongelar antes (veja a seção de congelamento do capítulo~\ref{ch:tracks-clips}). Fader, panorama, ganho de envio, mute e solo continuam ajustáveis: congela-se o conteúdo, não a mixagem.
+
+\begin{itemize}
+  \item \textbf{As superfícies de parâmetros diferem}: o trim do canal, \texttt{output\_gain} e os parâmetros do próprio canal são parâmetros de dispositivo e ficam \textbf{travados} durante o congelamento; fader, panorama e ganho de envio são \textbf{permitidos}. Eles convivem na mesma tabela com regras diferentes.
+  \item \textbf{Sidechain e congelamento}: se a faixa da chave ou a de destino estiver congelada, criar, remover ou editar a aresta de sidechain fica travado. A renderização isola por faixa: mantém a aresta e silencia os demais nós de origem.
+  \item \textbf{Medição}: a cadeia de inserts de uma faixa congelada não processa mais ao vivo, mas o medidor continua medindo o sinal renderizado e o valor é confiável. O canal \textbf{não} tem selo de congelamento; o estado aparece só no botão e no menu de congelar da barra de transporte.
+  \item \textbf{Fora deste capítulo}: o limitador offline e a normalização de loudness estão no capítulo~\ref{ch:export-sharing}.
+\end{itemize}
 \section*{Leitura adicional}
 \begin{itemize}
   \item \url{https://www.waves.com/learn}——Biblioteca de aprendizado da Waves: conceitos de bus de mixagem, sends e channel strips que ampliam o quadro de decisão além do console.

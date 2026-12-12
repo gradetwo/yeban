@@ -444,6 +444,16 @@ Division with the mixing manual & \texttt{mixer-manual-division} \\
 Press X to open the mixer, insert Parametric EQ on a track and bypass/restore it once from the device rack; create an aux return track, add a send from the original track and lower its gain; press F4 for the Control Room and read the master-bus level; finally reset the master fader to 0 dB and confirm the track faders did not move.
 \end{exercise}
 
+\section{Where freeze borders the mixer}
+
+Freeze is a content lock. Once a track is frozen, adding, removing or moving devices, per-device bypass, bypass-all, preset and sampler switches, creating or removing sends, routing-graph connections and gains, and sidechain key changes are all rejected by the model, which reports that frozen tracks only accept mix changes (mute/solo) plus unfreeze; content edits need an unfreeze first (see the freeze section of chapter~\ref{ch:tracks-clips}). Fader, pan, send gain, mute and solo stay adjustable: freeze locks content, not the mix.
+
+\begin{itemize}
+  \item \textbf{Parameter surfaces differ}: channel-strip trim, \texttt{output\_gain} and the strip's own parameters are device parameters and are \textbf{locked} while frozen; fader, pan and send gain are \textbf{allowed}. They sit side by side in one parameter table yet follow different freeze rules, so do not assume every parameter of a track behaves the same.
+  \item \textbf{Sidechain and freeze}: if either the key-source or the destination track is frozen, adding, removing or editing the sidechain edge is locked. Baking isolates per track: sidechain edges are kept while the other source nodes are muted, so the relationship survives the freeze but is not recomputed live from other tracks.
+  \item \textbf{Metering}: a frozen track's insert chain no longer runs live, yet the meter still meters the baked signal and its reading stays trustworthy. The channel strip carries \textbf{no} freeze badge; freeze state shows only on the transport bar's freeze button and menu.
+  \item \textbf{Not in this chapter}: the offline limiter and loudness normalization are registered in chapter~\ref{ch:export-sharing}; do not look for their freeze exceptions here.
+\end{itemize}
 \section*{Further Reading}
 \begin{itemize}
   \item \url{https://www.waves.com/learn}——Waves Learn: mixing-bus, send and channel-strip concepts that add a decision framework beyond the console.

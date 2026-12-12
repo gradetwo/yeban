@@ -451,6 +451,16 @@ Division du travail avec le manuel de mixage & \texttt{mixer-manual-division} \\
 Appuyez sur X pour ouvrir la console de mixage, insérez l'égaliseur paramétrique sur une piste et contournez-le une fois depuis le rack d'appareils ; créez une piste de retour auxiliaire, ajoutez un envoi depuis la piste d'origine et réduisez son gain ; appuyez sur F4 pour ouvrir la régie d'écoute et lire le niveau du bus principal ; enfin, remettez le fader master à 0 dB et confirmez que les faders de piste n'ont pas bougé.
 \end{exercise}
 
+\section{Où le gel borde la console de mixage}
+
+Le gel est un verrou de contenu. Une fois la piste gelée, le modèle refuse l'ajout, le retrait et le déplacement d'appareils, le bypass par appareil, le bypass général, les changements de preset et de sampler, la création ou le retrait d'envois, les connexions et gains du graphe de routage ainsi que les changements de clé de sidechain ; il répond que les pistes gelées n'acceptent que les changements de mixage (mute/solo) et le dégel, donc toute édition de contenu exige un dégel préalable (voir la section sur le gel du chapitre~\ref{ch:tracks-clips}). Fader, panoramique, gain d'envoi, mute et solo restent réglables : c'est le contenu qui est gelé, pas le mixage.
+
+\begin{itemize}
+  \item \textbf{Les surfaces de paramètres diffèrent} : le trim de la tranche, \texttt{output\_gain} et les paramètres de la tranche elle-même sont des paramètres d'appareil et restent \textbf{verrouillés} pendant le gel ; fader, panoramique et gain d'envoi sont \textbf{autorisés}. Ils cohabitent dans un même tableau avec des règles distinctes.
+  \item \textbf{Sidechain et gel} : si la piste source de la clé ou la piste de destination est gelée, la création, le retrait et la modification de l'arête de sidechain sont verrouillés. Le rendu isole par piste : l'arête est conservée et les autres nœuds source sont mis en sourdine.
+  \item \textbf{Mesure} : la chaîne d'inserts d'une piste gelée ne traite plus en direct, mais le vumètre mesure toujours le signal rendu et sa lecture reste fiable. La tranche \textbf{ne porte pas} de badge de gel ; l'état n'apparaît que sur le bouton et le menu de gel de la barre de transport.
+  \item \textbf{Hors de ce chapitre} : le limiteur hors ligne et la normalisation de sonie sont décrits au chapitre~\ref{ch:export-sharing}.
+\end{itemize}
 \section*{Lectures complémentaires}
 \begin{itemize}
   \item \url{https://www.waves.com/learn} — Bibliothèque d'apprentissage Waves : les traitements de bus de mixage, d'envois et de tranches de console, pour compléter le cadre de jugement au-delà de la console.

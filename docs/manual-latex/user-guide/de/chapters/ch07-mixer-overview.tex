@@ -498,6 +498,16 @@ Arbeitsteilung mit dem Misch-Handbuch & \texttt{mixer-manual-division} \\
 
 \paragraph{Praktische Übung} Drücken Sie X, um das Mischpult zu öffnen, fügen Sie auf einer Spur einen Parametrischen EQ ein und schalten Sie ihn einmal über das Geräte-Rack auf Bypass und wieder zurück; erstellen Sie eine Aux-Return-Spur, fügen Sie einen Send von der ursprünglichen Spur hinzu und senken Sie seinen Gain; drücken Sie F4 für den Kontrollraum und lesen Sie den Master-Bus-Pegel ab; setzen Sie schließlich den Master-Fader auf 0 dB zurück und prüfen Sie, ob die Spur-Fader sich nicht bewegt haben.
 
+\section{Wo das Einfrieren die Mischpult-Ebene begrenzt}
+
+Einfrieren ist eine Inhaltssperre. Nach dem Einfrieren einer Spur lehnt das Modell das Hinzufügen, Entfernen und Verschieben von Geräten, das Bypass einzelner Geräte, Bypass aller, Preset- und Sampler-Wechsel, das Anlegen und Entfernen von Sends, Verbindungen und Verstärkungen im Routing-Graph sowie Änderungen am Sidechain-Key ab und meldet, dass eingefrorene Spuren nur Mix-Änderungen (Mute/Solo) und Auftauen annehmen; Inhaltsänderungen brauchen zuerst das Auftauen (siehe Einfrier-Abschnitt in Kapitel~\ref{ch:tracks-clips}). Fader, Panorama, Send-Pegel, Mute und Solo bleiben bedienbar: Eingefroren wird der Inhalt, nicht der Mix.
+
+\begin{itemize}
+  \item \textbf{Parameterflächen unterscheiden sich}: Kanalzug-Trim, \texttt{output\_gain} und die Parameter des Kanalzugs selbst sind Geräteparameter und im eingefrorenen Zustand \textbf{gesperrt}; Fader, Panorama und Send-Pegel sind \textbf{erlaubt}. Sie stehen in derselben Parametertabelle nebeneinander, folgen aber unterschiedlichen Regeln.
+  \item \textbf{Sidechain und Einfrieren}: Ist die Key-Quelle oder die Zielspur eingefroren, sind Anlegen, Entfernen und Ändern der Sidechain-Kante gesperrt. Das Backen isoliert pro Spur: Die Kante bleibt erhalten, die anderen Quellknoten werden stummgeschaltet.
+  \item \textbf{Pegelanzeige}: Die Insert-Kette einer eingefrorenen Spur läuft nicht mehr live, die Anzeige misst aber weiter das gebackene Signal und bleibt verlässlich. Der Kanalzug trägt \textbf{kein} Einfrier-Abzeichen; der Zustand erscheint nur an der Einfrier-Schaltfläche und im Menü der Transportleiste.
+  \item \textbf{Nicht in diesem Kapitel}: Offline-Limiter und Loudness-Normalisierung stehen in Kapitel~\ref{ch:export-sharing}.
+\end{itemize}
 \section*{Weiterführende Literatur}
 \begin{itemize}
   \item \url{https://www.waves.com/learn}——Waves-Lernbibliothek: Konzepte zu Mischbus, Sends und Channel Strips, die den Entscheidungsrahmen über die Konsole hinaus ergänzen.
