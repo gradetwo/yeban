@@ -46,6 +46,7 @@ chapter	section	anchor
 06	Рисование и правка кривой	automation-edit-curve
 06	Режимы записи	automation-write-modes
 06	Привязка параметра	automation-target-binding
+06	Панель макросов и каскадные привязки	automation-macro-cascade
 06	Граница LFO	modulation-lfo-boundary
 07	Открытие микшера / канальная полоса	mixer-channel-strip
 07	Порядок цепочки вставок	mixer-insert-chain

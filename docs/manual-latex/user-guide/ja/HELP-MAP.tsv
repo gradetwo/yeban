@@ -46,6 +46,7 @@ chapter	section	anchor
 06	曲線の描画と編集	automation-edit-curve
 06	書き込みモード	automation-write-modes
 06	Parameter のバインド	automation-target-binding
+06	マクロパネルとカスケードマッピング	automation-macro-cascade
 06	LFO の限界	modulation-lfo-boundary
 07	ミキサー／チャンネルストリップを開く	mixer-channel-strip
 07	インサートチェーンの順序	mixer-insert-chain

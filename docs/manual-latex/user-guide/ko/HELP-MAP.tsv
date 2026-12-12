@@ -46,6 +46,7 @@ chapter	section	anchor
 06	커브 그리고 편집하기	automation-edit-curve
 06	쓰기 모드	automation-write-modes
 06	파라미터 바인딩하기	automation-target-binding
+06	매크로 패널과 캐스케이드 매핑	automation-macro-cascade
 06	LFO 경계	modulation-lfo-boundary
 07	믹서 열기 / 채널 스트립	mixer-channel-strip
 07	인서트 체인 순서	mixer-insert-chain

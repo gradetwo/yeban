@@ -46,6 +46,7 @@ chapter	section	anchor
 06	Draw and edit the curve	automation-edit-curve
 06	Write modes	automation-write-modes
 06	Bind a parameter	automation-target-binding
+06	The macro panel and cascade mappings	automation-macro-cascade
 06	LFO boundary	modulation-lfo-boundary
 07	Open mixer / channel strip	mixer-channel-strip
 07	Insert chain order	mixer-insert-chain

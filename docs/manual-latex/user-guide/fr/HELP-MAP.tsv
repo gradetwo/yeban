@@ -46,6 +46,7 @@ chapter	section	anchor
 06	Dessiner et modifier la courbe	automation-edit-curve
 06	Les quatre modes d'écriture	automation-write-modes
 06	Lier un paramètre	automation-target-binding
+06	Le panneau des macros et les mappings en cascade	automation-macro-cascade
 06	La vraie limite de LFO	modulation-lfo-boundary
 07	Ouvrir la console de mixage / Tranche de console	mixer-channel-strip
 07	Chaîne d'appareils : instruments d'abord, effets après	mixer-insert-chain

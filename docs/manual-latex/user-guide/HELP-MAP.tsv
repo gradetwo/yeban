@@ -46,6 +46,7 @@ chapter	section	anchor
 06	画曲线与改顶点	automation-edit-curve
 06	四种写入模式	automation-write-modes
 06	参数绑定	automation-target-binding
+06	宏面板与级联映射	automation-macro-cascade
 06	LFO 的真实边界	modulation-lfo-boundary
 07	打开混音控制台 / 通道条	mixer-channel-strip
 07	设备链：乐器在前效果在后	mixer-insert-chain

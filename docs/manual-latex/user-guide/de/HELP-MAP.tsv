@@ -46,6 +46,7 @@ chapter	section	anchor
 06	Kurve zeichnen und bearbeiten	automation-edit-curve
 06	Schreibmodi	automation-write-modes
 06	Einen Parameter binden	automation-target-binding
+06	Makro-Panel und Kaskadenzuordnungen	automation-macro-cascade
 06	LFO-Grenze	modulation-lfo-boundary
 07	Mischpult öffnen / Kanalzug	mixer-channel-strip
 07	Reihenfolge der Insert-Kette	mixer-insert-chain
