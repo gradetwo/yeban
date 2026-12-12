@@ -3812,6 +3812,7 @@ export component MainWindow inherits Window {
             error <=> root.humanize-error;
             focus-section: root.humanize-focus-section;
             scope-count <=> root.humanize-scope-count;
+            has-clip: root.selected-clip-ulid != "";
             applying <=> root.humanize-applying;
             apply-humanize => { root.apply-humanize(); }
             apply-quantize => { root.apply-quantize(); }

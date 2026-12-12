@@ -1370,6 +1370,9 @@ msgstr "Se aplica a {} notas seleccionadas"
 msgid "将作用于整片段"
 msgstr "Se aplica a todo el clip"
 
+msgid "未选中片段：请先选中片段"
+msgstr "Sin clip seleccionado: selecciona primero un clip"
+
 msgid "时值抖动量（tick）"
 msgstr "Variación de tiempo (tics)"
 

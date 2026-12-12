@@ -3985,6 +3985,8 @@ pub fn clip_move_ops_for_many(
 }
 
 /// ⭐ T-FIX-767：卷帘**作用域**的纯函数展开（与 `roll_scope()` 同源）。
+/// T-FIX-2016879：作用域判定只定义这一处，量化/人性化/清除微时值共用；
+/// 未选中片段（空 ulid 或 ulid 不存在）一律响亮拒绝，绝不展开到全工程。
 pub(super) type ScopeNoteGroup<'a> = (
     yeban_model::EntityId,
     yeban_model::EntityId,
@@ -3995,23 +3997,8 @@ pub(super) fn scope_note_groups<'a>(
     project: &'a yeban_model::YebanProjectV1,
     selected_clip_ulid: &str,
 ) -> Result<Vec<ScopeNoteGroup<'a>>, &'static str> {
-    if selected_clip_ulid.is_empty() {
-        let mut groups = Vec::new();
-        for (track_id, track) in project.tracks.iter() {
-            for placement in track.clips.values() {
-                if let Some(notes) = project
-                    .clip_pool
-                    .get(&placement.clip_id)
-                    .and_then(|entry| entry.content.notes())
-                {
-                    groups.push((*track_id, placement.clip_id, notes));
-                }
-            }
-        }
-        return Ok(groups);
-    }
     let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
-        return Err("未选中片段");
+        return Err("未选中片段：请先选中片段");
     };
     let notes = some_or_return!(
         project
@@ -4153,36 +4140,28 @@ pub fn clear_micro_timing_ops_for(
     selected_clip_ulid: &str,
     selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
 ) -> Result<Vec<yeban_model::ops::Op>, &'static str> {
-    let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
-        return Err("未选中片段");
-    };
-    let notes = some_or_return!(
-        project
-            .clip_pool
-            .get(&placement.clip_id)
-            .and_then(|entry| entry.content.notes()),
-        Err("选中的片段不是 MIDI 片段")
-    );
     let mut ops = Vec::new();
-    for (note_id, note) in notes.iter() {
-        if let Some(ids) = selected_note_ids
-            && !ids.is_empty()
-            && !ids.contains(note_id)
-        {
-            continue;
-        }
-        if note.micro_timing_ticks.is_some() {
-            ops.push(yeban_model::ops::Op::SetNoteExpression {
-                track_id,
-                clip_id: placement.clip_id,
-                note_id: *note_id,
-                old_probability: note.probability,
-                old_ratchet: note.ratchet,
-                old_micro_timing_ticks: note.micro_timing_ticks,
-                new_probability: note.probability,
-                new_ratchet: note.ratchet,
-                new_micro_timing_ticks: None,
-            });
+    for (track_id, clip_id, notes) in scope_note_groups(project, selected_clip_ulid)? {
+        for (note_id, note) in notes.iter() {
+            if let Some(ids) = selected_note_ids
+                && !ids.is_empty()
+                && !ids.contains(note_id)
+            {
+                continue;
+            }
+            if note.micro_timing_ticks.is_some() {
+                ops.push(yeban_model::ops::Op::SetNoteExpression {
+                    track_id,
+                    clip_id,
+                    note_id: *note_id,
+                    old_probability: note.probability,
+                    old_ratchet: note.ratchet,
+                    old_micro_timing_ticks: note.micro_timing_ticks,
+                    new_probability: note.probability,
+                    new_ratchet: note.ratchet,
+                    new_micro_timing_ticks: None,
+                });
+            }
         }
     }
     Ok(ops)
