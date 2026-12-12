@@ -5981,22 +5981,7 @@ pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
         crate::drop_route::DropRoute::Project | crate::drop_route::DropRoute::Unsupported => {
             DropImportKind::Unsupported
         }
-
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    // T-FIX-2015995：音频扩展名复用 `import_audio` 的同一常量（⛔ 不手抄），
-    // 与对话框过滤器、解码门保持同一集合；无扩展名时落到 `Unsupported`
-    // （拖入不按内容猜，与 `supported_audio_import_extension` 的放行不同）。
-    if crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
-        return DropImportKind::Audio;
     }
-    if crate::import_audio::SUPPORTED_MIDI_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
-        return DropImportKind::Midi;
-    }
-    DropImportKind::Unsupported
 }
 
 /// 拖入拒绝文案：扩展名清单**由唯一事实源派生**（音频 + MIDI 常量），
