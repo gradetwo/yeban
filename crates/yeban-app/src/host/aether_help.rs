@@ -15,7 +15,7 @@ pub fn wire_ui_only_fallbacks(ui: &MainWindow) {
                 update_toast(
                     &ui,
                     if playing {
-                        "[走带] 走带与 60FPS 频谱遥测已启动"
+                        "[走带] 走带已启动"
                     } else {
                         "[走带] 走带已停止"
                     },

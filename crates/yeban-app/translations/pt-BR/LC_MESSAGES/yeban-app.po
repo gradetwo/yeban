@@ -1302,8 +1302,8 @@ msgstr "Os nomes das faixas, as cores das partes e o monitoramento principal M/S
 msgid "② 内联全功能 DSP 设备机架 (Zero Popups)"
 msgstr "② Rack de dispositivos DSP inline com todos os recursos (Zero Popups)"
 
-msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
-msgstr "Um sintetizador wavetable nativo, um EQ dinâmico de 8 bandas e um compressor de cola de bus ficam inline no rack inferior — todos os parâmetros a uma tela de distância, com o EQ exibido como curva de resposta paramétrica.\nChega de popups sobrepostos escondendo a linha do tempo como nas workstations tradicionais; clique duas vezes para abrir um dispositivo em janela própria quando precisar."
+msgid "原生波表合成器、单带动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
+msgstr "Um sintetizador wavetable nativo, um EQ dinâmico de uma banda e um compressor de cola de bus ficam inline no rack inferior — todos os parâmetros a uma tela de distância, com o EQ exibido como curva de resposta paramétrica.\nChega de popups sobrepostos escondendo a linha do tempo como nas workstations tradicionais; clique duas vezes para abrir um dispositivo em janela própria quando precisar."
 
 msgid "③ 即时混合工作流与无感缓冲热切"
 msgstr "③ Fluxo de trabalho híbrido instantâneo e troca de buffer sem interrupção"
