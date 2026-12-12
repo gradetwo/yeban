@@ -595,6 +595,13 @@ def check_zh_latex_hygiene(root: Path) -> list[str]:
                     continue
                 if "**" in line:
                     failures.append(f"{rel}:{idx}: Markdown bold leak (**)")
+                # \term{m g} 的 #1 末尾再套 \index{} 会变成 \index{...\index{...}}，
+                # xelatex 直接报 "Use of \@item doesn't match its definition"（mixing/fr 曾因此连续 10 次红）。
+                if re.search(r"\\term\{[^{}]*\\index\{", line):
+                    failures.append(
+                        f"{rel}:{idx}: nested \\index inside \\term "
+                        "(use the two-argument form \\term{text}{index})"
+                    )
                 if re.match(r"^\s*-\s+\S", line):
                     failures.append(f"{rel}:{idx}: Markdown bullet leak (- )")
                 cleaned = re.sub(r"\\verb\|[^|]*\|", "", line)
