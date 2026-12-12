@@ -2491,7 +2491,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "categories",
                 false,
-                "应用类别（缺省 = 全部五类）：`instrument` / `strip` / `effects` / `sends` / `macros`；未知类名 ⇒ `INVALID_PARAMETER_RANGE`",
+                "应用类别（缺省 = 全部六类）：`instrument` / `strip` / `effects` / `sends` / `macros` / `mix`；未知类名 ⇒ `INVALID_PARAMETER_RANGE`",
                 crate::tools::string_items,
             ),
             param(
