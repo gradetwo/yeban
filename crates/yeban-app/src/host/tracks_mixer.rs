@@ -1772,7 +1772,9 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             }
             let scroll_x = ui.get_roll_scroll_x();
-            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            // T-FIX-2017080 I1：自动化泳道在编排区，吸附认编排区开关+网格
+            // （与片段拖动同源），不认钢琴卷帘的。
+            let snap_ticks = arr_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
                 let (lane_idx, local_y, height_px, _) =
                     automation_lane_at_ui_or_project(&ui, project, click_y)?;
@@ -1857,7 +1859,7 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             }
             let scroll_x = ui.get_roll_scroll_x();
-            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            let snap_ticks = arr_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
                 let (lane_idx, local_y, height_px, _) =
                     automation_lane_at_ui_or_project(&ui, project, click_y)?;
@@ -1946,7 +1948,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return false;
             }
             let scroll_x = ui.get_roll_scroll_x();
-            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            // T-FIX-2017080 I2：命中容差按未吸附抓取位置判，这里不读吸附。
             port.with_project(|project| {
                 let Some((lane_idx, local_y, height, _)) =
                     automation_lane_at_ui_or_project(&ui, project, y)
@@ -1961,7 +1963,6 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     scroll_x,
                     roll_ticks_per_pixel(&ui),
                     height,
-                    snap_ticks,
                 )
                 .is_some()
             })
@@ -1976,7 +1977,8 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
         move |grab_x, grab_y, drop_x, drop_y| {
             let ui = try_upgrade_ui!(weak);
             let scroll_x = ui.get_roll_scroll_x();
-            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            // 落点吸附认编排区（I1）；抓取命中未吸附判定（I2）。
+            let snap_ticks = arr_snap_ticks_from_ui(&ui);
             let Some(projected) = port
                 .with_project(|project| {
                     let (lane_idx, grab_local_y, height, lane_top) =
@@ -2009,7 +2011,6 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                             scroll_x,
                             roll_ticks_per_pixel(&ui),
                             height,
-                            snap_ticks,
                         )
                         .is_some();
                     Some(Ok((ops, grabbed)))

@@ -282,7 +282,7 @@ fn lane_ops_land_by_ticks_per_pixel_at_15_30_60() {
             assert_eq!(ops.len(), 1, "tpp={tpp} offset={offset} 删除必须一条 Op");
             // drag_hit：±5 px 双容差内命中。
             assert!(
-                automation_lane_drag_hit(&project, lane_index, x, vertex_y, 0.0, tpp, height, 0)
+                automation_lane_drag_hit(&project, lane_index, x, vertex_y, 0.0, tpp, height)
                     .is_some(),
                 "tpp={tpp} offset={offset} 拖点命中必须成立"
             );
@@ -296,8 +296,7 @@ fn lane_ops_land_by_ticks_per_pixel_at_15_30_60() {
                 vertex_y,
                 0.0,
                 tpp,
-                height,
-                0
+                height
             )
             .is_none(),
             "tpp={tpp} 顶点 +9 px 必须超出 8 px 命中容差"

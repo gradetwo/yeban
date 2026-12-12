@@ -154,7 +154,6 @@ fn ctrl_click_on_automation_point_cycles_curve() {
         0.0,
         DEFAULT_TICKS_PER_PIXEL,
         lane.band_height,
-        0,
     );
     assert!(
         hit.is_some(),

@@ -10159,8 +10159,11 @@ fn nearest_point_in_tolerance(
 }
 
 /// 命中自动化泳道上的一个**既有点**（T-FIX-1437）：tick 与 value 双容差，
+/// 横向 8 px、纵向 8 px。命中判定用**未吸附**的抓取位置（T-FIX-2017080
+/// I2）：吸附只作用于拖动落点（[`automation_lane_drag_ops`]），先吸附再判
+/// 容差会让粗网格下抓在点上判不中、抓在空处被吸到点上误判命中。
 #[must_use]
-#[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
+#[allow(clippy::too_many_arguments)] // 泳道几何是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_hit(
     project: &YebanProjectV1,
     lane_index: usize,
@@ -10169,16 +10172,12 @@ pub fn automation_lane_drag_hit(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
     height_px: f32,
-    grid_ticks: u64,
 ) -> Option<(AutomationTarget, AutomationPoint)> {
     let (target, domain_min, domain_max) = crate::automation::nth_lane_domain(project, lane_index)?;
     let track = project.tracks.get(&target.track_id())?;
     let lane = track.automation_lanes.get(&target)?;
     let abs_x = (x_px + scroll_x_px).max(0.0);
-    let tick = snap_tick(
-        px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
-        grid_ticks,
-    );
+    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
     let existing = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks)?;
     let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
@@ -10199,6 +10198,8 @@ pub fn automation_lane_drop_in_band(drop_local_y: f32, height_px: f32) -> bool {
 }
 
 /// 把一次既有点拖动折成**一条** `SetAutomationPoint`（T-FIX-1437）。
+/// `grid_ticks` 只吸附**落点**；抓取命中走 [`automation_lane_drag_hit`]
+/// 的未吸附判定（T-FIX-2017080 I2）。
 #[must_use]
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_ops(
@@ -10219,7 +10220,6 @@ pub fn automation_lane_drag_ops(
         scroll_x_px,
         ticks_per_pixel,
         height_px,
-        grid_ticks,
     ) else {
         return Vec::new();
     };
