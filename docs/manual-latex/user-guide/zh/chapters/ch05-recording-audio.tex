@@ -212,6 +212,8 @@ MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{me
 
 \paragraph{音频转 MIDI 的力度与力度到响度} 音频转 MIDI 从精修片段的 RMS 能量推导力度：力度 $=\mathrm{round}(\sqrt{\mathrm{RMS}}\times127)$，钳制到 1--127（空片段回退为 RMS 0.25）。响度是另一步：内置合成器施加力度/127 的线性增益，插件收到力度/127，而 SFZ 乐器遵循自己的 \texttt{amp\_veltrack}/\texttt{amp\_velcurve\_N} 律（见乐器卷 SFZ 章）。因此相同力度在不同乐器上不必一样响。
 
+\paragraph{通道过滤与批量采集的通道}输入没有通道过滤、Omni 开关或通道重映射：实时演奏等效 Omni，任何通道的音符都进同一选中轨，通道号只供 MPE 表情区分。批量采集（\texttt{--midi-in-write-notes} 与硬件采集）落盘时丢弃通道，音符写成 \texttt{None}（跟随轨道）；这与 SMF 导入保留每颗音符的通道不一致，采集后无法再按原通道分轨。
+
 \subsection{硬件 MIDI 输出与时钟主机}
 
 界面入口：「设置 $\to$ MIDI 输出...」打开「MIDI 输出设置」对话框，可刷新端口列表、选择一个物理 MIDI 输出端口并查看状态行，选「停用 MIDI 输出」断开。默认构建包含 \texttt{midi-output} 特性。

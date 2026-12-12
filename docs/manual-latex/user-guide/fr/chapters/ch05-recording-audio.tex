@@ -236,6 +236,8 @@ Il n'existe aucune option accessible à l'utilisateur pour filtrer le canal d'en
 
 \paragraph{Vélocité audio-vers-MIDI et vélocité vers volume} L'extraction audio-vers-MIDI dérive la vélocité de l'énergie RMS du segment affiné : vélocité $=\mathrm{round}(\sqrt{\mathrm{RMS}}\times127)$, limitée à 1--127 (un segment vide retombe sur RMS 0.25). Le volume est une étape séparée : le synthé intégré applique un gain linéaire de vélocité/127, les plug-ins reçoivent vélocité/127, et les instruments SFZ suivent leur propre loi \texttt{amp\_veltrack}/\texttt{amp\_velcurve\_N} (voir le volume instruments, chapitre SFZ). La même vélocité ne sonne donc pas forcément aussi fort sur des instruments différents.
 
+\paragraph{Filtrage de canal et canal en capture par lot}L\'entrée n\'a ni filtre de canal, ni commutateur Omni, ni remappage de canal : le jeu en direct équivaut à Omni, les notes de tout canal tombent sur la même piste sélectionnée, et le numéro de canal ne sert qu\'à séparer l\'expression MPE. La capture par lot (\texttt{--midi-in-write-notes} et capture matérielle) abandonne le canal à l\'écriture ; les notes sont stockées comme \texttt{None} (suivre la piste). Cela diffère de l\'import SMF, qui conserve le canal de chaque note : impossible ensuite de séparer par canal d\'origine.
+
 \subsection{Sortie MIDI matérielle et hôte d'horloge}
 
 Point d'entrée : « Paramètres $\to$ Sortie MIDI... » ouvre la boîte de dialogue « Paramètres de sortie MIDI », où vous pouvez actualiser la liste des ports, choisir un port de sortie MIDI physique, lire la ligne d'état et choisir « Désactiver la sortie MIDI » pour déconnecter. La compilation par défaut inclut la fonctionnalité \texttt{midi-output}.
