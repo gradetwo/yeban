@@ -249,7 +249,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 
 능력 경계와 현재 상태 기록: 프로젝트에는 오디오 그룹 트랙이 없고(보조 리턴 트랙과 표시 접기만 있음) VCA도 없습니다. 한 트랙에 여러 출력 에지를 동시에 걸 수 있으며, 병렬 이중 경로의 신호는 합산되므로 중복 합산이 일어날 수 있습니다(같은 소스·같은 대상·같은 종류의 중복 에지는 여전히 거부됩니다. 라우팅 그래프 소절 참조). 프로젝트 안의 보조 리턴 트랙 수에는 제한이 없습니다. SFZ 악기 내부 aux 상한 8(\texttt{MAX\_AUX\_BUS})은 악기 내부의 다른 층으로 프로젝트 버스와 무관합니다.
 
-보조 리턴 트랙이 없어도 센드는 한 단계로 만들 수 있습니다. 「새 보내기」를 누르면 호스트가 같은 오퍼레이션 묶음 안에서 먼저 보조 리턴 트랙을 만들고 그다음 이 센드를 연결합니다(한 번의 클릭, 한 번의 실행 취소이며 「트랙을 만든 뒤 연결」의 두 단계가 아닙니다). 보조 리턴가 이미 있으면 선택기에서 대상만 고르면 됩니다(\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} 이 \texttt{send\_create\_ops\_for} 를 호출합니다).
+보조 리턴 트랙이 없어도 센드는 한 단계로 만들 수 있습니다. 「새 보내기」를 누르면 호스트가 같은 오퍼레이션 묶음 안에서 먼저 보조 리턴 트랙을 만들고 그다음 이 센드를 연결합니다(한 번의 클릭, 한 번의 실행 취소이며 「트랙을 만든 뒤 연결」의 두 단계가 아닙니다). 보조 리턴가 이미 있으면 선택기에서 대상만 고르면 됩니다(\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host/devices\_transport.rs} 이 \texttt{send\_create\_ops\_for} 를 호출합니다).
 
 센드와 버스 연결은 라우팅 그래프에서도 편집할 수 있습니다. 하부 독 센드 영역의 그래프(\texttt{routing\_graph.slint}, 콜백은 \texttt{host::wire\_routing\_graph} 경유)는 각 트랙에서 보조 리턴와 마스터 버스로 가는 연결을 그립니다. 확인·끊기·다시 연결이 가능하며 이런 변경도 실행 취소에 들어갑니다.
 
@@ -257,7 +257,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 
 \screenshot{ch07-sends}{하부 독의 '장치' 탭 안의 센드／트랙 라우팅 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시}
 
-보조 리턴 트랙을 먼저 만들 필요는 없습니다. 프로젝트에 보조 리턴 트랙이 하나도 없으면 버튼이 '새 센드(보조 리턴 자동 생성)'로 바뀝니다(\texttt{lower\_dock.slint}). 한 번 클릭하면 호스트가 같은 작업 묶음 안에서 보조 리턴 트랙을 먼저 만들고 그다음 센드를 만듭니다(\texttt{bridge.rs}, \texttt{host.rs}). 되돌리기도 한 번의 작업입니다.
+보조 리턴 트랙을 먼저 만들 필요는 없습니다. 프로젝트에 보조 리턴 트랙이 하나도 없으면 버튼이 '새 센드(보조 리턴 자동 생성)'로 바뀝니다(\texttt{lower\_dock.slint}). 한 번 클릭하면 호스트가 같은 작업 묶음 안에서 보조 리턴 트랙을 먼저 만들고 그다음 센드를 만듭니다(\texttt{bridge.rs}, \texttt{host/devices\_transport.rs}). 되돌리기도 한 번의 작업입니다.
 
 하부 독에는 '라우팅 그래프' 탭도 있습니다. 전체 라우팅을 노드와 간선으로 보여 주며(\texttt{routing\_graph.slint}), 간선을 끊거나 다른 대상으로 다시 연결(대상을 클릭하면 즉시 제출)하거나, 표시 중인 트랙에 새 연결(출력 또는 센드)을 추가할 수 있습니다. 잘못된 연결은 제출 시 모델이 거부하고 사유를 상태 줄에 표시합니다. 사이드체인 간선은 여기에서 다시 연결할 수 없습니다.
 
@@ -330,13 +330,13 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 \item 컨트롤 룸 마스터 바: 과부하 $\to$ 경고 빨강. 아니면 $0.85$ 초과 $\to$ 경고 빨강, $0.70$ 초과 $\to$ 주의 앰버, 나머지 $\to$ 정상(\texttt{control\_room.slint}). 마스터가 스트립보다 먼저 색이 바뀌는 것은 의도된 비대칭입니다. (아키텍처 앵커 ARCH-METER-001, \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 10.7절 참조.)
 \end{itemize}
 
-막대 높이는 $-120$ dBFS--$0$ dBFS를 $0$--$1$에 선형으로 사상합니다(진폭 영역이 아닌 dB 영역). 채널 스트립이나 믹서 마스터 막대가 $0.8$ 초과이면 $-24.0$ dBFS, 컨트롤 룸 마스터 막대가 $0.85$ 초과이면 $-18.0$ dBFS, $0.70$ 초과이면 $-36.0$ dBFS에 해당합니다. 이는 막대가 선형 진폭을 받는 5장의 입력 미터와 다릅니다. 여기서는 높이가 dB에 대해 선형입니다. 피크 홀드는 $20$ dB/s 지수 감쇠이며, $N$초 유지한 뒤 떨어지는 것이 아닙니다. RMS 시상수는 $\tau=300$ ms이고 기본값은 $375$ 프레임/s이며, ``프레임''은 하나의 양자로 \texttt{sample\_rate} / \texttt{block\_frames}로 재설정됩니다. 과부하 시 숫자 표시에는 $+$ 접두사가 붙습니다(예: $+3.0$). $+\infty$의 표시 상한은 $+12.0$ dBFS이며, 막대가 $1.0$에서 포화되는 것과 표시 상한 $+12$는 서로 다른 것입니다.
+막대 높이는 $-120$ dBFS--$0$ dBFS를 $0$--$1$에 선형으로 사상합니다(진폭 영역이 아닌 dB 영역). 채널 스트립이나 믹서 마스터 막대가 $0.8$ 초과이면 $-24.0$ dBFS, 컨트롤 룸 마스터 막대가 $0.85$ 초과이면 $-18.0$ dBFS, $0.70$ 초과이면 $-36.0$ dBFS에 해당합니다. 이는 막대가 선형 진폭을 받는 5장의 입력 미터와 다릅니다. 여기서는 높이가 dB에 대해 선형입니다. 엔진 프레임에는 피크 홀드(\texttt{peak\_hold}, $N$초 유지한 뒤 떨어지는 것이 아닌 $20$ dB/s 지수 감쇠)가 있지만 화면에 표시되지 않습니다. 막대에는 유지 마커가 없고, 막대 높이와 숫자 표시 모두 각 양자의 샘플 피크입니다(샘플 간 트루 피크가 아닌 샘플 피크이며, 트루 피크는 별도 표시가 있습니다). RMS 시상수는 $\tau=300$ ms이고 기본값은 $375$ 프레임/s이며, ``프레임''은 하나의 양자로 \texttt{sample\_rate} / \texttt{block\_frames}로 재설정됩니다. 과부하 시 숫자 표시에는 $+$ 접두사가 붙습니다(예: $+3.0$). $+\infty$의 표시 상한은 $+12.0$ dBFS이며, 막대가 $1.0$에서 포화되는 것과 표시 상한 $+12$는 서로 다른 것입니다.
 
 마스터 임계값은 두 가지입니다. 하단 독의 믹서 마스터 스트립은 채널 스트립과 같은 $0.8$을 쓰고, 컨트롤 룸 마스터 바는 더 일찍 색이 바뀝니다($0.85$ 경고 빨강, $0.70$ 주의 앰버). 의도된 비대칭입니다.
 
-\textbf{클리핑 판정}은 「피크가 $0$ dBFS 초과」이며 프레임마다 계산합니다. 발생하면 그 노드의 과부하 상태가 \textbf{유지}되어 레벨이 0 아래로 내려가도 바는 빨간색으로 남습니다(정의 \texttt{meters.rs}, 유지·해제는 \texttt{meters.rs}의 래치 심볼 참조). 트랙과 마스터는 \textbf{각각 독립적으로 유지}되므로 마스터가 빨강이라고 트랙도 빨강인 것은 아니고 그 반대도 마찬가지입니다.
+\textbf{클리핑 판정}은 「피크가 $0$ dBFS 초과」이며 프레임마다 계산합니다. 발생하면 그 노드의 과부하 상태가 \textbf{유지}되어 레벨이 0 아래로 내려가도 바는 빨간색으로 남습니다(정의 \texttt{meters.rs} \texttt{ChannelMeter::over}, 유지 \texttt{over\_latched}, 해제 \texttt{clear\_over\_latches}). 트랙과 마스터는 \textbf{각각 독립적으로 유지}되므로 마스터가 빨강이라고 트랙도 빨강인 것은 아니고 그 반대도 마찬가지입니다.
 
-\textbf{해제 시점}: ① 마스터 레벨 바를 클릭할 때(UI의 \texttt{meter-over-clear}). ② \textbf{트랜스포트가 멈출 때} — 갱신마다 재생 중인지 확인하고 아니면 해제합니다(\texttt{host.rs}). 해제는 컨트롤 룸의 적분값과 트루 피크 유지도 초기화하므로 다음 재생은 그 시점부터 다시 유지합니다. 마스터 해제는 동시에 각 채널 스트립의 과부하 래치도 함께 지웁니다.
+\textbf{해제 시점}: ① 마스터 레벨 바를 클릭할 때(UI의 \texttt{meter-over-clear}). ② \textbf{트랜스포트가 멈출 때} — 갱신마다 재생 중인지 확인하고 아니면 해제합니다(\texttt{host/devices\_transport.rs}). 해제는 컨트롤 룸의 적분값과 트루 피크 유지도 초기화하므로 다음 재생은 그 시점부터 다시 유지합니다. 마스터 해제는 동시에 각 채널 스트립의 과부하 래치도 함께 지웁니다. 엔진 재구축이나 스트림 전환(\texttt{adopt})은 적분값과 트루 피크 유지지만 초기화하고 과부하 래치는 지우지 않으며, 래치는 마스터 레벨 바 클릭이나 트랜스포트 정지로만 해제됩니다.
 
 \textbf{오래됨(stale)과 홀드}: \texttt{METER\_STALE\_AFTER\_TICKS}($12$) 갱신 주기를 넘겨 새 양자가 오지 않으면 레벨은 오래된 것으로 판정됩니다. 바는 회색이 되고 피크와 RMS 읽기는 \texttt{--}로 표시됩니다(\texttt{meters.rs} \texttt{is\_stale}). 이는 엔진이 멈췄거나 장치가 떨어져 화면에 새 레벨이 닿지 않는 상태이며 오디오 드롭아웃이 아닙니다. 데이터가 다시 흐르면 표시는 스스로 실시간으로 돌아옵니다. 마스터 버스 트루 피크 홀드는 마지막으로 지운 이후 모든 양자의 트루 피크 최댓값입니다. 같은 양자는 한 번만 반영되고 $-120$ dBFS보다 큰 유한 값만 셉니다. 지우면 인티그레이티드 라우드니스와 트루 피크 홀드가 함께 초기화됩니다. 화면 행 수와 투영 트랙 수가 어긋나면 한 번만 경고하고(\texttt{note\_length\_mismatch}), 정렬이 회복된 뒤 다음 어긋남에서 다시 경고합니다(\texttt{clear\_length\_mismatch}). 매 프레임 경고로 넘치지 않습니다.
 
@@ -346,7 +346,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{마스터 음소거}: 음소거하면 마스터 게인이 \texttt{0.0}이 됩니다(\texttt{snapshot.rs})——라이브 모니터링만 무음이 됩니다. 모니터는 무음이지만 미터는 실제 신호를 계속 표시합니다. 내보내기는 마스터 음소거를 자동으로 우회합니다(\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}) 따라서 내보낸 파일에는 영향이 없습니다.
-\item \textbf{마스터 솔로}: 버튼 상태는 바뀌지만 Logic Pro 기준으로 마스터는 \textbf{프로젝트 전체 \texttt{any\_solo} 스캔에서 제외}됩니다(\texttt{host.rs} 호출부는 \texttt{any\_solo\_excluding\_master}를 써야 합니다). 따라서 마스터 솔로를 눌러도 다른 트랙이 \textbf{무음이 되지 않으며}, 「다른 트랙이 솔로 중」 경고도 뜨지 않아야 합니다.
+\item \textbf{마스터 솔로}: 버튼 상태는 바뀌지만 Logic Pro 기준으로 마스터는 \textbf{프로젝트 전체 \texttt{any\_solo} 스캔에서 제외}됩니다(\texttt{project.rs} 호출부는 \texttt{any\_solo\_excluding\_master}를 써야 합니다). 따라서 마스터 솔로를 눌러도 다른 트랙이 \textbf{무음이 되지 않으며}, 「다른 트랙이 솔로 중」 경고도 뜨지 않아야 합니다.
 \item 요약: 마스터 음소거 = 모니터링을 0으로(내보내기에는 영향 없음), 마스터 솔로 = 램프만 바뀌고 누가 들리는지는 그대로.
 \end{itemize}
 
@@ -382,7 +382,7 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 채널 스트립 & 입력 게인(trim, 첫 단; GUI에서 편집 가능) & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
 채널 스트립 & 출력 게인(마지막 단, 페이더가 아님) & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
 채널 스트립 & 하이패스 차단 주파수(0 = 바이패스; 1–19 Hz는 20 Hz로 클램프) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = 바이패스) \\
-채널 스트립 & 스테레오 폭 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+채널 스트립 & 스테레오 폭(M/S 스케일링: $0$ = 모노, 사이드 신호 0; $1$ = 그대로; $2$ = 사이드 신호 2배; 별칭 \texttt{channel\_width}) & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
 EQ & 저역 셸프 게인 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 EQ & 중역 피크 게인 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
@@ -433,11 +433,11 @@ EQ 주파수 범위: 저역 20…1000 Hz(기본값 200), 중역 200…8000 Hz(�
 
 프리셋을 저장하면 사용자 프리셋 라이브러리에 기록됩니다. 프로젝트가 그 사용자 프리셋을 참조하면 저장 시 \texttt{collect\_embedded\_presets}가 참조된 프리셋의 내장 복사본을 프로젝트 컨테이너(\texttt{presets/user/})에 함께 넣습니다. 따라서 다른 프로젝트에서도 같은 사용자 라이브러리를 쓸 수 있고, 참조된 프리셋은 프로젝트와 함께 보존됩니다. MCP로 저장할 때 \texttt{includeUserPresets=false}를 지정하면 내장하지 않으며, 그 사용자 프리셋이 없는 수신자는 명확한 오류를 받습니다. 이 버전에는 즐겨찾기가 없습니다.
 
-행은 호스트가 \texttt{list\_presets\_json("all", None)} 에서 투영합니다. 화면은 그리기만 하고 디스크를 훑거나 파일 이름을 해석하지 않습니다. 행 끝의 「적용」이 \texttt{id} 를 올려 보내고, MCP \texttt{yeban\_apply\_preset} 와 같은 \texttt{build\_apply\_ops} 를 거쳐 \texttt{commit\_ops} 로 확정하므로 \textbf{되돌릴 수 있습니다}. 성공은 「\texttt{<X>} 를 track-... 에 적용했습니다」입니다. 건너뛴 것이 있으면 「센드 건너뜀: a, b」「매크로 건너뜀: N개」가 붙습니다(\texttt{host.rs}, \texttt{host.rs}). \textbf{건너뜀은 실패가 아닙니다} — 그 트랙에 해당 센드나 매크로가 없었을 뿐이고 나머지는 적용되었습니다. 샘플 라이브러리가 없을 때 팩토리 행은 목록에서 통째로 제거되고, 목록 위에 구조화된 「샘플 라이브러리 없음」 안내와 원클릭 다운로드 진입점이 나타나며, 사용자 행은 남습니다. 패널은 그대로 열리고, 팩토리 행이 있는 척하지 않습니다. 패널의 접근성 ID는 \texttt{preset-library-dialog} 입니다. 구분에 주의: \texttt{yeban\_preset\_bypass}는 기록한 이전 프리셋 상태를 복원하고 프리셋 디바이스 슬롯을 제거하는 것으로 디바이스별 바이패스 플래그와 무관하다. MCP 디바이스별 바이패스 필드는 \texttt{bypassed}이며 바이패스 플래그는 오토메이션으로 기록할 수 없다.
+행은 호스트가 \texttt{list\_presets\_json("all", None)} 에서 투영합니다. 화면은 그리기만 하고 디스크를 훑거나 파일 이름을 해석하지 않습니다. 행 끝의 「적용」이 \texttt{id} 를 올려 보내고, MCP \texttt{yeban\_apply\_preset} 와 같은 \texttt{build\_apply\_ops} 를 거쳐 \texttt{commit\_ops} 로 확정하므로 \textbf{되돌릴 수 있습니다}. 성공은 「\texttt{<X>} 를 track-... 에 적용했습니다」입니다. 건너뛴 것이 있으면 「센드 건너뜀: a, b」「매크로 건너뜀: N개」가 붙습니다(\texttt{host/exports\_library.rs}, \texttt{host/exports\_library.rs}). \textbf{건너뜀은 실패가 아닙니다} — 그 트랙에 해당 센드나 매크로가 없었을 뿐이고 나머지는 적용되었습니다. 샘플 라이브러리가 없을 때 팩토리 행은 목록에서 통째로 제거되고, 목록 위에 구조화된 「샘플 라이브러리 없음」 안내와 원클릭 다운로드 진입점이 나타나며, 사용자 행은 남습니다. 패널은 그대로 열리고, 팩토리 행이 있는 척하지 않습니다. 패널의 접근성 ID는 \texttt{preset-library-dialog} 입니다. 구분에 주의: \texttt{yeban\_preset\_bypass}는 기록한 이전 프리셋 상태를 복원하고 프리셋 디바이스 슬롯을 제거하는 것으로 디바이스별 바이패스 플래그와 무관하다. MCP 디바이스별 바이패스 필드는 \texttt{bypassed}이며 바이패스 플래그는 오토메이션으로 기록할 수 없다.
 
 삭제와 이름 변경은 사용자 프리셋에만 있으며 팩토리 행에는 둘 다 없습니다. 행 끝의 제거는 사용자 라이브러리 파일을 직접 지우고, 확인 단계가 없으며, 되돌리기 기록에도 들어가지 않아 되돌릴 수 없습니다. 현재 프로젝트의 트랙이 참조하고 있으면 삭제가 거부되고 그 트랙 이름이 표시됩니다. 프로젝트에 내장된 복사본도 함께 제거됩니다(내장 복사본만 있으면 그 복사본을 지웁니다). 이름 변경은 그 자리에서 이름을 편집해 사용자 라이브러리 파일만 바꿉니다. 빈 이름이나 기존 프리셋과 충돌하는 이름은 거부되고, 내장 복사본의 이름도 동기화됩니다. 패널에서 사용자 라이브러리에 이미 있는 이름으로 저장하면 그대로 거부됩니다. 몰래 덮어쓰지 않으며, 덮어쓰기를 고르는 확인 대화상자도 없습니다. 동명 프리셋을 덮어쓰고 영수증에 \texttt{overwritten} 라고 적는 것은 명시적으로 \texttt{overwrite:true} 를 준 MCP \texttt{yeban\_save\_preset} 뿐입니다. 패널 영수증 끝의 (覆盖同名) 표기는 패널 경로에서는 도달할 수 없습니다. 목록에는 필터, 검색, 정렬, 즐겨찾기가 없고 팩토리 행과 사용자 행이 섞여 있습니다. 필터링은 MCP 쪽에만 있어 \texttt{yeban\_list\_presets} 가 \texttt{kind=system/user/all}(기본값 \texttt{all}, 그 외 값은 오류)와 악기 slug 로 거르는 \texttt{instrument} 를 받으며, 패널은 항상 전부를 나열합니다. 샘플 라이브러리가 없을 때 여섯 팩토리 행은 목록에서 통째로 제거되고 목록 위에는 구조화된 안내와 다운로드 진입점만 남습니다. 사용자 행과 프로젝트 내장 행은 남으며, 사용자 행도 하나도 없으면 목록 영역에는 그 안내만 보입니다.
 
-행은 호스트가 \texttt{list\_presets\_json("all", None)} 에서 투영합니다. 화면은 그리기만 하고 디스크를 훑거나 파일 이름을 해석하지 않습니다. 행 끝의 「적용」이 \texttt{id} 를 올려 보내고, MCP \texttt{yeban\_apply\_preset} 와 같은 \texttt{build\_apply\_ops} 를 거쳐 \texttt{commit\_ops} 로 확정하므로 \textbf{되돌릴 수 있습니다}. 성공은 「\texttt{<X>} 를 track-... 에 적용했습니다」입니다. 건너뛴 것이 있으면 「센드 건너뜀: a, b」「매크로 건너뜀: N개」가 붙습니다(\texttt{host.rs}, \texttt{host.rs}). \textbf{건너뜀은 실패가 아닙니다} — 그 트랙에 해당 센드나 매크로가 없었을 뿐이고 나머지는 적용되었습니다. 샘플 라이브러리가 없을 때 목록은 구조화된 「샘플 라이브러리 없음」 안내와 원클릭 다운로드 진입점으로 바뀝니다. 패널은 그대로 열리고, 행이 있는 척하지 않습니다. 패널의 접근성 ID는 \texttt{preset-library-dialog} 입니다. 구분에 주의: \texttt{yeban\_preset\_bypass}는 적용 전 스냅샷을 복원하고 프리셋 디바이스 슬롯을 제거하는 것으로 디바이스별 바이패스 플래그와 무관하다. MCP 디바이스별 바이패스 필드는 \texttt{bypassed}이며 바이패스 플래그는 오토메이션으로 기록할 수 없다. 프리셋을 적용할 때는 다섯 범주——\texttt{instrument}, \texttt{strip}, \texttt{effects}, \texttt{sends}, \texttt{macros}—— 중에서 고른다. MCP \texttt{yeban\_apply\_preset}은 이를 \texttt{categories} 인자로 받고(생략하면 다섯 모두, 알 수 없는 이름은 즉시 거부), 패널의 「적용」은 항상 다섯 모두를 적용하며 범주 선택기가 없다. 바이패스 스위치도 MCP 도구 \texttt{yeban\_preset\_bypass}이다(\texttt{bypassed:true}는 적용 전 스냅샷을 복원하고, \texttt{bypassed:false}는 현재 프리셋을 다시 적용한다. 제안 경로이며 \texttt{autoMerge:true}이면 한 번에 들어간다).
+행은 호스트가 \texttt{list\_presets\_json("all", None)} 에서 투영합니다. 화면은 그리기만 하고 디스크를 훑거나 파일 이름을 해석하지 않습니다. 행 끝의 「적용」이 \texttt{id} 를 올려 보내고, MCP \texttt{yeban\_apply\_preset} 와 같은 \texttt{build\_apply\_ops} 를 거쳐 \texttt{commit\_ops} 로 확정하므로 \textbf{되돌릴 수 있습니다}. 성공은 「\texttt{<X>} 를 track-... 에 적용했습니다」입니다. 건너뛴 것이 있으면 「센드 건너뜀: a, b」「매크로 건너뜀: N개」가 붙습니다(\texttt{host/exports\_library.rs}, \texttt{host/exports\_library.rs}). \textbf{건너뜀은 실패가 아닙니다} — 그 트랙에 해당 센드나 매크로가 없었을 뿐이고 나머지는 적용되었습니다. 샘플 라이브러리가 없을 때 목록은 구조화된 「샘플 라이브러리 없음」 안내와 원클릭 다운로드 진입점으로 바뀝니다. 패널은 그대로 열리고, 행이 있는 척하지 않습니다. 패널의 접근성 ID는 \texttt{preset-library-dialog} 입니다. 구분에 주의: \texttt{yeban\_preset\_bypass}는 적용 전 스냅샷을 복원하고 프리셋 디바이스 슬롯을 제거하는 것으로 디바이스별 바이패스 플래그와 무관하다. MCP 디바이스별 바이패스 필드는 \texttt{bypassed}이며 바이패스 플래그는 오토메이션으로 기록할 수 없다. 프리셋을 적용할 때는 다섯 범주——\texttt{instrument}, \texttt{strip}, \texttt{effects}, \texttt{sends}, \texttt{macros}—— 중에서 고른다. MCP \texttt{yeban\_apply\_preset}은 이를 \texttt{categories} 인자로 받고(생략하면 다섯 모두, 알 수 없는 이름은 즉시 거부), 패널의 「적용」은 항상 다섯 모두를 적용하며 범주 선택기가 없다. 바이패스 스위치도 MCP 도구 \texttt{yeban\_preset\_bypass}이다(\texttt{bypassed:true}는 적용 전 스냅샷을 복원하고, \texttt{bypassed:false}는 현재 프리셋을 다시 적용한다. 제안 경로이며 \texttt{autoMerge:true}이면 한 번에 들어간다).
 
 
 기타 프리셋과 픽업 위치 부재: 여섯 공장 프리셋 중 Guitar Warm Room은 초안입니다(프리셋 JSON에 \texttt{draft:true}), 수치는 청음 확인을 기다리고 두 매크로 노브는 아직 매핑되지 않아 돌려도 효과가 없습니다. 수치를 확정본으로 보지 마십시오. 기타 SFZ 사운드는 emilyguitar와 Spanish Classical Guitar, 분류 Guitar입니다. 일렉 기타 픽업 위치(넥/브리지, 싱글/험버커)는 옵션이 없어 SFZ 리전과 키스위치에 의존해야 합니다.

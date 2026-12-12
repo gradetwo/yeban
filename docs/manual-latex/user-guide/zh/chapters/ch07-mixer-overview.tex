@@ -222,7 +222,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 能力边界与现状登记：工程里没有音频分组轨（只有辅助返回轨与显示折叠），也没有 VCA。一条轨可以同时挂多条输出边——并行双通路的信号会求和，重复求和也可能发生（同源同目标同类型的重复边仍被拒绝，见「路由图」一节）。工程内辅助返回轨的数量不限；SFZ 乐器内部 aux 上限 8（\texttt{MAX\_AUX\_BUS}）是乐器内部的另一层，与工程总线无关。
 
-没有辅助返回轨时也能一步创建发送：点「新建发送」即可，宿主会在同一批操作里先建出辅助返回轨、再连上这条发送——一次点击、一步撤销，不是"先建轨再连边"的两步；已有辅助返回轨时，在目的地选择器里直接选中即可（\texttt{lower\_dock.slint} 的 \texttt{send-create-onestep}、\texttt{host.rs} 调 \texttt{send\_create\_ops\_for}）。
+没有辅助返回轨时也能一步创建发送：点「新建发送」即可，宿主会在同一批操作里先建出辅助返回轨、再连上这条发送——一次点击、一步撤销，不是"先建轨再连边"的两步；已有辅助返回轨时，在目的地选择器里直接选中即可（\texttt{lower\_dock.slint} 的 \texttt{send-create-onestep}、\texttt{host/devices\_transport.rs} 调 \texttt{send\_create\_ops\_for}）。
 
 发送与总线的连接也能在路由图上操作：下坞发送区的路由图（\texttt{routing\_graph.slint}，回调经 \texttt{host::wire\_routing\_graph} 接到宿主）画出每条轨到辅助返回、到主总线的连接，可查看、断开、改线；这些改动同样走撤销。
 
@@ -230,7 +230,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 \screenshot{ch07-sends}{下坞「设备机架」页签内的发送与轨路由区，显示目标总线、增益与创建/移除入口}
 
-还没有辅助返回轨时也不用先建：工程里一条辅助返回轨都没有时，「新建发送」按钮会改写成「新建发送（自动建辅助返回）」（\texttt{lower\_dock.slint} \texttt{send-create-button}）。点一次，宿主在同一批操作里先建一条辅助返回轨、再建这条发送（\texttt{bridge.rs} \texttt{send\_create\_ops\_for}、\texttt{host.rs}），撤销也是一步。
+还没有辅助返回轨时也不用先建：工程里一条辅助返回轨都没有时，「新建发送」按钮会改写成「新建发送（自动建辅助返回）」（\texttt{lower\_dock.slint} \texttt{send-create-button}）。点一次，宿主在同一批操作里先建一条辅助返回轨、再建这条发送（\texttt{bridge.rs} \texttt{send\_create\_ops\_for}、\texttt{host/devices\_transport.rs}），撤销也是一步。
 
 下坞还有一个「路由图」页签：以节点与连线展示整条路由（\texttt{routing\_graph.slint}），可以断开一条边、把一条边改到新目标（点目的地立即提交），或为当前轨新建一条连接（输出或发送）。非法连线在提交时被模型拒绝，原因写在状态行里；侧链边不能在这里改目标。
 
@@ -306,13 +306,13 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 \item 监听控制室主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 第 10.7 节。）
 \end{itemize}
 
-柱高把 $-120$ dBFS--$0$ dBFS 线性映射到 $0$--$1$（dB 域，不是幅度域）：通道条与混音主条柱高 $>0.8$ 相当于 $-24.0$ dBFS，监听控制室主控柱 $>0.85$ 相当于 $-18.0$ dBFS、$>0.70$ 相当于 $-36.0$ dBFS。这与第 5 章输入表不同：那里条形吃线性幅度，这里柱高是 dB 线性。峰值保持是 $20$ dB/s 指数衰减，不是先保持 $N$ 秒再掉；RMS 时间常数 $\tau=300$ ms；默认 $375$ 帧/s，“帧”即一个量子，按 \texttt{sample\_rate} / \texttt{block\_frames} 重设。过载时数字读数带 $+$ 前缀（如 $+3.0$）；$+\infty$ 的显示上限为 $+12.0$ dBFS；柱高顶格 $1.0$ 与读数上限 $+12$ 是两件事。
+柱高把 $-120$ dBFS--$0$ dBFS 线性映射到 $0$--$1$（dB 域，不是幅度域）：通道条与混音主条柱高 $>0.8$ 相当于 $-24.0$ dBFS，监听控制室主控柱 $>0.85$ 相当于 $-18.0$ dBFS、$>0.70$ 相当于 $-36.0$ dBFS。这与第 5 章输入表不同：那里条形吃线性幅度，这里柱高是 dB 线性。引擎帧里虽有峰值保持（\texttt{peak\_hold}，$20$ dB/s 指数衰减，不是先保持 $N$ 秒再掉），但它不上屏：柱子上没有保持标记，柱高与数字读数都是每个量子的采样峰值（样本峰值，不是样本间真峰值；真峰值另有读数）；RMS 时间常数 $\tau=300$ ms；默认 $375$ 帧/s，“帧”即一个量子，按 \texttt{sample\_rate} / \texttt{block\_frames} 重设。过载时数字读数带 $+$ 前缀（如 $+3.0$）；$+\infty$ 的显示上限为 $+12.0$ dBFS；柱高顶格 $1.0$ 与读数上限 $+12$ 是两件事。
 
 主控柱有两套阈值：下坞混音主条与通道条同用 $0.8$，监听控制室主控柱则更早变色（$0.85$ 告警红、$0.70$ 警示金），这是刻意的不对称。
 
-\textbf{削波的判定}是「峰值 $> 0$ dBFS」，每帧算一次；命中后该节点的过载态\textbf{锁存}：电平回落到 0 以下，柱子仍然红（\texttt{meters.rs} \texttt{MeterFrame::over} 定义、\texttt{over\_latched} 锁存、\texttt{clear\_over\_latches} 清零）。轨道与主总线\textbf{各自独立锁存}，主控红不代表某条轨红，反之亦然。
+\textbf{削波的判定}是「峰值 $> 0$ dBFS」，每帧算一次；命中后该节点的过载态\textbf{锁存}：电平回落到 0 以下，柱子仍然红（\texttt{meters.rs} \texttt{ChannelMeter::over} 定义、\texttt{over\_latched} 锁存、\texttt{clear\_over\_latches} 清零）。轨道与主总线\textbf{各自独立锁存}，主控红不代表某条轨红，反之亦然。
 
-\textbf{什么时候清零}：（1）点击主控电平条（界面的 \texttt{meter-over-clear}）；（2）\textbf{走带停止}——每次刷新都会检查「是否在播放」，停了就清（\texttt{host.rs} \texttt{pump\_meters}）。清零同时重置控制室的积分与真峰值保持，下一次播放从当下重新锁存。
+\textbf{什么时候清零}：（1）点击主控电平条（界面的 \texttt{meter-over-clear}）；（2）\textbf{走带停止}——每次刷新都会检查「是否在播放」，停了就清（\texttt{host/devices\_transport.rs} \texttt{pump\_meters}）。清零同时重置控制室的积分与真峰值保持，下一次播放从当下重新锁存；点击主控电平条清零时，各通道条的过载锁存也一并清除。引擎重建或换流（\texttt{adopt}）只重置积分与真峰值保持，不清过载锁存，锁存仍靠点主控电平条或停止走带清除。
 
 \textbf{过期（stale）与保持口径}：连续超过 \texttt{METER\_STALE\_AFTER\_TICKS}（$12$）个刷新周期没有新量子，电平判为过期：电平柱置灰，峰值与 RMS 读数显示 \texttt{--}（\texttt{meters.rs} \texttt{is\_stale}）。这表示引擎已停或设备掉线、界面收不到新电平，不是音频丢音；恢复供数后自动回到实时。主总线真峰值保持是自上次清零以来各量子真峰值的最大值，同一量子只入账一次，只收大于 $-120$ dBFS 的有限值；清零同时重置积分响度与真峰值保持。界面行数与投影轨道数失配时只告警一次（\texttt{note\_length\_mismatch}），恢复对齐后下一次失配再报（\texttt{clear\_length\_mismatch}），不会每帧刷屏。
 
@@ -322,7 +322,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{主总线静音}：静音后主总线增益折成 \texttt{0.0}（\texttt{snapshot.rs} \texttt{from\_parts}）——只静音实时监听：听到静音，但电平表仍显示真实信号；导出自动旁通主总线静音（\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}），导出的文件不受影响。
-\item \textbf{主总线独奏}：按钮状态照常切换，但按 Logic Pro 口径\textbf{不参与全工程 \texttt{any\_solo} 扫描}（\texttt{host.rs}：必须走 \texttt{any\_solo\_excluding\_master}）。因此按下主总线独奏\textbf{不会}让其它轨一起静默，也不应触发「其它轨道正在 Solo」警告。
+\item \textbf{主总线独奏}：按钮状态照常切换，但按 Logic Pro 口径\textbf{不参与全工程 \texttt{any\_solo} 扫描}（\texttt{project.rs}：必须走 \texttt{any\_solo\_excluding\_master}）。因此按下主总线独奏\textbf{不会}让其它轨一起静默，也不应触发「其它轨道正在 Solo」警告。
 \item 判读口诀：主总线静音 = 监听归零（不影响导出）；主总线独奏 = 只换灯，不改谁出声。
 \end{itemize}
 
@@ -356,7 +356,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 通道条 & 输入增益（trim，链首第一级；GUI 可编辑） & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
 通道条 & 输出增益（通道条末级，非推子） & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
 通道条 & 低切转折频率（0 = 旁通；1--19 Hz 钳到 20 Hz） & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$（0 = 旁通） \\
-通道条 & 立体声宽度 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+通道条 & 立体声宽度（M/S 缩放：$0$ = 单声道、侧信号归零，$1$ = 原样，$2$ = 侧信号加倍；别名 \texttt{channel\_width}） & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
 EQ & 低架增益 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 EQ & 中频峰值增益 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
@@ -404,9 +404,9 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
 
 另存的预制写进用户预制库；工程引用该用户预制时，保存缺省把自包含副本一并写入工程容器（\texttt{presets/user/}），换机打开仍可用，同一份用户库在别的工程里也照样可用。经 MCP 保存时可用 \texttt{includeUserPresets=false} 不内嵌，此时接收方缺该用户预制会响亮报错。本版本没有收藏夹。
 
-列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，工厂行整体移除，列表上方换成一条结构化的「样本库缺失」说明并给一键下载入口，用户行仍在；面板仍能打开，不会假装有工厂内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复记下的旧预制状态并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。
+列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host/exports\_library.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，工厂行整体移除，列表上方换成一条结构化的「样本库缺失」说明并给一键下载入口，用户行仍在；面板仍能打开，不会假装有工厂内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复记下的旧预制状态并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。
 
-列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复应用前快照并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。 应用预制时可从五类中选择——\texttt{instrument}、\texttt{strip}、\texttt{effects}、\texttt{sends}、\texttt{macros}：MCP \texttt{yeban\_apply\_preset} 以 \texttt{categories} 参数接收（省略即五类全开，未知类名直接拒绝），面板的「应用」则恒五类全开、没有类别选择器。旁通开关也是 MCP 工具 \texttt{yeban\_preset\_bypass}（\texttt{bypassed:true} 恢复应用前快照，\texttt{bypassed:false} 按当前预制重新应用；走提案路径，\texttt{autoMerge:true} 一次落 main）。
+列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host/exports\_library.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复应用前快照并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。 应用预制时可从五类中选择——\texttt{instrument}、\texttt{strip}、\texttt{effects}、\texttt{sends}、\texttt{macros}：MCP \texttt{yeban\_apply\_preset} 以 \texttt{categories} 参数接收（省略即五类全开，未知类名直接拒绝），面板的「应用」则恒五类全开、没有类别选择器。旁通开关也是 MCP 工具 \texttt{yeban\_preset\_bypass}（\texttt{bypassed:true} 恢复应用前快照，\texttt{bypassed:false} 按当前预制重新应用；走提案路径，\texttt{autoMerge:true} 一次落 main）。
 另存的预制写进用户预制库；保存工程时，被轨道引用的用户预制会以内嵌副本随工程保存。
 换一个工程打开，同一份用户库照样可用。
 
