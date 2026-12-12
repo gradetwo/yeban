@@ -19,6 +19,9 @@
 轨道 & \texttt{TrackV3.pan}，混音台每轨的声相格 & $-1$–$+1$；所有轨、总线与主总线各有一份；可写 \texttt{TrackPan} 自动化 \\
 通道条 & \texttt{strip\_width}、\texttt{mono\_below\_hz}、\texttt{ms\_mid\_*} & 只在这条轨挂了通道条器件时存在；不是推子旁的宽度旋钮 \\
 SFZ 区域 & 区域里的 \texttt{pan}、\texttt{width}、\texttt{position} & 只对采样器区域生效；只写在 SFZ 文件里，界面不提供编辑 \\
+音频片段 & 片段 \texttt{pan}（\texttt{setClipAudioExtras}） & 同片段摆放共享；固定 $-3$ dB 律 \\\\
+lane 组 & \texttt{LaneChainDef.pan} & 逐组覆盖；固定 $-3$ dB 律 \\\\
+鼓机逐音色 & 各打击件 \texttt{*\_pan} & 固定 $\cos/\sin\times\sqrt2$ 律 \\\\
 \hline
 \end{tabular}
 \caption{夜半的三层声像参数}
@@ -50,7 +53,7 @@ SFZ 区域 & 区域里的 \texttt{pan}、\texttt{width}、\texttt{position} & �
 \end{tikzpicture}
 \end{center}
 
-三层表之外还有两个子层。其一是片段池级声相：同一音频片段的多个摆放共享一份片段 \texttt{pan}，入口是 MCP 的 \texttt{setClipAudioExtras}；实时引擎在监听时施加它（固定 $-3$ dB 律），但离线导出不施加片段声相、只用轨道声相，因此监听与导出的声像可能不一致——这是当前现状，不要靠片段声相做导出定位。其二是 lane 组声相 \texttt{LaneChainDef.pan}：逐件（逐组）覆盖，\texttt{None} 时跟随命中声部的 SFZ 声像求值。片段、lane 与 SFZ 三个子层恒用 $-3$ dB 律，不随工程 \texttt{pan\_law}；工程声相律只影响轨道层。把工程改成 \texttt{Linear} 或 $-6$ dB 后，子层台阶仍是 $3.01$ dB。
+三层表之外还有两个子层。其一是片段池级声相：同一音频片段的多个摆放共享一份片段 \texttt{pan}，入口是 MCP 的 \texttt{setClipAudioExtras}；实时引擎在监听时施加它（固定 $-3$ dB 律），但离线导出不施加片段声相、只用轨道声相，因此监听与导出的声像可能不一致——这是当前现状，不要靠片段声相做导出定位。其二是 lane 组声相 \texttt{LaneChainDef.pan}：逐件（逐组）覆盖，\texttt{None} 时跟随命中声部的 SFZ 声像求值。片段、lane 与 SFZ 三个子层恒用 $-3$ dB 律，不随工程 \texttt{pan\_law}；工程声相律只影响轨道层。把工程改成 \texttt{Linear} 或 $-6$ dB 后，子层台阶仍是 $3.01$ dB。鼓机逐音色 pan 亦是固定律子层（等功率 $\cos/\sin$ 乘 $\sqrt2$ 归一，见下节），同样不随工程 \texttt{pan\_law}；改 \texttt{pan\_law} 只影响轨道、总线与主总线三层。
 
 \screenshot{mixer-pan-strip}{混音台选中一条轨，声相格显示 C 或 L50/R50；推子与声相值可见。}
 
@@ -186,7 +189,7 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 
 单声道兼容不是一条插件，而是控制室监听段的一组开关。按 F4 打开监听控制室与响度计，面板右侧有 \texttt{DIM}、\texttt{MONO}、\texttt{SIDE} 三个按钮；下坞主控条上也有一个 \texttt{MONO}，它和控制室是同一个布尔，不是两份状态。
 
-监听总线另有 MON A / MON B 两路：MON A 是近场全频立体声，MON B 是单声道下混参考（下混公式 $m=(L+R)/2$ 见第一章），切到 MON B 只改监听。MON A 的 trim/mute 状态仍生效：trim 缩放两声道、mute 写零，只有增益为 $1$ 且未静音时才逐位不动；界面未暴露这两个控件，属状态面。另有两处缺席须明示：轨道层只有单 \texttt{pan}，没有 dual-pan/balance 双声相模式（SFZ 立体声 \texttt{pan} 的平衡语义不等于轨道双声相）；导出固定立体声，没有单声道下混导出选项，\texttt{MONO} 与 MON B 都只是监听检查，不会把导出变成单声道。
+监听总线另有 MON A / MON B 两路：MON A 是近场全频立体声，MON B 是单声道下混参考（下混公式 $m=(L+R)/2$ 见第一章），切到 MON B 只改监听。MON A 的 trim/mute 状态仍生效：trim 缩放两声道、mute 写零，只有增益为 $1$ 且未静音时才逐位不动；界面未暴露这两个控件，属状态面。另有两处缺席须明示：轨道层只有单 \texttt{pan}，没有 dual-pan/balance 双声相模式（SFZ 立体声 \texttt{pan} 的平衡语义不等于轨道双声相）；导出固定立体声，没有单声道下混导出选项，\texttt{MONO} 与 MON B 都只是监听检查，不会把导出变成单声道。总线级在 \texttt{DIM}/\texttt{MONO}/\texttt{SIDE} 之前施加：先按所选总线处理（MON A 原样、MON B 折叠为 $(L+R)/2$），再过三个开关；因此 MON B 与 \texttt{SIDE} 同开时先折叠成单声道再取差分，结果是静音，不是差信号。每路总线各有自己的增益 trim 与静音，界面均无入口。\texttt{DIM}/\texttt{MONO}/\texttt{SIDE} 与总线选择都不进 \texttt{settings.json}，重启后回到全关与总线 A。
 
 \screenshot{control-room-mono-side}{F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。}
 
