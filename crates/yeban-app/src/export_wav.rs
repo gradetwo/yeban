@@ -2316,6 +2316,8 @@ mod t2016544_tests {
             None
         );
         assert_eq!(container_for_export_path(Path::new("/tmp/out.wav")), None);
+    }
+}
 
 mod tests {
     use super::WavExportError;
