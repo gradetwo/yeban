@@ -184,6 +184,13 @@ Content & Location in the project \\
 
 컨테이너 한도는 쓰기와 읽기가 비대칭입니다. 쓰기 쪽은 ZIP32 상한에만 제한됩니다(최대 65534개 항목, 항목당 및 전체 각 약 4 GiB). 읽기 쪽은 더 엄격합니다(최대 4096개 항목, 항목당 2 GB, 압축 해제 총 8 GB, 팽창 비율 100:1). 항목 수나 단일 항목 크기가 둘 사이에 들어가면 저장은 성공으로 표시되지만 이 컴퓨터에서 다시 열 때 \texttt{TooManyEntries} 또는 \texttt{EntryTooLarge}로 실패합니다. 저장 성공이 이 컴퓨터에서 다시 열 수 있음을 보장하지 않습니다. \texttt{.yeban}은 stored(압축 방식 0)만 받아들이고 쓰기는 항상 stored이며 압축하지 않으므로 파일은 소재 원본 크기에 가깝습니다. 외부 zip/7-Zip의 기본 deflate로 다시 포장하면 프로젝트가 깨지고 지원하지 않는 압축 방식으로 거부됩니다.
 
+\subsection{프로젝트 메타데이터: description, tags, 두 개의 타임스탬프}
+
+프로젝트에는 메타데이터 필드 묶음(\texttt{metadata})이 있습니다. \texttt{description}(작품 설명, 사람이 읽는 한 단락), \texttt{tags}(자유 태그, 짧은 단어 여러 개 가능), \texttt{created\_at\_unix\_ms}와 \texttt{modified\_at\_unix\_ms}(생성 시각과 최종 수정 시각, Unix 밀리초)입니다. 쓰는 길은 두 가지뿐입니다. 프로젝트 파일의 \texttt{project.json}에서 같은 이름 필드를 고치거나, MCP로 프로젝트에 쓰는 것입니다. GUI에는 메타데이터 편집면이 없고, ``프로젝트 이름 바꾸기...''는 제목 \texttt{title}만 바꾸며 이 네 필드는 건드리지 않습니다. 빈 프로젝트의 \texttt{description}과 \texttt{tags}는 비어 있고, 두 타임스탬프는 생성 시 호스트가 기록합니다.
+
+이 버전에는 \textbf{프로젝트 주석(comment) 필드가 없습니다}. 메모를 남기려면 둘 중 하나를 고르십시오. 문단 설명은 \texttt{description}, 짧고 검색 가능한 분류는 \texttt{tags}입니다. 둘 다 자유 텍스트이며 오디오 렌더링에 관여하지 않고 소리 결과를 바꾸지 않습니다.
+
+가사는 메타데이터에도 트랙에도 없습니다. 가사는 \textbf{최상위 타임라인} \texttt{lyrics}(tick을 가진 \texttt{LyricLine}의 집합)이며 \texttt{TrackKind}의 한 종류가 아닙니다. 트랙은 MIDI, 오디오, 보조 리턴, 마스터 네 가지뿐이므로 ``가사 트랙''도 가사 편집면도 없습니다. 쓰는 방법은 두 가지뿐입니다. MCP의 \texttt{SetLyrics}는 타임라인 전체를 교체하고(증분 추가가 아님), 명령줄 \texttt{--export-lyrics <path.lrc>}는 기존 타임라인을 LRC로 내보냅니다. GUI 편집기는 없습니다.이 두 출구의 명령줄과 MCP 세부 사항은 진입점 장에 있으므로 여기서 반복하지 않습니다.
 
 \section{템플릿: 템플릿에서 새로 만들기, 템플릿으로 저장, 팩토리 디렉터리}
 

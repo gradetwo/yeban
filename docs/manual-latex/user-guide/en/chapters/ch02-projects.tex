@@ -188,6 +188,13 @@ Archiving keeps the whole asset pool: pool bytes that are currently unreferenced
 
 Container limits are asymmetric between writing and reading, and this matters: the write side is bounded only by the ZIP32 ceiling (at most 65534 entries, about 4 GiB per entry and for the whole archive); the read side is stricter (at most 4096 entries, 2 GB per entry, 8 GB total unpacked, 100:1 expansion ratio). If the entry count or a single entry's size falls between the two, saving reports success yet reopening on this machine fails with \texttt{TooManyEntries} or \texttt{EntryTooLarge}---a successful save does not guarantee the file can be reopened here. A \texttt{.yeban} file accepts only stored entries (compression method 0); writing is always stored and uncompressed, so the file is close to the original size of its material. Repacking with an external zip/7-Zip at its default deflate breaks the project and is rejected as an unsupported compression method.
 
+\subsection{Project metadata: description, tags and two timestamps}
+
+A project carries a set of metadata fields (\texttt{metadata}): \texttt{description} (a work description, one paragraph meant for humans), \texttt{tags} (free-form labels, several short words allowed), and \texttt{created\_at\_unix\_ms} / \texttt{modified\_at\_unix\_ms} (creation and last-modified instants, Unix milliseconds). There are only two ways in: edit the same-named fields in the project file's \texttt{project.json}, or use MCP project writes. The GUI has no metadata editor; ``Rename Project...'' changes only the title \texttt{title} and leaves these four fields alone. An empty project has an empty \texttt{description} and empty \texttt{tags}, and the host writes both timestamps at creation.
+
+This version has \textbf{no project comment field}. To leave a note, pick one: prose goes into \texttt{description}, short searchable labels into \texttt{tags}; both are free text and neither takes part in audio rendering or changes the acoustic result.
+
+Lyrics live neither in the metadata nor on a track: lyrics are a \textbf{top-level timeline} \texttt{lyrics} (a set of \texttt{LyricLine} entries carrying ticks), not a \texttt{TrackKind} — tracks are only MIDI, audio, aux return and master, so there is no ``lyrics track'' and no lyrics editing surface. Lyrics can be written in exactly two ways: the MCP \texttt{SetLyrics} replaces the whole timeline (not an incremental append), and the command line \texttt{--export-lyrics <path.lrc>} exports the existing timeline to LRC. There is no GUI editor.The command-line and MCP details of these two exits live in the entry-points chapter and are not repeated here.
 
 \section{Templates: New From Template, Save As, Factory Directory}
 

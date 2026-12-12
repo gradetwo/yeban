@@ -171,6 +171,13 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 容器限额读写不对称，须先知道：写侧只受 ZIP32 天花板约束（最多 65534 个条目、单条与整包各约 4 GiB）；读侧上限更严（最多 4096 个条目、单条 2 GB、总解压 8 GB、膨胀比 100:1）。条目数或单条体积落入两者之间的区间时，保存会报成功、本机重开却报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}——保存成功不代表本机可再打开。\texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
 
+\subsection{工程元数据：description、tags 与两个时间戳}
+
+工程里有一组元数据字段（\texttt{metadata}）：\texttt{description}（作品描述，一段给人读的说明）、\texttt{tags}（自由标签，可多条短词）、\texttt{created\_at\_unix\_ms} 与 \texttt{modified\_at\_unix\_ms}（创建与最后修改时刻，Unix 毫秒）。写入口径只有两条：改工程文件里 \texttt{project.json} 的同名字段，或走 MCP 的工程写入。GUI 没有元数据编辑面板，「重命名工程...」只改标题 \texttt{title}，不动这四个字段；空工程的 \texttt{description} 与 \texttt{tags} 都是空，两个时间戳由宿主在创建时写入。
+
+本版本\textbf{没有工程注释（comment）字段}。要留笔记，二选一：成段的说明写 \texttt{description}，短标签、可检索的分类写 \texttt{tags}；两者都是自由文本，不参与音频渲染，也不改变工程的声学结果。
+
+歌词既不在元数据里，也不在轨道上：歌词是\textbf{顶层时间轴} \texttt{lyrics}（一组带 tick 的 \texttt{LyricLine}），不是 \texttt{TrackKind} 的一种——轨道只有 MIDI、音频、辅助返回、主总线四类，所以界面里既没有「歌词轨」，也没有歌词编辑面。写歌词只有两条路：MCP 的 \texttt{SetLyrics} 整体替换整个时间轴（不是增量追加），以及命令行 \texttt{--export-lyrics <path.lrc>} 把现有时间轴导成 LRC；没有 GUI 编辑器。这两条出口的命令行与 MCP 细节见「命令行入口」一章，本节不重复展开。
 
 \section{模板：新建、另存为与工厂目录}
 
