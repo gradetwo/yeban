@@ -109,6 +109,8 @@ El contrato de efectos de Yeban tiene un grupo limitador independiente: umbral d
 
 La puerta y el expansor ahora están integrados en Yeban como un grupo de inserción unificado \texttt{NoiseGate}, conectado tanto en la reproducción en tiempo real como en la exportación sin conexión. Admite el modo Puerta (relación predeterminada 20:1) y el modo Expansor (relación predeterminada 2:1), con los parámetros \texttt{gate.threshold\_db} ($-80$ a $0$ dB), \texttt{gate.range\_db} ($-96$ a $0$ dB), \texttt{gate.ratio} ($1$ a $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db} y filtros de sidechain \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. La inserción con un clic en el rack sigue cubriendo solo EQ, reverberación y compresor, por lo que los parámetros de la puerta de ruido se escriben mediante los datos del proyecto o MCP.
 
+Los valores predeterminados son los siguientes. Puerta: umbral $-40$ dB, rango $-80$ dB, relación $20$, ataque $1$ ms, retención $20$ ms, liberación $100$ ms, histéresis $2$ dB, paso alto de sidechain $0$ Hz (en bypass), paso bajo de sidechain $20000$ Hz (en bypass). Preajuste del expansor: umbral $-30$ dB, rango $-24$ dB, relación $2$, ataque $5$ ms, retención $10$ ms, liberación $150$ ms, histéresis $1{,}5$ dB.
+
 \section{Comparación de decisiones: compresión en serie y en paralelo}
 
 La compresión no es solo «cuánto». Con los mismos ajustes, la compresión en serie y en paralelo hacen trabajos distintos: la serie cambia la dinámica de toda la señal, mientras que la paralela conserva la original y solo añade una capa densa. Decida si necesita controlar los picos o preservar los transitorios.

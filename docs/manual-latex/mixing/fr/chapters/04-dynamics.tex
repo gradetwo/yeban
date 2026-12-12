@@ -109,6 +109,8 @@ Le contrat d'effet de Yeban a un groupe de limiteur séparé: seuil $-30$–$0$ 
 
 La porte de bruit (gate) et l'expanseur sont désormais intégrés à Yeban sous la forme d'un groupe d'insertion unifié \texttt{NoiseGate}, câblé à la fois en lecture temps réel et en export hors ligne. Il prend en charge le mode Gate (ratio par défaut 20:1) et le mode Expander (ratio par défaut 2:1), avec les paramètres \texttt{gate.threshold\_db} ($-80$ à $0$ dB), \texttt{gate.range\_db} ($-96$ à $0$ dB), \texttt{gate.ratio} ($1$ à $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db}, ainsi que les filtres de sidechain \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. L'insertion en un clic dans le rack ne couvre encore que l'EQ, la réverbération et le compresseur ; les paramètres de porte de bruit s'écrivent donc via les données du projet ou MCP.
 
+Les valeurs par défaut sont les suivantes. Gate : seuil $-40$ dB, plage $-80$ dB, ratio $20$, attaque $1$ ms, maintien $20$ ms, relâchement $100$ ms, hystérésis $2$ dB, passe-haut de sidechain $0$ Hz (contourné), passe-bas de sidechain $20000$ Hz (contourné). Préréglage Expander : seuil $-30$ dB, plage $-24$ dB, ratio $2$, attaque $5$ ms, maintien $10$ ms, relâchement $150$ ms, hystérésis $1{,}5$ dB.
+
 
 \section{Comparaison des approches : compression en série et compression parallèle}
 

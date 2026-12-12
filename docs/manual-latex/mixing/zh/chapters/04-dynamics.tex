@@ -109,6 +109,8 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门\index{噪声门 (noise gate)}需通过工程或 MCP 写入参数后生效。
 
+缺省值如下。Gate：阈值 $-40$ dB、最大衰减范围 $-80$ dB、比率 $20$、起音 $1$ ms、保持 $20$ ms、释放 $100$ ms、迟滞 $2$ dB、侧链高通 $0$ Hz（旁通）、侧链低通 $20000$ Hz（旁通）。Expander 预设：阈值 $-30$ dB、最大衰减范围 $-24$ dB、比率 $2$、起音 $5$ ms、保持 $10$ ms、释放 $150$ ms、迟滞 $1.5$ dB。
+
 
 \section{决策对比：串行压缩与并行压缩}
 

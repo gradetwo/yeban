@@ -109,6 +109,8 @@ Yeban's effect contract has a separate limiter group: threshold $-30$–$0$ dB (
 
 Gate and expander are now built into Yeban as a unified \texttt{NoiseGate} insert group wired in both real-time playback and offline export. It supports Gate mode (default ratio 20:1) and Expander mode (default ratio 2:1), with parameters \texttt{gate.threshold\_db} ($-80$ to $0$ dB), \texttt{gate.range\_db} ($-96$ to $0$ dB), \texttt{gate.ratio} ($1$ to $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db}, and sidechain filters \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. One-click rack insertion still covers only EQ, Reverb, and Compressor, so noise-gate\index{noise gate} parameters are written via project data or MCP.
 
+The defaults are as follows. Gate: threshold $-40$ dB, range $-80$ dB, ratio $20$, attack $1$ ms, hold $20$ ms, release $100$ ms, hysteresis $2$ dB, sidechain high-pass $0$ Hz (bypassed), sidechain low-pass $20000$ Hz (bypassed). Expander preset: threshold $-30$ dB, range $-24$ dB, ratio $2$, attack $5$ ms, hold $10$ ms, release $150$ ms, hysteresis $1.5$ dB.
+
 
 \section{Decision comparison: serial versus parallel compression}
 

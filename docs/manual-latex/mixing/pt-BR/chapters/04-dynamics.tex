@@ -147,6 +147,8 @@ um dispositivo limitador real.
 
 Gate e expansor agora vêm embutidos no Yeban como um grupo de insert unificado \texttt{NoiseGate}, conectado tanto à reprodução em tempo real quanto à exportação offline. Ele oferece modo Gate (razão padrão 20:1) e modo Expansor (razão padrão 2:1), com os parâmetros \texttt{gate.threshold\_db} ($-80$ a $0$ dB), \texttt{gate.range\_db} ($-96$ a $0$ dB), \texttt{gate.ratio} ($1$ a $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db} e os filtros de sidechain \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. A inserção com um clique no rack ainda cobre apenas EQ, Reverb e Compressor, portanto os parâmetros do noise gate são escritos por meio dos dados do projeto ou via MCP.
 
+Os valores padrão são os seguintes. Gate: limiar $-40$ dB, faixa $-80$ dB, razão $20$, ataque $1$ ms, retenção $20$ ms, liberação $100$ ms, histerese $2$ dB, passa-altas de sidechain $0$ Hz (em bypass), passa-baixas de sidechain $20000$ Hz (em bypass). Predefinição do expansor: limiar $-30$ dB, faixa $-24$ dB, razão $2$, ataque $5$ ms, retenção $10$ ms, liberação $150$ ms, histerese $1{,}5$ dB.
+
 \section{Comparação de decisão: compressão serial versus paralela}
 
 Compressão não é só «quanto». Com os mesmos ajustes, a compressão serial e a paralela fazem trabalhos diferentes: a serial muda a dinâmica de todo o sinal, enquanto a paralela mantém o original e só acrescenta uma camada densa. Decida se você precisa de controle de picos ou de preservação de transientes.
