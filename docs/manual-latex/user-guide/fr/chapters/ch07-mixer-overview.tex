@@ -197,7 +197,7 @@ se basculent toujours un par un.
 
 \subsection{Envois et bus auxiliaires}
 
-Un envoi (Send) envoie une copie du signal d'une piste vers un autre chemin ; une piste de bus auxiliaire (« Piste $\to$ Nouvelle piste de bus auxiliaire ») reçoit ces envois pour les sommer ou les traiter en groupe. Les envois peuvent être créés et supprimés depuis l'interface, et leur gain est réglable ; quand les conditions de création ne sont pas remplies, l'interface en indique la raison au lieu d'échouer silencieusement.
+Un envoi (Send) envoie une copie du signal d'une piste vers un autre chemin ; une piste de bus auxiliaire (« Piste $\to$ + Nouvelle piste de bus auxiliaire ») reçoit ces envois pour les sommer ou les traiter en groupe. Les envois peuvent être créés et supprimés depuis l'interface, et leur gain est réglable ; quand les conditions de création ne sont pas remplies, l'interface en indique la raison au lieu d'échouer silencieusement.
 
 Le bus auxiliaire est \textbf{fixé à un seul niveau} : un envoi ne peut aller que d'une piste MIDI ou audio vers une piste de bus auxiliaire (\texttt{bridge.rs} \texttt{route\_connect\_ops}), et la sortie d'une piste de bus auxiliaire ne peut aboutir que sur le bus principal (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sinon \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} pour une sortie de bus et \texttt{ROUTE\_SEND\_DEST\_REASON} pour un envoi). Les \textbf{envois de bus à bus ne sont donc pas pris en charge} : pour alimenter un bus auxiliaire depuis un autre, passez par un effet d'insertion ou ajoutez une piste. Cette chaîne de raison est exactement ce que l'interface affiche lorsqu'elle refuse.
 
@@ -234,9 +234,9 @@ La compilation au niveau nœud applique six filtres silencieux (succès : non é
 
 \subsection{Graphe de routage}
 
-L'onglet « Graphe de routage » du dock inférieur (ou « Affichage $\to$ Graphe de routage ») liste les nœuds et les liaisons du projet actif. Chaque liaison propose « Déconnecter » et « Changer la destination » ; la déconnexion est immédiate. Les liaisons sidechain n'ont pas « Changer la destination » : cliquez sur « Changer la destination », puis sur une destination ; la validation est immédiate et une seule liaison peut être en cours de changement. Le changement est une seule étape d'annulation : l'ancienne liaison est retirée et une nouvelle liaison de même type et de même gain est ajoutée.
+L'onglet « Graphe de routage » du dock inférieur (ou « Affichage $\to$ Graphe de routage ») liste les nœuds et les liaisons du projet actif. Chaque liaison propose « Déconnecter » et « Recibler » ; la déconnexion est immédiate. Les liaisons sidechain n'ont pas « Recibler » : cliquez sur « Recibler », puis sur une destination ; la validation est immédiate et une seule liaison peut être en cours de changement. Le changement est une seule étape d'annulation : l'ancienne liaison est retirée et une nouvelle liaison de même type et de même gain est ajoutée.
 
-Pour créer une liaison, sélectionnez la piste source, puis « Définir comme sortie » ou « Ajouter un send » sur la destination : une piste audio/MIDI peut sortir vers un bus ou le master, un retour auxiliaire uniquement vers le master ; un send relie une piste audio/MIDI à un retour auxiliaire ; un bus ne sort que vers le master. Les boucles sur soi-même, les doublons de source/destination/type et les cycles sont refusés ; les sidechains ne changent pas de destination ici. Le refus est écrit dans la ligne d'état, jamais silencieux.
+Pour créer une liaison, sélectionnez la piste source, puis « Définir comme sortie » ou « Ajouter un envoi » sur la destination : une piste audio/MIDI peut sortir vers un bus ou le master, un retour auxiliaire uniquement vers le master ; un send relie une piste audio/MIDI à un retour auxiliaire ; un bus ne sort que vers le master. Les boucles sur soi-même, les doublons de source/destination/type et les cycles sont refusés ; les sidechains ne changent pas de destination ici. Le refus est écrit dans la ligne d'état, jamais silencieux.
 
 \subsection{Commandes des bus principal et auxiliaires}
 

@@ -211,7 +211,7 @@ alternando de uno en uno.
 \subsection{Envíos y buses auxiliares}
 
 Un envío encamina una copia de la señal de una ruta a otra ruta; una pista de bus
-auxiliar (Pista $\to$ Nueva pista de bus auxiliar) recibe esos envíos para sumar o
+auxiliar (Pista $\to$ + Nueva pista de bus auxiliar) recibe esos envíos para sumar o
 procesar en grupo. Los envíos se pueden crear y eliminar desde la interfaz y ajustar
 su ganancia; cuando no se cumplen las condiciones de creación, la interfaz indica el
 motivo en lugar de fallar en silencio.
@@ -251,9 +251,9 @@ La compilación a nivel de nodo aplica seis filtros silenciosos (acierto: no se 
 
 \subsection{Grafo de ruteo}
 
-La pestaña «Grafo de ruteo» del dock inferior (o «Ver $\to$ Grafo de ruteo») lista los nodos y las conexiones del proyecto activo. Cada conexión ofrece «Desconectar» y «Cambiar destino»; desconectar se confirma al instante. Las conexiones sidechain no tienen «Cambiar destino»: pulsa «Cambiar destino», luego un destino; la confirmación es inmediata y solo una conexión puede estar en cambio a la vez. El cambio es un solo paso de deshacer: quita la conexión antigua y añade una nueva del mismo tipo y misma ganancia.
+La pestaña «Grafo de ruteo» del dock inferior (o «Ver $\to$ Grafo de ruteo») lista los nodos y las conexiones del proyecto activo. Cada conexión ofrece «Desconectar» y «Redirigir»; desconectar se confirma al instante. Las conexiones sidechain no tienen «Redirigir»: pulsa «Redirigir», luego un destino; la confirmación es inmediata y solo una conexión puede estar en cambio a la vez. El cambio es un solo paso de deshacer: quita la conexión antigua y añade una nueva del mismo tipo y misma ganancia.
 
-Para crear una conexión, selecciona la pista de origen y usa «Establecer como salida» o «Añadir envío» en el destino: las pistas de audio/MIDI pueden salir a un bus o al master, un retorno auxiliar solo al master; un envío conecta una pista de audio/MIDI a un retorno auxiliar; un bus solo sale al master. Los bucles sobre sí mismo, los duplicados de origen/destino/tipo y los ciclos se rechazan; las sidechains no cambian de destino aquí. El motivo se escribe en la línea de estado, nunca falla en silencio.
+Para crear una conexión, selecciona la pista de origen y usa «Definir como salida» o «Añadir envío» en el destino: las pistas de audio/MIDI pueden salir a un bus o al master, un retorno auxiliar solo al master; un envío conecta una pista de audio/MIDI a un retorno auxiliar; un bus solo sale al master. Los bucles sobre sí mismo, los duplicados de origen/destino/tipo y los ciclos se rechazan; las sidechains no cambian de destino aquí. El motivo se escribe en la línea de estado, nunca falla en silencio.
 
 \subsection{Controles de los buses maestro y auxiliares}
 
