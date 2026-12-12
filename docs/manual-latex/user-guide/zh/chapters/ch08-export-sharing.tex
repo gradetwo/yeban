@@ -128,7 +128,7 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
   \item 点「取消」：什么都不发生——不渲染、不写盘，目标文件一位不动；回执记一条 \texttt{outcome=cancelled}，并提示「WAV 导出已取消（未写入目标文件）」。
 \end{itemize}
 
-确认是一次性的：同一个目标下一次再导出，还要再问一次；在确认层开着时改了路径，新目标也要重新确认。命令行 \texttt{--export-wav} 没有覆盖开关：目标已存在就直接报错\texttt{导出目标已存在：<path>。请更换文件名或路径。}，一个字节都不写。分轨导出见本章分轨一节：MCP 与命令行在目标文件已存在时整批拒绝；GUI 在默认目录下会先弹出覆盖确认，确认后删除已存在的文件再继续；GUI 里另选目录时跳过这次前置检查，改由后端整批拒绝。任何出口都不会自动加序号改名——想保留旧文件，请先自己换个名字或路径。
+确认是一次性的：同一个目标下一次再导出，还要再问一次；在确认层开着时改了路径，新目标也要重新确认。命令行 \texttt{--export-wav} 没有覆盖开关：目标已存在就直接报错\texttt{导出目标已存在：<path>。请更换文件名或路径。}，一个字节都不写。分轨导出见本章分轨一节：MCP 与命令行在目标文件已存在时整批拒绝；GUI 先选目录、再查该目录的既存目标，确认单次且绑定确切目录与文件集，暂存原子替换，取消或失败零提交、旧文件不动。任何出口都不会自动加序号改名——想保留旧文件，请先自己换个名字或路径。
 
 \subsection{读懂导出回执}
 
@@ -290,6 +290,8 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 没有命名模板：上面的分轨命名规则固定、不可配置，整轨混音的文件名全靠手填，也没有 \texttt{\{title\}}、\texttt{\{date\}} 这类模板变量。批量交付需要别的命名口径时，请在导出后自行改名。
 
+\textbf{逐轨与条件元数据}：manifest 与 MCP 的每条分轨行除 \texttt{trackId}/\texttt{fileName}/\texttt{bytes}/\texttt{sha256} 外，还带 \texttt{headerBytes}、\texttt{payloadBytes}、\texttt{frames}、\texttt{channels}、\texttt{container} 与导出当时的 \texttt{sourceMute}/\texttt{sourceSolo}；manifest 行另带 \texttt{trackKind}（\texttt{Midi}/\texttt{Audio}/\texttt{AuxReturn}/\texttt{Master}），字节与已出分轨逐字节相同者另带条件键 \texttt{duplicateOf}，指向首轨的 \texttt{trackId}。峰值超过 0 dBFS 的分轨另带条件键 \texttt{peakWarning}：它是非阻塞警告，32-bit float 文件原样容纳超满量程样本、不削波，但转成整数 PCM 时会硬削平，转整数前请先压到 0 dBFS 以下。跳过轨的 \texttt{hint} 只在 \texttt{auxReturnBus} 与 \texttt{notASourceNode} 两类出现；有通道条忽略警告时批次另带 \texttt{stripWarningCount} 与 \texttt{ignoredStripCount} 计数，无警告时两键缺席。部分完成时 manifest 带 \texttt{missingStems}（及 \texttt{missingTracks}/\texttt{resumeFrom}）；落盘失败的回执带 \texttt{errorKind=stemWriteFailed}、\texttt{completedStems} 与 \texttt{orphanedFiles}。分轨 WAV 不写 \texttt{bext} 与 \texttt{LIST} 块，ADM 元数据为空。回执面差异：GUI 结构化回执带 \texttt{ignored\_strips} 计数；CLI 汇总行带 \texttt{sampleRate}/\texttt{renders}/\texttt{stemIndexRule}，有警告时另带 \texttt{stripWarnings=} 与 \texttt{ignoredStrips=} 计数；MCP 预览带 \texttt{willWrite=true}/\texttt{written=false} 与 \texttt{maxFileNameBytes}、只有 \texttt{manifestFileName}，真响应才另带 \texttt{manifestPath}。编号再申明：缺省排除的 AuxReturn 不占序号，其后的分轨上移编号；切换 \texttt{includeBuses} 会使整批重编号，同一轨在两种设置下文件名可不同。
+
 \subsection{输出目录：文件落在哪里}
 
 所有分轨与 manifest 平铺写进同一个输出目录，不建子目录。目录不存在时在写盘
@@ -299,7 +301,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 \texttt{MAX\_PATH} 上限（259 个 UTF-16 单元）预检，长输出目录会立刻失败，
 而不会写到第 $k$ 条才报错。
 
-上述整批拒绝是命令行与 MCP 的口径：图形界面里目标文件已存在时，会先弹出确认层，列出冲突文件，只有确认后才继续导出。确认后，图形界面先删掉已有文件再重跑导出——这不是单文件 WAV 的原子 Replace 发布；重跑失败时，已删的旧文件不会恢复。
+上述整批拒绝是命令行与 MCP 的口径：图形界面先选目录，再查所选目录的既存目标文件，有冲突才弹出确认层列出文件；确认单次且绑定确切目录与文件集，目录或文件集变化须重新确认。确认后也不是先删旧文件：新分轨先暂存，整批成功后才原子替换旧文件，取消或失败零提交、旧文件原样保留。
 
 \subsection{分轨里有什么：效果范围}
 
@@ -337,14 +339,14 @@ GUI 里「文件 $\to$ 导出分轨 (Stems)...」会先问文件夹：文件夹�
 
 \subsection{分轨目标已存在时：覆盖确认}
 
-GUI 里开始分轨导出时，如果默认分轨文件夹里已有同名目标文件，会先弹出确认框，再打开文件夹选择器。确认框标题是「分轨目标文件已存在」，列出已存在的文件，并问「以下分轨文件已存在，确认覆盖？」。
+GUI 里开始分轨导出时，先打开文件夹选择器选目录（在默认分轨文件夹打开，可另选；无选择器时用固定落点），再查所选目录里是否已有同名目标文件；有才弹出确认框，列出既存文件并问是否覆盖。
 
 \begin{itemize}
-  \item 点「确认覆盖」：列出的旧文件先被删除，导出继续进入文件夹选择器。本次启动内确认一次即可——之后再分轨导出不再重复询问，直到重启应用。
-  \item 点「取消」：什么都不写，导出中止；重新开始导出时会再次询问。
+  \item 点「确认覆盖」：确认只对这一次、这个确切目录与这批确切文件有效，没有会话记忆；目录或文件集一变，旧确认自动失效并重新询问。旧文件不会先被删除：新分轨先暂存，整批全部成功后才逐条原子替换；取消或失败零提交，旧文件原样保留。
+  \item 点「取消」：什么都不写，导出中止，旧文件不动；重新开始导出时会再次询问。
 \end{itemize}
 
-没有同名目标文件时，导出直接进入文件夹选择器，不弹框。确认框只管默认分轨文件夹：在选择器里另选文件夹、而该文件夹里已有同名目标时，不会再有第二次确认——后端会以冲突错误整批拒绝。
+没有同名目标文件时不弹框，直接导出。确认覆盖所选的任何目录，不只默认目录；后端还会逐一核对实际既存目标，清单之外的目标响亮拒绝。
 
 \subsection{核对回执，别只看「完成」}
 

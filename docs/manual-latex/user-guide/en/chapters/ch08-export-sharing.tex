@@ -137,7 +137,7 @@ In the graphical interface, clicking Export when a file with the same name alrea
   \item Click ``Cancel'': nothing happens — no render, no write, the target file is left exactly as it was; the receipt records one \texttt{outcome=cancelled} line, with a toast saying the WAV export was cancelled and the target file was not written.
 \end{itemize}
 
-Confirmation is one-shot: exporting to the same target again asks again, and changing the path while the layer is open makes the new target ask again. The command line \texttt{--export-wav} has no overwrite switch: an existing target fails outright with a target-already-exists error asking for a different file name or path (the error text is Chinese in every locale), and nothing is written. For stems, see the stems section of this chapter: MCP and the command line reject the whole batch as soon as a target file exists; in the GUI, in the default directory, the export first asks for overwrite confirmation and, after confirmation, deletes the existing files before continuing; if you pick another directory in the GUI, that pre-check is skipped and the backend rejects the whole batch. No export path ever auto-renames with a serial number — to keep the old file, pick a different name or path first.
+Confirmation is one-shot: exporting to the same target again asks again, and changing the path while the layer is open makes the new target ask again. The command line \texttt{--export-wav} has no overwrite switch: an existing target fails outright with a target-already-exists error asking for a different file name or path (the error text is Chinese in every locale), and nothing is written. For stems, see the stems section of this chapter: MCP and the command line reject the whole batch as soon as a target file exists; the GUI first picks a directory, then checks that directory for existing targets, the confirmation is one-shot and bound to the exact directory and file set, and replacement is staged and atomic, so cancelling or failing commits nothing and leaves the old files untouched. No export path ever auto-renames with a serial number — to keep the old file, pick a different name or path first.
 
 \subsection{Read the export receipt}
 
@@ -310,6 +310,8 @@ produces the same names:
 
 There is no naming template: the stem naming rules above are fixed and cannot be configured, the full-mix file name is typed by hand, and there are no template variables such as \texttt{\{title\}} or \texttt{\{date\}}. If a batch delivery needs a different naming scheme, rename the files after export.
 
+\textbf{Per-stem and conditional metadata}: besides \texttt{trackId}/\texttt{fileName}/\texttt{bytes}/\texttt{sha256}, each stem row in the manifest and MCP also carries \texttt{headerBytes}, \texttt{payloadBytes}, \texttt{frames}, \texttt{channels}, \texttt{container} and the \texttt{sourceMute}/\texttt{sourceSolo} readings at export time; manifest rows additionally carry \texttt{trackKind} (\texttt{Midi}/\texttt{Audio}/\texttt{AuxReturn}/\texttt{Master}), and a stem byte-identical to an earlier one carries the conditional key \texttt{duplicateOf}, pointing at the first track's \texttt{trackId}. A stem peaking above 0 dBFS carries the conditional key \texttt{peakWarning}: it is a non-blocking warning — the 32-bit float file holds the over-full-scale samples as they are, without clipping, but converting to integer PCM hard-clips them, so bring the level below 0 dBFS before converting. A skipped track's \texttt{hint} appears only for the \texttt{auxReturnBus} and \texttt{notASourceNode} reasons; when channel-strip warnings exist the batch also carries the \texttt{stripWarningCount} and \texttt{ignoredStripCount} counts, and both keys are absent when there are none. A partial batch's manifest carries \texttt{missingStems} (with \texttt{missingTracks}/\texttt{resumeFrom}); a write-failure receipt carries \texttt{errorKind=stemWriteFailed}, \texttt{completedStems} and \texttt{orphanedFiles}. Stem WAV files carry no \texttt{bext} or \texttt{LIST} chunk, and their ADM metadata is empty. Receipt surfaces differ: the GUI structured receipt carries an \texttt{ignored\_strips} count; the CLI summary line carries \texttt{sampleRate}/\texttt{renders}/\texttt{stemIndexRule} and, with warnings, \texttt{stripWarnings=} and \texttt{ignoredStrips=} counts; the MCP preview carries \texttt{willWrite=true}/\texttt{written=false} and \texttt{maxFileNameBytes} with only \texttt{manifestFileName}, while the real response additionally carries \texttt{manifestPath}. Numbering, restated: an AuxReturn excluded by default occupies no index, so later stems shift up; toggling \texttt{includeBuses} renumbers the whole batch, and the same track can get a different file name under the two settings.
+
 \subsection{Output directory: where the files land}
 
 All stems and the manifest are written flat into one output directory, with no
@@ -322,7 +324,7 @@ is pre-checked against the classic \texttt{MAX\_PATH} limit (259 UTF-16 units) b
 any rendering starts, so a long output directory fails fast instead of failing on
 the $k$-th file.
 
-The whole-batch rejection above is the command-line and MCP behaviour: in the GUI, when target files already exist, a confirmation layer pops up first, listing the conflicting files, and the export continues only after you confirm. After you confirm, the GUI deletes the existing files first and then re-runs the export — this is not the atomic Replace publish of a single WAV file; if the re-run fails, the deleted old files are not restored.
+The whole-batch rejection above is the command-line and MCP behaviour: in the GUI you first pick a directory, then the chosen directory is checked for existing target files, and only then does a confirmation layer list the conflicts. The confirmation is one-shot and bound to the exact directory and file set; changing either asks again. Confirming does not delete the old files first either: the new stems are staged and replace the old files atomically only once the whole batch succeeds, so cancelling or failing commits nothing and leaves the old files exactly as they were.
 
 \subsection{What is in a stem: effects scope}
 
@@ -367,14 +369,14 @@ The fixed directory is:
 
 \subsection{When stem targets already exist: the overwrite confirmation}
 
-In the GUI, starting a stem export while any stem target file already exists in the default stems folder opens a confirmation dialog before the folder picker. Its title is ``Stem target files already exist''; it lists the existing files and asks ``The following stem files already exist. Overwrite?''
+In the GUI, starting a stem export first opens the folder picker to choose a directory (it opens at the default stems folder and you may pick another; with no picker the fixed fallback is used), and only then checks the chosen directory for existing stem target files; if any exist, a confirmation dialog lists them and asks whether to overwrite.
 
 \begin{itemize}
-  \item Click ``Overwrite'': the listed old files are deleted and the export continues to the folder picker. The confirmation is remembered for the rest of the session --- later stem exports do not ask again until the app is restarted.
-  \item Click ``Cancel'': nothing is written and the export is aborted; starting the export again asks again.
+  \item Click ``Overwrite'': the confirmation covers only this once, this exact directory and this exact file set, with no session memory; if the directory or the file set changes, the old confirmation lapses and you are asked again. The old files are not deleted first: the new stems are staged and replace them atomically, file by file, only after the whole batch succeeds; cancelling or failing commits nothing and leaves the old files untouched.
+  \item Click ``Cancel'': nothing is written, the export is aborted and the old files stay as they are; starting the export again asks again.
 \end{itemize}
 
-If no target file exists, the export goes straight to the folder picker with no dialog. The dialog only covers the default stems folder: if you pick another folder in the picker and targets already exist there, there is no second confirmation --- the backend rejects the whole batch with a conflict error instead.
+If no target file exists, there is no dialog and the export runs straight away. The confirmation covers whichever directory you picked, not only the default one; the backend also re-checks the actual existing targets one by one and loudly rejects any target outside the confirmed list.
 
 \subsection{Check the receipt, not just "complete"}
 

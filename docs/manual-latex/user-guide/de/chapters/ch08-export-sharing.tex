@@ -143,7 +143,7 @@ In der grafischen Oberfläche führt ein Klick auf Exportieren bei einer bereits
   \item Klick auf „Abbrechen“: Es passiert nichts — kein Rendering, kein Schreiben, die Zieldatei bleibt genau wie sie war; der Receipt vermerkt eine Zeile \texttt{outcome=cancelled}, und ein Toast meldet, dass der WAV-Export abgebrochen wurde und die Zieldatei nicht geschrieben wurde.
 \end{itemize}
 
-Die Bestätigung ist einmalig: Ein erneuter Export auf dasselbe Ziel fragt erneut, und wer den Pfad ändert, während die Ebene offen ist, wird für das neue Ziel erneut gefragt. Die Kommandozeile \texttt{--export-wav} hat keinen Überschreiben-Schalter: Ein vorhandenes Ziel scheitert direkt mit einem Fehler, der einen anderen Dateinamen oder Pfad verlangt (der Fehlertext ist in jeder Sprache Chinesisch), und es wird nichts geschrieben. Zu Stems siehe den Stems-Abschnitt dieses Kapitels: MCP und CLI lehnen den ganzen Stapel ab, sobald eine Zieldatei existiert; die GUI im Standardverzeichnis fragt zuerst nach Überschreiben und löscht nach Bestätigung die vorhandenen Dateien, bevor sie fortfährt; wählt man in der GUI ein anderes Verzeichnis, entfällt diese Vorprüfung und das Backend lehnt den ganzen Stapel ab. Kein Weg benennt um. Kein Exportpfad hängt je automatisch eine laufende Nummer an — wer die alte Datei behalten will, wählt vorher einen anderen Namen oder Pfad.
+Die Bestätigung ist einmalig: Ein erneuter Export auf dasselbe Ziel fragt erneut, und wer den Pfad ändert, während die Ebene offen ist, wird für das neue Ziel erneut gefragt. Die Kommandozeile \texttt{--export-wav} hat keinen Überschreiben-Schalter: Ein vorhandenes Ziel scheitert direkt mit einem Fehler, der einen anderen Dateinamen oder Pfad verlangt (der Fehlertext ist in jeder Sprache Chinesisch), und es wird nichts geschrieben. Zu Stems siehe den Stems-Abschnitt dieses Kapitels: MCP und CLI lehnen den ganzen Stapel ab, sobald eine Zieldatei existiert; die GUI wählt zuerst ein Verzeichnis, prüft dann dort vorhandene Ziele, die Bestätigung gilt einmalig für genau dieses Verzeichnis und diese Dateimenge, und ersetzt wird gestuft und atomar, sodass Abbrechen oder Scheitern nichts festschreibt und die alten Dateien unberührt lässt. Kein Exportpfad hängt je automatisch eine laufende Nummer an — wer die alte Datei behalten will, wählt vorher einen anderen Namen oder Pfad.
 
 \subsection{Die Exportquittung lesen}
 
@@ -318,6 +318,8 @@ dieselben Dateinamen erzeugt:
 
 Es gibt keine Benennungsvorlage: Die obigen Stem-Benennungsregeln sind fest und nicht konfigurierbar, der Dateiname des Gesamtmixes wird von Hand getippt, und es gibt keine Vorlagenvariablen wie \texttt{\{title\}} oder \texttt{\{date\}}. Braucht eine Stapel-Lieferung ein anderes Namensschema, benennen Sie die Dateien nach dem Export um.
 
+\textbf{Metadaten je Stem und bedingte Metadaten}: Jede Stem-Zeile in Manifest und MCP trägt außer \texttt{trackId}/\texttt{fileName}/\texttt{bytes}/\texttt{sha256} auch \texttt{headerBytes}, \texttt{payloadBytes}, \texttt{frames}, \texttt{channels}, \texttt{container} und die Werte \texttt{sourceMute}/\texttt{sourceSolo} zum Exportzeitpunkt; Manifest-Zeilen tragen zusätzlich \texttt{trackKind} (\texttt{Midi}/\texttt{Audio}/\texttt{AuxReturn}/\texttt{Master}), und ein byte-identischer Stem trägt den bedingten Schlüssel \texttt{duplicateOf} mit der \texttt{trackId} der ersten Spur. Ein Stem mit Spitze über 0 dBFS trägt den bedingten Schlüssel \texttt{peakWarning}: eine nicht blockierende Warnung — die 32-Bit-Float-Datei hält die übersteuerten Samples unverändert und clippt nicht, aber die Umwandlung in Integer-PCM clippt sie hart, also vorher unter 0 dBFS absenken. Der \texttt{hint} einer übersprungenen Spur erscheint nur bei \texttt{auxReturnBus} und \texttt{notASourceNode}; bei Kanalzug-Warnungen trägt der Stapel zusätzlich die Zähler \texttt{stripWarningCount} und \texttt{ignoredStripCount}, ohne Warnungen fehlen beide Schlüssel. Das Manifest eines Teilstapels trägt \texttt{missingStems} (mit \texttt{missingTracks}/\texttt{resumeFrom}); eine Schreibfehler-Quittung trägt \texttt{errorKind=stemWriteFailed}, \texttt{completedStems} und \texttt{orphanedFiles}. Stem-WAVs tragen keinen \texttt{bext}- oder \texttt{LIST}-Chunk, und ihre ADM-Metadaten sind leer. Die Quittungsflächen unterscheiden sich: Die strukturierte GUI-Quittung trägt einen Zähler \texttt{ignored\_strips}; die CLI-Zusammenfassung trägt \texttt{sampleRate}/\texttt{renders}/\texttt{stemIndexRule} und bei Warnungen die Zähler \texttt{stripWarnings=} und \texttt{ignoredStrips=}; die MCP-Vorschau trägt \texttt{willWrite=true}/\texttt{written=false} und \texttt{maxFileNameBytes} nur mit \texttt{manifestFileName}, die echte Antwort zusätzlich \texttt{manifestPath}. Nummerierung noch einmal: Ein standardmäßig ausgeschlossenes AuxReturn belegt keinen Index, spätere Stems rücken auf; \texttt{includeBuses} umzuschalten nummeriert den ganzen Stapel neu, und dieselbe Spur kann unter beiden Einstellungen anders heißen.
+
 \subsection{Ausgabeverzeichnis: wohin die Dateien kommen}
 
 Alle Stems und das Manifest werden flach in ein einziges Ausgabeverzeichnis geschrieben,
@@ -333,7 +335,7 @@ der vollständige Ausgabepfad vor jedem Rendern gegen das klassische
 \texttt{MAX\_PATH}-Limit (259 UTF-16-Einheiten) vorgeprüft, sodass ein langes
 Ausgabeverzeichnis sofort fehlschlägt, statt erst bei der $k$-ten Datei.
 
-Die obige Ablehnung des ganzen Stapels ist das Verhalten von Kommandozeile und MCP: In der GUI erscheint bei bereits vorhandenen Zieldateien zuerst eine Bestätigungsebene, die die in Konflikt stehenden Dateien auflistet, und der Export läuft erst nach Ihrer Bestätigung weiter. Nach der Bestätigung löscht die GUI zuerst die vorhandenen Dateien und startet den Export dann erneut — das ist keine atomische Replace-Veröffentlichung wie bei einer einzelnen WAV-Datei; schlägt der erneute Export fehl, werden die gelöschten alten Dateien nicht wiederhergestellt.
+Die obige Stapelablehnung ist das Verhalten von Kommandozeile und MCP: In der GUI wählt man zuerst ein Verzeichnis, dann wird dort nach vorhandenen Zieldateien geprüft, und erst dann listet eine Bestätigungsebene die Konflikte. Die Bestätigung gilt einmalig für genau dieses Verzeichnis und diese Dateimenge; ändert sich eines davon, wird erneut gefragt. Auch nach Bestätigung werden die alten Dateien nicht zuerst gelöscht: Die neuen Stems werden gestuft bereitgestellt und ersetzen die alten erst atomar, wenn der ganze Stapel gelingt; Abbrechen oder Scheitern schreibt nichts fest und lässt die alten Dateien unverändert.
 
 \subsection{Was in einem Stem steckt: Effektumfang}
 
@@ -378,14 +380,14 @@ Das feste Verzeichnis ist:
 
 \subsection{Wenn Stem-Ziele bereits existieren: die Überschreibbestätigung}
 
-Beginnt in der GUI ein Stem-Export, während im Standard-Stems-Ordner bereits eine Stem-Zieldatei existiert, so öffnet sich vor der Ordnerauswahl ein Bestätigungsdialog. Sein Titel lautet ``Stem-Zieldateien existieren bereits''; er listet die vorhandenen Dateien und fragt ``Die folgenden Stem-Dateien existieren bereits. Überschreiben?''
+In der GUI öffnet ein Stem-Export zuerst die Verzeichnisauswahl (sie startet im Standard-Stem-Ordner, ein anderer ist wählbar; ohne Auswahl gilt der feste Rückfallort), und erst danach wird das gewählte Verzeichnis auf vorhandene Stem-Zieldateien geprüft; gibt es welche, listet ein Bestätigungsdialog sie und fragt nach Überschreiben.
 
 \begin{itemize}
-  \item Klick auf ``Überschreiben'': Die aufgeführten alten Dateien werden gelöscht und der Export fährt mit der Ordnerauswahl fort. Die Bestätigung gilt für den Rest der Sitzung --- spätere Stem-Exporte fragen bis zum Neustart der App nicht erneut.
-  \item Klick auf ``Abbrechen'': Es wird nichts geschrieben und der Export abgebrochen; ein erneuter Start des Exports fragt erneut.
+  \item ``Überschreiben'' klicken: Die Bestätigung gilt nur dieses eine Mal, für genau dieses Verzeichnis und diese Dateimenge, ohne Sitzungs-Gedächtnis; ändert sich Verzeichnis oder Dateimenge, verfällt sie und es wird erneut gefragt. Die alten Dateien werden nicht zuerst gelöscht: Die neuen Stems werden gestuft bereitgestellt und ersetzen sie erst nach Erfolg des ganzen Stapels atomar Datei für Datei; Abbrechen oder Scheitern schreibt nichts fest und lässt die alten Dateien unberührt.
+  \item ``Abbrechen'' klicken: Es wird nichts geschrieben, der Export bricht ab und die alten Dateien bleiben; ein neuer Export fragt erneut.
 \end{itemize}
 
-Existiert keine Zieldatei, geht der Export ohne Dialog direkt zur Ordnerauswahl. Der Dialog deckt nur den Standard-Stems-Ordner ab: Wählt man im Dialog einen anderen Ordner und existieren dort bereits Ziele, gibt es keine zweite Bestätigung --- stattdessen lehnt das Backend den ganzen Stapel mit einem Konfliktfehler ab.
+Existiert keine Zieldatei, gibt es keinen Dialog und der Export läuft sofort. Die Bestätigung deckt jedes gewählte Verzeichnis ab, nicht nur das Standardverzeichnis; das Backend prüft die tatsächlich vorhandenen Ziele zusätzlich einzeln und lehnt Ziele außerhalb der bestätigten Liste laut ab.
 
 \subsection{Die Quittung prüfen, nicht nur „fertig“}
 

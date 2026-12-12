@@ -139,7 +139,7 @@ Na interface gráfica, ao clicar em Exportar com um arquivo de mesmo nome já no
   \item Clicar em «Cancelar»: nada acontece — nem renderização nem escrita, o arquivo de destino fica exatamente como estava; o recibo registra uma linha \texttt{outcome=cancelled} e um aviso diz que a exportação WAV foi cancelada e o arquivo de destino não foi escrito.
 \end{itemize}
 
-A confirmação é de uso único: exportar novamente para o mesmo destino pergunta de novo, e mudar o caminho com a camada aberta faz o novo destino perguntar de novo. A linha de comando \texttt{--export-wav} não tem interruptor de sobrescrita: um destino existente falha diretamente com um erro pedindo outro nome de arquivo ou caminho (o texto do erro é chinês em todos os idiomas) e nada é escrito. Para stems, veja a seção de stems deste capítulo: o MCP e a linha de comando rejeitam todo o lote assim que existe um arquivo de destino; na GUI, no diretório padrão, a exportação primeiro pede confirmação de sobrescrita e, após a confirmação, apaga os arquivos existentes antes de continuar; se você escolher outro diretório na GUI, essa verificação prévia é ignorada e o backend rejeita todo o lote. Nenhuma via de exportação acrescenta jamais um número de série automático: para manter o arquivo antigo, escolha antes outro nome ou caminho.
+A confirmação é de uso único: exportar novamente para o mesmo destino pergunta de novo, e mudar o caminho com a camada aberta faz o novo destino perguntar de novo. A linha de comando \texttt{--export-wav} não tem interruptor de sobrescrita: um destino existente falha diretamente com um erro pedindo outro nome de arquivo ou caminho (o texto do erro é chinês em todos os idiomas) e nada é escrito. Para stems, veja a seção de stems deste capítulo: o MCP e a linha de comando rejeitam todo o lote assim que existe um arquivo de destino; a GUI primeiro escolhe um diretório e depois verifica nele os destinos existentes, a confirmação é de uso único e ligada ao diretório e ao conjunto de arquivos exatos, e a substituição é preparada e atômica, de modo que cancelar ou falhar não confirma nada e deixa os arquivos antigos intactos. Nenhuma via de exportação acrescenta jamais um número de série automático: para manter o arquivo antigo, escolha antes outro nome ou caminho.
 
 \subsection{Ler o recibo de exportação}
 
@@ -311,6 +311,8 @@ os mesmos nomes:
 
 Não há modelo de nomeação: as regras de nomeação de stems acima são fixas e não configuráveis, o nome do arquivo da mixagem completa é digitado à mão, e não existem variáveis de modelo como \texttt{\{title\}} ou \texttt{\{date\}}. Se uma entrega em lote precisar de outro esquema de nomes, renomeie os arquivos depois da exportação.
 
+\textbf{Metadados por stem e condicionais}: cada linha de stem no manifesto e no MCP traz, além de \texttt{trackId}/\texttt{fileName}/\texttt{bytes}/\texttt{sha256}, \texttt{headerBytes}, \texttt{payloadBytes}, \texttt{frames}, \texttt{channels}, \texttt{container} e os valores \texttt{sourceMute}/\texttt{sourceSolo} no momento da exportação; as linhas do manifesto trazem ainda \texttt{trackKind} (\texttt{Midi}/\texttt{Audio}/\texttt{AuxReturn}/\texttt{Master}), e um stem idêntico byte a byte a um anterior traz a chave condicional \texttt{duplicateOf}, apontando para o \texttt{trackId} da primeira faixa. Um stem com pico acima de 0 dBFS traz a chave condicional \texttt{peakWarning}: é um aviso não bloqueante — o arquivo float de 32 bits guarda as amostras acima da escala cheia como estão, sem cortar, mas converter para PCM inteiro as corta em seco, então baixe o nível para abaixo de 0 dBFS antes de converter. O \texttt{hint} de uma faixa ignorada aparece só nos motivos \texttt{auxReturnBus} e \texttt{notASourceNode}; havendo avisos de canal, o lote traz ainda os contadores \texttt{stripWarningCount} e \texttt{ignoredStripCount}, e sem avisos as duas chaves estão ausentes. O manifesto de um lote parcial traz \texttt{missingStems} (com \texttt{missingTracks}/\texttt{resumeFrom}); um recibo de falha de escrita traz \texttt{errorKind=stemWriteFailed}, \texttt{completedStems} e \texttt{orphanedFiles}. Os WAV de stems não trazem bloco \texttt{bext} nem \texttt{LIST}, e seus metadados ADM estão vazios. As superfícies de recibo diferem: o recibo estruturado da GUI traz um contador \texttt{ignored\_strips}; a linha de resumo da CLI traz \texttt{sampleRate}/\texttt{renders}/\texttt{stemIndexRule} e, com avisos, os contadores \texttt{stripWarnings=} e \texttt{ignoredStrips=}; a prévia MCP traz \texttt{willWrite=true}/\texttt{written=false} e \texttt{maxFileNameBytes} só com \texttt{manifestFileName}, enquanto a resposta real traz ainda \texttt{manifestPath}. Numeração, de novo: um AuxReturn excluído por padrão não ocupa índice, então os stems seguintes sobem; alternar \texttt{includeBuses} renumera todo o lote, e a mesma faixa pode ter outro nome conforme o ajuste.
+
 \subsection{Diretório de saída: onde os arquivos caem}
 
 Todos os stems e o manifesto são gravados em plano em um único diretório de saída, sem
@@ -322,7 +324,7 @@ lote parcial fica para trás. No Windows, o caminho de saída completo é verifi
 qualquer renderização contra o limite clássico de \texttt{MAX\_PATH} (259 unidades UTF-16),
 então um diretório de saída longo falha de imediato em vez de falhar no $k$-ésimo arquivo.
 
-A rejeição de todo o lote acima é o comportamento da linha de comando e do MCP: na GUI, quando arquivos de destino já existem, uma camada de confirmação aparece primeiro, listando os arquivos em conflito, e a exportação só continua depois da confirmação. Após confirmar, a GUI apaga primeiro os arquivos existentes e então executa a exportação novamente — não é a publicação atômica Replace de um único arquivo WAV; se a nova execução falhar, os arquivos antigos apagados não são restaurados.
+A rejeição de todo o lote acima é o comportamento da linha de comando e do MCP: na GUI você primeiro escolhe um diretório, depois verifica-se nele se há arquivos de destino existentes e só então uma camada de confirmação lista os conflitos. A confirmação é de uso único e ligada ao diretório e ao conjunto de arquivos exatos; se qualquer um mudar, pergunta-se de novo. Confirmar também não apaga primeiro os arquivos antigos: os stems novos são preparados e só substituem os antigos atomicamente quando todo o lote dá certo, de modo que cancelar ou falhar não confirma nada e deixa os arquivos antigos como estavam.
 
 \subsection{O que há em um stem: alcance dos efeitos}
 
@@ -366,14 +368,14 @@ O diretório fixo é:
 
 \subsection{Quando os destinos de stems já existem: a confirmação de sobrescrita}
 
-Na GUI, iniciar uma exportação de stems enquanto algum arquivo de destino já existe na pasta padrão de stems abre um diálogo de confirmação antes do seletor de pastas. Seu título é ``Os arquivos de destino dos stems já existem''; ele lista os arquivos existentes e pergunta ``Os seguintes arquivos de stems já existem. Sobrescrever?''
+Na GUI, iniciar uma exportação de stems abre primeiro o seletor para escolher um diretório (ele abre na pasta de stems padrão e você pode escolher outra; sem seletor vale o destino fixo), e só depois verifica no diretório escolhido se já existem arquivos de destino de stems; se existirem, um diálogo de confirmação os lista e pergunta se deve sobrescrever.
 
 \begin{itemize}
-  \item Clique em ``Sobrescrever'': os arquivos antigos listados são apagados e a exportação continua até o seletor de pastas. A confirmação é lembrada pelo resto da sessão --- as exportações de stems seguintes não perguntam de novo até reiniciar o aplicativo.
-  \item Clique em ``Cancelar'': nada é gravado e a exportação é cancelada; iniciar a exportação de novo pergunta de novo.
+  \item Clique em “Sobrescrever”: a confirmação vale só desta vez, para este diretório exato e este conjunto exato de arquivos, sem memória de sessão; se o diretório ou o conjunto mudar, ela caduca e pergunta-se de novo. Os arquivos antigos não são apagados primeiro: os stems novos são preparados e só os substituem atomicamente, arquivo a arquivo, após o sucesso de todo o lote; cancelar ou falhar não confirma nada e deixa os arquivos antigos intactos.
+  \item Clique em “Cancelar”: nada é escrito, a exportação é abortada e os arquivos antigos ficam como estavam; iniciar de novo pergunta de novo.
 \end{itemize}
 
-Se não existir nenhum arquivo de destino, a exportação vai direto ao seletor de pastas sem diálogo. O diálogo cobre apenas a pasta padrão de stems: se você escolher outra pasta no seletor e já existirem destinos lá, não há uma segunda confirmação --- o backend rejeita todo o lote com um erro de conflito.
+Se nenhum arquivo de destino existir, não há diálogo e a exportação começa direto. A confirmação cobre qualquer diretório escolhido, não só o padrão; o backend ainda reverifica um a um os destinos realmente existentes e rejeita em voz alta qualquer destino fora da lista confirmada.
 
 \subsection{Confira o recibo, não apenas ``concluído''}
 
