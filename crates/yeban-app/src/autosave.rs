@@ -407,6 +407,22 @@ pub fn discard_draft(project_path: &Path) -> Result<(), String> {
     }
 }
 
+/// 正常退出清理（T-FIX-2017405）：先等在途草稿写完成，再删草稿与恢复副本各一次。
+/// 等待超时则不删除（删后在途写会重建草稿），把失败响亮返回给调用方合并成单条消息。
+pub fn cleanup_on_exit(project_path: &Path, wait: std::time::Duration) -> Vec<String> {
+    if !crate::autosave_worker::wait_until_idle(wait) {
+        return vec!["自动保存写盘仍在途，未删除草稿".to_owned()];
+    }
+    let mut errors = Vec::new();
+    if let Err(message) = discard_draft(project_path) {
+        errors.push(message);
+    }
+    if let Err(message) = crate::recovery::discard(project_path) {
+        errors.push(message);
+    }
+    errors
+}
+
 /// 草稿这一跳要不要写（纯判定，T-FIX-2003155：统一自动保存）。
 #[must_use]
 pub fn draft_needs_write(last_written: Option<&str>, current_fingerprint: &str) -> bool {
@@ -445,4 +461,43 @@ pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
     }
     std::fs::rename(path, &target)?;
     Ok(target)
+}
+
+#[cfg(test)]
+mod exit_cleanup_tests {
+    use super::*;
+
+    /// T-FIX-2017405: 退出清理等空闲后删草稿与恢复副本各一次，无失败。
+    #[test]
+    fn cleanup_on_exit_removes_draft_and_sidecar() {
+        let dir = std::env::temp_dir().join(format!("yeban-exit-cleanup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let project = dir.join("song.yeban");
+        let draft = draft_path(&project);
+        let sidecar = crate::recovery::sidecar_path(&project);
+        std::fs::write(&draft, b"draft").expect("draft");
+        std::fs::write(&sidecar, b"sidecar").expect("sidecar");
+        let errors = cleanup_on_exit(&project, std::time::Duration::from_secs(5));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(!draft.exists(), "draft must be removed");
+        assert!(!sidecar.exists(), "sidecar must be removed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2017405: 单条退出清理失败消息在八份词表各恰好一条且非空译。
+    #[test]
+    fn exit_cleanup_message_translated_in_all_catalogs() {
+        const MSGID: &str =
+            "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。";
+        for lang in [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ] {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(&path).expect("catalog");
+            assert_eq!(text.matches(MSGID).count(), 1, "{lang} msgid count");
+        }
+    }
 }

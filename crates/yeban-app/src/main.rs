@@ -1381,24 +1381,16 @@ fn run_gui(
         Ok(()) => {
             let _ = host::finish_recording_before_exit(&ui);
             host::save_window_layout(&ui);
-            if let Some(path) = yeban_app::autosave::current_target()
-                && let Err(message) = yeban_app::autosave::discard_draft(&path)
-            {
-                cli::emit(&[format!(
-                    "自动保存草稿清理失败：{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
-                )]);
-            }
-            if let Some(path) = yeban_app::autosave::current_target().as_ref()
-                && let Err(message) = yeban_app::recovery::discard(path)
-            {
-                cli::emit(&[format!(
-                    "恢复副本清理失败：{message}。下次启动会显示过期提示；请手动删除它或检查目录权限。"
-                )]);
-            }
-            if let Some(path) = yeban_app::autosave::current_target().as_ref()
-                && let Err(message) = yeban_app::autosave::discard_for_project(path)
-            {
-                cli::emit(&[format!("自动保存草稿清理失败：{message}")]);
+            // T-FIX-2017405: 等在途写完成后再清理，失败合并为单条词表消息。
+            if let Some(path) = yeban_app::autosave::current_target() {
+                let errors =
+                    yeban_app::autosave::cleanup_on_exit(&path, std::time::Duration::from_secs(30));
+                if !errors.is_empty() {
+                    cli::emit(&[yeban_app::trf!(
+                        "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。",
+                        errors.join("；")
+                    )]);
+                }
             }
             Ok(Vec::new())
         }

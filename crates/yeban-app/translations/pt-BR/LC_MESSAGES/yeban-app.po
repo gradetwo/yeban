@@ -5665,3 +5665,7 @@ msgstr "Acompanhamento: Catch clássico (cursor na borda esquerda)"
 
 msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
 msgstr "Alternar modo de acompanhamento (Scroll in Play / Catch clássico)"
+
+# T-FIX-2017405: single exit-cleanup failure message (main.rs)
+msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
+msgstr "A limpeza ao sair falhou: {}. O painel de recuperação ainda pode listar o rascunho antigo na próxima inicialização; exclua-o manualmente ou verifique as permissões da pasta."

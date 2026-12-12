@@ -5659,3 +5659,7 @@ msgstr "追従：クラシック Catch（再生ヘッド左端）"
 
 msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
 msgstr "追従モード切替（Scroll in Play / クラシック Catch）"
+
+# T-FIX-2017405: single exit-cleanup failure message (main.rs)
+msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
+msgstr "終了時のクリーンアップに失敗しました：{}。次回起動時に復旧パネルへ古いドラフトが表示される場合があります。手動で削除するか、フォルダの権限を確認してください。"

@@ -42,6 +42,7 @@ import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
 import { SmartDownloadDialog } from "dialogs/smart_download_dialog.slint";
 import { ConfirmDialogButton } from "dialogs/confirm_dialog_button.slint";
+import { ScrollView } from "std-widgets.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
@@ -1834,7 +1835,7 @@ export component MainWindow inherits Window {
                 && (event.text == "\u{9}" || event.text == "\u{19}")) {
                 return reject;
             }
-            if ((root.export-wav-open || root.sound-library-open
+            if ((root.recovery-prompt-open || root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
@@ -1870,7 +1871,7 @@ export component MainWindow inherits Window {
                     || event.text == "=" || event.text == "+" || event.text == "-")) {
                 return reject;
             }
-            if ((root.export-wav-open || root.sound-library-open
+            if ((root.recovery-prompt-open || root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
@@ -1973,6 +1974,8 @@ export component MainWindow inherits Window {
                     return reject;
                 }
                 if (event.text == Key.Escape) {
+                    // T-FIX-2017405: 恢复面板 z=9900 为最高层，Esc 先关它。
+                    if (root.recovery-prompt-open) { root.recovery-prompt-open = false; return accept; }
                     if (root.quit-confirm-open) {
                         root.quit-cancel();
                         return accept;
@@ -2001,7 +2004,6 @@ export component MainWindow inherits Window {
                         root.startup-cancel();
                         return accept;
                     }
-                    if (root.recovery-prompt-open) { root.recovery-prompt-open = false; return accept; }
                     if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }
                     if (root.humanize-open) { root.humanize-open = false; return accept; }
                     if (root.drum-pattern-open) { root.close-drum-pattern(); return accept; }
@@ -4194,10 +4196,10 @@ export component MainWindow inherits Window {
             height: root.height;
             background: rgba(0, 0, 0, 80%);
             Rectangle {
-                x: (parent.width - 520px) / 2;
-                y: (parent.height - 320px) / 2;
-                width: 520px;
-                height: 320px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(520px, parent.width - 40px);
+                height: min(480px, parent.height - 40px);
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -4211,44 +4213,82 @@ export component MainWindow inherits Window {
                         font-size: Tokens.font-size-lg;
                         font-weight: 600;
                     }
-                    Text {
-                        text: root.recovery-message;
-                        color: Tokens.ink-1;
-                        font-size: Tokens.font-size-sm;
-                        wrap: word-wrap;
-                    }
-                    for notice in root.recovery-notices : Text {
-                        text: notice;
-                        color: Tokens.warn-amber;
-                        font-size: Tokens.font-size-xs;
-                        wrap: word-wrap;
-                    }
-                    for draft[idx] in root.recovery-paths : Rectangle {
-                        min-height: 38px;
-                        background: Tokens.gold-deep;
-                        border-radius: Tokens.radius-sm;
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-label: @tr("恢复草稿");
-                            accessible-action-default => { root.recovery-accept(idx); }
-                            clicked => { root.recovery-accept(idx); }
-                        }
-                        Text {
-                            text: @tr("恢复草稿") + " " + draft;
-                            color: Tokens.ink-0;
-                            font-size: Tokens.font-size-sm;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                    // T-FIX-2017405: notices/候选无界，中段滚动，Discard 恒在底部可达。
+                    ScrollView {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        VerticalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: root.recovery-message;
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-sm;
+                                wrap: word-wrap;
+                            }
+                            for notice in root.recovery-notices : Text {
+                                text: notice;
+                                color: Tokens.warn-amber;
+                                font-size: Tokens.font-size-xs;
+                                wrap: word-wrap;
+                            }
+                            for draft[idx] in root.recovery-paths : Rectangle {
+                                min-height: 38px;
+                                background: Tokens.gold-deep;
+                                border-radius: Tokens.radius-sm;
+                                accessible-role: button;
+                                accessible-label: @tr("恢复草稿") + " " + draft;
+                                accessible-action-default => { root.recovery-accept(idx); }
+                                FocusScope {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    focus-on-click: false;
+                                    key-pressed(event) => {
+                                        if (event.text == Key.Return || event.text == Key.Space) {
+                                            root.recovery-accept(idx);
+                                            accept
+                                        } else {
+                                            reject
+                                        }
+                                    }
+                                }
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { root.recovery-accept(idx); }
+                                }
+                                Text {
+                                    text: @tr("恢复草稿") + " " + draft;
+                                    color: Tokens.ink-0;
+                                    font-size: Tokens.font-size-sm;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
                     Rectangle {
                         min-height: 38px;
                         background: Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
+                        accessible-role: button;
+                        accessible-label: @tr("放弃草稿并隔离");
+                        accessible-action-default => { root.recovery-discard(-1); }
+                        FocusScope {
+                            width: parent.width;
+                            height: parent.height;
+                            focus-on-click: false;
+                            key-pressed(event) => {
+                                if (event.text == Key.Return || event.text == Key.Space) {
+                                    root.recovery-discard(-1);
+                                    accept
+                                } else {
+                                    reject
+                                }
+                            }
+                        }
                         TouchArea {
-                            accessible-role: button;
-                            accessible-label: @tr("放弃草稿并隔离");
-                            accessible-action-default => { root.recovery-discard(-1); }
+                            width: parent.width;
+                            height: parent.height;
                             clicked => { root.recovery-discard(-1); }
                         }
                         Text {

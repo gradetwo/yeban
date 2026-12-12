@@ -5665,3 +5665,7 @@ msgstr "Folgen: klassisches Catch (Playhead an linker Kante)"
 
 msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
 msgstr "Folgemodus umschalten (Scroll in Play / klassisches Catch)"
+
+# T-FIX-2017405: single exit-cleanup failure message (main.rs)
+msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
+msgstr "Aufräumen beim Beenden fehlgeschlagen: {}. Beim nächsten Start kann das Wiederherstellungsfenster den alten Entwurf noch anzeigen; bitte manuell löschen oder Ordnerberechtigungen prüfen."
