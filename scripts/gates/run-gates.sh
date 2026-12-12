@@ -82,6 +82,11 @@ gate_docs() {
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
   # 手册引用的界面串必须与 .po 的 msgstr 一致（T-FIX-2016386）：中文残留与大小写/斜杠空格漂移变红。
   run "manual-ui-quotes" python3 scripts/gates/check_manual_ui_quotes.py
+  # ch04 变调条目两路键位（T-FIX-2016466 / 裁决3535，源审计 T-AUDIT-20261211-023 F-01）:
+  # `cli.rs` 把变调注册成裸 ↑/↓（半音）与 Shift+↑/↓（八度）两路，越界由
+  # `clamp_pitch_delta` 整组夹紧保形；de/es/ja 的「常用操作」只写了 Shift 八度一路，
+  # 用户按裸 ↑ 得到与文档不符的结果。零编译，只读 `.tex`，逐语断言半音 + 八度 + 组夹紧都在。
+  run "ch04-transpose-keys" python3 scripts/gates/check_ch04_transpose_keys.py
   # CI 文档覆盖：`docs/CI_CD.md` 的 workflow 表必须覆盖 `.github/workflows/` 的**每个**文件，
   # 且标题里的「N 个 workflow」必须等于实际数（M7 复核：修前标题写四个、表里三行、实际五个，
   # 连 `release.yml` 都被文档正文引用却不在自己表里）。零编译、0.01 s 级。
