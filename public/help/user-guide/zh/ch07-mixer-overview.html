@@ -72,6 +72,8 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 降 <span class="math-inline">-</span>3 dB；区域 <code>pan</code> 在中心处是恒等的，两者口径不同。</p>
 <p><strong>两处缺席。</strong>轨道层只有单个声相，没有双声相（dual pan）或平衡（balance）模式；
 导出固定立体声，没有单声道下混导出选项。</p>
+<p>声相律默认是等功率 <span class="math-inline">-3</span> dB；<code>pan_law</code> 是工程字段（另有线性、等功率 <span class="math-inline">-4.5</span> dB、等功率 <span class="math-inline">-6</span> dB 三档），界面暂不暴露选择器。</p>
+<p>声相律默认是等功率 <span class="math-inline">-3</span> dB；<code>pan_law</code> 是工程字段（另有线性、等功率 <span class="math-inline">-4.5</span> dB、等功率 <span class="math-inline">-6</span> dB 三档），界面暂不暴露选择器。</p>
 <h3>静音 / 独奏与主控通道条</h3>
 <p>独奏的规则是「有一条轨独奏，其余轨都静音」：任一轨道按下 Solo 后，所有既没独奏又没
 <code>solo_safe</code> 的轨都听不见。<code>solo_safe</code> 是工程文件持久化的轨属性；
@@ -90,7 +92,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 工程、导出时一并生效（见第 6 章）。</p>
 <p>重排链序用设备卡上的「↑」「↓」按钮：一次点击只动一台，记成一步可撤销操作，撤销一次即回到原序。移动按设备身份定位，与设备当前排在第几行无关。设备已在链首或链尾时，对应按钮变淡，点击会收到「设备已在这一端，无法再移动」的拒绝、链不动。主总线设备链是同一套按钮，也能这样重排。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">音源/乐器</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">推子</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">输入增益 (trim)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">插入 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">电平表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">声像</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">主总线</span></div><figcaption>真实顺序：乐器 <span class="math-inline">→</span> 推子（<code>volume_db</code>，插入链之前） <span class="math-inline">→</span> 输入增益（trim，链头）与插入效果（按链顺序） <span class="math-inline">→</span> 电平表（插入之后、声像之前） <span class="math-inline">→</span> 声像 <span class="math-inline">→</span> 主总线</figcaption></figure>
-<p>图中推子指 <code>volume_db</code>（轨道音量），量程 <span class="math-inline">-60</span> 到 <span class="math-inline">+6</span> dB；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。<code>output_gain_db</code> 是另一回事：它是通道条末级的输出增益，量程 <span class="math-inline">-60</span> 到 <span class="math-inline">+24</span> dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。</p>
+<p>图中推子指 <code>volume_db</code>（轨道音量），其 UI 量程为 <span class="math-inline">-60</span> 到 <span class="math-inline">+6</span> dB，而 <code>volume_db</code> 与发送增益的自动化与编辑域同为 <span class="math-inline">-60</span> 到 <span class="math-inline">+12</span> dB：超过 <span class="math-inline">+6</span> 时推子顶格，读数仍显示实际值；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。<code>output_gain_db</code> 是另一回事：它是通道条末级的输出增益，量程 <span class="math-inline">-60</span> 到 <span class="math-inline">+24</span> dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。推子的步长：粗拖 0.75 dB/px，按住 Shift 细调 0.1 dB/px。</p>
 <h3>主总线设备链</h3>
 <p>混音控制台的「设备机架」（F9）分两段：上段跟着选中轨走，下段固定是主总线，
 标题写「主总线 Master · 设备链」（这句是投影给的逐字文本，不随界面语言变）。这是与轨道设备链相互独立的第二条链，增删只
@@ -167,6 +169,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 本面板，六个工厂乐器预制会恢复为可应用。界面上音色预置行的「试听」按钮只显示预览提示、不发声；想听声音须先应用预置，再播放，或用钢琴卷帘的琴键试听（琴键试听真发声）。</p>
 <p>另存的预制写进用户预制库；工程引用该用户预制时，保存缺省把自包含副本一并写入工程容器（<code>presets/user/</code>），换机打开仍可用，同一份用户库在别的工程里也照样可用。经 MCP 保存时可用 <code>includeUserPresets=false</code> 不内嵌，此时接收方缺该用户预制会响亮报错。本版本没有收藏夹。</p>
 <p>列表由宿主从 <code>list_presets_json(&quot;all&quot;, None)</code> 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 <code>id</code> 上抛，走与 MCP 的 <code>yeban_apply_preset</code> 同一份 <code>build_apply_ops</code>，再经 <code>commit_ops</code> 提交，因此<strong>可撤销</strong>。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（<code>host.rs</code> <code>wire_preset_library</code>）。<strong>跳过不是失败</strong> —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 <code>preset-library-dialog</code>。 注意区分：<code>yeban_preset_bypass</code> 恢复应用前快照并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 <code>bypassed</code>，且旁通位不可录自动化。</p>
+<p>吉他预制与拾音缺席：六个工厂预制中的 Guitar Warm Room 是草案（预制 JSON 标 <code>draft:true</code>），数值待耳验定版，两个宏旋钮（混响量、明亮度）尚未映射，转动无效，不要把它的数值当定版口径。吉他 SFZ 音源为 emilyguitar 与 Spanish Classical Guitar，缺失分类 Guitar；电吉他拾音器档位（琴颈/琴桥、单双线圈）无选项，只能靠 SFZ 区域与键切换自带。</p>
 <h2>与混音手册的分工</h2>
 <p>本章只给一个概览：怎么找到控件、一路信号大致怎么走、发送与总线怎么接。
 效果器的完整参数注册表见第 3 章；典型用法属于另一册《混音与效果》手册，

@@ -61,6 +61,7 @@
 只写 <code>noise_level</code> 得到的是粉红底噪，因为 <code>noise_color</code> 缺省为 1。
 爆裂声要 <code>noise_crackle_density</code> 与 <code>noise_crackle_level</code> 同时非 0；
 任一为 0 就静音。<code>noise_seed</code> 会取整，同一个种子复现同一串随机序列。</p>
+<p>吉他链拼装与梳状分工：夜半没有 amp/cab/wah/fuzz 本体（见下节），替代吉他链按固定链序拼：磁带饱和 <span class="math-inline">→</span> 削波 <span class="math-inline">→</span> 卷积真实 IR 当箱体，调制族（合唱/镶边/颤音）作空间与运动感点缀；链序固定，卷积不能移到失真之前。多数器件没有 GUI 旋钮，参数需经工程或 MCP 写入；<code>fx:convolution</code>、<code>fx:clipper</code>、<code>fx:tape</code> 动作可装这些器件，而轨道菜单只有 EQ/Reverb/Compressor/Delay 四项。梳状滤波 <code>comb_freq_hz</code> / <code>comb_feedback</code> / <code>comb_mix</code> 已接入插入链，可做共振峰塑形与拨弦共振，但它不是箱体模拟；箱体走卷积真实 IR 路线，两者不要混为一谈。</p>
 <h2>夜半没有的内置器件</h2>
 <table><caption>内置调制/染色器件的缺口</caption><thead><tr><th>器件</th><th>夜半内置？</th><th>替代/边界</th></tr></thead><tbody><tr><td>合唱 Chorus</td><td>已内置（实时 + 离线）</td><td>使用 <code>chorus_*</code> 参数族（暂无独立 GUI 旋钮，经工程/MCP 写入）</td></tr><tr><td>镶边 Flanger</td><td>已内置（实时 + 离线）</td><td>使用 <code>flanger_*</code> 参数族（短延迟 + 反馈 + LFO）</td></tr><tr><td>颤音 Vibrato</td><td>已内置（实时 + 离线）</td><td>使用 <code>vibrato_*</code> 参数族（延迟线音高调制）</td></tr><tr><td>相位器 Phaser</td><td>未提供</td><td>需要全通级联；当前需借助第三方 VST3/CLAP 效果器</td></tr><tr><td>失真/过载踏板</td><td>未提供</td><td>只有磁带饱和与软削波，不是踏板/箱体模拟</td></tr><tr><td>音箱模拟 Amp Sim</td><td>未提供</td><td>无箱体、无麦克风模拟</td></tr></tbody></table>
 <p>第三方 VST3 效果器是另一条路：插件面板可以扫描、装载效果器，离线渲染时首台非旁通带绑定的效果器胜出；实时整曲播放／预览时同一台首台效果器也会实时执行。它不属于“夜半内置效果”；本章不把第三方插件算进内置清单。</p>

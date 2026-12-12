@@ -242,6 +242,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 <p>需要连工程文档一起交给别人时，用同一菜单的第二项「导出工程诊断报告包（含工程文档 JSON）」，它会把工程文档 JSON 一并打进包里；默认那一项不含工程。</p>
 <h2>决策对比：整轨 WAV、Stems 与工程归档</h2>
 <p>同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。</p>
+<p>归档体积须按不压缩估算：<code>.yeban</code> 条目恒为 stored，体积接近素材原大小；且保存成功不代表本机可再打开——容器写侧上限（65534 条目、单条约 4 GiB）宽于读侧（4096 条目、单条 2 GB），落入区间的文件本机重开会报 <code>TooManyEntries</code> 或 <code>EntryTooLarge</code>（见第 2 章容器限额）。</p>
 <table><caption>整轨、Stems 与工程归档</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>整轨 WAV</td><td>一份文件就能听、能发；交付与试听最直接。</td><td>不能分轨修改；母带/混音接手时要从头处理。</td><td>常见于最终交付与试听；依据是 WAV mixdown 的交付地位。</td><td>“文件 <span class="math-inline">→</span> 导出音频 (WAV)...” ；核对帧数、真峰值与输出位置。</td></tr><tr><td>分轨 Stems</td><td>每条能出信号的轨单独一份（源节点轨 + 有内容的总线/分组轨（AuxReturn 缺省跳过）；主总线/空轨/无通路轨跳过）；混音、母带与协作方能改。</td><td>文件多、体积大；要核对 manifest 与跳过计数。</td><td>常见于混音/母带交接；依据是 stems 的协作流程。</td><td>“文件 <span class="math-inline">→</span> 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。</td></tr><tr><td>工程归档</td><td>保留工程、路由与设备状态；可回改、可复查。</td><td>体积最大、版本敏感；对方需要同版本夜半。</td><td>常见于制作归档与交接；依据是 project archive 的可恢复性。</td><td>“文件 <span class="math-inline">→</span> 保存工程/另存为” ；连同素材与版本说明一起交付。</td></tr></tbody></table>
 <p><strong>取舍结论：</strong>试听/发行交 WAV，混音/母带交 Stems，回改/归档交工程；不要只发一份 WAV 却要求对方“帮我改一轨”。</p>
 <h2>决策对比：只交音频、工程加音频、再加 manifest</h2>
