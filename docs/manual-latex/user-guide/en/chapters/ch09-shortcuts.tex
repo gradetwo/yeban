@@ -147,6 +147,11 @@ The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be c
 
 Click the timecode to type a position: bar number, bar:beat, bar:beat:tick and h:m:s syntaxes; h:m:s converts at a constant rate from the current BPM, and a third segment of 60 or more is reinterpreted as bar:beat:tick. There is no frame-rate option, drop-frame or project start timecode offset, and no video track; SMPTE-division MIDI import is rejected and FF 54 offsets are only counted as dropped.
 
+Click the timecode to type a position: bar number, bar:beat, bar:beat:tick and h:m:s syntaxes; h:m:s converts at a constant rate from the current BPM, and a third segment of 60 or more is reinterpreted as bar:beat:tick. There is no frame-rate option, drop-frame or project start timecode offset, and no video track; SMPTE-division MIDI import is rejected and FF 54 offsets are only counted as dropped. While typing, Esc discards the draft and returns to the authoritative readout without moving the transport; invalid input likewise does not move the transport and shows the notice ``时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）''; a bare bar number is also valid syntax even though the notice does not mention it.
+This version provides no MTC/SMPTE/Ableton Link sync; MIDI Clock only follows tempo (rewriting the project BPM when an external clock arrives) and sends 24-PPQN clock to MIDI output ports, with no transport-position clock alignment.
+
+The timecode uses bar.beat.tick format (e.g. 003.02.001); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. This version has no external timecode sync (MTC/SMPTE/Ableton Link). Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
+
 % Start on a fresh page so the longtable caption/header never collide with the running head.
 \clearpage
 \subsection{Forty-four-key completion table}
