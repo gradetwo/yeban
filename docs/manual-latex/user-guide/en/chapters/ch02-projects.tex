@@ -91,6 +91,51 @@ notice. If an automatic back-fill or migration happens while opening, the notice
 states how many items were involved and whether the file was rewritten; the file
 itself stays unchanged until the next save. Download upgrades from the official releases page: \texttt{https://github.com/gradetwo/yeban/releases}; the upgrade prompt carries the same address. Opening works in two layers: the container layer first checks the ZIP structure and entries --- the version-header probe (which reads only the version header and decodes no assets) is the pre-check entry used by the template list and refuses too-new or too-old files up front; after the file is fully read and deserialized, the document layer re-checks the same three version rules with \texttt{check\_readable}, then \texttt{validate} re-checks the model invariants. Both layers share the same version constants; a container-layer refusal reports a container verdict, a document-layer refusal reports a version error, and a too-new file gets the upgrade prompt with the download address from either layer.
 
+\subsection{Writer identity while open, lock conflicts, and the boundaries}
+
+\textbf{Three mount forms, and what ``locked on open'' really means.} A control-plane session serves a
+project from one of three sources: \texttt{File} (a project on disk, read-only, taking a shared read
+lock \texttt{SharedRead}), \texttt{WritableFile} (a project on disk with a single writer, taking an
+exclusive write lock \texttt{ExclusiveWrite}), and \texttt{InMemory} (an in-memory project with no file
+on disk, taking no lock) (crates/yeban-app/src/mcp\_mount.rs:76-108). As soon as the GUI mounts the MCP
+control plane, the project is opened as \texttt{WritableFile} --- that is ``locked on open''
+(main.rs:1386). A plain GUI without the control plane takes the lock only at the moment it saves
+(save.rs:311 / :507). So do not read this as ``the project stays locked for as long as it is open''.
+
+\textbf{A read-only session refuses to save.} In a session mounted read-only, the host save action and
+\texttt{yeban\_save\_project} pass through the same \texttt{read\_only} gate: not a single byte is
+written, and nothing falls back to writing a local path (that would create a second writer)
+(save\_action.rs:249-260).
+
+\textbf{Do not confuse this ``read-only'' with three other uses.} Factory templates being read-only, the
+timecode being a read-only display, and the track colour being a read-only projection all describe
+presentation or data provenance; the project read-only mode is exactly the mount form above, and the
+two are not the same thing.
+
+\textbf{A lock conflict has exactly two ways out.} The message names the holder and its mode, and there
+are only two remedies: wait for the holding process to exit, or save from the session that holds the lock
+(save\_action.rs:317-330). The repository has no force-unlock or lock-stealing entry point.
+
+\textbf{Deleting the lock file does not unlock anything.} Occupancy is arbitrated by the OS advisory
+lock: it is released automatically when the process dies, and the metadata inside \texttt{.yeban.lock}
+does not take part in that decision (crates/yeban-mcp/src/domain/lock.rs:132). A leftover lock file may
+be deleted, but deleting it is neither an unlock procedure nor required cleanup.
+
+\textbf{What the lock file records.} The metadata carries pid, hostname, app\_version, lock\_mode,
+started\_at, last\_heartbeat and project\_path (lock.rs:161-176). The heartbeat is written once when the
+lock is taken and is not renewed afterwards; the 3-second renewal and 15-second staleness constants
+exist but are \emph{not} takeover criteria (lock.rs:13-17) --- never infer ``the other side is dead''
+from the lock file's timestamps, and staleness does not trigger a takeover.
+
+\textbf{Boundaries: no external-change detection and no real-time collaboration.} The app does not watch
+the project file's mtime and has no ``file was modified externally'' warning: an external rewrite while
+the project is open goes unnoticed and the next save simply overwrites it (concurrent writers are kept
+apart by the lock above); mtime is used only for draft staleness (autosave.rs:320) and the cover cache
+(host/project\_io.rs:3555). There is also no multi-user real-time collaboration and no conflict merging:
+collaboration goes through MCP proposal branches \texttt{ai/proposal-\{ulid\}} merged from the proposal
+drawer (crates/yeban-mcp/src/domain/mod.rs:79); the drawer and A/B audition are covered in
+Chapter~\ref{ch:quickstart} and Chapter~\ref{ch:shortcuts}.
+
 \section{Project Files and the Asset Pool}
 
 A project uses the \texttt{.yeban} extension and is the only project format. One

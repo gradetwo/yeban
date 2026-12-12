@@ -92,6 +92,55 @@ Altprojekte. Fand beim Öffnen eine automatische Nachpflege oder Migration statt
 nennt der Hinweis die Anzahl der Einträge und ob die Datei umgeschrieben wurde; die
 Datei selbst bleibt bis zum nächsten Speichern unverändert. Updates gibt es auf der offiziellen Release-Seite: \texttt{https://github.com/gradetwo/yeban/releases}; der Update-Hinweis trägt dieselbe Adresse. Das Öffnen läuft in zwei Schichten: Die Containerschicht prüft zuerst ZIP-Struktur und Einträge --- die Versionskopf-Sonde (liest nur den Versionskopf, dekodiert keine Assets) ist der Vorprüfungseinstieg der Vorlagenliste und lehnt zu neue oder zu alte Dateien vorab ab; nach dem vollständigen Einlesen und Deserialisieren prüft die Dokumentschicht dieselben drei Versionsregeln mit \texttt{check\_readable} erneut, danach prüft \texttt{validate} die Modellinvarianten. Beide Schichten teilen dieselben Versionskonstanten; eine Ablehnung der Containerschicht meldet ein Container-Urteil, eine Ablehnung der Dokumentschicht meldet einen Versionsfehler, und eine zu neue Datei erhält in beiden Fällen den Update-Hinweis mit Download-Adresse.
 
+\subsection{Schreiber-Identität im geöffneten Zustand, Sperrkonflikte und die Grenzen}
+
+\textbf{Drei Einhängeformen – und was „gesperrt beim Öffnen“ wirklich heißt.} Eine Sitzung der
+Steuerebene bedient ein Projekt aus einer von drei Quellen: \texttt{File} (Projekt auf der Platte,
+schreibgeschützt, nimmt eine gemeinsame Lesesperre \texttt{SharedRead}), \texttt{WritableFile} (Projekt
+auf der Platte mit genau einem Schreiber, nimmt eine exklusive Schreibsperre \texttt{ExclusiveWrite})
+und \texttt{InMemory} (Projekt im Speicher ohne Datei auf der Platte, nimmt keine Sperre)
+(crates/yeban-app/src/mcp\_mount.rs:76-108). Sobald die GUI die MCP-Steuerebene einhängt, wird das
+Projekt als \texttt{WritableFile} geöffnet – also „gesperrt beim Öffnen“ (main.rs:1386). Eine reine GUI
+ohne Steuerebene nimmt die Sperre erst in dem Moment, in dem sie speichert (save.rs:311 / :507). Das ist
+nicht so zu lesen, als bliebe das Projekt gesperrt, solange es offen ist.
+
+\textbf{Eine schreibgeschützte Sitzung verweigert das Speichern.} In einer schreibgeschützt eingehängten
+Sitzung laufen die Speicheraktion des Hosts und \texttt{yeban\_save\_project} durch dasselbe
+\texttt{read\_only}-Tor: Es wird kein einziges Byte geschrieben, und es wird auch nicht ersatzweise ein
+lokaler Pfad beschrieben (das würde einen zweiten Schreiber erzeugen) (save\_action.rs:249-260).
+
+\textbf{Dieses „schreibgeschützt“ nicht mit drei anderen Stellen verwechseln.} Schreibgeschützte
+Werksvorlagen, die schreibgeschützte Timecode-Anzeige und die schreibgeschützte Projektion der Spurfarbe
+beschreiben Darstellung oder Datenherkunft; der Schreibschutzmodus des Projekts ist genau die oben
+genannte Einhängeform – beides ist nicht dasselbe.
+
+\textbf{Ein Sperrkonflikt hat genau zwei Auswege.} Die Meldung nennt Halter und Modus, und es gibt nur
+zwei Abhilfen: warten, bis der haltende Prozess endet, oder aus der Sitzung speichern, die die Sperre
+hält (save\_action.rs:317-330). Ein Einstieg zum erzwungenen Entsperren oder Sperren-Stehlen existiert im
+Repository nicht.
+
+\textbf{Die Sperrdatei löschen entsperrt nichts.} Über die Belegung entscheidet die Advisory-Sperre des
+Betriebssystems: Sie wird beim Prozessende automatisch freigegeben, und die Metadaten in
+\texttt{.yeban.lock} wirken daran nicht mit (crates/yeban-mcp/src/domain/lock.rs:132). Eine übrig
+gebliebene Sperrdatei darf gelöscht werden, aber das Löschen ist weder ein Entsperrverfahren noch eine
+Pflichtaufräumarbeit.
+
+\textbf{Was in der Sperrdatei steht.} Die Metadaten enthalten pid, hostname, app\_version, lock\_mode,
+started\_at, last\_heartbeat und project\_path (lock.rs:161-176). Der Heartbeat wird einmal beim Nehmen
+der Sperre geschrieben und danach nicht erneuert; die Konstanten 3 Sekunden Erneuerung und 15 Sekunden
+Veraltung stehen im Code, sind aber \emph{keine} Übernahmekriterien (lock.rs:13-17) – schließen Sie aus
+den Zeitstempeln der Sperrdatei nie „die andere Seite ist tot“, und Veraltung löst keine Übernahme aus.
+
+\textbf{Grenzen: keine Erkennung externer Änderungen, keine Echtzeit-Zusammenarbeit.} Die App überwacht
+die mtime der Projektdatei nicht und hat keine Warnung „Datei wurde extern geändert“: Eine externe
+Änderung bei offenem Projekt bleibt unbemerkt, und der nächste Speichervorgang überschreibt sie
+(gleichzeitige Schreiber hält die obige Sperre auseinander); die mtime dient nur der Veraltung von
+Entwürfen (autosave.rs:320) und dem Cover-Cache (host/project\_io.rs:3555). Echtzeit-Zusammenarbeit
+mehrerer Personen und Konfliktzusammenführung gibt es ebenfalls nicht: Zusammenarbeit läuft über
+MCP-Vorschlagszweige \texttt{ai/proposal-\{ulid\}}, die aus der Vorschlagslade zusammengeführt werden
+(crates/yeban-mcp/src/domain/mod.rs:79); Lade und A/B-Anhören stehen in Kapitel~\ref{ch:quickstart} und
+Kapitel~\ref{ch:shortcuts}.
+
 \section{Projektdateien und der Asset-Pool}
 
 Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige Projektformat. Ein \texttt{.yeban}-Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten

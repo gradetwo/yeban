@@ -92,6 +92,55 @@ compatibilidade de projeto antigo. Se houve preenchimento ou migração automát
 abrir, o aviso informa quantos itens e se o arquivo já foi regravado; o arquivo em si
 permanece intacto até o próximo salvamento. Baixe as atualizações na página oficial de versões: \texttt{https://github.com/gradetwo/yeban/releases}; o aviso de atualização traz o mesmo endereço. A abertura funciona em duas camadas: a camada de contêiner verifica primeiro a estrutura ZIP e as entradas --- a sonda de cabeçalho de versão (que lê apenas o cabeçalho de versão e não decodifica assets) é a entrada de pré-verificação usada pela lista de modelos e recusa de antemão arquivos novos demais ou velhos demais; depois de lido e desserializado por completo, a camada de documento volta a conferir as mesmas três regras de versão com \texttt{check\_readable} e, em seguida, \texttt{validate} volta a conferir os invariantes do modelo. As duas camadas compartilham as mesmas constantes de versão; uma recusa da camada de contêiner informa um veredicto de contêiner, uma recusa da camada de documento informa um erro de versão, e um arquivo novo demais recebe o aviso de atualização com o endereço de download em ambos os casos.
 
+\subsection{Quem escreve com o projeto aberto, conflitos de bloqueio e os limites}
+
+\textbf{Três formas de montagem e o que «abrir é bloquear» significa.} Uma sessão do plano de controle
+serve o projeto a partir de uma de três fontes: \texttt{File} (projeto em disco, somente leitura,
+tomando um bloqueio compartilhado de leitura \texttt{SharedRead}), \texttt{WritableFile} (projeto em
+disco com um único escritor, tomando um bloqueio exclusivo de escrita \texttt{ExclusiveWrite}) e
+\texttt{InMemory} (projeto em memória sem arquivo em disco, não toma bloqueio)
+(crates/yeban-app/src/mcp\_mount.rs:76-108). Assim que a GUI monta o plano de controle MCP, o projeto é
+aberto como \texttt{WritableFile}: é isso que «abrir é bloquear» quer dizer (main.rs:1386). Uma GUI sem
+plano de controle só toma o bloqueio no momento de salvar (save.rs:311 / :507). Portanto não leia isso
+como «o projeto fica bloqueado o tempo todo em que está aberto».
+
+\textbf{Uma sessão somente leitura recusa salvar.} Numa sessão montada como somente leitura, a ação de
+salvar do host e \texttt{yeban\_save\_project} passam pelo mesmo portão \texttt{read\_only}: nem um byte é
+escrito, e nada recorre a gravar um caminho local (isso criaria um segundo escritor)
+(save\_action.rs:249-260).
+
+\textbf{Não confunda este «somente leitura» com outros três usos.} Modelos de fábrica em somente leitura,
+o timecode como exibição somente leitura e a cor da faixa como projeção somente leitura descrevem
+apresentação ou procedência de dados; o modo somente leitura do projeto é exatamente a forma de montagem
+acima, e não são a mesma coisa.
+
+\textbf{Um conflito de bloqueio tem exatamente duas saídas.} A mensagem nomeia o detentor e o modo, e há
+apenas dois remédios: esperar o processo detentor terminar, ou salvar a partir da sessão que detém o
+bloqueio (save\_action.rs:317-330). O repositório não tem entrada para forçar o desbloqueio nem para
+roubar o bloqueio.
+
+\textbf{Apagar o arquivo de bloqueio não desbloqueia nada.} A ocupação é arbitrada pelo bloqueio
+consultivo do sistema operacional: ele é liberado automaticamente quando o processo termina, e os
+metadados dentro de \texttt{.yeban.lock} não participam dessa decisão
+(crates/yeban-mcp/src/domain/lock.rs:132). Um arquivo de bloqueio remanescente pode ser apagado, mas
+apagá-lo não é procedimento de desbloqueio nem limpeza obrigatória.
+
+\textbf{O que o arquivo de bloqueio registra.} Os metadados trazem pid, hostname, app\_version,
+lock\_mode, started\_at, last\_heartbeat e project\_path (lock.rs:161-176). O batimento é escrito uma única
+vez ao tomar o bloqueio e não é renovado depois; as constantes de 3 segundos de renovação e 15 segundos de
+obsolescência estão registradas, mas \emph{não} são critérios de assunção (lock.rs:13-17): nunca deduza
+«o outro morreu» pelos horários do arquivo de bloqueio, e a obsolescência não dispara assunção alguma.
+
+\textbf{Limites: sem detecção de mudança externa e sem colaboração em tempo real.} O app não vigia a mtime
+do arquivo de projeto e não tem aviso de «o arquivo foi modificado externamente»: uma reescrita externa
+com o projeto aberto passa despercebida e o próximo salvamento simplesmente a sobrescreve (escritores
+concorrentes são separados pelo bloqueio acima); a mtime serve apenas para a expiração de rascunhos
+(autosave.rs:320) e o cache de capa (host/project\_io.rs:3555). Também não há colaboração em tempo real
+entre várias pessoas nem fusão de conflitos: a colaboração vai por ramos de proposta MCP
+\texttt{ai/proposal-\{ulid\}} mesclados a partir da gaveta de propostas
+(crates/yeban-mcp/src/domain/mod.rs:79); a gaveta e a audição A/B estão no
+Capítulo~\ref{ch:quickstart} e no Capítulo~\ref{ch:shortcuts}.
+
 \section{Arquivos de projeto e o pool de assets}
 
 Um projeto usa a extensão \texttt{.yeban} e é o único formato de projeto. Um contêiner \texttt{.yeban} guarda faixas, clips, notas, cadeias de dispositivos e os materiais que o projeto

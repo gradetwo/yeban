@@ -85,6 +85,41 @@
 显示旧版工程兼容提示。若打开时发生了自动补登或迁移，提示会写明条数与文件是否已被
 改写；文件本体在下次保存前保持不变。升级请到官方发布页下载：\texttt{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）是模板清单等预检的入口，先行拒绝过新/过旧；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。
 
+\subsection{打开期间的写者身份、锁冲突与边界}
+
+\textbf{三种挂载形态，以及「打开即锁」到底指什么。}控制面会话服务的工程来源分三形态：
+\texttt{File}（磁盘上的工程，只读，取共享读锁 \texttt{SharedRead}）、\texttt{WritableFile}
+（磁盘上的工程，单一写者，取排他写锁 \texttt{ExclusiveWrite}）、\texttt{InMemory}
+（没有磁盘对应物的内存工程，不取锁）（crates/yeban-app/src/mcp\_mount.rs:76-108）。GUI 一旦挂载
+MCP 控制面，工程就以 \texttt{WritableFile} 打开——这就是「打开即锁」（main.rs:1386）；
+纯 GUI 不挂控制面时，锁只在保存那一刻取（save.rs:311 / :507）。所以不要读成「打开工程就一直锁着」。
+
+\textbf{只读会话保存会被拒。}以只读形态挂载的会话，宿主保存动作与 \texttt{yeban\_save\_project}
+走同一个 \texttt{read\_only} 门：一个字节都不写，也不会退回去写本地路径（那会造出第二个写者）
+（save\_action.rs:249-260）。
+
+\textbf{别把这里的「只读」和另外三处混为一谈。}工厂模板只读、时间码只读显示、轨道色标只读投影，
+说的都是界面呈现或数据来源；工程只读模式指的是上面那条挂载形态，两者不是一回事。
+
+\textbf{锁冲突只有两条路。}提示会报出持有者与模式，处置只有两种：等持有它的进程退出，或从持有它的
+那个会话里保存（save\_action.rs:317-330）。全仓没有强制破锁、抢锁入口。
+
+\textbf{删锁文件解不了锁。}占用判定靠操作系统建议锁：进程结束后 OS 自动释放，\texttt{.yeban.lock}
+里的元数据不参与判定（crates/yeban-mcp/src/domain/lock.rs:132）。残留的锁文件可以删，但删它既不是
+解锁手段，也不是必须做的清理。
+
+\textbf{锁文件里写的是什么。}元数据含 pid、hostname、app\_version、lock\_mode、started\_at、
+last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写一次，之后不续约；3 秒续约与
+15 秒陈旧两个常量在册，但\textbf{不是}接管判据（lock.rs:13-17）——不要按锁文件的时间判断「对方已经
+死了」，陈旧也不会被自动接管。
+
+\textbf{边界：没有外部修改检测，也没有实时协作。}应用不监视工程文件的 mtime，也没有「文件已被外部
+修改」这类提示：打开期间文件被外部改写不会提示，下次保存直接覆盖（并发写者靠上面的锁挡）；mtime 只
+用于草稿过期判断（autosave.rs:320）与封面缓存（host/project\_io.rs:3555）。也没有多人实时协作与冲突
+合并：协作走 MCP 提案分支 \texttt{ai/proposal-\{ulid\}} 与提案抽屉合并
+（crates/yeban-mcp/src/domain/mod.rs:79），提案抽屉与 A/B 试听见第~\ref{ch:quickstart}~章与
+第~\ref{ch:shortcuts}~章。
+
 \section{工程文件与资产池}
 
 工程文件的扩展名是 \texttt{.yeban}，它是唯一的工程格式。一个 \texttt{.yeban}
