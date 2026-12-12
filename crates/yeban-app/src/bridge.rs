@@ -3243,7 +3243,7 @@ impl BuiltinEffect {
         match self {
             Self::Eq => "EQ",
             Self::Reverb => "Reverb",
-            Self::Compressor => "压缩器",
+            Self::Compressor => "Compressor",
             Self::Delay => "Delay",
             Self::ConvolutionReverb => "Convolution Reverb",
             Self::SampleDelay => "Sample Delay",

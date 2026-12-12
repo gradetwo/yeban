@@ -183,6 +183,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 
 A IR de convolução padrão não é um arquivo externo; o motor a sintetiza a partir
 de \texttt{conv\_ir\_decay\_s} e \texttt{conv\_ir\_seed}. O decaimento é
+assar esse arquivo como IR real.
 uma constante de tempo exponencial, não T60. Mudar a semente muda detalhes
 aleatórios da IR, não o tamanho da sala. \texttt{conv\_ir\_stereo} é fixado
 na construção: 0 significa que os dois canais usam a mesma IR; diferente
@@ -312,6 +313,9 @@ Insert mais send & O vocal principal pode ter um espaço privado enquanto bateri
   \item \textbf{Tratar o reverb por convolução como ``carregar um arquivo
         IR''.} A IR de convolução do Yeban é sintetizada a partir do tempo
         de decaimento e da semente; a IR real só se escreve via MCP irAsset, sem importação na interface.
+de decaimento e da semente; a UI não tem entrada de importação de
+IR, um WAV externo entra só via \texttt{ir\_asset} do projeto e é
+assado a partir dele.
   \item \textbf{Tratar \texttt{delay\_mix = 0} como bypass.} Significa que
         o estágio não foi construído; o dispositivo pode até aparecer no
         cartão, mas não está na cadeia.

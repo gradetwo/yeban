@@ -97,16 +97,16 @@
 \hline
 パラメータ & 意味 & 範囲 & 初期値 \\
 \hline
-\texttt{tape\_drive} & サチュレーションのドライブ $g=1+9d$ & 0〜1 & 0 \\
-\texttt{tape\_mix} & ドライ／ウェット。0 はドライ通過 & 0〜1 & 0 \\
-\texttt{tape\_trim\_db} & 出力トリム & $-24$〜$24$ dB & 0 \\
-\texttt{tape\_hf\_hz} & ウェット経路の1ポールローパス。$\geq$20000 はバイパス & 2000〜20000 Hz & 20000 \\
-\texttt{tape\_asym} & カーブの非対称性。0 は奇数次のみ、$>0$ で偶数次を追加 & 0〜0.5 & 0 \\
-\texttt{tape\_wow\_rate\_hz} & 搬送系ワウのレート & 0.05〜2 Hz & 0.5 \\
-\texttt{tape\_wow\_depth\_ms} & ワウの深さ。0 は変調なし & 0〜8 ms & 0 \\
-\texttt{tape\_flutter\_rate\_hz} & 搬送系フラッターのレート & 2〜15 Hz & 6 \\
-\texttt{tape\_flutter\_depth\_ms} & フラッターの深さ。0 は変調なし & 0〜2 ms & 0 \\
-\texttt{tape\_seed} & 変調のシード（整数部） & 0〜16777215 & 0 \\
+\texttt{tape\_drive} & サチュレーションのドライブ $g=1+9d$ & 0–1 & 0 \\
+\texttt{tape\_mix} & ドライ／ウェット。0 はドライ通過 & 0–1 & 0 \\
+\texttt{tape\_trim\_db} & 出力トリム & $-24$–$24$ dB & 0 \\
+\texttt{tape\_hf\_hz} & ウェット経路の1ポールローパス。$\geq$20000 はバイパス & 2000–20000 Hz & 20000 \\
+\texttt{tape\_asym} & カーブの非対称性。0 は奇数次のみ、$>0$ で偶数次を追加 & 0–0.5 & 0 \\
+\texttt{tape\_wow\_rate\_hz} & 搬送系ワウのレート & 0.05–2 Hz & 0.5 \\
+\texttt{tape\_wow\_depth\_ms} & ワウの深さ。0 は変調なし & 0–8 ms & 0 \\
+\texttt{tape\_flutter\_rate\_hz} & 搬送系フラッターのレート & 2–15 Hz & 6 \\
+\texttt{tape\_flutter\_depth\_ms} & フラッターの深さ。0 は変調なし & 0–2 ms & 0 \\
+\texttt{tape\_seed} & 変調のシード（整数部） & 0–16777215 & 0 \\
 \hline
 \end{tabular}
 \caption{テープサチュレーションのパラメータ}
@@ -152,9 +152,9 @@
 \hline
 パラメータ & 意味 & 範囲 & 初期値 \\
 \hline
-\texttt{crush\_bits} & ビット深度。16 はほぼ透明、8 は古典的、4 はほぼ矩形 & 4〜16 bit & 16 \\
-\texttt{crush\_down} & サンプル＆ホールド除数。実効レートをこれで割る & 1〜64× & 1 \\
-\texttt{crush\_aa} & アンチエイリアス量。0 は生のエイリアシング、1 は前後各二段ローパス & 0〜1 & 0 \\
+\texttt{crush\_bits} & ビット深度。16 はほぼ透明、8 は古典的、4 はほぼ矩形 & 4–16 bit & 16 \\
+\texttt{crush\_down} & サンプル＆ホールド除数。実効レートをこれで割る & 1–64× & 1 \\
+\texttt{crush\_aa} & アンチエイリアス量。0 は生のエイリアシング、1 は前後各二段ローパス & 0–1 & 0 \\
 \hline
 \end{tabular}
 \caption{ビットクラッシャーのパラメータ}

@@ -348,6 +348,44 @@ const DYNAMICS: EffectGroup = EffectGroup {
 };
 
 /// 动态 EQ（`#342`，通道条第四级，在 EQ 之后、低通之前）。
+/// 反馈梳状滤波器：单段反馈梳状器的三个旋钮（`yeban-mix` 的 `comb_of` 投影；
+/// 本体在 `yeban-dsp::comb::CombParams`，域与缺省逐字取自那里）。
+const COMB: EffectGroup = EffectGroup {
+    id: "comb",
+    title: "梳状滤波器",
+    summary: "单段反馈梳状滤波器：`comb_freq_hz` 定谐振基频，`comb_resonance` 定反馈量，`comb_mix` 定干湿；\
+              三个字段任一出现即识别该设备为梳状滤波器（`comb_of` 只看这三项）",
+    params: &[
+        EffectParam {
+            name: "comb_freq_hz",
+            aliases: &["comb_freq"],
+            unit: "Hz",
+            min: 30.0,
+            max: 18_000.0,
+            default: 220.0,
+            doc: "梳状谐振基频（波峰间隔；越界由器件钳到 30..=18000）",
+        },
+        EffectParam {
+            name: "comb_feedback",
+            aliases: &["comb_resonance"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.6,
+            doc: "反馈谐振度（0 = 无反馈，越接近 1 峰越尖）",
+        },
+        EffectParam {
+            name: "comb_mix",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.5,
+            doc: "干湿比（0 = 直通，1 = 全梳状）",
+        },
+    ],
+};
+
 const DYN_EQ: EffectGroup = EffectGroup {
     id: "dynEq",
     title: "动态 EQ",
@@ -1126,10 +1164,11 @@ const GATE: EffectGroup = EffectGroup {
 };
 
 /// 全部**引擎真正认**的效果器参数，按器件分组（顺序稳定，schema 与读回共用）。
-pub const EFFECT_GROUPS: [EffectGroup; 16] = [
+pub const EFFECT_GROUPS: [EffectGroup; 17] = [
     CHANNEL_STRIP,
     EQ,
     FILTER,
+    COMB,
     DYNAMICS,
     DYN_EQ,
     REVERB,

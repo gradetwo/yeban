@@ -76,12 +76,12 @@ Yeban はモノラルとステレオのみです。サラウンドパンナー�
 \hline
 パラメータ & 意味 & 範囲 & 初期値 \\
 \hline
-\texttt{reverb\_size} & ディケイ長（旧来の正規化操作値） & 0〜1 & 0.45 \\
-\texttt{reverb\_kind} & 0 ルーム／1 プレート／2 ホール／3 スプリング & 0〜3 & 0 \\
-\texttt{reverb\_decay\_s} & T60 リバーブ時間（秒）。0 は未設定で size を使用 & 0〜10 & 0 \\
-\texttt{reverb\_damp} & 残響内の高域ダンピング & 0〜1 & 0.35 \\
-\texttt{reverb\_wet} & ウェット経路のレベル。ドライ＝1−ウェット & 0〜1 & 0.25 \\
-\texttt{reverb\_predelay} & ウェット経路のプリディレイ（秒） & 0〜0.1 & 0.012 \\
+\texttt{reverb\_size} & ディケイ長（旧来の正規化操作値） & 0–1 & 0.45 \\
+\texttt{reverb\_kind} & 0 ルーム／1 プレート／2 ホール／3 スプリング & 0–3 & 0 \\
+\texttt{reverb\_decay\_s} & T60 リバーブ時間（秒）。0 は未設定で size を使用 & 0–10 & 0 \\
+\texttt{reverb\_damp} & 残響内の高域ダンピング & 0–1 & 0.35 \\
+\texttt{reverb\_wet} & ウェット経路のレベル。ドライ=1−ウェット & 0–1 & 0.25 \\
+\texttt{reverb\_predelay} & ウェット経路のプリディレイ（秒） & 0–0.1 & 0.012 \\
 \hline
 \end{tabular}
 \caption{Freeverb のパラメータ仕様（インサート）}
@@ -105,13 +105,13 @@ Yeban はモノラルとステレオのみです。サラウンドパンナー�
 \hline
 パラメータ & 意味 & 範囲 & 初期値 \\
 \hline
-\texttt{conv\_predelay\_s} & ウェット経路のプリディレイ（秒） & 0〜0.1 & 0 \\
-\texttt{conv\_dry} & ドライレベル（リニア） & 0〜1 & 1 \\
-\texttt{conv\_wet} & ウェットレベル（リニア） & 0〜1 & 0.25 \\
-\texttt{conv\_ir\_gain\_db} & IR ゲイン（dB） & −60〜24 & 0 \\
-\texttt{conv\_ir\_decay\_s} & 合成 IR の指数ディケイ時定数（秒） & 0.005〜5 & 0.35 \\
-\texttt{conv\_ir\_seed} & 合成 IR の乱数シード & $0$〜$2^{32}-1$ & 1 \\
-\texttt{conv\_ir\_stereo} & 0＝左右同一 IR、非ゼロ＝独立 IR & 0/1 & 0 \\
+\texttt{conv\_predelay\_s} & ウェット経路のプリディレイ（秒） & 0–0.1 & 0 \\
+\texttt{conv\_dry} & ドライレベル（リニア） & 0–1 & 1 \\
+\texttt{conv\_wet} & ウェットレベル（リニア） & 0–1 & 0.25 \\
+\texttt{conv\_ir\_gain\_db} & IR ゲイン（dB） & −60–24 & 0 \\
+\texttt{conv\_ir\_decay\_s} & 合成 IR の指数ディケイ時定数（秒） & 0.005–5 & 0.35 \\
+\texttt{conv\_ir\_seed} & 合成 IR の乱数シード & $0$–$2^{32}-1$ & 1 \\
+\texttt{conv\_ir\_stereo} & 0=左右同一 IR、非ゼロ=独立 IR & 0/1 & 0 \\
 \hline
 \end{tabular}
 \caption{コンボリューションリバーブのパラメータ仕様（インサート。IR 形状の 3 項目は構築時に焼き込まれ、オートメーション不可）}
@@ -135,14 +135,14 @@ UI に「install convolution」ボタンはないため、表~\ref{tab:conv-para
 \hline
 パラメータ & 意味 & 範囲 & 初期値 \\
 \hline
-\texttt{delay\_time\_s} & ディレイ時間（秒） & 0.001〜2 & 0.3 \\
-\texttt{delay\_feedback} & フィードバック量 & 0〜0.95 & 0.3 \\
-\texttt{delay\_mix} & ウェットレベル。0 は段を構築しない & 0〜1 & 0 \\
-\texttt{delay\_damp} & フィードバックループ内の高域ダンピング & 0〜1 & 0 \\
-\texttt{delay\_ping\_pong} & ピンポン切替（非ゼロ＝真） & 0/1 & 1 \\
+\texttt{delay\_time\_s} & ディレイ時間（秒） & 0.001–2 & 0.3 \\
+\texttt{delay\_feedback} & フィードバック量 & 0–0.95 & 0.3 \\
+\texttt{delay\_mix} & ウェットレベル。0 は段を構築しない & 0–1 & 0 \\
+\texttt{delay\_damp} & フィードバックループ内の高域ダンピング & 0–1 & 0 \\
+\texttt{delay\_ping\_pong} & ピンポン切替（非ゼロ=真） & 0/1 & 1 \\
 \texttt{delay\_sync\_enabled} & テンポ同期切替 & 0/1 & 0 \\
-\texttt{delay\_sync\_num} & 同期の分子（拍） & 1〜16 & 3 \\
-\texttt{delay\_sync\_den} & 同期の分母（拍） & 1〜16 & 8 \\
+\texttt{delay\_sync\_num} & 同期の分子（拍） & 1–16 & 3 \\
+\texttt{delay\_sync\_den} & 同期の分母（拍） & 1–16 & 8 \\
 \texttt{delay\_sync\_dotted} & 付点切替（時間 ×1.5） & 0/1 & 1 \\
 \hline
 \end{tabular}

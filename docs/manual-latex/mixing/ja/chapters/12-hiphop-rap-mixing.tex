@@ -66,9 +66,9 @@
 トラック／バス & Yeban デバイスとパラメータ & 出発点と狙い \\
 \midrule
 808 サブトラック & チャンネルストリップ \texttt{mono\_below\_hz} ＋ テープ \texttt{tape\_drive} / \texttt{tape\_asym} & \texttt{mono\_below\_hz=120} で超低域を中央に固定し、\texttt{tape\_drive=0.25}、\texttt{tape\_mix=0.4}、\texttt{tape\_asym=0.2} で 150--400 Hz の偶数倍音を足してスマホスピーカーでも鳴るようにする。 \\
-リードボーカル & ノイズゲート \texttt{gate.threshold\_db} ＋ 4バンド EQ ＋ コンプレッサー & $-48$〜$-42$ dB 付近でゲートをかけてフレーズ間の環境音を整理し、90 Hz でハイパス、4:1・アタック 8 ms・リリース 70 ms で 4--6 dB 圧縮する。 \\
+リードボーカル & ノイズゲート \texttt{gate.threshold\_db} ＋ 4バンド EQ ＋ コンプレッサー & $-48$–$-42$ dB 付近でゲートをかけてフレーズ間の環境音を整理し、90 Hz でハイパス、4:1・アタック 8 ms・リリース 70 ms で 4--6 dB 圧縮する。 \\
 パラレルドラム・リターン & AUX リターン ＋ コンプレッサー（またはトランジェントシェイパー） & キックとスネアをポストフェーダーで AUX リターンへ送り、8:1・アタック 10 ms・リリース 50 ms で強めに圧縮。リターンを $-20$ dB から少しずつ上げ、アタックを鈍らせずにキットの厚みを足す。 \\
-マスターバス & ソフトクリッパー \texttt{clipper\_*} ＋ CLI/MCP ラウドネス目標 & \texttt{clipper\_ceiling\_db=-1}、\texttt{clipper\_knee\_db=3}、\texttt{clipper\_oversample=4} で突出ピークを 1--2 dB クリップし、\texttt{--loudness-target -9}〜\texttt{-11} LUFS（配信向けは \texttt{-14} LUFS）および \texttt{--true-peak-ceiling -1} dBTP で書き出す。 \\
+マスターバス & ソフトクリッパー \texttt{clipper\_*} ＋ CLI/MCP ラウドネス目標 & \texttt{clipper\_ceiling\_db=-1}、\texttt{clipper\_knee\_db=3}、\texttt{clipper\_oversample=4} で突出ピークを 1--2 dB クリップし、\texttt{--loudness-target -9}–\texttt{-11} LUFS（配信向けは \texttt{-14} LUFS）および \texttt{--true-peak-ceiling -1} dBTP で書き出す。 \\
 \bottomrule
 \end{tabular}
 \caption{ヒップホップ／ラップ・ミキシングにおける Yeban の出発パラメータ}
