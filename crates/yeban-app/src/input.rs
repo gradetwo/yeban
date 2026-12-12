@@ -791,7 +791,8 @@ pub enum Action {
     Cancel,
     /// `[`: 试听主线版本。⭐ **已接线**（T-FIX-259，2026-11-28）：规范 `[ARCH-RT-005]`
     AuditionMain,
-    /// `]`: 试听 AI 提案分支。⭐ **已接线**（同 [`Self::AuditionMain`]，两者是同一个
+    /// `]`: 试听 AI 提案分支。⭐ **已接线**（T-FIX-2016519：与 [`Self::AuditionMain`] 各定死一侧，
+    /// 不再共用同一个翻转开关；重复按同一键幂等）。
     AuditionProposal,
     /// `Cmd/Ctrl+N`: 新建空白工程（T-FIX-1482 / T-FIX-2002043）。
     NewProject,

@@ -151,8 +151,8 @@ Key & Action \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Nudge selected audio clip left 0.1 ms \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Nudge selected audio clip right 0.1 ms \\
 \texttt{Shift+Enter} & Accept AI suggestion \\
-\texttt{[} & Audition the main line \\
-\texttt{]} & Audition the AI proposal branch \\
+\texttt{[} & Hold on the main line \\
+\texttt{]} & Hold on the AI proposal branch \\
 \texttt{Cmd/Ctrl+K} & Open the command palette \\
 \texttt{Alt+1} & Switch to the Session view \\
 \texttt{Alt+2} & Switch to the Arrangement view \\
@@ -242,6 +242,7 @@ Defaults: the metronome starts off and count-in at 0 bars (the demo project pres
 \section{Help Topic Mapping}
 
 \paragraph{A/B blind audition} A/B blind audition: the two keys [ and ] are directional, not two sides of one toggle switch --- [ pins the main line, ] pins the AI proposal branch. The default proposal is the last saved state. Toast texts (verbatim, shown in Chinese): ``暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听''; ``与上次保存无差异，没有可试听的内容''; ``还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比''.
+\paragraph{A/B blind audition} A/B blind audition: [ always holds the main line and ] always holds the AI proposal branch; pressing the same key again changes nothing (already on that side = no action).
 
 \begin{table}[htbp]
 \centering

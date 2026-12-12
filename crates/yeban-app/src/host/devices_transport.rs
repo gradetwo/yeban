@@ -6180,6 +6180,25 @@ pub(super) fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query
     );
 }
 
+/// 三句都是**宿主自己的话**（结构化结果的转写），与权威拒绝那条路（`AuditionBranchSource::Fault`
+pub const AUDITION_TOAST_NO_PROPOSAL: &str = "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听";
+/// 开始成功的那一句（ Started 的上屏文案；结构化结果 [`crate::engine_host::AuditionOutcome::Started`] 的转写）。
+pub const AUDITION_TOAST_STARTED: &str = "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）";
+/// 结束回主线的那一句（`Stopped` 的上屏文案）。
+pub const AUDITION_TOAST_STOPPED: &str = "盲听结束，已回主线";
+/// 设备腿接管中 / 没有引擎时的不可用声明（`Unavailable` 的上屏文案；另一分片的登记见
+pub const AUDITION_TOAST_UNAVAILABLE: &str = "A/B 盲听暂不可用：设备腿接管音频中";
+/// 「没有可对比的第二份状态」的那一句（T-FIX-287：与上次保存**无差异** ⇒ 出声，⛔ 不静默）。
+pub const AUDITION_TOAST_SAME_AS_SAVED: &str = "与上次保存无差异，没有可试听的内容";
+/// 还没有保存点时的空态（T-FIX-287）：⛔ 不拿"内存里的当前工程"顶替提案侧。
+pub const AUDITION_TOAST_NO_SAVED_STATE: &str = "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比";
+/// 幂等提示①：`[` 按在已经"没有盲听"的时候。
+pub const AUDITION_TOAST_ALREADY_MAIN: &str = "已在试听主线：按 ] 进入 A/B 盲听";
+/// 幂等提示②：`]` 按在已经"在盲听里"的时候（不重排切换帧）。
+pub const AUDITION_TOAST_ALREADY_PROPOSAL: &str = "已在 A/B 盲听：提案侧在下一拍交叉淡化后进来";
+/// 默认提案（= 上次保存的工程状态）在气泡里报出的标题；判据逐字引用。
+pub const AUDITION_DEFAULT_PROPOSAL_TITLE: &str = "上次保存的工程";
+
 thread_local! {
     /// ⭐ T-FIX-287：**上次保存那一刻**的工程副本（Logic Compare 口径的参考侧）。
     pub(super) static SAVED_PROJECT_SNAPSHOT: RefCell<Option<yeban_model::project::YebanProjectV1>> =
@@ -6236,18 +6255,22 @@ pub(super) fn apply_audition_toast(ui: &MainWindow, message: &str, reason: Optio
 }
 
 /// 盲听回调的**本体**（[`wire_audition_toggle`] 的注册者闭包逐字走它；判据也从这里对账）。
-pub(super) fn audition_toggle_for(
+/// 盲听两段工程的**唯一解析点**：成功给 `(主线, 提案, 提案标题)`；失败已经弹过气泡。
+fn resolve_audition_projects(
     ui: &MainWindow,
-    engine: &Rc<RefCell<EngineHost>>,
     source: &crate::proposals::ProposalSource,
-) -> bool {
+) -> Option<(
+    yeban_model::project::YebanProjectV1,
+    yeban_model::project::YebanProjectV1,
+    String,
+)> {
     let selected = ui.get_musical_pr_selected_id().to_string();
-    let (main, proposal, title) = match source.audition_branch(&selected) {
+    match source.audition_branch(&selected) {
         crate::proposals::AuditionBranchSource::Ready {
             main,
             proposal,
             title,
-        } => (*main, *proposal, title),
+        } => Some((*main, *proposal, title)),
         crate::proposals::AuditionBranchSource::Empty => {
             let Some(main) = source.current_project() else {
                 apply_audition_toast(
@@ -6256,6 +6279,9 @@ pub(super) fn audition_toggle_for(
                     None,
                 );
                 return false;
+
+                apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
+                return None;
             };
             match default_proposal_for(&main) {
                 DefaultProposal::Ready => {}
@@ -6293,7 +6319,36 @@ pub(super) fn audition_toggle_for(
                 Some(&reason),
             );
             return false;
+
+                    apply_audition_toast(ui, AUDITION_TOAST_SAME_AS_SAVED, None);
+                    return None;
+                }
+                DefaultProposal::NoSavedState => {
+                    apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
+                    return None;
+                }
+            }
+            let Some(saved) = saved_project_snapshot() else {
+                apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
+                return None;
+            };
+            Some((main, saved, AUDITION_DEFAULT_PROPOSAL_TITLE.to_owned()))
         }
+        crate::proposals::AuditionBranchSource::Fault(reason) => {
+            apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, Some(&reason));
+            None
+        }
+    }
+}
+
+/// 盲听回调的**本体**（[`wire_audition_toggle`] 的注册者闭包逐字走它；判据也从这里对账）。
+pub(super) fn audition_toggle_for(
+    ui: &MainWindow,
+    engine: &Rc<RefCell<EngineHost>>,
+    source: &crate::proposals::ProposalSource,
+) -> bool {
+    let Some((main, proposal, title)) = resolve_audition_projects(ui, source) else {
+        return false;
     };
     let Ok(mut engine) = engine.try_borrow_mut() else {
         eprintln!("[yeban-app] 忽略盲听键：引擎正被同一线程借用（重入）⇒ 本次按键无效");
@@ -6301,6 +6356,11 @@ pub(super) fn audition_toggle_for(
     };
     let outcome = engine.toggle_audition(&main, &proposal);
     drop(engine);
+    report_audition_toggle(ui, &outcome, &title)
+}
+
+/// 翻转结果 ⇒ 气泡 + 返回值（`toggle` 与方向性入口共用同一张人话表）。
+fn report_audition_toggle(ui: &MainWindow, outcome: &AuditionOutcome, title: &str) -> bool {
     match outcome {
         AuditionOutcome::Started => {
             apply_audition_toast(
@@ -6308,6 +6368,8 @@ pub(super) fn audition_toggle_for(
                 &crate::tr!("A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）"),
                 Some(&title),
             );
+
+            apply_audition_toast(ui, AUDITION_TOAST_STARTED, Some(title));
             true
         }
         AuditionOutcome::Stopped => {
@@ -6324,10 +6386,92 @@ pub(super) fn audition_toggle_for(
         }
         AuditionOutcome::ProjectionError(reason) => {
             apply_audition_toast(ui, &crate::tr!("A/B 盲听投影失败"), Some(&reason));
+
+            apply_audition_toast(ui, "A/B 盲听投影失败", Some(reason));
             false
         }
         AuditionOutcome::Unavailable => {
             apply_audition_toast(ui, &crate::tr!("A/B 盲听暂不可用：设备腿接管音频中"), None);
+            false
+        }
+    }
+}
+
+/// ⭐ **方向性盲听键的落点**（T-FIX-2016519，裁决 3591 F-02）：
+/// `[` 恒听主线、`]` 恒听提案侧；重复按同一键幂等（不重排切换帧、不开第二次盲听）。
+pub(super) fn audition_switch_for(
+    ui: &MainWindow,
+    engine: &Rc<RefCell<EngineHost>>,
+    source: &crate::proposals::ProposalSource,
+    target: crate::engine_host::AuditionTarget,
+) -> bool {
+    use crate::engine_host::{AuditionSwitchOutcome, AuditionTarget};
+    match target {
+        AuditionTarget::Main => {
+            let Ok(mut engine) = engine.try_borrow_mut() else {
+                eprintln!("[yeban-app] 忽略盲听键：引擎正被同一线程借用（重入）⇒ 本次按键无效");
+                return false;
+            };
+            let outcome = engine.switch_audition_to(AuditionTarget::Main, None, None);
+            report_audition_switch(ui, outcome, None)
+        }
+        AuditionTarget::Proposal => {
+            let running = engine
+                .try_borrow()
+                .map(|engine| engine.is_auditioning())
+                .unwrap_or(true);
+            if running {
+                return report_audition_switch(ui, AuditionSwitchOutcome::AlreadyProposal, None);
+            }
+            let Some((main, proposal, title)) = resolve_audition_projects(ui, source) else {
+                return false;
+            };
+            let Ok(mut engine) = engine.try_borrow_mut() else {
+                eprintln!("[yeban-app] 忽略盲听键：引擎正被同一线程借用（重入）⇒ 本次按键无效");
+                return false;
+            };
+            let outcome =
+                engine.switch_audition_to(AuditionTarget::Proposal, Some(&main), Some(&proposal));
+            drop(engine);
+            report_audition_switch(ui, outcome, Some(&title))
+        }
+    }
+}
+
+/// 方向性入口的结果 ⇒ 气泡 + 返回值（幂等两态单独出人话，不谎报"开始了"）。
+fn report_audition_switch(
+    ui: &MainWindow,
+    outcome: crate::engine_host::AuditionSwitchOutcome,
+    title: Option<&str>,
+) -> bool {
+    use crate::engine_host::AuditionSwitchOutcome;
+    match outcome {
+        AuditionSwitchOutcome::Started => {
+            apply_audition_toast(ui, AUDITION_TOAST_STARTED, title);
+            true
+        }
+        AuditionSwitchOutcome::Stopped => {
+            apply_audition_toast(ui, AUDITION_TOAST_STOPPED, None);
+            true
+        }
+        AuditionSwitchOutcome::AlreadyMain => {
+            apply_audition_toast(ui, AUDITION_TOAST_ALREADY_MAIN, None);
+            true
+        }
+        AuditionSwitchOutcome::AlreadyProposal => {
+            apply_audition_toast(ui, AUDITION_TOAST_ALREADY_PROPOSAL, None);
+            true
+        }
+        AuditionSwitchOutcome::Refused(mismatch) => {
+            apply_audition_toast(ui, "A/B 盲听被引擎拒绝", Some(mismatch.as_str()));
+            false
+        }
+        AuditionSwitchOutcome::ProjectionError(reason) => {
+            apply_audition_toast(ui, "A/B 盲听投影失败", Some(&reason));
+            false
+        }
+        AuditionSwitchOutcome::Unavailable => {
+            apply_audition_toast(ui, AUDITION_TOAST_UNAVAILABLE, None);
             false
         }
     }
@@ -6340,9 +6484,24 @@ pub fn wire_audition_toggle(
     source: crate::proposals::ProposalSource,
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
-    ui.on_audition_toggle(move || {
+    ui.on_audition_toggle({
+        let engine = Rc::clone(&engine);
+        let source = source.clone();
+        let weak = weak.clone();
+        move || {
+            let ui = upgrade_ui!(weak, false);
+            audition_toggle_for(&ui, &engine, &source)
+        }
+    });
+    // ⭐ 方向性键 `[` / `]`（T-FIX-2016519）：`0` = 主线、其余 = 提案侧。
+    ui.on_audition_select(move |target| {
         let ui = upgrade_ui!(weak, false);
-        audition_toggle_for(&ui, &engine, &source)
+        let target = if target == 0 {
+            crate::engine_host::AuditionTarget::Main
+        } else {
+            crate::engine_host::AuditionTarget::Proposal
+        };
+        audition_switch_for(&ui, &engine, &source, target)
     });
 }
 

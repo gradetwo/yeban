@@ -9276,7 +9276,9 @@ pub(super) fn apply_action(
                 zoom_vertical_step(ui, undo.map(|u| u.as_ref()), false, None)
             }
         }
-        Action::AuditionMain | Action::AuditionProposal => ui.invoke_audition_toggle(),
+        // T-FIX-2016519：`[` / `]` 各定死一侧（0 = 主线、1 = 提案侧），不再共用翻转。
+        Action::AuditionMain => ui.invoke_audition_select(0),
+        Action::AuditionProposal => ui.invoke_audition_select(1),
         Action::AcceptAiSuggestion => {
             if !(ui.get_musical_pr_open() && ui.get_musical_pr_resolve_available()) {
                 return false;

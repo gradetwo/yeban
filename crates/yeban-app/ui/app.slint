@@ -419,6 +419,8 @@ export component MainWindow inherits Window {
     callback reject-ai-proposal();
     callback select-ai-proposal(string);
     callback audition-toggle() -> bool;
+    // T-FIX-2016519：`[` = 0 定死主线，`]` = 1 定死 AI 提案分支（方向性，不再共用翻转）。
+    callback audition-select(int) -> bool;
 
     in-out property <[length]> track-ys: [];
     in-out property <[length]> track-heights: [];

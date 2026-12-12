@@ -1573,6 +1573,9 @@ pub struct EngineHost {
     retire_drained_observed: u64,
     /// ⭐ **A/B 盲听的分支句柄**（T-FIX-259，`[ARCH-RT-005]`）：
     audition_branch: Option<AuditionBranch>,
+    /// ⭐ **方向性盲听键定死的那一侧**（T-FIX-2016519，裁决 3591 F-02）：
+    /// `None` ＝ 没有盲听在跑；`Some(Proposal)` ＝ 已经按 `]` 进到提案侧。
+    audition_target: Option<AuditionTarget>,
     /// ⭐ 逐格激发用的**最近一版完整工程**（仅在未注入 `project_reader` 时作后备缓存）。
     last_project: Option<YebanProjectV1>,
     /// 按需读取当前工程的回调（注入后 `reload`/`publish_project` 无需每跳深拷贝整份工程）。
@@ -1704,6 +1707,46 @@ pub enum AuditionOutcome {
     /// 两份工程投影失败（人话原因原样透出）。
     ProjectionError(String),
     /// 盲听不可用：设备腿接管中（`&mut EngineRuntime` 已 move 进回调线程）或还没有引擎。
+    Unavailable,
+}
+
+/// ⭐ **方向性盲听键定死的那一侧**（T-FIX-2016519，裁决 3591 F-02）：
+/// `[` 恒听主线（不在盲听里就保持主线），`]` 恒听 AI 提案分支（重复按不变）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditionTarget {
+    /// `[`：回到 / 保持主线。
+    Main,
+    /// `]`：进入 / 保持提案侧。
+    Proposal,
+}
+
+impl AuditionTarget {
+    /// 键面（用于回执与调试读数；⛔ 不参与判定）。
+    #[must_use]
+    pub const fn shortcut(self) -> &'static str {
+        match self {
+            Self::Main => "[",
+            Self::Proposal => "]",
+        }
+    }
+}
+
+/// [`EngineHost::switch_audition_to`] 的结构化结果（方向性按键臂照它出人话）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AuditionSwitchOutcome {
+    /// 本次真的开起了盲听（提案侧在下一拍交叉淡化后进来）。
+    Started,
+    /// 本次真的把盲听停掉，回到主线。
+    Stopped,
+    /// 本来就在主线（幂等：没有动作）。
+    AlreadyMain,
+    /// 本来就在盲听里（幂等：没有动作，不重排切换帧）。
+    AlreadyProposal,
+    /// 引擎拓扑比对拒绝。
+    Refused(crate::audition::AuditionMismatch),
+    /// 工程投影失败。
+    ProjectionError(String),
+    /// 不可用（设备腿接管 / 没有引擎 / 没给出两份工程）。
     Unavailable,
 }
 
@@ -3304,6 +3347,82 @@ impl EngineHost {
         main: &YebanProjectV1,
         proposal: &YebanProjectV1,
     ) -> AuditionOutcome {
+        if self.is_auditioning() {
+            self.stop_audition();
+            return AuditionOutcome::Stopped;
+        }
+        self.start_audition(main, proposal)
+    }
+
+    /// ⭐ **方向性盲听入口**（T-FIX-2016519，裁决 3591 F-02）：`[` 定死主线、`]` 定死提案侧。
+    ///
+    /// - `Main`：把盲听停掉（已经在主线 ⇒ 什么都不做，幂等）；不需要两份工程，传 `None`。
+    /// - `Proposal`：开盲听（已在盲听里 ⇒ 什么都不做，幂等，不重排切换帧）；
+    ///   此时必须给出主线与提案两份工程。
+    ///
+    /// ⛔ 与 [`Self::toggle_audition`] 分开：翻转仍留给 `audition-toggle` 回调的既有调用方。
+    pub fn switch_audition_to(
+        &mut self,
+        target: AuditionTarget,
+        main: Option<&YebanProjectV1>,
+        proposal: Option<&YebanProjectV1>,
+    ) -> AuditionSwitchOutcome {
+        match target {
+            AuditionTarget::Main => {
+                if self.stop_audition() {
+                    AuditionSwitchOutcome::Stopped
+                } else {
+                    AuditionSwitchOutcome::AlreadyMain
+                }
+            }
+            AuditionTarget::Proposal => {
+                if self.is_auditioning() {
+                    return AuditionSwitchOutcome::AlreadyProposal;
+                }
+                let (Some(main), Some(proposal)) = (main, proposal) else {
+                    return AuditionSwitchOutcome::Unavailable;
+                };
+                match self.start_audition(main, proposal) {
+                    AuditionOutcome::Started => AuditionSwitchOutcome::Started,
+                    AuditionOutcome::Refused(mismatch) => AuditionSwitchOutcome::Refused(mismatch),
+                    AuditionOutcome::ProjectionError(reason) => {
+                        AuditionSwitchOutcome::ProjectionError(reason)
+                    }
+                    AuditionOutcome::Unavailable => AuditionSwitchOutcome::Unavailable,
+                    // 走不到：试听没在跑时起不来只会是上面三种之一。
+                    AuditionOutcome::Stopped => AuditionSwitchOutcome::AlreadyProposal,
+                }
+            }
+        }
+    }
+
+    /// 方向性盲听键此刻定死的那一侧（读数；`None` ＝ 没有盲听在跑）。
+    #[must_use]
+    pub const fn audition_target(&self) -> Option<AuditionTarget> {
+        self.audition_target
+    }
+
+    /// ⭐ **停掉盲听**（幂等）：`true` ＝ 本次真的从"在听"回到主线。
+    fn stop_audition(&mut self) -> bool {
+        let Some(runtime) = self.runtime.as_deref_mut() else {
+            self.audition_target = None;
+            return false;
+        };
+        if !audition::is_running(runtime) {
+            self.audition_target = None;
+            return false;
+        }
+        audition::stop(runtime);
+        self.audition_target = None;
+        true
+    }
+
+    /// ⭐ **起盲听**（`toggle` 与方向性入口共用的唯一启动段）。
+    fn start_audition(
+        &mut self,
+        main: &YebanProjectV1,
+        proposal: &YebanProjectV1,
+    ) -> AuditionOutcome {
         // 先构造 IR resolver（只借用 audio_asset_source 字段；P1 实时侧真实 IR）。
         // 绑定到局部变量，避免闭包捕获整个 self 而与 runtime / audition_branch 的可变借用冲突。
         let asset_source = self.audio_asset_source.as_ref();
@@ -3313,10 +3432,6 @@ impl EngineHost {
             source(&asset)
         };
         let runtime = some_or_return!(self.runtime.as_deref_mut(), AuditionOutcome::Unavailable);
-        if audition::is_running(runtime) {
-            audition::stop(runtime);
-            return AuditionOutcome::Stopped;
-        }
         if self.audition_branch.is_none() {
             let (branch, retire) =
                 match audition::project_branch(main, proposal, Some(&ir_resolver)) {
@@ -3339,13 +3454,19 @@ impl EngineHost {
         let branch = self.audition_branch.as_ref().expect("上一步刚建/复用");
         let main_targets = audition::automation_targets_for(main);
         let proposal_targets = audition::automation_targets_for(proposal);
-        match runtime.begin_audition(&branch.proposal_snapshot, main_targets, proposal_targets) {
-            Ok(()) => AuditionOutcome::Started,
-            Err(refusal) => {
-                runtime.end_audition();
-                AuditionOutcome::Refused(audition::mismatch_of(refusal.as_str()))
-            }
+        let outcome =
+            match runtime.begin_audition(&branch.proposal_snapshot, main_targets, proposal_targets)
+            {
+                Ok(()) => AuditionOutcome::Started,
+                Err(refusal) => {
+                    runtime.end_audition();
+                    AuditionOutcome::Refused(audition::mismatch_of(refusal.as_str()))
+                }
+            };
+        if outcome == AuditionOutcome::Started {
+            self.audition_target = Some(AuditionTarget::Proposal);
         }
+        outcome
     }
 
     /// 盲听是否进行中（读数，⛔ 不改变状态；没有引擎 / 设备腿形态 ⇒ `false`）。

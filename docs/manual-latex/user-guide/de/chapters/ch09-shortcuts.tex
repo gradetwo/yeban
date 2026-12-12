@@ -102,8 +102,8 @@ Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht 
   \item[Cmd/Ctrl+Shift+H] Zeitmaschine.
   \item[Esc] Befehlspalette / Hotspot-Overlay schließen.
   \item[F1/Ctrl+Q] Nicht belegt: öffnet keine Hilfe und beendet das Programm nicht.
-  \item \texttt{[} Blindabhörung der Hauptlinie
-  \item \texttt{]} Blindabhörung des KI-Vorschlagszweigs
+  \item \texttt{[} Auf der Hauptversion bleiben (erneutes Drücken ändert nichts)
+  \item \texttt{]} Auf dem KI-Vorschlagszweig bleiben (erneutes Drücken ändert nichts)
 \end{description}
 
 Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel 5).
@@ -158,8 +158,8 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Ausgewählten Audio-Clip um 0,1 ms nach links verschieben \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Ausgewählten Audio-Clip um 0,1 ms nach rechts verschieben \\
 \texttt{Shift+Enter} & KI-Vorschlag übernehmen \\
-\texttt{[} & Hauptversion vorhören \\
-\texttt{]} & KI-Vorschlagszweig vorhören \\
+\texttt{[} & Auf der Hauptversion halten \\
+\texttt{]} & Auf dem KI-Vorschlagszweig halten \\
 \texttt{Cmd/Ctrl+K} & Befehlspalette öffnen \\
 \texttt{Alt+1} & Zur Session-Ansicht wechseln \\
 \texttt{Alt+2} & Zur Arrangement-Ansicht wechseln \\
@@ -244,6 +244,7 @@ Vorgaben: Das Metronom startet ausgeschaltet, der Count-in bei 0 Takten (das Dem
 
 \paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] sind richtungsgebunden, nicht zwei Seiten desselben Umschalters --- [ fixiert die Hauptlinie, ] fixiert den KI-Vorschlagszweig. Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise (Toast-Texte, wörtlich, auf Chinesisch): „暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听“; „与上次保存无差异，没有可试听的内容“; „还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比“.
 \paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] schalten denselben Umschalter; erneutes Drücken kehrt zur Hauptlinie zurück.
+\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: [ hält die Hauptversion und ] hält den KI-Vorschlagszweig; erneutes Drücken derselben Taste ändert nichts mehr (schon auf dieser Seite = keine Aktion).
 
 \begin{table}[htbp]
 \centering
