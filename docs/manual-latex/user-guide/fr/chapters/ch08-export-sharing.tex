@@ -77,6 +77,16 @@ Pour ces projets, choisissez \texttt{wav} (toute fréquence du projet) ou \textt
 L'exportation n'écrit aucun tag de métadonnées et n'intègre aucune pochette, et la boîte de dialogue d'exportation n'a aucun champ titre, artiste ou pochette à remplir : le MP3 ne porte aucun tag ID3, les commentaires OGG sont vides, le FLAC ne porte ni commentaire Vorbis ni bloc PICTURE, et le WAV ne porte aucun bloc LIST/INFO. Qu'un MP3/FLAC exporté s'affiche sans titre et sans pochette dans un lecteur est le comportement attendu, pas un fichier endommagé ni un réglage caché ; si vous avez besoin de tags et d'une pochette, ajoutez-les après l'exportation avec un outil d'étiquetage dédié.
 
 Deux détails d'implémentation : la chaîne vendor de l'en-tête de commentaire OGG est le nom de la bibliothèque d'encodage --- \texttt{remade\_ffmpeg\_rs} en stéréo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} en mono --- et la liste des commentaires utilisateur est vide ; FLAC n'a qu'un seul bloc de métadonnées, STREAMINFO (marqué comme dernier bloc), et aucun autre bloc de métadonnées.
+\subsection{Noms de fichiers par défaut, jeu complet de suffixes et métadonnées d'exportation}
+
+\begin{itemize}
+  \item \textbf{Nom par défaut du mixage complet dans l'interface} : sans autre chemin choisi, le nom vient du titre du projet --- \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} et les caractères de contrôle deviennent chacun \texttt{-} ; les espaces de début et de fin et un point final sont retirés ; un résultat vide donne \texttt{ui-export.wav}, sinon les 100 premiers caractères sont gardés et \texttt{.wav} est ajouté.
+  \item \textbf{Nom par défaut du master dans MCP} : \texttt{yeban\_render\_master} sans chemin de sortie utilise \texttt{<racine du fichier de projet>.master.<format>}, dans le dossier du fichier de projet.
+  \item \textbf{Jeu complet de suffixes} : seuls \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} et \texttt{ogg} sont acceptés (casse indifférente) ; tout autre suffixe est refusé franchement avant le rendu, pas un octet n'est écrit. Un chemin manuel sans extension reçoit \texttt{.wav}.
+  \item \textbf{Métadonnées MIDI} : le méta-événement de copyright porte l'auteur du projet (non écrit s'il est vide), les marqueurs de section sont écrits à leur position (texte vide ignoré), chaque piste porte son nom ; au format parallèle la piste du chef prend le titre du projet, et \texttt{Yeban Conductor} si le titre est vide.
+  \item \textbf{Métadonnées MusicXML} : le titre va dans \texttt{work-title} (non écrit s'il est vide), le compositeur dans \texttt{creator type="composer"} (repris de l'auteur du projet, non écrit s'il est vide).
+  \item \textbf{ADM diffère entre l'interface et MCP} : l'interface et la ligne de commande exigent un champ vide pour WAV et un dossier de données ADM pour BW64 ; en MCP \texttt{adm} peut être omis et \texttt{bw64} s'écrit sans ADM --- le \texttt{admNote} du reçu indique alors qu'aucun bloc ADM n'a été écrit.
+\end{itemize}
 
 \subsection{Que se passe-t-il si la cible existe déjà}
 

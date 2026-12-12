@@ -77,6 +77,16 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 書き出しではメタデータタグを書かず、カバーアートも埋め込みません。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
 
 実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。
+\subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
+
+\begin{itemize}
+  \item \textbf{画面でのミックス全体の既定名}：別のパスを指定しない場合、名前はプロジェクト名から作られます——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} と制御文字はそれぞれ \texttt{-} になり、前後の空白と末尾の \texttt{.} を除きます。空になった場合は \texttt{ui-export.wav}、そうでなければ先頭 100 文字に \texttt{.wav} を付けます。
+  \item \textbf{MCP のマスター既定名}：\texttt{yeban\_render\_master} で出力パスを省略すると \texttt{<プロジェクトファイルの stem>.master.<format>} となり、プロジェクトファイルと同じフォルダに置かれます。
+  \item \textbf{対応する拡張子の全体}：\texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} の 7 つだけを受け付けます（大文字小文字は区別しません）。それ以外は書き出し前に明確に拒否され、1 バイトも書きません。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
+  \item \textbf{MIDI のメタデータ}：著作権メタイベントにプロジェクトの作者を書き（空なら書きません）、セクションマーカーをその位置に書き（テキストが空なら省きます）、各トラックにトラック名を付けます。並列形式では指揮トラック名がプロジェクト名になり、名前が空なら \texttt{Yeban Conductor} です。
+  \item \textbf{MusicXML のメタデータ}：楽譜のタイトルは \texttt{work-title}（空なら書きません）、作曲者は \texttt{creator type="composer"}（プロジェクトの作者、空なら書きません）に書きます。
+  \item \textbf{ADM は画面と MCP で異なります}：画面とコマンドラインは WAV では空欄、BW64 では ADM データフォルダを必須にします。MCP では \texttt{adm} を省略でき、\texttt{bw64} も ADM なしで書き出せます。その場合レシートの \texttt{admNote} が ADM ブロックを書いていないことを明示します。
+\end{itemize}
 
 \subsection{出力先が既に存在する場合はどうなるか}
 

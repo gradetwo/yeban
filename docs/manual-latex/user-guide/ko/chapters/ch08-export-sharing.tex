@@ -75,6 +75,16 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 내보내기는 메타데이터 태그를 쓰지 않고 커버 아트도 내장하지 않으며, 내보내기 대화상자에는 제목·아티스트·커버 입력란이 없습니다: MP3에는 ID3 태그가 없고, OGG 댓글은 비어 있으며, FLAC에는 Vorbis comment도 PICTURE 블록도 없고, WAV에는 LIST/INFO 청크가 없습니다. 내보낸 MP3/FLAC가 플레이어에서 제목과 커버 없이 표시되는 것은 예상된 동작이며, 파일 손상이나 숨은 설정이 아닙니다. 태그와 커버가 필요하면 내보낸 뒤 전용 태그 도구로 추가하세요.
 
 구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오는 \texttt{remade\_ffmpeg\_rs}, 모노는 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다.
+\subsection{기본 파일 이름, 전체 접미사 집합, 내보내기 메타데이터}
+
+\begin{itemize}
+  \item \textbf{화면의 전체 믹스 기본 이름}: 다른 경로를 지정하지 않으면 이름은 프로젝트 제목에서 나옵니다. \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} 와 제어 문자는 각각 \texttt{-} 가 되고, 앞뒤 공백과 끝의 \texttt{.} 는 제거됩니다. 결과가 비면 \texttt{ui-export.wav}, 아니면 앞 100자에 \texttt{.wav} 를 붙입니다.
+  \item \textbf{MCP 마스터 기본 이름}: \texttt{yeban\_render\_master} 에서 출력 경로를 생략하면 \texttt{<프로젝트 파일 stem>.master.<format>} 이며 프로젝트 파일과 같은 폴더에 놓입니다.
+  \item \textbf{전체 접미사 집합}: \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3}, \texttt{ogg} 일곱 개만 허용합니다(대소문자 무시). 다른 접미사는 렌더링 전에 분명히 거부되고 한 바이트도 쓰지 않습니다. 직접 지정한 경로에 확장자가 없으면 \texttt{.wav} 를 붙입니다.
+  \item \textbf{MIDI 메타데이터}: 저작권 메타 이벤트에 프로젝트 저자를 쓰고(비면 쓰지 않음), 섹션 마커를 제 위치에 쓰며(텍스트가 비면 건너뜀), 각 트랙에 트랙 이름을 붙입니다. 병렬 형식에서 지휘 트랙 이름은 프로젝트 제목이고, 제목이 비면 \texttt{Yeban Conductor} 입니다.
+  \item \textbf{MusicXML 메타데이터}: 악보 제목은 \texttt{work-title}(비면 쓰지 않음), 작곡자는 \texttt{creator type="composer"}(프로젝트 저자, 비면 쓰지 않음)에 씁니다.
+  \item \textbf{ADM 은 화면과 MCP 가 다릅니다}: 화면과 명령줄은 WAV 에서 빈칸, BW64 에서 ADM 데이터 폴더를 요구합니다. MCP 에서는 \texttt{adm} 을 생략할 수 있고 \texttt{bw64} 도 ADM 없이 쓸 수 있으며, 이때 영수증의 \texttt{admNote} 가 ADM 블록을 쓰지 않았다고 밝힙니다.
+\end{itemize}
 
 \subsection{대상이 이미 존재하면 어떻게 되나}
 

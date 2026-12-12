@@ -77,6 +77,16 @@ Para esses projetos escolha \texttt{wav} (qualquer taxa do projeto) ou \texttt{o
 A exportação não grava tags de metadados nem incorpora capa, e a caixa de diálogo de exportação não tem campos de título, artista ou capa para preencher: o MP3 não leva tag ID3, os comentários OGG estão vazios, o FLAC não leva comentário Vorbis nem bloco PICTURE, e o WAV não leva bloco LIST/INFO. Um MP3/FLAC exportado aparecer sem título e sem capa num reprodutor é o comportamento esperado, não um arquivo danificado nem um ajuste escondido; se você precisa de tags e capa, adicione-os depois da exportação com uma ferramenta de tags dedicada.
 
 Dois detalhes de implementação: a cadeia vendor do cabeçalho de comentários OGG é o nome da biblioteca codificadora --- \texttt{remade\_ffmpeg\_rs} em estéreo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} em mono --- e a lista de comentários do usuário está vazia; o FLAC tem exatamente um bloco de metadados, STREAMINFO (marcado como último bloco), e nenhum outro bloco de metadados.
+\subsection{Nomes de arquivo padrão, conjunto completo de sufixos e metadados de exportação}
+
+\begin{itemize}
+  \item \textbf{Nome padrão da mixagem completa na interface}: sem outro caminho escolhido, o nome vem do título do projeto --- \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} e caracteres de controle viram \texttt{-}; espaços nas pontas e um \texttt{.} final são removidos; um resultado vazio cai em \texttt{ui-export.wav}, senão ficam os primeiros 100 caracteres e \texttt{.wav} é acrescentado.
+  \item \textbf{Nome padrão do master no MCP}: \texttt{yeban\_render\_master} sem caminho de saída usa \texttt{<stem do arquivo de projeto>.master.<format>}, na pasta do arquivo de projeto.
+  \item \textbf{Conjunto completo de sufixos}: só \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} e \texttt{ogg} são aceitos (sem diferenciar maiúsculas); qualquer outro sufixo é recusado em voz alta antes da renderização e nenhum byte é escrito. Um caminho manual sem extensão recebe \texttt{.wav}.
+  \item \textbf{Metadados MIDI}: o meta evento de copyright leva o autor do projeto (não é escrito se vazio), os marcadores de seção são escritos na posição (texto vazio é ignorado) e cada faixa leva seu nome; no formato paralelo a faixa do maestro usa o título do projeto, e \texttt{Yeban Conductor} se o título estiver vazio.
+  \item \textbf{Metadados MusicXML}: o título vai em \texttt{work-title} (não escrito se vazio) e o compositor em \texttt{creator type="composer"} (do autor do projeto, não escrito se vazio).
+  \item \textbf{O ADM difere entre a interface e o MCP}: a interface e a linha de comando exigem campo vazio para WAV e uma pasta de dados ADM para BW64; no MCP \texttt{adm} pode ser omitido e \texttt{bw64} é gravado sem ADM --- então o \texttt{admNote} do recibo diz que nenhum bloco ADM foi escrito.
+\end{itemize}
 
 \subsection{O que acontece quando o destino já existe}
 
