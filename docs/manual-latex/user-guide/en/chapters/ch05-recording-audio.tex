@@ -127,6 +127,16 @@ Markers currently have no visible representation in the interface: the transport
 \paragraph{There is no loop recording}
 The transport cycle only affects the playback gate; it does not drive recording segmentation or stack takes: this application has no loop recording. While recording, reaching the cycle end does not jump back to the cycle start for another pass; to record several passes, stop and start again manually, or use a punch interval to bound the replacement range.
 
+\subsection{Cycle recording and takes}
+
+How cycle passes are cut into takes is described under simultaneous multi-track recording; two boundary rules complete it: the record start (the capture start after the punch-in gate) must fall before the loop end for per-pass takes to be cut, the first pass only runs to the loop end and may be shorter than the full loop span, later passes are cut at the full loop span, and from the second pass on each pass is written as \texttt{<stem>-take-<N>.wav} and attached as a take; if the capture start is already past the loop end, the pass degrades to single-pass recording (see the degradation note in the punch section).
+
+Current limitation, stated plainly: of multiple takes only the first pass can be played back (the active take is fixed to the first pass); switching takes and comp regions has neither a GUI entry nor an MCP entry yet. The model-level \texttt{TakeGroup} (including comp regions) has landed; this section only records the absence and does not imply a switching feature exists.
+
+Punch rejection and degradation at record start: if punch-out is not later than the record start point, recording is refused (not a single frame could be captured; clear or reset the punch markers first); if the punch-in tick-to-frame conversion has no solution, no gate is set for this pass, and if the punch-out conversion has no solution, the pass does not finish by itself --- both cases are currently only logged, with no interface notice, and landing still trims to the punch interval.
+
+When cycle, punch and multi-track combine: extra passes are attached track by track to each track's first-pass placement as a take group; identical passes are deduplicated and not added twice; if the project has no audio track, the recorded WAV stays on disk but is not attached to the project.
+
 \subsection{Metronome, count-in and recording}
 
 The count-in clicks are metronome clicks: the same sound at the same volume, set by the

@@ -124,6 +124,16 @@ As marcas hoje não têm representação visível: a barra de transporte apenas 
 \paragraph{Não há gravação em loop}
 O ciclo de transporte só afeta a porta de reprodução; ele não segmenta a gravação nem empilha takes: este aplicativo não tem gravação em loop. Ao gravar, chegar ao fim do ciclo não volta automaticamente ao início para outra passagem; para gravar várias passagens, pare e inicie de novo manualmente, ou use um intervalo de punch para limitar o alcance da substituição.
 
+\subsection{Gravação em loop e takes}
+
+Como as voltas do loop são cortadas em takes está na gravação simultânea em várias faixas; duas regras de borda completam: o início da gravação (o início de captura após a porta de punch-in) precisa cair antes do fim do loop para cortar takes por volta; a primeira passada só vai até o fim do loop e pode ser mais curta que o comprimento inteiro, as passadas seguintes são cortadas no comprimento inteiro, e da segunda passada em diante cada uma é escrita como \texttt{<stem>-take-<N>.wav} e pendurada como take; se o início de captura já passou do fim do loop, a passada degrada para gravação de uma só passada (ver a nota de degradação na seção de punch).
+
+Limitação atual, dita claramente: de vários takes só a primeira passada pode ser reproduzida (o take ativo é fixo na primeira); trocar de take e regiões comp ainda não têm entrada na GUI nem em MCP. O \texttt{TakeGroup} do modelo (incluindo regiões comp) já aterrissou; esta seção só registra a ausência e não implica que exista função de troca.
+
+Recusa e degradação de punch no início: se o punch-out não for posterior ao ponto de início, a gravação é recusada (nenhum frame seria capturado; apague ou remarque os pontos primeiro); se a conversão tick para frame do punch-in não tiver solução, não se põe porta nesta passada, e se a do punch-out não tiver solução, a passada não termina sozinha --- os dois casos hoje só vão para o log, sem aviso na interface, e o depósito continua cortando ao intervalo de punch.
+
+Com loop, punch e multipista combinados: as passadas extras pendem faixa por faixa na colocação da primeira passada de cada faixa como grupo de takes; passadas idênticas são deduplicadas e não entram duas vezes; se o projeto não tem faixa de áudio, o WAV gravado fica em disco, mas não pendura no projeto.
+
 \subsection{Metrônomo, contagem de entrada e gravação}
 
 Os cliques da contagem de entrada\index{contagem de entrada (count-in)}\index{contagem regressiva (count-in)} são os do metrônomo: mesmo som, mesmo volume, definido pelo

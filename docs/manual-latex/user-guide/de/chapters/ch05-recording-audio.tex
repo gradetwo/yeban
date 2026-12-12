@@ -126,6 +126,16 @@ Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste dekl
 \paragraph{Es gibt keine Loop-Aufnahme}
 Der Transport-Cycle wirkt nur auf das Wiedergabe-Gate; er steuert keine Aufnahmesegmentierung und stapelt keine Takes: Diese Anwendung hat keine Loop-Aufnahme. Erreicht die Aufnahme das Cycle-Ende, springt sie nicht automatisch an den Cycle-Anfang für einen weiteren Durchlauf; für mehrere Durchläufe stoppen und starten Sie manuell neu, oder begrenzen Sie den Ersatzbereich mit einem Punch-Intervall.
 
+\subsection{Loop-Aufnahme und Takes}
+
+Wie Loop-Runden in Takes geschnitten werden, steht bei der gleichzeitigen Mehrspuraufnahme; zwei Grenzregeln ergänzen das: Der Aufnahmestart (der Erfassungsstart nach der Punch-in-Schranke) muss vor dem Loop-Ende liegen, damit pro Runde Takes geschnitten werden; der erste Durchgang läuft nur bis zum Loop-Ende und kann kürzer als die volle Loop-Länge sein, spätere Durchgänge werden auf die volle Loop-Länge geschnitten, und ab dem zweiten Durchgang wird jeder Durchgang als \texttt{<stem>-take-<N>.wav} geschrieben und als Take angehängt; liegt der Erfassungsstart bereits hinter dem Loop-Ende, degradiert der Durchgang zur Einmalaufnahme (siehe Degradationssatz im Punch-Abschnitt).
+
+Aktuelle Einschränkung, ausdrücklich: Von mehreren Takes ist nur der erste Durchgang abspielbar (der aktive Take ist auf den ersten Durchgang festgelegt); Take-Wechsel und Comp-Bereiche haben noch weder einen GUI- noch einen MCP-Einstieg. Die \texttt{TakeGroup} auf Modellebene (einschließlich Comp-Bereichen) ist gelandet; dieser Abschnitt vermerkt nur die Abwesenheit und bedeutet nicht, dass es eine Umschaltfunktion gibt.
+
+Punch-Ablehnung und Degradation beim Aufnahmestart: Liegt der Punch-out nicht nach dem Aufnahmestart, wird die Aufnahme abgelehnt (kein einziges Frame wäre erfassbar; zuerst die Punch-Marken löschen oder neu setzen); hat die Punch-in-Umrechnung von Tick zu Frame keine Lösung, wird für diesen Durchgang keine Schranke gesetzt, und hat die Punch-out-Umrechnung keine Lösung, endet der Durchgang nicht von selbst --- beides wird derzeit nur protokolliert, ohne Hinweis in der Oberfläche, und die Landung schneidet weiterhin auf das Punch-Intervall zu.
+
+Bei Loop, Punch und Mehrspur zusammen: Zusätzliche Durchgänge werden spurweise an die Platzierung des ersten Durchgangs jeder Spur als Take-Gruppe angehängt; identische Durchgänge werden dedupliziert und nicht doppelt hinzugefügt; hat das Projekt keine Audiospur, bleibt die aufgenommene WAV auf der Platte, wird aber nicht ins Projekt eingehängt.
+
 \subsection{Metronom, Count-in und Aufnahme}
 
 Die Einzähler-Klicks\index{Einzähler (count-in)} sind Metronom-Klicks: gleicher Klang, gleiche Lautstärke, gesteuert über die

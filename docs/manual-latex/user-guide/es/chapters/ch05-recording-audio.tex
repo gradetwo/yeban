@@ -118,6 +118,16 @@ rechaza en lugar de depositar una toma parcial. Si un clip antiguo solo se solap
 
 Las marcas no tienen hoy representación visible: la barra de transporte solo declara propiedades de ticks de IN y OUT y no muestra ninguna lectura; la regla y la vista de arreglo no dibujan ninguna banda de punch. La grabación en bucle tiene dos degradaciones: si el intervalo de bucle tiene longitud cero o no se puede convertir, o si el inicio de captura ya pasó el fin del bucle, la pasada degrada a grabación de una sola pasada y ya no corta tomas por vuelta.
 
+\subsection{Grabación en bucle y tomas}
+
+Cómo se cortan las vueltas del bucle en tomas se describe en la grabación simultánea en varias pistas; dos reglas de borde lo completan: el inicio de grabación (el inicio de captura tras la puerta de punch-in) debe caer antes del fin del bucle para que se corten tomas por vuelta; la primera pasada solo llega hasta el fin del bucle y puede ser más corta que la longitud completa, las pasadas siguientes se cortan a la longitud completa, y desde la segunda pasada cada una se escribe como \texttt{<stem>-take-<N>.wav} y se cuelga como toma; si el inicio de captura ya pasó el fin del bucle, la pasada degrada a grabación de una sola pasada (véase la nota de degradación en la sección de punch).
+
+Limitación actual, dicha claramente: de varias tomas solo puede reproducirse la primera pasada (la toma activa está fija en la primera); cambiar de toma y las regiones comp aún no tienen entrada en la GUI ni en MCP. El \texttt{TakeGroup} del modelo (incluidas las regiones comp) ya aterrizó; esta sección solo registra la ausencia y no implica que exista una función de cambio.
+
+Rechazo y degradación de punch al iniciar: si el punch-out no es posterior al punto de inicio, la grabación se rechaza (no se capturaría ni un frame; primero hay que borrar o volver a marcar los puntos); si la conversión tick a frame del punch-in no tiene solución, no se pone puerta en esta pasada, y si la del punch-out no tiene solución, la pasada no termina sola: ambos casos hoy solo se registran en el log, sin aviso en la interfaz, y la caída sigue recortando al intervalo de punch.
+
+Con bucle, punch y multipista combinados: las pasadas extra se cuelgan pista por pista de la colocación de la primera pasada de cada pista como grupo de tomas; las pasadas idénticas se deduplican y no se añaden dos veces; si el proyecto no tiene pista de audio, el WAV grabado queda en disco pero no se cuelga en el proyecto.
+
 \subsection{Metrónomo, compás de entrada y grabación}
 
 \paragraph{No hay grabación en bucle}

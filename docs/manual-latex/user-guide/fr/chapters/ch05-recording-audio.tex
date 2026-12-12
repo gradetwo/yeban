@@ -112,6 +112,16 @@ placer une prise partielle. Si un ancien clip ne chevauche que partiellement l'i
 Les points n'ont aujourd'hui aucune représentation visible : la barre de transport déclare seulement des propriétés de ticks IN/OUT et n'affiche aucune valeur ; la règle et la vue d'arrangement ne dessinent aucune
 bande de punch. L'enregistrement en boucle a deux dégradations : si la plage de boucle est de longueur nulle ou inconvertible, ou si le départ de capture est déjà après la fin de boucle, le passage dégrade en enregistrement en un seul passage et ne coupe plus de prises par tour.
 
+\subsection{Enregistrement en boucle et prises}
+
+La façon dont les tours de boucle sont coupés en prises est décrite à l'enregistrement simultané multipiste ; deux règles de bord la complètent : le départ d'enregistrement (le départ de capture après la porte punch-in) doit tomber avant la fin de boucle pour que des prises soient coupées par tour ; le premier passage ne va que jusqu'à la fin de boucle et peut être plus court que la longueur complète, les passages suivants sont coupés à la longueur complète, et dès le deuxième passage chacun est écrit \texttt{<stem>-take-<N>.wav} et accroché comme prise ; si le départ de capture est déjà après la fin de boucle, le passage dégrade en enregistrement en un seul passage (voir la note de dégradation dans la section punch).
+
+Limitation actuelle, dite clairement : sur plusieurs prises, seul le premier passage peut être lu (la prise active est fixée au premier passage) ; le changement de prise et les régions comp n'ont encore ni entrée GUI ni entrée MCP. Le \texttt{TakeGroup} du modèle (régions comp comprises) a atterri ; cette section ne fait que constater l'absence et n'implique pas qu'une fonction de changement existe.
+
+Refus et dégradation punch au départ : si le punch-out n'est pas après le point de départ, l'enregistrement est refusé (aucune frame ne serait capturée ; effacer ou reposer d'abord les points) ; si la conversion tick vers frame du punch-in n'a pas de solution, aucune porte n'est posée pour ce passage, et si celle du punch-out n'en a pas, le passage ne se termine pas tout seul --- les deux cas ne sont aujourd'hui que journalisés, sans avis dans l'interface, et la pose recoupe toujours à l'intervalle punch.
+
+Boucle, punch et multipiste combinés : les passages supplémentaires sont accrochés piste par piste à la pose du premier passage de chaque piste comme groupe de prises ; les passages identiques sont dédupliqués et non ajoutés deux fois ; si le projet n'a aucune piste audio, le WAV enregistré reste sur le disque mais n'est pas accroché au projet.
+
 \subsection{Métronome, compte à rebours et enregistrement}
 
 \paragraph{Il n'y a pas d'enregistrement en boucle}
