@@ -52,7 +52,7 @@ cambia la altura de fila de los carriles de altura tonal (\texttt{1,0} a \texttt
 de dieciséis semitonos anclada en C4 y que llega a Eb5; la ventana recorre todo el ámbito MIDI y el
 número de filas visibles depende de la altura del panel, así que no está fijado en dieciséis filas. El
 roll no tiene barras de desplazamiento visibles: \texttt{Shift+rueda} o el gesto horizontal del trackpad
-desplazan el tiempo, la rueda normal mueve la ventana de alturas; con la herramienta de selección (1), arrastrar sobre un carril vacío traza un rectángulo de selección, y con otra herramienta, o sin entrar en el modo de selección, arrastrar sobre un carril vacío desplaza en horizontal, y los botones de octava mueven la ventana doce semitonos.
+desplazan el tiempo, la rueda normal mueve la ventana de alturas, \texttt{Alt+rueda} hace zoom horizontal (a diferencia del arreglo, donde \texttt{Alt+rueda} hace zoom vertical; \texttt{Shift+Alt+rueda} hace lo mismo aquí); con la herramienta de selección (1), arrastrar sobre un carril vacío traza un rectángulo de selección, y con otra herramienta, o sin entrar en el modo de selección, arrastrar sobre un carril vacío desplaza en horizontal, y los botones de octava mueven la ventana doce semitonos.
 
 \subsection{El cabezal de reproducción sigue al motor}
 
@@ -81,13 +81,17 @@ de dibujo}; haz clic en el rollo y una nota cae ahí. Una nota recién dibujada 
 una negra (960 ticks) por defecto. La posición de caída procede del clic: horizontal para el tiempo,
 vertical resuelta a partir de la coordenada y en un carril de altura. Una vez dibujada,
 arrastra la nota con la herramienta de selección (1) para cambiar el tiempo o la altura,
-o con la herramienta lápiz (2) para cambiar la duración.
+o con la herramienta lápiz (2) para cambiar la duración. También puedes soltar una nota sin cambiar de herramienta: doble clic con la herramienta de selección (1) en un carril vacío deja ahí una nota de la duración predeterminada de 1 pulso, con el inicio ajustado a la cuadrícula actual, igual que con un clic del lápiz.
 
 \paragraph{Cinco herramientas (teclas numéricas 1–5)}El rollo tiene cinco herramientas, que se cambian con las teclas numéricas 1–5:
 \begin{itemize}
   \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección. Excepción: dentro de los 6 px del borde derecho de una nota, arrastrar cambia su duración en vez de moverla; hacer doble clic en el vacío dibuja una nota allí.
   \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración. Una nota recién dibujada dura por defecto una negra (960 ticks), sea cual sea la cuadrícula actual; solo su inicio se ajusta a la cuadrícula. Si no hay pista MIDI o ningún clip que cubra esa posición, se crea automáticamente (la línea de estado lo indica) y la nota se escribe en él; si ya existe una nota en la misma altura y tick, la nueva se rechaza.
   \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto.
+
+  \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección; doble clic en un carril vacío deja una nota de 1 pulso.
+  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración.
+  \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto; mantén y barre varias notas para cortar cada nota que el barrido cruce, cada corte ajustado a la cuadrícula, en una sola confirmación al soltar.
   \item 4 Velocidad: haz clic en la barra de velocidad de una nota y arrastra hacia arriba o hacia abajo en el carril de velocidad inferior para cambiar la velocidad.
   \item 5 Borrador: haz clic en una nota para borrarla; barre una serie de notas para borrarlas de una vez, en una sola confirmación.
 \end{itemize}
@@ -253,6 +257,11 @@ detalles quedan en las secciones indicadas.
   una octava. En el límite del ámbito de alturas, el grupo entero se limita en
   conjunto y conserva su forma relativa. Los detalles de selección y arrastre
   están en \ref{sec:ch04-note-drag}.
+
+  \item \textbf{Zoom y desplazamiento.} La rueda normal mueve la ventana de alturas, Shift+rueda desplaza el tiempo en horizontal y Alt+rueda (o Shift+Alt+rueda) hace zoom horizontal; los botones de zoom horizontal, Alt+rueda y los atajos Cmd/Ctrl+= / Cmd/Ctrl+- comparten la misma entrada de zoom; véase \ref{sec:ch04-zoom}.
+  \item \textbf{Transponer.} Selecciona las notas; Shift+Up/Down desplaza
+  la selección una octava. Los detalles de selección y arrastre están en
+  \ref{sec:ch04-note-drag}.
   \item \textbf{Cambiar la velocidad.} Arrastra la barra de una nota hacia arriba o
   hacia abajo en el carril de velocidad inferior; véase \ref{sec:ch04-velocity}.
   \item \textbf{Copiar un clip.} En el área de arreglo, selecciona un clip MIDI ya escrito

@@ -55,7 +55,7 @@ buttons, has no keyboard shortcut; it does not reset the scroll position or the 
 reaching Eb5; the window moves through the MIDI range and the number of visible rows follows the
 panel height, so it is not fixed at sixteen rows. The roll has no visible scroll bars:
 \texttt{Shift+wheel} or a trackpad's horizontal gesture scrolls time, a plain wheel moves the pitch
-window, dragging an empty lane with the selection tool (1) draws a marquee, and with another tool scrolls sideways, and the octave buttons shift the window by twelve semitones.
+window, \texttt{Alt+wheel} zooms horizontally (unlike the arrangement, where \texttt{Alt+wheel} zooms vertically; \texttt{Shift+Alt+wheel} does the same here), dragging an empty lane with the selection tool (1) draws a marquee, and with another tool scrolls sideways, and the octave buttons shift the window by twelve semitones.
 
 \subsection{The playhead follows the engine}
 
@@ -82,13 +82,17 @@ The onboarding tour puts it plainly: \textbf{number key 2 is the draw tool}; cli
 the roll and a note lands there. A newly drawn note lasts one quarter note (960 ticks) by default. The drop
 position comes from the click: horizontal for time, vertical resolved from the y
 coordinate into a pitch lane. Once drawn, drag the note with the select tool (1) to
-change time or pitch, or with the pencil tool (2) to change duration.
+change time or pitch, or with the pencil tool (2) to change duration. You can also drop a note without switching tools: double-click an empty lane with the select tool (1) and a note of the default 1-beat length lands there, its start snapped to the current grid, exactly as with a pencil click.
 
 \paragraph{Five tools (number keys 1–5)}The roll has five tools, switched with number keys 1–5:
 \begin{itemize}
   \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection. Except within 6 px of a note's right edge, where dragging changes its duration instead of moving it; double-clicking empty space draws a note there.
   \item 2 Pencil: click to write a note; drag an existing note to change its duration. A newly drawn note defaults to one quarter note (960 ticks) regardless of the current grid; only its start is snapped to the grid. If there is no MIDI track or no clip covering that position, one is created automatically (the status line says so) and the note is written into it; if a note already exists at the same pitch and tick, the new note is refused.
   \item 3 Knife: click to split one note into two at that point.
+
+  \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection; double-click an empty lane to drop a 1-beat note.
+  \item 2 Pencil: click to write a note; drag an existing note to change its duration.
+  \item 3 Knife: click to split one note into two at that point; hold and sweep across several notes to split each one the sweep crosses, each cut snapped to the grid, committed once on release.
   \item 4 Velocity: click a note's velocity bar, then drag up or down in the velocity lane below to change velocity.
   \item 5 Eraser: click a note to delete it; sweep across a run of notes to delete them in one batch, in a single commit.
 \end{itemize}
@@ -263,7 +267,7 @@ The "Drum Machine Quick Start" section at the end of this chapter gives a short 
 This section gathers four everyday operations that are described in detail in
 the sections named below.
 \begin{itemize}
-  \item Zoom and scrolling: a plain wheel moves the pitch window, \texttt{Shift+wheel} scrolls time sideways, \texttt{Shift+Alt+wheel} zooms horizontally; the horizontal zoom buttons, \texttt{Shift+Alt+wheel} and the \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} shortcuts share one zoom entry. See ``Zoom and scrolling''.
+  \item Zoom and scrolling: a plain wheel moves the pitch window, \texttt{Shift+wheel} scrolls time sideways, \texttt{Alt+wheel} (or \texttt{Shift+Alt+wheel}) zooms horizontally; the horizontal zoom buttons, \texttt{Alt+wheel} and the \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} shortcuts share one zoom entry. See ``Zoom and scrolling''.
   \item Transpose: with notes selected, \texttt{↑}/\texttt{↓} move the whole selection one semitone, \texttt{Shift+↑}/\texttt{Shift+↓} one octave; at the pitch-range edge the group is clamped together and keeps its shape. See ``Select and drag''.
   \item Velocity: drag a velocity bar in the velocity lane at the bottom to change velocity; with several notes selected, dragging one bar changes the whole selection. Double-click a bar to restore the default velocity 100; the numeric field accepts an exact 0--127 value. See ``Velocity''.
   \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead; the copy shifts by one whole grid rather than rounding to the nearest grid line; with snapping off the grid step is 0, so the copy lands on the same tick as the original and overlaps it.

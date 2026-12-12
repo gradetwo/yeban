@@ -54,7 +54,7 @@ unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht (nur die Z
 das Fenster wandert durch den gesamten MIDI-Bereich, und die Zahl der sichtbaren Zeilen richtet sich
 nach der Panelhöhe --- sechzehn Zeilen sind keine feste Grenze. Sichtbare Scrollbalken gibt es in der
 Rolle nicht: \texttt{Shift+Rad} oder eine horizontale Trackpad-Geste scrollt die Zeit, das einfache Rad
-verschiebt das Tonhöhenfenster, mit dem Auswahlwerkzeug (1) zieht man auf einer leeren Spur einen Auswahlrahmen, mit einem anderen Werkzeug scrollt man seitwärts, und die Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
+verschiebt das Tonhöhenfenster, \texttt{Alt+Rad} zoomt horizontal (anders als im Arrangement, wo \texttt{Alt+Rad} vertikal zoomt; \texttt{Shift+Alt+Rad} tut hier dasselbe), mit dem Auswahlwerkzeug (1) zieht man auf einer leeren Spur einen Auswahlrahmen, mit einem anderen Werkzeug scrollt man seitwärts, und die Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
 
 \subsection{Der Abspielkopf folgt der Engine}
 
@@ -82,13 +82,17 @@ auf die Rolle, und dort landet eine Note. Eine neu gezeichnete Note dauert stand
 eine Viertelnote (960 Ticks). Die Ablageposition ergibt sich aus dem Klick: waagerecht für die Zeit, senkrecht
 aus der y-Koordinate in eine Tonhöhenbahn aufgelöst. Nach dem Zeichnen ziehen Sie die Note
 mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Bleistiftwerkzeug
-(2), um die Länge zu ändern.
+(2), um die Länge zu ändern. Eine Note geht auch ohne Werkzeugwechsel: Doppelklick mit dem Auswahlwerkzeug (1) auf eine leere Spur setzt dort eine Note mit der Standardlänge von 1 Schlag, ihr Anfang auf das aktuelle Raster gerundet, genau wie beim Bleistiftklick.
 
 \paragraph{Fünf Werkzeuge (Zifferntasten 1–5)}Die Rolle hat fünf Werkzeuge, umgeschaltet mit den Zifferntasten 1–5:
 \begin{itemize}
   \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl. Ausnahme: Innerhalb von 6 px an der rechten Kante einer Note ändert das Ziehen ihre Länge statt sie zu verschieben; ein Doppelklick in leeren Raum zeichnet dort eine Note.
   \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge. Eine neu gezeichnete Note dauert standardmäßig eine Viertelnote (960 Ticks), unabhängig vom aktuellen Raster; nur ihr Anfang wird ans Raster gerastet. Gibt es keine MIDI-Spur oder keinen Clip an dieser Position, wird automatisch eine(r) erstellt (die Statuszeile meldet es) und die Note hineingeschrieben; existiert am selben Ton und Tick bereits eine Note, wird die neue abgelehnt.
   \item 3 Schere: Klicken teilt eine Note an dieser Stelle in zwei.
+
+  \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl; Doppelklick auf eine leere Spur setzt eine Note von 1 Schlag.
+  \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge.
+  \item 3 Schere: Klicken teilt eine Note an dieser Stelle in zwei; gedrückt über mehrere Noten wischen teilt jede gestreifte Note, jeder Schnitt auf das Raster gerundet, beim Loslassen in einem einzigen Commit.
   \item 4 Velocity: Auf den Velocity-Balken einer Note klicken, dann in der Velocity-Bahn darunter nach oben oder unten ziehen, um die Velocity zu ändern.
   \item 5 Radierer: Klicken auf eine Note löscht sie; über eine Reihe von Noten wischen löscht sie auf einmal, in einem einzigen Commit.
 \end{itemize}
@@ -256,6 +260,10 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
   verschieben die ganze Auswahl um einen Halbton, \texttt{Shift+↑}/\texttt{Shift+↓}
   um eine Oktave. Am Rand des Tonhöhenbereichs wird die Gruppe gemeinsam begrenzt
   und behält ihre relative Form. Einzelheiten zum Auswählen und Ziehen
+
+  \item \textbf{Zoomen und Scrollen.} Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Alt+Mausrad (oder Shift+Alt+Mausrad) zoomt horizontal; die horizontalen Zoom-Schaltflächen, Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe \ref{sec:ch04-zoom}.
+  \item \textbf{Transponieren.} Wählen Sie die Noten aus; Shift+Pfeil oben/unten
+  verschiebt die Auswahl um eine Oktave. Einzelheiten zum Auswählen und Ziehen
   stehen in \ref{sec:ch04-note-drag}.
   \item \textbf{Velocity ändern.} Ziehen Sie den Balken einer Note in der unteren
   Velocity-Bahn nach oben oder unten; siehe \ref{sec:ch04-velocity}.
