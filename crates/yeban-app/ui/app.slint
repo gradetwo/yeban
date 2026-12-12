@@ -268,7 +268,6 @@ export component MainWindow inherits Window {
     in-out property <string> scale-key-token: "key:none";
     in-out property <string> scale-next-key-token: "key:none";
     in-out property <int> buffer-samples: 128;
-    in-out property <int> dsp-cpu-percent: 14;
     in-out property <length> playhead-px: (root.playhead-ticks / max(1, root.roll-ticks-per-pixel)) * 1px;
 
     in-out property <string> lufs-integrated: "--";
@@ -2119,7 +2118,6 @@ export component MainWindow inherits Window {
                 scale-text: root.scale-text;
                 scale-next-key: root.scale-next-key-token;
                 buffer-samples: root.buffer-samples;
-                dsp-cpu-percent: root.dsp-cpu-percent;
                 overflow: root.transport-overflow;
                 hide-brand: root.transport-hide-brand;
 

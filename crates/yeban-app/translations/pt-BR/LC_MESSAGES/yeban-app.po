@@ -5395,3 +5395,21 @@ msgstr "Alternar contagem de entrada (Cmd/Ctrl+Alt+D)"
 
 msgid "自动化写入模式：{} → {}（{} · {}）"
 msgstr "Modo de escrita de automação: {} → {} ({} · {})"
+
+msgid "正在切换缓冲大小为 {} 帧…"
+msgstr "Alterando o tamanho do buffer para {} quadros…"
+
+msgid "缓冲大小已切换为 {} 帧（已生效并保存）。"
+msgstr "Tamanho do buffer alterado para {} quadros (aplicado e salvo)."
+
+msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
+msgstr "O dispositivo não aceitou o buffer fixo de {} quadros; aberto com o padrão do backend (nível salvo, buffer real na linha de status)."
+
+msgid "切换缓冲大小失败：{}；已回退到原档位"
+msgstr "Falha ao trocar o tamanho do buffer: {}; revertido para o tamanho de buffer anterior"
+
+msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
+msgstr "Tamanho do buffer salvo como {} quadros (vale na próxima abertura de projeto)."
+
+msgid "音频缓冲区：点击切换 (64/128/512/2048 smp)"
+msgstr "Buffer de áudio: clique para trocar (64/128/512/2048 smp)"

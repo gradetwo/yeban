@@ -78,7 +78,6 @@ fn no_original_overflow_row_is_dropped() {
         "transport-overflow-command-palette-row",
         "transport-overflow-scale-row",
         "transport-overflow-buffer-row",
-        "transport-overflow-dsp-row",
         "transport-overflow-persona-default-row",
     ] {
         assert!(
@@ -86,6 +85,11 @@ fn no_original_overflow_row_is_dropped() {
             "{row} must stay reachable from the narrow overflow menu"
         );
     }
+    // T-FIX-2016853：编造的 DSP CPU 负荷行已删除（无真实来源，不得再出现）。
+    assert!(
+        !source.contains("transport-overflow-dsp-row"),
+        "fabricated DSP CPU row must stay removed"
+    );
 }
 
 #[test]

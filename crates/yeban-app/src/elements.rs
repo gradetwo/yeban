@@ -160,7 +160,6 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-overflow-button", Button, "顶栏溢出菜单 (⋯)"),
                 ("transport-overflow-scale-row", Button, "溢出层调式行 (KEY / SCALE)"),
                 ("transport-overflow-buffer-row", Button, "溢出层缓冲行 (BUFFER)"),
-                ("transport-overflow-dsp-row", Text, "溢出层 DSP 读数行"),
                 ("transport-overflow-export-wav-row", Button, "溢出层导出 WAV 行"),
                 ("transport-overflow-export-midi-row", Button, "溢出层导出 MIDI 行"),
                 ("transport-overflow-export-stems-row", Button, "溢出层导出分轨行"),

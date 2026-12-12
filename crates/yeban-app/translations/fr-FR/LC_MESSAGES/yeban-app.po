@@ -5395,3 +5395,21 @@ msgstr "Basculer le décompte (Cmd/Ctrl+Alt+D)"
 
 msgid "自动化写入模式：{} → {}（{} · {}）"
 msgstr "Mode d’écriture d’automatisation : {} → {} ({} · {})"
+
+msgid "正在切换缓冲大小为 {} 帧…"
+msgstr "Changement de la taille de tampon à {} images…"
+
+msgid "缓冲大小已切换为 {} 帧（已生效并保存）。"
+msgstr "Taille de tampon passée à {} images (appliquée et enregistrée)."
+
+msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
+msgstr "L'appareil n'a pas accepté le tampon fixe de {} images ; ouvert avec la valeur par défaut du backend (palier enregistré, tampon réel dans la ligne d'état)."
+
+msgid "切换缓冲大小失败：{}；已回退到原档位"
+msgstr "Échec du changement de taille de tampon : {} ; retour à la taille de tampon précédente"
+
+msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
+msgstr "Taille de tampon enregistrée à {} images (effective à la prochaine ouverture d'un projet)."
+
+msgid "音频缓冲区：点击切换 (64/128/512/2048 smp)"
+msgstr "Tampon audio : cliquer pour changer (64/128/512/2048 smp)"

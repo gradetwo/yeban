@@ -5395,3 +5395,21 @@ msgstr "Vorzähler umschalten (Cmd/Ctrl+Alt+D)"
 
 msgid "自动化写入模式：{} → {}（{} · {}）"
 msgstr "Automatisierungs-Schreibmodus: {} → {} ({} · {})"
+
+msgid "正在切换缓冲大小为 {} 帧…"
+msgstr "Puffergröße wird auf {} Frames gewechselt…"
+
+msgid "缓冲大小已切换为 {} 帧（已生效并保存）。"
+msgstr "Puffergröße auf {} Frames gewechselt (wirksam und gespeichert)."
+
+msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
+msgstr "Das Gerät hat den festen {}-Frame-Puffer nicht akzeptiert; mit Backend-Standard geöffnet (Stufe gespeichert, tatsächlicher Puffer in der Statuszeile)."
+
+msgid "切换缓冲大小失败：{}；已回退到原档位"
+msgstr "Puffergröße wechseln fehlgeschlagen: {}; auf die vorherige Puffergröße zurückgefallen"
+
+msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
+msgstr "Puffergröße als {} Frames gespeichert (wirksam beim nächsten Öffnen eines Projekts)."
+
+msgid "音频缓冲区：点击切换 (64/128/512/2048 smp)"
+msgstr "Audiopuffer: Klicken zum Wechseln (64/128/512/2048 smp)"

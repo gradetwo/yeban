@@ -6447,77 +6447,125 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
         let audio_open_driver = audio_open_driver.clone();
-        ui.on_audio_buffer_size_picked(move |index| {
-            let ui = upgrade_ui!(weak);
-            let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
-                .get(index as usize)
-                .copied()
-            else {
-                return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
-            };
-            let previous = crate::settings::load().audio_buffer_size;
-            crate::settings::save_audio_buffer_size_async(Some(frames));
-            report_pending_settings_warnings(&ui);
-            ui.set_audio_buffer_size_index(index);
-            ui.set_buffer_samples(frames as i32);
-            match port.with_project(|project| {
-                (
-                    apply_stored_sample_rate(yeban_engine::device::EngineConfig::from_project(
-                        project,
-                    )),
-                    project.audio_config.block_size.frames(),
-                )
-            }) {
-                Some((mut config, project_block_frames)) => {
-                    config.block_frames = frames;
-                    let production_ok = Rc::clone(&production);
-                    let state_ok = Rc::clone(&state);
-                    spawn_async_audio_device_open(
-                        &ui,
-                        weak.clone(),
-                        &audio_open_driver,
-                        config,
-                        &format!("正在切换缓冲大小为 {frames} 帧…"),
-                        move |ui| {
-                            let notice = state_ok.borrow().panel_notice.clone();
-                            refresh_audio_status_line(ui, &production_ok, &notice);
-                            report_notice(
-                                ui,
-                                &format!("缓冲大小已切换为 {frames} 帧（已生效并保存）。"),
-                                false,
-                            );
-                        },
-                        move |ui, error| {
-                            crate::settings::save_audio_buffer_size_async(previous);
-                            report_pending_settings_warnings(ui);
-                            let fallback = crate::settings::resolve_audio_buffer_frames(
-                                previous,
-                                project_block_frames,
-                            );
-                            ui.set_audio_buffer_size_index(
-                                crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
-                                    .iter()
-                                    .position(|value| *value == fallback)
-                                    .unwrap_or(1) as i32,
-                            );
-                            ui.set_buffer_samples(fallback as i32);
-                            let text = format!("切换缓冲大小失败：{error}；已回退到原档位");
-                            ui.set_audio_device_status(text.clone().into());
-                            ui.set_toast_message(text.into());
-                            ui.set_toast_is_error(true);
-                            ui.set_show_floating_toast(true);
-                        },
-                    );
+        // ⭐ T-FIX-2016853：缓冲改档逻辑只定义一次——设置面板选择器与走带栏
+        // 溢出菜单「缓冲区：N smp」行共用（存 settings → 异步重开设备 →
+        // 成功按协商结果报已生效/后端默认，失败回退三处）。走带栏旧假热切换
+        // （只改读数 + 编造 DSP CPU%）已删除。
+        type ApplyBufferSize = Rc<dyn Fn(&MainWindow, u32)>;
+        let apply_buffer_size: ApplyBufferSize = {
+            let weak = weak.clone();
+            let production = Rc::clone(&production);
+            let state = Rc::clone(&state);
+            let port = Rc::clone(&port);
+            let audio_open_driver = audio_open_driver.clone();
+            Rc::new(move |ui: &MainWindow, frames: u32| {
+                let previous = crate::settings::load().audio_buffer_size;
+                crate::settings::save_audio_buffer_size_async(Some(frames));
+                report_pending_settings_warnings(ui);
+                if let Some(index) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                    .iter()
+                    .position(|value| *value == frames)
+                {
+                    ui.set_audio_buffer_size_index(index as i32);
                 }
-                None => {
-                    report_notice(
-                        &ui,
-                        &format!("缓冲大小已保存为 {frames} 帧（下次打开工程时生效）。"),
-                        false,
-                    );
+                ui.set_buffer_samples(frames as i32);
+                match port.with_project(|project| {
+                    (
+                        apply_stored_sample_rate(yeban_engine::device::EngineConfig::from_project(
+                            project,
+                        )),
+                        project.audio_config.block_size.frames(),
+                    )
+                }) {
+                    Some((mut config, project_block_frames)) => {
+                        config.block_frames = frames;
+                        let production_ok = Rc::clone(&production);
+                        let state_ok = Rc::clone(&state);
+                        spawn_async_audio_device_open(
+                            ui,
+                            weak.clone(),
+                            &audio_open_driver,
+                            config,
+                            &crate::device_switch_text::buffer_switch_pending_text(frames),
+                            move |ui| {
+                                let notice = state_ok.borrow().panel_notice.clone();
+                                refresh_audio_status_line(ui, &production_ok, &notice);
+                                let fixed_block_accepted = production_ok
+                                    .borrow()
+                                    .engine_handle()
+                                    .borrow()
+                                    .device_negotiated()
+                                    .is_some_and(|negotiated| negotiated.fixed_block_accepted);
+                                report_notice(
+                                    ui,
+                                    &crate::device_switch_text::buffer_switch_success_text(
+                                        frames,
+                                        fixed_block_accepted,
+                                    ),
+                                    false,
+                                );
+                            },
+                            move |ui, error| {
+                                crate::settings::save_audio_buffer_size_async(previous);
+                                report_pending_settings_warnings(ui);
+                                let fallback = crate::settings::resolve_audio_buffer_frames(
+                                    previous,
+                                    project_block_frames,
+                                );
+                                ui.set_audio_buffer_size_index(
+                                    crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                                        .iter()
+                                        .position(|value| *value == fallback)
+                                        .unwrap_or(1) as i32,
+                                );
+                                ui.set_buffer_samples(fallback as i32);
+                                let text = crate::device_switch_text::buffer_switch_failure_text(
+                                    &error.to_string(),
+                                );
+                                ui.set_audio_device_status(text.clone().into());
+                                ui.set_toast_message(text.into());
+                                ui.set_toast_is_error(true);
+                                ui.set_show_floating_toast(true);
+                            },
+                        );
+                    }
+                    None => {
+                        report_notice(
+                            ui,
+                            &crate::device_switch_text::buffer_switch_saved_text(frames),
+                            false,
+                        );
+                    }
                 }
-            }
-        });
+            })
+        };
+        {
+            let apply = Rc::clone(&apply_buffer_size);
+            ui.on_audio_buffer_size_picked(move |index| {
+                let ui = upgrade_ui!(weak);
+                let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                    .get(index as usize)
+                    .copied()
+                else {
+                    return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
+                };
+                apply(&ui, frames);
+            });
+        }
+        {
+            let weak = ui.as_weak();
+            let apply = Rc::clone(&apply_buffer_size);
+            ui.on_hot_swap_buffer_size(move |samples| {
+                let ui = upgrade_ui!(weak);
+                let Ok(frames) = u32::try_from(samples) else {
+                    return;
+                };
+                if !crate::settings::AUDIO_BUFFER_SIZE_OPTIONS.contains(&frames) {
+                    return; // 非档位值不猜、不改（⛔ 不静默近似）。
+                }
+                apply(&ui, frames);
+            });
+        }
     }
 
     {

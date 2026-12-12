@@ -702,7 +702,6 @@ export component TransportHeaderBar inherits Rectangle {
         }
     }
     in-out property <int> buffer-samples: 128;
-    in-out property <int> dsp-cpu-percent: 14;
 
     in property <bool> overflow: false;
     in property <bool> hide-brand: false;
@@ -2109,6 +2108,8 @@ export component TransportHeaderBar inherits Rectangle {
                                 accessible-role: button;
                                 accessible-id: "transport-overflow-buffer-row";
                                 accessible-label: @tr("音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)");
+
+                                accessible-label: @tr("音频缓冲区：点击切换 (64/128/512/2048 smp)");
                                 accessible-action-default => {
                                     root.hot-swap-buffer(root.next-buffer-samples(root.buffer-samples));
                                     overflow-popup.close();
@@ -2170,56 +2171,6 @@ export component TransportHeaderBar inherits Rectangle {
                                         value: root.metronome-volume;
                                         id-suffix: "-overflow";
                                         requested(value) => { root.set-metronome-volume(value); }
-                                    }
-                                }
-                            }
-
-                            Rectangle { height: 1px; background: Tokens.line; }
-
-                            Rectangle {
-                                height: 34px;
-                                accessible-role: text;
-                                accessible-id: "transport-overflow-dsp-row";
-                                accessible-label: @tr("实时音频 DSP CPU 负荷率");
-                                accessible-value: "" + root.dsp-cpu-percent + "%";
-
-                                HorizontalLayout {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
-                                    spacing: 8px;
-                                    alignment: start;
-                                    Text {
-                                        text: "DSP";
-                                        font-family: Tokens.font-mono;
-                                        font-size: 9px;
-                                        letter-spacing: 0.3px;
-                                        color: Tokens.skin-text-dim;
-                                        font-weight: 400;
-                                        vertical-alignment: center;
-                                    }
-                                    Text {
-                                        text: "" + root.dsp-cpu-percent + "%";
-                                        font-family: Tokens.font-mono;
-                                        font-size: 10px;
-                                        color: Theme.status-ok;
-                                        font-weight: 400;
-                                        vertical-alignment: center;
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            width: 62px;
-                                            height: 3px;
-                                            border-radius: 1.5px;
-                                            background: Tokens.bg-shell;
-                                            Rectangle {
-                                                x: 0;
-                                                width: (root.dsp-cpu-percent * 62px) / 100;
-                                                height: 3px;
-                                                border-radius: 1.5px;
-                                                background: Theme.status-ok;
-                                            }
-                                        }
                                     }
                                 }
                             }

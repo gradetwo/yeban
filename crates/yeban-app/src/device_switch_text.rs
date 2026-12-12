@@ -239,6 +239,38 @@ pub fn output_switch_failure_detail(
     lines.join("\n")
 }
 
+/// 缓冲切换进行中提示（T-FIX-2016853：与采样率提示同口径走词表）。
+#[must_use]
+pub fn buffer_switch_pending_text(frames: u32) -> String {
+    crate::trf!("正在切换缓冲大小为 {} 帧…", frames)
+}
+
+/// 缓冲切换成功提示：固定块被设备接受才报「已生效」；被拒时明示实际跑
+/// 后端默认（与状态行 `buffer_label` 同口径），绝不静默降级（T-FIX-2016853）。
+#[must_use]
+pub fn buffer_switch_success_text(frames: u32, fixed_block_accepted: bool) -> String {
+    if fixed_block_accepted {
+        crate::trf!("缓冲大小已切换为 {} 帧（已生效并保存）。", frames)
+    } else {
+        crate::trf!(
+            "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。",
+            frames
+        )
+    }
+}
+
+/// 缓冲切换失败提示：已回退三处（设置/面板下标/走带栏读数）。
+#[must_use]
+pub fn buffer_switch_failure_text(error: &str) -> String {
+    crate::trf!("切换缓冲大小失败：{}；已回退到原档位", error)
+}
+
+/// 无工程时只保存档位、下次打开工程生效的提示。
+#[must_use]
+pub fn buffer_switch_saved_text(frames: u32) -> String {
+    crate::trf!("缓冲大小已保存为 {} 帧（下次打开工程时生效）。", frames)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +279,35 @@ mod tests {
     /// 按当前语言渲染一条模板（单测里语言固定为中文，`tr` 返回 msgid 本身）。
     fn zh(template: &str, args: &[String]) -> String {
         crate::i18n::render(template, args)
+    }
+
+    /// T-FIX-2016853：固定块被拒时成功提示必须明示后端默认，不得声称已生效。
+    #[test]
+    fn buffer_switch_success_text_is_honest_about_backend_default() {
+        let accepted = buffer_switch_success_text(512, true);
+        assert!(accepted.contains("512"), "{accepted}");
+        assert!(accepted.contains("已生效"), "{accepted}");
+        let rejected = buffer_switch_success_text(512, false);
+        assert!(rejected.contains("512"), "{rejected}");
+        assert!(rejected.contains("后端默认"), "{rejected}");
+        assert!(!rejected.contains("已生效"), "{rejected}");
+    }
+
+    /// T-FIX-2016853：缓冲提示四条走词表 msgid（中文源串形态锁定）。
+    #[test]
+    fn buffer_switch_texts_use_catalog_msgids() {
+        assert_eq!(
+            buffer_switch_pending_text(256),
+            "正在切换缓冲大小为 256 帧…"
+        );
+        assert_eq!(
+            buffer_switch_failure_text("boom"),
+            "切换缓冲大小失败：boom；已回退到原档位"
+        );
+        assert_eq!(
+            buffer_switch_saved_text(256),
+            "缓冲大小已保存为 256 帧（下次打开工程时生效）。"
+        );
     }
 
     #[test]

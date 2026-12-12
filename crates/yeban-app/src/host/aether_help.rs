@@ -361,6 +361,9 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
         }
     });
 
+    // T-FIX-2016853：走带栏缓冲行在真实装配（wire_audio_settings）接真实
+    // 改档路径；无端口兜底不注册假动作（旧假热切换 + 编造 DSP CPU% 已删）。
+
     on_ui!(ui, on_ara_bind_drain_requested, weak, move || {
         let ui = try_upgrade_ui!(weak);
         let state = some_or_return!(PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()));

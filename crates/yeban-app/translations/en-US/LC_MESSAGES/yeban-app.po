@@ -5395,3 +5395,21 @@ msgstr "Count-in toggle (Cmd/Ctrl+Alt+D)"
 
 msgid "自动化写入模式：{} → {}（{} · {}）"
 msgstr "Automation write mode: {} → {} ({} · {})"
+
+msgid "正在切换缓冲大小为 {} 帧…"
+msgstr "Switching buffer size to {} frames…"
+
+msgid "缓冲大小已切换为 {} 帧（已生效并保存）。"
+msgstr "Buffer size switched to {} frames (in effect and saved)."
+
+msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
+msgstr "The device did not accept the {}-frame fixed buffer; opened with the backend default (slot saved, see the status line for the actual buffer)."
+
+msgid "切换缓冲大小失败：{}；已回退到原档位"
+msgstr "Switching buffer size failed: {}; reverted to the previous buffer size"
+
+msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
+msgstr "Buffer size saved as {} frames (takes effect when a project is next opened)."
+
+msgid "音频缓冲区：点击切换 (64/128/512/2048 smp)"
+msgstr "Audio buffer: click to switch (64/128/512/2048 smp)"
