@@ -16,18 +16,28 @@ pub const DEFAULT_RMS_TIME_CONSTANT_SEC: f32 = 0.3;
 pub const DEFAULT_QUANTA_PER_SECOND: f32 = 375.0;
 
 /// 把单个样本钳到有限、有界的线性幅度（**不做任何分配**）。
+#[inline]
 #[must_use]
 pub fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_nan() {
+    if sample.abs() <= MAX_LINEAR_MAGNITUDE {
+        sample
+    } else if sample.is_nan() {
         0.0
-    } else if sample.is_infinite() {
-        if sample > 0.0 {
-            MAX_LINEAR_MAGNITUDE
-        } else {
-            -MAX_LINEAR_MAGNITUDE
-        }
     } else {
-        sample.clamp(-MAX_LINEAR_MAGNITUDE, MAX_LINEAR_MAGNITUDE)
+        MAX_LINEAR_MAGNITUDE.copysign(sample)
+    }
+}
+
+/// 等价于 `sanitize_sample(sample).abs()`，供电平检测器内层循环消除符号位往返。
+#[inline(always)]
+fn sanitize_magnitude(sample: f32) -> f32 {
+    let mag = sample.abs();
+    if mag <= MAX_LINEAR_MAGNITUDE {
+        mag
+    } else if sample.is_nan() {
+        0.0
+    } else {
+        MAX_LINEAR_MAGNITUDE
     }
 }
 
@@ -245,12 +255,12 @@ impl LevelDetector {
         let mut peak = 0.0f32;
         let mut sum_squares = 0.0f64;
         for &raw in samples {
-            let sample = sanitize_sample(raw);
-            let magnitude = sample.abs();
+            let magnitude = sanitize_magnitude(raw);
             if magnitude > peak {
                 peak = magnitude;
             }
-            sum_squares += f64::from(sample) * f64::from(sample);
+            let m64 = f64::from(magnitude);
+            sum_squares += m64 * m64;
         }
         let mean_square = mean_of_squares(sum_squares, samples.len());
         self.commit(peak, peak, peak, mean_square)
@@ -259,30 +269,28 @@ impl LevelDetector {
     /// 分析一个**立体声联动**量子：峰值取两声道最大绝对值，
     pub fn analyze_stereo(&mut self, left: &[f32], right: &[f32]) -> LevelReading {
         let frames = left.len().min(right.len());
-        if left[..frames].iter().all(|&s| s == 0.0) && right[..frames].iter().all(|&s| s == 0.0) {
+        let left = &left[..frames];
+        let right = &right[..frames];
+        if left.iter().all(|&s| s == 0.0) && right.iter().all(|&s| s == 0.0) {
             return self.commit(0.0, 0.0, 0.0, 0.0);
         }
-        let mut peak = 0.0f32;
         let mut peak_l = 0.0f32;
         let mut peak_r = 0.0f32;
         let mut sum_squares = 0.0f64;
-        for index in 0..frames {
-            let l = sanitize_sample(left[index]);
-            let r = sanitize_sample(right[index]);
-            let mag_l = l.abs();
-            let mag_r = r.abs();
+        for (&raw_l, &raw_r) in left.iter().zip(right.iter()) {
+            let mag_l = sanitize_magnitude(raw_l);
+            let mag_r = sanitize_magnitude(raw_r);
             if mag_l > peak_l {
                 peak_l = mag_l;
             }
             if mag_r > peak_r {
                 peak_r = mag_r;
             }
-            let magnitude = mag_l.max(mag_r);
-            if magnitude > peak {
-                peak = magnitude;
-            }
-            sum_squares += f64::from(l) * f64::from(l) + f64::from(r) * f64::from(r);
+            let l64 = f64::from(mag_l);
+            let r64 = f64::from(mag_r);
+            sum_squares += l64 * l64 + r64 * r64;
         }
+        let peak = peak_l.max(peak_r);
         let mean_square = mean_of_squares(sum_squares, frames.saturating_mul(2));
         self.commit(peak, peak_l, peak_r, mean_square)
     }

@@ -81,6 +81,7 @@ pub fn tpdf_lsb(rng: &mut impl DitherRng) -> f32 {
 }
 
 /// 把单个 `[-1, 1]` 浮点样本量化到 16-bit, 带 TPDF 抖动。
+#[inline]
 #[must_use]
 pub fn quantize_i16(sample: f32, rng: &mut impl DitherRng) -> i16 {
     let scaled = sample * BitDepth::Int16.scale() + tpdf_lsb(rng);
@@ -88,6 +89,7 @@ pub fn quantize_i16(sample: f32, rng: &mut impl DitherRng) -> i16 {
 }
 
 /// 把单个 `[-1, 1]` 浮点样本量化到 24-bit (符号扩展存于 `i32`), 带 TPDF 抖动。
+#[inline]
 #[must_use]
 pub fn quantize_i24(sample: f32, rng: &mut impl DitherRng) -> i32 {
     let scaled = sample * BitDepth::Int24.scale() + tpdf_lsb(rng);
@@ -95,17 +97,9 @@ pub fn quantize_i24(sample: f32, rng: &mut impl DitherRng) -> i32 {
 }
 
 /// 半值远离零的四舍五入 (`roundToIntegralTiesAway`, IEEE 754 精确定义)。
+/// Rust 1.45+ 的 `f32 as i32` 饱和转换对 NaN→0、`>= i32::MAX`→`i32::MAX`、`<= i32::MIN`→`i32::MIN` 逐位等价。
 #[inline]
 fn round_away_from_zero(value: f32) -> i32 {
-    if value.is_nan() {
-        return 0;
-    }
-    if value >= i32::MAX as f32 {
-        return i32::MAX;
-    }
-    if value <= i32::MIN as f32 {
-        return i32::MIN;
-    }
     value.round() as i32
 }
 
@@ -163,10 +157,7 @@ impl PcmBuffer {
     #[must_use]
     pub fn is_in_range(&self) -> bool {
         match self {
-            Self::Int16(samples) => samples.iter().all(|&sample| {
-                i32::from(sample) >= BitDepth::Int16.full_scale_min()
-                    && i32::from(sample) <= BitDepth::Int16.full_scale_max()
-            }),
+            Self::Int16(_) => true,
             Self::Int24(samples) => samples.iter().all(|&sample| {
                 sample >= BitDepth::Int24.full_scale_min()
                     && sample <= BitDepth::Int24.full_scale_max()
@@ -178,22 +169,22 @@ impl PcmBuffer {
     /// 编码为**小端**交织字节流 —— RIFF/RF64 的 `data` chunk 载荷就是这个。
     #[must_use]
     pub fn to_le_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.byte_len());
+        let mut out = vec![0u8; self.byte_len()];
         match self {
             Self::Int16(samples) => {
-                for &sample in samples {
-                    out.extend_from_slice(&sample.to_le_bytes());
+                for (dst, &sample) in out.as_chunks_mut::<2>().0.iter_mut().zip(samples) {
+                    *dst = sample.to_le_bytes();
                 }
             }
             Self::Int24(samples) => {
-                for &sample in samples {
+                for (dst, &sample) in out.as_chunks_mut::<3>().0.iter_mut().zip(samples) {
                     let bytes = sample.to_le_bytes();
-                    out.extend_from_slice(&bytes[..3]);
+                    *dst = [bytes[0], bytes[1], bytes[2]];
                 }
             }
             Self::Float32(samples) => {
-                for &sample in samples {
-                    out.extend_from_slice(&sample.to_le_bytes());
+                for (dst, &sample) in out.as_chunks_mut::<4>().0.iter_mut().zip(samples) {
+                    *dst = sample.to_le_bytes();
                 }
             }
         }

@@ -37,17 +37,32 @@ impl Default for DecodeOptions {
     }
 }
 
+/// 内存单遍 WAV 快速解码的文件体积上限（64 MiB；超限走流式读取避免整文件读入内存）。
+pub(crate) const FAST_WAV_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
 /// 解码磁盘上的文件。
 pub fn decode_path(path: &Path, options: &DecodeOptions) -> DecodeResult<DecodedAsset> {
     let len = std::fs::metadata(path)?.len();
     limits::check_input_len(len, &options.budget)?;
-    if let Some(ext) = path.extension().and_then(|e| e.to_str())
-        && (ext.eq_ignore_ascii_case("aif")
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        if ext.eq_ignore_ascii_case("aif")
             || ext.eq_ignore_ascii_case("aiff")
-            || ext.eq_ignore_ascii_case("aifc"))
-    {
-        let bytes = std::fs::read(path)?;
-        return crate::aiff::decode_aiff_bytes(&bytes, options);
+            || ext.eq_ignore_ascii_case("aifc")
+        {
+            let bytes = std::fs::read(path)?;
+            return crate::aiff::decode_aiff_bytes(&bytes, options);
+        }
+        if len <= FAST_WAV_MAX_FILE_BYTES
+            && (ext.eq_ignore_ascii_case("wav") || ext.eq_ignore_ascii_case("wave"))
+        {
+            let bytes = std::fs::read(path)?;
+            if let Some(asset) = try_decode_fast_wav_bytes(&bytes, options)? {
+                return Ok(asset);
+            }
+            let mut hint = Hint::new();
+            hint.with_extension(ext);
+            return decode_source(Box::new(Cursor::new(bytes)), &hint, options);
+        }
     }
     let file = File::open(path)?;
     let mut hint = Hint::new();
@@ -57,29 +72,36 @@ pub fn decode_path(path: &Path, options: &DecodeOptions) -> DecodeResult<Decoded
     decode_source(Box::new(file), &hint, options)
 }
 
+/// 解码已读入内存的字节（保留扩展名提示，供 [`crate::asset::import_path`] 单次读盘复用）。
+pub(crate) fn decode_owned_bytes_with_hint(
+    bytes: Vec<u8>,
+    ext: Option<&str>,
+    options: &DecodeOptions,
+) -> DecodeResult<DecodedAsset> {
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    limits::check_input_len(len, &options.budget)?;
+    if crate::aiff::is_aiff_bytes(&bytes) {
+        return crate::aiff::decode_aiff_bytes(&bytes, options);
+    }
+    if bytes.len() >= 12
+        && &bytes[0..4] == b"RIFF"
+        && &bytes[8..12] == b"WAVE"
+        && let Some(asset) = try_decode_fast_wav_bytes(&bytes, options)?
+    {
+        return Ok(asset);
+    }
+    let mut hint = Hint::new();
+    if let Some(ext) = ext {
+        hint.with_extension(ext);
+    }
+    decode_source(Box::new(Cursor::new(bytes)), &hint, options)
+}
+
 /// 只读**容器/编解码文件头**的探针（不解码任何帧）。
 pub fn probe_path(path: &Path) -> DecodeResult<MediaProbe> {
     let len = std::fs::metadata(path)?.len();
     let defaults = PcmBudget::default();
     limits::check_input_len(len, &defaults)?;
-    // AIFF/AIFC 走自研解码腿（symphonia aiff feature 刻意不启用），探针
-    // 须同口径分派，否则可解码的 AIFF 会被误判不支持。按魔数判定，
-    // .aif/.aiff/.aifc 后缀与误命名文件一并覆盖。
-    {
-        let mut magic = [0_u8; 12];
-        let read = File::open(path)?.read(&mut magic)?;
-        if crate::aiff::is_aiff_bytes(&magic[..read]) {
-            let bytes = std::fs::read(path)?;
-            let probe = crate::aiff::probe_aiff_bytes(&bytes)?;
-            if probe.channels > 2 {
-                return Err(DecodeError::TooManyStreamChannels {
-                    channels: probe.channels,
-                    limit: 2,
-                });
-            }
-            return Ok(probe);
-        }
-    }
     let options = DecodeOptions {
         budget: PcmBudget {
             max_pcm_bytes: u64::MAX,
@@ -88,7 +110,41 @@ pub fn probe_path(path: &Path) -> DecodeResult<MediaProbe> {
         },
         ..DecodeOptions::default()
     };
-    let file = File::open(path)?;
+    let mut file = File::open(path)?;
+    let mut header_buf = [0_u8; 512];
+    let target = usize::try_from(len.min(header_buf.len() as u64)).unwrap_or(header_buf.len());
+    let mut filled = 0usize;
+    while filled < target {
+        match file.read(&mut header_buf[filled..target]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    // AIFF/AIFC 走自研解码腿（symphonia aiff feature 刻意不启用），探针
+    // 须同口径分派，否则可解码的 AIFF 会被误判不支持。按魔数判定，
+    // .aif/.aiff/.aifc 后缀与误命名文件一并覆盖。
+    if crate::aiff::is_aiff_bytes(&header_buf[..filled]) {
+        let probe = match crate::aiff::probe_aiff_bytes(&header_buf[..filled]) {
+            Ok(probe) => probe,
+            Err(_) => {
+                let bytes = std::fs::read(path)?;
+                crate::aiff::probe_aiff_bytes(&bytes)?
+            }
+        };
+        if probe.channels > 2 {
+            return Err(DecodeError::TooManyStreamChannels {
+                channels: probe.channels,
+                limit: 2,
+            });
+        }
+        return Ok(probe);
+    }
+    if let Some(probe) = try_probe_fast_wav_prefix(&header_buf[..filled], len, &options)? {
+        return Ok(probe);
+    }
+    file.seek(SeekFrom::Start(0))?;
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -152,6 +208,28 @@ impl MonoSample {
 
 /// 解码任意受支持的容器，并**折成声道 0**（SFZ 样本的唯一解码口径）。
 pub fn decode_mono_channel0(path: &Path, options: &DecodeOptions) -> DecodeResult<MonoSample> {
+    let len = std::fs::metadata(path)?.len();
+    limits::check_input_len(len, &options.budget)?;
+    if len <= FAST_WAV_MAX_FILE_BYTES
+        && let Some(ext) = path.extension().and_then(|e| e.to_str())
+        && (ext.eq_ignore_ascii_case("wav") || ext.eq_ignore_ascii_case("wave"))
+    {
+        let bytes = std::fs::read(path)?;
+        if let Some(mono) = try_decode_fast_wav_mono_ch0(&bytes, options)? {
+            return Ok(mono);
+        }
+        let mut hint = Hint::new();
+        hint.with_extension(ext);
+        let asset = decode_source(Box::new(Cursor::new(bytes)), &hint, options)?;
+        let channels = asset.channels().max(1);
+        let stride = usize::from(channels);
+        let pcm: Vec<f32> = asset.samples().iter().step_by(stride).copied().collect();
+        return Ok(MonoSample {
+            pcm,
+            sample_hz: asset.sample_rate(),
+            channels,
+        });
+    }
     let asset = decode_path(path, options)?;
     let channels = asset.channels().max(1);
     let stride = usize::from(channels);
@@ -169,6 +247,13 @@ pub fn decode_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<Decod
     limits::check_input_len(len, &options.budget)?;
     if crate::aiff::is_aiff_bytes(bytes) {
         return crate::aiff::decode_aiff_bytes(bytes, options);
+    }
+    if bytes.len() >= 12
+        && &bytes[0..4] == b"RIFF"
+        && &bytes[8..12] == b"WAVE"
+        && let Some(asset) = try_decode_fast_wav_bytes(bytes, options)?
+    {
+        return Ok(asset);
     }
     decode_source(Box::new(Cursor::new(bytes)), &Hint::new(), options)
 }
@@ -222,65 +307,6 @@ fn apply_standard_tags(tags: &mut DecodeTags, source: &[Tag]) {
             _ => {}
         }
     }
-}
-
-/// 读 RIFF/WAVE 的 `smpl` 第一个 loop 与 `LIST/INFO` 标题/艺术家。
-fn read_riff_metadata(source: &mut dyn MediaSource) -> DecodeTags {
-    #[allow(clippy::seek_from_current)]
-    let Ok(start) = source.seek(SeekFrom::Current(0)) else {
-        return DecodeTags::default();
-    };
-    let outcome = (|| {
-        source.seek(SeekFrom::Start(start)).ok()?;
-        let mut riff = [0u8; 12];
-        source.read_exact(&mut riff).ok()?;
-        if &riff[0..4] != b"RIFF" || &riff[8..12] != b"WAVE" {
-            return None;
-        }
-        let mut tags = DecodeTags::default();
-        for _ in 0..RIFF_PRECHECK_MAX_CHUNKS {
-            let mut header = [0u8; 8];
-            let Ok(()) = source.read_exact(&mut header) else {
-                break;
-            };
-            let size = u64::from(u32::from_le_bytes([
-                header[4], header[5], header[6], header[7],
-            ]));
-            let tag = &header[0..4];
-            if tag == b"smpl" {
-                let take = usize::try_from(size.min(1024)).ok()?;
-                let mut payload = vec![0u8; take];
-                source.read_exact(&mut payload).ok()?;
-                if let Some((start, end)) = parse_smpl_loop(&payload) {
-                    tags.loop_start_frames = Some(start);
-                    tags.loop_end_frames = Some(end);
-                }
-                let remaining = size.saturating_sub(u64::try_from(take).ok()?);
-                let skip = remaining.saturating_add(size & 1);
-                source
-                    .seek(SeekFrom::Current(i64::try_from(skip).ok()?))
-                    .ok()?;
-            } else if tag == b"LIST" {
-                let take = usize::try_from(size.min(4096)).ok()?;
-                let mut payload = vec![0u8; take];
-                source.read_exact(&mut payload).ok()?;
-                parse_riff_info_tags(&payload, &mut tags);
-                let remaining = size.saturating_sub(u64::try_from(take).ok()?);
-                let skip = remaining.saturating_add(size & 1);
-                source
-                    .seek(SeekFrom::Current(i64::try_from(skip).ok()?))
-                    .ok()?;
-            } else {
-                let skip = size.saturating_add(size & 1);
-                source
-                    .seek(SeekFrom::Current(i64::try_from(skip).ok()?))
-                    .ok()?;
-            }
-        }
-        Some(tags)
-    })();
-    source.seek(SeekFrom::Start(start)).ok();
-    outcome.unwrap_or_default()
 }
 
 /// `LIST/INFO` 块 payload → 标题/艺术家（只补空缺，不覆盖已有标准标签）。
@@ -388,8 +414,7 @@ impl<'s> StreamingDecoder<'s> {
         if let Some(len) = source.byte_len() {
             limits::check_input_len(len, &options.budget)?;
         }
-        let riff_tags = read_riff_metadata(&mut *source);
-        precheck_riff_wave_fmt(&mut *source)?;
+        let riff_tags = precheck_and_read_riff_metadata(&mut *source)?;
         let stream = MediaSourceStream::new(source, Default::default());
         let mut reader = symphonia::default::get_probe()
             .probe(
@@ -826,32 +851,499 @@ const WAVE_SUBTYPE_MULAW: [u8; 16] = [
     0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71,
 ];
 
-/// 在探测之前拒掉会让上游 RIFF 解析器整型溢出的 `fmt ` 声明。
-fn precheck_riff_wave_fmt(source: &mut dyn MediaSource) -> DecodeResult<()> {
+/// RIFF/WAVE 的 `fmt ` 块里 `WAVE_FORMAT_IEEE_FLOAT` 的格式标签（`wFormatTag = 0x0003`）。
+const WAVE_FORMAT_IEEE_FLOAT: u16 = 0x0003;
+
+/// 快速路径识别出的标准 RIFF/WAVE 布局。
+struct FastWavHeader<'a> {
+    channels: u16,
+    sample_rate: u32,
+    bits_per_sample: u16,
+    block_align: u16,
+    pcm_format: PcmFormat,
+    frames: u64,
+    data: &'a [u8],
+    tags: DecodeTags,
+}
+
+/// 解析标准 RIFF/WAVE `fmt ` 负载，返回 `(channels, sample_rate, bits_per_sample, block_align, pcm_format)`。
+fn parse_fast_wav_fmt(payload: &[u8]) -> Option<(u16, u32, u16, u16, PcmFormat)> {
+    if payload.len() < 16 {
+        return None;
+    }
+    let format_tag = u16::from_le_bytes([payload[0], payload[1]]);
+    let channels = u16::from_le_bytes([payload[2], payload[3]]);
+    let sample_rate = u32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]);
+    let block_align = u16::from_le_bytes([payload[12], payload[13]]);
+    let bits_per_sample = u16::from_le_bytes([payload[14], payload[15]]);
+    if channels == 0 || sample_rate == 0 {
+        return None;
+    }
+    let pcm_format = match format_tag {
+        WAVE_FORMAT_PCM => match bits_per_sample {
+            16 => PcmFormat::S16,
+            24 => PcmFormat::S24,
+            32 => PcmFormat::S32,
+            _ => return None,
+        },
+        WAVE_FORMAT_IEEE_FLOAT => match bits_per_sample {
+            32 => PcmFormat::F32,
+            _ => return None,
+        },
+        WAVE_FORMAT_EXTENSIBLE => {
+            if payload.len() < 40 {
+                return None;
+            }
+            let cb_size = u16::from_le_bytes([payload[16], payload[17]]);
+            let valid_bits = u16::from_le_bytes([payload[18], payload[19]]);
+            let channel_mask =
+                u32::from_le_bytes([payload[20], payload[21], payload[22], payload[23]]);
+            let sub_format = &payload[24..40];
+            if cb_size != 22
+                || valid_bits != bits_per_sample
+                || would_channel_mask_fix_overflow(channels, channel_mask)
+            {
+                return None;
+            }
+            if sub_format == WAVE_SUBTYPE_PCM {
+                match bits_per_sample {
+                    16 => PcmFormat::S16,
+                    24 => PcmFormat::S24,
+                    32 => PcmFormat::S32,
+                    _ => return None,
+                }
+            } else if sub_format == WAVE_SUBTYPE_IEEE_FLOAT {
+                match bits_per_sample {
+                    32 => PcmFormat::F32,
+                    _ => return None,
+                }
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    let bytes_per_sample = bits_per_sample / 8;
+    let expected_align = channels.checked_mul(bytes_per_sample)?;
+    if block_align != expected_align || block_align == 0 {
+        return None;
+    }
+    Some((
+        channels,
+        sample_rate,
+        bits_per_sample,
+        block_align,
+        pcm_format,
+    ))
+}
+
+/// 单次栈缓冲读头探针：标准 RIFF/WAVE 免实例化 symphonia 解码器。
+fn try_probe_fast_wav_prefix(
+    buf: &[u8],
+    file_len: u64,
+    options: &DecodeOptions,
+) -> DecodeResult<Option<MediaProbe>> {
+    if file_len < 44 {
+        return Ok(None);
+    }
+    let filled = buf.len();
+    if filled < 12 || &buf[0..4] != b"RIFF" || &buf[8..12] != b"WAVE" {
+        return Ok(None);
+    }
+    let riff_len = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);
+    if riff_len < 4 || riff_len == u32::MAX {
+        return Ok(None);
+    }
+    let riff_end = 8u64 + u64::from(riff_len);
+    if riff_end > file_len {
+        return Ok(None);
+    }
+
+    let mut fmt_info: Option<(u16, u32, u16, u16, PcmFormat)> = None;
+    let mut data_bytes: Option<u64> = None;
+    let mut offset = 12usize;
+    let mut chunks_seen = 0u32;
+
+    while offset + 8 <= filled && (offset as u64) < riff_end {
+        if chunks_seen >= RIFF_PRECHECK_MAX_CHUNKS {
+            return Ok(None);
+        }
+        chunks_seen += 1;
+        let tag = &buf[offset..offset + 4];
+        let size = u64::from(u32::from_le_bytes([
+            buf[offset + 4],
+            buf[offset + 5],
+            buf[offset + 6],
+            buf[offset + 7],
+        ]));
+        let body = offset as u64 + 8;
+        let Some(body_end) = body.checked_add(size) else {
+            return Ok(None);
+        };
+        if body_end > riff_end {
+            return Ok(None);
+        }
+        if tag == b"fmt " {
+            if fmt_info.is_some() || body_end > filled as u64 {
+                return Ok(None);
+            }
+            let Some(parsed) = parse_fast_wav_fmt(&buf[body as usize..body_end as usize]) else {
+                return Ok(None);
+            };
+            if parsed.0 > 2 {
+                return Ok(None);
+            }
+            fmt_info = Some(parsed);
+            if data_bytes.is_some() {
+                break;
+            }
+        } else if tag == b"data" {
+            if data_bytes.is_some() {
+                return Ok(None);
+            }
+            data_bytes = Some(size);
+            if fmt_info.is_some() {
+                break;
+            }
+        }
+        let next = body_end.saturating_add(size & 1);
+        if next > filled as u64 {
+            return Ok(None);
+        }
+        offset = next as usize;
+    }
+
+    let (Some((channels, sample_rate, _, block_align, _)), Some(data_len)) = (fmt_info, data_bytes)
+    else {
+        return Ok(None);
+    };
+    let align = u64::from(block_align);
+    if align == 0 || !data_len.is_multiple_of(align) {
+        return Ok(None);
+    }
+    let frames = data_len / align;
+    if frames == 0 {
+        return Ok(None);
+    }
+    limits::check_layout(1, sample_rate, frames, &options.budget)?;
+    Ok(Some(MediaProbe {
+        channels,
+        sample_rate,
+        declared_frames: Some(frames),
+    }))
+}
+
+/// 单遍解析标准 RIFF/WAVE 字节切片；遇到非标准格式、截断或含 ID3 标签时返回 `None` 交回 symphonia。
+fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let riff_len = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    if riff_len < 4 || riff_len == u32::MAX {
+        return None;
+    }
+    let riff_end = 8usize.checked_add(usize::try_from(riff_len).ok()?)?;
+    if riff_end > bytes.len() {
+        return None;
+    }
+
+    let mut fmt_info: Option<(u16, u32, u16, u16, PcmFormat)> = None;
+    let mut data_slice: Option<&[u8]> = None;
+    let mut tags = DecodeTags::default();
+    let mut offset = 12usize;
+    let mut chunks_seen = 0u32;
+
+    while offset < riff_end {
+        if chunks_seen >= RIFF_PRECHECK_MAX_CHUNKS {
+            return None;
+        }
+        chunks_seen += 1;
+        if offset + 8 > riff_end {
+            return None;
+        }
+        let tag = &bytes[offset..offset + 4];
+        let size = usize::try_from(u32::from_le_bytes([
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+        ]))
+        .ok()?;
+        let body = offset + 8;
+        let body_end = body.checked_add(size)?;
+        if body_end > riff_end {
+            return None;
+        }
+        let payload = &bytes[body..body_end];
+
+        if tag == b"fmt " {
+            if fmt_info.is_some() {
+                return None;
+            }
+            fmt_info = Some(parse_fast_wav_fmt(payload)?);
+        } else if tag == b"data" {
+            if data_slice.is_some() {
+                return None;
+            }
+            data_slice = Some(payload);
+        } else if tag == b"smpl" {
+            let take = payload.len().min(1024);
+            if let Some((start, end)) = parse_smpl_loop(&payload[..take]) {
+                tags.loop_start_frames = Some(start);
+                tags.loop_end_frames = Some(end);
+            }
+        } else if tag == b"LIST" {
+            let take = payload.len().min(4096);
+            parse_riff_info_tags(&payload[..take], &mut tags);
+        } else if tag == b"id3 " || tag == b"ID3 " {
+            // 含 ID3 元数据时交回 symphonia，确保标准标签口径逐字一致。
+            return None;
+        }
+
+        let pad = size & 1;
+        offset = body_end.checked_add(pad)?.min(riff_end);
+    }
+
+    let (channels, sample_rate, bits_per_sample, block_align, pcm_format) = fmt_info?;
+    let data = data_slice?;
+    let align = usize::from(block_align);
+    if data.is_empty() || !data.len().is_multiple_of(align) {
+        return None;
+    }
+    let frames = u64::try_from(data.len() / align).ok()?;
+    Some(FastWavHeader {
+        channels,
+        sample_rate,
+        bits_per_sample,
+        block_align,
+        pcm_format,
+        frames,
+        data,
+        tags,
+    })
+}
+
+/// 校验快速 WAV 头的预算闸门，返回总交织样本数。
+fn check_fast_wav_budget(
+    header: &FastWavHeader<'_>,
+    options: &DecodeOptions,
+) -> DecodeResult<usize> {
+    limits::check_layout(
+        header.channels,
+        header.sample_rate,
+        header.frames,
+        &options.budget,
+    )?;
+    let max_duration_frames = options.budget.max_duration_frames(header.sample_rate);
+    if header.frames > max_duration_frames {
+        return Err(DecodeError::Budget(LimitViolation::DurationTooLong {
+            frames: header.frames,
+            sample_rate: header.sample_rate,
+            seconds: header.frames / u64::from(header.sample_rate),
+            limit_secs: options.budget.max_duration_secs,
+        }));
+    }
+    let total_samples_u64 = header
+        .frames
+        .checked_mul(u64::from(header.channels))
+        .ok_or(DecodeError::InconsistentLayout {
+            detail: "decoded sample count overflowed u64".to_owned(),
+        })?;
+    let sample_budget = options.budget.interleaved_samples_limit();
+    if total_samples_u64 > sample_budget {
+        return Err(DecodeError::Budget(LimitViolation::PcmBudgetExceeded {
+            frames: header.frames,
+            channels: header.channels,
+            samples: total_samples_u64,
+            limit_samples: sample_budget,
+        }));
+    }
+    usize::try_from(total_samples_u64).map_err(|_| DecodeError::InconsistentLayout {
+        detail: "decoded sample count overflowed usize".to_owned(),
+    })
+}
+
+/// 单遍直接把标准 RIFF/WAVE 字节解码成 [`DecodedAsset`]（与 symphonia 逐位一致）。
+fn try_decode_fast_wav_bytes(
+    bytes: &[u8],
+    options: &DecodeOptions,
+) -> DecodeResult<Option<DecodedAsset>> {
+    let Some(header) = parse_fast_wav_header(bytes) else {
+        return Ok(None);
+    };
+    let total_samples = check_fast_wav_budget(&header, options)?;
+    let mut samples: Vec<f32> = Vec::new();
+    samples.try_reserve_exact(total_samples).map_err(|_| {
+        DecodeError::Budget(LimitViolation::AllocationRefused {
+            samples: u64::try_from(total_samples).unwrap_or(u64::MAX),
+        })
+    })?;
+
+    match header.pcm_format {
+        PcmFormat::S16 => {
+            const SCALE: f32 = 1.0 / 32_768.0;
+            let (chunks, _) = header.data.as_chunks::<2>();
+            samples.extend(
+                chunks
+                    .iter()
+                    .map(|&c| f32::from(i16::from_le_bytes(c)) * SCALE),
+            );
+        }
+        PcmFormat::S24 => {
+            const SCALE: f32 = 1.0 / 8_388_608.0;
+            let (chunks, _) = header.data.as_chunks::<3>();
+            samples.extend(chunks.iter().map(|&c| {
+                let s = i32::from_le_bytes([0, c[0], c[1], c[2]]) >> 8;
+                (s as f32) * SCALE
+            }));
+        }
+        PcmFormat::S32 => {
+            const SCALE: f32 = 1.0 / 2_147_483_648.0;
+            let (chunks, _) = header.data.as_chunks::<4>();
+            samples.extend(
+                chunks
+                    .iter()
+                    .map(|&c| (i32::from_le_bytes(c) as f32) * SCALE),
+            );
+        }
+        PcmFormat::F32 => {
+            let (chunks, _) = header.data.as_chunks::<4>();
+            let per_frame = u64::from(header.channels).max(1);
+            for (index, &c) in chunks.iter().enumerate() {
+                let value = f32::from_le_bytes(c);
+                if !value.is_finite() {
+                    let offset = u64::try_from(index).unwrap_or(u64::MAX);
+                    return Err(DecodeError::Malformed {
+                        detail: format!(
+                            "decoded float sample {offset} is not finite (NaN or ±inf): frame {} \
+                             channel {}; a non-finite sample would poison every downstream stage",
+                            offset / per_frame,
+                            offset % per_frame
+                        ),
+                    });
+                }
+                samples.push(value);
+            }
+        }
+        _ => return Ok(None),
+    }
+
+    let duration_tolerance =
+        duration::effective_tolerance(options.duration_tolerance_frames, None, None);
+    let outcome = duration::reconcile(Some(header.frames), header.frames, duration_tolerance);
+    if options.verify_declared_duration {
+        outcome.into_result()?;
+    }
+
+    Ok(Some(DecodedAsset::new(
+        DecodeFacts {
+            channels: header.channels,
+            sample_rate: header.sample_rate,
+            pcm_format: header.pcm_format,
+            declared_bit_depth: (!header.pcm_format.is_float()).then_some(header.bits_per_sample),
+            declared_frames: Some(header.frames),
+            encoder_delay_frames: None,
+            encoder_padding_frames: None,
+            duration: outcome,
+            tags: header.tags,
+        },
+        samples,
+    )))
+}
+
+/// 单遍直接从标准整数 RIFF/WAVE 字节提取声道 0（避免立体声先解全声道再拷贝丢弃）。
+fn try_decode_fast_wav_mono_ch0(
+    bytes: &[u8],
+    options: &DecodeOptions,
+) -> DecodeResult<Option<MonoSample>> {
+    let Some(header) = parse_fast_wav_header(bytes) else {
+        return Ok(None);
+    };
+    if header.pcm_format.is_float() {
+        // 浮点路径需检查全部声道的 NaN/Inf，走全声道快速路径后取声道 0。
+        let Some(asset) = try_decode_fast_wav_bytes(bytes, options)? else {
+            return Ok(None);
+        };
+        let channels = asset.channels().max(1);
+        let stride = usize::from(channels);
+        let pcm: Vec<f32> = asset.samples().iter().step_by(stride).copied().collect();
+        return Ok(Some(MonoSample {
+            pcm,
+            sample_hz: asset.sample_rate(),
+            channels,
+        }));
+    }
+    let _total_samples = check_fast_wav_budget(&header, options)?;
+    let frames = usize::try_from(header.frames).map_err(|_| DecodeError::InconsistentLayout {
+        detail: "decoded frame count overflowed usize".to_owned(),
+    })?;
+    let mut pcm: Vec<f32> = Vec::new();
+    pcm.try_reserve_exact(frames).map_err(|_| {
+        DecodeError::Budget(LimitViolation::AllocationRefused {
+            samples: header.frames,
+        })
+    })?;
+
+    let align = usize::from(header.block_align);
+    match header.pcm_format {
+        PcmFormat::S16 => {
+            const SCALE: f32 = 1.0 / 32_768.0;
+            pcm.extend(
+                header
+                    .data
+                    .chunks_exact(align)
+                    .map(|frame| f32::from(i16::from_le_bytes([frame[0], frame[1]])) * SCALE),
+            );
+        }
+        PcmFormat::S24 => {
+            const SCALE: f32 = 1.0 / 8_388_608.0;
+            pcm.extend(header.data.chunks_exact(align).map(|frame| {
+                let s = i32::from_le_bytes([0, frame[0], frame[1], frame[2]]) >> 8;
+                (s as f32) * SCALE
+            }));
+        }
+        PcmFormat::S32 => {
+            const SCALE: f32 = 1.0 / 2_147_483_648.0;
+            pcm.extend(header.data.chunks_exact(align).map(|frame| {
+                (i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) as f32) * SCALE
+            }));
+        }
+        _ => return Ok(None),
+    }
+
+    Ok(Some(MonoSample {
+        pcm,
+        sample_hz: header.sample_rate,
+        channels: header.channels.max(1),
+    }))
+}
+
+/// 单遍完成 RIFF/WAVE `fmt ` 溢出预检与 `smpl`/`LIST/INFO` 标签读取（合并原两遍扫描）。
+fn precheck_and_read_riff_metadata(source: &mut dyn MediaSource) -> DecodeResult<DecodeTags> {
     if !source.is_seekable() {
-        return Ok(());
+        return Ok(DecodeTags::default());
     }
     #[allow(clippy::seek_from_current)]
     let Ok(start) = source.seek(SeekFrom::Current(0)) else {
-        return Ok(());
+        return Ok(DecodeTags::default());
     };
-    let outcome = scan_riff_for_fmt(source);
+    let outcome = scan_riff_fmt_and_metadata(source);
     source.seek(SeekFrom::Start(start))?;
     outcome
 }
 
-/// [`precheck_riff_wave_fmt`] 的扫描主体。
-fn scan_riff_for_fmt(source: &mut dyn MediaSource) -> DecodeResult<()> {
+/// [`precheck_and_read_riff_metadata`] 的单遍扫描主体。
+fn scan_riff_fmt_and_metadata(source: &mut dyn MediaSource) -> DecodeResult<DecodeTags> {
     let mut header = [0u8; 12];
     if source.read_exact(&mut header).is_err() {
-        return Ok(());
+        return Ok(DecodeTags::default());
     }
     if header[0..4] != b"RIFF"[..] || header[8..12] != b"WAVE"[..] {
-        return Ok(());
+        return Ok(DecodeTags::default());
     }
     let riff_len = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
     if riff_len < 4 {
-        return Ok(());
+        return Ok(DecodeTags::default());
     }
     let parent_len = if riff_len == u32::MAX {
         None
@@ -859,41 +1351,49 @@ fn scan_riff_for_fmt(source: &mut dyn MediaSource) -> DecodeResult<()> {
         Some(u64::from(riff_len) - 4)
     };
 
+    let mut tags = DecodeTags::default();
+    let mut saw_fmt = false;
     let mut consumed: u64 = 0;
     for _ in 0..RIFF_PRECHECK_MAX_CHUNKS {
         if parent_len.is_some_and(|limit| consumed >= limit) {
-            return Ok(());
+            return Ok(tags);
         }
         if consumed & 1 == 1 {
             let mut pad = [0u8; 1];
             if source.read_exact(&mut pad).is_err() {
-                return Ok(());
+                return Ok(tags);
             }
             consumed += 1;
         }
         if parent_len.is_some_and(|limit| consumed + 8 > limit) {
-            return Ok(());
+            return Ok(tags);
         }
         let mut chunk = [0u8; 8];
         if source.read_exact(&mut chunk).is_err() {
-            return Ok(());
+            return Ok(tags);
         }
         consumed += 8;
         let size = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
-        if chunk[0..4] == b"fmt "[..] {
+        let size_u64 = u64::from(size);
+        let tag = &chunk[0..4];
+        if tag == b"fmt " && !saw_fmt {
+            saw_fmt = true;
             let mut body = [0u8; 16];
             if source.read_exact(&mut body).is_err() {
-                return Ok(());
+                return Ok(tags);
             }
+            let mut read_bytes = 16u64;
             let format_tag = u16::from_le_bytes([body[0], body[1]]);
             let num_channels = u16::from_le_bytes([body[2], body[3]]);
             let bits_per_sample = u16::from_le_bytes([body[14], body[15]]);
             if format_tag == WAVE_FORMAT_PCM {
                 let bytes_per_sample = match bits_per_sample {
                     8 | 16 | 24 | 32 => u32::from(bits_per_sample / 8),
-                    _ => return Ok(()),
+                    _ => 0,
                 };
-                if u32::from(num_channels) * bytes_per_sample > u32::from(u16::MAX) {
+                if bytes_per_sample > 0
+                    && u32::from(num_channels) * bytes_per_sample > u32::from(u16::MAX)
+                {
                     return Err(DecodeError::Malformed {
                         detail: format!(
                             "WAV fmt declares {num_channels} channels at {bits_per_sample} bits \
@@ -905,22 +1405,76 @@ fn scan_riff_for_fmt(source: &mut dyn MediaSource) -> DecodeResult<()> {
                 }
             } else if format_tag == WAVE_FORMAT_EXTENSIBLE {
                 refuse_extensible_fmt_shift_overflow(source, size, num_channels, bits_per_sample)?;
+                if size >= 40 {
+                    read_bytes = 40;
+                }
             }
-            return Ok(());
-        }
-        let skip = u64::from(size).saturating_add(u64::from(size & 1));
-        consumed = consumed.saturating_add(skip);
-        let advance = i64::try_from(skip).unwrap_or(i64::MAX);
-        if source.seek(SeekFrom::Current(advance)).is_err() {
-            return Ok(());
+            let remaining = size_u64.saturating_sub(read_bytes);
+            let skip = remaining.saturating_add(size_u64 & 1);
+            consumed = consumed
+                .saturating_add(size_u64)
+                .saturating_add(size_u64 & 1);
+            let advance = i64::try_from(skip).unwrap_or(i64::MAX);
+            if advance > 0 && source.seek(SeekFrom::Current(advance)).is_err() {
+                return Ok(tags);
+            }
+        } else if tag == b"smpl" {
+            let Ok(take) = usize::try_from(size_u64.min(1024)) else {
+                return Ok(tags);
+            };
+            let mut payload = vec![0u8; take];
+            if source.read_exact(&mut payload).is_err() {
+                return Ok(tags);
+            }
+            if let Some((start, end)) = parse_smpl_loop(&payload) {
+                tags.loop_start_frames = Some(start);
+                tags.loop_end_frames = Some(end);
+            }
+            let remaining = size_u64.saturating_sub(take as u64);
+            let skip = remaining.saturating_add(size_u64 & 1);
+            consumed = consumed
+                .saturating_add(size_u64)
+                .saturating_add(size_u64 & 1);
+            let advance = i64::try_from(skip).unwrap_or(i64::MAX);
+            if advance > 0 && source.seek(SeekFrom::Current(advance)).is_err() {
+                return Ok(tags);
+            }
+        } else if tag == b"LIST" {
+            let Ok(take) = usize::try_from(size_u64.min(4096)) else {
+                return Ok(tags);
+            };
+            let mut payload = vec![0u8; take];
+            if source.read_exact(&mut payload).is_err() {
+                return Ok(tags);
+            }
+            parse_riff_info_tags(&payload, &mut tags);
+            let remaining = size_u64.saturating_sub(take as u64);
+            let skip = remaining.saturating_add(size_u64 & 1);
+            consumed = consumed
+                .saturating_add(size_u64)
+                .saturating_add(size_u64 & 1);
+            let advance = i64::try_from(skip).unwrap_or(i64::MAX);
+            if advance > 0 && source.seek(SeekFrom::Current(advance)).is_err() {
+                return Ok(tags);
+            }
+        } else {
+            let skip = size_u64.saturating_add(size_u64 & 1);
+            consumed = consumed.saturating_add(skip);
+            let advance = i64::try_from(skip).unwrap_or(i64::MAX);
+            if source.seek(SeekFrom::Current(advance)).is_err() {
+                return Ok(tags);
+            }
         }
     }
-    Err(DecodeError::Malformed {
-        detail: format!(
-            "RIFF/WAVE has more than {RIFF_PRECHECK_MAX_CHUNKS} chunks before its fmt chunk; \
-             refusing to hand the file to the parser"
-        ),
-    })
+    if !saw_fmt {
+        return Err(DecodeError::Malformed {
+            detail: format!(
+                "RIFF/WAVE has more than {RIFF_PRECHECK_MAX_CHUNKS} chunks before its fmt chunk; \
+                 refusing to hand the file to the parser"
+            ),
+        });
+    }
+    Ok(tags)
 }
 
 /// 上游 `read_ext_fmt` → `fix_wave_channel_mask` 的**未检查移位**：只拒这一份输入。

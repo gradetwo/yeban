@@ -348,20 +348,53 @@ fn encoder_error<E: std::fmt::Debug>(error: E) -> LossyError {
 /// Ogg 页头长度（不含 segment table）。
 const OGG_HEADER_BYTES: usize = 27;
 
-/// Ogg 页的 CRC-32（多项式 `0x04C11DB7`，**不反射**，初值 0，无终值异或）。
-#[must_use]
-pub fn ogg_crc(bytes: &[u8]) -> u32 {
+/// Slicing-by-4 查表（4 × 256 × 4 B = 4 KiB），打破单字节 CRC-32 的串行数据依赖。
+const OGG_CRC_TABLES: [[u32; 256]; 4] = {
     const POLYNOMIAL: u32 = 0x04C1_1DB7;
-    let mut crc: u32 = 0;
-    for &byte in bytes {
-        crc ^= u32::from(byte) << 24;
-        for _ in 0..8 {
+    let mut tables = [[0u32; 256]; 4];
+    let mut i = 0usize;
+    while i < 256 {
+        let mut crc = (i as u32) << 24;
+        let mut b = 0;
+        while b < 8 {
             crc = if crc & 0x8000_0000 != 0 {
                 (crc << 1) ^ POLYNOMIAL
             } else {
                 crc << 1
             };
+            b += 1;
         }
+        tables[0][i] = crc;
+        i += 1;
+    }
+    let mut t = 1usize;
+    while t < 4 {
+        let mut i = 0usize;
+        while i < 256 {
+            let prev = tables[t - 1][i];
+            tables[t][i] = (prev << 8) ^ tables[0][(prev >> 24) as usize];
+            i += 1;
+        }
+        t += 1;
+    }
+    tables
+};
+
+/// Ogg 页的 CRC-32（多项式 `0x04C11DB7`，**不反射**，初值 0，无终值异或）。
+#[must_use]
+pub fn ogg_crc(bytes: &[u8]) -> u32 {
+    let mut crc: u32 = 0;
+    let (chunks, rem) = bytes.as_chunks::<4>();
+    for &chunk in chunks {
+        crc ^= u32::from_be_bytes(chunk);
+        crc = OGG_CRC_TABLES[3][((crc >> 24) & 0xFF) as usize]
+            ^ OGG_CRC_TABLES[2][((crc >> 16) & 0xFF) as usize]
+            ^ OGG_CRC_TABLES[1][((crc >> 8) & 0xFF) as usize]
+            ^ OGG_CRC_TABLES[0][(crc & 0xFF) as usize];
+    }
+    for &byte in rem {
+        let idx = ((crc >> 24) as u8) ^ byte;
+        crc = (crc << 8) ^ OGG_CRC_TABLES[0][usize::from(idx)];
     }
     crc
 }
@@ -380,45 +413,47 @@ fn write_page(
     granule: i64,
     packets: &[&[u8]],
 ) {
-    let mut segments: Vec<u8> = Vec::new();
-    let mut body: Vec<u8> = Vec::new();
+    let mut segments = [0u8; 255];
+    let mut seg_len = 0usize;
+    let mut body_len = 0usize;
     for packet in packets {
-        let mut remaining: &[u8] = packet;
+        body_len += packet.len();
+        let mut rem_len = packet.len();
         loop {
-            let take = remaining.len().min(255);
-            segments.push(u8::try_from(take).expect("take <= 255"));
-            body.extend_from_slice(&remaining[..take]);
-            remaining = &remaining[take..];
+            let take = rem_len.min(255);
+            segments[seg_len] = take as u8;
+            seg_len += 1;
+            rem_len -= take;
             if take < 255 {
                 break;
             }
-            if remaining.is_empty() {
-                segments.push(0);
+            if rem_len == 0 {
+                segments[seg_len] = 0;
+                seg_len += 1;
                 break;
             }
         }
     }
-    debug_assert!(segments.len() <= 255, "一页最多 255 个段");
-    let mut header = Vec::with_capacity(OGG_HEADER_BYTES + segments.len());
-    header.extend_from_slice(b"OggS");
-    header.push(0); // version
-    header.push(flags);
-    header.extend_from_slice(&granule.to_le_bytes());
-    header.extend_from_slice(&serial.to_le_bytes());
-    header.extend_from_slice(&sequence.to_le_bytes());
-    header.extend_from_slice(&[0u8; 4]); // CRC 占位
-    header.push(u8::try_from(segments.len()).unwrap_or(u8::MAX));
-    header.extend_from_slice(&segments);
+    debug_assert!(seg_len <= 255, "一页最多 255 个段");
 
-    let mut crc_input = Vec::with_capacity(header.len() + body.len());
-    crc_input.extend_from_slice(&header);
-    crc_input.extend_from_slice(&body);
-    let crc = ogg_crc(&crc_input);
-    let crc_at = OGG_HEADER_BYTES - 5;
-    header[crc_at..crc_at + 4].copy_from_slice(&crc.to_le_bytes());
+    let page_start = out.len();
+    out.reserve(OGG_HEADER_BYTES + seg_len + body_len);
+    out.extend_from_slice(b"OggS");
+    out.push(0); // version
+    out.push(flags);
+    out.extend_from_slice(&granule.to_le_bytes());
+    out.extend_from_slice(&serial.to_le_bytes());
+    out.extend_from_slice(&sequence.to_le_bytes());
+    out.extend_from_slice(&[0u8; 4]); // CRC 占位
+    out.push(seg_len as u8);
+    out.extend_from_slice(&segments[..seg_len]);
+    for packet in packets {
+        out.extend_from_slice(packet);
+    }
 
-    out.extend_from_slice(&header);
-    out.extend_from_slice(&body);
+    let crc = ogg_crc(&out[page_start..]);
+    let crc_at = page_start + (OGG_HEADER_BYTES - 5);
+    out[crc_at..crc_at + 4].copy_from_slice(&crc.to_le_bytes());
 }
 
 /// 把三个 header 包 + 音频包封装成 Ogg 逻辑流。

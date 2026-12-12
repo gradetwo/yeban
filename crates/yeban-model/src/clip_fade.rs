@@ -26,6 +26,21 @@ impl ClipFadeWindow {
         self.fade_in_start == self.fade_in_end && self.fade_out_start == self.fade_out_end
     }
 
+    /// `[from, to)` 区间内本窗口是否恒为 `1.0`（无淡入/淡出重叠且无三重归一化）。
+    #[must_use]
+    pub const fn is_unity_on(&self, from: u64, to: u64) -> bool {
+        if self.normalization.is_some() {
+            return false;
+        }
+        let overlaps_in = self.fade_in_end > self.fade_in_start
+            && from < self.fade_in_end
+            && to > self.fade_in_start;
+        let overlaps_out = self.fade_out_end > self.fade_out_start
+            && from < self.fade_out_end
+            && to > self.fade_out_start;
+        !overlaps_in && !overlaps_out
+    }
+
     /// 某一**绝对帧**上的等功率增益（0..=1）。
     #[must_use]
     pub fn gain_at(&self, frame: u64) -> f32 {

@@ -372,19 +372,43 @@ where
 {
     let declared_len = len_of(path)?;
     limits::check_input_len(declared_len, &options.budget)?;
-    let (hash, hashed) = hash_reader(std::fs::File::open(path)?)?;
-    limits::check_input_len(hashed, &options.budget)?;
-    let actual_len = len_of(path)?;
-    limits::check_input_len(actual_len, &options.budget)?;
-    if actual_len != hashed {
-        return Err(DecodeError::Malformed {
-            detail: format!(
-                "the file changed while it was being read: the digest covers {hashed} bytes but                  the file now reports {actual_len} bytes; refusing to index a container whose \
-                 digest cannot be trusted"
-            ),
-        });
-    }
-    let decoded = decode::decode_path(path, options)?;
+    let (hash, hashed, decoded) = if declared_len <= decode::FAST_WAV_MAX_FILE_BYTES {
+        let cap = usize::try_from(declared_len).unwrap_or(0);
+        let mut bytes = Vec::with_capacity(cap);
+        let limit = options.budget.max_input_bytes.saturating_add(1);
+        std::fs::File::open(path)?
+            .take(limit)
+            .read_to_end(&mut bytes)?;
+        let hashed = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        limits::check_input_len(hashed, &options.budget)?;
+        let actual_len = len_of(path)?;
+        limits::check_input_len(actual_len, &options.budget)?;
+        if actual_len != hashed {
+            return Err(DecodeError::Malformed {
+                detail: format!(
+                    "the file changed while it was being read: the digest covers {hashed} bytes but the file now reports {actual_len} bytes; refusing to index a container whose digest cannot be trusted"
+                ),
+            });
+        }
+        let hash = AssetHash::of_bytes(&bytes);
+        let ext = path.extension().and_then(|e| e.to_str());
+        let decoded = decode::decode_owned_bytes_with_hint(bytes, ext, options)?;
+        (hash, hashed, decoded)
+    } else {
+        let (hash, hashed) = hash_reader(std::fs::File::open(path)?)?;
+        limits::check_input_len(hashed, &options.budget)?;
+        let actual_len = len_of(path)?;
+        limits::check_input_len(actual_len, &options.budget)?;
+        if actual_len != hashed {
+            return Err(DecodeError::Malformed {
+                detail: format!(
+                    "the file changed while it was being read: the digest covers {hashed} bytes but the file now reports {actual_len} bytes; refusing to index a container whose digest cannot be trusted"
+                ),
+            });
+        }
+        let decoded = decode::decode_path(path, options)?;
+        (hash, hashed, decoded)
+    };
     let mut index = AssetMetadata {
         hash,
         original_path: path.to_string_lossy().into_owned(),

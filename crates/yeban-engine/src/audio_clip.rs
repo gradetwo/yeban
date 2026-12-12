@@ -743,14 +743,41 @@ pub fn mix_into(
     };
     let block_end = block_start.saturating_add(block_len);
     for span in &schedule.spans {
+        if span.start >= block_end {
+            break;
+        }
+        if span.end <= block_start {
+            continue;
+        }
         let Some(pcm) = span.pcm.as_deref() else {
             continue;
         };
-        if span.end <= block_start || span.start >= block_end {
-            continue;
-        }
         let frames = pcm.frames();
         if frames == 0 {
+            continue;
+        }
+        let from = span.start.max(block_start);
+        let to = span.end.min(block_end);
+        let asset_start = from
+            .saturating_sub(span.start)
+            .saturating_add(span.pcm_read_offset);
+        if asset_start >= frames {
+            continue;
+        }
+        let count_u64 = (to - from).min(frames - asset_start);
+        let Ok(count) = usize::try_from(count_u64) else {
+            continue;
+        };
+        let Ok(src_start_frame) = usize::try_from(asset_start) else {
+            continue;
+        };
+        let Ok(out_start) = usize::try_from(from - block_start) else {
+            continue;
+        };
+        let Some(out_end) = out_start.checked_add(count) else {
+            continue;
+        };
+        if out_end > frames_len {
             continue;
         }
         // 逐片段声像（等功率 −3 dB）；pan == 0 时 (1,1)，无额外开销。
@@ -759,42 +786,101 @@ pub fn mix_into(
         // 混响送量并入该片段送入轨道效果链的信号：send 越高，插入式混响
         // 对该片段贡献的湿声越多。dry 仍按 1.0 保留（send 是附加量）。
         let send = span.send_gain;
-        let from = span.start.max(block_start);
-        let to = span.end.min(block_end);
+        let gain = span.gain;
         let channels = usize::from(pcm.channels);
         let samples = pcm.samples();
-        for frame in from..to {
-            let asset_frame = frame
-                .saturating_sub(span.start)
-                .saturating_add(span.pcm_read_offset);
-            if asset_frame >= frames {
-                break;
+        let out_l = &mut left[out_start..out_end];
+        let out_r = &mut right[out_start..out_end];
+        let active_fade = span
+            .fade_window
+            .as_deref()
+            .filter(|window| !window.is_unity_on(from, from + count_u64));
+
+        match (channels, active_fade) {
+            (2, None) => {
+                let src_start = src_start_frame.saturating_mul(2);
+                let Some(src_end) = src_start.checked_add(count.saturating_mul(2)) else {
+                    continue;
+                };
+                if src_end > samples.len() {
+                    continue;
+                }
+                let src = &samples[src_start..src_end];
+                for i in 0..count {
+                    let left_value = src[i * 2] * gain;
+                    let right_value = src[i * 2 + 1] * gain;
+                    let wet_l = left_value * send;
+                    let wet_r = right_value * send;
+                    out_l[i] += left_value * pan_l + wet_l;
+                    out_r[i] += right_value * pan_r + wet_r;
+                }
             }
-            let Ok(asset_frame) = usize::try_from(asset_frame) else {
-                break;
-            };
-            let index = asset_frame.saturating_mul(channels);
-            let offset = frame - block_start;
-            let Ok(offset) = usize::try_from(offset) else {
-                break;
-            };
-            let mut left_value = samples[index] * span.gain;
-            let mut right_value = if channels == 1 {
-                left_value
-            } else {
-                samples[index + 1] * span.gain
-            };
-            if let Some(window) = span.fade_window.as_deref() {
-                let fade = window.gain_at(frame);
-                left_value *= fade;
-                right_value *= fade;
+            (1, None) => {
+                let Some(src_end) = src_start_frame.checked_add(count) else {
+                    continue;
+                };
+                if src_end > samples.len() {
+                    continue;
+                }
+                let src = &samples[src_start_frame..src_end];
+                for i in 0..count {
+                    let value = src[i] * gain;
+                    let wet = value * send;
+                    out_l[i] += value * pan_l + wet;
+                    out_r[i] += value * pan_r + wet;
+                }
             }
-            // 干声按等功率声像分配；混响送量走同一路（附加），令轨道效果链
-            // 中的混响设备看到该片段更高的输入法平。
-            let wet_l = left_value * send;
-            let wet_r = right_value * send;
-            left[offset] += left_value * pan_l + wet_l;
-            right[offset] += right_value * pan_r + wet_r;
+            (2, Some(window)) => {
+                let src_start = src_start_frame.saturating_mul(2);
+                let Some(src_end) = src_start.checked_add(count.saturating_mul(2)) else {
+                    continue;
+                };
+                if src_end > samples.len() {
+                    continue;
+                }
+                let src = &samples[src_start..src_end];
+                for i in 0..count {
+                    let fade = window.gain_at(from + i as u64);
+                    let left_value = src[i * 2] * gain * fade;
+                    let right_value = src[i * 2 + 1] * gain * fade;
+                    let wet_l = left_value * send;
+                    let wet_r = right_value * send;
+                    out_l[i] += left_value * pan_l + wet_l;
+                    out_r[i] += right_value * pan_r + wet_r;
+                }
+            }
+            (1, Some(window)) => {
+                let Some(src_end) = src_start_frame.checked_add(count) else {
+                    continue;
+                };
+                if src_end > samples.len() {
+                    continue;
+                }
+                let src = &samples[src_start_frame..src_end];
+                for i in 0..count {
+                    let fade = window.gain_at(from + i as u64);
+                    let value = src[i] * gain * fade;
+                    let wet = value * send;
+                    out_l[i] += value * pan_l + wet;
+                    out_r[i] += value * pan_r + wet;
+                }
+            }
+            _ => {
+                for i in 0..count {
+                    let index = (src_start_frame + i).saturating_mul(channels);
+                    let mut left_value = samples[index] * gain;
+                    let mut right_value = samples[index + 1] * gain;
+                    if let Some(window) = active_fade {
+                        let fade = window.gain_at(from + i as u64);
+                        left_value *= fade;
+                        right_value *= fade;
+                    }
+                    let wet_l = left_value * send;
+                    let wet_r = right_value * send;
+                    out_l[i] += left_value * pan_l + wet_l;
+                    out_r[i] += right_value * pan_r + wet_r;
+                }
+            }
         }
     }
 }

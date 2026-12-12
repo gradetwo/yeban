@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::curve::{Curve, CurvePoint};
 use crate::effect::{Effect, EffectBuilder, EffectBus};
 use crate::error::SfzError;
-use crate::instrument::{Instrument, Region, RegionShift, build_region};
+use crate::instrument::{Instrument, Region, RegionShift, ScopeMask, build_region};
 use crate::midi::{MidiOpcode, MidiSection};
 
 /// 单行最大字节数 (64 KiB)：一行 16 MiB 无换行是典型 DoS 手法。
@@ -749,20 +749,27 @@ fn split_directive(line: &str) -> (&str, &str) {
 /// 找到「下一个 opcode 名」的起点：空白之后紧跟标识符再跟 `=`，
 fn opcode_boundary(value: &str) -> usize {
     let bytes = value.as_bytes();
+    // 剩余文本不含 `=` 时不可能再出现下一个 `opcode=`（单 opcode 行或行末 opcode 快路径）。
+    if !bytes.contains(&b'=') {
+        return bytes.len();
+    }
     let mut i = 0usize;
     while i < bytes.len() {
-        if !bytes[i].is_ascii_whitespace() {
+        let b = bytes[i];
+        if !b.is_ascii_whitespace() {
+            // 先判定当前位置是否紧跟 `ident=`，避免对每个字符前缀调用 `is_complete_scalar` 的整数/浮点解析。
             if i > 0
+                && (b.is_ascii_alphabetic() || b == b'_' || b == b'$')
                 && value.is_char_boundary(i)
-                && is_complete_scalar(&value[..i])
                 && ident_equals_at(value, i).is_some()
+                && is_complete_scalar(&value[..i])
             {
                 return i;
             }
             i += 1;
             continue;
         }
-        let mut k = i;
+        let mut k = i + 1;
         while k < bytes.len() && bytes[k].is_ascii_whitespace() {
             k += 1;
         }
@@ -772,7 +779,7 @@ fn opcode_boundary(value: &str) -> usize {
         if ident_equals_at(value, k).is_some() {
             return i;
         }
-        i += 1;
+        i = k;
     }
     bytes.len()
 }
@@ -865,14 +872,17 @@ impl<'a> Iterator for OpcodeIter<'a> {
 type MacroTable<'a> = BTreeMap<&'a str, Cow<'a, str>>;
 
 /// 单遍、**非递归**的 `$VAR` 文本替换。
-fn expand_macros<'a>(
+fn expand_macros<'a, 'm>(
     line: &'a str,
     line_no: usize,
     limits: ParseLimits,
-    mut lookup: impl FnMut(&str) -> Option<String>,
+    mut lookup: impl FnMut(&str) -> Option<&'m str>,
     mut on_undefined: impl FnMut(&'a str),
 ) -> Result<Cow<'a, str>, SfzError> {
     let bytes = line.as_bytes();
+    if !bytes.contains(&b'$') {
+        return Ok(Cow::Borrowed(line));
+    }
     let mut output: Option<String> = None;
     let mut last = 0usize;
     let mut substitutions = 0usize;
@@ -904,7 +914,7 @@ fn expand_macros<'a>(
                 }
                 let buffer = output.get_or_insert_with(|| String::with_capacity(line.len()));
                 buffer.push_str(&line[last..i]);
-                buffer.push_str(&replacement);
+                buffer.push_str(replacement);
                 last = j;
             }
             None => on_undefined(name),
@@ -1006,6 +1016,13 @@ struct Parser<'a> {
     /// 已发过 [`Warning::UnknownOpcode`] / [`Warning::UnsupportedOpcode`] 的名字
     noted_unknown_opcodes: BTreeSet<String>,
     warnings_truncated: bool,
+    group_unknown_dirty: bool,
+    master_unknown_dirty: bool,
+    global_unknown_dirty: bool,
+    global_mask: ScopeMask,
+    master_mask: ScopeMask,
+    group_mask: ScopeMask,
+    region_mask: ScopeMask,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1061,6 +1078,13 @@ impl<'a> Parser<'a> {
             consumed_opcodes: RefCell::new(BTreeSet::new()),
             noted_unknown_opcodes: BTreeSet::new(),
             warnings_truncated: false,
+            group_unknown_dirty: false,
+            master_unknown_dirty: false,
+            global_unknown_dirty: false,
+            global_mask: ScopeMask::EMPTY,
+            master_mask: ScopeMask::EMPTY,
+            group_mask: ScopeMask::EMPTY,
+            region_mask: ScopeMask::EMPTY,
         }
     }
 
@@ -1158,6 +1182,13 @@ impl<'a> Parser<'a> {
                 _ => {}
             }
         }
+        let mut single_mask = ScopeMask::EMPTY;
+        if matches!(
+            scope,
+            Scope::Region | Scope::Group | Scope::Master | Scope::Global
+        ) {
+            single_mask.insert(name.as_ref());
+        }
         let Some((map, scope_name)) = self.map_for(scope) else {
             return Ok(());
         };
@@ -1168,6 +1199,22 @@ impl<'a> Parser<'a> {
             });
         }
         map.insert(name, value);
+        match scope {
+            Scope::Region => self.region_mask = self.region_mask.union(single_mask),
+            Scope::Group => {
+                self.group_mask = self.group_mask.union(single_mask);
+                self.group_unknown_dirty = true;
+            }
+            Scope::Master => {
+                self.master_mask = self.master_mask.union(single_mask);
+                self.master_unknown_dirty = true;
+            }
+            Scope::Global => {
+                self.global_mask = self.global_mask.union(single_mask);
+                self.global_unknown_dirty = true;
+            }
+            _ => {}
+        }
         Ok(())
     }
 
@@ -1398,15 +1445,20 @@ impl<'a> Parser<'a> {
 
     /// ⭐ 扫作用域表里**没人读过**的 opcode 名，逐名发
     fn scan_unknown_opcodes(&mut self, line: usize, include_control: bool) {
+        let scan_group = self.group_unknown_dirty;
+        let scan_master = self.master_unknown_dirty;
+        let scan_global = self.global_unknown_dirty;
         let unknown: Vec<String> = {
             let consumed = self.consumed_opcodes.borrow();
-            let mut maps: Vec<&OpcodeMap<'a>> =
-                vec![&self.region, &self.group, &self.master, &self.global];
-            if include_control {
-                maps.push(&self.control);
-            }
             let mut found: Vec<String> = Vec::new();
-            for map in maps {
+            let maps: [Option<&OpcodeMap<'a>>; 5] = [
+                Some(&self.region),
+                scan_group.then_some(&self.group),
+                scan_master.then_some(&self.master),
+                scan_global.then_some(&self.global),
+                include_control.then_some(&self.control),
+            ];
+            for map in maps.into_iter().flatten() {
                 for name in map.keys() {
                     let name: &str = name.as_ref();
                     if !consumed.contains(name)
@@ -1419,6 +1471,9 @@ impl<'a> Parser<'a> {
             }
             found
         };
+        self.group_unknown_dirty = false;
+        self.master_unknown_dirty = false;
+        self.global_unknown_dirty = false;
         for name in unknown {
             self.warn_ignored_opcode(line, &name);
         }
@@ -1476,6 +1531,10 @@ impl<'a> Parser<'a> {
             &self.group,
             &self.master,
             &self.global,
+            self.region_mask,
+            self.group_mask,
+            self.master_mask,
+            self.global_mask,
             &self.consumed_opcodes,
             default_path,
             RegionShift {
@@ -1515,6 +1574,7 @@ impl<'a> Parser<'a> {
             self.scan_unknown_opcodes(line, false);
         }
         self.region.clear();
+        self.region_mask = ScopeMask::EMPTY;
         Ok(())
     }
 
@@ -1593,14 +1653,16 @@ impl<'a> Parser<'a> {
                 continue;
             }
 
-            let expanded = {
+            let expanded = if !line.as_bytes().contains(&b'$') {
+                Cow::Borrowed(line)
+            } else {
                 let macros = &self.macros;
                 let mut undefined: Vec<&'a str> = Vec::new();
                 let result = expand_macros(
                     line,
                     line_no,
                     limits,
-                    |name| macros.get(name).map(|value| value.as_ref().to_string()),
+                    |name| macros.get(name).map(Cow::as_ref),
                     |name| undefined.push(name),
                 );
                 for name in undefined {
@@ -1679,7 +1741,7 @@ impl<'a> Parser<'a> {
             value_text,
             line_no,
             limits,
-            |needle| macros.get(needle).map(|value| value.as_ref().to_string()),
+            |needle| macros.get(needle).map(Cow::as_ref),
             |_| {},
         )?;
         self.macros.insert(name, expanded);
@@ -1703,15 +1765,21 @@ impl<'a> Parser<'a> {
                 self.global.clear();
                 self.master.clear();
                 self.group.clear();
+                self.global_mask = ScopeMask::EMPTY;
+                self.master_mask = ScopeMask::EMPTY;
+                self.group_mask = ScopeMask::EMPTY;
                 self.scope = Scope::Global;
             }
             Some(Header::Master) => {
                 self.master.clear();
                 self.group.clear();
+                self.master_mask = ScopeMask::EMPTY;
+                self.group_mask = ScopeMask::EMPTY;
                 self.scope = Scope::Master;
             }
             Some(Header::Group) => {
                 self.group.clear();
+                self.group_mask = ScopeMask::EMPTY;
                 self.scope = Scope::Group;
             }
             Some(Header::Region) => {
@@ -1721,6 +1789,7 @@ impl<'a> Parser<'a> {
                     });
                 }
                 self.region.clear();
+                self.region_mask = ScopeMask::EMPTY;
                 self.region_line = line_no;
                 self.scope = Scope::Region;
             }
@@ -2320,7 +2389,7 @@ impl IncludeResolver {
             raw_path,
             line,
             self.limits,
-            |name| macros.get(name).cloned(),
+            |name| macros.get(name).map(String::as_str),
             |_| {},
         )?;
         let relative = self.check_relative(expanded.as_ref(), line)?;
@@ -2497,7 +2566,7 @@ fn handle_resolver_define(
         value_text,
         line,
         limits,
-        |needle| macros.get(needle).cloned(),
+        |needle| macros.get(needle).map(String::as_str),
         |_| {},
     )?;
     state.macros.insert(name.to_string(), expanded.into_owned());

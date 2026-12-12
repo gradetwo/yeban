@@ -88,6 +88,18 @@ impl LadderFilter {
         self.state.iter().all(|&x| x == 0.0)
     }
 
+    /// 两个滤波器实例的四级积分器状态是否逐位一致（供单声道通道条同步 L/R 滤波）。
+    #[inline]
+    pub(crate) fn state_eq(&self, other: &Self) -> bool {
+        self.state == other.state
+    }
+
+    /// 复制四级积分器状态（供单声道通道条复用左声道滤波计算）。
+    #[inline]
+    pub(crate) fn copy_state_from(&mut self, other: &Self) {
+        self.state = other.state;
+    }
+
     /// 清空状态（换音符/复位）。
     pub fn reset(&mut self) {
         self.state = [0.0; 4];
@@ -388,6 +400,142 @@ impl LadderFilter {
 
         left_f.state = sl;
         right_f.state = sr;
+    }
+
+    /// 与逐样本 [`Self::process`] **逐位一致**的单声道块处理（寄存器驻留四级状态与系数）。
+    #[inline]
+    pub(crate) fn process_block_exact(&mut self, buffer: &mut [f32]) {
+        if self.state == [0.0; 4] && buffer.iter().all(|&s| s.to_bits() == 0) {
+            return;
+        }
+        let drive_active = self.drive > 1.0001;
+        let resonant = self.feedback != 0.0;
+        match (drive_active, resonant) {
+            (false, false) => self.process_exact_in_place::<false, false>(buffer),
+            (true, false) => self.process_exact_in_place::<true, false>(buffer),
+            (false, true) => self.process_exact_in_place::<false, true>(buffer),
+            (true, true) => self.process_exact_in_place::<true, true>(buffer),
+        }
+    }
+
+    /// 与逐样本 `*dst += self.process(*src)` **逐位一致**的块级滤波累加（供 `PolySynth` 声部复用）。
+    #[inline]
+    pub(crate) fn process_block_exact_add(&mut self, src: &[f32], dst: &mut [f32]) {
+        let drive_active = self.drive > 1.0001;
+        let resonant = self.feedback != 0.0;
+        match (drive_active, resonant) {
+            (false, false) => self.process_exact_add_kernel::<false, false>(src, dst),
+            (true, false) => self.process_exact_add_kernel::<true, false>(src, dst),
+            (false, true) => self.process_exact_add_kernel::<false, true>(src, dst),
+            (true, true) => self.process_exact_add_kernel::<true, true>(src, dst),
+        }
+    }
+
+    #[inline]
+    fn process_exact_in_place<const DRIVE: bool, const RESONANT: bool>(
+        &mut self,
+        buffer: &mut [f32],
+    ) {
+        let g = self.coeff;
+        let one_minus_g = 1.0 - g;
+        let feedback = self.feedback;
+        let drive = self.drive;
+        let makeup = self.makeup;
+        let g2 = g * g;
+        let g3 = g2 * g;
+        let g4 = g3 * g;
+        let denom = 1.0 + feedback * g4;
+        let mut st = self.state;
+
+        for sample in buffer.iter_mut() {
+            let input = finite_or_zero(*sample);
+            let x = if DRIVE {
+                pade_saturate(input * drive) * makeup
+            } else {
+                input
+            };
+            let b0 = one_minus_g * st[0];
+            let b1 = one_minus_g * st[1];
+            let b2 = one_minus_g * st[2];
+            let b3 = one_minus_g * st[3];
+            let u = if RESONANT {
+                let state_sum = g3 * b0 + g2 * b1 + g * b2 + b3;
+                (x - feedback * state_sum) / denom
+            } else {
+                x
+            };
+            let y0 = g * u + b0;
+            st[0] = 2.0 * y0 - st[0];
+            let y1 = g * y0 + b1;
+            st[1] = 2.0 * y1 - st[1];
+            let y2 = g * y1 + b2;
+            st[2] = 2.0 * y2 - st[2];
+            let y3 = g * y2 + b3;
+            st[3] = 2.0 * y3 - st[3];
+            if st[0].abs() < DENORMAL_FLOOR
+                && st[1].abs() < DENORMAL_FLOOR
+                && st[2].abs() < DENORMAL_FLOOR
+                && st[3].abs() < DENORMAL_FLOOR
+            {
+                st = [0.0; 4];
+            }
+            *sample = bounded_saturate(y3) * PASSBAND_TRIM;
+        }
+        self.state = st;
+    }
+
+    #[inline]
+    fn process_exact_add_kernel<const DRIVE: bool, const RESONANT: bool>(
+        &mut self,
+        src: &[f32],
+        dst: &mut [f32],
+    ) {
+        let g = self.coeff;
+        let one_minus_g = 1.0 - g;
+        let feedback = self.feedback;
+        let drive = self.drive;
+        let makeup = self.makeup;
+        let g2 = g * g;
+        let g3 = g2 * g;
+        let g4 = g3 * g;
+        let denom = 1.0 + feedback * g4;
+        let mut st = self.state;
+
+        for (&raw, out_slot) in src.iter().zip(dst.iter_mut()) {
+            let input = finite_or_zero(raw);
+            let x = if DRIVE {
+                pade_saturate(input * drive) * makeup
+            } else {
+                input
+            };
+            let b0 = one_minus_g * st[0];
+            let b1 = one_minus_g * st[1];
+            let b2 = one_minus_g * st[2];
+            let b3 = one_minus_g * st[3];
+            let u = if RESONANT {
+                let state_sum = g3 * b0 + g2 * b1 + g * b2 + b3;
+                (x - feedback * state_sum) / denom
+            } else {
+                x
+            };
+            let y0 = g * u + b0;
+            st[0] = 2.0 * y0 - st[0];
+            let y1 = g * y0 + b1;
+            st[1] = 2.0 * y1 - st[1];
+            let y2 = g * y1 + b2;
+            st[2] = 2.0 * y2 - st[2];
+            let y3 = g * y2 + b3;
+            st[3] = 2.0 * y3 - st[3];
+            if st[0].abs() < DENORMAL_FLOOR
+                && st[1].abs() < DENORMAL_FLOOR
+                && st[2].abs() < DENORMAL_FLOOR
+                && st[3].abs() < DENORMAL_FLOOR
+            {
+                st = [0.0; 4];
+            }
+            *out_slot += bounded_saturate(y3) * PASSBAND_TRIM;
+        }
+        self.state = st;
     }
 
     /// 四级状态全部进入次正规数区间之前主动归零 [ARCH-RT-003]。

@@ -197,14 +197,14 @@ impl CombFilter {
         let mut damp_state = self.damp_state;
         let mut dc = self.dc;
         let mut index = self.index;
+        let mut read = if index >= len {
+            index - len
+        } else {
+            index + capacity - len
+        };
         let buf = self.buf.as_mut_slice();
         for (&raw, slot) in input[..n].iter().zip(&mut out[..n]) {
             let sample = finite_or_zero(raw);
-            let read = if index >= len {
-                index - len
-            } else {
-                index + capacity - len
-            };
             let delayed = buf[read];
             let ds = delayed * one_minus_damp + damp_state * damp;
             damp_state = if ds.abs() < f32::MIN_POSITIVE {
@@ -224,6 +224,10 @@ impl CombFilter {
             index += 1;
             if index >= capacity {
                 index = 0;
+            }
+            read += 1;
+            if read >= capacity {
+                read = 0;
             }
             *slot = delayed;
         }
@@ -257,14 +261,14 @@ impl CombFilter {
         let mut damp_state = self.damp_state;
         let mut dc = self.dc;
         let mut index = self.index;
+        let mut read = if index >= len {
+            index - len
+        } else {
+            index + capacity - len
+        };
         let buf = self.buf.as_mut_slice();
         for slot in samples.iter_mut() {
             let sample = finite_or_zero(*slot);
-            let read = if index >= len {
-                index - len
-            } else {
-                index + capacity - len
-            };
             let delayed = buf[read];
             let ds = delayed * one_minus_damp + damp_state * damp;
             damp_state = if ds.abs() < f32::MIN_POSITIVE {
@@ -284,6 +288,10 @@ impl CombFilter {
             index += 1;
             if index >= capacity {
                 index = 0;
+            }
+            read += 1;
+            if read >= capacity {
+                read = 0;
             }
             *slot = sample * dry + delayed * mix;
         }

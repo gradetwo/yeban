@@ -838,6 +838,69 @@ impl ChannelStrip {
         frames
     }
 
+    /// ① 单声道块级输入清洗 + 输入计量 + 输入增益（与逐帧 `observe_input(*s, *s)` 逐位一致）。
+    #[inline]
+    fn observe_input_mono_block(&mut self, samples: &mut [f32]) {
+        let input_gain = self.input_gain;
+        let mut peak = self.input_peak;
+        let mut ms = self.input_mean_square;
+        for slot in samples.iter_mut() {
+            let l = sanitize_sample(*slot);
+            let p = l.abs();
+            if p > peak {
+                peak = p;
+            }
+            ms += f64::from(l * l);
+            *slot = l * input_gain;
+        }
+        self.input_peak = peak;
+        self.input_mean_square = ms;
+        self.frames = self.frames.saturating_add(samples.len() as u64);
+    }
+
+    /// 单声道块级执行动态 EQ 之后的全部级（与逐帧 `render_frame(*s, *s)` 逐位一致）。
+    fn process_mono_post_dyn_eq(&mut self, samples: &mut [f32]) {
+        let n = samples.len();
+        if self.params.filter_enabled {
+            if self.filter_l.state_eq(&self.filter_r) {
+                self.filter_l.process_block_exact(samples);
+                self.filter_r.copy_state_from(&self.filter_l);
+            } else {
+                let mut r_scratch = [0.0f32; EQ_CHUNK_FRAMES];
+                r_scratch[..n].copy_from_slice(samples);
+                self.filter_l.process_block_exact(samples);
+                self.filter_r.process_block_exact(&mut r_scratch[..n]);
+            }
+        }
+        if self.params.compressor_enabled {
+            self.compressor.process_mono(samples);
+        }
+        if self.params.ms_mid_gain_db != 0.0 {
+            self.ms_mid.process_mono_in_place(samples, n);
+        }
+        if self.params.mono_below_hz > MONO_BELOW_BYPASS_HZ {
+            let mut side_buf = [0.0f32; EQ_CHUNK_FRAMES];
+            self.side_hp.process_mono_in_place(&mut side_buf, n);
+            for (slot, &side) in samples.iter_mut().zip(&side_buf[..n]) {
+                *slot += side;
+            }
+        }
+        let output_gain = self.output_gain;
+        let mut out_peak = self.output_peak;
+        let mut out_ms = self.output_mean_square;
+        for slot in samples.iter_mut() {
+            let l = finite_or_zero(*slot * output_gain);
+            let p = l.abs();
+            if p > out_peak {
+                out_peak = p;
+            }
+            out_ms += f64::from(l * l);
+            *slot = l;
+        }
+        self.output_peak = out_peak;
+        self.output_mean_square = out_ms;
+    }
+
     /// ① 块级输入清洗 + 输入计量 + 输入增益（与逐帧 `observe_input` + `* input_gain` 逐位一致）。
     #[inline]
     fn observe_input_block(&mut self, left: &mut [f32], right: &mut [f32]) {
@@ -893,27 +956,43 @@ impl ChannelStrip {
         if self.params.ms_mid_gain_db != 0.0 {
             let mut mid_buf = [0.0f32; EQ_CHUNK_FRAMES];
             let mut side_buf = [0.0f32; EQ_CHUNK_FRAMES];
-            for i in 0..n {
-                mid_buf[i] = 0.5 * (left[i] + right[i]);
-                side_buf[i] = 0.5 * (left[i] - right[i]);
+            for ((&l, &r), (m, side)) in left[..n]
+                .iter()
+                .zip(&right[..n])
+                .zip(mid_buf[..n].iter_mut().zip(&mut side_buf[..n]))
+            {
+                *m = 0.5 * (l + r);
+                *side = 0.5 * (l - r);
             }
             self.ms_mid.process_mono_in_place(&mut mid_buf, n);
-            for i in 0..n {
-                left[i] = mid_buf[i] + side_buf[i];
-                right[i] = mid_buf[i] - side_buf[i];
+            for ((l, r), (&m, &side)) in left[..n]
+                .iter_mut()
+                .zip(&mut right[..n])
+                .zip(mid_buf[..n].iter().zip(&side_buf[..n]))
+            {
+                *l = m + side;
+                *r = m - side;
             }
         }
         if self.params.mono_below_hz > MONO_BELOW_BYPASS_HZ {
             let mut mid_buf = [0.0f32; EQ_CHUNK_FRAMES];
             let mut side_buf = [0.0f32; EQ_CHUNK_FRAMES];
-            for i in 0..n {
-                mid_buf[i] = 0.5 * (left[i] + right[i]);
-                side_buf[i] = 0.5 * (left[i] - right[i]);
+            for ((&l, &r), (m, side)) in left[..n]
+                .iter()
+                .zip(&right[..n])
+                .zip(mid_buf[..n].iter_mut().zip(&mut side_buf[..n]))
+            {
+                *m = 0.5 * (l + r);
+                *side = 0.5 * (l - r);
             }
             self.side_hp.process_mono_in_place(&mut side_buf, n);
-            for i in 0..n {
-                left[i] = mid_buf[i] + side_buf[i];
-                right[i] = mid_buf[i] - side_buf[i];
+            for ((l, r), (&m, &side)) in left[..n]
+                .iter_mut()
+                .zip(&mut right[..n])
+                .zip(mid_buf[..n].iter().zip(&side_buf[..n]))
+            {
+                *l = m + side;
+                *r = m - side;
             }
         }
         let output_gain = self.output_gain;
@@ -950,29 +1029,19 @@ impl ChannelStrip {
         while start < frames {
             let n = EQ_CHUNK_FRAMES.min(frames - start);
             let end = start + n;
-            for s in samples[start..end].iter_mut() {
-                let (mono, _) = self.observe_input(*s, *s);
-                *s = mono * self.input_gain;
-            }
+            let chunk = &mut samples[start..end];
+            self.observe_input_mono_block(chunk);
             if !self.params.hpf.is_bypassed() {
-                self.hpf_l
-                    .process_mono_in_place(&mut samples[start..end], n);
+                self.hpf_l.process_mono_in_place(chunk, n);
             }
             if self.params.eq_enabled {
                 let mut eq_r = [0.0f32; EQ_CHUNK_FRAMES];
-                eq_r[..n].copy_from_slice(&samples[start..end]);
-                self.eq.process_in_place(
-                    &mut samples[start..end],
-                    &mut eq_r[..n],
-                    self.params.eq,
-                    self.sample_rate,
-                );
+                eq_r[..n].copy_from_slice(chunk);
+                self.eq
+                    .process_in_place(chunk, &mut eq_r[..n], self.params.eq, self.sample_rate);
             }
-            self.apply_dyn_eq_mono(&mut samples[start..end], n);
-            for s in samples[start..end].iter_mut() {
-                let (out, _) = self.render_frame(*s, *s);
-                *s = out;
-            }
+            self.apply_dyn_eq_mono(chunk, n);
+            self.process_mono_post_dyn_eq(chunk);
             start = end;
         }
         if frames > 0 && samples[frames - 1] == 0.0 && self.all_states_zero() {
@@ -1029,49 +1098,6 @@ impl ChannelStrip {
         }
         self.input_mean_square += f64::from((l * l).max(r * r));
         self.frames = self.frames.saturating_add(1);
-        (l, r)
-    }
-
-    /// ③④⑤ 一帧：滤波 → 动态 → 输出增益，并记输出计量。
-    #[inline]
-    fn render_frame(&mut self, left: f32, right: f32) -> (f32, f32) {
-        let (l, r) = if self.params.filter_enabled {
-            (self.filter_l.process(left), self.filter_r.process(right))
-        } else {
-            (left, right)
-        };
-
-        let (l, r) = if self.params.compressor_enabled {
-            let gain = self.compressor.process_gain(l, r);
-            (l * gain, r * gain)
-        } else {
-            (l, r)
-        };
-
-        let (l, r) = if self.params.width == 1.0 {
-            (l, r)
-        } else {
-            let mid = 0.5 * (l + r);
-            let side = 0.5 * (l - r) * self.params.width;
-            (mid + side, mid - side)
-        };
-
-        let (l, r) = self.mid_make(l, r);
-
-        let (l, r) = self.mono_make(l, r);
-
-        let l = l * self.output_gain;
-        let r = r * self.output_gain;
-
-        let l = finite_or_zero(l);
-        let r = finite_or_zero(r);
-
-        let peak = l.abs().max(r.abs());
-        if peak > self.output_peak {
-            self.output_peak = peak;
-        }
-        self.output_mean_square += f64::from((l * l).max(r * r));
-
         (l, r)
     }
 

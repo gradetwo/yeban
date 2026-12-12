@@ -24,20 +24,9 @@ struct ModalBiquad {
     b2: f32,
     a1: f32,
     a2: f32,
-    v1: f32,
-    v2: f32,
 }
 
 impl ModalBiquad {
-    const IDENTITY: Self = Self {
-        b0: 0.0,
-        b2: 0.0,
-        a1: 0.0,
-        a2: 0.0,
-        v1: 0.0,
-        v2: 0.0,
-    };
-
     /// RBJ 恒 0 dB 峰值带通：`alpha = sin(w0)/(2Q) = sin(w0)·ζ`（因 `Q=1/(2ζ)`）。
     fn bandpass(sample_rate: f32, freq: f32, zeta: f32) -> Self {
         let sr = crate::math::sanitise_sample_rate(sample_rate);
@@ -51,46 +40,7 @@ impl ModalBiquad {
             b2: -alpha * inv,
             a1: -2.0 * cos * inv,
             a2: (1.0 - alpha) * inv,
-            v1: 0.0,
-            v2: 0.0,
         }
-    }
-
-    #[inline]
-    fn process(&mut self, x: f32) -> f32 {
-        let x = if x.is_finite() { x } else { 0.0 };
-        if x == 0.0 && self.v1 == 0.0 && self.v2 == 0.0 {
-            return 0.0;
-        }
-        let y = self.b0 * x + self.v1;
-        if !y.is_finite() {
-            self.v1 = 0.0;
-            self.v2 = 0.0;
-            return 0.0;
-        }
-        let v1 = -self.a1 * y + self.v2;
-        let v2 = self.b2 * x - self.a2 * y;
-        if v1.is_finite() && v2.is_finite() {
-            self.v1 = if v1.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                v1
-            };
-            self.v2 = if v2.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                v2
-            };
-        } else {
-            self.v1 = 0.0;
-            self.v2 = 0.0;
-        }
-        y
-    }
-
-    fn clear_state(&mut self) {
-        self.v1 = 0.0;
-        self.v2 = 0.0;
     }
 }
 
@@ -248,10 +198,15 @@ impl Default for ModalParams {
     }
 }
 
-/// 一只模态共振器：至多 [`MAX_MODES`] 节带通级联（并联求和），配置期分配。
+/// 一只模态共振器：至多 [`MAX_MODES`] 节带通级联（并联求和，SoA 布局），配置期分配。
 #[derive(Debug, Clone)]
 pub struct ModalResonator {
-    filters: [ModalBiquad; MAX_MODES],
+    b0: [f32; MAX_MODES],
+    b2: [f32; MAX_MODES],
+    a1: [f32; MAX_MODES],
+    a2: [f32; MAX_MODES],
+    v1: [f32; MAX_MODES],
+    v2: [f32; MAX_MODES],
     in_coupling: [f32; MAX_MODES],
     out_coupling: [f32; MAX_MODES],
     gains: [f32; MAX_MODES],
@@ -265,7 +220,12 @@ impl ModalResonator {
     /// 未配置的空共振器（0 个模态 ⇒ `process` 恒 0）。
     fn idle() -> Self {
         Self {
-            filters: [ModalBiquad::IDENTITY; MAX_MODES],
+            b0: [0.0; MAX_MODES],
+            b2: [0.0; MAX_MODES],
+            a1: [0.0; MAX_MODES],
+            a2: [0.0; MAX_MODES],
+            v1: [0.0; MAX_MODES],
+            v2: [0.0; MAX_MODES],
             in_coupling: [0.0; MAX_MODES],
             out_coupling: [0.0; MAX_MODES],
             gains: [0.0; MAX_MODES],
@@ -283,15 +243,7 @@ impl ModalResonator {
         params: &ModalParams,
     ) -> Self {
         let sr = crate::math::sanitise_sample_rate(sample_rate);
-        let mut me = Self {
-            filters: [ModalBiquad::IDENTITY; MAX_MODES],
-            in_coupling: [0.0; MAX_MODES],
-            out_coupling: [0.0; MAX_MODES],
-            gains: [0.0; MAX_MODES],
-            active: 0,
-            excitation_gain: 1.0,
-            excitation_target: 1.0,
-        };
+        let mut me = Self::idle();
         let ceiling = if model == ModalModel::Membrane {
             64.0
         } else {
@@ -309,7 +261,11 @@ impl ModalResonator {
                 break; // 频率律单调递增到 Nyquist 之外 ⇒ 后面都无效
             }
             let zeta = modal_damping(ratio, params.damping, params.damping_slope);
-            me.filters[i] = ModalBiquad::bandpass(sr, freq, zeta);
+            let f = ModalBiquad::bandpass(sr, freq, zeta);
+            me.b0[i] = f.b0;
+            me.b2[i] = f.b2;
+            me.a1[i] = f.a1;
+            me.a2[i] = f.a2;
             let (g_in, g_out) = match model {
                 ModalModel::String | ModalModel::Beam => (
                     mode_shape_1d((i + 1) as u32, params.excitation_x),
@@ -355,27 +311,112 @@ impl ModalResonator {
 
     /// note-on 语义：清空所有递推状态并把平滑器拉到目标值。
     pub fn reset(&mut self) {
-        for filter in self.filters.iter_mut().take(self.active) {
-            filter.clear_state();
-        }
+        self.v1[..self.active].fill(0.0);
+        self.v2[..self.active].fill(0.0);
         self.excitation_gain = self.excitation_target;
     }
 
-    /// 逐样本处理：零分配、无锁、无 I/O。
+    /// 逐样本处理：零分配、无锁、无 I/O（SoA 布局 + 零激励自由衰减快速路径，逐位一致）。
     #[inline]
     pub fn process(&mut self, excitation: f32) -> f32 {
         self.excitation_gain += (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
-        let x = excitation * self.excitation_gain;
+        let x_raw = excitation * self.excitation_gain;
+        let x = if x_raw.is_finite() { x_raw } else { 0.0 };
         let n = self.active;
         let mut sum = 0.0_f32;
-        for (((filter, &in_c), &out_c), &gain) in self.filters[..n]
-            .iter_mut()
-            .zip(&self.in_coupling[..n])
-            .zip(&self.out_coupling[..n])
-            .zip(&self.gains[..n])
-        {
-            let y = filter.process(x * in_c);
-            sum += y * out_c * gain;
+
+        if x == 0.0 {
+            let a1s = &self.a1[..n];
+            let a2s = &self.a2[..n];
+            let v1s = &mut self.v1[..n];
+            let v2s = &mut self.v2[..n];
+            let out_cs = &self.out_coupling[..n];
+            let gains = &self.gains[..n];
+            for (((((&a1, &a2), v1_slot), v2_slot), &out_c), &gain) in a1s
+                .iter()
+                .zip(a2s)
+                .zip(v1s.iter_mut())
+                .zip(v2s.iter_mut())
+                .zip(out_cs)
+                .zip(gains)
+            {
+                let y = *v1_slot;
+                let cur_v2 = *v2_slot;
+                if y == 0.0 && cur_v2 == 0.0 {
+                    continue;
+                }
+                let nv1 = -a1 * y + cur_v2;
+                let nv2 = -a2 * y;
+                if nv1.is_finite() && nv2.is_finite() {
+                    *v1_slot = if nv1.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        nv1
+                    };
+                    *v2_slot = if nv2.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        nv2
+                    };
+                } else {
+                    *v1_slot = 0.0;
+                    *v2_slot = 0.0;
+                }
+                sum += y * out_c * gain;
+            }
+        } else {
+            let b0s = &self.b0[..n];
+            let b2s = &self.b2[..n];
+            let a1s = &self.a1[..n];
+            let a2s = &self.a2[..n];
+            let v1s = &mut self.v1[..n];
+            let v2s = &mut self.v2[..n];
+            let in_cs = &self.in_coupling[..n];
+            let out_cs = &self.out_coupling[..n];
+            let gains = &self.gains[..n];
+            for ((((((((&b0, &b2), &a1), &a2), v1_slot), v2_slot), &in_c), &out_c), &gain) in b0s
+                .iter()
+                .zip(b2s)
+                .zip(a1s)
+                .zip(a2s)
+                .zip(v1s.iter_mut())
+                .zip(v2s.iter_mut())
+                .zip(in_cs)
+                .zip(out_cs)
+                .zip(gains)
+            {
+                let xi_raw = x * in_c;
+                let xi = if xi_raw.is_finite() { xi_raw } else { 0.0 };
+                let cur_v1 = *v1_slot;
+                let cur_v2 = *v2_slot;
+                if xi == 0.0 && cur_v1 == 0.0 && cur_v2 == 0.0 {
+                    continue;
+                }
+                let y = b0 * xi + cur_v1;
+                if !y.is_finite() {
+                    *v1_slot = 0.0;
+                    *v2_slot = 0.0;
+                    continue;
+                }
+                let nv1 = -a1 * y + cur_v2;
+                let nv2 = b2 * xi - a2 * y;
+                if nv1.is_finite() && nv2.is_finite() {
+                    *v1_slot = if nv1.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        nv1
+                    };
+                    *v2_slot = if nv2.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        nv2
+                    };
+                } else {
+                    *v1_slot = 0.0;
+                    *v2_slot = 0.0;
+                }
+                sum += y * out_c * gain;
+            }
         }
         if sum.is_finite() { sum } else { 0.0 }
     }

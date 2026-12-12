@@ -257,6 +257,7 @@ impl MeterCollector {
         }
         let mut chunk = [MeterFrame::default(); DRAIN_CHUNK];
         let mut unique = 0usize;
+        let mut hint = 0usize;
         let mut consumed = 0usize;
         let mut discarded = 0usize;
         loop {
@@ -268,22 +269,29 @@ impl MeterCollector {
             }
             consumed += taken;
             for frame in filled.iter() {
-                match scratch[..unique]
-                    .iter()
-                    .position(|slot| slot.node == frame.node)
-                {
+                let found = if hint < unique && scratch[hint].node == frame.node {
+                    Some(hint)
+                } else {
+                    scratch[..unique]
+                        .iter()
+                        .position(|slot| slot.node == frame.node)
+                };
+                match found {
                     Some(index) => {
                         if level::supersedes(frame.quantum, scratch[index].quantum) {
                             scratch[index] = *frame;
-                            discarded += 1;
-                        } else {
-                            discarded += 1;
+                        }
+                        discarded += 1;
+                        hint = index + 1;
+                        if hint == unique {
+                            hint = 0;
                         }
                     }
                     None => {
                         if unique < scratch.len() {
                             scratch[unique] = *frame;
                             unique += 1;
+                            hint = 0;
                         } else {
                             discarded += 1;
                         }
@@ -339,12 +347,18 @@ impl MeterBoard {
 
     /// 喂入一批帧；同节点的旧值被覆盖，返回被更新的节点数。
     pub fn ingest(&mut self, frames: &[MeterFrame]) -> usize {
+        use std::collections::btree_map::Entry;
         let mut updated = 0usize;
         for frame in frames {
-            match self.latest.get(&frame.node) {
-                Some(previous) if !level::supersedes(frame.quantum, previous.quantum) => {}
-                _ => {
-                    self.latest.insert(frame.node, *frame);
+            match self.latest.entry(frame.node) {
+                Entry::Occupied(mut occupied) => {
+                    if level::supersedes(frame.quantum, occupied.get().quantum) {
+                        *occupied.get_mut() = *frame;
+                        updated += 1;
+                    }
+                }
+                Entry::Vacant(vacant) => {
+                    vacant.insert(*frame);
                     updated += 1;
                 }
             }
@@ -584,19 +598,25 @@ impl<const N: usize> MeterBank<N> {
 
     /// 4x Catmull-Rom 样本间真峰值估计（零分配、实时安全 [ARCH-RT-001]）。
     fn measure_channel_true_peak(prev: &mut [f32; 3], samples: &[f32]) -> f32 {
-        let mut max_tp = 0.0_f32;
+        if samples.is_empty() {
+            return 0.0;
+        }
         let [mut y0, mut y1, mut y2] = *prev;
+        if y0 == 0.0 && y1 == 0.0 && y2 == 0.0 && samples.iter().all(|&s| s == 0.0) {
+            return 0.0;
+        }
+        let mut max_tp = y1.abs().max(y2.abs());
         for &raw in samples {
             let y3 = if raw.is_finite() { raw } else { 0.0 };
-            max_tp = max_tp.max(y3.abs()).max(y1.abs()).max(y2.abs());
+            max_tp = max_tp.max(y3.abs());
             let a = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
             let b = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
             let c = -0.5 * y0 + 0.5 * y2;
             let d = y1;
-            for t in [0.25_f32, 0.5_f32, 0.75_f32] {
-                let interp = ((a * t + b) * t + c) * t + d;
-                max_tp = max_tp.max(interp.abs());
-            }
+            let i25 = ((a * 0.25_f32 + b) * 0.25_f32 + c) * 0.25_f32 + d;
+            let i50 = ((a * 0.5_f32 + b) * 0.5_f32 + c) * 0.5_f32 + d;
+            let i75 = ((a * 0.75_f32 + b) * 0.75_f32 + c) * 0.75_f32 + d;
+            max_tp = max_tp.max(i25.abs()).max(i50.abs()).max(i75.abs());
             y0 = y1;
             y1 = y2;
             y2 = y3;
