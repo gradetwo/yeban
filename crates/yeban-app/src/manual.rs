@@ -430,6 +430,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("audio-receipt-honesty"),
     HelpAnchor::external("audio-trim-fade"),
     HelpAnchor::external("automation-edit-curve"),
+    HelpAnchor::external("automation-macro-cascade"),
     HelpAnchor::external("automation-show-lanes"),
     HelpAnchor::external("automation-target-binding"),
     HelpAnchor::external("automation-write-modes"),
