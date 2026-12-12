@@ -347,6 +347,16 @@ MCP レンダリングの \texttt{targetLufs} は $[-70,0]$ を受けける。�
 \label{tab:export-checklist}
 \end{table}
 
+\subsection{フリーズ、ステム、MCP/CLI レンダリング登記}
+
+\begin{itemize}
+  \item \textbf{フリーズの流れ（ミックス面）}：フリーズはトラックをオフラインでオーディオに焼き、再生はその焼きを読み、トラックのリアルタイム CPU が解放される。内容とデバイスパラメータはロックされるが、ミキサーの音量、パン、センドゲイン、ミュート、ソロは生き続け、フェーダーはグレーアウトしない。解凍して編集したら再フリーズで焼き直す。書き出しは焼きを読まずライブソースから再レンダリングするので、フリーズが節約するのは再生 CPU のみ。ロック一覧と入口はユーザーガイド第3章にあり、ここでは繰り返さない。
+  \item \textbf{焼きの口径}：\texttt{Float32} 固定、プロジェクトサンプルレート、ノーマライズなし、書き出しラウドネス設定の影響も受けない。焼きクローンでは全トラックの mute/solo がリセットされ、マスターインサートは外される。内容がありマスターバスに届くバストラックはフリーズ可、マスターバスは不可。空・無音トラックは \texttt{NoAudibleContent} で拒否。成果物はシステム一時ディレクトリの \texttt{yeban-frozen-bake-<track>.wav} に落ちる。失敗は八種の \texttt{FreezeBakeError}：\texttt{TrackNotFound}、\texttt{TrackNotFrozen}、\texttt{MasterBus}、\texttt{NoAudibleContent}、\texttt{RenderFailed}、\texttt{UnexpectedChannels}、\texttt{DigestMismatch}、\texttt{BakeWriteFailed}。いずれも響亮に報告し、静かに格下げしない。
+  \item \textbf{MCP レンダリング選択肢}：\texttt{yeban\_render\_master} の \texttt{format} は必須で既定なし。合法値は六種 \texttt{wav}/\texttt{rf64}/\texttt{bw64}/\texttt{mp3}/\texttt{ogg}/\texttt{flac}。区間は \texttt{startTick}/\texttt{endTick}（左閉右開、真の区間レンダリング）、長さは \texttt{frames} か \texttt{durationSeconds}（併用時は同じフレーム数を指すこと）。他に \texttt{threads}、\texttt{contributions}（トラック別寄与、コスト $1+N$ 回）、サンプル予算 \texttt{maxSampleFiles}/\texttt{maxSampleFrames}、BW64 専用 \texttt{adm} オブジェクト。非同期は \texttt{yeban\_render\_master\_start} が即座に \texttt{renderId} を返し、\texttt{yeban\_render\_master\_status} が \texttt{state} と \texttt{phase}（\texttt{master} $\rightarrow$ \texttt{contributions} $\rightarrow$ \texttt{writing}）を返す。タイムアウトで結果を推測しない。
+  \item \textbf{ステム書き出し}：\texttt{yeban\_export\_stems} は信号のある全トラックを 32-bit float WAV にバウンスし \texttt{stems-manifest.json} を書く。ディザなし、ラウドネス再設定なし、トラック間レベル保持。\texttt{includeBuses} は既定オフで AuxReturn バスは既定では書き出されず \texttt{skippedTracks} に名指しされる。\texttt{trackIds} で部分集合（空配列は拒否）、\texttt{dryRun} は書かずに測るだけ。対象ファイルが既にあれば部分上書きせず一括拒否。主体口径はユーザーガイド第1・8章。
+  \item \textbf{CLI レンダリングスイッチ}：\texttt{--wav-frames}、\texttt{--wav-seconds}（互いに排他）、\texttt{--wav-bit-depth}、\texttt{--wav-sample-rate}、\texttt{--render-threads}、\texttt{--export-stems}、\texttt{--stems-track-ids}。CLI と MCP は同単位で、フレーム・秒・スレッド・ステム選択が一対一に対応し、\texttt{--wav-frames} は MCP \texttt{frames} とフレーム単位で一致する。入口を替えても口径は替わらない。
+\end{itemize}
+
 \section{未提供のものと境界}
 
 \begin{table}[htbp]

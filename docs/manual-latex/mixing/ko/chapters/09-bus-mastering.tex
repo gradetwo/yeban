@@ -341,6 +341,16 @@ MCP 렌더링의 \texttt{targetLufs}는 $[-70,0]$을 받는다. 값을 주면 �
 \label{tab:export-checklist}
 \end{table}
 
+\subsection{프리즈, 스템, MCP/CLI 렌더링 등록}
+
+\begin{itemize}
+  \item \textbf{프리즈 흐름(믹싱 면)}: 프리즈는 트랙을 오프라인으로 오디오에 굽고, 재생은 그 구운 파일을 읽으며 트랙의 실시간 CPU가 풀린다. 내용과 장치 파라미터는 잠기지만 믹서 볼륨, 팬, 센드 게인, 뮤트, 솔로는 살아 있고 페이더는 회색이 되지 않는다. 해동 후 편집하면 다시 프리즈해야 다시 굽는다. 내보내기는 구운 파일을 읽지 않고 라이브 소스에서 다시 렌더링하므로 프리즈가 아끼는 것은 재생 CPU뿐이다. 잠금 목록과 입구는 사용자 가이드 3장에 있으며 여기서 반복하지 않는다.
+  \item \textbf{굽기 규칙}: \texttt{Float32} 고정, 프로젝트 샘플레이트, 노멀라이즈 없음, 내보내기 라우드니스 설정의 영향도 받지 않는다. 굽기 클론에서는 모든 트랙의 mute/solo가 리셋되고 마스터 인서트는 제거된다. 내용이 있고 마스터 버스에 닿는 버스 트랙은 프리즈 가능, 마스터 버스는 불가. 비었거나 들리지 않는 트랙은 \texttt{NoAudibleContent}로 거부. 산출물은 시스템 임시 디렉터리의 \texttt{yeban-frozen-bake-<track>.wav}에 떨어진다. 실패는 여덟 가지 \texttt{FreezeBakeError}: \texttt{TrackNotFound}, \texttt{TrackNotFrozen}, \texttt{MasterBus}, \texttt{NoAudibleContent}, \texttt{RenderFailed}, \texttt{UnexpectedChannels}, \texttt{DigestMismatch}, \texttt{BakeWriteFailed}. 모두 크게 보고하고 조용히 격하하지 않는다.
+  \item \textbf{MCP 렌더링 옵션}: \texttt{yeban\_render\_master}의 \texttt{format}은 필수이고 기본값이 없다. 합법값 여섯 가지 \texttt{wav}/\texttt{rf64}/\texttt{bw64}/\texttt{mp3}/\texttt{ogg}/\texttt{flac}. 구간은 \texttt{startTick}/\texttt{endTick}(왼쪽 닫힘, 오른쪽 열림, 진짜 구간 렌더링), 길이는 \texttt{frames} 또는 \texttt{durationSeconds}(함께 주면 같은 프레임 수여야 함). 그 밖에 \texttt{threads}, \texttt{contributions}(트랙별 기여, 비용 $1+N$회 렌더링), 샘플 예산 \texttt{maxSampleFiles}/\texttt{maxSampleFrames}, BW64 전용 \texttt{adm} 객체. 비동기는 \texttt{yeban\_render\_master\_start}가 즉시 \texttt{renderId}를 반환하고 \texttt{yeban\_render\_master\_status}가 \texttt{state}와 \texttt{phase}(\texttt{master} $\rightarrow$ \texttt{contributions} $\rightarrow$ \texttt{writing})를 보고한다. 타임아웃으로 결과를 추측하지 말 것.
+  \item \textbf{스템 내보내기}: \texttt{yeban\_export\_stems}는 신호 있는 모든 트랙을 32-bit float WAV로 바운스하고 \texttt{stems-manifest.json}을 쓴다. 디더 없음, 라우드니스 재설정 없음, 트랙 간 레벨 유지. \texttt{includeBuses}는 기본 꺼짐이라 AuxReturn 버스는 기본으로 내보내지 않고 \texttt{skippedTracks}에 이름이 오른다. \texttt{trackIds}로 부분집합 선택(빈 배열 거부), \texttt{dryRun}은 쓰지 않고 측정만. 대상 파일이 이미 있으면 부분 덮어쓰기 없이 전체 배치를 거부. 주 규칙은 사용자 가이드 1, 8장.
+  \item \textbf{CLI 렌더링 스위치}: \texttt{--wav-frames}, \texttt{--wav-seconds}(서로 배타), \texttt{--wav-bit-depth}, \texttt{--wav-sample-rate}, \texttt{--render-threads}, \texttt{--export-stems}, \texttt{--stems-track-ids}. CLI와 MCP는 단위가 같아 프레임, 초, 스레드, 스템 선택이 일대일 대응하고 \texttt{--wav-frames}는 MCP \texttt{frames}와 프레임 단위로 맞는다. 입구를 바꿔도 규칙은 바뀌지 않는다.
+\end{itemize}
+
 \section{아직 제공되지 않는 것과 경계}
 
 \begin{table}[htbp]

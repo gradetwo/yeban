@@ -339,6 +339,16 @@ MCP 渲染的 \texttt{targetLufs} 接受 $[-70,0]$，给了就施加增益去够
 \label{tab:export-checklist}
 \end{table}
 
+\subsection{冻结、分轨与 MCP/CLI 渲染登记}
+
+\begin{itemize}
+  \item \textbf{冻结工作流（混音面）}：冻结把轨离线烘焙成音频，播放读烘焙、释放该轨的实时 CPU；冻结后内容与设备参数锁定，但混音台音量、声像、发送增益、静音与独奏仍可用，推子不灰。解冻后改动须重新冻结才重烘焙；导出不读烘焙、按实时源重渲染，冻结省的只是播放 CPU。锁定清单与入口见用户手册第 3 章，本卷不重复。
+  \item \textbf{冻结烘焙口径}：烘焙固定 \texttt{Float32}、工程采样率、不归一化，也不受导出响度设置影响；烘焙克隆里全轨 mute/solo 复位、母带插入摘除。有内容且能到主总线的总线轨可冻结，主总线不可冻结；空轨或无可闻内容以 \texttt{NoAudibleContent} 拒绝。产物落系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}。失败分八类 \texttt{FreezeBakeError}：\texttt{TrackNotFound}、\texttt{TrackNotFrozen}、\texttt{MasterBus}、\texttt{NoAudibleContent}、\texttt{RenderFailed}、\texttt{UnexpectedChannels}、\texttt{DigestMismatch}、\texttt{BakeWriteFailed}，逐类响亮报错、不静默降级。
+  \item \textbf{MCP 渲染选项枚举}：\texttt{yeban\_render\_master} 的 \texttt{format} 必填、无缺省，合法值六种 \texttt{wav}/\texttt{rf64}/\texttt{bw64}/\texttt{mp3}/\texttt{ogg}/\texttt{flac}；区间用 \texttt{startTick}/\texttt{endTick}（左闭右开、真区间渲染），长度用 \texttt{frames} 或 \texttt{durationSeconds}（同给须指向同一帧数），另有 \texttt{threads}、\texttt{contributions}（逐轨贡献，成本 $1+N$ 次渲染）、采样预算 \texttt{maxSampleFiles}/\texttt{maxSampleFrames} 与仅 BW64 的 \texttt{adm} 对象。异步走 \texttt{yeban\_render\_master\_start} 立即返回 \texttt{renderId}，再用 \texttt{yeban\_render\_master\_status} 查 \texttt{state} 与 \texttt{phase}（\texttt{master} $\rightarrow$ \texttt{contributions} $\rightarrow$ \texttt{writing}），不要靠超时猜结果。
+  \item \textbf{分轨导出}：\texttt{yeban\_export\_stems} 把每条能出信号的轨弹成 32-bit float WAV 并写 \texttt{stems-manifest.json}；不抖动、不重定响度，保轨间电平。\texttt{includeBuses} 缺省关，AuxReturn 总线缺省不导、记入 \texttt{skippedTracks}；\texttt{trackIds} 点名子集（空数组拒绝），\texttt{dryRun} 只测不写；目标文件已存在则整批拒绝，不部分覆盖。主体口径见用户手册第 1、8 章。
+  \item \textbf{CLI 渲染开关}：\texttt{--wav-frames}、\texttt{--wav-seconds}（两者互斥）、\texttt{--wav-bit-depth}、\texttt{--wav-sample-rate}、\texttt{--render-threads}、\texttt{--export-stems} 与 \texttt{--stems-track-ids}。CLI 与 MCP 同量纲：帧数、秒数、线程数与分轨选取一一对应，\texttt{--wav-frames} 与 MCP \texttt{frames} 逐帧对齐，换入口不换口径。
+\end{itemize}
+
 \section{尚未提供与边界}
 
 \begin{table}[htbp]
