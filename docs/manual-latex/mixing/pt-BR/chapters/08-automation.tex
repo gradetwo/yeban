@@ -110,7 +110,7 @@ faixa efetiva de exibição da faixa, e um ponto novo usa linear por padrão.
 Se um ponto existente estiver a até 8 pixels do clique, seu valor é
 atualizado e sua curva e identidade originais são preservadas; um segundo
 ponto no mesmo tick não é criado. Este ponto de entrada por clique só pode
-editar pontos em uma faixa existente; não pode criar uma faixa. Um ponto atingido também pode ser arrastado: nada é confirmado durante o arraste e, ao soltar, uma única escrita fixa o novo tick e o novo valor, com a curva inalterada; Alt+clique exclui o ponto atingido; Ctrl+clique apenas cicla a curva desse ponto (linear → exponencial → logarítmica → curva em S) sem mudar o tick nem o valor. Agarrar para arrastar é mais rigoroso: o ponteiro precisa estar dentro de 8 px tanto na horizontal (eixo de tempo) quanto na vertical; um ponto no mesmo tick, mas 9 px deslocado na vertical, ainda pode ser editado com clique, trocar de curva com Ctrl+clique e ser excluído com Alt+clique, mas ao arrastar não é agarrado e cai na seleção por caixa.
+editar pontos em uma faixa existente; não pode criar uma faixa. Um ponto atingido também pode ser arrastado: nada é confirmado durante o arraste e, ao soltar, uma única escrita fixa o novo tick e o novo valor, com a curva inalterada; Alt+clique exclui o ponto atingido; Cmd/Ctrl+clique apenas cicla a curva desse ponto (linear → exponencial → logarítmica → curva em S) sem mudar o tick nem o valor. Agarrar para arrastar é mais rigoroso: o ponteiro precisa estar dentro de 8 px tanto na horizontal (eixo de tempo) quanto na vertical; um ponto no mesmo tick, mas 9 px deslocado na vertical, ainda pode ser editado com clique, trocar de curva com Cmd/Ctrl+clique e ser excluído com Alt+clique, mas ao arrastar não é agarrado e cai na seleção por caixa.
 
 Um Shift+clique no mesmo ponto usa a via "adição explícita": cria um ponto esteja ou não dentro da
 tolerância de 8 px de um ponto existente, e esse ponto mantém o valor — é a via para "colocar mais um
@@ -142,7 +142,7 @@ Mostrar/ocultar & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; menu Exibir & visível 
 Adicionar/editar ponto & clique dentro de uma banda de faixa & somente faixas existentes; até 8 px conta como o mesmo ponto; ponto novo é linear \\
 Excluir ponto & Alt+clique no ponto atingido (tolerância de 8 px) & também pelo MCP \texttt{removeAutomationPoint} \\
 Shift+clique & adicionar um ponto explicitamente & cria um ponto mesmo dentro da tolerância de 8 px; o ponto existente mantém seu valor \\
-Mudar curva & Ctrl+clique no ponto atingido para ciclar sua curva & linear → exponencial → logarítmica → curva em S → linear; também pela \texttt{curve} do ponto no MCP ou JSON do projeto \\
+Mudar curva & Cmd/Ctrl+clique no ponto atingido para ciclar sua curva & linear → exponencial → logarítmica → curva em S → linear; também pela \texttt{curve} do ponto no MCP ou JSON do projeto \\
 Criar faixa & sem entrada na interface & escreva o primeiro ponto (MCP \texttt{yeban\_edit\_automation}) ou edite o JSON do projeto \\
 Flags de leitura/escrita & um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch}; a cabeça da faixa também tem um botão de chave de leitura que alterna \texttt{readEnabled} & a chave de leitura e os atributos do modo de escrita continuam sendo alterados pelo MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
 
@@ -523,7 +523,7 @@ Criar/excluir faixas na interface & somente escrevendo um ponto ou editando o pr
 Arrastar pontos & sim; arrastar um ponto atingido escreve uma vez o novo tick e valor ao soltar, sem pré-visualização ao vivo durante o arraste \\
 Selecionar pontos por retângulo & nenhum; arrastar uma banda vazia só seleciona clipes por retângulo, não pontos \\
 Excluir em lote & nenhum; os pontos são excluídos um de cada vez com Alt+clique \\
-Mudar a curva do ponto & sim; Ctrl+clique cicla a curva; o clique preserva a curva, pontos novos são lineares \\
+Mudar a curva do ponto & sim; Cmd/Ctrl+clique cicla a curva; o clique preserva a curva, pontos novos são lineares \\
 Chaves de leitura/escrita e seletor de modo & botão de modo de escrita: sim (um por faixa, \texttt{Off}$\leftrightarrow$\texttt{Touch}); botão de chave de leitura: sim (cabeça da faixa, alterna \texttt{readEnabled}); os atributos de leitura também mudam pelo MCP \\
 
 Chaves de leitura/escrita e seletor de modo & botão de modo de escrita: sim (um por faixa, \texttt{Off}$\leftrightarrow$\texttt{Touch}); botão de chave de leitura: sim (um por cabeçalho de faixa, 64px, clique para alternar); o MCP é uma entrada paralela \\

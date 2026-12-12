@@ -370,6 +370,28 @@ La \texttt{setTransportConfig} de MCP n'accepte que quatre clés (\texttt{kind},
 
 Le temps accentué ne peut être ni coupé ni modifié : le premier temps d'une mesure est toujours le temps fort et tous les autres sont faibles. Il n'y a pas d'interrupteur dans l'interface, pas de champ via MCP et aucune option qui le coupe ou change le rapport fort/faible.
 
+\subsection{Résumé des modificateurs de la souris}
+
+Les gestes de souris avec modificateurs sont fixes comme les touches : codés en dur dans l'interface, sans réglage ni point de réassignation, et non personnalisables. Le tableau résume les gestes de chaque surface ; les détails sont dans les chapitres correspondants.
+
+\begin{longtable}{@{}p{5.2cm}p{9.5cm}@{}}
+\toprule
+Geste & Effet \\
+\midrule
+\endfirsthead
+\toprule
+Geste & Effet \\
+\midrule
+\endhead
+\texttt{Shift+cadre / Ctrl/Cmd+cadre} & Ajouter à / soustraire de la sélection des clips de l'arrangement et des notes du rouleau (la soustraction prime) \\
+\texttt{Shift/Ctrl/Cmd+clic sur une note} & Ajouter une note à la sélection ou l'en retirer \\
+\texttt{Shift+glisser un fader} & Réglage fin à 0,1 dB/px (glissement grossier 0,75 dB/px) \\
+\texttt{Alt+clic sur la vue d'ensemble} & Solo de l'une des 8 bandes de fréquences à la hauteur du clic (sans effet repliée) \\
+\texttt{Alt+molette} & Zoom horizontal dans le rouleau de piano (Shift redondant) ; zoom vertical dans l'arrangement \\
+\texttt{Alt+clic / Cmd/Ctrl+clic sur un point d'automatisation} & Supprimer le point / faire tourner sa courbe \\
+\bottomrule
+\end{longtable}
+
 \section{Cartographie des sujets d'aide}
 
 \paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] sont directionnelles, et non les deux côtés d'un même interrupteur --- [ fixe la ligne principale, ] fixe la branche de proposition IA. La proposition par défaut est le dernier état enregistré. Textes des messages (Toast, mot pour mot, en chinois) : « 暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听 » ; « 与上次保存无差异，没有可试听的内容 » ; « 还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比 ».

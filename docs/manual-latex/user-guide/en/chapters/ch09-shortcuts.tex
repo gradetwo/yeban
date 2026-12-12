@@ -361,6 +361,28 @@ Defaults: the metronome starts off and count-in at 0 bars (the demo project pres
 When the bar is narrower than 2200 px, the stepper and the metronome button move into the ``\ldots'' overflow popup. The click is 1 kHz and 4 ms long, with a strong-beat gain of 0.5 and a weak-beat gain of 0.25 (about 6 dB apart), peak-normalised and truncated at 1024 frames. The metronome switch is off by default (\texttt{metronome\_enabled=false}) and is saved with the project.
 The accented beat cannot be switched off or changed: the first beat of a bar is always the strong beat and every other beat is weak. There is no switch in the interface, no field over MCP and no option at all that turns it off or alters the strong/weak relation.
 
+\subsection{Mouse Modifier Summary}
+
+Mouse modifier gestures are fixed like keys: hard-coded in the interface, with no settings entry and no rebinding entry point, and cannot be customized. The table summarizes the gestures on each surface; see the respective chapters for details.
+
+\begin{longtable}{@{}p{5.2cm}p{9.5cm}@{}}
+\toprule
+Gesture & Effect \\
+\midrule
+\endfirsthead
+\toprule
+Gesture & Effect \\
+\midrule
+\endhead
+\texttt{Shift+marquee / Ctrl/Cmd+marquee} & Add to / subtract from the selection of arrangement clips and roll notes (subtract takes precedence) \\
+\texttt{Shift/Ctrl/Cmd+click a note} & Add one note to the selection or remove it \\
+\texttt{Shift+drag a fader} & Fine adjustment at 0.1 dB/px (coarse drag 0.75 dB/px) \\
+\texttt{Alt+click the song overview} & Solo one of 8 frequency bands at the click height (inert when collapsed) \\
+\texttt{Alt+wheel} & Horizontal zoom in the piano roll (Shift redundant); vertical zoom in the arrangement \\
+\texttt{Alt+click / Cmd/Ctrl+click an automation point} & Delete the point / cycle its curve \\
+\bottomrule
+\end{longtable}
+
 \section{Help Topic Mapping}
 
 \paragraph{A/B blind audition} A/B blind audition: the two keys [ and ] are directional, not two sides of one toggle switch --- [ pins the main line, ] pins the AI proposal branch. The default proposal is the last saved state. Toast texts (verbatim, shown in Chinese): ``暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听''; ``与上次保存无差异，没有可试听的内容''; ``还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比''.

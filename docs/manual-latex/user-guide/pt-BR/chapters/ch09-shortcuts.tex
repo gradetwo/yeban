@@ -339,6 +339,28 @@ O \texttt{setTransportConfig} do MCP aceita apenas quatro chaves (\texttt{kind},
 
 O tempo acentuado não pode ser desligado nem alterado: o primeiro tempo do compasso é sempre o forte e todos os outros são fracos. Não há interruptor na interface, nem campo pelo MCP, nem qualquer opção que o desligue ou mude a relação forte/fraco.
 
+\subsection{Resumo de modificadores do mouse}
+
+Os gestos do mouse com modificadores são fixos como as teclas: escritos no código da interface, sem ajuste nem ponto de reatribuição, e não podem ser personalizados. A tabela resume os gestos de cada superfície; os detalhes estão nos capítulos correspondentes.
+
+\begin{longtable}{@{}p{5.2cm}p{9.5cm}@{}}
+\toprule
+Gesto & Efeito \\
+\midrule
+\endfirsthead
+\toprule
+Gesto & Efeito \\
+\midrule
+\endhead
+\texttt{Shift+moldura / Ctrl/Cmd+moldura} & Adicionar a / subtrair da seleção de clips do arranjo e notas do piano roll (a subtração tem prioridade) \\
+\texttt{Shift/Ctrl/Cmd+clique numa nota} & Adicionar uma nota à seleção ou removê-la \\
+\texttt{Shift+arrastar um fader} & Ajuste fino de 0,1 dB/px (arraste grosso 0,75 dB/px) \\
+\texttt{Alt+clique na visão geral da música} & Solo de uma das 8 bandas de frequência na altura do clique (sem efeito recolhida) \\
+\texttt{Alt+roda} & Zoom horizontal no piano roll (Shift redundante); zoom vertical no arranjo \\
+\texttt{Alt+clique / Cmd/Ctrl+clique num ponto de automação} & Excluir o ponto / ciclar sua curva \\
+\bottomrule
+\end{longtable}
+
 \section{Mapeamento de tópicos de ajuda}
 
 \paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] são direcionais, não os dois lados de um mesmo interruptor --- [ fixa a linha principal, ] fixa a ramificação de proposta de IA. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
