@@ -384,6 +384,15 @@ de compás y el código de tiempo leen \texttt{BarGrid} por tramos: tras un camb
 a 3/4, la longitud del compás y el código de tiempo siguen el nuevo compás desde ese
 punto. El indicador superior y la etiqueta de compás de la barra de transporte siguen mostrando solo
 el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto sin secciones, notas, audio ni puntos de automatización; un proyecto con contenido los descarta por completo; una indicación de compás fuera de rango (numerador $>32$ o denominador fuera de 1/2/4/8/16/32) no se adopta ni siquiera en un proyecto así: se descarta toda la clase y se deja registrado el motivo) y una importación Logic.
+
+el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto sin
+secciones, notas, audio ni puntos de automatización; cualquier otro proyecto los
+descarta por completo, y una indicación fuera de rango --- numerador > 32 o
+denominador fuera de 1/2/4/8/16/32 --- se descarta por completo incluso en un
+proyecto así, con el motivo en el resumen de importación) y una importación Logic.
+El \texttt{setTimeSignaturePoint} de MCP puede caer en cualquier tick $\ge$ 1: un
+punto de cambio fuera de la línea de compás acorta el compás anterior, y dentro de
+un compás acortado la lectura de timecode rechaza las posiciones que no existen.
 El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
 mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
 compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación

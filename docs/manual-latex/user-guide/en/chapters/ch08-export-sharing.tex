@@ -384,7 +384,9 @@ but keep their channel slot. Explicit note channels are preserved per note; only
 notes without a channel fall back to the track slot, and drum tracks are forced
 to channel 9. The PPQ matches the project (960). Constructs beyond notes are not
 guaranteed to fit into SMF; keep using the \texttt{.yeban} container when you
-need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written.
+need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written. When a signature denominator is not a power of
+two, the whole SMF export fails (UnsupportedTimeSignature); normal entry points
+cannot create such a project --- only a hand-edited project file triggers it.
 
 If a time signature denominator is not a power of two, the whole SMF export fails (\texttt{UnsupportedTimeSignature}) rather than skipping that point; no normal entry point can create such a project --- only hand-editing a project file can trigger it.
 
@@ -444,6 +446,11 @@ Note that importing a file with tempo information adopts the file BPM and
 ticks $>$ 0 write change points, and old tempo points absent from the file are
 removed. Existing notes keep their absolute ticks, but their audible timing
 follows the new tempo. Time signature is different and is adopted only into a project with no sections, notes, audio or automation points; an out-of-range meter (numerator $>32$, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project --- the whole class is dropped, with the reason recorded. To name the source file directly, use
+
+follows the new tempo. Time signature is different: meter points are adopted only into a project with
+no sections, notes, audio or automation points, and an out-of-range meter
+(numerator greater than 32, or a denominator outside 1/2/4/8/16/32) is dropped
+wholesale even there, with the reason left in the import report. To name the source file directly, use
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 Importing a MIDI file with SMPTE time division is loudly rejected at parse time (\texttt{UnsupportedTimecode}); it is never silently converted. SMPTE offsets in the file (FF 54) are likewise dropped, as the model has no field for them. This is separate from ``no external timecode sync'': one is an import error, the other is the live-sync policy. SMF format 2 (Sequential) files are likewise loudly rejected on import.

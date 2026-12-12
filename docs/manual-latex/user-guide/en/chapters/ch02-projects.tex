@@ -356,7 +356,9 @@ The “New project” pane of the startup chooser opens in exactly this state: t
 
 The project sample rate is fixed at creation; the device sample rate is a different thing, changed in Settings $\to$ Audio..., where it follows the project by default (see the device-rate and real-time conversion part of Troubleshooting).
 
-\subsection{Time-signature changes and the overview boundary}
+After opening a project, there are two ways to change the time signature: the time signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: \texttt{setTimeSignature} (top-level time signature) and \texttt{setTimeSignaturePoint} (a point in the time signature map).
+
+\subsection{Time signature changes and the overview boundary}
 
 A project uses the top-level time signature at tick 0; points in
 \texttt{time\_signature\_map} at tick $>0$ change the meter from that tick onward.
@@ -364,6 +366,15 @@ Bar lines and timecode read \texttt{BarGrid} segment by segment, so after a 4/4 
 3/4 change, bar length and timecode follow the new meter from that point. The
 top-bar meter readout and the piano-roll meter label still show only the top-level
 value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections, notes, audio or automation points; a project with content drops them wholesale; an out-of-range meter (numerator $>32$, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project --- the whole class is dropped, with the reason recorded), and a Logic import. Meter changes do not
+
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections,
+notes, audio or automation points; any other project drops them wholesale, and an
+out-of-range meter --- numerator greater than 32, or a denominator outside
+1/2/4/8/16/32 --- is dropped wholesale even into such a project, with the reason
+left in the import report), and a Logic import. The MCP
+\texttt{setTimeSignaturePoint} may land on any tick $\ge$ 1: a change point that
+is not on a bar line truncates the preceding bar, and inside a truncated bar the
+timecode readout refuses positions that do not exist. Meter changes do not
 alter audio duration or clip length, and do not move existing notes or clips. The
 song overview's note beat axis still uses the top-level meter; a non-empty map
 shows a notice about the meter gap. This is a registered limitation, not a failure.

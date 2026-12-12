@@ -378,7 +378,10 @@ piste audible contenant réellement du contenu MIDI exportable (notes ou CC) don
 exportées mais conservent leur emplacement de canal ; les canaux explicites sont conservés note par note,
 seules les notes sans canal retombent sur l'emplacement de la piste, et les pistes de batterie sont forcées
 sur le canal 9 ; le PPQ est celui du projet (960). Les constructions autres que les notes ne sont pas
-garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur \texttt{.yeban}. Les glissés (slide) sont repliés dans la courbe de pitch bend (porteuse standard E0) ; lorsque la plus grande déviation d'une piste dépasse ±2 demi-tons, l'encodeur écrit la sensibilité de pitch bend RPN (CC 101/100/6/38) au tick 0 du canal et convertit toutes les déviations selon la nouvelle plage, plafonnée à 24 demi-tons. L'export écrit aussi l'armure (la tonalité du projet), le titre (le titre du projet, comme nom de la piste conductor) et le copyright (l'auteur du projet, en FF 02) ; les chaînes vides ne sont pas écrites.
+garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur \texttt{.yeban}. Les glissés (slide) sont repliés dans la courbe de pitch bend (porteuse standard E0) ; lorsque la plus grande déviation d'une piste dépasse ±2 demi-tons, l'encodeur écrit la sensibilité de pitch bend RPN (CC 101/100/6/38) au tick 0 du canal et convertit toutes les déviations selon la nouvelle plage, plafonnée à 24 demi-tons. L'export écrit aussi l'armure (la tonalité du projet), le titre (le titre du projet, comme nom de la piste conductor) et le copyright (l'auteur du projet, en FF 02) ; les chaînes vides ne sont pas écrites. Si le dénominateur d’un chiffrage n’est
+pas une puissance de deux, l’export SMF entier échoue
+(UnsupportedTimeSignature) ; les entrées normales ne peuvent pas créer un tel
+projet : seul un fichier de projet modifié à la main le déclenche.
 
 Si le dénominateur d'un chiffrage de mesure n'est pas une puissance de deux, tout l'export SMF échoue (\texttt{UnsupportedTimeSignature}) au lieu de sauter ce point ; aucune voie normale ne peut créer un tel projet --- seule la modification à la main d'un fichier de projet peut le déclencher.
 
@@ -432,6 +435,11 @@ Attention : importer un fichier avec des informations de tempo adopte le BPM et 
 \texttt{tempo\_map} du fichier même dans un projet non vide : le tick 0 écrit \texttt{bpm}, les ticks $>$ 0
 écrivent des points de changement, et les anciens points absents du fichier sont supprimés. Les notes
 existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau tempo. Le chiffrage de mesure, lui, n'est adopté que dans un projet sans sections, notes, audio ni points d'automatisation ; un chiffrage hors limites (numérateur $>32$ ou dénominateur hors de 1/2/4/8/16/32) n'est pas adopté même dans un tel projet : toute la classe est rejetée, avec le motif consigné. Pour spécifier directement le fichier source,
+
+existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau tempo. Le chiffrage de mesure, lui, n’est adopté que dans un projet sans sections,
+notes, audio ni points d’automatisation ; un chiffrage hors plage (numérateur >
+32 ou dénominateur hors de 1/2/4/8/16/32) est rejeté entièrement même dans un tel
+projet, avec le motif laissé dans le résumé d’import. Pour spécifier directement le fichier source,
 utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 L'importation d'un fichier MIDI avec division temporelle SMPTE est rejetée bruyamment à l'analyse (\texttt{UnsupportedTimecode}) ; elle n'est jamais convertie en silence. Les décalages SMPTE du fichier (FF 54) sont également abandonnés, car le modèle n'a pas de champ pour eux. C'est différent de « pas de synchronisation externe de timecode » : l'un est une erreur d'importation, l'autre la règle de synchronisation en direct. Les fichiers SMF au format 2 (Sequential) sont également rejetés explicitement à l'importation.

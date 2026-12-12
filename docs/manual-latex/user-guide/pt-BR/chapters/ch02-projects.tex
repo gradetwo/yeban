@@ -381,6 +381,15 @@ linhas de compasso e o timecode leem \texttt{BarGrid} por trechos: depois de uma
 mudança de 4/4 para 3/4, a duração do compasso e o timecode seguem a nova fórmula
 a partir desse ponto. O indicador superior e o rótulo de compasso no piano roll
 continuam mostrando apenas o valor superior; mudanças de compasso podem ser gravadas de quatro formas: pela leitura de compasso na barra de transporte (clique para editar --- a fórmula de compasso superior muda junto, e o ponto de mudança cai logo após a próxima linha de compasso seguinte ao compasso do cursor de reprodução), pelas chamadas MCP \texttt{setTimeSignature} (fórmula superior) e \texttt{setTimeSignaturePoint} (ponto no mapa), pela importação MIDI (os pontos de compasso são adotados apenas em um projeto sem seções, notas, áudio nem pontos de automação; em um projeto com conteúdo são descartados por inteiro; uma fórmula de compasso fora do intervalo (numerador $>32$ ou denominador fora de 1/2/4/8/16/32) não é adotada nem mesmo em um projeto assim: toda a classe é descartada, com o motivo registrado) e pela importação Logic. A mudança de compasso não altera a duração de
+
+continuam mostrando apenas o valor superior; mudanças de compasso podem ser gravadas de quatro formas: pela leitura de compasso na barra de transporte (clique para editar --- a fórmula de compasso superior muda junto, e o ponto de mudança cai logo após a próxima linha de compasso seguinte ao compasso do cursor de reprodução), pelas chamadas MCP \texttt{setTimeSignature} (fórmula superior) e \texttt{setTimeSignaturePoint} (ponto no mapa), pela importação MIDI (os pontos de compasso são adotados apenas em um projeto sem
+seções, notas, áudio e pontos de automação; qualquer outro projeto os descarta por
+inteiro, e uma fórmula fora do intervalo --- numerador > 32 ou denominador fora de
+1/2/4/8/16/32 --- é descartada por inteiro mesmo em um projeto assim, com o motivo
+no resumo de importação) e pela importação Logic. O \texttt{setTimeSignaturePoint}
+do MCP pode cair em qualquer tick $\ge$ 1: um ponto de mudança fora da linha de
+compasso encurta o compasso anterior, e dentro de um compasso encurtado a leitura
+de timecode recusa posições que não existem. A mudança de compasso não altera a duração de
 áudio nem a duração dos clipes, e não move notas ou clipes existentes. O eixo de
 pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra um aviso de lacuna conhecida. É uma limitação registrada, não uma falha.
 

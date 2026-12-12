@@ -380,6 +380,16 @@ barres de mesure et le timecode lisent \texttt{BarGrid} segment par segment : ap
 passage de 4/4 à 3/4, la longueur de mesure et le timecode suivent la nouvelle mesure à
 partir de ce point. L'indicateur supérieur et l'étiquette de mesure du piano roll
 affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet sans sections, notes, audio ni points d'automatisation ; un projet avec du contenu les rejette entièrement ; un chiffrage de mesure hors limites (numérateur $>32$ ou dénominateur hors de 1/2/4/8/16/32) n'est pas adopté même dans un tel projet : toute la classe est rejetée, avec le motif consigné) et un import Logic. Un changement de mesure ne modifie pas la durée audio ni la
+
+affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet sans
+sections, notes, audio ni points d'automatisation ; tout autre projet les rejette
+entièrement, et un chiffrage hors plage --- numérateur > 32 ou dénominateur hors de
+1/2/4/8/16/32 --- est rejeté entièrement même dans un tel projet, avec le motif
+laissé dans le résumé d'import) et un import Logic. Le
+\texttt{setTimeSignaturePoint} du MCP peut tomber sur n'importe quel tick $\ge$ 1 :
+un point de changement hors ligne de mesure raccourcit la mesure précédente, et
+dans une mesure raccourcie la lecture du timecode refuse les positions qui
+n'existent pas. Un changement de mesure ne modifie pas la durée audio ni la
 longueur des clips, et ne déplace pas les notes ou clips existants. L'axe des temps du
 panorama utilise encore la mesure supérieure ; une carte non vide affiche un avis sur la lacune de mesure. C'est une limitation enregistrée, pas une panne.
 
