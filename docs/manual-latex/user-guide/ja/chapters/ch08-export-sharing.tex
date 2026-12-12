@@ -489,6 +489,8 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 
 エクスポートの制限を先に知っておいてください：\texttt{attributes} には \texttt{divisions} と \texttt{time} しかなく、音部記号（clef）も調号（key）も書きません。\texttt{voice} と \texttt{staff} は常に 1 で、大譜表への分割はありません。slide、pitch-bend、歌詞は書き出されず、数えられます。外部ソフトで開くとその既定の音部記号が適用されるため、低音域の音符はト音記号の譜表の下の加線に集まります。
 
+書き出しにはさらに三つの境界があります。第一に、\texttt{.mxl} は取り込み専用です。書き出しは常に素の XML テキストを書き、拡張子を検証しません。出力先を \texttt{.mxl} にしても圧縮コンテナを装ったテキストになるだけで、後から拡張子を変えても zip にはなりません。第二に、スキップと降格は理由ごとに数えられ、reason は全部で 22 種です：\texttt{note-slide/pitch-bend/lyrics/probability/ratchet/micro-timing-not-exported}、\texttt{overlapping-note}、\texttt{zero-duration-note}、\texttt{pitch-out-of-range}、\texttt{audio-clip/master-track-clips/loop-not-unrolled}、\texttt{audio-track-not-exported}、\texttt{track-missing}、\texttt{muted-placement-skipped}、\texttt{missing-clip-pool-entry}、\texttt{duplicate-part-id}、\texttt{voice-or-staff-normalized}、\texttt{tempo-map/time-signature-map/time-signature-at-zero-ignored}、\texttt{time-signature-record-invalid}。受領証は reason ごとに集計します。第三に、空の書き出しは空ファイルではありません。書き出せる音符がなくても空の part \texttt{P1} を一つ書き、part 名がなければ \texttt{Music}（先頭）または \texttt{Part N} に戻し、ルートは常に \texttt{score-partwise} version 4.0、小節は順に番号を振ります。書き出しにトラック選択・時間範囲・移調のオプションはありません。
+
 夜半には内蔵の五線譜ビューがありません。インポートにはファイルメニューの入口がありますが、エクスポートには GUI 入口がない（CLI と MCP のみ）ので、ファイルメニューに MusicXML エクスポートが見つからないのは正常です。
 コマンドラインの読み込みはウィンドウなし経路でのみ実行されます：ウィンドウ経路で \texttt{--import-musicxml} を与えると用法エラーになります。読み込み自体は実行され \texttt{imported-musicxml:} 回執を出しますが、結果が書き出されるのは \texttt{--save-as} か \texttt{--export-*} と組み合わせたときだけで、そうでなければプロセス終了とともにメモリ上の変更は破棄されます。GUI からの読み込みはファイルメニューを使い、このスイッチには依存しません。
 
@@ -506,6 +508,8 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
   \item 確率・ラチェット・微小な長さは書き出されず、\texttt{note-probability-not-exported} と \texttt{note-ratchet-not-exported} に数えられます。
   \item \texttt{.mxl}（圧縮 MusicXML）に書き出し経路はなく、読み込み専用です。書き出しは常に \texttt{.musicxml} テキストです。
 \end{itemize}
+
+書き出しはここまでです。夜半は組版も印刷もしません。紙の譜面が必要なら、この MusicXML を外部の記譜ソフトに渡してください。
 
 ギターの運指と弦の指示は読み込まれません。MusicXML の \texttt{technical} 配下の \texttt{fingering}（運指）、\texttt{string}（弦番号）、\texttt{fret}（フレット）と \texttt{staff-tuning}（チューニング）は読み込み時に破棄され、音符の属性にはなりません。破棄された要素は MCP 読み込みレシートの \texttt{ignoredElements} でのみ確認でき、GUI とコマンドラインの読み込みでは現在、破棄リストは表示されません。MusicXML 書き出しも運指・弦・チューニングを書かないため、読み込みから書き出しへの往復ではこれらの記号は保持されません。音符自体にも運指や弦を注記できず、プロジェクトはそのような情報を保存しません。TAB 専用形式（Guitar Pro など）は読み込めず、楽譜の読み込みは MusicXML と \texttt{.mxl} のみです。
 
