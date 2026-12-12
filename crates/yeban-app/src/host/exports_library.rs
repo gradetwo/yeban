@@ -3608,7 +3608,7 @@ pub(super) fn refresh_drum_pattern(
     clip_id: EntityId,
 ) -> Result<(), String> {
     let styles = ok_or_return!(
-        yeban_theory::factory_drum_styles(),
+        yeban_theory::factory_drum_styles_cached(),
         Err("出厂风格预置读取失败".to_owned())
     );
     let style_index = ui.get_drum_gen_style_index();
@@ -3703,7 +3703,27 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     /// 原声鼓组的**可选采样库**提示：缺多少条、下一步装哪件。
     fn drum_gen_kit_note_for(preset: &yeban_theory::DrumStylePreset) -> String {
         use crate::bridge::AcousticKitSampleStatus;
-        match crate::bridge::acoustic_kit_sample_status(preset) {
+        // T-FIX-2016793：原声鼓组提示要同步读 SFZ 文本、解析全部 region、
+        // 逐样本读 WAV 头并 stat（`acoustic_kit_sample_status`），切风格时
+        // 在 UI 线程上跑，1 vCPU 上可达百毫秒级。提示只是建议文案（生成时
+        // 引擎装载仍会真查），按 (风格 id, SFZ 路径) 缓存 30 s，重复切回
+        // 同一风格不再重扫磁盘。
+        thread_local! {
+            static KIT_NOTE_CACHE: RefCell<
+                Option<(String, Option<String>, std::time::Instant, String)>,
+            > = const { RefCell::new(None) };
+        }
+        if let Some(note) = KIT_NOTE_CACHE.with(|slot| {
+            slot.borrow().as_ref().and_then(|(id, sfz, at, note)| {
+                (id == &preset.id
+                    && sfz == &preset.sfz_path
+                    && at.elapsed() < std::time::Duration::from_secs(30))
+                .then(|| note.clone())
+            })
+        }) {
+            return note;
+        }
+        let note = match crate::bridge::acoustic_kit_sample_status(preset) {
             AcousticKitSampleStatus::NotAcoustic | AcousticKitSampleStatus::Ready { .. } => {
                 String::new()
             }
@@ -3717,7 +3737,16 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             AcousticKitSampleStatus::Unreadable { reason, .. } => {
                 format!("原声鼓组暂不可用：{reason}")
             }
-        }
+        };
+        KIT_NOTE_CACHE.with(|slot| {
+            *slot.borrow_mut() = Some((
+                preset.id.clone(),
+                preset.sfz_path.clone(),
+                std::time::Instant::now(),
+                note.clone(),
+            ));
+        });
+        note
     }
 
     fn seed_loop_rows(ui: &MainWindow, preset: &yeban_theory::DrumStylePreset) {
@@ -3731,7 +3760,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     }
 
     fn seed_drum_gen_fields(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
-        let Ok(styles) = yeban_theory::factory_drum_styles() else {
+        let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
             return;
         };
@@ -3839,7 +3868,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     }
     on_ui!(ui, on_drum_gen_style_picked, as_weak weak, move |index| {
         let ui = upgrade_ui!(weak);
-        let Ok(styles) = yeban_theory::factory_drum_styles() else {
+        let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
             return;
         };
@@ -4124,7 +4153,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
-            let Ok(styles) = yeban_theory::factory_drum_styles() else {
+            let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
                 ui.set_drum_gen_error("出厂风格预置读取失败".into());
                 return;
             };

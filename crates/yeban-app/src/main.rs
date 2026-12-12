@@ -863,12 +863,14 @@ fn run_gui(
                         yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
                     if should_publish {
                     port.with_project(|project| {
+                        let mut view_refreshed = false;
                         if last_view_mark.get() != Some(mark)
                             // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
                             // 下一跳重试）；视图重建是全量重建，单步可达 120ms。
                             && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(tick_started)
                         {
                             last_view_mark.set(Some(mark));
+                            view_refreshed = true;
                             let _view_scope =
                                 yeban_app::ui_timing::TimingScope::new("heartbeat-view-refresh");
                             let _ = host::refresh_view_after_project_change(
@@ -883,7 +885,24 @@ fn run_gui(
                                 );
                             }
                         }
-                        production.tick(&ui_tick, &view_tick.borrow(), mark, Some(project))
+                        // T-FIX-2016793：视图全量重建若已把本跳顶过心跳预算，
+                        // 快照发布（全工程投影 + 装载预检）推迟到下一跳：
+                        // 两件重活不再叠在同一跳里（1 vCPU 上叠加达 496 ms，
+                        // 音频回调被饿出 underrun）。`last_mark` 未置位，
+                        // 下一跳 `should_publish` 仍为真、视图已新 ⇒ 只跑发布；
+                        // 本跳 tick 传 `None` 照常泵电平/走带。
+                        // 只在播放中推迟：不播时空闲闸会吞掉下一跳，
+                        // 推迟的发布将无人重试；播放中空闲闸不生效。
+                        if view_refreshed
+                            && ui_tick.get_playing()
+                            && yeban_app::ui_timing::heartbeat_heavy_step_over_budget(
+                                tick_started,
+                            )
+                        {
+                            production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                        } else {
+                            production.tick(&ui_tick, &view_tick.borrow(), mark, Some(project))
+                        }
                     })
                     .unwrap_or_else(|| {
                         production.tick(&ui_tick, &view_tick.borrow(), mark, None)
