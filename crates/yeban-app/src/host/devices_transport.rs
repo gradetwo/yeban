@@ -1422,6 +1422,10 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
+            // T-FIX-2016736 F2: 先同步置中间态再提交——提交后的全量重投影
+            // （`refresh_undo_window`）在实测机上可达数百毫秒，首反馈不得等它。
+            // 中间态只报“正在”，不谎报成功；提交结果仍由下面的分支如实置位。
+            set_routing_status(&ui, "正在添加连接…");
             match port.commit_ops(now_ms(), "connect routing", ops) {
                 Ok(_) => set_routing_status(&ui, "已添加连接"),
                 Err(err) => {
@@ -1979,6 +1983,10 @@ pub(super) fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge
             return;
         }
     };
+    // T-FIX-2016736 F3: 先同步置中间态再提交——提交后的全量重投影
+    // （`refresh_undo_window`）在实测机上可达数百毫秒，首次可见变化不得等它。
+    // 中间态只报“正在”，不谎报成功；成功 toast 仍由下面的分支如实置位。
+    toast_track(ui, "正在新建轨道…");
     if port.commit_ops(now_ms(), "create track", ops).is_err() {
         report_rejected(ui, "新建轨道");
     } else {

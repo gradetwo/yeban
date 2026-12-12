@@ -6964,7 +6964,12 @@ pub(super) fn wire_mixer_switch(
                 mixer_switch_commit_message(which),
             ),
         };
+        // T-FIX-2016736 F4: 提交前先乐观翻转开关行——提交后的全量重投影
+        // （`refresh_undo_window`）冷启动时可达数百毫秒，首击的视觉反馈不得等它。
+        // 模型仍是唯一真源：提交成功后重投影回填同一值；提交失败时按模型读数还原。
+        preview_mixer_switch(&ui, index, which, !switch_value(&state, which));
         if port.commit_ops(now_ms(), message, vec![op]).is_err() {
+            preview_mixer_switch(&ui, index, which, switch_value(&state, which));
             report_rejected(&ui, "静音/独奏");
             return;
         }
@@ -6973,6 +6978,40 @@ pub(super) fn wire_mixer_switch(
     match which {
         MixerSwitch::Mute => ui.on_mixer_mute_toggle(handler),
         MixerSwitch::Solo => ui.on_mixer_solo_toggle(handler),
+    }
+}
+
+/// 混音开关的**模型读数**（提交前后的同一口径；乐观预览与失败还原共用）。
+fn switch_value(state: &MixerTrackState, which: MixerSwitch) -> bool {
+    match which {
+        MixerSwitch::Mute => state.mute,
+        MixerSwitch::Solo => state.solo,
+    }
+}
+
+/// 只改开关行，不碰工程、不重建模型（与 `preview_macro_value` 同款就地写模式）。
+fn preview_mixer_switch(ui: &MainWindow, index: i32, which: MixerSwitch, value: bool) {
+    use slint::Model as _;
+    let Ok(idx) = usize::try_from(index) else {
+        return;
+    };
+    let model = match which {
+        MixerSwitch::Mute => ui.get_track_mutes(),
+        MixerSwitch::Solo => ui.get_track_solos(),
+    };
+    if let Some(vec_model) = model.as_any().downcast_ref::<VecModel<bool>>()
+        && idx < vec_model.row_count()
+    {
+        vec_model.set_row_data(idx, value);
+        return;
+    }
+    let mut switches: Vec<bool> = model.iter().collect();
+    if idx < switches.len() {
+        switches[idx] = value;
+        match which {
+            MixerSwitch::Mute => ui.set_track_mutes(booleans(&switches)),
+            MixerSwitch::Solo => ui.set_track_solos(booleans(&switches)),
+        }
     }
 }
 
