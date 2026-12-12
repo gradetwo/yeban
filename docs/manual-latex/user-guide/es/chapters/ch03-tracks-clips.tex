@@ -841,6 +841,8 @@ siendo ajustables (\texttt{crates/yeban-model/src/ops.rs}); por eso el
 fader de una pista congelada no aparece en gris en el mezclador. El error nombra el bloqueo
 y pide descongelar primero.
 
+La lista llega más lejos. Las entradas del pool de clips que viven en la pista congelada (borrar un clip, renombrarlo, cambiar su ganancia, cambiar su audio) también se rechazan; en el lado de los dispositivos se rechazan insertar, borrar, mover, renombrar, puentear, cambiar el binding de plugin, el IR, el sampler, las lane chains o el preset, afinar, y las macros con sus mappings; en el routing, además de las aristas de conexión y desconexión que tocan la pista, también se rechazan cambiar la ganancia de una arista de envío y añadir o quitar nodos de routing; mover un clip entre pistas comprueba ambos extremos y se rechaza entero si cualquiera está congelado. Un punto se lee fácilmente al revés: la \emph{automatización} de la ganancia de una arista de envío de una pista congelada sí se puede cambiar (es un valor de control), mientras que cambiar esa ganancia directamente se rechaza (es un cambio estructural).
+
 La GUI ya tiene entradas para congelar y descongelar: la entrada de menú
 «Congelar / descongelar pista actual» en el menú Archivo y el botón FRZ de la barra de transporte
 (\texttt{workspace-freeze-track-button}); ambas alternan el estado de

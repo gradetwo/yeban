@@ -810,6 +810,8 @@ panoramique, le gain d'envoi, la sourdine et le solo de la piste restent réglab
 (\texttt{crates/yeban-model/src/ops.rs}) — c'est pourquoi le fader
 d'une piste gelée n'est pas grisé dans le mixeur. L'erreur nomme le verrou et demande de dégeler d'abord.
 
+La liste va plus loin. Les entrées du pool de clips qui vivent sur la piste gelée (supprimer un clip, le renommer, changer son gain, changer son audio) sont refusées aussi ; côté dispositifs, l'insertion, la suppression, le déplacement, le renommage, le contournement, le changement de binding de plugin, d'IR, de sampler, de lane chains ou de preset, l'accordage, ainsi que les macros et leurs mappings sont également refusés ; côté routing, outre les arêtes de connexion et de déconnexion qui touchent la piste, changer le gain d'une arête d'envoi et ajouter ou retirer un nœud de routing sont refusés aussi ; un déplacement de clip entre pistes vérifie les deux extrémités et est refusé en bloc si l'une est gelée. Un point se lit facilement à l'envers : l'\emph{automatisation} du gain d'une arête d'envoi d'une piste gelée reste modifiable (c'est une valeur de contrôle), alors que changer ce gain directement est refusé (c'est une modification structurelle).
+
 La GUI possède des entrées pour geler et dégeler : l'entrée de menu « Geler / dégeler
 la piste actuelle » dans le menu Fichier et le bouton FRZ de la barre de transport
 (\texttt{workspace-freeze-track-button}) ; les deux basculent l'état de gel de la

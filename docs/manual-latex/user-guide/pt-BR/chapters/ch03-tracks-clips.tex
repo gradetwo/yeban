@@ -809,6 +809,8 @@ ganho de envio, mudo e solo da faixa continuam ajustáveis
 faixa congelada não fica cinza no mixer. O erro nomeia o bloqueio e pede
 para descongelar primeiro.
 
+A lista vai além. Entradas do pool de clipes que estão na faixa congelada (excluir um clipe, renomeá-lo, mudar seu ganho, trocar seu áudio) também são recusadas; no lado dos dispositivos, inserir, excluir, mover, renomear, contornar (bypass), trocar o binding de plugin, o IR, o sampler, as lane chains ou o preset, afinar, e as macros com seus mappings também são recusados; no roteamento, além das arestas de conexão e desconexão que tocam a faixa, mudar o ganho de uma aresta de envio e adicionar ou remover nós de roteamento também são recusados; mover um clipe entre faixas verifica as duas pontas e é recusado por inteiro se qualquer ponta estiver congelada. Um ponto é fácil de ler ao contrário: a \emph{automação} do ganho de uma aresta de envio de uma faixa congelada continua podendo mudar (é um valor de controle), enquanto mudar esse ganho diretamente é recusado (é uma mudança estrutural).
+
 A GUI já tem entradas para congelar e descongelar: a entrada de menu
 «Congelar / descongelar faixa atual» no menu Arquivo e o botão FRZ da barra de transporte
 (\texttt{workspace-freeze-track-button}); ambas alternam o estado de
