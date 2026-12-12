@@ -369,14 +369,29 @@ impl<const W: usize> Limiter<W> {
             right[..frames].fill(0.0);
             return frames;
         }
+        if self.true_peak {
+            self.process_stereo_inner::<true>(&mut left[..frames], &mut right[..frames]);
+        } else {
+            self.process_stereo_inner::<false>(&mut left[..frames], &mut right[..frames]);
+        }
+        frames
+    }
+
+    #[inline(always)]
+    fn process_stereo_inner<const TRUE_PEAK: bool>(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len();
         let threshold = self.threshold;
         let ceiling = self.ceiling;
         let (knee_start, knee_top) = soft_knee_span(threshold, ceiling);
         let release = self.release_per_sample;
         let lookahead = self.lookahead;
-        let true_peak = self.true_peak;
         let deque_cap = deque_capacity::<W>();
         let mut write = self.write;
+        let mut read = if write >= lookahead {
+            write - lookahead
+        } else {
+            write + W - lookahead
+        };
         let mut deque_head = self.deque_head;
         let mut deque_len = self.deque_len;
         let mut gain = self.gain;
@@ -387,15 +402,10 @@ impl<const W: usize> Limiter<W> {
         let [ring_l, ring_r] = &mut self.ring;
         let peak_deque = &mut self.peak_deque;
 
-        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
             let input_l = nan_to_zero(*l_slot);
             let input_r = nan_to_zero(*r_slot);
 
-            let read = if write >= lookahead {
-                write - lookahead
-            } else {
-                write + W - lookahead
-            };
             let sample_l = ring_l[read];
             let sample_r = ring_r[read];
             ring_l[write] = input_l;
@@ -409,7 +419,7 @@ impl<const W: usize> Limiter<W> {
                 deque_len -= 1;
             }
             let mut fresh = input_l.abs().max(input_r.abs());
-            if true_peak {
+            if TRUE_PEAK {
                 fresh = fresh
                     .max(intersample_peak(&hist_l, input_l))
                     .max(intersample_peak(&hist_r, input_r));
@@ -447,7 +457,7 @@ impl<const W: usize> Limiter<W> {
             gain = if target <= gain {
                 target
             } else {
-                (gain + release).min(target).min(gain + release)
+                (gain + release).min(target)
             };
 
             if gain < 1.0 {
@@ -456,12 +466,31 @@ impl<const W: usize> Limiter<W> {
             *l_slot = soft_knee(sample_l * gain, knee_start, knee_top);
             *r_slot = soft_knee(sample_r * gain, knee_start, knee_top);
 
-            hist_l = [hist_l[1], hist_l[2], input_l];
-            hist_r = [hist_r[1], hist_r[2], input_r];
+            if TRUE_PEAK {
+                hist_l = [hist_l[1], hist_l[2], input_l];
+                hist_r = [hist_r[1], hist_r[2], input_r];
+            }
 
             write += 1;
             if write == W {
                 write = 0;
+            }
+            read += 1;
+            if read == W {
+                read = 0;
+            }
+        }
+        if !TRUE_PEAK {
+            // 仅在块尾从环形缓冲回填最近至多 3 帧输入，保持运行中切换 true_peak 时的逐位一致。
+            let tail = frames.min(3).min(W);
+            let mut idx = (write + W - tail) % W;
+            for _ in 0..tail {
+                hist_l = [hist_l[1], hist_l[2], ring_l[idx]];
+                hist_r = [hist_r[1], hist_r[2], ring_r[idx]];
+                idx += 1;
+                if idx == W {
+                    idx = 0;
+                }
             }
         }
         self.write = write;
@@ -471,7 +500,6 @@ impl<const W: usize> Limiter<W> {
         self.engaged = engaged;
         self.reductions = reductions;
         self.history = [hist_l, hist_r];
-        frames
     }
 }
 

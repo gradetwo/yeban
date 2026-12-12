@@ -593,19 +593,241 @@ impl NoiseGate {
         self.current_gain_db.to_bits() == target_gain_db.to_bits()
     }
 
+    #[inline(always)]
+    fn process_stereo_spec<const FILTERED: bool, const IS_RMS: bool, const MODE: u8>(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let use_hpf = FILTERED && self.params.hpf_hz > 20.0;
+        let use_lpf = FILTERED && self.params.lpf_hz < 20000.0;
+        let alpha_det_peak = self.alpha_det_peak;
+        let alpha_det_ms = self.alpha_det_ms;
+        let open_thresh_lin = self.open_thresh_lin;
+        let close_thresh_lin = self.close_thresh_lin;
+        let open_thresh_pow = self.open_thresh_pow;
+        let close_thresh_pow = self.close_thresh_pow;
+        let range_floor_lin = self.range_floor_lin;
+        let range_floor_pow = self.range_floor_pow;
+        let range_db = self.params.range_db;
+        let range_gain_lin = self.range_gain_lin;
+        let threshold_db = self.params.threshold_db;
+        let ratio = self.params.ratio;
+        let ratio_minus_one = ratio - 1.0;
+        let alpha_attack = self.alpha_attack;
+        let alpha_release = self.alpha_release;
+        let hold_samples = self.hold_samples;
+
+        let mut detector_peak = self.detector_peak;
+        let mut detector_ms = self.detector_ms;
+        let mut is_open = self.is_open;
+        let mut hold_remaining_samples = self.hold_remaining_samples;
+        let mut current_gain_db = self.current_gain_db;
+        let mut linear_gain = self.linear_gain;
+
+        for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            let in_l = finite_or_zero(*l_slot);
+            let in_r = finite_or_zero(*r_slot);
+            let (kl, kr) = if FILTERED {
+                let mut kl = in_l;
+                let mut kr = in_r;
+                if use_hpf {
+                    kl = self.key_hpf[0].process_sample(kl);
+                    kr = self.key_hpf[1].process_sample(kr);
+                }
+                if use_lpf {
+                    kl = self.key_lpf[0].process_sample(kl);
+                    kr = self.key_lpf[1].process_sample(kr);
+                }
+                (finite_or_zero(kl), finite_or_zero(kr))
+            } else {
+                (in_l, in_r)
+            };
+
+            let (above_open, above_close, det_val) = if !IS_RMS {
+                let peak_in = kl.abs().max(kr.abs());
+                if peak_in >= detector_peak {
+                    detector_peak = peak_in;
+                } else {
+                    let next_peak = detector_peak + alpha_det_peak * (peak_in - detector_peak);
+                    detector_peak = if next_peak < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        next_peak
+                    };
+                }
+                let peak = detector_peak.max(1e-6);
+                (peak >= open_thresh_lin, peak >= close_thresh_lin, peak)
+            } else {
+                let ms_in = (kl * kl).max(kr * kr);
+                let next_ms = detector_ms + alpha_det_ms * (ms_in - detector_ms);
+                detector_ms = if next_ms < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    next_ms
+                };
+                let ms = detector_ms.max(1e-12);
+                (ms >= open_thresh_pow, ms >= close_thresh_pow, ms)
+            };
+
+            let target_gain_db = if MODE == 0 {
+                // GateMode::Gate
+                if above_open {
+                    is_open = true;
+                    hold_remaining_samples = hold_samples;
+                    0.0
+                } else if is_open {
+                    if above_close || hold_remaining_samples > 0 {
+                        hold_remaining_samples = hold_remaining_samples.saturating_sub(1);
+                        0.0
+                    } else {
+                        is_open = false;
+                        range_db
+                    }
+                } else if ratio <= 1.0
+                    || (IS_RMS && det_val <= range_floor_pow)
+                    || (!IS_RMS && det_val <= range_floor_lin)
+                {
+                    range_db
+                } else {
+                    let level_db = if IS_RMS {
+                        10.0 * libm::log10f(det_val)
+                    } else {
+                        gain_to_db(det_val)
+                    };
+                    ((level_db - threshold_db) * ratio_minus_one).clamp(range_db, 0.0)
+                }
+            } else if MODE == 1 {
+                // GateMode::Expander
+                if above_open {
+                    is_open = true;
+                    hold_remaining_samples = hold_samples;
+                    0.0
+                } else if hold_remaining_samples > 0 {
+                    hold_remaining_samples -= 1;
+                    0.0
+                } else {
+                    is_open = false;
+                    if (IS_RMS && det_val <= range_floor_pow)
+                        || (!IS_RMS && det_val <= range_floor_lin)
+                    {
+                        range_db
+                    } else {
+                        let level_db = if IS_RMS {
+                            10.0 * libm::log10f(det_val)
+                        } else {
+                            gain_to_db(det_val)
+                        };
+                        ((level_db - threshold_db) * ratio_minus_one).clamp(range_db, 0.0)
+                    }
+                }
+            } else {
+                // GateMode::Ducker
+                if above_open {
+                    is_open = true;
+                    hold_remaining_samples = hold_samples;
+                    range_db
+                } else if is_open {
+                    if above_close || hold_remaining_samples > 0 {
+                        hold_remaining_samples = hold_remaining_samples.saturating_sub(1);
+                        range_db
+                    } else {
+                        is_open = false;
+                        0.0
+                    }
+                } else {
+                    0.0
+                }
+            };
+
+            let alpha = if MODE == 2 {
+                if target_gain_db < current_gain_db {
+                    alpha_attack
+                } else {
+                    alpha_release
+                }
+            } else if target_gain_db > current_gain_db {
+                alpha_attack
+            } else {
+                alpha_release
+            };
+            let prev_gain_db = current_gain_db;
+            let delta = target_gain_db - prev_gain_db;
+            current_gain_db = if delta.abs() < 1e-4 {
+                target_gain_db
+            } else {
+                (prev_gain_db + alpha * delta).clamp(range_db, 0.0)
+            };
+            if current_gain_db.to_bits() != prev_gain_db.to_bits() {
+                linear_gain = if current_gain_db == 0.0 {
+                    1.0
+                } else if current_gain_db == range_db {
+                    range_gain_lin
+                } else {
+                    db_to_gain(current_gain_db)
+                };
+            }
+            *l_slot = in_l * linear_gain;
+            *r_slot = in_r * linear_gain;
+        }
+
+        self.detector_peak = detector_peak;
+        self.detector_ms = detector_ms;
+        self.is_open = is_open;
+        self.hold_remaining_samples = hold_remaining_samples;
+        self.current_gain_db = current_gain_db;
+        self.linear_gain = linear_gain;
+    }
+
     /// 原地处理立体声块。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) -> usize {
         let frames = left.len().min(right.len());
+        let left = &mut left[..frames];
+        let right = &mut right[..frames];
         if self.is_idle_silent()
-            && left[..frames].iter().all(|&s| s.to_bits() == 0)
-            && right[..frames].iter().all(|&s| s.to_bits() == 0)
+            && left.iter().all(|&s| s.to_bits() == 0)
+            && right.iter().all(|&s| s.to_bits() == 0)
         {
             return frames;
         }
-        for i in 0..frames {
-            let gain = self.process_gain(left[i], right[i]);
-            left[i] = finite_or_zero(left[i] * gain);
-            right[i] = finite_or_zero(right[i] * gain);
+        let filtered = self.params.hpf_hz > 20.0 || self.params.lpf_hz < 20000.0;
+        match (filtered, self.params.detector, self.params.mode) {
+            (false, GateDetector::Peak, GateMode::Gate) => {
+                self.process_stereo_spec::<false, false, 0>(left, right);
+            }
+            (false, GateDetector::Peak, GateMode::Expander) => {
+                self.process_stereo_spec::<false, false, 1>(left, right);
+            }
+            (false, GateDetector::Peak, GateMode::Ducker) => {
+                self.process_stereo_spec::<false, false, 2>(left, right);
+            }
+            (false, GateDetector::Rms, GateMode::Gate) => {
+                self.process_stereo_spec::<false, true, 0>(left, right);
+            }
+            (false, GateDetector::Rms, GateMode::Expander) => {
+                self.process_stereo_spec::<false, true, 1>(left, right);
+            }
+            (false, GateDetector::Rms, GateMode::Ducker) => {
+                self.process_stereo_spec::<false, true, 2>(left, right);
+            }
+            (true, GateDetector::Peak, GateMode::Gate) => {
+                self.process_stereo_spec::<true, false, 0>(left, right);
+            }
+            (true, GateDetector::Peak, GateMode::Expander) => {
+                self.process_stereo_spec::<true, false, 1>(left, right);
+            }
+            (true, GateDetector::Peak, GateMode::Ducker) => {
+                self.process_stereo_spec::<true, false, 2>(left, right);
+            }
+            (true, GateDetector::Rms, GateMode::Gate) => {
+                self.process_stereo_spec::<true, true, 0>(left, right);
+            }
+            (true, GateDetector::Rms, GateMode::Expander) => {
+                self.process_stereo_spec::<true, true, 1>(left, right);
+            }
+            (true, GateDetector::Rms, GateMode::Ducker) => {
+                self.process_stereo_spec::<true, true, 2>(left, right);
+            }
         }
         frames
     }
