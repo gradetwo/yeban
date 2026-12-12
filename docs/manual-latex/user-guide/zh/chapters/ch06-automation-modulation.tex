@@ -179,6 +179,8 @@ MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置�
 设备参数的范围要说清：这里只指内置设备（通道条、EQ、压缩、混响等）；外部 VST3/CLAP 插件参数在模型里没有自动化地址，永远不能成为目标。可录制手势也只有 EQ 低架增益；设备参数泳道一旦存在，界面泳道手势就能编辑其点，但界面没有为非 EQ 设备参数新建泳道或写入第一个点的入口——首条泳道与第一个点只能经 MCP（\texttt{yeban\_edit\_automation}）生成。
 导出也不是无条件：只有目标在导出落点表里有落点时才生效；侧链或查不到的发送边、未知参数名等没有导出落点，导出里也不生效。
 
+泳道取值域覆盖经 MCP \texttt{setAutomationLane} 的 \texttt{lane.domain} 给出：对象 \texttt{\{"min":\ldots,"max":\ldots\}} 覆盖目标的名义值域，\texttt{null} 清除覆盖回到名义值域，省略该键保留现值；两端点按大小排序成闭区间（写反不报错），任一端点非有限则整次拒绝。单位由目标派生（\texttt{AutomationUnit} 四类：\texttt{Decibels}、\texttt{Normalized}、\texttt{Bipolar}、\texttt{Native}），轴标签只有 \texttt{Decibels} 带 \texttt{dB} 后缀，其余三类无后缀。宏映射的 \texttt{depth} 必须有限，非有限深度在提交校验时拒绝。LFO 波形缺省为 \texttt{Sine}（正弦，未给 \texttt{lfo\_wave} 时即正弦）。
+
 \subsection{宏面板与级联映射}
 
 宏是挂在一条轨上的旋钮：每个宏有一个名字和一个 0 到 1 的位置，拖动它会按它名下的映射同时推动多个目标参数。在设备机架点「宏 (N)」打开宏面板，面板上每个宏一行，显示名字、当前位置和它映射到的目标摘要；没有映射的宏显示「无映射」。
