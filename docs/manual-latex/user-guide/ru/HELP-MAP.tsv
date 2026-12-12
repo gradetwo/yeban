@@ -56,7 +56,7 @@ chapter	section	anchor
 08	Когда использовать стемы	export-stems-purpose
 08	Проверка квитанции, а не только «готово»	export-stems-receipt
 08	Упаковка и архивирование проекта	export-project-archive
-08	Экспорт MIDI (стандартный SMF)	export-midi-import
+08	Импорт и экспорт MIDI (стандартный SMF)	export-midi-import
 08	Экспериментальный экспорт в Logic и ALS	export-logic-als
 09	Единая таблица / запись	shortcuts-policy-table
 09	Проекты и редактирование	shortcuts-project-edit

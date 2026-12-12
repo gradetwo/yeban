@@ -56,7 +56,7 @@ chapter	section	anchor
 08	ステムを使う場面	export-stems-purpose
 08	「完了」だけでなくレシートを確認する	export-stems-receipt
 08	プロジェクトのパッケージ化とアーカイブ	export-project-archive
-08	MIDI 書き出し（標準 SMF）	export-midi-import
+08	MIDI の書き出しと読み込み（標準 SMF）	export-midi-import
 08	実験的な Logic / ALS 書き出し	export-logic-als
 09	共有ポリシー表／表記法	shortcuts-policy-table
 09	プロジェクトと編集	shortcuts-project-edit

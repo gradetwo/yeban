@@ -389,6 +389,8 @@ SMPTE 시간 분할을 가진 MIDI 파일 가져오기는 파싱 단계에서 \t
 
 SMPTE 타임코드와 SMF format 2는 지원되지 않습니다. SMPTE 타임코드 분할이 있는 파일이나 format 2(Sequential) 파일은 가져올 때 이유와 함께 명확히 거부됩니다(\texttt{crates/yeban-midi/src/midi.rs})。조용히 건너뛰거나 4/4로 읽는 일은 없습니다。
 
+tick 0은 \texttt{bpm}을 쓰고 tick $>$ 0은 변경점을 씁니다. 기존 음표는 절대 tick을 유지하지만 들리는 길이는 새 템포를 따릅니다.
+
 \subsection{MusicXML 가져오기: 악보에서 음표 가져오기}
 
 MusicXML\index{MusicXML 가져오기} 가져오기는 악보 파일을 음표로 변환한다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, GUI에서 가져올 때는 현재 선택된 트랙을 사용한다. 가져올 트랙을 지정하지 않으면 가져온 음표는 이미 MIDI 클립이 있는 첫 번째 비 마스터 트랙으로 들어가 기존 MIDI 클립에 합쳐진다. 그런 트랙이 없으면 첫 번째 빈 비 마스터 트랙에 새 “Imported MusicXML” 클립을 만든다. 마스터 트랙만 있으면 새 “MIDI 1” 트랙을 만들고, 비 마스터 트랙에 모두 클립이 있으면 오류를 낸다. MIDI 가져오기와 달리 MusicXML 가져오기는 MTrk나 채널별로 나누지 않는다. 악보에는 MTrk 개념이 없으며, 모든 성부의 음표는 하나의 대상 클립에 합쳐진다. 가져올 때 음자리표와 조표는 무시됩니다: \texttt{key}와 \texttt{clef}는 "알려졌지만 미구현" 요소로 \texttt{unsupported\_elements} 카운트에만 들어가고 음높이 해석에 영향을 주지 않습니다(pitch의 step/alter/octave는 절대 음높이입니다). 조표의 임시표는 alter 없는 음표에 자동 적용되지 않으므로, 조표에 기대어 alter를 생략하는 기보 소프트웨어에서 내보낸 악보는 악보 모습과 다르게 들리게 가져와질 수 있습니다.

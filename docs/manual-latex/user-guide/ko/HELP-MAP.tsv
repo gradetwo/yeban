@@ -56,7 +56,7 @@ chapter	section	anchor
 08	스템을 사용하는 경우	export-stems-purpose
 08	단순한 ``완료''가 아니라 영수증 확인하기	export-stems-receipt
 08	프로젝트 패키징과 아카이빙	export-project-archive
-08	MIDI 내보내기(표준 SMF)	export-midi-import
+08	MIDI 가져오기 및 내보내기(표준 SMF)	export-midi-import
 08	실험적인 Logic / ALS 내보내기	export-logic-als
 09	공유 정책 표 / 표기법	shortcuts-policy-table
 09	프로젝트 및 편집	shortcuts-project-edit

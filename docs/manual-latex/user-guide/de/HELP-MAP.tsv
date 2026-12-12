@@ -56,7 +56,7 @@ chapter	section	anchor
 08	Wann Stems verwenden	export-stems-purpose
 08	Quittung prüfen, nicht nur „fertig“	export-stems-receipt
 08	Projektverpackung und Archivierung	export-project-archive
-08	MIDI: Standard-SMF-Export	export-midi-import
+08	MIDI: Standard-SMF-Import und -Export	export-midi-import
 08	Experimenteller Logic- und ALS-Export	export-logic-als
 09	Geteilte Richtlinientabelle / Notation	shortcuts-policy-table
 09	Projekte und Bearbeiten	shortcuts-project-edit

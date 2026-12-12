@@ -390,6 +390,8 @@ Evento & Condición \\
 
 El nombre sugerido se deriva en este orden: primero se truncan los primeros 64 caracteres Unicode del título, luego se limpia (se conservan letras, dígitos, espacios, \texttt{-} y \texttt{\_}; el resto se convierte en \texttt{-}) y por último se recorta; si no queda nada (incluidos títulos solo de puntuación o espacios) se usa \texttt{yeban}.
 
+mid}; en el diálogo puedes cambiarlo y elegir otra carpeta. Si borras la extensión, la aplicación la añade. Cancelar no escribe nada. Si el archivo de destino ya existe, el diálogo pide una vez confirmación nativa de sobrescritura; el montaje NoPicker lo trata como rechazo, la misma política que la CLI \texttt{--export-midi}.
+
 \begin{tipbox}
 \textbf{Referencia avanzada y de automatización (rutas sin selector y exportación por CLI)}: Solo el montaje sin diálogo (\texttt{NoPicker}, sin interfaz) recurre a la convención de ruta de módulo: un proyecto guardado escribe en su directorio de proyecto; uno sin guardar escribe en \texttt{Yeban/} dentro del directorio de documentos como \texttt{ui-export.mid}; \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} sustituye ese respaldo. Para una ruta arbitraria sigue usando la CLI \texttt{--export-midi <path>}; sin \texttt{--open}, la CLI exporta el proyecto de demostración.
 \end{tipbox}
