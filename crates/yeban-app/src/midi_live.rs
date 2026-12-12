@@ -382,6 +382,71 @@ pub fn process_live_sync(
     report
 }
 
+/// 无目标轨时一条实时事件的去向（裁决 4294 / 审计 274 I3）。
+///
+/// 时钟/走带字节（`0xF8` / `0xFA` / `0xFB` / `0xFC`）由 `MidiClockTracker` 消费，
+/// **不得**计入「已忽略」计数：从时钟每拍 24 个 `0xF8`，照单全收会把「已忽略 N」
+/// 刷成天文数字，与「正在同步」自相矛盾。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveEventDisposition {
+    /// 时钟/走带字节：进同步跟踪器，不进忽略计数。
+    Clock,
+    /// 控制改变（`0xBn`）：交给 MIDI Learn。
+    ControlChange,
+    /// 其余事件：无目标轨时确实被忽略。
+    Ignored,
+}
+
+/// 判定一条实时事件的去向（**唯一**处定义，泵与判据共用）。
+#[must_use]
+pub fn classify_live_event(event: &MidiEvent) -> LiveEventDisposition {
+    if yeban_midi_io::MidiClockMessage::from_status(event.status).is_some() {
+        return LiveEventDisposition::Clock;
+    }
+    match note_action(*event) {
+        NoteAction::ControlChange { .. } => LiveEventDisposition::ControlChange,
+        _ => LiveEventDisposition::Ignored,
+    }
+}
+
+#[cfg(test)]
+mod live_event_disposition_tests {
+    use super::{LiveEventDisposition, classify_live_event};
+    use yeban_midi_io::MidiEvent;
+
+    fn event(status: u8) -> MidiEvent {
+        MidiEvent {
+            timestamp_us: 0,
+            status,
+            data1: 0,
+            data2: 0,
+        }
+    }
+
+    #[test]
+    fn clock_and_transport_bytes_are_not_counted_as_ignored() {
+        // 裁决 4294 / 审计 274 I3：从时钟工作时每拍 24 个 0xF8 被计入「已忽略 N」，
+        // 与「正在同步」自相矛盾；时钟/走带字节必须归 Clock，不进忽略计数。
+        for status in [0xF8_u8, 0xFA, 0xFB, 0xFC] {
+            assert_eq!(
+                classify_live_event(&event(status)),
+                LiveEventDisposition::Clock,
+                "0x{status:02X} 是时钟/走带字节，不能算被忽略"
+            );
+        }
+        assert_eq!(
+            classify_live_event(&event(0xB0)),
+            LiveEventDisposition::ControlChange,
+            "控制改变走 MIDI Learn，不算忽略"
+        );
+        assert_eq!(
+            classify_live_event(&event(0x90)),
+            LiveEventDisposition::Ignored,
+            "无目标轨时的音符事件才是真的被忽略"
+        );
+    }
+}
+
 #[cfg(test)]
 mod mpe_live_tests {
     use super::*;

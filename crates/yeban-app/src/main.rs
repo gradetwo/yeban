@@ -752,7 +752,7 @@ fn run_gui(
                     .unwrap_or_else(|| f64::from(ui_tick.get_bpm_val().max(20)));
                 midi_out_tick
                     .borrow_mut()
-                    .tick_clock(ui_tick.get_playing(), live_bpm);
+                    .tick_clock(&ui_tick, ui_tick.get_playing(), live_bpm);
                 if let Some(prompt) =
                     host::poll_audio_asset_hot_reload(&mut asset_reload_tick.borrow_mut())
                 {

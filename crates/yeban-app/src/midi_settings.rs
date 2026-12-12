@@ -849,6 +849,12 @@ mod enabled {
                         break;
                     };
                     raw_events.push(event);
+                    // 裁决 4294 / 审计 274 I3：时钟/走带字节进同步跟踪器，不算「已忽略」。
+                    if crate::midi_live::classify_live_event(&event)
+                        == crate::midi_live::LiveEventDisposition::Clock
+                    {
+                        continue;
+                    }
                     if let NoteAction::ControlChange { controller, value } = note_action(event) {
                         if self.learn.handle_cc(ui, port, controller, value) {
                             learn_reported = true;
