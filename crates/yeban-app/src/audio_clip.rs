@@ -60,7 +60,7 @@ pub(crate) enum AssetResolution {
     Skipped(String),
 }
 
-use yeban_render::clip_source::{ChannelLayout, ClipPcm, ClipSpan, channel_layout};
+use yeban_render::clip_source::{ClipPcm, ClipSpan, channel_layout};
 
 impl ClipPcm for DecodedAsset {
     fn samples(&self) -> &[f32] {
@@ -582,8 +582,12 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
     let sources: Vec<AudioClipSource> = per_asset
         .into_iter()
         .map(|(_, (asset, spans))| {
+            // 两条入 per_asset 的路径（take 组与普通摆放）都已先筛
+            // channel_layout(...).is_none() 并跳过+报告，transformed_asset
+            // 又原样保留 source_channels，故此处 None 不可达；若上游筛选
+            // 顺序被改动，宁可响亮 panic 也不静默按单声道复制。
             let layout = channel_layout(asset.source_channels, out_channels)
-                .unwrap_or(ChannelLayout::MonoToAll);
+                .expect("per_asset 素材声道映射已在入表前筛过，此处不可达 None");
             let mut source = AudioClipSource {
                 asset,
                 warped: None,
