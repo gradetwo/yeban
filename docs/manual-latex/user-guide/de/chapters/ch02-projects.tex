@@ -18,9 +18,9 @@ zuversichtlich speichern, wiederfinden und zu jedem früheren Zustand zurückkeh
 
 \section{Erstellen, Öffnen und Speichern}
 
-\subsection{Acht Einträge im Datei-Menü}
+\subsection{Neun Einträge im Datei-Menü}
 
-Das Datei-Menü enthält acht projektbezogene Einträge:
+Das Datei-Menü enthält neun projektbezogene Einträge:
 
 \begin{itemize}
   \item \textbf{Neues leeres Projekt}: ein Projekt mit nur dem Master-Bus.
@@ -31,15 +31,18 @@ Das Datei-Menü enthält acht projektbezogene Einträge:
   \item \textbf{Als Vorlage speichern...}: den aktuellen Projektstand als Benutzervorlage sichern.
   \item \textbf{Projekt umbenennen...}: den Namen des aktuellen Projekts ändern.
   \item \textbf{Projektinformationen...}: Autor, Projektbeschreibung und Tags bearbeiten.
+  \item \textbf{Native presets...}: öffnet die native Preset-Bibliothek.
 \end{itemize}
+
+Die Drag-and-Drop-Routen folgen der Erweiterung (ohne Rücksicht auf Groß-/Kleinschreibung, nie nach Inhalt geraten): \texttt{.yeban} öffnet ein Projekt und ist kein Import; die sieben Audio-Erweiterungen \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} sowie \texttt{.mid} / \texttt{.midi} werden importiert; Dateien ohne Erweiterung und alle anderen Erweiterungen (etwa \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) werden laut abgelehnt, wobei die Erweiterung genannt wird. Die MCP-Werkzeugnamen stehen neben \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} und \texttt{yeban\_export\_midi}.
 
 Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern, Projekt umbenennen und Projektinformationen}
+\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern, Projekt umbenennen und Projektinformationen und Native presets}
 
 Dateizuordnung und Doppelklick-Öffnen: Das Linux-DEB registriert den MIME-Typ \texttt{application/x-yeban} mit dem Desktop-Eintrag \texttt{Exec=yeban --open \%F}, ein Doppelklick auf eine \texttt{.yeban}-Datei öffnet sie also in Yeban; macOS deklariert die UTI \texttt{dev.yeban.project} mit \texttt{LSHandlerRank} auf \texttt{Owner}, auch dort öffnet der Doppelklick in Yeban. Das Windows-MSI hat keine ProgId- oder Erweiterungszuordnung, ein Doppelklick öffnet Yeban also nicht: Öffnen Sie aus der App heraus oder ordnen Sie im System manuell zu und starten Sie mit einem bloßen Pfad (\texttt{yeban-app <Pfad>.yeban}). Ein bloßes \texttt{.yeban}-Pfadargument muss auf eine existierende Datei zeigen und schließt \texttt{--open} aus; beides zusammen wird abgelehnt.
 
-\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern und Projekt umbenennen}
+\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern und Projekt umbenennen, Projektinformationen und Native presets}
 
 \subsection{Projekt umbenennen}
 
@@ -218,7 +221,7 @@ Woher die drei Versionsnummern kommen und wo die Schwelle liegt: \texttt{writer\
 
 \section{Projektdateien und der Asset-Pool}
 
-Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige Projektformat. Ein \texttt{.yeban}-Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten
+Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige native/Standard-Projektformat. Ein \texttt{.yeban}-Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten
 Materialien (im Asset-Pool\index{Asset-Pool}, adressiert über den Inhalts-Hash).
 
 Der Asset-Pool bedeutet „das Projekt bringt seine Materialien mit“: Kopieren Sie ein Projekt auf

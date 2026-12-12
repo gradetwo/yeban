@@ -18,9 +18,9 @@ un projet, plus le modèle\index{modèle de projet (template)} distinctif de Yeb
 
 \section{Créer, ouvrir et enregistrer}
 
-\subsection{Huit entrées dans le menu Fichier}
+\subsection{Neuf entrées dans le menu Fichier}
 
-Le menu Fichier comporte huit éléments liés au projet :
+Le menu Fichier comporte neuf éléments liés au projet :
 
 \begin{itemize}
   \item \textbf{Nouveau projet vide}: un projet avec seulement le bus maître.
@@ -31,15 +31,18 @@ Le menu Fichier comporte huit éléments liés au projet :
   \item \textbf{Enregistrer comme modèle...} : enregistre le projet courant comme modèle utilisateur.
   \item \textbf{Renommer le projet...} : change le nom du projet courant.
   \item \textbf{Informations du projet...} : modifier l'auteur, la description du projet et les étiquettes.
+  \item \textbf{Native presets...} : ouvre la bibliothèque de préréglages natifs.
 \end{itemize}
+
+Les routes du glisser-déposer suivent l'extension (sans tenir compte de la casse, jamais devinées d'après le contenu) : \texttt{.yeban} ouvre un projet et n'est pas un import ; les sept extensions audio \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} ainsi que \texttt{.mid} / \texttt{.midi} sont importées ; les fichiers sans extension et toutes les autres extensions (comme \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) sont refusés bruyamment en nommant l'extension. Les noms d'outils MCP figurent à côté de \texttt{yeban\_import\_midi} : \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} et \texttt{yeban\_export\_midi}.
 
 Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle, Renommer le projet et Informations du projet}
+\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle, Renommer le projet et Informations du projet et Native presets}
 
 Association de fichiers et ouverture par double-clic : le DEB Linux enregistre le type MIME \texttt{application/x-yeban} avec l'entrée de bureau \texttt{Exec=yeban --open \%F}, donc double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban ; macOS déclare l'UTI \texttt{dev.yeban.project} avec \texttt{LSHandlerRank} à \texttt{Owner}, le double-clic y ouvre aussi dans Yeban. Le MSI Windows n'a ni ProgId ni association d'extension, le double-clic n'ouvrira donc pas Yeban : ouvrez depuis l'application, ou associez manuellement dans le système puis lancez avec un chemin nu (\texttt{yeban-app <chemin>.yeban}). Un argument de chemin \texttt{.yeban} nu doit pointer vers un fichier existant et est mutuellement exclusif avec \texttt{--open} ; donner les deux est refusé.
 
-\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle et Renommer le projet}
+\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle et Renommer le projet, Informations du projet et Native presets}
 
 \subsection{Renommer le projet}
 
@@ -222,7 +225,7 @@ D'où viennent les trois numéros de version et où se situe le seuil : \texttt{
 
 \section{Fichiers de projet et le groupe d'actifs}
 
-Un projet utilise \texttt{.yeban} extension et est le seul format de projet. Une
+Un projet utilise \texttt{.yeban} extension et est le seul format de projet natif/par défaut. Une
 conteneur contient des pistes, des clips, des notes, des chaînes d'appareils et les matériaux du projet
 utilisation (conservé dans le pool d'actifs\index{pool d'actifs (asset pool)}, traité par le hash de contenu).
 

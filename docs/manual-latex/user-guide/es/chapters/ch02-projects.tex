@@ -19,9 +19,9 @@ de nuevo y volver a cualquier estado pasado.
 
 \section{Crear, abrir y guardar}
 
-\subsection{Ocho entradas en el menú Archivo}
+\subsection{Nueve entradas en el menú Archivo}
 
-El menú Archivo tiene ocho elementos relacionados con el proyecto:
+El menú Archivo tiene nueve elementos relacionados con el proyecto:
 
 \begin{itemize}
   \item \textbf{Nuevo proyecto en blanco}: un proyecto con solo el bus maestro.
@@ -32,15 +32,18 @@ El menú Archivo tiene ocho elementos relacionados con el proyecto:
   \item \textbf{Guardar como plantilla...}: guarda el proyecto actual como plantilla de usuario.
   \item \textbf{Renombrar proyecto...}: cambia el nombre del proyecto actual.
   \item \textbf{Información del proyecto...}: edita el autor, la descripción del proyecto y las etiquetas.
+  \item \textbf{Native presets...}: abre la biblioteca de presets nativos.
 \end{itemize}
+
+Las rutas de arrastrar y soltar siguen la extensión (sin distinguir mayúsculas, nunca adivinadas por el contenido): \texttt{.yeban} abre un proyecto y no es una importación; las siete extensiones de audio \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} y \texttt{.mid} / \texttt{.midi} se importan; los archivos sin extensión y todas las demás extensiones (como \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) se rechazan en voz alta nombrando la extensión. Los nombres de herramientas MCP figuran junto a \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} y \texttt{yeban\_export\_midi}.
 
 También puedes abrir directamente desde la línea de comandos: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla, Renombrar proyecto e Información del proyecto etiquetados}
+\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla, Renombrar proyecto e Información del proyecto y Native presets etiquetados}
 
 Asociación de archivos y apertura con doble clic: el DEB de Linux registra el tipo MIME \texttt{application/x-yeban} con la entrada de escritorio \texttt{Exec=yeban --open \%F}, así que hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban; macOS declara el UTI \texttt{dev.yeban.project} con \texttt{LSHandlerRank} en \texttt{Owner}, y allí el doble clic también abre en Yeban. El MSI de Windows no tiene ProgId ni asociación de extensión, así que el doble clic no abrirá Yeban: abre desde la aplicación, o asocia manualmente en el sistema y arranca con una ruta sin opciones (\texttt{yeban-app <ruta>.yeban}). Un argumento de ruta \texttt{.yeban} sin opciones debe apuntar a un archivo existente y es mutuamente excluyente con \texttt{--open}; dar ambos se rechaza.
 
-\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto etiquetados}
+\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto, Información del proyecto y Native presets etiquetados}
 
 \subsection{Renombrar el proyecto}
 
@@ -225,7 +228,7 @@ De dónde salen los tres números de versión y dónde está el umbral: \texttt{
 
 \section{Archivos de proyecto y el banco de recursos}
 
-Un proyecto usa la extensión \texttt{.yeban} y es el único formato de proyecto. Un contenedor \texttt{.yeban} guarda pistas, clips, notas, cadenas de dispositivos y los materiales que
+Un proyecto usa la extensión \texttt{.yeban} y es el único formato de proyecto nativo/predeterminado. Un contenedor \texttt{.yeban} guarda pistas, clips, notas, cadenas de dispositivos y los materiales que
 usa el proyecto (guardados en el banco de recursos, direccionados por hash de
 contenido).
 

@@ -19,7 +19,7 @@
 
 \section{만들기, 열기, 저장하기}
 
-\subsection{파일 메뉴의 여덟 항목}
+\subsection{파일 메뉴의 아홉 항목}
 
 파일 메뉴에는 프로젝트와 관련된 항목이 여덟 개 있습니다:
 
@@ -32,15 +32,18 @@
   \item \textbf{템플릿으로 저장...}: 현재 프로젝트를 내 템플릿으로 저장합니다.
   \item \textbf{프로젝트 이름 바꾸기...}: 현재 프로젝트의 이름을 바꿉니다.
   \item \textbf{프로젝트 정보...}: 작성자, 프로젝트 설명, 태그를 편집합니다.
+  \item \textbf{Native presets...}: 네이티브 프리셋 라이브러리를 엽니다.
 \end{itemize}
+
+드래그 앤 드롭 라우팅은 확장자로判定합니다(대소문자 구분 없음, 내용으로 추측하지 않음): \texttt{.yeban}은 프로젝트를 여는 것이며 가져오기가 아닙니다. 일곱 가지 오디오 확장자 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc}와 \texttt{.mid} / \texttt{.midi}는 가져옵니다. 확장자가 없거나 그 밖의 확장자(\texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3} 등)는 확장자를 지목하며 크게 거부됩니다. MCP 도구 이름은 \texttt{yeban\_import\_midi}와 나란히 적습니다: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio}, \texttt{yeban\_export\_midi}.
 
 명령줄에서 바로 열 수도 있습니다: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{파일 메뉴를 펼친 모습. 새 빈 프로젝트, 템플릿에서 새로 만들기, 프로젝트 열기/복원, 프로젝트 저장, 다른 이름으로 저장, 템플릿으로 저장, 프로젝트 이름 바꾸기, 프로젝트 정보를 표시}
+\screenshot{ch02-file-menu}{파일 메뉴를 펼친 모습. 새 빈 프로젝트, 템플릿에서 새로 만들기, 프로젝트 열기/복원, 프로젝트 저장, 다른 이름으로 저장, 템플릿으로 저장, 프로젝트 이름 바꾸기, 프로젝트 정보를, Native presets 표시}
 
 파일 연결과 두 번 클릭으로 열기: Linux DEB는 MIME 형식 \texttt{application/x-yeban}을 등록하고 데스크톱 항목은 \texttt{Exec=yeban --open \%F}이므로, \texttt{.yeban} 파일을 두 번 클릭하면 Yeban으로 열립니다. macOS는 UTI \texttt{dev.yeban.project}를 선언하고 \texttt{LSHandlerRank}가 \texttt{Owner}라서 두 번 클릭하면 역시 Yeban으로 열립니다. Windows MSI에는 ProgId/확장자 연결이 없어 두 번 클릭해도 Yeban으로 열리지 않습니다. 앱 안에서 열거나, 시스템에서 수동으로 연결한 뒤 옵션 없는 경로로 실행하세요(\texttt{yeban-app <경로>.yeban}). 옵션 없는 \texttt{.yeban} 경로 인수는 존재하는 파일을 가리켜야 하며 \texttt{--open}과 서로 배타적이라, 둘을 함께 주면 거부됩니다.
 
-\screenshot{ch02-file-menu}{파일 메뉴를 펼친 모습. 새 빈 프로젝트, 템플릿에서 새로 만들기, 프로젝트 열기/복원, 프로젝트 저장, 다른 이름으로 저장, 템플릿으로 저장, 프로젝트 이름 바꾸기를 표시}
+\screenshot{ch02-file-menu}{파일 메뉴를 펼친 모습. 새 빈 프로젝트, 템플릿에서 새로 만들기, 프로젝트 열기/복원, 프로젝트 저장, 다른 이름으로 저장, 템플릿으로 저장, 프로젝트 이름 바꾸기를, 프로젝트 정보, Native presets 표시}
 
 \subsection{프로젝트 이름 바꾸기}
 
@@ -198,7 +201,7 @@ last\_heartbeat, project\_path가 들어갑니다(lock.rs:161-176). 하트비트
 
 \section{프로젝트 파일과 자산 풀}
 
-프로젝트는 \texttt{.yeban} 확장자를 쓰며 유일한 프로젝트 형식입니다. 하나의 \texttt{.yeban}
+프로젝트는 \texttt{.yeban} 확장자를 쓰며 유일한 네이티브/기본 프로젝트 형식입니다. 하나의 \texttt{.yeban}
 컨테이너가 트랙, 클립, 노트, 장치 체인과 프로젝트가 쓰는 재료(자산 풀\index{자산 풀 (asset pool)}에 내용
 해시로 주소를 붙여 보관)를 담습니다.
 

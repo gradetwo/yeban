@@ -19,9 +19,9 @@ a qualquer estado passado.
 
 \section{Criar, abrir e salvar}
 
-\subsection{Oito entradas no menu Arquivo}
+\subsection{Nove entradas no menu Arquivo}
 
-O menu Arquivo tem oito itens relacionados a projetos:
+O menu Arquivo tem nove itens relacionados a projetos:
 
 \begin{itemize}
   \item \textbf{Novo projeto em branco}: um projeto apenas com o barramento principal.
@@ -32,15 +32,18 @@ O menu Arquivo tem oito itens relacionados a projetos:
   \item \textbf{Salvar como modelo\index{modelo de projeto (project template)}...}: salva o projeto atual como um modelo do usuário.
   \item \textbf{Renomear projeto...}: altera o nome do projeto atual.
   \item \textbf{Informações do projeto...}: edita o autor, a descrição do projeto e as tags.
+  \item \textbf{Native presets...}: abre a biblioteca de presets nativos.
 \end{itemize}
+
+As rotas de arrastar e soltar seguem a extensão (sem distinguir maiúsculas, nunca adivinhadas pelo conteúdo): \texttt{.yeban} abre um projeto e não é uma importação; as sete extensões de áudio \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} e \texttt{.mid} / \texttt{.midi} são importadas; arquivos sem extensão e todas as outras extensões (como \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) são recusados em voz alta nomeando a extensão. Os nomes das ferramentas MCP figuram ao lado de \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} e \texttt{yeban\_export\_midi}.
 
 Também é possível abrir diretamente pela linha de comando: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{O menu Arquivo expandido, rotulando Novo projeto em branco, Novo a partir de modelo, Abrir/Restaurar, Salvar, Salvar como, Salvar como modelo, Renomear projeto e Informações do projeto}
+\screenshot{ch02-file-menu}{O menu Arquivo expandido, rotulando Novo projeto em branco, Novo a partir de modelo, Abrir/Restaurar, Salvar, Salvar como, Salvar como modelo, Renomear projeto e Informações do projeto e Native presets}
 
 Associação de arquivos e abertura com clique duplo: o DEB do Linux registra o tipo MIME \texttt{application/x-yeban} com a entrada de desktop \texttt{Exec=yeban --open \%F}, então clicar duas vezes em um arquivo \texttt{.yeban} abre no Yeban; o macOS declara o UTI \texttt{dev.yeban.project} com \texttt{LSHandlerRank} em \texttt{Owner}, e lá o clique duplo também abre no Yeban. O MSI do Windows não tem ProgId nem associação de extensão, então o clique duplo não abrirá o Yeban: abra de dentro do aplicativo, ou associe manualmente no sistema e inicie com um caminho puro (\texttt{yeban-app <caminho>.yeban}). Um argumento de caminho \texttt{.yeban} puro deve apontar para um arquivo existente e é mutuamente exclusivo com \texttt{--open}; dar os dois é recusado.
 
-\screenshot{ch02-file-menu}{O menu Arquivo expandido, rotulando Novo projeto em branco, Novo a partir de modelo, Abrir/Restaurar, Salvar, Salvar como, Salvar como modelo e Renomear projeto}
+\screenshot{ch02-file-menu}{O menu Arquivo expandido, rotulando Novo projeto em branco, Novo a partir de modelo, Abrir/Restaurar, Salvar, Salvar como, Salvar como modelo e Renomear projeto, Informações do projeto e Native presets}
 
 \subsection{Renomear o projeto}
 
@@ -221,7 +224,7 @@ De onde vêm os três números de versão e onde fica o limiar: \texttt{writer\_
 
 \section{Arquivos de projeto e o pool de assets}
 
-Um projeto usa a extensão \texttt{.yeban} e é o único formato de projeto. Um contêiner \texttt{.yeban} guarda faixas, clips, notas, cadeias de dispositivos e os materiais que o projeto
+Um projeto usa a extensão \texttt{.yeban} e é o único formato de projeto nativo/padrão. Um contêiner \texttt{.yeban} guarda faixas, clips, notas, cadeias de dispositivos e os materiais que o projeto
 usa (mantidos no pool de assets, endereçados por hash de conteúdo).
 
 O pool de assets significa que ``o projeto traz seus próprios materiais'': copie um projeto

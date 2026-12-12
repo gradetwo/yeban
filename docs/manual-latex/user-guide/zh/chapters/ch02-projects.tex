@@ -18,9 +18,9 @@
 
 \section{新建、打开与保存}
 
-\subsection{文件菜单里的八个入口}
+\subsection{文件菜单里的九个入口}
 
-「文件」菜单与工程直接相关的八项：
+「文件」菜单与工程直接相关的九项：
 
 \begin{itemize}
   \item \textbf{新建空白工程}：得到一个只有主总线的空工程。
@@ -31,15 +31,18 @@
   \item \textbf{另存为模板...}：把当前工程存为用户模板。
   \item \textbf{重命名工程...}：给当前工程改名。
   \item \textbf{工程信息...}：编辑作者、工程描述与标签。
+  \item \textbf{原生预设库...}：打开原生预设库。
 \end{itemize}
+
+拖放路由按扩展名判定（大小写不敏感，不按内容猜）：\texttt{.yeban} 是打开工程、不是导入；七种音频扩展 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} 与 \texttt{.mid} / \texttt{.midi} 走导入；无扩展名及其它扩展（如 \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}）响亮拒绝并点名扩展。MCP 侧对应工具名与 \texttt{yeban\_import\_midi} 同列登记：\texttt{yeban\_import\_musicxml}、\texttt{yeban\_import\_audio}、\texttt{yeban\_export\_midi}。
 
 命令行也可以直接打开：\texttt{yeban-app --open <路径>}。
 
-\screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息八项}
+\screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
 文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{yeban-app <路径>.yeban}）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。
 
-\screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项}
+\screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
 \subsection{重命名工程}
 
@@ -176,7 +179,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \section{工程文件与资产池}
 
-工程文件的扩展名是 \texttt{.yeban}，它是唯一的工程格式。一个 \texttt{.yeban}
+工程文件的扩展名是 \texttt{.yeban}，它是唯一的原生/缺省工程格式。一个 \texttt{.yeban}
 容器里装着：轨道、片段、音符、设备链，以及工程用到的素材（放在资产池\index{资产池 (asset pool)}里，
 按内容哈希寻址）。
 

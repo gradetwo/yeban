@@ -12,7 +12,7 @@
 
 \section{作成・オープン・保存}
 
-\subsection{ファイルメニューの8つの項目}
+\subsection{ファイルメニューの9つの項目}
 
 「ファイル」メニューにはプロジェクト関連の項目が8つあります。
 
@@ -25,15 +25,18 @@
   \item \textbf{テンプレートとして保存...}：現在のプロジェクトをユーザーテンプレートとして保存します。
   \item \textbf{プロジェクト名を変更...}：現在のプロジェクトの名前を変更します。
   \item \textbf{プロジェクト情報...}：作者・プロジェクトの説明・タグを編集します。
+  \item \textbf{Native presets...}：ネイティブプリセットライブラリを開きます。
 \end{itemize}
+
+ドラッグ＆ドロップのルーティングは拡張子で判定します（大文字小文字を区別せず、内容からは推測しません）：\texttt{.yeban} はプロジェクトを開くもので、インポートではありません。7種のオーディオ拡張子 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} と \texttt{.mid} / \texttt{.midi} はインポートされます。拡張子なしとその他の拡張子（\texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3} など）は、拡張子を明示してはっきり拒否されます。MCP ツール名は \texttt{yeban\_import\_midi} と並べて記します：\texttt{yeban\_import\_musicxml}、\texttt{yeban\_import\_audio}、\texttt{yeban\_export\_midi}。
 
 コマンドラインから直接開くこともできます：\texttt{yeban-app --open <path>}。
 
-\screenshot{ch02-file-menu}{展開した「ファイル」メニュー。新規空白プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更、プロジェクト情報にラベルを付けた図}
+\screenshot{ch02-file-menu}{展開した「ファイル」メニュー。新規空白プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更、プロジェクト情報、Native presetsにラベルを付けた図}
 
 ファイル関連付けとダブルクリックで開く：Linux の DEB は MIME タイプ \texttt{application/x-yeban} を登録し、デスクトップエントリは \texttt{Exec=yeban --open \%F} です。\texttt{.yeban} ファイルをダブルクリックすると夜半で開きます。macOS は UTI \texttt{dev.yeban.project} を宣言し \texttt{LSHandlerRank} は \texttt{Owner} で、ダブルクリックで同じく夜半で開きます。Windows の MSI には ProgId／拡張子の関連付けがないため、ダブルクリックでは夜半で開きません。アプリ内から開くか、システムで手動で関連付けて裸のパスで起動してください（\texttt{yeban-app <パス>.yeban}）。裸の \texttt{.yeban} パス引数は存在するファイルを指す必要があり、\texttt{--open} とは排他で、両方を与えると拒否されます。
 
-\screenshot{ch02-file-menu}{展開した「ファイル」メニュー。新規空白プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更にラベルを付けた図}
+\screenshot{ch02-file-menu}{展開した「ファイル」メニュー。新規空白プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更、プロジェクト情報、Native presetsにラベルを付けた図}
 
 \subsection{プロジェクト名の変更}
 
@@ -198,7 +201,7 @@ mtime は下書きの陳旧判定（autosave.rs:320）とカバー画像のキ�
 
 \section{プロジェクトファイルとアセットプール}
 
-プロジェクトの拡張子は \texttt{.yeban} で、これが唯一のプロジェクト形式です。1つの \texttt{.yeban} コンテナにトラック、クリップ、ノート、デバイスチェーン、そしてプロジェクトが使う素材（アセットプール\index{アセットプール (asset pool)}に保管され、コンテンツハッシュでアドレス指定されます）が収められます。
+プロジェクトの拡張子は \texttt{.yeban} で、これが唯一のネイティブ／既定のプロジェクト形式です。1つの \texttt{.yeban} コンテナにトラック、クリップ、ノート、デバイスチェーン、そしてプロジェクトが使う素材（アセットプール\index{アセットプール (asset pool)}に保管され、コンテンツハッシュでアドレス指定されます）が収められます。
 
 アセットプールは「プロジェクトが素材を自ら運ぶ」ことを意味します。プロジェクトを別のマシンへコピーすれば、使っているオーディオ（内蔵分）はコンテナと一緒に移動しますが、SFZ サンプルは移動しません。プロジェクトに保存されるのは SFZ のパスだけです。ステム書き出しと「テンプレートとして保存」はどちらも同じ元からプールを取り出し、CLI や MCP の挙動と一致します（第~\ref{ch:export-sharing}~章参照）。
 

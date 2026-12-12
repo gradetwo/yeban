@@ -18,9 +18,9 @@ be able to save work confidently, find it again, and return to any past state.
 
 \section{Create, Open and Save}
 
-\subsection{Eight entries in the File menu}
+\subsection{Nine entries in the File menu}
 
-The File menu has eight project-related items:
+The File menu has nine project-related items:
 
 \begin{itemize}
   \item \textbf{New Blank Project}: a project with only the master bus.
@@ -31,15 +31,18 @@ The File menu has eight project-related items:
   \item \textbf{Save As Template...}: save the current project as a user template.
   \item \textbf{Rename Project...}: change the current project's name.
   \item \textbf{Project info...}: edit the author, project description and tags.
+  \item \textbf{Native presets...}: opens the native preset library.
 \end{itemize}
+
+Drag-and-drop routing follows the extension (case-insensitive, never guessed from content): \texttt{.yeban} opens a project and is not an import; the seven audio extensions \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} and \texttt{.mid} / \texttt{.midi} are imported; files with no extension and all other extensions (such as \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) are refused loudly, naming the extension. The MCP tool names sit alongside \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} and \texttt{yeban\_export\_midi}.
 
 You can also open directly from the command line: \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template, Rename Project and Project info}
+\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template, Rename Project and Project info and Native presets}
 
 File association and double-click open: the Linux DEB registers the MIME type \texttt{application/x-yeban} with desktop entry \texttt{Exec=yeban --open \%F}, so double-clicking a \texttt{.yeban} file opens it in Yeban; macOS declares the UTI \texttt{dev.yeban.project} with \texttt{LSHandlerRank} set to \texttt{Owner}, so double-clicking opens in Yeban there too. The Windows MSI has no ProgId or extension association, so double-clicking will not open Yeban: open from inside the app, or associate manually in the system and launch with a bare path (\texttt{yeban-app <path>.yeban}). A bare \texttt{.yeban} path argument must point to an existing file and is mutually exclusive with \texttt{--open}; giving both is rejected.
 
-\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project}
+\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project, Project info and Native presets}
 
 \subsection{Rename the Project}
 
@@ -208,7 +211,7 @@ Where the three version numbers come from, and where the gate sits: \texttt{writ
 
 \section{Project Files and the Asset Pool}
 
-A project uses the \texttt{.yeban} extension and is the only project format. One
+A project uses the \texttt{.yeban} extension and is the only native/default project format. One
 container holds tracks, clips, notes, device chains, and the materials the project
 uses (kept in the asset pool\index{asset pool}, addressed by content hash).
 
