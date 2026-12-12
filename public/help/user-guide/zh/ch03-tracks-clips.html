@@ -91,8 +91,7 @@
 <p>拖动片段时落点就按这对控件算：开关开 <span class="math-inline">⇒</span> 目标 tick 取到由<em>与卷帘同一张</em>音符值表换算出的网格上（<code>arr_snap_ticks_from_ui</code>）；开关关 <span class="math-inline">⇒</span> 网格为 0，<code>snap_tick</code> 原样返回，落点直接用指针像素换算出的 tick，片段跟着指针自由移动。</p>
 <p>因此「永远按 1/16 吸附、关不掉」是过时说法——那是旧实现；固定的 240 tick 换算今天只留给判据与非界面调用方，界面路径一律走这对控件。</p>
 <h2>拉伸、合并与多选编辑</h2>
-<p>把片段边缘拉长或缩短只改变它的时间范围，不改变内部音符的音高与相对时序（音频
-片段则改变播放区间）。需要把相邻片段接成一段连续内容时，先对齐边界再合并；
+<p>把片段边缘拉长或缩短只改变它的时间范围，不改变内部音符的音高与相对时序（音频片段则不同：拖边缘同时改三件事——播放区间、按裁掉量后移的素材内起点（只有拖左边缘才动）、以及按裁掉量缩短的淡入（左边缘）或淡出（右边缘））。需要把相邻片段接成一段连续内容时，先对齐边界再合并；
 合并后原来的两个片段变成一个，撤销可以还原。 合并只支持同一轨上首尾相接的普通 MIDI 片段；音频片段与带循环、静音、淡入淡出、微移或素材内起点的片段不能合并，不满足条件时入口会报出原因。</p>
 <p>合并不是任选两条就能合：只对<strong>同一轨</strong>上、<strong>至少两条</strong>、边界<strong>严格首尾
 相接</strong>（前一条的终点正好等于后一条的起点）的<strong>纯 MIDI</strong> 摆放生效。带循环、静音、
@@ -101,6 +100,8 @@
 <p>多选时（按住选择多个片段），复制、剪切、删除等编辑作用于整组；如果一组片段
 只被部分选中，操作范围以选区为准，不会波及未选中的片段。</p>
 <p>弹性拉伸/变调在检查器「弹性 · 拉伸 5% / 音高 10 音分」卡：stretch_ratio 0.25–4.0, pitch_shift_cents <span class="math-inline">±</span>1200，步进 5%/10 音分且 GUI 步进量化取整；池条目级共享，同片段多摆放同变，不同于边缘拖动只改摆放时值；恒等值不落盘，与 reverse 叠加按既定顺序。OTCP 音高校正参数与约束：keyRoot 0–11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN_OPENTUNE_BIN,  /.local/bin/OpenTune)、仅单声道、未配置 OpenTune 报错、双重校正拒绝、并发上限 4、异步轮询提案交付、失败不落盘（入口与吸附口径见第 4 章）。MCP 无 setClipAudioTransform 写面、只能读回执，GUI 可写；MIDI transposeClip 以半音、音频变调以音分。采样批处理 –edit-samples 及修饰开关测基频 50–1000 Hz、<span class="math-inline">±</span>0.5 音分死区、<span class="math-inline">±</span>1200 上限、时长不变并报告/跳过。signalsmith 预设固定种子、无共振峰保持选项、formant_factor 只接受 1.0。无实时 Auto-Tune、无逐音符拖拽修音（noteOps 仅 MCP 透传），校正为离线异步整片段 snap。</p>
+<h3>弹性与移调：三类会被拒绝的情形</h3>
+<ul><li><strong>带循环的摆放不能改弹性与移调</strong>：把片段改成非恒等的拉伸比或移调音分时，只要该片段在任意轨上有一处摆放带循环（<code>loop_repeat</code>），操作就被拒绝并报 <code>AudioClipTransformOnLoopingPlacement</code>，界面提示「弹性参数没有生效：…」。先退出循环，或改用不带循环的摆放再改；恒等值（1.0 倍、0 音分）不受此限。</li><li><strong>多声道素材渲染不了弹性</strong>：弹性渲染只接受 1 或 2 声道，其它声道数报 <code>UnsupportedChannels</code>，上层包成「弹性渲染失败」提示；现场录音或环绕素材会撞这道门。</li><li><strong>轨道级调律与片段级移调不是一回事</strong>：轨道的 <code>tune_offset_cents</code> 合法域是 <span class="math-inline">± 100</span> 音分，片段级 <code>pitch_shift_cents</code> 是 <span class="math-inline">± 1200</span> 音分——两级不同量级。界面没有轨道调律控件，只能经 MCP（<code>setTrackTune</code>）或直接改工程文件设置。</li></ul>
 <h2>片段参数与 Clip 激发矩阵</h2>
 <p>选中片段后，检查器与片段参数区显示它的身份（名称、所属轨道）与可编辑参数。
 按 Tab 打开 <strong>Clip 激发矩阵</strong>（Session 视图），界面变成按格子排列的片段：
