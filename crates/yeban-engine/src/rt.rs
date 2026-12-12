@@ -3876,7 +3876,7 @@ impl EngineRuntime {
         )
     }
 
-    /// ⭐ **装箱构造**：`size_of::<EngineRuntime>()`（本机 = `180144 B`）那一份值
+    /// ⭐ **装箱构造**：`size_of::<EngineRuntime>()`（本机 = `58752 B`）那一份值
     #[must_use]
     pub fn new_boxed(
         slot: &Arc<SnapshotSlot>,

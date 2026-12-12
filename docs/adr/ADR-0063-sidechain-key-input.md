@@ -72,4 +72,4 @@
   `yeban-engine` 循环相位源／实体序／总线源排除／首边胜出／master 目的＋端到端 ducking＋惰性边对照；
   `yeban-mcp` `#337` 旧断言（目的无武装时读数与字节全不变）继续绿。
 - `EngineRuntime` 值尺寸 ＋32 B（指针 8 ＋ 填充标记 16 ＋ 对齐填充 8；堆上抽头池 8192 B 不计入），
-  仍在 192 KiB 门槛内；`rt_new_boxed.rs` 的钉值同步为 186768 B。
+  仍在 192 KiB 门槛内（原 `rt_new_boxed.rs` 字面钉已随测试精简删除；现测 `EngineRuntime` = 58752 B）。

@@ -218,7 +218,7 @@ ARIA 与厂商自定义之间也不通用（本仓已建模 `paramN`：`effect.r
   `SfzVoicePool::warm_buses(plan, frames)`（控制线程）；
   `EngineRuntime::warm_sfz_buses(track, plan, frames)` 把它转给某轨的槽；
   **宿主已接线**：`EngineHost::reload` 与 `publish_project` 都在发布快照后、
-  播放前逐轨预热（`crates/yeban-app/src/engine_host.rs`，`reload` :2229、`publish_project` :2601）。`synth.rs` 渲染入口另有兜底
+  播放前逐轨预热（`crates/yeban-app/src/engine_host.rs`，`reload` :2407、`publish_project` :2682）。`synth.rs` 渲染入口另有兜底
   （`frames`／器件表未变时**严格空操作**，不会逐块重建）。
 * **告警口径收紧**（D3 修订）：`fx1..fx4` ＋ `type` 含 `reverb` ⇒ **不再**
   `Warning::EffectNotProcessed`；其余（`main`/`aux*`/`midi`、非 reverb）**仍然响亮告警**
@@ -239,10 +239,10 @@ ARIA 与厂商自定义之间也不通用（本仓已建模 `paramN`：`effect.r
 
 #### 7.4.3 尺寸读数（`size_of`，48 kHz）
 
-`PreparedSfz` **320 B**（＋8：四槽器件表）、`PreparedRegion` **6328 B**（＋16：
-四路发送）、`SfzVoicePool` **10520 B**（＋8：`Option<Box<BusBank>>`；＋8：判据仪器 `bus_builds: u64`）、
-`EngineRuntime` **57840 B**（红线 204800 B，余量 146960 B；三处独立实测一致，见 REPORT §3）。
-`bus_insert.rs` 与 `sfz_instrument.rs` 里 7 处尺寸钉已同步（每处都写明＋B 的来源）。
+`PreparedSfz` **456 B**、`PreparedRegion` **6704 B**、`SfzVoicePool` **18208 B**、
+`EngineRuntime` **58752 B**（红线 204800 B，余量 146048 B；本机 `size_of` 重测）。
+（原 `bus_insert.rs`／`sfz_instrument.rs` 7 处字面尺寸钉已随测试精简删除；现存判据为
+`crates/yeban-engine/tests/synth_rt_zero_alloc.rs` 的 `EngineRuntime` < 204800 B 门槛。）
 
 #### 7.4.9 D12 运行期半边：CC 每块热改旋钮（不重建）
 

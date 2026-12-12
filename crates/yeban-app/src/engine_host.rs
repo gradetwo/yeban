@@ -386,7 +386,7 @@ impl DeviceOpening {
 
 /// **一代引擎的四个端点 + 渲染驱动**（[`EngineHost::reload`] 与
 struct FreshRuntime {
-    /// ⭐ **装箱**：`size_of::<EngineRuntime>()` 本机 = `180144 B`（⭐ `#107` 后；前 `180000 B`）。按值持有 ⇒ `fresh_runtime`
+    /// ⭐ **装箱**：`size_of::<EngineRuntime>()` 本机 = `58752 B`（⭐ `#107` 后曾为 `180144 B`，前 `180000 B`）。按值持有 ⇒ `fresh_runtime`
     runtime: Box<EngineRuntime>,
     retire: RetireQueue,
     events: EventSender,
