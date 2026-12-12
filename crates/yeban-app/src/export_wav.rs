@@ -856,7 +856,7 @@ impl WavExportError {
             | Self::PathTooLong { .. }
             | Self::BitDepthNotSupported { .. }
             | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
-            Self::Cancelled => crate::export_failure_code::UNMAPPED_EXPORT_CODE,
+            Self::Cancelled => "CANCELLED",
         }
     }
 }
@@ -2313,5 +2313,66 @@ mod t2016544_tests {
             None
         );
         assert_eq!(container_for_export_suffix(Path::new("/tmp/out.wav")), None);
+
+mod tests {
+    use super::WavExportError;
+    use std::path::PathBuf;
+
+    /// T-FIX-2016723（裁决 3879）：Cancelled 得独立码 CANCELLED，
+    /// 其余变体码值逐字不变（单处钉映射）。
+    #[test]
+    fn wav_export_error_codes_are_pinned() {
+        let cases: [(WavExportError, &str); 12] = [
+            (WavExportError::Render(String::new()), "RENDER_FAILED"),
+            (WavExportError::Engine(String::new()), "RENDER_FAILED"),
+            (WavExportError::Write(String::new()), "IO_ERROR"),
+            (WavExportError::Io(String::new()), "IO_ERROR"),
+            (
+                WavExportError::TargetExists {
+                    path: PathBuf::new(),
+                },
+                "CONFLICT",
+            ),
+            (
+                WavExportError::Empty(String::new()),
+                "INVALID_PARAMETER_RANGE",
+            ),
+            (
+                WavExportError::Sfz(String::new()),
+                "INVALID_PARAMETER_RANGE",
+            ),
+            (
+                WavExportError::Loudness(String::new()),
+                "INVALID_PARAMETER_RANGE",
+            ),
+            (
+                WavExportError::Plugin(String::new()),
+                "INVALID_PARAMETER_RANGE",
+            ),
+            (
+                WavExportError::PathTooLong {
+                    target: PathBuf::new(),
+                    temporary: PathBuf::new(),
+                    utf16_units: 0,
+                    max_utf16_units: 0,
+                },
+                "INVALID_PARAMETER_RANGE",
+            ),
+            (
+                WavExportError::SampleRateMismatch {
+                    requested: 0,
+                    project: 0,
+                },
+                "INVALID_PARAMETER_RANGE",
+            ),
+            (WavExportError::Cancelled, "CANCELLED"),
+        ];
+        for (error, expected) in &cases {
+            assert_eq!(error.code(), *expected, "{error:?}");
+        }
+        assert_ne!(
+            WavExportError::Cancelled.code(),
+            crate::export_failure_code::UNMAPPED_EXPORT_CODE
+        );
     }
 }
