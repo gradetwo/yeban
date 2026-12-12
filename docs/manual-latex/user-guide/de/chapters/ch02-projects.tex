@@ -268,6 +268,8 @@ leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
   \item \textbf{Tonartvorzeichen}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
   \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
   \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Formular „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter. Es gibt außerdem eine geräteseitige Abtastraten-Übersteuerung (sie ändert nur die angeforderte Rate des Geräts, nie die Projektrate); siehe „Ausgang und Latenz“ in Kapitel 11.
+
+  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Das Formular „Neues Projekt“ stellt diese fünf Stufen als fünf nebeneinanderliegende Tasten dar (keine Auswahlliste): was man anklickt, gilt, und 48 kHz ist standardmäßig hervorgehoben. Die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
 \end{itemize}
 
 Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart (\texttt{BarGrid}), und das
@@ -288,6 +290,20 @@ Der Timecode nimmt Klick-Eingaben zur Positionierung an (Grammatiken siehe Regis
 Nach dem Öffnen eines Projekts gibt es zwei Wege, die Taktart zu ändern: die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken, Zähler/Nenner eingeben, z.\,B. 3/4; die Taktstriche ordnen sich nach der neuen Taktart neu, vorhandene Clips behalten ihre Ticks) und MCP: \texttt{setTimeSignature} (Taktart auf oberster Ebene) und \texttt{setTimeSignaturePoint} (ein Punkt in der Taktartkarte).
 
 Die Transportleiste hat außerdem eine Anzeige „Tonart / Skala“: Anklicken (oder bei Fokus Eingabetaste) schaltet die Tonart zyklisch weiter, durch Vorzeichen von $-7$ bis $+7$ über Dur- und Moll-Grundtöne.
+
+\subsection{Anfangswerte und Vorgaben leerer Projekte}
+
+Der Bereich „Neues Projekt“ des Startauswahlfensters öffnet genau so: Tempo 120, Taktart 4/4, kein Vorzeichen, Abtastrate 48 kHz. Das sind nur Anfangswerte; jedes lässt sich ändern.
+
+\begin{itemize}
+  \item \textbf{Die Abtastrate sind fünf nebeneinanderliegende Tasten}: 44.1 / 48 / 88.2 / 96 / 192 kHz stehen in einer Reihe, und was man anklickt, gilt; es gibt keine Auswahlliste und keine Eingabe beliebiger Hz-Werte, und 48 kHz ist standardmäßig hervorgehoben.
+  \item \textbf{Vorzeichen sind 31 Schritte}: jeder Klick geht einen Schritt weiter und läuft am Ende um; eine direkte Eingabe gibt es nicht. Reihenfolge: 0 = kein Vorzeichen, 1--15 = Dur ($-7$ bis $+7$ Vorzeichen), 16--30 = Moll ($-7$ bis $+7$ Vorzeichen).
+  \item \textbf{Tap-Tempo}: mindestens zwei Klicks sind nötig. Liegen mehr als 2 Sekunden zwischen zwei Klicks, beginnt eine neue Runde, und nur die letzte zählt; das BPM ergibt sich aus dem mittleren Abstand dieser Runde und wird auf 20--999 begrenzt.
+  \item \textbf{Kein doppeltes Anlegen}: nach „Neues Projekt anlegen“ wird die Haupttaste ausgegraut und zeigt „Leeres Projekt wird angelegt…“; ein weiterer Klick in dieser Zeit legt kein zweites Projekt an. Erfolg wie Fehler werden als Ausführungsbeleg zurückgeschrieben.
+  \item \textbf{Modellvorgaben eines leeren Projekts}: Blockgröße 256 Frames, Sampleformat Float32, Pan-Gesetz Equal Power $-3$ dB, Metronom aus bei Lautstärke 100, Count-in 0 Takte, Szenen-Quantisierung ein Takt, Titel \texttt{Untitled}, nur der Master-Bus.
+\end{itemize}
+
+Die Projekt-Abtastrate wird nur beim Anlegen festgelegt; die Geräte-Abtastrate ist etwas anderes und wird unter Einstellungen $\to$ Audio... geändert, standardmäßig dem Projekt folgend (siehe Geräte-Rate und Echtzeit-Umrechnung in der Fehlerbehebung).
 
 \subsection{Taktartänderungen und die Grenze der Gesamtübersicht}
 

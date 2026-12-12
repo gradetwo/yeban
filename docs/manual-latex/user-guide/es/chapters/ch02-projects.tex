@@ -275,6 +275,8 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
   \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$.
   \item \textbf{Indicación de compás}: numerador de 1--32; denominador solo 1, 2, 4, 8, 16 o 32.
   \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla. También existe una sustitución de frecuencia de muestreo del lado del dispositivo (solo cambia la frecuencia solicitada al dispositivo, nunca la del proyecto); véase «Salida y latencia» en el capítulo 11.
+
+  \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El panel «Nuevo proyecto» pone esos cinco escalones como cinco botones en fila (no un desplegable): se toma el que se pulsa y 48 kHz aparece encendido por defecto. La frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.
 \end{itemize}
 
 Estos datos rigen las conversiones posteriores: la longitud del compás procede de la indicación de compás (\texttt{BarGrid}), y la rejilla de código de tiempo, de la indicación de compás
@@ -295,6 +297,20 @@ El código de tiempo acepta escritura para buscar posición (gramáticas registr
 Después de abrir un proyecto, hay dos formas de cambiar la indicación de compás: la lectura de indicación de compás en la barra de transporte (haz clic para editar, escribe numerador/denominador, por ejemplo 3/4; las líneas de compás se reordenan según la nueva indicación mientras los clips existentes conservan sus ticks) y MCP: \texttt{setTimeSignature} (indicación de compás de nivel superior) y \texttt{setTimeSignaturePoint} (un punto del mapa de indicación de compás).
 
 La barra de transporte también tiene una lectura «Tonalidad / Escala»: haz clic en ella (o pulsa Intro con el foco) para recorrer la armadura, pasando por alteraciones de $-7$ a $+7$ entre tónicas mayores y menores.
+
+\subsection{Valores iniciales y valores por defecto del proyecto vacío}
+
+El panel «Nuevo proyecto» del selector de inicio se abre exactamente así: tempo 120, compás 4/4, sin armadura, frecuencia de muestreo 48 kHz. Son solo valores iniciales; cualquiera se puede cambiar.
+
+\begin{itemize}
+  \item \textbf{La frecuencia de muestreo son cinco botones en fila}: 44.1 / 48 / 88.2 / 96 / 192 kHz en una sola línea y se toma el que se pulsa; no hay lista desplegable ni forma de escribir un valor Hz arbitrario, y 48 kHz aparece encendido por defecto.
+  \item \textbf{La armadura es un ciclo de 31 pasos}: cada pulsación avanza un paso y vuelve al principio al final; no admite entrada directa. El orden es 0 = sin armadura, 1--15 = mayor ($-7$ a $+7$ alteraciones), 16--30 = menor ($-7$ a $+7$ alteraciones).
+  \item \textbf{Tempo por toques}: hacen falta al menos dos toques. Si entre dos toques pasan más de 2 segundos, empieza una ronda nueva y solo cuenta la última; el BPM sale del intervalo medio de esa ronda y se limita a 20--999.
+  \item \textbf{Sin creación duplicada}: al pulsar «Crear proyecto nuevo» el botón principal se atenúa y muestra «Creando proyecto vacío…»; volver a pulsar mientras tanto no crea un segundo proyecto. Tanto el éxito como el fallo se escriben de vuelta como recibo de ejecución.
+  \item \textbf{Valores del modelo de un proyecto vacío}: tamaño de bloque 256 frames, formato de muestra Float32, ley de panorama equal power $-3$ dB, metrónomo apagado con volumen 100, cuenta previa 0 compases, cuantización de escena un compás, título \texttt{Untitled} y solo el bus maestro.
+\end{itemize}
+
+La frecuencia del proyecto se fija al crearlo; la del dispositivo es otra cosa y se cambia en Ajustes $\to$ Audio..., donde sigue al proyecto por defecto (véase la parte de frecuencia del dispositivo y conversión en tiempo real en Resolución de problemas).
 
 \subsection{Cambios de compás y límite del panorama general}
 

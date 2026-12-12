@@ -270,6 +270,8 @@ projet vide; ils sont inscrits dans le nouveau projet:
   \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$.
   \item \textbf{Chiffrage de mesure} : numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
   \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer. Il existe aussi un remplacement du taux d'échantillonnage côté périphérique (il ne change que le taux demandé au périphérique, jamais celui du projet) ; voir « Sortie et latence » au chapitre 11.
+
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. Le volet « Nouveau projet » présente ces cinq paliers comme cinq boutons côte à côte (pas une liste déroulante) : celui qu'on clique est retenu, et 48 kHz est allumé par défaut. Le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient du chiffrage de mesure (\texttt{BarGrid}), et la
@@ -289,6 +291,20 @@ Le timecode accepte la saisie pour se positionner (grammaires enregistrées apr�
 Après l'ouverture d'un projet, il y a deux moyens de modifier le chiffrage de mesure : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier, saisir numérateur/dénominateur, par exemple 3/4 ; les barres de mesure se réorganisent selon le nouveau chiffrage tandis que les clips existants conservent leurs ticks) et MCP : \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte des chiffrages de mesure).
 
 La barre de transport comporte aussi une lecture « Tonalité / Gamme » : cliquez dessus (ou Entrée lorsqu'elle a le focus) pour faire défiler l'armure, des altérations $-7$ à $+7$, entre toniques majeures et mineures.
+
+\subsection{Valeurs initiales et valeurs par défaut d'un projet vide}
+
+Le volet « Nouveau projet » du sélecteur de démarrage s'ouvre exactement ainsi : tempo 120, mesure 4/4, pas d'armure, taux d'échantillonnage 48 kHz. Ce ne sont que des valeurs initiales ; chacune se change.
+
+\begin{itemize}
+  \item \textbf{Le taux d'échantillonnage, ce sont cinq boutons côte à côte} : 44.1 / 48 / 88.2 / 96 / 192 kHz sur une seule ligne et celui qu'on clique est retenu ; pas de liste déroulante, pas de saisie d'une valeur Hz arbitraire, et 48 kHz est allumé par défaut.
+  \item \textbf{L'armure est un cycle de 31 crans} : chaque clic avance d'un cran et revient au début après le dernier ; aucune saisie directe. Ordre : 0 = pas d'armure, 1--15 = majeur ($-7$ à $+7$ altérations), 16--30 = mineur ($-7$ à $+7$ altérations).
+  \item \textbf{Tempo au tap} : il faut au moins deux frappes. Un écart de plus de 2 secondes entre deux frappes ouvre une nouvelle série, et seule la dernière compte ; le BPM vient de l'intervalle moyen de cette série et est borné à 20--999.
+  \item \textbf{Pas de double création} : après « Créer un nouveau projet », le bouton principal s'estompe et affiche « Création du projet vide… » ; cliquer encore pendant ce temps ne crée pas de second projet. Succès comme échec sont réécrits sous forme de reçu d'exécution.
+  \item \textbf{Valeurs du modèle pour un projet vide} : taille de bloc 256 frames, format d'échantillon Float32, loi de panoramique equal power $-3$ dB, métronome coupé à volume 100, compte 0 mesure, quantification de scène une mesure, titre \texttt{Untitled}, et le bus maître seul.
+\end{itemize}
+
+Le taux du projet se fixe à la création ; celui du périphérique est autre chose et se règle dans Réglages $\to$ Audio..., où il suit le projet par défaut (voir la partie taux du périphérique et conversion en temps réel dans le dépannage).
 
 \subsection{Changements de chiffrage de mesure et limite du panorama}
 

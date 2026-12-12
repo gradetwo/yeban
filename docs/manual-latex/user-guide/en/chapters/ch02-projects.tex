@@ -263,6 +263,8 @@ empty project; they are written into the new project:
   \item \textbf{Key signature}: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$.
   \item \textbf{Time signature}: numerator 1--32; denominator only 1, 2, 4, 8, 16 or 32.
   \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry. There is also a device-side sample-rate override (it changes only the device's requested rate, never the project rate); see ``Output and latency'' in Chapter 11.
+
+  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project pane puts those five steps side by side as five buttons (not a dropdown): click one to take it, and 48 kHz is lit by default. Sample rate is chosen only when creating a project, and an existing project has no switch entry.
 \end{itemize}
 
 These set the tick-0 baseline: bar length and timecode are computed from the meter;
@@ -283,6 +285,20 @@ Click the transport timecode to type a position, in four syntaxes: bar number (e
 After opening a project, there are two ways to change the time signature: the time signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: \texttt{setTimeSignature} (top-level time signature) and \texttt{setTimeSignaturePoint} (a point in the time signature map).
 
 The transport bar also has a ``Key / Scale'' readout: click it (or press Enter when focused) to cycle the key signature, stepping through sharps/flats from $-7$ to $+7$ across major and minor tonic names.
+
+\subsection{Initial values and empty-project defaults of a new project}
+
+The “New project” pane of the startup chooser opens in exactly this state: tempo 120, time signature 4/4, no key signature, sample rate 48 kHz. These are only initial values; change any of them freely.
+
+\begin{itemize}
+  \item \textbf{Sample rate is five side-by-side buttons}: 44.1 / 48 / 88.2 / 96 / 192 kHz sit in one row and the one you click is the one you get; there is no dropdown list and no way to type an arbitrary Hz value, and 48 kHz is lit by default.
+  \item \textbf{Key signature is a 31-step cycle}: each click advances one step and wraps around at the end; no direct input. The order is 0 = no key signature, 1--15 = major ($-7$ to $+7$ accidentals), 16--30 = minor ($-7$ to $+7$ accidentals).
+  \item \textbf{Tap tempo}: at least two taps are needed. A gap of more than 2 seconds between two taps starts a new round, and only the last round counts; the BPM comes from that round's average interval and is clamped to 20--999.
+  \item \textbf{No double creation}: after you press “Create new project”, the primary button greys out and reads “Creating empty project…”; clicking again during that time creates no second project. Success and failure are both written back as an execution receipt.
+  \item \textbf{Model-level defaults of an empty project}: block size 256 frames, sample format Float32, equal-power $-3$ dB pan law, metronome off at volume 100, count-in 0 bars, scene launch quantization one bar, title \texttt{Untitled}, and the master bus as the only bus.
+\end{itemize}
+
+The project sample rate is fixed at creation; the device sample rate is a different thing, changed in Settings $\to$ Audio..., where it follows the project by default (see the device-rate and real-time conversion part of Troubleshooting).
 
 \subsection{Time-signature changes and the overview boundary}
 

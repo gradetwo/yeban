@@ -268,6 +268,8 @@ projeto vazio; eles são gravados no novo projeto:
   \item \textbf{Armadura de clave}: pode ficar sem definição (o estado de fábrica de um projeto vazio canônico) ou usar sustenidos/bemóis de $-7$ a $+7$.
   \item \textbf{Fórmula de compasso}: numerador 1--32; denominador apenas 1, 2, 4, 8, 16 ou 32.
   \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto; apenas cinco níveis fixos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca um valor Hz arbitrário. A lista do formulário ``Novo projeto'' oferece exatamente esses cinco e começa com 48 kHz selecionado; a taxa só é escolhida ao criar um projeto, e um projeto existente não tem entrada para trocá-la. Também há uma substituição de taxa de amostragem do lado do dispositivo (ela muda só a taxa solicitada ao dispositivo, nunca a do projeto); veja «Saída e latência» no capítulo 11.
+
+  \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto; apenas cinco níveis fixos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca um valor Hz arbitrário. O painel ``Novo projeto'' mostra esses cinco níveis como cinco botões lado a lado (não uma lista suspensa): vale o que for clicado, e 48 kHz já vem aceso. A taxa só é escolhida ao criar um projeto, e um projeto existente não tem entrada para trocá-la.
 \end{itemize}
 
 Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso\index{fórmula de compasso} (\texttt{BarGrid}), e a
@@ -287,6 +289,20 @@ O timecode aceita digitação para buscar posição (gramáticas registradas ap�
 Depois de abrir um projeto, há duas formas de alterar a fórmula de compasso: a leitura da fórmula de compasso na barra de transporte (clique para editar, digite numerador/denominador, por exemplo 3/4; as linhas de compasso se reordenam conforme a nova fórmula enquanto os clips existentes mantêm seus ticks) e via MCP: \texttt{setTimeSignature} (fórmula de compasso de nível superior) e \texttt{setTimeSignaturePoint} (um ponto do mapa de fórmula de compasso).
 
 A barra de transporte também tem uma leitura «Tonalidade / Escala»: clique nela (ou pressione Enter com o foco) para percorrer a armadura, passando por sustenidos/bemóis de $-7$ a $+7$ entre tônicas maiores e menores.
+
+\subsection{Valores iniciais e padrões de um projeto vazio}
+
+O painel ``Novo projeto'' do seletor de início abre exatamente assim: tempo 120, compasso 4/4, sem armadura de clave, taxa de amostragem 48 kHz. São apenas valores iniciais; qualquer um pode ser alterado.
+
+\begin{itemize}
+  \item \textbf{A taxa de amostragem são cinco botões lado a lado}: 44.1 / 48 / 88.2 / 96 / 192 kHz numa única linha e vale o que for clicado; não há lista suspensa nem como digitar um valor Hz arbitrário, e 48 kHz já vem aceso.
+  \item \textbf{A armadura de clave é um ciclo de 31 passos}: cada clique avança um passo e volta ao início depois do último; não há entrada direta. A ordem é 0 = sem armadura, 1--15 = maior ($-7$ a $+7$ acidentes), 16--30 = menor ($-7$ a $+7$ acidentes).
+  \item \textbf{Tempo por toque}: são necessários pelo menos dois toques. Um intervalo de mais de 2 segundos entre dois toques abre uma nova rodada, e só a última conta; o BPM vem do intervalo médio dessa rodada e é limitado a 20--999.
+  \item \textbf{Sem criação duplicada}: ao clicar em ``Criar projeto novo'', o botão principal fica esmaecido e mostra ``Criando projeto vazio…''; clicar de novo nesse meio-tempo não cria um segundo projeto. Sucesso e falha voltam como recibo de execução.
+  \item \textbf{Padrões de modelo de um projeto vazio}: tamanho do bloco 256 frames, formato de amostra Float32, lei de panorama equal power $-3$ dB, metrônomo desligado com volume 100, contagem prévia 0 compassos, quantização de cena um compasso, título \texttt{Untitled} e somente o bus master.
+\end{itemize}
+
+A taxa do projeto é fixada na criação; a do dispositivo é outra coisa e muda em Configurações $\to$ Áudio..., onde segue o projeto por padrão (veja a parte de taxa do dispositivo e conversão em tempo real na Solução de problemas).
 
 \subsection{Mudanças de fórmula de compasso e limite do panorama}
 
