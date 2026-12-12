@@ -136,6 +136,14 @@ msgstr "Fonte de sidechain: faixa {} (clique para trocar)"
 msgid "未知轨"
 msgstr "Faixa desconhecida"
 
+msgstr "Fonte de sidechain: nenhuma pista para exibir"
+
+msgid "侧链键源： 主总线不可侧链"
+msgstr "Fonte de sidechain: o bus master não aceita sidechain"
+
+msgid "侧链键源： 轨 {} (点击切换)"
+msgstr "Fonte de sidechain: pista {} (clique para trocar)"
+
 msgid "均衡"
 msgstr "Equilibrado"
 

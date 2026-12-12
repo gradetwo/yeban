@@ -130,6 +130,11 @@ msgstr "Sidechain-Quelle: keine anzeigbare Spur"
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Sidechain-Quelle: Master-Bus kann nicht als Key dienen"
 
+msgstr "Sidechain-Quelle: Keine Spur anzeigbar"
+
+msgid "侧链键源： 主总线不可侧链"
+msgstr "Sidechain-Quelle: Master-Bus kann nicht als Sidechain dienen"
+
 msgid "侧链键源： 轨 {} (点击切换)"
 msgstr "Sidechain-Quelle: Spur {} (Klicken zum Wechseln)"
 

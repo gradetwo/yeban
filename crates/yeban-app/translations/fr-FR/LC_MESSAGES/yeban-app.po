@@ -130,6 +130,8 @@ msgstr "Source sidechain : aucune piste à afficher"
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Source sidechain : le bus master ne peut pas servir de clé"
 
+msgstr "Source sidechain : le bus master ne peut pas être sidechainé"
+
 msgid "侧链键源： 轨 {} (点击切换)"
 msgstr "Source sidechain : piste {} (cliquer pour changer)"
 

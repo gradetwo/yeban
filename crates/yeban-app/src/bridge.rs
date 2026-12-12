@@ -9851,6 +9851,30 @@ pub fn project_sidechain_key(
     let track = some_or_return!(track, (SidechainKeyState::NoTrack, false));
     if track.id == project.master_bus_track_id {
         return (SidechainKeyState::MasterBus, false);
+
+pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
+    project_sidechain_info_in(crate::host::current_language(), project, track)
+}
+
+/// 指定界面语言下的侧链键源读数 (G-S1)：四条变体一律走词表，
+/// 判据可直接喂语言而不碰全局态（T-FIX-2016589）。
+#[must_use]
+pub fn project_sidechain_info_in(
+    lang: crate::cli::Language,
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+) -> (String, bool) {
+    let Some(track) = track else {
+        return (
+            crate::i18n::trf_in(lang, "侧链键源： 无可显示的音轨", &[]),
+            false,
+        );
+    };
+    if track.id == project.master_bus_track_id {
+        return (
+            crate::i18n::trf_in(lang, "侧链键源： 主总线不可侧链", &[]),
+            false,
+        );
     }
     let sidechain_edge = project
         .routing_graph
@@ -9865,6 +9889,18 @@ pub fn project_sidechain_key(
         (SidechainKeyState::Source(src_name), true)
     } else {
         (SidechainKeyState::None, true)
+
+            .map(|t| t.name.clone())
+            .unwrap_or_else(|| "未知轨".to_owned());
+        (
+            crate::i18n::trf_in(lang, "侧链键源： 轨 {} (点击切换)", &[src_name]),
+            true,
+        )
+    } else {
+        (
+            crate::i18n::trf_in(lang, "侧链键源： 无 (点击切换)", &[]),
+            true,
+        )
     }
 }
 
@@ -11106,6 +11142,102 @@ mod tests {
 }
 
 #[cfg(test)]
+mod sidechain_key_i18n_tests {
+    use crate::bridge::{demo_project, project_sidechain_info_in};
+    use crate::cli::Language;
+    use crate::i18n::{render, tr_in};
+    use yeban_model::EntityId;
+    use yeban_model::project::{RoutingEdge, RoutingKind};
+
+    fn has_cjk(text: &str) -> bool {
+        text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+    }
+
+    /// T-FIX-2016589：四条侧链键源变体在八语下均取词表译文，中文原样返回；
+    /// 可用性标志位不变（无权/主总线 false，有轨 true）。
+    #[test]
+    fn sidechain_key_label_is_localized_in_every_language() {
+        let project = demo_project();
+        let master = project.master_bus_track_id;
+        let (track_id, track) = project
+            .tracks
+            .iter()
+            .find(|(id, _)| **id != master)
+            .map(|(id, track)| (*id, track.clone()))
+            .expect("演示工程必须有一条非主轨");
+        let master_track = project
+            .tracks
+            .get(&master)
+            .expect("演示工程必须有主总线轨")
+            .clone();
+
+        // 变体 C：有侧链边（源用主总线，名字已知）。
+        let mut keyed = project.clone();
+        keyed.routing_graph.edges.insert(
+            EntityId::new(),
+            RoutingEdge {
+                id: EntityId::new(),
+                source_node: master,
+                destination_node: track_id,
+                kind: RoutingKind::Sidechain,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        // 变体 D：无侧链边（清掉指向该轨的侧链边）。
+        let mut plain = project.clone();
+        plain.routing_graph.edges.retain(|_, edge| {
+            !(edge.kind == RoutingKind::Sidechain && edge.destination_node == track_id)
+        });
+
+        let master_name = master_track.name.clone();
+        for lang in Language::ALL {
+            let (lost, lost_ok) = project_sidechain_info_in(lang, &project, None);
+            assert!(!lost_ok, "{lang:?}: 无展示轨必须不可用");
+            assert_eq!(lost, tr_in(lang, "侧链键源： 无可显示的音轨"), "{lang:?}");
+
+            let (bus, bus_ok) = project_sidechain_info_in(lang, &project, Some(&master_track));
+            assert!(!bus_ok, "{lang:?}: 主总线必须不可侧链");
+            assert_eq!(bus, tr_in(lang, "侧链键源： 主总线不可侧链"), "{lang:?}");
+
+            let (none, none_ok) = project_sidechain_info_in(lang, &plain, Some(&track));
+            assert!(none_ok, "{lang:?}: 普通轨必须可用");
+            assert_eq!(none, tr_in(lang, "侧链键源： 无 (点击切换)"), "{lang:?}");
+
+            let (src, src_ok) = project_sidechain_info_in(lang, &keyed, Some(&track));
+            assert!(src_ok, "{lang:?}: 有键源的轨必须可用");
+            assert_eq!(
+                src,
+                render(
+                    &tr_in(lang, "侧链键源： 轨 {} (点击切换)"),
+                    &[master_name.clone()]
+                ),
+                "{lang:?}"
+            );
+
+            if lang == Language::ZhCn {
+                assert!(has_cjk(&none), "中文界面必须显示中文原文");
+                assert_eq!(none, "侧链键源： 无 (点击切换)");
+            } else {
+                for (label, msgid) in [
+                    (&lost, "侧链键源： 无可显示的音轨"),
+                    (&bus, "侧链键源： 主总线不可侧链"),
+                    (&none, "侧链键源： 无 (点击切换)"),
+                    (&src, "侧链键源： 轨 {} (点击切换)"),
+                ] {
+                    assert_ne!(label.as_str(), "", "{lang:?}: 译文不得为空");
+                    // 日语正字含汉字，不能按 CJK 判；其余七语出现汉字即漏译回落。
+                    if lang != Language::JaJp {
+                        assert!(!has_cjk(label), "{lang:?}: 本地化串不得含中文：{label}");
+                    }
+                    assert_ne!(label, msgid, "{lang:?}: 未命中词表（回落成中文 msgid）");
+                }
+            }
+        }
+    }
+}
+
 mod device_latency_label_tests {
     use super::device_latency_label;
     use crate::cli::Language;
