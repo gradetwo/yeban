@@ -80,17 +80,34 @@
 
 也没有预设色板：新建轨道的颜色字段为空（\texttt{None}），未设置前一律回退 \texttt{\#2C3A63}；能写入的只有上文的自由十六进制写法。轨道图标选项同样不存在：轨道没有图标字段，也没有图标选择器，轨道身份只靠名称与颜色区分。
 
-\section{片段的创建、移动、复制与分割}
-
 改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回退固定 \texttt{\#2C3A63}（与字段缺失/非法同一回退链）；界面侧没有任何拾色器或“改色”按钮。
 
 轨道头不显示类型色条与 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标：轨道类型靠轨道内容与新建轨道菜单项区分。没有另配图标字形。
 
 场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
-\section{片段的创建、移动、复制与分割}
-
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
+
+\subsection{轨道分组与折叠}
+
+\section{轨道文件夹与折叠}
+
+每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会在点击时把目标值一次性广播给文件夹自身与当时已存在的全部后代，并落在同一个撤销批里；这不是持续的组链接，之后新增／移入子轨或单独改子轨 M/S 会让父子状态失配，父轨灯亮不保证整组都静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。文件夹级 M/S 只在有子轨的轨道上生效；无子轨时 M/S 是普通单轨开关。键盘 M / S 始终只切换选中轨，不触发文件夹级传播；文件夹级 M/S 只能通过轨道头按钮（且该轨有子轨时）触发。
+
+每条轨道有一个可选的显示父级字段（\texttt{folder\_id}，\texttt{project.rs}）；它指向另一条轨道时形成折叠关系，\texttt{None} 表示根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs}）。每条轨道至多一个父级；只要每个父级仍存在，父子关系就构成一片森林。父级只控制缩进和折叠隐藏，不改变轨道行序；拖拽重排不会移动子树。
+
+非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 的 \texttt{SetTrackFolder} 前置条件；\texttt{project.rs} 的悬空 \texttt{folder\_id} 检查，以及 \texttt{folder\_cycle\_path} 的判环检查）。
+
+设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有新建文件夹轨会增加一条轨；移入与移出只改父级，不增删轨道，也不改行序。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
+删除仍有子轨的文件夹父轨时，子轨改挂被删父轨的父级（祖父级）；父轨本身在根时，子轨升为根轨。不会留下悬空父级；撤销删除会在同一步还原父轨与子轨的原父级。
+
+文件夹轨本身是一条 MIDI 轨，不是纯容器：新建文件夹轨的轨道类型是 \texttt{TrackKind::Midi}、路由是 \texttt{TrackToBus}、默认名 \texttt{Folder N}（\texttt{crates/yeban-app/src/bridge.rs}），与普通 MIDI 轨一样能装片段与设备、能发声；删掉它删掉的是一条真实轨道，不只是解除分组。三个菜单项的实际口径是：\texttt{folder-move-in} 只把选中轨挂到它上方最近一条\emph{已有子轨}的轨道之下，空文件夹轨不是目标，上方找不到这样的轨道时响亮拒绝、不做任何改动；新父级若处于折叠态会自动展开。\texttt{folder-move-out} 直接把父级清为空、回到根轨，不回退到祖父级。\texttt{folder-create} 在选中轨位置新建文件夹轨，新文件夹继承选中轨原来的父级，选中轨变为它的子轨；原父级若折叠会自动展开（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
+
+分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲视图：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲视图不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
+
+默认名 \texttt{Folder N} 中的 N 是现有 MIDI 轨数加一（\texttt{new\_track\_name}），不是固定名 \texttt{Folder}。新建文件夹轨默认没有乐器（普通新建 MIDI 轨才自动插入内置乐器），需手动插入乐器后才能发声；它仍可装片段与设备。拒绝态：没有选中轨时点新建文件夹轨会被响亮拒绝、什么都不建；根轨点移出当前文件夹则静默无操作（父级本就是根，什么都不变，也不报错）。
+
+\section{片段的创建、移动、复制与分割}
 
 \subsection{创建片段}
 
@@ -755,22 +772,6 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 \textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{crates/yeban-app/src/freeze\_bake.rs} 的 \texttt{bake\_cache\_key\_for\_track}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙。因此改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。烘焙失败也按同一缓存键记住：键不变时不重试，改到键变化后才再试。 逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘；只有本轨有入边、键退化为整工程摘要时，改发送增益才随整工程变化触发重烘。
 
 \textbf{命令行没有冻结开关：}CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或反弹（bounce）开关；冻结与解冻只能用上文的 GUI 菜单、FRZ 按钮、MCP 工具，或 Aether 动作 \texttt{track:freeze-bounce}（只冻结、不解冻）。脚本里不要臆造这类参数，未知参数会被响亮拒绝。
-
-\section{轨道文件夹与折叠}
-
-\subsection{轨道分组与折叠}
-每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会在点击时把目标值一次性广播给文件夹自身与当时已存在的全部后代，并落在同一个撤销批里；这不是持续的组链接，之后新增／移入子轨或单独改子轨 M/S 会让父子状态失配，父轨灯亮不保证整组都静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。文件夹级 M/S 只在有子轨的轨道上生效；无子轨时 M/S 是普通单轨开关。键盘 M / S 始终只切换选中轨，不触发文件夹级传播；文件夹级 M/S 只能通过轨道头按钮（且该轨有子轨时）触发。
-
-每条轨道有一个可选的显示父级字段（\texttt{folder\_id}，\texttt{project.rs}）；它指向另一条轨道时形成折叠关系，\texttt{None} 表示根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs}）。每条轨道至多一个父级；只要每个父级仍存在，父子关系就构成一片森林。父级只控制缩进和折叠隐藏，不改变轨道行序；拖拽重排不会移动子树。
-
-非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 的 \texttt{SetTrackFolder} 前置条件；\texttt{project.rs} 的悬空 \texttt{folder\_id} 检查，以及 \texttt{folder\_cycle\_path} 的判环检查）。
-
-设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有前两项会改变轨道列表。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
-删除仍有子轨的文件夹父轨时，子轨改挂被删父轨的父级（祖父级）；父轨本身在根时，子轨升为根轨。不会留下悬空父级；撤销删除会在同一步还原父轨与子轨的原父级。
-
-文件夹轨本身是一条 MIDI 轨，不是纯容器：新建文件夹轨的轨道类型是 \texttt{TrackKind::Midi}、路由是 \texttt{TrackToBus}、默认名 \texttt{Folder}（\texttt{crates/yeban-app/src/bridge.rs}），与普通 MIDI 轨一样能装片段与设备、能发声；删掉它删掉的是一条真实轨道，不只是解除分组。三个菜单项的实际口径是：\texttt{folder-move-in} 只把选中轨挂到它上方最近一条\emph{已有子轨}的轨道之下，空文件夹轨不是目标，上方找不到这样的轨道时响亮拒绝、不做任何改动；新父级若处于折叠态会自动展开。\texttt{folder-move-out} 直接把父级清为空、回到根轨，不回退到祖父级。\texttt{folder-create} 在选中轨位置新建文件夹轨，新文件夹继承选中轨原来的父级，选中轨变为它的子轨；原父级若折叠会自动展开（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
-
-分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲视图：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲视图不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
 
 \section{帮助主题映射}
 
