@@ -256,6 +256,14 @@ Crossfades use a fixed equal-power curve: fade-in rises as $\sqrt{t}$, fade-out 
 
 Fades change only the gain envelope, never the original bytes in the asset pool.
 
+Three overlap boundaries apply. First, containment is not a crossfade: if one placement lies entirely inside another on the same track and ends first, no automatic crossfade is planned for that pair and the inner placement ends with a hard cut; the interface/log reports this as a \texttt{no XF} notice, and ducking or volume automation---not an equal-power crossfade window---is the way to pull the outer placement down. Second, the power-sum-equals-1 statement above is a two-source statement: when three or more placements are active at once, every active gain is additionally scaled by $1/\sqrt{\sum \mathrm{gain}^2}$, so the stack is pulled down as a whole; two overlapping placements are not normalized this way. Third, an explicit fade-out that ends at the placement's own end uses a closes-to-silence variant: its last frame has gain exactly 0 and the span is normalized by $\mathrm{len}-1$, which is not the same curve as the $\sqrt{1-t}$ fall inside a crossfade window.
+
+Splitting and trimming inherit fades by rule, and neither adds a fade at the cut. On a split, the left half keeps the fade-in (clamped to the left duration) and loses the fade-out, while the right half starts with no fade-in and keeps the fade-out (clamped to the right duration). On a trim, trimming the left edge first subtracts the trimmed amount from the fade-in; each side is then clamped to the new duration, and if fade-in plus fade-out would exceed the new duration, the fade-in is kept first and the fade-out is narrowed to what remains.
+
+Over MCP, a placement can be added with \texttt{fadeInTicks}/\texttt{fadeOutTicks} (audio only; their sum must not exceed the placement duration), and an existing placement's fades are replaced as a whole by the \texttt{setClipPlacementFade} op: both fields are required, \texttt{null} clears that end, and 0 is rejected---use \texttt{null}, not 0, for no fade.
+
+Gain and fade live at different levels: clip gain belongs to the shared pool entry, so changing it changes every placement of that clip, whereas a fade belongs to one placement and changes only that placement. A muted placement takes no part in fade planning---its explicit fade does not trigger a crossfade for its neighbours either. On a looping placement the fade windows are counted over the whole placement, at its head and tail, not repeated on every loop pass. And after time-stretching, the fade duration in frames scales with the stretch ratio (clamped to the placement's frame length), so a stretched clip's fade lasts proportionally longer or shorter in playback time.
+
 \screenshot{ch05-audio-clip-edges}{An audio clip (draggable left/right edges and fade handles are explained in the text)}
 
 \subsection{Don't be misled by a "complete" message}
