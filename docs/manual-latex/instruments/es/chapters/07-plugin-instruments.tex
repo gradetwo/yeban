@@ -266,6 +266,12 @@ Cada escaneo actualiza el registro de fallos \texttt{plugin-failures.json} (junt
         carga. CLAP no consulta las raíces VST3 y usa el control de archivo descrito arriba.
 \end{itemize}
 
+\section{Panel de presets, presets incrustados y línea de estado de escaneo}
+
+El panel de presets ofrece seis acciones: listar, aplicar, guardar como (con selección de ámbito), bypass, eliminar y renombrar. El ámbito elegido al guardar decide la pertenencia; guardar con un nombre existente nunca sobrescribe en silencio, y renombrar a un nombre existente se rechaza; solo los presets de usuario con prefijo \texttt{user:} pueden eliminarse o renombrarse, los integrados no. Se leen la biblioteca de usuario y el directorio legacy; los archivos dañados se saltan uno a uno y se cuentan como \texttt{skipped}. Al abrir un proyecto se vuelve a obtener el estado de los complementos externos; si falla, se conserva la instantánea anterior y cada complemento afectado avisa en voz alta en lugar de borrarse en silencio. El escaneo de fuentes sonoras puede cancelarse, y cancelar conserva la lista completa anterior. El \texttt{PluginFailureLedger} registra los fallos y las filas de fallo quedan fijadas arriba de la lista.
+
+Al guardar un proyecto, \texttt{includeUserPresets} vale true por defecto: los presets \texttt{user:} referenciados por las pistas se incrustan en el contenedor del proyecto y se cuentan como \texttt{embedded\_preset\_count} en el recibo; desactivarlo omite la incrustación. La línea de estado de \texttt{ScanReport} es texto chino fijo y no se localiza en ningún idioma de la interfaz.
+
 \section{Ejercicio práctico}
 
 \begin{exercise}

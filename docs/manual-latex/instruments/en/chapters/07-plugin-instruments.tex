@@ -173,6 +173,12 @@ Every scan updates the failure ledger \texttt{plugin-failures.json} (beside \tex
   \item \textbf{Extra scan dirs are not VST3 loadable roots.} VST3 loadable roots are the platform default roots plus the roots in the \texttt{YEBAN\_VST3\_PATHS} environment variable, both of which are loadable; the panel's ``Extra scan directories'' affect scanning only, not loading. CLAP does not check VST3 roots and uses the file gate described above.
 \end{itemize}
 
+\section{Preset panel, embedded presets and scan status line}
+
+The preset panel offers six actions: list, apply, save-as (with scope selection), bypass, remove and rename. The scope chosen at save-as decides where the preset belongs; saving under an existing name never silently overwrites, and renaming onto an existing name is rejected; only user presets with the \texttt{user:} prefix can be removed or renamed, built-in presets cannot. The user library and the legacy directory are both read; broken files are skipped one by one and counted as \texttt{skipped}, so one bad file does not break the whole library. Opening a project re-fetches external plug-in state; if that fails the old snapshot is kept and each affected plug-in warns loudly instead of being silently cleared. Sound-source scanning can be cancelled, and cancelling keeps the previous complete list. The \texttt{PluginFailureLedger} records failures, and failure rows stay pinned at the top of the list.
+
+When saving a project, \texttt{includeUserPresets} defaults to true: \texttt{user:} presets referenced by tracks are embedded into the project container and counted as \texttt{embedded\_preset\_count} in the receipt; turning the option off skips embedding. The \texttt{ScanReport} status line is hard-coded Chinese text and is not localized in any interface language.
+
 \section{Hands-On Exercise}
 
 \begin{exercise}

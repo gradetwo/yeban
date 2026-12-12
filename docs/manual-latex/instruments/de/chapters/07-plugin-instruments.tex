@@ -173,6 +173,12 @@ Jeder Scan aktualisiert das Fehlerledger \texttt{plugin-failures.json} (neben \t
   \item \textbf{Zusätzliche Scan-Verzeichnisse sind keine VST3-Ladewurzeln.} Die VST3-Ladewurzeln sind die Plattform-Standardwurzeln plus die Wurzeln in der Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS}; beide sind ladbar. Die „Zusätzlichen Scan-Verzeichnisse“ des Panels betreffen nur das Scannen, nicht das Laden. CLAP prüft keine VST3-Wurzeln und nutzt die oben beschriebene Dateiprüfung.
 \end{itemize}
 
+\section{Preset-Panel, eingebettete Presets und Scan-Statuszeile}
+
+Das Preset-Panel bietet sechs Aktionen: Auflisten, Anwenden, Speichern unter (mit Bereichsauswahl), Bypass, Entfernen und Umbenennen. Der beim Speichern gewählte Bereich entscheidet über die Zugehörigkeit; Speichern unter vorhandenem Namen überschreibt nie stillschweigend, und Umbenennen auf einen vorhandenen Namen wird abgelehnt; nur Benutzer-Presets mit \texttt{user:}-Präfix lassen sich entfernen oder umbenennen, eingebaute nicht. Benutzerbibliothek und legacy-Verzeichnis werden beide gelesen; defekte Dateien werden einzeln übersprungen und als \texttt{skipped} gezählt. Beim Öffnen eines Projekts wird der externe Plug-in-Zustand neu abgerufen; schlägt das fehl, bleibt die alte Momentaufnahme erhalten und jedes betroffene Plug-in warnt laut, statt still geleert zu werden. Das Scannen der Klangquellen ist abbrechbar, und Abbrechen behält die vorherige vollständige Liste. Das \texttt{PluginFailureLedger} zeichnet Fehler auf, Fehlerzeilen bleiben oben in der Liste angeheftet.
+
+Beim Speichern eines Projekts ist \texttt{includeUserPresets} standardmäßig true: Von Spuren referenzierte \texttt{user:}-Presets werden in den Projektcontainer eingebettet und in der Quittung als \texttt{embedded\_preset\_count} gezählt; Ausschalten überspringt das Einbetten. Die Statuszeile des \texttt{ScanReport} ist fest kodierter chinesischer Text und in keiner Oberflächensprache lokalisiert.
+
 \section{Praxisübung}
 
 \begin{exercise}

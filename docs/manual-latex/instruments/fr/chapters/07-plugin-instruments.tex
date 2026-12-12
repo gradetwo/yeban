@@ -173,6 +173,12 @@ Chaque analyse met à jour le registre d'échecs \texttt{plugin-failures.json} (
 \item \textbf{Les dirs de scan supplémentaires ne sont pas des racines de chargement VST3.} Les racines chargeables de VST3 sont les racines par défaut de la plate-forme plus celles de la variable d'environnement \texttt{YEBAN\_VST3\_PATHS}, toutes deux chargeables ; « Répertoires d'analyse supplémentaires » du panneau n'influe que sur l'analyse, pas sur le chargement. CLAP ne consulte pas les racines VST3 et utilise la porte de fichier décrite ci-dessus.
 \end{itemize}
 
+\section{Panneau de presets, presets embarqués et ligne d'état du scan}
+
+Le panneau de presets offre six actions : lister, appliquer, enregistrer sous (avec choix de portée), bypass, supprimer et renommer. La portée choisie à l'enregistrement décide de l'appartenance ; enregistrer sous un nom existant n'écrase jamais en silence, et renommer vers un nom existant est refusé ; seuls les presets utilisateur au préfixe \texttt{user:} peuvent être supprimés ou renommés, pas les presets intégrés. La bibliothèque utilisateur et le répertoire legacy sont tous deux lus ; les fichiers défectueux sont sautés un par un et comptés comme \texttt{skipped}. À l'ouverture d'un projet, l'état des plug-ins externes est récupéré à nouveau ; en cas d'échec, l'ancien instantané est conservé et chaque plug-in concerné avertit bruyamment au lieu d'être effacé en silence. Le scan des sources sonores peut être annulé, et l'annulation conserve la liste complète précédente. Le \texttt{PluginFailureLedger} consigne les échecs, et les lignes d'échec restent épinglées en tête de liste.
+
+À l'enregistrement d'un projet, \texttt{includeUserPresets} vaut true par défaut : les presets \texttt{user:} référencés par les pistes sont embarqués dans le conteneur du projet et comptés comme \texttt{embedded\_preset\_count} dans le reçu ; désactiver l'option saute l'embarquement. La ligne d'état de \texttt{ScanReport} est un texte chinois codé en dur, non localisé dans aucune langue d'interface.
+
 \section{Exercice pratique}
 
 \begin{exercise}

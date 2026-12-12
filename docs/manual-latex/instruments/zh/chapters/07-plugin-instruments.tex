@@ -173,6 +173,12 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
   \item \textbf{额外扫描目录不等于 VST3 可装载目录。} VST3 的可装载根是平台默认根加 \texttt{YEBAN\_VST3\_PATHS} 环境变量里的根，两者都可装载；面板「额外扫描目录」只影响扫描、不影响装载。CLAP 不查 VST3 根，走上面的文件门。
 \end{itemize}
 
+\section{预制面板、内嵌预制与扫描状态行}
+
+预制面板有六项能力：列出、应用、另存（含作用域选择）、旁通、移除、重命名。另存时选作用域决定预制归属；同名另存不静默覆盖，重命名撞名被拒绝；只有 \texttt{user:} 前缀的用户预制可移除与重命名，内置预制不可删改。用户库与 legacy 旧目录双目录并读，坏文件逐条跳过并计入 \texttt{skipped}，不因单条损坏整库不可用。打开工程时外部插件状态重新抓取，抓取失败保留旧快照并逐台告警，不静默清空。音源扫描可取消，取消后保留上一份完整列表。插件失败台账 \texttt{PluginFailureLedger} 记录失败，失败行在列表置顶。
+
+保存工程时 \texttt{includeUserPresets} 缺省为 true：轨引用的 \texttt{user:} 预制内嵌进工程容器，回执以 \texttt{embedded\_preset\_count} 计数；关掉该选项则不内嵌。扫描回执 \texttt{ScanReport} 的状态行文案为中文硬编码，各语言界面下不本地化。
+
 \section{动手练习}
 
 \begin{exercise}

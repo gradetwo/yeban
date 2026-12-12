@@ -173,6 +173,12 @@ Cada escaneamento atualiza o registro de falhas \texttt{plugin-failures.json} (a
   \item \textbf{Diretórios extras de escaneamento não são raízes de carregamento VST3.} As raízes carregáveis do VST3 são os padrões da plataforma mais as raízes da variável de ambiente \texttt{YEBAN\_VST3\_PATHS}, ambas carregáveis; os «Diretórios de verificação adicionais» do painel afetam apenas o escaneamento, não o carregamento. CLAP não verifica as raízes VST3 e segue o controle de arquivo descrito acima.
 \end{itemize}
 
+\section{Painel de presets, presets incorporados e linha de status da varredura}
+
+O painel de presets oferece seis ações: listar, aplicar, salvar como (com seleção de escopo), bypass, remover e renomear. O escopo escolhido ao salvar decide o pertencimento; salvar com nome existente nunca sobrescreve em silêncio, e renomear para nome existente é recusado; só presets do usuário com prefixo \texttt{user:} podem ser removidos ou renomeados, os integrados não. A biblioteca do usuário e o diretório legacy são ambos lidos; arquivos quebrados são pulados um a um e contados como \texttt{skipped}. Ao abrir um projeto, o estado dos plug-ins externos é buscado de novo; se falhar, o instantâneo antigo é mantido e cada plug-in afetado avisa alto em vez de ser apagado em silêncio. A varredura de fontes sonoras pode ser cancelada, e cancelar mantém a lista completa anterior. O \texttt{PluginFailureLedger} registra as falhas, e as linhas de falha ficam fixas no topo da lista.
+
+Ao salvar um projeto, \texttt{includeUserPresets} é true por padrão: presets \texttt{user:} referenciados pelas trilhas são incorporados ao contêiner do projeto e contados como \texttt{embedded\_preset\_count} no recibo; desligar pula a incorporação. A linha de status do \texttt{ScanReport} é texto chinês fixo e não é localizada em nenhum idioma da interface.
+
 \section{Exercício prático}
 
 \begin{exercise}
