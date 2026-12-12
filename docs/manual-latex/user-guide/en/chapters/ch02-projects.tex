@@ -384,19 +384,17 @@ A project uses the top-level time signature at tick 0; points in
 Bar lines and timecode read \texttt{BarGrid} segment by segment, so after a 4/4 to
 3/4 change, bar length and timecode follow the new meter from that point. The
 top-bar meter readout and the piano-roll meter label still show only the top-level
-value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections, notes, audio or automation points; a project with content drops them wholesale; an out-of-range meter (numerator $>32$, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project --- the whole class is dropped, with the reason recorded), and a Logic import. Meter changes do not
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- this changes the top-level meter, the whole timeline reflows to the new meter, and the same-value point added at the next bar line creates no segment; to change meter only from a given bar onward, use the MCP \texttt{setTimeSignaturePoint} call, which does not change the top level), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections, notes, audio or automation points; a project with content drops them wholesale; an out-of-range meter (numerator $>32$, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project --- the whole class is dropped, with the reason recorded), and a Logic import. Meter changes do not
 
-value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections,
-notes, audio or automation points; any other project drops them wholesale, and an
-out-of-range meter --- numerator greater than 32, or a denominator outside
-1/2/4/8/16/32 --- is dropped wholesale even into such a project, with the reason
-left in the import report), and a Logic import. The MCP
+The MCP
 \texttt{setTimeSignaturePoint} may land on any tick $\ge$ 1: a change point that
 is not on a bar line truncates the preceding bar, and inside a truncated bar the
 timecode readout refuses positions that do not exist. Meter changes do not
 alter audio duration or clip length, and do not move existing notes or clips. The
 song overview's note beat axis still uses the top-level meter; a non-empty map
 shows a notice about the meter gap. This is a registered limitation, not a failure.
+
+Deleting map points and value ranges: the MCP \texttt{setTempoPoint} and \texttt{setTimeSignaturePoint} calls delete the map point at that tick when passed \texttt{null}; a MIDI import clears old map points at tick $>0$ that do not exist in the file --- import overwrites rather than adds. Map points require tick $\ge 1$, with tick 0 decided by the top-level value; tempo points are limited to 20--999 BPM, and an out-of-range value reports \texttt{bpmOutOfRange} without changing the project.
 
 MCP's \texttt{setTimeSignaturePoint} is not bound by the GUI placement rule: a meter point may land on any tick $\ge 1$, including a start that is not a bar line; such a change point truncates the preceding bar (the next bar number is rounded up). Inside a truncated bar the timecode only reads beats that actually exist: converting back a beat that does not exist, or a reading beyond the truncated part, is rejected rather than fabricated. Hand-editing a project file can produce such a truncated bar as well.
 
