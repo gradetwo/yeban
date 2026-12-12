@@ -919,3 +919,37 @@ mod clip_create_refresh_domain_tests {
         assert_ne!(domains, ProjectionDirtyDomains::ALL);
     }
 }
+
+#[cfg(test)]
+mod drum_gen_target_i18n_tests {
+    use super::super::{current_language, drum_gen_target_text, set_current_language};
+    use crate::cli::Language;
+
+    /// ⭐ T-FIX-2016600（裁决 3718 OBS-1）：鼓机生成实建两条轨，目标行九语都得说出来。
+    #[test]
+    fn every_language_names_drum_track_and_bus_return() {
+        let preset = "Studio Kit";
+        let start_bar = 3;
+        let drum_track = format!("{preset} Drums");
+        let bus_track = format!("{preset} Drum Bus");
+        let restore = current_language();
+        for lang in Language::ALL {
+            set_current_language(lang);
+            let text = drum_gen_target_text(preset, start_bar);
+            assert!(
+                text.contains(&drum_track),
+                "{lang:?} 目标行缺鼓轨名 `{drum_track}`：{text}"
+            );
+            assert!(
+                text.contains(&bus_track),
+                "{lang:?} 目标行缺 Drum Bus 轨名 `{bus_track}`：{text}"
+            );
+            assert!(
+                text.contains(&start_bar.to_string()),
+                "{lang:?} 目标行缺起始小节 {start_bar}：{text}"
+            );
+            assert!(text.contains("BPM"), "{lang:?} 目标行缺 BPM 约束：{text}");
+        }
+        set_current_language(restore);
+    }
+}
