@@ -165,6 +165,14 @@ project has no master bus, so devices cannot be loaded on it), and removal says 
 ``devices on the master bus''; there is no blank column with disabled buttons and no
 explanation.
 
+\subsection{Bus limiter: resident and fixed, status line read-only}
+
+The upper half of the device rack (which follows the selected track) carries a limiter status line whose verbatim text is “Limiter: threshold -0.1 dBTP · status normal (no overshoot)” (shown in Chinese in the interface); when there is no track to display, the line instead reads “Limiter: no track to display”. Those are the only two states. The line is a read-only readout: it has no click or drag gesture, and the threshold cannot be dragged or changed. It is also static text that does not follow the actual level — “status normal” is not the result of a live overshoot measurement, so do not use it as a peak meter.
+
+The line refers to the resident bus limiter: it always sits on the bus output (one instance for realtime playback, one for offline rendering), it is not a device loaded into a device chain, and its parameters are fixed in the source with no parameter entry at construction: threshold $0.9$ (linear, about $-0.92$ dBFS), output ceiling $0.95$, lookahead latency $16$ frames, release rising at most $5\times10^{-5}$ per sample. Neither the interface nor MCP offers any adjustable item for it.
+
+Do not confuse it with the insert limiter: the five entries in the chapter 3 effect-parameter table starting with \texttt{limiter\_threshold\_db} (threshold, ceiling, release, lookahead, true peak) belong to an insert device loaded into a track chain or the master chain, and that one is adjustable. The resident bus unit shares the name but is a different thing; the chapter 3 table cannot adjust it. When you need adjustable limiting, load an insert limiter into a device chain.
+
 \subsection{Bypass and “Bypass all”}
 
 Every effect can be bypassed on its own. The projection injects the bypass state per

@@ -176,6 +176,14 @@ impossible d'y charger des appareils), et la
 suppression dit de même pour les appareils du bus principal ; pas de colonne vide avec
 des boutons grisés sans explication.
 
+\subsection{Limiteur de bus : résident et fixe, ligne d'état en lecture seule}
+
+La moitié supérieure du rack d'appareils (qui suit la piste sélectionnée) porte une ligne d'état du limiteur dont le texte littéral est « Limiteur : seuil -0.1 dBTP · état normal (aucun dépassement) » (en chinois dans l'interface) ; quand il n'y a aucune piste à afficher, la ligne indique à la place « Limiteur : aucune piste à afficher ». Ce sont les deux seuls états. La ligne est un affichage en lecture seule : elle n'a aucun geste de clic ou de glisser, et le seuil ne peut être ni glissé ni modifié. C'est aussi un texte statique qui ne suit pas le niveau réel — « état normal » n'est pas le résultat d'une mesure de dépassement en direct, ne l'utilisez donc pas comme crête-mètre.
+
+La ligne désigne le limiteur de bus résident : il est toujours sur la sortie du bus (une instance pour la lecture en temps réel, une pour le rendu hors ligne), ce n'est pas un appareil chargé dans une chaîne d'appareils, et ses paramètres sont fixes dans le code source, sans entrée de paramètre à la construction : seuil $0{,}9$ (linéaire, environ $-0{,}92$ dBFS), plafond de sortie $0{,}95$, latence d'anticipation de $16$ échantillons, relâchement montant au plus de $5\times10^{-5}$ par échantillon. Ni l'interface ni MCP n'offrent d'élément réglable pour lui.
+
+Ne le confondez pas avec le limiteur d'insertion : les cinq entrées du tableau des paramètres d'effets du chapitre 3 à partir de \texttt{limiter\_threshold\_db} (seuil, plafond, relâchement, anticipation, crête vraie) appartiennent à un appareil d'insertion chargé dans une chaîne de piste ou la chaîne principale, et celui-là est réglable. L'unité résidente du bus porte le même nom mais c'est autre chose ; le tableau du chapitre 3 ne peut pas la régler. Quand il faut une limitation réglable, chargez un limiteur d'insertion dans une chaîne d'appareils.
+
 \subsection{Contournement et « Contourner tout »}
 
 Chaque effet se contourne séparément. La projection injecte l'état de contournement

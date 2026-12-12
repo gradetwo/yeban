@@ -188,6 +188,14 @@ botones «Cargar EQ / Cargar reverb» dicen el motivo verbatim («工程没有�
 la eliminación dice lo mismo sobre los dispositivos del bus maestro. No hay columna
 vacía con botones deshabilitados sin explicación.
 
+\subsection{Limitador de bus: residente y fijo, línea de estado de solo lectura}
+
+La mitad superior del rack de dispositivos (que sigue la pista seleccionada) lleva una línea de estado del limitador cuyo texto literal es «Limitador: umbral -0.1 dBTP · estado normal (sin sobrepico)» (en chino en la interfaz); cuando no hay pista que mostrar, la línea dice en su lugar «Limitador: sin pista que mostrar». Esos son los únicos dos estados. La línea es una lectura de solo lectura: no tiene gesto de clic ni de arrastre, y el umbral no se puede arrastrar ni cambiar. También es texto estático que no sigue el nivel real: «estado normal» no es el resultado de una medición de sobrepico en vivo, así que no lo uses como medidor de picos.
+
+La línea se refiere al limitador de bus residente: siempre está en la salida del bus (una instancia para reproducción en tiempo real y otra para renderizado sin conexión), no es un dispositivo cargado en una cadena de dispositivos, y sus parámetros están fijos en el código fuente, sin entrada de parámetros al construirlo: umbral $0{,}9$ (lineal, unos $-0{,}92$ dBFS), techo de salida $0{,}95$, latencia de anticipación de $16$ muestras, liberación que sube como máximo $5\times10^{-5}$ por muestra. Ni la interfaz ni MCP ofrecen ningún elemento ajustable para él.
+
+No lo confundas con el limitador de inserción: las cinco entradas de la tabla de parámetros de efectos del capítulo 3 a partir de \texttt{limiter\_threshold\_db} (umbral, techo, liberación, anticipación, pico verdadero) pertenecen a un dispositivo de inserción cargado en una cadena de pista o en la cadena maestra, y ese sí es ajustable. La unidad residente del bus comparte el nombre pero es otra cosa; la tabla del capítulo 3 no puede ajustarla. Cuando necesites limitación ajustable, carga un limitador de inserción en una cadena de dispositivos.
+
 \subsection{Bypass y «Bypass todo»}
 
 Cada efecto se puede bypassar por separado. La proyección inyecta el estado de bypass

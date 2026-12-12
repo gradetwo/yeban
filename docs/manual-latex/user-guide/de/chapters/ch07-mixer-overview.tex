@@ -189,6 +189,14 @@ das Projekt hat keinen Master-Bus, also lassen sich dort keine Geräte laden), u
 Löschen sagt dasselbe über Geräte am Master-Bus. Keine leere Spalte mit ausgegrauten
 Schaltflächen ohne Begründung.
 
+\subsection{Bus-Limiter: resident und fest, Statuszeile nur lesbar}
+
+Die obere Hälfte des Geräte-Racks (die der ausgewählten Spur folgt) trägt eine Limiter-Statuszeile mit dem Wortlaut „Limiter: Schwelle -0.1 dBTP · Status normal (kein Überschießen)“ (in der Oberfläche auf Chinesisch); gibt es keine anzuzeigende Spur, steht dort stattdessen „Limiter: keine Spur zum Anzeigen“. Das sind die einzigen zwei Zustände. Die Zeile ist eine reine Anzeige: Sie hat keine Klick- oder Ziehgeste, und die Schwelle lässt sich weder ziehen noch ändern. Sie ist außerdem statischer Text, der dem tatsächlichen Pegel nicht folgt — „Status normal“ ist kein Ergebnis einer Live-Überschießmessung, also nicht als Spitzenpegelmesser verwenden.
+
+Die Zeile meint den residenten Bus-Limiter: Er sitzt immer am Bus-Ausgang (je eine Instanz für Echtzeitwiedergabe und Offline-Rendering), ist kein in eine Gerätekette geladenes Gerät, und seine Parameter sind im Quelltext fest verdrahtet, ohne Parametereingang bei der Konstruktion: Schwelle $0{,}9$ (linear, etwa $-0{,}92$ dBFS), Ausgangsdecke $0{,}95$, Lookahead-Latenz $16$ Frames, Release steigt höchstens $5\times10^{-5}$ pro Sample. Weder Oberfläche noch MCP bieten dafür ein einstellbares Element.
+
+Nicht mit dem Insert-Limiter verwechseln: Die fünf Einträge in der Effektparametertabelle in Kapitel 3 ab \texttt{limiter\_threshold\_db} (Schwelle, Decke, Release, Lookahead, True Peak) gehören zu einem Insert-Gerät in einer Spur- oder Master-Kette, und das ist einstellbar. Die residente Bus-Einheit trägt denselben Namen, ist aber etwas anderes; über die Tabelle in Kapitel 3 lässt sie sich nicht einstellen. Wer einstellbare Begrenzung braucht, lädt einen Insert-Limiter in eine Gerätekette.
+
 \subsection{Bypass und „Alle bypassen“}
 
 Jeder Effekt lässt sich einzeln bypassen. Die Projektion speist den Bypass-Zustand je

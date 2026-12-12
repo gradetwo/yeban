@@ -183,6 +183,14 @@ botões «Carregar EQ / Carregar reverb» dizem o motivo verbatim («工程没�
 dispositivos nele), e a remoção diz o mesmo sobre dispositivos do barramento principal.
 Não existe coluna vazia com botões desativados e sem explicação.
 
+\subsection{Limitador de barramento: residente e fixo, linha de estado somente leitura}
+
+A metade superior do rack de dispositivos (que segue a faixa selecionada) traz uma linha de estado do limitador cujo texto literal é «Limitador: limiar -0.1 dBTP · estado normal (sem sobrepico)» (em chinês na interface); quando não há faixa para exibir, a linha diz em seu lugar «Limitador: nenhuma faixa para exibir». Esses são os únicos dois estados. A linha é uma leitura somente leitura: não tem gesto de clique nem de arrastar, e o limiar não pode ser arrastado nem alterado. Também é texto estático que não acompanha o nível real — «estado normal» não é resultado de uma medição de sobrepico ao vivo, portanto não o use como medidor de picos.
+
+A linha se refere ao limitador de barramento residente: ele está sempre na saída do barramento (uma instância para reprodução em tempo real, outra para renderização offline), não é um dispositivo carregado numa cadeia de dispositivos, e seus parâmetros são fixos no código-fonte, sem entrada de parâmetros na construção: limiar $0{,}9$ (linear, cerca de $-0{,}92$ dBFS), teto de saída $0{,}95$, latência de antecipação de $16$ quadros, liberação subindo no máximo $5\times10^{-5}$ por amostra. Nem a interface nem o MCP oferecem item ajustável para ele.
+
+Não confunda com o limitador de inserção: as cinco entradas da tabela de parâmetros de efeitos do capítulo 3 a partir de \texttt{limiter\_threshold\_db} (limiar, teto, liberação, antecipação, pico verdadeiro) pertencem a um dispositivo de inserção carregado numa cadeia de faixa ou na cadeia principal, e esse é ajustável. A unidade residente do barramento tem o mesmo nome, mas é outra coisa; a tabela do capítulo 3 não consegue ajustá-la. Quando precisar de limitação ajustável, carregue um limitador de inserção numa cadeia de dispositivos.
+
 \subsection{Bypass e «Bypass tudo»}
 
 Cada efeito pode ser bypassado isoladamente. A projeção injeta o estado de bypass
