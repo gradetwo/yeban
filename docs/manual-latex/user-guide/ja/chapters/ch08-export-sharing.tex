@@ -197,7 +197,7 @@ MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
 
 \subsection{バッチ書き出し：一度の呼び出しで複数の出力}
 
-バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば \texttt{--export-wav} と \texttt{--export-midi} を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。同じ出力先の衝突は引数検査の段階で拒否されるので、後ろの出力が前の出力を上書きすることはありません。\texttt{--export-wav} が別の出力と同じ出力先を指す場合や、\texttt{--export-midi} が \texttt{--save-as} と同じパスを指す場合は用法エラーです。バッチでは「先に MIDI、その後にプロジェクト保存」の順序が固定なので、この二つは決して同じパスを指してはいけません。
+バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば \texttt{--export-wav} と \texttt{--export-midi} を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。次の同一パス対は引数検査の段階で拒否され、いずれも用法エラーです。\texttt{--export-wav} が別の出力と同じ出力先を指す場合、\texttt{--export-midi} が \texttt{--save-as} と同じパスを指す場合、\texttt{--export-musicxml} が \texttt{--save-as} と同じパスを指す場合です。バッチでは「先に MIDI、その後にプロジェクト保存」の順序が固定なので、この二つは決して同じパスを指してはいけません。
 
 バッチの各出力はそれぞれ自分の出力先に書き、どれも「ついで」に書かれるものではありません。レポート行は実際に書いたものを出力ごとに示し、書かなかったものは明示的に報告され、黙って飛ばされることはありません。
 
@@ -333,7 +333,7 @@ GUI でステム書き出しを開始したとき、既定のステムフォル�
 警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。レシートの各 \texttt{stem:} 行には \texttt{path=}・\texttt{fileName=}・\texttt{bytes=} も含まれており、manifest を開かなくても書き出されたファイルを直接照合できる。manifest にはさらに各ステムの \texttt{sha256} と合計 \texttt{bytesTotal} が含まれ、両方の証拠が互いに補完し合う。
 
 \begin{tipbox}
-\textbf{上級・自動化向けリファレンス（構造化レシートのフィールドと並列レンダリング）}：GUI の常駐レシートは\textbf{1 行}の構造化行 \texttt{module:action=export-stems:outcome=ok:...} で、\texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（必要に応じ \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；警告がある場合はさらに \texttt{durability\_warnings} と \texttt{durability\_warning}、\texttt{strip\_warnings} と \texttt{strip\_warning}）を持つ。永続化警告は三つの面に現れます。テキストレシートの \texttt{committed=true durability=warning} 行、GUI レシートの \texttt{durability\_warnings} と \texttt{durability\_warning} の二つのフィールド、manifest と MCP の \texttt{durabilityWarnings} キーです。警告がなければトラックを個別に列挙しない。\texttt{skippedTracks} のトラック別列挙は MCP/CLI のレシートだけで、GUI は件数だけを出す。\texttt{stripWarning} がある場合、構造化レシートには機械可読な \texttt{reason} フィールドも含まれ、GUI レシートの \texttt{strip\_warning} は最初の警告トラックのトラック名と \texttt{trackId} を挙げる。複数トラックのステム書き出しは並列実行され（CLI では \texttt{--render-threads} で並列数を制御可能）、大規模プロジェクトの書き出しを高速化できる。
+\textbf{上級・自動化向けリファレンス（構造化レシートのフィールドと並列レンダリング）}：GUI の常駐レシートは\textbf{1 行}の構造化行 \texttt{module:action=export-stems:outcome=ok:...} で、\texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（必要に応じ \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；警告がある場合はさらに \texttt{durability\_warnings} と \texttt{durability\_warning}、\texttt{strip\_warnings} と \texttt{strip\_warning}）を持つ。永続化警告は三つの面に現れます。テキストレシートの \texttt{committed=true durability=warning} 行、GUI レシートの \texttt{durability\_warnings} と \texttt{durability\_warning} の二つのフィールド、manifest と MCP の \texttt{durabilityWarnings} キーです。警告がなければトラックを個別に列挙しない。\texttt{skippedTracks} のトラック別列挙は MCP/CLI のレシートだけで、GUI は件数だけを出す。\texttt{stripWarning} がある場合、構造化レシートには機械可読な \texttt{reason} フィールドも含まれ、GUI レシートの \texttt{strip\_warning} は最初の警告トラックのトラック名と \texttt{trackId} を挙げる。複数トラックのステム書き出しは自動的に並列実行され（最大 4 スレッド、設定不可）、大規模プロジェクトの書き出しを高速化できる。\texttt{--render-threads} は \texttt{--export-wav} のレンダリングスレッド数だけを制御する。
 \end{tipbox}
 
 \begin{figure}[htbp]
@@ -365,7 +365,7 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 
 \section{MIDI、Logic、ALS：他の DAW との交換}
 
-\subsection{MIDI：標準 SMF の書き出し}
+\subsection{MIDI：標準 SMF の書き出しと読み込み}
 
 「ファイル $\to$ MIDIファイルを書き出し…」は、現在のプロジェクトを標準 MIDI ファイル（SMF\index{標準 MIDI ファイル (SMF)} 1）として書き出します。コンダクタートラックは tick 0 にテンポと拍子の基準を書き、プロジェクトの \texttt{tempo\_map} と \texttt{time\_signature\_map} の tick $>$ 0 における変化点も書き出します。実際に書き出し可能な MIDI コンテンツ（音符または CC）を持つ可聴トラックにはそれぞれ 1 つの MTrk が与えられ、不可聴トラックは丸ごと除外されますがチャンネルスロットは保持されます。明示された音符チャンネルは音符ごとに保持され、チャンネル未指定の音符だけがトラックスロットにフォールバックし、ドラムトラックはチャンネル 9 に強制されます。PPQ はプロジェクトと一致します（960）。音符以外の構造が SMF に収まる保証はありません。プロジェクト全体が必要な場合は \texttt{.yeban} コンテナを使い続けてください。スライドはピッチベンド曲線に折り込まれます（標準 E0 キャリア）。トラックの最大ベンドが ±2 半音を超える場合、エンコーダはそのチャンネルの tick 0 に RPN ピッチベンド感度（CC 101/100/6/38）を書き、すべてのベンドを新しい範囲に換算します（上限 24 半音）。書き出しは調号（プロジェクトの調）、タイトル（プロジェクトのタイトルをコンダクタートラック名として）、著作権表示（プロジェクトの著者名を FF 02 として）も書き込みます。空文字列は書きません。
 

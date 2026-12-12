@@ -186,7 +186,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 \subsection{批量导出：一次调用跑完多个输出}
 
-批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。同一路径冲突在参数校验阶段就被拒绝，不会让后一个输出覆盖前一个——\texttt{--export-wav} 与另一个输出共用一个落点、或 \texttt{--export-midi} 与 \texttt{--save-as} 同路径，都按用法错误拒绝。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
+批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。以下同路径配对在参数校验阶段就被拒绝，均按用法错误拒绝：\texttt{--export-wav} 与任一输出同落点、\texttt{--export-midi} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--save-as} 同路径。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
 
 批量导出的落点各自独立：每份输出写到自己的路径，没有任何一份是「顺带」写出的；报告行逐份列出实际写了什么，没写的一律显式报错，不静默跳过。
 
@@ -299,7 +299,7 @@ GUI 里开始分轨导出时，如果默认分轨文件夹里已有同名目标�
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。回执里每条 \texttt{stem:} 行还自带 \texttt{path=}、\texttt{fileName=}、\texttt{bytes=}，不用打开 manifest 就能直接核对落盘文件；manifest 里另有每条分轨的 \texttt{sha256} 与总字节数 \texttt{bytesTotal}，两份证据互补。
 
 \begin{tipbox}
-\textbf{进阶与自动化参考（结构化回执字段与并行渲染）}：GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；有警告时再带 \texttt{durability\_warnings} 与 \texttt{durability\_warning}、\texttt{strip\_warnings} 与 \texttt{strip\_warning}）。持久化警告有三面：文本回执里一行 \texttt{committed=true durability=warning}、GUI 回执里 \texttt{durability\_warnings} 与 \texttt{durability\_warning} 两字段、manifest 与 MCP 里 \texttt{durabilityWarnings} 键。无警告时它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 \texttt{stripWarning} 时，结构化回执还会附带机器可读的 \texttt{reason} 字段，GUI 回执的 \texttt{strip\_warning} 会点名首条警告轨的轨名与 \texttt{trackId}。多轨分轨导出支持并行渲染（CLI 可用 \texttt{--render-threads} 控制线程数），提升大工程分轨导出速度。
+\textbf{进阶与自动化参考（结构化回执字段与并行渲染）}：GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；有警告时再带 \texttt{durability\_warnings} 与 \texttt{durability\_warning}、\texttt{strip\_warnings} 与 \texttt{strip\_warning}）。持久化警告有三面：文本回执里一行 \texttt{committed=true durability=warning}、GUI 回执里 \texttt{durability\_warnings} 与 \texttt{durability\_warning} 两字段、manifest 与 MCP 里 \texttt{durabilityWarnings} 键。无警告时它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 \texttt{stripWarning} 时，结构化回执还会附带机器可读的 \texttt{reason} 字段，GUI 回执的 \texttt{strip\_warning} 会点名首条警告轨的轨名与 \texttt{trackId}。多轨分轨导出自动并行渲染（最多 4 线程，不可配置），提升大工程分轨导出速度；\texttt{--render-threads} 只控制 \texttt{--export-wav} 的渲染线程数。
 \end{tipbox}
 
 \begin{figure}[htbp]
