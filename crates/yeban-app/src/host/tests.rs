@@ -992,4 +992,41 @@ mod hscroll_first_frame_tests {
             &None, 1600.0, 12.0, &key, 1600.0, 12.0
         ));
     }
+
+/// `T-FIX-2017174`：音源管理状态行不得再出现「裸中文」（直接传给 `*_library_status` 的
+/// 字面量）。所有文案必须走 `l9!` 或 `text_in(lang)` 九语闭集。
+///
+/// 红对照：改动前 `devices_transport.rs` / `exports_library.rs` / `tracks_mixer.rs` 共
+/// 13 处裸中文状态行，本测试会逐条点名；改动后为 0。
+#[test]
+fn library_status_lines_is_never_raw_chinese() {
+    const SOURCES: [(&str, &str); 3] = [
+        ("devices_transport.rs", include_str!("devices_transport.rs")),
+        ("exports_library.rs", include_str!("exports_library.rs")),
+        ("tracks_mixer.rs", include_str!("tracks_mixer.rs")),
+    ];
+    let mut offenders: Vec<String> = Vec::new();
+    for (name, src) in SOURCES {
+        let bytes = src.as_bytes();
+        let mut from = 0usize;
+        while let Some(pos) = src[from..].find("_library_status(") {
+            let start = from + pos + "_library_status(".len();
+            let rest = &src[start..];
+            let trimmed = rest.trim_start();
+            if let Some(literal) = trimmed.strip_prefix('"') {
+                let end = literal.find('"').map_or(literal.len(), |e| e);
+                let body = &literal[..end];
+                if body.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) {
+                    let line = src[..start].bytes().filter(|b| *b == b'\n').count() + 1;
+                    offenders.push(format!("{name}:{line} {body}"));
+                }
+            }
+            from = start;
+            let _ = bytes;
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "音源管理状态行仍有裸中文字面量（应走 l9!/text_in）：{offenders:#?}"
+    );
 }

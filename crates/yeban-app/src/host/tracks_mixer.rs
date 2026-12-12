@@ -7299,7 +7299,7 @@ pub(super) fn apply_pending_sample_library_download(
             }
         }
         Err(crate::samples::DownloadError::Cancelled) => {
-            ui.set_sample_library_status("采样库下载已取消（未留下半成品）".into());
+            ui.set_sample_library_status(crate::l9!(current_language(); "采样库下载已取消（未留下半成品）".to_string(); "Sample library download cancelled (no partial files left behind)".to_string(); "Téléchargement de la bibliothèque d'échantillons annulé (aucun fichier partiel laissé)".to_string(); "Descarga de la biblioteca de muestras cancelada (no se dejaron archivos parciales)".to_string(); "Download da biblioteca de amostras cancelado (nenhum arquivo parcial deixado)".to_string(); "サンプルライブラリのダウンロードをキャンセルしました（中途半端なファイルは残っていません）".to_string(); "샘플 라이브러리 다운로드를 취소했습니다(중간 파일이 남지 않았습니다)".to_string(); "Загрузка библиотеки сэмплов отменена (незавершённых файлов не осталось)".to_string(); "Sample-Bibliothek-Download abgebrochen (keine Teil-Dateien zurückgelassen)".to_string()).into());
         }
         Err(error) => {
             ui.set_sample_library_status(crate::l9!(current_language(); format!("采样库下载失败：{error}"); format!("Sample library download failed: {error}"); format!("Échec du téléchargement de la bibliothèque d'échantillons : {error}"); format!("Error al descargar la biblioteca de muestras: {error}"); format!("Falha ao baixar a biblioteca de amostras: {error}"); format!("サンプルライブラリのダウンロードに失敗しました：{error}"); format!("샘플 라이브러리 다운로드 실패: {error}"); format!("Не удалось скачать библиотеку сэмплов: {error}"); format!("Download der Sample-Bibliothek fehlgeschlagen: {error}")).into());

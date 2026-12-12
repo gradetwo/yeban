@@ -5119,7 +5119,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 );
                 ui.set_sound_library_status_is_error(false);
             } else {
-                ui.set_sound_library_status("当前没有可取消的下载".into());
+                ui.set_sound_library_status(crate::l9!(current_language(); "当前没有可取消的下载".to_string(); "There is no download to cancel".to_string(); "Aucun téléchargement à annuler".to_string(); "No hay ninguna descarga que cancelar".to_string(); "Não há download para cancelar".to_string(); "キャンセルできるダウンロードはありません".to_string(); "취소할 다운로드가 없습니다".to_string(); "Нет загрузки для отмены".to_string(); "Es läuft kein abbrechbarer Download".to_string()).into());
                 ui.set_sound_library_status_is_error(false);
             }
         });
@@ -5132,10 +5132,10 @@ pub(super) fn wire_sound_library_dialog_inner(
             let ui = upgrade_ui!(weak);
             if state.request_pause() {
                 ui.set_sound_library_status(
-                    "正在暂停…（当前件的断点会保留，可点「继续」接着下）".into(),
+                    crate::l9!(current_language(); "正在暂停…（当前件的断点会保留，可点「继续」接着下）".to_string(); "Pausing… (the current item keeps its resume point; click “Resume” to continue)".to_string(); "Mise en pause… (le point de reprise de l'élément en cours est conservé ; cliquez sur « Reprendre » pour continuer)".to_string(); "Pausando… (el elemento actual conserva su punto de reanudación; pulsa «Reanudar» para continuar)".to_string(); "Pausando… (o item atual mantém o ponto de retomada; clique em «Retomar» para continuar)".to_string(); "一時停止しています…（現在の項目の再開位置は保持されます。「再開」を押すと続きから始まります）".to_string(); "일시 중지하는 중…(현재 항목의 이어받기 지점은 유지됩니다. 「계속」을 누르면 이어서 받습니다)".to_string(); "Приостановка… (точка возобновления текущего элемента сохраняется; нажмите «Продолжить», чтобы докачать)".to_string(); "Wird pausiert… (der aktuelle Eintrag behält seinen Fortsetzungspunkt; klicken Sie auf „Fortsetzen“, um weiterzuladen)".to_string()).into(),
                 );
             } else {
-                ui.set_sound_library_status("现在没有正在进行的下载".into());
+                ui.set_sound_library_status(crate::l9!(current_language(); "现在没有正在进行的下载".to_string(); "No download is running right now".to_string(); "Aucun téléchargement en cours pour le moment".to_string(); "Ahora mismo no hay ninguna descarga en curso".to_string(); "Não há nenhum download em andamento agora".to_string(); "現在進行中のダウンロードはありません".to_string(); "지금 진행 중인 다운로드가 없습니다".to_string(); "Сейчас нет выполняющейся загрузки".to_string(); "Derzeit läuft kein Download".to_string()).into());
             }
             ui.set_sound_library_status_is_error(false);
         });
@@ -5166,12 +5166,9 @@ pub(super) fn wire_sound_library_dialog_inner(
                 let _ = weak_done.upgrade_in_event_loop(move |ui| {
                     publish_sound_row_states(&ui, "", false, -1, 0, None);
                     let text = if dropped > 0 {
-                        format!(
-                            "已取消：丢弃断点 {}（这件下次从零开始）",
-                            crate::sound_library::format_size(dropped)
-                        )
+                        crate::l9!(current_language(); format!("已取消：丢弃断点 {}（这件下次从零开始）", crate::sound_library::format_size(dropped)); format!("Cancelled: discarded resume point {} (this item restarts from zero next time)", crate::sound_library::format_size(dropped)); format!("Annulé : point de reprise {} supprimé (cet élément repartira de zéro la prochaine fois)", crate::sound_library::format_size(dropped)); format!("Cancelado: punto de reanudación {} descartado (este elemento empezará de cero la próxima vez)", crate::sound_library::format_size(dropped)); format!("Cancelado: ponto de retomada {} descartado (este item recomeça do zero na próxima vez)", crate::sound_library::format_size(dropped)); format!("キャンセルしました：再開位置 {} を破棄（この項目は次回ゼロから始まります）", crate::sound_library::format_size(dropped)); format!("취소했습니다: 이어받기 지점 {}을(를) 버렸습니다(이 항목은 다음에 처음부터 시작합니다)", crate::sound_library::format_size(dropped)); format!("Отменено: точка возобновления {} отброшена (в следующий раз элемент начнётся с нуля)", crate::sound_library::format_size(dropped)); format!("Abgebrochen: Fortsetzungspunkt {} verworfen (dieser Eintrag beginnt beim nächsten Mal bei null)", crate::sound_library::format_size(dropped)))
                     } else {
-                        "这件没有可取消的断点".to_owned()
+                        crate::l9!(current_language(); "这件没有可取消的断点".to_string(); "This item has no resume point to cancel".to_string(); "Cet élément n'a aucun point de reprise à annuler".to_string(); "Este elemento no tiene punto de reanudación que cancelar".to_string(); "Este item não tem ponto de retomada para cancelar".to_string(); "この項目にはキャンセルできる再開位置がありません".to_string(); "이 항목에는 취소할 이어받기 지점이 없습니다".to_string(); "У этого элемента нет точки возобновления для отмены".to_string(); "Dieser Eintrag hat keinen abbrechbaren Fortsetzungspunkt".to_string())
                     };
                     ui.set_sound_library_status(text.into());
                     ui.set_sound_library_status_is_error(false);
@@ -5218,7 +5215,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 .unwrap_or_default();
             let library_id_str = library_id.to_string();
             let pack_id = dir_name.to_owned();
-            ui.set_sound_library_status(format!("正在删除音源库 {}…", display_name).into());
+            ui.set_sound_library_status(crate::l9!(current_language(); format!("正在删除音源库 {}…", display_name); format!("Deleting sound library {}…", display_name); format!("Suppression de la bibliothèque de sons {}…", display_name); format!("Eliminando la biblioteca de sonidos {}…", display_name); format!("Excluindo a biblioteca de sons {}…", display_name); format!("音源ライブラリ {} を削除しています…", display_name); format!("사운드 라이브러리 {}을(를) 삭제하는 중…", display_name); format!("Удаление библиотеки звуков {}…", display_name); format!("Sound-Bibliothek {} wird gelöscht…", display_name)).into());
             ui.set_sound_library_status_is_error(false);
             let (tx, rx) = std::sync::mpsc::channel();
             let id_bg = library_id_str.clone();
