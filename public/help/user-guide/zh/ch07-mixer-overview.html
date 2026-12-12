@@ -54,6 +54,24 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 <h3>声相读数与手势</h3>
 <p>声相读数始终显示为 <code>PAN</code> 加一个值：居中 <code>PAN C</code>，左 50% <code>PAN L50</code>，右满 <code>PAN R100</code>。读数为 1% 分辨率并向零截断：<span class="math-inline">-505</span> 显示 <code>L50</code>；不足 1% 的偏移仍显示方向，例如 <code>L0</code> / <code>R0</code>，不设死区。</p>
 <p>在通道条声相读数上横向拖动可改声相：36 像素走完左满到右满，向右拖增、向左拖减，越界夹到两端。双击该读数区域把当前轨声相归中（<code>PAN C</code>）；主控声相读数同样支持拖动和双击归中。</p>
+<h3>声相的四层口径与单声道导出</h3>
+<p>声相不止通道条一层。轨道层之外，音频片段、lane 组与 SFZ 区域各还有一层，
+三者互不替代；听到的最终声相是轨道层与其下各层叠加的结果。</p>
+<p><strong>片段层。</strong>片段池里每个音频片段自带声相，同一片段在编排区摆放多次共享同一个值，
+改一处即全部生效；MCP 入口为 <code>setClipAudioExtras</code>。实时引擎按等功率 <span class="math-inline">-</span>3 dB
+律把该值施加到片段信号上。离线导出只用轨道声相算左右增益，不施加片段声相：
+监听与导出的声相可能不一致，导出前请以轨道声相核对。</p>
+<p><strong>lane 组层。</strong>lane 链定义可带逐件组声相（<code>LaneChainDef.pan</code>）；
+未设置时该组不额外衰减。</p>
+<p><strong>子层固定律。</strong>片段、lane 组与 SFZ 三个子层恒按等功率 <span class="math-inline">-</span>3 dB 计算，
+不随工程的声相律变化；工程声相律（线性、<span class="math-inline">-</span>3 dB、<span class="math-inline">-</span>4.5 dB、<span class="math-inline">-</span>6 dB）只作用于轨道层。</p>
+<p><strong>SFZ 区域层。</strong>立体声样本保留声道数，分声道渲染时才施加区域的 <code>width</code>
+与 <code>position</code>，写了宽度的立体声区域听得到变化；单声道样本上这两项不改变听感。
+区域支持逐块调制：<code>pan_onccN</code>、<code>width_onccN</code>、<code>position_onccN</code>。
+<code>position</code> 走非恒等增益：取 <span class="math-inline">0</span> 时左右都取 <span class="math-inline">1.0</span>，取任意极小非零值则两声道同时
+降 <span class="math-inline">-</span>3 dB；区域 <code>pan</code> 在中心处是恒等的，两者口径不同。</p>
+<p><strong>两处缺席。</strong>轨道层只有单个声相，没有双声相（dual pan）或平衡（balance）模式；
+导出固定立体声，没有单声道下混导出选项。</p>
 <h3>静音 / 独奏与主控通道条</h3>
 <p>独奏的规则是「有一条轨独奏，其余轨都静音」：任一轨道按下 Solo 后，所有既没独奏又没
 <code>solo_safe</code> 的轨都听不见。<code>solo_safe</code> 是工程文件持久化的轨属性；
@@ -107,10 +125,11 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 <p>还没有辅助返回轨时也不用先建：工程里一条辅助返回轨都没有时，「新建发送」按钮会改写成「新建发送（自动建辅助返回）」（<code>lower_dock.slint</code> <code>send-create-button</code>）。点一次，宿主在同一批操作里先建一条辅助返回轨、再建这条发送（<code>bridge.rs</code> <code>send_create_ops_for</code>、<code>host.rs</code>），撤销也是一步。</p>
 <p>下坞还有一个「路由图」页签：以节点与连线展示整条路由（<code>routing_graph.slint</code>），可以断开一条边、把一条边改到新目标（点目的地立即提交），或为当前轨新建一条连接（输出或发送）。非法连线在提交时被模型拒绝，原因写在状态行里；侧链边不能在这里改目标。</p>
 <h3>侧链键源：用另一条轨驱动压缩器</h3>
-<p>设备机架（D）里展示轨的卡片上有一行「侧链键源」，显示当前键源（「无」表示未接）。点击该行循环切换键源：无 → 其他轨 → …… → 无；主总线既不能当键源，也不能当目的轨；没有选中轨时该行不可用。每点一次是一步可撤销的操作。</p>
+<p>设备机架（D）里展示轨的卡片上有一行「侧链键源」，显示当前键源（「无」表示未接）。点击该行循环切换键源：无 → 其他轨 → …… → 无；主总线不能当键源；作目的轨时 GUI 拦截、MCP 可建（见下）；没有选中轨时该行不可用。每点一次是一步可撤销的操作。</p>
 <p>侧链是一路键输入，不是音频连接：键源的信号不进目的轨的混音，只驱动目的轨压缩器的检波器——键信号大时压缩器压得更深，键信号本身在目的轨里听不到。</p>
-<p>要让键真正生效，目的轨上必须有一台处于启用状态的压缩器；没有压缩器、或压缩器未启用时，侧链边只登记、不求值，渲染结果不变。每条目的轨至多一条侧链边（再点一次就换掉旧边）。键的抽头点在键源轨的插入链之后、声相之前。推子在哪一侧要看节点种类：有音源的轨，推子已在源侧乘进样本，所以抽头读到的是推子后信号——键源轨的推子会影响检波器，声相不会；只有总线节点的推子位于抽头之后（即推子前），但总线当不了键源，v1 也不求值。键源只能是轨：总线不能当键源，即使经其他途径连上，v1 也不会求值。</p>
+<p>同一条键有三个消费者：通道条压缩器检波、动态 EQ 带通检波与噪声门。装了启用门而没装压缩器时键已生效；三者皆无或皆未启用时，侧链边只登记、不求值，渲染结果不变。键的抽头点在键源轨的插入链之后、声相之前。推子在哪一侧要看节点种类：有音源的轨，推子已在源侧乘进样本，所以抽头读到的是推子后信号——键源轨的推子会影响检波器，声相不会；只有总线节点的推子位于抽头之后（即推子前），但总线当不了键源，v1 也不求值。键源只能是轨：总线不能当键源，即使经其他途径连上，v1 也不会求值。</p>
 <p>注意：已有侧链边且压缩器已启用的旧工程，键输入接通后会真的压下去，导出结果会变；没有侧链边的工程不受影响。</p>
+<p>节点级编译有六道静默过滤（命中即不求值、无提示）：带 lane 端点不走节点级；源为主总线；目的非主总线且不在轨表；源不在可渲染槽位；源有入边音频且带器件；目的非主总线且源 <code>EntityId</code> 不小于目的；同一目的已有键时后边按边 id 序丢弃。id 序、源带器件、后边丢弃三条无从预判：边建了、标签显示已接、实际不压、无提示。逐件 lane 侧链为同轨组对组键控（<code>source_lane</code>/<code>dest_lane</code>），目的组须静态武装、每目的组至多一条，计数看 <code>lane_edges_declared</code>/<code>lane_edges_evaluated</code>；鼓预置会自动建 lane 边，自环 <code>Sidechain</code> 边正常。主总线作目的：GUI 拦（「主总线不可侧链」禁用）、模型只校验源、MCP <code>connectRouting</code> 可建且引擎真求值，会真的压主总线压缩器。节点级键恒单位增益、不读 <code>gain_db</code>（<code>gainDb</code>/<code>setRoutingGain</code> 无效果），lane 级才读（缺省 1.0）；<code>connectRouting</code> 无 lane 字段，lane 边只能鼓预置生成或工程文件手写。GUI 循环按 <code>EntityId</code> 序（<code>BTreeMap</code>）非界面轨序。<code>AuxReturn</code> 可作目的（GUI 只拦 master）。<code>gate.hpf_hz</code>/<code>gate.lpf_hz</code> 是检波滤波、非外部键输入。这四个字段(<code>hpf</code>/<code>lpf</code>/<code>hysteresis</code>/<code>detector</code>)目前没有写入面，恒为旁通/缺省值，写了也不生效。</p>
 <h3>路由图</h3>
 <p>下坞的“路由图”选项卡（也可用“视图 <span class="math-inline">→</span> 路由图”）列出当前工程的节点与连线。每条连线一行，提供“断开”和“改目标”；断开立即提交。侧链边不提供“改目标”。点“改目标”后再点一个目标按钮，立即提交；同一时间最多一条边处于改目标状态。改线是一次撤销：先断旧边，再接一条同类型、同增益的新边。</p>
 <p>新建连接先选中源轨，再在目标上点“设为输出”或“添加发送”：音频/MIDI 轨可输出到总线或主输出，辅助返回轨只能输出到主输出；发送只能把音频/MIDI 轨接到辅助返回轨；总线只能输出到主输出。自环、同源同目标同类型的重复边、以及成环的连线都会被拒绝；侧链边不在此改目标。被拒绝的原因写在状态行，不会静默失败。</p>
@@ -145,10 +164,9 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 应用到当前轨、把当前轨另存为预制、旁通当前轨的预制。应用前会先拍当前轨的快照；旁通只作用于
 当前轨，关掉预制带来的设备，可以恢复，不会删掉它们。</p>
 <p>出厂自带六个工厂乐器预制：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。如果安装包不带采样库，面板会提示下载；下载完成后重新打开
-本面板，六个工厂乐器预制会恢复为可试听、可应用。</p>
-<p>另存的预制写进用户预制库，不写进工程容器；换一个工程打开，同一份用户库照样可用。
-本版本没有收藏夹。</p>
-<p>列表由宿主从 <code>list_presets_json(&quot;all&quot;, None)</code> 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 <code>id</code> 上抛，走与 MCP 的 <code>yeban_apply_preset</code> 同一份 <code>build_apply_ops</code>，再经 <code>commit_ops</code> 提交，因此<strong>可撤销</strong>。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（<code>host.rs</code> <code>wire_preset_library</code>）。<strong>跳过不是失败</strong> —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 <code>preset-library-dialog</code>。</p>
+本面板，六个工厂乐器预制会恢复为可应用。界面上音色预置行的「试听」按钮只显示预览提示、不发声；想听声音须先应用预置，再播放，或用钢琴卷帘的琴键试听（琴键试听真发声）。</p>
+<p>另存的预制写进用户预制库；工程引用该用户预制时，保存缺省把自包含副本一并写入工程容器（<code>presets/user/</code>），换机打开仍可用，同一份用户库在别的工程里也照样可用。经 MCP 保存时可用 <code>includeUserPresets=false</code> 不内嵌，此时接收方缺该用户预制会响亮报错。本版本没有收藏夹。</p>
+<p>列表由宿主从 <code>list_presets_json(&quot;all&quot;, None)</code> 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 <code>id</code> 上抛，走与 MCP 的 <code>yeban_apply_preset</code> 同一份 <code>build_apply_ops</code>，再经 <code>commit_ops</code> 提交，因此<strong>可撤销</strong>。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（<code>host.rs</code> <code>wire_preset_library</code>）。<strong>跳过不是失败</strong> —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 <code>preset-library-dialog</code>。 注意区分：<code>yeban_preset_bypass</code> 恢复应用前快照并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 <code>bypassed</code>，且旁通位不可录自动化。</p>
 <h2>与混音手册的分工</h2>
 <p>本章只给一个概览：怎么找到控件、一路信号大致怎么走、发送与总线怎么接。
 效果器的完整参数注册表见第 3 章；典型用法属于另一册《混音与效果》手册，

@@ -142,7 +142,7 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 <p>每一格代表一个（场景，轨道）槽位。槽位是否占用只由工程里 <code>SceneV3</code> 的
 <code>slots</code> 引用决定：键是轨道身份，值是该轨上一条已有摆放的身份；格子显示摆放
 所指向的片段名，没有引用则显示「空插槽」。槽位只保存引用，不复制片段；片段的时间、
-长度、静音与 take 组仍只有摆放这一份事实。工程校验要求轨道存在、摆放属于该轨道、
+长度、静音与 take 组仍只有摆放这一份事实。循环录制多遍 take 挂在首遍同一片段成 take 组（见第 5 章），界面目前不能切 take。工程校验要求轨道存在、摆放属于该轨道、
 片段池条目存在。当前界面没有拖拽装载槽位的入口。</p>
 <p>点占用格会发出逐格片段激发请求；空格只把原因写进矩阵下方状态行，不送引擎。请求要
 真正送到引擎，还需要引擎已接上、第二分支已挂、当前没有盲听或另一格正在激发、片段
@@ -225,13 +225,14 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 <p>SFZ 引用的样本缺失时，装载入口会<strong>拒绝装载</strong>：回执写“装不了：&lt;名&gt; 缺样本（N 个文件：&lt;前 8 个文件名&gt;……）—— 点右侧“下载采样库”补齐后重试”；只列前 8 个文件名，多于 8 个以“…… ”收尾。半残音色不会挂到轨上，也不会让整个工程打不开。装载前的探测试音用的是 440 Hz 内存正弦，只回答“这个音符会不会发声”，不代表真实音色。</p>
 <p><strong>已挂载音色的缺样本回退</strong>：音色挂到轨上之后才发现缺样本时，不会再让整份工程打不开。引擎把缺样本的区域标成「无样本」哨兵：该区域<strong>逐区域静音</strong>并计入 <code>silentRegionCount</code>，其它区域照常发声（不拿别的样本顶替、不广播到第一个样本）。装载/绑定回执逐条列出缺失样本名与可判别理由，分四类：<code>not_found</code>（文件不存在）、<code>unsupported</code>（格式不受支持——解码器认不出容器或本构建未启用该编解码器）、<code>escape</code>（路径逃逸出采样库沙箱，<code>sample=</code> 越过 instrument 根）、<code>other</code>（文件在但读取/解析失败：截断／字段非法／坏帧／I/O）。每条都带读取器原文，不退回成一句「读不到」。</p>
 <p>采样库根由 <code>YEBAN_SAMPLE_LIBRARY</code> 决定（非空即原样，每次调用重读）；否则按平台预设：macOS <code>~/Library/Application Support/dev.yeban.app/Samples</code>、Linux <code>&amp;#36;XDG_DATA_HOME/yeban/samples</code>（缺省 <code>~/.local/share/yeban/samples</code>）、Windows <code>%APPDATA%\textbackslash yeban\textbackslash samples</code>。音源列表来自 <code>assets/samples/manifest.json</code> 的清单过滤，不是扫目录，自己放进去的 SFZ 不会出现；清单解析失败时列表静默为空，结果缓存 2 秒、过期后台刷新，运行中换清单须重启。相对 SFZ 路径按“工程目录 → 采样库根（剥 <code>assets/samples</code> 前缀）→ 资产/仓库根 → 进程工作目录”顺序找，绝对路径原样；全 miss 时错误逐个列出候选，历史路径有精确重定向，工程旁同名 SFZ 会遮蔽库内版本（此顺序不适用于 <code>sample=</code> 的沙箱解析）。缺音源时救援面板自动弹出，“忽略，不再提醒”按工程持久化，六个入口是下载原音源 / 换同类候选 / 选择本地 SFZ / 重试扫描 / 复制原因 / 去音源管理，同类候选按轨名与路径关键词猜 Kind，可能猜错。未安装提示写“采样库未安装，点此下载（9.4 GiB）”；已安装＝有安装戳 <code>.yeban-samples-installed.json</code> 或清单非空，设备架按钮在同一位从“下载采样库”切成“校验采样库”。</p>
+<p><strong>声部池、复音、弯音与滑音</strong>：每轨 SFZ 声部池固定 16 槽（<code>SFZ_VOICES_PER_TRACK</code>，不可配置）。池满时按「非淡出中 <span class="math-inline">→</span> 触发顺序最老 <span class="math-inline">→</span> 下标最小」选受害者，套 3 ms 指数淡出后替换；无可窃取声部时新音直接丢弃并计入 <code>dropped</code>，即新音不发声。复音 opcode 与 16 槽叠加、触发时先生效：<code>note_polyphony</code> 限同一键 <span class="math-inline">×</span> group 同时发声数（0 = 不限制），<code>note_selfmask</code> 缺省 on 时只有力度不高于新音的旧声部让位、off 时同键一律让位；<code>polyphony</code>（别名 <code>polyphony_group</code>）限同 group 跨音高总数（0 = 不限制）。顺序是先 <code>note_polyphony</code>、再 <code>polyphony</code>，然后才找空槽或窃取。弯音范围由 SFZ 文件按区域声明：<code>bend_up</code> 缺省 +200 音分、<code>bend_down</code> 缺省 <span class="math-inline">-200</span> 音分，端点 <span class="math-inline">pm9600</span> 音分；同轨不同区域可不同；7-bit 轮中位 64，向上按 <code>up STASH5 (wheelSTASH664) / 63</code>、向下按 <code>down STASH7 (64STASH8wheel) / 64</code>。界面没有弯音范围控件。滑音（portamento）不是独立 opcode，由 SFZ v2 pitch flex envelope（<code>egN_*</code> 子集）驱动：基准是上一次触发的音，首个音不滑，连奏与非连奏都会滑；输入为 <code>egN_pitch_oncc140</code>（有符号半音差）或 <code>egN_pitch_oncc141</code>（绝对值），<code>depth</code> 为音分/半音，<code>time1</code> 为秒（0 = 立即到达，可由 <code>egN_time1_onccY</code> 调制）；无全局开关，停掉须删 <code>egN_pitch_oncc14x</code>。同一时刻只有一路声部在滑音（单 <code>porta_slot</code>），新起音会接管，先前在滑的声部下一帧回原音高。此处滑音指采样器 portamento，与第 8 章 MIDI 导出把自动化滑音折进弯音曲线同名不同物。同轨多音源时引擎裁决顺序为鼓机 <span class="math-inline">&gt;</span> SFZ <span class="math-inline">&gt;</span> 复音，被忽略方旁路另一方才发声。</p>
 <h2>播放头与视图跟随</h2>
 <p>播放头的位置由引擎读数决定，视图怎么跟是另一层策略：引擎每帧发布 <code>transport.position_ticks</code>（音频时钟），编曲区只按这个读数画竖线、并按策略滚动。两层分开的好处是——停止、暂停、定位与手动滚动都不会改动引擎的播放位置，它们只是让视图重新对齐。</p>
 <p>编曲区有两种跟随模式：</p>
 <ul><li>经典 Catch（缺省）：视图平时不动，播放头走到可见区右缘时整页翻一次，播放头回到左缘继续往右走；翻页是&quot;跳&quot;，不是连续滚动。</li><li>Scroll in Play（播放头居中）：播放头钉在可见区中央，视图每一跳随播放平滑滚动；靠近工程起点时偏移夹到 0，播放头不会跑到时间轴左侧。</li></ul>
 <p>两种模式共用同一套挂/脱语义：停止或暂停时视图不会自己动；你一旦手动滚开（视图偏移不再等于本轮自己写下的值，判定容差 0.5 像素），跟进立即脱开，不与你抢视图；下一次重新开始播放时跟进恢复。定位（拖动或跳转播放头）之后，视图按当前模式重新对齐。</p>
 <p>自动化泳道的标签也跟随播放头：每条泳道的&quot;当前值&quot;按引擎读数逐跳重算，定位之后跟到引擎的实际读数，而不是工程起点或上一次的陈旧值。</p>
-<p>开关位置：本版用设置项 <code>scroll_in_play</code>（<code>false</code> = 经典 Catch，缺省；<code>true</code> = Scroll in Play）选择模式，切换后写入设置文件。当前界面尚未提供可直接点的开关，也没有快捷键——手册不臆造位置，界面入口补齐后在此处更新。</p>
+<p>开关位置：本版用设置项 <code>scroll_in_play</code>（<code>false</code> = 经典 Catch，缺省；<code>true</code> = Scroll in Play）选择模式，切换后写入设置文件。当前界面尚未提供可直接点的开关，也没有快捷键——手册不臆造位置，界面入口补齐后在此处更新。 内部命令 <code>transport-scroll-in-play</code> / <code>toggle-scroll-in-play</code> 虽有处理分支，但菜单、命令面板与界面均无入口，用户无从触发；模式在启动时按设置项恢复。切换模式本身不立刻改变当前视图偏移，下一次跟进时才按新模式对齐。</p>
 <h2>轨道冻结：哪些编辑被锁住，哪些仍然可用</h2>
 <p>轨道的 <code>frozen</code> 字段是<strong>三态</strong>：缺键表示未冻结，<code>true</code> 表示已冻结，显式 <code>false</code> 与缺键同义，即未冻结。旧工程没有这个键时，载入后按<em>未冻结</em>读取（<code>TrackV3::is_frozen()</code>，project.rs）。</p>
 <p>冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
@@ -248,6 +249,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 <p><strong>烘焙失败：</strong>离线烘焙产不出来时，不会注入任何烘焙。轨道会回退到实时
 声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
 不是静默的数据丢失。</p>
+<p><strong>没有反弹（bounce-in-place）：</strong>Yeban 没有「反弹到新轨／原地并轨」入口；动作 <code>track:freeze-bounce</code> 名字里带 bounce，实际只做冻结、不做反弹。<strong>烘焙范围：</strong>发送、母带与下游器件、推子、声相、延时与相位都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙产物是 Float32 立体声 WAV，落在系统临时目录 <code>yeban-frozen-bake-&lt;track&gt;.wav</code>，不随工程走，不能当工程素材备份或迁移。<strong>两条边界：</strong>空轨可以冻结，但烘焙会报 <code>NoAudibleContent</code> 并回退实时声源；主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 会被拒绝。<strong>发送增益分两条路径：</strong>经 <code>SetParam</code> 的 <code>SendGain</code> 目标改发送增益放行；经 <code>SetRoutingGain</code> 改发送边增益时，只要边触及冻结轨就被拒绝——上文「发送增益不在锁定范围」只对前一条路径成立。</p>
 <h2>轨道分组与折叠</h2>
 <p>每条轨道都有一个显示父级（<code>folder_id</code>）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（<code>crates/yeban-model/src/project.rs</code>）。但<em>不受影响</em>说的是父子关系本身；轨道头上的文件夹级 <strong>M</strong> 与 <strong>S</strong> 按钮是另一回事：点它会把目标值一次性写到文件夹自身与其全部后代轨，并落在同一个撤销批里——所以父轨的 M 亮起时整组子轨会一起静音（<code>crates/yeban-app/src/host/tracks_mixer.rs</code>）。</p>
 <p>显示父级存在轨道的 <code>folder_id</code> 字段里（<code>project.rs</code>），<code>None</code> 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 <code>SetTrackFolder</code>（<code>crates/yeban-model/src/ops.rs</code>）：它只写 <code>folder_id</code> 这一个字段，不碰任何音频语义字段（<code>ops.rs</code>）。每条轨道至多一个父级，父子关系始终是一片森林。</p>

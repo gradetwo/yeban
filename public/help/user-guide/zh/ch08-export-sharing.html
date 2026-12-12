@@ -56,6 +56,9 @@
 会报错且不偷偷重采样；OGG 接受不超过 192 kHz 的采样率。有损没有位深、抖动、
 BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当母带交付。</p>
 <p>这类工程请选 <code>wav</code>（任意工程采样率）或 <code>ogg</code>（Vorbis 接受 1 Hz 至 192 kHz）。</p>
+<h3>标签与封面：不嵌入</h3>
+<p>导出不写元数据标签，也不嵌入封面图，导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。</p>
+<p>两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 <code>remade_ffmpeg_rs</code>，单声道为 <code>remade_ffmpeg_rs (rff-codec-vorbis)</code>——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。</p>
 <h3>目标已存在时会发生什么</h3>
 <p>在图形界面里点「导出」时，如果输出路径上已经有一个同名文件，程序不会直接覆盖，也不会悄悄改名——先弹一层确认：标题是「目标文件已存在」，下面写着解析后的完整目标路径，并问「是否用这次导出覆盖它？」。这层确认在渲染开始之前弹出：没点确认之前，一个字节都不会写。</p>
 <ul><li>点「覆盖并导出」：确认只对这一次、这一个目标有效；程序重进导出，先把音频渲染到同目录的临时文件，写完并落盘后再改名覆盖目标（原子发布），旧文件只在发布那一刻被替换。</li><li>点「取消」：什么都不发生——不渲染、不写盘，目标文件一位不动；回执记一条 <code>outcome=cancelled</code>，并提示「WAV 导出已取消（未写入目标文件）」。</li></ul>
@@ -111,6 +114,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
  <code>_</code> 剥掉，空结果回退为 <code>track</code>，整个文件名封顶 255 字节
  （按字符边界截断）。</li><li><strong>文件名不是稳定 ID</strong>：同一条轨只有在其工程内位置不变时才保持同名。
  脚本要按轨匹配分轨时请用 manifest 的 <code>trackId</code>，不要用文件名。</li></ul>
+<p>没有命名模板：上面的分轨命名规则固定、不可配置，整轨混音的文件名全靠手填，也没有 <code>{title}</code>、<code>{date}</code> 这类模板变量。批量交付需要别的命名口径时，请在导出后自行改名。</p>
 <h3>输出目录：文件落在哪里</h3>
 <p>所有分轨与 manifest 平铺写进同一个输出目录，不建子目录。目录不存在时在写盘
 开始时创建；规划与 <code>dryRun</code> 从不建目录。路径已存在却不是目录时，导出会
@@ -128,6 +132,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 通道条名字的设备，同一条轨上其余设备的通道条参数没有离线执行路径，会被忽略。
 警告会点名受影响的设备及其被忽略的参数；把参数并进该轨首台设备，或调整设备
 顺序，再重新导出。</p>
+<p><strong>导出不读冻结烘焙：</strong>整轨与分轨离线导出都按实时源重渲染，不消费冻结烘焙（<code>yeban-frozen-bake-&lt;track&gt;.wav</code>）。插件缺失或渲染非确定性时，导出结果可以与冻结状态下的播放不一致——「先冻结再导出更稳」不成立，冻结只影响播放。</p>
 <h3>GUI 输出目录：选择器与固定落点</h3>
 <p>GUI 里「文件 <span class="math-inline">→</span> 导出分轨 (Stems)...」会先问文件夹：文件夹选择器在下面的
 固定默认目录打开，你也可以另选文件夹。取消选择器会静默取消导出——不写盘，
@@ -200,7 +205,11 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 <code>--open X.yeban --import-midi take.mid --save-as X.yeban</code>。</p>
 <p>导入含 SMPTE 时间分度的 MIDI 文件会在解析层被响亮拒绝（<code>UnsupportedTimecode</code>），不会悄悄换算；文件里的 SMPTE 偏移（FF 54）也被丢弃，模型没有对应字段。这与「不支持外部时间码同步」是两回事：前者是导入报错，后者是实时同步口径。</p>
 <h3>MusicXML 导入：从谱面导入音符</h3>
-<p>MusicXML 导入把谱面文件转成音符：命令行用 <code>--import-musicxml &lt;文件&gt;</code>，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。</p>
+<p>MusicXML 导入把谱面文件转成音符：命令行用 <code>--import-musicxml &lt;文件&gt;</code>，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。 导入时谱号与调号被忽略：<code>key</code> 与 <code>clef</code> 属“已知但未实现”元素，只进 <code>unsupported_elements</code> 计数，不影响音高解析（pitch 的 step/alter/octave 为绝对音高）；调号升降不会自动套用到无 alter 的音符，从打谱软件导出的谱面若依赖调号省略 alter，导入结果与谱面听感可能不一致。</p>
+<h3>MusicXML 导出：把工程写成谱面</h3>
+<p>MusicXML 导出没有界面入口：命令行用 <code>--export-musicxml &lt;path&gt;</code>，或 MCP 工具 <code>yeban_export_musicxml</code>，把当前工程写成 <code>.musicxml</code> 文本。每条实际有音符的 MIDI 轨成为一个 part；被静音的片段（placement muted）不写入，轨级 mute/solo 不影响导出；速度与拍号落在 tick 0，tempo map 与 time-signature map 逐 tick 输出。音频轨与 master 轨跳过并计数；循环摆放不展开，只导出第一遍。目标已存在时拒绝覆盖，落盘走原子实现。</p>
+<p>导出局限须先知道：<code>attributes</code> 只有 <code>divisions</code> 与 <code>time</code>，不写谱号（clef）与调号（key）；<code>voice</code> 与 <code>staff</code> 恒为 1，没有大谱表双谱表拆分；slide、pitch-bend 与歌词不导出并计数。用外部软件打开时谱号由其默认决定，低音区音符会挤在高音谱表加线。</p>
+<p>夜半没有内建五线谱视图。导入有文件菜单入口，导出没有界面入口（只有 CLI 与 MCP 两面），文件菜单里找不到导出 MusicXML 属正常。</p>
 <h3>实验性的 Logic 与 ALS 导出</h3>
 <p>这两条都有 GUI 入口：编译了对应特性的构建里，「文件」菜单会出现「导出 Ableton
 Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落盘沿用模块路径
@@ -223,7 +232,8 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 <p>日常交换优先用 MIDI 与 <code>.yeban</code>，别把实验导出当成稳定格式。</p>
 <h2>工程打包与归档</h2>
 <p><code>.yeban</code> 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
-容器里，保存是原子写入（见第 2 章）。因此「分享工程」就是发这一个 <code>.yeban</code> 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时若缺素材会直接拒绝并列出缺失的哈希。</p>
+容器里，保存是原子写入（见第 2 章）。因此「分享工程」就是发这一个 <code>.yeban</code> 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时缺素材分两类：音频片段引用的资产缺失（不在资产索引或字节缺失）会拒绝保存并列出缺失的哈希；采样器 SFZ/触发样本缺失则保存继续落盘，缺失记入保存回执 <code>missingSamples</code>（轨道、绑定、样本键、原因），且保存时按当前采样器绑定重收集样本、不再被引用的旧内嵌样本条目被剪枝。内嵌用户预制收集失败（引用预制缺副本或超 64 KiB）同样拒绝保存。</p>
+<p>归档实际写入五类条目：<code>project.json</code>、<code>history.dag</code>（撤销链）、<code>proposals.json</code>（未合并提案）、<code>assets/</code> 资产池与 <code>presets/user/</code> 内嵌用户预制。归档保留资产池（含当前未引用的池内字节），本版本没有工程级未用资产清理入口；另存为模板才按引用剪枝。容器上限：单条目 2 GB、全归档 8 GB、膨胀比 100:1、条目数 4096，内嵌用户预制单件上限 64 KiB；超限时拒绝保存或装载。</p>
 <p>「诊断 <span class="math-inline">→</span> 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。</p>
 <h2>决策对比：整轨 WAV、Stems 与工程归档</h2>
@@ -238,7 +248,9 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 <p>跨 DAW 交付先决定“交音符”还是“交工程”。MIDI 最通用但会丢音频与设备；Logic/ALS 保留工程，却把对方锁进对应 DAW 与版本。</p>
 <table><caption>MIDI、Logic 与 ALS</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>通用、可编辑音符与鼓点；几乎任何 DAW 都能收。</td><td>不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。</td><td>常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。</td><td>“文件 <span class="math-inline">→</span> 导出 MIDI”；核对轨道映射与鼓点。</td></tr><tr><td>Logic 工程</td><td>保留 Logic 的编曲与插件状态；Apple 生态协作方便。</td><td>专有格式、实验特性；对方需要 Logic，版本差异要核。</td><td>常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。</td><td>CLI 实验特性 –export-logic；GUI 入口以本版为准，未编译时响亮说明。</td></tr><tr><td>ALS</td><td>保留 Ableton Live 的会话与设备；电子协作方便。</td><td>专有格式、实验特性；版本与插件依赖强。</td><td>常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。</td><td>CLI 实验特性 –export-als；GUI 入口以本版为准，未编译时响亮说明。</td></tr></tbody></table>
 <p><strong>取舍结论：</strong>只要音符与鼓点就交 MIDI；要保留编曲与设备才交 Logic/ALS。两者都是实验特性，先确认对方的 DAW 与版本。</p>
+<p>导出只有音频与工程交换格式：没有视频容器、视频编码或帧率选项，导出不出视频文件。命令行 <code>--wav-frames</code> 里的 frames 指音频采样帧（渲染长度），与视频帧同名不同义，不要按帧率换算。</p>
 <h2>帮助主题映射</h2>
+<p><strong>歌词与标记的交换口径</strong> 歌词不是轨道，而是工程顶层 <code>lyrics</code> 时间轴（每行 <code>start_tick</code> 加文本，起始 tick 严格升序）；写入只有 MCP <code>setLyrics</code> 整表替换（<code>lines</code> 与 <code>lrcText</code> 恰好二选一），图形界面无歌词轨编辑与跟唱显示，命令行只有 <code>--export-lyrics</code> 导出 LRC、无 LRC 导入。LRC 导出汇聚时间轴行与音符 <code>syllable</code>：同摆放相邻音节间隔不超过 1 拍合成一行、静音摆放跳过、循环拷贝展开、同 tick 以时间轴行为准；导入 MIDI 歌词（FF 05）贴回音符 <code>syllable</code>、不进顶层时间轴。标记方面，导出 SMF 的 FF 06 marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 FF 06 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记。</p>
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>导出整轨混音 / 对话框参数</td><td><code>export-wav-dialog</code></td></tr><tr><td>读懂导出回执</td><td><code>export-wav-receipt</code></td></tr><tr><td>什么时候用分轨</td><td><code>export-stems-purpose</code></td></tr><tr><td>核对回执，别只看「完成」</td><td><code>export-stems-receipt</code></td></tr><tr><td>工程打包与归档</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI：标准 SMF 的进出</td><td><code>export-midi-import</code></td></tr><tr><td>实验性的 Logic 与 ALS 导出</td><td><code>export-logic-als</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 按用途选对导出方式，设置对话框参数，导出后用回执（含片段计数）核对产物，并知道诊断包不是作品。</p>
 <aside class="note"><p>先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 <code>stems-manifest.json</code> 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。</p></aside>

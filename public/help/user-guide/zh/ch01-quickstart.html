@@ -69,13 +69,16 @@ cargo build --release -p yeban-app</code></pre>
 <p>走带 LCD 的时间码为 BBB.BB.TTT：小节 3 位、拍 2 位、拍内 tick 3 位，各位补零；小节与拍从 1 起，tick 从 0 起。工程带有速度／拍号映射时，走带时间码按工程网格的格式化器（<code>grid.timecode_at</code>）生成，而不是按上面这套固定公式；只有没有网格时才用固定公式。</p>
 <p>窄窗口下走带栏会自动收进溢出菜单，同样提供导出音频与导出分轨入口。</p>
 <p>紧挨速度右侧是<strong>拍号</strong>读数（工程缺省 <code>4/4</code>）：点读数即进入编辑，输入「分子/分母」（如 <code>3/4</code>）回车提交、Esc 取消；分子 1–32，分母只接受 1、2、4、8、16、32。改后小节线按新拍号重排，已有片段的绝对 tick 不变、不会自动搬移；超出上述范围的输入不提交。</p>
-<figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台" loading="lazy"><figcaption>内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台（此为内置样本，非可下载的官方 demo）" loading="lazy"><figcaption>内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台（此为内置样本，非可下载的官方 demo）</figcaption></figure>
 <h3>中部：编曲区</h3>
 <p>一条轨道一行：左边是轨道头（名称、静音 / 独奏、音量），右边时间轴上摆着片段。
 片段可以拖动、拉边缘改长度、复制（Cmd/Ctrl+C / Cmd/Ctrl+V）、剪切
 （Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨（当前为固定的五和弦演示条，不随工程实时识别变化）与自动化泳道。
 按 Tab 打开 Clip 激发矩阵（Session 视图），按格子触发片段。</p>
-<p>段落目前只能经 MCP 提案创建、改名与删除（<code>yeban_propose_section</code> / <code>yeban_edit_notes</code>）；图形界面没有直接入口，只能在提案抽屉里合并已生成的提案。点段落卡片即跳转到该段起点；定位请用小节标尺点击或拖动（吸附到小节线）。「走带」菜单的「跳转到循环起点」可把播放头移到循环区间起点。</p>
+<p>段落目前只能经 MCP 提案创建、改名与删除（<code>yeban_propose_section</code> / <code>yeban_edit_notes</code>）；图形界面没有直接入口，只能在提案抽屉里合并已生成的提案。点段落卡片即跳转到该段起点；定位请用小节标尺点击或拖动（吸附到小节线）。「走带」菜单的「跳转到循环起点」可把播放头移到循环区间起点。
+播放标记与段落是两套东西：播放标记是工程顶层的定位点（名称可空、无颜色/类型字段，随工程保存），段落是带跨度的曲式卡。走带栏（窄屏时在溢出菜单）可添加标记（落在播放头、默认名 <code>Marker N</code>，N 为现有标记数加一、不保证唯一）、跳到上一个/下一个标记（严格小于/大于播放头，播放头正压标记时两者都跳过它）、打开标记列表点选跳转、重命名（作用于播放头精确标记，否则其前最近一个；空名或同名不提交）、删除（只删播放头精确 tick 的标记，否则响亮提示）；添加/改名/删除均可撤销。播放标记无默认快捷键、无 MCP 面，只能在图形界面操作。没有独立的定位点/cue 类型，定位面就是播放标记、段落卡与小节标尺。</p>
+<p>循环区间新建只有一条路：选中片段后用走带栏「按选区设循环」按其跨度设定，标尺上不能框选新建；区间已启用时可拖循环带两端微调（最小宽 1 tick，右界不超过标尺跨度）。片段自身的循环是另一面：经 MCP <code>setClipPlacementLoop</code> 设置，placement 的 <code>loopEnabled</code> 缺省 false、<code>loopStartTick</code> 缺省 0、<code>loopEndTick</code> 缺省为内容长。MIDI 标记（FF06）导入时转成段落（同 tick 后者胜，零长或非 UTF-8 的丢弃并留原因），导出时段落起点写成 FF06（同 tick 去重）；播放标记不进 MIDI 导出。</p>
+<p><strong>播放标记与排练标记。</strong>走带栏另有通用播放标记（与段落带不是一回事）：在播放头处添加（缺省名 Marker N，按当前条数加一生成、不保证唯一）、跳到上一个或下一个（严格小于或大于播放头）、在列表中点选跳转、重命名（作用于播放头精确标记，无则回退到播放头之前最近一个）、删除（只作用于播放头精确标记，否则响亮提示）；标记只有添加、删除、重命名，不能移动，无快捷键，MCP 无标记写面。段落仍只能经 MCP 创建、改名、删除，图形界面点卡跳转。本版本没有排练标记类型：无字母编号自动生成、无排练跳段或循环排练模式；排练定位请用通用播放标记手工改名，或用段落卡代替。</p>
 <h3>左侧：检查器与音色库</h3>
 <p>左栏上半是通道检查器，显示当前选中轨的通道条与设备参数，按 I 显隐；下半是
 音色库，浏览预置音色与 SFZ 音色库。轨道头工具行最前面是「轨道菜单」按钮，
@@ -102,7 +105,7 @@ cargo build --release -p yeban-app</code></pre>
 <h3>建轨、放片段、播放</h3>
 <p>在空工程里，用轨道菜单新建一条音轨；打开音色库挑一个预置音色或 SFZ 音色，
 把音频片段放到时间轴上。按空格播放，走带栏显示当前位置与速度；需要反复听一段
-时按 C 打开循环并框选区间。片段放歪了就拖动改位置、拖边缘改长度；要在播放头
+时先选中片段、用走带栏「按选区设循环」按其跨度设定区间，再按 C 打开循环（标尺上不能框选新建区间）。片段放歪了就拖动改位置、拖边缘改长度；要在播放头
 处切开，选中片段按 Cmd/Ctrl+T。</p>
 <figure class="manual-fig"><img src="figures/ch01-first-clip.png" alt="空工程里第一条轨道上放好一个片段，播放头停在片段中部" loading="lazy"><figcaption>空工程里第一条轨道上放好一个片段，播放头停在片段中部</figcaption></figure>
 <h3>保存与导出</h3>
@@ -117,7 +120,7 @@ cargo build --release -p yeban-app</code></pre>
 <h2>帮助主题映射</h2>
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（多数在应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>安装与首次启动</td><td><code>getting-started-install</code></td></tr><tr><td>首次启动与新手引导</td><td><code>getting-started-onboarding</code></td></tr><tr><td>菜单栏与走带栏</td><td><code>interface-transport</code></td></tr><tr><td>中部：编曲区</td><td><code>interface-arrangement</code></td></tr><tr><td>左侧：检查器与音色库</td><td><code>interface-inspector-library</code></td></tr><tr><td>底部控制台与边缘</td><td><code>interface-console</code></td></tr><tr><td>新建，或先用演示工程</td><td><code>project-new-demo</code></td></tr><tr><td>建轨、放片段、播放</td><td><code>project-first-arrange</code></td></tr><tr><td>保存与导出</td><td><code>project-save-export</code></td></tr></tbody></table>
 <p><strong>吸附入门</strong> 
-编曲区和钢琴卷帘各有一套「吸附开关 + 网格精度」：开关开时拖动按所选网格（1/1 到 1/64 共七档，缺省 1/16）取整，关时自由拖动、不取整；吸附关掉时，靠方向键「走一个网格」也会跟着失效。</p>
+编曲区和钢琴卷帘各有一套「吸附开关 + 网格精度」：开关开时拖动按所选网格（1/1 到 1/64 共七档，缺省 1/16）取整，关时自由拖动、不取整；吸附关掉时，靠方向键「走一个网格」也会跟着失效。 这套网格与吸附是视图态，不随工程或设置保存，重启回到 1/16 均分、吸附开。</p>
 <p><strong>本章学完能做什么</strong> 独立走通「安装 <span class="math-inline">→</span> 启动 <span class="math-inline">→</span> 建轨 <span class="math-inline">→</span> 放片段 <span class="math-inline">→</span> 播放 <span class="math-inline">→</span> 导出」全流程，并能说出界面五个主要区域各管什么。</p>
 <aside class="note"><p>新建一个空工程，先导入一段音频（或用「生成测试音」生成测试 WAV），再把它放到轨道 1；选中片段，点走带栏「按选区设循环」把该片段范围设为循环区间（栏内显示区间读数）；默认区间为 0..0，直接按 C 不会循环，再按空格播放并用 C 开关循环；用 Cmd/Ctrl+S 保存；导出整轨 WAV 与分轨各一次；最后用「文件 <span class="math-inline">→</span> 打开 / 恢复工程...」重新打开，核对片段还在。</p></aside>
 <h2>延伸阅读</h2>
