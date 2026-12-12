@@ -9868,6 +9868,7 @@ pub fn project_sidechain_key(
     }
 }
 
+/// 当前界面语言下的侧链键源读数 (G-S1)。
 pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
     project_sidechain_info_in(crate::host::current_language(), project, track)
 }
