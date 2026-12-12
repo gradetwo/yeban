@@ -147,6 +147,8 @@ O quantize não lê esse interruptor: “Editar $\to$ Quantizar notas (Quantize)
 diálogo é a mesma leitura da grade atual do Piano Roll; as notas são alinhadas a
 ela mesmo com o snap desligado.
 
+O passo da grade, o modificador (reto / pontuado / tercina) e o interruptor de ajuste são apenas estado de vista: não são salvos com o projeto nem com os ajustes, e ao reiniciar volta-se a uma grade reta de 1/16 com o ajuste ligado.
+
 \section{Velocidade, quantização e ferramentas de escala}
 
 \subsection{Velocidade}
@@ -154,6 +156,8 @@ ela mesmo com o snap desligado.
 
 Na pista de velocidade inferior, cada nota tem uma barra vertical cuja altura é sua
 velocidade. Com várias notas selecionadas, arrastar uma barra altera a velocidade de todas as notas selecionadas de uma vez (uma única desfazer); o Piano Roll mostra a altura das barras em tempo real durante o arraste. Duplo clique em uma barra restaura a velocidade padrão 100; notas novas também começam em 100. Um campo numérico de velocidade permite digitar um valor exato. Na pista de velocidade, a posição do ponteiro determina diretamente a velocidade absoluta, 0--127: arrastar para fora da pista é limitado aos extremos (127 em cima, 0 embaixo); durante o arraste, o Piano Roll apenas mostra uma prévia da altura da barra --- o projeto só é escrito ao soltar. O campo numérico de velocidade e a entrada de acessibilidade (a11y) também aceitam valores exatos de 0--127.
+
+Arrastar uma barra de velocidade de uma seleção múltipla não coloca todo o grupo no valor absoluto do ponteiro: o grupo segue o delta da barra arrastada, limitado por nota a 0--127, de modo que uma seleção desigual continua desigual e só achata nos extremos; uma barra só continua seguindo o valor absoluto da posição do ponteiro. Uma barra arrastada até velocidade 0 não pode mais ser atingida nem arrastada de volta no trilho; recupere-a pela caixa numérica de velocidade, com clique duplo restaurando o padrão 100, ou desfazendo. A flutuação de velocidade da humanização é limitada a um piso de 1 e nunca baixa uma nota a 0, ao contrário do arrasto, que pode chegar a 0.
 
 \subsection{Quantizar e humanizar}
 
@@ -166,6 +170,8 @@ O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista
 \paragraph{Swing} A caixa de diálogo de quantização também tem um campo Swing (0--100\%). Em 0\%, a grade é reta; em 100\%, a segunda linha de cada par é atrasada em meia divisão, e valores intermediários são proporcionais. As notas encaixam na linha mais próxima (em caso de empate, a mais tardia); as notas que já estão na grade só ficam intactas enquanto o Swing estiver em 0\%: com o Swing acima de zero, as próprias linhas se movem, de modo que as notas das linhas pares ficam e as das linhas ímpares se movem com sua linha atrasada.
 
 \screenshot{ch04-humanize-dialog}{A caixa de diálogo de quantização e humanização: a seção Quantizar tem Valor da grade, Caráter da grade, Swing e Intensidade; a seção Humanizar tem jitter de timing, jitter de velocidade e semente base}
+
+Quantizar move apenas o tick inicial de cada nota; durações e pontos finais não são quantizados, logo não serve para arrumar os finais das notas. O microtempo existente é escalado pela intensidade, e com intensidade 100 volta a 0. A humanização parte de uma flutuação de tempo e outra de velocidade de 10 cada, com a semente base vinda por padrão do \texttt{rng\_seed} do projeto, de modo que a mesma semente dá o mesmo resultado; a flutuação de tempo move só o microtempo, nunca o tick inicial. A superfície MCP tem três equivalentes de clipe inteiro: \texttt{quantizeClip} só aceita \texttt{gridTicks} (qualquer número de ticks diferente de zero) e \texttt{strengthPermille}, sem campo de swing nem forma de passar um passo em valor de nota; \texttt{humanizeClip} acrescenta um modelo de flutuação \texttt{structured}; \texttt{velocityShapeClip} molda velocidades em bloco, por padrão zona de conforto 65--95, piso de acento 101 e notas fantasma 35--50.
 
 \subsection{Ferramentas de escala e acordes}
 

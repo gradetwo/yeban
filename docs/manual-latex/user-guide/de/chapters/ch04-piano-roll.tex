@@ -152,6 +152,8 @@ Das Quantisieren liest diesen Schalter nicht: „Noten quantisieren (Quantize)..
 derselbe Messwert wie das aktuelle Rollenraster; Noten werden auch bei
 ausgeschaltetem Einrasten darauf gezogen.
 
+Rasterstufe, Modifikator (gerade / punktiert / Triole) und Snap-Schalter sind reiner Ansichtsstand: Sie werden weder mit dem Projekt noch mit den Einstellungen gespeichert, und ein Neustart kehrt zu geradem 1/16-Raster mit aktivem Snapping zurück.
+
 \section{Velocity, Quantisieren und Tonleiter-Werkzeuge}
 
 \subsection{Velocity}
@@ -159,6 +161,8 @@ ausgeschaltetem Einrasten darauf gezogen.
 
 In der unteren Velocity-Bahn hat jede Note einen senkrechten Balken, dessen Höhe ihre
 Velocity ist (die Anschlagstärke). Bei mehreren ausgewählten Noten ändert das Ziehen einer Velocity-Bar die Velocity aller ausgewählten Noten auf einmal (ein Schritt Rückgängig); die Rolle zeigt die Balkenhöhen in Echtzeit als Vorschau. Doppelklick auf eine Bar stellt die Standard-Velocity 100 wieder her; neu gezeichnete Noten beginnen ebenfalls bei 100. Ein numerisches Velocity-Feld erlaubt die Eingabe eines genauen Werts. In der Velocity-Bahn bestimmt die Zeigerposition direkt die absolute Velocity, 0--127: Ziehen über die Bahn hinaus wird an den Endpunkten geklemmt (oben 127, unten 0); während des Ziehens zeigt die Rolle nur eine Vorschau der Balkenhöhe --- erst beim Loslassen wird das Projekt geschrieben. Das numerische Velocity-Feld und der barrierefreie (a11y) Zugang akzeptieren ebenfalls exakte Werte von 0--127.
+
+Das Ziehen einer Velocity-Säule einer Mehrfachauswahl setzt die Gruppe nicht auf den absoluten Zeigerwert: Die Gruppe folgt dem Delta der gezogenen Säule, je Note auf 0--127 begrenzt, sodass eine ungleichmäßige Auswahl ungleichmäßig bleibt und nur an den Endpunkten flach wird; eine einzelne Säule folgt weiterhin absolut der Zeigerposition. Eine auf Velocity 0 gezogene Säule ist in der Spur nicht mehr treffbar und lässt sich nicht zurückziehen; Wiederherstellung über das Velocity-Zahlenfeld, Doppelklick auf den Standardwert 100 oder Rückgängig. Der Velocity-Jitter des Humanisierens ist auf mindestens 1 begrenzt und jittert nie auf 0, anders als das Ziehen, das 0 erreichen kann.
 
 \subsection{Quantisieren und Humanisieren}
 
@@ -171,6 +175,8 @@ Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihre
 \paragraph{Swing} Der Quantisieren-Dialog bietet außerdem ein Swing-Feld (0--100\%). Bei 0\% liegt das Raster gerade; bei 100\% wird die zweite Linie jedes Paares um eine halbe Rasterzelle nach hinten verschoben, dazwischen proportional. Noten rasten auf die nächstgelegene Linie ein (bei Gleichstand die spätere); bereits eingerastete Noten bleiben nur unverändert, solange Swing 0\% beträgt: bei Swing über null verschieben sich die Linien selbst, sodass Noten auf geraden Linien stehen bleiben, während Noten auf ungeraden Linien mit ihrer verzögerten Linie wandern.
 
 \screenshot{ch04-humanize-dialog}{Der Quantisieren- und Humanisieren-Dialog: Der Quantisieren-Bereich enthält Raster-Notenwert, Raster-Modifikator, Swing und Stärke; der Humanisieren-Bereich Timing-Jitter, Anschlagstärke-Jitter und Basis-Seed}
+
+Quantisieren bewegt nur den Start-Tick jeder Note; Dauern und Endpunkte werden nicht quantisiert, Notenenden lassen sich damit nicht aufräumen. Vorhandenes Microtiming wird mit der Stärke skaliert, bei Stärke 100 wird es auf 0 zurückgezogen. Humanisieren startet mit je 10 Zeit- und Velocity-Jitter, der Basissamen kommt standardmäßig aus dem \texttt{rng\_seed} des Projekts, gleicher Samen ergibt gleiches Ergebnis; Zeit-Jitter bewegt nur das Microtiming, nie den Start-Tick. Die MCP-Fläche kennt drei Gegenstücke für ganze Clips: \texttt{quantizeClip} akzeptiert nur \texttt{gridTicks} (beliebige Tickzahl ungleich null) und \texttt{strengthPermille}, ohne Swing-Feld und ohne Notenwert-Stufe; \texttt{humanizeClip} ergänzt ein \texttt{structured}-Jittermodell; \texttt{velocityShapeClip} formt Velocities in Menge, standardmäßig Komfortzone 65--95, Akzentuntergrenze 101 und Ghost-Noten 35--50.
 
 \subsection{Tonleiter- und Akkordwerkzeuge}
 

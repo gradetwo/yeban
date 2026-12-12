@@ -135,12 +135,16 @@ La quantification ne lit pas cet interrupteur : « Édition $\to$ Quantifier les
 dans la boîte de dialogue est la même lecture que la grille courante du rouleau ;
 les notes sont alignées dessus même aimantation coupée.
 
+Le pas de grille, le modificateur (droit / pointé / triolet) et l'interrupteur d'accrochage ne sont que de l'état de vue : ils ne sont enregistrés ni avec le projet ni avec les réglages, et un redémarrage revient à une grille droite de 1/16 avec accrochage actif.
+
 \section{Vélocité, quantification et outils de gamme}
 
 \subsection{Vélocité}
 \label{sec:ch04-velocity}
 
 Dans la piste de vélocité en bas, chaque note a une barre verticale dont la hauteur est sa vélocité. Avec plusieurs notes sélectionnées, faire glisser une barre modifie la vélocité de toutes les notes sélectionnées en une fois (une seule annulation) ; le rouleau montre la hauteur des barres en temps réel pendant le glisser. Un double-clic sur une barre restaure la vélocité par défaut 100 ; les nouvelles notes commencent également à 100. Un champ numérique de vélocité permet de saisir une valeur exacte. Dans la piste de vélocité, la position du pointeur détermine directement la vélocité absolue, 0--127 : glisser hors de la piste est borné aux extrémités (127 en haut, 0 en bas) ; pendant le glisser, le rouleau ne fait qu'afficher un aperçu de la hauteur des barres --- le projet n'est écrit qu'au relâcher. Le champ numérique de vélocité et l'entrée d'accessibilité (a11y) acceptent aussi des valeurs exactes de 0 à 127.
+
+Glisser une barre de vélocité d'une sélection multiple ne met pas tout le groupe à la valeur absolue du pointeur : le groupe suit le delta de la barre glissée, borné par note à 0--127, si bien qu'une sélection inégale reste inégale et ne s'aplatit qu'aux extrémités ; une barre seule suit toujours la valeur absolue de la position du pointeur. Une barre glissée à vélocité 0 ne peut plus être touchée ni ramenée dans le couloir ; on la récupère par le champ numérique de vélocité, par double-clic restaurant le défaut 100, ou par annulation. La fluctuation de vélocité de l'humanisation est bornée à un plancher de 1 et ne descend jamais une note à 0, contrairement au glisser, qui peut atteindre 0.
 
 \subsection{Quantification et humanisation}
 
@@ -153,6 +157,8 @@ Le bouton « Valeur de grille » en tête du rouleau affiche la valeur courante 
 \paragraph{Swing} La boîte de dialogue de quantification propose aussi un champ Swing (0--100\%). À 0\%, la grille est droite ; à 100\%, la deuxième ligne de chaque paire est retardée d'une demi-division, les valeurs intermédiaires étant proportionnelles. Les notes s'alignent sur la ligne la plus proche (en cas d'égalité, la plus tardive) ; celles déjà alignées ne restent immobiles que tant que le Swing est à 0\% : au-dessus de zéro, les lignes elles-mêmes se déplacent, si bien que les notes des lignes paires restent en place tandis que celles des lignes impaires suivent leur ligne retardée.
 
 \screenshot{ch04-humanize-dialog}{Boîte de dialogue de quantification et d'humanisation : la section Quantification contient Valeur de grille, Caractère de grille, Swing et Intensité ; la section Humanisation contient variation de timing, variation de vélocité et graine de base}
+
+Quantifier ne déplace que le tick de départ de chaque note ; les durées et les points de fin ne sont pas quantifiés, impossible donc de ranger les fins de notes ainsi. Le micro-temps existant est mis à l'échelle par l'intensité, et à intensité 100 il revient à 0. L'humanisation part d'une fluctuation de temps et d'une fluctuation de vélocité de 10 chacune, la graine de base venant par défaut du \texttt{rng\_seed} du projet, si bien qu'une même graine donne le même résultat ; la fluctuation de temps ne déplace que le micro-temps, jamais le tick de départ. La surface MCP compte trois équivalents plein clip : \texttt{quantizeClip} n'accepte que \texttt{gridTicks} (tout nombre de ticks non nul) et \texttt{strengthPermille}, sans champ de swing ni moyen de passer un pas en valeur de note ; \texttt{humanizeClip} ajoute un modèle de fluctuation \texttt{structured} ; \texttt{velocityShapeClip} façonne les vélocités en bloc, par défaut zone de confort 65--95, plancher d'accent 101 et notes fantômes 35--50.
 
 \subsection{Outils de gamme et d'accord}
 

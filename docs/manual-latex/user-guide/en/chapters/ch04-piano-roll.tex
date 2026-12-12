@@ -151,6 +151,8 @@ Quantize does not read this toggle: ``Edit $\to$ Quantize Notes (Quantize)...'' 
 same reading as the roll's current grid; notes are pulled onto it even when
 snapping is off.
 
+The grid step, the modifier (straight / dotted / triplet) and the snap switch are view state only: they are not saved with the project or the settings, and a restart returns to a straight 1/16 grid with snapping on.
+
 \section{Velocity, Quantize and Scale Tools}
 
 \subsection{Velocity}
@@ -158,6 +160,8 @@ snapping is off.
 
 In the bottom velocity lane each note has a vertical bar whose height is its velocity.
 With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer's position directly sets the absolute velocity, 0--127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height --- the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0--127 values too.
+
+Dragging one velocity bar of a multi-selection does not set the whole group to the pointer's absolute value: the group follows the dragged bar's delta, clamped per note to 0--127, so an uneven selection stays uneven and only flattens at the endpoints; dragging a single bar still sets the absolute value from the pointer position. A bar dragged to velocity 0 can no longer be hit or dragged back in the lane; recover it with the velocity number box, by double-clicking to restore the default 100, or with undo. Humanize velocity jitter is clamped to a floor of 1 and never jitters a note down to 0, unlike dragging, which can reach 0.
 
 \subsection{Quantize and humanize}
 
@@ -170,6 +174,8 @@ The grid-note value button at the top of the roll shows the current value; open 
 \paragraph{Swing} The quantize dialog also has a Swing input (0--100\%). At 0\% every grid line is straight; at 100\% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched only while Swing is 0\%: with Swing above zero the lines themselves move, so notes on even lines stay while notes on odd lines move with their delayed line.
 
 \screenshot{ch04-humanize-dialog}{The Quantize and Humanize dialog: the Quantize section has Grid note value, Grid feel, Swing and Strength; Humanize has Timing Jitter, Velocity Jitter and Base Seed}
+
+Quantize moves only each note's start tick; durations and end points are not quantized, so quantize cannot tidy note tails. Existing microtiming is scaled by the strength, and at strength 100 the microtiming is pulled back to 0. Humanize defaults to a timing jitter and a velocity jitter of 10 each, with the base seed taken from the project's \texttt{rng\_seed} by default, so the same seed gives the same result; timing jitter moves only the microtiming, never the start tick. The MCP surface has three whole-clip counterparts: \texttt{quantizeClip} accepts only \texttt{gridTicks} (any non-zero tick count) and \texttt{strengthPermille}, with no swing field and no way to pass a note-value step; \texttt{humanizeClip} adds a \texttt{structured} jitter model; \texttt{velocityShapeClip} shapes velocities in bulk, defaulting to a comfort zone of 65--95, an accent floor of 101 and ghost notes of 35--50.
 
 \subsection{Scale and chord tools}
 
