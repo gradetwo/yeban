@@ -61,6 +61,32 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
 노출합니다: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
 
+\subsection{버전, 라이선스, ``정보''}
+
+버전을 읽는 곳은 명령줄뿐입니다. \texttt{yeban-app --version}(또는 \texttt{-V})은
+\texttt{yeban-app}과 버전 문자열을 한 줄로 출력합니다. 단락 명령이라 출력 후 곧바로
+끝나며 핸드셰이크 줄은 찍지 않습니다. GUI에는 \textbf{``정보'' 대화상자가 없고} 메뉴
+항목도 없습니다. 버전은 명령줄에서 확인하십시오.
+
+라이선스와 저작자 표시는 저장소 루트의 세 파일이며 셋 다 필요합니다. \texttt{LICENSE}는
+GNU GPL 제3판 본문(\texttt{GPL-3.0-only})이고, \texttt{NOTICE.md}는 저작권 및 저작자
+표시 고지(저작권 행에 더해 제3자 프로젝트를 ``기본 빌드에 포함 / 필요 시 내려받음 /
+외부 프로그램''으로 나눠 출처와 감사를 적음)이며, \texttt{THIRD\_PARTY\_LICENSES.md}는
+의존 라이선스 감사표로 기계 목록은 \texttt{docs/ledger/dependency-licenses.md}에 있고
+\texttt{scripts/gates/license\_inventory.py --check}가 CI에서 표류를 막습니다.
+
+야반은 \textbf{활성화가 필요 없습니다}. 일련번호도, 라이선스 서버도, 체험 기간도 없으며
+설치하면 모든 기능을 바로 씁니다.
+
+버전 문자열은 프로젝트의 \texttt{writer\_version}과 같은 출처입니다. 빌드 시
+\texttt{YEBAN\_BUILD\_VERSION}이 있으면 그것을, 없으면 Cargo 패키지 버전을 씁니다.
+저장할 때 기록 프로그램의 버전이 함께 적히고, 버전 게이트와 상호 운용이 그것을 읽습니다.
+
+프로젝트에는 저작자 표시용 필드가 셋 더 있습니다. \texttt{author}(저자, 기본 빈 문자열),
+\texttt{license}(선택, 예 \texttt{GPL-3.0-only}), \texttt{attribution}(선택, 크레디트의
+sentence case 형식). 소재 수준에서는 \texttt{AssetMetadata.license}가 \textbf{필수}이며
+건별로 확인할 수 있습니다.
+
 \section{MCP}
 
 \subsection{두 가지 형태, 하나의 레지스트리}

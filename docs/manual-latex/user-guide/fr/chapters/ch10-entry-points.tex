@@ -80,6 +80,36 @@ chapitre~\ref{ch:troubleshooting}. La compensation de latence des greffons expos
 MCP stage 29 : \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
 
+\subsection{Version, licence et « À propos »}
+
+La ligne de commande est le seul endroit où lire la version :
+\texttt{yeban-app --version} (ou \texttt{-V}) affiche une ligne avec \texttt{yeban-app}
+et la chaîne de version. C'est une commande de court-circuit : elle affiche puis quitte
+aussitôt, sans la ligne de handshake. L'interface \textbf{n'a pas} de boîte « À propos »
+ni d'entrée de menu pour cela --- consultez la version en ligne de commande.
+
+La licence et l'attribution tiennent en trois fichiers à la racine du dépôt, et tous trois
+comptent : \texttt{LICENSE} contient le texte de la GNU GPL version 3
+(\texttt{GPL-3.0-only}) ; \texttt{NOTICE.md} est l'avis de copyright et d'attribution (la
+ligne de copyright plus les crédits des projets tiers, groupés en inclus dans la
+compilation par défaut, récupérés à la demande et programmes externes) ;
+\texttt{THIRD\_PARTY\_LICENSES.md} est la table d'audit des licences de dépendances, dont
+la liste machine est \texttt{docs/ledger/dependency-licenses.md} et que
+\texttt{scripts/gates/license\_inventory.py --check} empêche de dériver en CI.
+
+Yeban \textbf{n'a besoin d'aucune activation} : ni numéro de série, ni serveur de licence,
+ni période d'essai --- toutes les fonctions sont disponibles dès l'installation.
+
+La chaîne de version a la même source que \texttt{writer\_version} dans un projet : si
+\texttt{YEBAN\_BUILD\_VERSION} est défini à la compilation, il l'emporte, sinon la version
+du paquet Cargo s'applique. À l'enregistrement, la version du programme écrivain est
+inscrite ; les portes de version et l'interopérabilité la lisent.
+
+Un projet porte aussi trois champs d'attribution : \texttt{author} (auteur, vide par
+défaut), \texttt{license} (facultatif, par exemple \texttt{GPL-3.0-only}) et
+\texttt{attribution} (facultatif, la mention en forme sentence case). Au niveau des
+médias, \texttt{AssetMetadata.license} est \textbf{obligatoire} et vérifiable un par un.
+
 \section{MCP}
 
 \subsection{Deux formulaires, un registre}

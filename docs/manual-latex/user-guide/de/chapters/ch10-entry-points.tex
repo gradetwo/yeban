@@ -80,6 +80,36 @@ Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert vier Wer
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
 
+\subsection{Version, Lizenz und ``Über''}
+
+Die Kommandozeile ist der einzige Ort, an dem die Version ablesbar ist:
+\texttt{yeban-app --version} (oder \texttt{-V}) gibt eine Zeile mit \texttt{yeban-app}
+und der Versionszeichenkette aus. Das ist ein Kurzschlussbefehl: er gibt aus und beendet
+sich sofort, ohne die Handshake-Zeile. Die Oberfläche hat \textbf{keinen}
+``Über''-Dialog und keinen Menüeintrag dafür --- die Version liest man auf der
+Kommandozeile.
+
+Lizenz und Namensnennung sind drei Dateien im Wurzelverzeichnis, und alle drei zählen:
+\texttt{LICENSE} enthält den Text der GNU GPL Version 3 (\texttt{GPL-3.0-only});
+\texttt{NOTICE.md} ist der Urheberrechts- und Namensnennungshinweis (Copyright-Zeile
+plus Nennung der Fremdprojekte, gruppiert nach mitgeliefert, bei Bedarf geladen und
+externen Programmen); \texttt{THIRD\_PARTY\_LICENSES.md} ist die Audit-Tabelle der
+Abhängigkeitslizenzen, deren Maschinenliste in
+\texttt{docs/ledger/dependency-licenses.md} steht und die
+\texttt{scripts/gates/license\_inventory.py --check} in der CI vor Drift schützt.
+
+Yeban braucht \textbf{keine Aktivierung}: keine Seriennummer, keinen Lizenzserver, keine
+Testphase --- alle Funktionen stehen direkt nach der Installation zur Verfügung.
+
+Die Versionszeichenkette stammt aus derselben Quelle wie \texttt{writer\_version} im
+Projekt: Ist beim Bauen \texttt{YEBAN\_BUILD\_VERSION} gesetzt, gewinnt sie, sonst gilt
+die Cargo-Paketversion. Beim Speichern wird die schreibende Version mitgeschrieben; davon
+lesen Versionsgatter und Interoperabilität.
+
+Ein Projekt trägt außerdem drei Felder zur Namensnennung: \texttt{author} (Autor, standardmäßig leer), \texttt{license} (optional, etwa \texttt{GPL-3.0-only}) und
+\texttt{attribution} (optional, die Nennung in Sentence-Case-Form). Auf Assets ist
+\texttt{AssetMetadata.license} \textbf{Pflicht} und einzeln nachprüfbar.
+
 \section{MCP}
 
 \subsection{Zwei Formen, eine Registry}

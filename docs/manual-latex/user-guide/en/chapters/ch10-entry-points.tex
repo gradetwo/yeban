@@ -80,6 +80,35 @@ chapter~\ref{ch:troubleshooting}. Plugin delay compensation exposes four reading
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
 
+\subsection{Version, licence and ``About''}
+
+The command line is the only place to read the version: \texttt{yeban-app --version}
+(or \texttt{-V}) prints one line with \texttt{yeban-app} and the version string. It is a
+short-circuit command: it prints and exits at once, without the handshake line. The GUI
+has \textbf{no} ``About'' dialog and no menu entry for it --- check the version on the
+command line.
+
+Licensing and attribution are three files at the repository root, and all three matter:
+\texttt{LICENSE} holds the GNU GPL version 3 text (\texttt{GPL-3.0-only});
+\texttt{NOTICE.md} is the copyright and attribution notice (the copyright line plus
+third-party credits, grouped as bundled in the default build, fetched on demand, and
+external programs); \texttt{THIRD_PARTY\_LICENSES.md} is the dependency licence audit
+table, whose machine list is \texttt{docs/ledger/dependency-licenses.md} and which
+\texttt{scripts/gates/license\_inventory.py --check} keeps from drifting in CI.
+
+Yeban needs \textbf{no activation}: no serial number, no licence server, no trial
+period --- every feature works as soon as it is installed.
+
+The version string comes from the same source as \texttt{writer\_version} inside a
+project: if \texttt{YEBAN\_BUILD\_VERSION} is set at build time it wins, otherwise the
+Cargo package version is used. Saving a project records the writer version that wrote
+it, which version gates and interoperation read.
+
+A project also carries three attribution fields: \texttt{author} (author, empty by
+default), \texttt{license} (optional, for example \texttt{GPL-3.0-only}) and
+\texttt{attribution} (optional, the sentence-case form of the credit). At asset level
+\texttt{AssetMetadata.license} is \textbf{required} and auditable item by item.
+
 \section{MCP}
 
 \subsection{Two forms, one registry}

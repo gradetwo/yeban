@@ -81,6 +81,36 @@ capítulo~\ref{ch:troubleshooting}. A compensação de latência de plugins exp�
 stage 29: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
 
+\subsection{Versão, licença e ``Sobre''}
+
+A linha de comando é o único lugar para ler a versão: \texttt{yeban-app --version} (ou
+\texttt{-V}) imprime uma linha com \texttt{yeban-app} e a string de versão. É um comando
+de curto-circuito: imprime e sai na hora, sem a linha de handshake. A interface
+\textbf{não tem} diálogo ``Sobre'' nem item de menu para isso --- confira a versão na
+linha de comando.
+
+Licença e atribuição são três arquivos na raiz do repositório, e os três importam:
+\texttt{LICENSE} traz o texto da GNU GPL versão 3 (\texttt{GPL-3.0-only});
+\texttt{NOTICE.md} é o aviso de copyright e atribuição (a linha de copyright mais os
+créditos de terceiros, agrupados em incluídos na compilação padrão, obtidos sob demanda e
+programas externos); \texttt{THIRD\_PARTY\_LICENSES.md} é a tabela de auditoria de
+licenças de dependências, cuja lista mecânica fica em
+\texttt{docs/ledger/dependency-licenses.md} e que
+\texttt{scripts/gates/license\_inventory.py --check} impede de divergir na IC.
+
+O Yeban \textbf{não precisa de ativação}: sem número de série, sem servidor de licença,
+sem período de teste --- todos os recursos funcionam logo após a instalação.
+
+A string de versão vem da mesma fonte que \texttt{writer\_version} no projeto: se
+\texttt{YEBAN\_BUILD\_VERSION} estiver definida na compilação, ela vale; caso contrário,
+usa-se a versão do pacote Cargo. Ao salvar, grava-se a versão do programa que escreveu, e
+é dela que os portões de versão e a interoperabilidade leem.
+
+Um projeto também carrega três campos de atribuição: \texttt{author} (autor, vazio por
+padrão), \texttt{license} (opcional, por exemplo \texttt{GPL-3.0-only}) e
+\texttt{attribution} (opcional, a menção em forma sentence case). No nível do material,
+\texttt{AssetMetadata.license} é \textbf{obrigatório} e verificável item a item.
+
 \section{MCP}
 
 \subsection{Duas formas, um registro}

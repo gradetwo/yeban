@@ -79,6 +79,35 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 \texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、
 \texttt{pdc\_compensated\_nodes}、\texttt{pdc\_edge\_compensation\_max}。
 
+\subsection{バージョン・ライセンス・「バージョン情報」}
+
+バージョンを読めるのはコマンドラインだけです。\texttt{yeban-app --version}（または
+\texttt{-V}）は \texttt{yeban-app} とバージョン文字列を 1 行で出力します。これは短絡
+コマンドで、出力後すぐ終了し、ハンドシェイク行は出しません。GUI には
+\textbf{「バージョン情報」ダイアログがなく}、メニュー項目もありません。バージョンは
+コマンドラインで確認してください。
+
+ライセンスと帰属はリポジトリ直下の 3 点セットで、どれも欠かせません。
+\texttt{LICENSE} は GNU GPL 第 3 版の正文（\texttt{GPL-3.0-only}）、
+\texttt{NOTICE.md} は著作権と帰属の告知（著作権行に加え、第三者のプロジェクトを
+「既定ビルドに同梱 / 必要時に取得 / 外部プログラム」に分けて出典と謝意を記す）、
+\texttt{THIRD\_PARTY\_LICENSES.md} は依存ライセンスの監査表で、機械可読な一覧は
+\texttt{docs/ledger/dependency-licenses.md} にあり、
+\texttt{scripts/gates/license\_inventory.py --check} が CI で乖離を防ぎます。
+
+夜半は\textbf{アクティベーション不要}です。シリアル番号もライセンスサーバーも試用期間も
+なく、インストールすれば全機能が使えます。
+
+バージョン文字列はプロジェクト内の \texttt{writer\_version} と同じ出所です。ビルド時に
+\texttt{YEBAN\_BUILD\_VERSION} が設定されていればそれを、なければ Cargo パッケージの
+バージョンを使います。保存時には書き込んだプログラムのバージョンが記録され、バージョン
+ゲートと相互運用がそれを読みます。
+
+プロジェクトには帰属のための 3 つのフィールドもあります。\texttt{author}（作者、既定は
+空文字列）、\texttt{license}（任意、例 \texttt{GPL-3.0-only}）、\texttt{attribution}
+（任意、クレジットの sentence case 形式）。素材レベルでは
+\texttt{AssetMetadata.license} が\textbf{必須}で、1 件ずつ確認できます。
+
 \section{MCP}
 
 \subsection{2つの形態、1つのレジストリ}

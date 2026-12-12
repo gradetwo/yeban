@@ -74,6 +74,28 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 \texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、\texttt{pdc\_compensated\_nodes}、
 \texttt{pdc\_edge\_compensation\_max} 经 MCP stage 29 暴露。
 
+\subsection{版本、许可证与「关于」}
+
+命令行是看版本的唯一入口：\texttt{yeban-app --version}（或 \texttt{-V}）打印一行
+\texttt{yeban-app} 加版本串；它是短路命令，出现即打印并退出，不打印握手行。图形界面
+\textbf{没有}「关于」对话框，菜单里也没有这一项——核对版本请回到命令行。
+
+许可与归属是仓库根目录的三件套，缺一不可：\texttt{LICENSE} 是 GNU GPL 第 3 版正文
+（\texttt{GPL-3.0-only}）；\texttt{NOTICE.md} 是版权与归属声明（版权行，加第三方项目的
+出处与致敬，按「默认打包 / 按需获取 / 外部程序」分组）；\texttt{THIRD_PARTY_LICENSES.md}
+是依赖许可审计表，机器清单见 \texttt{docs/ledger/dependency-licenses.md}，由
+\texttt{scripts/gates/license\_inventory.py --check} 在 CI 里防止漂移。
+
+夜半\textbf{不需要激活}：没有序列号、没有授权服务器、没有试用期，装好即用全部功能。
+
+版本串与工程里的 \texttt{writer\_version} 同源：构建时若设置了
+\texttt{YEBAN\_BUILD\_VERSION} 就用它，否则用 Cargo 包版本；保存工程时写入当时写入
+程序的版本，供版本门与互操作判读。
+
+工程级还有三个归属字段：\texttt{author}（作者，缺省空串）、\texttt{license}（可选，
+例如 \texttt{GPL-3.0-only}）、\texttt{attribution}（可选，署名的 sentence case 形式）；
+素材级 \texttt{AssetMetadata.license} 是\textbf{必填}，逐条可查。
+
 \section{MCP}
 
 \subsection{两种形态，一份注册表}

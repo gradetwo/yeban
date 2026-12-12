@@ -86,6 +86,36 @@ lecturas por MCP stage 29: \texttt{pdc\_alignment\_frames},
 \texttt{pdc\_chain\_compensation\_max}, \texttt{pdc\_compensated\_nodes},
 \texttt{pdc\_edge\_compensation\_max}.
 
+\subsection{Versión, licencia y ``Acerca de''}
+
+La línea de comandos es el único sitio donde se lee la versión:
+\texttt{yeban-app --version} (o \texttt{-V}) imprime una línea con \texttt{yeban-app} y
+la cadena de versión. Es un comando de cortocircuito: imprime y sale de inmediato, sin la
+línea de handshake. La interfaz \textbf{no} tiene diálogo ``Acerca de'' ni entrada de
+menú para ello: consulta la versión en la línea de comandos.
+
+La licencia y la atribución son tres archivos en la raíz del repositorio, y los tres
+cuentan: \texttt{LICENSE} contiene el texto de la GNU GPL versión 3
+(\texttt{GPL-3.0-only}); \texttt{NOTICE.md} es el aviso de copyright y atribución (la
+línea de copyright más los créditos de terceros, agrupados en incluidos en la compilación
+predeterminada, obtenidos a demanda y programas externos);
+\texttt{THIRD\_PARTY\_LICENSES.md} es la tabla de auditoría de licencias de dependencias,
+cuya lista mecánica está en \texttt{docs/ledger/dependency-licenses.md} y que
+\texttt{scripts/gates/license\_inventory.py --check} impide que se desvíe en la IC.
+
+Yeban \textbf{no necesita activación}: sin número de serie, sin servidor de licencias, sin
+periodo de prueba; todas las funciones quedan disponibles al instalar.
+
+La cadena de versión tiene el mismo origen que \texttt{writer\_version} dentro del
+proyecto: si al compilar se define \texttt{YEBAN\_BUILD\_VERSION}, manda esa; si no, se usa
+la versión del paquete de Cargo. Al guardar se anota la versión del programa que escribió
+el proyecto, y de ahí leen las puertas de versión y la interoperabilidad.
+
+Un proyecto lleva además tres campos de atribución: \texttt{author} (autor, vacío por
+omisión), \texttt{license} (opcional, por ejemplo \texttt{GPL-3.0-only}) y
+\texttt{attribution} (opcional, la mención en forma sentence case). A nivel de material,
+\texttt{AssetMetadata.license} es \textbf{obligatorio} y verificable uno por uno.
+
 \section{MCP}
 
 \subsection{Dos formas, un registro}
