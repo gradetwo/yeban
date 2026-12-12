@@ -435,6 +435,8 @@ CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --
 
 내보내는 CC는 읽기가 켜진(\texttt{read\_enabled}) 오토메이션 레인에서만 옵니다. 읽기가 꺼진 레인은 CC를 쓰지 않습니다. 볼륨 오토메이션은 CC7, 팬 오토메이션은 CC10을 쓰며, MidiCc 레인은 원래 컨트롤러 번호를 사용합니다. 이름이 있는 곡 형식 구간은 FF 06 marker(섹션 마커)로 내보내져 다른 DAW에서 한 줄의 섹션 마커로 표시됩니다. 빈 이름이나 퇴화된 구간(end\_tick $\le$ start\_tick)은 쓰지 않습니다.
 
+SMF 채널은 16개뿐입니다. channel이 지정되지 않은 노트는 트랙 슬롯으로 폴백하고, 슬롯이 15를 넘으면 채널은 16으로 나눈 나머지로 순환합니다(17번째 슬롯은 채널 0으로 돌아오며, 이하 동일). 명시적 channel과 드럼 트랙의 ch9는 이 폴백의 영향을 받지 않습니다. 내보내기 영수증에는 항상 세 가지 채널 통계가 붙습니다: \texttt{channelsReused}는 둘 이상의 내보낸 트랙이 공유하는 채널 수(0--16), \texttt{maxTracksPerChannel}은 한 채널에 실린 내보낸 트랙의 최대 수입니다(1을 넘으면 채널을 공유하는 트랙은 재생 시 CC, 피치 벤드, 노트 오프 소음 등으로 서로 영향을 줍니다). \texttt{ccChannelConflicts}는 CC 오토메이션을 가지면서 노트가 두 개 이상의 채널에 걸친 내보낸 트랙의 수입니다: 그런 트랙의 CC는 트랙 채널(첫 노트의 채널)에만 쓰이므로 다른 채널의 노트는 받지 못합니다. 값이 0보다 크면 영수증 필드 목록에 \texttt{cc\_channel\_conflicts=N}이 추가됩니다. CLI 보고서 줄은 항상 이 세 필드를 인쇄합니다.
+
 \begin{tipbox}
 \textbf{심화 및 자동화 참고(헤드리스 경로 및 명령줄 내보내기)}: 모듈 경로는 헤드리스/테스트(NoPicker) 폴백일 뿐입니다. 저장된 프로젝트는 프로젝트 디렉터리에 쓰고, 저장되지 않은 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}에 파일 이름 \texttt{ui-export.mid}로 씁니다. \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}로 재정의할 수 있습니다. 임의의 경로를 지정하려면 CLI \texttt{--export-midi <path>}를 사용하십시오. \texttt{--open}이 없으면 CLI는 데모 프로젝트를 내보냅니다. CLI 경로의 확장자는 \texttt{.mid} 또는 \texttt{.midi}여야 하며, 확장자가 없으면 \texttt{.mid}가 자동으로 붙습니다.
 \end{tipbox}

@@ -426,6 +426,8 @@ GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件�
 建议文件名的派生顺序是：先按 Unicode 字符截取标题前 64 个字符（含中文），再清洗（保留字母、数字、空格、\texttt{-}、\texttt{\_}，其余折成 \texttt{-}），最后 trim；清洗后为空（包括全标点/全空白标题）时回落到 \texttt{yeban}。
 导出 CC 只来自读通开启（\texttt{read\_enabled}）的自动化泳道：未开读通的泳道不写 CC。 音量自动化写 CC7，声像自动化写 CC10，MidiCc 泳道用其原控制器号。 有名字的曲式区间导出为 FF 06 marker（段落标记），在其它 DAW 里显示为一排段落标记；空名或退化区间（end\_tick $\le$ start\_tick）不写。
 
+SMF 通道只有 16 个。未指定 channel 的音符按轨槽位回退，槽位超过 15 后按槽位对 16 取模复用通道（第 17 个槽位回到通道 0，依此类推）；显式 channel 与鼓轨 ch9 不受此回退影响。导出回执恒带三项通道统计：\texttt{channelsReused} 是被多于一条导出轨共用的通道数（0--16），\texttt{maxTracksPerChannel} 是单条通道上最多挂的导出轨数（大于 1 时共用通道的轨在回放端会互相影响，如 CC、弯音与灭音）。\texttt{ccChannelConflicts} 是带 CC 自动化的导出轨中、音符跨两个以上通道的轨数：这类轨的 CC 只写在轨通道（首个音符的通道）上，其余通道上的音符收不到这些 CC；该值大于 0 时回执字段列表另追加 \texttt{cc\_channel\_conflicts=N}。CLI 报告行恒打印这三个字段。
+
 \begin{tipbox}
 \textbf{进阶与自动化参考（无头路径与命令行导出）}：无头或装配期已定路径（NoPicker）才回落到模块路径
 约定：环境变量 \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} 最高优先，其次是工程目录，
