@@ -53,3 +53,4 @@ es	装不了：<nombre> 缺样本（N 个文件：<8 primeros nombres>……）�
 fr	装不了：<nom> 缺样本（N 个文件：<8 premiers noms>……）—— 点右侧“下载采样库”补齐后重试	pack660:literal-receipt-not-localized
 pt-BR	装不了：<nome> 缺样本（N 个文件：<8 primeiros nomes>……）—— 点右侧“下载采样库”补齐后重试	pack660:literal-receipt-not-localized
 ru	采样库未安装，点此下载（9.4 GiB）	pack660:literal-receipt-not-localized
+ko	扫描尚未结束…	hardcoded-chinese-ui-string-quoted-verbatim
