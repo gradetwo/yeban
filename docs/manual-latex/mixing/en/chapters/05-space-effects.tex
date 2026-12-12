@@ -3,7 +3,7 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{reverb and delay place a sound in a space, and give that space an order.}[Music is the harmony of heaven and earth; ritual is the order of heaven and earth.]
 
-A space effect answers "what room is this sound in": reverb\index{reverb} adds a room, plate, hall, or spring tail; delay\index{delay} adds countable echoes. Both can live inside a track's insert chain or as a shared send-and-aux-return space. Yeban currently has exactly one one-click reverb, Freeverb; convolution reverb\index{convolution reverb} and ping-pong delay have full parameter contracts but no manual install button in the UI. This chapter writes "principle + current state" and does not turn contract parameters into knobs that do not exist.
+A space effect answers "what room is this sound in": reverb\index{reverb} adds a room, plate, hall, or spring tail; delay\index{delay} adds countable echoes. Both can live inside a track's insert chain or as a shared send-and-aux-return space. Yeban currently offers one-click installs for the Freeverb reverb and for ping-pong delay (``Install delay'' on the current track); convolution reverb\index{convolution reverb} has a full parameter contract but no manual install button in the UI. This chapter writes "principle + current state" and does not turn contract parameters into knobs that do not exist.
 
 \section{Four readings of reverb}
 
@@ -140,7 +140,7 @@ Parameter & Meaning & Range & Default \\
 \label{tab:delay-params}
 \end{table}
 
-\texttt{delay\_mix = 0} means the stage is not built; that is "off by default", not bypass. When \texttt{delay\_sync\_enabled = 1}, the delay time is converted from project tempo at projection time and \texttt{delay\_time\_s} no longer applies directly; the result is clamped to 2.0 s. \texttt{delay\_sync\_dotted = 1} multiplies the time by 1.5, so "3/8 dotted" is 3/8 × 1.5 beats, not 3/8 beat.
+\texttt{delay\_mix = 0} means the stage is not built; that is "off by default", not bypass. When \texttt{delay\_sync\_enabled = 1}, the delay time is converted from project tempo at projection time and \texttt{delay\_time\_s} no longer applies directly; the result is clamped to 2.0 s. \texttt{delay\_sync\_dotted = 1} multiplies the time by 1.5, so "3/8 dotted" is 3/8 × 1.5 beats, not 3/8 beat. When inserted with the GUI one-click entry, the construction point overwrites \texttt{delay\_mix} to 0.3 so the delay is audible; explicit MCP/project writes still follow the contract default 0.
 
 \section{Setting up a space in Yeban}
 

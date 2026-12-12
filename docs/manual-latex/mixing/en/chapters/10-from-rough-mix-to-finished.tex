@@ -133,7 +133,7 @@ That is the shared-reverb trap. Put a default \texttt{reverb\_wet} of $0.25$ on 
 Device & Key parameters and ranges & Defaults & GUI reach \\
 \hline
 Reverb & Size $0$ to $1$, kind $0$ to $3$ (Room/Plate/Hall/Spring), T60 $0$ to $10$ s, damping $0$ to $1$, wet mix $0$ to $1$, pre-delay $0$ to $0.1$ s & Room, size $0.45$, damping $0.35$, wet $0.25$, pre-delay $12$ ms & Insert and bypass; parameters go through MCP/JSON \\
-Delay & Time $0.001$ to $2$ s, feedback $0$ to $0.95$, wet $0$ to $1$, damping $0$ to $1$, ping-pong $0/1$, sync $0/1$, numerator/denominator $1$ to $16$, dotted $0/1$ & Time $0.3$ s, feedback $0.3$, wet $0$, ping-pong $1$, sync off & No GUI entry to insert; if already in the project, bypass only; parameters through MCP/JSON \\
+Delay & Time $0.001$ to $2$ s, feedback $0$ to $0.95$, wet $0$ to $1$, damping $0$ to $1$, ping-pong $0/1$, sync $0/1$, numerator/denominator $1$ to $16$, dotted $0/1$ & Time $0.3$ s, feedback $0.3$, wet $0$ (contract) / $0.3$ (GUI one-click insert), ping-pong $1$, sync off, dotted $1$ & ``Install delay'' one-click insert on the current track; an existing device can be bypassed; parameters through MCP/JSON \\
 Limiter & Threshold $-30$ to $0$ dB, ceiling $-6$ to $0$ dB, release $10$ to $1000$ ms, lookahead $1$ to $192$ frames, true peak $0/1$ & Threshold $-1$, ceiling $-0.3$, release $80$ ms, lookahead $48$, true peak on & No GUI entry to insert; parameters through MCP/JSON \\
 \hline
 \end{tabular}

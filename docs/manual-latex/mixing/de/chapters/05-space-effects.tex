@@ -3,7 +3,7 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Übersetzung: Musik ist die Harmonie von Himmel und Erde; das Ritual ist die Ordnung von Himmel und Erde. Anmerkung: Reverb und Delay stellen einen Klang in einen Raum und geben diesem Raum eine Ordnung.}
 
-Ein Raumeffekt beantwortet „in welchem Raum sitzt dieser Klang“: Reverb\index{Reverb (Hall)} fügt einen Raum-, Platten-, Hall- oder Federnachhall hinzu; Delay\index{Delay (Verzögerung)} fügt zählbare Echos hinzu. Beide können in der Insert-Kette einer Spur liegen oder als gemeinsamer Send-und-Aux-Return-Raum arbeiten. Yeban hat derzeit genau einen Ein-Klick-Reverb, Freeverb; Convolution-Reverb\index{Faltungsreverb (Convolution)} und Ping-Pong-Delay haben vollständige Parameterverträge, aber keinen manuellen Installationsknopf in der Oberfläche. Dieses Kapitel schreibt „Prinzip + aktueller Stand“ und macht aus Vertragsparametern keine Knöpfe, die es nicht gibt.
+Ein Raumeffekt beantwortet „in welchem Raum sitzt dieser Klang“: Reverb\index{Reverb (Hall)} fügt einen Raum-, Platten-, Hall- oder Federnachhall hinzu; Delay\index{Delay (Verzögerung)} fügt zählbare Echos hinzu. Beide können in der Insert-Kette einer Spur liegen oder als gemeinsamer Send-und-Aux-Return-Raum arbeiten. Yeban bietet derzeit Ein-Klick-Installationen für den Freeverb-Reverb und für das Ping-Pong-Delay („Delay installieren“ auf der aktuellen Spur); das Convolution-Reverb\index{Faltungsreverb (Convolution)} hat einen vollständigen Parametervertrag, aber keinen manuellen Installationsknopf in der Oberfläche. Dieses Kapitel schreibt „Prinzip + aktueller Stand“ und macht aus Vertragsparametern keine Knöpfe, die es nicht gibt.
 
 \section{Vier Lesarten des Reverbs}
 
@@ -140,7 +140,7 @@ Parameter & Bedeutung & Bereich & Vorgabe \\
 \label{tab:delay-params}
 \end{table}
 
-\texttt{delay\_mix = 0} heißt, die Stufe ist nicht gebaut; das ist „standardmäßig aus“, nicht Bypass. Bei \texttt{delay\_sync\_enabled = 1} wird die Delayzeit zum Projektionszeitpunkt aus dem Projekttempo umgerechnet und \texttt{delay\_time\_s} gilt nicht mehr direkt; das Ergebnis wird auf 2.0 s begrenzt. \texttt{delay\_sync\_dotted = 1} multipliziert die Zeit mit 1.5, sodass „3/8 punktiert“ 3/8 × 1.5 Schläge bedeutet, nicht 3/8 Schlag.
+\texttt{delay\_mix = 0} heißt, die Stufe ist nicht gebaut; das ist „standardmäßig aus“, nicht Bypass. Bei \texttt{delay\_sync\_enabled = 1} wird die Delayzeit zum Projektionszeitpunkt aus dem Projekttempo umgerechnet und \texttt{delay\_time\_s} gilt nicht mehr direkt; das Ergebnis wird auf 2.0 s begrenzt. \texttt{delay\_sync\_dotted = 1} multipliziert die Zeit mit 1.5, sodass „3/8 punktiert“ 3/8 × 1.5 Schläge bedeutet, nicht 3/8 Schlag. Beim Einfügen über den GUI-Ein-Klick-Einstieg überschreibt der Konstruktionspunkt \texttt{delay\_mix} auf 0.3, damit das Delay hörbar ist; ausdrückliche MCP-/Projekt-Schreibvorgänge folgen weiterhin der Vertragsvorgabe 0.
 
 \section{Einen Raum in Yeban einrichten}
 

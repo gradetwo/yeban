@@ -3,7 +3,7 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Traduction: La musique est l'harmonie du ciel et de la terre; le rituel est l'ordre du ciel et de la terre. Note : réverbération et retard placent un son dans un espace, et donnent à cet espace un ordre.}
 
-Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération\index{réverbération} ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai\index{délai (delay)} ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. Pour l'instant, Yeban ne permet de charger en un clic que la réverbération Freeverb ; la réverbération à convolution et le délai ping-pong ont des contrats de paramètres complets, mais l'interface ne propose pas d'entrée d'installation manuelle. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
+Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération\index{réverbération} ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai\index{délai (delay)} ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. Pour l'instant, Yeban permet de charger en un clic la réverbération Freeverb et le délai ping-pong (« Charger un délai » sur la piste actuelle) ; la réverbération à convolution a un contrat de paramètres complet, mais l'interface ne propose pas d'entrée d'installation manuelle. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
 
 \section{Quatre lectures de la réverbération}
 
@@ -140,7 +140,7 @@ Paramètre & Signification & Plage & Par défaut \\
 \label{tab:delay-params}
 \end{table}
 
-Quand \texttt{delay\_mix = 0}, l'étage n'est pas construit : c'est la sémantique « désactivé par défaut », pas un contournement. Quand \texttt{delay\_sync\_enabled = 1}, le temps de délai est converti à partir du tempo du projet au moment de la projection et \texttt{delay\_time\_s} ne s'applique plus directement ; le résultat converti est limité à 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplie la durée par 1,5, donc « 3/8 pointé » n'est pas 3/8 de temps, mais 3/8 × 1,5 temps.
+Quand \texttt{delay\_mix = 0}, l'étage n'est pas construit : c'est la sémantique « désactivé par défaut », pas un contournement. Quand \texttt{delay\_sync\_enabled = 1}, le temps de délai est converti à partir du tempo du projet au moment de la projection et \texttt{delay\_time\_s} ne s'applique plus directement ; le résultat converti est limité à 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplie la durée par 1,5, donc « 3/8 pointé » n'est pas 3/8 de temps, mais 3/8 × 1,5 temps. Lors d'une insertion en un clic dans l'interface, le point de construction écrase \texttt{delay\_mix} à 0,3 pour que le délai soit audible ; les écritures explicites via MCP/projet suivent toujours la valeur par défaut du contrat, 0.
 
 \section{Installer un espace dans Yeban}
 

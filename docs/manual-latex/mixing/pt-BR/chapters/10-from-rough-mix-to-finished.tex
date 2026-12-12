@@ -133,7 +133,7 @@ Essa é a armadilha do reverb compartilhado. Coloque um \texttt{reverb\_wet} pad
 Dispositivo & Parâmetros principais e faixas & Padrões & Alcance na interface \\
 \hline
 Reverb & Tamanho $0$ a $1$, tipo $0$ a $3$ (Room/Plate/Hall/Spring), T60 $0$ a $10$ s, amortecimento $0$ a $1$, mix wet $0$ a $1$, pré-delay $0$ a $0.1$ s & Room, tamanho $0.45$, amortecimento $0.35$, wet $0.25$, pré-delay $12$ ms & Insert e bypass; parâmetros por MCP/JSON \\
-Delay & Tempo $0.001$ a $2$ s, feedback $0$ a $0.95$, wet $0$ a $1$, amortecimento $0$ a $1$, ping-pong $0/1$, sync $0/1$, numerador/denominador $1$ a $16$, pontilhado $0/1$ & Tempo $0.3$ s, feedback $0.3$, wet $0$, ping-pong $1$, sync desligado & Sem entrada na interface para inserir; se já estiver no projeto, só bypass; parâmetros por MCP/JSON \\
+Delay & Tempo $0.001$ a $2$ s, feedback $0$ a $0.95$, wet $0$ a $1$, amortecimento $0$ a $1$, ping-pong $0/1$, sync $0/1$, numerador/denominador $1$ a $16$, pontilhado $0/1$ & Tempo $0.3$ s, feedback $0.3$, wet $0$ (contrato) / $0.3$ (insert de um clique na interface), ping-pong $1$, sync desligado, pontilhado $1$ & Insert de um clique ``instalar delay'' na faixa atual; um dispositivo existente pode ficar em bypass; parâmetros por MCP/JSON \\
 Limiter & Limiar $-30$ a $0$ dB, teto $-6$ a $0$ dB, liberação $10$ a $1000$ ms, lookahead $1$ a $192$ quadros, true peak $0/1$ & Limiar $-1$, teto $-0.3$, liberação $80$ ms, lookahead $48$, true peak ligado & Sem entrada na interface para inserir; parâmetros por MCP/JSON \\
 \hline
 \end{tabular}

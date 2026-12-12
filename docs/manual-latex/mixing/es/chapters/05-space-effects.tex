@@ -3,7 +3,7 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Traducción: La música es la armonía del cielo y la tierra; el ritual es el orden del cielo y la tierra. Nota: la reverberación y el retardo colocan un sonido en un espacio, y dan a ese espacio un orden.}
 
-Un efecto de espacio responde a «en qué sala está este sonido»: la reverberación\index{reverberación (reverb)} añade una cola de sala, placa, sala de conciertos o resorte; el retardo añade ecos contables. Ambos pueden vivir dentro de la cadena de inserción de una pista o como un espacio compartido de envío y retorno auxiliar. Yeban actualmente tiene exactamente una reverberación de un clic, Freeverb; la reverberación por convolución y el retardo ping-pong tienen contratos de parámetros completos pero ningún botón manual de instalación en la interfaz. Este capítulo escribe «principio + estado actual» y no convierte los parámetros del contrato en mandos que no existen.
+Un efecto de espacio responde a «en qué sala está este sonido»: la reverberación\index{reverberación (reverb)} añade una cola de sala, placa, sala de conciertos o resorte; el retardo añade ecos contables. Ambos pueden vivir dentro de la cadena de inserción de una pista o como un espacio compartido de envío y retorno auxiliar. Yeban actualmente ofrece instalaciones de un clic para la reverberación Freeverb y para el retardo ping-pong («instalar retardo» en la pista actual); la reverberación por convolución tiene un contrato de parámetros completo pero ningún botón manual de instalación en la interfaz. Este capítulo escribe «principio + estado actual» y no convierte los parámetros del contrato en mandos que no existen.
 
 \section{Cuatro lecturas de la reverberación}
 
@@ -140,7 +140,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \label{tab:delay-params}
 \end{table}
 
-\texttt{delay\_mix = 0} significa que la etapa no está construida; eso es «apagado por defecto», no bypass. Cuando \texttt{delay\_sync\_enabled = 1}, el tiempo de retardo se convierte a partir del tempo del proyecto en el momento de la proyección y \texttt{delay\_time\_s} ya no se aplica directamente; el resultado se limita a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica el tiempo por 1,5, así que «3/8 con puntillo» es 3/8 × 1,5 pulsos, no un pulso de 3/8.
+\texttt{delay\_mix = 0} significa que la etapa no está construida; eso es «apagado por defecto», no bypass. Cuando \texttt{delay\_sync\_enabled = 1}, el tiempo de retardo se convierte a partir del tempo del proyecto en el momento de la proyección y \texttt{delay\_time\_s} ya no se aplica directamente; el resultado se limita a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica el tiempo por 1,5, así que «3/8 con puntillo» es 3/8 × 1,5 pulsos, no un pulso de 3/8. Al insertar con la entrada de un clic de la interfaz, el punto de construcción sobrescribe \texttt{delay\_mix} a 0,3 para que el retardo sea audible; las escrituras explícitas por MCP/proyecto siguen el valor por defecto del contrato, 0.
 
 \section{Cómo montar un espacio en Yeban}
 

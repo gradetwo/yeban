@@ -134,14 +134,14 @@ C'est là le piège de la réverbération partagée. Mettez une réverbération 
 \small
 \begin{tabular}{@{}p{0.12\linewidth}p{0.50\linewidth}p{0.14\linewidth}p{0.16\linewidth}@{}}
 \hline
-Device & Key parameters and ranges & Defaults & GUI reach \\
+Appareil & Paramètres clés et plages & Valeurs par défaut & Accès dans l'interface \\
 \hline
-Reverb & Size $0$ to $1$, kind $0$ to $3$ (Room/Plate/Hall/Spring), T60 $0$ to $10$ s, damping $0$ to $1$, wet mix $0$ to $1$, pre-delay $0$ to $0.1$ s & Room, size $0.45$, damping $0.35$, wet $0.25$, pre-delay $12$ ms & Insert and bypass; parameters go through MCP/JSON \\
-Delay & Time $0.001$ to $2$ s, feedback $0$ to $0.95$, wet $0$ to $1$, damping $0$ to $1$, ping-pong $0/1$, sync $0/1$, numerator/denominator $1$ to $16$, dotted $0/1$ & Time $0.3$ s, feedback $0.3$, wet $0$, ping-pong $1$, sync off & No GUI entry to insert; if already in the project, bypass only; parameters through MCP/JSON \\
-Limiter & Threshold $-30$ to $0$ dB, ceiling $-6$ to $0$ dB, release $10$ to $1000$ ms, lookahead $1$ to $192$ frames, true peak $0/1$ & Threshold $-1$, ceiling $-0.3$, release $80$ ms, lookahead $48$, true peak on & No GUI entry to insert; parameters through MCP/JSON \\
+Réverbération & Taille $0$ à $1$, type $0$ à $3$ (Room/Plate/Hall/Spring), T60 $0$ à $10$ s, amortissement $0$ à $1$, mélange humide $0$ à $1$, pré-délai $0$ à $0{,}1$ s & Room, taille $0{,}45$, amortissement $0{,}35$, humide $0{,}25$, pré-délai $12$ ms & Insertion et contournement ; paramètres via MCP/JSON \\
+Délai & Temps $0{,}001$ à $2$ s, retour $0$ à $0{,}95$, humide $0$ à $1$, amortissement $0$ à $1$, ping-pong $0/1$, synchronisation $0/1$, numérateur/dénominateur $1$ à $16$, pointé $0/1$ & Temps $0{,}3$ s, retour $0{,}3$, humide $0$ (contrat) / $0{,}3$ (insertion en un clic dans l'interface), ping-pong $1$, synchronisation désactivée, pointé $1$ & Insertion en un clic « Charger un délai » sur la piste actuelle ; un dispositif existant peut être contourné ; paramètres via MCP/JSON \\
+Limiteur & Seuil $-30$ à $0$ dB, plafond $-6$ à $0$ dB, libération $10$ à $1000$ ms, anticipation $1$ à $192$ échantillons, vraie crête $0/1$ & Seuil $-1$, plafond $-0{,}3$, libération $80$ ms, anticipation $48$, vraie crête activée & Pas d'entrée d'insertion dans l'interface ; paramètres via MCP/JSON \\
 \hline
 \end{tabular}
-\caption{Space, delay and limiter parameter check}
+\caption{Vérification des paramètres d'espace, de délai et de limiteur}
 \label{tab:walk-space-limiter}
 \end{table}
 

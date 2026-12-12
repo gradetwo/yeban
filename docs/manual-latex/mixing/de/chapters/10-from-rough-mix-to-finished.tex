@@ -133,7 +133,7 @@ Das ist die Falle beim geteilten Reverb. Setzen Sie ein Standard-\texttt{reverb\
 Gerät & Schlüsselparameter und Bereiche & Standardwerte & GUI-Reichweite \\
 \hline
 Reverb & Size $0$ bis $1$, Kind $0$ bis $3$ (Room/Plate/Hall/Spring), T60 $0$ bis $10$ s, Damping $0$ bis $1$, Wet-Mix $0$ bis $1$, Pre-Delay $0$ bis $0.1$ s & Room, Size $0.45$, Damping $0.35$, Wet $0.25$, Pre-Delay $12$ ms & Einfügen und Bypassen; Parameter über MCP/JSON \\
-Delay & Time $0.001$ bis $2$ s, Feedback $0$ bis $0.95$, Wet $0$ bis $1$, Damping $0$ bis $1$, Ping-Pong $0/1$, Sync $0/1$, Zähler/Nenner $1$ bis $16$, Dotted $0/1$ & Time $0.3$ s, Feedback $0.3$, Wet $0$, Ping-Pong $1$, Sync aus & Kein GUI-Einstieg zum Einfügen; falls bereits im Projekt, nur Bypass; Parameter über MCP/JSON \\
+Delay & Time $0.001$ bis $2$ s, Feedback $0$ bis $0.95$, Wet $0$ bis $1$, Damping $0$ bis $1$, Ping-Pong $0/1$, Sync $0/1$, Zähler/Nenner $1$ bis $16$, Dotted $0/1$ & Time $0.3$ s, Feedback $0.3$, Wet $0$ (Vertrag) / $0.3$ (GUI-Ein-Klick-Insert), Ping-Pong $1$, Sync aus, Dotted $1$ & „Delay installieren“ als Ein-Klick-Insert auf der aktuellen Spur; ein vorhandenes Gerät kann gebypasst werden; Parameter über MCP/JSON \\
 Limiter & Schwelle $-30$ bis $0$ dB, Ceiling $-6$ bis $0$ dB, Release $10$ bis $1000$ ms, Lookahead $1$ bis $192$ Frames, True Peak $0/1$ & Schwelle $-1$, Ceiling $-0.3$, Release $80$ ms, Lookahead $48$, True Peak an & Kein GUI-Einstieg zum Einfügen; Parameter über MCP/JSON \\
 \hline
 \end{tabular}

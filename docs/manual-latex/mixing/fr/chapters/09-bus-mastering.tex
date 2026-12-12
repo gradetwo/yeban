@@ -92,6 +92,14 @@ Limiteur d'export & l'interrupteur du limiteur de bus dans la boîte de dialogue
 \hline
 \end{tabular}
 \caption{À quoi sert chaque étape du bus master, et à quoi elle ne sert pas}
+
+Sommation & le graphe de routage envoie chaque piste/retour auxiliaire dans \texttt{Master} & corriger la réponse en fréquence ou la dynamique d'une seule piste \\
+Fader & fader principal dans la console de mixage (F8/X) & remplacer un limiteur ou une normalisation de sonorité \\
+Chaîne d'insertion & L'insertion rapide sur le rack de dispositifs principal ne propose que EQ et réverbération ; compresseur, délai et limiteur doivent être ajoutés au bus principal via ops/MCP \texttt{insertDevice} ou un préréglage utilisateur (le compresseur peut aussi être ajouté à une piste de retour auxiliaire depuis le menu de piste) & empiler un long « préréglage de mastering » ; chaque dispositif doit avoir une raison énoncée \\
+Limiteur d'exportation & l'interrupteur du limiteur de bus dans la boîte de dialogue d'exportation & un limiteur de mastering réglable ; il est fixe et propre à chaque exportation \\
+\hline
+\end{tabular}
+\caption{À quoi sert chaque étape du bus principal, et à quoi elle ne sert pas}
 \label{tab:master-stages}
 \end{table}
 

@@ -6,9 +6,9 @@
 Um efeito de espaço responde ``em que sala está este som'': o reverb\index{reverb}
 adiciona uma cauda de sala, plate, hall ou spring; o delay\index{delay} adiciona ecos
 contáveis. Ambos podem viver dentro da cadeia de inserts de uma faixa ou
-como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. Hoje o Yeban tem
-exatamente um reverb de um clique, o Freeverb; o reverb por convolução e o
-delay ping-pong têm contratos de parâmetros completos, mas nenhum botão
+como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. Hoje o Yeban oferece instalações de um clique para o reverb Freeverb e
+para o delay ping-pong (``instalar delay'' na faixa atual); o reverb por
+convolução tem um contrato de parâmetros completo, mas nenhum botão
 manual de instalação na interface. Este capítulo escreve ``princípio +
 estado atual'' e não transforma parâmetros de contrato em botões que não
 existem.
@@ -220,7 +220,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 do andamento do projeto no momento da projeção e
 \texttt{delay\_time\_s} não se aplica mais diretamente; o resultado é
 limitado a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica o tempo por
-1,5, então ``3/8 pontuado'' é 3/8 × 1,5 tempos, e não 3/8 de tempo.
+1,5, então ``3/8 pontuado'' é 3/8 × 1,5 tempos, e não 3/8 de tempo. Na inserção de um clique pela interface, o ponto de construção sobrescreve \texttt{delay\_mix} para 0,3 para que o delay seja audível; escritas explícitas por MCP/projeto seguem o padrão do contrato, 0.
 
 \section{Como montar um espaço no Yeban}
 
