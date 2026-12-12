@@ -6336,7 +6336,6 @@ pub fn wire_module_actions_with_shared(
                     std::path::PathBuf::from(trimmed)
                 }
             };
-            let target = ensure_wav_extension(target);
             let (sample_rate, bit_depth, seconds, channels) =
                 match parse_wav_export_options(&ui) {
                 Ok(options) => options,
@@ -6449,6 +6448,31 @@ pub fn wire_module_actions_with_shared(
             } else {
                 crate::export_wav::ExportContainer::Wav
             };
+            // 后缀与容器必须一致（T-FIX-2016691）：无后缀才由所选容器补后缀，已给后缀一律不改名，
+            // 不一致就在这里响亮拒绝，绝不把一种容器的字节写进另一种后缀的文件。
+            let target = ensure_export_extension(target, wav_options.container);
+            if let Err(rejected) =
+                crate::export_wav::planned_export_container(&target, wav_options.container)
+            {
+                let message = match rejected {
+                    crate::export_wav::WavExportError::Write(reason) => reason,
+                    other => other.to_string(),
+                };
+                let next = crate::tr!("把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。");
+                let receipt = module_receipt(
+                    "export-wav",
+                    &module_error_fields_with_next("container-suffix-mismatch", &message, &next),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                ui.set_export_wav_measurement(
+                    export_failure_measurement(&message, &next).into(),
+                );
+                ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
+                ui.set_export_wav_result(format!("导出失败：{message} · 下一步：{next}").into());
+                ui.set_export_wav_has_output(false);
+                module_trace("export-wav", started, &receipt);
+                return;
+            }
             let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
             let auto_limiter_if_hot = !limiter_explicit_off;
             let overwrite_confirmed = {

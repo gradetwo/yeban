@@ -65,6 +65,18 @@ impl ExportContainer {
     pub const fn is_lossy(self) -> bool {
         matches!(self, Self::Mp3 | Self::Ogg)
     }
+
+    /// 该容器写出的文件后缀（不带点）。
+    #[must_use]
+    pub const fn canonical_suffix(self) -> &'static str {
+        match self {
+            Self::Wav => "wav",
+            Self::Bw64 => "bw64",
+            Self::Mp3 => "mp3",
+            Self::Ogg => "ogg",
+            Self::Flac => "flac",
+        }
+    }
 }
 
 /// 由输出文件名的后缀推导容器：`.flac` / `.mp3` / `.ogg` / `.bw64`（大小写不敏感）。
@@ -82,8 +94,57 @@ pub fn container_for_export_suffix(path: &std::path::Path) -> Option<ExportConta
         "ogg" => Some(ExportContainer::Ogg),
         "flac" => Some(ExportContainer::Flac),
         "bw64" => Some(ExportContainer::Bw64),
+
+/// 后缀 ⇒ 该后缀**唯一**允许写出的容器（大小写不敏感）。
+///
+/// `None` = 本构建没有任何容器会写该后缀：`.rf64`（没有 RF64 写入器）与未知后缀。
+#[must_use]
+pub fn container_for_export_suffix(extension: &str) -> Option<ExportContainer> {
+    match extension.to_ascii_lowercase().as_str() {
+        "wav" | "wave" => Some(ExportContainer::Wav),
+        "bw64" => Some(ExportContainer::Bw64),
+        "flac" => Some(ExportContainer::Flac),
+        "mp3" => Some(ExportContainer::Mp3),
+        "ogg" => Some(ExportContainer::Ogg),
         _ => None,
     }
+}
+
+/// 容器与输出文件名后缀一致性：**唯一**判定（两个落盘入口与导出对话框共用）。
+///
+/// 一致 ⇒ 返回真正写出的容器；不一致 ⇒ `WavExportError::Write` 响亮拒绝，且在任何字节落地前返回。
+/// 拒绝而不是自动改后缀：改用户给的文件名是破坏性行为（T-FIX-2016691）。
+pub fn planned_export_container(
+    path: &std::path::Path,
+    selected: ExportContainer,
+) -> Result<ExportContainer, WavExportError> {
+    ensure_export_suffix_supported(path)?;
+    let extension = some_or_return!(
+        path.extension().and_then(|value| value.to_str()),
+        Ok(selected)
+    );
+    let lowered = extension.to_ascii_lowercase();
+    let from_suffix = match container_for_export_suffix(&lowered) {
+        Some(from_suffix) => from_suffix,
+        None if lowered == "rf64" => {
+            return Err(WavExportError::Write(format!(
+                "导出被拒绝：所选容器 {selected} 与输出文件后缀 `.{extension}` 不一致 —— 本构建没有任何容器会写 RF64 块（`Wav` 只写 RIFF 头、`Bw64` 写 BS.2088），`.rf64` 必然名实不符。要写 {selected}，请把后缀改成 `.{canonical}`；要保住 `.{extension}`，本程序没有对应容器可写，请改用 `.wav`（RIFF）或 `.bw64`。",
+                selected = selected.name(),
+                canonical = selected.canonical_suffix(),
+            )));
+        }
+        // 未知后缀已由 `ensure_export_suffix_supported` 响亮拒绝，这里不再二次报错。
+        None => return Ok(selected),
+    };
+    if from_suffix == selected {
+        return Ok(from_suffix);
+    }
+    Err(WavExportError::Write(format!(
+        "导出被拒绝：所选容器 {selected} 与输出文件后缀 `.{extension}` 不一致 —— `.{extension}` 只能写 {actual}。要写 {selected}，请把文件名后缀改成 `.{canonical}`；要保住 `.{extension}`，请在导出对话框把格式改成 {actual}。本程序不会替你改名，也不会把 {selected} 的字节写进 `.{extension}`。",
+        selected = selected.name(),
+        actual = from_suffix.name(),
+        canonical = selected.canonical_suffix(),
+    )))
 }
 
 /// 受支持的导出输出后缀（文件名后缀就是导出格式）。
@@ -1289,7 +1350,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
-    ensure_export_suffix_supported(target.path())?;
+    let planned_container = planned_export_container(target.path(), options.container)?;
     let unmuted = unmute_master_for_export(project);
     let project: &YebanProjectV1 = unmuted.as_ref().unwrap_or(project);
     if wav_export_cancelled(cancel.as_ref()) {
@@ -1653,7 +1714,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     progress: Option<&WavRenderProgress>,
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
-    ensure_export_suffix_supported(path)?;
+    let planned_container = planned_export_container(path, options.container)?;
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
             Ok(_) => {

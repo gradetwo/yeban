@@ -6582,13 +6582,19 @@ impl ModulePaths {
     }
 }
 
-/// T-FIX-2005098：手动导出路径的扩展名归一化。
-pub(super) fn ensure_wav_extension(mut path: std::path::PathBuf) -> std::path::PathBuf {
+/// T-FIX-2005098 / T-FIX-2016691：手动导出路径的扩展名归一化。
+///
+/// 只有**没有**后缀时才由所选容器补后缀（WAV 默认仍是 `.wav`）；用户给的后缀一律原样保留，
+/// 不一致由 `export_wav::planned_export_container` 响亮拒绝，不在这里改名。
+pub(super) fn ensure_export_extension(
+    mut path: std::path::PathBuf,
+    container: crate::export_wav::ExportContainer,
+) -> std::path::PathBuf {
     if path
         .extension()
         .is_none_or(|extension| extension.is_empty())
     {
-        path.set_extension("wav");
+        path.set_extension(container.canonical_suffix());
     }
     path
 }
