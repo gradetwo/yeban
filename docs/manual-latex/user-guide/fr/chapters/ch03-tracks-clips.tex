@@ -305,7 +305,7 @@ La carte « Région » de l'inspecteur contient en plus des paramètres élastiq
 
 Ces paramètres ne s'appliquent qu'aux clips audio. Avec un clip MIDI sélectionné, la carte n'apparaît pas ; une écriture hors interface est refusée par un message indiquant que les paramètres élastiques ne concernent que les clips audio, au lieu d'être ignorée.
 
-Étirement et hauteur sont deux champs indépendants (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), et non dérivés de la carte de tempo : changer le tempo du projet ou ajouter une dérogation de tempo de scène ne modifie que la conversion de la ligne de temps et la vitesse de lecture, sans étirer automatiquement un clip audio. L'étirement change la durée de lecture et la longueur des fondus, pas les données audio.
+Étirement et hauteur sont deux champs indépendants (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), et non dérivés de la carte de tempo : changer le tempo du projet ou ajouter une dérogation de tempo de scène ne modifie que la conversion de la ligne de temps et la vitesse de lecture, sans étirer automatiquement un clip audio. L'étirement change la durée de lecture et la longueur des fondus, pas les données audio. La transformation de découpe de la CLI \texttt{--slice-transform} compte quatre modes : \texttt{none} (par défaut, aucune transformation), \texttt{tape:<ratio>} (vitesse et hauteur changent ensemble), \texttt{shift:<cents>} (transposition, durée inchangée) et \texttt{stretch:<ratio>} (étirement, hauteur inchangée) ; les ratios vont de 0.25--4 et les cents de $\pm$1200.
 
 \subsection{Transposition du clip audio}
 

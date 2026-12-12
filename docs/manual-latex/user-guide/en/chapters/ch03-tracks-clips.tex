@@ -319,7 +319,7 @@ The Region card in the inspector also carries elastic parameters that apply to a
 
 These parameters apply to audio clips only. With a MIDI clip selected the card does not appear at all; setting the values outside the interface is rejected with a message saying that elastic parameters apply to audio clips only, rather than being ignored.
 
-Stretch and pitch are two independent fields (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), not derived from the tempo map: changing the project tempo or adding a scene tempo override only changes timeline conversion and playback speed, and never stretches an audio clip automatically. Stretching changes the playback duration and the length of fades, not the audio data itself.
+Stretch and pitch are two independent fields (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), not derived from the tempo map: changing the project tempo or adding a scene tempo override only changes timeline conversion and playback speed, and never stretches an audio clip automatically. Stretching changes the playback duration and the length of fades, not the audio data itself. The CLI slice transform \texttt{--slice-transform} has four modes: \texttt{none} (default, no transform), \texttt{tape:<ratio>} (speed and pitch change together), \texttt{shift:<cents>} (pitch shift, duration unchanged), and \texttt{stretch:<ratio>} (stretch, pitch unchanged); ratios run 0.25--4 and cents $\pm$1200.
 
 \subsection{Audio Clip Pitch Shift}
 
