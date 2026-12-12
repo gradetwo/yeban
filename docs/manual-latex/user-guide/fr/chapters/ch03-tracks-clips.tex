@@ -606,6 +606,17 @@ Paramètre & Unité & Plage & Par défaut \\
 \texttt{noise\_crackle\_density} & /s & $0.0$--$240.0$ & $0.0$ \\
 \texttt{noise\_crackle\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Porte de bruit / expanseur / ducker (gate)}} \\
+\texttt{gate\_threshold\_db} & dB & $-80.0$--$0.0$ & $-40.0$ \\
+\texttt{gate\_range\_db} & dB & $-96.0$--$0.0$ & $-60.0$ \\
+\texttt{gate\_ratio} & :1 & $1.0$--$100.0$ & $10.0$ \\
+\texttt{gate\_attack\_s} & s & $0.0005$--$0.25$ & $0.002$ \\
+\texttt{gate\_hold\_s} & s & $0.0$--$1.0$ & $0.05$ \\
+\texttt{gate\_release\_s} & s & $0.005$--$2.0$ & $0.12$ \\
+\texttt{gate\_mode} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{gate\_hpf\_hz} & Hz & $20.0$--$2000.0$ & $0.0$ \\
+\texttt{gate\_lpf\_hz} & Hz & $200.0$--$20000.0$ & $20000.0$ \\
+\texttt{gate\_hysteresis\_db} & dB & $0.0$--$24.0$ & $2.0$ \\
 \bottomrule
 \end{longtable}
 
@@ -648,6 +659,12 @@ Le type de réverbération \texttt{reverb\_kind} prend : 0 = Room (par défaut),
 Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand il est assez proche : à une distance d'édition de 2 ou moins d'un nom reconnu (par exemple \texttt{eq\_low\_gian} contre \texttt{eq\_low\_gain}), l'écriture est refusée avec la suggestion la plus proche. Un nom inconnu plus éloigné (par exemple \texttt{reverb\_mix}) ne prend pas effet silencieusement ; il atterrit dans les \texttt{unrecognisedParams} relus.
 
 Note d'enregistrement du pré-délai : les réflexions précoces n'ont pas de paramètre indépendant ; \texttt{reverb\_predelay\_s} est un alias de \texttt{reverb\_predelay}, et \texttt{conv\_pre\_delay\_s} et \texttt{conv\_predelay} sont des alias de \texttt{conv\_predelay\_s} (tous insensibles à la casse), tandis que les valeurs non finies retombent à 0,0 s. La ligne de pré-délai est fixée à 9600 trames, donc à 192 kHz le plafond pratique est d'environ 50 ms ; Freeverb écrit à 0 garde 1 trame, la convolution à 0 est un vrai zéro.
+
+\subsection{Ducker : \texttt{gate\_mode} $=2$}
+
+Le dernier groupe du tableau ci-dessus est le groupe porte de bruit (gate) : \texttt{gate\_mode} vaut $0$ pour gate, $1$ pour expanseur et $2$ pour ducker, avec $0$ par défaut. En mode ducker, le détecteur surveille le signal de clé sidechain (voir la section sur la source sidechain du chapitre~\ref{ch:mixer-overview} pour brancher une source de clé) : quand la clé dépasse \texttt{gate\_threshold\_db}, le signal de programme de cette piste est baissé, et la clé elle-même n'entre jamais dans le mixage. \texttt{gate\_range\_db} est la limite de profondeur du ducking --- le plus bas où le programme est poussé (valeur négative ; $0$ signifie aucun ducking, $-12$ signifie au plus $12$ dB de baisse) ; \texttt{gate\_ratio} est la pente de la réduction, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} sont les temps de baisse, de maintien et de retour, \texttt{gate\_hysteresis\_db} évite les oscillations au seuil, et \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} ne filtrent que le signal du détecteur (les défauts $0$/$20000$ signifient bypass). Changer \texttt{gate\_mode} seul n'applique aucun preset ; écrivez le point de départ recommandé du ducker valeur par valeur : threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0{,}005$ s, hold $0{,}05$ s, release $0{,}2$ s, hysteresis $2$ dB, hpf $80$ Hz.
+
+La GUI n'a pas d'éditeur de ducker (ni de porte de bruit) : il n'y a ni bouton dans le rack ni panneau de paramètres, ne cherchez donc pas de réglages dans l'interface. Chargez-le avec la commande \texttt{fx:gate} ou \texttt{insertDevice} de MCP (appareil \texttt{NoiseGate}) et écrivez ses paramètres via les données du projet, MCP ou les couloirs d'automatisation --- les dix paramètres sont automatisables, et les alias à point \texttt{gate.*} équivalent aux noms à souligné. Le type de détecteur n'est pas dans le contrat de paramètres ; la détection est toujours en crête.
 
 \subsection{SFZ et gestion de la bibliothèque d'échantillons}
 

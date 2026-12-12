@@ -646,6 +646,17 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{noise\_crackle\_density} & /s & $0.0$--$240.0$ & $0.0$ \\
 \texttt{noise\_crackle\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Noise-Gate / Expander / Ducker (gate)}} \\
+\texttt{gate\_threshold\_db} & dB & $-80.0$--$0.0$ & $-40.0$ \\
+\texttt{gate\_range\_db} & dB & $-96.0$--$0.0$ & $-60.0$ \\
+\texttt{gate\_ratio} & :1 & $1.0$--$100.0$ & $10.0$ \\
+\texttt{gate\_attack\_s} & s & $0.0005$--$0.25$ & $0.002$ \\
+\texttt{gate\_hold\_s} & s & $0.0$--$1.0$ & $0.05$ \\
+\texttt{gate\_release\_s} & s & $0.005$--$2.0$ & $0.12$ \\
+\texttt{gate\_mode} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{gate\_hpf\_hz} & Hz & $20.0$--$2000.0$ & $0.0$ \\
+\texttt{gate\_lpf\_hz} & Hz & $200.0$--$20000.0$ & $20000.0$ \\
+\texttt{gate\_hysteresis\_db} & dB & $0.0$--$24.0$ & $2.0$ \\
 \bottomrule
 \end{longtable}
 
@@ -687,6 +698,12 @@ Der Reverb-Typ \texttt{reverb\_kind} nimmt: 0 = Room (Standard), 1 = Plate, 2 = 
 Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn er nahe genug liegt: Bei einem Editierabstand von höchstens 2 zu einem erkannten Namen (zum Beispiel \texttt{eq\_low\_gian} gegenüber \texttt{eq\_low\_gain}) wird der Schreibvorgang mit dem nächstliegenden Vorschlag abgelehnt. Ein weiter entfernter unbekannter Name (zum Beispiel \texttt{reverb\_mix}) wird nicht stillschweigend wirksam, sondern landet in den zurückgelesenen \texttt{unrecognisedParams}.
 
 Registrierungsnotiz zum Pre-Delay: Frühreflexionen haben keinen eigenen Parameter; \texttt{reverb\_predelay\_s} ist ein Alias von \texttt{reverb\_predelay}, und \texttt{conv\_pre\_delay\_s} und \texttt{conv\_predelay} sind Aliase von \texttt{conv\_predelay\_s} (alle nicht case-sensitiv), während nicht endliche Werte auf 0,0 s zurückfallen. Die Pre-Delay-Linie ist auf 9600 Frames festgelegt, sodass bei 192 kHz die praktische Decke etwa 50 ms beträgt; Freeverb mit geschriebener 0 hat noch 1 Frame, die Faltung bei 0 ist echtes Null.
+
+\subsection{Ducker: \texttt{gate\_mode} $=2$}
+
+Die letzte Gruppe der obigen Tabelle ist die Noise-Gate-Gruppe (gate): \texttt{gate\_mode} ist $0$ für Gate, $1$ für Expander und $2$ für Ducker, Standard $0$. Im Ducker-Modus beobachtet der Detektor das Sidechain-Key-Signal (zum Anschließen einer Key-Quelle siehe den Abschnitt zur Sidechain-Quelle in Kapitel~\ref{ch:mixer-overview}): Steigt der Key über \texttt{gate\_threshold\_db}, wird das Programmsignal dieser Spur abgesenkt, und der Key selbst gelangt nie in den Mix. \texttt{gate\_range\_db} ist die Grenze der Ducking-Tiefe --- so tief wird das Programm höchstens gedrückt (negativer Wert; $0$ heißt kein Ducking, $-12$ heißt höchstens $12$ dB Absenkung); \texttt{gate\_ratio} ist die Steilheit der Absenkung, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} sind Absenk-, Halte- und Erholungszeit, \texttt{gate\_hysteresis\_db} verhindert Flattern an der Schwelle, und \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} filtern nur das Detektorsignal (Standards $0$/$20000$ bedeuten Bypass). \texttt{gate\_mode} allein anzuwenden wendet kein Preset an; schreiben Sie den empfohlenen Ducker-Ausgangspunkt Wert für Wert: Threshold $-24$ dB, Range $-12$ dB, Ratio $10$, Attack $0{,}005$ s, Hold $0{,}05$ s, Release $0{,}2$ s, Hysterese $2$ dB, HPF $80$ Hz.
+
+Die GUI hat keinen Ducker- (oder Noise-Gate-) Editor: Es gibt weder einen Rack-Knopf noch ein Parameterpanel dafür; suchen Sie in der Oberfläche nicht nach Reglern. Laden Sie ihn mit dem Befehl \texttt{fx:gate} oder per MCP-\texttt{insertDevice} (Gerät \texttt{NoiseGate}) und schreiben Sie die Parameter über Projektdaten, MCP oder Automationsspuren --- alle zehn Parameter sind automatisierbar, und die Punkt-Aliase \texttt{gate.*} sind den Unterstrich-Namen gleichwertig. Der Detektortyp steht nicht im Parametervertrag; die Detektion ist immer Spitze (Peak).
 
 \subsection{SFZ und Sample-Bibliothek verwalten}
 

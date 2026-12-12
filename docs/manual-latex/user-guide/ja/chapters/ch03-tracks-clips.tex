@@ -591,6 +591,17 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 \texttt{noise\_crackle\_density} & /s & $0.0$--$240.0$ & $0.0$ \\
 \texttt{noise\_crackle\_level} & --- & $0.0$--$1.0$ & $0.0$ \\
 \texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{ノイズゲート／エキスパンダー／ダッカー（gate）}} \\
+\texttt{gate\_threshold\_db} & dB & $-80.0$--$0.0$ & $-40.0$ \\
+\texttt{gate\_range\_db} & dB & $-96.0$--$0.0$ & $-60.0$ \\
+\texttt{gate\_ratio} & :1 & $1.0$--$100.0$ & $10.0$ \\
+\texttt{gate\_attack\_s} & s & $0.0005$--$0.25$ & $0.002$ \\
+\texttt{gate\_hold\_s} & s & $0.0$--$1.0$ & $0.05$ \\
+\texttt{gate\_release\_s} & s & $0.005$--$2.0$ & $0.12$ \\
+\texttt{gate\_mode} & --- & $0.0$--$2.0$ & $0.0$ \\
+\texttt{gate\_hpf\_hz} & Hz & $20.0$--$2000.0$ & $0.0$ \\
+\texttt{gate\_lpf\_hz} & Hz & $200.0$--$20000.0$ & $20000.0$ \\
+\texttt{gate\_hysteresis\_db} & dB & $0.0$--$24.0$ & $2.0$ \\
 \bottomrule
 \end{longtable}
 
@@ -626,6 +637,12 @@ $0.3$ にし、契約の既定 $0.0$ と異なります。同期の 4 パラメ�
 パラメータ名の綴り間違いは、十分に近い場合、書き込み時に明示的に失敗します。認識済みの名前との編集距離が 2 以内（たとえば \texttt{eq\_low\_gian} と \texttt{eq\_low\_gain}）の場合、書き込みは最も近い候補とともに拒否されます。もっと離れた未知の名前（たとえば \texttt{reverb\_mix}）は黙って有効になることはなく、読み戻される \texttt{unrecognisedParams} に入ります。
 
 プリディレイ登録注記：初期反射には独立したパラメータがない。\texttt{reverb\_predelay\_s} は \texttt{reverb\_predelay} の別名であり、\texttt{conv\_pre\_delay\_s} と \texttt{conv\_predelay} は \texttt{conv\_predelay\_s} の別名である（いずれも大文字小文字を区別しない）。非有限値は 0.0 秒に戻る。プリディレイ線は 9600 フレーム固定のため、192 kHz では実質の上限は約 50 ms である。Freeverb に 0 と書いても 1 フレーム残り、畳み込みの 0 は真のゼロである。
+
+\subsection{ダッカー（Ducker）：\texttt{gate\_mode} $=2$}
+
+上表の最後のグループがノイズゲート・グループ（gate）である。\texttt{gate\_mode} は $0$ がゲート、$1$ がエキスパンダー、$2$ がダッカーで、既定は $0$。ダッカーモードでは検波器はサイドチェーンのキー信号を見る（キーソースの接続は第~\ref{ch:mixer-overview}~章のサイドチェーンキーの節を参照）。キー信号が \texttt{gate\_threshold\_db} を超えると、このトラックのプログラム信号が下げられ、キー信号自体がミックスに入ることはない。\texttt{gate\_range\_db} がダッキングの深さの上限である——プログラムをどこまで深く押し下げるか（負の値。$0$ はダッキングなし、$-12$ は最大 $12$ dB 下げる）。\texttt{gate\_ratio} は減衰の傾き、\texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} は押し下げ・保持・復帰の時間、\texttt{gate\_hysteresis\_db} は閾値付近のばたつき防止、\texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} は検波信号だけをフィルタする（既定 $0$/$20000$ はバイパス）。\texttt{gate\_mode} を変えるだけではプリセットは適用されない。推奨のダッカー開始値は一つずつ書くこと：threshold $-24$ dB、range $-12$ dB、ratio $10$、attack $0.005$ s、hold $0.05$ s、release $0.2$ s、hysteresis $2$ dB、hpf $80$ Hz。
+
+GUI にはダッカー（ノイズゲートも）のエディタがない。ラックのボタンもパラメータパネルもないので、画面でつまみを探さないこと。装着は \texttt{fx:gate} コマンドか MCP の \texttt{insertDevice}（デバイス \texttt{NoiseGate}）で行い、パラメータはプロジェクトデータ、MCP、またはオートメーションレーンで書く——10 パラメータすべて自動化でき、ドット別名 \texttt{gate.*} はアンダースコア名と等価である。検波タイプはパラメータ契約になく、常にピーク検波である。
 
 \subsection{SFZ とサンプルライブラリの管理}
 
