@@ -221,7 +221,7 @@ Avertissement : les valeurs par défaut du broyeur, 16 bits / 1 / 0, ne sont pas
 \section{Appareils adjacents qui ne sont pas de la modulation}
 
 \begin{itemize}
-  \item \textbf{Façonnage des transitoires} : différence d'enveloppes rapide / lente ; \texttt{transient\_attack} / \texttt{transient\_sustain} chacun de $-1$ à $1$, 0 étant l'identité ; il se situe après la tranche de canal et avant la bande. C'est du façonnage dynamique, pas de la modulation.
+  \item \textbf{Façonnage des transitoires} : signal de différence d'un double suiveur d'enveloppe (rapide / lent) ; \texttt{transient\_attack} / \texttt{transient\_sustain} chacun de $-1$ à $1$, 0 étant l'identité ; il se situe après la tranche de canal et avant la bande. C'est du façonnage dynamique, pas de la modulation.
   \item \textbf{Délai d'échantillonnage} : délai pur, sans retour ; \texttt{sample\_delay\_samples} 0--48000, \texttt{sample\_delay\_invert} inversion de polarité ; c'est un outil manuel d'alignement de phase et de délai court de type Haas, pas un chorus.
   \item \textbf{Filtre en peigne} : \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, créant des pics résonants régulièrement espacés pour des colorations métalliques ou pincées.
   \item \textbf{Source de bruit} : source additive en tête de chaîne, bruit de fond + craquements, reproductible par graine ; c'est le « bruit de fond du support » lofi, pas de la modulation.
@@ -229,6 +229,12 @@ Avertissement : les valeurs par défaut du broyeur, 16 bits / 1 / 0, ne sont pas
 \end{itemize}
 
 Aucun de ces appareils n'a de bouton manuel « installer » ; ils sont écrits par le projet / MCP, ou installés automatiquement par les styles de boîte à rythmes d'usine sur les pistes générées, selon le préréglage. La carte d'appareil peut afficher un appareil existant et ses paramètres reconnus, mais il n'y a pas de bouton à tourner.
+
+\subsection{Suiveurs d'enveloppe : ce qui existe et ce qui n'existe pas}
+
+Le détecteur du façonneur de transitoires est le seul endroit où une paire de suiveurs apparaît comme comportement d'appareil nommé, et même là elle reste interne : chaque canal redresse sa propre entrée, la lisse avec deux étages unipolaires en cascade à 200 Hz, puis fait tourner un suiveur rapide à 60 Hz (constante de temps $\tau \approx 2.7$ ms) et un suiveur lent à 4 Hz ($\tau \approx 40$ ms) ; le gain suit la différence normalisée rapide moins lent. Avec \texttt{transient\_attack} $=1$, une attaque à pleine échelle est relevée jusqu'à $+8.5$ dB ($\times 2.66$) ; avec \texttt{transient\_sustain} $=1$, une enveloppe descendante à pleine échelle est réduite jusqu'à $-22$ dB ($\times 0.079$) ; les valeurs négatives inversent le sens, et le gain appliqué est écrêté durement à $\times 8$ ($+18.1$ dB). Le détecteur n'a ni entrée de clé externe ni liaison stéréo : gauche et droite gardent des suiveurs indépendants et n'écoutent que leur propre canal, si bien que le transitoire d'un canal ne peut pas façonner l'autre. La clé sidechain du compresseur et de la porte (chapitre 4) est une fonction de dynamique ; elle ne s'étend pas au façonneur de transitoires.
+
+Au-delà de ce détecteur interne, Yeban n'a pas d'appareil suiveur d'enveloppe : il n'y a pas d'auto-wah (une enveloppe routée vers la fréquence de coupure du filtre), ni de matrice de modulation pouvant assigner un suiveur, un LFO ou une enveloppe à un paramètre arbitraire. Les signaux de contrôle des suiveurs à l'intérieur du façonneur de transitoires et des détecteurs de dynamique ne sont pas exposés et ne peuvent pas être routés ailleurs. Les enveloppes des voix de synthétiseur (ADSR) et des instruments SFZ (\texttt{ampeg\_*} et famille) sont encore autre chose : elles sont déclenchées par la note, démarrent au note-on et se relâchent au note-off, et façonnent leur propre voix ; elles ne suivent pas le niveau audio et ne peuvent pas moduler une autre piste. Pour un mouvement piloté par le niveau aujourd'hui, utilisez l'automation écrite, le sidechain du compresseur pour le ducking, ou un auto-wah VST3/CLAP tiers.
 
 \subsection{Contrat des paramètres de la source de bruit}
 
@@ -272,6 +278,8 @@ Vibrato & Intégré (TR + hors ligne) & Utilise la famille de paramètres \textt
 Phaser & Non fourni & Nécessite une cascade passe-tout ; utilisez un effet VST3/CLAP tiers \\
 Pédale de distorsion / overdrive & Non fourni & Seulement la saturation de bande et l'écrêtage doux, pas un modèle pédale / baffle \\
 Simulation d'ampli & Non fourni & Pas de baffle, pas de modèle de micro \\
+Suiveur d'enveloppe / auto-wah & Non fourni & Les suiveurs n'existent qu'à l'intérieur des détecteurs de transitoires et de dynamique ; utilisez l'automation ou un plugin tiers \\
+Matrice de modulation & Non fournie & Aucune assignation routable suiveur/LFO/enveloppe ; les enveloppes de synthétiseur et SFZ sont déclenchées par la note \\
 \hline
 \end{tabular}
 \caption{Lacunes des appareils intégrés de modulation / coloration}

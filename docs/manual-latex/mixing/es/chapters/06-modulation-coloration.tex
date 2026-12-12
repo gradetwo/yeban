@@ -221,7 +221,7 @@ Advertencia: El valor predeterminado del crusher de 16 bits / 1 / 0 no es transp
 \section{Dispositivos adyacentes que no son modulación}
 
 \begin{itemize}
-  \item \textbf{Modelado de transitorios}: diferencia de envolvente rápida/lenta; \texttt{transient\_attack} / \texttt{transient\_sustain} cada uno de $-1$ a $1$, 0 es identidad; se sitúa después de la tira de canal y antes de la cinta. Es modelado dinámico, no modulación.
+  \item \textbf{Modelado de transitorios}: señal de diferencia de un seguidor de envolvente dual (rápido/lento); \texttt{transient\_attack} / \texttt{transient\_sustain} cada uno de $-1$ a $1$, 0 es identidad; se sitúa después de la tira de canal y antes de la cinta. Es modelado dinámico, no modulación.
   \item \textbf{Retardo de muestras}: retardo puro, sin realimentación; \texttt{sample\_delay\_samples} de 0 a 48000, \texttt{sample\_delay\_invert} invierte la polaridad; es herramienta manual de alineación de fase y retardo corto Haas, no chorus.
   \item \textbf{Filtro peine (Comb filter)}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, que crea picos resonantes espaciados regularmente para coloración metálica o de cuerda pulsada.
   \item \textbf{Fuente de ruido}: fuente aditiva al inicio de la cadena, siseo + crujido, reproducible por semilla; es «ruido de medio» lofi, no modulación.
@@ -254,6 +254,34 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 
 La fuente de ruido está cableada tanto en la cadena de inserción en tiempo real como en la fuera de línea en la versión actual, aunque todavía no hay un botón de instalación dedicado en la interfaz; los parámetros se escriben mediante el proyecto o MCP. Escribir solo \texttt{noise\_level} produce ruido rosa, porque \texttt{noise\_color} vale 1 por defecto. El crujido necesita que tanto \texttt{noise\_crackle\_density} como \texttt{noise\_crackle\_level} sean distintos de cero; si cualquiera es 0, queda en silencio. \texttt{noise\_seed} se redondea a un entero, y la misma semilla reproduce la misma secuencia.
 
+\subsection{Seguidores de envolvente: qué existe y qué no}
+
+El detector del modelador de transitorios es el único lugar donde un par de seguidores aparece como comportamiento de un dispositivo con nombre, e incluso ahí sigue siendo interno: cada canal rectifica su propia entrada, la suaviza con dos etapas unipolares en cascada a 200 Hz y luego ejecuta un seguidor rápido a 60 Hz (constante de tiempo $\tau \approx 2.7$ ms) y un seguidor lento a 4 Hz ($\tau \approx 40$ ms); la ganancia sigue la diferencia normalizada rápido menos lento. Con \texttt{transient\_attack} $=1$, un ataque a plena escala se eleva hasta $+8.5$ dB ($\times 2.66$); con \texttt{transient\_sustain} $=1$, una envolvente descendente a plena escala se recorta hasta $-22$ dB ($\times 0.079$); los valores negativos invierten la dirección, y la ganancia aplicada está limitada de forma rígida a $\times 8$ ($+18.1$ dB). El detector no tiene entrada de clave externa ni enlace estéreo: izquierdo y derecho mantienen seguidores independientes y solo escuchan su propio canal, de modo que el transitorio de un canal no puede modelar el otro. La clave sidechain del compresor y de la puerta (capítulo 4) es una función de dinámica; no se extiende al modelador de transitorios.
+
+Más allá de ese detector interno, Yeban no tiene un dispositivo seguidor de envolvente: no hay auto-wah (una envolvente enrutada a la frecuencia de corte del filtro) ni una matriz de modulación que pueda asignar un seguidor, un LFO o una envolvente a un parámetro arbitrario. Las señales de control de los seguidores dentro del modelador de transitorios y de los detectores de dinámica no se exponen y no pueden enrutarse a otro sitio. Las envolventes de las voces de sintetizador (ADSR) y de los instrumentos SFZ (\texttt{ampeg\_*} y familia) son otra cosa: se disparan con la nota, empiezan en note-on y se liberan en note-off, y modelan su propia voz; no siguen el nivel de audio ni pueden modular otra pista. Para un movimiento guiado por nivel hoy, usa automatización escrita, el sidechain del compresor para ducking o un auto-wah VST3/CLAP de terceros.
+
+\subsection{Contrato de parámetros de la fuente de ruido}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parámetro & Significado & Rango & Predeterminado \\
+\hline
+\texttt{noise\_level} & Nivel del ruido continuo (ganancia lineal); 0 = apagado & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = blanco, 1 = rosa; mezcla lineal entre ambos & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Eventos de crujido por segundo y canal; 0 = apagado & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Nivel de pico de cada evento de crujido; 0 = apagado & 0–1 & 0 \\
+\texttt{noise\_seed} & Semilla aleatoria determinista (redondeada a entero) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrato de parámetros de la fuente de ruido (dispositivo aditivo sin conexión)}
+\label{tab:noise-params}
+\end{table}
+
+La fuente de ruido está cableada tanto en la cadena de inserción en tiempo real como en la sin conexión en la versión actual, aunque todavía no hay un botón GUI dedicado de «instalar». Escribir solo \texttt{noise\_level} produce ruido rosa, porque \texttt{noise\_color} vale 1 por defecto. El crujido necesita que \texttt{noise\_crackle\_density} y \texttt{noise\_crackle\_level} sean ambos no nulos; si cualquiera de los dos es 0, se silencia. \texttt{noise\_seed} se redondea a un entero, y la misma semilla reproduce la misma secuencia.
+
 \section{Dispositivos integrados que Yeban no tiene}
 
 \begin{table}[htbp]
@@ -269,6 +297,8 @@ Vibrato & Integrado (tiempo real + sin conexión) & Usa la familia de parámetro
 Phaser & No disponible & Necesita una cascada de filtros paso todo; usa un efecto VST3/CLAP de terceros \\
 Pedal de distorsión/overdrive & No disponible & Solo saturación de cinta y recorte suave; no es un modelo de pedal/caja \\
 Simulación de amplificador & No disponible & Sin caja, sin modelo de micrófono \\
+Seguidor de envolvente / auto-wah & No se ofrece & Los seguidores solo existen dentro de los detectores de transitorios y de dinámica; usa automatización o un complemento de terceros \\
+Matriz de modulación & No se ofrece & Sin asignación enrutable de seguidor/LFO/envolvente; las envolventes de sintetizador y SFZ se disparan con la nota \\
 \hline
 \end{tabular}
 \caption{Lagunas en los dispositivos integrados de modulación/coloración}

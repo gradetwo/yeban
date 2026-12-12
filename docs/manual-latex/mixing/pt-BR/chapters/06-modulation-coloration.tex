@@ -247,7 +247,7 @@ projetado, ele muda a saída; não o trate como ``transparente por padrão''.
 \section{Dispositivos adjacentes que não são modulação}
 
 \begin{itemize}
-  \item \textbf{Modelagem de transientes}: diferença de envelope rápido/lento; \texttt{transient\_attack} / \texttt{transient\_sustain}, cada um de $-1$ a $1$, 0 é identidade; fica depois do channel strip e antes da fita. É modelagem dinâmica, não modulação.
+  \item \textbf{Modelagem de transientes}: sinal de diferença de um seguidor de envelope duplo (rápido/lento); \texttt{transient\_attack} / \texttt{transient\_sustain}, cada um de $-1$ a $1$, 0 é identidade; fica depois do channel strip e antes da fita. É modelagem dinâmica, não modulação.
   \item \textbf{Delay de sample}: delay puro, sem feedback; \texttt{sample\_delay\_samples} de 0 a 48000, \texttt{sample\_delay\_invert} para inversão de polaridade; é ferramenta manual de alinhamento de fase e delay curto de Haas, não chorus.
   \item \textbf{Filtro pente (Comb filter)}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, criando picos ressonantes igualmente espaçados para coloração metálica ou de corda dedilhada.
   \item \textbf{Fonte de ruído}: fonte aditiva no início da cadeia, hiss + crackle, reproduzível por semente; é ``ruído de meio'' lofi, não modulação.
@@ -262,6 +262,15 @@ para girar.
 
 Montar uma cadeia de guitarra e o papel do filtro comb: o Yeban não tem dispositivos amp/cab/wah/fuzz próprios (veja abaixo); a cadeia de guitarra substituta segue a ordem fixa saturação de fita $\to$ clipper $\to$ convolução com IR real como caixa, e a família de modulação (chorus/flanger/vibrato) adiciona espaço e movimento. A ordem é fixa; a convolução não pode passar antes da distorção. A maioria desses dispositivos não tem botões na interface, então os parâmetros são escritos pelo projeto ou MCP; as ações \texttt{fx:convolution}, \texttt{fx:clipper} e \texttt{fx:tape} podem instalá-los, enquanto o menu da faixa oferece só EQ/Reverb/Compressor/Delay. O filtro comb \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} está na cadeia de inserção e molda ressonâncias, mas não é simulação de caixa; a caixa é a rota de IR real por convolução.
 \subsection{Contrato de parâmetros da fonte de ruído}
+
+\subsection{Seguidores de envelope: o que existe e o que não existe}
+
+O detector do modelador de transientes é o único lugar onde um par de seguidores aparece como comportamento de um dispositivo nomeado, e mesmo ali ele permanece interno: cada canal retifica a própria entrada, suaviza-a com dois estágios unipolares em cascata a 200 Hz e depois executa um seguidor rápido a 60 Hz (constante de tempo $\tau \approx 2.7$ ms) e um seguidor lento a 4 Hz ($\tau \approx 40$ ms); o ganho segue a diferença normalizada rápido menos lento. Com \texttt{transient\_attack} $=1$, um ataque em escala completa é elevado em até $+8.5$ dB ($\times 2.66$); com \texttt{transient\_sustain} $=1$, um envelope descendente em escala completa é cortado em até $-22$ dB ($\times 0.079$); valores negativos espelham a direção, e o ganho aplicado é limitado rigidamente a $\times 8$ ($+18.1$ dB). O detector não tem entrada de chave externa nem link estéreo: esquerdo e direito mantêm seguidores independentes e só ouvem o próprio canal, de modo que o transiente de um canal não pode modelar o outro. A chave sidechain do compressor e do gate (capítulo 4) é um recurso de dinâmica; ela não se estende ao modelador de transientes.
+
+Além desse detector interno, o Yeban não tem um dispositivo seguidor de envelope: não há auto-wah (um envelope roteado para a frequência de corte do filtro) nem uma matriz de modulação que possa atribuir um seguidor, um LFO ou um envelope a um parâmetro arbitrário. Os sinais de controle dos seguidores dentro do modelador de transientes e dos detectores de dinâmica não são expostos e não podem ser roteados para outro lugar. Os envelopes das vozes de sintetizador (ADSR) e dos instrumentos SFZ (\texttt{ampeg\_*} e família) são outra coisa: são disparados pela nota, começam no note-on e são liberados no note-off, e modelam a própria voz; eles não seguem o nível de áudio nem podem modular outra faixa. Para movimento guiado por nível hoje, use automação escrita, o sidechain do compressor para ducking ou um auto-wah VST3/CLAP de terceiros.
+
+\subsection{Contrato de parâmetros da fonte de ruído}
+
 \begin{table}[htbp]
 \centering
 \small
@@ -271,6 +280,13 @@ Montar uma cadeia de guitarra e o papel do filtro comb: o Yeban não tem disposi
 \texttt{noise\_color} & 0 = branco, 1 = rosa; mistura linear entre os dois & 0–1 & 1 \\
 \texttt{noise\_crackle\_density} & Eventos de crackle por segundo por canal; 0 = desligado & 0–240 & 0 \\
 \texttt{noise\_crackle\_level} & Nível de pico de cada evento de crackle; 0 = desligado & 0–1 & 0 \\
+
+Parâmetro & Significado & Faixa & Padrão \\
+\hline
+\texttt{noise\_level} & Nível do hiss contínuo (ganho linear); 0 = desligado & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = branco, 1 = rosa; mistura linear entre os dois & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Eventos de estalo por segundo por canal; 0 = desligado & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Nível de pico de cada evento de estalo; 0 = desligado & 0–1 & 0 \\
 \texttt{noise\_seed} & Semente aleatória determinística (arredondada para inteiro) & 0–16777215 & 0 \\
 \hline
 \end{tabular}
@@ -278,6 +294,9 @@ Montar uma cadeia de guitarra e o papel do filtro comb: o Yeban não tem disposi
 \label{tab:noise-params}
 \end{table}
 A fonte de ruído está ligada tanto na cadeia de inserts em tempo real quanto na offline na versão atual, embora ainda não haja um botão de instalação dedicado na GUI; os parâmetros são escritos pelo projeto ou MCP. Escrever apenas \texttt{noise\_level} produz ruído rosa, porque \texttt{noise\_color} é 1 por padrão. O crackle precisa que \texttt{noise\_crackle\_density} e \texttt{noise\_crackle\_level} sejam ambos diferentes de zero; se qualquer um for 0, fica silencioso. \texttt{noise\_seed} é arredondado para inteiro, e a mesma semente reproduz a mesma sequência.
+
+
+A fonte de ruído está conectada tanto na cadeia de inserts em tempo real quanto na offline na versão atual, embora ainda não haja um botão dedicado de instalação na GUI. Escrever apenas \texttt{noise\_level} produz hiss rosa, porque \texttt{noise\_color} tem padrão 1. O estalo precisa que \texttt{noise\_crackle\_density} e \texttt{noise\_crackle\_level} sejam ambos diferentes de zero; se qualquer um dos dois for 0, ele silencia. \texttt{noise\_seed} é arredondado para um inteiro, e a mesma semente reproduz a mesma sequência.
 
 \section{Dispositivos embutidos que o Yeban não tem}
 
@@ -294,6 +313,8 @@ Vibrato & Embutido (RT + offline) & Usa a família de parâmetros \texttt{vibrat
 Phaser & Não oferecido & Precisa de uma cascata all-pass; use um efeito VST3/CLAP de terceiros \\
 Pedal de distorção/overdrive & Não oferecido & Somente saturação de fita e soft clipping; não é um modelo de pedal/gabinete \\
 Simulação de amplificador & Não oferecido & Sem gabinete, sem modelo de microfone \\
+Seguidor de envelope / auto-wah & Não fornecido & Seguidores existem apenas dentro dos detectores de transientes e de dinâmica; use automação ou um plugin de terceiros \\
+Matriz de modulação & Não fornecida & Sem atribuição roteável de seguidor/LFO/envelope; envelopes de sintetizador e SFZ são disparados pela nota \\
 \hline
 \end{tabular}
 \caption{Lacunas nos dispositivos embutidos de modulação/coloração}

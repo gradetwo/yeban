@@ -221,7 +221,7 @@ Warning: The crusher's default 16 bit / 1 / 0 is not bit-transparent: quantizati
 \section{Adjacent devices that are not modulation}
 
 \begin{itemize}
-  \item \textbf{Transient shaping}: fast/slow envelope difference; \texttt{transient\_attack} / \texttt{transient\_sustain} each $-1$--$1$, 0 is identity; it sits after channel strip and before tape. It is dynamic shaping, not modulation.
+  \item \textbf{Transient shaping}: the difference signal of a dual envelope follower (fast/slow); \texttt{transient\_attack} / \texttt{transient\_sustain} each $-1$--$1$, 0 is identity; it sits after channel strip and before tape. It is dynamic shaping, not modulation.
   \item \textbf{Sample delay}: pure delay, no feedback; \texttt{sample\_delay\_samples} 0--48000, \texttt{sample\_delay\_invert} polarity flip; it is manual phase alignment and Haas short-delay tooling, not chorus.
   \item \textbf{Comb filter}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, creating evenly spaced resonant peaks for metallic or plucked coloration.
   \item \textbf{Noise source}: additive source at the chain head, hiss + crackle, seed-reproducible; it is lofi "medium noise", not modulation.
@@ -229,6 +229,12 @@ Warning: The crusher's default 16 bit / 1 / 0 is not bit-transparent: quantizati
 \end{itemize}
 
 None of these has a manual "install" button; they are written by the project/MCP, or installed automatically by factory drum styles on generated tracks when the style preset defines that device. The device card can show an existing device and its recognized parameters, but there are no knobs to turn.
+
+\subsection{Envelope followers: what exists and what does not}
+
+The transient shaper's detector is the one place a follower pair surfaces as a named device behaviour, and even there it stays internal: each channel rectifies its own input, smooths it with two cascaded one-pole stages at 200 Hz, then runs a fast follower at 60 Hz (time constant $\tau \approx 2.7$ ms) and a slow follower at 4 Hz ($\tau \approx 40$ ms); the gain follows the normalised fast-minus-slow difference. At \texttt{transient\_attack} $=1$ a full-scale onset is lifted by up to $+8.5$ dB ($\times 2.66$); at \texttt{transient\_sustain} $=1$ a full-scale falling envelope is cut by up to $-22$ dB ($\times 0.079$); negative values mirror the direction, and the applied gain is hard-clamped at $\times 8$ ($+18.1$ dB). The detector has no external key input and no stereo link: left and right keep independent followers and only ever listen to their own channel, so one channel's transient cannot shape the other. The compressor's and gate's sidechain key (Chapter 4) is a dynamics feature; it does not extend to the transient shaper.
+
+Beyond that internal detector, Yeban has no envelope-follower device: there is no auto-wah (an envelope routed to filter cutoff), and no modulation matrix that can assign a follower, LFO, or envelope to an arbitrary parameter. The follower control signals inside the transient shaper and the dynamics detectors are not exposed and cannot be routed elsewhere. The envelopes in synth voices (ADSR) and SFZ instruments (\texttt{ampeg\_*} and friends) are a different thing again: they are note-triggered, starting at note-on and releasing at note-off, and they shape their own voice; they do not follow audio level and cannot modulate another track. For level-driven movement today, use written automation, the compressor sidechain for ducking, or a third-party VST3/CLAP auto-wah.
 
 \subsection{Noise-source parameter contract}
 
@@ -274,6 +280,8 @@ Vibrato & Built in (RT + offline) & Uses \texttt{vibrato\_*} parameter family (d
 Phaser & Not provided & Needs an all-pass cascade; use a third-party VST3/CLAP effect \\
 Distortion/overdrive pedal & Not provided & Only tape saturation and soft clipping; not a pedal/cabinet model \\
 Amp simulation & Not provided & No cabinet, no microphone model \\
+Envelope follower / auto-wah & Not provided & Followers exist only inside the transient and dynamics detectors; use automation or a third-party plugin \\
+Modulation matrix & Not provided & No routable follower/LFO/envelope assignment; synth and SFZ envelopes are note-triggered \\
 \hline
 \end{tabular}
 \caption{Gaps in built-in modulation/coloration devices}

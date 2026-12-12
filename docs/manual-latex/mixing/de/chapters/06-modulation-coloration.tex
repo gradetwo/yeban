@@ -225,7 +225,7 @@ Warnung: Die Standardwerte des Crushers 16 bit / 1 / 0 sind nicht bit-transparen
 \section{Benachbarte Geräte, die keine Modulation sind}
 
 \begin{itemize}
-  \item \textbf{Transient Shaping}: Differenz zwischen schneller/langsamer Hüllkurve; \texttt{transient\_attack} / \texttt{transient\_sustain} je $-1$--$1$, 0 ist Identität; es sitzt nach dem Channel Strip und vor Tape. Es ist dynamische Formung, keine Modulation.
+  \item \textbf{Transient Shaping}: Differenzsignal eines dualen Hüllkurvenfolgers (schnell/langsam); \texttt{transient\_attack} / \texttt{transient\_sustain} je $-1$--$1$, 0 ist Identität; es sitzt nach dem Channel Strip und vor Tape. Es ist dynamische Formung, keine Modulation.
   \item \textbf{Sample Delay}: reine Verzögerung, keine Rückkopplung; \texttt{sample\_delay\_samples} 0--48000, \texttt{sample\_delay\_invert} Polaritätsumkehr; es ist manuelle Phasenausrichtung und Haas-Kurzverzögerung, kein Chorus.
   \item \textbf{Kammfilter}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, erzeugt gleichmäßig verteilte Resonanzspitzen für metallische oder gezupfte Färbungen.
   \item \textbf{Rauschquelle}: additive Quelle am Kettenkopf, Rauschen + Knacken, seed-reproduzierbar; es ist Lofi-„Medium Noise“, keine Modulation.
@@ -258,6 +258,34 @@ Parameter & Bedeutung & Bereich & Standard \\
 
 Die Rauschquelle ist im aktuellen Build sowohl in der Echtzeit- als auch in der Offline-Insertkette verdrahtet, es gibt aber noch keinen eigenen GUI-Installieren-Knopf; die Parameter werden über Projekt oder MCP geschrieben. Nur \texttt{noise\_level} zu schreiben ergibt rosa Rauschen, weil \texttt{noise\_color} standardmäßig 1 ist. Knacken braucht sowohl \texttt{noise\_crackle\_density} als auch \texttt{noise\_crackle\_level} ungleich null; ist eines davon 0, bleibt es stumm. \texttt{noise\_seed} wird auf eine ganze Zahl gerundet, und derselbe Seed reproduziert dieselbe Folge.
 
+\subsection{Hüllkurvenfolger: was es gibt und was nicht}
+
+Der Detektor des Transient Shapers ist die einzige Stelle, an der ein Folgerpaar als benanntes Geräteverhalten auftaucht, und selbst dort bleibt es intern: Jeder Kanal richtet sein eigenes Eingangssignal gleich, glättet es mit zwei kaskadierten Einpol-Stufen bei 200 Hz und führt dann einen schnellen Folger bei 60 Hz (Zeitkonstante $\tau \approx 2.7$ ms) und einen langsamen Folger bei 4 Hz ($\tau \approx 40$ ms); die Verstärkung folgt der normierten Differenz schnell minus langsam. Bei \texttt{transient\_attack} $=1$ wird ein Vollaussteuerungs-Onset um bis zu $+8.5$ dB ($\times 2.66$) angehoben; bei \texttt{transient\_sustain} $=1$ wird eine fallende Hüllkurve bei Vollaussteuerung um bis zu $-22$ dB ($\times 0.079$) abgesenkt; negative Werte spiegeln die Richtung, und die angewandte Verstärkung ist hart auf $\times 8$ ($+18.1$ dB) begrenzt. Der Detektor hat keinen externen Key-Eingang und keine Stereo-Verknüpfung: Links und rechts behalten unabhängige Folger und hören nur ihren eigenen Kanal, sodass der Transient eines Kanals den anderen nicht formen kann. Der Sidechain-Key von Kompressor und Gate (Kapitel 4) ist eine Dynamikfunktion; er erstreckt sich nicht auf den Transient Shaper.
+
+Über diesen internen Detektor hinaus hat Yeban kein Hüllkurvenfolger-Gerät: Es gibt kein Auto-Wah (eine auf die Filter-Cutoff-Frequenz geroutete Hüllkurve) und keine Modulationsmatrix, die einen Folger, LFO oder eine Hüllkurve einem beliebigen Parameter zuweisen könnte. Die Folger-Steuersignale im Transient Shaper und in den Dynamikdetektoren werden nicht nach außen geführt und lassen sich nicht anderswohin routen. Die Hüllkurven in Synthesizer-Stimmen (ADSR) und SFZ-Instrumenten (\texttt{ampeg\_*} und Verwandte) sind wiederum etwas anderes: Sie sind notengetriggert, starten bei Note-on und lösen bei Note-off aus, und sie formen ihre eigene Stimme; sie folgen keinem Audiopegel und können keine andere Spur modulieren. Für pegelgetriebene Bewegung heute geschriebene Automation, den Kompressor-Sidechain zum Ducken oder ein Third-Party-VST3-/CLAP-Auto-Wah nutzen.
+
+\subsection{Parametervertrag der Rauschquelle}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{noise\_level} & Pegel des kontinuierlichen Rauschens (lineare Verstärkung); 0 = aus & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = weiß, 1 = rosa; lineare Mischung der beiden & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Knackereignisse pro Sekunde und Kanal; 0 = aus & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Spitzenpegel jedes Knackereignisses; 0 = aus & 0–1 & 0 \\
+\texttt{noise\_seed} & Deterministischer Zufalls-Seed (auf Ganzzahl gerundet) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Parametervertrag der Rauschquelle (additives Offline-Gerät)}
+\label{tab:noise-params}
+\end{table}
+
+Die Rauschquelle ist in der aktuellen Version sowohl in der Echtzeit- als auch in der Offline-Insertkette verdrahtet, auch wenn es noch keinen eigenen GUI-„Installieren“-Knopf gibt. Nur \texttt{noise\_level} zu schreiben ergibt rosa Rauschen, weil \texttt{noise\_color} standardmäßig 1 ist. Knacken braucht sowohl \texttt{noise\_crackle\_density} als auch \texttt{noise\_crackle\_level} ungleich null; ist eines von beiden 0, bleibt es stumm. \texttt{noise\_seed} wird auf eine Ganzzahl gerundet, und derselbe Seed reproduziert dieselbe Sequenz.
+
 \section{Eingebaute Geräte, die Yeban nicht hat}
 
 \begin{table}[htbp]
@@ -273,6 +301,8 @@ Vibrato & Eingebaut (Echtzeit + Offline) & Nutzt die Parameterfamilie \texttt{vi
 Phaser & Nicht vorhanden & Braucht eine Allpass-Kaskade; Third-Party-VST3-/CLAP-Effekt nutzen \\
 Verzerrer-/Overdrive-Pedal & Nicht vorhanden & Nur Tape-Sättigung und Soft Clipping; kein Pedal-/Cabinet-Modell \\
 Amp-Simulation & Nicht vorhanden & Kein Cabinet, kein Mikrofonmodell \\
+Hüllkurvenfolger / Auto-Wah & Nicht vorhanden & Folger existieren nur in den Transient- und Dynamikdetektoren; Automation oder Third-Party-Plugin nutzen \\
+Modulationsmatrix & Nicht vorhanden & Keine routbare Folger-/LFO-/Hüllkurven-Zuweisung; Synthesizer- und SFZ-Hüllkurven sind notengetriggert \\
 \hline
 \end{tabular}
 \caption{Lücken bei eingebauten Modulations-/Kolorierungsgeräten}
