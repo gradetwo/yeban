@@ -6274,7 +6274,7 @@ pub(crate) fn als_bake_sidecars<B: AsRef<[u8]>>(
         assets,
         None,
         &mut |_| {},
-        false,
+        None,
     )
     .map_err(|error| CliError::ExportAls {
         path: als_path.to_path_buf(),

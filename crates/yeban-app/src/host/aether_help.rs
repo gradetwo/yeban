@@ -3459,17 +3459,11 @@ pub fn wire_aether_actions(
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
                         // T-FIX-2016182：覆盖须原子/可回滚——不再先删旧文件，旧文件只在
-                        // 整批新分轨全部成功后才被逐条替换；仅当门已确认的目标全部位于
-                        // 本次所选输出目录内才允许覆盖（改选目录后未重新确认时不静
-                        // 默覆盖；完整提示重绑属 T-FIX-2016192 范围）。
-                        // 注意：overwrite_targets 由门（STEMS_OVERWRITE_GATE）在上游算出
-                        // （gate.request 已核对目录+文件集精确匹配），此处不再 drain
-                        // 旧槽位（该静态已随门重构移除）；门内核对已保证精确匹配，
-                        // 此处的目录内检查是纵深防御。
-                        let overwrite_allowed = !overwrite_targets.is_empty()
-                            && overwrite_targets
-                                .iter()
-                                .all(|path| path.starts_with(&out_dir));
+                        // 整批新分轨全部成功后才被逐条替换。
+                        // T-FIX-2017111：确认按文件集传递——overwrite_targets 是门
+                        // （STEMS_OVERWRITE_GATE）核对过的确切目录+文件集（为空表示
+                        // 预检无既有目标）；后端逐一核对实际既有目标，清单外目标
+                        // 响亮拒绝，⛔ 不再只回布尔放行整批覆盖。
                         let export_worker = std::thread::spawn(move || {
                             let mut progress = |sample: &yeban_mcp::domain::stems::StemProgress| {
                                 let text = stems_progress_text(
@@ -3501,7 +3495,7 @@ pub fn wire_aether_actions(
                                         .collect::<Vec<_>>(),
                                     Some(cancel_worker),
                                     &mut progress,
-                                    overwrite_allowed,
+                                    Some(&overwrite_targets),
                                 );
                             let upgrade = worker.upgrade_in_event_loop(move |ui| {
                                 match result {

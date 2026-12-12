@@ -121,6 +121,99 @@ impl StemRequest {
     }
 }
 
+/// 一条进入分轨排队的轨（序号已按后端规则占位）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StemQueueEntry {
+    /// 工程轨序（`tracks` 迭代序，跳过轨合并排序用）。
+    pub order: usize,
+    /// 文件名序号（1 起）。
+    pub index: usize,
+    /// 轨身份。
+    pub track_id: EntityId,
+    /// 轨名（原样，清洗只作用于文件名）。
+    pub name: String,
+}
+
+/// 分轨排队/编号的**唯一**定义（T-FIX-2017111）：后端导出与 GUI 覆盖预检共用，
+/// ⛔ 不得在调用方复制第二份编号逻辑。
+///
+/// 规则：按工程轨序遍历；主总线（`master_bus_track_id`）跳过且不占号；
+/// `include_buses=false` 时 AuxReturn 跳过且**不占号**；其余轨依次占号，
+/// 被 `track_ids` 过滤掉的轨仍占号（序号不随选轨重排）。返回
+/// `(排队轨, 跳过轨)`，跳过轨带工程轨序供后续合并排序。
+#[must_use]
+pub fn stem_queue(
+    project: &YebanProjectV1,
+    request: &StemRequest,
+) -> (Vec<StemQueueEntry>, Vec<(usize, SkippedTrack)>) {
+    let selected = request
+        .track_ids
+        .as_ref()
+        .map(|ids| ids.iter().copied().collect::<BTreeSet<_>>());
+    let mut queue = Vec::with_capacity(project.tracks.len());
+    let mut skipped = Vec::new();
+    let mut next_index = 1_usize;
+    for (order, (&track_id, track)) in project.tracks.iter().enumerate() {
+        if track_id == project.master_bus_track_id {
+            skipped.push((
+                order,
+                SkippedTrack {
+                    track_id,
+                    name: track.name.clone(),
+                    reason: SkipReason::MasterBusTrack,
+                    hint: None,
+                },
+            ));
+            continue;
+        }
+        if !request.include_buses && track.kind == TrackKind::AuxReturn {
+            skipped.push((
+                order,
+                SkippedTrack {
+                    track_id,
+                    name: track.name.clone(),
+                    reason: SkipReason::AuxReturnBus,
+                    hint: None,
+                },
+            ));
+            continue;
+        }
+        let index = next_index;
+        next_index = next_index.saturating_add(1);
+        if selected
+            .as_ref()
+            .is_some_and(|set| !set.contains(&track_id))
+        {
+            continue;
+        }
+        queue.push(StemQueueEntry {
+            order,
+            index,
+            track_id,
+            name: track.name.clone(),
+        });
+    }
+    (queue, skipped)
+}
+
+/// 本次请求排队轨的目标落点（与后端规划同一排队/命名/宽度口径，T-FIX-2017111）。
+/// 后端后续还会按源节点判定剔除空轨/非源轨，故本集合是实际写入集合的超集：
+/// 覆盖确认按本集合列文件只会多列、不会漏列。
+#[must_use]
+pub fn stem_target_paths(project: &YebanProjectV1, request: &StemRequest) -> Vec<PathBuf> {
+    stem_queue(project, request)
+        .0
+        .iter()
+        .map(|entry| {
+            request.out_dir.join(stem_file_name(
+                entry.index,
+                project.tracks.len(),
+                &entry.name,
+            ))
+        })
+        .collect()
+}
+
 /// 校验 `yeban_export_stems` 的实参（**纯函数**，不读盘、不碰工程）。
 pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     let out_dir = match arguments.get("outDir") {
@@ -889,7 +982,7 @@ pub fn export(
         None,
         None,
         &mut |_| {},
-        false,
+        None,
     )
 }
 
@@ -943,13 +1036,15 @@ pub fn export_streaming_with_progress(
         assets,
         None,
         progress,
-        false,
+        None,
     )
 }
 
 /// T-FIX-2003176：带**取消令牌**的流式落盘。
-/// T-FIX-2016182：`overwrite_existing` 为 `true` 时允许覆盖已存在的目标
-/// （仅 GUI 可取消入口传 `true`）；其余入口传 `false`，保持 CONFLICT。
+/// T-FIX-2016182/2017111：`confirmed_overwrite_targets` 为用户已确认可覆盖的
+/// 既有目标文件集（仅 GUI 可取消入口传 `Some`）；`None` = 不允许覆盖，
+/// 既有目标一律 CONFLICT。实际既有目标不在确认集内时响亮拒绝，
+/// ⛔ 不静默覆盖未列文件。
 #[allow(clippy::too_many_arguments)]
 pub fn export_streaming_with_progress_cancellable(
     project: &YebanProjectV1,
@@ -959,7 +1054,7 @@ pub fn export_streaming_with_progress_cancellable(
     assets: &dyn render::AssetStore,
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(&StemProgress),
-    overwrite_existing: bool,
+    confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<StemBatch, Fault> {
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
     enforce_windows_path_limit(&request.out_dir, request)?;
@@ -987,7 +1082,7 @@ pub fn export_streaming_with_progress_cancellable(
         Some(&mut |path, bytes| store::write_project_atomic_with_durability(path, bytes)),
         cancel,
         progress,
-        overwrite_existing,
+        confirmed_overwrite_targets,
     )
 }
 
@@ -1127,7 +1222,7 @@ fn export_with_sink(
     mut sink: StemWriter<'_>,
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(&StemProgress),
-    overwrite_existing: bool,
+    confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<StemBatch, Fault> {
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
     enforce_windows_path_limit(&request.out_dir, request)?;
@@ -1151,48 +1246,7 @@ fn export_with_sink(
             ));
         }
     }
-    let selected = request
-        .track_ids
-        .as_ref()
-        .map(|ids| ids.iter().copied().collect::<BTreeSet<_>>());
-    let mut queue: Vec<(usize, usize, EntityId, &str)> = Vec::with_capacity(project.tracks.len());
-    let mut skipped: Vec<(usize, SkippedTrack)> = Vec::new();
-    let mut next_index = 1_usize;
-    for (order, (&track_id, track)) in project.tracks.iter().enumerate() {
-        if track_id == project.master_bus_track_id {
-            skipped.push((
-                order,
-                SkippedTrack {
-                    track_id,
-                    name: track.name.clone(),
-                    reason: SkipReason::MasterBusTrack,
-                    hint: None,
-                },
-            ));
-            continue;
-        }
-        if !request.include_buses && track.kind == TrackKind::AuxReturn {
-            skipped.push((
-                order,
-                SkippedTrack {
-                    track_id,
-                    name: track.name.clone(),
-                    reason: SkipReason::AuxReturnBus,
-                    hint: None,
-                },
-            ));
-            continue;
-        }
-        let index = next_index;
-        next_index = next_index.saturating_add(1);
-        if selected
-            .as_ref()
-            .is_some_and(|set| !set.contains(&track_id))
-        {
-            continue;
-        }
-        queue.push((order, index, track_id, track.name.as_str()));
-    }
+    let (queue, mut skipped) = stem_queue(project, request);
     let basis_project = project_without_audition(project);
     let basis_request = stem_render_request(&basis_project, None, None);
     // T-FIX-2016184：基线渲染本身就是一次全工程渲染，取消令牌须在渲染块
@@ -1225,7 +1279,13 @@ fn export_with_sink(
     let content_bus_nodes = bus_source_nodes(project);
     let mut planned: Vec<(EntityId, String, String, PathBuf, StemKind)> =
         Vec::with_capacity(queue.len());
-    for (order, index, track_id, name) in queue {
+    for StemQueueEntry {
+        order,
+        index,
+        track_id,
+        name,
+    } in queue
+    {
         let kind = if source_nodes.contains(&track_id) {
             Some(StemKind::Source)
         } else {
@@ -1271,7 +1331,7 @@ fn export_with_sink(
             ));
             continue;
         };
-        let file_name = stem_file_name(index, project.tracks.len(), name);
+        let file_name = stem_file_name(index, project.tracks.len(), &name);
         planned.push((track_id, name.to_owned(), file_name, PathBuf::new(), kind));
     }
     skipped.sort_by_key(|(order, _)| *order);
@@ -1294,11 +1354,26 @@ fn export_with_sink(
         store::guard_file_output(path, Some(project_path), "wav")?;
         stem_targets.push(path.clone());
     }
-    // T-FIX-2016182：2016183 的全量冲突上报只在不允许覆盖时生效；GUI 确认
-    // 覆盖时（overwrite_existing=true）跳过此检查，走暂存+原子提交。
+    // T-FIX-2016182/2017111：覆盖确认按文件集核对——实际既有目标必须逐一在
+    // 确认清单内，清单外目标响亮拒绝（⛔ 不静默覆盖未列文件）；确认清单可为
+    // 超集（排队轨中后续被剔除的空轨/非源轨文件不会被写），多列安全、漏列拒绝。
+    // 无确认清单（None）时既有目标一律冲突。确认通过后走暂存+原子提交。
     let conflicting_targets = existing_stem_targets(&stem_targets);
-    if !overwrite_existing && !conflicting_targets.is_empty() {
-        return Err(collisions_fault(&conflicting_targets, "目标文件已存在"));
+    let unconfirmed_targets: Vec<PathBuf> = match confirmed_overwrite_targets {
+        Some(confirmed) => conflicting_targets
+            .iter()
+            .filter(|path| !confirmed.contains(path))
+            .cloned()
+            .collect(),
+        None => conflicting_targets,
+    };
+    if !unconfirmed_targets.is_empty() {
+        let why = if confirmed_overwrite_targets.is_some() {
+            "目标文件已存在且未在覆盖确认清单内"
+        } else {
+            "目标文件已存在"
+        };
+        return Err(collisions_fault(&unconfirmed_targets, why));
     }
     let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
     enforce_windows_path_limit(&manifest_path, request)?;
