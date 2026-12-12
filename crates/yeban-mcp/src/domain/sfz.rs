@@ -4517,6 +4517,8 @@ mod tests {
         let outcome = probe_sample_header(&path);
         let _ = std::fs::remove_dir_all(&dir);
         assert!(outcome.is_ok(), "AIFF probe must pass: {outcome:?}");
+    }
+}
 
 #[cfg(test)]
 mod keyswitch_reachability_tests {
