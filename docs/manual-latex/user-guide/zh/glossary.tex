@@ -83,6 +83,8 @@
   \item[交叉淡化（crossfade）] 相邻片段重叠区间的增益过渡。
   \item[分轨（stems）] 把工程按轨分别导出的音频文件。
   \item[采样率（sample rate）] 每秒采样的次数，如 44.1 kHz；工程设置里的音频时钟基准。
+  \item[位深（bit depth）] 导出位深三档 \texttt{16} / \texttt{24} / \texttt{32f}，按原文逐字比较，其余写法（如裸 \texttt{32}、\texttt{32F}）被拒绝；FLAC 只接受 \texttt{16} / \texttt{24}。
+  \item[抖动（dithering / TPDF）] WAV/BW64 的 16/24 位整数 PCM 自动加 TPDF 抖动，没有关闭开关；FLAC 为无抖动量化；\texttt{32f} 原样透传，不加抖动。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
   \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。

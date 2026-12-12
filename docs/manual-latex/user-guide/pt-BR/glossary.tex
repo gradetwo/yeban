@@ -34,6 +34,8 @@
   \item[mapa de andamento] Uma tabela de mudanças de andamento por tick: o tick 0 usa o BPM base do projeto e um ponto em tick $>0$ passa ao seu BPM a partir desse tick. 速度图.
   \item[esticamento elástico] Uma transformação de áudio por clipe que muda a duração de reprodução e o comprimento dos fades sem mudar o pitch nem os dados de áudio; a razão fica em \texttt{stretch\_ratio} e não segue o mapa de andamento. 弹性拉伸.
   \item[taxa de amostragem] O número de amostras de áudio por segundo (Hz); uma configuração de áudio do projeto. 采样率.
+  \item[profundidade de bits] Os três ajustes de exportação \texttt{16} / \texttt{24} / \texttt{32f}, comparados literalmente; qualquer outra grafia (como \texttt{32} puro ou \texttt{32F}) é rejeitada. FLAC aceita apenas \texttt{16} / \texttt{24}. 位深。
+  \item[dithering / TPDF] O PCM inteiro de 16/24 bits em WAV/BW64 recebe automaticamente dither TPDF, sem interruptor para desligar; FLAC quantiza sem dither; \texttt{32f} passa como está, sem dither. 抖动。
   \item[fórmula de compasso] Batidas por compasso e o valor da batida. 拍号.
   \item[mapa de andamento] Mudanças de andamento em ticks maiores que 0 (\texttt{tempo\_map}); o tick 0 usa o BPM base. 速度图。
   \item[mapa de compasso] Mudanças de compasso em ticks maiores que 0 (\texttt{time\_signature\_map}); o tick 0 usa a fórmula superior. 拍号映射。

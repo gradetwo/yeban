@@ -84,6 +84,8 @@
   \item[fondu enchaîné] Une transition de gain sur le chevauchement de deux clips adjacents. 交叉淡化。
   \item[stems] Des fichiers audio exportés, un par piste. 分轨。
   \item[fréquence d'échantillonnage (sample rate)] Le nombre d'échantillons par seconde, par exemple 44,1 kHz ; la référence d'horloge audio des réglages du projet. 采样率。
+  \item[profondeur de bits (bit depth)] Les trois réglages d'exportation \texttt{16} / \texttt{24} / \texttt{32f}, comparés mot pour mot ; toute autre écriture (comme \texttt{32} seul ou \texttt{32F}) est rejetée. FLAC n'accepte que \texttt{16} / \texttt{24}. 位深。
+  \item[dithering / TPDF] Le PCM entier 16/24 bits en WAV/BW64 reçoit automatiquement un dither TPDF, sans interrupteur d'arrêt ; FLAC quantifie sans dither ; \texttt{32f} passe tel quel, sans dither. 抖动。
   \item[export WAV] L'exportation du mixage complet du projet sous forme de fichier WAV. WAV 导出。
   \item[sonie / LUFS / dBTP] La sonie en LUFS avec un plafond de crête vraie en dBTP ; normalisation seulement quand la CLI ou le MCP fournissent explicitement une cible, sans cible aucune normalisation. 响度。
   \item[compensation de latence / PDC] La compensation du délai introduit par les plug-ins et les chaînes d'appareils, pour garder les chemins alignés dans le temps. 延迟补偿。

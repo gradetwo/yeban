@@ -33,6 +33,8 @@
   \item[mapa de tempo] Una tabla de cambios de tempo por tick: el tick 0 usa el BPM base del proyecto y un punto en tick $>0$ cambia a su BPM desde ese tick. 速度图。
   \item[estiramiento elástico] Una transformación de audio por clip que cambia la duración de reproducción y la longitud de los fundidos sin cambiar el tono ni los datos de audio; la relación vive en \texttt{stretch\_ratio} y no sigue el mapa de tempo. 弹性拉伸。
   \item[frecuencia de muestreo] La frecuencia de muestreo de la señal de audio, en hercios; forma parte de los ajustes del proyecto. 采样率。
+  \item[profundidad de bits] Los tres ajustes de exportación \texttt{16} / \texttt{24} / \texttt{32f}, comparados literalmente; cualquier otra escritura (como \texttt{32} a secas o \texttt{32F}) se rechaza. FLAC solo acepta \texttt{16} / \texttt{24}. 位深。
+  \item[dithering / TPDF] El PCM entero de 16/24 bits en WAV/BW64 recibe automáticamente dither TPDF, sin interruptor de apagado; FLAC cuantifica sin dither; \texttt{32f} pasa tal cual, sin dither. 抖动。
   \item[indicación de compás] El número de pulsos por compás y el valor del pulso. 拍号。
   \item[mapa de tempo] Cambios de tempo en ticks mayores que 0 (\texttt{tempo\_map}); el tick 0 usa el BPM base. 速度图。
   \item[mapa de compás] Cambios de compás en ticks mayores que 0 (\texttt{time\_signature\_map}); el tick 0 usa la indicación superior. 拍号映射。

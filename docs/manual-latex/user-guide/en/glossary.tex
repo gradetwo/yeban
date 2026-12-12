@@ -83,6 +83,8 @@
   \item[crossfade] A gain transition across the overlap of two adjacent clips. 交叉淡化.
   \item[stems] Audio files exported one per track. 分轨.
   \item[sample rate] Samples per second, e.g. 44.1 kHz; the audio-clock reference in project settings. 采样率.
+  \item[bit depth] The three export settings \texttt{16} / \texttt{24} / \texttt{32f}, compared verbatim; any other spelling (such as a bare \texttt{32} or \texttt{32F}) is rejected. FLAC accepts only \texttt{16} / \texttt{24}. 位深.
+  \item[dithering / TPDF] 16/24-bit integer PCM in WAV/BW64 automatically gets TPDF dither, with no off switch; FLAC quantises without dither; \texttt{32f} passes through unchanged, without dither. 抖动.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.
   \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; normalised only when the CLI or MCP explicitly supplies a target, otherwise nothing is normalised. 响度.
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
