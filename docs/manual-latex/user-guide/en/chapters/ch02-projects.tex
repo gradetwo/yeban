@@ -173,7 +173,7 @@ File $\to$ New From Template... opens the template\index{project template} choos
 you saved). Selecting one creates a new project from that skeleton. The chooser
 groups entries by source, then style, then sub-style, and offers a search field
 that filters as you type. Every entry is listed — nothing is folded away; a long
-list scrolls instead of dropping entries. The two factory templates shipped with the app are 「单轨键盘入门」 (a single MIDI keyboard track) and 「鼓机入门」 (a single MIDI drum machine track).
+list scrolls instead of dropping entries. (That is, every scanned entry; a file at the wrong level never appears — see below.) The two factory templates shipped with the app are 「单轨键盘入门」 (a single MIDI keyboard track) and 「鼓机入门」 (a single MIDI drum machine track).
 
 \subsection{Save as template}
 
@@ -194,6 +194,18 @@ from it starts with an empty undo stack.
 User templates can be renamed or deleted directly in the template chooser: renaming happens in place, and deleting requires a second “Confirm Delete” click to confirm. Both actions touch only the user template folder; factory templates remain read-only.
 
 \screenshot{ch02-template-dialog}{The Save As Template dialog showing the three fields, hint line and same-name confirmation state}
+
+\subsection{Template locations, scanning and startup details}
+
+\begin{itemize}
+  \item\textbf{Template roots}: factory templates live in \texttt{assets/templates} under the installed resources root (read-only, never written); user templates live in \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates} on macOS, \texttt{\$XDG\_DATA\_HOME/yeban/templates} on Linux (default \texttt{\textasciitilde{}/.local/share/yeban/templates}), and \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates} on Windows. The user root must be an absolute path under your home directory, or it is rejected.
+  \item \textbf{Scan levels}: only files at exactly three levels, \texttt{<style>/<sub-style>/<name>.yeban}, enter the list; non-directories, non-\texttt{.yeban} files, and files shallower or deeper are silently skipped — a misplaced file simply never appears. A missing root, a read failure, or a non-UTF-8 name goes into the scan diagnostics shown in the chooser; an entry that fails container precheck is still listed but not clickable, with its reason.
+  \item\textbf{Recent list}: at most 10 entries; the same path is de-duplicated and moved to the front, and the oldest entry is evicted when full. Stale paths are pruned in the background; clicking an entry that no longer exists removes it and reports an error. There is no per-entry remove control; clearing the list is only the aether action \texttt{recent-clear}, with no GUI entry point.
+  \item \textbf{Three-segment name validation}: style, sub-style and template name are trimmed and must be non-empty, and must not contain \texttt{/} or \texttt{\textbackslash}, dot segments or a leading \texttt{.}, or control characters; one trailing \texttt{.yeban} is stripped from the name. An existing name first reports that it exists without writing; only confirmation overwrites. Renaming stays in the same folder and never overwrites an existing template.
+  \item\textbf{Embedded-preset refusals}: a template snapshot keeps only referenced assets, clears undo history and strips unmerged proposals; a referenced \texttt{user:} preset must embed a self-contained copy, and saving is refused — no dangling reference is written — when it is missing, corrupt or over the limits (16 MiB read limit, 64 KiB embedded limit).
+  \item\textbf{The startup chooser cannot be switched off}: there is no ``skip the chooser'' or ``reopen the last project'' setting; opening a window without \texttt{--open} always shows the startup chooser (five categories: new, recent, demo, project templates, my templates), while \texttt{--open} goes straight into the project; closing the chooser leaves only a placeholder empty project.
+  \item \textbf{License prefill for new projects}: an empty project is prefilled with license \texttt{GPL-3.0-only} and attribution information, written out with the project metadata on save.
+\end{itemize}
 
 \section{``Recent'' and Recovery}
 

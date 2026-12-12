@@ -177,7 +177,7 @@ Arquivo $\to$ Novo a partir de modelo... abre o seletor de modelos, listando doi
 que você salvou). Selecionar um cria um novo projeto a partir desse esqueleto. O seletor
 agrupa as entradas por origem, depois por estilo e depois por subestilo, e oferece um campo
 de busca que filtra enquanto você digita. Todas as entradas são listadas — nada é dobrado;
-uma lista longa rola em vez de descartar entradas. Os dois modelos de fábrica fornecidos com o aplicativo são 「单轨键盘入门」 (uma única trilha MIDI de teclado) e 「鼓机入门」 (uma única trilha MIDI de máquina de ritmos).
+uma lista longa rola em vez de descartar entradas (ou seja, toda entrada escaneada; um arquivo no nível errado nunca aparece — veja abaixo). Os dois modelos de fábrica fornecidos com o aplicativo são 「单轨键盘入门」 (uma única trilha MIDI de teclado) e 「鼓机入门」 (uma única trilha MIDI de máquina de ritmos).
 
 \subsection{Salvar como modelo}
 
@@ -198,6 +198,18 @@ dele começa com a pilha de desfazer vazia.
 Meus modelos podem ser renomeados ou excluídos diretamente no seletor: a renomeação acontece no lugar e a exclusão exige um segundo clique em «Confirmar exclusão» para confirmar. As duas ações mexem apenas na pasta de modelos do usuário; os modelos de fábrica continuam somente leitura.
 
 \screenshot{ch02-template-dialog}{A caixa de diálogo Salvar como modelo mostrando os três campos, a linha de dica e o estado de confirmação de mesmo nome}
+
+\subsection{Locais de modelos, escaneamento e detalhes de inicialização}
+
+\begin{itemize}
+  \item\textbf{Raízes de modelos}: os modelos de fábrica ficam em \texttt{assets/templates} sob a raiz de recursos instalada (somente leitura, nunca escrita); os modelos do usuário ficam em \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates} no macOS, \texttt{\$XDG\_DATA\_HOME/yeban/templates} no Linux (padrão \texttt{\textasciitilde{}/.local/share/yeban/templates}) e \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates} no Windows. A raiz do usuário deve ser um caminho absoluto sob o seu diretório pessoal, ou é rejeitada.
+  \item \textbf{Níveis de escaneamento}: só entram na lista arquivos em exatamente três níveis, \texttt{<estilo>/<subestilo>/<nome>.yeban}; não diretórios, arquivos que não são \texttt{.yeban} e os mais rasos ou profundos são ignorados em silêncio — um arquivo no lugar errado simplesmente nunca aparece. Raiz ausente, falha de leitura ou nome não UTF-8 vai para os diagnósticos de escaneamento exibidos no seletor; uma entrada que falha na pré-verificação do contêiner continua listada, mas não é clicável, com o motivo.
+  \item\textbf{Lista de recentes}: no máximo 10 entradas; o mesmo caminho é deduplicado e movido para a frente, e a entrada mais antiga é expulsa quando cheia. Caminhos vencidos são podados em segundo plano; clicar numa entrada que não existe mais a remove e relata um erro. Não há remoção por entrada; limpar a lista é só a ação aether \texttt{recent-clear}, sem entrada na GUI.
+  \item \textbf{Validação de nomes de três segmentos}: estilo, subestilo e nome do modelo são aparados e não podem ficar vazios nem conter \texttt{/} ou \texttt{\textbackslash}, segmentos de ponto ou um \texttt{.} inicial, nem caracteres de controle; um \texttt{.yeban} final é removido do nome. Um nome existente primeiro relata que existe sem escrever; só a confirmação sobrescreve. Renomear permanece na mesma pasta e nunca sobrescreve um modelo existente.
+  \item\textbf{Recusas de presets incorporados}: um instantâneo de modelo mantém só os recursos referenciados, limpa o histórico de desfazer e remove propostas não mescladas; um preset \texttt{user:} referenciado deve incorporar uma cópia autossuficiente, e salvar é recusado — nenhuma referência pendurada é escrita — quando ele falta, está corrompido ou acima dos limites (16 MiB de leitura, 64 KiB incorporado).
+  \item\textbf{O seletor de inicialização não pode ser desligado}: não há ajuste de ``pular o seletor'' ou ``reabrir o último projeto''; abrir uma janela sem \texttt{--open} sempre mostra o seletor de inicialização (cinco categorias: novo, recentes, demo, modelos de projeto, meus modelos), enquanto \texttt{--open} entra direto no projeto; fechar o seletor deixa só um projeto vazio de marcador.
+  \item \textbf{Licença pré-preenchida em projetos novos}: um projeto vazio vem pré-preenchido com a licença \texttt{GPL-3.0-only} e informações de attribution, escritas com os metadados do projeto ao salvar.
+\end{itemize}
 
 \section{Projetos recentes e recuperação}
 

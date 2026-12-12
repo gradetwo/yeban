@@ -184,7 +184,7 @@ tipos: \textbf{Plantillas de fábrica}\index{plantilla de proyecto (project temp
 proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
 luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
 mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
-se desplaza en lugar de descartar entradas. Las dos plantillas de fábrica incluidas con la aplicación son 「单轨键盘入门」 (una sola pista MIDI de teclado) y 「鼓机入门」 (una sola pista MIDI de caja de ritmos).
+se desplaza en lugar de descartar entradas. (Es decir, toda entrada escaneada; un archivo en el nivel equivocado nunca aparece, véase abajo.) Las dos plantillas de fábrica incluidas con la aplicación son 「单轨键盘入门」 (una sola pista MIDI de teclado) y 「鼓机入门」 (una sola pista MIDI de caja de ritmos).
 
 \subsection{Guardar como plantilla}
 
@@ -206,6 +206,18 @@ a partir de ella empieza con la pila de deshacer vacía.
 Las plantillas de usuario se pueden renombrar o eliminar directamente en el selector: el cambio de nombre se hace en el sitio y la eliminación exige un segundo clic en «Confirmar eliminación» para confirmar. Ambas acciones afectan solo la carpeta de plantillas de usuario; las plantillas de fábrica siguen siendo de solo lectura.
 
 \screenshot{ch02-template-dialog}{El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre}
+
+\subsection{Ubicaciones de plantillas, escaneo y detalles de inicio}
+
+\begin{itemize}
+  \item\textbf{Raíces de plantillas}: las plantillas de fábrica están en \texttt{assets/templates} bajo la raíz de recursos instalada (solo lectura, nunca se escribe); las plantillas de usuario están en \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates} en macOS, \texttt{\$XDG\_DATA\_HOME/yeban/templates} en Linux (predeterminado \texttt{\textasciitilde{}/.local/share/yeban/templates}) y \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates} en Windows. La raíz de usuario debe ser una ruta absoluta bajo tu directorio personal, o se rechaza.
+  \item \textbf{Niveles de escaneo}: solo entran en la lista los archivos en exactamente tres niveles, \texttt{<estilo>/<subestilo>/<nombre>.yeban}; los no directorios, los archivos que no son \texttt{.yeban} y los más superficiales o profundos se omiten en silencio: un archivo mal ubicado simplemente nunca aparece. Una raíz ausente, un error de lectura o un nombre no UTF-8 va a los diagnósticos de escaneo mostrados en el selector; una entrada que no pasa la comprobación previa del contenedor sigue listada pero no es clicable, con su motivo.
+  \item\textbf{Lista de recientes}: como máximo 10 entradas; la misma ruta se deduplica y pasa al frente, y la entrada más antigua se expulsa cuando está llena. Las rutas caducadas se podan en segundo plano; hacer clic en una entrada que ya no existe la elimina y reporta un error. No hay control para quitar entradas individuales; vaciar la lista es solo la acción aether \texttt{recent-clear}, sin entrada en la GUI.
+  \item \textbf{Validación de nombres de tres segmentos}: estilo, subestilo y nombre de plantilla se recortan y no pueden estar vacíos ni contener \texttt{/} o \texttt{\textbackslash}, segmentos de punto o un \texttt{.} inicial, ni caracteres de control; se quita un \texttt{.yeban} final del nombre. Un nombre existente primero reporta que existe sin escribir; solo la confirmación sobrescribe. Renombrar permanece en la misma carpeta y nunca sobrescribe una plantilla existente.
+  \item\textbf{Rechazos de presets incrustados}: una instantánea de plantilla conserva solo los recursos referenciados, limpia el historial de deshacer y elimina las propuestas sin fusionar; un preset \texttt{user:} referenciado debe incrustar una copia autocontenida, y guardar se rechaza —no se escribe ninguna referencia colgante— cuando falta, está corrupto o supera los límites (16 MiB de lectura, 64 KiB incrustado).
+  \item\textbf{El selector de inicio no se puede desactivar}: no hay ajuste de «saltar el selector» ni de «reabrir el último proyecto»; abrir una ventana sin \texttt{--open} siempre muestra el selector de inicio (cinco categorías: nuevo, recientes, demo, plantillas de proyecto, mis plantillas), mientras que \texttt{--open} entra directo al proyecto; cerrar el selector deja solo un proyecto vacío de marcador.
+  \item \textbf{Licencia prellenada en proyectos nuevos}: un proyecto vacío viene prellenado con la licencia \texttt{GPL-3.0-only} e información de attribution, que se escribe con los metadatos del proyecto al guardar.
+\end{itemize}
 
 \section{Proyectos recientes y recuperación}
 

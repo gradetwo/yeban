@@ -151,7 +151,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \subsection{从模板新建}
 
-「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供搜索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。随应用提供的两个工厂模板是「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机入门」（单条 MIDI 鼓机轨）。
+「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供搜索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的两个工厂模板是「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机入门」（单条 MIDI 鼓机轨）。
 
 \subsection{另存为模板}
 
@@ -160,6 +160,18 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 用户模板可以在模板选择器里直接改名或删除：改名就地编辑，删除需要再点一次「确认删除」。两件事都只动用户模板目录，工厂模板只读。
 
 \screenshot{ch02-template-dialog}{另存为模板对话框，显示三段输入、提示行与同名确认态}
+
+\subsection{模板位置、扫描与启动细节}
+
+\begin{itemize}
+  \item\textbf{模板根目录}：工厂模板在安装资源根下的 \texttt{assets/templates}（只读、从不写入）；用户模板在 macOS 为 \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates}，Linux 为 \texttt{\$XDG\_DATA\_HOME/yeban/templates}（缺省 \texttt{\textasciitilde{}/.local/share/yeban/templates}），Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates}。用户根必须是绝对路径且位于主目录下，否则拒绝使用。
+  \item \textbf{扫描层级}：只有恰好三级 \texttt{<曲风>/<子曲风>/<模板名>.yeban} 的文件才进清单；非目录、非 \texttt{.yeban}、更深或更浅层级的文件被静默跳过——放错位置即无声消失。根目录不存在、读取失败或名称不是 UTF-8 时进扫描诊断并在选择器显示；容器预检失败的条目仍列出但不可点，并带原因。
+  \item\textbf{最近打开清单}：上限 10 条，同路径去重并移到队首，满后最旧条目被挤掉；失效路径在后台剔除，点击已不存在的条目会将其移除并报错。没有单条移除入口，清空清单只有 aether 动作 \texttt{recent-clear}，图形界面无入口。
+  \item \textbf{三段命名校验}：另存为模板的曲风、子曲风、模板名三段都会去空白且不能为空，禁止 \texttt{/} 与 \texttt{\textbackslash}、点段与以 \texttt{.} 开头、控制字符；模板名会剥掉一个尾随 \texttt{.yeban}。同名时先报已存在、不写盘，确认后才覆盖；改名在同目录换名，不覆盖已有模板。
+  \item\textbf{预制内嵌拒绝面}：模板快照只保留被引用的资产，撤销历史清空、未合并提案剥离；引用的 \texttt{user:} 预制必须能内嵌自包含副本，缺失、损坏或超限（读取上限 16 MiB、内嵌上限 64 KiB）时拒绝保存，不写出悬空引用。
+  \item\textbf{启动选择器不可关闭}：设置里没有「跳过选择器」或「重开上次工程」开关；开窗口且未给 \texttt{--open} 时每次必出启动选择器（新建、最近、演示、工程模板、我的模板五分类），给了 \texttt{--open} 则直进工程；关闭选择器只保留占位空工程。
+  \item \textbf{新建工程许可证预填}：空工程预填许可证 \texttt{GPL-3.0-only} 与 attribution 署名信息，保存时随工程元数据写出。
+\end{itemize}
 
 \section{「最近打开」与恢复}
 

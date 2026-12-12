@@ -179,7 +179,7 @@ Fichier $\to$ Nouveau à partir d'un modèle... ouvre le sélecteur de modèles,
 que vous avez enregistrés). La sélection d'un modèle crée un nouveau projet à partir de ce squelette.
 Le sélecteur regroupe les entrées par source, puis style, puis sous-style, et propose un
 champ de recherche qui filtre au fil de la frappe. Toutes les entrées sont listées — rien
-n'est replié ; une longue liste défile au lieu de perdre des entrées. Les deux modèles d'usine livrés avec l'application sont 「单轨键盘入门」 (une seule piste MIDI de clavier) et 「鼓机入门」 (une seule piste MIDI de boîte à rythmes).
+n'est replié ; une longue liste défile au lieu de perdre des entrées (c'est-à-dire toute entrée analysée ; un fichier au mauvais niveau n'apparaît jamais — voir ci-dessous). Les deux modèles d'usine livrés avec l'application sont 「单轨键盘入门」 (une seule piste MIDI de clavier) et 「鼓机入门」 (une seule piste MIDI de boîte à rythmes).
 
 \subsection{Enregistrer comme modèle}
 
@@ -201,6 +201,18 @@ d'annulation vide.
 Les modèles utilisateur peuvent être renommés ou supprimés directement dans le sélecteur : le renommage se fait sur place et la suppression exige un second clic sur « Confirmer la suppression » pour confirmer. Ces deux actions ne touchent que le dossier des modèles utilisateur ; les modèles d’usine restent en lecture seule.
 
 \screenshot{ch02-template-dialog}{La boîte de dialogue Enregistrer sous le modèle montrant les trois champs, la ligne d'indice et l'état de confirmation du même nom}
+
+\subsection{Emplacements des modèles, analyse et détails de démarrage}
+
+\begin{itemize}
+  \item\textbf{Racines des modèles} : les modèles d'usine vivent dans \texttt{assets/templates} sous la racine de ressources installée (lecture seule, jamais écrite) ; les modèles utilisateur vivent dans \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates} sous macOS, \texttt{\$XDG\_DATA\_HOME/yeban/templates} sous Linux (par défaut \texttt{\textasciitilde{}/.local/share/yeban/templates}) et \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates} sous Windows. La racine utilisateur doit être un chemin absolu sous votre dossier personnel, sinon elle est rejetée.
+  \item \textbf{Niveaux d'analyse} : seuls les fichiers à exactement trois niveaux, \texttt{<style>/<sous-style>/<nom>.yeban}, entrent dans la liste ; les non-répertoires, les fichiers non-\texttt{.yeban} et ceux plus hauts ou plus profonds sont ignorés en silence — un fichier mal placé n'apparaît tout simplement jamais. Une racine absente, une erreur de lecture ou un nom non UTF-8 va dans les diagnostics d'analyse affichés dans le sélecteur ; une entrée qui échoue au pré-contrôle du conteneur reste listée mais non cliquable, avec sa raison.
+  \item\textbf{Liste des récents} : 10 entrées au maximum ; le même chemin est dédupliqué et placé en tête, et l'entrée la plus ancienne est évincée quand la liste est pleine. Les chemins périmés sont élagués en arrière-plan ; cliquer une entrée qui n'existe plus la retire et signale une erreur. Il n'y a pas de retrait par entrée ; vider la liste relève uniquement de l'action aether \texttt{recent-clear}, sans point d'entrée GUI.
+  \item \textbf{Validation des noms en trois segments} : style, sous-style et nom du modèle sont élagués, ne doivent pas être vides et ne doivent contenir ni \texttt{/} ni \texttt{\textbackslash}, ni segments point ou \texttt{.} initial, ni caractères de contrôle ; un \texttt{.yeban} final est retiré du nom. Un nom existant signale d'abord qu'il existe sans écrire ; seule la confirmation écrase. Renommer reste dans le même dossier et n'écrase jamais un modèle existant.
+  \item\textbf{Refus de presets embarqués} : un instantané de modèle ne conserve que les ressources référencées, vide l'historique d'annulation et retire les propositions non fusionnées ; un preset \texttt{user:} référencé doit embarquer une copie autonome, et l'enregistrement est refusé — aucune référence pendante n'est écrite — s'il est absent, corrompu ou au-delà des limites (16 MiB en lecture, 64 KiB embarqué).
+  \item\textbf{Le sélecteur de démarrage ne peut pas être désactivé} : il n'y a pas de réglage « passer le sélecteur » ou « rouvrir le dernier projet » ; ouvrir une fenêtre sans \texttt{--open} affiche toujours le sélecteur de démarrage (cinq catégories : nouveau, récents, démo, modèles de projet, mes modèles), tandis que \texttt{--open} entre directement dans le projet ; fermer le sélecteur ne laisse qu'un projet vide de substitution.
+  \item \textbf{Licence pré-remplie des nouveaux projets} : un projet vide est pré-rempli avec la licence \texttt{GPL-3.0-only} et des informations d'attribution, écrites avec les métadonnées du projet à l'enregistrement.
+\end{itemize}
 
 \section{Projets récents et récupération}
 

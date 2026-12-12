@@ -177,7 +177,7 @@ Datei $\to$ Neu aus Vorlage... öffnet die Vorlagenauswahl mit zwei Arten:
 gespeicherte). Die Auswahl einer Vorlage erstellt ein neues Projekt aus diesem Skelett.
 Die Auswahl gruppiert die Einträge nach Quelle, dann Stil, dann Unterstil, und bietet
 ein Suchfeld, das beim Tippen filtert. Alle Einträge werden aufgelistet — nichts wird
-ausgeblendet; eine lange Liste scrollt, statt Einträge zu verwerfen. Die zwei mitgelieferten Werksvorlagen sind 「单轨键盘入门」 (eine einzelne MIDI-Keyboard-Spur) und 「鼓机入门」 (eine einzelne MIDI-Drum-Machine-Spur).
+ausgeblendet; eine lange Liste scrollt, statt Einträge zu verwerfen. (Gemeint sind alle gescannten Einträge; eine Datei auf falscher Ebene erscheint nie — siehe unten.) Die zwei mitgelieferten Werksvorlagen sind 「单轨键盘入门」 (eine einzelne MIDI-Keyboard-Spur) und 「鼓机入门」 (eine einzelne MIDI-Drum-Machine-Spur).
 
 \subsection{Als Vorlage speichern}
 
@@ -199,6 +199,18 @@ Projekt mit einem leeren Undo-Stapel beginnt.
 Eigene Vorlagen lassen sich im Vorlagenauswahlfenster direkt umbenennen oder löschen: Umbenennen geschieht an Ort und Stelle, Löschen verlangt einen zweiten Klick auf „Löschen bestätigen“ zur Bestätigung. Beides betrifft nur den Ordner der eigenen Vorlagen; Werksvorlagen bleiben schreibgeschützt.
 
 \screenshot{ch02-template-dialog}{Der Dialog „Als Vorlage speichern“ mit drei Feldern, Hinweiszeile und Bestätigungszustand bei gleichem Namen}
+
+\subsection{Vorlagenorte, Scan und Startdetails}
+
+\begin{itemize}
+  \item\textbf{Vorlagenwurzeln}: Werksvorlagen liegen in \texttt{assets/templates} unter der installierten Ressourcenwurzel (nur lesbar, wird nie beschrieben); Benutzervorlagen liegen unter macOS in \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates}, unter Linux in \texttt{\$XDG\_DATA\_HOME/yeban/templates} (Standard \texttt{\textasciitilde{}/.local/share/yeban/templates}) und unter Windows in \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates}. Die Benutzerwurzel muss ein absoluter Pfad unter Ihrem Home-Verzeichnis sein, sonst wird sie abgelehnt.
+  \item \textbf{Scan-Ebenen}: Nur Dateien auf genau drei Ebenen, \texttt{<Stil>/<Unterstil>/<Name>.yeban}, kommen in die Liste; Nicht-Verzeichnisse, Nicht-\texttt{.yeban}-Dateien sowie flacher oder tiefer liegende Dateien werden still übersprungen — eine falsch abgelegte Datei erscheint einfach nie. Eine fehlende Wurzel, ein Lesefehler oder ein Nicht-UTF-8-Name landet in der in der Auswahl gezeigten Scan-Diagnose; ein Eintrag, der die Container-Vorprüfung nicht besteht, wird trotzdem aufgelistet, ist aber nicht anklickbar und trägt seinen Grund.
+  \item\textbf{Zuletzt-Liste}: höchstens 10 Einträge; derselbe Pfad wird dedupliziert und nach vorn gesetzt, der älteste Eintrag wird bei voller Liste verdrängt. Veraltete Pfade werden im Hintergrund entfernt; ein Klick auf einen nicht mehr existierenden Eintrag entfernt ihn und meldet einen Fehler. Es gibt kein Entfernen pro Eintrag; geleert wird die Liste nur über die aether-Aktion \texttt{recent-clear}, ohne GUI-Einstieg.
+  \item \textbf{Namensprüfung der drei Segmente}: Stil, Unterstil und Vorlagenname werden getrimmt und dürfen nicht leer sein und kein \texttt{/} oder \texttt{\textbackslash}, keine Punktsegmente oder führendes \texttt{.} und keine Steuerzeichen enthalten; ein abschließendes \texttt{.yeban} wird vom Namen entfernt. Ein vorhandener Name meldet zuerst, dass er existiert, ohne zu schreiben; erst die Bestätigung überschreibt. Umbenennen bleibt im selben Ordner und überschreibt nie eine vorhandene Vorlage.
+  \item\textbf{Ablehnung eingebetteter Presets}: Ein Vorlagen-Snapshot behält nur referenzierte Assets, leert den Undo-Verlauf und entfernt nicht zusammengeführte Vorschläge; ein referenziertes \texttt{user:}-Preset muss eine eigenständige Kopie einbetten, und das Speichern wird abgelehnt — es wird keine baumelnde Referenz geschrieben —, wenn es fehlt, beschädigt ist oder die Grenzen überschreitet (16 MiB Lesegrenze, 64 KiB Einbettungsgrenze).
+  \item\textbf{Die Startauswahl lässt sich nicht abschalten}: Es gibt keine Einstellung „Auswahl überspringen“ oder „letztes Projekt erneut öffnen“; ein Fenster ohne \texttt{--open} zeigt immer die Startauswahl (fünf Kategorien: Neu, Zuletzt, Demo, Projektvorlagen, Meine Vorlagen), während \texttt{--open} direkt ins Projekt geht; das Schließen der Auswahl lässt nur ein leeres Platzhalterprojekt zurück.
+  \item \textbf{Lizenz-Vorbelegung neuer Projekte}: Ein leeres Projekt ist mit der Lizenz \texttt{GPL-3.0-only} und Attribution-Angaben vorbelegt, die beim Speichern mit den Projekt-Metadaten geschrieben werden.
+\end{itemize}
 
 \section{„Zuletzt geöffnet“ und Wiederherstellung}
 
