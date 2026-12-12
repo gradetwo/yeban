@@ -393,7 +393,7 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 推奨ファイル名の生成順序：まずタイトルを Unicode 文字で先頭 64 文字に切り取り、次にサニタイズし（英数字・空白・\texttt{-}・\texttt{\_} を残し、それ以外は \texttt{-} に折る）、最後に trim します。何も残らなければ（全て句読点／空白のタイトル含む）\texttt{yeban} にフォールバックします。
 
 \begin{tipbox}
-\textbf{上級・自動化向けリファレンス（ヘッドレス時のパス規約と CLI 書き出し）}：上書き確認を拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。
+\textbf{上級・自動化向けリファレンス（ヘッドレス時のパス規約と CLI 書き出し）}：上書き確認を拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。CLI パスの拡張子は \texttt{.mid} または \texttt{.midi} でなければならず、拡張子がない場合は \texttt{.mid} が自動で補われます。
 \end{tipbox}
 
 \subsection{MIDI の読み込み}

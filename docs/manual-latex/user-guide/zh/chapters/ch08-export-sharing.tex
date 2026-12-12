@@ -377,7 +377,7 @@ GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件�
 新建未保存工程落文档目录下的 \texttt{Yeban/}，文件名 \texttt{ui-export.mid}。目标
 文件已存在时，对话框装配会先问一次原生覆盖确认；NoPicker 装配按拒绝覆盖处理，
 与命令行 \texttt{--export-midi} 同一策略。要明确指定任意路径，走命令行
-\texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。
+\texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。CLI 路径的扩展名须为 \texttt{.mid} 或 \texttt{.midi}；无扩展名时自动补 \texttt{.mid}。
 \end{tipbox}
 
 导入侧，「文件 $\to$ 导入 MIDI 文件...」先弹原生文件选择框（\texttt{.mid}/
