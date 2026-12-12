@@ -135,7 +135,7 @@ Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique mo
   \node[box, right=of c] (d) {Insert 2};
   \node[box, right=of d] (e) {Medidor};
   \node[box, right=of e] (f) {Pan};
-  \node[box, right=of f] (g) {Master bus};
+  \node[box, right=of f] (g) {Barramento principal};
   \draw[->] (a)--(b); \draw[->] (b)--(t); \draw[->] (t)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e); \draw[->] (e)--(f); \draw[->] (f)--(g);
 \end{tikzpicture}
 \caption{Ordem real do sinal: instrumento $\to$ fader (\texttt{volume\_db}, antes dos inserts) $\to$ ganho de entrada (trim, início da cadeia) e inserts (em ordem) $\to$ medidor de nível (após inserts, antes do pan) $\to$ pan $\to$ barramento master}

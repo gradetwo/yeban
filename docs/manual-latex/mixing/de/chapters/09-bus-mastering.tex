@@ -7,7 +7,13 @@ Ein Bus\index{Bus-Bearbeitung} ist der Ort, an dem mehrere Spuren zusammenkommen
 
 \section{Signalfluss von den Spuren zur Datei}
 
-Der Bus-Weg lässt sich in einem Satz zusammenfassen: Spur-Gerätekette $\rightarrow$ Spur-Fader/Pan $\rightarrow$ Send-Kante $\rightarrow$ Aux-Return $\rightarrow$ Master-Summe $\rightarrow$ Master-Fader $\rightarrow$ Master-Insert-Kette $\rightarrow$ Export-Limiter (optional) $\rightarrow$ Quantisierung/Dither $\rightarrow$ WAV.
+Der Bus-Weg hat zwei Ordnungen, die nicht vermischt werden dürfen.
+
+\textbf{Offline/Export:} Spur-Gerätekette $\rightarrow$ Spur-Fader/Pan $\rightarrow$ Send-Kante $\rightarrow$ Aux-Return $\rightarrow$ Master-Summe $\rightarrow$ Master-Eingangsstufen-Fader $\rightarrow$ Master-Insert-Kette $\rightarrow$ Master-Ausgangsstufe $\rightarrow$ Export-Limiter (optional) $\rightarrow$ Quantisierung/Dither $\rightarrow$ WAV.
+
+\textbf{Live-Monitoring:} Spur-Gerätekette $\rightarrow$ Spur-Fader/Pan $\rightarrow$ Send-Kante $\rightarrow$ Aux-Return $\rightarrow$ Master-Summe $\rightarrow$ Master-Insert-Kette $\rightarrow$ Master-Ausgangsstufen-Pan $\rightarrow$ Master-Fader $\rightarrow$ Monitoring-Ausgang.
+
+Das Diagramm unten zeigt nur die Offline-/Export-Ordnung; wenden Sie seine Fader-/Insert-Ordnung nicht auf die Live-Engine an.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -31,18 +37,18 @@ Der Bus-Weg lässt sich in einem Satz zusammenfassen: Spur-Gerätekette $\righta
 \end{tikzpicture}
 \end{center}
 
-Der Master-Fader sitzt \textbf{vor} der Insert-Kette, nicht dahinter. Wird der Fader angehoben, steigt der Pegel, der in EQ, Kompression und Reverb eintritt, mit; der Export-Limiter ist die letzte Stufe nach den Inserts. Nutze den Master-Fader nicht, um einen Limiter auszugleichen, und behandle ihn nicht als Mastering-Gain: Der Fader ändert den Drive in die Insert-Kette, der Limiter die endgültige Decke.
+Im Offline-/Export-Pfad sitzt der Master-Fader \textbf{vor} der Insert-Kette: Wird der Fader angehoben, steigt der Pegel, der in EQ, Kompression und Reverb eintritt, mit, und der Export-Limiter ist die letzte Stufe nach den Inserts. In der Live-Engine läuft zuerst die Master-Insert-Kette, dann das Master-Ausgangsstufen-Pan, dann der Master-Fader; das Anheben des Live-Faders ändert den Monitoring-Pegel, aber nicht den Drive in Inserts, die den Bus bereits bearbeitet haben. Nutze die Fader-Position des einen Pfads nicht, um den anderen zu erklären, und behandle den Master-Fader nicht als Mastering-Gain: Der Export-Limiter setzt die endgültige Decke.
 
 \section{Aux-Returns und Sends}
 
 Eine Aux-Return-Spur hat die Art \texttt{AuxReturn}; sie existiert für Summierung und gemeinsame Bearbeitung, nicht als Instrumentenplatz. Es gibt zwei Anlagewege:
 
 \begin{itemize}
-  \item der Spurnmenü-Eintrag „+ New auxiliary bus track“;
-  \item die Schaltfläche „+ Aux return“ im Send-Bereich des Geräte-Racks.
+  \item der Spurnmenü-Eintrag „+ Neue Aux-Bus-Spur“;
+  \item die Schaltfläche „+ Aux-Return“ im Send-Bereich des Geräte-Racks.
 \end{itemize}
 
-Ist sie vorhanden, öffne das Geräte-Rack einer Anzeigespur, schalte mit der Zielauswahl zum gewünschten Aux-Return und klicke dann auf „New send“. Eine Send-Kante trägt genau ein Gain-Feld, \texttt{gain\_db}; es gibt keinen Pre/Post-Schalter. Die Oberfläche hat keine Wahl „Send-Punkt vor/nach dem Fader“, also unterstelle keine Pre/Post-Konvention aus einer anderen DAW.
+Ist sie vorhanden, öffne das Geräte-Rack einer Anzeigespur, schalte mit der Zielauswahl zum gewünschten Aux-Return und klicke dann auf „Neuer Send“. Eine Send-Kante trägt genau ein Gain-Feld, \texttt{gain\_db}; es gibt keinen Pre/Post-Schalter. Die Oberfläche hat keine Wahl „Send-Punkt vor/nach dem Fader“, also unterstelle keine Pre/Post-Konvention aus einer anderen DAW.
 
 \screenshot{bus-aux-send}{Send-Bereich im Geräte-Rack mit einer Send-Kante zu einem Aux-Return, sichtbarer Aux-Effektkette und Send-Gain}
 
@@ -97,7 +103,7 @@ Bus-Bearbeitung beginnt mit „zuerst die Quelle richten, dann den Bus“. Eine 
 
 \begin{enumerate}
   \item \textbf{Master-EQ}: nur kleine Korrekturen. Den Low Cut des Channel Strips nutzen, um unhörbare/DC-nahe Energie unter 20--30 Hz zu entfernen; Mitten/Höhen nur um 1--2 dB bewegen, wenn der ganze Mix zu hell oder zu dunkel ist. Den Master nicht benutzen, um das Problem einer einzelnen Spur zu suchen.
-  \item \textbf{Master-Kompression}: den Compressor als Klebstoff nutzen, meist nur 1--3 dB Gain Reduction; um 2:1 beginnen, mit einer Attack, die Transienten nicht greift, und einem Release, das nicht pumpt. Der Kompressor sitzt in der Insert-Kette und der Fader davor, also ändert Fader-Schieben den Kompressor-Eingang; zuerst den Fader setzen, dann die Schwelle.
+  \item \textbf{Master-Kompression}: den Compressor als Klebstoff nutzen, meist nur 1--3 dB Gain Reduction; um 2:1 beginnen, mit einer Attack, die Transienten nicht greift, und einem Release, das nicht pumpt. Der Kompressor sitzt in der Insert-Kette. Im Offline-/Export-Pfad ist der Fader vor ihm, also ändert Fader-Schieben den Kompressor-Eingang; im Live-Monitoring läuft die Insert-Kette vor dem Fader, also ändert der Live-Fader den Kompressor-Drive nicht. Setzen Sie den Offline-/Export-Fader und die Schwelle gemeinsam, und beurteilen Sie das Ergebnis am Export.
   \item \textbf{Master-Limiting}: Das Limiter-Gerät hat Threshold, Ceiling, Release, Lookahead und einen True-Peak-Schalter; der Bus-Limiter des Exportdialogs ist ein anderer, fester Schalter. Beide nicht unwissentlich anlassen, sonst gibt es zwei Limiting-Stufen, und die zweite ist nicht einstellbar.
 \end{enumerate}
 

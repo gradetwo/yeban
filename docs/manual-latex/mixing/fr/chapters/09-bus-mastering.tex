@@ -7,7 +7,13 @@ Un bus est l'endroit où plusieurs pistes convergent pour être traitées ensemb
 
 \section{Flux de signaux des pistes vers le fichier}
 
-Le trajet du bus peut être réduit à une seule phrase : chaîne de périphériques de piste $\rightarrow$ piste fader/pan $\rightarrow$ send edge $\rightarrow$ retour auxiliaire $\rightarrow$ master sum $\rightarrow$ master fader $\rightarrow$ master insert chaîne $\rightarrow$ export limiter (facultatif) $\rightarrow$ quantification/dither $\rightarrow$ WAV.
+Le trajet du bus a deux ordres qu'il ne faut pas confondre.
+
+\textbf{Hors ligne/exportation :} chaîne de périphériques de piste $\rightarrow$ fader/pan de piste $\rightarrow$ send edge $\rightarrow$ retour auxiliaire $\rightarrow$ somme du bus principal $\rightarrow$ fader d'étage d'entrée du bus principal $\rightarrow$ chaîne d'inserts du bus principal $\rightarrow$ étage de sortie du bus principal $\rightarrow$ limiteur d'exportation (facultatif) $\rightarrow$ quantification/dither $\rightarrow$ WAV.
+
+\textbf{Monitoring en temps réel :} chaîne de périphériques de piste $\rightarrow$ fader/pan de piste $\rightarrow$ send edge $\rightarrow$ retour auxiliaire $\rightarrow$ somme du bus principal $\rightarrow$ chaîne d'inserts du bus principal $\rightarrow$ panoramique d'étage de sortie $\rightarrow$ fader du bus principal $\rightarrow$ sortie de monitoring.
+
+Le diagramme ci-dessous ne montre que l'ordre hors ligne/exportation ; n'appliquez pas son ordre fader/inserts au moteur en direct.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -31,15 +37,15 @@ Le trajet du bus peut être réduit à une seule phrase : chaîne de périphéri
 \end{tikzpicture}
 \end{center}
 
-Le fader du bus principal se trouve \textbf{avant} la chaîne d'inserts, pas après elle. Poussez le fader vers le haut et le niveau qui entre dans l'EQ, la compression et la réverbération augmente avec lui ; le limiteur d'exportation n'intervient qu'après les inserts. N'utilisez pas le fader du bus principal pour compenser un limiteur, et ne le traitez pas comme un gain de mastering : le fader change le niveau d'attaque dans la chaîne d'inserts, tandis que le limiteur change le plafond final.
+Dans le chemin hors ligne/exportation, le fader du bus principal se trouve \textbf{avant} la chaîne d'inserts : poussez le fader vers le haut et le niveau qui entre dans l'EQ, la compression et la réverbération augmente avec lui, et le limiteur d'exportation n'intervient qu'après les inserts. Dans le moteur en direct, la chaîne d'inserts du bus principal passe d'abord, puis le panoramique d'étage de sortie, puis le fader du bus principal ; pousser le fader en direct change le niveau de monitoring, mais pas le niveau d'attaque dans les inserts qui ont déjà traité le bus. N'utilisez pas la position du fader d'un chemin pour expliquer l'autre, et ne traitez pas le fader du bus principal comme un gain de mastering : le limiteur d'exportation fixe le plafond final.
 
 \section{Retours auxiliaires et envois}
 
 Une piste de retour auxiliaire a le genre \texttt{AuxReturn}; elle existe pour le summing et le traitement partagé, et non pour l'hébergement d'un instrument. Il y a deux entrées de création :
 
 \begin{itemize}
-\item l'élément de menu de piste «+ Nouvelle piste auxiliaire de bus»;
-\item le bouton « + Aux return » du rack de périphériques, dans la zone d'envoi.
+\item l'élément de menu de piste «+ Nouvelle piste de bus auxiliaire»;
+\item le bouton « + Retour auxiliaire » du rack de périphériques, dans la zone d'envoi.
 \end{itemize}
 
 Une fois la piste créée, ouvrez la zone d'envoi du rack de périphériques de la piste affichée, cliquez sur « Nouvel envoi » et choisissez ce retour auxiliaire comme destination. Un bord d'envoi ne porte qu'un champ de gain, \texttt{gain\_db} ; il n'y a pas de commutateur pré/post. L'interface utilisateur n'offre pas de choix de point d'envoi pré/post-fader : ne supposez pas les conventions pré/post d'un autre DAW.
@@ -97,7 +103,7 @@ Le traitement du bus commence par « régler la source d'abord, puis le bus ». 
 
 \begin{enumerate}
 \item \textbf{EQ du bus principal} : petites corrections seulement. Utilisez le coupe-bas de la bande de canal pour enlever l'énergie inaudible ou proche du continu en dessous de 20--30 Hz ; ne touchez aux médiums et aux aigus que de 1 à 2 dB, et seulement quand le mixage entier est trop clair ou trop sombre. N'utilisez pas le bus principal pour balayer le problème d'une seule piste.
-\item \textbf{Compression du bus principal} : utilisez le Compresseur comme colle, généralement seulement 1 à 3 dB de réduction de gain ; commencez autour de 2:1, avec une attaque qui ne mord pas sur les transitoires et une release qui ne pompe pas. Le compresseur est dans la chaîne d'inserts et le fader est avant lui, donc pousser le fader change l'entrée du compresseur ; réglez le fader d'abord, puis le seuil.
+\item \textbf{Compression du bus principal} : utilisez le Compresseur comme colle, généralement seulement 1 à 3 dB de réduction de gain ; commencez autour de 2:1, avec une attaque qui ne mord pas sur les transitoires et une release qui ne pompe pas. Le compresseur est dans la chaîne d'inserts. Dans le chemin hors ligne/exportation, le fader est avant lui, donc pousser le fader change l'entrée du compresseur ; en monitoring en direct, la chaîne d'inserts passe avant le fader, donc le fader en direct ne change pas l'attaque du compresseur. Réglez ensemble le fader et le seuil hors ligne/exportation, et jugez le résultat à l'exportation.
 \item \textbf{Limiteur du bus principal} : le périphérique Limiteur a un seuil, un plafond, une release, un lookahead et un commutateur de vraie crête ; le limiteur de bus de la boîte de dialogue d'exportation est un interrupteur fixe différent. Ne faites pas tourner les deux à la fois sans le savoir, sinon vous obtenez deux étages de limitation et le second n'est pas réglable.
 \end{enumerate}
 
@@ -108,16 +114,16 @@ Le traitement du bus commence par « régler la source d'abord, puis le bus ». 
 \small
 \begin{tabular}{@{}p{0.18\linewidth}p{0.27\linewidth}p{0.27\linewidth}p{0.20\linewidth}@{}}
 \hline
- & Device-chain Limiter & Export-dialog limiter & Loudness normalization \\
+ & Limiteur de chaîne de périphériques & Limiteur de la boîte de dialogue d'exportation & Normalisation de la sonorité \\
 \hline
-Position & inside the master insert chain & after the master fader/\allowbreak automation, before quantization & after rendering, before quantization \\
-Parameters & threshold/\allowbreak ceiling/\allowbreak release/\allowbreak lookahead/\allowbreak true peak & fixed 0.9 threshold, 0.95 ceiling, 33-frame lookahead, true-peak detection off & target LUFS\index{sonie intégrée (LUFS)} + true-peak ceiling (CLI/MCP) \\
-Default & exists only when inserted & off & no target, no action \\
-Adjustable & device parameters & on/off only & target and ceiling \\
-Stored in project & yes (device chain) & no (per-export modifier) & no (per-export modifier) \\
+Position & dans la chaîne d'inserts du bus principal & après le fader du bus principal/\allowbreak l'automatisation, avant la quantification & après le rendu, avant la quantification \\
+Paramètres & seuil/\allowbreak plafond/\allowbreak release/\allowbreak lookahead/\allowbreak vraie crête & seuil fixe de 0,9, plafond de 0,95, lookahead de 33 frames, détection de vraie crête désactivée & LUFS cible\index{sonie intégrée (LUFS)} + plafond de vraie crête (CLI/MCP) \\
+Par défaut & existe seulement une fois inséré & désactivé & pas de cible, pas d'action \\
+Réglable & paramètres du périphérique & marche/arrêt seulement & cible et plafond \\
+Enregistré dans le projet & oui (chaîne de périphériques) & non (modificateur par exportation) & non (modificateur par exportation) \\
 \hline
 \end{tabular}
-\caption{Device-chain limiter, export limiter and loudness normalization are different things}
+\caption{Le limiteur de chaîne de périphériques, le limiteur d'exportation et la normalisation de la sonorité sont trois choses différentes}
 \label{tab:limiters}
 \end{table}
 
@@ -128,20 +134,20 @@ Le Limiteur de la chaîne de périphériques est le seul limiteur réglable ; so
 \small
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
 \hline
-Parameter & Meaning & Range & Default \\
+Paramètre & Signification & Plage & Par défaut \\
 \hline
-\texttt{limiter\_threshold\_db} & threshold level at which limiting starts & −30–0 dBFS & −1 dBFS \\
-\texttt{limiter\_ceiling\_db} & output ceiling limit & −6–0 dBFS & −0.3 dBFS \\
-\texttt{limiter\_release\_ms} & release time & 10–1000 ms & 80 ms \\
-\texttt{limiter\_lookahead} & lookahead length & 1–192 samples & 48 samples \\
-\texttt{limiter\_true\_peak} & 0 = sample peak; 1 = true-peak detection & 0/1 & 1 \\
+\texttt{limiter\_threshold\_db} & niveau de seuil à partir duquel la limitation commence & −30–0 dBFS & −1 dBFS \\
+\texttt{limiter\_ceiling\_db} & plafond de sortie maximal & −6–0 dBFS & −0,3 dBFS \\
+\texttt{limiter\_release\_ms} & durée de release & 10–1000 ms & 80 ms \\
+\texttt{limiter\_lookahead} & longueur de lookahead & 1–192 échantillons & 48 échantillons \\
+\texttt{limiter\_true\_peak} & 0 = pic échantillon ; 1 = détection de vraie crête & 0/1 & 1 \\
 \hline
 \end{tabular}
-\caption{Device-chain limiter parameter contract}
+\caption{Contrat de paramètres du limiteur de chaîne de périphériques}
 \label{tab:limiter-params}
 \end{table}
 
-These five fields belong to the Limiter device in the master-bus insert chain. The export-dialog limiter in Table~\ref{tab:limiters} is a fixed per-export switch with no corresponding control; do not take its 33-frame lookahead, 0.9 threshold and 0.95 ceiling as the values of these five fields.
+Ces cinq champs appartiennent au périphérique Limiteur dans la chaîne d'inserts du bus principal. Le limiteur de la boîte de dialogue d'exportation du tableau~\ref{tab:limiters} est un interrupteur fixe par exportation sans commande correspondante ; ne prenez pas son lookahead de 33 frames, son seuil de 0,9 et son plafond de 0,95 pour les valeurs de ces cinq champs.
 
 Le limiteur fixe de la boîte de dialogue d'exportation a un délai de lookahead de 33 frames ; le chemin d'exportation compense ces 33 frames, de sorte que la longueur de sortie et la chronologie ne changent pas. Son plafond linéaire de 0,95 vaut environ $-0,45$ dBFS et son seuil de 0,9 environ $-0,92$ dBFS. Il ne fait pas de détection de vraie crête par suréchantillonnage, il ne peut donc pas garantir une « vraie crête sous $-1,0$ dBTP » ; pour cette garantie, lisez la ligne de mesure après exportation ou utilisez le plafond de normalisation de la sonorité CLI/MCP.
 
@@ -312,7 +318,7 @@ Storing export-limiter settings in the project & none; it is a per-export boolea
 \textbf{Dans Yeban} : gardez une marge de crête raisonnable sur le bus principal et vérifiez les lectures globales par rapport aux cibles de sonorité à l'exportation, au lieu de concasser les transitoires de batterie pour un décibel de plus.
 \end{tipbox}
 
-\section{Exercise}
+\section{Exercice}
 
 
 \begin{exercise}

@@ -7,7 +7,13 @@ Um bus é onde várias faixas se encontram e são processadas juntas; a masteriz
 
 \section{Fluxo de sinal das faixas ao arquivo}
 
-O caminho do bus pode ser resumido em uma frase: cadeia de dispositivos da faixa $\rightarrow$ fader/pan da faixa $\rightarrow$ aresta de send $\rightarrow$ retorno auxiliar $\rightarrow$ soma do master $\rightarrow$ master fader $\rightarrow$ cadeia de inserts do master $\rightarrow$ limitador de exportação (opcional) $\rightarrow$ quantização/dither $\rightarrow$ WAV.
+O caminho do bus tem duas ordens que não devem ser confundidas.
+
+\textbf{Offline/exportação:} cadeia de dispositivos da faixa $\rightarrow$ fader/pan da faixa $\rightarrow$ aresta de send $\rightarrow$ retorno auxiliar $\rightarrow$ soma do master $\rightarrow$ fader de estágio de entrada do master $\rightarrow$ cadeia de inserts do master $\rightarrow$ estágio de saída do master $\rightarrow$ limitador de exportação (opcional) $\rightarrow$ quantização/dither $\rightarrow$ WAV.
+
+\textbf{Monitoração em tempo real:} cadeia de dispositivos da faixa $\rightarrow$ fader/pan da faixa $\rightarrow$ aresta de send $\rightarrow$ retorno auxiliar $\rightarrow$ soma do master $\rightarrow$ cadeia de inserts do master $\rightarrow$ pan de estágio de saída $\rightarrow$ master fader $\rightarrow$ saída de monitoração.
+
+O diagrama abaixo mostra apenas a ordem offline/exportação; não aplique sua ordem de fader/inserts ao motor ao vivo.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -31,7 +37,7 @@ O caminho do bus pode ser resumido em uma frase: cadeia de dispositivos da faixa
 \end{tikzpicture}
 \end{center}
 
-O master fader fica \textbf{antes} da cadeia de inserts, não depois dela. Suba o fader e o nível que entra no EQ, na compressão e no reverb sobe junto; o limitador de exportação é o último estágio, depois dos inserts. Não use o master fader para compensar um limitador, nem o trate como ganho de masterização: o fader muda o drive que entra na cadeia de inserts, enquanto o limitador muda o teto final.
+Na rota offline/exportação, o master fader fica \textbf{antes} da cadeia de inserts: suba o fader e o nível que entra no EQ, na compressão e no reverb sobe junto, e o limitador de exportação é o último estágio, depois dos inserts. No motor ao vivo, a cadeia de inserts do master vem primeiro, depois o pan de estágio de saída, e por fim o master fader; subir o fader ao vivo muda o nível de monitoração, mas não o drive que entra nos inserts que já processaram o bus. Não use a posição do fader de uma rota para explicar a outra, nem trate o master fader como ganho de masterização: o limitador de exportação define o teto final.
 
 \section{Retornos auxiliares e sends}
 
@@ -97,7 +103,7 @@ O processamento de bus começa com ``corrija a fonte primeiro, depois corrija o 
 
 \begin{enumerate}
   \item \textbf{EQ do master}: só pequenas correções. Use o corte de graves do channel strip para remover a energia inaudível/próxima de DC abaixo de 20--30 Hz; mova a região de médios/agudos em 1--2 dB só quando a mixagem inteira estiver brilhante demais ou escura demais. Não use o master para fazer uma varredura atrás do problema de uma só faixa.
-  \item \textbf{Compressão do master}: use o Compressor como cola, geralmente só 1--3 dB de redução de ganho; comece em torno de 2:1, com um ataque que não agarre os transientes e uma liberação que não bombeie. O compressor está na cadeia de inserts e o fader está antes dele, então empurrar o fader muda a entrada do compressor; ajuste o fader primeiro, depois o limiar.
+  \item \textbf{Compressão do master}: use o Compressor como cola, geralmente só 1--3 dB de redução de ganho; comece em torno de 2:1, com um ataque que não agarre os transientes e uma liberação que não bombeie. O compressor está na cadeia de inserts. Na rota offline/exportação, o fader está antes dele, então empurrar o fader muda a entrada do compressor; na monitoração ao vivo, a cadeia de inserts vem antes do fader, então o fader ao vivo não muda o drive do compressor. Ajuste juntos o fader e o limiar de offline/exportação, e julgue o resultado na exportação.
   \item \textbf{Limitação do master}: o dispositivo Limiter tem limiar, teto, liberação, lookahead e uma chave de true peak; o limitador de bus da caixa de diálogo de exportação é uma chave fixa diferente. Não deixe os dois ligados sem saber, ou você terá dois estágios de limitação e o segundo não é ajustável.
 \end{enumerate}
 
