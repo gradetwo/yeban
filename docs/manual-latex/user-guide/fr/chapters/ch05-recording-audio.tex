@@ -169,10 +169,20 @@ l’opération échoue bruyamment en indiquant la raison.
 
 La ligne d’état de la boîte indique l’état courant, et la liste des ports marque le périphérique connecté d’une coche. « Rafraîchir les périphériques » réénumère les ports ; si le périphérique connecté disparaît, ou si son nom cesse d’être unique, l’application le déconnecte et demande d’en choisir un autre. Les événements en direct vont à la piste MIDI sélectionnée à ce moment-là ; si aucune piste MIDI n’est sélectionnée, ils sont ignorés. Si la compilation n’inclut pas la fonctionnalité \texttt{midi-input}, l’ouverture de la boîte affiche l’erreur de fonctionnalité désactivée au lieu de la liste des ports.
 
+« Désactiver l’entrée MIDI » déconnecte. Pendant la connexion, les événements arrivent
+directement au moteur et sont audibles. Le bouton « Entrée MIDI (matériel) » de la barre
+des modules fait une capture séparée de 3 secondes par défaut, et écrit les notes appariées sur la
+première piste hors bus principal contenant un clip MIDI ; en l’absence d’une telle piste,
+l’opération échoue bruyamment en indiquant la raison.
+
+La ligne d’état de la boîte indique l’état courant, la liste des ports marque le périphérique connecté d’une coche, et « Rafraîchir les périphériques » réénumère les ports ; si le périphérique connecté disparaît, ou que son nom cesse d’être unique, l’application le déconnecte et demande d’en choisir un autre. Les événements en direct vont à la piste MIDI sélectionnée.
+
 Backends de plateforme : l’entrée MIDI physique est fournie par la bibliothèque
 \texttt{midir}. Sous Windows, elle utilise le backend Windows par défaut de midir, sous
 macOS CoreMIDI, sous Linux ALSA ; un périphérique doit être visible par le système
 d’exploitation avant de pouvoir apparaître dans la liste des ports.
+
+Deux variables d’environnement les remplacent : \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} remplace le nom du port, \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} la durée de capture, qui doit seulement être une valeur finie supérieure à 0 --- la voie graphique n’impose aucun plafond.
 
 La commande \texttt{--midi-in} est une capture par lots à fenêtre fixe, pas un
 enregistrement synchronisé sur le transport : la capture démarre et s’arrête avec l’option,

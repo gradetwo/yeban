@@ -205,6 +205,10 @@ Der CLI-Einstieg besteht aus fünf Schaltern; Standardwerte und Ablehnungsregeln
 
 „Die Partitur reagiert“ und „der Klang reagiert“ sind zwei Dinge: Nur \texttt{--midi-in-write-notes} verändert das Projekt, nur \texttt{--midi-in-render} erzeugt Klang.
 
+Zwei Umgebungsvariablen überschreiben beides: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} überschreibt den Portnamen, \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} die Aufnahmedauer, die nur ein endlicher Wert grösser als 0 sein muss --- im GUI-Pfad gibt es keine Obergrenze.
+
+Der CLI-Pfad \texttt{--midi-in} ist eine Stapelaufnahme mit festem Fenster, keine transport-synchronisierte Aufnahme: Die Aufnahme startet und stoppt mit dem Schalter, liest die Transportposition nicht, nutzt keinen Count-in und erzeugt keinen Audioclip; Ereignisse werden gepuffert und erst am Ende der Aufnahme verarbeitet („einmal aufnehmen, einmal verarbeiten“). Er ist ein eigener Einstieg, getrennt von der Live-Verbindung der GUI oben.
+
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 
 Die Zuordnungsverwaltung von MIDI Learn (einen CC an Lautstärke oder Panorama der ausgewählten Spur binden) hat nur den in diesem Abschnitt beschriebenen Zugang über den GUI-Einstellungsdialog; MCP, CLI und Tastaturkürzel bieten diesen Zugang nicht. Zuordnungskurve und Ansteuerungsregeln stehen in Kapitel 11.

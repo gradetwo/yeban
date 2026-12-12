@@ -150,6 +150,8 @@ Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración 
 
 La línea de estado del cuadro indica el estado actual, y la lista de puertos marca el dispositivo conectado con una marca de verificación. «Actualizar dispositivos» vuelve a enumerar los puertos; si el dispositivo conectado desaparece, o su nombre deja de ser único, la aplicación lo desconecta y pide elegir otro. Los eventos en vivo van a la pista MIDI seleccionada en ese momento; si no hay ninguna pista MIDI seleccionada, se descartan. Si la compilación se hizo sin la característica \texttt{midi-input}, abrir el cuadro muestra el error de característica desactivada en lugar de la lista de puertos.
 
+La línea de estado del cuadro indica el estado actual, y la lista de puertos marca el dispositivo conectado con una marca de verificación. «Actualizar dispositivos» vuelve a enumerar los puertos; si el dispositivo conectado desaparece, o su nombre deja de ser único, la aplicación lo desconecta y pide elegir otro. Los eventos en vivo van a la pista MIDI seleccionada en ese momento; basta con que esa pista exista y sea una pista MIDI, sin necesidad de ningún clip MIDI (la exigencia de clip pertenece solo al botón de captura «Entrada MIDI (hardware)» de la barra de módulos, descrito arriba). Si la compilación se hizo sin la característica \texttt{midi-input}, abrir el cuadro muestra el error de característica desactivada en lugar de la lista de puertos.
+
 Entrada en línea de comando: \texttt{--midi-in} abre un puerto de entrada MIDI físico, captura durante una ventana fija (\texttt{--midi-in-seconds}, 3 segundos por defecto, 600 como máximo; el comando siempre termina cuando se acaba la ventana; la línea de informe lleva dos contadores: \texttt{unsupported=} (mensajes recibidos sin contenido) y \texttt{dropped-events=} (eventos descartados porque el anillo estaba lleno)) y luego deposita los eventos en la partitura o en sonido.
 
 \begin{itemize}
@@ -205,6 +207,10 @@ La entrada por línea de comandos consta de cinco interruptores; los valores por
 \end{itemize}
 
 «La partitura reacciona» y «el sonido reacciona» son dos cosas: solo \texttt{--midi-in-write-notes} toca el proyecto, solo \texttt{--midi-in-render} produce sonido.
+
+Dos variables de entorno los sobrescriben: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} sobrescribe el nombre del puerto y \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} la duración de la captura, que solo debe ser un valor finito mayor que 0 --- la ruta gráfica no impone ningún tope.
+
+La ruta \texttt{--midi-in} de la línea de comando es una captura por lotes de ventana fija, no una grabación sincronizada con el transporte: la captura empieza y termina con la opción, no lee la posición del transporte, no usa la cuenta atrás y no produce ningún clip de audio; los eventos se guardan primero en el búfer y se procesan solo al final de la captura («capturar un pasaje, procesar una vez»). Es una entrada distinta de la conexión en vivo de la interfaz descrita arriba.
 
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 

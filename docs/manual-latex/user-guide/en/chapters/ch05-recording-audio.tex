@@ -176,9 +176,13 @@ disconnects it. While connected, events are sent to the engine as they arrive an
 
 The dialog's status line shows the current state, and the port list marks the connected device with a check mark. ``Refresh devices'' re-enumerates the ports; if the connected device disappears, or its name stops being unique, the application disconnects it and asks you to choose another. Live events go to the currently selected MIDI track; when no MIDI track is selected they are dropped. If the build lacks the \texttt{midi-input} feature, opening the dialog shows the feature-not-enabled error instead of the port list.
 
+The dialog's status line shows the current state, the port list marks the connected device with a check mark, and Refresh devices re-enumerates the ports; if the connected device disappears, or its name is no longer unique, the app disconnects it and asks you to choose again. Live events go to the currently selected MIDI track.
+
 Platform backends: physical MIDI input is provided by the \texttt{midir} library. On
 Windows it uses midir's default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
 device must be visible to the operating system before it can appear in the port list.
+
+Two environment variables override both: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} overrides the port name, and \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} the capture duration, which only has to be a finite value greater than 0 --- the GUI path imposes no upper bound.
 
 The CLI \texttt{--midi-in} path is a fixed-window batch capture, not transport-synchronised
 recording: capture starts and stops with the switch, it does not read the transport

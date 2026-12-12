@@ -205,6 +205,10 @@ A entrada por linha de comando consiste em cinco interruptores; os valores padr�
 
 «A partitura reage» e «o som reage» são duas coisas: só \texttt{--midi-in-write-notes} mexe no projeto, só \texttt{--midi-in-render} produz som.
 
+Duas variáveis de ambiente os substituem: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} substitui o nome da porta e \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} a duração da captura, que só precisa ser um valor finito maior que 0 --- o caminho gráfico não impõe teto.
+
+O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa contagem regressiva e não produz nenhum clipe de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
+
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 
 A gestão de mapeamentos do MIDI Learn (vincular um CC ao volume ou ao panorama da faixa selecionada) tem apenas o acesso pela caixa de diálogo de ajustes da GUI descrito nesta subseção; MCP, a CLI e os atalhos de teclado não oferecem esse acesso. A curva de mapeamento e as regras de acionamento estão no capítulo 11.
