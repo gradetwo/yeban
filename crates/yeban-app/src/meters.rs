@@ -347,6 +347,9 @@ pub fn sanitize_dbfs(value: f32) -> f32 {
 #[must_use]
 pub fn display_dbfs(value: f32) -> String {
     let value = sanitize_dbfs(value);
+    if value == METER_FLOOR_DBFS {
+        return "-120.0".to_owned();
+    }
     if value > 0.0 {
         format!("+{value:.1}")
     } else {
@@ -373,6 +376,10 @@ pub fn amplitude_fraction(amplitude: f32) -> f32 {
 struct IntegratedLoudnessAccumulator {
     counts: Vec<u64>,
     power_sums: Vec<f64>,
+    min_bin: usize,
+    max_bin: usize,
+    dirty: bool,
+    cached_lufs: Option<f32>,
 }
 
 impl IntegratedLoudnessAccumulator {
@@ -384,12 +391,22 @@ impl IntegratedLoudnessAccumulator {
         Self {
             counts: vec![0; Self::BINS],
             power_sums: vec![0.0; Self::BINS],
+            min_bin: Self::BINS,
+            max_bin: 0,
+            dirty: false,
+            cached_lufs: None,
         }
     }
 
     fn reset(&mut self) {
-        self.counts.fill(0);
-        self.power_sums.fill(0.0);
+        if self.min_bin <= self.max_bin && self.max_bin < Self::BINS {
+            self.counts[self.min_bin..=self.max_bin].fill(0);
+            self.power_sums[self.min_bin..=self.max_bin].fill(0.0);
+        }
+        self.min_bin = Self::BINS;
+        self.max_bin = 0;
+        self.dirty = false;
+        self.cached_lufs = None;
     }
 
     fn push_block(&mut self, momentary_lufs: f32) {
@@ -405,16 +422,33 @@ impl IntegratedLoudnessAccumulator {
         let power = 10.0_f64.powf((lufs + 0.691) / 10.0);
         self.counts[bin] = self.counts[bin].saturating_add(1);
         self.power_sums[bin] += power;
+        if bin < self.min_bin {
+            self.min_bin = bin;
+        }
+        if bin > self.max_bin {
+            self.max_bin = bin;
+        }
+        self.dirty = true;
     }
 
-    fn integrated_lufs(&self) -> Option<f32> {
+    fn integrated_lufs(&mut self) -> Option<f32> {
+        if !self.dirty {
+            return self.cached_lufs;
+        }
+        self.dirty = false;
+        if self.min_bin > self.max_bin || self.max_bin >= Self::BINS {
+            self.cached_lufs = None;
+            return None;
+        }
+        let range = self.min_bin..=self.max_bin;
         let mut abs_count = 0_u64;
         let mut abs_power = 0.0_f64;
-        for i in 0..Self::BINS {
+        for i in range.clone() {
             abs_count = abs_count.saturating_add(self.counts[i]);
             abs_power += self.power_sums[i];
         }
         if abs_count == 0 || abs_power <= 0.0 {
+            self.cached_lufs = None;
             return None;
         }
         let mean_abs = abs_power / (abs_count as f64);
@@ -422,7 +456,7 @@ impl IntegratedLoudnessAccumulator {
 
         let mut rel_count = 0_u64;
         let mut rel_power = 0.0_f64;
-        for i in 0..Self::BINS {
+        for i in range {
             if self.counts[i] == 0 {
                 continue;
             }
@@ -433,11 +467,13 @@ impl IntegratedLoudnessAccumulator {
             }
         }
         if rel_count == 0 || rel_power <= 0.0 {
+            self.cached_lufs = None;
             return None;
         }
         let mean_rel = rel_power / (rel_count as f64);
         let lufs = (-0.691 + 10.0 * mean_rel.log10()) as f32;
-        lufs.is_finite().then_some(lufs)
+        self.cached_lufs = lufs.is_finite().then_some(lufs);
+        self.cached_lufs
     }
 }
 
@@ -453,6 +489,8 @@ pub struct MeterRuntime {
     length_mismatch_reported: bool,
     /// 过载**锁存**（节点身份 → 是否曾经过载）。`MeterBoard` 每帧都是"当下"，
     over_latched: std::collections::BTreeMap<String, bool>,
+    /// 已解析的轨道 ULID 缓存，避免 60Hz `snapshot` 每帧对每条轨重复解析 Crockford Base32。
+    parsed_ids: std::collections::BTreeMap<String, yeban_model::EntityId>,
     /// 主总线门限积分响度累积器（T-FIX-2003941）。
     master_integrated: IntegratedLoudnessAccumulator,
     /// 最近一次已喂入积分/真峰值保持的主总线量子号（防同一量子重复记账）。
@@ -482,6 +520,7 @@ impl MeterRuntime {
             stale_ticks: 0,
             length_mismatch_reported: false,
             over_latched: std::collections::BTreeMap::new(),
+            parsed_ids: std::collections::BTreeMap::new(),
             master_integrated: IntegratedLoudnessAccumulator::new(),
             master_last_quantum: None,
             master_true_peak_hold_dbtp: None,
@@ -505,6 +544,7 @@ impl MeterRuntime {
         self.scratch.clear();
         self.stale_ticks = 0;
         self.length_mismatch_reported = false;
+        self.parsed_ids.clear();
         self.master_integrated.reset();
         self.master_last_quantum = None;
         self.master_true_peak_hold_dbtp = None;
@@ -574,14 +614,55 @@ impl MeterRuntime {
     #[must_use]
     /// ⭐ T-FIX-521：这里顺带**锁存过载** —— 任一阵发过 `peak_dbfs > 0.0`，该节点的
     pub fn snapshot(&mut self, view: &ViewState) -> MeterSnapshot {
-        let mut shot = snapshot(view, &self.board, self.is_stale());
+        let stale = self.is_stale();
+        let board_empty = self.board.is_empty();
+        let parsed_ids = &mut self.parsed_ids;
+        let board = &self.board;
+        let mut find = |id: &str| {
+            if board_empty {
+                return None;
+            }
+            if let Some(node) = parsed_ids.get(id) {
+                return board.latest(node);
+            }
+            let node = id.parse::<yeban_model::EntityId>().ok()?;
+            parsed_ids.insert(id.to_owned(), node);
+            board.latest(&node)
+        };
+        let mut tracks = Vec::with_capacity(view.tracks.len());
+        for track in &view.tracks {
+            let meter = match find(&track.id) {
+                Some(frame) => ChannelMeter::from_frame(track.index, track.name.clone(), frame),
+                None => ChannelMeter::silent(track.index, track.id.clone(), track.name.clone()),
+            };
+            tracks.push(meter);
+        }
+        let master = view.master.as_ref().map(|master| match find(&master.id) {
+            Some(frame) => ChannelMeter::from_frame(master.index, master.name.clone(), frame),
+            None => ChannelMeter::silent(master.index, master.id.clone(), master.name.clone()),
+        });
+        let master_true_peak_dbtp = master.as_ref().and_then(|m| {
+            (m.quantum.is_some()
+                && m.true_peak_dbtp.is_finite()
+                && m.true_peak_dbtp > METER_FLOOR_DBFS)
+                .then_some(m.true_peak_dbtp)
+        });
+        let mut shot = MeterSnapshot {
+            tracks,
+            master,
+            quantum: self.board.latest_quantum(),
+            nodes_seen: self.board.len(),
+            stale,
+            master_integrated_lufs: None,
+            master_true_peak_dbtp,
+        };
         for meter in shot.tracks.iter_mut().chain(shot.master.iter_mut()) {
-            let latched = self
-                .over_latched
-                .entry(meter.node_id.clone())
-                .or_insert(false);
-            *latched |= meter.over;
-            meter.over = *latched;
+            if let Some(latched) = self.over_latched.get_mut(meter.node_id.as_str()) {
+                *latched |= meter.over;
+                meter.over = *latched;
+            } else {
+                self.over_latched.insert(meter.node_id.clone(), meter.over);
+            }
         }
         if let Some(master) = &shot.master
             && let Some(q) = master.quantum

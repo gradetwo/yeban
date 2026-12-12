@@ -4778,25 +4778,6 @@ pub(super) fn timeline_block_ids_match(ui: &MainWindow, view: &ViewState) -> boo
         })
 }
 
-/// 只构造横向视口（含两侧余量）内的片段块；`index` 仍是全量顺序，选中标志照旧按它索引。
-pub(super) fn view_to_timeline_blocks_window(
-    view: &ViewState,
-    viewport_width: f32,
-    scroll_x: f32,
-) -> Vec<TimelineBlockData> {
-    // 预取两侧各一个视口：滚动在预取带内时模型不变，Slint 只移 `scroll-x`，
-    // 避免每个滚轮事件都重建/重挂 42 条轨的块模型；越过预取带才重算。
-    let overscan = viewport_width.max(320.0);
-    let left = scroll_x.max(0.0) - overscan;
-    let right = scroll_x.max(0.0) + viewport_width.max(0.0) + overscan;
-    view.clips
-        .iter()
-        .enumerate()
-        .filter(|(_, clip)| clip_in_horizontal_window(clip.x, clip.width, left, right))
-        .map(|(index, clip)| timeline_block_data(view, clip, index))
-        .collect()
-}
-
 pub(super) fn clip_in_horizontal_window(
     clip_x: f32,
     clip_width: f32,
@@ -4809,6 +4790,7 @@ pub(super) fn clip_in_horizontal_window(
 }
 
 /// 按轨道下标分组同一批片段块：UI 每条轨只遍历自己的片段，避免 42×4802 的空判。
+#[cfg(test)]
 pub(super) fn timeline_blocks_by_track(
     track_count: usize,
     blocks: &[TimelineBlockData],
@@ -4830,31 +4812,62 @@ pub(super) fn timeline_blocks_by_track(
     rows
 }
 
-pub(super) fn timeline_blocks_by_track_equal(
-    current: &ModelRc<ModelRc<TimelineBlockData>>,
-    next: &[Vec<TimelineBlockData>],
-) -> bool {
-    use slint::Model as _;
-    current.row_count() == next.len()
-        && current.iter().zip(next).all(|(row, expected)| {
-            row.row_count() == expected.len()
-                && expected.iter().enumerate().all(|(index, block)| {
-                    row.row_data(index)
-                        .is_some_and(|got| timeline_block_equal(&got, block))
-                })
-        })
+/// 直接按轨道分桶构造横向视口（含两侧余量）内的片段块，省去扁平中间数组与逐块克隆。
+fn timeline_blocks_by_track_window(
+    view: &ViewState,
+    viewport_width: f32,
+    scroll_x: f32,
+) -> Vec<Vec<TimelineBlockData>> {
+    let overscan = viewport_width.max(320.0);
+    let left = scroll_x.max(0.0) - overscan;
+    let right = scroll_x.max(0.0) + viewport_width.max(0.0) + overscan;
+    let track_count = view.tracks.len();
+    let mut rows: Vec<Vec<TimelineBlockData>> = (0..track_count).map(|_| Vec::new()).collect();
+    for (index, clip) in view.clips.iter().enumerate() {
+        if !clip_in_horizontal_window(clip.x, clip.width, left, right) {
+            continue;
+        }
+        let block = timeline_block_data(view, clip, index);
+        let Some(row) = usize::try_from(block.track_id - 1)
+            .ok()
+            .and_then(|track_index| rows.get_mut(track_index))
+        else {
+            eprintln!(
+                "[yeban-app] 时间轴片段 {} 的轨道下标 {} 不在 {} 条轨道内，已跳过该片段",
+                block.index, block.track_id, track_count
+            );
+            continue;
+        };
+        row.push(block);
+    }
+    rows
 }
 
 /// 把横向视口内的片段按轨发布给 UI；滚动与整份重投影共用这一条写入口。
+///
+/// 轨道数未变时按轨就地 diff：未变轨道零通知，长度一致轨道仅替换变更行，
+/// 仅对可见片段数发生增减的单个轨道替换内层 `VecModel`，避免整棵轨道树重建。
 pub(super) fn publish_timeline_blocks_window(
     ui: &MainWindow,
     view: &ViewState,
     viewport_width: f32,
     scroll_x: f32,
 ) {
-    let blocks = view_to_timeline_blocks_window(view, viewport_width, scroll_x);
-    let by_track = timeline_blocks_by_track(view.tracks.len(), &blocks);
-    if timeline_blocks_by_track_equal(&ui.get_timeline_blocks_by_track(), &by_track) {
+    use slint::Model as _;
+    let by_track = timeline_blocks_by_track_window(view, viewport_width, scroll_x);
+    let current = ui.get_timeline_blocks_by_track();
+    if let Some(outer) =
+        slint::Model::as_any(&current).downcast_ref::<VecModel<ModelRc<TimelineBlockData>>>()
+        && outer.row_count() == by_track.len()
+    {
+        for (track_index, next_row) in by_track.into_iter().enumerate() {
+            let updated_in_place = outer.row_data(track_index).is_some_and(|existing_row| {
+                update_model_in_place(&existing_row, &next_row, timeline_block_equal, Clone::clone)
+            });
+            if !updated_in_place {
+                outer.set_row_data(track_index, ModelRc::new(VecModel::from(next_row)));
+            }
+        }
         return;
     }
     let rows: Vec<ModelRc<TimelineBlockData>> = by_track

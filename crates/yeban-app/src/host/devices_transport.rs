@@ -2077,26 +2077,61 @@ pub(super) fn apply_master(ui: &MainWindow, view: &ViewState) {
         ui.set_selected_track_index(resolved_idx);
     }
     let Some(master) = view.master.as_ref() else {
-        ui.set_master_name("Master".into());
-        ui.set_master_volume_display("".into());
-        ui.set_master_volume_fraction(0.0);
-        ui.set_master_pan("C".into());
-        ui.set_master_pan_value(0.0);
-        ui.set_master_mute(false);
-        ui.set_master_solo(false);
-        ui.set_master_color(to_color(DEFAULT_TRACK_COLOR));
-        ui.set_master_color_label("".into());
+        set_str_if_changed(ui.get_master_name(), "Master", |v| ui.set_master_name(v));
+        set_str_if_changed(ui.get_master_volume_display(), "", |v| {
+            ui.set_master_volume_display(v)
+        });
+        set_val_if_changed(
+            ui.get_master_volume_fraction().to_bits(),
+            0.0_f32.to_bits(),
+            |_| ui.set_master_volume_fraction(0.0),
+        );
+        set_str_if_changed(ui.get_master_pan(), "C", |v| ui.set_master_pan(v));
+        set_val_if_changed(
+            ui.get_master_pan_value().to_bits(),
+            0.0_f32.to_bits(),
+            |_| ui.set_master_pan_value(0.0),
+        );
+        set_val_if_changed(ui.get_master_mute(), false, |v| ui.set_master_mute(v));
+        set_val_if_changed(ui.get_master_solo(), false, |v| ui.set_master_solo(v));
+        let default_color = to_color(DEFAULT_TRACK_COLOR);
+        set_val_if_changed(ui.get_master_color(), default_color, |v| {
+            ui.set_master_color(v)
+        });
+        set_str_if_changed(ui.get_master_color_label(), "", |v| {
+            ui.set_master_color_label(v)
+        });
         return;
     };
-    ui.set_master_name(master.name.clone().into());
-    ui.set_master_volume_display(master.volume_display.clone().into());
-    ui.set_master_volume_fraction(master.volume_fraction);
-    ui.set_master_pan(master.pan_display.clone().into());
-    ui.set_master_pan_value((master.pan_millis as f32 / 1000.0).clamp(-1.0, 1.0));
-    ui.set_master_mute(master.mute);
-    ui.set_master_solo(master.solo);
-    ui.set_master_color(to_color(master.color_rgb));
-    ui.set_master_color_label(master.color_hex.clone().into());
+    set_str_if_changed(ui.get_master_name(), &master.name, |v| {
+        ui.set_master_name(v)
+    });
+    set_str_if_changed(
+        ui.get_master_volume_display(),
+        &master.volume_display,
+        |v| ui.set_master_volume_display(v),
+    );
+    set_val_if_changed(
+        ui.get_master_volume_fraction().to_bits(),
+        master.volume_fraction.to_bits(),
+        |_| ui.set_master_volume_fraction(master.volume_fraction),
+    );
+    set_str_if_changed(ui.get_master_pan(), &master.pan_display, |v| {
+        ui.set_master_pan(v)
+    });
+    let pan_val = (master.pan_millis as f32 / 1000.0).clamp(-1.0, 1.0);
+    set_val_if_changed(
+        ui.get_master_pan_value().to_bits(),
+        pan_val.to_bits(),
+        |_| ui.set_master_pan_value(pan_val),
+    );
+    set_val_if_changed(ui.get_master_mute(), master.mute, |v| ui.set_master_mute(v));
+    set_val_if_changed(ui.get_master_solo(), master.solo, |v| ui.set_master_solo(v));
+    let color = to_color(master.color_rgb);
+    set_val_if_changed(ui.get_master_color(), color, |v| ui.set_master_color(v));
+    set_str_if_changed(ui.get_master_color_label(), &master.color_hex, |v| {
+        ui.set_master_color_label(v)
+    });
 }
 
 /// 把一次电平抽帧的结果写进界面（`[ARCH-UI-002]` 的"更新 Slint Properties"）。
