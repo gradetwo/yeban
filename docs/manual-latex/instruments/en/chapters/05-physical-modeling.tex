@@ -64,7 +64,7 @@ Parameter & Meaning & Suggested range & Default \\
 \texttt{mix} & Beam string$\leftrightarrow$beam mix $b$ & 0–1 & 0 \\
 \texttt{aspect} & 2D aspect ratio $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & Excitation position (normalized) & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & Pickup position (normalized) & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & Pickup position (normalized) & 0–1 & 0.5 \\
 \texttt{coupling} & Two-resonator coupling $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & Second resonator pitch ratio & 0.25–4 & 1.0 \\
 \hline
@@ -85,7 +85,7 @@ Yeban has two excitations: \texttt{NoiseBurst} (a deterministic-seed noise burst
 
 The partial ceiling is 64 per resonator. Configuration fills from low index upward and stops when frequency reaches $0.495\times$ sample rate, so the active count per resonator is usually below 64; with two-resonator coupling a voice can hold up to $2\times64$ partials in total; two-dimensional models enumerate in the deterministic order $(1,1),(2,1),(2,2),(3,1),\dots$. The membrane gain-compensation ceiling is 64 and the other three are 32; that is a compensation clamp for long decays, not "only 32 partials".
 
-\section{Current state: DSP core only}
+\section{Current state: modal resonator wired}
 
 The current \texttt{yeban-dsp} crate implements \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, two-resonator coupling, and the 64-partial-per-resonator ceiling, but this modal synthesizer\index{modal synthesis} is not yet wired into track instrument slots or GUI/MCP controls (by contrast, the related \texttt{CombFilter} resonator is wired into both real-time and offline insert chains via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). For the modal instrument itself, that means:
 
@@ -99,6 +99,8 @@ The current \texttt{yeban-dsp} crate implements \texttt{ModalModel::String/\allo
 This chapter therefore cannot be an operation guide. The instrument entry in the device rack has no "physical modeling" category; if something similar appears, check whether it is another source first, and do not turn nonexistent controls according to this parameter table.
 
 \screenshot{instrument-rack-synth-presets}{The device-rack instrument entry is open; only current synth presets and SFZ sources are listed, with no physical-modeling category or parameter panel.}
+
+Current-state correction and guitar sounds: the built-in modal resonator is wired and sounds — its 13 parameters (recognition key \texttt{modal\_model}, including pickup position \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}) are adjustable via MCP and the project file, and the pickup position's actual consumed names are \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}. The GUI still has no parameter surface; the ``DSP core only, not yet wired'' statement above is outdated. The guitar SFZ sounds are emilyguitar and Spanish Classical Guitar, with missing-sound category Guitar; electric-guitar pickup positions (neck/bridge, single/humbucker) have no option and can only come from SFZ regions and keyswitches — Yeban provides no pickup-position switch.
 
 \section{When it will matter}
 

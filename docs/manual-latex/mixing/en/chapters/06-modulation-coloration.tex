@@ -169,6 +169,8 @@ to 1. Crackle needs both \texttt{noise\_crackle\_density} and
 \texttt{noise\_seed} is rounded to an integer, and the same seed reproduces the
 same sequence.
 
+Assembling a guitar chain, and the comb filter's role: Yeban has no amp/cab/wah/fuzz device of its own (see below); the substitute guitar chain follows the fixed order tape saturation $\to$ clipper $\to$ convolution with a real IR as the cabinet, with the modulation family (chorus/flanger/vibrato) adding space and movement. The order is fixed; convolution cannot move before the distortion. Most of these devices have no GUI knobs, so parameters are written via the project or MCP; the \texttt{fx:convolution}, \texttt{fx:clipper}, and \texttt{fx:tape} actions can install them, while the track menu offers only EQ/Reverb/Compressor/Delay. The comb filter \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} is wired into the insert chain and shapes resonances, but it is not cabinet simulation; the cabinet is the convolution real-IR route.
+
 \section{Built-in devices Yeban does not have}
 
 \begin{table}[htbp]

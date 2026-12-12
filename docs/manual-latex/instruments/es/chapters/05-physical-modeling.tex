@@ -88,7 +88,7 @@ Parámetro & Significado & Rango sugerido & Predeterminado \\
 \texttt{mix} & Mezcla cuerda$\leftrightarrow$viga $b$ & 0–1 & 0 \\
 \texttt{aspect} & Relación de aspecto 2D $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & Posición de excitación (normalizada) & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & Posición de pastilla (normalizada) & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & Posición de pastilla (normalizada) & 0–1 & 0.5 \\
 \texttt{coupling} & Acoplamiento de dos resonadores $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & Relación de altura del segundo resonador & 0.25–4 & 1.0 \\
 \hline
@@ -130,7 +130,7 @@ bidimensionales enumeran en el orden determinista $(1,1),(2,1),(2,2),(3,1),\dots
 techo de compensación de ganancia de la membrana es 64 y el de los otros tres es 32;
 es un límite de compensación para caídas largas, no ``solo 32 parciales''.
 
-\section{Estado actual: solo el núcleo DSP}
+\section{Estado actual: resonador modal conectado}
 
 El crate \texttt{yeban-dsp} actual implementa
 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
@@ -159,6 +159,8 @@ aparece algo parecido, comprueba primero si es otra fuente y no gires controles
 inexistentes según esta tabla de parámetros.
 
 \screenshot{instrument-rack-synth-presets}{La entrada de instrumento del rack de dispositivos está abierta; solo se enumeran los presets de sinte actuales y las fuentes SFZ, sin categoría de modelado físico ni panel de parámetros.}
+
+Corrección del estado actual y sonidos de guitarra: el resonador modal integrado está conectado y suena: sus 13 parámetros (clave de reconocimiento \texttt{modal\_model}, incluida la posición de pastilla \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}) se ajustan por MCP y por el archivo de proyecto, y los nombres realmente consumidos de la posición son \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}. La interfaz sigue sin superficie de parámetros; la afirmación anterior de «solo núcleo DSP, aún no conectado» está obsoleta. Los sonidos SFZ de guitarra son emilyguitar y Spanish Classical Guitar, con categoría de sonido ausente Guitar; las posiciones de pastilla de guitarra eléctrica (mástil/puente, simple/humbucker) no tienen opción y solo pueden venir de regiones SFZ y keyswitches: Yeban no ofrece selector de posición.
 
 \section{Cuándo importará}
 

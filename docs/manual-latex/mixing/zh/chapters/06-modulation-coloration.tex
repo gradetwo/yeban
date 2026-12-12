@@ -167,6 +167,8 @@
 爆裂声要 \texttt{noise\_crackle\_density} 与 \texttt{noise\_crackle\_level} 同时非 0；
 任一为 0 就静音。\texttt{noise\_seed} 会取整，同一个种子复现同一串随机序列。
 
+吉他链拼装与梳状分工：夜半没有 amp/cab/wah/fuzz 本体（见下节），替代吉他链按固定链序拼：磁带饱和 $\to$ 削波 $\to$ 卷积真实 IR 当箱体，调制族（合唱/镶边/颤音）作空间与运动感点缀；链序固定，卷积不能移到失真之前。多数器件没有 GUI 旋钮，参数需经工程或 MCP 写入；\texttt{fx:convolution}、\texttt{fx:clipper}、\texttt{fx:tape} 动作可装这些器件，而轨道菜单只有 EQ/Reverb/Compressor/Delay 四项。梳状滤波 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 已接入插入链，可做共振峰塑形与拨弦共振，但它不是箱体模拟；箱体走卷积真实 IR 路线，两者不要混为一谈。
+
 \section{夜半没有的内置器件}
 
 \begin{table}[htbp]

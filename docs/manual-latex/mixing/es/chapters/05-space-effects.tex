@@ -49,7 +49,7 @@ Yeban expone ambas rutas: una pista seleccionada puede «instalar reverberación
 Dispositivo & DSP & Alcance en la interfaz \\
 \hline
 Freeverb & 8 peines + 4 pasos todo en cada canal, entrada mono sumada, anchura húmeda en estéreo & «Instalar reverberación» de un clic en la pista seleccionada; el bus maestro tiene «instalar reverberación». Los parámetros son de solo lectura, sin mandos \\
-Reverberación por convolución & Sintetiza una RI a partir del tiempo de caída y la semilla, y luego convoluciona; no carga un archivo de RI externo & Sin botón «instalar convolución»; solo mediante inserción genérica de dispositivo por proyecto/MCP; la tarjeta del dispositivo muestra los parámetros reconocidos \\
+Reverberación por convolución & Sintetiza una RI a partir del tiempo de caída y la semilla, y luego convoluciona; también puede cargar un activo de RI real vía MCP & Sin botón «instalar convolución»; solo mediante inserción genérica de dispositivo por proyecto/MCP; la tarjeta del dispositivo muestra los parámetros reconocidos \\
 Retardo ping-pong & Ecos alternos izquierda/derecha, realimentación limitada a 0,95, último dispositivo de espacio tras la convolución; después sigue el limitador & Sin botón manual «instalar retardo»; los estilos de batería de fábrica añaden uno automáticamente, o mediante MCP \\
 \hline
 \end{tabular}
@@ -110,9 +110,11 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \label{tab:conv-params}
 \end{table}
 
-La RI de convolución no es un archivo externo; el motor la sintetiza a partir de \texttt{conv\_ir\_decay\_s} y \texttt{conv\_ir\_seed}. La caída es una constante de tiempo exponencial, no un T60. Cambiar la semilla cambia el detalle aleatorio de la RI, no el tamaño de la sala. \texttt{conv\_ir\_stereo} se fija en la construcción: 0 significa que ambos canales usan la misma RI; distinto de cero significa que el canal derecho usa una segunda RI derivada de la semilla más una constante de proporción áurea. No es automatizable; cambiarlo reconstruye el dispositivo.
+La RI de convolución por defecto no es un archivo externo; el motor la sintetiza a partir de \texttt{conv\_ir\_decay\_s} y \texttt{conv\_ir\_seed}. La caída es una constante de tiempo exponencial, no un T60. Cambiar la semilla cambia el detalle aleatorio de la RI, no el tamaño de la sala. \texttt{conv\_ir\_stereo} se fija en la construcción: 0 significa que ambos canales usan la misma RI; distinto de cero significa que el canal derecho usa una segunda RI derivada de la semilla más una constante de proporción áurea. No es automatizable; cambiarlo reconstruye el dispositivo.
 
 La interfaz no tiene botón «instalar convolución», así que esta tabla de parámetros es actualmente para escrituras por proyecto/MCP y cableado posterior, no para que un usuario gire mandos en la tarjeta del dispositivo. La tarjeta puede mostrar un dispositivo de convolución existente y sus parámetros reconocidos, pero no creará uno de la nada.
+
+RI real y ruta de pantalla de guitarra: además de la RI sintetizada, el dispositivo de convolución puede usar un activo de RI real. Cuando MCP escribe un hash de activo del proyecto mediante \texttt{irAsset}, las cadenas en tiempo real y fuera de línea hornean ese activo WAV/AIFF como RI real que sustituye a la sintetizada; si el activo falta o no se puede decodificar, se vuelve a la RI sintetizada. Los límites son 64 MiB y 30 segundos; el horneado alinea la primera onda y normaliza. La interfaz no tiene entrada de importación de RI; solo MCP puede escribir \texttt{irAsset} (vaciarlo vuelve a la RI sintetizada). Una RI real de pantalla en la convolución, precedida de saturación de cinta y clipper, es la ruta de pantalla de guitarra de Yeban; el orden de la cadena es fijo y la convolución no puede pasar antes de la distorsión.
 
 \section{Parámetros del retardo ping-pong}
 
@@ -168,7 +170,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
   \item \textbf{Tratar el predelay como un desplazamiento de toda la pista.} Solo retrasa la ruta húmeda; el sonido seco no se mueve y la pista no llega tarde.
   \item \textbf{Tratar \texttt{reverb\_wet} como una relación seco/húmedo.} Es el nivel húmedo; el seco es automáticamente 1 − húmedo. Más húmedo significa menos seco.
   \item \textbf{Instalar una reverberación en cada pista y luego quejarse de que el espacio es inconsistente.} El modo inserto es para espacios por pista; para un espacio compartido, usa un retorno auxiliar más envíos.
-  \item \textbf{Tratar la reverberación por convolución como «cargar un archivo de RI».} La RI de convolución de Yeban se sintetiza a partir del tiempo de caída y la semilla; no hay ninguna entrada de importación de RI externa.
+  \item \textbf{Tratar la reverberación por convolución como «cargar un archivo de RI».} La RI de convolución de Yeban se sintetiza a partir del tiempo de caída y la semilla; la RI real solo se escribe vía MCP irAsset; la interfaz no tiene importación.
   \item \textbf{Tratar \texttt{delay\_mix = 0} como bypass.} Significa que la etapa no está construida; el dispositivo puede seguir apareciendo en la tarjeta, pero no está en la cadena.
 \end{itemize}
 

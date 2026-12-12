@@ -172,6 +172,8 @@ fábrica em faixas geradas. O cartão do dispositivo pode mostrar um
 dispositivo existente e seus parâmetros reconhecidos, mas não há botões
 para girar.
 
+Montar uma cadeia de guitarra e o papel do filtro comb: o Yeban não tem dispositivos amp/cab/wah/fuzz próprios (veja abaixo); a cadeia de guitarra substituta segue a ordem fixa saturação de fita $\to$ clipper $\to$ convolução com IR real como caixa, e a família de modulação (chorus/flanger/vibrato) adiciona espaço e movimento. A ordem é fixa; a convolução não pode passar antes da distorção. A maioria desses dispositivos não tem botões na interface, então os parâmetros são escritos pelo projeto ou MCP; as ações \texttt{fx:convolution}, \texttt{fx:clipper} e \texttt{fx:tape} podem instalá-los, enquanto o menu da faixa oferece só EQ/Reverb/Compressor/Delay. O filtro comb \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} está na cadeia de inserção e molda ressonâncias, mas não é simulação de caixa; a caixa é a rota de IR real por convolução.
+
 \section{Dispositivos embutidos que o Yeban não tem}
 
 \begin{table}[htbp]

@@ -64,7 +64,7 @@ Parameter & Meaning & Suggested range & Default \\
 \texttt{mix} & Beam string$\leftrightarrow$beam mix $b$ & 0–1 & 0 \\
 \texttt{aspect} & 2D aspect ratio $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & Excitation position (normalized) & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & Pickup position (normalized) & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & Pickup position (normalized) & 0–1 & 0.5 \\
 \texttt{coupling} & Two-resonator coupling $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & Second resonator pitch ratio & 0.25–4 & 1.0 \\
 \hline
@@ -85,7 +85,7 @@ Yeban a deux excitations : \texttt{NoiseBurst} (un bruit déterministe de graine
 
 Le plafond partiel est de 64 par résonateur. La configuration se remplit à partir de l'indice bas vers le haut et s'arrête lorsque la fréquence atteint le taux d'échantillonnage $0.495\times$, de sorte que le nombre actif par résonateur est généralement inférieur à 64 ; avec un couplage à deux résonateurs, une voix peut contenir jusqu'à $2\times64$ partiels au total ; les modèles bidimensionnels énumérent dans l'ordre déterministe $(1,1),(2,1),(2,2),(3,1),\dots$. Le plafond de gain-compensation de membrane est de 64 et les trois autres sont 32; c'est une pince de compensation pour les longues caries, pas seulement 32 partiels.
 
-\section{État actuel : noyau DSP seulement}
+\section{État actuel : résonateur modal câblé}
 
 La crate \texttt{yeban-dsp} actuelle implémente \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, le couplage à deux résonateurs et le plafond de 64 partiels par résonateur, mais ce synthétiseur modal\index{synthèse modale} n'est pas encore câblé dans les emplacements d'instruments de piste ni dans les contrôles GUI/MCP (en revanche, le résonateur associé \texttt{CombFilter} est bien câblé dans les chaînes d'insertion temps réel et hors ligne via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Pour l'instrument modal lui-même, cela signifie :
 
@@ -99,6 +99,8 @@ La crate \texttt{yeban-dsp} actuelle implémente \texttt{ModalModel::String/\all
 Ce chapitre ne peut donc pas être un guide d'opération. L'entrée de l'instrument dans le rack de l'appareil n'a pas de catégorie de "modélisation physique"; si quelque chose de similaire apparaît, vérifiez si c'est une autre source d'abord, et ne tournez pas les commandes inexistantes selon ce tableau de paramètres.
 
 \screenshot{instrument-rack-synth-presets}{L'entrée de l'instrument de périphérique-rack est ouverte; seuls les préréglages de synths actuels et les sources SFZ sont listés, sans catégorie de modélisation physique ou panneau de paramètres.}
+
+Correction de l'état actuel et sons de guitare : le résonateur modal intégré est câblé et sonne — ses 13 paramètres (clé de reconnaissance \texttt{modal\_model}, dont la position de pickup \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}) se règlent via MCP et le fichier projet, et les noms réellement consommés de la position sont \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}. L'interface n'a toujours pas de surface de paramètres ; l'affirmation « noyau DSP seulement, pas encore câblé » ci-dessus est périmée. Les sons SFZ de guitare sont emilyguitar et Spanish Classical Guitar, catégorie de son manquant Guitar ; les positions de micro de guitare électrique (manche/chevalet, simple/humbucker) n'ont pas d'option et ne peuvent venir que des régions SFZ et keyswitches — Yeban ne fournit pas de sélecteur de position.
 
 \section{Quand l'utiliser}
 

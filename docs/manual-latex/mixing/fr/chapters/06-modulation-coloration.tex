@@ -167,6 +167,8 @@ La source de bruit est câblée à la fois dans les chaînes d'insertion temps r
 Pour les craquements, \texttt{noise\_crackle\_density} et \texttt{noise\_crackle\_level} doivent être non nuls tous les deux ;
 si l'un des deux vaut 0, c'est silencieux. \texttt{noise\_seed} est tronqué à l'entier, et la même graine reproduit la même séquence aléatoire.
 
+Assembler une chaîne guitare, et le rôle du filtre en peigne : Yeban n'a pas d'appareil amp/cab/wah/fuzz propre (voir ci-dessous) ; la chaîne guitare de substitution suit l'ordre fixe saturation tape $\to$ clipper $\to$ convolution avec IR réelle comme caisson, la famille de modulation (chorus/flanger/vibrato) ajoutant espace et mouvement. L'ordre est fixe ; la convolution ne peut pas passer avant la distorsion. La plupart de ces appareils n'ont pas de boutons GUI, les paramètres s'écrivent via le projet ou MCP ; les actions \texttt{fx:convolution}, \texttt{fx:clipper} et \texttt{fx:tape} peuvent les installer, alors que le menu de piste n'offre que EQ/Reverb/Compressor/Delay. Le filtre en peigne \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} est dans la chaîne d'insertion et sculpte les résonances, mais ce n'est pas une simulation de caisson ; le caisson, c'est la route IR réelle en convolution.
+
 \section{Appareils intégrés que Yeban n'a pas}
 
 \begin{table}[htbp]

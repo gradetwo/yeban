@@ -49,7 +49,7 @@ Yeban exposes both paths: a selected track can "install reverb", and the master 
 Device & DSP & UI reachability \\
 \hline
 Freeverb & 8 combs + 4 allpasses per channel, mono input summed, stereo wet width & "Install reverb" one-click on the selected track; master bus has "install reverb". Parameters are read-only, no knobs \\
-Convolution reverb & Synthesizes an IR from decay time and seed, then convolves; does not load an external IR file & No "install convolution" button; only via project/MCP generic device insert; the device card shows recognized parameters \\
+Convolution reverb & Synthesizes an IR from decay time and seed, then convolves; can also load a real IR asset via MCP & No "install convolution" button; only via project/MCP generic device insert; the device card shows recognized parameters \\
 Ping-pong delay & Alternating left/right echoes, feedback capped at 0.95, last space device after convolution; the limiter still runs after it & No manual "install delay" button; factory drum styles add one automatically, or via MCP \\
 \hline
 \end{tabular}
@@ -110,9 +110,11 @@ Parameter & Meaning & Range & Default \\
 \label{tab:conv-params}
 \end{table}
 
-The convolution IR is not an external file; the engine synthesizes it from \texttt{conv\_ir\_decay\_s} and \texttt{conv\_ir\_seed}. Decay is an exponential time constant, not T60. Changing the seed changes random detail in the IR, not room size. All three IR-shape parameters---\texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed}, and \texttt{conv\_ir\_stereo}---are baked at construction and are not automatable: decay and seed define the synthesized IR, while stereo selects the same IR for both channels (0) or a second right-channel IR derived from seed plus a golden-ratio constant (non-zero). Changing any of them rebuilds the device.
+The default convolution IR is not an external file; the engine synthesizes it from \texttt{conv\_ir\_decay\_s} and \texttt{conv\_ir\_seed}. Decay is an exponential time constant, not T60. Changing the seed changes random detail in the IR, not room size. All three IR-shape parameters---\texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed}, and \texttt{conv\_ir\_stereo}---are baked at construction and are not automatable: decay and seed define the synthesized IR, while stereo selects the same IR for both channels (0) or a second right-channel IR derived from seed plus a golden-ratio constant (non-zero). Changing any of them rebuilds the device.
 
 The UI has no "install convolution" button, so this parameter table is currently for project/MCP writes and later wiring, not for a user turning knobs on the device card. The card can show an existing convolution device and its recognized parameters, but it will not create one out of nothing.
+
+Real IR and the guitar-cabinet route: besides the synthesized IR, the convolution device can use a real IR asset. When MCP writes a project asset hash via \texttt{irAsset}, both the real-time and offline chains bake that WAV/AIFF asset into a real IR that replaces the synthesized IR; if the asset is missing or fails to decode, rendering falls back to the synthesized IR. Limits are 64 MiB and 30 seconds; baking aligns the first wave and normalizes. The GUI has no IR import entry; only MCP can write \texttt{irAsset} (clearing it returns to the synthesized IR). A real cabinet IR in the convolution, preceded by tape saturation and clipping, is Yeban's guitar-cabinet route; the chain order is fixed and convolution cannot be moved before the distortion.
 
 \section{Ping-pong delay parameters}
 
@@ -191,7 +193,7 @@ Insert plus send & Lead can have a private space while drums and backing vocals 
   \item \textbf{Treating pre-delay as a whole-track offset.} It delays only the wet path; the dry sound does not move, and the track does not arrive late.
   \item \textbf{Treating \texttt{reverb\_wet} as a dry/wet ratio.} It is the wet level; dry is automatically 1 − wet. More wet means less dry.
   \item \textbf{Installing a reverb on every track and then complaining the space is inconsistent.} Insert mode is for per-track spaces; for a shared space, use one aux return plus sends.
-  \item \textbf{Treating convolution reverb as "load an IR file".} Yeban's convolution IR is synthesized from decay time and seed; there is no external IR import entry.
+  \item \textbf{Treating convolution reverb as "load an IR file".} Yeban's convolution IR is synthesized from decay time and seed; a real IR is written only via MCP irAsset; the GUI has no import entry.
   \item \textbf{Treating \texttt{delay\_mix = 0} as bypass.} It means the stage is not built; the device may still appear on the card, but it is not in the chain.
 \end{itemize}
 

@@ -65,7 +65,7 @@ Yeban の \texttt{ModalVoice} は MIDI ノート番号から基本周波数を $
 \texttt{mix} & 棒モデルの弦$\leftrightarrow$棒ミックス $b$ & 0–1 & 0 \\
 \texttt{aspect} & 2次元アスペクト比 $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & 励振位置（正規化） & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & ピックアップ位置（正規化） & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & ピックアップ位置（正規化） & 0–1 & 0.5 \\
 \texttt{coupling} & 2共鳴器結合係数 $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & 第2共鳴器の音高比 & 0.25–4 & 1.0 \\
 \hline
@@ -86,7 +86,7 @@ Yeban には2種類の励振があります。\texttt{NoiseBurst}（サンプル
 
 倍音数の上限は共鳴器あたり 64 です。構成時は低次番号から順に埋め、周波数がサンプリングレートの $0.495\times$ に達した時点で停止するため、共鳴器あたりの有効数は通常 64 未満になります。2共鳴器結合の場合、1つのボイスで合計最大 $2\times64$ 倍音まで保持できます。2次元モデルでは $(1,1),(2,1),(2,2),(3,1),\dots$ という決定論的順序で列挙します。ゲイン補償の上限は膜が 64、他の3モデルが 32 ですが、これは長い減衰に対する補償クランプであり、「32倍音しかない」という意味ではありません。
 
-\section{現状：DSP コアのみ実装済み}
+\section{現状：モーダル共振器は配線済み}
 
 現行の \texttt{yeban-dsp} クレートにはモーダル合成\index{モーダル合成 (modal synthesis)}の基盤として \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、2共鳴器結合、および共鳴器あたり 64 倍音の上限が実装されていますが、このモーダルシンセサイザー自体はトラックの楽器スロットや GUI/MCP コントロールにはまだ接続されていません（対照的に、関連する \texttt{CombFilter} 共鳴器は \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} を通じてリアルタイムおよびオフラインのインサートチェーン双方に接続済みです）。モーダル楽器本体については、これは次を意味します。
 
@@ -100,6 +100,8 @@ Yeban には2種類の励振があります。\texttt{NoiseBurst}（サンプル
 したがって本章は操作手順書にはできません。デバイスラックの楽器入口には「物理モデリング」カテゴリが存在しません。似た項目が見えた場合はまず別の音源ではないか確認し、上記のパラメータ表を見ながら存在しないツマミを探さないようにしてください。
 
 \screenshot{instrument-rack-synth-presets}{デバイスラックの楽器入口を開いた状態。現行のシンセプリセットと SFZ 音源のみが表示され、物理モデリングのカテゴリやパラメータパネルは存在しない。}
+
+現状の訂正とギター音源：内蔵モーダル共振器は配線済みで発音する。13 パラメータ（識別キー \texttt{modal\_model}、ピックアップ位置 \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} を含む）は MCP とプロジェクトファイルで調整でき、ピックアップ位置の実際の消費名は \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} である。GUI には依然パラメータ面がなく、上記の「DSP コアのみ、未接続」は古い。ギター SFZ 音源は emilyguitar と Spanish Classical Guitar の二つで、欠落音源カテゴリは Guitar。エレキギターのピックアップ位置（ネック／ブリッジ、シングル／ハムバッカー）に選択肢はなく、SFZ リージョンとキースイッチ頼みであり、Yeban は位置スイッチを提供しない。
 
 \section{いつ力を発揮するか}
 

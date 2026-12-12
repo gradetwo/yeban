@@ -86,7 +86,7 @@ no retorno processa tudo o que é enviado para ele.
 Dispositivo & DSP & Alcançável na interface \\
 \hline
 Freeverb & 8 combs + 4 allpasses por canal, entrada mono somada, largura estéreo do wet & "Instalar reverb" de um clique na faixa selecionada; o master bus tem "instalar reverb". Parâmetros são somente leitura, sem botões \\
-Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; não carrega um arquivo IR externo & Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
+Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; também pode carregar um asset de IR real via MCP & Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
 Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & Sem botão manual "instalar delay"; estilos de bateria de fábrica adicionam um automaticamente, ou via MCP \\
 \hline
 \end{tabular}
@@ -173,7 +173,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \label{tab:conv-params}
 \end{table}
 
-A IR de convolução não é um arquivo externo; o motor a sintetiza a partir
+A IR de convolução padrão não é um arquivo externo; o motor a sintetiza a partir
 de \texttt{conv\_ir\_decay\_s} e \texttt{conv\_ir\_seed}. O decaimento é
 uma constante de tempo exponencial, não T60. Mudar a semente muda detalhes
 aleatórios da IR, não o tamanho da sala. \texttt{conv\_ir\_stereo} é fixado
@@ -187,6 +187,8 @@ parâmetros hoje serve para escritas por projeto/MCP e para ligações
 futuras, e não para um usuário girar botões no cartão do dispositivo. O
 cartão pode mostrar um dispositivo de convolução existente e seus
 parâmetros reconhecidos, mas não vai criar um do nada.
+
+IR real e rota de caixa de guitarra: além da IR sintetizada, o dispositivo de convolução pode usar um asset de IR real. Quando o MCP escreve um hash de asset do projeto via \texttt{irAsset}, as cadeias em tempo real e offline assam esse asset WAV/AIFF como IR real que substitui a sintetizada; se o asset faltar ou falhar na decodificação, a renderização volta à IR sintetizada. Os limites são 64 MiB e 30 segundos; o processo alinha a primeira onda e normaliza. A interface não tem entrada de importação de IR; só o MCP pode escrever \texttt{irAsset} (limpar volta à IR sintetizada). Uma IR real de caixa na convolução, precedida de saturação de fita e clipper, é a rota de caixa de guitarra do Yeban; a ordem da cadeia é fixa e a convolução não pode passar antes da distorção.
 
 \section{Parâmetros do delay ping-pong}
 
@@ -274,8 +276,7 @@ limitado a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica o tempo por
         para um espaço compartilhado, use um retorno auxiliar mais sends.
   \item \textbf{Tratar o reverb por convolução como ``carregar um arquivo
         IR''.} A IR de convolução do Yeban é sintetizada a partir do tempo
-        de decaimento e da semente; não há entrada de importação de IR
-        externa.
+        de decaimento e da semente; a IR real só se escreve via MCP irAsset, sem importação na interface.
   \item \textbf{Tratar \texttt{delay\_mix = 0} como bypass.} Significa que
         o estágio não foi construído; o dispositivo pode até aparecer no
         cartão, mas não está na cadeia.

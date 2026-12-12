@@ -142,6 +142,8 @@ Advertencia: El valor predeterminado del crusher de 16 bits / 1 / 0 no es transp
 
 Ninguno de estos tiene un botón manual de «instalación»; los escribe el proyecto/MCP, o los instalan automáticamente los estilos de batería de fábrica en las pistas generadas. La tarjeta del dispositivo puede mostrar un dispositivo existente y sus parámetros reconocidos, pero no hay mandos que girar.
 
+Montaje de la cadena de guitarra y papel del filtro peine: Yeban no tiene dispositivos amp/cab/wah/fuzz propios (véase abajo); la cadena de guitarra sustituta sigue el orden fijo saturación de cinta $\to$ clipper $\to$ convolución con RI real como pantalla, y la familia de modulación (chorus/flanger/vibrato) aporta espacio y movimiento. El orden es fijo; la convolución no puede pasar antes de la distorsión. La mayoría de estos dispositivos no tienen mandos en la interfaz, así que los parámetros se escriben por proyecto o MCP; las acciones \texttt{fx:convolution}, \texttt{fx:clipper} y \texttt{fx:tape} pueden instalarlos, mientras que el menú de pista solo ofrece EQ/Reverb/Compressor/Delay. El filtro peine \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} está en la cadena de inserción y moldea resonancias, pero no es simulación de pantalla; la pantalla es la ruta de RI real por convolución.
+
 \section{Dispositivos integrados que Yeban no tiene}
 
 \begin{table}[htbp]

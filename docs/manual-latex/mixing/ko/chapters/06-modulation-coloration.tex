@@ -142,6 +142,8 @@
 
 이 중 어느 것도 수동 ``설치'' 버튼이 없다. 프로젝트/MCP가 쓰거나, 팩토리 드럼 스타일이 생성된 트랙에 자동으로 설치한다. 디바이스 카드는 있는 디바이스와 인식된 파라미터를 보여줄 수 있지만, 돌릴 노브는 없다.
 
+기타 체인 조립과 콤 필터의 역할: Yeban에는 amp/cab/wah/fuzz 자체 디바이스가 없습니다(아래 참조). 대체 기타 체인은 고정 순서 테이프 새추레이션 $\to$ 클리퍼 $\to$ 실제 IR 컨볼루션을 캐비닛으로 삼고, 모듈레이션 계열(코러스/플랜저/비브라토)이 공간감과 움직임을 더합니다. 순서는 고정이라 컨볼루션을 왜곡 앞으로 옮길 수 없습니다. 이들 디바이스 대부분은 GUI 노브가 없어 파라미터를 프로젝트나 MCP로 씁니다. \texttt{fx:convolution}, \texttt{fx:clipper}, \texttt{fx:tape} 액션으로 설치할 수 있고, 트랙 메뉴는 EQ/Reverb/Compressor/Delay 네 가지만 제공합니다. 콤 필터 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}는 인서트 체인에 들어가 공명을 다듬지만 캐비닛 시뮬레이션은 아닙니다. 캐비닛은 컨볼루션 실제 IR 경로입니다.
+
 \section{Yeban에 없는 내장 디바이스}
 
 \begin{table}[htbp]

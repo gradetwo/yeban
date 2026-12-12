@@ -49,7 +49,7 @@ Dans Yeban, les deux chemins sont ouverts : la piste sélectionnée peut « Char
 Dispositif & DSP & Accessibilité dans l'interface \\
 \hline
 Réverbération Freeverb & 8 peignes + 4 passe-tout par canal, entrée mono sommée, élargissement stéréo du chemin humide & « Charger une réverbération » en un clic sur la piste sélectionnée ; le bus principal a aussi « Charger une réverbération ». Paramètres en lecture seule, pas de boutons \\
-Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, puis convolue ; ne charge pas de fichier IR externe & Pas de bouton « Charger une convolution » ; seulement via l'insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
+Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, puis convolue ; peut aussi charger un asset d'IR réelle via MCP & Pas de bouton « Charger une convolution » ; seulement via l'insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
 Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, dernier dispositif spatial, après la convolution ; le limiteur suit & Pas de bouton manuel « Charger un délai » ; les styles d'usine de la boîte à rythmes en ajoutent un automatiquement selon le style, ou via MCP \\
 \hline
 \end{tabular}
@@ -110,9 +110,11 @@ Paramètre & Signification & Plage & Par défaut \\
 \label{tab:conv-params}
 \end{table}
 
-L'IR de la réverbération à convolution n'est pas un fichier externe : le moteur la synthétise sur place à partir de \texttt{conv\_ir\_decay\_s} et de \texttt{conv\_ir\_seed}. Le temps de déclin est une constante de temps exponentielle, pas un T60 ; changer de graine change les détails aléatoires de l'IR, mais pas la taille de la pièce. Les trois paramètres de forme de l'IR — \texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed} et \texttt{conv\_ir\_stereo} — sont tous cuits à la construction et ne sont pas automatisables : les deux premiers définissent le déclin et les détails aléatoires de l'IR synthétisée, le troisième décide si les deux canaux utilisent la même IR (0) ou si le canal droit utilise une seconde IR dérivée de la graine plus une constante du nombre d'or (non nul). Modifier l'un d'entre eux exige de reconstruire le dispositif.
+L'IR par défaut de la réverbération à convolution n'est pas un fichier externe : le moteur la synthétise sur place à partir de \texttt{conv\_ir\_decay\_s} et de \texttt{conv\_ir\_seed}. Le temps de déclin est une constante de temps exponentielle, pas un T60 ; changer de graine change les détails aléatoires de l'IR, mais pas la taille de la pièce. Les trois paramètres de forme de l'IR — \texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed} et \texttt{conv\_ir\_stereo} — sont tous cuits à la construction et ne sont pas automatisables : les deux premiers définissent le déclin et les détails aléatoires de l'IR synthétisée, le troisième décide si les deux canaux utilisent la même IR (0) ou si le canal droit utilise une seconde IR dérivée de la graine plus une constante du nombre d'or (non nul). Modifier l'un d'entre eux exige de reconstruire le dispositif.
 
 L'interface n'a pas de bouton « Charger une convolution », donc ce tableau de paramètres sert pour l'instant à l'écriture par le projet/MCP et au câblage ultérieur, pas à tourner des boutons sur la carte de dispositif. La carte peut afficher un dispositif de convolution existant et ses paramètres reconnus, mais elle n'en créera pas un à partir de rien.
+
+IR réelle et route caisson guitare : outre l'IR synthétisée, l'appareil de convolution peut utiliser un asset d'IR réelle. Quand MCP écrit un hash d'asset du projet via \texttt{irAsset}, les chaînes temps réel et hors ligne cuisent cet asset WAV/AIFF en IR réelle qui remplace l'IR synthétisée ; si l'asset manque ou échoue au décodage, le rendu retombe sur l'IR synthétisée. Limites : 64 MiB et 30 secondes ; la cuisson aligne la première onde et normalise. L'interface n'a pas d'entrée d'import d'IR ; seul MCP peut écrire \texttt{irAsset} (le vider revient à l'IR synthétisée). Une IR réelle de caisson dans la convolution, précédée de saturation tape et de clipper, est la route caisson guitare de Yeban ; l'ordre de chaîne est fixe et la convolution ne peut pas passer avant la distorsion.
 
 \section{Paramètres du délai ping-pong}
 
@@ -190,7 +192,7 @@ Insertion et envoi combinés & La voix principale peut avoir son propre espace p
 \item \textbf{Prendre le pré-délai pour un « temps de début de réverbération » qui retarde toute la piste.} Le pré-délai ne repousse que le chemin humide ; le son sec ne bouge pas, et la piste n'arrive pas en retard.
 \item \textbf{Prendre \texttt{reverb\_wet} pour un rapport sec/humide.} C'est le niveau du chemin humide ; le chemin sec prend automatiquement 1 − wet ; plus le signal humide est fort, plus le signal sec est faible.
 \item \textbf{Installer une réverbération sur chaque piste, puis se plaindre que « l'espace n'est pas unifié ».} L'insertion convient aux espaces indépendants d'une seule piste ; pour un espace unifié, utilisez une piste de retour Aux et des envois.
-\item \textbf{Prendre la réverbération à convolution pour un « chargement de fichier IR ».} L'IR de convolution de Yeban est synthétisée ; ses paramètres sont le temps de déclin et la graine ; il n'y a pas d'entrée d'importation de fichier IR externe.
+\item \textbf{Prendre la réverbération à convolution pour un « chargement de fichier IR ».} L'IR de convolution de Yeban est synthétisée ; ses paramètres sont le temps de déclin et la graine ; l'IR réelle s'écrit seulement via MCP irAsset, sans import GUI.
 \item \textbf{Prendre \texttt{delay\_mix = 0} du délai pour un contournement.} Cela signifie que « l'étage n'est pas construit » ; le dispositif peut encore apparaître sur la carte, mais il n'est pas dans la chaîne.
 \end{itemize}
 

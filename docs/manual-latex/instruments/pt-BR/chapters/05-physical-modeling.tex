@@ -80,7 +80,7 @@ Parâmetro & Significado & Intervalo sugerido & Padrão \\
 \texttt{mix} & Mistura corda$\leftrightarrow$viga $b$ & 0–1 & 0 \\
 \texttt{aspect} & Proporção 2D $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & Posição de excitação (normalizada) & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & Posição de captação (normalizada) & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & Posição de captação (normalizada) & 0–1 & 0.5 \\
 \texttt{coupling} & Acoplamento de dois ressonadores $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & Razão de altura do segundo ressonador & 0.25–4 & 1.0 \\
 \hline
@@ -116,7 +116,7 @@ bidimensionais enumeram na ordem determinística $(1,1),(2,1),(2,2),(3,1),\dots$
 da membrana é 64 e o dos outros três é 32; isso é um limite de compensação para decaimentos longos, não "apenas
 32 parciais".
 
-\section{Estado atual: apenas núcleo DSP}
+\section{Estado atual: ressonador modal ligado}
 
 O crate \texttt{yeban-dsp} atual implementa \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate},
 \texttt{ModalParams}, \texttt{ModalVoice}, acoplamento de dois ressonadores e o teto de 64 parciais por ressonador, mas esse sintetizador modal ainda não está conectado aos slots de instrumento de faixa nem aos controles da GUI/MCP (em contraste, o ressonador relacionado \texttt{CombFilter} já está conectado às cadeias de insert em tempo real e offline via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Para o instrumento modal em si, isso significa:
@@ -133,6 +133,8 @@ tem categoria "modelagem física"; se algo semelhante aparecer, verifique primei
 controles inexistentes conforme esta tabela de parâmetros.
 
 \screenshot{instrument-rack-synth-presets}{A entrada de instrumento do rack de dispositivos está aberta; apenas os presets de sintetizador atuais e fontes SFZ estão listados, sem categoria de modelagem física ou painel de parâmetros.}
+
+Correção do estado atual e sons de guitarra: o ressonador modal integrado está ligado e soa — seus 13 parâmetros (chave de reconhecimento \texttt{modal\_model}, incluindo a posição de captação \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}) são ajustáveis via MCP e arquivo de projeto, e os nomes realmente consumidos da posição são \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}. A interface continua sem superfície de parâmetros; a afirmação acima de ``apenas núcleo DSP, ainda não ligado'' está desatualizada. Os sons SFZ de guitarra são emilyguitar e Spanish Classical Guitar, com categoria de som ausente Guitar; posições de captador de guitarra elétrica (braço/ponte, single/humbucker) não têm opção e só podem vir de regiões SFZ e keyswitches — o Yeban não oferece seletor de posição.
 
 \section{Quando isso importará}
 
