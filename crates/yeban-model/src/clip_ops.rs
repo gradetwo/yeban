@@ -17,6 +17,40 @@ pub fn quantize_tick(start: u64, grid: u64, strength_permille: u16) -> u64 {
     scaled.max(0) as u64
 }
 
+/// 带摇摆的量化落点：奇数格线后移 `grid * swing_permille / 2000` tick
+/// （`swing_permille` 0..=1000，0 = 直拍；与 GUI 量化摇摆同一口径，
+/// ⛔ 鼓机摇摆的 500 = 直拍）。`strength_permille` 语义同 [`quantize_tick`]。
+#[must_use]
+pub fn quantize_tick_with_swing(
+    start: u64,
+    grid: u64,
+    strength_permille: u16,
+    swing_permille: u16,
+) -> u64 {
+    if swing_permille == 0 || grid <= 1 {
+        return quantize_tick(start, grid, strength_permille);
+    }
+    let swing = u64::from(swing_permille.min(1000));
+    let delay = grid.saturating_mul(swing) / 2000;
+    let floor_index = start / grid;
+    let line = |index: u64| {
+        let base = index.saturating_mul(grid);
+        if index % 2 == 1 {
+            base.saturating_add(delay)
+        } else {
+            base
+        }
+    };
+    let lower = line(floor_index);
+    let upper = line(floor_index.saturating_add(1));
+    let d_lower = i128::from(start) - i128::from(lower);
+    let d_upper = i128::from(upper) - i128::from(start);
+    let snapped = if d_upper <= d_lower { upper } else { lower };
+    let distance = i128::from(snapped) - i128::from(start);
+    let scaled = i128::from(start) + distance * i128::from(strength_permille) / 1000;
+    scaled.max(0) as u64
+}
+
 /// 量化按强度把微时值拉回 0 —— 与 [`quantize_tick`] 同一条线性内插口径。
 #[must_use]
 pub fn quantize_micro_timing(micro: Option<i16>, strength_permille: u16) -> Option<i16> {
@@ -411,4 +445,31 @@ pub fn stagger_micro_offsets(
         index = end;
     }
     out
+}
+
+#[cfg(test)]
+mod quantize_swing_tests {
+    use super::{quantize_tick, quantize_tick_with_swing};
+
+    #[test]
+    fn swing_zero_matches_plain_quantize() {
+        for start in [0_u64, 100, 239, 240, 479, 480, 1000] {
+            assert_eq!(
+                quantize_tick_with_swing(start, 240, 1000, 0),
+                quantize_tick(start, 240, 1000),
+                "start={start}"
+            );
+        }
+    }
+
+    #[test]
+    fn swing_delays_odd_grid_lines() {
+        // grid=240, swing=1000‰ ⇒ delay=120；奇数线 240→360、720→840，偶数线不动。
+        assert_eq!(quantize_tick_with_swing(240, 240, 1000, 1000), 360);
+        assert_eq!(quantize_tick_with_swing(720, 240, 1000, 1000), 840);
+        assert_eq!(quantize_tick_with_swing(480, 240, 1000, 1000), 480);
+        assert_eq!(quantize_tick_with_swing(0, 240, 1000, 1000), 0);
+        // swing=500‰ ⇒ delay=60。
+        assert_eq!(quantize_tick_with_swing(240, 240, 1000, 500), 300);
+    }
 }

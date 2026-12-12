@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use yeban_model::clip_ops::{
     ChordStaggerParams, StaggerDirection, VelocityShapeParams, quantize_micro_timing,
-    quantize_tick, shape_velocities, stagger_micro_offsets,
+    quantize_tick_with_swing, shape_velocities, stagger_micro_offsets,
 };
 use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_CHANNEL_MAX, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX,
@@ -1195,11 +1195,16 @@ pub const QUANTIZE_CLIP_KIND: &str = "quantizeClip";
 pub const QUANTIZE_CLIP_GRID_FIELD: &str = "gridTicks";
 /// `quantizeClip` 的**强度**字段名（可选，千分比 0..=1000；缺省 = 1000 = 完全贴格）。
 pub const QUANTIZE_CLIP_STRENGTH_FIELD: &str = "strengthPermille";
+/// `quantizeClip` 的**摇摆**字段名（可选，千分比 0..=1000；缺省 = 0 = 直拍，
+/// 奇数格线后移 `gridTicks * swingPermille / 2000`，与 GUI 量化摇摆同口径；
+/// ⛔ 鼓机摇摆的 500 = 直拍）。
+pub const QUANTIZE_CLIP_SWING_FIELD: &str = "swingPermille";
 /// `quantizeClip` 允许出现的全部键。
-pub const QUANTIZE_CLIP_FIELDS: [&str; 3] = [
+pub const QUANTIZE_CLIP_FIELDS: [&str; 4] = [
     "kind",
     QUANTIZE_CLIP_GRID_FIELD,
     QUANTIZE_CLIP_STRENGTH_FIELD,
+    QUANTIZE_CLIP_SWING_FIELD,
 ];
 
 /// `ops[].kind` 的**整片段倒影**形态名（音高绕轴镜像：p → 2·axis − p；
@@ -1851,6 +1856,9 @@ pub enum NoteOp {
         grid_ticks: u64,
         /// 量化强度千分比 `0..=1000`（`1000` = 完全贴格）。
         strength_permille: u16,
+        /// 摇摆千分比 `0..=1000`（`0` = 直拍；奇数格线后移
+        /// `grid_ticks * swing_permille / 2000`）。
+        swing_permille: u16,
     },
     /// **整片段倒影**：每个音符的音高绕轴镜像（`p → 2·axis − p`）。
     InvertClip {
@@ -2828,9 +2836,22 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     );
                 }
             };
+            let swing = match read_optional_u64(object, QUANTIZE_CLIP_SWING_FIELD)? {
+                None => 0u16,
+                Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(0),
+                Some(value) => {
+                    return Err(
+                        fault_json!(out_of_range, format!("`{QUANTIZE_CLIP_SWING_FIELD}` 越界: {value} 不在 0..=1000"), "field": QUANTIZE_CLIP_SWING_FIELD,
+                            "value": value,
+                            "min": 0,
+                            "max": 1000,),
+                    );
+                }
+            };
             Ok(NoteOp::QuantizeClip {
                 grid_ticks,
                 strength_permille: strength,
+                swing_permille: swing,
             })
         }
         INVERT_CLIP_KIND => {
@@ -6132,10 +6153,16 @@ fn expand_clip_level_op(
         NoteOp::QuantizeClip {
             grid_ticks,
             strength_permille,
+            swing_permille,
         } => {
             let mut expanded = Vec::new();
             for (note_id, note) in notes.iter() {
-                let snapped = quantize_tick(note.start_tick, *grid_ticks, *strength_permille);
+                let snapped = quantize_tick_with_swing(
+                    note.start_tick,
+                    *grid_ticks,
+                    *strength_permille,
+                    *swing_permille,
+                );
                 if snapped != note.start_tick {
                     expanded.push(NoteOp::SetTiming {
                         note_id: *note_id,
@@ -9169,6 +9196,16 @@ mod transport_config_tests {
         for count_in_bars in 0..=MAX_COUNT_IN_BARS {
             let ops = parse_ops(&payload(u64::from(count_in_bars))).expect("域内必须通过");
             assert_eq!(ops.len(), 1);
+
+mod quantize_clip_swing_tests {
+    use super::{NoteOp, parse_ops};
+    use serde_json::json;
+
+    fn swing_of(value: serde_json::Value) -> Result<u16, String> {
+        let ops = parse_ops(&value).map_err(|fault| format!("{fault:?}"))?;
+        match &ops[0] {
+            NoteOp::QuantizeClip { swing_permille, .. } => Ok(*swing_permille),
+            other => Err(format!("unexpected op: {other:?}")),
         }
     }
 
@@ -9182,6 +9219,11 @@ mod transport_config_tests {
         assert!(
             message.contains("0..=2"),
             "错误信息必须报出允许范围, 实际: {message}"
+
+    fn swing_defaults_to_straight() {
+        assert_eq!(
+            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240}])),
+            Ok(0)
         );
     }
 
@@ -9264,5 +9306,19 @@ mod hex_color_write_tests {
             "color": "#2C3A63",
         }]);
         assert!(parse_ops(&ops).is_ok());
+
+    fn swing_explicit_value_parses() {
+        assert_eq!(
+            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240, "swingPermille": 1000}])),
+            Ok(1000)
+        );
+    }
+
+    #[test]
+    fn swing_out_of_range_rejected() {
+        assert!(
+            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240, "swingPermille": 1001}]))
+                .is_err()
+        );
     }
 }

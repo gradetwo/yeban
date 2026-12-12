@@ -4167,7 +4167,8 @@ pub fn clear_micro_timing_ops_for(
     Ok(ops)
 }
 
-/// 带摇摆的量化落点（纯函数）。
+/// 带摇摆的量化落点（纯函数；唯一实现在
+/// [`yeban_model::clip_ops::quantize_tick_with_swing`]，与 MCP 同口径）。
 #[must_use]
 pub fn quantize_tick_with_swing(
     start: u64,
@@ -4175,28 +4176,12 @@ pub fn quantize_tick_with_swing(
     strength_permille: u16,
     swing_permille: u16,
 ) -> u64 {
-    if swing_permille == 0 || grid_ticks <= 1 {
-        return yeban_model::clip_ops::quantize_tick(start, grid_ticks, strength_permille);
-    }
-    let swing = u64::from(swing_permille.min(1000));
-    let delay = grid_ticks.saturating_mul(swing) / 2000;
-    let floor_index = start / grid_ticks;
-    let line = |index: u64| {
-        let base = index.saturating_mul(grid_ticks);
-        if index % 2 == 1 {
-            base.saturating_add(delay)
-        } else {
-            base
-        }
-    };
-    let lower = line(floor_index);
-    let upper = line(floor_index.saturating_add(1));
-    let d_lower = i128::from(start) - i128::from(lower);
-    let d_upper = i128::from(upper) - i128::from(start);
-    let snapped = if d_upper <= d_lower { upper } else { lower };
-    let distance = i128::from(snapped) - i128::from(start);
-    let scaled = i128::from(start) + distance * i128::from(strength_permille) / 1000;
-    scaled.max(0) as u64
+    yeban_model::clip_ops::quantize_tick_with_swing(
+        start,
+        grid_ticks,
+        strength_permille,
+        swing_permille,
+    )
 }
 
 /// 剪辑删除的结果分类：区分「根本没有选中剪辑」与「选了但陈旧 / 被模型拒绝」，
