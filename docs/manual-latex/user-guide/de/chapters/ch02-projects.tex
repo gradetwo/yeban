@@ -316,7 +316,7 @@ Farben und Textur der Oberfläche wechseln Sie im Menü Einstellungen; die Auswa
 
 \begin{itemize}
   \item \textbf{Einstellungen $\to$ Design}: acht Laufzeitpaletten; das aktuelle Design ist im Menü angehakt, der Wechsel wirkt sofort und wird in die Einstellungsdatei geschrieben, gilt also auch beim nächsten Start.
-  \item \textbf{Einstellungen $\to$ Textur}: Flach / Physisch, zwei Stufen, die nur die Plastizität der Bedienelemente ändern, nicht die Farben; gilt nur für diese Sitzung und wird nie in die Einstellungsdatei geschrieben.
+  \item \textbf{Einstellungen $\to$ Textur}: Flach / Physisch, zwei Stufen, die Material und Plastizität der Bedienelemente ändern und einige Oberflächen-, Akzent- und Textfarben-Tokens anpassen; sie wechseln das gewählte Design nicht. Standard ist Flach; Physisch wirkt nur bei Brand / Default, andere Designs werden automatisch als Flach angezeigt; gilt nur für diese Sitzung und wird nie in die Einstellungsdatei geschrieben.
 \end{itemize}
 
 Die acht Designs (Menüname → Startwert): Standard (\texttt{default}), Marke (\texttt{brand}), Tintenanker (\texttt{inkmoor}), Einsamer Rauch (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativ (\texttt{native}). Das Standard-Design ist die Palette \texttt{yeban}; \texttt{--theme yeban} ist ein Alias desselben Designs. Nach Herkunft fallen sie in zwei Gruppen: \texttt{default} (also \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} und \texttt{plume} sind fest in den UI-Tokens verdrahtete Farbwerte; \texttt{material}, \texttt{fluent}, \texttt{cupertino} und \texttt{native} nehmen die Farben aus der eingebauten Slint-\texttt{Palette}. Auch \texttt{native} nimmt tatsächlich die \texttt{Palette}-Farben; es folgt nicht der Hochkontrast-Einstellung des Systems.
@@ -334,6 +334,8 @@ Zustandsänderungen werden über Banner angesagt: Das Banner für Vorgangsquittu
 Auf der Tastaturseite teilen Fokusbereiche (FocusScope) die Tastaturzuständigkeit zwischen den Panels; globale Tastenkürzel und die Durchlassregeln bei Textfeldfokus stehen in Kapitel 9. Fast jede anklickbare Transport- und Bearbeitungsaktion hat auch ein Tastenkürzel oder einen Eintrag in der Befehlspalette.
 
 Zum Prüfen der Elementliste druckt das Startflag \texttt{--dump-elements} das semantische Elementregister auf die Standardausgabe, ein Element pro Zeile in stabiler Reihenfolge, zum Abgleich Punkt für Punkt mit dem, was der Screenreader sieht.
+
+Was es nicht gibt, brauchen Sie nicht zu suchen: keinen Ein-Klick-Schalter Dunkel / Hell — eine helle Palette ist nur registriert, zur Laufzeit kann man nicht zu ihr wechseln — und keine Schriftgrößeneinstellung; einen Hochkontrastmodus gibt es derzeit ebenfalls nicht (dieser Modus ist noch nicht umgesetzt). Beachten Sie außerdem, dass \texttt{--theme} eine Laufzeitpalette wählt, eine andere Ebene als der zur Bauzeit gewählte Slint-Stil (beim Bauen durch \texttt{SLINT\_STYLE} festgelegt); beides ersetzt einander nicht.
 
 \section{Rückgängig ist Versionierung: die Zeitmaschine}
 

@@ -305,7 +305,7 @@ As cores e a textura da interface mudam no menu Configurações; a escolha se ap
 
 \begin{itemize}
   \item \textbf{Configurações $\to$ Tema}: oito paletas de execução; o tema atual aparece marcado no menu, a mudança é imediata e é gravada no arquivo de configurações, valendo também no próximo início.
-  \item \textbf{Configurações $\to$ Textura}: Plano / Físico, dois níveis que só mudam o relevo dos controles, não as cores; válido apenas para esta sessão, nunca gravado no arquivo de configurações.
+  \item \textbf{Configurações $\to$ Textura}: Plano / Físico, dois níveis que mudam o material e o relevo dos controles, e ajustam alguns tokens de cor de superfície, destaque e texto; não trocam o tema escolhido. O padrão é Plano; Físico só tem efeito em Brand / Default, e os demais temas são exibidos automaticamente como Plano; válido apenas para esta sessão, nunca gravado no arquivo de configurações.
 \end{itemize}
 
 Os oito temas (nome do menu → valor de lançamento): Padrão (\texttt{default}), Marca (\texttt{brand}), Amarração de tinta (\texttt{inkmoor}), Fumaça solitária (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). O tema padrão é a paleta \texttt{yeban}; \texttt{--theme yeban} é um alias do mesmo tema. Por origem, dividem-se em dois grupos: \texttt{default} (isto é, \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} e \texttt{plume} são valores de cor fixos nos tokens da interface; \texttt{material}, \texttt{fluent}, \texttt{cupertino} e \texttt{native} tomam as cores da \texttt{Palette} integrada do Slint. O \texttt{native} na verdade também toma as cores da \texttt{Palette}; ele não segue o ajuste de alto contraste do sistema.
@@ -323,6 +323,8 @@ Mudanças de estado são anunciadas por faixas: a faixa de recibo de operação 
 No teclado, os escopos de foco (FocusScope) dividem a posse do teclado entre os painéis; os atalhos globais e as regras de passagem quando um campo de texto tem o foco estão no capítulo 9. Quase toda ação de transporte e edição clicável também tem um atalho ou uma entrada na paleta de comandos.
 
 Para auditar a lista de elementos, a opção de lançamento \texttt{--dump-elements} imprime o registro semântico de elementos na saída padrão, um elemento por linha em ordem estável, pronto para comparar item a item com o que o leitor de tela vê.
+
+O que não existe, não procure: não há interruptor escuro / claro de um clique — uma paleta clara está apenas registrada, não se pode passar para ela em execução — e não há ajuste de tamanho de fonte; também não há, por ora, um modo de alto contraste (esse modo ainda não foi implementado). Note ainda que \texttt{--theme} escolhe uma paleta de execução, uma camada diferente do estilo Slint escolhido em compilação (fixado na construção por \texttt{SLINT\_STYLE}); um não substitui o outro.
 
 \section{Desfazer é versionar: a máquina do tempo do arranjo}
 

@@ -258,7 +258,7 @@ MCP の \texttt{setTimeSignaturePoint} は GUI の配置規則に縛られませ
 
 \begin{itemize}
   \item \textbf{設定 $\to$ テーマ}：実行時パレット 8 種。現在のテーマにはメニュー内でチェックが付き、切り替えは即座に反映され、設定ファイルに書き戻されるため、次回起動時も引き継がれます。
-  \item \textbf{設定 $\to$ 質感}：フラット / 立体の 2 段階で、コントロールの立体感だけを変え、配色は変わりません。今回のセッション内のみ有効で、設定ファイルには書き込まれません。
+  \item \textbf{設定 $\to$ 質感}：フラット / 立体の 2 段階で、材質とコントロールの立体感を変え、一部の表面・アクセント・文字色トークンも調整します。選択中のテーマは切り替えません。既定はフラットで、立体は Brand / Default でのみ有効、その他のテーマでは自動的にフラットで表示されます。今回のセッション内のみ有効で、設定ファイルには書き込まれません。
 \end{itemize}
 
 8 種のテーマ（メニュー名 → 起動時の引数値）：デフォルト（\texttt{default}）、ブランド（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、ネイティブ（\texttt{native}）。デフォルトのテーマは \texttt{yeban} のパレットで、\texttt{--theme yeban} は同じテーマの別名です。 由来で分けると2群です。\texttt{default}（すなわち \texttt{yeban}）、\texttt{brand}、\texttt{inkmoor}、\texttt{plume} は UI トークンに固定された色値で、\texttt{material}、\texttt{fluent}、\texttt{cupertino}、\texttt{native} は Slint 内蔵の \texttt{Palette} の色を使います。\texttt{native} も実際には \texttt{Palette} の色を使っており、システムのハイコントラスト設定には追随しません。
@@ -276,6 +276,8 @@ MCP の \texttt{setTimeSignaturePoint} は GUI の配置規則に縛られませ
 キーボード側では、フォーカススコープ（FocusScope）がパネルごとにキーボードの所有権を分けます。グローバルショートカットと、テキスト入力にフォーカスがあるときの通過ルールは第9章にあります。クリックできるトランスポートと編集の操作のほとんどには、対応するショートカットかコマンドパレットの項目もあります。
 
 要素リストを監査するには、起動フラグ \texttt{--dump-elements} が意味要素レジストリを標準出力に、1行に1要素、安定した順序で出力します。スクリーンリーダーが見るものと項目ごとに対照できます。
+
+存在しないものは探さないでください。ダーク / ライトの一括切り替えはありません。ライト系パレットは登録されているだけで、実行時に切り替えることはできません。フォントサイズの設定もありません。現時点では高コントラストモードもありません（このモードは未実装です）。また \texttt{--theme} が選ぶのは実行時パレットで、ビルド時に \texttt{SLINT\_STYLE} で決まる Slint のコンパイル時スタイルとは別の層であり、互いに置き換わるものではありません。
 
 \section{取り消し＝バージョン管理：タイムマシン}
 

@@ -324,7 +324,7 @@ Los colores y la textura de la interfaz se cambian desde el menú Ajustes; la el
 
 \begin{itemize}
   \item \textbf{Ajustes $\to$ Tema}: ocho paletas de ejecución; el tema actual aparece marcado en el menú, el cambio es inmediato y se guarda en el archivo de ajustes, así que se mantiene en el próximo inicio.
-  \item \textbf{Ajustes $\to$ Textura}: Plano / Físico, dos niveles que solo cambian el relieve de los controles, no los colores; válido solo para esta sesión, nunca se guarda en el archivo de ajustes.
+  \item \textbf{Ajustes $\to$ Textura}: Plano / Físico, dos niveles que cambian el material y el relieve de los controles, y ajustan algunos tokens de color de superficie, acento y texto; no cambian el tema elegido. El valor predeterminado es Plano; Físico solo surte efecto en Brand / Default, y los demás temas se muestran automáticamente como Plano; válido solo para esta sesión, nunca se guarda en el archivo de ajustes.
 \end{itemize}
 
 Los ocho temas (nombre del menú → valor de lanzamiento): Predeterminado (\texttt{default}), Marca (\texttt{brand}), Amarre de tinta (\texttt{inkmoor}), Humo solitario (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). El tema predeterminado es la paleta \texttt{yeban}; \texttt{--theme yeban} es un alias del mismo tema. Por origen se dividen en dos grupos: \texttt{default} (es decir, \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} y \texttt{plume} son valores de color fijos en los tokens de la interfaz; \texttt{material}, \texttt{fluent}, \texttt{cupertino} y \texttt{native} toman los colores de la \texttt{Palette} integrada de Slint. \texttt{native} en realidad también toma los colores de \texttt{Palette}; no sigue el ajuste de contraste alto del sistema.
@@ -342,6 +342,8 @@ Los cambios de estado se anuncian mediante pancartas: la pancarta de recibo de o
 En el teclado, los ámbitos de foco (FocusScope) reparten la propiedad del teclado entre paneles; los atajos globales y las reglas de paso cuando un campo de texto tiene el foco están en el capítulo 9. Casi toda acción de transporte y edición que se puede pulsar tiene también un atajo o una entrada en la paleta de comandos.
 
 Para auditar la lista de elementos, el indicador de lanzamiento \texttt{--dump-elements} imprime el registro semántico de elementos en la salida estándar, un elemento por línea en orden estable, listo para comparar punto por punto con lo que ve el lector de pantalla.
+
+Lo que no existe, no lo busque: no hay interruptor oscuro / claro de un clic — una paleta clara solo está registrada, no se puede pasar a ella en ejecución — y no hay ajuste de tamaño de fuente; tampoco hay por ahora un modo de alto contraste (ese modo aún no está implementado). Tenga en cuenta además que \texttt{--theme} elige una paleta de ejecución, una capa distinta del estilo Slint elegido en compilación (fijado al construir con \texttt{SLINT\_STYLE}); uno no sustituye al otro.
 
 \section{Deshacer es versionar: la máquina del tiempo de versiones}
 

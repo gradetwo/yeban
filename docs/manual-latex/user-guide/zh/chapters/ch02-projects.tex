@@ -264,7 +264,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 \begin{itemize}
   \item \textbf{设置 $\to$ 主题}：八支运行期调色板；当前主题在菜单里带勾标出，切换立即换色，并写回设置文件，下次启动沿用。
-  \item \textbf{设置 $\to$ 质感}：扁平 / 实体两档，只改控件的立体观感，不改配色；本次会话内生效，不写设置文件。
+  \item \textbf{设置 $\to$ 质感}：扁平 / 实体两档，改变材质、立体观感，并调整部分表面 / 强调色 / 文字色令牌；不切换所选主题。默认扁平；实体仅对 Brand / Default 生效，其余主题自动按扁平显示；本次会话内生效，不写设置文件。
 \end{itemize}
 
 八支主题（菜单名 → 启动参数取值）：默认（\texttt{default}）、品牌（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、原生（\texttt{native}）。其中默认主题就是 \texttt{yeban} 那套配色，\texttt{--theme yeban} 是同一支主题的别名。 来源上分两类：\texttt{default}（即 \texttt{yeban}）、\texttt{brand}、\texttt{inkmoor}、\texttt{plume} 是写死在界面令牌里的色值；\texttt{material}、\texttt{fluent}、\texttt{cupertino}、\texttt{native} 取 Slint 内置 \texttt{Palette} 的颜色。\texttt{native} 实际取的也是 \texttt{Palette} 各色，并不跟随系统的高对比设置。
@@ -282,6 +282,8 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 键盘方面，焦点域（FocusScope）划分各面板的键盘归属，全局快捷键与文本输入焦点的放行规则见第 9 章；能用鼠标点的走带与编辑动作，绝大多数都有对应快捷键或命令面板条目。
 
 想核对元素清单时，启动参数 \texttt{--dump-elements} 把语义元素注册表打印到标准输出，每行一个元素、顺序稳定，可与读屏看到的元素逐项对照。
+
+没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置；目前也没有高对比度模式（该模式尚未实现）。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT_STYLE} 定）是两层东西，互不代替。
 
 \section{撤销即版本：时光机}
 

@@ -310,7 +310,7 @@ Yeban's interface colours and texture switch from the Settings menu; a pick appl
 
 \begin{itemize}
   \item \textbf{Settings $\to$ Theme}: eight runtime palettes; the current theme is ticked in the menu, the change applies at once and is written back to the settings file, so it survives the next launch.
-  \item \textbf{Settings $\to$ Texture}: Flat / Physical, two stops that only change how raised the controls look, not the colours; effective for this session only, never written to the settings file.
+  \item \textbf{Settings $\to$ Texture}: Flat / Physical, two stops that change the material and how raised the controls look, and adjust some surface, accent and text colour tokens; they do not switch the selected theme. Flat is the default; Physical takes effect only on Brand / Default, and other themes automatically display as Flat; effective for this session only, never written to the settings file.
 \end{itemize}
 
 The eight themes (menu name → launch value): Default (\texttt{default}), Brand (\texttt{brand}), Ink Mooring (\texttt{inkmoor}), Lone Smoke (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Native (\texttt{native}). The default theme is the \texttt{yeban} palette; \texttt{--theme yeban} is an alias for the same theme. By source they fall in two groups: \texttt{default} (that is, \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} and \texttt{plume} are color values hardcoded in the UI tokens; \texttt{material}, \texttt{fluent}, \texttt{cupertino} and \texttt{native} take colors from Slint's built-in \texttt{Palette}. \texttt{native} in fact also takes the \texttt{Palette} colors; it does not follow the system's high-contrast setting.
@@ -328,6 +328,8 @@ State changes are announced through banners: the operation-receipt banner and th
 On the keyboard side, focus scopes (FocusScope) divide keyboard ownership between panels; global shortcuts and the pass-through rules while a text field has focus are covered in Chapter 9. Almost every transport and editing action you can click also has a shortcut or a command-palette entry.
 
 To audit the element list, the launch flag \texttt{--dump-elements} prints the semantic element registry to standard output, one element per line in a stable order, ready to compare item by item with what the screen reader sees.
+
+What does not exist, so do not look for it: there is no one-click dark / light switch — a light palette is only registered, it cannot be switched to at runtime — and there is no font-size setting; there is currently no high-contrast mode either (that mode is not implemented yet). Also note that \texttt{--theme} picks a runtime palette, a different layer from the Slint build-time style (fixed at build time by \texttt{SLINT_STYLE}); the two do not substitute for each other.
 
 \section{Undo Is Versioning: the Time Machine}
 
