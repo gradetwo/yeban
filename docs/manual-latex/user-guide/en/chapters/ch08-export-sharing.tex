@@ -524,14 +524,6 @@ For everyday exchange prefer MIDI and \texttt{.yeban}; do not treat an
 experimental export as a stable format.
 
 
-\subsection{Lyrics timeline and LRC export}
-
-The Lyrics timeline (also called the ``lyrics track'' in the README) is a project-level, line-based timeline, \texttt{project.lyrics} — not a fourth \texttt{TrackKind} track type, and it takes no part in mixing or routing; older projects without the field read as empty. You edit it through the \texttt{setLyrics} operation of the MCP tool \texttt{yeban\_edit\_notes}: give either \texttt{lines} or \texttt{lrcText}, each line carrying a \texttt{startTick} and a non-empty \texttt{text} in strictly ascending order; empty lyric lines are invalid. The GUI currently has no dedicated lyrics editor — do not look for one in the menus.
-
-Export goes through the command line: \texttt{--export-lyrics <path.lrc>}. The header tags are \texttt{[ti:title]}, \texttt{[ar:author]} when the author is non-empty, \texttt{[by:Yeban]} and \texttt{[offset:0]}; each line is a \texttt{[mm:ss.cc]} timestamp followed by the lyric, with centiseconds rounded. The file is written atomically, so a failure leaves no half-finished file, and the receipt is one line: \texttt{exported-lyrics: path=… bytes=… lines=…}. A project without lyrics exports header tags only.
-
-The LRC is not just \texttt{project.lyrics}: explicit lyric lines are merged with lines gathered from note syllables (\texttt{note.syllable}), and at the same \texttt{start\_tick} the explicit line wins.
-
 \section{Project Packaging and Archiving}
 
 The \texttt{.yeban} file is itself the package: tracks, clips, notes, device chains and
@@ -625,9 +617,13 @@ Export covers audio and project-exchange formats only: no video container, video
 
 \subsection{Lyrics timeline and LRC export}
 
-The lyrics timeline hangs off the project (\texttt{project.lyrics}): each entry is a start tick plus text. Empty text is illegal (\texttt{LyricTextEmpty}), start ticks must be strictly ascending (\texttt{LyricStartNotAscending}), and the time base is 960 PPQ. On the command line, \texttt{--export-lyrics <path.lrc>} exports an LRC file: the header carries \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} and \texttt{[offset:0]}, timestamps are exact to the centisecond and rounded; a project without lyrics writes the header tags only and reports \texttt{lines=0} in the receipt. The file lands atomically and needs no display.
+The Lyrics timeline (also called the ``lyrics track'' in the README) is a project-level, line-based timeline, \texttt{project.lyrics} — not a fourth \texttt{TrackKind} track type, and it takes no part in mixing or routing; older projects without the field read as empty. You edit it through the \texttt{setLyrics} operation of the MCP tool \texttt{yeban\_edit\_notes}: give either \texttt{lines} or \texttt{lrcText}, each line carrying a \texttt{startTick} and a non-empty \texttt{text} in strictly ascending order; empty lyric lines are invalid. The GUI currently has no dedicated lyrics editor — do not look for one in the menus. Empty text reports \texttt{LyricTextEmpty}, non-ascending start ticks report \texttt{LyricStartNotAscending}, and the time base is 960 PPQ.
 
-Lyrics also travel through three carriers: MIDI export writes note syllables as \texttt{FF 05} lyric meta events; MusicXML import collects lyrics into \texttt{plan.lyrics}; SVS synthesis reads \texttt{score.notes[].lyric}, where an empty string or \texttt{'<SP>'} means a rest.
+Export goes through the command line: \texttt{--export-lyrics <path.lrc>}. The header tags are \texttt{[ti:title]}, \texttt{[ar:author]} when the author is non-empty, \texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]} and \texttt{[offset:0]}; each line is a \texttt{[mm:ss.cc]} timestamp followed by the lyric, with centiseconds rounded. The file is written atomically, so a failure leaves no half-finished file, and the receipt is one line: \texttt{exported-lyrics: path=… bytes=… lines=…}. A project without lyrics writes the header tags only and reports \texttt{lines=0} in the receipt; the export needs no display.
+
+The LRC is not just \texttt{project.lyrics}: explicit lyric lines are merged with lines gathered from note syllables (\texttt{note.syllable}), and at the same \texttt{start\_tick} the explicit line wins. Aggregation rule: adjacent syllables in the same placement at most 960 ticks (1 beat) apart join into one line, muted placements are skipped, and loop copies are expanded.
+
+Lyrics also travel through three carriers: MIDI export writes note syllables as \texttt{FF 05} lyric meta events; MusicXML import collects lyrics into \texttt{plan.lyrics}; SVS synthesis reads \texttt{score.notes[].lyric}, where an empty string or \texttt{'<SP>'} means a rest. For markers, exported SMF \texttt{FF 06} markers come only from sections (empty-named sections skipped, only the first kept per tick); general playback markers do not enter the SMF and are lost on export. Imported \texttt{FF 06} markers become section ranges (later one wins per tick; non-UTF-8 or zero-length counted as dropped) and do not restore playback markers; imported MIDI lyrics (\texttt{FF 05}) attach back to note \texttt{syllable} values and do not enter the top-level timeline.
 
 \subsection{Playback markers}
 

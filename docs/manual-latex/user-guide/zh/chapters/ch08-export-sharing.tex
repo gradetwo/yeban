@@ -486,14 +486,6 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 日常交换优先用 MIDI 与 \texttt{.yeban}，别把实验导出当成稳定格式。
 
 
-\subsection{歌词时间线（Lyrics timeline）与 LRC 导出}
-
-歌词时间线（Lyrics timeline，README 里也称「歌词轨」）是工程顶层的行级时间线 \texttt{project.lyrics}，不是 \texttt{TrackKind} 的第四种轨道，不参与混音与路由；旧工程没有这个字段时按空读。编辑入口是 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setLyrics} 操作：\texttt{lines} 与 \texttt{lrcText} 二选一，逐行给 \texttt{startTick} 与非空 \texttt{text}，且须严格升序，空歌词行非法。GUI 目前没有专用歌词编辑器，不要到菜单里找它。
-
-导出走命令行 \texttt{--export-lyrics <path.lrc>}：头标签依次为 \texttt{[ti:标题]}、作者非空时的 \texttt{[ar:作者]}、\texttt{[by:Yeban]} 与 \texttt{[offset:0]}；每行是 \texttt{[mm:ss.cc]} 时间戳加歌词，厘秒四舍五入。落盘是原子写，失败不留半成品；回执一行 \texttt{exported-lyrics: path=… bytes=… lines=…}。无词工程只输出头标签。
-
-LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \texttt{note.syllable} 汇聚出的行合并，同一 \texttt{start\_tick} 时显式行优先。
-
 \section{工程打包与归档}
 
 \texttt{.yeban} 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
@@ -586,9 +578,13 @@ ALS & 保留 Ableton Live 的会话与设备；电子协作方便。 & 专有格
 
 \subsection{歌词时间轴与 LRC 导出}
 
-歌词时间轴挂在工程上（\texttt{project.lyrics}）：每一行是「起始 tick + 文本」。文本为空的行非法（\texttt{LyricTextEmpty}），起始 tick 必须严格升序（\texttt{LyricStartNotAscending}），时间基准是 960 PPQ。命令行用 \texttt{--export-lyrics <path.lrc>} 导出 LRC：头部写 \texttt{[ti:]}、\texttt{[ar:]}、\texttt{[by:Yeban]}、\texttt{[length:]}、\texttt{[offset:0]}，时间戳精确到厘秒并四舍五入；没有歌词的工程只写头部标签，回执里 \texttt{lines=0}。文件原子落盘，不需要显示器。
+歌词时间线（Lyrics timeline，README 里也称「歌词轨」）是工程顶层的行级时间线 \texttt{project.lyrics}，不是 \texttt{TrackKind} 的第四种轨道，不参与混音与路由；旧工程没有这个字段时按空读。编辑入口是 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setLyrics} 操作：\texttt{lines} 与 \texttt{lrcText} 二选一，逐行给 \texttt{startTick} 与非空 \texttt{text}，且须严格升序，空歌词行非法。GUI 目前没有专用歌词编辑器，不要到菜单里找它。 空文本报 \texttt{LyricTextEmpty}，起始 tick 非严格升序报 \texttt{LyricStartNotAscending}，时间基准是 960 PPQ。
 
-歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入把歌词收进 \texttt{plan.lyrics}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。
+导出走命令行 \texttt{--export-lyrics <path.lrc>}：头标签依次为 \texttt{[ti:标题]}、作者非空时的 \texttt{[ar:作者]}、\texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]} 与 \texttt{[offset:0]}；每行是 \texttt{[mm:ss.cc]} 时间戳加歌词，厘秒四舍五入。落盘是原子写，失败不留半成品；回执一行 \texttt{exported-lyrics: path=… bytes=… lines=…}。没有歌词的工程只写头部标签，回执里 \texttt{lines=0}；导出不需要显示器。
+
+LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \texttt{note.syllable} 汇聚出的行合并，同一 \texttt{start\_tick} 时显式行优先。 汇聚口径：同一摆放内相邻音节间隔不超过 960 tick（1 拍）合成一行，静音摆放跳过，循环拷贝展开。
+
+歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入把歌词收进 \texttt{plan.lyrics}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。 标记方面，导出 SMF 的 \texttt{FF 06} marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 \texttt{FF 06} 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记；导入 MIDI 歌词（\texttt{FF 05}）贴回音符 \texttt{syllable}、不进顶层时间轴。
 
 \subsection{播放标记}
 

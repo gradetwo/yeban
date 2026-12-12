@@ -464,14 +464,6 @@ ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 
 \end{itemize}
 일상적인 교환에는 MIDI와 \texttt{.yeban}을 우선 사용하고, 실험적 내보내기를 안정적인 포맷으로 취급하지 마십시오.
 
-\subsection{Lyrics timeline(가사 타임라인)과 LRC 내보내기}
-
-Lyrics timeline(가사 타임라인, README에서는 ``가사 트랙''이라고도 함)은 프로젝트 수준의 행 단위 타임라인 \texttt{project.lyrics}입니다. \texttt{TrackKind}의 네 번째 트랙 유형이 아니며 믹싱이나 라우팅에 참여하지 않습니다. 이 필드가 없는 이전 프로젝트는 빈 것으로 읽힙니다. 편집 입구는 MCP 도구 \texttt{yeban\_edit\_notes}의 \texttt{setLyrics} 연산입니다. \texttt{lines}와 \texttt{lrcText} 중 하나를 주고, 각 행에 \texttt{startTick}과 비어 있지 않은 \texttt{text}를 엄격한 오름차순으로 넣습니다. 빈 가사 행은 허용되지 않습니다. GUI에는 현재 전용 가사 편집기가 없으니 메뉴에서 찾지 마십시오.
-
-내보내기는 명령줄 \texttt{--export-lyrics <path.lrc>}로 합니다. 머리글 태그는 \texttt{[ti:제목]}, 작자가 비어 있지 않을 때의 \texttt{[ar:작자]}, \texttt{[by:Yeban]}, \texttt{[offset:0]}이며, 각 행은 \texttt{[mm:ss.cc]} 타임스탬프 뒤에 가사가 오고 100분의 1초는 반올림됩니다. 파일은 원자적으로 쓰이므로 실패해도 반쯤 쓰인 파일이 남지 않으며, 영수증은 한 줄 \texttt{exported-lyrics: path=… bytes=… lines=…}입니다. 가사가 없는 프로젝트는 머리글 태그만 내보냅니다.
-
-LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음표 음절 \texttt{note.syllable}에서 모은 행과 합쳐지며, 같은 \texttt{start\_tick}에서는 명시적 행이 우선합니다.
-
 \section{프로젝트 패키징과 아카이빙}
 
 \texttt{.yeban} 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에
@@ -561,9 +553,13 @@ ALS & Ableton Live 세션과 디바이스를 유지합니다. 일렉트로닉 �
 
 \subsection{가사 타임라인과 LRC 내보내기}
 
-가사 타임라인은 프로젝트에 속합니다(\texttt{project.lyrics}). 각 항목은 시작 틱과 텍스트 한 쌍입니다. 텍스트가 빈 항목은 잘못된 값(\texttt{LyricTextEmpty})이고, 시작 틱은 엄격히 오름차순이어야 하며(\texttt{LyricStartNotAscending}), 시간 기준은 960 PPQ입니다. 명령줄에서 \texttt{--export-lyrics <path.lrc>}가 LRC를 내보냅니다. 헤더에는 \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]}, \texttt{[offset:0]}가 들어가고, 타임스탬프는 센티초 단위로 반올림됩니다. 가사가 없는 프로젝트는 헤더 태그만 쓰고 영수증에 \texttt{lines=0}을 남깁니다. 파일은 원자적으로 기록되며 화면이 필요 없습니다.
+Lyrics timeline(가사 타임라인, README에서는 ``가사 트랙''이라고도 함)은 프로젝트 수준의 행 단위 타임라인 \texttt{project.lyrics}입니다. \texttt{TrackKind}의 네 번째 트랙 유형이 아니며 믹싱이나 라우팅에 참여하지 않습니다. 이 필드가 없는 이전 프로젝트는 빈 것으로 읽힙니다. 편집 입구는 MCP 도구 \texttt{yeban\_edit\_notes}의 \texttt{setLyrics} 연산입니다. \texttt{lines}와 \texttt{lrcText} 중 하나를 주고, 각 행에 \texttt{startTick}과 비어 있지 않은 \texttt{text}를 엄격한 오름차순으로 넣습니다. 빈 가사 행은 허용되지 않습니다. GUI에는 현재 전용 가사 편집기가 없으니 메뉴에서 찾지 마십시오. 빈 텍스트는 \texttt{LyricTextEmpty}를, 시작 tick이 엄격히 오름차순이 아니면 \texttt{LyricStartNotAscending}을 보고하며, 시간 기준은 960 PPQ입니다.
 
-가사는 세 경로로도 오갑니다. MIDI 내보내기는 노트 음절을 \texttt{FF 05} 가사 메타 이벤트로 씁니다. MusicXML 가져오기는 가사를 \texttt{plan.lyrics}에 모읍니다. SVS 합성은 \texttt{score.notes[].lyric}을 읽고, 빈 문자열이나 \texttt{'<SP>'}는 쉼을 뜻합니다.
+내보내기는 명령줄 \texttt{--export-lyrics <path.lrc>}로 합니다. 머리글 태그는 \texttt{[ti:제목]}, 작자가 비어 있지 않을 때의 \texttt{[ar:작자]}, \texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]}, \texttt{[offset:0]}이며, 각 행은 \texttt{[mm:ss.cc]} 타임스탬프 뒤에 가사가 오고 100분의 1초는 반올림됩니다. 파일은 원자적으로 쓰이므로 실패해도 반쯤 쓰인 파일이 남지 않으며, 영수증은 한 줄 \texttt{exported-lyrics: path=… bytes=… lines=…}입니다. 가사가 없는 프로젝트는 머리글 태그만 내보냅니다. 가사가 없는 프로젝트는 헤더 태그만 쓰고 영수증에 \texttt{lines=0}을 보고합니다. 내보내기에 화면은 필요 없습니다.
+
+LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음표 음절 \texttt{note.syllable}에서 모은 행과 합쳐지며, 같은 \texttt{start\_tick}에서는 명시적 행이 우선합니다. 집계 규칙: 같은 배치에서 간격이 960 tick(1박) 이내인 인접 음절은 한 행으로 합쳐지고, 음소거 배치는 건너뛰며, 루프 복사는 펼쳐집니다.
+
+가사는 세 경로로도 오갑니다. MIDI 내보내기는 노트 음절을 \texttt{FF 05} 가사 메타 이벤트로 씁니다. MusicXML 가져오기는 가사를 \texttt{plan.lyrics}에 모읍니다. SVS 합성은 \texttt{score.notes[].lyric}을 읽고, 빈 문자열이나 \texttt{'<SP>'}는 쉼을 뜻합니다. 마커의 경우 내보내는 SMF의 \texttt{FF 06}은 섹션에서만 오며(빈 이름 섹션은 건너뛰고, 같은 tick에서는 첫 번째만 유지), 범용 재생 마커는 SMF에 들어가지 않아 내보낼 때 사라집니다. 가져온 \texttt{FF 06}은 섹션 구간이 되며(같은 tick에서는 나중 것이 이기고, UTF-8이 아니거나 길이가 0이면 dropped로 셈), 재생 마커를 복원하지 않습니다. 가져온 MIDI 가사(\texttt{FF 05})는 음표 \texttt{syllable}에 다시 붙으며 최상위 타임라인에 들어가지 않습니다.
 
 \subsection{재생 마커}
 

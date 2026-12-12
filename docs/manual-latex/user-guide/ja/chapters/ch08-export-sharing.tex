@@ -475,14 +475,6 @@ ALS 書き出しではセクションは名前と時間だけを持つ Locator �
 \end{itemize}
 日常の交換には MIDI と \texttt{.yeban} を優先し、実験的な書き出しを安定フォーマットとして扱わないでください。
 
-\subsection{Lyrics timeline（歌詞タイムライン）と LRC 書き出し}
-
-Lyrics timeline（歌詞タイムライン、README では「歌詞トラック」とも）は、プロジェクトレベルの行単位タイムライン \texttt{project.lyrics} です。\texttt{TrackKind} の4つ目のトラック種別ではなく、ミックスやルーティングには関与しません。このフィールドのない旧プロジェクトは空として読み込まれます。編集入口は MCP ツール \texttt{yeban\_edit\_notes} の \texttt{setLyrics} 操作で、\texttt{lines} か \texttt{lrcText} のどちらか一方を与え、各行に \texttt{startTick} と空でない \texttt{text} を厳密な昇順で並べます。空の歌詞行は不正です。GUI には現在専用の歌詞エディタはないので、メニューを探さないでください。
-
-書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。
-
-LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。
-
 \section{プロジェクトのパッケージ化とアーカイブ}
 
 \texttt{.yeban} ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および
@@ -575,9 +567,13 @@ ALS & Ableton Live のセッションとデバイスを保持。電子音楽の�
 
 \subsection{歌詞タイムラインと LRC 書き出し}
 
-歌詞タイムラインはプロジェクトに属します（\texttt{project.lyrics}）。各行は開始ティックとテキストの組です。テキストが空の行は不正（\texttt{LyricTextEmpty}）、開始ティックは厳密に昇順（\texttt{LyricStartNotAscending}）で、時間基準は 960 PPQ です。コマンドラインでは \texttt{--export-lyrics <path.lrc>} が LRC を書き出します。ヘッダーには \texttt{[ti:]}、\texttt{[ar:]}、\texttt{[by:Yeban]}、\texttt{[length:]}、\texttt{[offset:0]} が入り、タイムスタンプはセンチ秒単位で四捨五入されます。歌詞のないプロジェクトはヘッダータグだけを書き、受領証には \texttt{lines=0} と出ます。書き込みは原子的で、画面は不要です。
+Lyrics timeline（歌詞タイムライン、README では「歌詞トラック」とも）は、プロジェクトレベルの行単位タイムライン \texttt{project.lyrics} です。\texttt{TrackKind} の4つ目のトラック種別ではなく、ミックスやルーティングには関与しません。このフィールドのない旧プロジェクトは空として読み込まれます。編集入口は MCP ツール \texttt{yeban\_edit\_notes} の \texttt{setLyrics} 操作で、\texttt{lines} か \texttt{lrcText} のどちらか一方を与え、各行に \texttt{startTick} と空でない \texttt{text} を厳密な昇順で並べます。空の歌詞行は不正です。GUI には現在専用の歌詞エディタはないので、メニューを探さないでください。 空のテキストは \texttt{LyricTextEmpty}、開始 tick が厳密に昇順でない場合は \texttt{LyricStartNotAscending} を報告し、時間基準は 960 PPQ です。
 
-歌詞はほかにも 3 つの経路で出入りします。MIDI 書き出しはノートの音節を \texttt{FF 05} の歌詞メタイベントとして書きます。MusicXML 取り込みは歌詞を \texttt{plan.lyrics} に集めます。SVS 合成は \texttt{score.notes[].lyric} を読み、空文字列または \texttt{'<SP>'} は休符を意味します。
+書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。 歌詞のないプロジェクトはヘッダータグのみを書き、レシートに \texttt{lines=0} と報告します。書き出しに画面は不要です。
+
+LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。 集約規則：同じ配置で間隔が 960 tick（1拍）以内の隣接音節は1行に合成され、ミュート配置は跳ばされ、ループコピーは展開されます。
+
+歌詞はほかにも 3 つの経路で出入りします。MIDI 書き出しはノートの音節を \texttt{FF 05} の歌詞メタイベントとして書きます。MusicXML 取り込みは歌詞を \texttt{plan.lyrics} に集めます。SVS 合成は \texttt{score.notes[].lyric} を読み、空文字列または \texttt{'<SP>'} は休符を意味します。 マーカーについては、書き出す SMF の \texttt{FF 06} はセクション由来のみ（空名セクションは跳ばされ、同 tick では最初の1つだけ保持）で、汎用再生マーカーは SMF に入らず書き出しで失われます。取り込んだ \texttt{FF 06} はセクション区間になり（同 tick では後勝ち、非 UTF-8 や長さゼロは dropped として計数）、再生マーカーは復元されません。取り込んだ MIDI 歌詞（\texttt{FF 05}）は音符の \texttt{syllable} に貼り戻され、最上位タイムラインには入りません。
 
 \subsection{再生マーカー}
 

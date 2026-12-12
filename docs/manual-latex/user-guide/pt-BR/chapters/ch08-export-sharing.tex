@@ -487,14 +487,6 @@ Para usar esses recursos experimentais, recompile conforme as notas de compilaç
 Para a troca do dia a dia, prefira MIDI e \texttt{.yeban}; não trate uma exportação experimental como um formato estável.
 
 
-\subsection{Lyrics timeline (linha do tempo da letra) e exportação LRC}
-
-A Lyrics timeline (linha do tempo da letra, também chamada de ``faixa de letra'' no README) é uma linha do tempo por versos no nível do projeto, \texttt{project.lyrics}: não é um quarto tipo de faixa \texttt{TrackKind} e não participa da mixagem nem do roteamento; projetos antigos sem esse campo são lidos como vazios. A edição é pela operação \texttt{setLyrics} da ferramenta MCP \texttt{yeban\_edit\_notes}: \texttt{lines} ou \texttt{lrcText}, cada verso com \texttt{startTick} e um \texttt{text} não vazio, em ordem estritamente crescente; versos vazios são inválidos. A GUI não tem por enquanto um editor de letra dedicado — não o procure nos menus.
-
-A exportação é pela linha de comando: \texttt{--export-lyrics <path.lrc>}. As etiquetas de cabeçalho são \texttt{[ti:título]}, \texttt{[ar:autor]} quando o autor não está vazio, \texttt{[by:Yeban]} e \texttt{[offset:0]}; cada verso é um carimbo \texttt{[mm:ss.cc]} seguido da letra, com os centésimos arredondados. A escrita é atômica, de modo que uma falha não deixa arquivo pela metade, e o recibo é uma linha: \texttt{exported-lyrics: path=… bytes=… lines=…}. Um projeto sem letra exporta só as etiquetas de cabeçalho.
-
-O LRC não é só \texttt{project.lyrics}: os versos explícitos são mesclados com os reunidos das sílabas das notas (\texttt{note.syllable}), e no mesmo \texttt{start\_tick} o verso explícito vence.
-
 \section{Empacotamento e arquivamento de projetos}
 
 O arquivo \texttt{.yeban} é ele mesmo o pacote: faixas, clips, notas, cadeias de dispositivos
@@ -587,9 +579,13 @@ A exportação cobre apenas áudio e formatos de troca de projeto: sem contêine
 
 \subsection{Letras e exportação LRC}
 
-A linha de tempo de letras fica no projeto (\texttt{project.lyrics}): cada entrada é um tick de início mais um texto. Texto vazio é ilegal (\texttt{LyricTextEmpty}), os ticks de início precisam ser estritamente crescentes (\texttt{LyricStartNotAscending}) e a base de tempo é 960 PPQ. Na linha de comando, \texttt{--export-lyrics <path.lrc>} exporta um LRC: o cabeçalho traz \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} e \texttt{[offset:0]}, os carimbos de tempo são exatos ao centésimo e arredondados; um projeto sem letras grava apenas as tags de cabeçalho e informa \texttt{lines=0} no recibo. O arquivo é gravado de forma atômica e não precisa de tela.
+A Lyrics timeline (linha do tempo da letra, também chamada de ``faixa de letra'' no README) é uma linha do tempo por versos no nível do projeto, \texttt{project.lyrics}: não é um quarto tipo de faixa \texttt{TrackKind} e não participa da mixagem nem do roteamento; projetos antigos sem esse campo são lidos como vazios. A edição é pela operação \texttt{setLyrics} da ferramenta MCP \texttt{yeban\_edit\_notes}: \texttt{lines} ou \texttt{lrcText}, cada verso com \texttt{startTick} e um \texttt{text} não vazio, em ordem estritamente crescente; versos vazios são inválidos. A GUI não tem por enquanto um editor de letra dedicado — não o procure nos menus. Texto vazio informa \texttt{LyricTextEmpty}, ticks iniciais não estritamente crescentes informam \texttt{LyricStartNotAscending} e a base de tempo é 960 PPQ.
 
-As letras também passam por três vias: a exportação MIDI grava as sílabas das notas como eventos meta de letra \texttt{FF 05}; a importação MusicXML reúne as letras em \texttt{plan.lyrics}; a síntese SVS lê \texttt{score.notes[].lyric}, em que string vazia ou \texttt{'<SP>'} significa pausa.
+A exportação é pela linha de comando: \texttt{--export-lyrics <path.lrc>}. As etiquetas de cabeçalho são \texttt{[ti:título]}, \texttt{[ar:autor]} quando o autor não está vazio, \texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]} e \texttt{[offset:0]}; cada verso é um carimbo \texttt{[mm:ss.cc]} seguido da letra, com os centésimos arredondados. A escrita é atômica, de modo que uma falha não deixa arquivo pela metade, e o recibo é uma linha: \texttt{exported-lyrics: path=… bytes=… lines=…}. Um projeto sem letra exporta só as etiquetas de cabeçalho. Um projeto sem letra escreve só as tags de cabeçalho e informa \texttt{lines=0} no recibo; a exportação não precisa de tela.
+
+O LRC não é só \texttt{project.lyrics}: os versos explícitos são mesclados com os reunidos das sílabas das notas (\texttt{note.syllable}), e no mesmo \texttt{start\_tick} o verso explícito vence. Regra de agregação: sílabas adjacentes da mesma colocação a no máximo 960 ticks (1 batida) se unem numa linha, colocações mudas são ignoradas e cópias em loop são expandidas.
+
+As letras também passam por três vias: a exportação MIDI grava as sílabas das notas como eventos meta de letra \texttt{FF 05}; a importação MusicXML reúne as letras em \texttt{plan.lyrics}; a síntese SVS lê \texttt{score.notes[].lyric}, em que string vazia ou \texttt{'<SP>'} significa pausa. Quanto aos marcadores, os \texttt{FF 06} do SMF exportado vêm apenas das seções (seções sem nome ignoradas, só o primeiro mantido por tick); marcadores de reprodução gerais não entram no SMF e se perdem na exportação. \texttt{FF 06} importados viram intervalos de seção (por tick vence o último; não UTF-8 ou comprimento zero contam como dropped) e não restauram marcadores de reprodução; a letra MIDI importada (\texttt{FF 05}) volta a se anexar aos \texttt{syllable} das notas e não entra no eixo de nível de projeto.
 
 \subsection{Marcadores de reprodução}
 

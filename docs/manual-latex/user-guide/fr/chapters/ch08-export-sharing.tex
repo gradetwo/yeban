@@ -520,14 +520,6 @@ Les trois noms de fonctionnalités non activées par défaut sont :
 Pour les échanges quotidiens, privilégiez MIDI et \texttt{.yeban} ; ne traitez pas les exportations
 expérimentales comme des formats stables.
 
-\subsection{Lyrics timeline (chronologie des paroles) et export LRC}
-
-La Lyrics timeline (chronologie des paroles, aussi appelée « piste de paroles » dans le README) est une chronologie par lignes au niveau du projet, \texttt{project.lyrics} : ce n'est pas un quatrième type de piste \texttt{TrackKind} et elle ne participe ni au mixage ni au routage ; les anciens projets sans ce champ se lisent comme vides. On l'édite par l'opération \texttt{setLyrics} de l'outil MCP \texttt{yeban\_edit\_notes} : \texttt{lines} ou \texttt{lrcText}, chaque ligne avec un \texttt{startTick} et un \texttt{text} non vide, en ordre strictement croissant ; les lignes de paroles vides sont invalides. L'interface n'a pour l'instant pas d'éditeur de paroles dédié — ne le cherchez pas dans les menus.
-
-L'export passe par la ligne de commande : \texttt{--export-lyrics <path.lrc>}. Les balises d'en-tête sont \texttt{[ti:titre]}, \texttt{[ar:auteur]} si l'auteur n'est pas vide, \texttt{[by:Yeban]} et \texttt{[offset:0]} ; chaque ligne est un horodatage \texttt{[mm:ss.cc]} suivi des paroles, centièmes arrondis. L'écriture est atomique, un échec ne laisse donc pas de fichier à moitié écrit, et le reçu tient en une ligne : \texttt{exported-lyrics: path=… bytes=… lines=…}. Un projet sans paroles n'exporte que les balises d'en-tête.
-
-Le LRC n'est pas seulement \texttt{project.lyrics} : les lignes explicites sont fusionnées avec celles rassemblées depuis les syllabes des notes (\texttt{note.syllable}), et au même \texttt{start\_tick} la ligne explicite l'emporte.
-
 \section{Emballage et archivage des projets}
 
 Le fichier \texttt{.yeban} est lui-même le format de paquet : pistes, clips, notes, chaînes de périphériques
@@ -629,9 +621,13 @@ L'export ne couvre que l'audio et les formats d'échange de projet : pas de cont
 
 \subsection{Paroles et export LRC}
 
-La ligne de temps des paroles est portée par le projet (\texttt{project.lyrics}) : chaque entrée associe un tick de début et un texte. Un texte vide est illégal (\texttt{LyricTextEmpty}), les ticks de début doivent être strictement croissants (\texttt{LyricStartNotAscending}) et la base de temps est 960 PPQ. En ligne de commande, \texttt{--export-lyrics <path.lrc>} exporte un LRC : l'en-tête porte \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} et \texttt{[offset:0]}, les horodatages sont exacts au centième de seconde et arrondis ; un projet sans paroles n'écrit que les balises d'en-tête et indique \texttt{lines=0} dans le reçu. Le fichier est écrit de façon atomique et ne demande aucun écran.
+La Lyrics timeline (chronologie des paroles, aussi appelée « piste de paroles » dans le README) est une chronologie par lignes au niveau du projet, \texttt{project.lyrics} : ce n'est pas un quatrième type de piste \texttt{TrackKind} et elle ne participe ni au mixage ni au routage ; les anciens projets sans ce champ se lisent comme vides. On l'édite par l'opération \texttt{setLyrics} de l'outil MCP \texttt{yeban\_edit\_notes} : \texttt{lines} ou \texttt{lrcText}, chaque ligne avec un \texttt{startTick} et un \texttt{text} non vide, en ordre strictement croissant ; les lignes de paroles vides sont invalides. L'interface n'a pour l'instant pas d'éditeur de paroles dédié — ne le cherchez pas dans les menus. Un texte vide signale \texttt{LyricTextEmpty}, des ticks de début non strictement croissants signalent \texttt{LyricStartNotAscending}, et la base de temps est de 960 PPQ.
 
-Les paroles passent aussi par trois supports : l'export MIDI écrit les syllabes des notes en événements méta de paroles \texttt{FF 05} ; l'import MusicXML range les paroles dans \texttt{plan.lyrics} ; la synthèse SVS lit \texttt{score.notes[].lyric}, une chaîne vide ou \texttt{'<SP>'} valant un silence.
+L'export passe par la ligne de commande : \texttt{--export-lyrics <path.lrc>}. Les balises d'en-tête sont \texttt{[ti:titre]}, \texttt{[ar:auteur]} si l'auteur n'est pas vide, \texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]} et \texttt{[offset:0]} ; chaque ligne est un horodatage \texttt{[mm:ss.cc]} suivi des paroles, centièmes arrondis. L'écriture est atomique, un échec ne laisse donc pas de fichier à moitié écrit, et le reçu tient en une ligne : \texttt{exported-lyrics: path=… bytes=… lines=…}. Un projet sans paroles n'écrit que les balises d'en-tête et signale \texttt{lines=0} dans le reçu ; l'export n'a pas besoin d'écran.
+
+Le LRC n'est pas seulement \texttt{project.lyrics} : les lignes explicites sont fusionnées avec celles rassemblées depuis les syllabes des notes (\texttt{note.syllable}), et au même \texttt{start\_tick} la ligne explicite l'emporte. Règle d'agrégation : les syllabes adjacentes d'un même placement à au plus 960 ticks (1 temps) d'écart forment une ligne, les placements muets sont ignorés et les copies en boucle sont dépliées.
+
+Les paroles passent aussi par trois supports : l'export MIDI écrit les syllabes des notes en événements méta de paroles \texttt{FF 05} ; l'import MusicXML range les paroles dans \texttt{plan.lyrics} ; la synthèse SVS lit \texttt{score.notes[].lyric}, une chaîne vide ou \texttt{'<SP>'} valant un silence. Côté marqueurs, les marqueurs \texttt{FF 06} du SMF exporté ne viennent que des sections (sections sans nom ignorées, seul le premier gardé par tick) ; les marqueurs de lecture généraux n'entrent pas dans le SMF et sont perdus à l'export. Les \texttt{FF 06} importés deviennent des plages de section (le dernier l'emporte par tick ; non-UTF-8 ou longueur nulle comptés dropped) et ne restaurent pas les marqueurs de lecture ; les paroles MIDI importées (\texttt{FF 05}) se rattachent aux \texttt{syllable} des notes et n'entrent pas dans l'axe de niveau projet.
 
 \subsection{Marqueurs de lecture}
 
