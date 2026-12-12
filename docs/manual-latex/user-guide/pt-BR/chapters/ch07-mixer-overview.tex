@@ -201,7 +201,7 @@ Não confunda com o limitador de inserção: as cinco entradas da tabela de par�
 
 \subsection{Bypass e «Bypass tudo»}
 
-Cada efeito pode ser bypassado isoladamente. A projeção injeta o estado de bypass
+Cada dispositivo (instrumentos incluídos) pode ser bypassado isoladamente; o bypass muda a compensação de latência (veja a próxima subseção). A projeção injeta o estado de bypass
 dispositivo a dispositivo e o cartão mostra isso direto: o cartão bypassado escurece
 por inteiro, seu interruptor fica na posição desligada e a dica passa a «Ativar
 dispositivo». A cadeia da faixa e a do barramento principal guardam bits próprios e
@@ -220,6 +220,28 @@ continuam sendo alternados um a um.
 A ordem de processamento é fixa por tipo de dispositivo, não pela ordem da lista: delay de amostra $\to$ fonte de ruído $\to$ gate $\to$ channel strip $\to$ modulação $\to$ modelagem de transientes $\to$ saturação de fita $\to$ crusher $\to$ comb $\to$ clipper $\to$ Freeverb $\to$ reverb por convolução $\to$ delay ping-pong $\to$ limitador. Subir/descer só muda a ordem dentro do mesmo tipo; mover o reverb para cima do EQ não faz o reverb processar primeiro. Bypass e compensação de latência: um dispositivo em bypass é excluído da tabela de latência PDC, tanto o seu \texttt{latency\_samples} declarado quanto a latência derivada (lookahead do limitador, oversampling/modulação da fita, oversampling do clipper), então alternar o bypass muda a compensação. Bypass de instrumento pula a geração de som desse instrumento; bypass de efeito passa o sinal ao redor do efeito; nos dois casos a latência do dispositivo em bypass não conta. \texttt{latency\_samples} é a contagem de amostras declarada pelo dispositivo na taxa do projeto.
 
 Resumo dos pontos de entrada de dispositivos: o contrato de parâmetros de efeitos tem 17 grupos, 10 dos quais podem ser instalados pela interface com um clique (\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate); os outros sete grupos, \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} e \texttt{noise}, não estão em \texttt{BuiltinEffect} e não têm botão de inserção de um clique, entrando na cadeia apenas via nomes de parâmetros \texttt{InternalEffect}, MCP \texttt{insertDevice} ou ativação por preset. Não encontrar botão para esses sete grupos não é instalação faltante: é a divisão prevista dos pontos de entrada.
+
+\subsection{Compensação de latência (PDC)}
+
+As cadeias de dispositivos têm latências diferentes; o motor alinha cada rota ao
+barramento principal pela topologia de roteamento: a compensação segue o caminho
+mais longo, as rotas curtas recebem a diferença e todas chegam em fase ao ponto
+de soma do barramento principal. A latência de um nó é a da sua cadeia de
+dispositivos mais a maior das suas cadeias lane (cadeias lane são paralelas:
+vale o máximo, não a soma); dispositivos em bypass não contam na latência do nó,
+portanto alternar o bypass muda a compensação e o motor recalcula na hora. As
+arestas de sidechain não participam da topologia PDC; nós sem ligação ao
+barramento principal não são compensados.
+
+A capacidade tem teto: o pool de compensação tem 64 slots (\texttt{PDC\_SLOTS}) e
+cada linha de atraso no máximo 8192 frames (\texttt{MAX\_PDC\_DELAY\_FRAMES}); o
+excedente é cortado e nós ou arestas sem slot livre ficam sem armar. Tudo isso é
+apenas contado (normalmente sempre 0), sem erro nem parada de reprodução: o
+alinhamento fica curto nessa parte. Rota cíclica, barramento principal ausente ou
+extremo de aresta ausente faz o cálculo inteiro falhar: nenhum snapshot é
+construído e nada soa com meia compensação. Quando um efeito externo informa sua
+latência, ela é gravada no dispositivo e a compensação é recalculada em tempo de
+execução.
 
 \section{Sends, buses e a Sala de Controle}
 

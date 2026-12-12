@@ -206,7 +206,7 @@ No lo confundas con el limitador de inserción: las cinco entradas de la tabla d
 
 \subsection{Bypass y «Bypass todo»}
 
-Cada efecto se puede bypassar por separado. La proyección inyecta el estado de bypass
+Cada dispositivo (instrumentos incluidos) se puede bypassar por separado; el bypass cambia la compensación de latencia (véase la siguiente subsección). La proyección inyecta el estado de bypass
 dispositivo a dispositivo y la tarjeta lo muestra directamente: la tarjeta bypassada se
 atenúa entera, su interruptor queda en apagado y la ayuda emergente pasa a «Activar
 dispositivo». La cadena de pista y la del bus maestro guardan bits propios y nunca se
@@ -226,6 +226,28 @@ alternando de uno en uno.
 El orden de procesamiento es fijo por tipo de dispositivo, no por el orden de la lista: retardo de muestras $\to$ fuente de ruido $\to$ puerta (gate) $\to$ tira de canal $\to$ modulación $\to$ modelado de transitorios $\to$ saturación de cinta $\to$ crusher $\to$ comb $\to$ clipper $\to$ Freeverb $\to$ reverberación por convolución $\to$ retardo ping-pong $\to$ limitador. Subir/bajar solo cambia el orden dentro del mismo tipo; mover la reverberación encima del EQ no hace que se procese primero. Bypass y compensación de latencia: un dispositivo en bypass se excluye de la tabla de latencia PDC, tanto su \texttt{latency\_samples} declarado como la latencia derivada (anticipación del limitador, sobremuestreo/modulación de cinta, sobremuestreo del clipper), así que alternar el bypass cambia la compensación. El bypass de instrumento salta la generación de sonido de ese instrumento; el de efecto hace pasar la señal alrededor del efecto; en ambos casos la latencia del dispositivo en bypass no cuenta. \texttt{latency\_samples} es el número de muestras declarado por el dispositivo a la frecuencia del proyecto.
 
 Resumen de puntos de entrada de dispositivos: el contrato de parámetros de efectos tiene 17 grupos, 10 de los cuales se instalan desde la interfaz con un clic (\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate); los otros siete grupos, \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} y \texttt{noise}, no están en \texttt{BuiltinEffect} y no tienen botón de inserción de un clic, sino que entran en la cadena solo mediante nombres de parámetros \texttt{InternalEffect}, MCP \texttt{insertDevice} o activación por preajustes. No encontrar botón para estos siete grupos no es una instalación ausente: así se reparten los puntos de entrada.
+
+\subsection{Compensación de latencia (PDC)}
+
+Las cadenas de dispositivos tienen latencias distintas; el motor alinea cada ruta
+con el bus maestro según la topología de ruteo: la compensación sigue el camino
+más largo, las rutas cortas se rellenan con la diferencia y todas llegan en fase
+a la suma del bus maestro. La latencia de un nodo es la de su cadena de
+dispositivos más la mayor de sus cadenas lane (las cadenas lane van en paralelo:
+cuenta el máximo, no la suma); los dispositivos bypassados no cuentan en la
+latencia del nodo, así que alternar el bypass cambia la compensación y el motor
+recalcula al instante. Las aristas de sidechain no participan en la topología
+PDC; los nodos sin conexión al bus maestro no se compensan.
+
+La capacidad tiene tope: el pool de compensación tiene 64 ranuras
+(\texttt{PDC\_SLOTS}) y cada línea de retardo como máximo 8192 frames
+(\texttt{MAX\_PDC\_DELAY\_FRAMES}); el exceso se recorta y los nodos o aristas sin
+ranura libre quedan sin armar. Todo eso solo se cuenta (normalmente siempre 0),
+sin error ni parada de reproducción: la alineación queda corta en esa parte. Una
+ruta cíclica, un bus maestro ausente o un extremo de arista ausente hacen fallar
+el cálculo entero: no se construye la instantánea y nada suena con media
+compensación. Cuando un efecto externo informa su latencia, esa latencia se
+escribe en el dispositivo y la compensación se recalcula en tiempo de ejecución.
 
 \section{Envíos, buses y la sala de control}
 

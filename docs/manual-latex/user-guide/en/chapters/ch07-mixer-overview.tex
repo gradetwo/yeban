@@ -183,7 +183,7 @@ Do not confuse it with the insert limiter: the five entries in the chapter 3 eff
 
 \subsection{Bypass and “Bypass all”}
 
-Every effect can be bypassed on its own. The projection injects the bypass state per
+Every device (instruments included) can be bypassed on its own; bypassing changes the latency compensation (see the next subsection). The projection injects the bypass state per
 device and the device card shows it directly: a bypassed card dims as a whole, its
 switch rests in the off position, and the hover tip turns into “Enable Device”. The
 track chain and the master bus chain each keep their own bypass bits and never affect
@@ -203,6 +203,27 @@ still toggled one at a time.
 Processing order is fixed by device type, not by device-list order: sample delay $\to$ noise source $\to$ gate $\to$ channel strip $\to$ modulation $\to$ transient shaping $\to$ tape saturation $\to$ bit crusher $\to$ comb $\to$ clipper $\to$ Freeverb $\to$ convolution reverb $\to$ ping-pong delay $\to$ limiter. The up/down reorder only changes order within the same type; moving reverb above EQ does not make reverb run first. Bypass and latency compensation: a bypassed device is excluded from the PDC latency table, both its declared \texttt{latency\_samples} and derived latency (limiter lookahead, tape oversampling/modulation centre delay, clipper oversampling), so toggling bypass changes the compensation. Instrument bypass skips that instrument's sound generation; effect bypass passes the signal around the effect; in both cases the bypassed device's latency is not counted. \texttt{latency\_samples} is the device-declared sample count at the project sample rate.
 
 Device entry points at a glance: the effect-parameter contract has 17 groups, 10 of which can be installed from the interface in one click (\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate); the other seven groups, \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} and \texttt{noise}, are not in \texttt{BuiltinEffect} and have no one-click insert button, entering the device chain only via \texttt{InternalEffect} parameter names, MCP \texttt{insertDevice}, or preset arming. Not finding an insert button for these seven groups is not a missing installation; it is how the entry points are divided.
+
+\subsection{Latency Compensation (PDC)}
+
+Device chains have different latencies, so the engine aligns every route to the
+master bus by routing topology: compensation follows the longest path, shorter
+routes are padded by the difference, and all paths arrive in phase at the master
+bus summing point. A node's latency is its device-chain latency plus the longest
+of its lane chains (lane chains run in parallel, so the maximum counts, not the
+sum); bypassed devices do not count toward node latency, so toggling bypass
+changes the compensation and the engine recomputes at once. Sidechain edges do
+not take part in the PDC topology; nodes not connected to the master bus get no
+compensation.
+
+Capacity is capped: the compensation pool has 64 slots (\texttt{PDC\_SLOTS}) and
+each delay line at most 8192 frames (\texttt{MAX\_PDC\_DELAY\_FRAMES}); excess is
+clamped, and nodes or edges without a free slot stay unarmed. All of this is only
+counted (normally always 0) — no error, no playback stop; alignment is simply
+short by that amount. A cyclic route, a missing master bus, or a missing edge
+endpoint fails the whole computation: no snapshot is built, and nothing sounds
+with half compensation. When an external effect reports its latency, that latency
+is written into the device and compensation is recomputed at runtime.
 
 \section{Sends, Buses and the Control Room}
 

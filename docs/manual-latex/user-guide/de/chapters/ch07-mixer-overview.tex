@@ -207,7 +207,7 @@ Nicht mit dem Insert-Limiter verwechseln: Die fünf Einträge in der Effektparam
 
 \subsection{Bypass und „Alle bypassen“}
 
-Jeder Effekt lässt sich einzeln bypassen. Die Projektion speist den Bypass-Zustand je
+Jedes Gerät (auch Instrumente) lässt sich einzeln bypassen; Bypass verändert die Latenzkompensation (siehe nächster Abschnitt). Die Projektion speist den Bypass-Zustand je
 Gerät ein, die Gerätekarte zeigt ihn direkt: eine umgangene Karte wird als Ganzes
 gedimmt, ihr Schalter bleibt in Aus-Stellung, der Tooltip wird „Gerät aktivieren“.
 Spur-Kette und Master-Bus-Kette führen getrennte Bypass-Bits und beeinflussen einander
@@ -227,6 +227,29 @@ werden weiterhin einzeln umgeschaltet.
 Die Verarbeitungsreihenfolge ist nach Gerätetyp fest, nicht nach Listenreihenfolge: Sample Delay $\to$ Rauschquelle $\to$ Gate $\to$ Kanalzug $\to$ Modulation $\to$ Transientenformung $\to$ Bandsättigung $\to$ Bit-Crusher $\to$ Comb $\to$ Clipper $\to$ Freeverb $\to$ Convolution-Reverb $\to$ Ping-Pong-Delay $\to$ Limiter. Auf/Ab ändert nur die Reihenfolge innerhalb desselben Typs; Reverb über EQ zu ziehen lässt Reverb nicht zuerst laufen. Bypass und Latenzkompensation: Ein gebypasstes Gerät wird aus der PDC-Latenztabelle ausgeschlossen, sowohl seine deklarierten \texttt{latency\_samples} als auch abgeleitete Latenz (Limiter-Lookahead, Band-Oversampling/Modulations-Mittenverzögerung, Clipper-Oversampling); Bypass umzuschalten ändert daher die Kompensation. Instrumenten-Bypass überspringt die Klangerzeugung dieses Instruments; Effekt-Bypass führt das Signal um den Effekt herum; in beiden Fällen zählt die Latenz des gebypassten Geräts nicht. \texttt{latency\_samples} ist die vom Gerät deklarierte Samplezahl bei der Projekt-Samplerate.
 
 Zusammenfassung der Geräte-Einstiege: Der Effektparameter-Vertrag umfasst 17 Gruppen, von denen 10 in der Oberfläche mit einem Klick installiert werden können (\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate); die übrigen sieben Gruppen \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} und \texttt{noise} stehen nicht in \texttt{BuiltinEffect} und haben keine Ein-Klick-Schaltfläche, sondern gelangen nur über \texttt{InternalEffect}-Parameternamen, MCP \texttt{insertDevice} oder Preset-Aktivierung in die Gerätekette. Fehlt für diese sieben Gruppen eine Einfügeschaltfläche, ist das kein Installationsfehler, sondern die vorgesehene Aufteilung der Einstiege.
+
+\subsection{Latenzkompensation (PDC)}
+
+Geräteketten haben unterschiedliche Latenzen; die Engine gleicht jede Route nach
+der Routing-Topologie auf den Master-Bus ab: Die Kompensation folgt dem längsten
+Pfad, kürzere Routen werden um die Differenz verzögert, sodass alle Wege an der
+Summierung des Master-Busses phasengleich ankommen. Die Knotenlatenz ist die
+Latenz der Gerätekette plus die längste der Lane-Ketten (Lane-Ketten laufen
+parallel, es zählt das Maximum, nicht die Summe); umgangene Geräte zählen nicht
+zur Knotenlatenz, ein Bypass-Wechsel verändert also die Kompensation und die
+Engine rechnet sofort neu. Sidechain-Kanten nehmen an der PDC-Topologie nicht
+teil; Knoten ohne Verbindung zum Master-Bus werden nicht kompensiert.
+
+Die Kapazität ist begrenzt: Der Kompensationspool hat 64 Slots
+(\texttt{PDC\_SLOTS}), jede Verzögerungsleitung höchstens 8192 Frames
+(\texttt{MAX\_PDC\_DELAY\_FRAMES}); Überschüsse werden geklemmt, Knoten oder
+Kanten ohne freien Slot bleiben unbewaffnet. All das wird nur gezählt (normal
+immer 0), ohne Fehler und ohne Wiedergabestopp — der Abgleich fehlt dann um
+genau diesen Teil. Eine zyklische Route, ein fehlender Master-Bus oder ein
+fehlender Kantenendpunkt lässt die Berechnung insgesamt scheitern: Es entsteht
+kein Snapshot, und es klingt nichts mit halber Kompensation. Meldet ein externes
+Effektgerät seine Latenz, wird sie ins Gerät geschrieben und die Kompensation zur
+Laufzeit neu berechnet.
 
 \section{Sends, Busse und der Kontrollraum}
 

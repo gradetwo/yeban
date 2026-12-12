@@ -194,7 +194,7 @@ Ne le confondez pas avec le limiteur d'insertion : les cinq entrées du tableau 
 
 \subsection{Contournement et « Contourner tout »}
 
-Chaque effet se contourne séparément. La projection injecte l'état de contournement
+Chaque appareil (instruments compris) se contourne séparément ; le contournement modifie la compensation de latence (voir la sous-section suivante). La projection injecte l'état de contournement
 appareil par appareil et la carte l'affiche directement : une carte contournée
 s'assombrit, son commutateur reste en position arrêt et l'infobulle devient
 « Activer l'appareil ». La chaîne de piste et celle du bus principal gardent chacune
@@ -214,6 +214,30 @@ se basculent toujours un par un.
 L'ordre de traitement est fixe par type d'appareil, pas par l'ordre de la liste : délai d'échantillonnage $\to$ source de bruit $\to$ gate $\to$ tranche de console $\to$ modulation $\to$ façonnage des transitoires $\to$ saturation de bande $\to$ broyage $\to$ comb $\to$ écrêteur $\to$ Freeverb $\to$ réverbération à convolution $\to$ délai ping-pong $\to$ limiteur. Monter/descendre ne change l'ordre qu'au sein du même type ; mettre la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Bypass et compensation de latence : un appareil bypassé est exclu de la table de latence PDC, à la fois son \texttt{latency\_samples} déclaré et la latence dérivée (lookahead du limiteur, suréchantillonnage/modulation de la bande, suréchantillonnage de l'écrêteur), donc basculer le bypass change la compensation. Le bypass d'instrument saute la génération sonore de cet instrument ; le bypass d'effet fait passer le signal autour de l'effet ; dans les deux cas la latence de l'appareil bypassé ne compte pas. \texttt{latency\_samples} est le nombre d'échantillons déclaré par l'appareil à la fréquence du projet.
 
 Points d'entrée des appareils en résumé : le contrat de paramètres d'effets compte 17 groupes, dont 10 s'installent depuis l'interface en un clic (\texttt{BuiltinEffect} : EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate) ; les sept autres groupes, \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} et \texttt{noise}, ne figurent pas dans \texttt{BuiltinEffect} et n'ont pas de bouton d'insertion en un clic, n'entrant dans la chaîne que via les noms de paramètres \texttt{InternalEffect}, MCP \texttt{insertDevice} ou l'activation par préréglage. Ne pas trouver de bouton pour ces sept groupes n'est pas une installation manquante : c'est la répartition prévue des points d'entrée.
+
+\subsection{Compensation de latence (PDC)}
+
+Les chaînes d'appareils ont des latences différentes ; le moteur aligne chaque
+route sur le bus principal selon la topologie de routage : la compensation suit
+le chemin le plus long, les routes courtes sont retardées de la différence, et
+toutes arrivent en phase au point de sommation du bus principal. La latence d'un
+nœud est celle de sa chaîne d'appareils plus la plus longue de ses chaînes lane
+(les chaînes lane sont parallèles : c'est le maximum qui compte, pas la somme) ;
+les appareils contournés ne comptent pas dans la latence du nœud, donc basculer
+le contournement modifie la compensation et le moteur recalcule aussitôt. Les
+arêtes sidechain ne participent pas à la topologie PDC ; les nœuds non reliés au
+bus principal ne sont pas compensés.
+
+La capacité est plafonnée : le pool de compensation compte 64 emplacements
+(\texttt{PDC\_SLOTS}) et chaque ligne à retard au plus 8192 frames
+(\texttt{MAX\_PDC\_DELAY\_FRAMES}) ; l'excédent est écrêté, et les nœuds ou arêtes
+sans emplacement libre restent non armés. Tout cela n'est que compté (normalement
+toujours 0), sans erreur ni arrêt de lecture : l'alignement est simplement court
+de cette part. Une route cyclique, un bus principal absent ou une extrémité
+d'arête absente fait échouer tout le calcul : aucun instantané n'est construit et
+rien ne sonne avec une demi-compensation. Quand un effet externe rapporte sa
+latence, elle est écrite dans l'appareil et la compensation est recalculée à
+l'exécution.
 
 \section{Envois, bus et régie d'écoute}
 
