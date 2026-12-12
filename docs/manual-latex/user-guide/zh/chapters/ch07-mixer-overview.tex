@@ -373,8 +373,7 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
 
 \section{原生预制库}
 
-「文件 $\to$ 原生预设库\index{原生预设库 (native preset library)}...」打开独立的预设面板。面板做四件事：列出预设（工厂预设与用户库同列）、
-应用到当前轨、把当前轨另存为预设、旁通当前轨的预设。应用前会先拍当前轨的快照；旁通只作用于
+「文件 $\to$ 原生预设库\index{原生预设库 (native preset library)}...」打开独立的预设面板。面板做六件事：列出预制（工厂预制与用户库同列）、应用到当前轨、把当前轨另存为预制、重命名预制、删除预制、旁通当前轨的预制。应用前记下该轨的旧预制状态（可撤销）：旧状态存在轨的预制状态里供旁通恢复，它不是混音台快照，没有独立的快照对象，也没有旁通与撤销之外的恢复入口；旁通只作用于
 当前轨，关掉预设带来的设备，可以恢复，不会删掉它们。
 
 出厂自带六个工厂乐器预制：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、Sax Warm Room、Drums Punchy Room。如果安装包不带采样库，面板会提示下载；下载完成后重新打开
@@ -382,9 +381,11 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
 
 另存的预制写进用户预制库；工程引用该用户预制时，保存缺省把自包含副本一并写入工程容器（\texttt{presets/user/}），换机打开仍可用，同一份用户库在别的工程里也照样可用。经 MCP 保存时可用 \texttt{includeUserPresets=false} 不内嵌，此时接收方缺该用户预制会响亮报错。本版本没有收藏夹。
 
-列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复应用前快照并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。
+列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，工厂行整体移除，列表上方换成一条结构化的「样本库缺失」说明并给一键下载入口，用户行仍在；面板仍能打开，不会假装有工厂内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复记下的旧预制状态并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。
 另存的预制写进用户预制库；保存工程时，被轨道引用的用户预制会以内嵌副本随工程保存。
 换一个工程打开，同一份用户库照样可用。
+
+删除与重命名只对用户预制开放，工厂行没有这两个入口：行尾的移除直接删除用户库文件，没有二次确认，不进撤销历史、不可撤销；当前工程有轨正引用它时拒绝删除并点名该轨，工程里的内嵌副本也一并移除（只有内嵌副本、用户库无文件时删内嵌副本）。重命名在行内改名，只改用户库文件，空名与撞上已有同名都拒绝，工程内嵌副本的名字随之同步。面板另存遇到用户库已有同名预制时直接拒绝，不静默覆盖，也没有确认弹窗可改选覆盖；只有 MCP 的 \texttt{yeban\_save\_preset} 显式给 \texttt{overwrite:true} 才覆盖同名并在回执标 \texttt{overwritten}，面板回执末尾的（覆盖同名）标注在面板路径走不到。列表没有筛选、搜索、排序与收藏，工厂与用户混排；过滤只在 MCP 一侧：\texttt{yeban\_list\_presets} 有 \texttt{kind=system/user/all}（缺省 \texttt{all}，其它值报错）与按乐器 slug 过滤的 \texttt{instrument} 两个参数，面板固定列全部。样本库缺失时，六个工厂行整体从列表移除，只在列表上方留一条结构化说明与下载入口；用户行与工程内嵌行仍在，若一条用户行也没有，列表区就只剩那条说明。
 
 
 吉他预制与拾音缺席：六个工厂预制中的 Guitar Warm Room 是草案（预制 JSON 标 \texttt{draft:true}），数值待耳验定版，两个宏旋钮（混响量、明亮度）尚未映射，转动无效，不要把它的数值当定版口径。吉他 SFZ 音源为 emilyguitar 与 Spanish Classical Guitar，缺失分类 Guitar；电吉他拾音器档位（琴颈/琴桥、单双线圈）无选项，只能靠 SFZ 区域与键切换自带。
