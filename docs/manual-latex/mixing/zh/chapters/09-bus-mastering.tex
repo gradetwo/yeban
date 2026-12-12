@@ -85,6 +85,9 @@
 
 共享混响要把混响器件设为高湿声比例、低干声，干声仍从原轨直达主总线；否则同一份干声会在辅助返回里再出现一次，变成双干声。发送边增益是绝对 dB，不是“百分比”；发送量调小，进混响的电平就小，但原轨直达声不变。
 
+路由矩阵的实时与离线口径并不一致。没有出边的轨在实时监听里默认直连 \texttt{Master}（单位增益），听得见；离线导出只渲染能沿非侧链边到达 \texttt{Master} 的节点，无出边的轨整轨不进导出。\texttt{addRoutingNode} 可以把不对应任何轨的 id 加进图（面板显示为未知节点），这种幻影节点不产生音频；以 \texttt{Master} 为源的边实时不搬运音频、作侧链键也被过滤，静默无效。实时可渲染槽位上限是 \texttt{MAX\_TRACK\_SLOTS} $=2048$，超出的轨静默不进实时计划，没有任何提示。
+路由图面板的操作面是：新建只有 output（轨到 \texttt{AuxReturn}/\texttt{Master}、\texttt{AuxReturn} 到 \texttt{Master}）与 send（轨到 \texttt{AuxReturn}）；非侧链边可改线到同类合法目的，任意边（含侧链）可断开；侧链边不能在面板新建或改线；一轨可有多条输出与发送，同源、同目的、同 kind 的重复新建会被拒。kind 的目的约束主要是 GUI 层：模型与 MCP \texttt{connectRouting} 只查端点在图内、侧链与 \texttt{SendToAux} 的源不是总线、音频边不成环，不查目的类型——\texttt{SendToAux} 可直达 \texttt{Master}，\texttt{AuxReturn} 可经 \texttt{TrackToBus} 串到另一 \texttt{AuxReturn}，普通轨可当汇流目的，重复边（不同 id）可建且实时与离线都逐条求和、等于双倍。边增益的钳制也分层：GUI 发送推子与 \texttt{SendGain} 自动化域是 $-60$--$+12$ dB，模型 \texttt{gain\_db} 与 MCP \texttt{setRoutingGain} 只查有限、不钳制；\texttt{setRoutingGain} 对任意边有效，但只有 \texttt{SendGain} 泳道可自动化。
+
 \section{主总线链}
 
 主总线轨的类型是 \texttt{Master}。选中主总线后按 \texttt{F9} 打开设备机架，能看到它的插入链；按 \texttt{X} 或 \texttt{F8} 打开混音控制台，能看到主总线推子、电平表与通道条。

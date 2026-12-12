@@ -109,6 +109,8 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 主总线作目的有三方口径：GUI 拦截（标签「主总线不可侧链」并禁用），模型只校验源，MCP \texttt{connectRouting} 可建 Sidechain 到 master 的边且引擎明确求值——经 MCP 建的主总线侧链会真的压主总线压缩器。键增益上，侧链边的 \texttt{gain\_db} 就是键增益：离线渲染在节点级与 lane 级都施加它（缺省为单位增益 1.0），MCP \texttt{gainDb}/\texttt{setRoutingGain} 写入在离线路径确实生效；实时播放只有 lane 级施加它，节点级键恒单位增益。在代码修复落地前，模型既不拒绝主总线作目的，也不拒绝同一目的多条键——渲染按边 id 序只求值第一条、其余丢弃（先挂先得）。\texttt{connectRouting} 的 schema 无 lane 字段，lane 边只能由鼓预置生成或工程文件手写。GUI 循环候选按轨的 \texttt{EntityId} 序（\texttt{BTreeMap}）而非界面轨序，轨多时点击次数与界面轨序对不上属正常。\texttt{AuxReturn} 可被选为目的（GUI 只拦 master），编译求值，与普通轨目的同规则。\texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} 是门限检波滤波而非外部键输入，与 \texttt{Sidechain} 边无关。这四个字段(\texttt{hpf}/\texttt{lpf}/\texttt{hysteresis}/\texttt{detector})目前没有写入面，恒为旁通/缺省值，写了也不生效。
 
+上文六道过滤与节点级键恒单位增益只对实时成立，离线是另一套口径：节点级侧链读 \texttt{gain\_db}（缺省单位增益）；源为 \texttt{Master} 或 \texttt{BusToMaster} 总线的边在编译期被忽略（留 WARN 日志）；目的须武装且两端都在渲染集内；源的层级不得高于目的，同层成环的边跳过；同一目的先到先得。被跳过的边记入 \texttt{SidechainSkip} 诊断。实时听不到的键在导出里可能生效，反之亦然，不要用一边的结果推另一边。
+
 夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。机架一键按钮是 EQ、Reverb、Delay 三件，Compressor 从轨道菜单/左面板/效果槽插入；aether \texttt{fx:*} 可装全部十种内置效果，含限制器（\texttt{fx:limiter}）与噪声门（\texttt{fx:gate}），以及卷积混响、采样延迟、削波器与磁带饱和。 界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
 
 
