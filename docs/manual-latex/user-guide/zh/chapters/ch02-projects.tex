@@ -136,6 +136,8 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 样本会随容器同行，不必到处找文件。导出分轨、另存为模板时，资产池都按同一
 来源取，与命令行和 MCP 的口径一致（见第~\ref{ch:export-sharing}~章）。
 
+资产池里可能留有工程与可解析历史都不再引用的素材。素材池面板会显示未引用资产的项数与总字节数；点「清理未用」先列出将删除的名称与大小，再点「确认清理」才删除。MCP 侧 \texttt{yeban\_query\_project} 的 \texttt{unreferencedAssets} 给出同一读数，\texttt{yeban\_cleanup\_unused\_assets} 缺省只列清单、\texttt{confirm:true} 才清理。清理走撤销链：保存后被删资产不再写出，被引用的素材不受影响，撤销清理可恢复。
+
 \begin{table}[htbp]
 \centering
 \caption{工程里几样东西各放在哪}

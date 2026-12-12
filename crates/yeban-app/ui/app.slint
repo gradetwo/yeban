@@ -565,6 +565,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> asset-pool-details: [];
     in-out property <[string]> asset-pool-kinds: [];
     in-out property <[string]> asset-pool-names: [];
+    in-out property <string> unreferenced-assets-label: "";
+    in-out property <bool> cleanup-confirm-pending: false;
     in-out property <[string]> automation-lane-axis-labels: [];
     in-out property <[string]> automation-lane-badges: [];
     in-out property <[string]> automation-lane-write-labels: [];
@@ -1312,6 +1314,7 @@ export component MainWindow inherits Window {
     callback ime-composition-changed(bool);
     callback ime-focus-changed(bool);
     callback import-audio();
+    callback cleanup-unused-assets();
     callback module-audio-place-current();
     callback module-audio-place-new-track();
     callback asset-pool-place(int);
@@ -2692,7 +2695,10 @@ export component MainWindow inherits Window {
                 asset-pool-names: root.asset-pool-names;
                 asset-pool-kinds: root.asset-pool-kinds;
                 asset-pool-details: root.asset-pool-details;
+                unreferenced-assets-label: root.unreferenced-assets-label;
+                cleanup-confirm-pending <=> root.cleanup-confirm-pending;
                 import-audio => { root.import-audio(); }
+                cleanup-unused-assets => { root.cleanup-unused-assets(); }
                 velocity-number-text <=> root.velocity-number-text;
                 dock-instrument-menu-open <=> root.dock-instrument-menu-open;
                 asset-pool-place(index) => { root.asset-pool-place(index); }

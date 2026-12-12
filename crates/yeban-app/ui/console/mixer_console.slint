@@ -63,7 +63,10 @@ export component MixerConsole inherits Rectangle {
 
     callback new-project();
 
+    in property <string> unreferenced-assets-label: "";
+    in-out property <bool> cleanup-confirm-pending: false;
     callback import-audio();
+    callback cleanup-unused-assets();
     callback asset-pool-place(int);
 
     callback mixer-master-fader-grab(length);
@@ -292,7 +295,10 @@ export component MixerConsole inherits Rectangle {
             asset-pool-names: root.asset-pool-names;
             asset-pool-kinds: root.asset-pool-kinds;
             asset-pool-details: root.asset-pool-details;
+            unreferenced-assets-label: root.unreferenced-assets-label;
+            cleanup-confirm-pending <=> root.cleanup-confirm-pending;
             import-audio => { root.import-audio(); }
+            cleanup-unused-assets => { root.cleanup-unused-assets(); }
             asset-pool-place(index) => { root.asset-pool-place(index); }
         }
 

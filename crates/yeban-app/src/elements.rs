@@ -588,6 +588,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("asset-pool-panel", Region, "素材池"),
                 ("asset-pool-empty", Text, "尚无素材"),
                 ("asset-pool-import-button", Button, "导入音频（用文件对话框挑一个 WAV 并作为片段导入）"),
+                ("asset-pool-unreferenced", Text, "未引用资产读数"),
+                ("asset-pool-cleanup-unused-button", Button, "清理未引用资产（先列清单，再确认删除）"),
             ],
         ),
         (

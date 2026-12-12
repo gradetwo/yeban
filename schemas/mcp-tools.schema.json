@@ -92,7 +92,8 @@
             "yeban_render_master_start",
             "yeban_render_master_status",
             "yeban_freeze_track",
-            "yeban_unfreeze_track"
+            "yeban_unfreeze_track",
+            "yeban_cleanup_unused_assets"
           ]
         },
         "arguments": {
@@ -1153,6 +1154,25 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_unfreeze_track"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_cleanup_unused_assets"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_cleanup_unused_assets"
               }
             }
           }
@@ -3294,6 +3314,26 @@
           "required": [
             "trackId"
           ]
+        },
+        "yeban_cleanup_unused_assets": {
+          "title": "yeban_cleanup_unused_assets",
+          "type": "object",
+          "additionalProperties": false,
+          "description": "未引用资产读数与清理（2016847）：confirm 缺省 false 只列清单；confirm:true 提交 RemoveAsset 并移出池字节，撤销可恢复。",
+          "properties": {
+            "confirm": {
+              "type": "boolean",
+              "description": "显式确认清理；缺省 false 只列清单"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
         }
       }
     },

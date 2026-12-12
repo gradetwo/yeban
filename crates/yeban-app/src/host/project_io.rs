@@ -6168,7 +6168,82 @@ pub fn wire_import_audio(
         let path = some_or_return!(picker.choose_open(&request));
         import_audio_path(&ui, Rc::clone(&port_import), &path);
     });
+    wire_cleanup_unused_assets(ui, &port);
     wire_asset_pool_placement(ui, port);
+}
+
+/// 未引用资产读数标签（2016847）：`未引用 N 项 · X 字节`（无则明示）。
+fn refresh_unreferenced_assets_label(ui: &MainWindow, port: &UndoPort) {
+    let items = port.unreferenced_assets();
+    let total: u64 = items.iter().map(|item| item.bytes).sum();
+    let label = if items.is_empty() {
+        "未引用资产 0 项".to_owned()
+    } else {
+        format!("未引用 {} 项 · {} 字节", items.len(), total)
+    };
+    ui.set_unreferenced_assets_label(label.into());
+}
+
+/// 清理未引用资产（2016847）：第一次点击只刷新清单并进入确认态，
+/// 第二次点击（确认清理）才提交删除；无未引用资产时响亮说明。
+fn wire_cleanup_unused_assets(ui: &MainWindow, port: &Rc<UndoPort>) {
+    refresh_unreferenced_assets_label(ui, port);
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_cleanup_unused_assets(move || {
+        let ui = upgrade_ui!(weak);
+        let items = port.unreferenced_assets();
+        refresh_unreferenced_assets_label(&ui, &port);
+        if items.is_empty() {
+            ui.set_cleanup_confirm_pending(false);
+            report_notice(&ui, "没有未引用资产，无需清理", false);
+            return;
+        }
+        if !ui.get_cleanup_confirm_pending() {
+            ui.set_cleanup_confirm_pending(true);
+            let total: u64 = items.iter().map(|item| item.bytes).sum();
+            let names: Vec<String> = items
+                .iter()
+                .map(|item| {
+                    format!(
+                        "{} ({} 字节)",
+                        item.name.as_deref().unwrap_or("(无索引)"),
+                        item.bytes
+                    )
+                })
+                .collect();
+            report_notice(
+                &ui,
+                &format!(
+                    "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。",
+                    items.len(),
+                    total,
+                    names.join("、")
+                ),
+                false,
+            );
+            return;
+        }
+        ui.set_cleanup_confirm_pending(false);
+        match port.cleanup_unused_assets(now_ms()) {
+            Ok(removed) => {
+                let total: u64 = removed.iter().map(|item| item.bytes).sum();
+                report_notice(
+                    &ui,
+                    &format!(
+                        "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。",
+                        removed.len(),
+                        total
+                    ),
+                    false,
+                );
+            }
+            Err(refusal) => {
+                report_notice(&ui, &format!("清理未引用资产失败：{refusal}"), true);
+            }
+        }
+        refresh_unreferenced_assets_label(&ui, &port);
+    });
 }
 
 /// 「先保存」读到的**保存入口结局**。

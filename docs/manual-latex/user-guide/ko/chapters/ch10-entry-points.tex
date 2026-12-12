@@ -91,7 +91,7 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 \subsection{수기로 복사한 도구 개수를 믿지 말 것}
 
-현재 빌드에는 총 \textbf{55}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 45개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다.
+현재 빌드에는 총 \textbf{56}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 46개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다.
 
 SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren(伶人) SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 \texttt{providerUnavailable}이 아니라 \texttt{IO\_ERROR}를 보고하며, 성공한 척하지 않는다.
 

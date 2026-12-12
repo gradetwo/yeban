@@ -536,67 +536,15 @@ pub fn open_project_file(path: impl AsRef<Path>) -> Result<YebanProjectV1, OpenE
     Ok(archive.project)
 }
 
-/// 收集一个归档里所有**必须能从资产池取到字节**的引用。
+/// 收集一个归档里所有**必须能从资产池取到字节**的引用（单一定义在
+/// `yeban_model::asset_audit`，与 MCP / GUI 未引用资产读数与清理共用）。
 fn collect_asset_references(
     archive: &ProjectArchive,
 ) -> BTreeMap<yeban_model::AssetHash, BTreeSet<String>> {
-    let mut refs: BTreeMap<yeban_model::AssetHash, BTreeSet<String>> = BTreeMap::new();
-    let mut add = |hash: &yeban_model::AssetHash, label: String| {
-        refs.entry(hash.clone()).or_default().insert(label);
-    };
-
-    for (clip_id, clip) in &archive.project.clip_pool {
-        if let ClipContent::Audio { asset, .. } = &clip.content {
-            add(asset, format!("clip:{clip_id}"));
-        }
-    }
-    for (track_id, track) in &archive.project.tracks {
-        for (placement_id, placement) in &track.clips {
-            let clip = some_or_continue!(archive.project.clip_pool.get(&placement.clip_id));
-            if let ClipContent::Audio { asset, .. } = &clip.content {
-                add(
-                    asset,
-                    format!(
-                        "track:{track_id}/placement:{placement_id}/clip:{}",
-                        placement.clip_id
-                    ),
-                );
-            }
-        }
-    }
-    for (path, hash) in &archive.project.embedded_samples {
-        if let Ok(hash) = yeban_model::AssetHash::parse(hash.clone()) {
-            add(&hash, format!("embedded_samples:{path}"));
-        }
-    }
-
-    if let Ok(Some(graph)) = yeban_model::decode_history_dag(&archive.history_dag) {
-        for (commit_id, commit) in &graph.commits {
-            for (index, stamped) in commit.ops.iter().enumerate() {
-                let label = format!("history:{commit_id}/op{index}");
-                match &stamped.op {
-                    yeban_model::Op::AddClip { clip } => {
-                        if let ClipContent::Audio { asset, .. } = &clip.content {
-                            add(asset, format!("{label}/AddClip"));
-                        }
-                    }
-                    yeban_model::Op::SetClipAsset {
-                        old_asset,
-                        new_asset,
-                        ..
-                    } => {
-                        add(old_asset, format!("{label}/SetClipAsset.old"));
-                        add(new_asset, format!("{label}/SetClipAsset.new"));
-                    }
-                    yeban_model::Op::SetAsset { asset_hash, .. } => {
-                        add(asset_hash, format!("{label}/SetAsset"));
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-    refs
+    let graph = yeban_model::decode_history_dag(&archive.history_dag)
+        .ok()
+        .flatten();
+    yeban_model::asset_audit::referenced_asset_hashes(&archive.project, graph.as_ref())
 }
 
 /// 把审计出的缺口升级成**打开失败**；`None` 表示没有缺口。

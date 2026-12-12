@@ -150,6 +150,8 @@ last\_heartbeat, project\_path가 들어갑니다(lock.rs:161-176). 하트비트
 내보내기와 템플릿으로 저장은 같은 출처에서 풀을 가져오며, CLI와 MCP 동작과
 일치합니다(제~\ref{ch:export-sharing}~장 참고).
 
+풀에는 프로젝트도 해석 가능한 히스토리도 더 이상 참조하지 않는 소재가 남을 수 있습니다. 소재 풀 패널에는 참조되지 않은 자산의 개수와 총 크기가 표시됩니다. 「미사용 정리」를 누르면 먼저 삭제할 이름과 크기가 나열되고, 다시 「정리 확인」을 눌러야 삭제됩니다. MCP 쪽에서는 \texttt{yeban\_query\_project}의 \texttt{unreferencedAssets}가 같은 수치를 제공하고, \texttt{yeban\_cleanup\_unused\_assets}는 기본적으로 목록만 보여 주며 \texttt{confirm:true}일 때만 정리합니다. 정리는 실행 취소 체인을 거칩니다. 저장 후에는 삭제된 자산이 더 이상 기록되지 않고, 참조 중인 소재는 영향을 받지 않으며, 정리를 취소하면 복원됩니다.
+
 \begin{table}[htbp]
 \centering
 \caption{프로젝트 안에서 각 요소가 사는 곳}

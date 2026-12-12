@@ -159,6 +159,8 @@ une autre machine et les échantillons audio et SFZ il utilise le voyage avec le
 Exporter des souches et sauvegarder comme modèle prennent le pool de la même source, correspondant
 le comportement de la CLI et du MCP (voir chapitre~\ref{ch:export-sharing}).
 
+Le pool peut contenir des matériaux que ni le projet ni son historique lisible ne référencent plus. Le panneau du pool de matériaux affiche le nombre et la taille totale de ces ressources non référencées ; « Nettoyer les inutilisés » liste d'abord les noms et tailles à supprimer, et seul un second « Confirmer le nettoyage » les supprime. Côté MCP, \texttt{unreferencedAssets} de \texttt{yeban\_query\_project} donne la même lecture, et \texttt{yeban\_cleanup\_unused\_assets} ne fait que lister par défaut, ne nettoyant qu'avec \texttt{confirm:true}. Le nettoyage passe par la chaîne d'annulation : après enregistrement, les ressources supprimées ne sont plus écrites, les matériaux référencés sont intacts, et annuler le nettoyage les restaure.
+
 \begin{table}[htbp]
 \centering
 \caption{Où vit chaque chose dans un projet}

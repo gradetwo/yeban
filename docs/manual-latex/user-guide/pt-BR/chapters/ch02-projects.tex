@@ -157,6 +157,8 @@ para outra máquina e o áudio e os samples SFZ que ele usa viajam com o contêi
 A exportação de stems e o Salvar como modelo usam o pool da mesma fonte, seguindo
 o comportamento da CLI e do MCP (ver Capítulo~\ref{ch:export-sharing}).
 
+O pool pode conter materiais que nem o projeto nem seu histórico legível referenciam mais. O painel do pool de materiais mostra a quantidade e o tamanho total desses recursos não referenciados; ``Limpar não usados'' primeiro lista os nomes e tamanhos a excluir, e só um segundo ``Confirmar limpeza'' os apaga. No MCP, \texttt{unreferencedAssets} de \texttt{yeban\_query\_project} fornece a mesma leitura, e \texttt{yeban\_cleanup\_unused\_assets} por padrão apenas lista, limpando somente com \texttt{confirm:true}. A limpeza passa pela cadeia de desfazer: após salvar, os recursos excluídos não são mais gravados, os materiais referenciados não são afetados e desfazer a limpeza os restaura.
+
 \begin{table}[htbp]
 \centering
 \caption{Onde as coisas ficam dentro de um projeto}

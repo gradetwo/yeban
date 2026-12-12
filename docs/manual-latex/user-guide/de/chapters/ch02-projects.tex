@@ -157,6 +157,8 @@ einen anderen Rechner, und die verwendeten Audios und SFZ-Samples reisen mit dem
 Stem-Export und „Als Vorlage speichern“ beziehen den Pool aus derselben Quelle und entsprechen
 dem CLI- und MCP-Verhalten (siehe Kapitel~\ref{ch:export-sharing}).
 
+Im Pool können Materialien liegen, die weder das Projekt noch sein lesbarer Verlauf mehr referenzieren. Das Materialpool-Panel zeigt Anzahl und Gesamtgröße solcher nicht referenzierter Assets; „Unbenutzte bereinigen“ listet zuerst Namen und Größen der zu löschenden Einträge, erst ein zweites „Bereinigung bestätigen“ löscht sie. Auf MCP-Seite liefert \texttt{unreferencedAssets} in \texttt{yeban\_query\_project} dieselbe Anzeige, und \texttt{yeban\_cleanup\_unused\_assets} listet standardmäßig nur auf und bereinigt erst mit \texttt{confirm:true}. Die Bereinigung läuft über die Undo-Kette: Nach dem Speichern werden gelöschte Assets nicht mehr geschrieben, referenzierte Materialien bleiben unberührt, und das Rückgängigmachen stellt sie wieder her.
+
 \begin{table}[htbp]
 \centering
 \caption{Wo was in einem Projekt liegt}

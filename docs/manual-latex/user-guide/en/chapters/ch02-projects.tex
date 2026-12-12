@@ -153,6 +153,8 @@ another machine and the audio and SFZ samples it uses travel with the container.
 Stem export and Save As Template both take the pool from the same source, matching
 the CLI and MCP behaviour (see Chapter~\ref{ch:export-sharing}).
 
+The pool can hold materials that neither the project nor its parseable history references any more. The asset pool panel shows the count and total size of such unreferenced assets; ``Clean unused'' first lists the names and sizes to be deleted, and only a second ``Confirm cleanup'' deletes them. On the MCP side, \texttt{unreferencedAssets} in \texttt{yeban\_query\_project} gives the same readout, and \texttt{yeban\_cleanup\_unused\_assets} only lists by default, cleaning up only with \texttt{confirm:true}. Cleanup goes through the undo chain: after saving, deleted assets are no longer written out, referenced materials are untouched, and undoing the cleanup restores them.
+
 \begin{table}[htbp]
 \centering
 \caption{Where things live inside a project}

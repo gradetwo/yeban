@@ -55,6 +55,7 @@ macro_rules! ok_or_continue {
     };
 }
 
+pub mod asset_audit;
 pub mod automation;
 pub mod automation_clipboard;
 pub mod bar_grid;

@@ -3,6 +3,7 @@
 pub mod ara;
 pub mod automation;
 pub mod automation_audit;
+pub mod cleanup_assets;
 pub mod compare_snapshots;
 pub mod diagnostics;
 pub mod embed_samples;
@@ -107,6 +108,11 @@ struct Active {
     saved_proposals_digest: String,
     /// 会话 CAS 资产池（`assets/{sha256}` 的**字节**，`BTreeMap` 保证键序确定）。
     assets: BTreeMap<AssetHash, Vec<u8>>,
+    /// 清理未引用资产移出的字节暂存（2016847）：撤销恢复索引时对账移回池，
+    /// 保存不写出；会话结束即丢弃（不可逆清理的会话内撤销保障）。
+    retired_assets: BTreeMap<AssetHash, Vec<u8>>,
+    /// 曾被清理移出的哈希（重做清理时据此把字节再次移出池）。
+    retired_hashes: std::collections::BTreeSet<AssetHash>,
     /// 本会话已通过 SHA-256 校验的不可变资产哈希集合（增量保存免重复哈希）。
     verified_asset_hashes: std::collections::BTreeSet<AssetHash>,
     /// 最近一次落盘写出的容器字节数（未变更快速跳过保存时直接回显）。
@@ -867,6 +873,8 @@ impl Domain {
             verified_asset_hashes: seed.assets.keys().cloned().collect(),
             last_saved_bytes,
             assets: seed.assets,
+            retired_assets: BTreeMap::new(),
+            retired_hashes: std::collections::BTreeSet::new(),
             lock: seed.lock,
             ephemeral_sample_copy: seed.ephemeral_sample_copy,
         });
@@ -1366,6 +1374,13 @@ pub enum Plan {
         /// 合并提交信息（`None` = 用缺省文案）。
         merge_commit_message: Option<String>,
     },
+    /// `yeban_cleanup_unused_assets`（2016847）
+    CleanupUnusedAssets {
+        /// 显式确认（缺省 `false` 只列清单，不删）。
+        confirm: bool,
+        /// 规划时算出的未引用清单。
+        items: Vec<yeban_model::asset_audit::UnreferencedAsset>,
+    },
     /// **宿主动作**（形态 A 的 GUI 经唯一可变权威写入；`ROAD-M4-008` 选项 (a) 第二片）。
     Host(HostAction),
 }
@@ -1420,6 +1435,7 @@ impl Plan {
             Self::OtcpDeliver { .. } => "otcp_deliver",
             Self::CompareSongSnapshots { .. } => "compare_song_snapshots",
             Self::PhaseAlignAuto { .. } => "phase_align_auto",
+            Self::CleanupUnusedAssets { .. } => "cleanup_unused_assets",
             Self::Host(_) => "host_action",
         }
     }
@@ -1437,6 +1453,9 @@ impl Plan {
                 .map_or(0, |import| usize::from(!import.ops.is_empty())),
             Self::ImportMidi(_) => 1,
             Self::ImportMusicxml(_) => 1,
+            Self::CleanupUnusedAssets { confirm, items } => {
+                usize::from(*confirm && items.iter().any(|item| item.indexed))
+            }
             Self::Host(action) => match action {
                 HostAction::Commit { ops, .. } => usize::from(!ops.is_empty()),
                 HostAction::Undo { .. } | HostAction::Redo { .. } => 0,
@@ -1507,6 +1526,7 @@ impl Plan {
             }
             Self::ImportMidi(import) => !import.ops.is_empty(),
             Self::ImportMusicxml(import) => !import.ops.is_empty(),
+            Self::CleanupUnusedAssets { confirm, items } => *confirm && !items.is_empty(),
             Self::Host(action) => match action {
                 HostAction::Commit { ops, .. } => !ops.is_empty(),
                 HostAction::Undo { .. } | HostAction::Redo { .. } => true,
@@ -1634,6 +1654,24 @@ impl Plan {
                 for op in &import.ops {
                     op.apply(&mut simulated)
                         .map_err(|failure| error::from_model("MusicXML 导入模拟", &failure))?;
+                }
+                Ok(Some(simulated))
+            }
+            Self::CleanupUnusedAssets { confirm, items } => {
+                if !confirm || items.is_empty() {
+                    return Ok(None);
+                }
+                let current = domain.active_project().ok_or_else(no_active_project)?;
+                let mut simulated = current.clone();
+                for item in items.iter().filter(|item| item.indexed) {
+                    if let Some(previous) = simulated.assets.get(&item.hash).cloned() {
+                        Op::RemoveAsset {
+                            asset_hash: item.hash.clone(),
+                            previous_asset: previous,
+                        }
+                        .apply(&mut simulated)
+                        .map_err(|failure| error::from_model("清理未引用资产模拟", &failure))?;
+                    }
                 }
                 Ok(Some(simulated))
             }
@@ -2316,6 +2354,13 @@ impl Plan {
             Self::AraUnbind { session_id } => {
                 preview.insert("sessionId".to_owned(), Value::from(session_id.clone()));
             }
+            Self::CleanupUnusedAssets { confirm, items } => {
+                preview.insert("confirm".to_owned(), Value::from(*confirm));
+                preview.insert(
+                    "unreferencedAssets".to_owned(),
+                    cleanup_assets::readout_value(items),
+                );
+            }
             Self::Host(_) => {}
         }
 
@@ -2694,6 +2739,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "compare_song_snapshots" => compare_snapshots::plan_compare_song_snapshots(call),
         "yeban_freeze_track" => plan_freeze_track(domain, call),
         "yeban_unfreeze_track" => plan_unfreeze_track(domain, call),
+        "yeban_cleanup_unused_assets" => cleanup_assets::plan(domain, call),
         other => Err(Fault::conflict_msg(format!(
             "未接线到领域实现的工具 `{other}`"
         ))),
@@ -3377,6 +3423,10 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut data = view::data(project, &query)?;
     if let Some(map) = data.as_object_mut() {
         map.insert("historyCommits".to_owned(), Value::from(history_commits));
+        map.insert(
+            "unreferencedAssets".to_owned(),
+            cleanup_assets::readout_value(&cleanup_assets::readout(domain)),
+        );
     }
     Ok(Plan::Query { data })
 }
@@ -6918,6 +6968,11 @@ fn apply_host_commit(
         ));
     }
     undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
+    let removed_assets: Vec<Op> = ops
+        .iter()
+        .filter(|op| matches!(op, Op::RemoveAsset { .. }))
+        .cloned()
+        .collect();
     let id = {
         let Domain {
             active,
@@ -6940,6 +6995,8 @@ fn apply_host_commit(
         )
         .map_err(undo_refusal_to_fault)?
     };
+    cleanup_assets::retire_removed_assets(domain, &removed_assets);
+    cleanup_assets::reconcile_retired(domain);
     let display = domain.undo_display();
     Ok(ToolResponse::success(serde_json::json!({
         "committed": true,
@@ -6979,6 +7036,13 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::LoadSfz { .. }
         | Plan::AraBind { .. }
         | Plan::AraUnbind { .. } => "direct",
+        Plan::CleanupUnusedAssets { confirm, items } => {
+            if *confirm && items.iter().any(|item| item.indexed) {
+                "direct"
+            } else {
+                "none"
+            }
+        }
         Plan::SvsAudio { import, .. } => {
             if import.as_ref().is_some_and(|import| !import.ops.is_empty()) {
                 "direct"
@@ -7130,6 +7194,9 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::RenderMasterStatus { render_id } => apply_render_status(domain, &render_id),
         Plan::Undo { steps, .. } => apply_undo(domain, steps),
         Plan::Redo { steps, .. } => apply_redo(domain, steps),
+        Plan::CleanupUnusedAssets { confirm, items } => {
+            cleanup_assets::apply(domain, confirm, &items)
+        }
         Plan::Host(action) => apply_host_plan(domain, action),
         Plan::EditAutomation { edit } => automation::apply(domain, &edit),
         Plan::EngineState { data } => Ok(ToolResponse::success(data)),
@@ -7287,6 +7354,7 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         undo_session::undo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
+    cleanup_assets::reconcile_retired(domain);
     let display_after = domain.undo_display();
     let digest = domain.project_digest().map_or(Value::Null, Value::from);
     let mut data = serde_json::json!({
@@ -7322,6 +7390,7 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
         undo_session::redo(graph, &mut active.project, undo, steps)
             .map_err(undo_refusal_to_fault)?
     };
+    cleanup_assets::reconcile_retired(domain);
     let display_after = domain.undo_display();
     let digest = domain.project_digest().map_or(Value::Null, Value::from);
     let mut data = serde_json::json!({

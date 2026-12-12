@@ -163,6 +163,8 @@ contenedor. La exportación de stems y Guardar como plantilla toman el banco de 
 misma fuente, en consonancia con el comportamiento de la CLI y de MCP (véase el
 capítulo~\ref{ch:export-sharing}).
 
+El pool puede contener materiales que ya no referencia ni el proyecto ni su historial legible. El panel del pool de materiales muestra la cantidad y el tamaño total de esos recursos sin referencia; «Limpiar no usados» primero enumera los nombres y tamaños que se eliminarán, y solo un segundo «Confirmar limpieza» los borra. En MCP, \texttt{unreferencedAssets} de \texttt{yeban\_query\_project} da la misma lectura, y \texttt{yeban\_cleanup\_unused\_assets} por defecto solo enumera, limpiando solo con \texttt{confirm:true}. La limpieza pasa por la cadena de deshacer: tras guardar, los recursos eliminados ya no se escriben, los referenciados no se tocan y deshacer la limpieza los restaura.
+
 \begin{table}[htbp]
 \centering
 \caption{Dónde vive cada cosa dentro de un proyecto}
