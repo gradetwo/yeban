@@ -387,8 +387,9 @@ pub fn usage_text() -> String {
                            无则用槽位); **PPQ 与工程一致 (960)**;
                            字节由 yeban-render 的**唯一** SMF 编码器产出 (ADR-0001 D47),
                            与 --export-elements / --save-as 共用同一份**原子**落盘实现
-  --export-musicxml <path> 把当前工程导出成 **MusicXML** (.musicxml 文本): 每条可闻且实际
-                           有音符的 MIDI 轨一个部件 (音符时间 = 摆放起点 + 音符起点, 960 PPQ);
+  --export-musicxml <path> 把当前工程导出成 **MusicXML** (.musicxml 文本): 每条实际有
+                           音符的 MIDI 轨一个部件 (音符时间 = 摆放起点 + 音符起点, 960 PPQ;
+                           仅跳过静音摆放, 轨级 mute/solo 不影响导出);
                            速度/拍号落在 tick 0, tempo_map / time_signature_map 逐 tick 输出;
                            静音摆放/音频轨/主总线轨跳过并计数; 循环摆放不展开 (只导出第一遍);
                            与 --export-midi 同族: 拒绝覆盖已存在目标, 落盘走**原子**实现
