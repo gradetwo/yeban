@@ -67,7 +67,7 @@ de muestreo del proyecto (48 kHz por defecto); después de cambiar de dispositiv
 grabación usa el nuevo. Los milisegundos de búfer en la barra de estado provienen de
 \texttt{nominal\_latency\_ms} y son un valor nominal, no una latencia de ida y vuelta medida. El campo
 de latencia de entrada (\texttt{audio-input-latency-field}) se rellena manualmente; el valor guardado
-se usa para compensar el punto de inicio de la grabación.
+se usa para compensar el punto de inicio de la grabación. El campo tiene un máximo de 5000 ms; los valores fuera del rango se limitan a ese rango.
 
 Reglas del campo de latencia de entrada: dejarlo vacío significa sin medir; entonces la grabación no aplica compensación y al empezar a grabar anuncia en voz alta que la latencia de entrada no está medida. Los valores deben ser números finitos entre 0--5000 ms; los valores fuera de rango o no numéricos se rechazan con un error. La compensación se convierte con la frecuencia de muestreo local: el punto de aterrizaje se adelanta milisegundos $\div 1000 \times$ frecuencia de muestreo muestras, convertido a ticks; 0 significa calibrado a cero, sin desplazamiento.
 
