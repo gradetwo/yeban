@@ -63,6 +63,8 @@ o trabalho do outro.
 \end{tikzpicture}
 \end{center}
 
+Abaixo das três camadas há duas subcamadas. Primeiro, o pan de clip: todas as colocações do mesmo clip de áudio compartilham um único \texttt{pan} de clip, escrito pela entrada MCP \texttt{setClipAudioExtras}. O motor em tempo real o aplica na monitoração (lei fixa de $-3$ dB), mas a exportação offline não aplica o pan de clip e usa apenas o pan de faixa, de modo que a imagem monitorada e a exportada podem diferir; não confie no pan de clip para o posicionamento na exportação. Segundo, o pan de grupo lane \texttt{LaneChainDef.pan}: uma substituição por grupo, em que \texttt{None} segue a avaliação de imagem SFZ da voz atingida. As subcamadas de clip, lane e SFZ usam sempre a lei de $-3$ dB e não seguem o \texttt{pan\_law} do projeto; a lei do projeto afeta apenas a camada de faixa. Depois de mudar o projeto para \texttt{Linear} ou $-6$ dB, o degrau das subcamadas continua $3{,}01$ dB.
+
 \screenshot{mixer-pan-strip}{A faixa do Mixer tem uma faixa selecionada; a célula de pan mostra C ou L50/R50, e os valores de fader e pan estão visíveis.}
 
 \section{Pan da faixa e as quatro leis de pan}
@@ -253,12 +255,14 @@ A ordem é \texttt{pan} → \texttt{width} → \texttt{position}.
 a voz de um sample mono não entra no caminho de canais divididos e os
 valores não são aplicados. A combinação padrão (\texttt{width=100},
 \texttt{position=0}) faz um curto-circuito bit a bit e não executa nenhum
-trabalho de ponto flutuante. Com \texttt{width=0}, o estágio de largura estéreo envia os dois canais para $(L+R)\cdot\sqrt2/2$: mono somado com compensação de soma de $+3$ dB embutida, ao contrário da largura $0$ do channel strip, que mantém apenas o mid $0,5(L+R)$. Os três são limitados a $-100$--$100$ no carregamento; valores fora da faixa levantam um aviso \texttt{ClampedStaticValue}. No entanto, na versão atual os samples SFZ são achatados para PCM mono e este caminho estéreo de width/position não está conectado, de modo que a fórmula é apenas o contrato do dispositivo e não é audível atualmente para as regiões SFZ.
+trabalho de ponto flutuante. Com \texttt{width=0}, o estágio de largura estéreo envia os dois canais para $(L+R)\cdot\sqrt2/2$: mono somado com compensação de soma de $+3$ dB embutida, ao contrário da largura $0$ do channel strip, que mantém apenas o mid $0,5(L+R)$. Os três são limitados a $-100$--$100$ no carregamento; valores fora da faixa levantam um aviso \texttt{ClampedStaticValue}. Samples estéreo mantêm seu número de canais e a renderização por canais separados aplica 	exttt{width}/	exttt{position}, de modo que uma região estéreo que declara 	exttt{width} é audível como acima; apenas samples mono ficam fora deste caminho.
 
 O Yeban consegue ler arquivos de sample mono e estéreo, mas a interface
 não tem editor de imagem de região SFZ; esses valores existem somente no
 arquivo SFZ. A versão atual \textbf{não oferece} um editor gráfico para
 \texttt{pan}/\texttt{width}/\texttt{position} de região.
+
+Os três parâmetros têm formas de modulação CC por bloco: \texttt{pan\_onccN}, \texttt{width\_onccN} e \texttt{position\_onccN}, somadas ao valor estático em cada bloco de áudio. Note que \texttt{position} e o \texttt{pan} de região diferem no centro: o \texttt{pan} de região é identidade no centro, enquanto \texttt{position} usa os \texttt{pan\_gains} não idênticos, de modo que ir de $0$ a um valor minúsculo não nulo já derruba $-3$ dB; não confunda o comportamento central dos dois.
 
 \section{Verificação de compatibilidade mono}
 
@@ -268,6 +272,8 @@ sala de controle e os medidores de loudness. Seu lado direito tem
 \texttt{DIM}, \texttt{MONO} e \texttt{SIDE}; a faixa do master no dock
 inferior também tem um \texttt{MONO}, que é o mesmo booleano da sala de
 controle, e não um segundo estado.
+
+O bus de monitoração também oferece MON A / MON B: MON A é o par estéreo near-field de faixa completa e MON B é a referência de downmix mono (fórmula $m=(L+R)/2$, ver capítulo 1); mudar para MON B só altera a monitoração. O estado trim/mute de MON A continua valendo: trim escala os dois canais e mute escreve zero, e o caminho só fica intacto bit a bit com ganho $1$ e sem mute; a interface não expõe nenhum dos dois controles, é superfície de estado. Duas ausências devem ser explícitas: a camada de faixa tem um único \texttt{pan}, sem modo dual-pan/balance (a semântica de balance do \texttt{pan} estéreo SFZ não é dual-pan de faixa), e a exportação é estéreo fixa, sem opção de exportação mono; \texttt{MONO} e MON B são apenas verificações de monitoração e nunca tornam a exportação mono.
 
 \screenshot{control-room-mono-side}{Sala de controle F4; os botões DIM/MONO/SIDE estão visíveis, com MONO ou SIDE aceso.}
 
@@ -328,7 +334,7 @@ Erro & Comportamento real \\
 ``Pan é largura'' & O pan move a faixa inteira; a largura escala apenas o side, deixando o mid sozinho \\
 ``Centro significa 0 dB na curva'' & O centro é identidade a 0 dB; sair do centro cai na curva, um degrau de $3,01$ dB para a lei padrão \\
 ``Largura 0 é o mesmo que mono-maker em 120 Hz'' & Largura 0 é mono de banda total; o mono-maker só atenua o side de baixas frequências em segunda ordem \\
-``Se um arquivo SFZ diz width, ele precisa ser audível'' & Na versão atual, todos os samples SFZ são PCM mono, então width/position nunca se aplicam às regiões SFZ; a fórmula é apenas o contrato do dispositivo, não um efeito audível \\
+``Se um arquivo SFZ diz width, ele precisa ser audível'' & Samples estéreo mantêm seus canais e a renderização por canais separados aplica width/position, portanto audível; samples mono ficam fora desse caminho e os valores não se aplicam \\
 ``MONO também deixa a exportação mono'' & As chaves de monitoração desviam da exportação \\
 ``A largura do channel strip pode ser arrastada como um fader'' & Não existe botão de largura; use parâmetros de dispositivo/MCP ou o arquivo do projeto \\
 \hline

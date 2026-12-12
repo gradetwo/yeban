@@ -51,6 +51,44 @@ La lecture de panoramique affiche toujours \texttt{PAN} suivi d'une valeur : \te
 
 Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; la lecture de panoramique du master accepte le même glissement et le même double-clic.
 
+\subsection{Panoramique sur quatre couches et livraison mono}
+
+Le panoramique n'est pas qu'une valeur de tranche de canal. Sous la couche de
+piste, il en existe trois autres : les clips audio, les groupes de lane et les
+régions SFZ. Elles ne se remplacent pas ; ce que vous entendez est la couche de
+piste combinée à toutes les couches inférieures.
+
+\textbf{Couche clip.}Chaque clip audio du pool porte son propre panoramique.
+Tous les placements d'un même clip dans l'arrangement partagent cette valeur
+unique : la modifier une fois les modifie tous ; l'entrée MCP est
+\texttt{setClipAudioExtras}. Le moteur temps réel applique la valeur au signal du
+clip selon la loi de puissance constante $-$3\,dB. L'export hors ligne ne calcule
+les gains gauche et droit qu'à partir du panoramique de piste et n'applique pas
+celui du clip : l'écoute et l'export peuvent donc diverger, vérifiez le
+panoramique de piste avant d'exporter.
+
+\textbf{Couche groupe de lane.}Une définition de chaîne de lane peut porter un
+panoramique par groupe (\texttt{LaneChainDef.pan}) ; s'il est absent, le groupe
+n'est pas atténué davantage.
+
+\textbf{Loi fixe des sous-couches.}Les clips, les groupes de lane et les régions
+SFZ utilisent toujours la loi de puissance constante $-$3\,dB et ne suivent pas la
+loi de panoramique du projet. Celle-ci (linéaire, $-$3\,dB, $-$4.5\,dB,
+$-$6\,dB) n'agit que sur la couche de piste.
+
+\textbf{Couche région SFZ.}Les échantillons stéréo conservent leur nombre de
+canaux : le \texttt{width} et le \texttt{position} d'une région ne s'appliquent
+qu'au rendu canal par canal, si bien qu'une région stéréo dotée d'une largeur
+s'entend plus large. Sur un échantillon mono, aucun des deux ne change l'écoute.
+Les régions acceptent aussi une modulation par bloc via \texttt{pan\_onccN},
+\texttt{width\_onccN} et \texttt{position\_onccN}. \texttt{position} utilise des
+gains non identitaires : à $0$, les deux côtés restent à $1.0$, tandis que toute
+valeur non nulle, même infime, abaisse aussitôt les deux canaux de $-$3\,dB,
+contrairement au \texttt{pan} de la région, identitaire au centre.
+
+\textbf{Deux absences.}La couche de piste n'a qu'un seul panoramique, sans mode
+dual pan ni balance ; l'export est toujours stéréo, sans option de réduction mono.
+
 \subsection{Sourdine / solo et la tranche master}
 
 Le solo suit une règle : dès qu'une piste est en solo, toute piste qui n'est ni en solo ni

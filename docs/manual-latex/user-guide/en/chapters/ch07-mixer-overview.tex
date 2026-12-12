@@ -48,6 +48,40 @@ The pan readout is always \texttt{PAN} plus a value: \texttt{PAN C} centred, \te
 
 Drag horizontally on the channel-strip pan readout to change pan: 36 px spans full left to full right; dragging right increases and left decreases, clamped at the ends. Double-click that readout area to centre the track (\texttt{PAN C}); the master pan readout supports the same drag and double-click reset.
 
+\subsection{Pan across four layers, and mono delivery}
+
+Pan is not only a channel-strip value. Below the track layer sit three more:
+audio clips, lane groups, and SFZ regions. They do not replace one another;
+what you hear is the track layer combined with every layer beneath it.
+
+\textbf{Clip layer.}Every audio clip in the clip pool carries its own pan. All
+placements of the same clip in the arrangement share that one value, so changing
+it once changes them all; the MCP entry point is \texttt{setClipAudioExtras}.
+The realtime engine applies the value to the clip signal using the equal-power
+$-$3\,dB law. Offline export derives left and right gain from the track pan only
+and does not apply the clip pan: monitor and export can therefore disagree, so
+check the track pan before exporting.
+
+\textbf{Lane-group layer.}A lane-chain definition may carry a per-group pan
+(\texttt{LaneChainDef.pan}); when unset the group is not attenuated further.
+
+\textbf{Fixed law in the sub-layers.}Clips, lane groups and SFZ regions always
+use the equal-power $-$3\,dB law and do not follow the project pan law. The
+project pan law (linear, $-$3\,dB, $-$4.5\,dB, $-$6\,dB) only affects the track
+layer.
+
+\textbf{SFZ region layer.}Stereo samples keep their channel count, so a region's
+\texttt{width} and \texttt{position} are applied during per-channel rendering:
+a stereo region that sets width is audibly widened. On mono samples neither
+changes what you hear. Regions also support per-block modulation through
+\texttt{pan\_onccN}, \texttt{width\_onccN} and \texttt{position\_onccN}.
+\texttt{position} uses non-identity gains: at $0$ both sides stay at $1.0$, while
+any tiny non-zero value drops both channels by $-$3\,dB at once, unlike a region
+\texttt{pan}, which is identity at centre.
+
+\textbf{Two absences.}The track layer has a single pan, with no dual-pan or
+balance mode; export is always stereo, with no mono downmix option.
+
 \subsection{Mute / solo and the master strip}
 
 Solo follows one rule: when any track is soloed, every track that is neither soloed nor

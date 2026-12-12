@@ -50,6 +50,8 @@ Spur-Pan verschiebt die ganze Spur nach links oder rechts; die Kanalzug-Breite s
 \end{tikzpicture}
 \end{center}
 
+Unter den drei Ebenen liegen zwei Unterebenen. Erstens das Clip-Pool-Pan: Alle Platzierungen desselben Audioclips teilen sich ein Clip-\texttt{pan}, geschrieben über den MCP-Eintrag \texttt{setClipAudioExtras}. Die Echtzeit-Engine wendet es beim Abhören an (festes $-3$ dB-Gesetz), der Offline-Export wendet das Clip-Pan jedoch nicht an und nutzt nur das Spur-Pan; Abhör- und Exportbild können daher abweichen — verlassen Sie sich für die Exportplatzierung nicht auf das Clip-Pan. Zweitens das Lane-Gruppen-Pan \texttt{LaneChainDef.pan}: eine Überschreibung pro Gruppe, wobei \texttt{None} der SFZ-Image-Auswertung der getroffenen Stimme folgt. Die Unterebenen Clip, Lane und SFZ nutzen immer das $-3$ dB-Gesetz und folgen nicht dem Projekt-\texttt{pan\_law}; das Projekt-Pangesetz wirkt nur auf die Spurebene. Nach dem Umschalten des Projekts auf \texttt{Linear} oder $-6$ dB bleibt die Unterebenen-Stufe $3{,}01$ dB.
+
 \screenshot{mixer-pan-strip}{Der Mixer-Kanalzug hat eine ausgewählte Spur; die Pan-Zelle zeigt C oder L50/R50, und Fader- sowie Pan-Werte sind sichtbar.}
 
 \section{Spur-Pan und die vier Pan-Gesetze}
@@ -168,13 +170,17 @@ SFZ-Parameter & Bedeutung & Bereich & Vorgabe \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-Die Reihenfolge ist \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} und \texttt{position} gelten nur für Stereosamples; die Stimme eines Monosamples tritt nicht in den Split-Channel-Pfad ein, und die Werte werden nicht angewendet. Die Vorgabekombination (\texttt{width=100}, \texttt{position=0}) schließt bitgenau kurz und leistet keine Gleitkommaarbeit. Alle drei werden beim Laden auf $-100$--$100$ geklemmt; Werte außerhalb lösen eine \texttt{ClampedStaticValue}-Warnung aus. Bei \texttt{width=0} landen beide Kanäle auf $(L+R)\cdot\sqrt{2}/2$ — summiertes Mono mit eingebauter $+3$ dB-Summenkompensation, anders als die Kanalzug-Breite $0$, die nur das Mid $0.5(L+R)$ behält. In der aktuellen Version werden SFZ-Samples jedoch zu Mono-PCM abgeflacht, und dieser Stereo-width/position-Pfad ist nicht verdrahtet, sodass die Formel nur der Gerätevertrag ist und für SFZ-Regionen derzeit nicht hörbar.
+Die Reihenfolge ist \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} und \texttt{position} gelten nur für Stereosamples; die Stimme eines Monosamples tritt nicht in den Split-Channel-Pfad ein, und die Werte werden nicht angewendet. Die Vorgabekombination (\texttt{width=100}, \texttt{position=0}) schließt bitgenau kurz und leistet keine Gleitkommaarbeit. Alle drei werden beim Laden auf $-100$--$100$ geklemmt; Werte außerhalb lösen eine \texttt{ClampedStaticValue}-Warnung aus. Bei \texttt{width=0} landen beide Kanäle auf $(L+R)\cdot\sqrt{2}/2$ — summiertes Mono mit eingebauter $+3$ dB-Summenkompensation, anders als die Kanalzug-Breite $0$, die nur das Mid $0.5(L+R)$ behält. Stereosamples behalten ihre Kanalzahl, und das Split-Channel-Rendering wendet 	exttt{width}/	exttt{position} an, sodass eine Stereoregion mit 	exttt{width} wie oben hörbar ist; nur Monosamples bleiben außerhalb dieses Pfads.
 
 Yeban kann Mono- und Stereosample-Dateien lesen, aber die UI hat keinen SFZ-Region-Image-Editor; diese Werte existieren nur in der SFZ-Datei. Die aktuelle Version \textbf{bietet nicht} einen grafischen Editor für Region-\texttt{pan}/\texttt{width}/\texttt{position}.
+
+Alle drei Parameter haben CC-Modulationsformen pro Block: \texttt{pan\_onccN}, \texttt{width\_onccN} und \texttt{position\_onccN}, die auf jedem Audioblock zum statischen Wert addiert werden. Beachten Sie, dass sich \texttt{position} und Regions-\texttt{pan} in der Mitte unterscheiden: Regions-\texttt{pan} ist in der Mitte identisch, \texttt{position} nutzt dagegen die nicht-identischen \texttt{pan\_gains}, sodass der Schritt von $0$ zu einem winzigen Nicht-Null-Wert bereits $-3$ dB beträgt; verwechseln Sie ihr Mittenverhalten nicht.
 
 \section{Monokompatibilität prüfen}
 
 Monokompatibilität ist kein Plug-in, sondern eine Reihe von Schaltern im Abhörweg des Control Room. Drücken Sie F4, um den Control Room und die Loudness-Meter zu zeigen. Auf der rechten Seite liegen \texttt{DIM}, \texttt{MONO} und \texttt{SIDE}; der Master-Streifen im unteren Dock hat ebenfalls ein \texttt{MONO}, das derselbe Boolean wie im Control Room ist, kein zweiter Zustand.
+
+Der Abhörbus bietet außerdem MON A / MON B: MON A ist das nahfeldstereo-Vollbereichspaar, MON B die Mono-Downmix-Referenz (Downmix-Formel $m=(L+R)/2$, siehe Kapitel 1); der Wechsel zu MON B ändert nur die Abhöre. Der trim/mute-Zustand von MON A gilt weiterhin: trim skaliert beide Kanäle und mute schreibt Null; bitgenau unverändert ist der Pfad nur bei Verstärkung $1$ und ohne Stummschaltung. Die Oberfläche zeigt keinen der beiden Regler, es ist Zustandsfläche. Zwei Abwesenheiten müssen ausdrücklich gelten: Die Spurebene hat nur ein einzelnes \texttt{pan}, keinen dual-pan/balance-Modus (die Balance-Semantik des SFZ-Stereo-\texttt{pan} ist kein Spur-Dual-Pan), und der Export ist fest stereo ohne Mono-Downmix-Exportoption; \texttt{MONO} und MON B sind nur Abhörprüfungen und machen den Export nie mono.
 
 \screenshot{control-room-mono-side}{F4-Control-Room; DIM/MONO/SIDE-Tasten sind sichtbar, MONO oder SIDE leuchtet.}
 
@@ -219,7 +225,7 @@ Fehler & Tatsächliches Verhalten \\
 „Pan ist Breite“ & Pan verschiebt die ganze Spur; Breite skaliert nur Side und lässt Mid unberührt \\
 „Mitte heißt 0 dB auf der Kurve“ & Mitte ist Identität mit 0 dB; das Verlassen der Mitte fällt auf die Kurve, beim Vorgabegesetz ein Sprung von $3.01$ dB \\
 „Breite 0 ist dasselbe wie Mono-Maker bei 120 Hz“ & Breite 0 ist vollbandiges Mono; der Mono-Maker rollt nur Tieffrequenz-Side zweiter Ordnung ab \\
-„Wenn eine SFZ-Datei width sagt, muss es hörbar sein“ & In der aktuellen Version sind alle SFZ-Samples Mono-PCM, sodass width/position für eine SFZ-Region nie greifen; die Formel ist nur der Gerätevertrag, kein hörbarer Effekt \\
+„Wenn eine SFZ-Datei width sagt, muss es hörbar sein“ & Stereosamples behalten ihre Kanäle, und das Split-Channel-Rendering wendet width/position an, also hörbar; Monosamples bleiben außerhalb dieses Pfads, Werte werden nicht angewendet \\
 „MONO macht auch den Export mono“ & Abhörschalter umgehen den Export \\
 „Kanalzug-Breite lässt sich wie ein Fader ziehen“ & Es gibt keinen Breitenregler; nutzen Sie Geräteparameter/MCP oder die Projektdatei \\
 \hline

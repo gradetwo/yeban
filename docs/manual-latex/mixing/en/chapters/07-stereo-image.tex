@@ -50,6 +50,8 @@ Track pan moves the whole track left or right; channel-strip width spreads or co
 \end{tikzpicture}
 \end{center}
 
+Two sublayers sit below the three layers above. First, clip-pool pan: every placement of the same audio clip shares one clip \texttt{pan}, written through the MCP \texttt{setClipAudioExtras} entry. The realtime engine applies it while monitoring (fixed $-3$ dB law), but offline export does not apply clip pan and uses track pan only, so the monitored and exported images can differ; do not rely on clip pan for export placement. Second, lane-group pan \texttt{LaneChainDef.pan}: a per-group override, where \texttt{None} follows the SFZ image evaluation of the hit voice. The clip, lane and SFZ sublayers always use the $-3$ dB law and do not follow the project \texttt{pan\_law}; the project pan law affects the track layer only. After switching the project to \texttt{Linear} or $-6$ dB, the sublayer step is still $3.01$ dB.
+
 \screenshot{mixer-pan-strip}{The mixer strip has a track selected; the pan cell shows C or L50/R50 and the fader and pan values are visible.}
 
 \section{Track pan and the four pan laws}
@@ -168,13 +170,17 @@ SFZ parameter & Meaning & Range & Default \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-The order is \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} and \texttt{position} apply only to stereo samples; a mono sample's voice does not enter the split-channel path and the values are not applied. The default combination (\texttt{width=100}, \texttt{position=0}) short-circuits bit-for-bit and performs no floating-point work. All three are clamped to $-100$--$100$ at load time; out-of-range values raise a \texttt{ClampedStaticValue} warning. At \texttt{width=0}, the stereo-width stage sends both channels to $(L+R)\cdot\sqrt2/2$: summed mono with built-in $+3$ dB sum compensation, unlike channel-strip width $0$, which keeps only the mid $0.5(L+R)$. In the current version, however, SFZ samples are flattened to mono PCM and this stereo width/position path is not wired, so the formula is the device contract, not currently audible for SFZ regions.
+The order is \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} and \texttt{position} apply only to stereo samples; a mono sample's voice does not enter the split-channel path and the values are not applied. The default combination (\texttt{width=100}, \texttt{position=0}) short-circuits bit-for-bit and performs no floating-point work. All three are clamped to $-100$--$100$ at load time; out-of-range values raise a \texttt{ClampedStaticValue} warning. At \texttt{width=0}, the stereo-width stage sends both channels to $(L+R)\cdot\sqrt2/2$: summed mono with built-in $+3$ dB sum compensation, unlike channel-strip width $0$, which keeps only the mid $0.5(L+R)$. Stereo samples keep their channel count and the split-channel render applies 	exttt{width}/	exttt{position}, so a stereo region that declares 	exttt{width} is audible as above; only mono samples stay out of this path.
 
 Yeban can read mono and stereo sample files, but the UI has no SFZ region image editor; these values exist only in the SFZ file. The current version does \textbf{not provide} a graphical editor for region \texttt{pan}/\texttt{width}/\texttt{position}.
+
+All three parameters have per-block CC modulation forms: \texttt{pan\_onccN}, \texttt{width\_onccN} and \texttt{position\_onccN}, added to the static value on every audio block. Note that \texttt{position} and region \texttt{pan} differ at centre: region \texttt{pan} is identity at centre, while \texttt{position} uses the non-identity \texttt{pan\_gains}, so going from $0$ to a tiny non-zero value already steps down by $-3$ dB; do not conflate their centre behaviour.
 
 \section{Mono-compatibility checking}
 
 Mono compatibility is not a plug-in; it is a set of switches in the control-room monitor path. Press F4 to show the control room and loudness meters. Its right side has \texttt{DIM}, \texttt{MONO} and \texttt{SIDE}; the lower-dock master strip also has a \texttt{MONO}, which is the same boolean as the control room, not a second state.
+
+The monitor bus also offers MON A / MON B: MON A is the near-field full-range stereo pair and MON B is the mono downmix reference (downmix formula $m=(L+R)/2$, see Chapter 1); switching to MON B changes monitoring only. MON A's trim/mute state still applies: trim scales both channels and mute writes zero, and the path is bit-for-bit unchanged only at unity gain when not muted; the UI exposes neither control, so this is state surface. Two absences must be explicit: the track layer has a single \texttt{pan} only, with no dual-pan/balance mode (the balance semantics of SFZ stereo \texttt{pan} are not track dual-pan), and export is fixed stereo with no mono downmix export option; \texttt{MONO} and MON B are monitoring checks only and never make the export mono.
 
 \screenshot{control-room-mono-side}{F4 control room; DIM/MONO/SIDE buttons are visible, with MONO or SIDE lit.}
 
@@ -219,7 +225,7 @@ Mistake & Actual behaviour \\
 ``Pan is width'' & Pan moves the whole track; width scales only side, leaving mid alone \\
 ``Centre means 0 dB on the curve'' & Centre is identity at 0 dB; leaving centre drops onto the curve, a $3.01$ dB step for the default law \\
 ``Width 0 is the same as mono-maker at 120 Hz'' & Width 0 is full-band mono; mono-maker only rolls off low-frequency side at second order \\
-``If an SFZ file says width, it must be audible'' & In the current version, all SFZ samples are mono PCM, so width/position never apply to SFZ regions; the formula is the device contract, not currently audible \\
+``If an SFZ file says width, it must be audible'' & Stereo samples keep their channels and split-channel rendering applies width/position, so it is audible; mono samples stay out of that path and the values are not applied \\
 ``MONO also makes the export mono'' & Monitor switches bypass export \\
 ``Channel-strip width can be dragged like a fader'' & No width knob exists; use device parameters/MCP or the project file \\
 \hline

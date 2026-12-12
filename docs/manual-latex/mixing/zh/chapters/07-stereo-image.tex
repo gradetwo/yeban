@@ -50,6 +50,8 @@ SFZ 区域 & 区域里的 \texttt{pan}、\texttt{width}、\texttt{position} & �
 \end{tikzpicture}
 \end{center}
 
+三层表之外还有两个子层。其一是片段池级声相：同一音频片段的多个摆放共享一份片段 \texttt{pan}，入口是 MCP 的 \texttt{setClipAudioExtras}；实时引擎在监听时施加它（固定 $-3$ dB 律），但离线导出不施加片段声相、只用轨道声相，因此监听与导出的声像可能不一致——这是当前现状，不要靠片段声相做导出定位。其二是 lane 组声相 \texttt{LaneChainDef.pan}：逐件（逐组）覆盖，\texttt{None} 时跟随命中声部的 SFZ 声像求值。片段、lane 与 SFZ 三个子层恒用 $-3$ dB 律，不随工程 \texttt{pan\_law}；工程声相律只影响轨道层。把工程改成 \texttt{Linear} 或 $-6$ dB 后，子层台阶仍是 $3.01$ dB。
+
 \screenshot{mixer-pan-strip}{混音台选中一条轨，声相格显示 C 或 L50/R50；推子与声相值可见。}
 
 \section{轨道声相与四种衰减律}
@@ -168,13 +170,17 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。当 \texttt{width=0} 时，分声道宽度级会把两个声道都送到 $(L+R)\cdot\sqrt2/2$，即带 $+3$ dB 求和补偿的合成单声道；这与通道条宽度 $0$ 只保留中侧 $0.5(L+R)$ 不同。当前版本的 SFZ 样本在摊平期是单声道 PCM，这条分声道宽度/位置通路尚未接线，因此上式是器件契约，当前 SFZ 区域听不到该补偿。
+顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。当 \texttt{width=0} 时，分声道宽度级会把两个声道都送到 $(L+R)\cdot\sqrt2/2$，即带 $+3$ dB 求和补偿的合成单声道；这与通道条宽度 $0$ 只保留中侧 $0.5(L+R)$ 不同。立体声样本保留其声道数，分声道渲染会施加 	exttt{width}/	exttt{position}，写了 	exttt{width} 的立体声区域听得到上式；只有单声道样本不进这条通路。
 
 夜半能读单声道与双声道样本文件，但界面没有 SFZ 区域声像编辑器；这些值只写在 SFZ 文件里。当前版本\textbf{尚未提供}图形化的区域 \texttt{pan}/\texttt{width}/\texttt{position} 编辑。
+
+三个参数都有逐块 CC 调制形：\texttt{pan\_onccN}、\texttt{width\_onccN}、\texttt{position\_onccN}，在每个音频块上叠加到静态值。注意 \texttt{position} 与区域 \texttt{pan} 的中心口径不同：区域 \texttt{pan} 居中走恒等，而 \texttt{position} 走非恒等的 \texttt{pan\_gains}，从 $0$ 到极小非零即有 $-3$ dB 台阶；不要把两者的中心行为混为一谈。
 
 \section{单声道兼容检查}
 
 单声道兼容不是一条插件，而是控制室监听段的一组开关。按 F4 打开监听控制室与响度计，面板右侧有 \texttt{DIM}、\texttt{MONO}、\texttt{SIDE} 三个按钮；下坞主控条上也有一个 \texttt{MONO}，它和控制室是同一个布尔，不是两份状态。
+
+监听总线另有 MON A / MON B 两路：MON A 是近场全频立体声，MON B 是单声道下混参考（下混公式 $m=(L+R)/2$ 见第一章），切到 MON B 只改监听。MON A 的 trim/mute 状态仍生效：trim 缩放两声道、mute 写零，只有增益为 $1$ 且未静音时才逐位不动；界面未暴露这两个控件，属状态面。另有两处缺席须明示：轨道层只有单 \texttt{pan}，没有 dual-pan/balance 双声相模式（SFZ 立体声 \texttt{pan} 的平衡语义不等于轨道双声相）；导出固定立体声，没有单声道下混导出选项，\texttt{MONO} 与 MON B 都只是监听检查，不会把导出变成单声道。
 
 \screenshot{control-room-mono-side}{F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。}
 
@@ -219,7 +225,7 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 “声相就是宽度” & 声相移动整条轨；宽度只缩放 side，mid 不动 \\
 “推到中间就是 0 dB” & 中心恒等是 $0$ dB，离开中心立刻落到曲线，默认律有 $3.01$ dB 台阶 \\
 “宽度 0 和 mono-maker 120 Hz 一样” & 宽度 0 是全频段单声道；mono-maker 只按二阶斜率压低频 side \\
-“SFZ 里写了 width 就一定听得到” & 当前版本 SFZ 样本均为单声道 PCM，width/position 对 SFZ 区域恒不生效；上式只是器件契约，当前听不到该补偿 \\
+“SFZ 里写了 width 就一定听得到” & 立体声样本保留声道数、分声道渲染施加 width/position，听得到；单声道样本不进该通路，写了也不施加 \\
 “MONO 打开后导出也是单声道” & 监听开关不进导出；导出走旁通 \\
 “通道条宽度可以像推子一样拖” & 当前没有宽度旋钮；只能走设备参数/MCP 或工程文件 \\
 \hline

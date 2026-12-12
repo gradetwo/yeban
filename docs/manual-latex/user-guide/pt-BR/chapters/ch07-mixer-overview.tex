@@ -55,6 +55,43 @@ A leitura de pan sempre mostra \texttt{PAN} mais um valor: \texttt{PAN C} centra
 
 Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) cobrem todo o curso de esquerda a direita; arrastar para a direita aumenta e para a esquerda diminui, com limite nas pontas. Um clique duplo nessa área centraliza a faixa (\texttt{PAN C}); a leitura de pan do master aceita o mesmo arrasto e o mesmo clique duplo.
 
+\subsection{Pan em quatro camadas e entrega mono}
+
+O pan não é apenas um valor da tira de canal. Abaixo da camada de faixa existem
+outras três: clipes de áudio, grupos de lane e regiões SFZ. Elas não se
+substituem; o que você ouve é a camada de faixa combinada com todas as camadas
+abaixo dela.
+
+\textbf{Camada de clipe.}Cada clipe de áudio do pool tem seu próprio pan. Todas as
+colocações do mesmo clipe no arranjo compartilham esse valor único, então alterar
+uma vez altera todas; a entrada MCP é \texttt{setClipAudioExtras}. O motor em
+tempo real aplica o valor ao sinal do clipe com a lei de potência constante de
+$-$3\,dB. A exportação offline calcula os ganhos esquerdo e direito apenas pelo
+pan da faixa e não aplica o pan do clipe: monitoração e exportação podem divergir,
+portanto confira o pan da faixa antes de exportar.
+
+\textbf{Camada de grupo de lane.}Uma definição de cadeia de lane pode trazer pan
+por grupo (\texttt{LaneChainDef.pan}); quando ausente, o grupo não é atenuado
+além disso.
+
+\textbf{Lei fixa nas subcamadas.}Clipes, grupos de lane e regiões SFZ usam sempre
+a lei de potência constante de $-$3\,dB e não seguem a lei de pan do projeto. A
+lei do projeto (linear, $-$3\,dB, $-$4.5\,dB, $-$6\,dB) atua apenas na camada de
+faixa.
+
+\textbf{Camada de região SFZ.}Amostras estéreo mantêm a contagem de canais, por
+isso \texttt{width} e \texttt{position} de uma região só são aplicados na
+renderização por canal: uma região estéreo com largura soa mais larga. Em amostras
+mono, nenhum dos dois muda o que você ouve. Regiões também aceitam modulação por
+bloco via \texttt{pan\_onccN}, \texttt{width\_onccN} e \texttt{position\_onccN}.
+\texttt{position} usa ganhos não identitários: em $0$ os dois lados ficam em
+$1.0$, enquanto qualquer valor não nulo, por mínimo que seja, baixa ambos os canais
+em $-$3\,dB de uma vez, ao contrário do \texttt{pan} da região, que é identitário
+no centro.
+
+\textbf{Duas ausências.}A camada de faixa tem um único pan, sem modo dual pan ou
+balance; a exportação é sempre estéreo, sem opção de redução para mono.
+
 \subsection{Mudo / solo e a tira mestre}
 
 O solo segue uma regra: quando uma faixa está em solo, toda faixa que não está em solo nem

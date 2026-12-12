@@ -58,6 +58,43 @@ La lectura de panorama siempre muestra \texttt{PAN} más un valor: \texttt{PAN C
 
 Arrastra horizontalmente sobre la lectura de panorama del canal: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) recorren toda la gama de izquierda a derecha; hacia la derecha aumenta y hacia la izquierda disminuye, con topes en los extremos. Haz doble clic en esa zona para centrar la pista (\texttt{PAN C}); la lectura de panorama del master admite el mismo arrastre y doble clic.
 
+\subsection{Panorama en cuatro capas y entrega mono}
+
+El panorama no es solo un valor de la tira de canal. Bajo la capa de pista hay
+otras tres: clips de audio, grupos de lane y regiones SFZ. No se sustituyen entre
+sí; lo que oyes es la capa de pista combinada con todas las capas inferiores.
+
+\textbf{Capa de clip.}Cada clip de audio del pool lleva su propio panorama. Todas
+las colocaciones del mismo clip en el arreglo comparten ese único valor, así que
+cambiarlo una vez las cambia todas; la entrada MCP es
+\texttt{setClipAudioExtras}. El motor en tiempo real aplica el valor a la señal
+del clip con la ley de potencia constante de $-$3\,dB. La exportación fuera de
+línea calcula la ganancia izquierda y derecha solo con el panorama de la pista y
+no aplica el panorama del clip: la escucha y la exportación pueden diferir, así
+que revisa el panorama de pista antes de exportar.
+
+\textbf{Capa de grupo de lane.}Una definición de cadena de lane puede llevar un
+panorama por grupo (\texttt{LaneChainDef.pan}); si no está definido, el grupo no
+se atenúa más.
+
+\textbf{Ley fija en las subcapas.}Los clips, los grupos de lane y las regiones
+SFZ usan siempre la ley de potencia constante de $-$3\,dB y no siguen la ley de
+panorama del proyecto. La ley del proyecto (lineal, $-$3\,dB, $-$4.5\,dB,
+$-$6\,dB) solo afecta a la capa de pista.
+
+\textbf{Capa de región SFZ.}Las muestras estéreo conservan su número de canales,
+por eso \texttt{width} y \texttt{position} de una región se aplican al renderizar
+por canal: una región estéreo con anchura suena más ancha. En muestras mono
+ninguno de los dos cambia lo que oyes. Las regiones admiten además modulación por
+bloque mediante \texttt{pan\_onccN}, \texttt{width\_onccN} y
+\texttt{position\_onccN}. \texttt{position} usa ganancias no idénticas: en $0$
+ambos lados quedan en $1.0$, mientras que cualquier valor no nulo, por pequeño que
+sea, baja ambos canales $-$3\,dB a la vez, a diferencia del \texttt{pan} de la
+región, que es idéntico en el centro.
+
+\textbf{Dos ausencias.}La capa de pista tiene un solo panorama, sin modo dual pan
+ni balance; la exportación es siempre estéreo, sin opción de reducción a mono.
+
 \subsection{Silencio / solo y la tira maestra}
 
 El solo sigue una regla: cuando una pista está en solo, toda pista que no esté en solo ni

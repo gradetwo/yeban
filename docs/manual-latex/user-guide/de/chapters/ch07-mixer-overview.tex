@@ -55,6 +55,42 @@ Die Panoramaanzeige steht immer aus \texttt{PAN} plus Wert: \texttt{PAN C} mitti
 
 Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) entsprechen dem ganzen Weg von links nach rechts; nach rechts erhöht, nach links verringert, an den Enden begrenzt. Doppelklick auf diese Anzeigefläche zentriert die Spur (\texttt{PAN C}); die Master-Panoramaanzeige unterstützt dasselbe Ziehen und Zurücksetzen per Doppelklick.
 
+\subsection{Panorama in vier Ebenen und Mono-Ausgabe}
+
+Panorama ist nicht nur ein Wert im Kanalzug. Unter der Spurebene liegen drei
+weitere: Audioclips, Lane-Gruppen und SFZ-Regionen. Sie ersetzen einander nicht;
+was Sie hören, ist die Spurebene zusammen mit allen Ebenen darunter.
+
+\textbf{Clip-Ebene.}Jeder Audioclip im Clip-Pool trägt ein eigenes Panorama.
+Alle Platzierungen desselben Clips im Arrangement teilen diesen einen Wert, eine
+Änderung wirkt also überall; der MCP-Einstieg heißt \texttt{setClipAudioExtras}.
+Die Echtzeit-Engine wendet den Wert mit dem Leistungsgesetz $-$3\,dB auf das
+Clip-Signal an. Der Offline-Export berechnet die Links- und Rechtsverstärkung nur
+aus dem Spurenpanorama und wendet das Clip-Panorama nicht an: Abhöre und Export
+können daher abweichen, prüfen Sie vor dem Export das Spurenpanorama.
+
+\textbf{Lane-Gruppen-Ebene.}Eine Lane-Chain-Definition kann ein Panorama je
+Gruppe tragen (\texttt{LaneChainDef.pan}); ist es nicht gesetzt, wird die Gruppe
+nicht zusätzlich abgesenkt.
+
+\textbf{Festes Gesetz in den Unterebenen.}Clips, Lane-Gruppen und SFZ-Regionen
+rechnen immer mit dem Leistungsgesetz $-$3\,dB und folgen dem Projektgesetz nicht.
+Das Projektgesetz (linear, $-$3\,dB, $-$4.5\,dB, $-$6\,dB) wirkt nur auf die
+Spurebene.
+
+\textbf{SFZ-Regionsebene.}Stereo-Samples behalten ihre Kanalzahl, daher werden
+\texttt{width} und \texttt{position} einer Region erst beim kanalweisen Rendern
+angewandt: Eine Stereoregion mit Breite ist hörbar breiter. Auf Mono-Samples
+ändern beide nichts am Klang. Regionen unterstützen zudem Modulation pro Block
+über \texttt{pan\_onccN}, \texttt{width\_onccN} und \texttt{position\_onccN}.
+\texttt{position} nutzt nicht-identische Verstärkungen: Bei $0$ bleiben beide
+Seiten $1.0$, jeder noch so kleine Wert ungleich null senkt beide Kanäle sofort
+um $-$3\,dB -- anders als das \texttt{pan} einer Region, das in der Mitte
+identisch ist.
+
+\textbf{Zwei Lücken.}Die Spurebene hat ein einziges Panorama, keinen Dual-Pan-
+oder Balance-Modus; der Export ist immer stereo, ohne Mono-Downmix-Option.
+
 \subsection{Stumm / Solo und der Master-Kanalzug}
 
 Solo folgt einer Regel: Sobald eine Spur solo geschaltet ist, verstummt jede Spur, die
