@@ -628,8 +628,8 @@ Os rótulos das pistas de automação também seguem a cabeça: o «valor atual�
 Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clássico, padrão; \texttt{true} = Scroll in Play) e grava no arquivo de ajustes. A interface atual não oferece interruptor clicável nem atalho, então este manual não inventa uma localização e atualizará este parágrafo quando existir uma entrada de interface. Os comandos internos \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} têm um ramo de tratamento, mas nenhum menu, paleta de comandos ou elemento da interface chega a eles, de modo que não podem ser acionados; o modo é restaurado do ajuste na inicialização. Trocar de modo, por si só, não move o deslocamento atual da vista; o próximo passo de acompanhamento se alinha ao novo modo.
 \section{Congelar uma faixa: o que fica bloqueado e o que continua}
 
-O campo \texttt{frozen} de uma faixa é \textbf{de dois estados}: ausente ou \texttt{false} significa
-não congelada; \texttt{true} significa congelada. Um projeto antigo sem essa chave
+O campo \texttt{frozen} de uma faixa é \textbf{de três estados}: ausente, a faixa não está congelada;
+\texttt{false} explícito equivale a ausente; \texttt{true} significa congelada. Um projeto antigo sem essa chave
 é lido como \emph{não congelado} (\texttt{TrackV3::is\_frozen()}, \texttt{crates/yeban-model/src/project.rs}).
 
 Congelar renderiza a faixa offline em um áudio pré-renderizado (bake). A
@@ -639,7 +639,7 @@ tratado como bloqueado.
 Enquanto a faixa está congelada, o modelo recusa \textbf{alterações de conteúdo}:
 adicionar, excluir, mover notas ou mudar a velocity; criar, mover, cortar,
 dividir, mesclar ou excluir clipes; arestas de roteamento que toquem a faixa; e
-excluir a própria faixa. Os controles de mixagem \textbf{Mute e Solo} continuam
+excluir a própria faixa. Os controles de mixagem \textbf{Mudo e Solo} continuam
 permitidos, assim como congelar e descongelar. Visto pelo outro lado fica mais
 claro: congelar bloqueia as modificações de conteúdo e os alvos de automação do
 tipo parâmetro de dispositivo, macro e MIDI CC, enquanto volume, panorâmica,
@@ -656,12 +656,20 @@ normalmente e também pode ser descongelado pela interface. As ferramentas MCP
 \texttt{yeban\_unfreeze\_track} e \texttt{yeban\_freeze\_track} continuam
 disponíveis; ambas leem o estado anterior por conta própria e recusam uma chamada
 incompatível com uma indicação clara.
-uma indicação clara.
 
 \textbf{Falha do bake:} se o bake offline não puder ser produzido, nenhum bake é
 injetado. A faixa volta à fonte ao vivo em vez de ficar muda, e o relatório nomeia
 a faixa e o motivo exato. Um bake ausente é, portanto, um estado visível, não uma
 perda silenciosa de dados.
+
+\textbf{Chave de cache do bake:} O bake tem uma chave de cache: a chave cobre o conteúdo desta faixa, os clipes referenciados por ela, o andamento e o mapa de andamento, o compasso e a configuração de áudio; qualquer mudança dispara um novo bake. Se a faixa tiver arestas de entrada (outras faixas enviam sinal para ela), a chave se reduz ao resumo de todo o projeto.
+
+\textbf{Renderização tudo audível:} O bake é renderizado no estado «tudo audível»: o mudo, o solo e o solo seguro atuais não afetam o conteúdo do bake, e as inserções da cadeia master não participam do bake.
+
+\textbf{Arquivo do bake:} O arquivo do bake fica no diretório temporário do sistema com o nome \texttt{yeban-frozen-bake-<id da faixa>.wav} e não é salvo com o projeto; é sempre estéreo, na taxa de amostragem do projeto, em ponto flutuante de 32 bits e sem normalização.
+
+\textbf{Master bus:} O master bus não pode ser congelado.
+
 
 
 \textbf{Sem bounce-in-place:} o Yeban não tem nenhuma entrada «bounce para uma nova faixa / consolidar no lugar»; apesar do nome, a ação \texttt{track:freeze-bounce} apenas congela, não faz bounce. \textbf{Alcance do bake:} envios, master e dispositivos a jusante, fader, panorama, atraso e fase não entram no bake; são aplicados ao vivo na reprodução --- congelar imprime apenas o conteúdo da própria faixa. O bake é um WAV estéreo Float32 no diretório temporário do sistema, \texttt{yeban-frozen-bake-<track>.wav}; ele não acompanha o projeto e não pode ser salvo em backup nem migrado como material do projeto. \textbf{Dois limites:} uma faixa vazia pode ser congelada, mas seu bake relata \texttt{NoAudibleContent} e a reprodução volta à fonte ao vivo; o barramento master não pode ser congelado (é a saída, não uma fonte congelável), então pressionar FRZ com o master selecionado é recusado. \textbf{O ganho de envio tem dois caminhos:} editá-lo pelo destino \texttt{SendGain} de \texttt{SetParam} é permitido, enquanto editar o ganho de uma aresta de envio com \texttt{SetRoutingGain} é recusado sempre que a aresta toca uma faixa congelada --- a afirmação acima de que o ganho de envio está fora do bloqueio vale apenas para o primeiro caminho.

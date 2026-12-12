@@ -649,11 +649,11 @@ pero su contenido se trata como bloqueado.
 Mientras una pista está congelada, el modelo rechaza los \textbf{cambios de
 contenido}: añadir, borrar, mover notas o cambiar su velocity; crear, mover,
 recortar, dividir, fusionar o borrar clips; aristas de routing que toquen la
-pista; y borrar la pista misma. Los interruptores de mezcla \textbf{Mute y Solo}
+pista; y borrar la pista misma. Los interruptores de mezcla \textbf{Silencio y Solo}
 siguen permitidos, igual que congelar y descongelar. Visto al revés queda más
 claro: congelar bloquea las modificaciones de contenido y los destinos de
 automatización de tipo parámetro de dispositivo, macro y MIDI CC, mientras que el
-volumen, el panorama, la ganancia de envío, el mute y el solo de la pista siguen
+volumen, el panorama, la ganancia de envío, el silencio y el solo de la pista siguen
 siendo ajustables (\texttt{crates/yeban-model/src/ops.rs}); por eso el
 fader de una pista congelada no aparece en gris en el mezclador. El error nombra el bloqueo
 y pide descongelar primero.
@@ -666,12 +666,20 @@ abre con normalidad y también puede descongelarse desde la interfaz. Las
 herramientas MCP \texttt{yeban\_unfreeze\_track} y \texttt{yeban\_freeze\_track}
 siguen disponibles; ambas leen el estado anterior por sí mismas y rechazan una
 llamada no coincidente con una indicación clara.
-anterior y rechazan una llamada incoherente con una indicación clara.
 
 \textbf{Fallo del bake:} si no se puede producir el bake fuera de línea, no se
 inyecta ningún bake. La pista vuelve a su fuente en vivo en lugar de quedar en
 silencio, y el informe nombra la pista y el motivo exacto. Un bake ausente es,
 por tanto, un estado visible, no una pérdida silenciosa de datos.
+
+\textbf{Clave de caché del bake:} El bake tiene una clave de caché: la clave cubre el contenido de esta pista, los clips a los que hace referencia, el tempo y el mapa de tempo, el compás y la configuración de audio; cualquier cambio dispara un nuevo bake. Si la pista tiene aristas de entrada (otras pistas le envían señal), la clave se reduce al resumen de todo el proyecto.
+
+\textbf{Renderizado todo audible:} El bake se renderiza en estado «todo audible»: el silencio, el solo y el solo seguro actuales no afectan al contenido del bake, y las inserciones de la cadena maestra no participan en el bake.
+
+\textbf{Archivo del bake:} El archivo del bake queda en el directorio temporal del sistema con el nombre \texttt{yeban-frozen-bake-<id de pista>.wav} y no se guarda con el proyecto; siempre es estéreo, con la frecuencia de muestreo del proyecto, en coma flotante de 32 bits y sin normalizar.
+
+\textbf{Bus maestro:} El bus maestro no se puede congelar.
+
 
 
 \textbf{Sin bounce-in-place:} Yeban no tiene ninguna entrada «volcar a una pista nueva / consolidar en el sitio»; pese a su nombre, la acción \texttt{track:freeze-bounce} solo congela, no vuelca. \textbf{Alcance del bake:} los envíos, el master y los dispositivos posteriores, el fader, el panorama, el retardo y la fase no se hornean; se aplican en vivo al reproducir --- congelar solo imprime el contenido propio de la pista. El bake es un WAV estéreo Float32 en el directorio temporal del sistema, \texttt{yeban-frozen-bake-<track>.wav}; no viaja con el proyecto y no puede respaldarse ni migrarse como material del proyecto. \textbf{Dos límites:} una pista vacía puede congelarse, pero su bake informa \texttt{NoAudibleContent} y la reproducción vuelve a la fuente en vivo; el bus master no puede congelarse (es la salida, no una fuente congelable), así que pulsar FRZ con el master seleccionado se rechaza. \textbf{La ganancia de envío tiene dos vías:} editarla mediante el destino \texttt{SendGain} de \texttt{SetParam} está permitido, mientras que editar la ganancia de una arista de envío con \texttt{SetRoutingGain} se rechaza siempre que la arista toque una pista congelada --- lo dicho arriba de que la ganancia de envío queda fuera del bloqueo solo vale para la primera vía.

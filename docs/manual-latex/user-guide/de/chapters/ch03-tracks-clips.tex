@@ -666,7 +666,7 @@ Solange eine Spur eingefroren ist, lehnt das Modell \textbf{Inhaltsänderungen} 
 Noten hinzufügen, löschen, verschieben oder in der Velocity ändern; Clips
 anlegen, verschieben, kürzen, teilen, zusammenführen oder löschen; Routing-Kanten,
 die die Spur berühren; und das Löschen der Spur. Zulässig bleiben die
-Mixer-Schalter \textbf{Mute und Solo} sowie das Einfrieren/Auftauen selbst. Andersherum gelesen wird es klarer: Das Einfrieren sperrt Inhaltsänderungen sowie die Automationsziele Geräteparameter, Makro und MIDI CC; Lautstärke, Pan, Send-Gain, Mute und Solo der Spur bleiben einstellbar (\texttt{crates/yeban-model/src/ops.rs}) — deshalb ist der Fader einer eingefrorenen Spur im Mixer nicht ausgegraut.
+Mixer-Schalter \textbf{Stumm und Solo} sowie das Einfrieren/Auftauen selbst. Andersherum gelesen wird es klarer: Das Einfrieren sperrt Inhaltsänderungen sowie die Automationsziele Geräteparameter, Makro und MIDI CC; Lautstärke, Pan, Send-Gain, Stumm und Solo der Spur bleiben einstellbar (\texttt{crates/yeban-model/src/ops.rs}) — deshalb ist der Fader einer eingefrorenen Spur im Mixer nicht ausgegraut.
 Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.
 
 \textbf{Einfrieren in der Oberfläche:} Die GUI hat einen Ein-/Auftauen-Einstieg: die
@@ -680,6 +680,15 @@ beide lesen den alten Zustand selbst und lehnen einen unpassenden Aufruf mit ein
 injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
 geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
 ist also ein sichtbarer Zustand, kein stiller Datenverlust.
+
+\textbf{Bake-Cache-Schlüssel:} Ein Bake hat einen Cache-Schlüssel: Der Schlüssel deckt den Inhalt dieser Spur, die von ihr referenzierten Clips, Tempo und Tempo-Map, Taktart und Audiokonfiguration ab; jede Änderung löst ein erneutes Bake aus. Hat die Spur eingehende Kanten (andere Spuren schicken ihr Signal), fällt der Schlüssel auf die Zusammenfassung des ganzen Projekts zurück.
+
+\textbf{Alles-hörbar-Rendering:} Das Bake wird im Zustand „alles hörbar“ gerendert: Stumm, Solo und Solo-Sicherheit beeinflussen den Bake-Inhalt nicht, und die Inserts der Master-Kette nehmen am Bake nicht teil.
+
+\textbf{Bake-Datei:} Die Bake-Datei liegt im temporären Systemverzeichnis und heißt \texttt{yeban-frozen-bake-<Spur-ID>.wav}; sie wird nicht mit dem Projekt gespeichert. Sie ist immer Stereo, in der Sample-Rate des Projekts, 32-Bit-Float und wird nicht normalisiert.
+
+\textbf{Master-Bus:} Der Master-Bus kann nicht eingefroren werden.
+
 
 
 \textbf{Kein Bounce-in-Place:} Yeban hat keinen Eintrag „auf neue Spur bouncen / an Ort und Stelle konsolidieren“; die Aktion \texttt{track:freeze-bounce} friert trotz ihres Namens nur ein und bounct nicht. \textbf{Umfang des Bakes:} Sends, Master und nachgelagerte Geräte, Fader, Pan, Delay und Phase werden nicht mitgebacken, sondern bei der Wiedergabe live angewendet --- eingefroren wird nur der eigene Inhalt der Spur. Der Bake ist eine Float32-Stereo-WAV im temporären Systemverzeichnis, \texttt{yeban-frozen-bake-<track>.wav}; er wandert nicht mit dem Projekt und lässt sich nicht als Projektmaterial sichern oder migrieren. \textbf{Zwei Grenzen:} Eine leere Spur lässt sich einfrieren, ihr Bake meldet aber \texttt{NoAudibleContent} und die Wiedergabe fällt auf die Live-Quelle zurück; der Master-Bus kann nicht eingefroren werden (er ist der Ausgang, keine einfrierbare Quelle), FRZ bei ausgewähltem Master wird abgelehnt. \textbf{Send-Gain hat zwei Wege:} Über das \texttt{SendGain}-Ziel von \texttt{SetParam} ist er änderbar; über \texttt{SetRoutingGain} wird die Änderung einer Send-Kante abgelehnt, sobald die Kante eine eingefrorene Spur berührt --- die obige Aussage, Send-Gain liege außerhalb der Sperre, gilt nur für den ersten Weg.

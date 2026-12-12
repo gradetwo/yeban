@@ -628,7 +628,7 @@ Where the switch lives: this version selects the mode through the setting \textt
 \section{Track Freeze: What Is Locked and What Still Moves}
 
 A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs). An older project without the key loads as
-\emph{not frozen} (\texttt{TrackV3::is\_frozen()}).
+\emph{not frozen}.
 
 Freezing renders the track offline into a baked audio signal. Playback then reads
 that bake: the track still sounds, but its content is treated as locked.
@@ -657,6 +657,15 @@ with a clear hint.
 injected. The track falls back to its live source instead of becoming silent, and
 the report names the track and the exact reason. A missing bake is therefore a
 visible state, not silent data loss.
+
+\textbf{Bake cache key:} A bake has a cache key: the key covers this track's content, the clips it references, tempo and tempo map, time signature, and audio configuration, and any change triggers a re-bake. If the track has incoming edges (other tracks send signal to it), the key falls back to a summary of the whole project.
+
+\textbf{All-audible rendering:} A bake renders in the ``all audible'' state: current mute, solo, and solo-safe settings do not affect the bake content, and inserts on the master chain do not take part in the bake.
+
+\textbf{Bake file:} The bake file lives in the system temporary directory as \texttt{yeban-frozen-bake-<track id>.wav} and is not saved with the project; it is always stereo, at the project's sample rate, 32-bit float, and is not normalised.
+
+\textbf{Master bus:} The master bus cannot be frozen.
+
 
 
 \textbf{No bounce-in-place:} Yeban has no ``bounce to a new track / consolidate in place'' entry; despite its name, the \texttt{track:freeze-bounce} action only freezes and does not bounce. \textbf{Bake scope:} sends, the master and downstream devices, fader, pan, delay and phase are not baked in; they are applied live at playback --- freezing prints only the track's own content. The bake is a Float32 stereo WAV in the system temporary directory, \texttt{yeban-frozen-bake-<track>.wav}; it does not travel with the project and cannot be backed up or migrated as project material. \textbf{Two boundaries:} an empty track can be frozen, but its bake reports \texttt{NoAudibleContent} and playback falls back to the live source; the master bus cannot be frozen (it is the output, not a freezable source), so pressing FRZ with the master selected is refused. \textbf{Send gain has two paths:} editing it via the \texttt{SendGain} target of \texttt{SetParam} is allowed, while editing a send edge's gain via \texttt{SetRoutingGain} is refused whenever the edge touches a frozen track --- the statement above that send gain is outside the lock applies only to the first path.

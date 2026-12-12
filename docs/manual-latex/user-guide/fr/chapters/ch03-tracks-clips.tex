@@ -622,11 +622,11 @@ Tant qu'une piste est gelée, le modèle refuse les \textbf{modifications de
 contenu} : ajouter, supprimer, déplacer des notes ou changer leur vélocité ;
 créer, déplacer, rogner, diviser, fusionner ou supprimer des clips ; les arêtes
 de routing qui touchent la piste ; et la suppression de la piste elle-même. Les
-commandes de mixage \textbf{Mute et Solo} restent autorisées, ainsi que le gel et
+commandes de mixage \textbf{Sourdine et Solo} restent autorisées, ainsi que le gel et
 le dégel. Vu dans l'autre sens, c'est plus clair : le gel verrouille les
 modifications de contenu ainsi que les cibles d'automatisation de type
 paramètre de périphérique, macro et MIDI CC, tandis que le volume, le
-panoramique, le gain d'envoi, le mute et le solo de la piste restent réglables
+panoramique, le gain d'envoi, la sourdine et le solo de la piste restent réglables
 (\texttt{crates/yeban-model/src/ops.rs}) — c'est pourquoi le fader
 d'une piste gelée n'est pas grisé dans le mixeur. L'erreur nomme le verrou et demande de dégeler d'abord.
 
@@ -638,12 +638,20 @@ et peut aussi être dégelé depuis l'interface. Les outils MCP
 \texttt{yeban\_unfreeze\_track} et \texttt{yeban\_freeze\_track} restent
 disponibles ; les deux lisent l'état précédent par eux-mêmes et refusent un appel
 incohérent avec une indication claire.
-eux-mêmes et refusent un appel incohérent avec une indication claire.
 
 \textbf{Échec du bake :} si le bake hors ligne ne peut pas être produit, aucun
 bake n'est injecté. La piste revient à sa source live au lieu de devenir muette,
 et le rapport nomme la piste et la raison exacte. Un bake absent est donc un état
 visible, pas une perte silencieuse de données.
+
+\textbf{Clé de cache du bake :} Le bake a une clé de cache : la clé couvre le contenu de cette piste, les clips qu'elle référence, le tempo et la carte de tempo, le chiffrage de mesure et la configuration audio ; tout changement déclenche un nouveau bake. Si la piste a des arêtes entrantes (d'autres pistes lui envoient du signal), la clé retombe sur le résumé de tout le projet.
+
+\textbf{Rendu tout audible :} Le bake est rendu dans l'état « tout audible » : la sourdine, le solo et le solo safe actuels n'affectent pas le contenu du bake, et les inserts de la chaîne master ne participent pas au bake.
+
+\textbf{Fichier du bake :} Le fichier du bake se trouve dans le répertoire temporaire du système sous le nom \texttt{yeban-frozen-bake-<id de piste>.wav} et n'est pas enregistré avec le projet ; il est toujours stéréo, à la fréquence d'échantillonnage du projet, en virgule flottante 32 bits et sans normalisation.
+
+\textbf{Bus master :} Le bus master ne peut pas être gelé.
+
 
 
 Pour les pistes-dossiers et le repli, voir la section « Pistes-dossiers et repli ».
