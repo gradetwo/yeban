@@ -181,7 +181,7 @@ A clip drag lands on that pair: with snapping on, the target tick is rounded ont
 \section{Stretch, Merge and Multi-select Editing}
 
 Dragging a clip's edge changes only its time span, not the pitch or relative timing of
-its notes (for audio, it changes the playback range). To join adjacent clips into one
+its notes (for an audio clip the edge drag changes three things at once: the playback range, the in-source start moved back by the trimmed amount when you drag the left edge, and a fade-in (left edge) or fade-out (right edge) shortened by the same amount). To join adjacent clips into one
 continuous piece, align their boundaries first, then merge; the two clips become one
 and undo restores them. Merge only works on plain MIDI placements that are end-to-end on the same track; audio placements and placements with a loop, mute, fade, nudge, or in-clip start cannot be merged, and the entry reports the reason when the conditions are not met.
 
@@ -197,6 +197,14 @@ part of a group is selected, the operation follows the selection and does not to
 unselected clips.
 
 Elastic stretch/pitch shift lives on the inspector ``Elastic $\cdot$ Stretch 5\% / Pitch 10 cents'' card: stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, in 5\%/10-cent steps with GUI step quantisation rounding; it is shared per pool entry, so every placement of the same clip changes together, unlike edge dragging which only changes placement duration; identity values are not saved, and it stacks with reverse in a fixed order. OTCP pitch-correction parameters and limits: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), mono only, an unconfigured OpenTune errors, double correction is rejected, concurrency is capped at 4, delivery is asynchronous proposal polling, and failures are not saved (entry point and snap rules: Chapter 4). MCP has no setClipAudioTransform write surface and can only read receipts, while the GUI can write; MIDI transposeClip works in semitones, audio pitch shift in cents. Sample batch processing --edit-samples and its modifier switches measure a 50--1000 Hz fundamental with a $\pm$0.5-cent dead zone and $\pm$1200 cap, keep duration unchanged, and report/skip. The signalsmith preset uses a fixed seed, there is no formant-preservation option, and formant\_factor only accepts 1.0. There is no real-time Auto-Tune and no per-note drag tuning (noteOps is MCP pass-through only); correction is an offline asynchronous whole-clip snap.
+
+\subsection{Elastic audio and pitch shift: three refusals}
+
+\begin{itemize}
+  \item \textbf{A looping placement blocks elastic and pitch changes}: setting a non-identity stretch ratio or pitch shift is refused with \texttt{AudioClipTransformOnLoopingPlacement} as soon as any placement of that clip, on any track, carries a loop (\texttt{loop\_repeat}); the interface reports ``elastic parameters did not take effect: ...''. Leave the loop first, or use a placement without a loop; identity values (1.0, 0 cents) are unaffected.
+  \item \textbf{Multichannel material cannot be rendered elastically}: elastic rendering accepts 1 or 2 channels only; any other count reports \texttt{UnsupportedChannels}, surfaced as an ``elastic rendering failed'' notice. Live or surround material hits this gate.
+  \item \textbf{Track tuning is not clip pitch shift}: a track's \texttt{tune\_offset\_cents} is limited to $\pm 100$ cents, while a clip's \texttt{pitch\_shift\_cents} allows $\pm 1200$ cents --- two different magnitudes. There is no track-tuning control in the interface; set it through MCP (\texttt{setTrackTune}) or by editing the project file.
+\end{itemize}
 
 \section{Clip Parameters and the Clip Launch Matrix}
 

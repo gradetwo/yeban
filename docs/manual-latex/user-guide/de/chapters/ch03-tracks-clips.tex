@@ -181,7 +181,7 @@ Ein Clip-Zug landet nach diesem Paar: ist Snapping an, wird der Ziel-Tick auf da
 \section{Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
 
 Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder
-das relative Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um
+das relative Timing seiner Noten (bei einer Audiospur ändert das Ziehen der Kante drei Dinge zugleich: den Wiedergabebereich, den Materialstart um die gekürzte Menge nach hinten (nur an der linken Kante) und einen um dieselbe Menge kürzeren Fade-in (links) bzw. Fade-out (rechts)). Um
 benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
 Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
 Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „合并片段没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。“ — welche Bedingung im Einzelnen fehlt, nennt sie nicht.
@@ -200,6 +200,14 @@ Gruppe. Ist nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswa
 berührt keine nicht ausgewählten Clips.
 
 Elastisches Stretch/Pitch-Shift sitzt auf der Inspektor-Karte ``Elastisch $\cdot$ Stretch 5\% / Tonhöhe 10 Cent'': stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, in Schritten von 5\%/10 Cent mit GUI-Schrittquantisierung und Rundung; geteilt pro Pool-Eintrag, alle Platzierungen desselben Clips ändern sich gemeinsam, anders als Kantenziehen, das nur die Platzierungsdauer ändert; Identitätswerte werden nicht gespeichert, Stapelung mit reverse in fester Reihenfolge. OTCP-Parameter und Grenzen: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), nur mono, nicht konfiguriertes OpenTune meldet einen Fehler, Doppelkorrektur wird abgelehnt, Parallelität höchstens 4, asynchrone Vorschlagsabfrage, Fehler werden nicht gespeichert (Einstieg und Snap-Regeln: Kapitel 4). MCP hat keine setClipAudioTransform-Schreibfläche und liest nur Belege, die GUI kann schreiben; MIDI transposeClip in Halbtönen, Audio-Pitch-Shift in Cent. Sample-Batch --edit-samples samt Modifikatoren misst 50--1000 Hz Grundfrequenz, $\pm$0.5 Cent Totzone, $\pm$1200 Grenze, Dauer unverändert, Bericht/Überspringen. signalsmith-Preset mit festem Seed, keine Formant-Erhaltung, formant\_factor nur 1.0. Kein Echtzeit-Auto-Tune, kein Noten-Ziehen (noteOps nur MCP-Durchreichung); Korrektur ist offline-asynchrones Ganz-Clip-Snap.
+
+\subsection{Elastisches Audio und Tonhöhenverschiebung: drei Ablehnungen}
+
+\begin{itemize}
+  \item \textbf{Eine geloopte Platzierung blockiert elastische und Tonhöhen-Änderungen}: ein nicht-identisches Dehnungsverhältnis oder eine Tonhöhenverschiebung wird mit \texttt{AudioClipTransformOnLoopingPlacement} abgelehnt, sobald irgendeine Platzierung dieses Clips auf irgendeiner Spur eine Schleife trägt (\texttt{loop\_repeat}); die Oberfläche meldet „elastische Parameter ohne Wirkung: ...``. Erst die Schleife verlassen oder eine Platzierung ohne Schleife verwenden; Identitätswerte (1.0, 0 Cent) sind nicht betroffen.
+  \item \textbf{Mehrkanaliges Material lässt sich nicht elastisch rendern}: elastisches Rendern akzeptiert nur 1 oder 2 Kanäle; jede andere Kanalzahl meldet \texttt{UnsupportedChannels} und erscheint als Hinweis „elastisches Rendern fehlgeschlagen``. Live- oder Surround-Material stößt an diese Grenze.
+  \item \textbf{Spur-Stimmung ist nicht Clip-Tonhöhe}: \texttt{tune\_offset\_cents} einer Spur ist auf $\pm 100$ Cent begrenzt, \texttt{pitch\_shift\_cents} eines Clips erlaubt $\pm 1200$ Cent --- zwei verschiedene Größenordnungen. In der Oberfläche gibt es kein Spur-Stimmungs-Widget; setzen lässt es sich über MCP (\texttt{setTrackTune}) oder durch Bearbeiten der Projektdatei.
+\end{itemize}
 
 \section{Clip-Parameter und die Clip-Launch-Matrix}
 

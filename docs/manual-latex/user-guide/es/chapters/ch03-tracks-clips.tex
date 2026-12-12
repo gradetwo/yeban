@@ -179,7 +179,7 @@ Al arrastrar un clip, el destino sale de ese par: con el ajuste activado, el tic
 \section{Estirar, fusionar y editar con multiselección}
 
 Arrastrar el borde de un clip cambia solo su extensión temporal, no la altura ni el
-tiempo relativo de sus notas (en audio, cambia el rango de reproducción). Para unir
+tiempo relativo de sus notas (en un clip de audio, arrastrar el borde cambia tres cosas a la vez: el rango de reproducción, el inicio dentro del material desplazado hacia atrás según lo recortado al arrastrar el borde izquierdo, y un fundido de entrada (borde izquierdo) o de salida (borde derecho) acortado en la misma medida). Para unir
 clips adyacentes en una sola pieza continua, alinea primero sus límites y luego
 fusiona; los dos clips se convierten en uno y deshacer los restaura. La fusión solo admite colocaciones MIDI simples contiguas en la misma pista; las colocaciones de audio y las que tienen bucle, silencio, fundido, desplazamiento o inicio dentro del material no se pueden fusionar, y la entrada informa del motivo cuando no se cumplen las condiciones.
 
@@ -195,6 +195,14 @@ grupo. Si solo está seleccionada una parte de un grupo, la operación sigue a l
 selección y no toca los clips no seleccionados.
 
 El estiramiento elástico/cambio de tono está en la tarjeta del inspector ``Elástico $\cdot$ Estirar 5\% / Tono 10 cents'': stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, en pasos de 5\%/10 cents con cuantización y redondeo de pasos en la GUI; se comparte por entrada del pool, todas las colocaciones del mismo clip cambian juntas, a diferencia de arrastrar el borde, que solo cambia la duración de colocación; los valores identidad no se guardan y se combina con reverse en orden fijo. Parámetros y límites OTCP: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), solo mono, OpenTune sin configurar da error, la doble corrección se rechaza, concurrencia máxima 4, entrega asíncrona por sondeo de propuesta y los fallos no se guardan (entrada y reglas de snap: capítulo 4). MCP no tiene escritura setClipAudioTransform y solo lee recibos; la GUI sí escribe; MIDI transposeClip en semitonos, el tono de audio en cents. El lote de muestras --edit-samples y sus modificadores miden fundamental de 50--1000 Hz, zona muerta de $\pm$0.5 cents, límite $\pm$1200, duración sin cambio e informe/omisión. El preset signalsmith usa semilla fija, no hay preservación de formantes y formant\_factor solo acepta 1.0. No hay Auto-Tune en tiempo real ni ajuste por nota arrastrando (noteOps solo paso MCP); la corrección es snap offline asíncrono de clip completo.
+
+\subsection{Audio elástico y cambio de tono: tres rechazos}
+
+\begin{itemize}
+  \item \textbf{Una colocación en bucle bloquea el audio elástico y el cambio de tono}: fijar una relación de estiramiento o un desplazamiento de tono no idénticos se rechaza con \texttt{AudioClipTransformOnLoopingPlacement} en cuanto alguna colocación de ese clip, en cualquier pista, lleva bucle (\texttt{loop\_repeat}); la interfaz avisa «los parámetros elásticos no surtieron efecto: ...». Sal del bucle primero o usa una colocación sin bucle; los valores idénticos (1.0, 0 cents) no se ven afectados.
+  \item \textbf{El material multicanal no se puede renderizar en elástico}: el render elástico solo acepta 1 o 2 canales; cualquier otro número informa \texttt{UnsupportedChannels} y se muestra como «fallo del render elástico». El material en directo o envolvente choca con esta puerta.
+  \item \textbf{Afinación de pista no es cambio de tono del clip}: \texttt{tune\_offset\_cents} de una pista se limita a $\pm 100$ cents, mientras que \texttt{pitch\_shift\_cents} de un clip admite $\pm 1200$ cents: dos magnitudes distintas. No hay control de afinación de pista en la interfaz; se ajusta por MCP (\texttt{setTrackTune}) o editando el archivo de proyecto.
+\end{itemize}
 
 \section{Parámetros de clip y la matriz de lanzamiento de clips}
 

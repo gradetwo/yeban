@@ -177,7 +177,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 \section{늘이기, 병합, 다중 선택 편집}
 
 클립 가장자리를 드래그하면 시간 범위만 바뀌고, 노트의 음높이와 상대 타이밍은
-바뀌지 않는다(오디오의 경우 재생 구간이 바뀐다). 인접한 클립을 하나의 연속된
+바뀌지 않는다(오디오 클립은 가장자리를 드래그하면 세 가지가 함께 바뀐다. 재생 구간, 왼쪽 가장자리를 끌 때 잘라낸 만큼 뒤로 밀리는 소재 내 시작 위치, 그리고 같은 만큼 짧아지는 페이드 인(왼쪽 가장자리) 또는 페이드 아웃(오른쪽 가장자리)이다). 인접한 클립을 하나의 연속된
 조각으로 합치려면 먼저 경계를 맞춘 다음 병합한다. 두 클립이 하나가 되고, 실행
 취소로 복원할 수 있다. 병합은 같은 트랙에서 끝과 끝이 맞닿은 일반 MIDI 배치에만 적용됩니다. 오디오 배치나 루프, 음소거, 페이드, 미세 이동, 소재 내 시작점을 가진 배치는 병합할 수 없으며, 조건을 만족하지 않으면 메뉴 항목이 이유를 알려 줍니다.
 
@@ -191,6 +191,14 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 선택한 경우 작업은 선택 범위를 따르며, 선택되지 않은 클립은 건드리지 않는다.
 
 탄성 스트레치/피치 시프트는 인스펙터 「탄성 · 스트레치 5\% / 피치 10 센트」 카드에 있다: stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, 5\%/10센트 단계와 GUI 단계 양자화 반올림; 풀 항목 단위 공유로 같은 클립의 모든 배치가 함께 바뀌며, 배치 길이만 바꾸는 가장자리 드래그와 다르다; 항등값은 저장되지 않고 reverse와 고정 순서로 겹친다. OTCP 매개변수와 제약: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), 모노 전용, OpenTune 미설정 시 오류, 이중 보정 거부, 동시성 상한 4, 비동기 폴링 제안 전달, 실패는 저장되지 않음(입구와 스냅 규칙은 4장). MCP에는 setClipAudioTransform 쓰기 면이 없고 영수증 읽기만 가능, GUI는 쓰기 가능; MIDI transposeClip은 반음, 오디오 피치는 센트. 샘플 일괄 --edit-samples와 수정 스위치는 기본주파수 50--1000 Hz, $\pm$0.5센트 데드존, $\pm$1200 상한, 길이 불변, 보고/건너뜀. signalsmith 프리셋은 고정 시드, 포먼트 보존 없음, formant\_factor는 1.0만 허용. 실시간 Auto-Tune과 음표 드래그 튜닝은 없으며(noteOps는 MCP 통과만), 보정은 오프라인 비동기 전체 클립 snap이다.
+
+\subsection{엘라스틱 오디오와 피치 시프트: 세 가지 거부}
+
+\begin{itemize}
+  \item \textbf{루프가 걸린 배치는 엘라스틱과 피치 변경을 막는다}: 항등값이 아닌 늘이기 비율이나 피치 시프트를 설정하면, 그 클립의 배치가 어느 트랙에 있든 하나라도 루프(\texttt{loop\_repeat})를 가지는 순간 \texttt{AudioClipTransformOnLoopingPlacement}로 거부되고 화면에는 「엘라스틱 파라미터가 적용되지 않았습니다: …」가 뜬다. 먼저 루프를 풀거나 루프 없는 배치로 바꿔야 한다. 항등값(1.0배, 0센트)은 해당 없다.
+  \item \textbf{다채널 소재는 엘라스틱으로 렌더링되지 않는다}: 엘라스틱 렌더링은 1 또는 2채널만 받고, 그 밖의 채널 수는 \texttt{UnsupportedChannels}를 보고하며 「엘라스틱 렌더링 실패」로 표시된다. 라이브 녹음이나 서라운드 소재가 이 문턱에 걸린다.
+  \item \textbf{트랙 튜닝과 클립 피치 시프트는 다른 것이다}: 트랙의 \texttt{tune\_offset\_cents}는 $\pm 100$센트, 클립의 \texttt{pitch\_shift\_cents}는 $\pm 1200$센트로 자릿수가 다르다. 화면에는 트랙 튜닝 조작자가 없고, MCP(\texttt{setTrackTune})나 프로젝트 파일 직접 편집으로만 설정한다.
+\end{itemize}
 
 \section{클립 파라미터와 클립 실행 매트릭스}
 
