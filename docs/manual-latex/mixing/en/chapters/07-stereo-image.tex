@@ -193,6 +193,8 @@ The monitor bus also offers MON A / MON B: MON A is the near-field full-range st
 
 Two further boundaries must be explicit. First, \texttt{DIM}/\texttt{MONO}/\texttt{SIDE} and the MON A/B bus selection are not persisted: they are monitoring state for this session only, are not saved with the project, and are not written to the app settings (which store only the control room's visibility and width); restarting the app returns to all three switches off with MON A selected. Within a session, an engine reload or device change carries the current state over instead of clearing it. Second, the gain trim and mute of MON A and MON B likewise have no UI controls: the engine offers only calibration ports (\texttt{set\_monitor\_bus\_gain}/\texttt{set\_monitor\_bus\_mute}), with no entry point in the UI, MCP or CLI, and both paths default to unity gain $1$, unmuted; the current version therefore cannot level-match A and B for equal loudness in the UI, nor mute one monitor path on its own, and the trim/mute values are likewise not persisted.
 
+The control-room monitor section has five switches, in interface-label order: \texttt{A} (near-field main pair, full-range stereo), \texttt{B} (mono reference, small driver), \texttt{DIM} (attenuate the monitoring level by $-20$ dB), \texttt{MONO} (mono summing to check phase cancellation), \texttt{SIDE} (hear only the stereo difference signal $S=L-R$).
+
 \screenshot{control-room-mono-side}{F4 control room; DIM/MONO/SIDE buttons are visible, with MONO or SIDE lit.}
 
 \begin{table}[htbp]

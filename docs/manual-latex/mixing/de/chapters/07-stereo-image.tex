@@ -193,6 +193,8 @@ Der Abhörbus bietet außerdem MON A / MON B: MON A ist das nahfeldstereo-Vollbe
 
 Zwei weitere Grenzen müssen ausdrücklich sein. Erstens werden \texttt{DIM}/\texttt{MONO}/\texttt{SIDE} und die Wahl des MON-A/B-Busses nicht persistiert: Sie sind nur Abhörzustand dieser Sitzung, werden nicht mit dem Projekt gespeichert und nicht in die App-Einstellungen geschrieben (dort stehen nur Sichtbarkeit und Breite des Control Room); nach einem Neustart der App sind alle drei Schalter aus und MON A ist gewählt. Innerhalb einer Sitzung übernehmen Engine-Reload oder Gerätewechsel den aktuellen Zustand, statt ihn zurückzusetzen. Zweitens haben auch Gain-Trim und Mute von MON A und MON B jeweils keine Oberflächenregler: In der Engine gibt es nur Kalibrierports (\texttt{set\_monitor\_bus\_gain}/\texttt{set\_monitor\_bus\_mute}), Oberfläche, MCP und CLI bieten keinen Eingang, und standardmäßig stehen beide Wege auf Verstärkung $1$ und ohne Stummschaltung; in der aktuellen Version lassen sich A und B daher in der Oberfläche nicht auf gleiche Lautheit kalibrieren, und kein Abhörweg lässt sich einzeln stummschalten. Auch die trim/mute-Werte werden nicht persistiert.
 
+Die Monitorsektion des Control Rooms hat fünf Schalter, in der Reihenfolge der Oberflächenbeschriftung: \texttt{A} (Hauptnahfeld, Vollbereich-Stereo), \texttt{B} (Mono-Referenz, kleiner Treiber), \texttt{DIM} (Monitorpegel um $-20$ dB absenken), \texttt{MONO} (Mono-Summierung zur Prüfung von Phasenauslöschung), \texttt{SIDE} (nur das Stereo-Differenzsignal $S=L-R$ hören).
+
 \screenshot{control-room-mono-side}{F4-Control-Room; DIM/MONO/SIDE-Tasten sind sichtbar, MONO oder SIDE leuchtet.}
 
 \begin{table}[htbp]

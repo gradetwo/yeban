@@ -286,6 +286,8 @@ O bus de monitoração também oferece MON A / MON B: MON A é o par estéreo ne
 
 Dois limites a mais devem ser explícitos. Primeiro, \texttt{DIM}/\texttt{MONO}/\texttt{SIDE} e a seleção do bus MON A/B não são persistidos: são apenas estado de monitoração desta sessão, não são salvos com o projeto nem escritos nas configurações do aplicativo (que guardam só a visibilidade e a largura da sala de controle); ao reiniciar o aplicativo, os três interruptores voltam desligados e MON A selecionado. Dentro de uma sessão, recarregar o motor ou trocar de dispositivo mantém o estado atual em vez de apagá-lo. Segundo, o trim de ganho e o mute de MON A e MON B também não têm controles na interface: o motor oferece apenas portas de calibração (\texttt{set\_monitor\_bus\_gain}/\texttt{set\_monitor\_bus\_mute}), sem entrada na interface, no MCP ou na CLI, e os dois caminhos partem por padrão com ganho $1$, sem mute; a versão atual, portanto, não consegue calibrar A e B para igual loudness na interface, nem silenciar um caminho de monitoração sozinho, e os valores trim/mute também não são persistidos.
 
+A seção de monitoração da sala de controle tem cinco chaves, na ordem dos rótulos da interface: \texttt{A} (par principal de campo próximo, estéreo de faixa completa), \texttt{B} (referência mono, alto-falante pequeno), \texttt{DIM} (atenuar o nível de monitoração em $-20$ dB), \texttt{MONO} (soma mono para verificar cancelamento de fase), \texttt{SIDE} (ouvir apenas o sinal de diferença estéreo $S=L-R$).
+
 \screenshot{control-room-mono-side}{Sala de controle F4; os botões DIM/MONO/SIDE estão visíveis, com MONO ou SIDE aceso.}
 
 Aviso: MON B primeiro dobra para $L=R$ e depois SIDE calcula $L-R=0$; B+SIDE é silêncio e B+MONO é só redundante.

@@ -193,6 +193,8 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 
 另两项边界须明示。其一，\texttt{DIM}/\texttt{MONO}/\texttt{SIDE} 与 MON A/B 总线选择都不持久化：它们只是本次会话的监听状态，不随工程保存、也不写入应用设置（设置里只存控制室的显隐与宽度）；重启应用后回到三开关全关、选中 MON A。同一会话内引擎重载或换设备时会沿用当前状态，不会中途清零。其二，MON A 与 MON B 各自的增益 trim 与静音同样没有界面控件：引擎里只有校准口（\texttt{set\_monitor\_bus\_gain}/\texttt{set\_monitor\_bus\_mute}），界面、MCP 与 CLI 都没有入口，缺省两路都是增益 $1$、未静音；因此当前版本无法在界面上把 A/B 两路校准到等响，也无法单独静音某一路监听，trim/mute 的值同样不持久化。
 
+控制室监听段共五个开关，界面原文依次为：\texttt{A: 近场主箱}（A 组全频近场立体声监听）、\texttt{B: 单声道参考}（B 组小振膜单声道参考）、\texttt{DIM}（衰减监听电平 $-20$ dB）、\texttt{MONO}（单声道求和检验相位互消）、\texttt{SIDE}（仅监听立体声差信号 $S=L-R$）。
+
 \screenshot{control-room-mono-side}{F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。}
 
 \begin{table}[htbp]
