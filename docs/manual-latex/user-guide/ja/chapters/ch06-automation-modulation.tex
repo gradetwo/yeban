@@ -81,6 +81,8 @@ Yeban のモデルは4つのオートメーション書き込みモードを定�
 
 オフの例外が一つあります。トラックの音量フェーダーを動かすと、読み取りが有効な音量曲線全体が同じ量だけ平行移動します——すべての頂点がフェーダーの変化分だけdB単位で動き、フェーダーの移動と同じ取り消しステップで確定します——曲線の形が保たれ、音が跳ねません。これは録音ではなく、フェーダーと曲線が同期を保つための動作です。 移動の際、各頂点はゲインの公称範囲（\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB 〜 \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB）へ頂点ごとにクランプされます。端に達している頂点はフェーダーの移動量の全部は動きません。
 
+クリップボード、スナップ、折りたたみ、MCP の上限：コピーは選択トラックのポイントのある全レーンを取る（マスターバスやポイントのないトラックでは空）。ペーストは最初のポイントを再生ヘッドに固定し、相対オフセットを保ち、同 tick では先に削除してから貼り、値を対象ドメインにクランプし、取り消しは 1 ステップ。トラックをまたぐ場合 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} は付け替えでき、\texttt{DeviceParam}/\texttt{SendGain} はトラック間では拒否される（automation clipboard）。クリックでの追加/編集、Shift+クリックの強制追加、ドラッグのドロップは \texttt{snap\_tick} でピアノロールグリッドにスナップする（スナップスイッチ含む）。ポイント削除とカーブ切替はスナップせず、8 px 以内の最近点だけ。レーン頭の折りたたみ/展開ボタンは UI モデル \texttt{automation-lane-folded} にだけあり、プロジェクトには保存されず、開き直すと全展開になる。レーン頭のリードスイッチボタンは \texttt{readEnabled} を切り替え、暗黙形になるとレーンを削除する。MCP \texttt{yeban\_edit\_automation} は 1 回に 1 ポイントを書き、既定は読み取り専用、ticks の読み取りは最大 256（\texttt{MAX\_READ\_TICKS}）、curve は正規名 Linear/Exponential/Logarithmic/SCurve のみ、pointId は既定で決定的に導出される。削除は \texttt{removeAutomationPoint}、属性変更は \texttt{setAutomationLane}。追随の非対称まとめ：リード有効な音量レーンを平行移動するのは音量フェーダーだけ（ポイントごと $-60..+12$ クランプ、同じ取り消しステップ）で、パン/センド/デバイスパラメータの静的変更は対応レーンを移動しない。
+
 \section{Parameter のバインドと LFO}
 
 \subsection{Parameter をバインドする}

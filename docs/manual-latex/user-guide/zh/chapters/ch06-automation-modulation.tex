@@ -88,6 +88,8 @@ Latch & 无真实行为（按 Touch 处理） \\
 
 Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。 平移时每个顶点逐点钳制在增益的名义范围（\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB 到 \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB）：已经贴边的顶点不会走满整个推子位移。
 
+剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。
+
 \section{参数绑定与 LFO}
 
 \subsection{参数绑定}

@@ -131,7 +131,7 @@ UI 요소 & 사실 \\
 Shift+클릭 & 포인트 명시적 추가 & 기존 포인트의 8픽셀 허용 범위 안이어도 새 포인트를 만들고, 기존 포인트 값은 그대로 둔다 \\
 커브 변경 & 맞은 포인트를 Ctrl+클릭해 커브를 순환 & 선형 → 지수 → 로그 → S 커브 → 선형 순환; MCP \texttt{curve}나 프로젝트 JSON으로도 가능 \\
 레인 생성 & UI 진입점 없음 & 첫 포인트를 쓰거나(MCP \texttt{yeban\_edit\_automation}) 프로젝트 JSON 편집 \\
-읽기/쓰기 플래그 & 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환; 읽기 스위치의 UI 진입점은 없음 & 읽기 스위치와 쓰기 모드 속성은 MCP \texttt{set\allowbreak Automation\allowbreak Lane}로 변경 \\
+읽기/쓰기 플래그 & 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환; 레인 머리에는 \texttt{readEnabled}를 전환하는 읽기 스위치 버튼도 있음 & 읽기 스위치와 쓰기 모드 속성은 MCP \texttt{set\allowbreak Automation\allowbreak Lane}로 변경 \\
 \hline
 \end{tabular}
 \caption{자동화 포인트의 UI 편집 진입점}
@@ -217,7 +217,7 @@ Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록�
 
 이전 프로젝트의 레인이 \texttt{Write} 또는 \texttt{Latch}를 저장하고 있으면 쓰기 모드 버튼은 첫 클릭에서 \texttt{Touch}로 처리하고, 한 번 더 클릭하면 \texttt{Off}로 돌아갑니다.
 
-현재 UI는 읽기 상태를 배지로만 칠한다. 읽기 스위치도 녹음 암도 없다. 쓰기 모드에는 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
+레인 머리에는 읽기 스위치 버튼이 있다. 클릭하면 \texttt{readEnabled}가 전환되고, 암시적 모양이 되면 레인 전체가 제거된다. 녹음 암은 없다. 쓰기 모드에도 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}을 넣는다; 레인
 전체를 제거하려면 같은 모양에 \texttt{remove: true}를 쓴다. 레인을 빈 채로
 만들 수는 없다: 모델은 ``포인트 없음, 읽기 켜짐, Off, 오버라이드 없음''이라는
@@ -244,6 +244,8 @@ Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록�
 따라서 현재 빌드에서 쓰기 모드의 실용적 의미는 ``이 레인이 릴리스 시 포인트
 하나를 쓰도록 허용하는가''이지, 네 가지 구분된 녹음 동작이 아니다. 연속
 커브는 클릭으로 포인트를 놓거나 MCP로 일괄 작성한다.
+
+클립보드, 스냅, 접기, MCP 한계: 복사는 선택 트랙에서 포인트가 있는 모든 레인을 가져간다(마스터 버스나 포인트 없는 트랙에서는 비어 있음). 붙여넣기는 첫 포인트를 재생 헤드에 고정하고, 상대 오프셋을 유지하며, 같은 tick에서는 먼저 삭제한 뒤 붙이고, 값을 대상 도메인으로 클램프하며, 실행 취소는 한 단계다. 트랙을 건너면 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc}는 대상을 바꿀 수 있고, \texttt{DeviceParam}/\texttt{SendGain}은 트랙 간 거부된다(automation clipboard). 클릭 추가/편집, Shift+클릭 강제 추가, 드래그 드롭의 tick은 \texttt{snap\_tick}으로 피아노 롤 그리드에 스냅한다(스냅 스위치 포함). 포인트 삭제와 커브 전환은 스냅하지 않고 8 px 이내 가장 가까운 포인트만 잡는다. 레인 머리의 접기/펼치기 버튼은 UI 모델 \texttt{automation-lane-folded}에만 있으며 프로젝트에 저장되지 않고, 다시 열면 모두 펼쳐진다. MCP \texttt{yeban\_edit\_automation}은 한 번에 포인트 하나 \{tick,value,curve?\}를 쓰고, 기본은 읽기 전용이며, ticks 읽기는 최대 256(\texttt{MAX\_READ\_TICKS}), curve는 정규 이름 Linear/Exponential/Logarithmic/SCurve만 받으며, pointId는 기본으로 (대상,tick)에서 결정적으로 파생되어 같은 tick 재작성은 같은 포인트를 갱신한다. 포인트 삭제는 \texttt{removeAutomationPoint}, 읽기/쓰기 속성 변경은 \texttt{setAutomationLane}(\texttt{yeban\_edit\_notes} ops 경유). 추종 비대칭: 볼륨 페이더를 움직이면 읽기 활성화된 \texttt{TrackVolume} 레인 전체가 같은 dB만큼 평행 이동하고 포인트마다 $-60..+12$로 클램프되며 같은 실행 취소 단계에 들어간다. 팬/센드/장치 파라미터의 정적 값을 바꿔도 해당 레인은 이동하지 않는다.
 
 \section{네 가지 주요 대상 쓰기}
 
@@ -457,7 +459,7 @@ UI에서 레인 생성/삭제 & 포인트를 쓰거나 프로젝트를 편집하
 포인트 영역 선택 & 없음; 빈 밴드를 드래그하면 클립만 영역 선택하고 포인트는 선택하지 않음 \\
 일괄 삭제 & 없음; Alt+클릭으로 한 번에 하나씩 삭제 \\
 포인트 커브 변경 & 있음; Ctrl+클릭으로 커브를 순환; 클릭은 커브를 보존하고 새 포인트는 선형 \\
-읽기/쓰기 스위치와 모드 선택기 & 쓰기 모드 버튼: 있음(레인마다 하나, \texttt{Off}↔\texttt{Touch}); 읽기 스위치: 없음; 배지는 읽기 전용이며 읽기 속성은 MCP로 변경 \\
+읽기/쓰기 스위치와 모드 선택기 & 쓰기 모드 버튼: 있음(레인마다 하나, \texttt{Off}↔\texttt{Touch}); 읽기 스위치 버튼: 있음(레인 머리, \texttt{readEnabled} 전환); 읽기 속성은 MCP로도 변경 \\
 \texttt{Write}/\texttt{Touch}/\texttt{Latch} 분리 & 없음; \texttt{Off}가 아닌 세 모드 모두 릴리스 시 포인트 하나를 씀 \\
 연속 페이더 녹음 & 없음; 릴리스 하나가 포인트 하나를 씀 \\
 센드 게인 슬라이더 녹음 & 없음; 슬라이더는 정적 라우팅 게인만 바꿈 \\

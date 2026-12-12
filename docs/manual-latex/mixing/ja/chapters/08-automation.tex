@@ -108,7 +108,7 @@ UI 要素 & 事実 \\
 Shift+クリック & 明示的にポイントを追加 & 既存ポイントの 8 px 以内でも新規作成し、既存ポイントの値は変えない \\
 カーブ変更 & ヒットしたポイントを Ctrl+クリックしてカーブを切り替える & リニア→指数→対数→S カーブ→リニアの循環。ポイントの \texttt{curve} を MCP で書くか、プロジェクト JSON を編集することでも可 \\
 レーン作成 & UI 入口なし & 最初のポイントを書く（MCP \texttt{yeban\_edit\_automation}）か、プロジェクト JSON を編集する \\
-リード／ライトフラグ & レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える。リードスイッチの UI 入口はない & リードスイッチとライトモード属性は MCP \texttt{set\allowbreak Automation\allowbreak Lane} で変える \\
+リード／ライトフラグ & レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える。レーン頭には \texttt{readEnabled} を切り替えるリードスイッチボタンもある & リードスイッチとライトモード属性は MCP \texttt{set\allowbreak Automation\allowbreak Lane} で変える \\
 \hline
 \end{tabular}
 \caption{オートメーションポイントの UI 編集入口}
@@ -188,7 +188,7 @@ Yeban はサンプルや浮動小数点秒ではなく、960 PPQ の整数クロ
 
 旧プロジェクトのレーンが \texttt{Write} または \texttt{Latch} を保存している場合、書き込みモードボタンは最初のクリックで \texttt{Touch} として扱い、もう一度クリックすると \texttt{Off} になります。
 
-現在の UI はリード状態をバッジとしてだけ描く。リードスイッチも録音アームもない。ライトモードには入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える（バッジは「\ensuremath{\bullet} Touch」だけを表示する）。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
+レーン頭にはリードスイッチボタンがある。クリックで \texttt{readEnabled} を切り替え、暗黙形になるとレーン全体が削除される。録音アームはない。ライトモードにも入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える（バッジは「\ensuremath{\bullet} Touch」だけを表示する）。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
 
 \subsection{録音が実際に書くのは一点}
 
@@ -203,6 +203,8 @@ Yeban はサンプルや浮動小数点秒ではなく、960 PPQ の整数クロ
 リリース時に現在の再生ヘッドのティックを取得し、一点を書く。ドラッグ中の中間値はカーブを作らない。動かさずに押して離す、元の値へドラッグして戻す、再生停止中、レーンがない、\texttt{writeMode: Off} のいずれも何も書かない。センドゲインスライダー、マクロ、MIDI CC には自動録音経路がない。センドゲインスライダーはルーティングエッジのゲインを変え、\texttt{SendGain} ポイントを書かない。
 
 したがって現行ビルドでライトモードが実際に意味するのは、「このレーンがリリース時に一点を書けるか」であり、四つの異なる録音挙動ではない。連続カーブにはクリックでポイントを置くか、MCP でバッチ書き込みする。
+
+クリップボード、スナップ、折りたたみ、MCP の上限：コピーは選択トラックのポイントのある全レーンを取る（マスターバスやポイントのないトラックでは空）。ペーストは最初のポイントを再生ヘッドに固定し、相対オフセットを保ち、同 tick では先に削除してから貼り、値を対象ドメインにクランプし、取り消しは 1 ステップ。トラックをまたぐ場合 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} は付け替えでき、\texttt{DeviceParam}/\texttt{SendGain} はトラック間では拒否される（automation clipboard）。クリックでの追加/編集、Shift+クリックの強制追加、ドラッグのドロップの tick は \texttt{snap\_tick} でピアノロールグリッドにスナップする（スナップスイッチ含む）。ポイント削除とカーブ切替はスナップせず、8 px 以内の最近点だけを取る。レーン頭の折りたたみ/展開ボタンは UI モデル \texttt{automation-lane-folded} にだけあり、プロジェクトには保存されず、開き直すと全展開になる。MCP \texttt{yeban\_edit\_automation} は 1 回に 1 ポイント \{tick,value,curve?\} を書き、既定は読み取り専用、ticks の読み取りは最大 256（\texttt{MAX\_READ\_TICKS}）、curve は正規名 Linear/Exponential/Logarithmic/SCurve のみ受け付け、pointId は既定で（対象,tick）から決定的に導出され、同 tick の再書き込みは同ポイントを更新する。ポイント削除は \texttt{removeAutomationPoint}、リード/ライト属性の変更は \texttt{setAutomationLane}（\texttt{yeban\_edit\_notes} の ops 経由）。追随の非対称：音量フェーダーを動かすとリード有効な \texttt{TrackVolume} レーン全体が同じ dB だけ平行移動し、ポイントごとに $-60..+12$ にクランプされ、同じ取り消しステップに入る。パン/センド/デバイスパラメータの静的値を変えても対応レーンは移動しない。
 
 \section{四つの主要ターゲットの書き込み}
 
@@ -379,7 +381,7 @@ UI でのレーン作成／削除 & ポイントを書くかプロジェクト�
 ポイントの矩形選択 & なし。空の帯のドラッグはクリップの矩形選択だけで、ポイントは選ばない \\
 一括削除 & なし。Alt+クリックで一点ずつ削除する \\
 ポイントカーブの変更 & あり。Ctrl+クリックでカーブを切り替える。クリックはカーブを保ち、新規ポイントはリニア \\
-リード／ライトスイッチとモード選択子 & 書き込みモードボタン：あり（レーンごとに一つ、\texttt{Off}$\leftrightarrow$\texttt{Touch}）。リードスイッチ：なし。バッジは読み取り専用で、リード属性は MCP で変える \\
+リード／ライトスイッチとモード選択子 & 書き込みモードボタン：あり（レーンごとに一つ、\texttt{Off}$\leftrightarrow$\texttt{Touch}）。リードスイッチボタン：あり（レーン頭、\texttt{readEnabled} を切り替え）。リード属性は MCP でも変えられる \\
 \texttt{Write}／\texttt{Touch}／\texttt{Latch} の分離 & なし。\texttt{Off} 以外の三つはすべてリリース時に一点を書く \\
 連続フェーダー録音 & なし。一回のリリースが一点を書く \\
 センドゲインスライダー録音 & なし。スライダーは静的なルーティングゲインだけを変える \\

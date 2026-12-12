@@ -93,6 +93,8 @@ Latch & 실제 동작 없음(Touch로 처리) \\
 
 Off의 예외가 하나 있습니다. 트랙의 볼륨 페이더를 움직이면 읽기 활성화된 볼륨 커브 전체가 같은 양만큼 평행 이동합니다——모든 정점이 페이더 변화량만큼 dB 단위로 움직이며, 페이더 움직임과 같은 실행 취소 단계로 확정됩니다——커브 모양이 유지되고 소리가 튀지 않습니다. 이것은 녹음이 아니라, 페이더와 커브가 보조를 맞추는 동작입니다. 이동할 때 각 정점은 게인 공칭 범위(\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB ~ \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB)로 정점마다 클램프됩니다. 이미 경계에 있는 정점은 페이더 이동량 전체만큼 움직이지 않습니다.
 
+클립보드, 스냅, 접기, MCP 한계: 복사는 선택 트랙에서 포인트가 있는 모든 레인을 가져간다(마스터 버스나 포인트 없는 트랙에서는 비어 있음). 붙여넣기는 첫 포인트를 재생 헤드에 고정하고, 상대 오프셋을 유지하며, 같은 tick에서는 먼저 삭제한 뒤 붙이고, 값을 대상 도메인으로 클램프하며, 실행 취소는 한 단계다. 트랙을 건너면 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc}는 대상을 바꿀 수 있고, \texttt{DeviceParam}/\texttt{SendGain}은 트랙 간 거부된다(automation clipboard). 클릭 추가/편집, Shift+클릭 강제 추가, 드래그 드롭은 \texttt{snap\_tick}으로 피아노 롤 그리드에 스냅한다(스냅 스위치 포함). 포인트 삭제와 커브 전환은 스냅하지 않고 8 px 이내 가장 가까운 포인트만. 레인 머리의 접기/펼치기 버튼은 UI 모델 \texttt{automation-lane-folded}에만 있으며 프로젝트에 저장되지 않고, 다시 열면 모두 펼쳐진다. 레인 머리의 읽기 스위치 버튼은 \texttt{readEnabled}를 전환하고 암시적 모양이 되면 레인을 제거한다. MCP \texttt{yeban\_edit\_automation}은 한 번에 포인트 하나를 쓰고, 기본은 읽기 전용이며, ticks 읽기는 최대 256(\texttt{MAX\_READ\_TICKS}), curve는 정규 이름 Linear/Exponential/Logarithmic/SCurve만, pointId는 기본으로 결정적으로 파생된다. 삭제는 \texttt{removeAutomationPoint}, 속성 변경은 \texttt{setAutomationLane}. 추종 비대칭 요약: 읽기 활성화된 볼륨 레인을 평행 이동시키는 것은 볼륨 페이더뿐이며(포인트마다 $-60..+12$ 클램프, 같은 실행 취소 단계), 팬/센드/장치 파라미터의 정적 변경은 해당 레인을 이동시키지 않는다.
+
 \section{파라미터 바인딩과 LFO}
 
 \subsection{파라미터 바인딩하기}
