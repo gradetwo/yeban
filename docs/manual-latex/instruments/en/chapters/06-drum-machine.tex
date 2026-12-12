@@ -84,6 +84,8 @@ The C/S/E marks merely indicate tier 0/1/2; they are not the actual pattern of a
 
 Intensity does not change tiers, only velocity: the factor is $0.55 + 0.45 \times$ intensity/100. Intensity 100 equals the preset's original velocity; intensity 0 compresses it to 55%. Swing is in per-mille: 500 is straight, and larger values delay every odd sixteenth step more. The UI accepts 500–700; the generation core itself accepts 500–1000. Ratchet divides one step into up to 8 sub-hits, with sub-hit velocity scaled by $0.85 + 0.15 \times k/n$; it is not "retrigger the same step", but multiple onsets inside one step.
 
+Ghost notes appear only at complexity $\geq$ 67: an empty snare step (key 38) with a main hit in a neighbouring step is filled with probability $(\text{complexity}-66)\%$ (1\% at complexity 67, 34\% at 100), at base velocity 24--39; fill bars get no ghosts. Layers fire by velocity window: a layer sounds only when the written velocity falls inside its \texttt{vel\_min}--\texttt{vel\_max} window, with level \texttt{level\_db} of $-48$..$12$ dB. Generated note durations depend on the key: short pieces 120 ticks, open hat (46) 480 ticks, crash (49) 960 ticks.
+
 Fill only takes effect when "fill requested, preset has fill, and total bars $\geq$ 2": the last bar is replaced entirely by the fill lane table, and lanes absent from fill rest in that bar. Melodic lanes may carry an optional fourth element, pitch, but only for cowbell and 808 lanes; generation writes it as a constant pitch-bend curve, not per-sub-hit transposition.
 
 Determinism is a hard contract: same style, same parameters, same seed $\Rightarrow$ byte-identical clip. The only random source is ghost-note decision, a pure hash of seed, GM key, and global step; it reads no clock and no global state.
@@ -163,6 +165,9 @@ The entry is Edit $\to$ Drum step grid (Pattern)... . It edits a drum clip that 
   \item \textbf{One row = one drum lane (one GM key).} Each row on the left of the grid is one lane of the preset phrase; the row label is the voice name of that GM key.
   \item \textbf{One page = one bar $\times$ 16 sixteenth steps.} Every page has exactly 16 cells (\texttt{GRID\_STEPS\_PER\_BAR = 16}); one step is 240 ticks (960 PPQ, 4/4). The dialog title "bar N / M" is the page readout.
   \item \textbf{Pattern length 1--16 only changes the placement/playback window.} Shortening it does not delete notes from the clip pool; lengthening it again restores the trimmed steps.
+
+  \item \textbf{Pattern length 1..=16 only changes the placement/playback window.} Shortening it does not delete notes from the clip pool; lengthening it again restores the trimmed steps.
+  \item \textbf{What toggling a cell means.} Switching a cell on creates a new note at velocity 100 with a duration of 240 ticks; it does not restore a preset velocity. Switching it off deletes every same-key note starting inside that cell window, so ratchet sub-hits, ghost notes and swing-shifted notes disappear with it. Rows contain only the preset drum lanes; notes on non-lane keys are invisible and uneditable in the grid and can only be changed in the piano roll.
 \end{itemize}
 
 "Bars (1--16, default 4)" in the Drum Machine dialog decides \textbf{how long the generated clip is}; "Pattern length (bars)" here only decides \textbf{how long the editing and playback window is}. They are different fields.

@@ -132,6 +132,8 @@ generación acepta 500–1000. El ratchet divide un paso en hasta 8 subgolpes, c
 velocidad del subgolpe escalada por $0.85 + 0.15 \times k/n$; no es ``redisparar el
 mismo paso'', sino varios ataques dentro de un paso.
 
+Las notas fantasma solo aparecen con complejidad $\geq$ 67: un paso vacío de caja (tecla 38) con un golpe principal en un paso vecino se rellena con probabilidad $(\text{complejidad}-66)\%$ (1\% con complejidad 67, 34\% con 100), con velocidad base 24--39; los compases de fill no reciben fantasmas. Las capas se disparan por ventana de velocidad: una capa suena solo si la velocidad escrita cae dentro de su ventana \texttt{vel\_min}--\texttt{vel\_max}, con nivel \texttt{level\_db} de $-48$..$12$ dB. Las duraciones de las notas generadas dependen de la tecla: piezas cortas 120 ticks, charles abierto (46) 480 ticks, crash (49) 960 ticks.
+
 El fill solo tiene efecto cuando ``se pide fill, el preset tiene fill y el total de
 compases $\geq$ 2'': el último compás se sustituye por completo por la tabla de
 carriles de fill, y los carriles ausentes del fill descansan en ese compás. Los
@@ -145,6 +147,8 @@ de nota fantasma, un hash puro de semilla, tecla GM y paso global; no lee ningú
 ni estado global.
 
 \paragraph{Edición en la rejilla de pasos.} \texttt{Editar $\to$ Rejilla de batería (Pattern)...} abre la rejilla del patrón generado. Cada fila es una pista de batería (o tecla GM) y cada página un compás $\times$ 16 pasos de semicorchea (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). La longitud del patrón (1..=16 compases) es la longitud de la colocación: solo cambia la ventana de reproducción y \textbf{no borra} notas del pool de clips; acortar y volver a alargar restaura las notas. Esta longitud es distinta del número de compases generados al crear un clip nuevo.
+
+\paragraph{Edición en la rejilla de pasos.} \texttt{Archivo $\to$ Rejilla de pasos de la caja de ritmos (Pattern)...} abre la rejilla del patrón generado. Cada fila es una pista de batería (o tecla GM) y cada página un compás $\times$ 16 pasos de semicorchea (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). La longitud del patrón (1..=16 compases) es la longitud de la colocación: solo cambia la ventana de reproducción y \textbf{no borra} notas del pool de clips; acortar y volver a alargar restaura las notas. Esta longitud es distinta del número de compases generados al crear un clip nuevo. Activar una celda crea una nota nueva con velocidad 100 y duración de 240 ticks; no restaura una velocidad del preset. Desactivarla borra toda nota de la misma tecla que empiece dentro de la ventana de esa celda: los subgolpes de ratchet, las notas fantasma y las notas desplazadas por el swing desaparecen con ella. Las filas solo contienen los carriles del preset; las notas en teclas fuera de carril son invisibles y no editables en la rejilla, y solo pueden cambiarse en el piano roll.
 
 \section{Presets de batería y qué produce la generación}
 
