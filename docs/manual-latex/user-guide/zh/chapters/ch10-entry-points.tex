@@ -59,6 +59,14 @@ MCP & AI agent 通过工具调用编辑与查询 \\
   \item[\texttt{--headless}] 无显示器机器上运行。
 \end{description}
 
+\subsection{界面语言：\texttt{--lang}、首启检测与就地切换}
+
+\texttt{--lang} 的取值是九个规范名 \texttt{zh-CN}、\texttt{en-US}、\texttt{fr-FR}、\texttt{es-ES}、\texttt{pt-BR}、\texttt{ja-JP}、\texttt{ko-KR}、\texttt{ru-RU}、\texttt{de-DE}，每个还带一个短别名 \texttt{zh}、\texttt{en}、\texttt{fr}、\texttt{es}、\texttt{pt}、\texttt{ja}、\texttt{ko}、\texttt{ru}、\texttt{de}；规范名与别名等价，写错按用法错误拒绝（退出码 2），不会静默回落到默认语言。
+
+启动时的语言按四级定：命令行 \texttt{--lang} ＞ 已存选择 ＞ 系统语言自动检测 ＞ \texttt{zh-CN}。自动检测本身还有一层顺序：macOS 首选界面语言 ＞ Windows 用户 locale ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}，取第一个非空的一条，只按语言段匹配（\texttt{fr\_FR.UTF-8} 与 \texttt{pt-BR} 都认），认不出就回落 \texttt{zh-CN}。只有既没给 \texttt{--lang}、也没存过选择时，检测结果才写进设置；一旦写进去，下次启动就走「已存选择」那一级，不再重新检测。
+
+运行期改语言不需要重启：在设置的语言菜单里选另一种语言后，当前窗口就地重标注——菜单、面板、状态栏，乃至自动化泳道纵轴那种随语言重算的派生文案都立刻换成新语言；选择异步存盘，下次启动沿用。本版本没有单独的区域格式（日期、数字、货币格式）设置项，这些格式跟着界面语言走，没有独立开关。
+
 \subsection{feature 门控要知道}
 
 有些开关由编译 feature 门控。缺省构建里与 MCP 相关的 \texttt{in-process-mcp}

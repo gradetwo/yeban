@@ -62,6 +62,14 @@ chapter is a guide, not a replacement. Common entries:
   \item[\texttt{--headless}] Run on a machine without a display.
 \end{description}
 
+\subsection{Interface language: \texttt{--lang}, first-launch detection, live switching}
+
+\texttt{--lang} takes nine canonical values, \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU} and \texttt{de-DE}, each with a short alias \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru} and \texttt{de}. Canonical value and alias are equivalent; a typo is refused as a usage error (exit code 2) and never silently falls back to the default language.
+
+Language at startup is decided in four levels: the command-line \texttt{--lang} ＞ the stored choice ＞ automatic system-language detection ＞ \texttt{zh-CN}. Detection has an order of its own: the macOS preferred interface language ＞ the Windows user locale ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}, taking the first non-empty one and matching only the language segment (both \texttt{fr\_FR.UTF-8} and \texttt{pt-BR} are recognised); anything unrecognised falls back to \texttt{zh-CN}. The detection result is written to settings only when neither \texttt{--lang} nor a stored choice exists; once written, later launches use the stored-choice level and stop detecting again.
+
+Switching language while running needs no restart: after you pick another language in the language menu, the current window relabels in place — menus, panels, the status bar and even derived text that is recomputed per language, such as the automation-lane vertical axis, switch immediately; the choice is saved asynchronously and reused on the next launch. This version has no separate regional-format setting (date, number, currency formats); those follow the interface language and have no switch of their own.
+
 \subsection{Know the feature gates}
 
 Some switches are gated by build features. In a default build the MCP-related

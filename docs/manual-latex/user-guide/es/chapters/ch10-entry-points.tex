@@ -65,6 +65,14 @@ habituales:
   \item[\texttt{--headless}] Ejecutar en una máquina sin pantalla.
 \end{description}
 
+\subsection{Idioma de la interfaz: \texttt{--lang}, detección en el primer arranque y cambio en caliente}
+
+\texttt{--lang} acepta nueve valores canónicos: \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU} y \texttt{de-DE}, cada uno con un alias corto \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru} y \texttt{de}. Valor canónico y alias son equivalentes; una errata se rechaza como error de uso (código de salida 2) y nunca cae en silencio al idioma por defecto.
+
+El idioma al arrancar se decide en cuatro niveles: \texttt{--lang} en la línea de órdenes ＞ la elección guardada ＞ la detección automática del idioma del sistema ＞ \texttt{zh-CN}. La detección tiene su propio orden: idioma de interfaz preferido de macOS ＞ locale del usuario de Windows ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}; se toma el primer valor no vacío y solo se compara el segmento de idioma (\texttt{fr\_FR.UTF-8} y \texttt{pt-BR} se reconocen igual), y lo desconocido cae en \texttt{zh-CN}. El resultado de la detección solo se escribe en los ajustes cuando no hay \texttt{--lang} ni elección guardada; una vez escrito, los arranques siguientes usan el nivel «elección guardada» y dejan de detectar.
+
+Cambiar de idioma en marcha no exige reiniciar: al elegir otro idioma en el menú de idioma, la ventana actual se reetiqueta en el sitio — menús, paneles, barra de estado e incluso el texto derivado que se recalcula por idioma, como el eje vertical del carril de automatización; la elección se guarda de forma asíncrona y se reutiliza en el siguiente arranque. Esta versión no tiene un ajuste aparte de formato regional (fechas, números, moneda); esos formatos siguen al idioma de la interfaz y no tienen interruptor propio.
+
 \subsection{Conoce las características condicionales}
 
 Algunos interruptores están condicionados por características de compilación. En una

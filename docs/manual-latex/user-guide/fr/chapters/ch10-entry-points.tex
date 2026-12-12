@@ -62,6 +62,14 @@ chapitre est un guide, pas un remplacement. Entrées communes:
   \item[\texttt{--headless}] Exécuter sur une machine sans affichage.
 \end{description}
 
+\subsection{Langue de l'interface : \texttt{--lang}, détection au premier lancement, bascule à chaud}
+
+\texttt{--lang} accepte neuf valeurs canoniques : \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU} et \texttt{de-DE}, chacune avec un alias court \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru} et \texttt{de}. Valeur canonique et alias sont équivalents ; une faute de frappe est refusée comme erreur d'usage (code de sortie 2) et ne retombe jamais silencieusement sur la langue par défaut.
+
+La langue au démarrage se décide en quatre niveaux : \texttt{--lang} en ligne de commande ＞ le choix enregistré ＞ la détection automatique de la langue du système ＞ \texttt{zh-CN}. La détection a son propre ordre : langue d'interface préférée de macOS ＞ locale de l'utilisateur Windows ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG} ; c'est la première valeur non vide qui compte, seule la partie langue est comparée (\texttt{fr\_FR.UTF-8} comme \texttt{pt-BR} sont reconnues), et l'inconnu retombe sur \texttt{zh-CN}. Le résultat de la détection n'est écrit dans les réglages que s'il n'y a ni \texttt{--lang} ni choix enregistré ; une fois écrit, les lancements suivants utilisent le niveau « choix enregistré » et ne détectent plus.
+
+Changer de langue en cours d'exécution ne demande pas de redémarrage : après avoir choisi une autre langue dans le menu des langues, la fenêtre courante se réétiquette sur place — menus, panneaux, barre d'état et même le texte dérivé recalculé par langue, comme l'axe vertical de la voie d'automation ; le choix est enregistré de façon asynchrone et repris au lancement suivant. Cette version n'a pas de réglage distinct de format régional (dates, nombres, monnaie) : ces formats suivent la langue de l'interface et n'ont pas d'interrupteur propre.
+
 \subsection{Connaître les portes des caractéristiques}
 
 Certains commutateurs sont soumis à des portes de fonctionnalités de compilation. Dans une construction par défaut, le MCP

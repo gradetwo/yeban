@@ -62,6 +62,14 @@ Kapitel ist ein Leitfaden, kein Ersatz. Häufige Einträge:
   \item[\texttt{--headless}] Auf einem Rechner ohne Display laufen.
 \end{description}
 
+\subsection{Sprache der Oberfläche: \texttt{--lang}, Erkennung beim ersten Start, Umschalten im Betrieb}
+
+\texttt{--lang} nimmt neun kanonische Werte: \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU} und \texttt{de-DE}, jeweils mit dem kurzen Alias \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru} und \texttt{de}. Kanonischer Wert und Alias sind gleichwertig; ein Tippfehler wird als Nutzungsfehler abgelehnt (Exit-Code 2) und fällt nie still auf die Standardsprache zurück.
+
+Die Sprache beim Start wird in vier Stufen bestimmt: \texttt{--lang} auf der Kommandozeile ＞ die gespeicherte Wahl ＞ automatische Erkennung der Systemsprache ＞ \texttt{zh-CN}. Die Erkennung hat eine eigene Reihenfolge: bevorzugte Oberflächensprache von macOS ＞ Windows-Benutzer-Locale ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}; es zählt der erste nicht-leere Eintrag, verglichen wird nur das Sprachsegment (\texttt{fr\_FR.UTF-8} und \texttt{pt-BR} werden beide erkannt), Unbekanntes fällt auf \texttt{zh-CN} zurück. Das Erkennungsergebnis wird nur dann in die Einstellungen geschrieben, wenn weder \texttt{--lang} noch eine gespeicherte Wahl vorliegt; steht es einmal drin, nutzen spätere Starts die Stufe „gespeicherte Wahl“ und erkennen nicht erneut.
+
+Ein Sprachwechsel im Betrieb braucht keinen Neustart: nach der Auswahl einer anderen Sprache im Sprachmenü beschriftet sich das laufende Fenster sofort neu — Menüs, Panels, Statuszeile und auch abgeleiteter Text, der pro Sprache neu berechnet wird, etwa die senkrechte Achse der Automationsspur; die Wahl wird asynchron gespeichert und beim nächsten Start übernommen. Diese Version hat keine eigene Einstellung für Regionale Formate (Datum, Zahlen, Währung); diese Formate folgen der Oberflächensprache und haben keinen eigenen Schalter.
+
 \subsection{Die Feature-Gates kennen}
 
 Einige Schalter sind durch Build-Features geschützt. In einem Standard-Build ist das MCP-bezogene

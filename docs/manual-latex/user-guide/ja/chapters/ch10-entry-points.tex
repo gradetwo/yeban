@@ -61,6 +61,14 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
   \item[\texttt{--headless}] ディスプレイのないマシン上で実行する。
 \end{description}
 
+\subsection{表示言語：\texttt{--lang}、初回起動時の検出、実行中の切り替え}
+
+\texttt{--lang} は 9 つの正規名 \texttt{zh-CN}、\texttt{en-US}、\texttt{fr-FR}、\texttt{es-ES}、\texttt{pt-BR}、\texttt{ja-JP}、\texttt{ko-KR}、\texttt{ru-RU}、\texttt{de-DE} を受け付け、それぞれに短い別名 \texttt{zh}、\texttt{en}、\texttt{fr}、\texttt{es}、\texttt{pt}、\texttt{ja}、\texttt{ko}、\texttt{ru}、\texttt{de} があります。正規名と別名は同等で、打ち間違いは使い方のエラーとして拒否され（終了コード 2）、既定の言語へ黙って戻ることはありません。
+
+起動時の言語は 4 段階で決まります。コマンドラインの \texttt{--lang} ＞ 保存済みの選択 ＞ システム言語の自動検出 ＞ \texttt{zh-CN}。検出にも順序があります。macOS の優先表示言語 ＞ Windows のユーザー locale ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG} の順に、最初の空でない値を使い、照合するのは言語部分だけです（\texttt{fr\_FR.UTF-8} も \texttt{pt-BR} も認識します）。判別できない場合は \texttt{zh-CN} に戻ります。検出結果が設定に書き込まれるのは、\texttt{--lang} も保存済みの選択も無いときだけです。一度書き込まれると、次の起動からは「保存済みの選択」の段階を使い、再検出はしません。
+
+実行中の言語変更に再起動は要りません。言語メニューで別の言語を選ぶと、開いているウィンドウがその場で表示を切り替えます。メニュー、パネル、ステータス行、さらには自動化レーンの縦軸のように言語ごとに計算し直される派生テキストまで即座に新しい言語になります。選択は非同期で保存され、次の起動で引き継がれます。本バージョンには地域形式（日付・数値・通貨の書式）の独立した設定項目はありません。これらの書式は表示言語に従い、専用の切り替えはありません。
+
 \subsection{フィーチャーゲートを把握する}
 
 一部のスイッチはビルド時の feature によってゲートされている。デフォルトビルドでは MCP 関連の

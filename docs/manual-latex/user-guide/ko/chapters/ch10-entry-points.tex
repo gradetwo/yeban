@@ -50,6 +50,14 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
   \item[\texttt{--headless}] 디스플레이가 없는 머신에서 실행한다.
 \end{description}
 
+\subsection{인터페이스 언어: \texttt{--lang}, 첫 실행 감지, 실행 중 전환}
+
+\texttt{--lang}은 아홉 개의 정규 이름 \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU}, \texttt{de-DE}를 받고, 각각 짧은 별칭 \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru}, \texttt{de}가 있습니다. 정규 이름과 별칭은 동등하며, 잘못 적으면 사용법 오류로 거부되고(종료 코드 2) 기본 언어로 조용히 되돌아가지 않습니다.
+
+시작할 때의 언어는 네 단계로 정합니다. 명령줄 \texttt{--lang} ＞ 저장된 선택 ＞ 시스템 언어 자동 감지 ＞ \texttt{zh-CN}. 감지에도 순서가 있습니다. macOS 선호 표시 언어 ＞ Windows 사용자 로캘 ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG} 순으로 첫 번째 비어 있지 않은 값을 쓰고, 비교는 언어 부분만 합니다(\texttt{fr\_FR.UTF-8}과 \texttt{pt-BR} 모두 인식). 알아보지 못하면 \texttt{zh-CN}으로 돌아갑니다. 감지 결과가 설정에 기록되는 것은 \texttt{--lang}도 저장된 선택도 없을 때뿐이며, 한 번 기록되면 다음 실행부터는 '저장된 선택' 단계를 쓰고 다시 감지하지 않습니다.
+
+실행 중 언어를 바꾸는 데 재시작은 필요 없습니다. 언어 메뉴에서 다른 언어를 고르면 현재 창이 그 자리에서 다시 표기됩니다. 메뉴, 패널, 상태 표시줄, 나아가 자동화 레인 세로축처럼 언어별로 다시 계산되는 파생 문구까지 즉시 새 언어로 바뀝니다. 선택은 비동기로 저장되어 다음 실행에 이어집니다. 이 버전에는 지역 형식(날짜, 숫자, 통화 형식)을 따로 설정하는 항목이 없습니다. 이런 형식은 인터페이스 언어를 따르며 별도 스위치가 없습니다.
+
 \subsection{피처 게이트 이해하기}
 
 일부 스위치는 빌드 피처(feature)로 제어된다. 기본 빌드에서는 MCP 관련 \texttt{in-process-mcp}가 켜져 있지만, ``컴파일에 포함됨''이 곧 ``수신 대기 중''을 뜻하지는 않는다. 런타임에 여전히 \texttt{--enable-mcp-http} 또는 환경 변수 \texttt{YEBAN\_MCP\_HTTP=1}이 필요하다. \texttt{--no-default-features}로 빌드한 상태에서 게이트로 막힌 스위치를 호출하면 조용히 무시하지 않고 해당 피처 이름을 알려 주는 사용법 오류(종료 코드 2)를 반환한다. \texttt{--export-als} 및 \texttt{--export-logic} 같은 실험적 내보내기는 기본적으로 꺼져 있으며 요청할 때만 컴파일된다. 별도의 세 번째 게이트가 있다. UI 제어 평면은 \texttt{--enable-ui-mcp-http}(\texttt{ui/*} 네임스페이스, \texttt{/ui-mcp} 엔드포인트)를 사용하며, 도메인 MCP의 \texttt{--enable-mcp-http}(\texttt{yeban\_*}, \texttt{/mcp})와는 별개의 스위치이다.

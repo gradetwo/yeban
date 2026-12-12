@@ -63,6 +63,14 @@ capítulo é um guia, não um substituto. Entradas comuns:
   \item[\texttt{--headless}] Executar em uma máquina sem monitor.
 \end{description}
 
+\subsection{Idioma da interface: \texttt{--lang}, detecção na primeira execução e troca em tempo de execução}
+
+\texttt{--lang} aceita nove valores canônicos: \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU} e \texttt{de-DE}, cada um com um alias curto \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru} e \texttt{de}. Valor canônico e alias são equivalentes; um erro de digitação é recusado como erro de uso (código de saída 2) e nunca volta em silêncio ao idioma padrão.
+
+O idioma na inicialização é decidido em quatro níveis: \texttt{--lang} na linha de comando ＞ a escolha salva ＞ a detecção automática do idioma do sistema ＞ \texttt{zh-CN}. A detecção tem ordem própria: idioma de interface preferido do macOS ＞ locale do usuário do Windows ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}, usando o primeiro valor não vazio e comparando apenas o segmento de idioma (\texttt{fr\_FR.UTF-8} e \texttt{pt-BR} são reconhecidos); o que não for reconhecido volta para \texttt{zh-CN}. O resultado da detecção só é gravado nas configurações quando não há \texttt{--lang} nem escolha salva; depois de gravado, as execuções seguintes usam o nível ``escolha salva'' e não detectam de novo.
+
+Trocar de idioma em execução não exige reiniciar: ao escolher outro idioma no menu de idiomas, a janela atual se reetiqueta no lugar — menus, painéis, barra de status e até o texto derivado recalculado por idioma, como o eixo vertical da pista de automação; a escolha é salva de forma assíncrona e reaproveitada na próxima execução. Esta versão não tem um ajuste separado de formato regional (datas, números, moeda); esses formatos seguem o idioma da interface e não têm interruptor próprio.
+
 \subsection{Conheça os recursos condicionais}
 
 Algumas chaves são controladas por recursos de compilação. Em uma compilação padrão, o
