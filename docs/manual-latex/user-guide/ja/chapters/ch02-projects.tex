@@ -415,7 +415,7 @@ MCP の \texttt{setTimeSignaturePoint} は GUI の配置規則に縛られませ
 
 \section{スクリーンリーダーとキーボードアクセシビリティ}
 
-インターフェースは Slint のアクセシビリティ対応を通じて OS のアクセシビリティツリー（AccessKit）に参加するため、スクリーンリーダーはピクセルではなくコントロールのロール、ラベル、デフォルトアクションを読み取ります。注釈の約束は次のとおりです。操作可能なコントロールには \texttt{accessible-role}（button、slider、switch、tab など）、\texttt{accessible-label}（スクリーンリーダーが読み上げるラベル。「Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)」のようなショートカットのヒントを含む）、安定した \texttt{accessible-id} が付きます。主要なコントロールにはさらに \texttt{accessible-action-default} が付き、スクリーンリーダーから実行することはクリックと同じです。現在のソースで実測すると、インターフェースファイルには \texttt{accessible-label} が 804 か所、\texttt{accessible-role} が 815 か所、\texttt{accessible-action-default} が 420 か所あります。
+インターフェースは Slint のアクセシビリティ対応を通じて OS のアクセシビリティツリー（AccessKit）に参加するため、スクリーンリーダーはピクセルではなくコントロールのロール、ラベル、デフォルトアクションを読み取ります。注釈の約束は次のとおりです。操作可能なコントロールには \texttt{accessible-role}（button、slider、switch、tab など）、\texttt{accessible-label}（スクリーンリーダーが読み上げるラベル。「Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)」のようなショートカットのヒントを含む）、安定した \texttt{accessible-id} が付きます。主要なコントロールにはさらに \texttt{accessible-action-default} が付き、スクリーンリーダーから実行することはクリックと同じです。現在のソースで実測すると、インターフェースファイルには \texttt{accessible-label} が 804 か所、\texttt{accessible-role} が 815 か所、\texttt{accessible-action-default} が 420 か所あります。 アクセシビリティは各コントロール自身の \texttt{accessible-label}/\texttt{accessible-role} 注釈によるもので、グローバルなアクセシビリティのスイッチはありません。設定にはモーション低減（reduce-motion）、ハイコントラスト（high-contrast）、スクリーンリーダー（screen-reader）の項目もありません。
 
 状態の変化はバナーで通知されます。操作レシートのバナーとエンジンエラーのバナーはどちらも banner ロール（\texttt{toast-banner} / \texttt{engine-error-banner}）を持ち、スクリーンリーダーは新しいバナーをステータス通知として読み上げます。ステータスバーを探す必要はありません。
 

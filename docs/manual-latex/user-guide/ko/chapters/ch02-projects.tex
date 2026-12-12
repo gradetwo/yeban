@@ -445,7 +445,7 @@ MCP의 \texttt{setTimeSignaturePoint}는 GUI 배치 규칙에 묶이지 않습�
 
 \section{스크린 리더와 키보드 접근성}
 
-인터페이스는 Slint의 접근성 지원을 통해 운영체제의 접근성 트리(AccessKit)에 참여하므로, 스크린 리더는 픽셀이 아니라 컨트롤의 역할, 레이블, 기본 동작을 읽습니다. 주석 규약은 이렇습니다. 조작 가능한 컨트롤에는 \texttt{accessible-role}(button, slider, switch, tab 등), \texttt{accessible-label}(스크린 리더가 읽는 레이블. ``Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)'' 같은 단축키 힌트 포함), 안정적인 \texttt{accessible-id}가 붙습니다. 주요 컨트롤에는 \texttt{accessible-action-default}도 붙어 있으며, 스크린 리더에서 실행하면 클릭과 같습니다. 현재 소스에서 실측하면 인터페이스 파일에는 \texttt{accessible-label} 804곳, \texttt{accessible-role} 815곳, \texttt{accessible-action-default} 420곳이 있습니다.
+인터페이스는 Slint의 접근성 지원을 통해 운영체제의 접근성 트리(AccessKit)에 참여하므로, 스크린 리더는 픽셀이 아니라 컨트롤의 역할, 레이블, 기본 동작을 읽습니다. 주석 규약은 이렇습니다. 조작 가능한 컨트롤에는 \texttt{accessible-role}(button, slider, switch, tab 등), \texttt{accessible-label}(스크린 리더가 읽는 레이블. ``Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)'' 같은 단축키 힌트 포함), 안정적인 \texttt{accessible-id}가 붙습니다. 주요 컨트롤에는 \texttt{accessible-action-default}도 붙어 있으며, 스크린 리더에서 실행하면 클릭과 같습니다. 현재 소스에서 실측하면 인터페이스 파일에는 \texttt{accessible-label} 804곳, \texttt{accessible-role} 815곳, \texttt{accessible-action-default} 420곳이 있습니다. 접근성은 각 컨트롤 자체의 \texttt{accessible-label}/\texttt{accessible-role} 주석에서 오며, 전역 접근성 스위치는 없습니다. 설정에는 모션 줄이기(reduce-motion), 고대비(high-contrast), 스크린 리더(screen-reader) 항목도 없습니다.
 
 상태 변화는 배너로 알려 줍니다. 작업 영수증 배너와 엔진 오류 배너는 모두 banner 역할(\texttt{toast-banner} / \texttt{engine-error-banner})을 가져, 스크린 리더가 새 배너를 상태 알림으로 읽어 줍니다. 상태 표시줄을 뒤질 필요가 없습니다.
 
