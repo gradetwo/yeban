@@ -107,7 +107,7 @@ So the GUI-only EQ pass has to stay narrow: use $1$ to $3$ dB of low-shelf gain 
 \hline
 Device & Key parameters and ranges & Defaults & GUI reach \\
 \hline
-EQ & Low gain $-18$ to $+18$ dB, low corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; high gain $-18$ to $+18$ dB, corner $1000$ to $16000$ Hz & All gains $0$; low $200$ Hz; mid $1000$ Hz, $Q=0.9$; high $4000$ Hz & Channel EQ panel: all four bands (gain/frequency, $Q$ on the mids); device rack: only low-shelf gain, the rest go through MCP/JSON \\
+EQ & Low gain $-18$ to $+18$ dB, low corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; second-mid (\texttt{eq\_mid2\_gain/freq/q}) gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; high gain $-18$ to $+18$ dB, corner $1000$ to $16000$ Hz & All gains $0$; low $200$ Hz; mid $1000$ Hz, $Q=0.9$; second mid $3000$ Hz, $Q=0.9$; high $4000$ Hz & Channel EQ panel: all four bands (gain/frequency, $Q$ on the mids); device rack: only low-shelf gain, the rest go through MCP/JSON \\
 Compressor & Threshold $-120$ to $+24$ dBFS, ratio $1$ to $1000$, knee $0$ to $24$ dB, detector $0.0001$ to $10$ s, attack $0.0001$ to $10$ s, release $0.0001$ to $10$ s, makeup $-24$ to $+24$ dB & Threshold $-12$, ratio $4$, knee $6$ dB, detector $5$ ms, attack $10$ ms, release $100$ ms, makeup $0$ & Track menu can insert; device rack only cycles ratio $2/4/8/20$; other parameters go through MCP/JSON \\
 \hline
 \end{tabular}
