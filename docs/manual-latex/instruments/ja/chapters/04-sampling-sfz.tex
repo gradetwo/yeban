@@ -83,6 +83,8 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 \label{sec:sfz-trigger-loop}
 \texttt{trigger} は、どの MIDI イベントでリージョンを開始するかを決める。 \texttt{release\_key} もノートオフで開始するがペダルを無視する。 \texttt{loop\_mode} はサンプルの持続方法を決める。 \texttt{no\_loop}（既定）は末尾またはノートオフまで再生し、\texttt{one\_shot} は末尾まで再生してノートオフを無視する。 \texttt{loop\_continuous} はリリース段階でもループし、\texttt{loop\_sustain} はノートまたはペダルを押している間だけループする。 高度なモードは SFZ に直接書き、GUI の設定を期待しない。
 
+ループ点の意味：\texttt{loop\_start} と \texttt{loop\_end} は元サンプル内のサンプル点（フレーム）で、どちらも既定は 0、ウィンドウは半開区間 $[\texttt{loop\_start}, \texttt{loop\_end})$（始点を含み、終点を含まない）である。ループするのは \texttt{loop\_continuous} と \texttt{loop\_sustain} だけである。\texttt{loop\_end} が 0 のときは、サンプルファイルに埋め込まれたループ点があればそれを使い、なければウィンドウは \texttt{loop\_start} から実際に再生される区間の末尾まで伸びる。したがって \texttt{loop\_mode}=\texttt{loop\_continuous} だけを書くと区間全体がループし、「ループしない」意味にはならない。明示した \texttt{loop\_end} が \texttt{loop\_start} 以下ならウィンドウにならずループしない。\texttt{loop\_end} が区間を超えれば区間の末尾に丸められる。\texttt{loop\_count}（既定 0）はウィンドウ内を巻き戻る回数の上限で、0 は無制限、正の値はその回数まで巻き戻ってからウィンドウ終点の先へ進む。\texttt{loop\_crossfade}（既定 0、秒単位）はその長さでループの継ぎ目をクロスフェードし、長さはウィンドウ長以内に丸められる。0 は硬い切り替えである。どちらの opcode も解析されるだけではなく、再生時に実際に効く。上書き規則：\texttt{trigger=release} または \texttt{trigger=release\_key} のリージョン、および \texttt{count} が 0 より大きいリージョンは、\texttt{loop\_mode} の記述にかかわらず実効モードが \texttt{one\_shot} に強制されるためループしない。
+
 \subsection{MPC：サンプリングは「音色パック」ではない}
 
 Akai と Roger Linn は 1988 年に MPC60 を世に出した。12 ビットサンプリング、16 個のベロシティ対応パッド、内蔵シーケンサーとスイングを備えていた。DJ Premier、Pete Rock、J Dilla はいずれも長年にわたり MPC シリーズを愛用した。音楽を変えたのは「サンプリングできること」そのものではなく、サンプリング・演奏・シーケンスが 1 台の楽器になった点にある。
@@ -213,7 +215,7 @@ baseKey=... droppedLeadingFrames=...}。
 \subsection{サンプルのバッチ編集（CLI）}
 \label{sec:sfz-batch-sample-edit}
 
-サンプリングには、ウィンドウを開かないバッチ出口もある。\texttt{yeban-app --edit-samples <input>} と \texttt{--sample-edit-out <dir>} の組み合わせである。入力はサンプルディレクトリ（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg} を再帰的に取得）か、\texttt{.sfz} ファイル1つ（目標音高は各 region の \texttt{sample} と \texttt{pitch\_keycenter} から決まる）。各サンプルは基本周波数を測って $\pm 0.5$ セントに補正し、$2.2$ kHz より上の成分から mf と f の偽ベロシティ層を合成し、最後に目標 RMS へ正規化する。既定は $-18$ dBFS で、\texttt{--sample-edit-rms}（範囲 $-60$〜$0$）で変更する。層の選択は \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}、既定 \texttt{mf,f}）。出力は \texttt{--sample-edit-out} のディレクトリに \texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}、入力が \texttt{.sfz} なら \texttt{<stem>\_edited.sfz} も置かれる。\texttt{--sample-edit-out} は必須で、省略すると使い方のエラーになる。測定だけして音声を書かないときは \texttt{--sample-edit-report-only}、音高補正を飛ばすときは \texttt{--sample-edit-no-tune} を付ける。基本周波数が取れない、または1オクターブを超えて外れたサンプルは、バッチを止めずにスキップして報告へ記録する。
+サンプリングには、ウィンドウを開かないバッチ出口もある。\texttt{yeban-app --edit-samples <input>} と \texttt{--sample-edit-out <dir>} の組み合わせである。入力はサンプルディレクトリ（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg} を再帰的に取得）か、\texttt{.sfz} ファイル1つ（目標音高は各 region の \texttt{sample} と \texttt{pitch\_keycenter} から決まる）。各サンプルは基本周波数を測って $\pm 0.5$ セントに補正し、$2.2$ kHz より上の成分から mf と f の偽ベロシティ層を合成し、最後に目標 RMS へ正規化する。既定は $-18$ dBFS で、\texttt{--sample-edit-rms}（範囲 $-60$〜$0$）で変更する。層の選択は \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}、既定 \texttt{mf,f}）。出力は \texttt{--sample-edit-out} のディレクトリに \texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}、入力が \texttt{.sfz} なら \texttt{<stem>\_edited.sfz} も置かれる。\texttt{--sample-edit-out} は必須で、省略すると使い方のエラーになる。測定だけして音声を書かないときは \texttt{--sample-edit-report-only}、音高補正を飛ばすときは \texttt{--sample-edit-no-tune} を付ける。基本周波数が取れない、または1オクターブを超えて外れたサンプルは、バッチを止めずにスキップして報告へ記録する。 なお、書き直された \texttt{<stem>\_edited.sfz} はループするリージョンの \texttt{loop\_mode}／\texttt{loop\_start}／\texttt{loop\_end} を残すが、\texttt{loop\_count} と \texttt{loop\_crossfade} は捨てる。元のファイルがこの2つに依存していたら手で書き戻すこと。
 
 \section{トラブルシューティング}
 
@@ -259,7 +261,7 @@ SFZ とは何か、そして何ではないか & \texttt{sfz-what-it-is} \\
 
 \section{Yeban が実装している region opcode とファイルレベル設定}
 
-この表には、Yeban の実装が実際に読み取る region opcode だけを挙げます（括弧内は別名表記）。仕様にあっても読み取られない opcode は効きません。仕様の完全な意味は sfzformat.com を参照してください。Yeban が実装しているかどうかはこの表で判断します。
+この表には、Yeban の実装が実際に読み取る region opcode だけを挙げます（括弧内は別名表記）。仕様にあっても読み取られない opcode は効きません。仕様の完全な意味は sfzformat.com を参照してください。Yeban が実装しているかどうかはこの表で判断します。 特に \texttt{loop\_count} と \texttt{loop\_crossfade} は解析されるだけではなく再生時に効く。意味はトリガーとループモードの節を参照。
 
 \begin{table}[htbp]
 \centering

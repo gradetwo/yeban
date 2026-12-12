@@ -83,6 +83,8 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
 \label{sec:sfz-trigger-loop}
 \texttt{loop\_mode} 决定采样如何持续：\texttt{no\_loop}（缺省）播到结尾或 note-off，\texttt{one\_shot} 播到结尾并忽略 note-off，\texttt{loop\_continuous} 连 release 阶段一起循环，\texttt{loop\_sustain} 只在音符或踏板按住时循环。
 
+循环点语义：\texttt{loop\_start}／\texttt{loop\_end} 是源采样内的采样点（帧），缺省均为 0，窗口为半开区间 $[\texttt{loop\_start}, \texttt{loop\_end})$——含起点、不含终点。只有 \texttt{loop\_continuous}／\texttt{loop\_sustain} 才循环。\texttt{loop\_end} 为 0 时，若采样文件内嵌了循环点就用内嵌点，否则窗口从 \texttt{loop\_start} 延伸到实际播放区间的末尾，所以只写 \texttt{loop\_mode}=\texttt{loop\_continuous} 是整段循环，并非不循环。显式写出的 \texttt{loop\_end} 若不大于 \texttt{loop\_start}，则不成窗口、不循环；\texttt{loop\_end} 超出播放区间时夹到区间末尾。\texttt{loop\_count}（缺省 0）限制回绕次数：0 为无限回绕，正数最多回绕该次数、之后越过窗口终点继续播。\texttt{loop\_crossfade}（缺省 0，单位秒）在该时长内对循环接缝做交叉淡化，长度夹到窗口长度以内；0 为硬切。这两个 opcode 不只是被解析，播放时确实生效。覆盖规则：\texttt{trigger=release} 或 \texttt{trigger=release\_key} 的区域、以及 \texttt{count} 大于 0 的区域，无论 \texttt{loop\_mode} 写什么，生效模式都强制为 \texttt{one\_shot}，因此不循环。
+
 \subsection{MPC：采样不是音色包}
 
 Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度感应打击垫、内置音序与 swing。DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；它真正改变音乐的地方，不是“能采样”，而是把采样、演奏与音序做成了同一件乐器。
@@ -204,7 +206,7 @@ baseKey=... droppedLeadingFrames=...}。
 \subsection{批量采样编辑（CLI）}
 \label{sec:sfz-batch-sample-edit}
 
-采样还有一条不打开窗口的批处理出口：\texttt{yeban-app --edit-samples <input>} 配 \texttt{--sample-edit-out <dir>}。输入给一个采样目录（递归取 \texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}），或给一份 \texttt{.sfz}（按 region 的 \texttt{sample} 与 \texttt{pitch\_keycenter} 定目标音高）。每件采样先测基频并校正到 $\pm 0.5$ cent，再用 $>2.2$ kHz 的分量合成 mf／f 两个伪造力度层，最后统一归一到目标 RMS：缺省 $-18$ dBFS，用 \texttt{--sample-edit-rms} 改（域 $-60$…$0$）；层选择用 \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}，缺省 \texttt{mf,f}）。产物都落在 \texttt{--sample-edit-out} 目录：\texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}；输入是 \texttt{.sfz} 时另出 \texttt{<stem>\_edited.sfz}。\texttt{--sample-edit-out} 必填，不给就是用法错误。只想看测算结果加 \texttt{--sample-edit-report-only}（只写报告、不写音频），跳过音准校正加 \texttt{--sample-edit-no-tune}。测不到基频、或偏离超过一个八度的采样会跳过并记进报告，不会中止整批。
+采样还有一条不打开窗口的批处理出口：\texttt{yeban-app --edit-samples <input>} 配 \texttt{--sample-edit-out <dir>}。输入给一个采样目录（递归取 \texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}），或给一份 \texttt{.sfz}（按 region 的 \texttt{sample} 与 \texttt{pitch\_keycenter} 定目标音高）。每件采样先测基频并校正到 $\pm 0.5$ cent，再用 $>2.2$ kHz 的分量合成 mf／f 两个伪造力度层，最后统一归一到目标 RMS：缺省 $-18$ dBFS，用 \texttt{--sample-edit-rms} 改（域 $-60$…$0$）；层选择用 \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}，缺省 \texttt{mf,f}）。产物都落在 \texttt{--sample-edit-out} 目录：\texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}；输入是 \texttt{.sfz} 时另出 \texttt{<stem>\_edited.sfz}。\texttt{--sample-edit-out} 必填，不给就是用法错误。只想看测算结果加 \texttt{--sample-edit-report-only}（只写报告、不写音频），跳过音准校正加 \texttt{--sample-edit-no-tune}。测不到基频、或偏离超过一个八度的采样会跳过并记进报告，不会中止整批。注意重写出的 \texttt{<stem>\_edited.sfz} 会保留循环区域的 \texttt{loop\_mode}／\texttt{loop\_start}／\texttt{loop\_end}，但丢弃 \texttt{loop\_count} 与 \texttt{loop\_crossfade}；原文件依赖这两项时需手工补回。
 
 \section{常见问题排查}
 
@@ -250,7 +252,7 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 
 \section{夜半已实现的 region opcode 与文件级设置}
 
-下表只列夜半实现实际读取的 region opcode（括号内为别名拼法）；规范中有、实现未读取的 opcode 不在表内，写了也不会生效。完整规范语义见 sfzformat.com，夜半是否实现以本表为准。
+下表只列夜半实现实际读取的 region opcode（括号内为别名拼法）；规范中有、实现未读取的 opcode 不在表内，写了也不会生效。完整规范语义见 sfzformat.com，夜半是否实现以本表为准。其中 \texttt{loop\_count}／\texttt{loop\_crossfade} 不只是被解析，播放时确实生效，语义见触发与循环模式一节。
 
 \begin{table}[htbp]
 \centering

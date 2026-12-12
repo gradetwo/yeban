@@ -84,6 +84,8 @@ UI의 여러 곳에 「SFZ」 또는 「샘플 라이브러리」가 보이지�
 \label{sec:sfz-trigger-loop}
 \texttt{trigger}는 어떤 MIDI 이벤트가 리전을 시작하는지 정한다. \texttt{release\_key}도 노트 오프에서 시작하지만 페달을 무시한다. \texttt{loop\_mode}는 샘플의 지속 방식을 정한다. \texttt{no\_loop}(기본)는 끝 또는 노트 오프까지 재생하고, \texttt{one\_shot}은 끝까지 재생하며 노트 오프를 무시한다. \texttt{loop\_continuous}는 릴리스 단계까지 루프하고, \texttt{loop\_sustain}은 노트나 페달을 누르고 있는 동안만 루프한다. 고급 모드는 SFZ에 직접 쓰고 GUI 설정을 기대하지 않는다.
 
+루프 지점의 의미: \texttt{loop\_start}와 \texttt{loop\_end}는 원본 샘플 안의 샘플 지점(프레임)이며 둘 다 기본값은 0이고, 창은 반열린 구간 $[\texttt{loop\_start}, \texttt{loop\_end})$이다(시작 포함, 끝 제외). 루프하는 것은 \texttt{loop\_continuous}와 \texttt{loop\_sustain}뿐이다. \texttt{loop\_end}가 0이면 샘플 파일에 내장된 루프 지점이 있을 경우 그것을 쓰고, 없으면 창은 \texttt{loop\_start}부터 실제 재생 구간의 끝까지 이어진다. 따라서 \texttt{loop\_mode}=\texttt{loop\_continuous}만 쓰면 구간 전체가 루프하며, ``루프 없음''이라는 뜻이 아니다. 명시한 \texttt{loop\_end}가 \texttt{loop\_start} 이하이면 창이 되지 않아 루프하지 않고, \texttt{loop\_end}가 구간을 넘으면 구간 끝으로 제한된다. \texttt{loop\_count}(기본값 0)는 창 안에서 되감기는 횟수의 상한으로, 0은 무제한이고 양수이면 최대 그 횟수까지 되감긴 뒤 창 끝을 지나 계속 재생한다. \texttt{loop\_crossfade}(기본값 0, 초 단위)는 그 길이만큼 루프 이음매를 크로스페이드하며 길이는 창 길이 이내로 제한되고, 0이면 딱딱하게 끊긴다. 두 opcode 모두 해석만 되는 것이 아니라 재생 중에 실제로 적용된다. 덮어쓰기 규칙: \texttt{trigger=release} 또는 \texttt{trigger=release\_key}인 리전과 \texttt{count}가 0보다 큰 리전은 \texttt{loop\_mode}에 무엇이 적혀 있든 유효 모드가 \texttt{one\_shot}로 강제되므로 루프하지 않는다.
+
 \subsection{MPC: 샘플링은 사운드 팩이 아니다}
 
 Akai와 Roger Linn은 1988년에 MPC60을 발표했습니다. 12비트 샘플링, 벨로시티 감지 16패드, 내장 시퀀서와 스윙을 갖춘 악기였습니다. DJ Premier, Pete Rock, J Dilla 모두 오랜 경력 동안 MPC 시리즈를 사용했는데, 음악을 바꾼 것은 「샘플링할 수 있다」는 사실 자체가 아니라 샘플링·연주·시퀀싱이 하나의 악기로 결합되었다는 점이었습니다.
@@ -214,7 +216,7 @@ baseKey=... droppedLeadingFrames=...}.
 \subsection{샘플 배치 편집(CLI)}
 \label{sec:sfz-batch-sample-edit}
 
-샘플링에는 창을 열지 않는 배치 출구도 있다. \texttt{yeban-app --edit-samples <input>}와 \texttt{--sample-edit-out <dir>}를 함께 쓰는 방식이다. 입력은 샘플 디렉터리(\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}를 재귀적으로 수집)이거나 \texttt{.sfz} 파일 하나다(목표 음높이는 각 region의 \texttt{sample}과 \texttt{pitch\_keycenter}에서 정해진다). 각 샘플은 기본 주파수를 측정해 $\pm 0.5$ cent로 보정하고, $2.2$ kHz 위 성분으로 mf와 f 가짜 벨로시티 레이어를 합성한 뒤 목표 RMS로 정규화한다. 기본값은 $-18$ dBFS이며 \texttt{--sample-edit-rms}로 바꾼다(범위 $-60$~$0$). 레이어 선택은 \texttt{--sample-edit-layers}(\texttt{none}/\texttt{mf}/\texttt{f}/\texttt{mf,f}, 기본 \texttt{mf,f})다. 결과는 \texttt{--sample-edit-out} 디렉터리에 \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}로, 입력이 \texttt{.sfz}이면 \texttt{<stem>\_edited.sfz}도 함께 놓인다. \texttt{--sample-edit-out}은 필수이며 빠뜨리면 사용법 오류다. 측정만 하고 오디오를 쓰지 않으려면 \texttt{--sample-edit-report-only}, 음높이 보정을 건너뛰려면 \texttt{--sample-edit-no-tune}을 붙인다. 기본 주파수를 찾지 못하거나 한 옥타브를 넘게 벗어난 샘플은 배치를 중단하지 않고 건너뛰어 보고서에 적는다.
+샘플링에는 창을 열지 않는 배치 출구도 있다. \texttt{yeban-app --edit-samples <input>}와 \texttt{--sample-edit-out <dir>}를 함께 쓰는 방식이다. 입력은 샘플 디렉터리(\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}를 재귀적으로 수집)이거나 \texttt{.sfz} 파일 하나다(목표 음높이는 각 region의 \texttt{sample}과 \texttt{pitch\_keycenter}에서 정해진다). 각 샘플은 기본 주파수를 측정해 $\pm 0.5$ cent로 보정하고, $2.2$ kHz 위 성분으로 mf와 f 가짜 벨로시티 레이어를 합성한 뒤 목표 RMS로 정규화한다. 기본값은 $-18$ dBFS이며 \texttt{--sample-edit-rms}로 바꾼다(범위 $-60$~$0$). 레이어 선택은 \texttt{--sample-edit-layers}(\texttt{none}/\texttt{mf}/\texttt{f}/\texttt{mf,f}, 기본 \texttt{mf,f})다. 결과는 \texttt{--sample-edit-out} 디렉터리에 \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}로, 입력이 \texttt{.sfz}이면 \texttt{<stem>\_edited.sfz}도 함께 놓인다. \texttt{--sample-edit-out}은 필수이며 빠뜨리면 사용법 오류다. 측정만 하고 오디오를 쓰지 않으려면 \texttt{--sample-edit-report-only}, 음높이 보정을 건너뛰려면 \texttt{--sample-edit-no-tune}을 붙인다. 기본 주파수를 찾지 못하거나 한 옥타브를 넘게 벗어난 샘플은 배치를 중단하지 않고 건너뛰어 보고서에 적는다. 다시 쓴 \texttt{<stem>\_edited.sfz}는 루프 리전의 \texttt{loop\_mode}, \texttt{loop\_start}, \texttt{loop\_end}는 남기지만 \texttt{loop\_count}와 \texttt{loop\_crossfade}는 버린다는 점에 유의하라. 원본이 이 둘에 의존했다면 손으로 다시 넣어야 한다.
 
 \section{문제 해결}
 
@@ -260,7 +262,7 @@ SFZ가 무엇이며, 무엇이 아닌가 & \texttt{sfz-what-it-is} \\
 
 \section{Yeban이 구현한 region opcode와 파일 수준 설정}
 
-이 표에는 Yeban 구현이 실제로 읽는 region opcode만 나열합니다(괄호 안은 별칭 표기). 사양에는 있지만 읽지 않는 opcode는 효과가 없습니다. 사양의 전체 의미는 sfzformat.com을 참고하세요. Yeban이 구현했는지는 이 표로 판단합니다.
+이 표에는 Yeban 구현이 실제로 읽는 region opcode만 나열합니다(괄호 안은 별칭 표기). 사양에는 있지만 읽지 않는 opcode는 효과가 없습니다. 사양의 전체 의미는 sfzformat.com을 참고하세요. Yeban이 구현했는지는 이 표로 판단합니다. 특히 \texttt{loop\_count}와 \texttt{loop\_crossfade}는 해석만 되는 것이 아니라 재생 중에 적용되며, 의미는 트리거와 루프 모드 절을 참조하라.
 
 \begin{table}[htbp]
 \centering
