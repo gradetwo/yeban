@@ -346,6 +346,8 @@ To audit the element list, the launch flag \texttt{--dump-elements} prints the s
 
 What does not exist, so do not look for it: there is no one-click dark / light switch — a light palette is only registered, it cannot be switched to at runtime — and there is no font-size setting; there is currently no high-contrast mode either (that mode is not implemented yet). Also note that \texttt{--theme} picks a runtime palette, a different layer from the Slint build-time style (fixed at build time by \texttt{SLINT_STYLE}); the two do not substitute for each other.
 
+Three more entry points belong here: the \texttt{--print-theme} launch argument prints the requested theme, the effective palette source and the Slint style actually compiled into this binary, and is the only way to verify the runtime palette against the \texttt{SLINT_STYLE} build-time style; interface scaling follows the system \texttt{scale_factor}, invalid values fall back to 1.0, and there is no separate scaling or font-size setting (no CLI switch, settings item or environment variable); the \textbf{Settings $\to$ Language} submenu lists nine entries (中文、English、Français、Español、Português、日本語、한국어、Русский、Deutsch), the current language is ticked, and picking one switches at once and persists to \texttt{settings.language} for the next launch.
+
 \section{Undo Is Versioning: the Time Machine}
 
 Yeban has no separate "version history" feature: every edit is a commit, and undo/
