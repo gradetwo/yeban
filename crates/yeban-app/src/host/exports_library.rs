@@ -6513,7 +6513,6 @@ pub fn wire_module_actions_with_shared(
             }
             let assets_shared = port.assets_for_save_shared();
             report_wav_progress(&ui, &target);
-            ui.set_export_wav_exporting(true);
             let wav_progress =
                 std::sync::Arc::new(crate::export_wav::WavRenderProgress::new());
             ui.set_export_wav_progress(if wav_options.frames > 0 { 0 } else { -1 });
@@ -6521,6 +6520,9 @@ pub fn wire_module_actions_with_shared(
             if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                 *slot = Some(std::sync::Arc::clone(&cancel));
             }
+            // T-FIX-2016747：先装取消令牌，再让“取消导出”按钮可见；按钮一旦可见，
+            // 单击就必然能命中在途 worker，不会落在令牌尚未装入的空窗里。
+            ui.set_export_wav_exporting(true);
             let worker_cancel = std::sync::Arc::clone(&cancel);
             ui.set_export_wav_preflight(
                 format!(

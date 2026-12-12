@@ -1022,7 +1022,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     }
 
     let mut output = plan
-        .execute_with_progress(tapped, progress)
+        .execute_with_progress_cancellable(tapped, progress, cancel.as_deref())
         .map_err(|error| match error {
             RenderError::Cancelled => WavExportError::Cancelled,
             other => WavExportError::Render(other.to_string()),
