@@ -84,6 +84,8 @@ contrairement au \texttt{pan} de la région, identitaire au centre.
 \textbf{Deux absences.}La couche de piste n'a qu'un seul panoramique, sans mode
 dual pan ni balance ; l'export est toujours stéréo, sans option de réduction mono.
 
+La loi de panoramique par défaut est la puissance constante $-3$ dB ; \texttt{pan\_law} est un champ du projet (les autres choix sont linéaire, puissance constante $-4{,}5$ dB et puissance constante $-6$ dB), et l'interface n'expose pas encore de sélecteur.
+
 \subsection{Sourdine / solo et la tranche master}
 
 Le solo suit une règle : dès qu'une piste est en solo, toute piste qui n'est ni en solo ni
@@ -125,7 +127,7 @@ Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un cli
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-Le fader montré ici est \texttt{volume\_db} (volume de piste), plage $-60$ à $+6$ dB ; il multiplie le signal avant la chaîne d'inserts, donc le déplacer change le niveau que voit le compresseur. \texttt{output\_gain\_db} est autre chose : le gain de sortie de la tranche de console en dernière étape, plage $-60$ à $+24$ dB, sans affichage ni commande dans l'interface, écrit uniquement par l'automatisation ou MCP. Ne confondez pas les deux.
+Le fader montré ici est \texttt{volume\_db} (volume de piste), dont la plage d'interface du fader va de $-60$ à $+6$ dB, tandis que \texttt{volume\_db} et le gain de départ partagent un domaine d'automatisation et d'édition de $-60$ à $+12$ dB : au-delà de $+6$, le fader bute en haut et la lecture affiche toujours la valeur réelle ; il multiplie le signal avant la chaîne d'inserts, donc le déplacer change le niveau que voit le compresseur. \texttt{output\_gain\_db} est autre chose : le gain de sortie de la tranche de console en dernière étape, plage $-60$ à $+24$ dB, sans affichage ni commande dans l'interface, écrit uniquement par l'automatisation ou MCP. Ne confondez pas les deux. Pas du fader : 0,75 dB/px au glissement, 0,1 dB/px avec Maj pour le réglage fin.
 
 \subsection{Chaîne d'appareils du bus principal}
 

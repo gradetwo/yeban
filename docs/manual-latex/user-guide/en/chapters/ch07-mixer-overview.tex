@@ -82,6 +82,8 @@ any tiny non-zero value drops both channels by $-$3\,dB at once, unlike a region
 \textbf{Two absences.}The track layer has a single pan, with no dual-pan or
 balance mode; export is always stereo, with no mono downmix option.
 
+The pan law defaults to constant power $-3$ dB; \texttt{pan\_law} is a project field (the other options are linear, constant power $-4.5$ dB and constant power $-6$ dB), and the interface does not expose a selector yet.
+
 \subsection{Mute / solo and the master strip}
 
 Solo follows one rule: when any track is soloed, every track that is neither soloed nor
@@ -128,7 +130,7 @@ Reorder the chain with the ↑/↓ buttons on the device card: one click moves a
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-The fader shown here is \texttt{volume\_db} (track volume), range $-60$ to $+6$ dB; it multiplies the signal before the insert chain, so moving it changes the level the compressor sees. \texttt{output\_gain\_db} is different: it is the channel strip's final output gain, range $-60$ to $+24$ dB, with no interface readout or control, writable only by automation or MCP. Do not read the two as one fader.
+The fader shown here is \texttt{volume\_db} (track volume), with a fader UI range of $-60$ to $+6$ dB, while \texttt{volume\_db} and send gain share an automation and edit domain of $-60$ to $+12$ dB: above $+6$ the fader pins at the top and the readout still shows the actual value; it multiplies the signal before the insert chain, so moving it changes the level the compressor sees. \texttt{output\_gain\_db} is different: it is the channel strip's final output gain, range $-60$ to $+24$ dB, with no interface readout or control, writable only by automation or MCP. Do not read the two as one fader. Fader step: 0.75 dB/px when dragging, 0.1 dB/px with Shift for fine adjustment.
 
 \subsection{Master Bus Device Chain}
 

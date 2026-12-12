@@ -89,6 +89,8 @@ identisch ist.
 \textbf{Zwei Lücken.}Die Spurebene hat ein einziges Panorama, keinen Dual-Pan-
 oder Balance-Modus; der Export ist immer stereo, ohne Mono-Downmix-Option.
 
+Die Panoramaregel ist standardmäßig konstante Leistung $-3$ dB; \texttt{pan\_law} ist ein Projektfeld (die weiteren Optionen sind linear, konstante Leistung $-4{,}5$ dB und konstante Leistung $-6$ dB), und die Oberfläche bietet noch keine Auswahl dafür.
+
 \subsection{Stumm / Solo und der Master-Kanalzug}
 
 Solo folgt einer Regel: Sobald eine Spur solo geschaltet ist, verstummt jede Spur, die
@@ -139,7 +141,7 @@ Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick versch
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-Der hier gezeigte Fader ist \texttt{volume\_db} (Spurlautstärke), Bereich $-60$ bis $+6$ dB; er multipliziert das Signal vor der Insert-Kette, daher ändert sein Verschieben den Pegel, den der Kompressor sieht. \texttt{output\_gain\_db} ist etwas anderes: der Ausgangs-Gain des Kanalstreifens als letzte Stufe, Bereich $-60$ bis $+24$ dB, ohne Anzeige oder Bedienelement in der Oberfläche; nur Automation oder MCP können ihn schreiben. Beide nicht als denselben Fader lesen.
+Der hier gezeigte Fader ist \texttt{volume\_db} (Spurlautstärke), wobei der Fader-Bereich der Oberfläche $-60$ bis $+6$ dB beträgt, während \texttt{volume\_db} und Send-Gain gemeinsam den Automations- und Bearbeitungsbereich $-60$ bis $+12$ dB haben: oberhalb von $+6$ steht der Fader am Anschlag und die Anzeige zeigt weiterhin den tatsächlichen Wert; er multipliziert das Signal vor der Insert-Kette, daher ändert sein Verschieben den Pegel, den der Kompressor sieht. \texttt{output\_gain\_db} ist etwas anderes: der Ausgangs-Gain des Kanalstreifens als letzte Stufe, Bereich $-60$ bis $+24$ dB, ohne Anzeige oder Bedienelement in der Oberfläche; nur Automation oder MCP können ihn schreiben. Beide nicht als denselben Fader lesen. Fader-Schrittweite: 0,75 dB/px beim Ziehen, 0,1 dB/px mit Umschalt für die Feinregelung.
 
 \subsection{Gerätekette des Master-Busses}
 

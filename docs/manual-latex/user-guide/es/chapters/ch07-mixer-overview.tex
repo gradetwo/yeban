@@ -91,6 +91,8 @@ región, que es idéntico en el centro.
 \textbf{Dos ausencias.}La capa de pista tiene un solo panorama, sin modo dual pan
 ni balance; la exportación es siempre estéreo, sin opción de reducción a mono.
 
+La ley de panorama por defecto es potencia constante $-3$ dB; \texttt{pan\_law} es un campo del proyecto (las otras opciones son lineal, potencia constante $-4{,}5$ dB y potencia constante $-6$ dB), y la interfaz todavía no expone un selector.
+
 \subsection{Silencio / solo y la tira maestra}
 
 El solo sigue una regla: cuando una pista está en solo, toda pista que no esté en solo ni
@@ -141,7 +143,7 @@ Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un cli
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-El fader mostrado aquí es \texttt{volume\_db} (volumen de pista), rango $-60$ a $+6$ dB; multiplica la señal antes de la cadena de inserciones, así que al moverlo cambia el nivel que ve el compresor. \texttt{output\_gain\_db} es otra cosa: la ganancia de salida de la tira de canal como última etapa, rango $-60$ a $+24$ dB, sin lectura ni control en la interfaz, y solo la automatización o MCP pueden escribirla. No leas ambos como un mismo fader.
+El fader mostrado aquí es \texttt{volume\_db} (volumen de pista), con un rango de interfaz del fader de $-60$ a $+6$ dB, mientras que \texttt{volume\_db} y la ganancia de envío comparten un dominio de automatización y edición de $-60$ a $+12$ dB: por encima de $+6$ el fader queda a tope y la lectura sigue mostrando el valor real; multiplica la señal antes de la cadena de inserciones, así que al moverlo cambia el nivel que ve el compresor. \texttt{output\_gain\_db} es otra cosa: la ganancia de salida de la tira de canal como última etapa, rango $-60$ a $+24$ dB, sin lectura ni control en la interfaz, y solo la automatización o MCP pueden escribirla. No leas ambos como un mismo fader. Paso del fader: 0,75 dB/px al arrastrar y 0,1 dB/px con Mayús para el ajuste fino.
 
 \subsection{Cadena de dispositivos del bus maestro}
 

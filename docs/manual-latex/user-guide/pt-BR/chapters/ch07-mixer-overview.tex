@@ -89,6 +89,8 @@ no centro.
 \textbf{Duas ausências.}A camada de faixa tem um único pan, sem modo dual pan ou
 balance; a exportação é sempre estéreo, sem opção de redução para mono.
 
+A lei de pan padrão é potência constante $-3$ dB; \texttt{pan\_law} é um campo do projeto (as outras opções são linear, potência constante $-4{,}5$ dB e potência constante $-6$ dB), e a interface ainda não expõe um seletor.
+
 \subsection{Mudo / solo e a tira mestre}
 
 O solo segue uma regra: quando uma faixa está em solo, toda faixa que não está em solo nem
@@ -138,7 +140,7 @@ Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique mo
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-O fader mostrado aqui é \texttt{volume\_db} (volume da faixa), faixa de $-60$ a $+6$ dB; ele multiplica o sinal antes da cadeia de inserts, então movê-lo muda o nível que o compressor vê. \texttt{output\_gain\_db} é outra coisa: o ganho de saída da tira de canal como último estágio, faixa de $-60$ a $+24$ dB, sem leitura nem controle na interface, gravável apenas por automação ou MCP. Não trate os dois como o mesmo fader.
+O fader mostrado aqui é \texttt{volume\_db} (volume da faixa), com faixa de interface do fader de $-60$ a $+6$ dB, enquanto \texttt{volume\_db} e o ganho de envio compartilham um domínio de automação e edição de $-60$ a $+12$ dB: acima de $+6$ o fader fica no topo e a leitura continua mostrando o valor real; ele multiplica o sinal antes da cadeia de inserts, então movê-lo muda o nível que o compressor vê. \texttt{output\_gain\_db} é outra coisa: o ganho de saída da tira de canal como último estágio, faixa de $-60$ a $+24$ dB, sem leitura nem controle na interface, gravável apenas por automação ou MCP. Não trate os dois como o mesmo fader. Passo do fader: 0,75 dB/px ao arrastar e 0,1 dB/px com Shift para ajuste fino.
 
 \subsection{Cadeia de dispositivos do barramento principal}
 
