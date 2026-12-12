@@ -9161,24 +9161,6 @@ mod transport_config_tests {
                 ..
             } => (message.as_str(), data),
             other => panic!("期望领域失败, 实际 {other:?}"),
-
-mod hex_color_write_tests {
-    use super::*;
-
-    fn fault_text(fault: &Fault) -> String {
-        format!("{fault:?}")
-    }
-
-    #[test]
-    fn section_color_rejects_invalid_hex_loudly() {
-        for bad in ["red", "#12", "#gggggg"] {
-            let payload: Map<String, Value> =
-                serde_json::from_value(serde_json::json!({ "color": bad })).unwrap();
-            let fault = parse_section_patch(&payload).expect_err("非法段落色必须被拒");
-            assert!(
-                fault_text(&fault).contains("#RRGGBB"),
-                "错误信息须含合法写法: {fault:?}"
-            );
         }
     }
 
@@ -9219,7 +9201,31 @@ mod hex_color_write_tests {
             "改预备拍不得把用户调好的音量打回缺省"
         );
         assert_eq!(new_config.count_in_bars, 1);
+    }
+}
 
+#[cfg(test)]
+mod hex_color_write_tests {
+    use super::*;
+
+    fn fault_text(fault: &Fault) -> String {
+        format!("{fault:?}")
+    }
+
+    #[test]
+    fn section_color_rejects_invalid_hex_loudly() {
+        for bad in ["red", "#12", "#gggggg"] {
+            let payload: Map<String, Value> =
+                serde_json::from_value(serde_json::json!({ "color": bad })).unwrap();
+            let fault = parse_section_patch(&payload).expect_err("非法段落色必须被拒");
+            assert!(
+                fault_text(&fault).contains("#RRGGBB"),
+                "错误信息须含合法写法: {fault:?}"
+            );
+        }
+    }
+
+    #[test]
     fn scene_color_rejects_invalid_hex_loudly() {
         let payload: Map<String, Value> =
             serde_json::from_value(serde_json::json!({ "color": "red" })).unwrap();
