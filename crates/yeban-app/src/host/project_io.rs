@@ -889,13 +889,10 @@ impl PortOpenProject {
         );
         let view = project_with_view_state(&project, ui)
             .map_err(|error| format!("`{label}` 投影失败（当前工程一位没动）: {error}"))?;
-        self.port.open_project_session(
-            format!("open {label}"),
-            project,
-            assets,
-            &history_dag,
-            now_ms(),
-        )?;
+        // label 是裸来源（路径），动词 `open` 由 genesis 唯一添加一次
+        // （T-FIX-2016755：这里再加一次会得到 `open open <路径>`）。
+        self.port
+            .open_project_session(label, project, assets, &history_dag, now_ms())?;
         self.port.replace_embedded_presets(embedded_presets);
         self.port.replace_proposals(proposals);
         crate::dirty_guard::mark_saved(self.port.display().head);

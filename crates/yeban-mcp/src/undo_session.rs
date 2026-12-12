@@ -833,6 +833,9 @@ impl UndoSession {
     }
 
     /// 打开一个工程，但**共享调用方已经持有的那一份工程文档**（⛔ 不复制）。
+    ///
+    /// `label` 是**裸来源**（如工程路径），不得预加动词：根提交的
+    /// `open <label>` 只在这里组装一次（T-FIX-2016755）。
     pub fn open_from_shared(
         label: impl Into<String>,
         author: &str,
@@ -1170,4 +1173,29 @@ fn record_history_stats_scan() {
 thread_local! {
     static FIRST_PARENT_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static HISTORY_STATS_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UndoSession;
+    use yeban_model::YebanProjectV1;
+
+    /// T-FIX-2016755：裸 label 打开时根提交只带一个动词 `open`。
+    /// 调用方（应用内打开 / 启动直开 / CLI）一律传裸来源，
+    /// 动词只在 `open_from_shared` 组装一次，不得预加前缀。
+    #[test]
+    fn open_root_message_has_single_open_verb() {
+        let label = r"C:\music\time-machine-test.yeban";
+        let session = UndoSession::open(
+            label,
+            "yeban-app",
+            YebanProjectV1::default(),
+            1_700_000_000_000,
+        )
+        .expect("open session");
+        assert_eq!(session.label(), label);
+        let head = session.display().head.expect("genesis head");
+        let root = session.graph().commit(&head).expect("root commit");
+        assert_eq!(root.message, format!("open {label}"));
+    }
 }
