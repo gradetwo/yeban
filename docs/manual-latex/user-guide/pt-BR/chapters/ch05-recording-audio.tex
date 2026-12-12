@@ -110,7 +110,7 @@ As marcas hoje não têm representação visível: a barra de transporte apenas 
 
 \subsection{Metrônomo, contagem de entrada e gravação}
 
-Os cliques da contagem de entrada são os do metrônomo: mesmo som, mesmo volume, definido pelo
+Os cliques da contagem de entrada\index{contagem de entrada (count-in)}\index{contagem regressiva (count-in)} são os do metrônomo: mesmo som, mesmo volume, definido pelo
 volume do metrônomo da barra de transporte ($-$ , porcentagem, $+$ , passo 5, faixa 0--100,
 padrão 100; em barra estreita vai para o menu «\ldots»). A contagem de entrada só conta compassos
 \textbf{antes} de gravar; a reprodução normal nunca conta, porque é o pré-roll de uma tomada.
@@ -151,7 +151,7 @@ Entrada em linha de comando: \texttt{--midi-in} abre uma porta de entrada MIDI f
 
 Backends de plataforma: a entrada MIDI física é fornecida pela biblioteca \texttt{midir}. No Windows ela usa o backend padrão do Windows do midir, no macOS o CoreMIDI, no Linux o ALSA; um dispositivo precisa estar visível para o sistema operacional antes de poder aparecer na lista de portas.
 
-O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa contagem regressiva e não produz nenhum clipe de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
+O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa a contagem de entrada e não produz nenhum clipe de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
 
 \subsection{Saída MIDI por hardware e host de relógio}
 

@@ -66,7 +66,7 @@ Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las tecla
   \item[Cmd/Ctrl+T] Dividir el clip seleccionado en el cabezal de reproducción\index{seguimiento del cabezal (playhead follow)}.
   \item[Cmd/Ctrl+C / V / X] Copiar / pegar / cortar notas, clips o automatización.
   \item[Cmd/Ctrl+A] Seleccionar todas las notas del ámbito actual del piano roll.
-  \item[Cmd/Ctrl+Alt+D] Recorrer la cuenta atrás en niveles 0/1/2 compases.
+  \item[Cmd/Ctrl+Alt+D] Recorrer el compás de entrada en niveles 0/1/2 compases.
   \item[Cmd/Ctrl+M] Silenciar el clip seleccionado.
   \item[Cmd/Ctrl+Alt+Right] Panorama de la pista seleccionada a la derecha 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
   \item[Cmd/Ctrl+Alt+Left] Panorama de la pista seleccionada a la izquierda 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
@@ -230,7 +230,7 @@ En entrada de texto sin composición IME (\texttt{PassThrough}), rige la regla d
 \label{fig:ch09-shortcut-source}
 \end{figure}
 
-\subsection{Volumen del metrónomo y niveles de cuenta atrás}
+\subsection{Volumen del metrónomo y niveles del compás de entrada}
 
 Junto al botón del metrónomo en la barra de transporte hay un control escalonado de tres partes: \texttt{$-$} a la izquierda, la lectura en el centro, \texttt{$+$} a la derecha (ids de accesibilidad \texttt{transport-metronome-volume} con \texttt{-down} / \texttt{-readout} / \texttt{-up}). La lectura va de \textbf{0--100} (por ciento) con valor por defecto \textbf{100}; cada pulsación avanza $\pm$5 y el host vuelve a acotar los valores fuera de rango. El volumen es solo un campo del proyecto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); los cambios pasan por el mismo punto de construcción \texttt{Op::SetTransportConfig}, así que son \textbf{deshacibles y se guardan con el proyecto}. No cambia de motor ni detiene el transporte: la instantánea del motor multiplica el porcentaje en el plan del metrónomo.
 

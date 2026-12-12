@@ -118,10 +118,13 @@ dans la barre de menus système et n'occupe pas de place dans la fenêtre) :
 lecture / pause (Space), arrêt, retour à \texttt{001.01.000}, bascule de la
 Le code temporel de l'afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
 Lorsque le projet comporte des cartes de tempo ou de chiffrage de mesure, le timecode du transport est produit par le formateur de grille du projet (\texttt{grid.timecode\_at}) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
-lecture en boucle (C), métronome\index{métronome} et décompte, ainsi que l'affichage du tempo (BPM),
+lecture en boucle (C), métronome\index{métronome} et compte à rebours, ainsi que l'affichage du tempo (BPM),
 modifiable par clic (cliquer sur l'affichage, saisir une valeur, valider avec
 Entrée). Le tap tempo n'est pas dans la barre de transport : il se trouve dans
 le sélecteur de démarrage. Le décompte n'a pas de bouton sur la barre de transport elle-même : on cycle 0/1/2 mesures depuis la ligne de décompte de la couche de débordement « \ldots » ou depuis le menu Transport (Cmd/Ctrl+Alt+D) ; le bouton du métronome et son volume n'apparaissent sur la barre que si elle mesure au moins 2200px de large, et passent dans la couche de débordement si elle est plus étroite ; pendant l'enregistrement, seul le nombre de secondes restantes est affiché.
+Le nombre de mesures du compte à rebours se règle en cliquant sur le bouton
+« compte à rebours » de la barre de transport (0/1/2 mesures) ou depuis le menu Transport
+(Cmd/Ctrl+Alt+D) ; pendant l'enregistrement, seul le nombre de secondes restantes est affiché.
 À côté de l'interrupteur du métronome se trouve le réglage de son volume (bouton $-$ , lecture en pourcentage, bouton $+$ , pas de 5, plage 0--100, valeur par défaut 100) ; quand la barre de transport est étroite, il passe dans le menu « \ldots », qui expose également les actions d'exportation audio et de stems.
 À sa droite se trouve le sélecteur d'espace de travail :
 espace de travail par défaut, mode Live (flux Clip), mode Arrangement linéaire

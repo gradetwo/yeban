@@ -104,14 +104,14 @@ placer une prise partielle. Si un ancien clip ne chevauche que partiellement l'i
 Les points n'ont aujourd'hui aucune représentation visible : la barre de transport déclare seulement des propriétés de ticks IN/OUT et n'affiche aucune valeur ; la règle et la vue d'arrangement ne dessinent aucune
 bande de punch. L'enregistrement en boucle a deux dégradations : si la plage de boucle est de longueur nulle ou inconvertible, ou si le départ de capture est déjà après la fin de boucle, le passage dégrade en enregistrement en un seul passage et ne coupe plus de prises par tour.
 
-\subsection{Métronome, décompte et enregistrement}
+\subsection{Métronome, compte à rebours et enregistrement}
 
-Les clics du décompte\index{décompte (count-in)} sont ceux du métronome : même son, même volume, réglé par le volume du
+Les clics du compte à rebours\index{compte à rebours (count-in)}\index{décompte (count-in)} sont ceux du métronome : même son, même volume, réglé par le volume du
 métronome de la barre de transport ($-$ , pourcentage, $+$ , pas de 5, plage 0--100, défaut 100 ;
-en barre étroite, il passe dans le menu « \ldots »). Le décompte ne compte des mesures que
+en barre étroite, il passe dans le menu « \ldots »). Le compte à rebours ne compte des mesures que
 \textbf{avant} l'enregistrement ; la lecture normale ne compte jamais, car il sert de pré-roulis à la prise.
 C'est aussi pourquoi il sonne même métronome coupé : lancer un enregistrement avec 1 ou 2 mesures de
-décompte produit exactement ces clics (l'hôte force un plan de métronome pour le pré-roulis puis rétablit
+compte à rebours produit 4–8 clics en 4/4 — un par temps (1 mesure = 4 clics, 2 mesures = 8) (l'hôte force un plan de métronome pour le pré-roulis puis rétablit
 l'état d'avant la prise au départ de celle-ci). Pour un clic sur chaque temps pendant l'enregistrement,
 laissez le métronome activé. Chemin de l'interrupteur : \texttt{Cmd/Ctrl+Alt+D} parcourt 0 $\to$ 1 $\to$ 2 $\to$ 0 mesures, le menu propose trois entrées (décompte : coupé / 1 mesure / 2 mesures), le défaut est 0 (coupé) et avant l'enregistrement l'interface affiche le compte à rebours en secondes restantes.
 
