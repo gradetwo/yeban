@@ -427,7 +427,8 @@ pub fn usage_text() -> String {
                            自 2026-11-12 起为默认 feature); `--no-default-features`
                            构建给这个开关 = 用法错误 (退出码 {usage})
   --overview-score-only     `--export-song-overview` 与 `--export-song-overview-html` 的**口径修饰**: 跳过整曲渲染, 只出谱面
-                           分析 (回执 `render=score-only`, JSON 多一个 `renderMode` 字段);
+                           分析 (回执 `render=score-only`; JSON 与 MCP `scoreOnly` 同语义: `renderMode`/`scoreOnly`/
+                           `audioUnavailable` 为真且音频派生字段被剥离, HTML 带「没有做音频分析」声明);
                            单独给 = 用法错误 (它只改那一份产物的口径, 没有东西可修饰)
   --apply-ops <ops.json>    按 ops JSON 文件对当前工程做一次**批量编辑** (B 级缺口: ops 形态以
                            `OP_KINDS` 为准, 以前只有 MCP `propose_section` / `yeban_edit_notes` 能执行,

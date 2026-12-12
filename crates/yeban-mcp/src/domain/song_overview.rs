@@ -505,7 +505,8 @@ const SCORE_ONLY_AUDIO_BAR_FIELDS: &[&str] =
     &["lufs_short", "lufs_momentary_max", "bands_tilted_db"];
 const SCORE_ONLY_AUDIO_SUMMARY_FIELDS: &[&str] = &["dynamic_range_lu"];
 
-fn strip_audio_fields_for_score_only(object: &mut serde_json::Map<String, Value>) {
+/// CLI 出口（`--overview-score-only`）与 MCP 共用同一剥离口径（T-FIX-2017560）。
+pub fn strip_audio_fields_for_score_only(object: &mut serde_json::Map<String, Value>) {
     if let Some(rows) = object.get_mut("bar_series").and_then(Value::as_array_mut) {
         for row in rows {
             if let Some(row) = row.as_object_mut() {
