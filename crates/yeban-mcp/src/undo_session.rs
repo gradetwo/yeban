@@ -15,8 +15,9 @@ use yeban_model::{
 /// 主分支名（与 `yeban-model` / `domain::MAIN_BRANCH` 同一个字面量，只此一处）。
 pub const MAIN_BRANCH: &str = "main";
 
-/// **无分支**的响亮显示值（T-FIX-2005299）。
-pub const NO_BRANCH_LABEL: &str = "无分支";
+/// **无分支**哨兵（T-FIX-2016692 F-02）：空串表示无分支，展示层按当前
+/// 语言渲染「无分支」，不再用中文硬编码覆盖 Slint @tr 默认值。
+pub const NO_BRANCH_LABEL: &str = "";
 
 /// 撤销类操作最多一次撤多少步（防止 `steps: u32::MAX` 把会话拖死）。
 pub const MAX_STEPS: usize = 10_000;
@@ -398,7 +399,7 @@ pub struct UndoDisplay {
 }
 
 impl UndoDisplay {
-    /// 顶栏 / 工具响应里要显示的分支名（T-FIX-2005299）。
+    /// 顶栏 / 工具响应里的分支名；无分支时为空哨兵（展示层本地化）。
     #[must_use]
     pub fn branch_label(&self) -> &str {
         if self.branch_present {

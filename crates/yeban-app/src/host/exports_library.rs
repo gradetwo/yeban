@@ -9690,7 +9690,7 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
     ui.set_undo_depth(clamp(display.undoable));
     ui.set_undo_undone(clamp(display.undone));
     ui.set_undo_commit_count(clamp(display.commit_count));
-    ui.set_branch_name(display.branch_label().into());
+    ui.set_branch_name(crate::i18n::branch_name_text(display.branch_label()).into());
     let (node_labels, node_hidden) =
         undo_tree_projection(&graph, display.head, display.first_parent_commits);
     ui.set_undo_node_count(clamp(node_labels.len()));
@@ -9700,8 +9700,8 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
 
 /// 只同步顶栏分支名（T-FIX-2005299：心跳每跳调一次，变了才写）。
 pub fn apply_branch_name(ui: &MainWindow, display: &crate::undo::UndoDisplay) {
-    let label = display.branch_label();
-    if ui.get_branch_name().as_str() != label {
+    let label = crate::i18n::branch_name_text(display.branch_label());
+    if ui.get_branch_name().as_str() != label.as_str() {
         ui.set_branch_name(label.into());
     }
 }
@@ -9722,7 +9722,7 @@ pub(super) fn undo_tree_projection(
             cursor.and_then(|id| graph.commits.get(&id)),
             (Vec::new(), 0)
         );
-        labels.push(commit.message.clone());
+        labels.push(crate::i18n::history_label_text(commit));
         cursor = commit.first_parent();
     }
     (

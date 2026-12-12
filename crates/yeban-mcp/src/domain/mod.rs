@@ -2782,6 +2782,8 @@ pub fn commit_summary(commit: &yeban_model::Commit) -> Value {
         "id": commit.id.to_canonical_string(),
         "branch": commit.branch_id,
         "message": commit.message,
+        "labelKey": commit.label_key,
+        "labelParams": commit.label_params,
         "parents": commit.parents.iter().map(|p| p.to_canonical_string()).collect::<Vec<_>>(),
         "parentCount": commit.parents.len(),
         "isMerge": commit.parents.len() > 1,

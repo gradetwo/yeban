@@ -5073,3 +5073,319 @@ msgstr "Backend default"
 
 msgid "导出与实时监听都按级联求值"
 msgstr "Cascade evaluation applies to both export and live monitoring"
+
+# T-FIX-2016692 历史标签稳定键
+msgid "切换轨道冻结"
+msgstr "Toggle track freeze"
+
+msgid "设置音符力度"
+msgstr "Set note velocity"
+
+msgid "添加自动化点"
+msgstr "Add automation point"
+
+msgid "添加播放标记"
+msgstr "Add playback marker"
+
+msgid "添加/编辑自动化点"
+msgstr "Add/edit automation point"
+
+msgid "新建音符"
+msgstr "Add note"
+
+msgid "步进格编辑"
+msgstr "Step grid edit"
+
+msgid "设备参数"
+msgstr "Device parameters"
+
+msgid "旁通全部设备"
+msgstr "Bypass all devices"
+
+msgid "清除片段淡入淡出"
+msgstr "Clear clip fade"
+
+msgid "应用操作（命令行）"
+msgstr "Apply operations (command line)"
+
+msgid "连接路由"
+msgstr "Connect routing"
+
+msgid "创建文件夹轨道"
+msgstr "Create folder track"
+
+msgid "创建 MIDI 片段"
+msgstr "Create MIDI clip"
+
+msgid "创建发送"
+msgstr "Create send"
+
+msgid "创建轨道"
+msgstr "Create track"
+
+msgid "剪切片段"
+msgstr "Cut clip"
+
+msgid "剪切音符"
+msgstr "Cut notes"
+
+msgid "切换自动化点曲线"
+msgstr "Cycle automation point curve"
+
+msgid "切换自动化写入模式"
+msgstr "Cycle automation write mode"
+
+msgid "切换压缩比"
+msgstr "Cycle compressor ratio"
+
+msgid "切换侧链键源"
+msgstr "Cycle sidechain key source"
+
+msgid "删除自动化点"
+msgstr "Delete automation point"
+
+msgid "删除播放标记"
+msgstr "Delete playback marker"
+
+msgid "删除选区"
+msgstr "Delete selection"
+
+msgid "删除轨道"
+msgstr "Delete track"
+
+msgid "断开路由"
+msgstr "Disconnect routing"
+
+msgid "拖动自动化点"
+msgstr "Drag automation point"
+
+msgid "拖动片段淡入淡出"
+msgstr "Drag clip fade"
+
+msgid "复制片段放置"
+msgstr "Duplicate clip placement"
+
+msgid "复制选区"
+msgstr "Duplicate selection"
+
+msgid "橡皮擦：删除音符"
+msgstr "Eraser: delete note"
+
+msgid "片段淡入淡出"
+msgstr "Fade clip"
+
+msgid "生成鼓型"
+msgstr "Generate drum pattern"
+
+msgid "人性化片段"
+msgstr "Humanize clip"
+
+msgid "导入 MusicXML"
+msgstr "Import MusicXML"
+
+msgid "插入混音通道 EQ"
+msgstr "Insert mixer channel EQ"
+
+msgid "安装乐器"
+msgstr "Install instrument"
+
+msgid "切刀：分割音符"
+msgstr "Knife: split note"
+
+msgid "合并片段放置"
+msgstr "Merge clip placements"
+
+msgid "MIDI 输入音符"
+msgstr "MIDI input notes"
+
+msgid "MIDI 实时音符"
+msgstr "MIDI live note"
+
+msgid "MIDI 快速上手"
+msgstr "MIDI quickstart"
+
+msgid "移动设备"
+msgstr "Move device"
+
+msgid "移动主设备"
+msgstr "Move master device"
+
+msgid "将轨道移入文件夹"
+msgstr "Move track into folder"
+
+msgid "将轨道移出文件夹"
+msgstr "Move track out of folder"
+
+msgid "移动轨道"
+msgstr "Move track"
+
+msgid "静音片段"
+msgstr "Mute clip"
+
+msgid "按毫秒微移片段"
+msgstr "Nudge clip by ms"
+
+msgid "微移选区"
+msgstr "Nudge selection"
+
+msgid "数值设置音符力度"
+msgstr "Set note velocity (numeric)"
+
+msgid "粘贴自动化"
+msgstr "Paste automation"
+
+msgid "粘贴片段"
+msgstr "Paste clip"
+
+msgid "粘贴音符"
+msgstr "Paste notes"
+
+msgid "铅笔：添加音符"
+msgstr "Pencil: add note"
+
+msgid "钢琴卷帘：自动创建 MIDI 轨道"
+msgstr "Piano roll: auto-create MIDI track"
+
+msgid "钢琴卷帘：自动安装乐器"
+msgstr "Piano roll: auto-install instrument"
+
+msgid "放置导入的音频片段"
+msgstr "Place imported audio clip"
+
+msgid "量化片段"
+msgstr "Quantize clip"
+
+msgid "录制音频片段"
+msgstr "Record audio clip"
+
+msgid "录制音频条"
+msgstr "Record audio take"
+
+msgid "录制自动化：轨道声像"
+msgstr "Record automation: track pan"
+
+msgid "录制自动化：轨道音量"
+msgstr "Record automation: track volume"
+
+msgid "移除设备"
+msgstr "Remove device"
+
+msgid "移除插入效果"
+msgstr "Remove insert"
+
+msgid "移除主设备"
+msgstr "Remove master device"
+
+msgid "移除发送"
+msgstr "Remove send"
+
+msgid "重命名播放标记"
+msgstr "Rename playback marker"
+
+msgid "重命名轨道"
+msgstr "Rename track"
+
+msgid "调整片段时长"
+msgstr "Resize clip duration"
+
+msgid "调整鼓型长度"
+msgstr "Resize drum pattern"
+
+msgid "调整选区时长"
+msgstr "Resize selection duration"
+
+msgid "重新连接路由"
+msgstr "Rewire routing"
+
+msgid "选择：移动片段"
+msgstr "Select: move clip"
+
+msgid "设置片段音频变换"
+msgstr "Set clip audio transform"
+
+msgid "设置片段淡入淡出"
+msgstr "Set clip fade"
+
+msgid "设置片段增益"
+msgstr "Set clip gain"
+
+msgid "设置设备 EQ 曲线"
+msgstr "Set device EQ curve"
+
+msgid "设置宏"
+msgstr "Set macro"
+
+msgid "设置音符通道"
+msgstr "Set note channel"
+
+msgid "设置发送增益"
+msgstr "Set send gain"
+
+msgid "设置速度"
+msgstr "Set tempo"
+
+msgid "设置轨道采样器八度覆盖"
+msgstr "Set track sampler octave override"
+
+msgid "设置轨道采样器"
+msgstr "Set track sampler"
+
+msgid "模拟无资产索引的旧工程"
+msgstr "Simulate a legacy project without asset index"
+
+msgid "在播放头处分割片段"
+msgstr "Split clip at playhead"
+
+msgid "切换自动化读取"
+msgstr "Toggle automation read"
+
+msgid "切换文件夹折叠"
+msgstr "Toggle folder collapse"
+
+msgid "切换轨道极性"
+msgstr "Toggle track polarity"
+
+msgid "切换轨道独奏安全"
+msgstr "Toggle track solo safe"
+
+msgid "在播放头处修剪片段边缘"
+msgstr "Trim clip edge at playhead"
+
+msgid "修剪片段"
+msgstr "Trim clip"
+
+msgid "力度：调整音符力度"
+msgstr "Velocity: adjust note velocity"
+
+msgid "力度：恢复默认"
+msgstr "Velocity: restore default"
+
+msgid "人声润色并写回片段"
+msgstr "Polish vocal and write back to clip"
+
+msgid "写入钢琴卷帘表情泳道控制点"
+msgstr "Write piano-roll expression lane point"
+
+msgid "冻结轨道（烘焙 WAV）"
+msgstr "Freeze track (bake WAV)"
+
+msgid "切换轨道静音"
+msgstr "Toggle track mute"
+
+msgid "切换轨道独奏"
+msgstr "Toggle track solo"
+
+msgid "打开工程：{}"
+msgstr "Open project: {}"
+
+msgid "合并提案 {}"
+msgstr "Merge proposal {}"
+
+msgid "设置混音通道 EQ 第 {} 段"
+msgstr "Set mixer channel EQ band {}"
+
+msgid "将预设「{}」应用到轨道 {}"
+msgstr "Apply preset “{}” to track {}"
+
+msgid "加载插件：{} → {}"
+msgstr "Load plugin: {} → {}"

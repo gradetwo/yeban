@@ -5073,3 +5073,319 @@ msgstr "백엔드 기본값"
 
 msgid "导出与实时监听都按级联求值"
 msgstr "내보내기와 실시간 모니터링 모두 캐스케이드로 평가됩니다"
+
+# T-FIX-2016692 历史标签稳定键
+msgid "切换轨道冻结"
+msgstr "트랙 프리즈 전환"
+
+msgid "设置音符力度"
+msgstr "노트 벨로시티 설정"
+
+msgid "添加自动化点"
+msgstr "오토메이션 포인트 추가"
+
+msgid "添加播放标记"
+msgstr "재생 마커 추가"
+
+msgid "添加/编辑自动化点"
+msgstr "오토메이션 포인트 추가/편집"
+
+msgid "新建音符"
+msgstr "노트 추가"
+
+msgid "步进格编辑"
+msgstr "스텝 그리드 편집"
+
+msgid "设备参数"
+msgstr "장치 파라미터"
+
+msgid "旁通全部设备"
+msgstr "모든 장치 바이패스"
+
+msgid "清除片段淡入淡出"
+msgstr "클립 페이드 지우기"
+
+msgid "应用操作（命令行）"
+msgstr "작업 적용(명령줄)"
+
+msgid "连接路由"
+msgstr "라우팅 연결"
+
+msgid "创建文件夹轨道"
+msgstr "폴더 트랙 생성"
+
+msgid "创建 MIDI 片段"
+msgstr "MIDI 클립 생성"
+
+msgid "创建发送"
+msgstr "센드 생성"
+
+msgid "创建轨道"
+msgstr "트랙 생성"
+
+msgid "剪切片段"
+msgstr "클립 자르기"
+
+msgid "剪切音符"
+msgstr "노트 자르기"
+
+msgid "切换自动化点曲线"
+msgstr "오토메이션 포인트 커브 전환"
+
+msgid "切换自动化写入模式"
+msgstr "오토메이션 쓰기 모드 전환"
+
+msgid "切换压缩比"
+msgstr "컴프레서 비율 전환"
+
+msgid "切换侧链键源"
+msgstr "사이드체인 키 소스 전환"
+
+msgid "删除自动化点"
+msgstr "오토메이션 포인트 삭제"
+
+msgid "删除播放标记"
+msgstr "재생 마커 삭제"
+
+msgid "删除选区"
+msgstr "선택 영역 삭제"
+
+msgid "删除轨道"
+msgstr "트랙 삭제"
+
+msgid "断开路由"
+msgstr "라우팅 연결 해제"
+
+msgid "拖动自动化点"
+msgstr "오토메이션 포인트 이동"
+
+msgid "拖动片段淡入淡出"
+msgstr "클립 페이드 이동"
+
+msgid "复制片段放置"
+msgstr "클립 배치 복제"
+
+msgid "复制选区"
+msgstr "선택 영역 복제"
+
+msgid "橡皮擦：删除音符"
+msgstr "지우개: 노트 삭제"
+
+msgid "片段淡入淡出"
+msgstr "클립 페이드"
+
+msgid "生成鼓型"
+msgstr "드럼 패턴 생성"
+
+msgid "人性化片段"
+msgstr "클립 휴머나이즈"
+
+msgid "导入 MusicXML"
+msgstr "MusicXML 가져오기"
+
+msgid "插入混音通道 EQ"
+msgstr "믹서 채널 EQ 삽입"
+
+msgid "安装乐器"
+msgstr "악기 설치"
+
+msgid "切刀：分割音符"
+msgstr "칼: 노트 분할"
+
+msgid "合并片段放置"
+msgstr "클립 배치 병합"
+
+msgid "MIDI 输入音符"
+msgstr "MIDI 입력 노트"
+
+msgid "MIDI 实时音符"
+msgstr "MIDI 라이브 노트"
+
+msgid "MIDI 快速上手"
+msgstr "MIDI 퀵스타트"
+
+msgid "移动设备"
+msgstr "장치 이동"
+
+msgid "移动主设备"
+msgstr "마스터 장치 이동"
+
+msgid "将轨道移入文件夹"
+msgstr "트랙을 폴더로 이동"
+
+msgid "将轨道移出文件夹"
+msgstr "트랙을 폴더에서 이동"
+
+msgid "移动轨道"
+msgstr "트랙 이동"
+
+msgid "静音片段"
+msgstr "클립 음소거"
+
+msgid "按毫秒微移片段"
+msgstr "클립을 ms 단위로 이동"
+
+msgid "微移选区"
+msgstr "선택 영역 이동"
+
+msgid "数值设置音符力度"
+msgstr "노트 벨로시티 설정(숫자)"
+
+msgid "粘贴自动化"
+msgstr "오토메이션 붙여넣기"
+
+msgid "粘贴片段"
+msgstr "클립 붙여넣기"
+
+msgid "粘贴音符"
+msgstr "노트 붙여넣기"
+
+msgid "铅笔：添加音符"
+msgstr "연필: 노트 추가"
+
+msgid "钢琴卷帘：自动创建 MIDI 轨道"
+msgstr "피아노롤: MIDI 트랙 자동 생성"
+
+msgid "钢琴卷帘：自动安装乐器"
+msgstr "피아노롤: 악기 자동 설치"
+
+msgid "放置导入的音频片段"
+msgstr "가져온 오디오 클립 배치"
+
+msgid "量化片段"
+msgstr "클립 퀀타이즈"
+
+msgid "录制音频片段"
+msgstr "오디오 클립 녹음"
+
+msgid "录制音频条"
+msgstr "오디오 테이크 녹음"
+
+msgid "录制自动化：轨道声像"
+msgstr "오토메이션 녹음: 트랙 팬"
+
+msgid "录制自动化：轨道音量"
+msgstr "오토메이션 녹음: 트랙 볼륨"
+
+msgid "移除设备"
+msgstr "장치 제거"
+
+msgid "移除插入效果"
+msgstr "인서트 제거"
+
+msgid "移除主设备"
+msgstr "마스터 장치 제거"
+
+msgid "移除发送"
+msgstr "센드 제거"
+
+msgid "重命名播放标记"
+msgstr "재생 마커 이름 변경"
+
+msgid "重命名轨道"
+msgstr "트랙 이름 변경"
+
+msgid "调整片段时长"
+msgstr "클립 길이 조정"
+
+msgid "调整鼓型长度"
+msgstr "드럼 패턴 길이 조정"
+
+msgid "调整选区时长"
+msgstr "선택 영역 길이 조정"
+
+msgid "重新连接路由"
+msgstr "라우팅 다시 연결"
+
+msgid "选择：移动片段"
+msgstr "선택: 클립 이동"
+
+msgid "设置片段音频变换"
+msgstr "클립 오디오 변환 설정"
+
+msgid "设置片段淡入淡出"
+msgstr "클립 페이드 설정"
+
+msgid "设置片段增益"
+msgstr "클립 게인 설정"
+
+msgid "设置设备 EQ 曲线"
+msgstr "장치 EQ 커브 설정"
+
+msgid "设置宏"
+msgstr "매크로 설정"
+
+msgid "设置音符通道"
+msgstr "노트 채널 설정"
+
+msgid "设置发送增益"
+msgstr "센드 게인 설정"
+
+msgid "设置速度"
+msgstr "템포 설정"
+
+msgid "设置轨道采样器八度覆盖"
+msgstr "트랙 샘플러 옥타브 재정의 설정"
+
+msgid "设置轨道采样器"
+msgstr "트랙 샘플러 설정"
+
+msgid "模拟无资产索引的旧工程"
+msgstr "에셋 인덱스 없는 구 프로젝트 시뮬레이션"
+
+msgid "在播放头处分割片段"
+msgstr "재생 헤드에서 클립 분할"
+
+msgid "切换自动化读取"
+msgstr "오토메이션 읽기 전환"
+
+msgid "切换文件夹折叠"
+msgstr "폴더 접기 전환"
+
+msgid "切换轨道极性"
+msgstr "트랙 극성 전환"
+
+msgid "切换轨道独奏安全"
+msgstr "트랙 솔로 세이프 전환"
+
+msgid "在播放头处修剪片段边缘"
+msgstr "재생 헤드에서 클립 가장자리 트림"
+
+msgid "修剪片段"
+msgstr "클립 트림"
+
+msgid "力度：调整音符力度"
+msgstr "벨로시티: 노트 벨로시티 조정"
+
+msgid "力度：恢复默认"
+msgstr "벨로시티: 기본값 복원"
+
+msgid "人声润色并写回片段"
+msgstr "보컬 다듬어 클립에 다시 쓰기"
+
+msgid "写入钢琴卷帘表情泳道控制点"
+msgstr "피아노롤 표현 레인 포인트 쓰기"
+
+msgid "冻结轨道（烘焙 WAV）"
+msgstr "트랙 프리즈(WAV 베이크)"
+
+msgid "切换轨道静音"
+msgstr "트랙 음소거 전환"
+
+msgid "切换轨道独奏"
+msgstr "트랙 솔로 전환"
+
+msgid "打开工程：{}"
+msgstr "프로젝트 열기: {}"
+
+msgid "合并提案 {}"
+msgstr "병합 제안 {}"
+
+msgid "设置混音通道 EQ 第 {} 段"
+msgstr "믹서 채널 EQ 밴드 {} 설정"
+
+msgid "将预设「{}」应用到轨道 {}"
+msgstr "프리셋 '{}'을(를) 트랙 {}에 적용"
+
+msgid "加载插件：{} → {}"
+msgstr "플러그인 로드: {} → {}"

@@ -63,8 +63,14 @@ pub struct Commit {
     pub branch_id: String,
     /// 作者。
     pub author: String,
-    /// 提交消息。
+    /// 提交消息（旧读端兼容与未命中兜底原文；展示优先用稳定键）。
     pub message: String,
+    /// 历史标签稳定键（中文 msgid；旧 history.dag 无此键时为 None）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_key: Option<String>,
+    /// 历史标签占位参数（按 `{}` 顺序）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub label_params: Vec<String>,
     /// 创建时间 (Unix 毫秒)。
     pub created_at: u64,
     /// 本次提交使用的确定性随机种子 [MODEL-AST-005]。
@@ -92,6 +98,19 @@ impl Commit {
     #[must_use]
     pub fn first_parent(&self) -> Option<EntityId> {
         self.parents.first().copied()
+    }
+
+    /// 展示用历史标签：优先存的稳定键+参数；旧提交无键时由 message
+    /// 经注册表映射；未命中返回 None（调用方原样显示 message）。
+    #[must_use]
+    pub fn history_label(&self) -> Option<crate::history_label::HistoryLabel> {
+        if let Some(key) = &self.label_key {
+            return Some(crate::history_label::HistoryLabel {
+                key: key.clone(),
+                params: self.label_params.clone(),
+            });
+        }
+        crate::history_label::history_label_for_message(&self.message)
     }
 
     /// 是否为**合并提交**（父提交多于一个）。
@@ -123,6 +142,10 @@ pub struct CommitDraft {
     pub author: String,
     /// 提交消息。
     pub message: String,
+    /// 历史标签稳定键（None 时写入单点按 message 注册表派生）。
+    pub label_key: Option<String>,
+    /// 历史标签占位参数。
+    pub label_params: Vec<String>,
     /// 创建时间 (Unix 毫秒)。
     pub created_at: u64,
     /// 确定性随机种子。
@@ -147,11 +170,21 @@ impl CommitDraft {
             branch_id: branch_id.into(),
             author: author.into(),
             message: message.into(),
+            label_key: None,
+            label_params: Vec::new(),
             created_at: 0,
             rng_seed: 0,
             ops: Vec::new(),
             snapshot_ref: None,
         }
+    }
+
+    /// 显式设置历史标签稳定键+参数（不设则写入时按 message 派生）。
+    #[must_use]
+    pub fn with_label(mut self, key: impl Into<String>, params: Vec<String>) -> Self {
+        self.label_key = Some(key.into());
+        self.label_params = params;
+        self
     }
 
     /// 设置创建时间。
@@ -609,6 +642,13 @@ impl CommitGraph {
             None
         };
         let id = draft.id;
+        let (label_key, label_params) = match draft.label_key {
+            Some(key) => (Some(key), draft.label_params),
+            None => match crate::history_label::history_label_for_message(&draft.message) {
+                Some(label) => (Some(label.key), label.params),
+                None => (None, Vec::new()),
+            },
+        };
         self.commits.insert(
             id,
             Commit {
@@ -617,6 +657,8 @@ impl CommitGraph {
                 branch_id: draft.branch_id,
                 author: draft.author,
                 message: draft.message,
+                label_key,
+                label_params,
                 created_at: draft.created_at,
                 rng_seed: draft.rng_seed,
                 ops: draft.ops,

@@ -8903,7 +8903,7 @@ pub fn build_main_window_with_console_tab(
         crate::settings::resolve_github_proxy(crate::settings::load().github_proxy),
     );
     ui.set_timecode(scene.timecode.clone().into());
-    ui.set_branch_name(scene.branch_name.clone().into());
+    ui.set_branch_name(crate::i18n::branch_name_text(&scene.branch_name).into());
     ui.set_arrangement_view(scene.arrangement_by_default);
     ui.set_playing(false);
     ui.set_is_looping(ui.get_cycle_enabled());

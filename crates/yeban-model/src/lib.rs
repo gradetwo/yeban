@@ -67,6 +67,7 @@ pub mod commit;
 pub mod container;
 pub mod drums;
 pub mod error;
+pub mod history_label;
 pub mod ids;
 pub mod local_config;
 pub mod loop_plan;
@@ -95,6 +96,7 @@ pub use container::{
     VersionTooNewKind,
 };
 pub use error::ModelError;
+pub use history_label::{HistoryLabel, history_label_for_message, history_label_keys};
 pub use ids::{AssetHash, AssetHasher, ContentHash, EntityId, PPQ, ULID_TEXT_LEN};
 pub use local_config::{
     AudioPortBinding, DEFAULT_SECRET_BACKEND, EditorRole, ExternalEditor, KNOWN_SECRET_BACKENDS,

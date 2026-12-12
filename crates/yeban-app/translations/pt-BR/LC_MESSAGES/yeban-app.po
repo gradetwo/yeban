@@ -5073,3 +5073,319 @@ msgstr "Padrão do backend"
 
 msgid "导出与实时监听都按级联求值"
 msgstr "A avaliação em cascata vale tanto para a exportação quanto para a escuta em tempo real"
+
+# T-FIX-2016692 历史标签稳定键
+msgid "切换轨道冻结"
+msgstr "Alternar congelamento da faixa"
+
+msgid "设置音符力度"
+msgstr "Definir velocidade da nota"
+
+msgid "添加自动化点"
+msgstr "Adicionar ponto de automação"
+
+msgid "添加播放标记"
+msgstr "Adicionar marcador de reprodução"
+
+msgid "添加/编辑自动化点"
+msgstr "Adicionar/editar ponto de automação"
+
+msgid "新建音符"
+msgstr "Adicionar nota"
+
+msgid "步进格编辑"
+msgstr "Editar grade de passos"
+
+msgid "设备参数"
+msgstr "Parâmetros do dispositivo"
+
+msgid "旁通全部设备"
+msgstr "Bypass em todos os dispositivos"
+
+msgid "清除片段淡入淡出"
+msgstr "Limpar fade do clipe"
+
+msgid "应用操作（命令行）"
+msgstr "Aplicar operações (linha de comando)"
+
+msgid "连接路由"
+msgstr "Conectar roteamento"
+
+msgid "创建文件夹轨道"
+msgstr "Criar faixa pasta"
+
+msgid "创建 MIDI 片段"
+msgstr "Criar clipe MIDI"
+
+msgid "创建发送"
+msgstr "Criar envio"
+
+msgid "创建轨道"
+msgstr "Criar faixa"
+
+msgid "剪切片段"
+msgstr "Recortar clipe"
+
+msgid "剪切音符"
+msgstr "Recortar notas"
+
+msgid "切换自动化点曲线"
+msgstr "Alternar curva do ponto de automação"
+
+msgid "切换自动化写入模式"
+msgstr "Alternar modo de gravação de automação"
+
+msgid "切换压缩比"
+msgstr "Alternar razão do compressor"
+
+msgid "切换侧链键源"
+msgstr "Alternar fonte de sidechain"
+
+msgid "删除自动化点"
+msgstr "Excluir ponto de automação"
+
+msgid "删除播放标记"
+msgstr "Excluir marcador de reprodução"
+
+msgid "删除选区"
+msgstr "Excluir seleção"
+
+msgid "删除轨道"
+msgstr "Excluir faixa"
+
+msgid "断开路由"
+msgstr "Desconectar roteamento"
+
+msgid "拖动自动化点"
+msgstr "Arrastar ponto de automação"
+
+msgid "拖动片段淡入淡出"
+msgstr "Arrastar fade do clipe"
+
+msgid "复制片段放置"
+msgstr "Duplicar posicionamento do clipe"
+
+msgid "复制选区"
+msgstr "Duplicar seleção"
+
+msgid "橡皮擦：删除音符"
+msgstr "Borracha: excluir nota"
+
+msgid "片段淡入淡出"
+msgstr "Fade do clipe"
+
+msgid "生成鼓型"
+msgstr "Gerar padrão de bateria"
+
+msgid "人性化片段"
+msgstr "Humanizar clipe"
+
+msgid "导入 MusicXML"
+msgstr "Importar MusicXML"
+
+msgid "插入混音通道 EQ"
+msgstr "Inserir EQ do canal do mixer"
+
+msgid "安装乐器"
+msgstr "Instalar instrumento"
+
+msgid "切刀：分割音符"
+msgstr "Faca: dividir nota"
+
+msgid "合并片段放置"
+msgstr "Mesclar posicionamentos de clipes"
+
+msgid "MIDI 输入音符"
+msgstr "Notas de entrada MIDI"
+
+msgid "MIDI 实时音符"
+msgstr "Nota MIDI ao vivo"
+
+msgid "MIDI 快速上手"
+msgstr "Início rápido MIDI"
+
+msgid "移动设备"
+msgstr "Mover dispositivo"
+
+msgid "移动主设备"
+msgstr "Mover dispositivo master"
+
+msgid "将轨道移入文件夹"
+msgstr "Mover faixa para pasta"
+
+msgid "将轨道移出文件夹"
+msgstr "Mover faixa para fora da pasta"
+
+msgid "移动轨道"
+msgstr "Mover faixa"
+
+msgid "静音片段"
+msgstr "Silenciar clipe"
+
+msgid "按毫秒微移片段"
+msgstr "Deslocar clipe em ms"
+
+msgid "微移选区"
+msgstr "Deslocar seleção"
+
+msgid "数值设置音符力度"
+msgstr "Definir velocidade da nota (numérico)"
+
+msgid "粘贴自动化"
+msgstr "Colar automação"
+
+msgid "粘贴片段"
+msgstr "Colar clipe"
+
+msgid "粘贴音符"
+msgstr "Colar notas"
+
+msgid "铅笔：添加音符"
+msgstr "Lápis: adicionar nota"
+
+msgid "钢琴卷帘：自动创建 MIDI 轨道"
+msgstr "Piano roll: criar faixa MIDI automaticamente"
+
+msgid "钢琴卷帘：自动安装乐器"
+msgstr "Piano roll: instalar instrumento automaticamente"
+
+msgid "放置导入的音频片段"
+msgstr "Posicionar clipe de áudio importado"
+
+msgid "量化片段"
+msgstr "Quantizar clipe"
+
+msgid "录制音频片段"
+msgstr "Gravar clipe de áudio"
+
+msgid "录制音频条"
+msgstr "Gravar take de áudio"
+
+msgid "录制自动化：轨道声像"
+msgstr "Gravar automação: pan da faixa"
+
+msgid "录制自动化：轨道音量"
+msgstr "Gravar automação: volume da faixa"
+
+msgid "移除设备"
+msgstr "Remover dispositivo"
+
+msgid "移除插入效果"
+msgstr "Remover insert"
+
+msgid "移除主设备"
+msgstr "Remover dispositivo master"
+
+msgid "移除发送"
+msgstr "Remover envio"
+
+msgid "重命名播放标记"
+msgstr "Renomear marcador de reprodução"
+
+msgid "重命名轨道"
+msgstr "Renomear faixa"
+
+msgid "调整片段时长"
+msgstr "Redimensionar duração do clipe"
+
+msgid "调整鼓型长度"
+msgstr "Redimensionar padrão de bateria"
+
+msgid "调整选区时长"
+msgstr "Redimensionar duração da seleção"
+
+msgid "重新连接路由"
+msgstr "Reconectar roteamento"
+
+msgid "选择：移动片段"
+msgstr "Selecionar: mover clipe"
+
+msgid "设置片段音频变换"
+msgstr "Definir transformação de áudio do clipe"
+
+msgid "设置片段淡入淡出"
+msgstr "Definir fade do clipe"
+
+msgid "设置片段增益"
+msgstr "Definir ganho do clipe"
+
+msgid "设置设备 EQ 曲线"
+msgstr "Definir curva EQ do dispositivo"
+
+msgid "设置宏"
+msgstr "Definir macro"
+
+msgid "设置音符通道"
+msgstr "Definir canal da nota"
+
+msgid "设置发送增益"
+msgstr "Definir ganho do envio"
+
+msgid "设置速度"
+msgstr "Definir andamento"
+
+msgid "设置轨道采样器八度覆盖"
+msgstr "Definir oitava do sampler da faixa"
+
+msgid "设置轨道采样器"
+msgstr "Definir sampler da faixa"
+
+msgid "模拟无资产索引的旧工程"
+msgstr "Simular projeto antigo sem índice de ativos"
+
+msgid "在播放头处分割片段"
+msgstr "Dividir clipe na cabeça de reprodução"
+
+msgid "切换自动化读取"
+msgstr "Alternar leitura de automação"
+
+msgid "切换文件夹折叠"
+msgstr "Alternar recolhimento da pasta"
+
+msgid "切换轨道极性"
+msgstr "Alternar polaridade da faixa"
+
+msgid "切换轨道独奏安全"
+msgstr "Alternar solo seguro da faixa"
+
+msgid "在播放头处修剪片段边缘"
+msgstr "Aparar borda do clipe na cabeça de reprodução"
+
+msgid "修剪片段"
+msgstr "Aparar clipe"
+
+msgid "力度：调整音符力度"
+msgstr "Velocidade: ajustar velocidade da nota"
+
+msgid "力度：恢复默认"
+msgstr "Velocidade: restaurar padrão"
+
+msgid "人声润色并写回片段"
+msgstr "Polir vocal e gravar no clipe"
+
+msgid "写入钢琴卷帘表情泳道控制点"
+msgstr "Gravar ponto da faixa de expressão"
+
+msgid "冻结轨道（烘焙 WAV）"
+msgstr "Congelar faixa (renderizar WAV)"
+
+msgid "切换轨道静音"
+msgstr "Alternar mute da faixa"
+
+msgid "切换轨道独奏"
+msgstr "Alternar solo da faixa"
+
+msgid "打开工程：{}"
+msgstr "Abrir projeto: {}"
+
+msgid "合并提案 {}"
+msgstr "Proposta de mesclagem {}"
+
+msgid "设置混音通道 EQ 第 {} 段"
+msgstr "Definir banda {} do EQ do canal"
+
+msgid "将预设「{}」应用到轨道 {}"
+msgstr "Aplicar preset “{}” à faixa {}"
+
+msgid "加载插件：{} → {}"
+msgstr "Carregar plugin: {} → {}"
