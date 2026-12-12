@@ -20,8 +20,9 @@ use yeban_sfz::effect::EffectBus;
 use yeban_sfz::eg::{EgDef, EgParam};
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::{
-    CcGate, DelayCc, EqBand, EqBandType, FilterType, Instrument, LoopMode, NotePolyphony, OffMode,
-    PlayDirection, Polyphony, Region, RegionQuery, Trigger, is_builtin_silence_sample,
+    CcGate, DelayCc, EqBand, EqBandType, FilterType, Instrument, KeycenterSpelling, LoopMode,
+    NotePolyphony, OffMode, PlayDirection, Polyphony, Region, RegionQuery, Trigger,
+    is_builtin_silence_sample,
 };
 use yeban_sfz::lfo::{GenericLfo, V1Lfo};
 use yeban_sfz::modulation::{
@@ -42,6 +43,69 @@ use yeban_sfz::voice_pool::STEAL_FADE_FLOOR;
 /// ⭐ **`amplitude` 的百分比刻度**（任务单 `#115`）：`amplitude` 的单位是 **%**，
 pub const AMPLITUDE_PERCENT_SCALE: f32 = 100.0;
 
+/// 单条 region 供 [`SfzInstrument::adapt_notation`] 复用的轻量自有元数据（免重复解析）。
+#[derive(Debug, Clone, Copy)]
+struct NotationRegionMeta {
+    /// 未加外部移位时的 `pitch_keycenter`。
+    pitch_keycenter: i32,
+    /// 根音拼写出处。
+    spelling: KeycenterSpelling,
+    /// 指向 `SfzInstrument::referenced_sample_paths` 的下标；`u32::MAX` 表示内置静音样本。
+    sample_path_index: u32,
+}
+
+/// 从构造期已解析的 [`Instrument`] 一次提取的自有元数据集合。
+struct CachedInstrumentMeta {
+    referenced_sample_paths: Vec<String>,
+    key_range_unshifted: Option<(i32, i32)>,
+    has_disabled_key_bound: bool,
+    notation_regions: Vec<NotationRegionMeta>,
+}
+
+fn extract_cached_meta(parsed: &Instrument<'_>) -> CachedInstrumentMeta {
+    let regions = parsed.regions();
+    let mut path_set = std::collections::BTreeSet::new();
+    let mut key_range_unshifted: Option<(i32, i32)> = None;
+    let mut has_disabled_key_bound = false;
+    for region in regions {
+        path_set.insert(region.sample_path().into_owned());
+        if region.trigger_by_note {
+            if region.lokey < 0 || region.hikey < 0 {
+                has_disabled_key_bound = true;
+            }
+            key_range_unshifted = Some(match key_range_unshifted {
+                None => (region.lokey, region.hikey),
+                Some((low, high)) => (low.min(region.lokey), high.max(region.hikey)),
+            });
+        }
+    }
+    let referenced_sample_paths: Vec<String> = path_set.into_iter().collect();
+    let mut notation_regions = Vec::with_capacity(regions.len());
+    for region in regions {
+        let raw_path = region.sample_path();
+        let sample_path_index = if is_builtin_silence_sample(&raw_path) {
+            u32::MAX
+        } else {
+            referenced_sample_paths
+                .binary_search_by(|s| s.as_str().cmp(raw_path.as_ref()))
+                .ok()
+                .and_then(|idx| u32::try_from(idx).ok())
+                .unwrap_or(u32::MAX)
+        };
+        notation_regions.push(NotationRegionMeta {
+            pitch_keycenter: region.pitch_keycenter,
+            spelling: region.pitch_keycenter_spelling,
+            sample_path_index,
+        });
+    }
+    CachedInstrumentMeta {
+        referenced_sample_paths,
+        key_range_unshifted,
+        has_disabled_key_bound,
+        notation_regions,
+    }
+}
+
 /// 已加载的 SFZ 乐器：**文本 + 元数据**（⛔ 不含借用式解析结果）。
 #[derive(Debug, Clone)]
 pub struct SfzInstrument {
@@ -61,6 +125,14 @@ pub struct SfzInstrument {
     external_shift: i32,
     /// ⭐ 最近一次 (b) 记法检测的结构化报告（`None` ＝ 未跑过检测，
     notation_detection: Option<NotationDetection>,
+    /// 构造期提取的去重排序样本路径表（不受 `external_shift` 影响）。
+    referenced_sample_paths: Vec<String>,
+    /// 构造期（`external_shift == 0`）提取的键位覆盖范围。
+    key_range_unshifted: Option<(i32, i32)>,
+    /// 是否存在 `lokey < 0 || hikey < 0` 的音符触发区域（影响非零外部移位快路径）。
+    has_disabled_key_bound: bool,
+    /// 构造期提取的记法检测证据元数据（免 `adapt_notation` 重复解析）。
+    notation_regions: Vec<NotationRegionMeta>,
 }
 
 /// ⭐ 一次记法适配的**施加来源**（阶段 2；徽标与回执据此区分三种移位）。
@@ -91,6 +163,7 @@ impl SfzInstrument {
         let parsed = parse_text(&text, limits)?;
         let region_count = parsed.regions().len();
         let warnings = parsed.warnings().to_vec();
+        let cached = extract_cached_meta(&parsed);
         Ok(Self {
             text,
             sources: None,
@@ -100,6 +173,10 @@ impl SfzInstrument {
             warnings,
             external_shift: 0,
             notation_detection: None,
+            referenced_sample_paths: cached.referenced_sample_paths,
+            key_range_unshifted: cached.key_range_unshifted,
+            has_disabled_key_bound: cached.has_disabled_key_bound,
+            notation_regions: cached.notation_regions,
         })
     }
 
@@ -115,6 +192,7 @@ impl SfzInstrument {
         let parsed = parse_sources(&resolution.sources, limits)?;
         let region_count = parsed.regions().len();
         let warnings = parsed.warnings().to_vec();
+        let cached = extract_cached_meta(&parsed);
         Ok(Self {
             text,
             sources: Some(Arc::from(resolution.sources)),
@@ -124,6 +202,10 @@ impl SfzInstrument {
             warnings,
             external_shift: 0,
             notation_detection: None,
+            referenced_sample_paths: cached.referenced_sample_paths,
+            key_range_unshifted: cached.key_range_unshifted,
+            has_disabled_key_bound: cached.has_disabled_key_bound,
+            notation_regions: cached.notation_regions,
         })
     }
 
@@ -201,30 +283,24 @@ impl SfzInstrument {
                 detection: None,
             });
         }
-        let saved_shift = self.external_shift;
-        self.external_shift = 0;
-        let evidence = self.with_instrument(|instrument| {
-            instrument
-                .regions()
-                .iter()
-                .map(|region| {
-                    let raw_path = region.sample_path();
-                    let root = if is_builtin_silence_sample(&raw_path) {
-                        None
-                    } else {
-                        root_of(&raw_path)
-                    };
-                    NotationEvidence::from_region(region, root)
-                })
-                .collect::<Vec<_>>()
-        });
-        let evidence = match evidence {
-            Ok(evidence) => evidence,
-            Err(error) => {
-                self.external_shift = saved_shift;
-                return Err(error);
-            }
-        };
+        let evidence: Vec<NotationEvidence> = self
+            .notation_regions
+            .iter()
+            .map(|meta| {
+                let root = if meta.sample_path_index == u32::MAX {
+                    None
+                } else {
+                    self.referenced_sample_paths
+                        .get(meta.sample_path_index as usize)
+                        .and_then(|path| root_of(path))
+                };
+                NotationEvidence {
+                    keycenter_written: meta.pitch_keycenter,
+                    spelling: meta.spelling,
+                    root,
+                }
+            })
+            .collect();
         let detection = detect_notation_shift(&evidence);
         let applied_shift = detection.applied_shift.unwrap_or(0);
         self.external_shift = applied_shift;
@@ -243,6 +319,25 @@ impl SfzInstrument {
 
     /// ⭐ **移位后实际覆盖键位范围**（阶段 2 切片 S4 的显示数据源）：
     pub fn key_range(&self) -> Result<Option<(i32, i32)>, SfzError> {
+        if self.external_shift == 0 {
+            return Ok(self.key_range_unshifted);
+        }
+        if !self.has_disabled_key_bound {
+            return Ok(match self.key_range_unshifted {
+                None => None,
+                Some((low, high)) => match (
+                    low.checked_add(self.external_shift),
+                    high.checked_add(self.external_shift),
+                ) {
+                    (Some(lo), Some(hi)) => Some((lo, hi)),
+                    _ => return self.key_range_slow(),
+                },
+            });
+        }
+        self.key_range_slow()
+    }
+
+    fn key_range_slow(&self) -> Result<Option<(i32, i32)>, SfzError> {
         self.with_instrument(|instrument| {
             let mut range: Option<(i32, i32)> = None;
             for region in instrument.regions() {
@@ -274,13 +369,7 @@ impl SfzInstrument {
 
     /// ⭐ **这条 SFZ 到底引用哪些样本路径**（排序 ＋ 去重 ⇒ 确定性顺序）。
     pub fn referenced_sample_paths(&self) -> Result<Vec<String>, SfzError> {
-        self.with_instrument(|instrument| {
-            let mut paths = std::collections::BTreeSet::new();
-            for region in instrument.regions() {
-                paths.insert(region.sample_path().into_owned());
-            }
-            paths.into_iter().collect::<Vec<String>>()
-        })
+        Ok(self.referenced_sample_paths.clone())
     }
 }
 
@@ -3362,16 +3451,22 @@ impl RegionKeyIndex {
                 break;
             };
             let km = region.key_mask();
-            for key in 0..128usize {
-                if (km[key >> 6] & (1u64 << (key & 63))) != 0 {
-                    note_on_counts[key] += 1;
+            for (half, mut word) in km.into_iter().enumerate() {
+                let base = half * 64;
+                while word != 0 {
+                    let bit = word.trailing_zeros() as usize;
+                    note_on_counts[base + bit] += 1;
+                    word &= word - 1;
                 }
             }
             let rkm = region.release_key_mask();
             if rkm != [0u64; 2] {
-                for key in 0..128usize {
-                    if (rkm[key >> 6] & (1u64 << (key & 63))) != 0 {
-                        release_counts[key] += 1;
+                for (half, mut word) in rkm.into_iter().enumerate() {
+                    let base = half * 64;
+                    while word != 0 {
+                        let bit = word.trailing_zeros() as usize;
+                        release_counts[base + bit] += 1;
+                        word &= word - 1;
                     }
                 }
             }
@@ -3380,8 +3475,8 @@ impl RegionKeyIndex {
             }
             if region.group() != 0 {
                 let entry = groups.entry(region.group()).or_insert([0; 2]);
-                entry[0] |= region.key_mask()[0];
-                entry[1] |= region.key_mask()[1];
+                entry[0] |= km[0];
+                entry[1] |= km[1];
             }
         }
         let mut note_on_ranges = [(0u32, 0u32); 128];
@@ -3409,20 +3504,28 @@ impl RegionKeyIndex {
                 break;
             };
             let km = region.key_mask();
-            for key in 0..128usize {
-                if (km[key >> 6] & (1u64 << (key & 63))) != 0 {
+            for (half, mut word) in km.into_iter().enumerate() {
+                let base = half * 64;
+                while word != 0 {
+                    let bit = word.trailing_zeros() as usize;
+                    let key = base + bit;
                     let pos = note_on_cursor[key];
                     note_on_indices[pos] = idx_u16;
                     note_on_cursor[key] = pos + 1;
+                    word &= word - 1;
                 }
             }
             let rkm = region.release_key_mask();
             if rkm != [0u64; 2] {
-                for key in 0..128usize {
-                    if (rkm[key >> 6] & (1u64 << (key & 63))) != 0 {
+                for (half, mut word) in rkm.into_iter().enumerate() {
+                    let base = half * 64;
+                    while word != 0 {
+                        let bit = word.trailing_zeros() as usize;
+                        let key = base + bit;
                         let pos = release_cursor[key];
                         release_indices[pos] = idx_u16;
                         release_cursor[key] = pos + 1;
+                        word &= word - 1;
                     }
                 }
             }
@@ -3738,50 +3841,48 @@ impl SfzBudgetOverrun {
     }
 }
 
-/// 从乐器声明里挑出**每条总线跑什么**（`ADR-0077` D1/D3 的静态半边）。
-fn bus_effects(instrument: &SfzInstrument) -> Result<[Option<BusEffect>; BUS_COUNT], SfzError> {
-    instrument.with_instrument(|parsed| {
-        let mut buses: [Option<BusEffect>; BUS_COUNT] = [None; BUS_COUNT];
-        for effect in parsed.effects() {
-            let EffectBus::Fx(number) = effect.bus() else {
-                continue;
-            };
-            let index = usize::from(number).saturating_sub(1);
-            let Some(kind) = bus_kind_for(effect.type_name()) else {
-                continue;
-            };
-            if index >= BUS_COUNT {
-                continue;
-            }
-            let order = effect.dsp_order().unwrap_or(0);
-            let offset = u16::try_from(effect.param_offset().unwrap_or(0).max(0)).unwrap_or(0);
-            let knob = |slot: u16| {
-                parsed
-                    .cc_default(offset.saturating_add(slot))
-                    .map(|value| f32::from(value) / 127.0)
-            };
-            let explicit = |number: u8| effect.param(number).map(|value| value.clamp(0.0, 1.0));
-            let params = (
-                explicit(1).or_else(|| knob(0)),
-                explicit(2).or_else(|| knob(1)),
-                explicit(4).or_else(|| knob(3)),
-            );
-            match buses[index] {
-                Some(existing) if existing.order <= order => {}
-                _ => {
-                    buses[index] = Some(BusEffect {
-                        order,
-                        kind,
-                        size: params.0,
-                        damp: params.1,
-                        predelay: params.2,
-                        offset,
-                    })
-                }
+/// 从已解析的 [`Instrument`] 里挑出**每条总线跑什么**（`ADR-0077` D1/D3 的静态半边）。
+fn extract_bus_effects(parsed: &Instrument<'_>) -> [Option<BusEffect>; BUS_COUNT] {
+    let mut buses: [Option<BusEffect>; BUS_COUNT] = [None; BUS_COUNT];
+    for effect in parsed.effects() {
+        let EffectBus::Fx(number) = effect.bus() else {
+            continue;
+        };
+        let index = usize::from(number).saturating_sub(1);
+        let Some(kind) = bus_kind_for(effect.type_name()) else {
+            continue;
+        };
+        if index >= BUS_COUNT {
+            continue;
+        }
+        let order = effect.dsp_order().unwrap_or(0);
+        let offset = u16::try_from(effect.param_offset().unwrap_or(0).max(0)).unwrap_or(0);
+        let knob = |slot: u16| {
+            parsed
+                .cc_default(offset.saturating_add(slot))
+                .map(|value| f32::from(value) / 127.0)
+        };
+        let explicit = |number: u8| effect.param(number).map(|value| value.clamp(0.0, 1.0));
+        let params = (
+            explicit(1).or_else(|| knob(0)),
+            explicit(2).or_else(|| knob(1)),
+            explicit(4).or_else(|| knob(3)),
+        );
+        match buses[index] {
+            Some(existing) if existing.order <= order => {}
+            _ => {
+                buses[index] = Some(BusEffect {
+                    order,
+                    kind,
+                    size: params.0,
+                    damp: params.1,
+                    predelay: params.2,
+                    offset,
+                })
             }
         }
-        buses
-    })
+    }
+    buses
 }
 
 /// 按 `type` 子串识别支持的总线 DSP 类型（大小写不敏感：`reverb` / `chorus` / `delay`）。
@@ -3807,8 +3908,16 @@ impl PreparedSfz {
     ) -> Result<Self, SfzError> {
         let samples = vec![PreparedSample::from_in_memory(String::new(), source)];
         let sample_hz = source.sample_hz;
-        let (regions, cc_seeds, builtin_silent_regions, pitch_egs, eg_defs, lfo_defs, var_defs) =
-            flatten_regions(instrument, engine_hz, |_region| (0u16, sample_hz))?;
+        let (
+            regions,
+            cc_seeds,
+            builtin_silent_regions,
+            pitch_egs,
+            eg_defs,
+            lfo_defs,
+            var_defs,
+            buses,
+        ) = flatten_regions(instrument, engine_hz, |_region| (0u16, sample_hz))?;
         let has_round_robin = regions.iter().any(|region| region.seq_length > 1);
         let has_release = regions
             .iter()
@@ -3830,7 +3939,7 @@ impl PreparedSfz {
             missing_samples: Vec::new(),
             engine_hz,
             cc_seeds,
-            buses: bus_effects(instrument)?,
+            buses,
             has_round_robin,
             has_rand,
             has_release,
@@ -3851,25 +3960,32 @@ impl PreparedSfz {
         let mut index_of: BTreeMap<String, u16> = BTreeMap::new();
         let mut missing: Vec<String> = Vec::new();
         let mut missing_regions = 0usize;
-        let (regions, cc_seeds, builtin_silent_regions, pitch_egs, eg_defs, lfo_defs, var_defs) =
-            flatten_regions(instrument, engine_hz, |region| {
-                let path = region.sample_path();
-                if let Some(index) = index_of.get(path.as_ref()) {
-                    return (*index, samples[usize::from(*index)].sample_hz);
-                }
-                if let Some(provided) = provided_index.get(path.as_ref()).copied() {
-                    let (path, source) = &provided_samples[provided];
-                    let index =
-                        u16::try_from(samples.len()).unwrap_or(PreparedRegion::NO_SAMPLE - 1);
-                    samples.push(PreparedSample::from_in_memory(path.clone(), source));
-                    let sample_hz = samples[usize::from(index)].sample_hz;
-                    index_of.insert(path.clone(), index);
-                    return (index, sample_hz);
-                }
-                missing.push(path.clone().into_owned());
-                missing_regions += 1;
-                (PreparedRegion::NO_SAMPLE, engine_hz)
-            })?;
+        let (
+            regions,
+            cc_seeds,
+            builtin_silent_regions,
+            pitch_egs,
+            eg_defs,
+            lfo_defs,
+            var_defs,
+            buses,
+        ) = flatten_regions(instrument, engine_hz, |region| {
+            let path = region.sample_path();
+            if let Some(index) = index_of.get(path.as_ref()) {
+                return (*index, samples[usize::from(*index)].sample_hz);
+            }
+            if let Some(provided) = provided_index.get(path.as_ref()).copied() {
+                let (path, source) = &provided_samples[provided];
+                let index = u16::try_from(samples.len()).unwrap_or(PreparedRegion::NO_SAMPLE - 1);
+                samples.push(PreparedSample::from_in_memory(path.clone(), source));
+                let sample_hz = samples[usize::from(index)].sample_hz;
+                index_of.insert(path.clone(), index);
+                return (index, sample_hz);
+            }
+            missing.push(path.clone().into_owned());
+            missing_regions += 1;
+            (PreparedRegion::NO_SAMPLE, engine_hz)
+        })?;
         missing.sort();
         missing.dedup();
         let has_round_robin = regions.iter().any(|region| region.seq_length > 1);
@@ -3893,7 +4009,7 @@ impl PreparedSfz {
             missing_samples: missing,
             engine_hz,
             cc_seeds,
-            buses: bus_effects(instrument)?,
+            buses,
             has_round_robin,
             has_rand,
             has_release,
@@ -4410,6 +4526,7 @@ type FlattenedRegions = (
     Vec<EgDef>,
     Vec<LfoDef>,
     Vec<BakedVariableMod>,
+    [Option<BusEffect>; BUS_COUNT],
 );
 
 fn flatten_regions(
@@ -4419,6 +4536,7 @@ fn flatten_regions(
 ) -> Result<FlattenedRegions, SfzError> {
     instrument.with_instrument(|parsed| {
         let cc_seeds = CcSeedTable::from_cc_defaults(parsed.cc_defaults());
+        let buses = extract_bus_effects(parsed);
         let mut regions = Vec::with_capacity(parsed.regions().len());
         let mut pitch_egs: Vec<PitchEg> = Vec::new();
         let mut eg_defs: Vec<EgDef> = Vec::new();
@@ -4436,16 +4554,35 @@ fn flatten_regions(
             let mut key_mask = [0u64; 2];
             let mut vel_mask = [0u64; 2];
             let mut rate_per_note = [0.0f32; 128];
-            for note in 0u16..128 {
-                let note_u8 = note as u8;
-                if region.matches_key(note_u8) {
-                    key_mask[note as usize / 64] |= 1u64 << (note % 64);
+            if region.cc_triggers.is_empty() {
+                if region.trigger_by_note
+                    && region.lokey <= region.hikey
+                    && region.lokey <= 127
+                    && region.hikey >= 0
+                {
+                    let lo = region.lokey.clamp(0, 127) as u8;
+                    let hi = region.hikey.clamp(0, 127) as u8;
+                    for note in lo..=hi {
+                        let idx = usize::from(note);
+                        key_mask[idx / 64] |= 1u64 << (idx % 64);
+                        rate_per_note[idx] = region.playback_rate(note, rates);
+                    }
                 }
-                rate_per_note[note as usize] = region.playback_rate(note_u8, rates);
+            } else {
+                for note in 0u16..128 {
+                    let note_u8 = note as u8;
+                    if region.matches_key(note_u8) {
+                        key_mask[note as usize / 64] |= 1u64 << (note % 64);
+                    }
+                    rate_per_note[note as usize] = region.playback_rate(note_u8, rates);
+                }
             }
-            for velocity in 0u16..128 {
-                if region.matches_velocity(velocity as u8) {
-                    vel_mask[velocity as usize / 64] |= 1u64 << (velocity % 64);
+            if region.lovel <= region.hivel && region.lovel <= 127 {
+                let lo = region.lovel;
+                let hi = region.hivel.min(127);
+                for velocity in lo..=hi {
+                    let idx = usize::from(velocity);
+                    vel_mask[idx / 64] |= 1u64 << (idx % 64);
                 }
             }
             let (baked_cc_gates, baked_cc_gate_count) = merged_cc_gate_slots(region);
@@ -4665,6 +4802,7 @@ fn flatten_regions(
             eg_defs,
             lfo_defs,
             var_defs,
+            buses,
         )
     })
 }
