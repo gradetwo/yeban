@@ -38,6 +38,8 @@ del hueco. Las curvas se guardan con el proyecto ; en la exportación solo surte
 
 Nombres escribibles: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (distingue mayúsculas y minúsculas; los alias se rechazan). Las cuatro formas se curvan así: Lineal es una recta ($t$); Exponencial empieza lenta y termina rápida ($t^2$); Logarítmica empieza rápida y termina lenta ($t(2-t)$); la Curva en S entra y sale suavemente (smoothstep, $t^2(3-2t)$).
 
+Cómo se evalúa un carril: los puntos se ordenan por tick sin importar el orden en que se añadieron. Antes del primer punto el carril mantiene el valor del primer punto, y después del último mantiene el del último; un carril vacío no tiene valor y no controla su parámetro. La forma de un segmento se guarda en su punto inicial, así que alternar la curva de un vértice remodela el segmento hacia el punto siguiente (el último punto no inicia ningún segmento). Si varios puntos comparten un tick, la evaluación usa de forma determinista el de mayor identidad de punto en ese tick, y los valores de los puntos deben ser finitos. Hay exactamente un carril por destino, y los seis tipos de destino son \texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro} y \texttt{MidiCc}; sus dominios nominales son $-60$..$+12$\,dB (volumen y ganancia de envío), $-1$..$+1$ (panorama), $0$..$1$ (macro) y $0$..$127$ (CC MIDI), mientras que un parámetro de dispositivo no tiene dominio nominal y usa sus propias unidades (un dominio explícito del carril, cuando existe, sustituye al nominal). Un carril recién creado empieza con la lectura activada y el modo de escritura Apagado; cuando se retira su último punto y vuelve a esa forma implícita, el propio carril se elimina.
+
 Durante la reproducción, la etiqueta del valor actual del carril sigue al cabezal de reproducción y se actualiza tick a tick: la lectura es el valor de automatización en el tick del cabezal.
 
 En un carril, la tecla modificadora decide la acción; alcanzar un vértice existente con clic, borrado o cambio de curva usa solo la tolerancia de 8 píxeles en el eje de tiempo (horizontal); al arrastrar, el puntero también debe estar dentro de 8 píxeles en vertical; moverse como máximo 4 píxeles tras pulsar cuenta como clic, más que eso es arrastrar:
@@ -225,7 +227,10 @@ Límite del LFO & \texttt{modulation-lfo-boundary} \\
 
 \paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar Apagado/Escritura/Toque/Retención, y saber que el LFO está conectado al sintetizador y se controla a través de los parámetros de dispositivo (\texttt{lfo\_depth} y asociados).
 
-\paragraph{Ejercicio práctico} Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió un punto al soltar (no un segmento); vuelve a Apagado, arrastra un vértice a mano y compara de oído; por último carga un preset o las claves de instrumento del JSON del proyecto con \texttt{lfo\_depth} por encima de 0 y \texttt{lfo\_target=Pitch} y confirma que obtienes vibrato (no hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}).
+\begin{exercise}
+Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió un punto al soltar (no un segmento); vuelve a Apagado, arrastra un vértice a mano y compara de oído; por último carga un preset o las claves de instrumento del JSON del proyecto con \texttt{lfo\_depth} por encima de 0 y \texttt{lfo\_target=Pitch} y confirma que obtienes vibrato (no hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}).
+
+\end{exercise}
 
 \section*{Lecturas complementarias}
 \begin{itemize}

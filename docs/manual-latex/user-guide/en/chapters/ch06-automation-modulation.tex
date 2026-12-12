@@ -35,6 +35,8 @@ with the project; on export they apply only to targets that have an export landi
 
 The four shapes bend as follows: Linear is a straight line ($t$); Exponential starts slow and ends fast ($t^2$); Logarithmic starts fast and ends slow ($t(2-t)$); SCurve eases in and out (smoothstep, $t^2(3-2t)$).
 
+How a lane is evaluated: points are ordered by tick regardless of the order they were added in. Before the first point the lane holds the first point's value, and after the last point it holds the last point's value; an empty lane has no value and does not drive its parameter. A segment's shape is stored on its starting point, so cycling a vertex reshapes the segment to the next point (the last point starts no segment). If several points share one tick, evaluation deterministically uses the one with the largest point identity at that tick, and point values must be finite. There is exactly one lane per target, and the six target kinds are \texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro} and \texttt{MidiCc}; their nominal domains are $-60$..$+12$\,dB (volume and send gain), $-1$..$+1$ (pan), $0$..$1$ (macro) and $0$..$127$ (MIDI CC), while a device parameter has no nominal domain and uses its own units (an explicit lane domain, when present, overrides the nominal one). A newly created lane starts read-enabled with write mode Off; when its last point is removed and it returns to that implicit shape, the lane itself is removed.
+
 During playback, the lane's current-value label follows the playhead, updating tick by tick: the reading is the automation value at the playhead's tick.
 
 On a lane, the modifier key decides what happens; hitting an existing vertex with a click, delete, or curve cycle uses only the time-axis (horizontal) 8-pixel tolerance, while dragging also requires the pointer to be within 8 pixels vertically; moving no more than 4 pixels after pressing counts as a click, more than that is a drag:
@@ -110,7 +112,9 @@ When MIDI is imported or control changes are recorded, the controller number dec
 \caption{CC numbers mapped to automation lanes}
 \label{tab:ch06-cc-mapping}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
 Controller & Value & Target lane & Conversion \\
+\hline
 CC 7 (channel volume) & 0--127 & Volume lane (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, clamped to $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
 CC 10 (pan) & 0--127 & Pan lane (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ uses $(v-64)/64$, $v>64$ uses $(v-64)/63$; 64 $\Rightarrow$ center \\
 Any other CC & 0--127 & Its own \texttt{MidiCc} lane (one per controller number) & The raw 7-bit value: no conversion, no normalization \\

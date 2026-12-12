@@ -35,6 +35,8 @@ ou valor; exclua um e a curva se reconecta através do vão. As curvas são salv
 
 Nomes graváveis: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (diferencia maiúsculas de minúsculas; aliases são rejeitados). As quatro formas se curvam assim: Linear é uma reta ($t$); Exponencial começa lenta e termina rápida ($t^2$); Logarítmica começa rápida e termina lenta ($t(2-t)$); a Curva em S entra e sai suavemente (smoothstep, $t^2(3-2t)$).
 
+Como uma pista é avaliada: os pontos são ordenados por tick, independentemente da ordem em que foram adicionados. Antes do primeiro ponto, a pista mantém o valor do primeiro ponto, e depois do último ponto mantém o valor do último; uma pista vazia não tem valor e não controla seu parâmetro. A forma de um segmento é guardada no seu ponto inicial, de modo que alternar a curva de um vértice remodela o segmento até o ponto seguinte (o último ponto não inicia segmento algum). Se vários pontos compartilharem um tick, a avaliação usa deterministicamente aquele com a maior identidade de ponto nesse tick, e os valores dos pontos devem ser finitos. Há exatamente uma pista por alvo, e os seis tipos de alvo são \texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro} e \texttt{MidiCc}; seus domínios nominais são $-60$..$+12$\,dB (volume e ganho de envio), $-1$..$+1$ (panorama), $0$..$1$ (macro) e $0$..$127$ (CC MIDI), enquanto um parâmetro de dispositivo não tem domínio nominal e usa suas próprias unidades (um domínio explícito da pista, quando presente, substitui o nominal). Uma pista recém-criada começa com a leitura ativada e o modo de escrita Desligado; quando seu último ponto é removido e ela volta a essa forma implícita, a própria pista é removida.
+
 Durante a reprodução, o rótulo do valor atual da pista acompanha o cabeçote de reprodução e é atualizado tick a tick: a leitura é o valor de automação no tick do cabeçote.
 
 Em uma pista, a tecla modificadora decide a ação; atingir um vértice existente com clique, exclusão ou troca de curva usa apenas a tolerância de 8 pixels no eixo de tempo (horizontal); ao arrastar, o ponteiro também precisa estar dentro de 8 pixels na vertical; mover no máximo 4 pixels após pressionar conta como clique, mais que isso é arrastar:
@@ -216,7 +218,10 @@ Limite do LFO & \texttt{modulation-lfo-boundary} \\
 
 \paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desligado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
 
-\paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e, ao soltar, confirme que apenas um ponto foi escrito (não um trecho), na posição do cabeçote; a pista já deve existir e o modo não pode ser Desligado; volte para Desligado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} no JSON do projeto acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essa chave).
+\begin{exercise}
+Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e, ao soltar, confirme que apenas um ponto foi escrito (não um trecho), na posição do cabeçote; a pista já deve existir e o modo não pode ser Desligado; volte para Desligado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} no JSON do projeto acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essa chave).
+
+\end{exercise}
 
 \section*{Leitura adicional}
 \begin{itemize}
