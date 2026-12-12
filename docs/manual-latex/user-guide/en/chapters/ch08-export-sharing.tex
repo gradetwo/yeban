@@ -71,7 +71,9 @@ Exports contain no metronome click: offline export renders the project itself on
         the export is refused loudly before any byte is written.
 \end{itemize}
 
-Bit depth is compared literally, so \texttt{32F} or \texttt{f32} is rejected as well; the CLI rejects the same spelling identically. An unusable sample rate, bit depth or duration makes the export fail with a message and \textbf{no file is written} --- never a truncated file and never a silent fallback to a different depth.
+Bit depth is compared literally, so \texttt{32F} or \texttt{f32} is rejected as well; the CLI rejects the same spelling identically. An unusable sample rate, bit depth or duration makes the export fail with a message and \textbf{no file is written} --- never a truncated file and never a silent fallback to a different depth (the one current exception is FLAC with 32f landing as 16-bit, below).
+
+Format boundaries in one place (judge by what actually lands on disk): the \texttt{.wave} and \texttt{.rf64} suffixes are supported too; a WAV payload over 4 GiB switches automatically to an RF64 container. With \texttt{32f} selected and a \texttt{.flac} suffix, the file currently lands as 16-bit PCM (FLAC is written only as 16/24-bit; pick 24-bit to land 24-bit), so check the actual bit depth before delivery and do not claim a 32f landing. The export sample rate can only equal the project sample rate; to export at another rate, change the project rate first. Project rates are only 44100/48000/88200/96000/192000 Hz --- there is no 176.4 kHz or 384 kHz. MP3 is fixed CBR 192 kbps and OGG fixed quality 4.0; neither is adjustable and there is no VBR option. Named presets such as streaming $-14$ LUFS or EBU R128 $-23$ LUFS have no GUI/CLI/MCP entry; fill in \texttt{--loudness-target} yourself. Export channels are mono or stereo only; there is no 5.1 multichannel export, and BW64/ADM does not change that.
 
 MP3 / OGG are lossy: MP3 accepts only the nine MPEG rates 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz, so a project at 88.2 / 96 / 192 kHz fails

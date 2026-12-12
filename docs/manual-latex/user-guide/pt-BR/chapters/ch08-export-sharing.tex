@@ -73,7 +73,9 @@ As exportações não contêm o clique do metrônomo: a exportação off-line re
         \texttt{.ogg}, a exportação é recusada em voz alta antes de qualquer byte.
 \end{itemize}
 
-A profundidade de bits é comparada literalmente, então \texttt{32F} ou \texttt{f32} também são recusados; o mesmo erro de digitação falha igual na linha de comando. Uma taxa, profundidade ou duração da exportação inutilizável faz a exportação falhar com mensagem e \textbf{nenhum arquivo é gravado} --- nunca um arquivo truncado, nunca uma troca silenciosa para outra profundidade.
+A profundidade de bits é comparada literalmente, então \texttt{32F} ou \texttt{f32} também são recusados; o mesmo erro de digitação falha igual na linha de comando. Uma taxa, profundidade ou duração da exportação inutilizável faz a exportação falhar com mensagem e \textbf{nenhum arquivo é gravado} --- nunca um arquivo truncado, nunca uma troca silenciosa para outra profundidade (única exceção atual: FLAC em 32f é gravado em 16 bits, veja abaixo).
+
+Limites de formato num só lugar (vale o que realmente é gravado): os sufixos \texttt{.wave} e \texttt{.rf64} também são aceitos; uma carga WAV acima de 4 GiB passa automaticamente para contêiner RF64. Com \texttt{32f} escolhido e sufixo \texttt{.flac}, o arquivo hoje é gravado em PCM de 16 bits (FLAC só é escrito em 16/24 bits; escolha 24 bits para gravar em 24), então confira a profundidade real antes da entrega e não afirme uma gravação 32f. A taxa de exportação só pode igualar a do projeto; para exportar noutra taxa, mude primeiro a do projeto. As taxas de projeto são só 44100/48000/88200/96000/192000 Hz --- não há 176.4 kHz nem 384 kHz. MP3 é fixo CBR 192 kbps e OGG fixo quality 4.0; nenhum é ajustável e não há opção VBR. Preajustes com nome como streaming $-14$ LUFS ou EBU R128 $-23$ LUFS não têm entrada GUI/CLI/MCP; preencha você \texttt{--loudness-target}. Os canais de exportação são só mono ou estéreo; não há exportação multicanal 5.1, e BW64/ADM não muda isso.
 
 MP3 / OGG têm perda: o MP3 aceita apenas as nove taxas
 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; um projeto em
