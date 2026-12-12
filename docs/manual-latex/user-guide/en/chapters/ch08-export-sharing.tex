@@ -271,7 +271,7 @@ Cancelling is available only in the GUI; the command line and MCP take the no-ca
 \subsection{MIDI: standard SMF in and out}
 
 File $\to$ Export MIDI File... writes the current project as a Standard MIDI File
-(SMF\index{Standard MIDI File (SMF)} 1): a conductor track carries the tempo and time-signature baseline at
+(SMF\index{Standard MIDI File (SMF)} 1): a conductor track carries the tempo and time signature baseline at
 tick 0 and also writes the project's \texttt{tempo\_map} and
 \texttt{time\_signature\_map} change points at tick $>$ 0. Each audible track that
 actually contains exportable MIDI content (notes or CC) gets one MTrk; inaudible tracks are omitted entirely
@@ -280,6 +280,8 @@ notes without a channel fall back to the track slot, and drum tracks are forced
 to channel 9. The PPQ matches the project (960). Constructs beyond notes are not
 guaranteed to fit into SMF; keep using the \texttt{.yeban} container when you
 need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written.
+
+If a time signature denominator is not a power of two, the whole SMF export fails (\texttt{UnsupportedTimeSignature}) rather than skipping that point; no normal entry point can create such a project --- only hand-editing a project file can trigger it.
 
 This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name. The suggested name is derived from the project title (keeps letters, digits, spaces, \texttt{-} and \texttt{\_}; every other character becomes \texttt{-}; an empty title falls back to \texttt{yeban}; truncated to 64 characters), with the default extension \texttt{.mid}, which is added back if the user deletes the suffix; cancelling writes nothing.
 
@@ -313,8 +315,7 @@ Note that importing a file with tempo information adopts the file BPM and
 \texttt{tempo\_map} even into a non-empty project: tick 0 writes \texttt{bpm},
 ticks $>$ 0 write change points, and old tempo points absent from the file are
 removed. Existing notes keep their absolute ticks, but their audible timing
-follows the new tempo. Time signature is different and is adopted only into an
-empty project. To name the source file directly, use
+follows the new tempo. Time signature is different and is adopted only into a project with no sections, notes, audio or automation points; an out-of-range meter (numerator $>32$, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project --- the whole class is dropped, with the reason recorded. To name the source file directly, use
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 \subsection{MusicXML import: importing notes from a score}

@@ -184,7 +184,7 @@ Um fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morre
 
 As entradas de fade são fixas: cada clip de áudio tem uma alça de 8 px em cada extremidade, acima da borda de corte. Um clique sem arrastar define esse lado em exatamente 24 ticks (valor absoluto novo, não um incremento; se já está em 24, clicar de novo não faz nada); arrastar na horizontal muda o valor continuamente por pixel e confirma uma vez ao soltar. O valor para no limite (um lado $\leq$ duração do clip; fade-in + fade-out $\leq$ duração).
 
-Clique com o botão direito no clip: «Fade in de 1 tempo», «Fade out de 1 tempo», «Fade in de 1 compasso», «Fade out de 1 compasso» definem esse lado pela métrica atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
+Clique com o botão direito no clip: «Fade in de 1 tempo», «Fade out de 1 tempo», «Fade in de 1 compasso», «Fade out de 1 compasso» definem esse lado pela fórmula de compasso atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
 
 Há dois tamanhos de passo deliberadamente diferentes: o botão de passo de fade no cartão de clip do inspetor avança 120 ticks por toque (1/8 de tempo em 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), enquanto um clique na alça de fade coloca em 24 ticks (valor absoluto). Os dois caminhos não são intercambiáveis e a interface não oferece conversão.
 

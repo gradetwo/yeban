@@ -269,13 +269,15 @@ L'annulation n'existe que dans l'interface ; la ligne de commande et MCP prennen
 \subsection{MIDI : entrées et sorties SMF standard}
 
 « Fichier $\to$ Exporter un fichier MIDI... » écrit le projet courant dans un fichier MIDI standard (SMF\index{fichier MIDI standard (SMF)} 1) :
-la piste conductor écrit le tempo et la signature rythmique de référence au tick 0, puis les points de
+la piste conductor écrit le tempo et le chiffrage de mesure de référence au tick 0, puis les points de
 changement de \texttt{tempo\_map} et de \texttt{time\_signature\_map} du projet aux ticks $>$ 0 ; chaque
 piste audible contenant réellement du contenu MIDI exportable (notes ou CC) donne une piste MTrk, les pistes inaudibles ne sont pas
 exportées mais conservent leur emplacement de canal ; les canaux explicites sont conservés note par note,
 seules les notes sans canal retombent sur l'emplacement de la piste, et les pistes de batterie sont forcées
 sur le canal 9 ; le PPQ est celui du projet (960). Les constructions autres que les notes ne sont pas
 garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur \texttt{.yeban}. Les glissés (slide) sont repliés dans la courbe de pitch bend (porteuse standard E0) ; lorsque la plus grande déviation d'une piste dépasse ±2 demi-tons, l'encodeur écrit la sensibilité de pitch bend RPN (CC 101/100/6/38) au tick 0 du canal et convertit toutes les déviations selon la nouvelle plage, plafonnée à 24 demi-tons. L'export écrit aussi l'armure (la tonalité du projet), le titre (le titre du projet, comme nom de la piste conductor) et le copyright (l'auteur du projet, en FF 02) ; les chaînes vides ne sont pas écrites.
+
+Si le dénominateur d'un chiffrage de mesure n'est pas une puissance de deux, tout l'export SMF échoue (\texttt{UnsupportedTimeSignature}) au lieu de sauter ce point ; aucune voie normale ne peut créer un tel projet --- seule la modification à la main d'un fichier de projet peut le déclencher.
 
 Cette entrée de l'interface demande d'abord où enregistrer : une boîte de dialogue native de sauvegarde s'ouvre avec le titre du projet comme nom de fichier suggéré. Le nom suggéré dérive du titre du projet : il conserve lettres, chiffres, espaces, \texttt{-} et \texttt{\_} ; tout autre caractère devient \texttt{-} ; un titre vide retombe sur \texttt{yeban} ; tronqué à 64 caractères, avec l'extension par défaut \texttt{.mid}, rajoutée si l'utilisateur supprime le suffixe ; une annulation n'écrit rien.
 
@@ -303,8 +305,7 @@ annulable, et l’interface affiche un résumé des pertes.
 Attention : importer un fichier avec des informations de tempo adopte le BPM et la
 \texttt{tempo\_map} du fichier même dans un projet non vide : le tick 0 écrit \texttt{bpm}, les ticks $>$ 0
 écrivent des points de changement, et les anciens points absents du fichier sont supprimés. Les notes
-existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau tempo. La signature
-rythmique, elle, n’est adoptée que dans un projet vide. Pour spécifier directement le fichier source,
+existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau tempo. Le chiffrage de mesure, lui, n'est adopté que dans un projet sans sections, notes, audio ni points d'automatisation ; un chiffrage hors limites (numérateur $>32$ ou dénominateur hors de 1/2/4/8/16/32) n'est pas adopté même dans un tel projet : toute la classe est rejetée, avec le motif consigné. Pour spécifier directement le fichier source,
 utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 \subsection{Importation MusicXML : importer des notes depuis une partition}

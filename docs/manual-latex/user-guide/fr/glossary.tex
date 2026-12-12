@@ -28,11 +28,12 @@
   \item[point d'entrée / point de sortie (punch-in / punch-out)] La plage de punch sur la barre de transport : l'enregistrement commence au point d'entrée et s'arrête au point de sortie ; punch-in-ticks à -1 signifie aucun punch défini. 打点入 / 打点出。
   \item[métronome et décompte] Le métronome est un battement continu pendant la lecture (Cmd/Ctrl+Alt+N pour l'activer ou le couper) ; le décompte est un compte avant l'enregistrement (Cmd/Ctrl+Alt+D, ToggleCountIn). Les deux se contrôlent séparément. 节拍器与预备拍。
   \item[tempo] La vitesse de lecture exprimée en BPM. 速度。
-  \item[temps (beat)] L'unité rythmique de base ; la signature rythmique compte les temps par mesure et leur valeur. 拍。
-  \item[signature rythmique] Le nombre de temps par mesure et la valeur du temps. 拍号。
+  \item[temps (beat)] L'unité rythmique de base ; le chiffrage de mesure compte les temps par mesure et leur valeur. 拍。
+  \item[chiffrage de mesure] Le nombre de temps par mesure et la valeur du temps. 拍号。
+  \item[mesure] Une unité de temps définie par le chiffrage de mesure. 小节。
   \item[carte de tempo] Changements de tempo aux ticks supérieurs à 0 (\texttt{tempo\_map}) ; le tick 0 utilise le BPM de base. 速度图。
   \item[carte de mesure] Changements de mesure aux ticks supérieurs à 0 (\texttt{time\_signature\_map}) ; le tick 0 utilise la mesure supérieure. 拍号映射。
-  \item[mesure] Une unité de temps définie par la signature rythmique. 小节。
+  \item[mesure] Une unité de temps définie par la chiffrage de mesure. 小节。
   \item[tick] La plus petite unité du code temporel ; le code temporel se lit BBB.BB.TTT et le dernier groupe est en ticks, à PPQ 960. tick。
   \item[code temporel (timecode)] Une lecture de position au format BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres), tick (3 chiffres). 时间码。
   \item[zone d'arrangement] La zone de travail centrale, avec les pistes en lignes et le temps en colonnes. 编曲区。
