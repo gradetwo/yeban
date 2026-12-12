@@ -220,6 +220,19 @@ Dos variables de entorno los sobrescriben: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} so
 
 La ruta \texttt{--midi-in} de la línea de comando es una captura por lotes de ventana fija, no una grabación sincronizada con el transporte: la captura empieza y termina con la opción, no lee la posición del transporte, no usa la cuenta atrás y no produce ningún clip de audio; los eventos se guardan primero en el búfer y se procesan solo al final de la captura («capturar un pasaje, procesar una vez»). Es una entrada distinta de la conexión en vivo de la interfaz descrita arriba.
 
+\subsection{Sincronización de reloj MIDI: límites actuales}
+
+Los siguientes límites se aplican a la sincronización de reloj MIDI en esta versión; describen el comportamiento actual, no ajustes modificables.
+
+\begin{itemize}
+  \item \textbf{Sin resincronización de posición}: el puntero de posición SPP (\texttt{0xF2}) nunca se envía. Saltar durante la reproducción, el retorno del bucle o empezar desde el cursor no notifica la nueva posición a los dispositivos externos, que pueden desfasarse de la posición de Yeban; reinicia la reproducción desde el principio para realinear.
+  \item \textbf{Los fallos de envío son invisibles}: si falla el envío de mensajes de reloj o transporte al puerto de salida (por ejemplo, dispositivo desconectado), no se muestra ningún error y el estado sigue indicando conectado; no hay detección de presencia del puerto de salida ni reconexión automática, hay que reseleccionar el puerto manualmente. Una corrección de código se sigue por separado como \texttt{T-FIX-2017038}; hasta que se integre, este es el comportamiento actual, y una vez integrada manda esa corrección.
+  \item \textbf{Memoria del puerto de salida y conexión automática}: el puerto de salida seleccionado se recuerda y se conecta automáticamente al arrancar; si el dispositivo falta al arrancar, el error se informa una sola vez y no se reintenta, hay que actualizar y reseleccionar manualmente cuando el dispositivo aparezca.
+  \item \textbf{BPM esclavo obsoleto}: el BPM suavizado del reloj externo se conserva a través de Stop/Start y de la pérdida de reloj, y no hay tiempo de espera por pérdida de reloj, así que la pantalla puede seguir mostrando un valor antiguo durante mucho tiempo; cuando el reloj vuelve, los primeros pulsos se mezclan con la velocidad antigua y el valor suavizado solo se acerca gradualmente a la nueva velocidad.
+  \item \textbf{Rango efectivo del esclavo}: solo se aceptan intervalos de pulso de 4000--500000~$\mu$s, un rango efectivo de 5--625~BPM; los intervalos fuera se ignoran. La guarda de pantalla solo exige más de 20~BPM, así que los valores suavizados de 20~BPM o menos no se muestran aunque el seguidor acepta hasta 5~BPM.
+  \item \textbf{Otros límites}: hay un solo puerto de salida a la vez y seleccionar otro lo reemplaza; no hay interruptor de reloj separado, el reloj sigue al puerto conectado y al estado de reproducción, y desactivar la salida detiene el reloj; no hay compensación de desplazamiento de reloj; tras una suspensión del sistema o una pausa de planificación, los pulsos debidos se envían en una ráfaga de recuperación sin límite en lugar de descartarse o limitarse.
+\end{itemize}
+
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 
 La gestión de asignaciones de MIDI Learn (vincular un CC al volumen o al panorama de la pista seleccionada) tiene solo el acceso del diálogo de ajustes de la GUI descrito en esta subsección; MCP, la CLI y los atajos de teclado no ofrecen ese acceso. La curva de asignación y las reglas de accionamiento están en el capítulo 11.

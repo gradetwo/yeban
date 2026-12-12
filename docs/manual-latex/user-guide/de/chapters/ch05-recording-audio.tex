@@ -217,6 +217,19 @@ Zwei Umgebungsvariablen überschreiben beides: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT
 
 Der CLI-Pfad \texttt{--midi-in} ist eine Stapelaufnahme mit festem Fenster, keine transport-synchronisierte Aufnahme: Die Aufnahme startet und stoppt mit dem Schalter, liest die Transportposition nicht, nutzt keinen Count-in und erzeugt keinen Audioclip; Ereignisse werden gepuffert und erst am Ende der Aufnahme verarbeitet („einmal aufnehmen, einmal verarbeiten“). Er ist ein eigener Einstieg, getrennt von der Live-Verbindung der GUI oben.
 
+\subsection{MIDI-Clock-Synchronisation: aktuelle Grenzen}
+
+Die folgenden Grenzen gelten für die MIDI-Clock-Synchronisation in dieser Version; sie beschreiben das aktuelle Verhalten, keine einstellbaren Optionen.
+
+\begin{itemize}
+  \item \textbf{Keine Positions-Resynchronisation}: Der Song Position Pointer SPP (\texttt{0xF2}) wird nie gesendet. Springen während der Wiedergabe, Loop-Umlauf oder Starten ab Cursor meldet die neue Position nicht an externe Geräte, sodass ein externes Gerät von Yebans Position abdriften kann; starten Sie die Wiedergabe von Anfang an neu, um wieder auszurichten.
+  \item \textbf{Sendefehler sind unsichtbar}: Schlägt das Senden von Clock- oder Transportnachrichten an den Ausgangsport fehl (zum Beispiel Gerät abgesteckt), wird kein Fehler gezeigt und der Status zeigt weiter verbunden; es gibt keine Anwesenheitsprüfung des Ausgangsports und keine automatische Wiederverbindung, der Port muss manuell erneut gewählt werden. Eine Codekorrektur läuft separat als \texttt{T-FIX-2017038}; bis sie landet, ist dies das aktuelle Verhalten, danach gilt jene Änderung.
+  \item \textbf{Ausgangsport-Speicher und Auto-Verbindung}: Der gewählte Ausgangsport wird gespeichert und beim Start automatisch verbunden; fehlt das Gerät beim Start, wird der Fehler nur einmal gemeldet und nicht wiederholt, nach Erscheinen des Geräts muss manuell aktualisiert und erneut gewählt werden.
+  \item \textbf{Veraltetes Slave-BPM}: Das geglättete BPM der externen Clock bleibt über Stop/Start und Clock-Verlust erhalten, und es gibt kein Timeout bei Clock-Verlust, die Anzeige kann also lange einen alten Wert zeigen; kehrt die Clock zurück, werden die ersten Pulse mit der alten Geschwindigkeit gemischt und der geglättete Wert nähert sich der neuen Geschwindigkeit nur allmählich.
+  \item \textbf{Wirksamer Slave-Bereich}: Nur Pulsintervalle von 4000--500000~$\mu$s werden akzeptiert, ein wirksamer Bereich von 5--625~BPM; Intervalle außerhalb werden ignoriert. Die Anzeigeschwelle verlangt nur mehr als 20~BPM, geglättete Werte von 20~BPM oder darunter werden also nicht gezeigt, obwohl der Tracker bis 5~BPM akzeptiert.
+  \item \textbf{Weitere Grenzen}: Es gibt jeweils einen Ausgangsport, einen anderen zu wählen ersetzt ihn; es gibt keinen separaten Clock-Schalter, die Clock folgt dem verbundenen Port und dem Wiedergabezustand, und Deaktivieren des Ausgangs stoppt die Clock; es gibt keine Clock-Offset-Kompensation; nach Systemruhe oder Scheduling-Stillstand werden geschuldete Pulse in einem unbegrenzten Aufholstoß gesendet statt verworfen oder gedeckelt zu werden.
+\end{itemize}
+
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 
 Die Zuordnungsverwaltung von MIDI Learn (einen CC an Lautstärke oder Panorama der ausgewählten Spur binden) hat nur den in diesem Abschnitt beschriebenen Zugang über den GUI-Einstellungsdialog; MCP, CLI und Tastaturkürzel bieten diesen Zugang nicht. Zuordnungskurve und Ansteuerungsregeln stehen in Kapitel 11.

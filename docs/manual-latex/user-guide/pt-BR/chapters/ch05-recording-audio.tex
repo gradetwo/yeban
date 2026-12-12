@@ -217,6 +217,19 @@ Duas variáveis de ambiente os substituem: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} su
 
 O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa contagem regressiva e não produz nenhum clipe de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
 
+\subsection{Sincronização de clock MIDI: limites atuais}
+
+Os limites a seguir valem para a sincronização de clock MIDI nesta versão; eles descrevem o comportamento atual, não configurações ajustáveis.
+
+\begin{itemize}
+  \item \textbf{Sem ressincronização de posição}: o ponteiro de posição SPP (\texttt{0xF2}) nunca é enviado. Saltar durante a reprodução, o retorno do loop ou começar a partir do cursor não avisa a nova posição aos dispositivos externos, que podem se afastar da posição do Yeban; reinicie a reprodução do começo para realinhar.
+  \item \textbf{Falhas de envio invisíveis}: se o envio de mensagens de clock ou transporte para a porta de saída falhar (por exemplo, dispositivo desconectado), nenhum erro é mostrado e o status continua indicando conectado; não há detecção de presença da porta de saída nem reconexão automática, é preciso reselecionar a porta manualmente. Uma correção de código é acompanhada separadamente como \texttt{T-FIX-2017038}; até ela ser incorporada, este é o comportamento atual, e depois de incorporada vale aquela correção.
+  \item \textbf{Memória da porta de saída e conexão automática}: a porta de saída selecionada é lembrada e conectada automaticamente na inicialização; se o dispositivo estiver ausente na inicialização, o erro é relatado uma única vez e sem nova tentativa, é preciso atualizar e reselecionar manualmente quando o dispositivo aparecer.
+  \item \textbf{BPM escravo desatualizado}: o BPM suavizado do clock externo é mantido através de Stop/Start e da perda de clock, e não há tempo limite para perda de clock, então a exibição pode continuar mostrando um valor antigo por muito tempo; quando o clock volta, os primeiros pulsos se misturam à velocidade antiga e o valor suavizado só se aproxima gradualmente da nova velocidade.
+  \item \textbf{Faixa efetiva do escravo}: só são aceitos intervalos de pulso de 4000--500000~$\mu$s, uma faixa efetiva de 5--625~BPM; intervalos fora dela são ignorados. A guarda de exibição só exige mais de 20~BPM, então valores suavizados de 20~BPM ou menos não são mostrados, embora o rastreador aceite até 5~BPM.
+  \item \textbf{Outros limites}: há uma porta de saída por vez e selecionar outra a substitui; não há interruptor de clock separado, o clock segue a porta conectada e o estado de reprodução, e desativar a saída para o clock; não há compensação de deslocamento de clock; após suspensão do sistema ou pausa de escalonamento, os pulsos devidos são enviados em uma rajada de recuperação sem limite, em vez de descartados ou limitados.
+\end{itemize}
+
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 
 A gestão de mapeamentos do MIDI Learn (vincular um CC ao volume ou ao panorama da faixa selecionada) tem apenas o acesso pela caixa de diálogo de ajustes da GUI descrito nesta subseção; MCP, a CLI e os atalhos de teclado não oferecem esse acesso. A curva de mapeamento e as regras de acionamento estão no capítulo 11.
