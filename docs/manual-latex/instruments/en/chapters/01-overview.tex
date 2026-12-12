@@ -125,6 +125,18 @@ not instrument presets in the user library. They do not appear in the result of
 ``Save current track as preset'', and they do not depend on user-library files.
 
 
+Note the two different sets of six: the six factory presets in the preset
+library are sampler presets (\texttt{sys:} prefix) and depend on the sample
+library --- while the sample library is not installed the preset list is empty
+and the panel offers a ``Download Sample Library'' entry; the six factory
+presets appear only after the download. The six in the table above, in the
+left library and the rack, are built-in synthesizer timbres (\texttt{synth:}
+prefix) and do not depend on the sample library. The panel header has a
+``Bypass current track preset'' button, which becomes ``Bypassed --- click to
+restore'' while bypassed; applying a preset first snapshots the current track,
+and the apply itself is undoable. The panel has no search, category filter,
+sorting, or favorites; the list is shown in a fixed order.
+
 \section{Decision comparison: sampling, synthesis and physical modelling}
 
 These are not old-versus-new replacements but three answers to “where does the sound come from”: a recording, a parameter system, or a vibration rule\index{physical modeling}. Decide whether you need realism, design freedom, or continuous expression.

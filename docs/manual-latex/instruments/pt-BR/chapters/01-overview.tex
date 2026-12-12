@@ -125,6 +125,20 @@ Os seis presets de sintetizador de fábrica são combinações de parâmetros de
 integrados, não presets de instrumento na biblioteca do usuário. Eles não aparecem no resultado
 de ``Save current track as preset'' e não dependem de arquivos da biblioteca do usuário.
 
+Observe os dois conjuntos distintos de seis: os seis presets de fábrica da
+biblioteca de presets são presets de sampler (prefixo \texttt{sys:}) e
+dependem da biblioteca de amostras --- enquanto a biblioteca de amostras não
+estiver instalada, a lista de presets fica vazia e o painel oferece uma
+entrada para baixar a biblioteca de amostras; os seis presets de fábrica só
+aparecem depois do download. Os seis da tabela acima, na biblioteca esquerda
+e no rack, são timbres de sintetizador integrados (prefixo \texttt{synth:}) e
+não dependem da biblioteca de amostras. O cabeçalho do painel tem um botão
+para desviar (bypass) o preset da faixa atual, que passa a convidar a
+restaurá-lo enquanto desviado; antes de aplicar um preset, um instantâneo da
+faixa atual é tirado, e a aplicação em si pode ser desfeita. O painel não tem
+busca, filtro por categoria, ordenação nem favoritos; a lista é exibida em
+ordem fixa.
+
 \section{Comparação de decisão: amostragem, síntese e modelagem física}
 
 Os três não são substituições de velho por novo, e sim três respostas para ``de onde vem o som'': a amostragem toma emprestado uma gravação real, a síntese gera a partir de parâmetros e a modelagem física\index{modelagem física} gera a partir de regras de vibração. Decida primeiro se você quer realismo, liberdade de projeto ou expressão contínua.

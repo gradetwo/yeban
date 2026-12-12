@@ -61,8 +61,7 @@
 \section{六个工厂合成器预设}
 
 工厂合成器预设用 \texttt{synth:} 前缀标识。界面在不同面板给同一个预设配了
-不同的显示名：左栏音色库偏“音色描述”，底部设备机架与编曲区偏“乐器类型 +
-音色名”。下表的“引擎名”是工程数据和引擎侧使用的规范名，写剧本、排查工程或
+不同的显示名：左栏音色库偏“音色描述”，底部设备机架与编曲区用机架名（与引擎名相同）。下表的“引擎名”是工程数据和引擎侧使用的规范名，写剧本、排查工程或
 对照导出结果时以它为准。
 
 \begin{table}[htbp]
@@ -72,19 +71,19 @@
 \hline
 预设 ID & 左栏显示名 & 底部/编曲区显示名 & 引擎名 \\
 \hline
-\texttt{synth:hollow} & 空灵合成 Pad (Hollow) & 合成器·柔和主音 (Hollow Lead) & Hollow Lead \\
-\texttt{synth:organ} & 温暖风琴 Organ & 合成器·风琴键音 (Warm Organ) & Warm Organ \\
-\texttt{synth:vocal} & 人声领唱 Vocal & 合成器·人声铺底 (Choir Pad) & Choir Pad \\
-\texttt{synth:metallic} & 金属拨弦 Metallic Pluck & 合成器·金属 FM (FM Bell) & FM Bell \\
-\texttt{synth:glass} & 玻璃钟琴 Glass Bell & 合成器·水晶拨弦 (Glass Pluck) & Glass Pluck \\
-\texttt{synth:bass} & 深沉贝斯 Neuro Bass & 合成器·次低音 (Sub Bass) & Sub Bass \\
+\texttt{synth:hollow} & 空灵合成 Pad (Hollow) & Hollow Lead & Hollow Lead \\
+\texttt{synth:organ} & 温暖风琴 Organ & Warm Organ & Warm Organ \\
+\texttt{synth:vocal} & 人声领唱 Vocal & Choir Pad & Choir Pad \\
+\texttt{synth:metallic} & 金属拨弦 Metallic Pluck & FM Bell & FM Bell \\
+\texttt{synth:glass} & 玻璃钟琴 Glass Bell & Glass Pluck & Glass Pluck \\
+\texttt{synth:bass} & 深沉贝斯 Neuro Bass & Sub Bass & Sub Bass \\
 \hline
 \end{tabular}
 \caption{六个工厂合成器预设的 ID、界面名与引擎名}
 \label{tab:factory-synth-presets}
 \end{table}
 
-同一个预设在不同面板显示名不同，是界面文案的历史差异，不代表两个不同音色。
+同一个预设只有两套名字：左栏的音色描述名与机架名（即引擎名），不代表两个不同音色。
 判断当前轨到底装了哪一个预设，应查看设备参数或工程数据里的预设 ID，而不是
 只看某一个面板的标签。
 
@@ -112,6 +111,13 @@
 工厂的六个合成器预设是内置合成音色的参数组合，不是用户库里的乐器预设；
 它们不出现在“另存当前轨为预设”的结果里，也不依赖用户库文件。
 
+
+注意两批不同的“六个”：预制库里的六个工厂预制是采样器预制（\texttt{sys:} 前缀），
+依赖采样库——采样库未安装时预制库列表为空，面板给出“下载采样库”入口，
+下载完成后六个工厂预制才出现；本章上表左栏与机架的六个则是内置合成器音色
+（\texttt{synth:} 前缀），不依赖采样库。面板顶部有“旁通当前轨预设”按钮，
+旁通后变为“已旁通 · 点击恢复”；应用预制前会先拍当前轨快照，应用本身可撤销。
+面板没有搜索、类别筛选、排序或收藏，列表按固定顺序呈现。
 
 \section{决策对比：采样、合成与物理建模}
 

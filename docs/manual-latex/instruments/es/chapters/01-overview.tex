@@ -132,6 +132,20 @@ integrados, no presets de instrumento de la biblioteca del usuario. No aparecen 
 el resultado de ``Guardar la pista actual como preset'' y no dependen de archivos
 de la biblioteca del usuario.
 
+Tenga en cuenta los dos conjuntos distintos de seis: los seis presets de
+fábrica de la biblioteca de presets son presets de sampler (prefijo
+\texttt{sys:}) y dependen de la biblioteca de muestras: mientras la
+biblioteca de muestras no esté instalada, la lista de presets está vacía y el
+panel ofrece una entrada para descargar la biblioteca de muestras; los seis
+presets de fábrica aparecen solo después de la descarga. Los seis de la tabla
+anterior, en la biblioteca izquierda y en el rack, son timbres de sintetizador
+integrados (prefijo \texttt{synth:}) y no dependen de la biblioteca de
+muestras. La cabecera del panel tiene un botón para omitir (bypass) el preset
+de la pista actual, que pasa a invitar a restaurarlo mientras está omitido;
+antes de aplicar un preset se toma una instantánea de la pista actual, y la
+aplicación misma se puede deshacer. El panel no tiene búsqueda, filtro por
+categoría, ordenación ni favoritos; la lista se muestra en un orden fijo.
+
 \section{Comparación de decisiones: muestreo, síntesis y modelado físico}
 
 No son tres generaciones que se sustituyan, sino tres respuestas a «¿de dónde viene el sonido?»: el muestreo toma una grabación real, la síntesis genera a partir de parámetros y el modelado físico\index{modelado físico (physical modeling)} genera a partir de reglas de vibración. Decide primero si buscas realismo, capacidad de diseño o expresión continua.
