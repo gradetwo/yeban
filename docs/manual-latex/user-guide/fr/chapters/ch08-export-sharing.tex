@@ -52,6 +52,8 @@ Quand le fichier dépasse 4 GiB, il bascule automatiquement vers un en-tête RF6
 Les exports ne contiennent pas le clic du métronome : l'export hors ligne ne rend que le projet lui-même, un métronome activé ne mélange donc jamais de clics au fichier exporté, et il n'existe pas d'interrupteur d'export pour inclure ou exclure le métronome ; la lecture en direct et le monitoring d'enregistrement ne sont pas affectés.
 
 
+Plage et durée modifiée à la main : après le choix du cycle ou de la sélection, le champ de durée est d'abord rempli avec la longueur de la plage en secondes ; si vous modifiez ensuite la durée à la main, le point de départ est conservé et la longueur rendue suit les secondes saisies, si bien qu'elle peut dépasser la fin de la plage ou s'arrêter avant, au lieu de se terminer exactement à la fin de la plage. Une plage de sélection est l'union en ticks des clips sélectionnés : avec plusieurs clips, elle va du début le plus tôt à la fin la plus tardive, les vides entre clips sont rendus comme partie de l'étendue, et un clip sélectionné muet compte toujours dans l'étendue (contrairement à la fin audible du morceau entier, qui ne compte que les clips non muets).
+
 \subsection{Format, profondeur de bits et dither}
 
 \begin{itemize}
@@ -120,6 +122,8 @@ Le reçu d'exportation donne des valeurs mesurées : nombre de trames, pic réel
 ainsi que l'emplacement de sortie. Ces chiffres proviennent du rendu réel, et non des champs de saisie recopiés ;
 que le limiteur soit activé ou non, qu'il y ait eu écrêtage ou non, c'est le reçu qu'il faut lire, et non deviner.
 Note : la ligne par défaut \texttt{exported-wav:} ne contient ni pic réel ni lectures de limiteur ; si une cible de loudness est donnée, une ligne distincte \texttt{loudness:} indique \texttt{truePeak=}, et \texttt{--debug} ou \texttt{--log-file} ajoutent le nombre d'échantillons touchés par le limiteur. Le reçu de l'interface graphique contient toujours les deux.
+
+Champs de plage du reçu : pour une plage de cycle ou de sélection (tout sauf le morceau entier), le reçu porte aussi \texttt{range} (\texttt{cycle} ou \texttt{selection}), \texttt{range\_start\_seconds} (le début de la plage en secondes) et \texttt{range\_seconds} (les secondes réellement rendues, c'est-à-dire votre valeur saisie à la main si vous avez modifié la durée) ; un export du morceau entier ne porte aucun des trois.
 
 \subsection{Métadonnées, BEXT et noms de fichiers par défaut}
 
@@ -312,7 +316,7 @@ choisir un autre dossier. Annuler le sélecteur annule l'exportation silencieuse
 n'est écrit et aucune erreur n'est signalée. Les stems n'ont pas de boîte de dialogue
 d'options de format, de profondeur de bits ou de fréquence d'échantillonnage (contrairement
 à l'exportation WAV du mixage complet) ; les seuls paramètres vivent sur le chemin CLI/MCP
-(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}).
+(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}). Les stems n'ont pas non plus d'option de plage : ils rendent toujours la fenêtre complète du projet, sans paramètre de cycle, de sélection ni de durée.
 
 Quand aucun sélecteur de dossier n'est disponible (versions headless et exécutions pilotées
 par MCP), l'exportation retombe sur un répertoire fixe. L'outil MCP \texttt{yeban\_export\_stems} n'utilise pas ce repli : si \texttt{outDir} manque, il rejette l'appel bruyamment avec une erreur.

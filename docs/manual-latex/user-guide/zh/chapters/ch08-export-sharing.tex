@@ -49,6 +49,8 @@
 导出不含节拍器咔哒：离线导出只渲染工程本身，节拍器开启也不会把咔哒声混进导出文件，也没有导出含/不含节拍器的开关；实时播放与录音监听不受影响。
 
 
+导出范围与手改时长：选循环或选区后，时长格先自动填入范围秒数；手改时长后起点保留、长度按手填秒数渲染，可越出范围末端继续渲染，也可截短，不再与范围末端对齐。选区范围取选中片段的 tick 并集：多片段时从最早起点到最晚终点，片段之间的空隙一并渲染；选中静音片段仍计入选区跨度（与全曲可闻末端只计未静音片段的口径不同）。
+
 \subsection{格式、位深与抖动}
 
 \begin{itemize}
@@ -109,6 +111,8 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
 注意：默认的 \texttt{exported-wav:} 一行不含真峰值与限制器读数；给了响度目标时会另打一行 \texttt{loudness:}（其中带 \texttt{truePeak=}），加 \texttt{--debug} 或 \texttt{--log-file} 还会给出限制器压过的样本数等明细。图形界面回执里这两项始终都在。
+
+范围回执字段：选循环或选区（非全曲）时，回执另带 \texttt{range}（\texttt{cycle} 或 \texttt{selection}）、\texttt{range\_start\_seconds}（范围起点秒数）与 \texttt{range\_seconds}（实际渲染秒数，手改时长时为手填值）；全曲导出不带这三项。
 
 \subsection{元数据、BEXT 与默认文件名}
 
@@ -279,7 +283,7 @@ GUI 里「文件 $\to$ 导出分轨 (Stems)...」会先问文件夹：文件夹�
 固定默认目录打开，你也可以另选文件夹。取消选择器会静默取消导出——不写盘，
 也不报错。分轨没有格式/位深/采样率选项对话框（与整轨混音 WAV 导出不同）；
 参数只存在于 CLI/MCP 路径（\texttt{--export-stems}、\texttt{--stems-track-ids}、
-\texttt{trackIds}、\texttt{dryRun}、\texttt{includeBuses}）。
+\texttt{trackIds}、\texttt{dryRun}、\texttt{includeBuses}）。 分轨没有范围选项：恒渲染全程，无循环、选区或时长参数，范围同样不可选。
 
 没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录。MCP 工具 \texttt{yeban\_export\_stems} 不用这个回退：缺 \texttt{outDir} 时响亮拒绝并报错。
 

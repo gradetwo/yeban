@@ -53,6 +53,8 @@ Cuando el archivo supera 4 GiB, cambia automáticamente a una cabecera RF64 (el 
 Las exportaciones no contienen el clic del metrónomo: la exportación sin conexión renderiza solo el proyecto, así que un metrónomo activado nunca mezcla clics en el archivo exportado, y no hay interruptor de exportación para incluir o excluir el metrónomo; la reproducción en vivo y la monitorización de grabación no se ven afectadas.
 
 
+Rango y duración editada a mano: tras elegir ciclo o selección, el campo de duración se rellena primero con la longitud del rango en segundos; si luego edita la duración a mano, el punto de inicio se conserva y la longitud renderizada sigue los segundos escritos, de modo que puede pasar del final del rango o quedarse corta en lugar de terminar justo en el final del rango. Un rango de selección es la unión en ticks de los clips seleccionados: con varios clips va del inicio más temprano al final más tardío, los huecos entre clips se renderizan como parte del tramo y un clip seleccionado silenciado sigue contando para el tramo (a diferencia del final audible de la canción completa, que solo cuenta clips no silenciados).
+
 \subsection{Formato, profundidad de bits y dither}
 
 \begin{itemize}
@@ -120,6 +122,8 @@ la carga de trabajo del limitador, además de la ubicación de salida. Estos nú
 proceden del renderizado real, no de copiar de vuelta los campos de entrada; si el
 limitador estaba activado y si hubo recorte debe leerse en el recibo, no adivinarse.
 Nota: la línea normal \texttt{exported-wav:} no incluye las lecturas de pico verdadero ni del limitador; si se da un objetivo de sonoridad, una línea aparte \texttt{loudness:} informa \texttt{truePeak=}, y \texttt{--debug} o \texttt{--log-file} añaden el número de muestras que tocó el limitador. El recibo de la GUI siempre trae ambas.
+
+Campos de rango del recibo: con un rango de ciclo o de selección (todo menos la canción completa) el recibo lleva además \texttt{range} (\texttt{cycle} o \texttt{selection}), \texttt{range\_start\_seconds} (el inicio del rango en segundos) y \texttt{range\_seconds} (los segundos realmente renderizados, es decir, el valor escrito a mano si editó la duración); una exportación de la canción completa no lleva ninguno de los tres.
 
 \subsection{Metadatos, BEXT y nombres de archivo por defecto}
 
@@ -313,7 +317,7 @@ Cancelar el selector cancela la exportación en silencio: no se escribe nada y n
 ningún error. Los stems no tienen diálogo de opciones de formato, profundidad de bits ni
 frecuencia de muestreo (a diferencia de la exportación WAV de la mezcla completa); los únicos
 parámetros viven en la ruta CLI/MCP (\texttt{--export-stems}, \texttt{--stems-track-ids},
-\texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}).
+\texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}). Los stems tampoco tienen opción de rango: siempre renderizan la ventana completa del proyecto, sin parámetro de ciclo, selección ni duración.
 
 El directorio fijo sólo es un respaldo cuando no hay selector de carpetas disponible (compilaciones headless y ejecuciones dirigidas por MCP). La herramienta MCP \texttt{yeban\_export\_stems} no usa ese respaldo: si falta \texttt{outDir}, rechaza la llamada en voz alta con un error. El directorio fijo es:
 

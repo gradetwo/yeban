@@ -52,6 +52,8 @@ When the file exceeds 4 GiB it switches automatically to an RF64 header (the RIF
 Exports contain no metronome click: offline export renders the project itself only, so an enabled metronome never mixes clicks into the exported file, and there is no include/exclude-metronome export switch; live playback and record monitoring are unaffected.
 
 
+Range and a hand-edited duration: after choosing cycle or selection, the duration field is first filled with the range length in seconds; if you then edit the duration by hand, the start point is kept and the render length follows the seconds you typed, so it can run past the end of the range or stop short of it instead of ending exactly at the range end. A selection range is the tick union of the selected clips: with several clips it spans from the earliest start to the latest end, gaps between clips are rendered as part of the span, and a selected muted clip still counts toward the span (unlike the full-song audible end, which counts only unmuted clips).
+
 \subsection{Format, bit depth and dither}
 
 \begin{itemize}
@@ -119,6 +121,8 @@ workload, plus the output location. These numbers come from the actual render, n
 from copying back the input fields; whether the limiter was on and whether clipping
 occurred should be read from the receipt, not guessed.
 Note: the default \texttt{exported-wav:} line carries neither true-peak nor limiter readings; when a loudness target is given, a separate \texttt{loudness:} line reports \texttt{truePeak=}, and \texttt{--debug} or \texttt{--log-file} adds the number of samples the limiter touched. The GUI receipt always has both.
+
+Range receipt fields: for a cycle or selection range (anything but the full song) the receipt also carries \texttt{range} (\texttt{cycle} or \texttt{selection}), \texttt{range\_start\_seconds} (the range start in seconds) and \texttt{range\_seconds} (the seconds actually rendered, i.e. your hand-typed value when you edited the duration); a full-song export carries none of the three.
 
 \subsection{Metadata, BEXT and default file names}
 
@@ -308,7 +312,7 @@ Cancelling the picker cancels the export silently — nothing is written and no
 error is reported. Stems have no format, bit-depth or sample-rate options dialog
 (unlike the full-mix WAV export); the only parameters live on the CLI/MCP path
 (\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds},
-\texttt{dryRun}, \texttt{includeBuses}).
+\texttt{dryRun}, \texttt{includeBuses}). Stems have no range option either: they always render the full project window, with no cycle, selection or duration parameter.
 
 When no folder picker is available (headless builds and MCP-driven runs), the
 export falls back to a fixed directory. The MCP tool \texttt{yeban\_export\_stems} does not use this fallback: if \texttt{outDir} is missing, it rejects the call loudly with an error.

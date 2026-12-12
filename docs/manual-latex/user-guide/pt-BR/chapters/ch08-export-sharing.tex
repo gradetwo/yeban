@@ -53,6 +53,8 @@ Quando o arquivo passa de 4 GiB, ele muda automaticamente para um cabeçalho RF6
 As exportações não contêm o clique do metrônomo: a exportação off-line renderiza apenas o próprio projeto, então um metrônomo ligado nunca mistura cliques ao arquivo exportado, e não há interruptor de exportação para incluir ou excluir o metrônomo; a reprodução ao vivo e o monitoramento de gravação não são afetados.
 
 
+Intervalo e duração editada à mão: depois de escolher ciclo ou seleção, o campo de duração é primeiro preenchido com a duração do intervalo em segundos; se você então editar a duração à mão, o ponto inicial é mantido e a duração renderizada segue os segundos digitados, podendo passar do fim do intervalo ou parar antes dele, em vez de terminar exatamente no fim do intervalo. Um intervalo de seleção é a união em ticks dos clipes selecionados: com vários clipes, vai do início mais cedo ao fim mais tarde, os vazios entre clipes são renderizados como parte do trecho e um clipe selecionado silenciado continua contando para o trecho (diferente do fim audível da música inteira, que conta apenas clipes não silenciados).
+
 \subsection{Formato, profundidade de bits e dither}
 
 \begin{itemize}
@@ -121,6 +123,8 @@ do limitador\index{limitador de exportação}, além do local de saída. Esses n
 de volta os campos de entrada; se o limitador estava ligado e se houve clipping deve ser
 lido no recibo, não adivinhado.
 Nota: a linha padrão \texttt{exported-wav:} não traz as leituras de true peak nem do limitador; com um alvo de loudness, uma linha separada \texttt{loudness:} informa \texttt{truePeak=}, e \texttt{--debug} ou \texttt{--log-file} acrescentam o número de amostras tocadas pelo limitador. O recibo da GUI sempre traz as duas.
+
+Campos de intervalo do recibo: para um intervalo de ciclo ou de seleção (qualquer coisa menos a música inteira) o recibo traz também \texttt{range} (\texttt{cycle} ou \texttt{selection}), \texttt{range\_start\_seconds} (o início do intervalo em segundos) e \texttt{range\_seconds} (os segundos realmente renderizados, ou seja, o valor digitado à mão se você editou a duração); uma exportação da música inteira não traz nenhum dos três.
 
 \subsection{Metadados, BEXT e nomes de arquivo padrão}
 
@@ -307,7 +311,7 @@ no diretório fixo padrão abaixo, e você pode escolher outra pasta. Cancelar o
 cancela a exportação em silêncio: nada é gravado e nenhum erro é informado. Stems não têm
 diálogo de opções de formato, profundidade de bits ou taxa de amostragem (ao contrário da
 exportação WAV da mixagem completa); os únicos parâmetros vivem no caminho CLI/MCP
-(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}).
+(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}). Os stems também não têm opção de intervalo: sempre renderizam a janela completa do projeto, sem parâmetro de ciclo, seleção ou duração.
 
 Quando não há seletor de pastas disponível (builds headless e execuções dirigidas por MCP),
 a exportação recai em um diretório fixo. A ferramenta MCP \texttt{yeban\_export\_stems} não usa esse respaldo: se faltar \texttt{outDir}, rejeita a chamada em voz alta com um erro.

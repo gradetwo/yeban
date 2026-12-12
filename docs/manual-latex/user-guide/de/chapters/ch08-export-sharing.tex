@@ -51,6 +51,8 @@ Für das Mastering gibt es außerdem ein asynchrones Gegenstück: \texttt{yeban\
 Exporte enthalten keinen Metronom-Klick: Der Offline-Export rendert nur das Projekt selbst, ein eingeschaltetes Metronom mischt also nie Klicks in die exportierte Datei, und es gibt keinen Schalter zum Ein- oder Ausschließen des Metronoms beim Export; Live-Wiedergabe und Aufnahme-Monitoring bleiben unberührt.
 
 
+Bereich und handgeänderte Dauer: Nach der Wahl von Loop oder Auswahl wird das Dauerfeld zunächst mit der Bereichslänge in Sekunden gefüllt; ändern Sie die Dauer danach von Hand, bleibt der Startpunkt erhalten und die Renderlänge folgt den eingetippten Sekunden --- sie kann über das Bereichsende hinauslaufen oder davor enden, statt genau am Bereichsende zu stoppen. Ein Auswahlbereich ist die Tick-Vereinigung der ausgewählten Clips: Bei mehreren Clips reicht er vom frühesten Start bis zum spätesten Ende, Lücken zwischen den Clips werden als Teil der Spanne mitgerendert, und ein ausgewählter stummgeschalteter Clip zählt weiterhin zur Spanne (anders als das hörbare Ende des ganzen Songs, das nur nicht stummgeschaltete Clips zählt).
+
 \subsection{Format, Bittiefe und Dither}
 
 \begin{itemize}
@@ -120,6 +122,8 @@ tatsächlichen Rendern, nicht aus dem Zurückkopieren der Eingabefelder; ob der
 Limiter aktiv war und ob Clipping auftrat, sollte aus der Quittung gelesen und
 nicht geraten werden.
 Hinweis: Die voreingestellte Zeile \texttt{exported-wav:} enthält weder True-Peak-\index{True-Peak-Deckel} noch Limiter-Werte; ist eine Loudness-Zielvorgabe gesetzt, meldet eine eigene Zeile \texttt{loudness:} den Wert \texttt{truePeak=}, und \texttt{--debug} bzw. \texttt{--log-file} ergänzt die Zahl der vom Limiter bearbeiteten Samples. Die GUI-Quittung enthält beides immer.
+
+Bereichsfelder der Quittung: Bei einem Loop- oder Auswahlbereich (alles außer dem ganzen Song) trägt die Quittung zusätzlich \texttt{range} (\texttt{cycle} oder \texttt{selection}), \texttt{range\_start\_seconds} (Bereichsstart in Sekunden) und \texttt{range\_seconds} (die tatsächlich gerenderten Sekunden, bei handgeänderter Dauer also Ihr eingetippter Wert); ein Export des ganzen Songs trägt keines der drei Felder.
 
 \subsection{Metadaten, BEXT und Standard-Dateinamen}
 
@@ -313,7 +317,7 @@ einen anderen Ordner wählen. Ein Abbruch des Dialogs bricht den Export lautlos 
 wird nichts geschrieben und kein Fehler gemeldet. Stems haben keinen Dialog für Format,
 Bittiefe oder Abtastrate (anders als der Gesamtmix-WAV-Export); die einzigen Parameter
 leben auf dem CLI-/MCP-Pfad (\texttt{--export-stems}, \texttt{--stems-track-ids},
-\texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}).
+\texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}). Stems haben auch keine Bereichsoption: Sie rendern immer das volle Projektfenster, ohne Loop-, Auswahl- oder Dauerparameter.
 
 Wenn kein Ordnerdialog verfügbar ist (Headless-Builds und MCP-gesteuerte Läufe), fällt
 der Export auf ein festes Verzeichnis zurück. Das MCP-Werkzeug \texttt{yeban\_export\_stems} nutzt diesen Rückfall nicht: Fehlt \texttt{outDir}, lehnt es den Aufruf laut mit einem Fehler ab.
