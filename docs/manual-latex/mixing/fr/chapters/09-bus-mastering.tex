@@ -236,6 +236,17 @@ Le \texttt{targetLufs} du rendu MCP accepte $[-70,0]$ ; quand il est fourni, il 
 
 Pour une exportation de plage, la cible est mesurée sur le segment \textbf{exporté}, et non sur le morceau entier. Une cible de piste et une cible de morceau entier ne sont pas la même chose ; n'appliquez pas le $-14$ du morceau entier à une piste de huit secondes et ne demandez pas pourquoi la lecture diffère.
 
+\subsection{Chaîne de mastering : clipper, limiteur automatique et définitions de mesure}
+
+\begin{itemize}
+  \item \textbf{Étage clipper de mastering} : CLI \texttt{--mastering-clipper} et MCP \texttt{masteringClipper} sont le même étage, avec \texttt{clipper\_drive\_db} (0--24, défaut 6), \texttt{clipper\_ceiling\_db} ($-6$--0, défaut $-1$), \texttt{clipper\_knee\_db} (0--6, défaut 3), \texttt{clipper\_mix} (0--1, défaut 1) et \texttt{clipper\_oversample} (1/2/4/8, défaut 4). Il se place après la saturation de bande et avant le limiteur ; il doit être donné avec une cible de sonorité et agit avant le gain de sonorité pour réduire d'abord le facteur de crête. Sous \texttt{mix} 1, le signal sec contourne le clipper et la cible peut être physiquement inatteignable ; \texttt{reachableIntegratedLufs} du rapport donne le plafond atteignable.
+  \item \textbf{Pré-contrôle automatique du limiteur GUI} : la formule « désactivé par défaut, seulement marche/arrêt » doit être corrigée --- sans désactivation explicite (explicit-off) et si la crête vraie du pré-contrôle dépasse $-0{,}1$ dBFS, l'export GUI active le limiteur et re-rend, avec \texttt{auto\_limiter\_on} au rapport ; seul explicit-off le désactive vraiment.
+  \item \textbf{Pas de sélecteur de preset de sonorité} : les lignes streaming $-14$ / EBU R128 $-23$ ne sont que des exemples numériques ; CLI/MCP n'acceptent que des cibles numériques, sans preset intégré sélectionnable. Le plafond de crête vraie MCP est fixe à $-1{,}0$ dBTP et non réglable séparément ; seul CLI \texttt{--true-peak-ceiling} le règle séparément, et un plafond seul atténue sans jamais monter la sonorité.
+  \item \textbf{Normalisation de crête MCP} : la GUI n'a pas de normalisation de crête, mais MCP \texttt{normalize:true} oui : la crête d'échantillon monte à pleine échelle puis est ramenée à un plafond de crête vraie de $0{,}0$ dBTP ; avec \texttt{targetLufs}, la normalisation de crête passe d'abord, la sonorité ensuite.
+  \item \textbf{Réinitialisation de la mesure intégrée} : LUFS intégré et maintien de crête vraie de la régie accumulent dès que le moteur est prêt ; ils se réinitialisent à la reconstruction du moteur (adopt) ou à l'effacement des verrous de surcharge, sans bouton manuel. Arrêter puis relire ne réinitialise pas ; l'accumulation continue. Le mesureur en direct alimente un histogramme avec des lectures momentary par quantum et n'est pas entièrement isomorphe à l'intégration hors ligne à porte 400 ms/100 ms hop ; « accumulé de blocs de 400 ms » est approximatif et peut différer légèrement de l'export.
+  \item \textbf{Définition true-peak du limiteur et suggestion} : \texttt{limiter\_true\_peak} valeur 1 est un estimateur par interpolation cubique, pas la table de suréchantillonnage 4$\times$ BS.1770-4 ; la cible de crête est le plus bas du seuil et du plafond. C'est une troisième définition à côté de la mesure d'export 16$\times$ et du maintien 4$\times$ de régie. La suggestion « réduire de X dB » de la liste est le champ \texttt{suggestedTrimDb}.
+\end{itemize}
+
 \section{Liste de contrôle préalable à l'exportation}
 
 \begin{enumerate}

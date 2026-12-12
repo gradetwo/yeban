@@ -251,6 +251,17 @@ MCP rendering's \texttt{targetLufs} accepts $[-70,0]$; when supplied, it applies
 
 For a range export the target is measured on the \textbf{exported slice}, not the whole song. A stem target and a full-song target are not the same thing; do not apply the full song's $-14$ to an eight-second stem and ask why the reading differs.
 
+\subsection{Mastering chain registration: clipper, auto-limiter and metering definitions}
+
+\begin{itemize}
+  \item \textbf{Mastering clipper stage}: CLI \texttt{--mastering-clipper} and MCP \texttt{masteringClipper} are the same stage, with device parameters \texttt{clipper\_drive\_db} (0--24, default 6), \texttt{clipper\_ceiling\_db} ($-6$--0, default $-1$), \texttt{clipper\_knee\_db} (0--6, default 3), \texttt{clipper\_mix} (0--1, default 1) and \texttt{clipper\_oversample} (1/2/4/8, default 4). It sits after tape saturation and before the limiter; it must be given together with a loudness target and runs before the loudness gain to reduce crest factor first. Below \texttt{mix} 1 the dry signal bypasses the clipper and the target may be physically unreachable; the report's \texttt{reachableIntegratedLufs} gives the reachable ceiling.
+  \item \textbf{GUI export limiter auto-precheck}: the ``off by default, on/off only'' wording above needs correction --- when not explicitly switched off (explicit-off) and the precheck true peak exceeds $-0.1$ dBFS, GUI export automatically enables the limiter and re-renders, reporting \texttt{auto\_limiter\_on}; only explicit-off truly disables it.
+  \item \textbf{No loudness preset selector}: the streaming $-14$ / EBU R128 $-23$ rows above are numeric examples only; CLI/MCP accept numeric targets only, with no selectable built-in preset. The MCP true-peak ceiling is fixed at $-1.0$ dBTP and cannot be set separately; only CLI \texttt{--true-peak-ceiling} sets the ceiling separately, and a ceiling alone only attenuates, never raises loudness.
+  \item \textbf{MCP peak normalization}: the GUI has no peak normalization, but MCP \texttt{normalize:true} does: it raises the sample peak to full scale, then trims to a $0.0$ dBTP true-peak ceiling; combined with \texttt{targetLufs}, peak normalization runs first and loudness is applied after.
+  \item \textbf{Integrated reading reset}: control-room integrated LUFS and true-peak hold accumulate from engine readiness; they reset on engine rebuild (adopt) or when overload latches are cleared, and there is no manual reset button. Stopping and replaying does not reset; accumulation continues. The live integrated meter feeds a histogram with per-quantum momentary readings and is not fully isomorphic with the offline 400 ms/100 ms hop gated integration, so ``accumulated from 400 ms blocks'' above is approximate and live and export readings may differ slightly.
+  \item \textbf{Limiter true-peak definition and trim suggestion}: \texttt{limiter\_true\_peak} value 1 is a cubic-interpolation estimator, not the BS.1770-4 4$\times$ oversampling table; the peak target is the lower of threshold and ceiling. It is a third definition beside the export 16$\times$ measurement and the control-room 4$\times$ hold. The checklist's ``reduce by X dB'' suggestion is the report field \texttt{suggestedTrimDb}.
+\end{itemize}
+
 \section{Pre-export checklist}
 
 \begin{enumerate}

@@ -32,7 +32,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
   \item \textbf{形式（WAV / BW64）}：可逆出力のコンテナ形式を WAV と BW64 から明示的に選択する。
   \item \textbf{ADM データディレクトリ}：BW64 書き出し時に \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} を含むディレクトリを指定する（WAV 選択時は空にする）。
-  \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。
+  \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
 
 出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0、モノラルおよびステレオ書き出しに対応）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV / FLAC）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
@@ -99,6 +99,8 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \texttt{--loudness-target <lufs>}：ラウドネス正規化\index{ラウドネス正規化 (loudness normalization)}の目標、$-70$ から $0$。レンダリング後にゲインを掛けて目標に合わせ、$0{,}5$ LU を超えて外れたらファイルを書かずに明確に失敗します。指定しなければ正規化しません。
   \item \texttt{--true-peak-ceiling <dbtp>}：トゥルーピーク上限、$\le 0$ が必須。上限が勝つ場合はゲインを下げます（目標未達は想定内で、そのまま報告します）。上限だけを与えた場合は上限だけを掛け、ラウドネスは上げません。
   \item \texttt{--mastering-clipper <spec>}：マスタリングクリッパー\index{マスタリングクリッパー (mastering clipper)}段。カンマ区切りの \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）。省略したキーは既定値（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、レポートの \texttt{reachableIntegratedLufs} がそのパラメータでの到達上限を示します。このスイッチは \texttt{--loudness-target} と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。
+
+注意：ラウドネスプリセット選択入口はなく数値目標のみである。MCP 真ピーク上限は $-1.0$ dBTP 固定で、単独設定は CLI \texttt{--true-peak-ceiling} のみである。
 \end{itemize}
 
 曲全体の概観にある LUFS カーブは小節ごとのモーメンタリー（400 ms）最大値であり、積分カーブでもショートタームカーブでもない。曲の積分ラウドネスとして読んではならない。

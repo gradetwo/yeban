@@ -29,7 +29,7 @@ diálogo oferece:
   \item \textbf{Taxa de amostragem}: \texttt{auto} (a do projeto) ou uma taxa fixa --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A taxa fixa deve coincidir com a do projeto; uma taxa diferente é recusada em voz alta com \texttt{SampleRateMismatch} e nenhum arquivo é escrito, nunca reamostrada em silêncio.
   \item \textbf{Profundidade de bits}: \texttt{16} / \texttt{24} / \texttt{32f}, segue a profundidade de bits do projeto atual (24 quando nenhum projeto está aberto).
   \item \textbf{Duração da exportação}: em segundos.
-  \item \textbf{Limitador de bus}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping.
+  \item \textbf{Limitador de bus}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping. Mas sem desligamento explícito e com pico verdadeiro da pré-verificação acima de $-0{,}1$ dBFS, o limitador é ativado automaticamente e renderiza de novo (campo \texttt{auto\_limiter\_on}); só explicit-off desativa de verdade.
   \item \textbf{Canais}: \texttt{1} (mono) / \texttt{2} (estéreo), estéreo por padrão.
   \item \textbf{Intervalo de exportação}: mixagem completa, intervalo de ciclo ou seleção, mixagem completa por padrão (o ciclo e a seleção só estão disponíveis quando existem).
   \item \textbf{Diretório de dados ADM}: com BW64, especifique um diretório contendo os quatro arquivos ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (os nomes dos arquivos são os nomes dos blocos); com WAV, deixe-o vazio. O formato é escolhido pelo seletor explícito WAV / BW64, não pelo fato de este diretório estar vazio.
@@ -100,6 +100,8 @@ Passar estes três interruptores a \texttt{--export-wav} é o preajuste de expor
   \item \texttt{--loudness-target <lufs>}: alvo de normalização\index{normalização de loudness} de loudness, de $-70$ a $0$; após a renderização aplica-se ganho para alcançá-lo, e um desvio acima de $0{,}5$ LU falha ruidosamente sem gravar arquivo; sem ele, nada é normalizado.
   \item \texttt{--true-peak-ceiling <dbtp>}: teto de pico real, obrigatoriamente $\le 0$; quando o teto vence, o ganho é reduzido (não alcançar o alvo é esperado e é relatado com honestidade). Dado sozinho, apenas limita o teto e nunca eleva o loudness.
   \item \texttt{--mastering-clipper <spec>}: estágio de clipper de mastering, subchaves separadas por vírgulas \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); subchaves omitidas assumem os padrões (drive 6, ceiling $-1$, knee 3, mix 1, x4). Com \texttt{mix} abaixo de 1, parte do sinal seco contorna o clipper, então o alvo de loudness pode ser fisicamente inalcançável; \texttt{reachableIntegratedLufs} no relatório indica o teto alcançável com esses parâmetros. Este interruptor deve ser dado junto com \texttt{--loudness-target} (o estágio de clipper fica antes do ganho de loudness).
+
+Nota: não há seletor de presets de loudness, só alvos numéricos; o teto MCP é fixo $-1{,}0$ dBTP e só CLI \texttt{--true-peak-ceiling} ajusta à parte.
 \end{itemize}
 
 A curva de LUFS na visão geral da música é o máximo momentâneo (400 ms) por compasso, não uma curva integrada nem de curto prazo; não a leia como o loudness integrado da música.

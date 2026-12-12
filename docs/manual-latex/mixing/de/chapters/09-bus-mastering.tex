@@ -235,6 +235,17 @@ EBU R128 & $-23$ & $-1.0$ dBTP & CLI/MCP; nicht die GUI \\
 
 Bei einem Bereichsexport wird das Ziel auf dem \textbf{exportierten Ausschnitt} gemessen, nicht auf dem ganzen Song. Ein Stem-Ziel und ein Ganzsong-Ziel sind nicht dasselbe; wende die $-14$ des ganzen Songs nicht auf einen achtsekündigen Stem an und frage dann, warum die Anzeige abweicht.
 
+\subsection{Mastering-Kette: Clipper, Auto-Limiter und Messdefinitionen}
+
+\begin{itemize}
+  \item \textbf{Mastering-Clipper-Stufe}: CLI \texttt{--mastering-clipper} und MCP \texttt{masteringClipper} sind dieselbe Stufe, mit den Geräteparametern \texttt{clipper\_drive\_db} (0--24, Standard 6), \texttt{clipper\_ceiling\_db} ($-6$--0, Standard $-1$), \texttt{clipper\_knee\_db} (0--6, Standard 3), \texttt{clipper\_mix} (0--1, Standard 1) und \texttt{clipper\_oversample} (1/2/4/8, Standard 4). Sie sitzt nach der Bandsättigung und vor dem Limiter; sie muss zusammen mit einem Loudness-Ziel gegeben werden und läuft vor der Loudness-Verstärkung, um zuerst den Crest-Faktor zu senken. Unter \texttt{mix} 1 umgeht das Trockensignal den Clipper und das Ziel kann physikalisch unerreichbar sein; \texttt{reachableIntegratedLufs} im Bericht gibt die erreichbare Obergrenze.
+  \item \textbf{Automatische Vorprüfung des GUI-Export-Limiters}: Die obige Formulierung „standardmäßig aus, nur ein/aus`` ist zu korrigieren --- wenn nicht explizit ausgeschaltet (explicit-off) und der True Peak der Vorprüfung über $-0{,}1$ dBFS liegt, aktiviert der GUI-Export den Limiter automatisch und rendert neu, mit \texttt{auto\_limiter\_on} im Bericht; nur explicit-off deaktiviert ihn wirklich.
+  \item \textbf{Kein Loudness-Preset-Wähler}: Die Zeilen Streaming $-14$ / EBU R128 $-23$ oben sind nur Zahlenbeispiele; CLI/MCP nehmen nur numerische Ziele, ohne wählbares eingebautes Preset. Die MCP-True-Peak-Obergrenze ist fest $-1{,}0$ dBTP und nicht separat einstellbar; nur CLI \texttt{--true-peak-ceiling} setzt sie separat, und eine Obergrenze allein dämpft nur, hebt die Loudness nie.
+  \item \textbf{MCP-Peak-Normalisierung}: Die GUI hat keine Peak-Normalisierung, aber MCP \texttt{normalize:true} schon: Der Sample-Peak wird auf Vollaussteuerung angehoben und dann auf eine True-Peak-Obergrenze von $0{,}0$ dBTP getrimmt; zusammen mit \texttt{targetLufs} läuft zuerst die Peak-Normalisierung, danach die Loudness.
+  \item \textbf{Zurücksetzen der integrierten Anzeige}: Integrierte LUFS und True-Peak-Hold im Kontrollraum sammeln ab Engine-Bereitschaft; sie setzen bei Engine-Neuaufbau (adopt) oder beim Löschen der Überlast-Verriegelungen zurück, ohne manuellen Reset-Knopf. Stoppen und erneutes Abspielen setzt nicht zurück, die Sammlung läuft weiter. Das Live-Meter speist ein Histogramm mit Momentary-Werten je Quantum und ist nicht vollständig isomorph zur Offline-Integration mit 400 ms/100 ms Hop; „aus 400-ms-Blöcken akkumuliert`` oben ist eine Näherung, Live- und Exportwerte können leicht abweichen.
+  \item \textbf{True-Peak-Definition des Limiters und Trim-Vorschlag}: \texttt{limiter\_true\_peak} Wert 1 ist ein Schätzer mit kubischer Interpolation, nicht die 4$\times$-Oversampling-Tabelle nach BS.1770-4; das Peak-Ziel ist das niedrigere von Schwelle und Obergrenze. Das ist eine dritte Definition neben der 16$\times$-Exportmessung und dem 4$\times$-Hold im Kontrollraum. Der Vorschlag „um X dB reduzieren`` in der Checkliste ist das Berichtsfeld \texttt{suggestedTrimDb}.
+\end{itemize}
+
 \section{Checkliste vor dem Export}
 
 \begin{enumerate}

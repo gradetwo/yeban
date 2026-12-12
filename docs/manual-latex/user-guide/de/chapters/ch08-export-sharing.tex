@@ -29,7 +29,7 @@ Der Dialog bietet:
   \item \textbf{Abtastrate}: \texttt{auto} (die Rate des Projekts) oder eine feste Rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. Eine feste Rate muss der Rate des Projekts entsprechen; eine abweichende Rate wird mit \texttt{SampleRateMismatch} laut abgelehnt und es wird keine Datei geschrieben, niemals still resampelt.
   \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, folgt der Bittiefe des aktuellen Projekts (24, wenn kein Projekt geöffnet ist).
   \item \textbf{Exportdauer}: in Sekunden.
-  \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.
+  \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern. Wenn aber nicht explizit ausgeschaltet und der True Peak der Vorprüfung über $-0{,}1$ dBFS liegt, wird der Limiter automatisch aktiviert und neu gerendert (Berichtsfeld \texttt{auto\_limiter\_on}); nur explicit-off deaktiviert ihn wirklich.
   \item \textbf{Kanäle}: \texttt{1} (Mono) / \texttt{2} (Stereo), standardmäßig Stereo.
   \item \textbf{Exportbereich}: Gesamtmix, Cycle-Bereich oder Auswahl, standardmäßig Gesamtmix (Cycle und Auswahl nur verfügbar, wenn ein Cycle bzw. eine Auswahl existiert).
   \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Das Format wird über den expliziten WAV-/BW64-Auswahlschalter bestimmt, nicht danach, ob dieses Verzeichnis leer ist.
@@ -100,6 +100,8 @@ Diese drei Schalter an \texttt{--export-wav} sind die Export-Voreinstellung (gle
   \item \texttt{--loudness-target <lufs>}: Ziel der Loudness-Normalisierung\index{Loudness-Normalisierung}, $-70$ bis $0$; nach dem Rendern wird Verstärkung angewendet, um es zu erreichen, und eine Abweichung über $0{,}5$ LU scheitert laut, ohne eine Datei zu schreiben; ohne den Schalter wird nicht normalisiert.
   \item \texttt{--true-peak-ceiling <dbtp>}: True-Peak-Deckel, muss $\le 0$ sein; gewinnt der Deckel, wird die Verstärkung verringert (das Ziel zu verfehlen ist dann erwartet und wird ehrlich berichtet). Allein gegeben deckelt er nur und hebt die Loudness nie an.
   \item \texttt{--mastering-clipper <spec>}: Mastering-Clipper-Stufe\index{Mastering-Clipper}, kommagetrennte \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); fehlende Schlüssel nehmen die Vorgaben (drive 6, ceiling $-1$, knee 3, mix 1, x4). Bei \texttt{mix} unter 1 umgeht ein Teil des trockenen Signals den Clipper, sodass das Loudness-Ziel physisch unerreichbar sein kann; \texttt{reachableIntegratedLufs} im Bericht nennt die erreichbare Obergrenze für diese Parameter. Dieser Schalter muss zusammen mit \texttt{--loudness-target} gegeben werden (die Clipper-Stufe liegt vor der Loudness-Verstärkung).
+
+Hinweis: Es gibt keinen Loudness-Preset-Wähler, nur numerische Ziele; die MCP-True-Peak-Obergrenze ist fest $-1{,}0$ dBTP und nur CLI \texttt{--true-peak-ceiling} setzt sie separat.
 \end{itemize}
 
 Die LUFS-Kurve in der Song-Übersicht ist der taktweise maximale Momentanwert (400 ms), keine integrierte und keine Kurzzeitkurve; sie darf nicht als integrierte Loudness des Songs gelesen werden.

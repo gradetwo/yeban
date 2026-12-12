@@ -235,6 +235,17 @@ O \texttt{targetLufs} da renderização MCP aceita $[-70,0]$; quando fornecido, 
 
 Em uma exportação de trecho, o alvo é medido no \textbf{trecho exportado}, não na música inteira. Um alvo de stem e um alvo de música inteira não são a mesma coisa; não aplique o $-14$ da música inteira a um stem de oito segundos e pergunte por que a leitura difere.
 
+\subsection{Cadeia de masterização: clipper, limitador automático e definições de medição}
+
+\begin{itemize}
+  \item \textbf{Estágio clipper de masterização}: CLI \texttt{--mastering-clipper} e MCP \texttt{masteringClipper} são o mesmo estágio, com \texttt{clipper\_drive\_db} (0--24, padrão 6), \texttt{clipper\_ceiling\_db} ($-6$--0, padrão $-1$), \texttt{clipper\_knee\_db} (0--6, padrão 3), \texttt{clipper\_mix} (0--1, padrão 1) e \texttt{clipper\_oversample} (1/2/4/8, padrão 4). Fica após a saturação de fita e antes do limitador; deve ser dado junto com um alvo de loudness e atua antes do ganho de loudness para reduzir primeiro o fator de crista. Com \texttt{mix} abaixo de 1 o sinal seco contorna o clipper e o alvo pode ser fisicamente inalcançável; \texttt{reachableIntegratedLufs} do relatório dá o teto alcançável.
+  \item \textbf{Pré-verificação automática do limitador GUI}: a frase ``desligado por padrão, só liga/desliga'' precisa de correção --- sem desligamento explícito (explicit-off) e com pico verdadeiro da pré-verificação acima de $-0{,}1$ dBFS, a exportação GUI ativa o limitador e renderiza de novo, relatando \texttt{auto\_limiter\_on}; só explicit-off desativa de verdade.
+  \item \textbf{Sem seletor de presets de loudness}: as linhas streaming $-14$ / EBU R128 $-23$ são só exemplos numéricos; CLI/MCP só aceitam alvos numéricos, sem preset embutido selecionável. O teto de pico verdadeiro MCP é fixo $-1{,}0$ dBTP e não pode ser ajustado à parte; só CLI \texttt{--true-peak-ceiling} ajusta à parte, e um teto sozinho só atenua, nunca sobe o loudness.
+  \item \textbf{Normalização de pico MCP}: a GUI não tem normalização de pico, mas MCP \texttt{normalize:true} tem: sobe o pico de amostra à escala completa e depois faz trim para um teto de pico verdadeiro de $0{,}0$ dBTP; junto com \texttt{targetLufs}, primeiro a normalização de pico, depois o loudness.
+  \item \textbf{Reinício da leitura integrada}: LUFS integrado e retenção de pico verdadeiro da sala de controle acumulam desde que o motor está pronto; reiniciam na reconstrução do motor (adopt) ou ao limpar travas de sobrecarga, sem botão manual. Parar e tocar de novo não reinicia; continua acumulando. O medidor ao vivo alimenta um histograma com leituras momentary por quantum e não é totalmente isomorfo à integração offline com porta de 400 ms/100 ms hop; ``acumulado de blocos de 400 ms'' é aproximado e pode diferir um pouco da exportação.
+  \item \textbf{Definição true-peak do limitador e sugestão}: \texttt{limiter\_true\_peak} valor 1 é um estimador por interpolação cúbica, não a tabela de sobreamostragem 4$\times$ BS.1770-4; o alvo de pico é o menor entre limiar e teto. É uma terceira definição ao lado da medição de exportação 16$\times$ e da retenção 4$\times$ da sala de controle. A sugestão ``reduzir X dB'' da lista é o campo \texttt{suggestedTrimDb}.
+\end{itemize}
+
 \section{Lista de verificação pré-exportação}
 
 \begin{enumerate}

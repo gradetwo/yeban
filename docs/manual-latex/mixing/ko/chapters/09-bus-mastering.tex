@@ -235,6 +235,17 @@ MCP 렌더링의 \texttt{targetLufs}는 $[-70,0]$을 받는다. 값을 주면 �
 
 구간(range) 내보내기에서는 목표가 곡 전체가 아니라 \textbf{내보낸 구간}에서 측정된다. 스템 목표와 곡 전체 목표는 같은 것이 아니다. 곡 전체의 $-14$를 8초 스템에 적용해 놓고 왜 읽기가 다르냐고 묻지 말라.
 
+\subsection{마스터링 체인 등록: 클리퍼, 자동 리미터, 계량 정의}
+
+\begin{itemize}
+  \item \textbf{마스터링 클리퍼 단계}: CLI \texttt{--mastering-clipper}와 MCP \texttt{masteringClipper}는 같은 단계이며 파라미터는 \texttt{clipper\_drive\_db}(0--24, 기본 6), \texttt{clipper\_ceiling\_db}($-6$--0, 기본 $-1$), \texttt{clipper\_knee\_db}(0--6, 기본 3), \texttt{clipper\_mix}(0--1, 기본 1), \texttt{clipper\_oversample}(1/2/4/8, 기본 4)이다. 테이프 새추레이션 뒤, 리미터 앞에 위치하고 라우드니스 목표와 함께 주어야 하며, 라우드니스 게인 전에 크레스트 팩터를 먼저 낮춘다. \texttt{mix}가 1보다 작으면 드라이 신호가 클리퍼를 우회해 목표에 물리적으로 닿지 못할 수 있고, 보고서의 \texttt{reachableIntegratedLufs}가 도달 가능한 상한을 준다.
+  \item \textbf{GUI 내보내기 리미터 자동 사전 검사}: 위의 ``기본 꺼짐, 켜기/끄기만''은 정정이 필요하다. 명시적으로 끄지 않았고(explicit-off 아님) 사전 검사 진피크가 $-0.1$ dBFS를 넘으면 GUI 내보내기가 자동으로 리미터를 켜고 다시 렌더링하며 보고서에 \texttt{auto\_limiter\_on}을 남긴다. 실제로 비활성화하는 것은 explicit-off뿐이다.
+  \item \textbf{라우드니스 프리셋 선택 입구는 없다}: 위 표의 스트리밍 $-14$ / EBU R128 $-23$은 수치 예시일 뿐이며 CLI/MCP는 수치 목표만 받고 선택 가능한 내장 프리셋은 없다. MCP 진피크 상한은 $-1.0$ dBTP 고정이라 따로 설정할 수 없고, 따로 설정하는 것은 CLI \texttt{--true-peak-ceiling}뿐이며 상한만 주면 감쇠만 하고 라우드니스를 올리지 않는다.
+  \item \textbf{MCP 피크 정규화}: GUI에는 피크 정규화가 없지만 MCP \texttt{normalize:true}에는 있다. 샘플 피크를 풀 스케일까지 올린 뒤 $0.0$ dBTP 진피크 천장으로 trim한다. \texttt{targetLufs}와 함께 주면 피크 정규화가 먼저, 라우드니스 적용이 나중이다.
+  \item \textbf{적분 표시 리셋}: 컨트롤룸 적분 LUFS와 진피크 홀드는 엔진 준비 시점부터 누적되며 엔진 재구축(adopt)이나 과부하 래치 해제 때 리셋되고 수동 리셋 버튼은 없다. 정지 후 다시 재생해도 리셋되지 않고 누적이 이어진다. 라이브 적분은 퀀텀별 momentary 읽기로 히스토그램을 채우며 오프라인 400 ms/100 ms hop 게이트 적분과 완전히 동형이 아니므로, 위의 ``400 ms 블록 누적''은 근사 표현이고 라이브값과 내보내기 실측에 작은 차이가 있을 수 있다.
+  \item \textbf{Limiter 진피크 정의와 제안}: \texttt{limiter\_true\_peak} 값 1은 3차 보간 추정기이며 BS.1770-4의 4$\times$ 오버샘플링 표가 아니다. 피크 목표는 임계값과 천장 중 낮은 쪽이다. 내보내기 16$\times$ 실측, 컨트롤룸 4$\times$ 홀드와 다른 세 번째 정의이다. 체크리스트의 ``X dB 줄이기 제안''은 보고서 필드 \texttt{suggestedTrimDb}에 대응한다.
+\end{itemize}
+
 \section{내보내기 전 체크리스트}
 
 \begin{enumerate}

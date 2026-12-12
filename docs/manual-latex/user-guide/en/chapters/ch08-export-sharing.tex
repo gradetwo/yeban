@@ -28,7 +28,7 @@ offers:
   \item \textbf{Sample rate}: \texttt{auto} (the project's rate), or a fixed rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A fixed rate must match the project's rate; a different rate is refused loudly with \texttt{SampleRateMismatch} and no file is written, never silently resampled.
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, following the current project's bit depth (24 when no project is open).
   \item \textbf{Export Duration (Seconds)}: the length to render, in seconds.
-  \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
+  \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping. But when not explicitly switched off and the precheck true peak exceeds $-0.1$ dBFS, the limiter is enabled automatically and the export re-renders (report field \texttt{auto\_limiter\_on}); only explicit-off truly disables it.
   \item \textbf{Channels}: \texttt{1} (mono) / \texttt{2} (stereo), stereo by default.
   \item \textbf{Export range}: full mix, cycle range or selection, full mix by default (cycle and selection are available only when a cycle or a selection exists).
   \item \textbf{ADM data directory}: when BW64 is selected, specify a directory containing the four ADM files \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names); when WAV is selected, leave it empty. The format is chosen by the explicit WAV / BW64 selector, not by whether this directory is empty.
@@ -98,6 +98,8 @@ Giving \texttt{--export-wav} these three switches is the export preset (same def
   \item \texttt{--loudness-target <lufs>}: loudness normalisation\index{loudness normalization} target, $-70$ to $0$; gain is applied after rendering to reach it, and a miss beyond $0.5$ LU fails loudly without writing a file; leave it out and nothing is normalised.
   \item \texttt{--true-peak-ceiling <dbtp>}: true-peak ceiling, must be $\le 0$; when the ceiling wins, gain is reduced (missing the target is expected and reported honestly). With the ceiling alone, only the ceiling is enforced and loudness is never raised.
   \item \texttt{--mastering-clipper <spec>}: mastering clipper\index{mastering clipper} stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; the report's \texttt{reachableIntegratedLufs} gives the reachable ceiling for the current parameters. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain).
+
+Note: there is no loudness preset selector, only numeric targets; the MCP true-peak ceiling is fixed at $-1.0$ dBTP and only CLI \texttt{--true-peak-ceiling} sets it separately.
 \end{itemize}
 
 The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) value, not an integrated curve and not a short-term curve; do not read it as the song's integrated loudness.

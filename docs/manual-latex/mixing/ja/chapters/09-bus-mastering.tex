@@ -235,6 +235,17 @@ MCP レンダリングの \texttt{targetLufs} は $[-70,0]$ を受けける。�
 
 範囲書き出しでは、目標は曲全体ではなく\textbf{書き出したスライス}で測定される。ステムの目標と曲全体の目標は同じではない。曲全体の $-14$ を8秒のステムに適用し、なぜ表示が違うのかと問わない。
 
+\subsection{マスタリングチェーン登記：クリッパー、自動リミッター、計量の定義}
+
+\begin{itemize}
+  \item \textbf{マスタリング・クリッパー段}：CLI \texttt{--mastering-clipper} と MCP \texttt{masteringClipper} は同じ段で、パラメータは \texttt{clipper\_drive\_db}（0--24、既定 6）、\texttt{clipper\_ceiling\_db}（$-6$--0、既定 $-1$）、\texttt{clipper\_knee\_db}（0--6、既定 3）、\texttt{clipper\_mix}（0--1、既定 1）、\texttt{clipper\_oversample}（1/2/4/8、既定 4）。テープサチュレーションの後、リミッターの前に位置し、ラウドネス目標と一緒に指定しなければならず、ラウドネスゲインの前にクレストファクターを下げる。\texttt{mix} が 1 未満ではドライ信号がクリッパーを迂回し、目標に物理的に到達できないことがある。レポートの \texttt{reachableIntegratedLufs} が到達可能な上限を示す。
+  \item \textbf{GUI 書き出しリミッターの自動事前チェック}：上記の「既定オフ、オン/オフのみ」は訂正が必要である。明示的にオフ（explicit-off）にしておらず、事前チェックの真ピークが $-0.1$ dBFS を超えると、GUI 書き出しは自動でリミッターを有効にして再レンダリングし、レポートに \texttt{auto\_limiter\_on} を出す。本当に無効化するのは explicit-off のみである。
+  \item \textbf{ラウドネスプリセット選択入口はない}：上表のストリーミング $-14$ / EBU R128 $-23$ は数値例にすぎず、CLI/MCP は数値目標のみを受け付け、選択可能な内蔵プリセットはない。MCP の真ピーク上限は $-1.0$ dBTP 固定で単独設定できず、単独設定できるのは CLI \texttt{--true-peak-ceiling} のみで、上限のみの場合は減衰だけを行いラウドネスは上げない。
+  \item \textbf{MCP ピーク正規化}：GUI にピーク正規化はないが、MCP \texttt{normalize:true} にはある。サンプルピークをフルスケールまで上げ、次に $0.0$ dBTP の真ピーク天井で trim する。\texttt{targetLufs} と併用する場合はピーク正規化が先、ラウドネス適用が後である。
+  \item \textbf{積分表示のリセット}：コントロールルームの積分 LUFS と真ピークホールドはエンジン準備完了から累積し、エンジン再構築（adopt）または過負荷ラッチのクリアでリセットされ、手動リセットボタンはない。停止して再生し直してもリセットされず累積が続く。ライブ積分は量子ごとの momentary 読みでヒストグラムに入れ、オフラインの 400 ms/100 ms hop ゲート積分と完全には同型でないため、上記の「400 ms ブロックから累積」は近似表現であり、ライブ値と書き出し実測に小さな差が出ることがある。
+  \item \textbf{Limiter 真ピークの定義と提案}：\texttt{limiter\_true\_peak} の 1 は三次補間推定器であり、BS.1770-4 の 4$\times$ オーバーサンプリング表ではない。ピーク目標はしきい値と天井の低い方である。書き出し 16$\times$ 実測、コントロールルーム 4$\times$ ホールドとは別の第三の定義である。チェックリストの「X dB 減らす提案」はレポート項目 \texttt{suggestedTrimDb} に対応する。
+\end{itemize}
+
 \section{書き出し前チェックリスト}
 
 \begin{enumerate}
