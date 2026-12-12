@@ -51,6 +51,8 @@ tal qual. Não há um botão de teste de entrada separado: o teste é executado
 automaticamente ao abrir o painel, então confirme o sinal no medidor ao vivo
 do painel.
 
+A monitoração tem quatro estados, mostrados como texto na área de monitoração da barra de transporte: desligada (interruptor fechado), aguardando uma pista armada (ligada, mas sem nenhuma pista de áudio armada), monitorando (ligada, ao menos uma pista armada, dispositivo presente) e dispositivo perdido (a entrada sumiu e a derivação fica muda). O armamento é agregado: basta uma pista de áudio armada, porque a monitoração é uma única derivação e não uma monitoração por pista. O ganho de monitoração é fixo em unity (1.0) e a interface não oferece controle algum: \texttt{set\_input\_monitor\_gain} não tem nenhum chamador no repositório. O interruptor não é salvo com o projeto nem nas configurações: feche e reabra o aplicativo e a monitoração volta ao padrão, desligada.
+
 \subsection{Onde as gravações vão parar}
 
 Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto com seus fatos
@@ -117,6 +119,10 @@ restaura o estado anterior ao começar a tomada). Para ter um clique em cada tem
 deixe o metrônomo ligado.
 
 A própria leitura é uma porcentagem linear, não uma escala em dB: a reprodução a multiplica linearmente. Em 0 o clique fica em silêncio, mas o estado do interruptor do metrônomo não muda (volume e liga/desliga são dois campos independentes). A leitura não é editável e não há controle deslizante para arrastar --- só os botões $-$ e $+$ , de cinco em cinco; partindo do padrão 100, todos os valores alcançáveis são múltiplos de cinco, então um valor como 37 só pode ser escrito à mão no arquivo do projeto, e depois os botões passam a andar a partir desse valor atual.
+
+A contagem de entrada tem três posições e cicla 0 → 1 → 2 → 0, em que 0 é desligada. O padrão é 0: \texttt{count\_in\_bars} vale 0 por padrão no projeto e é salvo junto com ele assim que muda. A entrada de interface é o menu de transbordo «\ldots» da barra de transporte; sua linha mostra o estado da contagem no idioma da interface (desligada com 0, caso contrário o número de compassos) e cada clique avança uma posição, voltando de 2 para desligada. Também é possível usar \texttt{Cmd/Ctrl+Alt+D}; a tabela de teclas está no capítulo 9. Ela só vale no início da gravação: a tecla de gravação lê o campo para dimensionar a introdução, e a reprodução normal nunca o lê.
+
+Não existe opção separada de pré-rolagem de gravação: a introdução antes de uma tomada é apenas a contagem de entrada e a faixa de punch, não há um terceiro interruptor a procurar. Durante a contagem, a barra de transporte mostra «contagem restante N s», que diminui.
 
 \subsection{Entrada MIDI por hardware}
 

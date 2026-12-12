@@ -24,7 +24,7 @@ Recording is not done from a separate panel; it takes three steps. First pick th
 input device in Settings $\to$ Audio... and watch the input level (shown live while
 the panel is open) to confirm a signal is coming in. Then arm\index{record arm} the target track with
 the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
-transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
+transport bar to start recording, and press it again to stop. Input monitoring is controlled separately by the switch on the monitor strip: it is wired and off by default, and Arm only changes the armed state without enabling monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
 stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
 
@@ -54,6 +54,8 @@ be opened, the meter stays at 0 and the readout shows “Input unavailable: ”
 followed by the device's own error text, kept verbatim. There is no separate
 input-test button: the test runs automatically when the panel opens, so check
 a signal on the panel's live meter.
+
+The monitor has four states, shown as text in the monitor area of the transport bar: not enabled (switch off), waiting for an armed track (on, but no audio track armed), monitoring (on, at least one armed track, device present) and device lost (the input device disappeared, so the tap goes silent). Arming is aggregate: any armed audio track is enough, because monitoring is a single tap, not per-track monitoring. The monitor gain is fixed at unity (1.0) with no control in the interface --- the host entry point \texttt{set\_input\_monitor\_gain} has no caller anywhere in the repository. The switch is neither saved with the project nor stored in settings: quit and relaunch, and monitoring returns to its default off state.
 
 \subsection{Where recordings land}
 
@@ -115,12 +117,16 @@ The count-in clicks are metronome clicks: the same sound at the same volume, set
 metronome volume control in the transport bar ($-$ button, percentage readout, $+$ button,
 step 5, range 0--100, default 100; on a narrow bar it folds into the ``\ldots'' popup).
 The count-in counts bars only \textbf{before} recording; normal playback never counts, because it
-is the pre-roll of a take. That is also why the clicks still sound when the metronome switch is off:
+is the count-in before a take. That is also why the clicks still sound when the metronome switch is off:
 starting a recording with a 1- or 2-bar count-in plays exactly that many clicks (the host forces a
 metronome plan for the pre-roll and restores the pre-recording state when the take starts).
 To have a click on every beat while recording, leave the metronome switch on.
 
 The readout itself is a linear percentage, not a dB scale: the sounding side multiplies it in linearly. Setting it to 0 silences the click, but the metronome switch state stays as it was (volume and the switch are two independent fields). The readout box is not editable and there is no draggable slider --- only the $-$ / $+$ buttons, five steps each; starting from the default 100 every reachable value is a multiple of five, so a value such as 37 can only be typed into the project file by hand, after which the buttons step from that current value.
+
+The count-in has three positions, cycling 0 → 1 → 2 → 0, where 0 means off. The default is 0: \texttt{count\_in\_bars} defaults to 0 in the project and is saved with the project once changed. The interface entry is the ``\ldots'' overflow menu of the transport bar; its row reports the count-in state in the interface language (off when 0, otherwise the number of bars), and each click advances one position, wrapping from 2 back to off. You can also press \texttt{Cmd/Ctrl+Alt+D}; the key table is in chapter 9. It only applies when recording starts: the record key reads the field to size the lead-in, and ordinary playback never reads it.
+
+There is no separate recording pre-roll option: the lead-in before a take is only the count-in plus the punch range, so there is no third switch to look for. While counting, the transport bar shows ``count-in remaining N s'', counting down.
 
 \subsection{Reading the section band}
 

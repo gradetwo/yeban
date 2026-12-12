@@ -50,6 +50,8 @@ l'appareil, repris tel quel. Il n'y a pas de bouton de test d'entrée séparé :
 le test se lance automatiquement à l'ouverture du panneau, donc vérifiez le
 signal sur l'indicateur en direct du panneau.
 
+Le monitoring a quatre états, affichés en texte dans la zone de monitoring de la barre de transport : non activé (interrupteur fermé), en attente d'une piste armée (ouvert, mais aucune piste audio armée), monitoring (ouvert, au moins une piste armée, appareil présent) et appareil perdu (l'entrée a disparu, le prélèvement devient muet). L'armement est agrégé : une seule piste audio armée suffit, car le monitoring est un prélèvement unique et non un monitoring par piste. Le gain de monitoring est fixé à l'unité (1.0) et l'interface n'offre aucun réglage --- le point d'entrée hôte \texttt{set\_input\_monitor\_gain} n'a aucun appelant dans le dépôt. L'interrupteur n'est ni enregistré avec le projet ni rangé dans les réglages : quittez et relancez, le monitoring revient à son état par défaut, fermé.
+
 \subsection{Où vont les enregistrements}
 
 Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs du projet, adressés par hachage de contenu ; le nombre d'images et la fréquence d'échantillonnage ne sont pas enregistrés à la dépose, et l'index des actifs ne conserve ni les canaux ni la profondeur de bits ; et, quand le câblage est complet, une opération « ajouter un clip » est soumise au projet — le résultat de l'enregistrement apparaît donc directement sur la timeline, et pas seulement comme un fichier WAV sur le disque. Si l'assemblage actuel ne relie pas la face d'écriture de l'enregistrement au projet, l'application se contente d'écrire sur le disque sans prétendre avoir soumis quoi que ce soit ; c'est le comportement existant des formes sans tête ou de diagnostic.
@@ -112,6 +114,10 @@ l'état d'avant la prise au départ de celle-ci). Pour un clic sur chaque temps 
 laissez le métronome activé.
 
 La valeur elle-même est un pourcentage linéaire, pas une échelle en dB : la restitution la multiplie linéairement. À 0 le clic est muet, mais l'état de l'interrupteur du métronome ne change pas (volume et marche/arrêt sont deux champs indépendants). La valeur n'est pas éditable et il n'y a pas de curseur à glisser --- seuls les boutons $-$ et $+$ , par pas de cinq ; depuis le défaut 100, toutes les valeurs atteignables sont des multiples de cinq, une valeur comme 37 ne peut être saisie qu'à la main dans le fichier du projet, après quoi les boutons partent de cette valeur courante.
+
+Le décompte a trois positions, en boucle 0 → 1 → 2 → 0, où 0 signifie arrêt. Le défaut est 0 : \texttt{count\_in\_bars} vaut 0 par défaut dans le projet et suit le projet dès qu'on le change. L'entrée d'interface est le menu de débordement «\ldots» de la barre de transport ; sa ligne indique l'état du décompte dans la langue de l'interface (arrêt pour 0, sinon le nombre de mesures) et chaque clic avance d'une position, 2 revenant à l'arrêt. Vous pouvez aussi appuyer sur \texttt{Cmd/Ctrl+Alt+D} ; la table des raccourcis est au chapitre 9. Il ne s'applique qu'au démarrage de l'enregistrement : la touche d'enregistrement lit ce champ pour dimensionner l'amorce, la lecture ordinaire ne le lit jamais.
+
+Il n'existe pas d'option de pré-roulis d'enregistrement distincte : l'amorce avant une prise se limite au décompte et à la plage de punch, il n'y a pas de troisième interrupteur à chercher. Pendant le décompte, la barre de transport affiche « décompte restant N s », qui décroît.
 
 \subsection{Lire la bande de sections}
 

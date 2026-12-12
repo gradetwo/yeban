@@ -51,6 +51,8 @@ tal cual. No hay un botón de prueba de entrada independiente: la prueba se
 ejecuta automáticamente al abrir el diálogo, así que confirma la señal en el
 medidor en vivo del panel.
 
+La monitorización tiene cuatro estados, que se muestran como texto en la zona de monitorización de la barra de transporte: no activada (interruptor apagado), esperando una pista armada (encendida, pero sin ninguna pista de audio armada), monitorizando (encendida, al menos una pista armada, dispositivo presente) y dispositivo perdido (la entrada desapareció y la derivación queda en silencio). El armado es agregado: basta con una pista de audio armada, porque la monitorización es una sola derivación y no una monitorización por pista. La ganancia de monitorización está fijada en la unidad (1.0) y la interfaz no ofrece ningún control: \texttt{set\_input\_monitor\_gain} no tiene ningún llamador en todo el repositorio. El interruptor no se guarda con el proyecto ni en los ajustes: al cerrar y volver a abrir, la monitorización vuelve a su estado por defecto, apagada.
+
 \subsection{Dónde caen las grabaciones}
 
 Tras una parada correcta, los bytes caen en el banco de recursos del proyecto con
@@ -110,13 +112,17 @@ Las marcas no tienen hoy representación visible: la barra de transporte solo de
 Los clics de la cuenta previa\index{cuenta previa (count-in)} son los del metrónomo: mismo sonido y mismo volumen, fijado por el
 volumen del metrónomo de la barra de transporte ($-$ , porcentaje, $+$ , paso 5, rango 0--100,
 valor por defecto 100; en barra estrecha pasa al menú «\ldots»). La cuenta previa solo cuenta compases
-\textbf{antes} de grabar; la reproducción normal nunca cuenta, porque es el pre-roll de una toma.
+\textbf{antes} de grabar; la reproducción normal nunca cuenta, porque es la cuenta previa antes de una toma.
 Por eso también suena con el metrónomo apagado: iniciar una grabación con 1 o 2 compases de cuenta
 previa produce 4–8 clics en 4/4 — uno por pulso (1 compás = 4 clics, 2 compases = 8) (el host fuerza un plan de metrónomo para el pre-roll y restaura
 el estado anterior al empezar la toma). Para tener un clic en cada pulso durante la grabación, deje el
 metrónomo encendido.
 
 La lectura en sí es un porcentaje lineal, no una escala en dB: la reproducción lo multiplica linealmente. A 0 el clic queda en silencio, pero el estado del interruptor del metrónomo no cambia (volumen y encendido/apagado son dos campos independientes). La lectura no es editable y no hay deslizador que arrastrar --- solo los botones $-$ y $+$ , de cinco en cinco; partiendo del valor por defecto 100 todos los valores alcanzables son múltiplos de cinco, así que un valor como 37 solo se puede escribir a mano en el archivo del proyecto, y después los botones parten de ese valor actual.
+
+La cuenta previa tiene tres posiciones y cicla 0 → 1 → 2 → 0, donde 0 es apagada. El valor por defecto es 0: \texttt{count\_in\_bars} vale 0 por defecto en el proyecto y se guarda con él en cuanto se cambia. La entrada de interfaz es el menú desbordado «\ldots» de la barra de transporte; su fila indica el estado de la cuenta previa en el idioma de la interfaz (apagada con 0, si no el número de compases) y cada clic avanza una posición, volviendo de 2 a apagada. También puede pulsar \texttt{Cmd/Ctrl+Alt+D}; la tabla de teclas está en el capítulo 9. Solo actúa al empezar a grabar: la tecla de grabación lee el campo para dimensionar la entrada, la reproducción normal nunca lo lee.
+
+No hay una opción independiente de pre-roll de grabación: la entrada previa a una toma se compone solo de la cuenta previa y del rango de punch, no hay un tercer interruptor que buscar. Durante la cuenta, la barra de transporte muestra «cuenta previa restante N s», que va decreciendo.
 
 \subsection{Entrada MIDI por hardware}
 

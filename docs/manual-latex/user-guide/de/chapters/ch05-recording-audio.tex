@@ -51,6 +51,8 @@ gefolgt vom Wortlaut des Gerätefehlers, unverändert übernommen. Es gibt keine
 eigenen Eingangstest-Knopf: Der Test läuft beim Öffnen des Dialogs
 automatisch; prüfen Sie ein Signal am Live-Meter des Dialogs.
 
+Das Monitoring kennt vier Zustände, die als Text im Monitoring-Bereich der Transportleiste stehen: nicht aktiviert (Schalter aus), wartet auf eine scharfe Spur (an, aber keine Audio-Spur scharf), Monitoring (an, mindestens eine scharfe Spur, Gerät vorhanden) und Gerät verloren (der Eingang ist weg, der Abgriff wird stumm). Die Scharfschaltung ist aggregiert: eine einzige scharfe Audio-Spur genügt, denn das Monitoring ist ein einziger Abgriff, kein Monitoring pro Spur. Die Monitoring-Verstärkung ist fest auf eins (1.0) und in der Oberfläche nicht einstellbar --- der Host-Einstieg \texttt{set\_input\_monitor\_gain} hat im gesamten Repository keinen Aufrufer. Der Schalter wird weder mit dem Projekt gespeichert noch in den Einstellungen abgelegt: beenden und neu starten, und das Monitoring ist wieder standardmäßig aus.
+
 \subsection{Wo Aufnahmen landen}
 
 Nach einem erfolgreichen Stopp landen die Bytes im Asset-Pool des Projekts mit ihren tatsächlich
@@ -117,6 +119,10 @@ diese Klicks (der Host erzwingt dafür einen Metronom-Plan und stellt den Zustan
 Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Klick will, lässt das Metronom an.
 
 Die Anzeige selbst ist ein linearer Prozentwert, keine dB-Skala: die Klangseite multipliziert ihn linear hinein. Bei 0 ist der Klick stumm, der Schaltzustand des Metronoms bleibt aber unverändert (Lautstärke und Ein/Aus sind zwei unabhängige Felder). Die Anzeige ist nicht editierbar, es gibt keinen ziehbaren Regler --- nur die Tasten $-$ und $+$ mit je fünf Schritten; vom Standard 100 aus sind alle erreichbaren Werte Vielfache von fünf, ein Wert wie 37 lässt sich nur von Hand in der Projektdatei setzen, danach schreiten die Tasten von diesem aktuellen Wert aus.
+
+Der Count-in hat drei Stufen und läuft 0 → 1 → 2 → 0, wobei 0 aus bedeutet. Standard ist 0: \texttt{count\_in\_bars} ist im Projekt mit 0 vorbelegt und wird mit dem Projekt gespeichert, sobald man ihn ändert. Der Einstieg in der Oberfläche ist das Überlaufmenü „\ldots“ der Transportleiste; seine Zeile zeigt den Count-in-Zustand in der Oberflächensprache (aus bei 0, sonst die Taktzahl), und jeder Klick schaltet eine Stufe weiter, von 2 zurück auf aus. Alternativ \texttt{Cmd/Ctrl+Alt+D}; die Tastentabelle steht in Kapitel 9. Er wirkt nur beim Start der Aufnahme: Die Aufnahmetaste liest das Feld für die Vorlauf länge, die normale Wiedergabe liest es nie.
+
+Eine eigene Vorlauf-Option für Aufnahmen gibt es nicht: Der Vorlauf vor einer Aufnahme besteht nur aus Count-in und Punch-Bereich, ein dritter Schalter existiert nicht. Während des Zählens zeigt die Transportleiste „Count-in verbleibend N s“, rückwärts laufend.
 
 \subsection{Hardware-MIDI-Eingang}
 
