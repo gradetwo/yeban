@@ -204,6 +204,9 @@ Este párrafo describe la interfaz y la capa de modelo; la vía MCP no puede cam
 
 La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
 
+Valores por defecto: el metrónomo empieza apagado y la cuenta de entrada en 0 compases (el proyecto de demostración preajusta 2 compases).
+
+
 \section{Mapa de temas de ayuda}
 
 \paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] conmutan el mismo interruptor; volver a pulsarlas regresa a la línea principal. La propuesta predeterminada es el último estado guardado. Textos de los avisos (Toast, literales, en chino): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听»; «与上次保存无差异，没有可试听的内容»; «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».

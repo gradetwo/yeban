@@ -121,6 +121,9 @@ MCP クライアントであり、ホストが注入するプロバイダーで�
 
 同期と MIDI 出力は GUI でのみ操作できます。MCP の \texttt{setTransportConfig} は \texttt{kind} とメトロノームのスイッチ、カウントイン小節数、ローンチクオンタイズだけを受け付け、クロック用フィールドはありません（表外のキーは拒否されます）。MIDI 出力とクロックホストも MCP 面にはありません。
 
+MCP の \texttt{setTransportConfig} は 3 フィールドすべてが必須です：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）、\texttt{launchQuantization}。GUI との違い：\texttt{countInBars} は 0--255 を受け付けますが GUI は 0/1/2 の循環のみで、2 より大きい値でもメニュー表示は「2 小節」のまま、オーバーフロー層に実際の値が出ます。この操作には音量フィールドがなく、呼び出すたびにメトロノーム音量は 100 に戻り、punch、cycle、playhead が消去されます。
+
+
 \section{ヘルプトピック対応表}
 
 \begin{table}[htbp]

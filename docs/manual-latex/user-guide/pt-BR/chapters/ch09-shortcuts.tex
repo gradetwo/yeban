@@ -204,6 +204,9 @@ Este parágrafo descreve a interface e a camada de modelo; a via MCP não pode m
 
 A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
 
+Padrões: o metrônomo começa desligado e a contagem de entrada em 0 compassos (o projeto de demonstração pré-define 2 compassos).
+
+
 \section{Mapeamento de tópicos de ajuda}
 
 \paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] alternam o mesmo interruptor; pressionar novamente volta à linha principal. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".

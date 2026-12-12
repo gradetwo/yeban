@@ -123,6 +123,9 @@ Il n'existe pas d'option de pré-roulis d'enregistrement distincte : l'amorce av
 
 Le clic lui-même est fixe : un sinus de 1000 Hz, long de 4 ms, sans option de timbre ni de bibliothèque de sons. L'accent est fixe aussi : seul le premier temps de chaque mesure est fort, avec environ le double d'amplitude des temps faibles ; il n'y a pas d'option de motif d'accents (pas de 3+3+2, pas d'accents secondaires en 6/8, pas de clics de subdivision). En 4/4, le décompte produit 4 clics pour une mesure et 8 pour deux mesures (un clic par temps, 4--8 clics). Que le premier clic soit fort ou faible dépend de la position absolue en ticks : si l'enregistrement ne commence pas sur une barre de mesure, le premier clic est faible. Pendant le décompte, la barre de transport affiche un compte à rebours des secondes restantes.
 
+Valeurs par défaut : un nouveau projet démarre avec le métronome coupé et le décompte à 0 mesure (le projet de démonstration prérègle 2 mesures) ; le volume par défaut est 100. Autres accès : la TUI règle les valeurs directement avec \texttt{:metronome [on|off|toggle]} et \texttt{:count-in [0|1|2]}, et les actions de commande \texttt{transport-metronome} et \texttt{transport-count-in} atteignent les mêmes réglages. Il n'y a ni flash visuel par temps ni voyant de temps : seulement la surbrillance de l'état actif et l'étiquette des secondes restantes du décompte.
+
+
 \subsection{Lire la bande de sections}
 
 Au-dessus de l'arrangement, juste au-dessus de la règle, court la bande de sections

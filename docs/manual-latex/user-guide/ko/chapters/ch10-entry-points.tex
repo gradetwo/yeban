@@ -99,6 +99,9 @@ SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 �
 
 동기화와 MIDI 출력은 GUI에서만 조작할 수 있습니다. MCP의 \texttt{setTransportConfig}는 \texttt{kind}와 메트로놈 스위치, 카운트인 마디 수, 실행 양자화만 받으며 클록 필드가 없습니다(표 밖 키는 거부됩니다). MIDI 출력과 클록 호스트도 MCP 표면에 없습니다.
 
+MCP \texttt{setTransportConfig}는 세 필드가 모두 필수입니다: \texttt{metronomeEnabled}, \texttt{countInBars}(0--255), \texttt{launchQuantization}. GUI와의 차이: \texttt{countInBars}는 0--255를 받지만 GUI는 0/1/2 순환만 하며, 2보다 큰 값에서도 메뉴 표시는 ``2마디'' 그대로이고 오버플로 층에 실제 값이 나옵니다. 이 작업에는 볼륨 필드가 없어 호출할 때마다 메트로놈 볼륨이 100으로 돌아가고 punch, cycle, playhead가 지워집니다.
+
+
 \section{도움말 토픽 매핑}
 
 \begin{table}[htbp]

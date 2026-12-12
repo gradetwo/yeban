@@ -203,6 +203,9 @@ This paragraph describes the interface and the model layer; the MCP route cannot
 
 Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars} in \texttt{host.rs}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
 
+Defaults: the metronome starts off and count-in at 0 bars (the demo project presets 2 bars).
+
+
 \section{Help Topic Mapping}
 
 \paragraph{A/B blind audition} A/B blind audition: the two keys [ and ] toggle the same switch; pressing again returns to the main line. The default proposal is the last saved state. Toast texts (verbatim, shown in Chinese): ``暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听''; ``与上次保存无差异，没有可试听的内容''; ``还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比''.

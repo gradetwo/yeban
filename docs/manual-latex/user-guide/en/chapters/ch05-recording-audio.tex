@@ -132,6 +132,9 @@ There is no separate recording pre-roll option: the lead-in before a take is onl
 
 The click itself is fixed: a 1000 Hz sine, 4 ms long, with no timbre or sound-library options. The accent is fixed too: only the first beat of a bar is strong, at about twice the amplitude of weak beats; there are no accent-pattern options (no 3+3+2, no secondary accents in 6/8, no subdivision clicks). In 4/4 the count-in sounds 4 clicks for one bar and 8 for two bars (one click per beat, 4--8 clicks). Whether the first count-in click is strong or weak is decided by absolute tick position: if recording starts off a bar line, the first click is weak. During the count-in the transport bar shows a countdown readout of the seconds remaining.
 
+Defaults: a new project starts with the metronome off and count-in at 0 bars (the demo project presets 2 bars); volume defaults to 100. Other entry points: the TUI sets values directly with \texttt{:metronome [on|off|toggle]} and \texttt{:count-in [0|1|2]}, and the command actions \texttt{transport-metronome} and \texttt{transport-count-in} reach the same settings. There is no per-beat visual flash or beat indicator lamp: only the switch's on-state highlight and the count-in remaining-seconds label.
+
+
 \subsection{Reading the section band}
 
 Above the arrangement and just above the ruler sits the section band (18 pixels high):

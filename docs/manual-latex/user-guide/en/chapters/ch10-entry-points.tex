@@ -123,6 +123,9 @@ This section covers only the two forms of the domain MCP (\texttt{yeban-mcp}); t
 
 Sync and MIDI output are GUI-only: the MCP \texttt{setTransportConfig} accepts only \texttt{kind} plus the metronome switch, count-in bars and launch quantization; it has no clock fields (unknown keys are rejected), and MIDI output and the clock host are not on the MCP surface.
 
+The MCP \texttt{setTransportConfig} operation requires all three fields: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) and \texttt{launchQuantization}. Differences from the GUI: \texttt{countInBars} accepts 0--255 while the GUI only cycles 0/1/2, the menu label still reads ``2 bars'' for values above 2 while the overflow layer shows the real value; the operation has no volume field and every call resets the metronome volume to 100 and clears punch, cycle and playhead.
+
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

@@ -124,6 +124,9 @@ Esta seção trata apenas das duas formas do MCP de domínio (\texttt{yeban-mcp}
 
 Sincronização e saída MIDI só podem ser operadas na GUI: o \texttt{setTransportConfig} do MCP aceita apenas \texttt{kind} mais o interruptor do metrônomo, compassos de contagem regressiva e quantização de lançamento; não tem campos de relógio (chaves desconhecidas são rejeitadas), e a saída MIDI e o host de relógio não estão na superfície MCP.
 
+A operação MCP \texttt{setTransportConfig} exige os três campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) e \texttt{launchQuantization}. Diferenças para a GUI: \texttt{countInBars} aceita 0--255 enquanto a GUI só alterna 0/1/2, o rótulo do menu continua ``2 compassos'' para valores acima de 2 enquanto a camada de transbordamento mostra o valor real; a operação não tem campo de volume e cada chamada redefine o volume do metrônomo para 100 e limpa punch, cycle e playhead.
+
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]
