@@ -38,3 +38,24 @@ Volumes: `user-guide`, `instruments`, `music-theory`, `arrangement`,
   the same order (gated as well).
 - Writers deliver source only; management compiles PDFs on a TeX
   machine and reports missing packages instead of forking the style.
+
+## 术语表层级口径 (glossary heading levels)
+
+Glossary heading levels differ by volume on purpose; do not unify them
+into one form without reading this section first:
+
+- `user-guide`: glossary opens with `\section*{...}` and enters the
+  table of contents at section level.
+- `instruments` and `mixing`: glossary opens with `\chapter*{...}` and
+  enters the table of contents at chapter level.
+- `music-theory`: `terminology.tex` opens with `\chapter{...}` after
+  `\appendix` in every language `main.tex`, i.e. a numbered appendix
+  chapter.
+
+The three forms are intentional: each volume's glossary sits at a
+different place and carries a different weight in its book (the user
+guide glossary is a short reference list, while the instruments, mixing,
+and music-theory glossaries are book-level appendices). Changing a
+glossary heading level therefore also changes that volume's chapter
+count and contents listing; check the volume's `main.tex` mounting
+(`\appendix` / chapter vs section input) before touching it.
