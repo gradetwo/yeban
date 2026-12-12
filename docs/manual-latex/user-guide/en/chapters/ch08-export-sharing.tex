@@ -532,6 +532,16 @@ For everyday exchange prefer MIDI and \texttt{.yeban}; do not treat an
 experimental export as a stable format.
 
 
+Import/export asymmetry matters: ALS is export-only with no import -- an .als file cannot be brought back in; Logic import exists only as the experimental CLI \texttt{--import-logic}, with no GUI menu and no MCP tool, so you will not find Logic import in the interface. Two more switches: \texttt{--inspect-logic <dir>} is a read-only probe for Logic bundles that reports readings without importing; \texttt{--migrate-groove <old.groove>} migrates old Groove Web .groove JSON packages to .yeban and must be paired with \texttt{--save-as}. Interchange formats come in only four families -- MIDI, MusicXML, Logic and ALS: DAWproject, AAF, OMF, .rpp, .flp and the like have no support. Drag-and-drop import is equally narrow: only supported audio (.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc) and .mid/.midi are accepted, dropping .yeban opens the project, and MusicXML, .logicx or .als drops are loudly refused -- use their own import/open entries instead.
+
+\subsection{Lyrics timeline and LRC export}
+
+The Lyrics timeline (also called the ``lyrics track'' in the README) is a project-level, line-based timeline, \texttt{project.lyrics} — not a fourth \texttt{TrackKind} track type, and it takes no part in mixing or routing; older projects without the field read as empty. You edit it through the \texttt{setLyrics} operation of the MCP tool \texttt{yeban\_edit\_notes}: give either \texttt{lines} or \texttt{lrcText}, each line carrying a \texttt{startTick} and a non-empty \texttt{text} in strictly ascending order; empty lyric lines are invalid. The GUI currently has no dedicated lyrics editor — do not look for one in the menus.
+
+Export goes through the command line: \texttt{--export-lyrics <path.lrc>}. The header tags are \texttt{[ti:title]}, \texttt{[ar:author]} when the author is non-empty, \texttt{[by:Yeban]} and \texttt{[offset:0]}; each line is a \texttt{[mm:ss.cc]} timestamp followed by the lyric, with centiseconds rounded. The file is written atomically, so a failure leaves no half-finished file, and the receipt is one line: \texttt{exported-lyrics: path=… bytes=… lines=…}. A project without lyrics exports header tags only.
+
+The LRC is not just \texttt{project.lyrics}: explicit lyric lines are merged with lines gathered from note syllables (\texttt{note.syllable}), and at the same \texttt{start\_tick} the explicit line wins.
+
 \section{Project Packaging and Archiving}
 
 The \texttt{.yeban} file is itself the package: tracks, clips, notes, device chains and
@@ -609,8 +619,9 @@ Cross-DAW delivery first decides whether to send notes or a session. MIDI is uni
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
 MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and \texttt{loop\_config} are not exported. The six note fields probability, ratchet, micro\_timing\_ticks, pitch\_bend\_curve, syllable and phonemes can only be written via MCP and are not carried into MIDI export (see Chapter 4). & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File $\to$ Export MIDI; verify track mapping and drum notes. \\
-Logic project & Keeps Logic arranging and plug-in state; convenient in the Apple ecosystem. & Proprietary and experimental; the recipient needs Logic and version differences must be checked. & Common for handoff between Logic users; basis is native-project collaboration. & CLI experimental --export-logic; GUI entry depends on this build, and unavailable builds must say so loudly. \\
-ALS & Keeps Ableton Live session and devices; convenient for electronic collaboration. & Proprietary and experimental; strong version and plug-in dependencies. & Common for handoff between Ableton users; basis is native Live project collaboration. & CLI experimental --export-als; GUI entry depends on this build, and unavailable builds must say so loudly. \\
+Logic project & Experimentally writes a Logic project bundle; timbre comes from donor channel strips, and your EQ/reverb/sampler do not enter the bundle -- plug-in state is not preserved. & Proprietary and experimental; the recipient needs Logic and version differences must be checked. & Common for handoff between Logic users; basis is native-project collaboration. & CLI experimental --export-logic; GUI entry depends on this build, and unavailable builds must say so loudly. \\
+ALS & Experimentally writes Ableton-style LiveSet XML; it does not claim Live can open it, and session/device state is not preserved. & Proprietary and experimental; strong version and plug-in dependencies. & Common for handoff between Ableton users; basis is native Live project collaboration. & CLI experimental --export-als; GUI entry depends on this build, and unavailable builds must say so loudly. \\
+MusicXML & The usual score exchange, readable by notation software; notes and tempo/time signature stay editable. & No audio, plug-ins or layout; export is CLI/MCP only with no GUI entry, and .mxl is import-only. & Common for handoff to notation software; basis is MusicXML's place in score exchange. & CLI --export-musicxml or MCP yeban\_export\_musicxml; import has a File-menu entry. \\
 \bottomrule
 \end{tabular}
 \caption{MIDI, Logic and ALS}

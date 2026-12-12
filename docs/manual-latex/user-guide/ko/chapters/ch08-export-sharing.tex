@@ -472,6 +472,16 @@ ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 
 \end{itemize}
 일상적인 교환에는 MIDI와 \texttt{.yeban}을 우선 사용하고, 실험적 내보내기를 안정적인 포맷으로 취급하지 마십시오.
 
+가져오기와 내보내기의 비대칭에 주의하세요. ALS는 내보내기만 되고 가져오기가 없어 .als를 다시 들일 수 없습니다. Logic 가져오기는 실험적 CLI \texttt{--import-logic}뿐이라 GUI 메뉴도 MCP 도구도 없어 화면에서는 찾을 수 없습니다. 스위치가 둘 더 있습니다. \texttt{--inspect-logic <dir>}는 Logic 번들의 읽기 전용 프로브로 가져오지 않고 수치만 보고합니다. \texttt{--migrate-groove <old.groove>}는 옛 Groove Web의 .groove JSON 패키지를 .yeban으로 옮기며 \texttt{--save-as}와 함께 써야 합니다. 교환 형식은 MIDI, MusicXML, Logic, ALS 네 계열뿐이라 DAWproject, AAF, OMF, .rpp, .flp 등은 지원하지 않습니다. 드래그 앤 드롭도 좁아서 지원 오디오(.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc)와 .mid/.midi만 받고, .yeban을 놓으면 프로젝트가 열립니다. MusicXML, .logicx, .als 드롭은 분명히 거부되니 각자의 가져오기/열기 진입점을 쓰세요.
+
+\subsection{Lyrics timeline(가사 타임라인)과 LRC 내보내기}
+
+Lyrics timeline(가사 타임라인, README에서는 ``가사 트랙''이라고도 함)은 프로젝트 수준의 행 단위 타임라인 \texttt{project.lyrics}입니다. \texttt{TrackKind}의 네 번째 트랙 유형이 아니며 믹싱이나 라우팅에 참여하지 않습니다. 이 필드가 없는 이전 프로젝트는 빈 것으로 읽힙니다. 편집 입구는 MCP 도구 \texttt{yeban\_edit\_notes}의 \texttt{setLyrics} 연산입니다. \texttt{lines}와 \texttt{lrcText} 중 하나를 주고, 각 행에 \texttt{startTick}과 비어 있지 않은 \texttt{text}를 엄격한 오름차순으로 넣습니다. 빈 가사 행은 허용되지 않습니다. GUI에는 현재 전용 가사 편집기가 없으니 메뉴에서 찾지 마십시오.
+
+내보내기는 명령줄 \texttt{--export-lyrics <path.lrc>}로 합니다. 머리글 태그는 \texttt{[ti:제목]}, 작자가 비어 있지 않을 때의 \texttt{[ar:작자]}, \texttt{[by:Yeban]}, \texttt{[offset:0]}이며, 각 행은 \texttt{[mm:ss.cc]} 타임스탬프 뒤에 가사가 오고 100분의 1초는 반올림됩니다. 파일은 원자적으로 쓰이므로 실패해도 반쯤 쓰인 파일이 남지 않으며, 영수증은 한 줄 \texttt{exported-lyrics: path=… bytes=… lines=…}입니다. 가사가 없는 프로젝트는 머리글 태그만 내보냅니다.
+
+LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음표 음절 \texttt{note.syllable}에서 모은 행과 합쳐지며, 같은 \texttt{start\_tick}에서는 명시적 행이 우선합니다.
+
 \section{프로젝트 패키징과 아카이빙}
 
 \texttt{.yeban} 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에
@@ -545,8 +555,9 @@ DAW 간 전달에서는 먼저 “음표를 보낼 것인가, 세션을 보낼 �
 \textbf{방법} & \textbf{장점} & \textbf{대가 / 제한} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
 \midrule
 MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. probability, ratchet, micro\_timing\_ticks, pitch\_bend\_curve, syllable, phonemes 여섯 노트 필드는 MCP로만 쓸 수 있으며 MIDI 내보내기에 포함되지 않습니다(4장 참조). & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
-Logic 프로젝트 & Logic 편곡과 플러그인 상태를 유지합니다. Apple 생태계 협업에 편리합니다. & 독점 포맷이며 실험적입니다. 받는 쪽에 Logic이 필요하고 버전 차이를 확인해야 합니다. & Logic 사용자 간 전달에 일반적입니다. 근거는 네이티브 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-logic. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
-ALS & Ableton Live 세션과 디바이스를 유지합니다. 일렉트로닉 협업에 편리합니다. & 독점 포맷이며 실험적입니다. 버전과 플러그인 의존성이 강합니다. & Ableton 사용자 간 전달에 일반적입니다. 근거는 네이티브 Live 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-als. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
+Logic 프로젝트 & 실험적으로 Logic 프로젝트 번들을 씁니다. 음색은 도너 채널 스트립에서 오며, 내 EQ/리버브/샘플러는 번들에 들어가지 않아 플러그인 상태는 유지되지 않습니다. & 독점 포맷이며 실험적입니다. 받는 쪽에 Logic이 필요하고 버전 차이를 확인해야 합니다. & Logic 사용자 간 전달에 일반적입니다. 근거는 네이티브 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-logic. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
+ALS & 실험적으로 Ableton 스타일 LiveSet XML을 씁니다. Live에서 열 수 있다고 주장하지 않으며 세션·디바이스 상태도 유지되지 않습니다. & 독점 포맷이며 실험적입니다. 버전과 플러그인 의존성이 강합니다. & Ableton 사용자 간 전달에 일반적입니다. 근거는 네이티브 Live 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-als. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
+MusicXML & 일반적인 악보 교환 형식으로 기보 소프트웨어에서 읽을 수 있습니다. 음표와 템포/박자는 편집 가능합니다. & 오디오, 플러그인, 레이아웃은 없습니다. 내보내기는 CLI/MCP만 있고 GUI 진입점은 없으며 .mxl은 가져오기 전용입니다. & 기보 소프트웨어로 넘길 때 일반적입니다. 근거는 악보 교환에서 MusicXML의 위치입니다. & CLI --export-musicxml 또는 MCP yeban\_export\_musicxml. 가져오기는 파일 메뉴 진입점이 있습니다. \\
 \bottomrule
 \end{tabular}
 \caption{MIDI, Logic, ALS}

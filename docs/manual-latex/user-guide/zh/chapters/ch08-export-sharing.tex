@@ -494,6 +494,16 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 日常交换优先用 MIDI 与 \texttt{.yeban}，别把实验导出当成稳定格式。
 
 
+进出口不对称要先说清：ALS 只有导出、没有导入，.als 拿回来导不进来；Logic 导入只有实验特性 CLI \texttt{--import-logic}，没有 GUI 菜单与 MCP 工具，Logic 导入在界面里找不到。另有两个只读/迁移开关：\texttt{--inspect-logic <dir>} 是 Logic bundle 的只读探针，只报读数不导入；\texttt{--migrate-groove <old.groove>} 把旧 Groove Web 的 .groove JSON 工程包迁移成 .yeban，须与 \texttt{--save-as} 成对。通用互换格式只有 MIDI、MusicXML、Logic、ALS 四族：DAWproject、AAF、OMF、.rpp、.flp 等均无支持，不要指望直接打开。拖放导入的边界同样窄：拖入只接受解码器支持的音频（.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc）与 .mid/.midi，.yeban 拖入是打开工程；MusicXML、.logicx、.als 拖入会被响亮拒绝，须走各自的导入/打开入口。
+
+\subsection{歌词时间线（Lyrics timeline）与 LRC 导出}
+
+歌词时间线（Lyrics timeline，README 里也称「歌词轨」）是工程顶层的行级时间线 \texttt{project.lyrics}，不是 \texttt{TrackKind} 的第四种轨道，不参与混音与路由；旧工程没有这个字段时按空读。编辑入口是 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setLyrics} 操作：\texttt{lines} 与 \texttt{lrcText} 二选一，逐行给 \texttt{startTick} 与非空 \texttt{text}，且须严格升序，空歌词行非法。GUI 目前没有专用歌词编辑器，不要到菜单里找它。
+
+导出走命令行 \texttt{--export-lyrics <path.lrc>}：头标签依次为 \texttt{[ti:标题]}、作者非空时的 \texttt{[ar:作者]}、\texttt{[by:Yeban]} 与 \texttt{[offset:0]}；每行是 \texttt{[mm:ss.cc]} 时间戳加歌词，厘秒四舍五入。落盘是原子写，失败不留半成品；回执一行 \texttt{exported-lyrics: path=… bytes=… lines=…}。无词工程只输出头标签。
+
+LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \texttt{note.syllable} 汇聚出的行合并，同一 \texttt{start\_tick} 时显式行优先。
+
 \section{工程打包与归档}
 
 \texttt{.yeban} 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
@@ -570,8 +580,9 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
 MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、syllable、phonemes 六个音符字段只能经 MCP 写入，MIDI 导出时不带出（见第 4 章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
-Logic 工程 & 保留 Logic 的编曲与插件状态；Apple 生态协作方便。 & 专有格式、实验特性；对方需要 Logic，版本差异要核。 & 常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。 & CLI 实验特性 --export-logic；GUI 入口以本版为准，未编译时响亮说明。 \\
-ALS & 保留 Ableton Live 的会话与设备；电子协作方便。 & 专有格式、实验特性；版本与插件依赖强。 & 常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。 & CLI 实验特性 --export-als；GUI 入口以本版为准，未编译时响亮说明。 \\
+Logic 工程 & 实验性写出 Logic 工程 bundle；音色来自供体通道条，用户 EQ/混响/采样器不进 bundle，不保留插件状态。 & 专有格式、实验特性；对方需要 Logic，版本差异要核。 & 常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。 & CLI 实验特性 --export-logic；GUI 入口以本版为准，未编译时响亮说明。 \\
+ALS & 实验性写出 Ableton 风格 LiveSet XML；不声称能被 Live 打开，不保留会话与设备状态。 & 专有格式、实验特性；版本与插件依赖强。 & 常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。 & CLI 实验特性 --export-als；GUI 入口以本版为准，未编译时响亮说明。 \\
+MusicXML & 谱面交换通用，记谱软件可读；音符与速度/拍号可编辑。 & 不携带音频、插件与排版；导出只有 CLI/MCP、无界面入口，.mxl 只进不出。 & 常见于与记谱软件交接；依据是 MusicXML 的谱面交换地位。 & CLI --export-musicxml 或 MCP yeban\_export\_musicxml；导入有文件菜单入口。 \\
 \bottomrule
 \end{tabular}
 \caption{MIDI、Logic 与 ALS}

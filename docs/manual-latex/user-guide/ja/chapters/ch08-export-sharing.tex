@@ -483,6 +483,16 @@ ALS 書き出しではセクションは名前と時間だけを持つ Locator �
 \end{itemize}
 日常の交換には MIDI と \texttt{.yeban} を優先し、実験的な書き出しを安定フォーマットとして扱わないでください。
 
+読み込みと書き出しの非対称に注意：ALS は書き出しのみで読み込みはなく、.als を戻すことはできない。Logic 読み込みは実験的 CLI \texttt{--import-logic} のみで、GUI メニューも MCP ツールもなく、画面では見つからない。ほかに二つのスイッチがある：\texttt{--inspect-logic <dir>} は Logic bundle の読み取り専用プローブで、読み込まずに数値だけを報告する。\texttt{--migrate-groove <old.groove>} は旧 Groove Web の .groove JSON パッケージを .yeban へ移行し、\texttt{--save-as} と対で使う。交換形式は MIDI、MusicXML、Logic、ALS の四系統のみで、DAWproject、AAF、OMF、.rpp、.flp などは未対応。ドラッグ＆ドロップも狭く、対応オーディオ（.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc）と .mid/.midi のみ受け付け、.yeban を落とすとプロジェクトが開く。MusicXML、.logicx、.als のドロップははっきり拒否されるので、それぞれの読み込み/開く入口を使うこと。
+
+\subsection{Lyrics timeline（歌詞タイムライン）と LRC 書き出し}
+
+Lyrics timeline（歌詞タイムライン、README では「歌詞トラック」とも）は、プロジェクトレベルの行単位タイムライン \texttt{project.lyrics} です。\texttt{TrackKind} の4つ目のトラック種別ではなく、ミックスやルーティングには関与しません。このフィールドのない旧プロジェクトは空として読み込まれます。編集入口は MCP ツール \texttt{yeban\_edit\_notes} の \texttt{setLyrics} 操作で、\texttt{lines} か \texttt{lrcText} のどちらか一方を与え、各行に \texttt{startTick} と空でない \texttt{text} を厳密な昇順で並べます。空の歌詞行は不正です。GUI には現在専用の歌詞エディタはないので、メニューを探さないでください。
+
+書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。
+
+LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。
+
 \section{プロジェクトのパッケージ化とアーカイブ}
 
 \texttt{.yeban} ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および
@@ -559,8 +569,9 @@ DAW 間の受け渡しでは、まず「音符を渡すか、セッションを�
 \textbf{手法} & \textbf{利点} & \textbf{代償・制限} & \textbf{業界の慣行と根拠} & \textbf{Yeban での入口} \\
 \midrule
 MIDI & 汎用的で、音符とドラムを編集可能。ほぼすべての DAW が受け取れる。 & オーディオ、プラグイン、デバイス状態を持たない。phonemes、probability / ratchet、loop\_config は書き出されない。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、syllable、phonemes の 6 つのノートフィールドは MCP 経由でのみ書き込め、MIDI 書き出しには含まれません（第 4 章参照）。 & DAW 間の交換と編曲の協業で一般的。根拠は MIDI の汎用交換としての地位。 & 「ファイル $\to$ MIDI を書き出し」。トラック対応とドラム音符を確認する。 \\
-Logic プロジェクト & Logic のアレンジとプラグイン状態を保持。Apple エコシステムでの協業に便利。 & 独自フォーマットで実験的。受け手に Logic が必要で、バージョン差を確認すること。 & Logic ユーザー間の受け渡しで一般的。根拠はネイティブプロジェクトでの協業習慣。 & CLI の実験機能 --export-logic。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
-ALS & Ableton Live のセッションとデバイスを保持。電子音楽の協業に便利。 & 独自フォーマットで実験的。バージョンとプラグインへの依存が強い。 & Ableton ユーザー間の受け渡しで一般的。根拠はネイティブ Live プロジェクトでの協業習慣。 & CLI の実験機能 --export-als。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
+Logic プロジェクト & 実験的に Logic プロジェクト bundle を書き出す。音色はドナーチャンネルストリップ由来で、自分の EQ/リバーブ/サンプラーは bundle に入らず、プラグイン状態は保持されない。 & 独自フォーマットで実験的。受け手に Logic が必要で、バージョン差を確認すること。 & Logic ユーザー間の受け渡しで一般的。根拠はネイティブプロジェクトでの協業習慣。 & CLI の実験機能 --export-logic。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
+ALS & 実験的に Ableton 風 LiveSet XML を書き出す。Live で開けるとは主張せず、セッションやデバイスの状態も保持されない。 & 独自フォーマットで実験的。バージョンとプラグインへの依存が強い。 & Ableton ユーザー間の受け渡しで一般的。根拠はネイティブ Live プロジェクトでの協業習慣。 & CLI の実験機能 --export-als。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
+MusicXML & 通常の譜面交換形式で、記譜ソフトで読める。音符とテンポ/拍子は編集可能。 & オーディオ、プラグイン、レイアウトは含まない。書き出しは CLI/MCP のみで GUI 入口はなく、.mxl は読み込み専用。 & 記譜ソフトへの受け渡しで一般的。根拠は譜面交換における MusicXML の位置。 & CLI --export-musicxml または MCP yeban\_export\_musicxml。読み込みにはファイルメニュー入口がある。 \\
 \bottomrule
 \end{tabular}
 \caption{MIDI、Logic、ALS}
