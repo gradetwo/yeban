@@ -33,6 +33,8 @@ A lane's curve is made of points in time order. Neighbouring points are joined b
 time or value; delete one and the curve re-connects across the gap. Curves are saved
 with the project; on export they apply only to targets that have an export landing. During playback, only an applied lane (read enabled and its target landed in the realtime engine) drives its parameter from the curve; an unapplied lane is marked ``Not applied (export only)'' and does not drive the parameter during playback. Lanes for MIDI CC, volume, or pan count as landed during realtime playback and are not marked ``not landed''; whether a Macro lane is marked ``Not applied (export only)'' depends on the cascade condition in the macro panel subsection below, and only fails when that condition fails; when read is off the lane shows the read-off badge instead and is not marked ``not landed''.
 
+The four shapes bend as follows: Linear is a straight line ($t$); Exponential starts slow and ends fast ($t^2$); Logarithmic starts fast and ends slow ($t(2-t)$); SCurve eases in and out (smoothstep, $t^2(3-2t)$).
+
 During playback, the lane's current-value label follows the playhead, updating tick by tick: the reading is the automation value at the playhead's tick.
 
 On a lane, the modifier key decides what happens; hitting an existing vertex with a click, delete, or curve cycle uses only the time-axis (horizontal) 8-pixel tolerance, while dragging also requires the pointer to be within 8 pixels vertically:

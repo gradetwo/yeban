@@ -36,6 +36,8 @@ La curva de un carril está hecha de vértices en orden cronológico. Los vérti
 cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través
 del hueco. Las curvas se guardan con el proyecto ; en la exportación solo surten efecto los objetivos con aterrizaje de exportación. Durante la reproducción, solo un carril aplicado (lectura activada y objetivo conectado al motor en tiempo real) mueve su parámetro según la curva; un carril no aplicado se marca como «no aplicado (solo exportación)» y no mueve el parámetro durante la reproducción. Los carriles de MIDI CC, volumen y panorama cuentan como aplicados durante la reproducción y no se marcan como no aplicados; que un carril Macro cuente como no aplicado depende de la condición de cascada del apartado del panel de macros; con la lectura desactivada se muestra el aviso de lectura apagada y no la marca de no aplicado.
 
+Nombres escribibles: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (distingue mayúsculas y minúsculas; los alias se rechazan). Las cuatro formas se curvan así: Lineal es una recta ($t$); Exponencial empieza lenta y termina rápida ($t^2$); Logarítmica empieza rápida y termina lenta ($t(2-t)$); la Curva en S entra y sale suavemente (smoothstep, $t^2(3-2t)$).
+
 Durante la reproducción, la etiqueta del valor actual del carril sigue al cabezal de reproducción y se actualiza tick a tick: la lectura es el valor de automatización en el tick del cabezal.
 
 En un carril, la tecla modificadora decide la acción; alcanzar un vértice existente con clic, borrado o cambio de curva usa solo la tolerancia de 8 píxeles en el eje de tiempo (horizontal); al arrastrar, el puntero también debe estar dentro de 8 píxeles en vertical:
