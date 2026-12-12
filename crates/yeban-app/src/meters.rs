@@ -398,6 +398,10 @@ impl IntegratedLoudnessAccumulator {
         }
     }
 
+    const fn has_blocks(&self) -> bool {
+        self.min_bin <= self.max_bin && self.max_bin < Self::BINS
+    }
+
     fn reset(&mut self) {
         if self.min_bin <= self.max_bin && self.max_bin < Self::BINS {
             self.counts[self.min_bin..=self.max_bin].fill(0);
@@ -487,8 +491,8 @@ pub struct MeterRuntime {
     stale_ticks: u32,
     /// 本轮长度不一致是否已经发过可见回执（一次失配只响一次，恢复后重新武装）。
     length_mismatch_reported: bool,
-    /// 过载**锁存**（节点身份 → 是否曾经过载）。`MeterBoard` 每帧都是"当下"，
-    over_latched: std::collections::BTreeMap<String, bool>,
+    /// 过载**锁存**集合（仅记录实际过载过的节点，静音/空闲期保持为空以免 60Hz 无谓递增 `ui_gen`）。
+    over_latched: std::collections::BTreeSet<String>,
     /// 已解析的轨道 ULID 缓存，避免 60Hz `snapshot` 每帧对每条轨重复解析 Crockford Base32。
     parsed_ids: std::collections::BTreeMap<String, yeban_model::EntityId>,
     /// 主总线门限积分响度累积器（T-FIX-2003941）。
@@ -519,7 +523,7 @@ impl MeterRuntime {
             scratch: Vec::new(),
             stale_ticks: 0,
             length_mismatch_reported: false,
-            over_latched: std::collections::BTreeMap::new(),
+            over_latched: std::collections::BTreeSet::new(),
             parsed_ids: std::collections::BTreeMap::new(),
             master_integrated: IntegratedLoudnessAccumulator::new(),
             master_last_quantum: None,
@@ -657,11 +661,14 @@ impl MeterRuntime {
             master_true_peak_dbtp,
         };
         for meter in shot.tracks.iter_mut().chain(shot.master.iter_mut()) {
-            if let Some(latched) = self.over_latched.get_mut(meter.node_id.as_str()) {
-                *latched |= meter.over;
-                meter.over = *latched;
-            } else {
-                self.over_latched.insert(meter.node_id.clone(), meter.over);
+            if meter.over {
+                if !self.over_latched.contains(meter.node_id.as_str()) {
+                    self.over_latched.insert(meter.node_id.clone());
+                }
+            } else if !self.over_latched.is_empty()
+                && self.over_latched.contains(meter.node_id.as_str())
+            {
+                meter.over = true;
             }
         }
         if let Some(master) = &shot.master
@@ -686,8 +693,9 @@ impl MeterRuntime {
 
     /// 清空过载锁存与控制室积分/真峰值保持（下一次 [`snapshot`](Self::snapshot) 从"当下"重新开始；
     pub fn clear_over_latches(&mut self) {
-        let had_latches =
-            !self.over_latched.is_empty() || self.master_true_peak_hold_dbtp.is_some();
+        let had_latches = !self.over_latched.is_empty()
+            || self.master_true_peak_hold_dbtp.is_some()
+            || self.master_integrated.has_blocks();
         self.over_latched.clear();
         self.master_integrated.reset();
         self.master_last_quantum = self.board.latest_quantum();

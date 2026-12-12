@@ -3081,7 +3081,9 @@ impl ProductionLoop {
             drop(engine);
             apply_engine_error(ui, EnginePublishOutcome::Unchanged);
             report_dropped_transport(ui, dropped_new);
-            ui.set_transport_at_end(false);
+            if ui.get_transport_at_end() {
+                ui.set_transport_at_end(false);
+            }
             return ProductionTick {
                 transport_at_end: false,
                 published_revision: None,
@@ -3117,7 +3119,7 @@ impl ProductionLoop {
         if dropped_new > 0 {
             self.transport_dropped_seen = dropped_now;
         }
-        engine.publish_automation(project);
+        engine.publish_automation_for_mark(project, mark);
         let gui_transport = engine.gui_transport_frame();
         let transport = gui_transport.reading;
         let transport_timed_out = gui_transport.timed_out;

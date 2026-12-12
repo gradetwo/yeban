@@ -480,7 +480,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         ui.set_velocity_number_text(text.into());
     }
     if !update_model_in_place(
-        &ui.get_note_positions(),
+        &pos_model,
         &indices,
         |c, &idx| c.to_bits() == (view.notes[idx].x - left).to_bits(),
         |&idx| view.notes[idx].x - left,
@@ -491,26 +491,28 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .collect();
         ui.set_note_positions(lengths(&vals));
     }
-    if !update_model_in_place(
-        &ui.get_note_widths(),
-        &indices,
-        |c, &idx| c.to_bits() == view.notes[idx].width.to_bits(),
-        |&idx| view.notes[idx].width,
-    ) {
-        let vals: Vec<f32> = indices.iter().map(|&idx| view.notes[idx].width).collect();
-        ui.set_note_widths(lengths(&vals));
-    }
-    if !update_model_in_place(
-        &ui.get_note_ys(),
-        &indices,
-        |c, &idx| c.to_bits() == view.note_y_with_base(idx, roll_base).to_bits(),
-        |&idx| view.note_y_with_base(idx, roll_base),
-    ) {
-        let vals: Vec<f32> = indices
-            .iter()
-            .map(|&idx| view.note_y_with_base(idx, roll_base))
-            .collect();
-        ui.set_note_ys(lengths(&vals));
+    if !pure_pan {
+        if !update_model_in_place(
+            &width_model,
+            &indices,
+            |c, &idx| c.to_bits() == view.notes[idx].width.to_bits(),
+            |&idx| view.notes[idx].width,
+        ) {
+            let vals: Vec<f32> = indices.iter().map(|&idx| view.notes[idx].width).collect();
+            ui.set_note_widths(lengths(&vals));
+        }
+        if !update_model_in_place(
+            &y_model,
+            &indices,
+            |c, &idx| c.to_bits() == view.note_y_with_base(idx, roll_base).to_bits(),
+            |&idx| view.note_y_with_base(idx, roll_base),
+        ) {
+            let vals: Vec<f32> = indices
+                .iter()
+                .map(|&idx| view.note_y_with_base(idx, roll_base))
+                .collect();
+            ui.set_note_ys(lengths(&vals));
+        }
     }
     if !update_model_in_place(
         &ui.get_note_has_micro_timing(),
@@ -526,6 +528,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     }
     if !pure_pan {
         let grid = view.timecode_grid();
+        let lang = current_language();
         let labels: Vec<String> = indices
             .iter()
             .map(|&idx| {
@@ -535,7 +538,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
                     n.start_tick,
                     n.duration_ticks,
                     grid,
-                    current_language(),
+                    lang,
                 )
             })
             .collect();

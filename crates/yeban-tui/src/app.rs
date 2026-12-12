@@ -1838,8 +1838,7 @@ impl App {
         let _ = self.host.heartbeat();
         if self.automation_project_pending {
             self.automation_project_pending = false;
-            let project = self.project.clone();
-            let _ = self.host.publish_automation(Some(&project));
+            let _ = self.host.publish_automation(Some(&self.project));
         } else {
             let _ = self.host.publish_automation(None);
         }

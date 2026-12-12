@@ -679,6 +679,8 @@ struct RealtimeAutomationPlan {
     targets: Vec<CompiledRealtimeTarget>,
     /// 所有 `read_enabled` 非空泳道的预编译游标（供 60Hz 光标标签与混音台推子镜像 O(1) 均摊查询）。
     compiled_lanes: BTreeMap<AutomationTarget, yeban_model::CompiledAutomationLane>,
+    /// 仅包含拥有 `TrackVolume` 预编译泳道的轨道 `canonical_id -> EntityId`，避免 60Hz 推子镜像逐轨解析 ULID。
+    volume_track_ids: BTreeMap<String, EntityId>,
     unapplied: UnappliedAutomationLanes,
     batch: Vec<EngineEvent>,
 }
@@ -689,6 +691,7 @@ impl RealtimeAutomationPlan {
         let mut cascades = yeban_render::automation::MacroCascade::index_for_project(project);
         let pan_law = PanLaw::from_model(project.audio_config.pan_law);
         let mut compiled_lanes = BTreeMap::new();
+        let mut volume_track_ids = BTreeMap::new();
         for track in project.tracks.values() {
             for (target, lane) in &track.automation_lanes {
                 if lane.read_enabled
@@ -699,6 +702,9 @@ impl RealtimeAutomationPlan {
                         *target,
                         yeban_model::CompiledAutomationLane::from_lane(lane),
                     );
+                    if let AutomationTarget::TrackVolume { track_id } = *target {
+                        volume_track_ids.insert(track_id.to_canonical_string(), track_id);
+                    }
                 }
             }
         }
@@ -881,6 +887,7 @@ impl RealtimeAutomationPlan {
         Self {
             targets,
             compiled_lanes,
+            volume_track_ids,
             unapplied,
             batch: vec![EngineEvent::Idle; batch_capacity],
         }
@@ -1618,6 +1625,8 @@ pub struct EngineHost {
     automation_unapplied: UnappliedAutomationLanes,
     /// **预编译的实时自动化计划**（工程变更时一次构建，60Hz 心跳零分配步进）。
     automation_plan: Option<RealtimeAutomationPlan>,
+    /// 已编译 `automation_plan` 对应的工程编辑印记（用于 60Hz 心跳跳过未变更工程的重复编译）。
+    automation_plan_mark: Option<EditMark>,
     /// **设备腿**：已经交给真实声卡的那条流（[`EngineHost::open_device`]）。
     device: Option<OutputStreamHandle>,
     /// 设备腿的端点看护线程（`Some` 只在 `device` 也 `Some` 时成立）。
@@ -2501,6 +2510,7 @@ impl EngineHost {
             self.last_project = Some(project.clone());
         }
         self.automation_last_values.clear();
+        self.automation_plan_mark = None;
         self.wall_clock_pump_last = None;
         self.wall_clock_pump_debt_frames = 0.0;
         self.last_mark = None;
@@ -2648,6 +2658,7 @@ impl EngineHost {
         self.device = Some(handle);
         self.device_health = Some(DeviceHealthWatch::start(endpoint_probe));
         self.automation_last_values.clear();
+        self.automation_plan_mark = None;
         self.wall_clock_pump_last = None;
         self.wall_clock_pump_debt_frames = 0.0;
         (
@@ -3543,12 +3554,30 @@ impl EngineHost {
         PARAM_SLOTS * 3 + SEND_SLOTS + PARAM_SLOTS
     }
 
+    /// 按工程编辑印记增量编译并下发实时自动化：同一 `EditMark` 下 60Hz 心跳复用预编译计划、游标与去重缓存。
+    pub fn publish_automation_for_mark(
+        &mut self,
+        project: Option<&YebanProjectV1>,
+        mark: EditMark,
+    ) -> usize {
+        let needs_compile = project.is_some()
+            && (self.automation_plan.is_none() || self.automation_plan_mark != Some(mark));
+        if needs_compile {
+            let written = self.publish_automation(project);
+            self.automation_plan_mark = Some(mark);
+            written
+        } else {
+            self.publish_automation(None)
+        }
+    }
+
     /// **把工程里的自动化泳道采样成 `SetParam` 事件并下发**（裁决 R55／R68／P4=(b)）。
     pub fn publish_automation(&mut self, project: Option<&YebanProjectV1>) -> usize {
         if let Some(project) = project {
             let plan = RealtimeAutomationPlan::compile(project, Self::automation_batch_capacity());
             self.automation_unapplied = plan.unapplied;
             self.automation_plan = Some(plan);
+            self.automation_plan_mark = None;
             self.automation_last_values.clear();
         }
         if self.automation_plan.is_none() {
@@ -3639,14 +3668,15 @@ impl EngineHost {
         playing: bool,
     ) -> Option<Vec<f32>> {
         let plan = self.automation_plan.as_mut()?;
+        let has_volume = playing && !plan.volume_track_ids.is_empty();
         Some(
             view.tracks
                 .iter()
                 .map(|track| {
-                    if !playing {
+                    if !has_volume {
                         return track.volume_db;
                     }
-                    let Ok(track_id) = track.id.parse::<EntityId>() else {
+                    let Some(&track_id) = plan.volume_track_ids.get(track.id.as_str()) else {
                         return track.volume_db;
                     };
                     plan.compiled_lanes
