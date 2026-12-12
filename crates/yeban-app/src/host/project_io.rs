@@ -6915,8 +6915,18 @@ pub(super) fn range_from_ticks(
     })
 }
 
-pub(super) fn full_range_readout(project: &YebanProjectV1) -> String {
-    crate::export_wav::project_audible_end_seconds(project).map_or_else(
+pub(super) fn full_range_readout(ui: &MainWindow, project: &YebanProjectV1) -> String {
+    // 全曲读数的时长口径与导出解析保持一致：时长格填了有限正数就按它截取/补静音，
+    // 留空才回落到工程可闻尾。否则用户把 32 改成 300 后，读数仍停在 32 秒。
+    let entered = ui
+        .get_export_wav_seconds()
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+        .map(f64::from);
+    let seconds = entered.or_else(|| crate::export_wav::project_audible_end_seconds(project));
+    seconds.map_or_else(
         || "全曲（空工程 / 无可播内容）".to_owned(),
         |seconds| format!("全曲 0.000–{seconds:.3} 秒（{seconds:.3} 秒）"),
     )
@@ -6979,7 +6989,7 @@ pub(super) fn readout_for_mode(
     sample_rate_hz: u32,
 ) -> String {
     match mode {
-        ExportRangeMode::Full => full_range_readout(project),
+        ExportRangeMode::Full => full_range_readout(ui, project),
         ExportRangeMode::Cycle => mode_range(mode, ui, project, sample_rate_hz)
             .map(|range| range.label)
             .unwrap_or_else(|reason| format!("循环：{reason}")),

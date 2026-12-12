@@ -24,6 +24,7 @@ export component ExportWavDialog inherits Rectangle {
     callback run();
     callback close();
     callback cancel();
+    callback seconds-edited();
     callback confirm-overwrite();
     callback cancel-overwrite();
     in-out property <string> range-mode: "full";
@@ -815,6 +816,12 @@ export component ExportWavDialog inherits Rectangle {
                 width: 200px;
                 height: 24px;
                 text <=> root.seconds;
+                changed text => {
+                    if (self.has-focus) {
+                        root.seconds-auto = false;
+                        root.seconds-edited();
+                    }
+                }
                 edited => { root.seconds-auto = false; }
                 single-line: true;
                 font-family: Tokens.font-mono;

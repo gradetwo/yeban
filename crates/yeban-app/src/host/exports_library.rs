@@ -6213,6 +6213,17 @@ pub fn wire_module_actions_with_shared(
             }
         });
     }
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        ui.on_export_wav_seconds_edited(move || {
+            let ui = upgrade_ui!(weak);
+            let Some(port) = port.as_ref() else {
+                return;
+            };
+            port.with_project(|project| refresh_export_range_controls(&ui, project));
+        });
+    }
     on_ui!(ui, on_select_export_channels, as_weak weak, move |requested: SharedString| {
         let ui = upgrade_ui!(weak);
         match parse_wav_export_channels_text(requested.as_str()) {

@@ -1305,6 +1305,7 @@ export component MainWindow inherits Window {
     callback export-als();
     callback export-logic();
     callback export-wav();
+    callback export-wav-seconds-edited();
     callback select-export-range(string);
     callback select-export-channels(string);
     callback open-export-output-directory();
@@ -3650,6 +3651,7 @@ export component MainWindow inherits Window {
             has-output <=> root.export-wav-has-output;
             seconds-auto <=> root.export-wav-seconds-auto;
             run => { root.export-wav(); }
+            seconds-edited => { root.export-wav-seconds-edited(); }
             close => { root.close-export-wav(); }
             cancel => { root.cancel-export-wav(); }
             overwrite-prompt <=> root.export-wav-overwrite-prompt;
