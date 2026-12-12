@@ -925,13 +925,24 @@ impl PluginInstance for ClapInstance {
             }
         }
         self.active = true;
+        // T-FIX-2016842：延迟在激活时读入并保留到下一次激活重读；停用不清零，
+        // 因为登记方（面板）在验证激活→停用之后才读 latency_samples() 落入工程，
+        // 与 VST3 路径语义一致。扩展缺失/读不到时响亮告警，不得静默登记 0
+        // 冒充真实值；保留最近一次成功上报值（从未上报则为 0 且已告警）。
         let ext = self.extension(LATENCY_ID) as *const Latency;
-        if !ext.is_null()
-            // SAFETY: CLAP C ABI 指针来自已校验的 entry/factory 或本实例持有效句柄；长度与对齐由调用方按 CLAP 契约保证。
-            && let Some(get) = unsafe { (*ext).get }
-        {
+        // SAFETY: CLAP C ABI 指针来自已校验的 entry/factory 或本实例持有效句柄；长度与对齐由调用方按 CLAP 契约保证。
+        let reported = if ext.is_null() {
+            None
+        } else {
             // SAFETY: 扩展表已校验非空；get 返回的 latency 接口按 audio-ports 契约有效。
-            self.latency = unsafe { get(self.plugin) };
+            unsafe { (*ext).get }.map(|get| unsafe { get(self.plugin) })
+        };
+        match reported {
+            Some(latency) => self.latency = latency,
+            None => eprintln!(
+                "CLAP 宿主：插件 `{}` 未提供 clap.latency 扩展，延迟未知，登记保留 {} 采样（PDC 可能不准）",
+                self.name, self.latency
+            ),
         }
         Ok(())
     }
@@ -951,7 +962,8 @@ impl PluginInstance for ClapInstance {
             unsafe { deactivate(self.plugin) };
         }
         self.active = false;
-        self.latency = 0;
+        // T-FIX-2016842：不清零 self.latency——登记读数在停用之后发生，
+        // 且下一次 activate 必重读；与 VST3 路径语义一致。
     }
 
     fn latency_samples(&self) -> u32 {
@@ -1087,4 +1099,133 @@ impl Drop for ClapInstance {
 pub fn inspect(path: &str) -> Result<(String, Vec<PluginClass>), HostError> {
     let module = ClapModule::load(path)?;
     module.classes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 桩插件状态（经 `plugin_data` 传递，避免全局静态在并行测试间串扰）。
+    struct StubState {
+        reported_latency: u32,
+        has_latency_extension: bool,
+    }
+
+    unsafe extern "C" fn stub_activate(
+        _plugin: *const Plugin,
+        _sample_rate: f64,
+        _min_frames: u32,
+        _max_frames: u32,
+    ) -> bool {
+        true
+    }
+    unsafe extern "C" fn stub_start(_plugin: *const Plugin) -> bool {
+        true
+    }
+    unsafe extern "C" fn stub_noop(_plugin: *const Plugin) {}
+    unsafe extern "C" fn stub_latency_get(plugin: *const Plugin) -> u32 {
+        // SAFETY: 测试桩的 plugin_data 指向存活的 StubState。
+        unsafe { (*((*plugin).plugin_data as *const StubState)).reported_latency }
+    }
+    unsafe extern "C" fn stub_get_extension(
+        plugin: *const Plugin,
+        id: *const c_char,
+    ) -> *const c_void {
+        static LATENCY: Latency = Latency {
+            get: Some(stub_latency_get),
+        };
+        // SAFETY: 测试桩的 plugin_data 指向存活的 StubState；id 是宿主给的 NUL 串。
+        let state = unsafe { &*((*plugin).plugin_data as *const StubState) };
+        // SAFETY: id 由宿主 extension() 以 NUL 结尾串传入。
+        let id = unsafe { CStr::from_ptr(id) };
+        if state.has_latency_extension && id.to_bytes() == b"clap.latency" {
+            &raw const LATENCY as *const c_void
+        } else {
+            ptr::null()
+        }
+    }
+
+    fn stub_instance(state: &StubState) -> (Box<Plugin>, ClapInstance) {
+        let plugin = Box::new(Plugin {
+            desc: ptr::null(),
+            plugin_data: std::ptr::from_ref(state) as *mut c_void,
+            init: None,
+            destroy: None,
+            activate: Some(stub_activate),
+            deactivate: Some(stub_noop),
+            start_processing: Some(stub_start),
+            stop_processing: Some(stub_noop),
+            reset: None,
+            process: None,
+            get_extension: Some(stub_get_extension),
+            on_main_thread: None,
+        });
+        let instance = ClapInstance {
+            module: Arc::new(Inner {
+                lib: Library::null_for_test(),
+                entry: ptr::null(),
+                factory: ptr::null(),
+                initialized: false,
+            }),
+            plugin: &raw const *plugin,
+            desc_id: "stub.latency".to_owned(),
+            name: "Stub Latency".to_owned(),
+            kind: PluginKind::Effect,
+            host: Box::new(Host {
+                version: Version {
+                    major: 1,
+                    minor: 0,
+                    revision: 0,
+                },
+                host_data: ptr::null_mut(),
+                name: ptr::null(),
+                vendor: ptr::null(),
+                url: ptr::null(),
+                version_str: ptr::null(),
+                get_extension: None,
+                request_restart: None,
+                request_process: None,
+                request_callback: None,
+            }),
+            active: false,
+            input_channels: 2,
+            output_channels: 2,
+            latency: 0,
+        };
+        (plugin, instance)
+    }
+
+    /// T-FIX-2016842：验证激活→停用后登记读数必须等于插件上报延迟，不得清零。
+    #[test]
+    fn reported_latency_survives_validation_deactivate() {
+        let state = StubState {
+            reported_latency: 512,
+            has_latency_extension: true,
+        };
+        let (_plugin, mut instance) = stub_instance(&state);
+        instance.activate(48_000.0, 4096).expect("桩插件激活应成功");
+        assert_eq!(instance.latency_samples(), 512);
+        instance.deactivate();
+        assert_eq!(
+            instance.latency_samples(),
+            512,
+            "停用后登记读数被清零，PDC 将拿不到插件延迟"
+        );
+    }
+
+    /// 无 latency 扩展时激活仍成功、登记为 0（告警走 eprintln，不在此断言）。
+    #[test]
+    fn missing_latency_extension_registers_zero() {
+        let state = StubState {
+            reported_latency: 512,
+            has_latency_extension: false,
+        };
+        let (_plugin, mut instance) = stub_instance(&state);
+        instance
+            .activate(48_000.0, 4096)
+            .expect("无 latency 扩展不应拒绝激活");
+        assert_eq!(instance.latency_samples(), 0);
+        instance.deactivate();
+        assert_eq!(instance.latency_samples(), 0);
+    }
 }
