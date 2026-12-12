@@ -129,6 +129,27 @@ fn expect_usage_reason(run: &Run, needle: &str) {
     );
 }
 
+/// 断言一次导出写盘失败：退出码 5、stdout 为空、stderr 点名导出目标与精确的 I/O 动作。
+///
+/// Linux 在写临时文件那步失败（`写临时文件`）；Windows 先被
+/// `normalize_save_target`（T-FIX-2016205）拦在 `SaveError::Path`，精确动作是
+/// 「无法取得 Windows 长名 ⇒ 拒绝写盘」。该句走 i18n：runner 语言为 en 时渲染
+/// 英文 msgstr、zh 时渲染中文 msgid，两种都是产品原文，认其一即可；不得放宽成
+/// 任意 stderr 通过。
+fn expect_export_write_failure(run: &Run, target: &str) {
+    assert_eq!(run.code, 5, "写不出去是退出码 5: {run:?}");
+    assert!(run.stdout.is_empty(), "失败时 stdout 必须为空: {run:?}");
+    assert!(
+        run.stderr.contains(target)
+            && (run.stderr.contains("写临时文件")
+                || run.stderr.contains("无法取得 Windows 长名 ⇒ 拒绝写盘")
+                || run
+                    .stderr
+                    .contains("cannot be resolved to its Windows long name ⇒ refusing to write")),
+        "必须说清是导出失败以及精确的 I/O 动作: {run:?}"
+    );
+}
+
 /// 演示工程的音符键（通道， 音高， 力度， 起始 tick, 时值），按 (通道， 音高， 起始）排过序。
 fn demo_note_keys() -> Vec<(u8, u8, u8, u64, u64)> {
     let project = yeban_app::bridge::demo_project();
@@ -2024,17 +2045,7 @@ fn export_midi_failures_reuse_the_existing_exit_codes_and_write_nothing() {
         "--export-midi",
         &blocked.display().to_string(),
     ]);
-    assert_eq!(run2.code, 5, "写不出去是退出码 5: {run2:?}");
-    assert!(run2.stdout.is_empty(), "失败时 stdout 必须为空: {run2:?}");
-    // Linux 在写临时文件那步失败；Windows 先被 `normalize_save_target`
-    // （T-FIX-2016205）拦在 `SaveError::Path`，精确动作是「无法取得 Windows 长名 ⇒
-    // 拒绝写盘」。两种都是精确的 I/O 动作，判据认其一即可。
-    assert!(
-        run2.stderr.contains("导出 MIDI 到")
-            && (run2.stderr.contains("写临时文件")
-                || run2.stderr.contains("无法取得 Windows 长名")),
-        "必须说清是导出 MIDI 失败以及精确的 I/O 动作: {run2:?}"
-    );
+    expect_export_write_failure(&run2, "导出 MIDI 到");
     assert!(!blocked.exists(), "失败不得留下目标文件");
     assert!(
         !dir.join("missing").exists(),
@@ -2277,16 +2288,7 @@ fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
         "--export-als",
         &blocked.display().to_string(),
     ]);
-    assert_eq!(run3.code, 5, "写不出去是退出码 5: {run3:?}");
-    assert!(run3.stdout.is_empty(), "失败时 stdout 必须为空: {run3:?}");
-    // 与导出 MIDI 同理：Windows 先被 `normalize_save_target` 拦住，
-    // 精确动作是「无法取得 Windows 长名 ⇒ 拒绝写盘」。
-    assert!(
-        run3.stderr.contains("导出 .als 到")
-            && (run3.stderr.contains("写临时文件")
-                || run3.stderr.contains("无法取得 Windows 长名")),
-        "必须说清是导出 ALS 失败以及精确的 I/O 动作: {run3:?}"
-    );
+    expect_export_write_failure(&run3, "导出 .als 到");
     assert!(!blocked.exists(), "失败不得留下目标文件");
     assert!(
         !dir.join("missing").exists(),
