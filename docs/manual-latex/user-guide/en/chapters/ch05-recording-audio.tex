@@ -26,7 +26,7 @@ the panel is open) to confirm a signal is coming in. Then arm\index{record arm} 
 the Arm button (the button always shows R and the armed state is shown by a red background; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
 transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
-stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
+stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input. For the input-latency field and recording start-point compensation, see Chapter 11.
 
 \screenshot{ch05-record-panel}{The Settings $\to$ Audio dialog with input-device selection and a live input-level meter (there is no Arm switch; Arm lives in the track header)}
 
@@ -42,6 +42,7 @@ The input meter has no peak hold and no clipping lamp: a brief overload can go u
 judge clipping from the clipped-sample count and suggested trim in the export report.
 There is no input-gain control on the recording panel or in Settings $\to$ Audio...;
 adjust gain at the channel strip's input gain (the \texttt{input\_gain\_db} parameter of the first device on the track that exposes it; it does not sit at the head of the insert chain — the sample delay stage comes before it).
+This control exists only when the track has a Channel Strip device; a track without one has no input-gain control.
 
 \paragraph{About input monitoring: the engine has a path, and the monitor bar has a switch}
 The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up and defaults to off, updating armed state from the armed tracks. Turning it on enables the resident probe and level meter — whether input audio is actually heard at the speakers still depends on the engine input bus and monitor routing. To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).

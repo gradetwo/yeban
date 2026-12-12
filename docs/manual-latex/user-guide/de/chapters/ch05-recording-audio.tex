@@ -21,6 +21,7 @@ Material geht in den Asset-Pool\index{Medienpool} des Projekts über und reist m
 \subsection{Aufnahme starten}
 
 Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]"\index{Aufnahmebereitschaft (Arm)} scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „Datei $\to$ Testton-WAV erzeugen..." (Testton, kein Mikrofon). Stopp beendet das Schreiben.
+Zum Eingangslatenz-Feld und zur Kompensation des Aufnahme-Startpunkts siehe Kapitel 11.
 
 \screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
@@ -37,6 +38,7 @@ kann unbemerkt bleiben; beurteilen Sie Clipping über die Zahl übersteuerter Sa
 die vorgeschlagene Absenkung im Exportbericht. Weder im Aufnahmepanel noch unter
 Einstellungen $\to$ Audio... gibt es einen Eingangsgain-Regler; stellen Sie den Gain am
 Eingangsgain des Kanalzugs ein (der Parameter \texttt{input\_gain\_db} des ersten Geräts der Spur, das ihn anbietet; er sitzt nicht an der Spitze der Insert-Kette — die Sample-Verzögerung liegt davor).
+Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette). Dieser Regler existiert nur, wenn die Spur ein Channel-Strip-Gerät hat; ohne ein solches Gerät gibt es keinen Eingangsgain-Regler.
 
 \paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, und die Monitoring-Leiste hat einen Schalter}
 Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet, steht standardmäßig aus und übernimmt den Arm-Zustand aus den scharfgeschalteten Spuren. Ihn einzuschalten aktiviert die residente Sonde und das Pegelmeter — ob der Eingang tatsächlich über die Lautsprecher zu hören ist, hängt weiterhin vom Eingangsbus der Engine und dem Monitor-Routing ab. Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
@@ -109,13 +111,13 @@ verweigert, statt einen Teil-Take abzulegen. Überlappt ein alter Clip das Punch
 
 Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste deklariert nur IN/OUT-Tick-Eigenschaften und zeigt keine Tick-Anzeige; Lineal und Arrangement-Ansicht zeichnen kein Punch-Band. Die Loop-Aufnahme hat zwei Degradationen: Ist der Loop-Bereich null lang oder nicht umrechenbar, oder liegt der Aufnahmestart bereits hinter dem Loop-Ende, degradiert der Durchgang zur Einmalaufnahme und schneidet keine Takes pro Runde mehr.
 
-\subsection{Metronom, Count-in und Aufnahme}
+\subsection{Metronom, Einzähler und Aufnahme}
 
-Die Count-in-Klicks sind Metronom-Klicks: gleicher Klang, gleiche Lautstärke, gesteuert über die
+Die Einzähler-Klicks\index{Einzähler (count-in)} sind Metronom-Klicks: gleicher Klang, gleiche Lautstärke, gesteuert über die
 Metronom-Lautstärke der Transportleiste ($-$-Taste, Prozentanzeige, $+$-Taste, Schrittweite 5,
-Bereich 0--100, Vorgabe 100; bei schmaler Leiste im „\ldots“-Popup). Der Count-in zählt Takte nur
+Bereich 0--100, Vorgabe 100; bei schmaler Leiste im „\ldots“-Popup). Der Einzähler zählt Takte nur
 \textbf{vor} der Aufnahme; die normale Wiedergabe zählt nie, weil er der Vorlauf einer Aufnahme ist.
-Deshalb klickt er auch bei ausgeschaltetem Metronom: Ein Start mit 1 oder 2 Takten Count-in spielt genau
+Deshalb klickt er auch bei ausgeschaltetem Metronom: Ein Start mit einem Einzähler von 1 oder 2 Takten spielt genau
 diese Klicks (der Host erzwingt dafür einen Metronom-Plan und stellt den Zustand vor der Aufnahme beim
 Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Klick will, lässt das Metronom an. Schaltweg: \texttt{Cmd/Ctrl+Alt+D} wechselt zyklisch 0 $\to$ 1 $\to$ 2 $\to$ 0 Takte, das Menü bietet drei Einträge (Count-in: aus / 1 Takt / 2 Takte), die Vorgabe ist 0 (aus), und vor Aufnahmestart zeigt die Oberfläche einen Countdown der verbleibenden Sekunden.
 
@@ -150,7 +152,7 @@ CLI-Einstieg: \texttt{--midi-in} öffnet einen physikalischen MIDI-Eingangsport,
 
 Plattform-Backends: Der physikalische MIDI-Eingang wird von der Bibliothek \texttt{midir} bereitgestellt. Unter Windows nutzt sie midirs Standard-Windows-Backend, unter macOS CoreMIDI, unter Linux ALSA; ein Gerät muss für das Betriebssystem sichtbar sein, bevor es in der Portliste erscheinen kann.
 
-Der CLI-Pfad \texttt{--midi-in} ist eine Stapelaufnahme mit festem Fenster, keine transport-synchronisierte Aufnahme: Die Aufnahme startet und stoppt mit dem Schalter, liest die Transportposition nicht, nutzt keinen Count-in und erzeugt keinen Audioclip; Ereignisse werden gepuffert und erst am Ende der Aufnahme verarbeitet („einmal aufnehmen, einmal verarbeiten“). Er ist ein eigener Einstieg, getrennt von der Live-Verbindung der GUI oben.
+Der CLI-Pfad \texttt{--midi-in} ist eine Stapelaufnahme mit festem Fenster, keine transport-synchronisierte Aufnahme: Die Aufnahme startet und stoppt mit dem Schalter, liest die Transportposition nicht, nutzt keinen Einzähler und erzeugt keinen Audioclip; Ereignisse werden gepuffert und erst am Ende der Aufnahme verarbeitet („einmal aufnehmen, einmal verarbeiten“). Er ist ein eigener Einstieg, getrennt von der Live-Verbindung der GUI oben.
 
 \subsection{Hardware-MIDI-Ausgang und Clock-Host}
 
