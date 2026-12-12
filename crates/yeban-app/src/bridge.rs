@@ -9892,12 +9892,21 @@ pub fn sidechain_cycle_ops(project: &YebanProjectV1, track_id: EntityId) -> Vec<
         choices.push(Some(cand));
     }
 
-    let current_edge =
-        project.routing_graph.edges.iter().find(|(_, edge)| {
-            edge.kind == RoutingKind::Sidechain && edge.destination_node == track_id
-        });
+    // 该目的全部节点级 Sidechain 边（T-FIX-2017669 A8）：旧工程可有多条，
+    // 换边前一并断开，不得残留。lane 组边（dest_lane 有值）是独立目的组
+    // （T-FIX-2017251），不在节点级换边的清理范围。
+    let current_edges: Vec<(&EntityId, &RoutingEdge)> = project
+        .routing_graph
+        .edges
+        .iter()
+        .filter(|(_, edge)| {
+            edge.kind == RoutingKind::Sidechain
+                && edge.destination_node == track_id
+                && edge.dest_lane.is_none()
+        })
+        .collect();
 
-    let current_choice = current_edge.map(|(_, edge)| edge.source_node);
+    let current_choice = current_edges.first().map(|(_, edge)| edge.source_node);
     let current_idx = choices
         .iter()
         .position(|&c| c == current_choice)
@@ -9906,7 +9915,7 @@ pub fn sidechain_cycle_ops(project: &YebanProjectV1, track_id: EntityId) -> Vec<
     let next_choice = choices[next_idx];
 
     let mut ops = Vec::new();
-    if let Some((edge_id, edge)) = current_edge {
+    for (edge_id, edge) in current_edges {
         ops.push(Op::DisconnectRouting {
             edge_id: *edge_id,
             previous_edge: *edge,
@@ -11114,6 +11123,89 @@ mod sidechain_key_i18n_tests {
     use crate::i18n::{render, tr_in};
     use yeban_model::EntityId;
     use yeban_model::project::{RoutingEdge, RoutingKind};
+
+    /// T-FIX-2017669 A6/A8：侧链行 TouchArea 必须绑 enabled；
+    /// 换边必须断开该目的全部节点级 Sidechain 边（lane 组边保留）。
+    #[test]
+    fn sidechain_cycle_clears_all_node_level_edges_and_row_is_gated() {
+        let slint = include_str!("../ui/console/device_rack.slint");
+        assert!(
+            slint.contains("enabled: root.sidechain-available;"),
+            "侧链行 TouchArea 必须以 sidechain-available 为 enabled 绑定"
+        );
+
+        let mut project = demo_project();
+        let master = project.master_bus_track_id;
+        let dest = *project
+            .tracks
+            .keys()
+            .find(|id| **id != master)
+            .expect("演示工程必须有一条非主轨");
+        let src = *project
+            .tracks
+            .keys()
+            .find(|id| **id != master && **id != dest)
+            .expect("演示工程必须有第二条非主轨");
+        project.routing_graph.edges.retain(|_, edge| {
+            !(edge.kind == RoutingKind::Sidechain && edge.destination_node == dest)
+        });
+        let mut node_edge_ids = Vec::new();
+        for _ in 0..3 {
+            let id = EntityId::new();
+            node_edge_ids.push(id);
+            project.routing_graph.edges.insert(
+                id,
+                RoutingEdge {
+                    id,
+                    source_node: src,
+                    destination_node: dest,
+                    kind: RoutingKind::Sidechain,
+                    gain_db: None,
+                    source_lane: None,
+                    dest_lane: None,
+                },
+            );
+        }
+        let lane_edge_id = EntityId::new();
+        project.routing_graph.edges.insert(
+            lane_edge_id,
+            RoutingEdge {
+                id: lane_edge_id,
+                source_node: src,
+                destination_node: dest,
+                kind: RoutingKind::Sidechain,
+                gain_db: None,
+                source_lane: Some(0),
+                dest_lane: Some(0),
+            },
+        );
+
+        let ops = crate::bridge::sidechain_cycle_ops(&project, dest);
+        let disconnected: Vec<EntityId> = ops
+            .iter()
+            .filter_map(|op| match op {
+                yeban_model::Op::DisconnectRouting { edge_id, .. } => Some(*edge_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            disconnected.len(),
+            3,
+            "换边必须断开全部 3 条节点级边，实得 {disconnected:?}"
+        );
+        for id in &node_edge_ids {
+            assert!(disconnected.contains(id), "节点级边 {id} 必须被断开");
+        }
+        assert!(
+            !disconnected.contains(&lane_edge_id),
+            "lane 组边是独立目的组，不得被节点级换边清掉"
+        );
+        let connects = ops
+            .iter()
+            .filter(|op| matches!(op, yeban_model::Op::ConnectRouting { .. }))
+            .count();
+        assert!(connects <= 1, "换边至多新建一条边，实得 {connects}");
+    }
 
     fn has_cjk(text: &str) -> bool {
         text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))

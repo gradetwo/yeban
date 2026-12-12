@@ -972,6 +972,7 @@ export component DeviceRack inherits Rectangle {
             TouchArea {
                 width: parent.width;
                 height: parent.height;
+                enabled: root.sidechain-available;
                 clicked => {
                     root.sidechain-cycle();
                 }
