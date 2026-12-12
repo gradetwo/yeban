@@ -12,7 +12,10 @@ pub mod enabled {
     use slint::{ComponentHandle as _, ModelRc, VecModel};
     use yeban_midi_io::output::{MidiOutputSession, enumerate_output_ports, open_output_by_name};
 
-    const DISABLED: &str = "MIDI 输出已停用";
+    /// ⭐ 停用状态行（T-FIX-2017158：走九语言词表，中文为 msgid 源串）。
+    fn disabled() -> String {
+        crate::tr!("MIDI 输出已停用")
+    }
 
     /// ⭐ 可注入的端口后端（⭐ 测试缝：与 `midi_settings::Ports` 同款）。
     pub struct Ports {
@@ -366,7 +369,9 @@ pub mod enabled {
             match result {
                 Ok(ports) => {
                     if ports.is_empty() && self.active.is_none() {
-                        ui.set_midi_output_settings_status("没有找到 MIDI 输出设备".into());
+                        ui.set_midi_output_settings_status(
+                            crate::tr!("没有找到 MIDI 输出设备").into(),
+                        );
                     }
                     self.ports = ports;
                     ui.set_midi_output_port_labels(ModelRc::new(VecModel::from(
@@ -379,7 +384,7 @@ pub mod enabled {
                 Err(error) => {
                     self.ports.clear();
                     ui.set_midi_output_port_labels(ModelRc::default());
-                    Self::fail(ui, &format!("读取 MIDI 输出设备失败：{error}"));
+                    Self::fail(ui, &crate::trf!("读取 MIDI 输出设备失败：{}", error));
                 }
             }
         }
@@ -395,11 +400,11 @@ pub mod enabled {
                 let _old = self.active.replace(ActiveClockOutput::spawn(session));
             }
             ui.set_midi_output_active_port(name.into());
-            ui.set_midi_output_settings_status(format!("MIDI 输出已连接：{name}").into());
+            ui.set_midi_output_settings_status(crate::trf!("MIDI 输出已连接：{}", name).into());
             if persist && let Err(error) = (self.save)(Some(name)) {
                 Self::fail(
                     ui,
-                    &format!("MIDI 输出已连接：{name}。保存设备选择失败：{error}"),
+                    &crate::trf!("MIDI 输出已连接：{}。保存设备选择失败：{}", name, error),
                 );
             }
         }
@@ -429,7 +434,10 @@ pub mod enabled {
                     }
                     Ok(Err(error)) => {
                         if generation == self.connect_gen {
-                            Self::fail(ui, &format!("连接 MIDI 输出设备「{name}」失败：{error}"));
+                            Self::fail(
+                                ui,
+                                &crate::trf!("连接 MIDI 输出设备「{}」失败：{}", name, error),
+                            );
                         }
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -490,7 +498,7 @@ pub mod enabled {
                     let (tx, rx) = std::sync::mpsc::channel();
                     self.pending_connect = Some((generation, target.clone(), persist, rx));
                     ui.set_midi_output_settings_status(
-                        format!("正在连接 MIDI 输出设备「{name}」…").into(),
+                        crate::trf!("正在连接 MIDI 输出设备「{}」…", name).into(),
                     );
                     let _ = std::thread::Builder::new()
                         .name("yeban-midi-out-open".to_owned())
@@ -504,7 +512,10 @@ pub mod enabled {
                 let session = match (self.backend.open)(name) {
                     Ok(session) => session,
                     Err(error) => {
-                        Self::fail(ui, &format!("连接 MIDI 输出设备「{name}」失败：{error}"));
+                        Self::fail(
+                            ui,
+                            &crate::trf!("连接 MIDI 输出设备「{}」失败：{}", name, error),
+                        );
                         return;
                     }
                 };
@@ -521,7 +532,7 @@ pub mod enabled {
             self.reconnect_to = None;
             let _old = self.active.take();
             ui.set_midi_output_active_port("".into());
-            ui.set_midi_output_settings_status(DISABLED.into());
+            ui.set_midi_output_settings_status(disabled().into());
         }
 
         fn pick(&mut self, ui: &MainWindow, index: i32) {
@@ -585,7 +596,7 @@ pub mod enabled {
     ) -> Rc<RefCell<MidiOutputSettings>> {
         wire_close(ui);
         ui.set_midi_output_available(true);
-        ui.set_midi_output_settings_status(DISABLED.into());
+        ui.set_midi_output_settings_status(disabled().into());
         let state = Rc::new(RefCell::new(MidiOutputSettings::new(
             backend,
             save,
@@ -626,7 +637,7 @@ pub mod enabled {
                 if let Err(error) = (state.save)(None) {
                     MidiOutputSettings::fail(
                         &ui,
-                        &format!("{DISABLED}，保存设备选择失败：{error}"),
+                        &crate::trf!("MIDI 输出已停用，保存设备选择失败：{}", error),
                     );
                 }
             }
@@ -709,6 +720,14 @@ pub mod enabled {
     pub const FEATURE_DISABLED: &str =
         "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output";
 
+    /// ⭐ 未启用状态行按当前语言渲染（T-FIX-2017158；译文保留
+    /// `feature-disabled` 与开启命令原样）。
+    fn feature_disabled() -> String {
+        crate::tr!(
+            "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
+        )
+    }
+
     /// ⭐ 空状态（⭐ 特性关着时没有会话可持）。
     pub struct MidiOutputSettings;
 
@@ -731,30 +750,30 @@ pub mod enabled {
     pub fn wire(ui: &MainWindow) -> Rc<RefCell<MidiOutputSettings>> {
         wire_close(ui);
         ui.set_midi_output_available(false);
-        ui.set_midi_output_settings_status(FEATURE_DISABLED.into());
+        ui.set_midi_output_settings_status(feature_disabled().into());
         let weak = ui.as_weak();
         ui.on_open_midi_output_settings(move || {
             if let Some(ui) = weak.upgrade() {
-                ui.set_midi_output_settings_status(FEATURE_DISABLED.into());
+                ui.set_midi_output_settings_status(feature_disabled().into());
                 ui.set_midi_output_settings_open(true);
             }
         });
         let weak = ui.as_weak();
         ui.on_refresh_midi_output_ports(move || {
             if let Some(ui) = weak.upgrade() {
-                ui.set_midi_output_settings_status(FEATURE_DISABLED.into());
+                ui.set_midi_output_settings_status(feature_disabled().into());
             }
         });
         let weak = ui.as_weak();
         ui.on_select_midi_output_port(move |_index| {
             if let Some(ui) = weak.upgrade() {
-                ui.set_midi_output_settings_status(FEATURE_DISABLED.into());
+                ui.set_midi_output_settings_status(feature_disabled().into());
             }
         });
         let weak = ui.as_weak();
         ui.on_disable_midi_output(move || {
             if let Some(ui) = weak.upgrade() {
-                ui.set_midi_output_settings_status(FEATURE_DISABLED.into());
+                ui.set_midi_output_settings_status(feature_disabled().into());
             }
         });
         Rc::new(RefCell::new(MidiOutputSettings))
@@ -762,3 +781,41 @@ pub mod enabled {
 }
 
 pub use enabled::wire;
+
+#[cfg(test)]
+mod midi_output_i18n_catalog_tests {
+    /// T-FIX-2017158：9 条 MIDI 输出状态 msgid 必须在 8 份词表各恰好 1 条
+    /// （中文为源串，合九语言）。
+    #[test]
+    fn nine_midi_output_status_terms_exist_once_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 9] = [
+            "MIDI 输出已停用",
+            "没有找到 MIDI 输出设备",
+            "读取 MIDI 输出设备失败：{}",
+            "MIDI 输出已连接：{}",
+            "MIDI 输出已连接：{}。保存设备选择失败：{}",
+            "连接 MIDI 输出设备「{}」失败：{}",
+            "正在连接 MIDI 输出设备「{}」…",
+            "MIDI 输出已停用，保存设备选择失败：{}",
+            "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 的 {msgid} 必须恰好 1 条"
+                );
+            }
+        }
+    }
+}

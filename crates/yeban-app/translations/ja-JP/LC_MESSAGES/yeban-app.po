@@ -5462,3 +5462,31 @@ msgstr "[yeban-app] 自動化ポイントは移動していません：落点が
 
 msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
 msgstr "MusicXML の読み込みで {} 種類 / {} 回の要素をスキップしました：{}"
+
+# T-FIX-2017158: MIDI output status strings
+msgid "MIDI 输出已停用"
+msgstr "MIDI出力は無効です"
+
+msgid "没有找到 MIDI 输出设备"
+msgstr "MIDI出力デバイスが見つかりません"
+
+msgid "读取 MIDI 输出设备失败：{}"
+msgstr "MIDI出力デバイスの読み取りに失敗しました：{}"
+
+msgid "MIDI 输出已连接：{}"
+msgstr "MIDI出力接続済み：{}"
+
+msgid "MIDI 输出已连接：{}。保存设备选择失败：{}"
+msgstr "MIDI出力接続済み：{}。デバイス選択の保存に失敗しました：{}"
+
+msgid "连接 MIDI 输出设备「{}」失败：{}"
+msgstr "MIDI出力デバイス「{}」への接続に失敗しました：{}"
+
+msgid "正在连接 MIDI 输出设备「{}」…"
+msgstr "MIDI出力デバイス「{}」に接続中…"
+
+msgid "MIDI 输出已停用，保存设备选择失败：{}"
+msgstr "MIDI出力は無効ですが、デバイス選択の保存に失敗しました：{}"
+
+msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
+msgstr "MIDI出力は有効化されていません（feature-disabled）：cargo build -p yeban-app --features midi-output"

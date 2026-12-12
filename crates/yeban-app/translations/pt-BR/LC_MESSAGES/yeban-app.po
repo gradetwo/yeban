@@ -5468,3 +5468,31 @@ msgstr "[yeban-app] Ponto de automação não movido: soltada igual ao ponto ori
 
 msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
 msgstr "A importação de MusicXML ignorou {} tipos de elementos / {} ocorrências: {}"
+
+# T-FIX-2017158: MIDI output status strings
+msgid "MIDI 输出已停用"
+msgstr "Saída MIDI desativada"
+
+msgid "没有找到 MIDI 输出设备"
+msgstr "Nenhum dispositivo de saída MIDI encontrado"
+
+msgid "读取 MIDI 输出设备失败：{}"
+msgstr "Falha ao ler os dispositivos de saída MIDI: {}"
+
+msgid "MIDI 输出已连接：{}"
+msgstr "Saída MIDI conectada: {}"
+
+msgid "MIDI 输出已连接：{}。保存设备选择失败：{}"
+msgstr "Saída MIDI conectada: {}. Falha ao salvar a seleção do dispositivo: {}"
+
+msgid "连接 MIDI 输出设备「{}」失败：{}"
+msgstr "Falha ao conectar o dispositivo de saída MIDI \"{}\": {}"
+
+msgid "正在连接 MIDI 输出设备「{}」…"
+msgstr "Conectando ao dispositivo de saída MIDI \"{}\"…"
+
+msgid "MIDI 输出已停用，保存设备选择失败：{}"
+msgstr "Saída MIDI desativada, mas salvar a seleção do dispositivo falhou: {}"
+
+msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
+msgstr "A saída MIDI não está ativada (feature-disabled): cargo build -p yeban-app --features midi-output"
