@@ -755,7 +755,7 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 
 \textbf{锁定细节：}共享片段池条目只要有摆放落在冻结轨上，它的改名、改增益、换资产与删除就全部被拒绝，连带影响未冻结轨上的摆放。路由边的任一端点冻结时，连接、断开与改边增益全部被拒绝。轨道改名、颜色、文件夹父级与 arm 状态不在守卫内，仍可修改。
 
-\textbf{入口面：}CLI 没有 freeze 命令，也没有键盘快捷键。aether 动作只冻结、不解冻，并且明确没有原地并轨（bounce-in-place）入口。MCP 两个工具缺省只建提案，带 \texttt{autoMerge} 才落入工程；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。
+\textbf{入口面：}CLI 没有 freeze 命令，也没有键盘快捷键。aether 动作只冻结、不解冻，并且明确没有原地并轨（bounce-in-place）入口。MCP 两个工具缺省只建提案，带 \texttt{autoMerge} 才落入工程；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。 两个工具另有可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷供审查）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效，作为合并提交信息）。
 
 \textbf{烘焙文件与实时引擎：}烘焙 WAV 落在系统临时目录，不进工程容器，所以重开工程须重新烘焙。实时引擎对冻结轨跳过并行作业与总线插入，其入边路由也跳过，因此冻结总线上游的实时改动不会进入播放。
 
