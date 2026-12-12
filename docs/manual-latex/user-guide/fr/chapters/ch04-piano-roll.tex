@@ -120,10 +120,12 @@ affiche « Aimantation 1/16 $\cdot$ PPQ 960 $\cdot$ plage de hauteurs », et
 toujours la valeur de grille courante, et 240 ticks n'est que la valeur du pas
 1/16 par défaut, pas un pas figé.
 
+La grille repose sur 3840 ticks fixes, divisés par deux à chaque pas et indépendants de la mesure : les sept valeurs uniformes sont 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) et 60 (1/64) ticks ; pointée multiplie par 3/2 et triolet par 2/3.
+
 Quand l'aimantation est active, le point de chute du crayon, le glissement et le
-changement de durée des notes, le point de coupe des ciseaux, la duplication et le
+changement de durée des notes, le point de coupe des ciseaux et le
 décalage à la grille par les flèches s'arrondissent tous à la ligne de grille la
-plus proche ; pile entre deux lignes, c'est la plus tardive qui gagne. Pendant le
+plus proche ; la duplication n'arrondit pas : elle décale d'une grille entière (début plus une grille), et aimantation coupée le pas de grille vaut 0, si bien que la copie tombe sur le même tick que l'original et le recouvre ; pile entre deux lignes, c'est la plus tardive qui gagne. Pendant le
 glissement, la note avance de ligne en ligne en aperçu et n'est validée qu'au
 relâchement, en une seule opération ; si le déplacement ne franchit aucune ligne,
 rien ne change au relâchement. Aimantation coupée, plus rien n'est arrondi : le
@@ -152,6 +154,8 @@ Glisser une barre de vélocité d'une sélection multiple ne met pas tout le gro
 
 « Édition $\to$ Humaniser les notes... » ouvre la boîte de dialogue d'humanisation avec la variation de timing, la variation de vélocité et la graine de base, pour rendre le résultat mécanique plus naturel. L'intensité n'appartient qu'à la section de quantification, pas aux paramètres d'humanisation. Les deux opérations ne s'appliquent qu'à la sélection actuelle, ou au clip entier sans note sélectionnée.
 
+Quantifier et humaniser sont la même boîte de dialogue (« Humaniser $\cdot$ Quantifier ») ; les deux entrées de menu ne diffèrent que par la section qui reçoit le focus à l'ouverture : Quantifier met le focus sur la section de quantification, Humaniser sur celle d'humanisation.
+
 Le bouton « Valeur de grille » en tête du rouleau affiche la valeur courante ; sa liste permet de choisir de 1/1 à 1/64. Tout en haut se trouve l'interrupteur « Aimantation du piano roll » (Marche / Arrêt), et le bouton voisin « Changer le caractère de grille » fait tourner « Uniforme / Pointé / Triolet ». Quand l'aimantation est désactivée, dessiner, glisser, couper, copier et déplacer finement ne s'alignent plus sur la grille ; la quantification utilise toujours la grille choisie dans sa boîte de dialogue.
 
 \paragraph{Swing} La boîte de dialogue de quantification propose aussi un champ Swing (0--100\%). À 0\%, la grille est droite ; à 100\%, la deuxième ligne de chaque paire est retardée d'une demi-division, les valeurs intermédiaires étant proportionnelles. Les notes s'alignent sur la ligne la plus proche (en cas d'égalité, la plus tardive) ; celles déjà alignées ne restent immobiles que tant que le Swing est à 0\% : au-dessus de zéro, les lignes elles-mêmes se déplacent, si bien que les notes des lignes paires restent en place tandis que celles des lignes impaires suivent leur ligne retardée.
@@ -159,6 +163,21 @@ Le bouton « Valeur de grille » en tête du rouleau affiche la valeur courante 
 \screenshot{ch04-humanize-dialog}{Boîte de dialogue de quantification et d'humanisation : la section Quantification contient Valeur de grille, Caractère de grille, Swing et Intensité ; la section Humanisation contient variation de timing, variation de vélocité et graine de base}
 
 Quantifier ne déplace que le tick de départ de chaque note ; les durées et les points de fin ne sont pas quantifiés, impossible donc de ranger les fins de notes ainsi. Le micro-temps existant est mis à l'échelle par l'intensité, et à intensité 100 il revient à 0. L'humanisation part d'une fluctuation de temps et d'une fluctuation de vélocité de 10 chacune, la graine de base venant par défaut du \texttt{rng\_seed} du projet, si bien qu'une même graine donne le même résultat ; la fluctuation de temps ne déplace que le micro-temps, jamais le tick de départ. La surface MCP compte trois équivalents plein clip : \texttt{quantizeClip} n'accepte que \texttt{gridTicks} (tout nombre de ticks non nul) et \texttt{strengthPermille}, sans champ de swing ni moyen de passer un pas en valeur de note ; \texttt{humanizeClip} ajoute un modèle de fluctuation \texttt{structured} ; \texttt{velocityShapeClip} façonne les vélocités en bloc, par défaut zone de confort 65--95, plancher d'accent 101 et notes fantômes 35--50.
+
+\subsection{Micro-timing, valeurs d'humanisation et opérations MCP par lot}
+
+Chaque note peut porter un décalage de micro-timing, \texttt{micro\_timing\_ticks} (de $-240$ à $+240$ ticks, enregistré avec le projet, aucun par défaut) : il ne déplace que le moment sonore, pas le début ni la durée de la note. La quantification retire le micro-timing en proportion de l'intensité : à 100\,\% il est effacé, les intensités moindres en conservent davantage ; l'humanisation écrit sa variation de timing dans le micro-timing (bornée à la limite dure de $\pm240$ ticks) ; le bouton « Effacer le micro-timing » en tête du rouleau l'efface pour la sélection (ou pour tout le clip sans sélection). Par MCP, le champ \texttt{microTimingTicks} de \texttt{setNoteExpression} lit et écrit la valeur (de $-240$ à $+240$ ; \texttt{null} l'efface ; cette opération prend les trois champs d'expression ensemble).
+
+Valeurs d'humanisation : variation de timing 10 ticks, variation de vélocité 10, et la graine de base est par défaut la graine du projet ; la graine effective est dérivée par piste, de sorte que le même couple (graine, piste) rejoue la même sensation tandis que des pistes différentes reçoivent des séquences de variation différentes. L'intensité de quantification met le micro-timing à l'échelle proportionnellement, et la quantification ne change que les débuts des notes, jamais les durées. Quantifier et humaniser agissent sur la sélection actuelle, ou sur tout le clip sans note sélectionnée ; sans clip sélectionné, ils refusent de s'exécuter et demandent de d'abord choisir un clip. Si le clip sélectionné ne contient aucune note, la boîte de dialogue signale que le clip sélectionné ne contient aucune note (la ligne d'erreur n'est pas localisée et s'affiche en chinois : 选中的片段里没有音符) et n'applique rien.
+
+Opérations par lot sur un clip entier par MCP (chacune un pas d'annulation ; le clip cible vient du \texttt{clipId} de niveau supérieur) :
+\begin{itemize}
+  \item \texttt{quantizeClip} : aligne le début de chaque note sur le multiple le plus proche de \texttt{gridTicks}, \texttt{strengthPermille} valant 1000 par défaut (alignement complet), micro-timing retiré proportionnellement. Il n'a pas de paramètre de swing : une asymétrie avec la boîte de dialogue de l'interface, où le swing se règle.
+  \item \texttt{humanizeClip} : ajoute une variation déterministe de micro-timing (\texttt{timeJitterTicks}, 0 par défaut) et de vélocité (\texttt{velocityJitter}, 0 par défaut) ; la graine est obligatoire et dérivée par piste. Le modèle de variation est \texttt{uniform} par défaut ; \texttt{structured} superpose une distribution gaussienne, un lissage autorégressif du second ordre, un mode de sensation à états cachés et une corrélation à longue portée, avec des valeurs par défaut de 800‰ de coefficient autorégressif, 800‰ de persistance d'état caché, 810‰ d'exposant de Hurst et 500‰ de poids de mélange à longue portée.
+  \item \texttt{velocityShapeClip} : projette les vélocités dans des bandes de rôle : zone de confort 65--95 par défaut, plancher d'accents 101, notes fantômes 35--50 ; \texttt{strengthPermille} vaut 1000 par défaut et le \texttt{jitter} dans la bande $\pm3$ ; la graine est obligatoire et dérivée par piste.
+  \item \texttt{chordStaggerClip} : retarde l'une après l'autre les notes de chaque groupe d'accord de même début ; \texttt{staggerTicks} est le pas nominal (1--240 ticks, le pas réel variant selon la graine dans $\pm25\,\%$) ; la direction est \texttt{up} par défaut (notes graves d'abord), \texttt{down} met les aiguës d'abord ; le \texttt{jitterTicks} supplémentaire par note vaut 0 par défaut (0--240), écrit via le micro-timing et borné à $\pm240$ ; les groupes d'une seule note sont intacts.
+  \item \texttt{invertClip} : reflète chaque note autour de \texttt{axisPitch} (par défaut le milieu de l'ambitus du clip) ; \texttt{retrogradeClip} : reflète la disposition dans son étendue occupée, durées inchangées ; \texttt{transposeClip} : décale chaque note de \texttt{deltaPitch} demi-tons (de $-128$ à $127$).
+\end{itemize}
 
 \subsection{Outils de gamme et d'accord}
 
@@ -186,7 +205,7 @@ sections indiquées ci-dessous.
   \item Zoom et défilement : la molette simple déplace la fenêtre de hauteurs, \texttt{Shift+molette} fait défiler le temps latéralement, \texttt{Shift+Alt+molette} zoome horizontalement ; les boutons de zoom horizontal, \texttt{Shift+Alt+molette} et les raccourcis \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} partagent une même entrée de zoom. Voir « Zoom et défilement ».
   \item Transposition : avec des notes sélectionnées, \texttt{↑}/\texttt{↓} déplacent toute la sélection d'un demi-ton, \texttt{Shift+↑}/\texttt{Shift+↓} d'une octave ; au bord de l'ambitus, le groupe est bloqué ensemble et conserve sa forme. Voir « Sélectionner et glisser ».
   \item Vélocité : faites glisser une barre de vélocité dans la piste de vélocité en bas pour changer la vélocité ; avec plusieurs notes sélectionnées, glisser une barre modifie toute la sélection. Un double-clic sur une barre restaure la vélocité par défaut 100 ; le champ numérique accepte une valeur exacte de 0 à 127. Voir « Vélocité ».
-  \item Copier un clip : de retour dans l'arrangement, sélectionnez un clip et appuyez sur \texttt{Cmd/Ctrl+D} pour le copier dans l'emplacement suivant, juste après l'original ; la copie est un nouveau clip indépendant, donc modifier une copie ne touche jamais les autres. Avec une sélection de notes dans le rouleau, \texttt{Cmd/Ctrl+D} copie les notes sélectionnées une grille plus loin.
+  \item Copier un clip : de retour dans l'arrangement, sélectionnez un clip et appuyez sur \texttt{Cmd/Ctrl+D} pour le copier dans l'emplacement suivant, juste après l'original ; la copie est un nouveau clip indépendant, donc modifier une copie ne touche jamais les autres. Avec une sélection de notes dans le rouleau, \texttt{Cmd/Ctrl+D} copie les notes sélectionnées une grille entière plus loin (sans arrondir à la ligne la plus proche) ; aimantation coupée, le pas de grille vaut 0, si bien que la copie tombe sur le même tick que l'original et le recouvre.
 \end{itemize}
 
 \section{Édition par pas et aide aux accords}

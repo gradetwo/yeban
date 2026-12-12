@@ -134,9 +134,11 @@ $\cdot$ faixa de alturas” e passa a \texttt{OFF} quando o snap está desligado
 valor de grade atual, e 240 ticks é apenas o valor do passo 1/16 padrão, não
 um passo fixo.
 
+A grade parte de 3840 ticks fixos, divididos pela metade a cada passo e independentes do compasso: os sete valores regulares são 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) e 60 (1/64) ticks; pontuada multiplica por 3/2 e quiáltera por 2/3.
+
 Com o snap ligado, o ponto de queda do lápis, o arraste e a mudança de duração das
-notas, o ponto de corte da tesoura, a duplicação e o deslocamento por grade com as
-setas são arredondados para a linha de grade mais próxima; exatamente entre duas
+notas, o ponto de corte da tesoura e o deslocamento por grade com as
+setas são arredondados para a linha de grade mais próxima; duplicar não arredonda: desloca uma grade inteira (início mais uma grade), e com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original e se sobrepõe a ele; exatamente entre duas
 linhas vence a mais tardia. Durante o arraste a nota pula de linha em linha como
 prévia e só é confirmada ao soltar, em uma única operação; se o deslocamento não
 cruza nenhuma linha, soltar não muda nada. Com o snap desligado nada é arredondado:
@@ -165,6 +167,8 @@ Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantiza�
 
 Editar $\to$ Humanizar notas... abre a caixa de diálogo de humanização com quantidade de jitter de timing (ticks), quantidade de jitter de velocidade (±n) e semente base, para tornar o resultado mecânico mais natural. A intensidade pertence apenas à seção de quantização, não aos parâmetros de humanização. Ambas as operações afetam apenas a seleção atual, ou o clipe inteiro quando não há notas selecionadas.
 
+Quantizar e humanizar são a mesma caixa de diálogo («Humanizar $\cdot$ Quantizar»); as duas entradas de menu diferem apenas em qual seção recebe o foco ao abrir: Quantizar foca a seção de quantização e Humanizar a de humanização.
+
 O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista, escolha de 1/1 a 1/64. No topo da lista fica o interruptor «Snap do piano roll» (Ligado / Desligado), e o botão ao lado, «Alternar o caráter da grade», alterna «Regular / Pontuada / Quiáltera». Com o snap desligado, desenhar, arrastar, dividir, copiar e mover com precisão deixam de se alinhar à grade; a quantização continua usando a grade escolhida na caixa de diálogo.
 
 \paragraph{Swing} A caixa de diálogo de quantização também tem um campo Swing (0--100\%). Em 0\%, a grade é reta; em 100\%, a segunda linha de cada par é atrasada em meia divisão, e valores intermediários são proporcionais. As notas encaixam na linha mais próxima (em caso de empate, a mais tardia); as notas que já estão na grade só ficam intactas enquanto o Swing estiver em 0\%: com o Swing acima de zero, as próprias linhas se movem, de modo que as notas das linhas pares ficam e as das linhas ímpares se movem com sua linha atrasada.
@@ -172,6 +176,21 @@ O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista
 \screenshot{ch04-humanize-dialog}{A caixa de diálogo de quantização e humanização: a seção Quantizar tem Valor da grade, Caráter da grade, Swing e Intensidade; a seção Humanizar tem jitter de timing, jitter de velocidade e semente base}
 
 Quantizar move apenas o tick inicial de cada nota; durações e pontos finais não são quantizados, logo não serve para arrumar os finais das notas. O microtempo existente é escalado pela intensidade, e com intensidade 100 volta a 0. A humanização parte de uma flutuação de tempo e outra de velocidade de 10 cada, com a semente base vinda por padrão do \texttt{rng\_seed} do projeto, de modo que a mesma semente dá o mesmo resultado; a flutuação de tempo move só o microtempo, nunca o tick inicial. A superfície MCP tem três equivalentes de clipe inteiro: \texttt{quantizeClip} só aceita \texttt{gridTicks} (qualquer número de ticks diferente de zero) e \texttt{strengthPermille}, sem campo de swing nem forma de passar um passo em valor de nota; \texttt{humanizeClip} acrescenta um modelo de flutuação \texttt{structured}; \texttt{velocityShapeClip} molda velocidades em bloco, por padrão zona de conforto 65--95, piso de acento 101 e notas fantasma 35--50.
+
+\subsection{Microtiming, padrões de humanização e operações MCP em lote}
+
+Cada nota pode carregar um deslocamento de microtiming, \texttt{micro\_timing\_ticks} (de $-240$ a $+240$ ticks, salvo com o projeto, nenhum por padrão): ele move apenas o momento em que a nota soa, não o início nem a duração. A quantização retira o microtiming em proporção à intensidade: a 100\,\% ele é apagado e intensidades menores conservam mais dele; a humanização escreve seu jitter de timing no microtiming (limitado ao teto duro de $\pm240$ ticks); o botão «Limpar microtiming» no topo do Piano Roll o apaga para a seleção (ou para o clipe inteiro sem seleção). Por MCP, o campo \texttt{microTimingTicks} de \texttt{setNoteExpression} lê e escreve o valor (de $-240$ a $+240$; \texttt{null} apaga; essa operação recebe os três campos de expressão juntos).
+
+Padrões de humanização: jitter de timing de 10 ticks, jitter de velocidade de 10, e a semente base é por padrão a semente do projeto; a semente efetiva é derivada por faixa, de modo que o mesmo par (semente, faixa) repete a mesma sensação, enquanto faixas diferentes recebem sequências de jitter diferentes. A intensidade da quantização escala o microtiming proporcionalmente, e a quantização muda apenas os inícios das notas, nunca as durações. Quantizar e humanizar agem sobre a seleção atual, ou sobre o clipe inteiro quando nenhuma nota está selecionada; sem clipe selecionado, recusam-se a executar e pedem para selecionar um clipe primeiro. Se o clipe selecionado não contém notas, a caixa de diálogo informa que o clipe selecionado não contém notas (a linha de erro não está localizada e aparece em chinês: 选中的片段里没有音符) e não aplica nada.
+
+Operações em lote sobre um clipe inteiro por MCP (cada uma um passo de desfazer; o clipe alvo vem do \texttt{clipId} de nível superior):
+\begin{itemize}
+  \item \texttt{quantizeClip}: encaixa o início de cada nota no múltiplo mais próximo de \texttt{gridTicks}, com \texttt{strengthPermille} 1000 por padrão (encaixe total) e o microtiming retirado proporcionalmente. Não tem parâmetro de swing: uma assimetria com a caixa de diálogo da interface, onde o swing pode ser ajustado.
+  \item \texttt{humanizeClip}: adiciona jitter determinístico de microtiming (\texttt{timeJitterTicks}, 0 por padrão) e de velocidade (\texttt{velocityJitter}, 0 por padrão); a semente é obrigatória e derivada por faixa. O modelo de jitter é \texttt{uniform} por padrão; \texttt{structured} sobrepõe uma distribuição gaussiana, suavização autorregressiva de segunda ordem, um modo de sensação de estados ocultos e correlação de longo alcance, com padrões de 800‰ de coeficiente autorregressivo, 800‰ de persistência do estado oculto, 810‰ de expoente de Hurst e 500‰ de peso de mistura de longo alcance.
+  \item \texttt{velocityShapeClip}: mapeia as velocidades para bandas por papel: zona de conforto 65--95 por padrão, piso de acentos 101, notas fantasma 35--50; \texttt{strengthPermille} 1000 por padrão e \texttt{jitter} dentro da banda $\pm3$; a semente é obrigatória e derivada por faixa.
+  \item \texttt{chordStaggerClip}: atrasa uma após outra as notas de cada grupo de acorde com o mesmo início; \texttt{staggerTicks} é o passo nominal (1--240 ticks, o passo real varia segundo a semente dentro de $\pm25\,\%$); a direção é \texttt{up} por padrão (notas graves primeiro) e \texttt{down} põe as agudas primeiro; o \texttt{jitterTicks} extra por nota é 0 por padrão (0--240), escrito pelo microtiming e limitado a $\pm240$; grupos de uma só nota não são tocados.
+  \item \texttt{invertClip}: reflete cada nota em torno de \texttt{axisPitch} (por padrão, o ponto médio da faixa de alturas do clipe); \texttt{retrogradeClip}: reflete a disposição dentro do trecho ocupado, sem mudar durações; \texttt{transposeClip}: desloca cada nota \texttt{deltaPitch} semitons (de $-128$ a $127$).
+\end{itemize}
 
 \subsection{Ferramentas de escala e acordes}
 
@@ -198,7 +217,7 @@ Esta seção reúne quatro operações do dia a dia descritas em detalhe nas sub
   \item Zoom e rolagem: a roda simples move a janela de alturas, \texttt{Shift+roda} rola o tempo na horizontal e \texttt{Shift+Alt+roda} faz zoom horizontal. Os botões de zoom horizontal, \texttt{Shift+Alt+roda} e \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} compartilham a mesma entrada de zoom. Veja ``Zoom e rolagem''.
   \item Transposição: com notas selecionadas, \texttt{↑}/\texttt{↓} movem a seleção inteira um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava; no limite do âmbito de alturas, o grupo é limitado em conjunto e mantém a forma. Veja ``Selecionar e arrastar''.
   \item Velocidade: arraste uma barra de velocidade na pista de velocidade na parte inferior para mudar a velocidade; com várias notas selecionadas, arrastar uma barra muda a seleção inteira. Um duplo clique na barra restaura a velocidade padrão 100, e o campo numérico aceita um valor exato de 0--127. Veja ``Velocidade''.
-  \item Copiar um clip: de volta ao arranjo, selecione um clip e pressione \texttt{Cmd/Ctrl+D} para copiá-lo para o próximo slot logo à direita do original; a cópia é um clip novo e independente, então editar uma cópia nunca afeta as outras. Com uma seleção de notas no roll, \texttt{Cmd/Ctrl+D} copia as notas selecionadas uma grade à direita; com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original.
+  \item Copiar um clip: de volta ao arranjo, selecione um clip e pressione \texttt{Cmd/Ctrl+D} para copiá-lo para o próximo slot logo à direita do original; a cópia é um clip novo e independente, então editar uma cópia nunca afeta as outras. Com uma seleção de notas no roll, \texttt{Cmd/Ctrl+D} copia as notas selecionadas uma grade à direita; a cópia desloca uma grade inteira em vez de arredondar para a linha mais próxima; com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original e se sobrepõe a ele.
 \end{itemize}
 
 \section{Edição por passos e auxílio de acordes}

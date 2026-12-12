@@ -138,9 +138,11 @@ snapping is switched off.
 follows the current grid value, and 240 ticks is merely the value of the
 default 1/16 step, not a fixed step.
 
+The grid is based on a fixed 3840 ticks, halved per step and independent of the time signature: the seven straight values are 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) and 60 (1/64) ticks; dotted multiplies by 3/2 and triplet by 2/3.
+
 With snapping on, the pencil's drop point, note dragging and duration changes,
-the scissors' cut point, duplication and grid-step nudging with the arrow keys
-all round to the nearest grid line; a point exactly between two lines goes to the
+the scissors' cut point and grid-step nudging with the arrow keys
+all round to the nearest grid line; duplication does not round --- it shifts by one whole grid (start plus one grid), and with snapping off the grid step is 0, so the copy lands on the same tick as the original and overlaps it; a point exactly between two lines goes to the
 later one. While dragging, the note jumps from grid line to grid line as a
 preview and is committed once on release; if the movement does not cross a grid
 line, nothing changes on release. With snapping off nothing is rounded any more:
@@ -169,6 +171,8 @@ Edit $\to$ Quantize Notes (Quantize)... opens the Quantize dialog. In the Quanti
 
 Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected.
 
+Quantize and Humanize are the same dialog (``Humanize $\cdot$ Quantize''); the two menu entries differ only in which section receives focus on open --- Quantize focuses the Quantize section, Humanize the Humanize section.
+
 The grid-note value button at the top of the roll shows the current value; open its list to choose 1/1 to 1/64. Piano Roll Snap (ON / OFF) sits at the top of that list, and the adjacent Grid feel button cycles Straight / Dotted / Triplet. With snap off, drawing, dragging, splitting, copying and nudging no longer align to the grid; Quantize still uses the grid chosen in the Quantize dialog.
 
 \paragraph{Swing} The quantize dialog also has a Swing input (0--100\%). At 0\% every grid line is straight; at 100\% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched only while Swing is 0\%: with Swing above zero the lines themselves move, so notes on even lines stay while notes on odd lines move with their delayed line.
@@ -176,6 +180,21 @@ The grid-note value button at the top of the roll shows the current value; open 
 \screenshot{ch04-humanize-dialog}{The Quantize and Humanize dialog: the Quantize section has Grid note value, Grid feel, Swing and Strength; Humanize has Timing Jitter, Velocity Jitter and Base Seed}
 
 Quantize moves only each note's start tick; durations and end points are not quantized, so quantize cannot tidy note tails. Existing microtiming is scaled by the strength, and at strength 100 the microtiming is pulled back to 0. Humanize defaults to a timing jitter and a velocity jitter of 10 each, with the base seed taken from the project's \texttt{rng\_seed} by default, so the same seed gives the same result; timing jitter moves only the microtiming, never the start tick. The MCP surface has three whole-clip counterparts: \texttt{quantizeClip} accepts only \texttt{gridTicks} (any non-zero tick count) and \texttt{strengthPermille}, with no swing field and no way to pass a note-value step; \texttt{humanizeClip} adds a \texttt{structured} jitter model; \texttt{velocityShapeClip} shapes velocities in bulk, defaulting to a comfort zone of 65--95, an accent floor of 101 and ghost notes of 35--50.
+
+\subsection{Micro-timing, humanize defaults and MCP batch operations}
+
+Each note can carry a micro-timing offset, \texttt{micro\_timing\_ticks} ($-240$ to $+240$ ticks, persisted with the project, none by default): it shifts only the sounding moment, not the note's start or duration. Quantize pulls micro-timing back in proportion to strength --- at 100\% it is cleared, lower strengths keep more of it; humanize writes its timing jitter into micro-timing (clamped to the $\pm240$ tick hard bound); the ``Clear Micro-Timing'' button in the roll header clears it for the selection (or the whole clip with no selection). Over MCP, the \texttt{microTimingTicks} field of \texttt{setNoteExpression} reads and writes the value ($-240$ to $+240$, \texttt{null} clears it; that operation takes all three expression fields together).
+
+Humanize defaults: timing jitter 10 ticks, velocity jitter 10, and the base seed defaults to the project seed; the effective seed is derived per track, so the same (seed, track) replays the same feel while different tracks get different jitter sequences. Quantize strength scales micro-timing proportionally, and quantize changes note starts only, never durations. Quantize and humanize act on the current selection, or on the whole clip when no notes are selected; with no clip selected they refuse and prompt you to select a clip first. If the selected clip contains no notes, the dialog reports that the selected clip contains no notes (the error line is not localized and shows in Chinese: 选中的片段里没有音符) and does not apply.
+
+Batch note operations on a whole clip over MCP (each one undo step; the target clip comes from the top-level \texttt{clipId}):
+\begin{itemize}
+  \item \texttt{quantizeClip}: snaps every note start to the nearest multiple of \texttt{gridTicks}, \texttt{strengthPermille} defaulting to 1000 (full snap), micro-timing pulled back proportionally. It has no swing parameter --- an asymmetry with the GUI dialog, where swing can be set.
+  \item \texttt{humanizeClip}: adds deterministic micro-timing jitter (\texttt{timeJitterTicks}, default 0) and velocity jitter (\texttt{velocityJitter}, default 0); the seed is required and derived per track. The jitter model defaults to \texttt{uniform}; \texttt{structured} layers a Gaussian distribution, second-order autoregressive smoothing, a hidden-state feel mode and long-range correlation, with knob defaults of 800‰ autoregressive coefficient, 800‰ hidden-state persistence, 810‰ Hurst exponent and 500‰ long-range mix weight.
+  \item \texttt{velocityShapeClip}: maps velocities into role bands --- comfort zone 65--95 by default, accent floor 101, ghost notes 35--50; \texttt{strengthPermille} defaults to 1000, in-band \texttt{jitter} to $\pm3$; the seed is required and derived per track.
+  \item \texttt{chordStaggerClip}: delays the notes of each same-start chord group one after another; \texttt{staggerTicks} is the nominal step (1--240 ticks, the actual step varying by seed within $\pm25\%$); direction defaults to \texttt{up} (low notes first), \texttt{down} puts high notes first; per-note extra \texttt{jitterTicks} defaults to 0 (0--240), written through micro-timing and clamped to $\pm240$; single-note groups are untouched.
+  \item \texttt{invertClip}: mirrors every note around \texttt{axisPitch} (default: the midpoint of the clip's pitch range); \texttt{retrogradeClip}: mirrors the layout within its occupied span, durations unchanged; \texttt{transposeClip}: shifts every note by \texttt{deltaPitch} semitones ($-128$ to $127$).
+\end{itemize}
 
 \subsection{Scale and chord tools}
 
@@ -224,7 +243,7 @@ the sections named below.
   \item Zoom and scrolling: a plain wheel moves the pitch window, \texttt{Shift+wheel} scrolls time sideways, \texttt{Shift+Alt+wheel} zooms horizontally; the horizontal zoom buttons, \texttt{Shift+Alt+wheel} and the \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} shortcuts share one zoom entry. See ``Zoom and scrolling''.
   \item Transpose: with notes selected, \texttt{↑}/\texttt{↓} move the whole selection one semitone, \texttt{Shift+↑}/\texttt{Shift+↓} one octave; at the pitch-range edge the group is clamped together and keeps its shape. See ``Select and drag''.
   \item Velocity: drag a velocity bar in the velocity lane at the bottom to change velocity; with several notes selected, dragging one bar changes the whole selection. Double-click a bar to restore the default velocity 100; the numeric field accepts an exact 0--127 value. See ``Velocity''.
-  \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead; with snapping off the grid step is 0, so the copy lands on the same tick as the original.
+  \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead; the copy shifts by one whole grid rather than rounding to the nearest grid line; with snapping off the grid step is 0, so the copy lands on the same tick as the original and overlaps it.
 \end{itemize}
 
 \section{Step Editing and Chord Assistance}

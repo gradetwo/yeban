@@ -138,10 +138,12 @@ cuando el ajuste está apagado.
 siempre el valor de rejilla actual, y 240 ticks es solo el valor del paso 1/16
 por omisión, no un paso fijo.
 
+La rejilla parte de 3840 ticks fijos, divididos por la mitad en cada paso e independientes del compás: los siete valores regulares son 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) y 60 (1/64) ticks; con puntillo se multiplica por 3/2 y en tresillo por 2/3.
+
 Con el ajuste encendido, el punto donde cae el lápiz, el arrastre y el cambio de
-duración de las notas, el punto de corte de las tijeras, la duplicación y el
+duración de las notas, el punto de corte de las tijeras y el
 desplazamiento por rejilla con las flechas se redondean a la línea de rejilla más
-cercana; justo entre dos líneas gana la más tardía. Durante el arrastre la nota
+cercana; duplicar no redondea: desplaza una rejilla entera (inicio más una rejilla), y con el ajuste apagado el paso de rejilla es 0, así que la copia cae en el mismo tick que el original y se solapa con él; justo entre dos líneas gana la más tardía. Durante el arrastre la nota
 salta de línea en línea como vista previa y solo se confirma al soltar, en una sola
 operación; si el desplazamiento no cruza ninguna línea, al soltar no cambia nada.
 Con el ajuste apagado ya no se redondea: el lápiz y el arrastre toman el tick
@@ -170,6 +172,8 @@ Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En
 
 Editar $\to$ Humanizar notas... abre el diálogo de humanización con variación de tiempo, variación de velocidad y semilla base para que el resultado mecánico suene más natural. La intensidad pertenece solo a la sección de cuantización, no a los parámetros de humanización. Ambas operaciones afectan solo a la selección actual, o a todo el clip si no hay notas seleccionadas.
 
+Cuantizar y humanizar son el mismo diálogo («Humanizar $\cdot$ Cuantizar»); las dos entradas de menú solo difieren en qué sección recibe el foco al abrirse: Cuantizar enfoca la sección de cuantización y Humanizar la de humanización.
+
 El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual; al abrir su lista se elige de 1/1 a 1/64. Arriba está el interruptor «Snap del piano roll» (Sí / No), y el botón contiguo «Cambiar el carácter de rejilla» alterna «Regular / Con puntillo / Tresillo». Con el snap desactivado, dibujar, arrastrar, dividir, copiar y mover con precisión ya no se alinean a la rejilla; Cuantizar sigue usando la rejilla elegida en el diálogo.
 
 \paragraph{Swing} El diálogo de cuantización también incluye una entrada Swing (0--100\%). Con 0\% la rejilla es recta; con 100\% la segunda línea de cada par se retrasa media división, y los valores intermedios se escalan proporcionalmente. Las notas se ajustan a la línea más cercana (en caso de empate, la posterior); las que ya están en la rejilla solo quedan intactas mientras el Swing sea 0\%: con el Swing por encima de cero, las propias líneas se mueven, así que las notas de las líneas pares se quedan y las de las líneas impares se mueven con su línea retrasada.
@@ -177,6 +181,21 @@ El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual;
 \screenshot{ch04-humanize-dialog}{El diálogo de cuantización y humanización: la sección Cuantizar tiene Valor de rejilla, Carácter de rejilla, Swing e Intensidad; Humanizar tiene variación de tiempo, variación de velocidad y semilla base}
 
 Cuantizar mueve solo el tick inicial de cada nota; las duraciones y los puntos finales no se cuantizan, así que no sirve para ordenar los finales. El microtiempo existente se escala con la intensidad, y con intensidad 100 vuelve a 0. Humanizar parte de una fluctuación de tiempo y otra de velocidad de 10 cada una, con la semilla base tomada por omisión del \texttt{rng\_seed} del proyecto, de modo que la misma semilla da el mismo resultado; la fluctuación de tiempo mueve solo el microtiempo, nunca el tick inicial. La superficie MCP tiene tres equivalentes de clip completo: \texttt{quantizeClip} solo acepta \texttt{gridTicks} (cualquier número de ticks distinto de cero) y \texttt{strengthPermille}, sin campo de swing ni forma de pasar un paso de valor de nota; \texttt{humanizeClip} añade un modelo de fluctuación \texttt{structured}; \texttt{velocityShapeClip} da forma a las velocidades en bloque, por omisión zona de confort 65--95, suelo de acento 101 y notas fantasma 35--50.
+
+\subsection{Microtiming, valores de humanización y operaciones MCP por lotes}
+
+Cada nota puede llevar un desplazamiento de microtiming, \texttt{micro\_timing\_ticks} (de $-240$ a $+240$ ticks, guardado con el proyecto, ninguno por omisión): solo mueve el momento en que suena, no el inicio ni la duración de la nota. Cuantizar retira el microtiming en proporción a la intensidad: al 100\,\% se borra y con intensidades menores se conserva más; humanizar escribe su variación de tiempo en el microtiming (limitado al tope duro de $\pm240$ ticks); el botón «Borrar microtiming» de la cabecera del rollo lo borra para la selección (o para todo el clip sin selección). Por MCP, el campo \texttt{microTimingTicks} de \texttt{setNoteExpression} lee y escribe el valor (de $-240$ a $+240$; \texttt{null} lo borra; esa operación recibe los tres campos de expresión juntos).
+
+Valores de humanización: variación de tiempo 10 ticks, variación de velocidad 10, y la semilla base es por omisión la semilla del proyecto; la semilla efectiva se deriva por pista, de modo que el mismo par (semilla, pista) repite la misma sensación y pistas distintas reciben secuencias de variación distintas. La intensidad de cuantización escala el microtiming proporcionalmente, y cuantizar solo cambia los inicios de las notas, nunca las duraciones. Cuantizar y humanizar actúan sobre la selección actual, o sobre todo el clip si no hay notas seleccionadas; sin clip seleccionado se niegan a ejecutarse y piden seleccionar primero un clip. Si el clip seleccionado no contiene notas, el diálogo informa de que el clip seleccionado no contiene notas (la línea de error no está localizada y se muestra en chino: 选中的片段里没有音符) y no aplica nada.
+
+Operaciones por lotes sobre un clip entero por MCP (cada una un paso de deshacer; el clip destino viene del \texttt{clipId} superior):
+\begin{itemize}
+  \item \texttt{quantizeClip}: ajusta el inicio de cada nota al múltiplo más cercano de \texttt{gridTicks}, con \texttt{strengthPermille} 1000 por omisión (ajuste completo) y el microtiming retirado proporcionalmente. No tiene parámetro de swing: una asimetría con el diálogo de la interfaz, donde el swing sí se puede ajustar.
+  \item \texttt{humanizeClip}: añade variación determinista de microtiming (\texttt{timeJitterTicks}, 0 por omisión) y de velocidad (\texttt{velocityJitter}, 0 por omisión); la semilla es obligatoria y se deriva por pista. El modelo de variación es \texttt{uniform} por omisión; \texttt{structured} superpone una distribución gaussiana, suavizado autorregresivo de segundo orden, un modo de sensación de estados ocultos y correlación de largo alcance, con valores por omisión de 800‰ de coeficiente autorregresivo, 800‰ de permanencia del estado oculto, 810‰ de exponente de Hurst y 500‰ de peso de mezcla de largo alcance.
+  \item \texttt{velocityShapeClip}: mapea las velocidades a bandas por rol: zona de confort 65--95 por omisión, suelo de acentos 101, notas fantasma 35--50; \texttt{strengthPermille} 1000 por omisión y \texttt{jitter} dentro de banda $\pm3$; la semilla es obligatoria y se deriva por pista.
+  \item \texttt{chordStaggerClip}: retrasa una tras otra las notas de cada grupo de acorde con el mismo inicio; \texttt{staggerTicks} es el paso nominal (1--240 ticks, el paso real varía según la semilla dentro de $\pm25\,\%$); la dirección es \texttt{up} por omisión (notas graves primero) y \texttt{down} pone primero las agudas; el \texttt{jitterTicks} extra por nota es 0 por omisión (0--240), escrito mediante el microtiming y limitado a $\pm240$; los grupos de una sola nota no se tocan.
+  \item \texttt{invertClip}: refleja cada nota alrededor de \texttt{axisPitch} (por omisión, el punto medio del rango de alturas del clip); \texttt{retrogradeClip}: refleja la disposición dentro de su tramo ocupado, sin cambiar duraciones; \texttt{transposeClip}: desplaza cada nota \texttt{deltaPitch} semitonos (de $-128$ a $127$).
+\end{itemize}
 
 \subsection{Herramientas de escala y acordes}
 
@@ -214,7 +233,7 @@ detalles quedan en las secciones indicadas.
   hacia abajo en el carril de velocidad inferior; véase \ref{sec:ch04-velocity}.
   \item \textbf{Copiar un clip.} En el área de arreglo, selecciona un clip MIDI ya escrito
   y pulsa Cmd/Ctrl+D; la copia se coloca justo después del original y tiene su propia
-  lista de notas, así que editar una no cambia la otra. Para volver al rollo, véase
+  lista de notas, así que editar una no cambia la otra. Con una selección de notas en el rollo, Cmd/Ctrl+D copia las notas seleccionadas una rejilla entera a la derecha (sin redondear a la línea más cercana); con el ajuste apagado el paso de rejilla es 0, así que la copia cae en el mismo tick que el original y se solapa con él. Para volver al rollo, véase
   \ref{sec:ch04-open}.
 \end{itemize}
 

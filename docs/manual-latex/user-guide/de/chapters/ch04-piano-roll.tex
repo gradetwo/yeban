@@ -138,9 +138,11 @@ Rolle zeigt „Einrasten 1/16 $\cdot$ PPQ 960 $\cdot$ Tonhöhenbereich“ und li
 immer dem aktuellen Rasterwert, und 240 Ticks ist nur der Wert der
 vorgegebenen 1/16-Stufe, keine feste Stufe.
 
+Das Raster beruht auf festen 3840 Ticks, die je Stufe halbiert werden, unabhängig von der Taktart: Die sieben gleichmäßigen Werte sind 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) und 60 (1/64) Ticks; punktiert mal 3/2, triolisch mal 2/3.
+
 Mit eingeschaltetem Einrasten runden der Ablagepunkt des Stifts, das Ziehen und
-Ändern der Notenlänge, der Schnittpunkt der Schere, das Duplizieren und das
-Raster-Weiterschieben per Pfeiltasten auf die nächste Rasterlinie; genau zwischen
+Ändern der Notenlänge, der Schnittpunkt der Schere und das
+Raster-Weiterschieben per Pfeiltasten auf die nächste Rasterlinie; Duplizieren rundet nicht, sondern verschiebt um ein ganzes Raster (Start plus ein Raster), und bei ausgeschaltetem Einrasten ist die Rasterstufe 0, sodass die Kopie auf demselben Tick wie das Original landet und es überlappt; genau zwischen
 zwei Linien gewinnt die spätere. Während des Ziehens springt die Note als Vorschau
 von Rasterlinie zu Rasterlinie und wird erst beim Loslassen in einem Schritt
 festgeschrieben; überschreitet die Bewegung keine Linie, ändert das Loslassen
@@ -170,6 +172,8 @@ Bearbeiten $\to$ Noten quantisieren (Quantize)... öffnet den Quantisieren-Dialo
 
 Bearbeiten $\to$ Noten humanisieren... öffnet den Humanisieren-Dialog mit „Timing-Jitter (Ticks)“, „Anschlagstärke-Jitter (±n)“ und „Basis-Seed (Standard: Projekt-Seed)“, damit mechanische Ergebnisse natürlicher klingen. Die Stärke gehört nur zum Quantisieren, nicht zu den Humanisieren-Parametern. Beide wirken nur auf die aktuelle Auswahl, ohne ausgewählte Noten auf den ganzen Clip.
 
+Quantisieren und Humanisieren sind derselbe Dialog („Humanisieren $\cdot$ Quantisieren“); die beiden Menüeinträge unterscheiden sich nur darin, welcher Abschnitt beim Öffnen den Fokus erhält --- Quantisieren fokussiert den Quantisieren-Abschnitt, Humanisieren den Humanisieren-Abschnitt.
+
 Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihrer Liste wählen Sie 1/1 bis 1/64. Ganz oben steht der Schalter „Piano-Roll-Einrasten“ (Ein / Aus), und die benachbarte Schaltfläche „Raster-Modifikator umschalten“ wechselt zwischen „Gleichmäßig / Punktiert / Triolisch“. Bei ausgeschaltetem Einrasten richten Zeichnen, Ziehen, Teilen, Kopieren und Feinverschieben nicht mehr am Raster aus; Quantisieren verwendet weiterhin das im Quantisieren-Dialog gewählte Raster.
 
 \paragraph{Swing} Der Quantisieren-Dialog bietet außerdem ein Swing-Feld (0--100\%). Bei 0\% liegt das Raster gerade; bei 100\% wird die zweite Linie jedes Paares um eine halbe Rasterzelle nach hinten verschoben, dazwischen proportional. Noten rasten auf die nächstgelegene Linie ein (bei Gleichstand die spätere); bereits eingerastete Noten bleiben nur unverändert, solange Swing 0\% beträgt: bei Swing über null verschieben sich die Linien selbst, sodass Noten auf geraden Linien stehen bleiben, während Noten auf ungeraden Linien mit ihrer verzögerten Linie wandern.
@@ -177,6 +181,21 @@ Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihre
 \screenshot{ch04-humanize-dialog}{Der Quantisieren- und Humanisieren-Dialog: Der Quantisieren-Bereich enthält Raster-Notenwert, Raster-Modifikator, Swing und Stärke; der Humanisieren-Bereich Timing-Jitter, Anschlagstärke-Jitter und Basis-Seed}
 
 Quantisieren bewegt nur den Start-Tick jeder Note; Dauern und Endpunkte werden nicht quantisiert, Notenenden lassen sich damit nicht aufräumen. Vorhandenes Microtiming wird mit der Stärke skaliert, bei Stärke 100 wird es auf 0 zurückgezogen. Humanisieren startet mit je 10 Zeit- und Velocity-Jitter, der Basissamen kommt standardmäßig aus dem \texttt{rng\_seed} des Projekts, gleicher Samen ergibt gleiches Ergebnis; Zeit-Jitter bewegt nur das Microtiming, nie den Start-Tick. Die MCP-Fläche kennt drei Gegenstücke für ganze Clips: \texttt{quantizeClip} akzeptiert nur \texttt{gridTicks} (beliebige Tickzahl ungleich null) und \texttt{strengthPermille}, ohne Swing-Feld und ohne Notenwert-Stufe; \texttt{humanizeClip} ergänzt ein \texttt{structured}-Jittermodell; \texttt{velocityShapeClip} formt Velocities in Menge, standardmäßig Komfortzone 65--95, Akzentuntergrenze 101 und Ghost-Noten 35--50.
+
+\subsection{Mikro-Timing, Humanisieren-Voreinstellungen und MCP-Stapeloperationen}
+
+Jede Note kann einen Mikro-Timing-Versatz tragen, \texttt{micro\_timing\_ticks} ($-240$ bis $+240$ Ticks, mit dem Projekt gespeichert, standardmäßig keiner): Er verschiebt nur den Klangmoment, nicht Start oder Länge der Note. Quantisieren zieht das Mikro-Timing proportional zur Stärke zurück --- bei 100\,\% wird es gelöscht, geringere Stärken behalten mehr davon; Humanisieren schreibt seinen Timing-Jitter ins Mikro-Timing (auf die harte Grenze von $\pm240$ Ticks geklemmt); die Schaltfläche „Mikro-Timing löschen“ im Rollkopf löscht es für die Auswahl (ohne Auswahl für den ganzen Clip). Über MCP liest und schreibt das Feld \texttt{microTimingTicks} von \texttt{setNoteExpression} den Wert ($-240$ bis $+240$, \texttt{null} löscht; diese Operation nimmt alle drei Ausdrucksfelder zusammen).
+
+Humanisieren-Voreinstellungen: Timing-Jitter 10 Ticks, Anschlagstärke-Jitter 10, und der Basis-Seed ist standardmäßig der Projekt-Seed; der wirksame Seed wird je Spur abgeleitet, sodass dasselbe (Seed, Spur) dasselbe Spielgefühl wiederholt, während verschiedene Spuren verschiedene Jitterfolgen erhalten. Die Quantisierstärke skaliert das Mikro-Timing proportional, und Quantisieren ändert nur Notenanfänge, nie Längen. Quantisieren und Humanisieren wirken auf die aktuelle Auswahl oder ohne ausgewählte Noten auf den ganzen Clip; ohne ausgewählten Clip verweigern sie die Ausführung und fordern auf, zuerst einen Clip zu wählen. Enthält der gewählte Clip keine Noten, meldet der Dialog, dass der gewählte Clip keine Noten enthält (die Fehlerzeile ist nicht lokalisiert und erscheint auf Chinesisch: 选中的片段里没有音符), und wendet nichts an.
+
+Stapeloperationen auf einen ganzen Clip über MCP (je ein Undo-Schritt; Ziel-Clip aus der übergeordneten \texttt{clipId}):
+\begin{itemize}
+  \item \texttt{quantizeClip}: rastet jeden Notenanfang auf das nächste Vielfache von \texttt{gridTicks} ein, \texttt{strengthPermille} standardmäßig 1000 (volles Einrasten), Mikro-Timing proportional zurückgezogen. Es gibt keinen Swing-Parameter --- eine Asymmetrie zum GUI-Dialog, in dem Swing einstellbar ist.
+  \item \texttt{humanizeClip}: fügt deterministischen Mikro-Timing-Jitter (\texttt{timeJitterTicks}, Standard 0) und Anschlagstärke-Jitter (\texttt{velocityJitter}, Standard 0) hinzu; der Seed ist Pflicht und wird je Spur abgeleitet. Das Jittermodell ist standardmäßig \texttt{uniform}; \texttt{structured} schichtet eine Gaußverteilung, autoregressives Glätten zweiter Ordnung, einen Hidden-State-Spielmodus und Langzeitkorrelation, mit Regler-Standards von 800‰ Autoregressionskoeffizient, 800‰ Hidden-State-Verweildauer, 810‰ Hurst-Exponent und 500‰ Langzeit-Mischgewicht.
+  \item \texttt{velocityShapeClip}: bildet Anschlagstärken in Rollenbänder ab --- Komfortzone standardmäßig 65--95, Akzentuntergrenze 101, Ghost-Noten 35--50; \texttt{strengthPermille} standardmäßig 1000, bandinterner \texttt{jitter} $\pm3$; der Seed ist Pflicht und wird je Spur abgeleitet.
+  \item \texttt{chordStaggerClip}: verzögert die Noten jeder Akkordgruppe mit gleichem Start nacheinander; \texttt{staggerTicks} ist der Nennschritt (1--240 Ticks, der tatsächliche Schritt variiert per Seed innerhalb von $\pm25\,\%$); die Richtung ist standardmäßig \texttt{up} (tiefe Noten zuerst), \texttt{down} stellt hohe Noten voran; zusätzlicher \texttt{jitterTicks} je Note standardmäßig 0 (0--240), über das Mikro-Timing geschrieben und auf $\pm240$ geklemmt; Einzelnotengruppen bleiben unberührt.
+  \item \texttt{invertClip}: spiegelt jede Note um \texttt{axisPitch} (Standard: Mitte des Tonhöhenbereichs des Clips); \texttt{retrogradeClip}: spiegelt die Anordnung innerhalb ihrer belegten Spanne, Längen unverändert; \texttt{transposeClip}: verschiebt jede Note um \texttt{deltaPitch} Halbtöne ($-128$ bis $127$).
+\end{itemize}
 
 \subsection{Tonleiter- und Akkordwerkzeuge}
 
@@ -218,7 +237,7 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
   \item \textbf{Clip kopieren.} Wählen Sie im Arrangement einen fertigen MIDI-Clip und
   drücken Sie Cmd/Ctrl+D; die Kopie wird unmittelbar hinter das Original gesetzt und
   hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
-  verändern. Zurück in die Rolle führt \ref{sec:ch04-open}.
+  verändern. Mit Notenauswahl in der Rolle kopiert Cmd/Ctrl+D die ausgewählten Noten um ein ganzes Raster nach rechts (kein Runden auf die nächste Rasterlinie); bei ausgeschaltetem Einrasten ist die Rasterstufe 0, sodass die Kopie auf demselben Tick wie das Original landet und es überlappt. Zurück in die Rolle führt \ref{sec:ch04-open}.
 \end{itemize}
 
 \section{Schritt-Editing und Akkordhilfe}
