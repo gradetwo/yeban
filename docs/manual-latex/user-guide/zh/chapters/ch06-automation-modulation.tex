@@ -125,6 +125,8 @@ Write 与 Latch 并不是「只在模型里存在」：MCP 的 \texttt{setAutoma
 
 自动化目标共六种：\texttt{TrackVolume}（音轨音量）、\texttt{TrackPan}（音轨声相）、\texttt{SendGain}（发送增益，以所属音轨与路由边寻址，值域 $-60$--$+12$\,dB）、\texttt{DeviceParam}（设备参数）、\texttt{Macro}（宏）与 \texttt{MidiCc}（MIDI 控制器）；发送增益与设备参数同属正式目标，不是附带项。触碰写入（Touch）的手势只有三类：混音台音量推子、混音台声相与 EQ 低架增益，松手时在播放头写一个点；声相可以这样触写；发送增益、宏与 MIDI CC 没有自动录制路径。点选容差按当前缩放换算：横向容差为 $8 \times$ 当前 tick/px，默认缩放为 30 tick/px，故默认等 240 tick、即 8 像素；缩放改变时 tick 数随之缩放，像素宽度仍为 8。
 
+写模式在泳道头的写入模式按钮上切换（按钮带当前模式短名：关/触碰/写入/锁存；非关时泳道角标显示「\textbullet{} 触碰」一类标记，读关另有「读关」标记）：点按只在关与触碰之间循环，Write/Latch 点一次直接回关；每次切换弹 toast 回执，写明旧模式、新模式、轨名与目标名。播放中可录制的面恰三类：轨音量、轨声相与 EQ 低架增益，主总线不录，发送增益、宏与 MIDI CC 也没有自动录制路径。MCP 词表要分清：\texttt{setAutomationLane} 的 \texttt{lane.writeMode} 只认规范名 \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch}（大小写敏感），省略该键保留现值；总览读回的是小写 \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}，不能原样写回，写回前须改成规范名。读开关不门控录制：读关照录（只是播放/导出不应用曲线）。同 tick 覆盖时保留原曲线形状与点身份，不补松手回补点，tick 取提交时刻的值；空 Touch 泳道切回关即成隐式形状（无点、读开、关、无值域覆盖），整条移除。
+
 \subsection{MIDI CC 到自动化泳道的映射}
 
 导入 MIDI 或录制 MIDI 控制变化时，控制器号决定它落进哪条泳道；下表按号列出换算，数值与代码逐字对位。
