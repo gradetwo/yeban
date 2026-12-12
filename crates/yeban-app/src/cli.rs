@@ -22,7 +22,10 @@ use crate::export_midi::{
     MidiExportError, MidiExportReport, cc_distribution_text, cc_skips_text,
     export_project_to_file_with_policy,
 };
-use crate::export_wav::{WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token};
+use crate::export_wav::{
+    SUPPORTED_EXPORT_SUFFIXES, WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token,
+};
+use crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS;
 use crate::input::{
     Action, Focus, InputContext, LogicalKey, MixerParam, Modifiers, MsStep, NudgeStep, PhysicalKey,
     Resolution, Tool, View,
@@ -336,14 +339,16 @@ pub fn usage_text() -> String {
                            `OpOrigin::Import`; 字节按内容寻址 (源字节的 SHA-256) 落进
                            --save-as 容器的 `assets/{{sha256}}`; 与 --import-midi 同位置
                            (在导出与 --save-as **之前**执行); 非法/非音频输入不改坏工程;
-                           ⚠ 只吃 PCM/float **WAV** (16/24-bit 整数、32-bit 浮点 —— 本仓
-                           `read_plain_wav` 能读的集合; FLAC/OGG 在本入口被明确拒绝);
+                           ⚠ 接受后缀 {import_extensions} (与 GUI/MCP 共用
+                           `import_audio_file` 解码; .mp3 等不在清单内的后缀被明确拒绝);
                            ⚠ 只**登记片段**、不摆放 (摆放见台账的下一片);
                            ⚠ 只在**无窗口路径**上执行: 只给本开关 (不给 --save-as /
                            --export-* / --headless 等) 会进 GUI 路径, 导入**不会发生**
                            (与 --import-midi 同一条既存口径)
   --export-wav <path>      把当前工程**离线渲染**成音频 (默认 24-bit 立体声 WAV, 时长取工程可闻末端):
-                           输出后缀决定容器: .wav / .mp3 (CBR 192 kbps) / .ogg (Vorbis q4.0); 音源默认
+                           输出后缀决定容器: {export_suffixes} (.mp3 CBR 192 kbps /
+                           .ogg Vorbis q4.0 / .flac 无损 / .bw64 BS.2088; .rf64 过后缀门
+                           但本构建无 RF64 写入器, 落盘前响亮拒绝); 音源默认
                            是**引擎音源** (与实时同一条装配; 给 `--sfz` 时改用该 SFZ); 最小音源
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
@@ -804,7 +809,7 @@ pub fn usage_text() -> String {
       {import_logic_switch} 在本次构建未编译 `{import_logic_feature}` /
       没配 --save-as / 与其它参数组合 (它是独立导入命令))
   {open} --import-midi 失败 (读文件 / 解析 SMF / 空文件 / 没有目标音轨或摆放 / 提交被拒)
-  {open} --import-audio 失败 (读文件 / 超过 256 MiB 单文件上限 / 非 PCM-float WAV / 提交被拒)
+  {open} --import-audio 失败 (读文件 / 超过 256 MiB 单文件上限 / 后缀不在接受清单或解码失败 / 提交被拒)
   {open} --import-logic 失败 (读 demo / ProjectData 记录流不合法 / 采样率不在规范枚举 /
      没有 karT 轨道 / 建出的工程未通过模型校验; 输入路径不存在是 skip, ⛔ 不算失败)
   {open} --sfz 失败 (读文件 / SFZ 文本非法)
@@ -909,6 +914,16 @@ pub fn usage_text() -> String {
         open = EXIT_OPEN,
         save = EXIT_SAVE,
         export = EXIT_EXPORT,
+        import_extensions = SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+            .iter()
+            .map(|extension| format!(".{extension}"))
+            .collect::<Vec<_>>()
+            .join(" / "),
+        export_suffixes = SUPPORTED_EXPORT_SUFFIXES
+            .iter()
+            .map(|suffix| format!(".{suffix}"))
+            .collect::<Vec<_>>()
+            .join(" / "),
     )
 }
 
@@ -6540,6 +6555,28 @@ mod t2016584_tests {
             "out/song.musicxml",
         ]));
         assert!(parsed.is_ok(), "{parsed:?}");
+    }
+
+    #[test]
+    fn usage_lists_import_and_export_format_surfaces_from_single_source() {
+        let usage = usage_text();
+        for extension in crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
+            assert!(
+                usage.contains(&format!(".{extension}")),
+                "帮助串必须列导入后缀 .{extension}"
+            );
+        }
+        for suffix in crate::export_wav::SUPPORTED_EXPORT_SUFFIXES {
+            assert!(
+                usage.contains(&format!(".{suffix}")),
+                "帮助串必须列导出后缀 .{suffix}"
+            );
+        }
+        assert!(!usage.contains("只吃 PCM/float"), "旧导入口径不得残留");
+        assert!(
+            !usage.contains("FLAC/OGG 在本入口被明确拒绝"),
+            "旧导入拒绝口径不得残留"
+        );
     }
 
     #[test]
