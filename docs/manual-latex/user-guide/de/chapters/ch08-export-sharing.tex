@@ -424,6 +424,8 @@ Der MusicXML-Export hat keinen GUI-Eintrag: über die Kommandozeile mit \texttt{
 Die Exportgrenzen sollte man kennen: \texttt{attributes} enthält nur \texttt{divisions} und \texttt{time}, keinen Schlüssel (clef) und keine Tonart (key); \texttt{voice} und \texttt{staff} sind immer 1, ohne Aufteilung auf ein großes System; slide, pitch-bend und Liedtext werden nicht exportiert und werden gezählt. Beim Öffnen in externer Software gilt deren Standardschlüssel, sodass tiefe Noten auf Hilfslinien unter einem Violinschlüssel drängen.
 
 Yeban hat keine eingebaute Notenansicht. Der Import hat einen Eintrag im Datei-Menü, der Export hat keinen GUI-Eintrag (nur CLI und MCP); dass im Datei-Menü kein MusicXML-Export steht, ist normal.
+Auf der Befehlszeile läuft der Import nur im fensterlosen Pfad: \texttt{--import-musicxml} muss mit \texttt{--save-as} oder einem \texttt{--export-*}-Schalter kombiniert werden, sonst findet die Aktion nicht statt; der GUI-Import läuft über das Datei-Menü und braucht diesen Schalter nicht.
+Es gehört zur selben Familie wie \texttt{--export-midi}: ein vorhandenes Ziel wird ohne ein einziges Byte abgelehnt, und das Schreiben ist atomar. Die GUI hat keinen MusicXML-Export (nur Import), dieser Weg ist also nur über die Befehlszeile verfügbar.
 
 \subsection{Experimenteller Logic- und ALS-Export}
 

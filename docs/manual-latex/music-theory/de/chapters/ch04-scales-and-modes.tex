@@ -46,7 +46,7 @@ Beginnt man auf C4 und geht „Ganz, Ganz, Halb, Ganz, Ganz, Ganz, Halb“, erh�
 
 \[
 \mathrm{C4 \xrightarrow{+2} D4 \xrightarrow{+2} E4 \xrightarrow{+1} F4
-\xrightarrow{+2} G4 \xrightarrow{+2} A4 \xrightarrow{+2} B4 \xrightarrow{+1} C5}
+\xrightarrow{+2} G4 \xrightarrow{+2} A4 \xrightarrow{+2} H4 \xrightarrow{+1} C5}
 \]
 
 In Stufen ist das \(1\ 2\ 3\ 4\ 5\ 6\ 7\ 8\), und die benachbarten Halbtonzahlen sind \(2,2,1,2,2,2,1\). Die Formel funktioniert von jeder Tonika aus: Beginne auf D und gehe dieselben Schritte, um D-Dur zu erhalten; beginne auf F für F-Dur.
@@ -56,7 +56,7 @@ Zwei Intervalle definieren den Dur-Klang: Tonika zur Mediante (1--3, vier Halbt�
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=1.45cm,y=0.40cm,font=\scriptsize]
-  \foreach \i/\n/\h in {0/C4/0,1/D4/2,2/E4/4,3/F4/5,4/G4/7,5/A4/9,6/B4/11,7/C5/12} {
+  \foreach \i/\n/\h in {0/C4/0,1/D4/2,2/E4/4,3/F4/5,4/G4/7,5/A4/9,6/H4/11,7/C5/12} {
     \draw[gray] (\i,-0.35) -- (\i,\h);
     \node[above=3pt] at (\i,\h) {\n};
   }
@@ -66,7 +66,7 @@ Zwei Intervalle definieren den Dur-Klang: Tonika zur Mediante (1--3, vier Halbt�
   }
 \end{tikzpicture}
 
-\small Abbildung 4-1. Die C-Dur-Leiter. Die Höhe der gebrochenen Linie ist der Halbtonabstand des Tons über C4; W/H markiert den Ganzton- oder Halbtonschritt zwischen Nachbarn. Der letzte Schritt, B4--C5, ist ein Halbton.
+\small Abbildung 4-1. Die C-Dur-Leiter. Die Höhe der gebrochenen Linie ist der Halbtonabstand des Tons über C4; W/H markiert den Ganzton- oder Halbtonschritt zwischen Nachbarn. Der letzte Schritt, H4--C5, ist ein Halbton.
 \end{figure}
 
 \section{Moll-Tonleitern: natürlich, harmonisch, melodisch}
@@ -74,7 +74,7 @@ Zwei Intervalle definieren den Dur-Klang: Tonika zur Mediante (1--3, vier Halbt�
 Eine Moll-Tonleiter hat ebenfalls eine Tonika und sieben Stufen, aber die dritte, die sechste und die siebte liegen einen Halbton tiefer als in der Dur-Tonleiter mit derselben Tonika, was den Klang dunkler und nach innen gerichteter macht. Am gebräuchlichsten ist das natürliche a-Moll: Beginnt man auf A3 und geht \(2,1,2,2,1,2,2\), erhält man
 
 \[
-\mathrm{A3\ B3\ C4\ D4\ E4\ F4\ G4\ A4}.
+\mathrm{A3\ H3\ C4\ D4\ E4\ F4\ G4\ A4}.
 \]
 
 Ihr Tonvorrat ist genau der von C-Dur; nur die Tonika hat sich von C nach A verschoben. Das ist eine Paralleltonarten-Beziehung: dieselben Töne und dasselbe Vorzeichen, aber eine andere Tonika, Funktion und Wirkung. Im natürlichen a-Moll liegt die siebte Stufe G zwei Halbtöne unter A, ist also kein Leitton; sie ist eine Subtonika.
@@ -162,10 +162,10 @@ Ein Modus lässt sich als „dieselbe Dur-Tonleiter mit einer anderen Tonika“ 
 Modus & Tonleiter auf C & Halbtonformel & Charakter \\
 \midrule
 \endhead
-Ionisch & C D E F G A B & 2,2,1,2,2,2,1 & die Dur-Tonleiter \\
+Ionisch & C D E F G A H & 2,2,1,2,2,2,1 & die Dur-Tonleiter \\
 Dorisch & C D E\flatsym{} F G A B\flatsym & 2,1,2,2,2,1,2 & Moll mit natürlicher Sexte \\
 Phrygisch & C D\flatsym{} E\flatsym{} F G A\flatsym{} B\flatsym & 1,2,2,2,1,2,2 & erniedrigte Sekunde; schwerer Anfang \\
-Lydisch & C D E F\sharpsym{} G A B & 2,2,2,1,2,2,1 & erhöhte Quarte; hell, schwebend \\
+Lydisch & C D E F\sharpsym{} G A H & 2,2,2,1,2,2,1 & erhöhte Quarte; hell, schwebend \\
 Mixolydisch & C D E F G A B\flatsym & 2,2,1,2,2,1,2 & Dur mit erniedrigter Septime \\
 Äolisch & C D E\flatsym{} F G A\flatsym{} B\flatsym & 2,1,2,2,1,2,2 & natürliches Moll \\
 Lokrisch & C D\flatsym{} E\flatsym{} F G\flatsym{} A\flatsym{} B\flatsym & 1,2,2,1,2,2,2 & erniedrigte Sekunde und erniedrigte Quinte; am wenigsten stabil \\
@@ -180,11 +180,11 @@ Der Charakter eines Modus kommt meist von ein oder zwei charakteristischen Töne
 \section{Wie man es in Yeban macht}
 
 \begin{enumerate}
-  \item Öffne die Piano-Rolle (\texttt{P}/\texttt{F7}). Benachbarte Zeilen sind Halbtöne, du kannst eine Tonleiter also direkt über den Zeilenabstand schreiben: für C-Dur ab der C4-Zeile setzt du Noten auf +0, +2, +4, +5, +7, +9, +11 und +12, was C4 D4 E4 F4 G4 A4 B4 C5 ergibt.
+  \item Öffne die Piano-Rolle (\texttt{P}/\texttt{F7}). Benachbarte Zeilen sind Halbtöne, du kannst eine Tonleiter also direkt über den Zeilenabstand schreiben: für C-Dur ab der C4-Zeile setzt du Noten auf +0, +2, +4, +5, +7, +9, +11 und +12, was C4 D4 E4 F4 G4 A4 H4 C5 ergibt.
   \item Senke zuerst mit \texttt{pitch-range-down} den angezeigten Bereich um eine Oktave ab und beginne dann für das natürliche a-Moll auf der A3-Zeile und setze +0, +2, +3, +5, +7, +8, +10, +12; für das harmonische a-Moll erhöhe die siebte Stufe G zu G\sharpsym{} (verschiebe sie eine Zeile nach oben) und spiele dann beide Versionen zum Vergleich.
   \item Die Anzeige \texttt{KEY / SCALE} („Projekttonart / Tonleiter“) in der oberen Transportleiste schaltet durch 31 Tonarten (keine Tonart plus 15 Dur- und 15 Moll-Tonarten); ein Klick darauf rückt einen Schritt weiter und ändert die Tonart-Metadaten des Projekts. Sie färbt die Piano-Rollen-Zeilen nicht automatisch nach Tonleiterstufe und bietet keine freie Modusauswahl. Für dieses Kapitel vertraue den Noten, die du in die Rolle setzt, statt diese Anzeige als vollständiges Tonleiterwerkzeug zu behandeln.
-  \item Um Paralleltonarten zu hören, verwende denselben Satz weißer Tasten (C D E F G A B). In der ersten Version beginnst du auf C und legst die starke Zählzeit auf C; in der zweiten beginnst du auf A und legst die starke Zählzeit auf A. Das Tonmaterial hat sich nicht geändert, aber die Tonika schon, daher verschiebt sich die Wirkung von Dur nach Moll.
-  \item Für die pentatonische Tonleiter behalte in der C-Dur-Pentatonik nur C4, D4, E4, G4, A4 und lösche F4 und B4; für die A-Moll-Pentatonik behalte A3, C4, D4, E4, G4. Füge die ausgelassenen Noten wieder hinzu, wenn du dichtere Harmonie brauchst.
+  \item Um Paralleltonarten zu hören, verwende denselben Satz weißer Tasten (C D E F G A H). In der ersten Version beginnst du auf C und legst die starke Zählzeit auf C; in der zweiten beginnst du auf A und legst die starke Zählzeit auf A. Das Tonmaterial hat sich nicht geändert, aber die Tonika schon, daher verschiebt sich die Wirkung von Dur nach Moll.
+  \item Für die pentatonische Tonleiter behalte in der C-Dur-Pentatonik nur C4, D4, E4, G4, A4 und lösche F4 und H4; für die A-Moll-Pentatonik behalte A3, C4, D4, E4, G4. Füge die ausgelassenen Noten wieder hinzu, wenn du dichtere Harmonie brauchst.
   \item Verwende A4 = 440 Hz als Referenz für alle Tonhöhenurteile; kalibriere Abhörpegel und Wiedergabegeschwindigkeit, bevor du einen Modus nach Gehör beurteilst.
 \end{enumerate}
 
@@ -205,8 +205,8 @@ Der Charakter eines Modus kommt meist von ein oder zwei charakteristischen Töne
 
 \begin{exercise}
 \begin{enumerate}
-  \item Schreibe die sieben Stufen von C-Dur und die Halbtonzahl zwischen benachbarten Stufen; wie viele Halbtöne trennen B4 und C5?\\
-  \emph{Antwort:} C D E F G A B; \(2,2,1,2,2,2,1\); B4--C5 ist ein Halbton.
+  \item Schreibe die sieben Stufen von C-Dur und die Halbtonzahl zwischen benachbarten Stufen; wie viele Halbtöne trennen H4 und C5?\\
+  \emph{Antwort:} C D E F G A H; \(2,2,1,2,2,2,1\); H4--C5 ist ein Halbton.
 
   \item Schreibe die Töne des natürlichen a-Moll und seiner parallelen Dur-Tonart; welche Moll-Tonart ergibt sich durch Erhöhen der siebten Stufe, und welche Note wird erhöht?\\
   \emph{Antwort:} A B C D E F G; parallele Dur-Tonart C-Dur; die Erhöhung von G ergibt das harmonische a-Moll.
@@ -218,8 +218,8 @@ Der Charakter eines Modus kommt meist von ein oder zwei charakteristischen Töne
   \emph{Antwort:} C D E G A; die Stufen 4 (F) und 7 (B) werden ausgelassen; die A-Moll-Pentatonik ist A C D E G.
 
   \item Schreibe in Yeban die sieben Noten von D-Dorisch ab D4 und erkläre die Beziehung zu C-Dur.\\
-  \emph{Hinweis:} D-Dorisch verwendet die Noten von C-Dur mit D als Tonika: D E F G A B C. Beginne in der Rolle auf der D4-Zeile und setze Noten auf den Zeilen +0, +2, +3, +5, +7, +9, +10; das abschließende C liegt auf C5, zehn Halbtöne über D4.\\
-  \emph{Antwort:} D E F G A B C; der Tonvorrat ist derselbe wie in C-Dur, aber die Tonika ist D, und die natürliche Sexte B ist der Dorisch-Marker.
+  \emph{Hinweis:} D-Dorisch verwendet die Noten von C-Dur mit D als Tonika: D E F G A H C. Beginne in der Rolle auf der D4-Zeile und setze Noten auf den Zeilen +0, +2, +3, +5, +7, +9, +10; das abschließende C liegt auf C5, zehn Halbtöne über D4.\\
+  \emph{Antwort:} D E F G A H C; der Tonvorrat ist derselbe wie in C-Dur, aber die Tonika ist D, und die natürliche Sexte H ist der Dorisch-Marker.
 \end{enumerate}
 \end{exercise}
 

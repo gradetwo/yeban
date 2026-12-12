@@ -407,6 +407,8 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
 내보내기 한계를 먼저 알아 두세요: \texttt{attributes}에는 \texttt{divisions}와 \texttt{time}만 있고 음자리표(clef)도 조표(key)도 쓰지 않습니다. \texttt{voice}와 \texttt{staff}는 항상 1이며 큰보표 분할은 없습니다. slide, pitch-bend, 가사는 내보내지 않고 세어집니다. 외부 소프트웨어에서 열면 그 기본 음자리표가 적용되어 낮은 음표가 높은음자리표 보표 아래 덧줄에 몰립니다.
 
 예반에는 내장 오선보 뷰가 없습니다. 가져오기는 파일 메뉴 항목이 있지만 내보내기에는 GUI 항목이 없어(CLI와 MCP만 있음) 파일 메뉴에서 MusicXML 내보내기를 찾지 못하는 것이 정상입니다.
+명령줄 가져오기는 창 없는 경로에서만 실행된다. \texttt{--import-musicxml}은 \texttt{--save-as} 또는 \texttt{--export-*} 스위치와 함께 써야 하며, 그렇지 않으면 동작이 일어나지 않는다.
+음소거된 클립, 오디오 트랙, 마스터 버스 트랙은 건너뛰고 개수를 센다.
 
 \subsection{실험적인 Logic / ALS 내보내기}
 

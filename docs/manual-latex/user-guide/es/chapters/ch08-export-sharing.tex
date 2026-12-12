@@ -419,6 +419,8 @@ La exportación MusicXML no tiene entrada en la interfaz: por línea de comandos
 Conviene conocer los límites de exportación: \texttt{attributes} solo contiene \texttt{divisions} y \texttt{time}, sin clave (clef) ni armadura (key); \texttt{voice} y \texttt{staff} valen siempre 1, sin división en gran pentagrama; slide, pitch-bend y la letra no se exportan y se cuentan. Al abrirlo en software externo se aplica su clave por defecto, así que las notas graves se amontonan en líneas adicionales bajo un pentagrama en clave de sol.
 
 Yeban no tiene vista de pentagrama integrada. La importación tiene entrada en el menú Archivo y la exportación no tiene entrada en la interfaz (solo CLI y MCP), así que no encontrar exportar MusicXML en el menú Archivo es lo normal.
+En la línea de comandos la importación solo se ejecuta en la ruta sin ventana: combine \texttt{--import-musicxml} con \texttt{--save-as} o algún interruptor \texttt{--export-*}; de lo contrario la acción no ocurre. La importación en la interfaz se hace desde el menú Archivo y no depende de este interruptor.
+Pertenece a la misma familia que \texttt{--export-midi}: si el destino ya existe se rechaza sin escribir un solo byte, y el volcado es atómico.
 
 \subsection{Exportación experimental de Logic y ALS}
 

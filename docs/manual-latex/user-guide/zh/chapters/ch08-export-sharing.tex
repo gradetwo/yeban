@@ -411,6 +411,8 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 导出局限须先知道：\texttt{attributes} 只有 \texttt{divisions} 与 \texttt{time}，不写谱号（clef）与调号（key）；\texttt{voice} 与 \texttt{staff} 恒为 1，没有大谱表双谱表拆分；slide、pitch-bend 与歌词不导出并计数。用外部软件打开时谱号由其默认决定，低音区音符会挤在高音谱表加线。
 
 夜半没有内建五线谱视图。导入有文件菜单入口，导出没有界面入口（只有 CLI 与 MCP 两面），文件菜单里找不到导出 MusicXML 属正常。
+命令行导入只在无窗口路径上执行：\texttt{--import-musicxml} 必须与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用，否则这个动作不会发生；界面导入请走「文件」菜单，不依赖该开关。
+界面没有 MusicXML 导出入口（只有导入），所以这条路仅限命令行。
 
 \subsection{实验性的 Logic 与 ALS 导出}
 

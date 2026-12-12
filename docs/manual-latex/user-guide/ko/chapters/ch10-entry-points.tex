@@ -43,6 +43,7 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
   \item[\texttt{--export-wav}] 전체 믹스를 내보낸다(확장자에 따라 WAV/FLAC/MP3/OGG 지원). \texttt{--wav-frames}로 프레임 단위 렌더 길이를 지정하고, \texttt{--render-threads}로 오프라인 병렬 렌더 동시성을 제어하며, 마스터링을 위해 \texttt{--loudness-target}, \texttt{--true-peak-ceiling}, \texttt{--mastering-clipper}와 함께 사용한다. 목표보다 0.5 LU 이상 낮으면 명시적으로 실패하고 파일을 쓰지 않는다. 반면 True Peak 상한이 게인을 제한하면 목표 미달은 예상된 결과이며, \texttt{bound=TruePeakCeiling}을 보고하는 영수증과 함께 내보내기는 성공한다. 조용히 품질을 낮추지는 않는다.
   \item[\texttt{--export-stems <dir>}] MCP 도구와 동일한 백엔드로 스템을 병렬로 내보낸다. 트랙 선택 스위치(\texttt{--stems-track-ids}, ULID 목록)로 나열한 트랙만 내보낼 수 있으며, \texttt{--render-threads}로 동시성을 제어한다.
   \item[\texttt{--apply-ops}] 편집 작업 파일을 하나의 배치로 커밋한다.
+  \item[\texttt{--export-musicxml <파일>}] 현재 프로젝트를 MusicXML 텍스트로 내보낸다(내보내기 장의 「MusicXML 내보내기」 참고). 음표가 있는 MIDI 트랙마다 파트 하나, 루프는 첫 패스만, 대상이 이미 있으면 한 바이트도 쓰지 않고 거부한다.
   \item[\texttt{--export-song-overview}] 곡 전체 개요(구현의 열 순서: 긴장감, 음의 소밀, 주파수 대역 및 이상 징후 요약)를 내보낸다. \texttt{--export-song-overview-html}로 시각적 HTML 보고서를 내보내거나 \texttt{--overview-score-only}로 악보 중심 개요만 출력할 수 있다.
   \item[\texttt{--print-shortcuts}] 단축키 정책 표를 출력한다(GUI의 도움말 $\to$ 단축키와 동일한 단축키 정책 표의 판정 결과).
   \item[\texttt{--headless}] 디스플레이가 없는 머신에서 실행한다.

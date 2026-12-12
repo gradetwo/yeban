@@ -419,6 +419,7 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 エクスポートの制限を先に知っておいてください：\texttt{attributes} には \texttt{divisions} と \texttt{time} しかなく、音部記号（clef）も調号（key）も書きません。\texttt{voice} と \texttt{staff} は常に 1 で、大譜表への分割はありません。slide、pitch-bend、歌詞は書き出されず、数えられます。外部ソフトで開くとその既定の音部記号が適用されるため、低音域の音符はト音記号の譜表の下の加線に集まります。
 
 夜半には内蔵の五線譜ビューがありません。インポートにはファイルメニューの入口がありますが、エクスポートには GUI 入口がない（CLI と MCP のみ）ので、ファイルメニューに MusicXML エクスポートが見つからないのは正常です。
+コマンドラインの読み込みはウィンドウなし経路でのみ実行される。 \texttt{--import-musicxml} は \texttt{--save-as} か \texttt{--export-*} と組み合わせないと動作しない。
 
 \subsection{実験的な Logic / ALS 書き出し}
 

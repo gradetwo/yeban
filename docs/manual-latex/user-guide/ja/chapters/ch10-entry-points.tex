@@ -54,6 +54,7 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
   \item[\texttt{--export-wav}] フルミックスを書き出す（拡張子により WAV / FLAC / MP3 / OGG を選択）。フレーム単位の書き出し長を指定する \texttt{--wav-frames}、並列オフラインレンダリングの同時実行数を制御する \texttt{--render-threads}、およびマスタリング用の \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} と組み合わせて使用できる。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
+  \item[\texttt{--export-musicxml <ファイル>}] 現在のプロジェクトを MusicXML テキストとして書き出す（書き出し章の「MusicXML 書き出し」を参照）。音符のある MIDI トラックごとに1パート、ループは1回目だけ、出力先が既にあれば1バイトも書かずに拒否する。
   \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。\texttt{--export-song-overview-html} は視覚的な HTML レポートを出力し、\texttt{--overview-score-only} はスコアのみの概要を出力する。
   \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同じショートカットポリシー表の判定結果）。
   \item[\texttt{--headless}] ディスプレイのないマシン上で実行する。

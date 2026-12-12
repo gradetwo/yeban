@@ -52,6 +52,7 @@ MCP & AI agent 通过工具调用编辑与查询 \\
   \item[\texttt{--export-wav}] 导出整轨音频（按后缀支持 WAV/FLAC/MP3/OGG），可配 \texttt{--wav-frames} 指定渲染帧数、\texttt{--render-threads} 控制离线并行渲染线程数，以及 \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端并行导出分轨；可配 \texttt{--stems-track-ids} 只导按 ULID 列出的轨，并可配 \texttt{--render-threads} 控制并发度。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
+  \item[\texttt{--export-musicxml <文件>}] 把当前工程导出成 MusicXML 文本（详见导出章的「MusicXML 导出」）；每条有音符的 MIDI 轨一个部件，循环只导第一遍，目标已存在即拒绝覆盖、一个字节都不写。
   \item[\texttt{--export-song-overview}] 导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）；另提供 \texttt{--export-song-overview-html} 导出可视化 HTML 报告，以及 \texttt{--overview-score-only} 仅输出乐谱维度概览。
   \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 $\to$ 快捷键速查」同为一份快捷键策略表的判定结果）。
   \item[\texttt{--headless}] 无显示器机器上运行。

@@ -448,6 +448,8 @@ MusicXML export has no GUI entry: from the command line with \texttt{--export-mu
 Know the export limits first: \texttt{attributes} contains only \texttt{divisions} and \texttt{time}, with no clef and no key signature; \texttt{voice} and \texttt{staff} are always 1, with no grand-staff split; slide, pitch-bend and lyrics are not exported and are counted. When external software opens the file, its own default clef applies, so low notes crowd onto ledger lines below a treble staff.
 
 Yeban has no built-in staff view. Import has a File-menu entry while export has no GUI entry (CLI and MCP only), so not finding a MusicXML export item in the File menu is expected.
+On the command line the import runs only on the windowless path: combine \texttt{--import-musicxml} with \texttt{--save-as} or an \texttt{--export-*} switch, otherwise the action never happens; GUI import goes through the File menu and does not use this switch.
+It belongs to the same family as \texttt{--export-midi}: an existing target is refused with not a single byte written, and publishing is atomic.
 
 \subsection{Experimental Logic and ALS export}
 
