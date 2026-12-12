@@ -180,7 +180,7 @@ Right-click a clip in the arrangement to open its context menu: the right-click 
   \item \textbf{Trim start to playhead}: moves the clip start to the playhead.
   \item \textbf{Trim end to playhead}: moves the clip end to the playhead.
   \item \textbf{Fade in 1 beat}: sets the fade-in to 1 beat (960 ticks) and leaves the fade-out unchanged.
-  \item \textbf{Fade out 1 beat}: sets the fade-out to 1 beat (960 ticks) and leaves the fade-in unchanged.
+  \item \textbf{Fade out 1 beat}: sets the fade-out to 1 beat (960 ticks) and leaves the fade-in unchanged. On a short clip, if the 1-beat or 1-bar target (together with the other side's current value) exceeds the clip duration, the whole action is rejected, not clamped and not partially applied.
   \item \textbf{Fade in 1 bar}: sets the fade-in to 1 bar, converted from the current time signature; if the meter grid is unavailable the entry refuses loudly.
   \item \textbf{Fade out 1 bar}: sets the fade-out to 1 bar, converted from the current time signature; if the meter grid is unavailable the entry refuses loudly.
   \item \textbf{Remove fades}: clears the fades on both ends at once.
