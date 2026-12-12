@@ -724,7 +724,7 @@ Was dieser Abschnitt „Sample-Bibliothek“ nennt, ist das Panel \textbf{Sound-
         Hintergrund-Rescan.
   \item \textbf{SFZ Doctor}: nicht offizielle Soundquellen\index{SFZ-Sampler} bitten um eine Prüfung;
         nach Bestätigung prüft SFZ Doctor und versucht eine automatische Reparatur;
-        eine abgelehnte Prüfung wird gemerkt und nicht erneut gefragt.
+        eine abgelehnte Prüfung wird gemerkt und nicht erneut gefragt. Ist die Prüfungsaufzeichnung \texttt{.sfz-doctor.json} beschädigt, wird sie durch Umbenennen in \texttt{.sfz-doctor.json.corrupt-<Nanosekunden>} isoliert (bei Namenskollisionen kommt ein Suffix \texttt{-1} bis \texttt{-99} hinzu); schlägt die Isolierung fehl, warnt die Oberfläche laut, dass den Aufzeichnungen der Bibliothek nicht zu trauen ist.
 \end{itemize}
 
 Ein einzelnes SFZ hat zwei weitere Eingänge: „Datei $\to$ SFZ-Bibliothek laden...“

@@ -693,7 +693,7 @@ Settings $\to$ Sound Library Manager... separates installed content from downloa
         reinstall. A background rescan follows.
   \item \textbf{SFZ Doctor}: unofficial libraries prompt for a check. After you
         confirm, SFZ\index{SFZ sampler} Doctor inspects and attempts automatic repair; a declined check
-        is remembered and is not prompted again.
+        is remembered and is not prompted again. If the check record \texttt{.sfz-doctor.json} is corrupt, it is quarantined by renaming it to \texttt{.sfz-doctor.json.corrupt-<nanoseconds>} (a \texttt{-1} to \texttt{-99} suffix is added on name collisions); if the quarantine fails, the interface warns loudly that the library\textquotesingle s records cannot be trusted.
 \end{itemize}
 
 A single SFZ has two more entries: File $\to$ Load SFZ Library... loads one SFZ,

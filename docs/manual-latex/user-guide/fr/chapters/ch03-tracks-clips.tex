@@ -685,7 +685,7 @@ Ce que cette section appelle bibliothèque d'échantillons est le panneau \textb
         Une nouvelle analyse en arrière-plan suit.
   \item \textbf{SFZ Doctor} : une source sonore non officielle incite à un contrôle ;
         après confirmation, SFZ Doctor inspecte et tente une réparation automatique ;
-        un refus de contrôle est conservé et ne sera plus redemandé.
+        un refus de contrôle est conservé et ne sera plus redemandé. Si le registre de contrôle \texttt{.sfz-doctor.json} est corrompu, il est mis en quarantaine en le renommant \texttt{.sfz-doctor.json.corrupt-<nanosecondes>} (un suffixe \texttt{-1} à \texttt{-99} est ajouté en cas de collision de nom) ; si la quarantaine échoue, l\textquotesingle interface avertit bruyamment que les registres de la bibliothèque ne sont pas fiables.
 \end{itemize}
 
 Un SFZ seul a deux autres entrées : « Fichier $\to$ Charger une banque de sons SFZ... »

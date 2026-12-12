@@ -687,7 +687,7 @@ O que esta seção chama de biblioteca de amostras é o painel \textbf{Gerenciad
         pacote e oferece reinstalar. Depois vem uma nova verificação em segundo plano.
   \item \textbf{SFZ Doctor}: fontes não oficiais pedem uma checagem; após confirmar,
         o SFZ Doctor inspeciona e tenta reparo automático; uma checagem recusada fica
-        registrada e não é pedida de novo.
+        registrada e não é pedida de novo. Se o registro de checagem \texttt{.sfz-doctor.json} estiver corrompido, ele é isolado renomeando-o para \texttt{.sfz-doctor.json.corrupt-<nanossegundos>} (um sufixo \texttt{-1} a \texttt{-99} é acrescentado em caso de colisão de nome); se o isolamento falhar, a interface avisa em voz alta que os registros da biblioteca não são confiáveis.
 \end{itemize}
 
 Um SFZ avulso tem mais duas entradas: «Arquivo $\to$ Carregar biblioteca SFZ...»

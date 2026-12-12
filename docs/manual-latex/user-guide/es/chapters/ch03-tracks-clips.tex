@@ -714,7 +714,7 @@ Lo que esta sección llama biblioteca de samples es el panel \textbf{Gestor de l
         escaneo en segundo plano.
   \item \textbf{SFZ Doctor}: las fuentes no oficiales piden una revisión; tras
         confirmar, SFZ Doctor inspecciona e intenta reparar automáticamente; una
-        revisión rechazada se recuerda y no se vuelve a preguntar.
+        revisión rechazada se recuerda y no se vuelve a preguntar. Si el registro de revisión \texttt{.sfz-doctor.json} está dañado, se aísla renombrándolo a \texttt{.sfz-doctor.json.corrupt-<nanosegundos>} (con un sufijo \texttt{-1} a \texttt{-99} si el nombre ya existe); si el aislamiento falla, la interfaz avisa en voz alta de que los registros de la biblioteca no son fiables.
 \end{itemize}
 
 Un SFZ\index{muestreador SFZ (SFZ sampler)} suelto tiene dos entradas más: «Archivo $\to$ Cargar biblioteca SFZ...»

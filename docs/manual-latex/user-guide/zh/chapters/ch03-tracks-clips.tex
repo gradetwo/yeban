@@ -604,7 +604,7 @@ $3/8$ 加附点等于 $2.25$ 个四分音符。\texttt{delay\_mix = 0} 时整级
         用它，回执会列出这些轨名并提示会没声，同时把下载列表筛到该包，
         可重新下载；删除后后台重扫。
   \item \textbf{SFZ Doctor}：非官方音源在列表里会提示体检；确认后由 SFZ Doctor
-        检查并尝试自动修复，拒绝体检的记录会保留，之后不再反复提示。
+        检查并尝试自动修复，拒绝体检的记录会保留，之后不再反复提示。 体检记录 \texttt{.sfz-doctor.json} 损坏时会被隔离改名为 \texttt{.sfz-doctor.json.corrupt-<纳秒>}（重名时再加 \texttt{-1} 至 \texttt{-99} 后缀）；隔离失败时界面响亮警告该库的记录不可信。
 \end{itemize}
 
 单个 SFZ\index{SFZ 采样器} 还有两条入口：「文件 $\to$ 装载 SFZ 音色库...」会装载一份 SFZ，
