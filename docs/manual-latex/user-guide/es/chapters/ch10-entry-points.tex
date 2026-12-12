@@ -122,6 +122,8 @@ envía una partitura y consulta el trabajo por HTTP. Un envío fallido informa
 
 Esta sección trata solo de las dos formas del MCP de dominio (\texttt{yeban-mcp}); el plano de control de la IU (\texttt{yeban-ui-mcp}) es otro plano de control, para ver la interfaz y, solo en modo de prueba, operarla, y queda fuera del alcance de esta sección.
 
+La sincronización y la salida MIDI solo se operan desde la GUI: el \texttt{setTransportConfig} de MCP solo acepta \texttt{kind} más el interruptor del metrónomo, los compases de cuenta atrás y la cuantización de lanzamiento; no tiene campos de reloj (las claves desconocidas se rechazan), y la salida MIDI y el host de reloj no están en la superficie MCP.
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

@@ -107,6 +107,8 @@ SVS 歌唱工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）是外部 
 
 本节只讲领域 MCP（\texttt{yeban-mcp}）的两形态；UI 控制面（\texttt{yeban-ui-mcp}）是另一控制面，负责看界面与测试模式下的界面操作，不属本节范围。
 
+同步与 MIDI 输出只能在界面里操作：MCP 的 \texttt{setTransportConfig} 只收 \texttt{kind} 与节拍器开关、预备小节数、启动量化，没有时钟字段（表外键会被拒绝），MIDI 输出与时钟主机也不在 MCP 面上。
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]

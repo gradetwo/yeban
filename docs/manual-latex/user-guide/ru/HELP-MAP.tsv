@@ -38,6 +38,7 @@ chapter	section	anchor
 05	Импорт и размещение	audio-import-place
 05	Обрезка и затухание	audio-trim-fade
 05	Не верьте сообщению «готово»	audio-receipt-honesty
+05	Аппаратный MIDI-выход и хост часов	midi-clock-host
 05	Пул ассетов и аудиоассеты	audio-asset-pool
 06	Показ дорожек	automation-show-lanes
 06	Рисование и правка кривой	automation-edit-curve

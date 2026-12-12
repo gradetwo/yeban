@@ -113,6 +113,8 @@ server submits a score and polls the job over HTTP. A failed submission reports
 
 This section covers only the two forms of the domain MCP (\texttt{yeban-mcp}); the UI control plane (\texttt{yeban-ui-mcp}) is a separate control plane for viewing the UI and, in test mode only, operating it, and is out of scope here.
 
+Sync and MIDI output are GUI-only: the MCP \texttt{setTransportConfig} accepts only \texttt{kind} plus the metronome switch, count-in bars and launch quantization; it has no clock fields (unknown keys are rejected), and MIDI output and the clock host are not on the MCP surface.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

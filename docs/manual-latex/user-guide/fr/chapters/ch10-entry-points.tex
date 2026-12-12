@@ -113,6 +113,8 @@ une partition et interroge le travail via HTTP. Un échec de soumission signale
 
 Cette section ne traite que des deux formulaires du MCP de domaine (\texttt{yeban-mcp}) ; le plan de contrôle de l'interface (\texttt{yeban-ui-mcp}) est un autre plan de contrôle, chargé de voir l'interface et, en mode test uniquement, de l'opérer ; il est hors du champ de cette section.
 
+La synchronisation et la sortie MIDI ne se règlent que dans l'interface : le \texttt{setTransportConfig} MCP n'accepte que \texttt{kind} plus l'interrupteur du métronome, les mesures de compte à rebours et la quantification de lancement ; il n'a aucun champ d'horloge (les clés inconnues sont rejetées), et la sortie MIDI et l'hôte d'horloge ne sont pas sur la surface MCP.
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

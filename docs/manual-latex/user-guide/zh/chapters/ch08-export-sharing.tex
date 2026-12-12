@@ -287,6 +287,8 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 速度改变。拍号不同——只在没有段落、音符、音频与自动化点的工程采纳；值域外拍号（分子 $>32$ 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并留下原因。要直接指定来源文件，用
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}。
 
+导入含 SMPTE 时间分度的 MIDI 文件会在解析层被响亮拒绝（\texttt{UnsupportedTimecode}），不会悄悄换算；文件里的 SMPTE 偏移（FF 54）也被丢弃，模型没有对应字段。这与「不支持外部时间码同步」是两回事：前者是导入报错，后者是实时同步口径。
+
 \subsection{MusicXML 导入：从谱面导入音符}
 
 MusicXML\index{MusicXML 导入} 导入把谱面文件转成音符：命令行用 \texttt{--import-musicxml <文件>}，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。

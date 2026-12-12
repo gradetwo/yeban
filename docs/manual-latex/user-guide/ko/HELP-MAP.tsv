@@ -38,6 +38,7 @@ chapter	section	anchor
 05	가져오기와 배치	audio-import-place
 05	자르기와 페이드	audio-trim-fade
 05	“완료” 메시지에 속지 마세요	audio-receipt-honesty
+05	하드웨어 MIDI 출력과 클록 호스트	midi-clock-host
 05	에셋 풀과 오디오 에셋	audio-asset-pool
 06	레인 표시하기	automation-show-lanes
 06	커브 그리고 편집하기	automation-edit-curve

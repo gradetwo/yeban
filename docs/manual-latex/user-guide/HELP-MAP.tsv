@@ -38,6 +38,7 @@ chapter	section	anchor
 05	导入与摆放	audio-import-place
 05	裁剪与淡化	audio-trim-fade
 05	不要被「完成」提示误导	audio-receipt-honesty
+05	硬件 MIDI 输出与时钟主机	midi-clock-host
 05	素材池与音频资产管理	audio-asset-pool
 06	显示泳道	automation-show-lanes
 06	画曲线与改顶点	automation-edit-curve

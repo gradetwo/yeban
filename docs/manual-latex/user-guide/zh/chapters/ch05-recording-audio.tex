@@ -135,6 +135,14 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 
 构建前提：\texttt{yeban-app} 的默认构建包含 \texttt{midi-input} 特性；只有自行构建且用 \texttt{--no-default-features} 去掉默认特性的二进制文件才会给出结构化错误并说明如何重新构建。
 
+\subsection{硬件 MIDI 输出与时钟主机}
+
+界面入口：「设置 $\to$ MIDI 输出...」打开「MIDI 输出设置」对话框，可刷新端口列表、选择一个物理 MIDI 输出端口并查看状态行，选「停用 MIDI 输出」断开。默认构建包含 \texttt{midi-output} 特性。
+
+选定端口后，夜半就是 24 PPQN 的 MIDI Clock 主机：独立线程以 1 毫秒粒度运行；开始播放时发送 Start（0xFA），随后按走带栏的实时 BPM 发送 Timing Clock 脉冲（0xF8，每拍 24 个），停止播放时发送 Stop（0xFC）。BPM 取走带实时值；该值非有限或低于 20 时回落为 120。注意主机只有 0xFA 重启口径：Continue（0xFB）未接线，所以每次开始播放，外部设备收到的都是「从头开始」，不会从当前位置继续。
+
+反过来，外部 MIDI Clock 也可以改夜半的 BPM，但有生效条件：只有当前选中轨\emph{不是} MIDI 轨时才跑时钟换算；选中 MIDI 轨后事件进引擎，BPM 不再被外部时钟改写。换算边界：脉冲间隔只接受 4000--500000 微秒，估算 BPM 按旧值 0.85、新值 0.15 平滑，且只在大于 20 时生效，最后取整落到整数 BPM（外部 120.4 会落成 120）。从机不跟走带：外部 Start/Continue/Stop 不会启动或停止夜半的走带，只有 BPM 被跟随。此功能没有单独开关、没有状态提示：不想被外部时钟改 BPM，只能停用整个 MIDI 输入。
+
 \subsection{命令行 MIDI 采集：开关、时长与落点}
 
 命令行入口由五个开关组成，缺省值与拒绝口径都固定：
@@ -215,6 +223,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 导入与摆放 & \texttt{audio-import-place} \\
 裁剪与淡化 & \texttt{audio-trim-fade} \\
 不要被「完成」提示误导 & \texttt{audio-receipt-honesty} \\
+硬件 MIDI 输出与时钟主机 & \texttt{midi-clock-host} \\
 素材池\index{素材池 (media pool)}与音频资产管理 & \texttt{audio-asset-pool} \\
 \hline
 \end{tabular}

@@ -38,6 +38,7 @@ chapter	section	anchor
 05	Importer et placer	audio-import-place
 05	Rognage et fondus	audio-trim-fade
 05	Ne vous laissez pas tromper par le message « terminé »	audio-receipt-honesty
+05	Sortie MIDI matérielle et hôte d'horloge	midi-clock-host
 05	Pool d'actifs et gestion des actifs audio	audio-asset-pool
 06	Afficher les voies	automation-show-lanes
 06	Dessiner et modifier la courbe	automation-edit-curve

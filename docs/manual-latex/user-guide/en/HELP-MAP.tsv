@@ -38,6 +38,7 @@ chapter	section	anchor
 05	Import and place	audio-import-place
 05	Trim and fade	audio-trim-fade
 05	Don't be misled by ``complete''	audio-receipt-honesty
+05	Hardware MIDI output and clock host	midi-clock-host
 05	Asset pool and audio assets	audio-asset-pool
 06	Show the lanes	automation-show-lanes
 06	Draw and edit the curve	automation-edit-curve

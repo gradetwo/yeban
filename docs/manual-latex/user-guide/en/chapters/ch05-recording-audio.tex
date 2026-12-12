@@ -164,6 +164,14 @@ the live GUI connection described above.
 
 Build prerequisite: the default \texttt{yeban-app} build includes the \texttt{midi-input} feature; only a self-built binary that removes the default features with \texttt{--no-default-features} reports the structured error and explains how to rebuild.
 
+\subsection{Hardware MIDI output and clock host}
+
+Entry point: ``Settings $\to$ MIDI Output...'' opens the ``MIDI Output Settings'' dialog, where you can refresh the port list, choose a physical MIDI output port, read the status line, and choose ``Disable MIDI Output'' to disconnect. The default build includes the \texttt{midi-output} feature.
+
+With a port selected, Yeban is a 24 PPQN MIDI Clock host: a dedicated thread runs at 1 ms granularity; starting playback sends Start (0xFA), then Timing Clock pulses (0xF8, 24 per beat) at the transport bar's live BPM, and stopping sends Stop (0xFC). The BPM is the live transport value; if it is non-finite or below 20 it falls back to 120. Note the host only restarts with 0xFA: Continue (0xFB) is not wired up, so every time playback starts, external gear receives ``start from the beginning'', never a resume from the current position.
+
+Conversely, an external MIDI Clock can change Yeban's BPM, but only under a condition: the clock conversion runs only while the currently selected track is \emph{not} a MIDI track; once a MIDI track is selected, events go to the engine and the BPM is no longer rewritten by the external clock. Conversion limits: pulse intervals are accepted only between 4000 and 500000 microseconds, the estimated BPM is smoothed as 0.85 old plus 0.15 new, it applies only above 20, and it is rounded to an integer BPM (an external 120.4 lands as 120). The slave does not follow transport: external Start/Continue/Stop neither starts nor stops Yeban's transport; only the BPM is followed. There is no separate switch and no status indication for this: to stop an external clock from changing the BPM, disable MIDI input entirely.
+
 \subsection{Command-line MIDI capture: switches, duration and target}
 
 The command-line entry consists of five switches; their defaults and refusal rules are fixed:
@@ -249,6 +257,7 @@ Where recordings land & \texttt{record-landing} \\
 Import and place & \texttt{audio-import-place} \\
 Trim and fade & \texttt{audio-trim-fade} \\
 Don't be misled by ``complete'' & \texttt{audio-receipt-honesty} \\
+Hardware MIDI output and clock host & \texttt{midi-clock-host} \\
 Asset pool and audio assets & \texttt{audio-asset-pool} \\
 \hline
 \end{tabular}

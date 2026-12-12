@@ -113,6 +113,8 @@ externen Lingren-SVS-Dienstes, kein vom Host injizierter Provider: der MCP-Serve
 
 Dieser Abschnitt behandelt nur die zwei Formen des Domänen-MCP (\texttt{yeban-mcp}); die UI-Steuerungsebene (\texttt{yeban-ui-mcp}) ist eine eigene Steuerungsebene zum Betrachten der Oberfläche und — nur im Testmodus — zum Bedienen derselben und liegt außerhalb dieses Abschnitts.
 
+Synchronisation und MIDI-Ausgang gehen nur über die GUI: Das MCP-\texttt{setTransportConfig} akzeptiert nur \texttt{kind} plus Metronom-Schalter, Vorzähl-Takte und Start-Quantisierung; es hat keine Clock-Felder (unbekannte Schlüssel werden abgelehnt), und MIDI-Ausgang und Clock-Host sind nicht auf der MCP-Oberfläche.
+
 \section{Zuordnung zu Hilfethemen}
 
 \begin{table}[htbp]

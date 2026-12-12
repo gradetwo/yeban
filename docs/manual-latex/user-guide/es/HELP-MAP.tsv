@@ -38,6 +38,7 @@ chapter	section	anchor
 05	Importar y colocar	audio-import-place
 05	Recortar y fundir	audio-trim-fade
 05	No te dejes engañar por «completo»	audio-receipt-honesty
+05	Salida MIDI por hardware y host de reloj	midi-clock-host
 05	Banco de recursos y recursos de audio	audio-asset-pool
 06	Mostrar los carriles	automation-show-lanes
 06	Dibujar y editar la curva	automation-edit-curve

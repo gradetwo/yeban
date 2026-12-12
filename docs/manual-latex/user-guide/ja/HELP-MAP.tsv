@@ -38,6 +38,7 @@ chapter	section	anchor
 05	読み込みと配置	audio-import-place
 05	トリムとフェード	audio-trim-fade
 05	「完了」に惑わされない	audio-receipt-honesty
+05	ハードウェア MIDI 出力とクロックホスト	midi-clock-host
 05	アセットプールとオーディオ素材	audio-asset-pool
 06	レーンの表示	automation-show-lanes
 06	曲線の描画と編集	automation-edit-curve

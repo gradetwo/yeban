@@ -38,6 +38,7 @@ chapter	section	anchor
 05	Importieren und platzieren	audio-import-place
 05	Kürzen und Ein-/Ausblenden	audio-trim-fade
 05	Lassen Sie sich nicht von „vollständig“ täuschen	audio-receipt-honesty
+05	Hardware-MIDI-Ausgang und Clock-Host	midi-clock-host
 05	Asset-Pool und Audio-Assets	audio-asset-pool
 06	Automationsspuren anzeigen	automation-show-lanes
 06	Kurve zeichnen und bearbeiten	automation-edit-curve

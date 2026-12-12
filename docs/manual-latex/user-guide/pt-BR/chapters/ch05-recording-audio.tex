@@ -143,6 +143,14 @@ Backends de plataforma: a entrada MIDI física é fornecida pela biblioteca \tex
 
 O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa contagem regressiva e não produz nenhum clipe de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
 
+\subsection{Saída MIDI por hardware e host de relógio}
+
+Ponto de entrada: «Configurações $\to$ Saída MIDI...» abre o diálogo «Configurações de saída MIDI», onde você pode atualizar a lista de portas, escolher uma porta física de saída MIDI, ler a linha de status e escolher «Desativar saída MIDI» para desconectar. A compilação padrão inclui o recurso \texttt{midi-output}.
+
+Com uma porta escolhida, o Yeban é um host de MIDI Clock de 24 PPQN: uma thread dedicada funciona com granularidade de 1 ms; ao iniciar a reprodução envia Start (0xFA), depois pulsos Timing Clock (0xF8, 24 por batida) no BPM ao vivo da barra de transporte, e ao parar envia Stop (0xFC). O BPM é o valor ao vivo do transporte; se não for finito ou for menor que 20, volta para 120. Note que o host só reinicia com 0xFA: o Continue (0xFB) não está ligado, portanto, toda vez que a reprodução começa, o equipamento externo recebe «começar do início», nunca uma retomada da posição atual.
+
+Inversamente, um MIDI Clock externo pode mudar o BPM do Yeban, mas só sob uma condição: a conversão de relógio só roda enquanto a faixa selecionada \emph{não} for uma faixa MIDI; se uma faixa MIDI estiver selecionada, os eventos vão para o motor e o BPM não é mais reescrito pelo relógio externo. Limites da conversão: intervalos de pulso só são aceitos entre 4000 e 500000 microssegundos, o BPM estimado é suavizado como 0,85 do anterior mais 0,15 do novo, só se aplica acima de 20 e é arredondado para um BPM inteiro (um 120,4 externo vira 120). O escravo não segue o transporte: Start/Continue/Stop externos não iniciam nem param o transporte do Yeban; só o BPM é seguido. Não há interruptor próprio nem indicação de status: para um relógio externo não mudar o BPM, é preciso desativar toda a entrada MIDI.
+
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 
 \subsection{Como ler a faixa de seções}
@@ -225,6 +233,7 @@ Onde as gravações vão parar & \texttt{record-landing} \\
 Importar e colocar & \texttt{audio-import-place} \\
 Cortar e aplicar fade & \texttt{audio-trim-fade} \\
 Não se deixe enganar por ``complete'' & \texttt{audio-receipt-honesty} \\
+Saída MIDI por hardware e host de relógio & \texttt{midi-clock-host} \\
 Pool de assets e assets de áudio & \texttt{audio-asset-pool} \\
 \hline
 \end{tabular}
