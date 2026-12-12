@@ -5419,9 +5419,9 @@ fn read_count_in_bars(object: &Map<String, Value>) -> Result<u8, Fault> {
 
 /// 解析 `setTransportConfig` 的载荷对象（三个字段**全部必填**）。
 ///
-/// 节拍器音量**不在**载荷里：`metronome_volume` 恒为占位值，
-/// 由 [`compile`] 从当前文档继承（见 `NoteOp::SetTransportConfig` 分支），
-/// 因此改开关 / 预备拍 / 量化不会打回用户调好的音量。
+/// 载荷只含开关 / 预备拍 / 量化三个字段；其余字段一律由 [`compile`]
+/// 从当前文档继承（见 `NoteOp::SetTransportConfig` 分支）：节拍器音量、
+/// punch 区间、cycle 区间与保存的播放头都不会因改这三个字段被静默清掉。
 fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig, Fault> {
     reject_transport_config_fields(object)?;
     Ok(TransportConfig {
@@ -7452,6 +7452,8 @@ fn compile_inner(
                     metronome_volume: project.transport.metronome_volume,
                     punch_in_tick: project.transport.punch_in_tick,
                     punch_out_tick: project.transport.punch_out_tick,
+                    cycle_start_tick: project.transport.cycle_start_tick,
+                    cycle_end_tick: project.transport.cycle_end_tick,
                     playhead_ticks: project.transport.playhead_ticks,
                     ..*new_config
                 },
@@ -9213,9 +9215,14 @@ mod transport_config_tests {
     }
 
     #[test]
-    fn compile_keeps_the_metronome_volume_of_the_document() {
+    fn compile_keeps_unmentioned_transport_fields_of_the_document() {
         let mut project = yeban_model::samples::default_project();
         project.transport.metronome_volume = 60;
+        project.transport.punch_in_tick = Some(960);
+        project.transport.punch_out_tick = Some(3840);
+        project.transport.cycle_start_tick = Some(1920);
+        project.transport.cycle_end_tick = Some(7680);
+        project.transport.playhead_ticks = Some(240);
         let track_id = project.master_bus_track_id;
         let ops = parse_ops(&payload(1)).expect("合法载荷");
         let compiled =
@@ -9228,6 +9235,31 @@ mod transport_config_tests {
             "改预备拍不得把用户调好的音量打回缺省"
         );
         assert_eq!(new_config.count_in_bars, 1);
+        assert_eq!(
+            new_config.punch_in_tick,
+            Some(960),
+            "改预备拍不得清掉 punch-in"
+        );
+        assert_eq!(
+            new_config.punch_out_tick,
+            Some(3840),
+            "改预备拍不得清掉 punch-out"
+        );
+        assert_eq!(
+            new_config.cycle_start_tick,
+            Some(1920),
+            "改预备拍不得清掉 cycle 起点"
+        );
+        assert_eq!(
+            new_config.cycle_end_tick,
+            Some(7680),
+            "改预备拍不得清掉 cycle 终点"
+        );
+        assert_eq!(
+            new_config.playhead_ticks,
+            Some(240),
+            "改预备拍不得清掉保存的播放头"
+        );
     }
 }
 
