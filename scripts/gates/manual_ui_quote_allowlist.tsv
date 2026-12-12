@@ -20,7 +20,6 @@ en	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
 es	aplicar	pre-existing:case-space-drift
 es	disponible	pre-existing:case-space-drift
 es	没有撤销会话，无法生成	pre-existing:cjk-residue
-es	预备	pre-existing:cjk-residue
 fr	+ 插件与 ARA…	pre-existing:cjk-residue
 fr	VST3 插件	pre-existing:cjk-residue
 fr	appliquer	pre-existing:case-space-drift
@@ -32,9 +31,7 @@ fr	扫描 VST3 插件	pre-existing:cjk-residue
 fr	插件	pre-existing:cjk-residue
 fr	目标轨：<name>	pre-existing:cjk-residue
 ko	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
-ko	预备	pre-existing:cjk-residue
 pt-BR	disponível	pre-existing:case-space-drift
-pt-BR	预备	pre-existing:cjk-residue
 ru	+ 插件与 ARA…	pre-existing:cjk-residue
 ru	VST3 插件	pre-existing:cjk-residue
 ru	доступно	pre-existing:case-space-drift
@@ -45,7 +42,6 @@ ru	扫描	pre-existing:cjk-residue
 ru	扫描 VST3 插件	pre-existing:cjk-residue
 ru	插件	pre-existing:cjk-residue
 ru	目标轨：<имя>	pre-existing:cjk-residue
-ru	预备	pre-existing:cjk-residue
 zh	设备 机架	pre-existing:case-space-drift
 ko	单轨键盘入门	factory-template-literal-name
 ko	鼓机入门	factory-template-literal-name
@@ -53,3 +49,7 @@ fr	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error 
 ko	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error line (paragraph states it displays in Chinese in every locale)
 pt-BR	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error line (paragraph states it displays in Chinese in every locale)
 ru	没有撤销会话，无法生成	prose: quotes the unlocalized dialog error line (paragraph states it displays in Chinese in every locale)
+es	装不了：<nombre> 缺样本（N 个文件：<8 primeros nombres>……）—— 点右侧“下载采样库”补齐后重试	pack660:literal-receipt-not-localized
+fr	装不了：<nom> 缺样本（N 个文件：<8 premiers noms>……）—— 点右侧“下载采样库”补齐后重试	pack660:literal-receipt-not-localized
+pt-BR	装不了：<nome> 缺样本（N 个文件：<8 primeiros nomes>……）—— 点右侧“下载采样库”补齐后重试	pack660:literal-receipt-not-localized
+ru	采样库未安装，点此下载（9.4 GiB）	pack660:literal-receipt-not-localized
