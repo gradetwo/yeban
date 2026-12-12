@@ -192,7 +192,7 @@ mod enabled {
         fn refresh_ui(&self, ui: &MainWindow) {
             ui.set_midi_learn_bindings(ModelRc::new(VecModel::from(
                 self.table
-                    .display_strings()
+                    .display_strings_in(crate::host::current_language())
                     .into_iter()
                     .map(Into::into)
                     .collect::<Vec<_>>(),
@@ -210,7 +210,7 @@ mod enabled {
             ui.set_midi_input_settings_status(
                 format!(
                     "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）",
-                    target.label()
+                    target.label_in(crate::host::current_language())
                 )
                 .into(),
             );
@@ -276,11 +276,12 @@ mod enabled {
 
         /// Bind the first CC seen while armed. A conflict stays armed so the
         fn capture_cc(&mut self, ui: &MainWindow, controller: u8, target: LearnTarget) -> bool {
+            let lang = crate::host::current_language();
             match self.table.bind(controller, target) {
                 BindOutcome::Bound => {
                     self.persist(ui);
                     self.armed = None;
-                    let message = format!("已绑定：CC {controller} → {}", target.label());
+                    let message = format!("已绑定：CC {controller} → {}", target.label_in(lang));
                     ui.set_midi_input_settings_status(message.clone().into());
                     report_notice(ui, &message, false);
                     self.refresh_ui(ui);
@@ -288,8 +289,10 @@ mod enabled {
                 }
                 BindOutcome::AlreadyBound => {
                     self.armed = None;
-                    let message =
-                        format!("CC {controller} 已绑定到{}，无需重复绑定", target.label());
+                    let message = format!(
+                        "CC {controller} 已绑定到{}，无需重复绑定",
+                        target.label_in(lang)
+                    );
                     ui.set_midi_input_settings_status(message.into());
                     self.refresh_ui(ui);
                     true
@@ -297,8 +300,8 @@ mod enabled {
                 BindOutcome::Conflict { existing } => {
                     let message = format!(
                         "CC {controller} 已绑定到{}，与{}冲突；请转另一个控制器",
-                        existing.label(),
-                        target.label()
+                        existing.label_in(lang),
+                        target.label_in(lang)
                     );
                     ui.set_midi_input_settings_status(message.clone().into());
                     report_notice(ui, &message, true);
@@ -390,7 +393,10 @@ mod enabled {
                 old_val,
                 new_val,
             };
-            let message = format!("MIDI 学习：CC {controller} → {}", target.label());
+            let message = format!(
+                "MIDI 学习：CC {controller} → {}",
+                target.label_in(crate::host::current_language())
+            );
             match port.commit_ops_with_origin(now_ms(), OpOrigin::MidiInput, &message, vec![op]) {
                 Ok(_) => {
                     self.drive_throttle
