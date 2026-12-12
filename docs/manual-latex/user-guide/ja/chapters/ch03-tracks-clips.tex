@@ -67,11 +67,11 @@
 
 トラック色標識はトラックの識別色であり、録音や再生の状態を示すものではありません。ヘッダー左端の縦バー（3.5 px、選択時は 5 px）を決め、ほかの表示色にも派生します。タイムラインのクリップは、背景色・文字色・マーカー色をトラック色からコントラストに応じて派生させます。段落カードは段落自身の色で背景全体を塗ります。セッションビューでは各シーンが 12$\times$12 の色見本を表示します。選択中のトラック色は下部コンソールのアクセント色にもなります。
 
-デスクトップ画面では、不正または省略された値はブランド分岐の濃い青灰色 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} の brand 分岐）に必ず戻ります。既定の yeban テーマの line-strong は \texttt{\#3B3E42}/\texttt{\#525963} で、これとは別の色です。TUI は同じ解析器を使いますが、欠落・不正時は 6 色スロットのパレットに戻り、\texttt{\#2C3A63} には戻りません。
+デスクトップ画面では、不正または省略された値はブランド分岐の濃い青灰色 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} の brand 分岐）に必ず戻ります。既定の yeban テーマの line-strong は \texttt{\#3B3E42}/\texttt{\#525963} で、これとは別の色です。TUI は同じ解析器を使いますが、欠落・不正時は 6 色スロットのパレットに戻り、\texttt{\#2C3A63} には戻りません。フォールバック色はトラック順に \texttt{slot\%6} で回転し、6 色は固定です。テーマの 7 つの \texttt{track-*} ロール色はデモと画面装飾専用で、プロジェクトが保存するのは各トラックの色標だけであり、ユーザープリセットではありません。
 
 色を変えるには MCP の \texttt{setTrackColor}（\texttt{null} でクリアし、\texttt{\#2C3A63} に戻る）を使うか、\texttt{project.json} の該当トラックの \texttt{TrackV3.color} を直接編集します。 なお \texttt{.yeban} は ZIP コンテナで、\texttt{project.json} はその中にあります。直接編集する場合は、まず展開し、編集後に再びパッケージ化してください。
 
-色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} が \texttt{setTrackColor} の形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs}）。\texttt{color} は必須で、\texttt{null} はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。
+色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} が \texttt{setTrackColor} の形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs}）。\texttt{color} は必須で、\texttt{null} はクリアして固定の \texttt{\#2C3A63} に戻します（フィールド欠落・不正時と同じフォールバック）。画面にはカラーピッカーも「色を変更」ボタンもありません。
 書き込み時には色文字列を検証しません。 表示時だけ \texttt{\#2C3A63} にフォールバックします。
 
 プリセットのパレットもありません。新規トラックのカラーフィールドは空（\texttt{None}）で、設定するまで \texttt{\#2C3A63} にフォールバックします。書き込めるのは上記の自由な16進表記だけです。トラックアイコンのオプションもありません。トラックにはアイコンフィールドもアイコン選択もなく、識別は名前と色だけです。

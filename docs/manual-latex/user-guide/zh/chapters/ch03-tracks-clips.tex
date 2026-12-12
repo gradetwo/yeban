@@ -72,7 +72,7 @@
 
 轨道色标是轨道的身份色，不是录音或播放状态。它决定编曲区轨道头左缘的竖条（3.5px，选中时 5px），并派生出其它显示色：时间线片段的底色、文字与标记由轨道色按对比度派生；段落卡的整张背景用段落自己的颜色；会话视图里每个场景显示 12$\times$12 的色块。选中轨道的颜色还会作为底部控制台的强调色。
 
-桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} 的 brand 分支）；默认 yeban 主题的 line-strong 是 \texttt{\#3B3E42}/\texttt{\#525963}，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 \texttt{\#2C3A63}。
+桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} 的 brand 分支）；默认 yeban 主题的 line-strong 是 \texttt{\#3B3E42}/\texttt{\#525963}，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 \texttt{\#2C3A63}。回退色按轨序 \texttt{slot\%6} 轮转，6 色固定。主题的 7 个 \texttt{track-*} 角色色只用于演示与界面装饰；工程只存每轨色标，它们不是用户预设。
 
 改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。 注意 \texttt{.yeban} 是 ZIP 容器，\texttt{project.json} 在容器内；直接编辑须先解包，改后重新打包。
 
@@ -80,7 +80,7 @@
 
 \section{片段的创建、移动、复制与分割}
 
-改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
+改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回退固定 \texttt{\#2C3A63}（与字段缺失/非法同一回退链）；界面侧没有任何拾色器或“改色”按钮。
 
 轨道头不显示类型色条与 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标：轨道类型靠轨道内容与新建轨道菜单项区分。没有另配图标字形。
 

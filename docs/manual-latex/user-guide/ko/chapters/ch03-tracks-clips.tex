@@ -75,11 +75,11 @@
 
 트랙 색 표식은 트랙의 정체성 색이며, 녹음이나 재생 상태를 뜻하지 않습니다. 헤더 왼쪽 가장자리의 세로 막대(3.5 px, 선택 시 5 px)를 정하고, 다른 표시 색에도 쓰입니다. 타임라인 클립의 바탕색, 글자색, 표식색은 트랙 색에서 대비에 따라 파생됩니다. 섹션 카드는 섹션 자체의 색으로 배경 전체를 채웁니다. 세션 보기에서 각 장면은 12$\times$12 색표를 보여 줍니다. 선택한 트랙의 색은 아래쪽 콘솔의 강조색으로도 쓰입니다.
 
-데스크톱 화면에서는 잘못되었거나 빠진 값이 항상 브랜드 분기의 짙은 청회색 \texttt{\#2C3A63}(\texttt{Tokens.line-strong}의 brand 분기)으로 떨어집니다. 기본 yeban 테마의 line-strong은 \texttt{\#3B3E42}/\texttt{\#525963}이며 이와 다릅니다. TUI는 같은 해석기를 쓰지만 값이 없거나 잘못되면 6색 슬롯 팔레트로 떨어지고 \texttt{\#2C3A63}으로 돌아가지 않습니다.
+데스크톱 화면에서는 잘못되었거나 빠진 값이 항상 브랜드 분기의 짙은 청회색 \texttt{\#2C3A63}(\texttt{Tokens.line-strong}의 brand 분기)으로 떨어집니다. 기본 yeban 테마의 line-strong은 \texttt{\#3B3E42}/\texttt{\#525963}이며 이와 다릅니다. TUI는 같은 해석기를 쓰지만 값이 없거나 잘못되면 6색 슬롯 팔레트로 떨어지고 \texttt{\#2C3A63}으로 돌아가지 않습니다. 대체 색은 트랙 순서대로 \texttt{slot\%6}으로 돌며 6색은 고정입니다. 테마의 \texttt{track-*} 역할 색 7개는 데모와 화면 장식 전용이고, 프로젝트는 트랙별 색 표식만 저장하며 사용자 프리셋이 아닙니다.
 
 색을 바꾸려면 MCP의 \texttt{setTrackColor}를 쓰거나(\texttt{null}은 지우며 \texttt{\#2C3A63}으로 돌아감), \texttt{project.json}에서 해당 트랙의 \texttt{TrackV3.color}를 직접 고칩니다. 참고로 \texttt{.yeban}은 ZIP 컨테이너이며 \texttt{project.json}은 그 안에 있습니다. 직접 고치려면 먼저 압축을 풀고, 고친 뒤 다시 묶어야 합니다.
 
-색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
+색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 고정 \texttt{\#2C3A63}으로 돌립니다(필드 누락·잘못된 값과 같은 대체 체인). 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
 
 트랙 헤더에는 유형 색 띠도 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 배지도 표시되지 않습니다. 트랙 유형은 트랙 내용과 새 트랙 메뉴 항목으로 구분합니다. 별도 아이콘 글리프는 없습니다.
 
@@ -108,7 +108,7 @@
 
 \section{클립 만들기, 이동, 복사, 분할}
 
-색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
+색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 고정 \texttt{\#2C3A63}으로 돌립니다(필드 누락·잘못된 값과 같은 대체 체인). 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
 
 트랙 헤더에는 유형 색 띠도 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 배지도 표시되지 않습니다. 트랙 유형은 트랙 내용과 새 트랙 메뉴 항목으로 구분합니다. 별도 아이콘 글리프는 없습니다.
 
