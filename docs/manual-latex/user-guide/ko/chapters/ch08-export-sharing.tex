@@ -438,6 +438,8 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
   \item \texttt{.mxl}(압축 MusicXML)에는 내보내기 경로가 없고 가져오기만 됩니다. 내보내기는 항상 \texttt{.musicxml} 텍스트입니다.
 \end{itemize}
 
+기타 운지와 현 지시는 가져오지 않는다. MusicXML의 \texttt{technical} 아래 \texttt{fingering}(운지), \texttt{string}(현 번호), \texttt{fret}(프렛)과 \texttt{staff-tuning}(튜닝)은 가져올 때 버려지며 음표 속성이 되지 않는다. 버려진 요소는 MCP 가져오기 영수증의 \texttt{ignoredElements}에서만 볼 수 있고, GUI와 명령줄 가져오기는 현재 버림 목록을 표시하지 않는다. MusicXML 내보내기도 운지, 현, 튜닝을 쓰지 않으므로 가져오기-내보내기 왕복에서는 이 표시가 보존되지 않는다. 음표 자체에도 운지나 현을 표기할 수 없고, 프로젝트는 그런 정보를 저장하지 않는다. TAB 전용 형식(Guitar Pro 등)은 가져올 수 없으며, 악보 가져오기는 MusicXML과 \texttt{.mxl}뿐이다.
+
 \subsection{실험적인 Logic / ALS 내보내기}
 
 두 경로 모두 기본값으로 꺼져 있는 기능 뒤에 있습니다. CLI 스위치, MCP 도구(\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}), GUI 메뉴 항목은 모두 해당 기능이 컴파일되어 있을 때만 사용할 수 있습니다. GUI 항목은 모듈 경로에 씁니다(환경 변수 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR}가 최우선, 그 다음 프로젝트 디렉터리, 저장되지 않은 새 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}). GUI에는 저장 대화상자가 없습니다. 기본 빌드에서는 스위치를 사용법 오류(종료 코드 2)로 처리하며, 메시지는 활성화해야 할 기능 이름을 알려 줍니다. 명령 팔레트나 스크립트로 메뉴를 우회해도 동작 계층은 “이 빌드에서는 지원되지 않음”이라고 명시하며 거부하고 조용히 넘어가지 않습니다. 둘 다 매핑 손실 표를 stdout에 한 줄씩 출력하므로 “내보내기 완료”에서 멈추지 마십시오.

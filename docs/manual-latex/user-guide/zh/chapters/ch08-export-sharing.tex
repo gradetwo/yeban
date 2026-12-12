@@ -443,6 +443,8 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
   \item \texttt{.mxl}（压缩 MusicXML）没有导出通道，只支持导入；导出恒是 \texttt{.musicxml} 文本。
 \end{itemize}
 
+吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素只在 MCP 导入回执的 \texttt{ignoredElements} 中可见，界面与命令行导入当前不显示丢弃清单。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
+
 \subsection{实验性的 Logic 与 ALS 导出}
 
 这两条都有 GUI 入口：编译了对应特性的构建里，「文件」菜单会出现「导出 Ableton

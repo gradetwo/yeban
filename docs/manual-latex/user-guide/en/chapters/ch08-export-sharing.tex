@@ -483,6 +483,8 @@ Command line: \texttt{--export-musicxml <path>}; MCP: \texttt{yeban\_export\_mus
   \item \texttt{.mxl} (compressed MusicXML) has no export path and is import-only; export is always \texttt{.musicxml} text.
 \end{itemize}
 
+Guitar fingering and string indications are not imported: \texttt{fingering}, \texttt{string} and \texttt{fret} under \texttt{technical}, and \texttt{staff-tuning}, in MusicXML are discarded on import and do not become note properties; discarded elements are visible only in the \texttt{ignoredElements} of the MCP import receipt, while GUI and command-line import currently show no discard list. MusicXML export likewise writes no fingering, string or tuning, so an import-export round trip does not preserve these markings. Notes themselves cannot carry fingering or string annotations, and the project does not store such information. TAB-specific formats (such as Guitar Pro) cannot be imported; score import is MusicXML and \texttt{.mxl} only.
+
 \subsection{Experimental Logic and ALS export}
 
 Both routes exist behind non-default features: the CLI switches, the MCP tools (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) and the GUI menu entries are all gated on the feature being compiled in. The GUI entries write along the module path (environment variables \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} take top priority, then the project directory; a new unsaved project lands in \texttt{Yeban/} under the documents directory); the GUI shows no save dialog. A default build
