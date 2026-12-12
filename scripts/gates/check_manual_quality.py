@@ -23,6 +23,11 @@ Checks:
    reported separately under the existing unreachable-placeholder caliber
    (build-time MISSING SCREENSHOT warning) and never counted as a missing
    reference.
+7. User-guide help-topic counts (裁决 3640, audit 035): per chapter, the
+   pinned topic count (reviewed against the chapter's subsections), the
+   root HELP-MAP rows, every language's chapter-end help-table rows and
+   every localized HELP-MAP's rows must all agree, so a topic dropped from
+   every table at once still fails instead of passing table-vs-table checks.
 """
 
 from __future__ import annotations
@@ -491,6 +496,84 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
     return failures
 
 
+#: Expected help-topic count per user-guide chapter (裁决 3640, audit 035).
+#: Help topics are a curated subset of a chapter's subsections -- measured at
+#: 2895d5873, ch03 has 17 subsections but 8 topics and ch10 has 4 subsections
+#: but 5 topics -- so topic count cannot be derived from subsection count.
+#: This pin is the independent third count: deleting a row from the chapter
+#: table, the root HELP-MAP and every localized HELP-MAP at once (the macro
+#: subsection omission in ch06, which the table-vs-table check cannot see)
+#: still turns the gate red. Adding or removing a help topic must update the
+#: pin in the same change, after reviewing the chapter's subsections.
+EXPECTED_HELP_TOPICS = {
+    "01": 9,
+    "02": 9,
+    "03": 8,
+    "04": 8,
+    "05": 6,
+    "06": 5,
+    "07": 5,
+    "08": 7,
+    "09": 6,
+    "10": 5,
+    "11": 6,
+}
+SUBSECTION_RE = re.compile(r"(?<!\\)\\subsection\{")
+
+
+def check_user_guide_help_topic_counts(root: Path) -> list[str]:
+    """Chapter subsections, chapter-end table and HELP-MAP counts must agree.
+
+    Per chapter, the pinned topic count, the root HELP-MAP rows, every
+    language's chapter-end help-table rows and every localized HELP-MAP's
+    rows must all be equal; the zh subsection count is reported with any
+    mismatch so the reviewer can re-derive the pin from the chapter itself.
+    """
+    guide = root / "user-guide"
+    failures: list[str] = []
+    root_counts: dict[str, int] = {}
+    for chapter, _label, _anchor in _help_map_rows(guide / "HELP-MAP.tsv"):
+        root_counts[chapter] = root_counts.get(chapter, 0) + 1
+
+    chapters = sorted((guide / "zh" / "chapters").glob("ch*.tex"))
+    numbers = [chapter.name[2:4] for chapter in chapters]
+    if numbers != sorted(EXPECTED_HELP_TOPICS):
+        failures.append(
+            f"user-guide chapters {numbers} != pinned help-topic chapters "
+            f"{sorted(EXPECTED_HELP_TOPICS)}; review subsections and update the pin"
+        )
+    for chapter in chapters:
+        number = chapter.name[2:4]
+        expected = EXPECTED_HELP_TOPICS.get(number)
+        if expected is None:
+            continue
+        subsections = len(SUBSECTION_RE.findall(chapter.read_text(encoding="utf-8")))
+        counts = {"root HELP-MAP": root_counts.get(number, 0)}
+        for lang in LANGUAGES:
+            table = guide / lang / "chapters" / chapter.name
+            if table.is_file():
+                counts[f"{lang} chapter table"] = len(
+                    HELP_ROW_RE.findall(table.read_text(encoding="utf-8"))
+                )
+            localized = guide / lang / "HELP-MAP.tsv"
+            if localized.is_file():
+                counts[f"{lang} HELP-MAP"] = sum(
+                    1
+                    for row_chapter, _label, _anchor in _help_map_rows(localized)
+                    if row_chapter == number
+                )
+        wrong = {name: count for name, count in counts.items() if count != expected}
+        if wrong:
+            failures.append(
+                f"user-guide chapter {number}: help-topic count mismatch "
+                f"(zh subsections={subsections}, pinned={expected}, "
+                + ", ".join(f"{name}={count}" for name, count in sorted(wrong.items()))
+                + "); a row was added or dropped on one side only, or the "
+                "pin needs a reviewed update"
+            )
+    return failures
+
+
 EXPORT_CHAPTER = "ch08-export-sharing.tex"
 EXPORT_SUFFIX_RE = re.compile(r"\\texttt\{\.(flac|mp3|ogg)\}")
 
@@ -689,6 +772,10 @@ def main() -> int:
     crossref_failures = check_user_guide_help_map_crossrefs(root)
     print(f"[help-map] cross-reference failures={len(crossref_failures)}")
     failures.extend(crossref_failures)
+
+    count_failures = check_user_guide_help_topic_counts(root)
+    print(f"[help-map] topic-count failures={len(count_failures)}")
+    failures.extend(count_failures)
 
     index_failures = check_user_guide_index_intent(root)
     print(f"[index] failures={len(index_failures)}")
