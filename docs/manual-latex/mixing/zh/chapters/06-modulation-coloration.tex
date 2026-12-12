@@ -141,6 +141,10 @@
 
 \textbf{LFO 与相位行为。}LFO 只有正弦一种波形，没有波形选择。瞬时读延迟为 \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$，下限钳到一个采样，所以深度大于基延迟时（镶边默认值即如此）每个周期有一段贴在该下限上。正 \texttt{feedback} 强化梳状峰，负反馈使回灌的湿信号反相，峰与谷互换。\texttt{stereo\_phase} 的默认值按族不同：合唱为 0.5 周期，右声道 LFO 与左声道差半个周期以获得宽度；镶边为 0，两声道同步扫动、梳状结构保持一致；1 即整周期，回到 0 的位置。
 
+\textbf{无器件入口（明示）。}产品内没有调制器件入口：\texttt{BuiltinEffect} 的十个变体中没有调制族，界面上没有对应控件，MCP 的 \texttt{effect\_params} 也没有调制分组。因此上文 18 个规范名（\texttt{chorus\_*}、\texttt{flanger\_*}、\texttt{vibrato\_*} 各六项）、六个别名后缀、缺省与钳制域只是 DSP／设备参数层的事实登记，不得理解为可在产品里添加、打开或调节的可用功能。速率没有节拍同步：没有 \texttt{sync} 字段、没有拍速（BPM）换算，\texttt{rate\_hz} 只有 Hz 一种单位，不支持同步到拍或小节。这组参数也不要与合成器全局 LFO 的 \texttt{lfo\_*}（\texttt{lfo\_wave}、\texttt{lfo\_rate\_hz}、\texttt{lfo\_depth}、\texttt{lfo\_target}，见用户指南第 6 章）混同：后者调制的是合成器声部的音高、振幅或截止频率，前者是调制延迟线的参数，两者不是同一器件。
+
+\textbf{内部总线合唱是另一档。}SFZ 内部总线的 \texttt{BusKind::Chorus} 把归一化旋钮映射为另一组数值：速率 0.05--5 Hz，深度映射到 0.5--20 ms 但被 \texttt{MAX\_DEPTH\_MS}=10 ms 截断（映射上半段是饱和死区，调大不再变化），反馈 0--0.7，\texttt{mix} 恒为 1.0，其余字段取合唱缺省（基延迟 15 ms、\texttt{stereo\_phase} 0.5 个周期，即右声道与左声道反相）。这一档与上表钳制域的对齐修正另派 T-FIX-2017082。非有限值回落到钳制域下界（例如 NaN 的 \texttt{feedback} 变成 $-0.9$、NaN 的速率变成 0），该回落行为的修正同样另派 T-FIX-2017082。延迟线为每声道固定 8192 个采样，改采样率与重置均零分配；\texttt{mix}=0 时器件不推进（见上）。
+
 \section{磁带饱和}
 
 磁带饱和是夜半主力内置模拟染色器件（与后级软削波器分工配合）。它是链级器件：\texttt{tape\_drive > 0} 且 \texttt{tape\_mix > 0} 才建；任一为 0 就不建，没有单独的 enabled 开关。
