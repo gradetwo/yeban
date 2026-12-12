@@ -36,6 +36,17 @@ Volumes: `user-guide`, `instruments`, `music-theory`, `arrangement`,
 - `zh/outline.tex` and `en/outline.tex` are the full-book outlines: they must
   list every numbered section of their own chapters, with the same titles in
   the same order (gated as well).
+- The user-guide `zh/outline.tex` and `en/outline.tex` are standalone
+  reference outlines: no language's `main.tex` inputs them, and the other
+  seven languages have no counterpart. Their title lists must be kept in
+  sync with the chapter headings by hand. (The music-theory `outline.tex`
+  files are different: every language's `main.tex` inputs them.)
+- The German trees carry nine `*_wrap.tex` files (arrangement 4,
+  instruments 1, mixing 2, music-theory 2): standalone single-chapter
+  compile shells for debugging one chapter at a time. The other eight
+  languages have no such shells, for historical reasons; this asymmetry
+  does not affect the shipped tables of contents. Read this note before
+  changing the single-chapter compile flow.
 - Writers deliver source only; management compiles PDFs on a TeX
   machine and reports missing packages instead of forking the style.
 
