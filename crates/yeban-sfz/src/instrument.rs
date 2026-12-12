@@ -35,7 +35,8 @@ macro_rules! ok_or_continue {
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::path::{Component, Path, PathBuf};
 
 use crate::crossfade::{Crossfade, XfAxis, XfCurve, XfDirection, XfRange};
@@ -2162,7 +2163,7 @@ fn region_matches(region: &Region<'_>, query: &RegionQuery<'_>) -> bool {
 pub(crate) struct ScopeMask {
     exact: [u64; 4],
     prefix2: [u64; 4],
-    flags: u8,
+    flags: u16,
 }
 
 impl ScopeMask {
@@ -2171,8 +2172,22 @@ impl ScopeMask {
         prefix2: [0; 4],
         flags: 0,
     };
-    const FLAG_HAS_CC: u8 = 1 << 0;
-    const FLAG_HAS_AMPEG_VEL2: u8 = 1 << 1;
+    const FLAG_HAS_CC: u16 = 1 << 0;
+    const FLAG_HAS_AMPEG_VEL2: u16 = 1 << 1;
+    const FLAG_HAS_CC_GATE: u16 = 1 << 2;
+    const FLAG_HAS_CC_TRIGGER: u16 = 1 << 3;
+    const FLAG_HAS_EG: u16 = 1 << 4;
+    const FLAG_HAS_FILEG: u16 = 1 << 5;
+    const FLAG_HAS_PITCHEG: u16 = 1 << 6;
+    const FLAG_HAS_AMPLFO: u16 = 1 << 7;
+    const FLAG_HAS_FILLFO: u16 = 1 << 8;
+    const FLAG_HAS_PITCHLFO: u16 = 1 << 9;
+    const FLAG_HAS_GENERIC_LFO: u16 = 1 << 10;
+    const FLAG_HAS_VELCURVE: u16 = 1 << 11;
+    const FLAG_HAS_EQ: u16 = 1 << 12;
+    const FLAG_HAS_XF: u16 = 1 << 13;
+    const FLAG_HAS_VAR: u16 = 1 << 14;
+    const FLAG_HAS_DELAY_CC: u16 = 1 << 15;
 
     #[inline]
     const fn exact_bits(name: &str) -> (usize, u64, usize, u64) {
@@ -2218,9 +2233,59 @@ impl ScopeMask {
         self.prefix2[wp] |= mp;
         if name.contains("cc") {
             self.flags |= Self::FLAG_HAS_CC;
+            if name.starts_with("locc") || name.starts_with("hicc") {
+                self.flags |= Self::FLAG_HAS_CC_GATE;
+            } else if name.starts_with("on_locc")
+                || name.starts_with("on_hicc")
+                || name.starts_with("start_locc")
+                || name.starts_with("start_hicc")
+            {
+                self.flags |= Self::FLAG_HAS_CC_TRIGGER;
+            } else if name.starts_with("delay_cc") || name.starts_with("delay_oncc") {
+                self.flags |= Self::FLAG_HAS_DELAY_CC;
+            }
         }
-        if name.starts_with("ampeg_vel2") {
-            self.flags |= Self::FLAG_HAS_AMPEG_VEL2;
+        match name.as_bytes().first().copied().unwrap_or(0) {
+            b'a' => {
+                if name.starts_with("ampeg_vel2") {
+                    self.flags |= Self::FLAG_HAS_AMPEG_VEL2;
+                } else if name.starts_with("amplfo") {
+                    self.flags |= Self::FLAG_HAS_AMPLFO;
+                } else if name.starts_with("amp_velcurve_") {
+                    self.flags |= Self::FLAG_HAS_VELCURVE;
+                }
+            }
+            b'e' => {
+                if name.starts_with("eg") {
+                    self.flags |= Self::FLAG_HAS_EG;
+                } else if name.starts_with("eq") {
+                    self.flags |= Self::FLAG_HAS_EQ;
+                }
+            }
+            b'f' => {
+                if name.starts_with("fileg") {
+                    self.flags |= Self::FLAG_HAS_FILEG;
+                } else if name.starts_with("fillfo") {
+                    self.flags |= Self::FLAG_HAS_FILLFO;
+                }
+            }
+            b'l' if name.starts_with("lfo") => {
+                self.flags |= Self::FLAG_HAS_GENERIC_LFO;
+            }
+            b'p' => {
+                if name.starts_with("pitcheg") {
+                    self.flags |= Self::FLAG_HAS_PITCHEG;
+                } else if name.starts_with("pitchlfo") {
+                    self.flags |= Self::FLAG_HAS_PITCHLFO;
+                }
+            }
+            b'v' if name.starts_with("var") => {
+                self.flags |= Self::FLAG_HAS_VAR;
+            }
+            b'x' if name.starts_with("xf") => {
+                self.flags |= Self::FLAG_HAS_XF;
+            }
+            _ => {}
         }
     }
 
@@ -2244,13 +2309,13 @@ impl ScopeMask {
     }
 
     #[inline]
-    const fn may_contain_exact(&self, name: &str) -> bool {
+    pub(crate) const fn may_contain_exact(&self, name: &str) -> bool {
         let (w1, m1, w2, m2) = Self::exact_bits(name);
         (self.exact[w1] & m1) != 0 && (self.exact[w2] & m2) != 0
     }
 
     #[inline]
-    const fn may_contain_prefix(&self, prefix: &str) -> bool {
+    pub(crate) const fn may_contain_prefix(&self, prefix: &str) -> bool {
         if prefix.len() < 2 {
             return true;
         }
@@ -2267,7 +2332,105 @@ impl ScopeMask {
     const fn has_ampeg_vel2(&self) -> bool {
         (self.flags & Self::FLAG_HAS_AMPEG_VEL2) != 0
     }
+
+    #[inline]
+    const fn has_cc_gate(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_CC_GATE) != 0
+    }
+
+    #[inline]
+    const fn has_cc_trigger(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_CC_TRIGGER) != 0
+    }
+
+    #[inline]
+    pub(crate) const fn has_eg(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_EG) != 0
+    }
+
+    #[inline]
+    const fn has_fileg(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_FILEG) != 0
+    }
+
+    #[inline]
+    const fn has_pitcheg(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_PITCHEG) != 0
+    }
+
+    #[inline]
+    const fn has_amplfo(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_AMPLFO) != 0
+    }
+
+    #[inline]
+    const fn has_fillfo(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_FILLFO) != 0
+    }
+
+    #[inline]
+    const fn has_pitchlfo(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_PITCHLFO) != 0
+    }
+
+    #[inline]
+    const fn has_generic_lfo(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_GENERIC_LFO) != 0
+    }
+
+    #[inline]
+    const fn has_velcurve(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_VELCURVE) != 0
+    }
+
+    #[inline]
+    const fn has_eq(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_EQ) != 0
+    }
+
+    #[inline]
+    const fn has_xf(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_XF) != 0
+    }
+
+    #[inline]
+    const fn has_var(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_VAR) != 0
+    }
+
+    #[inline]
+    const fn has_delay_cc(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_DELAY_CC) != 0
+    }
 }
+
+/// 零依赖 FNV-1a 哈希器，供解析期内部 `consumed_opcodes` / `noted_unknown_opcodes` 集合使用。
+#[derive(Default)]
+pub(crate) struct FnvHasher(u64);
+
+impl Hasher for FnvHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = if self.0 == 0 {
+            0xcbf2_9ce4_8422_2325
+        } else {
+            self.0
+        };
+        for &b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x1000_0000_01b3);
+        }
+        self.0 = h;
+    }
+}
+
+pub(crate) type FnvBuildHasher = BuildHasherDefault<FnvHasher>;
+pub(crate) type ConsumedSet = HashSet<Cow<'static, str>, FnvBuildHasher>;
 
 /// 按 `region → group → master → global` 的优先级读取 opcode。
 pub(crate) struct Scopes<'m, 'a> {
@@ -2282,38 +2445,46 @@ pub(crate) struct Scopes<'m, 'a> {
     pub(crate) combined_mask: ScopeMask,
     pub(crate) line: usize,
     /// ⭐ **已消费 opcode 名的登记表**（未知 opcode 告警的依据，见
-    pub(crate) consumed: &'m RefCell<BTreeSet<String>>,
+    pub(crate) consumed: &'m RefCell<ConsumedSet>,
 }
 
 /// 消费登记的唯一实现（见 [`Scopes::consumed`]）：不经 `Scopes` 的
-pub(crate) fn note_consumed_name(consumed: &RefCell<BTreeSet<String>>, name: &str) {
+pub(crate) fn note_consumed_name(consumed: &RefCell<ConsumedSet>, name: &str) {
     let mut set = consumed.borrow_mut();
     if !set.contains(name) {
-        set.insert(name.to_string());
+        set.insert(Cow::Owned(name.to_string()));
     }
 }
 
-/// 在 `BTreeMap` 中按前缀做 $O(\log K + M)$ 范围迭代，无匹配键时零全表扫描。
+/// 静态名称的零分配消费登记。
+#[inline]
+pub(crate) fn note_consumed_static(consumed: &RefCell<ConsumedSet>, name: &'static str) {
+    let mut set = consumed.borrow_mut();
+    if !set.contains(name) {
+        set.insert(Cow::Borrowed(name));
+    }
+}
+
+/// 在 [`OpcodeMap`] 中按前缀做 $O(\log K + M)$ 范围迭代，无匹配键时零全表扫描。
+#[inline]
 fn prefix_range<'m, 'a>(
     map: &'m OpcodeMap<'a>,
     prefix: &'m str,
 ) -> impl Iterator<Item = (&'m Cow<'a, str>, &'m Cow<'a, str>)> + 'm {
-    use std::ops::Bound;
-    let iter = if map.is_empty() {
-        None
-    } else {
-        Some(
-            map.range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
-                .take_while(move |(k, _)| k.as_ref().starts_with(prefix)),
-        )
-    };
-    iter.into_iter().flatten()
+    map.prefix_range(prefix)
 }
 
 impl<'a> Scopes<'_, 'a> {
     /// 记下「这个名字本装载器认得」（消费登记；重复登记无副作用）。
+    #[inline]
     pub(crate) fn note_consumed(&self, name: &str) {
         note_consumed_name(self.consumed, name);
+    }
+
+    /// 记下静态 opcode 名（零堆分配）。
+    #[inline]
+    pub(crate) fn note_consumed_static(&self, name: &'static str) {
+        note_consumed_static(self.consumed, name);
     }
 
     #[inline]
@@ -2331,7 +2502,7 @@ impl<'a> Scopes<'_, 'a> {
                 && !map.is_empty()
                 && let Some(value) = map.get(name)
             {
-                self.note_consumed(name);
+                self.note_consumed_static(name);
                 return Some(OpcodeValue::new(name, value.clone(), self.line));
             }
         }
@@ -2344,29 +2515,31 @@ impl<'a> Scopes<'_, 'a> {
         if !self.combined_mask.may_contain_prefix(prefix) {
             return false;
         }
-        use std::ops::Bound;
         for (map, mask) in [
             (self.region, &self.region_mask),
             (self.group, &self.group_mask),
             (self.master, &self.master_mask),
             (self.global, &self.global_mask),
         ] {
-            if mask.may_contain_prefix(prefix)
-                && !map.is_empty()
-                && map
-                    .range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
-                    .next()
-                    .is_some_and(|(k, _)| k.as_ref().starts_with(prefix))
-            {
+            if mask.may_contain_prefix(prefix) && !map.is_empty() && map.has_prefix(prefix) {
                 return true;
             }
         }
         false
     }
 
-    fn get_in_scope(&self, map: &OpcodeMap<'a>, name: &'static str) -> Option<OpcodeValue<'a>> {
+    #[inline]
+    fn get_in_scope(
+        &self,
+        map: &OpcodeMap<'a>,
+        mask: &ScopeMask,
+        name: &'static str,
+    ) -> Option<OpcodeValue<'a>> {
+        if !mask.may_contain_exact(name) || map.is_empty() {
+            return None;
+        }
         map.get(name).map(|value| {
-            self.note_consumed(name);
+            self.note_consumed_static(name);
             OpcodeValue::new(name, value.clone(), self.line)
         })
     }
@@ -2381,10 +2554,11 @@ pub const SCOPED_VOLUME_MAX_DB: f32 = 6.0;
 fn read_scoped_volume(
     scopes: &Scopes<'_, '_>,
     map: &OpcodeMap<'_>,
+    mask: &ScopeMask,
     opcode: &'static str,
     line: usize,
 ) -> Result<f32, SfzError> {
-    let value = some_or_return!(scopes.get_in_scope(map, opcode), Ok(0.0));
+    let value = some_or_return!(scopes.get_in_scope(map, mask, opcode), Ok(0.0));
     let db = value.as_f32()?;
     if !(SCOPED_VOLUME_MIN_DB..=SCOPED_VOLUME_MAX_DB).contains(&db) {
         return Err(SfzError::FloatOutOfRange {
@@ -2399,7 +2573,11 @@ fn read_scoped_volume(
 }
 
 /// dB → 线性振幅，口径与 [`Region::linear_gain`] 完全一致（`2 ^ (dB × log2(10) / 20)`）。
+#[inline]
 fn db_to_linear(db: f32) -> f32 {
+    if db == 0.0 {
+        return 1.0;
+    }
     (f64::from(db) * std::f64::consts::LOG2_10 / 20.0).exp2() as f32
 }
 
@@ -2600,7 +2778,7 @@ fn read_eq_option<T: Copy>(
 
 /// ⭐ **ARIA EQ 三段归约**（`eq1_*` / `eq2_*` / `eq3_*`）。
 fn read_eq_bands(scopes: &Scopes<'_, '_>) -> Result<[EqBand; 3], SfzError> {
-    if !scopes.has_prefix("eq") {
+    if !scopes.combined_mask.has_eq() {
         return Ok(EQ_BAND_DEFAULTS);
     }
     let mut bands = EQ_BAND_DEFAULTS;
@@ -2656,7 +2834,7 @@ pub(crate) fn build_region<'a>(
     group_mask: ScopeMask,
     master_mask: ScopeMask,
     global_mask: ScopeMask,
-    consumed: &RefCell<BTreeSet<String>>,
+    consumed: &RefCell<ConsumedSet>,
     default_path: Option<Cow<'a, str>>,
     shift: RegionShift,
     line: usize,
@@ -3032,9 +3210,27 @@ pub(crate) fn build_region<'a>(
         Some(value) => value.as_f32()?,
         None => 0.0,
     };
-    let global_volume_db = read_scoped_volume(&scopes, scopes.global, "global_volume", line)?;
-    let master_volume_db = read_scoped_volume(&scopes, scopes.master, "master_volume", line)?;
-    let group_volume_db = read_scoped_volume(&scopes, scopes.group, "group_volume", line)?;
+    let global_volume_db = read_scoped_volume(
+        &scopes,
+        scopes.global,
+        &scopes.global_mask,
+        "global_volume",
+        line,
+    )?;
+    let master_volume_db = read_scoped_volume(
+        &scopes,
+        scopes.master,
+        &scopes.master_mask,
+        "master_volume",
+        line,
+    )?;
+    let group_volume_db = read_scoped_volume(
+        &scopes,
+        scopes.group,
+        &scopes.group_mask,
+        "group_volume",
+        line,
+    )?;
     let scope_gain = db_to_linear(global_volume_db)
         * db_to_linear(master_volume_db)
         * db_to_linear(group_volume_db);
@@ -3118,21 +3314,9 @@ pub(crate) fn build_region<'a>(
         None => None,
     };
 
-    let cc_gates = collect_cc_intervals(
-        [global_map, master_map, group_map, region_map],
-        line,
-        parse_cc_gate_name,
-        false,
-        consumed,
-    )?;
+    let cc_gates = collect_cc_intervals(&scopes, line, parse_cc_gate_name, false)?;
 
-    let cc_triggers = collect_cc_intervals(
-        [global_map, master_map, group_map, region_map],
-        line,
-        parse_on_cc_trigger_name,
-        true,
-        consumed,
-    )?;
+    let cc_triggers = collect_cc_intervals(&scopes, line, parse_on_cc_trigger_name, true)?;
 
     let pitch_eg = crate::pitch_eg::read_pitch_eg(&scopes, &mut warnings)?;
 
@@ -3282,48 +3466,81 @@ fn parse_on_cc_trigger_name(name: &str) -> Option<(bool, u8)> {
 
 /// 把四个作用域里的某一族 CC 区间 opcode（`loccN`/`hiccN` 或
 fn collect_cc_intervals(
-    maps: [&OpcodeMap<'_>; 4],
+    scopes: &Scopes<'_, '_>,
     line: usize,
     parse_name: fn(&str) -> Option<(bool, u8)>,
     allow_unassigned: bool,
-    consumed: &RefCell<BTreeSet<String>>,
 ) -> Result<Vec<CcGate>, SfzError> {
-    let mut gates: BTreeMap<u8, (Option<u8>, Option<u8>)> = BTreeMap::new();
-    for map in maps {
-        for (name, value) in map {
-            let Some((is_low, cc)) = parse_name(name.as_ref()) else {
-                continue;
-            };
-            note_consumed_name(consumed, name.as_ref());
-            let parsed = parse_int(value.as_ref()).ok_or_else(|| SfzError::InvalidInteger {
-                line,
-                opcode: name.to_string(),
-                value: value.to_string(),
-            })?;
-            if allow_unassigned && parsed == -1 {
-                continue;
-            }
-            if !(0..=127).contains(&parsed) {
-                return Err(SfzError::IntegerOutOfRange {
+    let has_any = if allow_unassigned {
+        scopes.combined_mask.has_cc_trigger()
+    } else {
+        scopes.combined_mask.has_cc_gate()
+    };
+    if !has_any {
+        return Ok(Vec::new());
+    }
+    let prefixes: &[&str] = if allow_unassigned {
+        &["on_hicc", "on_locc", "start_hicc", "start_locc"]
+    } else {
+        &["hicc", "locc"]
+    };
+    let mut gates: Vec<(u8, Option<u8>, Option<u8>)> = Vec::new();
+    for (map, mask) in [
+        (scopes.global, &scopes.global_mask),
+        (scopes.master, &scopes.master_mask),
+        (scopes.group, &scopes.group_mask),
+        (scopes.region, &scopes.region_mask),
+    ] {
+        let scope_has = if allow_unassigned {
+            mask.has_cc_trigger()
+        } else {
+            mask.has_cc_gate()
+        };
+        if !scope_has {
+            continue;
+        }
+        for &prefix in prefixes {
+            for (name, value) in prefix_range(map, prefix) {
+                let Some((is_low, cc)) = parse_name(name.as_ref()) else {
+                    continue;
+                };
+                scopes.note_consumed(name.as_ref());
+                let parsed = parse_int(value.as_ref()).ok_or_else(|| SfzError::InvalidInteger {
                     line,
                     opcode: name.to_string(),
-                    value: parsed,
-                    min: 0,
-                    max: 127,
-                });
-            }
-            let parsed = parsed as u8;
-            let entry = gates.entry(cc).or_insert((None, None));
-            if is_low {
-                entry.0 = Some(parsed);
-            } else {
-                entry.1 = Some(parsed);
+                    value: value.to_string(),
+                })?;
+                if allow_unassigned && parsed == -1 {
+                    continue;
+                }
+                if !(0..=127).contains(&parsed) {
+                    return Err(SfzError::IntegerOutOfRange {
+                        line,
+                        opcode: name.to_string(),
+                        value: parsed,
+                        min: 0,
+                        max: 127,
+                    });
+                }
+                let parsed = parsed as u8;
+                let slot = match gates.binary_search_by_key(&cc, |entry| entry.0) {
+                    Ok(idx) => &mut gates[idx],
+                    Err(idx) => {
+                        gates.insert(idx, (cc, None, None));
+                        &mut gates[idx]
+                    }
+                };
+                if is_low {
+                    slot.1 = Some(parsed);
+                } else {
+                    slot.2 = Some(parsed);
+                }
             }
         }
     }
     Ok(gates
         .into_iter()
-        .map(|(cc, (lo, hi))| CcGate {
+        .map(|(cc, lo, hi)| CcGate {
             cc,
             lo: lo.unwrap_or(0),
             hi: hi.unwrap_or(127),
@@ -3345,10 +3562,10 @@ fn read_velocity_curve(
     scopes: &Scopes<'_, '_>,
     line: usize,
 ) -> Result<Option<VelocityCurve>, SfzError> {
-    let mut points: BTreeMap<u8, f32> = BTreeMap::new();
-    if !scopes.combined_mask.may_contain_prefix("amp_velcurve_") {
+    if !scopes.combined_mask.has_velcurve() {
         return Ok(None);
     }
+    let mut points: BTreeMap<u8, f32> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "amp_velcurve_") {
             let digits = some_or_continue!(parse_velocity_curve_name(name.as_ref()));
@@ -3471,7 +3688,15 @@ fn read_xf_endpoint(name: &str, value: &str, line: usize) -> Result<u8, SfzError
 fn read_labels<'a>(scopes: &Scopes<'_, 'a>, line: usize) -> Result<Labels<'a>, SfzError> {
     let mut cc_labels: BTreeMap<u16, Cow<'a, str>> = BTreeMap::new();
     if scopes.combined_mask.may_contain_prefix("label_cc") {
-        for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
+        for (map, mask) in [
+            (scopes.global, &scopes.global_mask),
+            (scopes.master, &scopes.master_mask),
+            (scopes.group, &scopes.group_mask),
+            (scopes.region, &scopes.region_mask),
+        ] {
+            if !mask.may_contain_prefix("label_cc") {
+                continue;
+            }
             for (name, value) in prefix_range(map, "label_cc") {
                 let index = some_or_continue!(cc_label_index(name.as_ref(), line)?);
                 scopes.note_consumed(name.as_ref());
@@ -3496,16 +3721,24 @@ fn read_crossfades(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<Crossfade
     let mut key_out = XfEndpoints::default();
     let mut vel_in = XfEndpoints::default();
     let mut vel_out = XfEndpoints::default();
-    let mut cc_in: BTreeMap<u8, XfEndpoints> = BTreeMap::new();
-    let mut cc_out: BTreeMap<u8, XfEndpoints> = BTreeMap::new();
+    let mut cc_in: Vec<(u8, XfEndpoints)> = Vec::new();
+    let mut cc_out: Vec<(u8, XfEndpoints)> = Vec::new();
     let mut key_curve = XfCurve::DEFAULT;
     let mut vel_curve = XfCurve::DEFAULT;
     let mut cc_curve = XfCurve::DEFAULT;
 
-    if !scopes.combined_mask.may_contain_prefix("xf") {
+    if !scopes.combined_mask.has_xf() {
         return Ok(Vec::new());
     }
-    for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
+    for (map, mask) in [
+        (scopes.global, &scopes.global_mask),
+        (scopes.master, &scopes.master_mask),
+        (scopes.group, &scopes.group_mask),
+        (scopes.region, &scopes.region_mask),
+    ] {
+        if !mask.has_xf() {
+            continue;
+        }
         for (name, value) in prefix_range(map, "xf") {
             let name = name.as_ref();
             match name {
@@ -3555,9 +3788,16 @@ fn read_crossfades(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<Crossfade
             if let Some((direction, is_low, cc)) = parse_cc_crossfade_name(name) {
                 scopes.note_consumed(name);
                 let parsed = read_xf_endpoint(name, value.as_ref(), line)?;
-                let slot = match direction {
-                    XfDirection::In => cc_in.entry(cc).or_default(),
-                    XfDirection::Out => cc_out.entry(cc).or_default(),
+                let list = match direction {
+                    XfDirection::In => &mut cc_in,
+                    XfDirection::Out => &mut cc_out,
+                };
+                let slot = match list.binary_search_by_key(&cc, |item| item.0) {
+                    Ok(idx) => &mut list[idx].1,
+                    Err(idx) => {
+                        list.insert(idx, (cc, XfEndpoints::default()));
+                        &mut list[idx].1
+                    }
                 };
                 if is_low {
                     slot.low = Some(parsed);
@@ -3671,7 +3911,9 @@ fn read_i32_alias(
 ) -> Result<i32, SfzError> {
     let value = scopes.get(name);
     let alias_value = scopes.get(alias);
-    scopes.note_consumed(alias);
+    if scopes.combined_mask.may_contain_exact(alias) {
+        scopes.note_consumed_static(alias);
+    }
     match value {
         Some(value) => Ok(value.as_int(range.min, range.max)? as i32),
         None => match alias_value {
@@ -3690,8 +3932,10 @@ fn read_u32(
     let value = scopes
         .get(name)
         .or_else(|| alias.and_then(|alias| scopes.get(alias)));
-    if let Some(alias) = alias {
-        scopes.note_consumed(alias);
+    if let Some(alias) = alias
+        && scopes.combined_mask.may_contain_exact(alias)
+    {
+        scopes.note_consumed_static(alias);
     }
     match value {
         Some(value) => Ok(value.as_int(0, i64::from(u32::MAX))? as u32),
@@ -3766,8 +4010,10 @@ fn read_seconds(
     let value = scopes
         .get(name)
         .or_else(|| alias.and_then(|alias| scopes.get(alias)));
-    if let Some(alias) = alias {
-        scopes.note_consumed(alias);
+    if let Some(alias) = alias
+        && scopes.combined_mask.may_contain_exact(alias)
+    {
+        scopes.note_consumed_static(alias);
     }
     let value = some_or_return!(value, Ok(fallback));
     let raw = value.as_str().trim();
@@ -3885,11 +4131,19 @@ fn read_cc_mods(
     if !scopes.combined_mask.has_cc_mod() {
         return Ok(Vec::new());
     }
-    let mut table: BTreeMap<(ModTarget, u8), CcModSlot> = BTreeMap::new();
+    let mut table: Vec<((ModTarget, u8), CcModSlot)> = Vec::new();
     let has_cutoff2 = scopes.get("cutoff2").is_some();
     let mut first_mod_without_filter2: Option<String> = None;
-    for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+    for (map, mask) in [
+        (scopes.global, &scopes.global_mask),
+        (scopes.master, &scopes.master_mask),
+        (scopes.group, &scopes.group_mask),
+        (scopes.region, &scopes.region_mask),
+    ] {
+        if !mask.has_cc_mod() {
+            continue;
+        }
+        for (name, value) in map.iter() {
             let name = name.as_ref();
             let Some((target, form, digits)) = parse_modulation_name(name) else {
                 continue;
@@ -3906,7 +4160,14 @@ fn read_cc_mods(
                 continue;
             }
             let cc = parse_modulation_cc(digits, name, line)?;
-            let entry = table.entry((target, cc)).or_insert((None, None));
+            let key = (target, cc);
+            let entry = match table.binary_search_by_key(&key, |item| item.0) {
+                Ok(idx) => &mut table[idx].1,
+                Err(idx) => {
+                    table.insert(idx, (key, (None, None)));
+                    &mut table[idx].1
+                }
+            };
             match form {
                 ModulationForm::Delta => {
                     entry.0 = Some(read_modulation_delta(value.as_ref(), name, target, line)?);
@@ -3918,7 +4179,7 @@ fn read_cc_mods(
             }
         }
     }
-    let mut mods: Vec<CcMod> = Vec::new();
+    let mut mods: Vec<CcMod> = Vec::with_capacity(table.len());
     for ((target, cc), (delta, curve)) in table {
         let Some((delta, clamp_note)) = delta else {
             continue;
@@ -3965,10 +4226,10 @@ fn parse_delay_cc_name(name: &str) -> Option<u8> {
 
 /// 归约一条 `<region>` 生效链上的 `delay_ccN` / `delay_onccN`。
 fn read_delay_ccs(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<DelayCc>, SfzError> {
-    let mut table: BTreeMap<u8, f32> = BTreeMap::new();
-    if !scopes.combined_mask.may_contain_prefix("delay_") {
+    if !scopes.combined_mask.has_delay_cc() {
         return Ok(Vec::new());
     }
+    let mut table: BTreeMap<u8, f32> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "delay_") {
             let name = name.as_ref();
@@ -4008,11 +4269,11 @@ fn read_variable_mods(
         mode: Option<VarMode>,
         sources: BTreeMap<u8, (Option<f32>, Option<u8>)>,
     }
-    let mut table: BTreeMap<u8, Build> = BTreeMap::new();
-    let mut first_without_target: Option<String> = None;
-    if !scopes.combined_mask.may_contain_prefix("var") {
+    if !scopes.combined_mask.has_var() {
         return Ok(Vec::new());
     }
+    let mut table: BTreeMap<u8, Build> = BTreeMap::new();
+    let mut first_without_target: Option<String> = None;
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "var") {
             let name = name.as_ref();
@@ -4172,8 +4433,16 @@ fn read_ampeg_vel2_mods(
     }
     let mut table: [Option<(f32, Option<Warning>)>; AmpegParam::COUNT] =
         core::array::from_fn(|_| None);
-    for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in map {
+    for (map, mask) in [
+        (scopes.global, &scopes.global_mask),
+        (scopes.master, &scopes.master_mask),
+        (scopes.group, &scopes.group_mask),
+        (scopes.region, &scopes.region_mask),
+    ] {
+        if !mask.has_ampeg_vel2() {
+            continue;
+        }
+        for (name, value) in map.iter() {
             let name = name.as_ref();
             let Some((target, form, _digits)) = parse_modulation_name(name) else {
                 continue;
@@ -4246,7 +4515,17 @@ fn read_eg(
     warnings: &mut Vec<Warning>,
     cc_mods: &[CcMod],
 ) -> Result<EgDef, SfzError> {
-    if !scopes.has_prefix(prefix) && cc_mods.is_empty() {
+    let has_eg_opcodes = match prefix {
+        "fileg" => scopes.combined_mask.has_fileg(),
+        "pitcheg" => scopes.combined_mask.has_pitcheg(),
+        _ => scopes.has_prefix(prefix),
+    };
+    let has_family_cc = cc_mods.iter().any(|entry| match entry.target {
+        ModTarget::Fileg(_) => prefix == "fileg",
+        ModTarget::Pitcheg(_) => prefix == "pitcheg",
+        _ => false,
+    });
+    if !has_eg_opcodes && !has_family_cc {
         return Ok(EgDef::default());
     }
     let time = |param: EgParam| {
@@ -4553,7 +4832,13 @@ fn read_v1_lfo(
     line: usize,
     warnings: &mut Vec<Warning>,
 ) -> Result<V1Lfo, SfzError> {
-    if !scopes.has_prefix(prefix) {
+    let has_lfo = match prefix {
+        "amplfo" => scopes.combined_mask.has_amplfo(),
+        "fillfo" => scopes.combined_mask.has_fillfo(),
+        "pitchlfo" => scopes.combined_mask.has_pitchlfo(),
+        _ => scopes.has_prefix(prefix),
+    };
+    if !has_lfo {
         return Ok(V1Lfo::default());
     }
     let ranged = |suffix: &'static str, min: f32, max: f32| {
@@ -4590,11 +4875,11 @@ fn parse_generic_lfo_name(name: &str) -> Option<(u32, &str)> {
 
 /// ⭐ 归约全部可分配 LFO（`lfoN_*`；SFZ LFO 片，审计 C22）。
 fn read_generic_lfos(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<GenericLfo>, SfzError> {
-    let mut steps: BTreeMap<u32, BTreeMap<u32, f32>> = BTreeMap::new();
-    let mut table: BTreeMap<u32, GenericLfo> = BTreeMap::new();
-    if !scopes.combined_mask.may_contain_prefix("lfo") {
+    if !scopes.combined_mask.has_generic_lfo() {
         return Ok(Vec::new());
     }
+    let mut steps: BTreeMap<u32, BTreeMap<u32, f32>> = BTreeMap::new();
+    let mut table: BTreeMap<u32, GenericLfo> = BTreeMap::new();
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "lfo") {
             let name = name.as_ref();

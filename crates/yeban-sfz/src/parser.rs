@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use crate::curve::{Curve, CurvePoint};
 use crate::effect::{Effect, EffectBuilder, EffectBus};
 use crate::error::SfzError;
-use crate::instrument::{Instrument, Region, RegionShift, ScopeMask, build_region};
+use crate::instrument::{
+    ConsumedSet, FnvBuildHasher, Instrument, Region, RegionShift, ScopeMask, build_region,
+};
 use crate::midi::{MidiOpcode, MidiSection};
 
 /// 单行最大字节数 (64 KiB)：一行 16 MiB 无换行是典型 DoS 手法。
@@ -709,6 +711,9 @@ pub fn parse_note(raw: &str) -> Option<i32> {
 /// 去掉整行注释（`//`），但**不**删除双引号内的 `//`（保护 `#include "a//b.sfz"`）。
 fn strip_comment(line: &str) -> &str {
     let bytes = line.as_bytes();
+    if !bytes.contains(&b'/') {
+        return line;
+    }
     let mut in_quotes = false;
     let mut i = 0usize;
     while i < bytes.len() {
@@ -937,8 +942,211 @@ fn expand_macros<'a, 'm>(
     }
 }
 
-/// 段头作用域内的 opcode 表。
-pub(crate) type OpcodeMap<'a> = BTreeMap<Cow<'a, str>, Cow<'a, str>>;
+const OPCODE_MAP_SMALL_CAP: usize = 64;
+
+enum OpcodeMapRepr<'a> {
+    Small(Vec<(Cow<'a, str>, Cow<'a, str>)>),
+    Large(BTreeMap<Cow<'a, str>, Cow<'a, str>>),
+}
+
+/// 段头作用域内的有序 opcode 表（≤ 64 项时复用已排序 `Vec` 避免每 `<region>` 堆分配，超过自动升格 `BTreeMap`）。
+pub(crate) struct OpcodeMap<'a> {
+    repr: OpcodeMapRepr<'a>,
+}
+
+pub(crate) enum OpcodeMapIter<'m, 'a> {
+    Small(std::slice::Iter<'m, (Cow<'a, str>, Cow<'a, str>)>),
+    Large(std::collections::btree_map::Iter<'m, Cow<'a, str>, Cow<'a, str>>),
+}
+
+impl<'m, 'a> Iterator for OpcodeMapIter<'m, 'a> {
+    type Item = (&'m Cow<'a, str>, &'m Cow<'a, str>);
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Small(iter) => iter.next().map(|(k, v)| (k, v)),
+            Self::Large(iter) => iter.next(),
+        }
+    }
+}
+
+pub(crate) enum OpcodePrefixIter<'m, 'a> {
+    Small {
+        iter: std::slice::Iter<'m, (Cow<'a, str>, Cow<'a, str>)>,
+        prefix: &'m str,
+    },
+    Large {
+        iter: std::collections::btree_map::Range<'m, Cow<'a, str>, Cow<'a, str>>,
+        prefix: &'m str,
+    },
+    Empty,
+}
+
+impl<'m, 'a> Iterator for OpcodePrefixIter<'m, 'a> {
+    type Item = (&'m Cow<'a, str>, &'m Cow<'a, str>);
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Small { iter, prefix } => {
+                let (k, v) = iter.next()?;
+                if k.as_ref().starts_with(*prefix) {
+                    Some((k, v))
+                } else {
+                    *self = Self::Empty;
+                    None
+                }
+            }
+            Self::Large { iter, prefix } => {
+                let (k, v) = iter.next()?;
+                if k.as_ref().starts_with(*prefix) {
+                    Some((k, v))
+                } else {
+                    *self = Self::Empty;
+                    None
+                }
+            }
+            Self::Empty => None,
+        }
+    }
+}
+
+impl<'a> OpcodeMap<'a> {
+    #[inline]
+    pub(crate) fn new() -> Self {
+        Self {
+            repr: OpcodeMapRepr::Small(Vec::new()),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn clear(&mut self) {
+        match &mut self.repr {
+            OpcodeMapRepr::Small(vec) => vec.clear(),
+            OpcodeMapRepr::Large(map) => map.clear(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn is_empty(&self) -> bool {
+        match &self.repr {
+            OpcodeMapRepr::Small(vec) => vec.is_empty(),
+            OpcodeMapRepr::Large(map) => map.is_empty(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn get(&self, key: &str) -> Option<&Cow<'a, str>> {
+        match &self.repr {
+            OpcodeMapRepr::Small(vec) => vec
+                .binary_search_by(|(k, _)| k.as_ref().cmp(key))
+                .ok()
+                .map(|idx| &vec[idx].1),
+            OpcodeMapRepr::Large(map) => map.get(key),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn insert_with_limit(
+        &mut self,
+        key: Cow<'a, str>,
+        value: Cow<'a, str>,
+        limit: usize,
+    ) -> Result<(), ()> {
+        match &mut self.repr {
+            OpcodeMapRepr::Small(vec) => {
+                match vec.binary_search_by(|(k, _)| k.as_ref().cmp(key.as_ref())) {
+                    Ok(idx) => {
+                        vec[idx].1 = value;
+                        Ok(())
+                    }
+                    Err(idx) => {
+                        if vec.len() >= limit {
+                            return Err(());
+                        }
+                        if vec.len() < OPCODE_MAP_SMALL_CAP {
+                            vec.insert(idx, (key, value));
+                            Ok(())
+                        } else {
+                            let mut map: BTreeMap<Cow<'a, str>, Cow<'a, str>> =
+                                vec.drain(..).collect();
+                            map.insert(key, value);
+                            self.repr = OpcodeMapRepr::Large(map);
+                            Ok(())
+                        }
+                    }
+                }
+            }
+            OpcodeMapRepr::Large(map) => {
+                if !map.contains_key(key.as_ref()) && map.len() >= limit {
+                    return Err(());
+                }
+                map.insert(key, value);
+                Ok(())
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn iter(&self) -> OpcodeMapIter<'_, 'a> {
+        match &self.repr {
+            OpcodeMapRepr::Small(vec) => OpcodeMapIter::Small(vec.iter()),
+            OpcodeMapRepr::Large(map) => OpcodeMapIter::Large(map.iter()),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &Cow<'a, str>> {
+        self.iter().map(|(k, _)| k)
+    }
+
+    #[inline]
+    pub(crate) fn has_prefix(&self, prefix: &str) -> bool {
+        match &self.repr {
+            OpcodeMapRepr::Small(vec) => {
+                let start = vec.partition_point(|(k, _)| k.as_ref() < prefix);
+                vec.get(start)
+                    .is_some_and(|(k, _)| k.as_ref().starts_with(prefix))
+            }
+            OpcodeMapRepr::Large(map) => {
+                use std::ops::Bound;
+                map.range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
+                    .next()
+                    .is_some_and(|(k, _)| k.as_ref().starts_with(prefix))
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn prefix_range<'m>(&'m self, prefix: &'m str) -> OpcodePrefixIter<'m, 'a> {
+        match &self.repr {
+            OpcodeMapRepr::Small(vec) => {
+                if vec.is_empty() {
+                    return OpcodePrefixIter::Empty;
+                }
+                let start = vec.partition_point(|(k, _)| k.as_ref() < prefix);
+                if start >= vec.len() || !vec[start].0.as_ref().starts_with(prefix) {
+                    return OpcodePrefixIter::Empty;
+                }
+                OpcodePrefixIter::Small {
+                    iter: vec[start..].iter(),
+                    prefix,
+                }
+            }
+            OpcodeMapRepr::Large(map) => {
+                if map.is_empty() {
+                    return OpcodePrefixIter::Empty;
+                }
+                use std::ops::Bound;
+                OpcodePrefixIter::Large {
+                    iter: map.range::<str, _>((Bound::Included(prefix), Bound::Unbounded)),
+                    prefix,
+                }
+            }
+        }
+    }
+}
 
 /// 钳位告警的**去重键**：`(变体判别, opcode, 原值, 钳位值)`。
 fn clamp_note_key(warning: &Warning) -> Option<(u8, &str, &str, &str)> {
@@ -1012,9 +1220,9 @@ struct Parser<'a> {
     external_shift: i32,
     warnings: Vec<Warning>,
     /// ⭐ 已消费 opcode 名登记（未知 opcode 告警的依据，见
-    consumed_opcodes: RefCell<BTreeSet<String>>,
+    consumed_opcodes: RefCell<ConsumedSet>,
     /// 已发过 [`Warning::UnknownOpcode`] / [`Warning::UnsupportedOpcode`] 的名字
-    noted_unknown_opcodes: BTreeSet<String>,
+    noted_unknown_opcodes: HashSet<String, FnvBuildHasher>,
     warnings_truncated: bool,
     group_unknown_dirty: bool,
     master_unknown_dirty: bool,
@@ -1075,8 +1283,8 @@ impl<'a> Parser<'a> {
             control_octave_offset: 0,
             external_shift: 0,
             warnings: Vec::new(),
-            consumed_opcodes: RefCell::new(BTreeSet::new()),
-            noted_unknown_opcodes: BTreeSet::new(),
+            consumed_opcodes: RefCell::new(ConsumedSet::default()),
+            noted_unknown_opcodes: HashSet::default(),
             warnings_truncated: false,
             group_unknown_dirty: false,
             master_unknown_dirty: false,
@@ -1099,17 +1307,6 @@ impl<'a> Parser<'a> {
             self.warnings_truncated = true;
             let kept = self.warnings.len();
             self.warnings.push(Warning::Truncated { kept, dropped: 1 });
-        }
-    }
-
-    fn map_for(&mut self, scope: Scope) -> Option<(&mut OpcodeMap<'a>, &'static str)> {
-        match scope {
-            Scope::Control => Some((&mut self.control, "control")),
-            Scope::Global => Some((&mut self.global, "global")),
-            Scope::Master => Some((&mut self.master, "master")),
-            Scope::Group => Some((&mut self.group, "group")),
-            Scope::Region => Some((&mut self.region, "region")),
-            Scope::Curve | Scope::Effect | Scope::Midi | Scope::Ignored => None,
         }
     }
 
@@ -1182,38 +1379,45 @@ impl<'a> Parser<'a> {
                 _ => {}
             }
         }
-        let mut single_mask = ScopeMask::EMPTY;
-        if matches!(
-            scope,
-            Scope::Region | Scope::Group | Scope::Master | Scope::Global
-        ) {
-            single_mask.insert(name.as_ref());
-        }
-        let Some((map, scope_name)) = self.map_for(scope) else {
-            return Ok(());
+        let (map, scope_name, mask, dirty_flag) = match scope {
+            Scope::Control => (&mut self.control, "control", None, None),
+            Scope::Global => (
+                &mut self.global,
+                "global",
+                Some(&mut self.global_mask),
+                Some(&mut self.global_unknown_dirty),
+            ),
+            Scope::Master => (
+                &mut self.master,
+                "master",
+                Some(&mut self.master_mask),
+                Some(&mut self.master_unknown_dirty),
+            ),
+            Scope::Group => (
+                &mut self.group,
+                "group",
+                Some(&mut self.group_mask),
+                Some(&mut self.group_unknown_dirty),
+            ),
+            Scope::Region => (
+                &mut self.region,
+                "region",
+                Some(&mut self.region_mask),
+                None,
+            ),
+            Scope::Curve | Scope::Effect | Scope::Midi | Scope::Ignored => return Ok(()),
         };
-        if !map.contains_key(name.as_ref()) && map.len() >= limit {
+        if let Some(m) = mask {
+            m.insert(name.as_ref());
+        }
+        if map.insert_with_limit(name, value, limit).is_err() {
             return Err(SfzError::TooManyOpcodes {
                 scope: scope_name,
                 limit,
             });
         }
-        map.insert(name, value);
-        match scope {
-            Scope::Region => self.region_mask = self.region_mask.union(single_mask),
-            Scope::Group => {
-                self.group_mask = self.group_mask.union(single_mask);
-                self.group_unknown_dirty = true;
-            }
-            Scope::Master => {
-                self.master_mask = self.master_mask.union(single_mask);
-                self.master_unknown_dirty = true;
-            }
-            Scope::Global => {
-                self.global_mask = self.global_mask.union(single_mask);
-                self.global_unknown_dirty = true;
-            }
-            _ => {}
+        if let Some(dirty) = dirty_flag {
+            *dirty = true;
         }
         Ok(())
     }
