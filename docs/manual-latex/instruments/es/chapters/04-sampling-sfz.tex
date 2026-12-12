@@ -37,23 +37,16 @@ mismo:
 \hline
 Punto de entrada & Acción real & ¿Vincula la pista actual? \\
 \hline
-Botón ``+ Cargar SFZ'' del rack de dispositivos / entrada de muestras de la biblioteca izquierda & Abre el gestor de instrumentos; al elegir un elemento lo carga en la pista actual & Sí, escribe el sampler de la pista \\
-``Cargar SFZ'' de la barra superior de módulos & Elige un SFZ como fuente de exportación/audición e informa de las regiones más una lectura de sonda & No, no cambia la vinculación de la pista \\
-``Cargar biblioteca de sonidos SFZ...'' del menú Archivo & La misma acción de módulo que la barra superior & No, la implementación actual no escribe la vinculación de la pista \\
+Estado vacío del rack de dispositivos «+ Cargar SFZ» & La misma acción de desvío que la barra superior: carga el SFZ por defecto en una ranura de memoria para audición/exportación e informa de regiones y lectura de sonda; si falta el archivo por defecto abre el Gestor de la biblioteca de sonidos & No, no vincula la pista actual \\
+Clic en una entrada del navegador izquierdo & El nombre de la entrada se escribe primero en el cuadro de búsqueda izquierdo y luego se adivina por palabras clave del nombre: eq/均衡 $\to$ EQ, reverb/verb/混响 $\to$ reverberación, delay/延迟 $\to$ retardo, bass/808 $\to$ sintetizador de bajos, synth/wavetable/granulator $\to$ sintetizador, un nombre terminado en .sfz $\to$ vincular esa ruta como sampler; sin palabra clave acertada no hace nada en silencio (el cuadro de búsqueda ya quedó sobrescrito) & Solo un acierto escribe la pista actual; un fallo no escribe nada \\
+«Cargar SFZ» de la barra superior de módulos / «Cargar biblioteca de sonidos SFZ...» del menú Archivo & La misma acción de desvío de módulo: pone un SFZ en una ranura de memoria como fuente de exportación/audición e informa de regiones y lectura de sonda; si falta el archivo por defecto abre el Gestor de la biblioteca de sonidos & No, no cambia la vinculación de la pista \\
 \hline
 \end{tabular}
 \caption{Qué hacen realmente los tres puntos de entrada SFZ}
 \label{tab:sfz-entry}
 \end{table}
 
-Para poner un instrumento en una pista, usa el botón de estado vacío del rack de
-dispositivos o la entrada de muestras de la biblioteca izquierda: selecciona un
-elemento y cárgalo en la pista actual; el proyecto confirma un \texttt{SetTrackSampler}.
-El ``Cargar SFZ'' superior es el atajo para ``usar esta fuente para la audición/exportación
-de todo el proyecto'': mantiene el instrumento en una ranura de memoria para la
-siguiente exportación y no sustituye la fuente de la pista actual. Si su ruta
-predeterminada no tiene archivo, abre el gestor de instrumentos en lugar de informar
-de un error en jerga.
+Para vincular un sonido a una pista explícitamente, usa «Usar en la pista actual» en una fila instalada/descargable del Gestor de la biblioteca de sonidos, o SET en el campo de ruta SFZ del canal del mezclador; el proyecto confirma un \texttt{SetTrackSampler}. El estado vacío del rack «+ Cargar SFZ» y el «Cargar SFZ» superior son el mismo desvío: guardan el instrumento en una ranura de memoria para la próxima audición/exportación y no sustituyen la fuente de la pista actual. Un clic en el navegador izquierdo tampoco es «seleccionar para cargar»: primero escribe el nombre de la entrada en el cuadro de búsqueda y luego adivina qué instalar por palabras clave del nombre, y un fallo no hace nada en silencio. Si la ruta por defecto no tiene archivo, el desvío abre el Gestor de la biblioteca de sonidos en vez de informar de un error de jerga.
 
 \section{Rangos de teclas, teclas raíz y capas de velocidad}
 
@@ -222,9 +215,7 @@ Muestra multimicrófono & Permite elegir la sala y la profundidad en la mezcla; 
 \section{Gestión de la biblioteca de muestras}
 
 Yeban gestiona una única raíz de biblioteca de muestras fuera del directorio del
-proyecto. Cuando no hay ninguna biblioteca instalada, el botón de biblioteca de
-muestras del rack de dispositivos dice ``Descargar la biblioteca de muestras''; una vez instalada, el mismo botón pasa a ser ``Verificar la biblioteca de
-muestras''. Las descargas solo se producen cuando el usuario hace clic, nunca en
+proyecto. El botón de biblioteca de muestras del rack de dispositivos solo aparece mientras la lista de instrumentos instalables está vacía: «Descargar la biblioteca de muestras» antes de instalar, y «Verificar la biblioteca de muestras» cuando existe el sello pero la lista sigue vacía (un clic repite la descarga y la verificación byte a byte); cuando la lista no está vacía (el estado instalado normal) el botón se oculta por completo, y la verificación o reinstalación por paquete se hace en el Gestor de la biblioteca de sonidos. El botón del mismo nombre en la página de pila de dispositivos no tiene esa condición de visibilidad y permanece visible, con su etiqueta alternando también según el estado de instalación. Las descargas solo se producen cuando el usuario hace clic, nunca en
 silencio en segundo plano.
 
 Un paquete se verifica por SHA-256 y tamaño antes de la instalación; una comprobación
@@ -244,7 +235,7 @@ pueden romperse en otro lugar.
 
 \paragraph{Panel de rescate de fuentes ausentes} Si un proyecto abierto tiene huecos, el panel de rescate se abre solo; «Ignorar, no volver a avisar» se guarda por proyecto, así que ese proyecto ya no lo abre por su cuenta. El panel ofrece seis entradas: descargar la fuente original, cambiar a un candidato del mismo tipo, elegir un SFZ local, reintentar el escaneo, copiar el motivo, ir a la gestión de fuentes. Los candidatos del mismo tipo nacen de adivinar el Kind con palabras clave de la pista y la ruta: si acierta mal, cambia a una fuente equivocada; mira el nombre del candidato antes de cambiar.
 
-\paragraph{Tamaño de descarga y criterio de instalación} Sin instalar, el aviso dice literalmente «采样库未安装，点此下载（9.4 GiB）» (biblioteca de muestras no instalada, haz clic para descargar, 9.4 GiB). Se considera instalada si existe el sello \texttt{.yeban-samples-installed.json} o si la lista filtrada del manifiesto no está vacía. El mismo sitio del rack dice «descargar biblioteca de muestras» antes de instalar y «verificar biblioteca de muestras» después: las dos acciones se alternan en el mismo lugar y nunca coinciden. Sustituir el manifiesto en caliente también exige reiniciar.
+\paragraph{Tamaño de descarga y criterio de instalación} Sin instalar, el aviso dice literalmente «采样库未安装，点此下载（9.4 GiB）» (biblioteca de muestras no instalada, haz clic para descargar, 9.4 GiB). Se considera instalada si existe el sello \texttt{.yeban-samples-installed.json} o si la lista filtrada del manifiesto no está vacía. Ese botón del rack solo aparece mientras la lista de instrumentos instalables está vacía («descargar biblioteca de muestras» antes de instalar, «verificar biblioteca de muestras» cuando existe el sello pero la lista sigue vacía); cuando la lista no está vacía se oculta por completo, y la verificación o reinstalación se hace en el Gestor de la biblioteca de sonidos. El botón del mismo nombre en la página de pila de dispositivos permanece visible, con su etiqueta alternando también según el estado de instalación. Sustituir el manifiesto en caliente también exige reiniciar.
 
 \screenshot{sfz-load-report}{El recibo de carga está expandido y muestra el recuento de regiones, la fuente de la muestra y el recuento de tramas y la energía de la sonda; en caso de fallo, se ve una lista de ausentes o de includes.}
 
@@ -321,9 +312,7 @@ El muestreo tiene además una salida por lotes que no abre ventana: \texttt{yeba
   \item \textbf{Silencio tras cambiar de ordenador}: comprueba si se movió la raíz de la
         biblioteca y si el proyecto guarda una ruta relativa o una ruta absoluta fuera
         de la biblioteca.
-  \item \textbf{Biblioteca instalada pero la lista está vacía}: haz clic en ``Verificar
-        la biblioteca de muestras'' y comprueba que la raíz sea escribible y que el
-        paquete esté completo; no interpretes una lista vacía como ``no hay instrumentos''.
+  \item \textbf{Biblioteca instalada pero la lista está vacía}: no cuentes con hacer clic en «Verificar la biblioteca de muestras»: cuando la lista no está vacía ese botón del rack está oculto, y solo muestra «Verificar» si la lista está vacía pese a un sello de instalación. Abre el Gestor de la biblioteca de sonidos y revisa el escaneo de la zona instalada y la zona de descarga, que la raíz sea escribible y el paquete esté completo, y reinstala allí si hace falta; no interpretes una lista vacía como «no hay instrumentos».
   \item \textbf{Una biblioteca con keyswitches toca una sola articulación, o ninguna}: la conmutación en tiempo de ejecución aún no está cableada, las teclas de cambio no hacen nada y solo suena la articulación \texttt{sw\_default}. Las muestras de liberación (\texttt{trigger=release}/\texttt{release\_key}) suenan al soltar la tecla, así que el silencio con la tecla pulsada es normal.
 \end{enumerate}
 

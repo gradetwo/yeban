@@ -107,10 +107,17 @@ O modo de acompanhamento não tem atalho: o Catch\index{modo Catch (acompanhamen
   \item[P / E] Editor da console inferior (interruptor) (P e E executam a mesma ação).
 
   \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (tudo/instrumentos/efeitos/amostras). (as quatro abas, os dois critérios de busca e os estados vazios estão na subseção do navegador unificado do capítulo 1)
+
+  \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (chips de categoria: Tudo/Sons/Efeitos/Samples).
+  \item[P / E] Editor da console inferior (interruptor) (P e E executam a mesma ação).
+
+  \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (chips de categoria: Tudo/Sons/Efeitos/Samples). (categorias e estados vazios estão na subseção do navegador unificado do capítulo 1)
   \item[P / E] Alternar visualização do editor (P e E executam a mesma ação).
 \end{description}
 
 O campo de pesquisa da barra lateral esquerda apenas filtra a exibição e não escreve no projeto: a cadeia de pesquisa, a categoria e a seleção são apenas estado de vista; não entram em nenhuma Op, no arquivo \texttt{.yeban} nem na pilha de desfazer.
+
+As categorias do navegador unificado são na verdade só quatro chips: Tudo, Sons, Efeitos e Samples; não há entrada de categoria Presets (presets vão pela biblioteca de presets nativa), e a categoria Efeitos não tem atualmente nenhuma fonte real, então está sempre vazia e mostra seu motivo de estado vazio. Tudo significa entradas de sons mais entradas de samples. Clicar numa entrada do navegador à esquerda escreve primeiro o nome da entrada na caixa de pesquisa à esquerda e depois adivinha o que instalar por palavras-chave do nome (eq/均衡, reverb/混响, delay/延迟, bass/808, synth, ou um caminho terminado em .sfz); sem palavra-chave acertada, não faz nada em silêncio, mas a caixa de pesquisa já foi sobrescrita com o nome da entrada.
 
 \subsection{Gravação e outros}
 

@@ -107,10 +107,18 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll i
 
   \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples). (vier Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
+
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Kategorie-Chips: Alle/Sounds/Effekte/Samples).
+  \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
+
+  \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Kategorie-Chips: Alle/Sounds/Effekte/Samples). (Kategorien und Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
   \item[P / E] Editor-Ansicht ein-/ausblenden (P und E sind dieselbe Aktion).
 \end{description}
 
 Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht ins Projekt: Suchbegriff, Kategorie und Auswahl sind reiner Ansichtsstatus und landen weder in einer Op noch in der \texttt{.yeban}-Datei oder im Undo-Stapel.
+
+Die Kategorien des einheitlichen Browsers sind tatsächlich nur vier Chips: Alle, Sounds, Effekte und Samples; einen Presets-Kategorieeinstieg gibt es nicht (Presets laufen über die native Preset-Bibliothek), und die Kategorie Effekte hat derzeit keine echte Quelle, ist also immer leer und zeigt ihren Leerzustandsgrund. Alle heißt Sound-Einträge plus Sample-Einträge. Ein Klick auf einen Eintrag im linken Browser schreibt zuerst den Eintragsnamen ins linke Suchfeld und rät dann aus Namens-Schlüsselwörtern, was zu installieren ist (eq/均衡, reverb/混响, delay/延迟, bass/808, synth oder ein Pfad mit Endung .sfz); ohne Schlüsselwort-Treffer tut er still nichts, aber das Suchfeld ist trotzdem mit dem Eintragsnamen überschrieben.
 
 \subsection{Aufnahme und Sonstiges}
 

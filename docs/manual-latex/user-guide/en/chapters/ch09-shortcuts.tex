@@ -122,10 +122,17 @@ Following mode has no shortcut: Classic Catch is the default, Scroll in Play is 
   \item[P / E] Lower-console editor (toggle) (P and E perform the same action).
 
   \item[Cmd/Ctrl+Shift+B] Open the unified browser (all/instruments/effects/samples). (four tabs, two search semantics and the empty states are in the unified-browser subsection of chapter 1)
+
+  \item[Cmd/Ctrl+Shift+B] Open the unified browser (category chips: All/Sounds/Effects/Samples).
+  \item[P / E] Lower-console editor (toggle) (P and E perform the same action).
+
+  \item[Cmd/Ctrl+Shift+B] Open the unified browser (category chips: All/Sounds/Effects/Samples). (categories and empty states are in the unified-browser subsection of chapter 1)
   \item[P / E] Toggle editor view (P and E perform the same action).
 \end{description}
 
 The left sidebar search box only filters the display and does not write to the project: the search string, category and selection are view state only; they never enter an Op, the \texttt{.yeban} file or the undo stack.
+
+The unified browser's categories are in fact just four chips: All, Sounds, Effects and Samples; there is no Presets category entry (presets go through the native preset library), and the Effects category currently has no real source, so it is always empty and shows its empty-state reason. All means sound entries plus sample entries. Clicking a left-browser entry first writes the entry name into the left search box, then guesses what to install from name keywords (eq/均衡, reverb/混响, delay/延迟, bass/808, synth, or a path ending in .sfz); with no keyword hit it silently does nothing, but the search box has still been overwritten with the entry name.
 
 \subsection{Recording and other}
 

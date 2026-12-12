@@ -107,10 +107,17 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
   \item[P / E] Editor de la consola inferior (conmutador) (P y E realizan la misma acción).
 
   \item[Cmd/Ctrl+Shift+B] Abrir el navegador unificado (todo/instrumentos/efectos/muestras). (las cuatro pestañas, los dos criterios de búsqueda y los estados vacíos están en la subsección del navegador unificado del capítulo 1)
+
+  \item[Cmd/Ctrl+Shift+B] Abrir el navegador unificado (chips de categoría: Todo/Sonidos/Efectos/Muestras).
+  \item[P / E] Editor de la consola inferior (conmutador) (P y E realizan la misma acción).
+
+  \item[Cmd/Ctrl+Shift+B] Abrir el navegador unificado (chips de categoría: Todo/Sonidos/Efectos/Muestras). (categorías y estados vacíos están en la subsección del navegador unificado del capítulo 1)
   \item[P / E] Conmutar la vista del editor (P y E realizan la misma acción).
 \end{description}
 
 El campo de búsqueda de la barra lateral izquierda solo filtra la vista y no escribe en el proyecto: la cadena de búsqueda, la categoría y la selección son solo estado de vista; no entran en ninguna Op, en el archivo \texttt{.yeban} ni en la pila de deshacer.
+
+Las categorías del navegador unificado son en realidad solo cuatro chips: Todo, Sonidos, Efectos y Muestras; no hay entrada de categoría Presets (los presets van por la biblioteca de presets nativa), y la categoría Efectos no tiene actualmente ninguna fuente real, así que siempre está vacía y muestra su motivo de estado vacío. Todo significa entradas de sonidos más entradas de muestras. Hacer clic en una entrada del navegador izquierdo escribe primero el nombre de la entrada en el cuadro de búsqueda izquierdo y luego adivina qué instalar por palabras clave del nombre (eq/均衡, reverb/混响, delay/延迟, bass/808, synth, o una ruta terminada en .sfz); sin palabra clave acertada no hace nada en silencio, pero el cuadro de búsqueda ya quedó sobrescrito con el nombre de la entrada.
 
 \subsection{Grabación y otros}
 

@@ -118,10 +118,17 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, Scro
   \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
 
   \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (tout / instruments / effets / échantillons). (les quatre onglets, les deux critères de recherche et les états vides sont dans la sous-section du navigateur unifié du chapitre 1)
+
+  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (chips de catégorie : Tout/Sons/Effets/Échantillons).
+  \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
+
+  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (chips de catégorie : Tout/Sons/Effets/Échantillons). (catégories et états vides sont dans la sous-section du navigateur unifié du chapitre 1)
   \item[P / E] Basculer la vue de l'éditeur (P et E ont la même action).
 \end{description}
 
 Le champ de recherche de la colonne de gauche ne fait que filtrer l'affichage, sans écrire dans le projet : la chaîne recherchée, la catégorie et la sélection ne sont que de l'état de vue ; elles n'entrent ni dans une Op, ni dans le fichier \texttt{.yeban}, ni dans la pile d'annulation.
+
+Les catégories du navigateur unifié ne sont en fait que quatre chips : Tout, Sons, Effets et Échantillons ; il n'y a pas d'entrée de catégorie Préréglages (les préréglages passent par la bibliothèque de préréglages native), et la catégorie Effets n'a actuellement aucune source réelle, donc elle est toujours vide et affiche sa raison d'état vide. Tout signifie entrées de sons plus entrées d'échantillons. Cliquer une entrée du navigateur de gauche écrit d'abord le nom de l'entrée dans le champ de recherche de gauche, puis devine quoi installer à partir de mots-clés du nom (eq/均衡, reverb/混响, delay/延迟, bass/808, synth, ou un chemin finissant par .sfz) ; sans mot-clé touché, il ne fait rien en silence, mais le champ de recherche a quand même été écrasé par le nom de l'entrée.
 
 \subsection{Enregistrement et autres}
 

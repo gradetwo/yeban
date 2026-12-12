@@ -613,11 +613,10 @@ GUI 没有闪避器（也没有噪声门）编辑器：设备机架里没有它�
 「设置 $\to$ 音源管理...」打开音源管理器，已安装与可下载分开列出：
 
 \begin{itemize}
-  \item \textbf{下载与校验}：可下载区显示版本、大小与说明；下载先落库根下
+  \item \textbf{下载与校验}：可下载区第二列对内置包填的是分类（World/Drums/Keys…）而非版本号，只有远端目录包该列才是真版本号；大小与说明同列显示。下载先落库根下
         的 \texttt{.incoming} 临时区，成功后才整体改名进库。目录条目带
         SHA-256 时先做硬校验，不符就拒装、已装内容一位不动；没有上游摘要的
-        内置条目只做结构校验（zip 可解、无路径逃逸、总量上限），装完再按
-        登记的文件数与总字节对账，对不上整包回滚，状态行明确写「未校验」。
+        内置条目只做结构校验（zip 可解、无路径逃逸、总量上限），装完再做下界对账：实际文件数与总字节都不少于登记值才通过（多出不算失败；登记值为 0 的一项不设下界），少于任一登记值整包回滚删除。图形界面状态行不会写「未校验」。
         已安装项可一键「用到当前轨」。
   \item \textbf{下载控制}：可暂停、继续或取消。暂停会保留 \texttt{.part} 断点；
         继续用 HTTP Range 从断点接着下；取消会删掉断点。传输中断若属于可恢复
@@ -626,15 +625,20 @@ GUI 没有闪避器（也没有噪声门）编辑器：设备机架里没有它�
   \item \textbf{内置音源（工厂采样库）}：列表来自
         \texttt{assets/samples/manifest.json}，不依赖远端目录；每条给出
         GitHub 归档直链。发布包有 SHA-256 就硬校验；commit 归档没有上游
-        摘要，只做结构校验，并在落位后按文件数/总字节对账。非 zip 归档
+        摘要，只做结构校验，并在落位后按文件数/总字节做下界对账（不少于登记值）。非 zip 归档
         （如 \texttt{.tar.xz}）标为「需手动下载」。
-  \item \textbf{删除}：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357、:416；host/exports_library.rs 的 on_sound_library_delete 直接调 delete_library，:5160）；确认后递归删除
+  \item \textbf{删除}：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library；确认后递归删除
         库根下的整个目录，采样字节一并移除，不能撤销。若工程里有轨正在
         用它，回执会列出这些轨名并提示会没声，同时把下载列表筛到该包，
         可重新下载；删除后后台重扫。
+  \item \textbf{搜索框}：只筛可下载区，不筛已安装区；大小写不敏感子串匹配，实际匹配字段是 \texttt{id}、\texttt{name}、\texttt{version}、\texttt{description} 四项。搜索框的无障碍名自称“名字 / 分类 / 许可”，但目录包没有独立的分类/许可字段；内置包的分类恰好填在 \texttt{version} 列、许可写在 \texttt{description} 里，所以分类/许可词能命中内置包，远端目录包只能靠上述四字段的文本命中。
+  \item \textbf{全部下载}：仅在目录就绪时出现。它尊重当前搜索过滤词，跳过已安装的包与需手动下载（无下载地址）的包，其余按顺序逐个下载；过滤后没有待下载包时状态行会说明是未命中还是都已安装。
+  \item \textbf{扫描、目录状态与失败重试}：每次打开面板都会重新拉取目录并在后台扫描已安装区；扫描中状态行旁有“取消”按钮（取消扫描），取消后列表仍是上一次完整快照。目录有三态：正在获取、就绪（就绪但无包时写“暂无可下载音源”）、获取失败（显示原因并给出“重试”按钮重新拉取）。单包下载失败后状态行旁出现“再试一次”，点它重下该包；暂停/取消不给这个按钮。包行状态徽标三态：“下载中 N\%”（带暂停/取消）、“已暂停 · 已下 …”（带继续/取消）、“可续传 · 已下 …”（暂存区留有断点，带继续/取消）。
   \item \textbf{SFZ Doctor}：非官方音源在列表里会提示体检；确认后由 SFZ Doctor
         检查并尝试自动修复，拒绝体检的记录会保留，之后不再反复提示。 体检记录 \texttt{.sfz-doctor.json} 损坏时会被隔离改名为 \texttt{.sfz-doctor.json.corrupt-<纳秒>}（重名时再加 \texttt{-1} 至 \texttt{-99} 后缀）；隔离失败时界面响亮警告该库的记录不可信。
 \end{itemize}
+
+\textbf{数值边界}：单包下载字节与解包总量上限各 20 GiB，超限中止；下载读超时（两次读之间最长空闲）45 s、连接超时 30 s，下载本身无整次墙钟上限；目录拉取的连接与整次超时各 30 s，目录体积上限 4 MiB，目录格式只认版本 1；下载进度在百分比变化时或至少间隔 200 ms 时节流刷新。远端目录默认地址为 \texttt{https://raw.githubusercontent.com/gradetwo/\allowbreak yeban-extras/main/sounds/catalog.json}；\texttt{YEBAN\_SOUND\_CATALOG\_URL} 可覆盖地址，\texttt{YEBAN\_SOUND\_CATALOG\_FILE} 改读本地目录文件（文件优先于地址），\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} 非空时在解析前强制比对目录清单的 SHA-256。注意图形界面可下载区的实际数据源是内置清单，上述远端目录拉取供终端音源面板使用。下载暂存区是库根下的 \texttt{.incoming}（扫描跳过、界面不可见），装好的包目录里有标记文件 \texttt{.yeban-pack.json}（含 id/name/version/sha256）；已安装条目 id 带前缀，内置为 \texttt{builtin:<目录名>}（不可删），用户库为 \texttt{user:<目录名>}。
 
 单个 SFZ\index{SFZ 采样器} 还有两条入口：「文件 $\to$ 装载 SFZ 音色库...」会装载一份 SFZ，
 报告区域数并探测一个音符；混音台通道条的 SFZ 路径框可填路径后 SET 绑定，
@@ -647,7 +651,7 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 
 \textbf{已挂载音色的缺样本回退}：音色挂到轨上之后才发现缺样本时，不会再让整份工程打不开。引擎把缺样本的区域标成「无样本」哨兵：该区域\textbf{逐区域静音}并计入 \texttt{silentRegionCount}，其它区域照常发声（不拿别的样本顶替、不广播到第一个样本）。装载/绑定回执逐条列出缺失样本名与可判别理由，分四类：\texttt{not\_found}（文件不存在）、\texttt{unsupported}（格式不受支持——解码器认不出容器或本构建未启用该编解码器）、\texttt{escape}（路径逃逸出采样库沙箱，\texttt{sample=} 越过 instrument 根）、\texttt{other}（文件在但读取/解析失败：截断／字段非法／坏帧／I/O）。每条都带读取器原文，不退回成一句「读不到」。 两条路径要分清：引擎/装载路径就是上面这套——缺样本区域逐区域静音并计入 \texttt{silentRegionCount}；导出与 \texttt{--sfz} 旁路走另一条——缺样本区域\textbf{回退 440 Hz 正弦}，导出回执标 \texttt{fallback=sine(missing=N)}，不会静音。
 
-采样库根由 \texttt{YEBAN\_SAMPLE\_LIBRARY} 决定（非空即原样，每次调用重读）；否则按平台预设：macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}、Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples}（缺省 \texttt{\textasciitilde/.local/share/yeban/samples}）、Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}。音源列表来自 \texttt{assets/samples/manifest.json} 的清单过滤，不是扫目录，自己放进去的 SFZ 不会出现；清单解析失败时列表静默为空，结果缓存 2 秒、过期后台刷新，运行中换清单须重启。相对 SFZ 路径按“工程目录 → 采样库根（剥 \texttt{assets/samples} 前缀）→ 资产/仓库根 → 进程工作目录”顺序找，绝对路径原样；全 miss 时错误逐个列出候选，历史路径有精确重定向，工程旁同名 SFZ 会遮蔽库内版本（此顺序不适用于 \texttt{sample=} 的沙箱解析）。缺音源时救援面板自动弹出，“忽略，不再提醒”按工程持久化，六个入口是下载原音源 / 换同类候选 / 选择本地 SFZ / 重试扫描 / 复制原因 / 去音源管理，同类候选按轨名与路径关键词猜 Kind，可能猜错。未安装提示写“采样库未安装，点此下载（9.4 GiB）”；已安装＝有安装戳 \texttt{.yeban-samples-installed.json} 或清单非空，设备架按钮在同一位从“下载采样库”切成“校验采样库”。
+采样库根由 \texttt{YEBAN\_SAMPLE\_LIBRARY} 决定（非空即原样，每次调用重读）；否则按平台预设：macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}、Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples}（缺省 \texttt{\textasciitilde/.local/share/yeban/samples}）、Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}。音源列表来自 \texttt{assets/samples/manifest.json} 的清单过滤，不是扫目录，自己放进去的 SFZ 不会出现；清单解析失败时列表静默为空，结果缓存 2 秒、过期后台刷新，运行中换清单须重启。相对 SFZ 路径按“工程目录 → 采样库根（剥 \texttt{assets/samples} 前缀）→ 资产/仓库根 → 进程工作目录”顺序找，绝对路径原样；全 miss 时错误逐个列出候选，历史路径有精确重定向，工程旁同名 SFZ 会遮蔽库内版本（此顺序不适用于 \texttt{sample=} 的沙箱解析）。缺音源时救援面板自动弹出，“忽略，不再提醒”按工程持久化，六个入口是下载原音源 / 换同类候选 / 选择本地 SFZ / 重试扫描 / 复制原因 / 去音源管理，同类候选按轨名与路径关键词猜 Kind，可能猜错。未安装提示写“采样库未安装，点此下载（9.4 GiB）”；已安装＝有安装戳 \texttt{.yeban-samples-installed.json} 或清单非空，设备机架的采样库按钮只在可装乐器列表为空时出现：未安装时标“下载采样库”；已有安装戳但列表仍空时标“校验采样库”（点击重跑下载与逐字节校验）；列表非空（正常已安装）时该按钮整体隐藏，包级校验与补装在音源管理里做。设备堆叠页的同名按钮不带这道可见门、常驻显示，标签同样按是否已安装切换。
 
 \textbf{声部池、复音、弯音与滑音}：每轨 SFZ 声部池固定 16 槽（\texttt{SFZ\_VOICES\_PER\_TRACK}，不可配置）。池满时按「非淡出中 $\to$ 触发顺序最老 $\to$ 下标最小」选受害者，套 3 ms 指数淡出后替换；无可窃取声部时新音直接丢弃并计入 \texttt{dropped}，即新音不发声。复音 opcode 与 16 槽叠加、触发时先生效：\texttt{note\_polyphony} 限同一键 $\times$ group 同时发声数（0 = 不限制），\texttt{note\_selfmask} 缺省 on 时只有力度不高于新音的旧声部让位、off 时同键一律让位；\texttt{polyphony}（别名 \texttt{polyphony\_group}）限同 group 跨音高总数（0 = 不限制）。顺序是先 \texttt{note\_polyphony}、再 \texttt{polyphony}，然后才找空槽或窃取。弯音范围由 SFZ 文件按区域声明：\texttt{bend\_up} 缺省 +200 音分、\texttt{bend\_down} 缺省 $-200$ 音分，端点 $\pm9600$ 音分；同轨不同区域可不同；7-bit 轮中位 64，向上按 \texttt{up $\times$ (wheel$-$64) / 63}、向下按 \texttt{down $\times$ (64$-$wheel) / 64}。界面没有弯音范围控件。滑音（portamento）不是独立 opcode，由 SFZ v2 pitch flex envelope（\texttt{egN\_*} 子集）驱动：基准是上一次触发的音，首个音不滑，连奏与非连奏都会滑；输入为 \texttt{egN\_pitch\_oncc140}（有符号半音差）或 \texttt{egN\_pitch\_oncc141}（绝对值），\texttt{depth} 为音分/半音，\texttt{time1} 为秒（0 = 立即到达，可由 \texttt{egN\_time1\_onccY} 调制）；无全局开关，停掉须删 \texttt{egN\_pitch\_oncc14x}。同一时刻只有一路声部在滑音（单 \texttt{porta\_slot}），新起音会接管，先前在滑的声部下一帧回原音高。此处滑音指采样器 portamento，与第 8 章 MIDI 导出把自动化滑音折进弯音曲线同名不同物。同轨多音源时引擎裁决顺序为鼓机 $>$ SFZ $>$ 复音，被忽略方旁路另一方才发声。
 SFZ 扩展 CC 有四个具名常量，取值都大于 127，属 SFZ/ARIA 扩展层，不是标准 MIDI 0--127 控制器，因此不出现在自动化章的 CC 映射表里；写进 \texttt{*\_ccN} 这类调制目标时按下面解释：
