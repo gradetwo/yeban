@@ -94,8 +94,6 @@ dual pan ni balance ; l'export est toujours stéréo, sans option de réduction 
 
 La loi de panoramique par défaut est la puissance constante $-3$ dB ; \texttt{pan\_law} est un champ du projet (les autres choix sont linéaire, puissance constante $-4{,}5$ dB et puissance constante $-6$ dB), et l'interface n'expose pas encore de sélecteur.
 
-La loi de panoramique par défaut est la puissance constante $-3$ dB ; \texttt{pan\_law} est un champ du projet (les autres choix sont linéaire, puissance constante $-4{,}5$ dB et puissance constante $-6$ dB), et l'interface n'expose pas encore de sélecteur.
-
 \subsection{Sourdine / solo et la tranche master}
 
 Le solo suit une règle : dès qu'une piste est en solo, toute piste qui n'est ni en solo ni
@@ -167,9 +165,7 @@ curseur \texttt{eq\_low\_gain} déplaçable, dont la plage vient du contrat d'ef
 programme n'en invente pas une seconde.
 
 % T-FIX-2016872 vocal-polish
-Le noise gate de la liste ci-dessus s'appelle dans tout ce volume Noise Gate (\texttt{NoiseGate}) : ses paramètres s'écrivent depuis MCP ou le projet, tandis que les boutons en un clic du rack ne couvrent toujours que l'EQ, la réverbération et le compresseur. L'entrée «Réduction du bruit vocal (Noise Gate)» du menu Fichier n'exécute que ce gate avec ses paramètres par défaut ; la sémantique du clip et le comportement réel sont au chapitre~\ref{ch:recording-audio}, et les dix plages de paramètres ainsi que les trois valeurs de \texttt{mode} au chapitre~4 (Dynamique) du Manuel de mixage.
-
-L'ordre des étapes de traitement est fixe : EQ $\to$ réverbération $\to$ convolution, la même chaîne d'insertion que l'export et le rendu hors ligne ; les boutons ↑/↓ ne changent que l'ordre de la liste des appareils, pas l'ordre des étapes de traitement --- remonter la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n'est pas ramené en mono, et le matériel fortement panoramiqué n'est donc pas affecté. Quand le traitement de bus n'est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
+Le noise gate de la liste ci-dessus s'appelle dans tout ce volume Noise Gate (\texttt{NoiseGate}) : ses paramètres s'écrivent depuis MCP ou le projet, tandis que les boutons en un clic du rack ne couvrent toujours que l'EQ, la réverbération et le délai. L'entrée «Réduction du bruit vocal (Noise Gate)» du menu Fichier n'exécute que ce gate avec ses paramètres par défaut ; la sémantique du clip et le comportement réel sont au chapitre~\ref{ch:recording-audio}, et les dix plages de paramètres ainsi que les trois valeurs de \texttt{mode} au chapitre~4 (Dynamique) du Manuel de mixage.
 
 L'ordre des étapes de traitement est fixe : EQ $\to$ réverbération $\to$ convolution $\to$ délai, la même chaîne d'insertion que l'export et le rendu hors ligne ; les boutons ↑/↓ ne changent que l'ordre de la liste des appareils, pas l'ordre des étapes de traitement --- remonter la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n'est pas ramené en mono, et le matériel fortement panoramiqué n'est donc pas affecté. Quand le traitement de bus n'est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
 
