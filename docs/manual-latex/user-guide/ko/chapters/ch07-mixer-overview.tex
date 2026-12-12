@@ -205,6 +205,8 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 
 처리 순서는 장치 목록 순서가 아니라 장치 종류별로 고정입니다. 샘플 딜레이 $\to$ 노이즈 소스 $\to$ 게이트 $\to$ 채널 스트립 $\to$ 모듈레이션 $\to$ 트랜지언트 셰이핑 $\to$ 테이프 새추레이션 $\to$ 크러셔 $\to$ 콤(comb) $\to$ 클리퍼 $\to$ Freeverb $\to$ 컨볼루션 리버브 $\to$ 핑퐁 딜레이 $\to$ 리미터 순입니다. 위/아래 이동은 같은 종류 안의 순서만 바꾸며, 리버브를 EQ 위로 옮겨도 리버브가 먼저 처리되지 않습니다. 바이패스와 레이턴시 보상: 바이패스된 장치는 PDC 레이턴시 표에서 제외되며, 선언된 \texttt{latency\_samples}와 파생 레이턴시(리미터 룩어헤드, 테이프 오버샘플링/모듈레이션 중심 지연, 클리퍼 오버샘플링) 모두 세지 않으므로 바이패스 전환으로 보상량이 바뀝니다. 악기 바이패스는 그 악기의 소리 생성을 건너뛰고, 이펙트 바이패스는 신호를 이펙트 주위로 통과시킵니다. 두 경우 모두 바이패스된 장치의 레이턴시는 세지 않습니다. \texttt{latency\_samples}는 프로젝트 샘플레이트 기준 장치가 선언한 샘플 수입니다.
 
+장치 진입면 요약: 효과기 매개변수 계약은 총 17개 그룹이며, 그중 10종은 인터페이스에서 한 번의 클릭으로 설치할 수 있습니다(\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate). 나머지 일곱 그룹 \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher}, \texttt{noise}는 \texttt{BuiltinEffect}에 없고 한 번 클릭 삽입 버튼도 없으며, \texttt{InternalEffect} 매개변수 이름, MCP \texttt{insertDevice} 또는 프리셋 무장을 통해서만 장치 체인에 들어갑니다. 이 일곱 그룹의 삽입 버튼이 없는 것은 설치 누락이 아니라 진입면의 분담 자체입니다.
+
 \section{센드, 버스, 컨트롤 룸}
 
 \subsection{센드와 보조 리턴}
@@ -224,6 +226,8 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 보조 리턴 트랙이 없어도 센드는 한 단계로 만들 수 있습니다. 「새 보내기」를 누르면 호스트가 같은 오퍼레이션 묶음 안에서 먼저 보조 리턴 트랙을 만들고 그다음 이 센드를 연결합니다(한 번의 클릭, 한 번의 실행 취소이며 「트랙을 만든 뒤 연결」의 두 단계가 아닙니다). 보조 리턴가 이미 있으면 선택기에서 대상만 고르면 됩니다(\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} 이 \texttt{send\_create\_ops\_for} 를 호출합니다).
 
 센드와 버스 연결은 라우팅 그래프에서도 편집할 수 있습니다. 하부 독 센드 영역의 그래프(\texttt{routing\_graph.slint}, 콜백은 \texttt{host::wire\_routing\_graph} 경유)는 각 트랙에서 보조 리턴와 마스터 버스로 가는 연결을 그립니다. 확인·끊기·다시 연결이 가능하며 이런 변경도 실행 취소에 들어갑니다.
+
+센드의 기본 게인과 생성 제한을 먼저: 새 센드는 \texttt{gain\_db=None}, 즉 단위 게인 0 dB로 리턴에 풀 레벨로 들어갑니다. “새 센드”를 한 번 클릭하면 리버브 리턴이 즉시 풀 레벨로 울리며, 대부분의 DAW에서 기대하는 낮은 기본 게인과 반대입니다. 만들기 전에 리턴 페이더를 내리거나 만든 직후 센드 게인을 낮추세요. 같은 소스에서 같은 대상으로 다시 만드는 것은 거부되며, 소스 트랙은 MIDI/오디오 트랙만 가능하고 보조 리턴과 마스터 버스는 센드를 만들 수 없습니다. 또한 센드에는 개별 팬도 음소거 스위치도 없습니다: \texttt{RoutingEdge}에는 게인 \texttt{gain\_db}만 있어, 일시적으로 끄려면 게인을 $-$60 dB까지 내리거나 간선을 삭제해야 합니다.
 
 \screenshot{ch07-sends}{하부 독의 '장치' 탭 안의 센드／트랙 라우팅 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시}
 

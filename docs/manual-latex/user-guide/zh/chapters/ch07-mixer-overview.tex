@@ -182,6 +182,8 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 通道条 $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
 
+器件入口面汇总：效果器参数契约共 17 组，其中 10 种可在界面一键装上（\texttt{BuiltinEffect}：EQ、Reverb、Compressor、Delay、Convolution Reverb、Sample Delay、Clipper、Tape Saturation、Limiter、Noise Gate）；其余七组 \texttt{channelStrip}、\texttt{filter}、\texttt{comb}、\texttt{dynEq}、\texttt{transient}、\texttt{crusher}、\texttt{noise} 不在 \texttt{BuiltinEffect} 内，界面没有一键插入入口，只能经 \texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制武装进入设备链。找不到这七组的插入按钮不是漏装，是入口面本就如此分工。
+
 \section{发送、总线与监听控制室}
 
 \subsection{发送与辅助返回}
@@ -205,6 +207,8 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 没有辅助返回轨时也能一步创建发送：点「新建发送」即可，宿主会在同一批操作里先建出辅助返回轨、再连上这条发送——一次点击、一步撤销，不是"先建轨再连边"的两步；已有辅助返回轨时，在目的地选择器里直接选中即可（\texttt{lower\_dock.slint} 的 \texttt{send-create-onestep}、\texttt{host.rs} 调 \texttt{send\_create\_ops\_for}）。
 
 发送与总线的连接也能在路由图上操作：下坞发送区的路由图（\texttt{routing\_graph.slint}，回调经 \texttt{host::wire\_routing\_graph} 接到宿主）画出每条轨到辅助返回、到主总线的连接，可查看、断开、改线；这些改动同样走撤销。
+
+发送的缺省增益与创建限制须先说清：新建发送的 \texttt{gain\_db=None}，即单位增益 0 dB 满量送入返回——一点「新建发送」，混响返回立刻满量响起，与多数 DAW 缺省低增益的预期相反，创建前先把返回推子拉低或创建后立刻调低发送增益。同源同目标重复新建会被拒绝；源轨只能是 MIDI/音频轨，辅助返回与主总线不能建发送。另外，发送没有逐发送声相、也没有静音开关：\texttt{RoutingEdge} 只有增益 \texttt{gain\_db}，要暂时关掉一路发送只能把增益拉到 $-$60 dB 或删边。
 
 \screenshot{ch07-sends}{下坞「设备机架」页签内的发送与轨路由区，显示目标总线、增益与创建/移除入口}
 
