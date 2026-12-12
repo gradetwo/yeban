@@ -457,8 +457,6 @@ mod enabled {
         learn: LearnRuntime,
         /// 外部 24-PPQN MIDI 时钟跟踪器（从主循环实时驱动 BPM 与走带跟随）。
         clock_tracker: yeban_midi_io::MidiClockTracker,
-        /// 统一自动化目标 MIDI Learn 映射表。
-        automation_learn: crate::midi_learn::AutomationLearnTable,
         system_async: bool,
         refresh_gen: u64,
         pending_refresh: Option<(u64, PendingInEnumRx)>,
@@ -491,7 +489,6 @@ mod enabled {
                 unsupported: 0,
                 learn: LearnRuntime::new(learn_save, learn_bindings),
                 clock_tracker: yeban_midi_io::MidiClockTracker::new(),
-                automation_learn: crate::midi_learn::AutomationLearnTable::new(),
                 system_async,
                 refresh_gen: 0,
                 pending_refresh: None,
@@ -861,11 +858,8 @@ mod enabled {
                     }
                 }
                 if !raw_events.is_empty() {
-                    let sync = crate::midi_live::process_live_sync_and_learn(
-                        &raw_events,
-                        &mut self.clock_tracker,
-                        &mut self.automation_learn,
-                    );
+                    let sync =
+                        crate::midi_live::process_live_sync(&raw_events, &mut self.clock_tracker);
                     if let Some(bpm) = sync.clock_bpm
                         && bpm.is_finite()
                         && bpm > 20.0

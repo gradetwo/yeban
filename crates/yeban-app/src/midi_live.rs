@@ -348,22 +348,19 @@ pub fn pump_available(
     }
 }
 
-/// 实时 MIDI 时钟与自动化学习泵结果。
+/// 实时 MIDI 时钟泵结果。
 #[derive(Debug, Clone, Default)]
 pub struct LiveMidiSyncReport {
     /// 外部时钟检测到的最新 BPM（若本次收到时钟脉冲）。
     pub clock_bpm: Option<f64>,
     /// 外部时钟走带状态变化（`Some(true)` 启动/继续，`Some(false)` 停止）。
     pub clock_running: Option<bool>,
-    /// 本次触发的自动化学习映射 `(目标, 映射后物理值)`。
-    pub learned_updates: Vec<(yeban_model::AutomationTarget, f32)>,
 }
 
-/// 在实时 MIDI 泵中同步驱动外部 24-PPQN 时钟跟踪器与自动化 MIDI Learn 表。
-pub fn process_live_sync_and_learn(
+/// 在实时 MIDI 泵中同步驱动外部 24-PPQN 时钟跟踪器。
+pub fn process_live_sync(
     events: &[MidiEvent],
     clock: &mut yeban_midi_io::MidiClockTracker,
-    learn: &mut crate::midi_learn::AutomationLearnTable,
 ) -> LiveMidiSyncReport {
     let mut report = LiveMidiSyncReport::default();
     for &event in events {
@@ -380,9 +377,6 @@ pub fn process_live_sync_and_learn(
                     report.clock_bpm = clock.bpm();
                 }
             }
-        }
-        if let Some(update) = learn.handle_event(event) {
-            report.learned_updates.push(update);
         }
     }
     report
