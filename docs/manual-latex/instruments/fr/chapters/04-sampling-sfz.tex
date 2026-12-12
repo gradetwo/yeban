@@ -20,14 +20,14 @@ Plusieurs endroits de l'interface utilisateur disent "SFZ" ou "sample library" ;
 \small
 \begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
 \hline
-Entry point & Actual action & Binds current track? \\
+Point d'entrée & Action réelle & Lie la piste actuelle ? \\
 \hline
-Device rack "+ Load SFZ" / left-library sample entry & Opens the instrument manager; choosing an item loads it onto the current track & Yes, writes the track sampler \\
-Top module bar "Load SFZ" & Chooses an SFZ as the export/audition source and reports regions plus a probe reading & No, does not change track binding \\
-File menu "Load SFZ sound library..." & Same module action as the top bar & No, current implementation does not write track binding \\
+Rack de périphériques « + Load SFZ » / entrée d'échantillon de la bibliothèque de gauche & Ouvre le gestionnaire d'instruments ; choisir un élément le charge sur la piste actuelle & Oui, écrit l'échantillonneur de la piste \\
+Barre de module supérieure « Load SFZ » & Choisit une SFZ comme source d'exportation/d'audition et rapporte les régions ainsi qu'une lecture de sonde & Non, ne modifie pas la liaison de la piste \\
+Menu Fichier « Load SFZ sound library... » & Même action de module que la barre supérieure & Non, l'implémentation actuelle n'écrit pas la liaison de la piste \\
 \hline
 \end{tabular}
-\caption{What the three SFZ entry points actually do}
+\caption{Ce que font réellement les trois points d'entrée SFZ}
 \label{tab:sfz-entry}
 \end{table}
 
@@ -100,7 +100,7 @@ Yeban dirige les échantillons selon leur suffixe : \texttt{.wav}/\texttt{.wave}
 \small
 \begin{tabular}{@{}p{0.30\linewidth}p{0.60\linewidth}@{}}
 \hline
-Situation & de Yeban behavior \\
+Situation & Comportement de Yeban \\
 \hline
 Mono/stéréo WAV, AIFF, FLAC, OGG, etc. & Décodage normal (les gros fichiers WAV/AIFF/FLAC prennent en charge le streaming DFD) ; la stéréo conserve gauche et droite \\
 Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\
@@ -108,9 +108,12 @@ Sample rate differs from project & No resampling; playback-rate conversion, orig
 More than two channels & Explicitly rejects that sample \\
 \texttt{sample=*silence} & Built-in silent pseudo-sample: the region exists and triggers, but produces no sound \\
 \texttt{\#include} missing or unmatched & Loading continues; each issue goes into include\_issues \\
+Fréquence d'échantillonnage différente de celle du projet & Pas de rééchantillonnage ; conversion par vitesse de lecture, fréquence d'origine conservée dans le rapport \\
+Plus de deux canaux & Rejette explicitement cet échantillon \\
+\texttt{\#include} manquant ou sans correspondance & Le chargement continue ; chaque problème va dans include\_issues \\
 \hline
 \end{tabular}
-\caption{How sample reads succeed and fail}
+\caption{Comment les lectures d'échantillons réussissent et échouent}
 \label{tab:sfz-samples}
 \end{table}
 
@@ -253,18 +256,18 @@ L'échantillonnage dispose aussi d'une sortie par lots sans fenêtre : \texttt{y
 \small
 \begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
 \hline
-Section & In-app help anchor \\
+Section & Ancre d'aide intégrée \\
 \hline
-What SFZ is, and what it is not & \texttt{sfz-what-it-is} \\
-Three entry points, three destinations & \texttt{sfz-entry-points} \\
-Key ranges, root keys, and velocity layers & \texttt{sfz-zones-velocity} \\
-Supported files and fallbacks & \texttt{sfz-file-fallback} \\
+Ce qu'est SFZ, et ce qu'il n'est pas & \texttt{sfz-what-it-is} \\
+Trois points d'entrée, trois destinations & \texttt{sfz-entry-points} \\
+Plages de notes, notes de base et couches de vélocité & \texttt{sfz-zones-velocity} \\
+Fichiers pris en charge et replis & \texttt{sfz-file-fallback} \\
 Comparaison décisionnelle : one-shot, multisample bouclé et multi-micro & \texttt{sfz-sample-path-comparison} \\
-Sample-library management & \texttt{sfz-library-management} \\
-Troubleshooting & \texttt{sfz-troubleshooting} \\
+Gestion des bibliothèques d'échantillons & \texttt{sfz-library-management} \\
+Dépannage & \texttt{sfz-troubleshooting} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 4}
+\caption{Mappage thématique de l'aide pour le chapitre 4}
 \end{table}
 
 \section*{Further Reading}
