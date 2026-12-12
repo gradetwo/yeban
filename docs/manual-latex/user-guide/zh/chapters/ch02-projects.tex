@@ -401,6 +401,8 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 版本只有提交图谱这一套：没有命名版本、命名检查点或里程碑标记，想留一个有名有姓的里程碑，就「另存为」一份工程文件。要对比两版编曲的差异，MCP 的 \texttt{compare\_song\_snapshots} 把两份 Songmap 快照（\texttt{get\_song\_overview} 的结果原样）做 A/B diff，按小节列出差值与增删；它只读，不改工程。
 
+提交与撤销的上限和拒绝面一并登记如下。一次提交最多携带 250000 条子操作（\texttt{MAX\_COMMIT\_OPS}）；超过上限会被响亮拒绝（\texttt{BatchTooLarge}），不会静默截断，出口是分批提交（每批仍是一步撤销）或缩小选区。经 MCP 的 \texttt{yeban\_undo}/\texttt{yeban\_redo} 一次最多撤销或重做 10000 步（\texttt{MAX\_STEPS}），\texttt{steps} 缺省为 1；\texttt{steps} 必须是至少为 1 的整数，0、负数或非整数按 \texttt{InvalidParameterRange} 拒绝，给出大于 10000 的值则按 10000 步夹取执行。撤销或重做被拒时，原因属于 \texttt{UndoRefusal} 拒绝面：\texttt{NoHistory}（没有可撤销的历史）、\texttt{NoRedo}（没有可重做的步骤，游标已在头上）、\texttt{NoBranch}（活跃分支不在提交图谱里，图谱未初始化或被外部改坏）、\texttt{NotAtCommitBoundary}（撤销位置不落在提交边界上）、\texttt{Model}（模型层拒绝，工程保持原样）、\texttt{StateMismatch}（重做栈与当前工程不一致，典型情形是保存已撤销的工程后重开，此时重做被拒）、\texttt{RolledBack}（多步撤销或重做中途失败，整批回滚，工程与游标回到批前）、\texttt{Serialization}（工程容器写出失败）与 \texttt{BatchTooLarge}（一次提交的子操作超过上限）。历史面板与顶栏的分支标签 \texttt{main} 与「无分支」是固定标识：主分支恒显示 \texttt{main}，没有活跃分支时恒显示「无分支」，两处都保留原文、不做本地化，九种界面语言下看到的都是这两个字面量。
+
 \screenshot{ch02-undo-tree}{编曲版本时光机图谱，选中某个历史节点并高亮}
 
 \subsection{无障碍总览}
