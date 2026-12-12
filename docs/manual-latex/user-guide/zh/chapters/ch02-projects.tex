@@ -354,6 +354,15 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 工程采样率不等于导出采样率。GUI 的 WAV 导出框里「采样率 Hz」一格留空或填 \texttt{auto} 时跟随工程（\texttt{project.sample\_rate()}），填具体 Hz 则覆盖本次导出的采样率（不一致时重采样）；该覆盖只影响本次输出，不写回工程，也不改变工程的音频采样率。MCP 的 \texttt{yeban\_render\_master} 用显式 \texttt{sampleRate} 走同一条覆盖口径。
 
+工程采样率不等于导出采样率，也没有「导出时换率」这条路径。GUI 的 WAV 导出框里「采样率 Hz」一格留空或填 \texttt{auto} 时跟随工程（\texttt{project.sample\_rate()}）；填了具体 Hz 且与工程率不同时，导出以 \texttt{SampleRateMismatch} 响亮拒绝、一个字节都不写——绝不静默重采样，与第 8 章「导出音频」同一条规矩。这个字段只用来复述工程率，不写回工程，也不改变工程的采样率。MCP 的 \texttt{yeban\_render\_master} 走的是另一条路：显式 \texttt{sampleRate} 是按目标率重新渲染（引擎直接以该率生成帧），不是对已渲染的结果重采样。
+
+采样率转换真正发生的只有两条路径，档位不同，别把一档的数字套到另一档：
+
+\begin{itemize}
+  \item \textbf{导入 / 离线}（素材率 $\to$ 工程率）：rubato 多相 sinc，\textbf{256 抽头}、BlackmanHarris2 窗、1024 帧一块；源率与目标率上限 768 kHz，升采样比例不超过 $1000\times$；输出长度以「源帧 $\times$ 目标率 $\div$ 源率」为靶：向下取整与向上取整各占一端，允许区间从「向下取整减容差」到「向上取整加容差」（容差取千分之一与 8 帧中的大者，短于 4096 帧的片段再放宽 256 帧）；实测长度出界即长度契约违约、响亮报错，不静默截断，也不静默补零。
+  \item \textbf{实时通路}（设备率 $\neq$ 工程率）：自研流式窗化 sinc，\textbf{32 抽头}、256 相位、恒定延迟 \textbf{16 输入帧}；精度低于导入档，延迟固定、不随率变化。面板上的「正在实时转换」与设备率回落见第 11 章。
+\end{itemize}
+
 速度与时间码口径：走带时间码可点击敲入定位，四种语法为纯小节号、小节:拍、三段冒号与 BBB.BB.TTT；三段冒号末段 $\geq$60 或写满 3 位时按小节:拍:tick 解，否则按时:分:秒解。无效输入响亮提示且不跳转。时:分:秒按基准 BPM 换算，不按速度图积分，这是例外。点按测速只在启动选择器填新建工程速度：至少点 2 次，间隔 $>$2000 ms 重开一轮，按总跨度均值算，结果钳到 20--999；这与走带 BPM 编辑越界响亮拒绝不同。缺省 BPM 为 120，走带读数两位小数、可入小数；读数只是基准 \texttt{project.bpm}，有速度图时不随播放头变速。MCP \texttt{setTempo} 写基准速度，\texttt{setTempoPoint} 写映射点：\texttt{bpm} 为 \texttt{null} 删点、缺键不是删除、tick $\geq$1、删不存在的点报错。速度图分段常速、阶跃切换，无渐变。
 
 \screenshot{ch02-new-project-details}{新建工程一栏，显示速度、调号、拍号、采样率四个输入}
