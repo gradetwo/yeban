@@ -6307,6 +6307,12 @@ fn resolve_audition_projects(
         crate::proposals::AuditionBranchSource::Empty => {
             let Some(main) = source.current_project() else {
                 apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
+
+                apply_audition_toast(
+                    ui,
+                    &crate::tr!("暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"),
+                    None,
+                );
                 return None;
             };
             match default_proposal_for(&main) {
@@ -6317,6 +6323,20 @@ fn resolve_audition_projects(
                 }
                 DefaultProposal::NoSavedState => {
                     apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
+
+                    apply_audition_toast(
+                        ui,
+                        &crate::tr!("与上次保存无差异，没有可试听的内容"),
+                        None,
+                    );
+                    return None;
+                }
+                DefaultProposal::NoSavedState => {
+                    apply_audition_toast(
+                        ui,
+                        &crate::tr!("还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"),
+                        None,
+                    );
                     return None;
                 }
             }
@@ -6328,6 +6348,22 @@ fn resolve_audition_projects(
         }
         crate::proposals::AuditionBranchSource::Fault(reason) => {
             apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, Some(&reason));
+
+                apply_audition_toast(
+                    ui,
+                    &crate::tr!("还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"),
+                    None,
+                );
+                return None;
+            };
+            Some((main, saved, crate::tr!("上次保存的工程")))
+        }
+        crate::proposals::AuditionBranchSource::Fault(reason) => {
+            apply_audition_toast(
+                ui,
+                &crate::tr!("暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"),
+                Some(&reason),
+            );
             None
         }
     }

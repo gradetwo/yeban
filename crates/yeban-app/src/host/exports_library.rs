@@ -5200,7 +5200,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                     let _ = tx.send(res);
                 });
             if let Err(err) = spawn_res {
-                ui.set_sound_library_status(format!("启动后台删除失败：{err}").into());
+                ui.set_sound_library_status(crate::l9!(current_language(); format!("启动后台删除失败：{err}"); format!("Failed to start the background deletion: {err}"); format!("Échec du démarrage de la suppression en arrière-plan : {err}"); format!("No se pudo iniciar la eliminación en segundo plano: {err}"); format!("Falha ao iniciar a exclusão em segundo plano: {err}"); format!("バックグラウンド削除の開始に失敗しました：{err}"); format!("백그라운드 삭제 시작 실패: {err}"); format!("Не удалось запустить фоновое удаление: {err}"); format!("Hintergrundlöschung konnte nicht gestartet werden: {err}")).into());
                 ui.set_sound_library_status_is_error(true);
                 return;
             }

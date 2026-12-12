@@ -4021,7 +4021,7 @@ pub fn wire_aether_actions(
             let pitches = match parse_chord_pitches(chord.as_str()) {
                 Ok(pitches) => pitches,
                 Err(err) => {
-                    ui.set_module_status(format!("试听: {err}").into());
+                    ui.set_module_status(crate::l9!(current_language(); format!("试听: {err}"); format!("Audition: {err}"); format!("Écoute : {err}"); format!("Escucha: {err}"); format!("Audição: {err}"); format!("試聴: {err}"); format!("미리 듣기: {err}"); format!("Прослушивание: {err}"); format!("Vorhören: {err}")).into());
                     ui.set_module_status_succeeded(false);
                     return;
                 }

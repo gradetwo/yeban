@@ -7130,7 +7130,7 @@ pub(super) fn apply_pending_sample_library_download(
             ui.set_sample_library_status("采样库下载已取消（未留下半成品）".into());
         }
         Err(error) => {
-            ui.set_sample_library_status(format!("采样库下载失败：{error}").into());
+            ui.set_sample_library_status(crate::l9!(current_language(); format!("采样库下载失败：{error}"); format!("Sample library download failed: {error}"); format!("Échec du téléchargement de la bibliothèque d'échantillons : {error}"); format!("Error al descargar la biblioteca de muestras: {error}"); format!("Falha ao baixar a biblioteca de amostras: {error}"); format!("サンプルライブラリのダウンロードに失敗しました：{error}"); format!("샘플 라이브러리 다운로드 실패: {error}"); format!("Не удалось скачать библиотеку сэмплов: {error}"); format!("Download der Sample-Bibliothek fehlgeschlagen: {error}")).into());
         }
     }
     ui.set_sample_library_downloading(false);
