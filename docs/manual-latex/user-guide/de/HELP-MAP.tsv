@@ -25,6 +25,7 @@ chapter	section	anchor
 03	Spurübergreifendes Ziehen und Spurwechsel	clips-cross-track
 03	Plugins und ARA: scannen, laden, binden	plugins-ara-panel
 03	SFZ und Sample-Bibliothek	sfz-sample-library
+03	Spur einfrieren	tracks-freeze
 04	Rolle öffnen / zwei Dimensionen	roll-open-view
 04	Zoomen und Scrollen	roll-zoom-framing
 04	Noten zeichnen und Auswahl	roll-note-entry

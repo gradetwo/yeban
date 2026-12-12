@@ -25,6 +25,7 @@ chapter	section	anchor
 03	Перетаскивание между дорожками и смена дорожки	clips-cross-track
 03	Плагины и ARA: сканирование, загрузка, привязка	plugins-ara-panel
 03	SFZ и библиотека сэмплов	sfz-sample-library
+03	Заморозка дорожки	tracks-freeze
 04	Открытие ролла / два измерения	roll-open-view
 04	Масштабирование и прокрутка	roll-zoom-framing
 04	Рисование нот и выделение	roll-note-entry

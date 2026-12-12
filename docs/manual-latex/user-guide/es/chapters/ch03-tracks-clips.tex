@@ -183,7 +183,7 @@ Al arrastrar un clip, el destino sale de ese par: con el ajuste activado, el tic
 Arrastrar el borde de un clip cambia solo su extensión temporal, no la altura ni el
 tiempo relativo de sus notas (en un clip de audio, arrastrar el borde cambia tres cosas a la vez: el rango de reproducción, el inicio dentro del material desplazado hacia atrás según lo recortado al arrastrar el borde izquierdo, y un fundido de entrada (borde izquierdo) o de salida (borde derecho) acortado en la misma medida). Para unir
 clips adyacentes en una sola pieza continua, alinea primero sus límites y luego
-fusiona; los dos clips se convierten en uno y deshacer los restaura. La fusión solo admite colocaciones MIDI simples contiguas en la misma pista; las colocaciones de audio y las que tienen bucle, silencio, fundido, desplazamiento o inicio dentro del material no se pueden fusionar, y la entrada informa del motivo cuando no se cumplen las condiciones.
+fusiona; los dos clips se convierten en uno y deshacer los restaura. La fusión solo admite colocaciones MIDI simples contiguas en la misma pista; las colocaciones de audio y las que tienen bucle, silencio, fundido, desplazamiento o inicio dentro del material no se pueden fusionar, y cuando no se cumplen las condiciones, la entrada rechaza solo con el mensaje genérico: «Fusionar clips no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora.», sin indicar qué condición falta.
 
 Fusionar no es libre: solo se aplica a colocaciones MIDI simples, en la misma pista, al
 menos dos y estrictamente pegadas de extremo a extremo (el final de un clip es
@@ -636,8 +636,8 @@ Dónde está el conmutador: esta versión elige el modo con el ajuste \texttt{sc
 \section{Congelar una pista: qué se bloquea y qué sigue funcionando}
 
 El campo \texttt{frozen} de una pista es \textbf{de tres estados}: si falta, la
-pista no está congelada; un \texttt{false} explícito significa lo mismo que la
-ausencia (no congelada); \texttt{true} significa congelada. Un proyecto antiguo
+pista no está congelada; \texttt{true} significa congelada; un \texttt{false} explícito significa lo mismo que la
+ausencia (no congelada). Un proyecto antiguo
 sin esa clave se lee como \emph{no congelada} (\texttt{TrackV3::is\_frozen()}).
 
 Al congelar, Yeban renderiza la pista fuera de línea en una señal de audio
@@ -700,6 +700,7 @@ Parámetros de clip / matriz de lanzamiento & \texttt{clips-launch-matrix} \\
 Arrastre entre pistas y cambio de pista & \texttt{clips-cross-track} \\
 Plug-in y ARA: escanear, cargar, vincular & \texttt{plugins-ara-panel} \\
 SFZ y biblioteca de samples & \texttt{sfz-sample-library} \\
+Congelar una pista & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

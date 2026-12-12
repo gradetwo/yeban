@@ -186,7 +186,7 @@ Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonh
 das relative Timing seiner Noten (bei einer Audiospur ändert das Ziehen der Kante drei Dinge zugleich: den Wiedergabebereich, den Materialstart um die gekürzte Menge nach hinten (nur an der linken Kante) und einen um dieselbe Menge kürzeren Fade-in (links) bzw. Fade-out (rechts)). Um
 benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
 Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
-Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „合并片段没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。“ — welche Bedingung im Einzelnen fehlt, nennt sie nicht.
+Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „Clips zusammenführen wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar.“ — welche Bedingung im Einzelnen fehlt, nennt sie nicht.
 
 Zusammengeführt wird nicht beliebig: Die Aktion gilt nur für einfache MIDI-Platzierungen
 auf derselben Spur, mindestens zwei an der Zahl, mit strikt aneinanderliegenden Grenzen
@@ -650,8 +650,8 @@ Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung \tex
 \section{Spur einfrieren: was gesperrt wird, was weiterläuft}
 
 Das Feld \texttt{frozen} einer Spur ist \textbf{dreiwertig}: fehlt es, ist die Spur
-nicht eingefroren; ein ausdrückliches \texttt{false} bedeutet dasselbe wie das
-Fehlen (nicht eingefroren); \texttt{true} bedeutet eingefroren. Ein älteres
+nicht eingefroren; \texttt{true} bedeutet eingefroren; ein ausdrückliches \texttt{false} bedeutet dasselbe wie das
+Fehlen (nicht eingefroren). Ein älteres
 Projekt ohne
 diesen Schlüssel wird beim Laden als \emph{nicht eingefroren} gelesen
 (\texttt{TrackV3::is\_frozen()}).
@@ -709,6 +709,7 @@ Clip-Parameter / Launch-Matrix & \texttt{clips-launch-matrix} \\
 Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
 Plugins und ARA: scannen, laden, binden & \texttt{plugins-ara-panel} \\
 SFZ und Sample-Bibliothek & \texttt{sfz-sample-library} \\
+Spur einfrieren & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

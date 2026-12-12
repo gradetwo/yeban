@@ -185,7 +185,7 @@ A clip drag lands on that pair: with snapping on, the target tick is rounded ont
 Dragging a clip's edge changes only its time span, not the pitch or relative timing of
 its notes (for an audio clip the edge drag changes three things at once: the playback range, the in-source start moved back by the trimmed amount when you drag the left edge, and a fade-in (left edge) or fade-out (right edge) shortened by the same amount). To join adjacent clips into one
 continuous piece, align their boundaries first, then merge; the two clips become one
-and undo restores them. Merge only works on plain MIDI placements that are end-to-end on the same track; audio placements and placements with a loop, mute, fade, nudge, or in-clip start cannot be merged, and the entry reports the reason when the conditions are not met.
+and undo restores them. Merge only works on plain MIDI placements that are end-to-end on the same track; audio placements and placements with a loop, mute, fade, nudge, or in-clip start cannot be merged, and when the conditions are not met, the entry refuses with only the generic message: ``Merge Clips didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now.'' --- it does not say which condition is missing.
 
 Merging is not free-for-all: it only applies to plain MIDI placements that sit on the
 same track, number at least two, and abut strictly end to start (one clip's end tick is
@@ -687,6 +687,7 @@ Clip parameters / launch matrix & \texttt{clips-launch-matrix} \\
 Cross-track drag and track change & \texttt{clips-cross-track} \\
 Plugins and ARA: scan, load, bind & \texttt{plugins-ara-panel} \\
 SFZ and sample-library management & \texttt{sfz-sample-library} \\
+Track freeze & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

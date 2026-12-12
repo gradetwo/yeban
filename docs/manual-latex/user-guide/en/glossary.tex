@@ -9,6 +9,8 @@
   \item[asset pool] The collection of samples/materials embedded in a project, addressed by content hash. 资产池.
   \item[content hash] The SHA-256 identity of an asset in the pool. 内容哈希.
   \item[track] One row/path in the arrangement area, carrying clips and a device chain. 轨道.
+  \item[freeze] Rendering a track offline into a baked audio signal (bake) and playing back from the bake; while frozen, content changes are locked, but volume, pan, send gain, mute and solo stay adjustable. 冻结.
+  \item[bounce] Placing already-rendered audio clips onto a target audio track, automatically muting the source track in the same undoable batch. 原地并轨.
   \item[master bus] The special track to which all tracks sum; it produces no file in stem export but is named in the skipped list. 主总线.
   \item[clip] A segment of MIDI notes or audio on the timeline. 片段.
   \item[section] A structural segment of the arrangement; modeled by SectionV3. 节.

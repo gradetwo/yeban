@@ -173,6 +173,10 @@ Le déplacement d'un clip atterrit selon cette paire : accrochage actif, le tick
 
 Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour un clip audio, tirer le bord change trois choses à la fois : la plage de lecture, le point de départ dans le matériau reculé de la quantité rognée quand on tire le bord gauche, et un fondu d'entrée (bord gauche) ou de sortie (bord droit) raccourci d'autant). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière. La fusion ne prend en charge que les placements MIDI simples, bout à bout sur la même piste ; les placements audio et ceux avec boucle, sourdine, fondu, décalage ou point de départ interne au matériau ne peuvent pas être fusionnés, et l'entrée indique la raison lorsque les conditions ne sont pas remplies.
 
+, l'entrée refuse avec seulement le message générique : « Fusionner les clips n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé
+
+Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment. » — elle ne dit pas quelle condition manque.
+
 La fusion n'est pas libre : elle ne s'applique qu'à des placements MIDI simples, sur la
 même piste, au nombre d'au moins deux, et strictement bout à bout (la fin d'un clip est
 exactement le début du suivant). Tout placement portant une boucle, un mute, des fondus,
@@ -676,6 +680,7 @@ Paramètres du clip / matrice de lancement de clips & \texttt{clips-launch-matri
 Glisser-déposer inter-pistes et changement de piste & \texttt{clips-cross-track} \\
 Plugins et ARA : analyse, chargement et liaison & \texttt{plugins-ara-panel} \\
 SFZ et gestion de la bibliothèque d'échantillons & \texttt{sfz-sample-library} \\
+Geler une piste & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

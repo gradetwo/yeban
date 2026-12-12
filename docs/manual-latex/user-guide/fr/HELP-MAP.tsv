@@ -25,6 +25,7 @@ chapter	section	anchor
 03	Glisser-déposer inter-pistes et changement de piste	clips-cross-track
 03	Plugins et ARA : analyse, chargement et liaison	plugins-ara-panel
 03	SFZ et gestion de la bibliothèque d'échantillons	sfz-sample-library
+03	Geler une piste	tracks-freeze
 04	Ouvrir le rouleau / deux dimensions	roll-open-view
 04	Zoom et défilement	roll-zoom-framing
 04	Dessiner des notes et sélection	roll-note-entry
