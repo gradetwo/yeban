@@ -262,6 +262,53 @@ Restoring defaults: there is no restore-defaults or reset-keybindings option. Ke
 
 Keyboard-layout rules: resolution has two entry points, physical keys (\texttt{PhysicalKey} scan codes) and logical characters, and the GUI uses logical keys (\texttt{resolve\_logical}). On non-QWERTY layouts letter keys therefore match by character (the letter printed on the keycap is the letter that fires), while symbol keys (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) differ in position and character across layouts, so their matching varies by layout; if a symbol key stops working after a layout change, check by character position first.
 
+\subsection{Folding Scope, MIDI Learn, and Hint Surfaces}
+
+Scope of platform folding: the canonical form \texttt{Cmd/Ctrl+} is kept in
+the policy table itself and in this chapter; both display surfaces fold it to
+the single-platform form --- the in-app Help $\to$ Keyboard Shortcuts panel
+and the \texttt{--print-shortcuts} printout alike show \texttt{Cmd+} on macOS
+and \texttt{Ctrl+} elsewhere. Folding is therefore not limited to the print
+path, and the panel does not retain the canonical form either; to check the
+canonical spelling, use this chapter or the policy table source. The hint
+surfaces below are the exceptions: the status-bar hint string keeps the
+canonical form, while command-palette shortcut chips are already folded.
+
+Keyboard bindings, MIDI learn, and macro rebinding are three different things.
+Keyboard bindings are compile-time constants with no rebinding entry point
+(see the capability boundaries above). MIDI learn binds an external
+controller's CC number (0--127, channel-agnostic, at most one target per
+controller, up to 64 bindings; a controller already bound to a different
+target is refused rather than silently rebound): in the MIDI settings, arm
+``learn selected track volume'' or ``learn selected track pan'', and the next
+CC to arrive is captured and bound to that target; turning that controller
+then drives the currently selected track's volume or pan. Bindings are stored
+in the machine-local settings (they do not travel with the project) and can be
+deleted from the settings list. MIDI learn changes no keyboard binding.
+Macro rebinding, in turn, re-points one track parameter macro's mapping at a
+different automation target (the mapping depth is kept when the unit is the
+same and reset to the new target's default depth when it differs); a macro is
+a parameter macro, not a key binding and not macro command recording.
+
+Hint surfaces, registered: the status bar carries a fixed shortcut hint
+string (accessibility id \texttt{status-bar-shortcut-tip}) listing, in order,
+Space play/pause, Tab move focus (Arrangement view), F5/F6 switch view, 1--5
+tools, [ ] A/B blind audition, zoom \texttt{= / Cmd/Ctrl+=} and
+\texttt{- / Cmd/Ctrl+-}, and Shift+Z fit arrangement; the zoom item keeps the
+canonical \texttt{Cmd/Ctrl+} form and is not platform-folded. After saving a
+project, that spot temporarily shows the save result instead and the hint
+string is hidden. In the Arrangement view the status bar adds a marquee hint
+(\texttt{status-bar-marquee-hint}): Shift adds to the selection, Ctrl/Cmd
+subtracts --- note the reversed Ctrl/Cmd order compared with the canonical
+form. Each command-palette row carries a category chip on its right; commands
+that have a shortcut carry an additional shortcut chip whose key is already
+platform-folded (\texttt{Cmd+} on macOS, \texttt{Ctrl+} elsewhere), and
+commands without a shortcut have no such chip; an ESC chip sits at the top of
+the palette. Chips are display only --- clicking the row executes the command.
+A few command titles still embed the canonical form (for example
+\texttt{Cmd/Ctrl+S} in the save-project title) alongside the folded chip; that
+does not mean a different key.
+
 \subsection{The IME exception}
 
 Two different rules apply, depending on whether an IME is composing text

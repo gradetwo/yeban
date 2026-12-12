@@ -252,6 +252,62 @@ Restaurer les valeurs par défaut : il n'y a pas d'option de restauration ou de 
 
 Règles de disposition du clavier : la résolution a deux entrées, les touches physiques (codes de balayage \texttt{PhysicalKey}) et les caractères logiques, et l'interface graphique utilise les touches logiques (\texttt{resolve\_logical}). Sur les dispositions non-QWERTY, les lettres correspondent donc par caractère (la lettre imprimée sur la touche déclenche), tandis que les symboles (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) diffèrent en position et en caractère selon la disposition, donc leur correspondance varie ; si un symbole cesse de fonctionner après un changement de disposition, vérifier d'abord par position de caractère.
 
+\subsection{Portée du pliage, MIDI learn et surfaces d'aide}
+
+Portée du pliage par plateforme : la notation canonique \texttt{Cmd/Ctrl+} est
+conservée dans le tableau des stratégies lui-même et dans ce chapitre ; les
+deux surfaces d'affichage la plient vers la forme mono-plateforme --- le
+panneau intégré Aide $\to$ Raccourcis clavier comme la sortie de
+\texttt{--print-shortcuts} affichent \texttt{Cmd+} sur macOS et
+\texttt{Ctrl+} ailleurs. Le pliage ne se limite donc pas au chemin
+d'impression, et le panneau ne conserve pas non plus la forme canonique ; pour
+vérifier l'écriture canonique, utilisez ce chapitre ou le code source du
+tableau des stratégies. Les surfaces d'aide ci-dessous sont les exceptions :
+la chaîne d'aide de la barre d'état conserve la forme canonique, tandis que
+les badges de raccourci de la palette de commandes sont déjà pliés.
+
+Les affectations clavier, MIDI learn et la réaffectation de macro sont trois
+choses différentes. Les affectations clavier sont des constantes de
+compilation, sans point d'entrée pour réassigner (voir les limites de capacité
+ci-dessus). MIDI learn affecte le numéro CC d'un contrôleur externe (0--127,
+indépendant du canal, au plus une cible par contrôleur, jusqu'à 64
+affectations ; un contrôleur déjà affecté à une autre cible est refusé plutôt
+que réaffecté en silence) : dans les réglages MIDI, on arme « apprendre le
+volume de la piste sélectionnée » ou « apprendre le panoramique de la piste
+sélectionnée », et le prochain CC reçu est capturé et affecté à cette cible ;
+tourner ce contrôleur pilote alors le volume ou le panoramique de la piste
+actuellement sélectionnée. Les affectations sont stockées dans les réglages
+locaux de la machine (elles ne voyagent pas avec le projet) et peuvent être
+supprimées de la liste des réglages. MIDI learn ne modifie aucune affectation
+clavier. La réaffectation de macro, elle, redirige la correspondance d'une
+macro de paramètres de piste vers une autre cible d'automation (la profondeur
+est conservée si l'unité est la même et réinitialisée à la profondeur par
+défaut de la nouvelle cible si elle diffère) ; une macro est une macro de
+paramètres, ni une affectation de touche ni un enregistrement de commandes
+macro.
+
+Surfaces d'aide, enregistrées : la barre d'état porte une chaîne d'aide fixe
+(id d'accessibilité \texttt{status-bar-shortcut-tip}) énumérant, dans l'ordre,
+Space lecture/pause, Tab déplacement du focus (vue Arrangement), F5/F6
+changement de vue, 1--5 outils, [ ] écoute aveugle A/B, zoom
+\texttt{= / Cmd/Ctrl+=} et \texttt{- / Cmd/Ctrl+-}, et Shift+Z ajuster
+l'arrangement ; l'élément de zoom conserve la forme canonique
+\texttt{Cmd/Ctrl+} et n'est pas plié par plateforme. Après l'enregistrement
+d'un projet, cet emplacement affiche temporairement le résultat de
+l'enregistrement et la chaîne d'aide est masquée. En vue Arrangement, la barre
+d'état ajoute une aide de sélection par cadre
+(\texttt{status-bar-marquee-hint}) : Shift ajoute à la sélection, Ctrl/Cmd
+retire --- notez l'ordre inversé Ctrl/Cmd par rapport à la forme canonique.
+Chaque ligne de la palette de commandes porte à droite un badge de catégorie ;
+les commandes dotées d'un raccourci portent en plus un badge de raccourci dont
+la touche est déjà pliée par plateforme (\texttt{Cmd+} sur macOS,
+\texttt{Ctrl+} ailleurs), et les commandes sans raccourci n'ont pas ce badge ;
+un badge ESC se trouve en haut de la palette. Les badges ne sont qu'un
+affichage : cliquer la ligne exécute la commande. Quelques titres de commande
+intègrent encore la forme canonique (par exemple \texttt{Cmd/Ctrl+S} dans le
+titre d'enregistrement du projet) à côté du badge plié ; cela ne désigne pas
+une autre touche.
+
 \subsection{L'exception IME}
 
 Deux règles différentes s'appliquent, selon qu'une méthode de saisie compose du texte

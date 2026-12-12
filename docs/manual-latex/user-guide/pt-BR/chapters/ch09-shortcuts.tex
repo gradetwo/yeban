@@ -239,6 +239,57 @@ Restaurar padrões: não há opção para restaurar padrões nem redefinir as te
 
 Regras de layout do teclado: a resolução tem duas entradas, teclas físicas (códigos de varredura \texttt{PhysicalKey}) e caracteres lógicos, e a interface gráfica usa teclas lógicas (\texttt{resolve\_logical}). Em layouts não-QWERTY as letras correspondem por caractere (dispara a letra impressa na tecla), enquanto os símbolos (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) diferem em posição e caractere entre layouts, então a correspondência varia; se um símbolo parar de funcionar após trocar o layout, verifique primeiro pela posição do caractere.
 
+\subsection{Alcance da dobra, MIDI learn e superfícies de dica}
+
+Alcance da dobra por plataforma: a forma canônica \texttt{Cmd/Ctrl+} é mantida
+na própria tabela de política e neste capítulo; ambas as superfícies de
+exibição a dobram para a forma de uma única plataforma --- tanto o painel
+interno Ajuda $\to$ Atalhos de teclado quanto a saída de
+\texttt{--print-shortcuts} mostram \texttt{Cmd+} no macOS e \texttt{Ctrl+}
+nos demais sistemas. A dobra, portanto, não se limita ao caminho de impressão,
+e o painel também não conserva a forma canônica; para conferir a escrita
+canônica, use este capítulo ou o código-fonte da tabela de política. As
+superfícies de dica abaixo são as exceções: a cadeia de dica da barra de
+status conserva a forma canônica, enquanto os chips de atalho da paleta de
+comandos já vêm dobrados.
+
+As vinculações de teclado, o MIDI learn e a revinculação de macro são três
+coisas diferentes. As vinculações de teclado são constantes em tempo de
+compilação, sem ponto de entrada para revincular (veja os limites de
+capacidade acima). O MIDI learn vincula o número CC de um controlador externo
+(0--127, independente de canal, no máximo um destino por controlador, até 64
+vinculações; um controlador já vinculado a outro destino é recusado em vez de
+revinculado em silêncio): nos ajustes MIDI, arme ``aprender volume da faixa
+selecionada'' ou ``aprender panorama da faixa selecionada'', e o próximo CC a
+chegar é capturado e vinculado a esse destino; girar esse controlador passa a
+controlar o volume ou o panorama da faixa selecionada no momento. As
+vinculações ficam nos ajustes locais da máquina (não viajam com o projeto) e
+podem ser excluídas da lista de ajustes. O MIDI learn não altera nenhuma
+vinculação de teclado. A revinculação de macro, por sua vez, redireciona o
+mapeamento de uma macro de parâmetros de faixa para outro destino de automação
+(a profundidade é mantida se a unidade for a mesma e redefinida para a
+profundidade padrão do novo destino se diferir); uma macro é uma macro de
+parâmetros, não uma vinculação de tecla nem uma gravação de comandos macro.
+
+Superfícies de dica, registradas: a barra de status traz uma cadeia fixa de
+dica de atalhos (id de acessibilidade \texttt{status-bar-shortcut-tip})
+listando, em ordem, Space reproduzir/pausar, Tab mover o foco (visão de
+arranjo), F5/F6 trocar de visão, 1--5 ferramentas, [ ] audição cega A/B, zoom
+\texttt{= / Cmd/Ctrl+=} e \texttt{- / Cmd/Ctrl+-}, e Shift+Z ajustar o
+arranjo; o item de zoom conserva a forma canônica \texttt{Cmd/Ctrl+} e não é
+dobrado por plataforma. Após salvar um projeto, esse lugar mostra
+temporariamente o resultado do salvamento e a cadeia de dica fica oculta. Na
+visão de arranjo, a barra de status acrescenta uma dica de seleção por quadro
+(\texttt{status-bar-marquee-hint}): Shift adiciona à seleção e Ctrl/Cmd
+subtrai --- observe a ordem invertida Ctrl/Cmd em relação à forma canônica.
+Cada linha da paleta de comandos traz à direita um chip de categoria; comandos
+com atalho trazem ainda um chip de atalho cuja tecla já vem dobrada por
+plataforma (\texttt{Cmd+} no macOS, \texttt{Ctrl+} nos demais), e comandos sem
+atalho não têm esse chip; no topo da paleta há um chip ESC. Os chips são só
+exibição: clicar na linha executa o comando. Alguns títulos de comando ainda
+embutem a forma canônica (por exemplo \texttt{Cmd/Ctrl+S} no título de salvar
+projeto) ao lado do chip dobrado; isso não significa uma tecla diferente.
+
 \subsection{A exceção do IME}
 
 Na entrada de texto e no modo de composição do IME, todas as teclas, incluindo F5/F6, são absorvidas (\texttt{ConsumedByIme}) pelo método de entrada e não disparam as ações acima — deliberadamente, para que

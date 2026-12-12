@@ -241,6 +241,59 @@ Standard wiederherstellen: Es gibt keine Option zum Wiederherstellen der Standar
 
 Tastaturlayout-Regeln: Die Auflösung hat zwei Eingänge, physische Tasten (\texttt{PhysicalKey}-Scancodes) und logische Zeichen, und die GUI nutzt logische Tasten (\texttt{resolve\_logical}). Bei Nicht-QWERTY-Layouts treffen Buchstabentasten daher nach Zeichen (der auf der Kappe gedruckte Buchstabe löst aus), während Symboltasten (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) sich je Layout in Position und Zeichen unterscheiden und daher layoutabhängig treffen; fällt eine Symboltaste nach Layoutwechsel aus, zuerst nach Zeichenposition prüfen.
 
+\subsection{Faltungsbereich, MIDI Learn und Hinweisfelder}
+
+Bereich der Plattform-Faltung: Die kanonische Form \texttt{Cmd/Ctrl+} bleibt in
+der Richtlinientabelle selbst und in diesem Kapitel erhalten; beide
+Anzeigeflächen falten sie zur einplattformigen Form --- sowohl das In-App-Panel
+Hilfe $\to$ Tastaturkürzel als auch die Ausgabe von \texttt{--print-shortcuts}
+zeigen unter macOS \texttt{Cmd+} und sonst \texttt{Ctrl+}. Die Faltung ist
+also nicht auf den Druckpfad beschränkt, und auch das Panel behält die
+kanonische Form nicht; zum Prüfen der kanonischen Schreibweise dienen dieses
+Kapitel oder die Richtlinientabelle im Quelltext. Die unten genannten
+Hinweisfelder sind die Ausnahmen: Die Hinweiszeile der Statusleiste behält die
+kanonische Form, während die Kurzbefehl-Chips der Befehlspalette bereits
+gefaltet sind.
+
+Tastaturbelegungen, MIDI Learn und Makro-Neubelegung sind drei verschiedene
+Dinge. Tastaturbelegungen sind Konstanten zur Übersetzungszeit ohne Eintrag
+zum Neubelegen (siehe Fähigkeitsgrenzen oben). MIDI Learn bindet die
+CC-Nummer eines externen Controllers (0--127, kanalunabhängig, höchstens ein
+Ziel pro Controller, bis zu 64 Bindungen; ein bereits an ein anderes Ziel
+gebundener Controller wird abgelehnt statt still neu gebunden): In den
+MIDI-Einstellungen wird ``Lautstärke der ausgewählten Spur lernen'' oder
+``Panorama der ausgewählten Spur lernen'' scharf geschaltet, und der nächste
+eintreffende CC wird erfasst und an dieses Ziel gebunden; das Drehen dieses
+Controllers steuert dann Lautstärke oder Panorama der aktuell ausgewählten
+Spur. Bindungen liegen in den maschinenlokalen Einstellungen (sie reisen nicht
+mit dem Projekt) und lassen sich in der Einstellungsliste löschen. MIDI Learn
+ändert keine Tastaturbelegung. Makro-Neubelegung richtet dagegen die Zuordnung
+eines Spur-Parameter-Makros auf ein anderes Automationsziel (die Zuordnungstiefe
+bleibt bei gleicher Einheit erhalten und wird bei anderer Einheit auf die
+Standardtiefe des neuen Ziels zurückgesetzt); ein Makro ist ein Parameter-Makro,
+keine Tastenbelegung und keine Makro-Befehlsaufzeichnung.
+
+Hinweisfelder, registriert: Die Statusleiste trägt eine feste
+Kurzbefehl-Hinweiszeile (Barrierefreiheits-ID
+\texttt{status-bar-shortcut-tip}) mit der Reihe nach Space Wiedergabe/Pause,
+Tab Fokuswechsel (Arrange-Ansicht), F5/F6 Ansicht wechseln, 1--5 Werkzeuge,
+[ ] A/B-Blindvergleich, Zoom \texttt{= / Cmd/Ctrl+=} und
+\texttt{- / Cmd/Ctrl+-} sowie Shift+Z Gesamtansicht; der Zoom-Eintrag behält
+die kanonische Form \texttt{Cmd/Ctrl+} und wird nicht plattformgefaltet. Nach
+dem Speichern eines Projekts zeigt dieselbe Stelle vorübergehend das
+Speicherergebnis, und die Hinweiszeile ist verborgen. In der Arrange-Ansicht
+kommt ein Auswahl-Hinweis hinzu (\texttt{status-bar-marquee-hint}): Shift fügt
+zur Auswahl hinzu, Ctrl/Cmd zieht ab --- beachten Sie die umgekehrte
+Reihenfolge Ctrl/Cmd gegenüber der kanonischen Form. Jede Zeile der
+Befehlspalette trägt rechts einen Kategorie-Chip; Befehle mit Kurzbefehl haben
+zusätzlich einen Kurzbefehl-Chip, dessen Taste bereits plattformgefaltet ist
+(\texttt{Cmd+} unter macOS, \texttt{Ctrl+} sonst), und Befehle ohne Kurzbefehl
+haben keinen solchen Chip; oben in der Palette sitzt ein ESC-Chip. Chips sind
+nur Anzeige --- ein Klick auf die Zeile führt den Befehl aus. Einige
+Befehlstitel enthalten weiterhin die kanonische Form (etwa \texttt{Cmd/Ctrl+S}
+im Titel zum Speichern) neben dem gefalteten Chip; das bedeutet keine andere
+Taste.
+
 \subsection{Die IME-Ausnahme}
 
 Im Texteingabe- und IME-Kompositionsmodus wird jede Taste einschließlich F5/F6 von der Eingabemethode verschluckt (\texttt{ConsumedByIme}) und löst die obigen Aktionen nicht aus — absichtlich, damit Tippen keine

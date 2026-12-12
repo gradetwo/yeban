@@ -243,6 +243,59 @@ Restaurar valores predeterminados: no hay opción para restaurar ni restablecer 
 
 Reglas de distribución del teclado: la resolución tiene dos entradas, teclas físicas (códigos de escaneo \texttt{PhysicalKey}) y caracteres lógicos, y la interfaz gráfica usa teclas lógicas (\texttt{resolve\_logical}). En distribuciones no-QWERTY las letras coinciden por carácter (dispara la letra impresa en la tecla), mientras que los símbolos (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) difieren en posición y carácter entre distribuciones, así que su coincidencia varía; si un símbolo deja de funcionar tras cambiar la distribución, comprueba primero por posición de carácter.
 
+\subsection{Alcance del plegado, MIDI learn y superficies de ayuda}
+
+Alcance del plegado por plataforma: la forma canónica \texttt{Cmd/Ctrl+} se
+conserva en la propia tabla de política y en este capítulo; ambas superficies
+de visualización la pliegan a la forma de una sola plataforma --- tanto el
+panel in-app Ayuda $\to$ Atajos de teclado como la salida de
+\texttt{--print-shortcuts} muestran \texttt{Cmd+} en macOS y \texttt{Ctrl+}
+en el resto. El plegado, por tanto, no se limita a la ruta de impresión, y el
+panel tampoco conserva la forma canónica; para comprobar la escritura
+canónica, use este capítulo o el código fuente de la tabla de política. Las
+superficies de ayuda siguientes son las excepciones: la cadena de ayuda de la
+barra de estado conserva la forma canónica, mientras que los chips de atajo de
+la paleta de comandos ya vienen plegados.
+
+Las asignaciones de teclado, MIDI learn y la reasignación de macros son tres
+cosas distintas. Las asignaciones de teclado son constantes en tiempo de
+compilación, sin punto de entrada para reasignar (véanse los límites de
+capacidad anteriores). MIDI learn asigna el número CC de un controlador
+externo (0--127, independiente del canal, como máximo un destino por
+controlador, hasta 64 asignaciones; un controlador ya asignado a otro destino
+se rechaza en lugar de reasignarse en silencio): en los ajustes MIDI se arma
+``aprender volumen de la pista seleccionada'' o ``aprender panorama de la
+pista seleccionada'', y el siguiente CC que llega se captura y se asigna a ese
+destino; girar ese controlador controla entonces el volumen o el panorama de
+la pista seleccionada en ese momento. Las asignaciones se guardan en los
+ajustes locales de la máquina (no viajan con el proyecto) y pueden eliminarse
+de la lista de ajustes. MIDI learn no cambia ninguna asignación de teclado. La
+reasignación de macro, a su vez, redirige la correspondencia de una macro de
+parámetros de pista a otro destino de automatización (la profundidad se
+conserva si la unidad es la misma y se restablece a la profundidad por defecto
+del nuevo destino si difiere); una macro es una macro de parámetros, no una
+asignación de tecla ni una grabación de comandos macro.
+
+Superficies de ayuda, registradas: la barra de estado lleva una cadena fija de
+ayuda de atajos (id de accesibilidad \texttt{status-bar-shortcut-tip}) que
+enumera, en orden, Space reproducir/pausar, Tab mover el foco (vista de
+arreglo), F5/F6 cambiar de vista, 1--5 herramientas, [ ] escucha ciega A/B,
+zoom \texttt{= / Cmd/Ctrl+=} y \texttt{- / Cmd/Ctrl+-}, y Shift+Z ajustar el
+arreglo; el elemento de zoom conserva la forma canónica \texttt{Cmd/Ctrl+} y
+no se pliega por plataforma. Tras guardar un proyecto, ese lugar muestra
+temporalmente el resultado del guardado y la cadena de ayuda queda oculta. En
+la vista de arreglo, la barra de estado añade una ayuda de selección por marco
+(\texttt{status-bar-marquee-hint}): Shift añade a la selección y Ctrl/Cmd
+resta --- observe el orden invertido Ctrl/Cmd frente a la forma canónica. Cada
+fila de la paleta de comandos lleva a la derecha un chip de categoría; los
+comandos con atajo llevan además un chip de atajo cuya tecla ya viene plegada
+por plataforma (\texttt{Cmd+} en macOS, \texttt{Ctrl+} en el resto), y los
+comandos sin atajo no tienen ese chip; en la parte superior de la paleta hay un
+chip ESC. Los chips son solo visuales: hacer clic en la fila ejecuta el
+comando. Algunos títulos de comando aún incrustan la forma canónica (por
+ejemplo \texttt{Cmd/Ctrl+S} en el título de guardar proyecto) junto al chip
+plegado; eso no significa una tecla distinta.
+
 \subsection{La excepción del IME}
 
 En la entrada de texto y en el modo de composición IME, todas las teclas, incluidas
