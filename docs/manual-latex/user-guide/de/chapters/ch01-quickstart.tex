@@ -194,6 +194,12 @@ fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewähl
 darüber befindet sich das Song-Übersicht-Panel (\texttt{song-overview}). Wenn Sie mit der Maus über ein Steuerelement
 fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·60–64·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von 60 bis 64 (MIDI-Nummern), auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen.
 
+Die Band-Heatmap der Übersicht nutzt 8 Bänder (Hz): 20--90, 90--250, 250--500, 500--1000, 1000--2000, 2000--5000, 5000--10000, 10000--20000. Die Analyse nutzt ein STFT-Fenster mit 4096 Punkten, Schritt 2048, Hann-Fenster, Pink-Tilt-Kompensation von 4.5 dB/oct, eine Banduntergrenze von $-120$ dB, aggregiert pro Beat/pro Takt. Die vier Ebenen des Panels lassen sich einzeln schalten: \texttt{tension}/\texttt{energy}/\texttt{bands}/\texttt{density}; Alt+Klick stellt ein Band solo; das Stilprofil wechselt zwischen \texttt{default}/\texttt{orchestral}/\texttt{electronic}; A/B-Aufnahmen lassen sich vergleichen, und das Panel kann eingeklappt, im Vollbild gezeigt und aktualisiert werden.
+
+Diagnoseschwellen der Übersicht: Frequenzkollisionen pro Spur werden nach Überlappung eingestuft, schwer $\geq 0.5$, mittel 0.25--0.5, mit einer Hörbarkeitsschwelle von $-60$ dBFS; ein Spurband zählt nur innerhalb von 20 dB des lautesten Bands dieser Spur, und pro Song werden höchstens 20 Einträge gemeldet. Tiefmitten-Ansammlung bedeutet, dass Band 3 den Mittelwert der übrigen Bänder um 4 dB übersteigt, für $\geq 4$ aufeinanderfolgende Takte; Abschnittswiederholung wird bei Kosinus-Ähnlichkeit $\geq 0.95$ angenommen.
+
+Optionen des MCP-Werkzeugs \texttt{get\_song\_overview}: \texttt{resolution} ist \texttt{bar} (Standard) oder \texttt{beat}; \texttt{profile} nimmt die drei obigen Werte; \texttt{expected\_levels} ordnet Abschnittsnamen erwartete Spannungsstufen 1--5 zu; \texttt{format} ist \texttt{json} (Standard) oder \texttt{html}; \texttt{scoreOnly} analysiert nur die Partitur und lässt Audiofelder wie \texttt{bands\_tilted\_db} aus; \texttt{include\_png\_path} wird akzeptiert, erzeugt aber kein PNG und liefert \texttt{pngPath: null}.
+
 \begin{table}[htbp]
 \centering
 \caption{In diesem Kapitel verwendete Tasten (kanonische Bezeichnungen; Cmd+ unter macOS, Cmd/Ctrl+ sonst)}

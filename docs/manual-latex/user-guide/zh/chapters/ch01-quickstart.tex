@@ -167,6 +167,12 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 「拍号缺口」提示：音符拍轴仍按顶层拍号，变化点后的小节归属不按新拍号重算；
 这是已登记的限制，不是故障。
 
+总览的频段热力图分 8 个频段（Hz）：20--90、90--250、250--500、500--1000、1000--2000、2000--5000、5000--10000、10000--20000。分析用 STFT 窗 4096 点、步进 2048 点、Hann 窗，粉红倾斜补偿 4.5 dB/oct，频段下限 $-120$ dB，结果逐拍/逐小节聚合。面板四层可分别开关：\texttt{tension}/\texttt{energy}/\texttt{bands}/\texttt{density}；Alt+点击频段可独奏该频段；曲风档在 \texttt{default}/\texttt{orchestral}/\texttt{electronic} 间轮换；可捕获 A/B 两版对比，并可折叠、全屏与刷新。
+
+总览诊断阈值：分轨频率打架按重叠度分档，重 $\geq 0.5$、中 0.25--0.5，可听门限 $-60$ dBFS，轨频段参评须距该轨最响频段 20 dB 以内，每曲最多报 20 条；低频中段淤积指 Band 3 超其余频段均值 4 dB 且连续 $\geq 4$ 小节；段落重复以余弦相似度 $\geq 0.95$ 判定。
+
+MCP 工具 \texttt{get\_song\_overview} 选项：\texttt{resolution} 为 \texttt{bar}（缺省）或 \texttt{beat}；\texttt{profile} 三档同上；\texttt{expected\_levels} 为段落名到期望张力等级 1--5 的表；\texttt{format} 为 \texttt{json}（缺省）或 \texttt{html}；\texttt{scoreOnly} 只算谱面，省略 \texttt{bands\_tilted\_db} 等音频字段；\texttt{include\_png\_path} 只接受不产 PNG，返回 \texttt{pngPath: null}。
+
 \begin{table}[htbp]
 \centering
 \caption{第一章涉及的键位（规范写法；macOS 为 Cmd+，其余为 Cmd/Ctrl+）}

@@ -183,6 +183,12 @@ música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as a
 
 resultado negociado ficam em Configurações, página Áudio; abaixo dela fica o painel de visão geral da música (\texttt{song-overview}). Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna. Com notas selecionadas, a célula de seleção se lê “Seleção {quantidade}·{altura}[–{altura}]·{trilha} {início} – {fim}”; por exemplo, “Seleção 3·60–67·Piano 001.01.000 – 002.01.000” significa 3 notas selecionadas, alturas MIDI de 60 a 67, na trilha Piano, do timecode 001.01.000 ao 002.01.000; um nome de trilha com mais de 16 caracteres é truncado com reticências.
 
+O mapa de calor de bandas da visão geral usa 8 bandas (Hz): 20--90, 90--250, 250--500, 500--1000, 1000--2000, 2000--5000, 5000--10000, 10000--20000. A análise usa janela STFT de 4096 pontos, salto 2048, janela Hann, compensação de inclinação rosa de 4.5 dB/oct, piso de banda de $-120$ dB, agregado por batida/por compasso. As quatro camadas do painel ligam e desligam separadamente: \texttt{tension}/\texttt{energy}/\texttt{bands}/\texttt{density}; Alt+clique coloca uma banda em solo; o perfil de estilo alterna entre \texttt{default}/\texttt{orchestral}/\texttt{electronic}; capturas A/B podem ser comparadas, e o painel pode recolher, ir para tela cheia e atualizar.
+
+Limiares de diagnóstico da visão geral: colisões de frequência por trilha são classificadas por sobreposição, grave $\geq 0.5$, moderada 0.25--0.5, com limiar de audibilidade de $-60$ dBFS; uma banda de trilha só conta dentro de 20 dB da banda mais alta dessa trilha, e no máximo 20 entradas são relatadas por música. Acúmulo nos médio-graves significa que a Banda 3 supera a média das outras bandas em 4 dB por $\geq 4$ compassos consecutivos; repetição de seção é julgada por similaridade de cosseno $\geq 0.95$.
+
+Opções da ferramenta MCP \texttt{get\_song\_overview}: \texttt{resolution} é \texttt{bar} (padrão) ou \texttt{beat}; \texttt{profile} assume os três valores acima; \texttt{expected\_levels} mapeia nomes de seção para níveis de tensão esperados 1--5; \texttt{format} é \texttt{json} (padrão) ou \texttt{html}; \texttt{scoreOnly} analisa só a partitura e omite campos de áudio como \texttt{bands\_tilted\_db}; \texttt{include\_png\_path} é aceito mas não produz PNG, retornando \texttt{pngPath: null}.
+
 \begin{table}[htbp]
 \centering
 \caption{Teclas usadas neste capítulo (rótulos canônicos; Cmd+ no macOS, Cmd/Ctrl+ nas demais plataformas)}

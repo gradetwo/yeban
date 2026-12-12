@@ -193,6 +193,12 @@ the status bar is the song-overview panel. Hovering over a control shows a toolt
 membership after a change is not recomputed with the new meter. This is a registered
 limitation, not a failure.
 
+The overview band heatmap uses 8 bands (Hz): 20--90, 90--250, 250--500, 500--1000, 1000--2000, 2000--5000, 5000--10000, 10000--20000. Analysis uses an STFT window of 4096 points, hop 2048, Hann window, pink-tilt compensation of 4.5 dB/oct, a band floor of $-120$ dB, aggregated per beat/per bar. The panel's four layers toggle individually: \texttt{tension}/\texttt{energy}/\texttt{bands}/\texttt{density}; Alt+click solos a band; the style profile cycles through \texttt{default}/\texttt{orchestral}/\texttt{electronic}; A/B captures can be compared, and the panel can collapse, go fullscreen, and refresh.
+
+Overview diagnostic thresholds: per-track frequency clashes are graded by overlap, severe $\geq 0.5$, moderate 0.25--0.5, with an audibility floor of $-60$ dBFS; a track band only counts within 20 dB of that track's loudest band, and at most 20 entries are reported per song. Low-mid build-up means Band 3 exceeds the mean of the other bands by 4 dB for $\geq 4$ consecutive bars; section repetition is judged at cosine similarity $\geq 0.95$.
+
+MCP tool \texttt{get\_song\_overview} options: \texttt{resolution} is \texttt{bar} (default) or \texttt{beat}; \texttt{profile} takes the three values above; \texttt{expected\_levels} maps section names to expected tension levels 1--5; \texttt{format} is \texttt{json} (default) or \texttt{html}; \texttt{scoreOnly} analyses the score only and omits audio fields such as \texttt{bands\_tilted\_db}; \texttt{include\_png\_path} is accepted but produces no PNG, returning \texttt{pngPath: null}.
+
 \begin{table}[htbp]
 \centering
 \caption{Keys used in this chapter (canonical labels; Cmd+ on macOS, Cmd/Ctrl+ elsewhere)}
