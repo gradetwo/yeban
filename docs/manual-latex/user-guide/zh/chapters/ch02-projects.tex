@@ -325,6 +325,10 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 离线导出、MCP 母带渲染与实时走带都按速度图换算帧：走带时钟消费 tempo\_map，
 在变速点处换速度，听到的时间与走带显示的时间一致。
 
+缺席明示：Yeban 没有音频节拍检测，也没有可供用户使用的 beat 文件导入。beat 时间戳文件（CSV / beats.json）目前只有未接线的模型层代码，没有 GUI、CLI 或 MCP 入口，用户无法导入；不要把这两项当作已有功能。速度图不带拍号推导：downbeat（小节首拍）与拍号不能由音频或 beat 文件推导。音频切片用的 onset 切点也只是切片边界，不是节拍网格，也不做 BPM 检测。
+
+点按测速（tap tempo）只在启动选择器里回填新建工程的速度，不改既有工程：相邻两次点按间隔超过 2 秒即重置、旧样本作废；结果按本轮首末点按之间的平均间隔换算，并钳位在 20--999 BPM。\texttt{setTempoPoint} 的写入语义是：\texttt{tick} 必须 $\ge 1$，tick 0 报错、须用 \texttt{setTempo} 写基准速度；\texttt{bpm} 为 \texttt{null} 删除该 tick 的速度点，删除不存在的点报错；数字 \texttt{bpm} 的值域为 20--999。
+
 工程采样率不等于导出采样率。GUI 的 WAV 导出框里「采样率 Hz」一格留空或填 \texttt{auto} 时跟随工程（\texttt{project.sample\_rate()}），填具体 Hz 则覆盖本次导出的采样率（不一致时重采样）；该覆盖只影响本次输出，不写回工程，也不改变工程的音频采样率。MCP 的 \texttt{yeban\_render\_master} 用显式 \texttt{sampleRate} 走同一条覆盖口径。
 
 速度与时间码口径：走带时间码可点击敲入定位，四种语法为纯小节号、小节:拍、三段冒号与 BBB.BB.TTT；三段冒号末段 $\geq$60 或写满 3 位时按小节:拍:tick 解，否则按时:分:秒解。无效输入响亮提示且不跳转。时:分:秒按基准 BPM 换算，不按速度图积分，这是例外。点按测速只在启动选择器填新建工程速度：至少点 2 次，间隔 $>$2000 ms 重开一轮，按总跨度均值算，结果钳到 20--999；这与走带 BPM 编辑越界响亮拒绝不同。缺省 BPM 为 120，走带读数两位小数、可入小数；读数只是基准 \texttt{project.bpm}，有速度图时不随播放头变速。MCP \texttt{setTempo} 写基准速度，\texttt{setTempoPoint} 写映射点：\texttt{bpm} 为 \texttt{null} 删点、缺键不是删除、tick $\geq$1、删不存在的点报错。速度图分段常速、阶跃切换，无渐变。
