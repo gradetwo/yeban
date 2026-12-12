@@ -835,7 +835,7 @@ Wo der Schalter sitzt: Der Eintrag zum Folgemodus im Menü Transport ist der Sch
 Eine Wiedergabemarke ist ein Positionspunkt auf der Zeitleiste. Sie ist weder eine Abschnittsmarke (die die Songstruktur gliedert) noch ein Punch-Punkt (der Anfang und Ende der Aufnahme begrenzt): Sie dient nur der Navigation. Die Bedienelemente sitzen rechts in der Transportleiste --- \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Umbenennen und Markenliste; bei schmaler Leiste wandern sie ins \ldots{}-Überlaufmenü. \texttt{+} setzt eine Marke am aktuellen Abspielkopf, mit der englischen Standardbeschriftung \texttt{Marker N} (im Code nicht lokalisiert); Marken werden mit dem Projekt gespeichert. \texttt{>} springt zur nächsten Marke strikt nach dem aktuellen Tick, \texttt{<} zur vorherigen strikt davor; keines von beiden läuft um. \texttt{-} löscht nur eine Marke exakt am Abspielkopf; Umbenennen bearbeitet die Marke am Abspielkopf oder die nächste davor. Die Markenliste ist aufsteigend nach Tick sortiert, ein Klick auf eine Zeile springt zu dieser Marke. Wiedergabemarken haben keinen Menüeintrag und kein Standard-Kürzel.
 \section{Spur einfrieren: was gesperrt wird, was weiterläuft}
 
-Das Feld \texttt{frozen} einer Spur ist \textbf{dreiwertig}: fehlt es, ist die Spur
+Das Feld \texttt{frozen} einer Spur ist \textbf{zweiwertig}: fehlt es, ist die Spur
 nicht eingefroren; \texttt{true} bedeutet eingefroren; ein ausdrückliches \texttt{false} bedeutet dasselbe wie das
 Fehlen (nicht eingefroren). Ein älteres
 Projekt ohne
@@ -853,7 +853,7 @@ Noten hinzufügen, löschen, verschieben oder in der Velocity ändern; Clips
 anlegen, verschieben, kürzen, teilen, zusammenführen oder löschen; Routing-Kanten,
 die die Spur berühren; und das Löschen der Spur. Zulässig bleiben die
 Mixer-Schalter \textbf{Stumm und Solo} sowie das Einfrieren/Auftauen selbst. Andersherum gelesen wird es klarer: Das Einfrieren sperrt Inhaltsänderungen sowie die Automationsziele Geräteparameter, Makro und MIDI CC; Lautstärke, Pan, Send-Gain, Stumm und Solo der Spur bleiben einstellbar (\texttt{crates/yeban-model/src/ops.rs}) — deshalb ist der Fader einer eingefrorenen Spur im Mixer nicht ausgegraut.
-Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.
+Der Fehler der Modellebene nennt die Sperre und den Hinweis, zuerst aufzutauen; manche Einstiegspunkte der Oberfläche zeigen aber nur eine allgemeine Ablehnung ohne konkreten Grund.
 
 Die Liste reicht weiter. Clip-Pool-Einträge, die auf der eingefrorenen Spur liegen (Clip löschen, umbenennen, Gain ändern, Audio austauschen), werden ebenfalls abgelehnt; auf der Geräteseite werden Einfügen, Entfernen, Verschieben, Umbenennen, Bypass, neues Plugin-Binding, neues IR, neuer Sampler, neue Lane-Chains, neues Preset, Tuning sowie Makros und deren Zuordnungen ebenso abgelehnt; im Routing werden außer den verbindenden und trennenden Kanten, die die Spur berühren, auch das Ändern des Sends-Gains und das Hinzufügen oder Entfernen von Routing-Knoten abgelehnt; ein spurübergreifendes Verschieben eines Clips prüft beide Enden und wird als Ganzes abgelehnt, wenn ein Ende eingefroren ist. Ein Punkt ist leicht verkehrt herum zu lesen: Die \emph{Automation} des Sends-Gains einer eingefrorenen Spur lässt sich weiter ändern (ein Steuerwert), das direkte Ändern dieses Kanten-Gains dagegen wird abgelehnt (eine strukturelle Änderung).
 
@@ -864,10 +864,7 @@ Oberfläche auftauen. Als paralleler Weg bleiben die MCP-Werkzeuge
 \texttt{yeban\_unfreeze\_track} (auftauen) und \texttt{yeban\_freeze\_track} (einfrieren);
 beide lesen den alten Zustand selbst und lehnen einen unpassenden Aufruf mit einem klaren Hinweis ab.
 
-\textbf{Bake-Fehler:} Kann der Offline-Bake nicht erzeugt werden, wird kein Bake
-injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
-geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
-ist also ein sichtbarer Zustand, kein stiller Datenverlust.
+\textbf{Bake-Fehler:} Kann der Offline-Bake nicht erzeugt werden, wird kein Bake injiziert; die Spur fällt auf die Live-Quelle zurück und wird nicht stumm geschaltet. Wird das Einfrieren aus der Oberfläche oder per aether-Aktion ausgelöst, meldet ein Hinweis die übersprungene Spur samt Grund; schlägt dagegen ein erneuter Bake beim Wiederöffnen des Projekts oder nach einer Zustandsänderung fehl, steht das nur im internen Bericht und auf der Standardfehlerausgabe, ohne weiteren Hinweis in der Oberfläche --- nicht jeder Fehlschlag ist also sichtbar. Es gibt acht Fehlerarten (\texttt{FreezeBakeError}): \texttt{TrackNotFound} (Spur nicht im Projekt), \texttt{TrackNotFrozen} (Zielspur nicht eingefroren), \texttt{MasterBus} (Master-Bus nicht einfrierbar), \texttt{NoAudibleContent} (kein hörbarer Inhalt), \texttt{RenderFailed} (Offline-Rendering abgelehnt, mit wörtlichem Grund), \texttt{UnexpectedChannels} (Ergebnis nicht stereo), \texttt{DigestMismatch} (Selbstprüfungs-Digest des Ergebnisses stimmt nicht), \texttt{BakeWriteFailed} (temporäre WAV konnte nicht geschrieben werden).
 
 \textbf{Alles-hörbar-Rendering:} Das Bake wird im Zustand „alles hörbar“ gerendert: Stumm, Solo und Solo-Sicherheit beeinflussen den Bake-Inhalt nicht, und die Inserts der Master-Kette nehmen am Bake nicht teil.
 

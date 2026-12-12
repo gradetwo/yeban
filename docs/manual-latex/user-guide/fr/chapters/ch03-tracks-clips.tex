@@ -794,7 +794,7 @@ Où se trouve le commutateur : l'entrée du mode de suivi dans le menu Transport
 Un marqueur de lecture est un point de position sur la ligne temporelle. Ce n'est ni un marqueur de section (qui divise la structure du morceau) ni un point de punch (qui délimite le début et la fin de l'enregistrement) : il ne sert qu'à naviguer. Les contrôles se trouvent à droite de la barre de transport : \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Renommer et Liste des marqueurs ; sur une barre étroite, ils passent dans le menu de débordement \ldots{}. \texttt{+} ajoute un marqueur à la tête de lecture actuelle, avec l'étiquette anglaise par défaut \texttt{Marker N} (non localisée dans le code) ; les marqueurs sont enregistrés avec le projet. \texttt{>} saute au marqueur suivant strictement après le tick actuel et \texttt{<} au précédent strictement avant ; aucun des deux ne boucle. \texttt{-} ne supprime qu'un marqueur exactement à la tête de lecture ; Renommer modifie le marqueur à la tête de lecture ou le plus proche avant elle. La liste des marqueurs est triée par tick croissant et un clic sur une ligne saute à ce marqueur.
 \section{Geler une piste : ce qui est verrouillé et ce qui continue}
 
-Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
+Le champ \texttt{frozen} d'une piste est \textbf{à deux états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
 est lu comme \emph{non gelé} (\texttt{TrackV3::is\_frozen()}).
 
 Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
@@ -813,7 +813,7 @@ modifications de contenu ainsi que les cibles d'automatisation de type
 paramètre de périphérique, macro et MIDI CC, tandis que le volume, le
 panoramique, le gain d'envoi, la sourdine et le solo de la piste restent réglables
 (\texttt{crates/yeban-model/src/ops.rs}) — c'est pourquoi le fader
-d'une piste gelée n'est pas grisé dans le mixeur. L'erreur nomme le verrou et demande de dégeler d'abord.
+d'une piste gelée n'est pas grisé dans le mixeur. L'erreur au niveau du modèle nomme le verrou et demande de dégeler d'abord, mais certains points d'entrée de l'interface n'affichent qu'un refus générique sans la raison précise.
 
 La liste va plus loin. Les entrées du pool de clips qui vivent sur la piste gelée (supprimer un clip, le renommer, changer son gain, changer son audio) sont refusées aussi ; côté dispositifs, l'insertion, la suppression, le déplacement, le renommage, le contournement, le changement de binding de plugin, d'IR, de sampler, de lane chains ou de preset, l'accordage, ainsi que les macros et leurs mappings sont également refusés ; côté routing, outre les arêtes de connexion et de déconnexion qui touchent la piste, changer le gain d'une arête d'envoi et ajouter ou retirer un nœud de routing sont refusés aussi ; un déplacement de clip entre pistes vérifie les deux extrémités et est refusé en bloc si l'une est gelée. Un point se lit facilement à l'envers : l'\emph{automatisation} du gain d'une arête d'envoi d'une piste gelée reste modifiable (c'est une valeur de contrôle), alors que changer ce gain directement est refusé (c'est une modification structurelle).
 
@@ -826,10 +826,7 @@ et peut aussi être dégelé depuis l'interface. Les outils MCP
 disponibles ; les deux lisent l'état précédent par eux-mêmes et refusent un appel
 incohérent avec une indication claire.
 
-\textbf{Échec du bake :} si le bake hors ligne ne peut pas être produit, aucun
-bake n'est injecté. La piste revient à sa source live au lieu de devenir muette,
-et le rapport nomme la piste et la raison exacte. Un bake absent est donc un état
-visible, pas une perte silencieuse de données.
+\textbf{Échec du bake :} si le bake hors ligne ne peut pas être produit, aucun bake n'est injecté ; la piste revient à sa source live au lieu de devenir muette. Quand le gel est déclenché depuis l'interface ou l'action aether, un avis nomme la piste ignorée et la raison ; mais un re-bake qui échoue à la réouverture du projet ou après un changement d'état n'est consigné que dans le rapport interne et sur la sortie d'erreur standard, sans avis supplémentaire dans l'interface : tout échec n'est donc pas visible. Il y a huit types d'échec (\texttt{FreezeBakeError}) : \texttt{TrackNotFound} (piste absente du projet), \texttt{TrackNotFrozen} (piste cible non gelée), \texttt{MasterBus} (bus master non gelable), \texttt{NoAudibleContent} (aucun contenu audible), \texttt{RenderFailed} (rendu hors ligne refusé, avec la raison littérale), \texttt{UnexpectedChannels} (résultat non stéréo), \texttt{DigestMismatch} (empreinte d'auto-contrôle discordante), \texttt{BakeWriteFailed} (WAV temporaire non écrit).
 
 \textbf{Rendu tout audible :} Le bake est rendu dans l'état « tout audible » : la sourdine, le solo et le solo safe actuels n'affectent pas le contenu du bake, et les inserts de la chaîne master ne participent pas au bake.
 

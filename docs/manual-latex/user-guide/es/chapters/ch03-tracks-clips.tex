@@ -829,7 +829,7 @@ Dónde está el conmutador: la entrada del modo de seguimiento en el menú de tr
 No es un marcador de sección (que divide la estructura de la canción) ni un punto de punch (que delimita dónde empieza y termina la grabación): solo sirve para navegar. Los controles están a la derecha de la barra de transporte: \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Renombrar y Lista de marcadores; en una barra estrecha pasan al menú de desbordamiento \ldots{}. \texttt{+} añade un marcador en la cabeza de reproducción actual, con la etiqueta inglesa predeterminada \texttt{Marker N} (sin localizar en el código); los marcadores se guardan con el proyecto. \texttt{>} salta al siguiente marcador estrictamente posterior al tick actual y \texttt{<} al anterior estrictamente previo; ninguno da la vuelta. \texttt{-} borra solo un marcador exactamente en la cabeza de reproducción; Renombrar edita el marcador en la cabeza o el más cercano anterior. La lista de marcadores se ordena por tick ascendente y al hacer clic en una fila se salta a ese marcador. Los marcadores de reproducción no tienen entrada de menú ni atajo predeterminado.
 \section{Congelar una pista: qué se bloquea y qué sigue funcionando}
 
-El campo \texttt{frozen} de una pista es \textbf{de tres estados}: si falta, la
+El campo \texttt{frozen} de una pista es \textbf{de dos estados}: si falta, la
 pista no está congelada; \texttt{true} significa congelada; un \texttt{false} explícito significa lo mismo que la
 ausencia (no congelada). Un proyecto antiguo
 sin esa clave se lee como \emph{no congelada} (\texttt{TrackV3::is\_frozen()}).
@@ -849,8 +849,7 @@ claro: congelar bloquea las modificaciones de contenido y los destinos de
 automatización de tipo parámetro de dispositivo, macro y MIDI CC, mientras que el
 volumen, el panorama, la ganancia de envío, el silencio y el solo de la pista siguen
 siendo ajustables (\texttt{crates/yeban-model/src/ops.rs}); por eso el
-fader de una pista congelada no aparece en gris en el mezclador. El error nombra el bloqueo
-y pide descongelar primero.
+fader de una pista congelada no aparece en gris en el mezclador. El error del nivel de modelo nombra el bloqueo y pide descongelar primero, pero algunos puntos de entrada de la interfaz solo muestran un rechazo genérico sin el motivo concreto.
 
 La lista llega más lejos. Las entradas del pool de clips que viven en la pista congelada (borrar un clip, renombrarlo, cambiar su ganancia, cambiar su audio) también se rechazan; en el lado de los dispositivos se rechazan insertar, borrar, mover, renombrar, puentear, cambiar el binding de plugin, el IR, el sampler, las lane chains o el preset, afinar, y las macros con sus mappings; en el routing, además de las aristas de conexión y desconexión que tocan la pista, también se rechazan cambiar la ganancia de una arista de envío y añadir o quitar nodos de routing; mover un clip entre pistas comprueba ambos extremos y se rechaza entero si cualquiera está congelado. Un punto se lee fácilmente al revés: la \emph{automatización} de la ganancia de una arista de envío de una pista congelada sí se puede cambiar (es un valor de control), mientras que cambiar esa ganancia directamente se rechaza (es un cambio estructural).
 
@@ -863,10 +862,7 @@ herramientas MCP \texttt{yeban\_unfreeze\_track} y \texttt{yeban\_freeze\_track}
 siguen disponibles; ambas leen el estado anterior por sí mismas y rechazan una
 llamada no coincidente con una indicación clara.
 
-\textbf{Fallo del bake:} si no se puede producir el bake fuera de línea, no se
-inyecta ningún bake. La pista vuelve a su fuente en vivo en lugar de quedar en
-silencio, y el informe nombra la pista y el motivo exacto. Un bake ausente es,
-por tanto, un estado visible, no una pérdida silenciosa de datos.
+\textbf{Fallo del bake:} si no se puede producir el bake fuera de línea, no se inyecta ningún bake; la pista vuelve a su fuente en vivo en lugar de quedar en silencio. Cuando la congelación se inicia desde la interfaz o la acción aether, un aviso nombra la pista omitida y el motivo; pero un nuevo bake que falla al reabrir el proyecto o tras un cambio de estado solo queda en el informe interno y en la salida de error estándar, sin aviso adicional en la interfaz: no todo fallo es visible. Hay ocho tipos de fallo (\texttt{FreezeBakeError}): \texttt{TrackNotFound} (la pista no está en el proyecto), \texttt{TrackNotFrozen} (pista destino no congelada), \texttt{MasterBus} (el bus master no se puede congelar), \texttt{NoAudibleContent} (sin contenido audible), \texttt{RenderFailed} (renderizado fuera de línea rechazado, con el motivo literal), \texttt{UnexpectedChannels} (el resultado no es estéreo), \texttt{DigestMismatch} (el resumen de autocomprobación no coincide), \texttt{BakeWriteFailed} (no se pudo escribir el WAV temporal).
 
 \textbf{Renderizado todo audible:} El bake se renderiza en estado «todo audible»: el silencio, el solo y el solo seguro actuales no afectan al contenido del bake, y las inserciones de la cadena maestra no participan en el bake.
 

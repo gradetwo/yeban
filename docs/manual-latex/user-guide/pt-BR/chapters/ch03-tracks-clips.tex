@@ -801,7 +801,7 @@ Onde fica o interruptor: o item do modo de acompanhamento no menu de transporte 
 Um marcador de reprodução é um ponto de posição na linha do tempo. Não é um marcador de seção (que divide a estrutura da música) nem um ponto de punch (que delimita onde a gravação começa e termina): serve apenas para navegar. Os controles ficam à direita da barra de transporte: \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Renomear e Lista de marcadores; numa barra estreita, vão para o menu de transbordamento \ldots{}. \texttt{+} adiciona um marcador no cabeçote de reprodução atual, com o rótulo inglês padrão \texttt{Marker N} (não localizado no código); os marcadores são salvos com o projeto. \texttt{>} salta para o próximo marcador estritamente depois do tick atual e \texttt{<} para o anterior estritamente antes; nenhum dos dois dá a volta. \texttt{-} apaga apenas um marcador exatamente no cabeçote; Renomear edita o marcador no cabeçote ou o mais próximo antes dele. A lista de marcadores é ordenada por tick crescente e clicar numa linha salta para esse marcador. Marcadores de reprodução não têm item de menu nem atalho padrão.
 \section{Congelar uma faixa: o que fica bloqueado e o que continua}
 
-O campo \texttt{frozen} de uma faixa é \textbf{de três estados}: ausente, a faixa não está congelada;
+O campo \texttt{frozen} de uma faixa é \textbf{de dois estados}: ausente, a faixa não está congelada;
 \texttt{false} explícito equivale a ausente; \texttt{true} significa congelada. Um projeto antigo sem essa chave
 é lido como \emph{não congelado} (\texttt{TrackV3::is\_frozen()}, \texttt{crates/yeban-model/src/project.rs}).
 
@@ -820,8 +820,7 @@ claro: congelar bloqueia as modificações de conteúdo e os alvos de automaçã
 tipo parâmetro de dispositivo, macro e MIDI CC, enquanto volume, panorâmica,
 ganho de envio, mudo e solo da faixa continuam ajustáveis
 (\texttt{crates/yeban-model/src/ops.rs}) — é por isso que o fader de uma
-faixa congelada não fica cinza no mixer. O erro nomeia o bloqueio e pede
-para descongelar primeiro.
+faixa congelada não fica cinza no mixer. O erro no nível do modelo nomeia o bloqueio e pede para descongelar primeiro, mas alguns pontos de entrada da interface mostram apenas uma recusa genérica, sem o motivo concreto.
 
 A lista vai além. Entradas do pool de clipes que estão na faixa congelada (excluir um clipe, renomeá-lo, mudar seu ganho, trocar seu áudio) também são recusadas; no lado dos dispositivos, inserir, excluir, mover, renomear, contornar (bypass), trocar o binding de plugin, o IR, o sampler, as lane chains ou o preset, afinar, e as macros com seus mappings também são recusados; no roteamento, além das arestas de conexão e desconexão que tocam a faixa, mudar o ganho de uma aresta de envio e adicionar ou remover nós de roteamento também são recusados; mover um clipe entre faixas verifica as duas pontas e é recusado por inteiro se qualquer ponta estiver congelada. Um ponto é fácil de ler ao contrário: a \emph{automação} do ganho de uma aresta de envio de uma faixa congelada continua podendo mudar (é um valor de controle), enquanto mudar esse ganho diretamente é recusado (é uma mudança estrutural).
 
@@ -834,10 +833,7 @@ normalmente e também pode ser descongelado pela interface. As ferramentas MCP
 disponíveis; ambas leem o estado anterior por conta própria e recusam uma chamada
 incompatível com uma indicação clara.
 
-\textbf{Falha do bake:} se o bake offline não puder ser produzido, nenhum bake é
-injetado. A faixa volta à fonte ao vivo em vez de ficar muda, e o relatório nomeia
-a faixa e o motivo exato. Um bake ausente é, portanto, um estado visível, não uma
-perda silenciosa de dados.
+\textbf{Falha do bake:} se o bake offline não puder ser produzido, nenhum bake é injetado; a faixa volta à fonte ao vivo em vez de ficar muda. Quando o congelamento é iniciado pela interface ou pela ação aether, um aviso nomeia a faixa ignorada e o motivo; mas um novo bake que falha ao reabrir o projeto ou após uma mudança de estado fica apenas no relatório interno e na saída de erro padrão, sem aviso adicional na interface: nem toda falha é visível. Há oito tipos de falha (\texttt{FreezeBakeError}): \texttt{TrackNotFound} (faixa não está no projeto), \texttt{TrackNotFrozen} (faixa destino não congelada), \texttt{MasterBus} (barramento master não pode ser congelado), \texttt{NoAudibleContent} (sem conteúdo audível), \texttt{RenderFailed} (renderização offline recusada, com o motivo literal), \texttt{UnexpectedChannels} (resultado não é estéreo), \texttt{DigestMismatch} (resumo de autoverificação divergente), \texttt{BakeWriteFailed} (WAV temporário não pôde ser escrito).
 
 \textbf{Renderização tudo audível:} O bake é renderizado no estado «tudo audível»: o mudo, o solo e o solo seguro atuais não afetam o conteúdo do bake, e as inserções da cadeia master não participam do bake.
 

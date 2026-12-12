@@ -808,7 +808,7 @@ Where the switch lives: the follow-mode item in the Transport menu is the switch
 A playback marker is a location point on the timeline. It is neither a section marker (which divides the song structure) nor a punch point (which delimits where recording starts and stops): a playback marker only serves navigation. The controls sit at the right of the transport bar --- \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Rename and Marker list; on a narrow bar they move into the \ldots{} overflow menu. \texttt{+} adds a marker at the current playhead, with the default English label \texttt{Marker N} (not localized in code); markers are saved with the project. \texttt{>} jumps to the next marker strictly after the current tick and \texttt{<} to the previous marker strictly before it; neither wraps around. \texttt{-} deletes only a marker exactly at the playhead; Rename edits the marker at the playhead or the nearest one before it. The marker list is sorted by tick ascending, and clicking a row jumps to that marker. Playback markers have no menu item and no default shortcut.
 \section{Track Freeze: What Is Locked and What Still Moves}
 
-A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs). An older project without the key loads as
+A track's \texttt{frozen} field is \textbf{two-state}: absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs). An older project without the key loads as
 \emph{not frozen}.
 
 Freezing renders the track offline into a baked audio signal. Playback then reads
@@ -824,8 +824,7 @@ allowed, as does freezing and unfreezing. Read the other way round it is clearer
 freezing locks content changes and the device-parameter, macro and MIDI CC
 automation targets, while track volume, pan, send gain, mute and solo stay
 adjustable (\texttt{crates/yeban-model/src/ops.rs}) --- which is why the
-fader of a frozen track is not greyed out in the mixer. A rejected edit names the
-lock and tells you to unfreeze first.
+fader of a frozen track is not greyed out in the mixer. The model-level error names the lock and tells you to unfreeze first, but some GUI entry points show only a generic refusal without the specific reason.
 
 The list goes further. Clip-pool entries that live on the frozen track (deleting a clip, renaming it, changing its gain, swapping its asset) are rejected too; on the device side, inserting, removing or moving a device, renaming it, bypassing it, rebinding a plugin, swapping an IR, a sampler, lane chains or a preset, tuning, and macros with their mappings are rejected as well; on routing, apart from the connect/disconnect edges that touch the track, changing a send edge's gain and adding or removing routing nodes are rejected too; a cross-track clip move checks both ends and is rejected as a whole if either end is frozen. One point is easy to get backwards: the \emph{automation} of a send edge's gain on a frozen track can still change (it is a control value), while changing that edge's gain directly is rejected (that is a structural edit).
 
@@ -838,10 +837,7 @@ normally and can also be unfrozen from the interface. The MCP tools
 available; both read the previous state themselves and refuse a mismatched call
 with a clear hint.
 
-\textbf{Bake failure:} if the offline bake cannot be produced, no bake is
-injected. The track falls back to its live source instead of becoming silent, and
-the report names the track and the exact reason. A missing bake is therefore a
-visible state, not silent data loss.
+\textbf{Bake failure:} if the offline bake cannot be produced, no bake is injected; the track falls back to its live source instead of becoming silent. When freezing is triggered from the GUI or the aether action, a notice names the skipped track and the reason; but a re-bake that fails on reopening the project or after a state change is recorded only in the internal report and on standard error, with no further GUI notice --- so not every failure is visible. There are eight failure kinds (\texttt{FreezeBakeError}): \texttt{TrackNotFound} (no such track in the project), \texttt{TrackNotFrozen} (target track not frozen), \texttt{MasterBus} (master bus cannot be frozen), \texttt{NoAudibleContent} (no audible content), \texttt{RenderFailed} (offline render refused, with the verbatim reason), \texttt{UnexpectedChannels} (result is not stereo), \texttt{DigestMismatch} (result self-check digest mismatch), \texttt{BakeWriteFailed} (temporary WAV could not be written).
 
 \textbf{All-audible rendering:} A bake renders in the ``all audible'' state: current mute, solo, and solo-safe settings do not affect the bake content, and inserts on the master chain do not take part in the bake.
 
