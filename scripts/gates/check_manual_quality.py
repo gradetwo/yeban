@@ -28,6 +28,12 @@ Checks:
    root HELP-MAP rows, every language's chapter-end help-table rows and
    every localized HELP-MAP's rows must all agree, so a topic dropped from
    every table at once still fails instead of passing table-vs-table checks.
+
+7. Cross-language parameter-set consistency (T-FIX-2016927, audit 176 F-09):
+   for each chapter in PARAMETER_SET_CHAPTERS, the set of \\texttt{...}
+   names must be identical across all nine languages; a missing chapter
+   file or a chapter yielding no names fails loudly, and any divergence
+   fails listing each language's missing names.
 """
 
 from __future__ import annotations
@@ -577,6 +583,115 @@ def check_user_guide_help_topic_counts(root: Path) -> list[str]:
 EXPORT_CHAPTER = "ch08-export-sharing.tex"
 EXPORT_SUFFIX_RE = re.compile(r"\\texttt\{\.(flac|mp3|ogg)\}")
 
+#: Chapters whose \\texttt{...} parameter-name set must agree across all nine
+#: languages (T-FIX-2016927, audit 176 F-09). Each entry is (volume, chapter
+#: path relative to the language directory); append rows to extend coverage.
+PARAMETER_SET_CHAPTERS = (("instruments", "chapters/02-synth-basics.tex"),)
+TEXTTT_RE = re.compile(r"\\texttt\{([^{}]*)\}")
+
+
+def _parameter_names(text: str) -> set[str]:
+    """\\texttt{...} contents as a name set, LaTeX-escaped underscores folded."""
+    return {name.replace("\\_", "_").strip() for name in TEXTTT_RE.findall(text)} - {""}
+
+
+def check_cross_language_parameter_sets(root: Path) -> list[str]:
+    """Nine languages must name the same parameter set in each listed chapter.
+
+    Audit 176 F-09: en ch02 was corrected to the engine's real parameter
+    names while the other eight languages kept the old set, and no gate
+    noticed. A missing chapter file or a chapter yielding no names is a
+    loud failure, never a skip; divergence lists each language's missing
+    names against the nine-language union.
+    """
+    failures: list[str] = []
+    for volume, rel in PARAMETER_SET_CHAPTERS:
+        per_lang: dict[str, set[str]] = {}
+        for lang in LANGUAGES:
+            chapter = root / volume / lang / rel
+            if not chapter.is_file():
+                failures.append(f"{volume}/{lang}/{rel}: chapter file missing")
+                continue
+            names = _parameter_names(chapter.read_text(encoding="utf-8"))
+            if not names:
+                failures.append(
+                    f"{volume}/{lang}/{rel}: no \\texttt{{...}} parameter names extracted"
+                )
+                continue
+            per_lang[lang] = names
+        if len(per_lang) != len(LANGUAGES):
+            continue  # missing/empty chapters already failed loudly above
+        union = set().union(*per_lang.values())
+        divergent = 0
+        for lang in LANGUAGES:
+            missing = sorted(union - per_lang[lang])
+            if missing:
+                divergent += 1
+                failures.append(
+                    f"{volume}/{lang}/{rel}: parameter set diverges from the "
+                    f"nine-language union ({len(per_lang[lang])} of {len(union)} "
+                    f"names); missing: {', '.join(missing)}"
+                )
+        print(
+            f"[param-sets] {volume}/{rel}: languages={len(per_lang)}, "
+            f"union_names={len(union)}, divergent_languages={divergent}"
+        )
+    return failures
+
+
+def _self_test() -> int:
+    """Fixture evidence for the parameter-set check: green, red, loud misses."""
+    import tempfile
+
+    volume, rel = PARAMETER_SET_CHAPTERS[0]
+    cases: list[tuple[str, dict[str, str | None], bool]] = [
+        (
+            "consistent nine languages pass",
+            {lang: r"\texttt{osc1\_wave} \texttt{lfo\_depth}" for lang in LANGUAGES},
+            True,
+        ),
+        (
+            "one language missing a name fails naming the difference",
+            {
+                lang: (
+                    r"\texttt{osc1\_wave}"
+                    if lang == "fr"
+                    else r"\texttt{osc1\_wave} \texttt{lfo\_depth}"
+                )
+                for lang in LANGUAGES
+            },
+            False,
+        ),
+        (
+            "missing chapter file fails, never skips",
+            {lang: (None if lang == "ru" else r"\texttt{osc1\_wave}") for lang in LANGUAGES},
+            False,
+        ),
+        (
+            "chapter with no parameter names fails, never skips",
+            {lang: ("no names here" if lang == "ja" else r"\texttt{osc1\_wave}") for lang in LANGUAGES},
+            False,
+        ),
+    ]
+    failed = 0
+    for label, bodies, expect_pass in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for lang, body in bodies.items():
+                if body is None:
+                    continue
+                chapter = root / volume / lang / rel
+                chapter.parent.mkdir(parents=True, exist_ok=True)
+                chapter.write_text(body, encoding="utf-8")
+            failures = check_cross_language_parameter_sets(root)
+        ok = (not failures) == expect_pass
+        print(f"[self-test] {'PASS' if ok else 'FAIL'}: {label} (failures={len(failures)})")
+        for failure in failures:
+            print(f"[self-test]   {failure}")
+        failed += 0 if ok else 1
+    print(f"[self-test] {len(cases) - failed}/{len(cases)} cases passed")
+    return 1 if failed else 0
+
 
 def check_user_guide_export_formats(root: Path) -> list[str]:
     """The export chapter must list every suffix the app accepts, and not over-claim for MCP.
@@ -700,7 +815,11 @@ def main() -> int:
     parser.add_argument("--strict-help-map", action="store_true", help="Fail if any volume lacks HELP-MAP.tsv")
     parser.add_argument("--screenshot-check-only", action="store_true", help="Run only the screenshot checks (counts + reference completeness) and exit on their result")
     parser.add_argument("--check-links", action="store_true", help="Also run check_manual_links.py if present")
+    parser.add_argument("--self-test", action="store_true", help="Run fixture self-tests for the parameter-set check and exit")
     args = parser.parse_args()
+
+    if args.self_test:
+        return _self_test()
 
     root = Path(args.root)
     if not root.is_dir():
@@ -783,6 +902,11 @@ def main() -> int:
     export_failures = check_user_guide_export_formats(root)
     print(f"[export] format-coverage failures={len(export_failures)}")
     failures.extend(export_failures)
+
+    # 7b. Cross-language parameter-set consistency (T-FIX-2016927, audit 176 F-09)
+    param_set_failures = check_cross_language_parameter_sets(root)
+    print(f"[param-sets] failures={len(param_set_failures)}")
+    failures.extend(param_set_failures)
 
     # 4. User-guide epigraph coverage
     citation_failures = check_user_guide_epigraphs(root)
