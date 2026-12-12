@@ -103,7 +103,7 @@ se captura; al llegar al punch-out la pasada termina sola; al depositar, la toma
 recorta a [IN, OUT), los clips antiguos totalmente dentro del intervalo se sustituyen
 con la misma acción (un solo paso de deshacer los restaura) y el audio fuera del
 intervalo no se deposita. Si la grabación no cubre todo el intervalo, el depósito se
-rechaza en lugar de depositar una toma parcial.
+rechaza en lugar de depositar una toma parcial. Si un clip antiguo solo se solapa parcialmente con el intervalo de punch, se divide en los segmentos residuales a izquierda y derecha del intervalo y se sustituye con la misma acción (un solo paso de deshacer lo restaura).
 
 Las marcas no tienen hoy representación visible: la barra de transporte solo declara propiedades de ticks de IN y OUT y no muestra ninguna lectura; la regla y la vista de arreglo no dibujan ninguna banda de punch. La grabación en bucle tiene dos degradaciones: si el intervalo de bucle tiene longitud cero o no se puede convertir, o si el inicio de captura ya pasó el fin del bucle, la pasada degrada a grabación de una sola pasada y ya no corta tomas por vuelta.
 

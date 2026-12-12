@@ -104,7 +104,7 @@ punch-in não é capturado; ao chegar ao punch-out a passada termina sozinha; ao
 depositar, a tomada é cortada para [IN, OUT), os clips antigos totalmente dentro do
 intervalo são substituídos pela mesma ação (um único desfazer os restaura) e o áudio
 fora do intervalo não é depositado. Se a gravação não cobre todo o intervalo, o
-depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, o depósito inteiro também é recusado (\texttt{PunchPartialOverlap}): não há substituição parcial nem corte do clip antigo.
+depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, ele é dividido nos trechos residuais à esquerda e à direita do intervalo e substituído pela mesma ação (um único desfazer o restaura).
 
 As marcas hoje não têm representação visível: a barra de transporte apenas declara propriedades de ticks de IN e OUT e não mostra leitura de ticks; a régua e a vista de arranjo não desenham nenhuma faixa de punch. A gravação em loop tem duas degradações: se o intervalo de loop tem comprimento zero ou não pode ser convertido, ou se o início da captura já passou do fim do loop, a passada degrada para gravação de uma só passada e não corta mais takes por volta.
 

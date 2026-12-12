@@ -105,7 +105,7 @@ Ablegen wird der Take auf [IN, OUT) zugeschnitten, alte Clips, die vollständig 
 Intervall liegen, werden mit derselben Aktion ersetzt (ein Schritt zum
 Rückgängigmachen stellt sie wieder her), und Audio außerhalb des Intervalls wird nicht
 abgelegt. Deckt die Aufnahme nicht das ganze Intervall ab, wird das Ablegen
-verweigert, statt einen Teil-Take abzulegen.
+verweigert, statt einen Teil-Take abzulegen. Überlappt ein alter Clip das Punch-Intervall nur teilweise, wird er in die linken und rechten Restsegmente außerhalb des Intervalls geschnitten und mit derselben Aktion ersetzt (ein Schritt zum Rückgängigmachen stellt ihn wieder her).
 
 Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste deklariert nur IN/OUT-Tick-Eigenschaften und zeigt keine Tick-Anzeige; Lineal und Arrangement-Ansicht zeichnen kein Punch-Band. Die Loop-Aufnahme hat zwei Degradationen: Ist der Loop-Bereich null lang oder nicht umrechenbar, oder liegt der Aufnahmestart bereits hinter dem Loop-Ende, degradiert der Durchgang zur Einmalaufnahme und schneidet keine Takes pro Runde mehr.
 
@@ -128,7 +128,6 @@ Eine eigene Vorlauf-Option für Aufnahmen gibt es nicht: Der Vorlauf vor einer A
 Der Klick selbst ist fest: 1000 Hz Sinus, 4 ms lang, ohne Klang- oder Klangbibliothek-Optionen. Auch die Betonung ist fest: Nur der erste Schlag eines Takts ist stark, mit etwa der doppelten Amplitude der schwachen Schläge; es gibt keine Betonungsmuster-Optionen (kein 3+3+2, keine sekundären Betonungen in 6/8, keine Unterteilungs-Klicks). Der Count-in klickt in 4/4 viermal bei einem Takt und achtmal bei zwei Takten (ein Klick pro Schlag, 4--8 Klicks). Ob der erste Count-in-Klick stark oder schwach ist, entscheidet die absolute Tick-Position: Beginnt die Aufnahme nicht auf einer Taktgrenze, ist der erste Klick schwach. Während des Count-ins zeigt die Transportleiste die Restzeit als Countdown in Sekunden.
 
 Vorgaben: Ein neues Projekt startet mit ausgeschaltetem Metronom und Count-in bei 0 Takten (das Demo-Projekt stellt 2 Takte ein); die Lautstärke ist 100. Weitere Zugänge: Die TUI setzt Werte direkt mit \texttt{:metronome [on|off|toggle]} und \texttt{:count-in [0|1|2]}, und die Befehlsaktionen \texttt{transport-metronome} und \texttt{transport-count-in} erreichen dieselben Einstellungen. Es gibt kein visuelles Blinken pro Schlag und keine Schlaganzeige: nur die Hervorhebung des eingeschalteten Zustands und die Anzeige der verbleibenden Count-in-Sekunden.
-
 
 \subsection{Hardware-MIDI-Eingang}
 

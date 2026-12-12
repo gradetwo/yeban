@@ -99,7 +99,7 @@ d'elle-même ; à la dépose, la prise est rognée à [IN, OUT), les anciens cli
 entièrement dans l'intervalle sont remplacés par la même validation (une seule
 annulation les restaure), et l'audio hors intervalle n'est pas placé. Si
 l'enregistrement ne couvre pas tout l'intervalle, la dépose est refusée plutôt que de
-placer une prise partielle.
+placer une prise partielle. Si un ancien clip ne chevauche que partiellement l'intervalle de punch, il est découpé en segments résiduels à gauche et à droite de l'intervalle et remplacé par la même validation (une seule annulation le restaure).
 
 Les points n'ont aujourd'hui aucune représentation visible : la barre de transport déclare seulement des propriétés de ticks IN/OUT et n'affiche aucune valeur ; la règle et la vue d'arrangement ne dessinent aucune
 bande de punch. L'enregistrement en boucle a deux dégradations : si la plage de boucle est de longueur nulle ou inconvertible, ou si le départ de capture est déjà après la fin de boucle, le passage dégrade en enregistrement en un seul passage et ne coupe plus de prises par tour.
@@ -124,7 +124,6 @@ Il n'existe pas d'option de pré-roulis d'enregistrement distincte : l'amorce av
 Le clic lui-même est fixe : un sinus de 1000 Hz, long de 4 ms, sans option de timbre ni de bibliothèque de sons. L'accent est fixe aussi : seul le premier temps de chaque mesure est fort, avec environ le double d'amplitude des temps faibles ; il n'y a pas d'option de motif d'accents (pas de 3+3+2, pas d'accents secondaires en 6/8, pas de clics de subdivision). En 4/4, le décompte produit 4 clics pour une mesure et 8 pour deux mesures (un clic par temps, 4--8 clics). Que le premier clic soit fort ou faible dépend de la position absolue en ticks : si l'enregistrement ne commence pas sur une barre de mesure, le premier clic est faible. Pendant le décompte, la barre de transport affiche un compte à rebours des secondes restantes.
 
 Valeurs par défaut : un nouveau projet démarre avec le métronome coupé et le décompte à 0 mesure (le projet de démonstration prérègle 2 mesures) ; le volume par défaut est 100. Autres accès : la TUI règle les valeurs directement avec \texttt{:metronome [on|off|toggle]} et \texttt{:count-in [0|1|2]}, et les actions de commande \texttt{transport-metronome} et \texttt{transport-count-in} atteignent les mêmes réglages. Il n'y a ni flash visuel par temps ni voyant de temps : seulement la surbrillance de l'état actif et l'étiquette des secondes restantes du décompte.
-
 
 \subsection{Lire la bande de sections}
 
