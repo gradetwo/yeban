@@ -690,7 +690,7 @@ pub enum MixerParam {
 pub enum Action {
     /// `Space`: 走带切换（**Logic 口径**，任务单 `#227`）。
     PlayPause,
-    /// `Shift+Space`: 从当前光标停留处继续播放。
+    /// `Shift+Space`: 主路径与 `Space` 同效（开关播放）；TUI 路径自光标处续播。
     ResumeFromCursor,
     /// `Return` / `Enter`（裸键）: **回到起点**（Logic 的 `Go to Beginning`，任务单 `#227`）。
     GoToBeginning,

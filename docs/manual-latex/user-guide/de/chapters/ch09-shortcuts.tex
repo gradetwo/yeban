@@ -33,7 +33,7 @@ Die Tabelle behält die plattformübergreifende kanonische Form \texttt{Cmd/Ctrl
 als \texttt{Cmd+} dargestellt, anderswo als \texttt{Ctrl+}. Also sind \texttt{Ctrl+S} unter Windows
 und \texttt{Cmd+S} unter macOS dieselbe kanonische Bindung. Eine mit „(nicht
 implementiert)“ markierte Taste ist gebunden und löst eine Aktion auf, aber der Host hat noch keine Implementierung
-und weist den Tastendruck ab — die Taste ist nicht defekt.
+und weist den Tastendruck ab — die Taste ist nicht defekt. In dieser Version gibt es keine nicht implementierten Einträge mehr; die Tabelle enthält derzeit keine Zeile mit dieser Markierung.
 
 Unter macOS sind die Funktionstasten F1--F10 standardmäßig Systemtasten (Helligkeit, Lautstärke usw.); um die Kürzel in diesem Kapitel auszulösen, halten Sie zusätzlich \texttt{Fn} gedrückt oder aktivieren Sie in den Systemeinstellungen „F1, F2 usw. als Standardfunktionstasten verwenden``.
 
@@ -69,6 +69,9 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Cmd/Ctrl+M] Ausgewählten Clip stummschalten.
 \item[Cmd/Ctrl+Alt+↑/↓] Lautstärke der ausgewählten Spur +1,0 dB / -1,0 dB.
   \item[Cmd/Ctrl+Alt+Right/Left] Pan der ausgewählten Spur nach rechts / links 0.1 (0.1 = 10 Prozentpunkte im PAN-Raster).
+
+  \item[Cmd/Ctrl+Alt+Right] Pan der ausgewählten Spur nach rechts 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
+  \item[Cmd/Ctrl+Alt+Left] Pan der ausgewählten Spur nach links 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
   \item[M] Ausgewählte Spur stummschalten.
   \item[S] Ausgewählte Spur solo schalten.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Timeline horizontal hinein-/herauszoomen.
@@ -89,7 +92,6 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll i
   \item[P / F7] Editor der unteren Konsole (Schalter) (P ist ein Schalter: Zeigt die Konsole den Piano-Rollen-Tab, klappt P sie ein, sonst öffnet P die Konsole auf dem Piano-Rollen-Tab, dem Standard-Tab dieses Editors; F7 öffnet die Konsole und wechselt zur Piano-Rolle); X / F8 Mixer-Konsole (X ist ein Schalter: Zeigt die Konsole den Mixer, klappt X sie ein, sonst öffnet X die Konsole auf dem Mixer-Tab; F8 öffnet die Konsole und wechselt zum Mixer-Tab); D / F9 Geräte-Rack (beide öffnen die Konsole und wechseln zum Rack); F3 öffnet die Konsole auf dem Geräte-Stapel-Tab.
   \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9).
   \item[F4] Control Room und Lautheitsmesser ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
-  \item[T] Schwebende Funktionshinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[Cmd/Ctrl+F] Suchfeld des linken Inspektors fokussieren.
   \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
