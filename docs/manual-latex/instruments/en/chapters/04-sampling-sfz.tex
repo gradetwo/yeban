@@ -208,6 +208,11 @@ Input gate: only WAV is accepted; input over 256 MiB is refused outright,
 never truncated; and a failure at any step leaves no partial output --- any
 slices already written are removed.
 
+\subsection{Batch sample editing (CLI)}
+\label{sec:sfz-batch-sample-edit}
+
+Sampling also has a batch exit that opens no window: \texttt{yeban-app --edit-samples <input>} together with \texttt{--sample-edit-out <dir>}. The input is either a sample directory (searched recursively for \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}) or one \texttt{.sfz} file (the target pitch comes from each region's \texttt{sample} and \texttt{pitch\_keycenter}). Each sample is pitch-detected and corrected to $\pm 0.5$ cent, then an mf and an f layer are synthesised from content above $2.2$ kHz, and everything is normalised to a target RMS: $-18$ dBFS by default, changed with \texttt{--sample-edit-rms} (range $-60$ to $0$); layer choice is \texttt{--sample-edit-layers} (\texttt{none}, \texttt{mf}, \texttt{f}, \texttt{mf,f}; default \texttt{mf,f}). Outputs land in the \texttt{--sample-edit-out} directory: \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}, plus \texttt{<stem>\_edited.sfz} when the input is a \texttt{.sfz}. \texttt{--sample-edit-out} is mandatory; omitting it is a usage error. Add \texttt{--sample-edit-report-only} to measure and write the report without audio, and \texttt{--sample-edit-no-tune} to skip pitch correction. A sample with no detectable pitch, or one more than an octave off, is skipped and listed in the report instead of aborting the batch.
+
 \section{Troubleshooting}
 
 \begin{enumerate}

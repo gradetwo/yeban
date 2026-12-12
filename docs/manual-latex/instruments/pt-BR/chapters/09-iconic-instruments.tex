@@ -213,7 +213,7 @@ estão entre os produtores associados à linha MPC; \emph{Ready to Die},
 comuns.
 
 \textbf{Impressão de ouvido}: não é um som de bateria, mas uma sensação:
-samples granulados, fatias cortadas nos transientes e uma performance com
+samples granulados, fatias cortadas nos transientes (onset: posição aproximada do transiente onde a fatia começa) e uma performance com
 leve deslocamento para frente ou para trás. A velocidade dos pads e o
 micro-timing do sequenciador juntos fazem o groove. Tratar o MPC apenas
 como um pacote de sons joga fora metade do que ele é.
@@ -231,6 +231,8 @@ empurre as notas de tempo fraco no Piano Roll ou use o campo
 \texttt{micro\_timing\_ticks} da nota; a GUI atual não tem um painel
 dedicado de swing do MPC.
 \end{sloppypar}
+
+A síntese de camadas e a correção de altura em lote têm saída própria: \texttt{--edit-samples} recebe um diretório de samples ou um \texttt{.sfz} e grava em \texttt{--sample-edit-out}; veja «Edição em lote de samples (CLI)» no capítulo 4.
 
 \textbf{Limites}: fatiar é uma operação sobre arquivo de áudio, não uma
 performance de pads dentro do projeto. O Yeban não tem superfície de

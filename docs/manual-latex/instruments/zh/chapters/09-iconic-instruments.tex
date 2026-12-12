@@ -151,8 +151,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；
 《Ready to Die》《The Blueprint》《Enter the Wu-Tang》是常见参照专辑。
 
-\textbf{听感指纹}：不是某一种鼓声，而是一种“手感”：采样有颗粒、切片
-按瞬态切、演奏带轻微前後错位；鼓垫的力度与音序器的微时值共同决定律动。
+\textbf{听感指纹}：不是某一种鼓声，而是一种“手感”：采样有颗粒、切片（onset：起音点，即近似的瞬态位置）按瞬态切、演奏带轻微前後错位；鼓垫的力度与音序器的微时值共同决定律动。
 把 MPC 只当成“音色包”会丢掉它最重要的一半。
 
 \textbf{夜半落点}：需要自备素材，切片链路可用。夜半没有十六个鼓垫，
@@ -163,6 +162,8 @@ DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；
 \texttt{Acoustic Boom Bap}（默认 90 BPM）；要 MPC 那种轻微拖拽，
 在钢琴卷帘里把弱拍音符手动前後移，或用音符的
 \texttt{micro\_timing\_ticks} 字段（当前界面没有专门的 MPC swing 面板）。
+
+批量的层合成与音准校正另有出口：\texttt{--edit-samples} 直接吃采样目录或 \texttt{.sfz}，产物写到 \texttt{--sample-edit-out}；细节见第 4 章「批量采样编辑（CLI）」。
 
 \textbf{边界}：切片是音频文件操作，不是工程内的鼓垫演奏；夜半没有
 MPC 的 16-pad 打击界面，也没有“MPC swing”旋钮。采样素材必须已获授权，

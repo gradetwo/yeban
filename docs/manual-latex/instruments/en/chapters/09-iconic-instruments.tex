@@ -201,7 +201,7 @@ Pete Rock, and J Dilla are among the producers associated with the MPC line;
 common reference albums.
 
 \textbf{Ear fingerprint}: it is not one drum sound but a feel: grainy
-samples, slices cut on transients, and a performance with slight forward or
+samples, slices cut on transients (onset: the approximate transient position where a slice starts), and a performance with slight forward or
 backward displacement. Pad velocity and sequencer micro-timing together make
 the groove. Treating the MPC as only a sound pack throws away half of what it
 is.
@@ -218,6 +218,8 @@ weak-beat notes in the piano roll or use the note's
 \texttt{micro\_timing\_ticks} field; the current GUI has no dedicated MPC
 swing panel.
 \end{sloppypar}
+
+Batch layer synthesis and pitch correction have their own exit: \texttt{--edit-samples} takes a sample directory or a \texttt{.sfz} and writes to \texttt{--sample-edit-out}; see ``Batch sample editing (CLI)'' in Chapter 4.
 
 \textbf{Boundary}: slicing is an audio-file operation, not pad performance
 inside the project. Yeban has no MPC 16-pad surface and no ``MPC swing''

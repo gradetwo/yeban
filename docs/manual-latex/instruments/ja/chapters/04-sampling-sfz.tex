@@ -205,6 +205,11 @@ baseKey=... droppedLeadingFrames=...}。
 そのまま拒否される。どの段階で失敗しても部分的な出力は残らず、書き済みの
 スライスは削除される。
 
+\subsection{サンプルのバッチ編集（CLI）}
+\label{sec:sfz-batch-sample-edit}
+
+サンプリングには、ウィンドウを開かないバッチ出口もある。\texttt{yeban-app --edit-samples <input>} と \texttt{--sample-edit-out <dir>} の組み合わせである。入力はサンプルディレクトリ（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg} を再帰的に取得）か、\texttt{.sfz} ファイル1つ（目標音高は各 region の \texttt{sample} と \texttt{pitch\_keycenter} から決まる）。各サンプルは基本周波数を測って $\pm 0.5$ セントに補正し、$2.2$ kHz より上の成分から mf と f の偽ベロシティ層を合成し、最後に目標 RMS へ正規化する。既定は $-18$ dBFS で、\texttt{--sample-edit-rms}（範囲 $-60$〜$0$）で変更する。層の選択は \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}、既定 \texttt{mf,f}）。出力は \texttt{--sample-edit-out} のディレクトリに \texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}、入力が \texttt{.sfz} なら \texttt{<stem>\_edited.sfz} も置かれる。\texttt{--sample-edit-out} は必須で、省略すると使い方のエラーになる。測定だけして音声を書かないときは \texttt{--sample-edit-report-only}、音高補正を飛ばすときは \texttt{--sample-edit-no-tune} を付ける。基本周波数が取れない、または1オクターブを超えて外れたサンプルは、バッチを止めずにスキップして報告へ記録する。
+
 \section{トラブルシューティング}
 
 \begin{enumerate}

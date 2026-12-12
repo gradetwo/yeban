@@ -289,6 +289,11 @@ sfz=... slices=N transform=... baseKey=... droppedLeadingFrames=...}.
 сразу, никогда не усекается; а сбой на любом шаге не оставляет частичного
 вывода --- уже записанные срезы удаляются.
 
+\subsection{Пакетная обработка сэмплов (CLI)}
+\label{sec:sfz-batch-sample-edit}
+
+У сэмплирования есть и пакетный выход без окна: \texttt{yeban-app --edit-samples <input>} вместе с \texttt{--sample-edit-out <dir>}. На вход подаётся каталог сэмплов (рекурсивно берутся \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}) или один файл \texttt{.sfz} (целевая высота определяется по \texttt{sample} и \texttt{pitch\_keycenter} каждой region). Каждый сэмпл проходит определение основного тона и коррекцию до $\pm 0.5$ цента, затем из составляющих выше $2.2$ кГц синтезируются слои mf и f, и всё нормализуется к целевой RMS: по умолчанию $-18$ dBFS, меняется через \texttt{--sample-edit-rms} (диапазон $-60$…$0$); слои выбирает \texttt{--sample-edit-layers} (\texttt{none}, \texttt{mf}, \texttt{f}, \texttt{mf,f}; по умолчанию \texttt{mf,f}). Результаты попадают в каталог \texttt{--sample-edit-out}: \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}, а при входе \texttt{.sfz} ещё и \texttt{<stem>\_edited.sfz}. \texttt{--sample-edit-out} обязателен; без него это ошибка использования. \texttt{--sample-edit-report-only} только измеряет и пишет отчёт без аудио, \texttt{--sample-edit-no-tune} пропускает коррекцию высоты. Сэмпл без определимого основного тона или с отклонением больше октавы пропускается и попадает в отчёт, а не останавливает пакет.
+
 \section{Диагностика}
 
 \begin{enumerate}

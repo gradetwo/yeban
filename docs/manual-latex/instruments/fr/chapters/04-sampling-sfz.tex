@@ -217,6 +217,11 @@ Porte d'entrée : seul le WAV est accepté ; une entrée de plus de 256 Mio est
 refusée d'emblée, jamais tronquée ; et un échec à n'importe quelle étape ne
 laisse aucune sortie partielle --- les tranches déjà écrites sont supprimées.
 
+\subsection{Édition par lots d'échantillons (CLI)}
+\label{sec:sfz-batch-sample-edit}
+
+L'échantillonnage dispose aussi d'une sortie par lots sans fenêtre : \texttt{yeban-app --edit-samples <input>} avec \texttt{--sample-edit-out <dir>}. L'entrée est soit un dossier d'échantillons (parcouru récursivement pour \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}), soit un fichier \texttt{.sfz} (la hauteur cible vient de \texttt{sample} et \texttt{pitch\_keycenter} de chaque région). Chaque échantillon est analysé puis corrigé à $\pm 0.5$ cent, des couches mf et f sont ensuite synthétisées à partir du contenu au-dessus de $2.2$ kHz, et l'ensemble est normalisé vers une RMS cible : $-18$ dBFS par défaut, modifiable avec \texttt{--sample-edit-rms} (plage $-60$ à $0$) ; les couches se choisissent avec \texttt{--sample-edit-layers} (\texttt{none}, \texttt{mf}, \texttt{f}, \texttt{mf,f} ; par défaut \texttt{mf,f}). Les résultats vont dans le dossier de \texttt{--sample-edit-out} : \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}, et pour une entrée \texttt{.sfz} en plus \texttt{<stem>\_edited.sfz}. \texttt{--sample-edit-out} est obligatoire ; l'omettre est une erreur d'usage. \texttt{--sample-edit-report-only} mesure et écrit le rapport sans audio, \texttt{--sample-edit-no-tune} saute la correction de hauteur. Un échantillon sans hauteur détectable, ou écarté de plus d'une octave, est ignoré et noté dans le rapport au lieu d'interrompre le lot.
+
 \section{Dépannage}
 
 \begin{enumerate}

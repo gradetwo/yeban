@@ -311,6 +311,11 @@ Eingangstor: Akzeptiert wird nur WAV; Eingaben über 256 MiB werden
 abgelehnt, nie abgeschnitten; und ein Fehler an irgendeiner Stelle lässt
 keine Teilausgabe zurück --- bereits geschriebene Slices werden entfernt.
 
+\subsection{Batch-Bearbeitung von Samples (CLI)}
+\label{sec:sfz-batch-sample-edit}
+
+Für Sampling gibt es außerdem einen Batch-Ausgang ohne Fenster: \texttt{yeban-app --edit-samples <input>} zusammen mit \texttt{--sample-edit-out <dir>}. Die Eingabe ist entweder ein Sample-Verzeichnis (rekursiv nach \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}) oder eine \texttt{.sfz}-Datei (die Zieltonhöhe ergibt sich aus \texttt{sample} und \texttt{pitch\_keycenter} der Region). Jedes Sample wird auf seine Grundfrequenz geprüft und auf $\pm 0.5$ Cent korrigiert, danach werden aus Anteilen über $2.2$ kHz eine mf- und eine f-Schicht synthetisiert, und alles wird auf eine Ziel-RMS normalisiert: standardmäßig $-18$ dBFS, änderbar mit \texttt{--sample-edit-rms} (Bereich $-60$ bis $0$); die Schichten wählt \texttt{--sample-edit-layers} (\texttt{none}, \texttt{mf}, \texttt{f}, \texttt{mf,f}; Standard \texttt{mf,f}). Die Ergebnisse liegen im Verzeichnis von \texttt{--sample-edit-out}: \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}, bei \texttt{.sfz}-Eingabe zusätzlich \texttt{<stem>\_edited.sfz}. \texttt{--sample-edit-out} ist Pflicht; fehlt es, ist das ein Nutzungsfehler. \texttt{--sample-edit-report-only} misst nur und schreibt den Bericht ohne Audio, \texttt{--sample-edit-no-tune} überspringt die Tonhöhenkorrektur. Samples ohne erkennbare Grundfrequenz oder mit mehr als einer Oktave Abweichung werden übersprungen und im Bericht genannt, statt den Batch abzubrechen.
+
 \section{Fehlerbehebung}
 
 \begin{enumerate}

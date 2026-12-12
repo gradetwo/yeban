@@ -200,7 +200,7 @@ Pete Rock et J Dilla font partie des producteurs associés à la ligne MPC;
 albums de référence communs.
 
 \textbf{Dictée auditive}: ce n'est pas un son de tambour mais une sensation: grainy
-échantillons, tranches coupées sur des transitoires, et une performance avec légère avant ou
+échantillons, tranches coupées sur des transitoires (onset : position approximative du transitoire où commence une tranche), et une performance avec légère avant ou
 Déplacement vers l'arrière. Vitesse du tampon et micro-timing séquenceur ensemble faire
 la rainure. Traiter le MPC comme un seul pack son jette la moitié de ce qu'il
 Oui.
@@ -217,6 +217,8 @@ notes faibles dans le rouleau de piano ou utiliser la note
 \texttt{micro\_timing\_ticks} champ; l'interface graphique actuelle n'a pas de MPC dédié
 Panneau oscillant.
 \end{sloppypar}
+
+La synthèse de couches et la correction de hauteur par lots ont leur propre sortie : \texttt{--edit-samples} prend un dossier d'échantillons ou un \texttt{.sfz} et écrit dans \texttt{--sample-edit-out} ; voir « Édition par lots d'échantillons (CLI) » au chapitre 4.
 
 \textbf{Limites}: le slice est une opération de fichier audio, pas de performance de pad
 à l'intérieur du projet. Yeban n'a pas de surface de 16 pads ni de bouton de « swing » de type MPC. Les échantillons doivent être libres de droits ; ne découpez pas un enregistrement commercial

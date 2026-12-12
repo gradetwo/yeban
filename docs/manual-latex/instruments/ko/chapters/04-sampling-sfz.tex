@@ -206,6 +206,11 @@ baseKey=... droppedLeadingFrames=...}.
 거부한다. 어느 단계에서 실패해도 부분 출력은 남지 않으며, 이미 쓴 슬라이스는
 삭제된다.
 
+\subsection{샘플 배치 편집(CLI)}
+\label{sec:sfz-batch-sample-edit}
+
+샘플링에는 창을 열지 않는 배치 출구도 있다. \texttt{yeban-app --edit-samples <input>}와 \texttt{--sample-edit-out <dir>}를 함께 쓰는 방식이다. 입력은 샘플 디렉터리(\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}를 재귀적으로 수집)이거나 \texttt{.sfz} 파일 하나다(목표 음높이는 각 region의 \texttt{sample}과 \texttt{pitch\_keycenter}에서 정해진다). 각 샘플은 기본 주파수를 측정해 $\pm 0.5$ cent로 보정하고, $2.2$ kHz 위 성분으로 mf와 f 가짜 벨로시티 레이어를 합성한 뒤 목표 RMS로 정규화한다. 기본값은 $-18$ dBFS이며 \texttt{--sample-edit-rms}로 바꾼다(범위 $-60$~$0$). 레이어 선택은 \texttt{--sample-edit-layers}(\texttt{none}/\texttt{mf}/\texttt{f}/\texttt{mf,f}, 기본 \texttt{mf,f})다. 결과는 \texttt{--sample-edit-out} 디렉터리에 \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}로, 입력이 \texttt{.sfz}이면 \texttt{<stem>\_edited.sfz}도 함께 놓인다. \texttt{--sample-edit-out}은 필수이며 빠뜨리면 사용법 오류다. 측정만 하고 오디오를 쓰지 않으려면 \texttt{--sample-edit-report-only}, 음높이 보정을 건너뛰려면 \texttt{--sample-edit-no-tune}을 붙인다. 기본 주파수를 찾지 못하거나 한 옥타브를 넘게 벗어난 샘플은 배치를 중단하지 않고 건너뛰어 보고서에 적는다.
+
 \section{문제 해결}
 
 \begin{enumerate}
