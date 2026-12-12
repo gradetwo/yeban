@@ -454,9 +454,11 @@ chapitre~\ref{ch:projects}). « Partager un projet » signifie donc envoyer ce s
 
 L'archive écrit en réalité cinq types d'entrées : \texttt{project.json}, \texttt{history.dag} (la chaîne d'annulation), \texttt{proposals.json} (propositions non fusionnées), la réserve \texttt{assets/} et les préréglages utilisateur intégrés \texttt{presets/user/}. L'archivage conserve la réserve d'assets (y compris les octets actuellement non référencés) et cette version n'a pas de commande de nettoyage des assets inutilisés au niveau du projet ; seul « Enregistrer comme modèle » élague par référence. Limites du conteneur : 2 GB par entrée, 8 GB pour toute l'archive, ratio d'expansion 100:1, 4096 entrées et 64 KiB par préréglage utilisateur intégré ; les dépasser refuse l'enregistrement ou le chargement.
 
-« Diagnostic $\to$ Exporter le pack de diagnostic du projet » produit un pack de diagnostic, et non l'audio
+« Diagnostic $\to$ Exporter le pack de diagnostic du projet (sans projet, par défaut) » produit un pack de diagnostic, et non l'audio
 de la pièce ; joignez-le quand vous demandez à quelqu'un d'examiner un projet cassé.
 
+
+S'il faut aussi transmettre le document du projet, utilisez la seconde entrée du même menu, « Exporter le pack de diagnostic du projet (avec JSON du projet) » ; l'entrée par défaut laisse le projet de côté.
 \section{Comparaison : WAV entier, Stems et archivage du projet}
 
 Une même pièce a trois sorties : une à écouter, un ensemble à modifier, une pour revenir sur place. Demandez

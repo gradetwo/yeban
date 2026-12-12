@@ -415,9 +415,11 @@ Assim, ``compartilhar um projeto'' significa enviar apenas aquele arquivo \textt
 
 O arquivo grava na verdade cinco tipos de entradas: \texttt{project.json}, \texttt{history.dag} (a cadeia de desfazer), \texttt{proposals.json} (propostas não mescladas), o pool \texttt{assets/} e os presets do usuário embutidos \texttt{presets/user/}. O arquivamento mantém o pool de assets (incluindo bytes atualmente não referenciados) e esta versão não tem comando de limpeza de assets não usados em nível de projeto; apenas Salvar como modelo poda por referência. Limites do contêiner: 2 GB por entrada, 8 GB para todo o arquivo, razão de expansão 100:1, 4096 entradas e 64 KiB por preset do usuário embutido; excedê-los recusa o salvamento ou o carregamento.
 
-Diagnóstico $\to$ Exportar pacote de diagnóstico do projeto produz um pacote de solução de
+Diagnóstico $\to$ Exportar pacote de diagnóstico do projeto (sem projeto, padrão) produz um pacote de solução de
 problemas, não o áudio da obra; anexe-o ao pedir que alguém examine um projeto quebrado.
 
+
+Se for preciso entregar também o documento do projeto, use o segundo item do mesmo menu, «Exportar pacote de diagnóstico do projeto (com JSON do projeto)»; o item padrão deixa o projeto de fora.
 \section{Comparação de decisões: WAV da mixagem completa, stems e arquivo do projeto}
 
 Uma obra tem três saídas: algo para ouvir, algo para revisar e algo que restaura a sessão. Pergunte primeiro o que o destinatário fará em seguida e depois escolha a saída.

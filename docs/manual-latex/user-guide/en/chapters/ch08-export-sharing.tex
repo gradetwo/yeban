@@ -466,9 +466,11 @@ So "sharing a project" means sending that single \texttt{.yeban} file: the mater
 
 The archive actually writes five kinds of entries: \texttt{project.json}, \texttt{history.dag} (the undo chain), \texttt{proposals.json} (unmerged proposals), the \texttt{assets/} pool, and \texttt{presets/user/} embedded user presets. Archiving keeps the asset pool (including currently unreferenced pool bytes) and this version has no project-level unused-asset cleanup command; only Save As Template prunes by reference. Container limits: 2 GB per entry, 8 GB for the whole archive, a 100:1 expansion ratio, 4096 entries, and 64 KiB per embedded user preset; exceeding them refuses the save or the load.
 
-Diagnostics $\to$ Export Project Diagnostics Bundle produces a troubleshooting bundle,
+Diagnostics $\to$ Export Project Diagnostics Bundle (without project, default) produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.
 
+
+To hand over the project document as well, use the second entry in the same menu, ``Export Project Diagnostics Bundle (with project document JSON)''; the default entry leaves the project out.
 
 \section{Decision comparison: full-mix WAV, stems and project archive}
 

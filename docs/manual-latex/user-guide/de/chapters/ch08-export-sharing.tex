@@ -423,10 +423,12 @@ Speichern ist atomar (Kapitel~\ref{ch:projects}). „Ein Projekt weitergeben“ 
 
 Das Archiv schreibt tatsächlich fünf Arten von Einträgen: \texttt{project.json}, \texttt{history.dag} (die Rückgängig-Kette), \texttt{proposals.json} (nicht zusammengeführte Vorschläge), den \texttt{assets/}-Pool und \texttt{presets/user/} eingebettete Benutzer-Presets. Die Archivierung behält den Asset-Pool (einschließlich aktuell nicht referenzierter Pool-Bytes), und diese Version hat keinen projektweiten Befehl zum Aufräumen ungenutzter Assets; nur „Als Vorlage speichern“ beschneidet nach Referenz. Container-Grenzen: 2 GB pro Eintrag, 8 GB für das gesamte Archiv, Expansionsverhältnis 100:1, 4096 Einträge und 64 KiB pro eingebettetem Benutzer-Preset; Überschreitung verweigert Speichern oder Laden.
 
-Diagnose $\to$ Projektdiagnose-Paket exportieren erzeugt ein Fehlerdiagnosepaket,
+Projekt-Diagnosepaket exportieren (ohne Projekt, Standard) erzeugt ein Fehlerdiagnosepaket,
 kein Audio des Werks; hängen Sie es an, wenn Sie jemanden bitten, ein defektes
 Projekt zu prüfen.
 
+
+Soll das Projektdokument mitgehen, nehmen Sie den zweiten Eintrag desselben Menüs, „Projekt-Diagnosepaket exportieren (mit Projekt-JSON)“; der Standardeintrag lässt das Projekt weg.
 \section{Entscheidungsvergleich: WAV, Stems und Projektarchiv}
 
 Ein Werk hat drei Ausgänge: einen zum Anhören, einen zum Überarbeiten und einen, der die Session wiederherstellt. Fragen Sie zuerst, was der Empfänger als Nächstes tun wird, dann wählen Sie den Ausgang.

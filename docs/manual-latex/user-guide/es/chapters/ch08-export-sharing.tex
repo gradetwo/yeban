@@ -419,10 +419,12 @@ atómico (capítulo~\ref{ch:projects}). Así que «compartir un proyecto» signi
 
 El archivo escribe en realidad cinco tipos de entradas: \texttt{project.json}, \texttt{history.dag} (la cadena de deshacer), \texttt{proposals.json} (propuestas sin fusionar), el banco \texttt{assets/} y los presets de usuario incrustados \texttt{presets/user/}. El archivado conserva el banco de recursos (incluidos los bytes actualmente no referenciados) y esta versión no tiene comando de limpieza de recursos no usados a nivel de proyecto; solo «Guardar como plantilla» poda por referencia. Límites del contenedor: 2 GB por entrada, 8 GB para todo el archivo, relación de expansión 100:1, 4096 entradas y 64 KiB por preset de usuario incrustado; superarlos rechaza el guardado o la carga.
 
-Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto produce un paquete de
+Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto (sin proyecto, predeterminado) produce un paquete de
 solución de problemas, no audio artístico; adjúntalo cuando pidas a alguien que mire
 un proyecto roto.
 
+
+Si además hay que entregar el documento del proyecto, usa el segundo elemento del mismo menú, «Exportar paquete de diagnóstico del proyecto (con JSON del proyecto)»; el predeterminado no incluye el proyecto.
 \section{Comparación de decisiones: WAV de mezcla completa, stems y archivo del proyecto}
 
 Una obra tiene tres salidas: algo para escuchar, algo para revisar y algo que restaura la sesión. Pregunta primero qué hará el destinatario a continuación y luego elige la salida.
