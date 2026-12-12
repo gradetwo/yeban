@@ -89,7 +89,7 @@ Un appui dans une voie répartit les gestes selon une priorité fixe : d'abord A
 
 La TUI a en revanche un point sélectionné, à l'inverse de l'interface graphique : dans la vue d'automatisation, j/k déplacent le point sélectionné dans la liste des points, a dépose un point au curseur de mesure avec la valeur effective actuelle, +/\- ajustent la valeur du point sélectionné d'un pas (volume 0.5\,dB, panoramique 0.05) et Delete supprime le point sélectionné ; écrire une valeur au tick exact du point sélectionné rejette les valeurs hors du domaine effectif de la voie au lieu de les borner.
 
-\subsection{Les quatre modes d'écriture}
+\subsection{Les quatre modes d'écriture (quatre modes du modèle, deux états de l'interface)}
 
 Le modèle définit quatre modes d'écriture d'automatisation, mais les deux points d'entrée diffèrent. Le bouton de mode sur la tête de piste ne fait qu'alterner Arrêt $\to$ Touch, et depuis Touch, Write ou Latch il revient toujours à Arrêt : dans l'interface, Write et Latch renvoient donc la piste directement sur Arrêt au lieu d'y rester. \texttt{setAutomationLane} du MCP peut fixer directement la piste sur Write ou Latch, et un Write/Latch relu d'un ancien projet est conservé tel quel ; le badge et le bouton affichent le mode réel par son nom court (Arrêt/Touche/Écrire/Verrou).
 
@@ -100,21 +100,6 @@ Le modèle définit quatre modes d'écriture d'automatisation, mais les deux poi
   \item[Verrou (Latch)] Par conception, écrit jusqu'à un arrêt explicite ; aujourd'hui aucune déviation : même voie que Touche (un point au relâchement). Un clic sur le bouton renvoie la piste sur Arrêt ; rester ici passe uniquement par le MCP (\texttt{setAutomationLane}) ; le badge et le bouton affichent « Verrou ».
 \end{description}
 
-\begin{table}[htbp]
-\centering
-\caption{États d'écriture de l'interface}
-\label{tab:ch06-write-modes}
-\begin{tabular}{ll}
-\hline
-État de l'interface & Après relâchement \\
-\hline
-Arrêt (Off) & Aucune écriture \\
-Touche (Touch) & Écrit un point au relâchement \\
-Écrire (Write) & Le badge et le bouton affichent « Écrire » ; un clic revient à Arrêt ; réglable via MCP ; aucune déviation, comme Touche un point au relâchement \\
-Verrou (Latch) & Le badge et le bouton affichent « Verrou » ; un clic revient à Arrêt ; réglable via MCP ; aucune déviation, comme Touche un point au relâchement \\
-\hline
-\end{tabular}
-\end{table}
 
 Hors \emph{Arrêt}, le fader ne décale plus la piste : en lecture, avec le mode \texttt{Touch}, \texttt{Write} ou \texttt{Latch} (les deux derniers seulement via MCP), le fader de volume écrit un seul point \texttt{Touch} à la tête de lecture au lieu de déplacer toute la courbe --- le décalage de la piste entière est sauté, et la valeur statique du fader et la lecture de la courbe divergent brièvement jusqu'à l'écriture du point au relâcher. À l'arrêt, le fader ne change toujours que la valeur statique et n'écrit rien ; seules les pistes armées d'un mode d'écriture émettent des points, les pistes non armées ne sont pas touchées. Le bouton de mode d'écriture de l'en-tête de piste est un bouton libellé : son texte est la chaîne localisée \texttt{Mode d'écriture \{actuel\}} accompagnée d'une indication cliquer-pour-cycler ; un clic cycle comme décrit plus haut et renvoie \texttt{Write}/\texttt{Latch} directement sur \emph{Arrêt}. Le cycle écrit un reçu dont le texte source est 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, soit ancien mode, nouveau mode, nom de piste et cible --- les quatre champs présents ---, alors que supprimer un point, changer la courbe et glisser un sommet n'écrivent aucun reçu et que seule une modification de valeur par clic réussie écrit un reçu de modification.
 

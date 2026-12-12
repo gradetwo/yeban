@@ -92,7 +92,7 @@ Ein Druck in einer Lane verteilt Gesten in fester Priorität: zuerst Alt (Punkt 
 
 Die TUI hat dagegen einen ausgewählten Punkt, umgekehrt zur GUI: In der Automationsansicht bewegen j/k den ausgewählten Punkt in der Punktliste, a setzt am Taktcursor einen Punkt mit dem aktuellen Effektivwert, +/\- verschieben den Wert des ausgewählten Punkts um einen Schritt (Lautstärke 0.5\,dB, Panorama 0.05), und Entf löscht den ausgewählten Punkt; ein Wert am exakten Tick des ausgewählten Punkts wird abgelehnt, wenn er außerhalb des effektiven Lane-Wertebereichs liegt, statt geklemmt zu werden.
 
-\subsection{Die vier Schreibmodi}
+\subsection{Die vier Schreibmodi (vier Modellmodi, zwei GUI-Zustände)}
 
 Yebans Modell definiert vier Automation-Schreibmodi, aber die beiden Einstiegspunkte unterscheiden sich. Die Schreibmodus-Schaltfläche am Lane-Kopf wechselt nur Aus $\to$ Touch, und aus Touch, Write oder Latch springt sie immer zurück auf Aus --- in der GUI schicken Write und Latch die Lane also sofort zurück auf Aus, statt dort stehen zu bleiben. Der MCP-Aufruf \texttt{setAutomationLane} kann eine Lane direkt auf Write oder Latch setzen, und ein Write/Latch aus einem alten Projekt bleibt beim Einlesen erhalten; Kennzeichnung und Schreibmodus-Schaltfläche zeigen den tatsächlichen Modus mit Kurznamen (Aus/Touch/Schreiben/Latch).
 
@@ -103,21 +103,6 @@ Yebans Modell definiert vier Automation-Schreibmodi, aber die beiden Einstiegspu
   \item[Latch] Der Entwurf schreibt bis zum ausdrücklichen Stopp; aktuell gibt es keine Aufteilung --- derselbe Weg wie Touch (ein Punkt beim Loslassen). Ein Klick auf die GUI-Schaltfläche schickt die Lane zurück auf Aus; hier zu bleiben geht nur per MCP (\texttt{setAutomationLane}); Kennzeichnung und Schaltfläche zeigen „Latch“.
 \end{description}
 
-\begin{table}[htbp]
-\centering
-\caption{Schreibzustände der GUI im Vergleich}
-\label{tab:ch06-write-modes}
-\begin{tabular}{ll}
-\hline
-GUI-Zustand & Nach dem Loslassen \\
-\hline
-Aus (Off) & Kein Schreiben \\
-Touch & Schreibt beim Loslassen einen Punkt \\
-Schreiben (Write) & Kennzeichnung und Schaltfläche zeigen „Schreiben“; ein Klick zurück auf Aus; per MCP setzbar; keine Aufteilung, wie Touch ein Punkt beim Loslassen \\
-Latch & Kennzeichnung und Schaltfläche zeigen „Latch“; ein Klick zurück auf Aus; per MCP setzbar; keine Aufteilung, wie Touch ein Punkt beim Loslassen \\
-\hline
-\end{tabular}
-\end{table}
 
 Außerhalb von \emph{Aus} verschiebt der Fader die Lane nicht mehr: im laufenden Betrieb schreibt der Lautstärkefader bei \texttt{Touch}, \texttt{Write} oder \texttt{Latch} (die letzten beiden nur über MCP erreichbar) einen einzelnen \texttt{Touch}-Punkt an der Abspielposition, statt die ganze Kurve zu verschieben --- der Lane-Versatz entfällt, und der statische Faderwert und der Kurvenwert weichen kurz voneinander ab, bis der Punkt beim Loslassen geschrieben wird. Im Stillstand ändert der Fader weiterhin nur den statischen Wert und schreibt nichts; Punkte entstehen nur auf Lanes mit aktivem Schreibmodus, nicht armierte Lanes bleiben unberührt. Die Schreibmodus-Schaltfläche im Lane-Kopf ist eine beschriftete Schaltfläche: ihr Text ist die lokalisierte Zeichenkette \texttt{Schreibmodus \{aktuell\}} mit einem Hinweis zum Weiterschalten; ein Klick schaltet wie oben beschrieben weiter und schiebt \texttt{Write}/\texttt{Latch} direkt zurück auf \emph{Aus}. Das Weiterschalten schreibt eine Quittung, deren Quelltext 自动化写入模式：\{\} → \{\}（\{\} · \{\}） lautet, also alter Modus, neuer Modus, Spurname und Ziel --- alle vier Felder vorhanden ---, während Löschen eines Punkts, Kurvenwechsel und Ziehen eines Scheitelpunkts gar keine Quittung schreiben und nur eine erfolgreiche Klick-Wertänderung eine Änderungsquittung erzeugt.
 

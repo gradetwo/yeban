@@ -186,9 +186,9 @@ Chaque voie a deux états indépendants : \texttt{readEnabled} et \texttt{writeM
 \hline
 Mode d'écriture & Signification prévue & Implémentation actuelle \\
 \hline
-\texttt{Off} & do not record & gate closed; no gesture writes a point \\
-\texttt{Write} & write whenever the parameter changes during playback & only writes one point on release of a volume/pan/EQ-low-gain gesture; no ``write while playing'' \\
-\texttt{Touch} & write only while the control is touched; stop on release & same release path as \texttt{Write}; no extra branch \\
+\texttt{Off} & aucune écriture & barrière fermée ; aucun geste n'écrit de point \\
+\texttt{Write} & écrire dès que le paramètre change pendant la lecture & n'écrit qu'un point au relâchement d'un geste volume/pan/EQ-low-gain ; pas d'« écriture pendant la lecture » \\
+\texttt{Touch} & écrire seulement tant que le contrôle est touché ; arrêter au relâchement & même chemin de relâchement que \texttt{Write} ; pas de branche supplémentaire \\
 \texttt{Latch} & continuer à écrire jusqu'à un arrêt explicite & même chemin de relâchement que \texttt{Write} ; pas de « maintien jusqu'à l'arrêt » \\
 \hline
 \end{tabular}
@@ -198,10 +198,7 @@ Mode d'écriture & Signification prévue & Implémentation actuelle \\
 
 Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, l'insigne et le bouton affichent le mode réel (« Écrire » ou « Verrou »), mais le premier clic le passe directement à \texttt{Off} ; il n'y a pas d'étape intermédiaire « traité comme Touch » ni de déviation de comportement (comme Touche, un point au relâchement).
 
-La tête de voie a un bouton commutateur de lecture : un clic bascule \texttt{readEnabled}, et si la voie devient la forme implicite elle est supprimée entièrement ; il n'y a pas de bras d'enregistrement. Le mode d'écriture a aussi un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
-Dans la vue arrangement, chaque voie a un commutateur de lecture cliquable qui inverse \texttt{readEnabled} ; l'insigne montre l'état de lecture.
-
-Chaque tête de voie a un bouton commutateur de lecture de 64px (clic pour basculer, avec infobulle) montrant lecture activée/arrêtée, et l'insigne montre en même temps l'état lecture/écriture. Il n'y a pas de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
+Chaque tête de voie a un bouton commutateur de lecture de 64px (clic pour basculer, avec infobulle) montrant lecture activée/arrêtée, et l'insigne montre en même temps l'état lecture/écriture. Il n'y a pas de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucun domaine ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 
 \subsection{Enregistrement écrit en fait un point}
 
