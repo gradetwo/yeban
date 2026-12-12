@@ -324,7 +324,7 @@ By default the bundle contains:
 \begin{itemize}
   \item \texttt{env.txt} (operating system, architecture, build profile),
   \item \texttt{git.txt} (commit, branch, working-tree state),
-  \item \texttt{config.json} (the local settings, redacted before writing),
+  \item \texttt{config.json} (the local settings, redacted before writing; the redacted copy cannot be imported back),
   \item \texttt{logs/} (recent log entries) and \texttt{crashes/} (crash / abnormal-exit markers), the current version writes no crash markers, so an empty directory or only \texttt{unavailable.txt} is expected and does not prove there was no crash;
   \item \texttt{MANIFEST.txt} (schema version, entry count, and per entry SHA-256, byte count and name).
 \end{itemize}

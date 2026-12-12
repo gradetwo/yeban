@@ -333,7 +333,7 @@ Par défaut, le paquet contient :
 \begin{itemize}
   \item \texttt{env.txt} (système d'exploitation, architecture, profil de compilation),
   \item \texttt{git.txt} (commit, branche, état de l'arbre de travail),
-  \item \texttt{config.json} (les réglages locaux, désensibilisés avant écriture),
+  \item \texttt{config.json} (les réglages locaux, désensibilisés avant écriture ; la copie désensibilisée ne peut pas être réimportée),
   \item \texttt{logs/} (entrées récentes du journal) et \texttt{crashes/} (marques d'arrêt anormal ou de plantage), la version actuelle n'écrit aucune marque de plantage, un répertoire vide ou seulement \texttt{unavailable.txt} est donc attendu et ne prouve pas l'absence de plantage ;
   \item \texttt{MANIFEST.txt} (version du schéma, nombre d'entrées et, pour chacune, SHA-256, taille en octets et nom).
 \end{itemize}

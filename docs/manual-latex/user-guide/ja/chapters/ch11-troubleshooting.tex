@@ -297,7 +297,7 @@ DAC/ADC のアナログ段は\textbf{含まない}）。仮想ループバック
 \begin{itemize}
   \item \texttt{env.txt}（OS、アーキテクチャ、ビルドプロファイル）、
   \item \texttt{git.txt}（コミット、ブランチ、作業ツリーの状態）、
-  \item \texttt{config.json}（ローカル設定。書き出す前にマスク処理済み）、
+  \item \texttt{config.json}（ローカル設定。書き出す前にマスク処理済み。マスク済みコピーは読み戻せません）、
   \item \texttt{logs/}（直近のログ）および \texttt{crashes/}（クラッシュ・異常終了の印）、 現行版はクラッシュの印を書き込まないため、空か \texttt{unavailable.txt} だけなのが正常で、クラッシュがなかった証拠にはなりません；
   \item \texttt{MANIFEST.txt}（スキーマ版、エントリ数、各エントリの SHA-256・バイト数・名前）。
 \end{itemize}

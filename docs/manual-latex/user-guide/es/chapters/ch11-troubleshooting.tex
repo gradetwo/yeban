@@ -329,7 +329,7 @@ Por defecto, el paquete contiene:
 \begin{itemize}
   \item \texttt{env.txt} (sistema operativo, arquitectura, perfil de compilación),
   \item \texttt{git.txt} (commit, rama, estado del árbol de trabajo),
-  \item \texttt{config.json} (los ajustes locales, desinfectados antes de escribirlos),
+  \item \texttt{config.json} (los ajustes locales, desinfectados antes de escribirlos; la copia desinfectada no puede reimportarse),
   \item \texttt{logs/} (entradas recientes del registro) y \texttt{crashes/} (marcas de cierre anómalo o bloqueo), la versión actual no escribe marcas de bloqueo, así que un directorio vacío o solo \texttt{unavailable.txt} es lo esperado y no prueba que no hubiera un bloqueo;
   \item \texttt{MANIFEST.txt} (versión del esquema, número de entradas y, por cada una, SHA-256, tamaño en bytes y nombre).
 \end{itemize}

@@ -328,7 +328,7 @@ Por padrão, o pacote contém:
 \begin{itemize}
   \item \texttt{env.txt} (sistema operacional, arquitetura, perfil de compilação),
   \item \texttt{git.txt} (commit, branch, estado da árvore de trabalho),
-  \item \texttt{config.json} (os ajustes locais, higienizados antes da gravação),
+  \item \texttt{config.json} (os ajustes locais, higienizados antes da gravação; a cópia higienizada não pode ser reimportada),
   \item \texttt{logs/} (entradas recentes do log) e \texttt{crashes/} (marcas de encerramento anormal ou falha), a versão atual não grava marcas de falha, portanto um diretório vazio ou só com \texttt{unavailable.txt} é o esperado e não prova que não houve falha;
   \item \texttt{MANIFEST.txt} (versão do esquema, número de entradas e, por entrada, SHA-256, tamanho em bytes e nome).
 \end{itemize}
