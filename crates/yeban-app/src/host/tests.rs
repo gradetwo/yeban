@@ -951,5 +951,42 @@ mod drum_gen_target_i18n_tests {
             assert!(text.contains("BPM"), "{lang:?} 目标行缺 BPM 约束：{text}");
         }
         set_current_language(restore);
+
+mod hscroll_first_frame_tests {
+    use super::{ScrollCommit, scroll_cache_matches, scroll_commit};
+
+    #[test]
+    fn cold_cache_defers_projection_off_the_first_frame() {
+        // T-FIX-2016823: a cache miss must not synchronously rebuild the
+        // full projection inside the wheel callback (125-236ms first
+        // frame on a 4.8k-clip project); a hit keeps the synchronous
+        // fast path so continuous scrolling is unchanged.
+        assert_eq!(scroll_commit(false), ScrollCommit::DeferredFirstFrame);
+        assert_eq!(scroll_commit(true), ScrollCommit::Immediate);
+    }
+
+    #[test]
+    fn cache_match_requires_same_revision_width_and_zoom() {
+        let key = Some("3:head-a".to_owned());
+        assert!(scroll_cache_matches(&key, 1600.0, 12.0, &key, 1600.4, 12.0));
+        // Edit / save bumps the revision key: cold again.
+        assert!(!scroll_cache_matches(
+            &key,
+            1600.0,
+            12.0,
+            &Some("4:head-a".to_owned()),
+            1600.0,
+            12.0
+        ));
+        assert!(!scroll_cache_matches(
+            &key, 1600.0, 12.0, &key, 1200.0, 12.0
+        ));
+        assert!(!scroll_cache_matches(&key, 1600.0, 12.0, &key, 1600.0, 6.0));
+        assert!(scroll_cache_matches(
+            &None, 1600.0, 12.0, &None, 1600.0, 12.0
+        ));
+        assert!(!scroll_cache_matches(
+            &None, 1600.0, 12.0, &key, 1600.0, 12.0
+        ));
     }
 }

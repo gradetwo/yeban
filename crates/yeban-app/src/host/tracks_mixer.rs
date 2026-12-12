@@ -995,30 +995,92 @@ pub fn cancel_track_reorder(ui: &MainWindow) -> bool {
     true
 }
 
-/// 把编曲视图的滚轮接到宿主（2026-11-07 ①③：滚轮路）。
-#[allow(clippy::type_complexity)]
-pub(super) fn scroll_arrangement_fast(
+/// T-FIX-2016823：横向滚动首帧的提交方式（纯判定，可判据）。
+///
+/// 缓存命中 ⇒ 同步提交（连续滚动的既有快路径，窗口模型随手更新）；
+/// 缓存未命中 ⇒ 先只写 `roll-scroll-x` 让首帧把既有窗口平移出去
+/// （编曲片段/标尺的 x 都绑 `scroll-x`，且窗口两侧各有一视口宽的
+/// overscan，小步滚动不露空），全量投影 + 窗口重发布延迟一帧合并提交。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ScrollCommit {
+    Immediate,
+    DeferredFirstFrame,
+}
+
+pub(super) fn scroll_commit(cache_hit: bool) -> ScrollCommit {
+    if cache_hit {
+        ScrollCommit::Immediate
+    } else {
+        ScrollCommit::DeferredFirstFrame
+    }
+}
+
+/// T-FIX-2016823：滚动投影缓存的命中判定（纯函数，可判据）。
+/// 修订键（保存代际 + 头节点）、窗口宽、横向缩放任一变化即未命中——
+/// 这正是冷首帧的来源：打开工程 / 编辑 / 保存 / 缩放 / 改窗宽后的
+/// 第一次横滚此前要在滚轮回调里同步付清全量 `project_with_view_state`。
+pub(super) fn scroll_cache_matches(
+    cached_key: &Option<String>,
+    cached_width: f32,
+    cached_zoom: f32,
+    key: &Option<String>,
+    width: f32,
+    zoom: f32,
+) -> bool {
+    cached_key == key
+        && (cached_width - width).abs() < 0.5
+        && (cached_zoom - zoom).abs() < f32::EPSILON
+}
+
+struct CachedScrollProjection {
+    window: slint::Weak<MainWindow>,
+    key: Option<String>,
+    width: f32,
+    zoom: f32,
+    view: Rc<ViewState>,
+}
+
+thread_local! {
+    /// T-FIX-2016823：滚轮与横向滚动条**共用**一份滚动投影缓存。
+    /// 此前两条接线各持一份，任一入口的第一次横滚都是冷的
+    /// （4.8k 片段工程实测首帧 125–236ms、纵滚对照 24ms：
+    /// 纵滚只写 Slint 本地 `scroll-y`，不进 Rust 投影）。
+    /// 以窗口弱引用区分窗口，避免跨窗口串缓存。
+    static SCROLL_PROJECTION_CACHE: RefCell<Option<CachedScrollProjection>> =
+        const { RefCell::new(None) };
+    static SCROLL_DEFER_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+    static SCROLL_DEFER_PENDING: Cell<bool> = const { Cell::new(false) };
+}
+
+fn cached_scroll_projection(
     ui: &MainWindow,
-    port: &UndoPort,
-    next: f32,
-    cache: &Rc<std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>>,
-) {
-    let width = slint::ComponentHandle::window(ui).size().width as f32;
-    let zoom = ui.get_roll_ticks_per_pixel() as f32;
-    let key = port.revision_key();
-    let cached = {
+    key: &Option<String>,
+    width: f32,
+    zoom: f32,
+) -> Option<Rc<ViewState>> {
+    SCROLL_PROJECTION_CACHE.with(|cache| {
         let borrow = cache.borrow();
-        if let Some((cached_key, cached_width, cached_zoom, view)) = borrow.as_ref()
-            && *cached_key == key
-            && (*cached_width - width).abs() < 0.5
-            && (*cached_zoom - zoom).abs() < f32::EPSILON
+        let cached = borrow.as_ref()?;
+        let same_window = cached
+            .window
+            .upgrade()
+            .is_some_and(|window| std::ptr::eq(&window, ui));
+        if same_window
+            && scroll_cache_matches(&cached.key, cached.width, cached.zoom, key, width, zoom)
         {
-            Some(Rc::clone(view))
+            Some(Rc::clone(&cached.view))
         } else {
             None
         }
-    };
-    let view = match cached {
+    })
+}
+
+/// 同步提交一次横向滚动：取（或建）缓存投影并重发布滚动窗口。
+fn commit_arrangement_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let zoom = ui.get_roll_ticks_per_pixel() as f32;
+    let key = port.revision_key();
+    let view = match cached_scroll_projection(ui, &key, width, zoom) {
         Some(view) => view,
         None => {
             let fresh = some_or_return!(
@@ -1026,24 +1088,71 @@ pub(super) fn scroll_arrangement_fast(
                     .flatten()
             );
             let view = Rc::new(fresh);
-            *cache.borrow_mut() = Some((key, width, zoom, Rc::clone(&view)));
+            SCROLL_PROJECTION_CACHE.with(|cache| {
+                *cache.borrow_mut() = Some(CachedScrollProjection {
+                    window: ui.as_weak(),
+                    key,
+                    width,
+                    zoom,
+                    view: Rc::clone(&view),
+                });
+            });
             view
         }
     };
     apply_scroll_view(ui, &view, width, next.max(0.0));
 }
 
+/// 把编曲视图的横向滚动接到宿主（滚轮与滚动条共用）。
+///
+/// T-FIX-2016823：缓存未命中时不在输入回调里同步全量投影——
+/// 先写 `roll-scroll-x`（首帧平移既有窗口），16ms 后合并提交
+/// 全量投影 + 窗口重发布（与缩放滑杆的延迟重投影同一口径）；
+/// 延迟期间的后续滚动只推进 `roll-scroll-x`，提交时读最新值，
+/// 不丢步。缓存命中仍同步提交，连续滚动行为不变。
+pub(super) fn scroll_arrangement_fast(ui: &MainWindow, port: &Rc<UndoPort>, next: f32) {
+    if !port.has_project() {
+        return;
+    }
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let zoom = ui.get_roll_ticks_per_pixel() as f32;
+    let key = port.revision_key();
+    let cache_hit = cached_scroll_projection(ui, &key, width, zoom).is_some();
+    match scroll_commit(cache_hit) {
+        ScrollCommit::Immediate => commit_arrangement_scroll(ui, port, next),
+        ScrollCommit::DeferredFirstFrame => {
+            ui.set_roll_scroll_x(next.max(0.0));
+            if SCROLL_DEFER_PENDING.with(Cell::get) {
+                return;
+            }
+            SCROLL_DEFER_PENDING.with(|pending| pending.set(true));
+            let timer = slint::Timer::default();
+            let weak = ui.as_weak();
+            let port = Rc::clone(port);
+            timer.start(
+                slint::TimerMode::SingleShot,
+                std::time::Duration::from_millis(16),
+                move || {
+                    SCROLL_DEFER_PENDING.with(|pending| pending.set(false));
+                    SCROLL_DEFER_TIMER.with(|slot| *slot.borrow_mut() = None);
+                    if let Some(ui) = weak.upgrade() {
+                        let _scope =
+                            crate::ui_timing::TimingScope::new("arrangement-scroll-deferred");
+                        commit_arrangement_scroll(&ui, &port, ui.get_roll_scroll_x());
+                    }
+                },
+            );
+            SCROLL_DEFER_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
+        }
+    }
+}
+
 /// 编曲视图滚轮接线（水平滚动走缓存投影快路径，Option/Alt 走缩放）。
 pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    #[allow(clippy::type_complexity)]
-    let scroll_cache: Rc<
-        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
-    > = Rc::new(std::cell::RefCell::new(None));
     ui.on_arrangement_wheel({
         let weak = weak.clone();
         let port = Rc::clone(port);
-        let scroll_cache = Rc::clone(&scroll_cache);
         move |delta_x, delta_y, shift, alt, anchor_px, anchor_row_y, scroll_y| {
             let _input_latency = crate::ui_latency::InputResponseGuard::start("arrangement-wheel");
             let ui = upgrade_ui!(weak);
@@ -1066,7 +1175,7 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 };
                 if horiz_delta != 0.0 {
                     let next = advance_scroll(ui.get_roll_scroll_x(), -horiz_delta);
-                    scroll_arrangement_fast(&ui, &port, next, &scroll_cache);
+                    scroll_arrangement_fast(&ui, &port, next);
                 }
             }
         }
@@ -1076,20 +1185,15 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 把编曲视图底部的横向滚动条接到宿主（2026-11-07 ③：按钮路）。
 pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    #[allow(clippy::type_complexity)]
-    let scroll_cache: Rc<
-        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
-    > = Rc::new(std::cell::RefCell::new(None));
     ui.on_arrangement_scroll_to({
         let weak = weak.clone();
         let port = Rc::clone(port);
-        let scroll_cache = Rc::clone(&scroll_cache);
         move |target_px| {
             let ui = upgrade_ui!(weak);
             let content_px = ui.get_arrangement_content_px();
             let viewport = arrangement_scroll_viewport_px(&ui);
             let next = clamp_hscroll_target(target_px, content_px, viewport);
-            scroll_arrangement_fast(&ui, &port, next, &scroll_cache);
+            scroll_arrangement_fast(&ui, &port, next);
         }
     });
 }
