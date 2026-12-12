@@ -235,6 +235,8 @@ The three readings carry units and follow the interface labels Integrated, Short
 
 Reset rules: stopping or pausing the transport clears the integrated loudness and the true-peak hold (every pump tick checks whether playback is running and clears when it is not); loop playback keeps accumulating and does not clear; rebuilding the engine or switching streams also resets both. At sample rates outside 44.1/48/88.2/96/192 kHz the live meters have no K-weighting and therefore no LUFS reading: mixer LUFS and the Control Room integrated and short-term readouts all show \texttt{--}. This differs from export normalisation, which fails outright at those rates; the live meters simply go quiet, so do not conflate the two. \texttt{--} means not measured or stale; stale means 12 consecutive ticks without a fresh quantum; rebuilding the engine or switching streams also resets the integrated value and the true-peak hold. The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) value, not an integrated curve and not a short-term curve; do not read it as the song's integrated loudness.
 
+True-peak readings use three bases: the real-time meter interpolates at $4\times$ oversampling, the general detector defaults to $8\times$, and export/mastering uses $16\times$. With different bases the real-time meter and the export report can differ by a few tenths of a dB; for delivery, the export report is authoritative.
+
 \screenshot{ch07-control-room}{The Control Room panel showing master-bus level and loudness readings}
 
 \subsection{Meters and Clip Indication}

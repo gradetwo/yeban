@@ -248,6 +248,8 @@ Die drei Messwerte tragen Einheiten und folgen den Beschriftungen der Oberfläch
 
 Rücksetzregeln: Stop oder Pause löscht die integrierte Loudness und den True-Peak-Hold (jeder Pump-Tick prüft, ob die Wiedergabe läuft, und löscht sonst); Loop-Wiedergabe akkumuliert weiter und löscht nicht; ein Neuaufbau der Engine oder ein Streamwechsel setzt beides ebenfalls zurück. Bei Abtastraten außerhalb von 44,1/48/88,2/96/192 kHz haben die Live-Meter keine K-Gewichtung und damit keinen LUFS-Wert: Mixer-LUFS sowie integrierter und Kurzzeitwert im Control Room zeigen \texttt{--}. Das unterscheidet sich von der Export-Normalisierung, die bei diesen Raten hart scheitert; die Live-Meter bleiben still, bitte nicht gleichsetzen. \texttt{--} heißt nicht gemessen oder veraltet; veraltet bedeutet 12 Ticks in Folge ohne neues Quant; ein Neuaufbau der Engine oder ein Streamwechsel setzt integrierten Wert und True-Peak-Hold ebenfalls zurück. Die LUFS-Kurve in der Song-Übersicht ist der taktweise maximale Momentanwert (400 ms), keine integrierte und keine Kurzzeitkurve; sie darf nicht als integrierte Loudness des Songs gelesen werden.
 
+True-Peak-Werte nutzen drei Basen: Das Echtzeit-Meter interpoliert mit $4\times$ Oversampling, der allgemeine Detektor voreingestellt $8\times$, Export/Mastering $16\times$. Durch die verschiedenen Basen können Echtzeit-Meter und Exportbericht um einige Zehntel dB abweichen; für die Auslieferung gilt der Exportbericht.
+
 \screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
 
 \subsection{Pegelanzeigen und Übersteuerungsanzeige}

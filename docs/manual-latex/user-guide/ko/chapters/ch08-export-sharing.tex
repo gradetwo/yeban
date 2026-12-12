@@ -166,16 +166,16 @@ MIDI 권장 이름(MIDI 소절 참조) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
-\section{내보내기 프리셋과 일괄 내보내기}
+\section{내보내기 스위치와 일괄 내보내기}
 
-내보내기 프리셋은 명령줄에만 있습니다. 그래픽 인터페이스에는 내보내기 프리셋 관리자도, "라우드니스 + 마스터링" 조합을 재사용할 저장 위치도 없습니다. 인터페이스의 "파일 $\to$ 네이티브 프리셋..."는 음색과 효과 프리셋을 다루며, 내보내기용이 아닙니다.
+이름 있는 내보내기 프리셋은 없습니다. 명령줄과 MCP에는 내보내기 스위치 한 벌(이름 있는 프리셋이 아님)만 있고, 그래픽 인터페이스에도 내보내기 프리셋 관리자나 "라우드니스 + 마스터링" 조합을 재사용할 저장 위치가 없습니다. 인터페이스의 "파일 $\to$ 네이티브 프리셋..."는 음색과 효과 프리셋을 다루며, 내보내기용이 아닙니다.
 
 \subsection{라우드니스 목표, 트루 피크 상한, 마스터링 클리퍼}
 
-\texttt{--export-wav}에 이 세 스위치를 주는 것이 곧 내보내기 프리셋입니다(MCP \texttt{render\_master}와 같은 정의).
+\texttt{--export-wav}에 이 세 스위치를 주는 것은 내보내기 스위치 한 벌입니다(이름 있는 프리셋이 아님)(MCP \texttt{render\_master}와 같은 정의).
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}: 라우드니스 정규화\index{라우드니스 정규화 (loudness normalization)} 목표, $-70$에서 $0$. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, $0{,}5$ LU를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 주지 않으면 정규화하지 않습니다.
+  \item \texttt{--loudness-target <lufs>}: 라우드니스 정규화\index{라우드니스 정규화 (loudness normalization)} 목표, $-70$에서 $0$. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, $0{,}5$ LU 허용 오차 검사는 게인이 목표로 정해진 경우에만 실행되며, 그 경우에만 허용 오차를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 트루 피크 상한이 이기면 얼마나 벗어나도 실패로 판정하지 않고, 보고서가 차이를 그대로 알립니다. 주지 않으면 정규화하지 않습니다.
   \item \texttt{--true-peak-ceiling <dbtp>}: 트루 피크 상한, 반드시 $\le 0$. 상한이 이기면 게인이 줄어듭니다(목표 미달은 예상된 결과이며 그대로 보고합니다). 상한만 주면 상한만 적용하고 라우드니스를 올리지 않습니다.
   \item \texttt{--mastering-clipper <spec>}: 마스터링 클리퍼\index{마스터링 클리퍼 (mastering clipper)} 단, 쉼표로 구분한 \texttt{driveDb}(0--24), \texttt{ceilingDb}($-6$--0), \texttt{kneeDb}(0--6), \texttt{mix}(0--1), \texttt{oversample}(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling $-1$, knee 3, mix 1, x4)을 씁니다. \texttt{mix}가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, MCP \texttt{render\_master}가 \texttt{data.loudness.reachableIntegratedLufs}(같은 곳의 \texttt{reachability}가 원인과 대처를 알려 줍니다)로 이 파라미터의 도달 상한을 알려 줍니다. CLI의 WAV 영수증에는 이 필드가 없습니다. 이 스위치는 \texttt{--loudness-target}과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다). MCP 쪽 트루 피크 상한은 $-1.0$ dBTP로 고정되어 따로 지정하는 파라미터가 없습니다. 그래서 이 세 스위치는 CLI에 MCP보다 한 단계 더 많은 자유도를 줍니다.
 
@@ -183,6 +183,11 @@ MIDI 권장 이름(MIDI 소절 참조) & \texttt{.mid} \\
 \end{itemize}
 
 곡 전체 개요의 LUFS 곡선은 마디별 모멘터리(400 ms) 최댓값이며 인티그레이티드 곡선도 숏텀 곡선도 아닙니다. 곡의 인티그레이티드 라우드니스로 읽으면 안 됩니다.
+
+  \item \texttt{--mastering-clipper <spec>}: 마스터링 클리퍼\index{마스터링 클리퍼 (mastering clipper)} 단, 쉼표로 구분한 \texttt{driveDb}(0--24), \texttt{ceilingDb}($-6$--0), \texttt{kneeDb}(0--6), \texttt{mix}(0--1), \texttt{oversample}(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling $-1$, knee 3, mix 1, x4)을 씁니다. \texttt{mix}가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, 보고서의 \texttt{reachableIntegratedLufs}가 이 파라미터의 도달 상한을 알려 줍니다. 이 스위치는 \texttt{--loudness-target}과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다). 이것은 내보내기 전 마스터링 단으로, 3장 디바이스 체인의 Soft clipper와 같은 파라미터를 쓰지만 위치가 다릅니다. 여기서 \texttt{oversample} 서브키는 클리퍼 내부 오버샘플링이지 dBTP 트루 피크 측정 기준(후자는 $16\times$)이 아닙니다.
+\end{itemize}
+
+트루 피크 측정 기준: 내보내기/마스터링은 $16\times$ 오버샘플링(범용 검출기 기본값 $8\times$, 실시간 미터 $4\times$)이라 셋이 0점 몇 dB 차이 날 수 있습니다. 납품에서는 내보내기 보고서가 기준입니다. 마스터링 정규화에는 단단한 거부 조건이 있어, 걸리면 오류가 나고 파일을 쓰지 않습니다. 채널 수가 2가 아니면 다운믹스 없이 거부(모노 + 라우드니스 목표는 단단히 거부), K 가중 계수가 없는 샘플레이트는 거부, 마스터가 무음(라우드니스 측정 불가)이면 거부, 정규화 뒤 비유한 샘플이 나오면 거부합니다.
 
 \subsection{일괄 내보내기: 한 번의 호출로 여러 출력}
 

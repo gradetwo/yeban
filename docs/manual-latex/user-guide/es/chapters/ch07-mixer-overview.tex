@@ -250,6 +250,8 @@ Las tres lecturas llevan unidad y siguen las etiquetas de la interfaz (Integrado
 
 Reglas de reinicio: detener o pausar el transporte pone a cero la sonoridad integrada y la retención de pico verdadero (cada refresco comprueba si hay reproducción y limpia cuando no la hay); la reproducción en bucle sigue acumulando y no se limpia; reconstruir el motor o cambiar de flujo también reinicia ambos. Con frecuencias de muestreo fuera de 44,1/48/88,2/96/192 kHz los medidores en vivo no tienen ponderación K y por tanto no dan LUFS: el LUFS del mezclador y los valores integrado y de corto plazo de la sala de control muestran \texttt{--}. Esto no es lo mismo que la normalización de exportación, que falla directamente en esas frecuencias; los medidores en vivo simplemente se quedan sin lectura. \texttt{--} significa no medido o dato obsoleto; obsoleto quiere decir 12 refrescos seguidos sin un cuanto nuevo; reconstruir el motor o cambiar de flujo también reinicia el valor integrado y la retención de pico verdadero. La curva LUFS de la vista general de la canción es el máximo momentáneo (400 ms) por compás, no una curva integrada ni de corto plazo; no debe leerse como la sonoridad integrada de la canción.
 
+Las lecturas de pico real usan tres bases: el medidor en tiempo real interpola con sobremuestreo $4\times$, el detector general por defecto $8\times$ y la exportación/mastering $16\times$. Con bases distintas, el medidor en tiempo real y el informe de exportación pueden diferir en unas décimas de dB; para la entrega manda el informe de exportación.
+
 \screenshot{ch07-control-room}{El panel de la sala de control mostrando el nivel del bus maestro y las lecturas de sonoridad}
 
 \subsection{Medidores e indicación de recorte}

@@ -169,16 +169,16 @@ MIDI-Vorschlagsname (siehe MIDI-Abschnitt) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
-\section{Export-Voreinstellungen und Stapel-Export}
+\section{Export-Schalter und Stapel-Export}
 
-Export-Voreinstellungen gibt es nur auf der Kommandozeile: Die grafische Oberfläche hat keinen Verwalter für Export-Voreinstellungen und keinen Ort, um ein wiederverwendbares „Loudness + Mastering“-Set zu speichern; „Datei $\to$ Native Presets...“ verwaltet Instrument- und Effekt-Presets, nicht den Export.
+Benannte Export-Voreinstellungen gibt es nicht: Kommandozeile und MCP bieten nur eine Gruppe von Export-Schaltern (keine benannte Voreinstellung), und die grafische Oberfläche hat keinen Verwalter für Export-Voreinstellungen und keinen Ort, um ein wiederverwendbares „Loudness + Mastering“-Set zu speichern; „Datei $\to$ Native Presets...“ verwaltet Instrument- und Effekt-Presets, nicht den Export.
 
 \subsection{Loudness-Ziel, True-Peak-Deckel und Mastering-Clipper}
 
-Diese drei Schalter an \texttt{--export-wav} sind die Export-Voreinstellung (gleiche Definition wie \texttt{render\_master} im MCP):
+Diese drei Schalter an \texttt{--export-wav} sind eine Gruppe von Export-Schaltern (keine benannte Voreinstellung) (gleiche Definition wie \texttt{render\_master} im MCP):
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}: Ziel der Loudness-Normalisierung\index{Loudness-Normalisierung}, $-70$ bis $0$; nach dem Rendern wird Verstärkung angewendet, um es zu erreichen, und eine Abweichung über $0{,}5$ LU scheitert laut, ohne eine Datei zu schreiben; ohne den Schalter wird nicht normalisiert.
+  \item \texttt{--loudness-target <lufs>}: Ziel der Loudness-Normalisierung\index{Loudness-Normalisierung}, $-70$ bis $0$; nach dem Rendern wird Verstärkung angewendet, um es zu erreichen, und die Toleranzprüfung von $0{,}5$ LU läuft nur, wenn die Verstärkung durch das Ziel festgelegt wurde: Nur dann scheitert eine Abweichung über der Toleranz laut, ohne eine Datei zu schreiben; gewinnt der True-Peak-Deckel, wird keine Abweichung als Fehlschlag gewertet und der Bericht nennt die Lücke ehrlich; ohne den Schalter wird nicht normalisiert.
   \item \texttt{--true-peak-ceiling <dbtp>}: True-Peak-Deckel, muss $\le 0$ sein; gewinnt der Deckel, wird die Verstärkung verringert (das Ziel zu verfehlen ist dann erwartet und wird ehrlich berichtet). Allein gegeben deckelt er nur und hebt die Loudness nie an.
   \item \texttt{--mastering-clipper <spec>}: Mastering-Clipper-Stufe\index{Mastering-Clipper}, kommagetrennte \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); fehlende Schlüssel nehmen die Vorgaben (drive 6, ceiling $-1$, knee 3, mix 1, x4). Bei \texttt{mix} unter 1 umgeht ein Teil des trockenen Signals den Clipper, sodass das Loudness-Ziel physisch unerreichbar sein kann; MCP \texttt{render\_master} nennt in \texttt{data.loudness.reachableIntegratedLufs} (samt \texttt{reachability} mit Ursache und Abhilfe) die erreichbare Obergrenze für diese Parameter; die WAV-Quittung der CLI enthält dieses Feld nicht. Dieser Schalter muss zusammen mit \texttt{--loudness-target} gegeben werden (die Clipper-Stufe liegt vor der Loudness-Verstärkung). Die True-Peak-Obergrenze des MCP ist fest auf $-1.0$ dBTP gesetzt und nicht separat einstellbar; dieselben drei Schalter geben der CLI also eine Stufe mehr als dem MCP.
 
@@ -186,6 +186,11 @@ Hinweis: Es gibt keinen Loudness-Preset-Wähler, nur numerische Ziele; die MCP-T
 \end{itemize}
 
 Die LUFS-Kurve in der Song-Übersicht ist der taktweise maximale Momentanwert (400 ms), keine integrierte und keine Kurzzeitkurve; sie darf nicht als integrierte Loudness des Songs gelesen werden.
+
+  \item \texttt{--mastering-clipper <spec>}: Mastering-Clipper-Stufe\index{Mastering-Clipper}, kommagetrennte \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); fehlende Schlüssel nehmen die Vorgaben (drive 6, ceiling $-1$, knee 3, mix 1, x4). Bei \texttt{mix} unter 1 umgeht ein Teil des trockenen Signals den Clipper, sodass das Loudness-Ziel physisch unerreichbar sein kann; \texttt{reachableIntegratedLufs} im Bericht nennt die erreichbare Obergrenze für diese Parameter. Dieser Schalter muss zusammen mit \texttt{--loudness-target} gegeben werden (die Clipper-Stufe liegt vor der Loudness-Verstärkung). Dies ist die Mastering-Stufe vor dem Export, mit denselben Parametern wie der Soft clipper in der Gerätekette aus Kapitel 3, aber an anderer Stelle. Der Unterschlüssel \texttt{oversample} ist hier das interne Oversampling des Clippers, nicht die dBTP-Messbasis des True Peak (letztere ist $16\times$).
+\end{itemize}
+
+Messbasis des True Peak: Export/Mastering tastet $16\times$ über (allgemeiner Detektor voreingestellt $8\times$, Echtzeit-Meter $4\times$), sodass die drei um einige Zehntel dB abweichen können; für die Auslieferung gilt der Exportbericht. Die Mastering-Normalisierung hat harte Ablehnungsbedingungen, jede ein Fehler ohne geschriebene Datei: Eine Kanalzahl ungleich 2 wird ohne Downmix abgelehnt (Mono plus Loudness-Ziel wird hart abgelehnt); eine Abtastrate ohne K-Gewichtungskoeffizienten wird abgelehnt; ein stiller Master (Loudness nicht messbar) wird abgelehnt; nicht endliche Samples nach der Normalisierung werden abgelehnt.
 
 \subsection{Stapel-Export: mehrere Ausgaben in einem Aufruf}
 

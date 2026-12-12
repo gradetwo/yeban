@@ -168,16 +168,16 @@ Nombre sugerido MIDI (ver la subsección MIDI) & \texttt{.mid} \\
 \end{tabular}
 \normalsize
 
-\section{Ajustes predefinidos de exportación y exportación por lotes}
+\section{Interruptores de exportación y exportación por lotes}
 
-Los ajustes predefinidos de exportación existen solo en la línea de comandos: la interfaz gráfica no tiene gestor de ajustes de exportación ni un lugar donde guardar un conjunto reutilizable de «loudness + mastering»; «Archivo $\to$ Preajustes nativos...» gestiona ajustes de instrumentos y efectos, no la exportación.
+No hay ajustes predefinidos de exportación con nombre: la línea de comandos y MCP ofrecen solo un conjunto de interruptores de exportación (no un ajuste con nombre), y la interfaz gráfica no tiene gestor de ajustes de exportación ni un lugar donde guardar un conjunto reutilizable de «loudness + mastering»; «Archivo $\to$ Preajustes nativos...» gestiona ajustes de instrumentos y efectos, no la exportación.
 
 \subsection{Objetivo de loudness, techo de pico real y clipper de mastering}
 
-Pasar estos tres interruptores a \texttt{--export-wav} equivale a aplicar un ajuste predefinido de exportación (misma definición que \texttt{render\_master} en MCP):
+Pasar estos tres interruptores a \texttt{--export-wav} es un conjunto de interruptores de exportación (no un ajuste con nombre) (misma definición que \texttt{render\_master} en MCP):
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}: objetivo de normalización de loudness\index{normalización de sonoridad (LUFS)}, de $-70$ a $0$; tras el render se aplica ganancia para alcanzarlo, y una desviación superior a $0{,}5$ LU falla de forma ruidosa sin escribir archivo; sin él no se normaliza.
+  \item \texttt{--loudness-target <lufs>}: objetivo de normalización de loudness\index{normalización de sonoridad (LUFS)}, de $-70$ a $0$; tras el render se aplica ganancia para alcanzarlo, y la comprobación de tolerancia de $0{,}5$ LU solo se ejecuta cuando la ganancia la fijó el objetivo: solo entonces una desviación superior a la tolerancia falla de forma ruidosa sin escribir archivo; cuando gana el techo de pico real, ninguna diferencia se juzga fallo y el informe declara la brecha con honestidad; sin él no se normaliza.
   \item \texttt{--true-peak-ceiling <dbtp>}: techo de pico real, obligatoriamente $\le 0$; cuando gana el techo, la ganancia se reduce (no alcanzar el objetivo es lo esperado y se informa con honestidad). Dado solo, solo limita el techo y nunca sube el loudness.
   \item \texttt{--mastering-clipper <spec>}: etapa de clipper de mastering\index{recortador de masterización (mastering clipper)}, subclaves separadas por comas \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); las subclaves omitidas toman los valores por defecto (drive 6, ceiling $-1$, knee 3, mix 1, x4). Con \texttt{mix} por debajo de 1, parte de la señal seca rodea el clipper, así que el objetivo de loudness puede ser físicamente inalcanzable; MCP \texttt{render\_master} da el techo alcanzable en \texttt{data.loudness.reachableIntegratedLufs} (con \texttt{reachability} indicando causa y remedio); el recibo WAV de la CLI no trae ese campo. Este interruptor debe darse junto con \texttt{--loudness-target} (la etapa de clipper va antes de la ganancia de loudness). En MCP el techo de pico verdadero está fijo en $-1.0$ dBTP y no hay parámetro para cambiarlo, así que estos tres interruptores dan a la CLI un grado de libertad más que a MCP.
 
@@ -185,6 +185,11 @@ Nota: no hay selector de presets de sonoridad, solo objetivos numéricos; el tec
 \end{itemize}
 
 La curva LUFS de la vista general de la canción es el máximo momentáneo (400 ms) por compás, no una curva integrada ni de corto plazo; no debe leerse como la sonoridad integrada de la canción.
+
+  \item \texttt{--mastering-clipper <spec>}: etapa de clipper de mastering\index{recortador de masterización (mastering clipper)}, subclaves separadas por comas \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); las subclaves omitidas toman los valores por defecto (drive 6, ceiling $-1$, knee 3, mix 1, x4). Con \texttt{mix} por debajo de 1, parte de la señal seca rodea el clipper, así que el objetivo de loudness puede ser físicamente inalcanzable; \texttt{reachableIntegratedLufs} en el informe da el techo alcanzable con estos parámetros. Este interruptor debe darse junto con \texttt{--loudness-target} (la etapa de clipper va antes de la ganancia de loudness). Es la etapa de mastering previa a la exportación, con los mismos parámetros que el Soft clipper de la cadena de dispositivos del capítulo 3, pero en otro lugar. La subclave \texttt{oversample} aquí es el sobremuestreo interno del clipper, no la base de medición dBTP del pico real (esta última es $16\times$).
+\end{itemize}
+
+Base de medición del pico real: la exportación/mastering sobremuestrea $16\times$ (detector general por defecto $8\times$, medidor en tiempo real $4\times$), así que los tres pueden diferir en unas décimas de dB; para la entrega manda el informe de exportación. La normalización de mastering tiene condiciones de rechazo duro, cada una un error sin escribir archivo: un número de canales distinto de 2 se rechaza sin downmix (mono más objetivo de loudness se rechaza en duro); una frecuencia de muestreo sin coeficientes de ponderación K se rechaza; un master silencioso (loudness no medible) se rechaza; las muestras no finitas tras la normalización se rechazan.
 
 \subsection{Exportación por lotes: varias salidas en una llamada}
 
