@@ -70,7 +70,7 @@ do projeto (48 kHz por padrão); após trocar de dispositivo, a próxima gravaç
 milissegundos de buffer na barra de status vêm de \texttt{nominal\_latency\_ms} e são um valor
 nominal, não uma latência de ida e volta medida. O campo de latência de entrada
 (\texttt{audio-input-latency-field}) é preenchido manualmente; o valor salvo é usado para
-compensar o ponto de início da gravação. O campo tem limite de 5000 ms; valores fora da faixa são limitados a ela.
+compensar o ponto de início da gravação. O campo tem limite de 5000 ms; valores fora da faixa são limitados a ela. Mudar a taxa de amostragem informa quatro estados: em andamento «Mudando a taxa de amostragem…»; sucesso «Taxa de amostragem alterada para X (aplicada e salva)»; falha «Falha ao mudar a taxa de amostragem: …; revertida para a taxa anterior», revertendo ajuste, índice do painel e linha de status juntos; sem projeto, apenas salva «Taxa de amostragem salva como X (aplica-se ao abrir o próximo projeto)».
 
 Regras do campo de latência de entrada: deixá-lo vazio significa não medida --- então a gravação não aplica compensação e, ao começar a gravar, anuncia em voz alta que a latência de entrada não foi medida. Os valores devem ser números finitos entre 0--5000 ms; valores fora do intervalo ou não numéricos são recusados com erro. A compensação é convertida na taxa de amostragem local: o ponto de pouso avança milissegundos $\div 1000 \times$ taxa de amostragem amostras, convertido em ticks; 0 significa calibrada em zero, sem deslocamento.
 
@@ -184,11 +184,11 @@ e canais sem milissegundos de buffer. Os tamanhos de buffer são exatamente seis
 1024 e 2048 quadros.
 
 A compensação de latência de plugins expõe três leituras camelCase via MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, mais um marcador de origem \texttt{pdcSource}; a contagem interna de alinhamento do motor \texttt{pdc\_alignment\_frames} não entra no JSON do MCP.
-Tocar na linha do buffer na barra de transporte alterna a quente apenas entre os quatro tamanhos 64/128/512/2048; os tamanhos 256/1024 só podem ser escolhidos no painel de configurações.
+Tocar na linha do buffer e na linha do menu de transbordo segue o mesmo caminho real de seis degraus 64 $\to$ 128 $\to$ 256 $\to$ 512 $\to$ 1024 $\to$ 2048 $\to$ 64 (salvar, reabrir o dispositivo, reverter três pontos em caso de falha); o antigo ciclo de apenas quatro degraus não existe mais. A troca de buffer segue o mesmo padrão: em andamento «Mudando o tamanho do buffer para N frames…»; sem projeto, apenas salva «Tamanho do buffer salvo como N frames (aplica-se ao abrir o próximo projeto)».
 
 O botão de threads paralelas do painel percorre seis ajustes: Automático, Thread única, 1 núcleo, 2 núcleos, 4 núcleos e 8 núcleos; o padrão é Automático, e o motor decide pelo número de núcleos da máquina. A escolha é salva como \texttt{audio\_parallel\_workers} e enviada ao motor imediatamente, sem reiniciar. Ajustes altos deixam a renderização multipista usar mais núcleos, mas com buffers pequenos também estalam mais pela variação de escalonamento; se ouvir estalos, desça um ajuste ou volte ao Automático, e faça o mesmo se a carga de CPU estiver alta demais e o buffer não puder crescer mais. Editando \texttt{settings.json} à mão dá para escrever valores que o painel não alcança (por exemplo 3 núcleos; faixa aceita 0--64), e o rótulo mostra esse número de núcleos como está; clicar no botão a partir daí volta ao ajuste de thread única.
 
-O tamanho de buffer vem em dois conjuntos de níveis diferentes; não os confunda: o seletor do painel tem seis níveis, 64/128/256/512/1024/2048 frames, enquanto clicar na leitura de buffer na barra de transporte alterna a quente entre apenas quatro, em ciclo 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. Se você escolher primeiro 256 ou 1024 no painel e depois clicar na leitura do transporte, o primeiro clique volta direto para 64 em vez de avançar ao próximo nível.
+O tamanho de buffer é um único conjunto de seis degraus, 64/128/256/512/1024/2048 frames: o seletor do painel, o toque na barra de transporte e a linha do menu de transbordo usam os mesmos valores, no ciclo 64 $\to$ 128 $\to$ 256 $\to$ 512 $\to$ 1024 $\to$ 2048 $\to$ 64; um valor salvo fora dos seis volta para 64.
 
 \begin{table}[htbp]
 \centering
