@@ -189,6 +189,8 @@ The dialog's status line shows the current state, and the port list marks the co
 
 The dialog's status line shows the current state, the port list marks the connected device with a check mark, and Refresh devices re-enumerates the ports; if the connected device disappears, or its name is no longer unique, the app disconnects it and asks you to choose again. Live events go to the currently selected MIDI track.
 
+Below the ``MIDI Input (Hardware)'' button in the module bar, a capture result line shows the outcome of the most recent hardware capture: the port, the event count (\texttt{events=}), the unsupported count (\texttt{unsupported=}), the dropped-event count (\texttt{dropped-events=}), the jitter (\texttt{jitter=}) and the error code. Clicking again while the previous capture has not finished is rejected with the error code \texttt{capture-in-progress}: the click is neither queued nor run concurrently, so wait for the current capture to finish before clicking again.
+
 Platform backends: physical MIDI input is provided by the \texttt{midir} library. On
 Windows it uses midir's default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
 device must be visible to the operating system before it can appear in the port list.

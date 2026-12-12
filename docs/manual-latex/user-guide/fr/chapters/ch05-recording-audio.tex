@@ -188,6 +188,8 @@ l’opération échoue bruyamment en indiquant la raison.
 
 La ligne d’état de la boîte indique l’état courant, la liste des ports marque le périphérique connecté d’une coche, et « Rafraîchir les périphériques » réénumère les ports ; si le périphérique connecté disparaît, ou que son nom cesse d’être unique, l’application le déconnecte et demande d’en choisir un autre. Les événements en direct vont à la piste MIDI sélectionnée.
 
+Sous le bouton « Entrée MIDI (matérielle) » de la barre de modules, une ligne de résultat affiche l'issue de la dernière capture matérielle : le port, le nombre d'événements (\texttt{events=}), le nombre de messages non pris en charge (\texttt{unsupported=}), le nombre d'événements perdus (\texttt{dropped-events=}), la gigue (\texttt{jitter=}) et le code d'erreur. Cliquer à nouveau pendant que la capture précédente n'est pas terminée est refusé avec le code d'erreur \texttt{capture-in-progress} : le clic n'est ni mis en file ni exécuté en concurrence, attendez donc la fin de la capture en cours avant de recliquer.
+
 Backends de plateforme : l’entrée MIDI physique est fournie par la bibliothèque
 \texttt{midir}. Sous Windows, elle utilise le backend Windows par défaut de midir, sous
 macOS CoreMIDI, sous Linux ALSA ; un périphérique doit être visible par le système

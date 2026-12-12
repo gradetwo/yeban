@@ -163,6 +163,8 @@ MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{me
 
 对话框的状态行显示当前状态，端口列表用勾号标出已连接的设备；「刷新设备」重新枚举端口；已连接的设备消失、或其名字不再唯一时，应用会断开连接并要求重选。实时事件送往当前选中的 MIDI 轨。
 
+模块栏「MIDI 输入（硬件）」按钮下方有一条采集结果栏，显示最近一次硬件采集的结果：端口、事件数（\texttt{events=}）、不支持数（\texttt{unsupported=}）、丢弃事件数（\texttt{dropped-events=}）、抖动（\texttt{jitter=}）与错误码。上一次采集还没结束时再次点击会被拒绝，错误码为 \texttt{capture-in-progress}：不排队，也不并发，等本次采集结束后再点。
+
 平台后端：物理 MIDI 输入由 \texttt{midir} 库提供。Windows 上用 midir 默认的 Windows
 后端，macOS 上用 CoreMIDI，Linux 上用 ALSA；设备须先被操作系统看到，才能出现在端口
 列表里。
