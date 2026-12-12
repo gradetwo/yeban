@@ -188,6 +188,8 @@ pub struct VoicePool {
     slots: Vec<Slot>,
     /// 空闲槽位下标，**降序**排列：`pop()` 以 O(1) 拿到最小下标，
     free_list: Vec<u32>,
+    /// 当前正在淡入或淡出的活跃槽位数（`process()` 稳态 O(1) 跳过用）。
+    fading_count: usize,
     order_counter: u64,
     steal_count: u64,
     last_stolen: Option<VoiceHandle>,
@@ -220,6 +222,7 @@ impl VoicePool {
         Self {
             slots: (0..capacity).map(|_| Slot::free(1)).collect(),
             free_list,
+            fading_count: 0,
             order_counter: 0,
             steal_count: 0,
             last_stolen: None,
@@ -236,13 +239,13 @@ impl VoicePool {
     /// 当前占用的槽位数（含正在淡出的）。
     #[must_use]
     pub fn active_count(&self) -> usize {
-        self.slots.iter().filter(|slot| slot.active).count()
+        self.slots.len() - self.free_list.len()
     }
 
     /// 当前空闲槽位数。
     #[must_use]
     pub fn free_count(&self) -> usize {
-        self.capacity() - self.active_count()
+        self.free_list.len()
     }
 
     /// 累计发生过的窃取次数。
@@ -346,10 +349,14 @@ impl VoicePool {
             };
             let fade = self.fade;
             if let Some(slot) = self.slots.get_mut(victim) {
+                let was_fading = slot_is_fading(slot);
                 slot.retiring = true;
                 slot.stage = VoiceStage::Release;
                 slot.fade_remaining = fade.samples();
                 slot.fade_in_remaining = 0;
+                if !was_fading {
+                    self.fading_count += 1;
+                }
             }
             standing -= 1;
             ended += 1;
@@ -424,10 +431,17 @@ impl VoicePool {
 
     /// 设置包络阶段。
     pub fn set_stage(&mut self, handle: VoiceHandle, stage: VoiceStage) -> Result<(), SfzError> {
-        let slot = self.slot_mut(handle)?;
-        slot.stage = stage;
-        slot.retiring = false;
-        slot.fade_remaining = 0;
+        let (was_fading, now_fading) = {
+            let slot = self.slot_mut(handle)?;
+            let was = slot_is_fading(slot);
+            slot.stage = stage;
+            slot.retiring = false;
+            slot.fade_remaining = 0;
+            (was, slot_is_fading(slot))
+        };
+        if was_fading && !now_fading {
+            self.fading_count -= 1;
+        }
         Ok(())
     }
 
@@ -439,20 +453,34 @@ impl VoicePool {
     /// 开始 3ms 指数淡出。淡出走完后 `process` 会把槽位归零并标记可复用。
     pub fn retire(&mut self, handle: VoiceHandle) -> Result<StealFade, SfzError> {
         let fade = self.fade;
-        let slot = self.slot_mut(handle)?;
-        slot.retiring = true;
-        slot.stage = VoiceStage::Release;
-        slot.fade_remaining = fade.samples();
-        slot.fade_in_remaining = 0;
+        let was_fading = {
+            let slot = self.slot_mut(handle)?;
+            let was = slot_is_fading(slot);
+            slot.retiring = true;
+            slot.stage = VoiceStage::Release;
+            slot.fade_remaining = fade.samples();
+            slot.fade_in_remaining = 0;
+            was
+        };
+        if !was_fading {
+            self.fading_count += 1;
+        }
         Ok(fade)
     }
 
     /// 立即释放槽位（渲染器确认包络已结束时使用）。槽位状态归零、代数递增。
     pub fn finish(&mut self, handle: VoiceHandle) -> Result<(), SfzError> {
         let index = handle.index;
-        let slot = self.slot_mut(handle)?;
-        let next = slot.generation.wrapping_add(1);
-        *slot = Slot::free(next);
+        let was_fading = {
+            let slot = self.slot_mut(handle)?;
+            let was = slot_is_fading(slot);
+            let next = slot.generation.wrapping_add(1);
+            *slot = Slot::free(next);
+            was
+        };
+        if was_fading {
+            self.fading_count -= 1;
+        }
         self.release_slot(index);
         Ok(())
     }
@@ -477,27 +505,37 @@ impl VoicePool {
 
     /// 推进 `frames` 个采样：推进窃取淡入，并回收淡出已完成的槽位。
     pub fn process(&mut self, frames: u32) {
+        if self.fading_count == 0 {
+            return;
+        }
+        let mut remaining_fading = self.fading_count;
         for index in 0..self.slots.len() {
-            let reclaimed = {
+            if remaining_fading == 0 {
+                break;
+            }
+            let (reclaimed, stopped_fading) = {
                 let slot = &mut self.slots[index];
-                if !slot.active {
-                    false
-                } else {
-                    slot.fade_in_remaining = slot.fade_in_remaining.saturating_sub(frames);
-                    if slot.retiring {
-                        slot.fade_remaining = slot.fade_remaining.saturating_sub(frames);
-                        if slot.fade_remaining == 0 {
-                            let next = slot.generation.wrapping_add(1);
-                            *slot = Slot::free(next);
-                            true
-                        } else {
-                            false
-                        }
+                if !slot_is_fading(slot) {
+                    continue;
+                }
+                remaining_fading -= 1;
+                slot.fade_in_remaining = slot.fade_in_remaining.saturating_sub(frames);
+                if slot.retiring {
+                    slot.fade_remaining = slot.fade_remaining.saturating_sub(frames);
+                    if slot.fade_remaining == 0 {
+                        let next = slot.generation.wrapping_add(1);
+                        *slot = Slot::free(next);
+                        (true, true)
                     } else {
-                        false
+                        (false, false)
                     }
+                } else {
+                    (false, slot.fade_in_remaining == 0)
                 }
             };
+            if stopped_fading {
+                self.fading_count -= 1;
+            }
             if reclaimed {
                 self.release_slot(index as u32);
             }
@@ -539,31 +577,46 @@ impl VoicePool {
     ) -> VoiceHandle {
         self.order_counter = self.order_counter.wrapping_add(1);
         let order = self.order_counter;
-        let Some(slot) = self.slots.get_mut(index) else {
-            return VoiceHandle {
-                index: 0,
-                generation: 0,
+        let (was_fading, generation) = {
+            let Some(slot) = self.slots.get_mut(index) else {
+                return VoiceHandle {
+                    index: 0,
+                    generation: 0,
+                };
             };
+            let was = slot_is_fading(slot);
+            let generation = slot.generation.wrapping_add(1);
+            *slot = Slot {
+                generation,
+                active: true,
+                retiring: false,
+                note: note.min(127),
+                velocity: velocity.min(127),
+                group,
+                stage: VoiceStage::Attack,
+                level_db: sanitize_level(level_db),
+                order,
+                fade_remaining: 0,
+                fade_in_remaining: fade_in,
+            };
+            (was, generation)
         };
-        let generation = slot.generation.wrapping_add(1);
-        *slot = Slot {
-            generation,
-            active: true,
-            retiring: false,
-            note: note.min(127),
-            velocity: velocity.min(127),
-            group,
-            stage: VoiceStage::Attack,
-            level_db: sanitize_level(level_db),
-            order,
-            fade_remaining: 0,
-            fade_in_remaining: fade_in,
-        };
+        let now_fading = fade_in > 0;
+        if !was_fading && now_fading {
+            self.fading_count += 1;
+        } else if was_fading && !now_fading {
+            self.fading_count -= 1;
+        }
         VoiceHandle {
             index: index as u32,
             generation,
         }
     }
+}
+
+#[inline]
+const fn slot_is_fading(slot: &Slot) -> bool {
+    slot.active && (slot.retiring || slot.fade_in_remaining > 0)
 }
 
 fn voice_info(index: usize, slot: &Slot) -> VoiceInfo {

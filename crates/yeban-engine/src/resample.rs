@@ -8,8 +8,10 @@ pub const RESAMPLER_PHASES: usize = 256;
 pub const RESAMPLER_TAPS: usize = 32;
 /// 两次排空尝试之间允许追加的最大帧数（= 引擎渲染量子）。
 pub const MAX_PUSH_BURST: usize = 128;
-/// 环形历史深度（帧）：窗长 + 一个量子 + 余量。
+/// 环形历史深度（帧）：窗长 + 一个量子 + 余量（必须为 2 的幂，用于位掩码索引）。
 pub const HISTORY_FRAMES: usize = RESAMPLER_TAPS + MAX_PUSH_BURST + 96;
+const HISTORY_MASK: usize = HISTORY_FRAMES - 1;
+const _: () = assert!(HISTORY_FRAMES.is_power_of_two());
 
 /// 一台流式采样率转换器（单向：`in_rate` → `out_rate`，通道数不变）。
 #[derive(Debug)]
@@ -153,6 +155,7 @@ impl RateConverter {
 
     /// 把已就绪的输出帧排进 `out`（从 `*filled` 帧处起），排到 `out` 满或
     fn drain_ready(&mut self, out: &mut [f32], filled: &mut usize) -> usize {
+        const HALF_MINUS_ONE: u64 = (RESAMPLER_TAPS / 2 - 1) as u64;
         let channels = self.channels;
         let capacity = out.len() / channels;
         let mut drained = 0usize;
@@ -162,19 +165,74 @@ impl RateConverter {
             let phase = (rem * RESAMPLER_PHASES as u64 / self.step_den) as usize;
             let row = &self.coeffs[phase * RESAMPLER_TAPS..(phase + 1) * RESAMPLER_TAPS];
             let base = *filled * channels;
-            for channel in 0..channels {
-                let mut acc = 0.0f32;
-                for (tap, weight) in row.iter().enumerate() {
-                    let index = i0 as i64 - (RESAMPLER_TAPS / 2) as i64 + 1 + tap as i64;
-                    let sample = if index < 0 {
-                        0.0
-                    } else {
-                        let slot = (index as u64 % HISTORY_FRAMES as u64) as usize;
-                        self.history[slot * channels + channel]
-                    };
-                    acc += weight * sample;
+            if i0 >= HALF_MINUS_ONE && channels == 2 {
+                let start_slot = ((i0 - HALF_MINUS_ONE) as usize) & HISTORY_MASK;
+                let mut acc_l = 0.0f32;
+                let mut acc_r = 0.0f32;
+                if start_slot + RESAMPLER_TAPS <= HISTORY_FRAMES {
+                    let hist = &self.history[start_slot * 2..(start_slot + RESAMPLER_TAPS) * 2];
+                    for (tap, &weight) in row.iter().enumerate() {
+                        let pair = tap * 2;
+                        acc_l += weight * hist[pair];
+                        acc_r += weight * hist[pair + 1];
+                    }
+                } else {
+                    let first_len = HISTORY_FRAMES - start_slot;
+                    let hist_first = &self.history[start_slot * 2..HISTORY_FRAMES * 2];
+                    for (tap, &weight) in row[..first_len].iter().enumerate() {
+                        let pair = tap * 2;
+                        acc_l += weight * hist_first[pair];
+                        acc_r += weight * hist_first[pair + 1];
+                    }
+                    let second_len = RESAMPLER_TAPS - first_len;
+                    let hist_second = &self.history[..second_len * 2];
+                    for (tap, &weight) in row[first_len..].iter().enumerate() {
+                        let pair = tap * 2;
+                        acc_l += weight * hist_second[pair];
+                        acc_r += weight * hist_second[pair + 1];
+                    }
                 }
-                out[base + channel] = acc;
+                out[base] = acc_l;
+                out[base + 1] = acc_r;
+            } else if i0 >= HALF_MINUS_ONE && channels == 1 {
+                let start_slot = ((i0 - HALF_MINUS_ONE) as usize) & HISTORY_MASK;
+                let mut acc = 0.0f32;
+                if start_slot + RESAMPLER_TAPS <= HISTORY_FRAMES {
+                    let hist = &self.history[start_slot..start_slot + RESAMPLER_TAPS];
+                    for (&weight, &sample) in row.iter().zip(hist.iter()) {
+                        acc += weight * sample;
+                    }
+                } else {
+                    let first_len = HISTORY_FRAMES - start_slot;
+                    for (&weight, &sample) in row[..first_len]
+                        .iter()
+                        .zip(&self.history[start_slot..HISTORY_FRAMES])
+                    {
+                        acc += weight * sample;
+                    }
+                    let second_len = RESAMPLER_TAPS - first_len;
+                    for (&weight, &sample) in
+                        row[first_len..].iter().zip(&self.history[..second_len])
+                    {
+                        acc += weight * sample;
+                    }
+                }
+                out[base] = acc;
+            } else {
+                for channel in 0..channels {
+                    let mut acc = 0.0f32;
+                    for (tap, weight) in row.iter().enumerate() {
+                        let index = i0 as i64 - (RESAMPLER_TAPS / 2) as i64 + 1 + tap as i64;
+                        let sample = if index < 0 {
+                            0.0
+                        } else {
+                            let slot = (index as usize) & HISTORY_MASK;
+                            self.history[slot * channels + channel]
+                        };
+                        acc += weight * sample;
+                    }
+                    out[base + channel] = acc;
+                }
             }
             *filled += 1;
             drained += 1;
@@ -192,7 +250,7 @@ impl RateConverter {
             "推入帧的宽度必须等于构造时的通道数"
         );
         let mut drained = self.drain_ready(out, filled);
-        let slot = (self.received % HISTORY_FRAMES as u64) as usize;
+        let slot = (self.received as usize) & HISTORY_MASK;
         let base = slot * self.channels;
         self.history[base..base + self.channels].copy_from_slice(frame);
         self.received += 1;
@@ -204,10 +262,14 @@ impl RateConverter {
     pub fn push_block(&mut self, block: &[f32], out: &mut [f32], filled: &mut usize) -> usize {
         let channels = self.channels;
         let frames = block.len() / channels;
-        let mut drained = 0usize;
+        let mut drained = self.drain_ready(out, filled);
         for index in 0..frames {
             let frame = &block[index * channels..(index + 1) * channels];
-            drained += self.push_frame(frame, out, filled);
+            let slot = (self.received as usize) & HISTORY_MASK;
+            let base = slot * channels;
+            self.history[base..base + channels].copy_from_slice(frame);
+            self.received += 1;
+            drained += self.drain_ready(out, filled);
         }
         drained
     }
