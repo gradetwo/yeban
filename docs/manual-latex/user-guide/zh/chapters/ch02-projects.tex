@@ -386,6 +386,8 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 两图共同规则：\texttt{tempo\_map} 与 \texttt{time\_signature\_map} 都禁止写 tick 0（拒写；tick 0 分别用基准 BPM 与顶层拍号），同 tick 再写是覆盖旧点、不是追加第二个点；\texttt{tempo\_map} 的 BPM 与基准 BPM 同域，都是 f64 小数、20.0--999.0。拍号输入分两处：新建页用步进器（分子 1..=32 夹紧、分母在 1/2/4/8/16/32 六档间步进），走带栏则点击读数后以文本输入分子/分母（如 3/4）。
 
+调号的程序面与步进方向：除图形界面外，MCP 编辑音符操作 \texttt{setKeySignature} 也能写工程调号——\texttt{keySignature} 给对象 \texttt{\{sharpsFlats, isMinor\}}（\texttt{sharpsFlats} 为 $-7$ 到 $+7$ 的整数、\texttt{isMinor} 为布尔值），给 \texttt{null} 则清空调号；命令行 \texttt{--apply-ops} 用同一 \texttt{kind}（与 MCP 共用同一解析器）。越界值与未知键都会被响亮拒绝，不静默修正。工程调号是单个标量，没有调号图：与速度图、拍号图不对称，中途转调无法记录（导入侧的整类丢弃规则见第 8 章）。步进方向两处不同：启动选择器新建工程的调号有上一格/下一格双向步进；走带栏调号读数点击只向前进一格，想退一格须连点 30 次绕回。31 格逐格根音名按格序为：无调号；大调 C$\flat$ G$\flat$ D$\flat$ A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$；小调 A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$ G$\sharp$ D$\sharp$ A$\sharp$（大、小调各按升降号 $-7$ 到 $+7$ 排列）。
+
 \screenshot{ch02-new-project-details}{新建工程一栏，显示速度、调号、拍号、采样率四个输入}
 
 

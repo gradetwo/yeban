@@ -391,6 +391,8 @@ MCP の \texttt{setTimeSignaturePoint} は GUI の配置規則に縛られませ
 
 両マップ共通の規則：\texttt{tempo\_map} も \texttt{time\_signature\_map} も tick 0 への点は受け付けません（書き込みは拒否され、tick 0 はそれぞれ基準 BPM とトップレベルの拍子を使います）。同じ tick へ再び書くと、2つ目の点を追加するのではなく古い点を上書きします。\texttt{tempo\_map} の BPM は基準 BPM と同じ範囲で、どちらも 20.0--999.0 の f64 小数です。拍子の入力は場所で異なります：新規プロジェクト画面はステッパー（分子は 1..=32 にクランプ、分母は 1/2/4/8/16/32 の6値をステップ）を使い、トランスポートバーは表示をクリックして分子/分母をテキスト入力（例：3/4）します。
 
+調号のプログラム面とステップ方向：GUI のほか、MCP の音符編集操作 \texttt{setKeySignature} でも工程調号を書けます。\texttt{keySignature} にはオブジェクト \texttt{\{sharpsFlats, isMinor\}}（\texttt{sharpsFlats} は $-7$ から $+7$ の整数、\texttt{isMinor} は真偽値）を渡し、\texttt{null} で調号を消去します。CLI の \texttt{--apply-ops} も同じ \texttt{kind} を受け付けます（MCP と同じパーサを共有）。範囲外の値や未知のキーは黙って直されず、明示的に拒否されます。工程調号は単一のスカラーで、調号マップはありません。テンポマップや拍子マップとは非対称で、途中の転調は記録できません（インポート側の一括破棄規則は第8章）。ステップ方向は面によって異なります。起動セレクタの新規プロジェクト調号は前/次の双方向ステップですが、走帯バーの調号表示クリックは1格前進のみで、1格戻るには30回クリックして一周する必要があります。31格の根音名を格順に示すと：無調号；長調 C$\flat$ G$\flat$ D$\flat$ A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$；短調 A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$ G$\sharp$ D$\sharp$ A$\sharp$（各行は升降号 $-7$ から $+7$ の順）。
+
 \screenshot{ch02-new-project-details}{「新規プロジェクト」フォーム。テンポ、調号、拍子、サンプルレートの4つの入力を表示}
 
 
