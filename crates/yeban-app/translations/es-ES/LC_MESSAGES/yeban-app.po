@@ -5598,3 +5598,21 @@ msgstr "Instalar la biblioteca de muestras de batería acústica (unos 443 MB)"
 
 msgid "补装采样库（443 MB）"
 msgstr "Instalar biblioteca de muestras (443 MB)"
+
+msgid "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"
+msgstr "No hay ningún clip MIDI seleccionado: selecciona un clip MIDI en el arreglo antes de importar."
+
+msgid "先选中一个 MIDI 片段，再重新导入"
+msgstr "Selecciona un clip MIDI y vuelve a importar"
+
+msgid "当前工程未处于可编辑状态，无法导入 MusicXML。"
+msgstr "El proyecto actual no es editable; no se puede importar MusicXML."
+
+msgid "当前工程已被关闭，无法导入 MusicXML。"
+msgstr "El proyecto actual se ha cerrado; no se puede importar MusicXML."
+
+msgid "MusicXML 解析失败：{}"
+msgstr "Error al analizar MusicXML: {}"
+
+msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
+msgstr "Comprueba que el archivo sea .musicxml / .mxl; si sigue fallando, vuelve a exportarlo desde el programa de origen"

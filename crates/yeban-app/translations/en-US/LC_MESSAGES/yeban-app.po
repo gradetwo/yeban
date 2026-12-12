@@ -5598,3 +5598,21 @@ msgstr "Install the acoustic drum sample library (about 443 MB)"
 
 msgid "补装采样库（443 MB）"
 msgstr "Install sample library (443 MB)"
+
+msgid "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"
+msgstr "No MIDI clip selected: select a MIDI clip in the arrangement before importing."
+
+msgid "先选中一个 MIDI 片段，再重新导入"
+msgstr "Select a MIDI clip, then import again"
+
+msgid "当前工程未处于可编辑状态，无法导入 MusicXML。"
+msgstr "The current project is not editable; MusicXML cannot be imported."
+
+msgid "当前工程已被关闭，无法导入 MusicXML。"
+msgstr "The current project has been closed; MusicXML cannot be imported."
+
+msgid "MusicXML 解析失败：{}"
+msgstr "MusicXML parsing failed: {}"
+
+msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
+msgstr "Confirm the file is .musicxml / .mxl; if it still fails, re-export it from the source application and try again"

@@ -6095,6 +6095,36 @@ pub(super) fn parse_project_tags(raw: &str) -> Vec<String> {
         .collect()
 }
 
+/// GUI 记谱导入（MIDI/MusicXML）的目标解析结果。
+///
+/// T-FIX-2017205：`with_project` 返回的是 `Option<闭包返回值>`，
+/// 「工程已关闭」与「选中项不是 MIDI 片段」必须分开，否则两者都落进
+/// `no-active-project` 分支，报错原因与真实情况不符（旧代码还把
+/// `Option<EntityId>` 直接塞进 `clip_id`，未选中时静默改走兜底落点）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScoreImportTarget {
+    /// 端口有，但此刻没有活跃工程（`yeban_close_project` 之后）。
+    ProjectClosed,
+    /// 工程在，但当前选中的不是 MIDI 片段（或根本没选）。
+    NoMidiClip,
+    /// 可导入：目标 MIDI 片段。
+    Ready(yeban_model::EntityId),
+}
+
+/// 把「选中 ULID + 工程状态」解析为可分辨的三态。
+fn resolve_score_import_target(
+    port: &UndoPort,
+    raw: Option<yeban_model::EntityId>,
+) -> ScoreImportTarget {
+    match port
+        .with_project(|project| raw.filter(|id| crate::import_midi::is_midi_clip(project, *id)))
+    {
+        None => ScoreImportTarget::ProjectClosed,
+        Some(None) => ScoreImportTarget::NoMidiClip,
+        Some(Some(clip)) => ScoreImportTarget::Ready(clip),
+    }
+}
+
 /// 与 [`wire_module_actions_with_capture`] 相同，但 `paths` 是**可更新**的共享状态。
 pub fn wire_module_actions_with_shared(
     ui: &MainWindow,
@@ -7311,10 +7341,7 @@ pub fn wire_module_actions_with_shared(
             port: &Rc<UndoPort>,
             action: &'static str,
             started: std::time::Instant,
-            result: Result<
-                (crate::import_midi::MidiImportReport, &'static str),
-                (String, &'static str),
-            >,
+            result: Result<(crate::import_midi::MidiImportReport, &'static str), (String, String)>,
         ) {
             let (receipt, ok, loss_line) = match result {
                 Ok((report, origin_str)) => {
@@ -7368,7 +7395,7 @@ pub fn wire_module_actions_with_shared(
                     (receipt, true, alert)
                 }
                 Err((msg, next)) => (
-                    module_receipt(action, &module_error_fields_with_next(action, &msg, next)),
+                    module_receipt(action, &module_error_fields_with_next(action, &msg, &next)),
                     false,
                     String::new(),
                 ),
@@ -7392,9 +7419,7 @@ pub fn wire_module_actions_with_shared(
             extensions: &'static [&'static str],
             no_port_msg: &str,
             no_project_msg: &str,
-            parse_file: impl FnOnce(&std::path::Path) -> Result<T, (String, &'static str)>
-            + Send
-            + 'static,
+            parse_file: impl FnOnce(&std::path::Path) -> Result<T, (String, String)> + Send + 'static,
             commit_parsed: impl FnOnce(
                 &UndoPort,
                 &std::path::Path,
@@ -7403,7 +7428,7 @@ pub fn wire_module_actions_with_shared(
                 u64,
             ) -> Result<
                 (crate::import_midi::MidiImportReport, &'static str),
-                (String, &'static str),
+                (String, String),
             > + 'static,
         ) {
             let started = std::time::Instant::now();
@@ -7424,23 +7449,36 @@ pub fn wire_module_actions_with_shared(
                 .as_str()
                 .parse::<yeban_model::EntityId>()
                 .ok();
-            let Some(selected_clip) = port.with_project(|project| {
-                selected_clip_raw.filter(|id| crate::import_midi::is_midi_clip(project, *id))
-            }) else {
-                let receipt = module_receipt(
-                    action,
-                    &module_error_fields_with_next(
-                        NO_ACTIVE_PROJECT_CODE,
-                        no_project_msg,
-                        &crate::tr!("请先打开或新建一个工程，再重新导入"),
-                    ),
-                );
-                finish_module_receipt(ui, &receipt, false, action, started);
-                return;
+            let selected_clip = match resolve_score_import_target(port, selected_clip_raw) {
+                ScoreImportTarget::Ready(clip) => clip,
+                ScoreImportTarget::ProjectClosed => {
+                    let receipt = module_receipt(
+                        action,
+                        &module_error_fields_with_next(
+                            NO_ACTIVE_PROJECT_CODE,
+                            no_project_msg,
+                            &crate::tr!("请先打开或新建一个工程，再重新导入"),
+                        ),
+                    );
+                    finish_module_receipt(ui, &receipt, false, action, started);
+                    return;
+                }
+                ScoreImportTarget::NoMidiClip => {
+                    let receipt = module_receipt(
+                        action,
+                        &module_error_fields_with_next(
+                            "no-midi-clip-selected",
+                            &crate::tr!("未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"),
+                            &crate::tr!("先选中一个 MIDI 片段，再重新导入"),
+                        ),
+                    );
+                    finish_module_receipt(ui, &receipt, false, action, started);
+                    return;
+                }
             };
             let import_options = crate::import_midi::MidiImportOptions {
                 track_id: selected_track_entity(ui),
-                clip_id: selected_clip,
+                clip_id: Some(selected_clip),
                 ..Default::default()
             };
             let interactive = picker.can_prompt();
@@ -7513,7 +7551,7 @@ pub fn wire_module_actions_with_shared(
                 &crate::tr!("当前工程已被关闭，无法导入 MIDI。"),
                 |source| {
                     crate::import_midi::parse_midi_file(source)
-                        .map_err(|e| (e.to_string(), e.next_action()))
+                        .map_err(|e| (e.to_string(), e.next_action().to_owned()))
                 },
                 |port, source, parsed, opts, ts| {
                     crate::import_midi::import_midi_parsed(port, &parsed, opts, ts)
@@ -7526,7 +7564,7 @@ pub fn wire_module_actions_with_shared(
                             };
                             (report, origin)
                         })
-                        .map_err(|e| (e.to_string(), e.next_action()))
+                        .map_err(|e| (e.to_string(), e.next_action().to_owned()))
                 },
             );
         });
@@ -7548,8 +7586,8 @@ pub fn wire_module_actions_with_shared(
                 "import-musicxml",
                 "导入 MusicXML 文件",
                 &["musicxml", "mxl"],
-                "当前工程未处于可编辑状态，无法导入 MusicXML。",
-                "当前工程已被关闭，无法导入 MusicXML。",
+                &crate::tr!("当前工程未处于可编辑状态，无法导入 MusicXML。"),
+                &crate::tr!("当前工程已被关闭，无法导入 MusicXML。"),
                 |source| {
                     crate::import_musicxml::read_score_with_report(source)
                         .map_err(crate::import_musicxml::MusicXmlImportError::Parse)
@@ -9881,6 +9919,86 @@ mod t2016583_tests {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
 
     const ALL: [crate::cli::Language; 9] = [ZhCn, EnUs, DeDe, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu];
+
+    #[test]
+    fn score_import_targets_distinguish_closed_from_no_midi_clip() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let project = Rc::new(RefCell::new(yeban_model::samples::demo_project()));
+        let session = crate::undo::UndoSession::open_from_shared(
+            "<test:score-import>",
+            "yeban-app",
+            Rc::clone(&project),
+            crate::host::now_ms(),
+        )
+        .expect("演示工程必须能建撤销会话");
+        let port = crate::undo::UndoPort::new(session);
+        let midi_clip = port
+            .with_project(|project| {
+                project.tracks.values().find_map(|track| {
+                    track
+                        .clips
+                        .values()
+                        .map(|placement| placement.clip_id)
+                        .find(|clip| crate::import_midi::is_midi_clip(project, *clip))
+                })
+            })
+            .flatten()
+            .expect("演示工程须至少有一个 MIDI 片段");
+
+        assert_eq!(
+            resolve_score_import_target(&port, None),
+            ScoreImportTarget::NoMidiClip,
+            "没选中片段必须走「未选中 MIDI 片段」，不是「工程已关闭」"
+        );
+        assert_eq!(
+            resolve_score_import_target(&port, Some(midi_clip)),
+            ScoreImportTarget::Ready(midi_clip),
+            "选中的是 MIDI 片段才允许导入"
+        );
+        // 旧实现的 `with_project` 双 Option 折叠：工程在、没选中时得到 Some(None)，
+        // 被当成「可导入」继续走兜底落点；这条判据锁死三态，不许再折叠。
+        let legacy = port.with_project(|project| {
+            None::<yeban_model::EntityId>
+                .filter(|id| crate::import_midi::is_midi_clip(project, *id))
+        });
+        assert_eq!(legacy, Some(None), "旧口径在现场确实是 Some(None)");
+        assert_ne!(
+            resolve_score_import_target(&port, None),
+            ScoreImportTarget::Ready(midi_clip),
+            "三态解析不得把未选中折叠成可导入"
+        );
+    }
+
+    #[test]
+    fn score_import_error_texts_are_in_every_catalog() {
+        const MSGIDS: [&str; 6] = [
+            "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。",
+            "先选中一个 MIDI 片段，再重新导入",
+            "当前工程未处于可编辑状态，无法导入 MusicXML。",
+            "当前工程已被关闭，无法导入 MusicXML。",
+            "MusicXML 解析失败：{}",
+            "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试",
+        ];
+        for msgid in MSGIDS {
+            for lang in ALL.into_iter().filter(|lang| *lang != ZhCn) {
+                let text = crate::i18n::tr_in(lang, msgid);
+                assert_ne!(text, msgid, "{lang:?} 缺词表条目: {msgid}");
+                // 日语正文本来就用汉字，不能按汉字判「回退中文」。
+                assert!(
+                    lang == crate::cli::Language::JaJp
+                        || !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    "{lang:?} 回退到中文: {text}"
+                );
+            }
+            if msgid.contains("{}") {
+                let rendered =
+                    crate::i18n::trf_in(ZhCn, msgid, &["/tmp/score.musicxml".to_owned()]);
+                assert!(rendered.contains("/tmp/score.musicxml"));
+            }
+        }
+    }
 
     #[test]
     fn cancel_status_is_localised_for_all_nine_languages() {

@@ -329,7 +329,8 @@ pub fn usage_text() -> String {
                            才响亮拒绝; GUI 导入用当前选中轨;
                            来源标记是 `OpOrigin::Import`; 在导出与 --save-as **之前**执行
                            (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
-                           速度/拍号随文件落进工程; 只在**无窗口路径**上执行
+                           速度**总是**采纳, 拍号只在**空工程**采纳 (非空工程保留原拍号,
+                           并在回执 losses 里逐个记原因); 只在**无窗口路径**上执行
                            (与 --import-midi 同一条既存口径)
   --import-audio <path>    把一份音频文件导入工程的片段池 (clip_pool), 来源标记是
                            `OpOrigin::Import`; 字节按内容寻址 (源字节的 SHA-256) 落进
@@ -6495,6 +6496,21 @@ mod t2016584_tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    /// T-FIX-2017205 B2：帮助串必须与实现同口径 —— 速度总是采纳，
+    /// 拍号只在空工程采纳（非空工程保留原拍号并记 losses 原因）。
+    #[test]
+    fn musicxml_help_states_tempo_and_meter_adoption_precisely() {
+        let usage = usage_text();
+        assert!(
+            usage.contains("速度**总是**采纳") && usage.contains("拍号只在**空工程**采纳"),
+            "帮助串须写清速度/拍号的采纳条件"
+        );
+        assert!(
+            !usage.contains("速度/拍号随文件落进工程"),
+            "旧的一揽子口径会误导非空工程的拍号行为"
+        );
     }
 
     #[test]

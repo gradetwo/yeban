@@ -73,7 +73,7 @@ pub enum MusicXmlImportError {
 impl std::fmt::Display for MusicXmlImportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Parse(detail) => write!(f, "MusicXML 解析失败：{detail}"),
+            Self::Parse(detail) => write!(f, "{}", crate::trf!("MusicXML 解析失败：{}", detail)),
             Self::Import(error) => write!(f, "{error}"),
         }
     }
@@ -89,11 +89,14 @@ impl From<MidiImportError> for MusicXmlImportError {
 
 impl MusicXmlImportError {
     /// 下一步（与 `MidiImportError::next_action` 同一条人话口径；
+    /// T-FIX-2017205：走九语词表，不再硬编码中文返回值）。
     #[must_use]
-    pub const fn next_action(&self) -> &'static str {
+    pub fn next_action(&self) -> String {
         match self {
-            Self::Parse(_) => "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试",
-            Self::Import(error) => error.next_action(),
+            Self::Parse(_) => {
+                crate::tr!("确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试")
+            }
+            Self::Import(error) => crate::i18n::tr(error.next_action()),
         }
     }
 }
