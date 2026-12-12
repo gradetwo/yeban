@@ -281,6 +281,9 @@ WAV 내보내기가 진행 중일 때 다시 내보내기를 클릭하면 크게
         스크립트는 파일 이름이 아니라 매니페스트의 \texttt{trackId}를 사용해야 합니다.
 \end{itemize}
 
+\textbf{이름 잔류 규칙}: 전체 믹스 권장 이름은 기본 대상 파일 이름이 아직 \texttt{ui-export.wav}일 때만 프로젝트 제목에서 파생됩니다. 기본 대상이 이름 변경되었으면 파생하지 않습니다. 정리 후에는 먼저 양쪽 끝 공백을 trim하고, 그다음 끝의 \texttt{.}와 공백을 제거합니다. 스템 manifest와 MCP에는 \texttt{stemIndexRule}(값 \texttt{globalTrackOrder})과 \texttt{stemIndexRuleNote} 키도 있으며, 후자의 규칙 설명은 영수증의 규칙 줄과 같은 문장입니다. 255바이트 예산은 먼저 번호 너비, 점 두 개, \texttt{wav}를 차감하고 나머지를 모두 트랙 이름에 주므로, 번호가 넓어지면 트랙 이름이 압축됩니다. 자른 뒤에는 끝의 \texttt{.}와 \texttt{\_}를 한 번 더 제거하므로 더 짧아지거나 \texttt{track}으로 폴백할 수도 있습니다. MIDI 권장 이름은 양쪽 끝의 공백과 \texttt{-}만 제거하고 앞뒤 \texttt{\_}는 유지합니다. 또한 정리 전에 처음 64자를 취하므로 최종 이름이 64보다 짧을 수 있습니다. 번호 너비는 max(4, 전체 트랙 수의 자릿수)이며, 전체에는 master와 AuxReturn이 포함됩니다. 전체가 10000이면 너비는 5이지만 가장 큰 번호는 9999뿐이어서, 너비가 가장 큰 번호보다 한 자리 더 많을 수 있습니다. 번호 점유: 빈 트랙, 소스 노드가 아닌 트랙, \texttt{trackIds}로 필터링된 트랙은 건너뜀으로 판정되기 전에 번호를 점유해 간격을 만듭니다. 기본으로 내보내지 않는 AuxReturn은 번호를 점유하지 않습니다. 번호는 트랙 순서대로 증가하는 카운터이며 \texttt{globalTrackOrder}의 원시 위치가 아닙니다. \texttt{stemIndexRule} 키 이름은 위치 자체가 아니라 정렬 기준을 가리킵니다. manifest에서 각 스템의 \texttt{fileName}은 디스크의 실제 파일 이름, \texttt{bytes}는 바이트 수, \texttt{sha256}은 콘텐츠 해시, \texttt{trackId}는 안정적인 앵커입니다. 스크립트는 \texttt{trackId}로 트랙을 매칭해야 합니다. 텍스트 영수증의 \texttt{stem-index-gaps:} 접두사는 리터럴이며 UI 언어에 따라 현지화되지 않습니다.
+
+
 명명 템플릿은 없습니다: 위 스템 명명 규칙은 고정되어 설정할 수 없고, 전체 믹스 파일 이름은 직접 입력하며, \texttt{\{title\}}나 \texttt{\{date\}} 같은 템플릿 변수도 없습니다. 일괄 납품에 다른 명명 방식이 필요하면 내보낸 뒤 파일 이름을 바꾸세요.
 
 \subsection{출력 디렉터리: 파일이 저장되는 위치}

@@ -269,6 +269,9 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
         脚本要按轨匹配分轨时请用 manifest 的 \texttt{trackId}，不要用文件名。
 \end{itemize}
 
+\textbf{命名残留口径}：整轨建议名只在默认目标文件名仍为 \texttt{ui-export.wav} 时才按工程标题派生，默认目标已改名则不派生；清洗后先 trim 首尾空白，再剥尾部 \texttt{.} 与空格。分轨 manifest 与 MCP 另有 \texttt{stemIndexRule}（值 \texttt{globalTrackOrder}）与 \texttt{stemIndexRuleNote} 两键，后者的规则说明与回执里的规则句是同一句。255 字节预算先扣序号宽度、两个点与 \texttt{wav}，余量全给轨名，序号加宽就压缩轨名；截断后再剥一次尾部 \texttt{.} 与 \texttt{\_}，可能再变短，甚至回落为 \texttt{track}。MIDI 建议名首尾只剥空格与 \texttt{-}，保留首尾 \texttt{\_}；且先截前 64 个字符再清洗，最终可能短于 64。序号宽度为 max(4, 工程总轨数串长)，总轨数含 master 与 AuxReturn；总轨数 10000 时宽度 5 位，但最大序号只有 9999，宽度可能比最大序号多一位。占号口径：空轨、非源节点轨、被 \texttt{trackIds} 过滤的轨先占号再判跳过，制造缺口；默认不导的 AuxReturn 不占号；序号是按轨序递增的计数器，不是 \texttt{globalTrackOrder} 的原始位置，\texttt{stemIndexRule} 键名指排序依据而非位置本身。manifest 每条分轨的 \texttt{fileName} 是实际落盘文件名、\texttt{bytes} 是字节数、\texttt{sha256} 是内容哈希、\texttt{trackId} 是稳定锚点，脚本按轨匹配用 \texttt{trackId}。文本回执的 \texttt{stem-index-gaps:} 前缀是字面量，不随界面语言本地化。
+
+
 没有命名模板：上面的分轨命名规则固定、不可配置，整轨混音的文件名全靠手填，也没有 \texttt{\{title\}}、\texttt{\{date\}} 这类模板变量。批量交付需要别的命名口径时，请在导出后自行改名。
 
 \subsection{输出目录：文件落在哪里}
