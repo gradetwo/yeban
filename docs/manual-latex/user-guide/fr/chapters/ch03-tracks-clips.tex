@@ -578,6 +578,8 @@ visible, pas une perte silencieuse de données.
 
 Pour le regroupement et le repli des pistes, voir la section « Regroupement et repli des pistes ».
 
+\textbf{Pas de bounce-in-place :} Yeban n'a aucune entrée « bounce vers une nouvelle piste / consolider sur place » ; malgré son nom, l'action \texttt{track:freeze-bounce} ne fait que geler, sans bounce. \textbf{Portée du bake :} les envois, le master et les appareils en aval, le fader, le panoramique, le retard et la phase ne sont pas inclus dans le bake ; ils s'appliquent en direct à la lecture --- le gel n'imprime que le contenu propre de la piste. Le bake est un WAV stéréo Float32 dans le répertoire temporaire du système, \texttt{yeban-frozen-bake-<track>.wav} ; il ne suit pas le projet et ne peut être ni sauvegardé ni migré comme matériau du projet. \textbf{Deux limites :} une piste vide peut être gelée, mais son bake signale \texttt{NoAudibleContent} et la lecture retombe sur la source en direct ; le bus master ne peut pas être gelé (c'est la sortie, pas une source gelable), donc FRZ avec le master sélectionné est refusé. \textbf{Le gain d'envoi a deux voies :} le modifier via la cible \texttt{SendGain} de \texttt{SetParam} est autorisé, tandis que modifier le gain d'une arête d'envoi via \texttt{SetRoutingGain} est refusé dès que l'arête touche une piste gelée --- l'affirmation ci-dessus selon laquelle le gain d'envoi échappe au verrou ne vaut que pour la première voie.
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

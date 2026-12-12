@@ -605,6 +605,8 @@ silencio, y el informe nombra la pista y el motivo exacto. Un bake ausente es,
 por tanto, un estado visible, no una pérdida silenciosa de datos.
 
 
+\textbf{Sin bounce-in-place:} Yeban no tiene ninguna entrada «volcar a una pista nueva / consolidar en el sitio»; pese a su nombre, la acción \texttt{track:freeze-bounce} solo congela, no vuelca. \textbf{Alcance del bake:} los envíos, el master y los dispositivos posteriores, el fader, el panorama, el retardo y la fase no se hornean; se aplican en vivo al reproducir --- congelar solo imprime el contenido propio de la pista. El bake es un WAV estéreo Float32 en el directorio temporal del sistema, \texttt{yeban-frozen-bake-<track>.wav}; no viaja con el proyecto y no puede respaldarse ni migrarse como material del proyecto. \textbf{Dos límites:} una pista vacía puede congelarse, pero su bake informa \texttt{NoAudibleContent} y la reproducción vuelve a la fuente en vivo; el bus master no puede congelarse (es la salida, no una fuente congelable), así que pulsar FRZ con el master seleccionado se rechaza. \textbf{La ganancia de envío tiene dos vías:} editarla mediante el destino \texttt{SendGain} de \texttt{SetParam} está permitido, mientras que editar la ganancia de una arista de envío con \texttt{SetRoutingGain} se rechaza siempre que la arista toque una pista congelada --- lo dicho arriba de que la ganancia de envío queda fuera del bloqueo solo vale para la primera vía.
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

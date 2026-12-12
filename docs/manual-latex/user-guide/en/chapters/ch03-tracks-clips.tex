@@ -594,6 +594,8 @@ the report names the track and the exact reason. A missing bake is therefore a
 visible state, not silent data loss.
 
 
+\textbf{No bounce-in-place:} Yeban has no ``bounce to a new track / consolidate in place'' entry; despite its name, the \texttt{track:freeze-bounce} action only freezes and does not bounce. \textbf{Bake scope:} sends, the master and downstream devices, fader, pan, delay and phase are not baked in; they are applied live at playback --- freezing prints only the track's own content. The bake is a Float32 stereo WAV in the system temporary directory, \texttt{yeban-frozen-bake-<track>.wav}; it does not travel with the project and cannot be backed up or migrated as project material. \textbf{Two boundaries:} an empty track can be frozen, but its bake reports \texttt{NoAudibleContent} and playback falls back to the live source; the master bus cannot be frozen (it is the output, not a freezable source), so pressing FRZ with the master selected is refused. \textbf{Send gain has two paths:} editing it via the \texttt{SendGain} target of \texttt{SetParam} is allowed, while editing a send edge's gain via \texttt{SetRoutingGain} is refused whenever the edge touches a frozen track --- the statement above that send gain is outside the lock applies only to the first path.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

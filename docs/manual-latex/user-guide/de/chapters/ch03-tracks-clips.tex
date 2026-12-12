@@ -600,7 +600,7 @@ Mixer-Schalter \textbf{Mute und Solo} sowie das Einfrieren/Auftauen selbst. Ande
 Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.
 
 \textbf{Einfrieren in der Oberfläche:} Die GUI hat einen Ein-/Auftauen-Einstieg: die
-Schaltfläche „FRZ“ in der Transportleiste (sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ im
+Schaltfläche „FRZ“ in der Transportleiste (\texttt{workspace-freeze-track-button}; sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ im
 Datei-Menü). Ein Projekt mit \texttt{frozen:true} lässt sich normal öffnen und in der
 Oberfläche auftauen. Als paralleler Weg bleiben die MCP-Werkzeuge
 \texttt{yeban\_unfreeze\_track} (auftauen) und \texttt{yeban\_freeze\_track} (einfrieren);
@@ -611,6 +611,8 @@ injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
 geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
 ist also ein sichtbarer Zustand, kein stiller Datenverlust.
 
+
+\textbf{Kein Bounce-in-Place:} Yeban hat keinen Eintrag „auf neue Spur bouncen / an Ort und Stelle konsolidieren“; die Aktion \texttt{track:freeze-bounce} friert trotz ihres Namens nur ein und bounct nicht. \textbf{Umfang des Bakes:} Sends, Master und nachgelagerte Geräte, Fader, Pan, Delay und Phase werden nicht mitgebacken, sondern bei der Wiedergabe live angewendet --- eingefroren wird nur der eigene Inhalt der Spur. Der Bake ist eine Float32-Stereo-WAV im temporären Systemverzeichnis, \texttt{yeban-frozen-bake-<track>.wav}; er wandert nicht mit dem Projekt und lässt sich nicht als Projektmaterial sichern oder migrieren. \textbf{Zwei Grenzen:} Eine leere Spur lässt sich einfrieren, ihr Bake meldet aber \texttt{NoAudibleContent} und die Wiedergabe fällt auf die Live-Quelle zurück; der Master-Bus kann nicht eingefroren werden (er ist der Ausgang, keine einfrierbare Quelle), FRZ bei ausgewähltem Master wird abgelehnt. \textbf{Send-Gain hat zwei Wege:} Über das \texttt{SendGain}-Ziel von \texttt{SetParam} ist er änderbar; über \texttt{SetRoutingGain} wird die Änderung einer Send-Kante abgelehnt, sobald die Kante eine eingefrorene Spur berührt --- die obige Aussage, Send-Gain liege außerhalb der Sperre, gilt nur für den ersten Weg.
 
 \section{Zuordnung der Hilfethemen}
 

@@ -521,6 +521,8 @@ GUI 已有冻结/解冻入口：菜单「冻结/解冻当前轨」与走带条 F
 不是静默的数据丢失。
 
 
+\textbf{没有反弹（bounce-in-place）：}Yeban 没有「反弹到新轨／原地并轨」入口；动作 \texttt{track:freeze-bounce} 名字里带 bounce，实际只做冻结、不做反弹。\textbf{烘焙范围：}发送、母带与下游器件、推子、声相、延时与相位都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙产物是 Float32 立体声 WAV，落在系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}，不随工程走，不能当工程素材备份或迁移。\textbf{两条边界：}空轨可以冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源；主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 会被拒绝。\textbf{发送增益分两条路径：}经 \texttt{SetParam} 的 \texttt{SendGain} 目标改发送增益放行；经 \texttt{SetRoutingGain} 改发送边增益时，只要边触及冻结轨就被拒绝——上文「发送增益不在锁定范围」只对前一条路径成立。
+
 \section{轨道分组与折叠}
 
 每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会把目标值一次性写到文件夹自身与其全部后代轨，并落在同一个撤销批里——所以父轨的 M 亮起时整组子轨会一起静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。

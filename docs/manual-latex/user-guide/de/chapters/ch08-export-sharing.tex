@@ -269,6 +269,8 @@ Offline-Pfad haben und ignoriert werden. Die Warnung nennt das betroffene Gerät
 ignorierten Parameter; führen Sie die Parameter in das erste Gerät der Spur zusammen oder
 ändern Sie die Gerätereihenfolge und exportieren Sie erneut.
 
+\textbf{Der Export liest den Freeze-Bake nicht:} Sowohl der Offline-Export der Gesamtmischung als auch der Stem-Export rendern aus der Live-Quelle neu und verbrauchen den Freeze-Bake (\texttt{yeban-frozen-bake-<track>.wav}) nicht. Bei fehlendem Plug-in oder nichtdeterministischem Rendering kann der Export von der eingefrorenen Wiedergabe abweichen --- „erst einfrieren, dann stabiler exportieren“ gilt nicht; Einfrieren wirkt nur auf die Wiedergabe.
+
 \subsection{GUI-Ausgabeverzeichnis: Auswahl und fester Rückfall}
 
 In der GUI fragt Datei $\to$ Stems exportieren...\index{Stem-Export} zuerst nach einem Ordner: Ein
