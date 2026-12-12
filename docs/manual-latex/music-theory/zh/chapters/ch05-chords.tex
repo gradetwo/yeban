@@ -28,7 +28,10 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 
 \section{四种三和弦}
 
-\begin{center}
+见表~\ref{tab:chords-triads}（四种三和弦）。
+
+\begin{table}[htbp]
+\centering
 \small
 \begin{tabular}{p{0.16\linewidth}p{0.27\linewidth}p{0.31\linewidth}p{0.15\linewidth}}
 \toprule
@@ -41,8 +44,10 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 \bottomrule
 \end{tabular}
 
-表 5-1：四种三和弦。公式里的 0 是根音，后两个数是三音、五音相对根音的半音数。
-\end{center}
+\caption{四种三和弦}
+\label{tab:chords-triads}
+公式里的 0 是根音，后两个数是三音、五音相对根音的半音数。
+\end{table}
 
 减三和弦的三音与五音都偏低，增三和弦的五音偏高；两者都不属于“稳定协和”的底色，常用来制造过渡或色彩。大、小三和弦则是绝大多数流行、摇滚、爵士和声的骨架。
 
@@ -62,7 +67,7 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
   \foreach \y in {0,3,7} {\fill (2.5,\y) circle (2.2pt);}
 \end{tikzpicture}
 
-\small 图 5-1：C 大三和弦与小三和弦的叠置。竖线位置是相对根音的半音高度；大三和弦的三音在 +4，小三和弦的三音在 +3，五音都在 +7。
+\small 图 5-1. C 大三和弦与小三和弦的叠置。竖线位置是相对根音的半音高度；大三和弦的三音在 +4，小三和弦的三音在 +3，五音都在 +7。
 \end{minipage}
 \end{center}
 
@@ -70,7 +75,10 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 
 七和弦（seventh chord）是在三和弦上再叠一个七音。它不是“三和弦加任意音”，七音与根音的关系决定和弦的性质。常用的五种：
 
-\begin{center}
+见表~\ref{tab:chords-sevenths}（五种常用七和弦）。
+
+\begin{table}[htbp]
+\centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{p{0.19\linewidth}p{0.24\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
@@ -85,8 +93,10 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 \bottomrule
 \end{tabular}
 
-表 5-2：五种常用七和弦。属七的七音比大七低一个半音，这是 C7 与 Cmaj7 最直接的差别。
-\end{center}
+\caption{五种常用七和弦}
+\label{tab:chords-sevenths}
+属七的七音比大七低一个半音，这是 C7 与 Cmaj7 最直接的差别。
+\end{table}
 
 属七和弦（dominant seventh）的 \(0,4,7,10\) 是功能和声里最常用的“紧张—解决”单元：它带着一个倾向主音的三音和一个倾向三音的七音，所以 V7 → I 听起来最顺。大七和弦把七音升高到 11，听感更“亮、悬浮”；小七和弦把三音降下来，常用于小调与爵士；半减七与减七则更不稳定。
 
@@ -127,7 +137,7 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
   \node[above=6pt,font=\tiny] at (8,16.5) {C/G};
 \end{tikzpicture}
 
-\small 图 5-2：C 大三和弦的原位、第一转位、第二转位。三列的音集相同，最低音分别落在 C、E、G；斜杠记号把低音写在和弦名后面。
+\small 图 5-2. C 大三和弦的原位、第一转位、第二转位。三列的音集相同，最低音分别落在 C、E、G；斜杠记号把低音写在和弦名后面。
 \end{minipage}
 \end{center}
 
@@ -143,12 +153,17 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 \end{itemize}
 
 功能分析用罗马数字：大调里 I、ii、iii、IV、V、vi、vii°；小调分两套：
-\begin{center}
+见表~\ref{tab:chords-roman-minor}（自然小调与和声小调的罗马数字）。
+
+\begin{table}[htbp]
+\centering
 \begin{tabular}{ll}
 自然小调 & i、ii°、III、iv、v、VI、VII（VII 为\flatsym VII，C 小调为 B\flatsym）\\
 和声小调 & i、ii°、III+、iv、V、VI、vii°（V 为大三和弦，vii° 为减三和弦）\\
 \end{tabular}
-\end{center}
+\caption{自然小调与和声小调的罗马数字}
+\label{tab:chords-roman-minor}
+\end{table}
 以 C 大调为例：I = C，ii = Dm，iii = Em，IV = F，V = G，vi = Am，vii° = Bdim。罗马数字让你一眼看出“这是主、属还是下属”，比死记和弦名更有用。
 
 \section{常用进行与声部进行}
@@ -176,7 +191,7 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
   \item 写进行时按小节分块：第 1 小节 C，第 2 小节 G，第 3 小节 Am，第 4 小节 F；每块先用原位，再试把 F 改成 F/A 或 C/E，听低音线是否更顺。
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{图 5-3：三条同时长音（C 大三和弦的声位）}
+\screenshot{piano-roll-c-major-triad}{图 5-3. 三条同时长音（C 大三和弦的声位）}
 
 \textbf{范围说明：}“没有和弦识别、和弦轨编辑或按和弦名自动铺音”只适用于夜半 GUI：GUI 里没有和弦识别，也没有按和弦名拼和弦的动作；和弦轨的五块仍是固定演示数据，试听走引擎 NoteOn/Off。试听解析仍会解析完整符号（含扩展音 9/11/13、变化音 \sharpsym9、6/9 与 sus），试听发出标签的全部音级；不要把标签当成完整和弦数据。MCP 侧则提供和弦能力：\texttt{yeban\_propose\_section} 在 \texttt{materialSource:"project"} 路径会用 \texttt{Chord::from\_voicing} 从材料片段的 3--5 个音类反查和弦（锚点 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}，工具注册 \texttt{crates/yeban-mcp/src/tools.rs:997}），并可按 progression 生成和弦走向；\texttt{yeban\_edit\_notes} 的 \texttt{addChord} 可一次写入同一起点的和弦音（锚点 \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}）。若无可用 MIDI 轨，首次试听会先建一条 MIDI 轨并装上乐器。
 
@@ -213,17 +228,20 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 
 \section{帮助主题映射}
 
+见表~\ref{tab:chords-help}（帮助主题映射）。
+
 \begin{center}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\caption{帮助主题映射}\label{tab:chords-help} \\
 \toprule
 本章小节 & 帮助锚点 & 备注 \\
 \midrule
 \endhead
 和弦与根音 & \texttt{music-theory-chord-root} & 概念 \\
-四种三和弦 & \texttt{music-theory-triads} & 表 5-1 \\
-七和弦 & \texttt{music-theory-sevenths} & 表 5-2 \\
+四种三和弦 & \texttt{music-theory-triads} & 表~\ref{tab:chords-triads} \\
+七和弦 & \texttt{music-theory-sevenths} & 表~\ref{tab:chords-sevenths} \\
 转位与低音 & \texttt{music-theory-chord-inversion} & 图 5-2 \\
 和弦标记 & \texttt{music-theory-chord-symbols} & 记号 \\
 常用进行 & \texttt{music-theory-progressions} & 功能 \\

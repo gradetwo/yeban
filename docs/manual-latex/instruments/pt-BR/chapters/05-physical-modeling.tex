@@ -45,6 +45,8 @@ Placa & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Proporção $a$, padrão 1; 
 \label{tab:modal-models}
 \end{table}
 
+Veja a tabela~\ref{tab:modal-models} (Leis de frequência dos quatro modelos modais).
+
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
   \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {frequency ratio};
@@ -89,7 +91,7 @@ Parâmetro & Significado & Intervalo sugerido & Padrão \\
 \label{tab:modal-params}
 \end{table}
 
-Os intervalos desta tabela são intervalos de funcionamento sugeridos, não limites impostos: o DSP não limita os limites superiores de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (apenas um limite inferior se aplica); os intervalos das demais linhas são impostos no código.
+Os intervalos da tabela~\ref{tab:modal-params} são intervalos de funcionamento sugeridos, não limites impostos: o DSP não limita os limites superiores de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (apenas um limite inferior se aplica); os intervalos das demais linhas são impostos no código.
 
 Damping responde "quanto tempo ele ressoa": um $\zeta_0$ maior decai mais rápido, e $\zeta_1$ faz os parciais
 altos decaírem mais rápido que os baixos. As posições de excitação e captação são ponderadas pela forma do modo:
@@ -160,6 +162,8 @@ fórmulas aqui são referência de projeto para uma conexão posterior, não con
 
 \section{Mapeamento de tópicos de ajuda}
 
+Veja a tabela~\ref{tab:modal-help} (Mapeamento de tópicos de ajuda do Capítulo 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -176,6 +180,7 @@ Quando isso importará & \texttt{modal-use-cases} \\
 \hline
 \end{tabular}
 \caption{Mapeamento de tópicos de ajuda do Capítulo 5}
+\label{tab:modal-help}
 \end{table}
 
 \section*{Leitura Complementar}

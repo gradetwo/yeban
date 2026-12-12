@@ -41,6 +41,8 @@ Yeban exposes both paths: a selected track can "install reverb", and the master 
 
 \section{The three space devices Yeban actually provides}
 
+See Table~\ref{tab:space-devices} (Space devices and their real entry points).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -64,6 +66,8 @@ Yeban is mono and stereo only: there is no surround panner, no object audio, no 
 Stereo details of the space devices: Freeverb's internal width is fixed at 0.8 and is not exposed in the UI; \texttt{conv\_ir\_stereo} bakes a true-stereo IR at construction time (off means dual mono whose left and right are bit-identical); the ping-pong delay alternates echoes left and right, and the width of its tail is a channel-strip \texttt{strip\_width} post-process.
 
 \section{Freeverb parameters}
+
+See Table~\ref{tab:reverb-params} (Freeverb parameter contract).
 
 \begin{table}[htbp]
 \centering
@@ -116,11 +120,13 @@ Parameter & Meaning & Range & Default \\
 
 The default convolution IR is not an external file; the engine synthesizes it from \texttt{conv\_ir\_decay\_s} and \texttt{conv\_ir\_seed}. Decay is an exponential time constant, not T60. Changing the seed changes random detail in the IR, not room size. All three IR-shape parameters---\texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed}, and \texttt{conv\_ir\_stereo}---are baked at construction and are not automatable: decay and seed define the synthesized IR, while stereo selects the same IR for both channels (0) or a second right-channel IR derived from seed plus a golden-ratio constant (non-zero). Changing any of them rebuilds the device.
 
-The UI has no "install convolution" button, so this parameter table is currently for project/MCP writes and later wiring, not for a user turning knobs on the device card. The card can show an existing convolution device and its recognized parameters, but it will not create one out of nothing.
+The UI has no "install convolution" button, so Table~\ref{tab:conv-params} is currently for project/MCP writes and later wiring, not for a user turning knobs on the device card. The card can show an existing convolution device and its recognized parameters, but it will not create one out of nothing.
 
 Real IR and the guitar-cabinet route: besides the synthesized IR, the convolution device can use a real IR asset. When MCP writes a project asset hash via \texttt{irAsset}, both the real-time and offline chains bake that WAV/AIFF asset into a real IR that replaces the synthesized IR; if the asset is missing or fails to decode, rendering falls back to the synthesized IR. Limits are 64 MiB and 30 seconds; baking aligns the first wave and normalizes. The GUI has no IR import entry; only MCP can write \texttt{irAsset} (clearing it returns to the synthesized IR). A real cabinet IR in the convolution, preceded by tape saturation and clipping, is Yeban's guitar-cabinet route; the chain order is fixed and convolution cannot be moved before the distortion.
 
 \section{Ping-pong delay parameters}
+
+See Table~\ref{tab:delay-params} (Ping-pong delay parameter contract).
 
 \begin{table}[htbp]
 \centering
@@ -283,6 +289,8 @@ Group id & Group name & Entry \\
 
 \section{Help-topic mapping}
 
+See Table~\ref{tab:space-help} (Help-topic mapping for Chapter 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -301,6 +309,7 @@ Common mistakes & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
 \caption{Help-topic mapping for Chapter 5}
+\label{tab:space-help}
 \end{table}
 
 \section*{Further Reading}

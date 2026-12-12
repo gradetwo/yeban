@@ -41,6 +41,8 @@ Dans Yeban, les deux chemins sont ouverts : la piste sélectionnée peut « Char
 
 \section{Les trois dispositifs spatiaux que Yeban fournit réellement}
 
+Voir le tableau~\ref{tab:space-devices} (Les dispositifs spatiaux de Yeban et leurs vraies entrées).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -64,6 +66,8 @@ Yeban ne fait que du mono et du stéréo : pas de panneur surround, pas d'audio 
 Détails stéréo des dispositifs spatiaux : la largeur interne de Freeverb est fixée à 0.8 et n'est pas exposée dans l'interface ; \texttt{conv\_ir\_stereo} cuit une IR true-stereo à la construction (désactivé = double mono dont gauche et droite sont identiques bit à bit) ; le delay ping-pong alterne les échos à gauche et à droite, et la largeur de sa queue relève du post-traitement \texttt{strip\_width} de la tranche de canal.
 
 \section{Paramètres de Freeverb}
+
+Voir le tableau~\ref{tab:reverb-params} (Contrat de paramètres Freeverb).
 
 \begin{table}[htbp]
 \centering
@@ -116,11 +120,13 @@ Paramètre & Signification & Plage & Par défaut \\
 
 L'IR par défaut de la réverbération à convolution n'est pas un fichier externe : le moteur la synthétise sur place à partir de \texttt{conv\_ir\_decay\_s} et de \texttt{conv\_ir\_seed}. Le temps de déclin est une constante de temps exponentielle, pas un T60 ; changer de graine change les détails aléatoires de l'IR, mais pas la taille de la pièce. Les trois paramètres de forme de l'IR — \texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed} et \texttt{conv\_ir\_stereo} — sont tous cuits à la construction et ne sont pas automatisables : les deux premiers définissent le déclin et les détails aléatoires de l'IR synthétisée, le troisième décide si les deux canaux utilisent la même IR (0) ou si le canal droit utilise une seconde IR dérivée de la graine plus une constante du nombre d'or (non nul). Modifier l'un d'entre eux exige de reconstruire le dispositif.
 
-L'interface n'a pas de bouton « Charger une convolution », donc ce tableau de paramètres sert pour l'instant à l'écriture par le projet/MCP et au câblage ultérieur, pas à tourner des boutons sur la carte de dispositif. La carte peut afficher un dispositif de convolution existant et ses paramètres reconnus, mais elle n'en créera pas un à partir de rien.
+L'interface n'a pas de bouton « Charger une convolution », donc le tableau~\ref{tab:conv-params} sert pour l'instant à l'écriture par le projet/MCP et au câblage ultérieur, pas à tourner des boutons sur la carte de dispositif. La carte peut afficher un dispositif de convolution existant et ses paramètres reconnus, mais elle n'en créera pas un à partir de rien.
 
 IR réelle et route caisson guitare : outre l'IR synthétisée, l'appareil de convolution peut utiliser un asset d'IR réelle. Quand MCP écrit un hash d'asset du projet via \texttt{irAsset}, les chaînes temps réel et hors ligne cuisent cet asset WAV/AIFF en IR réelle qui remplace l'IR synthétisée ; si l'asset manque ou échoue au décodage, le rendu retombe sur l'IR synthétisée. Limites : 64 MiB et 30 secondes ; la cuisson aligne la première onde et normalise. L'interface n'a pas d'entrée d'import d'IR ; seul MCP peut écrire \texttt{irAsset} (le vider revient à l'IR synthétisée). Une IR réelle de caisson dans la convolution, précédée de saturation tape et de clipper, est la route caisson guitare de Yeban ; l'ordre de chaîne est fixe et la convolution ne peut pas passer avant la distorsion.
 
 \section{Paramètres du délai ping-pong}
+
+Voir le tableau~\ref{tab:delay-params} (Contrat de paramètres du délai ping-pong).
 
 \begin{table}[htbp]
 \centering
@@ -168,6 +174,8 @@ Quand \texttt{delay\_mix = 0}, l'étage n'est pas construit : c'est la sémantiq
 \section{Comparaison : espace en insertion ou en envoi}
 
 La réverbération et le délai peuvent être installés dans une piste ou partagés via un retour. Le premier achète « l'indépendance », le second « l'unité ». Demandez-vous d'abord si cette piste a besoin de sa propre pièce, ou si elle doit partager la même pièce qu'un groupe.
+
+Voir le tableau~\ref{tab:mix-insert-send} (Espaces en insertion et en envoi).
 
 \begin{table}[htbp]
 \centering
@@ -282,6 +290,8 @@ Id de groupe & Nom du groupe & Entrée \\
 
 \section{Cartographie des sujets d'aide}
 
+Voir le tableau~\ref{tab:space-help} (Help-topic mapping for Chapter 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -300,6 +310,9 @@ Erreurs courantes & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
 \caption{Correspondance des rubriques d'aide pour le chapitre 5}
+
+\caption{Help-topic mapping for Chapter 5}
+\label{tab:space-help}
 \end{table}
 
 \section*{Lectures complémentaires}

@@ -32,6 +32,8 @@ Platte & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Seitenverhältnis $a$, Stan
 \label{tab:modal-models}
 \end{table}
 
+Siehe Tabelle~\ref{tab:modal-models} (Frequenzgesetze der vier modalen Modelle).
+
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
   \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {Frequenzverhältnis};
@@ -73,7 +75,7 @@ Parameter & Bedeutung & Empfohlener Bereich & Standard \\
 \label{tab:modal-params}
 \end{table}
 
-Die Bereiche in dieser Tabelle sind empfohlene Arbeitsbereiche, keine erzwungenen Grenzen: Das DSP klemmt die Obergrenzen von \texttt{damping}, \texttt{damping\_slope} und \texttt{stiffness} nicht (es gilt nur eine untere Schranke); die Bereiche der übrigen Zeilen werden im Code erzwungen.
+Die Bereiche in Tabelle~\ref{tab:modal-params} sind empfohlene Arbeitsbereiche, keine erzwungenen Grenzen: Das DSP klemmt die Obergrenzen von \texttt{damping}, \texttt{damping\_slope} und \texttt{stiffness} nicht (es gilt nur eine untere Schranke); die Bereiche der übrigen Zeilen werden im Code erzwungen.
 
 Dämpfung beantwortet „wie lange klingt es nach“: Ein größeres $\zeta_0$ klingt schneller ab, und $\zeta_1$ lässt hohe Partialtöne schneller abklingen als tiefe. Anregungs- und Abnehmpositionen werden nach Modenform gewichtet: genau auf einem Knoten unterdrückt diese Mode. Das ist Geometrie, kein Filter. Zweidimensionale Modelle brauchen $x$ und $y$, weil Membran- und Plattenknotenlinien zweidimensional sind.
 
@@ -119,6 +121,8 @@ Aber Physical Modeling ist nicht „keine Aufnahme nötig, also alles gelöst“
 
 \section{Hilfe-Themenzuordnung}
 
+Siehe Tabelle~\ref{tab:modal-help} (Hilfe-Themenzuordnung für Kapitel 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -135,6 +139,7 @@ Wann es wichtig wird & \texttt{modal-use-cases} \\
 \hline
 \end{tabular}
 \caption{Hilfe-Themenzuordnung für Kapitel 5}
+\label{tab:modal-help}
 \end{table}
 
 \section*{Weiterführende Literatur}

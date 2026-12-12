@@ -32,6 +32,8 @@
 \label{tab:modal-models}
 \end{table}
 
+표~\ref{tab:modal-models}(네 가지 모달 모델의 주파수 법칙)를 참조.
+
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
   \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {주파수 비};
@@ -73,7 +75,7 @@
 \label{tab:modal-params}
 \end{table}
 
-이 표의 범위는 권장 동작 범위이지 강제되는 한계가 아니다. DSP는 \texttt{damping}, \texttt{damping\_slope}, \texttt{stiffness}의 상한을 클램프하지 않는다(하한만 적용된다). 다른 행의 범위는 코드에서 강제된다.
+표~\ref{tab:modal-params}의 범위는 권장 동작 범위이지 강제되는 한계가 아니다. DSP는 \texttt{damping}, \texttt{damping\_slope}, \texttt{stiffness}의 상한을 클램프하지 않는다(하한만 적용된다). 다른 행의 범위는 코드에서 강제된다.
 
 감쇠는 "얼마나 오래 울리는가"에 답한다. $\zeta_0$가 클수록 더 빨리 감쇠하고, $\zeta_1$은 높은 부분음이 낮은 부분음보다 더 빨리 감쇠하게 한다. 가진과 픽업 위치는 모드 형상으로 가중된다. 마디 위에 정확히 놓이면 그 모드를 억제한다. 이것은 필터가 아니라 기하학이다. 2차원 모델은 $x$와 $y$가 모두 필요하다. 막과 판의 마디선이 2차원이기 때문이다.
 
@@ -119,6 +121,8 @@
 
 \section{도움말 항목 매핑}
 
+표~\ref{tab:modal-help}(5장의 도움말 항목 매핑)를 참조.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -135,6 +139,7 @@
 \hline
 \end{tabular}
 \caption{5장의 도움말 항목 매핑}
+\label{tab:modal-help}
 \end{table}
 
 \section*{더 읽을거리}

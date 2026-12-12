@@ -78,6 +78,8 @@ no retorno processa tudo o que é enviado para ele.
 
 \section{Os três dispositivos de espaço que o Yeban realmente oferece}
 
+Veja a tabela~\ref{tab:space-devices} (Dispositivos de espaço e seus verdadeiros pontos de entrada).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -107,6 +109,8 @@ O Yeban trabalha só em mono e estéreo: não há pan surround, áudio de objeto
 Detalhes estéreo dos dispositivos de espaço: o width interno do Freeverb é fixo em 0.8 e não aparece na interface; \texttt{conv\_ir\_stereo} assa uma IR true-stereo na construção (desligado = mono duplo com esquerda e direita idênticas bit a bit); o delay ping-pong alterna os ecos entre esquerda e direita, e a largura da cauda é um pós-processamento \texttt{strip\_width} da tira de canal.
 
 \section{Parâmetros do Freeverb}
+
+Veja a tabela~\ref{tab:reverb-params} (Contrato de parâmetros do Freeverb).
 
 \begin{table}[htbp]
 \centering
@@ -173,7 +177,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \texttt{conv\_ir\_stereo} & 0 = mesma IR em L/R; diferente de zero = IR independente & 0/1 & 0 \\
 \hline
 \end{tabular}
-\caption{Contrato de parâmetros do reverb por convolução (insert)}
+\caption{Contrato de parâmetros do reverb por convolução (insert; os três parâmetros de forma do IR são gravados na construção e não são automatizáveis)}
 \label{tab:conv-params}
 \end{table}
 
@@ -186,8 +190,8 @@ de zero significa que o canal direito usa uma segunda IR derivada da
 semente mais uma constante de proporção áurea. Não é automatizável; mudá-lo
 reconstrói o dispositivo.
 
-A interface não tem botão "instalar convolução", então esta tabela de
-parâmetros hoje serve para escritas por projeto/MCP e para ligações
+A interface não tem botão "instalar convolução", então a tabela~\ref{tab:conv-params}
+hoje serve para escritas por projeto/MCP e para ligações
 futuras, e não para um usuário girar botões no cartão do dispositivo. O
 cartão pode mostrar um dispositivo de convolução existente e seus
 parâmetros reconhecidos, mas não vai criar um do nada.
@@ -195,6 +199,8 @@ parâmetros reconhecidos, mas não vai criar um do nada.
 IR real e rota de caixa de guitarra: além da IR sintetizada, o dispositivo de convolução pode usar um asset de IR real. Quando o MCP escreve um hash de asset do projeto via \texttt{irAsset}, as cadeias em tempo real e offline assam esse asset WAV/AIFF como IR real que substitui a sintetizada; se o asset faltar ou falhar na decodificação, a renderização volta à IR sintetizada. Os limites são 64 MiB e 30 segundos; o processo alinha a primeira onda e normaliza. A interface não tem entrada de importação de IR; só o MCP pode escrever \texttt{irAsset} (limpar volta à IR sintetizada). Uma IR real de caixa na convolução, precedida de saturação de fita e clipper, é a rota de caixa de guitarra do Yeban; a ordem da cadeia é fixa e a convolução não pode passar antes da distorção.
 
 \section{Parâmetros do delay ping-pong}
+
+Veja a tabela~\ref{tab:delay-params} (Contrato de parâmetros do delay ping-pong).
 
 \begin{table}[htbp]
 \centering
@@ -403,6 +409,8 @@ Id do grupo & Nome do grupo & Entrada \\
 
 \section{Mapeamento de tópicos de ajuda}
 
+Veja a tabela~\ref{tab:space-help} (Mapeamento de tópicos de ajuda do Capítulo 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -421,6 +429,7 @@ Erros comuns & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
 \caption{Mapeamento de tópicos de ajuda do Capítulo 5}
+\label{tab:space-help}
 \end{table}
 
 \section*{Leitura complementar}

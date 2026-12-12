@@ -32,6 +32,8 @@
 \label{tab:modal-models}
 \end{table}
 
+见表~\ref{tab:modal-models}（四种模态模型的频率律）。
+
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
   \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {频率比};
@@ -73,7 +75,7 @@
 \label{tab:modal-params}
 \end{table}
 
-本表所列范围是建议的工作范围，不是强制上限：DSP 不对 \texttt{damping}、\texttt{damping\_slope}、\texttt{stiffness} 的上界做钳位（只设下限）；其余各行的范围由代码强制。
+表~\ref{tab:modal-params} 所列范围是建议的工作范围，不是强制上限：DSP 不对 \texttt{damping}、\texttt{damping\_slope}、\texttt{stiffness} 的上界做钳位（只设下限）；其余各行的范围由代码强制。
 
 阻尼决定“响多久”：$\zeta_0$ 越大衰减越快，$\zeta_1$ 让高分音比低分音衰减得更快。激励位置和拾取位置用模态形状加权：正好落在节点上，该模态会被抑制；这不是滤波器，而是几何。二维模型还要分别给 $x$、$y$ 两个位置，因为膜和板的节线是二维的。
 
@@ -119,6 +121,8 @@
 
 \section{帮助主题映射}
 
+见表~\ref{tab:modal-help}（第 5 章帮助主题映射）。
+
 \begin{table}[htbp]
 \centering
 \small
@@ -135,6 +139,7 @@
 \hline
 \end{tabular}
 \caption{第 5 章帮助主题映射}
+\label{tab:modal-help}
 \end{table}
 
 \section*{延伸阅读}

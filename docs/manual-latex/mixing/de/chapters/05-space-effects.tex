@@ -41,6 +41,8 @@ Yeban bietet beide Wege: Eine ausgewählte Spur kann „Reverb installieren“, 
 
 \section{Die drei Raumeffekte, die Yeban tatsächlich bietet}
 
+Siehe Tabelle~\ref{tab:space-devices} (Raumgeräte und ihre tatsächlichen Einstiegspunkte).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -64,6 +66,8 @@ Yeban macht nur Mono und Stereo: kein Surround-Panner, kein Object-Audio, kein A
 Stereo-Details der Raumeffekte: Freeverbs interne Width steht fest auf 0.8 und ist in der Oberfläche nicht zugänglich; \texttt{conv\_ir\_stereo} bäckt beim Aufbau eine True-Stereo-IR (aus = Dual-Mono mit bitgleichem Links und Rechts); das Ping-Pong-Delay legt die Echos abwechselnd links und rechts, und die Breite seines Ausklangs ist eine \texttt{strip\_width}-Nachbearbeitung des Kanalzugs.
 
 \section{Freeverb-Parameter}
+
+Siehe Tabelle~\ref{tab:reverb-params} (Freeverb-Parametervertrag).
 
 \begin{table}[htbp]
 \centering
@@ -110,17 +114,19 @@ Parameter & Bedeutung & Bereich & Vorgabe \\
 \texttt{conv\_ir\_stereo} & 0 = gleiche IR L/R; ungleich 0 = unabhängige IR & 0/1 & 0 \\
 \hline
 \end{tabular}
-\caption{Convolution-Reverb-Parametervertrag (Insert)}
+\caption{Convolution-Reverb-Parametervertrag (Insert; die drei IR-Formparameter werden bei der Konstruktion gebacken und sind nicht automatisierbar)}
 \label{tab:conv-params}
 \end{table}
 
 Die Standard-Convolution-IR ist keine externe Datei; die Engine synthetisiert sie aus \texttt{conv\_ir\_decay\_s} und \texttt{conv\_ir\_seed}. Decay ist eine exponentielle Zeitkonstante, nicht T60. Ein anderer Seed ändert Zufallsdetail in der IR, nicht die Raumgröße. \texttt{conv\_ir\_stereo} ist beim Aufbau eingebacken: 0 heißt, beide Kanäle nutzen dieselbe IR; ungleich 0 heißt, der rechte Kanal nutzt eine zweite IR aus Seed plus einer Konstante des Goldenen Schnitts. Es ist nicht automatisierbar; eine Änderung baut das Gerät neu.
 
-Die UI hat keinen „Convolution installieren“-Knopf, daher gilt diese Parametertabelle derzeit für Projekt-/MCP-Schreibvorgänge und spätere Verdrahtung, nicht für einen Nutzer, der an der Gerätekarte dreht. Die Karte kann ein vorhandenes Convolution-Gerät und seine erkannten Parameter zeigen, aber keines aus dem Nichts erzeugen.
+Die UI hat keinen „Convolution installieren“-Knopf, daher gilt Tabelle~\ref{tab:conv-params} derzeit für Projekt-/MCP-Schreibvorgänge und spätere Verdrahtung, nicht für einen Nutzer, der an der Gerätekarte dreht. Die Karte kann ein vorhandenes Convolution-Gerät und seine erkannten Parameter zeigen, aber keines aus dem Nichts erzeugen.
 
 Echte IR und Gitarrenbox-Route: Neben der synthetisierten IR kann das Convolution-Gerät eine echte IR-Asset verwenden. Wird per MCP mit \texttt{irAsset} ein Projekt-Asset-Hash geschrieben, backen Echtzeit- und Offline-Kette diese WAV/AIFF-Asset zu einer echten IR und ersetzen die synthetisierte IR; fehlt die Asset oder schlägt die Dekodierung fehl, fällt die Kette auf die synthetisierte IR zurück. Grenzen: 64 MiB und 30 Sekunden; das Backen richtet die erste Welle aus und normalisiert. Die GUI hat keinen IR-Import, nur MCP kann \texttt{irAsset} schreiben (leer = zurück zur synthetisierten IR). Eine echte Boxen-IR in der Convolution mit Tape-Sättigung und Clipper davor ist Yebans Gitarrenbox-Route; die Kettenreihenfolge ist fest, die Convolution kann nicht vor die Verzerrung wandern.
 
 \section{Ping-Pong-Delay-Parameter}
+
+Siehe Tabelle~\ref{tab:delay-params} (Ping-Pong-Delay-Parametervertrag).
 
 \begin{table}[htbp]
 \centering
@@ -297,6 +303,8 @@ Gruppen-ID & Gruppenname & Eingang \\
 
 \section{Zuordnung der Hilfethemen}
 
+Siehe Tabelle~\ref{tab:space-help} (Zuordnung der Hilfethemen für Kapitel 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -315,6 +323,7 @@ Häufige Fehler & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
 \caption{Zuordnung der Hilfethemen für Kapitel 5}
+\label{tab:space-help}
 \end{table}
 
 \section*{Weiterlesen}

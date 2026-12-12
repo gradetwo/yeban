@@ -41,6 +41,8 @@ Yeban은 두 경로를 모두 제공합니다. 선택한 트랙에서 “리버�
 
 \section{Yeban이 실제로 제공하는 세 가지 공간 디바이스}
 
+표~\ref{tab:space-devices}(공간 디바이스와 실제 진입점)를 참조.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -64,6 +66,8 @@ Yeban은 모노와 스테레오만 다룹니다. 서라운드 패너, 오브젝�
 공간 디바이스의 스테레오 세부: Freeverb의 내부 width는 0.8로 고정되어 UI에서 조절할 수 없습니다. \texttt{conv\_ir\_stereo}는 구성 시점에 트루 스테레오 IR을 굽습니다(끄면 좌우가 비트 단위로 같은 듀얼 모노). 핑퐁 딜레이는 에코를 좌우로 번갈아 배치하며, 테일의 폭은 채널 스트립의 \texttt{strip\_width} 후처리로 정해집니다.
 
 \section{Freeverb 파라미터}
+
+표~\ref{tab:reverb-params}(Freeverb 파라미터 계약)를 참조.
 
 \begin{table}[htbp]
 \centering
@@ -110,17 +114,19 @@ Yeban은 모노와 스테레오만 다룹니다. 서라운드 패너, 오브젝�
 \texttt{conv\_ir\_stereo} & 0 = L/R 동일 IR; 0이 아니면 독립 IR & 0/1 & 0 \\
 \hline
 \end{tabular}
-\caption{컨볼루션 리버브 파라미터 계약(인서트)}
+\caption{컨볼루션 리버브 파라미터 계약(인서트; IR 모양 세 항목은 구성 시점에 베이크되어 자동화할 수 없음)}
 \label{tab:conv-params}
 \end{table}
 
 기본 컨볼루션 IR은 외부 파일이 아닙니다. 엔진이 \texttt{conv\_ir\_decay\_s}와 \texttt{conv\_ir\_seed}로 IR을 합성합니다. 디케이는 T60이 아니라 지수 시간 상수입니다. 시드를 바꾸면 방 크기가 아니라 IR의 무작위 디테일이 바뀝니다. \texttt{conv\_ir\_stereo}는 생성 시점에 고정됩니다. 0이면 두 채널이 같은 IR을 쓰고, 0이 아니면 오른쪽 채널이 시드에 황금비 상수를 더한 두 번째 IR을 씁니다. 자동화할 수 없으며, 이 값을 바꾸면 디바이스가 재생성됩니다.
 
-UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 파라미터 표는 현재 프로젝트/MCP 쓰기와 향후 배선을 위한 것이지, 사용자가 디바이스 카드에서 노브를 돌리는 용도가 아닙니다. 카드는 이미 존재하는 컨볼루션 디바이스와 그 인식된 파라미터를 보여줄 수 있지만, 없던 디바이스를 만들지는 않습니다.
+UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 표~\ref{tab:conv-params}는 현재 프로젝트/MCP 쓰기와 향후 배선을 위한 것이지, 사용자가 디바이스 카드에서 노브를 돌리는 용도가 아닙니다. 카드는 이미 존재하는 컨볼루션 디바이스와 그 인식된 파라미터를 보여줄 수 있지만, 없던 디바이스를 만들지는 않습니다.
 
 실제 IR과 기타 캐비닛 경로: 컨볼루션 디바이스는 합성 IR 외에도 실제 IR 자산을 사용할 수 있습니다. MCP가 \texttt{irAsset}로 프로젝트 자산 해시를 쓰면 실시간과 오프라인 체인 모두 그 WAV/AIFF 자산을 실제 IR로 구워 합성 IR을 대체합니다. 자산이 없거나 디코딩에 실패하면 합성 IR로 폴백합니다. 한도는 64 MiB와 30초이며, 굽기 과정에서 첫 파형 정렬과 정규화를 합니다. GUI에는 IR 가져오기 진입점이 없고 \texttt{irAsset}는 MCP만 쓸 수 있습니다(비우면 합성 IR로 복귀). 실제 캐비닛 IR을 컨볼루션에 넣고 앞에 테이프 새추레이션과 클리퍼를 두는 것이 Yeban의 기타 캐비닛 경로이며, 체인 순서는 고정이라 컨볼루션을 왜곡 앞으로 옮길 수 없습니다.
 
 \section{핑퐁 딜레이 파라미터}
+
+표~\ref{tab:delay-params}(핑퐁 딜레이 파라미터 계약)를 참조.
 
 \begin{table}[htbp]
 \centering
@@ -284,6 +290,8 @@ id & 별칭 & 넣는 장치 \\
 
 \section{도움말 항목 매핑}
 
+표~\ref{tab:space-help}(제5장의 도움말 항목 매핑)를 참조.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -302,6 +310,7 @@ Yeban에서 공간 설정하기 & \texttt{space-workflow} \\
 \hline
 \end{tabular}
 \caption{제5장의 도움말 항목 매핑}
+\label{tab:space-help}
 \end{table}
 
 \section*{더 읽을거리}

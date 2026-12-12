@@ -32,6 +32,8 @@ Plate & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Aspect ratio $a$, default 1;
 \label{tab:modal-models}
 \end{table}
 
+See Table~\ref{tab:modal-models} (Frequency laws of the four modal models).
+
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
   \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {frequency ratio};
@@ -73,7 +75,7 @@ Parameter & Meaning & Suggested range & Default \\
 \label{tab:modal-params}
 \end{table}
 
-The ranges in this table are suggested operating ranges, not enforced limits: the DSP does not clamp the upper bounds of \texttt{damping}, \texttt{damping\_slope}, or \texttt{stiffness} (only a lower floor applies); the ranges of the other rows are enforced in code.
+The ranges in Table~\ref{tab:modal-params} are suggested operating ranges, not enforced limits: the DSP does not clamp the upper bounds of \texttt{damping}, \texttt{damping\_slope}, or \texttt{stiffness} (only a lower floor applies); the ranges of the other rows are enforced in code.
 
 Damping answers "how long it rings": a larger $\zeta_0$ decays faster, and $\zeta_1$ makes high partials decay faster than low ones. Excitation and pickup positions are weighted by mode shape: exactly on a node suppresses that mode. This is geometry, not a filter. Two-dimensional models need both $x$ and $y$, because membrane and plate nodal lines are two-dimensional.
 
@@ -119,6 +121,8 @@ But physical modeling is not "no recording needed, so everything is solved": wro
 
 \section{Help-topic mapping}
 
+See Table~\ref{tab:modal-help} (Help-topic mapping for Chapter 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -135,6 +139,7 @@ When it will matter & \texttt{modal-use-cases} \\
 \hline
 \end{tabular}
 \caption{Help-topic mapping for Chapter 5}
+\label{tab:modal-help}
 \end{table}
 
 \section*{Further Reading}

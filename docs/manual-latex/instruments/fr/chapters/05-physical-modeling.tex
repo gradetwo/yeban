@@ -20,17 +20,19 @@ La différence entre les quatre modèles est de \textbf{how partiels sont espac�
 \small
 \begin{tabular}{@{}p{0.14\linewidth}p{0.42\linewidth}p{0.36\linewidth}@{}}
 \hline
-Model & Frequency spacing & Key parameter \\
+Modèle & Espacement des fréquences & Paramètre clé \\
 \hline
-String & $f_k=f_0\,k\sqrt{1+B k^2}$ & Stiffness $B$, default 0.0005; $B=0$ is pure harmonic \\
-Beam & $f_n=f_0\,n\sqrt{(1-b)+b n^2}$ & String$\leftrightarrow$beam mix $b$, default 0; $b=0$ soft string, $b=1$ beam \\
-Membrane & $f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$ & Aspect ratio $a$, default 1; two-dimensional \\
-Plate & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Aspect ratio $a$, default 1; two-dimensional \\
+Corde & $f_k=f_0\,k\sqrt{1+B k^2}$ & Rigidité $B$, par défaut 0.0005 ; $B=0$ harmonique pur \\
+Faisceau & $f_n=f_0\,n\sqrt{(1-b)+b n^2}$ & Mélange corde$\leftrightarrow$faisceau $b$, par défaut 0 ; $b=0$ corde souple, $b=1$ faisceau \\
+Membrane & $f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$ & Rapport d'aspect $a$, par défaut 1 ; bidimensionnel \\
+Plaque & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Rapport d'aspect $a$, par défaut 1 ; bidimensionnel \\
 \hline
 \end{tabular}
 \caption{Lois de fréquence des quatre modèles modaux}
 \label{tab:modal-models}
 \end{table}
+
+Voir le tableau~\ref{tab:modal-models} (Frequency laws of the four modal models).
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
@@ -56,7 +58,7 @@ Les lignes verticales ne marquent que les premières positions partielles; l'amp
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parameter & Meaning & Suggested range & Default \\
+Paramètre & Signification & Plage & Par défaut \\
 \hline
 \texttt{damping} & Base damping ratio $\zeta_0$ & 0.0001–1 & 0.005 \\
 \texttt{damping\_slope} & Damping slope vs frequency ratio $\zeta_1$ & 0–10 & 0.02 \\
@@ -73,7 +75,7 @@ Parameter & Meaning & Suggested range & Default \\
 \label{tab:modal-params}
 \end{table}
 
-Les plages de ce tableau sont des plages de fonctionnement suggérées, et non des limites imposées : le DSP ne borne pas les limites supérieures de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (seule une borne inférieure s'applique) ; les plages des autres lignes sont imposées dans le code.
+Les plages du tableau~\ref{tab:modal-params} sont des plages de fonctionnement suggérées, et non des limites imposées : le DSP ne borne pas les limites supérieures de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (seule une borne inférieure s'applique) ; les plages des autres lignes sont imposées dans le code.
 
 L'amortissement répond à "la durée des anneaux" : un $\zeta_0$ plus grand se désintègre plus rapidement, et $\zeta_1$ rend la désintégration des partiels plus rapide que les plus faibles. Les positions d'excitation et de ramassage sont pondérées par la forme du mode : exactement sur un nœud supprime ce mode. C'est de la géométrie, pas un filtre. Les modèles bidimensionnels ont besoin de $x$ et $y$, car les lignes de nodales membrane et plaque sont bidimensionnelles.
 
@@ -119,6 +121,8 @@ Mais la modélisation physique n'est pas "pas nécessaire d'enregistrement, tout
 
 \section{Mappage thématique de l'aide}
 
+Voir le tableau~\ref{tab:modal-help} (Help-topic mapping for Chapter 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -126,15 +130,18 @@ Mais la modélisation physique n'est pas "pas nécessaire d'enregistrement, tout
 \hline
 Section & Ancre d'aide \\
 \hline
-The basic idea of modal synthesis & \texttt{modal-basics} \\
-Four models & \texttt{modal-four-models} \\
-Shared parameters & \texttt{modal-shared-params} \\
-Excitation and voices & \texttt{modal-excitation-voices} \\
-Current state: DSP core only & \texttt{modal-current-status} \\
-When it will matter & \texttt{modal-use-cases} \\
+L'idée de base de la synthèse modale & \texttt{modal-basics} \\
+Quatre modèles & \texttt{modal-four-models} \\
+Paramètres partagés & \texttt{modal-shared-params} \\
+Excitation et voix & \texttt{modal-excitation-voices} \\
+État actuel : noyau DSP seulement & \texttt{modal-current-status} \\
+Quand l'utiliser & \texttt{modal-use-cases} \\
 \hline
 \end{tabular}
 \caption{Correspondance des rubriques d'aide pour le chapitre 5}
+
+\caption{Help-topic mapping for Chapter 5}
+\label{tab:modal-help}
 \end{table}
 
 \section*{Lectures complémentaires}

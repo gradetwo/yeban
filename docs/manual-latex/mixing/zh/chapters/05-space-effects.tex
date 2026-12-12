@@ -41,6 +41,8 @@
 
 \section{夜半真正提供的三种空间器件}
 
+见表~\ref{tab:space-devices}（夜半的空间器件与真实入口）。
+
 \begin{table}[htbp]
 \centering
 \small
@@ -64,6 +66,8 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 空间器件的立体声细节：Freeverb 的内部 width 固定为 0.8，界面上不可调；\texttt{conv\_ir\_stereo} 在构造期烘焙成真立体声 IR（关闭时是左右逐位相同的双单声道）；乒乓延迟把回声按左右交替安排，尾段宽度靠通道条的 \texttt{strip\_width} 后处理。
 
 \section{Freeverb 的参数}
+
+见表~\ref{tab:reverb-params}（Freeverb 参数契约）。
 
 \begin{table}[htbp]
 \centering
@@ -116,11 +120,13 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 
 卷积混响缺省的 IR 不是外部文件，而是引擎按 \texttt{conv\_ir\_decay\_s} 与 \texttt{conv\_ir\_seed} 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。三个 IR 形状参数——\texttt{conv\_ir\_decay\_s}、\texttt{conv\_ir\_seed}、\texttt{conv\_ir\_stereo}——全部在构造期烘焙，不可自动化：前两者定义合成 IR 的衰减与随机细节，后者决定左右用同一份 IR（0）还是让右声道用 seed + 黄金比例常数派生第二份（非 0）。改其中任何一个都要重建器件。
 
-界面没有“装卷积”按钮，所以这条参数表目前是给工程/MCP 写入和后续接线用的，不是给用户在设备卡上拧的。设备卡能显示已经存在的卷积器件及其已识别参数，但不会凭空造出一台。
+界面没有“装卷积”按钮，所以表~\ref{tab:conv-params} 目前是给工程/MCP 写入和后续接线用的，不是给用户在设备卡上拧的。设备卡能显示已经存在的卷积器件及其已识别参数，但不会凭空造出一台。
 
 真实 IR 与吉他箱体路线：卷积设备除合成 IR 外还可使用真实 IR 资产。经 MCP 以 \texttt{irAsset} 写入工程资产哈希后，实时与离线双链都会把该 WAV/AIFF 资产烘焙为真实 IR 并覆盖合成 IR；资产缺失或解码失败时回退合成 IR，工程仍可渲染。IR 文件上限 64 MiB、时长上限 30 秒，烘焙做首波对齐与归一化。界面没有 IR 导入入口，只有 MCP 可写 \texttt{irAsset}（置空即回退合成 IR）。把真实箱体 IR 装进卷积、前面接磁带饱和与削波，就是夜半拼吉他箱体的路线；链序固定，卷积不能移到失真之前。
 
 \section{乒乓延迟的参数}
+
+见表~\ref{tab:delay-params}（乒乓延迟参数契约）。
 
 \begin{table}[htbp]
 \centering
@@ -176,6 +182,8 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \section{决策对比：插入式空间与发送式空间}
 
 混响和延迟可以装在轨里，也可以做成共享返回。前者买“独立”，后者买“统一”。先问这条轨是需要自己的房间，还是需要和一组人待在同一个房间。
+
+见表~\ref{tab:mix-insert-send}（插入式与发送式空间）。
 
 \begin{table}[htbp]
 \centering
@@ -290,6 +298,8 @@ id & 别名 & 装入器件 \\
 
 \section{帮助主题映射}
 
+见表~\ref{tab:space-help}（第 5 章帮助主题映射）。
+
 \begin{table}[htbp]
 \centering
 \small
@@ -308,6 +318,7 @@ Freeverb 的参数 & \texttt{space-reverb-params} \\
 \hline
 \end{tabular}
 \caption{第 5 章帮助主题映射}
+\label{tab:space-help}
 \end{table}
 
 \section*{延伸阅读}
