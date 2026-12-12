@@ -567,6 +567,7 @@ There are six parameter aliases: \texttt{delay\_time}, \texttt{delay\_fb},
 \texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} and
 \texttt{delay\_sync}.
 
+The four delay-sync parameters (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) are static settings only, converted to a delay time at projection time; they cannot be automation targets. An automation lane drawn for them has no effect and is reported as having no landing point (residual). The other \texttt{delay\_*} parameters automate normally.
 
 A misspelled parameter name fails loudly at write time when it is close enough: within an edit distance of 2 of a recognised name (for example \texttt{eq\_low\_gian} against \texttt{eq\_low\_gain}), the write is refused with the nearest suggestion. A more distant unknown name (for example \texttt{reverb\_mix}) does not silently take effect; it lands in the read-back \texttt{unrecognisedParams}.
 

@@ -550,6 +550,7 @@ alias de paramètres : \texttt{delay\_time}, \texttt{delay\_fb},
 \texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} et
 \texttt{delay\_sync}.
 
+Les quatre paramètres de synchronisation du délai (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sont des réglages statiques uniquement, convertis en temps de délai lors de la projection ; ils ne peuvent pas être des cibles d'automatisation. Une piste d'automatisation dessinée pour eux est sans effet et signalée comme sans point d'atterrissage (résiduel). Les autres paramètres \texttt{delay\_*} s'automatisent normalement.
 
 Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand il est assez proche : à une distance d'édition de 2 ou moins d'un nom reconnu (par exemple \texttt{eq\_low\_gian} contre \texttt{eq\_low\_gain}), l'écriture est refusée avec la suggestion la plus proche. Un nom inconnu plus éloigné (par exemple \texttt{reverb\_mix}) ne prend pas effet silencieusement ; il atterrit dans les \texttt{unrecognisedParams} relus.
 

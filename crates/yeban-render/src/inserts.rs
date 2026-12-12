@@ -1593,6 +1593,9 @@ impl InsertRuntime {
                         DelayField::Mix => params.mix = value,
                         DelayField::Damp => params.damp = value,
                         DelayField::PingPong => params.ping_pong = value != 0.0,
+                        // 同步四字段不可自动化（`DelayField::is_automatable`），
+                        // 泳道在 `applicable_device_param` 已被拒，此臂不可达；
+                        // 保留穷尽匹配防新增字段静默漏处理。
                         DelayField::SyncEnabled
                         | DelayField::SyncNum
                         | DelayField::SyncDen

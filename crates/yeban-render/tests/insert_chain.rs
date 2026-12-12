@@ -11,7 +11,9 @@ use yeban_model::{
 };
 
 use yeban_render::automation::{
-    compressing_nodes_with_lanes, device_param_automations, forced_insert_instances,
+    APPLIED_DEVICE_PARAM_NAMES, LaneResidual, compressing_nodes_with_lanes,
+    device_param_automations, device_param_lane_is_applicable, forced_insert_instances,
+    is_applied_device_param_name, unsupported_lane_reason,
 };
 use yeban_render::inserts::{
     InsertChain, project_inserts, project_inserts_with_forced_instances,
@@ -2050,4 +2052,77 @@ fn two_strip_devices_in_series_each_contribute_to_the_output() {
         "旁路 = 删除（第二台不贡献），这是正确语义"
     );
     assert_ne!(changed_bits, bypassed_bits, "改参与旁路输出互不相同");
+}
+
+/// 判据（`T-FIX-2016882`）：延迟同步四参数**不可自动化** —— 块边界处理是空操作，
+/// 接受泳道即静默失效。同步名不得进落点名单，泳道须响亮报残留；
+/// 其余 `delay_*` 自动化不变，同步参数的静态写面（投影换算）不受影响。
+#[test]
+fn delay_sync_params_are_not_automatable_and_lanes_report_residual() {
+    for name in [
+        "delay_sync_enabled",
+        "delay_sync",
+        "delay_sync_num",
+        "delay_sync_den",
+        "delay_sync_dotted",
+    ] {
+        assert!(
+            !is_applied_device_param_name(name),
+            "{name} 不得是自动化落点名"
+        );
+        assert!(
+            !APPLIED_DEVICE_PARAM_NAMES.contains(&name),
+            "{name} 不得出现在落点名单里"
+        );
+    }
+    for name in ["delay_time_s", "delay_feedback", "delay_mix", "delay_damp"] {
+        assert!(is_applied_device_param_name(name), "{name} 仍须可自动化");
+    }
+
+    let devices = vec![effect(&[
+        ("delay_mix", 0.3),
+        ("delay_sync_enabled", 1.0),
+        ("delay_sync_num", 3.0),
+        ("delay_sync_den", 8.0),
+        ("delay_sync_dotted", 1.0),
+    ])];
+    let track_id = node(1);
+    let rendered = [track_id];
+
+    // 同步参数泳道：无落点 + 残留原因响亮上报（不是静默接受）。
+    for param_index in 1..=4 {
+        let project =
+            project_with_device_automation(devices.clone(), param_index, &[(0, 1.0), (1920, 2.0)]);
+        let target = AutomationTarget::DeviceParam {
+            track_id,
+            slot_index: 0,
+            param_index,
+        };
+        assert!(
+            !device_param_lane_is_applicable(&project, &target),
+            "同步参数泳道（param_index={param_index}）不得有落点"
+        );
+        assert_eq!(
+            unsupported_lane_reason(&project, &target, &[], &[], &rendered),
+            Some(LaneResidual::DeviceParamNotChannelStrip),
+            "同步参数泳道必须响亮报残留"
+        );
+    }
+
+    // 对照：delay_mix 泳道仍有落点。
+    let project = project_with_device_automation(devices, 0, &[(0, 0.3), (1920, 0.6)]);
+    let target = AutomationTarget::DeviceParam {
+        track_id,
+        slot_index: 0,
+        param_index: 0,
+    };
+    assert!(
+        device_param_lane_is_applicable(&project, &target),
+        "delay_mix 泳道仍须有落点"
+    );
+    assert_eq!(
+        unsupported_lane_reason(&project, &target, &[], &[], &rendered),
+        None,
+        "delay_mix 泳道不得报残留"
+    );
 }

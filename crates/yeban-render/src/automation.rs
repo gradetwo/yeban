@@ -959,7 +959,8 @@ impl TrackPanAutomation {
     }
 }
 
-/// 本切片**真的会落点**的设备参数名（**含别名**，`143` 个拼写 = `86` 个字段）。
+/// 本切片**真的会落点**的设备参数名（**含别名**，`138` 个拼写 = `82` 个字段；
+/// 延迟同步四参数不可自动化，不在名单内，见 `DelayField::is_automatable`）。
 pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
     "input_gain_db",
     "input_gain",
@@ -1055,11 +1056,6 @@ pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
     "delay_damping",
     "delay_ping_pong",
     "delay_pingpong",
-    "delay_sync_enabled",
-    "delay_sync",
-    "delay_sync_num",
-    "delay_sync_den",
-    "delay_sync_dotted",
     "tape_drive",
     "saturation_drive",
     "tape_mix",
@@ -1109,7 +1105,7 @@ pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
 /// 名字是否是本切片会落点的设备参数（**大小写不敏感**，与静态投影的同一口径）。
 #[must_use]
 pub fn is_applied_device_param_name(name: &str) -> bool {
-    DeviceParamField::from_name(name).is_some()
+    DeviceParamField::from_name(name).is_some_and(DeviceParamField::is_automatable)
 }
 
 /// 本轨通道条的**静态基值**：投影来源的参数；没有来源时是
@@ -1180,6 +1176,11 @@ fn applicable_device_param(
 ) -> Option<(String, EntityId, DeviceParamField, f32)> {
     let resolved = resolve_device_param(project, track_id, slot_index, param_index).ok()?;
     let field = DeviceParamField::from_name(&resolved.param_name)?;
+    if !field.is_automatable() {
+        // 延迟同步四参数：投影期换算、无块边界落点。无落点 ⇒ 泳道响亮报残留
+        // （`LaneResidual::DeviceParamNotChannelStrip`），不静默接受（T-FIX-2016882）。
+        return None;
+    }
     let track = project.tracks.get(&track_id)?;
     let slot_is_source = match field.family() {
         DeviceParamFamily::Strip => match strip_source_slot(track) {

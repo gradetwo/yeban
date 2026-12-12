@@ -677,6 +677,19 @@ impl DelayField {
         matches!(self, Self::PingPong | Self::SyncEnabled | Self::SyncDotted)
     }
 
+    /// 本字段能否作 `DeviceParam` **自动化**落点（唯一判定，`T-FIX-2016882`）。
+    ///
+    /// 同步四字段（`SyncEnabled`/`SyncNum`/`SyncDen`/`SyncDotted`）只在投影期
+    /// 换算成 `time_s`（[`delay_params_from_stage`]），块边界与实时侧均无落点；
+    /// 接受其泳道即静默失效，故不可自动化（泳道响亮报残留）。静态写面不受影响。
+    #[must_use]
+    pub const fn is_automatable(self) -> bool {
+        matches!(
+            self,
+            Self::TimeS | Self::Feedback | Self::Mix | Self::Damp | Self::PingPong
+        )
+    }
+
     /// 从投影参数里读这个字段（开关读成 `1.0` / `0.0`）。
     #[must_use]
     pub fn read(self, params: &DelayStageParams) -> f32 {
@@ -1532,6 +1545,16 @@ impl DeviceParamField {
             Self::Noise(_) => DeviceParamFamily::Noise,
             Self::SampleDelay(_) => DeviceParamFamily::SampleDelay,
             Self::Modulation(..) => DeviceParamFamily::Modulation,
+        }
+    }
+
+    /// 本字段能否作 `DeviceParam` **自动化**落点（唯一判定，`T-FIX-2016882`）：
+    /// 只有延迟同步四字段不可（见 [`DelayField::is_automatable`]）。
+    #[must_use]
+    pub const fn is_automatable(self) -> bool {
+        match self {
+            Self::Delay(field) => field.is_automatable(),
+            _ => true,
         }
     }
 

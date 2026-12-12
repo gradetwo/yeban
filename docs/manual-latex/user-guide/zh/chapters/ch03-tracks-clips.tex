@@ -494,6 +494,7 @@ $3/8$ 加附点等于 $2.25$ 个四分音符。\texttt{delay\_mix = 0} 时整级
 \texttt{delay\_wet}、\texttt{delay\_damping}、\texttt{delay\_pingpong}、
 \texttt{delay\_sync}。
 
+延迟同步四参数（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）只作静态设置、在投影期换算成延迟时间，不能作自动化目标：给它们画自动化泳道不会生效，泳道会被报为无落点（残留）。其余 \texttt{delay\_*} 参数可正常自动化。
 
 写错参数名时，写入会在够近时响亮失败：与某个已识别名字的编辑距离不超过 2（如 \texttt{eq\_low\_gian} 与 \texttt{eq\_low\_gain}），写入被拒绝并给出最近邻建议；离得更远的未知名字（如 \texttt{reverb\_mix}）不会静默生效，会进读回的 \texttt{unrecognisedParams}。
 

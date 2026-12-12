@@ -577,6 +577,7 @@ sin deslizamiento. Hay seis alias de parámetro: \texttt{delay\_time},
 \texttt{delay\_fb}, \texttt{delay\_wet}, \texttt{delay\_damping},
 \texttt{delay\_pingpong} y \texttt{delay\_sync}.
 
+Los cuatro parámetros de sincronización del retardo (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) son solo ajustes estáticos, convertidos a un tiempo de retardo en la proyección; no pueden ser objetivos de automatización. Una pista de automatización dibujada para ellos no tiene efecto y se informa como sin punto de destino (residual). Los demás parámetros \texttt{delay\_*} se automatizan con normalidad.
 
 Un nombre de parámetro mal escrito falla de forma audible al escribir cuando está lo bastante cerca: con una distancia de edición de 2 o menos respecto a un nombre reconocido (por ejemplo \texttt{eq\_low\_gian} frente a \texttt{eq\_low\_gain}), la escritura se rechaza con la sugerencia más cercana. Un nombre desconocido más lejano (por ejemplo \texttt{reverb\_mix}) no surte efecto en silencio; termina en los \texttt{unrecognisedParams} que se leen de vuelta.
 

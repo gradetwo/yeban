@@ -530,6 +530,7 @@ $0.3$ にし、契約の既定 $0.0$ と異なります。同期の 4 パラメ�
 \texttt{delay\_time}、\texttt{delay\_fb}、\texttt{delay\_wet}、
 \texttt{delay\_damping}、\texttt{delay\_pingpong}、\texttt{delay\_sync} です。
 
+遅延同期の4パラメータ（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）は静的設定のみで、投影時に遅延時間へ換算されます。オートメーションの対象にはできません。これらに描いたオートメーションレーンは効かず、着地点なし（残留）として報告されます。その他の \texttt{delay\_*} パラメータは通常どおり自動化できます。
 
 パラメータ名の綴り間違いは、十分に近い場合、書き込み時に明示的に失敗します。認識済みの名前との編集距離が 2 以内（たとえば \texttt{eq\_low\_gian} と \texttt{eq\_low\_gain}）の場合、書き込みは最も近い候補とともに拒否されます。もっと離れた未知の名前（たとえば \texttt{reverb\_mix}）は黙って有効になることはなく、読み戻される \texttt{unrecognisedParams} に入ります。
 

@@ -562,6 +562,7 @@ deslizar. Há seis aliases de parâmetro: \texttt{delay\_time},
 \texttt{delay\_fb}, \texttt{delay\_wet}, \texttt{delay\_damping},
 \texttt{delay\_pingpong} e \texttt{delay\_sync}.
 
+Os quatro parâmetros de sincronização do delay (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) são apenas ajustes estáticos, convertidos em tempo de delay na projeção; não podem ser alvos de automação. Uma pista de automação desenhada para eles não tem efeito e é relatada como sem ponto de destino (residual). Os demais parâmetros \texttt{delay\_*} automatizam normalmente.
 
 Um nome de parâmetro digitado errado falha ruidosamente na escrita quando está perto o bastante: com uma distância de edição de 2 ou menos em relação a um nome reconhecido (por exemplo \texttt{eq\_low\_gian} contra \texttt{eq\_low\_gain}), a escrita é recusada com a sugestão mais próxima. Um nome desconhecido mais distante (por exemplo \texttt{reverb\_mix}) não passa a valer em silêncio; ele vai parar nos \texttt{unrecognisedParams} lidos de volta.
 
