@@ -5614,7 +5614,6 @@ msgstr "Nicht referenzierte Assets aufräumen (erst auflisten, dann Löschen bes
 msgid "清理未用"
 msgstr "Unbenutzte aufräumen"
 
-msgstr "Dateinamens-Endung an das gewählte Format anpassen (wav / bw64 / flac / mp3 / ogg) oder im Dialog das Format an die Endung anpassen, dann erneut versuchen."
 
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Nicht referenzierte Assets aufräumen (zuerst Liste, dann Löschen bestätigen)"
@@ -5658,4 +5657,3 @@ msgstr "MusicXML-Analyse fehlgeschlagen: {}"
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "Prüfen Sie, ob die Datei .musicxml / .mxl ist; wenn es weiterhin fehlschlägt, exportieren Sie sie erneut aus der Quellsoftware"
 
-msgstr "Horizontale Bildlaufleiste der Gerätekette"

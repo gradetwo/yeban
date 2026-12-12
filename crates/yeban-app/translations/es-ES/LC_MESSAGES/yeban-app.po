@@ -5611,7 +5611,6 @@ msgstr "Limpiar recursos sin referencia (primero la lista, luego confirmar el bo
 msgid "清理未用"
 msgstr "Limpiar sin uso"
 
-msgstr "Cambia el sufijo del nombre de archivo al formato elegido (wav / bw64 / flac / mp3 / ogg), o cambia el formato del diálogo al del sufijo y vuelve a intentarlo."
 
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Limpiar los recursos no referenciados (primero la lista, luego confirma el borrado)"

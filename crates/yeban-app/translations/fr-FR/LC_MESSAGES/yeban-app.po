@@ -5605,7 +5605,6 @@ msgstr "Faire défiler la chaîne de périphériques vers la gauche"
 msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
 msgstr "Changez le suffixe du nom de fichier pour qu'il corresponde au format choisi (wav / bw64 / flac / mp3 / ogg), ou changez le format dans la boîte de dialogue pour qu'il corresponde au suffixe, puis réessayez."
 
-msgstr "Remplacez le suffixe du nom de fichier par celui du format choisi (wav / bw64 / flac / mp3 / ogg), ou changez le format dans la boîte de dialogue pour qu'il corresponde au suffixe, puis réessayez."
 
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Nettoyer les ressources non référencées (lister d'abord, puis confirmer la suppression)"
@@ -5613,7 +5612,6 @@ msgstr "Nettoyer les ressources non référencées (lister d'abord, puis confirm
 msgid "清理未用"
 msgstr "Nettoyer l'inutilisé"
 
-msgstr "Nettoyer les inutilisés"
 
 msgid "确认清理"
 msgstr "Confirmer le nettoyage"

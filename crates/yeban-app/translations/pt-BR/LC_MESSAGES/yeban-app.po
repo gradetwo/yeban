@@ -5614,7 +5614,6 @@ msgstr "Altere o sufixo do nome do arquivo para coincidir com o formato escolhid
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Limpar recursos sem referência (primeiro a lista, depois confirmar a exclusão)"
 
-msgstr "Altere o sufixo do nome do arquivo para o formato escolhido (wav / bw64 / flac / mp3 / ogg), ou mude o formato na caixa de diálogo para o do sufixo e tente de novo."
 
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Limpar os recursos não referenciados (primeiro a lista, depois confirme a exclusão)"

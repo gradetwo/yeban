@@ -5620,7 +5620,6 @@ msgstr "Clean up unreferenced assets (list first, then confirm deletion)"
 msgid "清理未用"
 msgstr "Clean up unused"
 
-msgstr "Clean unused"
 
 msgid "确认清理"
 msgstr "Confirm cleanup"
@@ -5658,4 +5657,3 @@ msgstr "MusicXML parsing failed: {}"
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "Confirm the file is .musicxml / .mxl; if it still fails, re-export it from the source application and try again"
 
-msgstr "Device chain horizontal scroll bar"
