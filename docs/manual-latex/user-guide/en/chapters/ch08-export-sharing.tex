@@ -634,3 +634,5 @@ Export a full-mix WAV with the limiter on and read the frame count and true peak
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques: background on delivery, mastering and format conversion that fills in the pre-export check order.
 \end{itemize}
+
+In an exported Logic project the metadata field \texttt{SurroundFormatIndex} is always 5, independent of what the project contains; do not read it as evidence that the project is a surround project.

@@ -282,3 +282,7 @@ Errores comunes & \texttt{stereo-mistakes} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: estudia diagramas de panorama, anchura y compatibilidad mono, y completa la relación izquierda-derecha.
 \item \url{https://www.soundonsound.com/techniques} — Técnicas de Sound On Sound: compara decisiones de panorama en mezclas reales, y aprende por qué más ancho no es automáticamente mejor.
 \end{itemize}
+
+Los assets multicanal llevan uno de tres diseños: Identity (tal cual), MonoToAll (mono repartido a todos los canales; valor por defecto al importar) y StereoToMono (estéreo plegado a mono). Los assets de más de dos canales no se admiten en un bus estéreo: se rechazan o se pliegan con el diseño anterior, nunca se mezclan en silencio en algo que solo suena ancho.
+
+Comprobar la panorámica sin renderizado binaural: el plegado MONO de la tira de canal deja oír las cancelaciones de fase, SIDE deja oír solo la señal diferencia y DIM baja el nivel para juzgar el centrado. Las tres son ayudas de monitorización; ninguna cambia la exportación.

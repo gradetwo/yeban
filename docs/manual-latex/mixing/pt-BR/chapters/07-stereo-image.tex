@@ -399,3 +399,7 @@ Erros comuns & \texttt{stereo-mistakes} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: estude diagramas de pan, largura e compatibilidade mono, e preencha a relação esquerda–direita.
 \item \url{https://www.soundonsound.com/techniques} — Técnicas da Sound On Sound: compare decisões de pan em mixagens reais, e aprenda por que mais amplo não é automaticamente melhor.
 \end{itemize}
+
+Assets multicanal usam um de três layouts: Identity (como está), MonoToAll (mono distribuído a todos os canais; padrão na importação) e StereoToMono (estéreo reduzido a mono). Assets com mais de dois canais não são suportados em um bus estéreo: são recusados ou reduzidos pelo layout acima, nunca misturados em silêncio em algo que só soa largo.
+
+Conferir o pan sem renderização binaural: a dobra MONO da tira de canal revela cancelamentos de fase, SIDE deixa ouvir só o sinal de diferença e DIM baixa o nível para julgar a centralização. As três são auxílios de monitoração; nenhuma altera a exportação.

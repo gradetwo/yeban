@@ -59,6 +59,10 @@ Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, derni
 
 L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → tranche de console → façonnage des transitoires → saturation de bande magnétique → broyage → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le délai est toujours après la réverbération, et le limiteur passe toujours en dernier ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console, le façonnage des transitoires, la saturation, le broyage et l'écrêteur. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
 
+Yeban ne fait que du mono et du stéréo : pas de panneur surround, pas d'audio objet, pas d'ambisonics, pas de rendu binaural/HRTF, pas de mode d'écoute au casque ; l'export ne porte qu'un ou deux canaux. BW64/ADM n'est qu'un conteneur et un passe-plat de métadonnées, pas une voie de production immersive.
+
+Détails stéréo des dispositifs spatiaux : la largeur interne de Freeverb est fixée à 0.8 et n'est pas exposée dans l'interface ; \texttt{conv\_ir\_stereo} cuit une IR true-stereo à la construction (désactivé = double mono dont gauche et droite sont identiques bit à bit) ; le delay ping-pong alterne les échos à gauche et à droite, et la largeur de sa queue relève du post-traitement \texttt{strip\_width} de la tranche de canal.
+
 \section{Paramètres de Freeverb}
 
 \begin{table}[htbp]

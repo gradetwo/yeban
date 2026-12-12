@@ -282,3 +282,7 @@ Erreurs communes & \texttt{stereo-mistakes} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Apprendre: étudier les diagrammes de panning, de largeur et de compatibilité mono, et remplir la relation gauche-droite.
 \item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: comparez les décisions de panning dans des mélanges réels et apprenez pourquoi la plus large n'est pas automatiquement meilleure.
 \end{itemize}
+
+Les assets multicanaux portent l'une de trois dispositions : Identity (tel quel), MonoToAll (mono réparti sur tous les canaux ; valeur par défaut à l'import) et StereoToMono (stéréo repliée en mono). Les assets de plus de deux canaux ne sont pas pris en charge sur un bus stéréo : ils sont refusés ou repliés par la disposition ci-dessus, jamais mélangés en silence en quelque chose qui sonne simplement large.
+
+Vérifier le pan sans rendu binaural : le repli MONO de la tranche de canal fait entendre les annulations de phase, SIDE ne fait entendre que le signal différence, DIM abaisse le niveau pour juger du centrage. Ce sont des aides à l'écoute ; aucune ne change l'export.

@@ -59,6 +59,10 @@ Ping-Pong-Delay & abwechselnde Links/Rechts-Echos, Feedback auf 0.95 begrenzt, l
 
 Die Reihenfolge der Insert-Kette ist fest: Sample Delay → Rauschquelle → Kanalzug → Transientenformung → Bandsättigung → Bit-Crusher → Clipper → Freeverb → Convolution-Reverb → Ping-Pong-Delay → Limiter. Delay liegt immer nach Reverb, und der Limiter läuft immer als Letztes; Reverb und Convolution empfangen das Signal nach Kanalzug, Transientenformung, Bandsättigung, Bit-Crusher und Clipper. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge.
 
+Yeban macht nur Mono und Stereo: kein Surround-Panner, kein Object-Audio, kein Ambisonics, kein Binaural-/HRTF-Rendering und kein Kopfhörer-Monitoring-Modus; der Export trägt einen oder zwei Kanäle. BW64/ADM ist Container und Metadaten-Durchreichung, kein Weg zur Immersive-Produktion.
+
+Stereo-Details der Raumeffekte: Freeverbs interne Width steht fest auf 0.8 und ist in der Oberfläche nicht zugänglich; \texttt{conv\_ir\_stereo} bäckt beim Aufbau eine True-Stereo-IR (aus = Dual-Mono mit bitgleichem Links und Rechts); das Ping-Pong-Delay legt die Echos abwechselnd links und rechts, und die Breite seines Ausklangs ist eine \texttt{strip\_width}-Nachbearbeitung des Kanalzugs.
+
 \section{Freeverb-Parameter}
 
 \begin{table}[htbp]

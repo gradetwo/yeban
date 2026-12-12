@@ -102,6 +102,10 @@ o reverb e a convolução recebem o sinal depois do channel strip, da
 modelagem de transientes, da saturação de fita, do crusher e do clipper.
 Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos.
 
+O Yeban trabalha só em mono e estéreo: não há pan surround, áudio de objeto, ambisonics, renderização binaural/HRTF nem modo de monitoração em fones, e a exportação leva um ou dois canais. BW64/ADM é contêiner e passagem de metadados, não um caminho de produção imersiva.
+
+Detalhes estéreo dos dispositivos de espaço: o width interno do Freeverb é fixo em 0.8 e não aparece na interface; \texttt{conv\_ir\_stereo} assa uma IR true-stereo na construção (desligado = mono duplo com esquerda e direita idênticas bit a bit); o delay ping-pong alterna os ecos entre esquerda e direita, e a largura da cauda é um pós-processamento \texttt{strip\_width} da tira de canal.
+
 \section{Parâmetros do Freeverb}
 
 \begin{table}[htbp]

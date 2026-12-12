@@ -281,3 +281,7 @@ SFZ 리전 이미지 계열 & \texttt{sfz-pan-family} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: 패닝, 폭, 모노 호환성 도해를 공부하고 좌우 관계를 채워 보라.
 \item \url{https://www.soundonsound.com/techniques} — Sound On Sound 테크닉: 실제 믹스의 패닝 결정을 비교하고, 넓은 것이 자동으로 더 좋은 것은 아닌 이유를 익혀라.
 \end{itemize}
+
+멀티채널 소재의 레이아웃은 세 가지입니다. Identity(그대로), MonoToAll(모노를 모든 채널로 확산, 가져오기 기본값), StereoToMono(스테레오를 모노로 접음). 3채널 이상 소재는 스테레오 버스에서 지원되지 않아 거부되거나 위 레이아웃으로 접힙니다. 넓게 들리는 것처럼 조용히 섞이지 않습니다.
+
+바이노럴 없이 패닝 확인: 채널 스트립의 MONO 접기로 위상 상쇄를 듣고, SIDE로 차 신호만 듣고, DIM으로 레벨을 낮춰 중심 정도를 판단합니다. 모두 모니터링 수단이며 내보내기는 바뀌지 않습니다.

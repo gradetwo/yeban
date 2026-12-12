@@ -282,3 +282,7 @@ SFZ 区域声像族 & \texttt{sfz-pan-family} \\
 \item \url{https://www.izotope.com/en/learn.html}——iZotope 学习库：看声像、宽度与单声道兼容的图示，补足左右关系的判断。
 \item \url{https://www.soundonsound.com/techniques}——Sound On Sound 技术栏目：对照真实混音的声像布置，理解宽度不是越大越好。
 \end{itemize}
+
+多声道素材的布局有三态：Identity（原样）、MonoToAll（单声道铺到所有声道，导入默认）、StereoToMono（立体声折成单声道）。超过 2 声道的素材进立体声母线不受支持：会被拒绝或按上述布局折叠，不会静默混成听起来像立体声的假象。
+
+双耳渲染缺席时核查声像：用通道条的 MONO 折叠听相位抵消，用 SIDE 只听差信号听左右差异，用 DIM 临时压低电平细听居中程度。这三者是监听工具，不改变导出结果。

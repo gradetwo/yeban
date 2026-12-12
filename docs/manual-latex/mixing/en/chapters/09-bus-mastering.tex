@@ -318,6 +318,8 @@ Storing export-limiter settings in the project & none; it is a per-export boolea
 \label{tab:mastering-gaps}
 \end{table}
 
+The export container is WAV or BW64, and only BW64 can carry ADM: the four ADM blocks (\texttt{axml}, \texttt{bxml}, \texttt{sxml}, \texttt{chna}) must be prepared externally and pointed at on export, because Yeban does not generate ADM metadata. Whatever the container, the audio stays one or two channels.
+
 \section{Reference track and mixing-engineer tip}
 
 \textbf{Reference track: Daft Punk, ``Get Lucky''.} Deliberately preserving dynamic headroom instead of brickwalling made the record sound punchier and more alive once streaming loudness normalisation took over.

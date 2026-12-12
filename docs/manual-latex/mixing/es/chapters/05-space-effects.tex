@@ -59,6 +59,10 @@ Retardo ping-pong & Ecos alternos izquierda/derecha, realimentación limitada a 
 
 El orden de la cadena de inserción es fijo: retardo de muestras → fuente de ruido → tira de canal → modelado de transitorios → saturación de cinta → crusher → clipper → Freeverb → reverberación por convolución → retardo ping-pong → limitador. El retardo siempre va después de la reverberación, y el limitador siempre va el último; la reverberación y la convolución reciben la señal después de la tira de canal, el modelado de transitorios, la saturación de cinta, el crusher y el clipper. Este orden no es una sugerencia; es el orden real de proyección de dispositivos.
 
+Yeban solo hace mono y estéreo: no hay panorámica envolvente, ni audio de objetos, ni ambisonics, ni renderizado binaural/HRTF, ni modo de escucha con auriculares, y la exportación lleva uno o dos canales. BW64/ADM es un contenedor y un paso de metadatos, no una vía de producción inmersiva.
+
+Detalles estéreo de los dispositivos de espacio: el width interno de Freeverb está fijado en 0.8 y no se expone en la interfaz; \texttt{conv\_ir\_stereo} hornea una IR true-stereo al construir (apagado = doble mono con izquierda y derecha idénticas bit a bit); el retardo ping-pong alterna los ecos a izquierda y derecha, y la anchura de su cola es un posproceso \texttt{strip\_width} de la tira de canal.
+
 \section{Parámetros de Freeverb}
 
 \begin{table}[htbp]

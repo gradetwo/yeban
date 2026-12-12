@@ -282,3 +282,7 @@ Häufige Fehler & \texttt{stereo-mistakes} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: Diagramme zu Panning, Breite und Monokompatibilität studieren und die Links-Rechts-Beziehung ergänzen.
 \item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques: Panning-Entscheidungen in echten Mixes vergleichen und lernen, warum breiter nicht automatisch besser ist.
 \end{itemize}
+
+Mehrkanalige Assets tragen eines von drei Layouts: Identity (unverändert), MonoToAll (Mono auf alle Kanäle verteilt; Standard beim Import) und StereoToMono (Stereo auf Mono gefaltet). Assets mit mehr als zwei Kanälen werden auf einem Stereo-Bus nicht unterstützt: Sie werden abgelehnt oder per Layout gefaltet, nie still zu etwas gemischt, das nur breit klingt.
+
+Pan ohne Binaural-Rendering prüfen: Die MONO-Faltung des Kanalzugs macht Phasenauslöschungen hörbar, SIDE lässt nur das Differenzsignal hören, DIM senkt den Pegel für die Beurteilung der Mittenlage. Alle drei sind Monitoring-Hilfen; keine ändert den Export.

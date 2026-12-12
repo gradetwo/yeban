@@ -281,3 +281,7 @@ SFZリージョンのイメージ群 & \texttt{sfz-pan-family} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn。パンニング、幅、モノラル互換性の図を学び、左右の関係を補足する。
 \item \url{https://www.soundonsound.com/techniques} — Sound On Sound の技術記事。実際のミックスでのパン判断を比較し、広いことが自動的に良いわけではない理由を学ぶ。
 \end{itemize}
+
+マルチチャンネル素材のレイアウトは三態です。Identity（そのまま）、MonoToAll（モノラルを全チャンネルへ展開、取り込み時の既定）、StereoToMono（ステレオをモノラルへ折り畳み）。3 チャンネル以上の素材はステレオバスでは未対応で、拒否されるか上記レイアウトで折り畳まれます。広く聞こえるだけの偽装に静かに混ぜられることはありません。
+
+バイノーラルがない状態でのパン確認：チャンネルストリップの MONO 折り畳みで位相打ち消しを聴き、SIDE で差信号だけを聴き、DIM でレベルを下げて中心の定位を判断します。いずれも監視用で、書き出しは変わりません。

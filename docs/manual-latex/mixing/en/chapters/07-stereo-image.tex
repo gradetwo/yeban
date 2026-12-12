@@ -282,3 +282,7 @@ Common mistakes & \texttt{stereo-mistakes} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: study diagrams of panning, width, and mono compatibility, and fill in the left–right relationship.
 \item \url{https://www.soundonsound.com/techniques} — Sound On Sound techniques: compare panning decisions in real mixes, and learn why wider is not automatically better.
 \end{itemize}
+
+Multi-channel assets carry one of three layouts: Identity (as-is), MonoToAll (mono spread to every channel; the import default) and StereoToMono (stereo folded down to mono). Assets with more than two channels are not supported on a stereo bus: they are refused or folded by the layout above, never silently mixed into something that merely sounds wide.
+
+Checking pan without binaural rendering: use the channel strip's MONO fold to hear phase cancellation, SIDE to hear only the difference signal, and DIM to drop the level while judging how centred the image is. All three are monitoring aids; none of them changes the export.
