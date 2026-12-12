@@ -183,7 +183,7 @@ msgid "重做 (Cmd/Ctrl+Shift+Z)"
 msgstr "Rétablir (Cmd/Ctrl+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
-msgstr "Machine à remonter le temps des versions (Undo Tree)…"
+msgstr "Machine à remonter le temps des versions (Undo Tree)..."
 
 msgid "复制片段 (Cmd/Ctrl+C)"
 msgstr "Copier le clip (Cmd/Ctrl+C)"

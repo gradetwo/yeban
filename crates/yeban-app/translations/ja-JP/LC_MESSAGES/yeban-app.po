@@ -183,7 +183,7 @@ msgid "重做 (Cmd/Ctrl+Shift+Z)"
 msgstr "やり直し (Cmd/Ctrl+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
-msgstr "アレンジ版タイムマシン (Undo Tree)…"
+msgstr "アレンジ版タイムマシン (Undo Tree)..."
 
 msgid "复制片段 (Cmd/Ctrl+C)"
 msgstr "クリップをコピー (Cmd/Ctrl+C)"
