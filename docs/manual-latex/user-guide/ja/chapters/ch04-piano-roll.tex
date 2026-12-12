@@ -170,6 +170,7 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 現在のバージョンは、音程の目印として音程レーンにキー表記を提供します。独立した音階／和弦生成ツールが存在するかは使用するビルド次第です。存在しない項目を想定しないでください。自動的な和弦進行の生成はこの章の範囲外であり、利用可能とは説明しません。「編集 $\to$ ドラムマシン生成 (Drums)...」\index{ドラムマシン生成 (drum generator)}は実際に存在し、スタイル、複雑さ、シードからドラムクリップを生成できます。
 
 音階スナップは音高校正（OTCP）経由でのみ提供されます。GUI ダイアログと MCP ツール \texttt{yeban\_correct\_pitch}、\texttt{yeban\_correct\_pitch\_job}、\texttt{yeban\_correct\_pitch\_notes} です。用語：\texttt{keyRoot} 0--11、\texttt{scale} は8名（\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}）、\texttt{mode} は \texttt{snapNotes} のみ実行可能（\texttt{regenerate}/\texttt{notesOnly} は拒否）、\texttt{tuningHz} 既定 440、単声のみ、提案と交付の二段式。パラメータ全表は音声編集の登録にあります。トランスポートバーの工程調式ボタンは無調号を含む31格を循環し、ラベルは常に「根音 長調/短調」、無調号は「—」と表示されます。教会調式テキストを保存すると親長調の調号＋\texttt{is\_minor} に折り畳まれ、調式の同一性は保存されません。調号は表示と全曲概要への反映のみで、ロールのスナップ・ハイライト・移調を駆動しません。生成面 \texttt{yeban\_propose\_section} の \texttt{scale} は16の調式名と「C minor」のような表記を受け付け正規化します。別名は \texttt{ionian}=\texttt{major}、\texttt{aeolian}=\texttt{natural\_minor} など、概念は楽理冊第4章を参照。和弦トラックは固定の5ブロック・デモ帯 Cm9/AbMaj7/Fm11/G7\#9/Cm11 で、試聴ベロシティは96固定、選択トラックまたは先頭トラックで鳴り（無ければ作成）、工程調号とは無関係です。表示状態は保存されず、再開時は折り畳みに戻ります。ステータスバーの和弦セルは常に (none) で、リアルタイム認識はありません。ロールには調内ハイライト、調内への折り畳み、描画の音階スナップはなく、グリッドスナップと音階スナップは別物です。3つの語彙：OTCP 8名、生成面16名、工程調号は長/短調のみ。同じ dorian は \texttt{dorian}、\texttt{dorian}、親長調の調号として現れます。
+独立した音階／コード生成ツールはこのバージョンでは提供されません。 コード名は Aether で試聴できます（バッチ生成は不可）。
 
 \subsection{ドラムマシン生成：クイックスタートとトラブルシューティング}
 
@@ -201,7 +202,7 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 ロールへ戻る方法は \ref{sec:ch04-open} にあります。
 \end{itemize}
 
-\section{ステップ編集と和弦サポート}
+\section{ステップ編集とコードサポート}
 
 ここでの「ステップ編集」とは、固定のステップずつノートを書くことです。描画ツールで各対象セルにノートを置き、クオンタイズでタイミングを整えます。ワンクリックのメロディ生成ではありません。
 

@@ -147,8 +147,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 \subsection{音阶与和弦工具}
 
-当前版本以音高车道的键标签提供音高参照；独立的音阶/和弦生成工具是否提供，
-以你所用版本的实际界面为准，未出现的入口不要当作已提供。「编辑 $\to$ 鼓机\index{鼓机生成 (drum generator)}生成
+当前版本以音高车道的键标签提供音高参照；本版不提供独立的音阶/和弦生成工具；和弦名可在 Aether 里试听（不支持批量生成）。「编辑 $\to$ 鼓机\index{鼓机生成 (drum generator)}生成
 (Drums)...」则确实存在，可按风格、复杂度、种子生成鼓片段。
 
 音阶吸附只经音高校正（OTCP）提供：界面有校正对话框，MCP 有 \texttt{yeban\_correct\_pitch}、\texttt{yeban\_correct\_pitch\_job}、\texttt{yeban\_correct\_pitch\_notes} 三工具。口径：\texttt{keyRoot} 0--11、\texttt{scale} 八名（\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}）、\texttt{mode} 仅 \texttt{snapNotes} 可执行（\texttt{regenerate}/\texttt{notesOnly} 拒绝）、\texttt{tuningHz} 缺省 440、仅单声道，先提案后交付两段式；参数与约束全表见音频编辑登记。走带栏工程调式按钮点击循环 31 格（含无调号），标签恒为「根音 大调/小调」，无调号显示「—」；教会调式文本写入落盘折叠为父大调调号加 \texttt{is\_minor}，调式身份不保存。调号只作显示与全曲总览回显，不驱动卷帘吸附、高亮或移调。生成面 \texttt{yeban\_propose\_section} 的 \texttt{scale} 收 16 个调式名与「C minor」写法并归一，别名如 \texttt{ionian}=\texttt{major}、\texttt{aeolian}=\texttt{natural\_minor}，概念对照乐理册第 4 章。和弦轨是固定五块演示条 Cm9/AbMaj7/Fm11/G7\#9/Cm11，试听力度固定 96，走选中轨或首轨、无音轨先建轨，与工程调号无关；显隐不持久化，重开回折叠；状态栏和弦格恒 (none)，无实时识别。卷帘没有调内高亮、折叠到调内或画音吸附到音阶，网格吸附与音阶吸附是两回事。三套词表：OTCP 八名、生成面 16 名、工程调号仅大/小调，同一 dorian 在三面写法即 \texttt{dorian}、\texttt{dorian} 与父大调调号。

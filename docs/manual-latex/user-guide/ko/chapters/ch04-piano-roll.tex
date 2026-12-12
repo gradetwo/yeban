@@ -183,9 +183,8 @@ MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실�
 
 \subsection{스케일과 코드 도구}
 
-현재 버전은 음높이 레인에 건반 레이블을 음높이 기준으로 제공한다. 독립적인
-스케일/코드 생성 도구가 있는지는 사용하는 빌드에 따라 다르므로, 없는 항목을 있다고
-가정하지 말아야 한다. \textbf{편집} $\to$ \textbf{드럼 머신 생성 (Drums)}...은 실제로
+현재 버전은 음높이 레인에 건반 레이블을 음높이 기준으로 제공한다. 독립적인 스케일/코드 생성 도구는 이 버전에서 제공되지 않으며, 코드 이름은
+Aether에서 미리 들을 수 있습니다(일괄 생성 불가). \textbf{편집} $\to$ \textbf{드럼 머신 생성 (Drums)}...은 실제로
 있으며, 스타일, 복잡도, 시드로 드럼 클립\index{드럼 머신 생성 (drum generator)}을 생성할 수 있다.
 
 스케일 스냅은 음정 교정(OTCP)으로만 제공됩니다. GUI 대화상자와 MCP 도구 \texttt{yeban\_correct\_pitch}, \texttt{yeban\_correct\_pitch\_job}, \texttt{yeban\_correct\_pitch\_notes}입니다. 용어: \texttt{keyRoot} 0--11, \texttt{scale}은 8개 이름(\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}), \texttt{mode}는 \texttt{snapNotes}만 실행 가능(\texttt{regenerate}/\texttt{notesOnly} 거부), \texttt{tuningHz} 기본 440, 단성만, 제안 후 전달의 2단계. 전체 파라미터 표는 오디오 편집 등록에 있습니다. 트랜스포트 바의 프로젝트 조성 버튼은 조표 없음 포함 31칸을 순환하고, 레이블은 항상 「근음 장조/단조」, 조표 없음은 「—」로 표시됩니다. 교회 선법 텍스트를 저장하면 부모 장조 조표 + \texttt{is\_minor}로 접히며 선법 정체성은 저장되지 않습니다. 조표는 표시와 곡 개요 반영만 하며 롤 스냅·강조·이조를 구동하지 않습니다. 생성면 \texttt{yeban\_propose\_section}의 \texttt{scale}은 16개 선법 이름과 「C minor」 같은 표기를 받아 정규화하며, 별칭은 \texttt{ionian}=\texttt{major}, \texttt{aeolian}=\texttt{natural\_minor} 등이고 개념은 음악이론 4장을 참조하십시오. 코드 트랙은 고정 5블록 데모 스트립 Cm9/AbMaj7/Fm11/G7\#9/Cm11이며, 청취 벨로시티는 96 고정, 선택 트랙 또는 첫 트랙으로 재생되고(없으면 생성), 프로젝트 조성과 무관합니다. 표시 상태는 저장되지 않아 다시 열면 접힌 상태로 돌아갑니다. 상태 표시줄 코드 셀은 항상 (none)이며 실시간 인식은 없습니다. 롤에는 조성 내 강조, 조성으로 접기, 그리기의 스케일 스냅이 없으며 그리드 스냅과 스케일 스냅은 다릅니다. 세 어휘: OTCP 8개, 생성면 16개, 프로젝트 조표는 장/단조만. 같은 dorian은 \texttt{dorian}, \texttt{dorian}, 부모 장조 조표로 나타납니다.

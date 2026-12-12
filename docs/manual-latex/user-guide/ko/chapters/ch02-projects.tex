@@ -270,6 +270,8 @@ Content & Location in the project \\
 
 프로젝트를 연 뒤 박자를 변경하는 방법은 두 가지입니다. 트랜스포트 바의 박자 표시(클릭하여 편집하고 분자/분모를 입력합니다. 예: 3/4. 변경하면 마디선이 새 박자에 맞게 재배열되고 기존 클립의 tick은 그대로 유지됩니다)와 MCP의 \texttt{setTimeSignature}(최상위 박자)와 \texttt{setTimeSignaturePoint}(박자 맵의 한 지점)입니다.
 
+트랜스포트 바에는 「조성 / 스케일」 표시도 있습니다. 클릭(포커스 시 Enter)하면 조표가 순환 전환되며, 올림/내림표 $-7$부터 $+7$까지 장조와 단조 으뜸음 이름을 오갑니다.
+
 \subsection{박자 변경과 전체 개요의 한계}
 
 프로젝트는 tick 0에서 최상위 박자를 쓰고, tick $>0$의 \texttt{time\_signature\_map}
