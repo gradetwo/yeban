@@ -184,6 +184,15 @@ The synthesizer's ADSR envelope is set through four instrument keys, \texttt{att
 
 For that reason this chapter describes vibrato and filter sweep as available through project JSON instrument keys or a preset. There is no dedicated LFO knob in the GUI, and the device panel cannot reach \texttt{lfo_*}; to turn modulation on, set \texttt{lfo\_depth} and related keys in the project JSON or a preset; you have not missed a control.
 
+\subsection{Automation lanes and curves: implementation details}
+
+\begin{itemize}
+  \item \textbf{Channel of a CC lane}: the MIDI CC target's channel field takes 0--15; when absent (older documents) the track's own channel is used. To drive one track on several channels, create one lane per channel; on MIDI export the events land on the channel recorded in that lane.
+  \item \textbf{Four continuous curves only}: linear, exponential, logarithmic and S-curve, linear by default; there is no step (hold) curve. To approximate ``hold until the next point'', place two points on the same tick so the earlier value sustains.
+  \item \textbf{Units follow the target}: volume and send gain are dB, pan is bipolar, macros are normalized, device parameters and MIDI CC are native values, with no conversion.
+  \item \textbf{Several points on one tick}: evaluation sorts by (tick, id) ascending and takes the first, so before the first tick you see that point's value; with tied ticks the value before the first tick and the value at the first tick can differ, which shows up as a jump. The lowest id wins, not the highest.
+  \item \textbf{Tempo is not an automation target}: the target list has no Tempo; tempo changes live in the tempo map, see the project settings section.
+\end{itemize}
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

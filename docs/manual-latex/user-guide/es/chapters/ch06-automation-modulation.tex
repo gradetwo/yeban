@@ -209,6 +209,15 @@ La envolvente ADSR del sintetizador se ajusta con cuatro claves de instrumento, 
 
 Por esa razón, este capítulo describe el vibrato y el barrido de filtro como funcionalidades disponibles a través de los parámetros de dispositivo. No hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}; para activar la modulación, ajusta \texttt{lfo\_depth} y las claves asociadas en el JSON del proyecto o un preset; no se te ha pasado ningún control.
 
+\subsection{Pistas de automatización y curvas: detalles de implementación}
+
+\begin{itemize}
+  \item \textbf{Canal de una pista CC}: el campo de canal del destino MIDI CC admite 0--15; si falta (documentos antiguos) se usa el canal de la pista. Para controlar una pista en varios canales, cree una pista por canal; al exportar MIDI los eventos salen por el canal anotado en esa pista.
+  \item \textbf{Solo cuatro curvas continuas}: lineal, exponencial, logarítmica y en S, lineal por defecto; no hay curva escalonada (retención). Para aproximar «retener hasta el punto siguiente», coloque dos puntos en el mismo tick y el valor anterior se mantiene.
+  \item \textbf{Las unidades dependen del destino}: volumen y ganancia de envío en dB, panorama bipolar, macros normalizadas, parámetros de dispositivo y MIDI CC en valores nativos, sin conversión.
+  \item \textbf{Varios puntos en un mismo tick}: la evaluación ordena por (tick, id) ascendente y toma el primero, así que antes del primer tick se ve el valor de ese punto; con ticks iguales, el valor antes del primer tick y el del primer tick pueden diferir y se ve un salto. Gana el id menor, no el mayor.
+  \item \textbf{El tempo no es un destino de automatización}: la lista de destinos no incluye Tempo; los cambios de tempo van por el mapa de tempo, véase la sección de ajustes del proyecto.
+\end{itemize}
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

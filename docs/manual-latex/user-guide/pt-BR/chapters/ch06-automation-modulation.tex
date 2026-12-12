@@ -200,6 +200,15 @@ O envelope ADSR do sintetizador é ajustado por quatro chaves de instrumento, \t
 
 Por isso, este capítulo descreve vibrato e varredura de filtro como recursos disponíveis através das chaves de timbre do JSON do projeto. Não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essas chaves — para ligar a modulação, ajuste \texttt{lfo\_depth} e as chaves associadas no JSON do projeto ou em um preset que as contenha; você não deixou passar nenhum controle.
 
+\subsection{Pistas de automação e curvas: detalhes de implementação}
+
+\begin{itemize}
+  \item \textbf{Canal de uma pista CC}: o campo de canal do destino MIDI CC aceita 0--15; ausente (documentos antigos), vale o canal da própria faixa. Para controlar uma faixa em vários canais, crie uma pista por canal; na exportação MIDI os eventos saem no canal anotado nessa pista.
+  \item \textbf{Apenas quatro curvas contínuas}: linear, exponencial, logarítmica e em S, linear por padrão; não há curva em degraus (retenção). Para aproximar «reter até o próximo ponto», coloque dois pontos no mesmo tick e o valor anterior se sustenta.
+  \item \textbf{As unidades dependem do destino}: volume e ganho de envio em dB, pan bipolar, macros normalizadas, parâmetros de dispositivo e MIDI CC em valores nativos, sem conversão.
+  \item \textbf{Vários pontos no mesmo tick}: a avaliação ordena por (tick, id) crescente e pega o primeiro, então antes do primeiro tick aparece o valor desse ponto; com ticks iguais, o valor antes do primeiro tick e o do primeiro tick podem diferir, o que aparece como um salto. Vence o id menor, não o maior.
+  \item \textbf{Tempo não é destino de automação}: a lista de destinos não tem Tempo; mudanças de tempo vão pelo mapa de tempo, veja a seção de ajustes do projeto.
+\end{itemize}
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]

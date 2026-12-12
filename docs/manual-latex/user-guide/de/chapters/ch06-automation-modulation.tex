@@ -204,6 +204,15 @@ Der Panelkopf trägt dennoch „Nur Export: Makros werden bei der Live-Wiedergab
 
 Aus diesem Grund beschreibt dieses Kapitel Vibrato und Filter-Sweep als Funktionen, die über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung verfügbar sind. In der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht — um die Modulation einzuschalten, stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter nur über die Geräteklang-Schlüssel der Projekt-JSON oder über eine Voreinstellung ein, die diese Schlüssel trägt; Sie haben kein Bedienelement übersehen.
 
+\subsection{Automationsspuren und Kurven: Implementierungsdetails}
+
+\begin{itemize}
+  \item \textbf{Kanal einer CC-Spur}: Das Kanalfeld des MIDI-CC-Ziels nimmt 0--15; fehlt es (ältere Dokumente), gilt der Kanal der Spur. Um eine Spur auf mehreren Kanälen zu steuern, legen Sie je Kanal eine Spur an; beim MIDI-Export landen die Ereignisse auf dem in dieser Spur vermerkten Kanal.
+  \item \textbf{Nur vier stetige Kurven}: linear, exponentiell, logarithmisch und S-förmig, standardmäßig linear; eine Stufen- (Hold-) Kurve gibt es nicht. Um ein „Halten bis zum nächsten Punkt`` anzunähern, setzen Sie zwei Punkte auf denselben Tick, damit der frühere Wert stehen bleibt.
+  \item \textbf{Einheiten richten sich nach dem Ziel}: Lautstärke und Send-Pegel in dB, Panorama bipolar, Makros normalisiert, Geräteparameter und MIDI CC als Rohwerte, ohne Umrechnung.
+  \item \textbf{Mehrere Punkte auf einem Tick}: Die Auswertung sortiert nach (Tick, ID) aufsteigend und nimmt den ersten, daher zeigt sich vor dem ersten Tick dessen Wert; bei gleichen Ticks können der Wert vor dem ersten Tick und der Wert am ersten Tick abweichen, was als Sprung sichtbar wird. Es gilt die kleinste ID, nicht die größte.
+  \item \textbf{Tempo ist kein Automationsziel}: Die Zielliste enthält kein Tempo; Tempowechsel laufen über die Tempo-Map, siehe Abschnitt Projekteinstellungen.
+\end{itemize}
 \section{Zuordnung zu Hilfethemen}
 
 \begin{table}[htbp]

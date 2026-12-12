@@ -197,6 +197,15 @@ L'enveloppe ADSR du synthétiseur se règle par quatre clés d'instrument, \text
 Pour cette raison, le présent chapitre décrit le vibrato et le balayage des filtres comme disponibles
 par les clés d'instrument du JSON de projet ou une préconfiguration. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*} ; pour activer la modulation, réglez \texttt{lfo\_depth} et les clés associées dans le JSON ou une préconfiguration ; vous n'avez manqué aucun contrôle.
 
+\subsection{Pistes d'automatisation et courbes : détails d'implémentation}
+
+\begin{itemize}
+  \item \textbf{Canal d'une piste CC} : le champ canal de la cible MIDI CC accepte 0--15 ; absent (documents anciens), c'est le canal de la piste qui s'applique. Pour piloter une piste sur plusieurs canaux, créez une piste par canal ; à l'export MIDI, les événements partent sur le canal enregistré dans cette piste.
+  \item \textbf{Quatre courbes continues seulement} : linéaire, exponentielle, logarithmique et en S, linéaire par défaut ; il n'y a pas de courbe en escalier (maintien). Pour approcher un « maintien jusqu'au point suivant », placez deux points sur le même tick afin que la valeur précédente se prolonge.
+  \item \textbf{Les unités dépendent de la cible} : volume et gain d'envoi en dB, panoramique bipolaire, macros normalisées, paramètres de périphérique et MIDI CC en valeurs natives, sans conversion.
+  \item \textbf{Plusieurs points sur un même tick} : l'évaluation trie par (tick, id) croissant et retient le premier, donc avant le premier tick s'affiche la valeur de ce point ; avec des ticks égaux, la valeur avant le premier tick et celle au premier tick peuvent différer, d'où un saut visible. C'est le plus petit id qui gagne, pas le plus grand.
+  \item \textbf{Le tempo n'est pas une cible d'automatisation} : la liste des cibles n'a pas de Tempo ; les changements de tempo passent par la carte de tempo, voir la section réglages du projet.
+\end{itemize}
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]
