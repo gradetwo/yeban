@@ -67,6 +67,42 @@ impl Default for ContainerLimits {
     }
 }
 
+/// 写出前的**读侧同款**预检：条目数 / 单条体积 / 解压总量三项，用与
+/// [`read_container`] 完全相同的一组限额（[`ContainerLimits`]，数字只在
+/// [`DEFAULT_MAX_ENTRIES`] 等处定义一次）比较。
+///
+/// 写侧一律 `stored`，压缩后 = 解压后，膨胀比恒为 `1:1`，故比率一项在写侧不设门槛；
+/// 其余三项任一超限都返回错误，调用方据此放弃保存，绝不产出「存得下、打不开」的容器。
+pub(crate) fn check_container_limits(
+    entry_count: usize,
+    entry_sizes: impl IntoIterator<Item = u64>,
+    limits: &ContainerLimits,
+) -> Result<(), ContainerError> {
+    if entry_count > limits.max_entries {
+        return Err(ContainerError::TooManyEntries {
+            found: entry_count,
+            max: limits.max_entries,
+        });
+    }
+    let mut total: u64 = 0;
+    for size in entry_sizes {
+        if size > limits.max_entry_bytes {
+            return Err(ContainerError::EntryTooLarge {
+                declared: size,
+                max: limits.max_entry_bytes,
+            });
+        }
+        total = total.saturating_add(size);
+        if total > limits.max_total_bytes {
+            return Err(ContainerError::ArchiveTooLarge {
+                actual: total,
+                max: limits.max_total_bytes,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// 容器内的一个条目：规范化后的名字 + 原始字节。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContainerEntry {
@@ -829,6 +865,85 @@ mod header_schema_lower_bound_tests {
         assert!(
             source.contains("crate::project::MIN_SCHEMA_VERSION"),
             "头部探针必须引用与 check_readable 相同的下界常量"
+        );
+    }
+}
+
+#[cfg(test)]
+mod write_limit_tests {
+    use super::{
+        ContainerError, ContainerLimits, DEFAULT_MAX_ENTRIES, DEFAULT_MAX_ENTRY_BYTES,
+        DEFAULT_MAX_TOTAL_BYTES, check_container_limits,
+    };
+
+    #[test]
+    fn write_side_rejects_more_entries_than_reader_accepts() {
+        let limits = ContainerLimits::default();
+        let count = limits.max_entries + 1;
+        let err = check_container_limits(count, std::iter::repeat_n(1_u64, count), &limits)
+            .expect_err("超条目数必须在写侧被拒");
+        match err {
+            ContainerError::TooManyEntries { found, max } => {
+                assert_eq!(found, DEFAULT_MAX_ENTRIES + 1);
+                assert_eq!(max, DEFAULT_MAX_ENTRIES, "上限必须等于读侧同一常量");
+            }
+            other => panic!("必须是 TooManyEntries，实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn write_side_rejects_single_entry_over_reader_limit_without_allocating() {
+        let limits = ContainerLimits::default();
+        let declared = limits.max_entry_bytes + 1;
+        let err = check_container_limits(1, [declared], &limits).expect_err("超单条体积必须被拒");
+        match err {
+            ContainerError::EntryTooLarge { declared: got, max } => {
+                assert_eq!(got, DEFAULT_MAX_ENTRY_BYTES + 1);
+                assert_eq!(max, DEFAULT_MAX_ENTRY_BYTES);
+            }
+            other => panic!("必须是 EntryTooLarge，实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn write_side_rejects_total_over_reader_limit() {
+        let limits = ContainerLimits::default();
+        // 每条都低于单条上限（2 GB），5 条合计越过总量上限（8 GB）。
+        let per_entry = 1_700_000_000_u64;
+        assert!(per_entry < limits.max_entry_bytes, "夹具必须只咬总量这一道");
+        let err = check_container_limits(5, std::iter::repeat_n(per_entry, 5), &limits)
+            .expect_err("超解压总量必须被拒");
+        match err {
+            ContainerError::ArchiveTooLarge { actual, max } => {
+                assert_eq!(actual, per_entry * 5);
+                assert_eq!(max, DEFAULT_MAX_TOTAL_BYTES);
+            }
+            other => panic!("必须是 ArchiveTooLarge，实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn write_side_accepts_exactly_at_the_limits() {
+        let limits = ContainerLimits::default();
+        assert!(
+            check_container_limits(
+                limits.max_entries,
+                std::iter::repeat_n(0_u64, limits.max_entries),
+                &limits
+            )
+            .is_ok(),
+            "恰在条目数上限的容器必须允许保存"
+        );
+        assert!(
+            check_container_limits(1, [limits.max_entry_bytes], &limits).is_ok(),
+            "恰在单条上限的条目必须允许保存"
+        );
+        // 单条上限 2 GB < 总量上限 8 GB，用 5 条各 1.6 GB 恰好顶到总量上限。
+        let exact_total = limits.max_total_bytes / 5;
+        assert!(exact_total < limits.max_entry_bytes);
+        assert!(
+            check_container_limits(5, std::iter::repeat_n(exact_total, 5), &limits).is_ok(),
+            "恰在总量上限的容器必须允许保存"
         );
     }
 }
