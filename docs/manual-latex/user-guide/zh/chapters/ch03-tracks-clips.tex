@@ -559,7 +559,7 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 播放标记是打在时间轴上的定位点，和段落标记（划分歌曲结构）、punch 打点（划定录音进出区间）是三回事：播放标记只管跳转定位，不划分结构、也不触发录音。 入口在走带栏右侧的 \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} /「改名」/「标记列表」；走带栏太窄时这些入口收进 \ldots{} 溢出菜单。 点 \texttt{+} 在当前播放头处添加标记，默认标签是英文 \texttt{Marker N}（代码未本地化）；标记随工程保存。 \texttt{>} 跳到严格大于当前 tick 的下一个标记、\texttt{<} 跳到严格小于当前 tick 的上一个标记，两端都不环绕。 \texttt{-} 只删除与播放头精确相等的标记；「改名」改的是播放头处或之前最近的一个标记。 「标记列表」按 tick 升序排列，点一行即跳到该标记。 播放标记没有菜单项，也没有默认快捷键。
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
 
-轨道的 \texttt{frozen} 字段是\textbf{三态}：缺键表示未冻结，\texttt{true} 表示已冻结，显式 \texttt{false} 与缺键同义，即未冻结。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
+轨道的 \texttt{frozen} 字段是\textbf{两态}：缺键表示未冻结，\texttt{true} 表示已冻结，显式 \texttt{false} 与缺键同义，即未冻结。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
 
 冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
 轨道仍然发声，但内容按已冻结处理。
@@ -569,7 +569,7 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 混音台的\textbf{静音与独奏}仍然放行，冻结/解冻操作本身也放行。反向看更清楚：冻结锁的是内容改动与设备参数、宏、MIDI CC 这三类参数目标，而轨道的音量、声像、发送增益、静音与独奏都不在锁定范围内（\texttt{crates/yeban-model/src/ops.rs}）——冻结轨在混音台里的推子不灰，就是这个原因。被拒绝时，
 错误会点名锁定原因，并提示先解冻。
 
-GUI 已有冻结/解冻入口：菜单「冻结/解冻当前轨」与走带条 FRZ 按钮
+GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」与走带条 FRZ 按钮
 （\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换冻结状态。
 含 \texttt{frozen:true} 的工程可以正常打开，也可从界面解冻。MCP 工具
 \texttt{yeban\_unfreeze\_track} 与 \texttt{yeban\_freeze\_track} 同样可用；
