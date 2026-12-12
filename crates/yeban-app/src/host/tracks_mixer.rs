@@ -3134,10 +3134,13 @@ pub fn dragged_pan(start_pan: f32, delta_px: f32) -> f32 {
 /// 声相 UIA `SetValue` 的纯函数：百分比（`-100..=100`，与 `accessible-value-minimum/
 #[must_use]
 pub fn pan_from_set_value(value: f32) -> Option<f32> {
-    if !value.is_finite() {
+    // T-FIX-2016744（裁决 3931 F-02）：越界不得静默钳位。域外（含非有限）
+    // 一律 None，调用方走 report_rejected_with_reason 可见拒绝、值保持不变；
+    // 轨道声相与主控声相共用本函数，两处口径一致。
+    if !value.is_finite() || !(-100.0..=100.0).contains(&value) {
         return None;
     }
-    Some((value / 100.0).clamp(-1.0, 1.0))
+    Some(value / 100.0)
 }
 
 /// 声相 `f32` → 千分之一整数（**唯一**口径，与投影同源：`bridge.rs:2093`）。
@@ -4150,7 +4153,11 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             let track_id = some_or_return!(track_id_at(&ui, index));
             let state = some_or_return!(mixer_track_state(&port, &track_id));
             let Some(next_pan) = pan_from_set_value(value) else {
-                report_rejected(&ui, "声相设置");
+                report_rejected_with_reason(
+                    &ui,
+                    "声相设置",
+                    "声相百分比超出 -100 到 100 的范围或不是有限值",
+                );
                 return;
             };
             let target = MixerTarget::Track { index, track_id };
@@ -4223,7 +4230,11 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             let track_id = some_or_return!(master_track_id(&port));
             let state = some_or_return!(mixer_track_state(&port, &track_id));
             let Some(next_pan) = pan_from_set_value(value) else {
-                report_rejected(&ui, "主控声相设置");
+                report_rejected_with_reason(
+                    &ui,
+                    "主控声相设置",
+                    "声相百分比超出 -100 到 100 的范围或不是有限值",
+                );
                 return;
             };
             let target = MixerTarget::Master { track_id };
