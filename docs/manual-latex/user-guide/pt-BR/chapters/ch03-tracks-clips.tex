@@ -159,6 +159,9 @@ Clique com o botão direito em um clipe no arranjo para abrir seu menu de contex
 \begin{itemize}
   \item \textbf{Renomear clipe}: ver a subseção anterior; a renomeação é enviada como uma única operação \texttt{Op::SetClipName}.
   \item \textbf{Dividir no cabeçote de reprodução}: divide o clipe em dois no cabeçote; o cabeçote precisa estar dentro do clipe, caso contrário a entrada recusa em voz alta.
+  \item \textbf{Excluir clipe}: exclui este clipe.
+  \item \textbf{Duplicar clipe}: duplica este clipe.
+  \item \textbf{Mesclar clipes adjacentes}: mescla este clipe com um clipe adjacente em um só.
   \item \textbf{Aparar início até ao cabeçote}: move o início do clipe até o cabeçote.
   \item \textbf{Aparar fim até ao cabeçote}: move o fim do clipe até o cabeçote.
   \item \textbf{Fade in de 1 tempo}: define o fade in em 1 tempo (960 ticks) e deixa o fade out sem alteração.
@@ -172,6 +175,10 @@ Clique com o botão direito em um clipe no arranjo para abrir seu menu de contex
 Os fades só existem para clipes de áudio: usar uma entrada de fade em um clipe MIDI é recusado em voz alta. Um fade de um só lado só muda esse lado, e se o valor alvo for igual ao atual nada é enviado. Dividir, aparar e aplicar fades vão todos para a pilha de desfazer e se desfazem em um só passo.
 
 O mudo do clipe não está neste menu: o mudo só é alternado com \texttt{Cmd/Ctrl+M}, ver a seção «Mudo do clipe».
+
+\subsection{Menu de contexto do cabeçalho da faixa}
+
+Clicar com o botão direito em um cabeçalho de faixa abre seu menu de contexto, 13 itens de cima para baixo: \textbf{Preparar gravação (Arm)} (\textbf{Cancelar preparação} se já preparada), \textbf{Renomear faixa selecionada}, \textbf{+ Nova faixa pasta (recolher a faixa atual)}, \textbf{Mover para a faixa pasta acima}, \textbf{Retirar da pasta atual}, \textbf{Excluir faixa selecionada}, \textbf{+ Nova faixa de instrumento MIDI}, \textbf{+ Nova faixa de áudio}, \textbf{+ Nova faixa de envio auxiliar}, \textbf{Slot de efeito \textbullet{} EQ paramétrico}, \textbf{Slot de efeito \textbullet{} Reverb espacial}, \textbf{Slot de efeito \textbullet{} Compressor dinâmico}, \textbf{Slot de efeito \textbullet{} Delay ping-pong}. Veja a nota do capítulo 1 para cada tipo de faixa nova; veja os parágrafos de cabeçalho de faixa e pastas para mover para dentro/fora e recolher.
 
 \subsection{Densidade da grade do arranjo}
 

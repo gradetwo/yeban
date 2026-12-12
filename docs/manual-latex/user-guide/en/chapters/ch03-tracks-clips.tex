@@ -162,6 +162,9 @@ Right-click a clip in the arrangement to open its context menu: the right-click 
 \begin{itemize}
   \item \textbf{Rename Clip}: see the previous subsection; the rename is submitted as a single \texttt{Op::SetClipName}.
   \item \textbf{Split at playhead}: splits the clip in two at the playhead; the playhead must lie inside the clip, otherwise the entry refuses loudly.
+  \item \textbf{Delete Clip}: deletes this clip.
+  \item \textbf{Duplicate Clip}: duplicates this clip.
+  \item \textbf{Merge Adjacent Clips}: merges this clip with an adjacent clip into one.
   \item \textbf{Trim start to playhead}: moves the clip start to the playhead.
   \item \textbf{Trim end to playhead}: moves the clip end to the playhead.
   \item \textbf{Fade in 1 beat}: sets the fade-in to 1 beat (960 ticks) and leaves the fade-out unchanged.
@@ -175,6 +178,10 @@ Right-click a clip in the arrangement to open its context menu: the right-click 
 Fades are audio-only: using a fade entry on a MIDI clip is refused loudly. A one-sided fade changes only that side, and if the target equals the current value nothing is submitted. Split, trim and fade are all submitted to the undo stack and revert in one step.
 
 Clip mute is not in this menu: mute is toggled only with \texttt{Cmd/Ctrl+M}, see the ``Clip Mute'' section.
+
+\subsection{Track Header Right-Click Menu}
+
+Right-clicking a track header opens the track header right-click menu, 13 items from top to bottom: \textbf{Arm} (\textbf{Disarm} when already armed), \textbf{Rename Selected Track}, \textbf{+ New Folder Track (collect current track)}, \textbf{Move into Folder Track Above}, \textbf{Move out of Current Folder}, \textbf{Delete Selected Track}, \textbf{+ New MIDI Instrument Track}, \textbf{+ New Audio Track}, \textbf{+ New Aux Send Track}, \textbf{Insert Slot \textbullet{} Parametric EQ}, \textbf{Insert Slot \textbullet{} Spatial Reverb}, \textbf{Insert Slot \textbullet{} Dynamics Compressor}, \textbf{Insert Slot \textbullet{} Ping-Pong Delay}. See the Chapter 1 note for what each new-track kind is; see the track header and folder paragraphs for moving into/out of folders and folding.
 
 \subsection{Arrangement Grid Density}
 

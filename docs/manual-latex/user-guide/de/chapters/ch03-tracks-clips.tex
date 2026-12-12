@@ -162,6 +162,9 @@ Ein Rechtsklick auf einen Clip im Arrangement öffnet dessen Kontextmenü: Der R
 \begin{itemize}
   \item \textbf{Clip umbenennen}: siehe den vorangehenden Abschnitt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben.
   \item \textbf{Am Abspielkopf teilen}: teilt den Clip am Abspielkopf in zwei Teile; der Abspielkopf muss innerhalb des Clips liegen, sonst verweigert der Eintrag laut.
+  \item \textbf{Clip löschen}: löscht diesen Clip.
+  \item \textbf{Clip duplizieren}: dupliziert diesen Clip.
+  \item \textbf{Benachbarte Clips zusammenführen}: führt diesen Clip mit einem benachbarten Clip zu einem zusammen.
   \item \textbf{Anfang am Abspielkopf trimmen}: verschiebt den Clip-Anfang an den Abspielkopf.
   \item \textbf{Ende am Abspielkopf trimmen}: verschiebt das Clip-Ende an den Abspielkopf.
   \item \textbf{1 Schlag einblenden}: setzt das Einblenden auf 1 Schlag (960 Ticks) und lässt das Ausblenden unverändert.
@@ -175,6 +178,10 @@ Ein Rechtsklick auf einen Clip im Arrangement öffnet dessen Kontextmenü: Der R
 Fades gibt es nur für Audioclips: Ein Fade-Eintrag auf einem MIDI-Clip wird laut verweigert. Ein einseitiger Fade ändert nur diese Seite, und wenn der Zielwert dem aktuellen Wert entspricht, wird nichts übergeben. Teilen, Trimmen und Fades landen alle im Rückgängig-Stapel und sind in einem Schritt rückgängig.
 
 Die Clip-Stummschaltung steht nicht in diesem Menü: Stumm wird nur mit \texttt{Cmd/Ctrl+M} umgeschaltet, siehe den Abschnitt „Clip-Stummschaltung".
+
+\subsection{Rechtsklick-Menü des Spurkopfes}
+
+Ein Rechtsklick auf einen Spurkopf öffnet das Rechtsklick-Menü des Spurkopfes mit 13 Einträgen von oben nach unten: \textbf{Aufnahmebereit (Arm)} (\textbf{Aufnahmebereitschaft aufheben}, wenn bereits bereit), \textbf{Ausgewählte Spur umbenennen}, \textbf{+ Neue Ordnerspur (aktuelle Spur aufnehmen)}, \textbf{In Ordnerspur darüber verschieben}, \textbf{Aus aktuellem Ordner heraus verschieben}, \textbf{Ausgewählte Spur löschen}, \textbf{+ Neue MIDI-Instrumentspur}, \textbf{+ Neue Audiospur}, \textbf{+ Neue Aux-Send-Spur}, \textbf{Effekt-Slot \textbullet{} Parametrischer EQ}, \textbf{Effekt-Slot \textbullet{} Räumlicher Hall (Reverb)}, \textbf{Effekt-Slot \textbullet{} Dynamik-Kompressor}, \textbf{Effekt-Slot \textbullet{} Ping-Pong-Delay}. Was die einzelnen neuen Spurarten sind, steht in der Anmerkung in Kapitel 1; zum Verschieben in/aus Ordnern und zum Einklappen siehe die Abschnitte zu Spurkopf und Ordnern.
 
 \subsection{Dichte des Arrangement-Rasters}
 

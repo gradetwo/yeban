@@ -208,6 +208,10 @@ Les mêmes opérations par lot sont aussi exposées via MCP, sur tout le clip d�
 
 Glisser une barre de vélocité avec plusieurs notes sélectionnées est relatif : tout le groupe reçoit le même delta relatif, chaque note garde son écart avec les autres et est limitée individuellement à 0--127, au lieu d'être toutes ramenées à une même valeur. Le champ numérique de vélocité, en revanche, n'agit que sur une seule note : sans sélection ou avec plusieurs notes, la saisie est rejetée bruyamment avec un motif, jamais appliquée en silence à une seule d'entre elles.
 
+\subsection{Menu contextuel du piano roll}
+
+Un clic droit dans la zone de défilement du piano roll ouvre son menu contextuel, quatre entrées : \textbf{Humaniser...}, \textbf{Quantifier...}, \textbf{Canal +1}, \textbf{Canal -1}. Humaniser... et Quantifier... ouvrent la même boîte de dialogue humanisation/quantification que les entrées du menu Édition de la sous-section précédente ; ils ne sont pas répétés ici. Canal +1 / -1 décale le canal MIDI de toutes les notes sélectionnées de un vers le haut ou le bas, limité à 0--15 ; sans note sélectionnée, rien ne change et la ligne d\textquotesingle{}état demande de sélectionner d\textquotesingle{}abord des notes.
+
 \subsection{Outils de gamme et d'accord}
 
 La version actuelle offre les étiquettes de touches des voies de hauteur comme références de hauteur ; les outils autonomes de génération de gamme ou d'accord ne sont pas fournis dans cette version ; les noms d'accords peuvent être écoutés dans Aether (pas de génération par lots). « Édition $\to$ Boîte à rythmes (Drums)... » existe bel et bien, et peut générer un clip de batterie à partir du style, de la complexité et de la graine.

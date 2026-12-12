@@ -219,6 +219,10 @@ The same batch operations are also exposed over MCP, acting on the whole clip na
 
 Dragging one velocity bar with several notes selected is relative: the whole group receives the same relative delta, each note keeps its offset from the others and is clamped individually to 0--127, instead of all being pulled to one value. The numeric velocity field, by contrast, acts on exactly one note at a time: with none or several notes selected the entry is loudly rejected with a reason, never silently applied to just one of them.
 
+\subsection{Piano Roll Right-Click Menu}
+
+Right-clicking in the piano roll scrolling area opens the roll right-click menu, four items: \textbf{Humanize...}, \textbf{Quantize...}, \textbf{Channel +1}, \textbf{Channel -1}. Humanize... and Quantize... open the same humanize/quantize dialog as the Edit menu entries in the previous subsection; they are not repeated here. Channel +1 / -1 shifts the MIDI channel of all selected notes up or down by one, clamped to 0--15; with no note selected nothing changes and the status line asks you to select notes first.
+
 \subsection{Scale and chord tools}
 
 The current version offers key labels on the pitch lanes as pitch references; whether

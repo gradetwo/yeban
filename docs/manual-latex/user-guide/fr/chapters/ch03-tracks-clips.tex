@@ -152,6 +152,9 @@ Faites un clic droit sur un clip dans l'arrangement pour ouvrir son menu context
 \begin{itemize}
   \item \textbf{Renommer le clip} : voir la sous-section précédente ; le renommage est soumis en une seule opération \texttt{Op::SetClipName}.
   \item \textbf{Diviser à la tête de lecture} : divise le clip en deux à la tête de lecture ; la tête de lecture doit se trouver dans le clip, sinon l'entrée refuse bruyamment.
+  \item \textbf{Supprimer le clip} : supprime ce clip.
+  \item \textbf{Dupliquer le clip} : duplique ce clip.
+  \item \textbf{Fusionner les clips adjacents} : fusionne ce clip avec un clip adjacent en un seul.
   \item \textbf{Rogner le début jusqu'à la tête de lecture} : déplace le début du clip jusqu'à la tête de lecture.
   \item \textbf{Rogner la fin jusqu'à la tête de lecture} : déplace la fin du clip jusqu'à la tête de lecture.
   \item \textbf{Fondu\index{fondu (fade)} d'entrée 1 temps} : règle le fondu d'entrée sur 1 temps (960 ticks) et laisse le fondu de sortie inchangé.
@@ -165,6 +168,10 @@ Faites un clic droit sur un clip dans l'arrangement pour ouvrir son menu context
 Les fondus sont réservés aux clips audio : utiliser une entrée de fondu sur un clip MIDI est refusé bruyamment. Un fondu d'un seul côté ne change que ce côté, et si la valeur cible est égale à la valeur actuelle, rien n'est soumis. Diviser, rogner et fondre passent tous par la pile d'annulation et s'annulent en une seule étape.
 
 Le muet du clip ne figure pas dans ce menu : le muet ne se bascule qu'avec \texttt{Cmd/Ctrl+M}, voir la section « Muet du clip ».
+
+\subsection{Menu contextuel de l\textquotesingle{}en-tête de piste}
+
+Un clic droit sur un en-tête de piste ouvre son menu contextuel, 13 entrées de haut en bas : \textbf{Préparer l\textquotesingle{}enregistrement (Arm)} (\textbf{Annuler la préparation} si déjà préparée), \textbf{Renommer la piste sélectionnée}, \textbf{+ Nouvelle piste dossier (recueillir la piste actuelle)}, \textbf{Déplacer dans la piste dossier au-dessus}, \textbf{Sortir du dossier actuel}, \textbf{Supprimer la piste sélectionnée}, \textbf{+ Nouvelle piste d\textquotesingle{}instrument MIDI}, \textbf{+ Nouvelle piste audio}, \textbf{+ Nouvelle piste d\textquotesingle{}envoi auxiliaire}, \textbf{Slot d\textquotesingle{}effet \textbullet{} EQ paramétrique}, \textbf{Slot d\textquotesingle{}effet \textbullet{} Réverbération spatiale}, \textbf{Slot d\textquotesingle{}effet \textbullet{} Compresseur dynamique}, \textbf{Slot d\textquotesingle{}effet \textbullet{} Delay ping-pong}. Voir la note du chapitre 1 pour chaque type de nouvelle piste ; voir les paragraphes sur l\textquotesingle{}en-tête de piste et les dossiers pour déplacer dedans/dehors et replier.
 
 \subsection{Densité de la grille d'arrangement}
 

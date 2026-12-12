@@ -162,6 +162,9 @@ Haz clic derecho en un clip en el arreglo para abrir su menú contextual: el cli
 \begin{itemize}
   \item \textbf{Renombrar clip}: véase el apartado anterior; el cambio se envía como una única operación \texttt{Op::SetClipName}.
   \item \textbf{Dividir en el cabezal}: divide el clip en dos en el cabezal; el cabezal debe estar dentro del clip, de lo contrario la entrada rechaza en voz alta.
+  \item \textbf{Eliminar clip}: elimina este clip.
+  \item \textbf{Duplicar clip}: duplica este clip.
+  \item \textbf{Fusionar clips adyacentes}: fusiona este clip con un clip adyacente en uno solo.
   \item \textbf{Recortar inicio al cabezal}: mueve el inicio del clip al cabezal.
   \item \textbf{Recortar fin al cabezal}: mueve el fin del clip al cabezal.
   \item \textbf{Fundido de entrada 1 pulso}: fija el fundido de entrada en 1 pulso (960 ticks) y deja el fundido de salida sin cambios.
@@ -175,6 +178,10 @@ Haz clic derecho en un clip en el arreglo para abrir su menú contextual: el cli
 Los fundidos solo existen para clips de audio: usar una entrada de fundido en un clip MIDI se rechaza en voz alta. Un fundido de un solo lado solo cambia ese lado, y si el valor objetivo es igual al actual no se envía nada. Dividir, recortar y fundir van todos a la pila de deshacer y se deshacen en un solo paso.
 
 Silenciar el clip no está en este menú: el silencio solo se alterna con \texttt{Cmd/Ctrl+M}, véase el apartado «Silenciar un clip».
+
+\subsection{Menú contextual de la cabecera de pista}
+
+Al hacer clic derecho en una cabecera de pista se abre su menú contextual, con 13 elementos de arriba abajo: \textbf{Preparar grabación (Arm)} (\textbf{Cancelar preparación} si ya está preparada), \textbf{Renombrar pista seleccionada}, \textbf{+ Nueva pista carpeta (recoger la pista actual)}, \textbf{Mover a la pista carpeta superior}, \textbf{Sacar de la carpeta actual}, \textbf{Eliminar pista seleccionada}, \textbf{+ Nueva pista de instrumento MIDI}, \textbf{+ Nueva pista de audio}, \textbf{+ Nueva pista de envío auxiliar}, \textbf{Ranura de efecto \textbullet{} EQ paramétrico}, \textbf{Ranura de efecto \textbullet{} Reverb espacial}, \textbf{Ranura de efecto \textbullet{} Compresor dinámico}, \textbf{Ranura de efecto \textbullet{} Delay ping-pong}. Véase la nota del capítulo 1 para cada tipo de pista nueva; véanse los párrafos de cabecera de pista y carpetas para mover dentro/fuera y plegar.
 
 \subsection{Densidad de la rejilla del arreglo}
 

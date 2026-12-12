@@ -224,6 +224,10 @@ Las mismas operaciones por lotes también se exponen vía MCP, sobre todo el cli
 
 Arrastrar una barra de velocidad con varias notas seleccionadas es relativo: todo el grupo recibe el mismo delta relativo, cada nota conserva su diferencia con las demás y se limita individualmente a 0--127, en vez de llevarlas todas a un mismo valor. El campo numérico de velocidad, en cambio, actúa sobre exactamente una nota: sin selección o con varias notas, la entrada se rechaza en voz alta con un motivo, nunca se aplica en silencio a una sola.
 
+\subsection{Menú contextual del piano roll}
+
+Al hacer clic derecho en el área de desplazamiento del piano roll se abre su menú contextual, con cuatro elementos: \textbf{Humanizar...}, \textbf{Cuantizar...}, \textbf{Canal +1}, \textbf{Canal -1}. Humanizar... y Cuantizar... abren el mismo diálogo de humanización/cuantización que las entradas del menú Editar del apartado anterior; no se repiten aquí. Canal +1 / -1 desplaza el canal MIDI de todas las notas seleccionadas en uno hacia arriba o abajo, limitado a 0--15; sin notas seleccionadas no cambia nada y la línea de estado pide seleccionar notas primero.
+
 \subsection{Herramientas de escala y acordes}
 
 La versión actual ofrece etiquetas de tecla en los carriles de altura como
