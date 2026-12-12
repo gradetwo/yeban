@@ -226,6 +226,8 @@ $5$ 쓸 만한 판독을 얻지 못함. 판정은 네 가지: \texttt{within-tar
   \item \textbf{'다른 곳에서 잠김 / 사용 중'이라고 나온다}: 다른 세션이 이 프로젝트를 열고 있습니다. 출구는 두 가지뿐이며, 그 세션이 끝나기를 기다리거나 그 세션에서 저장합니다. 강제 해제 진입점은 없고 \texttt{.yeban.lock}을 지워도 풀리지 않습니다(점유는 OS 권고 잠금이 판정하며 파일 존재 여부와 무관합니다). 자세한 내용은 제~\ref{ch:projects}~장.
 \end{enumerate} 저장되지 않은 변경이 있는 상태에서 종료하거나 새로 만들거나 다른 프로젝트를 열면 먼저 「저장되지 않은 변경 사항이 있습니다」 확인층이 뜹니다(제~\ref{ch:projects}~장의 원자적 저장 절 참조). 버리기를 고르면 그 변경은 사라지며, 복구 프롬프트는 크래시와 정전으로 남은 초안만 다룹니다.
 
+\textbf{경고 코드(WarningCode)}: 경고는 실패가 아니며 내보내기나 렌더링을 막지 않는다. 결과가 예상과 다를 수 있음을 알릴 뿐이므로 코드 이름을 확인하고 조정 여부를 결정한다. 경고 코드는 다음 18개이다: \texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}. 기준 출처는 \texttt{schemas/mcp-tools.schema.json}의 \texttt{definitions.WarningCode}이다.
+
 \subsection{진단 패키지의 내용}
 
 패키지는 운영체제 임시 디렉터리에

@@ -141,6 +141,13 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// 全部错误码（规范顺序 + schema 独有 + 实现级），共 21 个。
+    ///
+    /// 另有两个用户可见的实现级码**不在** `ALL` 内（裁决 3979 选项 2，明确排除）：
+    /// `INTERNAL_ERROR`（应用内部故障兜底，见 `yeban-app` 的 apply/export/cli 落点）
+    /// 与 `IMPLEMENTATION_ERROR`（异步渲染任务失败，见 `domain/render_task.rs`）。
+    /// 两者都不是 MCP `ToolResponse.error.code` 契约码，纳入 `ALL` 会连带改动
+    /// `SCHEMA_CONTRACT` 与 schema enum，故不纳入；含义 / 触发条件 / 处理建议
+    /// 登记在架构文档 §7.2.1 逐码表后的「实现级码」附表。
     pub const ALL: [Self; 21] = [
         Self::ProjectLocked,
         Self::FileNotFound,

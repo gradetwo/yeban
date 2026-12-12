@@ -770,6 +770,13 @@ pub struct Commit {
 | `PERMISSION_DENIED` | schema 的通用“权限不足”（运行期权限，不是 token/scope） | 运行期权限不足 | 检查运行期权限配置；不要与 token/scope 混淆 |
 | `NOT_IMPLEMENTED` | 分发链路已就绪，领域实现尚未接线 | 调用了尚未接线的能力 | 等实现接线；不要把 JSON-RPC `-32005` 当作契约错误码处理 |
 
+实现级码（不在 `ErrorCode::ALL` 内，裁决 3979 选项 2 明确排除）：以下两码用户可见，但都不是 MCP `ToolResponse.error.code` 契约码，纳入 `ALL` 会连带改动 `SCHEMA_CONTRACT` 与 schema enum，故只在本附表登记，不进 `ALL` / `SCHEMA_CONTRACT` / schema。
+
+| 错误码 | 含义 | 触发条件 | 处理建议 |
+| :--- | :--- | :--- | :--- |
+| `INTERNAL_ERROR` | 应用内部故障兜底码（未映射到具体领域码的实现级失败） | 模型 op 应用、导出 stems 或 CLI 执行出现未分类的内部故障（`Fault::Impl` / 未映射导出失败） | 记录原文与上下文，导出诊断包后报告；不要按领域码的处置重试，先确认工程文件未被改动 |
+| `IMPLEMENTATION_ERROR` | 异步渲染任务失败码 | 异步渲染任务在执行中失败（任务状态回执的 `code` 字段） | 查看任务回执的失败原因，缩小渲染范围重试；反复出现时记录原文并导出诊断包报告 |
+
 ### 7.3 双 MCP 自动化开发与自测闭环 (Dual MCP Architecture)
 
 - **[MCP-DUAL-001] 双 MCP 自测闭环**：
