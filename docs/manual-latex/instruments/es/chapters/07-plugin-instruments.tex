@@ -73,7 +73,7 @@ propias: Linux \texttt{\textasciitilde/.clap} y \texttt{/usr/lib/clap}; macOS
 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP}
 y \texttt{/Library/Audio/Plug-Ins/CLAP}; Windows
 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP};
-\texttt{YEBAN\_CLAP\_PATHS} añade más. Los directorios extra
+\texttt{YEBAN\_CLAP\_PATHS} no entra en las raíces de escaneo de la GUI; solo entra en el conjunto de raíces de la puerta de ruta de carga, y la carga CLAP en sí no comprueba raíces. Los directorios extra
 los proporciona el operador; los directorios inexistentes no se omiten en silencio --- la línea de estado nombra cada uno (véase abajo).
 
 Tras un escaneo, la línea de estado del panel resume cuántas clases son utilizables, fallidas, omitidas o desactivadas, y señala expresamente cualquier directorio extra inexistente.
@@ -195,7 +195,7 @@ Tres superficies de navegación se encuentran en torno al panel de este capítul
 
 Un plugin que no quiera puede desactivarse desde el panel: cambie la fila seleccionada una vez y la entrada entra en la lista de desactivación de plugins en los ajustes (\texttt{plugin\_status}); el siguiente escaneo la omite automáticamente. Una fila desactivada no cuenta ni como utilizable ni como fallida; la línea de estado la informa por separado como «desactivada», y una fila desactivada no se puede cargar. La desactivación tiene dos niveles: a nivel de clase solo desactiva una clase; a nivel de módulo (nombre de clase vacío) desactiva todo el paquete, y una entrada de módulo borra primero las entradas de clase de la misma ruta. Una fila desactivada permanece en la lista como una fila «desactivada» sintética aunque el paquete del plugin se haya eliminado o su ruta ya no exista, para poder reactivarla desde ahí. La lista admite como máximo 512 entradas; por encima, las más antiguas se descartan primero. Si la escritura de la lista en los ajustes falla, Yeban avisa en voz alta, pero la desactivación sigue valiendo para la sesión en curso. Tanto la desactivación como la reactivación vuelven a escanear, para que el cambio se refleje de inmediato en la línea de estado.
 
-Las entradas que fallan en el escaneo tienen además un registro propio, \texttt{plugin-failures.json} (en el mismo directorio que \texttt{settings.json}): por \texttt{classId} anota \texttt{last\_result} (el texto original del último fallo) y \texttt{crash\_count} (el número acumulado de fallos); si un escaneo posterior tiene éxito, la entrada vuelve a cero. Las varias filas con el mismo \texttt{classId} se colapsan en una sola y muestran los fallos acumulados, en lugar de repetirse una por una; las filas «Error» están siempre arriba de todo en la lista, para ver primero los plugins problemáticos.
+Las entradas que fallan en el escaneo tienen además un registro propio, \texttt{plugin-failures.json} (en el mismo directorio que \texttt{settings.json}): por \texttt{classId} anota \texttt{last\_result} (el éxito escribe \texttt{usable}, lo omitido \texttt{skipped}, el fallo el texto del fallo) y \texttt{crash\_count} (conteo de fallos consecutivos, a cero con éxito u omisión; un número distinto del acumulado mostrado en la fila colapsada). Las varias filas con el mismo \texttt{classId} se colapsan en una sola y muestran los fallos acumulados, en lugar de repetirse una por una; las filas «Error» están siempre arriba de todo en la lista, para ver primero los plugins problemáticos.
 
 \section{Bypass, informe de latencia y procesamiento sin conexión}
 

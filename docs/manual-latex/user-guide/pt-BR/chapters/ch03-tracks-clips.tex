@@ -411,13 +411,8 @@ Os efeitos CLAP aparecem na mesma lista, vindos da mesma verificação sobre os 
   \item \textbf{Carregar}: selecione uma linha «Disponível» e clique em «Carregar na
         faixa atual». O carregamento faz uma carga de validação; o erro original
         aparece na linha vermelha e nenhum outro plugin padrão é substituído.
-  \item \textbf{Limite em tempo real}: Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa).
-
-  \item \textbf{Limite em tempo real}: o painel diz «Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa)». Carregar só significa que o plugin entrou na cadeia da faixa; soar ao vivo depende de ele ser o primeiro instrumento da faixa.
-
   \item \textbf{Reprodução em tempo real}: o painel indica «Instrumentos e efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo (\texttt{PLUGIN\_REGISTRATION\_NOTE} em \texttt{plugin\_panel.rs}); a exportação offline e a prévia da música inteira executam em sequência a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)». O VST3 em tempo real roda num subprocesso independente: se o plugin travar, expirar ou houver erro de protocolo, a faixa é contornada e o painel informa o erro, sem substituir silenciosamente o timbre por outro; a exportação offline e a prévia da música inteira também passam por isolamento fora de processo. Um carregamento bem-sucedido entra de imediato na cadeia em tempo real, deixando de ser «apenas registrado e não executado» como na versão antiga. O contrato completo de escaneamento, isolamento, registro de falhas e raízes carregáveis está no capítulo ch07 do manual de instrumentos.
 
-  \item \textbf{Limite em tempo real}: o painel diz «Instrumentos/efeitos VST3 e efeitos CLAP são todos executados durante a reprodução ao vivo (CLAP o primeiro por faixa); a exportação offline e a prévia executam a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)». Depois de carregado, a performance ao vivo passa pelo plug-in.
   \item \textbf{ARA}: à direita, preencha caminho do plugin, WAV de entrada, tempo
         (BPM), repetições e mute opcional, e clique em «Vincular»; selecione uma
         sessão e «Consultar» mostra status da análise, regiões, cabeça/cauda e
@@ -444,7 +439,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 \label{tab:ch03-plugin-paths}
 \end{table}
 
-Duas variáveis de ambiente, \texttt{YEBAN\_VST3\_PATHS} e \texttt{YEBAN\_CLAP\_PATHS}, acrescentam raízes de plugins. Na verificação de caminhos elas vêm antes dos diretórios padrão acima, então um plugin ou diretório de verificação fora dos locais padrão só é aceito depois que sua raiz é acrescentada ali. A separação difere: o campo «Diretórios de verificação adicionais» sempre separa por ponto e vírgula, enquanto as duas variáveis usam o separador de PATH da plataforma — ponto e vírgula no Windows, dois-pontos no macOS e no Linux.
+As duas variáveis de ambiente \texttt{YEBAN\_VST3\_PATHS} e \texttt{YEBAN\_CLAP\_PATHS} não entram nas raízes de escaneamento da GUI; entram apenas no conjunto de raízes da porta de caminho de carregamento: ao carregar VST3, o caminho canônico deve estar numa raiz padrão da plataforma ou numa raiz de \texttt{YEBAN\_VST3\_PATHS}, então um VST3 fora dos locais padrão só é aceito depois que sua raiz é acrescentada ali. O carregamento CLAP não verifica raízes, então não é preciso definir \texttt{YEBAN\_CLAP\_PATHS} para CLAP. A separação difere: o campo de diretórios extras de verificação sempre separa com ponto e vírgula; as duas variáveis usam o separador PATH da plataforma --- ponto e vírgula no Windows, dois-pontos no macOS e no Linux.
 
 
 A linha de estado acima da lista mostra as contagens no idioma atual: «N classes escaneadas: X utilizáveis, Y com falha, Z ignoradas, W desativadas». As partes de ignoradas e desativadas são omitidas por padrão; assim que houver

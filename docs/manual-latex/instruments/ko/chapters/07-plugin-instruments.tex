@@ -48,7 +48,7 @@ LV2 & 미제공 & 미제공 & 패널은 VST3 + CLAP을 나열; AU는 미제공 \
 \label{tab:plugin-panel-controls}
 \end{table}
 
-VST3 기본 검색 경로는 플랫폼별이다: Linux는 \texttt{\textasciitilde/.vst3}와 \texttt{/usr/lib/vst3}를 쓰고, macOS는 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3}와 \texttt{/Library/Audio/Plug-Ins/VST3}를, Windows는 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}를 쓴다. CLAP은 자체 루트를 쓴다: Linux \texttt{\textasciitilde/.clap}와 \texttt{/usr/lib/clap}, macOS \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP}와 \texttt{/Library/Audio/Plug-Ins/CLAP}, Windows \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}. \texttt{YEBAN\_CLAP\_PATHS}로 더 추가한다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리가 조용히 건너뛰어지지는 않는다. 상태 표시줄이 하나씩 이름을 밝힌다(아래 참조).
+VST3 기본 검색 경로는 플랫폼별이다: Linux는 \texttt{\textasciitilde/.vst3}와 \texttt{/usr/lib/vst3}를 쓰고, macOS는 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3}와 \texttt{/Library/Audio/Plug-Ins/VST3}를, Windows는 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}를 쓴다. CLAP은 자체 루트를 쓴다: Linux \texttt{\textasciitilde/.clap}와 \texttt{/usr/lib/clap}, macOS \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP}와 \texttt{/Library/Audio/Plug-Ins/CLAP}, Windows \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}. \texttt{YEBAN\_CLAP\_PATHS}는 GUI 스캔 루트에 들어가지 않고 로드 경로 게이트의 루트 집합에만 들어간다. CLAP 불러오기 자체는 루트를 검사하지 않는다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리가 조용히 건너뛰어지지는 않는다. 상태 표시줄이 하나씩 이름을 밝힌다(아래 참조).
 
 스캔이 끝나면 패널 상태 표시줄에 사용 가능·실패·건너뜀·비활성화 수가 표시되며, 추가 스캔 디렉터리 중 존재하지 않는 경로가 있으면 하나씩 이름을 밝혀 안내한다.
 
@@ -139,7 +139,7 @@ VST3 로드는 ``파일 경로를 프로젝트에 넣는 것''이 아니다. 세
 
 쓰고 싶지 않은 플러그인은 패널에서 비활성화할 수 있다. 선택한 행을 한 번 전환하면 설정의 플러그인 비활성화 목록(\texttt{plugin\_status})에 들어가고, 다음 스캔에서 자동으로 건너뛴다. 비활성화된 행은 사용 가능으로도 실패로도 세지 않으며, 상태 표시줄에서는「비활성화」로 따로 보고된다. 비활성화된 행은 로드할 수 없다. 비활성화에는 두 단계가 있다. 클래스 단위로는 하나의 클래스만 비활성화하고, 모듈 단위(클래스 이름이 비어 있음)로는 패키지 전체를 비활성화하며, 모듈 단위 항목은 같은 경로의 클래스 단위 항목을 먼저 지운다. 비활성화된 행은 플러그인 패키지가 삭제되었거나 경로가 사라져도 합성「비활성화」행으로 목록에 남아, 거기서 다시 활성화할 수 있다. 목록은 최대 512개 항목까지이며, 초과분은 가장 오래된 것부터 버려진다. 설정을 다시 쓰는 데 실패하면 Yeban이 크게 경고하지만, 해당 세션 동안에는 비활성화가 그대로 적용된다. 비활성화와 활성화 양쪽에서 다시 스캔이 실행되어 변경이 상태 표시줄에 즉시 반영된다.
 
-스캔 실패에는 별도의 장부 \texttt{plugin-failures.json}(\texttt{settings.json}과 같은 디렉터리)이 있다. \texttt{classId}마다 \texttt{last\_result}(마지막 실패 원문)와 \texttt{crash\_count}(누적 실패 횟수)를 기록하고, 다음 스캔에서 성공하면 해당 항목을 0으로 되돌린다. 같은 \texttt{classId}의 여러 행은 한 줄로 합쳐 실패 횟수를 누적해 표시한다. 목록에서는「실패」행이 항상 맨 위에 놓여 문제 플러그인을 먼저 확인할 수 있다.
+스캔 실패에는 별도의 장부 \texttt{plugin-failures.json}(\texttt{settings.json}과 같은 디렉터리)이 있다. \texttt{classId}마다 \texttt{last\_result}(성공은 \texttt{usable}, 건너뜀은 \texttt{skipped}, 실패는 실패 원문)와 \texttt{crash\_count}(연속 실패 횟수, 성공이나 건너뜀에서 0으로 돌아간다. 아래 합쳐진 행의 누적 표시와는 다른 수)를 기록한다. 같은 \texttt{classId}의 여러 행은 한 줄로 합쳐 실패 횟수를 누적해 표시한다. 목록에서는「실패」행이 항상 맨 위에 놓여 문제 플러그인을 먼저 확인할 수 있다.
 
 \section{바이패스, 지연 보고와 오프라인 처리}
 

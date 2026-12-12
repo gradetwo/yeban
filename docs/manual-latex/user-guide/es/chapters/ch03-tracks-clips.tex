@@ -416,16 +416,8 @@ vacía. El diálogo «Plug-in y ARA» muestra los plugins (VST3 y CLAP) a la izq
   \item \textbf{Cargar}: seleccione una fila «Disponible» y pulse «Cargar en la
         pista actual». La carga hace una carga de validación; el error original
         aparece en la fila roja y no se sustituye por otro plugin predeterminado.
-  \item \textbf{Límite en tiempo real}: el panel dice «Los efectos CLAP se
-        ejecutan durante la reproducción en directo (el primero por pista);
-        VST3 solo se registra y no se ejecuta en directo; la exportación sin
-        conexión y la vista previa ejecutan la cadena de plugins cargados (un
-        instrumento + todos los efectos por pista)». «Cargado» no significa lo mismo para los dos formatos: el CLAP cargado ya suena en directo; el VST3 cargado solo se ejecuta en la exportación sin conexión y en la vista previa completa.
-Los efectos CLAP aparecen en la misma lista, salidos del mismo escaneo sobre los mismos directorios.
-
   \item \textbf{Reproducción en tiempo real}: el panel indica «Los instrumentos y efectos VST3 y los efectos CLAP (el primero por pista) se ejecutan durante la reproducción en directo; la exportación sin conexión y la vista previa de toda la canción ejecutan en orden la cadena de plugins cargados (el primer instrumento por pista + todos los efectos)» (\texttt{PLUGIN\_REGISTRATION\_NOTE} de \texttt{plugin\_panel.rs}). VST3 en tiempo real corre en un proceso hijo aparte; si el plugin se cae, agota el tiempo de espera o comete un error de protocolo, se puentea esa pista y se informa del error en el panel, sin sustituir el sonido por otro en silencio. La exportación sin conexión y la vista previa de toda la canción también pasan por aislamiento fuera de proceso. Cargar con éxito ya supone entrar en la cadena en tiempo real, y no ocurre como en la versión antigua, que «solo registraba sin ejecutar». El criterio completo de escaneo, aislamiento, registro de fallos y raíces cargables está en el capítulo ch07 del manual de instrumentos.
 
-  \item \textbf{Límite en tiempo real}: el panel dice «Los instrumentos/efectos VST3 y los efectos CLAP se ejecutan todos durante la reproducción en directo (CLAP el primero por pista); la exportación sin conexión y la vista previa ejecutan la cadena de plugins cargados (un instrumento + todos los efectos por pista)». Una vez cargado, la interpretación en directo pasa por el plugin.
   \item \textbf{ARA}: a la derecha, rellene ruta del plugin, WAV de entrada, tempo
         (BPM), repeticiones y silencio opcional, y pulse «Vincular»; seleccione una
         sesión y «Consultar» muestra estado del análisis, regiones, cabeza/cola y
@@ -452,7 +444,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 \label{tab:ch03-plugin-paths}
 \end{table}
 
-Dos variables de entorno, \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS}, añaden raíces de plugins. En la comprobación de rutas van antes que los directorios estándar de arriba, así que un plugin o directorio de escaneo fuera de los lugares estándar solo se acepta cuando su raíz se añade ahí. La separación difiere: el campo «Directorios de escaneo adicionales» siempre separa por punto y coma, mientras que las dos variables usan el separador de PATH de la plataforma — punto y coma en Windows, dos puntos en macOS y Linux.
+Las dos variables de entorno \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS} no entran en las raíces de escaneo de la GUI; solo entran en el conjunto de raíces de la puerta de ruta de carga: al cargar VST3, la ruta canónica debe estar en una raíz estándar de la plataforma o en una raíz de \texttt{YEBAN\_VST3\_PATHS}, así que un VST3 fuera de los lugares estándar solo se acepta cuando su raíz se añade ahí. La carga CLAP no comprueba raíces, así que no hace falta fijar \texttt{YEBAN\_CLAP\_PATHS} para CLAP. La separación difiere: el campo de directorios extra de escaneo siempre separa con punto y coma; las dos variables usan el separador PATH de la plataforma: punto y coma en Windows, dos puntos en macOS y Linux.
 
 
 La línea de estado sobre la lista resume cada escaneo en cifras (disponibles,

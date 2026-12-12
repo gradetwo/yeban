@@ -417,11 +417,8 @@ panel puts the plug-ins (VST3 and CLAP) on the left and ARA on the right:
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
         and no other default plugin is substituted.
-  \item \textbf{Real-time limit}: the panel states: "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Do not read "loaded" as "already processing your live performance". "Loaded" does not mean the same for the two formats: a loaded CLAP already sounds live; a loaded VST3 is executed only in offline export and full-song preview.
-
   \item \textbf{Real-time playback}: the panel states that ``VST3 instruments/effects and CLAP effects (first per track) all execute during live playback; offline export and full-song preview run the loaded plugin chain in order (first instrument + all effects per track)'' (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). VST3 runs live in a separate child process; if the plugin crashes, times out, or hits a protocol error, that track is bypassed and the panel reports the error, with no silent substitution of another sound. Offline export and full-song preview likewise use out-of-process isolation. A successful load now enters the real-time chain, instead of the old ``registration only, no execution'' behaviour. The full rules on scanning, isolation, the failure ledger, and loadable roots are in the instruments manual ch07.
 
-  \item \textbf{Real-time limit}: the panel states: "VST3 instruments/effects and CLAP effects all execute during live playback (CLAP first per track); offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Once loaded, live performance runs through the plugin.
   \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
         (BPM), loop count and optional mute, then click Bind. Select a session and
         click Query to see analysis status, regions, head/tail and note count. Set
@@ -448,7 +445,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 \label{tab:ch03-plugin-paths}
 \end{table}
 
-Two environment variables, \texttt{YEBAN\_VST3\_PATHS} and \texttt{YEBAN\_CLAP\_PATHS}, list extra plug-in roots. In the plug-in path check they come before the standard directories above, so a plug-in or scan directory outside the standard locations is accepted only after its root is added there. The separator differs between the two places: Extra scan directories always splits on semicolons, while the two environment variables use the platform PATH separator---semicolons on Windows, colons on macOS and Linux.
+The two environment variables \texttt{YEBAN\_VST3\_PATHS} and \texttt{YEBAN\_CLAP\_PATHS} do not enter the GUI scan roots; they only enter the load path-gate root set: when loading VST3, the canonical path must lie in a platform default root or a root from \texttt{YEBAN\_VST3\_PATHS}, so a VST3 outside the standard locations is accepted only after its root is added there. CLAP loading checks no roots, so \texttt{YEBAN\_CLAP\_PATHS} need not be set for CLAP. The separator differs between the two places: the Extra scan directories field always splits on semicolons; the two environment variables split on the platform PATH separator --- semicolons on Windows, colons on macOS and Linux.
 
 
 The status line above the list shows the counts in the current language; it reads ``Scanned N classes: X usable, Y failed, Z skipped (controller/compat classes), W disabled''.

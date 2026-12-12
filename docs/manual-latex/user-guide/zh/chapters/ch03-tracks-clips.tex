@@ -358,13 +358,8 @@ MCP \texttt{yeban\_launch\_scene} 只收必填 \texttt{sceneId}（当前工程�
         CLAP 效果器在同一次扫描、同一批目录里一并列出，与 VST3 落在同一列表。
   \item \textbf{装载}：选中一条「可用」行，点「装载到当前轨」。装载会做验证
         加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。
-  \item \textbf{实时播放的限制}：面板会明示「CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）」（plugin_panel.rs）。不要把「装载成功」理解成
-        实时演奏已经经过该插件。「装载」对两种格式含义不同：装载的 CLAP 已经实时发声；装载的 VST3 只在离线导出与整曲预览中执行。
-是否实时发声取决于它是不是该轨首台乐器。
-
   \item \textbf{实时播放}：面板会明示「VST3 乐器/效果器与 CLAP 效果器（每轨首台）均在实时播放中执行；离线导出与整曲预览按顺序执行已装载的插件链（每轨首台乐器 + 全部效果器）」（\texttt{plugin\_panel.rs} 的 \texttt{PLUGIN\_REGISTRATION\_NOTE}）。VST3 实时走独立子进程，插件崩溃、超时或协议出错时旁通该轨并在面板报错，不会静默拿别的音色顶替；离线导出与整曲预览同样走进程外隔离。装载成功即进入实时链，不再像旧版那样「只登记不执行」。扫描、隔离、失败台账与可装载根的完整口径见 instruments 手册 ch07。
 
-  \item \textbf{实时播放的限制}：面板会明示「VST3 乐器/效果器与 CLAP 效果器均在实时播放中执行（CLAP 每轨首台）；离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）」（plugin_panel.rs）。装载成功后实时演奏即经过该插件。
   \item \textbf{ARA}：在右栏填插件路径与输入 WAV 路径、速度（BPM）、循环次数，
         需要时勾选静音，点「绑定」；选中会话可「查询」分析状态、区域与
         头尾/音符数；填输出路径与块大小后「渲染」成 WAV，进度与结果都在面板里。
@@ -388,7 +383,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 \label{tab:ch03-plugin-paths}
 \end{table}
 
-两个环境变量 \texttt{YEBAN\_VST3\_PATHS} 与 \texttt{YEBAN\_CLAP\_PATHS} 用来追加插件根目录：它们在装载准入校验里排在标准目录之前，所以放在标准位置之外的插件或扫描目录，要把其根目录加进这两个变量才会被接受。切分方式两处不同：「额外扫描目录」栏恒按分号切分；两个环境变量按平台的 PATH 分隔符切——Windows 分号，macOS 与 Linux 冒号。
+两个环境变量 \texttt{YEBAN\_VST3\_PATHS} 与 \texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，只进装载路径门的根集合：VST3 装载时规范路径必须落在平台默认根或 \texttt{YEBAN\_VST3\_PATHS} 的根内，标准位置之外的 VST3 要把其根目录加进该变量才会被接受；CLAP 装载不查根，不必为 CLAP 设置 \texttt{YEBAN\_CLAP\_PATHS}。切分方式两处不同：「额外扫描目录」栏恒按分号切分；两个环境变量按平台的 PATH 分隔符切——Windows 分号，macOS 与 Linux 冒号。
 
 
 列表上方的状态行把一次扫描折成四段计数：「扫描 N 个类：X 可用，Y 失败，Z 跳过
@@ -404,7 +399,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 或删键后重新扫描一次。
 失败只记入台账，不会自动禁用或拉黑插件——禁用只能手工操作。
 
-让它重新参与可用统计。禁用分两级（类级／模块级），上限 512 条，禁用与启用两侧都会重扫；
+禁用分两级（类级／模块级），上限 512 条，禁用与启用两侧都会重扫；
 扫描失败的插件以红色「失败」行置顶。两级禁用、512 上限与失败台账（\texttt{plugin-failures.json}）
 的权威口径见 instruments 手册 ch07，此处不重复。
 

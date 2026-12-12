@@ -430,18 +430,8 @@ Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts 
         laden“ drücken. Das Laden macht ein Validierungsladen; der Originalfehler
         erscheint in der roten Fehlerzeile, und kein anderes Standard-Plugin wird
         ersetzt.
-  \item \textbf{Echtzeit-Grenze}: das Panel sagt „CLAP-Effekte werden
-        während der Live-Wiedergabe ausgeführt (der erste pro Spur); VST3 wird
-        nur registriert und nicht live ausgeführt; Offline-Export und Vorschau
-        führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte
-        pro Spur)“. „Geladen“ bedeutet für die beiden Formate nicht dasselbe: ein geladenes CLAP klingt bereits live; ein geladenes VST3 wird nur beim Offline-Export und in der Gesamtvorschau ausgeführt.
-  \item \textbf{Echtzeit-Grenze}: VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur).
-
-  \item \textbf{Echtzeit-Grenze}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“. Ein erfolgreiches Laden heißt nur, dass das Plug-in in der Kette der Spur liegt; ob es live klingt, hängt davon ab, ob es das erste Instrument der Spur ist.
-
   \item \textbf{Echtzeit-Wiedergabe}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden alle während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau des ganzen Songs führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“ (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). VST3 läuft live in einem eigenen Kindprozess; stürzt das Plug-in ab, überschreitet es die Zeit oder meldet es einen Protokollfehler, wird die Spur umgangen (Bypass) und das Panel meldet den Fehler — still durch einen anderen Klang ersetzt wird nichts. Offline-Export und Gesamtvorschau laufen ebenfalls in Out-of-Process-Isolation. Ein erfolgreiches Laden bedeutet jetzt den Eintritt in die Echtzeitkette, statt wie früher „nur registriert, nicht ausgeführt“. Die vollständigen Regeln zu Scannen, Isolation, Fehlerprotokoll und ladbaren Wurzeln finden Sie im Instrumente-Handbuch, Kapitel~7.
 
-  \item \textbf{Echtzeit-Grenze}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte werden alle während der Live-Wiedergabe ausgeführt (CLAP der erste pro Spur); Offline-Export und Vorschau führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte pro Spur)“. Nach dem Laden läuft die Live-Wiedergabe durch das Plugin.
   \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
         optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
         „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
@@ -468,7 +458,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 \label{tab:ch03-plugin-paths}
 \end{table}
 
-Zwei Umgebungsvariablen, \texttt{YEBAN\_VST3\_PATHS} und \texttt{YEBAN\_CLAP\_PATHS}, listen zusätzliche Plugin-Wurzeln. Bei der Pfadprüfung stehen sie vor den Standardverzeichnissen oben: ein Plugin oder Scan-Verzeichnis außerhalb der Standardorte wird erst akzeptiert, wenn seine Wurzel dort eingetragen ist. Die Trennung unterscheidet sich: das Feld „Zusätzliche Scan-Verzeichnisse“ trennt immer an Semikolons, die beiden Umgebungsvariablen am PATH-Trennzeichen der Plattform — Semikolon unter Windows, Doppelpunkt unter macOS und Linux.
+Die beiden Umgebungsvariablen \texttt{YEBAN\_VST3\_PATHS} und \texttt{YEBAN\_CLAP\_PATHS} gelangen nicht in die GUI-Scan-Wurzeln, sondern nur in die Wurzelmenge des Lade-Pfad-Gates: Beim Laden von VST3 muss der kanonische Pfad in einer Plattform-Standardwurzel oder einer Wurzel aus \texttt{YEBAN\_VST3\_PATHS} liegen; ein VST3 außerhalb der Standardorte wird erst akzeptiert, wenn seine Wurzel dort eingetragen ist. Das Laden von CLAP prüft keine Wurzeln; \texttt{YEBAN\_CLAP\_PATHS} muss für CLAP nicht gesetzt werden. Die Trennung unterscheidet sich: Das Feld für zusätzliche Scan-Verzeichnisse trennt immer mit Semikolons; die beiden Umgebungsvariablen nutzen den PATH-Trenner der Plattform --- Semikolon unter Windows, Doppelpunkt unter macOS und Linux.
 
 
 Die Statuszeile über der Liste zeigt die Zähler in der aktuellen Sprache; sie lautet „N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin

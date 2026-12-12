@@ -48,7 +48,7 @@ LV2 & 未提供 & 未提供 & パネルは VST3＋CLAP を表示。LV2 は未提
 \label{tab:plugin-panel-controls}
 \end{table}
 
-VST3 のデフォルト検索パスはプラットフォームごとに異なる。Linux は \texttt{\textasciitilde/.vst3} と \texttt{/usr/lib/vst3}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} と \texttt{/Library/Audio/Plug-Ins/VST3}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3} である。CLAP は独自のルートを使う。Linux は \texttt{\textasciitilde/.clap} と \texttt{/usr/lib/clap}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} と \texttt{/Library/Audio/Plug-Ins/CLAP}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}。\texttt{YEBAN\_CLAP\_PATHS} で追加できる。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリが黙ってスキップされることはない。ステータス行が1件ずつ名前を挙げる（下記参照）。
+VST3 のデフォルト検索パスはプラットフォームごとに異なる。Linux は \texttt{\textasciitilde/.vst3} と \texttt{/usr/lib/vst3}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} と \texttt{/Library/Audio/Plug-Ins/VST3}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3} である。CLAP は独自のルートを使う。Linux は \texttt{\textasciitilde/.clap} と \texttt{/usr/lib/clap}、macOS は \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} と \texttt{/Library/Audio/Plug-Ins/CLAP}、Windows は \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}。\texttt{YEBAN\_CLAP\_PATHS} は GUI スキャンルートには入らず、ロードのパスゲートのルート集合にだけ入る。CLAP の読み込み自体はルートを検査しない。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリが黙ってスキップされることはない。ステータス行が1件ずつ名前を挙げる（下記参照）。
 
 スキャンが完了すると、パネルのステータス行に使用可能・失敗・スキップ・無効化の件数が表示されます。追加スキャンディレクトリに存在しないパスが含まれている場合も、そのまま1件ずつ明示されます。
 
@@ -139,7 +139,7 @@ VST3 のロードとは単に「ファイルパスをプロジェクトに書き
 
 使いたくないプラグインはパネルから無効化できる。選択した行を一度切り替えると、設定のプラグイン無効化リスト（\texttt{plugin\_status}）に入り、次回スキャンでは自動的にスキップされる。無効化した行は使用可能にも失敗にも数えず、ステータス行では「無効化」として別枠で報告される。無効化した行はロードできない。無効化には2段階ある。クラス単位では1クラスだけを無効化し、モジュール単位（クラス名が空）ではパッケージ全体を無効化する。モジュール単位のエントリは、同じパスのクラス単位エントリを先に消す。無効化した行は、プラグインパッケージが削除されたりパスが無効になったりしても、合成の「無効化」行として一覧に残るため、そこから再有効化できる。リストは最大512件までで、超えた分は最も古いものから捨てられる。設定への書き戻しに失敗した場合は夜半がはっきり警告するが、そのセッション中は無効化が有効のままである。無効化と有効化の両側で再スキャンが走り、変更が状態行にすぐ反映される。
 
-スキャン失敗には別の台帳 \texttt{plugin-failures.json}（\texttt{settings.json} と同じディレクトリ）がある。\texttt{classId} ごとに \texttt{last\_result}（最後の失敗原文）と \texttt{crash\_count}（累計失敗回数）を記録し、次のスキャンで成功すればその項目をゼロに戻す。同じ \texttt{classId} の複数行は一行にまとめ、失敗回数を累積して表示する。一覧では「失敗」行が常に先頭に置かれ、問題のあるプラグインを最初に確認できる。
+スキャン失敗には別の台帳 \texttt{plugin-failures.json}（\texttt{settings.json} と同じディレクトリ）がある。\texttt{classId} ごとに \texttt{last\_result}（成功は \texttt{usable}、スキップは \texttt{skipped}、失敗は失敗原文）と \texttt{crash\_count}（連続失敗回数、成功またはスキップでゼロに戻る。下記の行集約の累積表示とは別の数）を記録する。同じ \texttt{classId} の複数行は一行にまとめ、失敗回数を累積して表示する。一覧では「失敗」行が常に先頭に置かれ、問題のあるプラグインを最初に確認できる。
 
 \section{バイパス、遅延報告とオフライン処理}
 
