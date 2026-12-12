@@ -134,6 +134,8 @@ Une règle utile : écrire des accents pour seulement les deux ou trois points d
 
 Dans l'application, les points de synchronisation tombent sur des marqueurs de transport : la barre de transport (son menu de débordement dans une fenêtre étroite) fournit ajouter un marqueur, marqueur précédent, marqueur suivant, saut depuis la liste des marqueurs et renommer le marqueur. Le modèle de marqueur \texttt{PlaybackMarker} n'a que trois champs, \texttt{id}, \texttt{tick} et \texttt{label} ; il n'y a ni type cue/hit, ni affichage en secondes/images, ni liaison à un moment de l'image. Enregistrez d'abord la position en ticks avec un marqueur, puis distinguez son usage par le nom.
 
+Connaissez aussi la limite côté plug-ins : Yeban transmet aux plug-ins VST3/ARA une cadence d'images de 0/0 et un décalage SMPTE de 0 sans drapeau de validité, si bien que les plug-ins qui dépendent du timecode de l'hôte ne reçoivent aucune information d'image (voir le chapitre plug-ins du volume instruments). L'alignement à l'image reste manuel, via les moments notés et les barres de mesure --- aucun plug-in ne lira le timecode à votre place.
+
 \section{Quatre scores, pris en compte}
 \label{sec:film-cases}
 

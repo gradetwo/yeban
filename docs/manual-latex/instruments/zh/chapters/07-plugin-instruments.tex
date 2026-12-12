@@ -113,6 +113,8 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 输入 WAV 达到 16 MiB（\texttt{ARA\_ASYNC\_MIN\_FILE\_BYTES}）走异步分析，小文件同步完成；解码前先过 \texttt{ara\_preflight} 预算检查（单会话 PCM 上限 256 MiB、全部会话驻留上限 2 GiB、时长上限 10 分钟），超限响亮拒绝、不静默放宽。MCP 侧 \texttt{yeban\_ara\_bind}/\texttt{yeban\_ara\_query}/\texttt{yeban\_ara\_render}/\texttt{yeban\_ara\_unbind} 可用；而 \texttt{yeban\_scan\_plugins}/\texttt{yeban\_load\_plugin} 已按裁决硬禁用，调用恒返回 \texttt{vst3GuiOnly} fault（VST3 只接 GUI，MCP 不接）。
 
+插件时间码面恒为零：夜半给 VST3/ARA 插件的帧率恒为 0/0、SMPTE 偏移恒为 0，且不置 SMPTE 有效位（\texttt{kSmpteValid}）。依赖宿主时间码或帧率的插件（例如按帧对齐画面的效果）从夜半拿不到帧信息，只能按采样位置与音乐时间工作；这不是插件故障，也没有设置可以打开。
+
 \section{VST3 精选目录}
 
 面板里另有“VST3 精选目录\index{VST3 精选目录}”：内置一份仓内快照 \texttt{crates/yeban-app/assets/vst3-catalog.json}（version 1，更新于 2026-11-28，共 26 条），离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。目录条目里的 \texttt{sha256} 与 \texttt{size\_bytes} 为空，夜半不校验下载内容，仅提供厂商官方下载页；只取回安装包、是否安装由操作者自行判断并核验。夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标琥珀色（\texttt{Tokens.warn-amber}）、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。

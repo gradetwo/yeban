@@ -134,6 +134,8 @@ A useful rule: write accents for only the two or three most important sync point
 
 In the app, sync points land on transport markers: the transport bar (its overflow menu in a narrow window) provides add marker, previous marker, next marker, marker-list jump and rename marker. The marker model \texttt{PlaybackMarker} has only three fields, \texttt{id}, \texttt{tick} and \texttt{label}; there is no cue/hit type, no seconds/frames readout, and no binding to a picture moment. Record the tick position with a marker first, then distinguish its purpose by name.
 
+Know the plugin-side limit too: Yeban hands VST3/ARA plugins a frame rate of 0/0 and an SMPTE offset of 0 with no valid flag, so plugins that depend on host timecode get no frame information (see the plugin chapter in the instruments volume). Picture alignment stays manual, through the picture moments you note and the barlines --- no plugin will read timecode for you.
+
 \section{Four scores, taken apart}
 \label{sec:film-cases}
 

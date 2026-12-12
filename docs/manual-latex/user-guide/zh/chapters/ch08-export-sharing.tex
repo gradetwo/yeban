@@ -521,6 +521,8 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
         暂定顺序轮转（provisional），损失表会列出；不要把这类区域当成精确定位。
 \end{itemize}
 
+Logic 导出另有三项写死的时间码字段，夜半侧没有设置可以调整：帧率索引 \texttt{FrameRateIndex} 恒为 1、\texttt{isTimeCodeBased} 恒为 \texttt{false}、\texttt{VideoFiles} 恒为空列表。也就是说，导出的 Logic 工程不带视频文件引用，也不按时间码定位；需要按画面帧率或时间码对齐时，只能在 Logic 里改，夜半的导出设置改不了这三项。
+
 ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，只进映射损失表逐条登记；指望在 Live 里保留段落色会落空，颜色须在 Live 里重设。
 
 需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：

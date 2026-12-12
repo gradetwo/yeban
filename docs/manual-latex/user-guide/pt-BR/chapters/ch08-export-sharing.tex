@@ -522,6 +522,8 @@ Ambas as rotas existem atrás de recursos não padrão: os comutadores CLI, as f
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: importa um projeto do Logic como \texttt{.yeban}; o destino deve ser explícito. Regiões sem evento de placement giram de forma provisória e a tabela de perdas as enumera; não as trate como posicionamento exato.
 \end{itemize}
 
+A exportação para Logic grava ainda três campos de timecode fixos que nenhum ajuste do Yeban pode alterar: o índice de taxa de quadros \texttt{FrameRateIndex} é sempre 1, \texttt{isTimeCodeBased} é sempre \texttt{false} e \texttt{VideoFiles} é sempre uma lista vazia. O projeto Logic exportado não carrega referências a arquivos de vídeo nem é baseado em timecode; se você precisa de uma taxa de quadros ou de um alinhamento por timecode específicos, altere-os no Logic --- os ajustes de exportação do Yeban não podem.
+
 Na exportação ALS, uma seção vira um Locator que carrega só o nome e o tempo; a cor da seção não é exportada e aparece apenas como entrada na tabela de perdas de correspondência. Não espere que as cores de seção sobrevivam no Live; defina-as de novo lá.
 
 Para usar esses recursos experimentais, recompile conforme as notas de compilação do repositório. Os três nomes de recurso não padrão são:

@@ -522,6 +522,8 @@ Ambas rutas son experimentales y están detrás de características de compilaci
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: importa un proyecto de Logic como \texttt{.yeban}; el destino debe ser explícito. Las regiones sin evento de placement rotan de forma provisional y la tabla de pérdidas las enumera; no las trates como colocación exacta.
 \end{itemize}
 
+La exportación a Logic escribe además tres campos de código de tiempo fijos que ningún ajuste de Yeban puede cambiar: el índice de velocidad de fotogramas \texttt{FrameRateIndex} es siempre 1, \texttt{isTimeCodeBased} es siempre \texttt{false} y \texttt{VideoFiles} es siempre una lista vacía. El proyecto de Logic exportado no lleva referencias a archivos de vídeo ni se basa en código de tiempo; si necesitas una velocidad de fotogramas o una alineación por código de tiempo concretas, cámbialo en Logic: los ajustes de exportación de Yeban no pueden.
+
 Al exportar a ALS, una sección se convierte en un Locator que solo lleva su nombre y su tiempo; el color de la sección no se exporta y aparece solo como entrada en la tabla de pérdidas de correspondencia. No esperes que los colores de sección sobrevivan en Live; vuelve a fijarlos allí.
 
 Para usar estas características experimentales, recompila como se describe en las notas de compilación del repositorio. Los tres nombres de característica no predeterminados son:

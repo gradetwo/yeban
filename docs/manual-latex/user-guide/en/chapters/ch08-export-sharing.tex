@@ -557,6 +557,8 @@ to enable. If a command palette or a script bypasses the menu, the action layer 
         lists them; do not treat those as exact placement.
 \end{itemize}
 
+The Logic export also writes three hard-coded timecode fields that no Yeban setting can adjust: the frame-rate index \texttt{FrameRateIndex} is always 1, \texttt{isTimeCodeBased} is always \texttt{false}, and \texttt{VideoFiles} is always an empty list. The exported Logic project therefore carries no video-file references and is not timecode-based; if you need a particular frame rate or timecode alignment, change it in Logic --- Yeban's export settings cannot.
+
 On ALS export a section becomes a Locator carrying only its name and time; the section color is not exported and appears only as an entry in the mapping loss table. Do not expect section colors to survive into Live; set them again there.
 
 To use these experimental features, rebuild as described in the repository

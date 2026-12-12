@@ -529,6 +529,8 @@ Beide Wege sind experimentell und liegen hinter nicht standardmäßig aktivierte
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: importiert ein Logic-Projekt als \texttt{.yeban}; das Ziel muss explizit angegeben werden. Regionen ohne Placement-Ereignis werden provisorisch rotiert und die Verlusttabelle listet sie auf; sie nicht als exakte Platzierung betrachten.
 \end{itemize}
 
+Der Logic-Export schreibt außerdem drei fest verdrahtete Timecode-Felder, die sich in Yeban nirgends einstellen lassen: Der Framerate-Index \texttt{FrameRateIndex} ist immer 1, \texttt{isTimeCodeBased} ist immer \texttt{false} und \texttt{VideoFiles} ist immer eine leere Liste. Das exportierte Logic-Projekt enthält also keine Videodatei-Referenzen und ist nicht timecodebasiert; wer Bildrate oder Timecode-Ausrichtung braucht, muss das in Logic ändern --- in Yebans Exporteinstellungen geht es nicht.
+
 Beim ALS-Export wird ein Abschnitt zu einem Locator, der nur Name und Zeit trägt; die Abschnittsfarbe wird nicht exportiert und erscheint nur als Eintrag in der Verlusttabelle der Zuordnung. Erwarten Sie nicht, dass Abschnittsfarben in Live erhalten bleiben; setzen Sie sie dort neu.
 
 Um diese experimentellen Features zu nutzen, neu bauen wie in den Build-Hinweisen des Repositorys beschrieben. Die drei nicht standardmäßigen Feature-Namen sind:

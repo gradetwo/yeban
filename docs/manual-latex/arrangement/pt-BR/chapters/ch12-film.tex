@@ -133,6 +133,8 @@ Uma regra útil: escreva acentos só para os dois ou três pontos de sincroniza�
 
 No aplicativo, os pontos de sincronização caem em marcadores de transporte: a barra de transporte (seu menu de transbordamento em uma janela estreita) oferece adicionar marcador, marcador anterior, próximo marcador, salto pela lista de marcadores e renomear marcador. O modelo de marcador \texttt{PlaybackMarker} tem apenas três campos, \texttt{id}, \texttt{tick} e \texttt{label}; não há tipo cue/hit, nem leitura em segundos/quadros, nem vínculo com um momento da imagem. Registre primeiro a posição em ticks com um marcador e depois distinga sua finalidade pelo nome.
 
+Conheça também o limite do lado dos plug-ins: o Yeban entrega aos plug-ins VST3/ARA uma taxa de quadros de 0/0 e um deslocamento SMPTE de 0 sem sinalizador de validade, de modo que plug-ins que dependem do timecode do host não recebem informação de quadros (veja o capítulo de plug-ins do volume de instrumentos). O alinhamento com a imagem continua manual, pelos momentos anotados e pelas barras de compasso --- nenhum plug-in lerá o timecode por você.
+
 \section{Quatro trilhas sonoras, desmontadas}
 \label{sec:film-cases}
 

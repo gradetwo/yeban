@@ -500,6 +500,8 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: Logic 프로젝트를 \texttt{.yeban}으로 가져옵니다. 대상을 명시해야 합니다. 배치 이벤트가 없는 리전은 잠정적으로 회전되며 손실 표에 나열됩니다. 정확한 배치로 취급하지 마십시오.
 \end{itemize}
 
+Logic 내보내기는 Yeban의 어떤 설정으로도 바꿀 수 없는 타임코드 필드 세 가지를 고정값으로 씁니다. 프레임 레이트 인덱스 \texttt{FrameRateIndex}는 항상 1이고, \texttt{isTimeCodeBased}는 항상 \texttt{false}이며, \texttt{VideoFiles}는 항상 빈 목록입니다. 따라서 내보낸 Logic 프로젝트에는 비디오 파일 참조가 없고 타임코드 기반도 아닙니다. 특정 프레임 레이트나 타임코드 정렬이 필요하면 Logic에서 바꾸십시오. Yeban의 내보내기 설정으로는 바꿀 수 없습니다.
+
 ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 섹션 색상은 내보내지지 않고 매핑 손실 표의 항목으로만 나타납니다. 섹션 색상이 Live에 남을 것으로 기대하지 말고 Live에서 다시 설정하세요.
 
 이러한 실험적 기능을 사용하려면 저장소의 빌드 설명에 따라 다시 빌드하십시오. 기본값이 아닌 세 기능 이름은 다음과 같습니다.

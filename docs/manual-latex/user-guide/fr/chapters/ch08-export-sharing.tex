@@ -554,6 +554,8 @@ pas de « export terminé ».
         régions comme positionnées avec précision.
 \end{itemize}
 
+L'export Logic écrit en outre trois champs de timecode codés en dur qu'aucun réglage de Yeban ne peut modifier : l'indice de cadence d'images \texttt{FrameRateIndex} vaut toujours 1, \texttt{isTimeCodeBased} vaut toujours \texttt{false} et \texttt{VideoFiles} est toujours une liste vide. Le projet Logic exporté ne contient donc aucune référence de fichier vidéo et n'est pas basé sur le timecode ; pour une cadence ou un alignement timecode précis, modifiez-les dans Logic --- les réglages d'export de Yeban ne le peuvent pas.
+
 À l'export ALS, une section devient un Locator ne portant que son nom et son temps ; la couleur de section n'est pas exportée et n'apparaît que comme entrée du tableau des pertes de correspondance. N'attendez pas que les couleurs de section survivent dans Live ; redéfinissez-les là-bas.
 
 Pour utiliser ces fonctionnalités expérimentales, recompilez selon les instructions de compilation du dépôt.
