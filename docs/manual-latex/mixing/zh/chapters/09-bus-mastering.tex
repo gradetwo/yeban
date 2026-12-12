@@ -245,7 +245,7 @@ MCP 渲染的 \texttt{targetLufs} 接受 $[-70,0]$，给了就施加增益去够
   \item \textbf{GUI 导出限制器自动预检}：上文“默认关、只有开/关”须订正——未显式关闭（explicit-off）且预检真峰值高于 $-0.1$ dBFS 时，GUI 导出会自动打开限制器重渲染，回执报 \texttt{auto\_limiter\_on}；只有显式关闭才真正禁用。
   \item \textbf{没有响度预设选择入口}：上表流媒体 $-14$ / EBU R128 $-23$ 只是数值示例，CLI/MCP 只能传数值目标，没有可选的内置预设。MCP 真峰值上限固定 $-1.0$ dBTP 不可单独设；只有 CLI \texttt{--true-peak-ceiling} 可单独设上限，且只给上限时只衰减、不抬响度。
   \item \textbf{MCP 峰值归一化}：GUI 没有峰值归一化，但 MCP \texttt{normalize:true} 有：先把样本峰值抬到满量程，再按 $0.0$ dBTP 真峰值天花板 trim；与 \texttt{targetLufs} 同给时先峰值归一化、后施加响度。
-  \item \textbf{积分读数重置}：控制室积分 LUFS 与真峰值保持自引擎就绪起累积；引擎重建（adopt）或清过载锁存时重置，没有手动重置按钮。停播再播不重置，续累。活表积分以每量子 momentary 读数喂直方图，与离线 400 ms/100 ms hop 门限积分不完全同构，上文“由 400 ms 块累积”是近似表述，活表与导出实测可有小差。
+  \item \textbf{积分读数重置}：控制室积分 LUFS 与真峰值保持自引擎就绪起累积；引擎重建（adopt）或清过载锁存时重置，没有手动重置按钮。停播即重置积分读数与真峰值保持，再播从零累积。活表积分以每量子 momentary 读数喂直方图，与离线 400 ms/100 ms hop 门限积分不完全同构，上文“由 400 ms 块累积”是近似表述，活表与导出实测可有小差。
   \item \textbf{Limiter 真峰值口径与削波建议}：\texttt{limiter\_true\_peak} 的 1 是三次插值估计器，不是 BS.1770-4 的 4$\times$ 过采样表；压峰目标取阈值与天花板较低者。它与导出 16$\times$ 实测、控制室 4$\times$ 保持是三套口径。检查清单里的“建议减 X dB”对应回执字段 \texttt{suggestedTrimDb}。
 \end{itemize}
 
