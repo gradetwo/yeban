@@ -9048,7 +9048,7 @@ pub(super) fn export_result_line(
     };
     let peak = report
         .true_peak_dbtp
-        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBFS"));
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBTP"));
     let lufs = report
         .integrated_lufs
         .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} LUFS"));

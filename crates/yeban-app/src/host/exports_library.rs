@@ -6089,7 +6089,7 @@ pub fn wire_module_actions_with_shared(
                 ui.set_export_wav_range_readout("全曲".into());
             }
             ui.set_export_wav_preflight(
-                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBFS 时自动启用限制器".into(),
+                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器".into(),
             );
             ui.set_export_wav_result("".into());
             ui.set_export_wav_has_output(false);
@@ -6500,7 +6500,7 @@ pub fn wire_module_actions_with_shared(
             let worker_cancel = std::sync::Arc::clone(&cancel);
             ui.set_export_wav_preflight(
                 format!(
-                    "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBFS 时自动启用限制器）",
+                    "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）",
                     range.label
                 )
                 .into(),
@@ -6692,10 +6692,10 @@ pub fn wire_module_actions_with_shared(
                             }
                             if auto_limiter_engaged {
                                 warnings.push(format!(
-                                    "⚠ 预检真峰值 {} 超过 -0.1 dBFS，已自动启用母线限制器",
+                                    "⚠ 预检真峰值 {} 超过 -0.1 dBTP，已自动启用母线限制器",
                                     preflight_true_peak_dbfs.map_or_else(
                                         || "未测出".to_owned(),
-                                        |value| format!("{value:+.1} dBFS")
+                                        |value| format!("{value:+.1} dBTP")
                                     )
                                 ));
                             }
@@ -6755,18 +6755,18 @@ pub fn wire_module_actions_with_shared(
                                 export_result_line(&target_for_result, &range_for_result, &report);
                             let preflight_line = if auto_limiter_engaged {
                                 format!(
-                                    "预检真峰值 {}（阈值 -0.1 dBFS）· 已自动启用限制器",
+                                    "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器",
                                     preflight_true_peak_dbfs.map_or_else(
                                         || "未测出".to_owned(),
-                                        |value| format!("{value:+.1} dBFS")
+                                        |value| format!("{value:+.1} dBTP")
                                     )
                                 )
                             } else {
                                 let peak = preflight_true_peak_dbfs.map_or_else(
                                     || "未测出".to_owned(),
-                                    |value| format!("{value:+.1} dBFS"),
+                                    |value| format!("{value:+.1} dBTP"),
                                 );
-                                format!("预检真峰值 {peak} · 阈值 -0.1 dBFS · 未触发自动限制器")
+                                format!("预检真峰值 {peak} · 阈值 -0.1 dBTP · 未触发自动限制器")
                             };
                             if let Ok(mut slot) = last_output_for_worker.lock() {
                                 *slot = Some(report.path.clone());

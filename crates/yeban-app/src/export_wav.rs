@@ -1419,7 +1419,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     })
 }
 
-/// GUI 导出前预检的削波阈值（真峰值，dBFS）。
+/// GUI 导出前预检的削波阈值（真峰值，dBTP）。
 pub const GUI_LOOP_CLIP_GUARD_DBFS: f32 = -0.1;
 
 /// 一次 WAV 导出的完整执行读数。
