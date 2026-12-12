@@ -370,7 +370,7 @@ pub fn estimate_period_tracked(
         let lo = ((p * 0.75).round() as usize).max(min_lag);
         let hi = ((p * 1.33).round() as usize).min(max_lag);
         if hi > lo {
-            let values: Vec<f32> = if hi - lo <= 64 {
+            let values: Vec<f32> = if hi - lo <= 16 {
                 (lo..=hi)
                     .map(|lag| autocorr_at(samples, energy, lag))
                     .collect()
@@ -382,7 +382,7 @@ pub fn estimate_period_tracked(
             }
         }
     }
-    let values = if max_lag - min_lag <= 64 {
+    let values = if max_lag - min_lag <= 16 {
         (min_lag..=max_lag)
             .map(|lag| autocorr_at(samples, energy, lag))
             .collect()

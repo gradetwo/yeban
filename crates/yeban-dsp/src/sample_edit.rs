@@ -80,6 +80,14 @@ pub fn cents_between(measured_hz: f64, target_hz: f64) -> f32 {
     (1200.0 * log2(measured_hz / target_hz)) as f32
 }
 
+/// 构造 `n` 点 Hann 窗。
+fn build_hann_window(n: usize) -> Vec<f32> {
+    let denom = (n - 1) as f64;
+    (0..n)
+        .map(|i| 0.5 * (1.0 - cos(2.0 * core::f64::consts::PI * i as f64 / denom) as f32))
+        .collect()
+}
+
 /// 测量一个采样的基频：稳态窗＋逐窗跟踪＋中位数。
 #[must_use]
 pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<FundamentalMeasurement> {
@@ -89,12 +97,22 @@ pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<Fundamen
     let len = samples.len();
     let start = len / 5;
     let end = len * 4 / 5;
+    let hann = build_hann_window(MEASURE_WINDOW_SAMPLES);
+    let mut hann_dots = LagDotCache::new(&hann, 0, MEASURE_WINDOW_SAMPLES.saturating_sub(1));
+    let mut windowed = vec![0.0_f32; MEASURE_WINDOW_SAMPLES];
     let mut frequencies: Vec<f64> = Vec::new();
     let mut prev: Option<f32> = None;
     let mut pos = start;
     while pos + MEASURE_WINDOW_SAMPLES <= end {
         let window = &samples[pos..pos + MEASURE_WINDOW_SAMPLES];
-        if let Some(period) = estimate_in_window(window, sample_rate, prev) {
+        if let Some(period) = estimate_in_window_reused(
+            window,
+            &hann,
+            &mut hann_dots,
+            &mut windowed,
+            sample_rate,
+            prev,
+        ) {
             frequencies.push(f64::from(sample_rate) / f64::from(period));
             prev = Some(period);
         }
@@ -122,21 +140,142 @@ pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<Fundamen
     })
 }
 
-/// 一个窗内的基频估计：Hann 窗 → 粗估计 → 精修，返回周期（采样数）。
+/// 复用预计算 Hann 窗与 scratch 缓冲的窗内基频估计。
+fn estimate_in_window_reused(
+    window: &[f32],
+    hann: &[f32],
+    hann_dots: &mut LagDotCache<'_>,
+    windowed: &mut [f32],
+    sample_rate: f32,
+    prev: Option<f32>,
+) -> Option<f32> {
+    if window.len() < MEASURE_WINDOW_SAMPLES.min(512) {
+        return None;
+    }
+    for ((dst, &x), &w) in windowed.iter_mut().zip(window.iter()).zip(hann.iter()) {
+        *dst = x * w;
+    }
+    let coarse = estimate_period_tracked(windowed, sample_rate, 0.5, prev)?;
+    Some(refine_period_with_hann_cache(
+        windowed, hann, hann_dots, coarse,
+    ))
+}
+
+/// 一个窗内的基频估计（任意窗长回退路径）：Hann 窗 → 粗估计 → 精修，返回周期（采样数）。
 fn estimate_in_window(window: &[f32], sample_rate: f32, prev: Option<f32>) -> Option<f32> {
     if window.len() < MEASURE_WINDOW_SAMPLES.min(512) {
         return None;
     }
     let n = window.len();
-    let hann: Vec<f32> = (0..n)
-        .map(|i| 0.5 * (1.0 - cos(2.0 * core::f64::consts::PI * i as f64 / (n - 1) as f64) as f32))
-        .collect();
-    let windowed: Vec<f32> = window.iter().zip(hann.iter()).map(|(x, w)| x * w).collect();
-    let coarse = estimate_period_tracked(&windowed, sample_rate, 0.5, prev)?;
-    Some(refine_period(&windowed, &hann, coarse))
+    let hann = build_hann_window(n);
+    let mut hann_dots = LagDotCache::new(&hann, 0, n.saturating_sub(1));
+    let mut windowed = vec![0.0_f32; n];
+    estimate_in_window_reused(
+        window,
+        &hann,
+        &mut hann_dots,
+        &mut windowed,
+        sample_rate,
+        prev,
+    )
 }
 
-/// 分数位置采样（Catmull-Rom 三次插值）：`pos` 越界时钳到端点。
+/// 4 路展开的 `f64` 点积。
+#[inline]
+fn dot_f64(a: &[f32], b: &[f32]) -> f64 {
+    let n = a.len().min(b.len());
+    let a = &a[..n];
+    let b = &b[..n];
+    let mut s0 = 0.0_f64;
+    let mut s1 = 0.0_f64;
+    let mut s2 = 0.0_f64;
+    let mut s3 = 0.0_f64;
+    let (chunks_a, rem_a) = a.as_chunks::<4>();
+    let (chunks_b, rem_b) = b.as_chunks::<4>();
+    for (ca, cb) in chunks_a.iter().zip(chunks_b.iter()) {
+        s0 += f64::from(ca[0]) * f64::from(cb[0]);
+        s1 += f64::from(ca[1]) * f64::from(cb[1]);
+        s2 += f64::from(ca[2]) * f64::from(cb[2]);
+        s3 += f64::from(ca[3]) * f64::from(cb[3]);
+    }
+    let mut sum = (s0 + s1) + (s2 + s3);
+    for (&xa, &xb) in rem_a.iter().zip(rem_b.iter()) {
+        sum += f64::from(xa) * f64::from(xb);
+    }
+    sum
+}
+
+/// 按整数滞后 `m` 惰性缓存 `sum_{n=0..u} x[n] * x[n + m]`，供 Catmull-Rom 权重线性组合复用。
+struct LagDotCache<'a> {
+    samples: &'a [f32],
+    m_min: usize,
+    entries: Vec<Option<(usize, f64)>>,
+}
+
+impl<'a> LagDotCache<'a> {
+    fn new(samples: &'a [f32], m_min: usize, m_max: usize) -> Self {
+        let cap = m_max.saturating_sub(m_min) + 1;
+        Self {
+            samples,
+            m_min,
+            entries: vec![None; cap],
+        }
+    }
+
+    #[inline]
+    fn dot(&mut self, m: usize, u: usize) -> f64 {
+        let idx = m - self.m_min;
+        if let Some((u_cached, sum_cached)) = self.entries[idx] {
+            if u == u_cached {
+                return sum_cached;
+            }
+            if u > u_cached && u - u_cached <= 8 {
+                let mut sum = sum_cached;
+                for n in u_cached..u {
+                    sum += f64::from(self.samples[n]) * f64::from(self.samples[n + m]);
+                }
+                self.entries[idx] = Some((u, sum));
+                return sum;
+            }
+            if u < u_cached && u_cached - u <= 8 {
+                let mut sum = sum_cached;
+                for n in u..u_cached {
+                    sum -= f64::from(self.samples[n]) * f64::from(self.samples[n + m]);
+                }
+                self.entries[idx] = Some((u, sum));
+                return sum;
+            }
+        }
+        let sum = dot_f64(&self.samples[..u], &self.samples[m..m + u]);
+        self.entries[idx] = Some((u, sum));
+        sum
+    }
+
+    /// 借 Catmull-Rom 4 个常权重把 `sum_{n=0..u} x[n] * CR(x, n + k + t)` 因式分解为 4 次整数滞后点积。
+    #[inline]
+    fn mean_product_at_lag(&mut self, lag: f64) -> f64 {
+        let len = self.samples.len();
+        let usable = (len as f64 - lag - 2.0).floor() as usize;
+        if usable == 0 {
+            return f64::NEG_INFINITY;
+        }
+        let k = lag.floor() as usize;
+        let t = lag - k as f64;
+        let t2 = t * t;
+        let t3 = t2 * t;
+        let w0 = 0.5 * (-t + 2.0 * t2 - t3);
+        let w1 = 0.5 * (2.0 - 5.0 * t2 + 3.0 * t3);
+        let w2 = 0.5 * (t + 4.0 * t2 - 3.0 * t3);
+        let w3 = 0.5 * (-t2 + t3);
+        let d0 = self.dot(k - 1, usable);
+        let d1 = self.dot(k, usable);
+        let d2 = self.dot(k + 1, usable);
+        let d3 = self.dot(k + 2, usable);
+        (w0 * d0 + w1 * d1 + w2 * d2 + w3 * d3) / usable as f64
+    }
+}
+
+/// 分数位置采样（Catmull-Rom 三次插值）：`pos` 越界时钳到端点（仅用于极端边界回退）。
 fn fractional_sample(samples: &[f32], pos: f64) -> f64 {
     let len = samples.len();
     if len == 0 {
@@ -161,7 +300,7 @@ fn fractional_sample(samples: &[f32], pos: f64) -> f64 {
         + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t)
 }
 
-/// 分数滞后的自相关（按重叠点数归一的均值积）：三角包络被除掉，峰顶即真周期。
+/// 分数滞后的自相关（按重叠点数归一的均值积）：极端边界回退路径。
 fn mean_product_at_lag(samples: &[f32], lag: f64) -> f64 {
     let usable = (samples.len() as f64 - lag - 2.0).floor() as usize;
     if usable == 0 {
@@ -175,7 +314,56 @@ fn mean_product_at_lag(samples: &[f32], lag: f64) -> f64 {
 }
 
 /// 精修周期：以粗估计为中心 ±2% 做黄金分割搜索，最大化**窗归一化**的分数滞后自相关。
-fn refine_period(windowed: &[f32], window: &[f32], coarse: f32) -> f32 {
+fn refine_period_with_hann_cache(
+    windowed: &[f32],
+    window: &[f32],
+    hann_dots: &mut LagDotCache<'_>,
+    coarse: f32,
+) -> f32 {
+    let coarse = f64::from(coarse);
+    let (mut lo, mut hi) = (coarse * 0.98, coarse * 1.02);
+    let len = windowed.len();
+    let can_factor = lo.is_finite()
+        && hi.is_finite()
+        && lo >= 1.0
+        && hi < (len as f64 - 2.0)
+        && window.len() == len;
+    let inv_phi = (sqrt(5.0) - 1.0) / 2.0;
+
+    if can_factor {
+        let k_min = lo.floor() as usize;
+        let k_max = hi.floor() as usize;
+        let mut sig_dots = LagDotCache::new(windowed, k_min - 1, k_max + 2);
+        let mut score = |lag: f64| -> f64 {
+            let numerator = sig_dots.mean_product_at_lag(lag);
+            let denominator = hann_dots.mean_product_at_lag(lag);
+            if denominator <= 0.0 || !numerator.is_finite() {
+                return f64::NEG_INFINITY;
+            }
+            numerator / denominator
+        };
+        let mut c = hi - inv_phi * (hi - lo);
+        let mut d = lo + inv_phi * (hi - lo);
+        let mut fc = score(c);
+        let mut fd = score(d);
+        for _ in 0..40 {
+            if fc > fd {
+                hi = d;
+                d = c;
+                fd = fc;
+                c = hi - inv_phi * (hi - lo);
+                fc = score(c);
+            } else {
+                lo = c;
+                c = d;
+                fc = fd;
+                d = lo + inv_phi * (hi - lo);
+                fd = score(d);
+            }
+        }
+        return ((lo + hi) / 2.0) as f32;
+    }
+
     let score = |lag: f64| -> f64 {
         let numerator = mean_product_at_lag(windowed, lag);
         let denominator = mean_product_at_lag(window, lag);
@@ -184,9 +372,6 @@ fn refine_period(windowed: &[f32], window: &[f32], coarse: f32) -> f32 {
         }
         numerator / denominator
     };
-    let coarse = f64::from(coarse);
-    let (mut lo, mut hi) = (coarse * 0.98, coarse * 1.02);
-    let inv_phi = (sqrt(5.0) - 1.0) / 2.0;
     let mut c = hi - inv_phi * (hi - lo);
     let mut d = lo + inv_phi * (hi - lo);
     let mut fc = score(c);

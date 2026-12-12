@@ -125,6 +125,8 @@ pub fn clipper_shape_mixed(params: ClipperParams, x: f32) -> f32 {
 /// 软削波器（立体声；每声道一组过采样级联状态）。
 pub struct Clipper {
     params: ClipperParams,
+    curve: ClipperCurve,
+    stage_count: usize,
     stages_l: [Oversampler2x; 3],
     stages_r: [Oversampler2x; 3],
     buf_a: Vec<f32>,
@@ -143,8 +145,11 @@ impl Clipper {
     /// 构造一个**未配置**的实例（直通）。
     #[must_use]
     pub fn new() -> Self {
+        let params = ClipperParams::DEFAULT.sanitised();
         Self {
-            params: ClipperParams::DEFAULT,
+            params,
+            curve: ClipperCurve::from_sanitised(params),
+            stage_count: params.oversample_stages(),
             stages_l: [Oversampler2x::new(); 3],
             stages_r: [Oversampler2x::new(); 3],
             buf_a: Vec::new(),
@@ -173,7 +178,10 @@ impl Clipper {
 
     /// 写参数（`sanitised()` 后存入；不清时间状态，与 `TapeSaturation::set_params` 同纪律）。
     pub fn set_params(&mut self, params: ClipperParams) {
-        self.params = params.sanitised();
+        let sanitised = params.sanitised();
+        self.params = sanitised;
+        self.curve = ClipperCurve::from_sanitised(sanitised);
+        self.stage_count = sanitised.oversample_stages();
     }
 
     /// 当前参数（已 `sanitised`）。
@@ -214,11 +222,12 @@ impl Clipper {
                 buf_a,
                 buf_b,
                 scratch,
-                params,
+                curve,
+                stage_count,
                 ..
             } = &mut *self;
-            process_channel(params, stages_l, buf_a, buf_b, scratch, l);
-            process_channel(params, stages_r, buf_a, buf_b, scratch, r);
+            process_channel(*curve, *stage_count, stages_l, buf_a, buf_b, scratch, l);
+            process_channel(*curve, *stage_count, stages_r, buf_a, buf_b, scratch, r);
             offset += n;
         }
     }
@@ -237,10 +246,11 @@ impl Clipper {
                 buf_a,
                 buf_b,
                 scratch,
-                params,
+                curve,
+                stage_count,
                 ..
             } = &mut *self;
-            process_channel(params, stages_l, buf_a, buf_b, scratch, slice);
+            process_channel(*curve, *stage_count, stages_l, buf_a, buf_b, scratch, slice);
             offset += n;
         }
     }
@@ -277,36 +287,87 @@ impl ClipperCurve {
     }
 
     #[inline]
-    fn shape_mixed(self, x: f32) -> f32 {
-        let x = finite_or_zero(x);
-        let v = x * self.drive_gain;
-        let a = v.abs();
-        let wet = if a <= 0.0 {
-            0.0
-        } else if a <= self.knee_start {
-            v
-        } else if self.knee_db <= 0.0 {
-            self.ceiling.copysign(v)
+    fn shape_slice(self, samples: &mut [f32]) {
+        let drive_gain = self.drive_gain;
+        let ceiling = self.ceiling;
+        let knee_start = self.knee_start;
+        let width = self.width;
+        let mix = self.mix;
+        let dry = self.dry;
+        if self.knee_db <= 0.0 {
+            if mix == 1.0 && dry == 0.0 {
+                for slot in samples.iter_mut() {
+                    let x = finite_or_zero(*slot);
+                    let v = x * drive_gain;
+                    let a = v.abs();
+                    let wet = if a <= 0.0 {
+                        0.0
+                    } else if a <= knee_start {
+                        v
+                    } else {
+                        ceiling.copysign(v)
+                    };
+                    *slot = dry * x + wet;
+                }
+            } else {
+                for slot in samples.iter_mut() {
+                    let x = finite_or_zero(*slot);
+                    let v = x * drive_gain;
+                    let a = v.abs();
+                    let wet = if a <= 0.0 {
+                        0.0
+                    } else if a <= knee_start {
+                        v
+                    } else {
+                        ceiling.copysign(v)
+                    };
+                    *slot = dry * x + mix * wet;
+                }
+            }
+        } else if mix == 1.0 && dry == 0.0 {
+            for slot in samples.iter_mut() {
+                let x = finite_or_zero(*slot);
+                let v = x * drive_gain;
+                let a = v.abs();
+                let wet = if a <= 0.0 {
+                    0.0
+                } else if a <= knee_start {
+                    v
+                } else {
+                    let shaped = knee_start + width * (1.0 - libm::expf(-(a - knee_start) / width));
+                    shaped.copysign(v)
+                };
+                *slot = dry * x + wet;
+            }
         } else {
-            let shaped = self.knee_start
-                + self.width * (1.0 - libm::expf(-(a - self.knee_start) / self.width));
-            shaped.copysign(v)
-        };
-        self.dry * x + self.mix * wet
+            for slot in samples.iter_mut() {
+                let x = finite_or_zero(*slot);
+                let v = x * drive_gain;
+                let a = v.abs();
+                let wet = if a <= 0.0 {
+                    0.0
+                } else if a <= knee_start {
+                    v
+                } else {
+                    let shaped = knee_start + width * (1.0 - libm::expf(-(a - knee_start) / width));
+                    shaped.copysign(v)
+                };
+                *slot = dry * x + mix * wet;
+            }
+        }
     }
 }
 
 /// 单声道一小块：过采样往返 + 高率域曲线/干湿。
 fn process_channel(
-    params: &ClipperParams,
+    curve: ClipperCurve,
+    stage_count: usize,
     stages: &mut [Oversampler2x; 3],
     buf_a: &mut [f32],
     buf_b: &mut [f32],
     scratch: &mut [f32],
     data: &mut [f32],
 ) {
-    let params = params.sanitised();
-    let stage_count = params.oversample_stages();
     if data.iter().all(|&s| s.to_bits() == 0)
         && stages
             .iter()
@@ -315,11 +376,8 @@ fn process_channel(
     {
         return;
     }
-    let curve = ClipperCurve::from_sanitised(params);
     if stage_count == 0 {
-        for slot in data.iter_mut() {
-            *slot = curve.shape_mixed(*slot);
-        }
+        curve.shape_slice(data);
         return;
     }
     let n = data.len();
@@ -332,9 +390,7 @@ fn process_channel(
         core::mem::swap(&mut src, &mut dst);
         cur *= 2;
     }
-    for slot in src[..cur].iter_mut() {
-        *slot = curve.shape_mixed(*slot);
-    }
+    curve.shape_slice(&mut src[..cur]);
     for stage in stages.iter_mut().take(stage_count).skip(1).rev() {
         stage.downsample(&src[..cur], &mut dst[..cur / 2], scratch);
         core::mem::swap(&mut src, &mut dst);
