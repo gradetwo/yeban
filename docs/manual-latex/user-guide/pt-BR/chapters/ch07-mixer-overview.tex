@@ -55,6 +55,8 @@ A leitura de pan sempre mostra \texttt{PAN} mais um valor: \texttt{PAN C} centra
 
 Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) cobrem todo o curso de esquerda a direita; arrastar para a direita aumenta e para a esquerda diminui, com limite nas pontas. Um clique duplo nessa área centraliza a faixa (\texttt{PAN C}); A leitura de pan do master não fica no Mixer: ela está na linha master do inspetor esquerdo (I) e aceita o mesmo arrasto e o mesmo clique duplo.
 
+Termos de acessibilidade (leitor de tela): o fader da tira de canal é um controle deslizante de acessibilidade cujo passo do leitor de tela é de 0.1 dB por unidade (\texttt{FADER\_A11Y\_STEP\_DB}, \texttt{host/tracks\_mixer.rs}); o resultado é limitado a $-60\ldots{}+6$ dB e quantizado em 0.1 dB. Definir o valor diretamente (set-value) segue os mesmos termos: primeiro limitar a $-60\ldots{}+6$ dB, depois quantizar em 0.1 dB; valores não finitos são rejeitados. O fader master segue os mesmos termos. A leitura de pan da tira de canal também é um controle deslizante de acessibilidade que pode ser definido diretamente de $-100$ a $100$ (porcentagem; negativo à esquerda, positivo à direita, 0 no centro; já registrado no capítulo 3 e repetido aqui). Diferentemente do fader, um valor de pan fora da faixa (fora de $-100\ldots{}100$ ou não finito) não é limitado: é rejeitado e o valor anterior é mantido.
+
 \subsection{Pan em quatro camadas e entrega mono}
 
 O pan não é apenas um valor da tira de canal. Abaixo da camada de faixa existem

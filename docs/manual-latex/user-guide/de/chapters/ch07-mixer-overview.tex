@@ -61,6 +61,8 @@ Die Panoramaanzeige steht immer aus \texttt{PAN} plus Wert: \texttt{PAN C} mitti
 
 Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) entsprechen dem ganzen Weg von links nach rechts; nach rechts erhöht, nach links verringert, an den Enden begrenzt. Doppelklick auf diese Anzeigefläche zentriert die Spur (\texttt{PAN C}); Die Master-Panoramaanzeige sitzt nicht im Mischpult, sondern in der Master-Zeile des linken Inspektors (I); sie unterstützt dasselbe Ziehen und Zurücksetzen per Doppelklick.
 
+Barrierefreiheit (Screenreader): Der Fader des Kanalzugs ist ein Barrierefreiheits-Regler, dessen Screenreader-Schritt 0.1 dB pro Einheit beträgt (\texttt{FADER\_A11Y\_STEP\_DB}, \texttt{host/tracks\_mixer.rs}); das Ergebnis wird auf $-60\ldots{}+6$ dB begrenzt und auf 0.1 dB quantisiert. Direktes Setzen des Werts (set-value) folgt denselben Regeln: zuerst auf $-60\ldots{}+6$ dB begrenzen, dann auf 0.1 dB quantisieren; nicht endliche Werte werden abgelehnt. Für den Master-Fader gilt dasselbe. Die Panoramaanzeige des Kanalzugs ist ebenfalls ein Barrierefreiheits-Regler und kann direkt von $-100$ bis $100$ gesetzt werden (Prozent; negativ links, positiv rechts, 0 Mitte; bereits in Kapitel 3 eingetragen und hier wiederholt). Anders als beim Fader wird ein Panorama-Setzwert außerhalb des Bereichs (außerhalb von $-100\ldots{}100$ oder nicht endlich) nicht begrenzt, sondern abgelehnt, und der bisherige Wert bleibt bestehen.
+
 \subsection{Panorama in vier Ebenen und Mono-Ausgabe}
 
 Panorama ist nicht nur ein Wert im Kanalzug. Unter der Spurebene liegen drei

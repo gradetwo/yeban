@@ -48,6 +48,8 @@ The pan readout is always \texttt{PAN} plus a value: \texttt{PAN C} centred, \te
 
 Drag horizontally on the channel-strip pan readout to change pan: 36 px spans full left to full right; dragging right increases and left decreases, clamped at the ends. Double-click that readout area to centre the track (\texttt{PAN C}); the master pan readout supports the same drag and double-click reset.
 
+Accessibility (screen-reader) terms: the channel-strip fader is an accessibility slider whose screen-reader step is 0.1 dB per unit (\texttt{FADER\_A11Y\_STEP\_DB}, \texttt{host/tracks\_mixer.rs}); the stepped result is clamped to $-60\ldots{}+6$ dB and quantized to 0.1 dB. Setting the value directly (set-value) follows the same terms: clamp to $-60\ldots{}+6$ dB first, then quantize to 0.1 dB, and non-finite values are rejected. The master fader follows the same terms. The channel-strip pan readout is also an accessibility slider that can be set directly from $-100$ to $100$ (percent; negative is left, positive is right, 0 is center; already registered in Chapter 3 and repeated here). Unlike the fader, an out-of-range pan set-value (outside $-100\ldots{}100$ or non-finite) is not clamped; it is rejected and the previous value is kept.
+
 \subsection{Pan across four layers, and mono delivery}
 
 Pan is not only a channel-strip value. Below the track layer sit three more:

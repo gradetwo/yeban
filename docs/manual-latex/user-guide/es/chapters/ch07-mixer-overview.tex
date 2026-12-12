@@ -58,6 +58,8 @@ La lectura de panorama siempre muestra \texttt{PAN} más un valor: \texttt{PAN C
 
 Arrastra horizontalmente sobre la lectura de panorama del canal: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) recorren toda la gama de izquierda a derecha; hacia la derecha aumenta y hacia la izquierda disminuye, con topes en los extremos. Haz doble clic en esa zona para centrar la pista (\texttt{PAN C}); La lectura de panorama del master no está en el mezclador: vive en la fila maestra del inspector izquierdo (I) y admite el mismo arrastre y doble clic.
 
+Términos de accesibilidad (lector de pantalla): el fader de la tira de canal es un deslizador de accesibilidad cuyo paso del lector de pantalla es de 0.1 dB por unidad (\texttt{FADER\_A11Y\_STEP\_DB}, \texttt{host/tracks\_mixer.rs}); el resultado se limita a $-60\ldots{}+6$ dB y se cuantiza a 0.1 dB. Fijar el valor directamente (set-value) sigue los mismos términos: primero limitar a $-60\ldots{}+6$ dB y luego cuantizar a 0.1 dB; los valores no finitos se rechazan. El fader maestro sigue los mismos términos. La lectura de panorama de la tira de canal también es un deslizador de accesibilidad que puede fijarse directamente de $-100$ a $100$ (porcentaje; negativo a la izquierda, positivo a la derecha, 0 en el centro; ya registrado en el capítulo 3 y repetido aquí). A diferencia del fader, un valor de panorama fuera de rango (fuera de $-100\ldots{}100$ o no finito) no se limita: se rechaza y se conserva el valor anterior.
+
 \subsection{Panorama en cuatro capas y entrega mono}
 
 El panorama no es solo un valor de la tira de canal. Bajo la capa de pista hay

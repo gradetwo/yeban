@@ -54,7 +54,7 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[Cmd/Ctrl+S] Save project; Cmd/Ctrl+Shift+S save as.
   \item[Cmd/Ctrl+Z] Undo; Cmd/Ctrl+Shift+Z redo; Cmd+Y and Ctrl+Y also redo on every platform, macOS included.
 
-  \item[Tab] View switch (canvas focus only); F5 Session view, F6 Arrangement view.
+  \item[Tab] View switch (canvas focus only); F5 Session view, F6 Arrangement view. The consequence of this navigation model, stated plainly: the controls of the main window cannot be walked one by one with Tab --- with the canvas focused, Tab switches view and Shift+Tab opens the device rack (the same action as F9, not reverse focus traversal); only during text input outside IME composition do Tab and Shift+Tab move focus between fields (see ``The IME exception'' below; for Tab traversal inside dialogs see ``Focus traversal inside dialogs''). Keyboard users operate the interface through the shortcuts in this chapter and screen-reader accessibility actions, not through a Tab order.
   \item[Cmd/Ctrl+K] Open the command palette.
   \item[Alt+1 / Alt+2] Switch to the Session / Arrangement view.
   \item[Z] Fit the selection to the viewport.

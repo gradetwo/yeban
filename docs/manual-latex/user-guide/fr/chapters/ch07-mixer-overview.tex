@@ -52,6 +52,8 @@ La lecture de panoramique affiche toujours \texttt{PAN} suivi d'une valeur : \te
 
 Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; La lecture de panoramique du master n'est pas dans la console : elle se trouve dans la ligne master de l'inspecteur de gauche (I), qui accepte le même glissement et le même double-clic.
 
+Conditions d'accessibilité (lecteur d'écran) : le fader de la tranche de console est un curseur d'accessibilité dont le pas du lecteur d'écran vaut 0.1 dB par unité (\texttt{FADER\_A11Y\_STEP\_DB}, \texttt{host/tracks\_mixer.rs}) ; le résultat est limité à $-60\ldots{}+6$ dB et quantifié à 0.1 dB. Le réglage direct de la valeur (set-value) suit les mêmes conditions : limiter d'abord à $-60\ldots{}+6$ dB, puis quantifier à 0.1 dB ; les valeurs non finies sont rejetées. Le fader master suit les mêmes conditions. La lecture du panoramique de la tranche est aussi un curseur d'accessibilité réglable directement de $-100$ à $100$ (pourcentage ; négatif à gauche, positif à droite, 0 au centre ; déjà enregistré au chapitre 3 et répété ici). Contrairement au fader, une valeur de panoramique hors plage (hors de $-100\ldots{}100$ ou non finie) n'est pas limitée : elle est rejetée et l'ancienne valeur est conservée.
+
 \subsection{Panoramique sur quatre couches et livraison mono}
 
 Le panoramique n'est pas qu'une valeur de tranche de canal. Sous la couche de
