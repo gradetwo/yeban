@@ -6554,7 +6554,7 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
             store::guard_file_output_with_extensions(
                 &path,
                 Some(domain.active_path().expect("require_active 已保证")),
-                &["musicxml"],
+                &store::MUSICXML_EXPORT_EXTENSIONS,
             )?;
             export.land_path = Some(path.clone());
             Some(path)

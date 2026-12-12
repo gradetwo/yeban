@@ -850,6 +850,12 @@ const PROJECT_EXTENSION: &str = "yeban";
 /// 工程锁文件名后缀。
 const PROJECT_LOCK_SUFFIX: &str = ".yeban.lock";
 
+/// `yeban_export_musicxml` 接受的产物扩展名（不含点）：`.musicxml` 与 `.mxl`。
+///
+/// F-07a：GUI 导入过滤与两侧 `read_score` 解析器都按 `.mxl` 走 zip 腿，导出守卫
+/// 曾只认 `musicxml`，把合法 `.mxl` 产物拒在门外。
+pub(crate) const MUSICXML_EXPORT_EXTENSIONS: [&str; 2] = ["musicxml", "mxl"];
+
 /// 生成一个**文件**产物：校验扩展名、拒绝目录/受保护目标。
 pub(crate) fn guard_file_output(
     output: &Path,
@@ -1194,6 +1200,35 @@ mod export_sandbox_tests {
         let err = guard_export_root_with(&resolved_outside, &outside, Some(&root))
             .expect_err("outside root must be rejected");
         assert!(format!("{err:?}").contains("导出沙箱根目录"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod musicxml_export_extensions_tests {
+    use super::*;
+
+    /// F-07a 判据：`.mxl` 与 `.musicxml` 都通过导出守卫（此前 `.mxl` 被拒）。
+    #[test]
+    fn guard_accepts_mxl_and_musicxml() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-musicxml-ext-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+        for name in ["score.musicxml", "score.mxl"] {
+            let path = dir.join(name);
+            guard_file_output_with_extensions(&path, None, &MUSICXML_EXPORT_EXTENSIONS)
+                .unwrap_or_else(|error| panic!("{name} 应通过：{error:?}"));
+        }
+        // 红对照：非 MusicXML 后缀仍拒。
+        let rejected = dir.join("score.xml");
+        assert!(
+            guard_file_output_with_extensions(&rejected, None, &MUSICXML_EXPORT_EXTENSIONS)
+                .is_err(),
+            "score.xml 应被拒"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

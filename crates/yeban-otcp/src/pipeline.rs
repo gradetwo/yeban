@@ -311,7 +311,7 @@ impl OtcpDriver {
                 format!("源 WAV 须为绝对路径：{}", request.source_wav.display()),
             ));
         }
-        if request.source_wav.extension().and_then(|e| e.to_str()) != Some("wav") {
+        if !source_extension_is_wav(&request.source_wav) {
             return Err(OtcpError::new(
                 "otcpNotConfigured",
                 format!("源文件须为 .wav：{}", request.source_wav.display()),
@@ -1038,6 +1038,17 @@ fn enrich_render_failed(
 }
 
 /// 找包含 `sec` 的音符间隙：`{prev_note_end_sec, next_note_start_sec}`。
+/// OTCP 源文件后缀判定（F-06）：**大小写不敏感**，与全仓其余入口同口径。
+///
+/// 只放宽大小写（`.WAV` / `.Wave` / `.wAv`）；`.wave` 仍不接受——`source_wav`
+/// 是这条入口的设计面，不在此扩接受面。
+#[must_use]
+fn source_extension_is_wav(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("wav"))
+}
+
 fn gap_around(notes: &[Note], sec: f64) -> Value {
     let mut prev_end: Option<f64> = None;
     let mut next_start: Option<f64> = None;
@@ -1253,5 +1264,38 @@ fn write_self_test_record(config: &OtcpConfig, record: &SelfTestRecord) {
     };
     if fs::write(&tmp, text).is_ok() {
         let _ = fs::rename(&tmp, &final_path);
+    }
+}
+
+#[cfg(test)]
+mod source_wav_extension_tests {
+    use super::source_extension_is_wav;
+    use std::path::Path;
+
+    /// F-06 正判据：`.wav` 的大小写变体一律通过（此前 `.WAV` 被精确比较拒收）。
+    ///
+    /// ⚠ `.Wave` 是四字母 `wave`（不是 `wav`）的大小写变体，按「wave 仍拒」的
+    /// 设计面留在红对照里——审计原文把 `.Wave` 写进正判据属笔误。
+    #[test]
+    fn wav_extension_accepts_any_case() {
+        for path in [".wav", ".WAV", ".wAv", ".wAV", ".Wav"] {
+            let name = format!("source{path}");
+            assert!(source_extension_is_wav(Path::new(&name)), "{path} 应通过");
+        }
+    }
+
+    /// F-06 红对照：`.wave`/`.mp3` 仍拒（不扩接受面），无后缀也拒。
+    #[test]
+    fn wav_extension_still_rejects_others() {
+        for name in [
+            "source.wave",
+            "source.WAVE",
+            "source.Wave",
+            "source.mp3",
+            "source",
+            "source.wav.bak",
+        ] {
+            assert!(!source_extension_is_wav(Path::new(name)), "{name} 应被拒");
+        }
     }
 }
