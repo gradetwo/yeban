@@ -140,7 +140,7 @@ Parameter & Meaning & Range & Default \\
 \texttt{limiter\_threshold\_db} & Level where limiting begins & −30–0 dBFS & −1 dBFS \\
 \texttt{limiter\_ceiling\_db} & Maximum output ceiling & −6–0 dBFS & −0.3 dBFS \\
 \texttt{limiter\_release\_ms} & Release time & 10–1000 ms & 80 ms \\
-\texttt{limiter\_lookahead} & Lookahead length & 1–192 samples & 48 samples \\
+\texttt{limiter\_lookahead} & Lookahead length & 1–192 frames & 48 frames \\
 \texttt{limiter\_true\_peak} & 0 = sample peak; 1 = true-peak detection & 0/1 & 1 \\
 \hline
 \end{tabular}
@@ -168,26 +168,59 @@ Reading & Source & Can it be a delivery reference? \\
 \hline
 Mixer master LUFS & BS.1770 momentary reading, K-weighted, 400 ms sliding window & only a rough level guide; not BS.1770 gated integrated loudness, so do not report ``the song is $-14$ LUFS'' from it \\
 Control-room short-term LUFS & BS.1770 3 s short-term reading from the same master meter; updated at runtime & a live monitoring reading; not gated integrated loudness, and not the post-export measurement \\
-Control-room integrated LUFS & BS.1770 gated integrated loudness accumulated from 400 ms blocks; updated at runtime & a live monitoring reading; the post-export line remains the delivery measurement \\
+Control-room integrated LUFS & a UI-side approximation: each UI poll keeps only the newest 400 ms momentary frame and feeds a gated histogram accumulator (0.1 LU bins, $-70$ LUFS floor, $-10$ LU relative gate), not a 100 ms-stepped sequence of gated blocks & weighting follows the UI poll, not audio time; the algorithm differs from the offline gated integral, so the same-named number can differ systematically; it is a live monitoring value, and the post-export line remains the delivery measurement \\
+
+Control-room integrated LUFS & BS.1770 gated integrated loudness (approximate: fed the momentary reading at each new UI-snapshot quantum; see below); updated at runtime & a live monitoring reading; the post-export line remains the delivery measurement \\
 Control-room dBTP & 4$\times$ inter-sample true-peak hold from the master meter; updated at runtime & a live monitoring reading; the post-export line remains the delivery measurement \\
-Post-export measurement & 16$\times$ true peak, gated integrated LUFS, LRA & the only usable delivery reading; unmeasurable values are printed as ``not measured'' \\
+Post-export measurement & after export, five measurements: integrated LUFS, LRA, 16$\times$ true peak, max momentary, max short-term & the only usable delivery reading; all five are written into the file's bext v2 EBU R128 loudness block; unmeasurable values are printed as ``not measured'' \\
 \hline
 \end{tabular}
 \caption{LUFS in the UI versus the post-export measurement}
 \label{tab:loudness-readings}
 \end{table}
 
+The true-peak hold uses the same ballistics as the mixer meters: peak hold decays exponentially at $20$ dB/s rather than holding for $N$ seconds and then dropping; the RMS time constant is $\tau=300$ ms; the default rate is $375$ frames/s, where a ``frame'' is one quantum, reset as \texttt{sample\_rate} / \texttt{block\_frames}.
+
 This is not nitpicking about names. The master reading is a BS.1770 momentary reading, K-weighted, over a 400 ms sliding window; it has no gating and no 3 s short-term window. It can tell you roughly how loud the program is, but it cannot prove ``this song reaches $-14$ LUFS''. In the current build the control room's integrated LUFS, 3 s short-term LUFS and dBTP fields are live readings: integrated loudness accumulates from gated 400 ms blocks, short-term loudness uses a 3 s window, and dBTP holds a 4$\times$ inter-sample peak. They update at runtime and are no longer placeholders, but they are monitoring values; the post-export measurement line remains the delivery reading. To get that delivery reading, export once and read the measurement line.
+
+This is not nitpicking about names. The master reading is a BS.1770 momentary reading, K-weighted, over a 400 ms sliding window; it has no gating and no 3 s short-term window. It can tell you roughly how loud the program is, but it cannot prove ``this song reaches $-14$ LUFS''. In the current build the control room's integrated LUFS, 3 s short-term LUFS and dBTP fields are live readings: integrated loudness is gated but does not accumulate strictly block by block over 400 ms blocks; it is fed the current momentary reading at each new UI quantum, weighted by the UI polling cadence, and is therefore approximate, short-term loudness uses a 3 s window, and dBTP holds a 4$\times$ inter-sample peak. They update at runtime and are no longer placeholders, but they are monitoring values; the post-export measurement line remains the delivery reading. To get that delivery reading, export once and read the measurement line.
 
 \screenshot{export-wav-dialog}{WAV export dialog: sample rate, bit depth, duration, bus limiter switch, and the post-export measurement line}
 
-The three numbers in the post-export line are:
+The five numbers in the post-export line are:
 
 \begin{itemize}
-  \item \textbf{True peak}: a dBFS reading from 16$\times$ oversampling; 0 is full scale, positive values are over.
+  \item \textbf{True peak}: a dBTP reading from 16$\times$ oversampling; 0 is full scale, positive values are over.
   \item \textbf{Integrated loudness}: BS.1770-4 gated integrated LUFS; programs shorter than 400 ms, or entirely below the absolute gate, show ``not measured''.
-  \item \textbf{LRA}: P95$-$P10 of the 3 s short-term histogram with a $-20$ LU relative gate; shorter than 3 s, or no short-term value above the gate, shows ``not measured''.
+  \item \textbf{LRA}: P95$-$P10 of the 3 s short-term histogram with a $-20$ LU relative gate; shorter than 3 s, or no short-term value above the gate, shows ``not measured''. Short-term values are sampled on a 1 s step, not a 100 ms step.
+  \item \textbf{Max momentary}: the loudest 400 ms momentary LUFS in the song; it tells you how loud the loudest instant is, not the integrated loudness.
+  \item \textbf{Max short-term}: the loudest 3 s short-term LUFS in the song; it tells you how loud the loudest three seconds are, not the integrated loudness.
 \end{itemize}
+
+All five (integrated LUFS, LRA, 16$\times$ true peak, max momentary, max short-term) go into the exported file's bext v2 EBU R128 loudness block (\texttt{to\_bext\_loudness}); reopening that WAV shows the same numbers, so you need not listen again.
+
+Reset rules: stopping or pausing the transport clears the integrated loudness and the true-peak hold (every pump tick checks whether playback is running and clears when it is not); loop playback keeps accumulating and does not clear; rebuilding the engine or switching streams also resets both.
+
+At sample rates outside 44.1/48/88.2/96/192 kHz the live meters have no K-weighting and therefore no LUFS reading: mixer LUFS and the Control Room integrated and short-term readouts all show \texttt{--}. This differs from export normalisation, which fails outright at those rates; the live meters simply go quiet, so do not conflate the two.
+
+\texttt{--} means not measured or stale; stale means 12 consecutive ticks without a fresh quantum; rebuilding the engine or switching streams also resets the integrated value and the true-peak hold.
+
+The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) value, not an integrated curve and not a short-term curve; do not read it as the song's integrated loudness.
+
+\subsection{Loudness history, level statistics and field register}
+
+The following registers the data surfaces that actually exist in the current build; do not assume a loudness-history feature from another DAW:
+
+\begin{itemize}
+  \item \textbf{The \texttt{bext} v2 loudness block}: besides integrated loudness, LRA and maximum true peak, the offline mastering measurement also measures maximum momentary (400 ms) \texttt{max\_momentary\_lufs} and maximum short-term (3 s) \texttt{max\_short\_term\_lufs}. All five values are written only into the EBU R128 loudness block of a \texttt{bext} v2 chunk in WAV/BW64 (integrated, LRA, maximum true peak, maximum momentary, maximum short-term); maximum momentary and maximum short-term do not appear in the export report, in the on-screen measurement line, or in MCP responses. An unmeasurable value is written as the unknown sentinel, never as a fake 0; \texttt{bext} v1 has no loudness fields and cannot carry them.
+  \item \textbf{No loudness history curve or series export}: the internal 3 s short-term series sampled every 1 s (\texttt{short\_term\_values}) exists only to compute LRA and has no production consumer; there is no loudness history graph in the UI and no CSV or other series export. The live side has only a histogram accumulator, and the MCP side only the 64-reading tail below.
+  \item \textbf{MCP readings history}: \texttt{readingsStream} in \texttt{yeban\_query\_engine\_state} keeps only the most recent 64 engine readings. Pass the previous response's \texttt{readingsRevision} as the \texttt{since} cursor to get only readings with a higher revision; a cursor that has aged out of the 64-reading tail returns \texttt{agedOut} with no increments. Each reading carries five loudness fields, \texttt{integratedLufs}, \texttt{momentaryLufs}, \texttt{shortTermLufs}, \texttt{loudnessRangeLu} and \texttt{truePeakDbtp}; a \texttt{null} field means not measured, or no host-engine mirror, not 0.
+  \item \textbf{Export level-statistics fields}: \texttt{headroomDb} is the headroom, equal to $-\texttt{truePeakDbtp}$ (negative means already over; \texttt{null} when unmeasurable); \texttt{clippedSamples} counts samples with $|sample|>1.0$ that the 24-bit quantizer will clamp to $\pm1.0$; \texttt{limiter\_reductions} (note the underscore spelling) counts the samples the export bus limiter reduced this time; \texttt{loudestSource} is the source with the largest per-source peak. If the loudest source itself is not over full scale yet the master still clips, the clipping comes from several sources summing, and reducing that one source alone will not fix it; reduce the master as suggested, or rebalance source by source.
+  \item \textbf{Meter constants}: peak-hold release is 20 dB/s; smoothed RMS is a first-order low-pass with time constant $\tau=300$ ms; after more than 12 consecutive ticks with no new quantum the meters are stale, the bars grey out and the text shows \texttt{--}; the crest factor removed by the clipper stage is reported in the loudness-normalization report as \texttt{crestReductionDb}.
+  \item \textbf{The live integrated reading is approximate}: the control-room integrated value does not accumulate strictly block by block over 400 ms blocks. Each time a UI snapshot sees a new master-bus quantum, the current momentary reading is fed once into the gated histogram accumulator, so the weighting follows the UI polling cadence and the result is an approximation; the post-export measurement remains the delivery value. While playback is stopped, every meter tick clears the overload latches, the integrated accumulation and the true-peak hold, so playing again after a stop integrates from zero rather than continuing the pre-stop accumulation.
+\end{itemize}
+
+Band energy and this section's loudness readings are two different measures: the unified landing point is Section~\ref{sec:spectrum-analysis} --- no real-time spectrum analyzer (RTA), only the offline song overview's 8 bands (pink-tilt compensation 4.5 dB/oct, $-120$ dB floor when there is no energy). Do not substitute band readings for LUFS, or infer band distribution from LUFS.
 
 \section{Export options and loudness targets}
 
@@ -202,7 +235,7 @@ Control & Default & Semantics \\
 \hline
 Output path & none & browse or type; filling the path does not export \\
 Sample rate & \texttt{auto} & follows the project, or choose \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} or \texttt{192000}; it does not display the project rate, so do not read \texttt{auto} as a fixed 48 kHz \\
-Bit depth & \texttt{24} & 16/24-bit integers use TPDF dither; 32f floats pass through without dither \\
+Bit depth & \texttt{24} & 16/24-bit integers in WAV/BW64 use TPDF dither, FLAC rounds deterministically without dither; 32f floats pass through in WAV/BW64 \\
 Channels & \texttt{2} & 1 = mono, 2 = stereo; only these two values are accepted \\
 Container & \texttt{WAV} & choose WAV or BW64; BW64 can carry ADM, plain WAV cannot \\
 ADM data directory & empty & required when the container is BW64; reads \texttt{axml}, \texttt{bxml}, \texttt{sxml} and \texttt{chna}; leave empty for WAV \\
@@ -239,6 +272,17 @@ MCP rendering's \texttt{targetLufs} accepts $[-70,0]$; when supplied, it applies
 
 For a range export the target is measured on the \textbf{exported slice}, not the whole song. A stem target and a full-song target are not the same thing; do not apply the full song's $-14$ to an eight-second stem and ask why the reading differs.
 
+\subsection{Mastering chain registration: clipper, auto-limiter and metering definitions}
+
+\begin{itemize}
+  \item \textbf{Mastering clipper stage}: CLI \texttt{--mastering-clipper} and MCP \texttt{masteringClipper} are the same stage, with device parameters \texttt{clipper\_drive\_db} (0--24, default 6), \texttt{clipper\_ceiling\_db} ($-6$--0, default $-1$), \texttt{clipper\_knee\_db} (0--6, default 3), \texttt{clipper\_mix} (0--1, default 1) and \texttt{clipper\_oversample} (1/2/4/8, default 4). It sits after tape saturation and before the limiter; it must be given together with a loudness target and runs before the loudness gain to reduce crest factor first. Below \texttt{mix} 1 the dry signal bypasses the clipper and the target may be physically unreachable; the report's \texttt{reachableIntegratedLufs} gives the reachable ceiling.
+  \item \textbf{GUI export limiter auto-precheck}: the ``off by default, on/off only'' wording above needs correction --- when not explicitly switched off (explicit-off) and the precheck true peak exceeds $-0.1$ dBFS, GUI export automatically enables the limiter and re-renders, reporting \texttt{auto\_limiter\_on}; only explicit-off truly disables it.
+  \item \textbf{No loudness preset selector}: the streaming $-14$ / EBU R128 $-23$ rows above are numeric examples only; CLI/MCP accept numeric targets only, with no selectable built-in preset. The MCP true-peak ceiling is fixed at $-1.0$ dBTP and cannot be set separately; only CLI \texttt{--true-peak-ceiling} sets the ceiling separately, and a ceiling alone only attenuates, never raises loudness.
+  \item \textbf{MCP peak normalization}: the GUI has no peak normalization, but MCP \texttt{normalize:true} does: it raises the sample peak to full scale, then trims to a $0.0$ dBTP true-peak ceiling; combined with \texttt{targetLufs}, peak normalization runs first and loudness is applied after.
+  \item \textbf{Integrated reading reset}: control-room integrated LUFS and true-peak hold accumulate from engine readiness; they reset on engine rebuild (adopt) or when overload latches are cleared, and there is no manual reset button. Stopping resets the integrated reading and the true-peak hold; replaying accumulates from zero. The live integrated meter feeds a histogram with per-quantum momentary readings and is not fully isomorphic with the offline 400 ms/100 ms hop gated integration, so ``accumulated from 400 ms blocks'' above is approximate and live and export readings may differ slightly.
+  \item \textbf{Limiter true-peak definition and trim suggestion}: \texttt{limiter\_true\_peak} value 1 is a cubic-interpolation estimator, not the BS.1770-4 4$\times$ oversampling table; the peak target is the lower of threshold and ceiling. It is a third definition beside the export 16$\times$ measurement and the control-room 4$\times$ hold. The checklist's ``reduce by X dB'' suggestion is the report field \texttt{suggestedTrimDb}.
+\end{itemize}
+
 \section{Pre-export checklist}
 
 \begin{enumerate}
@@ -248,7 +292,7 @@ For a range export the target is measured on the \textbf{exported slice}, not th
   \item \textbf{Export once with the limiter off}: read the post-export true peak, integrated LUFS and LRA as the unrestricted baseline.
   \item \textbf{Clipping warning}: if ``master clipped N samples, reduce by X dB'' appears, follow the suggestion on the master or the loudest source; do not ignore it and ship anyway.
   \item \textbf{Targets}: when a target is required, use the CLI/MCP \texttt{targetLufs}/\texttt{--loudness-target}, not the GUI; confirm the sample rate is supported.
-  \item \textbf{Format}: 24-bit integer (TPDF) is the common delivery choice; use 32f when downstream processing continues; use 16-bit only when the downstream explicitly asks. Keep the project sample rate unless there is a delivery reason to change it.
+  \item \textbf{Format}: 24-bit integer (WAV/BW64 with TPDF, FLAC with deterministic rounding) is the common delivery choice; use 32f when downstream processing continues; use 16-bit only when the downstream explicitly asks. Keep the project sample rate unless there is a delivery reason to change it.
   \item \textbf{Duration}: confirm the seconds field is not the 8 s default; include the outro, silent tail and fade.
   \item \textbf{Final listen}: use the F4 control room for MONO/SIDE checks; these switches do not affect export, so do not judge export level with MONO on.
 \end{enumerate}
@@ -286,7 +330,7 @@ GUI loudness target/true-peak ceiling & none; CLI/MCP only \\
 Live integrated LUFS/true peak/LRA in the UI & available; control-room integrated LUFS, 3 s short-term LUFS and dBTP update at runtime from the master meter; the post-export line remains the delivery reading \\
 Automatic loudness matching/reference level alignment & none; the reference track is for A/B only, with no automatic level match \\
 Send pre/post switch & none; a routing edge has gain only \\
-Dither mode/noise shaping & none; integer depths use fixed TPDF, 32f passes through \\
+Dither mode/noise shaping & none; integer depths in WAV/BW64 use fixed TPDF, FLAC rounds deterministically, 32f passes through \\
 An absolute ``never clips'' true-peak guarantee & none; 16$\times$ still has inherent under-read, so the reading is not a mathematical guarantee \\
 Storing export-limiter settings in the project & none; it is a per-export boolean \\
 \hline
@@ -294,6 +338,8 @@ Storing export-limiter settings in the project & none; it is a per-export boolea
 \caption{Current boundaries of buses and mastering}
 \label{tab:mastering-gaps}
 \end{table}
+
+The export container is WAV or BW64, and only BW64 can carry ADM: the four ADM blocks (\texttt{axml}, \texttt{bxml}, \texttt{sxml}, \texttt{chna}) must be prepared externally and pointed at on export, because Yeban does not generate ADM metadata. Whatever the container, the audio stays one or two channels.
 
 \section{Reference track and mixing-engineer tip}
 

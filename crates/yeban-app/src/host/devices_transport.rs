@@ -233,7 +233,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         } else {
             report_notice(
                 &ui,
-                &format!(
+                &crate::trf!(
                     "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）",
                     slot_name.unwrap_or_else(|| format!("#{}", index + 1))
                 ),
@@ -998,12 +998,12 @@ pub(super) fn insert_builtin_device(
         report_rejected(ui, log_label);
     } else {
         let target_label = match target {
-            DeviceTarget::DisplayTrack => "当前轨",
-            DeviceTarget::Master => "主总线",
+            DeviceTarget::DisplayTrack => crate::tr!("当前轨"),
+            DeviceTarget::Master => crate::tr!("主总线"),
         };
         update_toast(
             ui,
-            format!("[设备] 已装 {} 到{}", effect.display_name(), target_label),
+            crate::trf!("[设备] 已装 {} 到{}", effect.display_name(), target_label),
         );
     }
     if matches!(target, DeviceTarget::Master) {
@@ -1019,6 +1019,8 @@ pub(super) fn insert_builtin_device(
 pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     on_ui!(ui, on_clip_create, weak, port, move || {
+        // T-FIX-2016820：双击建片段首帧计时探针（弱机复测按此名归因）。
+        let _timing = crate::ui_timing::TimingScope::new("clip.create");
         let ui = upgrade_ui!(weak);
         let Some(ops_res) = port.with_project(|project| {
             crate::bridge::clip_create_ops_on(project, display_track(&ui, project))
@@ -1030,7 +1032,16 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
         if port.commit_ops(now_ms(), "create midi clip", ops).is_err() {
             report_rejected(&ui, "新建片段");
         }
-        refresh_undo_window(&ui, &port, true);
+        // T-FIX-2016820：建空片段只改片段/时间轴面，只刷这两域（与
+        // `reproject_roll` 同口径）；全量刷新在弱机上拖慢首帧。
+        refresh_undo_window_domains(
+            &ui,
+            &port,
+            Some(
+                ProjectionDirtyDomains::SESSION_CLIPS
+                    .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+            ),
+        );
     });
 }
 
@@ -1411,6 +1422,10 @@ pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
+            // T-FIX-2016736 F2: 先同步置中间态再提交——提交后的全量重投影
+            // （`refresh_undo_window`）在实测机上可达数百毫秒，首反馈不得等它。
+            // 中间态只报“正在”，不谎报成功；提交结果仍由下面的分支如实置位。
+            set_routing_status(&ui, "正在添加连接…");
             match port.commit_ops(now_ms(), "connect routing", ops) {
                 Ok(_) => set_routing_status(&ui, "已添加连接"),
                 Err(err) => {
@@ -1863,7 +1878,11 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let ui = upgrade_ui!(weak);
         if !port.has_project() {
             eprintln!("[yeban-app] 删除轨：权威会话此刻没有活跃工程");
-            report_notice(&ui, "删除轨道没有生效：当前没有打开工程。", true);
+            report_notice(
+                &ui,
+                &crate::tr!("删除轨道没有生效：当前没有打开工程。"),
+                true,
+            );
             return;
         }
         delete_current_track(&ui, &port);
@@ -1883,7 +1902,7 @@ pub(super) fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool
     let ops = match ops_res {
         Ok(ops) => ops,
         Err(reason) => {
-            report_notice(ui, &format!("删除当前轨被拒绝：{reason}"), true);
+            report_notice(ui, &crate::trf!("删除当前轨被拒绝：{}", reason), true);
             refresh_undo_window(ui, port, true);
             return false;
         }
@@ -1891,7 +1910,7 @@ pub(super) fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool
     if ops.is_empty() {
         report_notice(
             ui,
-            "删除当前轨没有生效：没有可删除的展示轨（主总线不可删除）。",
+            &crate::tr!("删除当前轨没有生效：没有可删除的展示轨（主总线不可删除）。"),
             true,
         );
         refresh_undo_window(ui, port, true);
@@ -1903,7 +1922,7 @@ pub(super) fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool
     }
     report_notice(
         ui,
-        &format!("已删除轨道「{deleted}」（Ctrl+Z 可撤销）"),
+        &crate::trf!("已删除轨道「{}」（Ctrl+Z 可撤销）", deleted),
         false,
     );
     refresh_undo_window(ui, port, true);
@@ -1952,18 +1971,22 @@ pub(super) fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge
         (before, crate::bridge::track_create_ops(project, kind))
     }) else {
         eprintln!("[yeban-app] 新建轨：权威会话此刻没有活跃工程");
-        toast_track(ui, "新建轨道被拒绝：会话里没有活跃工程");
+        toast_track(ui, &crate::tr!("新建轨道被拒绝：会话里没有活跃工程"));
         return;
     };
     let ops = match ops_res {
         Ok(ops) => ops,
         Err(reason) => {
             eprintln!("[yeban-app] 新建轨被拒绝：{reason}");
-            toast_track(ui, &format!("新建轨道被拒绝：{reason}"));
+            toast_track(ui, &crate::trf!("新建轨道被拒绝：{}", reason));
             refresh_undo_window(ui, port, true);
             return;
         }
     };
+    // T-FIX-2016736 F3: 先同步置中间态再提交——提交后的全量重投影
+    // （`refresh_undo_window`）在实测机上可达数百毫秒，首次可见变化不得等它。
+    // 中间态只报“正在”，不谎报成功；成功 toast 仍由下面的分支如实置位。
+    toast_track(ui, "正在新建轨道…");
     if port.commit_ops(now_ms(), "create track", ops).is_err() {
         report_rejected(ui, "新建轨道");
     } else {
@@ -1990,10 +2013,10 @@ pub(super) fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge
                 reveal_id = Some(id.to_string());
                 toast_track(
                     ui,
-                    &format!("已新建轨道：{name}（Ctrl+Z 撤销，Del 删除当前轨）"),
+                    &crate::trf!("已新建轨道：{}（Ctrl+Z 撤销，Del 删除当前轨）", name),
                 );
             }
-            None => toast_track(ui, "已新建轨道（Ctrl+Z 撤销，Del 删除当前轨）"),
+            None => toast_track(ui, &crate::tr!("已新建轨道（Ctrl+Z 撤销，Del 删除当前轨）")),
         }
         if let Some(id) = reveal_id {
             // 轨道几何由下一次 `apply_view` 给出；先把 id 挂起，几何到位后立刻滚。
@@ -2005,7 +2028,7 @@ pub(super) fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge
 
 /// 建轨的**回执**（唯一文案出口：成功与拒绝都经由这里，⛔ 不各写一份前缀）。
 pub(super) fn toast_track(ui: &MainWindow, text: &str) {
-    ui.set_toast_message(format!("[轨道] {text}").into());
+    ui.set_toast_message(format!("{} {text}", crate::tr!("[轨道]")).into());
     ui.set_toast_is_error(false);
     ui.set_show_floating_toast(true);
 }
@@ -3212,7 +3235,7 @@ impl ProductionLoop {
         apply_transport(ui, transport);
         if transport_timed_out {
             let waited_ms = transport_waited.map_or(1_000, |waited| waited.as_millis());
-            let message = format!(
+            let message = crate::trf!(
                 "走带命令 {} ms 未确认，已回弹到引擎实际读数（请检查音频设备是否卡住）",
                 waited_ms
             );
@@ -3247,7 +3270,11 @@ impl ProductionLoop {
                 ],
                 true,
             );
-            report_notice(ui, "已播放到工程结尾，自动停止（位置保留）", false);
+            report_notice(
+                ui,
+                &crate::tr!("已播放到工程结尾，自动停止（位置保留）"),
+                false,
+            );
         }
         report_dropped_transport(ui, dropped_new);
         let running = transport.state.is_running();
@@ -3285,15 +3312,6 @@ impl ProductionLoop {
     }
 }
 
-/// 电平失配提示的固定前缀（T-FIX-921）：失配时写出的 notice 以它开头，长度恢复时
-pub(crate) const METER_PAUSE_NOTICE_MARK: &str = "混音台电平暂停";
-
-/// 建轨瞬间旧投影的接入中文案前缀（T-FIX-1126）。与"暂停"分开：
-pub(crate) const METER_SETTLING_NOTICE_MARK: &str = "混音台电平接入中";
-
-/// 接入中文案（T-FIX-1126）：界面已有一行，而心跳投影还是建轨前的 0 轨。
-pub const METER_SETTLING_NOTICE: &str = "混音台电平接入中：工程通道正在同步，完成后自动显示。";
-
 /// 电平长度契约的提示口径（T-FIX-1126；纯函数、可判据）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeterNotice {
@@ -3310,9 +3328,13 @@ pub enum MeterNotice {
 pub fn meter_pause_notice_text(kind: MeterNotice, rows: usize, projected: usize) -> Option<String> {
     match kind {
         MeterNotice::Silent => None,
-        MeterNotice::Settling => Some(METER_SETTLING_NOTICE.to_owned()),
-        MeterNotice::Mismatch => Some(format!(
-            "{METER_PAUSE_NOTICE_MARK}：界面 {rows} 条通道、电平投影 {projected} 条（非主总线轨）；换工程完成后自动恢复。"
+        MeterNotice::Settling => Some(crate::tr!(
+            "混音台电平接入中：工程通道正在同步，完成后自动显示。"
+        )),
+        MeterNotice::Mismatch => Some(crate::trf!(
+            "混音台电平暂停：界面 {} 条通道、电平投影 {} 条（非主总线轨）；换工程完成后自动恢复。",
+            rows,
+            projected
         )),
     }
 }
@@ -3332,7 +3354,8 @@ pub fn meter_pause_notice(rows: usize, projected: usize) -> MeterNotice {
 /// 一条回执是否由电平长度契约写出（接入中 / 暂停两种文案）。
 #[must_use]
 pub fn is_meter_notice(text: &str) -> bool {
-    text.starts_with(METER_SETTLING_NOTICE_MARK) || text.starts_with(METER_PAUSE_NOTICE_MARK)
+    text.starts_with(&crate::tr!("混音台电平接入中"))
+        || text.starts_with(&crate::tr!("混音台电平暂停"))
 }
 
 /// 清除由长度失配写出的"电平暂停/接入中"提示（toast + 模块回执行 + 浮位）。
@@ -3583,15 +3606,15 @@ pub(super) fn wire_transport_with_wiring(
     ui.on_transport_set_launch_quantization(move |index| {
         let ui = try_upgrade_ui!(quantization_ui);
         let Some(value) = launch_quantization_from_index(index) else {
-            report_notice(&ui, &format!("启动量化档位无效（{index}）"), true);
+            report_notice(&ui, &crate::trf!("启动量化档位无效（{}）", index), true);
             return;
         };
         let Some(port) = quantization_undo.as_deref() else {
-            report_notice(&ui, "没有活跃工程，无法设置启动量化", true);
+            report_notice(&ui, &crate::tr!("没有活跃工程，无法设置启动量化"), true);
             return;
         };
         let Some(old) = port.with_project(|project| project.transport) else {
-            report_notice(&ui, "没有活跃工程，无法设置启动量化", true);
+            report_notice(&ui, &crate::tr!("没有活跃工程，无法设置启动量化"), true);
             return;
         };
         if old.launch_quantization != value {
@@ -3614,12 +3637,12 @@ pub(super) fn wire_transport_with_wiring(
         ui.on_toast_locate_playhead(move || {
             let ui = upgrade_ui!(weak);
             let Some(port) = locate_undo.as_ref() else {
-                report_notice(&ui, "工程未就绪，无法定位播放头", true);
+                report_notice(&ui, &crate::tr!("工程未就绪，无法定位播放头"), true);
                 return;
             };
             let Some(located) = port.with_project(|project| note_paste_locate_tick(project, &ui))
             else {
-                report_notice(&ui, "工程未就绪，无法定位播放头", true);
+                report_notice(&ui, &crate::tr!("工程未就绪，无法定位播放头"), true);
                 return;
             };
             let Some(start) = located else {
@@ -3763,7 +3786,9 @@ pub(super) fn wire_transport_with_wiring(
         if !loop_range_is_valid(start, end) {
             report_notice(
                 &ui,
-                "未设置循环区间：请先用「按选区设循环」设置循环区间，再跳转到循环起点。",
+                &crate::tr!(
+                    "未设置循环区间：请先用「按选区设循环」设置循环区间，再跳转到循环起点。"
+                ),
                 true,
             );
             return;
@@ -3771,7 +3796,7 @@ pub(super) fn wire_transport_with_wiring(
         commit_seek(&ui, &jump_to_loop_start_engine, start, "jump-to-loop-start");
         report_notice(
             &ui,
-            &format!("[走带] 已跳转到循环起点：{start} ticks。"),
+            &crate::trf!("[走带] 已跳转到循环起点：{} ticks。", start),
             false,
         );
     });
@@ -3819,11 +3844,11 @@ pub(super) fn wire_transport_with_wiring(
             Ok(true) => {
                 update_toast(
                     &ui,
-                    "输入监听已开启：武装一条音频轨后即可听到输入（监听中）",
+                    crate::tr!("输入监听已开启：武装一条音频轨后即可听到输入（监听中）"),
                 );
             }
-            Ok(false) => update_toast(&ui, "输入监听已关闭"),
-            Err(error) => update_toast(&ui, format!("输入监听未接通：{error}")),
+            Ok(false) => update_toast(&ui, crate::tr!("输入监听已关闭")),
+            Err(error) => update_toast(&ui, crate::trf!("输入监听未接通：{}", error)),
         }
     });
 
@@ -3968,26 +3993,75 @@ pub fn resolve_record_gate(
 ) -> Result<(crate::record_wav::RecordGate, u64), String> {
     let compute =
         |project: &YebanProjectV1| compute_record_gate(project, ui, start_tick, sample_rate);
-    match undo {
-        Some(port) => port
-            .with_project(compute)
-            .unwrap_or(Ok((crate::record_wav::RecordGate::default(), start_tick))),
+    let resolved = match undo {
+        Some(port) => port.with_project(compute).unwrap_or(Ok((
+            crate::record_wav::RecordGate::default(),
+            start_tick,
+            None,
+        ))),
         None => frozen.map_or(
-            Ok((crate::record_wav::RecordGate::default(), start_tick)),
+            Ok((crate::record_wav::RecordGate::default(), start_tick, None)),
             compute,
         ),
+    }?;
+    let (gate, record_start_tick, degradation) = resolved;
+    // 降级必须让用户看见：本遍只录一遍，界面不能一声不响。
+    if let (Some(ui), Some(degradation)) = (ui, degradation) {
+        report_notice(ui, &degradation.notice_text(), true);
+    }
+    Ok((gate, record_start_tick))
+}
+
+/// 起录闸门的**降级**：本遍只会录一遍的原因（界面必须说出来，不能只写 stderr）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RecordGateDegradation {
+    /// 捕获起点已在循环尾之后 ⇒ 多遍 take 的打点落不进循环。
+    CaptureAfterLoopEnd {
+        capture_start_tick: u64,
+        loop_end_tick: u64,
+    },
+    /// 循环区间换算无解或零长 ⇒ 跨不出一个 take。
+    LoopSpanUnresolved { start_tick: u64, end_tick: u64 },
+}
+
+impl RecordGateDegradation {
+    /// 用户可见文案（状态栏与浮动提示共用这一句）。
+    pub(super) fn notice_text(self) -> String {
+        match self {
+            Self::CaptureAfterLoopEnd {
+                capture_start_tick,
+                loop_end_tick,
+            } => format!(
+                "捕获起点（tick {capture_start_tick}）已在循环尾（tick {loop_end_tick}）之后 ⇒ 本遍单遍录制（多遍 take 需要打点落在循环内）"
+            ),
+            Self::LoopSpanUnresolved {
+                start_tick,
+                end_tick,
+            } => format!("循环区间换算无解／零长（{start_tick} - {end_tick}）⇒ 本遍单遍录制"),
+        }
     }
 }
 
 /// ⭐ **T-FIX-2005294：`resolve_record_gate` 的纯算一半**（见其文档）。
+///
+/// 第三个返回值是**降级原因**（`None` = 按循环多遍录，一切正常）：调用侧必须把它
+/// 变成用户可见提示，stderr 只作诊断。
 pub(super) fn compute_record_gate(
     project: &YebanProjectV1,
     ui: Option<&MainWindow>,
     start_tick: u64,
     sample_rate: u32,
-) -> Result<(crate::record_wav::RecordGate, u64), String> {
+) -> Result<
+    (
+        crate::record_wav::RecordGate,
+        u64,
+        Option<RecordGateDegradation>,
+    ),
+    String,
+> {
     use yeban_model::PPQ;
     let mut gate = crate::record_wav::RecordGate::default();
+    let mut degradation = None;
     let tempo = project.tempo();
     let capture_start_tick = project
         .transport
@@ -4008,8 +4082,10 @@ pub(super) fn compute_record_gate(
     }
     if let Some(out_tick) = project.transport.punch_out_tick {
         if out_tick <= start_tick {
-            return Err(format!(
-                "Punch-out（tick {out_tick}）已在起录点（tick {start_tick}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
+            return Err(crate::trf!(
+                "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点",
+                out_tick,
+                start_tick
             ));
         }
         match tempo.frames_between_ticks(start_tick, out_tick, PPQ, sample_rate) {
@@ -4025,6 +4101,10 @@ pub(super) fn compute_record_gate(
             match tempo.frames_between_ticks(plan.start_tick, plan.end_tick, PPQ, sample_rate) {
                 Some(span_frames) if span_frames > 0 => {
                     if capture_start_tick >= plan.end_tick {
+                        degradation = Some(RecordGateDegradation::CaptureAfterLoopEnd {
+                            capture_start_tick,
+                            loop_end_tick: plan.end_tick,
+                        });
                         eprintln!(
                             "[yeban-app] 捕获起点（tick {capture_start_tick}）已在循环尾（tick {}）之后 ⇒ 本遍单遍录制（多遍 take 需要打点落在循环内）",
                             plan.end_tick
@@ -4044,14 +4124,20 @@ pub(super) fn compute_record_gate(
                         );
                     }
                 }
-                _ => eprintln!(
-                    "[yeban-app] 循环区间换算无解／零长（{} - {}）⇒ 本遍单遍录制",
-                    plan.start_tick, plan.end_tick
-                ),
+                _ => {
+                    degradation = Some(RecordGateDegradation::LoopSpanUnresolved {
+                        start_tick: plan.start_tick,
+                        end_tick: plan.end_tick,
+                    });
+                    eprintln!(
+                        "[yeban-app] 循环区间换算无解／零长（{} - {}）⇒ 本遍单遍录制",
+                        plan.start_tick, plan.end_tick
+                    );
+                }
             }
         }
     }
-    Ok((gate, capture_start_tick))
+    Ok((gate, capture_start_tick, degradation))
 }
 
 thread_local! {
@@ -4089,7 +4175,7 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
         let mut recorder = match recorder.try_borrow_mut() {
             Ok(recorder) => recorder,
             Err(_) => {
-                return Err("录音器正忙（停录/落地尚未结束）".to_owned());
+                return Err(crate::tr!("录音器正忙（停录/落地尚未结束）"));
             }
         };
         if !recorder.is_recording() {
@@ -4107,7 +4193,7 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
             );
             ui.set_is_recording(false);
             ui.set_toast_message(
-                format!(
+                crate::trf!(
                     "[退出] 录音已保存：{}（{} 帧）",
                     report.path.display(),
                     report.frames
@@ -4120,7 +4206,7 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
         Err(error) => {
             eprintln!("[yeban-app] 退出前录音未能落盘：{error} ⇒ 已取消退出");
             ui.set_is_recording(false);
-            ui.set_toast_message(format!("[退出] 录音未能落盘：{error} · 已取消退出").into());
+            ui.set_toast_message(crate::trf!("[退出] 录音未能落盘：{} · 已取消退出", error).into());
             false
         }
     }
@@ -4444,7 +4530,7 @@ impl RecordControl {
         if let Some(project) = frozen {
             return Ok(project.audio_config.sample_rate.hz());
         }
-        Err("读不到当前工程的采样率（当前没有打开的工程）".to_owned())
+        Err(crate::tr!("读不到当前工程的采样率（当前没有打开的工程）"))
     }
 
     /// ⭐ **T-FIX-508**：500 ms 看门狗。只在输入源已报 `InputLost` 时动作；
@@ -4619,12 +4705,13 @@ impl RecordControl {
                     ui.set_is_recording(false);
                     self.clear_record_live_status(&ui);
                     if pending_count == 1 {
-                        report_notice(&ui, "正在保存录音…", false);
+                        report_notice(&ui, &crate::tr!("正在保存录音…"), false);
                     } else {
                         report_notice(
                             &ui,
-                            &format!(
-                                "正在保存录音…（上一段仍在保存，共 {pending_count} 段待保存）"
+                            &crate::trf!(
+                                "正在保存录音…（上一段仍在保存，共 {} 段待保存）",
+                                pending_count
                             ),
                             false,
                         );
@@ -4760,9 +4847,9 @@ impl RecordControl {
                         .clamp(0.0, f64::from(u32::MAX)) as u32
                 });
                 let Some(project) = project_guard.as_deref() else {
-                    break 'toggle RecordToggle::RateError(
-                        "读不到当前工程的采样率（当前没有打开的工程）".to_owned(),
-                    );
+                    break 'toggle RecordToggle::RateError(crate::tr!(
+                        "读不到当前工程的采样率（当前没有打开的工程）"
+                    ));
                 };
                 let Some((start_tick, applied_ticks)) =
                     crate::record_landing::compensated_start_tick(
@@ -4923,7 +5010,9 @@ impl RecordControl {
                 if let Some(ui) = self.ui.upgrade() {
                     report_notice(
                         &ui,
-                        "起录没能启动走带：本次 take 的落点固定在当前播放头（录音照常进行）",
+                        &crate::tr!(
+                            "起录没能启动走带：本次 take 的落点固定在当前播放头（录音照常进行）"
+                        ),
                         true,
                     );
                 }
@@ -4994,7 +5083,9 @@ impl RecordControl {
                 if let Some(ui) = self.ui.upgrade() {
                     report_notice(
                         &ui,
-                        "预备拍没有声音：引擎发声通路不可用，录音照常开始（这段预备拍是静音的）",
+                        &crate::tr!(
+                            "预备拍没有声音：引擎发声通路不可用，录音照常开始（这段预备拍是静音的）"
+                        ),
                         true,
                     );
                 }
@@ -5046,10 +5137,8 @@ impl RecordControl {
         compensation: Option<TakeCompensation>,
     ) {
         let empty_report = match &stopped {
-            Ok(report) if report.frames == 0 => Some(format!(
-                "录音写入 0 帧（pushed={} dropped={} source={}；墙钟 {} ms 里连续零帧 {} ms，\
-                 输入流重建 {} 次、失败 {} 次{}）⇒ 输入设备没有送来任何帧；\
-                 {} 是一条**空** WAV",
+            Ok(report) if report.frames == 0 => Some(crate::trf!(
+                "录音写入 0 帧（pushed={} dropped={} source={}；墙钟 {} ms 里连续零帧 {} ms，输入流重建 {} 次、失败 {} 次{}）⇒ 输入设备没有送来任何帧；{} 是一条**空** WAV",
                 report.pushed,
                 report.dropped,
                 report.source,
@@ -5057,34 +5146,30 @@ impl RecordControl {
                 report.capture.stalled_ms,
                 report.capture.rebuilds,
                 report.capture.rebuild_failures,
-                report
-                    .capture
-                    .last_rebuild_error
-                    .as_deref()
-                    .map_or_else(String::new, |error| format!(
-                        "（最后一次重建失败：{error}）"
-                    )),
+                report.capture.last_rebuild_error.as_deref().map_or_else(
+                    String::new,
+                    |error| crate::trf!("（最后一次重建失败：{}）", error)
+                ),
                 report.path.display()
             )),
             _ => None,
         };
         let gap_report = match &stopped {
-            Ok(report) if report.frames > 0 && report.gaps.is_loud() => Some(format!(
-                "录音完成但检测到输入时长缺口：{} 段，共 {} ms（最大 {} ms，占 {:.2}%）。\
-                 WAV 已保留：{}；本条 take 不作为无缺口成功。",
+            Ok(report) if report.frames > 0 && report.gaps.is_loud() => Some(crate::trf!(
+                "录音完成但检测到输入时长缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）。WAV 已保留：{}；本条 take 不作为无缺口成功。",
                 report.gaps.count,
                 report.gaps.total_ms,
                 report.gaps.max_ms,
-                report.gaps.ratio_percent(),
+                format!("{:.2}", report.gaps.ratio_percent()),
                 report.path.display()
             )),
             _ => None,
         };
         let clip_skip_report = match &stopped {
-            Ok(report) if !report.audio_clips_skipped.is_empty() => Some(format!(
+            Ok(report) if !report.audio_clips_skipped.is_empty() => Some(crate::trf!(
                 "录音完成，但有 {} 条音频片段被跳过：{}",
                 report.audio_clips_skipped.len(),
-                report.audio_clips_skipped.join("；")
+                report.audio_clips_skipped.join(&crate::tr!("；"))
             )),
             _ => None,
         };
@@ -5116,7 +5201,7 @@ impl RecordControl {
                     ui.set_recording(false);
                     ui.set_is_recording(false);
                     self.clear_record_live_status(&ui);
-                    report_notice(&ui, "录音已停，正在后台分析并导入工程…", false);
+                    report_notice(&ui, &crate::tr!("录音已停，正在后台分析并导入工程…"), false);
                 }
                 static NEXT_RECORD_LAND_JOB: std::sync::atomic::AtomicU64 =
                     std::sync::atomic::AtomicU64::new(1);
@@ -5178,7 +5263,7 @@ impl RecordControl {
                     if let Some(ui) = self.ui.upgrade() {
                         self.outcome.report(
                             &ui,
-                            Some(format!("录音已落盘，但启动后台导入线程失败：{err}")),
+                            Some(crate::trf!("录音已落盘，但启动后台导入线程失败：{}", err)),
                         );
                     }
                 }
@@ -5387,17 +5472,15 @@ impl RecordControl {
                                         if extra_landed.committed {
                                             landed_takes += 1;
                                         } else {
-                                            failures.push(format!(
-                                                "第 {} 遍（轨 {track_label}）与已有 take 内容相同，未重复加入（{}）",
-                                                index + 2,
-                                                extra_path.display()
-                                            ));
+                                            failures.push(crate::trf!("第 {} 遍（轨 {}）与已有 take 内容相同，未重复加入（{}）", index + 2, track_label, extra_path.display()));
                                         }
                                     }
                                     Err(error) => {
-                                        failures.push(format!(
-                                            "第 {} 遍（轨 {track_label}）没能挂进工程：{error}。WAV：{}",
+                                        failures.push(crate::trf!(
+                                            "第 {} 遍（轨 {}）没能挂进工程：{}。WAV：{}",
                                             index + 2,
+                                            track_label,
+                                            error,
                                             extra_path.display()
                                         ));
                                     }
@@ -5407,20 +5490,24 @@ impl RecordControl {
                         let total = extra_plans.len() + 1;
                         if failures.is_empty() {
                             take_note = Some(if landed.placements.len() == 1 {
-                                format!(
-                                    "录音完成，共 {total} 遍 take（第 1 遍已落地，另 {landed_takes} 遍已挂到同一片段上）"
+                                crate::trf!(
+                                    "录音完成，共 {} 遍 take（第 1 遍已落地，另 {} 遍已挂到同一片段上）",
+                                    total,
+                                    landed_takes
                                 )
                             } else {
-                                format!(
-                                    "录音完成，共 {total} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）",
+                                crate::trf!(
+                                    "录音完成，共 {} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）",
+                                    total,
                                     landed.placements.len()
                                 )
                             });
                         } else {
-                            landing_report = Some(format!(
-                                "录音完成，共 {total} 遍 take，但有 {} 遍次没能挂进工程：{}",
+                            landing_report = Some(crate::trf!(
+                                "录音完成，共 {} 遍 take，但有 {} 遍次没能挂进工程：{}",
+                                total,
                                 failures.len(),
-                                failures.join("；")
+                                failures.join(&crate::tr!("；"))
                             ));
                         }
                     }
@@ -5540,9 +5627,9 @@ impl RecordControl {
             report_notice(
                 ui,
                 &if was_armed {
-                    format!("{name}：已取消录音准备")
+                    crate::trf!("{}：已取消录音准备", name)
                 } else {
-                    format!("{name}：录音就绪")
+                    crate::trf!("{}：录音就绪", name)
                 },
                 false,
             );
@@ -5560,9 +5647,9 @@ impl RecordControl {
         report_notice(
             ui,
             &if was_armed {
-                format!("{name}：已取消录音准备")
+                crate::trf!("{}：已取消录音准备", name)
             } else {
-                format!("{name}：录音就绪")
+                crate::trf!("{}：录音就绪", name)
             },
             false,
         );
@@ -5684,14 +5771,12 @@ pub(super) fn record_preflight_target(
 ) -> Result<crate::record_landing::RecordTarget, String> {
     use crate::record_landing::RecordTarget;
     match target {
-        RecordTarget::NoSelection => Err(
+        RecordTarget::NoSelection => Err(crate::tr!(
             "没有录音目标：请先 Arm 一条音频轨，或在编曲视图选中一条音频轨，再开始录音。"
-                .to_owned(),
-        ),
-        RecordTarget::NoAudioTrack => Err(
+        )),
+        RecordTarget::NoAudioTrack => Err(crate::tr!(
             "没有录音目标：这个工程没有可落录音的音频轨。请先添加一条音频轨并 Arm，再开始录音。"
-                .to_owned(),
-        ),
+        )),
         other => Ok(other),
     }
 }
@@ -5867,15 +5952,15 @@ pub(super) fn apply_record_outcome(ui: &MainWindow, error: Option<String>) {
 
 /// 把录音失败原因翻成**用户可见的原因类别 ＋ 下一步**。
 pub(super) fn record_failure_human(reason: &str) -> String {
-    if reason.starts_with("没有录音目标") {
+    if reason.starts_with("没有录音目标") || reason.starts_with(&crate::tr!("没有录音目标"))
+    {
         return reason.to_owned();
     }
     if reason.contains("没有一条被选中／待录") || reason.contains("选中或待录一条音频轨后再录")
     {
-        return "录音已经存成 WAV，但工程里没有选中的音频轨可放。\
-            请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，\
-            再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
-            .to_owned();
+        return crate::tr!(
+            "录音已经存成 WAV，但工程里没有选中的音频轨可放。请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
+        );
     }
     if let Some(rest) = reason.strip_prefix(crate::record_landing::OVERLAP_REPORT_PREFIX) {
         let detail = rest
@@ -5883,49 +5968,49 @@ pub(super) fn record_failure_human(reason: &str) -> String {
             .next()
             .unwrap_or(rest)
             .trim_end_matches('。');
-        return format!(
-            "录音已经存成 WAV，但{detail}；为避免两条素材同时响，这次没能放进这个工程。\
-             请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；\
-             文件仍在磁盘上，不会丢。"
+        return crate::trf!(
+            "录音已经存成 WAV，但{}；为避免两条素材同时响，这次没能放进这个工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。",
+            detail
         );
     }
     if reason.contains("会发声的摆放") || reason.contains("静默叠加会让两条素材同时响")
     {
-        return "录音已经存成 WAV，但目标音频轨在这段时间已有会发声的片段；\
-            为避免两条素材同时响，这次没有放进工程。\
-            请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；\
-            文件仍在磁盘上，不会丢。"
-            .to_owned();
+        return crate::tr!(
+            "录音已经存成 WAV，但目标音频轨在这段时间已有会发声的片段；为避免两条素材同时响，这次没有放进工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。"
+        );
     }
     if reason.contains("没有音频轨") {
-        return "这个工程里没有音频轨，录音没有进工程。\
-            先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。"
-            .to_owned();
+        return crate::tr!(
+            "这个工程里没有音频轨，录音没有进工程。先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。"
+        );
     }
     if reason.contains("没有进工程") {
-        return "录音已经存成文件，但没能放进这个工程。\
-            文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。"
-            .to_owned();
+        return crate::tr!(
+            "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。"
+        );
     }
     if reason.contains("录音输入中断") {
-        return "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。\
-            这条 take 没有保存，检查设备后再按一次「录音」重试。"
-            .to_owned();
+        return crate::tr!(
+            "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。这条 take 没有保存，检查设备后再按一次「录音」重试。"
+        );
     }
     if reason.contains("后端报告端点失效") {
-        return "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。\
-            检查输入设备是否仍在，然后按一次「录音」重试。"
-            .to_owned();
+        return crate::tr!(
+            "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。检查输入设备是否仍在，然后按一次「录音」重试。"
+        );
     }
     if reason.contains("输入后端报告") {
-        return "录音已经保存，但输入设备的音频后端报告了错误；\
-            这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。"
-            .to_owned();
+        return crate::tr!(
+            "录音已经保存，但输入设备的音频后端报告了错误；这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。"
+        );
     }
     if reason.contains("重入") {
-        return "录音已经在进行中，不用再按一次。等这一条录完再看结果。".to_owned();
+        return crate::tr!("录音已经在进行中，不用再按一次。等这一条录完再看结果。");
     }
-    format!("录音没能开始：{reason}。检查一下录音设备是否可用，然后按一次「录音」重试。")
+    crate::trf!(
+        "录音没能开始：{}。检查一下录音设备是否可用，然后按一次「录音」重试。",
+        reason
+    )
 }
 
 /// 左侧资源栏的分类数（3；旧 `ui/sidebar.slint`
@@ -5962,6 +6047,31 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
 
 /// ⭐ 左侧资源栏的**取数**接线：分类点击 ⇒ 重注入该分类的条目数组 ＋ 空态理由；
 pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
+    // T-FIX-2016616：音源库三份冷缓存（8.5MB manifest 两处解析 +
+    // 可用包 SFZ 完整性扫描）此前在首次打开选择器/敲筛选字时同步
+    // 在 UI 线程付清（实测打开 767ms / 筛选 684ms 的大头）；接线时
+    // 后台预热一次，首次点击只剩投影与绘制。失败不静默：缓存层
+    // 自身的错误口径不变（空清单 + 界面空态理由），这里只记日志。
+    {
+        use std::sync::Once;
+        static PREWARM: Once = Once::new();
+        PREWARM.call_once(|| {
+            let spawned = std::thread::Builder::new()
+                .name("yeban-library-prewarm".to_owned())
+                .spawn(|| {
+                    let _ = crate::bridge::library_instruments();
+                    if let Err(error) = crate::builtin_sounds::builtin_sounds_cached() {
+                        eprintln!("[yeban-app] 音源清单预热失败：{error}");
+                    }
+                    let _ = crate::missing_sounds::usable_builtin_pack_ids_shared(
+                        crate::sfz_load::SfzRoots::none(),
+                    );
+                });
+            if let Err(error) = spawned {
+                eprintln!("[yeban-app] 音源库预热线程启动失败：{error}");
+            }
+        });
+    }
     let weak = ui.as_weak();
     ui.on_select_sidebar_category({
         let weak = weak.clone();
@@ -6103,20 +6213,16 @@ pub(super) fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query
     );
 }
 
-/// 三句都是**宿主自己的话**（结构化结果的转写），与权威拒绝那条路（`AuditionBranchSource::Fault`
-pub const AUDITION_TOAST_NO_PROPOSAL: &str = "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听";
 /// 开始成功的那一句（ Started 的上屏文案；结构化结果 [`crate::engine_host::AuditionOutcome::Started`] 的转写）。
 pub const AUDITION_TOAST_STARTED: &str = "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）";
 /// 结束回主线的那一句（`Stopped` 的上屏文案）。
 pub const AUDITION_TOAST_STOPPED: &str = "盲听结束，已回主线";
 /// 设备腿接管中 / 没有引擎时的不可用声明（`Unavailable` 的上屏文案；另一分片的登记见
 pub const AUDITION_TOAST_UNAVAILABLE: &str = "A/B 盲听暂不可用：设备腿接管音频中";
-/// 「没有可对比的第二份状态」的那一句（T-FIX-287：与上次保存**无差异** ⇒ 出声，⛔ 不静默）。
-pub const AUDITION_TOAST_SAME_AS_SAVED: &str = "与上次保存无差异，没有可试听的内容";
-/// 还没有保存点时的空态（T-FIX-287）：⛔ 不拿"内存里的当前工程"顶替提案侧。
-pub const AUDITION_TOAST_NO_SAVED_STATE: &str = "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比";
-/// 默认提案（= 上次保存的工程状态）在气泡里报出的标题；判据逐字引用。
-pub const AUDITION_DEFAULT_PROPOSAL_TITLE: &str = "上次保存的工程";
+/// 幂等提示①：`[` 按在已经"没有盲听"的时候。
+pub const AUDITION_TOAST_ALREADY_MAIN: &str = "已在试听主线：按 ] 进入 A/B 盲听";
+/// 幂等提示②：`]` 按在已经"在盲听里"的时候（不重排切换帧）。
+pub const AUDITION_TOAST_ALREADY_PROPOSAL: &str = "已在 A/B 盲听：提案侧在下一拍交叉淡化后进来";
 
 thread_local! {
     /// ⭐ T-FIX-287：**上次保存那一刻**的工程副本（Logic Compare 口径的参考侧）。
@@ -6174,44 +6280,79 @@ pub(super) fn apply_audition_toast(ui: &MainWindow, message: &str, reason: Optio
 }
 
 /// 盲听回调的**本体**（[`wire_audition_toggle`] 的注册者闭包逐字走它；判据也从这里对账）。
+/// 盲听两段工程的**唯一解析点**：成功给 `(主线, 提案, 提案标题)`；失败已经弹过气泡。
+fn resolve_audition_projects(
+    ui: &MainWindow,
+    source: &crate::proposals::ProposalSource,
+) -> Option<(
+    yeban_model::project::YebanProjectV1,
+    yeban_model::project::YebanProjectV1,
+    String,
+)> {
+    let selected = ui.get_musical_pr_selected_id().to_string();
+    match source.audition_branch(&selected) {
+        crate::proposals::AuditionBranchSource::Ready {
+            main,
+            proposal,
+            title,
+        } => Some((*main, *proposal, title)),
+        crate::proposals::AuditionBranchSource::Empty => {
+            let Some(main) = source.current_project() else {
+                apply_audition_toast(
+                    ui,
+                    &crate::tr!("暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"),
+                    None,
+                );
+                return None;
+            };
+            match default_proposal_for(&main) {
+                DefaultProposal::Ready => {}
+                DefaultProposal::SameAsSaved => {
+                    apply_audition_toast(
+                        ui,
+                        &crate::tr!("与上次保存无差异，没有可试听的内容"),
+                        None,
+                    );
+                    return None;
+                }
+                DefaultProposal::NoSavedState => {
+                    apply_audition_toast(
+                        ui,
+                        &crate::tr!("还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"),
+                        None,
+                    );
+                    return None;
+                }
+            }
+            let Some(saved) = saved_project_snapshot() else {
+                apply_audition_toast(
+                    ui,
+                    &crate::tr!("还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"),
+                    None,
+                );
+                return None;
+            };
+            Some((main, saved, crate::tr!("上次保存的工程")))
+        }
+        crate::proposals::AuditionBranchSource::Fault(reason) => {
+            apply_audition_toast(
+                ui,
+                &crate::tr!("暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"),
+                Some(&reason),
+            );
+            None
+        }
+    }
+}
+
+/// 盲听回调的**本体**（[`wire_audition_toggle`] 的注册者闭包逐字走它；判据也从这里对账）。
 pub(super) fn audition_toggle_for(
     ui: &MainWindow,
     engine: &Rc<RefCell<EngineHost>>,
     source: &crate::proposals::ProposalSource,
 ) -> bool {
-    let selected = ui.get_musical_pr_selected_id().to_string();
-    let (main, proposal, title) = match source.audition_branch(&selected) {
-        crate::proposals::AuditionBranchSource::Ready {
-            main,
-            proposal,
-            title,
-        } => (*main, *proposal, title),
-        crate::proposals::AuditionBranchSource::Empty => {
-            let Some(main) = source.current_project() else {
-                apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
-                return false;
-            };
-            match default_proposal_for(&main) {
-                DefaultProposal::Ready => {}
-                DefaultProposal::SameAsSaved => {
-                    apply_audition_toast(ui, AUDITION_TOAST_SAME_AS_SAVED, None);
-                    return false;
-                }
-                DefaultProposal::NoSavedState => {
-                    apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
-                    return false;
-                }
-            }
-            let Some(saved) = saved_project_snapshot() else {
-                apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
-                return false;
-            };
-            (main, saved, AUDITION_DEFAULT_PROPOSAL_TITLE.to_owned())
-        }
-        crate::proposals::AuditionBranchSource::Fault(reason) => {
-            apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, Some(&reason));
-            return false;
-        }
+    let Some((main, proposal, title)) = resolve_audition_projects(ui, source) else {
+        return false;
     };
     let Ok(mut engine) = engine.try_borrow_mut() else {
         eprintln!("[yeban-app] 忽略盲听键：引擎正被同一线程借用（重入）⇒ 本次按键无效");
@@ -6219,24 +6360,118 @@ pub(super) fn audition_toggle_for(
     };
     let outcome = engine.toggle_audition(&main, &proposal);
     drop(engine);
+    report_audition_toggle(ui, &outcome, &title)
+}
+
+/// 翻转结果 ⇒ 气泡 + 返回值（`toggle` 与方向性入口共用同一张人话表）。
+fn report_audition_toggle(ui: &MainWindow, outcome: &AuditionOutcome, title: &str) -> bool {
     match outcome {
         AuditionOutcome::Started => {
-            apply_audition_toast(ui, AUDITION_TOAST_STARTED, Some(&title));
+            apply_audition_toast(
+                ui,
+                &crate::tr!("A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）"),
+                Some(title),
+            );
             true
         }
         AuditionOutcome::Stopped => {
-            apply_audition_toast(ui, AUDITION_TOAST_STOPPED, None);
+            apply_audition_toast(ui, &crate::tr!("盲听结束，已回主线"), None);
             true
         }
         AuditionOutcome::Refused(mismatch) => {
-            apply_audition_toast(ui, "A/B 盲听被引擎拒绝", Some(mismatch.as_str()));
+            apply_audition_toast(
+                ui,
+                &crate::tr!("A/B 盲听被引擎拒绝"),
+                Some(mismatch.as_str()),
+            );
             false
         }
         AuditionOutcome::ProjectionError(reason) => {
-            apply_audition_toast(ui, "A/B 盲听投影失败", Some(&reason));
+            apply_audition_toast(ui, &crate::tr!("A/B 盲听投影失败"), Some(reason));
+
             false
         }
         AuditionOutcome::Unavailable => {
+            apply_audition_toast(ui, &crate::tr!("A/B 盲听暂不可用：设备腿接管音频中"), None);
+            false
+        }
+    }
+}
+
+/// ⭐ **方向性盲听键的落点**（T-FIX-2016519，裁决 3591 F-02）：
+/// `[` 恒听主线、`]` 恒听提案侧；重复按同一键幂等（不重排切换帧、不开第二次盲听）。
+pub(super) fn audition_switch_for(
+    ui: &MainWindow,
+    engine: &Rc<RefCell<EngineHost>>,
+    source: &crate::proposals::ProposalSource,
+    target: crate::engine_host::AuditionTarget,
+) -> bool {
+    use crate::engine_host::{AuditionSwitchOutcome, AuditionTarget};
+    match target {
+        AuditionTarget::Main => {
+            let Ok(mut engine) = engine.try_borrow_mut() else {
+                eprintln!("[yeban-app] 忽略盲听键：引擎正被同一线程借用（重入）⇒ 本次按键无效");
+                return false;
+            };
+            let outcome = engine.switch_audition_to(AuditionTarget::Main, None, None);
+            report_audition_switch(ui, outcome, None)
+        }
+        AuditionTarget::Proposal => {
+            let running = engine
+                .try_borrow()
+                .map(|engine| engine.is_auditioning())
+                .unwrap_or(true);
+            if running {
+                return report_audition_switch(ui, AuditionSwitchOutcome::AlreadyProposal, None);
+            }
+            let Some((main, proposal, title)) = resolve_audition_projects(ui, source) else {
+                return false;
+            };
+            let Ok(mut engine) = engine.try_borrow_mut() else {
+                eprintln!("[yeban-app] 忽略盲听键：引擎正被同一线程借用（重入）⇒ 本次按键无效");
+                return false;
+            };
+            let outcome =
+                engine.switch_audition_to(AuditionTarget::Proposal, Some(&main), Some(&proposal));
+            drop(engine);
+            report_audition_switch(ui, outcome, Some(&title))
+        }
+    }
+}
+
+/// 方向性入口的结果 ⇒ 气泡 + 返回值（幂等两态单独出人话，不谎报"开始了"）。
+fn report_audition_switch(
+    ui: &MainWindow,
+    outcome: crate::engine_host::AuditionSwitchOutcome,
+    title: Option<&str>,
+) -> bool {
+    use crate::engine_host::AuditionSwitchOutcome;
+    match outcome {
+        AuditionSwitchOutcome::Started => {
+            apply_audition_toast(ui, AUDITION_TOAST_STARTED, title);
+            true
+        }
+        AuditionSwitchOutcome::Stopped => {
+            apply_audition_toast(ui, AUDITION_TOAST_STOPPED, None);
+            true
+        }
+        AuditionSwitchOutcome::AlreadyMain => {
+            apply_audition_toast(ui, AUDITION_TOAST_ALREADY_MAIN, None);
+            true
+        }
+        AuditionSwitchOutcome::AlreadyProposal => {
+            apply_audition_toast(ui, AUDITION_TOAST_ALREADY_PROPOSAL, None);
+            true
+        }
+        AuditionSwitchOutcome::Refused(mismatch) => {
+            apply_audition_toast(ui, "A/B 盲听被引擎拒绝", Some(mismatch.as_str()));
+            false
+        }
+        AuditionSwitchOutcome::ProjectionError(reason) => {
+            apply_audition_toast(ui, "A/B 盲听投影失败", Some(&reason));
+            false
+        }
+        AuditionSwitchOutcome::Unavailable => {
             apply_audition_toast(ui, AUDITION_TOAST_UNAVAILABLE, None);
             false
         }
@@ -6250,9 +6485,24 @@ pub fn wire_audition_toggle(
     source: crate::proposals::ProposalSource,
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
-    ui.on_audition_toggle(move || {
+    ui.on_audition_toggle({
+        let engine = Rc::clone(&engine);
+        let source = source.clone();
+        let weak = weak.clone();
+        move || {
+            let ui = upgrade_ui!(weak, false);
+            audition_toggle_for(&ui, &engine, &source)
+        }
+    });
+    // ⭐ 方向性键 `[` / `]`（T-FIX-2016519）：`0` = 主线、其余 = 提案侧。
+    ui.on_audition_select(move |target| {
         let ui = upgrade_ui!(weak, false);
-        audition_toggle_for(&ui, &engine, &source)
+        let target = if target == 0 {
+            crate::engine_host::AuditionTarget::Main
+        } else {
+            crate::engine_host::AuditionTarget::Proposal
+        };
+        audition_switch_for(&ui, &engine, &source, target)
     });
 }
 
@@ -6710,7 +6960,7 @@ pub(super) fn apply_loop_range_from_selection(
     let Some((start, end)) = view.clip_selection_tick_span(&selected) else {
         report_notice(
             ui,
-            "未选中任何片段：请先在编曲区选中一个片段，再点「按选区设循环」。",
+            &crate::tr!("未选中任何片段：请先在编曲区选中一个片段，再点「按选区设循环」。"),
             true,
         );
         return;
@@ -6718,8 +6968,10 @@ pub(super) fn apply_loop_range_from_selection(
     if !loop_range_is_valid(start, end) {
         report_notice(
             ui,
-            &format!(
-                "循环区间无效：结束 tick 必须大于开始 tick（{start} - {end}），请换一个片段再试。"
+            &crate::trf!(
+                "循环区间无效：结束 tick 必须大于开始 tick（{} - {}），请换一个片段再试。",
+                start,
+                end
             ),
             true,
         );
@@ -6729,10 +6981,85 @@ pub(super) fn apply_loop_range_from_selection(
     persist_cycle_range(ui, port, start, end, "set cycle range");
     report_notice(
         ui,
-        &format!("[循环区间] 已按选区设置循环区间：{start} - {end} ticks。"),
+        &crate::trf!(
+            "[循环区间] 已按选区设置循环区间：{} - {} ticks。",
+            start,
+            end
+        ),
         false,
     );
 }
+/// 严格匹配 `^Marker (\d+)$` 的标签编号；其它标签返回 `None`。
+fn marker_label_number(label: &str) -> Option<u64> {
+    let digits = label.strip_prefix("Marker ")?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// T-FIX-2016787：新标记默认名 `Marker N` 的单一命名口径。
+///
+/// N 取现存 `Marker <数字>` 后缀最大值与本会话已发高水位
+/// `issued_high_water` 二者较大者 + 1；无此类标签且高水位为 0 时为 1；
+/// 若该编号已被占用则顺延到未用编号。删除后不重名，也不复用已删名字
+/// （含删掉最大号：高水位保证不回退）。
+fn next_marker_label(existing_labels: &[&str], issued_high_water: u64) -> String {
+    let mut next = existing_labels
+        .iter()
+        .filter_map(|label| marker_label_number(label))
+        .max()
+        .unwrap_or(0)
+        .max(issued_high_water)
+        .saturating_add(1);
+    while existing_labels
+        .iter()
+        .any(|label| marker_label_number(label) == Some(next))
+    {
+        next = next.saturating_add(1);
+    }
+    format!("Marker {next}")
+}
+
+#[cfg(test)]
+mod marker_naming_tests {
+    use super::next_marker_label;
+
+    /// 加 3 颗、删其中 1 颗、再加 1 颗：现存 3 颗标签互不相同。
+    #[test]
+    fn marker_label_after_delete_does_not_collide() {
+        let mut labels: Vec<String> = Vec::new();
+        let mut issued = 0_u64;
+        for _ in 0..3 {
+            let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+            let label = next_marker_label(&refs, issued);
+            issued = issued.max(super::marker_label_number(&label).unwrap_or(0));
+            labels.push(label);
+        }
+        assert_eq!(labels, ["Marker 1", "Marker 2", "Marker 3"]);
+        labels.remove(0);
+        let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let label = next_marker_label(&refs, issued);
+        labels.push(label);
+        let mut sorted = labels.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), labels.len(), "labels collide: {labels:?}");
+    }
+
+    /// 删掉最大号后新加不复用该号。
+    #[test]
+    fn marker_label_after_deleting_max_does_not_reuse_it() {
+        let labels = ["Marker 1", "Marker 2"];
+        // 本会话曾发出 Marker 3（已删），高水位为 3。
+        assert_eq!(next_marker_label(&labels, 3), "Marker 4");
+        // 无高水位时按现存最大值 + 1；无此类标签时为 1。
+        assert_eq!(next_marker_label(&labels, 0), "Marker 3");
+        assert_eq!(next_marker_label(&[], 0), "Marker 1");
+        assert_eq!(next_marker_label(&["Intro", "Marker x"], 0), "Marker 1");
+    }
+}
+
 /// T-FIX-2006665：播放标记动作的接线（添加 / 跳转 / 重命名 / 删除）。
 pub fn wire_marker_actions(
     ui: &MainWindow,
@@ -6741,16 +7068,26 @@ pub fn wire_marker_actions(
 ) {
     let undo_for_marker = undo.clone();
     let marker_seek_engine = Rc::clone(&engine);
+    // T-FIX-2016787：本会话已发出的 Marker 编号高水位。纯现存标签口径下
+    // 删掉最大号后 max+1 会复用该号，故命名同时参考高水位，删除不复用。
+    let marker_issued_high_water = Rc::new(Cell::new(0_u64));
     ui.on_marker_add({
         let weak = ui.as_weak();
         let undo = undo_for_marker.clone();
+        let issued_high_water = Rc::clone(&marker_issued_high_water);
         move || {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
             let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
             let label = port
-                .with_project(|p| format!("Marker {}", p.markers.len() + 1))
+                .with_project(|p| {
+                    let labels: Vec<&str> = p.markers.iter().map(|m| m.label.as_str()).collect();
+                    next_marker_label(&labels, issued_high_water.get())
+                })
                 .unwrap_or_else(|| "Marker".to_owned());
+            if let Some(number) = marker_label_number(&label) {
+                issued_high_water.set(issued_high_water.get().max(number));
+            }
             let op = yeban_model::Op::AddPlaybackMarker {
                 marker: yeban_model::PlaybackMarker {
                     id: yeban_model::EntityId::new(),
@@ -6876,17 +7213,11 @@ pub fn wire_marker_actions(
                 .with_project(|p| marker_target_for_delete(&p.markers, from).cloned())
                 .flatten()
             else {
-                report_notice(
-                    &ui,
-                    &format!(
-                        "播放头处没有标记（tick {from}）；删除只作用于播放头精确标记，请先定位到要删的标记。"
-                    ),
-                    true,
-                );
+                report_notice(&ui, &crate::trf!("播放头处没有标记（tick {}）；删除只作用于播放头精确标记，请先定位到要删的标记。", from), true);
                 return;
             };
             let deleted_label = if marker.label.trim().is_empty() {
-                "未命名标记".to_owned()
+                crate::tr!("未命名标记")
             } else {
                 marker.label.clone()
             };
@@ -6899,7 +7230,7 @@ pub fn wire_marker_actions(
                 refresh_undo_window(&ui, port, true);
                 report_notice(
                     &ui,
-                    &format!("已删除标记：{deleted_label}（tick {deleted_tick}）"),
+                    &crate::trf!("已删除标记：{}（tick {}）", deleted_label, deleted_tick),
                     false,
                 );
             } else {
@@ -7098,7 +7429,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             let Some(span) = view_cycle_span(&view.borrow()) else {
                 report_notice(
                     &ui,
-                    "拍号图无效，无法拖动循环区间；请先修复拍号设置。",
+                    &crate::tr!("拍号图无效，无法拖动循环区间；请先修复拍号设置。"),
                     true,
                 );
                 return;
@@ -7136,7 +7467,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
                 *drag_state.borrow_mut() = Some(drag);
                 report_notice(
                     &ui,
-                    "循环区间至少保留 1 tick：已把端点夹在合法边界内。",
+                    &crate::tr!("循环区间至少保留 1 tick：已把端点夹在合法边界内。"),
                     true,
                 );
             }
@@ -7455,8 +7786,9 @@ pub(super) fn report_dropped_transport(ui: &MainWindow, dropped: u64) {
     eprintln!("[yeban-app] 走带命令超时仍未进环：{dropped} 条");
     report_notice(
         ui,
-        &format!(
-            "{dropped} 条走带命令在事件环上排了队但超时没有生效，引擎仍停在原状态。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+        &crate::trf!(
+            "{} 条走带命令在事件环上排了队但超时没有生效，引擎仍停在原状态。请再按一次；如果仍然没有反应，说明环正被别的写者占满。",
+            dropped
         ),
         true,
     );
@@ -7471,7 +7803,9 @@ pub(super) fn report_transport_dispatch(ui: &MainWindow, dispatch: TransportDisp
         );
         report_notice(
             ui,
-            "走带命令没有生效：引擎事件环已满，命令没能送进去。请再按一次；如果仍然没有反应，说明环正被别的写者占满。",
+            &crate::tr!(
+                "走带命令没有生效：引擎事件环已满，命令没能送进去。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+            ),
             true,
         );
     }
@@ -7496,7 +7830,7 @@ pub fn wire_ruler_seek(
                 |grid| ruler_span_ticks_grid(state.bar_positions.len(), grid),
             );
             if state.has_meter_changes && state.bar_grid.is_none() {
-                report_notice(&ui, "拍号图无效，无法按小节定位", true);
+                report_notice(&ui, &crate::tr!("拍号图无效，无法按小节定位"), true);
                 return;
             }
             ruler_seek_tick_on_grid(
@@ -7524,7 +7858,7 @@ pub fn wire_ruler_seek(
                     ruler_step_tick_grid(current, steps, grid, ruler_span_ticks_grid(lines, grid))
                 }
                 (true, None) => {
-                    report_notice(&ui, "拍号图无效，无法按小节定位", true);
+                    report_notice(&ui, &crate::tr!("拍号图无效，无法按小节定位"), true);
                     return;
                 }
                 (false, _) => {
@@ -7561,7 +7895,7 @@ pub fn wire_ruler_seek(
             }
         };
         let Some(tick) = tick else {
-            report_notice(&ui, "无法定位：小节号或时间码无效", true);
+            report_notice(&ui, &crate::tr!("无法定位：小节号或时间码无效"), true);
             return;
         };
         commit_seek(&ui, &bar_engine, tick, "ruler-seek-bar");
@@ -7745,7 +8079,7 @@ pub fn wire_timecode_commit(
             eprintln!("[yeban-app] 时间码敲入无效（{text:?}）⇒ 未跳转，权威读数保持原值");
             report_notice(
                 &ui,
-                "时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）",
+                &crate::tr!("时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）"),
                 true,
             );
             let reading = commit_engine.borrow().transport();
@@ -7822,7 +8156,9 @@ pub fn wire_time_signature_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
         if aether_commit(&ui, &port, ops, "aether: 拍号") {
             report_notice(
                 &ui,
-                "拍号已修改：小节线按新拍号重排；已有片段的绝对 tick 不变，不会自动搬移。",
+                &crate::tr!(
+                    "拍号已修改：小节线按新拍号重排；已有片段的绝对 tick 不变，不会自动搬移。"
+                ),
                 false,
             );
         }
@@ -7895,11 +8231,7 @@ pub fn wire_keys(
                             apply_action(&ui, undo.as_ref(), Some(&mut context), action)
                         }
                         Err(_) => {
-                            report_notice(
-                                &ui,
-                                "这一步暂时没执行：音频引擎正忙（可能在渲染或导出）。等它停下再点一次。",
-                                true,
-                            );
+                            report_notice(&ui, &crate::tr!("这一步暂时没执行：音频引擎正忙（可能在渲染或导出）。等它停下再点一次。"), true);
                             false
                         }
                     },

@@ -11,8 +11,8 @@ Dans la production pop et électronique, un « son de synthèse » est souvent p
 \begin{itemize}
 \item \textbf{Sub couche}: gère l'extrémité basse et le poids, généralement dans la bande la plus basse; il n'a pas besoin d'une mélodie complexe, seulement la stabilité, le pas et pas de bulle.
 \item \textbf{Couche de corps} : porte l'identité du timbre, comme le grand tampon dans le choeur ou le plomb/pluck; il décide de la couleur dont l'auditeur se souvient.
-\item \textbf{Couche d'air} : gère les détails et les reflets haute fréquence, tels que les petites pinces hautes, la texture sonore ou les éclats aux extrémités des phrases; il ne doit pas se faire en continu.
-\item \textbf{Rhythm layer}: gère les transitoires et le lecteur, tels que les fûts électroniques, les courts poignards ou les trous qui impliquent une chaîne latérale; il décide si la section se déplace.
+\item \textbf{Couche d'air} : gère les détails et le brillant haute fréquence, tels que les courts plucks aigus, la texture de bruit ou les étincelles en fin de phrase ; il ne doit pas gronder en continu.
+\item \textbf{Couche rythmique} : gère les transitoires et le drive, tels que les batteries électroniques, les courts stabs ou les trous qui impliquent le sidechain ; elle décide si la section avance.
 \end{itemize}
 
 Ces quatre sont des fonctions, pas quatre pistes fixes. Un patch peut couvrir deux couches, mais ne laissez pas cinq patchs répéter le même calque ; cela devient ``loud'', pas ``épaisseur''.
@@ -74,7 +74,7 @@ Lorsque point, avion, ligne et écarlate ont chacun un représentant dans une se
 Les échantillons et les boucles construisent la texture rapidement, mais ils ne peuvent pas vous structurer :
 
 \begin{itemize}
-\item \textbf{Samples}: importer l'audio dans le \term{asset pool}{asset pool} et le placer sur une piste audio; vérifier la longueur, le taux d'échantillonnage et l'alignement du tempo d'abord, pas s'étirer comme une sauvegarde.
+\item \textbf{Samples}: importer l'audio dans le \term{pool d'actifs}{asset pool} et le placer sur une piste audio; vérifier la longueur, le taux d'échantillonnage et l'alignement du tempo d'abord, pas s'étirer comme une sauvegarde.
 \item \textbf{Loops} : utilisez des clips copiés (Ctrl+C / Ctrl+V) pour construire des sections répétées ; copier et éditer un détail est plus facile à contrôler qu'un clip long en boucle dure.
 \item \textbf{Remises de matériaux}: si une boucle d'échantillon contient déjà des tambours/bass, ne pas empiler une autre couche MIDI avec la même fonction; bas de gamme et transitoires se combattront.
 \item \textbf{Copyright et source}: n'utilisez que du matériel que vous avez le droit d'utiliser; conservez la source dans le projet et la réception, et ne traitez pas « téléchargé depuis Internet » comme étant automatiquement utilisable.
@@ -168,7 +168,7 @@ Construisez un refrain pop électronique de huit mesures et superposez-y une bou
 \item Ecrivez la racine dans la sous-couche et un squelette à quatre battements dans les tambours; confirmez que le coup et la basse ne se battent pas pour le fond sur le même rythme.
 \item Donnez au tampon du corps une longue attaque/libération et gardez-le dans la fourchette médiane; écrivez l'air puck seulement à la fin de phrase, jamais en continu.
 \item Utilisez la voie d'automatisation pour ouvrir la coupure du pad dans la barre 5; formez la vitesse de la pince comme « premier battement fort, plus faible après ».
-\item Importez dans le pool d'assets un échantillon que vous avez le droit d'utiliser et disposez-le en boucle de 8 mesures ; faites-en une variante selon « modifier un endroit après chaque copie » (longueur, registre ou un point de découpe), puis notez la source et l'autorisation dans les notes du projet.
+\item Importez dans le pool d'actifs un échantillon que vous avez le droit d'utiliser et disposez-le en boucle de 8 mesures ; faites-en une variante selon « modifier un endroit après chaque copie » (longueur, registre ou un point de découpe), puis notez la source et l'autorisation dans les notes du projet.
 \end{enumerate}
 Enfin solo le chant : les couches électroniques couvrent-elles le lyrique ? Si le retrait de la couche d'air le rend plus clair, il a déjà fait son travail.
 \end{exercise}

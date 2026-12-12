@@ -321,6 +321,10 @@ pub const METRONOME_VOLUME_DEFAULT: u8 = 100;
 /// 节拍器音量上限（百分比）。
 pub const METRONOME_VOLUME_MAX: u8 = 100;
 
+/// 预备小节数上限（小节）：界面 `next_count_in_bars` 只循环 `0 → 1 → 2 → 0`，
+/// 读写必须同域，越界一律拒绝（不静默夹取）。
+pub const MAX_COUNT_IN_BARS: u8 = 2;
+
 fn default_metronome_volume() -> u8 {
     METRONOME_VOLUME_DEFAULT
 }
@@ -371,6 +375,21 @@ pub struct TransportConfig {
     /// ⭐ 保存的播放头位置（tick）。`None` = 未保存过 ⇒ 打开时恢复到 0。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playhead_ticks: Option<u64>,
+}
+
+impl TransportConfig {
+    /// 结构校验：预备小节数必须在 `0..=MAX_COUNT_IN_BARS` 内。
+    ///
+    /// `record_wav` 照 `count_in_bars` 数预备拍，越界值会让一次录音静默多等几十小节，
+    /// 因此在**所有**入口（MCP 载荷 / op 校验 / 工程加载）用同一条判据拒收。
+    pub fn validate(&self) -> Result<(), ModelError> {
+        if self.count_in_bars > MAX_COUNT_IN_BARS {
+            return Err(ModelError::CountInBarsOutOfRange {
+                value: self.count_in_bars,
+            });
+        }
+        Ok(())
+    }
 }
 
 /// 手工 `Default`：`metronome_volume` 必须取文档缺省 100，而不是 `u8` 的
@@ -2477,6 +2496,7 @@ impl YebanProjectV1 {
         if let Some(ref ks) = self.key_signature {
             ks.validate()?;
         }
+        self.transport.validate()?;
         crate::lyrics::validate_lyrics(&self.lyrics)?;
 
         if self.tracks.is_empty() {
@@ -2946,5 +2966,84 @@ impl YebanProjectV1 {
         notes
             .get(note_id)
             .ok_or(ModelError::note_not_found(*note_id))
+    }
+}
+
+#[cfg(test)]
+mod transport_config_validation_tests {
+    //! 走带配置的**结构判据**（T-FIX-2016956）：预备小节数越界一律拒绝，不夹取。
+    use super::{MAX_COUNT_IN_BARS, TransportConfig, YebanProjectV1};
+    use crate::ModelError;
+    use crate::ops::Op;
+
+    fn with_count_in(count_in_bars: u8) -> TransportConfig {
+        TransportConfig {
+            count_in_bars,
+            ..TransportConfig::default()
+        }
+    }
+
+    #[test]
+    fn transport_config_accepts_the_whole_documented_domain() {
+        for count_in_bars in 0..=MAX_COUNT_IN_BARS {
+            assert!(
+                with_count_in(count_in_bars).validate().is_ok(),
+                "{count_in_bars} 在 0..={MAX_COUNT_IN_BARS} 内必须合法"
+            );
+        }
+    }
+
+    #[test]
+    fn transport_config_rejects_count_in_bars_above_max() {
+        let error = with_count_in(MAX_COUNT_IN_BARS + 1)
+            .validate()
+            .expect_err("越界必须拒绝");
+        assert!(
+            matches!(
+                error,
+                ModelError::CountInBarsOutOfRange { value } if value == MAX_COUNT_IN_BARS + 1
+            ),
+            "实际错误: {error:?}"
+        );
+    }
+
+    #[test]
+    fn project_validate_rejects_out_of_range_count_in_bars() {
+        let mut project = YebanProjectV1::default();
+        project.transport.count_in_bars = 255;
+        let error = project.validate().expect_err("255 必须在工程校验处被拒");
+        assert!(
+            matches!(error, ModelError::CountInBarsOutOfRange { value: 255 }),
+            "实际错误: {error:?}"
+        );
+    }
+
+    #[test]
+    fn op_precondition_rejects_out_of_range_count_in_bars() {
+        let project = YebanProjectV1::default();
+        let op = Op::SetTransportConfig {
+            old_config: project.transport,
+            new_config: with_count_in(3),
+        };
+        let error = op.precondition(&project).expect_err("op 层也必须拒收 3");
+        assert!(
+            matches!(error, ModelError::CountInBarsOutOfRange { value: 3 }),
+            "实际错误: {error:?}"
+        );
+    }
+
+    #[test]
+    fn op_precondition_accepts_in_range_count_in_bars() {
+        let project = YebanProjectV1::default();
+        for count_in_bars in 0..=MAX_COUNT_IN_BARS {
+            let op = Op::SetTransportConfig {
+                old_config: project.transport,
+                new_config: with_count_in(count_in_bars),
+            };
+            assert!(
+                op.precondition(&project).is_ok(),
+                "{count_in_bars} 必须通过"
+            );
+        }
     }
 }

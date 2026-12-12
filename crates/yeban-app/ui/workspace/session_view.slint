@@ -124,7 +124,7 @@ export component SessionView inherits Rectangle {
                 overflow: elide;
             }
 
-            slot_touch := TouchArea {
+            TouchArea {
                 width: parent.width;
                 height: parent.height;
                 clicked => { root.clip-launch(track_index, scene_index); }

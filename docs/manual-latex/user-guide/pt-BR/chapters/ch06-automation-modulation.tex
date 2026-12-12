@@ -6,7 +6,7 @@
 \chapter{Automação e modulação}
 \label{ch:automation-modulation}
 
-\classquote{易穷则变，变则通，通则久。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Tradução: “Quando um caminho se esgota, ele muda; pela mudança, ele flui; pelo fluxo, ele perdura.” A automação permite que os parâmetros mudem com o tempo; com a mudança, o som permanece vivo.}
+\classquote{明者因时而变，知者随事而制。}{Discursos sobre o Sal e o Ferro, «Sobre os Confucionistas» (《盐铁论·论儒》)}{Tradução: “O sábio muda com os tempos; o conhecedor molda suas regras à questão.” A automação permite que os parâmetros mudem com o tempo; com a mudança, o som permanece vivo.}
 
 
 
@@ -14,7 +14,7 @@
 
 A automação\index{automação} permite que os parâmetros mudem com o tempo: desenhe uma curva\index{curva de automação} ou escreva um único ponto
 durante a reprodução (Toque escreve um ponto ao soltar). Este capítulo cobre como mostrar as pistas, o que significam
-os quatro modos de escrita e o limite real da modulação\index{modulação} na compilação atual.
+os quatro modos do modelo e os dois estados da interface, e o limite real da modulação\index{modulação} na compilação atual.
 
 \section{Curvas de automação e modos de escrita}
 
@@ -31,11 +31,13 @@ possível ler a curva diretamente em relação às posições dos clips.
 \subsection{Desenhar e editar a curva}
 
 A curva de uma pista é feita de vértices em ordem cronológica. Vértices vizinhos se unem por um segmento de curva cuja forma é uma de quatro --- Linear (reta), Exponencial, Logarítmica ou Curva em S (entrada e saída suaves); um vértice novo começa como Linear. Adicionar um dá ao parâmetro um valor em um ponto no tempo. Arraste um vértice para mudar seu tempo
-ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto; na exportação, valem apenas para alvos com pouso de exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «não aplicada (só exportação)» e não comanda o parâmetro durante a reprodução. As pistas de MIDI CC, volume e panorama contam como aplicadas durante a reprodução e não recebem a marca de não aplicado; se uma pista Macro conta como não aplicada depende da condição de cascata da seção do painel de macros; com a leitura desativada aparece o aviso de leitura desligada, não a marca de não aplicado.
+ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto; na exportação, valem apenas para alvos com pouso de exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «Não aplicado (somente exportação)» e não comanda o parâmetro durante a reprodução. As pistas de MIDI CC, volume e panorama contam como aplicadas durante a reprodução e não recebem a marca de não aplicado; se uma pista Macro conta como não aplicada depende da condição de cascata da seção do painel de macros; com a leitura desativada aparece o aviso de leitura desligada, não a marca de não aplicado.
+
+Nomes graváveis: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (diferencia maiúsculas de minúsculas; aliases são rejeitados). As quatro formas se curvam assim: Linear é uma reta ($t$); Exponencial começa lenta e termina rápida ($t^2$); Logarítmica começa rápida e termina lenta ($t(2-t)$); a Curva em S entra e sai suavemente (smoothstep, $t^2(3-2t)$).
 
 Durante a reprodução, o rótulo do valor atual da pista acompanha o cabeçote de reprodução e é atualizado tick a tick: a leitura é o valor de automação no tick do cabeçote.
 
-Em uma pista, a tecla modificadora decide a ação; atingir um vértice existente com clique, exclusão ou troca de curva usa apenas a tolerância de 8 pixels no eixo de tempo (horizontal); ao arrastar, o ponteiro também precisa estar dentro de 8 pixels na vertical:
+Em uma pista, a tecla modificadora decide a ação; atingir um vértice existente com clique, exclusão ou troca de curva usa apenas a tolerância de 8 pixels no eixo de tempo (horizontal); ao arrastar, o ponteiro também precisa estar dentro de 8 pixels na vertical; mover no máximo 4 pixels após pressionar conta como clique, mais que isso é arrastar:
 
 \begin{table}[htbp]
 \centering
@@ -48,11 +50,17 @@ Gesto & Ação \\
 Clicar em um vértice & Muda o valor desse vértice no lugar (mesmo tick, curva sem alteração) e escreve um recibo da mudança; clicar em um espaço vazio adiciona um vértice novo (linear) \\
 Arrastar um vértice & Muda seu tempo e seu valor em um só passo, confirmado uma só vez ao soltar; desfazer restaura o vértice original \\
 Shift+clique & Adiciona sempre um vértice novo, mesmo perto de um vértice existente — seu valor fica intacto \\
-Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, nada acontece \\
+Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, aparece um aviso de recusa («此处没有可删除的点», nenhum ponto excluível aqui) e nada é excluído \\
+
+Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, a recusa é avisada em voz alta (aviso de que não há nenhum ponto para excluir aqui), não em silêncio \\
 Cmd/Ctrl+clique & Alterna a curva desse vértice em ciclo: Linear $\to$ Exponencial $\to$ Logarítmica $\to$ Curva em S $\to$ Linear (só a curva) \\
 \hline
 \end{tabular}
 \end{table}
+
+Distinga a fonte do encaixe: o tick de adicionar/editar com clique, Shift+clique e soltar arrastando encaixa na chave e na grade do \textbf{piano roll} (\texttt{roll\_snap\_enabled} e o valor de nota/modo da grade do roll), não na chave de encaixe da barra de ferramentas do arranjo (\texttt{arr\_snap\_enabled} só rege a camada de arranjo); com o encaixe do roll desligado, nada encaixa. Excluir pontos e trocar a curva não encaixam e só pegam o vértice mais próximo dentro da tolerância de 8 px no eixo de tempo. No JSON do projeto e no MCP a forma da curva tem só quatro literais canônicos, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} e \texttt{SCurve} (TitleCase); apelidos e grafias em minúsculas são recusados --- os nomes deste capítulo (Linear, Exponencial, Logarítmica, Curva em S) são só nomes de exibição.
+
+Os ticks dos pontos se ajustam à grade: o tick ao adicionar/editar com clique, ao adicionar com Shift+clique e ao soltar após arrastar se ajusta por \texttt{snap\_tick} à grade atual do piano roll, tomada de \texttt{roll\_snap\_ticks\_from\_ui} (ajustes atuais da grade do piano roll e da chave de ajuste). Cada faixa também pode ser recolhida/expandida individualmente: o cabeçalho da faixa tem um botão de recolher (\texttt{fold-toggle}) que só recolhe ou expande aquela faixa, independentemente de mostrar/ocultar todas as faixas.
 
 Os vértices não têm marca visível: a curva é um único traço de 1,5\,px e um vértice é apenas
 uma quina, sem ponto nem alça; o teste de acerto continua com a tolerância de 8 px no eixo de tempo (arrastar também exige 8 px na vertical), então clique pela posição.
@@ -66,25 +74,29 @@ Pressionar e arrastar em um espaço vazio não é um gesto de vértice: inicia u
 
 \subsection{Os quatro modos de escrita}
 
-O modelo do Yeban define quatro modos de escrita de automação; conhecê-los evita gravar
-curvas que você não pretendia:
+O modelo do Yeban define quatro modos de escrita, mas a interface mostra apenas dois estados e alterna entre Desligado e Toque. Escrita e Retenção existem apenas no modelo e em projetos antigos; a interface não os oferece e ambos são tratados como Toque ao serem lidos.
 
 \begin{description}
-  \item[Desativado] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
-  \item[Escrita] O modelo define este modo, mas a interface só alterna entre Desativado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque. Escrita e Retenção estão no mesmo estado — ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos — mas são modos distintos.
-  \item[Toque] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desativado e reprodução em andamento. Bom para um único ajuste corretivo.
-  \item[Retenção] Mesmo estado que Escrita, não o mesmo comportamento: o modelo define este modo, mas a interface não o oferece; um modo Retenção lido de um projeto antigo não tem comportamento real e é tratado como Toque. (No modelo, os dois diferem: Escrita escreve sempre que o parâmetro muda durante a reprodução, enquanto Retenção continua escrevendo até ser interrompida explicitamente.)
+  \item[Desligado (Off)] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
+  \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
+
+  \item[Escrita (Write)] O modelo define este modo, mas a interface só alterna entre Desligado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque. Escrita e Retenção estão no mesmo estado, mas não têm o mesmo comportamento: ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos.
+  \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
+  \item[Retenção (Latch)] Retenção e Escrita estão no mesmo estado, mas não têm o mesmo comportamento: ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos. (No modelo, os dois diferem: Escrita escreve sempre que o parâmetro muda durante a reprodução, enquanto Retenção continua escrevendo até ser interrompida explicitamente.)
 \end{description}
 
 \begin{table}[htbp]
 \centering
-\caption{Modos de escrita comparados}
+\caption{Estados de escrita da interface}
 \label{tab:ch06-write-modes}
 \begin{tabular}{ll}
 \hline
-Modo & Depois que você solta \\
+Estado da interface & Depois que você solta \\
 \hline
-Desativado & Nada é escrito \\
+Desligado (Off) & Nada é escrito \\
+Toque (Touch) & Escreve um ponto ao soltar \\
+
+Desligado & Nada é escrito \\
 Escrita & Sem comportamento real (tratado como Toque) \\
 Toque & Escreve um ponto ao soltar \\
 Retenção & Sem comportamento real (tratado como Toque) \\
@@ -92,7 +104,46 @@ Retenção & Sem comportamento real (tratado como Toque) \\
 \end{tabular}
 \end{table}
 
-Uma exceção a Desativado: mover o fader de volume de uma faixa continua deslocando toda a curva de volume com leitura ativada na mesma quantidade --- todos os seus vértices se movem conforme a variação do fader em dB, no mesmo passo de desfazer que o movimento do fader --- para que a curva mantenha sua forma e o som não salte. Isso não é uma gravação; o fader e a curva se mantêm sincronizados. Cada vértice é limitado vértice a vértice à faixa nominal de ganho ao deslocar a curva (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB a \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): um vértice já no limite não se move o deslocamento inteiro do fader.
+No modelo, Escrita escreve sempre que o parâmetro muda durante a reprodução, enquanto Retenção continua escrevendo até ser interrompida explicitamente; nenhum dos dois tem entrada na interface, e ambos são tratados como Toque ao ler um projeto antigo.
+
+Uma exceção a Desligado: mover o fader de volume de uma faixa continua deslocando toda a curva de volume com leitura ativada na mesma quantidade --- todos os seus vértices se movem conforme a variação do fader em dB, no mesmo passo de desfazer que o movimento do fader --- para que a curva mantenha sua forma e o som não salte. Isso não é uma gravação; o fader e a curva se mantêm sincronizados. Cada vértice é limitado vértice a vértice à faixa nominal de ganho ao deslocar a curva (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB a \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): um vértice já no limite não se move o deslocamento inteiro do fader.
+
+Área de transferência, encaixe, dobrar e limites MCP: copiar leva todas as faixas com pontos da pista selecionada (nada para o bus principal ou uma pista sem pontos); colar ancora o primeiro ponto no playhead, mantém os deslocamentos relativos, apaga antes de colar no mesmo tick, limita os valores ao domínio de destino e é um único passo de desfazer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} são redirecionados, enquanto \texttt{DeviceParam}/\texttt{SendGain} são recusados entre pistas (automation clipboard). Adicionar/editar com clique, adicionar forçado com Shift+clique e soltar arrastando encaixam na grade do piano roll via \texttt{snap\_tick} (incluindo a chave de encaixe); apagar pontos e trocar a curva não encaixam, só o ponto mais próximo dentro de 8 px. O botão dobrar/desdobrar da cabeça da faixa vive só no modelo de interface \texttt{automation-lane-folded}, não é salvo no projeto, e tudo começa desdobrado ao reabrir; o botão de chave de leitura da cabeça da faixa alterna \texttt{readEnabled} e remove a faixa se ela virar a forma implícita. MCP \texttt{yeban\_edit\_automation} escreve um ponto por chamada, é somente leitura por padrão, lê no máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), aceita só nomes canônicos de curva Linear/Exponential/Logarithmic/SCurve e deriva pointId deterministicamente por padrão; apague via \texttt{removeAutomationPoint}, mude atributos via \texttt{setAutomationLane}. Resumo da assimetria de acompanhamento: só o fader de volume desloca a faixa de volume com leitura ativada (limite por ponto $-60..+12$, mesmo passo de desfazer); mudanças estáticas de pan/envio/parâmetro de dispositivo não deslocam suas faixas.
+
+\subsection{CC MIDI para as pistas de automação}
+
+Ao importar MIDI ou gravar mudanças de controle, o número do controlador decide em qual pista o valor cai. A tabela traz a conversão; os números coincidem palavra por palavra com o código.
+
+\begin{table}[htbp]
+\centering
+\caption{Números de CC e suas pistas de automação}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
+Controlador & Valor & Pista de destino & Conversão \\
+\hline
+CC 7 (volume do canal) & 0--127 & Pista de volume (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, limitado a $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (panorama) & 0--127 & Pista de panorama (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ usa $(v-64)/64$, $v>64$ usa $(v-64)/63$; 64 $\Rightarrow$ centro \\
+Outros CC & 0--127 & A própria pista \texttt{MidiCc} (uma por número de controlador) & O valor bruto de 7 bits: sem conversão nem normalização \\
+\hline
+\end{tabular}
+\end{table}
+
+Na importação de MIDI, CC 7 e CC 10 são absorvidos nas pistas de volume e panorama e nenhuma pista \texttt{MidiCc} é criada; a exportação nunca os escreve duas vezes — esses dois números vivem só nas pistas de volume e panorama.
+
+A sensibilidade de bend por RPN também usa os quatro CC padrão: CC 101 e CC 100 escolhem o número de RPN, CC 6 e CC 38 escrevem os dados. Só com RPN 0 (\texttt{(0, 0)}) selecionado, CC 6 escreve a parte de semitons e CC 38 a de cents; a faixa de bend é $=$ semitons $\times 100 +$ cents (em cents), por padrão 2 semitons e 0 cent; escrever CC 99 ou CC 98 (NRPN) cancela a seleção de RPN. Na exportação o ajuste de bend é expandido em \texttt{(101,0)(100,0)(6,semitons)(38,0)}; os CC do mesmo tick e canal são ordenados pelo protocolo: 101, 100, 99, 98, 6 e 38 antes dos demais controladores, que ficam em ordem crescente de número.
+
+
+\subsection{Pedal de sustain CC 64}
+
+CC 64 é o pedal de abafador (Damper Pedal / Sustain). 0--63 conta como solto, 64--127 como pressionado; o meio pedal escala o intervalo de retenção por $v/64$. O pedal comanda o release: notas soltas com o pedal pressionado continuam soando e só são liberadas ao soltar, com o fim do som adiado por \texttt{pedal\_hold\_end\_tick}. Reprodução em tempo real e exportação offline compartilham a mesma fonte.
+
+\subsection{CC 74 e o eixo de deslize MPE}
+
+MPE dá três eixos por canal: pitch bend, pressão e deslize; o eixo de deslize é CC 74. Canais membros 1--15 têm por padrão faixa de bend de $\pm 48$ semitons; o canal mestre 0, $\pm 2$ semitons.
+
+
+\textbf{Copiar e colar faixas de automação.} Copiar pega todas as faixas com pontos da pista selecionada (sem carga quando não há pontos, no barramento master ou quando a pista não existe); colar ancora no cabeçote: o primeiro ponto cai no cabeçote, os demais mantêm seus deslocamentos relativos, pontos existentes no mesmo tick são apagados antes de colar e todo o lote é um envio e um passo de desfazer. Colar no barramento master ou numa pista inexistente é recusado de imediato com um toast. Entre pistas há seis tipos de destino, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} e \texttt{SendGain} são sempre recusados entre pistas (ligados à pista de origem), \texttt{Macro} é recusado quando a pista de destino não tem a macro correspondente e os demais são redirecionados para a pista de destino com valores limitados ao domínio de destino. Os três compartimentos mutuamente exclusivos da área de transferência estão no capítulo~\ref{ch:shortcuts}.
 
 \section{Vinculação de parâmetros e LFO}
 
@@ -100,25 +151,28 @@ Uma exceção a Desativado: mover o fader de volume de uma faixa continua desloc
 
 Uma pista de automação\index{pista de automação} se vincula a um parâmetro específico em uma faixa específica, e o alvo fica fixado quando a pista é criada — não há um seletor de alvo na pista: a primeira pista de um parâmetro aparece quando seu primeiro vértice é confirmado (por exemplo, chamando \texttt{yeban\_edit\_automation} com o alvo); arrastar um fader durante a reprodução (gravação por Toque) não cria uma pista. Os parâmetros de dispositivo (por exemplo, em um efeito de insert) também podem ser alvos de automação; insira o dispositivo e crie uma pista para seu parâmetro da mesma maneira. O alvo de uma pista existente não pode ser mudado na interface — para automatizar outro parâmetro, crie uma pista para esse parâmetro. Mudanças de parâmetro e gravações de automação compartilham um único caminho de commit, então desfazer as restaura passo a passo — você não terá uma mudança de curva que o projeto não conseguiu registrar.
 
-Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; uma vez que exista uma pista para um parâmetro de dispositivo, os gestos de pista na interface podem editar seus pontos — apenas o primeiro ponto de um parâmetro de dispositivo que não seja do EQ precisa ser escrito via MCP.
+Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; uma vez que exista uma pista para um parâmetro de dispositivo, os gestos de pista na interface podem editar seus pontos, mas a interface não tem entrada para criar uma pista nem escrever o primeiro ponto de um parâmetro de dispositivo que não seja do EQ: a primeira pista e seu primeiro ponto só podem ser gerados via MCP (\texttt{yeban\_edit\_automation}).
 A exportação também não é incondicional: só se aplica quando o alvo tem um pouso de exportação; arestas de envio sidechain ou inexistentes e nomes de parâmetro desconhecidos não têm pouso e também não se aplicam na exportação.
 
 \subsection{O painel de macros e as cascatas de mapeamento}
 
-Uma macro é um botão em uma faixa: tem nome e posição de 0 a 1; girá-la empurra vários parâmetros de destino ao mesmo tempo conforme seus mapeamentos. No rack de dispositivos, «Macro (N)» abre o painel; cada linha mostra nome, posição atual e um resumo dos destinos, e uma macro sem mapeamentos mostra «Sem mapeamento».
+Uma macro é um botão em uma faixa: tem nome e posição de 0 a 1; girá-la empurra vários parâmetros de destino ao mesmo tempo conforme seus mapeamentos. No rack de dispositivos, «Macros (N)» abre o painel; cada linha mostra nome, posição atual e um resumo dos destinos, e uma macro sem mapeamentos mostra «Sem mapeamento».
 
 O painel faz só duas coisas: empurrar o valor da macro e mudar seus mapeamentos. Empurrar é arrastar o controle; a cascata segue os mapeamentos. Mudar mapeamentos são três gestos — novo, reatribuir, excluir —, todos enviados via \texttt{Op::SetMacroMappings} de uma vez como tabela inteira; o envio confere a tabela antiga e recusa se ela divergir do projeto. Cada gesto envia exatamente uma vez e o desfazer restaura por gesto.
 
 O painel não cria nem exclui macros: o conjunto de operações não tem comandos para isso. As macros vêm com a predefinição de faixa e entram na faixa ao aplicá-la; se a faixa não tem macros, o painel mostra apenas «Esta faixa não tem macros» e não há mapeamentos a editar.
 
-Um mapeamento tem destino e profundidade, com a profundidade na unidade do próprio destino. Com a macro em 1.0 o destino desloca uma profundidade — profundidade 6.0 num destino de ganho dá $+6$\,dB; em 0 não há deslocamento.
+Um mapeamento tem destino e profundidade, com a profundidade na unidade do próprio destino. O deslocamento em cascata é avaliado a cada instante: é a soma, sobre os mapeamentos, da profundidade vezes o valor da curva da pista Macro naquele instante. Profundidade 6.0 num destino de ganho dá $+6$\,dB onde a pista marca 1.0, e a cascata não acrescenta deslocamento onde a pista marca 0 ou não tem pontos. A posição estática do botão da macro não entra na cascata: girar o botão muda o valor estático da macro, e só uma curva desenhada na pista Macro entra no deslocamento ao longo do tempo.
 
-O limite em tempo real é em camadas: as pistas de volume, panorama e MIDI CC contam como aplicadas durante a reprodução; se uma pista Macro conta como não aplicada é a cascata que decide (pontos presentes, macro existente e ao menos um mapeamento com profundidade diferente de 0 apontando para um destino aplicado; macro para macro pode continuar em cascata, até 8 níveis; um ciclo ou uma cadeia sem destino aplicado não se aplica). O cabeçalho do painel ainda mostra «Somente exportação: a macro ainda não é aplicada durante a reprodução ao vivo»: não estar marcado como não aplicado não significa que o valor da macro mova o som ao vivo — a cascata é avaliada na exportação e no render MCP.
+O limite em tempo real é em camadas. O selo (a decisão de pouso) é condicional: as pistas de MIDI CC, volume e panorama contam como aplicadas e não recebem a marca «não aplicado»; uma pista Macro exige ao menos um ponto, a macro existente e ao menos um mapeamento com profundidade diferente de 0 apontando para um destino aplicado (volume/panorama/MIDI CC sempre se aplicam, os envios conforme a aresta, os parâmetros de dispositivo conforme o ponto de aplicação em tempo real, macro para macro pode continuar em cascata, até 8 níveis; um ciclo ou uma cadeia sem destino aplicado não se aplica), e só quando isso falha ela recebe «não aplicado (somente exportação)». A avaliação em si não separa exportação de tempo real: a exportação, o render MCP e a escuta em tempo real desdobram a mesma cascata — o motor envia os parâmetros a cada batida de 60\,Hz, então girar uma macro ou desenhar uma pista Macro se ouve na escuta. O deslocamento vem só do valor de curva da pista Macro e é nulo enquanto a pista não tiver pontos; quando um mapeamento aponta para um destino sem ponto de aplicação em tempo real (selo «não aplicado (somente exportação)»), esse mapeamento também não move nada na escuta.
 
 \subsection{O limite real do LFO}
 
-O núcleo DSP do Yeban implementa um \textbf{LFO global} (oscilador de baixa frequência): um
-só compartilhado por todas as vozes, com formas de onda selecionáveis; sua fase avança um passo por quadro sonoro, Pitch e Cutoff são aplicados em uma grade de 64 amostras e Amplitude por amostra; e ele \textbf{já está conectado às entradas de modulação do sintetizador}, através de quatro valores: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidade, 5,0\,Hz por padrão), \texttt{lfo\_depth} (profundidade, 0,0 por padrão, isto é, desligado) e \texttt{lfo\_target} (alvo). Há três alvos: \texttt{Pitch} (vibrato, profundidade em cents, 0--1200), \texttt{Amplitude} (tremolo, profundidade como fração de ganho linear, geralmente 0--1) e \texttt{Cutoff} (varredura de filtro, profundidade em oitavas, geralmente 0--4); o LFO fica ativo enquanto a profundidade for maior que 0. Não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essas chaves — ajuste-as nas chaves de timbre do dispositivo no JSON do projeto ou em um preset que as contenha (ver \texttt{crates/yeban-engine/src/synth.rs}).
+O núcleo DSP do Yeban implementa um \textbf{LFO global} (oscilador de baixa frequência): um só compartilhado por todas as vozes, com quatro formas de onda (seno, triangular, quadrada, dente de serra); sua fase avança um passo por quadro sonoro, Pitch e Cutoff são aplicados em uma grade de 64 amostras e Amplitude por amostra; e ele \textbf{já está conectado às entradas de modulação do sintetizador}, através de quatro valores: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidade, 5,0\,Hz por padrão), \texttt{lfo\_depth} (profundidade, 0,0 por padrão, isto é, desligado) e \texttt{lfo\_target} (alvo). Há três alvos: \texttt{Pitch} (vibrato, profundidade em cents, 0--1200), \texttt{Amplitude} (tremolo, profundidade como fração de ganho linear, geralmente 0--1) e \texttt{Cutoff} (varredura de filtro, profundidade em oitavas, geralmente 0--4); o LFO fica ativo enquanto a profundidade for maior que 0. Não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essas chaves — ajuste-as nas chaves de timbre do dispositivo no JSON do projeto ou em um preset que as contenha (ver \texttt{crates/yeban-engine/src/synth.rs}).
+
+As quatro chaves são lidas por índice de parâmetro de dispositivo: \texttt{lfo\_wave} 0, 1 e 2 são seno, triangular e quadrada, e qualquer outro valor é dente de serra; \texttt{lfo\_target} 0 e 1 são Pitch e Amplitude, e qualquer outro valor é Cutoff. A velocidade é limitada a 0--100\,Hz (um valor não finito ou negativo volta a 5,0), a profundidade a 0--1200 (um valor não finito ou negativo volta a 0,0, ou seja, desligado), e o LFO só age enquanto a profundidade limitada for maior que 0.
+
+O envelope ADSR do sintetizador é ajustado por quatro chaves de instrumento, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} e \texttt{release\_s} (tempos em segundos, sustain como nível). Sua forma é fixa e não selecionável: ataque linear seguido de decaimento e liberação exponenciais de um polo, estabilizando em cerca de seis constantes de tempo (aproximadamente 99,75 \%); não há forma de envelope escolhível.
 
 \begin{figure}[htbp]
 \centering
@@ -152,14 +206,17 @@ Mostrar as pistas & \texttt{automation-show-lanes} \\
 Desenhar e editar a curva & \texttt{automation-edit-curve} \\
 Modos de escrita & \texttt{automation-write-modes} \\
 Vincular um parâmetro & \texttt{automation-target-binding} \\
+O painel de macros e as cascatas de mapeamento & \texttt{automation-macro-cascade} \\
 Limite do LFO & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desativado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
+\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar os estados Desligado/Toque da interface e os modos Escrita/Retenção apenas do modelo e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
 
-\paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e, ao soltar, confirme que apenas um ponto foi escrito (não um trecho), na posição do cabeçote; a pista já deve existir e o modo não pode ser Desativado; volte para Desativado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} no JSON do projeto acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essa chave).
+\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desligado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
+
+\paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e, ao soltar, confirme que apenas um ponto foi escrito (não um trecho), na posição do cabeçote; a pista já deve existir e o modo não pode ser Desligado; volte para Desligado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} no JSON do projeto acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essa chave).
 
 \section*{Leitura adicional}
 \begin{itemize}

@@ -53,10 +53,7 @@ Chaque passage ne note que ses propres problèmes et corrections : les problème
 
 \section{La chaîne de signal de Yeban}
 
-Dans Yeban, chaque piste traverse d'abord sa propre chaîne de périphériques, puis son fader et son panoramique,
-avant de rejoindre un bus auxiliaire ou le bus principal. Le bus principal envoie ensuite le signal final
-à la salle de contrôle. L'ordre de la chaîne de périphériques est l'ordre du flux de signal : l'instrument
-d'abord, les effets ensuite.
+Dans Yeban, le signal de chaque piste est généré par son instrument ou ses clips, passe par le fader (\texttt{volume\_db}, avant la chaîne d'insertion) et le gain d'entrée (trim) en tête de chaîne ; dans la chaîne, le traitement est groupé dans un ordre fixe par type d'appareil (réordonner la liste ne change l'ordre qu'au sein d'un type), puis passe par le vu-mètre et le panoramique vers un retour auxiliaire ou le bus master, qui alimente la régie d'écoute. Le schéma ci-dessous est simplifié : fader et panoramique sont dessinés dans la boîte de la tranche, ce qui ne signifie pas que le fader soit après la chaîne d'insertion.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -93,7 +90,9 @@ crête vraie du bus principal, et propose les commutateurs d'écoute DIM ($-20$ 
 aucun fader de piste. Le fader du bus principal reste un état du projet, et ses modifications
 sont enregistrées.
 
-La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, garde son trajet stéréo inchangé au bit près ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté.
+La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, dont l'état trim/mute s'applique toujours (trim met les deux canaux à l'échelle, mute écrit zéro) et dont le trajet stéréo n'est inchangé au bit près qu'à gain $1$ sans sourdine ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté.
+
+La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, garde son trajet stéréo inchangé au bit près ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté. Ce A/B n'est pas deux paires d'enceintes physiques : les deux appliquent gain et sourdine sur place au meme tampon stereo, et B ne fait que replier ce tampon en une reference mono a amplitude egale (un repli de reference).
 
 \screenshot{mixer-console}{La console de mixage est ouverte avec au moins trois tranches de console ; le fader du bus principal et le niveau sont visibles.}
 
@@ -111,7 +110,7 @@ Une piste de référence ne sert pas à copier la mélodie. Elle sert à calibre
 et la largeur que ce morceau devrait avoir. La méthode :
 
 \begin{enumerate}
-\item Importez la référence dans la piscine de médias avec « Fichier → Importer un fichier audio... ».
+\item Importez la référence dans le pool d'actifs avec « Fichier → Importer un fichier audio... ».
 \item Placez-la sur une piste audio séparée ; ne l'empilez pas sur la même piste que
 votre propre matériel.
 \item Contournez les effets de cette piste de référence pour que la référence soit lue aussi

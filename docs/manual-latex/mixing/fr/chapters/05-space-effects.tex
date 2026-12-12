@@ -3,7 +3,9 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Traduction: La musique est l'harmonie du ciel et de la terre; le rituel est l'ordre du ciel et de la terre. Note : réverbération et retard placent un son dans un espace, et donnent à cet espace un ordre.}
 
-Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération\index{réverbération} ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai\index{délai (delay)} ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. Pour l'instant, Yeban ne permet de charger en un clic que la réverbération Freeverb ; la réverbération à convolution et le délai ping-pong ont des contrats de paramètres complets, mais l'interface ne propose pas d'entrée d'installation manuelle. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
+Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération\index{réverbération} ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai\index{délai (delay)} ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. Pour l'instant, Yeban permet de charger en un clic la réverbération Freeverb et le délai ping-pong (« Charger un délai » sur la piste actuelle) ; la réverbération à convolution a un contrat de paramètres complet, mais l'interface ne propose pas d'entrée d'installation manuelle. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
+
+Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération\index{réverbération} ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai\index{délai (delay)} ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. La réverbération Freeverb et le délai ping-pong se chargent en un clic : le rack de dispositifs a un bouton « Charger un délai » et le menu une entrée correspondante, et un délai chargé en un clic reçoit \texttt{delay\_mix} 0.3, audible aussitôt. La réverbération à convolution n'a pas de bouton de chargement ; on utilise la commande \texttt{fx:convolution} (alias \texttt{fx:conv}) ou l'écriture par projet/MCP. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
 
 \section{Quatre lectures de la réverbération}
 
@@ -21,8 +23,8 @@ Ces quatre lectures sont liées : un pré-délai trop long détache la queue de 
   \draw[->] (src) -- (ins);
   \draw[->] (ins) -- (bus);
   \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
-  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
-  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {gain d'envoi};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Retour auxiliaire\\Réverb.};
   \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
   \draw[->] (src2) -- (send);
   \draw[->] (send) -- (aux);
@@ -41,6 +43,8 @@ Dans Yeban, les deux chemins sont ouverts : la piste sélectionnée peut « Char
 
 \section{Les trois dispositifs spatiaux que Yeban fournit réellement}
 
+Voir le tableau~\ref{tab:space-devices} (Les dispositifs spatiaux de Yeban et leurs vraies entrées).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -49,17 +53,28 @@ Dans Yeban, les deux chemins sont ouverts : la piste sélectionnée peut « Char
 Dispositif & DSP & Accessibilité dans l'interface \\
 \hline
 Réverbération Freeverb & 8 peignes + 4 passe-tout par canal, entrée mono sommée, élargissement stéréo du chemin humide & « Charger une réverbération » en un clic sur la piste sélectionnée ; le bus principal a aussi « Charger une réverbération ». Paramètres en lecture seule, pas de boutons \\
-Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, puis convolue ; ne charge pas de fichier IR externe & Pas de bouton « Charger une convolution » ; seulement via l'insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
+Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, puis convolue ; peut aussi charger un asset d'IR réelle via MCP & Pas de bouton « Charger une convolution » ; seulement via l'insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
 Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, dernier dispositif spatial, après la convolution ; le limiteur suit & Pas de bouton manuel « Charger un délai » ; les styles d'usine de la boîte à rythmes en ajoutent un automatiquement selon le style, ou via MCP \\
+
+Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, ou charge une vraie IR (WAV/AIFF) via le hachage d'actif \texttt{ir\_asset} ; si l'actif manque ou ne se décode pas, retour à l'IR synthétisée & Pas de bouton « Charger une convolution » ; commande \texttt{fx:convolution} / \texttt{fx:conv}, ou insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
+Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, dernier dispositif spatial, après la convolution ; le limiteur suit & Le bouton « Charger un délai » du rack et l'entrée de menu le chargent en un clic sur la piste sélectionnée, avec \texttt{delay\_mix}=0.3 audible aussitôt ; les styles d'usine de la boîte à rythmes en ajoutent aussi un, ou via MCP \\
 \hline
 \end{tabular}
 \caption{Les dispositifs spatiaux de Yeban et leurs vraies entrées}
 \label{tab:space-devices}
 \end{table}
 
-L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → tranche de console → façonnage des transitoires → saturation de bande magnétique → broyage → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le délai est toujours après la réverbération, et le limiteur passe toujours en dernier ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console, le façonnage des transitoires, la saturation, le broyage et l'écrêteur. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
+L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → gate → tranche de console → modulation → façonnage des transitoires → saturation de bande magnétique → broyage → comb → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le gate est avant la tranche, la modulation après, et le comb avant l'écrêteur ; le délai est toujours après la réverbération, et le limiteur passe toujours en dernier. Cet ordre n'est pas une suggestion ; c'est l'ordre réel de projection des appareils, et réordonner la liste ne change l'ordre qu'au sein d'un type.
+
+Yeban ne fait que du mono et du stéréo : pas de panneur surround, pas d'audio objet, pas d'ambisonics, pas de rendu binaural/HRTF, pas de mode d'écoute au casque ; l'export ne porte qu'un ou deux canaux. BW64/ADM n'est qu'un conteneur et un passe-plat de métadonnées, pas une voie de production immersive.
+
+Détails stéréo des dispositifs spatiaux : la largeur interne de Freeverb est fixée à 0.8 et n'est pas exposée dans l'interface ; \texttt{conv\_ir\_stereo} cuit une IR true-stereo à la construction (désactivé = double mono dont gauche et droite sont identiques bit à bit) ; le delay ping-pong alterne les échos à gauche et à droite, et la largeur de sa queue relève du post-traitement \texttt{strip\_width} de la tranche de canal.
+
+L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → porte de bruit → tranche de console → famille de modulation → façonnage des transitoires → saturation de bande magnétique → broyage → peigne → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le délai est toujours après la réverbération, et le limiteur passe toujours en dernier ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console, le façonnage des transitoires, la saturation, le broyage et l'écrêteur. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
 
 \section{Paramètres de Freeverb}
+
+Voir le tableau~\ref{tab:reverb-params} (Contrat de paramètres Freeverb).
 
 \begin{table}[htbp]
 \centering
@@ -104,17 +119,27 @@ Paramètre & Signification & Plage & Par défaut \\
 \texttt{conv\_ir\_decay\_s} & Constante de temps de déclin de l'IR synthétisée (s) ; cuite à la construction & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & Graine aléatoire de l'IR synthétisée ; cuite à la construction & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0/1 : même IR à gauche et à droite, ou IR indépendantes ; cuit à la construction & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & Interrupteur et longueur de la recette d'IR réelle (s) ; >0 remplace toute la recette de synthèse d'IR (normalisée en énergie, limitée à 2 s) ; cuit à la construction & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & Coupure passe-bas du second ordre de l'IR de recette ; 0 = aucun filtrage & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & Coupure passe-haut du second ordre de l'IR de recette ; 0 = aucun filtrage & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & Silence initial cuit en tête de l'IR de recette (s) ; cuit à la construction & 0–0.5 & 0 \\
 \hline
 \end{tabular}
 \caption{Contrat de paramètres de la réverbération à convolution (insertion ; les trois paramètres de forme de l'IR sont cuits à la construction et ne sont pas automatisables)}
 \label{tab:conv-params}
 \end{table}
 
-L'IR de la réverbération à convolution n'est pas un fichier externe : le moteur la synthétise sur place à partir de \texttt{conv\_ir\_decay\_s} et de \texttt{conv\_ir\_seed}. Le temps de déclin est une constante de temps exponentielle, pas un T60 ; changer de graine change les détails aléatoires de l'IR, mais pas la taille de la pièce. Les trois paramètres de forme de l'IR — \texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed} et \texttt{conv\_ir\_stereo} — sont tous cuits à la construction et ne sont pas automatisables : les deux premiers définissent le déclin et les détails aléatoires de l'IR synthétisée, le troisième décide si les deux canaux utilisent la même IR (0) ou si le canal droit utilise une seconde IR dérivée de la graine plus une constante du nombre d'or (non nul). Modifier l'un d'entre eux exige de reconstruire le dispositif.
+L'IR par défaut de la réverbération à convolution n'est pas un fichier externe : le moteur la synthétise sur place à partir de \texttt{conv\_ir\_decay\_s} et de \texttt{conv\_ir\_seed}. Le temps de déclin est une constante de temps exponentielle, pas un T60 ; changer de graine change les détails aléatoires de l'IR, mais pas la taille de la pièce. Les trois paramètres de forme de l'IR — \texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed} et \texttt{conv\_ir\_stereo} — sont tous cuits à la construction et ne sont pas automatisables : les deux premiers définissent le déclin et les détails aléatoires de l'IR synthétisée, le troisième décide si les deux canaux utilisent la même IR (0) ou si le canal droit utilise une seconde IR dérivée de la graine plus une constante du nombre d'or (non nul). Modifier l'un d'entre eux exige de reconstruire le dispositif.
 
-L'interface n'a pas de bouton « Charger une convolution », donc ce tableau de paramètres sert pour l'instant à l'écriture par le projet/MCP et au câblage ultérieur, pas à tourner des boutons sur la carte de dispositif. La carte peut afficher un dispositif de convolution existant et ses paramètres reconnus, mais elle n'en créera pas un à partir de rien.
+L'interface n'a pas de bouton « Charger une convolution », donc le tableau~\ref{tab:conv-params} sert pour l'instant à l'écriture par le projet/MCP et au câblage ultérieur, pas à tourner des boutons sur la carte de dispositif. La carte peut afficher un dispositif de convolution existant et ses paramètres reconnus, mais elle n'en créera pas un à partir de rien.
+
+IR réelle et route caisson guitare : outre l'IR synthétisée, l'appareil de convolution peut utiliser un asset d'IR réelle. Quand MCP écrit un hash d'asset du projet via \texttt{irAsset}, les chaînes temps réel et hors ligne cuisent cet asset WAV/AIFF en IR réelle qui remplace l'IR synthétisée ; si l'asset manque ou échoue au décodage, le rendu retombe sur l'IR synthétisée. Limites : 64 MiB et 30 secondes ; la cuisson aligne la première onde et normalise. L'interface n'a pas d'entrée d'import d'IR ; seul MCP peut écrire \texttt{irAsset} (le vider revient à l'IR synthétisée). Une IR réelle de caisson dans la convolution, précédée de saturation tape et de clipper, est la route caisson guitare de Yeban ; l'ordre de chaîne est fixe et la convolution ne peut pas passer avant la distorsion.
+
+Écrire \texttt{conv\_ir\_len\_s > 0} n'est pas un réglage fin : cela remplace toute la recette de synthèse d'IR. Une IR normalisée en énergie de cette longueur est synthétisée (limitée à 2 s), et \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} et \texttt{conv\_ir\_predelay\_s} n'agissent que dans cette recette ; \texttt{conv\_ir\_len\_s = 0} garde l'ancienne synthèse de 0.1 s normalisée en crête. Une vraie IR suit un autre chemin : le champ de dispositif \texttt{ir\_asset} (champ d'écriture MCP \texttt{irAsset}) stocke un hachage d'actif, le moteur résout les octets WAV/AIFF via le pool d'actifs de session, cuit une vraie IR qui remplace l'IR synthétisée paramétrique ; un hachage vide, un actif absent ou un échec de décodage reviennent à l'IR synthétisée sans interrompre la lecture ni le rendu. Il n'y a pas de bouton « Charger une convolution », mais la commande \texttt{fx:convolution} (alias \texttt{fx:conv}) charge la réverbération à convolution sur la piste courante.
 
 \section{Paramètres du délai ping-pong}
+
+Voir le tableau~\ref{tab:delay-params} (Contrat de paramètres du délai ping-pong).
 
 \begin{table}[htbp]
 \centering
@@ -138,7 +163,7 @@ Paramètre & Signification & Plage & Par défaut \\
 \label{tab:delay-params}
 \end{table}
 
-Quand \texttt{delay\_mix = 0}, l'étage n'est pas construit : c'est la sémantique « désactivé par défaut », pas un contournement. Quand \texttt{delay\_sync\_enabled = 1}, le temps de délai est converti à partir du tempo du projet au moment de la projection et \texttt{delay\_time\_s} ne s'applique plus directement ; le résultat converti est limité à 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplie la durée par 1,5, donc « 3/8 pointé » n'est pas 3/8 de temps, mais 3/8 × 1,5 temps.
+Quand \texttt{delay\_mix = 0}, l'étage n'est pas construit : c'est la sémantique « désactivé par défaut », pas un contournement. Quand \texttt{delay\_sync\_enabled = 1}, le temps de délai est converti à partir du tempo du projet au moment de la projection et \texttt{delay\_time\_s} ne s'applique plus directement ; le résultat converti est limité à 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplie la durée par 1,5, donc « 3/8 pointé » n'est pas 3/8 de temps, mais 3/8 × 1,5 temps. Lors d'une insertion en un clic dans l'interface, le point de construction écrase \texttt{delay\_mix} à 0,3 pour que le délai soit audible ; les écritures explicites via MCP/projet suivent toujours la valeur par défaut du contrat, 0.
 
 \section{Installer un espace dans Yeban}
 
@@ -162,6 +187,8 @@ Quand \texttt{delay\_mix = 0}, l'étage n'est pas construit : c'est la sémantiq
 \section{Comparaison : espace en insertion ou en envoi}
 
 La réverbération et le délai peuvent être installés dans une piste ou partagés via un retour. Le premier achète « l'indépendance », le second « l'unité ». Demandez-vous d'abord si cette piste a besoin de sa propre pièce, ou si elle doit partager la même pièce qu'un groupe.
+
+Voir le tableau~\ref{tab:mix-insert-send} (Espaces en insertion et en envoi).
 
 \begin{table}[htbp]
 \centering
@@ -190,7 +217,7 @@ Insertion et envoi combinés & La voix principale peut avoir son propre espace p
 \item \textbf{Prendre le pré-délai pour un « temps de début de réverbération » qui retarde toute la piste.} Le pré-délai ne repousse que le chemin humide ; le son sec ne bouge pas, et la piste n'arrive pas en retard.
 \item \textbf{Prendre \texttt{reverb\_wet} pour un rapport sec/humide.} C'est le niveau du chemin humide ; le chemin sec prend automatiquement 1 − wet ; plus le signal humide est fort, plus le signal sec est faible.
 \item \textbf{Installer une réverbération sur chaque piste, puis se plaindre que « l'espace n'est pas unifié ».} L'insertion convient aux espaces indépendants d'une seule piste ; pour un espace unifié, utilisez une piste de retour Aux et des envois.
-\item \textbf{Prendre la réverbération à convolution pour un « chargement de fichier IR ».} L'IR de convolution de Yeban est synthétisée ; ses paramètres sont le temps de déclin et la graine ; il n'y a pas d'entrée d'importation de fichier IR externe.
+\item \textbf{Prendre la réverbération à convolution pour un « chargement de fichier IR ».} L'IR de convolution de Yeban est synthétisée ; ses paramètres sont le temps de déclin et la graine ; l'IR réelle s'écrit seulement via MCP irAsset, sans import GUI.
 \item \textbf{Prendre \texttt{delay\_mix = 0} du délai pour un contournement.} Cela signifie que « l'étage n'est pas construit » ; le dispositif peut encore apparaître sur la carte, mais il n'est pas dans la chaîne.
 \end{itemize}
 
@@ -214,14 +241,76 @@ Insertion et envoi combinés & La voix principale peut avoir son propre espace p
 \end{enumerate}
 \end{exercise}
 
+\section{Les dix identifiants d\textquotesingle appareil \texttt{fx:}}
+
+L\textquotesingle entrée d\textquotesingle insertion d\textquotesingle appareil accepte une famille d\textquotesingle identifiants préfixés par \texttt{fx:} : ils remplacent le slot de la piste sélectionnée par l\textquotesingle appareil nommé. Les dix lignes ci-dessous sont toutes les écritures valides, alias compris ; un nom erroné échoue bruyamment au lieu de ne rien faire en silence.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & Alias & Appareil inséré \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & Réverbération \\
+\texttt{fx:compressor} & \texttt{fx:comp} & Compresseur \\
+\texttt{fx:delay} & — & Delay \\
+\texttt{fx:convolution} & \texttt{fx:conv} & Réverbération à convolution \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & Delay par échantillon \\
+\texttt{fx:clipper} & — & Clipper \\
+\texttt{fx:tape} & — & Saturation bande \\
+\texttt{fx:limiter} & — & Limiteur \\
+\texttt{fx:gate} & — & Porte de bruit \\
+\hline
+\end{tabular}
+\caption{Les dix identifiants \texttt{fx:} qui insèrent un appareil}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{Groupes de contrat et appareils en un clic}
+
+Le contrat de paramètres répartit les effets internes en 16 groupes. Dix correspondent à un appareil insérable en un clic ; leur id de groupe est le nom de l\textquotesingle appareil et figure dans la première colonne. Les six autres n\textquotesingle ont pas d\textquotesingle entrée en un clic et n\textquotesingle apparaissent que comme étage de la chaîne d\textquotesingle insertion fixe ou comme groupe de paramètres pur. Adressez les paramètres avec l\textquotesingle id de la première colonne et insérez les appareils avec les identifiants \texttt{fx:} ci-dessus ou le bouton du panneau ; ne mélangez pas les deux.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Id de groupe & Nom du groupe & Entrée \\
+\hline
+\texttt{channelStrip} & Bande de console & Chaîne seulement : étage fixe 3 \\
+\texttt{eq} & EQ & EQ en un clic \\
+\texttt{filter} & Passe-bas & Paramètres seulement : étage passe-bas de la chaîne, pas d\textquotesingle appareil propre \\
+\texttt{dynamics} & Dynamique (compression) & Compresseur en un clic \\
+\texttt{dynEq} & EQ dynamique & Paramètres seulement : pas d\textquotesingle appareil propre \\
+\texttt{reverb} & Réverbération (Freeverb) & Réverbération en un clic \\
+\texttt{convolution} & Réverbération à convolution & Réverbération à convolution en un clic \\
+\texttt{delay} & Delay ping-pong & Delay en un clic \\
+\texttt{tape} & Saturation bande & Saturation bande en un clic \\
+\texttt{limiter} & Limiteur & Limiteur en un clic \\
+\texttt{clipper} & Soft clipper & Clipper en un clic \\
+\texttt{sampleDelay} & Delay par échantillon & Delay par échantillon en un clic \\
+\texttt{transient} & Façonnage de transitoires & Chaîne seulement : étage fixe 4 \\
+\texttt{crusher} & Bit crusher & Chaîne seulement : étage fixe 6 \\
+\texttt{noise} & Source de bruit & Chaîne seulement : étage fixe 2 \\
+\texttt{gate} & Porte de bruit & Porte de bruit en un clic \\
+\hline
+\end{tabular}
+\caption{Les seize groupes de contrat et leurs entrées}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{Cartographie des sujets d'aide}
+
+Voir le tableau~\ref{tab:space-help} (Help-topic mapping for Chapter 5).
 
 \begin{table}[htbp]
 \centering
 \small
 \begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
 \hline
-Section & Help anchor \\
+Section & Ancre d'aide \\
 \hline
 Quatre lectures de la réverbération & \texttt{space-reverb-basics} \\
 Insertion et envoi & \texttt{space-insert-vs-send} \\
@@ -233,10 +322,13 @@ Installer un espace dans Yeban & \texttt{space-workflow} \\
 Erreurs courantes & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
+\caption{Correspondance des rubriques d'aide pour le chapitre 5}
+
 \caption{Help-topic mapping for Chapter 5}
+\label{tab:space-help}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.soundonsound.com/reviews} — Revues Sound On Sound : lisez les critiques de réverbérations, de délais et de dispositifs spatiaux pour comprendre le compromis entre la sensation de la pièce et la longueur de la queue.
 \item \url{https://www.ableton.com/en/blog/} — Blog Ableton : voyez comment les producteurs construisent des espaces partagés avec des envois et des retours, au-delà d'une réverbération par piste.

@@ -7,7 +7,7 @@ component TrackContextMenuItem inherits Rectangle {
 
     height: 30px;
     border-radius: 4px;
-    background: item-touch.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+    background: item-touch.has-hover ? Tokens.accent.with-alpha(0.22) : transparent;
     accessible-role: button;
     accessible-id: root.a11y-id;
     accessible-label: root.label;
@@ -518,7 +518,7 @@ export component ArrangementViewport inherits Rectangle {
         Rectangle {
             height: (root.section-names.length > 0 ? 18px : 0px) + 24px
                 + (root.show-chord-track ? 30px : 0px) + 2px;
-            background: Theme.bg-panel;
+            background: Theme.persona-bg-panel;
             border-width: 1px;
             border-color: Theme.border-subtle;
 
@@ -541,10 +541,10 @@ export component ArrangementViewport inherits Rectangle {
                             Rectangle {
                                 width: Math.min(96px, Math.max(72px, menu-label.preferred-width + 10px));
                                 height: 18px;
-                                background: root.active-local-menu == "tracks" ? Theme.accent : (arr-menu-touch.has-hover ? Tokens.bg-panel-alt : Tokens.bg-panel-alt);
+                                background: root.active-local-menu == "tracks" ? Tokens.accent : (arr-menu-touch.has-hover ? Tokens.bg-panel-alt : Tokens.bg-panel-alt);
                                 border-radius: 3px;
                                 border-width: 1px;
-                                border-color: root.active-local-menu == "tracks" ? Theme.accent : Tokens.skin-active;
+                                border-color: root.active-local-menu == "tracks" ? Tokens.accent : Tokens.skin-active;
                                 menu-label := Text {
                                     text: @tr("轨道菜单");
                                     width: Math.min(menu-label.preferred-width, parent.width - 6px);
@@ -575,7 +575,7 @@ export component ArrangementViewport inherits Rectangle {
                                 width: 30px;
                                 height: 18px;
                                 border-radius: 3px;
-                                background: root.arr-snap-enabled ? Theme.accent.with-alpha(0.28) : (arr-snap-touch.has-hover ? Tokens.bg-panel-alt : transparent);
+                                background: root.arr-snap-enabled ? Tokens.accent.with-alpha(0.28) : (arr-snap-touch.has-hover ? Tokens.bg-panel-alt : transparent);
                                 accessible-role: button;
                                 accessible-id: "arrangement-snap-toggle";
                                 accessible-label: @tr("编排层吸附开关");
@@ -586,7 +586,7 @@ export component ArrangementViewport inherits Rectangle {
                                     text: @tr("吸附");
                                     font-family: Tokens.font-ui;
                                     font-size: 8.5px;
-                                    color: root.arr-snap-enabled ? Theme.accent : Tokens.skin-text-dim;
+                                    color: root.arr-snap-enabled ? Tokens.accent : Tokens.skin-text-dim;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                 }
@@ -610,7 +610,7 @@ export component ArrangementViewport inherits Rectangle {
                                     text: root.arr-grid-note == 0 ? "1/1" : root.arr-grid-note == 1 ? "1/2" : root.arr-grid-note == 2 ? "1/4" : root.arr-grid-note == 3 ? "1/8" : root.arr-grid-note == 4 ? "1/16" : root.arr-grid-note == 5 ? "1/32" : "1/64";
                                     font-family: Tokens.font-ui;
                                     font-size: 8.5px;
-                                    color: Theme.accent;
+                                    color: Tokens.accent;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                 }
@@ -623,10 +623,10 @@ export component ArrangementViewport inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 4px;
                                 Rectangle {
-                                    background: root.show-chord-track ? Theme.accent.with-alpha(0.25) : (chord-toggle-touch.has-hover ? Tokens.skin-hover : transparent);
+                                    background: root.show-chord-track ? Tokens.accent.with-alpha(0.25) : (chord-toggle-touch.has-hover ? Tokens.skin-hover : transparent);
                                     border-radius: 2px;
                                     border-width: 1px;
-                                    border-color: root.show-chord-track ? Theme.accent : Tokens.skin-hairline;
+                                    border-color: root.show-chord-track ? Tokens.accent : Tokens.skin-hairline;
                                     height: 18px;
                                     HorizontalLayout {
                                         padding-left: 5px;
@@ -639,7 +639,7 @@ export component ArrangementViewport inherits Rectangle {
                                             font-family: Tokens.font-ui;
                                             font-size: 9.5px;
                                             font-weight: 600;
-                                            color: root.show-chord-track ? Theme.accent : Tokens.skin-text-body;
+                                            color: root.show-chord-track ? Tokens.accent : Tokens.skin-text-body;
                                             vertical-alignment: center;
                                         }
                                     }
@@ -657,10 +657,10 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                 }
                                 Rectangle {
-                                    background: add-track-top-touch.has-hover ? Theme.accent.with-alpha(0.35) : Theme.accent.with-alpha(0.20);
+                                    background: add-track-top-touch.has-hover ? Tokens.accent.with-alpha(0.35) : Tokens.accent.with-alpha(0.20);
                                     border-radius: 3px;
                                     border-width: 1px;
-                                    border-color: Theme.accent.with-alpha(0.6);
+                                    border-color: Tokens.accent.with-alpha(0.6);
                                     height: 18px;
                                     HorizontalLayout {
                                         padding-left: 6px;
@@ -670,7 +670,7 @@ export component ArrangementViewport inherits Rectangle {
                                             font-family: Tokens.font-ui;
                                             font-size: 9.5px;
                                             font-weight: 700;
-                                            color: Theme.accent;
+                                            color: Tokens.accent;
                                             vertical-alignment: center;
                                         }
                                     }
@@ -733,7 +733,7 @@ export component ArrangementViewport inherits Rectangle {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-header-top-left.has-hover ? Theme.accent : Tokens.divider-row;
+                        background: split-header-top-left.has-hover ? Tokens.accent : Tokens.divider-row;
                     }
                     split-header-top-left := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -793,7 +793,7 @@ export component ArrangementViewport inherits Rectangle {
                                 x: (section-index < root.section-positions.length ? root.section-positions[section-index] : 0px) - root.scroll-x;
                                 width: section-index < root.section-widths.length ? root.section-widths[section-index] : 0px;
                                 height: parent.height;
-                                background: section-index < root.section-colors.length ? root.section-colors[section-index] : Theme.accent;
+                                background: section-index < root.section-colors.length ? root.section-colors[section-index] : Tokens.accent;
                                 border-width: 1px;
                                 border-color: Tokens.divider-row;
                                 accessible-role: list-item;
@@ -807,7 +807,7 @@ export component ArrangementViewport inherits Rectangle {
                                     y: 0;
                                     width: 4px;
                                     height: parent.height;
-                                    background: section-index < root.section-colors.length ? root.section-colors[section-index] : Theme.accent;
+                                    background: section-index < root.section-colors.length ? root.section-colors[section-index] : Tokens.accent;
                                     accessible-role: image;
                                     accessible-id: "section-" + section-index + "-color-swatch";
                                 }
@@ -878,7 +878,7 @@ export component ArrangementViewport inherits Rectangle {
                                 y: 0px;
                                 width: root.cycle-end-px - root.cycle-start-px;
                                 height: 3px;
-                                background: Theme.accent;
+                                background: Tokens.accent;
                                 border-radius: 1.5px;
                             }
 
@@ -924,7 +924,7 @@ export component ArrangementViewport inherits Rectangle {
                                 width: 10px;
                                 height: 24px;
                                 background: start_grip.has-hover || start_grip.pressed
-                                    ? Theme.accent.with-alpha(0.28) : transparent;
+                                    ? Tokens.accent.with-alpha(0.28) : transparent;
                                 border-radius: 2px;
                                 start_grip := TouchArea {
                                     width: parent.width;
@@ -956,7 +956,7 @@ export component ArrangementViewport inherits Rectangle {
                                 width: 10px;
                                 height: 24px;
                                 background: end_grip.has-hover || end_grip.pressed
-                                    ? Theme.accent.with-alpha(0.28) : transparent;
+                                    ? Tokens.accent.with-alpha(0.28) : transparent;
                                 border-radius: 2px;
                                 end_grip := TouchArea {
                                     width: parent.width;
@@ -995,7 +995,7 @@ export component ArrangementViewport inherits Rectangle {
                                 border-color: Tokens.ruler-ink.with-alpha(0.55);
                                 drop-shadow-blur: 4px;
                                 drop-shadow-offset-y: 1px;
-                                drop-shadow-color: #000000.with-alpha(0.35);
+                                drop-shadow-color: Tokens.skin-scrim;
 
                                 HorizontalLayout {
                                     padding-left: 3px;
@@ -1408,7 +1408,7 @@ export component ArrangementViewport inherits Rectangle {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-header-top-right.has-hover ? Theme.accent : Tokens.divider-row;
+                        background: split-header-top-right.has-hover ? Tokens.accent : Tokens.divider-row;
                     }
                     split-header-top-right := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -1439,10 +1439,10 @@ export component ArrangementViewport inherits Rectangle {
                         HorizontalLayout {
                             alignment: end;
                             Rectangle {
-                                background: add-track-right-touch.has-hover ? Theme.accent.with-alpha(0.35) : Theme.accent.with-alpha(0.18);
+                                background: add-track-right-touch.has-hover ? Tokens.accent.with-alpha(0.35) : Tokens.accent.with-alpha(0.18);
                                 border-radius: 3px;
                                 border-width: 1px;
-                                border-color: Theme.accent;
+                                border-color: Tokens.accent;
                                 height: 18px;
                                 HorizontalLayout {
                                     padding-left: 6px;
@@ -1452,7 +1452,7 @@ export component ArrangementViewport inherits Rectangle {
                                         font-family: Tokens.font-ui;
                                         font-size: 9px;
                                         font-weight: 800;
-                                        color: Theme.accent;
+                                        color: Tokens.accent;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -1473,7 +1473,7 @@ export component ArrangementViewport inherits Rectangle {
 
                         Rectangle {
                             height: 22px;
-                            background: Theme.accent.with-alpha(0.12);
+                            background: Tokens.accent.with-alpha(0.12);
                             border-radius: 3px;
                             HorizontalLayout {
                                 padding-left: 6px;
@@ -1624,7 +1624,7 @@ export component ArrangementViewport inherits Rectangle {
                             y: root.track-ys[idx];
                             width: parent.width;
                             height: root.track-heights[idx];
-                            background: Theme.accent.with-alpha(0.06);
+                            background: Tokens.accent.with-alpha(0.06);
                         }
                     }
                 }
@@ -1657,9 +1657,10 @@ export component ArrangementViewport inherits Rectangle {
 
                         if !Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
-                            background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.12) : Tokens.bg-panel);
-                            border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
+                            background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.12) : Tokens.bg-panel);
+                            border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
 
+                            // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                             track-header-focus-left := FocusScope {
                                 width: parent.width;
                                 height: parent.height;
@@ -1819,7 +1820,7 @@ export component ArrangementViewport inherits Rectangle {
                                         background: badge-left-touch.has-hover ? Tokens.line : Tokens.skin-scrim;
                                         border-radius: 2px;
                                         border-width: 1px;
-                                        border-color: badge-left-touch.has-hover ? Theme.accent : Tokens.skin-hairline;
+                                        border-color: badge-left-touch.has-hover ? Tokens.accent : Tokens.skin-hairline;
                                         max-width: 140px;
                                         HorizontalLayout {
                                             padding-left: 4px;
@@ -2145,7 +2146,7 @@ export component ArrangementViewport inherits Rectangle {
                                 x: 2px;
                                 width: 1px;
                                 height: parent.height;
-                                background: split-header-left.has-hover ? Theme.accent : Tokens.divider-row;
+                                background: split-header-left.has-hover ? Tokens.accent : Tokens.divider-row;
                             }
                             split-header-left := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
@@ -2340,15 +2341,27 @@ export component ArrangementViewport inherits Rectangle {
                                                     self.mouse-x,
                                                     root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                             } else if self.gesture-mode == 3 {
-                                                // Ctrl/Cmd+单击点住既有点：未拖动（4px 内）时切换曲线，
-                                                // 而不是走无操作的拖动释放（T-FIX-2015935）。
+                                                // 点住既有点后未拖动（4px 内）是单击，不是拖点：
+                                                // Ctrl/Cmd+单击切曲线（T-FIX-2015935）、Shift+单击
+                                                // 无条件新增、普通单击原位改值（T-FIX-2016889）——
+                                                // 此前普通/Shift 单击走零位移拖动释放被静默吞掉。
                                                 // 拖动超过 4px 时仍是拖点，语义不变。
-                                                if (event.modifiers.control || event.modifiers.meta)
-                                                    && Math.abs(self.mouse-x - self.drag-point-grab-x) <= 4px
+                                                if Math.abs(self.mouse-x - self.drag-point-grab-x) <= 4px
                                                     && Math.abs((root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y) - self.drag-point-grab-y) <= 4px {
-                                                    root.automation-lane-cycle-curve(
-                                                        self.mouse-x,
-                                                        root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    if event.modifiers.control || event.modifiers.meta {
+                                                        root.automation-lane-cycle-curve(
+                                                            self.mouse-x,
+                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    } else if event.modifiers.shift {
+                                                        root.automation-lane-add-point(
+                                                            self.mouse-x,
+                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    } else {
+                                                        root.select-track(trk.id);
+                                                        root.automation-lane-click(
+                                                            self.mouse-x,
+                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    }
                                                 } else {
                                                     root.automation-lane-drag-release(
                                                         self.drag-point-grab-x,
@@ -2652,15 +2665,22 @@ export component ArrangementViewport inherits Rectangle {
                                                         //（4px 内）时删除该点（T-FIX-2016160）；此前覆盖区
                                                         //的 Alt+单击只走拖点释放，点删不掉。Ctrl/Cmd+单击
                                                         //点住既有点且未拖动时切换曲线（T-FIX-2015935）；
+                                                        //Shift+单击新增、普通单击原位改值（T-FIX-2016889）；
                                                         //拖动时仍是拖点。
-                                                        if event.modifiers.alt
-                                                            && Math.abs(covered_x - self.covered-grab-x) <= 4px
+                                                        if Math.abs(covered_x - self.covered-grab-x) <= 4px
                                                             && Math.abs(covered_y - self.covered-grab-y) <= 4px {
-                                                            root.automation-lane-delete(covered_x, covered_y);
-                                                        } else if (event.modifiers.control || event.modifiers.meta)
-                                                            && Math.abs(covered_x - self.covered-grab-x) <= 4px
-                                                            && Math.abs(covered_y - self.covered-grab-y) <= 4px {
-                                                            root.automation-lane-cycle-curve(covered_x, covered_y);
+                                                            if event.modifiers.alt {
+                                                                root.automation-lane-delete(covered_x, covered_y);
+                                                            } else if event.modifiers.control || event.modifiers.meta {
+                                                                root.automation-lane-cycle-curve(covered_x, covered_y);
+                                                            } else if event.modifiers.shift {
+                                                                root.automation-lane-add-point(covered_x, covered_y);
+                                                            } else {
+                                                                // T-FIX-2016889：覆盖区顶点普通单击原位改值，
+                                                                // 此前走零位移拖动释放被静默吞掉。
+                                                                root.select-track(trk.id);
+                                                                root.automation-lane-click(covered_x, covered_y);
+                                                            }
                                                         } else {
                                                             root.automation-lane-drag-release(
                                                                 self.covered-grab-x,
@@ -2746,9 +2766,9 @@ export component ArrangementViewport inherits Rectangle {
                                         height: Math.max(22px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
-                                        accessible-label: @tr("淡入一步");
+                                        accessible-label: @tr("淡入置为 24 tick");
                                         accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "in"); }
-                                        fade-in-touch := TouchArea {
+                                        TouchArea {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.ew-resize;
@@ -2789,9 +2809,9 @@ export component ArrangementViewport inherits Rectangle {
                                         height: Math.max(22px, parent.height - 30px);
                                         accessible-role: button;
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
-                                        accessible-label: @tr("淡出一步");
+                                        accessible-label: @tr("淡出置为 24 tick");
                                         accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "out"); }
-                                        fade-out-touch := TouchArea {
+                                        TouchArea {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.ew-resize;
@@ -2949,7 +2969,7 @@ export component ArrangementViewport inherits Rectangle {
                                     background: automation_read_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
                                     border-radius: Tokens.radius-sm;
                                     border-width: 1px;
-                                    border-color: root.automation-lane-read-enabled[lane_index] ? Theme.accent.with-alpha(0.65) : Tokens.line;
+                                    border-color: root.automation-lane-read-enabled[lane_index] ? Tokens.accent.with-alpha(0.65) : Tokens.line;
                                     accessible-role: button;
                                     accessible-id: "track-" + root.automation-lane-track-indexes[lane_index] + "-automation-" + root.automation-lane-target-keys[lane_index] + "-read-toggle";
                                     accessible-label: @tr("读开关（点击切换）");
@@ -3023,7 +3043,7 @@ export component ArrangementViewport inherits Rectangle {
                                     background: automation_write_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
                                     border-radius: Tokens.radius-sm;
                                     border-width: 1px;
-                                    border-color: root.automation-lane-read-enabled[lane_index] ? Theme.accent.with-alpha(0.65) : Tokens.line;
+                                    border-color: root.automation-lane-read-enabled[lane_index] ? Tokens.accent.with-alpha(0.65) : Tokens.line;
                                     accessible-role: button;
                                     accessible-id: "track-" + root.automation-lane-track-indexes[lane_index] + "-automation-" + root.automation-lane-target-keys[lane_index] + "-write-mode";
                                     accessible-label: @tr("写入模式 {}（点击切换）", root.automation-lane-write-labels[lane_index]);
@@ -3058,7 +3078,7 @@ export component ArrangementViewport inherits Rectangle {
                                 x: 2px;
                                 width: 1px;
                                 height: parent.height;
-                                background: split-header-right.has-hover ? Theme.accent : Tokens.divider-row;
+                                background: split-header-right.has-hover ? Tokens.accent : Tokens.divider-row;
                             }
                             split-header-right := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
@@ -3077,9 +3097,10 @@ export component ArrangementViewport inherits Rectangle {
 
                         if Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
-                            background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.12) : Tokens.bg-panel);
-                            border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
+                            background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.12) : Tokens.bg-panel);
+                            border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
 
+                            // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                             track-header-focus-right := FocusScope {
                                 width: parent.width;
                                 height: parent.height;
@@ -3236,7 +3257,7 @@ export component ArrangementViewport inherits Rectangle {
                                         background: badge-right-touch.has-hover ? Tokens.line : Tokens.skin-scrim;
                                         border-radius: 2px;
                                         border-width: 1px;
-                                        border-color: badge-right-touch.has-hover ? Theme.accent : Tokens.skin-hairline;
+                                        border-color: badge-right-touch.has-hover ? Tokens.accent : Tokens.skin-hairline;
                                         max-width: 140px;
                                         HorizontalLayout {
                                             padding-left: 4px;
@@ -3636,7 +3657,7 @@ export component ArrangementViewport inherits Rectangle {
                                 x: 2px;
                                 width: 1px;
                                 height: parent.height;
-                                background: split-header-btm-left.has-hover ? Theme.accent : Tokens.divider-row;
+                                background: split-header-btm-left.has-hover ? Tokens.accent : Tokens.divider-row;
                             }
                             split-header-btm-left := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
@@ -3674,9 +3695,9 @@ export component ArrangementViewport inherits Rectangle {
                                 can-drop(event) => { event.proposed-action }
                                 dropped(event) => { root.drop-files(event.data); event.proposed-action }
                                 Rectangle {
-                                    background: parent.has-drag ? Theme.accent.with-alpha(0.18) : transparent;
+                                    background: parent.has-drag ? Tokens.accent.with-alpha(0.18) : transparent;
                                     border-width: parent.has-drag ? 1px : 0px;
-                                    border-color: Theme.accent;
+                                    border-color: Tokens.accent;
                                 }
                             }
                             drop_zone_touch := TouchArea {
@@ -3704,7 +3725,7 @@ export component ArrangementViewport inherits Rectangle {
                                 x: 2px;
                                 width: 1px;
                                 height: parent.height;
-                                background: split-header-btm-right.has-hover ? Theme.accent : Tokens.divider-row;
+                                background: split-header-btm-right.has-hover ? Tokens.accent : Tokens.divider-row;
                             }
                             split-header-btm-right := TouchArea {
                                 mouse-cursor: MouseCursor.col-resize;
@@ -3792,7 +3813,7 @@ export component ArrangementViewport inherits Rectangle {
                     width: 6px;
                     height: arr_scroll_bar.height;
                     border-radius: 3px;
-                    background: #3a4658;
+                    background: Tokens.scrollbar-groove;
                 }
 
                 property <length> thumb-h: Math.min(
@@ -3806,7 +3827,7 @@ export component ArrangementViewport inherits Rectangle {
                 property <float> drag-frac: 0.0;
                 property <length> drag-y: 0px;
 
-                arr_scroll_thumb := Rectangle {
+                Rectangle {
                     accessible-role: slider;
                     accessible-id: "arr-scroll-thumb";
                     x: 6px;
@@ -3817,7 +3838,7 @@ export component ArrangementViewport inherits Rectangle {
                         Math.max(0px, (-arr_tracks_flickable.content-y) * (arr_lanes_container.height / max(1px, arr_tracks_flickable.content-height)))
                     );
                     border-radius: 3px;
-                    background: #7285a3;
+                    background: Tokens.scrollbar-thumb;
                 }
 
                 TouchArea {
@@ -3852,7 +3873,7 @@ export component ArrangementViewport inherits Rectangle {
                 y: parent.height - 8px;
                 width: max(0px, parent.width - 8px);
                 height: self.visible ? 8px : 0px;
-                background: #1b2230;
+                background: Tokens.scrollbar-groove-h;
 
                 property <length> thumb-w: Math.min(
                     arr_hscroll_bar.width,
@@ -3863,7 +3884,7 @@ export component ArrangementViewport inherits Rectangle {
                 property <float> drag-frac: 0.0;
                 property <length> drag-x: 0px;
 
-                arr_hscroll_thumb := Rectangle {
+                Rectangle {
                     accessible-role: slider;
                     accessible-id: "arr-hscroll-thumb";
                     width: arr_hscroll_bar.thumb-w;
@@ -3871,7 +3892,7 @@ export component ArrangementViewport inherits Rectangle {
                     y: 1px;
                     x: arr_hscroll_bar.max-x * Math.min(1.0, Math.max(0.0, root.scroll-x / max(1px, arr_hscroll_bar.span)));
                     border-radius: 3px;
-                    background: #404c5f;
+                    background: Tokens.scrollbar-thumb-h;
                 }
 
                 TouchArea {
@@ -3959,7 +3980,7 @@ export component ArrangementViewport inherits Rectangle {
             background: Tokens.bg-panel;
             border-radius: 6px;
             border-width: 1px;
-            border-color: Theme.accent;
+            border-color: Tokens.accent;
             drop-shadow-blur: 14px;
             drop-shadow-color: Tokens.skin-scrim;
             arr_tracks_menu_col := VerticalLayout {
@@ -3978,7 +3999,7 @@ export component ArrangementViewport inherits Rectangle {
                 ] : Rectangle {
                     height: 28px;
                     border-radius: 4px;
-                    background: trk-m-touch.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+                    background: trk-m-touch.has-hover ? Tokens.accent.with-alpha(0.22) : transparent;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;
@@ -4009,7 +4030,7 @@ export component ArrangementViewport inherits Rectangle {
             background: Tokens.bg-panel;
             border-radius: 6px;
             border-width: 1px;
-            border-color: Theme.accent;
+            border-color: Tokens.accent;
             drop-shadow-blur: 16px;
             drop-shadow-color: Tokens.skin-scrim;
             arr_inst_menu_col := VerticalLayout {
@@ -4020,7 +4041,7 @@ export component ArrangementViewport inherits Rectangle {
                     font-family: Tokens.font-ui;
                     font-size: 10px;
                     font-weight: 600;
-                    color: Theme.accent;
+                    color: Tokens.accent;
                     height: 20px;
                     vertical-alignment: center;
                 }
@@ -4039,7 +4060,7 @@ export component ArrangementViewport inherits Rectangle {
                 ] : Rectangle {
                     height: 28px;
                     border-radius: 4px;
-                    background: inst-m-touch.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+                    background: inst-m-touch.has-hover ? Tokens.accent.with-alpha(0.22) : transparent;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;

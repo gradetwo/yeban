@@ -25,7 +25,10 @@ pub(crate) fn choose_save(request: &PickerRequest) -> Option<PathBuf> {
     let parsed = match parse_save_path(&raw) {
         Ok(parsed) => parsed,
         Err(error) => {
-            show_error(request, &format!("无法保存到这个路径：{error}"));
+            show_error(
+                request,
+                &crate::l9!(crate::host::current_language(); format!("无法保存到这个路径：{error}。请更换文件名或路径。"); format!("Cannot save to this path: {error}. Please choose a different file name or path."); format!("Impossible d'enregistrer à cet emplacement : {error}. Veuillez choisir un autre nom de fichier ou un autre emplacement."); format!("No se puede guardar en esta ruta: {error}. Elige otro nombre de archivo o ruta."); format!("Não foi possível salvar neste caminho: {error}. Escolha outro nome de arquivo ou caminho."); format!("このパスには保存できません：{error}。別のファイル名またはパスを選んでください。"); format!("이 경로에는 저장할 수 없습니다: {error}. 다른 파일 이름이나 경로를 선택하세요."); format!("Не удалось сохранить по этому пути: {error}. Выберите другое имя файла или путь."); format!("An diesem Pfad kann nicht gespeichert werden: {error}. Bitte wählen Sie einen anderen Dateinamen oder Pfad.")),
+            );
             return None;
         }
     };

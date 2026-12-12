@@ -1619,3 +1619,71 @@ fn the_stdio_binary_warns_when_the_export_clips() {
         }
     }
 }
+
+/// **T-FIX-2016753**：`yeban_render_master` 的 `format=flac` 必须产出**真的** 24-bit FLAC 流，
+/// 且回执口径（container/bitDepth/headerBytes）与有损分支一致；枚举外值必须响亮拒绝。
+#[test]
+fn render_master_flac_is_a_real_24bit_flac_stream() {
+    let project = write_container_project("e2e-flac.yeban");
+    let dir = scratch().join("flac");
+    std::fs::create_dir_all(&dir).expect("建 flac 目录");
+    let out = dir.join("master.flac");
+    let _ = std::fs::remove_file(&out);
+
+    let responses = session(&[
+        req_json!(1, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": project.display().to_string()},),
+        req_json!(2, "tools/call", "name": "yeban_render_master",
+                "arguments": {
+                    "format": "flac",
+                    "sampleRate": 48000,
+                    "path": out.display().to_string(),
+                },),
+        req_json!(3, "tools/call", "name": "yeban_render_master",
+                "arguments": {"format": "alac", "sampleRate": 48000},),
+    ]);
+    assert_eq!(responses.len(), 3, "三条请求 ⇒ 三条响应: {responses:?}");
+
+    let rendered = &responses[1]["result"];
+    assert_eq!(rendered["status"], "success", "{rendered}");
+    let data = &rendered["data"];
+    assert_eq!(data["container"], "FLAC", "{data}");
+    assert_eq!(data["bitDepth"], 24, "{data}");
+    assert_eq!(data["headerBytes"], 0, "{data}");
+    assert_eq!(data["channels"], 2, "{data}");
+    assert_eq!(data["sampleRate"], 48000, "{data}");
+
+    let bytes = std::fs::read(&out).expect("FLAC 产物必须落盘");
+    assert!(bytes.len() > 4, "FLAC 不得为空: {} B", bytes.len());
+    assert_eq!(&bytes[..4], b"fLaC", "必须以 FLAC 标记开头");
+    // STREAMINFO（RFC 9639 §8.2）：4 字节 "fLaC" 标记 + 4 字节块头（类型 0、24 位长度）后是 18 字节块体。
+    assert_eq!(bytes[4] & 0x7f, 0, "首块必须是 STREAMINFO");
+    let info = &bytes[8..8 + 18];
+    let sample_rate =
+        (u32::from(info[10]) << 12) | (u32::from(info[11]) << 4) | (u32::from(info[12]) >> 4);
+    let bits_per_sample = ((u32::from(info[12]) & 0x01) << 4 | u32::from(info[13]) >> 4) + 1;
+    let channels = ((u32::from(info[12]) >> 1) & 0x07) + 1;
+    assert_eq!(sample_rate, 48000, "STREAMINFO 采样率必须与请求一致");
+    assert_eq!(bits_per_sample, 24, "STREAMINFO 位深必须为 24");
+    assert_eq!(channels, 2, "STREAMINFO 声道数必须为 2");
+    assert_eq!(
+        data["sha256"], rendered["data"]["sha256"],
+        "回执 sha256 必须非空"
+    );
+    assert_ne!(rendered["data"]["sha256"], "", "回执必须带产物摘要");
+
+    let rejected = &responses[2]["result"];
+    assert_ne!(
+        rejected["status"], "success",
+        "枚举外值必须拒绝: {rejected}"
+    );
+    let supported = rejected["error"]["data"]["supportedFormats"]
+        .as_array()
+        .expect("拒绝载荷必须带 supportedFormats");
+    let names: Vec<&str> = supported.iter().filter_map(Value::as_str).collect();
+    assert!(
+        names.contains(&"flac"),
+        "supportedFormats 必须含 flac: {names:?}"
+    );
+    assert_eq!(names.len(), 6, "支持的格式应为六种: {names:?}");
+}

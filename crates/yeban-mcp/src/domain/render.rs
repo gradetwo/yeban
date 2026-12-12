@@ -36,8 +36,8 @@ use yeban_render::plugin_effect::PluginEffectSource;
 use yeban_render::plugin_source::PluginTrackSource;
 use yeban_render::render::{
     AudioSource, BlockContext, InputStage, L1_BLOCK_SIZE, LaneKeyRoute, OutputStage, RenderError,
-    RenderOptions, RenderOutput, RenderPlan, SilentSource, db_to_linear, project_phase_align,
-    track_latencies,
+    RenderOptions, RenderOutput, RenderPlan, SidechainSkip, SilentSource, db_to_linear,
+    project_phase_align, track_latencies,
 };
 pub use yeban_render::rf64::AdmMetadata;
 use yeban_render::rf64::{Bext, ContainerKind, ContainerPlan, PcmFormat, write_container};
@@ -52,7 +52,7 @@ pub use super::sfz::SampleLimits;
 use super::store;
 
 /// 允许的输出容器/编码。
-pub const FORMATS: [&str; 5] = ["wav", "rf64", "bw64", "mp3", "ogg"];
+pub const FORMATS: [&str; 6] = ["wav", "rf64", "bw64", "mp3", "ogg", "flac"];
 
 /// 交付容器的规范名字：WAV 家族三种来自 [`ContainerKind`]，两种有损编码各占一个
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +67,8 @@ pub enum ContainerName {
     Mp3,
     /// Ogg Vorbis。
     Ogg,
+    /// 原生 FLAC（24-bit 无损，非 WAV 家族容器）。
+    Flac,
 }
 
 impl ContainerName {
@@ -79,6 +81,7 @@ impl ContainerName {
             Self::Bw64 => "BW64",
             Self::Mp3 => "MP3",
             Self::Ogg => "OGG",
+            Self::Flac => "FLAC",
         }
     }
 
@@ -1127,6 +1130,35 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
     Some(warning)
 }
 
+/// ⭐ ADR 4148：**被渲染跳过的侧链边**预警（`data.warnings[]` 的一条来源）。
+///
+/// 逐条点名边 id、源/目的与跳过原因（`reason` 取 [`SidechainSkipKind::as_str`] 的稳定线名），
+/// ⛔ 只报告：不改胜者规则、不改任何音频。去重由渲染计划负责（`(边, 原因)` 一次）。
+fn sidechain_skips_warning(skips: &[SidechainSkip]) -> Option<Value> {
+    if skips.is_empty() {
+        return None;
+    }
+    let edges: Vec<Value> = skips
+        .iter()
+        .map(|skip| {
+            serde_json::json!({
+                "edge": skip.edge.to_canonical_string(),
+                "source": skip.source.to_canonical_string(),
+                "dest": skip.dest.to_canonical_string(),
+                "reason": skip.kind.as_str(),
+            })
+        })
+        .collect();
+    Some(serde_json::json!({
+        "code": "sidechainEdgeSkipped",
+        "severity": "warning",
+        "blocking": false,
+        "count": skips.len(),
+        "edges": edges,
+        "hint": "这些侧链边**没有**进入本次渲染：每条都点名了源/目的与跳过原因                 （laneIncomplete / laneCrossTrack / laneNoLayout / laneKeyNotInGroup /                  laneGroupNotArmed / laneGroupAlreadyRouted / destNotArmed / destAlreadyRouted /                  levelOrder / sameLayerCycle / endpointNotRendered）。                 destAlreadyRouted 与 laneGroupAlreadyRouted 是同一条目的/分组已有生效键路由                 （v1 单键：先到者赢）——⛔ 渲染结果没有因为加这条报告而改变；                 要改就让另一条边先声明，或删掉不生效的那条。                 ⛔ 本工具不自动修，母带一个字节都没动。",
+    }))
+}
+
 /// ⭐ P2-3：**鼓机键位不全**的设备预警（`data.warnings[]` 的一条来源）。
 fn incomplete_drum_note_map_warning(
     tracks: &BTreeMap<EntityId, TrackV3>,
@@ -1342,7 +1374,7 @@ pub fn validate_with_sample_rate(
                         "reason": "missingRenderFormat",
                         "supportedFormats": FORMATS,
                         "expected": "one of supportedFormats",
-                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64 / mp3（CBR 192 kbps）/ ogg（Vorbis q4.0）",);
+                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64 / mp3（CBR 192 kbps）/ ogg（Vorbis q4.0）/ flac（24-bit 无损）",);
             }
             fault_json!(invalid_param, format!(
                     "不支持的输出格式 `{format}`：合法值只有 {}",
@@ -1352,7 +1384,7 @@ pub fn validate_with_sample_rate(
                     "received": format,
                     "supportedFormats": FORMATS,
                     "expected": "one of supportedFormats",
-                    "hint": "把 format 改成 wav / rf64 / bw64 / mp3 / ogg 之一；wav 是默认母带路径",)
+                    "hint": "把 format 改成 wav / rf64 / bw64 / mp3 / ogg / flac 之一；wav 是默认母带路径",)
         })?;
     if yeban_render::lossy::is_lossy(format) {
         let requested = arguments
@@ -3146,6 +3178,7 @@ pub fn build_cancellable(
     }
     plan.attach_key_armed_nodes(&compressing);
     plan.attach_lane_key_routes(&lane_key_layouts(project, sample_rate));
+    let sidechain_skips = plan.sidechain_skips().to_vec();
     let sidechain_lane_edges_evaluated = plan.lane_key_evaluated_edge_ids().len();
     let sidechain_edges_declared_without_key_input =
         sidechain_edges_in_routing_graph - plan.key_evaluated_edge_ids().len();
@@ -3338,6 +3371,7 @@ pub fn build_cancellable(
     ))
     .chain(unrouted_warning)
     .chain(master_fader_warning(project))
+    .chain(sidechain_skips_warning(&sidechain_skips))
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {
@@ -3394,6 +3428,34 @@ pub fn build_cancellable(
             String::new(),
             String::new(),
             32,
+        )
+    } else if request.format() == "flac" {
+        // FLAC 是原生流而非 WAV 家族容器：不进 `write_master_container`，也不进
+        // `ContainerKind`；母带 FLAC 固定 24-bit 无损（确定性舍入、无抖动）。
+        let bytes = yeban_render::flac::encode_flac_pcm24(
+            &output.samples,
+            sample_rate,
+            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+        )
+        .map_err(|error| {
+            fault_json!(invalid_param, format!("`flac` 编码失败: {error}"), "field": "format",
+                    "reason": "losslessEncodeFailed",
+                    "received": "flac",
+                    "supportedFormats": FORMATS,
+                    "sampleRate": sample_rate,
+                    "detail": error.to_string(),)
+        })?;
+        let len = bytes.len();
+        (
+            bytes,
+            ContainerName::Flac,
+            0,
+            len,
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            24,
         )
     } else {
         let (bytes, kind, headers, payload, date, time, reference, history) =

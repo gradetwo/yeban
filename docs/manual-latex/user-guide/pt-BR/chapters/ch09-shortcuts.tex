@@ -34,13 +34,13 @@ A tabela mantém a forma canônica multiplataforma \texttt{Cmd/Ctrl+}: no macOS 
 renderizada como \texttt{Cmd+}; nas demais plataformas, como \texttt{Ctrl+}. Assim,
 \texttt{Ctrl+S} no Windows e \texttt{Cmd+S} no macOS são a mesma vinculação canônica. Uma
 tecla marcada como ``(não implementado)'' está vinculada e resolve para uma ação, mas o host
-ainda não tem implementação e rejeita o pressionamento — a tecla não está quebrada.
+ainda não tem implementação e rejeita o pressionamento — a tecla não está quebrada. Nesta versão já não há entradas não implementadas; a tabela não contém atualmente nenhuma linha com essa marca.
 
 No macOS, as teclas de função F1--F10 são, por padrão, teclas do sistema (brilho, volume etc.); para acionar os atalhos deste capítulo, pressione também \texttt{Fn} ou ative «Usar F1, F2 etc. como teclas de função padrão» nos Ajustes do Sistema.
 
 \section{Teclas comuns por fluxo de trabalho}
 
-As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da camada de interface UI_SHORTCUTS, agrupadas na ordem em que você tende a trabalhar; F4 pertence a estas últimas e não é uma entrada da tabela de política.
+As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da camada de interface UI_SHORTCUTS, agrupadas na ordem em que você tende a trabalhar. As teclas diretas da camada de interface são seis no total: I, H, Q, T, D e F4; nenhuma é uma entrada da tabela de política.
 
 \subsection{Projetos e edição}
 
@@ -49,7 +49,9 @@ As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da c
   \item[Cmd/Ctrl+Shift+N] Nova faixa de sintetizador MIDI.
   \item[Cmd/Ctrl+O] Abrir projeto.
   \item[Cmd/Ctrl+S] Salvar projeto; Cmd/Ctrl+Shift+S salvar como.
-  \item[Cmd/Ctrl+Z] Desfazer; Cmd/Ctrl+Shift+Z refazer; no Windows/Linux, Ctrl+Y também refaz.
+  \item[Cmd/Ctrl+Z] Desfazer; Cmd/Ctrl+Shift+Z refazer (Redo); no Windows/Linux, Ctrl+Y também refaz.
+
+  \item[Cmd/Ctrl+Z] Desfazer; Cmd/Ctrl+Shift+Z refazer; Cmd+Y e Ctrl+Y também refazem em todas as plataformas, incluindo macOS.
   \item[Tab] Troca de visualização (somente com foco no canvas); F5 visualização de Sessão, F6 visualização de Arranjo.
   \item[Cmd/Ctrl+K] Abrir a paleta de comandos\index{paleta de comandos}.
   \item[Alt+1 / Alt+2] Alternar para a visualização de Sessão / Arranjo.
@@ -64,33 +66,43 @@ As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da c
   \item[Enter] Voltar ao início; C alternância de reprodução em ciclo.
   \item[Cmd/Ctrl+Alt+N] Ativar/desativar o metrônomo.
   \item[Cmd/Ctrl+T] Dividir o clip selecionado no playhead.
-  \item[Cmd/Ctrl+C / V / X] Copiar / colar / recortar notas ou clipes.
+  \item[Cmd/Ctrl+C / V / X] Copiar / colar / recortar notas, clipes ou automação.
+
+  \item[Cmd/Ctrl+C / V / X] Copiar / colar / recortar notas ou clipes. A área de transferência tem três compartimentos únicos mutuamente exclusivos, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copiar um esvazia os outros dois; o título Colar do menu Editar é reescrito conforme o conteúdo para Colar notas / Colar automação / Colar clipes, e fica desativado quando os três estão vazios. As regras de copiar/colar faixas de automação estão no capítulo~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Selecionar todas as notas no escopo atual do piano roll.
-  \item[Cmd/Ctrl+Alt+D] Percorrer a contagem regressiva em níveis 0/1/2 compassos.
+  \item[Cmd/Ctrl+Alt+D] Percorrer a contagem de entrada em níveis 0/1/2 compassos.
   \item[Cmd/Ctrl+M] Silenciar o clipe selecionado.
+\item[Cmd/Ctrl+Alt+↑/↓] Volume da faixa selecionada +1,0 dB / -1,0 dB.
   \item[Cmd/Ctrl+Alt+Direita] Pan da faixa selecionada para a direita 0.1 (0.1 = 10 pontos percentuais na grade PAN).
   \item[Cmd/Ctrl+Alt+Esquerda] Pan da faixa selecionada para a esquerda 0.1 (0.1 = 10 pontos percentuais na grade PAN).
   \item[M] Silenciar a faixa selecionada.
   \item[S] Colocar a faixa selecionada em solo.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Aproximar/afastar o zoom da linha do tempo.
-  \item[Cmd/Ctrl+Up/Down] Afastar/aproximar o zoom das faixas verticalmente.
+  \item[Cmd/Ctrl+↑/↓] Afastar/aproximar o zoom das faixas verticalmente.
   \item[1--5] Trocar a ferramenta do piano roll: 1 Seleção, 2 Lápis, 3 Tesoura, 4 Velocidade, 5 Borracha.
   \item[Q / H] Apenas com a aba Piano Roll ativa: Q abre quantizar, H abre humanizar; fora do roll, H alterna a visualização de hotspots.
-  \item[\texttt{transport-jump-to-loop-start}] Ir para o início do loop: move o cabeçote de reprodução para o início do intervalo do loop, sem alterar o estado de reprodução; se nenhum intervalo de loop estiver definido, pede para definir um primeiro (com «Definir loop a partir da seleção»). Sem atalho padrão; invoque pela entrada de comandos.
+  \item[\texttt{transport-jump-to-loop-start}] Ir para o início do loop: move o cabeçote de reprodução para o início do intervalo do loop, sem alterar o estado de reprodução; se nenhum intervalo de loop estiver definido, pede para definir um primeiro (com «Definir loop a partir da seleção»). Sem atalho padrão; invoque por «Ir para o início do loop» no menu \texttt{Transport} ou executando \texttt{transport-jump-to-loop-start} pela entrada de comandos.
 \end{description}
 
-O modo de acompanhamento não tem atalho: o Catch\index{modo Catch (acompanhamento)} clássico é o padrão e o Scroll in Play é escolhido pelo ajuste \texttt{scroll\_in\_play} (a interface atual não tem interruptor; veja o Capítulo~\ref{ch:tracks-clips}).
+O modo de acompanhamento não tem atalho: o Catch\index{modo Catch (acompanhamento)} clássico é o padrão e o Scroll in Play é escolhido pelo ajuste \texttt{scroll\_in\_play} (a interface atual não tem interruptor; veja o Capítulo~\ref{ch:tracks-clips}). A paleta de comandos e os menus também não têm entrada para o modo de acompanhamento.
 
 \subsection{Console inferior e painéis}
 
 \begin{description}
   \item[P / F7] Piano Roll (P é um interruptor: se a console mostra o Piano Roll, P a recolhe; senão, abre a console na aba do Piano Roll. F7 abre a console e muda para o Piano Roll); X / F8 console do Mixer (X é um interruptor: se a console mostra o Mixer, X a recolhe; senão, abre a console na aba do Mixer. F8 abre a console e muda para a aba do Mixer); D / F9 rack de dispositivos (ambas abrem a console e mudam para o rack); F3 abre a console na aba da pilha de dispositivos.
+  \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9); Shift+Tab não percorre o foco para trás.
+
+  \item[P / F7] Editor da console inferior (interruptor) (P é um interruptor: se a console mostra a aba do Piano Roll, P a recolhe; senão, abre a console na aba do Piano Roll, aba de destino padrão deste editor. F7 abre a console e muda para o Piano Roll); X / F8 console do Mixer (X é um interruptor: se a console mostra o Mixer, X a recolhe; senão, abre a console na aba do Mixer. F8 abre a console e muda para a aba do Mixer); D / F9 rack de dispositivos (ambas abrem a console e mudam para o rack); F3 abre a console na aba da pilha de dispositivos.
   \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9).
   \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room) e o medidor de loudness (tecla direta da camada de interface, não é uma entrada da tabela de política).
+  \item[T] Alternar as dicas ao passar o mouse (tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[I] Alternar o inspetor esquerdo.
   \item[Cmd/Ctrl+F] Focar o campo de pesquisa do inspetor esquerdo.
   \item[Cmd/Ctrl+Shift+A] Mostrar pistas de automação.
   \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (sons/samples/presets/efeitos).
+  \item[P / E] Editor da console inferior (interruptor) (P e E executam a mesma ação).
+
+  \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (sons/samples/presets/efeitos). (as cinco abas, os dois critérios de busca e os estados vazios estão na subseção do navegador unificado do capítulo 1)
   \item[P / E] Alternar visualização do editor (P e E executam a mesma ação).
 \end{description}
 
@@ -103,19 +115,24 @@ O campo de pesquisa da barra lateral esquerda apenas filtra a exibição e não 
   \item[Cmd/Ctrl+Shift+H] Máquina do tempo do arranjo.
   \item[Esc] Fechar a paleta de comandos / a sobreposição de hotspot.
   \item[F1/Ctrl+Q] Sem vínculo: não abre a Ajuda nem encerra o aplicativo.
-  \item[\texttt{[}] Audição cega da linha principal
-  \item[\texttt{]}] Audição cega do ramo de proposta de IA
+  \item[\texttt{[}] Fixar na versão principal (pressionar de novo não muda nada)
+  \item[\texttt{]}] Fixar no ramo de proposta de IA (pressionar de novo não muda nada)
 \end{description}
 
-O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, 'Preparação' é exibida no lugar do timecode; os segundos restantes, com uma casa decimal (por exemplo, 2.0), aparecem em uma linha de status separada da contagem regressiva na barra de transporte; quando a contagem termina, a exibição de compasso.pulso.tick é retomada; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link/MIDI Clock).
+O timecode é exibido no formato compasso.pulso.tick (por exemplo, 003.02.001) e pode ser clicado para digitar uma posição (veja abaixo); durante a contagem regressiva de gravação, 'Preparação' é exibida no lugar do timecode; os segundos restantes, com uma casa decimal (por exemplo, 2.0), aparecem em uma linha de status separada da contagem regressiva na barra de transporte; quando a contagem termina, a exibição de compasso.pulso.tick é retomada; a sincronização externa de timecode (MTC/SMPTE) não é suportada; o Ableton Link não é suportado; o MIDI Clock suporta saída como host, e como escravo o Yeban apenas atualiza o BPM exibido na interface, sem alterar o andamento do projeto (condições e limites: veja «Saída MIDI por hardware e host de relógio» no capítulo 5).
+
+Clique no timecode para digitar uma posição: número do compasso, compasso:pulso, compasso:pulso:tick e h:m:s; h:m:s converte a taxa constante do BPM atual, e um terceiro segmento de 60 ou mais é reinterpretado como compasso:pulso:tick. Sem opção de taxa de quadros, drop-frame ou deslocamento inicial de timecode, e sem faixa de vídeo; importação MIDI com divisão SMPTE é rejeitada e deslocamentos FF 54 só são contados como descartados.
+
+O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, 'Preparação' é exibida no lugar do timecode; os segundos restantes, com uma casa decimal (por exemplo, 2.0), aparecem em uma linha de status separada da contagem regressiva na barra de transporte; quando a contagem termina, a exibição de compasso.pulso.tick é retomada; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link). O MIDI Clock de entrada apenas detecta os BPM e atualiza a leitura de BPM; Start/Stop não acionam o transporte nem travam a fase.
 
 \clearpage
 \subsection{Teclas comuns (44)}
 
-A tabela de política tem 86 vinculações já implementadas no total; a tabela enumera 44 delas (as demais estão nas seções de fluxo de trabalho acima); as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
+A tabela de política tem 86 vinculações já implementadas no total; a tabela enumera 44 teclas comuns: 43 são um subconjunto da tabela de política e uma, T, é uma tecla direta da camada de interface (não é uma entrada da tabela de política; anotada na tabela). A tabela cobre ainda teclas comuns que o texto não desenvolve. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
+A tabela de política tem 86 linhas de vinculações já implementadas no total (mais 3 alias de teclas sem modificador: =, -, Backspace); a tabela enumera 44 delas (as demais estão nas seções de fluxo de trabalho acima); as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{44 teclas comuns adicionadas a este capítulo}\label{tab:ch09-common}\\
+\caption{44 teclas comuns adicionadas a este capítulo (43 vinculações da tabela de política + 1 tecla direta T)}\label{tab:ch09-common}\\
 \toprule
 Tecla & Ação \\
 \midrule
@@ -157,19 +174,53 @@ Tecla & Ação \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Mover o clipe de áudio selecionado 0,1 ms para a esquerda \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Mover o clipe de áudio selecionado 0,1 ms para a direita \\
 \texttt{Shift+Enter} & Aceitar a sugestão de IA \\
-\texttt{[} & Audicionar a versão principal \\
-\texttt{]} & Audicionar o ramo de proposta de IA \\
+\texttt{[} & Fixar a versão principal \\
+\texttt{]} & Fixar no ramo de proposta de IA \\
 \texttt{Cmd/Ctrl+K} & Abrir a paleta de comandos \\
 \texttt{Alt+1} & Mudar para a vista Session \\
 \texttt{Alt+2} & Mudar para a vista de arranjo \\
 \texttt{Cmd/Ctrl+Alt+D} & Alternar a contagem de entrada (0/1/2 compassos) \\
-\texttt{Cmd/Ctrl+D} & Duplicar para a próxima grade \\
+\texttt{Cmd/Ctrl+D} & Duplicar notas/clip (o clip cai no fim do original) \\
 \texttt{Cmd/Ctrl+M} & Silenciar o clipe selecionado \\
 \texttt{M} & Silenciar a faixa selecionada \\
 \texttt{S} & Colocar a faixa selecionada em solo \\
-\texttt{T} & Alternar as dicas ao passar o mouse \\
+\texttt{T} & Alternar as dicas ao passar o mouse (tecla direta da camada de interface, não é uma entrada da tabela de política) \\
 \bottomrule
 \end{longtable}
+
+\subsection{Os 13 comandos da paleta de comandos}
+
+A paleta de comandos (aberta com Cmd/Ctrl+K) tem 13 comandos integrados; a tabela enumera o id, o nome, a categoria e o atalho na paleta (--- quando não há).
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Os 13 comandos da paleta de comandos}\label{tab:ch09-palette}\\
+\toprule
+Id do comando & Nome & Categoria & Atalho \\
+\midrule
+\endfirsthead
+\toprule
+Id do comando & Nome & Categoria & Atalho \\
+\midrule
+\endhead
+\texttt{file-new} & Novo projeto em branco & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & Nova faixa MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & Adicionar faixa (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & Alternar para: espaço panorâmico Yeban (Production padrão) & Layout & --- \\
+\texttt{persona-ableton} & Alternar para: espaço de performance ao vivo (matriz de clipes Performance) & Layout & --- \\
+\texttt{persona-logic} & Alternar para: espaço de arranjo linear (linha do tempo Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Alternar para: espaço da console de mixagem (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Mostrar / ocultar o fluxo de inovação e a arquitetura (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Alternar as dicas ao passar o mouse & View & T \\
+\texttt{tab-stacked} & Barra inferior: dispositivos empilhados (Stacked) & View & F3 \\
+\texttt{tab-devices} & Barra inferior: rack de dispositivos (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Barra inferior: console de mixagem (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Barra inferior: piano roll (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (ir para o início do loop) é um item do menu de transporte e não está entre os 13 comandos da paleta; não tem atalho padrão e é invocado pelo menu.
+
+Limites de capacidade: as teclas não são personalizáveis --- a tabela de política é uma constante em tempo de compilação, sem ponto de entrada para reatribuir; não há gravação de comandos macro (macros são macros de parâmetros de dispositivo/faixa, veja o capítulo~\ref{ch:automation-modulation}); e não há motor de scripts (execução em lote com \texttt{--apply-ops} / \texttt{--dry-run}, veja o capítulo~\ref{ch:entry-points}).
 
 \subsection{A exceção do IME}
 
@@ -177,7 +228,13 @@ Na entrada de texto e no modo de composição do IME, todas as teclas, incluindo
 digitar não dispare atalhos. A tabela de política tem colunas separadas explicando ``foco
 no canvas'' versus ``entrada de texto + composição do IME''.
 
-Em entrada de texto sem composição IME (\texttt{PassThrough}), Cmd/Ctrl+Shift+S ainda aciona "Salvar como"; é a segunda exceção.
+Em entrada de texto sem composição IME (\texttt{PassThrough}), vale a regra de passagem registrada no código-fonte (\texttt{text\_input\_global\_shortcut} em \texttt{input.rs}): Esc passa; as setas não passam; Cmd/Ctrl+C/V/X/A/Z/Y não passam (ficam com a caixa de texto para copiar, colar, recortar, selecionar tudo, desfazer e refazer); todas as outras combinações Cmd/Ctrl e Alt passam, incluindo Ctrl+S (salvar) e Cmd/Ctrl+Shift+S ("Salvar como").
+Em entrada de texto sem composição IME (\texttt{PassThrough}), as teclas pertencem à caixa de texto: Tab move o foco entre os campos, como em um formulário normal, e não aciona as ações acima. No entanto, Escape e as combinações Cmd/Ctrl e Alt continuam indo para o hospedeiro e acionam ações (exceto as seis combinações de edição de texto Cmd/Ctrl+C/V/X/A/Z/Y e as setas); por exemplo, Cmd/Ctrl+Shift+S ainda aciona "Salvar como".
+\subsection{Percurso do foco dentro dos diálogos}
+Com um diálogo aberto, Tab move o foco entre seus controles, Shift+Tab move em
+sentido inverso e Esc fecha o diálogo sem salvar. No diálogo Humanize, Tab é
+interceptado pelo seu FocusScope e Shift+Tab percorre os controles em ordem
+inversa.
 
 \screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos de teclado exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
 
@@ -194,15 +251,25 @@ Em entrada de texto sem composição IME (\texttt{PassThrough}), Cmd/Ctrl+Shift+
 \label{fig:ch09-shortcut-source}
 \end{figure}
 
-\subsection{Volume do metrônomo e níveis da contagem regressiva}
+\subsection{Volume do metrônomo e níveis da contagem de entrada}
 
-Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout} / \texttt{-up}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo.
+Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout} / \texttt{-up}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo. Este controle só fica na barra de transporte quando a janela tem pelo menos 2200px de largura; em janelas mais estreitas ele vai para o painel de transbordo e seu id ganha o sufixo \texttt{-overflow} (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
+
+Este parágrafo descreve a interface e a camada de modelo; a via MCP não pode mudar o volume. A carga útil MCP de \texttt{setTransportConfig} não tem campo \texttt{metronomeVolume}: o esquema declara apenas \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} e \texttt{launchQuantization}, os três últimos são obrigatórios, e qualquer chave extra rejeita a carga inteira com \texttt{unknownTransportConfigField}. Ao decodificar, o volume é preenchido com o padrão 100 apenas provisoriamente; ao aplicar ao projeto, o valor atual do projeto é preservado --- então o MCP não pode definir o volume nem redefini-lo para 100. O \texttt{Op::SetTransportConfig} citado no parágrafo anterior é a unidade de desfazer da camada de modelo, não a operação MCP de mesmo nome; não confunda as duas. O valor é uma porcentagem linear, não uma escala em dB; 0 significa silêncio enquanto o interruptor do metrônomo mantém seu estado; no padrão 100 o arquivo do projeto omite a chave \texttt{metronome\_volume}, e um projeto antigo sem essa chave lê 100. Em volume máximo o pico do tempo forte é 0.5.
 
 A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
+Quando a barra tem menos de 2200 px de largura, o controle escalonado e o botão do metrônomo vão para o menu «\ldots». O clique tem 1 kHz e 4 ms, com ganho 0.5 no tempo forte e 0.25 no tempo fraco (cerca de 6 dB de diferença), normalizado em pico e truncado em 1024 quadros. O interruptor do metrônomo vem desligado por padrão (\texttt{metronome\_enabled=false}) e é salvo com o projeto.
+
+Padrões: o metrônomo começa desligado e a contagem de entrada em 0 compassos (o projeto de demonstração pré-define 2 compassos).
+
+
+No lado MCP existe um domínio de contagem mais amplo: \texttt{setTransportConfig} recebe \texttt{countInBars} como inteiro \texttt{0..=255} (\texttt{op\_schema.rs}) e permite mais de 2 compassos, enquanto a interface só tem o ciclo \textbf{0 → 1 → 2 → 0} descrito aqui e não exibe nada acima de 2. A diferença é observável: depois de definir 3 ou mais pelo MCP, mais um toque na posição da contagem regressiva volta a contagem para 0, não para 4 (\texttt{next\_count\_in\_bars} devolve 0 para tudo acima de 2, \texttt{host/exports\_library.rs}). Note também que \texttt{setTransportConfig} substitui a configuração inteira: \texttt{metronomeEnabled}, \texttt{countInBars} e \texttt{launchQuantization} são obrigatórios e o volume não está entre eles, então enviar volume dispara \texttt{unknownTransportConfigField} como chave não suportada e toda chamada devolve o volume do metrônomo ao padrão 100 (\texttt{notes.rs}), mesmo quando só se queria mudar o comprimento da contagem.
+
+O tempo acentuado não pode ser desligado nem alterado: o primeiro tempo do compasso é sempre o forte e todos os outros são fracos. Não há interruptor na interface, nem campo pelo MCP, nem qualquer opção que o desligue ou mude a relação forte/fraco.
 
 \section{Mapeamento de tópicos de ajuda}
 
-\paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] alternam o mesmo interruptor; pressionar novamente volta à linha principal. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
+\paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] são direcionais, não os dois lados de um mesmo interruptor --- [ fixa a linha principal, ] fixa a ramificação de proposta de IA. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
 
 \begin{table}[htbp]
 \centering
@@ -227,7 +294,7 @@ Exceção do IME & \texttt{shortcuts-ime-exception} \\
 \paragraph{Ajuste desligado: o passo de grade é zero}
 Com o interruptor de ajuste do piano roll desligado (\texttt{roll\_snap\_ticks\_from\_ui} devolve 0), o passo «uma grade» de $\leftarrow$/$\rightarrow$ e de Shift+$\leftarrow$/Shift+$\rightarrow$ vale 0 tick: esses pares de teclas não movem nada e \emph{não} caem para 1 tick. Para micromover use Alt+$\leftarrow$/Alt+$\rightarrow$ (1 tick fixo), ou religue o ajuste.
 
-\paragraph{Exercício prático} Abra Ajuda $\to$ Atalhos e escolha três teclas deste capítulo que você usa com frequência, mas conhece menos; execute \texttt{yeban-app --print-shortcuts} e confirme que mostra as mesmas vinculações; por fim, usando apenas o teclado, faça ``abrir projeto $\to$ dividir um clip $\to$ salvar''.
+\paragraph{Exercício prático} Abra Ajuda $\to$ Atalhos de teclado e escolha três teclas deste capítulo que você usa com frequência, mas conhece menos; execute \texttt{yeban-app --print-shortcuts} e confirme que mostra as mesmas vinculações; por fim, usando apenas o teclado, faça ``abrir projeto $\to$ dividir um clip $\to$ salvar''.
 
 \section*{Leitura adicional}
 \begin{itemize}

@@ -3,7 +3,7 @@
 
 \classquote{臣以神遇而不以目视，官知止而神欲行。}{《庄子·养生主》}{熟练之后靠感觉与经验下手，不被眼睛和机械步骤绑住；物理建模调参也是这样，先听共振，再看数值。}
 
-物理建模不是“采样一段真实乐器再播放”，而是用一组会共振的模态（mode）去模拟物体被敲击后的振动。它把音高、材质、尺寸、敲击位置变成可计算的参数，因此能做出采样库很难覆盖的连续变化。夜半目前只有这条路的 DSP 核心，还没有把它接成可挂轨的乐器；本章按“原理 + 夜半现状”写，不假装界面上有还不存在的旋钮。
+物理建模不是“采样一段真实乐器再播放”，而是用一组会共振的模态（mode）去模拟物体被敲击后的振动。它把音高、材质、尺寸、敲击位置变成可计算的参数，因此能做出采样库很难覆盖的连续变化。夜半的内置模态共振器已接线可发声（见本章现状订正），但界面仍无参数面；本章按“原理 + 夜半现状”写，不假装界面上有还不存在的旋钮。
 
 \section{模态合成的基本思路}
 
@@ -31,6 +31,8 @@
 \caption{四种模态模型的频率律}
 \label{tab:modal-models}
 \end{table}
+
+见表~\ref{tab:modal-models}（四种模态模型的频率律）。
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
@@ -64,7 +66,7 @@
 \texttt{mix} & 梁的弦$\leftrightarrow$梁混合 $b$ & 0–1 & 0 \\
 \texttt{aspect} & 二维纵横比 $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & 激励位置（归一化） & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & 拾取位置（归一化） & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & 拾取位置（归一化） & 0–1 & 0.5 \\
 \texttt{coupling} & 双共振器耦合强度 $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & 第二共振器音高比 & 0.25–4 & 1.0 \\
 \hline
@@ -72,6 +74,10 @@
 \caption{模态共振器的共用参数}
 \label{tab:modal-params}
 \end{table}
+
+表~\ref{tab:modal-params} 所列范围是建议的工作范围，不是强制上限：DSP 不对 \texttt{damping}、\texttt{damping\_slope}、\texttt{stiffness} 的上界做钳位（只设下限）；其余各行的范围由代码强制。
+
+上表用去前缀的短名登记（如 \texttt{damping}）；写进工程的设备参数名必须加 \texttt{modal\_} 前缀（\texttt{modal\_damping}、\texttt{modal\_stiffness} 等），写短名会被引擎忽略。
 
 本表所列范围是建议的工作范围，不是强制上限：DSP 不对 \texttt{damping}、\texttt{damping\_slope}、\texttt{stiffness} 的上界做钳位（只设下限）；其余各行的范围由代码强制。
 
@@ -85,20 +91,22 @@
 
 分音上限是每只共振器 64。配置时从低序号往上排，频率达到 $0.495\times$ 采样率就停止，所以每只共振器的实际启用数通常少于 64；双共振器耦合时整个声部最多可有 $2\times64$ 个分音；二维模型按 $(1,1),(2,1),(2,2),(3,1),\dots$ 的确定顺序枚举。膜模型的增益补偿上限是 64，其他三模型是 32；这是长衰减时的补偿钳位，不是“只能有 32 个分音”。
 
-\section{夜半现状：只有 DSP 核心}
+\section{夜半现状：模态共振器已接线}
 
 当前版本的 \texttt{yeban-dsp} 已实现 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、双共振器耦合与每只共振器 64 分音上限；但该模态合成\index{模态合成 (modal synthesis)}器尚未接入引擎轨道乐器槽位与 GUI/MCP 控制面（与之相关的梳状滤波器 \texttt{CombFilter} 已接入实时与离线效果插入链，可通过设备参数 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 做共振塑形）。也就是说，就模态乐器本身而言：
 
 \begin{itemize}
   \item 没有可挂到轨道上的“物理建模乐器”设备或音源类型；
   \item 没有 GUI 参数面，界面上没有 damping/stiffness/aspect 这些旋钮；
-  \item 没有工厂预置，也没有“另存为预制”的乐器身份；
+  \item 没有工厂预设，也没有“另存为预设”的乐器身份；
   \item 内置乐器只有复音合成器、SFZ 采样器和鼓机；VST3 插件乐器也可通过 GUI 加载；物理建模仍不在内置列表中。
 \end{itemize}
 
 因此本章不能写成操作指南。设备机架的乐器入口里找不到“物理建模”分类；如果看到类似界面，先核对它是不是别的音源，不要按本章的参数表去拧不存在的控件。
 
 \screenshot{instrument-rack-synth-presets}{设备机架乐器入口打开，只显示当前合成器预设与 SFZ 音源，没有物理建模分类或参数面板。}
+
+现状订正与吉他音源：内置模态共振器已经接线可发声——13 个参数（识别键 \texttt{modal\_model}，含 \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} 拾取位置）经 MCP 与工程文件可调，参数表中的拾取位置实际消费名即 \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}；GUI 仍无参数面，上文“只有 DSP 核心、尚未接入”的说法已过期。吉他 SFZ 音源有 emilyguitar 与 Spanish Classical Guitar 两套，缺失音源分类为 Guitar；电吉他拾音器档位（琴颈/琴桥、单双线圈）没有选项，只能靠 SFZ 区域与键切换自带，夜半不提供档位开关。
 
 \section{什么时候会用到它}
 
@@ -117,6 +125,8 @@
 
 \section{帮助主题映射}
 
+见表~\ref{tab:modal-help}（第 5 章帮助主题映射）。
+
 \begin{table}[htbp]
 \centering
 \small
@@ -133,6 +143,7 @@
 \hline
 \end{tabular}
 \caption{第 5 章帮助主题映射}
+\label{tab:modal-help}
 \end{table}
 
 \section*{延伸阅读}

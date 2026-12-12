@@ -325,7 +325,8 @@ pub fn usage_text() -> String {
   --import-musicxml <path> 把 MusicXML / .mxl 文件里的音符导入目标轨: 未指定目标时取第一条
                            **已有 MIDI 摆放**的非主轨并入已有 MIDI 片段, 没有则兜底取第一条
                            **空的**非主轨新建 “Imported MusicXML” 片段, 只有 master 轨时新建
-                           “MIDI 1” 轨; 非主轨都有片段时响亮拒绝; GUI 导入用当前选中轨;
+                           “MIDI 1” 轨; 只有没有任何非主轨带 MIDI 摆放、且没有空非主轨时
+                           才响亮拒绝; GUI 导入用当前选中轨;
                            来源标记是 `OpOrigin::Import`; 在导出与 --save-as **之前**执行
                            (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
                            速度/拍号随文件落进工程; 只在**无窗口路径**上执行
@@ -346,7 +347,7 @@ pub fn usage_text() -> String {
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
                            位深 / 采样率 / 时长 / 帧数由下面四条选
-  --wav-bit-depth <d>      --export-wav 的 WAV 位深(仅 .wav 生效): 16 | 24 | 32f (默认 24)
+  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 对 FLAC 降为 16 位
                            (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
   --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
@@ -376,8 +377,8 @@ pub fn usage_text() -> String {
                            缺省子键取缺省值 (drive 6 / ceiling -1 / knee 3 / mix 1 / x4);
                            ⚠ mix 不只是音质旋钮, 它是**响度可达性开关**: mix<1 时有
                            (1-mix) 的干声绕过削波器、真峰值回落, --loudness-target 可能
-                           物理上到不了 (上限只放行这么多增益); 回执里
-                           reachableIntegratedLufs 给出当前参数的可达上限;
+                           物理上到不了 (上限只放行这么多增益); 可达上限见 MCP
+                           data.loudness.reachableIntegratedLufs (CLI 回执无此字段);
                            必须与 --loudness-target 同给 (削波段排在响度增益之前)
   --export-midi <path>     把当前工程导出成**标准 MIDI 文件** (SMF 1): conductor 轨
                            (tick 0 的 tempo + 拍号) + 每条可闻且实际有音符的轨道一条 MTrk
@@ -1752,6 +1753,8 @@ pub enum ParseError {
     ExportMidiSaveAsSamePath,
     /// `--export-musicxml` 与 `--save-as` 指向同一个输出（与
     ExportMusicxmlSaveAsSamePath,
+    /// `--export-musicxml` 与 `--export-midi` 指向同一个输出（T-FIX-2016584）。
+    ExportMusicxmlMidiSamePath,
     /// WAV and another output in this batch share the same destination.
     ExportWavOutputSamePath {
         /// The output flag that conflicts with `--export-wav`.
@@ -1984,6 +1987,11 @@ impl fmt::Display for ParseError {
                 formatter,
                 "`--export-musicxml` 与 `--save-as` 指向同一路径 ⇒ 拒绝: 批处理先写 MusicXML、\
                  后写工程, 后者会覆盖前者; 两个输出路径必须不同"
+            ),
+            Self::ExportMusicxmlMidiSamePath => write!(
+                formatter,
+                "`--export-musicxml` 与 `--export-midi` 指向同一路径 ⇒ 拒绝: 批处理先写 MIDI、\
+                 后写 MusicXML, 后者会覆盖前者; 两个输出路径必须不同"
             ),
             Self::InspectLogicNotCompiled => write!(
                 formatter,
@@ -2936,6 +2944,11 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
         && same_output_target(musicxml, save_as)
     {
         return Err(ParseError::ExportMusicxmlSaveAsSamePath);
+    }
+    if let (Some(musicxml), Some(midi)) = (&options.export_musicxml, &options.export_midi)
+        && same_output_target(musicxml, midi)
+    {
+        return Err(ParseError::ExportMusicxmlMidiSamePath);
     }
     if let Some(wav) = &options.export_wav {
         for (other, destination) in [
@@ -6472,5 +6485,51 @@ pub fn finish(result: Result<Vec<String>, CliError>) -> ExitCode {
             eprintln!("yeban-app: {error}");
             ExitCode::from(error.exit_code())
         }
+    }
+}
+
+#[cfg(test)]
+mod t2016584_tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn musicxml_and_midi_same_path_is_refused() {
+        let parsed = parse(&args(&[
+            "--open",
+            "song.yeban",
+            "--export-midi",
+            "out/song.mid",
+            "--export-musicxml",
+            "out/./song.mid",
+        ]));
+        assert!(
+            matches!(parsed, Err(ParseError::ExportMusicxmlMidiSamePath)),
+            "{parsed:?}"
+        );
+    }
+
+    #[test]
+    fn musicxml_and_midi_different_paths_still_parse() {
+        let parsed = parse(&args(&[
+            "--open",
+            "song.yeban",
+            "--export-midi",
+            "out/song.mid",
+            "--export-musicxml",
+            "out/song.musicxml",
+        ]));
+        assert!(parsed.is_ok(), "{parsed:?}");
+    }
+
+    #[test]
+    fn musicxml_midi_conflict_message_names_both_switches() {
+        let text = ParseError::ExportMusicxmlMidiSamePath.to_string();
+        assert!(text.contains("--export-musicxml"), "{text}");
+        assert!(text.contains("--export-midi"), "{text}");
+        assert!(text.contains("覆盖"), "{text}");
     }
 }

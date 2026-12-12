@@ -3,7 +3,9 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{번역: 음악은 하늘과 땅의 조화요, 예는 하늘과 땅의 질서이다. 주: 리버브와 딜레이는 소리에 공간을 부여하고, 그 공간에 질서를 부여한다.}
 
-공간 효과는 “이 소리가 어떤 공간에 있는가”라는 질문에 답합니다. 리버브\index{리버브 (reverb)}는 방, 플레이트, 홀, 스프링의 테일을 더하고, 딜레이\index{딜레이 (delay)}는 셀 수 있는 에코를 더합니다. 둘 다 트랙의 인서트 체인 안에 둘 수도 있고, 여러 트랙이 공유하는 센드/AUX 리턴 공간으로 만들 수도 있습니다. 현재 Yeban에서 원클릭으로 실제 설치할 수 있는 리버브는 Freeverb 하나입니다. 컨볼루션 리버브\index{컨볼루션 리버브 (convolution reverb)}와 핑퐁 딜레이는 완전한 파라미터 계약을 갖고 있지만 UI에 수동 설치 버튼이 없습니다. 이 장은 “원리 + 현재 상태”를 기준으로 쓰며, 계약 속 파라미터를 실제로 없는 노브처럼 설명하지 않습니다.
+공간 효과는 “이 소리가 어떤 공간에 있는가”라는 질문에 답합니다. 리버브\index{리버브 (reverb)}는 방, 플레이트, 홀, 스프링의 테일을 더하고, 딜레이\index{딜레이 (delay)}는 셀 수 있는 에코를 더합니다. 둘 다 트랙의 인서트 체인 안에 둘 수도 있고, 여러 트랙이 공유하는 센드/AUX 리턴 공간으로 만들 수도 있습니다. 현재 Yeban에서는 Freeverb 리버브와 핑퐁 딜레이(현재 트랙에서 “딜레이 불러오기”)를 원클릭으로 설치할 수 있습니다. 컨볼루션 리버브\index{컨볼루션 리버브 (convolution reverb)}는 완전한 파라미터 계약을 갖고 있지만 UI에 수동 설치 버튼이 없습니다. 이 장은 “원리 + 현재 상태”를 기준으로 쓰며, 계약 속 파라미터를 실제로 없는 노브처럼 설명하지 않습니다.
+
+공간 효과는 “이 소리가 어떤 공간에 있는가”라는 질문에 답합니다. 리버브\index{리버브 (reverb)}는 방, 플레이트, 홀, 스프링의 테일을 더하고, 딜레이\index{딜레이 (delay)}는 셀 수 있는 에코를 더합니다. 둘 다 트랙의 인서트 체인 안에 둘 수도 있고, 여러 트랙이 공유하는 센드/AUX 리턴 공간으로 만들 수도 있습니다. Freeverb 리버브와 핑퐁 딜레이는 원클릭으로 설치할 수 있습니다. 디바이스 랙에 “딜레이 불러오기” 버튼이 있고 메뉴에도 대응 항목이 있으며, 원클릭으로 넣은 딜레이는 \texttt{delay\_mix}가 0.3이라 바로 들립니다. 컨볼루션 리버브\index{컨볼루션 리버브 (convolution reverb)}에는 설치 버튼이 없어 명령 \texttt{fx:convolution}(별칭 \texttt{fx:conv})이나 프로젝트/MCP 쓰기로 넣습니다. 이 장은 “원리 + 현재 상태”를 기준으로 쓰며, 계약 속 파라미터를 실제로 없는 노브처럼 설명하지 않습니다.
 
 \section{리버브를 읽는 네 가지 기준}
 
@@ -15,15 +17,15 @@
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
-  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {source};
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {소스};
   \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → Reverb → Conv → Delay};
-  \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {bus};
+  \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {버스};
   \draw[->] (src) -- (ins);
   \draw[->] (ins) -- (bus);
-  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
-  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
-  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
-  \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {소스};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {센드 게인};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {AUX 리턴\\리버브};
+  \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {버스};
   \draw[->] (src2) -- (send);
   \draw[->] (send) -- (aux);
   \draw[->] (aux) -- (bus2);
@@ -41,6 +43,8 @@ Yeban은 두 경로를 모두 제공합니다. 선택한 트랙에서 “리버�
 
 \section{Yeban이 실제로 제공하는 세 가지 공간 디바이스}
 
+표~\ref{tab:space-devices}(공간 디바이스와 실제 진입점)를 참조.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -49,17 +53,28 @@ Yeban은 두 경로를 모두 제공합니다. 선택한 트랙에서 “리버�
 디바이스 & DSP & UI 도달 경로 \\
 \hline
 Freeverb & 채널당 8개 콤브 + 4개 올패스, 모노 입력 합산, 스테레오 웨트 폭 & 선택한 트랙에서 “리버브 불러오기” 원클릭; 마스터 버스에도 “리버브 불러오기”. 파라미터는 읽기 전용, 노브 없음 \\
-컨볼루션 리버브 & 디케이 시간과 시드로 IR을 합성한 뒤 컨볼루션; 외부 IR 파일을 불러오지 않음 & “컨볼루션 불러오기” 버튼 없음; 프로젝트/MCP 범용 디바이스 삽입으로만 가능; 디바이스 카드에는 인식된 파라미터가 표시됨 \\
+컨볼루션 리버브 & 디케이 시간과 시드로 IR을 합성한 뒤 컨볼루션; MCP로 실제 IR 자산도 불러올 수 있음 & “컨볼루션 불러오기” 버튼 없음; 프로젝트/MCP 범용 디바이스 삽입으로만 가능; 디바이스 카드에는 인식된 파라미터가 표시됨 \\
 핑퐁 딜레이 & 좌우 교대 에코, 피드백 상한 0.95, 컨볼루션 뒤 마지막 공간 디바이스. 그 뒤에 리미터가 돈다 & 수동 “딜레이 불러오기” 버튼 없음; 팩토리 드럼 스타일이 자동으로 하나 추가하거나 MCP로 추가할 수 있음 \\
+
+컨볼루션 리버브 & 디케이 시간과 시드로 IR을 합성하거나, \texttt{ir\_asset} 에셋 해시로 실제 IR(WAV/AIFF)을 불러옴; 에셋이 없거나 디코딩에 실패하면 합성 IR로 복귀 & “컨볼루션 불러오기” 버튼 없음; 명령 \texttt{fx:convolution} / \texttt{fx:conv}, 또는 프로젝트/MCP 범용 디바이스 삽입; 디바이스 카드에는 인식된 파라미터가 표시됨 \\
+핑퐁 딜레이 & 좌우 교대 에코, 피드백 상한 0.95, 컨볼루션 뒤 마지막 공간 디바이스. 그 뒤에 리미터가 돈다 & 디바이스 랙의 “딜레이 불러오기” 버튼과 메뉴로 선택 트랙에 원클릭 설치, \texttt{delay\_mix}=0.3이라 바로 들림; 팩토리 드럼 스타일도 자동으로 추가하거나 MCP로 추가할 수 있음 \\
 \hline
 \end{tabular}
 \caption{공간 디바이스와 실제 진입점}
 \label{tab:space-devices}
 \end{table}
 
-인서트 체인 순서는 고정입니다. 샘플 딜레이 → 노이즈 소스 → 채널 스트립 → 트랜지언트 셰이핑 → 테이프 새추레이션 → 크러셔 → 클리퍼 → Freeverb → 컨볼루션 리버브 → 핑퐁 딜레이 → 리미터 순입니다. 즉 딜레이는 항상 리버브 뒤에 오고, 리미터는 항상 마지막에 돌며, 리버브와 컨볼루션은 모두 채널 스트립, 트랜지언트 셰이핑, 테이프 새추레이션, 크러셔, 클리퍼를 거친 신호를 받습니다. 이 순서는 제안이 아니라 디바이스가 실제로 투영되는 순서입니다.
+인서트 체인 순서는 고정입니다. 샘플 딜레이 → 노이즈 소스 → 게이트 → 채널 스트립 → 모듈레이션 → 트랜지언트 셰이핑 → 테이프 새추레이션 → 크러셔 → 콤(comb) → 클리퍼 → Freeverb → 컨볼루션 리버브 → 핑퐁 딜레이 → 리미터 순입니다. 즉 게이트는 채널 스트립 앞, 모듈레이션은 그 뒤, 콤은 클리퍼 앞이며 딜레이는 항상 리버브 뒤, 리미터는 항상 마지막에 돕니다. 이 순서는 제안이 아니라 디바이스가 실제로 투영되는 순서이며, 목록 재배열은 같은 종류 안의 순서만 바꿉니다.
+
+Yeban은 모노와 스테레오만 다룹니다. 서라운드 패너, 오브젝트 오디오, 앰비소닉스, 바이노럴/HRTF 렌더링, 헤드폰 모니터링 모드가 없고 내보내기 채널 수는 1 또는 2입니다. BW64/ADM은 컨테이너와 메타데이터 전달일 뿐 몰입형 제작 경로가 아닙니다.
+
+공간 디바이스의 스테레오 세부: Freeverb의 내부 width는 0.8로 고정되어 UI에서 조절할 수 없습니다. \texttt{conv\_ir\_stereo}는 구성 시점에 트루 스테레오 IR을 굽습니다(끄면 좌우가 비트 단위로 같은 듀얼 모노). 핑퐁 딜레이는 에코를 좌우로 번갈아 배치하며, 테일의 폭은 채널 스트립의 \texttt{strip\_width} 후처리로 정해집니다.
+
+인서트 체인 순서는 고정입니다. 샘플 딜레이 → 노이즈 소스 → 노이즈 게이트 → 채널 스트립 → 모듈레이션 족 → 트랜지언트 셰이핑 → 테이프 새추레이션 → 크러셔 → 콤브 → 클리퍼 → Freeverb → 컨볼루션 리버브 → 핑퐁 딜레이 → 리미터 순입니다. 즉 딜레이는 항상 리버브 뒤에 오고, 리미터는 항상 마지막에 돌며, 리버브와 컨볼루션은 모두 노이즈 게이트, 채널 스트립, 모듈레이션 족, 트랜지언트 셰이핑, 테이프 새추레이션, 크러셔, 콤브, 클리퍼를 거친 신호를 받습니다. 이 순서는 제안이 아니라 디바이스가 실제로 투영되는 순서입니다.
 
 \section{Freeverb 파라미터}
+
+표~\ref{tab:reverb-params}(Freeverb 파라미터 계약)를 참조.
 
 \begin{table}[htbp]
 \centering
@@ -104,17 +119,27 @@ Freeverb & 채널당 8개 콤브 + 4개 올패스, 모노 입력 합산, 스테�
 \texttt{conv\_ir\_decay\_s} & 합성 IR의 지수 디케이 상수(초) & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & 합성 IR의 난수 시드 & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0 = L/R 동일 IR; 0이 아니면 독립 IR & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & 실제 IR 레시피 스위치와 길이(초); >0이면 IR 합성 레시피 전체 교체(에너지 정규화, 2 s로 클램프); 구성 시 베이크 & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & 레시피 IR의 2차 로우패스 차단; 0 = 필터 없음 & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & 레시피 IR의 2차 하이패스 차단; 0 = 필터 없음 & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & 레시피 IR 머리에 베이크되는 무음(초); 구성 시 베이크 & 0–0.5 & 0 \\
 \hline
 \end{tabular}
-\caption{컨볼루션 리버브 파라미터 계약(인서트)}
+\caption{컨볼루션 리버브 파라미터 계약(인서트; IR 모양 세 항목은 구성 시점에 베이크되어 자동화할 수 없음)}
 \label{tab:conv-params}
 \end{table}
 
-컨볼루션 IR은 외부 파일이 아닙니다. 엔진이 \texttt{conv\_ir\_decay\_s}와 \texttt{conv\_ir\_seed}로 IR을 합성합니다. 디케이는 T60이 아니라 지수 시간 상수입니다. 시드를 바꾸면 방 크기가 아니라 IR의 무작위 디테일이 바뀝니다. \texttt{conv\_ir\_stereo}는 생성 시점에 고정됩니다. 0이면 두 채널이 같은 IR을 쓰고, 0이 아니면 오른쪽 채널이 시드에 황금비 상수를 더한 두 번째 IR을 씁니다. 자동화할 수 없으며, 이 값을 바꾸면 디바이스가 재생성됩니다.
+기본 컨볼루션 IR은 외부 파일이 아닙니다. 엔진이 \texttt{conv\_ir\_decay\_s}와 \texttt{conv\_ir\_seed}로 IR을 합성합니다. 디케이는 T60이 아니라 지수 시간 상수입니다. 시드를 바꾸면 방 크기가 아니라 IR의 무작위 디테일이 바뀝니다. \texttt{conv\_ir\_stereo}는 생성 시점에 고정됩니다. 0이면 두 채널이 같은 IR을 쓰고, 0이 아니면 오른쪽 채널이 시드에 황금비 상수를 더한 두 번째 IR을 씁니다. 자동화할 수 없으며, 이 값을 바꾸면 디바이스가 재생성됩니다.
 
-UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 파라미터 표는 현재 프로젝트/MCP 쓰기와 향후 배선을 위한 것이지, 사용자가 디바이스 카드에서 노브를 돌리는 용도가 아닙니다. 카드는 이미 존재하는 컨볼루션 디바이스와 그 인식된 파라미터를 보여줄 수 있지만, 없던 디바이스를 만들지는 않습니다.
+UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 표~\ref{tab:conv-params}는 현재 프로젝트/MCP 쓰기와 향후 배선을 위한 것이지, 사용자가 디바이스 카드에서 노브를 돌리는 용도가 아닙니다. 카드는 이미 존재하는 컨볼루션 디바이스와 그 인식된 파라미터를 보여줄 수 있지만, 없던 디바이스를 만들지는 않습니다.
+
+실제 IR과 기타 캐비닛 경로: 컨볼루션 디바이스는 합성 IR 외에도 실제 IR 자산을 사용할 수 있습니다. MCP가 \texttt{irAsset}로 프로젝트 자산 해시를 쓰면 실시간과 오프라인 체인 모두 그 WAV/AIFF 자산을 실제 IR로 구워 합성 IR을 대체합니다. 자산이 없거나 디코딩에 실패하면 합성 IR로 폴백합니다. 한도는 64 MiB와 30초이며, 굽기 과정에서 첫 파형 정렬과 정규화를 합니다. GUI에는 IR 가져오기 진입점이 없고 \texttt{irAsset}는 MCP만 쓸 수 있습니다(비우면 합성 IR로 복귀). 실제 캐비닛 IR을 컨볼루션에 넣고 앞에 테이프 새추레이션과 클리퍼를 두는 것이 Yeban의 기타 캐비닛 경로이며, 체인 순서는 고정이라 컨볼루션을 왜곡 앞으로 옮길 수 없습니다.
+
+\texttt{conv\_ir\_len\_s > 0}을 쓰는 것은 미세 조정이 아니라 IR 합성 레시피 전체의 교체입니다. 그 길이의 에너지 정규화 IR이 합성되고(2 s로 클램프), \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz}, \texttt{conv\_ir\_predelay\_s}는 그 레시피 안에서만 작용합니다. \texttt{conv\_ir\_len\_s = 0}이면 기존 0.1 s 피크 정규화 합성을 유지합니다. 실제 IR은 다른 경로입니다. 디바이스 필드 \texttt{ir\_asset}(MCP 쓰기 필드 \texttt{irAsset})에 에셋 해시를 저장하면 엔진이 세션 에셋 풀을 통해 WAV/AIFF 바이트를 해결해 실제 IR을 베이크하고 파라메트릭 합성 IR을 덮어씁니다. 해시가 비었거나 에셋이 없거나 디코딩에 실패하면 합성 IR로 복귀하며 재생과 렌더링은 중단되지 않습니다. “컨볼루션 불러오기” 버튼은 없지만 명령 \texttt{fx:convolution}(별칭 \texttt{fx:conv})으로 현재 트랙에 컨볼루션 리버브를 넣을 수 있습니다.
 
 \section{핑퐁 딜레이 파라미터}
+
+표~\ref{tab:delay-params}(핑퐁 딜레이 파라미터 계약)를 참조.
 
 \begin{table}[htbp]
 \centering
@@ -138,7 +163,7 @@ UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 �
 \label{tab:delay-params}
 \end{table}
 
-\texttt{delay\_mix = 0}은 스테이지가 생성되지 않았다는 뜻입니다. 기본값이 꺼져 있다는 것이지 바이패스가 아닙니다. \texttt{delay\_sync\_enabled = 1}이면 딜레이 시간은 투영 시점에 프로젝트 템포로 변환되고 \texttt{delay\_time\_s}는 직접 적용되지 않으며, 결과는 2.0초로 클램프됩니다. \texttt{delay\_sync\_dotted = 1}은 시간을 ×1.5로 곱하므로 “3/8 도트”는 3/8 비트가 아니라 3/8 × 1.5 비트입니다.
+\texttt{delay\_mix = 0}은 스테이지가 생성되지 않았다는 뜻입니다. 기본값이 꺼져 있다는 것이지 바이패스가 아닙니다. \texttt{delay\_sync\_enabled = 1}이면 딜레이 시간은 투영 시점에 프로젝트 템포로 변환되고 \texttt{delay\_time\_s}는 직접 적용되지 않으며, 결과는 2.0초로 클램프됩니다. \texttt{delay\_sync\_dotted = 1}은 시간을 ×1.5로 곱하므로 “3/8 도트”는 3/8 비트가 아니라 3/8 × 1.5 비트입니다. GUI 원클릭 삽입 시 구성 지점이 \texttt{delay\_mix}를 0.3으로 덮어써 딜레이가 들리게 합니다. MCP/프로젝트에 명시적으로 쓸 때는 여전히 계약 기본값 0을 따릅니다.
 
 \section{Yeban에서 공간 설정하기}
 
@@ -160,6 +185,42 @@ UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 �
 \textbf{예반에서}: 보컬을 AUX 리턴의 Freeverb로 보내고, 리턴의 리버브를 하나씩 바이패스하며 드라이와 웨트를 오가며 비교하라. 공간을 먼저 정한 뒤, 제~\ref{chap:mixing-overview}~장의 세 가지 양보로 반주를 보컬에 양보하라.
 \end{tipbox}
 
+\section{의사결정 비교: 인서트 공간과 센드 공간}
+
+리버브와 딜레이는 트랙 안에 둘 수도, 공유 리턴에 둘 수도 있다. 전자는 독립성을, 후자는 일관성을 산다. 이 트랙에 고유한 방이 필요한지, 그룹과 같은 방이 필요한지 물어라.
+
+\section{결정 비교: 인서트 공간과 센드 공간}
+
+리버브와 딜레이는 트랙 안에 둘 수도, 공유 리턴에 둘 수도 있습니다. 전자는 독립성을, 후자는 일체감을 삽니다. 이 트랙에 전용 공간이 필요한지, 그룹과 같은 공간이면 되는지 물으십시오.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{방식} & \textbf{장점} & \textbf{비용/한계} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
+\midrule
+인서트 공간 & 트랙마다 독립적이고 wet/dry가 직접적이다. 리드 보컬이나 스네어에 고유한 방이 필요할 때 좋다. & 트랙마다 전용 리버브가 필요하다. 공간이 서로 어긋나고, 이후 게인 변경이 wet 신호도 바꾼다. & 트랙 고유의 캐릭터에 흔하다. 근거는 트랙 단위 처리로서의 인서트 이펙트다. & 트랙을 선택하고 리버브를 설치한 뒤, 트랙 인서트 체인 안에서 wet을 설정한다. \\
+센드 공간 & 많은 트랙이 하나의 리턴을 공유해 더 낮은 비용으로 일관된 공간을 얻고, 센드 게인은 트랙마다 조절한다. & 리턴 설정이 공유되므로 한 트랙만 다른 방을 가질 수 없다. 라우팅과 게인 확인이 늘어난다. & 드럼 키트, 백킹 보컬 그룹, 악기 섹션에 흔하다. 근거는 센드/aux 리턴 관행이다. & Aux Return을 만들고 그곳에 리버브를 설치한 뒤, 소스 트랙에서 센드를 추가한다. \\
+인서트+센드 & 리드는 사적인 공간을 갖고 드럼과 백킹 보컬은 다른 공간을 공유할 수 있다. 가장 유연한 층위다. & 라우팅이 가장 복잡하고 wet 신호를 이중으로 세기 쉽다. 각 센드와 인서트를 리턴과 대조하라. & 밀도 높은 제작에 흔하다: 핵심 트랙에는 인서트, 그룹에는 센드. 근거는 상업 믹싱 배치다. & 두 진입점을 모두 쓴다: 먼저 공유 공간을 정하고, 핵심 트랙에 사적인 공간을 더한다. \\
+
+\textbf{방식} & \textbf{장점} & \textbf{비용/한계} & \textbf{업계 선호와 근거} & \textbf{Yeban 입구} \\
+\midrule
+인서트 공간 & 트랙마다 독립적이고 wet/dry를 직접 조절합니다. 리드 보컬이나 스네어에 전용 공간이 필요할 때 좋습니다. & 트랙마다 전용 리버브가 필요하고 공간이 흩어지며, 이후 게인 변경이 wet 신호도 바꿉니다. & 트랙 고유 캐릭터에 흔합니다. 근거는 트랙 단위 처리로서의 인서트 이펙트입니다. & 트랙을 선택해 Reverb를 설치하고 인서트 체인 안에서 wet을 설정합니다. \\
+센드 공간 & 여러 트랙이 리턴 하나를 공유해 낮은 비용으로 일체감 있는 공간을 만들며, 트랙별 센드 게인이 있습니다. & 리턴 설정이 공유되어 한 트랙만 다른 공간을 가질 수 없고, 라우팅과 게인 확인이 늘어납니다. & 드럼 키트, 백킹 보컬 그룹, 악기 섹션에 흔합니다. 근거는 센드/보조 리턴 관행입니다. & 보조 리턴을 만들고 Reverb를 설치한 뒤 소스 트랙에서 센드를 추가합니다. \\
+인서트+센드 & 리드는 전용 공간을 갖고 드럼과 백킹 보컬은 다른 공간을 공유할 수 있어 가장 유연한 겹침입니다. & 라우팅이 가장 복잡하고 wet 신호를 이중으로 세기 쉬우니 각 센드와 인서트를 리턴과 대조하십시오. & 밀도 높은 제작에 흔합니다. 핵심 트랙은 인서트, 그룹은 센드. 근거는 상업 믹스 배치입니다. & 두 입구를 모두 씁니다. 먼저 공유 공간을 정하고 핵심 트랙에 전용 공간을 더합니다. \\
+\bottomrule
+\end{tabular}
+\caption{인서트 공간과 센드 공간}
+\label{tab:mix-insert-send-ko}
+\end{table}
+
+\noindent\textbf{요점:} 단일 트랙 캐릭터에는 인서트, 그룹 일관성에는 센드. 한 공간이 둘 다 쓰면 wet 경로를 대조하라.
+같은 공간을 인서트와 센드로 함께 쓸 때는 wet 경로를 반드시 대조하세요.
+
+\noindent\textbf{요점:} 단일 트랙 캐릭터에는 인서트, 그룹 일체감에는 센드. 둘 다 쓰는 공간에서는 wet 경로를 대조하십시오.
+
 \section{자주 하는 실수}
 
 \begin{itemize}
@@ -168,7 +229,7 @@ UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 �
   \item \textbf{프리딜레이를 트랙 전체의 오프셋으로 오해하는 것.} 프리딜레이는 웨트 경로만 지연합니다. 드라이 신호는 움직이지 않고 트랙이 늦게 도착하지도 않습니다.
   \item \textbf{\texttt{reverb\_wet}을 드라이/웨트 비율로 오해하는 것.} 이 값은 웨트 레벨이며, 드라이는 자동으로 1 - wet입니다. 웨트가 커지면 드라이는 줄어듭니다.
   \item \textbf{모든 트랙에 리버브를 설치한 뒤 공간이 일관되지 않다고 불평하는 것.} 인서트 방식은 트랙별 공간을 위한 것입니다. 공유 공간에는 AUX 리턴 하나와 여러 센드를 쓰십시오.
-  \item \textbf{컨볼루션 리버브를 “IR 파일 불러오기”로 오해하는 것.} Yeban의 컨볼루션 IR은 디케이 시간과 시드로 합성되며, 외부 IR 가져오기 진입점이 없습니다.
+  \item \textbf{컨볼루션 리버브를 “IR 파일 불러오기”로 오해하는 것.} Yeban의 컨볼루션 IR은 디케이 시간과 시드로 합성되며, 실제 IR은 MCP irAsset로만 쓰며 GUI 가져오기는 없습니다.
   \item \textbf{\texttt{delay\_mix = 0}을 바이패스로 오해하는 것.} 이것은 스테이지가 생성되지 않았다는 뜻입니다. 디바이스는 카드에 남아 있을 수 있지만 체인 안에 있지는 않습니다.
 \end{itemize}
 
@@ -192,7 +253,69 @@ UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 �
 \end{enumerate}
 \end{exercise}
 
+\section{\texttt{fx:} 장치 id 10 種}
+
+장치 넣기 입구는 \texttt{fx:} 접두사 id 묶음을 받습니다. 선택한 트랙의 슬롯을 지정한 장치로 바꿉니다. 아래 10행이 모든 올바른 표기(별칭 3개 포함)입니다. 이름이 틀리면 조용히 아무 일도 하지 않고 끝나지 않고 소리 내어 실패합니다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & 별칭 & 넣는 장치 \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & 리버브 \\
+\texttt{fx:compressor} & \texttt{fx:comp} & 컴프레서 \\
+\texttt{fx:delay} & — & 딜레이 \\
+\texttt{fx:convolution} & \texttt{fx:conv} & 컨볼루션 리버브 \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & 샘플 딜레이 \\
+\texttt{fx:clipper} & — & 클리퍼 \\
+\texttt{fx:tape} & — & 테이프 새추레이션 \\
+\texttt{fx:limiter} & — & 리미터 \\
+\texttt{fx:gate} & — & 노이즈 게이트 \\
+\hline
+\end{tabular}
+\caption{장치를 넣는 \texttt{fx:} id 10 種}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{계약 그룹과 한 번에 넣는 장치 대조}
+
+파라미터 계약은 내장 효과를 16개 그룹으로 나눕니다. 그중 10개는 한 번에 넣을 수 있는 장치에 대응하고, 그룹 id가 장치 이름과 같아 첫째 열에 놓입니다. 나머지 6개에는 한 번에 넣는 입구가 없고 고정 인서트 체인의 한 단 또는 순수 파라미터 그룹으로만 나타납니다. 파라미터는 첫째 열의 그룹 id로, 장치 넣기는 앞 절의 \texttt{fx:} id나 패널 버튼으로 하며 둘을 섞지 마십시오.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+그룹 id & 그룹 이름 & 입구 \\
+\hline
+\texttt{channelStrip} & 채널 스트립 & 체인 전용: 고정 체인 3단 \\
+\texttt{eq} & EQ & 한 번에 EQ 넣기 \\
+\texttt{filter} & 로우패스 & 파라미터 전용: 체인 로우패스 단, 단독 장치 없음 \\
+\texttt{dynamics} & 다이내믹스(컴프레션) & 한 번에 컴프레서 넣기 \\
+\texttt{dynEq} & 다이내믹 EQ & 파라미터 전용: 단독 장치 없음 \\
+\texttt{reverb} & 리버브(Freeverb) & 한 번에 리버브 넣기 \\
+\texttt{convolution} & 컨볼루션 리버브 & 한 번에 컨볼루션 리버브 넣기 \\
+\texttt{delay} & 핑퐁 딜레이 & 한 번에 딜레이 넣기 \\
+\texttt{tape} & 테이프 새추레이션 & 한 번에 테이프 새추레이션 넣기 \\
+\texttt{limiter} & 리미터 & 한 번에 리미터 넣기 \\
+\texttt{clipper} & 소프트 클리퍼 & 한 번에 클리퍼 넣기 \\
+\texttt{sampleDelay} & 샘플 딜레이 & 한 번에 샘플 딜레이 넣기 \\
+\texttt{transient} & 트랜지언트 셰이핑 & 체인 전용: 고정 체인 4단 \\
+\texttt{crusher} & 비트 크러셔 & 체인 전용: 고정 체인 6단 \\
+\texttt{noise} & 노이즈 소스 & 체인 전용: 고정 체인 2단 \\
+\texttt{gate} & 노이즈 게이트 & 한 번에 노이즈 게이트 넣기 \\
+\hline
+\end{tabular}
+\caption{16개 계약 그룹과 그 입구}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{도움말 항목 매핑}
+
+표~\ref{tab:space-help}(제5장의 도움말 항목 매핑)를 참조.
 
 \begin{table}[htbp]
 \centering
@@ -212,6 +335,7 @@ Yeban에서 공간 설정하기 & \texttt{space-workflow} \\
 \hline
 \end{tabular}
 \caption{제5장의 도움말 항목 매핑}
+\label{tab:space-help}
 \end{table}
 
 \section*{더 읽을거리}

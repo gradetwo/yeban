@@ -47,7 +47,6 @@ msgstr "Parar e redefinir o cabeçote"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Reproduzir / Pausar [Space]"
 
-
 msgid "选区循环播放开关 [C]"
 msgstr "Ativar/desativar loop da seleção [C]"
 
@@ -60,11 +59,14 @@ msgstr "Tempo do projeto: clique para editar (20-999, suporta decimais)"
 
 
 
+msgid "调性 / 音阶：点击循环切换"
+msgstr "Tonalidade / Escala: clique para alternar"
+
 msgid "全局工程调式： 点击循环切换"
 msgstr "Tom/escala do projeto: clique para alternar"
 
-msgid "音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"
-msgstr "Latência do buffer de áudio: clique para trocar (64/128/512/2048 smp)"
+msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
+msgstr "Latência do buffer de áudio: clique para trocar (64/128/256/512/1024/2048 smp)"
 
 msgid "实时音频 DSP CPU 负荷率"
 msgstr "Carga de CPU do DSP de áudio em tempo real"
@@ -351,7 +353,6 @@ msgstr "Diagnóstico"
 
 msgid "执行 AI 声学检查与诊断"
 msgstr "Executar verificação e diagnóstico acústico por IA"
-
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "Ativar/desativar dicas flutuantes (T)"
@@ -820,7 +821,6 @@ msgstr "Remover da cadeia de dispositivos da faixa"
 msgid "实测曲线"
 msgstr "Curva medida"
 
-
 msgid "切换"
 msgstr "Alternar"
 
@@ -864,18 +864,6 @@ msgstr "Trocar instrumento / insert da faixa #{}"
 
 msgid "+ 添加总线效果"
 msgstr "+ Adicionar efeito de bus"
-
-msgid "双振荡器 3D 波表合成器"
-msgstr "Sintetizador wavetable 3D de dois osciladores"
-
-msgid "内联实时频谱零延迟动态 EQ"
-msgstr "EQ dinâmico inline com espectro em tempo real e latência zero"
-
-msgid "含 64 个多麦克风分层鼓组"
-msgstr "Kit de bateria em camadas com 64 samples multi-microfone"
-
-msgid "模拟 SSL 4000G 总线粘合压缩"
-msgstr "Compressor de cola de bus estilo SSL 4000G"
 
 msgid "通道检查器"
 msgstr "Inspetor de canal"
@@ -979,9 +967,6 @@ msgstr "Todos"
 msgid "点击载入 {} 至当前轨道"
 msgstr "Clique para carregar {} na faixa atual"
 
-msgid "2.8 秒大房间混响预设"
-msgstr "Preset de reverb de sala grande de 2,8 segundos"
-
 msgid "{} 个片段"
 msgstr "{} clips"
 
@@ -997,8 +982,8 @@ msgstr "Nada selecionado"
 msgid "未选中片段 · 在编曲区点一个片段"
 msgstr "Nenhum clip selecionado · Clique em um clip no arranjo"
 
-msgid "浏览器：音色 / 采样 / 预设 / 效果链 / 工程资产，一个入口 [B]"
-msgstr "Navegador: sons / samples / presets / cadeias de efeitos / assets do projeto, uma única entrada [B]"
+msgid "浏览器：音色 / 采样 / 预设 / 效果链，一个入口 [B]"
+msgstr "Navegador: sons / samples / presets / cadeias de efeitos, uma única entrada [B]"
 
 msgid "片段级"
 msgstr "Nível de clip"
@@ -1052,7 +1037,6 @@ msgstr "Inversão de polaridade da faixa {}"
 msgid "极性反转此轨道"
 msgstr "Inverter a polaridade desta faixa"
 
-
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Medidor da faixa {} — pico {} RMS {} dBFS"
 
@@ -1103,23 +1087,11 @@ msgstr "Fader master"
 msgid "Arrangement 线性编曲时间轴"
 msgstr "Arrangement — linha do tempo linear"
 
-msgid "横向缩小"
-msgstr "Reduzir zoom horizontal"
-
 msgid "横向缩放"
 msgstr "Zoom horizontal"
 
-msgid "横向放大"
-msgstr "Ampliar zoom horizontal"
-
-msgid "纵向缩小"
-msgstr "Reduzir zoom vertical"
-
 msgid "纵向缩放"
 msgstr "Zoom vertical"
-
-msgid "纵向放大"
-msgstr "Ampliar zoom vertical"
 
 msgid "章节 {}"
 msgstr "Seção {}"
@@ -1139,9 +1111,6 @@ msgstr "Armar gravação da faixa {}"
 msgid "片段 {}"
 msgstr "Clip {}"
 
-msgid "（静音）"
-msgstr "(Mudo)"
-
 msgid "片段拖动面 {}"
 msgstr "Superfície de arraste do clip {}"
 
@@ -1153,9 +1122,6 @@ msgstr "Trilha de destino do clipe"
 
 msgid "走带光标"
 msgstr "Cursor do cabeçote de reprodução"
-
-msgid "编曲横向滚动条"
-msgstr "Barra de rolagem horizontal do arranjo"
 
 msgid "编曲空车道框选面"
 msgstr "Superfície de seleção por retângulo nas lanes vazias do arranjo"
@@ -1354,10 +1320,6 @@ msgstr "Timecode principal"
 msgid "预备"
 msgstr "Preparação"
 
-
-
-
-
 msgid "保存工程"
 msgstr "Salvar projeto"
 
@@ -1408,6 +1370,9 @@ msgstr "Aplica-se a {} notas selecionadas"
 msgid "将作用于整片段"
 msgstr "Aplica-se ao clipe inteiro"
 
+msgid "未选中片段：请先选中片段"
+msgstr "Nenhum clipe selecionado: selecione um clipe primeiro"
+
 msgid "时值抖动量（tick）"
 msgstr "Quantidade de jitter de timing (ticks)"
 
@@ -1442,7 +1407,6 @@ msgstr "Limpar o micro-timing da seleção"
 
 msgid "清除微时值"
 msgstr "Limpar o micro-timing"
-
 
 msgid "人性化或量化失败的原因"
 msgstr "Por que Humanizar ou Quantizar falhou"
@@ -1567,15 +1531,8 @@ msgstr "Resumo mais recente de perdas na importação de arquivo MIDI (classes /
 
 # --- dialogs/undo_tree_modal.slint ---
 
-
-
-
-
 msgid "关闭时光机"
 msgstr "Fechar a máquina do tempo"
-
-
-
 
 msgid "撤销一步 (Cmd/Ctrl+Z)"
 msgstr "Desfazer um passo (Cmd/Ctrl+Z)"
@@ -1594,7 +1551,6 @@ msgstr "Refazer um passo ({} refazíveis)"
 
 msgid "无历史可重做"
 msgstr "Nada a refazer"
-
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -1999,7 +1955,6 @@ msgstr "Escolher um projeto"
 msgid "选择工程面板"
 msgstr "Painel de escolha de projeto"
 
-
 msgid "选择要打开的工程，或新建一个。演示与模板以未命名副本打开，不回写原文件。"
 msgstr "Escolha um projeto para abrir ou crie um novo. Demos e modelos abrem como cópias sem título e nunca regravam o arquivo original."
 
@@ -2345,16 +2300,15 @@ msgstr "Cancelar a verificação"
 msgid "正在取消…"
 msgstr "Cancelando…"
 
-
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "Biblioteca não oficial: verificar e reparar automaticamente com o SFZ Doctor?"
 
-# --- 原生预制库面板 (T-FIX-95) 与音频设置面板：T-FIX-116 补齐 ---
+# --- 原生预设库面板 (T-FIX-95) 与音频设置面板：T-FIX-116 补齐 ---
 
 msgid " 应用到当前轨"
 msgstr " Aplicar à faixa atual"
 
-msgid "关闭原生预制库"
+msgid "关闭原生预设库"
 msgstr "Fechar a biblioteca de presets nativa"
 
 msgid "关闭音频设置"
@@ -2363,16 +2317,16 @@ msgstr "Fechar as configurações de áudio"
 msgid "刷新设备"
 msgstr "Atualizar dispositivos"
 
-msgid "原生预制库"
+msgid "原生预设库"
 msgstr "Presets nativos"
 
-msgid "原生预制库..."
+msgid "原生预设库..."
 msgstr "Presets nativos..."
 
-msgid "原生预制库面板"
+msgid "原生预设库面板"
 msgstr "Painel da biblioteca de presets nativa"
 
-msgid "另存当前轨为预制"
+msgid "另存当前轨为预设"
 msgstr "Salvar a faixa atual como preset"
 
 msgid "在所选输出设备上播放测试音（1 千赫，约 1 秒）"
@@ -2381,7 +2335,7 @@ msgstr "Reproduzir um tom de teste na saída selecionada (1 kHz, cerca de 1 s)"
 msgid "宏面板：宏位置与级联去向"
 msgstr "Painel de macros: posição da macro e destino em cascata"
 
-msgid "工厂预制与用户库同列；应用会先拍当前轨快照，旁通可恢复。"
+msgid "工厂预设与用户库同列；应用会先拍当前轨快照，旁通可恢复。"
 msgstr "Os presets de fábrica ficam na mesma lista da sua biblioteca; aplicar tira antes um snapshot da faixa atual, e o bypass o restaura."
 
 msgid "已旁通 · 点击恢复"
@@ -2393,10 +2347,10 @@ msgstr "Aplicar"
 msgid "播放测试音"
 msgstr "Reproduzir tom de teste"
 
-msgid "新预制名称"
+msgid "新预设名称"
 msgstr "Nome do novo preset"
 
-msgid "旁通当前轨预制"
+msgid "旁通当前轨预设"
 msgstr "Colocar o preset da faixa atual em bypass"
 
 msgid "无映射"
@@ -2405,7 +2359,7 @@ msgstr "Sem mapeamento"
 msgid "更换"
 msgstr "Substituir"
 
-msgid "用户库里还没有预制；先在当前轨上点「另存当前轨为预制」。"
+msgid "用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。"
 msgstr "Sua biblioteca ainda não tem presets; primeiro clique em “Salvar a faixa atual como preset” na faixa atual."
 
 msgid "设备选择会存入设置，下次启动按所选设备打开；所选设备不在场时会响亮报错，不会静默改用默认设备。状态行中的缓冲毫秒为名义值（缓冲帧数 ÷ 采样率），非实测往返延迟。"
@@ -2438,7 +2392,7 @@ msgstr "Configurações de áudio"
 msgid "音频设置面板"
 msgstr "Painel de configurações de áudio"
 
-msgid "预制列表"
+msgid "预设列表"
 msgstr "Lista de presets"
 
 msgid "宏面板，{} 个宏"
@@ -2736,7 +2690,6 @@ msgstr "Escolha um arquivo .jsfx para injetar no ysfx"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
 
-
 # --- T-FIX-533: macro panel export-only badge ---
 msgid "仅导出：实时监听尚未执行宏"
 msgstr "Somente exportação: a macro ainda não é aplicada durante a reprodução ao vivo"
@@ -2791,9 +2744,6 @@ msgstr "Definir loop a partir da seleção"
 msgid "跳转到循环起点"
 msgstr "Ir para o início do loop"
 
-msgid "把选中片段的范围设为循环区间"
-msgstr "Definir a região de loop para os clipes selecionados"
-
 msgid "循环区间"
 msgstr "Região de loop"
 
@@ -2824,12 +2774,11 @@ msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
 msgstr "Reduzir zoom horizontal (- ou Shift+Alt+roda) [= / Cmd/Ctrl+=]"
 
 msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
-msgstr "Espaço reproduzir/pausar · Tab move o foco (vista de arranjo) · F5/F6 troca de exibição · 1–5 ferramentas · [ ] teste cego A/B · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
+msgstr "Espaço reproduzir/pausar · Tab move o foco (vista de arranjo) · F5/F6 troca de exibição · 1–5 ferramentas · [ ] teste cego A/B · Zoom = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
 
 # T-FIX-977: explicit View menu + arrangement capsule Fit entry.
 msgid "全曲总览 Fit Arrangement (Shift+Z)"
 msgstr "Visão geral Fit Arrangement (Shift+Z)"
-
 
 msgid "主控推子 (dB)"
 msgstr "Fader principal (dB)"
@@ -2875,7 +2824,6 @@ msgstr "Ignorado"
 
 msgid "已启用"
 msgstr "Ativo"
-
 
 msgid "调性 / 音阶"
 msgstr "Tonalidade / Escala"
@@ -2937,11 +2885,11 @@ msgstr "Slot vazio"
 msgid "逐格激发状态"
 msgstr "Estado de disparo por célula"
 
-msgid "淡入一步"
-msgstr "Fade-in de um passo"
+msgid "淡入置为 24 tick"
+msgstr "Fade-in para 24 ticks"
 
-msgid "淡出一步"
-msgstr "Fade-out de um passo"
+msgid "淡出置为 24 tick"
+msgstr "Fade-out para 24 ticks"
 
 msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
 msgstr "Ativar/desativar metrônomo (Cmd/Ctrl+Alt+N)"
@@ -3122,7 +3070,6 @@ msgstr "Escolher predefinição de timbre "
 msgid "当前设备："
 msgstr "Dispositivo atual: "
 
-
 msgid "停止下载"
 msgstr "Parar download"
 
@@ -3140,12 +3087,6 @@ msgstr "Escaneando…"
 
 msgid "录音 [R]"
 msgstr "Gravar [R]"
-
-msgid "设置 Punch-in 打点（当前播放头）"
-msgstr "Definir entrada na posição de reprodução"
-
-msgid "设置 Punch-out 打点（当前播放头）"
-msgstr "Definir saída na posição de reprodução"
 
 msgid "清除 Punch 打点"
 msgstr "Limpar marcas de gravação"
@@ -3375,7 +3316,6 @@ msgstr "Aviso de varredura de modelo"
 msgid "演示读取失败"
 msgstr "Falha ao ler as demonstrações"
 
-
 msgid "禁用"
 msgstr "Desativar"
 
@@ -3456,13 +3396,13 @@ msgstr "Aprendendo panorama…"
 msgid "停用 MIDI 输入"
 msgstr "Desativar entrada MIDI"
 
-msgid "下载完成后重新打开本面板，六个工厂预制会恢复为可试听/可应用。"
+msgid "下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。"
 msgstr "Reabra este painel após o download; os seis presets de fábrica voltarão a poder ser ouvidos/aplicados."
 
 msgid "下载中"
 msgstr "Baixando"
 
-msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
+msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
 msgstr "Biblioteca de samples não instalada; após o download, os seis presets de fábrica aparecerão aqui."
 
 msgid "预备 关"
@@ -3471,8 +3411,6 @@ msgstr "Contagem de entrada: desativada"
 msgid "预备 {} 小节"
 msgstr "Contagem de entrada: {} compassos"
 
-msgid "预备拍小节数（点击循环 0/1/2）"
-msgstr "Compassos de contagem de entrada (clique para alternar 0/1/2)"
 msgid "导出工程诊断报告包"
 msgstr "Exportar o pacote de diagnóstico do projeto"
 
@@ -3529,9 +3467,6 @@ msgid "取消扫描"
 msgstr "Cancelar verificação"
 
 # --- T-FIX-918: discoverable MIDI entry ---
-msgid "新建 MIDI 片段并打开钢琴卷帘"
-msgstr "Novo clipe MIDI e abrir o piano roll"
-
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "Novo clipe MIDI e abrir o piano roll..."
 
@@ -3573,6 +3508,9 @@ msgstr "Diretório de dados ADM (axml/bxml/sxml/chna: nomes de arquivo são nome
 
 msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
 msgstr "Diretório de dados ADM (vazio = não grava; preenchido = exporta BW64)"
+
+msgid "ADM 数据目录（WAV 留空；BW64 必填，格式由上方 WAV/BW64 按钮决定）"
+msgstr "Pasta de dados ADM (vazia para WAV; obrigatória para BW64 — o formato vem dos botões WAV/BW64 acima)"
 
 msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
 msgstr "Estágio EQ desligado (eq_enabled=0) · parâmetros editáveis, DSP em bypass"
@@ -4051,14 +3989,6 @@ msgid "应用片段增益"
 msgstr "Aplicar ganho do clipe"
 
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-in：{} tick"
-msgstr "Punch-in: {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-out：{} tick"
-msgstr "Punch-out: {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "Velocidade"
 
@@ -4185,9 +4115,6 @@ msgstr "Estado do monitoramento de entrada"
 
 msgid "输入监听电平"
 msgstr "Nível de monitoramento de entrada"
-
-msgid "输入监听："
-msgstr "Monitoramento de entrada:"
 
 msgid "采样率选择"
 msgstr "Seleção da taxa de amostragem"
@@ -4393,7 +4320,6 @@ msgstr "Sem dispositivo de saída; não é possível trocar a taxa de amostragem
 
 msgid "此设备不支持切换采样率"
 msgstr "Este dispositivo não suporta troca da taxa de amostragem"
-
 
 msgid "自适应"
 msgstr "adaptativo"
@@ -4767,20 +4693,14 @@ msgstr "Cancelar carregamento"
 msgid "收起这条提示（装载继续在后台进行）"
 msgstr "Ocultar este aviso (o carregamento continua em segundo plano)"
 
-msgid "人声润色（噪声门/气口/EQ）"
-msgstr "Polir voz (Noise Gate / Respiração / EQ)"
+msgid "人声去噪（噪声门）"
+msgstr "Redução de ruído vocal (Noise Gate)"
 
 msgid "音频转 MIDI 片段"
 msgstr "Áudio para clipe MIDI"
 
 msgid "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。"
 msgstr "Caminho longo demais: o destino de exportação `{}` com o nome de arquivo temporário torna-se `{}`, {} unidades UTF-16 no total, acima do limite MAX_PATH do Windows de {} (sem o NUL final). Rejeitado antes da renderização; nenhum byte foi gravado. Encurte o diretório ou o nome do arquivo e tente novamente."
-
-msgid "正在准备界面… {}%"
-msgstr "Preparando a interface… {}%"
-
-msgid "通道条忽略警告 {} 条，首条：{}"
-msgstr "Avisos de tiras de canal ignoradas: {}, primeiro: {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "Tira de canal ignorada: {} faixa(s) / {} dispositivo(s) (motivo: sem caminho offline)"
@@ -4857,3 +4777,648 @@ msgstr "Verificando os recursos…"
 
 msgid "正在准备界面…"
 msgstr "Preparando a interface…"
+
+msgid "重新指定样本"
+msgstr "Reatribuir amostra"
+
+msgid "打开所在目录"
+msgstr "Abrir pasta"
+
+msgid "没有可修复的缺失样本"
+msgstr "Nenhuma amostra ausente para reparar"
+
+msgid "已修复样本 {}，还缺 {} 件，可继续重新指定"
+msgstr "Amostra {} reparada; faltam {}, continue reatribuindo"
+
+msgid "已修复样本 {}，音源恢复"
+msgstr "Amostra {} reparada; som restaurado"
+
+msgid "打开所在目录失败：{}"
+msgstr "Falha ao abrir a pasta: {}"
+
+msgid "样本所在目录不存在：{}"
+msgstr "A pasta da amostra não existe: {}"
+
+msgid "音分"
+msgstr "cents"
+
+# --- T-FIX-2016503: devices_transport.rs toast paths (ruling 3577 F-2) ---
+
+msgid "[设备] 已装 {} 到{}"
+msgstr "[Dispositivo] {} instalado em {}"
+
+msgid "当前轨"
+msgstr "faixa atual"
+
+msgid "主总线"
+msgstr "barramento mestre"
+
+msgid "已新建轨道：{}（Ctrl+Z 撤销，Del 删除当前轨）"
+msgstr "Faixa criada: {} (Ctrl+Z para desfazer, Del para excluir a faixa atual)"
+
+msgid "已新建轨道（Ctrl+Z 撤销，Del 删除当前轨）"
+msgstr "Faixa criada (Ctrl+Z para desfazer, Del para excluir a faixa atual)"
+
+msgid "已删除轨道「{}」（Ctrl+Z 可撤销）"
+msgstr "Faixa “{}” excluída (Ctrl+Z para desfazer)"
+
+msgid "输入监听已开启：武装一条音频轨后即可听到输入（监听中）"
+msgstr "Monitoração de entrada ativada: arme uma faixa de áudio para ouvir a entrada (monitorando)"
+
+msgid "输入监听已关闭"
+msgstr "Monitoração de entrada desativada"
+
+msgid "输入监听未接通：{}"
+msgstr "Monitoração de entrada não conectada: {}"
+
+msgid "启动量化档位无效（{}）"
+msgstr "Quantização de lançamento inválida ({})"
+
+msgid "没有活跃工程，无法设置启动量化"
+msgstr "Nenhum projeto ativo; não é possível ajustar a quantização de lançamento"
+
+msgid "未设置循环区间：请先用「按选区设循环」设置循环区间，再跳转到循环起点。"
+msgstr "Nenhum intervalo de loop definido: use “Definir loop a partir da seleção” para definir um intervalo primeiro e depois salte para o início do loop."
+
+msgid "[走带] 已跳转到循环起点：{} ticks。"
+msgstr "[Transporte] Salto para o início do loop: {} ticks."
+
+msgid "[退出] 录音已保存：{}（{} 帧）"
+msgstr "[Sair] Gravação salva: {} ({} frames)"
+
+msgid "[退出] 录音未能落盘：{} · 已取消退出"
+msgstr "[Sair] Não foi possível gravar a gravação em disco: {}. Saída cancelada"
+
+msgid "循环区间无效：结束 tick 必须大于开始 tick（{} - {}），请换一个片段再试。"
+msgstr "Intervalo de loop inválido: o tick final deve ser maior que o inicial ({} - {}). Tente outro clipe."
+
+msgid "[循环区间] 已按选区设置循环区间：{} - {} ticks。"
+msgstr "[Intervalo de loop] Intervalo de loop definido a partir da seleção: {} - {} ticks."
+
+msgid "已移除插槽：{}（通道条上这一行消失，⌘Z 可撤销）"
+msgstr "Slot removido: {} (esta linha sumiu da tira de canal; ⌘Z para desfazer)"
+
+msgid "删除轨道没有生效：当前没有打开工程。"
+msgstr "Excluir a faixa não teve efeito: nenhum projeto está aberto."
+
+msgid "删除当前轨被拒绝：{}"
+msgstr "Exclusão da faixa atual rejeitada: {}"
+
+msgid "删除当前轨没有生效：没有可删除的展示轨（主总线不可删除）。"
+msgstr "Excluir a faixa atual não teve efeito: não há faixa visível para excluir (o barramento mestre não pode ser excluído)."
+
+msgid "新建轨道被拒绝：会话里没有活跃工程"
+msgstr "Nova faixa rejeitada: a sessão não tem um projeto ativo"
+
+msgid "新建轨道被拒绝：{}"
+msgstr "Nova faixa rejeitada: {}"
+
+msgid "[轨道]"
+msgstr "[Faixa]"
+
+msgid "已播放到工程结尾，自动停止（位置保留）"
+msgstr "Fim do projeto alcançado; parada automática (posição mantida)"
+
+msgid "工程未就绪，无法定位播放头"
+msgstr "Projeto não está pronto; não é possível localizar o cabeçote de reprodução"
+
+msgid "正在保存录音…"
+msgstr "Salvando a gravação…"
+
+msgid "正在保存录音…（上一段仍在保存，共 {} 段待保存）"
+msgstr "Salvando a gravação… (o take anterior ainda está sendo salvo; {} takes aguardando)"
+
+msgid "起录没能启动走带：本次 take 的落点固定在当前播放头（录音照常进行）"
+msgstr "Não foi possível iniciar o transporte ao começar a gravação: este take fica fixado no cabeçote atual (a gravação continua normalmente)"
+
+msgid "预备拍没有声音：引擎发声通路不可用，录音照常开始（这段预备拍是静音的）"
+msgstr "Sem som de pré-contagem: o caminho de áudio do motor está indisponível; a gravação começa normalmente (esta pré-contagem é silenciosa)"
+
+msgid "录音已停，正在后台分析并导入工程…"
+msgstr "Gravação parada; analisando e importando para o projeto em segundo plano…"
+
+msgid "{}：已取消录音准备"
+msgstr "{}: preparação de gravação cancelada"
+
+msgid "{}：录音就绪"
+msgstr "{}: pronto para gravar"
+
+msgid "A/B 盲听被引擎拒绝"
+msgstr "Audição A/B cega recusada pelo motor"
+
+msgid "A/B 盲听投影失败"
+msgstr "Falha na projeção da audição A/B cega"
+
+msgid "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"
+msgstr "Ainda não há proposta de IA: abra a gaveta de propostas, escolha uma e pressione ] para ouvir"
+
+msgid "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）"
+msgstr "Audição A/B cega iniciada: linha principal vs. ramo da proposta (troca instantânea de igual potência alinhada ao próximo tempo)"
+
+msgid "盲听结束，已回主线"
+msgstr "Audição cega encerrada; de volta à linha principal"
+
+msgid "A/B 盲听暂不可用：设备腿接管音频中"
+msgstr "Audição A/B cega indisponível no momento: um ramo de dispositivo assumiu o áudio"
+
+msgid "与上次保存无差异，没有可试听的内容"
+msgstr "Sem diferença em relação ao último salvamento; não há nada para ouvir"
+
+msgid "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"
+msgstr "Ainda não há ponto de salvamento: salve o projeto primeiro e pressione [ ou ] para comparar A/B"
+
+msgid "上次保存的工程"
+msgstr "Último projeto salvo"
+
+msgid "未选中任何片段：请先在编曲区选中一个片段，再点「按选区设循环」。"
+msgstr "Nenhum clipe selecionado: selecione primeiro um clipe no arranjo e clique em “Definir loop a partir da seleção”."
+
+msgid "播放头处没有标记（tick {}）；删除只作用于播放头精确标记，请先定位到要删的标记。"
+msgstr "Nenhum marcador no cabeçote (tick {}); a exclusão só se aplica a um marcador exatamente no cabeçote. Posicione-se primeiro sobre o marcador a excluir."
+
+msgid "已删除标记：{}（tick {}）"
+msgstr "Marcador excluído: {} (tick {})"
+
+msgid "未命名标记"
+msgstr "Marcador sem nome"
+
+msgid "拍号图无效，无法拖动循环区间；请先修复拍号设置。"
+msgstr "Mapa de compassos inválido; não é possível arrastar o intervalo de loop. Corrija primeiro as configurações de compasso."
+
+msgid "循环区间至少保留 1 tick：已把端点夹在合法边界内。"
+msgstr "O intervalo de loop deve manter pelo menos 1 tick: a extremidade foi ajustada ao limite permitido."
+
+msgid "{} 条走带命令在事件环上排了队但超时没有生效，引擎仍停在原状态。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+msgstr "{} comandos de transporte enfileirados no anel de eventos, mas expirados sem efeito; o motor continua no estado anterior. Pressione novamente; se ainda não houver resposta, o anel está ocupado por outro escritor."
+
+msgid "走带命令没有生效：引擎事件环已满，命令没能送进去。请再按一次；如果仍然没有反应，说明环正被别的写者占满。"
+msgstr "O comando de transporte não teve efeito: o anel de eventos do motor está cheio e o comando não pôde ser enviado. Pressione novamente; se ainda não houver resposta, o anel está ocupado por outro escritor."
+
+msgid "拍号图无效，无法按小节定位"
+msgstr "Mapa de compassos inválido; não é possível localizar por compasso"
+
+msgid "无法定位：小节号或时间码无效"
+msgstr "Não é possível localizar: número do compasso ou timecode inválido"
+
+msgid "时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）"
+msgstr "Timecode inválido: use Compasso:Pulso ou H:Min:Seg (ou 001.01.000)"
+
+msgid "拍号已修改：小节线按新拍号重排；已有片段的绝对 tick 不变，不会自动搬移。"
+msgstr "Compasso alterado: as linhas de compasso são reorganizadas conforme o novo compasso; os clipes existentes mantêm seus ticks absolutos e não são movidos automaticamente."
+
+msgid "这一步暂时没执行：音频引擎正忙（可能在渲染或导出）。等它停下再点一次。"
+msgstr "Esta etapa não foi executada por enquanto: o motor de áudio está ocupado (pode estar renderizando ou exportando). Tente novamente quando ele parar."
+
+msgid "走带命令 {} ms 未确认，已回弹到引擎实际读数（请检查音频设备是否卡住）"
+msgstr "Comando de transporte não confirmado após {} ms; revertido para a leitura real do motor (verifique se o dispositivo de áudio travou)"
+
+msgid "混音台电平接入中：工程通道正在同步，完成后自动显示。"
+msgstr "Níveis do mixer conectando: os canais do projeto estão sincronizando; serão exibidos automaticamente ao concluir."
+
+msgid "混音台电平暂停：界面 {} 条通道、电平投影 {} 条（非主总线轨）；换工程完成后自动恢复。"
+msgstr "Níveis do mixer pausados: a interface mostra {} canais e a projeção de níveis tem {} (faixas sem barramento mestre); retoma automaticamente após trocar de projeto."
+
+msgid "混音台电平暂停"
+msgstr "Níveis do mixer pausados"
+
+msgid "混音台电平接入中"
+msgstr "Níveis do mixer conectando"
+
+msgid "录音已经存成 WAV，但工程里没有选中的音频轨可放。请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
+msgstr "A gravação foi salva como WAV, mas não há uma faixa de áudio selecionada no projeto para colocá-la. Selecione uma faixa de áudio na visão de arranjo, ou arme primeiro uma faixa de áudio e pressione “Gravar” novamente para regravar; o arquivo recém-gravado continua no disco e não será perdido."
+
+msgid "录音已经存成 WAV，但{}；为避免两条素材同时响，这次没能放进这个工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。"
+msgstr "A gravação foi salva como WAV, mas {}; para evitar que dois clipes soem ao mesmo tempo, não foi possível colocá-la neste projeto. Escolha um trecho vazio, ou afaste primeiro o clipe sobreposto e pressione “Gravar” novamente para regravar; o arquivo continua no disco e não será perdido."
+
+msgid "录音已经存成 WAV，但目标音频轨在这段时间已有会发声的片段；为避免两条素材同时响，这次没有放进工程。请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；文件仍在磁盘上，不会丢。"
+msgstr "A gravação foi salva como WAV, mas a faixa de áudio de destino já tem um clipe sonoro neste intervalo; para evitar que dois clipes soem ao mesmo tempo, ela não foi colocada no projeto. Escolha um trecho vazio, ou afaste primeiro o clipe sobreposto e pressione “Gravar” novamente para regravar; o arquivo continua no disco e não será perdido."
+
+msgid "这个工程里没有音频轨，录音没有进工程。先加一条音频轨，再按一次「录音」重试；刚录的文件仍在磁盘上，不会丢。"
+msgstr "Este projeto não tem faixas de áudio, então a gravação não entrou no projeto. Adicione primeiro uma faixa de áudio e pressione “Gravar” novamente para tentar de novo; o arquivo recém-gravado continua no disco e não será perdido."
+
+msgid "录音已经存成文件，但没能放进这个工程。文件仍在磁盘上，不会丢；再按一次「录音」会重新录一遍。"
+msgstr "A gravação foi salva em um arquivo, mas não pôde ser colocada neste projeto. O arquivo continua no disco e não será perdido; pressionar “Gravar” novamente gravará um novo take."
+
+msgid "录音已停止：输入设备连续没有送来帧（可能被拔掉，或音频服务重启了）。这条 take 没有保存，检查设备后再按一次「录音」重试。"
+msgstr "Gravação parada: o dispositivo de entrada não enviou frames em sequência (pode ter sido desconectado ou o serviço de áudio reiniciou). Este take não foi salvo; verifique o dispositivo e pressione “Gravar” novamente para tentar de novo."
+
+msgid "录音已停止：输入设备的音频后端报告端点失效，这条 take 没有保存。检查输入设备是否仍在，然后按一次「录音」重试。"
+msgstr "Gravação parada: o backend de áudio do dispositivo de entrada informa um endpoint inválido; este take não foi salvo. Verifique se o dispositivo de entrada ainda está lá e pressione “Gravar” novamente para tentar de novo."
+
+msgid "录音已经保存，但输入设备的音频后端报告了错误；这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。"
+msgstr "A gravação foi salva, mas o backend de áudio do dispositivo de entrada relatou um erro; este take já está no disco. Verifique o dispositivo de entrada ou o serviço de áudio antes de continuar gravando."
+
+msgid "录音已经在进行中，不用再按一次。等这一条录完再看结果。"
+msgstr "A gravação já está em andamento; não precisa pressionar novamente. Aguarde o fim deste take e veja o resultado."
+
+msgid "录音没能开始：{}。检查一下录音设备是否可用，然后按一次「录音」重试。"
+msgstr "Não foi possível iniciar a gravação: {}. Verifique se o dispositivo de gravação está disponível e pressione “Gravar” novamente para tentar de novo."
+
+msgid "录音完成，共 {} 遍 take（第 1 遍已落地，另 {} 遍已挂到同一片段上）"
+msgstr "Gravação concluída: {} takes no total (o 1.º já está colocado; os outros {} takes estão anexados ao mesmo clipe)"
+
+msgid "录音完成，共 {} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）"
+msgstr "Gravação concluída: {} takes no total (o 1.º já está colocado em {} faixas; os demais takes estão anexados aos clipes de cada faixa como takes)"
+
+msgid "录音完成，共 {} 遍 take，但有 {} 遍次没能挂进工程：{}"
+msgstr "Gravação concluída: {} takes no total, mas {} take(s) não puderam ser adicionados ao projeto: {}"
+
+msgid "；"
+msgstr ";"
+
+msgid "第 {} 遍（轨 {}）与已有 take 内容相同，未重复加入（{}）"
+msgstr "O take {} (faixa {}) é idêntico a um take existente e não foi adicionado novamente ({})"
+
+msgid "第 {} 遍（轨 {}）没能挂进工程：{}。WAV：{}"
+msgstr "O take {} (faixa {}) não pôde ser adicionado ao projeto: {}. WAV: {}"
+
+msgid "录音完成但检测到输入时长缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）。WAV 已保留：{}；本条 take 不作为无缺口成功。"
+msgstr "Gravação concluída, mas foram detectadas lacunas de entrada: {} segmentos, {} ms no total (máx. {} ms, {} %). O WAV foi mantido: {}; este take não conta como um sucesso sem lacunas."
+
+msgid "录音完成，但有 {} 条音频片段被跳过：{}"
+msgstr "Gravação concluída, mas {} clipes de áudio foram ignorados: {}"
+
+msgid "录音已落盘，但启动后台导入线程失败：{}"
+msgstr "A gravação foi escrita em disco, mas não foi possível iniciar a thread de importação em segundo plano: {}"
+
+msgid "录音写入 0 帧（pushed={} dropped={} source={}；墙钟 {} ms 里连续零帧 {} ms，输入流重建 {} 次、失败 {} 次{}）⇒ 输入设备没有送来任何帧；{} 是一条**空** WAV"
+msgstr "A gravação escreveu 0 frames (pushed={} dropped={} source={}; {} ms de zeros contínuos em {} ms de relógio; fluxo de entrada reconstruído {} vezes, {} falhas{}) — o dispositivo de entrada não enviou nenhum frame; {} é um WAV **vazio**"
+
+msgid "（最后一次重建失败：{}）"
+msgstr "(última reconstrução falhou: {})"
+
+msgid "没有录音目标：请先 Arm 一条音频轨，或在编曲视图选中一条音频轨，再开始录音。"
+msgstr "Sem alvo de gravação: arme primeiro uma faixa de áudio, ou selecione uma faixa de áudio na visão de arranjo, e depois inicie a gravação."
+
+msgid "没有录音目标：这个工程没有可落录音的音频轨。请先添加一条音频轨并 Arm，再开始录音。"
+msgstr "Sem alvo de gravação: este projeto não tem faixas de áudio para gravar. Adicione primeiro uma faixa de áudio e arme-a, e depois inicie a gravação."
+
+msgid "读不到当前工程的采样率（当前没有打开的工程）"
+msgstr "Não é possível ler a taxa de amostragem do projeto atual (nenhum projeto aberto)"
+
+msgid "Punch-out（tick {}）已在起录点（tick {}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
+msgstr "O punch-out (tick {}) já está antes do ponto de início da gravação (tick {}), então nenhum frame seria gravado; gravação recusada. Limpe ou redefina primeiro os pontos de punch."
+
+msgid "录音器正忙（停录/落地尚未结束）"
+msgstr "O gravador está ocupado (a parada/a colocação ainda não terminou)"
+
+msgid "没有录音目标"
+msgstr "Sem alvo de gravação"
+
+msgid "延迟 {} 采样"
+msgstr "Latência {} samples"
+
+msgid "固定 {} 帧"
+msgstr "{} quadros fixos"
+
+msgid "后端默认"
+msgstr "Padrão do backend"
+
+msgid "导出与实时监听都按级联求值"
+msgstr "A avaliação em cascata vale tanto para a exportação quanto para a escuta em tempo real"
+
+# T-FIX-2016692 历史标签稳定键
+msgid "切换轨道冻结"
+msgstr "Alternar congelamento da faixa"
+
+msgid "设置音符力度"
+msgstr "Definir velocidade da nota"
+
+msgid "添加自动化点"
+msgstr "Adicionar ponto de automação"
+
+msgid "添加播放标记"
+msgstr "Adicionar marcador de reprodução"
+
+msgid "添加/编辑自动化点"
+msgstr "Adicionar/editar ponto de automação"
+
+msgid "新建音符"
+msgstr "Adicionar nota"
+
+msgid "步进格编辑"
+msgstr "Editar grade de passos"
+
+msgid "设备参数"
+msgstr "Parâmetros do dispositivo"
+
+msgid "旁通全部设备"
+msgstr "Bypass em todos os dispositivos"
+
+msgid "清除片段淡入淡出"
+msgstr "Limpar fade do clipe"
+
+msgid "应用操作（命令行）"
+msgstr "Aplicar operações (linha de comando)"
+
+msgid "连接路由"
+msgstr "Conectar roteamento"
+
+msgid "创建文件夹轨道"
+msgstr "Criar faixa pasta"
+
+msgid "创建 MIDI 片段"
+msgstr "Criar clipe MIDI"
+
+msgid "创建发送"
+msgstr "Criar envio"
+
+msgid "创建轨道"
+msgstr "Criar faixa"
+
+msgid "剪切片段"
+msgstr "Recortar clipe"
+
+msgid "剪切音符"
+msgstr "Recortar notas"
+
+msgid "切换自动化点曲线"
+msgstr "Alternar curva do ponto de automação"
+
+msgid "切换自动化写入模式"
+msgstr "Alternar modo de gravação de automação"
+
+msgid "切换压缩比"
+msgstr "Alternar razão do compressor"
+
+msgid "切换侧链键源"
+msgstr "Alternar fonte de sidechain"
+
+msgid "删除自动化点"
+msgstr "Excluir ponto de automação"
+
+msgid "删除播放标记"
+msgstr "Excluir marcador de reprodução"
+
+msgid "删除选区"
+msgstr "Excluir seleção"
+
+msgid "删除轨道"
+msgstr "Excluir faixa"
+
+msgid "断开路由"
+msgstr "Desconectar roteamento"
+
+msgid "拖动自动化点"
+msgstr "Arrastar ponto de automação"
+
+msgid "拖动片段淡入淡出"
+msgstr "Arrastar fade do clipe"
+
+msgid "复制片段放置"
+msgstr "Duplicar posicionamento do clipe"
+
+msgid "复制选区"
+msgstr "Duplicar seleção"
+
+msgid "橡皮擦：删除音符"
+msgstr "Borracha: excluir nota"
+
+msgid "片段淡入淡出"
+msgstr "Fade do clipe"
+
+msgid "生成鼓型"
+msgstr "Gerar padrão de bateria"
+
+msgid "人性化片段"
+msgstr "Humanizar clipe"
+
+msgid "导入 MusicXML"
+msgstr "Importar MusicXML"
+
+msgid "插入混音通道 EQ"
+msgstr "Inserir EQ do canal do mixer"
+
+msgid "安装乐器"
+msgstr "Instalar instrumento"
+
+msgid "切刀：分割音符"
+msgstr "Faca: dividir nota"
+
+msgid "合并片段放置"
+msgstr "Mesclar posicionamentos de clipes"
+
+msgid "MIDI 输入音符"
+msgstr "Notas de entrada MIDI"
+
+msgid "MIDI 实时音符"
+msgstr "Nota MIDI ao vivo"
+
+msgid "MIDI 快速上手"
+msgstr "Início rápido MIDI"
+
+msgid "移动设备"
+msgstr "Mover dispositivo"
+
+msgid "移动主设备"
+msgstr "Mover dispositivo master"
+
+msgid "将轨道移入文件夹"
+msgstr "Mover faixa para pasta"
+
+msgid "将轨道移出文件夹"
+msgstr "Mover faixa para fora da pasta"
+
+msgid "移动轨道"
+msgstr "Mover faixa"
+
+msgid "静音片段"
+msgstr "Silenciar clipe"
+
+msgid "按毫秒微移片段"
+msgstr "Deslocar clipe em ms"
+
+msgid "微移选区"
+msgstr "Deslocar seleção"
+
+msgid "数值设置音符力度"
+msgstr "Definir velocidade da nota (numérico)"
+
+msgid "粘贴自动化"
+msgstr "Colar automação"
+
+msgid "粘贴片段"
+msgstr "Colar clipe"
+
+msgid "粘贴音符"
+msgstr "Colar notas"
+
+msgid "铅笔：添加音符"
+msgstr "Lápis: adicionar nota"
+
+msgid "钢琴卷帘：自动创建 MIDI 轨道"
+msgstr "Piano roll: criar faixa MIDI automaticamente"
+
+msgid "钢琴卷帘：自动安装乐器"
+msgstr "Piano roll: instalar instrumento automaticamente"
+
+msgid "放置导入的音频片段"
+msgstr "Posicionar clipe de áudio importado"
+
+msgid "量化片段"
+msgstr "Quantizar clipe"
+
+msgid "录制音频片段"
+msgstr "Gravar clipe de áudio"
+
+msgid "录制音频条"
+msgstr "Gravar take de áudio"
+
+msgid "录制自动化：轨道声像"
+msgstr "Gravar automação: pan da faixa"
+
+msgid "录制自动化：轨道音量"
+msgstr "Gravar automação: volume da faixa"
+
+msgid "移除设备"
+msgstr "Remover dispositivo"
+
+msgid "移除插入效果"
+msgstr "Remover insert"
+
+msgid "移除主设备"
+msgstr "Remover dispositivo master"
+
+msgid "移除发送"
+msgstr "Remover envio"
+
+msgid "重命名播放标记"
+msgstr "Renomear marcador de reprodução"
+
+msgid "重命名轨道"
+msgstr "Renomear faixa"
+
+msgid "调整片段时长"
+msgstr "Redimensionar duração do clipe"
+
+msgid "调整鼓型长度"
+msgstr "Redimensionar padrão de bateria"
+
+msgid "调整选区时长"
+msgstr "Redimensionar duração da seleção"
+
+msgid "重新连接路由"
+msgstr "Reconectar roteamento"
+
+msgid "选择：移动片段"
+msgstr "Selecionar: mover clipe"
+
+msgid "设置片段音频变换"
+msgstr "Definir transformação de áudio do clipe"
+
+msgid "设置片段淡入淡出"
+msgstr "Definir fade do clipe"
+
+msgid "设置片段增益"
+msgstr "Definir ganho do clipe"
+
+msgid "设置设备 EQ 曲线"
+msgstr "Definir curva EQ do dispositivo"
+
+msgid "设置宏"
+msgstr "Definir macro"
+
+msgid "设置音符通道"
+msgstr "Definir canal da nota"
+
+msgid "设置发送增益"
+msgstr "Definir ganho do envio"
+
+msgid "设置速度"
+msgstr "Definir andamento"
+
+msgid "设置轨道采样器八度覆盖"
+msgstr "Definir oitava do sampler da faixa"
+
+msgid "设置轨道采样器"
+msgstr "Definir sampler da faixa"
+
+msgid "模拟无资产索引的旧工程"
+msgstr "Simular projeto antigo sem índice de ativos"
+
+msgid "在播放头处分割片段"
+msgstr "Dividir clipe na cabeça de reprodução"
+
+msgid "切换自动化读取"
+msgstr "Alternar leitura de automação"
+
+msgid "切换文件夹折叠"
+msgstr "Alternar recolhimento da pasta"
+
+msgid "切换轨道极性"
+msgstr "Alternar polaridade da faixa"
+
+msgid "切换轨道独奏安全"
+msgstr "Alternar solo seguro da faixa"
+
+msgid "在播放头处修剪片段边缘"
+msgstr "Aparar borda do clipe na cabeça de reprodução"
+
+msgid "修剪片段"
+msgstr "Aparar clipe"
+
+msgid "力度：调整音符力度"
+msgstr "Velocidade: ajustar velocidade da nota"
+
+msgid "力度：恢复默认"
+msgstr "Velocidade: restaurar padrão"
+
+msgid "人声润色并写回片段"
+msgstr "Polir vocal e gravar no clipe"
+
+msgid "写入钢琴卷帘表情泳道控制点"
+msgstr "Gravar ponto da faixa de expressão"
+
+msgid "冻结轨道（烘焙 WAV）"
+msgstr "Congelar faixa (renderizar WAV)"
+
+msgid "切换轨道静音"
+msgstr "Alternar mute da faixa"
+
+msgid "切换轨道独奏"
+msgstr "Alternar solo da faixa"
+
+msgid "打开工程：{}"
+msgstr "Abrir projeto: {}"
+
+msgid "合并提案 {}"
+msgstr "Proposta de mesclagem {}"
+
+msgid "设置混音通道 EQ 第 {} 段"
+msgstr "Definir banda {} do EQ do canal"
+
+msgid "将预设「{}」应用到轨道 {}"
+msgstr "Aplicar preset “{}” à faixa {}"
+
+msgid "加载插件：{} → {}"
+msgstr "Carregar plugin: {} → {}"
+
+msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
+msgstr "Alternar contagem de entrada (Cmd/Ctrl+Alt+D)"
+
+msgid "自动化写入模式：{} → {}（{} · {}）"
+msgstr "Modo de escrita de automação: {} → {} ({} · {})"
+
+msgid "正在切换缓冲大小为 {} 帧…"
+msgstr "Alterando o tamanho do buffer para {} quadros…"
+
+msgid "缓冲大小已切换为 {} 帧（已生效并保存）。"
+msgstr "Tamanho do buffer alterado para {} quadros (aplicado e salvo)."
+
+msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
+msgstr "O dispositivo não aceitou o buffer fixo de {} quadros; aberto com o padrão do backend (nível salvo, buffer real na linha de status)."
+
+msgid "切换缓冲大小失败：{}；已回退到原档位"
+msgstr "Falha ao trocar o tamanho do buffer: {}; revertido para o tamanho de buffer anterior"
+
+msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
+msgstr "Tamanho do buffer salvo como {} quadros (vale na próxima abertura de projeto)."
+
+msgid "音频缓冲区：点击切换 (64/128/512/2048 smp)"
+msgstr "Buffer de áudio: clique para trocar (64/128/512/2048 smp)"
+
+msgid "自动化点未移动：落点与原点相同（吸附后），已保持原值。"
+msgstr "Ponto de automação não movido: a soltada volta ao ponto original após o encaixe; o valor original foi mantido."
+
+msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
+msgstr "[yeban-app] Ponto de automação não movido: soltada igual ao ponto original; valor mantido"

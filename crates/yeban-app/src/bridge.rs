@@ -2827,6 +2827,11 @@ pub const TRACK_DELETE_NO_TRACK_REASON: &str = "工程里没有可显示的音�
 /// 界面删轨失败时逐字写出的原因：唯一的音轨是**主总线**（`master_bus_track_id`）。
 pub const TRACK_DELETE_MASTER_REASON: &str = "主总线（Master）不可删除";
 
+/// 界面删轨失败时逐字写出的原因：这条**文件夹轨还有子轨**（别的轨 `TrackV3::folder_id`
+/// 指向它）。裁决 3658 F-01：拒绝 + 指路，不做静默改写（ADR-0023）。
+pub const TRACK_DELETE_HAS_CHILDREN_REASON: &str =
+    "这条文件夹轨还有子轨：先把子轨移出这条文件夹（改到别的文件夹或不归文件夹），再删它";
+
 /// 新轨的显示名：`"{前缀} {同类现有轨数 + 1}"`（如 `"MIDI 5"` / `"Aux 1"`）。
 #[must_use]
 pub fn new_track_name(project: &YebanProjectV1, kind: NewTrackKind) -> String {
@@ -3129,14 +3134,32 @@ pub fn track_delete_reason(project: &YebanProjectV1) -> &'static str {
 /// ⭐ 任务单 `#192`：删轨不可用时的**逐字**原因，**主语显式**。
 #[must_use]
 pub fn track_delete_reason_on(project: &YebanProjectV1, track: Option<&TrackV3>) -> &'static str {
-    if track.is_some() {
-        return "";
+    let Some(track) = track else {
+        return if project.tracks.is_empty() {
+            TRACK_DELETE_NO_TRACK_REASON
+        } else {
+            TRACK_DELETE_MASTER_REASON
+        };
+    };
+    if track.id == project.master_bus_track_id {
+        return TRACK_DELETE_MASTER_REASON;
     }
-    if project.tracks.is_empty() {
-        TRACK_DELETE_NO_TRACK_REASON
-    } else {
-        TRACK_DELETE_MASTER_REASON
+    if track_has_child_tracks(project, &track.id) {
+        return TRACK_DELETE_HAS_CHILDREN_REASON;
     }
+    ""
+}
+
+/// 这条轨是否还是别人的**文件夹父轨**（有 `folder_id` 指向它）。
+///
+/// 裁决 3658 F-01：父轨一删，子轨的 `folder_id` 就悬空，`validate()` 会报
+/// `track_not_found`、下次打开直接失败，所以删除前必须先拦住。
+#[must_use]
+pub fn track_has_child_tracks(project: &YebanProjectV1, track_id: &EntityId) -> bool {
+    project
+        .tracks
+        .values()
+        .any(|candidate| candidate.folder_id == Some(*track_id))
 }
 
 /// 删展示轨的**一条** `Op::RemoveTrack`：模型原子收走该轨的路由节点与**全部**
@@ -3152,6 +3175,9 @@ pub fn track_delete_ops_on(
     let track = some_or_return!(track, Err(track_delete_reason_on(project, None)));
     if track.id == project.master_bus_track_id {
         return Err(TRACK_DELETE_MASTER_REASON);
+    }
+    if track_has_child_tracks(project, &track.id) {
+        return Err(TRACK_DELETE_HAS_CHILDREN_REASON);
     }
     let previous_index = project
         .display_track_ids()
@@ -3217,7 +3243,7 @@ impl BuiltinEffect {
         match self {
             Self::Eq => "EQ",
             Self::Reverb => "Reverb",
-            Self::Compressor => "压缩器",
+            Self::Compressor => "Compressor",
             Self::Delay => "Delay",
             Self::ConvolutionReverb => "Convolution Reverb",
             Self::SampleDelay => "Sample Delay",
@@ -5095,6 +5121,8 @@ struct SamplerDisplay {
     report_lines: Vec<String>,
     /// ⭐ T-FIX-999：本轨装载报告是否有实际告警/缺口（面板用警示色）。
     report_issue: bool,
+    /// ⭐ T-FIX-2016790：本轨是否有缺失样本（面板据此显示修复入口）。
+    has_missing_samples: bool,
 }
 
 #[derive(Clone)]
@@ -5110,6 +5138,15 @@ const SAMPLER_DISPLAY_NEGATIVE_TTL: std::time::Duration = std::time::Duration::f
 static SAMPLER_DISPLAY_CACHE: std::sync::Mutex<
     BTreeMap<(String, Option<i32>), CachedSamplerDisplay>,
 > = std::sync::Mutex::new(BTreeMap::new());
+
+/// ⭐ T-FIX-2016790：失效一条采样器路径的显示缓存（缺样本修复后面板文本
+/// 必须立即重算，不得残留修复前的「缺失样本」行——成功装载条目不在
+/// 失败负缓存清理范围内，故按 key 精确移除）。
+pub fn invalidate_sampler_display_for(path: &str, octave_override: Option<i32>) {
+    if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
+        cache.remove(&(path.to_owned(), octave_override));
+    }
+}
 
 /// 清除采样器显示缓存中的失败负缓存（音源包安装/缺失音色修复后立即重新探测）。
 pub fn invalidate_sampler_display_cache() {
@@ -5131,6 +5168,8 @@ pub struct SamplerDisplayColumns {
     pub report_lines: Vec<String>,
     /// 每条轨的 SFZ 装载报告是否有告警/缺口。
     pub report_issues: Vec<bool>,
+    /// 每条轨是否有缺失样本（修复入口可见性）。
+    pub report_has_missing_samples: Vec<bool>,
 }
 
 /// ⭐ 后台预热一条采样器路径的显示读数，避免 UI 线程首次投影工程时同步解析 SFZ 导致卡顿。
@@ -5254,6 +5293,7 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
         },
         report_lines,
         report_issue,
+        has_missing_samples: !report.missing_samples.is_empty(),
     };
     if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
         cache.insert(
@@ -5798,23 +5838,49 @@ pub const BROWSER_EMPTY_EFFECTS_REASON: &str =
 pub const BROWSER_EMPTY_ALL_REASON: &str =
     "左栏浏览器没有真实条目：库内乐器为空、工程素材池为空，模型层也尚无预置载体";
 
-fn browser_rows_for_category(view: &ViewState, category: usize) -> Vec<BrowserItemRow> {
+/// T-FIX-2016616：过滤只算**下标**（唯一匹配口径，`filter_sidebar_content`
+/// 与统一浏览器共用），行对象只为命中项构造——旧实现先全量建行再按
+/// 名字二次线性搜索回配（O(n²) 且克隆全部行），筛选每敲一字全付一遍。
+fn filter_sidebar_indices(content: &SidebarCategoryContent, query: &str) -> Vec<usize> {
+    let query = query.trim();
+    if query.is_empty() {
+        return (0..content.items.len()).collect();
+    }
+    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    content
+        .items
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| {
+            needles
+                .iter()
+                .all(|needle| contains_case_insensitive(name, needle))
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn browser_rows_for_category(
+    view: &ViewState,
+    category: usize,
+    indices: &[usize],
+) -> Vec<BrowserItemRow> {
     match category {
-        0 => {
-            let instruments = library_instruments();
-            instruments
-                .into_iter()
+        0 => with_library_cache(|entry| {
+            indices
+                .iter()
+                .filter_map(|&index| entry.instruments.get(index))
                 .map(|instrument| BrowserItemRow {
-                    name: instrument.name,
+                    name: instrument.name.clone(),
                     desc: "库内可安装的 SFZ 乐器".to_owned(),
                     tag: "instrument".to_owned(),
                     format: "SFZ".to_owned(),
                 })
                 .collect()
-        }
-        1 => view
-            .asset_pool
+        }),
+        1 => indices
             .iter()
+            .filter_map(|&index| view.asset_pool.get(index))
             .map(|row| BrowserItemRow {
                 name: row.name.clone(),
                 desc: row.detail.clone(),
@@ -5826,46 +5892,27 @@ fn browser_rows_for_category(view: &ViewState, category: usize) -> Vec<BrowserIt
     }
 }
 
-fn filter_rows_to_shown(
-    rows: Vec<BrowserItemRow>,
-    content: &SidebarCategoryContent,
-    shown: &SidebarCategoryContent,
-) -> Vec<BrowserItemRow> {
-    if shown.items.len() == content.items.len() {
-        return rows;
-    }
-    let mut kept = Vec::with_capacity(shown.items.len());
-    let mut start = 0usize;
-    for name in &shown.items {
-        let offset = some_or_continue!(
-            content.items[start..]
-                .iter()
-                .position(|candidate| candidate == name)
-        );
-        let index = start + offset;
-        if let Some(row) = rows.get(index) {
-            kept.push(row.clone());
-        }
-        start = index + 1;
-    }
-    kept
-}
-
+/// 返回 (命中行, 空态理由, 过滤前总数)——总数供 `all` 空态理由复用，
+/// 不再为数总数把分类内容整份重算两遍。
 fn browser_category_projection(
     view: &ViewState,
     category: usize,
     query: &str,
-) -> (Vec<BrowserItemRow>, String) {
+) -> (Vec<BrowserItemRow>, String, usize) {
     let content = sidebar_category_content(view, category);
-    let shown = filter_sidebar_content(&content, query);
-    let rows = browser_rows_for_category(view, category);
-    let rows = filter_rows_to_shown(rows, &content, &shown);
+    let total = content.items.len();
+    let indices = filter_sidebar_indices(&content, query);
+    let rows = browser_rows_for_category(view, category, &indices);
     let reason = if rows.is_empty() {
-        shown.empty_reason.clone()
+        if total == 0 {
+            content.empty_reason.clone()
+        } else {
+            sidebar_no_match_reason(query.trim(), total)
+        }
     } else {
         String::new()
     };
-    (rows, reason)
+    (rows, reason, total)
 }
 
 /// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
@@ -5874,12 +5921,12 @@ pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
     // T-FIX-2016151：与 `filter_sidebar_content` 同口径去首尾空白，
     // 否则“全部”空态理由会写 raw 查询（带尾空格），与各分类理由不一致。
     let query = query.trim();
-    let (instrument_rows, instrument_reason) = browser_category_projection(view, 0, query);
-    let (sample_rows, sample_reason) = browser_category_projection(view, 1, query);
-    let (_preset_rows, preset_reason) = browser_category_projection(view, 2, query);
+    let (instrument_rows, instrument_reason, instrument_total) =
+        browser_category_projection(view, 0, query);
+    let (sample_rows, sample_reason, sample_total) = browser_category_projection(view, 1, query);
+    let (_preset_rows, preset_reason, _preset_total) = browser_category_projection(view, 2, query);
     let counts = [instrument_rows.len(), 0, sample_rows.len(), 0];
-    let base_total =
-        sidebar_category_content(view, 0).len() + sidebar_category_content(view, 1).len();
+    let base_total = instrument_total + sample_total;
     let rows: Vec<BrowserItemRow> = instrument_rows.into_iter().chain(sample_rows).collect();
     let empty_all = if rows.is_empty() {
         if !query.is_empty() && base_total > 0 {
@@ -5938,16 +5985,9 @@ pub fn filter_sidebar_content(
     if query.is_empty() {
         return content.clone();
     }
-    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    let items: Vec<String> = content
-        .items
-        .iter()
-        .filter(|name| {
-            needles
-                .iter()
-                .all(|needle| contains_case_insensitive(name, needle))
-        })
-        .cloned()
+    let items: Vec<String> = filter_sidebar_indices(content, query)
+        .into_iter()
+        .filter_map(|index| content.items.get(index).cloned())
         .collect();
     let empty_reason = if !items.is_empty() {
         String::new()
@@ -7186,6 +7226,8 @@ impl ViewState {
 
     view_col!("⭐ T-FIX-2016008：每条轨是否可在 SFZ 报告行上试听（MIDI 轨，且已绑定采样器或有乐器设备）。"; track_sfz_report_can_audition => bool; tracks | track | track.kind == "midi" && (track.sampler_path.is_some() || track.has_instrument_device));
 
+    view_col!("⭐ T-FIX-2016790：每条轨是否有缺失样本（面板显示重新指定/打开目录修复入口）。"; track_sfz_report_has_missing_samples => bool; tracks | track | sampler_display(track).has_missing_samples);
+
     /// 一次性提取全部 5 列采样器显示数据（每轨仅查表一次，避免 `apply_view` 重复 5 次加锁与深拷贝）。
     #[must_use]
     pub fn track_sampler_display_columns(&self) -> SamplerDisplayColumns {
@@ -7196,6 +7238,7 @@ impl ViewState {
             shift_amounts: Vec::with_capacity(len),
             report_lines: Vec::with_capacity(len),
             report_issues: Vec::with_capacity(len),
+            report_has_missing_samples: Vec::with_capacity(len),
         };
         for track in &self.tracks {
             let display = sampler_display(track);
@@ -7204,6 +7247,8 @@ impl ViewState {
             cols.shift_amounts.push(display.shift_amount);
             cols.report_lines.push(display.report_lines.join("\n"));
             cols.report_issues.push(display.report_issue);
+            cols.report_has_missing_samples
+                .push(display.has_missing_samples);
         }
         cols
     }
@@ -8969,15 +9014,27 @@ fn live_execution_note(
     }
 }
 
+/// 设备卡延迟读数的源串（九语词表 key）。
+const DEVICE_LATENCY_MSGID: &str = "延迟 {} 采样";
+
 /// ⭐ T-FIX-2005134：一台外置插件设备的**延迟读数**（设备卡可见文案的唯一来源）。
-fn device_latency_label(device: &yeban_model::DeviceDefinition) -> String {
+///
+/// T-FIX-2016543：按界面语言查词表，不再把中文拼进设备行。
+fn device_latency_label(
+    device: &yeban_model::DeviceDefinition,
+    lang: crate::cli::Language,
+) -> String {
     if !matches!(
         device.kind,
         yeban_model::DeviceKind::ExternalInstrument | yeban_model::DeviceKind::ExternalEffect
     ) {
         return String::new();
     }
-    format!("延迟 {} 采样", device.latency_samples)
+    crate::i18n::trf_in(
+        lang,
+        DEVICE_LATENCY_MSGID,
+        &[device.latency_samples.to_string()],
+    )
 }
 
 /// 设备卡上一个已识别参数的**显示名**：取契约 `doc` 的第一分句
@@ -9138,7 +9195,7 @@ pub fn device_rack_projection_in(
             name: device.name.clone(),
             bypassed: device.bypassed,
             live_note: live_execution_note(track, slot_index, device),
-            latency: device_latency_label(device),
+            latency: device_latency_label(device, lang),
             recognised,
             unrecognised,
             curve_svg: device_curve_svg(device),
@@ -10557,6 +10614,26 @@ pub fn selection_combine<T: Ord + Clone>(
 mod tests {
     use super::*;
 
+    /// T-FIX-2016616：筛选按下标命中（重名各归其位、多词 AND、空串全量），
+    /// 与 `filter_sidebar_content` 的名字面同序同集。
+    #[test]
+    fn filter_sidebar_indices_keeps_duplicate_names_apart() {
+        let content = SidebarCategoryContent {
+            items: vec![
+                "Warm Organ".to_owned(),
+                "Glass Bell".to_owned(),
+                "Warm Organ".to_owned(),
+                "warm pad".to_owned(),
+            ],
+            empty_reason: String::new(),
+        };
+        assert_eq!(filter_sidebar_indices(&content, "warm organ"), vec![0, 2]);
+        assert_eq!(filter_sidebar_indices(&content, "  "), vec![0, 1, 2, 3]);
+        assert_eq!(filter_sidebar_indices(&content, "zzz"), Vec::<usize>::new());
+        let shown = filter_sidebar_content(&content, "warm organ");
+        assert_eq!(shown.items, vec!["Warm Organ", "Warm Organ"]);
+    }
+
     #[test]
     fn notes_visible_in_window_past_last_note_is_empty_and_does_not_panic() {
         let view = ViewState::demo();
@@ -10959,5 +11036,54 @@ mod tests {
             )),
             "清理批次必须移除上一条草稿的片段"
         );
+    }
+}
+
+#[cfg(test)]
+mod device_latency_label_tests {
+    use super::device_latency_label;
+    use crate::cli::Language;
+
+    fn external(latency_samples: u32) -> yeban_model::DeviceDefinition {
+        yeban_model::DeviceDefinition {
+            kind: yeban_model::DeviceKind::ExternalEffect,
+            latency_samples,
+            ..Default::default()
+        }
+    }
+
+    /// T-FIX-2016543：设备行延迟读数必须按界面语言出词表译文，不能把中文拼进去。
+    #[test]
+    fn latency_label_is_localised_in_all_eight_targets() {
+        let device = external(128);
+        assert_eq!(
+            device_latency_label(&device, Language::ZhCn),
+            "延迟 128 采样"
+        );
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            let label = device_latency_label(&device, lang);
+            assert!(
+                label.contains("128"),
+                "{lang:?} lost the sample count: {label}"
+            );
+            assert!(
+                !label.contains('延') && !label.contains('迟') && !label.contains("采样"),
+                "{lang:?} still renders Chinese: {label}"
+            );
+        }
+    }
+
+    /// 非外置插件设备不出延迟行。
+    #[test]
+    fn latency_label_is_empty_for_builtin_devices() {
+        let device = yeban_model::DeviceDefinition {
+            kind: yeban_model::DeviceKind::InternalEffect,
+            latency_samples: 128,
+            ..Default::default()
+        };
+        assert!(device_latency_label(&device, Language::EnUs).is_empty());
     }
 }

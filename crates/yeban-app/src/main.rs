@@ -1089,25 +1089,28 @@ fn run_gui(
                     }
                     let mut all_ok = true;
                     for path in paths {
-                        let ext = path
-                            .extension()
-                            .and_then(|e| e.to_str())
-                            .unwrap_or_default()
-                            .to_ascii_lowercase();
-                        let supported = ext == "yeban" || ext == "wav";
-                        if !supported {
+                        // T-FIX-2016693：与菜单导入/空态拖入共用同一份扩展名表
+                        // （`drop_route`，音频集合来自 `import_audio` 常量）⇒ 同一文件
+                        // 在 macOS 拖入与菜单导入下结果一致。
+                        let route = yeban_app::drop_route::drop_route(path);
+                        if !route.is_accepted() {
                             host::report_notice(
                                 &ui,
-                                &format!("拖放被拒绝：不支持的文件类型 · {}", path.display()),
+                                &format!(
+                                    "拖放被拒绝：不支持的文件类型 · {}（后缀 {}）；可接受：{}",
+                                    path.display(),
+                                    yeban_app::drop_route::drop_extension_label(path),
+                                    yeban_app::drop_route::accepted_drop_extensions_label()
+                                ),
                                 true,
                             );
                         }
-                        all_ok &= supported;
+                        all_ok &= route.is_accepted();
                     }
                     if all_ok {
                         host::report_notice(
                             &ui,
-                            "拖入的工程 / 音频已识别，松开即可打开或导入",
+                            "拖入的工程 / 音频 / MIDI 已识别，松开即可打开或导入",
                             false,
                         );
                     }
@@ -1127,31 +1130,30 @@ fn run_gui(
                             accepted = false;
                             continue;
                         }
-                        let ext = path
-                            .extension()
-                            .and_then(|e| e.to_str())
-                            .unwrap_or_default()
-                            .to_ascii_lowercase();
-                        match ext.as_str() {
-                            "yeban" => match rt.open_runtime(&ui, path) {
-                                Ok(()) => host::report_notice(
-                                    &ui,
-                                    &format!("已打开拖入的工程 · {}", path.display()),
-                                    false,
-                                ),
-                                Err(error) => {
-                                    host::report_notice(
+                        // T-FIX-2016693：与 accept 同一判定表；音频走与菜单导入相同的
+                        // `host::import_audio_path`，MIDI 走既有的空态拖入 MIDI 路径。
+                        match yeban_app::drop_route::drop_route(path) {
+                            yeban_app::drop_route::DropRoute::Project => {
+                                match rt.open_runtime(&ui, path) {
+                                    Ok(()) => host::report_notice(
                                         &ui,
-                                        &format!(
-                                            "打开拖入的工程失败：{error} · {}",
-                                            path.display()
-                                        ),
-                                        true,
-                                    );
-                                    accepted = false;
+                                        &format!("已打开拖入的工程 · {}", path.display()),
+                                        false,
+                                    ),
+                                    Err(error) => {
+                                        host::report_notice(
+                                            &ui,
+                                            &format!(
+                                                "打开拖入的工程失败：{error} · {}",
+                                                path.display()
+                                            ),
+                                            true,
+                                        );
+                                        accepted = false;
+                                    }
                                 }
-                            },
-                            "wav" => {
+                            }
+                            yeban_app::drop_route::DropRoute::Audio => {
                                 host::import_audio_path(&ui, Rc::clone(&port), path);
                                 host::report_notice(
                                     &ui,
@@ -1159,10 +1161,18 @@ fn run_gui(
                                     false,
                                 );
                             }
-                            _ => {
+                            yeban_app::drop_route::DropRoute::Midi => {
+                                host::drop_import_path(&ui, &port, path);
+                            }
+                            yeban_app::drop_route::DropRoute::Unsupported => {
                                 host::report_notice(
                                     &ui,
-                                    &format!("拖放被拒绝：不支持的文件类型 · {}", path.display()),
+                                    &format!(
+                                        "拖放被拒绝：不支持的文件类型 · {}（后缀 {}）；可接受：{}",
+                                        path.display(),
+                                        yeban_app::drop_route::drop_extension_label(path),
+                                        yeban_app::drop_route::accepted_drop_extensions_label()
+                                    ),
                                     true,
                                 );
                                 accepted = false;

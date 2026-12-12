@@ -4,6 +4,10 @@
 本目录的章节呈现，因此**章节清单与顺序以本文件为准**，新增章节必须同时
 登记到 `crates/yeban-app/src/manual.rs` 的章节表里（判据会逐项对账）。
 
+注：本目录是应用内单语（中文）Markdown 手册源，没有语言子目录；九语 LaTeX
+手册源在 `docs/manual-latex/<volume>/<lang>/`，与本目录分开维护。不得把
+`docs/manual/` 当作九语目录。
+
 ## 章节
 
 - `01-overview.md` 界面总览

@@ -2,7 +2,8 @@
 
 GUI 与 MCP 导出失败共用 `yeban-mcp/src/tools.rs` 的冻结 `ErrorCode` 字符串码。
 GUI 侧导出错误类型提供 `code()`；GUI 回执在 `error=` / `message=` 之外另带
-`code=`，便于跨侧比对与日志检索。既有 MCP 码含义不变。
+`code=`，便于跨侧比对与日志检索。既有 MCP 码含义不变。唯一例外是
+`CANCELLED`：GUI/CLI 侧码，不是 MCP `ErrorCode`（见下表 Cancelled 行）。
 
 | GUI 错误类型 / 变体 | `code()` | MCP 同类 |
 | :--- | :--- | :--- |
@@ -12,7 +13,7 @@ GUI 侧导出错误类型提供 `code()`；GUI 回执在 `error=` / `message=` �
 | `WavExportError::Render/Engine` | `RENDER_FAILED` | `RENDER_FAILED` |
 | `WavExportError::Write/Io` | `IO_ERROR` | `IO_ERROR` |
 | `WavExportError::Empty/Sfz/Loudness/Plugin` | `INVALID_PARAMETER_RANGE` | 契约 `INVALID_PARAMETER_RANGE` |
-| `WavExportError::Cancelled` | `INTERNAL_ERROR`（仅为穷尽性；GUI 走 `outcome=cancelled` 专用回执，不落失败臂） | — |
+| `WavExportError::Cancelled` | `CANCELLED`（GUI/CLI 侧码，不是 MCP `ErrorCode`：不在 `crates/yeban-mcp/src/tools.rs` 枚举与 `schemas/mcp-tools.schema.json` 20 码 enum 内；GUI 走 `outcome=cancelled` 专用回执，不落失败臂） | —（无 MCP 同类） |
 | `LogicExportError::Directory` | `IO_ERROR` | `IO_ERROR` |
 | `LogicExportError::Save` | `save_error_code()` | 同码 |
 | `AlsExportError::Export` | `INVALID_PARAMETER_RANGE` | 契约 `INVALID_PARAMETER_RANGE` |
@@ -30,9 +31,11 @@ GUI 侧导出错误类型提供 `code()`；GUI 回执在 `error=` / `message=` �
 | `TargetExists` | `CONFLICT` |
 | `MissingAsset` | `FILE_NOT_FOUND` |
 
-`match` 全部穷尽（无 `_` 兜底）：新增 enum 变体若没补映射，编译即红，
-`tests/export_failure_codes.rs` 的完整性判据也会红。未映射 / 实现级失败统一落
-`INTERNAL_ERROR`，并在 GUI 回执的 `code=` 字段显式可见，⛔ 不静默吞掉。
+`match` 全部穷尽（无 `_` 兜底）：新增 enum 变体若没补映射，编译即红；
+`WavExportError::code()` 映射由 `crates/yeban-app/src/export_wav.rs` 内
+`wav_export_error_codes_are_pinned` 判据逐变体钉住。未映射 / 实现级失败
+（已取消情形除外，取消落独立码 `CANCELLED`）统一落 `INTERNAL_ERROR`，
+并在 GUI 回执的 `code=` 字段显式可见，⛔ 不静默吞掉。
 
 回执落在四个导出失败臂：`export-wav` / `export-midi`（带既有 `next=`）、
 `export-als` / `export-logic`；`export-stems` 的 CLI 侧码由

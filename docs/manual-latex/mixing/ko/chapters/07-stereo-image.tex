@@ -50,11 +50,13 @@ SFZ 리전 & \texttt{pan}, \texttt{width}, \texttt{position} & 샘플러 리전 
 \end{tikzpicture}
 \end{center}
 
+위 세 층 아래에는 두 개의 하위 층이 있다. 첫째는 클립 풀 팬이다. 같은 오디오 클립의 모든 배치가 하나의 클립 \texttt{pan}을 공유하며, MCP \texttt{setClipAudioExtras} 입구로 쓴다. 실시간 엔진은 모니터링 때 이를 적용하지만(고정 $-3$ dB 법칙), 오프라인 내보내기는 클립 팬을 적용하지 않고 트랙 팬만 쓰므로 모니터링과 내보내기의 음상이 다를 수 있다. 내보내기 배치를 클립 팬에 의존하지 말라. 둘째는 lane 그룹 팬 \texttt{LaneChainDef.pan}으로 그룹별 덮어쓰기이며, \texttt{None}이면 맞은 보이스의 SFZ 음상 평가를 따른다. 클립, lane, SFZ 세 하위 층은 항상 $-3$ dB 법칙을 쓰며 프로젝트 \texttt{pan\_law}를 따르지 않는다. 프로젝트 팬 법칙은 트랙 층에만 작용한다. 프로젝트를 \texttt{Linear}나 $-6$ dB로 바꿔도 하위 층의 단차는 여전히 $3.01$ dB이다.
+
 \screenshot{mixer-pan-strip}{트랙이 선택된 믹서 스트립. 팬 셀에 C 또는 L50/R50이 표시되고 페이더와 팬 값이 보인다.}
 
 \section{트랙 팬과 네 가지 팬 법칙}
 
-트랙 팬은 $-1$--$+1$로 제한된다. $-1$은 하드 레프트, $0$은 센터, $+1$은 하드 라이트다. UI는 천분율 정수를 \texttt{C}, \texttt{L50}, \texttt{R50} 같은 읽기로 변환한다. \texttt{C}는 그 정수가 정확히 $0$일 때만 나온다. 음수는 \texttt{L}과 정수 퍼센트, 양수는 \texttt{R}과 퍼센트로 표시되며, 퍼센트가 $0\%$로 반올림된다고 해서 \texttt{C}를 쓰지 않는다(예: $-5$는 \texttt{L0}, $+5$는 \texttt{R0}). 믹서 스트립의 팬 셀, 인스펙터, 어레인지먼트가 하나의 값을 공유한다.
+트랙 팬은 $-1$--$+1$로 제한된다. $-1$은 하드 레프트, $0$은 센터, $+1$은 하드 라이트다. UI는 천분율 정수를 \texttt{C}, \texttt{L50}, \texttt{R50} 같은 읽기로 변환한다. \texttt{C}는 그 정수가 정확히 $0$일 때만 나온다. 음수는 \texttt{L}과 정수 퍼센트, 양수는 \texttt{R}과 퍼센트로 표시되며, 퍼센트가 $0\%$로 반올림된다고 해서 \texttt{C}를 쓰지 않는다(예: $-5$는 \texttt{L0}, $+5$는 \texttt{R0}). 믹서 스트립의 팬 셀, 인스펙터, 어레인지먼트가 하나의 값을 공유한다. $-1$--$+1$ 범위를 벗어난 값은 $\pm1$로 클램프된 뒤 곡선을 따릅니다.
 
 팬은 단순한 좌/우 게인 쌍이 아니다. 프로젝트 수준의 \texttt{audio\_config.pan\_law}를 따른다. Yeban에는 네 가지 법칙이 있다.
 
@@ -95,6 +97,12 @@ UI는 pan을 천분율 정수로 양자화하며, $0$만 \texttt{C}로 표시한
 트랙, AUX 버스, 마스터는 각각 \texttt{pan}을 가지며 모두 같은 \texttt{centered\_pan\_gains}를 쓴다. 마스터 팬은 출력 밸런스나 마스터 게인이 아니다. 믹스 전체를 좌우로 옮긴다. 악기 하나의 위치를 고치려고 쓰지 말라.
 
 팬은 \texttt{TrackPan} 오토메이션 레인으로 쓸 수 있다. 오토메이션이 있으면 트랙의 정적 \texttt{pan}을 대체하며, 5 ms 시정수로 샘플마다 스무딩된다. 정적 값은 오토메이션이 없을 때만 쓰인다. 그리기와 읽기는 오토메이션 장을 보라. 이 장은 반복하지 않는다.
+
+\subsection{드럼머신 팬 법칙과 위상 정렬 도구}
+
+드럼머신의 보이스별 팬(\texttt{kick\_pan}, \texttt{snare\_pan}, \texttt{hihat\_pan}, \texttt{clap\_pan}, \texttt{tom\_pan}, \texttt{rim\_pan}, \texttt{shaker\_pan}, \texttt{cowbell\_pan}, \texttt{crash\_pan}, \texttt{ride\_pan}, \texttt{bass808\_pan}, 각각 $-1$--$+1$)은 위의 세 층 모델 밖에 있으며 프로젝트의 \texttt{audio\_config.pan\_law}를 \textbf{따르지 않습니다}. 고정 법칙, 즉 등파워 $\cos/\sin$ 곡선에 $\sqrt2$를 곱한 값을 쓰므로 센터는 정확히 항등 $(1,1)$이고, 한쪽 끝에서는 그쪽이 $\sqrt2$(약 $+3.01$ dB)가 됩니다. 프로젝트 팬 법칙을 바꿔도 움직이는 것은 드럼 트랙 전체의 팬뿐이며, 킷 내부 보이스들의 상대 배치는 바뀌지 않습니다. 둘 다 적용될 때는 드럼 고정 법칙이 먼저, 트랙 법칙이 그다음에 적용됩니다.
+
+두 트랙의 위상 정렬은 MCP 도구 \texttt{yeban\_auto\_align\_tracks}입니다. 기준 트랙 \texttt{referenceTrackId}와 대상 트랙 \texttt{targetTrackId}의 솔로 렌더를 상호상관해 지연 \texttt{lagSamples}를 측정하고, 제안 경로로 먼저 도착하는 쪽에 양의 지연을 더하며, 역위상이면 대상의 극성을 뒤집습니다. \texttt{maxLagMs} 기본값은 $50$ ms이며 $\pm4800$ 샘플을 넘어서는 안 됩니다. $|\rho|<0.3$이면 \texttt{lowCorrelation}을 보고하고 아무것도 적용하지 않으며, 범위를 넘으면 \texttt{compensationOutOfRange}를 보고합니다. \texttt{apply} 기본값은 \texttt{true}(\texttt{false}는 측정만), \texttt{autoMerge} 기본값은 \texttt{false}(제안만)입니다. 입구는 MCP뿐이며, 화면에 대응하는 위상 정렬 버튼은 없습니다.
 
 \section{폭: 채널 스트립의 M/S 스케일링}
 
@@ -168,13 +176,17 @@ SFZ 파라미터 & 의미 & 범위 & 기본값 \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-순서는 \texttt{pan} → \texttt{width} → \texttt{position}이다. \texttt{width}와 \texttt{position}은 스테레오 샘플에만 적용된다. 모노 샘플의 보이스는 분리 채널 경로로 들어가지 않으므로 값이 적용되지 않는다. 기본 조합(\texttt{width=100}, \texttt{position=0})은 비트 단위로 단락되어 부동소수 연산을 하지 않는다. 세 값 모두 로드 시 $-100$--$100$으로 클램프되며, 범위를 벗어난 값은 \texttt{ClampedStaticValue} 경고를 낸다. \texttt{width=0}일 때 스테레오 폭 단은 두 채널을 $(L+R)\cdot\sqrt2/2$로 보낸다. 즉 합산 모노에 내장된 $+3$ dB 합 보상이 붙는다. 채널 스트립 폭 $0$이 미드 $0.5(L+R)$만 남기는 것과 다르다. 그러나 현재 버전에서는 SFZ 샘플이 모노 PCM으로 평탄화되고 이 스테레오 width/position 경로는 연결되지 않았으므로, 위 식은 장비 계약일 뿐이며 SFZ 리전에서는 현재 들리지 않는다.
+순서는 \texttt{pan} → \texttt{width} → \texttt{position}이다. \texttt{width}와 \texttt{position}은 스테레오 샘플에만 적용된다. 모노 샘플의 보이스는 분리 채널 경로로 들어가지 않으므로 값이 적용되지 않는다. 기본 조합(\texttt{width=100}, \texttt{position=0})은 비트 단위로 단락되어 부동소수 연산을 하지 않는다. 세 값 모두 로드 시 $-100$--$100$으로 클램프되며, 범위를 벗어난 값은 \texttt{ClampedStaticValue} 경고를 낸다. \texttt{width=0}일 때 스테레오 폭 단은 두 채널을 $(L+R)\cdot\sqrt2/2$로 보낸다. 즉 합산 모노에 내장된 $+3$ dB 합 보상이 붙는다. 채널 스트립 폭 $0$이 미드 $0.5(L+R)$만 남기는 것과 다르다. 스테레오 샘플은 채널 수를 유지하고 분리 채널 렌더링이 	exttt{width}/	exttt{position}을 적용하므로, 	exttt{width}를 쓴 스테레오 리전은 위와 같이 들린다. 이 경로에 들어가지 않는 것은 모노 샘플뿐이다.
 
 Yeban은 모노와 스테레오 샘플 파일을 읽을 수 있지만 UI에는 SFZ 리전 이미지 편집기가 없다. 이 값들은 SFZ 파일에만 존재한다. 현재 버전은 리전 \texttt{pan}/\texttt{width}/\texttt{position}의 그래픽 편집기를 \textbf{제공하지 않는다}.
+
+세 파라미터 모두 블록별 CC 변조형 \texttt{pan\_onccN}, \texttt{width\_onccN}, \texttt{position\_onccN}이 있어 각 오디오 블록에서 정적 값에 더해진다. \texttt{position}과 리전 \texttt{pan}은 중심 처리가 다르다. 리전 \texttt{pan}은 중심에서 항등이지만 \texttt{position}은 비항등 \texttt{pan\_gains}를 쓰므로, $0$에서 아주 작은 비영 값으로 가는 것만으로 $-3$ dB 단차가 생긴다. 둘의 중심 거동을 혼동하지 말라.
 
 \section{모노 호환성 점검}
 
 모노 호환성은 플러그인이 아니라 컨트롤 룸 모니터 경로의 스위치 묶음이다. F4를 눌러 컨트롤 룸과 라우드니스 미터를 표시한다. 오른쪽에 \texttt{DIM}, \texttt{MONO}, \texttt{SIDE}가 있고, 하단 독의 마스터 스트립에도 \texttt{MONO}가 있는데 이는 컨트롤 룸과 같은 불리언이며 두 번째 상태가 아니다.
+
+모니터 버스에는 MON A / MON B 두 경로도 있다. MON A는 근거리 풀레인지 스테레오이고 MON B는 모노 다운믹스 레퍼런스(다운믹스 식 $m=(L+R)/2$는 1장 참조)이며, MON B로 전환하는 것은 모니터링만 바꾼다. MON A의 trim/mute 상태는 여전히 적용된다. trim은 두 채널을 스케일하고 mute는 0을 쓰며, 비트 단위로 그대로인 것은 게인 $1$이고 뮤트가 아닐 때뿐이다. UI는 두 컨트롤 모두 노출하지 않으므로 상태 면이다. 부재 두 가지를 명시한다. 트랙 층은 단일 \texttt{pan}만 있고 dual-pan/balance 모드는 없다(SFZ 스테레오 \texttt{pan}의 밸런스 의미는 트랙 듀얼 팬이 아니다). 내보내기는 스테레오 고정이며 모노 다운믹스 내보내기 옵션은 없다. \texttt{MONO}와 MON B는 모니터링 확인일 뿐 내보내기를 모노로 만들지 않는다.
 
 \screenshot{control-room-mono-side}{F4 컨트롤 룸. DIM/MONO/SIDE 버튼이 보이고 MONO 또는 SIDE가 켜져 있다.}
 
@@ -207,6 +219,8 @@ Yeban은 모노와 스테레오 샘플 파일을 읽을 수 있지만 UI에는 S
 
 현재 버전은 자동 모노 호환성 분석, 좌우 상관 미터, 위상 상쇄 경고, 모노 폴드 전/후 차이 미터를 \textbf{제공하지 않는다}. \texttt{MONO}는 수동 모니터링 스위치이지 분석기가 아니다. ``이 트랙이 모노에서 3 dB 잃었다''를 알려 주지 않는다. 내보내기 경로는 이 스위치들을 우회하므로 \texttt{MONO}를 켠 채로 내보내기 레벨을 판단하지 말라.
 
+분석 주제의 통일된 착지점은 \ref{sec:spectrum-analysis}절입니다: 그곳에는 실시간 스펙트럼 분석기(RTA)의 부재, 오프라인 곡 개요의 8개 대역 에너지와 그 $-120$ dB 기록 하한이 등록되어 있습니다. 이 절의 상관/위상 분석 부재는 그 절과 상호 링크되며, 어느 쪽도 실시간 분석 화면이 아닙니다.
+
 \section{흔한 실수}
 
 \begin{table}[htbp]
@@ -219,7 +233,7 @@ Yeban은 모노와 스테레오 샘플 파일을 읽을 수 있지만 UI에는 S
 ``팬이 곧 폭이다'' & 팬은 트랙 전체를 옮기고, 폭은 side만 스케일하며 미드는 그대로 둔다 \\
 ``센터는 커브에서 0 dB다'' & 센터는 0 dB의 항등이고, 센터를 벗어나면 커브로 내려간다. 기본 법칙에서 $3.01$ dB 계단 \\
 ``폭 0은 120 Hz 모노메이커와 같다'' & 폭 0은 전대역 모노이고, 모노메이커는 저역 side만 2차로 굴린다 \\
-``SFZ 파일에 width라고 썼으면 들려야 한다'' & 현재 버전의 SFZ 샘플은 모두 모노 PCM이므로 width/position은 SFZ 리전에 전혀 적용되지 않는다. 이 식은 장비 계약일 뿐이며, 현재는 들리지 않는다 \\
+``SFZ 파일에 width라고 썼으면 들려야 한다'' & 스테레오 샘플은 채널을 유지하고 분리 채널 렌더링이 width/position을 적용하므로 들린다. 모노 샘플은 그 경로에 들어가지 않아 값이 적용되지 않는다 \\
 ``MONO를 켜면 내보내기도 모노가 된다'' & 모니터 스위치는 내보내기를 우회한다 \\
 ``채널 스트립 폭은 페이더처럼 드래그할 수 있다'' & 폭 노브는 없다. 디바이스 파라미터/MCP 또는 프로젝트 파일을 쓴다 \\
 \hline
@@ -275,3 +289,7 @@ SFZ 리전 이미지 계열 & \texttt{sfz-pan-family} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: 패닝, 폭, 모노 호환성 도해를 공부하고 좌우 관계를 채워 보라.
 \item \url{https://www.soundonsound.com/techniques} — Sound On Sound 테크닉: 실제 믹스의 패닝 결정을 비교하고, 넓은 것이 자동으로 더 좋은 것은 아닌 이유를 익혀라.
 \end{itemize}
+
+멀티채널 소재의 레이아웃은 세 가지입니다. Identity(그대로), MonoToAll(모노를 모든 채널로 확산, 가져오기 기본값), StereoToMono(스테레오를 모노로 접음). 3채널 이상 소재는 스테레오 버스에서 지원되지 않아 거부되거나 위 레이아웃으로 접힙니다. 넓게 들리는 것처럼 조용히 섞이지 않습니다.
+
+바이노럴 없이 패닝 확인: 채널 스트립의 MONO 접기로 위상 상쇄를 듣고, SIDE로 차 신호만 듣고, DIM으로 레벨을 낮춰 중심 정도를 판단합니다. 모두 모니터링 수단이며 내보내기는 바뀌지 않습니다.

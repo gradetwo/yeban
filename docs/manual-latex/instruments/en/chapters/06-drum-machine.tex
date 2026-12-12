@@ -31,6 +31,47 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
+The dialog's style list shows the Chinese preset name (\texttt{name\_zh}), while the table above uses English ids / lowercase short names (such as \texttt{boombap} and \texttt{drill}); the two correspond one-to-one and denote the same style, and the table below lists all 26 pairs. Each preset also carries a BPM annotation (default and range, copied from the preset data); the dialog's detail line shows that preset BPM and family (acoustic samples / electronic synthesis) as a read-only annotation --- the preset BPM does not change the project tempo, and generation always preserves the project BPM (see the landing rule in this chapter).
+
+\begin{longtable}{@{}p{0.24\linewidth}p{0.42\linewidth}p{0.24\linewidth}@{}}
+\caption{The 26 factory styles: English id, dialog display name, and preset BPM}\\
+\hline
+English id & Dialog display name (name\_zh) & Preset BPM (default, range) \\
+\hline
+\endfirsthead
+\hline
+English id & Dialog display name (name\_zh) & Preset BPM (default, range) \\
+\hline
+\endhead
+\texttt{afro-house} & 非洲浩室 Afro House & 122 (118--126) \\
+\texttt{amapiano} & 阿马钢琴 Amapiano & 113 (108--118) \\
+\texttt{anison} & 原声 日系流行 Anison 乐队驱动 & 174 (150--190) \\
+\texttt{bedroom-pop} & 卧室流行 Bedroom Pop & 76 (70--85) \\
+\texttt{boombap} & 原声嘻哈 Acoustic Boom Bap & 90 (85--95) \\
+\texttt{city-pop} & 城市流行 City Pop & 112 (90--130) \\
+\texttt{drill} & 钻头 Drill & 142 (140--145) \\
+\texttt{edm} & 大房间 EDM & 128 (126--130) \\
+\texttt{funk} & 原声放克 Acoustic Funk & 105 (90--130) \\
+\texttt{guofeng-pop} & 国风流行 Guofeng Pop & 108 (100--120) \\
+\texttt{hiphop} & 嘻哈 Hip-Hop & 92 (85--100) \\
+\texttt{house} & 浩室 House & 124 (120--128) \\
+\texttt{jazz} & 原声爵士 Acoustic Jazz & 150 (120--260) \\
+\texttt{kpop} & 韩式偶像舞曲 K-Pop & 128 (122--130) \\
+\texttt{lofi} & 低保真 Lo-Fi & 80 (70--85) \\
+\texttt{melodic-techno} & 旋律科技舞曲 & 122 (118--128) \\
+\texttt{phonk} & 冯克 Phonk & 135 (130--145) \\
+\texttt{pluggnb} & 旋律 R\&B Pluggnb & 136 (120--150) \\
+\texttt{pop} & 原声流行 Acoustic Pop & 120 (115--130) \\
+\texttt{rage} & 狂躁陷阱 Rage Trap & 145 (138--150) \\
+\texttt{rnb} & 原声节奏布鲁斯 Acoustic R\&B & 88 (64--104) \\
+\texttt{rock} & 原声摇滚 Acoustic Rock & 125 (115--140) \\
+\texttt{speed-garage} & 速度车库 & 132 (120--132) \\
+\texttt{tech-house} & 科技浩室 Tech House & 126 (122--130) \\
+\texttt{techno} & 铁克诺 Techno & 128 (125--135) \\
+\texttt{trap} & 陷阱 Trap & 140 (130--150) \\
+\hline
+\end{longtable}
+
 The engine selects exactly one source per track, in the priority order drum machine, then SFZ, then polyphonic synth. The model is not limited to one source: several may coexist on the same track, but only the selected one sounds and the UI reports which sources are ignored. Consequently acoustic and electronic cannot sound in parallel on one track; to use both a sampled kit and the synth drum machine, use two tracks. The electronic key map is GM percussion: core 36 kick\index{kick drum}, 38 snare\index{snare drum}, 39 clap, 42 closed hat, 46 open hat; optional 37 rim, 43/45/48 low/mid/high tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 independent 808 bass.
 
 The acoustic key map follows the bound SFZ program; do not apply the electronic 46 open-hat rule blindly. Some acoustic programs fold the open hat into 42 and control it with CC4 pedal; which map Yeban's default basic kit uses depends on the actual SFZ file, not on this chapter's electronic table.
@@ -84,6 +125,8 @@ The C/S/E marks merely indicate tier 0/1/2; they are not the actual pattern of a
 
 Intensity does not change tiers, only velocity: the factor is $0.55 + 0.45 \times$ intensity/100. Intensity 100 equals the preset's original velocity; intensity 0 compresses it to 55%. Swing is in per-mille: 500 is straight, and larger values delay every odd sixteenth step more. The UI accepts 500–700; the generation core itself accepts 500–1000. Ratchet divides one step into up to 8 sub-hits, with sub-hit velocity scaled by $0.85 + 0.15 \times k/n$; it is not "retrigger the same step", but multiple onsets inside one step.
 
+Ghost notes appear only at complexity $\geq$ 67: an empty snare step (key 38) with a main hit in a neighbouring step is filled with probability $(\text{complexity}-66)\%$ (1\% at complexity 67, 34\% at 100), at base velocity 24--39; fill bars get no ghosts. Layers fire by velocity window: a layer sounds only when the written velocity falls inside its \texttt{vel\_min}--\texttt{vel\_max} window, with level \texttt{level\_db} of $-48$..$12$ dB. Generated note durations depend on the key: short pieces 120 ticks, open hat (46) 480 ticks, crash (49) 960 ticks.
+
 Fill only takes effect when "fill requested, preset has fill, and total bars $\geq$ 2": the last bar is replaced entirely by the fill lane table, and lanes absent from fill rest in that bar. Melodic lanes may carry an optional fourth element, pitch, but only for cowbell and 808 lanes; generation writes it as a constant pitch-bend curve, not per-sub-hit transposition.
 
 Determinism is a hard contract: same style, same parameters, same seed $\Rightarrow$ byte-identical clip. The only random source is ghost-note decision, a pure hash of seed, GM key, and global step; it reads no clock and no global state.
@@ -95,7 +138,7 @@ There are 26 factory style presets compiled into the program and listed by the U
 When generating a new drum track, Yeban does the following:
 
 \begin{enumerate}
-  \item Create a track named "<preset> Drums" at −6 dB, routed to the master bus. If the preset has a drum bus, first create an \texttt{AuxReturn} drum bus with glue compression and Soft Clipper; the drum track feeds the bus, and the bus feeds the master.
+  \item Create a track named "<preset> Drums" (the main\_a role; other phrase roles are named "<preset> <role name> Drums") at −6 dB, routed to the master bus. If the preset has a drum bus, first create an \texttt{AuxReturn} drum bus with glue compression and Soft Clipper; the drum track feeds the bus, and the bus feeds the master.
   \item If the target track has no source yet, install the default kit by family: acoustic binds the Virtuosity basic SFZ; electronic inserts a synth drum machine. An existing source is left alone; the user's kit wins.
   \item Append the preset's \texttt{fx} layer: channel strip and reverb are the base; some styles also carry tape, delay, transient shaping, bit crushing, or noise. Do not duplicate an existing non-bypassed effect of the same family; user effects win.
   \item Write the preset's \texttt{lane\_chains}; existing user lane chains are not overwritten.
@@ -123,7 +166,7 @@ GUI and TUI drum generation always creates a new drum track (project BPM preserv
 
 \section{Using the dialog}
 
-The entry is "Edit → Drum Generation (Drums)...". The dialog's left column lists the 26 styles; the right column has five text fields, a last-bar fill toggle, a target-track line, and a "Generate" button.
+The entry is "Edit → Drum Machine (Drums)...". The dialog's left column lists the 26 styles; the right column has five text fields, a last-bar fill toggle, a target-track line, and a "Generate" button.
 
 \begin{table}[htbp]
 \centering
@@ -132,7 +175,7 @@ The entry is "Edit → Drum Generation (Drums)...". The dialog's left column lis
 \hline
 Control & Meaning & Range & Default \\
 \hline
-Style & Factory preset, choose one & 26 items & first available; last valid on reopen \\
+Style & Factory preset, choose one & 26 items & first item (falls back to the first available style if its sound source is missing); last valid on reopen \\
 Complexity & Density/layers & 0–100 & 50 \\
 Intensity & Velocity scaling & 0–100 & 80 \\
 Swing & Odd-sixteenth delay (per-mille) & UI 500–700 & preset value \\
@@ -145,11 +188,13 @@ Last-bar fill & Replace last bar with fill & on/off & on \\
 \label{tab:drum-dialog}
 \end{table}
 
+Note the bar-length convention: drum generation computes bar length in fixed 4/4 (3840 ticks per bar, 240 ticks per step), independent of the project time signature. Generating ``4 bars'' in a 3/4 or 6/8 project therefore occupies $4\times3840 = 15360$ ticks, which is $5\frac{1}{3}$ bars on the project's bar lines and will not align with them. This is established behavior, not a bug.
+
 The Style default is not blindly the first item. On the first open, the dialog selects the first available style; on a later open it keeps the last valid selection, and if that style has become unavailable it falls back to the first available one. A style whose required SFZ assets are missing is never selected.
 
-Picking a style seeds the swing field with that style's fixed value; blank complexity, intensity, and bars seed as 50, 80, and 4; a blank seed uses the project seed. Picking a style also generates a preview loop immediately through the same generation path and replaces the previous preview draft, so styles can be compared without stacking loops; the dialog stays open for that comparison. Parse failure leaves the dialog open, writes the reason in the error line, and submits nothing. Generating twice with the same style and parameters produces byte-identical clip content.
+Picking a style seeds the swing field with that style's fixed value; blank complexity, intensity, and bars seed as 50, 80, and 4; a blank seed uses the project seed. Parse failure leaves the dialog open, writes the reason in the error line, and submits nothing. Generating twice with the same style and parameters produces byte-identical clip content.
 
-\screenshot{drum-gen-dialog}{The "Drum Generation" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom.}
+\screenshot{drum-gen-dialog}{The "Drum Machine" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom.}
 
 \screenshot{drum-track-device-rack}{The generated electronic drum track in the device rack shows the synth drum machine, channel strip, reverb, and optional delay. The synth drum machine's timbre parameters are read-only.}
 
@@ -157,15 +202,21 @@ Picking a style seeds the swing field with that style's fixed value; blank compl
 
 \subsection{The drum step grid (editing an existing pattern)}
 
-The entry is Edit $\to$ Drum Step Grid (Pattern)... . It edits a drum clip that already exists in the project; it does not generate a new one:
+The entry is Edit $\to$ Drum step grid (Pattern)... . It edits a drum clip that already exists in the project; it does not generate a new one:
 
 \begin{itemize}
   \item \textbf{One row = one drum lane (one GM key).} Each row on the left of the grid is one lane of the preset phrase; the row label is the voice name of that GM key.
   \item \textbf{One page = one bar $\times$ 16 sixteenth steps.} Every page has exactly 16 cells (\texttt{GRID\_STEPS\_PER\_BAR = 16}); one step is 240 ticks (960 PPQ, 4/4). The dialog title "bar N / M" is the page readout.
+  \item \textbf{Pattern length 1--16 only changes the placement/playback window.} Shortening it does not delete notes from the clip pool; lengthening it again restores the trimmed steps.
+
   \item \textbf{Pattern length 1..=16 only changes the placement/playback window.} Shortening it does not delete notes from the clip pool; lengthening it again restores the trimmed steps.
+  \item \textbf{What toggling a cell means.} Switching a cell on creates a new note at velocity 100 with a duration of 240 ticks; it does not restore a preset velocity. Switching it off deletes every same-key note starting inside that cell window, so ratchet sub-hits, ghost notes and swing-shifted notes disappear with it. Rows contain only the preset drum lanes; notes on non-lane keys are invisible and uneditable in the grid and can only be changed in the piano roll.
 \end{itemize}
 
-"Bars (1--16, default 4)" in the Drum Generation dialog decides \textbf{how long the generated clip is}; "Pattern length (bars)" here only decides \textbf{how long the editing and playback window is}. They are different fields.
+"Bars (1--16, default 4)" in the Drum Machine dialog decides \textbf{how long the generated clip is}; "Pattern length (bars)" here only decides \textbf{how long the editing and playback window is}. They are different fields.
+
+\paragraph{Trigger probability, MCP parameters, and note-level subdivision}
+Notes carry a trigger \texttt{probability} (0--1): unset (None) always triggers, 0 never triggers, and in-between values are decided by a deterministic hash of the project seed \texttt{project.rng\_seed} and the note identity, so every playback/export of the same project gives the same, reproducible result. There is no probability control in the interface; it can only be set via MCP when writing notes. The MCP \texttt{yeban\_generate\_drum\_pattern} parameter surface: \texttt{style} is required (26 built-in style ids); \texttt{loop} picks one of eight phrase roles (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, default main\_a); \texttt{complexity} 0--100 (default 50), \texttt{intensity} 0--100 (default 80), \texttt{swingPermille} 500--1000 (default: the style's fixed value), \texttt{bars} 1--16 (default 4), \texttt{fill} on by default, \texttt{startTick} default 0, \texttt{trackId} defaults to a new drum track, and \texttt{autoMerge} by default only creates a proposal. The seed default has two different sources: left blank, the dialog uses the project seed, while an omitted MCP \texttt{seed} is 0. The step grid can only toggle cells; it cannot change velocity, ratchet, or tier. Note-level \texttt{ratchet} runs 1..=16 (unset equals 1) and is not the same field as the preset step-cell ratchet capped at 8; \texttt{microTimingTicks} runs $\pm$240 ticks (unset equals 0).
 
 \section{What Yeban does not have}
 

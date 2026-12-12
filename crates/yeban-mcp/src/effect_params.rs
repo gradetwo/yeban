@@ -348,6 +348,44 @@ const DYNAMICS: EffectGroup = EffectGroup {
 };
 
 /// 动态 EQ（`#342`，通道条第四级，在 EQ 之后、低通之前）。
+/// 反馈梳状滤波器：单段反馈梳状器的三个旋钮（`yeban-mix` 的 `comb_of` 投影；
+/// 本体在 `yeban-dsp::comb::CombParams`，域与缺省逐字取自那里）。
+const COMB: EffectGroup = EffectGroup {
+    id: "comb",
+    title: "梳状滤波器",
+    summary: "单段反馈梳状滤波器：`comb_freq_hz` 定谐振基频，`comb_resonance` 定反馈量，`comb_mix` 定干湿；\
+              三个字段任一出现即识别该设备为梳状滤波器（`comb_of` 只看这三项）",
+    params: &[
+        EffectParam {
+            name: "comb_freq_hz",
+            aliases: &["comb_freq"],
+            unit: "Hz",
+            min: 30.0,
+            max: 18_000.0,
+            default: 220.0,
+            doc: "梳状谐振基频（波峰间隔；越界由器件钳到 30..=18000）",
+        },
+        EffectParam {
+            name: "comb_feedback",
+            aliases: &["comb_resonance"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.6,
+            doc: "反馈谐振度（0 = 无反馈，越接近 1 峰越尖）",
+        },
+        EffectParam {
+            name: "comb_mix",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.5,
+            doc: "干湿比（0 = 直通，1 = 全梳状）",
+        },
+    ],
+};
+
 const DYN_EQ: EffectGroup = EffectGroup {
     id: "dynEq",
     title: "动态 EQ",
@@ -1055,9 +1093,9 @@ const GATE: EffectGroup = EffectGroup {
             aliases: &["gate.ratio"],
             unit: ":1",
             min: 1.0,
-            max: 20.0,
+            max: 100.0,
             default: 10.0,
-            doc: "关门/扩展斜率比率（1 = 不衰减，20 = 硬门限）",
+            doc: "关门/扩展斜率比率（1 = 不衰减，100 = 硬门限）",
         },
         EffectParam {
             name: "gate_attack_s",
@@ -1095,14 +1133,42 @@ const GATE: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "工作模式（0 = Gate 噪声门，1 = Expander 扩展器，2 = Ducker 闪避器）",
         },
+        EffectParam {
+            name: "gate_hpf_hz",
+            aliases: &["gate.hpf_hz"],
+            unit: "Hz",
+            min: 20.0,
+            max: 2000.0,
+            default: 0.0,
+            doc: "侧链高通截止（Hz）：只让检波看高频侧，<= 20 = 旁通",
+        },
+        EffectParam {
+            name: "gate_lpf_hz",
+            aliases: &["gate.lpf_hz"],
+            unit: "Hz",
+            min: 200.0,
+            max: 20000.0,
+            default: 20000.0,
+            doc: "侧链低通截止（Hz）：只让检波看低频侧，>= 20000 = 旁通",
+        },
+        EffectParam {
+            name: "gate_hysteresis_db",
+            aliases: &["gate.hysteresis_db"],
+            unit: "dB",
+            min: 0.0,
+            max: 24.0,
+            default: 2.0,
+            doc: "关门迟滞（dB）：关门阈值比开门阈值再低这么多，防临界抖动",
+        },
     ],
 };
 
 /// 全部**引擎真正认**的效果器参数，按器件分组（顺序稳定，schema 与读回共用）。
-pub const EFFECT_GROUPS: [EffectGroup; 16] = [
+pub const EFFECT_GROUPS: [EffectGroup; 17] = [
     CHANNEL_STRIP,
     EQ,
     FILTER,
+    COMB,
     DYNAMICS,
     DYN_EQ,
     REVERB,
@@ -1286,4 +1352,33 @@ pub fn param_schema_branches() -> Value {
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod gate_group_tests {
+    use super::*;
+
+    fn gate_param(name: &str) -> &'static EffectParam {
+        EFFECT_GROUPS
+            .iter()
+            .find(|group| group.id == "gate")
+            .and_then(|group| group.params.iter().find(|param| param.name == name))
+            .unwrap_or_else(|| panic!("gate group must expose {name}"))
+    }
+
+    /// 裁决 3608 F-02/O-01：侧链滤波、迟滞与 ratio 100 上限都要在 MCP GATE 组里。
+    #[test]
+    fn gate_group_exposes_sidechain_filters_and_full_ratio_range() {
+        assert_eq!(gate_param("gate_hpf_hz").max, 2000.0);
+        assert_eq!(gate_param("gate_lpf_hz").max, 20000.0);
+        assert_eq!(gate_param("gate_hysteresis_db").default, 2.0);
+        assert_eq!(gate_param("gate_ratio").max, 100.0);
+        for (snake, dot) in [
+            ("gate_hpf_hz", "gate.hpf_hz"),
+            ("gate_lpf_hz", "gate.lpf_hz"),
+            ("gate_hysteresis_db", "gate.hysteresis_db"),
+        ] {
+            assert!(gate_param(snake).aliases.contains(&dot));
+        }
+    }
 }

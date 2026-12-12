@@ -52,7 +52,7 @@ cambia la altura de fila de los carriles de altura tonal (\texttt{1,0} a \texttt
 de dieciséis semitonos anclada en C4 y que llega a Eb5; la ventana recorre todo el ámbito MIDI y el
 número de filas visibles depende de la altura del panel, así que no está fijado en dieciséis filas. El
 roll no tiene barras de desplazamiento visibles: \texttt{Shift+rueda} o el gesto horizontal del trackpad
-desplazan el tiempo, la rueda normal mueve la ventana de alturas; con la herramienta de selección (1), arrastrar sobre un carril vacío traza un rectángulo de selección, y con otra herramienta, o sin entrar en el modo de selección, arrastrar sobre un carril vacío desplaza en horizontal, y los botones de octava mueven la ventana doce semitonos.
+desplazan el tiempo, la rueda normal mueve la ventana de alturas, \texttt{Alt+rueda} hace zoom horizontal (a diferencia del arreglo, donde \texttt{Alt+rueda} hace zoom vertical; \texttt{Shift+Alt+rueda} hace lo mismo aquí); con la herramienta de selección (1), arrastrar sobre un carril vacío traza un rectángulo de selección, y con otra herramienta, o sin entrar en el modo de selección, arrastrar sobre un carril vacío desplaza en horizontal, y los botones de octava mueven la ventana doce semitonos.
 
 \subsection{El cabezal de reproducción sigue al motor}
 
@@ -78,16 +78,20 @@ contradicen.
 
 La visita guiada lo dice claramente: \textbf{la tecla numérica 2 es la herramienta
 de dibujo}; haz clic en el rollo y una nota cae ahí. Una nota recién dibujada dura
-1 pulso por defecto. La posición de caída procede del clic: horizontal para el tiempo,
+una negra (960 ticks) por defecto. La posición de caída procede del clic: horizontal para el tiempo,
 vertical resuelta a partir de la coordenada y en un carril de altura. Una vez dibujada,
 arrastra la nota con la herramienta de selección (1) para cambiar el tiempo o la altura,
-o con la herramienta lápiz (2) para cambiar la duración.
+o con la herramienta lápiz (2) para cambiar la duración. También puedes soltar una nota sin cambiar de herramienta: doble clic con la herramienta de selección (1) en un carril vacío deja ahí una nota de la duración predeterminada de 1 pulso, con el inicio ajustado a la cuadrícula actual, igual que con un clic del lápiz.
 
 \paragraph{Cinco herramientas (teclas numéricas 1–5)}El rollo tiene cinco herramientas, que se cambian con las teclas numéricas 1–5:
 \begin{itemize}
-  \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección.
-  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración.
+  \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección. Excepción: dentro de los 6 px del borde derecho de una nota, arrastrar cambia su duración en vez de moverla; hacer doble clic en el vacío dibuja una nota allí.
+  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración. Una nota recién dibujada dura por defecto una negra (960 ticks), sea cual sea la cuadrícula actual; solo su inicio se ajusta a la cuadrícula. Si no hay pista MIDI o ningún clip que cubra esa posición, se crea automáticamente (la línea de estado lo indica) y la nota se escribe en él; si ya existe una nota en la misma altura y tick, la nueva se rechaza.
   \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto.
+
+  \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección; doble clic en un carril vacío deja una nota de 1 pulso.
+  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración.
+  \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto; mantén y barre varias notas para cortar cada nota que el barrido cruce, cada corte ajustado a la cuadrícula, en una sola confirmación al soltar.
   \item 4 Velocidad: haz clic en la barra de velocidad de una nota y arrastra hacia arriba o hacia abajo en el carril de velocidad inferior para cambiar la velocidad.
   \item 5 Borrador: haz clic en una nota para borrarla; barre una serie de notas para borrarlas de una vez, en una sola confirmación.
 \end{itemize}
@@ -95,7 +99,7 @@ o con la herramienta lápiz (2) para cambiar la duración.
 \subsection{Seleccionar y arrastrar}
 \label{sec:ch04-note-drag}
 
-Hacer clic en una nota la selecciona. Arrastrar mueve todo el grupo seleccionado: si la nota arrastrada forma parte de una selección de varias notas, arrastrarla con la herramienta de selección (1) mueve todas juntas y con el lápiz (2) cambia la duración de todas; si no forma parte de una selección múltiple, solo se mueve esa nota (o solo cambia su duración con el lápiz). También se puede mover toda la selección con el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer.
+Hacer clic en una nota la selecciona. Arrastrar mueve todo el grupo seleccionado: si la nota arrastrada forma parte de una selección de varias notas, arrastrarla con la herramienta de selección (1) mueve todas juntas y con el lápiz (2) cambia la duración de todas; si no forma parte de una selección múltiple, solo se mueve esa nota (o solo cambia su duración con el lápiz). También se puede mover toda la selección con el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer. La duración mínima equivale al paso de ajuste actual; con el ajuste desactivado es 1 tick. Tenga en cuenta la excepción de la herramienta de selección: arrastrar dentro de los 6 px del borde derecho de una nota cambia su duración, mientras que arrastrar cualquier otra parte la mueve; con el lápiz, arrastrar una nota existente en cualquier parte cambia su duración.
 
 Con la herramienta de selección (1), pulsa y arrastra sobre un espacio vacío para
 trazar un rectángulo de selección: al soltar, quedan seleccionadas todas las notas
@@ -107,7 +111,7 @@ notas dentro de la ventana de alturas visible en ese momento; las alturas fuera 
 ventana nunca se seleccionan, aunque el rectángulo las cubra. Hacer clic en el vacío
 sin arrastrar sigue limpiando la selección.
 
-Una nota seleccionada se marca con un borde de 2px en el color de selección, que cambia con el tema; su relleno no cambia y sigue indicando la velocidad. Hacer Shift/Cmd+clic en una nota la añade a la selección o la quita de ella; Cmd/Ctrl+A selecciona todas las notas del ámbito actual del piano roll, solo las que están dentro de la ventana de alturas visible.
+Una nota seleccionada se marca con un borde de 2px en el color de selección, que cambia con el tema; su relleno no cambia y sigue indicando la velocidad. Hacer Shift/Cmd+clic en una nota la añade a la selección o la quita de ella; Cmd/Ctrl+A selecciona todas las notas del ámbito actual del piano roll, las notas realmente dibujadas en la ventana actual del rollo (limitadas tanto por la ventana de alturas visible como por la ventana temporal horizontal).
 
 \begin{figure}[htbp]
 \centering
@@ -129,19 +133,21 @@ Una nota seleccionada se marca con un borde de 2px en el color de selección, qu
 Tres controles en la cabecera del rollo deciden dónde cae una edición: el botón de
 valor de rejilla (muestra el valor actual, por ejemplo \texttt{1/16}, y abre la
 lista de 1/1 a 1/64), el botón de modificador (Regular, Con puntillo, Tresillo) y
-el interruptor Snap del piano roll (activado/desactivado). Todo se calcula a
+el interruptor Snap del piano roll (activado/desactivado, activado por omisión). Todo se calcula a
 960 PPQ: en 4/4 por omisión, una rejilla 1/16 regular vale 240 ticks, una con
-puntillo 1,5 veces más y una de tresillo 2/3. La línea de estado al pie del rollo
+puntillo 1,5 veces más y una de tresillo 2/3. La línea de estado en la cabecera del rollo
 dice «Ajuste 1/16 $\cdot$ PPQ 960 $\cdot$ rango de alturas», y muestra \texttt{OFF}
 cuando el ajuste está apagado.
 960 PPQ es la precisión del sistema de coordenadas: el paso de ajuste sigue
 siempre el valor de rejilla actual, y 240 ticks es solo el valor del paso 1/16
 por omisión, no un paso fijo.
 
+La rejilla parte de 3840 ticks fijos, divididos por la mitad en cada paso e independientes del compás: los siete valores regulares son 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) y 60 (1/64) ticks; con puntillo se multiplica por 3/2 y en tresillo por 2/3.
+
 Con el ajuste encendido, el punto donde cae el lápiz, el arrastre y el cambio de
-duración de las notas, el punto de corte de las tijeras, la duplicación y el
+duración de las notas, el punto de corte de las tijeras y el
 desplazamiento por rejilla con las flechas se redondean a la línea de rejilla más
-cercana; justo entre dos líneas gana la más tardía. Durante el arrastre la nota
+cercana; duplicar no redondea: desplaza una rejilla entera (inicio más una rejilla), y con el ajuste apagado el paso de rejilla es 0, así que la copia cae en el mismo tick que el original y se solapa con él; justo entre dos líneas gana la más tardía. Durante el arrastre la nota
 salta de línea en línea como vista previa y solo se confirma al soltar, en una sola
 operación; si el desplazamiento no cruza ninguna línea, al soltar no cambia nada.
 Con el ajuste apagado ya no se redondea: el lápiz y el arrastre toman el tick
@@ -152,43 +158,96 @@ La cuantización no lee este interruptor: «Editar $\to$ Cuantizar notas (Quanti
 diálogo es la misma lectura que la rejilla actual del rollo; las notas se alinean
 a ella aunque el ajuste esté apagado.
 
+El paso de rejilla, el modificador (recto / con puntillo / tresillo) y el interruptor de ajuste son solo estado de vista: no se guardan con el proyecto ni con los ajustes, y al reiniciar se vuelve a una rejilla recta de 1/16 con el ajuste activado.
+
 \section{Velocidad, cuantización y herramientas de escala}
 
 \subsection{Velocidad}
 \label{sec:ch04-velocity}
 
 En el carril de velocidad inferior, cada nota tiene una barra vertical cuya altura es
-su velocidad. Con varias notas seleccionadas, arrastrar una barra cambia la velocidad de todas las notas seleccionadas a la vez (un paso de deshacer); el rollo muestra la altura de las barras en tiempo real mientras arrastras. Haz doble clic en una barra para restaurar la velocidad predeterminada 100; las notas nuevas también empiezan en 100. Un campo numérico de velocidad permite introducir un valor exacto. En el carril de velocidad, la posición del puntero determina directamente la velocidad absoluta, 0--127: arrastrar fuera del carril se limita a los extremos (127 arriba, 0 abajo); mientras se arrastra, el rollo solo muestra una vista previa de la altura de la barra --- el proyecto se escribe solo al soltar. El campo numérico de velocidad y la entrada de accesibilidad (a11y) también aceptan valores exactos de 0--127.
+su velocidad. Con varias notas seleccionadas, arrastrar una barra cambia la velocidad de todas las notas seleccionadas a la vez (un paso de deshacer); el rollo muestra la altura de las barras en tiempo real mientras arrastras. Haz doble clic en una barra para restaurar la velocidad predeterminada 100; las notas nuevas también empiezan en 100. Un campo numérico de velocidad permite introducir un valor exacto. En el carril de velocidad, la posición del puntero determina directamente la velocidad absoluta, 0--127: arrastrar fuera del carril se limita a los extremos (127 arriba, 0 abajo); mientras se arrastra, el rollo solo muestra una vista previa de la altura de la barra --- el proyecto se escribe solo al soltar. El campo numérico de velocidad y la entrada de accesibilidad (a11y) también aceptan valores exactos de 0--127. La barra arrastrada toma el valor absoluto de la posición del puntero; las demás notas seleccionadas se mueven con el mismo delta, conservan sus diferencias de velocidad y se limitan cada una a 0--127. Toda la selección cambia solo cuando la barra arrastrada pertenece a la selección; en caso contrario solo cambia la nota arrastrada. Si hay varias notas seleccionadas y la barra del doble clic pertenece a la selección, el doble clic restaura toda la selección a la velocidad predeterminada 100. Con velocidad 0, la altura de la barra es 0 y no se puede hacer clic en ella; usa el campo numérico de velocidad para introducir un valor mayor que 0. El campo numérico de velocidad actúa sobre una sola nota cada vez; con varias notas seleccionadas, selecciona primero solo una o ajusta arrastrando.
+
+Arrastrar una barra de velocidad de una selección múltiple no pone todo el grupo en el valor absoluto del puntero: el grupo sigue el delta de la barra arrastrada, limitado por nota a 0--127, así que una selección desigual sigue desigual y solo se aplana en los extremos; una sola barra sigue el valor absoluto de la posición del puntero. Una barra arrastrada a velocidad 0 ya no se puede tocar ni arrastrar de vuelta en el carril; se recupera con el cuadro numérico de velocidad, con doble clic para restaurar el valor por omisión 100, o deshaciendo. La fluctuación de velocidad de humanizar se limita a un mínimo de 1 y nunca baja una nota a 0, a diferencia del arrastre, que sí puede llegar a 0.
+El campo numérico de velocidad se aplica a exactamente una nota seleccionada: seleccione una sola nota antes de escribir un valor (arrastrar una barra de velocidad sigue cambiando todas las notas seleccionadas a la vez).
+\paragraph{Canal MIDI}Haga clic derecho en una nota seleccionada y elija Canal +1 / Canal -1 para cambiar su canal MIDI de 1 en 1, dentro de 0--15; en el límite no se mueve y un mensaje lo indica. Una nota cuyo canal nunca se fijó no tiene canal y sigue a la pista. La línea de estado muestra el canal actual (o que sigue a la pista) y recuerda que puede cambiarse con clic derecho.
+
+\subsection{Carriles de expresión, curvas de pitch bend y MPE}
+
+La zona de expresión al pie del rollo tiene cinco carriles en el modelo: Velocity, ModWheel (CC1), Expression (CC11), Sustain (CC64) y PitchBend (0--127, 64 es el centro). La interfaz solo expone el carril de velocidad (véase la sección anterior); los otros cuatro no tienen conmutador dentro del rollo. Los puntos de CC1, CC11 y CC64 viven en el carril de automatización \texttt{midiCc} de la pista (escritos vía automatización MCP, valores 0--127), y el carril de pitch bend cae en un destino \texttt{midiCc} con el número de controlador interno 120; la acción aether \texttt{piano-roll:expression-point} escribe un punto central de pitch bend (normalizado 0.5, es decir 64) en el cabezal.
+
+Cada nota puede llevar además una curva de pitch bend \texttt{pitchBendCurve}: los puntos son pares (tick, cents) con ticks absolutos en orden estrictamente ascendente; un tick repetido se rechaza (\texttt{PitchBendTicksNotAscending}) y cents va de -1200--1200. Hay dos vías de escritura: reemplazar la curva entera (\texttt{setNotePitchShape}, o \texttt{pitchBendCurve} al crear la nota; curva vacía significa sin bend) y añadir/cambiar/borrar puntos sueltos (\texttt{setNotePitchBendPoint}: cents entero inserta o cambia, \texttt{null} borra el punto de ese tick).
+
+El aftertouch es una superficie dividida --- descartado al importar, usable en vivo: la importación SMF descarta el aftertouch polifónico (0xA0) y el de canal (0xD0) porque el modelo no tiene ese campo, y el informe de importación los nombra; el aftertouch de canal en vivo (0xD0), en cambio, se recibe y se mapea a presión MPE (valor dividido por 127). MPE guarda por cada uno de los 16 canales pitch bend, presión de aftertouch (0--1) y timbre/slide CC74 (0--1), consumidos de forma independiente según el canal de cada voz; mientras no llegue modulación MPE distinta de cero corre por una vía rápida de coste cero que no cambia la interpretación normal.
 
 \subsection{Cuantizar y humanizar}
 
-Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; después de eso, el Valor de rejilla sigue la rejilla actual del rollo (el valor de rejilla del diálogo está vinculado de forma bidireccional a la rejilla del rollo), así que el diálogo se abre con la rejilla que el rollo esté usando. la intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»).
+Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; después de eso, el Valor de rejilla sigue la rejilla actual del rollo (el valor de rejilla del diálogo está vinculado de forma bidireccional a la rejilla del rollo), así que el diálogo se abre con la rejilla que el rollo esté usando. La intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»).
 
-Editar $\to$ Humanizar notas... abre el diálogo de humanización con variación de tiempo, variación de velocidad y semilla base para que el resultado mecánico suene más natural. La intensidad pertenece solo a la sección de cuantización, no a los parámetros de humanización. Ambas operaciones afectan solo a la selección actual, o a todo el clip si no hay notas seleccionadas.
+Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; después de eso, el Valor de rejilla sigue la rejilla actual del rollo (el valor de rejilla del diálogo está vinculado de forma bidireccional a la rejilla del rollo), así que el diálogo se abre con la rejilla que el rollo esté usando. la intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»). Sin un clip seleccionado, cuantizar y humanizar se rechazan y el diálogo indica «Sin clip seleccionado: selecciona primero un clip»; nunca se aplican a todo el proyecto.
+
+Editar $\to$ Humanizar notas... abre el diálogo de humanización con variación de tiempo, variación de velocidad y semilla base para que el resultado mecánico suene más natural. La intensidad pertenece solo a la sección de cuantización, no a los parámetros de humanización. Ambas operaciones afectan solo a la selección actual, o a todo el clip si no hay notas seleccionadas. La variación de tiempo es un desplazamiento de microtiempo dentro de ±240 micro ticks; un valor mayor que 240 se satura en silencio a ±240, y la variación de velocidad está limitada a 0--127.
+
+Cuantizar y humanizar son el mismo diálogo («Humanizar $\cdot$ Cuantizar»); las dos entradas de menú solo difieren en qué sección recibe el foco al abrirse: Cuantizar enfoca la sección de cuantización y Humanizar la de humanización.
+Ambas entradas abren el mismo diálogo; solo cambia dónde cae el foco al abrirlo.
 
 El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual; al abrir su lista se elige de 1/1 a 1/64. Arriba está el interruptor «Snap del piano roll» (Sí / No), y el botón contiguo «Cambiar el carácter de rejilla» alterna «Regular / Con puntillo / Tresillo». Con el snap desactivado, dibujar, arrastrar, dividir, copiar y mover con precisión ya no se alinean a la rejilla; Cuantizar sigue usando la rejilla elegida en el diálogo.
 
-\paragraph{Swing} El diálogo de cuantización también incluye una entrada Swing (0--100\%). Con 0\% la rejilla es recta; con 100\% la segunda línea de cada par se retrasa media división, y los valores intermedios se escalan proporcionalmente. Las notas se ajustan a la línea más cercana (en caso de empate, la posterior); las que ya están en la rejilla solo quedan intactas mientras el Swing sea 0\%: con el Swing por encima de cero, las propias líneas se mueven, así que las notas de las líneas pares se quedan y las de las líneas impares se mueven con su línea retrasada.
+\paragraph{Humanizar: valores por defecto y modelo estructurado} En la sección «Humanizar» de la GUI, el jitter de tiempo y el de velocidad valen 10 por defecto, y la semilla base es por defecto la semilla del proyecto; la semilla se deriva por pista, así que la misma semilla en la misma pista reproduce el mismo resultado. La GUI solo ofrece jitter uniforme, sin elección de modelo; MCP \texttt{humanizeClip} tiene además un modelo estructurado \texttt{model=structured} ($\sigma$ gaussiano por defecto un tercio de la amplitud del jitter, coeficiente autorregresivo $\alpha$ por defecto 800‰ y máximo 950‰). Es una asimetría GUI/MCP: el modelo estructurado solo se alcanza por MCP.
+
+\paragraph{Swing} El diálogo de cuantización también incluye una entrada Swing (0--100\%). Con 0\% la rejilla es recta; con 100\% la segunda línea de cada par se retrasa media división, y los valores intermedios se escalan proporcionalmente. Las notas se ajustan a la línea más cercana (en caso de empate, la posterior); las que ya están en la rejilla solo quedan intactas mientras el Swing sea 0\%: con el Swing por encima de cero, las propias líneas se mueven, así que las notas de las líneas pares se quedan y las de las líneas impares se mueven con su línea retrasada. Tenga en cuenta que no es la misma escala que el swing de la caja de ritmos: el swing de batería va en por mil, 500‰ recto y máximo de interfaz 700‰ (núcleo de generación y MCP hasta 1000‰), mientras que el swing de cuantización es 0\% recto y al 100\% desplaza media celda. Convertido por cantidad de desplazamiento con el mismo ancho de celda, cuantizar al 50\% equivale a unos 625‰ de batería, el 80\% a unos 700‰ y el 100\% a unos 750‰, ya por encima del máximo de la interfaz de batería.
 
 \screenshot{ch04-humanize-dialog}{El diálogo de cuantización y humanización: la sección Cuantizar tiene Valor de rejilla, Carácter de rejilla, Swing e Intensidad; Humanizar tiene variación de tiempo, variación de velocidad y semilla base}
+
+Cuantizar mueve solo el tick inicial de cada nota; las duraciones y los puntos finales no se cuantizan, así que no sirve para ordenar los finales. El microtiempo existente se escala con la intensidad, y con intensidad 100 vuelve a 0. Humanizar parte de una fluctuación de tiempo y otra de velocidad de 10 cada una, con la semilla base tomada por omisión del \texttt{rng\_seed} del proyecto, de modo que la misma semilla da el mismo resultado; la fluctuación de tiempo mueve solo el microtiempo, nunca el tick inicial. La superficie MCP tiene tres equivalentes de clip completo: \texttt{quantizeClip} solo acepta \texttt{gridTicks} (cualquier número de ticks distinto de cero) y \texttt{strengthPermille}, sin campo de swing ni forma de pasar un paso de valor de nota; \texttt{humanizeClip} añade un modelo de fluctuación \texttt{structured}; \texttt{velocityShapeClip} da forma a las velocidades en bloque, por omisión zona de confort 65--95, suelo de acento 101 y notas fantasma 35--50.
+
+\subsection{Microtiming, valores de humanización y operaciones MCP por lotes}
+
+Cada nota puede llevar un desplazamiento de microtiming, \texttt{micro\_timing\_ticks} (de $-240$ a $+240$ ticks, guardado con el proyecto, ninguno por omisión): solo mueve el momento en que suena, no el inicio ni la duración de la nota. Cuantizar retira el microtiming en proporción a la intensidad: al 100\,\% se borra y con intensidades menores se conserva más; humanizar escribe su variación de tiempo en el microtiming (limitado al tope duro de $\pm240$ ticks); el botón «Borrar microtiming» de la cabecera del rollo lo borra para la selección (o para todo el clip sin selección). Por MCP, el campo \texttt{microTimingTicks} de \texttt{setNoteExpression} lee y escribe el valor (de $-240$ a $+240$; \texttt{null} lo borra; esa operación recibe los tres campos de expresión juntos).
+
+Valores de humanización: variación de tiempo 10 ticks, variación de velocidad 10, y la semilla base es por omisión la semilla del proyecto; la semilla efectiva se deriva por pista, de modo que el mismo par (semilla, pista) repite la misma sensación y pistas distintas reciben secuencias de variación distintas. La intensidad de cuantización escala el microtiming proporcionalmente, y cuantizar solo cambia los inicios de las notas, nunca las duraciones. Cuantizar y humanizar actúan sobre la selección actual, o sobre todo el clip si no hay notas seleccionadas; sin clip seleccionado se niegan a ejecutarse y piden seleccionar primero un clip. Si el clip seleccionado no contiene notas, el diálogo informa de que el clip seleccionado no contiene notas (la línea de error no está localizada y se muestra en chino: 选中的片段里没有音符) y no aplica nada.
+
+Operaciones por lotes sobre un clip entero por MCP (cada una un paso de deshacer; el clip destino viene del \texttt{clipId} superior):
+\begin{itemize}
+  \item \texttt{quantizeClip}: ajusta el inicio de cada nota al múltiplo más cercano de \texttt{gridTicks}, con \texttt{strengthPermille} 1000 por omisión (ajuste completo) y el microtiming retirado proporcionalmente. No tiene parámetro de swing: una asimetría con el diálogo de la interfaz, donde el swing sí se puede ajustar.
+  \item \texttt{humanizeClip}: añade variación determinista de microtiming (\texttt{timeJitterTicks}, 0 por omisión) y de velocidad (\texttt{velocityJitter}, 0 por omisión); la semilla es obligatoria y se deriva por pista. El modelo de variación es \texttt{uniform} por omisión; \texttt{structured} superpone una distribución gaussiana, suavizado autorregresivo de segundo orden, un modo de sensación de estados ocultos y correlación de largo alcance, con valores por omisión de 800‰ de coeficiente autorregresivo, 800‰ de permanencia del estado oculto, 810‰ de exponente de Hurst y 500‰ de peso de mezcla de largo alcance.
+  \item \texttt{velocityShapeClip}: mapea las velocidades a bandas por rol: zona de confort 65--95 por omisión, suelo de acentos 101, notas fantasma 35--50; \texttt{strengthPermille} 1000 por omisión y \texttt{jitter} dentro de banda $\pm3$; la semilla es obligatoria y se deriva por pista.
+  \item \texttt{chordStaggerClip}: retrasa una tras otra las notas de cada grupo de acorde con el mismo inicio; \texttt{staggerTicks} es el paso nominal (1--240 ticks, el paso real varía según la semilla dentro de $\pm25\,\%$); la dirección es \texttt{up} por omisión (notas graves primero) y \texttt{down} pone primero las agudas; el \texttt{jitterTicks} extra por nota es 0 por omisión (0--240), escrito mediante el microtiming y limitado a $\pm240$; los grupos de una sola nota no se tocan.
+  \item \texttt{invertClip}: refleja cada nota alrededor de \texttt{axisPitch} (por omisión, el punto medio del rango de alturas del clip); \texttt{retrogradeClip}: refleja la disposición dentro de su tramo ocupado, sin cambiar duraciones; \texttt{transposeClip}: desplaza cada nota \texttt{deltaPitch} semitonos (de $-128$ a $127$).
+\end{itemize}
+
+\subsection{Microtiempo, la superficie de cuantización MCP y velocidad relativa}
+
+El jitter de tiempo al humanizar no mueve el tick de inicio de una nota; escribe el microtiempo \texttt{micro\_timing\_ticks} de cada nota ($-240$ a $240$ ticks, ausente significa 0; a 960 PPQ $\pm240$ ticks es una semicorchea $\pm$1/16), y la reproducción y la exportación suenan en «tick de inicio más microtiempo». Cuantizar mueve solo la posición de inicio y nunca cambia la duración de la nota, mientras escala el microtiempo existente hacia 0 según la fuerza: al 100\,\% se borra, al 0\,\% se conserva tal cual. El botón «Borrar microtiempo» del diálogo Humanizar/Cuantizar restablece el microtiempo en el mismo ámbito que cuantizar (la selección si hay notas seleccionadas, si no todo el clip). En el diálogo, el jitter de tiempo y el de velocidad valen 10 por defecto; el de velocidad acepta 0--127 con el resultado limitado a 1--127, y el de tiempo tiene un techo efectivo de 240 ticks (valores mayores se truncan a $\pm240$).
+
+Las mismas operaciones por lotes también se exponen vía MCP, sobre todo el clip indicado por \texttt{clipId}: \texttt{quantizeClip} requiere \texttt{gridTicks} ($\ge1$; 240 es una semicorchea a 960 PPQ) y \texttt{strengthPermille} es 0--1000, por defecto 1000 (ajuste completo); \texttt{humanizeClip} requiere \texttt{seed}, \texttt{timeJitterTicks} y \texttt{velocityJitter} valen 0 por defecto (a diferencia del 10 del diálogo), los resultados de velocidad también se limitan a 1--127, \texttt{model} es \texttt{uniform} por defecto (el mismo jitter uniforme del diálogo) con un modelo opcional \texttt{structured} (gaussiano más suavizado autorregresivo, solo MCP; el diálogo no lo ofrece), cuyos \texttt{timingStdTicks} y \texttt{velocityStd} valen por defecto la amplitud correspondiente dividida entre 3 (mínimo 1) y \texttt{arAlphaPermille} es 0--950, por defecto 800; \texttt{velocityShapeClip} requiere \texttt{seed} y mapea las velocidades a bandas por rol (confort \texttt{comfortMin}--\texttt{comfortMax} por defecto 65--95, acento \texttt{accentMin} por defecto 101, fantasma \texttt{ghostMin}--\texttt{ghostMax} por defecto 35--50), \texttt{strengthPermille} por defecto 1000 y el \texttt{jitter} en banda por defecto $\pm3$, techo 20; \texttt{chordStaggerClip} requiere \texttt{seed} y \texttt{staggerTicks} (1--240), \texttt{direction} por defecto \texttt{up} (graves primero), \texttt{jitterTicks} por defecto 0, y el escalonado se escribe vía microtiempo bajo el límite $\pm240$.
+
+Arrastrar una barra de velocidad con varias notas seleccionadas es relativo: todo el grupo recibe el mismo delta relativo, cada nota conserva su diferencia con las demás y se limita individualmente a 0--127, en vez de llevarlas todas a un mismo valor. El campo numérico de velocidad, en cambio, actúa sobre exactamente una nota: sin selección o con varias notas, la entrada se rechaza en voz alta con un motivo, nunca se aplica en silencio a una sola.
+
+\subsection{Menú contextual del piano roll}
+
+Al hacer clic derecho en el área de desplazamiento del piano roll se abre su menú contextual, con cuatro elementos: \textbf{Humanizar...}, \textbf{Cuantizar...}, \textbf{Canal +1}, \textbf{Canal -1}. Humanizar... y Cuantizar... abren el mismo diálogo de humanización/cuantización que las entradas del menú Editar del apartado anterior; no se repiten aquí. Canal +1 / -1 desplaza el canal MIDI de todas las notas seleccionadas en uno hacia arriba o abajo, limitado a 0--15; sin notas seleccionadas no cambia nada y la línea de estado pide seleccionar notas primero.
 
 \subsection{Herramientas de escala y acordes}
 
 La versión actual ofrece etiquetas de tecla en los carriles de altura como
-referencias de altura; si existen herramientas independientes de generación de
-escalas o acordes depende de la compilación que uses — no des por sentada una entrada
-que no esté presente. Editar $\to$ Caja de ritmos (Drums)... sí existe y
+referencias de altura; las herramientas independientes de generación de escalas o acordes no se
+ofrecen en esta versión; los nombres de acordes pueden escucharse en Aether (sin generación por lotes). Editar $\to$ Caja de ritmos (Drums)... sí existe y
 puede generar un clip de batería\index{generador de batería (drum generator)} a partir de estilo, complejidad y semilla.
 
-\subsection{Generación de batería: inicio rápido y resolución de problemas}
+El ajuste a la escala solo existe mediante la corrección de tono (OTCP): un diálogo GUI más las herramientas MCP \texttt{yeban\_correct\_pitch}, \texttt{yeban\_correct\_pitch\_job} y \texttt{yeban\_correct\_pitch\_notes}. Términos: \texttt{keyRoot} 0--11; \texttt{scale} acepta ocho nombres (\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}); solo se ejecuta \texttt{mode} \texttt{snapNotes} (\texttt{regenerate}/\texttt{notesOnly} se rechazan); \texttt{tuningHz} por defecto 440; solo monofónico; primero propuesta, luego entrega. La tabla completa de parámetros está en el registro de edición de audio. El botón de tonalidad de la barra de transporte recorre 31 posiciones (incluida sin armadura); la etiqueta siempre dice «tónica mayor/menor» y sin tonalidad muestra «---». Un texto de modo eclesiástico guardado en disco se pliega a la armadura mayor padre más \texttt{is\_minor}; la identidad del modo no se guarda. La armadura solo se muestra y se refleja en el resumen de la canción; no gobierna el ajuste, el resaltado ni la transposición en el rollo. La generación con \texttt{yeban\_propose\_section} acepta 16 nombres de modo para \texttt{scale} más grafías como «C minor», normalizadas, con alias como \texttt{ionian}=\texttt{major} y \texttt{aeolian}=\texttt{natural\_minor}; conceptos en el capítulo 4 de teoría musical. La pista de acordes es una tira de demostración fija de cinco bloques Cm9/AbMaj7/Fm11/G7\#9/Cm11; la velocidad de audición es fija 96, suena por la pista seleccionada o la primera (crea una si no hay) e ignora la tonalidad del proyecto. Su visibilidad no se guarda y reabre plegada; la celda de acorde de la barra de estado siempre dice (none), sin reconocimiento en vivo. El rollo no tiene resaltado dentro de la escala, plegado a la escala ni ajuste al dibujar a una escala; el ajuste a rejilla y a escala son cosas distintas. Tres vocabularios: ocho nombres OTCP, 16 de generación y solo mayor/menor para la tonalidad del proyecto; el mismo dorian aparece como \texttt{dorian}, \texttt{dorian} y la armadura mayor padre.
 
-«Editar $\to$ Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
+\subsection{Caja de ritmos: inicio rápido y resolución de problemas}
 
-Cinco entradas y un interruptor: estilo (uno), complejidad (0--100), intensidad (0--100), swing (500--700‰), compases (1--16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.
+«Editar $\to$ Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería <estilo> Drums, instalan en ella el kit por defecto y crean también una pista de retorno auxiliar <estilo> Drum Bus con los efectos de bus (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
+
+Cinco entradas numéricas, una selección de estilo y un interruptor: estilo (uno), complejidad (0--100), intensidad (0--100), swing (interfaz 500--700‰, núcleo/MCP 500--1000‰), compases (1--16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.
 
 La generación se envía como una edición deshacible. Si la pista destino ya tiene una fuente sonora (muestreador o cadena de dispositivos), su kit no se sustituye; tampoco se sobrescriben los efectos de la misma familia ni las pistas de automatización existentes: los ajustes del usuario tienen prioridad.
 
 \paragraph{Resolución de problemas de la batería} Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «没有撤销会话，无法生成» (la línea de error de este diálogo aún no está localizada: en la interfaz en español se muestra en chino). Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo~\ref{ch:troubleshooting}: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.
+
+Al final de este capítulo, la sección «Inicio rápido de la máquina de tambores» resume brevemente lo mismo.
 
 \section{Resumen: acciones frecuentes}
 
@@ -197,6 +256,13 @@ detalles quedan en las secciones indicadas.
 
 \begin{itemize}
   \item \textbf{Zoom y desplazamiento.} La rueda normal mueve la ventana de alturas, Shift+rueda desplaza el tiempo en horizontal y Shift+Alt+rueda hace zoom horizontal; los botones de zoom horizontal, Shift+Alt+rueda y los atajos Cmd/Ctrl+= / Cmd/Ctrl+- comparten la misma entrada de zoom; véase \ref{sec:ch04-zoom}.
+  \item \textbf{Transponer.} Selecciona las notas; \texttt{↑}/\texttt{↓}
+  desplazan toda la selección un semitono y \texttt{Shift+↑}/\texttt{Shift+↓}
+  una octava. En el límite del ámbito de alturas, el grupo entero se limita en
+  conjunto y conserva su forma relativa. Los detalles de selección y arrastre
+  están en \ref{sec:ch04-note-drag}.
+
+  \item \textbf{Zoom y desplazamiento.} La rueda normal mueve la ventana de alturas, Shift+rueda desplaza el tiempo en horizontal y Alt+rueda (o Shift+Alt+rueda) hace zoom horizontal; los botones de zoom horizontal, Alt+rueda y los atajos Cmd/Ctrl+= / Cmd/Ctrl+- comparten la misma entrada de zoom; véase \ref{sec:ch04-zoom}.
   \item \textbf{Transponer.} Selecciona las notas; Shift+Up/Down desplaza
   la selección una octava. Los detalles de selección y arrastre están en
   \ref{sec:ch04-note-drag}.
@@ -204,8 +270,13 @@ detalles quedan en las secciones indicadas.
   hacia abajo en el carril de velocidad inferior; véase \ref{sec:ch04-velocity}.
   \item \textbf{Copiar un clip.} En el área de arreglo, selecciona un clip MIDI ya escrito
   y pulsa Cmd/Ctrl+D; la copia se coloca justo después del original y tiene su propia
-  lista de notas, así que editar una no cambia la otra. Para volver al rollo, véase
+  lista de notas, así que editar una no cambia la otra. Con una selección de notas en el rollo, Cmd/Ctrl+D copia las notas seleccionadas una rejilla entera a la derecha (sin redondear a la línea más cercana); con el ajuste apagado el paso de rejilla es 0, así que la copia cae en el mismo tick que el original y se solapa con él. Para volver al rollo, véase
   \ref{sec:ch04-open}.
+
+  \item \textbf{Duplicar.} Con una selección de notas en el rollo, Cmd/Ctrl+D duplica las notas y la copia se desplaza una cuadrícula actual a la derecha; con el ajuste desactivado el paso de cuadrícula es 0, así que la copia cae en el mismo tick que el original; sin selección de notas duplica el clip seleccionado en el arreglo, la copia empieza al final del clip original y su nombre gana `` (Copy)''. La copia es un clip nuevo e independiente.
+  \item \textbf{Copiar un clip.} En el área de arreglo, selecciona un clip MIDI ya escrito
+y pulsa Cmd/Ctrl+D; la copia se coloca justo después del original y tiene su propia
+lista de notas, así que editar una no cambia la otra. Para volver al rollo, véase
 \end{itemize}
 
 \section{Edición por pasos y ayuda con acordes}
@@ -216,15 +287,47 @@ para ordenar el tiempo. No es un generador de melodías de un clic.
 
 Para los acordes, el enfoque disponible es dibujar varias alturas apiladas en el
 mismo momento y verificar de oído; la generación automática de progresiones de
-acordes queda fuera del alcance de este capítulo y no se describe como disponible.
+acordes queda fuera del alcance de este capítulo y no se describe como disponible. El análisis armónico está disponible por MCP: \texttt{yeban\_propose\_section} (con \texttt{includeMelody}) genera una melodía con \texttt{melody\_over\_chords} sobre el \texttt{ChordSpan} de la sección actual; la GUI no tiene entrada de análisis armónico.
 
-\section{Inicio rápido de la máquina de tambores}
+\section{Inicio rápido de la caja de ritmos}
 
-El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Editar $\to$ Rejilla de batería (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la longitud del patrón (1..=16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Seguenciación por pasos del capítulo de batería del manual de instrumentos.
+El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Editar $\to$ Rejilla de batería (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la ``Longitud del pattern'' (1--16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Secuenciación por pasos del capítulo de batería del manual de instrumentos.
+Las líneas de error de la rejilla de pasos se muestran actualmente en chino, independientemente del idioma de la interfaz.
 
 
 
-Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería, le instalan allí el kit de batería predeterminado (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
+Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería <estilo> Drums, le instalan allí el kit de batería predeterminado y crean también una pista de retorno auxiliar <estilo> Drum Bus con los efectos de bus (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
+
+\section{Corrección de tono (OTCP)}
+
+Para abrirla, selecciona un clip de audio y usa «Editar $\rightarrow$ Corrección de tono (OTCP)…»; las herramientas MCP \texttt{yeban\_correct\_pitch} (enviar), \texttt{yeban\_correct\_pitch\_job} (consultar el estado) y \texttt{yeban\_correct\_pitch\_notes} (leer la tabla de notas) hacen lo mismo. La corrección ajusta las notas detectadas en el clip a la tonalidad y la escala indicadas: cada nota recibe una altura MIDI objetivo, y su desviación se mide en cents.
+La descripción más completa y la resolución de problemas están más arriba en este capítulo, en la subsección «Generación de batería: inicio rápido y resolución de problemas».
+
+Parámetros: \texttt{keyRoot} es un entero de 0 a 11 (C=0); \texttt{scale} es un nombre de escala (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} es por defecto \texttt{snapNotes}, y v1 solo ejecuta ese modo (regenerate y notesOnly aún no están abiertos); \texttt{tuningHz} es la frecuencia de referencia, por defecto 440, en (0, 20000]; \texttt{autoMerge} en verdadero fusiona automáticamente la propuesta de entrega; \texttt{predictOnly} en verdadero solo predice notas, sin exportar ni entregar; \texttt{noteOps} es un array de objetos, que se pasa sin cambios a la edición de notas.
+
+Flujo: tras el envío, la corrección se ejecuta en un hilo en segundo plano; como máximo 4 tareas de corrección a la vez, y los envíos adicionales se rechazan de forma explícita. El envío devuelve un número de tarea (\texttt{jobId}), un estado y una ruta de recibo. Consulta el estado con el número de tarea: mientras no termine, devuelve las tablas de notas antes y después de la corrección y las mediciones; cuando termina con éxito, recoge la entrega, que sustituye el clip por el asset corregido (el asset antiguo se conserva, porque el historial aún lo referencia). Volver a consultar no crea una segunda propuesta. Cada fila de la tabla de notas indica el índice, el intervalo dentro del clip (segundos), la altura detectada $\rightarrow$ altura MIDI objetivo, la desviación (cents) y si se corrigió. Si no hay ningún proyecto activo al consultar, la entrega queda pendiente; abre el proyecto y vuelve a consultar.
+
+Nota: si la misma pista ya tiene un enlace de efecto externo OpenTune, el controlador y el efecto son alternativas: se rechaza una segunda corrección. Una tarea de solo predicción (\texttt{predictOnly}) no tiene exportación que entregar.
+\subsection{Campos de atributos de la nota}
+Cada nota tiene 13 campos. La altura, la velocidad, la duración y el canal (y la posición inicial) se pueden editar en esta ventana; el resto solo se puede escribir vía MCP.
+\begin{center}
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\textbf{Campo} & \textbf{Editable en la GUI} & \textbf{Por defecto} \\
+\texttt{id} & No (identidad) & — \\
+\texttt{start\_tick} & Sí: arrastrar / flechas & Posición del clic \\
+\texttt{duration\_ticks} & Sí: arrastre con lápiz, borde, Shift+$\leftarrow$/$\rightarrow$ & 960 ticks en nota nueva \\
+\texttt{pitch} & Sí: arrastrar / flechas & Fila de altura del clic \\
+\texttt{velocity} & Sí: carril de velocidad / campo numérico & 100 \\
+\texttt{channel} & Sí: clic derecho Canal +1 / -1 & None = sigue a la pista \\
+\texttt{probability} & Solo MCP & None = siempre suena \\
+\texttt{ratchet} & Solo MCP & None = 1 \\
+\texttt{micro\_timing\_ticks} & Solo MCP & None = 0 \\
+\texttt{slide} & Solo MCP & None \\
+\texttt{pitch\_bend\_curve} & Solo MCP & Vacío = sin bend \\
+\texttt{syllable} & Solo MCP & None \\
+\texttt{phonemes} & Solo MCP & Vacío \\
+\end{tabular}
+\end{center}
 
 \section{Mapa de temas de ayuda}
 
@@ -243,7 +346,8 @@ Seleccionar y arrastrar (arrastrar una nota / grupo con el teclado) & \texttt{ro
 Carril de velocidad & \texttt{roll-velocity-lane} \\
 Cuantizar y humanizar & \texttt{roll-quantize-humanize} \\
 Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
-Generación de batería: inicio rápido y resolución de problemas & \texttt{drum-generation} \\
+Caja de ritmos: inicio rápido y resolución de problemas & \texttt{drum-generation} \\
+Corrección de tono (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}
@@ -256,3 +360,7 @@ Generación de batería: inicio rápido y resolución de problemas & \texttt{dru
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Página oficial de Logic Pro: para contrastar cómo se organizan el piano roll, la cuantización y la edición de batería, y completar el contexto de producto de la edición MIDI.
 \end{itemize}
+
+MIDI Learn\index{MIDI Learn} tiene solo dos destinos: el volumen de la pista seleccionada y su panorámica. Como máximo 64 vínculos; un número de controlador vincula un solo destino, y un segundo vínculo del mismo número a otro destino se rechaza; el vínculo es independiente del canal MIDI, los valores siguen la curva CC7/CC10 sea cual sea el número vinculado; los vínculos viven en \texttt{settings.json} bajo \texttt{midi\_learn\_bindings} y nunca entran en el proyecto. El Learn de destino arbitrario (tabla de automation Learn) nunca se arma en la interfaz y sus vínculos no se persisten: nunca surte efecto, no lo presentes como función disponible. El accionamiento de Learn va limitado y deduplica valores iguales.
+
+El piano roll tiene cinco carriles de expresión: Velocity, CC1 (modulación), CC11 (expresión), CC64 (sostenido) y Pitch Bend. Los cuatro últimos se escriben como puntos \texttt{MidiCc}, y Pitch Bend usa el número de controlador ficticio 120. La exportación escribe los números tal cual, así que el pseudo 120 lleva semántica All Sound Off en el SMF exportado. Al importar, CC7 va al carril de volumen, CC10 al de panorámica y cualquier otro CC a un carril \texttt{MidiCc}; el aftertouch, el Program Change y los SysEx se descartan con motivo explícito.

@@ -143,6 +143,39 @@ fn table(lang: Language) -> &'static HashMap<String, String> {
     }
 }
 
+/// 历史标签展示文本（T-FIX-2016692）：稳定键+参数按当前语言渲染；
+/// 旧标签无键时走注册表映射；未命中原样显示 message。
+#[must_use]
+pub fn history_label_text(commit: &yeban_model::Commit) -> String {
+    history_label_text_in(crate::host::current_language(), commit)
+}
+
+/// 指定语言的历史标签展示文本（判据可直接喂语言）。
+#[must_use]
+pub fn history_label_text_in(lang: Language, commit: &yeban_model::Commit) -> String {
+    match commit.history_label() {
+        Some(label) => render(&tr_in(lang, &label.key), &label.params),
+        None => commit.message.clone(),
+    }
+}
+
+/// 顶栏分支名展示文本：空哨兵（无分支）按当前语言渲染「无分支」，
+/// 真分支名原样（T-FIX-2016692 F-02）。
+#[must_use]
+pub fn branch_name_text(label: &str) -> String {
+    branch_name_text_in(crate::host::current_language(), label)
+}
+
+/// 指定语言的顶栏分支名展示文本。
+#[must_use]
+pub fn branch_name_text_in(lang: Language, label: &str) -> String {
+    if label.is_empty() {
+        tr_in(lang, "无分支")
+    } else {
+        label.to_owned()
+    }
+}
+
 /// 解析本仓词表的简单 PO 形态（`msgid` / `msgstr` 与续行）。与
 fn parse_po(po: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();

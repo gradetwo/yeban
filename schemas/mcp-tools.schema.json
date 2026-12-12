@@ -92,7 +92,8 @@
             "yeban_render_master_start",
             "yeban_render_master_status",
             "yeban_freeze_track",
-            "yeban_unfreeze_track"
+            "yeban_unfreeze_track",
+            "yeban_cleanup_unused_assets"
           ]
         },
         "arguments": {
@@ -1153,6 +1154,25 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_unfreeze_track"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_cleanup_unused_assets"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_cleanup_unused_assets"
               }
             }
           }
@@ -3143,9 +3163,9 @@
               "type": "integer"
             },
             "format": {
-              "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
+              "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg / flac)。flac = 原生 FLAC 24-bit 无损 (确定性舍入、无抖动; 回执 container = FLAC、bitDepth = 24、headerBytes = 0)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
               "type": "string",
-              "enum": ["wav", "rf64", "bw64", "mp3", "ogg"]
+              "enum": ["wav", "rf64", "bw64", "mp3", "ogg", "flac"]
             },
             "frames": {
               "description": "⭐ 显式总帧数 (整数, 1..=172800000 即 1 小时 @ 48 kHz)。缺省 = 按工程末端推导 (默认路径, 与加这个实参之前逐字节相同)。⭐ 用途: 把本工具与 CLI `--export-wav --wav-frames` 的帧数**逐帧**对齐 (帧数是 `#250` 的 `C1` 判据\"两侧同 masterDigest\"的六个前置条件之一)。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 INVALID_PARAMETER_RANGE。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",
@@ -3294,6 +3314,26 @@
           "required": [
             "trackId"
           ]
+        },
+        "yeban_cleanup_unused_assets": {
+          "title": "yeban_cleanup_unused_assets",
+          "type": "object",
+          "additionalProperties": false,
+          "description": "未引用资产读数与清理（2016847）：confirm 缺省 false 只列清单；confirm:true 提交 RemoveAsset 并移出池字节，撤销可恢复。",
+          "properties": {
+            "confirm": {
+              "type": "boolean",
+              "description": "显式确认清理；缺省 false 只列清单"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
         }
       }
     },
@@ -9693,9 +9733,9 @@
               "type": "integer"
             },
             "format": {
-              "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
+              "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg / flac)。flac = 原生 FLAC 24-bit 无损 (确定性舍入、无抖动; 回执 container = FLAC、bitDepth = 24、headerBytes = 0)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
               "type": "string",
-              "enum": ["wav", "rf64", "bw64", "mp3", "ogg"]
+              "enum": ["wav", "rf64", "bw64", "mp3", "ogg", "flac"]
             },
             "frames": {
               "description": "⭐ 显式总帧数 (整数, 1..=172800000 即 1 小时 @ 48 kHz)。缺省 = 按工程末端推导 (默认路径, 与加这个实参之前逐字节相同)。⭐ 用途: 把本工具与 CLI `--export-wav --wav-frames` 的帧数**逐帧**对齐 (帧数是 `#250` 的 `C1` 判据\"两侧同 masterDigest\"的六个前置条件之一)。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 INVALID_PARAMETER_RANGE。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",

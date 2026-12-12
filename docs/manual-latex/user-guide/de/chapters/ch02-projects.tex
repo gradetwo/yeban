@@ -13,14 +13,14 @@
 
 
 Dieses Kapitel behandelt den gesamten Projektlebenszyklus: wie man ein Projekt erstellt, öffnet, speichert und wiederverwendet,
-dazu Yebans besonderes Modell „Rückgängig\index{Rückgängig / Zeitmaschine} ist Versionierung“. Am Ende sollten Sie Arbeit
+dazu Yebans besonderes Modell „Rückgängig\index{Rückgängig / Zeitmaschine (time machine / undo history)} ist Versionierung“. Am Ende sollten Sie Arbeit
 zuversichtlich speichern, wiederfinden und zu jedem früheren Zustand zurückkehren können.
 
 \section{Erstellen, Öffnen und Speichern}
 
-\subsection{Sieben Einträge im Datei-Menü}
+\subsection{Acht Einträge im Datei-Menü}
 
-Das Datei-Menü enthält sieben projektbezogene Einträge:
+Das Datei-Menü enthält acht projektbezogene Einträge:
 
 \begin{itemize}
   \item \textbf{Neues leeres Projekt}: ein Projekt mit nur dem Master-Bus.
@@ -30,15 +30,25 @@ Das Datei-Menü enthält sieben projektbezogene Einträge:
   \item \textbf{Speichern unter (Cmd/Ctrl+Shift+S)}: unter einem anderen Namen oder an einem anderen Ort speichern.
   \item \textbf{Als Vorlage speichern...}: den aktuellen Projektstand als Benutzervorlage sichern.
   \item \textbf{Projekt umbenennen...}: den Namen des aktuellen Projekts ändern.
+  \item \textbf{Projektinformationen...}: Autor, Projektbeschreibung und Tags bearbeiten.
 \end{itemize}
 
 Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern, Projekt umbenennen und Projektinformationen}
+
+Dateizuordnung und Doppelklick-Öffnen: Das Linux-DEB registriert den MIME-Typ \texttt{application/x-yeban} mit dem Desktop-Eintrag \texttt{Exec=yeban --open \%F}, ein Doppelklick auf eine \texttt{.yeban}-Datei öffnet sie also in Yeban; macOS deklariert die UTI \texttt{dev.yeban.project} mit \texttt{LSHandlerRank} auf \texttt{Owner}, auch dort öffnet der Doppelklick in Yeban. Das Windows-MSI hat keine ProgId- oder Erweiterungszuordnung, ein Doppelklick öffnet Yeban also nicht: Öffnen Sie aus der App heraus oder ordnen Sie im System manuell zu und starten Sie mit einem bloßen Pfad (\texttt{yeban-app <Pfad>.yeban}). Ein bloßes \texttt{.yeban}-Pfadargument muss auf eine existierende Datei zeigen und schließt \texttt{--open} aus; beides zusammen wird abgelehnt.
 
 \screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern und Projekt umbenennen}
 
 \subsection{Projekt umbenennen}
 
-„Projekt umbenennen...“ im Datei-Menü öffnet den Dialog zum Umbenennen, in dem der aktuelle Projekttitel bereits eingetragen ist. Ändern Sie ihn und bestätigen Sie mit Eingabe oder brechen Sie mit Esc ab; ein leerer Titel zeigt einen Fehler an und der Dialog bleibt geöffnet, der alte Titel bleibt erhalten. Die Bestätigung ändert nur den Projekttitel in den Metadaten, nicht den Dateinamen auf der Festplatte; die Änderung ist rückgängig zu machen (Cmd/Ctrl+Z) und wird beim nächsten Speichern in die Projektdatei geschrieben. Autor, Lizenz und Projektbeschreibung haben derzeit keinen Bearbeitungseintrag in der grafischen Oberfläche.
+„Projekt umbenennen...“ im Datei-Menü öffnet den Dialog zum Umbenennen, in dem der aktuelle Projekttitel bereits eingetragen ist. Ändern Sie ihn und bestätigen Sie mit Eingabe oder brechen Sie mit Esc ab; ein leerer Titel zeigt einen Fehler an und der Dialog bleibt geöffnet, der alte Titel bleibt erhalten. Die Bestätigung ändert nur den Projekttitel in den Metadaten, nicht den Dateinamen auf der Festplatte; die Änderung ist rückgängig zu machen (Cmd/Ctrl+Z) und wird beim nächsten Speichern in die Projektdatei geschrieben.
+
+\subsection{Projektinfo}
+
+„Projektinfo...“ im Datei-Menü öffnet den Projektinfo-Dialog, in dem Autor, Projektbeschreibung und Tags bearbeitet werden können; Tags stehen eine pro Zeile, Leerzeilen werden ignoriert. Lizenz und Attribution haben weiterhin keinen GUI-Bearbeitungseinstieg. Der Titel wird unter „Projekt umbenennen...“ geändert. Wohin diese Felder exportiert werden, zeigen die Metadaten-Tabellen in Kapitel 8.
+Autor, Projektbeschreibung und Tags lassen sich unter „Datei $\to$ Projektinformationen...“ bearbeiten (rückgängig zu machen, wird beim nächsten Speichern geschrieben); für die Lizenz gibt es derzeit keinen Bearbeitungseintrag in der grafischen Oberfläche.
 
 \subsection{Die Start-Projektauswahl}
 
@@ -56,6 +66,8 @@ Speichern ist atomar\index{Atomares Speichern}: Der Inhalt wird zuerst an einen 
 das Ziel erst, wenn er vollständig ist. Ein Stromausfall mitten im Schreiben kann kein halb geschriebenes
 Projekt hinterlassen — Sie erhalten entweder die neue Version oder die vorherige.
 
+Im Detail liegt die temporäre Datei im selben Verzeichnis wie das Ziel und heißt etwa \texttt{<Zieldateiname>.tmp-<ID>}; nach dem Schreiben und Synchronisieren (fsync) ersetzt sie das Ziel per atomarem Umbenennen, und unter Unix wird danach das Verzeichnis synchronisiert, um den Verzeichniseintrag zu bestätigen. Windows synchronisiert das Verzeichnis nicht; schlägt die Verzeichnissynchronisierung fehl, gilt das Speichern trotzdem als abgeschlossen, gibt aber eine Durability-Warnung aus und die Persistenz des Verzeichniseintrags ist unbestätigt — nach einem Stromausfall könnte im Extremfall der alte Name zurückkehren. Nach erfolgreichem Speichern werden im selben Verzeichnis veraltete temporäre Reste dieses Projekts über 3600 Sekunden mit weggeräumt.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.6cm, >=stealth,
@@ -63,7 +75,7 @@ Projekt hinterlassen — Sie erhalten entweder die neue Version oder die vorheri
   \node[box] (a) {New / from template};
   \node[box, right=of a] (b) {Edit project};
   \node[box, right=of b] (c) {Save (atomic)};
-  \node[box, below=of c] (d) {Recent / reopen};
+  \node[box, below=of c] (d) {Zuletzt geöffnet / erneut öffnen};
   \node[box, below=of b] (e) {Zurück über die Arrangement-Zeitmaschine};
   \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
   \draw[->] (b) -- (e); \draw[->] (e) -- (b);
@@ -76,6 +88,65 @@ Projekt hinterlassen — Sie erhalten entweder die neue Version oder die vorheri
 Die Speicherzelle der Statusleiste spiegelt den Zustand auf der Platte wider. Mit einem Zieldateipfad zeigt sie „Geöffnet: <Pfad>“; \texttt{save-succeeded=true} bedeutet hier nur, dass die Zelle nicht im Fehlerzustand ist, nicht dass der Inhalt geschrieben wurde. Ohne Zieldateipfad zeigt sie „Ungespeichert (das Projekt wurde noch nicht auf die Platte gespeichert)“ mit \texttt{save-succeeded=false}, und die Zelle wird rot dargestellt. Wird nach einem Absturz ein wiederhergestellter Entwurf geöffnet, dient der aktuelle Head als Speicherpunkt; der Inhalt gilt nicht allein deshalb als ungespeicherte Änderung, weil er von der Platte kam. Nach Änderungen mit ungespeicherten Änderungen zeigt dieselbe Zelle rot „Ungespeicherte Änderungen (noch nicht geschrieben)“; Rückgängig/Wiederholen bis zum Speicherpunkt schaltet sie zurück auf „Gespeichert: <Pfad>“. Rot bedeutet nur „noch nicht geschrieben“, keinen Fehler.
 
 Das Schließen des Fensters, das Anlegen eines leeren Projekts, das Öffnen eines anderen Projekts und das Anlegen aus einer Vorlage werden bei ungespeicherten Änderungen jedes Mal abgefangen: Es öffnet sich eine Bestätigungsebene mit dem Titel „Es gibt ungespeicherte Änderungen“. Die drei Schaltflächen hängen vom Einstieg ab --- beim Beenden „Speichern und beenden“, „Beenden ohne Speichern (Änderungen verwerfen)“ und „Abbrechen“; beim leeren Projekt „Speichern und fortfahren“, „Verwerfen und neu anlegen“ und „Abbrechen“; beim Öffnen „Speichern und öffnen“, „Verwerfen und öffnen“ und „Abbrechen“; bei der Vorlage „Speichern und fortfahren“, „Ohne Speichern fortfahren (Änderungen verwerfen)“ und „Abbrechen“. „Abbrechen“ bewirkt nichts; eine Speicher-Schaltfläche führt zuerst eine normale Speicherung aus und bleibt dort stehen, wenn das Schreiben scheitert (die Statuszeile verweist dann auf die Verwerfen-Schaltfläche); eine Verwerfen-Schaltfläche verwirft diese Änderungen, und auf dem Beenden-Pfad wird zusätzlich der Autosave-Entwurf des Projekts gelöscht, sodass das Wiederherstellungsfenster sie danach nicht mehr anbietet. Wer einen Rückweg behalten will, speichert vorher oder legt mit „Speichern unter“ eine Kopie an.
+
+Die drei Speicher-Einstiege unterscheiden sich in den Optionen: MCP \texttt{yeban\_save\_project} bietet \texttt{force} (die Keine-Änderung-Abkürzung ignorieren und trotzdem schreiben), \texttt{path} für Speichern unter (ein vorhandenes Ziel ist ein \texttt{CONFLICT} und wird nie überschrieben) und \texttt{includeUserPresets} (Standard true, bettet Benutzer-Presets ein); die CLI hat nur \texttt{--save-as}, ohne force und ohne Preset-Schalter; die GUI bettet Benutzer-Presets immer ein, und Speichern unter läuft über den Dateidialog mit Überschreib-Bestätigung. Beim Speichern wird außerdem eine exklusive Schreib-Empfehlungssperre auf der Projektdatei genommen (\texttt{.yeban.lock}): Hat eine andere Sitzung dasselbe Projekt geöffnet, wird das Schreiben mit \texttt{SaveError::Locked} verweigert, unter Nennung von Sperrdatei, Inhaber und Modus---diese Verweigerung ist korrekt; warten Sie, bis die andere Sitzung endet, statt die Sperrdatei zu löschen.
+
+Während einer Aufnahme werden Speichern und Speichern unter direkt abgelehnt (\texttt{refuse\_save\_while\_recording}); sie werden nicht bis zum Aufnahmeende vorgemerkt---zuerst die Aufnahme stoppen, dann speichern. Der Dialog ``Speichern unter'' füllt den Dateinamen des aktuellen Ziels vor, ohne Ziel den Projekttitel (ein unbenanntes Projekt erhält eine lokalisierte Vorgabe); ein gewählter Name ohne Endung erhält automatisch \texttt{.yeban}. Die Überschreib-Bestätigung erscheint nur, wenn das Ziel bereits existiert und nicht das aktuelle Ziel ist; die erneute Wahl des aktuellen Ziels fragt nichts. Abbrechen des Dialogs oder ein in dieser Umgebung nicht verfügbarer Dialog erzeugen beide eine sichtbare Rückmeldung (``Speichern unter abgebrochen'' bzw. ``Speichern unter fehlgeschlagen: kein verwendbarer Dateidialog''), das Projekt bleibt ungespeichert auf der Platte, nichts scheitert still. Die lokalen Einstellungen liegen als \texttt{settings.json} im Konfigurationsverzeichnis: unter macOS in \texttt{\textasciitilde/Library/Application Support/yeban/}, unter Windows in \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}, unter Linux in \texttt{yeban/} unterhalb von \texttt{\$XDG\_CONFIG\_HOME} (sonst \texttt{\textasciitilde/.config}); \texttt{YEBAN\_SETTINGS\_PATH} überschreibt den Pfad. Schreibzugriffe laufen über die prozessübergreifende Sperre \texttt{settings.json.lock} im selben Verzeichnis und zuerst in einen eindeutigen temporären Namen \texttt{settings.json.tmp.<pid>.<Millisekunden>.<Nr.>}, dann atomar umbenannt; eine übrig gebliebene \texttt{.tmp}-Datei ist nicht die Einstellungsdatei selbst.
+
+\subsection{Wenn das Speichern fehlschlägt: die Fehlerklassen}
+
+Ein fehlgeschlagenes Speichern wird nie still verschluckt und hinterlässt nie
+eine halb geschriebene Datei als angeblichen Erfolg: Jeder Fehler hat eine
+ausdrückliche Klasse (die \texttt{SaveError}-Varianten im Quellcode), und die
+Meldung nennt Klasse und betroffenen Pfad. Die häufigsten Fälle und die
+jeweilige Vorgehensweise:
+
+\begin{itemize}
+\item \textbf{Locked}: Die exklusive Schreibsperre \texttt{.yeban.lock} des
+Zielprojekts wird von einer anderen laufenden Instanz gehalten, das Schreiben
+wird verweigert; Yeban umgeht die Sperre nie, um ein fremdes Projekt zu
+überschreiben. Die Meldung zeigt Sperrdatei-Pfad und eine Momentaufnahme des
+Inhabers. Vorgehen: warten, bis die andere Instanz das Projekt schließt, oder
+als separate Kopie speichern; die Sperrdatei nicht von Hand löschen, um ein
+Speichern zu erzwingen.
+\item \textbf{LockUnsupported}: Die aktuelle Plattform hat keine nutzbare
+OS-Advisory-Sperre, das Schreiben wird ausdrücklich verweigert, statt
+gleichzeitiges Schreiben still zuzulassen. Vorgehen: auf einer Plattform mit
+Advisory-Sperren speichern oder zuerst auf ein unterstütztes lokales
+Dateisystem speichern und die Datei danach verschieben.
+\item \textbf{TargetExists}: Die Zieldatei für ein neues Projekt existiert
+bereits, und der Neu-Einstieg verweigert das Überschreiben. Vorgehen: anderen
+Dateinamen wählen oder den ausdrücklichen Überschreiben-/Speichern-unter-Weg
+nutzen und bestätigen.
+\item \textbf{RequiresArchive}: Enthält das Projekt Audio-Clips, würde der
+nackte Projekteinstieg (der einen leeren Asset-Pool schreibt) eine kaputte
+Datei ohne Materialien erzeugen; er verweigert daher und nennt die Zahl der
+Audio-Clips. Vorgehen: den treuen Archiv-Einstieg
+\texttt{save\_archive\_file} nutzen (das normale Speichern der Oberfläche
+nimmt bereits diesen Weg).
+\item \textbf{MissingAsset}: Ein von einem Clip referenziertes Audio-Asset hat
+keinen Eintrag im Asset-Index / Byte-Pool; der Archiv-Einstieg verweigert vor
+dem Schreiben und listet die fehlenden Asset-Hashes. Vorgehen: fehlendes
+Material erneut importieren oder die Clip-Referenz korrigieren und erneut
+speichern; das Speichern repariert es nicht selbst.
+\item \textbf{NoFileName}: Der Zielpfad hat keinen Dateinamen (endet etwa mit
+einem Verzeichnistrenner), sodass keine Temporärdatei im selben Verzeichnis
+gebaut werden kann. Vorgehen: vollständigen Pfad samt Dateinamen angeben.
+\item \textbf{Container}: Die Container-Serialisierung wurde von der
+Container-Schicht verweigert (etwa Kompressionsverfahren, Eintragspfad oder
+Prüfsummenregeln); das Container-Urteil wird unverändert gemeldet. Vorgehen:
+Projektinhalt gemäß Meldung korrigieren und erneut versuchen; bleibt es dabei,
+mit der vollständigen Meldung melden.
+\item \textbf{Io}: I/O-Fehler beim Schreiben der Temporärdatei, beim Flush,
+beim atomaren Umbenennen oder beim Flush des Verzeichnisses; die Meldung nennt
+Pfad, Aktion und zugrunde liegenden Fehler. Vorgehen: Speicherplatz,
+Verzeichnisrechte und Datenträgerzustand prüfen und erneut versuchen; bis das
+Umbenennen gelingt, bleibt die Originaldatei auf der vorherigen Version.
+\item \textbf{Path}: Der Zielpfad lässt sich nicht zu einem Windows-Langnamen
+normalisieren; das Schreiben wird verweigert, statt einen langen Dateinamen in
+einen 8.3-Kurznamen zu verwandeln. Vorgehen: mit einem normalisierbaren Pfad
+oder Dateinamen erneut versuchen.
+\end{itemize}
 
 \subsection{Formatversion und Kompatibilität}
 
@@ -92,15 +163,68 @@ Altprojekte. Fand beim Öffnen eine automatische Nachpflege oder Migration statt
 nennt der Hinweis die Anzahl der Einträge und ob die Datei umgeschrieben wurde; die
 Datei selbst bleibt bis zum nächsten Speichern unverändert. Updates gibt es auf der offiziellen Release-Seite: \texttt{https://github.com/gradetwo/yeban/releases}; der Update-Hinweis trägt dieselbe Adresse. Das Öffnen läuft in zwei Schichten: Die Containerschicht prüft zuerst ZIP-Struktur und Einträge --- die Versionskopf-Sonde (liest nur den Versionskopf, dekodiert keine Assets) ist der Vorprüfungseinstieg der Vorlagenliste und lehnt zu neue oder zu alte Dateien vorab ab; nach dem vollständigen Einlesen und Deserialisieren prüft die Dokumentschicht dieselben drei Versionsregeln mit \texttt{check\_readable} erneut, danach prüft \texttt{validate} die Modellinvarianten. Beide Schichten teilen dieselben Versionskonstanten; eine Ablehnung der Containerschicht meldet ein Container-Urteil, eine Ablehnung der Dokumentschicht meldet einen Versionsfehler, und eine zu neue Datei erhält in beiden Fällen den Update-Hinweis mit Download-Adresse.
 
+\subsection{Schreiber-Identität im geöffneten Zustand, Sperrkonflikte und die Grenzen}
+
+\textbf{Drei Einhängeformen – und was „gesperrt beim Öffnen“ wirklich heißt.} Eine Sitzung der
+Steuerebene bedient ein Projekt aus einer von drei Quellen: \texttt{File} (Projekt auf der Platte,
+schreibgeschützt, nimmt eine gemeinsame Lesesperre \texttt{SharedRead}), \texttt{WritableFile} (Projekt
+auf der Platte mit genau einem Schreiber, nimmt eine exklusive Schreibsperre \texttt{ExclusiveWrite})
+und \texttt{InMemory} (Projekt im Speicher ohne Datei auf der Platte, nimmt keine Sperre)
+(crates/yeban-app/src/mcp\_mount.rs:76-108). Sobald die GUI die MCP-Steuerebene einhängt, wird das
+Projekt als \texttt{WritableFile} geöffnet – also „gesperrt beim Öffnen“ (main.rs:1386). Eine reine GUI
+ohne Steuerebene nimmt die Sperre erst in dem Moment, in dem sie speichert (save.rs:311 / :507). Das ist
+nicht so zu lesen, als bliebe das Projekt gesperrt, solange es offen ist.
+
+\textbf{Eine schreibgeschützte Sitzung verweigert das Speichern.} In einer schreibgeschützt eingehängten
+Sitzung laufen die Speicheraktion des Hosts und \texttt{yeban\_save\_project} durch dasselbe
+\texttt{read\_only}-Tor: Es wird kein einziges Byte geschrieben, und es wird auch nicht ersatzweise ein
+lokaler Pfad beschrieben (das würde einen zweiten Schreiber erzeugen) (save\_action.rs:249-260).
+
+\textbf{Dieses „schreibgeschützt“ nicht mit drei anderen Stellen verwechseln.} Schreibgeschützte
+Werksvorlagen, die schreibgeschützte Timecode-Anzeige und die schreibgeschützte Projektion der Spurfarbe
+beschreiben Darstellung oder Datenherkunft; der Schreibschutzmodus des Projekts ist genau die oben
+genannte Einhängeform – beides ist nicht dasselbe.
+
+\textbf{Ein Sperrkonflikt hat genau zwei Auswege.} Die Meldung nennt Halter und Modus, und es gibt nur
+zwei Abhilfen: warten, bis der haltende Prozess endet, oder aus der Sitzung speichern, die die Sperre
+hält (save\_action.rs:317-330). Ein Einstieg zum erzwungenen Entsperren oder Sperren-Stehlen existiert im
+Repository nicht.
+
+\textbf{Die Sperrdatei löschen entsperrt nichts.} Über die Belegung entscheidet die Advisory-Sperre des
+Betriebssystems: Sie wird beim Prozessende automatisch freigegeben, und die Metadaten in
+\texttt{.yeban.lock} wirken daran nicht mit (crates/yeban-mcp/src/domain/lock.rs:132). Eine übrig
+gebliebene Sperrdatei darf gelöscht werden, aber das Löschen ist weder ein Entsperrverfahren noch eine
+Pflichtaufräumarbeit.
+
+\textbf{Was in der Sperrdatei steht.} Die Metadaten enthalten pid, hostname, app\_version, lock\_mode,
+started\_at, last\_heartbeat und project\_path (lock.rs:161-176). Der Heartbeat wird einmal beim Nehmen
+der Sperre geschrieben und danach nicht erneuert; die Konstanten 3 Sekunden Erneuerung und 15 Sekunden
+Veraltung stehen im Code, sind aber \emph{keine} Übernahmekriterien (lock.rs:13-17) – schließen Sie aus
+den Zeitstempeln der Sperrdatei nie „die andere Seite ist tot“, und Veraltung löst keine Übernahme aus.
+
+\textbf{Grenzen: keine Erkennung externer Änderungen, keine Echtzeit-Zusammenarbeit.} Die App überwacht
+die mtime der Projektdatei nicht und hat keine Warnung „Datei wurde extern geändert“: Eine externe
+Änderung bei offenem Projekt bleibt unbemerkt, und der nächste Speichervorgang überschreibt sie
+(gleichzeitige Schreiber hält die obige Sperre auseinander); die mtime dient nur der Veraltung von
+Entwürfen (autosave.rs:320) und dem Cover-Cache (host/project\_io.rs:3555). Echtzeit-Zusammenarbeit
+mehrerer Personen und Konfliktzusammenführung gibt es ebenfalls nicht: Zusammenarbeit läuft über
+MCP-Vorschlagszweige \texttt{ai/proposal-\{ulid\}}, die aus der Vorschlagslade zusammengeführt werden
+(crates/yeban-mcp/src/domain/mod.rs:79); Lade und A/B-Anhören stehen in Kapitel~\ref{ch:quickstart} und
+Kapitel~\ref{ch:shortcuts}.
+
+Woher die drei Versionsnummern kommen und wo die Schwelle liegt: \texttt{writer\_version} wird bei jedem Speichern mit der Kennung dieses Builds gestempelt — dem beim Bau injizierten \texttt{YEBAN\_BUILD\_VERSION} (Paketversion plus Build-Metadaten), ersatzweise der Paketversion \texttt{CARGO\_PKG\_VERSION}, wenn nichts injiziert wurde —, sodass erkennbar ist, welcher Build eine Datei geschrieben hat. Die Leseschwelle bestimmen zwei Konstanten, \texttt{READER\_SCHEMA\_VERSION} und \texttt{MIN\_SCHEMA\_VERSION}, beide derzeit 1: Ein \texttt{schema\_version} über dem ersten oder unter dem zweiten Wert oder ein \texttt{min\_reader\_version} über dem ersten wird mit einem Upgrade-Hinweis abgelehnt.
+
 \section{Projektdateien und der Asset-Pool}
 
 Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige Projektformat. Ein \texttt{.yeban}-Container enthält Spuren, Clips, Noten, Geräteketten und die vom Projekt verwendeten
 Materialien (im Asset-Pool\index{Asset-Pool}, adressiert über den Inhalts-Hash).
 
 Der Asset-Pool bedeutet „das Projekt bringt seine Materialien mit“: Kopieren Sie ein Projekt auf
-einen anderen Rechner, und die verwendeten Audios und SFZ-Samples reisen mit dem Container.
+einen anderen Rechner, und die verwendeten Audios reisen mit dem Container; SFZ-Samples reisen nicht mit, das Projekt speichert nur den SFZ-Pfad.
 Stem-Export und „Als Vorlage speichern“ beziehen den Pool aus derselben Quelle und entsprechen
 dem CLI- und MCP-Verhalten (siehe Kapitel~\ref{ch:export-sharing}).
+
+Im Pool können Materialien liegen, die weder das Projekt noch sein lesbarer Verlauf mehr referenzieren. Das Materialpool-Panel zeigt Anzahl und Gesamtgröße solcher nicht referenzierter Assets; „Unbenutzte bereinigen“ listet zuerst Namen und Größen der zu löschenden Einträge, erst ein zweites „Bereinigung bestätigen“ löscht sie. Auf MCP-Seite liefert \texttt{unreferencedAssets} in \texttt{yeban\_query\_project} dieselbe Anzeige, und \texttt{yeban\_cleanup\_unused\_assets} listet standardmäßig nur auf und bereinigt erst mit \texttt{confirm:true}. Die Bereinigung läuft über die Undo-Kette: Nach dem Speichern werden gelöschte Assets nicht mehr geschrieben, referenzierte Materialien bleiben unberührt, und das Rückgängigmachen stellt sie wieder her.
 
 \begin{table}[htbp]
 \centering
@@ -113,11 +237,27 @@ Inhalt & Ort im Projekt \\
 Spuren / Clips / Noten & Arrangement-Daten \\
 Geräteketten & Die Gerätefolge jeder Spur \\
 History-DAG & Die Rückgängig-Kette, mit dem Projekt gespeichert \\
-Verwendete Materialien & Asset-Pool, adressiert über den Inhalts-Hash \\
+Materialien (Asset-Pool) & Asset-Pool, adressiert über den Inhalts-Hash (einschließlich aktuell nicht referenzierter Pool-Bytes) \\
+Eingebettete Benutzer-Presets & Kopien der vom Projekt referenzierten Benutzer-Presets, \texttt{presets/user/} \\
+Nicht zusammengeführte Vorschläge & \texttt{proposals.json}, mit dem Projekt gespeichert \\
 Projekteinstellungen & Tempo / Tonart / Taktart / Abtastrate\index{Abtastrate} \\
+\texttt{proposals.json} & Nicht zusammengeführte Vorschläge (mit dem Projekt gespeichert) \\
+\texttt{history.dag} & Segment des History-Graphen \\
 \hline
 \end{tabular}
 \end{table}
+
+Die Archivierung behält den gesamten Asset-Pool: aktuell nicht referenzierte Pool-Bytes bleiben in der \texttt{.yeban}-Datei, und diese Version hat keinen projektweiten Befehl oder keine Anzeige zum Aufräumen ungenutzter Assets; nur „Als Vorlage speichern“ beschneidet nach Referenz (siehe unten).
+
+Die Containergrenzen sind beim Schreiben und Lesen asymmetrisch: Die Schreibseite ist nur durch die ZIP32-Decke begrenzt (höchstens 65534 Einträge, je Eintrag und insgesamt etwa 4 GiB); die Leseseite ist strenger (höchstens 4096 Einträge, 2 GB je Eintrag, 8 GB entpackt insgesamt, Expansionsverhältnis 100:1). Liegt die Eintragszahl oder die Größe eines Eintrags dazwischen, meldet das Speichern Erfolg, das erneute Öffnen auf diesem Rechner scheitert aber mit \texttt{TooManyEntries} oder \texttt{EntryTooLarge}---erfolgreiches Speichern heißt nicht, dass sich die Datei hier wieder öffnen lässt. Eine \texttt{.yeban}-Datei akzeptiert nur stored-Einträge (Kompressionsmethode 0); geschrieben wird immer stored und unkomprimiert, die Datei ist also annähernd so groß wie das Ausgangsmaterial. Erneutes Packen mit einem externen zip/7-Zip im Standard-deflate zerstört das Projekt und wird als nicht unterstützte Kompressionsmethode abgelehnt.
+
+\subsection{Projektmetadaten: description, tags und zwei Zeitstempel}
+
+Ein Projekt trägt einige Metadatenfelder (\texttt{metadata}): \texttt{description} (eine Werkbeschreibung, ein Absatz für Menschen), \texttt{tags} (freie Etiketten, mehrere kurze Wörter erlaubt) sowie \texttt{created\_at\_unix\_ms} / \texttt{modified\_at\_unix\_ms} (Erzeugungs- und Änderungszeitpunkt, Unix-Millisekunden). Es gibt nur zwei Wege hinein: die gleichnamigen Felder in \texttt{project.json} der Projektdatei ändern oder über MCP in das Projekt schreiben. Die Oberfläche hat keinen Metadaten-Editor; „Projekt umbenennen...“ ändert nur den Titel \texttt{title} und lässt diese vier Felder unberührt. Ein leeres Projekt hat leeres \texttt{description} und leere \texttt{tags}, beide Zeitstempel schreibt der Host beim Anlegen.
+
+Diese Version hat \textbf{kein Projekt-Kommentarfeld}. Für eine Notiz bleibt die Wahl: Fließtext gehört in \texttt{description}, kurze durchsuchbare Etiketten in \texttt{tags}; beides ist freier Text, greift nicht in das Rendering ein und ändert das klangliche Ergebnis nicht.
+
+Songtexte stehen weder in den Metadaten noch auf einer Spur: Sie sind eine \textbf{Zeitleiste auf oberster Ebene} \texttt{lyrics} (eine Menge von \texttt{LyricLine} mit Ticks), kein \texttt{TrackKind} — Spuren sind nur MIDI, Audio, Aux-Return und Master, deshalb gibt es weder eine „Textspur“ noch eine Textbearbeitung. Geschrieben wird auf genau zwei Wegen: MCP \texttt{SetLyrics} ersetzt die ganze Zeitleiste (kein inkrementelles Anhängen), und \texttt{--export-lyrics <path.lrc>} exportiert die vorhandene Zeitleiste als LRC. Einen GUI-Editor gibt es nicht.Die Kommandozeilen- und MCP-Details dieser beiden Ausgänge stehen im Kapitel zu den Einstiegspunkten und werden hier nicht wiederholt.
 
 \section{Vorlagen: Neu aus Vorlage, Als Vorlage speichern, Werksverzeichnis}
 
@@ -128,7 +268,7 @@ Datei $\to$ Neu aus Vorlage... öffnet die Vorlagenauswahl mit zwei Arten:
 gespeicherte). Die Auswahl einer Vorlage erstellt ein neues Projekt aus diesem Skelett.
 Die Auswahl gruppiert die Einträge nach Quelle, dann Stil, dann Unterstil, und bietet
 ein Suchfeld, das beim Tippen filtert. Alle Einträge werden aufgelistet — nichts wird
-ausgeblendet; eine lange Liste scrollt, statt Einträge zu verwerfen. Die zwei mitgelieferten Werksvorlagen sind 「单轨键盘入门」 (eine einzelne MIDI-Keyboard-Spur) und 「鼓机入门」 (eine einzelne MIDI-Drum-Machine-Spur).
+ausgeblendet; eine lange Liste scrollt, statt Einträge zu verwerfen. (Gemeint sind alle gescannten Einträge; eine Datei auf falscher Ebene erscheint nie — siehe unten.) Die zwei mitgelieferten Werksvorlagen sind 「单轨键盘入门」 (eine einzelne MIDI-Keyboard-Spur) und 「鼓机入门」 (eine einzelne MIDI-Drum-Machine-Spur).
 
 \subsection{Als Vorlage speichern}
 
@@ -147,9 +287,23 @@ nur die Assets, auf die das aktuelle Projekt tatsächlich verweist, und verwirft
 Undo-Verlauf (und unzusammengeführte Vorschläge), sodass ein daraus erstelltes
 Projekt mit einem leeren Undo-Stapel beginnt.
 
-Eigene Vorlagen lassen sich im Vorlagenauswahlfenster direkt umbenennen oder löschen: Umbenennen geschieht an Ort und Stelle, Löschen verlangt einen zweiten Klick auf „Löschen bestätigen“ zur Bestätigung. Beides betrifft nur den Ordner der eigenen Vorlagen; Werksvorlagen bleiben schreibgeschützt.
+Eigene Vorlagen lassen sich im Vorlagenauswahlfenster direkt umbenennen oder löschen: Umbenennen geschieht an Ort und Stelle, Löschen verlangt einen zweiten Klick auf „Löschen bestätigen“ zur Bestätigung. Beides betrifft nur den Ordner der eigenen Vorlagen; Werksvorlagen bleiben schreibgeschützt. Vom Projekt referenzierte Benutzer-Presets werden ebenfalls per Referenz in der Vorlage behalten.
+
+Es gibt genau 2 Werkvorlagen mit folgenden Vorgaben: „Einspuriges Keyboard für Einsteiger“ mit 90 BPM, Keyboard-Spur bei $-6$ dB, Init Keyboard, Channel Strip und Room Reverb; „Drum Machine für Einsteiger“ mit 100 BPM, Drum-Machine-Spur bei $-3$ dB, Drum Machine, Channel Strip und Room Reverb; beide 4/4, Metronom an, Master-Bus $-1$ dB, keine Clips. Ein als Vorlage gespeicherter Schnappschuss behält nur referenzierte Assets, entfernt history/proposals und bettet referenzierte \texttt{user:}-Presets als eigenständige Kopien ein, sodass er auf einem anderen Rechner ohne die Originaldateien öffnet. Einträge unter „Zuletzt geöffnet“, deren Datei fehlt, sind ausgegraut und nicht zu öffnen; ein Klick entfernt den Eintrag, und die Hintergrundbereinigung entfernt veraltete Einträge ebenfalls; unbenannte Kopien werden nicht eingetragen. Die beiden Wege zu einem neuen Projekt unterscheiden sich: „Neues leeres Projekt“ im Dateimenü fragt zuerst nach dem Speicherort (Standardname \texttt{project.yeban}), verlangt bei vorhandener Datei eine Überschreibbestätigung, trägt das Projekt nach dem Speichern unter „Zuletzt geöffnet“ ein und nutzt statt der vier Details-Felder die Werkvorgaben; der Startauswahldialog nutzt Details und öffnet ein unbenanntes Projekt. Werkvorgaben des leeren Projekts: 0 Inhaltsspuren plus 1 Master-Bus, 120 BPM, 4/4, keine Tonart, Titel Untitled, Metronom aus (Lautstärke 100), Einzähler 0, Startquantisierung Bar, Float32, 256 frames, Pan-Gesetz $-3$ dB. MCP \texttt{yeban\_open\_project} mit \texttt{create:true} ist kein leeres Projekt: standardmäßig 1 Seed-MIDI-Spur plus Master-Bus, Clipname Motif, Seed-Noten C4, D4, E4, G4 mit je 960 tick, \texttt{trackCount} 0--8, und ein Sampler wird nur an die erste Spur gebunden. Die Kommandozeile \texttt{--project-sample} kennt \texttt{default} (Alias \texttt{demo}, Standard, eingebautes Demo-Projekt mit 6 Spuren plus Master-Bus), \texttt{filled} (reichhaltiges Normbeispiel) und \texttt{empty} (leeres Projekt); dieses eingebaute Demo ist nicht mit den 8 herunterladbaren offiziellen Demos zu verwechseln. Die Umgebungsvariable \texttt{YEBAN\_DEMOS\_DIR} zeigt auf ein lokales Verzeichnis dateibasierter Demos (mit Meta-/Cover-Dateien daneben); \texttt{YEBAN\_DEMOS\_REMOTE\_BASE} kann die entfernte Basisadresse überschreiben, ist ein experimenteller Schalter und ohne Kompatibilitätsversprechen.
 
 \screenshot{ch02-template-dialog}{Der Dialog „Als Vorlage speichern“ mit drei Feldern, Hinweiszeile und Bestätigungszustand bei gleichem Namen}
+
+\subsection{Vorlagenorte, Scan und Startdetails}
+
+\begin{itemize}
+  \item\textbf{Vorlagenwurzeln}: Werksvorlagen liegen in \texttt{assets/templates} unter der installierten Ressourcenwurzel (nur lesbar, wird nie beschrieben); Benutzervorlagen liegen unter macOS in \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates}, unter Linux in \texttt{\$XDG\_DATA\_HOME/yeban/templates} (Standard \texttt{\textasciitilde{}/.local/share/yeban/templates}) und unter Windows in \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates}. Die Benutzerwurzel muss ein absoluter Pfad unter Ihrem Home-Verzeichnis sein, sonst wird sie abgelehnt.
+  \item \textbf{Scan-Ebenen}: Nur Dateien auf genau drei Ebenen, \texttt{<Stil>/<Unterstil>/<Name>.yeban}, kommen in die Liste; Nicht-Verzeichnisse, Nicht-\texttt{.yeban}-Dateien sowie flacher oder tiefer liegende Dateien werden still übersprungen — eine falsch abgelegte Datei erscheint einfach nie. Eine fehlende Wurzel, ein Lesefehler oder ein Nicht-UTF-8-Name landet in der in der Auswahl gezeigten Scan-Diagnose; ein Eintrag, der die Container-Vorprüfung nicht besteht, wird trotzdem aufgelistet, ist aber nicht anklickbar und trägt seinen Grund.
+  \item\textbf{Zuletzt-Liste}: höchstens 10 Einträge; derselbe Pfad wird dedupliziert und nach vorn gesetzt, der älteste Eintrag wird bei voller Liste verdrängt. Veraltete Pfade werden im Hintergrund entfernt; ein Klick auf einen nicht mehr existierenden Eintrag entfernt ihn und meldet einen Fehler. Es gibt kein Entfernen pro Eintrag; geleert wird die Liste nur über die aether-Aktion \texttt{recent-clear}, ohne GUI-Einstieg.
+  \item \textbf{Namensprüfung der drei Segmente}: Stil, Unterstil und Vorlagenname werden getrimmt und dürfen nicht leer sein und kein \texttt{/} oder \texttt{\textbackslash}, keine Punktsegmente oder führendes \texttt{.} und keine Steuerzeichen enthalten; ein abschließendes \texttt{.yeban} wird vom Namen entfernt. Ein vorhandener Name meldet zuerst, dass er existiert, ohne zu schreiben; erst die Bestätigung überschreibt. Umbenennen bleibt im selben Ordner und überschreibt nie eine vorhandene Vorlage.
+  \item\textbf{Ablehnung eingebetteter Presets}: Ein Vorlagen-Snapshot behält nur referenzierte Assets, leert den Undo-Verlauf und entfernt nicht zusammengeführte Vorschläge; ein referenziertes \texttt{user:}-Preset muss eine eigenständige Kopie einbetten, und das Speichern wird abgelehnt — es wird keine baumelnde Referenz geschrieben —, wenn es fehlt, beschädigt ist oder die Grenzen überschreitet (16 MiB Lesegrenze, 64 KiB Einbettungsgrenze).
+  \item\textbf{Die Startauswahl lässt sich nicht abschalten}: Es gibt keine Einstellung „Auswahl überspringen“ oder „letztes Projekt erneut öffnen“; ein Fenster ohne \texttt{--open} zeigt immer die Startauswahl (fünf Kategorien: Neu, Zuletzt, Demo, Projektvorlagen, Meine Vorlagen), während \texttt{--open} direkt ins Projekt geht; das Schließen der Auswahl lässt nur ein leeres Platzhalterprojekt zurück.
+  \item \textbf{Lizenz-Vorbelegung neuer Projekte}: Ein leeres Projekt ist mit der Lizenz \texttt{GPL-3.0-only} und Attribution-Angaben vorbelegt, die beim Speichern mit den Projekt-Metadaten geschrieben werden.
+\end{itemize}
 
 \section{„Zuletzt geöffnet“ und Wiederherstellung}
 
@@ -157,10 +311,21 @@ Nur Projekte mit Ablageort auf der Platte landen unter „Zuletzt geöffnet“; 
 in der Kategorie „Zuletzt geöffnet“ der Startauswahl: Ein Klick wählt ihn nur aus — Doppelklick, Eingabetaste oder die Schaltfläche „Öffnen“ in der Fußzeile öffnet ihn; die Liste
 bietet keinen Eintrag zum Entfernen einzelner Aufzeichnungen. Zuletzt geöffnet,
 Sprache und Layout teilen sich einen lokalen Einstellungsspeicher, sodass ein Sprach- oder Layoutwechsel die zuletzt
-geöffneten Projekte nicht verdrängt.
+geöffneten Projekte nicht verdrängt. Die Liste „Zuletzt geöffnet“ behält höchstens 10 Einträge; darüber hinaus wird nur der älteste Listeneintrag entfernt --- die Projektdatei auf der Platte wird nicht gelöscht.
+
+Details zur automatischen Speicherung\index{automatische Speicherung (autosave)}: Der Entwurf liegt im selben Verzeichnis wie das offizielle Projekt, unter demselben Namen, wobei die letzte Endung durch \texttt{yeban.autosave} ersetzt wird (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}). Entwürfe werden standardmäßig alle 60 Sekunden geschrieben; das Intervall lässt sich mit der Umgebungsvariablen \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (Alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) ändern, gültiger Bereich 5--3600 Sekunden, Werte außerhalb werden auf das nächste Ende geklemmt, unparsbare Werte fallen auf 60 Sekunden zurück. Beim erneuten Öffnen eines Projekts scannt die App das Projektverzeichnis und sortiert, was sie findet: beschädigte Entwürfe werden in Quarantäne umbenannt (\texttt{<name>.yeban.autosave.corrupt}, bei Namenskonflikt fortlaufend nummeriert); veraltete Entwürfe (das echte Projekt wurde inzwischen aktualisiert) werden gelöscht; übrig gebliebene temporäre Dateien dieses Projekts werden nur nach einer dreifachen Prüfung gelöscht (Dateinamenspräfix dieses Projekts, plausible ID-Form und Änderungszeit mindestens 60 Sekunden alt); temporäre Dateien, die nicht bestätigt werden können, und Dateien anderer Projekte werden nur gemeldet, niemals gelöscht und werden nie Wiederherstellungskandidaten; ein Entwurf, der byte-identisch mit dem gespeicherten Projekt ist, wird übersprungen und nie aufgelistet; eine lesbare ältere \texttt{.recover}-Beilage wird ebenfalls als Kandidat gelistet, eine unlesbare nur gemeldet, niemals gelöscht; eine abgelaufene wird sofort gelöscht und nur dann behalten und gemeldet, wenn das Löschen fehlschlägt. Die Wiederherstellungsaufforderung öffnet sich nur, wenn es mindestens einen wiederherstellbaren Entwurf gibt oder wenn einer der eigenen Entwürfe oder Beilagen dieses Projekts Aufmerksamkeit braucht (beschädigt, veraltet oder ungültig). Dateien anderer Projekte und temporäre Dateien, die nicht bestätigt werden können, erscheinen nur in der Hinweisliste; sie öffnen das Panel nie allein. Im Panel hat jeder Entwurf seine eigene Schaltfläche „Entwurf wiederherstellen“; die Annahme öffnet ihn als neue Sitzung, lässt das ursprüngliche Projekt unberührt und löscht den übernommenen Entwurf sofort; „Entwurf verwerfen und isolieren“ ist eine einzige Schaltfläche, die alle aufgelisteten Kandidaten auf einmal in Quarantäne schiebt (sie löscht sie nicht), und ein Kandidat, dessen Quarantäne fehlschlägt, bleibt an Ort und Stelle und blockiert weiterhin die automatische Speicherung. Um zu einem früheren Stand zurückzukehren, benutzen Sie die Arrangement-Zeitmaschine (Undo-Tree). Es gibt nur einen Entwurf pro Projekt (\texttt{<name>.yeban.autosave}); jeder Schreibvorgang im aktuellen Intervall (standardmäßig 60 Sekunden) überschreibt dieselbe Datei, es wird kein \texttt{.bak} erzeugt; es gibt keine rotierende Mehrversions-Sicherung. Das Intervall wird nur beim Start einmal gelesen; eine Änderung der Umgebungsvariable wirkt erst nach einem Neustart, und ein Projektwechsel ändert nur den Ablageort des Entwurfs, ohne das Intervall neu zu lesen. Ein fehlgeschlagener Entwurf-Schreibvorgang ist das Gegenteil des stillen Überspringens: Die Statuszeile meldet den Fehler der automatischen Speicherung und die Modulquittung wird als Fehler verbucht. Temporäre Dateien, die nicht bestätigt werden können, und Dateien anderer Projekte werden einzeln mit vollständigem Pfad aufgelistet, und die Panel-Nachricht nennt zusätzlich die Zahl weiterer aufgelisteter, aber unbehandelter Dateien. Eine alte \texttt{.recover}-Beidatei wird bei jedem erfolgreichen Speichern und jedem normalen Beenden (auch beim Beenden mit Verwerfen der Änderungen) still gelöscht, ohne Hinweis im Erfolgsfall; sie ist daher nur bis zum nächsten Speichern oder normalen Beenden nutzbar und keine langfristige Rettungskopie. Schlägt das Übernehmen oder Öffnen eines Wiederherstellungskandidaten fehl, bleiben die übrigen Kandidaten erhalten und das Wiederherstellungsfenster öffnet sich erneut.
+Vor jedem Schreibschritt der automatischen Speicherung durchläuft der Timer sechs Überspringtore in dieser Reihenfolge; trifft eines zu, wird der Schritt übersprungen und kein Entwurf geschrieben. Keiner dieser Sprünge schreibt einen Modulbeleg: Das Aufnahmetor kehrt still zurück, die Tore „ohne Ablageort“ und „ausstehende Wiederherstellung“ hinterlassen nur über den Statushinweis eine Zeile in der Statusleiste, und Generationstor nach dem Speichern sowie Fingerabdrucktor geben SkippedUnchanged zurück, ebenfalls ohne Beleg — ein bewusstes stilles Überspringen, kein Fehler: (1) Aufnahmeschutz — während einer Aufnahme wird kein Entwurf geschrieben; (2) Überspringen ohne Ablageort — ohne aktuellen Projektablageort (unbenanntes Projekt oder eine aus einem Entwurf wiederhergestellte Sitzung) wird nichts geschrieben, und der Timer fällt niemals auf den Startpfad zurück; (3) Generationstor nach dem Speichern (\texttt{autosave::note\_saved}) — jedes erfolgreiche Speichern erhöht die Generation und löscht den Entwurf, und sieht der Timer die Generationsänderung, liest er nur die Basis neu, statt den gerade gespeicherten Inhalt noch einmal als Entwurf zu schreiben; (4) Fingerabdrucktor (\texttt{autosave::draft\_needs\_write}) — nichts wird geschrieben, wenn der Projektfingerabdruck sich nicht geändert hat oder nicht berechnet werden kann; (5) Tor für ausstehende Wiederherstellung (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — solange das Wiederherstellungspanel einen unbearbeiteten Kandidaten enthält, weicht der ganze Schritt aus und die Bytes des Kandidaten bleiben unverändert; (6) das In-Flight-Tor — solange der vorige Entwurf noch im Hintergrund schreibt, wird der Schritt übersprungen und nicht eingereiht (SkippedInFlight).
+
+Die automatische Speicherung hat keinen Schalter und lässt sich nicht deaktivieren: weder Oberfläche noch Einstellungsschlüssel, Kommandozeile oder MCP bieten einen Aus-Schalter, und die Umgebungsvariable auf \texttt{0} zu setzen klemmt nur auf 5 Sekunden. Sind Hauptname \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} und Alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL} beide gesetzt und verschieden, gewinnt der Hauptname und eine Warnung wird ausgegeben. Entwürfe schreibt ein einkanaliger Hintergrund-Schreibthread: ein noch nicht begonnener alter Schnappschuss wird von einem neueren ersetzt, und solange der vorige noch schreibt, wird der Schritt übersprungen statt eingereiht. Der Entwurf ist ein vollständiges Archiv samt \texttt{history.dag}; nach der Wiederherstellung ist auch der Undo-Verlauf zurück, und die Wiederherstellungsquittung zeigt mit \texttt{history=restored} oder \texttt{history=absent}, ob der Entwurf Verlauf enthielt. Esc im Wiederherstellungspanel schließt nur das Panel: der Kandidat bleibt unbearbeitet, die automatische Speicherung weicht weiter bei jedem Schritt aus, und es gibt keinen dokumentierten Weg, das Panel erneut zu öffnen — gescannt wird nur beim Start oder bei Projektumleitung. Das Öffnen zur Wiederherstellung prüft streng (fehlende Assets und Preset-Referenzen); fehlen vom Entwurf referenzierte Assets, schlägt die Wiederherstellung fehl — zuerst den Asset-Pool wiederherstellen. Im selben Verzeichnis liegt die Sperrdatei \texttt{<name>.yeban.lock}: Speichern nimmt eine exklusive Schreib-Empfehlungssperre und wird verweigert, solange ein anderer lebender Inhaber sie hält; fehlt die Empfehlungssperre auf der Plattform, wird ausdrücklich verweigert statt still paralleles Schreiben zuzulassen (Herzschlag 3 s und Veraltung 15 s sind Konstanten der Spezifikation; die aktuelle Implementierung sendet keinen Herzschlag und übernimmt nicht nach Veraltung). Ist die Einstellungsdatei beschädigt, wird sie als \texttt{settings.json.corrupt-<Millisekunden>} im selben Verzeichnis gesichert und dann neu aufgebaut. Eine aus einem Entwurf geöffnete Sitzung hat keinen offiziellen Projektablageort, deshalb pausiert die automatische Speicherung, bis Sie sie als echtes Projekt speichern.
+
+Die Liste „Zuletzt geöffnet“ behält höchstens 10 Einträge (\texttt{RECENT\_PROJECTS\_MAX}); darüber hinaus wird der älteste Eintrag am Ende verworfen. Eine Bereinigung im Hintergrund entfernt außerdem Einträge, die keine Dateien mehr sind (gelöscht oder verschoben), sodass Einträge von selbst verschwinden können — das ist kein Fehler. Öffnen Sie einen Eintrag, dessen Datei nicht mehr existiert, meldet die Anwendung, dass er nicht geöffnet werden kann, und entfernt den Eintrag aus der Liste; das aktuelle Projekt bleibt unberührt.
 
 Details zur automatischen Speicherung: Entwürfe werden standardmäßig alle 60 Sekunden geschrieben; das Intervall lässt sich mit der Umgebungsvariablen \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (Alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) ändern, gültiger Bereich 5--3600 Sekunden, Werte außerhalb werden auf das nächste Ende geklemmt, unparsbare Werte fallen auf 60 Sekunden zurück. Beim erneuten Öffnen eines Projekts scannt die App das Projektverzeichnis und sortiert, was sie findet: beschädigte Entwürfe werden in Quarantäne umbenannt (\texttt{<name>.yeban.autosave.corrupt}, bei Namenskonflikt fortlaufend nummeriert); veraltete Entwürfe (das echte Projekt wurde inzwischen aktualisiert) werden gelöscht; übrig gebliebene temporäre Dateien dieses Projekts werden nur nach einer dreifachen Prüfung gelöscht (Dateinamenspräfix dieses Projekts, plausible ID-Form und Änderungszeit mindestens 60 Sekunden alt); temporäre Dateien, die nicht bestätigt werden können, und Dateien anderer Projekte werden nur gemeldet, niemals gelöscht und werden nie Wiederherstellungskandidaten; ein Entwurf, der byte-identisch mit dem gespeicherten Projekt ist, wird übersprungen und nie aufgelistet; eine lesbare ältere \texttt{.recover}-Beilage wird ebenfalls als Kandidat gelistet, eine unlesbare nur gemeldet, niemals gelöscht; eine abgelaufene wird sofort gelöscht und nur dann behalten und gemeldet, wenn das Löschen fehlschlägt. Die Wiederherstellungsaufforderung öffnet sich nur, wenn es mindestens einen wiederherstellbaren Entwurf gibt oder wenn einer der eigenen Entwürfe oder Beilagen dieses Projekts Aufmerksamkeit braucht (beschädigt, veraltet oder ungültig). Dateien anderer Projekte und temporäre Dateien, die nicht bestätigt werden können, erscheinen nur in der Hinweisliste; sie öffnen das Panel nie allein. Im Panel hat jeder Entwurf seine eigene Schaltfläche „Entwurf wiederherstellen“; die Annahme öffnet ihn als neue Sitzung, lässt das ursprüngliche Projekt unberührt und löscht den übernommenen Entwurf sofort; „Entwurf verwerfen und isolieren“ ist eine einzige Schaltfläche, die alle aufgelisteten Kandidaten auf einmal in Quarantäne schiebt (sie löscht sie nicht), und ein Kandidat, dessen Quarantäne fehlschlägt, bleibt an Ort und Stelle und blockiert weiterhin die automatische Speicherung. Der Entwurf liegt im selben Verzeichnis wie das offizielle Projekt, unter demselben Namen, wobei die letzte Endung durch \texttt{yeban.autosave} ersetzt wird (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}); um zu einem früheren Stand zurückzukehren, benutzen Sie die Arrangement-Zeitmaschine (Undo-Tree). Es gibt nur einen Entwurf pro Projekt (\texttt{<name>.yeban.autosave}); jeder Schreibvorgang alle 60 Sekunden überschreibt dieselbe Datei, es wird kein \texttt{.bak} erzeugt; es gibt keine rotierende Mehrversions-Sicherung.
 Vor jedem Schreibschritt der automatischen Speicherung durchläuft der Timer fünf Überspringtore in dieser Reihenfolge; trifft eines zu, wird der Schritt übersprungen und kein Entwurf geschrieben. Keiner dieser Sprünge schreibt einen Modulbeleg: Das Aufnahmetor kehrt still zurück, die Tore „ohne Ablageort“ und „ausstehende Wiederherstellung“ hinterlassen nur über den Statushinweis eine Zeile in der Statusleiste, und Generationstor nach dem Speichern sowie Fingerabdrucktor geben SkippedUnchanged zurück, ebenfalls ohne Beleg — ein bewusstes stilles Überspringen, kein Fehler: (1) Aufnahmeschutz — während einer Aufnahme wird kein Entwurf geschrieben; (2) Überspringen ohne Ablageort — ohne aktuellen Projektablageort (unbenanntes Projekt oder eine aus einem Entwurf wiederhergestellte Sitzung) wird nichts geschrieben, und der Timer fällt niemals auf den Startpfad zurück; (3) Generationstor nach dem Speichern (\texttt{autosave::note\_saved}) — jedes erfolgreiche Speichern erhöht die Generation und löscht den Entwurf, und sieht der Timer die Generationsänderung, liest er nur die Basis neu, statt den gerade gespeicherten Inhalt noch einmal als Entwurf zu schreiben; (4) Fingerabdrucktor (\texttt{autosave::draft\_needs\_write}) — nichts wird geschrieben, wenn der Projektfingerabdruck sich nicht geändert hat oder nicht berechnet werden kann; (5) Tor für ausstehende Wiederherstellung (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — solange das Wiederherstellungspanel einen unbearbeiteten Kandidaten enthält, weicht der ganze Schritt aus und die Bytes des Kandidaten bleiben unverändert.
+
+Die GUI-Autospeicherung lässt sich nicht abschalten: Es gibt keine Einstellung, keinen Schalter in der Oberfläche und keinen MCP-Einstieg --- nur das Intervall ist änderbar. Das Intervall wird beim Verdrahten der Anwendung einmal aus der Umgebung gelesen; eine Änderung zur Laufzeit wirkt nicht, die Anwendung muss neu gestartet werden. Die Aufbewahrung ist unbegrenzt und wird nie aufgeräumt: Ein beschädigter Entwurf wird als \texttt{.corrupt} isoliert und als \texttt{.corrupt.<n>} durchnummeriert, eine beschädigte Einstellungsdatei daneben als \texttt{settings.json.corrupt-<millis>} gesichert; beides wächst nur. Alle drei Intervall-Hinweise --- auf einen Randwert geklemmt, ungültiger Wert mit Rückfall auf 60 Sekunden, beide Variablen mit verschiedenen Werten --- sind fest verdrahtetes Chinesisch, auch unter einer anderen Oberflächensprache; bei Konflikt gewinnt die Hauptvariable \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} und wird im Hinweis genannt.
+
+Die TUI hat eine eigene Autospeicherung über \texttt{:autosave [on|off|status|now]}: alle vier Formen werden unterstützt --- on, off, status (oder ohne Argument) für den Zustand und now für einen sofortigen Schnappschuss. Sie ist standardmäßig aus, und wenn sie an ist, schreibt sie bei \textbf{jedem Bearbeitungs-Commit} einen Schnappschuss, nicht auf einem 60-Sekunden-Timer. Schnappschüsse landen im Projektverzeichnis als \texttt{<stem>.autosave.yeban}; ohne Projektpfad im temporären Systemverzeichnis als \texttt{yeban-tui-<id>.autosave.yeban}. Der Name unterscheidet sich vom GUI-Entwurf, nicht verwechseln: TUI \texttt{.autosave.yeban}, GUI \texttt{.yeban.autosave}. Schnappschüsse werden beim Speichern oder Beenden nicht aufgeräumt; eine aktive TUI lässt sie im Projektverzeichnis liegen, bis Sie sie löschen. Fehler werden ungleich behandelt: \texttt{:autosave now} meldet einen Fehler, ein durch eine Bearbeitung ausgelöster Schreibvorgang wird nur im verbose-Modus protokolliert und bleibt sonst still --- das ist die aktuelle Implementierung, so festgehalten, keine Verhaltensänderung.
 
 Projekt öffnen / wiederherstellen... dient auch der Wiederherstellung: Nach Auswahl einer Containerdatei
 stellt die App die Szene aus dem darin aufgezeichneten History-DAG und Asset-Pool wieder her.
@@ -172,9 +337,11 @@ leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden laut abgelehnt (es wird kein neues Projekt erstellt, der Fehler landet im Beleg), nicht still in den zulässigen Bereich zurückgeführt.
-  \item \textbf{Tonartvorzeichen}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
+  \item \textbf{Tonartvorzeichen}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden. Bei geöffnetem Projekt ändert die Tonart-Schaltfläche in der Transportleiste die Tonartvorzeichen: Jeder Klick geht eine Zelle in einer Tabelle mit 31 Zellen weiter --- keine Vorzeichen, 15 Dur-Zellen (Kreuze/Bemolungen $-7$ bis $+7$), 15 Moll-Zellen, danach zurück zu keinen Vorzeichen; das ist der einzige GUI-Einstieg, um die Vorzeichen eines geöffneten Projekts zu ändern.
   \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
-  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Formular „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
+  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Formular „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter. Es gibt außerdem eine geräteseitige Abtastraten-Übersteuerung (sie ändert nur die angeforderte Rate des Geräts, nie die Projektrate); siehe „Ausgang und Latenz“ in Kapitel 11.
+
+  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Das Formular „Neues Projekt“ stellt diese fünf Stufen als fünf nebeneinanderliegende Tasten dar (keine Auswahlliste): was man anklickt, gilt, und 48 kHz ist standardmäßig hervorgehoben. Die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
 \end{itemize}
 
 Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart (\texttt{BarGrid}), und das
@@ -182,9 +349,33 @@ Timecode-Raster aus der Taktart des Projekts. Bei ungültiger Taktart
 meldet die App den konkreten Grund (der Zähler liegt außerhalb von 1--32 oder der Nenner ist nicht einer von 1, 2, 4, 8, 16 oder 32; in der UI-Sprache lokalisiert, das Log behält das chinesische Original), statt still
 einen Standardwert einzusetzen.
 
-Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins zeigt er „预备“ (Bereit); die verbleibenden Sekunden zeigt das Count-in-Statuslabel in der Transportleiste; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock). Die Timecode-Umrechnung hängt von der TimecodeGrid-Projektion ab: Bei ungültiger Taktart oder fehlender Projektion fällt der Timecode auf Tick-Text zurück und erfindet niemals eine 4/4-Anzeige.
+Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins zeigt er „Vorbereitung“ (Bereit); die verbleibenden Sekunden zeigt das Count-in-Statuslabel in der Transportleiste; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel 5). Die Timecode-Umrechnung hängt von der TimecodeGrid-Projektion ab: Bei ungültiger Taktart oder fehlender Projektion fällt der Timecode auf Tick-Text zurück und erfindet niemals eine 4/4-Anzeige.
+
+Klicken Sie auf den Transport-Timecode, um eine Position in vier Syntaxen einzugeben: Taktnummer (z. B. \texttt{12}), Takt:Schlag (z. B. \texttt{12:3}), Takt:Schlag:Tick (z. B. \texttt{12:3:240}) und h:m:s (z. B. \texttt{0:01:30}); Bestätigen setzt den Playhead dorthin. h:m:s wird mit konstanter Rate aus dem aktuellen BPM umgerechnet: In einem Projekt mit Tempokarte kann es von der echten Wanduhrzeit abweichen; ist das dritte Segment 60 oder mehr (oder dreistellig geschrieben), wird es als Takt:Schlag:Tick umgedeutet. Diese Version hat keine Bildraten-Option, kein Drop-Frame und keinen Start-Timecode-Offset des Projekts; es gibt keine Videospur, Video lässt sich weder importieren noch in Vorschau zeigen, Filmsync beruht also auf in einem externen Player notierter h:m:s plus Markern. Beim MIDI-Import werden Dateien mit SMPTE-Teilung lautstark abgelehnt; FF 54 SMPTE-Offsets werden nicht behalten, nur als verworfen gezählt --- ein Offset aus einem Filmprojekt geht beim Import still verloren, nur die Zählung weist darauf hin, also selbst prüfen.
+
+Film-Timecode fehlt ausdrücklich: kein HH:MM:SS:FF-Format, keine Framerate-Stufen, kein Drop-Frame, kein Start-Offset; der Timecode kennt nur Takt.Schlag.Tick. SMPTE-Nachbarflächen: Nutzt eine MIDI-Datei SMPTE-Zeitteilung, lehnt der Import sie auf Parse-Ebene laut ab; SMPTE-Offset-Meta-Events (FF 54) haben kein Modellfeld, werden beim Import verworfen und gezählt (Zähler im Importbericht prüfen); die an ARA/VST3-Hosts gemeldete frame\_rate ist konstant 0, Plug-ins erhalten also erwartungsgemäß keine Framerate.
+
+Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins zeigt er „预备“ (Bereit); die verbleibenden Sekunden zeigt das Count-in-Statuslabel in der Transportleiste; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link). Die Timecode-Umrechnung hängt von der TimecodeGrid-Projektion ab: Bei ungültiger Taktart oder fehlender Projektion fällt der Timecode auf Tick-Text zurück und erfindet niemals eine 4/4-Anzeige. Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
+
+Der Timecode nimmt Klick-Eingaben zur Positionierung an (Grammatiken siehe Registrierung nach dem Tempo-Map-Abschnitt unten) und ist zugleich Positionsanzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins zeigt er „预备“ (Bereit); die verbleibenden Sekunden zeigt das Count-in-Statuslabel in der Transportleiste; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock). Die Timecode-Umrechnung hängt von der TimecodeGrid-Projektion ab: Bei ungültiger Taktart oder fehlender Projektion fällt der Timecode auf Tick-Text zurück und erfindet niemals eine 4/4-Anzeige.
 
 Nach dem Öffnen eines Projekts gibt es zwei Wege, die Taktart zu ändern: die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken, Zähler/Nenner eingeben, z.\,B. 3/4; die Taktstriche ordnen sich nach der neuen Taktart neu, vorhandene Clips behalten ihre Ticks) und MCP: \texttt{setTimeSignature} (Taktart auf oberster Ebene) und \texttt{setTimeSignaturePoint} (ein Punkt in der Taktartkarte).
+
+Die Transportleiste hat außerdem eine Anzeige „Tonart / Skala“: Anklicken (oder bei Fokus Eingabetaste) schaltet die Tonart zyklisch weiter, durch Vorzeichen von $-7$ bis $+7$ über Dur- und Moll-Grundtöne.
+
+\subsection{Anfangswerte und Vorgaben leerer Projekte}
+
+Der Bereich „Neues Projekt“ des Startauswahlfensters öffnet genau so: Tempo 120, Taktart 4/4, kein Vorzeichen, Abtastrate 48 kHz. Das sind nur Anfangswerte; jedes lässt sich ändern.
+
+\begin{itemize}
+  \item \textbf{Die Abtastrate sind fünf nebeneinanderliegende Tasten}: 44.1 / 48 / 88.2 / 96 / 192 kHz stehen in einer Reihe, und was man anklickt, gilt; es gibt keine Auswahlliste und keine Eingabe beliebiger Hz-Werte, und 48 kHz ist standardmäßig hervorgehoben.
+  \item \textbf{Vorzeichen sind 31 Schritte}: jeder Klick geht einen Schritt weiter und läuft am Ende um; eine direkte Eingabe gibt es nicht. Reihenfolge: 0 = kein Vorzeichen, 1--15 = Dur ($-7$ bis $+7$ Vorzeichen), 16--30 = Moll ($-7$ bis $+7$ Vorzeichen).
+  \item \textbf{Tap-Tempo}: mindestens zwei Klicks sind nötig. Liegen mehr als 2 Sekunden zwischen zwei Klicks, beginnt eine neue Runde, und nur die letzte zählt; das BPM ergibt sich aus dem mittleren Abstand dieser Runde und wird auf 20--999 begrenzt.
+  \item \textbf{Kein doppeltes Anlegen}: nach „Neues Projekt anlegen“ wird die Haupttaste ausgegraut und zeigt „Leeres Projekt wird angelegt…“; ein weiterer Klick in dieser Zeit legt kein zweites Projekt an. Erfolg wie Fehler werden als Ausführungsbeleg zurückgeschrieben.
+  \item \textbf{Modellvorgaben eines leeren Projekts}: Blockgröße 256 Frames, Sampleformat Float32, Pan-Gesetz Equal Power $-3$ dB, Metronom aus bei Lautstärke 100, Count-in 0 Takte, Szenen-Quantisierung ein Takt, Titel \texttt{Untitled}, nur der Master-Bus.
+\end{itemize}
+
+Die Projekt-Abtastrate wird nur beim Anlegen festgelegt; die Geräte-Abtastrate ist etwas anderes und wird unter Einstellungen $\to$ Audio... geändert, standardmäßig dem Projekt folgend (siehe Geräte-Rate und Echtzeit-Umrechnung in der Fehlerbehebung).
 
 \subsection{Taktartänderungen und die Grenze der Gesamtübersicht}
 
@@ -192,31 +383,54 @@ Ein Projekt verwendet die oberste Taktart bei Tick 0; Punkte in
 \texttt{time\_signature\_map} bei Tick $>0$ ändern die Taktart ab diesem Tick. Taktlinien
 und Timecode lesen \texttt{BarGrid} abschnittsweise; nach einem Wechsel von 4/4 zu 3/4
 folgen Taktlänge und Timecode ab diesem Punkt der neuen Taktart. Die obere Taktart-Anzeige
-und das Taktart-Label im Piano Roll zeigen weiterhin nur den obersten Wert; Taktartänderungen lassen sich auf vier Wegen schreiben: über die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken --- die oberste Taktart ändert sich mit, und der Änderungspunkt liegt direkt hinter der nächsten Taktlinie nach dem Takt des Abspielkopfs), über die MCP-Aufrufe \texttt{setTimeSignature} (oberste Taktart) und \texttt{setTimeSignaturePoint} (ein Punkt in der Taktartkarte), über einen MIDI-Import (Taktartpunkte werden nur in ein leeres Projekt übernommen; ein nicht leeres Projekt verwirft sie vollständig) und über einen Logic-Import. Eine Taktartänderung ändert
+und das Taktart-Label im Piano Roll zeigen weiterhin nur den obersten Wert; Taktartänderungen lassen sich auf vier Wegen schreiben: über die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken --- die oberste Taktart ändert sich mit, und der Änderungspunkt liegt direkt hinter der nächsten Taktlinie nach dem Takt des Abspielkopfs), über die MCP-Aufrufe \texttt{setTimeSignature} (oberste Taktart) und \texttt{setTimeSignaturePoint} (ein Punkt in der Taktartkarte), über einen MIDI-Import (Taktartpunkte werden nur in ein Projekt ohne Abschnitte, Noten, Audio und Automationspunkte übernommen; ein Projekt mit Inhalt verwirft sie vollständig; eine Taktart außerhalb des Wertebereichs (Zähler $>32$ oder Nenner nicht in 1/2/4/8/16/32) wird auch in ein solches Projekt nicht übernommen --- die ganze Klasse wird verworfen, mit vermerktem Grund) und über einen Logic-Import. Eine Taktartänderung ändert
+
+und das Taktart-Label im Piano Roll zeigen weiterhin nur den obersten Wert; Taktartänderungen lassen sich auf vier Wegen schreiben: über die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken --- die oberste Taktart ändert sich mit, und der Änderungspunkt liegt direkt hinter der nächsten Taktlinie nach dem Takt des Abspielkopfs), über die MCP-Aufrufe \texttt{setTimeSignature} (oberste Taktart) und \texttt{setTimeSignaturePoint} (ein Punkt in der Taktartkarte), über einen MIDI-Import (Taktartpunkte werden nur in ein Projekt ohne Abschnitte,
+Noten, Audio und Automationspunkte übernommen; jedes andere Projekt verwirft sie
+vollständig, und eine Taktart außerhalb des gültigen Bereichs --- Zähler > 32 oder
+Nenner außerhalb von 1/2/4/8/16/32 --- wird auch in ein solches Projekt nicht
+übernommen, sondern vollständig verworfen, mit Grund im Importbericht) und über
+einen Logic-Import. Der MCP-Aufruf \texttt{setTimeSignaturePoint} darf auf jedem
+Tick $\ge$ 1 liegen: Ein Änderungspunkt, der nicht auf einer Taktlinie liegt,
+kürzt den vorangehenden Takt; innerhalb eines gekürzten Takts verweigert die
+Timecode-Anzeige Positionen, die es nicht gibt. Eine Taktartänderung ändert
 weder Audiodauer noch Clip-Länge und verschiebt keine vorhandenen Noten oder Clips. Die
 Noten-Taktachse der Gesamtübersicht verwendet weiterhin die oberste Taktart; bei nicht
 leerer Map erscheint ein Hinweis zur Taktart-Lücke. Das ist eine registrierte Einschränkung,
 kein Fehler.
 
+Der MCP-Aufruf \texttt{setTimeSignaturePoint} ist nicht an die GUI-Platzierungsregel gebunden: Ein Taktartpunkt kann auf jedem Tick $\ge 1$ liegen, auch an einem Anfang, der keine Taktlinie ist; ein solcher Änderungspunkt verkürzt den vorangehenden Takt (die nächste Taktnummer wird aufgerundet). Innerhalb eines verkürzten Takts liest der Timecode nur Schläge, die tatsächlich existieren: Die Rückrechnung eines nicht existierenden Schlags oder einer Anzeige jenseits des verkürzten Teils wird abgelehnt, statt erfunden zu werden. Auch das manuelle Bearbeiten einer Projektdatei kann einen solchen verkürzten Takt erzeugen.
+
 Timecode-Anzeigen haben feste Breite: 3 Stellen für den Takt (ab 1), 2 für den Schlag (ab 1) und 3 für den Tick im Schlag (ab 0), durch Punkte getrennt --- „001.02.240“ bedeutet Takt 1, Schlag 2, Tick 240. Eine Taktnummer mit mehr als drei Stellen wird vollständig geschrieben, nicht abgeschnitten.
 
 Woher der Fehler bei ungültiger Taktart kommen kann: Die Taktart im Formular „Neues Projekt“ ist ein Stepper --- der Zähler ist auf 1--32 begrenzt, der Nenner läuft nur durch 1, 2, 4, 8, 16 und 32 ---, daher kann ein Taktart-Validierungsfehler nicht vom Neuanlage-Fluss selbst ausgelöst werden. Er stammt aus von Hand geänderten Projektdateien, Schreibzugriffen über eine externe API oder dem Anlegen von Clips, also aus Eingaben außerhalb des Neuanlage-Formulars.
 
-\subsection{Tempo-map und Echtzeit-Transport}
+\subsection{Tempokarte und Echtzeit-Transport}
 
 Der Tempo-Wert im Formular „Neues Projekt“ ist nur der Basis-BPM (Tick 0). Ein Projekt
-speichert zusätzlich eine Tempo-map (\texttt{tempo\_map}): Tick 0 nutzt den Basis-BPM,
+speichert zusätzlich eine Tempokarte (\texttt{tempo\_map}): Tick 0 nutzt den Basis-BPM,
 ein Punkt bei Tick $>0$ ändert das Tempo ab diesem Tick. Die aktuelle GUI hat keinen
-Tempo-map-Editor; die Map kann nur über den MCP-Aufruf \texttt{setTempoPoint} geschrieben
-oder beim MIDI-Import übernommen werden. Offline-Export, MCP-Master-Rendering und
+Tempo-map-Editor; die Map hat drei Schreibwege: den MCP-Aufruf \texttt{setTempoPoint},
+einen MIDI-Import und einen Logic-Import. Eine MIDI-Tempoübernahme hat keine
+Leerprojekt-Schwelle: Auch in ein nicht leeres Projekt gelesene Tempo-Punkte landen in
+der Map, was nicht symmetrisch zu den Taktartregeln ist. Offline-Export, MCP-Master-Rendering und
+oder beim MIDI-/Logic-Import in ein neues Projekt übernommen werden.
 Echtzeit-Transport nutzen die Map für die Tick-zu-Frame-Umrechnung: Die Transport-Uhr
 verarbeitet tempo\_map und wechselt an den Punkten die Geschwindigkeit, sodass gehörte
 Zeit und angezeigte Transportzeit übereinstimmen.
 
+Ausdrücklich fehlend: Yeban hat weder eine Beat-Erkennung in Audiodaten noch einen für Nutzer zugänglichen Beat-Datei-Import. Beat-Zeitstempeldateien (CSV / beats.json) existieren nur als nicht angeschlossener Code in der Modellebene, ohne GUI-, CLI- oder MCP-Einstieg; Nutzer können sie daher nicht importieren. Behandeln Sie beides nicht als vorhandene Funktion. Die Tempo-map enthält keine Taktart-Ableitung: Weder Downbeat noch Taktart lassen sich aus Audio oder aus einer Beat-Datei ableiten. Onset-Schnittpunkte für das Audio-Slicing sind ebenfalls nur Slice-Grenzen, kein Beat-Raster, und sie erkennen kein BPM.
+
+Tap Tempo füllt nur das Tempo eines neuen Projekts im Start-Auswahldialog aus und ändert nie ein bestehendes Projekt: Eine Pause von mehr als 2 Sekunden zwischen zwei Taps setzt die Reihe zurück und verwirft frühere Taps; das Ergebnis wird aus dem mittleren Intervall zwischen erstem und letztem Tap der laufenden Reihe berechnet und auf 20--999 BPM begrenzt. Die Schreibsemantik von \texttt{setTempoPoint} lautet: \texttt{tick} muss $\ge 1$ sein, und Tick 0 ist ein Fehler---für das Basistempo dient \texttt{setTempo}; \texttt{bpm} mit \texttt{null} löscht den Tempo-Punkt an diesem Tick, und das Löschen eines nicht vorhandenen Punkts ist ein Fehler; ein numerisches \texttt{bpm} muss in 20--999 liegen.
+
 Die Projekt-Abtastrate ist nicht die Export-Abtastrate. Im GUI-WAV-Exportdialog folgt das Feld für die Abtastrate in Hz dem Projekt, solange es leer bleibt oder \texttt{auto} enthält (\texttt{project.sample\_rate()}); eine konkrete Hz-Angabe überschreibt die Abtastrate dieses einen Exports (bei Abweichung wird neu abgetastet). Die Überschreibung wirkt nur auf diese Ausgabe, wird nie ins Projekt zurückgeschrieben und ändert die Audio-Abtastrate des Projekts nicht. MCP \texttt{yeban\_render\_master} nutzt ein explizites \texttt{sampleRate} über denselben Weg.
+
+Tempo- und Timecode-Regeln: Der Transport-Timecode nimmt Klick-Eingaben zur Positionierung in vier Grammatiken an --- reine Taktnummer, Takt:Schlag, dreiteilige Doppelpunktform und BBB.BB.TTT; bei der dreiteiligen Form bedeutet eine letzte Gruppe $\geq$60 oder mit 3 Ziffern Takt:Schlag:Tick, sonst Stunden:Minuten:Sekunden. Ungültige Eingaben werden laut gemeldet und springen nicht. Stunden:Minuten:Sekunden rechnet mit dem Basis-BPM um, nicht durch Integration der Tempo-Map --- eine ausdrückliche Ausnahme. Tap Tempo füllt nur das Tempo des neuen Projekts in der Startauswahl: mindestens 2 Taps, eine Pause $>$2000 ms startet neu, der Mittelwert über die Gesamtspanne zählt, und das Ergebnis wird auf 20--999 begrenzt, anders als die BPM-Eingabe im Transport, die Werte außerhalb laut ablehnt. Standard-BPM ist 120; die Anzeige zeigt zwei Dezimalstellen, nimmt Dezimalwerte an und ist nur das Basis-\texttt{project.bpm} --- mit Tempo-Map folgt sie nicht dem Tempo am Playhead. MCP \texttt{setTempo} schreibt das Basis-Tempo, \texttt{setTempoPoint} Map-Punkte: \texttt{bpm} \texttt{null} löscht einen Punkt, ein fehlender Schlüssel ist kein Löschen, Tick $\geq$1, und das Löschen eines fehlenden Punkts ist ein Fehler. Die Tempo-Map ist stückweise konstant mit Sprüngen, ohne Rampen.
 
 \screenshot{ch02-new-project-details}{Das Formular „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Abtastrate}
 
+
+Projektseitig hat \texttt{audio\_config.block\_size} fünf Stufen (64/128/256/512/1024 Frames); die Geräte-Puffer-Überschreibung hat sechs (bis 2048 Frames), siehe Kapitel 11.
 
 \section{Designs und Erscheinungsbild}
 
@@ -224,14 +438,28 @@ Farben und Textur der Oberfläche wechseln Sie im Menü Einstellungen; die Auswa
 
 \begin{itemize}
   \item \textbf{Einstellungen $\to$ Design}: acht Laufzeitpaletten; das aktuelle Design ist im Menü angehakt, der Wechsel wirkt sofort und wird in die Einstellungsdatei geschrieben, gilt also auch beim nächsten Start.
-  \item \textbf{Einstellungen $\to$ Textur}: Flach / Physisch, zwei Stufen, die nur die Plastizität der Bedienelemente ändern, nicht die Farben; gilt nur für diese Sitzung und wird nie in die Einstellungsdatei geschrieben.
+  \item \textbf{Einstellungen $\to$ Textur}: Flach / Physisch, zwei Stufen, die Material und Plastizität der Bedienelemente ändern und einige Oberflächen-, Akzent- und Textfarben-Tokens anpassen; sie wechseln das gewählte Design nicht. Standard ist Flach; Physisch wirkt nur bei Brand / Default, andere Designs werden automatisch als Flach angezeigt; gilt nur für diese Sitzung und wird nie in die Einstellungsdatei geschrieben.
 \end{itemize}
 
-Die acht Designs (Menüname → Startwert): Standard (\texttt{default}), Marke (\texttt{brand}), Tintenanker (\texttt{inkmoor}), Einsamer Rauch (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativ (\texttt{native}). Das Standard-Design ist die Palette \texttt{yeban}; \texttt{--theme yeban} ist ein Alias desselben Designs.
+Die acht Designs (Menüname → Startwert): Standard (\texttt{default}), Marke (\texttt{brand}), Tintenanker (\texttt{inkmoor}), Einsamer Rauch (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativ (\texttt{native}). Das Standard-Design ist die Palette \texttt{yeban}; \texttt{--theme yeban} ist ein Alias desselben Designs. Nach Herkunft fallen sie in zwei Gruppen: \texttt{default} (also \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} und \texttt{plume} sind fest in den UI-Tokens verdrahtete Farbwerte; \texttt{material}, \texttt{fluent}, \texttt{cupertino} und \texttt{native} nehmen die Farben aus der eingebauten Slint-\texttt{Palette}. Auch \texttt{native} nimmt tatsächlich die \texttt{Palette}-Farben; es folgt nicht der Hochkontrast-Einstellung des Systems.
 
 Beim Start wird das Design in dieser Reihenfolge bestimmt: zuerst das Startargument \texttt{--theme}, dann das zuletzt im Menü gewählte Design, zuletzt das Standard-Design. Beachten Sie, dass \texttt{--theme} nur diesen einen Start überschreibt und nicht zurückgeschrieben wird; wer eine Wahl behalten will, wählt sie im Menü. Der Anfangswert der Textur kommt ebenso vom Startargument \texttt{--texture} (\texttt{flat} / \texttt{physical}).
 
-Was es nicht gibt, brauchen Sie nicht zu suchen: keinen Ein-Klick-Schalter Dunkel / Hell — eine helle Palette ist nur registriert, zur Laufzeit kann man nicht zu ihr wechseln — und keine Schriftgrößeneinstellung. Beachten Sie außerdem, dass \texttt{--theme} eine Laufzeitpalette wählt, eine andere Ebene als der zur Bauzeit gewählte Slint-Stil (beim Bauen durch \texttt{SLINT\_STYLE} festgelegt); beides ersetzt einander nicht.
+Was es nicht gibt, brauchen Sie nicht zu suchen: keinen Ein-Klick-Schalter Dunkel / Hell — eine helle Palette ist nur registriert, zur Laufzeit kann man nicht zu ihr wechseln — und keine Schriftgrößeneinstellung. Beachten Sie außerdem, dass \texttt{--theme} eine Laufzeitpalette wählt, eine andere Ebene als der zur Bauzeit gewählte Slint-Stil (beim Bauen durch \texttt{SLINT\_STYLE} festgelegt); beides ersetzt einander nicht. Ebenso gibt es keinen Hochkontrast-Modus, keine Einstellung für UI-Skalierung / Schriftgrößen-Skalierung und keinen Schalter für reduzierte Bewegung (Reduce Motion).
+
+\section{Screenreader und Tastaturzugänglichkeit}
+
+Die Oberfläche hängt über die Accessibility-Unterstützung von Slint im Accessibility-Baum des Betriebssystems (AccessKit), sodass ein Screenreader Rollen, Beschriftungen und Standardaktionen der Steuerelemente sieht statt Pixel. Die Annotationskonvention lautet: Interaktive Steuerelemente tragen eine \texttt{accessible-role} (button, slider, switch, tab und so weiter), ein \texttt{accessible-label} (die vom Screenreader gesprochene Beschriftung, einschließlich Tastaturhinweisen wie „Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)“) und eine stabile \texttt{accessible-id}; wichtige Steuerelemente tragen zusätzlich \texttt{accessible-action-default}, und sie über den Screenreader auszulösen ist dasselbe wie Klicken. Im aktuellen Quellcode gemessen enthalten die Oberflächendateien 804 \texttt{accessible-label}, 815 \texttt{accessible-role} und 420 \texttt{accessible-action-default}.
+
+Zustandsänderungen werden über Banner angesagt: Das Banner für Vorgangsquittungen und das Banner für Engine-Fehler tragen beide die Rolle banner (\texttt{toast-banner} / \texttt{engine-error-banner}), sodass ein Screenreader ein neues Banner als Statusmeldung spricht, statt dass man in der Statusleiste suchen muss.
+
+Auf der Tastaturseite teilen Fokusbereiche (FocusScope) die Tastaturzuständigkeit zwischen den Panels; globale Tastenkürzel und die Durchlassregeln bei Textfeldfokus stehen in Kapitel 9. Fast jede anklickbare Transport- und Bearbeitungsaktion hat auch ein Tastenkürzel oder einen Eintrag in der Befehlspalette.
+
+Zum Prüfen der Elementliste druckt das Startflag \texttt{--dump-elements} das semantische Elementregister auf die Standardausgabe, ein Element pro Zeile in stabiler Reihenfolge, zum Abgleich Punkt für Punkt mit dem, was der Screenreader sieht.
+
+Was es nicht gibt, brauchen Sie nicht zu suchen: keinen Ein-Klick-Schalter Dunkel / Hell — eine helle Palette ist nur registriert, zur Laufzeit kann man nicht zu ihr wechseln — und keine Schriftgrößeneinstellung; einen Hochkontrastmodus gibt es derzeit ebenfalls nicht (dieser Modus ist noch nicht umgesetzt). Beachten Sie außerdem, dass \texttt{--theme} eine Laufzeitpalette wählt, eine andere Ebene als der zur Bauzeit gewählte Slint-Stil (beim Bauen durch \texttt{SLINT\_STYLE} festgelegt); beides ersetzt einander nicht.
+
+Drei weitere Einstiegspunkte gehören hierher: das Startargument \texttt{--print-theme} gibt das angeforderte Design, die wirksame Palettenquelle und den tatsächlich in diese Binärdatei einkompilierten Slint-Stil aus und ist die einzige Möglichkeit, Laufzeitpalette und \texttt{SLINT_STYLE}-Build-Stil zu unterscheiden; die Oberflächenskalierung folgt dem System-\texttt{scale_factor}, ungültige Werte fallen auf 1.0 zurück, und es gibt keine eigene Skalierungs- oder Schriftgrößeneinstellung (kein CLI-Schalter, kein Einstellungseintrag, keine Umgebungsvariable); das Untermenü \textbf{Einstellungen $\to$ Sprache} listet neun Einträge (中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch), die aktuelle Sprache ist angehakt, und eine Auswahl wechselt sofort und wird in \texttt{settings.language} für den nächsten Start gespeichert.
 
 \section{Rückgängig ist Versionierung: die Zeitmaschine}
 
@@ -239,57 +467,80 @@ Yeban hat keine separate Funktion „Versionsverlauf“: Jede Bearbeitung ist ei
 Wiederholen bewegen sich nur entlang dieser Commit-Kette.
 
 \begin{itemize}
-  \item \textbf{Rückgängig}: Cmd/Ctrl+Z; \textbf{Wiederholen}: Cmd/Ctrl+Shift+Z (unter Windows/Linux wiederholt auch Ctrl+Y).
+  \item \textbf{Rückgängig}: Cmd/Ctrl+Z; \textbf{Wiederholen}: Cmd/Ctrl+Shift+Z (Cmd+Y und Ctrl+Y wiederholen auf jeder Plattform, auch unter macOS).
   \item \textbf{Arrangement-Zeitmaschine (Undo-Tree)}: Bearbeiten $\to$ Arrangement-Zeitmaschine (Undo-Tree)...; Cmd/Ctrl+Shift+H öffnet sie ebenfalls.
 \end{itemize}
 
 Gibt es nichts rückgängig zu machen und nichts zu wiederholen, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken: aktiv nutzt die Akzentfarbe des Themes, deaktiviert den gedimmten Token (\texttt{skin-text-dim}); die Standardaktion für Screenreader ist dagegen nicht gesperrt: sie kann auch im deaktivierten Zustand ausgelöst werden (bei leerer Historie weist der Host dies lautstark zurück). Der Zustand wird nicht von der Oberfläche geraten: Nach jedem Commit schreibt der Host die beiden Wahrheitswerte „rückgängig möglich“ und „wiederholen möglich“ aus dem Undo-Stack, und die Schaltflächen folgen nur diesen Werten. Die Screenreader-Beschriftungen lauten ``Rückgängig (Cmd/Ctrl+Z)'' und ``Wiederholen (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
-Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine lineare Undo-Historie), höchstens 6 Knoten: Klicken Sie auf einen gezeichneten Versionsknoten,
-um das Projekt in diesen Zustand zurückzuversetzen; Versionen auf anonymen Zweigen werden nicht gezeichnet. Wenn zu viele ältere Versionen nicht passen,
-meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Die Mehrzweig-Ansicht ist noch nicht freigeschaltet; hier lassen sich keine Zweige wechseln oder Commits erstellen. Der History-Graph wird mit dem Projekt gespeichert, behält aber standardmäßig höchstens \textbf{1024 Commits} (\texttt{DEFAULT\_MAX\_COMMITS}) und beschneidet beim Schreiben die ältesten — alte Versionen sind also nicht dauerhaft erhalten.
+Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine lineare Undo-Historie), höchstens 6 Knoten (einschließlich des Zweigkopfs selbst): Klicken Sie auf einen gezeichneten Versionsknoten,
+um das Projekt in diesen Zustand zurückzuversetzen; vom Zweigkopf aus macht ein Klick auf den fernsten gezeichneten Knoten höchstens 5 Schritte auf einmal rückgängig. Versionen auf nicht aktiven Zweigen werden nicht gezeichnet; ist ein anonymer Zweig (\texttt{anon-*}) der aktive, wird seine First-Parent-Kette wie bei jedem anderen Zweig gezeichnet. Wenn zu viele ältere Versionen nicht passen,
+meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Die Mehrzweig-Ansicht ist noch nicht freigeschaltet; hier lassen sich keine Zweige wechseln oder Commits erstellen. Der History-Graph wird mit dem Projekt gespeichert, behält aber standardmäßig höchstens \textbf{1024 Commits} (\texttt{DEFAULT\_MAX\_COMMITS}) und beschneidet beim Schreiben in Richtung dieser Grenze — alte Versionen sind also nicht dauerhaft erhalten. Kandidaten für das Beschneiden sind nur Commits, die von einem einzigen Zweigkopf aus erreichbar sind (gemeinsame Vorfahren mehrerer Zweige und die Zweigköpfe selbst werden nie beschnitten), flachste zuerst: Nach einer anonymen Abzweigung sind die rückgängig gemachten Commits auf dem alten Zweig genau solche Kandidaten und können beschnitten werden, obwohl sie neuer sind als die gemeinsame Historie — es gilt nicht global „älteste zuerst“. Gibt es zu wenige Kandidaten, wird weniger beschnitten: 1024 ist ein Zielwert, keine harte Obergrenze, und der Graph kann darüber bleiben.
 
-Alle 256 Commits wird zusätzlich eine Snapshot-Platzhalterreferenz geschrieben (\texttt{SNAPSHOT\_INTERVAL}): Sie ist nur eine deterministische Prüfsumme der Ops, enthält keine Snapshot-Nutzlast, und es gibt keinen Pfad zum Wiederherstellen aus einem Snapshot — tiefes Rückgängig spielt die Ops weiterhin einzeln entlang des ersten Parents ab.
+Alle 256 Commits wird zusätzlich eine Snapshot-Platzhalterreferenz geschrieben (\texttt{SNAPSHOT\_INTERVAL}): Sie ist nur eine deterministische Prüfsumme der Ops, enthält keine Snapshot-Nutzlast, und es gibt keinen Pfad zum Wiederherstellen aus einem Snapshot — tiefes Rückgängig spielt die Ops weiterhin einzeln entlang des ersten Parents ab. Betrachten Sie sie als Prüfpunkt-Markierung für Determinismusprüfungen, nicht als Sicherung oder Wiederherstellungspunkt, zu dem Sie zurückkehren können.
 
 Wer nach einem Rückgängig weiter editiert, leitet von der Version, zu der er zurückgekehrt
 ist, einen \textbf{anonymen Zweig} ab (Name \texttt{anon-<Commit-ULID>}): der alte Zweigkopf
-bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen bleiben
-dauerhaft erhalten, statt verworfen zu werden. Rückgängig verschiebt also nur den Cursor
+bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen unterliegen derselben Beschneidung auf 1024 Commits und werden danach verworfen. Rückgängig verschiebt also nur den Cursor
 zurück; es löscht niemals Verlauf.
+
+bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen bleiben auf dem alten Zweigkopf. Das Verschieben des Cursors selbst löscht keinen Commit; wie oben beschrieben kann das Beschneiden der Historie diese nur von einem Kopf erreichbaren Commits aber schließlich entfernen — dauerhaft erhalten sind sie also nicht. Rückgängig verschiebt nur den Cursor zurück; gelöscht wird nur beim Beschneiden über der Grenze.
 
 Dieselbe Operation lässt sich nicht zweimal rückgängig machen: Rückgängig läuft die
 Erst-Eltern-Kette des aktuellen Zweigkopfs zurück, in der jede Operation genau einmal
 vorkommt; an der Wurzel angekommen meldet ein weiteres Rückgängig ehrlich, dass kein
 Verlauf mehr übrig ist.
 
-Versionen an anonymen Zweigen werden in der Zeitmaschine nicht gezeichnet und sind damit
-auch nicht anklickbar — Versionen auf einem nicht aktiven Zweig sind derzeit nicht
-erreichbar: Der Zweigwechsel ist nicht verdrahtet, man kann also von einer solchen Version
+Versionen auf nicht aktiven Zweigen (einschließlich eines nicht mehr aktiven anonymen Zweigs) werden in der Zeitmaschine nicht gezeichnet und sind damit
+auch nicht anklickbar und derzeit nicht erreichbar: Der Zweigwechsel ist nicht verdrahtet, man kann also von einer solchen Version
 nicht weiterarbeiten. Nur gezeichnete Knoten sind Versionen, zu denen ein Klick
 zurückführt.
 
 Wenn Sie nach einem Rückgängig weiterbearbeiten, zweigt die Bearbeitung einen neuen Zweig ab: Die Versionen, die Sie auf dem alten Zweig rückgängig gemacht haben, sind nicht mehr erreichbar — weder per Wiederholen noch per Klick in der Zeitmaschine; das Panel zeichnet nur die erste Elternkette des aktiven Zweigs.
 
 
-Die Beschriftung eines Knotens ist die Commit-Nachricht --- keine Versionsnummer, kein Datum, keine laufende Nummer; Commits mit gleicher oder leerer Nachricht sind auf dem Graphen nicht unterscheidbar. Beim erneuten Öffnen leitet die Anwendung den Cursor aus dem gespeicherten Dokument und dem Verlaufsgraphen neu ab: Ein Zustand, der vor dem Schließen rückgängig gemacht, aber noch nicht wiederholt wurde, bleibt nach dem Öffnen rückgängig --- und bleibt wiederholbar. Ein neues Projekt beginnt mit leerer Historie, und das Öffnen eines anderen Projekts wechselt auf dessen eigenen Graphen; es gibt keine Aktion „Verlauf löschen“. Die Panel-Anzeige „Rollback nicht verdrahtet“ widerspricht dem Handbuch nicht: Ein Klick auf einen Knoten bewegt nur den Cursor --- ältere Commits bleiben wiederholbar ---, während „Rollback“ im Panel das Einreichen einer Rollback- oder Zweigwechsel-Aktion meint, die nicht verdrahtet ist. Die Grenze von 10.000 Schritten je Undo- oder Redo-Aktion gilt nur für den \texttt{steps}-Parameter von MCP-\texttt{yeban\_undo}/\texttt{yeban\_redo}; die GUI kann sie nicht erreichen (Knotensprünge höchstens 6 Schritte, Tastatur Schritt für Schritt).
+Die Beschriftung eines Knotens ist die Commit-Nachricht --- keine Versionsnummer, kein Datum, keine laufende Nummer; Commits mit gleicher oder leerer Nachricht sind auf dem Graphen nicht unterscheidbar. Beim erneuten Öffnen leitet die Anwendung den Cursor aus dem gespeicherten Dokument und dem Verlaufsgraphen neu ab: Ein Zustand, der vor dem Schließen rückgängig gemacht, aber noch nicht wiederholt wurde, bleibt nach dem Öffnen rückgängig --- und bleibt wiederholbar. Ein neues Projekt beginnt mit leerer Historie, und das Öffnen eines anderen Projekts wechselt auf dessen eigenen Graphen; es gibt keine Aktion „Verlauf löschen“. Die Panel-Anzeige „Rollback nicht verdrahtet“ widerspricht dem Handbuch nicht: Ein Klick auf einen Knoten bewegt nur den Cursor --- ältere Commits bleiben wiederholbar ---, während „Rollback“ im Panel das Einreichen einer Rollback- oder Zweigwechsel-Aktion meint, die nicht verdrahtet ist. Eine einzelne Undo- oder Redo-Aktion ist auf 10.000 Schritte begrenzt. Der \texttt{steps}-Parameter von MCP-\texttt{yeban\_undo}/\texttt{yeban\_redo} ist standardmäßig 1, eine ausdrückliche 0 ist ungültig und wird abgelehnt, und der wirksame Bereich ist 1..=10.000 (größere Werte werden als 10.000 ausgeführt). Auch die GUI kann die Grenze erreichen: Die Tastatur geht Schritt für Schritt und ein Knotenklick vom Zweigkopf macht höchstens 5 Schritte rückgängig, aber nach einem tiefen Rückgängig wiederholt ein Klick auf einen oberen Knoten bis zu 10.000 Schritte auf einmal.
 
 Wenn es nichts rückgängig zu machen oder zu wiederholen gibt, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken.
 
 Die Schaltflächen „Einen Schritt rückgängig“ und „Einen Schritt wiederholen“ im Zeitmaschinen-Dialog verhalten sich anders: Ohne rückgängig zu machende oder zu wiederholende Historie zeigen sie „Nichts rückgängig zu machen“ / „Nichts zu wiederholen“ und werden gedimmt, ein Klick sendet aber dennoch einen Schritt, und lehnt der Host ab, meldet er das deutlich in der Statusleiste und im Modulbeleg. Nur die beiden Schaltflächen der Transportleiste sind wirklich deaktiviert und nicht anklickbar.
 
+Versionierung ist der Commit-Graph und sonst nichts: Es gibt keine benannten Versionen, benannten Prüfpunkte oder Meilenstein-Markierungen — für einen Meilenstein mit Namen speichern Sie unter neuem Namen eine eigene Projektdatei. Um zwei Versionen eines Arrangements zu vergleichen, stellt das MCP-Werkzeug \texttt{compare\_song\_snapshots} zwei Songmap-Schnappschüsse (das Ergebnis von \texttt{get\_song\_overview}, unverändert übergeben) als A/B-Vergleich gegenüber und listet taktweise Differenzen sowie Hinzugefügtes und Entferntes; es ist schreibgeschützt und ändert das Projekt nicht.
+
+Die Grenzen und die Ablehnungsfläche für Commit, Rückgängig und Wiederholen werden hier gemeinsam eingetragen. Ein Commit trägt höchstens 250000 Teiloperationen (\texttt{MAX\_COMMIT\_OPS}); das Überschreiten wird laut abgelehnt (\texttt{BatchTooLarge}), niemals still abgeschnitten, und der Ausweg ist, in Chargen zu committen (jede Charge bleibt ein Undo-Schritt) oder die Auswahl zu verkleinern. Ein einzelner MCP-Aufruf von \texttt{yeban\_undo}/\texttt{yeban\_redo} macht höchstens 10000 Schritte rückgängig oder wiederholt sie (\texttt{MAX\_STEPS}), und \texttt{steps} ist standardmäßig 1; \texttt{steps} muss eine ganze Zahl von mindestens 1 sein --- 0, eine negative Zahl oder eine Nicht-Ganzzahl wird als \texttt{InvalidParameterRange} abgelehnt, ein Wert über 10000 wird auf 10000 Schritte begrenzt ausgeführt. Wird ein Rückgängig oder Wiederholen abgelehnt, gehört der Grund zur \texttt{UndoRefusal}-Fläche: \texttt{NoHistory} (keine Historie mehr zum Rückgängigmachen), \texttt{NoRedo} (nichts zu wiederholen, der Cursor ist schon am Kopf), \texttt{NoBranch} (der aktive Zweig ist nicht im Commit-Graphen, der nicht initialisiert oder von außen beschädigt ist), \texttt{NotAtCommitBoundary} (die Undo-Position liegt nicht auf einer Commit-Grenze), \texttt{Model} (die Modellebene hat abgelehnt, das Projekt bleibt unverändert), \texttt{StateMismatch} (der Redo-Stapel passt nicht mehr zum aktuellen Projekt --- typischerweise nach dem Speichern eines rückgängig gemachten Projekts und erneutem Öffnen, dann wird das Wiederholen abgelehnt), \texttt{RolledBack} (ein mehrschrittiges Rückgängig oder Wiederholen ist mittendrin fehlgeschlagen, die ganze Charge wird zurückgerollt, Projekt und Cursor kehren in den Zustand vor der Charge zurück), \texttt{Serialization} (das Schreiben des Projektcontainers ist fehlgeschlagen) und \texttt{BatchTooLarge} (ein Commit trug mehr Teiloperationen als die Grenze). Die Zweigbeschriftungen \texttt{main} und \texttt{无分支} im Verlaufspanel und in der oberen Leiste sind feste Bezeichner: Der Hauptzweig zeigt immer \texttt{main}, und ohne aktiven Zweig steht immer \texttt{无分支}; beide behalten ihren Originaltext und werden nicht lokalisiert, alle neun Oberflächensprachen zeigen diese zwei Literale.
+
+KI-/MCP-Edits über den Vorschlagsweg landen erst mit dem Merge auf der Hauptlinie. Die MCP-Oberfläche für diese Prüfung sind drei Werkzeuge: \texttt{yeban\_list\_proposals} (nur lesend; listet die nicht zusammengeführten Vorschläge, optional per \texttt{kind} gefiltert), \texttt{yeban\_merge\_proposal} (erfordert \texttt{proposalId}; \texttt{commitMessage} ist optional; der Merge ändert nur das aktive Projekt im Speicher, prüfen Sie also \texttt{persisted} in der Quittung und speichern Sie das Projekt, wenn es false ist) und \texttt{yeban\_reject\_proposal} (erfordert \texttt{proposalId} und einen nicht leeren \texttt{reason}; der Vorschlag wird abgelehnt und archiviert). Vorschlagserzeugende Werkzeuge, die \texttt{autoMerge} akzeptieren, stehen standardmäßig auf false: Sie erzeugen nur den Vorschlag und lassen das Projekt bis zum Merge unverändert; \texttt{autoMerge} true führt den Merge im selben Aufruf aus, statt auf einen getrennten Merge-Schritt zu warten.
+
+Die Zusammenarbeit endet dort: Yeban hat keine Kommentar-Threads im Projekt, keine an Zeitachse oder Spuren gehefteten Anmerkungen und kein gleichzeitiges Bearbeiten durch mehrere Nutzer. Suchen Sie kein Antwortfeld an einem Vorschlag oder Versionsknoten --- einen Vorschlag zu prüfen heißt, ihn zu übernehmen oder abzulehnen, nicht ihn in einem Thread im Projekt zu diskutieren.
+
 \screenshot{ch02-undo-tree}{Der Undo-Tree-Graph mit einem ausgewählten und hervorgehobenen historischen Knoten}
+
+\subsection{Überblick zur Barrierefreiheit}
+
+Barrierefreiheits-IDs folgen der Namenskonvention \texttt{<Bereich>-<Index>-<Steuerelement>} (zum Beispiel \texttt{track-N-trim}). Fokussierbare und beschriftete Steuerelemente kann ein Screenreader erreichen und benennen; nicht jede sichtbare Anzeige hat eine Screenreader-Rolle. Die Tabelle unten ist eine Momentaufnahme des Ist-Zustands und verspricht keine vollständige Abdeckung (der Code enthält 827 literale \texttt{accessible-id}- und 71 \texttt{a11y-id}-Zuweisungen).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Panorama-Anzeige (Arrangement) & Nur Hover-Tooltip, keine Screenreader-Rolle \\
+Rückgängig-/Wiederholen-Schaltflächen & Screenreader-Beschriftungen, siehe oben \\
+\end{tabular}
+
+Ein Vorschlag (Musical PR) hat einen von drei Zuständen, open/merged/rejected: Ein Ablehnungsvermerk bleibt erhalten und wird nicht gelöscht. Es gibt neun Arten (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze); jeder Vorschlag entsteht auf einem isolierten Zweig \texttt{ai/proposal-\{ulid\}}, und die Vorschlags-Schublade listet nur nicht zusammengeführte Vorschläge. Die vier MCP-Vorschlagswerkzeuge: \texttt{yeban\_list\_proposals} ist nur lesend, listet nur nicht zusammengeführte Vorschläge, kann nach kind filtern und weist eine illegale kind laut zurück; \texttt{yeban\_merge\_proposal} und \texttt{yeban\_reject\_proposal} führen zusammen bzw. lehnen ab; \texttt{yeban\_audition\_proposal} rendert eine dryRun-Vorhörprobe, seconds standardmäßig 10 im Bereich (0,30], ohne den Graphen zu ändern oder zu schreiben. Nicht zusammengeführte Vorschläge werden im Container-Segment \texttt{proposals.json} gespeichert und beim erneuten Öffnen mit gleicher id wiederhergestellt; zusammengeführte/abgelehnte werden nicht gespeichert. Beim Zusammenführen werden die ops auch bei verschobener Basis anzuwenden versucht, ein Konflikt meldet laut CONFLICT; erneutes Zusammenführen ist idempotent (alreadyMerged), ein abgelehnter Vorschlag lässt sich nicht zusammenführen und ein zusammengeführter nicht ablehnen; GUI-Übernehmen/Verwerfen hat keine Eingabe für Commit-Nachricht oder Ablehnungsgrund. Es gibt keine Kommentar-Entität und keine Cloud-Synchronisierung, Berechtigungen oder Mehrbenutzer-Echtzeitbearbeitung: Teilen heißt, eine einzelne \texttt{.yeban}-Containerdatei zu senden und bearbeitet zurückzubekommen. Speichern nimmt eine exklusive Schreibsperre, ein Konflikt meldet PROJECT\_LOCKED; öffnen zwei Personen dasselbe Projekt auf einem gemeinsamen Laufwerk, wird das zweite Speichern abgelehnt.
+
 
 \section{Zuordnung zu Hilfethemen}
 
 \begin{table}[htbp]
 \centering
-\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen (außerhalb der Anwendung)}
 \label{tab:ch02-help}
 \begin{tabular}{ll}
 \hline
 Abschnitt & Hilfethema \\
 \hline
+Acht Einträge im Datei-Menü & \texttt{project-file-menu} \\
+
 Sieben Einträge im Datei-Menü & \texttt{project-file-menu} \\
+Dateizuordnung und Doppelklick-Öffnen & \texttt{file-association} \\
 Start-Projektauswahl & \texttt{project-startup-chooser} \\
 Speichern ist atomar & \texttt{project-atomic-save} \\
 Projektdateien und Asset-Pool & \texttt{project-container-assets} \\

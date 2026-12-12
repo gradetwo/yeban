@@ -223,17 +223,45 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
     (presets, skipped)
 }
 
-/// 递归收集 `root` 下的普通文件路径（读目录失败的分支跳过；样本根不存在 ⇒ 空集）。
-fn collect_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
-    let entries = ok_or_return!(std::fs::read_dir(root));
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_files(&path, out);
-        } else if path.is_file() {
-            out.insert(path);
+/// 声明样本的存在性核对（T-FIX-2016739）：按父目录分组，每个目录只
+/// `read_dir` 一次，用文件名集合判定，⛔ 不再递归遍历整个样本根、也不对
+/// 每个声明样本逐个 `stat`——全量遍历 + 逐个 `is_file()` 是冷进程
+/// `list_presets` 超查询预算（100ms）的主因。语义与逐个 `is_file()` 一致：
+/// 普通文件算存在；符号链接跟随目标判定；同名目录不算；目录读不动时
+/// 该组全部按缺失计（与旧遍历跳过读不动分支一致）。
+fn present_declared_samples(declared: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
+    let mut by_parent: std::collections::BTreeMap<&Path, Vec<&PathBuf>> =
+        std::collections::BTreeMap::new();
+    for candidate in declared {
+        if let Some(parent) = candidate.parent() {
+            by_parent.entry(parent).or_default().push(candidate);
         }
     }
+    let mut present: BTreeSet<PathBuf> = BTreeSet::new();
+    for (parent, candidates) in by_parent {
+        let Ok(entries) = std::fs::read_dir(parent) else {
+            continue;
+        };
+        let mut file_names: std::collections::BTreeSet<std::ffi::OsString> =
+            std::collections::BTreeSet::new();
+        for entry in entries.flatten() {
+            let is_file = entry
+                .file_type()
+                .is_ok_and(|kind| kind.is_file() || (kind.is_symlink() && entry.path().is_file()));
+            if is_file {
+                file_names.insert(entry.file_name());
+            }
+        }
+        for candidate in candidates {
+            if candidate
+                .file_name()
+                .is_some_and(|name| file_names.contains(name))
+            {
+                present.insert(candidate.clone());
+            }
+        }
+    }
+    present
 }
 
 /// 采样库体积口径（与 app 的 `SAMPLE_LIBRARY_NOT_INSTALLED_HINT` 逐字一致：9.4 GiB）。
@@ -544,14 +572,7 @@ fn compute_sample_status(instrument_sfz: &str, resolved: &Path, library_root: &P
             declared_samples.insert(candidate);
         }
     }
-    let sample_root = resolved
-        .parent()
-        .filter(|parent| parent.file_name().is_some_and(|name| name == "Programs"))
-        .and_then(Path::parent)
-        .or_else(|| resolved.parent())
-        .unwrap_or(Path::new("."));
-    let mut present_files: BTreeSet<PathBuf> = BTreeSet::new();
-    collect_files(sample_root, &mut present_files);
+    let present_files = present_declared_samples(&declared_samples);
     let mut present = 0usize;
     let mut missing: Vec<String> = Vec::new();
     let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -559,7 +580,7 @@ fn compute_sample_status(instrument_sfz: &str, resolved: &Path, library_root: &P
         .and_then(Path::parent)
         .map(Path::to_path_buf);
     for candidate in &declared_samples {
-        if present_files.contains(candidate) || candidate.is_file() {
+        if present_files.contains(candidate) {
             present += 1;
         } else {
             missing.push(display_sample_path(candidate, repo_root.as_deref()));
@@ -1928,6 +1949,43 @@ mod tests {
         assert_eq!(
             third.get("missingSampleCount").and_then(Value::as_u64),
             Some(0)
+        );
+    }
+
+    /// T-FIX-2016739：声明样本存在性按父目录分组核对——子目录里的样本
+    /// 找得到、同名目录不算文件、缺失如实计数（冷进程 list_presets
+    /// 不再全量遍历样本根，语义不得漂移）。
+    #[test]
+    fn sample_status_grouped_existence_matches_is_file_semantics() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban_2016739_grouped_test_{}_{}",
+            std::process::id(),
+            EntityId::new()
+        ));
+        std::fs::create_dir_all(dir.join("Samples")).expect("mkdir samples");
+        std::fs::create_dir_all(dir.join("dir-only.wav")).expect("mkdir same-name dir");
+        std::fs::write(dir.join("Samples").join("kick.wav"), b"RIFF").expect("write kick");
+        let sfz = dir.join("test.sfz");
+        std::fs::write(
+            &sfz,
+            "<region> sample=Samples/kick.wav\n\
+             <region> sample=Samples/snare.wav\n\
+             <region> sample=dir-only.wav\n",
+        )
+        .expect("write sfz");
+        let status = sample_status(&sfz.to_string_lossy());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            status.get("declaredSampleCount").and_then(Value::as_u64),
+            Some(3)
+        );
+        assert_eq!(
+            status.get("presentSampleCount").and_then(Value::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            status.get("missingSampleCount").and_then(Value::as_u64),
+            Some(2)
         );
     }
 

@@ -5,7 +5,7 @@
 \chapter{Spuren und Clips}
 \label{ch:tracks-clips}
 
-\classquote{方以类聚，物以群分。}{Book of Changes, “Appended Judgments I” (《周易·系辞上》)}{„Dinge sammeln sich nach ihrer Art; Wesen teilen sich nach ihrer Gruppe." Spuren und Clips finden ihren Platz nach ihrer Art; klare Gruppierung macht das Bearbeiten geordnet.}
+\classquote{壹引其纲，万目皆张。}{Lüshi Chunqiu, "Using the People" (《吕氏春秋·用民》)}{„Zieht man am Hauptfaden des Netzes, öffnen sich alle Maschen." Benennen Sie Spuren und Clips nach ihrer Funktion; ist die Hauptgruppierung klar, hat jede Bearbeitung ihren Platz.}
 
 
 
@@ -32,17 +32,17 @@ Das Modell hat außerdem eine eingebaute Master-Bus-Spur (\texttt{TrackKind::Mas
 
 Der Eintrag „Ausgewählte Spur löschen" entfernt die ausgewählte Spur.
 
+Songtexte sind kein vierter Spurtyp: Die projektweite ``Lyrics timeline'' (Text-Zeitachse) steht im gleichnamigen Abschnitt in Kapitel 8; sie nimmt weder am Mix noch am Routing teil.
+
 \subsection{Der Spur-Header}
 
-Die linke Seite jeder Spur ist der Header: Name, Stumm-/Solo-Schalter, Lautstärke und
-die Spurmenü-Schaltfläche ganz vorne (für neue Spuren und Ansichtsoperationen der
-Arrangement-Zone). Die eigenen Operationen dieser Spur (Umbenennen, Löschen,
+Der Spur-Header steht standardmäßig links: Name, Stumm-/Solo-Schalter, Lautstärke und die Spurmenü-Schaltfläche ganz vorne (für neue Spuren und Ansichtsoperationen der Arrangement-Zone; ihre Anzeigeoptionen sind „Alle Spurstärken angleichen“, „Akkordspur ein-/ausblenden“ und „Spur-Header nach links/rechts verschieben“, wobei letzteres den ganzen Header-Block nach rechts verschiebt — die Persona Ableton startet rechts). Die eigenen Operationen dieser Spur (Umbenennen, Löschen,
 Aufnahme-Schalter, Effekte einfügen) liegen im Kontextmenü des Headers; „Aktuelle Spur
 umbenennen“ geht auch über F2. Stumm
 schaltet die Spur stumm. Solo bedeutet nicht „nur sie hören“: Sobald eine Spur solo geschaltet ist, werden alle Spuren stumm, die weder solo noch solo-sicher sind. Die SS-Taste im Header schaltet die Solo-Sicherheit um — die Spur klingt weiter, während andere solo sind — und ein MIDI-Import kann sie automatisch einschalten; dann schaltet ein Klick auf SS sie wieder aus. Mehrere Spuren können gleichzeitig solo geschaltet sein und alle klingen; Stumm hat Vorrang vor Solo. Beides lässt sich auch im Mischpult bedienen
 (Kapitel~\ref{ch:mixer-overview}).
 
-Die Aufnahmebereitschaft (Arm) gilt nur für Audiospuren. Im Header, rechts von Stumm/Solo und links von der Lautstärkeanzeige, sitzt eine kleine Arm-Schaltfläche: leer im Ruhezustand; ein Klick färbt sie rot und zeigt \texttt{R}, womit diese Audiospur die Aufnahme annimmt; ein weiterer Klick hebt sie auf. Jeder Klick ist eine rückgängig machbare, mit dem Projekt gespeicherte Bearbeitung. An derselben Stelle einer MIDI- oder Aux-Spur ändert sich nichts. Arm hat keine eigene Tastenkombination: Die bloße Taste \texttt{R} ist die Aufnahmetaste der Transportleiste (Start/Stopp), nicht diese Schaltfläche.
+Die Aufnahmebereitschaft (Arm) gilt nur für Audiospuren. Im Header, rechts von Stumm/Solo und links von der Lautstärkeanzeige, sitzt eine kleine Arm-Schaltfläche: die Schaltfläche zeigt immer \texttt{R}; der scharfe Zustand wird durch einen roten Hintergrund angezeigt, womit diese Audiospur die Aufnahme annimmt; ein weiterer Klick hebt sie auf. Jeder Klick ist eine rückgängig machbare, mit dem Projekt gespeicherte Bearbeitung. An derselben Stelle einer MIDI- oder Aux-Spur ändert sich nichts. Arm hat keine eigene Tastenkombination: Die bloße Taste \texttt{R} ist die Aufnahmetaste der Transportleiste (Start/Stopp), nicht diese Schaltfläche.
 
 Die Panoramaeinstellung\index{Panorama (Pan)} sitzt im Arrangement-Spur-Header\index{Spur-Header}: Anzeige („P“ + Wert) und Ziehfläche derselben Spur befinden sich im Header selbst. Der Header zeigt stets einen Wert wie \texttt{PAN C}, \texttt{PAN L50} oder \texttt{PAN R50}: \texttt{C} ist die Mitte, \texttt{L}/\texttt{R} links/rechts, und die Zahl der Prozentabstand von der Mitte (0--100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf \texttt{C} zurück. Der Mischpult-Kanalzug (Kapitel~\ref{ch:mixer-overview}) zeigt die PAN-Anzeige und einen Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann; seine Berührungsfläche wählt die Spur aus und zieht zugleich das Panorama (Drücken: \texttt{mixer-pan-grab}, Ziehen: \texttt{mixer-pan-drag}, Loslassen: \texttt{mixer-pan-release}, Doppelklick: zurück auf \texttt{C}).
 
@@ -63,7 +63,7 @@ Die Spurhöhe ist Sitzungszustand: Sie existiert nur im aktuellen Prozess. Nach 
 
 \subsection{Spurfarben}
 
-Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell zu unterscheiden. Sie erscheint an zwei Stellen: als senkrechter Farbstreifen links im Spur-Header der Arrangement-Ansicht (bei ausgewählter Spur etwas breiter) und als kleines Farbfeld auf jedem Kanalzug im Mischpult. Die Clip-Farbe wird aus der Spurfarbe abgeleitet und ist keine eigene Einstellung.
+Namen im Code: Feld \texttt{TrackV3.color}, Modelloperation \texttt{SetTrackColor}, MCP-Werkzeug \texttt{setTrackColor}. Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell zu unterscheiden. Sie erscheint an zwei Stellen: als senkrechter Farbstreifen links im Spur-Header der Arrangement-Ansicht (bei ausgewählter Spur etwas breiter) und als kleines Farbfeld auf jedem Kanalzug im Mischpult. Die Clip-Farbe wird aus der Spurfarbe abgeleitet und ist keine eigene Einstellung.
 
 Die Farbe stammt aus dem optionalen Spurfarbenfeld des Projekts. Zulässig ist ein optionales \texttt{\#} gefolgt von 3 oder 6 Hexadezimalziffern (Groß-/Kleinschreibung egal); 3 Ziffern werden nach CSS-Regeln erweitert. Die Oberfläche normalisiert die Anzeige auf \texttt{\#RRGGBB}. Fehlt das Feld, ist es leer oder ungültig (Leerzeichen, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} usw.), wird auf das neutrale Schieferblau \texttt{\#2C3A63} zurückgefallen; es wird keine ähnliche Farbe geraten.
 
@@ -75,23 +75,39 @@ In der Desktop-Oberfläche fällt ein ungültiger oder fehlender Wert immer auf 
 
 Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}.
 
+Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt{ops[]} von \texttt{yeban\_edit\_notes}, deren \texttt{kind} \texttt{setTrackColor} ist (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
+
+Es gibt auch keine vorgegebene Farbpalette: Das Farbfeld einer neuen Spur ist leer (\texttt{None}) und fällt bis zum Setzen auf \texttt{\#2C3A63} zurück; schreibbar sind nur die freien Hex-Schreibweisen oben. Eine Spur-Icon-Option gibt es ebenfalls nicht: Spuren haben kein Icon-Feld und keinen Icon-Wähler, die Identität einer Spur sind nur Name und Farbe.
+
 \subsection{Spurgruppierung und Einklappen}
 
-Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs}). „Unberührt“ beschreibt allerdings nur die Eltern-Kind-Beziehung selbst: Die \textbf{M}- und \textbf{S}-Schaltflächen auf Ordnerebene im Spurkopf sind etwas anderes — ein Klick schreibt den Zielwert auf den Ordner selbst und auf jede Nachfahrspur, im selben Undo-Batch, sodass ein leuchtendes M auf der Elternspur die ganze Gruppe stumm schaltet (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
+Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurtyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
 
-Die Anzeige-Elternspur steht im Feld \texttt{folder\_id} der Spur (\texttt{project.rs}); \texttt{None} bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}): Sie schreibt nur das Feld \texttt{folder\_id} und berührt kein Feld mit Audiosemantik (\texttt{ops.rs}). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.
+Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs}); die Oberfläche kann sie nicht ändern.
 
-Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung in \texttt{ops.rs}; Prüfung hängender Verweise in \texttt{project.rs}, Zyklusprüfung in , Definition \texttt{folder\_cycle\_path} in).
+\subsection{Spurgruppierung und Einklappen}
 
-Die aktuelle Version hat Oberflächeneinstiege zum Setzen einer Elternspur: Das Spur-Kontextmenü bietet Ordneroperationen (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), und der Spurkopf hat eine Klapp-Umschaltfläche (\texttt{track-<idx>-folder-toggle}) zum Ein- und Ausklappen eines Ordners. Der eingeklappte Zustand steht in \texttt{folder\_collapsed} (\texttt{project.rs}) und wird mit dem Projekt gespeichert; fehlt der Schlüssel, gilt der Ordner als ausgeklappt. Dieser Abschnitt beschreibt sowohl das bereits gelandete Modellverhalten als auch die Oberflächeneinstiege.
+\section{Ordner-Spuren und Einklappen}
+
+Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs}). „Unberührt“ beschreibt allerdings nur die Eltern-Kind-Beziehung selbst: Die \textbf{M}- und \textbf{S}-Schaltflächen auf Ordnerebene im Spurkopf sind etwas anderes — ein Klick sendet den Zielwert im Klickmoment einmalig an den Ordner selbst und an alle zu diesem Zeitpunkt vorhandenen Nachfahren, im selben Undo-Batch; das ist keine dauerhafte Gruppenverknüpfung — später hinzugefügte oder hereingeschobene Kindspuren oder ein einzelnes Ändern von M/S einer Kindspur können Eltern- und Kindzustand auseinanderlaufen lassen, sodass ein leuchtendes M auf der Elternspur nicht garantiert, dass die ganze Gruppe stumm ist (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}). M/S auf Ordnerebene wirkt nur auf einer Spur mit Kindspuren; ohne Kindspuren ist M/S ein gewöhnlicher Einzelspur-Schalter. Die Tastaturtasten M / S schalten immer nur die ausgewählte Spur und lösen nie eine Weitergabe auf Ordnerebene aus; M/S auf Ordnerebene lässt sich nur über die Schaltflächen im Spurkopf auslösen (und nur, wenn die Spur Kindspuren hat).
+
+Eine Ordnerspur ist selbst eine MIDI-Spur, kein reiner Behälter: Eine neu erstellte Ordnerspur hat die Spurart \texttt{TrackKind::Midi}, das Routing \texttt{TrackToBus} und den Standardnamen \texttt{Folder} (\texttt{crates/yeban-app/src/bridge.rs}); wie jede MIDI-Spur kann sie Clips und Geräte tragen und klingen, ihr Löschen löscht also eine echte Spur, nicht nur eine Gruppierung. Die drei Menüeinträge verhalten sich so: \texttt{folder-move-in} hängt die ausgewählte Spur unter die nächste Spur darüber, die \emph{bereits Kinder hat}; eine leere Ordnerspur ist kein Ziel, und gibt es darüber keine solche Spur, wird die Aktion laut abgelehnt und ändert nichts; ein eingeklappter neuer Elternteil klappt automatisch aus. \texttt{folder-move-out} löscht den Elternteil ganz, zurück zur Wurzelspur, ohne Rückfall auf den Großelternteil. \texttt{folder-create} erstellt die Ordnerspur an der Position der ausgewählten Spur; der neue Ordner erbt deren bisherigen Elternteil, die ausgewählte Spur wird sein Kind, und ein eingeklappter bisheriger Elternteil klappt automatisch aus (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
+
+Gruppierung und Einklappen haben keine MCP-Schreibfläche: MCP bietet keine Operation zum Setzen eines Elternteils oder eines eingeklappten Zustands (Farbe lässt sich mit \texttt{setTrackColor} schreiben, \texttt{null} löscht sie; siehe Unterabschnitt Spurfarben), Gruppierung geht also nur in der Oberfläche. Das Verbergen durch Einklappen wirkt nur in der Arrangement-Ansicht: Jeder eingeklappte Vorfahr verbirgt die Zeilen aller Nachfolgespuren (\texttt{track\_hidden\_by\_folder} in \texttt{crates/yeban-app/src/bridge.rs}), aber Mixer und Session-Ansicht verbergen nicht synchron, verborgene Spuren stehen dort weiter in der Liste. Verbergen heißt nur, dass die Arrangement-Ansicht die Zeile nicht zeichnet; Clips, Automation und Klang bleiben unberührt, und die Spur bleibt über Mixer, Session-Ansicht oder andere Einstiege editierbar.
 
 \section{Clips erstellen, verschieben, kopieren und teilen}
 
-Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt{ops[]} von \texttt{yeban\_edit\_notes}, deren \texttt{kind} \texttt{setTrackColor} ist (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
+Jede Spur hat ein optionales Feld für die Anzeige-Elternspur (\texttt{folder\_id}, \texttt{project.rs}); zeigt es auf eine andere Spur, entsteht eine Klappbeziehung, und \texttt{None} bedeutet eine Wurzelspur. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}): Sie schreibt nur das Feld \texttt{folder\_id} und berührt kein Feld mit Audiosemantik (\texttt{ops.rs}). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen einen Wald bilden, solange jede Elternspur noch existiert. Die Elternspur steuert nur Einrückung und Ausblenden beim Einklappen; sie ändert die Zeilenreihenfolge der Spuren nicht, und Umordnen per Ziehen bewegt keinen Teilbaum.
 
-Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurztyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
+Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung von \texttt{SetTrackFolder} in \texttt{ops.rs}; Prüfung auf hängende \texttt{folder\_id} und Zyklusprüfung über \texttt{folder\_cycle\_path} in \texttt{project.rs}).
 
-Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs}); die Oberfläche kann sie nicht ändern.
+Die Einstiege zum Setzen einer Elternspur liegen im Spur-Kontextmenü und umfassen drei Punkte: \textbf{+ Neuer Ordner-Track (aktuellen Track enthalten)} (\texttt{folder-create}) fügt an der Position der aktuellen Spur einen Ordner-Track ein und legt die Spur hinein---hatte die Spur bereits eine Elternspur, erbt der neue Ordner diese und klappt sie aus, wenn sie eingeklappt ist; \textbf{In den Ordner-Track darüber verschieben} (\texttt{folder-move-in}) sucht den nächsten Ordner-Track oberhalb und legt die Spur hinein; \textbf{Aus dem aktuellen Ordner verschieben} (\texttt{folder-move-out}) setzt die Elternspur zurück auf die Wurzel. Alle drei schreiben \texttt{folder\_id}, aber nur die ersten beiden ändern die Spurenliste. Der Spurkopf zeigt die Klapp-Umschaltfläche (\texttt{track-<idx>-folder-toggle}) nur, wenn die Spur Kindspuren hat; gewöhnliche Spuren haben diese Fläche nicht. Der eingeklappte Zustand steht in \texttt{folder\_collapsed} (\texttt{project.rs}) und wird mit dem Projekt gespeichert; fehlt der Schlüssel, gilt der Ordner als ausgeklappt. Dieser Abschnitt beschreibt sowohl das bereits gelandete Modellverhalten als auch die Oberflächeneinstiege.
+Löschen Sie in der aktuellen Version keine Ordner-Elternspur, die noch Kindspuren hat; sonst behalten die Kindspuren einen hängenden Verweis, und das Projekt meldet beim nächsten Öffnen \texttt{TrackNotFound}.
+Das Erstellen nimmt die aktuelle Spur in den neuen Ordner auf; das Hineinverschieben wählt die nächste Spur darüber, die bereits Kindspuren hat; das Herausverschieben löscht nur die Elternspur der aktuellen Spur.
+
+\section{Clips erstellen, verschieben, kopieren und teilen}
+
+Beim Schreiben einer Abschnittsfarbe über MCP (das Feld \texttt{color} von \texttt{setSection}) ist die legale Form ein optionales \texttt{\#} plus 3 oder 6 Hexadezimalziffern; eine leere Zeichenkette oder eine illegale Form wird laut abgelehnt und nichts wird geschrieben, statt still gespeichert und bei der Anzeige auf \texttt{\#2C3A63} zurückzufallen. Zum Löschen der Farbe \texttt{null} übergeben.
 
 \subsection{Einen Clip erstellen}
 
@@ -99,22 +115,25 @@ Sobald ein Clip auf einer Spur erstellt ist, erscheint er auf der Zeitleiste. Se
 hängt vom Spurtyp ab: Noten auf einer MIDI-Spur (geschrieben in der Piano-Rolle, Kapitel~\ref{ch:piano-roll}),
 Audiomaterial auf einer Audiospur. Ein leerer MIDI-Clip ist standardmäßig vier Takte lang,
 seine Tick-Länge leitet sich aus der Taktart des Projekts ab; ist die Taktart ungültig,
-meldet die Anwendung den konkreten Validierungsgrund statt eine
+meldet die Anwendung den konkreten Validierungsgrund („ungültige Taktart, Clip-Länge nicht berechenbar“) statt eine
 Länge zu erfinden.
 
 \subsection{Wellenformanzeige und -zoom bei Audioclips}
 
 Ein Audioclip zeichnet echte Spitzenbalken: Die Höhe jedes Balkens ist das Maximum von $|sample|$ über seinen Zeitabschnitt; die waagerechte Linie in der Mitte ist die 0-dB-Basislinie. Wenn das Asset noch nicht analysiert wurde, nicht im Session-Pool ist oder nicht dekodiert werden konnte, wird keine falsche Wellenform gezeichnet --- nur die 0-dB-Basislinie mit der Kennzeichnung „Wellenform wartet auf Analyse · Platzhalter“. Das bedeutet nicht Stille; bei Clips unter 88 px Breite wird selbst diese Kennzeichnung ausgeblendet, damit kein abgeschnittener Halbtext irreführt.
 
-Die Balkenanzahl folgt der Pixelbreite des Clips: etwa ein Balken je 3 px, begrenzt auf 8..200. Horizontales Zoomen ändert Balkenanzahl und abgetasteten Bereich, nie den Asset-Inhalt. Jedes Asset behält eine einzige 1024-Bin-Hüllkurve, die für die Anzeige bei Bedarf heruntergerechnet wird; mit der Obergrenze von 200 Balken werden die Balken beim Hineinzoomen breiter statt feiner --- eine 1:1-Detailstufe gibt es nicht.
+Die Balkenanzahl folgt der Pixelbreite des Clips: etwa ein Balken je 3 px, begrenzt auf 8..200. Horizontales Zoomen ändert Balkenanzahl und abgetasteten Bereich, nie den Asset-Inhalt. Jedes Asset behält eine mehrstufige Min/Max-Peak-Pyramide; für die Anzeige wird eine Stufe für das aktuell sichtbare Frame-Fenster gewählt und auf höchstens 200 Knoten projiziert; mit der Obergrenze von 200 Balken werden die Balken beim Hineinzoomen breiter statt feiner --- eine 1:1-Detailstufe gibt es nicht.
 
 \subsection{Verschieben, Größe ändern und Ausschneiden/Kopieren/Einfügen}
 
 \begin{itemize}
   \item \textbf{Verschieben}: Ziehen zum Neupositionieren; an einer der Kanten ziehen, um die Größe zu ändern.
-  \item \textbf{Kopieren / Einfügen / Ausschneiden}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, passend zur Gruppe Bearbeiten im Menü. Einfügen landet an der Abspielposition auf der gerade ausgewählten Spur: die früheste Kopie landet auf der Abspielposition, die übrigen folgen ihren Ursprungsabständen und behalten ihre relativen Abstände; wählen Sie zuerst die Zielspur und setzen Sie die Abspielposition auf den Landepunkt; der Master-Bus nimmt kein Einfügen an.
+  \item \textbf{Kopieren / Einfügen / Ausschneiden}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, passend zur Gruppe Bearbeiten im Menü. Einfügen landet an der Abspielposition auf der gerade ausgewählten Spur: die früheste Kopie landet auf der Abspielposition, die übrigen folgen ihren Ursprungsabständen und behalten ihre relativen Abstände; wählen Sie zuerst die Zielspur und setzen Sie die Abspielposition auf den Landepunkt; der Master-Bus nimmt kein Einfügen an. Die Zwischenablage gehört zum Anwendungsprozess und wird beim Projektwechsel nicht geleert; importieren Sie vor dem Einfügen eines Audio-Clips in ein anderes Projekt zuerst dieselbe Audio-Asset-Datei in dieses Projekt, sonst verweist das Zielprojekt auf ein fehlendes Asset und das Speichern meldet das fehlende Asset; MIDI-Clips erfordern keine Asset-Migration.
+  \item \textbf{Modell der Zwischenablage}: Die Anwendung hat drei sich gegenseitig ausschließende Zwischenablagen (Clips, Noten, Automation); Kopieren/Ausschneiden einer Art leert die anderen beiden; Einfügen wählt nach der Priorität Noten $>$ Automation $>$ Clips; ohne Noten- und Clip-Auswahl kopiert Cmd/Ctrl+C alle Automationspunkte der gerade ausgewählten Spur.
   \item \textbf{Teilen}: Einen Clip auswählen und Cmd/Ctrl+T drücken, um ihn an der Abspielposition zu teilen.
 \end{itemize}
+
+Die Zwischenablage lebt im Prozess: Clip-, Noten- und Automations-Zwischenablage schließen sich gegenseitig aus (Kopieren einer Art löscht die beiden anderen), gelten nur für diesen Lauf und tauschen nichts mit der System-Zwischenablage aus --- Einfügen in andere Apps geht nicht, und beim Beenden geht sie verloren. Die System-Zwischenablage hat genau einen Eingang: das Kopieren der Gründe für fehlende Sounds im Rettungsbereich (siehe Kapitel 11).
 
 Das Ziehen zeigt vor dem Loslassen eine Vorschau des Ziels; man kann mitten im Ziehen
 abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
@@ -147,6 +166,9 @@ Ein Rechtsklick auf einen Clip im Arrangement öffnet dessen Kontextmenü: Der R
 \begin{itemize}
   \item \textbf{Clip umbenennen}: siehe den vorangehenden Abschnitt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben.
   \item \textbf{Am Abspielkopf teilen}: teilt den Clip am Abspielkopf in zwei Teile; der Abspielkopf muss innerhalb des Clips liegen, sonst verweigert der Eintrag laut.
+  \item \textbf{Clip löschen}: löscht diesen Clip.
+  \item \textbf{Clip duplizieren}: dupliziert diesen Clip.
+  \item \textbf{Benachbarte Clips zusammenführen}: führt diesen Clip mit einem benachbarten Clip zu einem zusammen.
   \item \textbf{Anfang am Abspielkopf trimmen}: verschiebt den Clip-Anfang an den Abspielkopf.
   \item \textbf{Ende am Abspielkopf trimmen}: verschiebt das Clip-Ende an den Abspielkopf.
   \item \textbf{1 Schlag einblenden}: setzt das Einblenden auf 1 Schlag (960 Ticks) und lässt das Ausblenden unverändert.
@@ -160,6 +182,10 @@ Ein Rechtsklick auf einen Clip im Arrangement öffnet dessen Kontextmenü: Der R
 Fades gibt es nur für Audioclips: Ein Fade-Eintrag auf einem MIDI-Clip wird laut verweigert. Ein einseitiger Fade ändert nur diese Seite, und wenn der Zielwert dem aktuellen Wert entspricht, wird nichts übergeben. Teilen, Trimmen und Fades landen alle im Rückgängig-Stapel und sind in einem Schritt rückgängig.
 
 Die Clip-Stummschaltung steht nicht in diesem Menü: Stumm wird nur mit \texttt{Cmd/Ctrl+M} umgeschaltet, siehe den Abschnitt „Clip-Stummschaltung".
+
+\subsection{Rechtsklick-Menü des Spurkopfes}
+
+Ein Rechtsklick auf einen Spurkopf öffnet das Rechtsklick-Menü des Spurkopfes mit 13 Einträgen von oben nach unten: \textbf{Aufnahmebereit (Arm)} (\textbf{Aufnahmebereitschaft aufheben}, wenn bereits bereit), \textbf{Ausgewählte Spur umbenennen}, \textbf{+ Neue Ordnerspur (aktuelle Spur aufnehmen)}, \textbf{In Ordnerspur darüber verschieben}, \textbf{Aus aktuellem Ordner heraus verschieben}, \textbf{Ausgewählte Spur löschen}, \textbf{+ Neue MIDI-Instrumentspur}, \textbf{+ Neue Audiospur}, \textbf{+ Neue Aux-Send-Spur}, \textbf{Effekt-Slot \textbullet{} Parametrischer EQ}, \textbf{Effekt-Slot \textbullet{} Räumlicher Hall (Reverb)}, \textbf{Effekt-Slot \textbullet{} Dynamik-Kompressor}, \textbf{Effekt-Slot \textbullet{} Ping-Pong-Delay}. Was die einzelnen neuen Spurarten sind, steht in der Anmerkung in Kapitel 1; zum Verschieben in/aus Ordnern und zum Einklappen siehe die Abschnitte zu Spurkopf und Ordnern.
 
 \subsection{Dichte des Arrangement-Rasters}
 
@@ -180,13 +206,15 @@ Ein Clip-Zug landet nach diesem Paar: ist Snapping an, wird der Ziel-Tick auf da
 
 „Immer auf 1/16 gesnappt und nicht abschaltbar“ ist damit veraltet: Das war die alte Implementierung. Die feste 240-Tick-Umrechnung bleibt nur für Tests und Nicht-UI-Aufrufer; jeder UI-Pfad geht über dieses Paar.
 
-\section{Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
+\section{Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
 
 Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder
-das relative Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um
+das relative Timing seiner Noten (bei einer Audiospur ändert das Ziehen der Kante drei Dinge zugleich: den Wiedergabebereich, den Materialstart um die gekürzte Menge nach hinten (nur an der linken Kante) und einen um dieselbe Menge kürzeren Fade-in (links) bzw. Fade-out (rechts)). Um
 benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
 Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
-Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „合并片段没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。“ — welche Bedingung im Einzelnen fehlt, nennt sie nicht.
+Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „Clips zusammenführen wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar.“ — welche Bedingung im Einzelnen fehlt, nennt sie nicht.
+
+Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „Das Zusammenführen der Clips ist nicht wirksam geworden: Der Schritt wurde vom Modell abgelehnt, das Projekt bleibt unverändert. Versuchen Sie es erneut; wenn es weiterhin nicht funktioniert, ist diese Operation derzeit nicht anwendbar.“ (Der UI-Text selbst ist chinesisch.) — welche Bedingung im Einzelnen fehlt, nennt sie nicht.
 
 Zusammengeführt wird nicht beliebig: Die Aktion gilt nur für einfache MIDI-Platzierungen
 auf derselben Spur, mindestens zwei an der Zahl, mit strikt aneinanderliegenden Grenzen
@@ -200,6 +228,35 @@ nicht abgeschwächt.
 Sind mehrere Clips ausgewählt, gelten Kopieren, Ausschneiden und Löschen für die ganze
 Gruppe. Ist nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswahl und
 berührt keine nicht ausgewählten Clips.
+
+Elastisches Stretch/Pitch-Shift sitzt auf der Inspektor-Karte ``Elastisch $\cdot$ Stretch 5\% / Tonhöhe 10 Cent'': stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, in Schritten von 5\%/10 Cent mit GUI-Schrittquantisierung und Rundung; geteilt pro Pool-Eintrag, alle Platzierungen desselben Clips ändern sich gemeinsam, anders als Kantenziehen, das nur die Platzierungsdauer ändert; Identitätswerte werden nicht gespeichert, Stapelung mit reverse in fester Reihenfolge. OTCP-Parameter und Grenzen: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), nur mono, nicht konfiguriertes OpenTune meldet einen Fehler, Doppelkorrektur wird abgelehnt, Parallelität höchstens 4, asynchrone Vorschlagsabfrage, Fehler werden nicht gespeichert (Einstieg und Snap-Regeln: Kapitel 4). MCP hat keine setClipAudioTransform-Schreibfläche und liest nur Belege, die GUI kann schreiben; MIDI transposeClip in Halbtönen, Audio-Pitch-Shift in Cent. Sample-Batch --edit-samples samt Modifikatoren misst 50--1000 Hz Grundfrequenz, $\pm$0.5 Cent Totzone, $\pm$1200 Grenze, Dauer unverändert, Bericht/Überspringen. signalsmith-Preset mit festem Seed, keine Formant-Erhaltung, formant\_factor nur 1.0. Kein Echtzeit-Auto-Tune, kein Noten-Ziehen (noteOps nur MCP-Durchreichung); Korrektur ist offline-asynchrones Ganz-Clip-Snap.
+
+\subsection{Elastisches Audio und Tonhöhenverschiebung: drei Ablehnungen}
+
+\begin{itemize}
+  \item \textbf{Eine geloopte Platzierung blockiert elastische und Tonhöhen-Änderungen}: ein nicht-identisches Dehnungsverhältnis oder eine Tonhöhenverschiebung wird mit \texttt{AudioClipTransformOnLoopingPlacement} abgelehnt, sobald irgendeine Platzierung dieses Clips auf irgendeiner Spur eine Schleife trägt (\texttt{loop\_repeat}); die Oberfläche meldet „elastische Parameter ohne Wirkung: ...``. Erst die Schleife verlassen oder eine Platzierung ohne Schleife verwenden; Identitätswerte (1.0, 0 Cent) sind nicht betroffen.
+  \item \textbf{Mehrkanaliges Material lässt sich nicht elastisch rendern}: elastisches Rendern akzeptiert nur 1 oder 2 Kanäle; jede andere Kanalzahl meldet \texttt{UnsupportedChannels} und erscheint als Hinweis „elastisches Rendern fehlgeschlagen``. Live- oder Surround-Material stößt an diese Grenze.
+  \item \textbf{Spur-Stimmung ist nicht Clip-Tonhöhe}: \texttt{tune\_offset\_cents} einer Spur ist auf $\pm 100$ Cent begrenzt, \texttt{pitch\_shift\_cents} eines Clips erlaubt $\pm 1200$ Cent --- zwei verschiedene Größenordnungen. In der Oberfläche gibt es kein Spur-Stimmungs-Widget; setzen lässt es sich über MCP (\texttt{setTrackTune}) oder durch Bearbeiten der Projektdatei.
+\end{itemize}
+
+Dehnen hat keine punktweisen Marker (Warp-Marker): Ein Audio-Clip wird mit
+einem einzigen Verhältnis für den ganzen Clip gedehnt. Es gibt keine
+Warp-Marker und keine Zieh-zum-Ausrichten-Oberfläche; um einen bestimmten
+Transienten ans Raster zu legen, teile den Clip und verschiebe die Stücke,
+oder schneide ihn mit dem Slicing-Ausgang neu (siehe Kapitel 4 des
+Instrumentenbands).
+
+Quantisieren wirkt ebenso nur auf Noten: Die MCP-Operation
+\texttt{quantizeClip} quantisiert nur MIDI-Noten (\texttt{gridTicks} ist
+Pflicht und ungleich null; \texttt{strengthPermille} ist eine Stärke in
+Promille 0..=1000, Standard 1000 = vollständig eingerastet). Eine
+Quantisierung von Audio-Transienten gibt es nicht --- Quantisieren zieht die
+Transienten eines Audio-Clips nie ans Raster. Auch die Empfindlichkeit der
+Onset-Erkennung beim Slicing hat nur zwei einstellbare Größen (Mindestabstand
+und absolute Untergrenze); der Rest ist fest (siehe Kapitel 4 des
+Instrumentenbands).
+
+Die Clip-Rahmenauswahl im Arrangement braucht keinen Werkzeugwechsel: Auf leerer Spurfläche drücken und mehr als 4\,px ziehen; jede Clip-Platzierung, die das Gummiband-Rechteck schneidet, ist ein Treffer (sie muss nicht vollständig umschlossen sein), und beim Loslassen werden die Treffer zur Auswahl. Ohne Modifikator ersetzt der Rahmen die bisherige Auswahl; mit Shift werden die Treffer in dieselbe Auswahlmenge übernommen (dedupliziert); mit Ctrl/Cmd werden die Treffer aus der Menge entfernt. Das Auswählen von Clips löscht zugleich die Notenauswahl der Pianorolle. Neben der Menge gibt es einen primary-Clip: Ein einfacher Rahmen macht den ersten Treffer zum primary, ein additiver oder subtraktiver Rahmen behält den bisherigen primary, solange er in der Menge bleibt, und nimmt sonst das erste Mitglied; ein Einzelklick lässt Menge und primary als genau diesen Clip zurück. Kopieren, Ausschneiden, Löschen und ähnliche Bearbeitungen wirken auf die ganze Menge, während die Region-Karte des Inspektors bei Einzelauswahl den primary und sonst eine Mehrfach-Zusammenfassung zeigt. Zum Vergleich die Noten-Rahmenauswahl in Kapitel~\ref{ch:piano-roll}: Die Rolle braucht das Auswahlwerkzeug (1) auf leerer Fläche mit Shift zum Sammeln, das Arrangement dagegen zieht direkt auf leerer Spur ohne Werkzeugwechsel und kennt zusätzlich das Entfernen mit Ctrl/Cmd.
 
 \section{Clip-Parameter und die Clip-Launch-Matrix}
 
@@ -221,7 +278,9 @@ Die Karte »Bereich« im Inspektor bietet unter »Loop-Bereich« drei Eingänge:
 
 Die drei Eingänge bearbeiten jeweils nur einen Clip: Bei mehreren ausgewählten Clips wird die Loop-Karte im Inspektor vollständig ausgeblendet; der Inspektor zeigt stattdessen die Zusammenfassung der Mehrfachauswahl, die Eingänge sind nicht bedienbar, und es erscheint auch kein Hinweis. Ungültige Bereiche werden ebenso laut gemeldet: Der Start muss kleiner als das Ende sein, und das Ende darf die Platzierungsdauer nicht überschreiten; einen Loop mit ungültigem Bereich einzuschalten wird ebenfalls abgelehnt. Eine Ablehnung nennt immer ihren Grund auf dem Bildschirm; nichts schlägt still fehl.
 
-Clip-Loop und Transport-Loop sind zwei verschiedene Dinge. Der Clip-Loop ist ein Modellfeld: Er reist mit der Projektdatei und dem Undo-Stapel. Die Start-/End-Ticks des Transport-Loops (\texttt{cycle\_start/end\_ticks}) werden mit der Transportkonfiguration des Projekts serialisiert; der Schalter selbst ist Oberflächenzustand und wird beim Öffnen eines Projekts zurückgesetzt statt wiederhergestellt. Er lässt den Abspielkopf über den Transportbereich wiederholen und wird nie in einen Clip geschrieben. Die Auswahl »aktueller Loop-Bereich« in der Export-Bereichsauswahl meint den Transport-Loop; ist kein Transport-Loop verfügbar, wird die Option »aktueller Loop-Bereich« in der Bereichsauswahl ausgegraut (nicht verfügbar); war die Option zuvor gewählt, stellt der Dialog den Bereich ohne Hinweis auf den ganzen Song zurück — prüfen Sie den Bereich vor dem Export erneut. Der Export-Knopf wird aus diesem Grund nie deaktiviert.
+Clip-Loop und Transport-Loop sind zwei verschiedene Dinge. Der Clip-Loop ist ein Modellfeld: Er reist mit der Projektdatei und dem Undo-Stapel. Die Start-/End-Ticks des Transport-Loops (\texttt{cycle\_start\_tick} / \texttt{cycle\_end\_tick}) werden mit der Transportkonfiguration des Projekts serialisiert; der Schalter selbst ist Oberflächenzustand und wird beim Öffnen eines Projekts zurückgesetzt statt wiederhergestellt. Er lässt den Abspielkopf über den Transportbereich wiederholen und wird nie in einen Clip geschrieben. Die Auswahl »aktueller Loop-Bereich« in der Export-Bereichsauswahl meint den Transport-Loop; ist kein Transport-Loop verfügbar, wird die Option »aktueller Loop-Bereich« in der Bereichsauswahl ausgegraut (nicht verfügbar); war die Option zuvor gewählt, stellt der Dialog den Bereich ohne Hinweis auf den ganzen Song zurück — prüfen Sie den Bereich vor dem Export erneut. Der Export-Knopf wird aus diesem Grund nie deaktiviert.
+
+Der Transport-Loop-Bereich lässt sich durch Ziehen an einem der beiden Enden des Zyklusbandes ändern: Der Start wird auf $[0, end-1]$ und das Ende auf $[start+1, \text{Linealspanne}]$ begrenzt, und beim Begrenzen wird nur einmal gewarnt, dass der Loop-Bereich mindestens 1 Tick behalten muss; während des Ziehens ändert sich nur die Oberfläche, beim Loslassen wird einmal übernommen und gespeichert, und Esc oder Abbrechen stellt die ursprünglichen Werte wieder her. Das Ziehen arbeitet mit Tick-Genauigkeit und rastet nicht auf Takte ein; ist die Taktartkarte ungültig, wird das Ziehen mit dem Hinweis abgelehnt, zuerst die Taktarteinstellungen zu reparieren. »Loop aus Auswahl setzen« hat zwei Ablehnungsbedingungen: Ist kein Clip ausgewählt, wird abgelehnt und darauf hingewiesen, zuerst einen Clip im Arrangement auszuwählen und dann auf »Loop aus Auswahl setzen« zu klicken; und ist der Auswahlbereich ungültig (der End-Tick ist nicht größer als der Start-Tick), wird abgelehnt und gemeldet, dass der End-Tick größer als der Start-Tick sein muss. Das Ende des Transport-Zyklus muss strikt nach seinem Start liegen (\texttt{end > start}); die Vorgabe 0..0 ist kein gültiger Bereich, und C löst dann keinen Loop aus. Der Standardname eines neuen Markers ist \texttt{Marker N}, wobei N eine unbenutzte Nummer ist; nach dem Löschen gibt es keine Namenskollisionen, und gelöschte Nummern werden nicht wiederverwendet.
 
 Wiederholungen in Wiedergabe und Export werden aus demselben Loop-Expansionsplan gerendert: Noten innerhalb des Bereichs werden bei jedem Durchlauf am Bereichsende geschnitten, und der letzte Durchlauf wird zusätzlich am Platzierungsende geschnitten; Audio wird Durchlauf für Durchlauf gleich erweitert. Was man hört, ist also das, was das exportierte WAV enthält — die Loop-Expansion ist Teil des gerenderten Ergebnisses, kein reiner Wiedergabe-Effekt.
 
@@ -247,6 +306,20 @@ Der Wert ist in dB und muss nur endlich sein: es gibt keine dB-Unter- oder Oberg
 (kein Begrenzen auf ±12 dB). Die Wiedergabe addiert Clip-Gain und Spurlautstärke in dB
 und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (etwa
 \texttt{-1.5dB}); ein stummgeschalteter Clip zeigt Muted, ein MIDI-Clip gar keinen dB-Wert.
+
+\section{Elastische Dehnung: Stretch und Pitch}
+
+Die Karte „Region`` im Inspektor enthält zusätzlich elastische Parameter, die nur für Audioclips gelten. Die Karte heißt „Elastisch · Stretch 5\% / Pitch 10 Cent`` und hat zwei Zeilen, „Stretch`` und „Pitch``, jeweils mit Verkleinern, Vergrößern und dem aktuellen Wert. Stretch bewegt sich pro Klick um 5 Prozentpunkte und ist auf 25\%--400\% (0.25×--4.00×) begrenzt; der Wert wird mit zwei Nachkommastellen angezeigt, zum Beispiel \texttt{1.05×}. Pitch bewegt sich pro Klick um 10 Cent und ist auf $\pm$1200 Cent (eine Oktave) begrenzt. Ein Klick ist ein \texttt{Op::SetClipAudioTransform}, also ein Schritt Rückgängig.
+
+Die Parameter gelten nur für Audioclips. Bei ausgewähltem MIDI-Clip erscheint die Karte nicht; ein direkter Aufruf außerhalb der Oberfläche wird abgelehnt, mit dem Hinweis, dass elastische Parameter nur für Audioclips gelten, und nicht stillschweigend ignoriert.
+
+Stretch und Pitch sind zwei unabhängige Felder (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}) und werden nicht aus der Tempo-map abgeleitet: Eine Tempoänderung oder eine Szenen-Tempo-Überschreibung ändert nur die Zeitachsenumrechnung und das Abspieltempo, dehnt Audioclips aber nicht automatisch. Die Dehnung ändert die Abspieldauer und die Länge der Ein- und Ausblendungen, nicht die Audiodaten selbst.
+
+Der Transport-Loop-Schalter wird hier an einer Stelle zusammengefasst: Er wird von zwei Oberflächen-Flags bestimmt, und der Loop-Plan wirkt nur, solange sowohl \texttt{cycle-enabled} als auch \texttt{is-looping} wahr sind; ist eines falsch, gibt es kein Zurückspringen. Die Loop-Taste der Transportleiste (C) und „Loop aus Auswahl setzen“ schalten beide gemeinsam um oder setzen sie, sodass im Alltag nur ein Schalter sichtbar ist; das Loop-Band im Arrangement wird allein aus \texttt{is-looping} angezeigt. Die Bereichsanzeige zeigt rohe Ticks in der Form \texttt{start - end} (zum Beispiel \texttt{0 - 7680}), nicht Takte.Schläge; zum Umrechnen durch 960 Ticks pro Schlag teilen.
+
+\subsection{Tonhöhenverschiebung von Audio-Clips}
+
+Ein Audio-Clip trägt ein Feld für die Tonhöhenverschiebung, \texttt{pitch\_shift\_cents}: Die Einheit ist Cent (100 Cent ergeben einen Halbton), der Standardwert ist 0, positive Werte heben die Tonhöhe und negative senken sie, unabhängig vom Dehnungsverhältnis. Bei ausgewähltem Audio-Clip zeigt die Clip-Karte des Inspektors einen Tonhöhen-Stepper mit einer Anzeige wie \texttt{+0} Cent; jeder Schritt beträgt 10 Cent und der Bereich reicht von $-1200$ bis $+1200$ Cent (je eine Oktave). Ein MIDI-Clip hat keinen solchen Parameter, und der Eintrag erscheint auf seiner Karte nicht.
 
 \section{Clip-Stummschaltung}
 
@@ -284,7 +357,7 @@ Referenz in den \texttt{slots} von \texttt{SceneV3}: Der Schlüssel ist die Spur
 Wert eine vorhandene Platzierung auf dieser Spur. Die Zelle zeigt den Clipnamen, auf den
 die Platzierung zeigt; ohne Referenz steht dort „Leerer Slot“. Slots speichern
 Referenzen, keine Kopien: Zeitposition, Länge, Stummschaltung und Take-Gruppe haben
-weiterhin nur eine Quelle in der Platzierung. Die Projektprüfung verlangt, dass die Spur
+weiterhin nur eine Quelle in der Platzierung. Die Takes der Loop-Mehrfachaufnahme hängen als Take-Gruppe am Clip des ersten Durchgangs (siehe Kapitel~\ref{ch:recording-audio}); die Oberfläche kann Takes derzeit nicht wechseln. Die Projektprüfung verlangt, dass die Spur
 existiert, die Platzierung zu dieser Spur gehört und der Clip-Pool-Eintrag existiert. Die
 aktuelle Oberfläche bietet keinen Drag-and-drop-Eintrag zum Belegen von Slots.
 
@@ -317,18 +390,21 @@ erscheint. Das Kriterium dafür ist, dass sich die Zeilenindizes der Mitgliedssp
 
 \section{Plugins, SFZ und die Sample-Bibliothek}
 
-\subsection{VST3 und ARA: scannen, laden, binden}
+\subsection{VST3 / CLAP und ARA: scannen, laden, binden}
 
 Der Plugin-Eingang ist das Geräterack im Mixer: die Schaltfläche „Plug-in“ in der
 lokalen Aktionszeile oder „+ Plug-in \& ARA…“ an einer leeren Gerätekette. Der
-Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
+Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts ARA.
 
 \begin{enumerate}
   \item \textbf{Scannen}: in „Zusätzliche Scan-Verzeichnisse“ ein oder mehrere
         Verzeichnisse eintragen (durch Semikolons getrennt) und „Scannen“ drücken.
-        Die App liest auch die Standard-VST3-Orte; ein defektes Modul bricht den
-        ganzen Scan nicht ab, sondern bleibt als rote Zeile „Fehlgeschlagen“ mit
+        Die App liest auch die Standard-VST3- und Standard-CLAP-Orte (CLAP wird
+        nur über dieses Panel geladen); die Scan-Zählung umfasst beide Arten. Ein
+        defektes Modul bricht den ganzen Scan nicht ab, sondern bleibt als rote
+        Zeile „Fehlgeschlagen“ mit
         Grund in der Liste.
+        CLAP-Effekte erscheinen in derselben Liste, ermittelt im selben Scan-Durchlauf über dieselben Verzeichnisse.
   \item \textbf{Laden}: eine Zeile „Verfügbar“ auswählen und „Auf aktuelle Spur
         laden“ drücken. Das Laden macht ein Validierungsladen; der Originalfehler
         erscheint in der roten Fehlerzeile, und kein anderes Standard-Plugin wird
@@ -337,7 +413,14 @@ Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
         während der Live-Wiedergabe ausgeführt (der erste pro Spur); VST3 wird
         nur registriert und nicht live ausgeführt; Offline-Export und Vorschau
         führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte
-        pro Spur)“.
+        pro Spur)“. „Geladen“ bedeutet für die beiden Formate nicht dasselbe: ein geladenes CLAP klingt bereits live; ein geladenes VST3 wird nur beim Offline-Export und in der Gesamtvorschau ausgeführt.
+  \item \textbf{Echtzeit-Grenze}: VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur).
+
+  \item \textbf{Echtzeit-Grenze}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“. Ein erfolgreiches Laden heißt nur, dass das Plug-in in der Kette der Spur liegt; ob es live klingt, hängt davon ab, ob es das erste Instrument der Spur ist.
+
+  \item \textbf{Echtzeit-Wiedergabe}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden alle während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau des ganzen Songs führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“ (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). VST3 läuft live in einem eigenen Kindprozess; stürzt das Plug-in ab, überschreitet es die Zeit oder meldet es einen Protokollfehler, wird die Spur umgangen (Bypass) und das Panel meldet den Fehler — still durch einen anderen Klang ersetzt wird nichts. Offline-Export und Gesamtvorschau laufen ebenfalls in Out-of-Process-Isolation. Ein erfolgreiches Laden bedeutet jetzt den Eintritt in die Echtzeitkette, statt wie früher „nur registriert, nicht ausgeführt“. Die vollständigen Regeln zu Scannen, Isolation, Fehlerprotokoll und ladbaren Wurzeln finden Sie im Instrumente-Handbuch, Kapitel~7.
+
+  \item \textbf{Echtzeit-Grenze}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte werden alle während der Live-Wiedergabe ausgeführt (CLAP der erste pro Spur); Offline-Export und Vorschau führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte pro Spur)“. Nach dem Laden läuft die Live-Wiedergabe durch das Plugin.
   \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
         optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
         „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
@@ -348,9 +431,26 @@ Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
 In dieser Version gibt es den VST3-Scan- und Ladeeingang nur in der GUI; die CLI
 hat keinen Schalter. Höchstens 64 ARA-Sitzungen bleiben gleichzeitig; vorher eine
 lösen.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Plattform & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Plugin-Suchpfade: Standardverzeichnisse und Umgebungsvariablen}
+\label{tab:ch03-plugin-paths}
+\end{table}
 
-Die Statuszeile über der Liste ist ein fest verdrahteter chinesischer UI-Text und
-nicht ins Deutsche übersetzt; sie lautet „扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
+Zwei Umgebungsvariablen, \texttt{YEBAN\_VST3\_PATHS} und \texttt{YEBAN\_CLAP\_PATHS}, listen zusätzliche Plugin-Wurzeln. Bei der Pfadprüfung stehen sie vor den Standardverzeichnissen oben: ein Plugin oder Scan-Verzeichnis außerhalb der Standardorte wird erst akzeptiert, wenn seine Wurzel dort eingetragen ist. Die Trennung unterscheidet sich: das Feld „Zusätzliche Scan-Verzeichnisse“ trennt immer an Semikolons, die beiden Umgebungsvariablen am PATH-Trennzeichen der Plattform — Semikolon unter Windows, Doppelpunkt unter macOS und Linux.
+
+
+Die Statuszeile über der Liste zeigt die Zähler in der aktuellen Sprache; sie lautet „N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
 deaktiviert ist, erscheinen beide zusammen (die Übersprungen-Zahl kann 0 sein); zusätzliche Scan-Verzeichnisse, die es nicht gibt, werden
 einzeln beim Namen genannt.
 
@@ -358,18 +458,37 @@ einzeln beim Namen genannt.
 Schalter „Deaktivieren“. Deaktiviert wird der Eintrag zu „Deaktiviert“, zählt nicht
 mehr als verfügbar und lässt sich nicht laden; ein Klick „Aktivieren“ auf einer
 deaktivierten Zeile startet sofort einen neuen Scan, damit der Eintrag wieder in
-die Zählung eingeht.
+die Zählung eingeht. Die Deaktivierungsliste (Blacklist) wird in der lokalen
+Einstellungsdatei \texttt{settings.json} unter dem Schlüssel
+\texttt{plugin\_status} gespeichert; sie ist lokale Konfiguration und wird
+nicht mit der Projektdatei gespeichert. Löschen Sie den Schlüssel
+\texttt{plugin\_status} aus \texttt{settings.json}, um die gesamte Liste zu
+leeren; ein fehlender Schlüssel gilt als leere Liste. Um alles wieder zu
+aktivieren, klicken Sie in jeder deaktivierten Zeile auf „Aktivieren“ oder
+löschen Sie den Schlüssel und scannen Sie erneut.
+Fehler werden nur im Protokoll vermerkt; sie deaktivieren oder sperren ein Plug-in nicht automatisch — Deaktivieren ist nur manuell möglich.
+
+die Zählung eingeht. Deaktivieren hat zwei Stufen (Klassenebene/Modulebene) mit einer
+Obergrenze von 512 Einträgen; sowohl Deaktivieren als auch Aktivieren lösen einen erneuten
+Scan aus, und Plugins, die beim Scannen fehlschlagen, stehen als rote Zeilen „Fehlgeschlagen“
+obenan. Die maßgeblichen Regeln zu den zwei Deaktivierungsstufen, der 512er-Grenze und dem
+Fehlerprotokoll (\texttt{plugin-failures.json}) finden Sie im Instrumente-Handbuch, Kapitel~7; hier wird darauf nicht
+noch einmal eingegangen.
+
+\textbf{Ladbare Wurzeln}: Der ladbare Bereich für VST3 sind die Plattform-Standardwurzeln plus die Wurzeln in der
+Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS}; die „Zusätzlichen Scan-Verzeichnisse“ des Panels betreffen nur das Scannen,
+nicht das Laden — ein dort eingetragenes Verzeichnis kann gescannt werden, muss aber nicht ladbar sein.
+CLAP prüft keine VST3-Wurzeln. Details finden Sie im Instrumente-Handbuch, Kapitel~7.
 
 \textbf{Erneut scannen}: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
 geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.
-Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „扫描尚未结束…“ (chinesischer
-UI-Text, ohne deutsche Übersetzung); die Anfrage wird weder eingereiht noch stillschweigend verworfen.
+Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „Scan noch nicht beendet…“; die Anfrage wird weder eingereiht noch stillschweigend verworfen.
 
 \textbf{Wie ein unbrauchbares Plugin aussieht}: das Laden einer Zeile
 „Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
-„插件不可用，拒绝装载: …“ (fest verdrahteter chinesischer UI-Text, nicht ins Deutsche übersetzt), und kein anderes Plugin springt
+„Plug-in nicht verfügbar, Laden abgelehnt: …“, und kein anderes Plugin springt
 ein. Beim Öffnen eines Projekts gibt es keinen Hinweis auf fehlende Plugins —
-das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.
+das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden. Fehler werden in das Plugin-Fehlerprotokoll eingetragen (\texttt{plugin-failures.json}, im selben Verzeichnis wie \texttt{settings.json}), und beim nächsten Scan stehen die fehlgeschlagenen Zeilen oben.
 
 Drei weitere Regeln gelten für das Plugin-Hosting in Offline-Renders. Effekte werden nicht
 „nur der erste``: jeder nicht umgangene externe Effekt mit Plugin-Bindung läuft in der
@@ -383,6 +502,16 @@ gewinnt`` behält (MCP hostet die VST3-Kette nicht). Auch der Plugin-Zustand hat
 der beim Laden genommene Schnappschuss wandert mit der Bindung ins Projekt und wird vor dem
 Rendern wiederhergestellt; ein beschädigter Schnappschuss oder eine fehlgeschlagene
 Wiederherstellung ist ein lauter Fehler, nie ein stilles Rendern mit Standardzustand.
+
+\textbf{Standard-Scanverzeichnisse}: Der Panel-Scan liest diese plattformeigenen Standardverzeichnisse (Linux und macOS haben jeweils ein Benutzer- und ein Systemverzeichnis; Windows hat nur das eine Verzeichnis unter \texttt{COMMONPROGRAMFILES}, ohne benutzerspezifisches Verzeichnis):
+\begin{itemize}
+  \item Linux: VST3 \texttt{\textasciitilde/.vst3}, \texttt{/usr/lib/vst3}; CLAP \texttt{\textasciitilde/.clap}, \texttt{/usr/lib/clap}.
+  \item macOS: VST3 \texttt{\textasciitilde/Library/Audio/Plug-Ins/VST3}, \texttt{/Library/Audio/Plug-Ins/VST3}; CLAP \texttt{\textasciitilde/Library/Audio/Plug-Ins/CLAP}, \texttt{/Library/Audio/Plug-Ins/CLAP}.
+  \item Windows: VST3 \texttt{\%COMMONPROGRAMFILES\%\textbackslash VST3}; CLAP \texttt{\%COMMONPROGRAMFILES\%\textbackslash CLAP}.
+\end{itemize}
+\textbf{Was die Umgebungsvariablen tatsächlich bewirken}: \texttt{YEBAN\_VST3\_PATHS} und \texttt{YEBAN\_CLAP\_PATHS} (mehrere Verzeichnisse, unter Unix durch Doppelpunkte, unter Windows durch Semikolons getrennt) werden vom Scan des GUI-Panels \textbf{nicht} gelesen --- das Panel scannt nur die obigen Standardverzeichnisse plus die als zusätzliche Scanverzeichnisse eingetragenen Verzeichnisse, sodass diese Variablen das Panel keine weiteren Plug-ins auflisten lassen. Sie fließen stattdessen in die Plug-in-Wurzelverzeichnisliste ein, die sich die Lade-Zulassungsprüfung und ARA-Sitzungen teilen: Beim Laden eines VST3-Plug-ins muss sein kanonischer Pfad in einem dieser Wurzelverzeichnisse liegen, sonst wird das Laden verweigert. Der Ausweg: Wird ein Plug-in über ein zusätzliches Scanverzeichnis gefunden, beim Laden aber verweigert, weil es außerhalb aller Wurzelverzeichnisse liegt, so bedeutet Gefundenwerden allein keine Zulassung; tragen Sie das Verzeichnis mit dem Plug-in in \texttt{YEBAN\_VST3\_PATHS} ein, starten Sie die App neu (die Variable muss vor dem Start gesetzt sein) und laden Sie erneut, oder verschieben Sie das Plug-in in eines der obigen Standardverzeichnisse. Eine \texttt{.clap}-Datei wird beim Laden nicht auf Wurzelverzeichnis-Zugehörigkeit geprüft (nur Erweiterung und Existenz), aber das Panel sucht CLAP trotzdem nur in den Standard- und Zusatz-Scanverzeichnissen; tragen Sie einen CLAP-Ort außerhalb der Standardplätze als zusätzliches Scanverzeichnis ein.
+
+\textbf{Watchdog des Isolations-Subprozesses}: Das Offline-Rendering führt jedes geladene Plug-in in einem Isolations-Subprozess aus, und jeder Befehl hat einen Watchdog mit standardmäßig 5 Sekunden Zeitlimit; bei Zeitüberschreitung wird der Subprozess beendet, das Rendering schlägt laut fehl, und es gibt \textbf{keinen} Rückfall auf Hosting im eigenen Prozess. \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} (positive ganze Zahl in Millisekunden, vor dem Start gesetzt) stellt dieses Zeitlimit ein; nicht gesetzt, null oder ein ungültiger Wert behält die 5-Sekunden-Vorgabe. Der Probe-Subprozess beim Scannen (wenn die Probe-Binärdatei vorhanden ist) hat ein eigenes Standard-Zeitlimit von 3 Sekunden, ebenso einstellbar über \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}; eine abgelaufene Probe wird beendet und als fehlerhafte Zeile vermerkt. Es gibt keine Bit-Bridge (bit-bridge): Ein Plug-in für eine andere Architektur (zum Beispiel ein 32-Bit-Plug-in in einem 64-Bit-Host) wird nicht in den Host überbrückt; verwenden Sie eine native Version passend zur Host-Architektur.
 
 \subsection{Plug-in-Parameter bearbeiten und der Parametervertrag}
 
@@ -509,9 +638,43 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \bottomrule
 \end{longtable}
 
+Semantik des Ping-Pong-Delays (über die Tabellenwerte hinaus): Bei
+eingeschalteter Synchronisation ist die Delay-Zeit
+\texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den} (punktiert
+$\times 1.5$), wobei \texttt{num/den} eine ganze Note als 1 zählt; num und den
+werden zuerst auf $1\ldots16$ begrenzt, dann gerundet, und das Ergebnis wird
+auf $0.001\ldots2.0$ s begrenzt. Die Umrechnung geschieht bei der Projektion
+und wird an Blockgrenzen nicht neu berechnet. Der Standard $3/8$ punktiert
+entspricht $2.25$ Vierteln. Bei \texttt{delay\_mix = 0} wird die ganze Stufe
+nicht gebaut; das Einfügen per Klick in der Oberfläche setzt
+\texttt{delay\_mix} auf $0.3$, anders als der Vertragsstandard $0.0$. Die vier
+Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) lassen sich derzeit
+als Automationsziele wählen, wirken bei der Wiedergabe aber nicht (bekannter
+Fehler, Code-Fix gesondert beauftragt; bis dahin nicht darauf verlassen); die
+Automation der übrigen \texttt{delay\_*}-Parameter wirkt normal. Bei
+Ping-Pong wird der Eingang mono in die linke Linie gemischt, die erste
+Wiederholung liegt also links und spätere wechseln per Kreuzkopplung
+links/rechts; ohne Ping-Pong sind beide Linien unabhängig und behalten das
+Stereobild. \texttt{delay\_damp} bei $0$ hält Wiederholungen hell, bei $1$
+verliert jede Wiederholung stark Höhen. Die Rückkopplung ist auf $0.95$
+begrenzt, gegen Selbstschwingung. Das wirksame Maximum von
+\texttt{delay\_time\_s} sinkt mit der Samplerate: Die Linie fasst höchstens
+$192000$ Samples, bei $192$ kHz etwa $1.0$ s; Überschuss wird begrenzt. Eine
+Änderung der Delay-Zeit lässt den Lesekopf zur neuen Position gleiten
+(bandartige Tonhöhenbewegung); solange die Linie noch ganz null ist und der
+Eingang schweigt, springt er ohne Gleiten direkt ans Ziel. Es gibt sechs
+Parameter-Aliase: \texttt{delay\_time}, \texttt{delay\_fb},
+\texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} und
+\texttt{delay\_sync}.
+
+Die vier Delay-Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sind nur statische Einstellungen und werden bei der Projektion in eine Delay-Zeit umgerechnet; sie können keine Automationsziele sein. Eine für sie gezeichnete Automationsspur wirkt nicht und wird als ohne Landepunkt (Residual) gemeldet. Die übrigen \texttt{delay\_*}-Parameter lassen sich normal automatisieren.
+
 Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn er nahe genug liegt: Bei einem Editierabstand von höchstens 2 zu einem erkannten Namen (zum Beispiel \texttt{eq\_low\_gian} gegenüber \texttt{eq\_low\_gain}) wird der Schreibvorgang mit dem nächstliegenden Vorschlag abgelehnt. Ein weiter entfernter unbekannter Name (zum Beispiel \texttt{reverb\_mix}) wird nicht stillschweigend wirksam, sondern landet in den zurückgelesenen \texttt{unrecognisedParams}.
 
 \subsection{SFZ und Sample-Bibliothek verwalten}
+
+Was dieser Abschnitt „Sample-Bibliothek“ nennt, ist das Panel \textbf{Sound-Library-Manager} unter Einstellungen $\to$ Sound-Library-Manager...; das Handbuch behält den Begriff, in der Oberfläche kommt er nicht vor.
 
 „Einstellungen $\to$ Sound-Library-Manager...“ trennt installierte Inhalte von Downloads:
 
@@ -560,19 +723,24 @@ Mixer-Kanalzug bindet mit SET und löst mit CLR. Der Menüeintrag liest den Modu
 \texttt{Yeban/ui-instrument.sfz} im Dokumentenverzeichnis). Für eine beliebige Datei
 sind das Pfadfeld im Mixer und seine Schaltfläche zum Durchsuchen direkter.
 
-Fehlen von einem SFZ referenzierte Samples, \textbf{verweigert der Ladeingang das
-Laden}: der Bericht sagt „缺失样本 N 件：<名>（共 N 个，仅列前 5 个）“ (chinesischer UI-Text, ohne deutsche Übersetzung;
-die ersten 5 fehlenden Dateien werden namentlich genannt) und bietet als einzigen
-nächsten Schritt den Download der Sample-Bibliothek über die Schaltfläche rechts an; ein halbes Instrument wird nie an eine Spur
-gehängt, und das Projekt lässt sich weiter öffnen. Die Probe vor dem Laden spielt eine
-440-Hz-Sinuswelle im Speicher; sie beantwortet nur „Wird dieser Ton klingen?“, nicht
-den echten Klang.
+Fehlen die von einem SFZ referenzierten Samples, \textbf{verweigert} der Ladeeingang das Laden: der Bericht schreibt „装不了：<Name> 缺样本（N 个文件：<erste 8 Namen>……）—— 点右侧“下载采样库”补齐后重试“, also auf Deutsch: „Lässt sich nicht installieren: <Name> hat fehlende Samples (N Dateien: …) — rechts auf ‚Sample-Bibliothek herunterladen‘ klicken und erneut versuchen“. Genannt werden nur die ersten 8 Dateinamen; bei mehr als 8 endet die Liste mit „…… “. Ein halb kaputtes Instrument wird nie auf eine Spur gehängt und verhindert nie das Öffnen des Projekts. Die Probe vor dem Laden nutzt einen 440-Hz-Sinus im Speicher und beantwortet nur „klingt diese Note``, nicht den echten Klang.
 
-\textbf{Fehlende Samples in einem bereits geladenen Instrument}: Fehlen Samples, nachdem das Instrument bereits an einer Spur hängt, öffnet sich das Projekt trotzdem normal. Der Engine kennzeichnet betroffene Regionen mit einem ``kein Sample''-Sentinel: jede solche Region wird \textbf{einzeln stummgeschaltet} und in \texttt{silentRegionCount} gezählt, während andere Regionen weiterklingen (kein Ersatzsample, keine Umleitung auf das erste Sample). Die Lade-/Bindungs-Bestätigung listet jeden fehlenden Sample-Namen mit einem unterscheidbaren Grund in vier Klassen: \texttt{not\_found} (Datei fehlt), \texttt{unsupported} (Format nicht unterstützt --- Decoder erkennt den Container nicht, oder dieser Build hat den Codec nicht aktiviert), \texttt{escape} (Pfad verlässt die Sample-Bibliothekssandbox; \texttt{sample=} überschreitet das Instrument-Wurzelverzeichnis), \texttt{other} (Datei vorhanden, aber Lese-/Parsefehler: abgeschnitten, ungültige Felder, fehlerhafte Frames, I/O). Jeder Eintrag enthält die Originalmeldung des Lesers (nie auf eine allgemeine ``nicht lesbar''-Zeile reduziert).
+\textbf{Fehlende Samples in einem bereits geladenen Instrument}: Fehlen Samples, nachdem das Instrument bereits an einer Spur hängt, öffnet sich das Projekt trotzdem normal. Der Engine kennzeichnet betroffene Regionen mit einem ``kein Sample''-Sentinel: jede solche Region wird \textbf{einzeln stummgeschaltet} und in \texttt{silentRegionCount} gezählt, während andere Regionen weiterklingen (kein Ersatzsample, keine Umleitung auf das erste Sample). Die Lade-/Bindungs-Bestätigung listet jeden fehlenden Sample-Namen mit einem unterscheidbaren Grund in vier Klassen: \texttt{not\_found} (Datei fehlt), \texttt{unsupported} (Format nicht unterstützt --- Decoder erkennt den Container nicht, oder dieser Build hat den Codec nicht aktiviert), \texttt{escape} (Pfad verlässt die Sample-Bibliothekssandbox; \texttt{sample=} überschreitet das Instrument-Wurzelverzeichnis), \texttt{other} (Datei vorhanden, aber Lese-/Parsefehler: abgeschnitten, ungültige Felder, fehlerhafte Frames, I/O). Jeder Eintrag enthält die Originalmeldung des Lesers (nie auf eine allgemeine ``nicht lesbar''-Zeile reduziert). Zwei Wege sind zu unterscheiden: Der Engine-/Ladepfad ist der oben beschriebene --- eine Region ohne Samples wird einzeln stummgeschaltet und in \texttt{silentRegionCount} gezählt; Export und der \texttt{--sfz}-Bypass nehmen den anderen Weg --- eine solche Region \textbf{fällt auf einen 440-Hz-Sinus zurück}, und der Exportbeleg markiert \texttt{fallback=sine(missing=N)}; stummgeschaltet wird sie nicht.
+
+Die Bibliothekswurzel kommt aus \texttt{YEBAN\_SAMPLE\_LIBRARY} (nicht leer = unverändert, bei jedem Aufruf neu gelesen), sonst gilt die Plattformvorgabe: macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (Vorgabe \texttt{\textasciitilde/.local/share/yeban/samples}), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. Die Liste entsteht aus der Filterung von \texttt{assets/samples/manifest.json}, nicht aus einem Verzeichnis-Scan; ein selbst abgelegtes SFZ erscheint nicht, ein unparsebares Manifest ergibt still eine leere Liste, das Ergebnis wird 2 Sekunden gecacht und im Hintergrund aufgefrischt, und ein Manifestwechsel im Betrieb braucht einen Neustart. Relative SFZ-Pfade werden in der Reihenfolge Projektverzeichnis → Bibliothekswurzel (ohne \texttt{assets/samples}-Präfix) → Asset-/Repository-Wurzel → Arbeitsverzeichnis gesucht, absolute gelten unverändert; fehlt alles, listet der Fehler die Kandidaten einzeln, historische Pfade werden exakt umgeleitet, und ein gleichnamiges SFZ im Projektverzeichnis verdeckt die Bibliotheksversion (für \texttt{sample=} gilt diese Reihenfolge nicht). Bei Lücken öffnet sich der Rettungsdialog automatisch, „Ignorieren, nicht mehr erinnern`` gilt pro Projekt, die sechs Einstiege sind Original-Sound herunterladen / gleichartiger Kandidat / lokales SFZ / Scan erneut / Grund kopieren / Sound-Verwaltung, wobei die Kind-Schätzung falsch raten kann. Ohne Installation steht „采样库未安装，点此下载（9.4 GiB）“; installiert heißt Marke \texttt{.yeban-samples-installed.json} oder nicht leere Manifestliste, und die Rack-Schaltfläche wechselt an derselben Stelle von „herunterladen`` zu „prüfen``.
+
+\textbf{Stimmenpool, Polyphonie, Pitch Bend und Portamento}: Der SFZ-Stimmenpool jeder Spur ist fest auf 16 Plätze begrenzt (\texttt{SFZ\_VOICES\_PER\_TRACK}, nicht konfigurierbar). Ist der Pool voll, wird das Opfer nach ``nicht ausblendend $\to$ älteste Auslösereihenfolge $\to$ kleinster Index'' gewählt, mit 3 ms exponentiellem Fade ersetzt; kann keine Stimme gestohlen werden, wird die neue Note verworfen und in \texttt{dropped} gezählt, sie klingt also nicht. Die Polyphonie-Opcodes wirken zusätzlich zu den 16 Plätzen und greifen beim Auslösen zuerst: \texttt{note\_polyphony} begrenzt gleichzeitige Stimmen derselben Taste $\times$ Gruppe (0 = unbegrenzt); bei \texttt{note\_selfmask} on (Standard) weichen nur ältere Stimmen, die nicht lauter als die neue Note sind, bei off weichen alle Stimmen derselben Taste; \texttt{polyphony} (Alias \texttt{polyphony\_group}) begrenzt die Gesamtzahl über Tonhöhen innerhalb einer Gruppe (0 = unbegrenzt). Reihenfolge: erst \texttt{note\_polyphony}, dann \texttt{polyphony}, dann freier Platz oder Stehlen. Der Pitch-Bend-Bereich wird pro Region in der SFZ-Datei deklariert: \texttt{bend\_up} standardmäßig +200 Cent, \texttt{bend\_down} $-200$ Cent, Endpunkte $\pm9600$ Cent; Regionen einer Spur dürfen abweichen; das 7-Bit-Rad zentriert bei 64, aufwärts \texttt{up $\times$ (wheel$-$64) / 63}, abwärts \texttt{down $\times$ (64$-$wheel) / 64}. Es gibt keinen Bend-Bereichsregler in der Oberfläche. Portamento ist kein eigenes Opcode, sondern wird von der SFZ-v2-Pitch-Flex-Envelope (einer \texttt{egN\_*}-Teilmenge) getrieben: Referenz ist die zuvor ausgelöste Note, die erste Note gleitet nicht, Legato und Nicht-Legato gleiten beide; Eingaben sind \texttt{egN\_pitch\_oncc140} (vorzeichenbehaftete Halbtondifferenz) oder \texttt{egN\_pitch\_oncc141} (Absolutwert), \texttt{depth} ist Cent pro Halbton, \texttt{time1} ist Sekunden (0 = sofort, über \texttt{egN\_time1\_onccY} modulierbar); es gibt keinen globalen Schalter, zum Stoppen \texttt{egN\_pitch\_oncc14x} entfernen. Nur eine Stimme gleitet gleichzeitig (ein einziges \texttt{porta\_slot}); eine neue Note übernimmt, die zuvor gleitende Stimme kehrt im nächsten Frame zur Originaltonhöhe zurück. Portamento meint hier Sampler-Glide, nicht das in Kapitel 8 beschriebene Falten von Automations-Glide in die Pitch-Bend-Kurve beim MIDI-Export. Bei mehreren Klangquellen auf einer Spur gilt die Engine-Reihenfolge Drum-Machine $>$ SFZ $>$ polyphones Instrument; die ignorierte Seite hört man durch Bypass der anderen.
+SFZ kennt vier benannte erweiterte CC-Konstanten; alle liegen über 127, gehören also zur SFZ/ARIA-Erweiterungsschicht und nicht zu den Standard-MIDI-Controllern 0--127. Deshalb stehen sie nie in der CC-Tabelle des Automationskapitels. Als Modulationsziel wie \texttt{*\_ccN} werden sie so gelesen:
+\begin{itemize}
+  \item CC 135 unipolar random: $0..=1$, gelesen als $\text{raw}/127$;
+  \item CC 136 bipolar random: $-1..=1$, gelesen als $\text{raw}\cdot 2/127-1$;
+  \item CC 140 Halbtöne (grob): 1 Schritt = 1 Halbton, gelesen als \text{raw};
+  \item CC 141 Halbtöne (fein): 1 Schritt = 0,5 Halbtöne, gelesen als $\text{raw}/2$.
+\end{itemize}
 
 \section{Abspielkopf und Ansichts-Folgen}
 
-Die Position des Abspielkopfs kommt vom Motor: jede Frame veröffentlicht er \texttt{transport.position\_ticks} (die Audio-Uhr), und die Arrange-Ansicht zeichnet die Linie nur an diesem Wert und entscheidet, wie sie scrollt. Die Trennung beider Schichten sorgt dafür, dass Stopp, Pause, Positionieren und manuelles Scrollen die Wiedergabeposition des Motors nie verändern — sie richten die Ansicht nur neu aus.
+Die Position des Abspielkopfs kommt vom Motor: jede Frame veröffentlicht er \texttt{transport.position\_ticks} (die Audio-Uhr), und die Arrange-Ansicht zeichnet die Linie nur an diesem Wert und entscheidet, wie sie scrollt. Die Trennung beider Schichten sorgt dafür, dass Scrollen und Positionsanzeige die Ansicht nur neu ausrichten. Aber Vorsicht beim Anhalten: \texttt{Space} hält an/pausiert und lässt den Abspielkopf stehen; die ausdrückliche Stopp-Taste hält an und kehrt zu 0 zurück; \texttt{Enter} / Zum Anfang kehrt ebenfalls zu \texttt{001.01.000} zurück.Beim Speichern des Projekts wird der aktuelle Tick des Abspielkopfs festgehalten; beim erneuten Öffnen wird diese Position wiederhergestellt; ein neues Projekt oder eines ohne Eintrag startet bei 0.
 
 Die Arrange-Ansicht hat zwei Folgemodi:
 \begin{itemize}
@@ -584,12 +752,14 @@ Beide Modi teilen dieselbe Anhäng-/Ablöse-Regel: bei Stopp oder Pause bewegt s
 
 Auch die Automationsspur-Beschriftungen folgen dem Abspielkopf: der „aktuelle Wert“ jeder Spur wird bei jedem Schritt aus dem Motorwert neu berechnet und folgt nach einem Positionieren dem tatsächlichen Motorwert — nicht dem Projektanfang und keinem veralteten Wert.
 
-Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung \texttt{scroll\_in\_play} (\texttt{false} = klassisches Catch, Vorgabe; \texttt{true} = Scroll in Play) und schreibt sie in die Einstellungsdatei. Die aktuelle Oberfläche bietet weder einen anklickbaren Schalter noch eine Tastenkombination; dieses Handbuch erfindet keinen Ort und aktualisiert den Absatz, sobald ein UI-Einstieg existiert.
+Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung \texttt{scroll\_in\_play} (\texttt{false} = klassisches Catch, Vorgabe; \texttt{true} = Scroll in Play) und schreibt sie in die Einstellungsdatei. Die aktuelle Oberfläche bietet weder einen anklickbaren Schalter noch eine Tastenkombination; dieses Handbuch erfindet keinen Ort und aktualisiert den Absatz, sobald ein UI-Einstieg existiert. Für die internen Befehle \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} gibt es zwar einen Behandlungszweig, aber weder Menü noch Befehlspalette noch Oberfläche bieten einen Einstieg, sodass sie sich nicht auslösen lassen; der Modus wird beim Start aus der Einstellung wiederhergestellt. Ein Moduswechsel verändert den aktuellen Ansichtsoffset nicht sofort; erst das nächste Folgen richtet sich nach dem neuen Modus aus.
+\subsection{Wiedergabemarken (playback marker)}
+Eine Wiedergabemarke ist ein Positionspunkt auf der Zeitleiste. Sie ist weder eine Abschnittsmarke (die die Songstruktur gliedert) noch ein Punch-Punkt (der Anfang und Ende der Aufnahme begrenzt): Sie dient nur der Navigation. Die Bedienelemente sitzen rechts in der Transportleiste --- \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Umbenennen und Markenliste; bei schmaler Leiste wandern sie ins \ldots{}-Überlaufmenü. \texttt{+} setzt eine Marke am aktuellen Abspielkopf, mit der englischen Standardbeschriftung \texttt{Marker N} (im Code nicht lokalisiert); Marken werden mit dem Projekt gespeichert. \texttt{>} springt zur nächsten Marke strikt nach dem aktuellen Tick, \texttt{<} zur vorherigen strikt davor; keines von beiden läuft um. \texttt{-} löscht nur eine Marke exakt am Abspielkopf; Umbenennen bearbeitet die Marke am Abspielkopf oder die nächste davor. Die Markenliste ist aufsteigend nach Tick sortiert, ein Klick auf eine Zeile springt zu dieser Marke. Wiedergabemarken haben keinen Menüeintrag und kein Standard-Kürzel.
 \section{Spur einfrieren: was gesperrt wird, was weiterläuft}
 
 Das Feld \texttt{frozen} einer Spur ist \textbf{dreiwertig}: fehlt es, ist die Spur
-nicht eingefroren; ein ausdrückliches \texttt{false} bedeutet dasselbe wie das
-Fehlen (nicht eingefroren); \texttt{true} bedeutet eingefroren. Ein älteres
+nicht eingefroren; \texttt{true} bedeutet eingefroren; ein ausdrückliches \texttt{false} bedeutet dasselbe wie das
+Fehlen (nicht eingefroren). Ein älteres
 Projekt ohne
 diesen Schlüssel wird beim Laden als \emph{nicht eingefroren} gelesen
 (\texttt{TrackV3::is\_frozen()}).
@@ -598,15 +768,17 @@ Beim Einfrieren rendert Yeban die Spur offline in ein gebackenes Audiosignal.
 Die Wiedergabe liest danach diesen Bake; die Spur bleibt hörbar, aber ihr Inhalt
 wird als eingefroren behandelt.
 
+Send-Kanten gehen nicht in den Freeze-Bake ein: Der Bake-Klon entfernt die Send-Kanten der eingefrorenen Spur und ihrer Nachfolger, das lebende Projekt behält diese Sends, und Wiedergabe und Export berechnen Sends in Echtzeit neu.
+
 Solange eine Spur eingefroren ist, lehnt das Modell \textbf{Inhaltsänderungen} ab:
 Noten hinzufügen, löschen, verschieben oder in der Velocity ändern; Clips
 anlegen, verschieben, kürzen, teilen, zusammenführen oder löschen; Routing-Kanten,
 die die Spur berühren; und das Löschen der Spur. Zulässig bleiben die
-Mixer-Schalter \textbf{Mute und Solo} sowie das Einfrieren/Auftauen selbst. Andersherum gelesen wird es klarer: Das Einfrieren sperrt Inhaltsänderungen sowie die Automationsziele Geräteparameter, Makro und MIDI CC; Lautstärke, Pan, Send-Gain, Mute und Solo der Spur bleiben einstellbar (\texttt{crates/yeban-model/src/ops.rs}) — deshalb ist der Fader einer eingefrorenen Spur im Mixer nicht ausgegraut.
+Mixer-Schalter \textbf{Stumm und Solo} sowie das Einfrieren/Auftauen selbst. Andersherum gelesen wird es klarer: Das Einfrieren sperrt Inhaltsänderungen sowie die Automationsziele Geräteparameter, Makro und MIDI CC; Lautstärke, Pan, Send-Gain, Stumm und Solo der Spur bleiben einstellbar (\texttt{crates/yeban-model/src/ops.rs}) — deshalb ist der Fader einer eingefrorenen Spur im Mixer nicht ausgegraut.
 Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.
 
 \textbf{Einfrieren in der Oberfläche:} Die GUI hat einen Ein-/Auftauen-Einstieg: die
-Schaltfläche „FRZ“ in der Transportleiste (sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ im
+Schaltfläche „FRZ“ in der Transportleiste (\texttt{workspace-freeze-track-button}; sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ im
 Datei-Menü). Ein Projekt mit \texttt{frozen:true} lässt sich normal öffnen und in der
 Oberfläche auftauen. Als paralleler Weg bleiben die MCP-Werkzeuge
 \texttt{yeban\_unfreeze\_track} (auftauen) und \texttt{yeban\_freeze\_track} (einfrieren);
@@ -616,6 +788,24 @@ beide lesen den alten Zustand selbst und lehnen einen unpassenden Aufruf mit ein
 injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
 geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
 ist also ein sichtbarer Zustand, kein stiller Datenverlust.
+
+\textbf{Bake-Cache-Schlüssel:} Ein Bake hat einen Cache-Schlüssel: Der Schlüssel deckt den Inhalt dieser Spur, die von ihr referenzierten Clips, Tempo und Tempo-Map, Taktart und Audiokonfiguration ab; jede Änderung löst ein erneutes Bake aus. Hat die Spur eingehende Kanten (andere Spuren schicken ihr Signal), fällt der Schlüssel auf die Zusammenfassung des ganzen Projekts zurück.
+
+\textbf{Alles-hörbar-Rendering:} Das Bake wird im Zustand „alles hörbar“ gerendert: Stumm, Solo und Solo-Sicherheit beeinflussen den Bake-Inhalt nicht, und die Inserts der Master-Kette nehmen am Bake nicht teil.
+
+\textbf{Bake-Datei:} Die Bake-Datei liegt im temporären Systemverzeichnis und heißt \texttt{yeban-frozen-bake-<Spur-ID>.wav}; sie wird nicht mit dem Projekt gespeichert. Sie ist immer Stereo, in der Sample-Rate des Projekts, 32-Bit-Float und wird nicht normalisiert.
+
+\textbf{Master-Bus:} Der Master-Bus kann nicht eingefroren werden.
+
+
+
+\textbf{Kein Bounce-in-Place:} Yeban hat keinen Eintrag „auf neue Spur bouncen / an Ort und Stelle konsolidieren“; die Aktion \texttt{track:freeze-bounce} friert trotz ihres Namens nur ein und bounct nicht. \textbf{Umfang des Bakes:} Sends, Master und nachgelagerte Geräte, Fader, Pan, Delay und Phase werden nicht mitgebacken, sondern bei der Wiedergabe live angewendet --- eingefroren wird nur der eigene Inhalt der Spur. Der Bake ist eine Float32-Stereo-WAV im temporären Systemverzeichnis, \texttt{yeban-frozen-bake-<track>.wav}; er wandert nicht mit dem Projekt und lässt sich nicht als Projektmaterial sichern oder migrieren. \textbf{Zwei Grenzen:} Eine leere Spur lässt sich einfrieren, ihr Bake meldet aber \texttt{NoAudibleContent} und die Wiedergabe fällt auf die Live-Quelle zurück; der Master-Bus kann nicht eingefroren werden (er ist der Ausgang, keine einfrierbare Quelle), FRZ bei ausgewähltem Master wird abgelehnt. \textbf{Send-Gain hat zwei Wege:} Über das \texttt{SendGain}-Ziel von \texttt{SetParam} ist er änderbar; über \texttt{SetRoutingGain} wird die Änderung einer Send-Kante abgelehnt, sobald die Kante eine eingefrorene Spur berührt --- die obige Aussage, Send-Gain liege außerhalb der Sperre, gilt nur für den ersten Weg.
+
+Umfang des Bakes und Export: Der Master-Bus kann nicht eingefroren werden. Eine Spur ohne hörbaren Inhalt (leere Spur oder Bus ohne zuführenden Inhalt) schlägt beim Bake fehl, statt Stille zu erzeugen. Der Bake einer Quellspur enthält diese Spur durch ihre eigene Insert-Kette; ein Bus-Bake enthält die zuführenden Vorfahren bis zu diesem Bus. Sends des eingefrorenen und nachgelagerten Pfads, nachgelagerte Geräte und Mastering werden nicht gebacken: Fader, Panorama und Send-Gains werden bei der Wiedergabe live berechnet. Der Bake ist nur ein Wiedergabe-Cache: eine temporäre WAV-Datei \texttt{yeban-frozen-bake-<track>.wav} im System-Temp-Verzeichnis, geschlüsselt auf Spur, ihre Clips, Tempo, Taktart und Audiokonfiguration (bei eingehenden Kanten auf das ganze Projekt), sodass Änderungen dort ihn ungültig machen. Der Offline-Export nutzt den Bake nicht wieder, sondern rendert live neu; zufällige oder frei laufende Effekte können sich daher zwischen eingefrorener Wiedergabe und Export unterscheiden.
+
+\textbf{Wann der Bake-Cache ungültig wird:} Der Bake liegt nur im Speicher; Auftauen verwirft ihn, und nach dem erneuten Öffnen des Projekts wird neu gebacken. Der Cache-Schlüssel jeder eingefrorenen Spur ist ein Hash aus: der Spur selbst (Gerätekette, Automation und Clip-Platzierungen), den von ihr referenzierten Clip-Pool-Einträgen, dem Basis-\texttt{bpm}, der \texttt{tempo\_map}, der Taktart und der \texttt{audio\_config} (\texttt{bake\_cache\_key\_for\_track} in \texttt{crates/yeban-app/src/freeze\_bake.rs}). Bleibt der Schlüssel gleich, wird der Bake wiederverwendet; ändert er sich, backt der nächste Engine-Snapshot neu. Lautstärke, Panorama, Send-Pegel, Umbenennen oder Umfärben dieser Spur sind vom Einfrieren nicht gesperrt, lösen aber trotzdem ein Neubacken aus; ebenso Änderungen an gemeinsamen Clip-Pool-Einträgen, Tempo-Map, Taktart oder Audiokonfiguration. Änderungen an anderen, unbeteiligten Spuren tun es nicht. Ausnahme: Hat die Spur eingehende Routing-Kanten, degeneriert der Schlüssel zum Hash des ganzen Projekts, und jede Projektänderung backt sie neu. Auch ein Bake-Fehler wird unter demselben Schlüssel gemerkt: Solange er gleich bleibt, wird nicht erneut versucht; erst eine Änderung, die den Schlüssel wechselt, löst einen neuen Versuch aus.
+
+\textbf{Kein Freeze-Schalter auf der Kommandozeile:} Die CLI-Parameterfläche (\texttt{crates/yeban-app/src/cli.rs}) hat keinen Schalter \texttt{--freeze}, \texttt{--unfreeze} oder für Bounce; Einfrieren und Auftauen gehen nur über das oben genannte GUI-Menü, die FRZ-Schaltfläche oder die MCP-Werkzeuge. Erfinden Sie solche Parameter in Skripten nicht; unbekannte Parameter werden laut abgelehnt.
 
 
 \section{Zuordnung der Hilfethemen}
@@ -631,11 +821,15 @@ Abschnitt & Hilfethema \\
 Spurtypen / Spur-Header & \texttt{tracks-types-header} \\
 Clips erstellen & \texttt{clips-create} \\
 Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen & \texttt{clips-move-resize} \\
+Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
+
+Zwischenablage (drei prozessinterne Arten) & \texttt{clipboard-in-process} \\
 Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
 Clip-Parameter / Launch-Matrix & \texttt{clips-launch-matrix} \\
 Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
 Plugins und ARA: scannen, laden, binden & \texttt{plugins-ara-panel} \\
 SFZ und Sample-Bibliothek & \texttt{sfz-sample-library} \\
+Spur einfrieren & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

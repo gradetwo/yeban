@@ -7,7 +7,7 @@
 
 \section{SFZ とは何か、そして何ではないか}
 
-SFZ はテキスト定義ファイルである。PCM データを内包するわけではなく、サンプルライブラリ全体をプロジェクトに詰め込むわけでもない。リージョンとサンプルパスを列挙するだけである。Yeban は SFZ を解析してリージョン表を演奏可能な楽器へ平坦化し、ノートとベロシティに応じてリージョンを選択する。プロジェクトにはトラックへ紐づけた SFZ のパスだけが保存されるためプロジェクトファイルは小さく保たれるが、マシン移行、ライブラリ削除、サンプル移動によってパスが切れることがある。
+SFZ はテキスト定義ファイルである。PCM データを内包するわけではなく、サンプルライブラリ全体をプロジェクトに詰め込むわけでもない。リージョンとサンプルパスを列挙するだけである。Yeban は SFZ を解析してリージョン表を演奏可能な楽器へ平坦化し、ノートとベロシティに応じてリージョンを選択する。プロジェクトにはトラックへ紐づけた SFZ のパスだけが保存されるためプロジェクトファイルは小さく保たれるが、マシン移行、ライブラリ削除、サンプル移動によってパスが切れることがある。不足サンプルがあるプロジェクトを開くと、不足サウンド救済パネルが表示されます（『ユーザーガイド』第 11 章「不足サウンド救済パネル」節を参照）。
 
 1 本のトラックで鳴る主音源は 1 つだけである。優先順位は \textbf{ドラムマシン > SFZ > ポリシンセ} となっている。1 トラックにドラムマシン、SFZ、シンセが同時に載っている場合、ドラムマシンが勝ち、他の 2 つは無視される。これは確立された「1 トラック 1 主音源」ルールであり、バグではない。
 
@@ -63,9 +63,23 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 
 各マスが 1 つの「鍵盤範囲 × ベロシティレイヤー\index{ベロシティレイヤー (velocity layer)}」群を表す。実際の SFZ が表全体を埋め尽くしているとは限らない。C3 の中ベロシティしか記述されていなければ C4 は鳴らず、強ベロシティしか記述されていなければ弱打は発音しない。「一部の鍵盤だけ鳴る／鳴らない」ときは、エンジンを疑う前にまずリージョンの被覆範囲を確認すること。
 
-ルートキーは移調量を決める。サンプルが C3 で録音されているのに \texttt{pitch\_keycenter} が 60（C4）と書かれていれば、C3 を弾いたときに丸々 1 オクターブ低く鳴る。Yeban の読み込みレポートは記譜法適合を行うが、ファイル側が音名表記でサンプルに埋め込みルート情報がない場合は根拠不十分として自動シフトを行わず、レシート上で「オクターブがずれている可能性」を警告する。プロジェクトモデルは \texttt{note\_octave\_override} をサポートしているものの、ミキサーのチャンネルストリップには 6 段の「オクターブオーバーライド」（自動 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$、$-/+$ で 1 段ずつ切り替え）がある。そのトラックのサンプラーを 1〜2 オクターブ上下に動かし、プロジェクトと一緒に保存され、取り消しもできるが、ライブラリの \texttt{pitch\_keycenter} へは書き戻さない。レシートが「オクターブがずれている可能性」を警告したら、まずこれで耳を合わせ、ライブラリを編集するかどうかを決める。
+ルートキーは移調量を決める。サンプルが C3 で録音されているのに \texttt{pitch\_keycenter} が 60（C4）と書かれていれば、C3 を弾いたときに丸々 1 オクターブ低く鳴る。Yeban の読み込みレポートは記譜法適合を行うが、ファイル側が音名表記でサンプルに埋め込みルート情報がない場合は根拠不十分として自動シフトを行わず、レシート上でオクターブ表記のずれの疑い（根拠不十分のため自動シフトなし）を警告する。プロジェクトモデルは \texttt{note\_octave\_override} をサポートしているものの、ミキサーのチャンネルストリップには 6 段の「オクターブオーバーライド」（自動 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$、$-/+$ で 1 段ずつ切り替え）がある。そのトラックのサンプラーを 1〜2 オクターブ上下に動かし、プロジェクトと一緒に保存され、取り消しもできるが、ライブラリの \texttt{pitch\_keycenter} へは書き戻さない。レシートがオクターブ表記のずれの疑いを警告したら、まずこれで耳を合わせ、ライブラリを編集するかどうかを決める。
 
 ベロシティ応答は \texttt{amp\_veltrack}（既定 100\%、範囲 $-100$–$100$）と任意の \texttt{amp\_velcurve\_N} ポイント表によって決まり、鍵盤位置に応じた音量変化は \texttt{amp\_keytrack}（既定 0 dB/key、範囲 $-96$–$12$）で決まる。多くのライブラリではどちらも変更不要である。特定のベロシティレイヤー全体が大きすぎる・小さすぎるときは、まずライブラリ側を確認したうえで Yeban 側の調整を検討すること。
+
+\subsection{マッピング既定値、ラウンドロビン、クロスフェードとキースイッチ}
+
+\begin{itemize}
+  \item \textbf{既定値と \texttt{key=} の略記}：\texttt{lokey}/\texttt{hikey} の既定値は 0/127、\texttt{lovel}/\texttt{hivel} は 0/127、\texttt{pitch\_keycenter} は 60、\texttt{lochan}/\texttt{hichan} は 1/16。\texttt{sample} だけを書いたリージョンは全鍵・全ベロシティで発音する。\texttt{key=} は一度に三つを派生させる：\texttt{lokey}、\texttt{hikey}、\texttt{pitch\_keycenter} がすべてその値になる（明示的に書いたオペコードが優先）。\texttt{key=-1} のリージョンはノートでは発音しない。
+  \item \textbf{ピッチ追従}：\texttt{pitch\_keytrack} の既定値は 1 鍵あたり 100 セント（ルートから 1 鍵ごとに半音）。0 にすると全鍵が同じ音高になる。\texttt{transpose} は $-127$--$127$ 半音、\texttt{tune} は $-100$--$100$ セント。\texttt{amp\_keytrack} は \texttt{amp\_keycenter}（既定値 60）を錨として鍵盤位置で音量を増減させる。
+  \item \textbf{ラウンドロビンとランダムゲート}：\texttt{seq\_position}/\texttt{seq\_length} の既定値はどちらも 1 で、\texttt{seq\_length=1} はラウンドロビンに参加しない。音高ごとに独立したカウンタ（occurrence）があり、現在の位置はカウンタを \texttt{seq\_length} で割った余りに 1 を足したもの。\texttt{seq\_position} がその位置に等しいリージョンだけが鳴る。どのリージョンも位置に合わなければ、無音ではなく最初のラウンドロビン・リージョンが代替として鳴る。\texttt{lorand}/\texttt{hirand} はランダムゲートで、\texttt{rand} が $[\texttt{lorand},\texttt{hirand})$ に入ったときだけ鳴る。その \texttt{rand} は occurrence・ノート・チャンネルの決定的ハッシュであり真の乱数ではないため、オフラインレンダリングは再現可能。\texttt{amp\_random} と \texttt{offset\_random} は同じ発音で同じ \texttt{rand} を共有する。
+  \item \textbf{クロスフェード}：\texttt{xfin\_*}/\texttt{xfout\_*} は鍵盤位置・ベロシティ・CC の三軸・両方向でリージョンの音量をスケールする（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} と対応する \texttt{xfout\_} 形式）。カーブ \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} は \texttt{gain} か \texttt{power} を取り、既定値は \texttt{power}。端点の既定値はフェードイン 0/0、フェードアウト 127/127 で、範囲を広げなければ何も起きない。クロスフェードはレイヤーを滑らかに混ぜる。\texttt{lovel}/\texttt{hivel} の硬い境界とは対照的で、硬い境界の外ではリージョンは決して発音せず、クロスフェード区間では両レイヤーが比例して鳴る。
+  \item \textbf{トリガーモードとキースイッチ}：\texttt{trigger} は五値——\texttt{attack}（既定値、押鍵時）、\texttt{release}（離鍵時、サステインペダル中はペダルを離すまで遅延）、\texttt{release\_key}（離鍵時、ペダル無視）、\texttt{first}（他の音を押さえていない押鍵時）、\texttt{legato}（他の音を押さえている押鍵時）。キースイッチの \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}（既定値 0）/\texttt{sw\_hikey}（既定値 127）/\texttt{sw\_down}/\texttt{sw\_up} は解析されるが、実行時の切替はまだ配線されていない：切替キーを押しても奏法は変わらない。\texttt{sw\_down} を書いたリージョン、あるいは \texttt{sw\_last} が \texttt{sw\_default} と異なる（\texttt{sw\_default} 未記載を含む）リージョンは決して鳴らず、\texttt{sw\_last} が \texttt{sw\_default} に等しい既定の奏法（または \texttt{sw\_up} のみ）だけが聞こえる。したがって Yeban ではキースイッチ付きライブラリは既定の奏法しか再生しない——操作ミスではない。
+  \item \textbf{排他グループとポリフォニー上限}：\texttt{group} はリージョンをグループに割り当て、\texttt{off\_by} はこのリージョンが発音時に止めるグループを名指しする（\texttt{off\_by=0} は何も止めない）。開閉ハイハットの定番ペアである。\texttt{note\_polyphony} はグループ内の同一音高の同時発音数を、\texttt{polyphony} はグループ全体を制限し、どちらも 0 または未記載で無制限。これはリージョンレベルの制限であり、満杯時に古いボイスを奪うトラックあたり 16 ボイスのプールとは別物である。
+\end{itemize}
+\subsection{トリガーとループモード}
+\label{sec:sfz-trigger-loop}
+\texttt{trigger} は、どの MIDI イベントでリージョンを開始するかを決める。 \texttt{release\_key} もノートオフで開始するがペダルを無視する。 \texttt{loop\_mode} はサンプルの持続方法を決める。 \texttt{no\_loop}（既定）は末尾またはノートオフまで再生し、\texttt{one\_shot} は末尾まで再生してノートオフを無視する。 \texttt{loop\_continuous} はリリース段階でもループし、\texttt{loop\_sustain} はノートまたはペダルを押している間だけループする。 高度なモードは SFZ に直接書き、GUI の設定を期待しない。
 
 \subsection{MPC：サンプリングは「音色パック」ではない}
 
@@ -90,7 +104,7 @@ Yeban は拡張子でサンプルを振り分ける。\texttt{.wav}/\texttt{.wav
 \hline
 モノ／ステレオ WAV、AIFF、FLAC、OGG など & 正常にデコード（大容量 WAV/AIFF/FLAC は DFD ディスクストリーミング対応）；ステレオは左右を保持 \\
 プロジェクトとサンプルレートが異なる & リサンプリングせず再生レート変換で対応；元のレートはレポートに保持 \\
-サンプル欠落または読み込み不能 & メモリ内の 440 Hz サイン波へフォールバックし、missing 一覧にパスを記録（黙って成功扱いしない） \\
+サンプル欠落または読み込み不能 & 2 経路を分けて書く：エンジン／ロードは欠落領域を領域ごとに無音化し \texttt{silentRegionCount} に計上；オフラインレンダーと \texttt{--sfz} バイパスは 440 Hz サイン波へフォールバックし、回執に \texttt{fallback=sine(missing=N)} を記す。黙って成功扱いしない \\
 2 チャンネル超過 & 当該サンプルを明示的に拒否 \\
 \texttt{sample=*silence} & 内蔵の無音擬似サンプル：リージョンは存在し発音トリガーされるが音は出ない \\
 \texttt{\#include} 欠落または不一致 & 読み込みは継続し、各問題を include\_issues へ記録 \\
@@ -100,7 +114,7 @@ Yeban は拡張子でサンプルを振り分ける。\texttt{.wav}/\texttt{.wav
 \label{tab:sfz-samples}
 \end{table}
 
-フォールバックのサイン波は代替音色ではなく診断信号である。澄んだ 440 Hz のサイン波が鳴ったらサンプルが読めていない証拠なので、EQ に手を伸ばすのではなく missing 一覧を確認してパスやファイルを修復すること。
+2 つのフォールバックを 1 文にまとめない。エンジンとロード経路はサイン波で代替しない：サンプルの無い領域を領域ごとに無音化して \texttt{silentRegionCount} に数え、他の領域はそのまま鳴る。オフラインレンダーと \texttt{--sfz} バイパスだけが 440 Hz サイン波へフォールバックし、回執に \texttt{fallback=sine(missing=N)} を記す。440 Hz のメモリ内サイン波は読み込み前の探測試音にも使われ、「この音が出るか」だけを答え、実際の音色は示さない。
 
 各トラックの SFZ ボイスプールは 16 ボイスを保持する。それを超えると既存のスティール方針が古いボイスを置き換え、スティール回数を累積する。通常の編曲には十分な上限だが、大編成や長いリリースの重なりでは無限ポリフォニーではなくボイススティールが起こり得ることを前提にしておくこと。
 
@@ -135,7 +149,69 @@ Yeban はプロジェクトディレクトリの外側に単一のサンプル�
 
 パックはインストール前に SHA-256 とファイルサイズで検証される。検証に失敗した場合は何も書き込まず、中途半端なディレクトリも残さない。ライブラリを削除する際は、まだ紐づいているトラックを一覧表示して音源が失われる旨を警告する。削除は「キャッシュ消去」ではなく明示的な操作である。ライブラリ内部のパスはルートからの相対パス \texttt{assets/samples/...} として保存されるため、同じルート構成を保てばマシン移行後も維持される。ライブラリ外の絶対パスは移行されず、別環境でリンク切れを起こす可能性がある。
 
+\paragraph{ライブラリルートとマニフェスト} サンプルライブラリのルートはプログラムが決める。\texttt{YEBAN\_SAMPLE\_LIBRARY} が空でなければそのまま使う（呼び出しのたびに読み直すので再起動は不要）。空ならプラットフォーム既定——macOS は \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}、Linux は \texttt{\$XDG\_DATA\_HOME/yeban/samples}（\texttt{XDG\_DATA\_HOME} 未設定なら \texttt{\textasciitilde/.local/share/yeban/samples}）、Windows は \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}。音源一覧は \texttt{assets/samples/manifest.json} を絞り込んだ結果で、ディレクトリ走査ではない。自分でルートに置いた SFZ は一覧に出ない。マニフェストの解析に失敗すると一覧は黙って空になり、エラーは出ない。
+
+\paragraph{一覧のキャッシュとマニフェスト差し替え} 結果は 2 秒キャッシュし、期限が切れるとバックグラウンドスレッドが更新する（更新に失敗したら古い一覧のまま）。マニフェストはプロセス内の \texttt{OnceLock} キャッシュなので、実行中に \texttt{manifest.json} を差し替えても再起動するまで効かない。
+
+\paragraph{欠落サンプルの探し方} 相対 SFZ パスは決まった順に 4 か所を試す：プロジェクトディレクトリ → サンプルライブラリルート（\texttt{assets/samples} 接頭辞を外す）→ アセット／リポジトリルート → プロセスの作業ディレクトリ。最初に存在したものが勝つ。絶対パスはそのまま使う。4 か所すべて外れた場合、エラーは試した候補を 1 つずつ列挙し、「見つからない」だけでは終わらない。過去のデモプロジェクト用に精密なリダイレクト表がある（例：\texttt{assets/samples/\_suite/emily\_basic.sfz} → \texttt{assets/samples/karoryfer-emilyguitar/Emilyguitar/emily\_basic.sfz}）。プロジェクト側に同名 SFZ を置くとライブラリ側を覆い隠す——「サンプルを替えたのに反映されない」の最初の現場である。この順序は SFZ ファイルパスにのみ当てはまり、\texttt{sample=} のサンドボックス解決は別口径（トラブルシューティング章を参照）。
+
+\paragraph{欠落音源のレスキューパネル} 開いたプロジェクトに欠落があればレスキューパネルが自動で開く。「無視して今後表示しない」はプロジェクト単位で保存され、同じプロジェクトでは自動で開かなくなる。パネルの入口は 6 つ：元の音源をダウンロード／同種候補に差し替え／ローカル SFZ を選択／スキャンを再試行／理由をコピー／音源管理へ。同種候補はトラック名とパスのキーワードから Kind を推測して出すので、推測を外すと別の音源に変わってしまう。差し替える前に候補名を確認すること。
+
+\paragraph{ダウンロード容量とインストール判定} 未インストール時の表示は「采样库未安装，点此下载（9.4 GiB）」（サンプルライブラリ未インストール、クリックでダウンロード、9.4 GiB）と逐字で出る。インストール済みの判定は、インストール刻印 \texttt{.yeban-samples-installed.json} があるか、マニフェストの絞り込み結果が空でないこと。デバイスラックの同じ位置は未インストール時「サンプルライブラリをダウンロード」、インストール後は「サンプルライブラリを検証」に変わる。2 つの動作は同じ位置で入れ替わり、同時には出ない。実行中のマニフェスト差し替えも再起動が必要。
+
 \screenshot{sfz-load-report}{読み込みレシートが展開され、リージョン数、サンプル元、プローブのフレーム数とエネルギーが表示されている。失敗時には missing または include 一覧が表示される。}
+
+\section{オーディオスライス：バッチ出口と5つの修飾スイッチ}
+
+オーディオをサンプラーのリージョンに切るのはバッチ出口
+\texttt{--slice-audio <input.wav>} を通る。出力ディレクトリ
+\texttt{--slice-out <dir>} は必須（親ディレクトリ含め作成される）。スライスの
+入口はこの CLI だけである。GUI にスライス画面はなく、MCP にもスライス
+ツールはない。以下の5つの修飾スイッチを単独で（\texttt{--slice-audio} なしで）
+与えるのは用法エラーである。
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}：変形。\texttt{none}（デフォルト、
+変形なし）、\texttt{tape:<ratio>}（バリスピード：テンポと音高が一緒に動く）、
+\texttt{shift:<cents>}（移調、長さ不変）、\texttt{stretch:<ratio>}
+（タイムストレッチ、音高不変）。比は 0.25--4、セントは $-1200$--$1200$ の
+範囲でなければならず、外れるとジョブ全体が失敗する。
+\item \texttt{--slice-base-key <0..127>}：スライス0のルートキー（MIDI、
+デフォルト 60 = C4）。スライス i のルートキーは base + i。127 を超えると
+ジョブ全体が失敗し、何も書かれない。
+\item \texttt{--slice-cuts <csv>}：明示的な切点（秒、カンマ区切り。例
+0.25,0.5）。与えるとオンセット検出を上書きし、第0フレームから切って何も
+捨てない。切点0はファイル先頭であり、最初の境界と重複排除されるため空の
+スライスは生じない。
+\item \texttt{--slice-min-gap-ms <ms>}：検出されたオンセット切点の最小間隔。
+デフォルト 80。
+\item \texttt{--slice-threshold-db <db>}：オンセット検出の絶対下限（dBFS）。
+デフォルト $-50$。
+\end{itemize}
+
+検出モードでは最初のオンセットより前のオーディオは捨てられ、捨てた
+フレーム数はレシートの \texttt{droppedLeadingFrames} に記録される。
+オンセットが1つも検出されなければファイル全体が1スライスになる。検出感度で
+調整できるのは最小間隔と絶対下限の2項目だけで、ホップ長・窓長・適応
+しきい値係数は固定値であり、それ以上のつまみはない。
+
+出力形式は固定である。各スライスは変形の後 4 ms のフェードインと 10 ms の
+フェードアウトを付けられ、\texttt{<stem>\_<nnn>.wav}（32ビット浮動小数点、
+入力と同じサンプルレートとチャンネル数）として書かれ、さらにスライスごとに
+1リージョンの \texttt{<stem>.sfz} が生成される。各リージョンは
+\texttt{lokey}=\texttt{hikey}=\texttt{pitch\_keycenter}=そのスライスの
+ルートキー（単鍵トリガーで、音域への展開はない）。成功時のレシートは1行：
+\texttt{sliced-audio: input=... out=... sfz=... slices=N transform=...
+baseKey=... droppedLeadingFrames=...}。
+
+入力ゲート：受け付けるのは WAV のみ。256 MiB を超える入力は切り詰めずに
+そのまま拒否される。どの段階で失敗しても部分的な出力は残らず、書き済みの
+スライスは削除される。
+
+\subsection{サンプルのバッチ編集（CLI）}
+\label{sec:sfz-batch-sample-edit}
+
+サンプリングには、ウィンドウを開かないバッチ出口もある。\texttt{yeban-app --edit-samples <input>} と \texttt{--sample-edit-out <dir>} の組み合わせである。入力はサンプルディレクトリ（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg} を再帰的に取得）か、\texttt{.sfz} ファイル1つ（目標音高は各 region の \texttt{sample} と \texttt{pitch\_keycenter} から決まる）。各サンプルは基本周波数を測って $\pm 0.5$ セントに補正し、$2.2$ kHz より上の成分から mf と f の偽ベロシティ層を合成し、最後に目標 RMS へ正規化する。既定は $-18$ dBFS で、\texttt{--sample-edit-rms}（範囲 $-60$〜$0$）で変更する。層の選択は \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}、既定 \texttt{mf,f}）。出力は \texttt{--sample-edit-out} のディレクトリに \texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}、入力が \texttt{.sfz} なら \texttt{<stem>\_edited.sfz} も置かれる。\texttt{--sample-edit-out} は必須で、省略すると使い方のエラーになる。測定だけして音声を書かないときは \texttt{--sample-edit-report-only}、音高補正を飛ばすときは \texttt{--sample-edit-no-tune} を付ける。基本周波数が取れない、または1オクターブを超えて外れたサンプルは、バッチを止めずにスキップして報告へ記録する。
 
 \section{トラブルシューティング}
 
@@ -146,6 +222,7 @@ Yeban はプロジェクトディレクトリの外側に単一のサンプル�
   \item \textbf{ベロシティの反応がおかしい}：\texttt{amp\_veltrack} と \texttt{amp\_velcurve\_N} を確認する。すべてのライブラリが 0–127 を線形に写像しているわけではない。
   \item \textbf{PC を替えたら無音になった}：ライブラリ・ルートが移動していないか、プロジェクトが相対パスではなくライブラリ外の絶対パスを保存していないか確認する。
   \item \textbf{ライブラリは導入済みなのに一覧が空}：「サンプルライブラリを検証」をクリックし、ルートが書き込み可能でパックが完全か確認する。空一覧を「楽器が存在しない」と早合点してはならない。
+  \item \textbf{キースイッチ付きライブラリが一つの奏法しか鳴らない、または全く鳴らない}：実行時のキースイッチ切替はまだ配線されていないため切替キーは無効で、\texttt{sw\_default} の奏法だけが鳴る。リリースサンプル（\texttt{trigger=release}/\texttt{release\_key}）は離鍵時に鳴るので、押鍵中の無音は正常である。
 \end{enumerate}
 
 \section{ハンズオン演習}
@@ -178,8 +255,35 @@ SFZ とは何か、そして何ではないか & \texttt{sfz-what-it-is} \\
 \caption{第 4 章のヘルプトピック対応表}
 \end{table}
 
+\section{Yeban が実装している region opcode とファイルレベル設定}
+
+この表には、Yeban の実装が実際に読み取る region opcode だけを挙げます（括弧内は別名表記）。仕様にあっても読み取られない opcode は効きません。仕様の完全な意味は sfzformat.com を参照してください。Yeban が実装しているかどうかはこの表で判断します。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+鍵盤/ベロシティ/トリガー & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+ループ/再生 & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+チューニング/ベンド & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+エンベロープ/モジュレーション & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+フィルター & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+音量/パン & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+ポリフォニー/グループ & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+クロスフェード & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{ファイルレベルの <control> 設定}
+
+ファイルレベルの \texttt{<control>} セクションは 4 項目に対応します。\texttt{default\_path} はサンプルの相対パス解決の基準、\texttt{octave\_offset} はオクターブ単位の全体移調（$\pm 10$ オクターブに制限）、\texttt{note\_offset} は半音単位の移調で、効いた region 数は読み込みレシートに表示されます。\texttt{set\_ccN} は楽器レベルの CC 初期値です（例：\texttt{set\_cc7}）。
+
 \section*{さらに学ぶために}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/} — SFZ Opcode Reference：region、sample、pitch、velocity などの各フィールドの正確な意味を一つずつ確認できる。
 \item \url{https://www.soundonsound.com/techniques/sampling} — Sound On Sound Sampling：サンプルレート、ループポイント、ベロシティレイヤー、マルチマイク・サンプリングの実践知識を補える。
 \end{itemize}
+
+ピッチベンドとアフタータッチの実装：内蔵シンセのベンドは ±2 半音（±200 セント）の線形固定です。SFZ の \texttt{bend\_up}／\texttt{bend\_down} は既定 +200／−200 セント、値域は ±9600 セント。MPE ではチャンネル 0 が ±2 半音、それ以外は ±48 半音。MPE 以外では 14 ビットのホイールを 7 ビットへ切り捨てるため、細かいベンドには段差が出ます。チャンネルプレッシャーは MPE pressure にだけ入り CC11 の状態を上書きし、ポリフォニックアフタータッチはリアルタイムでは無視され、取り込み時にも破棄されます。\texttt{depthchanaft}／\texttt{depthpolyaft} は解析のみで未消費。サステインのしきい値は 64 以上（半ペダルは効きません）、CC74 は MPE slide です。

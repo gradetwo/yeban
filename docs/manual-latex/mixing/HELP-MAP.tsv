@@ -18,7 +18,7 @@ chapter	section	anchor
 04	四种器件，四种目标	dyn-four-kinds
 04	压缩器的参数	dyn-compressor-params
 04	夜半压缩器的实际入口	dyn-compressor-ui
-04	限制器、门限器、扩展器的现状	dyn-limiter-gate-status
+04	限制器、噪声门、扩展器的现状	dyn-limiter-gate-status
 04	设置顺序与常见误区	dyn-workflow-mistakes
 05	混响的四个读数	space-reverb-basics
 05	插入式与发送式	space-insert-vs-send

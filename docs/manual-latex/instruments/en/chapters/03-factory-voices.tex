@@ -4,8 +4,9 @@
 \classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》 / The Analects, Book XVII (Yang Huo)}{a factory preset's name is only an entry point — register, envelope, and placement decide its job in the song.}[Ritual is not just jade and silk; music is not just bells and drums.]
 
 Yeban's built-in poly synth has six factory synth presets. They share one engine: two
-oscillator branches, a four-pole ladder low-pass, and a fixed ADSR; the only
-difference is the nine parameter values. This chapter walks through each preset
+oscillator branches, a four-pole ladder low-pass, and an amplitude envelope
+(defaults 5 ms / 80 ms / 0.7 / 50 ms, overridable at engine level with the
+extended keys); the only difference is the nine preset parameter values. This chapter walks through each preset
 with its parameters, typical use, and boundaries, so a preset name is not mistaken
 for a separate synthesis engine.
 
@@ -21,7 +22,7 @@ of truth. \begin{center}
   preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.6mm]}, semithick}
 ]
-  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + fixed ADSR};
+  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + amplitude envelope};
   \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
   \node[preset, above=8mm of engine] (o) {Warm Organ};
   \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
@@ -32,8 +33,10 @@ of truth. \begin{center}
 \end{tikzpicture}
 \end{center}
 
-None of the six contains an adjustable ADSR, LFO, modulation matrix, or
-separate envelope stages. There are only nine editable preset parameters:
+None of the six contains envelope, LFO, or filter-envelope keys; there are
+only nine editable preset parameters. That is the preset level: the engine
+also accepts the 13 extended keys (Chapter 2), while a modulation matrix
+really is absent:
 
 \begin{itemize}
   \item Filter: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
@@ -73,7 +76,7 @@ Sub Bass\index{Sub Bass preset} & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
@@ -112,8 +115,10 @@ Two branches of the same table, slightly detuned, sound thicker than one branch
 without turning into a different instrument.
 
 \textbf{Boundaries}: it is one synth voice, not a complete chord bed; filling out
-harmony still needs multiple tracks or arrangement. It has no adjustable ADSR;
-attack, decay, sustain, and release are fixed at 5 ms / 80 ms / 0.7 / 50 ms.
+harmony still needs multiple tracks or arrangement. The preset carries no
+envelope keys, so the envelope runs at the engine defaults 5 ms / 80 ms /
+0.7 / 50 ms; the GUI has no ADSR knobs, but a project can override with the
+extended keys (Chapter 2).
 
 \section{Warm Organ}
 
@@ -166,9 +171,10 @@ slight detune between two branches of the same table keeps the pluck from soundi
 thin.
 
 \textbf{Boundaries}: it has no separate pluck decay, string damping, or per-note
-envelope control; the envelope is still the fixed ADSR. For a shorter or longer
-tail, use arrangement, note duration, or later effects; there is no pluck-decay
-control in this preset.
+envelope control; the preset carries no envelope keys, so the envelope runs
+at the engine defaults unless a project writes the extended keys (Chapter 2).
+For a shorter or longer tail, use arrangement, note duration, later effects,
+or the extended keys; there is no pluck-decay control in this preset.
 
 \section{Sub Bass}
 
@@ -192,8 +198,8 @@ instrument identity and cannot be saved as an Instrument preset. ``Save
 current track as preset'' still works on such a track: the button picks the
 scope from the track's actual content, so the track (with its device chain) is
 saved as a Track snapshot. ``Save as Template'' is the other way to keep a
-whole-track setup. Chapter~\ref{chap:instruments-overview} covered this boundary; this chapter does not
-repeat it in detail.
+whole-track setup. The full scope rule is stated in
+Chapter~\ref{chap:instruments-overview}; this chapter does not repeat it in detail.
 
 \section{Hands-On Exercise}
 

@@ -8,7 +8,10 @@ chapter	section	anchor
 01	Novo projeto / projeto de demonstração	project-new-demo
 01	Faixa, clip e reprodução	project-first-arrange
 01	Salvar e exportar	project-save-export
+02	Oito entradas no menu Arquivo	project-file-menu
+
 02	Sete entradas no menu Arquivo	project-file-menu
+02	Associação de arquivos e abertura com clique duplo	file-association
 02	Seletor de projeto inicial	project-startup-chooser
 02	Salvar é atômico	project-atomic-save
 02	Arquivos de projeto e pool de assets	project-container-assets
@@ -20,11 +23,15 @@ chapter	section	anchor
 03	Tipos de faixa / cabeçalho da faixa	tracks-types-header
 03	Criar clips	clips-create
 03	Mover, redimensionar, recortar/copiar/colar	clips-move-resize
+03	Ajustar a extensão do clipe, mesclar e edição com multisseleção	clips-merge-multiselect
+
+03	Área de transferência (três tipos no processo)	clipboard-in-process
 03	Mesclar e edição com multisseleção	clips-merge-multiselect
 03	Parâmetros de clip / matriz de disparo	clips-launch-matrix
 03	Arraste entre faixas e mudança de faixa	clips-cross-track
 03	Plug-in e ARA: verificação, carregamento e vinculação	plugins-ara-panel
 03	SFZ e biblioteca de samples	sfz-sample-library
+03	Congelar uma faixa	tracks-freeze
 04	Abrir o Piano Roll / duas dimensões	roll-open-view
 04	Zoom e rolagem	roll-zoom-framing
 04	Desenhar notas e seleção	roll-note-entry
@@ -33,20 +40,24 @@ chapter	section	anchor
 04	Quantizar e humanizar	roll-quantize-humanize
 04	Ferramentas de escala / edição por passos	roll-scale-step
 04	Caixa de ritmos: início rápido e solução de problemas	drum-generation
+04	Correção de tom (OTCP)	roll-pitch-correction
 05	Painel de gravação / monitoração de entrada	record-panel-input
 05	Onde as gravações vão parar	record-landing
 05	Importar e colocar	audio-import-place
+05	Importação por arrastar e soltar	drag-import
 05	Cortar e aplicar fade	audio-trim-fade
 05	Não se deixe enganar por ``complete''	audio-receipt-honesty
+05	Saída MIDI por hardware e host de relógio	midi-clock-host
 05	Pool de assets e assets de áudio	audio-asset-pool
 06	Mostrar as pistas	automation-show-lanes
 06	Desenhar e editar a curva	automation-edit-curve
 06	Modos de escrita	automation-write-modes
 06	Vincular um parâmetro	automation-target-binding
+06	O painel de macros e as cascatas de mapeamento	automation-macro-cascade
 06	Limite do LFO	modulation-lfo-boundary
-07	Abrir o Mixer / channel strip	mixer-channel-strip
+07	Abrir o Mixer / tira de canal	mixer-channel-strip
 07	Ordem da cadeia de inserts	mixer-insert-chain
-07	Sends e buses auxiliares	mixer-sends-buses
+07	Sends e retornos auxiliares	mixer-sends-buses
 07	Sala de Controle	mixer-control-room
 07	Divisão com o manual de mixagem	mixer-manual-division
 08	Mixagem completa / opções da caixa de diálogo	export-wav-dialog
@@ -54,7 +65,7 @@ chapter	section	anchor
 08	Quando usar stems	export-stems-purpose
 08	Confira o recibo, não apenas ``complete''	export-stems-receipt
 08	Empacotamento e arquivamento de projetos	export-project-archive
-08	Exportação MIDI (SMF)	export-midi-import
+08	Importação e exportação MIDI (SMF)	export-midi-import
 08	Exportação experimental de Logic e ALS	export-logic-als
 09	Tabela de política compartilhada / notação	shortcuts-policy-table
 09	Projetos e edição	shortcuts-project-edit

@@ -6,7 +6,6 @@ export component CommandPaletteModal inherits Rectangle {
     in-out property <[CommandPaletteItem]> commands: [
         { id: "file-new", title: @tr("新建空白工程"), category: "File", shortcut: Tokens.is-macos ? "Cmd+N" : "Ctrl+N" },
         { id: "track-add-midi", title: @tr("新建 MIDI 轨"), category: "Track", shortcut: Tokens.is-macos ? "Cmd+Shift+N" : "Ctrl+Shift+N" },
-        { id: "action-add-track", title: @tr("新增轨道 (Add Audio/MIDI Track)"), category: "Track", shortcut: "" },
         { id: "persona-default", title: @tr("切换至：夜半全景工作区 (默认 Production)"), category: "Layout", shortcut: "" },
         { id: "persona-ableton", title: @tr("切换至：现场激发工作区 (Clip 矩阵 Performance)"), category: "Layout", shortcut: "" },
         { id: "persona-logic",   title: @tr("切换至：线性编曲工作区 (时间轴编曲 Arrange)"), category: "Layout", shortcut: "" },
@@ -17,6 +16,40 @@ export component CommandPaletteModal inherits Rectangle {
         { id: "tab-devices",     title: @tr("切换底栏：设备机架 (Devices)"), category: "View", shortcut: "Shift+Tab" },
         { id: "tab-mixer",       title: @tr("切换底栏：混音控制台 (Mixer)"), category: "View", shortcut: "X" },
         { id: "tab-pianoroll",   title: @tr("切换底栏：钢琴卷帘 (Piano Roll)"), category: "View", shortcut: "P" },
+        { id: "file-open", title: @tr("打开 / 恢复工程..."), category: "File", shortcut: Tokens.is-macos ? "Cmd+O" : "Ctrl+O" },
+        { id: "file-save", title: @tr("保存工程 (Cmd/Ctrl+S)"), category: "File", shortcut: Tokens.is-macos ? "Cmd+S" : "Ctrl+S" },
+        { id: "file-save-as", title: @tr("另存为 (Cmd/Ctrl+Shift+S)"), category: "File", shortcut: Tokens.is-macos ? "Cmd+Shift+S" : "Ctrl+Shift+S" },
+        { id: "file-new-from-template", title: @tr("从模板新建..."), category: "File", shortcut: "" },
+        { id: "open-export-wav", title: @tr("导出音频 (WAV)..."), category: "File", shortcut: "" },
+        { id: "export-stems", title: @tr("导出分轨 (Stems)..."), category: "File", shortcut: "" },
+        { id: "export-midi", title: @tr("导出 MIDI 文件..."), category: "File", shortcut: "" },
+        { id: "import-audio", title: @tr("导入音频文件..."), category: "File", shortcut: "" },
+        { id: "import-midi", title: @tr("导入 MIDI 文件..."), category: "File", shortcut: "" },
+        { id: "edit-copy", title: @tr("复制片段 (Cmd/Ctrl+C)"), category: "Edit", shortcut: Tokens.is-macos ? "Cmd+C" : "Ctrl+C" },
+        { id: "edit-cut", title: @tr("剪切片段 (Cmd/Ctrl+X)"), category: "Edit", shortcut: Tokens.is-macos ? "Cmd+X" : "Ctrl+X" },
+        { id: "edit-paste", title: @tr("粘贴片段 (Cmd/Ctrl+V)"), category: "Edit", shortcut: Tokens.is-macos ? "Cmd+V" : "Ctrl+V" },
+        { id: "undo-step", title: @tr("撤销上一步 (Cmd/Ctrl+Z)"), category: "Edit", shortcut: Tokens.is-macos ? "Cmd+Z" : "Ctrl+Z" },
+        { id: "redo-step", title: @tr("重做 (Cmd/Ctrl+Shift+Z)"), category: "Edit", shortcut: Tokens.is-macos ? "Cmd+Shift+Z" : "Ctrl+Shift+Z" },
+        { id: "open-quantize", title: @tr("音符量化 (Quantize)..."), category: "Edit", shortcut: "" },
+        { id: "open-humanize", title: @tr("音符人性化 (Humanize)..."), category: "Edit", shortcut: "" },
+        { id: "transport-play", title: @tr("播放 / 暂停 (Space)"), category: "Transport", shortcut: "Space" },
+        { id: "transport-stop", title: @tr("停止播放"), category: "Transport", shortcut: "" },
+        { id: "transport-loop", title: @tr("循环播放开关 (C)"), category: "Transport", shortcut: "C" },
+        { id: "transport-metronome", title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"), category: "Transport", shortcut: Tokens.is-macos ? "Cmd+Alt+N" : "Ctrl+Alt+N" },
+        { id: "transport-rewind", title: @tr("归零至 001.01.000 (Enter)"), category: "Transport", shortcut: "Enter" },
+        { id: "transport-count-in", title: @tr("预备拍开关 (Cmd/Ctrl+Alt+D)"), category: "Transport", shortcut: Tokens.is-macos ? "Cmd+Alt+D" : "Ctrl+Alt+D" },
+        { id: "track-add-audio", title: @tr("+ 新建音频轨"), category: "Track", shortcut: "" },
+        { id: "track-add-aux", title: @tr("+ 新建辅助总线轨"), category: "Track", shortcut: "" },
+        { id: "track-delete", title: @tr("删除当前选中轨道"), category: "Track", shortcut: "" },
+        { id: "toggle-inspector", title: @tr("显隐左侧通道检查器 (I)"), category: "View", shortcut: "I" },
+        { id: "toggle-browser", title: @tr("打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"), category: "View", shortcut: Tokens.is-macos ? "Cmd+Shift+B" : "Ctrl+Shift+B" },
+        { id: "toggle-automation", title: Tokens.is-macos ? @tr("显示 / 隐藏自动化泳道 (Cmd+Shift+A)") : @tr("显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"), category: "View", shortcut: Tokens.is-macos ? "Cmd+Shift+A" : "Ctrl+Shift+A" },
+        { id: "toggle-clip-matrix", title: @tr("显隐 Clip 激发矩阵"), category: "View", shortcut: "" },
+        { id: "toggle-control-room", title: @tr("显隐 监听控制室 (Control Room)"), category: "View", shortcut: "" },
+        { id: "zoom-to-fit", title: @tr("全曲总览 Fit Arrangement (Shift+Z)"), category: "View", shortcut: "Shift+Z" },
+        { id: "help-manual", title: @tr("用户手册"), category: "Help", shortcut: "" },
+        { id: "help-shortcuts", title: @tr("快捷键速查"), category: "Help", shortcut: "" },
+        { id: "open-sound-library", title: @tr("音源管理..."), category: "Help", shortcut: "" },
     ];
 
     callback execute-command(string);
@@ -67,7 +100,7 @@ export component CommandPaletteModal inherits Rectangle {
                                         font-family: Tokens.font-mono;
                                         font-size: 13px;
                                         font-weight: 800;
-                                        color: Theme.accent;
+                                        color: Tokens.accent;
                                         vertical-alignment: center;
                                     }
                                     Text {
@@ -125,7 +158,7 @@ export component CommandPaletteModal inherits Rectangle {
                                     background: cmd_touch.has-hover ? Tokens.skin-chip-hover : (Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel-alt);
                                     border-radius: 4px;
                                     border-width: 1px;
-                                    border-color: cmd_touch.has-hover ? Theme.accent : Tokens.line;
+                                    border-color: cmd_touch.has-hover ? Tokens.accent : Tokens.line;
 
                                     HorizontalLayout {
                                         padding-left: 12px;
@@ -163,10 +196,10 @@ export component CommandPaletteModal inherits Rectangle {
                                                 }
                                             }
                                             if (cmd.shortcut != "") : Rectangle {
-                                                background: Theme.accent.with-alpha(0.18);
+                                                background: Tokens.accent.with-alpha(0.18);
                                                 border-radius: 3px;
                                                 border-width: 1px;
-                                                border-color: Theme.accent.with-alpha(0.35);
+                                                border-color: Tokens.accent.with-alpha(0.35);
                                                 height: 18px;
                                                 HorizontalLayout {
                                                     padding-left: 6px;
@@ -176,7 +209,7 @@ export component CommandPaletteModal inherits Rectangle {
                                                         font-family: Tokens.font-mono;
                                                         font-size: 9.5px;
                                                         font-weight: 400;
-                                                        color: Theme.accent;
+                                                        color: Tokens.accent;
                                                         vertical-alignment: center;
                                                     }
                                                 }
@@ -277,7 +310,7 @@ export component HotspotOverlay inherits Rectangle {
                     background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
                     border-radius: 8px;
                     border-width: 1px;
-                    border-color: Theme.accent;
+                    border-color: Tokens.accent;
 
                     VerticalLayout {
                         padding: 16px;
@@ -287,7 +320,7 @@ export component HotspotOverlay inherits Rectangle {
                             font-family: Tokens.font-ui;
                             font-size: 12px;
                             font-weight: 800;
-                            color: Theme.accent;
+                            color: Tokens.accent;
                             wrap: word-wrap;
                         }
                         Text {
@@ -387,7 +420,7 @@ export component ToastBanner inherits Rectangle {
         background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-void.with-alpha(0.96);
         border-radius: 6px;
         border-width: 1px;
-        border-color: Theme.accent.with-alpha(0.6);
+        border-color: Tokens.accent.with-alpha(0.6);
 
         HorizontalLayout {
             padding-left: 12px;
@@ -403,7 +436,7 @@ export component ToastBanner inherits Rectangle {
                     height: 6px;
                     y: 14px;
                     border-radius: 3px;
-                    background: Theme.accent;
+                    background: Tokens.accent;
                 }
                 Text {
                     text: root.toast-text;

@@ -47,13 +47,13 @@ o trabalho do outro.
   branch/.style={draw, dashed, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (src) {source: audio clip\\or SFZ region};
-  \node[box, right=of src] (tpan) {track pan\\$\mathrm{pan}=-1..+1$};
-  \node[box, right=of tpan] (strip) {channel strip\\width/mid/mono};
-  \node[box, right=of strip] (bus) {bus and master\\their own pan};
-  \node[box, right=of bus] (mon) {control room\\MONO/SIDE/DIM};
-  \node[box, below=of mon] (out) {audio output\\export bypasses monitor};
-  \node[branch, below=of strip] (sfz) {SFZ region image\\pan→width→position};
+  \node[box] (src) {fonte: clipe de áudio\\ou região SFZ};
+  \node[box, right=of src] (tpan) {pan de faixa\\$\mathrm{pan}=-1..+1$};
+  \node[box, right=of tpan] (strip) {tira de canal\\largura/mid/mono};
+  \node[box, right=of strip] (bus) {bus e master\\seu próprio pan};
+  \node[box, right=of bus] (mon) {sala de controle\\MONO/SIDE/DIM};
+  \node[box, below=of mon] (out) {saída de áudio\\a exportação desvia da monitoração};
+  \node[branch, below=of strip] (sfz) {imagem de região SFZ\\pan→width→position};
   \draw[arrow] (src) -- (tpan);
   \draw[arrow] (tpan) -- (strip);
   \draw[arrow] (strip) -- (bus);
@@ -63,6 +63,8 @@ o trabalho do outro.
 \end{tikzpicture}
 \end{center}
 
+Abaixo das três camadas há duas subcamadas. Primeiro, o pan de clip: todas as colocações do mesmo clip de áudio compartilham um único \texttt{pan} de clip, escrito pela entrada MCP \texttt{setClipAudioExtras}. O motor em tempo real o aplica na monitoração (lei fixa de $-3$ dB), mas a exportação offline não aplica o pan de clip e usa apenas o pan de faixa, de modo que a imagem monitorada e a exportada podem diferir; não confie no pan de clip para o posicionamento na exportação. Segundo, o pan de grupo lane \texttt{LaneChainDef.pan}: uma substituição por grupo, em que \texttt{None} segue a avaliação de imagem SFZ da voz atingida. As subcamadas de clip, lane e SFZ usam sempre a lei de $-3$ dB e não seguem o \texttt{pan\_law} do projeto; a lei do projeto afeta apenas a camada de faixa. Depois de mudar o projeto para \texttt{Linear} ou $-6$ dB, o degrau das subcamadas continua $3{,}01$ dB.
+
 \screenshot{mixer-pan-strip}{A faixa do Mixer tem uma faixa selecionada; a célula de pan mostra C ou L50/R50, e os valores de fader e pan estão visíveis.}
 
 \section{Pan da faixa e as quatro leis de pan}
@@ -71,7 +73,7 @@ O pan da faixa é limitado a $-1$--$+1$: $-1$ é totalmente à esquerda, $0$
 é o centro, $+1$ é totalmente à direita. A interface converte o inteiro
 em milésimos em leituras como \texttt{C}, \texttt{L50} e \texttt{R50}: o
 \texttt{C} aparece somente quando esse inteiro é exatamente $0$; valores negativos mostram \texttt{L} mais uma porcentagem inteira, positivos \texttt{R} mais uma porcentagem, e nunca \texttt{C} só porque a porcentagem arredonda para $0\%$ (por exemplo, $-5$ mostra \texttt{L0} e $+5$ mostra \texttt{R0}). A célula de pan da faixa do Mixer, o inspetor e o arranjo
-compartilham um só valor.
+compartilham um só valor. Valores fora de $-1$--$+1$ são limitados a $\pm1$ antes de seguir a curva.
 
 O pan não é um simples par de ganhos esquerdo/direito. Ele segue a
 \texttt{audio\_config.pan\_law} do projeto. O Yeban tem quatro leis:
@@ -83,10 +85,10 @@ O pan não é um simples par de ganhos esquerdo/direito. Ele segue a
 \hline
 Nome serializado & Curva & Centro da curva (antes da regra de identidade) & Nível no centro \\
 \hline
-\texttt{Linear} & $L=1-p$, $R=p$, $p=(pan+1)/2$ & $(0.5,0.5)$ & $-6.02$ dB \\
-\texttt{ConstantPower\allowbreak Minus3dB} & $L=\cos\theta$, $R=\sin\theta$ & $(\sqrt2/2,\sqrt2/2)$ & $-3.01$ dB \\
-\texttt{ConstantPower\allowbreak Minus4\_5dB} & $L=\cos^{\alpha}\theta$, $R=\sin^{\alpha}\theta$ & $(0.5957,0.5957)$ & $-4.50$ dB \\
-\texttt{ConstantPower\allowbreak Minus6dB} & $L=\cos^2\theta$, $R=\sin^2\theta$ & $(0.5,0.5)$ & $-6.02$ dB \\
+\texttt{Linear} & $L=1-p$, $R=p$, $p=(pan+1)/2$ & $(0,5,0,5)$ & $-6,02$ dB \\
+\texttt{ConstantPower\allowbreak Minus3dB} & $L=\cos\theta$, $R=\sin\theta$ & $(\sqrt2/2,\sqrt2/2)$ & $-3,01$ dB \\
+\texttt{ConstantPower\allowbreak Minus4\_5dB} & $L=\cos^{\alpha}\theta$, $R=\sin^{\alpha}\theta$ & $(0,5957,0,5957)$ & $-4,50$ dB \\
+\texttt{ConstantPower\allowbreak Minus6dB} & $L=\cos^2\theta$, $R=\sin^2\theta$ & $(0,5,0,5)$ & $-6,02$ dB \\
 \hline
 \end{tabular}
 \caption{As quatro leis de pan; $\theta=(pan+1)\pi/4$, $\alpha=0.45/\log_{10}2\approx1.4948677$}
@@ -135,6 +137,12 @@ Quando há automação, ela substitui o \texttt{pan} estático da faixa,
 suavizado por amostra com uma constante de tempo de 5 ms; o valor estático
 só é usado quando não há automação. Veja o capítulo de automação para
 desenho e leitura; este capítulo não o repete.
+
+\subsection{Lei de pan da drum machine e a ferramenta de alinhamento de fase}
+
+Os pans por voz da drum machine (\texttt{kick\_pan}, \texttt{snare\_pan}, \texttt{hihat\_pan}, \texttt{clap\_pan}, \texttt{tom\_pan}, \texttt{rim\_pan}, \texttt{shaker\_pan}, \texttt{cowbell\_pan}, \texttt{crash\_pan}, \texttt{ride\_pan}, \texttt{bass808\_pan}, cada um $-1$--$+1$) ficam fora do modelo de três camadas acima e \textbf{não} seguem o \texttt{audio\_config.pan\_law} do projeto: usam uma lei fixa, uma curva $\cos/\sin$ de potência constante multiplicada por $\sqrt2$, de modo que o centro é exatamente a identidade $(1,1)$ e o extremo de um lado dá $\sqrt2$ (cerca de $+3{,}01$ dB) nesse lado. Mudar a lei do projeto só move o pan da faixa de bateria inteira, não o posicionamento relativo das vozes dentro do kit; quando as duas atuam, primeiro vai a lei fixa da drum machine e depois a da faixa.
+
+O alinhamento de fase entre duas faixas é uma ferramenta MCP, \texttt{yeban\_auto\_align\_tracks}: ela correlaciona renders solo da faixa de referência \texttt{referenceTrackId} e da faixa alvo \texttt{targetTrackId}, mede o atraso \texttt{lagSamples} e, pela via de propostas, adiciona um atraso positivo à faixa que chega primeiro, invertendo a polaridade do alvo se o par estiver invertido. \texttt{maxLagMs} vale $50$ ms por padrão e não deve passar de $\pm4800$ amostras; $|\rho|<0{,}3$ informa \texttt{lowCorrelation} e não aplica nada, e fora do limite \texttt{compensationOutOfRange}; \texttt{apply} vale \texttt{true} por padrão (\texttt{false} só mede) e \texttt{autoMerge} \texttt{false} (só proposta). A entrada é só MCP; a interface não tem um botão de alinhamento de fase equivalente.
 
 \section{Largura: a escala M/S do channel strip}
 
@@ -253,12 +261,14 @@ A ordem é \texttt{pan} → \texttt{width} → \texttt{position}.
 a voz de um sample mono não entra no caminho de canais divididos e os
 valores não são aplicados. A combinação padrão (\texttt{width=100},
 \texttt{position=0}) faz um curto-circuito bit a bit e não executa nenhum
-trabalho de ponto flutuante. Com \texttt{width=0}, o estágio de largura estéreo envia os dois canais para $(L+R)\cdot\sqrt2/2$: mono somado com compensação de soma de $+3$ dB embutida, ao contrário da largura $0$ do channel strip, que mantém apenas o mid $0,5(L+R)$. Os três são limitados a $-100$--$100$ no carregamento; valores fora da faixa levantam um aviso \texttt{ClampedStaticValue}. No entanto, na versão atual os samples SFZ são achatados para PCM mono e este caminho estéreo de width/position não está conectado, de modo que a fórmula é apenas o contrato do dispositivo e não é audível atualmente para as regiões SFZ.
+trabalho de ponto flutuante. Com \texttt{width=0}, o estágio de largura estéreo envia os dois canais para $(L+R)\cdot\sqrt2/2$: mono somado com compensação de soma de $+3$ dB embutida, ao contrário da largura $0$ do channel strip, que mantém apenas o mid $0,5(L+R)$. Os três são limitados a $-100$--$100$ no carregamento; valores fora da faixa levantam um aviso \texttt{ClampedStaticValue}. Samples estéreo mantêm seu número de canais e a renderização por canais separados aplica 	exttt{width}/	exttt{position}, de modo que uma região estéreo que declara 	exttt{width} é audível como acima; apenas samples mono ficam fora deste caminho.
 
 O Yeban consegue ler arquivos de sample mono e estéreo, mas a interface
 não tem editor de imagem de região SFZ; esses valores existem somente no
 arquivo SFZ. A versão atual \textbf{não oferece} um editor gráfico para
 \texttt{pan}/\texttt{width}/\texttt{position} de região.
+
+Os três parâmetros têm formas de modulação CC por bloco: \texttt{pan\_onccN}, \texttt{width\_onccN} e \texttt{position\_onccN}, somadas ao valor estático em cada bloco de áudio. Note que \texttt{position} e o \texttt{pan} de região diferem no centro: o \texttt{pan} de região é identidade no centro, enquanto \texttt{position} usa os \texttt{pan\_gains} não idênticos, de modo que ir de $0$ a um valor minúsculo não nulo já derruba $-3$ dB; não confunda o comportamento central dos dois.
 
 \section{Verificação de compatibilidade mono}
 
@@ -268,6 +278,8 @@ sala de controle e os medidores de loudness. Seu lado direito tem
 \texttt{DIM}, \texttt{MONO} e \texttt{SIDE}; a faixa do master no dock
 inferior também tem um \texttt{MONO}, que é o mesmo booleano da sala de
 controle, e não um segundo estado.
+
+O bus de monitoração também oferece MON A / MON B: MON A é o par estéreo near-field de faixa completa e MON B é a referência de downmix mono (fórmula $m=(L+R)/2$, ver capítulo 1); mudar para MON B só altera a monitoração. O estado trim/mute de MON A continua valendo: trim escala os dois canais e mute escreve zero, e o caminho só fica intacto bit a bit com ganho $1$ e sem mute; a interface não expõe nenhum dos dois controles, é superfície de estado. Duas ausências devem ser explícitas: a camada de faixa tem um único \texttt{pan}, sem modo dual-pan/balance (a semântica de balance do \texttt{pan} estéreo SFZ não é dual-pan de faixa), e a exportação é estéreo fixa, sem opção de exportação mono; \texttt{MONO} e MON B são apenas verificações de monitoração e nunca tornam a exportação mono.
 
 \screenshot{control-room-mono-side}{Sala de controle F4; os botões DIM/MONO/SIDE estão visíveis, com MONO ou SIDE aceso.}
 
@@ -316,6 +328,8 @@ uma chave manual de monitoração, não um analisador; ele não vai dizer
 ``esta faixa perdeu 3 dB em mono''. O caminho de exportação desvia dessas
 chaves, então não julgue o nível de exportação com \texttt{MONO} ligado.
 
+O ponto de pouso unificado dos temas de análise é a seção~\ref{sec:spectrum-analysis}: ela registra a ausência de analisador de espectro em tempo real (RTA), as 8 energias de banda do resumo da música off-line e seu piso de registro de $-120$ dB. A ausência de análise de correlação/fase desta seção se liga àquela; nenhuma das duas é uma superfície de análise em tempo real.
+
 \section{Erros comuns}
 
 \begin{table}[htbp]
@@ -328,7 +342,7 @@ Erro & Comportamento real \\
 ``Pan é largura'' & O pan move a faixa inteira; a largura escala apenas o side, deixando o mid sozinho \\
 ``Centro significa 0 dB na curva'' & O centro é identidade a 0 dB; sair do centro cai na curva, um degrau de $3,01$ dB para a lei padrão \\
 ``Largura 0 é o mesmo que mono-maker em 120 Hz'' & Largura 0 é mono de banda total; o mono-maker só atenua o side de baixas frequências em segunda ordem \\
-``Se um arquivo SFZ diz width, ele precisa ser audível'' & Na versão atual, todos os samples SFZ são PCM mono, então width/position nunca se aplicam às regiões SFZ; a fórmula é apenas o contrato do dispositivo, não um efeito audível \\
+``Se um arquivo SFZ diz width, ele precisa ser audível'' & Samples estéreo mantêm seus canais e a renderização por canais separados aplica width/position, portanto audível; samples mono ficam fora desse caminho e os valores não se aplicam \\
 ``MONO também deixa a exportação mono'' & As chaves de monitoração desviam da exportação \\
 ``A largura do channel strip pode ser arrastada como um fader'' & Não existe botão de largura; use parâmetros de dispositivo/MCP ou o arquivo do projeto \\
 \hline
@@ -393,3 +407,7 @@ Erros comuns & \texttt{stereo-mistakes} \\
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn: estude diagramas de pan, largura e compatibilidade mono, e preencha a relação esquerda–direita.
 \item \url{https://www.soundonsound.com/techniques} — Técnicas da Sound On Sound: compare decisões de pan em mixagens reais, e aprenda por que mais amplo não é automaticamente melhor.
 \end{itemize}
+
+Assets multicanal usam um de três layouts: Identity (como está), MonoToAll (mono distribuído a todos os canais; padrão na importação) e StereoToMono (estéreo reduzido a mono). Assets com mais de dois canais não são suportados em um bus estéreo: são recusados ou reduzidos pelo layout acima, nunca misturados em silêncio em algo que só soa largo.
+
+Conferir o pan sem renderização binaural: a dobra MONO da tira de canal revela cancelamentos de fase, SIDE deixa ouvir só o sinal de diferença e DIM baixa o nível para julgar a centralização. As três são auxílios de monitoração; nenhuma altera a exportação.

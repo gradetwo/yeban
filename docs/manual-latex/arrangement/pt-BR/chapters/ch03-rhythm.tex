@@ -243,3 +243,20 @@ Exercício & \texttt{arrangement-rhythm-exercise} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}
+
+\section{Mudar andamento e compasso no meio da música}
+\label{sec:arrangement-tempo-meter}
+
+Mudar o andamento ou o compasso no meio de uma música pronta começa como dado no Yeban, não como decisão de execução: com dado errado, toda execução sai errada.
+
+\subsection{Mapa de andamento: pontos depois do tick 0}
+\label{sec:arrangement-tempo-map}
+
+O tick 0 é o valor superior: o campo Andamento do formulário Novo projeto é o BPM base. O projeto guarda também um mapa de andamento (\texttt{tempo\_map}); um ponto num tick maior que 0 passa a usar o BPM daquele ponto a partir desse tick, e transporte, exportação offline e renderização de master convertem quadros por esse mapa, de modo que o tempo ouvido coincide com a leitura do transporte. O BPM aceita 20--999 e rejeita valores fora da faixa em vez de recortá-los em silêncio. Há três vias de gravação: a chamada MCP \texttt{setTempoPoint}, uma importação MIDI e uma importação Logic; a interface não tem editor de mapa de andamento. A adoção MIDI de andamento não impõe limite de projeto vazio: pontos de andamento lidos em um projeto não vazio entram no mapa do mesmo jeito.
+
+\subsection{Mapa de compasso: pontos depois do tick 0}
+\label{sec:arrangement-meter-map}
+
+O tick 0 usa a fórmula de compasso superior (4/4 por padrão). Um ponto de \texttt{time\_signature\_map} muda o compasso a partir desse tick; linhas de compasso e timecode leem o \texttt{BarGrid} por trechos, então os compassos depois da mudança seguem o compasso novo. O numerador aceita 1--32 e o denominador apenas 1, 2, 4, 8, 16 ou 32; o resto é rejeitado. Há quatro vias de gravação: clicar na leitura de compasso da barra de transporte, as chamadas MCP \texttt{setTimeSignature} (fórmula superior) e \texttt{setTimeSignaturePoint} (ponto do mapa), uma importação MIDI e uma importação Logic. Pontos de compasso MIDI só são adotados em um projeto vazio -- um projeto não vazio os descarta por inteiro, e um único evento, qualquer evento descartado ou um valor fora da faixa significam que o mapa de compasso inteiro não é adotado.
+
+Coloque as mudanças de andamento nas fronteiras de seção (alinhadas ao cartão de estrutura) e nunca corte uma frase vocal com mudança de compasso; mude primeiro o dado e depois a execução, e confira as linhas de compasso na visão geral antes de exportar. Os detalhes estão nas seções «Mapa de andamento e transporte em tempo real» e «Mudanças de compasso (time signature map) e limites da visão geral» do manual do usuário.

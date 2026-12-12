@@ -209,7 +209,7 @@ impl ParamInfo {
 pub enum PluginKind {
     /// 乐器（可当轨音源）。
     Instrument,
-    /// 效果器（一期不接链，只列出）。
+    /// 效果器（可装载并实时接链执行：VST3 见 `vst3_live.rs`，CLAP 见 `clap_live.rs`）。
     Effect,
     /// 未能判定（实例化失败等）。
     Unknown,

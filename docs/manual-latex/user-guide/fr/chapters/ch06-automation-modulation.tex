@@ -6,13 +6,13 @@
 \chapter{Automatisation et modulation}
 \label{ch:automation-modulation}
 
-\classquote{明者因时而变，知者随事而制。}{Discourses on Salt and Iron, “On the Confucians” (《盐铁论·论儒》)}{Traduction : Celui qui voit clair change avec le temps ; celui qui sait s'adapte aux circonstances. Note : l'automation, c'est écrire le changement dans le temps ; un réglage statique ne peut pas répondre à ce que la chanson fait à cet instant.}
+\classquote{明者因时而变，知者随事而制。}{Discours sur le sel et le fer, « Sur les confucianistes » (《盐铁论·论儒》)}{Traduction : « Les sages changent avec leur temps ; les connaisseurs adaptent leurs règles aux circonstances. » L'automation, c'est écrire le changement dans le temps ; un réglage statique ne peut pas répondre à ce que la chanson fait à cet instant.}
 
 
 
 
 
-L'automatisation\index{automatisation} permet de changer les paramètres au fil du temps : dessiner une courbe\index{courbe d'automatisation} ou écrire un point pendant la lecture (Touch écrit un point au relâchement). Ce chapitre présente les voies, ce que signifient les quatre modes d'écriture,
+L'automatisation\index{automatisation} permet de changer les paramètres au fil du temps : dessiner une courbe\index{courbe d'automatisation} ou écrire un point pendant la lecture (Touch écrit un point au relâchement). Ce chapitre présente les voies, ce que signifient les quatre modes du modèle et les deux états de l'interface,
 et la limite réelle de modulation\index{modulation de paramètre} dans la construction actuelle.
 
 \section{Courbes d'automatisation et modes d'écriture}
@@ -28,12 +28,14 @@ vous pouvez lire la courbe directement contre les positions du clip.
 
 \subsection{Dessiner et modifier la courbe}
 
-La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un sommet donne au paramètre une valeur à un point dans le temps. Faites glisser un sommet pour changer son
+La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou Courbe en S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un sommet donne au paramètre une valeur à un point dans le temps. Faites glisser un sommet pour changer son
 temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées avec le projet ; à l'exportation, elles ne s'appliquent qu'aux cibles ayant un point de chute à l'export. Pendant la lecture, seule une voie appliquée (lecture activée et cible raccordée au moteur temps réel) pilote son paramètre depuis la courbe ; une voie non appliquée est marquée « Non appliqué (export uniquement) » et ne pilote pas le paramètre pendant la lecture. Les voies MIDI CC, volume et panoramique comptent comme raccordées pendant la lecture et ne sont pas marquées « Non appliqué » ; qu'une voie Macro soit marquée « Non appliqué (export uniquement) » dépend de la condition de cascade décrite dans la section du panneau des macros ; lecture désactivée, elle affiche le badge de lecture arrêtée et non « Non appliqué ».
+
+Noms inscriptibles : \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (casse sensible, alias rejetés). Les quatre formes se courbent ainsi : Linéaire est une droite ($t$) ; Exponentielle commence lentement et finit vite ($t^2$) ; Logarithmique commence vite et finit lentement ($t(2-t)$) ; la courbe en S entre et sort en douceur (smoothstep, $t^2(3-2t)$).
 
 Pendant la lecture, l'étiquette de la valeur actuelle de la voie suit la tête de lecture et se met à jour à chaque tique : la lecture est la valeur d'automatisation à la tique de la tête de lecture.
 
-Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet existant par clic, suppression ou changement de courbe n'utilise que la tolérance de 8 pixels sur l'axe du temps (horizontal) ; pour un glissement, le pointeur doit en plus être à 8 pixels près verticalement :
+Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet existant par clic, suppression ou changement de courbe n'utilise que la tolérance de 8 pixels sur l'axe du temps (horizontal) ; pour un glissement, le pointeur doit en plus être à 8 pixels près verticalement ; bouger d'au plus 4 pixels après l'appui compte comme un clic, au-delà c'est un glissement :
 
 \begin{table}[htbp]
 \centering
@@ -46,11 +48,17 @@ Geste & Effet \\
 Cliquer un sommet & Modifier la valeur de ce sommet sur place (même temps, courbe inchangée) et écrire un reçu de modification ; cliquer dans le vide ajoute un nouveau sommet (linéaire) \\
 Glisser un sommet & Modifier son temps et sa valeur en une fois, validé une seule fois au relâcher ; annuler restaure le sommet d'origine \\
 Shift+clic & Ajouter toujours un nouveau sommet, même près d'un sommet existant — sa valeur reste intacte \\
-Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; rien ne se passe s'il n'y a pas de sommet à proximité \\
+Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; s'il n'y a pas de sommet à proximité, un message de refus s'affiche («此处没有可删除的点», aucun point supprimable ici) et rien n'est supprimé \\
+
+Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; s'il n'y a pas de sommet à proximité, le refus est signalé bruyamment (avis qu'il n'y a aucun point à supprimer ici), pas en silence \\
 Cmd/Ctrl+clic & Faire défiler la courbe de ce sommet : Linéaire $\to$ Exponentielle $\to$ Logarithmique $\to$ Courbe en S $\to$ Linéaire (courbe seulement) \\
 \hline
 \end{tabular}
 \end{table}
+
+Distinguez la source de l'accrochage : le tick d'ajout/édition au clic, de Maj+clic et de dépôt par glisser s'accroche à l'interrupteur et à la grille du \textbf{piano roll} (\texttt{roll\_snap\_enabled} et la valeur de note/le mode de la grille du roll), pas à l'interrupteur d'accrochage de la barre d'outils d'arrangement (\texttt{arr\_snap\_enabled} ne régit que la couche arrangement) ; accrochage du roll éteint, rien ne s'accroche. Supprimer un point et changer de courbe ne s'accrochent pas et ne prennent que le sommet le plus proche dans la tolérance de 8 px sur l'axe du temps. Dans le JSON du projet et via MCP, la forme de courbe n'a que quatre littéraux canoniques, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} et \texttt{SCurve} (TitleCase) ; alias et graphies en minuscules sont refusés --- les noms de ce chapitre (Linéaire, Exponentielle, Logarithmique, Courbe en S) ne sont que des noms d'affichage.
+
+Les ticks des points s'alignent sur la grille : le tick lors de l'ajout/modification par clic, de l'ajout par Shift+clic et du dépôt après glisser s'aligne via \texttt{snap\_tick} sur la grille actuelle du piano roll, prise de \texttt{roll\_snap\_ticks\_from\_ui} (réglages actuels de la grille du piano roll et de l'interrupteur d'alignement). Chaque voie peut aussi être pliée/dépliée individuellement : la tête de voie a un bouton de pliage (\texttt{fold-toggle}) qui ne replie ou ne déplie que cette voie, indépendamment de l'affichage/masquage de toutes les voies.
 
 Les sommets n'ont aucune marque visible : la courbe est un seul chemin tracé de 1,5\,px et un
 sommet n'est qu'un angle, sans pastille ni poignée ; le test de proximité reste à 8 px sur l'axe du temps (un glissement exige en plus d'être à 8 px près verticalement), donc on
@@ -64,41 +72,84 @@ Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une s�
 
 \subsection{Les quatre modes d'écriture}
 
-Le modèle d'Yeban définit quatre modes d'écriture d'automatisation; savoir les évite l'enregistrement
-vous ne vouliez pas :
+Le modèle d'Yeban définit quatre modes d'écriture, mais l'interface n'affiche que deux états et alterne entre Arrêt et Touche. Write et Latch n'existent que dans le modèle et dans les anciens projets ; l'interface ne les propose pas et les traite tous deux comme Touche à la relecture.
 
 \begin{description}
-  \item[Off] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
-  \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Off $\leftrightarrow$ Touch ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. Write et Latch partagent le même état — les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touch à la relecture — mais ce sont deux modes différents.
-  \item[Touch] À la libération, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Off et une lecture en cours. Bon pour un seul coup correct.
-  \item[Latch] Même état que Write, pas le même comportement : le modèle définit ce mode, mais l'interface ne le propose pas ; un mode Latch relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. (Dans le modèle, les deux diffèrent : Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite.)
+  \item[Arrêt (Off)] Par défaut. Rien n'est écrit pendant la lecture ; les modifications manuelles des paramètres ne modifient pas la courbe.
+  \item[Touche (Touch)] Au relâchement, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Arrêt et une lecture en cours. Bon pour un seul coup correct.
+
+  \item[Arrêt (Off)] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
+  \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Arrêt $\leftrightarrow$ Touche ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touche. Write et Latch partagent le même état, mais pas le même comportement : les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touche à la relecture.
+  \item[Touche (Touch)] À la libération, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Off et une lecture en cours. Bon pour un seul coup correct.
+  \item[Latch] Latch et Write partagent le même état, mais pas le même comportement : les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touche à la relecture. (Dans le modèle, les deux diffèrent : Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite.)
 \end{description}
 
 \begin{table}[htbp]
 \centering
-\caption{Comparaison des modes d'écriture}
+\caption{États d'écriture de l'interface}
 \label{tab:ch06-write-modes}
 \begin{tabular}{ll}
 \hline
-Mode & Après relâchement \\
+État de l'interface & Après relâchement \\
 \hline
-Off & Aucune écriture \\
+Arrêt (Off) & Aucune écriture \\
+Touche (Touch) & Écrit un point au relâchement \\
+
 Write & Aucun comportement réel (traité comme Touch) \\
-Touch & Écrit un point au relâchement \\
+Touche (Touch) & Écrit un point au relâchement \\
 Latch & Aucun comportement réel (traité comme Touch) \\
 \hline
 \end{tabular}
 \end{table}
 
-Une exception à Off : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la limite de la plage nominale de gain (\texttt{NOMINAL\_GAIN\_MIN\_DB} = -60,0 dB à \texttt{NOMINAL\_GAIN\_MAX\_DB} = +12,0 dB) : un sommet déjà au bord de la plage ne bouge pas de tout le décalage, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
+Dans le modèle, Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite ; aucun des deux n'a d'entrée dans l'interface, et tous deux sont traités comme Touche à la relecture d'un ancien projet.
+
+Une exception à Arrêt : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la limite de la plage nominale de gain (\texttt{NOMINAL\_GAIN\_MIN\_DB} = -60,0 dB à \texttt{NOMINAL\_GAIN\_MAX\_DB} = +12,0 dB) : un sommet déjà au bord de la plage ne bouge pas de tout le décalage, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
+
+Presse-papiers, accrochage, pliage et limites MCP : copier prend toutes les voies avec points de la piste sélectionnée (rien pour le bus principal ou une piste sans points) ; coller ancre le premier point à la tête de lecture, garde les décalages relatifs, supprime avant de coller au même tick, borne les valeurs au domaine cible et forme une seule étape d'annulation ; entre pistes \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} sont redirigés, tandis que \texttt{DeviceParam}/\texttt{SendGain} sont refusés entre pistes (automation clipboard). L'ajout/édition au clic, l'ajout forcé Maj+clic et le dépôt par glisser s'accrochent à la grille du piano roll via \texttt{snap\_tick} (interrupteur d'accrochage inclus) ; supprimer un point et changer de courbe ne s'accrochent pas, seulement le point le plus proche à 8 px près. Le bouton plier/déplier de la tête de voie ne vit que dans le modèle d'interface \texttt{automation-lane-folded}, n'est pas enregistré dans le projet, et tout commence déplié à la réouverture ; le bouton commutateur de lecture de la tête de voie bascule \texttt{readEnabled} et supprime la voie si elle devient la forme implicite. MCP \texttt{yeban\_edit\_automation} écrit un point par appel, est en lecture seule par défaut, lit au plus 256 ticks (\texttt{MAX\_READ\_TICKS}), n'accepte que les noms canoniques de courbe Linear/Exponential/Logarithmic/SCurve et dérive pointId de façon déterministe par défaut ; supprimez via \texttt{removeAutomationPoint}, changez les attributs via \texttt{setAutomationLane}. Résumé de l'asymétrie de suivi : seul le fader de volume décale la voie de volume à lecture activée (borne par point $-60..+12$, même étape d'annulation) ; les changements statiques de panoramique/envoi/paramètre d'appareil ne décalent pas leurs voies.
+
+\subsection{CC MIDI vers les pistes d'automatisation}
+
+À l'import d'un MIDI ou à l'enregistrement de changements de contrôle, le numéro de contrôleur décide dans quelle piste la valeur atterrit. Le tableau donne la conversion ; les nombres correspondent mot pour mot au code.
+
+\begin{table}[htbp]
+\centering
+\caption{Numéros de CC et pistes d'automatisation}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
+Contrôleur & Valeur & Piste cible & Conversion \\
+\hline
+CC 7 (volume de canal) & 0--127 & Piste de volume (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, borné à $-60$..$+12$ : 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (panoramique) & 0--127 & Piste de panoramique (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ : $(v-64)/64$, $v>64$ : $(v-64)/63$ ; 64 $\Rightarrow$ centre \\
+Autres CC & 0--127 & Leur propre piste \texttt{MidiCc} (une par numéro de contrôleur) & La valeur brute sur 7 bits : ni conversion ni normalisation \\
+\hline
+\end{tabular}
+\end{table}
+
+À l'import MIDI, CC 7 et CC 10 sont absorbés dans les pistes de volume et de panoramique et aucune piste \texttt{MidiCc} n'est créée ; à l'export ils ne sont jamais écrits deux fois — ces deux numéros ne vivent que dans les pistes de volume et de panoramique.
+
+La sensibilité de bend par RPN passe elle aussi par les quatre CC standard : CC 101 et CC 100 choisissent le numéro de RPN, CC 6 et CC 38 écrivent les données. Seul le RPN 0 (\texttt{(0, 0)}) sélectionné fait écrire par CC 6 la part en demi-tons et par CC 38 la part en cents ; la plage de bend vaut $=$ demi-tons $\times 100 +$ cents (en cents), par défaut 2 demi-tons et 0 cent ; écrire CC 99 ou CC 98 (NRPN) annule la sélection de RPN. À l'export, le réglage de bend est déplié en \texttt{(101,0)(100,0)(6,demi-tons)(38,0)} ; les CC d'un même tick et d'un même canal sont triés selon le protocole : 101, 100, 99, 98, 6 et 38 avant les autres contrôleurs, eux-mêmes par numéro croissant.
+
+
+\subsection{Pédale de sustain CC 64}
+
+CC 64 est la pédale de sustain (Damper Pedal / Sustain). 0--63 vaut relevé, 64--127 vaut enfoncé ; la demi-pédale met à l'échelle l'intervalle de maintien par $v/64$. La pédale pilote le release : les notes relâchées pédale enfoncée continuent de sonner et ne sont libérées qu'au relâchement, la fin de son étant repoussée par \texttt{pedal\_hold\_end\_tick}. Lecture temps réel et export hors ligne partagent la même source.
+
+\subsection{CC 74 et l'axe de glissement MPE}
+
+MPE donne trois axes par canal : bend, pression et glissement ; l'axe de glissement est CC 74. Les canaux membres 1--15 ont par défaut une plage de bend de $\pm 48$ demi-tons, le canal maître 0 de $\pm 2$ demi-tons.
+
+
+\textbf{Copier et coller des pistes d'automatisation.} Copier prend toutes les pistes avec des points de la piste sélectionnée (aucune charge sans points, sur le bus master ou si la piste n'existe pas) ; coller s'ancre à la tête de lecture : le premier point tombe sur la tête de lecture, les autres gardent leurs décalages relatifs, les points existants au même tick sont supprimés avant le collage, et tout le lot forme un seul envoi et une seule étape d'annulation. Coller sur le bus master ou une piste absente est refusé d'emblée avec un toast. Entre pistes, il y a six types de cibles, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc} : \texttt{DeviceParam} et \texttt{SendGain} sont toujours refusés entre pistes (liés à la piste source), \texttt{Macro} est refusé si la piste de destination n'a pas la macro correspondante, et les autres sont redirigés vers la piste de destination avec des valeurs bornées au domaine cible. Les trois emplacements mutuellement exclusifs du presse-papiers sont traités au chapitre~\ref{ch:shortcuts}.
 
 \section{Liaison des paramètres et LFO}
 
 \subsection{Lier un paramètre}
 
-Une voie d'automatisation se lie à un paramètre spécifique sur une piste donnée, et la cible est fixée dès la création de la voie — il n'y a pas de sélecteur de cible dans la voie : la première voie d'un paramètre apparaît quand son premier sommet est validé (par exemple en appelant \texttt{yeban\_edit\_automation} avec la cible) ; glisser un fader pendant la lecture (enregistrement Touch) ne crée pas de voie. Paramètres de l'appareil (par exemple\ sur un effet d'insertion) peut également être des cibles d'automatisation ; insérer l'appareil, puis créer une voie pour son paramètre de la même façon. La cible d'une voie existante ne peut pas être changée dans l'interface — pour automatiser un autre paramètre, créez une voie pour ce paramètre. Les changements de paramètres et l'automatisation écrit partager un chemin de commit, donc annuler restaure pas à pas — vous n'obtiendrez pas de changement de courbe que le projet n'a pas enregistré.
+Une voie d'automatisation se lie à un paramètre spécifique sur une piste donnée, et la cible est fixée dès la création de la voie — il n'y a pas de sélecteur de cible dans la voie : la première voie d'un paramètre apparaît quand son premier sommet est validé (par exemple en appelant \texttt{yeban\_edit\_automation} avec la cible) ; glisser un fader pendant la lecture (enregistrement Touch) ne crée pas de voie. Les paramètres d'appareil (par exemple\ sur un effet d'insertion) peuvent également être des cibles d'automatisation ; insérer l'appareil, puis créer une voie pour son paramètre de la même façon. La cible d'une voie existante ne peut pas être changée dans l'interface — pour automatiser un autre paramètre, créez une voie pour ce paramètre. Les changements de paramètres et l'écriture d'automatisation partagent un chemin de validation, donc annuler restaure pas à pas — vous n'obtiendrez pas de changement de courbe que le projet n'a pas enregistré.
 
-Portée des paramètres d'appareil : il s'agit uniquement des appareils intégrés (channel strip, EQ, compresseur, reverb, etc.) ; les paramètres des plug-ins externes VST3/CLAP n'ont pas d'adresse d'automatisation dans le modèle et ne peuvent jamais être des cibles. Seul le gain de l'étage bas de l'EQ dispose d'un geste d'enregistrement ; une fois qu'une piste existe pour un paramètre d'appareil, les gestes de piste dans l'interface peuvent modifier ses points — seul le premier point d'un paramètre d'appareil autre que l'EQ doit être écrit via MCP.
+Portée des paramètres d'appareil : il s'agit uniquement des appareils intégrés (channel strip, EQ, compresseur, reverb, etc.) ; les paramètres des plug-ins externes VST3/CLAP n'ont pas d'adresse d'automatisation dans le modèle et ne peuvent jamais être des cibles. Seul le gain de l'étage bas de l'EQ dispose d'un geste d'enregistrement ; une fois qu'une piste existe pour un paramètre d'appareil, les gestes de piste dans l'interface peuvent modifier ses points, mais l'interface n'a pas d'entrée pour créer une piste ni écrire le premier point d'un paramètre d'appareil autre que l'EQ : la première piste et son premier point ne peuvent être générés que via MCP (\texttt{yeban\_edit\_automation}).
 L'exportation non plus n'est pas inconditionnelle : elle ne s'applique que si la cible a un point de chute à l'export ; les envois sidechain ou inexistants et les noms de paramètres inconnus n'ont pas de point de chute et ne s'appliquent pas non plus à l'export.
 
 \subsection{Le panneau des macros et les mappings en cascade}
@@ -109,14 +160,17 @@ Le panneau ne fait que deux choses : déplacer la valeur d'une macro et modifier
 
 Les macros elles-mêmes ne sont ni créées ni supprimées dans le panneau : il n'y a pas de commande de création/suppression de macro dans l'ensemble des opérations. Les macros arrivent avec une préconfiguration de piste --- une préconfiguration peut porter un ensemble de macros, appliquées à la piste quand la préconfiguration est appliquée ; une piste sans macro n'affiche que « Cette piste n'a pas de macros » dans le panneau, et il n'y a rien à mapper.
 
-Un mapping est une cible plus une profondeur, et la profondeur est dans les unités propres de la cible. Quand la macro atteint 1,0, la cible est décalée de sa valeur statique d'une profondeur --- une cible de gain avec une profondeur de 6,0 vaut +6\,dB à macro pleine ; à macro 0, le mapping n'ajoute aucun décalage.
+Un mappage est une cible plus une profondeur, et la profondeur est dans les unités propres de la cible. Le décalage en cascade s'évalue à chaque instant : c'est la somme, sur les mappages, de la profondeur multipliée par la valeur de la courbe de la voie Macro à cet instant. Une cible de gain de profondeur 6,0 vaut +6\,dB là où la voie lit 1,0, et la cascade n'ajoute aucun décalage là où la voie lit 0 ou n'a aucun point. La position statique du bouton de macro n'entre pas dans la cascade : tourner le bouton change la valeur statique de la macro, et seule une courbe tracée sur la voie Macro entre dans le décalage au fil du temps.
 
-La limite temps réel a deux étages. Le badge (la décision de raccordement) est conditionnel : les voies MIDI CC, volume et panoramique comptent comme raccordées et ne portent pas « Non appliqué » ; une voie Macro exige au moins un point, une macro existante et au moins un mappage à profondeur non nulle vers une cible raccordée (volume/panoramique/MIDI CC toujours raccordés, les sends selon l'arête, les paramètres de périphérique selon le point de chute temps réel, Macro vers Macro peut cascader davantage, jusqu'à 8 niveaux ; un cycle ou une chaîne sans cible raccordée ne se raccorde pas), et ce n'est qu'à défaut qu'elle porte « Non appliqué (export uniquement) ». L'étage audible ne dépend pas du badge : l'en-tête du panneau porte toujours « Export uniquement : la macro n'est pas encore appliquée pendant la lecture en direct », et glisser une macro ou dessiner une voie Macro ne s'évalue par la cascade que dans l'exportation (et le rendu MCP) ; vous ne l'entendrez pas en écoute temps réel.
+La limite temps réel a deux étages. Le badge (la décision de raccordement) est conditionnel : les voies MIDI CC, volume et panoramique comptent comme raccordées et ne portent pas « Non appliqué » ; une voie Macro exige au moins un point, une macro existante et au moins un mappage à profondeur non nulle vers une cible raccordée (volume/panoramique/MIDI CC toujours raccordés, les sends selon l'arête, les paramètres de périphérique selon le point de chute temps réel, Macro vers Macro peut cascader davantage, jusqu'à 8 niveaux ; un cycle ou une chaîne sans cible raccordée ne se raccorde pas), et ce n'est qu'à défaut qu'elle porte « Non appliqué (export uniquement) ». L'évaluation elle-même ne sépare pas export et temps réel : l'exportation, le rendu MCP et l'écoute temps réel déploient la même cascade --- le moteur envoie les paramètres à chaque battement de 60\,Hz, si bien que glisser une macro ou dessiner une voie Macro s'entend en écoute. Le décalage ne vient que de la valeur de courbe de la voie Macro et reste nul tant que la voie n'a aucun point ; quand un mappage vise une cible sans point de chute temps réel (badge « Non appliqué (export uniquement) »), ce mappage ne bouge rien non plus en écoute.
 
 \subsection{La vraie limite de LFO}
 
-Le noyau DSP de Yeban implémente un \textbf{LFO\index{LFO (oscillateur basse fréquence)} global} (oscillateur basse fréquence) : un LFO
-partagé par toutes les voix, avec des formes d'onde sélectionnables ; sa phase avance d'un pas par trame sonore, Pitch et Cutoff sont appliqués sur une grille de 64 échantillons, Amplitude par échantillon (Sinusoïdale, Triangulaire, Carrée, Dent de scie) ; et il \textbf{est connecté aux entrées de modulation du synthétiseur}, par quatre paramètres d'appareil : \texttt{lfo\_wave} (forme d'onde), \texttt{lfo\_rate\_hz} (vitesse, 5,0\,Hz par défaut), \texttt{lfo\_depth} (profondeur, 0,0 par défaut, c'est-à-dire arrêté) et \texttt{lfo\_target} (cible). Il y a trois cibles : \texttt{Pitch} (vibrato, profondeur en cents, 0--1200), \texttt{Amplitude} (trémolo, profondeur en fraction de gain linéaire, habituellement 0--1) et \texttt{Cutoff} (balayage de filtre, profondeur en octaves, habituellement 0--4) ; le LFO est actif tant que la profondeur est supérieure à 0. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*} ; réglez-les via les clés d'instrument du JSON de projet ou une préconfiguration qui les contient (voir \texttt{crates/yeban-engine/src/synth.rs}).
+Le noyau DSP de Yeban implémente un \textbf{LFO\index{LFO (oscillateur basse fréquence)} global} (oscillateur basse fréquence) : un LFO partagé par toutes les voix, avec quatre formes d'onde (sinusoïdale, triangulaire, carrée, dent de scie) ; sa phase avance d'un pas par trame sonore, Pitch et Cutoff sont appliqués sur une grille de 64 échantillons et Amplitude par échantillon ; et il \textbf{est connecté aux entrées de modulation du synthétiseur}, par quatre paramètres d'appareil : \texttt{lfo\_wave} (forme d'onde), \texttt{lfo\_rate\_hz} (vitesse, 5,0\,Hz par défaut), \texttt{lfo\_depth} (profondeur, 0,0 par défaut, c'est-à-dire arrêté) et \texttt{lfo\_target} (cible). Il y a trois cibles : \texttt{Pitch} (vibrato, profondeur en cents, 0--1200), \texttt{Amplitude} (trémolo, profondeur en fraction de gain linéaire, habituellement 0--1) et \texttt{Cutoff} (balayage de filtre, profondeur en octaves, habituellement 0--4) ; le LFO est actif tant que la profondeur est supérieure à 0. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*} ; réglez-les via les clés d'instrument du JSON de projet ou une préconfiguration qui les contient (voir \texttt{crates/yeban-engine/src/synth.rs}).
+
+Les quatre clés se lisent par index de paramètre d'appareil : \texttt{lfo\_wave} 0, 1 et 2 valent sinusoïdale, triangulaire et carrée, toute autre valeur valant dent de scie ; \texttt{lfo\_target} 0 et 1 valent Pitch et Amplitude, toute autre valeur valant Cutoff. La vitesse est bornée à 0--100\,Hz (une valeur non finie ou négative retombe à 5,0), la profondeur à 0--1200 (une valeur non finie ou négative retombe à 0,0, soit arrêté), et le LFO n'agit que si la profondeur bornée dépasse 0.
+
+L'enveloppe ADSR du synthétiseur se règle par quatre clés d'instrument, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} et \texttt{release\_s} (temps en secondes, sustain comme niveau). Sa forme est fixe et non sélectionnable : une attaque linéaire suivie d'une décroissance et d'un relâchement exponentiels à un pôle, stabilisés en environ six constantes de temps (environ 99,75 \%) ; il n'y a pas de choix de forme d'enveloppe.
 
 \begin{figure}[htbp]
 \centering
@@ -145,21 +199,24 @@ par les clés d'instrument du JSON de projet ou une préconfiguration. Il n'y a 
 \label{tab:ch06-help}
 \begin{tabular}{ll}
 \hline
-Section & Help topic \\
+Section & Sujet d'aide \\
 \hline
 Afficher les voies & \texttt{automation-show-lanes} \\
 Dessiner et modifier la courbe & \texttt{automation-edit-curve} \\
 Les quatre modes d'écriture & \texttt{automation-write-modes} \\
 Lier un paramètre & \texttt{automation-target-binding} \\
+Le panneau des macros et les mappings en cascade & \texttt{automation-macro-cascade} \\
 La vraie limite de LFO & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Off/Write/Touch/Latch, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
+\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer les états Arrêt/Touche de l'interface et les modes Write/Latch propres au modèle, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
+
+\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Arrêt/Write/Touche/Latch, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
 
 \begin{exercise}
-Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, avec une voie déjà créée, un mode d'écriture autre que Off et la lecture en cours, utiliser le mode Touch pour pousser le volume puis relâcher, et confirmer qu'un seul point est écrit au relâchement (pas un segment); revenir à Off, glisser un sommet manuellement et comparer par oreille; enfin charger une préconfiguration ou des clés d'instrument du JSON de projet avec \texttt{lfo\_depth} supérieur à 0 et \texttt{lfo\_target=Pitch}, et confirmer le vibrato (il n'y a pas de bouton LFO dédié dans l'interface et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*}).
+Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, avec une voie déjà créée, un mode d'écriture autre que Arrêt et la lecture en cours, utiliser le mode Touche pour pousser le volume puis relâcher, et confirmer qu'un seul point est écrit au relâchement (pas un segment); revenir à Arrêt, glisser un sommet manuellement et comparer par oreille; enfin charger une préconfiguration ou des clés d'instrument du JSON de projet avec \texttt{lfo\_depth} supérieur à 0 et \texttt{lfo\_target=Pitch}, et confirmer le vibrato (il n'y a pas de bouton LFO dédié dans l'interface et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*}).
 \end{exercise}
 
 \section*{Lectures complémentaires}

@@ -33,13 +33,13 @@ Die Tabelle behält die plattformübergreifende kanonische Form \texttt{Cmd/Ctrl
 als \texttt{Cmd+} dargestellt, anderswo als \texttt{Ctrl+}. Also sind \texttt{Ctrl+S} unter Windows
 und \texttt{Cmd+S} unter macOS dieselbe kanonische Bindung. Eine mit „(nicht
 implementiert)“ markierte Taste ist gebunden und löst eine Aktion auf, aber der Host hat noch keine Implementierung
-und weist den Tastendruck ab — die Taste ist nicht defekt.
+und weist den Tastendruck ab — die Taste ist nicht defekt. In dieser Version gibt es keine nicht implementierten Einträge mehr; die Tabelle enthält derzeit keine Zeile mit dieser Markierung.
 
 Unter macOS sind die Funktionstasten F1--F10 standardmäßig Systemtasten (Helligkeit, Lautstärke usw.); um die Kürzel in diesem Kapitel auszulösen, halten Sie zusätzlich \texttt{Fn} gedrückt oder aktivieren Sie in den Systemeinstellungen „F1, F2 usw. als Standardfunktionstasten verwenden``.
 
 \section{Häufige Tasten nach Arbeitsablauf}
 
-Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-direkten Tasten UI_SHORTCUTS, gruppiert in der Reihenfolge, in der Sie üblicherweise arbeiten; F4 gehört zu Letzteren und ist kein Eintrag der Richtlinientabelle.
+Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-direkten Tasten UI_SHORTCUTS, gruppiert in der Reihenfolge, in der Sie üblicherweise arbeiten. UI-direkte Tasten gibt es insgesamt sechs: I, H, Q, T, D und F4; keine davon ist ein Eintrag der Richtlinientabelle.
 
 \subsection{Projekte und Bearbeiten}
 
@@ -48,7 +48,7 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Cmd/Ctrl+Shift+N] Neue MIDI-Synth-Spur.
   \item[Cmd/Ctrl+O] Projekt öffnen.
   \item[Cmd/Ctrl+S] Projekt speichern; Cmd/Ctrl+Shift+S speichern unter.
-  \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z wiederholen; unter Windows/Linux wiederholt auch Ctrl+Y.
+  \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z wiederholen; Cmd+Y und Ctrl+Y wiederholen auf jeder Plattform, auch unter macOS.
   \item[Tab] Ansichtswechsel (nur Canvas-Fokus); F5 Session-Ansicht, F6 Arrangement-Ansicht.
   \item[Cmd/Ctrl+K] Befehlspalette öffnen.
   \item[Alt+1 / Alt+2] Zur Session-/Arrangement-Ansicht wechseln.
@@ -59,37 +59,49 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
 \subsection{Arrangieren und Clips bearbeiten}
 
 \begin{description}
-  \item[Space] Wiedergabe/Pause; Shift+Space wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert).
-  \item[Enter] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
+  \item[Leertaste] Wiedergabe/Pause; Shift+Leertaste wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert).
+  \item[Eingabetaste] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
   \item[Cmd/Ctrl+Alt+N] Metronom ein-/ausschalten.
   \item[Cmd/Ctrl+T] Ausgewählten Clip am Playhead\index{Playhead} teilen.
-  \item[Cmd/Ctrl+C / V / X] Noten oder Clips kopieren / einfügen / ausschneiden.
+  \item[Cmd/Ctrl+C / V / X] Noten, Clips oder Automation kopieren / einfügen / ausschneiden.
+
+  \item[Cmd/Ctrl+C / V / X] Noten oder Clips kopieren / einfügen / ausschneiden. Die Zwischenablage hat drei sich gegenseitig ausschließende Einzelfächer, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: Eines zu kopieren leert die beiden anderen; der Titel „Einfügen“ im Menü Bearbeiten wird je nach Inhalt zu Noten einfügen / Automation einfügen / Clips einfügen umgeschrieben und ist deaktiviert, wenn alle drei leer sind. Die Regeln zum Kopieren/Einfügen von Automationsspuren stehen in Kapitel~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Alle Noten im aktuellen Piano-Roll-Bereich auswählen.
   \item[Cmd/Ctrl+Alt+D] Count-in-Stufen 0/1/2 Takte durchschalten.
   \item[Cmd/Ctrl+M] Ausgewählten Clip stummschalten.
+\item[Cmd/Ctrl+Alt+↑/↓] Lautstärke der ausgewählten Spur +1,0 dB / -1,0 dB.
   \item[Cmd/Ctrl+Alt+Right/Left] Pan der ausgewählten Spur nach rechts / links 0.1 (0.1 = 10 Prozentpunkte im PAN-Raster).
+
+  \item[Cmd/Ctrl+Alt+Right] Pan der ausgewählten Spur nach rechts 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
+  \item[Cmd/Ctrl+Alt+Left] Pan der ausgewählten Spur nach links 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
   \item[M] Ausgewählte Spur stummschalten.
   \item[S] Ausgewählte Spur solo schalten.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Timeline horizontal hinein-/herauszoomen.
-  \item[Cmd/Ctrl+Up/Down] Spuren vertikal heraus-/hineinzoomen.
+  \item[Cmd/Ctrl+↑/↓] Spuren vertikal heraus-/hineinzoomen.
   \item[1--5] Piano-Roll-Werkzeug wechseln: 1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer.
   \item[Q / H] Nur bei aktivem Piano-Roll-Tab: Q öffnet Quantisieren, H öffnet Humanize; außerhalb des Roll schaltet H die Hotspot-Überlagerung um.
-  \item[\texttt{transport-jump-to-loop-start}] Zum Loop-Anfang springen: setzt den Playhead an den Anfang des Schleifenbereichs, ohne den Wiedergabestatus zu ändern; ist kein Schleifenbereich gesetzt, fordert er dazu auf, zuerst einen zu setzen (mit „Schleife aus Auswahl setzen“). Kein Standard-Kurzbefehl; Aufruf über den Befehlseingang.
+  \item[\texttt{transport-jump-to-loop-start}] Zum Loop-Anfang springen: setzt den Playhead an den Anfang des Schleifenbereichs, ohne den Wiedergabestatus zu ändern; ist kein Schleifenbereich gesetzt, fordert er dazu auf, zuerst einen zu setzen (mit „Schleife aus Auswahl setzen“). Kein Standard-Kurzbefehl; Aufruf über „Zum Loop-Anfang springen" im \texttt{Transport}-Menü oder über den Befehlseingang mit \texttt{transport-jump-to-loop-start}.
 \end{description}
 
-Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll in Play wird über die Einstellung \texttt{scroll\_in\_play} gewählt (die aktuelle Oberfläche hat keinen Schalter; siehe Kapitel~\ref{ch:tracks-clips}).
+Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll in Play wird über die Einstellung \texttt{scroll\_in\_play} gewählt (die aktuelle Oberfläche hat keinen Schalter; siehe Kapitel~\ref{ch:tracks-clips}). Auch Befehlspalette und Menüs bieten keinen Einstieg für den Folgemodus.
 
 \subsection{Untere Konsole und Panels}
 
 \begin{description}
   \item[P / F7] Piano-Rolle (P ist ein Schalter: Zeigt die Konsole die Piano-Rolle, klappt P sie ein, sonst öffnet P die Konsole auf dem Piano-Rollen-Tab; F7 öffnet die Konsole und wechselt zur Piano-Rolle); X / F8 Mixer-Konsole (X ist ein Schalter: Zeigt die Konsole den Mixer, klappt X sie ein, sonst öffnet X die Konsole auf dem Mixer-Tab; F8 öffnet die Konsole und wechselt zum Mixer-Tab); D / F9 Geräte-Rack (beide öffnen die Konsole und wechseln zum Rack); F3 öffnet die Konsole auf dem Geräte-Stapel-Tab.
+  \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9); Shift+Tab durchläuft den Fokus nicht rückwärts.
+
+  \item[P / F7] Editor der unteren Konsole (Schalter) (P ist ein Schalter: Zeigt die Konsole den Piano-Rollen-Tab, klappt P sie ein, sonst öffnet P die Konsole auf dem Piano-Rollen-Tab, dem Standard-Tab dieses Editors; F7 öffnet die Konsole und wechselt zur Piano-Rolle); X / F8 Mixer-Konsole (X ist ein Schalter: Zeigt die Konsole den Mixer, klappt X sie ein, sonst öffnet X die Konsole auf dem Mixer-Tab; F8 öffnet die Konsole und wechselt zum Mixer-Tab); D / F9 Geräte-Rack (beide öffnen die Konsole und wechseln zum Rack); F3 öffnet die Konsole auf dem Geräte-Stapel-Tab.
   \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9).
   \item[F4] Control Room und Lautheitsmesser ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
-  \item[T] Schwebende Funktionshinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[Cmd/Ctrl+F] Suchfeld des linken Inspektors fokussieren.
-  \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
+  \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Sounds/Samples/Presets/Effekte).
+  \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
+
+  \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Sounds/Samples/Presets/Effekte). (fünf Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
   \item[P / E] Editor-Ansicht ein-/ausblenden (P und E sind dieselbe Aktion).
 \end{description}
 
@@ -102,19 +114,25 @@ Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht 
   \item[Cmd/Ctrl+Shift+H] Zeitmaschine.
   \item[Esc] Befehlspalette / Hotspot-Overlay schließen.
   \item[F1/Ctrl+Q] Nicht belegt: öffnet keine Hilfe und beendet das Programm nicht.
-  \item \texttt{[} Blindabhörung der Hauptlinie
-  \item \texttt{]} Blindabhörung des KI-Vorschlagszweigs
+  \item \texttt{[} Auf der Hauptversion bleiben (erneutes Drücken ändert nichts)
+  \item \texttt{]} Auf dem KI-Vorschlagszweig bleiben (erneutes Drücken ändert nichts)
+  \item[\texttt{[}] Blindabhörung der Hauptlinie
+  \item[\texttt{]}] Blindabhörung des KI-Vorschlagszweigs
 \end{description}
 
-Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock).
+Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel 5).
+
+Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:Schlag:Tick und h:m:s; h:m:s rechnet mit konstanter Rate aus dem aktuellen BPM, ein drittes Segment ab 60 wird als Takt:Schlag:Tick umgedeutet. Keine Bildraten-Option, kein Drop-Frame, kein Start-Timecode-Offset und keine Videospur; MIDI-Import mit SMPTE-Teilung wird abgelehnt, FF 54-Offsets werden nur als verworfen gezählt.
+
+Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
 
 \clearpage
 \subsection{Häufige Tasten (44)}
 
-Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet nach der Konvention der englischen Ausgabe 44 häufige Bindungen (eine Teilmenge davon; die vollständige Liste steht in der In-App-Referenz) auf; bereits im Kapitel genannte Tasten werden zur besseren Nachschlagbarkeit erneut aufgeführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
+Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet nach der Konvention der englischen Ausgabe 44 häufige Tasten auf: 43 davon sind eine Teilmenge der Richtlinientabelle, eine weitere, T, ist eine UI-direkte Taste (kein Eintrag der Richtlinientabelle; in der Tabelle vermerkt); die vollständige Liste steht in der In-App-Referenz. Die Tabelle ergänzt häufige Tasten, die der Fließtext nicht ausführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{44 häufige Tasten, die in dieses Kapitel aufgenommen wurden}\label{tab:ch09-common}\\
+\caption{44 häufige Tasten in diesem Kapitel (43 Bindungen der Richtlinientabelle + 1 UI-direkte Taste T)}\label{tab:ch09-common}\\
 \toprule
 Taste & Aktion \\
 \midrule
@@ -156,19 +174,53 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Ausgewählten Audio-Clip um 0,1 ms nach links verschieben \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Ausgewählten Audio-Clip um 0,1 ms nach rechts verschieben \\
 \texttt{Shift+Enter} & KI-Vorschlag übernehmen \\
-\texttt{[} & Hauptversion vorhören \\
-\texttt{]} & KI-Vorschlagszweig vorhören \\
+\texttt{[} & Auf der Hauptversion halten \\
+\texttt{]} & Auf dem KI-Vorschlagszweig halten \\
 \texttt{Cmd/Ctrl+K} & Befehlspalette öffnen \\
 \texttt{Alt+1} & Zur Session-Ansicht wechseln \\
 \texttt{Alt+2} & Zur Arrangement-Ansicht wechseln \\
 \texttt{Cmd/Ctrl+Alt+D} & Count-in umschalten (0/1/2 Takte) \\
-\texttt{Cmd/Ctrl+D} & In das nächste Raster duplizieren \\
+\texttt{Cmd/Ctrl+D} & Noten/Clip duplizieren (Clip landet am Ende des Originals) \\
 \texttt{Cmd/Ctrl+M} & Ausgewählten Clip stumm schalten \\
 \texttt{M} & Ausgewählte Spur stummschalten \\
 \texttt{S} & Ausgewählte Spur solo schalten \\
-\texttt{T} & Schwebende Funktionshinweise ein-/ausblenden \\
+\texttt{T} & Schwebende Funktionshinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle) \\
 \bottomrule
 \end{longtable}
+
+\subsection{Die 13 Befehle der Befehlspalette}
+
+Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 13 eingebaute Befehle; die Tabelle führt ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt).
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Die 13 Befehle der Befehlspalette}\label{tab:ch09-palette}\\
+\toprule
+Befehls-ID & Name & Kategorie & Kurzbefehl \\
+\midrule
+\endfirsthead
+\toprule
+Befehls-ID & Name & Kategorie & Kurzbefehl \\
+\midrule
+\endhead
+\texttt{file-new} & Neues leeres Projekt & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & Neue MIDI-Spur & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & Spur hinzufügen (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & Wechseln zu: Yeban-Panorama-Arbeitsbereich (Standard Production) & Layout & --- \\
+\texttt{persona-ableton} & Wechseln zu: Live-Performance-Arbeitsbereich (Clip-Matrix Performance) & Layout & --- \\
+\texttt{persona-logic} & Wechseln zu: linearer Arrange-Arbeitsbereich (Zeitachse Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Wechseln zu: Mischpult-Arbeitsbereich (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Innovations-Workflow und Architektur-Einblicke ein-/ausblenden (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Schwebende Hinweise ein-/ausblenden & View & T \\
+\texttt{tab-stacked} & Untere Leiste: Geräte-Stapel (Stacked) & View & F3 \\
+\texttt{tab-devices} & Untere Leiste: Geräte-Rack (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Untere Leiste: Mischpult (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Untere Leiste: Piano Roll (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 13 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen.
+
+Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}).
 
 \subsection{Die IME-Ausnahme}
 
@@ -176,7 +228,13 @@ Im Texteingabe- und IME-Kompositionsmodus wird jede Taste einschließlich F5/F6 
 Tastaturkürzel auslöst. Die Richtlinientabelle hat getrennte Spalten, die „Canvas-Fokus“
 gegen „Texteingabe + IME-Komposition“ erklären.
 
-Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus; das ist die zweite Ausnahme.
+Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gilt die im Quelltext registrierte Durchlassregel (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc wird durchgelassen; Pfeiltasten werden nicht durchgelassen; Cmd/Ctrl+C/V/X/A/Z/Y werden nicht durchgelassen (sie bleiben dem Textfeld für Kopieren, Einfügen, Ausschneiden, Alles auswählen, Rückgängig und Wiederholen); alle übrigen Cmd/Ctrl- und Alt-Kombinationen werden durchgelassen, einschließlich Ctrl+S (Speichern) und Cmd/Ctrl+Shift+S (Speichern unter).
+Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gehören die Tasten dem Textfeld: Tab wechselt den Fokus zwischen den Feldern, wie in einem normalen Formular, und löst die obigen Aktionen nicht aus. Escape sowie Cmd/Ctrl- und Alt-Kombinationen gehen jedoch weiterhin an den Host und lösen Aktionen aus (außer den sechs Textbearbeitungs-Kombinationen Cmd/Ctrl+C/V/X/A/Z/Y und den Pfeiltasten) — zum Beispiel löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus.
+\subsection{Fokuswechsel in Dialogen}
+Bei geöffnetem Dialog wechselt Tab den Fokus zwischen seinen Steuerelementen,
+Shift+Tab wechselt rückwärts und Esc schließt den Dialog ohne zu speichern.
+Humanize-Dialog wird Tab von dessen FocusScope abgefangen, und Shift+Tab
+durchläuft die Steuerelemente in umgekehrter Reihenfolge.
 
 \screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Tastaturkürzel mit drei Spalten: Tasten (einschließlich kanonischer Form), Aktionen und Implementierungsstatus (in dieser Version leer)}
 
@@ -195,13 +253,21 @@ Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) löst Cmd/Ctrl+Shift
 
 \subsection{Metronom-Lautstärke und Count-in-Stufen}
 
-Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: \texttt{-} links, die Anzeige in der Mitte, \texttt{+} rechts (Barrierefreiheits-IDs \texttt{transport-metronome-volume} samt \texttt{-down} / \texttt{-readout} / \texttt{-up}). Die Anzeige reicht von \textbf{0--100} (Prozent), Standard \textbf{100}; jeder Druck verschiebt um $\pm$5, der Host klemmt Ausreißer noch einmal. Die Lautstärke ist nur ein Projektfeld (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); Änderungen laufen über dieselbe \texttt{Op::SetTransportConfig}-Konstruktionsstelle und sind damit \textbf{rückgängig machbar und im Projekt gespeichert}. Sie tauscht keine Engine und stoppt den Transport nicht — der Engine-Snapshot multipliziert den Prozentwert in den Metronom-Plan.
+Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: \texttt{-} links, die Anzeige in der Mitte, \texttt{+} rechts (Barrierefreiheits-IDs \texttt{transport-metronome-volume} samt \texttt{-down} / \texttt{-readout} / \texttt{-up}). Die Anzeige reicht von \textbf{0--100} (Prozent), Standard \textbf{100}; jeder Druck verschiebt um $\pm$5, der Host klemmt Ausreißer noch einmal. Die Lautstärke ist nur ein Projektfeld (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); Änderungen laufen über dieselbe \texttt{Op::SetTransportConfig}-Konstruktionsstelle und sind damit \textbf{rückgängig machbar und im Projekt gespeichert}. Sie tauscht keine Engine und stoppt den Transport nicht — der Engine-Snapshot multipliziert den Prozentwert in den Metronom-Plan. Dieser Stepper sitzt nur bei mindestens 2200px Fensterbreite in der Transportleiste; in schmaleren Fenstern wandert er ins Überlauf-Panel und seine ID erhält das Suffix \texttt{-overflow} (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
+
+Dieser Absatz beschreibt Oberfläche und Modellschicht; der MCP-Weg kann die Lautstärke nicht ändern. Die MCP-Nutzlast von \texttt{setTransportConfig} hat kein Feld \texttt{metronomeVolume}: Das Schema deklariert nur \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} und \texttt{launchQuantization}, die letzten drei sind alle Pflicht, und jeder zusätzliche Schlüssel weist die ganze Nutzlast mit \texttt{unknownTransportConfigField} zurück. Beim Auswerten wird die Lautstärke nur vorläufig mit der Vorgabe 100 gefüllt; beim Anwenden auf das Projekt bleibt der aktuelle Projektwert erhalten --- MCP kann die Lautstärke also weder setzen noch auf 100 zurücksetzen. Das im vorigen Absatz genannte \texttt{Op::SetTransportConfig} ist die Rückgängig-Einheit der Modellschicht, nicht die gleichnamige MCP-Operation; verwechseln Sie beide nicht. Der Wert ist ein linearer Prozentwert, keine dB-Skala; 0 bedeutet Stille, während der Metronom-Schalter seinen Zustand behält; bei der Vorgabe 100 lässt die Projektdatei den Schlüssel \texttt{metronome\_volume} weg, ein älteres Projekt ohne diesen Schlüssel liest 100. Bei voller Lautstärke liegt die Spitze der betonten Zählzeit bei 0.5.
 
 Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
 
+Vorgaben: Das Metronom startet ausgeschaltet, der Count-in bei 0 Takten (das Demo-Projekt stellt 2 Takte ein).
+Ist die Leiste schmaler als 2200 px, wandern Stepper und Metronom-Taste in das „\ldots“-Überlauf-Popup. Der Klick hat 1 kHz und 4 ms Dauer, mit Verstärkung 0.5 auf dem starken und 0.25 auf dem schwachen Schlag (etwa 6 dB Unterschied), spitzennormalisiert und bei 1024 Frames abgeschnitten. Der Metronom-Schalter ist standardmäßig aus (\texttt{metronome\_enabled=false}) und wird im Projekt gespeichert.
+Der betonte Schlag lässt sich weder abschalten noch ändern: Der erste Schlag eines Takts ist immer der starke Schlag, jeder andere Schlag ist schwach. Es gibt keinen Schalter in der Oberfläche, kein Feld über MCP und überhaupt keine Option, die ihn abschaltet oder das Verhältnis stark/schwach verändert.
+
 \section{Zuordnung zu Hilfethemen}
 
-\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] schalten denselben Umschalter; erneutes Drücken kehrt zur Hauptlinie zurück. Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise (Toast-Texte, wörtlich, auf Chinesisch): „暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听“; „与上次保存无差异，没有可试听的内容“; „还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比“.
+\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] sind richtungsgebunden, nicht zwei Seiten desselben Umschalters --- [ fixiert die Hauptlinie, ] fixiert den KI-Vorschlagszweig. Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise (Toast-Texte, wörtlich, auf Chinesisch): „暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听“; „与上次保存无差异，没有可试听的内容“; „还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比“.
+\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] schalten denselben Umschalter; erneutes Drücken kehrt zur Hauptlinie zurück.
+\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: [ hält die Hauptversion und ] hält den KI-Vorschlagszweig; erneutes Drücken derselben Taste ändert nichts mehr (schon auf dieser Seite = keine Aktion).
 
 \begin{table}[htbp]
 \centering

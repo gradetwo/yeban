@@ -25,33 +25,121 @@
 
 Chorus, flanger, vibrato и phaser принадлежат первому типу (при этом phaser использует каскад all-pass фильтров, а не линию задержки). Yeban включает встроенные вставки модулированной задержки chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) и vibrato (\texttt{vibrato\_*}) с параметрами \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} и \texttt{stereo\_phase}, тогда как phaser пока не встроен. Distortion, overdrive и amp simulation принадлежат второму типу; в Yeban нет отдельной гитарной педали дисторшна или симуляции кабинета — soft clipping и tape saturation два реальных встроенных члена этого семейства. Bit crushing принадлежит третьему типу и встроен. Писать «chorus — вид модулированной задержки» точнее, чем «chorus — вид реверберации».
 
+Приведённые выше \texttt{rate\_hz} и т.\,д. — лишь суффиксы; полное имя параметра должно нести префикс семейства, напр. \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}. Диапазоны шести суффиксов: \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$ (отрицательная инвертирует фазу), \texttt{mix} 0--1 (0 = dry, устройство не продвигается), \texttt{stereo\_phase} 0--1 циклов. В таблице ниже перечислены полные имена и комбинации по умолчанию, сгруппированные по эффектам.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{chorus\_rate\_hz} & Скорость LFO & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & Глубина модуляции & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & Базовая задержка & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & Обратная связь (отрицательная инвертирует фазу) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & Баланс dry/wet (0 = dry, не продвигается) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & Сдвиг фазы LFO правого канала (циклы) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & Скорость LFO & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & Глубина модуляции & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & Базовая задержка & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & Обратная связь (отрицательная инвертирует фазу) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & Баланс dry/wet (0 = dry, не продвигается) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & Сдвиг фазы LFO правого канала (циклы) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & Скорость LFO & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & Глубина модуляции & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & Базовая задержка & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & Обратная связь (отрицательная инвертирует фазу) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & Баланс dry/wet (0 = dry, не продвигается) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & Сдвиг фазы LFO правого канала (циклы) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Параметры модулированной задержки (chorus/flanger/vibrato)}
+\label{tab:modulation-params}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.20\linewidth}llll@{}}
+\hline
+Параметр (полное имя с префиксом семейства) & Значение & Диапазон ограничения & Chorus по умолчанию & Flanger по умолчанию & Vibrato по умолчанию \\
+\hline
+\texttt{chorus\_rate\_hz} / \texttt{flanger\_rate\_hz} / \texttt{vibrato\_rate\_hz} & Скорость LFO & 0–20 Hz & 0.5 & 0.3 & 5 \\
+\texttt{chorus\_depth\_ms} / \texttt{flanger\_depth\_ms} / \texttt{vibrato\_depth\_ms} & Глубина модуляции & 0–10 ms & 8 & 4 & 4 \\
+\texttt{chorus\_delay\_ms} / \texttt{flanger\_delay\_ms} / \texttt{vibrato\_delay\_ms} & Базовая задержка & 0–30 ms & 15 & 1 & 5 \\
+\texttt{chorus\_feedback} / \texttt{flanger\_feedback} / \texttt{vibrato\_feedback} & Обратная связь (отрицательная инвертирует) & −0.9–0.9 & 0 & 0.4 & 0 \\
+\texttt{chorus\_mix} / \texttt{flanger\_mix} / \texttt{vibrato\_mix} & Микс dry/wet & 0–1 & 0.4 & 0.5 & 1.0 \\
+\texttt{chorus\_stereo\_phase} / \texttt{flanger\_stereo\_phase} / \texttt{vibrato\_stereo\_phase} & Сдвиг фазы LFO правого канала & 0–1 цикл & 0.5 & 0 & 0 \\
+\hline
+\end{tabular}
+\caption{Параметры семейства модуляции (Chorus/Flanger/Vibrato; Phaser нет)}
+\label{tab:modulation-params}
+\end{table}
+
+В семействе модуляции ровно три члена — Chorus, Flanger, Vibrato — и нет Phaser. Полные имена параметров несут префикс семейства (например \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms}, \texttt{vibrato\_mix}); значения вне диапазона ограничиваются диапазонами выше. В контракте эффектов MCP нет группы modulation; эти параметры пишутся через параметры проекта/устройства, а не через список групп эффектов MCP.
+
 \section{Встроенная цепочка окраски Yeban}
 
 Порядок вставок офлайн/полного рендера песни:
 
 \begin{center}
-\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=2.0mm, scale=0.66, transform shape]
   \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {sample delay};
   \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {noise};
-  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
-  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
+  \node[draw, rounded corners, right=of ns, minimum width=12mm, minimum height=6.5mm] (gt) {gate};
+  \node[draw, rounded corners, right=of gt, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
+  \node[draw, rounded corners, right=of cs, minimum width=16mm, minimum height=6.5mm] (md) {modulation};
+  \node[draw, rounded corners, right=of md, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
   \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {tape};
   \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {crusher};
-  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
+  \node[draw, rounded corners, right=of cr, minimum width=12mm, minimum height=6.5mm] (cb) {comb};
+  \node[draw, rounded corners, right=of cb, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
   \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {reverb/conv/delay};
   \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {limiter};
   \draw[->] (sd) -- (ns);
-  \draw[->] (ns) -- (cs);
-  \draw[->] (cs) -- (tr);
+  \draw[->] (ns) -- (gt);
+  \draw[->] (gt) -- (cs);
+  \draw[->] (cs) -- (md);
+  \draw[->] (md) -- (tr);
   \draw[->] (tr) -- (tp);
   \draw[->] (tp) -- (cr);
-  \draw[->] (cr) -- (cl);
+  \draw[->] (cr) -- (cb);
+  \draw[->] (cb) -- (cl);
   \draw[->] (cl) -- (rv);
   \draw[->] (rv) -- (lm);
 \end{tikzpicture}
 \end{center}
 
 Текущий движок реального времени и офлайн-рендерер разделяют одну и ту же проекцию цепочки вставок (channel strip, noise gate, transient shaper, tape saturation, bit crusher, soft clipper\index{мягкий клиппер (soft clipper)}, comb filter, модуляция Chorus/Flanger/Vibrato, reverb/convolution/delay, sample delay, источник шума и limiter), поэтому эти встроенные ступени окраски и модуляции совпадают между живым мониторингом и офлайн-экспортом; учтите лишь, что стойка устройств пока не выводит отдельные GUI-ручки для каждой ступени, поэтому ряд семейств параметров записывается через данные проекта или MCP.
+
+\section{Chorus и flanger: параметры модулируемой задержки}
+
+Chorus и flanger --- одно устройство модулируемой задержки в двух настройках, с одними и теми же шестью параметрами. Канонические имена несут префикс семейства, от \texttt{chorus\_rate\_hz} до \texttt{chorus\_stereo\_phase} и от \texttt{flanger\_rate\_hz} до \texttt{flanger\_stereo\_phase}; в таблице перечислены общие суффиксы. Chorus по умолчанию имеет длинную базовую задержку без обратной связи, flanger --- очень короткую с сильной обратной связью, поэтому одно устройство в одной настройке звучит как ширина, а в другой --- как сканирующий гребёнчатый фильтр.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+Суффикс & Значение & Диапазон & Chorus & Flanger \\
+\hline
+\texttt{rate\_hz} & Частота LFO & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & Глубина модуляции (размах задержки) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & Базовая задержка & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & Обратная связь; отрицательное значение инвертирует рециркулирующий wet-сигнал & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & Баланс dry/wet; 0 = только dry, 1 = только wet & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & Сдвиг фазы правого LFO, в циклах & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{Контракт параметров chorus/flanger (общие суффиксы, значения по семействам)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{Семантика записи.} Каждый суффикс принимает также короткий алиас после префикса: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet} и \texttt{phase} (то есть \texttt{chorus\_fb} и \texttt{flanger\_wet} допустимы), а имена не чувствительны к регистру. Значения абсолютны, в родных единицах таблицы; значения вне диапазона ограничиваются диапазоном, а неконечное значение падает к минимуму диапазона. Первый распознанный параметр модуляции на устройстве фиксирует его семейство, и значения этого семейства по умолчанию заполняют все незаписанные параметры; параметры другого семейства на том же устройстве (включая \texttt{vibrato\_*}) игнорируются: одно устройство --- одно семейство, поэтому для chorus и flanger вместе используйте отдельные устройства. При \texttt{mix} = 0 устройство неактивно: оно совсем не продвигает ни линию задержки, ни LFO, а dry-сигнал проходит без изменений.
+
+\textbf{LFO и фаза.} LFO только синусоидальный; селектора формы волны нет. Мгновенная задержка чтения равна \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$ и ограничена снизу одним сэмплом, поэтому глубина больше базовой задержки (значение flanger по умолчанию) часть каждого цикла проводит прижатой к этому минимуму. Положительный \texttt{feedback} усиливает пики гребёнки, а отрицательная обратная связь инвертирует рециркулирующий wet-сигнал и меняет пики и провалы местами. Значение \texttt{stereo\_phase} по умолчанию различается по семействам: chorus использует 0.5 цикла, правый LFO стоит в противофазе на полцикла ради ширины, а flanger использует 0, оба канала сканируют в ногу и гребёнка остаётся когерентной; полный цикл (1) возвращает в исходную точку 0.
 
 \section{Tape saturation}
 
@@ -83,7 +171,7 @@ Tape saturation — основная встроенная вставка ана�
 На слух в повседневной работе \texttt{tape\_drive} задаёт глубину насыщения, \texttt{tape\_trim\_db} лишь компенсирует потерю уровня после насыщения (а не «добавляет drive»), \texttt{tape\_hf\_hz} смягчает верхние частоты только в мокром пути (20 kHz обходит этот low-pass), а \texttt{tape\_asym > 0} добавляет чётные гармоники и ощущение «теплоты». Параметры \texttt{tape\_wow} и \texttt{tape\_flutter} имитируют медленное и быстрое дрожание лентопротяжного механизма, модулируя весь сигнал (включая сухой), в отличие от chorus, который модулирует только мокрый путь.
 
 \begin{tipbox}
-\textbf{Инженерная справка (нормализация кривой, детерминированный seed и задержка PDC)}: кривая использует аппроксимированный по Паде нормированный гиперболический тангенс (\texttt{g = 1 + 9 * drive}); при \texttt{tape\_asym = 0} она сводится к нечётно-симметричной кривой с усилением малого сигнала около 1. Асимметрия \texttt{tape\_asym > 0} вступает в силу только при построении ступени и меняет лишь распределение гармоник, не затрагивая уровень малого сигнала (наклон в рабочей точке нормализуется); при экстремальных сочетаниях drive и асимметрии нормализация упирается в потолок +18 dB (нижняя граница наклона 1/8) — тогда уровень падает и его компенсируют через \texttt{tape\_trim\_db}. Фаза и дрейф wow/flutter являются чистыми функциями \texttt{(seed, frame)}, поэтому один seed рендерится бит в бит одинаково. Ступень tape имеет 31 сэмпл задержки оверсэмплингового оборота, выводимой рендерером из задержки, сообщаемой самим каскадом tape, и включаемой в PDC; она не записывается в декларацию задержки устройства модели.
+\textbf{Инженерная справка (нормализация кривой, детерминированный seed и задержка PDC)}: кривая использует аппроксимированный по Паде нормированный гиперболический тангенс (\texttt{g = 1 + 9 * drive}); при \texttt{tape\_asym = 0} она сводится к нечётно-симметричной кривой с усилением малого сигнала около 1. Асимметрия \texttt{tape\_asym > 0} вступает в силу только при построении ступени и меняет лишь распределение гармоник, не затрагивая уровень малого сигнала (наклон в рабочей точке нормализуется); при экстремальных сочетаниях drive и асимметрии нормализация упирается в потолок +18 dB (нижняя граница наклона 1/8) — тогда уровень падает и его компенсируют через \texttt{tape\_trim\_db}. Фаза и дрейф wow/flutter являются чистыми функциями \texttt{(seed, frame)}, поэтому один seed рендерится бит в бит одинаково. Ступень tape имеет 31 сэмпл задержки оверсэмплингового оборота, выводимой рендерером из задержки, сообщаемой самим каскадом tape, и включаемой в PDC; она не записывается в декларацию задержки устройства модели. Выводимая задержка считается, только пока ступень tape построена и не в байпасе; байпас устройства убирает из PDC его объявленную и выводимую задержку.
 \end{tipbox}
 
 Предупреждение: в канальной полосе тоже есть \texttt{filter\_drive}; это drive фильтра, не tape saturation. Он применяется ко всем трекам, включая треки сэмплера: параметр канальной полосы \texttt{StripField::Drive} (поле \texttt{ChannelStripParams::filter.drive}) попадает в цепочку вставок каждого трека. Что \emph{не} доходит до треков сэмплера — так это \texttt{drive} голоса синтезатора: проекция \texttt{ToneParams::from\_devices} питает только голоса синтезатора, а треки сэмплера её не читают. Чтобы насытить трек сэмплера, ступень tape по-прежнему первый выбор — это рекомендация, а не потому, что \texttt{filter\_drive} там не действует; не считайте \texttt{filter\_drive} «насыщением сэмплера».
@@ -103,7 +191,7 @@ Soft clipper — статическая нелинейность: линейны
 \texttt{clipper\_ceiling\_db} & Асимптотический потолок; полный wet никогда его не превышает & −6–0 dB & −1 \\
 \texttt{clipper\_knee\_db} & Ширина мягкого колена; 0 почти жёстко, 6 мягче всего & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & Параллельный dry/wet; 1 = полный wet & 0–1 & 1 \\
-\texttt{clipper\_oversample} & Оверсэмплинг (только 1/2/4/8) & 1–8× & 4 \\
+\texttt{clipper\_oversample} & Оверсэмплинг (только 1/2/4/8) & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{Параметры soft clipper}
@@ -133,14 +221,66 @@ Bit crushing — «квантуй, затем sample-and-hold downsampling»: \t
 \section{Соседние устройства, которые не являются модуляцией}
 
 \begin{itemize}
-  \item \textbf{Transient shaping}: разница быстрой/медленной огибающей; \texttt{transient\_attack} / \texttt{transient\_sustain} каждая $-1$--$1$, 0 — тождество; сидит после channel strip и перед tape. Это динамическое формирование, не модуляция.
+  \item \textbf{Transient shaping}: разностный сигнал двойного огибающего следящего устройства (быстрое/медленное); \texttt{transient\_attack} / \texttt{transient\_sustain} каждая $-1$--$1$, 0 — тождество; сидит после channel strip и перед tape. Это динамическое формирование, не модуляция.
   \item \textbf{Sample delay}: чистая задержка, без feedback; \texttt{sample\_delay\_samples} 0--48000, \texttt{sample\_delay\_invert} переворот полярности; это инструмент ручного выравнивания фазы и коротких задержек Хааса, не chorus.
   \item \textbf{Comb filter}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, создаёт равномерные резонансные пики для металлической или щипковой окраски.
   \item \textbf{Noise source}: аддитивный источник в голове цепочки, шипение + треск, воспроизводимый по seed; это lofi «шум среды», не модуляция.
   \item \textbf{Filter drive}: \texttt{filter\_drive} канальной полосы, drive перед фильтром; это часть ступени фильтра. Он задаётся параметром канальной полосы \texttt{StripField::Drive} (поле \texttt{ChannelStripParams::filter.drive}) и попадает в цепочку вставок каждого трека, поэтому применяется ко всем трекам — треки сэмплера тоже реально окрашиваются. Что до треков сэмплера не доходит — так это \texttt{drive} голоса синтезатора: проекция \texttt{ToneParams::from\_devices} питает только голоса синтезатора. Чтобы насытить трек сэмплера, по-прежнему предпочтительна ступень \texttt{tape\_drive} уровня цепочки — это рекомендация, а не «канальная полоса не работает».
 \end{itemize}
 
-Ни у одного из них нет ручной кнопки «install»; они записываются проектом/MCP или устанавливаются автоматически фабричными барабанными стилями на генерируемых треках. Карточка устройства может показать существующее устройство и его распознанные параметры, но ручек для вращения нет.
+Ни у одного из них нет ручной кнопки «install»; они записываются проектом/MCP или устанавливаются автоматически фабричными барабанными стилями на генерируемых треках, если пресет стиля задаёт этот блок. Карточка устройства может показать существующее устройство и его распознанные параметры, но ручек для вращения нет.
+
+Сборка гитарной цепочки и роль гребенчатого фильтра: собственных устройств amp/cab/wah/fuzz у Yeban нет (см. ниже); заменяющая гитарная цепочка идёт в фиксированном порядке: ленточное насыщение $\to$ клиппер $\to$ свёртка с настоящим IR как кабинет, а семейство модуляции (хорус/фленджер/вибрато) добавляет пространство и движение. Порядок фиксирован; свёртку нельзя перенести перед искажение. У большинства этих устройств нет GUI-ручек, параметры пишутся через проект или MCP; действия \texttt{fx:convolution}, \texttt{fx:clipper} и \texttt{fx:tape} могут их установить, а меню дорожки предлагает только EQ/Reverb/Compressor/Delay. Гребенчатый фильтр \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} включён в цепочку вставки и формирует резонансы, но это не симуляция кабинета; кабинет — это маршрут настоящего IR в свёртке.
+
+\subsection{Контракт параметров источника шума}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{noise\_level} & Уровень непрерывного шума (линейное усиление); 0 = выкл & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = белый, 1 = розовый; линейная смесь между ними & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Событий треска в секунду на канал; 0 = выкл & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Пиковый уровень каждого события треска; 0 = выкл & 0–1 & 0 \\
+\texttt{noise\_seed} & Детерминированное случайное зерно (округляется до целого) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Контракт параметров источника шума (аддитивное офлайн-устройство)}
+\label{tab:noise-params}
+\end{table}
+
+Источник шума в текущей сборке подключён и в цепочку вставок реального времени, и в офлайн-цепочку, но отдельной кнопки установки в GUI пока нет; параметры записываются через проект или MCP. Если записать только \texttt{noise\_level}, получится розовый шум, потому что \texttt{noise\_color} по умолчанию равен 1. Для треска нужны ненулевые и \texttt{noise\_crackle\_density}, и \texttt{noise\_crackle\_level}; если любой из них равен 0, будет тишина. \texttt{noise\_seed} округляется до целого, и то же зерно воспроизводит ту же последовательность.
+
+\subsection{Огибающие следящие устройства: что есть и чего нет}
+
+Детектор формирователя транзиентов — единственное место, где пара следящих устройств проявляется как именованное поведение устройства, и даже там она остаётся внутренней: каждый канал выпрямляет собственный вход, сглаживает его двумя каскадными однополюсными ступенями на 200 Hz, а затем ведёт быстрое следящее устройство на 60 Hz (постоянная времени $\tau \approx 2.7$ ms) и медленное на 4 Hz ($\tau \approx 40$ ms); усиление следует нормированной разности «быстрое минус медленное». При \texttt{transient\_attack} $=1$ атака полной шкалы поднимается до $+8.5$ dB ($\times 2.66$); при \texttt{transient\_sustain} $=1$ падающая огибающая полной шкалы срезается до $-22$ dB ($\times 0.079$); отрицательные значения зеркалят направление, а применяемое усиление жёстко ограничено $\times 8$ ($+18.1$ dB). У детектора нет внешнего ключевого входа и нет стереосвязи: левый и правый каналы держат независимые следящие устройства и слушают только свой канал, поэтому транзиент одного канала не может сформировать другой. Ключ сайдчейна компрессора и гейта (глава 4) — функция динамики; на формирователь транзиентов он не распространяется.
+
+За пределами этого внутреннего детектора устройства огибающего следящего устройства в Yeban нет: нет авто-вау (огибающая, маршрутизированная на частоту среза фильтра) и нет матрицы модуляции, которая могла бы назначить следящее устройство, LFO или огибающую произвольному параметру. Управляющие сигналы следящих устройств внутри формирователя транзиентов и детекторов динамики не выведены наружу и не могут быть маршрутизированы в другое место. Огибающие голосов синтезатора (ADSR) и инструментов SFZ (\texttt{ampeg\_*} и родня) — совсем другое: они запускаются нотой, начинаются на note-on и отпускаются на note-off и формируют собственный голос; они не следуют за уровнем аудио и не могут модулировать другую дорожку. Для движения, управляемого уровнем, сегодня используйте записанную автоматизацию, сайдчейн компрессора для дакинга или сторонний VST3/CLAP авто-вау.
+
+\subsection{Контракт параметров источника шума}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{noise\_level} & Уровень непрерывного шипения (линейное усиление); 0 = выключено & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = белый, 1 = розовый; линейная смесь между ними & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Событий треска в секунду на канал; 0 = выключено & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Пиковый уровень каждого события треска; 0 = выключено & 0–1 & 0 \\
+\texttt{noise\_seed} & Детерминированное случайное зерно (округляется до целого) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Контракт параметров источника шума (аддитивное офлайн-устройство)}
+\label{tab:noise-params}
+\end{table}
+
+В текущей сборке источник шума подключён и в цепочку вставок реального времени, и в офлайн-цепочку, хотя отдельной кнопки установки в GUI пока нет. Запись только \texttt{noise\_level} даёт розовое шипение, потому что \texttt{noise\_color} по умолчанию равен 1. Треску нужны одновременно ненулевые \texttt{noise\_crackle\_density} и \texttt{noise\_crackle\_level}; если любой из них равен 0, треск молчит. \texttt{noise\_seed} округляется до целого, и то же зерно воспроизводит ту же последовательность.
 
 \section{Встроенные устройства, которых в Yeban нет}
 
@@ -157,6 +297,8 @@ Vibrato & Встроен (RT + офлайн) & Использует семейс
 Phaser & Не предоставлено & Нужен каскад all-pass; используйте сторонний VST3/CLAP-эффект \\
 Педаль distortion/overdrive & Не предоставлено & Только tape saturation и soft clipping; не модель педали/кабинета \\
 Amp simulation & Не предоставлено & Без кабинета, без модели микрофона \\
+Огибающее следящее устройство / авто-вау & Не предусмотрено & Следящие устройства существуют только внутри детекторов транзиентов и динамики; используйте автоматизацию или сторонний плагин \\
+Матрица модуляции & Не предусмотрена & Нет маршрутизируемого назначения следящего устройства/LFO/огибающей; огибающие синтезатора и SFZ запускаются нотой \\
 \hline
 \end{tabular}
 \caption{Пробелы во встроенных устройствах модуляции/окраски}

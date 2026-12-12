@@ -27,7 +27,7 @@ export component PresetLibraryDialog inherits Rectangle {
 
     accessible-role: region;
     accessible-id: "preset-library-dialog";
-    accessible-label: @tr("原生预制库");
+    accessible-label: @tr("原生预设库");
 
     TouchArea {
         x: 0;
@@ -49,14 +49,14 @@ export component PresetLibraryDialog inherits Rectangle {
 
         accessible-role: region;
         accessible-id: "preset-library-panel";
-        accessible-label: @tr("原生预制库面板");
+        accessible-label: @tr("原生预设库面板");
 
         UiTitleText {
             x: Tokens.space-6;
             y: Tokens.space-4;
             width: parent.width - 96px;
             height: 24px;
-            text: @tr("原生预制库");
+            text: @tr("原生预设库");
             color: Tokens.gold-bright;
             font-size: Tokens.font-size-xl;
         }
@@ -66,7 +66,7 @@ export component PresetLibraryDialog inherits Rectangle {
             y: 34px;
             width: parent.width - 48px;
             height: 16px;
-            text: @tr("工厂预制与用户库同列；应用会先拍当前轨快照，旁通可恢复。");
+            text: @tr("工厂预设与用户库同列；应用会先拍当前轨快照，旁通可恢复。");
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
             overflow: elide;
@@ -81,7 +81,7 @@ export component PresetLibraryDialog inherits Rectangle {
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "preset-library-close-button";
-            accessible-label: @tr("关闭原生预制库");
+            accessible-label: @tr("关闭原生预设库");
             accessible-action-default => { root.close(); }
 
             UiText {
@@ -131,7 +131,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 height: 24px;
                 text: root.sample-library-status != ""
                     ? root.sample-library-status
-                    : @tr("下载完成后重新打开本面板，六个工厂预制会恢复为可试听/可应用。");
+                    : @tr("下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。");
                 color: root.sample-library-status != "" ? Tokens.gold : Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 overflow: elide;
@@ -207,7 +207,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 border-color: root.has-current-preset ? Tokens.gold-deep : Tokens.line;
                 accessible-role: button;
                 accessible-id: "preset-library-bypass-toggle";
-                accessible-label: @tr("旁通当前轨预制");
+                accessible-label: @tr("旁通当前轨预设");
                 accessible-action-default => {
                     if (root.has-current-preset) { root.bypass-toggle(!root.current-bypassed); }
                 }
@@ -217,7 +217,7 @@ export component PresetLibraryDialog inherits Rectangle {
                     y: 0;
                     width: parent.width;
                     height: parent.height;
-                    text: root.current-bypassed ? @tr("已旁通 · 点击恢复") : @tr("旁通当前轨预制");
+                    text: root.current-bypassed ? @tr("已旁通 · 点击恢复") : @tr("旁通当前轨预设");
                     color: root.has-current-preset ? Tokens.gold-bright : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
                     wrap: word-wrap;
@@ -353,13 +353,13 @@ export component PresetLibraryDialog inherits Rectangle {
                     vertical-alignment: center;
                     accessible-role: text-input;
                     accessible-id: "preset-save-name-input";
-                    accessible-label: @tr("新预制名称");
+                    accessible-label: @tr("新预设名称");
                     accessible-value: root.save-name;
                     accessible-read-only: false;
                     edited => { root.error = ""; }
                     accepted => { root.save-preset(root.save-name, root.save-scope); }
                 }
-                preset-name-touch := TouchArea {
+                TouchArea {
                     x: Tokens.space-3;
                     y: 0px;
                     width: parent.width - Tokens.space-3;
@@ -377,7 +377,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 border-radius: Tokens.radius-sm;
                 accessible-role: button;
                 accessible-id: "preset-save-button";
-                accessible-label: @tr("另存当前轨为预制");
+                accessible-label: @tr("另存当前轨为预设");
                 accessible-action-default => { root.save-preset(root.save-name, root.save-scope); }
 
                 UiText {
@@ -385,7 +385,7 @@ export component PresetLibraryDialog inherits Rectangle {
                     y: 0;
                     width: parent.width;
                     height: parent.height;
-                    text: @tr("另存当前轨为预制");
+                    text: @tr("另存当前轨为预设");
                     color: Tokens.gold-bright;
                     font-size: Tokens.font-size-xs;
                     wrap: word-wrap;
@@ -438,7 +438,7 @@ export component PresetLibraryDialog inherits Rectangle {
 
             accessible-role: list;
             accessible-id: "preset-library-list";
-            accessible-label: @tr("预制列表");
+            accessible-label: @tr("预设列表");
 
             if root.rows.length == 0 : UiText {
                 x: Tokens.space-6;
@@ -446,8 +446,8 @@ export component PresetLibraryDialog inherits Rectangle {
                 width: parent.width - 48px;
                 height: 24px;
                 text: root.sample-library-missing
-                    ? @tr("采样库未安装；下载后六个工厂预制会出现在这里。")
-                    : @tr("用户库里还没有预制；先在当前轨上点「另存当前轨为预制」。");
+                    ? @tr("采样库未安装；下载后六个工厂预设会出现在这里。")
+                    : @tr("用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
             }

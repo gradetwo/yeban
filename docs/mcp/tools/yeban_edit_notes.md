@@ -24,6 +24,88 @@
 | `autoMerge` | `boolean` | 否 | `false`（摘自说明） | [ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` |
 | `mergeCommitMessage` | `string` | 否 | `同手动合并的既有缺省`（摘自说明） | [ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `"merge proposal {id}"`；约束：≤2000 |
 
+## `ops[].kind` 分支（`ops.items.oneOf`，63 个）
+
+> 源自 `schemas/mcp-tools.schema.json`（注册表源码只有顶层参数，逐 kind 形状在 Schema 里）。`kind` 取下列常量之一；未列出 ⇒ `INVALID_PARAMETER_RANGE`。「必填键」省略即缺字段 ⇒ `INVALID_PARAMETER_RANGE`；括号内为类型/值域。
+
+| `kind` | 必填键（除 `kind`） | 可选键 | 多余键 |
+| :--- | :--- | :--- | :--- |
+| `add` | `note`（object） | —（无） | 接受 |
+| `addChord` | `notes`（array） | —（无） | 拒绝 |
+| `addNotes` | `notes`（array） | —（无） | 拒绝 |
+| `delete` | `noteId`（string，长度 26–26） | `clipId`（string，长度 26–26） | 接受 |
+| `move` | `noteId`（string，长度 26–26）、`deltaTick`（integer）、`deltaPitch`（integer，-128–127） | —（无） | 接受 |
+| `velocity` | `noteId`（string，长度 26–26）、`velocity`（integer，0–127） | —（无） | 接受 |
+| `setNoteTiming` | `noteId`（string，长度 26–26）、`startTick`（integer，≥0）、`durationTicks`（integer，≥1） | —（无） | 拒绝 |
+| `setNoteExpression` | `noteId`（string，长度 26–26）、`probability`（number\|null，0–1）、`ratchet`（integer\|null，1–16）、`microTimingTicks`（integer\|null，-240–240） | —（无） | 拒绝 |
+| `setNotePitchShape` | `noteId`（string，长度 26–26）、`newPitchBendCurve`（array）、`newSlide`（—） | —（无） | 拒绝 |
+| `setPitchBendPoint` | `noteId`（string，长度 26–26）、`tick`（integer，≥0）、`cents`（integer\|null，-1200–1200） | —（无） | 拒绝 |
+| `transposeClip` | `deltaPitch`（integer，-128–127） | —（无） | 拒绝 |
+| `quantizeClip` | `gridTicks`（integer，≥1） | `strengthPermille`（integer，0–1000） | 拒绝 |
+| `invertClip` | —（无） | `axisPitch`（integer，0–127） | 拒绝 |
+| `retrogradeClip` | —（无） | —（无） | 拒绝 |
+| `humanizeClip` | `seed`（integer，≥0） | `arAlphaPermille`（integer，0–950）、`model`（string，枚举 `uniform` / `structured`）、`timeJitterTicks`（integer，≥0）、`timingStdTicks`（integer，≥0）、`velocityJitter`（integer，0–127）、`velocityStd`（integer，≥0） | 拒绝 |
+| `velocityShapeClip` | `seed`（integer，≥0） | `accentMin`（integer，2–127）、`comfortMax`（integer，1–127）、`comfortMin`（integer，1–127）、`ghostMax`（integer，1–127）、`ghostMin`（integer，1–127）、`jitter`（integer，0–20）、`strengthPermille`（integer，0–1000） | 拒绝 |
+| `chordStaggerClip` | `seed`（integer，≥0）、`staggerTicks`（integer，1–240） | `direction`（string，枚举 `up` / `down`）、`jitterTicks`（integer，≥0） | 拒绝 |
+| `duplicateClip` | —（无） | `durationTicks`（integer，≥0）、`name`（string，长度 1–∞）、`newClipId`（string，长度 26–26）、`startTick`（integer，≥0）、`trackId`（string，长度 26–26） | 拒绝 |
+| `insertDevice` | `trackId`（string，长度 26–26）、`device`（object） | `slotIndex`（integer，≥0） | 拒绝 |
+| `removeDevice` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26） | —（无） | 拒绝 |
+| `setParam` | `lane`（string，枚举 `TrackVolume` / `TrackPan` / `DeviceParam`）、`value`（number） | `paramIndex`（integer，≥0）、`paramName`（string，长度 0–200）、`slotIndex`（integer，≥0）、`trackId`（string，长度 26–26） | 拒绝 |
+| `setTrackMute` | `value`（boolean） | `trackId`（string，长度 26–26） | 拒绝 |
+| `setTrackSolo` | `value`（boolean） | `trackId`（string，长度 26–26） | 拒绝 |
+| `setTrackPolarity` | `value`（boolean） | `trackId`（string，长度 26–26） | 拒绝 |
+| `setTrackDelay` | —（无） | `delayMs`（number）、`delaySamples`（integer，-4800–4800）、`trackId`（string，长度 26–26） | 拒绝 |
+| `setTrackTune` | `tuneCents`（number，-100–100） | `trackId`（string，长度 26–26） | 拒绝 |
+| `setTransportConfig` | `metronomeEnabled`（boolean）、`countInBars`（integer，0–255）、`launchQuantization`（string，枚举 `Off` / `Bar` / `TwoBars` / `FourBars` / `EightBars` / `HalfBeat` / `QuarterBeat` / `EighthBeat`） | —（无） | 拒绝 |
+| `setTempo` | `bpm`（number，20–999） | —（无） | 拒绝 |
+| `setClipPlacementDuration` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`durationTicks`（integer，≥1） | —（无） | 拒绝 |
+| `setClipPlacementFade` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`fadeInTicks`（integer\|null，≥1）、`fadeOutTicks`（integer\|null，≥1） | —（无） | 拒绝 |
+| `setClipPlacementOffset` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`offsetSamples`（integer，-4800–4800） | —（无） | 拒绝 |
+| `setTrackColor` | `trackId`（string，长度 26–26）、`color`（string\|null） | —（无） | 拒绝 |
+| `setTrackSampler` | `trackId`（string，长度 26–26）、`sampler`（string\|null\|object） | —（无） | 拒绝 |
+| `setClipPlacementMuted` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`muted`（boolean） | —（无） | 拒绝 |
+| `setClipPlacementLoop` | `trackId`（string，长度 26–26）、`placementId`（string，长度 26–26）、`loopEnabled`（boolean）、`loopStartTick`（integer，≥0）、`loopEndTick`（integer，≥0） | —（无） | 拒绝 |
+| `setDeviceBypassed` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`bypassed`（boolean） | —（无） | 拒绝 |
+| `setDeviceName` | `trackId`（string，长度 26–26）、`deviceId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
+| `setClipName` | `clipId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
+| `setClipGain` | `clipId`（string，长度 26–26）、`gainDb`（number） | —（无） | 拒绝 |
+| `setTrackName` | `trackId`（string，长度 26–26）、`name`（string） | —（无） | 拒绝 |
+| `setAuthor` | `author`（string） | —（无） | 拒绝 |
+| `setTitle` | `title`（string，长度 0–200） | —（无） | 拒绝 |
+| `setLyrics` | —（无） | `lines`（array）、`lrcText`（string） | 拒绝 |
+| `setTimeSignature` | `timeSignature`（string） | —（无） | 拒绝 |
+| `setKeySignature` | `keySignature`（object\|null） | —（无） | 拒绝 |
+| `setTempoPoint` | `tick`（integer，≥1）、`bpm`（number\|null，20–999） | —（无） | 拒绝 |
+| `setTimeSignaturePoint` | `tick`（integer，≥1）、`timeSignature`（string\|null） | —（无） | 拒绝 |
+| `setAutomationLane` | `lane`（object） | —（无） | 接受 |
+| `removeAutomationPoint` | `point`（object） | —（无） | 拒绝 |
+| `removeClip` | —（无） | —（无） | 拒绝 |
+| `removeAsset` | `assetHash`（string，长度 64–64） | —（无） | 拒绝 |
+| `setAsset` | `assetHash`（string，长度 64–64） | `license`（string，长度 1–∞）、`originalPath`（string，长度 1–∞） | 拒绝 |
+| `removeTrack` | `trackId`（string，长度 26–26） | —（无） | 拒绝 |
+| `setRoutingGain` | `edgeId`（string，长度 26–26）、`value`（number\|null） | —（无） | 拒绝 |
+| `connectRouting` | `edgeId`（string，长度 26–26）、`sourceNode`（string，长度 26–26）、`destinationNode`（string，长度 26–26）、`edgeKind`（string，枚举 `TrackToBus` / `BusToMaster` / `SendToAux` / `Sidechain`） | `gainDb`（number\|null） | 拒绝 |
+| `disconnectRouting` | `edgeId`（string，长度 26–26） | —（无） | 拒绝 |
+| `addTrack` | `name`（string，长度 1–∞）、`trackKind`（string，枚举 `Midi` / `Audio` / `AuxReturn` / `Master`） | `trackId`（string，长度 26–26） | 拒绝 |
+| `addRoutingNode` | `nodeId`（string，长度 26–26） | —（无） | 拒绝 |
+| `removeRoutingNode` | `nodeId`（string，长度 26–26） | —（无） | 拒绝 |
+| `removeSection` | —（无） | `sectionId`（string，长度 26–26）、`sectionName`（string，长度 1–∞） | 拒绝 |
+| `removeScene` | `sceneId`（string，长度 26–26） | —（无） | 拒绝 |
+| `setSection` | `section`（object） | —（无） | 拒绝 |
+| `setScene` | `scene`（object） | —（无） | 拒绝 |
+
+## `placement.kind` 分支（`placement.oneOf`，5 个）
+
+> 源自 `schemas/mcp-tools.schema.json`（注册表源码只有顶层参数，逐 kind 形状在 Schema 里）。`kind` 取下列常量之一；未列出 ⇒ `INVALID_PARAMETER_RANGE`。「必填键」省略即缺字段 ⇒ `INVALID_PARAMETER_RANGE`；括号内为类型/值域。
+
+| `kind` | 必填键（除 `kind`） | 可选键 | 多余键 |
+| :--- | :--- | :--- | :--- |
+| `add` | —（无） | `durationTicks`（integer，≥1）、`fadeInTicks`（integer，≥1）、`fadeOutTicks`（integer，≥1）、`loopEnabled`（boolean）、`loopEndTick`（integer，≥0）、`loopStartTick`（integer，≥0）、`muted`（boolean）、`placementId`（string，长度 26–26）、`sourceStartSamples`（integer，≥0）、`startTick`（integer，≥0）、`trackId`（string，长度 26–26） | 拒绝 |
+| `move` | `placementId`（string，长度 26–26）、`startTick`（integer，≥0） | —（无） | 拒绝 |
+| `remove` | `placementId`（string，长度 26–26） | —（无） | 拒绝 |
+| `sourceStart` | `placementId`（string，长度 26–26）、`sourceStartSamples`（integer，≥0） | —（无） | 拒绝 |
+| `resize` | `placementId`（string，长度 26–26）、`durationTicks`（integer，≥1） | —（无） | 拒绝 |
+
 ## 错误码
 
 调用失败时 `result.error.code` 取下列之一：

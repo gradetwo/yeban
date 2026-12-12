@@ -42,19 +42,27 @@ fn parse_ieee_80_sample_rate(raw: &[u8; 10]) -> Option<u32> {
     Some(value.round() as u32)
 }
 
-/// 解码内存中的 AIFF / AIFC 字节为 [`DecodedAsset`]。
-pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<DecodedAsset> {
+/// AIFF / AIFC 文件头读数（`COMM` 块）；解码与探针共用同一解析，
+/// 不得为探针另写一份 AIFF 解析器。
+struct AiffHeader {
+    channels: u16,
+    declared_frames: u64,
+    sample_bits: u16,
+    sample_rate: u32,
+    little_endian: bool,
+}
+
+/// 解析 AIFF / AIFC 容器块，返回文件头读数与 `SSND` 音频切片。
+/// `need_audio` 为假时读到 `COMM` 即返回（音频为 `None`），供只读
+/// 文件头的探针用；为真时扫完全部块、音频切片由调用方要求在位。
+fn parse_aiff(bytes: &[u8], need_audio: bool) -> DecodeResult<(AiffHeader, Option<&[u8]>)> {
     if !is_aiff_bytes(bytes) {
         return Err(DecodeError::UnsupportedFormat);
     }
     let is_aifc = &bytes[8..12] == b"AIFC";
     let mut cursor = 12_usize;
 
-    let mut channels: Option<u16> = None;
-    let mut num_frames: Option<u64> = None;
-    let mut sample_bits: Option<u16> = None;
-    let mut sample_rate: Option<u32> = None;
-    let mut little_endian = false;
+    let mut header: Option<AiffHeader> = None;
     let mut ssnd_slice: Option<&[u8]> = None;
 
     while cursor + 8 <= bytes.len() {
@@ -86,6 +94,7 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
                     .map_err(|_| DecodeError::MissingCodecParameters)?;
                 let sr = parse_ieee_80_sample_rate(&sr_bytes)
                     .ok_or(DecodeError::MissingCodecParameters)?;
+                let mut little_endian = false;
                 if is_aifc && chunk.len() >= 22 {
                     let comp = &chunk[18..22];
                     if comp == b"sowt" {
@@ -94,10 +103,23 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
                         return Err(DecodeError::UnsupportedFormat);
                     }
                 }
-                channels = Some(ch);
-                num_frames = Some(u64::from(frames));
-                sample_bits = Some(bits);
-                sample_rate = Some(sr);
+                if ch == 0 {
+                    return Err(DecodeError::MissingCodecParameters);
+                }
+                if !matches!(bits, 8 | 16 | 24 | 32) {
+                    return Err(DecodeError::UnsupportedFormat);
+                }
+                let parsed = AiffHeader {
+                    channels: ch,
+                    declared_frames: u64::from(frames),
+                    sample_bits: bits,
+                    sample_rate: sr,
+                    little_endian,
+                };
+                if !need_audio {
+                    return Ok((parsed, None));
+                }
+                header = Some(parsed);
             }
             b"SSND" => {
                 if chunk.len() < 8 {
@@ -116,10 +138,30 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
         cursor = data_end + (size & 1);
     }
 
-    let ch = channels.ok_or(DecodeError::MissingCodecParameters)?;
-    let sr = sample_rate.ok_or(DecodeError::MissingCodecParameters)?;
-    let bits = sample_bits.ok_or(DecodeError::MissingCodecParameters)?;
-    let declared_frames = num_frames.ok_or(DecodeError::MissingCodecParameters)?;
+    let header = header.ok_or(DecodeError::MissingCodecParameters)?;
+    Ok((header, ssnd_slice))
+}
+
+/// 只读 AIFF / AIFC 文件头（`COMM`）的探针读数，不解码任何帧；
+/// 与 symphonia 腿的 [`crate::decode::MediaProbe`] 同形。
+pub fn probe_aiff_bytes(bytes: &[u8]) -> DecodeResult<crate::decode::MediaProbe> {
+    let (header, _) = parse_aiff(bytes, false)?;
+    Ok(crate::decode::MediaProbe {
+        channels: header.channels,
+        sample_rate: header.sample_rate,
+        // COMM 声明 0 帧时解码腿按 SSND 实际帧数走，探针如实报未知。
+        declared_frames: (header.declared_frames != 0).then_some(header.declared_frames),
+    })
+}
+
+/// 解码内存中的 AIFF / AIFC 字节为 [`DecodedAsset`]。
+pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<DecodedAsset> {
+    let (header, ssnd_slice) = parse_aiff(bytes, true)?;
+    let ch = header.channels;
+    let sr = header.sample_rate;
+    let bits = header.sample_bits;
+    let declared_frames = header.declared_frames;
+    let little_endian = header.little_endian;
     let audio = ssnd_slice.ok_or(DecodeError::MissingCodecParameters)?;
 
     let (bytes_per_sample, pcm_format) = match bits {

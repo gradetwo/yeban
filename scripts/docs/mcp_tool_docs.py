@@ -17,14 +17,18 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS_RS = REPO / "crates" / "yeban-mcp" / "src" / "tools.rs"
+SCHEMA = REPO / "schemas" / "mcp-tools.schema.json"
 OUT = REPO / "docs" / "mcp"
 TOOLS_DIR = OUT / "tools"
+
+KIND_BRANCHES: dict[str, dict[str, dict]] = {}
 
 DEFAULT_RE = re.compile(r"(?:缺省|默认为?)\s*([^\s，。；;)）]{1,24})")
 
@@ -367,6 +371,91 @@ def table_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def kind_branches() -> dict[str, dict[str, list[dict]]]:
+    """逐 `kind` 的 `oneOf` 分支（工具名 → 参数名 → 分支列表）。
+
+    注册表源码（`tools.rs`）只描述顶层参数，`ops[]` / `placement` 的**逐 kind 形状**
+    只存在于 JSON Schema。文档正文原话「见本参数 `items` 的 `oneOf` 分支」过去是悬空
+    引用（页面里没有那一节），所以这里直接把 Schema 的分支读出来渲染成表 —— 单一事实
+    来源仍是 `schemas/mcp-tools.schema.json`，页面不手抄。
+    """
+    if not SCHEMA.exists():
+        return {}
+    data = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    defs = data.get("definitions", {}).get("RegisteredToolArguments", {}).get("$defs", {})
+    out: dict[str, dict[str, list[dict]]] = {}
+    for tool, spec in defs.items():
+        for pname, pspec in (spec.get("properties") or {}).items():
+            if pspec.get("items", {}).get("oneOf"):
+                path, branches = f"{pname}.items.oneOf", pspec["items"]["oneOf"]
+            elif pspec.get("oneOf"):
+                path, branches = f"{pname}.oneOf", pspec["oneOf"]
+            else:
+                continue
+            kinds = [b.get("properties", {}).get("kind", {}).get("const") for b in branches]
+            if all(isinstance(k, str) and k for k in kinds):
+                out.setdefault(tool, {})[pname] = {"path": path, "branches": branches}
+    return out
+
+
+def type_of(prop: dict) -> str:
+    t = prop.get("type")
+    if isinstance(t, list):
+        return "|".join(t)
+    if t:
+        return t
+    if "$ref" in prop:
+        return "object"
+    return "—"
+
+
+def field_brief(name: str, prop: dict) -> str:
+    """`bpm`（number，20–999）式的一格：键名 + 类型/值域，供分支表用。"""
+    bits = [type_of(prop)]
+    lo, hi = prop.get("minimum"), prop.get("maximum")
+    if lo is not None and hi is not None:
+        bits.append(f"{lo:g}–{hi:g}")
+    elif lo is not None:
+        bits.append(f"≥{lo:g}")
+    elif hi is not None:
+        bits.append(f"≤{hi:g}")
+    if prop.get("enum"):
+        vals = " / ".join(f"`{v}`" for v in prop["enum"][:8])
+        bits.append("枚举 " + vals)
+    if prop.get("minLength") or prop.get("maxLength"):
+        bits.append(f"长度 {prop.get('minLength', 0)}–{prop.get('maxLength', '∞')}")
+    cell = f"`{name}`（{'，'.join(bits)}）"
+    return cell.replace("|", "\\|")
+
+
+def render_kind_sections(tool_name: str, branches_by_param: dict[str, dict]) -> list[str]:
+    lines: list[str] = []
+    for pname, spec in branches_by_param.items():
+        branches, path = spec["branches"], spec["path"]
+        label = f"{pname}[].kind" if pname == "ops" else f"{pname}.kind"
+        lines += [
+            "",
+            f"## `{label}` 分支（`{path}`，{len(branches)} 个）",
+            "",
+            f"> 源自 `schemas/mcp-tools.schema.json`（注册表源码只有顶层参数，逐 kind 形状在"
+            f" Schema 里）。`kind` 取下列常量之一；未列出 ⇒ `INVALID_PARAMETER_RANGE`。"
+            f"「必填键」省略即缺字段 ⇒ `INVALID_PARAMETER_RANGE`；括号内为类型/值域。",
+            "",
+            "| `kind` | 必填键（除 `kind`） | 可选键 | 多余键 |",
+            "| :--- | :--- | :--- | :--- |",
+        ]
+        for b in branches:
+            props = b.get("properties") or {}
+            kind = props["kind"]["const"]
+            req = [k for k in b.get("required", []) if k != "kind"]
+            opt = [k for k in props if k != "kind" and k not in req]
+            req_cell = "、".join(field_brief(k, props[k]) for k in req) or "—（无）"
+            opt_cell = "、".join(field_brief(k, props[k]) for k in opt) or "—（无）"
+            extra = "拒绝" if b.get("additionalProperties") is False else "接受"
+            lines.append(f"| `{kind}` | {req_cell} | {opt_cell} | {extra} |")
+    return lines
+
+
 def render_page(tool: dict) -> str:
     name = tool["name"]
     side_effecting = str(tool["sideEffect"] != "none").lower()
@@ -415,6 +504,7 @@ def render_page(tool: dict) -> str:
             f"| `{pname}` | `{pspec.get('type') or '—'}` "
             f"| {'是' if pspec.get('required') else '否'} | {table_cell(default)} | {desc} |"
         )
+    lines += render_kind_sections(name, KIND_BRANCHES.get(name) or {})
     lines += ["", "## 错误码", "", "调用失败时 `result.error.code` 取下列之一：", ""]
     lines += [f"- `{code}`" for code in tool["errors"]] or ["- —（注册表未列错误码）"]
     lines += [
@@ -514,6 +604,8 @@ def load(source: str) -> None:
 def main() -> int:
     source = TOOLS_RS.read_text(encoding="utf-8")
     load(source)
+    global KIND_BRANCHES
+    KIND_BRANCHES = kind_branches()
     tools = parse_tools(source, COMMON, ARRAYS)
     assert tools, "注册表解析出 0 个工具"
     names = [t["name"] for t in tools]
@@ -522,6 +614,8 @@ def main() -> int:
     for tool in tools:
         (TOOLS_DIR / f"{tool['name']}.md").write_text(render_page(tool), encoding="utf-8")
     (OUT / "README.md").write_text(render_index(tools), encoding="utf-8")
+    print(f"kind 分支表：{sum(len(v) for v in KIND_BRANCHES.values())} 个参数、"
+          f"{sum(len(b['branches']) for v in KIND_BRANCHES.values() for b in v.values())} 个分支")
     print(f"生成 {len(names)} 页 + README.md（{sum(n.startswith('yeban_') for n in names)} 个 yeban_*）")
     return 0
 

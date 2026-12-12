@@ -4,7 +4,7 @@
 哪些工具还依赖**宿主注入的 provider**。每条都给出代码出处，与代码不一致时以代码为准。
 
 工具注册表的唯一事实源是 `crates/yeban-mcp/src/tools.rs` 的 `TOOLS`
-（现读：`TOOL_COUNT = 55` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 45`；
+（现读：`TOOL_COUNT = 56` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 46`；
 ⛔ 不要引用任何文档里手抄的旧数字，工具数以这三个常量与注册表为准）。
 
 ---
@@ -78,7 +78,7 @@
 | `MCP-TOOL-EXT-DRUM-GENERATE` | `yeban_generate_drum_pattern` | `MCP-TOOL-EXT-EXPORT-LOGIC` | `yeban_export_logic` |
 | `MCP-TOOL-EXT-EXPORT-ALS` | `yeban_export_als` | `MCP-TOOL-EXT-RENDER-MASTER-START` | `yeban_render_master_start` |
 | `MCP-TOOL-EXT-RENDER-MASTER-STATUS` | `yeban_render_master_status` | `MCP-TOOL-EXT-FREEZE-TRACK` | `yeban_freeze_track` |
-| `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` | | |
+| `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` | `MCP-TOOL-EXT-CLEANUP-UNUSED-ASSETS` | `yeban_cleanup_unused_assets` |
 
 ### 1.3 §7.2 规范十工具的逐工具说明落点（补齐此前无参数说明的 5 个）
 

@@ -112,6 +112,8 @@ Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique mo
 
 \screenshot{device-rack-eq-curve}{A faixa atual tem um EQ inserido; o rack de dispositivos mostra a curva de resposta, o controle deslizante de ganho de graves está visível e a curva não está plana.}
 
+Limites de inclinação e tipo de banda: o corte de graves é um passa-alta RBJ de segunda ordem com uma só inclinação, 12 dB/oct, e \(Q\) Butterworth fixo de \(1/\sqrt{2}\); o passa-baixa é uma escada TPT de quatro polos de cerca de 24 dB/oct. Não há escolha de inclinação 6/12/18/24/48 dB/oct nem opção de ordem; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} e \texttt{drive} (alias \texttt{filter\_drive}) não têm controles GUI e só se escrevem via MCP \texttt{DeviceParam}. As quatro bandas são tipos fixos: não há banda notch, então, após varrer para achar uma ressonância, o substituto é um corte peaking com \(Q=6\); não se pode adicionar nem remover bandas; ambos os picos médios vão até 8000 Hz, e acima de 8 kHz só há a prateleira de agudos. Três escalas de \(Q\) coexistem: o \(Q\) médio 0.3--6 é \(Q\) peaking RBJ (\(Q=6\) equivale a cerca de 0.24 oitava de largura de banda, \(Q=0.9\) a cerca de 1.4 oitava), \texttt{deq\_q} da EQ dinâmica vai de 0.3 a 8, e instrumentos sampler SFZ trazem sua própria EQ ARIA de três bandas (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, tipos \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) com largura de banda em oitavas \texttt{bw\_octaves} (padrão 1.0) e modulação CC---é EQ de timbre interna do instrumento, separada da EQ de canal de quatro bandas; veja o capítulo do sampler do livro de instrumentos.
+
 \section{Arrastar na curva}
 
 O gráfico de resposta também é uma superfície de arraste. Um arraste
@@ -165,6 +167,21 @@ confirma a mudança como um único passo desfazível; se faltarem os
 parâmetros de uma banda no dispositivo, esse bloco mostra "não conectado" e
 os campos ficam desativados, em vez de fingir que funciona.
 
+\section{Análise espectral: sem analisador em tempo real, só as bandas off-line do resumo}
+\label{sec:spectrum-analysis}
+
+Primeiro, a ausência: o Yeban \textbf{não} tem analisador de espectro em tempo real (RTA); durante a reprodução nenhuma curva espectral dança com o sinal. O gráfico do EQ no rack de dispositivos é uma \textbf{curva de resposta em frequência paramétrica} calculada a partir dos quatro parâmetros de banda, de 20 Hz--20 kHz na horizontal e $\pm18$ dB na vertical. Ele desenha como este EQ mudará o sinal, não o espectro do próprio sinal; uma curva parada não significa silêncio, e o formato dela não é a distribuição por bandas do material.
+
+A única análise de energia por bandas é o resumo da música \textbf{off-line} (ferramenta MCP \texttt{get\_song\_overview}); a interface gráfica não tem superfície de análise correspondente. Ela aplica uma STFT sobre o áudio renderizado da música inteira: janela de 4096 amostras, salto de 2048 amostras (50\% de sobreposição), janela de Hann, e soma a energia em 8 bandas: 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Esses limites de banda são a definição fixa; a energia é atribuída conforme a banda em que cada bin FFT cai, sem repartição interpolada.
+
+Esses parâmetros \textbf{não têm opções do usuário}: tamanho FFT, função de janela, proporção de sobreposição e suavização não são ajustáveis, são constantes fixas, e as configurações (settings) não contêm chaves relacionadas. Não procure nas configurações uma ``resolução espectral'' ou ``suavização de análise'' --- não existe.
+
+As energias por banda levam uma \textbf{compensação de inclinação rosa}: corrigidas com inclinação de 4.5 dB/oct referenciada a 1000 Hz antes da comparação, de modo que uma leitura é um ``desvio em relação a um equilíbrio tipo ruído rosa'', não energia bruta. Bandas graves lendo mais baixo e agudas mais alto é o efeito esperado da compensação, não prova de que falta grave ao material.
+
+Regra do piso: quando o áudio é mais curto que uma janela (4096 amostras), ou uma banda não tem energia mensurável, essa banda é registrada como $-120$ dB. É um \textbf{piso de registro, não uma medição real}; leia $-120$ dB como ``sem dados / sem energia'' e não o subtraia de outras bandas.
+
+Esta seção é o ponto de pouso unificado dos temas de análise: a energia por bandas está registrada aqui, as regras de leitura de loudness estão no capítulo~\ref{chap:bus-mastering}, e a ausência de análise de correlação esquerda/direita e de fase está declarada na seção de compatibilidade mono do capítulo~\ref{chap:stereo-image}. Os três lugares apontam uns para os outros; nenhum deles é um analisador em tempo real.
+
 \section{Correções comuns por banda}
 
 \begin{table}[htbp]
@@ -191,6 +208,29 @@ Esses números são pontos de partida, não prescrições. O que importa é se
 uma fonte ainda precisa de tanto espaço no todo. Se duas faixas se
 mascaram, resolva com pan, nível ou arranjo primeiro; o EQ é apenas uma
 ferramenta.
+
+\section{Comparação de decisão: EQ antes ou depois da compressão}
+
+Na mesma voz, EQ primeiro e compressão primeiro soam e se comportam de forma diferente. Não há uma única ordem correta, apenas qual problema é resolvido primeiro. Decida se o problema principal é mascaramento ou dinâmica, e depois faça A/B.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência do setor e fundamento} & \textbf{Entrada no Yeban} \\
+\midrule
+EQ corretivo, depois compressão & Primeiro removem-se mascaramento e ressonâncias; o compressor vê um sinal mais limpo e seu julgamento de limiar é mais confiável. & Perde-se alguma energia antes da dinâmica; após a compressão podem surgir novos picos e é preciso ouvir de novo. & Comum na mixagem pop: EQ subtrativo antes da dinâmica; o fundamento é a separação difundida entre correção e controle dinâmico. & Rack: instale primeiro o EQ, depois o Compressor; verifique a ordem real da cadeia. \\
+Compressão, depois EQ de tom & Os picos são controlados antes dos realces, de modo que movimentos posteriores de EQ não voltam a disparar o compressor. & A compressão muda o equilíbrio espectral; um EQ posterior pode sobrecompensar. & Comum em barramentos e material denso: controlar a dinâmica antes de dar forma; o fundamento é a prática de barramento/masterização. & Instale primeiro o Compressor, depois o EQ; use os botões subir/descer do rack para reordenar a cadeia e compare. \\
+Duas etapas de EQ & Uma etapa corrige problemas e outra dá forma ao tom; diagnóstico e reversão ficam claros. & Dois EQ, mais parâmetros e uma cadeia de inspeção mais longa. & Comum na mixagem profissional: EQ corretivo e de tom como etapas separadas; o fundamento é o ensino e a prática padrão de EQ. & Vários EQ em uma pista; o segundo trata só do tom, não do reparo de picos. \\
+\bottomrule
+\end{tabular}
+\caption{Ordem de EQ e compressão (três colocações)}
+\label{tab:mix-eq-order}
+\end{table}
+
+\noindent\textbf{Conclusão: resolva primeiro o problema principal e depois escolha o segundo dispositivo; não faça uma curva fazer correção, forma e controle de picos ao mesmo tempo.}
 
 \section{Limites e erros comuns}
 
@@ -233,6 +273,7 @@ graves mascara os médios-altos.\\
 \textbf{No Yeban}: Corte primeiro os graves desnecessários em vocais,
 guitarras e teclados com o EQ de modelagem de 4 bandas, e depois
 reavalie a clareza geral antes de aumentar os agudos.
+Note que o corte de graves do Yeban tem uma só inclinação, 12 dB/oct; limpe os subgraves contando com essa inclinação, não com uma mais íngreme.
 \end{tipbox}
 
 \section{Exercício}

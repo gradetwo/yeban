@@ -648,19 +648,19 @@ pub(super) fn arrangement_scroll_viewport_px(ui: &MainWindow) -> f32 {
 }
 
 /// 用**给定的**横向偏移重投影（全量重投影入口）。
+///
+/// ⚠ 这里必须是 [`ProjectionDirtyDomains::ALL`]，不能挑子集：本入口服务于「任意一次提交
+/// 之后重投影」，而提交可能增删轨道与器件（鼓机生成就是 `Op::AddTrack` + 片段）。曾经只
+/// 传 `TIMELINE_AUTOMATION | SESSION_CLIPS`，导致鼓机生成后编曲区仍 0 轨、混音台缺新条，
+/// 数据里却已有新轨（ISS-MXJDVLQS-6FD30E）。视图本身已经是全量重建，省下的域更新远小于
+/// 视图构造的成本，挑子集只会让界面与数据分叉。
 pub(super) fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     let view = some_or_return!(
         port.with_project(|project| project_with_view_state(project, ui).ok())
             .flatten()
     );
     let width = slint::ComponentHandle::window(ui).size().width as f32;
-    apply_view_domains(
-        ui,
-        &view,
-        width,
-        next.max(0.0),
-        ProjectionDirtyDomains::TIMELINE_AUTOMATION.union(ProjectionDirtyDomains::SESSION_CLIPS),
-    );
+    apply_view_domains(ui, &view, width, next.max(0.0), ProjectionDirtyDomains::ALL);
 }
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
@@ -1678,13 +1678,19 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                     click_x,
                     local_y,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                     height_px,
                     snap_ticks,
                 ))
             }) else {
+                // T-FIX-2016889：找不到泳道不是静默理由——手势已发生，
+                // 必须响亮说明没生效（与删除/切曲线的未命中口径一致）。
+                report_rejected_with_reason(&ui, "自动化点编辑", "点击不在泳道带内或泳道不存在");
                 return;
             };
+            if ops.is_empty() {
+                report_rejected_with_reason(&ui, "自动化点编辑", "此处没有可编辑的自动化泳道");
+            }
             if !ops.is_empty() {
                 let modified = match ops.first() {
                     Some(yeban_model::Op::SetAutomationPoint {
@@ -1757,13 +1763,17 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
                     click_x,
                     local_y,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                     height_px,
                     snap_ticks,
                 ))
             }) else {
+                report_rejected_with_reason(&ui, "自动化点新增", "点击不在泳道带内或泳道不存在");
                 return;
             };
+            if ops.is_empty() {
+                report_rejected_with_reason(&ui, "自动化点新增", "此处没有可新增点的自动化泳道");
+            }
             if !ops.is_empty() {
                 if port
                     .commit_ops_with_origin(
@@ -1845,7 +1855,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     x,
                     local_y,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                     height,
                     snap_ticks,
                 )
@@ -1877,12 +1887,13 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                         (grab_x, grab_local_y),
                         (drop_x, drop_local_y),
                         scroll_x,
-                        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                        roll_ticks_per_pixel(&ui),
                         height,
                         snap_ticks,
                     );
                     // T-FIX-2016161：空 op 有两种完全不同的原因 —— 点还在、只是没挪动
-                    // （0 像素或同一取值，静默是对的）；点已经不在原处（按下后被别的
+                    // （落点吸附后与原点相同，T-FIX-2016889 起响亮说明保持原值）；
+                    // 点已经不在原处（按下后被别的
                     // 写者改过 / 泳道被折叠），那是真的没生效，必须响亮报出来，
                     // 否则用户只会看到"拖了但没反应、撤销也没得撤"。
                     let grabbed = !ops.is_empty()
@@ -1892,7 +1903,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                             grab_x,
                             grab_local_y,
                             scroll_x,
-                            crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                            roll_ticks_per_pixel(&ui),
                             height,
                             snap_ticks,
                         )
@@ -1935,15 +1946,24 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window(&ui, &port, true);
                 return;
             }
-            if !ops.is_empty()
-                && port
-                    .commit_ops_with_origin(
-                        now_ms(),
-                        yeban_model::OpOrigin::UserUi,
-                        "drag automation point",
-                        ops,
-                    )
-                    .is_err()
+            if ops.is_empty() {
+                // T-FIX-2016889：点还在、落点吸附后与原点相同——不是
+                // 「没反应」，必须响亮说明保持原值（零位移单击已在手势层
+                // 分发为改值/新增/切曲线，不再走这里）。
+                crate::etr!("[yeban-app] 自动化点未移动：落点与原点相同，保持原值");
+                report_notice(
+                    &ui,
+                    &crate::tr!("自动化点未移动：落点与原点相同（吸附后），已保持原值。"),
+                    false,
+                );
+            } else if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "drag automation point",
+                    ops,
+                )
+                .is_err()
             {
                 report_rejected(&ui, "自动化点拖动");
             }
@@ -1979,7 +1999,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                 ))
             }) else {
                 return;
@@ -2049,14 +2069,14 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 }
                 Ok((
                     ops,
-                    lane.write_label,
+                    lane.write_mode,
                     lane.track_name.clone(),
                     lane.target_label.clone(),
                 ))
             }) else {
                 return;
             };
-            let (ops, write_label, track_name, target_label) = match planned {
+            let (ops, write_mode, track_name, target_label) = match planned {
                 Ok(v) => v,
                 Err(reason) => {
                     report_rejected(&ui, reason);
@@ -2083,12 +2103,13 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 return;
             }
             if let Some(next_mode) = next_mode {
+                let lang = current_language();
                 report_notice(
                     &ui,
-                    &format!(
+                    &crate::trf!(
                         "自动化写入模式：{} → {}（{} · {}）",
-                        write_label,
-                        crate::automation::write_label_in(next_mode, current_language()),
+                        crate::automation::write_label_in(write_mode, lang),
+                        crate::automation::write_label_in(next_mode, lang),
                         track_name,
                         target_label
                     ),
@@ -2218,7 +2239,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                 ))
             }) else {
                 return;
@@ -3134,10 +3155,13 @@ pub fn dragged_pan(start_pan: f32, delta_px: f32) -> f32 {
 /// 声相 UIA `SetValue` 的纯函数：百分比（`-100..=100`，与 `accessible-value-minimum/
 #[must_use]
 pub fn pan_from_set_value(value: f32) -> Option<f32> {
-    if !value.is_finite() {
+    // T-FIX-2016744（裁决 3931 F-02）：越界不得静默钳位。域外（含非有限）
+    // 一律 None，调用方走 report_rejected_with_reason 可见拒绝、值保持不变；
+    // 轨道声相与主控声相共用本函数，两处口径一致。
+    if !value.is_finite() || !(-100.0..=100.0).contains(&value) {
         return None;
     }
-    Some((value / 100.0).clamp(-1.0, 1.0))
+    Some(value / 100.0)
 }
 
 /// 声相 `f32` → 千分之一整数（**唯一**口径，与投影同源：`bridge.rs:2093`）。
@@ -3669,7 +3693,12 @@ pub(super) fn commit_mixer_pan(
         new_val: new_pan,
     }];
     let mut is_auto_record = false;
-    if matches!(target, MixerTarget::Track { .. }) && ui.get_playing() {
+    // T-FIX-2016743（裁决 3931 F-01）：武装 Touch 泳道在停止态的 UIA 写入也必须
+    // 生成 touch 点位。`track_pan_values`（UIA 读回源）恒取自动化求值，旧代码只在
+    // 播放中写点位，停止时仅提交静态值，读回仍为旧自动化值而名称已是新值，造成
+    // name/value 分叉。`record_automation_touch_ops` 本身只在写模式非 Off 时出点，
+    // 未武装轨不受影响。
+    if matches!(target, MixerTarget::Track { .. }) {
         let tick = playhead_tick(ui);
         let auto_ops = port
             .with_project(|project| {
@@ -4150,7 +4179,11 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             let track_id = some_or_return!(track_id_at(&ui, index));
             let state = some_or_return!(mixer_track_state(&port, &track_id));
             let Some(next_pan) = pan_from_set_value(value) else {
-                report_rejected(&ui, "声相设置");
+                report_rejected_with_reason(
+                    &ui,
+                    "声相设置",
+                    "声相百分比超出 -100 到 100 的范围或不是有限值",
+                );
                 return;
             };
             let target = MixerTarget::Track { index, track_id };
@@ -4223,7 +4256,11 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             let track_id = some_or_return!(master_track_id(&port));
             let state = some_or_return!(mixer_track_state(&port, &track_id));
             let Some(next_pan) = pan_from_set_value(value) else {
-                report_rejected(&ui, "主控声相设置");
+                report_rejected_with_reason(
+                    &ui,
+                    "主控声相设置",
+                    "声相百分比超出 -100 到 100 的范围或不是有限值",
+                );
                 return;
             };
             let target = MixerTarget::Master { track_id };
@@ -4728,7 +4765,10 @@ pub fn audio_device_status_line(
         name,
         negotiated.sample_rate,
         negotiated.channels,
-        negotiated.buffer_label()
+        match negotiated.buffer_frames() {
+            Some(frames) => crate::trf!("固定 {} 帧", frames),
+            None => crate::tr!("后端默认"),
+        }
     );
     if let Some(ms) = negotiated.nominal_latency_ms() {
         line.push_str(&crate::trf!("（约 {} ms，名义值）", format!("{ms:.1}")));
@@ -6427,77 +6467,125 @@ pub fn wire_audio_settings(
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
         let audio_open_driver = audio_open_driver.clone();
-        ui.on_audio_buffer_size_picked(move |index| {
-            let ui = upgrade_ui!(weak);
-            let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
-                .get(index as usize)
-                .copied()
-            else {
-                return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
-            };
-            let previous = crate::settings::load().audio_buffer_size;
-            crate::settings::save_audio_buffer_size_async(Some(frames));
-            report_pending_settings_warnings(&ui);
-            ui.set_audio_buffer_size_index(index);
-            ui.set_buffer_samples(frames as i32);
-            match port.with_project(|project| {
-                (
-                    apply_stored_sample_rate(yeban_engine::device::EngineConfig::from_project(
-                        project,
-                    )),
-                    project.audio_config.block_size.frames(),
-                )
-            }) {
-                Some((mut config, project_block_frames)) => {
-                    config.block_frames = frames;
-                    let production_ok = Rc::clone(&production);
-                    let state_ok = Rc::clone(&state);
-                    spawn_async_audio_device_open(
-                        &ui,
-                        weak.clone(),
-                        &audio_open_driver,
-                        config,
-                        &format!("正在切换缓冲大小为 {frames} 帧…"),
-                        move |ui| {
-                            let notice = state_ok.borrow().panel_notice.clone();
-                            refresh_audio_status_line(ui, &production_ok, &notice);
-                            report_notice(
-                                ui,
-                                &format!("缓冲大小已切换为 {frames} 帧（已生效并保存）。"),
-                                false,
-                            );
-                        },
-                        move |ui, error| {
-                            crate::settings::save_audio_buffer_size_async(previous);
-                            report_pending_settings_warnings(ui);
-                            let fallback = crate::settings::resolve_audio_buffer_frames(
-                                previous,
-                                project_block_frames,
-                            );
-                            ui.set_audio_buffer_size_index(
-                                crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
-                                    .iter()
-                                    .position(|value| *value == fallback)
-                                    .unwrap_or(1) as i32,
-                            );
-                            ui.set_buffer_samples(fallback as i32);
-                            let text = format!("切换缓冲大小失败：{error}；已回退到原档位");
-                            ui.set_audio_device_status(text.clone().into());
-                            ui.set_toast_message(text.into());
-                            ui.set_toast_is_error(true);
-                            ui.set_show_floating_toast(true);
-                        },
-                    );
+        // ⭐ T-FIX-2016853：缓冲改档逻辑只定义一次——设置面板选择器与走带栏
+        // 溢出菜单「缓冲区：N smp」行共用（存 settings → 异步重开设备 →
+        // 成功按协商结果报已生效/后端默认，失败回退三处）。走带栏旧假热切换
+        // （只改读数 + 编造 DSP CPU%）已删除。
+        type ApplyBufferSize = Rc<dyn Fn(&MainWindow, u32)>;
+        let apply_buffer_size: ApplyBufferSize = {
+            let weak = weak.clone();
+            let production = Rc::clone(&production);
+            let state = Rc::clone(&state);
+            let port = Rc::clone(&port);
+            let audio_open_driver = audio_open_driver.clone();
+            Rc::new(move |ui: &MainWindow, frames: u32| {
+                let previous = crate::settings::load().audio_buffer_size;
+                crate::settings::save_audio_buffer_size_async(Some(frames));
+                report_pending_settings_warnings(ui);
+                if let Some(index) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                    .iter()
+                    .position(|value| *value == frames)
+                {
+                    ui.set_audio_buffer_size_index(index as i32);
                 }
-                None => {
-                    report_notice(
-                        &ui,
-                        &format!("缓冲大小已保存为 {frames} 帧（下次打开工程时生效）。"),
-                        false,
-                    );
+                ui.set_buffer_samples(frames as i32);
+                match port.with_project(|project| {
+                    (
+                        apply_stored_sample_rate(yeban_engine::device::EngineConfig::from_project(
+                            project,
+                        )),
+                        project.audio_config.block_size.frames(),
+                    )
+                }) {
+                    Some((mut config, project_block_frames)) => {
+                        config.block_frames = frames;
+                        let production_ok = Rc::clone(&production);
+                        let state_ok = Rc::clone(&state);
+                        spawn_async_audio_device_open(
+                            ui,
+                            weak.clone(),
+                            &audio_open_driver,
+                            config,
+                            &crate::device_switch_text::buffer_switch_pending_text(frames),
+                            move |ui| {
+                                let notice = state_ok.borrow().panel_notice.clone();
+                                refresh_audio_status_line(ui, &production_ok, &notice);
+                                let fixed_block_accepted = production_ok
+                                    .borrow()
+                                    .engine_handle()
+                                    .borrow()
+                                    .device_negotiated()
+                                    .is_some_and(|negotiated| negotiated.fixed_block_accepted);
+                                report_notice(
+                                    ui,
+                                    &crate::device_switch_text::buffer_switch_success_text(
+                                        frames,
+                                        fixed_block_accepted,
+                                    ),
+                                    false,
+                                );
+                            },
+                            move |ui, error| {
+                                crate::settings::save_audio_buffer_size_async(previous);
+                                report_pending_settings_warnings(ui);
+                                let fallback = crate::settings::resolve_audio_buffer_frames(
+                                    previous,
+                                    project_block_frames,
+                                );
+                                ui.set_audio_buffer_size_index(
+                                    crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                                        .iter()
+                                        .position(|value| *value == fallback)
+                                        .unwrap_or(1) as i32,
+                                );
+                                ui.set_buffer_samples(fallback as i32);
+                                let text = crate::device_switch_text::buffer_switch_failure_text(
+                                    &error.to_string(),
+                                );
+                                ui.set_audio_device_status(text.clone().into());
+                                ui.set_toast_message(text.into());
+                                ui.set_toast_is_error(true);
+                                ui.set_show_floating_toast(true);
+                            },
+                        );
+                    }
+                    None => {
+                        report_notice(
+                            ui,
+                            &crate::device_switch_text::buffer_switch_saved_text(frames),
+                            false,
+                        );
+                    }
                 }
-            }
-        });
+            })
+        };
+        {
+            let apply = Rc::clone(&apply_buffer_size);
+            ui.on_audio_buffer_size_picked(move |index| {
+                let ui = upgrade_ui!(weak);
+                let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                    .get(index as usize)
+                    .copied()
+                else {
+                    return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
+                };
+                apply(&ui, frames);
+            });
+        }
+        {
+            let weak = ui.as_weak();
+            let apply = Rc::clone(&apply_buffer_size);
+            ui.on_hot_swap_buffer_size(move |samples| {
+                let ui = upgrade_ui!(weak);
+                let Ok(frames) = u32::try_from(samples) else {
+                    return;
+                };
+                if !crate::settings::AUDIO_BUFFER_SIZE_OPTIONS.contains(&frames) {
+                    return; // 非档位值不猜、不改（⛔ 不静默近似）。
+                }
+                apply(&ui, frames);
+            });
+        }
     }
 
     {
@@ -6687,7 +6775,13 @@ pub(super) fn commit_sampler_binding_to(
         report_rejected(ui, "更换音源");
         return SamplerBindOutcome::Failed;
     }
-    refresh_undo_window(ui, port, true);
+    // T-FIX-2016616：换采样器只动轨采样器列 + 乐器标签/机架面，
+    // 子集域重投影，不付全量五域（音源库切换乐器迟滞面）。
+    refresh_undo_window_domains(
+        ui,
+        port,
+        Some(ProjectionDirtyDomains::TRACKS_MIXER.union(ProjectionDirtyDomains::DEVICES_ROUTING)),
+    );
     SamplerBindOutcome::Committed
 }
 
@@ -6939,7 +7033,12 @@ pub(super) fn wire_mixer_switch(
                 mixer_switch_commit_message(which),
             ),
         };
+        // T-FIX-2016736 F4: 提交前先乐观翻转开关行——提交后的全量重投影
+        // （`refresh_undo_window`）冷启动时可达数百毫秒，首击的视觉反馈不得等它。
+        // 模型仍是唯一真源：提交成功后重投影回填同一值；提交失败时按模型读数还原。
+        preview_mixer_switch(&ui, index, which, !switch_value(&state, which));
         if port.commit_ops(now_ms(), message, vec![op]).is_err() {
+            preview_mixer_switch(&ui, index, which, switch_value(&state, which));
             report_rejected(&ui, "静音/独奏");
             return;
         }
@@ -6948,6 +7047,40 @@ pub(super) fn wire_mixer_switch(
     match which {
         MixerSwitch::Mute => ui.on_mixer_mute_toggle(handler),
         MixerSwitch::Solo => ui.on_mixer_solo_toggle(handler),
+    }
+}
+
+/// 混音开关的**模型读数**（提交前后的同一口径；乐观预览与失败还原共用）。
+fn switch_value(state: &MixerTrackState, which: MixerSwitch) -> bool {
+    match which {
+        MixerSwitch::Mute => state.mute,
+        MixerSwitch::Solo => state.solo,
+    }
+}
+
+/// 只改开关行，不碰工程、不重建模型（与 `preview_macro_value` 同款就地写模式）。
+fn preview_mixer_switch(ui: &MainWindow, index: i32, which: MixerSwitch, value: bool) {
+    use slint::Model as _;
+    let Ok(idx) = usize::try_from(index) else {
+        return;
+    };
+    let model = match which {
+        MixerSwitch::Mute => ui.get_track_mutes(),
+        MixerSwitch::Solo => ui.get_track_solos(),
+    };
+    if let Some(vec_model) = model.as_any().downcast_ref::<VecModel<bool>>()
+        && idx < vec_model.row_count()
+    {
+        vec_model.set_row_data(idx, value);
+        return;
+    }
+    let mut switches: Vec<bool> = model.iter().collect();
+    if idx < switches.len() {
+        switches[idx] = value;
+        match which {
+            MixerSwitch::Mute => ui.set_track_mutes(booleans(&switches)),
+            MixerSwitch::Solo => ui.set_track_solos(booleans(&switches)),
+        }
     }
 }
 
@@ -7065,7 +7198,7 @@ pub(super) fn apply_pending_sample_library_download(
             ui.set_sample_library_status("采样库下载已取消（未留下半成品）".into());
         }
         Err(error) => {
-            ui.set_sample_library_status(format!("采样库下载失败：{error}").into());
+            ui.set_sample_library_status(crate::l9!(current_language(); format!("采样库下载失败：{error}"); format!("Sample library download failed: {error}"); format!("Échec du téléchargement de la bibliothèque d'échantillons : {error}"); format!("Error al descargar la biblioteca de muestras: {error}"); format!("Falha ao baixar a biblioteca de amostras: {error}"); format!("サンプルライブラリのダウンロードに失敗しました：{error}"); format!("샘플 라이브러리 다운로드 실패: {error}"); format!("Не удалось скачать библиотеку сэмплов: {error}"); format!("Download der Sample-Bibliothek fehlgeschlagen: {error}")).into());
         }
     }
     ui.set_sample_library_downloading(false);

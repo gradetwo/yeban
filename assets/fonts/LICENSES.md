@@ -52,14 +52,15 @@
 
 - `UiMonoText` (`tokens.slint`, 全界面 36 处使用) —— `font-family: Tokens.font-mono`, 无 `font-weight`;
 - `transport_bar.slint:2174` 的 BPM 输入框（`bpm-input := ImeAwareTextInput`）—— `font-family: Tokens.font-mono`, 无 `font-weight`;
-- `UiSerifText` (`tokens.slint`, 全界面**只有** `arrangement_view.slint:563` 一处 —— 章节名；该文件是死文件，不在活树中，活界面中无 `UiSerifText` 渲染) ——
-  `font-family: Tokens.font-serif`, 无 `font-weight`。
+- `UiSerifText`（**已删除**：2026-12-12 元素 id 盘点核实它零实例化、零 Rust 引用，
+  唯一历史使用点 `arrangement_view.slint:563` 是早已不在活树的死文件；本条留档只为说明
+  `Tokens.font-serif` 族为何仍按 400 打包）。
 
 ⇒ 这两族在本 UI 上**只被请求 400**。带 `Bold` / `Medium` 的字面是**没有使用点**的字节:
 `JetBrains Mono` 每个字面约 274 KB, 而 `Noto Serif SC` 每个多带一个真字面大约要再花
 **3–4 MB** (CJK 字面共享的字形骨架在 CFF 里虽然能省, 但每字面仍各有 charstring)。
 因此本次**只带 Regular**, 并把这件事登记在 `manifest.json` 的 `note` 里 ——
-若日后 `UiMonoText` / `UiSerifText` 要加 `font-weight`, **必须同时**补打包对应字面,
+若日后 `UiMonoText`（或重新引入 serif 字面组件）要加 `font-weight`, **必须同时**补打包对应字面,
 否则 Slint 会退回合成加粗 (模糊) 或落到系统兜底族。
 
 ## 3. `Noto Serif SC` 的子集: 口径与复现 (这是唯一一个**改过**的字节)

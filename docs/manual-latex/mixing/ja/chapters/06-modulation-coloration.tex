@@ -25,33 +25,121 @@
 
 コーラス、フランジャー、ビブラート、フェイザーはいずれも第一の種類に属する（フェイザーはディレイラインではなくオールパスフィルターの縦続を使う）。Yeban にはコーラス（\texttt{chorus\_*}）、フランジャー（\texttt{flanger\_*}）、ビブラート（\texttt{vibrato\_*}）の変調ディレイインサートが内蔵されており（\texttt{rate\_hz}、\texttt{depth\_ms}、\texttt{delay\_ms}、\texttt{feedback}、\texttt{mix}、\texttt{stereo\_phase} を備える）、フェイザーはまだ内蔵されていない。ディストーション、オーバードライブ、アンプシミュレーションは第二の種類に属し、Yeban に独立したギター用ディストーションペダルやキャビネットシミュレーションはない。ソフトクリッピングとテープサチュレーションが、この一族の実在する二員である。ビットクラッシングは第三の種類に属し、内蔵されている。「コーラスは変調ディレイの一種」と書くほうが、「コーラスはリバーブの一種」と書くより正確である。
 
+上の \texttt{rate\_hz} などは接尾辞にすぎない。完全なパラメータ名には族プレフィックスが必要で、例えば \texttt{chorus\_rate\_hz}、\texttt{flanger\_rate\_hz}、\texttt{vibrato\_rate\_hz} のように書く。六つの接尾辞の範囲は、\texttt{rate\_hz} 0--20 Hz、\texttt{depth\_ms} 0--10 ms、\texttt{delay\_ms} 0--30 ms、\texttt{feedback} $-0.9$--$0.9$（負で位相反転）、\texttt{mix} 0--1（0 = ドライ、デバイスは進まない）、\texttt{stereo\_phase} 0--1 周期である。次の表に、効果ごとに分けて全名と初期値の組み合わせを示す。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{chorus\_rate\_hz} & LFO レート & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & 変調の深さ & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & 基準ディレイ & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & フィードバック（負で位相反転） & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & ドライ／ウェット比（0 = ドライ、進まない） & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & 右チャンネル LFO の位相ずれ（周期） & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & LFO レート & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & 変調の深さ & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & 基準ディレイ & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & フィードバック（負で位相反転） & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & ドライ／ウェット比（0 = ドライ、進まない） & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & 右チャンネル LFO の位相ずれ（周期） & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & LFO レート & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & 変調の深さ & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & 基準ディレイ & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & フィードバック（負で位相反転） & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & ドライ／ウェット比（0 = ドライ、進まない） & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & 右チャンネル LFO の位相ずれ（周期） & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{変調ディレイのパラメータ（コーラス／フランジャー／ビブラート）}
+\label{tab:modulation-params}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.20\linewidth}llll@{}}
+\hline
+パラメータ（族プレフィックス付き全名） & 意味 & クランプ範囲 & Chorus 初期値 & Flanger 初期値 & Vibrato 初期値 \\
+\hline
+\texttt{chorus\_rate\_hz} / \texttt{flanger\_rate\_hz} / \texttt{vibrato\_rate\_hz} & LFO レート & 0–20 Hz & 0.5 & 0.3 & 5 \\
+\texttt{chorus\_depth\_ms} / \texttt{flanger\_depth\_ms} / \texttt{vibrato\_depth\_ms} & モジュレーション深度 & 0–10 ms & 8 & 4 & 4 \\
+\texttt{chorus\_delay\_ms} / \texttt{flanger\_delay\_ms} / \texttt{vibrato\_delay\_ms} & ベースディレイ & 0–30 ms & 15 & 1 & 5 \\
+\texttt{chorus\_feedback} / \texttt{flanger\_feedback} / \texttt{vibrato\_feedback} & フィードバック（負で反転） & −0.9–0.9 & 0 & 0.4 & 0 \\
+\texttt{chorus\_mix} / \texttt{flanger\_mix} / \texttt{vibrato\_mix} & ドライ／ウェット & 0–1 & 0.4 & 0.5 & 1.0 \\
+\texttt{chorus\_stereo\_phase} / \texttt{flanger\_stereo\_phase} / \texttt{vibrato\_stereo\_phase} & 右チャンネル LFO 位相オフセット & 0–1 周期 & 0.5 & 0 & 0 \\
+\hline
+\end{tabular}
+\caption{モジュレーション族パラメータ（Chorus/Flanger/Vibrato。Phaser はない）}
+\label{tab:modulation-params}
+\end{table}
+
+モジュレーション族は Chorus、Flanger、Vibrato の3族のみで、Phaser はない。パラメータ全名には族プレフィックスが付く（例 \texttt{chorus\_rate\_hz}、\texttt{flanger\_depth\_ms}、\texttt{vibrato\_mix}）。範囲外の値は上表の範囲にクランプされる。MCP エフェクト契約に modulation グループはなく、この組はプロジェクト／デバイスパラメータで書き込む。
+
 \section{Yeban の内蔵音色付けチェーン}
 
 オフライン／全曲書き出しのインサート順は次のとおりである。
 
 \begin{center}
-\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=2.0mm, scale=0.66, transform shape]
   \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {サンプルディレイ};
   \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {ノイズ};
-  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {チャンネルストリップ};
-  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {トランジェント};
+  \node[draw, rounded corners, right=of ns, minimum width=12mm, minimum height=6.5mm] (gt) {ゲート};
+  \node[draw, rounded corners, right=of gt, minimum width=15mm, minimum height=6.5mm] (cs) {チャンネルストリップ};
+  \node[draw, rounded corners, right=of cs, minimum width=16mm, minimum height=6.5mm] (md) {モジュレーション};
+  \node[draw, rounded corners, right=of md, minimum width=13mm, minimum height=6.5mm] (tr) {トランジェント};
   \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {テープ};
   \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {クラッシャー};
-  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {クリッパー};
+  \node[draw, rounded corners, right=of cr, minimum width=12mm, minimum height=6.5mm] (cb) {コーム};
+  \node[draw, rounded corners, right=of cb, minimum width=13mm, minimum height=6.5mm] (cl) {クリッパー};
   \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {リバーブ／コンボ／ディレイ};
   \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {リミッター};
   \draw[->] (sd) -- (ns);
-  \draw[->] (ns) -- (cs);
-  \draw[->] (cs) -- (tr);
+  \draw[->] (ns) -- (gt);
+  \draw[->] (gt) -- (cs);
+  \draw[->] (cs) -- (md);
+  \draw[->] (md) -- (tr);
   \draw[->] (tr) -- (tp);
   \draw[->] (tp) -- (cr);
-  \draw[->] (cr) -- (cl);
+  \draw[->] (cr) -- (cb);
+  \draw[->] (cb) -- (cl);
   \draw[->] (cl) -- (rv);
   \draw[->] (rv) -- (lm);
 \end{tikzpicture}
 \end{center}
 
 現行のリアルタイムエンジンとオフラインレンダラーは同じインサート投影（チャンネルストリップ、ノイズゲート、トランジェントシェイパー、テープサチュレーション、ビットクラッシャー、ソフトクリッパー、コムフィルター、コーラス／フランジャー／ビブラート変調、リバーブ／コンボリューション／ディレイ、サンプルディレイ、ノイズ源、リミッター）を共有しているため、これら内蔵の音色付け・モジュレーション段はライブモニタリングとオフライン書き出しの間で一致する。ただしデバイスラックはまだすべての段に専用 GUI ノブを公開していないため、いくつかのパラメータ群はプロジェクトデータまたは MCP 経由で書き込む点に留意すること。
+
+\section{コーラスとフランジャー：変調ディレイのパラメータ}
+
+コーラスとフランジャーは、同じ変調ディレイ・デバイスの2つの調整であり、同じ6つのパラメータを共有します。正式名にはファミリー接頭辞が付き、\texttt{chorus\_rate\_hz} から \texttt{chorus\_stereo\_phase}、\texttt{flanger\_rate\_hz} から \texttt{flanger\_stereo\_phase} までです。表には共通の接尾辞を示します。コーラスの初期値は長めの基準ディレイでフィードバックなし、フランジャーは非常に短い基準ディレイで強いフィードバックです。そのため同じデバイスでも、一方は広がり、他方は掃引するコームとして聞こえます。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+接尾辞 & 意味 & 範囲 & コーラス & フランジャー \\
+\hline
+\texttt{rate\_hz} & LFO レート & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & 変調の深さ（ディレイの振れ幅） & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & 基準ディレイ & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & フィードバック量；負値は再循環する wet 信号を反転 & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & dry/wet バランス；0 = dry のみ、1 = wet のみ & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & 右チャンネル LFO の位相オフセット（周期単位） & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{コーラス／フランジャーのパラメータ契約（共通接尾辞、ファミリー別初期値）}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{書き込みの意味。}各接尾辞は接頭辞の後に短い別名も受け付けます：\texttt{rate}、\texttt{depth}、\texttt{delay}、\texttt{fb}、\texttt{wet}、\texttt{phase}（つまり \texttt{chorus\_fb} や \texttt{flanger\_wet} が有効）。名前の大文字・小文字は区別しません。値は表のネイティブ単位の絶対値で、範囲外は範囲内にクランプされ、有限でない値は範囲の下限に落ちます。デバイスで最初に認識された変調パラメータがそのファミリーを決め、書かれていないパラメータはそのファミリーの初期値で補われます。同じデバイス上の別ファミリーのパラメータ（\texttt{vibrato\_*} を含む）は無視されます。1デバイスは1ファミリーなので、コーラスとフランジャーを併用する場合は別々のデバイスを使ってください。\texttt{mix} = 0 ではデバイスは非アクティブで、ディレイラインも LFO も一切進まず、dry 信号がそのまま通過します。
+
+\textbf{LFO と位相の挙動。}LFO は正弦波のみで、波形セレクタはありません。瞬時の読み出しディレイは \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$ で、最小1サンプルにクランプされます。そのため深さが基準ディレイより大きい場合（フランジャーの初期値がこれに当たります）は、各周期の一部がその最小値に張り付きます。正の \texttt{feedback} はコームのピークを強め、負のフィードバックは再循環する wet 信号を反転してピークとノッチを入れ替えます。\texttt{stereo\_phase} の初期値はファミリーで異なります：コーラスは 0.5 周期で、右 LFO が左に対して半周期ずれて広がりを作り、フランジャーは 0 で両チャンネルが同調して掃引し、コームの一貫性を保ちます。1周期（1）は 0 の開始点に戻ります。
 
 \section{テープサチュレーション}
 
@@ -64,16 +152,16 @@
 \hline
 パラメータ & 意味 & 範囲 & 初期値 \\
 \hline
-\texttt{tape\_drive} & サチュレーションのドライブ $g=1+9d$ & 0〜1 & 0 \\
-\texttt{tape\_mix} & ドライ／ウェット。0 はドライ通過 & 0〜1 & 0 \\
-\texttt{tape\_trim\_db} & 出力トリム & $-24$〜$24$ dB & 0 \\
-\texttt{tape\_hf\_hz} & ウェット経路の1ポールローパス。$\geq$20000 はバイパス & 2000〜20000 Hz & 20000 \\
-\texttt{tape\_asym} & カーブの非対称性。0 は奇数次のみ、$>0$ で偶数次を追加 & 0〜0.5 & 0 \\
-\texttt{tape\_wow\_rate\_hz} & 搬送系ワウのレート & 0.05〜2 Hz & 0.5 \\
-\texttt{tape\_wow\_depth\_ms} & ワウの深さ。0 は変調なし & 0〜8 ms & 0 \\
-\texttt{tape\_flutter\_rate\_hz} & 搬送系フラッターのレート & 2〜15 Hz & 6 \\
-\texttt{tape\_flutter\_depth\_ms} & フラッターの深さ。0 は変調なし & 0〜2 ms & 0 \\
-\texttt{tape\_seed} & 変調のシード（整数部） & 0〜16777215 & 0 \\
+\texttt{tape\_drive} & サチュレーションのドライブ $g=1+9d$ & 0–1 & 0 \\
+\texttt{tape\_mix} & ドライ／ウェット。0 はドライ通過 & 0–1 & 0 \\
+\texttt{tape\_trim\_db} & 出力トリム & $-24$–$24$ dB & 0 \\
+\texttt{tape\_hf\_hz} & ウェット経路の1ポールローパス。$\geq$20000 はバイパス & 2000–20000 Hz & 20000 \\
+\texttt{tape\_asym} & カーブの非対称性。0 は奇数次のみ、$>0$ で偶数次を追加 & 0–0.5 & 0 \\
+\texttt{tape\_wow\_rate\_hz} & 搬送系ワウのレート & 0.05–2 Hz & 0.5 \\
+\texttt{tape\_wow\_depth\_ms} & ワウの深さ。0 は変調なし & 0–8 ms & 0 \\
+\texttt{tape\_flutter\_rate\_hz} & 搬送系フラッターのレート & 2–15 Hz & 6 \\
+\texttt{tape\_flutter\_depth\_ms} & フラッターの深さ。0 は変調なし & 0–2 ms & 0 \\
+\texttt{tape\_seed} & 変調のシード（整数部） & 0–16777215 & 0 \\
 \hline
 \end{tabular}
 \caption{テープサチュレーションのパラメータ}
@@ -83,7 +171,7 @@
 日常の聴感上は、\texttt{tape\_drive} でサチュレーションの強さを決め、\texttt{tape\_trim\_db} でサチュレーション後のレベル低下だけを補い（「ドライブを増やす」ものではない）、\texttt{tape\_hf\_hz} でウェット経路の高域だけを柔らかく抑え（20 kHz でバイパス）、\texttt{tape\_asym > 0} で偶数倍音を加えて「温かさ」を引き出す。\texttt{tape\_wow}／\texttt{tape\_flutter} は搬送系のワウとフラッターであり、コーラスのようなウェットだけの変調ディレイではなく信号全体（ドライを含む）を変調する。
 
 \begin{tipbox}
-\textbf{エンジニアリングリファレンス（カーブ正規化、決定論的シード、PDC 遅延）}：カーブには Pad\'e 近似による正規化双曲線正接（\texttt{g = 1 + 9 * drive}）を用い、\texttt{tape\_asym = 0} のときは小信号ゲイン約 1 の奇対称カーブに帰着する。\texttt{tape\_asym > 0} は段が構築されているときだけ有効で、倍音の分布だけを変えて小信号レベルは変えない（動作点の傾きで正規化済み）。ただし極端なドライブと非対称の組み合わせでは正規化が +18 dB で頭打ち（傾きの下限 1/8）になりレベルが下がるため、そのときは \texttt{tape\_trim\_db} で補う。位相とドリフトは \texttt{(seed, frame)} の純関数なので、同じシードはビット単位で同一に描画される。テープ段には 31 サンプルのオーバーサンプリング往復遅延があり、レンダラーがテープ段自身の報告する遅延から導出して PDC に含める。モデルのデバイス遅延宣言には書き込まない。
+\textbf{エンジニアリングリファレンス（カーブ正規化、決定論的シード、PDC 遅延）}：カーブには Pad\'e 近似による正規化双曲線正接（\texttt{g = 1 + 9 * drive}）を用い、\texttt{tape\_asym = 0} のときは小信号ゲイン約 1 の奇対称カーブに帰着する。\texttt{tape\_asym > 0} は段が構築されているときだけ有効で、倍音の分布だけを変えて小信号レベルは変えない（動作点の傾きで正規化済み）。ただし極端なドライブと非対称の組み合わせでは正規化が +18 dB で頭打ち（傾きの下限 1/8）になりレベルが下がるため、そのときは \texttt{tape\_trim\_db} で補う。位相とドリフトは \texttt{(seed, frame)} の純関数なので、同じシードはビット単位で同一に描画される。テープ段には 31 サンプルのオーバーサンプリング往復遅延があり、レンダラーがテープ段自身の報告する遅延から導出して PDC に含める。モデルのデバイス遅延宣言には書き込まない。 導出遅延はテープ段が構築されバイパスされていない間だけ数える。デバイスをバイパスすると、その宣言遅延と導出遅延がともに PDC から外れる。
 \end{tipbox}
 
 警告: チャンネルストリップにも \texttt{filter\_drive} がある。これはフィルタのドライブであり、テープサチュレーションではない。チャンネルストリップが \texttt{StripField::Drive} を各トラックのインサートチェーンに落とすため、すべてのトラックに適用され、サンプラートラックも含まれる。サンプラートラックに届かないのはシンセサイザー音色の \texttt{drive} 投影（\texttt{ToneParams::from\_devices}）であり、シンセサイザー音色にだけ供給される。サンプラートラックをサチュレートするにはテープ段が依然として第一の選択肢だが、これは推奨であり、\texttt{filter\_drive} がそこで無効だからではない。\texttt{filter\_drive} を「サンプラー用サチュレーション」として扱わない。
@@ -103,7 +191,7 @@
 \texttt{clipper\_ceiling\_db} & 漸近シーリング。フルウェットでも超えない & $-6$〜$0$ dB & $-1$ \\
 \texttt{clipper\_knee\_db} & ソフトニー幅。0 はほぼハード、6 が最も柔らかい & 0〜6 dB & 3 \\
 \texttt{clipper\_mix} & ドライ／ウェットの並列。1 はフルウェット & 0〜1 & 1 \\
-\texttt{clipper\_oversample} & オーバーサンプリング（1／2／4／8 のみ） & 1〜8× & 4 \\
+\texttt{clipper\_oversample} & オーバーサンプリング（1／2／4／8 のみ） & 1／2／4／8× & 4 \\
 \hline
 \end{tabular}
 \caption{ソフトクリッパーのパラメータ}
@@ -119,9 +207,9 @@
 \hline
 パラメータ & 意味 & 範囲 & 初期値 \\
 \hline
-\texttt{crush\_bits} & ビット深度。16 はほぼ透明、8 は古典的、4 はほぼ矩形 & 4〜16 bit & 16 \\
-\texttt{crush\_down} & サンプル＆ホールド除数。実効レートをこれで割る & 1〜64× & 1 \\
-\texttt{crush\_aa} & アンチエイリアス量。0 は生のエイリアシング、1 は前後各二段ローパス & 0〜1 & 0 \\
+\texttt{crush\_bits} & ビット深度。16 はほぼ透明、8 は古典的、4 はほぼ矩形 & 4–16 bit & 16 \\
+\texttt{crush\_down} & サンプル＆ホールド除数。実効レートをこれで割る & 1–64× & 1 \\
+\texttt{crush\_aa} & アンチエイリアス量。0 は生のエイリアシング、1 は前後各二段ローパス & 0–1 & 0 \\
 \hline
 \end{tabular}
 \caption{ビットクラッシャーのパラメータ}
@@ -133,14 +221,66 @@
 \section{モジュレーションではない隣接デバイス}
 
 \begin{itemize}
-  \item \textbf{トランジェントシェイピング}: 速い／遅いエンベロープの差。\texttt{transient\_attack}／\texttt{transient\_sustain} はそれぞれ $-1$〜$1$、0 は恒等。チャンネルストリップの後、テープの前に位置する。動的な整形であり、モジュレーションではない。
+  \item \textbf{トランジェントシェイピング}: 二重エンベロープフォロワー（速い／遅い）の差信号。\texttt{transient\_attack}／\texttt{transient\_sustain} はそれぞれ $-1$〜$1$、0 は恒等。チャンネルストリップの後、テープの前に位置する。動的な整形であり、モジュレーションではない。
   \item \textbf{サンプルディレイ}: 純粋なディレイでフィードバックなし。\texttt{sample\_delay\_samples} は 0〜48000、\texttt{sample\_delay\_invert} は極性反転。手動の位相合わせおよびハース短遅延ツールであり、コーラスではない。
   \item \textbf{コムフィルター}: \texttt{comb\_freq\_hz}／\texttt{comb\_feedback}／\texttt{comb\_mix} により等間隔の共振ピークを生成し、金属的または撥弦的な音色付けを行う。
   \item \textbf{ノイズ源}: チェーン先頭の加算音源。ヒス＋クラックルで、シード再現可能。ローファイの「媒質ノイズ」であり、モジュレーションではない。
   \item \textbf{フィルタドライブ}: チャンネルストリップの \texttt{filter\_drive}、フィルタ前のドライブであり、フィルタ段の一部である。チャンネルストリップのパラメータ（\texttt{StripField::Drive} \ensuremath{\Rightarrow} \texttt{ChannelStripParams::filter.drive}）が各トラックのインサートチェーンに落とされるため、すべてのトラックに適用され、サンプラートラックも実際に着色される。「サンプラートラックには適用されない」のはシンセサイザー音色の \texttt{drive} である。その投影（\texttt{ToneParams::from\_devices}）はシンセサイザー音色にだけ供給され、サンプラートラックはそれを読まない。サンプラートラックをサチュレートするには、依然としてチェーン段の \texttt{tape\_drive} が第一の選択肢であり、これは推奨であって「チャンネルストリップが無効」だからではない。
 \end{itemize}
 
-これらに手動の「インストール」ボタンはない。プロジェクト／MCP が書き込むか、生成トラックでファクトリのドラムスタイルが自動インストールする。デバイスカードは既存デバイスと認識済みパラメータを表示できるが、回せるつまみはない。
+これらに手動の「インストール」ボタンはない。プロジェクト／MCP が書き込むか、生成トラックでファクトリのドラムスタイルが、そのスタイルのプリセットに定義されている場合に自動インストールする。デバイスカードは既存デバイスと認識済みパラメータを表示できるが、回せるつまみはない。
+
+ギターチェーンの組み方とコームの役割：Yeban には amp/cab/wah/fuzz 本体の機器はない（下節参照）。代替ギターチェーンは固定順序テープサチュレーション $\to$ クリッパー $\to$ 実 IR コンボリューションをキャビネットとし、モジュレーション族（コーラス／フランジャー／ビブラート）が空間と動きを添える。順序は固定で、コンボリューションを歪みの前に移せない。これらの機器の多くに GUI ノブはなく、パラメータはプロジェクトか MCP で書く。\texttt{fx:convolution}、\texttt{fx:clipper}、\texttt{fx:tape} アクションで装着でき、トラックメニューは EQ/Reverb/Compressor/Delay の四つのみ。コームフィルター \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} はインサートチェーンに入り共振を形作るが、キャビネットシミュレーションではない。キャビネットはコンボリューション実 IR の経路である。
+
+\subsection{ノイズ源のパラメータ契約}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{noise\_level} & 連続ノイズレベル（リニアゲイン）；0 = オフ & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = ホワイト、1 = ピンク；その間のリニアブレンド & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & チャンネルあたり毎秒のクラックルイベント数；0 = オフ & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & 各クラックルイベントのピークレベル；0 = オフ & 0–1 & 0 \\
+\texttt{noise\_seed} & 決定的な乱数シード（整数に丸める） & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{ノイズ源パラメータ契約（加算型オフライン・デバイス）}
+\label{tab:noise-params}
+\end{table}
+
+現在のビルドではノイズ源はリアルタイムとオフライン両方のインサートチェーンに配線されているが、専用の GUI インストールボタンはまだなく、パラメータはプロジェクトまたは MCP 経由で書く。\texttt{noise\_level} だけを書くとピンクノイズになる。\texttt{noise\_color} の初期値が 1 だからである。クラックルには \texttt{noise\_crackle\_density} と \texttt{noise\_crackle\_level} の両方が非ゼロである必要があり、どちらかが 0 なら無音になる。\texttt{noise\_seed} は整数に丸められ、同じシードは同じ列を再現する。
+
+\subsection{エンベロープフォロワー：あるもの・ないもの}
+
+トランジェントシェイパーの検波器は、フォロワーのペアが名前のあるデバイスの振る舞いとして現れる唯一の場所であり、そこでも内部に留まる。各チャンネルは自分の入力を整流し、200 Hz の単極2段カスケードで平滑化した後、60 Hz の速いフォロワー（時定数 $\tau \approx 2.7$ ms）と 4 Hz の遅いフォロワー（$\tau \approx 40$ ms）を走らせる。ゲインは正規化された「速い引く遅い」の差に従う。\texttt{transient\_attack} $=1$ ではフルスケールの起音が最大 $+8.5$ dB（$\times 2.66$）持ち上がり、\texttt{transient\_sustain} $=1$ ではフルスケールの下降エンベロープが最大 $-22$ dB（$\times 0.079$）切り下げられる。負の値は方向を反転し、適用ゲインは $\times 8$（$+18.1$ dB）でハードクランプされる。この検波器には外部キー入力もステレオリンクもない。左右は独立したフォロワーを保ち、自分のチャンネルだけを聴くため、一方のチャンネルのトランジェントが他方を整形することはない。コンプレッサーとゲートのサイドチェーンキー（第4章）はダイナミクスの機能であり、トランジェントシェイパーには及ばない。
+
+この内部検波器を超えて、Yeban にはエンベロープフォロワーのデバイスはない。オートワウ（エンベロープをフィルターのカットオフへルーティングするもの）はなく、フォロワーや LFO やエンベロープを任意のパラメータに割り当てられるモジュレーションマトリクスもない。トランジェントシェイパーとダイナミクス検波器の内部にあるフォロワーの制御信号は公開されておらず、他へルーティングできない。シンセボイスのエンベロープ（ADSR）と SFZ 楽器のエンベロープ（\texttt{ampeg\_*} 一族）はまた別のものである。これらはノートトリガーであり、note-on で始まり note-off でリリースされ、自分のボイスを整形する。オーディオレベルには追随せず、他のトラックを変調することもできない。今日レベル駆動の動きが欲しければ、書き込んだオートメーション、ダッキング用のコンプレッサーのサイドチェーン、またはサードパーティの VST3/CLAP オートワウを使う。
+
+\subsection{ノイズ源のパラメータ契約}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+パラメータ & 意味 & 範囲 & デフォルト \\
+\hline
+\texttt{noise\_level} & 連続ヒスのレベル（リニアゲイン）。0 = オフ & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = ホワイト、1 = ピンク。両者のリニアブレンド & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & チャンネルあたり毎秒のクラックルイベント数。0 = オフ & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & 各クラックルイベントのピークレベル。0 = オフ & 0–1 & 0 \\
+\texttt{noise\_seed} & 決定論的な乱数シード（整数に丸める） & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{ノイズ源のパラメータ契約（加算型オフラインデバイス）}
+\label{tab:noise-params}
+\end{table}
+
+現在のビルドではノイズ源はリアルタイムとオフラインの両インサートチェーンに配線されているが、専用の GUI「インストール」ボタンはまだない。\texttt{noise\_level} だけを書くとピンクヒスになる。\texttt{noise\_color} のデフォルトが 1 だからである。クラックルには \texttt{noise\_crackle\_density} と \texttt{noise\_crackle\_level} の両方が非ゼロである必要があり、どちらかが 0 なら無音になる。\texttt{noise\_seed} は整数に丸められ、同じシードは同じシーケンスを再現する。
 
 \section{Yeban にない内蔵デバイス}
 
@@ -157,6 +297,8 @@
 フェイザー & 提供なし & オールパス縦続が必要。サードパーティ VST3/CLAP エフェクトを使用 \\
 ディストーション／オーバードライブペダル & 提供なし & テープサチュレーションとソフトクリッピングのみ。ペダル／キャビネットモデルではない \\
 アンプシミュレーション & 提供なし & キャビネットもマイクモデルもない \\
+エンベロープフォロワー / オートワウ & 未提供 & フォロワーはトランジェントとダイナミクスの検波器内部にのみ存在する。オートメーションかサードパーティプラグインを使う \\
+モジュレーションマトリクス & 未提供 & ルーティング可能なフォロワー／LFO／エンベロープの割り当てはない。シンセと SFZ のエンベロープはノートトリガー \\
 \hline
 \end{tabular}
 \caption{内蔵モジュレーション／音色付けデバイスの欠落}

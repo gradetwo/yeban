@@ -22,13 +22,13 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 55;
+pub const TOOL_COUNT: usize = 56;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 
 /// 扩展工具数（`MCP-TOOL-EXT-*`）：D45 的撤销入口 2 条 + D46 的三类能力 3 条
-pub const EXTENSION_TOOL_COUNT: usize = 45;
+pub const EXTENSION_TOOL_COUNT: usize = 46;
 
 /// 扩展工具的规范 ID 前缀。
 pub const EXTENSION_SPEC_ID_PREFIX: &str = "MCP-TOOL-EXT-";
@@ -80,6 +80,7 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_render_master_status",
     "yeban_freeze_track",
     "yeban_unfreeze_track",
+    "yeban_cleanup_unused_assets",
 ];
 
 /// 规范 ID 前缀。
@@ -140,6 +141,13 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// 全部错误码（规范顺序 + schema 独有 + 实现级），共 21 个。
+    ///
+    /// 另有两个用户可见的实现级码**不在** `ALL` 内（裁决 3979 选项 2，明确排除）：
+    /// `INTERNAL_ERROR`（应用内部故障兜底，见 `yeban-app` 的 apply/export/cli 落点）
+    /// 与 `IMPLEMENTATION_ERROR`（异步渲染任务失败，见 `domain/render_task.rs`）。
+    /// 两者都不是 MCP `ToolResponse.error.code` 契约码，纳入 `ALL` 会连带改动
+    /// `SCHEMA_CONTRACT` 与 schema enum，故不纳入；含义 / 触发条件 / 处理建议
+    /// 登记在架构文档 §7.2.1 逐码表后的「实现级码」附表。
     pub const ALL: [Self; 21] = [
         Self::ProjectLocked,
         Self::FileNotFound,
@@ -758,7 +766,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
     enum_param(
         "format",
         true,
-        "**必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64` / `mp3` / `ogg`；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值。",
+        "**必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac`（`flac` 为 24-bit 无损）；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值。",
         render_master_formats,
     ),
     param(
@@ -1351,7 +1359,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-008",
         name: "yeban_render_master",
         category: ToolCategory::Edit,
-        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbtp`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, 非阻断、不自动修); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`sampleRate` 缺省 = 工程采样率",
+        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbtp`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, 非阻断、不自动修); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 被渲染跳过的侧链边由一条 `code:\"sidechainEdgeSkipped\"` 逐条点名 (`edges[]` 含 `edge`/`source`/`dest`/`reason`, ⛔ 只报告不改渲染); 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`sampleRate` 缺省 = 工程采样率",
 
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
@@ -3180,9 +3188,24 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::InvalidParameterRange,
         ],
     },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-CLEANUP-UNUSED-ASSETS",
+        name: "yeban_cleanup_unused_assets",
+        category: ToolCategory::Edit,
+        summary: "未引用资产读数与清理（2016847）：池里有字节、但工程与可解析历史都不引用的资产清单（count/totalBytes/items[{hash,name,bytes,indexed}]，与 yeban_query_project 的 unreferencedAssets 同口径）。confirm 缺省 false 只列清单不删；confirm:true 提交 Op::RemoveAsset 移除索引并把池字节移出会话池（保存不再写出，引用资产不动），字节进会话 retired 暂存，撤销清理可恢复索引与字节。无未引用资产时 confirm:true 也是空操作 applied:false。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::ProjectState,
+        params: &[param(
+            "confirm",
+            "boolean",
+            false,
+            "显式确认清理；缺省 false 只列清单",
+        )],
+        errors: &[ErrorCode::NoActiveProject, ErrorCode::Conflict],
+    },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；55 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；56 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)
@@ -3225,7 +3248,17 @@ const TOOLS_LIST_CURSOR_PREFIX: &str = "tools-list:";
 /// 工具级描述的字符上限（T-FIX-2006324）：最长的几条 summary 把历史实现细节
 const TOOL_DESCRIPTION_MAX_CHARS: usize = 140;
 
-/// 工具级摘要的逐字保留标记：命中任一标记就跳过截断（判据按这些句子钉契约）。
+/// 最终 description（含固定后缀与 build note）的字符上限
+/// （T-FIX-2016924 / ISS-MXJV8OHK-FABF07）：常见 MCP 客户端对 tool
+/// description 有 1024 字符上限，超限会被客户端截断。
+const TOOL_DESCRIPTION_FINAL_MAX_CHARS: usize = 1024;
+
+/// 每条最终 description 末尾的固定后缀，长度计入上限预算。
+const TOOL_DESCRIPTION_SUFFIX: &str = "\n\n读 `data`；错误读 `result.error` 与 `data.nextStep`。";
+
+/// 工具级摘要的逐字保留标记：命中标记的句子不得被截断丢弃
+/// （判据按这些句子钉契约）。标记只保护所在句子，不再豁免整段截断
+/// （T-FIX-2016924：旧口径整段保留使 `yeban_edit_notes` 达 1451 字符）。
 const TOOL_DESCRIPTION_KEEP: [&str; 8] = [
     "stdio 活跃工程每进程独立",
     "形态 B",
@@ -3237,20 +3270,80 @@ const TOOL_DESCRIPTION_KEEP: [&str; 8] = [
     "官方 nightly/release 默认档已含",
 ];
 
-fn compact_tool_description(text: &str) -> String {
-    if TOOL_DESCRIPTION_KEEP
-        .iter()
-        .any(|marker| text.contains(marker))
-        || text.chars().count() <= TOOL_DESCRIPTION_MAX_CHARS
-    {
+/// 按句末标点切分摘要，标点保留在句尾；无标点的尾巴自成一句。
+fn split_description_sentences(text: &str) -> Vec<&str> {
+    let mut sentences = Vec::new();
+    let mut start = 0;
+    for (index, ch) in text.char_indices() {
+        if matches!(ch, '。' | '；' | '！' | '？' | '\n') {
+            let end = index + ch.len_utf8();
+            sentences.push(&text[start..end]);
+            start = end;
+        }
+    }
+    if start < text.len() {
+        sentences.push(&text[start..]);
+    }
+    sentences
+}
+
+/// 把摘要压进 `budget` 字符（后缀与 build note 已由调用方扣除）。
+/// 命中 KEEP 标记的句子逐字保留；其余句子按原序整句装入剩余预算，
+/// 装不下的丢弃并以 `…` 标明。未命中标记时维持旧口径：
+/// 不超过 [`TOOL_DESCRIPTION_MAX_CHARS`] 整段保留，否则截断加 `…`。
+fn compact_tool_description(text: &str, budget: usize) -> String {
+    let is_key = |sentence: &str| {
+        TOOL_DESCRIPTION_KEEP
+            .iter()
+            .any(|marker| sentence.contains(marker))
+    };
+    if !is_key(text) {
+        if text.chars().count() <= TOOL_DESCRIPTION_MAX_CHARS {
+            return text.to_owned();
+        }
+        return format!(
+            "{}…",
+            text.chars()
+                .take(TOOL_DESCRIPTION_MAX_CHARS.min(budget.saturating_sub(1)))
+                .collect::<String>()
+        );
+    }
+    if text.chars().count() <= budget {
         return text.to_owned();
     }
-    format!(
-        "{}…",
-        text.chars()
-            .take(TOOL_DESCRIPTION_MAX_CHARS)
-            .collect::<String>()
-    )
+    let sentences = split_description_sentences(text);
+    let key_chars: usize = sentences
+        .iter()
+        .filter(|sentence| is_key(sentence))
+        .map(|sentence| sentence.chars().count())
+        .sum();
+    // 预留 1 字符给省略号；关键句本身超预算时也硬截断，上限不可破。
+    let rest_budget = budget.saturating_sub(key_chars).saturating_sub(1);
+    let mut out = String::new();
+    let mut rest_used = 0;
+    let mut dropped = false;
+    for sentence in &sentences {
+        if is_key(sentence) {
+            out.push_str(sentence);
+        } else if rest_used + sentence.chars().count() <= rest_budget {
+            rest_used += sentence.chars().count();
+            out.push_str(sentence);
+        } else {
+            dropped = true;
+        }
+    }
+    if dropped {
+        out.push('…');
+    }
+    if out.chars().count() > budget {
+        out = format!(
+            "{}…",
+            out.chars()
+                .take(budget.saturating_sub(1))
+                .collect::<String>()
+        );
+    }
+    out
 }
 
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
@@ -3442,11 +3535,11 @@ impl ToolSpec {
         } else {
             String::new()
         };
-        let summary = compact_tool_description(self.summary);
-        let description = format!(
-            "{}{}\n\n读 `data`；错误读 `result.error` 与 `data.nextStep`。",
-            summary, build_note
-        );
+        let budget = TOOL_DESCRIPTION_FINAL_MAX_CHARS
+            .saturating_sub(TOOL_DESCRIPTION_SUFFIX.chars().count())
+            .saturating_sub(build_note.chars().count());
+        let summary = compact_tool_description(self.summary, budget);
+        let description = format!("{summary}{build_note}{TOOL_DESCRIPTION_SUFFIX}");
         map.insert("description".to_owned(), Value::from(description));
         map.insert("inputSchema".to_owned(), self.input_schema());
         if let Some(schema) = crate::output_schema::for_tool(self.name) {
@@ -3879,7 +3972,54 @@ impl ToolResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{ErrorCode, tools_declaring};
+    use super::{ErrorCode, TOOLS, tools_declaring};
+
+    /// T-FIX-2016924（ISS-MXJV8OHK-FABF07）：全部工具最终 description
+    /// （含固定后缀与 build note）不得超过 1024 字符——常见 MCP 客户端
+    /// 的 tool description 上限。红对照：修前 `yeban_edit_notes` 因
+    /// KEEP 白名单跳过截断，实测约 1451 字符，本断言失败。
+    #[test]
+    fn final_descriptions_within_1024_chars_2016924() {
+        let mut offenders = Vec::new();
+        for spec in &TOOLS {
+            let descriptor = spec.descriptor();
+            let description = descriptor["description"]
+                .as_str()
+                .expect("descriptor description is a string");
+            let chars = description.chars().count();
+            if chars > 1024 {
+                offenders.push(format!("{}: {chars} chars", spec.name));
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "final descriptions over 1024 chars: {offenders:?}"
+        );
+    }
+
+    /// T-FIX-2016924：截断不得丢掉 `yeban_edit_notes` 的关键契约句
+    /// （KEEP 白名单的本意），且最终 description 仍在上限内。
+    #[test]
+    fn edit_notes_description_keeps_contract_sentence_2016924() {
+        let spec = TOOLS
+            .iter()
+            .find(|spec| spec.name == "yeban_edit_notes")
+            .expect("yeban_edit_notes registered");
+        let descriptor = spec.descriptor();
+        let description = descriptor["description"]
+            .as_str()
+            .expect("descriptor description is a string");
+        assert!(
+            description
+                .contains("本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main"),
+            "key contract sentence must survive compaction: {description}"
+        );
+        assert!(
+            description.chars().count() <= 1024,
+            "edit_notes final description {} chars over 1024",
+            description.chars().count()
+        );
+    }
 
     /// T-FIX-2014520：打开容器时路由成环运行期回 `ROUTING_CYCLE_DETECTED`
     /// （domain/store.rs container_fault），声明表必须同步列出。

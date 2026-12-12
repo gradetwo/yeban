@@ -37,7 +37,10 @@ sich die Akkordqualität mit ihnen.
 
 \section{Die vier Dreiklänge}
 
-\begin{center}
+Siehe Tabelle~\ref{tab:chords-triads} (Die vier Dreiklänge).
+
+\begin{table}[htbp]
+\centering
 \small
 \begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
 \toprule
@@ -50,9 +53,10 @@ Verminderter Dreiklang & 0, 3, 6 & C E\flatsym{} G\flatsym & gespannt, instabil 
 \bottomrule
 \end{tabular}
 
-Tabelle 5-1. Die vier Dreiklänge. In der Formel ist 0 der Grundton; die anderen
-Zahlen sind die Terz und die Quinte, in Halbtönen über ihm gemessen.
-\end{center}
+\caption{Die vier Dreiklänge}
+\label{tab:chords-triads}
+In der Formel ist 0 der Grundton; die anderen Zahlen sind die Terz und die Quinte, in Halbtönen über ihm gemessen.
+\end{table}
 
 Der verminderte Dreiklang senkt Terz und Quinte; der übermäßige Dreiklang hebt
 die Quinte. Keiner von beiden ist eine stabile konsonante Basis; sie dienen daher
@@ -87,7 +91,10 @@ Ein Septakkord fügt dem Dreiklang eine Septime hinzu. Er ist nicht „ein Dreik
 plus irgendeine Note“: Das Verhältnis zwischen Septime und Grundton bestimmt die
 Akkordqualität. Die fünf gängigen Typen:
 
-\begin{center}
+Siehe Tabelle~\ref{tab:chords-sevenths} (Fünf gängige Septakkorde).
+
+\begin{table}[htbp]
+\centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
@@ -102,10 +109,10 @@ Verminderter Septakkord & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\fla
 \bottomrule
 \end{tabular}
 
-Tabelle 5-2. Fünf gängige Septakkorde. Die Septime des Dominantseptakkords liegt
-einen Halbton tiefer als die des großen Septakkords; das ist der unmittelbare
-Unterschied zwischen C7 und Cmaj7.
-\end{center}
+\caption{Fünf gängige Septakkorde}
+\label{tab:chords-sevenths}
+Die Septime des Dominantseptakkords liegt einen Halbton tiefer als die des großen Septakkords; das ist der unmittelbare Unterschied zwischen C7 und Cmaj7.
+\end{table}
 
 Der Dominantseptakkord (0, 4, 7, 10) ist die gebräuchlichste Spannungs- und
 Auflösungseinheit der Funktionsharmonik: Seine Terz strebt zur Tonika, seine
@@ -175,12 +182,17 @@ Qualitätssuffix. Gängige Formen:
 \end{itemize}
 
 Die Funktionsanalyse verwendet römische Ziffern: in Dur I, ii, iii, IV, V, vi, vii°; Moll kennt zwei Systeme:
-\begin{center}
+Siehe Tabelle~\ref{tab:chords-roman-minor} (Römische Ziffern in natürlichem und harmonischem Moll).
+
+\begin{table}[htbp]
+\centering
 \begin{tabular}{ll}
 Natürliches Moll & i, ii°, III, iv, v, VI, VII (VII = \flatsym VII, in c-Moll B\flatsym)\\
 Harmonisches Moll & i, ii°, III+, iv, V, VI, vii° (V ist Dur, vii° ist vermindert)\\
 \end{tabular}
-\end{center}
+\caption{Römische Ziffern in natürlichem und harmonischem Moll}
+\label{tab:chords-roman-minor}
+\end{table}
 In C-Dur: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Römische Ziffern zeigen auf einen Blick, ob ein Akkord Tonika, Dominante oder Subdominante ist, und sind damit nützlicher als das bloße Auswendiglernen von Akkordnamen.
 
 \section{Gebräuchliche Akkordfolgen und Stimmführung}
@@ -216,7 +228,7 @@ die Abhöre klar klingt und der Bassbereich nicht mit sich selbst kämpft.
   \item Beim Schreiben einer Akkordfolge arbeiten Sie Takt für Takt: Takt 1 C, Takt 2 G, Takt 3 Am, Takt 4 F. Beginnen Sie in Grundstellung, probieren Sie dann F/A oder C/E und hören Sie, ob die Basslinie geschmeidiger wird.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{Abbildung 5-3. Drei gleichzeitig gehaltene Töne (die Stimmlage des C-Dur-Dreiklangs)}{Abbildung 5-3. Drei gleichzeitig gehaltene Töne (die Stimmlage des C-Dur-Dreiklangs)}
+\screenshot{piano-roll-c-major-triad}{Abbildung 5-3. Drei gleichzeitig gehaltene Töne (die Stimmlage des C-Dur-Dreiklangs)}
 
 \textbf{Hinweis zum Umfang:} Die Einschränkung „keine Akkorderkennung, keine Bearbeitung der Akkordspur und keine Aktion zum Ausschreiben eines Akkords nach Namen“ gilt nur für die Yeban-GUI: Die GUI hat keine Akkorderkennung und keine Aktion, die einen Akkord nach Namen ausschreibt; die fünf Blöcke der Akkordspur bleiben feste Demo-Daten, und das Anhören sendet NoteOn/Off an die Engine. Der Anhör-Parser liest weiterhin das vollständige Symbol (einschließlich Erweiterungen 9/11/13, \sharpsym9, 6/9 und sus), und das Anhören spielt alle Tonklassen der Bezeichnung; behandeln Sie die Bezeichnung nicht als vollständige Akkorddaten. Auf der MCP-Seite gibt es Akkordfunktionen: \texttt{yeban\_propose\_section} nutzt auf dem Pfad \texttt{materialSource:"project"} \texttt{Chord::from\_voicing}, um aus den 3--5 Tonklassen eines Materialfragments einen Akkord zu erschließen (Anker \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, Werkzeugregistrierung \texttt{crates/yeban-mcp/src/tools.rs:997}), und kann aus einer Progression eine Akkordfolge erzeugen; \texttt{yeban\_edit\_notes} kann mit \texttt{addChord} die Akkordtöne desselben Einsatzzeitpunkts in einem Aufruf schreiben (Anker \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). Wenn keine verwendbare MIDI-Spur existiert, legt das erste Anhören zuerst eine MIDI-Spur an und installiert ein Instrument darauf.
 
@@ -253,17 +265,20 @@ die Abhöre klar klingt und der Bassbereich nicht mit sich selbst kämpft.
 
 \section{Zuordnung der Hilfethemen}
 
+Siehe Tabelle~\ref{tab:chords-help} (Zuordnung der Hilfethemen).
+
 \begin{center}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\caption{Zuordnung der Hilfethemen}\label{tab:chords-help} \\
 \toprule
 Abschnitt & Hilfeanker & Hinweis \\
 \midrule
 \endhead
 Akkorde und Grundtöne & \texttt{music-theory-chord-root} & Konzept \\
-Die vier Dreiklänge & \texttt{music-theory-triads} & Tabelle 5-1 \\
-Septakkorde & \texttt{music-theory-sevenths} & Tabelle 5-2 \\
+Die vier Dreiklänge & \texttt{music-theory-triads} & Tabelle~\ref{tab:chords-triads} \\
+Septakkorde & \texttt{music-theory-sevenths} & Tabelle~\ref{tab:chords-sevenths} \\
 Umkehrungen und Bass & \texttt{music-theory-chord-inversion} & Abbildung 5-2 \\
 Akkordsymbole & \texttt{music-theory-chord-symbols} & Notation \\
 Gebräuchliche Akkordfolgen & \texttt{music-theory-progressions} & Funktion \\

@@ -2876,7 +2876,7 @@ pub(super) fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
 pub fn wire_preset_library(ui: &MainWindow, _port: Option<Rc<UndoPort>>) {
     report_notice(
         ui,
-        "预制库需要 in-process-mcp feature（本次构建未启用，面板不可用）",
+        "预设库需要 in-process-mcp feature（本次构建未启用，面板不可用）",
         true,
     );
 }
@@ -2963,7 +2963,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             .filter_map(serde_json::Value::as_str)
             .collect();
         Some(format!(
-            "跳过 {} 个无法读取的用户预制：{}",
+            "跳过 {} 个无法读取的用户预设：{}",
             names.len(),
             names.join("、")
         ))
@@ -2984,7 +2984,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         .and_then(serde_json::Value::as_str)
                         .filter(|message| !message.trim().is_empty())
                         .unwrap_or(
-                            "采样库未安装：原生预制需要下载 9.4 GiB 采样库，下载完成后这里会列出六个工厂预制。",
+                            "采样库未安装：原生预设需要下载 9.4 GiB 采样库，下载完成后这里会列出六个工厂预设。",
                         )
                         .to_owned(),
                 ),
@@ -3067,7 +3067,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     track.name.clone(),
                     state
                         .and_then(|state| state.preset_id.as_deref())
-                        .unwrap_or("未应用预制")
+                        .unwrap_or("未应用预设")
                         .to_owned(),
                     state.is_some(),
                     state.is_some_and(|state| state.bypassed),
@@ -3128,7 +3128,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         Ok((rows, skipped, missing, message)) => {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预制] {message}").into());
+                                ui.set_toast_message(format!("[预设] {message}").into());
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -3143,14 +3143,14 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
-                            ui.set_toast_message(format!("[预制] {message}").into());
+                            ui.set_toast_message(format!("[预设] {message}").into());
                             ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
                         }
                     }
                 });
             });
         if let Err(error) = spawn {
-            fail(ui, format!("预制库清单工作线程启动失败：{error}"));
+            fail(ui, format!("预设库清单工作线程启动失败：{error}"));
         }
     }
 
@@ -3165,12 +3165,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 
     fn fail(ui: &MainWindow, message: String) {
         ui.set_preset_error(message.clone().into());
-        ui.set_toast_message(format!("[预制] {message}").into());
+        ui.set_toast_message(format!("[预设] {message}").into());
     }
 
     fn succeed(ui: &MainWindow, message: &str) {
         ui.set_preset_error("".into());
-        ui.set_toast_message(format!("[预制] {message}").into());
+        ui.set_toast_message(format!("[预设] {message}").into());
     }
 
     let generation = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -3312,7 +3312,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         if let Some(Ok((rows, skipped, missing, message))) = rows_res {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预制] {message}").into());
+                                ui.set_toast_message(format!("[预设] {message}").into());
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -3370,7 +3370,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return fail(
                     &ui,
                     format!(
-                        "预制 `{preset_id}` 正被当前工程的音轨「{track_name}」引用；先换掉该轨的预制再删"
+                        "预设 `{preset_id}` 正被当前工程的音轨「{track_name}」引用；先换掉该轨的预设再删"
                     ),
                 );
             }
@@ -3406,7 +3406,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 succeed(
                                     &ui,
                                     &format!(
-                                        "已删除用户预制 `{preset_id_str}`（{}）",
+                                        "已删除用户预设 `{preset_id_str}`（{}）",
                                         path.display()
                                     ),
                                 );
@@ -3425,7 +3425,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                     .retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
                                 port.replace_embedded_presets(current_entries);
                                 refresh(&ui, Some(&port), &generation_bg);
-                                succeed(&ui, &format!("已删除工程内嵌预制 `{preset_id_str}`"));
+                                succeed(&ui, &format!("已删除工程内嵌预设 `{preset_id_str}`"));
                             }
                             Err(error) => fail(&ui, fault_text(&error)),
                         }
@@ -3446,7 +3446,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             );
             let trimmed = name.trim().to_owned();
             if trimmed.is_empty() {
-                return fail(&ui, "预制名不得为空".to_owned());
+                return fail(&ui, "预设名不得为空".to_owned());
             }
             let entry = yeban_model::preset::embedded_entry_name(preset_id.as_str());
             let entries = port.embedded_presets();
@@ -3496,7 +3496,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             RenameOutcome::NotFound => fail(
                                 &ui,
                                 format!(
-                                    "预制 `{preset_id_str}` 既不在用户库，也不在工程内嵌副本里"
+                                    "预设 `{preset_id_str}` 既不在用户库，也不在工程内嵌副本里"
                                 ),
                             ),
                             RenameOutcome::Error(message) => fail(&ui, message),
@@ -3536,15 +3536,15 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                             refresh(&ui, Some(&port), &generation_bg);
                                             succeed(
                                                 &ui,
-                                                &format!("已重命名工程内嵌预制为「{trimmed}」"),
+                                                &format!("已重命名工程内嵌预设为「{trimmed}」"),
                                             );
                                         }
                                         Err(error) => {
-                                            fail(&ui, format!("内嵌预制序列化失败：{error}"))
+                                            fail(&ui, format!("内嵌预设序列化失败：{error}"))
                                         }
                                     }
                                 } else {
-                                    fail(&ui, "预制重命名路径缺失".to_owned());
+                                    fail(&ui, "预设重命名路径缺失".to_owned());
                                 }
                             }
                         }
@@ -3586,9 +3586,9 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             }
             refresh(&ui, Some(port), &generation);
             let mut message = if bypassed {
-                format!("已旁通 {track_id} 的预制处理")
+                format!("已旁通 {track_id} 的预设处理")
             } else {
-                format!("已恢复 {track_id} 的预制处理")
+                format!("已恢复 {track_id} 的预设处理")
             };
             if !sends_skipped.is_empty() {
                 message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
@@ -5200,7 +5200,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                     let _ = tx.send(res);
                 });
             if let Err(err) = spawn_res {
-                ui.set_sound_library_status(format!("启动后台删除失败：{err}").into());
+                ui.set_sound_library_status(crate::l9!(current_language(); format!("启动后台删除失败：{err}"); format!("Failed to start the background deletion: {err}"); format!("Échec du démarrage de la suppression en arrière-plan : {err}"); format!("No se pudo iniciar la eliminación en segundo plano: {err}"); format!("Falha ao iniciar a exclusão em segundo plano: {err}"); format!("バックグラウンド削除の開始に失敗しました：{err}"); format!("백그라운드 삭제 시작 실패: {err}"); format!("Не удалось запустить фоновое удаление: {err}"); format!("Hintergrundlöschung konnte nicht gestartet werden: {err}")).into());
                 ui.set_sound_library_status_is_error(true);
                 return;
             }
@@ -6089,7 +6089,7 @@ pub fn wire_module_actions_with_shared(
                 ui.set_export_wav_range_readout("全曲".into());
             }
             ui.set_export_wav_preflight(
-                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBFS 时自动启用限制器".into(),
+                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBTP 时自动启用限制器".into(),
             );
             ui.set_export_wav_result("".into());
             ui.set_export_wav_has_output(false);
@@ -6119,12 +6119,12 @@ pub fn wire_module_actions_with_shared(
     on_ui!(ui, on_cancel_export_wav, as_weak weak, move || {
         let ui = upgrade_ui!(weak);
         if cancel_wav_export() {
-            ui.set_module_status_text("正在取消 WAV 导出…".into());
+            ui.set_module_status_text(wav_cancel_status_text(current_language()).into());
             ui.set_module_status_succeeded(true);
         } else {
             ui.set_export_wav_exporting(false);
             ui.set_export_wav_progress(-1);
-            ui.set_toast_message("WAV 导出已经结束，没有可取消的任务".into());
+            ui.set_toast_message(wav_cancel_finished_text(current_language()).into());
             ui.set_toast_is_error(false);
             ui.set_show_floating_toast(true);
         }
@@ -6336,7 +6336,6 @@ pub fn wire_module_actions_with_shared(
                     std::path::PathBuf::from(trimmed)
                 }
             };
-            let target = ensure_wav_extension(target);
             let (sample_rate, bit_depth, seconds, channels) =
                 match parse_wav_export_options(&ui) {
                 Ok(options) => options,
@@ -6449,6 +6448,31 @@ pub fn wire_module_actions_with_shared(
             } else {
                 crate::export_wav::ExportContainer::Wav
             };
+            // 后缀与容器必须一致（T-FIX-2016691）：无后缀才由所选容器补后缀，已给后缀一律不改名，
+            // 不一致就在这里响亮拒绝，绝不把一种容器的字节写进另一种后缀的文件。
+            let target = ensure_export_extension(target, wav_options.container);
+            if let Err(rejected) =
+                crate::export_wav::planned_export_container(&target, wav_options.container)
+            {
+                let message = match rejected {
+                    crate::export_wav::WavExportError::Write(reason) => reason,
+                    other => other.to_string(),
+                };
+                let next = crate::tr!("把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。");
+                let receipt = module_receipt(
+                    "export-wav",
+                    &module_error_fields_with_next("container-suffix-mismatch", &message, &next),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                ui.set_export_wav_measurement(
+                    export_failure_measurement(&message, &next).into(),
+                );
+                ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
+                ui.set_export_wav_result(format!("导出失败：{message} · 下一步：{next}").into());
+                ui.set_export_wav_has_output(false);
+                module_trace("export-wav", started, &receipt);
+                return;
+            }
             let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
             let auto_limiter_if_hot = !limiter_explicit_off;
             let overwrite_confirmed = {
@@ -6489,7 +6513,6 @@ pub fn wire_module_actions_with_shared(
             }
             let assets_shared = port.assets_for_save_shared();
             report_wav_progress(&ui, &target);
-            ui.set_export_wav_exporting(true);
             let wav_progress =
                 std::sync::Arc::new(crate::export_wav::WavRenderProgress::new());
             ui.set_export_wav_progress(if wav_options.frames > 0 { 0 } else { -1 });
@@ -6497,10 +6520,13 @@ pub fn wire_module_actions_with_shared(
             if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                 *slot = Some(std::sync::Arc::clone(&cancel));
             }
+            // T-FIX-2016747：先装取消令牌，再让“取消导出”按钮可见；按钮一旦可见，
+            // 单击就必然能命中在途 worker，不会落在令牌尚未装入的空窗里。
+            ui.set_export_wav_exporting(true);
             let worker_cancel = std::sync::Arc::clone(&cancel);
             ui.set_export_wav_preflight(
                 format!(
-                    "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBFS 时自动启用限制器）",
+                    "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBTP 时自动启用限制器）",
                     range.label
                 )
                 .into(),
@@ -6692,10 +6718,10 @@ pub fn wire_module_actions_with_shared(
                             }
                             if auto_limiter_engaged {
                                 warnings.push(format!(
-                                    "⚠ 预检真峰值 {} 超过 -0.1 dBFS，已自动启用母线限制器",
+                                    "⚠ 预检真峰值 {} 超过 -0.1 dBTP，已自动启用母线限制器",
                                     preflight_true_peak_dbfs.map_or_else(
                                         || "未测出".to_owned(),
-                                        |value| format!("{value:+.1} dBFS")
+                                        |value| format!("{value:+.1} dBTP")
                                     )
                                 ));
                             }
@@ -6755,18 +6781,18 @@ pub fn wire_module_actions_with_shared(
                                 export_result_line(&target_for_result, &range_for_result, &report);
                             let preflight_line = if auto_limiter_engaged {
                                 format!(
-                                    "预检真峰值 {}（阈值 -0.1 dBFS）· 已自动启用限制器",
+                                    "预检真峰值 {}（阈值 -0.1 dBTP）· 已自动启用限制器",
                                     preflight_true_peak_dbfs.map_or_else(
                                         || "未测出".to_owned(),
-                                        |value| format!("{value:+.1} dBFS")
+                                        |value| format!("{value:+.1} dBTP")
                                     )
                                 )
                             } else {
                                 let peak = preflight_true_peak_dbfs.map_or_else(
                                     || "未测出".to_owned(),
-                                    |value| format!("{value:+.1} dBFS"),
+                                    |value| format!("{value:+.1} dBTP"),
                                 );
-                                format!("预检真峰值 {peak} · 阈值 -0.1 dBFS · 未触发自动限制器")
+                                format!("预检真峰值 {peak} · 阈值 -0.1 dBTP · 未触发自动限制器")
                             };
                             if let Ok(mut slot) = last_output_for_worker.lock() {
                                 *slot = Some(report.path.clone());
@@ -8462,10 +8488,89 @@ pub(super) fn commit_transport_config(
     true
 }
 
-/// Project punch markers are mirrored into the transport view.
-pub(super) fn sync_punch_view(ui: &MainWindow, transport: yeban_model::TransportConfig) {
+/// 换工程时循环开关的落位口径：打开工程**不**自动开循环。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CycleSwitch {
+    /// 换工程／首次投影：区间照恢复，开关强制关闭。
+    ForceOff,
+    /// 同工程刷新（撤销重放、动作同步）：沿用用户当前开关。
+    KeepCurrent,
+}
+
+/// 工程里的循环区间写坏时的告警原文。
+pub(super) const CYCLE_SPAN_REJECTED_NOTICE: &str =
+    "工程里的循环区间无效（终点须晚于起点、两端齐全）⇒ 本次未恢复，请重设区间";
+
+/// 从文档读出的循环区间该不该恢复：`Ok(None)` = 未设；`Err` = 写坏。
+pub(super) fn cycle_span_from_transport(
+    transport: &yeban_model::TransportConfig,
+) -> Result<Option<(u64, u64)>, &'static str> {
+    match (transport.cycle_start_tick, transport.cycle_end_tick) {
+        (None, None) => Ok(None),
+        (Some(start), Some(end)) if end > start => Ok(Some((start, end))),
+        _ => Err(CYCLE_SPAN_REJECTED_NOTICE),
+    }
+}
+
+/// 清成「未设区间」的界面态（读数显示 `—`）。
+fn clear_cycle_view(ui: &MainWindow) {
+    ui.set_cycle_start_ticks(0);
+    ui.set_cycle_end_ticks(0);
+    ui.set_cycle_enabled(false);
+    ui.set_cycle_range_readout("—".into());
+    ui.set_cycle_range_readout_width(48.0);
+}
+
+/// 把文档里的循环区间投影到界面（起点/终点/读数/读数宽一次完成）。
+fn show_cycle_span(ui: &MainWindow, start: u64, end: u64, switch: CycleSwitch) {
+    ui.set_cycle_start_ticks(tick_to_i32_saturating(start));
+    ui.set_cycle_end_ticks(tick_to_i32_saturating(end));
+    if switch == CycleSwitch::ForceOff {
+        ui.set_cycle_enabled(false);
+    }
+    let readout = format!("{start} - {end}");
+    ui.set_cycle_range_readout_width(devices_transport::cycle_range_readout_width(&readout));
+    ui.set_cycle_range_readout(readout.into());
+}
+
+thread_local! {
+    /// 同一条坏区间只告警一次（刷新会反复走这条同步）。
+    static LAST_BAD_CYCLE: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
+}
+
+/// 走带区间（punch 打点 + 循环区间）**唯一的**文档→界面同步落点。
+///
+/// 打开工程、撤销重放、动作同步都走这里：打点与循环区间各只有一份同步代码，
+/// 不允许为其中一半另抄一份。
+pub fn sync_transport_range_views(
+    ui: &MainWindow,
+    transport: yeban_model::TransportConfig,
+    switch: CycleSwitch,
+) {
     ui.set_punch_in_ticks(transport.punch_in_tick.map_or(-1, tick_to_i32_saturating));
     ui.set_punch_out_ticks(transport.punch_out_tick.map_or(-1, tick_to_i32_saturating));
+    match cycle_span_from_transport(&transport) {
+        Ok(Some((start, end))) => show_cycle_span(ui, start, end, switch),
+        Ok(None) => clear_cycle_view(ui),
+        Err(notice) => {
+            clear_cycle_view(ui);
+            let key = (
+                transport.cycle_start_tick.unwrap_or(u64::MAX),
+                transport.cycle_end_tick.unwrap_or(u64::MAX),
+            );
+            let first_sighting = LAST_BAD_CYCLE.with(|cell| {
+                if cell.get() == Some(key) {
+                    false
+                } else {
+                    cell.set(Some(key));
+                    true
+                }
+            });
+            if first_sighting {
+                report_notice(ui, notice, true);
+            }
+        }
+    }
 }
 
 /// T-FIX-2006457: project markers -> jump-list rows (pure function, unit-tested).
@@ -9197,7 +9302,9 @@ pub(super) fn apply_action(
                 zoom_vertical_step(ui, undo.map(|u| u.as_ref()), false, None)
             }
         }
-        Action::AuditionMain | Action::AuditionProposal => ui.invoke_audition_toggle(),
+        // T-FIX-2016519：`[` / `]` 各定死一侧（0 = 主线、1 = 提案侧），不再共用翻转。
+        Action::AuditionMain => ui.invoke_audition_select(0),
+        Action::AuditionProposal => ui.invoke_audition_select(1),
         Action::AcceptAiSuggestion => {
             if !(ui.get_musical_pr_open() && ui.get_musical_pr_resolve_available()) {
                 return false;
@@ -9585,7 +9692,7 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
     ui.set_undo_depth(clamp(display.undoable));
     ui.set_undo_undone(clamp(display.undone));
     ui.set_undo_commit_count(clamp(display.commit_count));
-    ui.set_branch_name(display.branch_label().into());
+    ui.set_branch_name(crate::i18n::branch_name_text(display.branch_label()).into());
     let (node_labels, node_hidden) =
         undo_tree_projection(&graph, display.head, display.first_parent_commits);
     ui.set_undo_node_count(clamp(node_labels.len()));
@@ -9595,8 +9702,8 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
 
 /// 只同步顶栏分支名（T-FIX-2005299：心跳每跳调一次，变了才写）。
 pub fn apply_branch_name(ui: &MainWindow, display: &crate::undo::UndoDisplay) {
-    let label = display.branch_label();
-    if ui.get_branch_name().as_str() != label {
+    let label = crate::i18n::branch_name_text(display.branch_label());
+    if ui.get_branch_name().as_str() != label.as_str() {
         ui.set_branch_name(label.into());
     }
 }
@@ -9617,11 +9724,100 @@ pub(super) fn undo_tree_projection(
             cursor.and_then(|id| graph.commits.get(&id)),
             (Vec::new(), 0)
         );
-        labels.push(commit.message.clone());
+        labels.push(crate::i18n::history_label_text(commit));
         cursor = commit.first_parent();
     }
     (
         labels,
         first_parent_commits.saturating_sub(UNDO_TREE_MAX_NODES),
     )
+}
+
+/// `T-FIX-2016583`（裁决 3688 F-04）：WAV 导出取消成功后的状态行，按界面语言本地化。
+///
+/// 九语译文取自 user-guide ch08「取消提示」段落括号内的既有译文（zh 保持原文），
+/// 中文态与旧硬编码逐字相同。
+fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "正在取消 WAV 导出…",
+        EnUs => "Cancelling the WAV export…",
+        DeDe => "WAV-Export wird abgebrochen…",
+        EsEs => "Cancelando la exportación WAV…",
+        FrFr => "Annulation de l'export WAV…",
+        JaJp => "WAV 書き出しをキャンセル中…",
+        KoKr => "WAV 내보내기를 취소하는 중…",
+        PtBr => "Cancelando a exportação WAV…",
+        RuRu => "Отмена экспорта WAV…",
+    }
+}
+
+/// `T-FIX-2016583`（裁决 3688 F-04）：导出已结束、无任务可取消时的提示，按界面语言本地化。
+fn wav_cancel_finished_text(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "WAV 导出已经结束，没有可取消的任务",
+        EnUs => "The WAV export has already ended; there is nothing to cancel",
+        DeDe => "Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen",
+        EsEs => "La exportación WAV ya ha terminado; no hay nada que cancelar",
+        FrFr => "L'export WAV est déjà terminé ; rien à annuler",
+        JaJp => "WAV 書き出しはすでに終了しています。キャンセルするものはありません",
+        KoKr => "WAV 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
+        PtBr => "A exportação WAV já terminou; não há nada para cancelar",
+        RuRu => "Экспорт WAV уже завершён; отменять нечего",
+    }
+}
+
+#[cfg(test)]
+mod t2016583_tests {
+    use super::*;
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+
+    const ALL: [crate::cli::Language; 9] = [ZhCn, EnUs, DeDe, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu];
+
+    #[test]
+    fn cancel_status_is_localised_for_all_nine_languages() {
+        let expected = [
+            "正在取消 WAV 导出…",
+            "Cancelling the WAV export…",
+            "WAV-Export wird abgebrochen…",
+            "Cancelando la exportación WAV…",
+            "Annulation de l'export WAV…",
+            "WAV 書き出しをキャンセル中…",
+            "WAV 내보내기를 취소하는 중…",
+            "Cancelando a exportação WAV…",
+            "Отмена экспорта WAV…",
+        ];
+        for (lang, want) in ALL.into_iter().zip(expected) {
+            assert_eq!(wav_cancel_status_text(lang), want);
+        }
+    }
+
+    #[test]
+    fn cancel_finished_is_localised_and_never_chinese_when_not_zh() {
+        let expected = [
+            "WAV 导出已经结束，没有可取消的任务",
+            "The WAV export has already ended; there is nothing to cancel",
+            "Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen",
+            "La exportación WAV ya ha terminado; no hay nada que cancelar",
+            "L'export WAV est déjà terminé ; rien à annuler",
+            "WAV 書き出しはすでに終了しています。キャンセルするものはありません",
+            "WAV 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
+            "A exportação WAV já terminou; não há nada para cancelar",
+            "Экспорт WAV уже завершён; отменять нечего",
+        ];
+        for (lang, want) in ALL.into_iter().zip(expected) {
+            assert_eq!(wav_cancel_finished_text(lang), want);
+        }
+        for lang in ALL.into_iter().filter(|l| *l != ZhCn) {
+            assert!(
+                !wav_cancel_finished_text(lang).contains("取消"),
+                "{lang:?} 不得回退到中文"
+            );
+            assert!(
+                !wav_cancel_status_text(lang).contains("正在取消"),
+                "{lang:?} 不得回退到中文"
+            );
+        }
+    }
 }

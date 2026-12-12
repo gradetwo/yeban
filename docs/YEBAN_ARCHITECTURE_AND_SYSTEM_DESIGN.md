@@ -31,7 +31,7 @@
 > - `v3.0-rev7` (2026-10-04)：**开源前阻断项清零与 AI Agent 机器可执行化重构 (依据权威专家评审 P0 意见)**。
 >   1. **全域需求规范 ID 落地**：全面引入 `ARCH-TOP-*`、`ARCH-SEC-*`、`ARCH-RT-*`、`ARCH-DET-*`、`ARCH-PDC-*`、`MODEL-*`、`MCP-*` 机器可追溯编号，构建规格到测试的确定性映射；
 >   2. **Slint 官方能力解耦与自研兜底**：建立"Slint 上游能力核验与自研兜底状态表"，全面由自研 `yeban-ui-test-port` / `yeban-ui-mcp` 抽象层接管，彻底解除对未核实上游内部特性的硬编码假设；
->   3. **数据模型确定性与完备性补强**：移除冗余 `sample_rate`，增加 `schema_version`/`min_reader_version`/`writer_version` 三重版本迁移控制，引入 `EntityId` Crockford Base32 稳定序列化与 `AssetHash`/`ContentHash` 新类型，补齐 `PluginInstanceRef`，扩展 `AutomationTarget` 覆盖发送增益，修正 Op 命名并规范 `MidiNote` 音高力度概率范围校验；
+>   3. **数据模型确定性与完备性补强**：移除冗余 `sample_rate`，增加 `schema_version`/`min_reader_version`/`writer_version` 三重版本控制，引入 `EntityId` Crockford Base32 稳定序列化与 `AssetHash`/`ContentHash` 新类型，补齐 `PluginInstanceRef`，扩展 `AutomationTarget` 覆盖发送增益，修正 Op 命名并规范 `MidiNote` 音高力度概率范围校验；
 >   4. **MCP 严格默认安全 (Strict Safe-by-Default)**：网络服务默认关闭，启用时强制仅绑定 `127.0.0.1`，默认端口 0 动态分配，引入高熵会话 Token 鉴权与 6 类操作权限作用域（Scope）；
 >   5. **工程锁与声学缓冲精准修复**：`.yeban.lock` 升级为操作系统级建议锁 + 原子创建 + SHARED_READ / EXCLUSIVE_WRITE 双模式；A/B 盲听预滚缓冲纠正为 2048 采样点（42.7ms @ 48kHz）以严密覆盖 30ms 交叉淡化。
 > - `v3.0-rev6` (2026-10-04)：系统闭环、数据模型与实时安全深度修正。
@@ -769,6 +769,13 @@ pub struct Commit {
 | `INVALID_PARAMETER_RANGE` | schema 的通用“参数越界” | 参数超出合法范围 | 按参数域改写后重试 |
 | `PERMISSION_DENIED` | schema 的通用“权限不足”（运行期权限，不是 token/scope） | 运行期权限不足 | 检查运行期权限配置；不要与 token/scope 混淆 |
 | `NOT_IMPLEMENTED` | 分发链路已就绪，领域实现尚未接线 | 调用了尚未接线的能力 | 等实现接线；不要把 JSON-RPC `-32005` 当作契约错误码处理 |
+
+实现级码（不在 `ErrorCode::ALL` 内，裁决 3979 选项 2 明确排除）：以下两码用户可见，但都不是 MCP `ToolResponse.error.code` 契约码，纳入 `ALL` 会连带改动 `SCHEMA_CONTRACT` 与 schema enum，故只在本附表登记，不进 `ALL` / `SCHEMA_CONTRACT` / schema。
+
+| 错误码 | 含义 | 触发条件 | 处理建议 |
+| :--- | :--- | :--- | :--- |
+| `INTERNAL_ERROR` | 应用内部故障兜底码（未映射到具体领域码的实现级失败） | 模型 op 应用、导出 stems 或 CLI 执行出现未分类的内部故障（`Fault::Impl` / 未映射导出失败） | 记录原文与上下文，导出诊断包后报告；不要按领域码的处置重试，先确认工程文件未被改动 |
+| `IMPLEMENTATION_ERROR` | 异步渲染任务失败码 | 异步渲染任务在执行中失败（任务状态回执的 `code` 字段） | 查看任务回执的失败原因，缩小渲染范围重试；反复出现时记录原文并导出诊断包报告 |
 
 ### 7.3 双 MCP 自动化开发与自测闭环 (Dual MCP Architecture)
 

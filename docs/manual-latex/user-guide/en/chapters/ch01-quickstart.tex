@@ -91,6 +91,8 @@ machine without a display. On a memory-tight machine, build with
 \label{fig:ch01-flow}
 \end{figure}
 
+Double-click behaviour by platform: on Linux (DEB) and macOS, double-clicking a \texttt{.yeban} file opens it in Yeban (see file association in Chapter 2); the Windows MSI registers no extension association, so double-clicking will not open Yeban --- open from inside the app, or associate manually and launch with a bare path.
+
 \subsection{First launch and the Guided Tour}
 
 If you launch without specifying a project, the startup project chooser opens first.
@@ -113,31 +115,48 @@ The menu bar has nine groups: File, Edit, Track, Transport, Mix, View, Diagnosti
 Settings and Help. The transport bar sits at the top of the window content (on macOS and
 Windows the menu bar lives in the system menu bar and takes no space inside the window) and
 has play/pause (Space), stop, return to
-\texttt{001.01.000}, cycle toggle (C) and metronome\index{metronome}, plus the tempo (BPM) display with
+\texttt{001.01.000} (the explicit Stop button itself also stops and returns to 0, while \texttt{Space} keeps the position), cycle toggle (C) and metronome\index{metronome}, plus the tempo (BPM) display with
 click-to-edit (click the readout, type a value, press Enter to commit). The LCD timecode
 is BBB.BB.TTT: bar (3 digits), beat (2 digits), tick within the beat (3 digits), each
 zero-padded; bar and beat start at 1, the tick at 0.
 When the project carries tempo or time-signature maps, the transport timecode is formatted by the project grid formatter (\texttt{grid.timecode\_at}) rather than the fixed formula above; the fixed formula applies only when no grid is present.
+Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in has no button on the transport bar itself: cycle 0/1/2 bars from the count-in row in the ``\ldots'' overflow layer or from the Transport menu (Cmd/Ctrl+Alt+D); the metronome button and volume control appear on the bar itself only when the transport bar is at least 2200px wide, and move into the overflow layer when narrower; while recording, only the
+
+When the project carries tempo or time signature maps, the transport timecode is formatted by the project grid formatter (\texttt{grid.timecode\_at}) rather than the fixed formula above; the fixed formula applies only when no grid is present.
 Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in can be cycled by clicking the count-in button in the transport bar
 (0/1/2 bars) or from the Transport menu (Cmd/Ctrl+Alt+D); while recording, only the
 remaining seconds are shown here. Next to the metronome switch sits the metronome volume control (a $-$ button, a percentage readout and a $+$ button, step 5, range 0--100, default 100); on a narrow transport bar it moves into the ``\ldots'' overflow popup, which also exposes audio and stem export actions.
+The count-in can be cycled by opening the ``\ldots'' overflow popup in the transport bar and choosing the count-in row
+(0/1/2 bars) or from the Transport menu (Cmd/Ctrl+Alt+D); during the record count-in the timecode position shows the 'Preparing' label, and the remaining seconds (one decimal place) appear on a separate count-in status label in the transport bar.
 On its right is the workspace switcher: Default Workspace, Live Performance Mode
 (Clip Flow), Linear Arrangement Mode (Timeline Flow) and Mix \& Master Mode (Console
 Flow). The workspace switcher has no number-key binding; bare number keys 1--5 switch piano-roll tools (1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser).
 
 Immediately to the right of the tempo is the \textbf{time signature}\index{time signature} readout (project default \texttt{4/4}): click it to edit, type ``numerator/denominator'' (for example \texttt{3/4}) and press Enter to commit, or Esc to cancel; the numerator must be 1--32 and the denominator one of 1, 2, 4, 8, 16, 32. Committing reflows the bar lines to the new signature, while existing clips keep their absolute ticks and are never moved; input outside those ranges is not committed.
 
-\screenshot{ch01-main-window}{The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console}
+\screenshot{ch01-main-window}{The main window with the built-in demo project open, labelling the menu bar, transport bar, arrangement area, inspector and bottom console (the built-in sample, not one of the downloadable official demos)}
 
 \subsection{Centre: the arrangement area}
 
 Each track is a row: the left part is the track header (name, mute/solo, volume), and
 clips sit on the timeline to its right. Clips can be dragged, resized by their edges,
 copied (Cmd/Ctrl+C / Cmd/Ctrl+V), cut (Cmd/Ctrl+X) and deleted. Above are the bar ruler
-and section markers; below you can expand the chord lane (currently a fixed five-chord demo strip that does not track project harmony live) and automation lanes. Press
+and section markers; below you can expand the chord lane (currently a fixed five-chord demo strip that does not track project harmony live) and automation lanes. Use View $\to$ Show / Hide Chord Track to toggle the chord lane, and the Expand Chords / Collapse Chords button to expand or collapse it; the lane holds a fixed five-chord demo strip (Cm9, AbMaj7, Fm11, G7\#9, Cm11), not project chords: click any demo block to audition it. Press
+Clicking a chord chip auditions it, played on the first track in the project that has a sound source.
+
+and section markers; below you can expand the chord lane (currently a fixed five-chord demo strip that does not track project harmony live; click any of the five chords to audition it) and automation lanes. Press
 Tab to open the Clip Launch Matrix (Session view) and fire clips from its grid.
 
 Sections can currently be created, renamed and deleted only through MCP proposals (yeban\_propose\_section / yeban\_edit\_notes); the GUI has no direct entry and can only merge a proposal from the proposal drawer. Clicking a section card jumps to the start of that section. Click or drag the bar ruler to move the playhead (it snaps to bar lines). The Transport menu item Jump to loop start moves the playhead to the start of the loop range.
+Playback markers and sections are two separate things: a playback marker is a project-level locator point (optional name, no color or type field, saved with the project), while a section is a span-shaped form card. From the transport bar (or the overflow menu when narrow) you can add a marker (at the playhead, default name \texttt{Marker N} where N is the current marker count plus one, not guaranteed unique), jump to the previous/next marker (strictly before/after the playhead; a marker exactly under the playhead is skipped by both), open the marker list and click to jump, rename (the marker exactly at the playhead, otherwise the nearest one before it; empty or unchanged names are not committed), and delete (only the marker at the exact playhead tick, otherwise a loud prompt); add/rename/delete are all undoable. Playback markers have no default shortcut and no MCP surface — GUI only. There is no separate locator/cue type; locating is playback markers, section cards and the bar ruler.
+
+A loop range is created only one way: select a clip and use Set Loop From Selection in the transport bar to set it from the clip span; you cannot drag-select a new range on the ruler. Once enabled, drag either end of the loop band to fine-tune (minimum width 1 tick, right edge no further than the ruler span). A clip's own loop is a separate surface: set via MCP \texttt{setClipPlacementLoop}, with placement \texttt{loopEnabled} defaulting to false, \texttt{loopStartTick} to 0 and \texttt{loopEndTick} to the content length. MIDI markers (FF06) import as sections (same tick: later wins; zero-length or non-UTF-8 markers are dropped with a reason) and section starts export as FF06 (deduplicated per tick); playback markers are not written to MIDI export.
+
+\textbf{Playback markers and rehearsal marks.} The transport bar also has general playback markers (not the section band): add one at the playhead (default name Marker N, generated as the current count plus one, not guaranteed unique), jump to the previous or next marker (strictly before or after the playhead), click an entry in the list to jump, rename (acts on the marker exactly at the playhead, otherwise falls back to the nearest one before it), and delete (only the marker exactly at the playhead, otherwise a loud prompt). Markers can only be added, deleted, and renamed---not moved; there is no keyboard shortcut and no MCP write surface for them. Sections are still created, renamed, and deleted only via MCP, with card-click jumps in the GUI. This version has no rehearsal-mark type: no automatic letter numbering and no rehearsal jump or loop-rehearsal mode; for rehearsal cueing, rename a general playback marker by hand or use a section card instead.
+
+Sections are created, renamed and deleted through MCP proposals (yeban\_propose\_section / yeban\_edit\_notes); in addition, MIDI import turns FF06 markers directly into sections, and the command-line \texttt{--apply-ops} can also write \texttt{setSection} / \texttt{removeSection}. The GUI has no direct entry and can only merge a proposal from the proposal drawer. Clicking a section card jumps to the start of that section. Click or drag the bar ruler to move the playhead (it snaps to bar lines). The Transport menu item Jump to loop start moves the playhead to the start of the loop range. Switching the loop off only flips the enabled state; the loop range already set stays in the project, and the GUI has no entry to clear it.
+
+Jumping to the previous/next playback marker takes the first hit in the order markers are stored in the project, and that order is maintained only when a marker is added; if hand edits or external writes leave the stored order scrambled, a jump can skip a nearer marker with no validation error. Each row of the marker list shows label · N tick, the raw tick rather than bar:beat; an empty label shows as an unnamed marker; the list popup shows at most 8 rows and scrolls beyond that.
 
 \subsection{Left: inspector and sound library}
 
@@ -147,10 +166,20 @@ where you browse presets and SFZ libraries. The first button in the track-header
 row is the Track Menu for new-track and arrangement-view commands; this track's own
 operations (rename, delete, record-arm, insert effects) are in the track-header context menu.
 
+\subsection{Unified browser: five tabs, two search semantics}
+
+The left panel's unified browser (Cmd/Ctrl+Shift+B) has five tabs: All, Instruments, Effects, Samples, Presets. Tabs only test emptiness and never show an item count: an empty tab replaces the list with one sentence of reasoning rather than "0 items". Only two tabs have real entries today — Instruments is the in-library SFZ list and Samples is a projection of the project asset pool — while Effects and Presets are always empty, with the on-screen wording: effects "no scan projection of external effect libraries yet; the left panel does not draw demo effects — entries appear once a real scan is wired in", presets "the model layer has no preset carrier yet (no preset entity, no matching Op variant), so this category has no entries". Both sentences describe the implementation, not a product promise; the preset library's own entry point is File $\to$ Native preset library..., covered by the native-preset-library section of the mixing chapter, not this tab.
+
+Three orders are fixed, not incidental: the All tab is always instruments first, then samples, each source continuing in its own order without interleaving. In the plugin panel only failed rows are pinned to the top (so a broken plug-in's failure row is visible on the first screen); skipped and disabled rows are not pinned and sort together with usable ones. The sound library is the other way round: uninstalled packages come first and installed ones sink to the bottom.
+
+There are two search semantics and they are not interchangeable. The left-panel box trims the query, splits it on whitespace, requires every word (AND), and matches only an entry's display name (library name, asset-pool row name), never the description text; the placeholder "搜索音色、插件、采样包..." promises more than the source provides — it does not search plug-ins, nor inside sample packs. The other four surfaces — startup project chooser, template chooser, sound-library panel and the VST3 featured list — treat the whole string as one needle and accept a hit in any field; if the query contains a space and no single field matches, they fall back to matching the joined fields.
+
+When N entries exist but none match, the empty state says "no entries match "<query>" (N in this category; clear the box to see all)", which is a different sentence from "this category has nothing"; read it as "there is content, it just did not match", not as an empty library.
+
 \subsection{Bottom console and edges}
 
 The bottom console has five tabs: piano roll (P / F7), mixer console (X / F8),
-device rack (F9), device stack (F3) and routing map (no dedicated shortcut; View
+device rack (D / F9), device stack (F3) and routing map (no dedicated shortcut; View
 menu $\to$ Routing Map); Cmd/Ctrl+Alt+M maximises/restores the console.
 On the right you can open the Control Room (F4),
 showing master monitoring and loudness readings. The status bar at the bottom shows
@@ -176,7 +205,7 @@ Space & Play / pause \\
 Shift+Space & Same as Space (play / pause); resume from cursor is not independently implemented \\
 C & Cycle playback toggle \\
 Enter & Return to start \\
-Tab / F5 & View switch / Session view \\
+Tab / F5 & View switch (canvas focus only) / Session view \\
 F6 & Arrangement view \\
 P / F7 & Piano roll \\
 X / F8 & Mixer console \\
@@ -210,8 +239,7 @@ In an empty project, create a MIDI synth track from the Track Menu, pick a prese
 instrument in the sound library, and write notes in the piano roll. Alternatively,
 create an audio track (the “+ Audio” button in the device rack), import or generate an
 audio file, and place it as a clip on the timeline. Press Space to
-play — the transport shows position and tempo. To loop a passage, press C and select a
-range. If a clip lands in the wrong place, drag it or drag its edge to resize; to split
+play — the transport shows position and tempo. To loop a passage, select a clip, set the range from its span with Set Loop From Selection in the transport bar, then press C (a new range cannot be drag-selected on the ruler). If a clip lands in the wrong place, drag it or drag its edge to resize; to split
 it at the playhead, select it and press Cmd/Ctrl+T.
 
 \screenshot{ch01-first-clip}{A clip placed on track 1 of an empty project, with the playhead in the middle of the clip}
@@ -222,7 +250,7 @@ File $\to$ Save Project (Cmd/Ctrl+S) writes back to the original file;
 File $\to$ Save As (Cmd/Ctrl+Shift+S) changes the name or location. Saving is atomic,
 so a power cut mid-write cannot leave a half-written file.
 
-Full-mix WAV export lives in the File menu. Stem export renders every track that can produce signal—source-node tracks plus content-bearing bus/group tracks (AuxReturn buses are excluded by default and appear only in the skip list; pass includeBuses: true to export them) that reach the master bus—into a 32-bit Float WAV: the GUI opens a folder picker first to choose the destination (the fixed output directory only serves as the picker's initial location and the headless/CLI fallback when no directory is passed), and produces a
+Full-mix WAV export lives in the File menu. Stem export renders every track that can produce signal—source-node tracks plus content-bearing aux return tracks that reach the master bus, only when includeBuses: true is passed explicitly (AuxReturn tracks are excluded by default and appear only in the skip list)—into a 32-bit Float WAV: the GUI opens a folder picker first to choose the destination (the fixed output directory only serves as the picker's initial location and the headless/CLI fallback when no directory is passed), and produces a
 \texttt{stems-manifest.json} index plus a one-line export receipt. The master bus, empty tracks and tracks with no path produce no file but are named in the skipped list (\texttt{skippedTracks}) — that is not a dropped track.
 
 \screenshot{ch01-export-dialog}{The export dialog and the resulting receipt/toast message}
@@ -253,12 +281,12 @@ Save and export & \texttt{project-save-export} \\
 \end{table}
 
 \paragraph{Snapping in one breath}
-The arrangement area and the piano roll each have a snap switch plus a grid precision: with snapping on, a drag rounds to the chosen grid (1/1 to 1/64, seven steps, default 1/16); with it off the drag is free and unrounded; snapping off also disables the ``one grid'' arrow-key nudge.
+The arrangement area and the piano roll each have a snap switch plus a grid precision: with snapping on, a drag rounds to the chosen grid (1/1 to 1/64, seven steps, default 1/16); with it off the drag is free and unrounded; snapping off also disables the ``one grid'' arrow-key nudge. This grid and snap state is view state only, not saved with the project or the settings; a restart returns to a straight 1/16 grid with snapping on.
 
 \paragraph{What you will be able to do} Complete the whole flow — install, launch, create a track, place a clip, play back and export — and name the five main interface areas.
 
 \begin{exercise}
-Create an empty project, import an audio file (or generate a test-tone WAV), then place that clip on track 1; select the clip, click Set Loop From Selection in the transport bar to set its range (the bar shows the range readout); the default range is 0..0, so pressing C alone does not loop — then press Space to play and C to toggle looping; save with Cmd/Ctrl+S; export a full-mix WAV and a stem set; finally reopen via File $\to$ Open / Restore Project... and verify the clip is still there.
+Create an empty project, import an audio file (or generate a test-tone WAV), then place that clip on track 1; select the clip, click the \ldots{} at the right of the transport bar and choose Set Loop From Selection to set its range (the bar shows the range readout); the default range is 0..0, so pressing C alone does not loop — then press Space to play and C to toggle looping; save with Cmd/Ctrl+S; export a full-mix WAV and a stem set; finally reopen via File $\to$ Open / Restore Project... and verify the clip is still there.
 \end{exercise}
 
 \section*{Further Reading}

@@ -1069,6 +1069,18 @@ fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
                 };
                 touched = true;
             }
+            "gate.hpf_hz" => {
+                params.hpf_hz = param.value;
+                touched = true;
+            }
+            "gate.lpf_hz" => {
+                params.lpf_hz = param.value;
+                touched = true;
+            }
+            "gate.hysteresis_db" => {
+                params.hysteresis_db = param.value;
+                touched = true;
+            }
             _ => {}
         }
     }
@@ -1147,5 +1159,58 @@ mod tests {
                 "strip_param_names 不应返回 {name}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod gate_projection_tests {
+    use super::*;
+    use yeban_model::ParameterValue;
+
+    fn gate_device(pairs: &[(&str, f32)]) -> DeviceDefinition {
+        DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            params: pairs
+                .iter()
+                .map(|(name, value)| ParameterValue {
+                    name: (*name).to_owned(),
+                    value: *value,
+                    unit: None,
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// 裁决 3608 F-02：侧链滤波与迟滞三个参数必须真的投影进 `NoiseGateParams`，
+    /// 不能只落在 MCP schema 里被静默丢弃。
+    #[test]
+    fn gate_of_projects_sidechain_filters_and_hysteresis() {
+        let device = gate_device(&[
+            ("gate.threshold_db", -30.0),
+            ("gate.ratio", 100.0),
+            ("gate.hpf_hz", 120.0),
+            ("gate.lpf_hz", 6000.0),
+            ("gate.hysteresis_db", 4.0),
+        ]);
+        let params = gate_of(&device).expect("gate device must be recognised");
+        assert!((params.threshold_db - (-30.0)).abs() < 1e-6);
+        assert!(
+            (params.ratio - 100.0).abs() < 1e-6,
+            "ratio 上限 100 必须原样保留"
+        );
+        assert!((params.hpf_hz - 120.0).abs() < 1e-6);
+        assert!((params.lpf_hz - 6000.0).abs() < 1e-6);
+        assert!((params.hysteresis_db - 4.0).abs() < 1e-6);
+    }
+
+    /// 只给侧链参数也必须被识别为门，且其余字段保持默认。
+    #[test]
+    fn gate_of_recognises_sidechain_only_device() {
+        let device = gate_device(&[("gate.hpf_hz", 80.0)]);
+        let params = gate_of(&device).expect("sidechain-only device must be recognised");
+        assert!((params.hpf_hz - 80.0).abs() < 1e-6);
+        assert!((params.lpf_hz - 20000.0).abs() < 1e-6);
+        assert_eq!(params.mode, GateMode::Gate);
     }
 }

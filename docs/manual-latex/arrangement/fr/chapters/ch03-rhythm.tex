@@ -243,3 +243,20 @@ Exercice & \texttt{arrangement-rhythm-exercise} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}
+
+\section{Changer de tempo et de mesure en cours de morceau}
+\label{sec:arrangement-tempo-meter}
+
+Changer le tempo ou la mesure au milieu d'un morceau fini commence par des données dans Yeban, pas par une décision de jeu : de mauvaises données rendent toute exécution fausse.
+
+\subsection{Carte de tempo : points au-delà du tick 0}
+\label{sec:arrangement-tempo-map}
+
+Le tick 0 est la valeur supérieure : le champ Tempo du formulaire Nouveau projet est le BPM de base. Le projet stocke aussi une carte de tempo (\texttt{tempo\_map}) ; un point à un tick supérieur à 0 bascule sur son BPM à partir de ce tick, et transport, export hors ligne et rendu master convertissent les frames par cette carte, de sorte que le temps entendu corresponde à l'affichage du transport. Le BPM accepte 20--999 et rejette les valeurs hors plage au lieu de les ramener en silence. Trois voies d'écriture : l'appel MCP \texttt{setTempoPoint}, un import MIDI et un import Logic ; l'interface n'a pas d'éditeur de carte de tempo. L'adoption MIDI du tempo ne pose aucun seuil de projet vide : des points de tempo lus dans un projet non vide entrent quand même dans la carte.
+
+\subsection{Carte de mesure : points au-delà du tick 0}
+\label{sec:arrangement-meter-map}
+
+Le tick 0 utilise la mesure supérieure (4/4 par défaut). Un point de \texttt{time\_signature\_map} change la mesure à partir de ce tick ; les lignes de mesure et le timecode lisent le \texttt{BarGrid} segment par segment, donc les mesures après le changement suivent la nouvelle mesure. Le numérateur accepte 1--32 et le dénominateur seulement 1, 2, 4, 8, 16 ou 32 ; tout le reste est rejeté. Quatre voies d'écriture : cliquer la lecture de mesure de la barre de transport, les appels MCP \texttt{setTimeSignature} (mesure supérieure) et \texttt{setTimeSignaturePoint} (point de la carte), un import MIDI et un import Logic. Les points de mesure MIDI ne sont adoptés que dans un projet vide -- un projet non vide les rejette entièrement, et un seul événement, un événement rejeté ou une valeur hors plage signifient que la carte de mesure entière n'est pas adoptée.
+
+Placez les changements de tempo sur les frontières de section (alignées sur la carte de structure) et ne coupez jamais une phrase vocale par un changement de mesure ; changez d'abord les données, ensuite le jeu, puis vérifiez les lignes de mesure dans la vue d'ensemble avant d'exporter. Les détails sont dans les sections « Carte de tempo et transport temps réel » et « Changements de mesure (time signature map) et limites de la vue d'ensemble » du manuel utilisateur.

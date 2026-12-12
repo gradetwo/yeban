@@ -25,33 +25,121 @@
 
 코러스, 플랜저, 비브라토, 페이저는 모두 첫 번째 유형에 속한다(페이저는 딜레이 라인 대신 올패스 필터 캐스케이드를 사용한다). Yeban은 내장 코러스(\texttt{chorus\_*}), 플랜저(\texttt{flanger\_*}), 비브라토(\texttt{vibrato\_*}) 모듈레이션 딜레이 인서트를 제공하며(\texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix}, \texttt{stereo\_phase} 지원), 페이저는 아직 내장되어 있지 않다. 디스토션, 오버드라이브, 앰프 시뮬레이션은 두 번째 유형에 속한다. Yeban에는 별도의 기타 디스토션 페달이나 캐비닛 시뮬레이션이 없으며, 소프트 클리핑과 테이프 새츄레이션이 그 계열의 실제 내장 구성원 둘이다. 비트 크러싱은 세 번째 유형에 속하고 내장되어 있다. ``코러스는 모듈레이션된 딜레이의 일종이다''라고 쓰는 것이 ``코러스는 리버브의 일종이다''라고 쓰는 것보다 정확하다.
 
+위의 \texttt{rate\_hz} 등은 접미사일 뿐이다. 완전한 파라미터 이름에는 패밀리 접두사가 필요하며, 예를 들어 \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}처럼 쓴다. 여섯 접미사의 범위는 \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$(음수는 위상 반전), \texttt{mix} 0--1(0 = 드라이, 디바이스가 진행하지 않음), \texttt{stereo\_phase} 0--1 주기이다. 아래 표에 효과별로 나누어 전체 이름과 기본값 조합을 나열한다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{chorus\_rate\_hz} & LFO 속도 & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & 모듈레이션 깊이 & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & 기본 딜레이 & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & 피드백(음수는 위상 반전) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & 드라이/웨트 비율(0 = 드라이, 진행하지 않음) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & LFO 속도 & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & 모듈레이션 깊이 & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & 기본 딜레이 & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & 피드백(음수는 위상 반전) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & 드라이/웨트 비율(0 = 드라이, 진행하지 않음) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & LFO 속도 & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & 모듈레이션 깊이 & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & 기본 딜레이 & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & 피드백(음수는 위상 반전) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & 드라이/웨트 비율(0 = 드라이, 진행하지 않음) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{모듈레이션 딜레이 파라미터(코러스/플랜저/비브라토)}
+\label{tab:modulation-params}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.20\linewidth}llll@{}}
+\hline
+파라미터(족 접두사 포함 전체 이름) & 의미 & 클램프 범위 & Chorus 기본값 & Flanger 기본값 & Vibrato 기본값 \\
+\hline
+\texttt{chorus\_rate\_hz} / \texttt{flanger\_rate\_hz} / \texttt{vibrato\_rate\_hz} & LFO 속도 & 0–20 Hz & 0.5 & 0.3 & 5 \\
+\texttt{chorus\_depth\_ms} / \texttt{flanger\_depth\_ms} / \texttt{vibrato\_depth\_ms} & 모듈레이션 깊이 & 0–10 ms & 8 & 4 & 4 \\
+\texttt{chorus\_delay\_ms} / \texttt{flanger\_delay\_ms} / \texttt{vibrato\_delay\_ms} & 베이스 딜레이 & 0–30 ms & 15 & 1 & 5 \\
+\texttt{chorus\_feedback} / \texttt{flanger\_feedback} / \texttt{vibrato\_feedback} & 피드백(음수는 반전) & −0.9–0.9 & 0 & 0.4 & 0 \\
+\texttt{chorus\_mix} / \texttt{flanger\_mix} / \texttt{vibrato\_mix} & 드라이/웨트 믹스 & 0–1 & 0.4 & 0.5 & 1.0 \\
+\texttt{chorus\_stereo\_phase} / \texttt{flanger\_stereo\_phase} / \texttt{vibrato\_stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋 & 0–1 주기 & 0.5 & 0 & 0 \\
+\hline
+\end{tabular}
+\caption{모듈레이션 족 파라미터(Chorus/Flanger/Vibrato; Phaser 없음)}
+\label{tab:modulation-params}
+\end{table}
+
+모듈레이션 족은 Chorus, Flanger, Vibrato 세 족뿐이며 Phaser는 없습니다. 파라미터 전체 이름에는 족 접두사가 붙습니다(예 \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms}, \texttt{vibrato\_mix}). 범위를 벗어난 값은 위 범위로 클램프됩니다. MCP 이펙트 계약에는 modulation 그룹이 없어, 이 파라미터들은 프로젝트/디바이스 파라미터로 씁니다.
+
 \section{Yeban의 내장 컬러레이션 체인}
 
 오프라인/풀송 렌더의 인서트 순서는 다음과 같다:
 
 \begin{center}
-\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=2.0mm, scale=0.66, transform shape]
   \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {sample delay};
   \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {noise};
-  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
-  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
+  \node[draw, rounded corners, right=of ns, minimum width=12mm, minimum height=6.5mm] (gt) {게이트};
+  \node[draw, rounded corners, right=of gt, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
+  \node[draw, rounded corners, right=of cs, minimum width=16mm, minimum height=6.5mm] (md) {모듈레이션};
+  \node[draw, rounded corners, right=of md, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
   \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {tape};
   \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {crusher};
-  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
+  \node[draw, rounded corners, right=of cr, minimum width=12mm, minimum height=6.5mm] (cb) {콤브};
+  \node[draw, rounded corners, right=of cb, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
   \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {reverb/conv/delay};
   \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {limiter};
   \draw[->] (sd) -- (ns);
-  \draw[->] (ns) -- (cs);
-  \draw[->] (cs) -- (tr);
+  \draw[->] (ns) -- (gt);
+  \draw[->] (gt) -- (cs);
+  \draw[->] (cs) -- (md);
+  \draw[->] (md) -- (tr);
   \draw[->] (tr) -- (tp);
   \draw[->] (tp) -- (cr);
-  \draw[->] (cr) -- (cl);
+  \draw[->] (cr) -- (cb);
+  \draw[->] (cb) -- (cl);
   \draw[->] (cl) -- (rv);
   \draw[->] (rv) -- (lm);
 \end{tikzpicture}
 \end{center}
 
 현재 실시간 엔진과 오프라인 렌더러는 동일한 인서트 투영(채널 스트립, 노이즈 게이트, 트랜지언트 셰이퍼, 테이프 새츄레이션, 비트 크러셔, 소프트 클리퍼, 콤 필터, 코러스/플랜저/비브라토 모듈레이션, 리버브/컨볼루션/딜레이, 샘플 딜레이, 노이즈 소스, 리미터)을 공유하므로, 이 내장 컬러레이션 및 모듈레이션 스테이지들은 라이브 모니터링과 오프라인 익스포트 사이에서 일관되게 유지된다. 다만 디바이스 랙이 아직 모든 스테이지의 전용 GUI 노브를 노출하지는 않으므로, 여러 파라미터 계열은 프로젝트 데이터나 MCP를 통해 기록한다.
+
+\section{코러스와 플랜저: 변조 딜레이 파라미터}
+
+코러스와 플랜저는 같은 변조 딜레이 디바이스의 두 가지 튜닝이며, 같은 여섯 가지 파라미터를 공유합니다. 정식 이름에는 패밀리 접두사가 붙어 \texttt{chorus\_rate\_hz}부터 \texttt{chorus\_stereo\_phase}까지, \texttt{flanger\_rate\_hz}부터 \texttt{flanger\_stereo\_phase}까지입니다. 표에는 공통 접미사를 나열했습니다. 코러스의 기본값은 긴 기준 딜레이에 피드백이 없고, 플랜저는 매우 짧은 기준 딜레이에 강한 피드백이라, 같은 디바이스가 한쪽에서는 너비로, 다른 쪽에서는 스윕하는 콤으로 들립니다.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+접미사 & 의미 & 범위 & 코러스 & 플랜저 \\
+\hline
+\texttt{rate\_hz} & LFO 속도 & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & 변조 깊이(딜레이 스윙) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & 기준 딜레이 & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & 피드백 양; 음수는 재순환되는 wet 신호를 반전 & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & dry/wet 밸런스; 0 = dry만, 1 = wet만 & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기 단위) & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{코러스/플랜저 파라미터 계약(공통 접미사, 패밀리별 기본값)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{쓰기 의미.} 각 접미사는 접두사 뒤에 짧은 별칭도 받습니다: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet}, \texttt{phase}(즉 \texttt{chorus\_fb}, \texttt{flanger\_wet}가 유효)이며, 이름은 대소문자를 구분하지 않습니다. 값은 표의 기본 단위의 절대값이고, 범위를 벗어난 값은 범위로 클램프되며, 유한하지 않은 값은 범위 하한으로 떨어집니다. 디바이스에서 처음 인식된 변조 파라미터가 패밀리를 정하고, 쓰지 않은 파라미터는 그 패밀리의 기본값으로 채워집니다. 같은 디바이스의 다른 패밀리 파라미터(\texttt{vibrato\_*} 포함)는 무시되므로 디바이스 하나는 패밀리 하나입니다. 코러스와 플랜저를 함께 쓰려면 별도 디바이스를 사용하세요. \texttt{mix} = 0이면 디바이스는 비활성 상태로, 딜레이 라인과 LFO가 전혀 전진하지 않고 dry 신호가 그대로 통과합니다.
+
+\textbf{LFO와 위상 동작.} LFO는 사인파뿐이며 파형 선택 기능은 없습니다. 순간 읽기 딜레이는 \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$이며 최소 1샘플로 클램프되므로, 깊이가 기준 딜레이보다 크면(플랜저 기본값이 그렇습니다) 각 주기의 일부가 그 최소값에 붙어 있습니다. 양의 \texttt{feedback}은 콤 피크를 강화하고, 음의 피드백은 재순환되는 wet 신호를 반전시켜 피크와 노치를 바꿉니다. \texttt{stereo\_phase} 기본값은 패밀리마다 다릅니다: 코러스는 0.5주기로 오른쪽 LFO가 왼쪽과 반주기 어긋나 너비를 만들고, 플랜저는 0으로 두 채널이 함께 스윕해 콤이 일관되게 유지됩니다. 한 주기 전체(1)는 0의 시작점으로 돌아옵니다.
 
 \section{테이프 새츄레이션}
 
@@ -83,7 +171,7 @@
 일상적인 청감 관점에서 \texttt{tape\_drive}는 포화 강도를 정하고, \texttt{tape\_trim\_db}는 새츄레이션 이후의 레벨 손실을 보상할 뿐 ``더 많은 드라이브''가 아니며, \texttt{tape\_hf\_hz}는 웻 경로의 고역만 부드럽게 다듬는다(20 kHz면 로우패스 바이패스). \texttt{tape\_asym > 0}은 짝수 배음을 더해 ``따뜻함''을 만들고, \texttt{tape\_wow}와 \texttt{tape\_flutter}는 테이프 주행의 느린 흔들림과 빠른 떨림을 신호 전체(드라이 포함)에 적용하므로 웻 전용 코러스 딜레이와 성격이 다르다.
 
 \begin{tipbox}
-\textbf{엔지니어링 참고(곡선 정규화, 결정론적 시드 및 PDC 지연)}: 커브는 \texttt{y\_sat = [pade\_tanh(g·(x+tape\_asym))/g − pade\_tanh(g·tape\_asym)/g] / pade\_tanh'(g·tape\_asym)} (\texttt{g = 1+9·drive})이다. \texttt{tape\_asym = 0}일 때 \texttt{pade\_tanh(g·x)/g}로 축소되며 소신호 게인은 약 1이다. \texttt{tape\_asym > 0}은 스테이지가 빌드될 때만 적용되어 동작점 기울기로 정규화되므로 배음 분포만 바꾸고 소신호 레벨은 바꾸지 않으나, 극단적인 드라이브와 비대칭 조합에서는 정규화가 +18 dB에서 상한(기울기 하한 1/8)에 걸려 레벨이 떨어지며 그때 \texttt{tape\_trim\_db}로 보정한다. 위상과 드리프트는 \texttt{(seed, frame)}의 순수 함수이므로 같은 시드는 비트 단위로 동일하게 렌더링된다. 테이프 스테이지는 오버샘플링 왕복 레이턴시 31샘플을 가지며, 오프라인 렌더러가 테이프 스테이지가 보고한 지연에서 도출해 PDC에 포함한다. 모델의 디바이스 지연 선언에는 기록하지 않는다(ADR-0078).
+\textbf{엔지니어링 참고(곡선 정규화, 결정론적 시드 및 PDC 지연)}: 커브는 \texttt{y\_sat = [pade\_tanh(g·(x+tape\_asym))/g − pade\_tanh(g·tape\_asym)/g] / pade\_tanh'(g·tape\_asym)} (\texttt{g = 1+9·drive})이다. \texttt{tape\_asym = 0}일 때 \texttt{pade\_tanh(g·x)/g}로 축소되며 소신호 게인은 약 1이다. \texttt{tape\_asym > 0}은 스테이지가 빌드될 때만 적용되어 동작점 기울기로 정규화되므로 배음 분포만 바꾸고 소신호 레벨은 바꾸지 않으나, 극단적인 드라이브와 비대칭 조합에서는 정규화가 +18 dB에서 상한(기울기 하한 1/8)에 걸려 레벨이 떨어지며 그때 \texttt{tape\_trim\_db}로 보정한다. 위상과 드리프트는 \texttt{(seed, frame)}의 순수 함수이므로 같은 시드는 비트 단위로 동일하게 렌더링된다. 테이프 스테이지는 오버샘플링 왕복 레이턴시 31샘플을 가지며, 오프라인 렌더러가 테이프 스테이지가 보고한 지연에서 도출해 PDC에 포함한다. 모델의 디바이스 지연 선언에는 기록하지 않는다(ADR-0078). 도출 지연은 테이프 스테이지가 빌드되고 바이패스되지 않은 동안에만 셈한다. 디바이스를 바이패스하면 선언 지연과 도출 지연이 함께 PDC에서 빠진다.
 \end{tipbox}
 
 주의: 채널 스트립에도 \texttt{filter\_drive}가 있다. 그것은 필터 드라이브이지 테이프 새츄레이션이 아니며, 채널 스트립 파라미터 \texttt{StripField::Drive}가 \texttt{ChannelStripParams::filter.drive}로 각 트랙의 인서트 체인에 실리므로 모든 트랙에 적용되고 샘플러 트랙도 포함된다. 샘플러 트랙에 닿지 않는 것은 신스 보이스의 \texttt{drive} 프로젝션(\texttt{ToneParams::from\_devices})이며, 그것은 신스 보이스에만 공급된다. 샘플러 트랙을 새츄레이션하려면 테이프 스테이지가 여전히 첫 번째 선택이다. 권장 사항일 뿐, \texttt{filter\_drive}가 효과가 없어서가 아니다. \texttt{filter\_drive}를 ``샘플러 새츄레이션''으로 취급하지 마세요.
@@ -103,14 +191,14 @@
 \texttt{clipper\_ceiling\_db} & 점근 실링. 풀 웻은 절대 이를 넘지 않는다 & −6–0 dB & −1 \\
 \texttt{clipper\_knee\_db} & 소프트 니 폭. 0이면 거의 하드, 6이면 가장 부드럽다 & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & 드라이/웻 패럴렐. 1 = 풀 웻 & 0–1 & 1 \\
-\texttt{clipper\_oversample} & 오버샘플링(1/2/4/8만 가능) & 1–8× & 4 \\
+\texttt{clipper\_oversample} & 오버샘플링(1/2/4/8만 가능) & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{소프트 클리퍼 파라미터}
 \label{tab:clipper-params}
 \end{table}
 
-비트 크러싱은 ``양자화한 뒤 샘플 앤 홀드 다운샘플링''이다. \texttt{crush\_bits}는 비트 깊이, \texttt{crush\_down}은 홀드 나누수, \texttt{crush\_aa}는 에일리어싱을 억제하기 위해 나누기 전후에 각각 2단 캐스케이드 1극 로우패스를 섞는다. 테이프 뒤, 클리퍼 앞에 있다. 중간 정도 열화 스테이지이지 모듈레이션이 아니다.
+비트 크러싱은 ``양자화한 뒤 샘플 앤 홀드 다운샘플링''이다. \texttt{crush\_bits}는 비트 깊이, \texttt{crush\_down}은 홀드 나누는 수, \texttt{crush\_aa}는 에일리어싱을 억제하기 위해 나누기 전후에 각각 2단 캐스케이드 1극 로우패스를 섞는다. 테이프 뒤, 클리퍼 앞에 있다. 중간 정도 열화 스테이지이지 모듈레이션이 아니다.
 
 \begin{table}[htbp]
 \centering
@@ -120,7 +208,7 @@
 파라미터 & 의미 & 범위 & 기본값 \\
 \hline
 \texttt{crush\_bits} & 비트 깊이. 16이면 거의 투명, 8이면 클래식, 4이면 거의 사각파 & 4–16 bit & 16 \\
-\texttt{crush\_down} & 샘플 앤 홀드 나누수. 유효 레이트를 그만큼 나눈다 & 1–64× & 1 \\
+\texttt{crush\_down} & 샘플 앤 홀드 나누는 수. 유효 레이트를 그만큼 나눈다 & 1–64× & 1 \\
 \texttt{crush\_aa} & 안티에일리어스 양. 0이면 날것의 에일리어싱, 1이면 전후 각각 2단 로우패스 & 0–1 & 0 \\
 \hline
 \end{tabular}
@@ -133,14 +221,66 @@
 \section{모듈레이션이 아닌 인접 디바이스}
 
 \begin{itemize}
-  \item \textbf{트랜지언트 셰이핑}: 빠른/느린 엔벨로프 차이. \texttt{transient\_attack} / \texttt{transient\_sustain}은 각각 $-1$--$1$이고, 0이면 항등이다. 채널 스트립 뒤, 테이프 앞에 있다. 동적 셰이핑이지 모듈레이션이 아니다.
+  \item \textbf{트랜지언트 셰이핑}: 이중 엔벨로프 팔로워(빠른/느린)의 차이 신호. \texttt{transient\_attack} / \texttt{transient\_sustain}은 각각 $-1$--$1$이고, 0이면 항등이다. 채널 스트립 뒤, 테이프 앞에 있다. 동적 셰이핑이지 모듈레이션이 아니다.
   \item \textbf{샘플 딜레이}: 순수 딜레이, 피드백 없음. \texttt{sample\_delay\_samples} 0--48000, \texttt{sample\_delay\_invert} 극성 반전. 수동 위상 정렬과 하스 단기 딜레이 도구이지 코러스가 아니다.
   \item \textbf{콤 필터}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}로 균일한 간격의 공진 피크를 만들어 금속성이나 발현음 색채를 더한다.
   \item \textbf{노이즈 소스}: 체인 머리 부분의 가산 소스, 히스 + 크래클, 시드로 재현 가능. lofi ``매체 노이즈''이지 모듈레이션이 아니다.
   \item \textbf{필터 드라이브}: 채널 스트립의 \texttt{filter\_drive}, 필터 앞의 드라이브. 필터 스테이지의 일부이며, 채널 스트립 파라미터 \texttt{StripField::Drive}가 \texttt{ChannelStripParams::filter.drive}로 각 트랙의 인서트 체인에 실리므로 모든 트랙에 적용되고 샘플러 트랙도 실제로 컬러링된다. 샘플러 트랙에 닿지 않는 것은 신스 보이스의 \texttt{drive} 프로젝션(\texttt{ToneParams::from\_devices})뿐이며, 그것은 신스 보이스에만 공급된다. 샘플러 트랙을 새츄레이션하려면 체인 레벨의 \texttt{tape\_drive}가 여전히 첫 번째 선택이다. 권장 사항일 뿐, \texttt{filter\_drive}가 효과가 없어서가 아니다.
 \end{itemize}
 
-이 중 어느 것도 수동 ``설치'' 버튼이 없다. 프로젝트/MCP가 쓰거나, 팩토리 드럼 스타일이 생성된 트랙에 자동으로 설치한다. 디바이스 카드는 있는 디바이스와 인식된 파라미터를 보여줄 수 있지만, 돌릴 노브는 없다.
+이 중 어느 것도 수동 ``설치'' 버튼이 없다. 프로젝트/MCP가 쓰거나, 팩토리 드럼 스타일이 해당 스타일 프리셋에 정의된 경우 생성된 트랙에 자동으로 설치한다. 디바이스 카드는 있는 디바이스와 인식된 파라미터를 보여줄 수 있지만, 돌릴 노브는 없다.
+
+기타 체인 조립과 콤 필터의 역할: Yeban에는 amp/cab/wah/fuzz 자체 디바이스가 없습니다(아래 참조). 대체 기타 체인은 고정 순서 테이프 새추레이션 $\to$ 클리퍼 $\to$ 실제 IR 컨볼루션을 캐비닛으로 삼고, 모듈레이션 계열(코러스/플랜저/비브라토)이 공간감과 움직임을 더합니다. 순서는 고정이라 컨볼루션을 왜곡 앞으로 옮길 수 없습니다. 이들 디바이스 대부분은 GUI 노브가 없어 파라미터를 프로젝트나 MCP로 씁니다. \texttt{fx:convolution}, \texttt{fx:clipper}, \texttt{fx:tape} 액션으로 설치할 수 있고, 트랙 메뉴는 EQ/Reverb/Compressor/Delay 네 가지만 제공합니다. 콤 필터 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}는 인서트 체인에 들어가 공명을 다듬지만 캐비닛 시뮬레이션은 아닙니다. 캐비닛은 컨볼루션 실제 IR 경로입니다.
+
+\subsection{노이즈 소스 파라미터 계약}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{noise\_level} & 연속 노이즈 레벨(선형 게인); 0 = 끔 & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = 화이트, 1 = 핑크; 그 사이의 선형 블렌드 & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & 채널당 초당 크래클 이벤트 수; 0 = 끔 & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & 각 크래클 이벤트의 피크 레벨; 0 = 끔 & 0–1 & 0 \\
+\texttt{noise\_seed} & 결정적 난수 시드(정수로 반올림) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{노이즈 소스 파라미터 계약(가산 오프라인 디바이스)}
+\label{tab:noise-params}
+\end{table}
+
+현재 빌드에서 노이즈 소스는 실시간과 오프라인 인서트 체인 모두에 연결되어 있지만 전용 GUI 설치 버튼은 아직 없어 파라미터는 프로젝트나 MCP로 쓴다. \texttt{noise\_level}만 쓰면 핑크 노이즈가 된다. \texttt{noise\_color} 기본값이 1이기 때문이다. 크래클은 \texttt{noise\_crackle\_density}와 \texttt{noise\_crackle\_level}이 모두 0이 아니어야 하며, 어느 하나라도 0이면 무음이 된다. \texttt{noise\_seed}는 정수로 반올림되며, 같은 시드는 같은 수열을 재현한다.
+
+\subsection{엔벨로프 팔로워: 있는 것과 없는 것}
+
+트랜지언트 셰이퍼의 검파기는 팔로워 쌍이 이름 있는 디바이스 동작으로 드러나는 유일한 곳이며, 그곳에서도 내부에 머문다. 각 채널은 자기 입력을 정류하고 200 Hz 단일 극 2단 캐스케이드로 평활한 뒤, 60 Hz 빠른 팔로워(시정수 $\tau \approx 2.7$ ms)와 4 Hz 느린 팔로워($\tau \approx 40$ ms)를 돌린다. 게인은 정규화된 빠른 것 빼기 느린 것의 차이를 따른다. \texttt{transient\_attack} $=1$이면 풀스케일 어택이 최대 $+8.5$ dB($\times 2.66$) 올라가고, \texttt{transient\_sustain} $=1$이면 풀스케일 하강 엔벨로프가 최대 $-22$ dB($\times 0.079$) 잘린다. 음수 값은 방향을 뒤집고, 적용 게인은 $\times 8$($+18.1$ dB)에서 하드 클램프된다. 이 검파기에는 외부 키 입력도 스테레오 링크도 없다. 좌우 채널은 독립적인 팔로워를 유지하며 자기 채널만 듣기 때문에, 한 채널의 트랜지언트가 다른 채널을 셰이핑할 수 없다. 컴프레서와 게이트의 사이드체인 키(4장)는 다이내믹스 기능이며 트랜지언트 셰이퍼로 확장되지 않는다.
+
+이 내부 검파기를 넘어, Yeban에는 엔벨로프 팔로워 디바이스가 없다. 오토와우(엔벨로프를 필터 컷오프에 라우팅하는 것)가 없고, 팔로워나 LFO나 엔벨로프를 임의의 파라미터에 할당할 수 있는 모듈레이션 매트릭스도 없다. 트랜지언트 셰이퍼와 다이내믹스 검파기 내부의 팔로워 제어 신호는 노출되지 않으며 다른 곳으로 라우팅할 수 없다. 신스 보이스의 엔벨로프(ADSR)와 SFZ 악기의 엔벨로프(\texttt{ampeg\_*} 계열)는 또 다른 것이다. 이들은 노트 트리거 방식으로 note-on에서 시작하고 note-off에서 릴리스되며 자기 보이스를 셰이핑한다. 오디오 레벨을 따르지 않으며 다른 트랙을 변조할 수도 없다. 오늘 레벨 구동 움직임이 필요하면 작성된 오토메이션, 덕킹용 컴프레서 사이드체인, 또는 서드파티 VST3/CLAP 오토와우를 사용한다.
+
+\subsection{노이즈 소스 파라미터 계약}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{noise\_level} & 연속 히스 레벨(선형 게인). 0 = 꺼짐 & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = 화이트, 1 = 핑크. 둘 사이의 선형 블렌드 & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & 채널당 초당 크래클 이벤트 수. 0 = 꺼짐 & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & 각 크래클 이벤트의 피크 레벨. 0 = 꺼짐 & 0–1 & 0 \\
+\texttt{noise\_seed} & 결정적 난수 시드(정수로 반올림) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{노이즈 소스 파라미터 계약(가산형 오프라인 디바이스)}
+\label{tab:noise-params}
+\end{table}
+
+현재 빌드에서 노이즈 소스는 실시간과 오프라인 인서트 체인 양쪽에 연결되어 있지만, 전용 GUI 설치 버튼은 아직 없다. \texttt{noise\_level}만 쓰면 핑크 히스가 나온다. \texttt{noise\_color} 기본값이 1이기 때문이다. 크래클은 \texttt{noise\_crackle\_density}와 \texttt{noise\_crackle\_level}이 모두 0이 아니어야 하며, 둘 중 하나라도 0이면 무음이 된다. \texttt{noise\_seed}는 정수로 반올림되며, 같은 시드는 같은 시퀀스를 재현한다.
 
 \section{Yeban에 없는 내장 디바이스}
 
@@ -157,6 +297,8 @@
 페이저 & 제공 안 함 & 올패스 캐스케이드가 필요하다. 서드파티 VST3/CLAP 이펙트를 사용 \\
 디스토션/오버드라이브 페달 & 제공 안 함 & 테이프 새츄레이션과 소프트 클리핑뿐이다. 페달/캐비닛 모델이 아니다 \\
 앰프 시뮬레이션 & 제공 안 함 & 캐비닛도, 마이크 모델도 없다 \\
+엔벨로프 팔로워 / 오토와우 & 제공되지 않음 & 팔로워는 트랜지언트와 다이내믹스 검파기 내부에만 존재한다. 오토메이션이나 서드파티 플러그인을 사용 \\
+모듈레이션 매트릭스 & 제공되지 않음 & 라우팅 가능한 팔로워/LFO/엔벨로프 할당이 없다. 신스와 SFZ 엔벨로프는 노트 트리거 방식 \\
 \hline
 \end{tabular}
 \caption{내장 모듈레이션/컬러레이션 디바이스의 빈틈}

@@ -1,7 +1,8 @@
 //! T-FIX-2016290 判据：`--open` 先建窗、后经 `begin_startup_open` 异步装载，
 //! 进度按真实阶段（读盘/解码/核对/建视图）单调推进，失败响亮呈现。
-//! 固定 0.08/0.9 + 700 ms 定时隐藏的假进度已删除，删除钉见同任务的
-//! `t2016290_no_fake_open_progress_removed.rs`（声明守卫文件）。
+//!
+//! 假进度删除钉见同目录 t2016290_open_async_progress_guard.rs
+//! （合法声明守卫：`main.rs` 不得再有固定 0.08/0.9 进度与 700 ms 定时隐藏）。
 //!
 //! 运行（≥8 GB 节点）：
 //! `cargo test -p yeban-app --features ui-test-port --test t2016290_open_async_progress`

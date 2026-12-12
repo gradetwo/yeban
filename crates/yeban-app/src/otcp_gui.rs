@@ -167,7 +167,7 @@ fn job_status(data: &serde_json::Value) -> String {
         .and_then(|value| value.get("message"))
         .and_then(serde_json::Value::as_str)
         .map_or_else(String::new, |message| format!(" · {message}"));
-    format!("状态 {status} · 音符 {before}→{after} · {delivery}{asset}{error}")
+    crate::l9!(crate::host::current_language(); format!("状态 {status} · 音符 {before}→{after} · {delivery}{asset}{error}"); format!("Status {status} · Notes {before}→{after} · {delivery}{asset}{error}"); format!("État {status} · Notes {before}→{after} · {delivery}{asset}{error}"); format!("Estado {status} · Notas {before}→{after} · {delivery}{asset}{error}"); format!("Status {status} · Notas {before}→{after} · {delivery}{asset}{error}"); format!("状態 {status} · ノート {before}→{after} · {delivery}{asset}{error}"); format!("상태 {status} · 노트 {before}→{after} · {delivery}{asset}{error}"); format!("Состояние {status} · Ноты {before}→{after} · {delivery}{asset}{error}"); format!("Status {status} · Noten {before}→{after} · {delivery}{asset}{error}"))
 }
 
 /// 接 OTCP 对话框的打开 / 关闭 / 提交 / 轮询 / 音符表 / 交付。
@@ -314,7 +314,7 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 });
             if let Err(err) = spawned {
                 SUBMIT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
-                ui.set_otcp_status(format!("启动后台提交失败：{err}").into());
+                ui.set_otcp_status(crate::l9!(crate::host::current_language(); format!("启动后台提交失败：{err}"); format!("Failed to start the background submission: {err}"); format!("Échec du démarrage de l'envoi en arrière-plan : {err}"); format!("No se pudo iniciar el envío en segundo plano: {err}"); format!("Falha ao iniciar o envio em segundo plano: {err}"); format!("バックグラウンド送信の開始に失敗しました：{err}"); format!("백그라운드 제출 시작 실패: {err}"); format!("Не удалось запустить фоновую отправку: {err}"); format!("Hintergrundübermittlung konnte nicht gestartet werden: {err}")).into());
             }
         }
     });
@@ -551,7 +551,7 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 PENDING_DELIVER_PORTS.with(|map| {
                     map.borrow_mut().remove(&seq);
                 });
-                ui.set_otcp_status(format!("启动后台交付失败：{err}").into());
+                ui.set_otcp_status(crate::l9!(crate::host::current_language(); format!("启动后台交付失败：{err}"); format!("Failed to start the background delivery: {err}"); format!("Échec du démarrage de la livraison en arrière-plan : {err}"); format!("No se pudo iniciar la entrega en segundo plano: {err}"); format!("Falha ao iniciar a entrega em segundo plano: {err}"); format!("バックグラウンド交付の開始に失敗しました：{err}"); format!("백그라운드 전달 시작 실패: {err}"); format!("Не удалось запустить фоновую доставку: {err}"); format!("Hintergrundauslieferung konnte nicht gestartet werden: {err}")).into());
             }
         }
     });

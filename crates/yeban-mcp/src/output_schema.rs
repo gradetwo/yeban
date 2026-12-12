@@ -354,13 +354,15 @@ const PROPOSAL_WARNING_CODES: [&str; 5] = [
 ];
 
 /// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
-const RENDER_WARNING_CODES: [&str; 8] = [
+/// ⭐ ADR 4148：`sidechainEdgeSkipped` —— 被渲染跳过的侧链边逐条点名（含原因线名）。
+const RENDER_WARNING_CODES: [&str; 9] = [
     "exportClipping",
     "exportTruePeak",
     "incompleteDrumNoteMap",
     "masterFaderAboveUnity",
     "missingAudioAssets",
     "normalizeTruePeakUnverified",
+    "sidechainEdgeSkipped",
     "silentSources",
     "unroutedTracks",
 ];
@@ -1989,7 +1991,7 @@ fn render_master() -> Value {
     let mut schema = finish(
         envelope(
             "yeban_render_master 成功响应的 data",
-            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbtp`; 无法测量时是 `null`。`warnings[]` 非阻断：削波一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`)；可闻轨上资产索引有、CAS 池无字节的片段一条 `code:\"missingAudioAssets\"` (逐片段含 `hash` / `track` / `clip` / `placement` / `originalPath`)；可闻静音源一条 `code:\"silentSources\"`，否则空数组；不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
+            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbtp`; 无法测量时是 `null`。`warnings[]` 非阻断：削波一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`)；可闻轨上资产索引有、CAS 池无字节的片段一条 `code:\"missingAudioAssets\"` (逐片段含 `hash` / `track` / `clip` / `placement` / `originalPath`)；可闻静音源一条 `code:\"silentSources\"`; 被渲染跳过的侧链边一条 `code:\"sidechainEdgeSkipped\"` (`edges[]` 逐条含 `edge`/`source`/`dest`/`reason` 稳定线名, 报告不改胜者规则), 否则空数组；不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
         ),
         &[
             "rendered",

@@ -55,7 +55,7 @@ buttons, has no keyboard shortcut; it does not reset the scroll position or the 
 reaching Eb5; the window moves through the MIDI range and the number of visible rows follows the
 panel height, so it is not fixed at sixteen rows. The roll has no visible scroll bars:
 \texttt{Shift+wheel} or a trackpad's horizontal gesture scrolls time, a plain wheel moves the pitch
-window, dragging an empty lane with the selection tool (1) draws a marquee, and with another tool scrolls sideways, and the octave buttons shift the window by twelve semitones.
+window, \texttt{Alt+wheel} zooms horizontally (unlike the arrangement, where \texttt{Alt+wheel} zooms vertically; \texttt{Shift+Alt+wheel} does the same here), dragging an empty lane with the selection tool (1) draws a marquee, and with another tool scrolls sideways, and the octave buttons shift the window by twelve semitones.
 
 \subsection{The playhead follows the engine}
 
@@ -68,7 +68,7 @@ stopped it stays where the engine is and never drifts with the pointer. To move
 it, click the ruler or set a timecode (the screen reader writes the value): the
 request goes to the engine as a positioning, and the display still shows the
 engine's answer. A click on the roll ruler lands on the nearest bar line,
-computed from the meter map, so it also holds after time-signature changes. Notes
+computed from the meter map, so it also holds after time signature changes. Notes
 and the playhead use the same integer division and the same scroll reading, which
 is why they line up.
 The timecode the screen reader reads and the position of the line come from
@@ -79,16 +79,20 @@ the same engine reading, so the number and the line never disagree.
 \subsection{Draw notes}
 
 The onboarding tour puts it plainly: \textbf{number key 2 is the draw tool}; click on
-the roll and a note lands there. A newly drawn note lasts 1 beat by default. The drop
+the roll and a note lands there. A newly drawn note lasts one quarter note (960 ticks) by default. The drop
 position comes from the click: horizontal for time, vertical resolved from the y
 coordinate into a pitch lane. Once drawn, drag the note with the select tool (1) to
-change time or pitch, or with the pencil tool (2) to change duration.
+change time or pitch, or with the pencil tool (2) to change duration. You can also drop a note without switching tools: double-click an empty lane with the select tool (1) and a note of the default 1-beat length lands there, its start snapped to the current grid, exactly as with a pencil click.
 
 \paragraph{Five tools (number keys 1–5)}The roll has five tools, switched with number keys 1–5:
 \begin{itemize}
-  \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection.
-  \item 2 Pencil: click to write a note; drag an existing note to change its duration.
+  \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection. Except within 6 px of a note's right edge, where dragging changes its duration instead of moving it; double-clicking empty space draws a note there.
+  \item 2 Pencil: click to write a note; drag an existing note to change its duration. A newly drawn note defaults to one quarter note (960 ticks) regardless of the current grid; only its start is snapped to the grid. If there is no MIDI track or no clip covering that position, one is created automatically (the status line says so) and the note is written into it; if a note already exists at the same pitch and tick, the new note is refused.
   \item 3 Knife: click to split one note into two at that point.
+
+  \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection; double-click an empty lane to drop a 1-beat note.
+  \item 2 Pencil: click to write a note; drag an existing note to change its duration.
+  \item 3 Knife: click to split one note into two at that point; hold and sweep across several notes to split each one the sweep crosses, each cut snapped to the grid, committed once on release.
   \item 4 Velocity: click a note's velocity bar, then drag up or down in the velocity lane below to change velocity.
   \item 5 Eraser: click a note to delete it; sweep across a run of notes to delete them in one batch, in a single commit.
 \end{itemize}
@@ -96,7 +100,7 @@ change time or pitch, or with the pencil tool (2) to change duration.
 \subsection{Select and drag}
 \label{sec:ch04-note-drag}
 
-Clicking a note selects it. A drag acts on the whole selection when the note under the pointer belongs to it: with several notes selected, dragging one of them with the select tool (1) moves the whole group, and dragging one with the pencil tool (2) changes the duration of every selected note. Only a drag that starts outside the selection moves just the one note under the pointer. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step.
+Clicking a note selects it. A drag acts on the whole selection when the note under the pointer belongs to it: with several notes selected, dragging one of them with the select tool (1) moves the whole group, and dragging one with the pencil tool (2) changes the duration of every selected note. Only a drag that starts outside the selection moves just the one note under the pointer. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step. The minimum duration equals the current snap step; with snapping off it is 1 tick. Note the select tool's exception: dragging within 6 px of a note's right edge changes its duration, while dragging anywhere else on the note moves it; with the pencil, dragging an existing note anywhere changes its duration.
 
 With the select tool (1), press and drag on empty space to draw a rectangular
 marquee: on release, every note whose box the rectangle touches is selected.
@@ -107,7 +111,7 @@ notes inside the currently visible pitch window are hit; pitches outside the win
 are never selected even if the rectangle covers them. Clicking empty space without
 dragging still clears the selection.
 
-A selected note is marked by a 2px border in the selection colour, which varies with the theme; its fill stays the same, still shaded by velocity. Shift/Cmd+clicking a note toggles it in or out of the selection; Cmd/Ctrl+A selects all notes in the current piano-roll scope — only the notes inside the currently visible pitch window.
+A selected note is marked by a 2px border in the selection colour, which varies with the theme; its fill stays the same, still shaded by velocity. Shift/Cmd+clicking a note toggles it in or out of the selection; Cmd/Ctrl+A selects all notes in the current piano-roll scope — the notes actually drawn in the current roll viewport (limited by both the visible pitch window and the horizontal time viewport).
 
 \begin{figure}[htbp]
 \centering
@@ -129,18 +133,20 @@ A selected note is marked by a 2px border in the selection colour, which varies 
 Three controls in the roll header decide where an edit lands: the grid value
 button (it shows the current value, for example \texttt{1/16}, and opens the list
 from 1/1 down to 1/64), the modifier button (Straight, Dotted, Triplet) and the
-Piano Roll Snap toggle (on/off). All values are computed at 960 PPQ: in the
+Piano Roll Snap toggle (on/off, on by default). All values are computed at 960 PPQ: in the
 default 4/4, a straight 1/16 grid is 240 ticks, a dotted grid 1.5$\times$ that and
-a triplet grid 2/3. The status line at the foot of the roll reads
+a triplet grid 2/3. The status line at the top of the roll reads
 ``Snap 1/16 $\cdot$ PPQ 960 $\cdot$ pitch range'', and reads \texttt{OFF} once
 snapping is switched off.
 960 PPQ is the precision of the coordinate system: the snap step always
 follows the current grid value, and 240 ticks is merely the value of the
 default 1/16 step, not a fixed step.
 
+The grid is based on a fixed 3840 ticks, halved per step and independent of the time signature: the seven straight values are 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) and 60 (1/64) ticks; dotted multiplies by 3/2 and triplet by 2/3.
+
 With snapping on, the pencil's drop point, note dragging and duration changes,
-the scissors' cut point, duplication and grid-step nudging with the arrow keys
-all round to the nearest grid line; a point exactly between two lines goes to the
+the scissors' cut point and grid-step nudging with the arrow keys
+all round to the nearest grid line; duplication does not round --- it shifts by one whole grid (start plus one grid), and with snapping off the grid step is 0, so the copy lands on the same tick as the original and overlaps it; a point exactly between two lines goes to the
 later one. While dragging, the note jumps from grid line to grid line as a
 preview and is committed once on release; if the movement does not cross a grid
 line, nothing changes on release. With snapping off nothing is rounded any more:
@@ -151,43 +157,92 @@ Quantize does not read this toggle: ``Edit $\to$ Quantize Notes (Quantize)...'' 
 same reading as the roll's current grid; notes are pulled onto it even when
 snapping is off.
 
+The grid step, the modifier (straight / dotted / triplet) and the snap switch are view state only: they are not saved with the project or the settings, and a restart returns to a straight 1/16 grid with snapping on.
+
 \section{Velocity, Quantize and Scale Tools}
 
 \subsection{Velocity}
 \label{sec:ch04-velocity}
 
 In the bottom velocity lane each note has a vertical bar whose height is its velocity.
-With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer's position directly sets the absolute velocity, 0--127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height --- the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0--127 values too.
+With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer's position directly sets the absolute velocity, 0--127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height --- the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0--127 values too. The dragged bar takes the absolute value from the pointer position; the other selected notes move by the same delta, keep their velocity differences, and are each clamped to 0--127. The whole selection changes only when the dragged bar belongs to the selection; otherwise only the dragged note changes. If several notes are selected and the double-clicked bar belongs to the selection, double-clicking restores the whole selection to the default velocity 100. At velocity 0 the bar height is 0 and it cannot be clicked; use the numeric velocity field to enter a value above 0. The numeric velocity field acts on one note at a time; with several notes selected, select just one first or adjust by dragging.
+
+Dragging one velocity bar of a multi-selection does not set the whole group to the pointer's absolute value: the group follows the dragged bar's delta, clamped per note to 0--127, so an uneven selection stays uneven and only flattens at the endpoints; dragging a single bar still sets the absolute value from the pointer position. A bar dragged to velocity 0 can no longer be hit or dragged back in the lane; recover it with the velocity number box, by double-clicking to restore the default 100, or with undo. Humanize velocity jitter is clamped to a floor of 1 and never jitters a note down to 0, unlike dragging, which can reach 0.
+\paragraph{MIDI channel}Right-click a selected note and choose Channel +1 / Channel -1 to step its MIDI channel by 1, within 0--15; at the boundary it stays put and a message says so. A note whose channel was never set has none and follows the track. The status line shows the current channel (or that it follows the track) and reminds you it can be changed by right-clicking.
+
+\subsection{Expression lanes, pitch-bend curves and MPE}
+
+The expression area at the bottom of the roll has five lanes in the model: Velocity, ModWheel (CC1), Expression (CC11), Sustain (CC64) and PitchBend (0--127, 64 is the centre). The interface currently exposes only the velocity lane (see the previous section); the other four have no lane switch inside the roll. Points for CC1, CC11 and CC64 live on the track's \texttt{midiCc} automation lane (written via MCP automation, values 0--127), and the pitch-bend lane lands on a \texttt{midiCc} target with the internal controller number 120; the aether action \texttt{piano-roll:expression-point} writes one pitch-bend centre point (normalised 0.5, i.e.\ 64) at the playhead.
+
+Each note can also carry a pitch-bend curve \texttt{pitchBendCurve}: points are (tick, cents) pairs with absolute ticks in strictly ascending order; a repeated tick is rejected (\texttt{PitchBendTicksNotAscending}) and cents range over -1200--1200. There are two write paths: replace the whole curve (\texttt{setNotePitchShape}, or \texttt{pitchBendCurve} when creating the note; an empty curve means no bend) and add/change/delete single points (\texttt{setNotePitchBendPoint}: an integer cents value inserts or changes a point, \texttt{null} deletes the point at that tick).
+
+Aftertouch is a split surface --- dropped on import, usable live: SMF import discards both poly aftertouch (0xA0) and channel aftertouch (0xD0) because the model has no such field, and the import report names them; live channel aftertouch (0xD0), however, is received and mapped to MPE pressure (value divided by 127). MPE itself keeps per-channel pitch bend, aftertouch pressure (0--1) and CC74 timbre/slide (0--1) for all 16 channels, consumed independently by each voice's channel; until any non-zero MPE modulation arrives it runs on a zero-overhead fast path that does not change ordinary playing.
 
 \subsection{Quantize and humanize}
 
-Edit $\to$ Quantize Notes (Quantize)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The factory defaults are 1/16, Straight, Swing 0 and Strength 100; after that, the Grid note value follows the roll's current grid (the dialog's grid-note value is two-way bound to the roll's grid), so the dialog opens on whatever grid the roll is using. Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying.
+Edit $\to$ Quantize Notes (Quantize)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The factory defaults are 1/16, Straight, Swing 0 and Strength 100; after that, the Grid note value follows the roll's current grid (the dialog's grid-note value is two-way bound to the roll's grid), so the dialog opens on whatever grid the roll is using. Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying. With no clip selected, quantize and humanize are rejected and the dialog states ``No clip selected: select a clip first''; they never apply to the whole project.
 
-Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected.
+Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected. Timing jitter is a micro-timing offset within ±240 micro ticks; input above 240 silently saturates to ±240, and velocity jitter is limited to 0--127.
+
+Quantize and Humanize are the same dialog (``Humanize $\cdot$ Quantize''); the two menu entries differ only in which section receives focus on open --- Quantize focuses the Quantize section, Humanize the Humanize section.
 
 The grid-note value button at the top of the roll shows the current value; open its list to choose 1/1 to 1/64. Piano Roll Snap (ON / OFF) sits at the top of that list, and the adjacent Grid feel button cycles Straight / Dotted / Triplet. With snap off, drawing, dragging, splitting, copying and nudging no longer align to the grid; Quantize still uses the grid chosen in the Quantize dialog.
 
-\paragraph{Swing} The quantize dialog also has a Swing input (0--100\%). At 0\% every grid line is straight; at 100\% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched only while Swing is 0\%: with Swing above zero the lines themselves move, so notes on even lines stay while notes on odd lines move with their delayed line.
+\paragraph{Humanize defaults and the structured model} In the GUI Humanize section, timing jitter and velocity jitter both default to 10, and the base seed defaults to the project seed; the seed is derived per track, so the same seed on the same track reproduces the same result. The GUI offers uniform jitter only, with no model choice; MCP \texttt{humanizeClip} additionally has a \texttt{model=structured} structured model (Gaussian $\sigma$ defaulting to one third of the jitter amplitude, autoregressive coefficient $\alpha$ defaulting to 800‰ with a maximum of 950‰). This is a GUI/MCP asymmetry: the structured model is reachable only through MCP.
+
+\paragraph{Swing} The quantize dialog also has a Swing input (0--100\%). At 0\% every grid line is straight; at 100\% the second line of each pair is delayed by half a grid, and intermediate values delay it proportionally. Notes snap to the nearest line (a tie goes to the later line); notes already on the grid are left untouched only while Swing is 0\%: with Swing above zero the lines themselves move, so notes on even lines stay while notes on odd lines move with their delayed line. Note this is not the same scale as drum-machine swing: drum swing is in per-mille, 500‰ straight with a UI maximum of 700‰ (generation core and MCP up to 1000‰), while quantize swing is 0\% straight and 100\% shifts by half a cell. Converted by shift amount at equal cell width, quantize 50\% is about drum 625‰, 80\% about 700‰, and 100\% about 750‰, already beyond the drum UI maximum.
 
 \screenshot{ch04-humanize-dialog}{The Quantize and Humanize dialog: the Quantize section has Grid note value, Grid feel, Swing and Strength; Humanize has Timing Jitter, Velocity Jitter and Base Seed}
+
+Quantize moves only each note's start tick; durations and end points are not quantized, so quantize cannot tidy note tails. Existing microtiming is scaled by the strength, and at strength 100 the microtiming is pulled back to 0. Humanize defaults to a timing jitter and a velocity jitter of 10 each, with the base seed taken from the project's \texttt{rng\_seed} by default, so the same seed gives the same result; timing jitter moves only the microtiming, never the start tick. The MCP surface has three whole-clip counterparts: \texttt{quantizeClip} accepts only \texttt{gridTicks} (any non-zero tick count) and \texttt{strengthPermille}, with no swing field and no way to pass a note-value step; \texttt{humanizeClip} adds a \texttt{structured} jitter model; \texttt{velocityShapeClip} shapes velocities in bulk, defaulting to a comfort zone of 65--95, an accent floor of 101 and ghost notes of 35--50.
+
+\subsection{Micro-timing, humanize defaults and MCP batch operations}
+
+Each note can carry a micro-timing offset, \texttt{micro\_timing\_ticks} ($-240$ to $+240$ ticks, persisted with the project, none by default): it shifts only the sounding moment, not the note's start or duration. Quantize pulls micro-timing back in proportion to strength --- at 100\% it is cleared, lower strengths keep more of it; humanize writes its timing jitter into micro-timing (clamped to the $\pm240$ tick hard bound); the ``Clear Micro-Timing'' button in the roll header clears it for the selection (or the whole clip with no selection). Over MCP, the \texttt{microTimingTicks} field of \texttt{setNoteExpression} reads and writes the value ($-240$ to $+240$, \texttt{null} clears it; that operation takes all three expression fields together).
+
+Humanize defaults: timing jitter 10 ticks, velocity jitter 10, and the base seed defaults to the project seed; the effective seed is derived per track, so the same (seed, track) replays the same feel while different tracks get different jitter sequences. Quantize strength scales micro-timing proportionally, and quantize changes note starts only, never durations. Quantize and humanize act on the current selection, or on the whole clip when no notes are selected; with no clip selected they refuse and prompt you to select a clip first. If the selected clip contains no notes, the dialog reports that the selected clip contains no notes (the error line is not localized and shows in Chinese: 选中的片段里没有音符) and does not apply.
+
+Batch note operations on a whole clip over MCP (each one undo step; the target clip comes from the top-level \texttt{clipId}):
+\begin{itemize}
+  \item \texttt{quantizeClip}: snaps every note start to the nearest multiple of \texttt{gridTicks}, \texttt{strengthPermille} defaulting to 1000 (full snap), micro-timing pulled back proportionally. It has no swing parameter --- an asymmetry with the GUI dialog, where swing can be set.
+  \item \texttt{humanizeClip}: adds deterministic micro-timing jitter (\texttt{timeJitterTicks}, default 0) and velocity jitter (\texttt{velocityJitter}, default 0); the seed is required and derived per track. The jitter model defaults to \texttt{uniform}; \texttt{structured} layers a Gaussian distribution, second-order autoregressive smoothing, a hidden-state feel mode and long-range correlation, with knob defaults of 800‰ autoregressive coefficient, 800‰ hidden-state persistence, 810‰ Hurst exponent and 500‰ long-range mix weight.
+  \item \texttt{velocityShapeClip}: maps velocities into role bands --- comfort zone 65--95 by default, accent floor 101, ghost notes 35--50; \texttt{strengthPermille} defaults to 1000, in-band \texttt{jitter} to $\pm3$; the seed is required and derived per track.
+  \item \texttt{chordStaggerClip}: delays the notes of each same-start chord group one after another; \texttt{staggerTicks} is the nominal step (1--240 ticks, the actual step varying by seed within $\pm25\%$); direction defaults to \texttt{up} (low notes first), \texttt{down} puts high notes first; per-note extra \texttt{jitterTicks} defaults to 0 (0--240), written through micro-timing and clamped to $\pm240$; single-note groups are untouched.
+  \item \texttt{invertClip}: mirrors every note around \texttt{axisPitch} (default: the midpoint of the clip's pitch range); \texttt{retrogradeClip}: mirrors the layout within its occupied span, durations unchanged; \texttt{transposeClip}: shifts every note by \texttt{deltaPitch} semitones ($-128$ to $127$).
+\end{itemize}
+
+\subsection{Micro-timing, the MCP quantize surface and relative velocity}
+
+Humanize timing jitter does not move a note's start tick; it writes each note's micro-timing \texttt{micro\_timing\_ticks} ($-240$ to $240$ ticks, absent means 0; at 960 PPQ $\pm240$ ticks is a $\pm$1/16 note), and playback and export sound at ``start tick plus micro-timing''. Quantize moves only the start position and never changes a note's duration, while scaling existing micro-timing toward 0 by the strength: at 100\% strength micro-timing is cleared, at 0\% it is kept as is. The ``Clear Micro-Timing'' button in the Humanize/Quantize dialog resets micro-timing to absent within the same scope as quantize (the selection when notes are selected, otherwise the whole clip). In the dialog, Timing Jitter and Velocity Jitter both default to 10; Velocity Jitter accepts 0--127 with the result clamped to 1--127, and Timing Jitter has an effective ceiling of 240 ticks (larger entries are truncated to $\pm240$).
+
+The same batch operations are also exposed over MCP, acting on the whole clip named by the top-level \texttt{clipId}: \texttt{quantizeClip} requires \texttt{gridTicks} ($\ge1$; 240 is a sixteenth note at 960 PPQ) and \texttt{strengthPermille} is 0--1000, default 1000 (full snap); \texttt{humanizeClip} requires \texttt{seed}, \texttt{timeJitterTicks} and \texttt{velocityJitter} both default to 0 (unlike the dialog default of 10), velocity results are likewise clamped to 1--127, \texttt{model} defaults to \texttt{uniform} (the same uniform jitter as the dialog) with an optional \texttt{structured} model (Gaussian plus autoregressive smoothing, MCP only --- the dialog does not offer it), whose \texttt{timingStdTicks} and \texttt{velocityStd} default to the corresponding amplitude divided by 3 (minimum 1) and \texttt{arAlphaPermille} is 0--950, default 800; \texttt{velocityShapeClip} requires \texttt{seed} and maps velocities into role bands (comfort \texttt{comfortMin}--\texttt{comfortMax} default 65--95, accent \texttt{accentMin} default 101, ghost \texttt{ghostMin}--\texttt{ghostMax} default 35--50), \texttt{strengthPermille} defaults to 1000 and in-band \texttt{jitter} defaults to $\pm3$ with a ceiling of 20; \texttt{chordStaggerClip} requires \texttt{seed} and \texttt{staggerTicks} (1--240), \texttt{direction} defaults to \texttt{up} (low notes first), \texttt{jitterTicks} defaults to 0, and the stagger is written through micro-timing under the $\pm240$ clamp.
+
+Dragging one velocity bar with several notes selected is relative: the whole group receives the same relative delta, each note keeps its offset from the others and is clamped individually to 0--127, instead of all being pulled to one value. The numeric velocity field, by contrast, acts on exactly one note at a time: with none or several notes selected the entry is loudly rejected with a reason, never silently applied to just one of them.
+
+\subsection{Piano Roll Right-Click Menu}
+
+Right-clicking in the piano roll scrolling area opens the roll right-click menu, four items: \textbf{Humanize...}, \textbf{Quantize...}, \textbf{Channel +1}, \textbf{Channel -1}. Humanize... and Quantize... open the same humanize/quantize dialog as the Edit menu entries in the previous subsection; they are not repeated here. Channel +1 / -1 shifts the MIDI channel of all selected notes up or down by one, clamped to 0--15; with no note selected nothing changes and the status line asks you to select notes first.
 
 \subsection{Scale and chord tools}
 
 The current version offers key labels on the pitch lanes as pitch references; whether
 standalone scale/chord generation tools exist depends on the build you use — do not
-assume an entry that is not present. Edit $\to$ Drum Generation\index{drum generation} (Drums)... does exist
+assume an entry that is not present. Edit $\to$ Drum Machine\index{drum machine} (Drums)... does exist
+names can be auditioned in Aether (no batch generation).
 and can generate a drum clip from style, complexity and seed.
 
-\subsection{Drum generation: quick start and troubleshooting}
+Scale snapping exists only through pitch correction (OTCP): a GUI dialog plus the MCP tools \texttt{yeban\_correct\_pitch}, \texttt{yeban\_correct\_pitch\_job} and \texttt{yeban\_correct\_pitch\_notes}. Terms: \texttt{keyRoot} 0--11; \texttt{scale} takes eight names (\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}); only \texttt{mode} \texttt{snapNotes} runs (\texttt{regenerate}/\texttt{notesOnly} are refused); \texttt{tuningHz} defaults to 440; monophonic only; proposal first, delivery second. The full parameter table lives with the audio-editing registration. The transport key button cycles 31 slots (including no key signature); the label always reads ``root major/minor'' and no key shows ``---''. A church-mode text written to disk folds to the parent major key signature plus \texttt{is\_minor}; the mode identity is not stored. The key signature only displays and echoes in the song overview; it does not drive roll snapping, highlighting or transposition. Generation via \texttt{yeban\_propose\_section} accepts 16 mode names for \texttt{scale} plus spellings like ``C minor'', normalized, with aliases such as \texttt{ionian}=\texttt{major} and \texttt{aeolian}=\texttt{natural\_minor}; see music-theory chapter 4 for the concepts. The chord track is a fixed five-block demo strip Cm9/AbMaj7/Fm11/G7\#9/Cm11; audition velocity is fixed at 96, plays through the selected or first track (creating a track if none), and ignores the project key. Its visibility is not persisted and reopens folded; the status-bar chord cell always reads (none), with no live recognition. The roll has no in-scale highlighting, fold-to-scale, or draw-snapping to a scale; grid snap and scale snap are different things. Three vocabularies: eight OTCP names, 16 generation names, and major/minor only for the project key; the same dorian appears as \texttt{dorian}, \texttt{dorian}, and the parent major signature.
 
-Edit $\to$ Drum Generation (Drums)... opens the drum dialog. The target-track line
+\subsection{Drum Machine: quick start and troubleshooting}
+
+Edit $\to$ Drum Machine (Drums)... opens the drum dialog. The target-track line
 names the destination: GUI and TUI always create a new drum track and install the
 default drum kit on it (project BPM preserved); they never reuse the current MIDI or
 melodic track. Only MCP with an explicit \texttt{trackId} lands on an existing track,
 so a drum clip is never forced onto an audio track or the master bus.
 
 There are five numeric inputs, one style selector and one switch: style (choose one), complexity (0--100),
-intensity (0--100), swing (500--700‰), bars (1--16), base seed (defaults to the
+intensity (0--100), swing (dialog 500--700‰, core/MCP 500--1000‰), bars (1--16), base seed (defaults to the
 project seed), and last-bar fill. Choosing a style seeds its fixed swing value into
 the swing field. The same seed and the same parameters produce a byte-identical
 clip on a second run.
@@ -206,17 +261,22 @@ is pulled down. To try another feel, change the seed or parameters and generate
 again; you do not need to delete the clip by hand.
 
 
-\paragraph{Drum step grid} An existing drum clip can also be edited directly with Edit $\to$ Drum Step Grid (Pattern)... : one row is one drum lane (one GM key), one page is one bar $\times$ 16 sixteenth steps, and "Pattern length (bars, 1--16)" only changes the placement/playback window. It does not delete notes from the clip pool, and shortening then lengthening the window restores them. This is not the same field as "Bars" in the Drum Generation dialog, which decides how long the generated clip is. See the drum chapter of the instruments volume.
+\paragraph{Drum step grid} An existing drum clip can also be edited directly with Edit $\to$ Drum step grid (Pattern)... : one row is one drum lane (one GM key), one page is one bar $\times$ 16 sixteenth steps, and "Pattern length (bars, 1--16)" only changes the placement/playback window. It does not delete notes from the clip pool, and shortening then lengthening the window restores them. This is not the same field as "Bars" in the Drum Generation dialog, which decides how long the generated clip is. See the drum chapter of the instruments volume.
+The step grid's error lines are currently shown in Chinese regardless of the UI language.
+
+The "Drum Machine Quick Start" section at the end of this chapter gives a short recap of the same material.
 
 \section{Common Operations}
 
 This section gathers four everyday operations that are described in detail in
 the sections named below.
 \begin{itemize}
-  \item Zoom and scrolling: a plain wheel moves the pitch window, \texttt{Shift+wheel} scrolls time sideways, \texttt{Shift+Alt+wheel} zooms horizontally; the horizontal zoom buttons, \texttt{Shift+Alt+wheel} and the \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} shortcuts share one zoom entry. See ``Zoom and scrolling''.
+  \item Zoom and scrolling: a plain wheel moves the pitch window, \texttt{Shift+wheel} scrolls time sideways, \texttt{Alt+wheel} (or \texttt{Shift+Alt+wheel}) zooms horizontally; the horizontal zoom buttons, \texttt{Alt+wheel} and the \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} shortcuts share one zoom entry. See ``Zoom and scrolling''.
   \item Transpose: with notes selected, \texttt{↑}/\texttt{↓} move the whole selection one semitone, \texttt{Shift+↑}/\texttt{Shift+↓} one octave; at the pitch-range edge the group is clamped together and keeps its shape. See ``Select and drag''.
   \item Velocity: drag a velocity bar in the velocity lane at the bottom to change velocity; with several notes selected, dragging one bar changes the whole selection. Double-click a bar to restore the default velocity 100; the numeric field accepts an exact 0--127 value. See ``Velocity''.
-  \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead; with snapping off the grid step is 0, so the copy lands on the same tick as the original.
+  \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead; the copy shifts by one whole grid rather than rounding to the nearest grid line; with snapping off the grid step is 0, so the copy lands on the same tick as the original and overlaps it.
+
+  \item Duplicate: with a note selection in the roll, Cmd/Ctrl+D duplicates the notes, the copy moves one current grid to the right; with snapping off the grid step is 0, so the copy lands on the same tick as the original; with no note selection it duplicates the clip selected in the arrangement, the copy starts at the end of the original clip and its name gains `` (Copy)''. The copy is an independent new clip, so editing one copy never touches the others.
 \end{itemize}
 
 \section{Step Editing and Chord Assistance}
@@ -227,11 +287,48 @@ one-click melody generator.
 
 For chords, the available approach is to draw several pitches stacked at the same
 moment and verify by ear; automatic chord-progression generation is outside this
-chapter's scope and is not described as available.
+chapter's scope and is not described as available. Harmonic analysis is available through MCP: \texttt{yeban\_propose\_section} (with \texttt{includeMelody}) generates a melody with \texttt{melody\_over\_chords} over the current section's \texttt{ChordSpan}; the GUI has no harmonic-analysis entry.
 
 \section{Drum Machine Quick Start}
 
-Edit $\to$ Drum Generation (Drums)... opens the drum dialog: pick a style, set complexity/intensity/swing/bars/seed and generate an editable MIDI drum pattern. GUI and TUI always create a new drum track (project BPM preserved); they do not land on the current MIDI track — only MCP with an explicit \texttt{trackId} uses an existing track. The dialog lists 26 factory styles on the left, with a row of loop-role buttons below them deciding which phrase is generated. Generation is one undoable edit and does not overwrite existing instruments or effects. See the instruments book, chapter 6, for full details.
+Edit $\to$ Drum Machine (Drums)... opens the drum dialog: pick a style, set complexity/intensity/swing/bars/seed and generate an editable MIDI drum pattern. GUI and TUI always create a new drum track (project BPM preserved); they do not land on the current MIDI track — only MCP with an explicit \texttt{trackId} uses an existing track. The dialog lists 26 factory styles on the left, with a row of loop-role buttons below them deciding which phrase is generated. Generation is one undoable edit and does not overwrite existing instruments or effects. See the instruments book, chapter 6, for full details.
+
+\section{Pitch Correction (OTCP)}
+
+To open it, select an audio clip and use ``Edit $\rightarrow$ Pitch Correction (OTCP)...''; the MCP tools \texttt{yeban\_correct\_pitch} (submit), \texttt{yeban\_correct\_pitch\_job} (poll) and \texttt{yeban\_correct\_pitch\_notes} (read the note table) do the same. Correction snaps the notes detected in the clip to the given key and scale: every note gets a target MIDI pitch, and its deviation is measured in cents.
+
+Parameters: \texttt{keyRoot} is an integer from 0 to 11 (C=0); \texttt{scale} is a scale name (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} defaults to \texttt{snapNotes}, and v1 only runs it (regenerate and notesOnly are not open yet); \texttt{tuningHz} is the reference pitch, default 440, in (0, 20000]; \texttt{autoMerge} set to true auto-merges the delivery proposal; \texttt{predictOnly} set to true only predicts notes, with no export and no delivery; \texttt{noteOps} is an array of objects, passed through unchanged to note editing.
+
+Flow: after submission the correction runs in a background thread; at most 4 correction jobs run at once, and further submissions are loudly refused. Submission returns a job id (\texttt{jobId}), a status and a receipt path. Poll with the job id: while it is not finished it returns the note tables before and after correction plus measurements; once it succeeds, take the delivery, which swaps the clip to the corrected asset (the old asset is kept, since history still references it). Polling again does not build a second proposal. Each row of the note table gives the index, the range inside the clip (seconds), the detected pitch $\rightarrow$ target MIDI pitch, the deviation (cents) and whether it was corrected. If there is no active project when you poll, delivery stays pending; open the project and poll again.
+
+Note: if the same track already has an OpenTune external-effect binding, the driver and the effect are alternatives --- a second correction is refused. A predict-only (\texttt{predictOnly}) job has no export to deliver.
+
+\subsection{Note attribute fields}
+
+Every note carries 13 fields. Four of them (pitch, velocity, duration and channel, plus the start position) can be edited in this window; the rest can only be written via MCP.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\hline
+\textbf{Field} & \textbf{Editable in the GUI} & \textbf{Default} \\
+\hline
+\texttt{id} & No (identity) & — \\
+\texttt{start\_tick} & Yes: drag / arrow keys & Clicked position \\
+\texttt{duration\_ticks} & Yes: pencil drag, tail drag, Shift+$\leftarrow$/$\rightarrow$ & 960 ticks for a new note \\
+\texttt{pitch} & Yes: drag / arrow keys & Clicked pitch lane \\
+\texttt{velocity} & Yes: velocity lane / numeric field & 100 \\
+\texttt{channel} & Yes: right-click Channel +1 / -1 & None = follows the track \\
+\texttt{probability} & MCP only & None = always triggers \\
+\texttt{ratchet} & MCP only & None = 1 \\
+\texttt{micro\_timing\_ticks} & MCP only & None = 0 \\
+\texttt{slide} & MCP only & None \\
+\texttt{pitch\_bend\_curve} & MCP only & Empty = no bend \\
+\texttt{syllable} & MCP only & None \\
+\texttt{phonemes} & MCP only & Empty \\
+\hline
+\end{tabular}
+\end{center}
 
 \section{Help Topic Mapping}
 
@@ -250,7 +347,8 @@ Select and drag (drag the selection / keyboard moves the group) & \texttt{roll-n
 Velocity lane & \texttt{roll-velocity-lane} \\
 Quantize and humanize & \texttt{roll-quantize-humanize} \\
 Scale tools / step editing & \texttt{roll-scale-step} \\
-Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
+Drum Machine: quick start and troubleshooting & \texttt{drum-generation} \\
+Pitch Correction (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}
@@ -265,3 +363,7 @@ Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro official page: compare how piano-roll, quantize and drum editing are organized, adding product context for MIDI editing.
 \end{itemize}
+
+MIDI Learn\index{MIDI Learn} has exactly two targets: the selected track's volume and the selected track's pan. At most 64 bindings; a controller number binds one target only, and a second binding of the same number to a different target is refused; the binding is channel-independent, values follow the CC7/CC10 curve whatever the bound number was; bindings live in \texttt{settings.json} under \texttt{midi\_learn\_bindings} and never enter the project file. The arbitrary-target Learn (the automation Learn table) is never armed in the GUI and its bindings are not persisted, so it never takes effect: do not present it as a working feature. Learn driving is throttled and de-duplicates equal values.
+
+The piano roll has five expression lanes: Velocity, CC1 (modulation), CC11 (expression), CC64 (sustain) and Pitch Bend. The last four are written as \texttt{MidiCc} points, and Pitch Bend uses the pseudo controller number 120. Export writes the numbers as they stand, so pseudo 120 carries All Sound Off semantics in the exported SMF. On import CC7 goes to the volume lane, CC10 to the pan lane and every other CC to a \texttt{MidiCc} lane; aftertouch, Program Change and SysEx are dropped with a stated reason.

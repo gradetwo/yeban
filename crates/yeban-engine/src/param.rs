@@ -590,6 +590,12 @@ pub enum GateField {
     ReleaseS = 5,
     /// 工作模式（0=Gate, 1=Expander, 2=Ducker）。
     Mode = 6,
+    /// 侧链高通截止频率（Hz，`<= 20` 旁通）。
+    HpfHz = 7,
+    /// 侧链低通截止频率（Hz，`>= 20000` 旁通）。
+    LpfHz = 8,
+    /// 关门迟滞量（dB）。
+    HysteresisDb = 9,
 }
 
 impl GateField {
@@ -604,6 +610,9 @@ impl GateField {
             "gate.hold_s" | "gate_hold_s" => Some(Self::HoldS),
             "gate.release_s" | "gate_release_s" => Some(Self::ReleaseS),
             "gate.mode" | "gate_mode" => Some(Self::Mode),
+            "gate.hpf_hz" | "gate_hpf_hz" => Some(Self::HpfHz),
+            "gate.lpf_hz" | "gate_lpf_hz" => Some(Self::LpfHz),
+            "gate.hysteresis_db" | "gate_hysteresis_db" => Some(Self::HysteresisDb),
             _ => None,
         }
     }
@@ -620,6 +629,9 @@ impl GateField {
             Self::AttackS => params.attack_s = value,
             Self::HoldS => params.hold_s = value,
             Self::ReleaseS => params.release_s = value,
+            Self::HpfHz => params.hpf_hz = value,
+            Self::LpfHz => params.lpf_hz = value,
+            Self::HysteresisDb => params.hysteresis_db = value,
             Self::Mode => {
                 params.mode = match value.round() as i32 {
                     1 => yeban_dsp::gate::GateMode::Expander,
@@ -651,6 +663,9 @@ pub const fn decode_gate_field(slot: u16) -> Option<GateField> {
         4 => Some(GateField::HoldS),
         5 => Some(GateField::ReleaseS),
         6 => Some(GateField::Mode),
+        7 => Some(GateField::HpfHz),
+        8 => Some(GateField::LpfHz),
+        9 => Some(GateField::HysteresisDb),
         _ => None,
     }
 }
@@ -673,6 +688,13 @@ mod gate_field_tests {
             ("gate.hold_s", "gate_hold_s", GateField::HoldS),
             ("gate.release_s", "gate_release_s", GateField::ReleaseS),
             ("gate.mode", "gate_mode", GateField::Mode),
+            ("gate.hpf_hz", "gate_hpf_hz", GateField::HpfHz),
+            ("gate.lpf_hz", "gate_lpf_hz", GateField::LpfHz),
+            (
+                "gate.hysteresis_db",
+                "gate_hysteresis_db",
+                GateField::HysteresisDb,
+            ),
         ];
         for (dot, snake, field) in fields {
             assert_eq!(GateField::from_name(dot), Some(field));
@@ -687,8 +709,14 @@ mod gate_field_tests {
     fn gate_field_store_updates_params() {
         let mut params = yeban_dsp::gate::NoiseGateParams::default();
         GateField::ThresholdDb.store(&mut params, -24.0);
+        GateField::HpfHz.store(&mut params, 120.0);
+        GateField::LpfHz.store(&mut params, 9000.0);
+        GateField::HysteresisDb.store(&mut params, 3.0);
         GateField::Mode.store(&mut params, 2.0);
         assert!((params.threshold_db - (-24.0)).abs() < 1e-5);
+        assert!((params.hpf_hz - 120.0).abs() < 1e-5);
+        assert!((params.lpf_hz - 9000.0).abs() < 1e-5);
+        assert!((params.hysteresis_db - 3.0).abs() < 1e-5);
         assert_eq!(params.mode, yeban_dsp::gate::GateMode::Ducker);
     }
 }

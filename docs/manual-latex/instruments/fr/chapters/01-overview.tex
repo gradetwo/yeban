@@ -101,28 +101,34 @@ les paramètres ou l'ID prédéfini dans les données du projet, pas l'étiquett
 
 \section{Enregistrer et charger les préréglages}
 
-L'entrée ``Native Preset Library'' dans le menu Fichier liste les noms d'usine
-presets et presets de bibliothèque utilisateur. Il peut appliquer un préréglage sur la piste actuelle et
-Enregistrer la piste actuelle comme un préréglage. Les préréglages ont deux champs d'application:
+L'entrée « Native Preset Library » du menu Fichier liste les préréglages
+intégrés d'usine et les préréglages de la bibliothèque utilisateur. Elle permet
+d'appliquer un préréglage à la piste actuelle et d'enregistrer la piste
+actuelle comme préréglage. Les préréglages ont deux portées :
 
 \begin{itemize}
-\item \term{Instrument preset} (instrument): stocke l'identité de l'instrument et
-paramètres de l'instrument; l'appliquer à une autre piste remplace l'instrument.
-\item \term{Track snapshot} (track): stocke la chaîne de périphériques, envoie, fader,
-pan, mute/solo et macros; il n'exige pas d'instrument portable.
+\item \term{Préréglage d'instrument} (instrument) : stocke l'identité de
+l'instrument et ses paramètres ; l'appliquer à une autre piste remplace
+l'instrument.
+\item \term{Instantané de piste} (track) : stocke la chaîne de dispositifs, les
+envois, le fader, le panoramique, mute/solo et les macros ; il n'exige pas
+d'instrument portable.
 \end{itemize}
 
-Le bouton d'interface ``Enregistrer la piste actuelle comme préréglé'' utilise le préréglage de l'instrument
-chemin. Elle exige que la voie actuelle soit liée à une SFZ enregistrée en usine
-de l'énergie. Les pistes de synthés et les pistes audio intégrées n'ont pas d'instrument portable
-l'identité et sont rejetés avec la raison indiquée dans le panneau préréglé. Pour garder une
-l'ensemble de la configuration de la piste de synth intégrée comme modèle, utilisez un instantané de piste
-(\texttt{scope: "track"} dans les données du projet) ou ``Enregistrer comme modèle'', non pas un
-l'instrument est préréglé.
+Le bouton « Enregistrer la piste actuelle comme préréglage » choisit la portée
+selon le contenu réel de la piste : seule une piste dotée d'un échantillonneur
+(sampler) et d'une chaîne de dispositifs vide est enregistrée comme préréglage
+d'instrument. Les pistes de synthétiseur intégré, les pistes audio et les
+pistes dotées d'une chaîne de dispositifs sont enregistrées comme instantané
+de piste (\texttt{scope: "track"} dans les données du projet) ; elles ne sont
+pas rejetées faute d'instrument SFZ enregistré en usine. « Enregistrer comme
+modèle » est l'autre moyen de conserver la configuration complète d'une piste.
 
-Les six préréglages de synthés d'usine sont des combinaisons de paramètres de timbres intégrés,
-pas de préréglages d'instruments dans la bibliothèque utilisateur. Ils ne sont pas apparus dans le résultat de
-``Enregistrer la piste actuelle comme préréglage'', et ils ne dépendent pas des fichiers de bibliothèque utilisateur.
+Les six préréglages de synthétiseur d'usine sont des combinaisons de
+paramètres de timbres intégrés, et non des préréglages d'instrument de la
+bibliothèque utilisateur. Ils n'apparaissent pas dans le résultat de
+« Enregistrer la piste actuelle comme préréglage » et ne dépendent pas des
+fichiers de la bibliothèque utilisateur.
 
 
 \section{Comparaison décisionnelle : échantillonnage, synthèse et modélisation physique}
@@ -182,7 +188,7 @@ Comparaison décisionnelle : échantillonnage, synthèse et modélisation physiq
 \caption{Help-topic mapping for Chapter 1}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: remplissez les détails techniques derrière la programmation de synthèse, d'échantillonnage et de tambour que ce chapitre introduit seulement.
 \item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha instrument guide: travailler en arrière de la construction acoustique et de la production sonore aux couches de la source de la piste–instrument.

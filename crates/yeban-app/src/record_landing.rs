@@ -537,6 +537,57 @@ fn apply_punch_interval(
     Ok(ops)
 }
 
+/// ⭐ T-FIX-2016742：录音资产索引**恰声明一次**。
+///
+/// `plan_recording` 经 `plan_audio_import`（T-FIX-2015987）已在
+/// `plan.ops` 里带一条 `Op::SetAsset`；落点若再按同一旧状态插入
+/// 第二条，同批两条 `old_asset: None`，第二条 post-condition 必拒
+/// （`SetAsset does not match the document state`），普通录音进不了工程。
+/// 故：工程已声明则不动；`ops` 已声明则只把许可改回录音口径
+/// （`user-recorded`，帧数/采样率沿用导入实测值）；两者皆无才补插。
+fn ensure_recording_asset_op(
+    ops: &mut Vec<Op>,
+    project: &YebanProjectV1,
+    asset: &AssetHash,
+    path: &Path,
+    byte_len: usize,
+) {
+    if project.assets.contains_key(asset) {
+        return;
+    }
+    for op in ops.iter_mut() {
+        if let Op::SetAsset {
+            asset_hash,
+            new_asset,
+            ..
+        } = op
+            && asset_hash == asset
+        {
+            new_asset.license = "user-recorded".to_owned();
+            return;
+        }
+    }
+    ops.insert(
+        0,
+        Op::SetAsset {
+            asset_hash: asset.clone(),
+            old_asset: None,
+            new_asset: AssetMetadata {
+                hash: asset.clone(),
+                original_path: path.file_name().map_or_else(
+                    || "Media/Audio Files".to_owned(),
+                    |name| name.to_string_lossy().into_owned(),
+                ),
+                byte_len: u64::try_from(byte_len).unwrap_or(u64::MAX),
+                media_kind: MediaKind::Audio,
+                license: "user-recorded".to_owned(),
+                frames: None,
+                sample_rate: None,
+            },
+        },
+    );
+}
+
 /// ⭐⭐ **停录成功之后的唯一落地函数**（任务单 `#132` 的 L2＋L3，`#134` 补上 L5）。
 pub fn land_recording_at(
     port: &crate::undo::UndoPort,
@@ -586,28 +637,13 @@ pub fn land_recording_plan_at(
     ensure_no_overlap(&project, &placements, &removed)?;
     let mut ops = plan.ops;
     ops.extend(punch_removals);
-    if !project.assets.contains_key(&plan.asset) {
-        ops.insert(
-            0,
-            Op::SetAsset {
-                asset_hash: plan.asset.clone(),
-                old_asset: None,
-                new_asset: AssetMetadata {
-                    hash: plan.asset.clone(),
-                    original_path: plan.path.file_name().map_or_else(
-                        || "Media/Audio Files".to_owned(),
-                        |name| name.to_string_lossy().into_owned(),
-                    ),
-                    byte_len: u64::try_from(plan.bytes.len()).unwrap_or(u64::MAX),
-                    media_kind: MediaKind::Audio,
-                    license: "user-recorded".to_owned(),
-
-                    frames: None,
-                    sample_rate: None,
-                },
-            },
-        );
-    }
+    ensure_recording_asset_op(
+        &mut ops,
+        &project,
+        &plan.asset,
+        &plan.path,
+        plan.bytes.len(),
+    );
     for placed in &placements {
         ops.push(Op::AddClipPlacement {
             track_id: placed.track_id,
@@ -726,27 +762,7 @@ pub fn land_recording_plan_as_take(
     } else {
         plan.ops.clone()
     };
-    if !project.assets.contains_key(&plan.asset) {
-        ops.insert(
-            0,
-            Op::SetAsset {
-                asset_hash: plan.asset.clone(),
-                old_asset: None,
-                new_asset: AssetMetadata {
-                    hash: plan.asset.clone(),
-                    original_path: plan.path.file_name().map_or_else(
-                        || "Media/Audio Files".to_owned(),
-                        |name| name.to_string_lossy().into_owned(),
-                    ),
-                    byte_len: u64::try_from(asset_bytes).unwrap_or(u64::MAX),
-                    media_kind: MediaKind::Audio,
-                    license: "user-recorded".to_owned(),
-                    frames: None,
-                    sample_rate: None,
-                },
-            },
-        );
-    }
+    ensure_recording_asset_op(&mut ops, &project, &plan.asset, &plan.path, asset_bytes);
     ops.push(Op::SetClipTakes {
         track_id,
         placement_id,

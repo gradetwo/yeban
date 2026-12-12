@@ -16,7 +16,7 @@ Once a piece is finished it needs to leave Yeban: for mixing elsewhere, for mast
 or simply as a playable file. This chapter covers what each export route produces and
 how to verify the result — the word "complete" alone does not mean it exported right.
 
-\section{Audio Export (WAV / MP3 / OGG)}
+\section{Audio Export (WAV / BW64 / FLAC / MP3 / OGG)}
 
 \subsection{Export the full mix}
 
@@ -28,36 +28,52 @@ offers:
   \item \textbf{Sample rate}: \texttt{auto} (the project's rate), or a fixed rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A fixed rate must match the project's rate; a different rate is refused loudly with \texttt{SampleRateMismatch} and no file is written, never silently resampled.
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, following the current project's bit depth (24 when no project is open).
   \item \textbf{Export Duration (Seconds)}: the length to render, in seconds.
-  \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
+  \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping. But when not explicitly switched off and the precheck true peak exceeds $-0.1$ dBFS, the limiter is enabled automatically and the export re-renders (report field \texttt{auto\_limiter\_on}); only explicit-off truly disables it.
+  \item \textbf{Export Duration (Seconds)}: the length to render, in seconds. By default the duration follows the audible end of the project; if that end lies beyond 1 hour (3600 seconds) it is silently truncated to 60:00, with no error and no warning, so works longer than one hour need an explicit duration or segmented exports.
+  \item \textbf{Export length in frames}: on the command line, \texttt{--wav-frames <n>} sets the render length in exact frames (used as-is, no seconds $\times$ sample-rate conversion); mutually exclusive with \texttt{--wav-seconds} (give only one).
   \item \textbf{Channels}: \texttt{1} (mono) / \texttt{2} (stereo), stereo by default.
   \item \textbf{Export range}: full mix, cycle range or selection, full mix by default (cycle and selection are available only when a cycle or a selection exists).
-  \item \textbf{ADM data directory}: when BW64 is selected, specify a directory containing the four ADM files \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names); when WAV is selected, leave it empty. The format is chosen by the explicit WAV / BW64 selector, not by whether this directory is empty.
+  \item \textbf{ADM data directory}: when BW64 is selected, specify a directory containing the four ADM files \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names); when WAV is selected, leave it empty. The five explicit format buttons are WAV / BW64 / FLAC / MP3 / OGG; the format is not chosen by whether this directory is empty.
 \end{itemize}
 
-The output file suffix also selects lossless compression and lossy codecs: \texttt{.flac} (16-bit and 24-bit lossless PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0, supporting both mono and stereo export) are supported in addition to WAV. The dialog also has an explicit lossless-container format selector (WAV / BW64), and on narrow windows the transport overflow popup likewise provides audio and stem export\index{stem export} actions. Format and ADM data directory must agree: WAV requires an empty directory, BW64 a filled one, and a mismatch is refused loudly before any byte is written. Changing the suffix alone does not select BW64; browsing defaults to \texttt{.wav}, so type \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manually in the path field. TPDF dither\index{TPDF dither} applies to 16/24-bit integer PCM (WAV/FLAC). The 88.2/96/192 kHz sample-rate options apply to WAV, FLAC and OGG, and 44.1/48 kHz work for all formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+The output file suffix also selects lossless compression and lossy codecs: \texttt{.flac} (16-bit and 24-bit lossless PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0, supporting both mono and stereo export) are supported in addition to WAV. The dialog also has an explicit lossless-container format selector (WAV / BW64), and on narrow windows the transport overflow popup likewise provides audio and stem export\index{stem export} actions. Format and ADM data directory must agree: WAV requires an empty directory, BW64 a filled one, and a mismatch is refused loudly before any byte is written. Changing the suffix alone does not select BW64; browsing defaults to \texttt{.wav}, so type \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manually in the path field. TPDF dither\index{TPDF dither} applies to 16/24-bit integer PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). The 88.2/96/192 kHz sample-rate options apply to WAV, FLAC and OGG, and 44.1/48 kHz work for all formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+
+Bit depth and dither apply to BW64 exactly as to WAV; FLAC is 16/24-bit only, so \texttt{32f} is written as 16-bit.
+
+Both lossy parameters are fixed: MP3 bitrate 192 kbps and OGG quality 4.0 are product defaults; neither the GUI, the CLI nor MCP offers a switch for them.
+
+Mastering also has an asynchronous counterpart: \texttt{yeban\_render\_master\_start} submits background rendering and returns a \texttt{renderId}, and \texttt{yeban\_render\_master\_status} polls progress and result by \texttt{renderId}; see \path{docs/mcp/tools/yeban_render_master_start.md} and \path{docs/mcp/tools/yeban_render_master_status.md} for the exact behaviour.
+When the file exceeds 4 GiB it switches automatically to an RF64 header (the RIFF limit is 4 GiB $-$ 1); naming the file with a \texttt{.rf64} suffix also yields RF64 directly. There is no RF64 button in the interface: the switch is automatic and can neither be selected nor turned off.
 
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
+
+Exports contain no metronome click: offline export renders the project itself only, so an enabled metronome never mixes clicks into the exported file, and there is no include/exclude-metronome export switch; live playback and record monitoring are unaffected.
+
 
 \subsection{Format, bit depth and dither}
 
 \begin{itemize}
-  \item \textbf{Format/container}: the lossless container is chosen explicitly with
-        the WAV / BW64 selector. WAV requires an empty ADM data directory, BW64 a
+  \item \textbf{Format/container}: the dialog has five explicit format buttons
+        (WAV / BW64 / FLAC / MP3 / OGG). WAV requires an empty ADM data directory, BW64 a
         filled one. A filled directory holds the four ADM files \texttt{axml},
         \texttt{bxml}, \texttt{sxml} and \texttt{chna} (each file name is its block
-        name). A mismatch is refused loudly before any byte is written. A path
-        ending in \texttt{.mp3} / \texttt{.ogg} selects that lossy codec by suffix;
-        changing the suffix alone does not select BW64.
+        name). A mismatch is refused loudly before any byte is written. A path ending in \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} selects
+        that format by suffix and takes precedence over the format button;
+        otherwise the button decides the container, and changing the suffix
+        alone does not select BW64.
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, default
         the current project's bit depth (24 when no project is open). A bare \texttt{32} is rejected: 32-bit has only a floating-point
-        container here, so \texttt{32f} is the unambiguous spelling.
-  \item \textbf{Dither}: 16/24-bit integer output always gets TPDF dither, with no
-        off switch; \texttt{32f} passes through untouched.
+        container here, so \texttt{32f} is the unambiguous spelling. FLAC accepts only \texttt{16} / \texttt{24}; for \texttt{32f} choose WAV or BW64 and do not combine \texttt{32f} with FLAC.
+  \item \textbf{Dither}: 16/24-bit integer output in WAV/BW64 always gets TPDF
+        dither, with no off switch; FLAC uses deterministic rounding without
+        TPDF; \texttt{32f} passes through untouched in WAV/BW64.
   \item \textbf{ADM}: BW64 only; with a \texttt{.mp3} / \texttt{.ogg} target suffix
         the export is refused loudly before any byte is written.
 \end{itemize}
 
-Bit depth is compared literally, so \texttt{32F} or \texttt{f32} is rejected as well; the CLI rejects the same spelling identically. An unusable sample rate, bit depth or duration makes the export fail with a message and \textbf{no file is written} --- never a truncated file and never a silent fallback to a different depth.
+Bit depth is compared literally, so \texttt{32F} or \texttt{f32} is rejected as well; the CLI rejects the same spelling identically. An unusable sample rate, bit depth or duration makes the export fail with a message and \textbf{no file is written} --- never a truncated file and never a silent fallback to a different depth (the one current exception is FLAC with 32f landing as 16-bit, below).
+
+Format boundaries in one place (judge by what actually lands on disk): the \texttt{.wave} and \texttt{.rf64} suffixes are supported too; a WAV payload over 4 GiB switches automatically to an RF64 container. With \texttt{32f} selected and a \texttt{.flac} suffix, the file currently lands as 16-bit PCM (FLAC is written only as 16/24-bit; pick 24-bit to land 24-bit), so check the actual bit depth before delivery and do not claim a 32f landing. The export sample rate can only equal the project sample rate; to export at another rate, change the project rate first. Project rates are only 44100/48000/88200/96000/192000 Hz --- there is no 176.4 kHz or 384 kHz. MP3 is fixed CBR 192 kbps and OGG fixed quality 4.0; neither is adjustable and there is no VBR option. Named presets such as streaming $-14$ LUFS or EBU R128 $-23$ LUFS have no GUI/CLI/MCP entry; fill in \texttt{--loudness-target} yourself. Export channels are mono or stereo only; there is no 5.1 multichannel export, and BW64/ADM does not change that.
 
 MP3 / OGG are lossy: MP3 accepts only the nine MPEG rates 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz, so a project at 88.2 / 96 / 192 kHz fails
@@ -66,6 +82,22 @@ output has no bit-depth, dither, BWF or ADM semantics; the receipt's bit depth i
 only the encoder input precision, not a master.
 
 For such projects pick \texttt{wav} (any project rate) or \texttt{ogg} (Vorbis accepts 1 Hz to 192 kHz).
+
+\subsection{Tags and cover art: not embedded}
+
+Export writes no metadata tags and embeds no cover art, and the export dialog has no title, artist or cover fields to fill in: MP3 carries no ID3 tag, OGG comments are empty, FLAC carries no Vorbis comment or PICTURE block, and WAV carries no LIST/INFO chunk. An exported MP3/FLAC showing no title and no cover in a player is expected behaviour, not a damaged file or a hidden setting; if you need tags and cover art, add them after export with a dedicated tagging tool.
+
+Two implementation details: the vendor string in the OGG comment header is the encoder library name --- \texttt{remade\_ffmpeg\_rs} for stereo, \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)} for mono --- and the user comment list is empty; FLAC has exactly one metadata block, STREAMINFO (marked as the last block), and no other metadata blocks.
+\subsection{Default file names, the full suffix set and export metadata}
+
+\begin{itemize}
+  \item \textbf{Default whole-mix name in the UI}: with no other path filled in, the name comes from the project title --- \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} and control characters each become \texttt{-}; leading and trailing spaces and a trailing \texttt{.} are trimmed; an empty result falls back to \texttt{ui-export.wav}, otherwise the first 100 characters are kept and \texttt{.wav} is appended.
+  \item \textbf{Default master name in MCP}: \texttt{yeban\_render\_master} without an output path uses \texttt{<project file stem>.master.<format>}, in the project file's directory.
+  \item \textbf{Full suffix set}: only \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} and \texttt{ogg} are accepted (case-insensitive); any other suffix is refused loudly before rendering, not a byte is written. A manual export path without an extension gets \texttt{.wav} appended.
+  \item \textbf{MIDI metadata}: the copyright meta event carries the project author (not written when empty), section markers are written at their position (empty text skipped), every track carries its name; in the parallel format the conductor track is named after the project title, and \texttt{Yeban Conductor} when the title is empty.
+  \item \textbf{MusicXML metadata}: the score title goes to \texttt{work-title} (not written when empty), the composer to \texttt{creator type="composer"} (from the project author, not written when empty).
+  \item \textbf{ADM differs between the UI and MCP}: the UI and the command line require an empty field for WAV and an ADM data directory for BW64; in MCP \texttt{adm} may be omitted, and \texttt{bw64} can be written without it --- the receipt's \texttt{admNote} then states that no ADM chunk was written.
+\end{itemize}
 
 \subsection{What happens when the target already exists}
 
@@ -84,27 +116,99 @@ The export receipt gives measured readings: frame count, true peak\index{true pe
 workload, plus the output location. These numbers come from the actual render, not
 from copying back the input fields; whether the limiter was on and whether clipping
 occurred should be read from the receipt, not guessed.
-Note: true-peak and limiter readings appear only in the GUI receipt; the CLI \texttt{exported-wav:} line has neither.
+Note: the default \texttt{exported-wav:} line carries neither true-peak nor limiter readings; when a loudness target is given, a separate \texttt{loudness:} line reports \texttt{truePeak=}, and \texttt{--debug} or \texttt{--log-file} adds the number of samples the limiter touched. The GUI receipt always has both.
 
-\section{Export Presets and Batch Export}
+\subsection{Metadata, BEXT and default file names}
 
-Export presets live only on the command line: the graphical interface has no export preset manager and no place to save a reusable "loudness + mastering" set; ``File $\to$ Native presets...'' in the interface manages instrument and effect presets, not export.
+The GUI accepts seven output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}; \texttt{.wave} is an alias for WAV and \texttt{.rf64} for the RF64/BW64 family. MCP \texttt{yeban\_render\_master} accepts only five format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}), with no \texttt{flac} or \texttt{wave}. The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
+
+\textbf{Where project metadata fields go}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & yes & no & yes & no \\
+  \texttt{author} & yes & no & yes & no \\
+  \texttt{license} & yes & no & no & no \\
+  \texttt{attribution} & yes & no & no & no \\
+  \texttt{metadata.description} & yes & no & no & no \\
+  \texttt{metadata.tags} & yes & no & no & no \\
+  \texttt{metadata.created\_at\_unix\_ms} & yes & no & no & no \\
+  \texttt{metadata.modified\_at\_unix\_ms} & yes & no & no & no \\
+  \texttt{id} & yes & no & no & no \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Only the MCP master export additionally consumes \texttt{metadata.created\_at\_unix\_ms} and \texttt{id} (written into BEXT, see below). \texttt{metadata.tags}, \texttt{metadata.description}, \texttt{license} and \texttt{attribution} stay inside the \texttt{.yeban} project file only and are not embedded in WAV/BW64, MIDI or the stems manifest; GUI WAV/BW64 export reads no project metadata at all.
+
+\textbf{BEXT (bext) fields: only MCP Pcm24 writes them}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & empty & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, all zero & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+Only MCP Pcm24 mastering writes BEXT; MCP Float32 does not, GUI BW64 passes an explicitly empty bext parameter, and a plain GUI WAV contains no Bext chunk anywhere.
+
+\textbf{Entry points and default file names}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+GUI WAV browse dialog & \texttt{ui-export.wav} \\
+Headless ALS export & \texttt{ui-export.als} \\
+Headless Logic export & \texttt{ui-export.logicx} \\
+MCP master (same directory as the project; \texttt{master.master.<format>} when there is no project path) & \texttt{<stem>.master.<format>} \\
+MIDI suggested name (see the MIDI subsection) & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\section{Export Switches and Batch Export}
+
+There are no named export presets: the command line and MCP offer only a set of export switches (not a named preset), and the graphical interface has no export preset manager and no place to save a reusable "loudness + mastering" set; ``File $\to$ Native presets...'' in the interface manages instrument and effect presets, not export.
 
 \subsection{Loudness target, true-peak ceiling and mastering clipper}
 
-Giving \texttt{--export-wav} these three switches is the export preset (same definition as MCP \texttt{yeban\_render\_master}):
+Giving \texttt{--export-wav} these three switches is a set of export switches (not a named preset) (same definition as MCP \texttt{yeban\_render\_master}):
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}: loudness normalisation\index{loudness normalization} target, $-70$ to $0$; gain is applied after rendering to reach it, and a miss beyond $0.5$ LU fails loudly without writing a file; leave it out and nothing is normalised.
+  \item \texttt{--loudness-target <lufs>}: loudness normalisation\index{loudness normalization} target, $-70$ to $0$; gain is applied after rendering to reach it, and the $0.5$ LU tolerance check runs only when the gain was set by the target: only then does a miss beyond the tolerance fail loudly without writing a file; when the true-peak ceiling wins, no shortfall is judged a failure and the report states the gap honestly; leave it out and nothing is normalised.
+
+This preset supports stereo masters only; a mono export is refused with an explicit error.
   \item \texttt{--true-peak-ceiling <dbtp>}: true-peak ceiling, must be $\le 0$; when the ceiling wins, gain is reduced (missing the target is expected and reported honestly). With the ceiling alone, only the ceiling is enforced and loudness is never raised.
-  \item \texttt{--mastering-clipper <spec>}: mastering clipper\index{mastering clipper} stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; the report's \texttt{reachableIntegratedLufs} gives the reachable ceiling for the current parameters. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain).
+  \item \texttt{--mastering-clipper <spec>}: mastering clipper\index{mastering clipper} stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; MCP \texttt{render\_master} reports \texttt{data.loudness.reachableIntegratedLufs} (with \texttt{reachability} naming the cause and the remedy) for the current parameters; the CLI WAV receipt carries no such field. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain). MCP's true-peak ceiling is fixed at $-1.0$ dBTP and has no separate ceiling parameter, so these three switches give the CLI one degree of freedom more than MCP. This is the pre-export mastering stage, sharing parameters with the Soft clipper in the chapter 3 device chain but living in a different place. The \texttt{oversample} subkey here is the clipper internal oversampling, not the dBTP true-peak measurement basis (the latter is $16\times$).
+
+Note: there is no loudness preset selector, only numeric targets; the MCP true-peak ceiling is fixed at $-1.0$ dBTP and only CLI \texttt{--true-peak-ceiling} sets it separately.
 \end{itemize}
+
+The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) value, not an integrated curve and not a short-term curve; do not read it as the song's integrated loudness.
+
+True-peak measurement basis: export/mastering oversamples $16\times$ (the general detector defaults to $8\times$, the real-time meter $4\times$), so the three can differ by a few tenths of a dB; for delivery, the export report is authoritative. Mastering normalisation has hard rejection conditions, each an error with no file written: a channel count other than 2 is rejected with no downmix (mono plus a loudness target is hard-rejected); a sample rate with no K-weighting coefficients is rejected; a silent master (loudness unmeasurable) is rejected; non-finite samples after normalisation are rejected.
 
 \subsection{Batch export: several outputs in one invocation}
 
-The batch path accepts several action switches in one invocation (for example \texttt{--export-wav} together with \texttt{--export-midi}): the process runs every request in order, prints one report line per output and exits without starting the interface. Colliding destinations are rejected during argument validation, so a later output never overwrites an earlier one — \texttt{--export-wav} sharing a destination with another output, or \texttt{--export-midi} sharing a path with \texttt{--save-as}, is a usage error. In a batch the order "MIDI first, save the project after" is fixed, which is exactly why those two must never point at the same path.
+The batch path accepts several action switches in one invocation (for example \texttt{--export-wav} together with \texttt{--export-midi}): the process runs every request in order, prints one report line per output and exits without starting the interface. The following same-path pairings are rejected during argument validation, each as a usage error: \texttt{--export-wav} sharing a destination with any other output, \texttt{--export-midi} sharing a path with \texttt{--save-as}, and \texttt{--export-musicxml} sharing a path with \texttt{--save-as}. In a batch the order "MIDI first, save the project after" is fixed, which is exactly why those two must never point at the same path.
 
 Each output in a batch writes to its own destination; nothing is written "on the side", and every report line states what was actually written. Anything not written is reported explicitly rather than silently skipped.
+
+Three more export exits need neither a window nor an MCP session: \texttt{--export-musicxml <path>} writes the project as MusicXML (\texttt{.musicxml} text), \texttt{--export-lyrics <path>} writes the lyrics timeline as LRC (words plus timestamps), and \texttt{--export-song-overview <path.json>} / \texttt{--export-song-overview-html <path.html>} write the song overview as JSON and as a single-file HTML report.
 
 \subsection{While exporting: elapsed seconds and cancel}
 
@@ -118,9 +222,8 @@ Clicking export again while a WAV export is in progress is loudly refused: ``A W
 
 \subsection{When to use stems}
 
-File $\to$ Export Stems... renders every track that can produce signal—source-node tracks plus content-bearing bus/group tracks (AuxReturn buses are excluded by default and appear only in the skip list; pass includeBuses: true to export them) that reach the master bus—into its own WAV, for mixing
-in another program or for mastering. \textbf{A bus stem is also written for every bus/group
-track that has feeds and can reach the master bus}; its content is that track's actual
+File $\to$ Export Stems... renders every track that can produce signal—source-node tracks plus content-bearing aux return tracks that reach the master bus, only when includeBuses: true is passed explicitly (AuxReturn tracks are excluded by default and appear only in the skip list)—into its own WAV, for mixing
+in another program or for mastering. \textbf{With includeBuses: true set explicitly, a stem is also written for every aux return track that has feeds and can reach the master bus}; its content is that track's actual
 contribution on the master bus (the summed feeds through its own path), not the raw input.
 The master bus, empty tracks and non-source nodes produce no file but are named one by one
 in the skipped list (\texttt{skippedTracks}) — that is not a dropped track.
@@ -159,6 +262,8 @@ produces the same names:
         not the file name.
 \end{itemize}
 
+There is no naming template: the stem naming rules above are fixed and cannot be configured, the full-mix file name is typed by hand, and there are no template variables such as \texttt{\{title\}} or \texttt{\{date\}}. If a batch delivery needs a different naming scheme, rename the files after export.
+
 \subsection{Output directory: where the files land}
 
 All stems and the manifest are written flat into one output directory, with no
@@ -189,6 +294,8 @@ track have no offline path and are ignored. The warning names the affected devic
 and its ignored parameters; merge the parameters into the track's first device, or
 reorder the devices, and re-export.
 
+\textbf{Export does not read the freeze bake:} both full-mix and stem offline exports re-render from the live source and do not consume the freeze bake (\texttt{yeban-frozen-bake-<track>.wav}). With a missing plug-in or non-deterministic rendering, the export can differ from frozen playback --- ``freeze first, then export for stability'' does not hold; freezing affects playback only.
+
 \subsection{GUI output directory: picker and fixed fallback}
 
 In the GUI, File $\to$ Export Stems... first asks for a folder: a folder picker
@@ -197,7 +304,7 @@ Cancelling the picker cancels the export silently — nothing is written and no
 error is reported. Stems have no format, bit-depth or sample-rate options dialog
 (unlike the full-mix WAV export); the only parameters live on the CLI/MCP path
 (\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds},
-\texttt{dryRun}).
+\texttt{dryRun}, \texttt{includeBuses}).
 
 When no folder picker is available (headless builds and MCP-driven runs), the
 export falls back to a fixed directory. The MCP tool \texttt{yeban\_export\_stems} does not use this fallback: if \texttt{outDir} is missing, it rejects the call loudly with an error.
@@ -232,7 +339,7 @@ merely ``stems complete''. When you see ``complete'', cross-checking the clip co
 in the receipt is a good habit. Each \texttt{stem:} line in the receipt also carries \texttt{path=}, \texttt{fileName=} and \texttt{bytes=}, so you can check the files on disk without opening the manifest; the manifest additionally holds each stem's \texttt{sha256} and the total \texttt{bytesTotal} — the two records complement each other.
 
 \begin{tipbox}
-\textbf{Engineering / Automation Reference: Structured Receipt Fields and Parallel Rendering}: The persistent GUI receipt is \textbf{one} structured line \texttt{module:action=export-stems:outcome=ok:...} carrying \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} and \texttt{stem\_index\_rule} (optionally \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; with warnings, also \texttt{durability\_warnings} and \texttt{durability\_warning}, \texttt{strip\_warnings} and \texttt{strip\_warning}). A durability warning shows on three surfaces: one \texttt{committed=true durability=warning} line in the text receipt, the \texttt{durability\_warnings} and \texttt{durability\_warning} fields in the GUI receipt, and the \texttt{durabilityWarnings} key in the manifest and MCP. With no warnings it names no track individually: the per-track \texttt{skippedTracks} list exists only in MCP/CLI receipts, the GUI reports counts only; with a \texttt{stripWarning}, structured receipts also include a machine-readable \texttt{reason} field, and the GUI receipt's \texttt{strip\_warning} names the first warned track's name and \texttt{trackId}. Multi-track stem exports run in parallel (configurable via \texttt{--render-threads} on the CLI) to speed up large projects.
+\textbf{Engineering / Automation Reference: Structured Receipt Fields and Parallel Rendering}: The persistent GUI receipt is \textbf{one} structured line \texttt{module:action=export-stems:outcome=ok:...} carrying \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} and \texttt{stem\_index\_rule} (optionally \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; with warnings, also \texttt{durability\_warnings} and \texttt{durability\_warning}, \texttt{strip\_warnings} and \texttt{strip\_warning}). A durability warning shows on three surfaces: one \texttt{committed=true durability=warning} line in the text receipt, the \texttt{durability\_warnings} and \texttt{durability\_warning} fields in the GUI receipt, and the \texttt{durabilityWarnings} key in the manifest and MCP. With no warnings it names no track individually: the per-track \texttt{skippedTracks} list exists only in MCP/CLI receipts, the GUI reports counts only; with a \texttt{stripWarning}, structured receipts also include a machine-readable \texttt{reason} field, and the GUI receipt's \texttt{strip\_warning} names the first warned track's name and \texttt{trackId}. Multi-track stem exports run in parallel automatically (up to 4 threads, not configurable) to speed up large projects; \texttt{--render-threads} only controls the render thread count for \texttt{--export-wav}.
 \end{tipbox}
 
 \begin{figure}[htbp]
@@ -264,10 +371,12 @@ Cancelling is available only in the GUI; the command line and MCP take the no-ca
 
 \section{MIDI, Logic and ALS: exchanging with other DAWs}
 
+On import, these 13 event kinds are dropped outright and never enter the project: ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta (including poly/channel aftertouch). Text (FF 01) is read out with its content and count but has no home, so it does not enter the project either. The import report gives the reason for each kind (one English reason string per kind), and the UI loss summary shows how many were dropped.
+
 \subsection{MIDI: standard SMF in and out}
 
 File $\to$ Export MIDI File... writes the current project as a Standard MIDI File
-(SMF\index{Standard MIDI File (SMF)} 1): a conductor track carries the tempo and time-signature baseline at
+(SMF\index{Standard MIDI File (SMF)} 1): a conductor track carries the tempo and time signature baseline at
 tick 0 and also writes the project's \texttt{tempo\_map} and
 \texttt{time\_signature\_map} change points at tick $>$ 0. Each audible track that
 actually contains exportable MIDI content (notes or CC) gets one MTrk; inaudible tracks are omitted entirely
@@ -275,9 +384,36 @@ but keep their channel slot. Explicit note channels are preserved per note; only
 notes without a channel fall back to the track slot, and drum tracks are forced
 to channel 9. The PPQ matches the project (960). Constructs beyond notes are not
 guaranteed to fit into SMF; keep using the \texttt{.yeban} container when you
-need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written.
+need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written. When a signature denominator is not a power of
+two, the whole SMF export fails (UnsupportedTimeSignature); normal entry points
+cannot create such a project --- only a hand-edited project file triggers it.
 
-This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name. The suggested name is derived from the project title (keeps letters, digits, spaces, \texttt{-} and \texttt{\_}; every other character becomes \texttt{-}; an empty title falls back to \texttt{yeban}; truncated to 64 characters), with the default extension \texttt{.mid}, which is added back if the user deletes the suffix; cancelling writes nothing.
+If a time signature denominator is not a power of two, the whole SMF export fails (\texttt{UnsupportedTimeSignature}) rather than skipping that point; no normal entry point can create such a project --- only hand-editing a project file can trigger it.
+
+This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name. The suggested name is derived from the project title (keeps letters, digits, spaces, \texttt{-} and \texttt{\_}; every other character becomes \texttt{-}; an empty title falls back to \texttt{yeban}; truncated to 64 characters), with the default extension \texttt{.mid}, which is added back if the user deletes the suffix; cancelling writes nothing. If the target file already exists, the dialog assembly asks for a native overwrite confirmation first; the NoPicker assembly treats it as a refusal to overwrite, the same policy as the CLI \texttt{--export-midi}.
+
+\textbf{MIDI meta/channel events written}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+Event & Trigger \\
+\midrule
+  \texttt{FF 02 Copyright} & Written when the project \texttt{author} is non-empty; \texttt{attribution} is a separate field and is not written to MIDI \\
+  \texttt{FF 03 TrackName} & Conductor track carries the project title (or \texttt{Yeban Conductor} when empty); every other track writes its track name \\
+  \texttt{FF 05 Lyric} & One per note that has lyric text \\
+  \texttt{FF 06 Marker} & Generated from project sections: non-empty name, end tick after start tick, de-duplicated at the same tick \\
+  \texttt{FF 08 ProgramName} & Written automatically when a track name matches a GM instrument name, together with a Program Change \\
+  \texttt{FF 51 Tempo} & Tempo-map baseline at tick 0 and its change points \\
+  \texttt{FF 58 TimeSignature} & Time-signature-map baseline at tick 0 and its change points \\
+  \texttt{FF 59 KeySignature} & The project key signature \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+The suggested file name is derived in this order: first truncate the title to its first 64 Unicode characters, then sanitize (letters, digits, spaces, \texttt{-} and \texttt{\_} are kept, everything else folds to \texttt{-}), then trim; if nothing remains (including all-punctuation or all-whitespace titles) it falls back to \texttt{yeban}.
+
+Exported CC comes only from automation lanes with read enabled (\texttt{read\_enabled}): a lane with reading off writes no CC. Volume automation writes CC7, pan automation writes CC10, and a MidiCc lane keeps its original controller number. Named form sections export as FF 06 markers, showing up in other DAWs as a row of section markers; empty names and degenerate sections (end\_tick $\le$ start\_tick) are not written.
 
 \begin{tipbox}
 \textbf{Engineering / Automation Reference: Headless (NoPicker) Paths and CLI Export}: The module path is only the headless/test (NoPicker) fallback: a saved
@@ -286,11 +422,11 @@ project writes into its project directory; an unsaved project writes to
 \texttt{ui-export.mid}. Override it with
 \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. For an arbitrary path use the CLI
 \texttt{--export-midi <path>}; without \texttt{--open} the CLI exports the demo
-project.
+project. The CLI path extension must be \texttt{.mid} or \texttt{.midi}; a path without an extension gets \texttt{.mid} appended automatically.
 \end{tipbox}
 
 On import, File $\to$ Import MIDI File... first opens a native file picker
-(\texttt{.mid}/\texttt{.midi}); cancelling writes nothing. The module path
+(\texttt{.mid}/\texttt{.midi}); cancelling leaves the project unchanged. The module path
 (default \texttt{ui-import.mid}, overridable with
 \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) is only the headless/test (NoPicker)
 fallback. The target clip is the selected MIDI clip first, otherwise the first
@@ -309,19 +445,49 @@ Note that importing a file with tempo information adopts the file BPM and
 \texttt{tempo\_map} even into a non-empty project: tick 0 writes \texttt{bpm},
 ticks $>$ 0 write change points, and old tempo points absent from the file are
 removed. Existing notes keep their absolute ticks, but their audible timing
-follows the new tempo. Time signature is different and is adopted only into an
-empty project. To name the source file directly, use
+follows the new tempo. Time signature is different and is adopted only into a project with no sections, notes, audio or automation points; an out-of-range meter (numerator $>32$, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project --- the whole class is dropped, with the reason recorded. To name the source file directly, use
+
+follows the new tempo. Time signature is different: meter points are adopted only into a project with
+no sections, notes, audio or automation points, and an out-of-range meter
+(numerator greater than 32, or a denominator outside 1/2/4/8/16/32) is dropped
+wholesale even there, with the reason left in the import report. To name the source file directly, use
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
+
+Importing a MIDI file with SMPTE time division is loudly rejected at parse time (\texttt{UnsupportedTimecode}); it is never silently converted. SMPTE offsets in the file (FF 54) are likewise dropped, as the model has no field for them. This is separate from ``no external timecode sync'': one is an import error, the other is the live-sync policy. SMF format 2 (Sequential) files are likewise loudly rejected on import.
+The five buckets in the import loss summary — \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} — are the total lyric events read, those attached to notes, those not attached, the non-UTF-8 ones and the empty ones. Imported \texttt{FF 01} text is used only as a conductor track-name fallback and is not kept as an editable event; editable text events are not supported.
 
 \subsection{MusicXML import: importing notes from a score}
 
-MusicXML\index{MusicXML import} import turns a score file into notes: from the command line with \texttt{--import-musicxml <file>} or in the GUI via the File menu, \texttt{Import MusicXML File...}. In the GUI the import uses the currently selected track; without an explicit destination, imported notes land on the first non-master track that already has MIDI clips, merging into the existing MIDI clip; with no such track, the fallback takes the first empty non-master track and creates a new “Imported MusicXML” clip; with only the master track present it creates a new “MIDI 1” track; if every non-master track already has clips it reports an error. Unlike MIDI import, MusicXML import does not split by MTrk or channel — the score has no MTrk concept, and notes from all parts merge into a single target clip.
+MusicXML\index{MusicXML import} import turns a score file into notes: from the command line with \texttt{--import-musicxml <file>} or in the GUI via the File menu, \texttt{Import MusicXML File...}. In the GUI the import uses the currently selected track; without an explicit destination, imported notes land on the first non-master track that already has MIDI clips, merging into the existing MIDI clip; with no such track, the fallback takes the first empty non-master track and creates a new “Imported MusicXML” clip; with only the master track present it creates a new “MIDI 1” track; if every non-master track already has clips it reports an error. Unlike MIDI import, MusicXML import does not split by MTrk or channel — the score has no MTrk concept, and notes from all parts merge into a single target clip. On import, clefs and key signatures are ignored: \texttt{key} and \texttt{clef} are known-but-unimplemented elements that only enter the \texttt{unsupported\_elements} count and do not affect pitch parsing (pitch step/alter/octave are absolute); key-signature accidentals are not applied automatically to notes without alter, so a score exported from notation software that relies on the key signature to omit alters may import sounding different from the written page.
+
+\subsection{MusicXML export: writing the project as a score}
+
+MusicXML export has no GUI entry: from the command line with \texttt{--export-musicxml <path>}, or via the MCP tool \texttt{yeban\_export\_musicxml}, it writes the current project as \texttt{.musicxml} text. Each MIDI track that actually has notes becomes one part; muted placements (placement muted) are not written, and track-level mute/solo does not affect the export; tempo and time signature land at tick 0, and the tempo map and time-signature map are written per tick. Audio tracks and the master track are skipped and counted; looped placements are not unrolled, only the first pass is exported. An existing target is refused rather than overwritten, and the file is written atomically.
+
+Know the export limits first: \texttt{attributes} contains only \texttt{divisions} and \texttt{time}, with no clef and no key signature; \texttt{voice} and \texttt{staff} are always 1, with no grand-staff split; slide, pitch-bend and lyrics are not exported and are counted. When external software opens the file, its own default clef applies, so low notes crowd onto ledger lines below a treble staff.
+
+Yeban has no built-in staff view. Import has a File-menu entry while export has no GUI entry (CLI and MCP only), so not finding a MusicXML export item in the File menu is expected.
+On the command line the import runs only on the windowless path: combine \texttt{--import-musicxml} with \texttt{--save-as} or an \texttt{--export-*} switch, otherwise the action never happens; GUI import goes through the File menu and does not use this switch.
+It belongs to the same family as \texttt{--export-midi}: an existing target is refused with not a single byte written, and publishing is atomic.
+
+Four more things about importing: durations are converted from the file's own resolution — the file's \texttt{divisions} value is scaled to 960 PPQ and rounded (\texttt{ticks\_from\_units}), so off-grid values land on the nearest 960th of a whole note; a grace note is fixed at 1 tick and does not advance the cursor. \texttt{<voice>} and \texttt{<staff>} are parsed, then dropped when the parts are merged into the single target clip — notes from different voices at the same tick can therefore overlap. \texttt{.mxl} (compressed MusicXML) is import-only; the entry point picks a route by extension. Skipped items are not surfaced uniformly: MCP \texttt{yeban\_import\_musicxml} carries \texttt{ignoredElements} and \texttt{unsupportedElements} (element name to occurrence count), while the \texttt{imported-musicxml:} receipt of the command line and the GUI only has note counts, audible and clipped counts, target and required duration and loss readings — \textbf{not} the per-element detail; use MCP if you need to know what was skipped.
+
+\subsection{MusicXML export: writing clips as a score (one-way transport, no engraving)}
+
+Command line: \texttt{--export-musicxml <path>}; MCP: \texttt{yeban\_export\_musicxml}. Export only carries ticks and pitches; it does not generate notation:
+\begin{itemize}
+  \item Each note's \texttt{<duration>} is its tick count verbatim; no \texttt{<type>}, dots or tuplet groups are generated. Micro and off-grid durations go straight into the score — notation software will show a lot of unreadable values.
+  \item Pitch spelling is always sharp (C, C$\sharp$, D, ...): there is no key-aware enharmonic spelling, so flat keys also read as sharps.
+  \item Overlapping notes (a later note starting before the cursor) are pushed to the cursor and counted as \texttt{overlapping-note}. The push changes the score position, not the notes in the project.
+  \item Probability, ratchet and micro durations are not exported; they are counted as \texttt{note-probability-not-exported} and \texttt{note-ratchet-not-exported}.
+  \item \texttt{.mxl} (compressed MusicXML) has no export path and is import-only; export is always \texttt{.musicxml} text.
+\end{itemize}
 
 \subsection{Experimental Logic and ALS export}
 
 Both routes exist behind non-default features: the CLI switches, the MCP tools (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) and the GUI menu entries are all gated on the feature being compiled in. The GUI entries write along the module path (environment variables \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} take top priority, then the project directory; a new unsaved project lands in \texttt{Yeban/} under the documents directory); the GUI shows no save dialog. A default build
 treats the switch as a usage error (exit code 2), and the message names the feature
-to enable. Both print the mapping-loss table line by line to stdout; do not stop at
+to enable. If a command palette or a script bypasses the menu, the action layer still refuses the export with an explicit "not supported in this build" message instead of doing nothing silently. Both print the mapping-loss table line by line to stdout; do not stop at
 "export complete".
 
 \begin{itemize}
@@ -339,6 +505,8 @@ to enable. Both print the mapping-loss table line by line to stdout; do not stop
         lists them; do not treat those as exact placement.
 \end{itemize}
 
+On ALS export a section becomes a Locator carrying only its name and time; the section color is not exported and appears only as an entry in the mapping loss table. Do not expect section colors to survive into Live; set them again there.
+
 To use these experimental features, rebuild as described in the repository
 build notes. The three non-default feature names are:
 \begin{itemize}
@@ -350,19 +518,33 @@ For everyday exchange prefer MIDI and \texttt{.yeban}; do not treat an
 experimental export as a stable format.
 
 
+\subsection{Lyrics timeline and LRC export}
+
+The Lyrics timeline (also called the ``lyrics track'' in the README) is a project-level, line-based timeline, \texttt{project.lyrics} — not a fourth \texttt{TrackKind} track type, and it takes no part in mixing or routing; older projects without the field read as empty. You edit it through the \texttt{setLyrics} operation of the MCP tool \texttt{yeban\_edit\_notes}: give either \texttt{lines} or \texttt{lrcText}, each line carrying a \texttt{startTick} and a non-empty \texttt{text} in strictly ascending order; empty lyric lines are invalid. The GUI currently has no dedicated lyrics editor — do not look for one in the menus.
+
+Export goes through the command line: \texttt{--export-lyrics <path.lrc>}. The header tags are \texttt{[ti:title]}, \texttt{[ar:author]} when the author is non-empty, \texttt{[by:Yeban]} and \texttt{[offset:0]}; each line is a \texttt{[mm:ss.cc]} timestamp followed by the lyric, with centiseconds rounded. The file is written atomically, so a failure leaves no half-finished file, and the receipt is one line: \texttt{exported-lyrics: path=… bytes=… lines=…}. A project without lyrics exports header tags only.
+
+The LRC is not just \texttt{project.lyrics}: explicit lyric lines are merged with lines gathered from note syllables (\texttt{note.syllable}), and at the same \texttt{start\_tick} the explicit line wins.
+
 \section{Project Packaging and Archiving}
 
 The \texttt{.yeban} file is itself the package: tracks, clips, notes, device chains and
 the materials they use all live in one container, and saving is atomic (Chapter~\ref{ch:projects}).
-So "sharing a project" means sending that single \texttt{.yeban} file: the materials are already embedded in the container by content hash, so opening it on another machine does not turn it silent. Saving refuses to write when a referenced asset is missing and lists the missing hashes.
+So "sharing a project" means sending that single \texttt{.yeban} file: the materials are already embedded in the container by content hash, so opening it on another machine does not turn it silent. Missing material at save time falls into two classes: a missing asset referenced by an audio clip (absent from the asset index or with missing bytes) refuses the save and lists the missing hashes; a missing sampler SFZ/trigger sample instead lets the save proceed and records the gap in the save receipt \texttt{missingSamples} (track, binding, sample key, reason), while saving re-collects samples from the current sampler bindings and prunes stale embedded-sample entries that are no longer referenced. Failure to collect an embedded user preset (missing copy or over 64 KiB) likewise refuses the save.
 
-Diagnostics $\to$ Export Project Diagnostics Bundle produces a troubleshooting bundle,
+The archive actually writes five kinds of entries: \texttt{project.json}, \texttt{history.dag} (the undo chain), \texttt{proposals.json} (unmerged proposals), the \texttt{assets/} pool, and \texttt{presets/user/} embedded user presets. Archiving keeps the asset pool (including currently unreferenced pool bytes) and this version has no project-level unused-asset cleanup command; only Save As Template prunes by reference. Container limits: 2 GB per entry, 8 GB for the whole archive, a 100:1 expansion ratio, 4096 entries, and 64 KiB per embedded user preset; exceeding them refuses the save or the load.
+
+Diagnostics $\to$ Export Project Diagnostics Bundle (without project, default) produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.
 
+
+To hand over the project document as well, use the second entry in the same menu, ``Export Project Diagnostics Bundle (with project document JSON)''; the default entry leaves the project out.
 
 \section{Decision comparison: full-mix WAV, stems and project archive}
 
 One work has three exits: something to listen to, something to revise, and something that restores the session. Ask what the recipient will do next, then choose the exit.
+
+Estimate archive size as uncompressed: \texttt{.yeban} entries are always stored, so the file is close to the original size of its material; and a successful save does not guarantee this machine can reopen it---the write-side limits (65534 entries, about 4 GiB per entry) are wider than the read-side ones (4096 entries, 2 GB per entry), and a file in between fails to reopen here with \texttt{TooManyEntries} or \texttt{EntryTooLarge} (see the container limits in Chapter 2).
 
 \begin{table}[htbp]
 \centering
@@ -373,7 +555,7 @@ One work has three exits: something to listen to, something to revise, and somet
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
 Full-mix WAV & One file to listen to and send; most direct for delivery and reference. & No per-track revision; a mixer/mastering engineer must start over. & Common for final delivery and reference; basis is the WAV mixdown’s delivery role. & File $\to$ Export Audio (WAV)...; verify frames, true peak and output path. \\
-Stems & One file per signal-producing track (source-node tracks + content-bearing bus/group tracks (AuxReturn skipped by default); master bus, empty and no-path tracks are skipped); mixers, mastering and collaborators can revise. & Many files and large size; verify the manifest and skipped counts. & Common for mixing/mastering handoff; basis is the stems workflow. & File $\to$ Export Stems...; read the receipt and stems-manifest.json. \\
+Stems & One file per signal-producing track (source-node tracks + content-bearing aux return tracks only with includeBuses: true (AuxReturn skipped by default); master bus, empty and no-path tracks are skipped); mixers, mastering and collaborators can revise. & Many files and large size; verify the manifest and skipped counts. & Common for mixing/mastering handoff; basis is the stems workflow. & File $\to$ Export Stems...; read the receipt and stems-manifest.json. \\
 Project archive & Keeps the session, routing and device state; revisable and auditable. & Largest and version-sensitive; the recipient needs the same Yeban version. & Common for production archive and handoff; basis is the project archive’s recoverability. & File $\to$ Save Project / Save As; deliver with assets and a version note. \\
 \bottomrule
 \end{tabular}
@@ -420,7 +602,7 @@ Cross-DAW delivery first decides whether to send notes or a session. MIDI is uni
 \toprule
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
-MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and \texttt{loop\_config} are not exported. & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File $\to$ Export MIDI; verify track mapping and drum notes. \\
+MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and \texttt{loop\_config} are not exported. The six note fields probability, ratchet, micro\_timing\_ticks, pitch\_bend\_curve, syllable and phonemes can only be written via MCP and are not carried into MIDI export (see Chapter 4). & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File $\to$ Export MIDI; verify track mapping and drum notes. \\
 Logic project & Keeps Logic arranging and plug-in state; convenient in the Apple ecosystem. & Proprietary and experimental; the recipient needs Logic and version differences must be checked. & Common for handoff between Logic users; basis is native-project collaboration. & CLI experimental --export-logic; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 ALS & Keeps Ableton Live session and devices; convenient for electronic collaboration. & Proprietary and experimental; strong version and plug-in dependencies. & Common for handoff between Ableton users; basis is native Live project collaboration. & CLI experimental --export-als; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 \bottomrule
@@ -431,7 +613,31 @@ ALS & Keeps Ableton Live session and devices; convenient for electronic collabor
 
 \noindent\textbf{Takeaway:} MIDI when only notes and drums matter, Logic/ALS when arranging and devices must survive. Both are experimental: confirm the recipient’s DAW and version first.
 
+Export covers audio and project-exchange formats only: no video container, video codec, or frame-rate option, and no video file is produced. The frames in \texttt{--wav-frames} are audio sample frames (render length) — same word, different meaning from video frames; do not convert by frame rate.
+
+\section{Lyrics Timeline and Playback Markers}
+
+\subsection{Lyrics timeline and LRC export}
+
+The lyrics timeline hangs off the project (\texttt{project.lyrics}): each entry is a start tick plus text. Empty text is illegal (\texttt{LyricTextEmpty}), start ticks must be strictly ascending (\texttt{LyricStartNotAscending}), and the time base is 960 PPQ. On the command line, \texttt{--export-lyrics <path.lrc>} exports an LRC file: the header carries \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} and \texttt{[offset:0]}, timestamps are exact to the centisecond and rounded; a project without lyrics writes the header tags only and reports \texttt{lines=0} in the receipt. The file lands atomically and needs no display.
+
+Lyrics also travel through three carriers: MIDI export writes note syllables as \texttt{FF 05} lyric meta events; MusicXML import collects lyrics into \texttt{plan.lyrics}; SVS synthesis reads \texttt{score.notes[].lyric}, where an empty string or \texttt{'<SP>'} means a rest.
+
+\subsection{Playback markers}
+
+Playback markers (\texttt{PlaybackMarker}: a tick plus an optional label) are stored in the project and saved with it. The marker strip in the transport bar offers add, jump to previous/next, jump to a marker from the list, rename and delete; each action is a single undo step (the model side has \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). These are the ``section markers'' mentioned in the arrangement overview in Chapter 1.
+
+\section{MusicXML: exchanging with notation software}
+
+\subsection{Importing MusicXML}
+For the MusicXML import fallback chain, see the MusicXML import subsection earlier in this chapter; the MCP tool is \texttt{yeban\_import\_musicxml}.
+\subsection{Exporting MusicXML}
+
+Use \texttt{--export-musicxml <path>}, or the MCP tool \texttt{yeban\_export\_musicxml} (without \texttt{path} it returns the XML inline; with it the file lands atomically and the receipt reports \texttt{path}/\texttt{bytes}/\texttt{sha256}). Rules: one part per audible MIDI track that has notes, 960 PPQ, tempo and time signature written at tick 0, with \texttt{tempo\_map} and \texttt{time\_signature\_map} emitted tick by tick; muted placements, audio tracks and the master bus are skipped and counted; loops export their first pass only; an existing target is refused instead of overwritten; the write is atomic. There is no menu entry for MusicXML export---use the command line or MCP.
+
 \section{Help Topic Mapping}
+
+\paragraph{Lyrics and marker exchange rules} Lyrics are not a track but a top-level project \texttt{lyrics} timeline (each line a \texttt{start\_tick} plus text, start ticks strictly ascending); the only write path is MCP \texttt{setLyrics} whole-table replacement (exactly one of \texttt{lines} or \texttt{lrcText}), the GUI has no lyric-track editing or sing-along display, and the CLI only exports LRC via \texttt{--export-lyrics}---there is no LRC import. LRC export merges timeline lines with note \texttt{syllable} values: adjacent syllables in the same placement at most 1 beat apart join into one line, muted placements are skipped, loop copies are expanded, and at the same tick the timeline line wins; imported MIDI lyrics (FF 05) attach back to note \texttt{syllable} values and do not enter the top-level timeline. For markers, exported SMF FF 06 markers come only from sections (empty-named sections skipped, only the first kept per tick); general playback markers do not enter the SMF and are lost on export. Imported FF 06 markers become section ranges (later one wins per tick; non-UTF-8 or zero-length counted as dropped) and do not restore playback markers.
 
 \begin{table}[htbp]
 \centering
@@ -462,3 +668,5 @@ Export a full-mix WAV with the limiter on and read the frame count and true peak
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques: background on delivery, mastering and format conversion that fills in the pre-export check order.
 \end{itemize}
+
+In an exported Logic project the metadata field \texttt{SurroundFormatIndex} is always 5, independent of what the project contains; do not read it as evidence that the project is a surround project.

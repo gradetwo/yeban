@@ -22,6 +22,18 @@ pub const MAX_INPUT_LATENCY_MS: f32 = 5_000.0;
 /// ⭐ T-FIX-2005100：音频设置面板提供的缓冲档位（帧）。与走带栏循环值
 pub const AUDIO_BUFFER_SIZE_OPTIONS: &[u32] = &[64, 128, 256, 512, 1024, 2048];
 
+/// T-FIX-2016697：走带栏「点击热切换」的下一档（六档循环
+/// 64→128→256→512→1024→2048→64）。顺序**直接取自** [`AUDIO_BUFFER_SIZE_OPTIONS`]，
+/// ⛔ 不在 UI 里另写一张表；非法/意外值落回第一档（64），与旧行为的兜底一致但不再吞掉中间档。
+#[must_use]
+pub fn next_audio_buffer_size(current: u32) -> u32 {
+    let tiers = AUDIO_BUFFER_SIZE_OPTIONS;
+    match tiers.iter().position(|&size| size == current) {
+        Some(index) => tiers[(index + 1) % tiers.len()],
+        None => tiers[0],
+    }
+}
+
 /// 音频设置面板提供的多核并行工作线程档位（`None` = 自动，`Some(0)` = 单线程串行）。
 pub const AUDIO_PARALLEL_WORKER_OPTIONS: &[Option<u32>] =
     &[None, Some(0), Some(1), Some(2), Some(4), Some(8)];
@@ -2237,6 +2249,56 @@ mod tests {
             parse_ignored_missing_sounds_projects(&root),
             vec![r"C:\a.yeban".to_owned(), r"C:\b.yeban".to_owned()]
         );
+    }
+
+    /// T-FIX-2016697 判据①：走带栏热切换必须走满六档，256/1024 可达，且不再从 256/1024 落回 64。
+    #[test]
+    fn next_audio_buffer_size_cycles_every_tier() {
+        let tiers = AUDIO_BUFFER_SIZE_OPTIONS;
+        assert_eq!(
+            tiers,
+            &[64, 128, 256, 512, 1024, 2048],
+            "六档顺序即走带栏循环顺序"
+        );
+        for window in tiers.windows(2) {
+            assert_eq!(
+                next_audio_buffer_size(window[0]),
+                window[1],
+                "{} 的下一档必须是 {}",
+                window[0],
+                window[1]
+            );
+        }
+        assert_eq!(
+            next_audio_buffer_size(*tiers.last().expect("六档非空")),
+            tiers[0],
+            "2048 之后回到 64"
+        );
+        // 旧实现的两处缺陷：256/1024 不在链上，从它们出发会直接落回 64。
+        assert_eq!(
+            next_audio_buffer_size(256),
+            512,
+            "256 必须继续前进，不许落回 64"
+        );
+        assert_eq!(
+            next_audio_buffer_size(1024),
+            2048,
+            "1024 必须继续前进，不许落回 64"
+        );
+        assert_ne!(next_audio_buffer_size(256), 64);
+        assert_ne!(next_audio_buffer_size(1024), 64);
+    }
+
+    /// T-FIX-2016697 判据②：非法/意外档位落回第一档，不越界、不 panic。
+    #[test]
+    fn next_audio_buffer_size_falls_back_to_the_first_tier() {
+        for unexpected in [0, 1, 63, 96, 255, 4096, u32::MAX] {
+            assert_eq!(
+                next_audio_buffer_size(unexpected),
+                AUDIO_BUFFER_SIZE_OPTIONS[0],
+                "{unexpected} 不是合法档位，必须落回 64"
+            );
+        }
     }
 
     #[test]

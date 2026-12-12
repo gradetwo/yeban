@@ -148,6 +148,11 @@ struct LocatedData<'a> {
 
 /// 把**借用**形态的条目序列 `(名字, 字节)` 写成标准 ZIP 字节流。
 pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, ContainerError> {
+    super::check_container_limits(
+        entries.len(),
+        entries.iter().map(|(_, data)| data.len() as u64),
+        &super::ContainerLimits::default(),
+    )?;
     let max_zip32_entries = usize::from(ZIP64_SENTINEL_U16) - 1;
     if entries.len() > max_zip32_entries {
         return Err(ContainerError::TooManyEntries {

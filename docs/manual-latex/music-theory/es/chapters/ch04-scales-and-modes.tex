@@ -172,10 +172,33 @@ Locrio & C D\flatsym{} E\flatsym{} F G\flatsym{} A\flatsym{} B\flatsym & 1,2,2,1
 \bottomrule
 \end{longtable}
 
-Tabla 4-2. Los siete modos. La tabla los escribe todos en do para compararlos con facilidad; en la práctica, la tónica puede moverse y la fórmula se mantiene.
+Tabla 4-2. Los siete modos. La tabla los escribe todos en do para compararlos con facilidad; en la práctica, la tónica puede moverse y la fórmula se mantiene. \texttt{ionian} y \texttt{aeolian} equivalen a \texttt{major} y \texttt{natural_minor}: la API acepta los alias y los nombres canónicos son estos últimos.
 \end{center}
 
 El sabor de un modo suele venir de una o dos notas características: el \(\sharp\)6 dórico (una sexta natural, subida respecto a la menor natural), el \(\flat\)2 frigio, el \(\sharp\)4 lidio, el \(\flat\)7 mixolidio y el \(\flat\)2 y \(\flat\)5 locrios. Al escribir una melodía, coloca la nota característica donde se pueda oír, o el modo no se establecerá; cambiar la tónica sin tocar la nota característica deja el sonido ambiguo.
+
+\section{Comparación de decisiones: mayor/menor, modos y pentatónica}
+
+La misma melodía suena y se armoniza distinto en mayor/menor, en un modo o en una escala pentatónica. Decide si cuentas una historia funcional o te quedas dentro de un color.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Enfoque} & \textbf{Ventaja} & \textbf{Costo / límite} & \textbf{Preferencia del sector y fundamento} & \textbf{Entrada en Yeban} \\
+\midrule
+Tonalidad mayor/menor & La armonía funcional es clara y la tensión/resolución se escribe fácil; el oyente conoce el lenguaje. & Fácil caer en clichés; el color modal queda tapado por la función. & Común en pop, clásica y música de cine; el fundamento es mayor/menor como columna de la música tonal. & Armadura del proyecto y piano roll; sigue «Cómo hacerlo en Yeban» en este capítulo. \\
+Escritura modal & Color fuerte y ambiente estable; va bien con bucles y atmósferas. & Impulso funcional débil, las secciones pueden sonar planas; la modulación exige diseño aparte. & Común en jazz modal, rock y pop contemporáneo; el fundamento es la escritura modal sobre armonía estática. & Mantén el centro con pedal o bucle y acentúa luego el rasgo modal en la melodía. \\
+Pentatónica & Cantable, amplia y de bajo conflicto; común en folk y guofeng. & Tensión y armonía limitadas; menos opciones de saltos y modulación. & Común en pop, folk y guofeng; el fundamento es la alta compatibilidad melódica pentatónica. & Usa solo los cinco grados en el piano roll; toma tonos alterados cuando haga falta tensión. \\
+\bottomrule
+\end{tabular}
+\caption*{Tabla 4-3. Mayor/menor, modos y pentatónica}
+\label{tab:theory-tonal-modal-pentatonic}
+\end{table}
+
+\noindent\textbf{Conclusión:} tonalidad para narrar, modos para la atmósfera, pentatónica para cantabilidad y espacio; una canción puede cambiar de gramática entre secciones.
 
 \section{Cómo hacerlo en Yeban}
 

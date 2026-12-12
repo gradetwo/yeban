@@ -18,9 +18,9 @@
 
 Ein Notensystem\index{Notensystem} hat fünf parallele waagerechte Linien. Die Lücken dazwischen heißen Zwischenräume. Von unten nach oben stellen die fünf Linien und vier Zwischenräume jeweils einen diatonischen Schritt dar; benachbarte Linien oder Zwischenräume unterscheiden sich um einen natürlichen Schritt, nicht um feste zwei Halbtöne. Der Schlüssel legt fest, von welcher Tonhöhe diese Positionen ausgehen, sodass dieselbe Linie im Violinschlüssel und im Bassschlüssel eine völlig andere Note bedeutet.
 
-Der Violinschlüssel\index{Violinschlüssel} ist der gebräuchlichste. Seine fünf Linien sind von unten nach oben E4, G4, B4, D5 und F5; seine vier Zwischenräume sind F4, A4, C5 und E5. Eine einfache Eselsbrücke lautet von unten nach oben ``E G B D F'', mit den Zwischenräumen ``F A C E''. Das mittlere C (C4) liegt nicht innerhalb der fünf Linien; es sitzt auf einer kurzen Hilfslinie unter dem Notensystem im Violinschlüssel. D4 liegt im Zwischenraum über dem mittleren C, und E4 kehrt zur ersten Linie zurück.
+Der Violinschlüssel\index{Violinschlüssel} ist der gebräuchlichste. Seine fünf Linien sind von unten nach oben E4, G4, H4, D5 und F5; seine vier Zwischenräume sind F4, A4, C5 und E5. Eine einfache Eselsbrücke lautet von unten nach oben ``E G H D F'', mit den Zwischenräumen ``F A C E''. Das mittlere C (C4) liegt nicht innerhalb der fünf Linien; es sitzt auf einer kurzen Hilfslinie unter dem Notensystem im Violinschlüssel. D4 liegt im Zwischenraum über dem mittleren C, und E4 kehrt zur ersten Linie zurück.
 
-Die fünf Linien des Bassschlüssels\index{Bassschlüssel} sind von unten nach oben G2, B2, D3, F3 und A3; seine vier Zwischenräume sind A2, C3, E3 und G3. Das mittlere C liegt auf der ersten Hilfslinie über dem Notensystem im Bassschlüssel. Ein Klaviersystem stellt die Notensysteme im Violinschlüssel und im Bassschlüssel übereinander, mit dem mittleren C dazwischen; lesen Sie in einem Klaviersystem zuerst, zu welchem Notensystem die Note gehört, und verwenden Sie dann diesen Schlüssel.
+Die fünf Linien des Bassschlüssels\index{Bassschlüssel} sind von unten nach oben G2, H2, D3, F3 und A3; seine vier Zwischenräume sind A2, C3, E3 und G3. Das mittlere C liegt auf der ersten Hilfslinie über dem Notensystem im Bassschlüssel. Ein Klaviersystem stellt die Notensysteme im Violinschlüssel und im Bassschlüssel übereinander, mit dem mittleren C dazwischen; lesen Sie in einem Klaviersystem zuerst, zu welchem Notensystem die Note gehört, und verwenden Sie dann diesen Schlüssel.
 
 \begin{center}
 \begin{minipage}{0.96\linewidth}
@@ -32,17 +32,17 @@ Die fünf Linien des Bassschlüssels\index{Bassschlüssel} sind von unten nach o
   \node[left,font=\tiny] at (0,0) {erste Linie};
   \node[left,font=\tiny] at (0,-1) {Hilfslinie};
   \node[below,font=\tiny] at (0.3,-1.55) {Violinschlüssel};
-  \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/B4,9.3/2.5/C5} {
+  \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/H4,9.3/2.5/C5} {
     \fill (\x,\y) ellipse (0.10 and 0.07);
     \node[above=1pt,font=\tiny] at (\x,\y) {\n};
   }
 \end{tikzpicture}
 
-Abbildung 9-1: Linien und Zwischenräume im Violinschlüssel, mit dem mittleren C auf seiner Hilfslinie. Benachbarte Linien/Zwischenräume sind ein diatonischer Schritt; E--F und B--C liegen nur einen Halbton auseinander, während die anderen benachbarten Schritte zwei Halbtöne sind.
+Abbildung 9-1: Linien und Zwischenräume im Violinschlüssel, mit dem mittleren C auf seiner Hilfslinie. Benachbarte Linien/Zwischenräume sind ein diatonischer Schritt; E--F und H--C liegen nur einen Halbton auseinander, während die anderen benachbarten Schritte zwei Halbtöne sind.
 \end{minipage}
 \end{center}
 
-Lesen Sie nicht, indem Sie von der ersten Note an jede Linie abzählen. Suchen Sie zuerst Ankerpunkte: das mittlere C, E4 auf der ersten Linie und B4 auf der dritten Linie im Violinschlüssel; das mittlere C, G2 auf der ersten Linie und D3 auf der dritten Linie im Bassschlüssel. Sobald die Ankerpunkte feststehen, sind andere Noten nahe Linien und Zwischenräume, was viel schneller ist.
+Lesen Sie nicht, indem Sie von der ersten Note an jede Linie abzählen. Suchen Sie zuerst Ankerpunkte: das mittlere C, E4 auf der ersten Linie und H4 auf der dritten Linie im Violinschlüssel; das mittlere C, G2 auf der ersten Linie und D3 auf der dritten Linie im Bassschlüssel. Sobald die Ankerpunkte feststehen, sind andere Noten nahe Linien und Zwischenräume, was viel schneller ist.
 
 \section{Noten, Pausen und Notenwerte}
 
@@ -126,12 +126,16 @@ Keine der drei ersetzt die anderen: Das Notensystem ist am besten für feste Ton
 
 \section{Eine Partitur in die Piano-Rolle übertragen}
 
-Yeban hat derzeit keine eingebaute Notenansicht, aber der MusicXML-Import ist verfügbar: über die Befehlszeile mit \texttt{--import-musicxml <Datei>} oder in der GUI über das Datei-Menü, \texttt{MusicXML-Datei importieren...}; In der GUI nutzt der Import die aktuell ausgewählte Spur; ohne explizites Ziel landen die importierten Noten auf der ersten Nicht-Master-Spur, die bereits MIDI-Clips enthält, und werden in den vorhandenen MIDI-Clip übernommen; gibt es keine solche Spur, nimmt die Rückfallregel die erste leere Nicht-Master-Spur und legt einen neuen Clip „Imported MusicXML“ an; gibt es nur die Master-Spur, wird eine neue Spur „MIDI 1“ angelegt; haben alle Nicht-Master-Spuren bereits Clips, meldet der Import einen Fehler. Ohne eine MusicXML-Datei geschieht das Lesen weiterhin auf Papier oder in einer externen Partitur, und dann übertragen Sie Tonhöhe, Dauer und Anschlagstärke von Hand in die Piano-Rolle. Die Reihenfolge der Übertragung ist:
+Yeban hat derzeit keine eingebaute Notenansicht, aber der MusicXML-Import ist verfügbar: über die Befehlszeile mit \texttt{--import-musicxml <Datei>} oder in der GUI über das Datei-Menü, \texttt{MusicXML-Datei importieren...}; In der GUI nutzt der Import die aktuell ausgewählte Spur; ohne explizites Ziel landen die importierten Noten auf der ersten Nicht-Master-Spur, die bereits MIDI-Clips enthält, und werden in den vorhandenen MIDI-Clip übernommen; gibt es keine solche Spur, nimmt die Rückfallregel die erste leere Nicht-Master-Spur und legt einen neuen Clip „Imported MusicXML“ an; gibt es nur die Master-Spur, wird eine neue Spur „MIDI 1“ angelegt; hat keine Nicht-Master-Spur MIDI-Clips und ist auch keine Nicht-Master-Spur leer, meldet der Import einen Fehler. Auf der Befehlszeile läuft der Import nur im fensterlosen Pfad: \texttt{--import-musicxml} muss mit \texttt{--save-as} oder einem \texttt{--export-*}-Schalter kombiniert werden, sonst findet die Aktion nicht statt; der GUI-Import läuft über das Datei-Menü und braucht diesen Schalter nicht. Ohne eine MusicXML-Datei geschieht das Lesen weiterhin auf Papier oder in einer externen Partitur, und dann übertragen Sie Tonhöhe, Dauer und Anschlagstärke von Hand in die Piano-Rolle. Die Reihenfolge der Übertragung ist:
+
+Der MusicXML-Export geht nur über die Kommandozeile: \texttt{--export-musicxml <path>} schreibt das aktuelle Projekt als \texttt{.musicxml}-Text. Jede hörbare MIDI-Spur, die tatsächlich Noten enthält, wird ein Part; Tempo und Taktart stehen bei Tick 0, Tempo-Map und Time-Signature-Map werden tickweise geschrieben. Stummgeschaltete Platzierungen, Audiospuren und die Master-Spur werden übersprungen und gezählt; Loop-Platzierungen werden nicht entrollt, exportiert wird nur der erste Durchlauf. Ein vorhandenes Ziel wird nicht überschrieben, sondern abgelehnt, und die Datei wird atomar geschrieben. Die Exportgrenzen sollte man kennen: \texttt{attributes} enthält nur \texttt{divisions} und \texttt{time}, keinen Schlüssel (clef) und keine Tonart (key); \texttt{voice} und \texttt{staff} sind immer 1, ohne Aufteilung auf ein großes System; slide, pitch-bend und Liedtext werden nicht exportiert und werden gezählt. Beim Öffnen in externer Software gilt deren Standardschlüssel, sodass tiefe Noten auf Hilfslinien unter einem Violinschlüssel drängen.
+
+Beim Import werden Schlüssel und Tonarten ignoriert: \texttt{key} und \texttt{clef} sind bekannte, aber nicht implementierte Elemente, die nur in die Zählung \texttt{unsupported\_elements} eingehen und die Tonhöhenanalyse nicht beeinflussen (step/alter/octave der Tonhöhe sind absolut); Vorzeichen der Tonart werden nicht automatisch auf Noten ohne alter angewendet, sodass eine aus Notationssoftware exportierte Partitur, die sich auf die Tonart zum Weglassen von alter verlässt, anders klingen kann als das Notenbild. Yeban hat keine eingebaute Notenansicht. Der Import hat einen Eintrag im Datei-Menü, der Export geht nur per CLI; dass im Datei-Menü kein MusicXML-Export steht, ist normal.
 
 \begin{enumerate}
   \item Lesen Sie zuerst den Schlüssel, um festzulegen, was jede Linie bedeutet; dann das Tonartvorzeichen, um sich zu merken, welche Noten erhöht oder erniedrigt sind; dann die Taktart, um die Schläge pro Takt zu kennen.
-  \item Wandeln Sie Notenpositionen in Notennamen um, dann in MIDI-Nummern: C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, B4 = 71, C5 = 72.
-  \item Denken Sie daran, dass benachbarte Linien/Zwischenräume des Notensystems diatonische Schritte sind, keine festen Halbtöne. E--F und B--C sind ein Halbton, liegen also in der Piano-Rolle eine Zeile auseinander; C--D, D--E, F--G, G--A und A--B sind zwei Halbtöne, liegen also zwei Zeilen auseinander. Schlagen Sie die MIDI-Nummer nach dem Notennamen nach; multiplizieren Sie nicht die Linienzahl mit zwei.
+  \item Wandeln Sie Notenpositionen in Notennamen um, dann in MIDI-Nummern: C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, H4 = 71, C5 = 72.
+  \item Denken Sie daran, dass benachbarte Linien/Zwischenräume des Notensystems diatonische Schritte sind, keine festen Halbtöne. E--F und H--C sind ein Halbton, liegen also in der Piano-Rolle eine Zeile auseinander; C--D, D--E, F--G, G--A und A--H sind zwei Halbtöne, liegen also zwei Zeilen auseinander. Schlagen Sie die MIDI-Nummer nach dem Notennamen nach; multiplizieren Sie nicht die Linienzahl mit zwei.
   \item Wandeln Sie Dauern in Schläge um, dann in Zellen der Piano-Rolle. Bei 4/4 und 120 BPM ist eine Viertelnote ein Schlag; wenn das Raster der Piano-Rolle auf Sechzehntelnoten basiert, belegt eine Viertelnote vier Zellen. Punkte, Haltebögen und taktübergreifende Haltebögen brauchen zusätzliche Länge; urteilen Sie nicht nur nach der Form der Note.
   \item Wandeln Sie Dynamik in Anschlagstärke um; schreiben Sie Crescendo/Diminuendo als allmähliche Änderung über eine Passage; kürzen Sie Staccato-Noten und lassen Sie Lücken; lassen Sie gebundene Noten überlappen oder zumindest anschließen. Die Piano-Rolle liest keine Notationszeichen, also ist all dies Handarbeit.
 \end{enumerate}
@@ -154,7 +158,7 @@ Yeban hat derzeit keine eingebaute Notenansicht, aber der MusicXML-Import ist ve
 \begin{exercise}
 \begin{enumerate}
   \item Welche Tonhöhen liegen im Violinschlüssel auf der ersten Linie, der dritten Linie und dem mittleren C? Geben Sie ihre MIDI-Nummern an.
-  \par\noindent Antwort: erste Linie E4 (64), dritte Linie B4 (71), mittleres C C4 (60, auf der Hilfslinie unter dem Notensystem).
+  \par\noindent Antwort: erste Linie E4 (64), dritte Linie H4 (71), mittleres C C4 (60, auf der Hilfslinie unter dem Notensystem).
   \item Wie viele Schläge dauern in 4/4 eine punktierte Halbe und eine punktierte Viertelnote? Wie viele punktierte Viertelnoten passen in einen Takt?
   \par\noindent Antwort: punktierte Halbe 3 Schläge; punktierte Viertelnote 1,5 Schläge; zwei punktierte Viertelnoten dauern 3 Schläge und eine Viertelnote nimmt den verbleibenden Schlag ein, also passen drei punktierte Viertelnoten (4,5 Schläge) nicht hinein.
   \item Welchen zwei Tonarten entspricht ein Tonartvorzeichen mit einem Kreuz in der Regel, und welche Note wird erhöht?

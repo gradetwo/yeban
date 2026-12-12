@@ -22,5 +22,5 @@
 - `yeban_list_presets` 顶层返回 `sampleLibraryMissing`（含 `message`、`size`、
   `downloadSizeBytes`、`download.action = sample-library-download`、
   `affectedPresetIds`），六个 `parseError: FileNotFound` 的条目**不再**逐条列出；
-- 桌面 App 的「文件 → 预制库...」面板显示同一条说明 + 「下载采样库」按钮；
+- 桌面 App 的「文件 → 原生预制库...」面板显示同一条说明 + 「下载采样库」按钮；
 - 下载完成后面板就地刷新出六条工厂预制，无需关掉重开。

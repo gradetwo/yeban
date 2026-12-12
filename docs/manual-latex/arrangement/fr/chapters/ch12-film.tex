@@ -130,7 +130,9 @@ Quant au timbre, un solo de bois écrit souvent la solitude, le laiton faible é
 
 A \term{sync point}{sync point} est un moment spécifique de l'image : une ouverture de porte, une lame tirée, un navire passant. Les partitions écrivent souvent des accents ou des pauses là-bas, de sorte que la musique et l'image se verrouillent ensemble. Mais le verrouillage trop serré peut se tromper.La correspondance de chaque action devient \term{mickey mousing}{mickey mousing}, et le public commence à sourire au mauvais moment.
 
-Une règle utile : écrire des accents pour seulement les deux ou trois points de synchronisation les plus importants et laisser la musique tourner librement ailleurs. Dans l'application, apportez le clip comme une piste de référence, marquez ces moments sur les lignes de barre, puis décidez qui doivent vraiment être "hit".
+Une règle utile : écrire des accents pour seulement les deux ou trois points de synchronisation les plus importants et laisser la musique tourner librement ailleurs. Yeban n'a pas de piste vidéo et ne peut ni importer de vidéo ni prévisualiser l'image : regardez l'image dans un lecteur externe, notez le h:m:s des moments clés, cliquez sur le timecode du transport et saisissez h:m:s pour vous placer, marquez les points de synchronisation sur les lignes de barre, utilisez la carte de tempo pour y poser les accents, puis décidez lesquels doivent vraiment être "hit".
+
+Dans l'application, les points de synchronisation tombent sur des marqueurs de transport : la barre de transport (son menu de débordement dans une fenêtre étroite) fournit ajouter un marqueur, marqueur précédent, marqueur suivant, saut depuis la liste des marqueurs et renommer le marqueur. Le modèle de marqueur \texttt{PlaybackMarker} n'a que trois champs, \texttt{id}, \texttt{tick} et \texttt{label} ; il n'y a ni type cue/hit, ni affichage en secondes/images, ni liaison à un moment de l'image. Enregistrez d'abord la position en ticks avec un marqueur, puis distinguez son usage par le nom.
 
 \section{Quatre scores, pris en compte}
 \label{sec:film-cases}
@@ -170,12 +172,14 @@ C'est un rappel que le sentiment moderne d'une partition vient souvent de la rec
 
 Construisez l'application dans cet ordre, en résolvant un problème à la fois:
 
+Vous pouvez aussi partir d'un préréglage de genre de musique de film : via \texttt{stylePreset} de MCP, choisissez \texttt{orchestral\_film\_score} (60--140 BPM) ou \texttt{video\_game\_score} (90--176 BPM), puis révisez motif et effectif dans l'ordre ci-dessous.
+
 \begin{enumerate}
 \item Créer des pistes : Chaînes, Vents, Laiton, Percussion, Piano et Synth (tous MIDI). Six pistes suffisent pour commencer.
 \item Ecrivez le motif : quatre barres, trois à cinq notes, d'abord comme une seule ligne de piano. Bouclez-le et vérifiez que vous pouvez encore le reconnaître les yeux fermés.
 \item Effectuer des transferts : copier le motif vers les cordes et le laiton sans changer d'emplacement --- seulement enregistrer et dynamique. Jouez chaque version et comparez le sentiment.
 \item Ajouter du poids et du mouvement : de longues notes sur des cordes basses, du laiton bas seulement aux points clés, et un ostinato sur des alto ou pizzicato ; laissez sa vitesse suivre l'image.
-\item Points de synchronisation : apportez le clip de référence, marquez les deux ou trois moments les plus importants sur les lignes de barre, puis décidez lesquels ont vraiment besoin d'un accent.
+\item Points de synchronisation : aucune vidéo n'entre dans le projet ; notez les deux ou trois moments d'image les plus importants (h:m:s) dans un lecteur externe, cliquez sur le timecode pour vous placer par saisie h:m:s, marquez-les sur les lignes de barre, puis décidez lesquels ont vraiment besoin d'un accent --- ne marquez que les essentiels.
 \item Faire de l'espace : automatiser le calque de mouvement à zéro pour quelques barres, puis le ramener. Vérifiez que le tir est toujours silencieux.
 \item Résoudre : retirer les percussions et ne laisser que les cordes et le piano tenant l'arrière-goût du motif. Vérifiez que le motif est plus léger et plus lent qu'au début.
 \end{enumerate}

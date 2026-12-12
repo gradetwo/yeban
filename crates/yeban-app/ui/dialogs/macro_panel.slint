@@ -101,13 +101,13 @@ export component MacroPanel inherits Rectangle {
         y: 36px;
         width: parent.width - 32px;
         height: 14px;
-        text: @tr("仅导出：实时监听尚未执行宏");
+        text: @tr("导出与实时监听都按级联求值");
         color: Tokens.ink-2;
         font-size: Tokens.font-size-xs;
         overflow: elide;
         accessible-role: text;
-        accessible-id: "macro-panel-export-only";
-        accessible-label: @tr("仅导出：实时监听尚未执行宏");
+        accessible-id: "macro-panel-cascade-note";
+        accessible-label: @tr("导出与实时监听都按级联求值");
     }
 
     UiMonoText {

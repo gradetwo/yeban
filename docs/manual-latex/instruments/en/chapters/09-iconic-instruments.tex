@@ -201,7 +201,7 @@ Pete Rock, and J Dilla are among the producers associated with the MPC line;
 common reference albums.
 
 \textbf{Ear fingerprint}: it is not one drum sound but a feel: grainy
-samples, slices cut on transients, and a performance with slight forward or
+samples, slices cut on transients (onset: the approximate transient position where a slice starts), and a performance with slight forward or
 backward displacement. Pad velocity and sequencer micro-timing together make
 the groove. Treating the MPC as only a sound pack throws away half of what it
 is.
@@ -218,6 +218,12 @@ weak-beat notes in the piano roll or use the note's
 \texttt{micro\_timing\_ticks} field; the current GUI has no dedicated MPC
 swing panel.
 \end{sloppypar}
+\textbf{Slice transforms}: batch slicing can apply one transform per slice with \texttt{--slice-transform}; the default is \texttt{none} (no transform). \texttt{tape:<ratio 0.25..=4>} is varispeed (faster and higher above 1); \texttt{shift:<cents -1200..=1200>} shifts pitch without changing duration; \texttt{stretch:<ratio 0.25..=4>} time-stretches without changing pitch.
+
+
+Batch layer synthesis and pitch correction have their own exit: \texttt{--edit-samples} takes a sample directory or a \texttt{.sfz} and writes to \texttt{--sample-edit-out}; see ``Batch sample editing (CLI)'' in Chapter 4.
+
+For explicit cut points, add \texttt{--slice-cuts 0.50,1.25}: this overrides onset detection, cuts from frame 0, and keeps everything. In onset mode, \texttt{--slice-min-gap-ms} (default 80) sets the minimum spacing between detected onsets, \texttt{--slice-threshold-db} (default $-50$) sets the absolute floor, and \texttt{--slice-base-key} (default 60) sets the root of slice 0; each later slice rises by one semitone. Onset mode starts at the first detected onset, so audio before it is not written to any slice; if no onset is detected, the result is one full-length WAV.
 
 \textbf{Boundary}: slicing is an audio-file operation, not pad performance
 inside the project. Yeban has no MPC 16-pad surface and no ``MPC swing''
@@ -541,9 +547,12 @@ groovy.
 Yeban's slicing exit is a batch process: \texttt{--slice-audio} generates
 one WAV per onset and an SFZ, and the sampler plays them from MIDI notes.
 Swing or micro-timing belongs on the MIDI trigger layer, not in an expectation
-that slices will rearrange themselves. To preserve a drum loop's groove, put
-the cuts between transients; to rearrange the groove, cut cleanly first, then
-move triggers in the piano roll.
+that slices will rearrange themselves. To preserve a drum loop's groove, rely on onset detection to land the cuts
+on the transients (cuts are chosen automatically; there is no interface for
+placing them by hand --- tune detection with \texttt{--slice-min-gap-ms} and
+\texttt{--slice-threshold-db}, or give explicit cuts with
+\texttt{--slice-cuts}; see chapter 4); to rearrange the groove, cut cleanly
+first, then move triggers in the piano roll.
 
 \subsection{Why 707 and 909 metal sound different}
 \label{sec:iconic-why-707-909}

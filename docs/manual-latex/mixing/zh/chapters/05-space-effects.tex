@@ -3,7 +3,9 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》}{简注：音乐像天地的和合，礼像天地的秩序；混响与延迟给声音一个空间，也给空间一套秩序。}
 
-空间效果回答的是“这个声音在什么空间里”：混响\index{混响 (reverb)}给声音加一层房间、板、厅或弹簧的尾巴，延迟\index{延迟 (delay)}给声音加可数的回声。它们既能放在一条轨的插入链里，也能做成发送—辅助返回的共享空间。夜半目前真正能一键装上的只有 Freeverb 混响；卷积\index{卷积混响 (convolution reverb)}混响和乒乓延迟有完整的参数契约，但界面没有手工安装入口。本章按“原理 + 夜半现状”写，不把契约里的参数说成已经存在的旋钮。
+空间效果回答的是“这个声音在什么空间里”：混响\index{混响 (reverb)}给声音加一层房间、板、厅或弹簧的尾巴，延迟\index{延迟 (delay)}给声音加可数的回声。它们既能放在一条轨的插入链里，也能做成发送—辅助返回的共享空间。夜半目前能一键装上的是 Freeverb 混响和乒乓延迟（当前轨“装延迟”）；卷积\index{卷积混响 (convolution reverb)}混响有完整的参数契约，但界面没有手工安装入口。本章按“原理 + 夜半现状”写，不把契约里的参数说成已经存在的旋钮。
+
+空间效果回答的是“这个声音在什么空间里”：混响\index{混响 (reverb)}给声音加一层房间、板、厅或弹簧的尾巴，延迟\index{延迟 (delay)}给声音加可数的回声。它们既能放在一条轨的插入链里，也能做成发送—辅助返回的共享空间。夜半能一键装上的是 Freeverb 混响与乒乓延迟：设备机架有“装延迟”按钮、菜单也有对应项，一键装上的延迟 \texttt{delay\_mix} 为 0.3、直接可听。卷积\index{卷积混响 (convolution reverb)}混响没有安装按钮，靠命令 \texttt{fx:convolution}（别名 \texttt{fx:conv}）或工程/MCP 写入。本章按“原理 + 夜半现状”写，不把契约里的参数说成已经存在的旋钮。
 
 \section{混响的四个读数}
 
@@ -41,6 +43,8 @@
 
 \section{夜半真正提供的三种空间器件}
 
+见表~\ref{tab:space-devices}（夜半的空间器件与真实入口）。
+
 \begin{table}[htbp]
 \centering
 \small
@@ -49,17 +53,28 @@
 器件 & DSP & 界面可达性 \\
 \hline
 Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路立体声展宽 & “装混响”一键装到选中轨；主总线也有“装混响”。参数只读显示，无旋钮 \\
-卷积混响 & 按衰减时间与种子合成 IR，再做卷积；不是加载外部 IR 文件 & 无“装卷积”按钮；只能经工程/MCP 的通用插设备写入，设备卡可显示已识别参数 \\
+卷积混响 & 按衰减时间与种子合成 IR，再做卷积；也可经 MCP 加载真实 IR 资产 & 无“装卷积”按钮；只能经工程/MCP 的通用插设备写入，设备卡可显示已识别参数 \\
 乒乓延迟 & 左右交替回声，反馈上限 0.95，卷积之后的最后一件空间器件，其后限制器仍会执行 & 无手工“装延迟”按钮；鼓机工厂风格会按风格自动追加一台，或经 MCP 写入 \\
+
+卷积混响 & 按衰减时间与种子合成 IR，或经 \texttt{ir\_asset} 资产哈希加载真实 IR（WAV/AIFF）；资产缺失或解码失败时回退合成 IR & 无“装卷积”按钮；用命令 \texttt{fx:convolution}／\texttt{fx:conv}，或经工程/MCP 的通用插设备写入，设备卡可显示已识别参数 \\
+乒乓延迟 & 左右交替回声，反馈上限 0.95，卷积之后的最后一件空间器件，其后限制器仍会执行 & 设备机架“装延迟”按钮与菜单一键装到选中轨，\texttt{delay\_mix}=0.3 直接可听；鼓机工厂风格也会自动追加，或经 MCP 写入 \\
 \hline
 \end{tabular}
 \caption{夜半的空间器件与真实入口}
 \label{tab:space-devices}
 \end{table}
 
-插入链的顺序是固定的：采样延迟 → 噪声源 → 通道条 → 瞬态 → 磁带饱和 → 碾碎 → 削波 → Freeverb → 卷积混响 → 乒乓延迟 → 限制器。也就是说，延迟永远在混响之后，限制器永远最后执行；混响和卷积都吃通道条、瞬态、磁带饱和、碾碎与削波处理过的信号。这个顺序不是建议，是器件投影的实际顺序。
+插入链的顺序是固定的：采样延迟 → 噪声源 → 噪声门（gate） → 通道条 → 调制（modulation） → 瞬态 → 磁带饱和 → 碾碎 → 梳状滤波（comb） → 削波 → Freeverb → 卷积混响 → 乒乓延迟 → 限制器。也就是说，门在通道条之前、调制在通道条之后、梳状滤波在削波之前，延迟永远在混响之后，限制器永远最后执行。这个顺序不是建议，是器件投影的实际顺序；设备列表重排只改同类型内序。
+
+夜半只做单声道与立体声：没有环绕声像、对象音频、ambisonics、双耳／HRTF 渲染，也没有耳机监听模式；导出的声道数只有 1 或 2。BW64／ADM 只是容器与元数据的透传，不构成沉浸式制作。
+
+空间器件的立体声细节：Freeverb 的内部 width 固定为 0.8，界面上不可调；\texttt{conv\_ir\_stereo} 在构造期烘焙成真立体声 IR（关闭时是左右逐位相同的双单声道）；乒乓延迟把回声按左右交替安排，尾段宽度靠通道条的 \texttt{strip\_width} 后处理。
+
+插入链的顺序是固定的：采样延迟 → 噪声源 → 噪声门 → 通道条 → 调制族 → 瞬态 → 磁带饱和 → 碾碎 → 梳状 → 削波 → Freeverb → 卷积混响 → 乒乓延迟 → 限制器。也就是说，延迟永远在混响之后，限制器永远最后执行；混响和卷积都吃噪声门、通道条、调制族、瞬态、磁带饱和、碾碎、梳状与削波处理过的信号。这个顺序不是建议，是器件投影的实际顺序。
 
 \section{Freeverb 的参数}
+
+见表~\ref{tab:reverb-params}（Freeverb 参数契约）。
 
 \begin{table}[htbp]
 \centering
@@ -104,17 +119,27 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \texttt{conv\_ir\_decay\_s} & 合成 IR 的衰减时间常数（秒）；构造期烘焙 & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & 合成 IR 的随机种子；构造期烘焙 & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0/1：左右同 IR 或独立 IR；构造期烘焙 & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & 真实 IR 配方开关与长度（秒）；>0 整条换能量归一化合成配方，钳 2 s；构造期烘焙 & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & 配方 IR 二阶低通截止；0 = 不过滤 & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & 配方 IR 二阶高通截止；0 = 不过滤 & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & 配方 IR 头部前置静音（秒），写进 IR；构造期烘焙 & 0–0.5 & 0 \\
 \hline
 \end{tabular}
 \caption{卷积混响参数契约（插入式；IR 形状三项为构造期烘焙、不可自动化）}
 \label{tab:conv-params}
 \end{table}
 
-卷积混响的 IR 不是外部文件，而是引擎按 \texttt{conv\_ir\_decay\_s} 与 \texttt{conv\_ir\_seed} 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。三个 IR 形状参数——\texttt{conv\_ir\_decay\_s}、\texttt{conv\_ir\_seed}、\texttt{conv\_ir\_stereo}——全部在构造期烘焙，不可自动化：前两者定义合成 IR 的衰减与随机细节，后者决定左右用同一份 IR（0）还是让右声道用 seed + 黄金比例常数派生第二份（非 0）。改其中任何一个都要重建器件。
+卷积混响缺省的 IR 不是外部文件，而是引擎按 \texttt{conv\_ir\_decay\_s} 与 \texttt{conv\_ir\_seed} 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。三个 IR 形状参数——\texttt{conv\_ir\_decay\_s}、\texttt{conv\_ir\_seed}、\texttt{conv\_ir\_stereo}——全部在构造期烘焙，不可自动化：前两者定义合成 IR 的衰减与随机细节，后者决定左右用同一份 IR（0）还是让右声道用 seed + 黄金比例常数派生第二份（非 0）。改其中任何一个都要重建器件。
 
-界面没有“装卷积”按钮，所以这条参数表目前是给工程/MCP 写入和后续接线用的，不是给用户在设备卡上拧的。设备卡能显示已经存在的卷积器件及其已识别参数，但不会凭空造出一台。
+界面没有“装卷积”按钮，所以表~\ref{tab:conv-params} 目前是给工程/MCP 写入和后续接线用的，不是给用户在设备卡上拧的。设备卡能显示已经存在的卷积器件及其已识别参数，但不会凭空造出一台。
+
+真实 IR 与吉他箱体路线：卷积设备除合成 IR 外还可使用真实 IR 资产。经 MCP 以 \texttt{irAsset} 写入工程资产哈希后，实时与离线双链都会把该 WAV/AIFF 资产烘焙为真实 IR 并覆盖合成 IR；资产缺失或解码失败时回退合成 IR，工程仍可渲染。IR 文件上限 64 MiB、时长上限 30 秒，烘焙做首波对齐与归一化。界面没有 IR 导入入口，只有 MCP 可写 \texttt{irAsset}（置空即回退合成 IR）。把真实箱体 IR 装进卷积、前面接磁带饱和与削波，就是夜半拼吉他箱体的路线；链序固定，卷积不能移到失真之前。
+
+写 \texttt{conv\_ir\_len\_s > 0} 不是微调，而是整条换 IR 合成配方：按该时长合成能量归一化 IR（钳到 2 s），\texttt{conv\_ir\_lowpass\_hz}、\texttt{conv\_ir\_highpass\_hz} 与 \texttt{conv\_ir\_predelay\_s} 只在这条配方里生效；\texttt{conv\_ir\_len\_s = 0} 时走旧版 0.1 s 峰值归一化合成。真实 IR 走另一条路：设备字段 \texttt{ir\_asset}（MCP 写入字段 \texttt{irAsset}）存资产哈希，引擎经会话资产池解析 WAV/AIFF 字节烘焙成真实 IR 并覆盖参数化合成 IR；哈希为空、资产缺失或解码失败时回退合成 IR，播放与渲染不中断。界面没有“装卷积”按钮，但命令 \texttt{fx:convolution}（别名 \texttt{fx:conv}）可把卷积混响装到当前轨。
 
 \section{乒乓延迟的参数}
+
+见表~\ref{tab:delay-params}（乒乓延迟参数契约）。
 
 \begin{table}[htbp]
 \centering
@@ -138,7 +163,7 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \label{tab:delay-params}
 \end{table}
 
-\texttt{delay\_mix = 0} 时整级不建，这是“缺省关闭”的语义，不是旁通。\texttt{delay\_sync\_enabled = 1} 时，延迟时间由工程拍速在投影期换算，\texttt{delay\_time\_s} 不再直接生效；换算结果超过 2.0 s 会被钳制。\texttt{delay\_sync\_dotted = 1} 会把时长乘 1.5，所以“3/8 附点”不是 3/8 拍，而是 3/8 × 1.5 拍。
+\texttt{delay\_mix = 0} 时整级不建，这是“缺省关闭”的语义，不是旁通。\texttt{delay\_sync\_enabled = 1} 时，延迟时间由工程拍速在投影期换算，\texttt{delay\_time\_s} 不再直接生效；换算结果超过 2.0 s 会被钳制。\texttt{delay\_sync\_dotted = 1} 会把时长乘 1.5，所以“3/8 附点”不是 3/8 拍，而是 3/8 × 1.5 拍。GUI 一键插入时构造点把 \texttt{delay\_mix} 覆写为 0.3，以保证可听；MCP/工程显式写入仍按契约默认 0。
 
 \section{怎么在夜半调一个空间}
 
@@ -171,6 +196,8 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 
 混响和延迟可以装在轨里，也可以做成共享返回。前者买“独立”，后者买“统一”。先问这条轨是需要自己的房间，还是需要和一组人待在同一个房间。
 
+见表~\ref{tab:mix-insert-send}（插入式与发送式空间）。
+
 \begin{table}[htbp]
 \centering
 \footnotesize
@@ -198,7 +225,7 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
   \item \textbf{把预延迟当“混响开始时间”整体推轨。} 预延迟只推湿路，干声不动；它不会让整条轨迟到。
   \item \textbf{把 \texttt{reverb\_wet} 当干湿比。} 它是湿路电平，干路自动取 1 − wet；湿声越大，干声越小。
   \item \textbf{在每条轨上各装一台混响，再抱怨“空间不统一”。} 插入式适合单轨独立空间；要统一空间，用一条 Aux 返回轨加发送。
-  \item \textbf{把卷积混响当“加载 IR 文件”。} 夜半的卷积 IR 是合成的，参数是衰减时间与种子；没有外部 IR 文件导入入口。
+  \item \textbf{把卷积混响当“加载 IR 文件”。} 夜半的卷积 IR 是合成的，参数是衰减时间与种子；真实 IR 只能经 MCP 写入 irAsset，界面无导入入口。
   \item \textbf{把延迟的 \texttt{delay\_mix = 0} 当旁通。} 它是“整级不建”；设备卡上可能还看得见这台器件，但链里没有它。
 \end{itemize}
 
@@ -222,7 +249,69 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \end{enumerate}
 \end{exercise}
 
+\section{十个 \texttt{fx:} 设备 id}
+
+“装设备”入口认一组 \texttt{fx:} 前缀的 id：把选中轨的插件位换成对应器件。下面十行是全部合法写法（含三个别名），名字写错会响亮失败，不会静默落空。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & 别名 & 装入器件 \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & 混响 \\
+\texttt{fx:compressor} & \texttt{fx:comp} & 压缩器 \\
+\texttt{fx:delay} & — & 延迟 \\
+\texttt{fx:convolution} & \texttt{fx:conv} & 卷积混响 \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & 采样延迟 \\
+\texttt{fx:clipper} & — & 削波器 \\
+\texttt{fx:tape} & — & 磁带饱和 \\
+\texttt{fx:limiter} & — & 限制器 \\
+\texttt{fx:gate} & — & 噪声门 \\
+\hline
+\end{tabular}
+\caption{可装设备的十个 \texttt{fx:} id}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{契约分组与一键装器件对照}
+
+参数契约把内置效果分成 16 组。其中 10 组各对应一台可一键装的器件，组 id 与器件同名，写在第一列；另外 6 组没有一键入口，只作为固定插入链上的一级或纯参数组出现。改参数用第一列的组 id，装器件用上一节的 \texttt{fx:} id 或面板按钮，两者不要混着写。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+分组 id & 组名 & 入口 \\
+\hline
+\texttt{channelStrip} & 通道条 & 链级：固定插入链第 3 级 \\
+\texttt{eq} & EQ & 一键装 EQ \\
+\texttt{filter} & 低通滤波 & 参数组：链级低通段，无独立器件 \\
+\texttt{dynamics} & 动态（压缩） & 一键装压缩器 \\
+\texttt{dynEq} & 动态 EQ & 参数组：无独立器件 \\
+\texttt{reverb} & 混响（Freeverb） & 一键装混响 \\
+\texttt{convolution} & 卷积混响 & 一键装卷积混响 \\
+\texttt{delay} & 乒乓延迟 & 一键装延迟 \\
+\texttt{tape} & 磁带饱和 & 一键装磁带饱和 \\
+\texttt{limiter} & 限制器 & 一键装限制器 \\
+\texttt{clipper} & 软削波器 & 一键装削波器 \\
+\texttt{sampleDelay} & 采样延迟 & 一键装采样延迟 \\
+\texttt{transient} & 瞬态塑形 & 链级：固定插入链第 4 级 \\
+\texttt{crusher} & 比特碾碎 & 链级：固定插入链第 6 级 \\
+\texttt{noise} & 噪声源 & 链级：固定插入链第 2 级 \\
+\texttt{gate} & 噪声门 & 一键装噪声门 \\
+\hline
+\end{tabular}
+\caption{十六个契约分组与可用入口}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{帮助主题映射}
+
+见表~\ref{tab:space-help}（第 5 章帮助主题映射）。
 
 \begin{table}[htbp]
 \centering
@@ -242,6 +331,7 @@ Freeverb 的参数 & \texttt{space-reverb-params} \\
 \hline
 \end{tabular}
 \caption{第 5 章帮助主题映射}
+\label{tab:space-help}
 \end{table}
 
 \section*{延伸阅读}

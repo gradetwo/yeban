@@ -243,3 +243,20 @@
 \bottomrule
 \end{longtable}
 \end{helpmapping}
+
+\section{中途变速与变拍}
+\label{sec:arrangement-tempo-meter}
+
+成品曲中途换速度、换拍，先在夜半里落成数据，再谈写法：数据不对，演奏永远是错的。
+
+\subsection{速度图：tick 大于 0 的变速点}
+\label{sec:arrangement-tempo-map}
+
+tick 0 是顶层值：新建工程表单里的「速度」就是基准 BPM。工程另存一张速度图（\texttt{tempo\_map}），tick 大于 0 的点从该 tick 起改用该点的 BPM；走带、离线导出与母带渲染都按这张图换算帧，所以听到的时间与走带显示一致。BPM 取值 20--999，越界拒绝，不静默夹取。写入路三条：MCP 的 \texttt{setTempoPoint}、MIDI 导入、Logic 导入；界面没有速度图编辑器。MIDI 采纳速度点不设空工程门槛，非空工程里读到的速度点照样进图。
+
+\subsection{拍号映射：tick 大于 0 的变拍点}
+\label{sec:arrangement-meter-map}
+
+tick 0 用顶层拍号（缺省 4/4）。\texttt{time\_signature\_map} 的点从该 tick 起改拍号，小节线与时间码逐段读 \texttt{BarGrid}，变化点之后的小节长度按新拍号算。分子 1--32，分母只 1、2、4、8、16、32 六档，越界拒绝。写入路四条：走带栏拍号读数点击编辑、MCP 的 \texttt{setTimeSignature}（顶层）与 \texttt{setTimeSignaturePoint}（映射点）、MIDI 导入、Logic 导入。MIDI 采纳拍号点只在空工程里，非空工程整类丢弃；单事件、有丢弃或越界时整张拍号映射都不采纳。
+
+变速落在段落边界（与结构卡对齐），变拍别跨在人声句中间；两处都是先改数据、再改演奏，导出前用全曲总览核对小节线。细节见用户手册的「速度图（tempo map）与实时走带」与「拍号变化（time signature map）与总览边界」。

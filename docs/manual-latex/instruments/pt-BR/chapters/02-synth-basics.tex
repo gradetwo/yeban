@@ -3,10 +3,17 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Tradução: Nem rápido demais, nem devagar demais — a mão encontra e a mente acompanha. Nota: os parâmetros de um sintetizador não têm um único valor correto; equilibre o que você ouve com o que sente.}
 
-Este capítulo explica a cadeia de sinal do polysynth integrado, seus nove
-parâmetros projetáveis e os valores exatos dos seis presets de fábrica. Os
-nomes, intervalos e valores padrão dos parâmetros vêm do código de projeção de dispositivos
-do mecanismo; os valores são reproduzidos sem nenhum processamento além de arredondamento.
+Este capítulo explica a cadeia de sinal do polysynth integrado, os nove parâmetros de filtro e oscilador que moldam o instrumento padrão e os valores exatos dos seis presets de fábrica. O mecanismo agora consome 24 nomes de parâmetros no total: os nove abaixo mais quatro chaves de envelope de amplitude, quatro chaves globais de LFO, cinco chaves de envelope de filtro e os aliases \texttt{cutoff} / \texttt{res}. Os nomes, intervalos e valores padrão dos parâmetros vêm do código de projeção de dispositivos do mecanismo; os valores são reproduzidos sem nenhum processamento além de arredondamento.
+
+Este capítulo explica a cadeia de sinal do polysynth integrado, os nove
+parâmetros de filtro e oscilador que formam o instrumento padrão e os seis
+presets de fábrica, e os valores exatos desses presets. O mecanismo consome
+24 nomes de parâmetros no total: os nove abaixo mais quatro chaves de
+envelope de amplitude, quatro chaves de LFO global, cinco chaves de envelope
+de filtro e os aliases \texttt{cutoff} / \texttt{res}. Os nomes, intervalos
+e valores padrão dos parâmetros vêm do código de projeção de dispositivos do
+mecanismo; os valores são reproduzidos sem nenhum processamento além de
+arredondamento.
 
 \section{Cadeia de sinal}
 
@@ -28,7 +35,7 @@ os ramos são misturados antes do passa-baixas e do envelope.
   \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
-  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of filter] (env) {Amplitude envelope\\ADSR};
   \node[box, right=of env] (out) {Insert chain\\and bus};
 
   \draw[arrow] (osc1) -- (mix);
@@ -45,16 +52,30 @@ Com drive 0, o estágio de distorção é desviado com exatidão de bit; com 1, 
 pré-ganho, distribuídos uniformemente em dB entre os extremos. A saída é autocompensada, de modo
 que aumentar o drive muda os harmônicos em vez da sonoridade geral.
 
-O envelope de amplitude é um ADSR\index{envelope ADSR} fixo: ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7
-e liberação de 50 ms. A interface atual não expõe knobs de ADSR ajustáveis, nem
-LFO, matriz de modulação ou controles separados de estágio de envelope. Não aplique aqui nomes
-de controles de outros sintetizadores. Se forem conectados depois, encontre primeiro
-a projeção de parâmetro correspondente no código e então amplie este capítulo.
+O envelope de amplitude é, por padrão, ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7 e liberação de 50 ms quando o projeto não escreve chaves de envelope; esses quatro valores são padrões, não comportamento fixo. O projeto pode sobrescrevê-los com \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} e \texttt{release\_s}, e o mecanismo soa com os valores sobrescritos. Um LFO global também está conectado (\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), e o filtro tem seu próprio envelope de cinco chaves (\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth}). O cartão de dispositivo na GUI não expõe knobs de ADSR dedicados, mas isso é uma propriedade da interface, não do mecanismo: não conclua da ausência de knobs que a capacidade não existe. Continua não havendo matriz de modulação; mantenha-a separada do LFO e dos envelopes, que estão conectados. Não aplique aqui nomes de controles de outros sintetizadores.
 
 \section{Os nove parâmetros projetáveis}
 
+Se o projeto não escrever chaves de envelope, o envelope de amplitude usa
+por padrão ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7 e
+liberação de 50 ms; esses quatro valores são padrões, não comportamento fixo.
+O projeto pode substituí-los com \texttt{attack\_s}, \texttt{decay\_s},
+\texttt{sustain} e \texttt{release\_s}, e o mecanismo soa com os valores
+substituídos. Um LFO global também está conectado (\texttt{lfo\_wave},
+\texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), e o
+filtro tem seu próprio envelope de cinco chaves
+(\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s},
+\texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s},
+\texttt{filter\_env\_depth}). O cartão de dispositivo da interface não expõe
+knobs de ADSR dedicados, mas isso é uma propriedade da interface, não do
+mecanismo: não conclua dos knobs ausentes que a capacidade não existe. Ainda
+não há matriz de modulação; separe-a do LFO e dos envelopes, que estão
+conectados. Não aplique aqui nomes de controles de outros sintetizadores.
+
+\section{Os nove parâmetros de filtro e oscilador}
+
 O sintetizador integrado lê os nomes de parâmetros da cadeia de dispositivos sem diferenciar
-maiúsculas de minúsculas. A tabela lista os nove parâmetros, seus intervalos válidos e valores padrão.
+maiúsculas de minúsculas. A tabela lista os nove parâmetros de filtro e oscilador, seus intervalos válidos e valores padrão.
 ``Ausente'' e ``escrito como 0'' são diferentes: um \texttt{osc2\_level} ausente significa que o segundo
 ramo está desligado, e um 0 explícito também significa desligado; um \texttt{cutoff\_hz}
 ausente desvia todo o filtro, enquanto um 0 explícito é limitado a 20 Hz pelo dispositivo.
@@ -77,11 +98,11 @@ Parâmetro & Significado & Intervalo válido & Padrão quando ausente \\
 \texttt{osc2\_detune\_cents} & Detune do segundo ramo & ±4800 cents & 0.0 \\
 \hline
 \end{tabular}
-\caption{Os nove parâmetros do polysynth integrado}
+\caption{Os nove parâmetros de filtro e oscilador do polysynth integrado}
 \label{tab:synth-params}
 \end{table}
 
-\screenshot{synth-device-params}{Os nove parâmetros do sintetizador e a leitura do cartão de dispositivo}
+\screenshot{synth-device-params}{Parâmetros de filtro e oscilador do sintetizador e leitura do cartão de dispositivo}
 
 O mapeamento de índices da wavetable\index{síntese wavetable} é fixo: 0 = \texttt{hollow}, 1 = \texttt{organ},
 2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. Valores não finitos ou
@@ -89,11 +110,64 @@ negativos são tratados como 0; inteiros acima de 4 são limitados pelo disposit
 última tabela, não convertidos em silêncio. Quando o nível de um ramo é 0, esse ramo
 não executa nenhum sample; isso é um desvio com exatidão de bit, não uma multiplicação por zero.
 
+\subsection{Os 13 parâmetros estendidos: envelope, LFO e envelope de filtro}
+
+Além dos nove parâmetros de filtro e oscilador, o mecanismo consome 13 chaves
+estendidas: quatro chaves de envelope de amplitude, quatro chaves de LFO
+global e cinco chaves de envelope de filtro. Nenhum dos seis presets de
+fábrica carrega essas chaves, então os presets soam com os valores padrão;
+quando um projeto escreve essas chaves, o mecanismo soa com os valores
+escritos. A interface não ter knobs correspondentes não significa que falte
+ao mecanismo a capacidade.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\textwidth}p{0.24\textwidth}p{0.22\textwidth}p{0.14\textwidth}@{}}
+\hline
+Parâmetro & Significado & Intervalo válido & Padrão se ausente \\
+\hline
+\texttt{attack\_s} & Ataque do envelope de amplitude & Finito, $\ge0$ s & 0.005 \\
+\texttt{decay\_s} & Decaimento do envelope de amplitude & Finito, $\ge0$ s & 0.08 \\
+\texttt{sustain} & Nível de sustentação do envelope de amplitude & 0--1 (limitado) & 0.7 \\
+\texttt{release\_s} & Liberação do envelope de amplitude & Finito, $\ge0$ s & 0.05 \\
+\texttt{lfo\_wave} & Índice de forma de onda do LFO & 0 seno / 1 triângulo / 2 quadrada / 3+ serra & 0 (seno) \\
+\texttt{lfo\_rate\_hz} & Taxa do LFO & 0--100 Hz (limitado) & 5.0 \\
+\texttt{lfo\_depth} & Profundidade do LFO & 0--1200 (limitado) & 0 (desligado) \\
+\texttt{lfo\_target} & Índice de alvo do LFO & 0 altura / 1 amplitude / 2+ corte & 0 (altura) \\
+\texttt{filter\_env\_attack\_s} & Ataque do envelope de filtro & Finito, $\ge0$ s & 0 \\
+\texttt{filter\_env\_decay\_s} & Decaimento do envelope de filtro & Finito, $\ge0$ s & 0 \\
+\texttt{filter\_env\_sustain} & Nível de sustentação do envelope de filtro & 0--1 (limitado) & 1.0 \\
+\texttt{filter\_env\_release\_s} & Liberação do envelope de filtro & Finito, $\ge0$ s & 0 \\
+\texttt{filter\_env\_depth} & Profundidade do envelope de filtro & 0--4 oitavas (limitado) & 0 (inativo) \\
+\hline
+\end{tabular}
+\caption{Os 13 parâmetros estendidos: envelope de amplitude, LFO global e envelope de filtro}
+\label{tab:synth-extended-params}
+\end{table}
+
+Os tempos de envelope não têm limite superior: qualquer valor finito $\ge0$
+segundos é aceito, e 0 significa imediato; valores não finitos ou negativos
+voltam ao padrão. A unidade de \texttt{lfo\_depth} depende do alvo: para
+altura são cents (a profundidade vezes o valor do LFO é somada à altura);
+para amplitude é um incremento multiplicador, efetivamente
+$\min(\text{profundidade},1.0)$, com multiplicador por amostra
+$1+\min(\text{profundidade},1.0)\times\text{valor do LFO}$ limitado a $\ge0$;
+para corte é um expoente de oitavas, efetivamente
+$\min(\text{profundidade},4.0)$, com o corte multiplicado por
+$2^{\min(\text{profundidade},4.0)\times\text{valor do LFO}}$. Quando
+\texttt{filter\_env\_depth} é 0, todo o envelope de filtro fica fora do som;
+isso é «inativo por padrão», não «essa função não existe»: escreva uma
+profundidade acima de 0 e as cinco chaves modulam o corte como na tabela.
+
 \section{Valores de parâmetros dos seis presets de fábrica}
 
 As duas tabelas abaixo dão os nove parâmetros de cada preset. Não há
 coluna de ``envelope'' ou ``LFO'' porque os presets atuais não contêm tais
-parâmetros.
+parâmetros. Isso é o nível do preset: o mecanismo também aceita as 13 chaves
+estendidas (subseção anterior); os seis presets simplesmente não carregam
+nenhuma, então não leia «os presets carregam nove parâmetros» como «o
+mecanismo é fixo».
 
 \begin{table}[htbp]
 \centering
@@ -119,7 +193,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

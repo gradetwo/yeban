@@ -845,13 +845,22 @@ fn failure_script(
             }
         }
     }
-    let leftover = demo_download::part_path(&target);
-    if leftover.exists() || target.exists() {
-        return Err(format!(
-            "下载中断后留下文件: {} / {}",
-            target.display(),
-            leftover.display()
-        ));
+    // 断点续传语义（T-FIX-2016164）：网络中断时 `demo_download` 故意 `disarm` 保留
+    // `.part` 供重试续传。探针只能断言「不得落成正式文件」，并把保留字节数写进结果；
+    // 把「无 `.part`」当缺陷会与产品语义冲突（ISS-MXJE21MY-7C517F）。
+    let part = demo_download::part_path(&target);
+    if target.exists() {
+        return Err(format!("断流下载落成了正式文件: {}", target.display()));
+    }
+    let resume_kept_bytes = std::fs::metadata(&part).map_or(0, |meta| meta.len());
+    let partial_file_retained = part.exists();
+    // `.tmp` / `<name>.tmp.<n>` 是写入期临时文件，网络中断后不该留（与 `.part` 断点不同）。
+    let tmp_leftovers: Vec<String> = temp_leftovers(workdir)
+        .into_iter()
+        .filter(|name| name.ends_with(".tmp") || name.contains(".tmp."))
+        .collect();
+    if !tmp_leftovers.is_empty() {
+        return Err(format!("断流下载留下写入期临时文件: {tmp_leftovers:?}"));
     }
 
     for (name, us) in [
@@ -896,7 +905,15 @@ fn failure_script(
     Ok(serde_json::json!({
         "read_failure": { "surfaced_us": read_us, "within_100ms": read_us <= 100_000, "error": read_error },
         "write_failure": { "surfaced_us": write_us, "within_100ms": write_us <= 100_000, "error": write_error, "probe": "minimal project; isolates write-boundary surfacing from fixture serialization" },
-        "download_interrupted": { "surfaced_us": download_us, "within_100ms": download_us <= 100_000, "error": download_error, "no_partial_file": true },
+        "download_interrupted": {
+            "surfaced_us": download_us,
+            "within_100ms": download_us <= 100_000,
+            "error": download_error,
+            "no_final_file": true,
+            "resume_kept_bytes": resume_kept_bytes,
+            "partial_file_retained": partial_file_retained,
+            "probe": "网络中断按产品断点续传语义保留 .part（T-FIX-2016164）；只断言不落正式文件",
+        },
         "log": sink,
     }))
 }

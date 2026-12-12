@@ -292,7 +292,8 @@ pub struct EngineStats {
     pub pdc_alignment_frames: u32,
     /// **引擎输出延迟**（采样点；`PdcPlan::output_latency()` 的读数）。
     pub engine_output_latency_frames: u32,
-    /// **音频回调 xrun 次数**（相邻回调的播放时间戳跳过了超过一个期望缓冲的时长）。
+    /// **音频回调 xrun 次数**（相邻回调间隔超过期望周期的 1.5 倍，
+    /// 即真的错过截止期；抖动/时钟漂移内的小幅超期不记，T-FIX-2016817）。
     pub xrun_count: u64,
     /// **音频回调最大时间戳跳跃**（帧；`0` = 从未观测到 xrun）。
     pub max_gap_frames: u64,
@@ -3875,7 +3876,7 @@ impl EngineRuntime {
         )
     }
 
-    /// ⭐ **装箱构造**：`size_of::<EngineRuntime>()`（本机 = `180144 B`）那一份值
+    /// ⭐ **装箱构造**：`size_of::<EngineRuntime>()`（本机 = `58752 B`）那一份值
     #[must_use]
     pub fn new_boxed(
         slot: &Arc<SnapshotSlot>,

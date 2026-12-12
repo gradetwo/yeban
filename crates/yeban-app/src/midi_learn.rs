@@ -1,6 +1,8 @@
 //! Minimal MIDI learn binding surface (T-FIX-2012511, gap MIO-G04).
 
 use serde::{Deserialize, Serialize};
+
+use crate::cli::Language;
 use yeban_midi::import::{cc7_to_decibels, cc10_to_pan};
 
 /// Maximum bindings kept in one settings file (dedupe + cap, same
@@ -36,15 +38,48 @@ impl LearnTarget {
         }
     }
 
-    /// Display label for the settings dialog and binding list.
+    /// Display label for the settings dialog and binding list (Chinese source
+    /// language; ⛔ 不是第二份真相 —— 九语取值见 [`Self::label_in`]）。
     #[must_use]
     pub fn label(self) -> &'static str {
+        self.label_in(Language::ZhCn)
+    }
+
+    /// 九语短名（顺序 = [`Language::ALL`]）：绑定列表与冲突提示都走这里。
+    #[must_use]
+    pub fn label_in(self, lang: Language) -> &'static str {
         match self {
-            Self::SelectedTrackVolume => "选中轨音量",
-            Self::SelectedTrackPan => "选中轨声相",
+            Self::SelectedTrackVolume => lang.pick(VOLUME_IN),
+            Self::SelectedTrackPan => lang.pick(PAN_IN),
         }
     }
 }
+
+/// 「选中轨音量」九语表（顺序 = [`Language::ALL`]）。
+const VOLUME_IN: [&str; 9] = [
+    "选中轨音量",
+    "Selected track volume",
+    "Volume de la piste sélectionnée",
+    "Volumen de la pista seleccionada",
+    "Volume da faixa selecionada",
+    "選択中トラックの音量",
+    "선택한 트랙 볼륨",
+    "Громкость выбранной дорожки",
+    "Lautstärke der ausgewählten Spur",
+];
+
+/// 「选中轨声相」九语表（顺序 = [`Language::ALL`]）。
+const PAN_IN: [&str; 9] = [
+    "选中轨声相",
+    "Selected track pan",
+    "Panoramique de la piste sélectionnée",
+    "Panorama de la pista seleccionada",
+    "Panorama da faixa selecionada",
+    "選択中トラックのパン",
+    "선택한 트랙 팬",
+    "Панорама выбранной дорожки",
+    "Panorama der ausgewählten Spur",
+];
 
 /// One binding: controller number → target kind. Channel-agnostic, matching
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,11 +175,18 @@ impl MidiLearnTable {
     }
 
     /// Display strings for the settings dialog binding list, e.g.
+    /// `CC 20 → Selected track volume`.
     #[must_use]
-    pub fn display_strings(&self) -> Vec<String> {
+    pub fn display_strings_in(&self, lang: Language) -> Vec<String> {
         self.bindings
             .iter()
-            .map(|binding| format!("CC {} → {}", binding.controller, binding.target.label()))
+            .map(|binding| {
+                format!(
+                    "CC {} → {}",
+                    binding.controller,
+                    binding.target.label_in(lang)
+                )
+            })
             .collect()
     }
 }
@@ -312,5 +354,108 @@ impl AutomationLearnTable {
             .iter()
             .find(|b| b.controller == controller && b.channel.is_none_or(|ch| ch == channel))
             .map(|b| (b.target, b.map_value(cc_value)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `label_in` 九语齐备且中文之外的八语都出本语词（无中文残留）。
+    #[test]
+    fn label_in_covers_all_languages() {
+        for target in [
+            LearnTarget::SelectedTrackVolume,
+            LearnTarget::SelectedTrackPan,
+        ] {
+            let zh = target.label_in(Language::ZhCn);
+            assert_eq!(zh, target.label(), "中文项必须等于 label()");
+            for lang in Language::ALL {
+                let label = target.label_in(lang);
+                assert!(!label.trim().is_empty(), "{lang:?} 空表项");
+                if lang != Language::ZhCn {
+                    assert!(
+                        !label.contains('选') && !label.contains('轨'),
+                        "{lang:?} 仍含中文：{label}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            LearnTarget::SelectedTrackVolume.label_in(Language::EnUs),
+            "Selected track volume"
+        );
+        assert_eq!(
+            LearnTarget::SelectedTrackPan.label_in(Language::DeDe),
+            "Panorama der ausgewählten Spur"
+        );
+    }
+
+    /// 绑定列表按语言取词：en 列表不含中文，zh 不变。
+    #[test]
+    fn display_strings_follow_language() {
+        let mut table = MidiLearnTable::new();
+        assert_eq!(
+            table.bind(20, LearnTarget::SelectedTrackVolume),
+            BindOutcome::Bound
+        );
+        assert_eq!(
+            table.display_strings_in(Language::ZhCn),
+            vec!["CC 20 → 选中轨音量".to_string()]
+        );
+        let en = table.display_strings_in(Language::EnUs);
+        assert_eq!(en, vec!["CC 20 → Selected track volume".to_string()]);
+        assert!(!en[0].contains('选'));
+    }
+
+    /// 绑定语义不动：0/1 之外不是目标，重复绑定/冲突/满表判定保持。
+    #[test]
+    fn binding_semantics_unchanged() {
+        assert_eq!(
+            LearnTarget::from_index(0),
+            Some(LearnTarget::SelectedTrackVolume)
+        );
+        assert_eq!(
+            LearnTarget::from_index(1),
+            Some(LearnTarget::SelectedTrackPan)
+        );
+        assert_eq!(LearnTarget::from_index(2), None);
+        assert_eq!(LearnTarget::from_index(-1), None);
+
+        let mut table = MidiLearnTable::new();
+        assert_eq!(
+            table.bind(7, LearnTarget::SelectedTrackVolume),
+            BindOutcome::Bound
+        );
+        assert_eq!(
+            table.bind(7, LearnTarget::SelectedTrackVolume),
+            BindOutcome::AlreadyBound
+        );
+        assert_eq!(
+            table.bind(7, LearnTarget::SelectedTrackPan),
+            BindOutcome::Conflict {
+                existing: LearnTarget::SelectedTrackVolume
+            }
+        );
+        for controller in 0..=127u8 {
+            let _ = table.bind(controller, LearnTarget::SelectedTrackPan);
+        }
+        assert_eq!(table.bindings().len(), MAX_BINDINGS, "满表后不再增长");
+        // 已在表内的控制器仍按冲突/重复判定，不受满表影响。
+        assert_eq!(
+            table.bind(7, LearnTarget::SelectedTrackVolume),
+            BindOutcome::AlreadyBound
+        );
+        assert_eq!(
+            table.bind(8, LearnTarget::SelectedTrackVolume),
+            BindOutcome::Conflict {
+                existing: LearnTarget::SelectedTrackPan
+            }
+        );
+        // 表外的控制器在满表时只回 TableFull，不静默吞掉。
+        assert_eq!(
+            table.bind(200u8 % 128, LearnTarget::SelectedTrackVolume),
+            BindOutcome::TableFull
+        );
     }
 }

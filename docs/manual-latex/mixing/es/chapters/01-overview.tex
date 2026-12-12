@@ -45,7 +45,7 @@ Cada pasada registra solo su tipo de problema y de corrección: los problemas ca
 
 \section{La ruta de señal de Yeban}
 
-En Yeban, cada pista pasa por su propia cadena de dispositivos, luego por su fader y su panorama, y después entra en un bus auxiliar o en el bus maestro. El bus maestro envía la señal final a la sala de control. El orden de la cadena de dispositivos es el orden del flujo de señal: primero el instrumento y después los efectos.
+En Yeban, la señal de cada pista la genera su instrumento o sus clips, pasa por el fader (\texttt{volume\_db}, antes de la cadena de inserción) y la ganancia de entrada (trim) al inicio de la cadena; dentro de la cadena el procesamiento se agrupa en orden fijo por tipo de dispositivo (reordenar la lista solo cambia el orden dentro de un tipo), luego pasa por el medidor y el panorama hacia un retorno auxiliar o el bus maestro, que alimenta la sala de control. El diagrama siguiente es simplificado: fader y panorama se dibujan dentro de la caja de la tira de canal, lo que no significa que el fader esté después de la cadena de inserción.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -73,7 +73,9 @@ La consola del mezclador (X / F8) muestra cada pista como una tira de canal: fad
 
 La sala de control (F4, o Mezcla $\rightarrow$ Mostrar/Ocultar sala de control) es un área independiente de monitorización maestra. Muestra la sonoridad integrada, la sonoridad a corto plazo y la lectura de pico del bus maestro, y ofrece los interruptores de audición DIM ($-20$ dB), MONO y SIDE ($S=L-R$). Estos interruptores solo cambian cómo monitorizas; no mueven ningún fader de pista. El fader maestro sigue siendo estado del proyecto, y los cambios que se le hacen se guardan.
 
-La matriz de altavoces también elige entre dos buses de escucha: A, el par estéreo near-field de rango completo, mantiene su camino estéreo intacto bit a bit; B, la referencia mono de membrana pequeña, aplica primero la mezcla de igual amplitud $m=(L+R)/2$ y luego la ganancia del bus B. La mezcla de B ocurre antes de DIM/MONO/SIDE, así que B siempre queda izquierda = derecha; cambiar a B solo afecta la escucha y nunca entra en el archivo exportado.
+La matriz de altavoces también elige entre dos buses de escucha: A, el par estéreo near-field de rango completo, cuyo estado trim/mute sigue aplicándose (trim escala ambos canales, mute escribe cero) y cuyo camino estéreo solo queda intacto bit a bit con ganancia $1$ y sin silencio; B, la referencia mono de membrana pequeña, aplica primero la mezcla de igual amplitud $m=(L+R)/2$ y luego la ganancia del bus B. La mezcla de B ocurre antes de DIM/MONO/SIDE, así que B siempre queda izquierda = derecha; cambiar a B solo afecta la escucha y nunca entra en el archivo exportado.
+
+La matriz de altavoces también elige entre dos buses de escucha: A, el par estéreo near-field de rango completo, mantiene su camino estéreo intacto bit a bit; B, la referencia mono de membrana pequeña, aplica primero la mezcla de igual amplitud $m=(L+R)/2$ y luego la ganancia del bus B. La mezcla de B ocurre antes de DIM/MONO/SIDE, así que B siempre queda izquierda = derecha; cambiar a B solo afecta la escucha y nunca entra en el archivo exportado. Este A/B no son dos pares de altavoces fisicos: ambas aplican ganancia y silencio en el mismo bufer estereo, y B solo pliega ese bufer a una referencia mono de igual amplitud (un pliegue de referencia).
 
 \screenshot{mixer-console}{La consola del mezclador está abierta con al menos tres tiras de canal de pista; el fader maestro y el medidor están visibles.}
 
@@ -86,7 +88,7 @@ El propio entorno de monitorización puede engañar. Mezclar con auriculares tie
 Una pista de referencia no sirve para copiar su melodía. Calibra lo fuerte, lo brillante y lo ancha que debe ser esta canción. Una rutina práctica:
 
 \begin{enumerate}
-  \item Importa la referencia con Archivo $\rightarrow$ Importar archivo de audio... a la biblioteca de medios.
+  \item Importa la referencia con Archivo $\rightarrow$ Importar archivo de audio... al banco de recursos.
   \item Colócala en una pista de audio independiente; no la apiles en la misma pista que tu propio material.
   \item Pon en bypass los efectos de esa pista de referencia para que la referencia suene lo más cerca posible de su estado original.
   \item Lee la sonoridad integrada y el pico de la referencia en la sala de control y anota la magnitud. Vuelve a tu proyecto y compara cosas semejantes con cosas semejantes (estribillo contra estribillo), no toda la canción contra una sección.

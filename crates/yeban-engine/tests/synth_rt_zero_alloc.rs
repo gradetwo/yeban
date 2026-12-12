@@ -446,6 +446,13 @@ fn judgement_body() -> ExitCode {
         ));
     }
 
+    // 本函数把十几个场景串在同一个函数体里：段内的 `EngineRuntime`（每轨缓冲 / PDC 线 /
+    // 电平队列）与 `SnapshotSlot`（快照本体）若活到函数末尾，峰值 RSS 会按「段数 × 单段
+    // 占用」线性累积（活尖端实测 ~5.7 GB，8 GB 节点在 J22 之前被 OOM SIGKILL，J22 与汇总段
+    // 永不执行）。每段收尾即 drop：`EngineRuntime` 先于它借用的 `SnapshotSlot` 释放。
+    // 修后峰值 RSS ~0.7 GB，5 GB 的 cgroup 复跑也能跑完 J22。
+    drop(runtime);
+    drop(slot);
     let filled = yeban_model::samples::filled_project();
     let filled_snapshot = EngineSnapshot::from_project(&filled, 1).expect("规范样本快照");
     let filled_slot = SnapshotSlot::new(filled_snapshot);
@@ -482,6 +489,8 @@ fn judgement_body() -> ExitCode {
 
     let mut mix_notes = saturated_notes();
     mix_notes.extend((0..40u64).map(|index| NoteSpec::at(0, 96_000, 48 + (index % 12) as u8, 100)));
+    drop(filled_runtime);
+    drop(filled_slot);
     let mix_fixture = tuned_project(
         &mix_notes,
         MixSpec {
@@ -561,6 +570,8 @@ fn judgement_body() -> ExitCode {
         mix_stats.limiter_current_reduction,
     );
 
+    drop(mix_runtime);
+    drop(mix_slot);
     let mut insert_fixture = note_project(&saturated_notes());
     let insert_track = insert_fixture.track;
     {
@@ -673,6 +684,8 @@ fn judgement_body() -> ExitCode {
     }
 
     let insert_notes = saturated_notes();
+    drop(insert_runtime);
+    drop(insert_slot);
     let (mut strip_project, strip_only_track, compressor_only_track) =
         two_track_project(&insert_notes, &insert_notes);
     {
@@ -849,6 +862,8 @@ fn judgement_body() -> ExitCode {
     }
 
     let reverb_notes = saturated_notes();
+    drop(strip_runtime);
+    drop(strip_slot);
     let (mut reverb_project, reverb_both_track, reverb_only_track) =
         two_track_project(&reverb_notes, &reverb_notes);
     {
@@ -1085,6 +1100,8 @@ fn judgement_body() -> ExitCode {
         reverb_runtime.armed_reverb_sample_rate(),
     );
 
+    drop(reverb_runtime);
+    drop(reverb_slot);
     let (mut drum_project, drum_track, drum_synth_track) =
         two_track_project(&drum_notes(), &saturated_notes());
     {
@@ -1384,6 +1401,8 @@ fn judgement_body() -> ExitCode {
         armed_after_swap,
     );
 
+    drop(drum_runtime);
+    drop(drum_slot);
     let osc_fixture = note_project(&saturated_notes());
     let mut osc_project = osc_fixture.project;
     let osc_track = osc_fixture.track;
@@ -1545,6 +1564,8 @@ fn judgement_body() -> ExitCode {
         osc_stats.quanta,
     );
 
+    drop(osc_runtime);
+    drop(osc_slot);
     let param_fixture = note_project(&saturated_notes());
     let param_track = param_fixture.track;
     let param_master = param_fixture.master;
@@ -1665,6 +1686,8 @@ fn judgement_body() -> ExitCode {
         failures.push("换采样率把已武装的参数目标丢了 —— α 重算不该复位平滑器".to_owned());
     }
 
+    drop(param_runtime);
+    drop(param_slot);
     let cold_fixture = note_project(&saturated_notes());
     let cold_master = cold_fixture.master;
     let cold_snapshot =
@@ -1731,6 +1754,8 @@ fn judgement_body() -> ExitCode {
         )),
     }
 
+    drop(cold_runtime);
+    drop(cold_slot);
     let meter_shift_fixture = note_project(&saturated_notes());
     let meter_shift_snapshot =
         EngineSnapshot::from_project(&meter_shift_fixture.project, 1).expect("计量夹具快照");
@@ -1778,6 +1803,8 @@ fn judgement_body() -> ExitCode {
         ));
     }
 
+    drop(meter_shift_runtime);
+    drop(meter_shift_slot);
     let (mut conv_project, conv_strip_track, conv_only_track) =
         two_track_project(&saturated_notes(), &saturated_notes());
     {
@@ -2079,6 +2106,8 @@ fn judgement_body() -> ExitCode {
         conv_runtime.armed_convolution_sample_rate(),
     );
 
+    drop(conv_runtime);
+    drop(conv_slot);
     let mirror_fixture = note_project(&saturated_notes());
     let mirror_snapshot =
         EngineSnapshot::from_project(&mirror_fixture.project, 1).expect("统计镜像夹具快照");
@@ -2202,6 +2231,7 @@ fn judgement_body() -> ExitCode {
     }
 
     const DROP_QUANTA: usize = 2_000;
+    drop(mirror_slot);
     let mut drop_output = vec![0.0f32; 128 * 2];
 
     let drop_snapshot_a =
@@ -2303,6 +2333,10 @@ fn judgement_body() -> ExitCode {
 
     const REBIND_QUANTA: usize = 64;
     let rebind = pdc_rebind_fixture();
+    drop(drop_runtime_b);
+    drop(drop_slot_b);
+    drop(drop_runtime_a);
+    drop(drop_slot_a);
     let rebind_snapshot =
         EngineSnapshot::from_project(&rebind.project, 1).expect("重绑夹具快照必须能编译");
     let rebind_slot = SnapshotSlot::new(rebind_snapshot);
@@ -2441,6 +2475,10 @@ fn judgement_body() -> ExitCode {
     }
 
     const SHORTFALL_QUANTA: usize = 64;
+    drop(guard_runtime);
+    drop(guard_slot);
+    drop(rebind_runtime);
+    drop(rebind_slot);
     let shortfall_project = pdc_shortfall_project();
     let shortfall_planned = EngineSnapshot::from_project(&shortfall_project, 1)
         .expect("上限夹具快照必须能编译")

@@ -353,7 +353,7 @@ pub const SET_TRANSPORT_CONFIG_KIND: &str = "setTransportConfig";
 /// `setTransportConfig` 的**节拍器开关**字段名（`ops[].metronomeEnabled`，必填，布尔）。
 pub const TRANSPORT_METRONOME_FIELD: &str = "metronomeEnabled";
 
-/// `setTransportConfig` 的**预备小节数**字段名（`ops[].countInBars`，必填，整数 `0..=255`）。
+/// `setTransportConfig` 的**预备小节数**字段名（`ops[].countInBars`，必填，整数 `0..=MAX_COUNT_IN_BARS`）。
 pub const TRANSPORT_COUNT_IN_FIELD: &str = "countInBars";
 
 /// `setTransportConfig` 的**启动量化**字段名（`ops[].launchQuantization`，必填，枚举串）。
@@ -5316,23 +5316,6 @@ fn read_required_u64_at_least_one(object: &Map<String, Value>, field: &str) -> R
     }
 }
 
-fn read_required_u8(object: &Map<String, Value>, field: &str) -> Result<u8, Fault> {
-    let raw = object
-        .get(field)
-        .ok_or_else(|| missing(field, "0..=255 的整数"))?;
-    let value = raw.as_u64().ok_or_else(|| {
-        fault_json!(invalid_param, format!("`{field}` 必须是 0..=255 的整数, 实际收到 {raw}"), "field": field,
-                "reason": "valueMustBeUnsignedInteger",
-                "received": raw,)
-    })?;
-    u8::try_from(value).map_err(|_| {
-        fault_json!(invalid_param, format!("`{field}` 超出 0..=255, 实际收到 {value}"), "field": field,
-                "reason": "valueOutOfRange",
-                "received": value,
-                "max": u8::MAX,)
-    })
-}
-
 /// 读一个**必填**的启动量化名（取值与线协议逐字相同，⛔ 不发明拼写）。
 fn read_required_launch_quantization(
     object: &Map<String, Value>,
@@ -5365,13 +5348,44 @@ fn read_required_launch_quantization(
     }
 }
 
+/// 读 `countInBars`：域是 `0..=MAX_COUNT_IN_BARS`，越界**响亮拒绝**（不静默夹取）。
+///
+/// 域与界面 `next_count_in_bars`（`0 → 1 → 2 → 0`）及 `record_wav` 的预备拍数同源；
+/// 判据常量取模型层 [`yeban_model::project::MAX_COUNT_IN_BARS`]，不在本层重写一份。
+fn read_count_in_bars(object: &Map<String, Value>) -> Result<u8, Fault> {
+    let max = yeban_model::project::MAX_COUNT_IN_BARS;
+    let raw = object
+        .get(TRANSPORT_COUNT_IN_FIELD)
+        .ok_or_else(|| missing(TRANSPORT_COUNT_IN_FIELD, &format!("0..={max} 的整数")))?;
+    let value = raw.as_u64().ok_or_else(|| {
+        fault_json!(invalid_param, format!("`{TRANSPORT_COUNT_IN_FIELD}` 必须是 0..={max} 的整数, 实际收到 {raw}"), "field": TRANSPORT_COUNT_IN_FIELD,
+                "reason": "valueMustBeUnsignedInteger",
+                "received": raw,)
+    })?;
+    let value = u8::try_from(value).unwrap_or(u8::MAX);
+    if value > max {
+        return Err(fault_json!(invalid_param, format!(
+                "`{TRANSPORT_COUNT_IN_FIELD}` 超出允许范围 0..={max}: 实际收到 {value}                  (预备拍只数 0/1/2 小节, 与界面 `next_count_in_bars` 同域; 越界不会夹取, 请改在范围内)"
+            ), "field": TRANSPORT_COUNT_IN_FIELD,
+                "reason": "valueOutOfRange",
+                "received": value,
+                "min": 0,
+                "max": max,));
+    }
+    Ok(value)
+}
+
 /// 解析 `setTransportConfig` 的载荷对象（三个字段**全部必填**）。
+///
+/// 节拍器音量**不在**载荷里：`metronome_volume` 恒为占位值，
+/// 由 [`compile`] 从当前文档继承（见 `NoteOp::SetTransportConfig` 分支），
+/// 因此改开关 / 预备拍 / 量化不会打回用户调好的音量。
 fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig, Fault> {
     reject_transport_config_fields(object)?;
     Ok(TransportConfig {
         metronome_enabled: read_required_bool(object, TRANSPORT_METRONOME_FIELD)?,
         metronome_volume: yeban_model::project::METRONOME_VOLUME_DEFAULT,
-        count_in_bars: read_required_u8(object, TRANSPORT_COUNT_IN_FIELD)?,
+        count_in_bars: read_count_in_bars(object)?,
         launch_quantization: read_required_launch_quantization(object, TRANSPORT_LAUNCH_FIELD)?,
         punch_in_tick: None,
         punch_out_tick: None,
@@ -9096,4 +9110,75 @@ fn read_id(object: &Map<String, Value>, field: &str) -> Result<EntityId, Fault> 
     })?;
     EntityId::from_str(text)
         .map_err(|error| Fault::invalid_param_msg(format!("`{field}` 不是合法 ULID: {error}")))
+}
+
+#[cfg(test)]
+mod transport_config_tests {
+    //! `setTransportConfig` 的载荷判据（T-FIX-2016956）：预备小节数越界响亮拒绝，
+    //! 节拍器音量不在载荷内 ⇒ 编译期从当前文档继承，不静默打回缺省。
+    use super::{SET_TRANSPORT_CONFIG_KIND, compile, parse_ops};
+    use crate::domain::error::Fault;
+    use serde_json::{Value, json};
+    use yeban_model::EntityId;
+    use yeban_model::ops::Op;
+    use yeban_model::project::MAX_COUNT_IN_BARS;
+
+    fn payload(count_in_bars: u64) -> Value {
+        json!([{
+            "kind": SET_TRANSPORT_CONFIG_KIND,
+            "metronomeEnabled": true,
+            "countInBars": count_in_bars,
+            "launchQuantization": "Bar",
+        }])
+    }
+
+    fn domain_fault(fault: &Fault) -> (&str, &Value) {
+        match fault {
+            Fault::Domain {
+                message,
+                data: Some(data),
+                ..
+            } => (message.as_str(), data),
+            other => panic!("期望领域失败, 实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn accepts_the_whole_documented_domain() {
+        for count_in_bars in 0..=MAX_COUNT_IN_BARS {
+            let ops = parse_ops(&payload(u64::from(count_in_bars))).expect("域内必须通过");
+            assert_eq!(ops.len(), 1);
+        }
+    }
+
+    #[test]
+    fn rejects_count_in_bars_above_max_loudly() {
+        let fault = parse_ops(&payload(3)).expect_err("3 必须被拒");
+        let (message, data) = domain_fault(&fault);
+        assert_eq!(data["reason"], json!("valueOutOfRange"));
+        assert_eq!(data["max"], json!(MAX_COUNT_IN_BARS));
+        assert_eq!(data["received"], json!(3));
+        assert!(
+            message.contains("0..=2"),
+            "错误信息必须报出允许范围, 实际: {message}"
+        );
+    }
+
+    #[test]
+    fn compile_keeps_the_metronome_volume_of_the_document() {
+        let mut project = yeban_model::samples::default_project();
+        project.transport.metronome_volume = 60;
+        let track_id = project.master_bus_track_id;
+        let ops = parse_ops(&payload(1)).expect("合法载荷");
+        let compiled =
+            compile(&project, &track_id, &EntityId::default(), &ops).expect("编译必须成功");
+        let Op::SetTransportConfig { new_config, .. } = compiled[0] else {
+            panic!("必须是走带配置 op");
+        };
+        assert_eq!(
+            new_config.metronome_volume, 60,
+            "改预备拍不得把用户调好的音量打回缺省"
+        );
+        assert_eq!(new_config.count_in_bars, 1);
+    }
 }

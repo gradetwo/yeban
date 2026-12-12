@@ -28,9 +28,9 @@ export component InputMonitorBar inherits Rectangle {
             width: 86px;
             height: 22px;
             border-radius: 3px;
-            background: root.enabled ? Theme.accent.with-alpha(0.22) : Tokens.skin-chip;
+            background: root.enabled ? Tokens.accent.with-alpha(0.22) : Tokens.skin-chip;
             border-width: 1px;
-            border-color: root.enabled ? Theme.accent : Tokens.divider-row;
+            border-color: root.enabled ? Tokens.accent : Tokens.divider-row;
             accessible-role: button;
             accessible-id: "input-monitor-toggle";
             accessible-label: root.enabled ? @tr("关闭输入监听") : @tr("打开输入监听");
@@ -38,7 +38,7 @@ export component InputMonitorBar inherits Rectangle {
 
             Text {
                 text: root.enabled ? @tr("监听 开") : @tr("监听 关");
-                color: root.enabled ? Theme.accent : Tokens.skin-text-body;
+                color: root.enabled ? Tokens.accent : Tokens.skin-text-body;
                 font-size: 11px;
                 horizontal-alignment: center;
                 vertical-alignment: center;

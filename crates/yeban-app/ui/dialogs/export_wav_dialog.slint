@@ -55,6 +55,7 @@ export component ExportWavDialog inherits Rectangle {
         height: parent.height;
     }
 
+    // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
     export-trap := FocusScope {
         x: 0;
         y: 0;
@@ -241,7 +242,7 @@ export component ExportWavDialog inherits Rectangle {
                 y: 100px;
                 width: parent.width - 48px - 156px;
                 height: 16px;
-                text: @tr("ADM 数据目录（空 = 不写；填写即导出 BW64）");
+                text: @tr("ADM 数据目录（WAV 留空；BW64 必填，格式由上方 WAV/BW64 按钮决定）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
             }
@@ -1373,6 +1374,7 @@ export component ExportWavDialog inherits Rectangle {
                 root.close();
             }
 
+            // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
             export-wav-continue-prompt-focus := FocusScope {
                 x: 0;
                 y: 0;
@@ -1476,6 +1478,7 @@ export component ExportWavDialog inherits Rectangle {
                 root.overwrite-prompt = false;
             }
 
+            // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
             export-wav-overwrite-confirm-focus := FocusScope {
                 x: 0;
                 y: 0;
@@ -1532,6 +1535,7 @@ export component ExportWavDialog inherits Rectangle {
                 root.overwrite-prompt = false;
             }
 
+            // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
             export-wav-overwrite-cancel-focus := FocusScope {
                 x: 0;
                 y: 0;

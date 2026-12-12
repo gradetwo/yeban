@@ -18,9 +18,9 @@ be able to save work confidently, find it again, and return to any past state.
 
 \section{Create, Open and Save}
 
-\subsection{Seven entries in the File menu}
+\subsection{Eight entries in the File menu}
 
-The File menu has seven project-related items:
+The File menu has eight project-related items:
 
 \begin{itemize}
   \item \textbf{New Blank Project}: a project with only the master bus.
@@ -30,15 +30,25 @@ The File menu has seven project-related items:
   \item \textbf{Save As (Cmd/Ctrl+Shift+S)}: save under a different name or location.
   \item \textbf{Save As Template...}: save the current project as a user template.
   \item \textbf{Rename Project...}: change the current project's name.
+  \item \textbf{Project info...}: edit the author, project description and tags.
 \end{itemize}
 
 You can also open directly from the command line: \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template, Rename Project and Project info}
+
+File association and double-click open: the Linux DEB registers the MIME type \texttt{application/x-yeban} with desktop entry \texttt{Exec=yeban --open \%F}, so double-clicking a \texttt{.yeban} file opens it in Yeban; macOS declares the UTI \texttt{dev.yeban.project} with \texttt{LSHandlerRank} set to \texttt{Owner}, so double-clicking opens in Yeban there too. The Windows MSI has no ProgId or extension association, so double-clicking will not open Yeban: open from inside the app, or associate manually in the system and launch with a bare path (\texttt{yeban-app <path>.yeban}). A bare \texttt{.yeban} path argument must point to an existing file and is mutually exclusive with \texttt{--open}; giving both is rejected.
 
 \screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project}
 
 \subsection{Rename the Project}
 
-``Rename Project...'' in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save. Author, license and project description currently have no GUI editing entry.
+``Rename Project...'' in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save.
+
+\subsection{Project Info}
+
+``Project info...'' in the File menu opens the project-info dialog, where the author, project description and tags can be edited; tags go one per line and blank lines are ignored. The license and attribution still have no GUI editing entry. The title is changed under ``Rename Project...''. Where these fields are exported is shown in the metadata tables in Chapter 8.
+Author, project description and tags can be edited in ``File $\to$ Project info...'' (undoable, written at the next save); the license currently has no GUI editing entry.
 
 \subsection{The startup project chooser}
 
@@ -55,6 +65,8 @@ a recent project returns you to where you left off.
 Saving is atomic\index{atomic save}: content is written to a temporary location first and replaces the
 target only once it is complete. A power cut mid-write cannot leave a half-written
 project — you get either the new version or the previous one.
+
+In detail, the temporary file sits in the same directory as the target and is named like \texttt{<target filename>.tmp-<id>}; after the content is written and synced (fsync) it replaces the target by atomic rename, and on Unix the directory is then synced to confirm the directory entry. Windows does not sync the directory; if directory sync fails the save still counts as complete but issues a durability warning and directory-entry persistence is unconfirmed — after a power loss the old name could return in the extreme case. After a successful save, stale temporary leftovers of this project older than 3600 seconds in the same directory are swept away.
 
 \begin{figure}[htbp]
 \centering
@@ -77,6 +89,57 @@ The status-bar save cell mirrors the on-disk state. With a target path it shows 
 
 Closing the window, creating a new blank project, opening another project, and creating one from a template are all intercepted while the project has unsaved changes: a confirmation layer titled ``You have unsaved changes'' appears. The three buttons depend on the entry point---quitting offers ``Save and Quit'', ``Quit Without Saving (Discard Changes)'', and ``Cancel''; a new blank project offers ``Save and Continue'', ``Discard and Create New'', and ``Cancel''; opening offers ``Save and open'', ``Discard and open'', and ``Cancel''; creating from a template offers ``Save and Continue'', ``Continue Without Saving (Discard Changes)'', and ``Cancel''. ``Cancel'' does nothing; a saving button runs one normal save first and stops there if the write fails (the status bar then points at the discard button); a discard button drops these changes, and on the quit path the project's autosave draft is deleted as well, so the recovery panel will not offer them afterwards. To keep a way back, save first, or write a copy with ``Save As''.
 
+The three save entry points differ in options: MCP \texttt{yeban\_save\_project} offers \texttt{force} (ignore the no-change shortcut and write anyway), \texttt{path} for save-as (an existing target is a \texttt{CONFLICT} and is never overwritten), and \texttt{includeUserPresets} (default true, embeds user presets); the CLI has only \texttt{--save-as}, with no force and no preset switch; the GUI always embeds user presets, and save-as goes through the file dialog with an overwrite confirmation. Saving also takes an exclusive-write advisory lock on the project file (\texttt{.yeban.lock}): if another session has the same project open, the write is refused with \texttt{SaveError::Locked}, naming the lock file, holder, and mode---that refusal is correct behavior; wait for the other session to exit instead of deleting the lock file to bypass it.
+
+While recording, Save and Save As are refused outright (\texttt{refuse\_save\_while\_recording}); they are not queued until recording stops---stop recording first, then save. The Save As dialog pre-fills the current target's file name, or the project title when there is no target yet (an untitled project gets a localized pre-fill); a chosen name without an extension gains \texttt{.yeban} automatically. The overwrite confirmation appears only when the target already exists and is not the current target; picking the current target again asks nothing. Cancelling the dialog, or having no usable dialog in this environment, both produce visible feedback (``Save As cancelled'' or ``Save As failed: no usable file dialog''), the project stays unsaved on disk, and nothing fails silently. Local settings live in \texttt{settings.json} inside the config directory: \texttt{\textasciitilde/Library/Application Support/yeban/} on macOS, \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} on Windows, and \texttt{yeban/} under \texttt{\$XDG\_CONFIG\_HOME} (or \texttt{\textasciitilde/.config} when unset) on Linux; \texttt{YEBAN\_SETTINGS\_PATH} overrides it. Writes are serialized through the cross-process lock \texttt{settings.json.lock} in the same directory and go to a unique temporary name \texttt{settings.json.tmp.<pid>.<millis>.<seq>} before an atomic rename; a leftover \texttt{.tmp} file is not the settings file itself.
+
+\subsection{When Saving Fails: the Error Classes}
+
+A failed save is never swallowed silently and never leaves a half-written file
+pretending to be success: every failure has an explicit class (the
+\texttt{SaveError} variants in the source), and the message carries the class
+and the relevant path. The common cases and what to do:
+
+\begin{itemize}
+\item \textbf{Locked}: the exclusive write lock \texttt{.yeban.lock} of the
+target project is held by another running instance, so the write is refused;
+Yeban never bypasses the lock to overwrite someone else's project. The message
+shows the lock-file path and a snapshot of the holder. Do: wait for the other
+instance to close the project, or Save As a separate copy; do not delete the
+lock file by hand to force a save.
+\item \textbf{LockUnsupported}: the current platform has no usable OS advisory
+lock, so the write is refused explicitly rather than silently allowing
+concurrent writes. Do: save on a platform with advisory locks, or save to a
+supported local file system first and move the file afterwards.
+\item \textbf{TargetExists}: the target file for a new project already exists,
+and the new-project entry refuses to overwrite it. Do: pick another file name,
+or use the explicit overwrite / Save As entry and confirm.
+\item \textbf{RequiresArchive}: when the project contains audio clips, the bare
+project entry (which writes an empty asset pool) would produce a broken file
+missing its materials, so it refuses and reports the audio-clip count. Do: use
+the faithful archive entry \texttt{save\_archive\_file} (the normal GUI save
+already takes this path).
+\item \textbf{MissingAsset}: an audio asset referenced by a clip has no entry
+in the asset index / byte pool, so the archive entry refuses before writing
+and lists the missing asset hashes. Do: re-import the missing material or fix
+the clip reference, then save again; saving does not repair it for you.
+\item \textbf{NoFileName}: the target path has no file name (for example it
+ends with a directory separator), so no same-directory temporary file can be
+built. Do: give a full path including a file name.
+\item \textbf{Container}: container serialization was refused by the container
+layer (for example compression method, entry path, or checksum rules), and the
+container verdict is reported as-is. Do: fix the project content as the message
+says and retry; if it persists, report it with the full message.
+\item \textbf{Io}: an I/O failure while writing the temporary file, flushing,
+atomically renaming, or flushing the directory; the message carries the path,
+the action, and the underlying error. Do: check disk space, directory
+permissions, and media health, then retry; until the rename succeeds the
+original file stays at the previous version.
+\item \textbf{Path}: the target path cannot be normalized to a Windows long
+name, so the write is refused instead of turning a long file name into an 8.3
+short name. Do: retry with a path or file name that can be normalized.
+\end{itemize}
+
 \subsection{Format Version and Compatibility}
 
 Every project file records three version numbers: \texttt{schema\_version} (the
@@ -91,6 +154,53 @@ notice. If an automatic back-fill or migration happens while opening, the notice
 states how many items were involved and whether the file was rewritten; the file
 itself stays unchanged until the next save. Download upgrades from the official releases page: \texttt{https://github.com/gradetwo/yeban/releases}; the upgrade prompt carries the same address. Opening works in two layers: the container layer first checks the ZIP structure and entries --- the version-header probe (which reads only the version header and decodes no assets) is the pre-check entry used by the template list and refuses too-new or too-old files up front; after the file is fully read and deserialized, the document layer re-checks the same three version rules with \texttt{check\_readable}, then \texttt{validate} re-checks the model invariants. Both layers share the same version constants; a container-layer refusal reports a container verdict, a document-layer refusal reports a version error, and a too-new file gets the upgrade prompt with the download address from either layer.
 
+\subsection{Writer identity while open, lock conflicts, and the boundaries}
+
+\textbf{Three mount forms, and what ``locked on open'' really means.} A control-plane session serves a
+project from one of three sources: \texttt{File} (a project on disk, read-only, taking a shared read
+lock \texttt{SharedRead}), \texttt{WritableFile} (a project on disk with a single writer, taking an
+exclusive write lock \texttt{ExclusiveWrite}), and \texttt{InMemory} (an in-memory project with no file
+on disk, taking no lock) (crates/yeban-app/src/mcp\_mount.rs:76-108). As soon as the GUI mounts the MCP
+control plane, the project is opened as \texttt{WritableFile} --- that is ``locked on open''
+(main.rs:1386). A plain GUI without the control plane takes the lock only at the moment it saves
+(save.rs:311 / :507). So do not read this as ``the project stays locked for as long as it is open''.
+
+\textbf{A read-only session refuses to save.} In a session mounted read-only, the host save action and
+\texttt{yeban\_save\_project} pass through the same \texttt{read\_only} gate: not a single byte is
+written, and nothing falls back to writing a local path (that would create a second writer)
+(save\_action.rs:249-260).
+
+\textbf{Do not confuse this ``read-only'' with three other uses.} Factory templates being read-only, the
+timecode being a read-only display, and the track colour being a read-only projection all describe
+presentation or data provenance; the project read-only mode is exactly the mount form above, and the
+two are not the same thing.
+
+\textbf{A lock conflict has exactly two ways out.} The message names the holder and its mode, and there
+are only two remedies: wait for the holding process to exit, or save from the session that holds the lock
+(save\_action.rs:317-330). The repository has no force-unlock or lock-stealing entry point.
+
+\textbf{Deleting the lock file does not unlock anything.} Occupancy is arbitrated by the OS advisory
+lock: it is released automatically when the process dies, and the metadata inside \texttt{.yeban.lock}
+does not take part in that decision (crates/yeban-mcp/src/domain/lock.rs:132). A leftover lock file may
+be deleted, but deleting it is neither an unlock procedure nor required cleanup.
+
+\textbf{What the lock file records.} The metadata carries pid, hostname, app\_version, lock\_mode,
+started\_at, last\_heartbeat and project\_path (lock.rs:161-176). The heartbeat is written once when the
+lock is taken and is not renewed afterwards; the 3-second renewal and 15-second staleness constants
+exist but are \emph{not} takeover criteria (lock.rs:13-17) --- never infer ``the other side is dead''
+from the lock file's timestamps, and staleness does not trigger a takeover.
+
+\textbf{Boundaries: no external-change detection and no real-time collaboration.} The app does not watch
+the project file's mtime and has no ``file was modified externally'' warning: an external rewrite while
+the project is open goes unnoticed and the next save simply overwrites it (concurrent writers are kept
+apart by the lock above); mtime is used only for draft staleness (autosave.rs:320) and the cover cache
+(host/project\_io.rs:3555). There is also no multi-user real-time collaboration and no conflict merging:
+collaboration goes through MCP proposal branches \texttt{ai/proposal-\{ulid\}} merged from the proposal
+drawer (crates/yeban-mcp/src/domain/mod.rs:79); the drawer and A/B audition are covered in
+Chapter~\ref{ch:quickstart} and Chapter~\ref{ch:shortcuts}.
+
+Where the three version numbers come from, and where the gate sits: \texttt{writer\_version} is stamped on every save with this build's identity — the build-injected \texttt{YEBAN\_BUILD\_VERSION} (package version plus build metadata), falling back to the package version \texttt{CARGO\_PKG\_VERSION} when nothing was injected — so you can tell which build wrote a file. The reader gate is set by two constants, \texttt{READER\_SCHEMA\_VERSION} and \texttt{MIN\_SCHEMA\_VERSION}, both currently 1: a \texttt{schema\_version} above the former or below the latter, or a \texttt{min\_reader\_version} above the former, is refused with an upgrade prompt.
+
 \section{Project Files and the Asset Pool}
 
 A project uses the \texttt{.yeban} extension and is the only project format. One
@@ -98,9 +208,11 @@ container holds tracks, clips, notes, device chains, and the materials the proje
 uses (kept in the asset pool\index{asset pool}, addressed by content hash).
 
 The asset pool means "the project brings its own materials": copy a project to
-another machine and the audio and SFZ samples it uses travel with the container.
+another machine and the audio it uses travels with the container; SFZ samples do not travel with it — the project stores only the SFZ path.
 Stem export and Save As Template both take the pool from the same source, matching
 the CLI and MCP behaviour (see Chapter~\ref{ch:export-sharing}).
+
+The pool can hold materials that neither the project nor its parseable history references any more. The asset pool panel shows the count and total size of such unreferenced assets; ``Clean unused'' first lists the names and sizes to be deleted, and only a second ``Confirm cleanup'' deletes them. On the MCP side, \texttt{unreferencedAssets} in \texttt{yeban\_query\_project} gives the same readout, and \texttt{yeban\_cleanup\_unused\_assets} only lists by default, cleaning up only with \texttt{confirm:true}. Cleanup goes through the undo chain: after saving, deleted assets are no longer written out, referenced materials are untouched, and undoing the cleanup restores them.
 
 \begin{table}[htbp]
 \centering
@@ -113,11 +225,27 @@ Content & Location in the project \\
 Tracks / clips / notes & Arrangement data \\
 Device chains & The device sequence of each track \\
 History DAG & The undo chain, saved with the project \\
-Used materials & Asset pool, addressed by content hash \\
+Materials (asset pool) & Asset pool, addressed by content hash (including currently unreferenced pool bytes) \\
+Embedded user presets & Copies of user presets referenced by the project, \texttt{presets/user/} \\
+Unmerged proposals & \texttt{proposals.json}, saved with the project \\
 Project settings & Tempo / key / time signature / sample rate\index{sample rate} \\
+\texttt{proposals.json} & Unmerged proposals (stored with the project) \\
+\texttt{history.dag} & History graph segment \\
 \hline
 \end{tabular}
 \end{table}
+
+Archiving keeps the whole asset pool: pool bytes that are currently unreferenced stay in the \texttt{.yeban} file, and this version has no project-level unused-asset cleanup command or readout; only Save As Template prunes by reference (see below).
+
+Container limits are asymmetric between writing and reading, and this matters: the write side is bounded only by the ZIP32 ceiling (at most 65534 entries, about 4 GiB per entry and for the whole archive); the read side is stricter (at most 4096 entries, 2 GB per entry, 8 GB total unpacked, 100:1 expansion ratio). If the entry count or a single entry's size falls between the two, saving reports success yet reopening on this machine fails with \texttt{TooManyEntries} or \texttt{EntryTooLarge}---a successful save does not guarantee the file can be reopened here. A \texttt{.yeban} file accepts only stored entries (compression method 0); writing is always stored and uncompressed, so the file is close to the original size of its material. Repacking with an external zip/7-Zip at its default deflate breaks the project and is rejected as an unsupported compression method.
+
+\subsection{Project metadata: description, tags and two timestamps}
+
+A project carries a set of metadata fields (\texttt{metadata}): \texttt{description} (a work description, one paragraph meant for humans), \texttt{tags} (free-form labels, several short words allowed), and \texttt{created\_at\_unix\_ms} / \texttt{modified\_at\_unix\_ms} (creation and last-modified instants, Unix milliseconds). There are only two ways in: edit the same-named fields in the project file's \texttt{project.json}, or use MCP project writes. The GUI has no metadata editor; ``Rename Project...'' changes only the title \texttt{title} and leaves these four fields alone. An empty project has an empty \texttt{description} and empty \texttt{tags}, and the host writes both timestamps at creation.
+
+This version has \textbf{no project comment field}. To leave a note, pick one: prose goes into \texttt{description}, short searchable labels into \texttt{tags}; both are free text and neither takes part in audio rendering or changes the acoustic result.
+
+Lyrics live neither in the metadata nor on a track: lyrics are a \textbf{top-level timeline} \texttt{lyrics} (a set of \texttt{LyricLine} entries carrying ticks), not a \texttt{TrackKind} — tracks are only MIDI, audio, aux return and master, so there is no ``lyrics track'' and no lyrics editing surface. Lyrics can be written in exactly two ways: the MCP \texttt{SetLyrics} replaces the whole timeline (not an incremental append), and the command line \texttt{--export-lyrics <path.lrc>} exports the existing timeline to LRC. There is no GUI editor.The command-line and MCP details of these two exits live in the entry-points chapter and are not repeated here.
 
 \section{Templates: New From Template, Save As, Factory Directory}
 
@@ -128,7 +256,7 @@ File $\to$ New From Template... opens the template\index{project template} choos
 you saved). Selecting one creates a new project from that skeleton. The chooser
 groups entries by source, then style, then sub-style, and offers a search field
 that filters as you type. Every entry is listed — nothing is folded away; a long
-list scrolls instead of dropping entries. The two factory templates shipped with the app are 「单轨键盘入门」 (a single MIDI keyboard track) and 「鼓机入门」 (a single MIDI drum machine track).
+list scrolls instead of dropping entries. (That is, every scanned entry; a file at the wrong level never appears — see below.) The two factory templates shipped with the app are 「单轨键盘入门」 (a single MIDI keyboard track) and 「鼓机入门」 (a single MIDI drum machine track).
 
 \subsection{Save as template}
 
@@ -146,9 +274,23 @@ starting point: it keeps only the assets the current project actually references
 and drops the undo history (and any unmerged proposals), so a project created
 from it starts with an empty undo stack.
 
-User templates can be renamed or deleted directly in the template chooser: renaming happens in place, and deleting requires a second “Confirm Delete” click to confirm. Both actions touch only the user template folder; factory templates remain read-only.
+User templates can be renamed or deleted directly in the template chooser: renaming happens in place, and deleting requires a second “Confirm Delete” click to confirm. Both actions touch only the user template folder; factory templates remain read-only. User presets referenced by the project are likewise kept in the template by reference.
+
+There are exactly 2 factory templates with these defaults: ``Single-track keyboard starter'' at 90 BPM, keyboard track at $-6$ dB, with Init Keyboard, Channel Strip and Room Reverb; ``Drum machine starter'' at 100 BPM, drum-machine track at $-3$ dB, with Drum Machine, Channel Strip and Room Reverb; both are 4/4 with the metronome on, master bus at $-1$ dB and no clips. A snapshot saved as a template keeps only referenced assets, strips history/proposals, and embeds referenced \texttt{user:} presets as self-contained copies, so it opens on another machine without the original preset files. Recent entries whose file is missing are greyed out and cannot be opened; clicking one removes that entry from the list, and background cleanup also prunes stale entries; unnamed copies are not recorded. The two new-project paths differ: File menu ``New Blank Project'' first asks for a save location (default name \texttt{project.yeban}), asks before overwriting an existing file, records the project in Recent once saved, and uses factory defaults instead of the four Details fields; creating from the startup chooser uses Details and opens an unnamed project. Empty-project factory values: 0 content tracks plus 1 master bus, 120 BPM, 4/4, no key signature, title Untitled, metronome off (volume 100), count-in 0, launch quantization Bar, Float32, 256 frames, pan law $-3$ dB. MCP \texttt{yeban\_open\_project} with \texttt{create:true} is not an empty project: by default 1 seed MIDI track plus the master bus, clip name Motif, seed notes C4, D4, E4 and G4 of 960 tick each, \texttt{trackCount} 0--8, and a sampler binds only to the first track. The command line \texttt{--project-sample} takes \texttt{default} (alias \texttt{demo}, the default, the built-in demo project with 6 tracks plus master bus), \texttt{filled} (the rich canonical sample) and \texttt{empty} (empty project); this built-in demo is a different thing from the 8 downloadable official demos. The environment variable \texttt{YEBAN\_DEMOS\_DIR} points at a local directory of file-based demos (with sidecar meta/cover files); \texttt{YEBAN\_DEMOS\_REMOTE\_BASE} can override the remote base address, is an experimental switch, and carries no compatibility promise.
 
 \screenshot{ch02-template-dialog}{The Save As Template dialog showing the three fields, hint line and same-name confirmation state}
+
+\subsection{Template locations, scanning and startup details}
+
+\begin{itemize}
+  \item\textbf{Template roots}: factory templates live in \texttt{assets/templates} under the installed resources root (read-only, never written); user templates live in \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates} on macOS, \texttt{\$XDG\_DATA\_HOME/yeban/templates} on Linux (default \texttt{\textasciitilde{}/.local/share/yeban/templates}), and \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates} on Windows. The user root must be an absolute path under your home directory, or it is rejected.
+  \item \textbf{Scan levels}: only files at exactly three levels, \texttt{<style>/<sub-style>/<name>.yeban}, enter the list; non-directories, non-\texttt{.yeban} files, and files shallower or deeper are silently skipped — a misplaced file simply never appears. A missing root, a read failure, or a non-UTF-8 name goes into the scan diagnostics shown in the chooser; an entry that fails container precheck is still listed but not clickable, with its reason.
+  \item\textbf{Recent list}: at most 10 entries; the same path is de-duplicated and moved to the front, and the oldest entry is evicted when full. Stale paths are pruned in the background; clicking an entry that no longer exists removes it and reports an error. There is no per-entry remove control; clearing the list is only the aether action \texttt{recent-clear}, with no GUI entry point.
+  \item \textbf{Three-segment name validation}: style, sub-style and template name are trimmed and must be non-empty, and must not contain \texttt{/} or \texttt{\textbackslash}, dot segments or a leading \texttt{.}, or control characters; one trailing \texttt{.yeban} is stripped from the name. An existing name first reports that it exists without writing; only confirmation overwrites. Renaming stays in the same folder and never overwrites an existing template.
+  \item\textbf{Embedded-preset refusals}: a template snapshot keeps only referenced assets, clears undo history and strips unmerged proposals; a referenced \texttt{user:} preset must embed a self-contained copy, and saving is refused — no dangling reference is written — when it is missing, corrupt or over the limits (16 MiB read limit, 64 KiB embedded limit).
+  \item\textbf{The startup chooser cannot be switched off}: there is no ``skip the chooser'' or ``reopen the last project'' setting; opening a window without \texttt{--open} always shows the startup chooser (five categories: new, recent, demo, project templates, my templates), while \texttt{--open} goes straight into the project; closing the chooser leaves only a placeholder empty project.
+  \item \textbf{License prefill for new projects}: an empty project is prefilled with license \texttt{GPL-3.0-only} and attribution information, written out with the project metadata on save.
+\end{itemize}
 
 \section{``Recent'' and Recovery}
 
@@ -156,10 +298,21 @@ Only projects with a location on disk go into Recent; templates and demo project
 ``Recent'' navigation category of the startup chooser: a single click only selects it — double-click, Enter, or the footer ``Open'' button opens it; the list
 offers no per-record removal entry. Recent projects, language
 and layout share one local settings store, so changing language or layout does not
-push recent projects out.
+push recent projects out. The Recent list keeps at most 10 entries; beyond that, only the oldest list record is dropped --- the project file on disk is not deleted.
+
+Auto-save details\index{auto-save (autosave)}: the draft sits in the same directory as the project; its name is the project name with the final extension replaced by \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}), there is exactly one file, overwritten each time, no \texttt{.bak} is created, and it is not a multi-version history. To return to an earlier state, use the Time Machine. Drafts are written every 60 seconds by default; the interval can be changed with the \texttt{YEBAN_AUTOSAVE_INTERVAL_SECS} environment variable (alias \texttt{YEBAN_AUTOSAVE_INTERVAL}), valid range 5--3600 seconds, out-of-range values clamped to the nearest end and unparsable values falling back to 60 seconds. When you reopen a project, the app scans the project directory and sorts what it finds: corrupt drafts are quarantined aside (\texttt{<name>.yeban.autosave.corrupt}, numbered when the name is taken); stale drafts (the real project has since been updated) are deleted; leftover temporary files from this project are deleted only after a triple check (this project's filename prefix, a plausible id shape, and a modification time at least 60 seconds old); temporary files that cannot be confirmed and files belonging to other projects are only reported, never deleted, and never become recovery candidates; a draft byte-identical to the saved project is skipped outright and never listed; a readable, non-expired legacy \texttt{.recover} sidecar is also listed as a candidate; an unreadable one is kept and only reported; an expired one (the real project has since been updated) is deleted if possible — deletion is attempted first and succeeds silently, while only a failed deletion is kept and reported as expired-and-cleanup-failed. The recovery prompt opens only when there is at least one recoverable draft, or when one of this project's own drafts or sidecars needs attention (corrupt, stale, or invalid). Files belonging to other projects, and temporary files that could not be confirmed, only ever appear in the notice list; they never open the panel on their own. In the panel, each draft has its own ``Restore draft'' button; accepting opens it as a new session, leaves the original project untouched, and deletes the consumed draft at once; ``Discard and quarantine draft'' is a single button that quarantines every listed candidate at once (it does not delete them), and a candidate whose quarantine fails stays in place and keeps blocking auto-save. A session opened from a draft has no official project location, so auto-save pauses until you save it as a real project; quitting normally or saving successfully deletes the draft. There is only one draft per project (\texttt{<name>.yeban.autosave}); each write at the current interval (60 seconds by default) overwrites the same file; there is no rolling multi-version backup. The interval is read only once at startup: changing the environment variable takes effect only after a restart, and switching projects changes only where the draft lands without re-reading the interval. A failed draft write is the opposite of the silent skips: the status line reports the auto-save draft failure and the module receipt is recorded as an error. Temporary files that cannot be confirmed and files belonging to other projects are listed one by one with their full paths, and the panel message adds a count of further files listed but not handled. A legacy \texttt{.recover} sidecar is silently deleted on every successful save and every normal quit (including quitting while discarding changes), with no notice when the deletion succeeds, so it is usable only until the next save or normal quit and is not a long-term rescue copy. If accepting or opening a recovery candidate fails, the remaining candidates are kept and the recovery panel reopens.
+Before each auto-save tick writes, it passes six skip gates in order; if any one holds, the tick is skipped and no draft is written. None of these skips writes a module receipt: the recording gate returns silently, the no-target and pending-recovery gates only leave a status-bar note through the status hint, and the save-generation and fingerprint gates return SkippedUnchanged with no receipt either — a deliberate silent skip, not a failure: (1) recording guard — no draft is written while recording; (2) no-target skip — with no current project location (an unnamed project, or a session restored from a draft) nothing is written, and the timer never falls back to the start-up path; (3) post-save generation gate (\texttt{autosave::note_saved}) — every successful save bumps the generation and deletes the draft, and when the timer sees the generation change it only re-reads the baseline instead of writing the just-saved content as a draft again; (4) fingerprint gate (\texttt{autosave::draft_needs_write}) — nothing is written when the project fingerprint has not changed or cannot be computed; (5) pending-recovery gate (\texttt{autosave::save_draft_unless_recovery_pending}) — when the recovery panel holds an unhandled candidate, the whole tick gives way and the candidate's bytes are left untouched; (6) the in-flight gate — while the previous draft is still being written in the background, the tick is skipped and not queued (SkippedInFlight).
+
+Auto-save has no switch and cannot be disabled: there is no off entry in the interface, settings keys, command line or MCP, and setting the environment variable to \texttt{0} only clamps to 5 seconds. If the primary name \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} and the alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL} are both set and differ, the primary name wins and a warning is issued. Drafts are written by a single-channel background writer thread: a not-yet-started older snapshot is replaced by a newer one, and while the previous write is still in flight the tick is skipped rather than queued. The draft is a full archive including \texttt{history.dag}, so undo history comes back with a restore; the restore receipt states \texttt{history=restored} or \texttt{history=absent} to show whether the draft carried history. Pressing Esc in the recovery panel only closes the panel: the candidate stays unhandled, auto-save keeps giving way on every tick, and there is no documented way to reopen it — scanning happens only at startup or when the project is redirected. Recovery opens validate strictly (missing assets and preset references); if assets referenced by the draft are missing, recovery fails — restore the asset pool first. The same directory also holds the lock file \texttt{<name>.yeban.lock}: saving takes an exclusive-write advisory lock and is refused while another live holder holds it; on a platform without advisory locks it is refused explicitly, never silently allowing concurrent writes (the 3 s heartbeat and 15 s staleness are specification constants; the current implementation sends no heartbeat and does not take over by staleness). If the settings file is corrupt, it is backed up beside itself as \texttt{settings.json.corrupt-<milliseconds>} before being rebuilt.
+
+The Recent list keeps at most 10 entries (\texttt{RECENT\_PROJECTS\_MAX}); beyond that the oldest entry is dropped from the tail. Background pruning also removes entries that are no longer files (deleted or moved away), so entries can disappear on their own — that is not a fault. If you open an entry whose file no longer exists, the app reports that it cannot be opened and removes the entry from the list; the current project is unaffected.
 
 Auto-save details: the draft sits in the same directory as the project; its name is the project name with the final extension replaced by \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}), there is exactly one file, overwritten each time, no \texttt{.bak} is created, and it is not a multi-version history. To return to an earlier state, use the Time Machine. Drafts are written every 60 seconds by default; the interval can be changed with the \texttt{YEBAN_AUTOSAVE_INTERVAL_SECS} environment variable (alias \texttt{YEBAN_AUTOSAVE_INTERVAL}), valid range 5--3600 seconds, out-of-range values clamped to the nearest end and unparsable values falling back to 60 seconds. When you reopen a project, the app scans the project directory and sorts what it finds: corrupt drafts are quarantined aside (\texttt{<name>.yeban.autosave.corrupt}, numbered when the name is taken); stale drafts (the real project has since been updated) are deleted; leftover temporary files from this project are deleted only after a triple check (this project's filename prefix, a plausible id shape, and a modification time at least 60 seconds old); temporary files that cannot be confirmed and files belonging to other projects are only reported, never deleted, and never become recovery candidates; a draft byte-identical to the saved project is skipped outright and never listed; a readable, non-expired legacy \texttt{.recover} sidecar is also listed as a candidate; an unreadable one is kept and only reported; an expired one (the real project has since been updated) is deleted if possible — deletion is attempted first and succeeds silently, while only a failed deletion is kept and reported as expired-and-cleanup-failed. The recovery prompt opens only when there is at least one recoverable draft, or when one of this project's own drafts or sidecars needs attention (corrupt, stale, or invalid). Files belonging to other projects, and temporary files that could not be confirmed, only ever appear in the notice list; they never open the panel on their own. In the panel, each draft has its own ``Restore draft'' button; accepting opens it as a new session, leaves the original project untouched, and deletes the consumed draft at once; ``Discard and quarantine draft'' is a single button that quarantines every listed candidate at once (it does not delete them), and a candidate whose quarantine fails stays in place and keeps blocking auto-save. A session opened from a draft has no official project location, so auto-save pauses until you save it as a real project; quitting normally or saving successfully deletes the draft. There is only one draft per project (\texttt{<name>.yeban.autosave}); each 60-second write overwrites the same file; there is no rolling multi-version backup.
 Before each auto-save tick writes, it passes five skip gates in order; if any one holds, the tick is skipped and no draft is written. None of these skips writes a module receipt: the recording gate returns silently, the no-target and pending-recovery gates only leave a status-bar note through the status hint, and the save-generation and fingerprint gates return SkippedUnchanged with no receipt either — a deliberate silent skip, not a failure: (1) recording guard — no draft is written while recording; (2) no-target skip — with no current project location (an unnamed project, or a session restored from a draft) nothing is written, and the timer never falls back to the start-up path; (3) post-save generation gate (\texttt{autosave::note_saved}) — every successful save bumps the generation and deletes the draft, and when the timer sees the generation change it only re-reads the baseline instead of writing the just-saved content as a draft again; (4) fingerprint gate (\texttt{autosave::draft_needs_write}) — nothing is written when the project fingerprint has not changed or cannot be computed; (5) pending-recovery gate (\texttt{autosave::save_draft_unless_recovery_pending}) — when the recovery panel holds an unhandled candidate, the whole tick gives way and the candidate's bytes are left untouched.
+
+GUI autosave cannot be switched off: there is no settings option, no interface switch and no MCP entry --- only the interval can be changed. The interval is read from the environment once, while the application is wired up; changing the variables at runtime has no effect and the application must be restarted. Retention is unbounded and never cleaned: a damaged draft is quarantined as \texttt{.corrupt} and numbered \texttt{.corrupt.<n>}, and a damaged settings file is backed up beside it as \texttt{settings.json.corrupt-<millis>}; both only accumulate. All three interval notices --- clamped to an endpoint, invalid value falling back to 60 seconds, and both variables set to different values --- are hard-coded Chinese even under another interface language; when the two variables conflict, the primary \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} wins and is named in the notice.
+
+The TUI has its own autosave, driven by \texttt{:autosave [on|off|status|now]} --- all four forms are supported: on, off, status (or no argument) for the state, and now for an immediate snapshot. It is off by default, and once on it writes a snapshot on \textbf{every edit commit}, not on a 60-second timer. Snapshots land in the project directory as \texttt{<stem>.autosave.yeban}; with no project path they land in the system temporary directory as \texttt{yeban-tui-<id>.autosave.yeban}. The name differs from the GUI draft, so keep them apart: TUI \texttt{.autosave.yeban}, GUI \texttt{.yeban.autosave}. Snapshots are not cleaned up on save or exit, so an enabled TUI leaves them in the project directory until you delete them. Failures are uneven: \texttt{:autosave now} reports a failure, while a write triggered by an edit is logged only in verbose mode and is otherwise silent --- that is the current implementation, recorded as is, not a behaviour change.
 
 Open / Restore Project... is also used for recovery: after you select a container
 file, the app restores the scene from the history DAG and asset pool recorded in it.
@@ -171,9 +324,11 @@ empty project; they are written into the new project:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: accepted range 20--999; out-of-range or invalid input is loudly rejected (no new project is created, and the error is written to the receipt), not silently folded back into the legal domain.
-  \item \textbf{Key signature}: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$.
+  \item \textbf{Key signature}: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$. After a project is open, change the key signature with the key/scale button on the transport bar: each click steps one cell through a 31-cell table --- no key signature, 15 major cells (sharps/flats $-7$ to $+7$), 15 minor cells, then wraps back to no key signature; it is the only GUI entry for changing the key signature of an open project.
   \item \textbf{Time signature}: numerator 1--32; denominator only 1, 2, 4, 8, 16 or 32.
-  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry.
+  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry. There is also a device-side sample-rate override (it changes only the device's requested rate, never the project rate); see ``Output and latency'' in Chapter 11.
+
+  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project pane puts those five steps side by side as five buttons (not a dropdown): click one to take it, and 48 kHz is lit by default. Sample rate is chosen only when creating a project, and an existing project has no switch entry.
 \end{itemize}
 
 These set the tick-0 baseline: bar length and timecode are computed from the meter;
@@ -181,40 +336,89 @@ after a meter change, \texttt{BarGrid} takes the meter of each segment (see belo
 When a time signature is invalid,
 the app reports the specific reason---the numerator is out of range 1--32, or the denominator is not one of 1, 2, 4, 8, 16 and 32 (localized to the UI language; the log keeps the Chinese original)---instead of quietly substituting a default.
 
-The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in it shows ``预备'' (getting ready), while the remaining seconds are shown by the count-in status label in the transport bar; this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.
+The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be clicked to type a position (see below); during the record count-in it shows ``Preparing'' (getting ready), while the remaining seconds are shown by the count-in status label in the transport bar; external timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see ``Hardware MIDI output and clock host'' in Chapter 5). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.
 
-After opening a project, there are two ways to change the time signature: the time-signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: \texttt{setTimeSignature} (top-level time signature) and \texttt{setTimeSignaturePoint} (a point in the time-signature map).
+Film timecode is explicitly absent: no HH:MM:SS:FF format, no frame-rate tiers, no drop-frame, no start offset; the timecode only speaks bar.beat.tick. SMPTE-adjacent troubleshooting: a MIDI file using SMPTE time division is loudly rejected at parse time on import; SMPTE offset meta events (FF 54) have no model field, so import drops and counts them (check the drop count in the import report); the frame\_rate reported to ARA/VST3 hosts is always 0, so plug-ins receiving no frame rate is expected.
 
-\subsection{Time-signature changes and the overview boundary}
+The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in it shows ``预备'' (getting ready), while the remaining seconds are shown by the count-in status label in the transport bar; this version has no external timecode sync (MTC/SMPTE/Ableton Link). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout. Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
+
+The timecode accepts click-to-type seeking (grammars registered after the tempo-map subsection below) and is also a position display in bar.beat.tick format (e.g. 003.02.001); during the record count-in it shows ``预备'' (getting ready), while the remaining seconds are shown by the count-in status label in the transport bar; this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.
+
+Click the transport timecode to type a position, in four syntaxes: bar number (e.g. \texttt{12}), bar:beat (e.g. \texttt{12:3}), bar:beat:tick (e.g. \texttt{12:3:240}) and h:m:s (e.g. \texttt{0:01:30}); confirming moves the playhead there. h:m:s is converted at a constant rate from the current BPM: in a project with a tempo map it can disagree with real wall-clock time; when the third segment is 60 or more (or written with three digits) it is reinterpreted as bar:beat:tick. This version has no frame-rate option, no drop-frame and no project start timecode offset; there is no video track and video cannot be imported or previewed, so film sync relies on h:m:s noted in an external player plus markers. On MIDI import, SMPTE-division files are loudly rejected; FF 54 SMPTE offsets are not kept, only counted as dropped --- an offset carried by MIDI exported from a film project is silently lost on import, with only the count as a hint, so check it yourself.
+
+After opening a project, there are two ways to change the time signature: the time signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: \texttt{setTimeSignature} (top-level time signature) and \texttt{setTimeSignaturePoint} (a point in the time signature map).
+
+The transport bar also has a ``Key / Scale'' readout: click it (or press Enter when focused) to cycle the key signature, stepping through sharps/flats from $-7$ to $+7$ across major and minor tonic names.
+
+\subsection{Initial values and empty-project defaults of a new project}
+
+The “New project” pane of the startup chooser opens in exactly this state: tempo 120, time signature 4/4, no key signature, sample rate 48 kHz. These are only initial values; change any of them freely.
+
+\begin{itemize}
+  \item \textbf{Sample rate is five side-by-side buttons}: 44.1 / 48 / 88.2 / 96 / 192 kHz sit in one row and the one you click is the one you get; there is no dropdown list and no way to type an arbitrary Hz value, and 48 kHz is lit by default.
+  \item \textbf{Key signature is a 31-step cycle}: each click advances one step and wraps around at the end; no direct input. The order is 0 = no key signature, 1--15 = major ($-7$ to $+7$ accidentals), 16--30 = minor ($-7$ to $+7$ accidentals).
+  \item \textbf{Tap tempo}: at least two taps are needed. A gap of more than 2 seconds between two taps starts a new round, and only the last round counts; the BPM comes from that round's average interval and is clamped to 20--999.
+  \item \textbf{No double creation}: after you press “Create new project”, the primary button greys out and reads “Creating empty project…”; clicking again during that time creates no second project. Success and failure are both written back as an execution receipt.
+  \item \textbf{Model-level defaults of an empty project}: block size 256 frames, sample format Float32, equal-power $-3$ dB pan law, metronome off at volume 100, count-in 0 bars, scene launch quantization one bar, title \texttt{Untitled}, and the master bus as the only bus.
+\end{itemize}
+
+The project sample rate is fixed at creation; the device sample rate is a different thing, changed in Settings $\to$ Audio..., where it follows the project by default (see the device-rate and real-time conversion part of Troubleshooting).
+
+After opening a project, there are two ways to change the time signature: the time signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: \texttt{setTimeSignature} (top-level time signature) and \texttt{setTimeSignaturePoint} (a point in the time signature map).
+
+\subsection{Time signature changes and the overview boundary}
 
 A project uses the top-level time signature at tick 0; points in
 \texttt{time\_signature\_map} at tick $>0$ change the meter from that tick onward.
 Bar lines and timecode read \texttt{BarGrid} segment by segment, so after a 4/4 to
 3/4 change, bar length and timecode follow the new meter from that point. The
 top-bar meter readout and the piano-roll meter label still show only the top-level
-value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into an empty project; a non-empty project drops them wholesale), and a Logic import. Meter changes do not
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections, notes, audio or automation points; a project with content drops them wholesale; an out-of-range meter (numerator $>32$, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project --- the whole class is dropped, with the reason recorded), and a Logic import. Meter changes do not
+
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit --- the top-level meter changes with it, and the change point lands just after the next bar line following the playhead's bar), the MCP \texttt{setTimeSignature} (top-level meter) and \texttt{setTimeSignaturePoint} (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections,
+notes, audio or automation points; any other project drops them wholesale, and an
+out-of-range meter --- numerator greater than 32, or a denominator outside
+1/2/4/8/16/32 --- is dropped wholesale even into such a project, with the reason
+left in the import report), and a Logic import. The MCP
+\texttt{setTimeSignaturePoint} may land on any tick $\ge$ 1: a change point that
+is not on a bar line truncates the preceding bar, and inside a truncated bar the
+timecode readout refuses positions that do not exist. Meter changes do not
 alter audio duration or clip length, and do not move existing notes or clips. The
 song overview's note beat axis still uses the top-level meter; a non-empty map
 shows a notice about the meter gap. This is a registered limitation, not a failure.
 
+MCP's \texttt{setTimeSignaturePoint} is not bound by the GUI placement rule: a meter point may land on any tick $\ge 1$, including a start that is not a bar line; such a change point truncates the preceding bar (the next bar number is rounded up). Inside a truncated bar the timecode only reads beats that actually exist: converting back a beat that does not exist, or a reading beyond the truncated part, is rejected rather than fabricated. Hand-editing a project file can produce such a truncated bar as well.
+
 Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots --- ``001.02.240'' means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.
 
-Where the invalid-meter error can come from: the meter in the New Project form is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so a time-signature validation error cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
+Where the invalid-meter error can come from: the meter in the New Project form is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so a time signature validation error cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
 
 \subsection{Tempo map and realtime transport}
 
 The Tempo value in the New Project form is only the base BPM (tick 0). A project also
 stores a tempo map (\texttt{tempo\_map}): tick 0 uses the base BPM, and a point at
 tick $>0$ changes the tempo from that tick onward. The current GUI has no tempo-map
+editor; the map has three write paths: the MCP \texttt{setTempoPoint} call, a MIDI
+import and a Logic import. A MIDI tempo adoption sets no empty-project gate: tempo
+points read into a non-empty project still enter the map, which is not symmetric with
+the meter rules. Offline export, MCP master rendering and realtime transport
 editor; the map can only be written through the MCP \texttt{setTempoPoint} call or
-adopted from a MIDI import. Offline export, MCP master rendering and realtime transport
+adopted from a MIDI or Logic import into a new project.
 all use the map for tick-to-frame conversion: the transport clock consumes tempo\_map
-and changes speed at its points, so heard time and displayed transport time stay aligned.''
+and changes speed at its points, so heard time and displayed transport time stay aligned.
+
+Explicit absence: Yeban has no audio beat detection and no user-facing beat-file import. Beat timestamp files (CSV / beats.json) exist only as unwired model-layer code, with no GUI, CLI or MCP entry point, so users cannot import them; do not treat either as an existing feature. The tempo map carries no time-signature inference: neither the downbeat nor the time signature can be derived from audio or from a beat file. Onset cut points used for audio slicing are likewise only slice boundaries, not a beat grid, and they perform no BPM detection.
+
+Tap tempo only fills in the tempo of a new project in the startup chooser and never changes an existing project: a gap of more than 2 seconds between taps resets the run and discards earlier taps; the result is computed from the mean interval between the first and last tap of the current run and clamped to 20--999 BPM. The write semantics of \texttt{setTempoPoint} are: \texttt{tick} must be $\ge 1$, and tick 0 is an error---use \texttt{setTempo} for the base tempo; \texttt{bpm} set to \texttt{null} deletes the tempo point at that tick, and deleting a point that does not exist is an error; a numeric \texttt{bpm} must lie in 20--999.
 
 The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to \texttt{auto} (\texttt{project.sample\_rate()}); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project's audio sample rate is unchanged. MCP \texttt{yeban\_render\_master} uses an explicit \texttt{sampleRate} through the same override path.
 
+Tempo and timecode rules: the transport timecode accepts click-to-type seeking in four grammars --- a bare bar number, bar:beat, a three-part colon form, and BBB.BB.TTT; in the three-part form a last group $\geq$60 or written with 3 digits means bar:beat:tick, otherwise it means hours:minutes:seconds. Invalid input is loudly reported and does not seek. Hours:minutes:seconds converts at the base BPM, not by integrating the tempo map --- an explicit exception. Tap tempo only fills the new-project tempo in the startup chooser: at least 2 taps, a gap $>$2000 ms restarts the run, the mean over the total span is used, and the result is clamped to 20--999, unlike transport BPM editing, which loudly rejects out-of-range values. The default BPM is 120; the transport readout shows two decimals and accepts decimals, and it is only the base \texttt{project.bpm} --- with a tempo map it does not follow the playhead tempo. MCP \texttt{setTempo} writes the base tempo and \texttt{setTempoPoint} writes map points: \texttt{bpm} \texttt{null} deletes a point, a missing key is not a deletion, tick $\geq$1, and deleting a missing point errors. The tempo map is piecewise constant with step changes and no ramps.
+
 \screenshot{ch02-new-project-details}{The New Project form showing the four inputs: tempo, key signature, time signature and sample rate}
 
+
+The project-side \texttt{audio\_config.block\_size} has five slots (64/128/256/512/1024 frames); the device buffer override has six (up to 2048 frames), see Chapter 11.
 
 \section{Themes and Appearance}
 
@@ -222,14 +426,28 @@ Yeban's interface colours and texture switch from the Settings menu; a pick appl
 
 \begin{itemize}
   \item \textbf{Settings $\to$ Theme}: eight runtime palettes; the current theme is ticked in the menu, the change applies at once and is written back to the settings file, so it survives the next launch.
-  \item \textbf{Settings $\to$ Texture}: Flat / Physical, two stops that only change how raised the controls look, not the colours; effective for this session only, never written to the settings file.
+  \item \textbf{Settings $\to$ Texture}: Flat / Physical, two stops that change the material and how raised the controls look, and adjust some surface, accent and text colour tokens; they do not switch the selected theme. Flat is the default; Physical takes effect only on Brand / Default, and other themes automatically display as Flat; effective for this session only, never written to the settings file.
 \end{itemize}
 
-The eight themes (menu name → launch value): Default (\texttt{default}), Brand (\texttt{brand}), Ink Mooring (\texttt{inkmoor}), Lone Smoke (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Native (\texttt{native}). The default theme is the \texttt{yeban} palette; \texttt{--theme yeban} is an alias for the same theme.
+The eight themes (menu name → launch value): Default (\texttt{default}), Brand (\texttt{brand}), Ink Mooring (\texttt{inkmoor}), Lone Smoke (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Native (\texttt{native}). The default theme is the \texttt{yeban} palette; \texttt{--theme yeban} is an alias for the same theme. By source they fall in two groups: \texttt{default} (that is, \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} and \texttt{plume} are color values hardcoded in the UI tokens; \texttt{material}, \texttt{fluent}, \texttt{cupertino} and \texttt{native} take colors from Slint's built-in \texttt{Palette}. \texttt{native} in fact also takes the \texttt{Palette} colors; it does not follow the system's high-contrast setting.
 
 At startup the theme is decided in this order: the \texttt{--theme} launch argument first, then the theme last picked from the menu, and finally the default theme. Note that \texttt{--theme} only overrides this one launch and is not written back to settings; to keep a choice, pick it from the menu. The texture's initial value likewise comes from the \texttt{--texture} launch argument (\texttt{flat} / \texttt{physical}).
 
-What does not exist, so do not look for it: there is no one-click dark / light switch — a light palette is only registered, it cannot be switched to at runtime — and there is no font-size setting. Also note that \texttt{--theme} picks a runtime palette, a different layer from the Slint build-time style (fixed at build time by \texttt{SLINT_STYLE}); the two do not substitute for each other.
+What does not exist, so do not look for it: there is no one-click dark / light switch — a light palette is only registered, it cannot be switched to at runtime — and there is no font-size setting. Also note that \texttt{--theme} picks a runtime palette, a different layer from the Slint build-time style (fixed at build time by \texttt{SLINT_STYLE}); the two do not substitute for each other. Likewise there is no high-contrast mode, no UI scaling / font-size scaling setting, and no reduce-motion switch.
+
+\section{Screen Reader and Keyboard Accessibility}
+
+The interface joins the operating system's accessibility tree (AccessKit) through Slint's accessibility support, so a screen reader sees control roles, labels and default actions rather than pixels. The annotation convention is: interactive controls carry an \texttt{accessible-role} (button, slider, switch, tab, and so on), an \texttt{accessible-label} (the label the screen reader speaks, including shortcut hints such as ``Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)''), and a stable \texttt{accessible-id}; major controls also carry \texttt{accessible-action-default}, and triggering it from the screen reader is the same as clicking. Measured in the current source, the interface files contain 804 \texttt{accessible-label}, 815 \texttt{accessible-role} and 420 \texttt{accessible-action-default} annotations.
+
+State changes are announced through banners: the operation-receipt banner and the engine-error banner both carry the banner role (\texttt{toast-banner} / \texttt{engine-error-banner}), so a screen reader speaks a new banner as a status notification instead of leaving you to hunt in the status bar.
+
+On the keyboard side, focus scopes (FocusScope) divide keyboard ownership between panels; global shortcuts and the pass-through rules while a text field has focus are covered in Chapter 9. Almost every transport and editing action you can click also has a shortcut or a command-palette entry.
+
+To audit the element list, the launch flag \texttt{--dump-elements} prints the semantic element registry to standard output, one element per line in a stable order, ready to compare item by item with what the screen reader sees.
+
+What does not exist, so do not look for it: there is no one-click dark / light switch — a light palette is only registered, it cannot be switched to at runtime — and there is no font-size setting; there is currently no high-contrast mode either (that mode is not implemented yet). Also note that \texttt{--theme} picks a runtime palette, a different layer from the Slint build-time style (fixed at build time by \texttt{SLINT_STYLE}); the two do not substitute for each other.
+
+Three more entry points belong here: the \texttt{--print-theme} launch argument prints the requested theme, the effective palette source and the Slint style actually compiled into this binary, and is the only way to verify the runtime palette against the \texttt{SLINT_STYLE} build-time style; interface scaling follows the system \texttt{scale_factor}, invalid values fall back to 1.0, and there is no separate scaling or font-size setting (no CLI switch, settings item or environment variable); the \textbf{Settings $\to$ Language} submenu lists nine entries (中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch), the current language is ticked, and picking one switches at once and persists to \texttt{settings.language} for the next launch.
 
 \section{Undo Is Versioning: the Time Machine}
 
@@ -237,41 +455,63 @@ Yeban has no separate "version history" feature: every edit is a commit, and und
 redo merely move along that commit chain.
 
 \begin{itemize}
-  \item \textbf{Undo}: Cmd/Ctrl+Z; \textbf{Redo}: Cmd/Ctrl+Shift+Z (Ctrl+Y also redoes on Windows/Linux).
+  \item \textbf{Undo}: Cmd/Ctrl+Z; \textbf{Redo}: Cmd/Ctrl+Shift+Z (Cmd+Y and Ctrl+Y also redo on every platform, macOS included).
   \item \textbf{Arrangement Time Machine (Undo Tree)}: Edit $\to$ Arrangement Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.
 \end{itemize}
 
 When there is nothing to undo or nothing to redo, the \textbf{Undo} and \textbf{Redo} buttons in the transport bar dim and cannot be clicked: the enabled state uses the theme accent colour and the disabled state the dim token (\texttt{skin-text-dim}); the buttons' accessibility default action is not gated, so a screen reader can still fire it while the button is disabled (the host loudly refuses on empty history). The state is not guessed by the UI: after every commit the host writes the two booleans ``can undo'' and ``can redo'' from the undo stack reading, and the buttons only follow those readings. The screen-reader labels are ``Undo (Cmd/Ctrl+Z)'' and ``Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
-The Time Machine\index{Time Machine (undo history)} draws only the first-parent chain of the current branch (a linear undo history), at most 6 nodes: click any drawn version node to
-return the project to that state. If there are too many older versions to fit, the
-panel reports how many were not drawn rather than pretending all are shown. The multi-branch view is not yet exposed — do not expect to switch branches or commit here. The history graph is saved with the project; by default it keeps at most \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) and prunes the oldest on each append, so old versions are not preserved forever.
+The Time Machine\index{Time Machine (undo history)} draws only the first-parent chain of the current branch (a linear undo history), at most 6 nodes (including the branch head itself): click any drawn version node to
+return the project to that state; from the branch head, clicking the farthest drawn node undoes at most 5 steps at once. Versions on non-active branches are not drawn; when an anonymous branch (\texttt{anon-*}) is the active one, its first-parent chain is drawn like any other branch's. If there are too many older versions to fit, the
+panel reports how many were not drawn rather than pretending all are shown. The multi-branch view is not yet exposed — do not expect to switch branches or commit here. The history graph is saved with the project; by default it keeps at most \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) and prunes back toward that limit on each append, so old versions are not preserved forever. Pruning candidates are only commits reachable from a single branch head (shared ancestors of several branches and the branch heads themselves are never pruned), taken shallowest first: after an anonymous fork, the undone commits on the old branch are exactly such candidates and can be pruned even though they are newer than the shared history --- it is not global-oldest-first. If there are too few candidates, less is pruned: 1024 is a target, not a hard cap, and the graph can stay above it.
 
-Every 256 commits also records a snapshot placeholder reference (\texttt{SNAPSHOT\_INTERVAL}): it is only a deterministic digest of the ops, carries no snapshot payload, and there is no restore-from-snapshot path — deep undo still replays ops one by one along the first parent.
+Every 256 commits also records a snapshot placeholder reference (\texttt{SNAPSHOT\_INTERVAL}): it is only a deterministic digest of the ops, carries no snapshot payload, and there is no restore-from-snapshot path — deep undo still replays ops one by one along the first parent. Treat it as a checkpoint marker for determinism checks, not as a backup or a restore point you can return to.
 
 Continuing to edit after undoing derives an \textbf{anonymous branch} from the version you
 returned to (named \texttt{anon-<commit ULID>}): the old branch head stays where it is as a
-read-only island, and the undone operations are preserved for good rather than thrown away.
+read-only island, and the undone operations are subject to the same 1024-commit pruning and are thrown away once pruned.
 Undo therefore only moves the cursor back; it never deletes history.
+
+read-only island, and the undone operations stay on the old branch head. Moving the cursor itself deletes no commit; but as noted above, history pruning can eventually remove those single-head commits, so they are not preserved for good. Undo only moves the cursor back; deletion happens only when pruning over the limit.
 
 The same operation cannot be undone twice: undo walks back along the first-parent chain of
 the current branch head, where each operation appears once; pressing undo again at the
 root only reports honestly that there is no history left to undo.
 
-Versions on anonymous branches are not drawn in the Time Machine, so they cannot be
-clicked either — versions on a non-active branch are currently unreachable: there is no
+Versions on non-active branches (including an anonymous branch that is no longer active) are not drawn in the Time Machine, so they cannot be
+clicked either and are currently unreachable: there is no
 branch-switching entry at all (branch switching is not wired), so there is no way to continue from such a version. Only the drawn nodes are versions you can click back to.
 
 If you edit after undoing, the edit forks a new branch: the versions you had undone on the old branch are no longer reachable — neither by redo nor by clicking them in the Time Machine; the panel only draws the active branch's first-parent chain.
 
 
-A node's label is the commit message --- not a version number, a date, or an index; commits with identical or empty messages are indistinguishable on the graph. Reopening a project re-derives the cursor from the saved document against the history graph, so a state undone but not yet redone before closing stays undone — and stays redoable — after reopening. A new project starts with an empty history, and opening another project swaps in that project's own graph; there is no ``clear history'' action. The panel's ``rollback not wired'' does not contradict the manual's ``click a node to return to that version'': clicking a node only moves the cursor --- older commits stay redoable --- while ``rollback'' in the panel means submitting a rollback or branch-switch action, which is not wired. The 10,000-step cap on a single undo or redo applies only to the MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} \texttt{steps} parameter; the GUI cannot reach it (node jumps are at most 6 steps, keyboard moves one step at a time).
+A node's label is the commit message --- not a version number, a date, or an index; commits with identical or empty messages are indistinguishable on the graph. Reopening a project re-derives the cursor from the saved document against the history graph, so a state undone but not yet redone before closing stays undone — and stays redoable — after reopening. A new project starts with an empty history, and opening another project swaps in that project's own graph; there is no ``clear history'' action. The panel's ``rollback not wired'' does not contradict the manual's ``click a node to return to that version'': clicking a node only moves the cursor --- older commits stay redoable --- while ``rollback'' in the panel means submitting a rollback or branch-switch action, which is not wired. A single undo or redo is capped at 10,000 steps. The MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} \texttt{steps} parameter defaults to 1, an explicit 0 is illegal and rejected, and the effective range is 1..=10,000 (larger values execute as 10,000). The GUI can reach the cap too: the keyboard moves one step at a time and a node click from the branch head undoes at most 5 steps, but after a deep undo, clicking an upper node redoes up to 10,000 steps at once.
 
 When there is nothing to undo or redo, the \textbf{Undo} and \textbf{Redo} buttons in the transport bar dim and cannot be clicked.
 
 The Time Machine popup's one-step Undo and Redo buttons behave differently: with no history to undo or redo they show ``Nothing to Undo'' / ``Nothing to Redo'' and dim, yet clicking still dispatches one undo or redo step, and when the host refuses it says so loudly in the status bar and the module receipt. Only the two transport-bar buttons are truly disabled and cannot be clicked.
 
+Versioning is the commit graph and nothing else: there are no named versions, named checkpoints or milestone markers — to keep a milestone with a name, use Save As and keep a separate project file. To compare two versions of an arrangement, the MCP tool \texttt{compare\_song\_snapshots} diffs two Songmap snapshots (the \texttt{get\_song\_overview} result, passed as-is) as an A/B comparison, listing per-bar deltas and additions/removals; it is read-only and does not change the project.
+
+The caps and the refusal surface for committing, undo and redo are registered here together. One commit carries at most 250000 sub-operations (\texttt{MAX\_COMMIT\_OPS}); exceeding the cap is refused loudly (\texttt{BatchTooLarge}), never silently truncated, and the way out is to commit in batches (each batch is still one undo step) or to narrow the selection. A single MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} call undoes or redoes at most 10000 steps (\texttt{MAX\_STEPS}), and \texttt{steps} defaults to 1; \texttt{steps} must be an integer of at least 1 --- 0, a negative number or a non-integer is rejected as \texttt{InvalidParameterRange}, while a value above 10000 is clamped and executed as 10000 steps. When an undo or redo is refused, the reason belongs to the \texttt{UndoRefusal} surface: \texttt{NoHistory} (no history left to undo), \texttt{NoRedo} (nothing to redo, the cursor is already at the head), \texttt{NoBranch} (the active branch is not in the commit graph, which is uninitialized or was damaged externally), \texttt{NotAtCommitBoundary} (the undo position does not fall on a commit boundary), \texttt{Model} (the model layer refused, the project is unchanged), \texttt{StateMismatch} (the redo stack no longer matches the current project --- typically after saving an undone project and reopening it, when redo is refused), \texttt{RolledBack} (a multi-step undo or redo failed midway, the whole batch is rolled back, and project and cursor return to their pre-batch state), \texttt{Serialization} (writing the project container failed) and \texttt{BatchTooLarge} (one commit carried more sub-operations than the cap). The branch labels \texttt{main} and \texttt{无分支} in the history panel and the top bar are fixed identifiers: the main branch always shows \texttt{main}, and with no active branch it always shows \texttt{无分支}; both keep their original text and are not localized, so all nine interface languages show these two literals.
+
+AI/MCP edits that go through the proposal path do not land on the main line until they are merged. The MCP surface for that review is three tools: \texttt{yeban\_list\_proposals} (read-only; lists the unmerged proposals, optionally filtered by \texttt{kind}), \texttt{yeban\_merge\_proposal} (requires \texttt{proposalId}; \texttt{commitMessage} is optional; merging changes the active project in memory, so check \texttt{persisted} in the receipt and save the project when it is false), and \texttt{yeban\_reject\_proposal} (requires \texttt{proposalId} and a non-empty \texttt{reason}; the proposal is rejected and archived). Proposal-creating tools that accept \texttt{autoMerge} default to false, meaning they only create the proposal and leave the project unchanged pending merge; \texttt{autoMerge} true merges within the same call instead of waiting for a separate merge step.
+
+Collaboration stops there: Yeban has no in-project comment threads, no annotations pinned to the timeline or to tracks, and no simultaneous multi-user editing. Do not look for a reply box on a proposal or a version node --- reviewing a proposal means merging or rejecting it, not discussing it in a thread inside the project.
+
 \screenshot{ch02-undo-tree}{The Undo Tree graph with a historical node selected and highlighted}
+
+\subsection{Accessibility overview}
+
+Accessibility ids follow the naming convention \texttt{<area>-<index>-<control>} (for example \texttt{track-N-trim}). Focusable controls and labelled controls can be reached and named by a screen reader; not every visible readout has a screen-reader role. The table below is a snapshot of the current state and does not promise full coverage (the code carries 827 \texttt{accessible-id} and 71 \texttt{a11y-id} literal assignments).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Arrangement pan readout & Hover tooltip only, no screen-reader role \\
+Undo/redo buttons & Screen-reader labels, see above \\
+\end{tabular}
+
+A proposal (Musical PR) is in one of three states, open/merged/rejected: a rejection record is kept, not deleted. There are nine kinds (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze); each proposal is built on an isolated branch \texttt{ai/proposal-\{ulid\}}, and the proposal drawer lists only unmerged proposals. The four MCP proposal tools: \texttt{yeban\_list\_proposals} is read-only, lists only unmerged proposals, can filter by kind, and loudly rejects an illegal kind; \texttt{yeban\_merge\_proposal} and \texttt{yeban\_reject\_proposal} merge and reject; \texttt{yeban\_audition\_proposal} renders a dryRun audition, seconds defaulting to 10 in the range (0,30], without changing the graph or writing to disk. Unmerged proposals are stored in the container segment \texttt{proposals.json} and restored on reopen with the same id; merged/rejected ones are not stored. Merging still tries to apply the ops when the base has moved, and a conflict loudly reports CONFLICT; merging again is idempotent (alreadyMerged), a rejected proposal cannot be merged and a merged one cannot be rejected; GUI accept/discard has no commit message or rejection-reason input. There is no comment entity and no cloud sync, permissions, or multi-user real-time editing: sharing means sending a single \texttt{.yeban} container file and getting it back edited. Saving takes an exclusive write lock and a conflict reports PROJECT\_LOCKED; when two people open the same project on a shared drive, the second save is refused.
+
 
 \section{Help Topic Mapping}
 
@@ -283,7 +523,10 @@ The Time Machine popup's one-step Undo and Redo buttons behave differently: with
 \hline
 Section & Help topic \\
 \hline
+Eight entries in the File menu & \texttt{project-file-menu} \\
+
 Seven entries in the File menu & \texttt{project-file-menu} \\
+File association and double-click open & \texttt{file-association} \\
 Startup project chooser & \texttt{project-startup-chooser} \\
 Saving is atomic & \texttt{project-atomic-save} \\
 Project files and asset pool & \texttt{project-container-assets} \\

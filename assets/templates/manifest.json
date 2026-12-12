@@ -18,6 +18,17 @@
     {
       "id": "factory-keyboard-single-track",
       "name": "单轨键盘入门",
+      "name_i18n": {
+        "zh": "单轨键盘入门",
+        "en": "Single-Track Keyboard Starter",
+        "de": "Einspuriger Keyboard-Einstieg",
+        "fr": "Initiation au clavier sur une piste",
+        "es": "Iniciación al teclado de una pista",
+        "pt-BR": "Introdução ao teclado de uma faixa",
+        "ja": "シングルトラック・キーボード入門",
+        "ko": "단일 트랙 키보드 입문",
+        "ru": "Введение: клавиатура на одной дорожке"
+      },
       "relative_path": "assets/templates/入门/键盘/单轨键盘入门.yeban",
       "sha256": "4c80feae3ea916314695364080fcccc98c66c8e9668d3a19a1a9e068390deac8",
       "size_bytes": 3025,
@@ -30,6 +41,17 @@
     {
       "id": "factory-drum-machine-starter",
       "name": "鼓机入门",
+      "name_i18n": {
+        "zh": "鼓机入门",
+        "en": "Drum Machine Starter",
+        "de": "Drumcomputer-Einstieg",
+        "fr": "Initiation à la boîte à rythmes",
+        "es": "Iniciación a la caja de ritmos",
+        "pt-BR": "Introdução à caixa de ritmos",
+        "ja": "ドラムマシン入門",
+        "ko": "드럼 머신 입문",
+        "ru": "Введение: драм-машина"
+      },
       "relative_path": "assets/templates/入门/鼓机/鼓机入门.yeban",
       "sha256": "6129d2ddcba2b4382f106134a1de0bb66292887d1d51c25d0882f07b030f6220",
       "size_bytes": 3214,
@@ -40,5 +62,5 @@
       "note": "工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
     }
   ],
-  "note": "工厂工程模板：README 与两个入门模板（单轨键盘、鼓机）。每个 .yeban 作为独立 item 登记许可证与 SHA-256，与其它资产同口径；模板从“从模板新建”入口以未命名副本打开，原文件不回写。"
+  "note": "工厂工程模板：README 与两个入门模板（单轨键盘、鼓机）。每个 .yeban 作为独立 item 登记许可证与 SHA-256，与其它资产同口径；工厂模板名随界面语言本地化（name_i18n，九语闭集，zh 为原文名），读取侧缺失译文时回退 name 并响亮记诊断。模板从“从模板新建”入口以未命名副本打开，原文件不回写。"
 }

@@ -267,6 +267,10 @@ pub struct UndoPort {
     last_origin: RefCell<Option<OpOrigin>>,
     /// ⭐ **会话的 CAS 资产池**（容器里 `assets/{sha256}` 的字节；任务单 `#132`）。
     assets: RefCell<Vec<(AssetHash, Arc<Vec<u8>>)>>,
+    /// 清理未引用资产移出的字节暂存（2016847）：撤销恢复索引时对账移回池。
+    retired_assets: RefCell<Vec<(AssetHash, Arc<Vec<u8>>)>>,
+    /// 曾被清理移出的哈希（重做清理时据此把字节再次移出池）。
+    retired_hashes: RefCell<std::collections::BTreeSet<AssetHash>>,
     /// ⭐ 工程包内嵌用户预制（T-FIX-806）：打开工程时随归档一起换入，供运行期
     embedded_presets: RefCell<Vec<(String, Vec<u8>)>>,
     /// ⭐ 工程容器里的未合并提案段（`proposals.json` 原始字节，T-FIX-2004527）：
@@ -294,6 +298,8 @@ impl UndoPort {
             open: Cell::new(false),
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
+            retired_assets: RefCell::new(Vec::new()),
+            retired_hashes: RefCell::new(std::collections::BTreeSet::new()),
             embedded_presets: RefCell::new(Vec::new()),
             proposals: RefCell::new(None),
             last_diagnostics_export: Arc::new(Mutex::new(None)),
@@ -315,6 +321,8 @@ impl UndoPort {
             open: Cell::new(false),
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
+            retired_assets: RefCell::new(Vec::new()),
+            retired_hashes: RefCell::new(std::collections::BTreeSet::new()),
             embedded_presets: RefCell::new(Vec::new()),
             proposals: RefCell::new(None),
             last_diagnostics_export: Arc::new(Mutex::new(None)),
@@ -341,6 +349,96 @@ impl UndoPort {
         pool.sort_by(|left, right| left.0.cmp(&right.0));
         pool.dedup_by(|left, right| left.0 == right.0);
         *self.assets.borrow_mut() = pool;
+        self.retired_assets.borrow_mut().clear();
+        self.retired_hashes.borrow_mut().clear();
+    }
+
+    /// 未引用资产清单（2016847；判定单一定义在 `yeban_model::asset_audit`）。
+    #[must_use]
+    pub fn unreferenced_assets(&self) -> Vec<yeban_model::asset_audit::UnreferencedAsset> {
+        let Some(project) = self.try_project() else {
+            return Vec::new();
+        };
+        let graph = self.graph();
+        let pool = self.assets.borrow();
+        yeban_model::asset_audit::unreferenced_assets(
+            &project,
+            Some(&graph),
+            pool.iter()
+                .map(|(hash, bytes)| (hash, u64::try_from(bytes.len()).unwrap_or(u64::MAX))),
+        )
+    }
+
+    /// 清理未引用资产（2016847）：提交 `RemoveAsset`（一步撤销）并把池字节
+    /// 移入 retired 暂存；无未引用资产 ⇒ 空操作返回空清单。
+    pub fn cleanup_unused_assets(
+        &self,
+        now_ms: u64,
+    ) -> Result<Vec<yeban_model::asset_audit::UnreferencedAsset>, UndoRefusal> {
+        let items = self.unreferenced_assets();
+        if items.is_empty() {
+            return Ok(items);
+        }
+        let project = self.project();
+        let ops: Vec<Op> = items
+            .iter()
+            .filter(|item| item.indexed)
+            .filter_map(|item| {
+                project
+                    .assets
+                    .get(&item.hash)
+                    .map(|previous| Op::RemoveAsset {
+                        asset_hash: item.hash.clone(),
+                        previous_asset: previous.clone(),
+                    })
+            })
+            .collect();
+        if !ops.is_empty() {
+            self.commit_ops(now_ms, "cleanup_unused_assets", ops)?;
+        }
+        let mut pool = self.assets.borrow_mut();
+        let mut retired = self.retired_assets.borrow_mut();
+        for item in &items {
+            if let Some(index) = pool.iter().position(|(hash, _)| hash == &item.hash) {
+                let entry = pool.remove(index);
+                self.retired_hashes.borrow_mut().insert(item.hash.clone());
+                retired.push(entry);
+            }
+        }
+        Ok(items)
+    }
+
+    /// 对账 retired 暂存：索引恢复 ⇒ 字节回池；池已有 ⇒ 丢弃暂存副本。
+    fn reconcile_retired_assets(&self) {
+        let Some(project) = self.try_project() else {
+            return;
+        };
+        let mut pool = self.assets.borrow_mut();
+        let mut retired = self.retired_assets.borrow_mut();
+        retired.retain(|(hash, _)| !pool.iter().any(|(pool_hash, _)| pool_hash == hash));
+        let mut index = 0;
+        while index < retired.len() {
+            if project.assets.contains_key(&retired[index].0) {
+                let entry = retired.remove(index);
+                pool.push(entry);
+            } else {
+                index += 1;
+            }
+        }
+        // 重做清理：索引再次消失且哈希曾被清理 ⇒ 字节再次移出池。
+        let retired_hashes = self.retired_hashes.borrow();
+        let mut index = 0;
+        while index < pool.len() {
+            if retired_hashes.contains(&pool[index].0)
+                && !project.assets.contains_key(&pool[index].0)
+            {
+                let entry = pool.remove(index);
+                retired.push(entry);
+            } else {
+                index += 1;
+            }
+        }
+        pool.sort_by(|left, right| left.0.cmp(&right.0));
     }
 
     /// 内容寻址登记一份资产字节：同哈希已在池里 ⇒ ⛔ 不重复登记，返回 `false`。
@@ -783,6 +881,7 @@ impl UndoPort {
             }
         };
 
+        self.reconcile_retired_assets();
         let display_after =
             if !outcome.changed() && matches!(&*self.session.borrow(), UndoBackend::Local(_)) {
                 display_before

@@ -16,7 +16,7 @@
 あるいは単に再生可能なファイルとして残すためである。本章では各書き出しルートが何を出力し、その結果を
 どのように検証するかを解説する——「完了」という表示だけでは、正しく書き出されたとは限らないからである。
 
-\section{オーディオ書き出し（WAV / MP3 / OGG）}
+\section{オーディオ書き出し（WAV / BW64 / FLAC / MP3 / OGG）}
 
 \subsection{フルミックスを書き出す}
 
@@ -26,40 +26,56 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 \begin{itemize}
   \item \textbf{出力パス}：Cmd/Ctrl+O で参照・選択できる。
   \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
-  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動位深モードではプロジェクト設定（\texttt{project.audio\_config.bit\_depth}）に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
+  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度モードではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。
+  \item \textbf{長さ（書き出し長さ）}：秒単位で指定。既定の長さはプロジェクトの可聴末尾に従う。その末尾が 1 時間（3600 秒）を超える場合はエラーも警告もなく静かに 60:00 に切り詰められるため、1 時間を超える作品では長さを明示するか分割して書き出す必要がある。
+  \item \textbf{長さ（フレーム単位）}：コマンドラインの \texttt{--wav-frames <n>} でフレーム単位の書き出し長を指定する（正確なフレーム数、そのまま使用し、秒$\times$サンプルレート換算はしない）。\texttt{--wav-seconds} とは排他（どちらか一方のみ指定）。
   \item \textbf{チャンネル}：\texttt{1}（モノラル）/ \texttt{2}（ステレオ）、既定はステレオ。
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
-  \item \textbf{形式（WAV / BW64）}：可逆出力のコンテナ形式を WAV と BW64 から明示的に選択する。
+  \item \textbf{形式}：五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）から選択する。
   \item \textbf{ADM データディレクトリ}：BW64 書き出し時に \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} を含むディレクトリを指定する（WAV 選択時は空にする）。
-  \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。
+  \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
 
-出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0、モノラルおよびステレオ書き出しに対応）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV / FLAC）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
+出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0、モノラルおよびステレオ書き出しに対応）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
+
+ビット深度とディザは WAV と同様に BW64 にも適用されます。FLAC は 16/24 ビットのみで、\texttt{32f} は 16 ビットで書き出されます。
+
+この二つの非可逆パラメータは固定で変更できません。MP3 のビットレート 192 kbps と OGG の quality 4.0 が製品の既定値で、GUI・CLI・MCP のいずれにも対応するスイッチはありません。
+
+マスタリングには非同期の対偶入口もある。\texttt{yeban\_render\_master\_start} がバックグラウンドレンダリングを投入して \texttt{renderId} を返し、\texttt{yeban\_render\_master\_status} が \texttt{renderId} で進捗と結果をポーリングする。正確な挙動は \path{docs/mcp/tools/yeban_render_master_start.md} と \path{docs/mcp/tools/yeban_render_master_status.md} を参照。
+ファイルが 4 GiB を超えると RF64 ヘッダーに自動で切り替わる（RIFF の上限は 4 GiB $-$ 1）。 ファイル名に \texttt{.rf64} 拡張子を付けても直接 RF64 になる。 界面に RF64 ボタンはなく、この切替は自動であり、選択も無効化もできない。
 
 \screenshot{ch08-export-wav-dialog}{「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示}
+
+書き出しにメトロノームのクリックは含まれません。オフライン書き出しはプロジェクト自体だけをレンダリングするため、メトロノームがオンでもクリックが書き出しファイルに混ざることはなく、書き出しにメトロノームを含める／含めないのスイッチもありません。ライブ再生と録音モニターには影響しません。
+
 
 \subsection{形式・ビット深度・ディザ}
 
 \begin{itemize}
-  \item \textbf{形式／コンテナ}: 出力パスが \texttt{.mp3} / \texttt{.ogg} で終わる場合は
-        サフィックスで対応する非可逆コーデックを選びます。可逆出力ではダイアログで
-        \textbf{WAV / BW64} を明示的に選択し、ADM データディレクトリとの整合性が必須です：
+  \item \textbf{形式／コンテナ}: ダイアログには五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）
+        があります。出力パスが \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} で終わる場合は
+        サフィックスが形式ボタンより優先され、それ以外は形式ボタンがコンテナを
+        決めます。ADM データディレクトリとの整合性が必須です：
         \textbf{BW64} を選んだ場合は ADM データディレクトリ（\texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna}）
         の指定が必須であり、\textbf{WAV} を選んだ場合は ADM データディレクトリを空にする必要があります。
         不整合な組み合わせは 1 バイトも書かずに明確に拒否されます。
-  \item \textbf{ビット深度}: \texttt{16} / \texttt{24} / \texttt{32f}。自動位深では
-        プロジェクトのビット深度（\texttt{project.audio\_config.bit\_depth}）に従い、
+  \item \textbf{ビット深度}: \texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度では
+        プロジェクトのビット深度に従い、
         プロジェクト未読込時のみ \texttt{24} になります。裸の \texttt{32} は拒否されます。
-        ここでは 32 ビットは浮動小数点コンテナだけなので、\texttt{32f} が曖昧でない表記です。
-  \item \textbf{ディザ}: 16/24 ビット整数出力には常に TPDF ディザが付き、
-        オフスイッチはありません。\texttt{32f} はそのまま通します。
+        ここでは 32 ビットは浮動小数点コンテナだけなので、\texttt{32f} が曖昧でない表記です。FLAC は \texttt{16} / \texttt{24} のみを受け付けます。\texttt{32f} では WAV か BW64 を選び、\texttt{32f} と FLAC を組み合わせないでください。
+  \item \textbf{ディザ}: WAV/BW64 の 16/24 ビット整数出力には常に TPDF ディザが付き、
+        オフスイッチはありません。FLAC は決定的な丸めを使い TPDF は付きません。
+        \texttt{32f} は WAV/BW64 でそのまま通します。
   \item \textbf{ADM}: BW64 専用です。出力サフィックスが \texttt{.mp3} / \texttt{.ogg}
         の場合、または形式が WAV のまま ADM ディレクトリが指定されている場合は、
         1 バイトも書く前に明確に拒否します。
 \end{itemize}
 
-ビット深度は文字列として厳密に比較されるため、\texttt{32F} や \texttt{f32} も拒否され、コマンドラインでも同じ誤りは同じ理由で失敗する。サンプルレート・ビット深度・長さのいずれかが使えない場合、書き出しはメッセージを出して失敗し、\textbf{ファイルは書かれない}。途中まで書かれたファイルも、黙って別のビット深度に変えることもない。
+ビット深度は文字列として厳密に比較されるため、\texttt{32F} や \texttt{f32} も拒否され、コマンドラインでも同じ誤りは同じ理由で失敗する。サンプルレート・ビット深度・長さのいずれかが使えない場合、書き出しはメッセージを出して失敗し、\textbf{ファイルは書かれない}。途中まで書かれたファイルも、黙って別のビット深度に変えることもない（現在の唯一の例外は下記の FLAC 32f が 16 ビットで書かれる場合）。
+
+形式の境界を一か所にまとめる（実際に書かれたファイルが基準）：\texttt{.wave} と \texttt{.rf64} の拡張子も使え、WAV のペイロードが 4 GiB を超えると自動で RF64 コンテナに切り替わる。\texttt{32f} を選んで拡張子が \texttt{.flac} の場合、現在実際に書かれるのは 16 ビット PCM である（FLAC は 16/24 ビットでしか書かれず、24 ビットで書くには 24 ビットを選ぶ）。納品前に実際のビット深度を確認し、32f で書かれたとは主張しないこと。書き出しのサンプルレートはプロジェクトのサンプルレートと等しくしかできず、変えたい場合は先にプロジェクト側を変える。プロジェクトのレートは 44100/48000/88200/96000/192000 Hz の五つだけで、176.4 kHz も 384 kHz もない。MP3 は CBR 192 kbps 固定、OGG は quality 4.0 固定で、どちらも調整できず VBR の選択肢もない。streaming $-14$ LUFS や EBU R128 $-23$ LUFS のような名前付きプリセットには GUI/CLI/MCP の入口がなく、\texttt{--loudness-target} に自分で数値を入れる。書き出しチャンネルはモノラルかステレオだけで、5.1 マルチチャンネル書き出しはなく、BW64/ADM でも変わらない。
 
 \texttt{.mp3} / \texttt{.ogg} は非可逆です：MP3 は 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 /
 44.1 / 48 kHz の九種のみを受け付け、88.2 / 96 / 192 kHz のプロジェクトは
@@ -68,6 +84,22 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 深度はエンコーダ入力の精度であってマスターではありません。
 
 そのようなプロジェクトでは \texttt{wav}（任意のプロジェクトレート）か \texttt{ogg}（Vorbis は 1 Hz〜192 kHz）を選ぶ。
+
+\subsection{タグとカバーアート：埋め込まれない}
+
+書き出しではメタデータタグを書かず、カバーアートも埋め込みません。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
+
+実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。
+\subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
+
+\begin{itemize}
+  \item \textbf{画面でのミックス全体の既定名}：別のパスを指定しない場合、名前はプロジェクト名から作られます——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} と制御文字はそれぞれ \texttt{-} になり、前後の空白と末尾の \texttt{.} を除きます。空になった場合は \texttt{ui-export.wav}、そうでなければ先頭 100 文字に \texttt{.wav} を付けます。
+  \item \textbf{MCP のマスター既定名}：\texttt{yeban\_render\_master} で出力パスを省略すると \texttt{<プロジェクトファイルの stem>.master.<format>} となり、プロジェクトファイルと同じフォルダに置かれます。
+  \item \textbf{対応する拡張子の全体}：\texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} の 7 つだけを受け付けます（大文字小文字は区別しません）。それ以外は書き出し前に明確に拒否され、1 バイトも書きません。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
+  \item \textbf{MIDI のメタデータ}：著作権メタイベントにプロジェクトの作者を書き（空なら書きません）、セクションマーカーをその位置に書き（テキストが空なら省きます）、各トラックにトラック名を付けます。並列形式では指揮トラック名がプロジェクト名になり、名前が空なら \texttt{Yeban Conductor} です。
+  \item \textbf{MusicXML のメタデータ}：楽譜のタイトルは \texttt{work-title}（空なら書きません）、作曲者は \texttt{creator type="composer"}（プロジェクトの作者、空なら書きません）に書きます。
+  \item \textbf{ADM は画面と MCP で異なります}：画面とコマンドラインは WAV では空欄、BW64 では ADM データフォルダを必須にします。MCP では \texttt{adm} を省略でき、\texttt{bw64} も ADM なしで書き出せます。その場合レシートの \texttt{admNote} が ADM ブロックを書いていないことを明示します。
+\end{itemize}
 
 \subsection{出力先が既に存在する場合はどうなるか}
 
@@ -85,27 +117,97 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 書き出しレシート（受領証）には実測値が記載される。フレーム数、真のピーク（True Peak）\index{トゥルーピーク上限 (true peak ceiling)}、リミッターの作動量、
 そして出力先パスである。これらの数値は入力欄の値を転記したものではなく、実際のレンダリングから計測されたものである。
 リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。
-注意：真のピークとリミッターの読み値は GUI のレシートにのみあり、CLI の \texttt{exported-wav:} 行にはない。
+注意：既定の \texttt{exported-wav:} 行には真のピークとリミッターの読み値が入りません。ラウドネス目標を与えると別行の \texttt{loudness:} が \texttt{truePeak=} を出し、\texttt{--debug} または \texttt{--log-file} を付けるとリミッターが叩いたサンプル数も出ます。GUI のレシートには常に両方があります。
 
-\section{書き出しプリセットとバッチ書き出し}
+\subsection{メタデータ・BEXT・既定ファイル名}
 
-書き出しプリセットはコマンドラインにしかありません。グラフィック界面には書き出しプリセットの管理画面も、「ラウドネス + マスタリング」を再利用できる保存先もありません。界面の「ファイル $\to$ ネイティブプリセット...」は音色とエフェクトのプリセットを扱うもので、書き出し用ではありません。
+GUI が受け付ける出力拡張子は 7 種です：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}。\texttt{.wave} は WAV の別名、\texttt{.rf64} は RF64/BW64 系の別名です。MCP の \texttt{yeban\_render\_master} は 5 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}）のみで、\texttt{flac} と \texttt{wave} はありません。プロジェクト情報フィールド自体の編集は第 2 章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
+
+\textbf{プロジェクト・メタデータ項目の行き先}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & はい & いいえ & はい & いいえ \\
+  \texttt{author} & はい & いいえ & はい & いいえ \\
+  \texttt{license} & はい & いいえ & いいえ & いいえ \\
+  \texttt{attribution} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.description} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.tags} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.created\_at\_unix\_ms} & はい & いいえ & いいえ & いいえ \\
+  \texttt{metadata.modified\_at\_unix\_ms} & はい & いいえ & いいえ & いいえ \\
+  \texttt{id} & はい & いいえ & いいえ & いいえ \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+MCP マスター書き出しだけが追加で \texttt{metadata.created\_at\_unix\_ms} と \texttt{id} を消費します（BEXT に書き込み、下表参照）。\texttt{metadata.tags}、\texttt{metadata.description}、\texttt{license}、\texttt{attribution} は \texttt{.yeban} プロジェクトファイル内だけに残り、WAV/BW64・MIDI・ステム manifest には埋め込まれません。GUI の WAV/BW64 書き出しはプロジェクト・メタデータを一切読みません。
+
+\textbf{BEXT（bext）項目：書くのは MCP Pcm24 のみ}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & 空 & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, 全て 0 & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+BEXT を書くのは MCP Pcm24 マスタリングのみです。MCP Float32 は書かず、GUI BW64 は bext パラメータを明示的に空で渡し、GUI の通常 WAV には Bext ブロックが一切ありません。
+
+\textbf{入口と既定ファイル名}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+GUI WAV 参照ダイアログ & \texttt{ui-export.wav} \\
+ALS ヘッドレス書き出し & \texttt{ui-export.als} \\
+Logic ヘッドレス書き出し & \texttt{ui-export.logicx} \\
+MCP マスター（プロジェクトと同じディレクトリ。プロジェクトパスが無ければ \texttt{master.master.<format>}） & \texttt{<stem>.master.<format>} \\
+MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\section{書き出しスイッチとバッチ書き出し}
+
+名前付きの書き出しプリセットはありません。コマンドラインと MCP にあるのは書き出しスイッチ一式（名前付きプリセットではありません）だけで、グラフィック界面にも書き出しプリセットの管理画面や「ラウドネス + マスタリング」を再利用できる保存先はありません。界面の「ファイル $\to$ ネイティブプリセット...」は音色とエフェクトのプリセットを扱うもので、書き出し用ではありません。
 
 \subsection{ラウドネス目標・トゥルーピーク上限・マスタリングクリッパー}
 
-\texttt{--export-wav} にこの三つのスイッチを付けることが書き出しプリセットです（MCP の \texttt{yeban\_render\_master} と同じ定義）。
+\texttt{--export-wav} にこの三つのスイッチを付けることは書き出しスイッチ一式です（名前付きプリセットではありません）（MCP の \texttt{yeban\_render\_master} と同じ定義）。
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}：ラウドネス正規化\index{ラウドネス正規化 (loudness normalization)}の目標、$-70$ から $0$。レンダリング後にゲインを掛けて目標に合わせ、$0{,}5$ LU を超えて外れたらファイルを書かずに明確に失敗します。指定しなければ正規化しません。
+  \item \texttt{--loudness-target <lufs>}：ラウドネス正規化\index{ラウドネス正規化 (loudness normalization)}の目標、$-70$ から $0$。レンダリング後にゲインを掛けて目標に合わせ、$0{,}5$ LU の許容差チェックは、ゲインが目標で決まった場合にだけ実行され、その場合に限り許容差を超えて外れたらファイルを書かずに明確に失敗します。トゥルーピーク上限が勝つ場合はどれだけ外れても失敗とは判定されず、レポートが差をそのまま報告します。指定しなければ正規化しません。
   \item \texttt{--true-peak-ceiling <dbtp>}：トゥルーピーク上限、$\le 0$ が必須。上限が勝つ場合はゲインを下げます（目標未達は想定内で、そのまま報告します）。上限だけを与えた場合は上限だけを掛け、ラウドネスは上げません。
-  \item \texttt{--mastering-clipper <spec>}：マスタリングクリッパー\index{マスタリングクリッパー (mastering clipper)}段。カンマ区切りの \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）。省略したキーは既定値（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、レポートの \texttt{reachableIntegratedLufs} がそのパラメータでの到達上限を示します。このスイッチは \texttt{--loudness-target} と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。
+  \item \texttt{--mastering-clipper <spec>}：マスタリングクリッパー\index{マスタリングクリッパー (mastering clipper)}段。カンマ区切りの \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）。省略したキーは既定値（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、MCP \texttt{render\_master} は \texttt{data.loudness.reachableIntegratedLufs}（同じ場所の \texttt{reachability} が原因と対処を示します）でそのパラメータでの到達上限を示します。CLI の WAV レシートにこのフィールドはありません。このスイッチは \texttt{--loudness-target} と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。MCP 側の真のピーク上限は $-1.0$ dBTP に固定され、個別に指定するパラメータはありません。つまりこの三つのスイッチは CLI に MCP より一段多い自由度を与えます。 これは書き出し前のマスタリング段で、第 3 章のデバイスチェーンにある Soft clipper と同じパラメータを持ちますが、置き場所が違います。ここの \texttt{oversample} サブキーはクリッパー内部のオーバーサンプリングであり、dBTP トゥルーピーク測定の基準（こちらは $16\times$）ではありません。
+
+注意：ラウドネスプリセット選択入口はなく数値目標のみである。MCP 真ピーク上限は $-1.0$ dBTP 固定で、単独設定は CLI \texttt{--true-peak-ceiling} のみである。
 \end{itemize}
+
+曲全体の概観にある LUFS カーブは小節ごとのモーメンタリー（400 ms）最大値であり、積分カーブでもショートタームカーブでもない。曲の積分ラウドネスとして読んではならない。
+
+トゥルーピーク測定の基準：書き出し/マスタリングは $16\times$ オーバーサンプリング（汎用検出器の既定 $8\times$、リアルタイムメーター $4\times$）で、三者は零点数 dB ずれることがあります。納品では書き出しレポートが正です。マスタリング正規化には硬い拒否条件があり、いずれもエラーとなりファイルは書かれません。チャンネル数が 2 でない場合はダウンミックスせず拒否（モノラル＋ラウドネス目標は硬く拒否）、K 重み付け係数のないサンプルレートは拒否、マスターが無音（ラウドネス測定不能）は拒否、正規化後に非有限サンプルが出た場合は拒否します。
 
 \subsection{バッチ書き出し：一度の呼び出しで複数の出力}
 
-バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば \texttt{--export-wav} と \texttt{--export-midi} を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。同じ出力先の衝突は引数検査の段階で拒否されるので、後ろの出力が前の出力を上書きすることはありません。\texttt{--export-wav} が別の出力と同じ出力先を指す場合や、\texttt{--export-midi} が \texttt{--save-as} と同じパスを指す場合は用法エラーです。バッチでは「先に MIDI、その後にプロジェクト保存」の順序が固定なので、この二つは決して同じパスを指してはいけません。
+バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば \texttt{--export-wav} と \texttt{--export-midi} を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。次の同一パス対は引数検査の段階で拒否され、いずれも用法エラーです。\texttt{--export-wav} が別の出力と同じ出力先を指す場合、\texttt{--export-midi} が \texttt{--save-as} と同じパスを指す場合、\texttt{--export-musicxml} が \texttt{--save-as} と同じパスを指す場合です。バッチでは「先に MIDI、その後にプロジェクト保存」の順序が固定なので、この二つは決して同じパスを指してはいけません。
 
 バッチの各出力はそれぞれ自分の出力先に書き、どれも「ついで」に書かれるものではありません。レポート行は実際に書いたものを出力ごとに示し、書かなかったものは明示的に報告され、黙って飛ばされることはありません。
+
+窓も MCP セッションも要らない書き出し口が三つあります：\texttt{--export-musicxml <パス>} はプロジェクトを MusicXML（\texttt{.musicxml} テキスト）として、\texttt{--export-lyrics <パス>} は歌詞のタイムラインを LRC（語 + タイムスタンプ）として書き出し、\texttt{--export-song-overview <パス.json>} と \texttt{--export-song-overview-html <パス.html>} は曲全体の概要を JSON と単一ファイル HTML にそれぞれ書き出します。
 
 \subsection{書き出し中：経過秒数とキャンセル}
 
@@ -120,8 +222,7 @@ WAV 書き出し中に再度書き出しをクリックすると、はっきり�
 \subsection{ステムを使う場面}
 
 「ファイル $\to$ ステムを書き出し...」（File $\to$ Export Stems...）は、別のプログラムでのミキシングや
-マスタリングのために、信号を出せる各トラック（ソースノード・トラックに加え、内容がありマスターバスに到達するバス／グループ・トラック（AuxReturn バスは既定では書き出されず、スキップ一覧にのみ載ります。includeBuses: true で書き出します））を個別の WAV ファイルへとレンダリングする。\textbf{入力を持ち
-マスターバスへ到達できるバス／グループ・トラックには、バス・ステムも書き出される}：内容はそのトラックが
+マスタリングのために、信号を出せる各トラック（ソースノード・トラックに加え、内容がありマスターバスに到達する補助リターン・トラック（includeBuses: true を明示した場合のみ。AuxReturn トラックは既定では書き出されず、スキップ一覧にのみ載ります））を個別の WAV ファイルへとレンダリングする。\textbf{includeBuses: true を明示すると、入力を持ちマスターバスへ到達できる補助リターン・トラックにはステムも書き出される}：内容はそのトラックが
 マスターバス上で実際に寄与している信号（入力の合計がそのトラック自身の経路を通ったもの）であり、
 加工前の入力そのものではない。マスターバス、空のトラック、ソース以外のノードはファイルを生成しないが、
 スキップ一覧（\texttt{skippedTracks}）に一件ずつ名前が記載される——これはトラックの欠落ではない。
@@ -159,6 +260,8 @@ WAV 書き出し中に再度書き出しをクリックすると、はっきり�
         スクリプトは、ファイル名ではなく manifest の \texttt{trackId} を使ってください。
 \end{itemize}
 
+命名テンプレートはありません：上記のステム命名規則は固定で設定できず、フルミックスのファイル名は手入力で、\texttt{\{title\}} や \texttt{\{date\}} のようなテンプレート変数もありません。一括納品で別の命名方式が必要な場合は、書き出し後にファイル名を変更してください。
+
 \subsection{出力ディレクトリ：ファイルの落とし場所}
 
 すべてのステムと manifest は、サブディレクトリを作らず 1 つの出力ディレクトリに
@@ -194,6 +297,8 @@ WAV 書き出し中に再度書き出しをクリックすると、はっきり�
 トラックの最初のデバイスに統合するか、デバイスの順序を変更してから、再度
 書き出してください。
 
+\textbf{書き出しは凍結ベイクを読みません：}フルミックスとステムのオフライン書き出しはどちらもライブソースから再レンダリングし、凍結ベイク（\texttt{yeban-frozen-bake-<track>.wav}）を消費しません。プラグインが欠けている場合やレンダリングが非決定的な場合、書き出し結果は凍結状態の再生と異なることがあります。「先に凍結してから書き出すと安定する」は成り立たず、凍結が影響するのは再生だけです。
+
 \subsection{GUI の出力ディレクトリ：選択ダイアログと固定のフォールバック}
 
 GUI では、「ファイル $\to$ ステムを書き出し...」を選ぶと、まずフォルダーを尋ねられます。
@@ -202,7 +307,7 @@ GUI では、「ファイル $\to$ ステムを書き出し...」を選ぶと、
 何も書き込まれず、エラーも報告されません。ステムには、フルミックス WAV 書き出しの
 ようなフォーマット／ビット深度／サンプルレートのオプションダイアログはありません。
 パラメーターは CLI／MCP パスにだけ存在します（\texttt{--export-stems}、
-\texttt{--stems-track-ids}、\texttt{trackIds}、\texttt{dryRun}）。
+\texttt{--stems-track-ids}、\texttt{trackIds}、\texttt{dryRun}、\texttt{includeBuses}）。
 
 フォルダー選択ダイアログが利用できない場合（ヘッドレスビルドや MCP 駆動の実行）、
 書き出しは固定ディレクトリにフォールバックします。MCP ツール \texttt{yeban\_export\_stems} はこのフォールバックを使いません。\texttt{outDir} が欠けていると、呼び出しを明確にエラーで拒否します。
@@ -235,7 +340,7 @@ GUI でステム書き出しを開始したとき、既定のステムフォル�
 警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。レシートの各 \texttt{stem:} 行には \texttt{path=}・\texttt{fileName=}・\texttt{bytes=} も含まれており、manifest を開かなくても書き出されたファイルを直接照合できる。manifest にはさらに各ステムの \texttt{sha256} と合計 \texttt{bytesTotal} が含まれ、両方の証拠が互いに補完し合う。
 
 \begin{tipbox}
-\textbf{上級・自動化向けリファレンス（構造化レシートのフィールドと並列レンダリング）}：GUI の常駐レシートは\textbf{1 行}の構造化行 \texttt{module:action=export-stems:outcome=ok:...} で、\texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（必要に応じ \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；警告がある場合はさらに \texttt{durability\_warnings} と \texttt{durability\_warning}、\texttt{strip\_warnings} と \texttt{strip\_warning}）を持つ。永続化警告は三つの面に現れます。テキストレシートの \texttt{committed=true durability=warning} 行、GUI レシートの \texttt{durability\_warnings} と \texttt{durability\_warning} の二つのフィールド、manifest と MCP の \texttt{durabilityWarnings} キーです。警告がなければトラックを個別に列挙しない。\texttt{skippedTracks} のトラック別列挙は MCP/CLI のレシートだけで、GUI は件数だけを出す。\texttt{stripWarning} がある場合、構造化レシートには機械可読な \texttt{reason} フィールドも含まれ、GUI レシートの \texttt{strip\_warning} は最初の警告トラックのトラック名と \texttt{trackId} を挙げる。複数トラックのステム書き出しは並列実行され（CLI では \texttt{--render-threads} で並列数を制御可能）、大規模プロジェクトの書き出しを高速化できる。
+\textbf{上級・自動化向けリファレンス（構造化レシートのフィールドと並列レンダリング）}：GUI の常駐レシートは\textbf{1 行}の構造化行 \texttt{module:action=export-stems:outcome=ok:...} で、\texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（必要に応じ \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；警告がある場合はさらに \texttt{durability\_warnings} と \texttt{durability\_warning}、\texttt{strip\_warnings} と \texttt{strip\_warning}）を持つ。永続化警告は三つの面に現れます。テキストレシートの \texttt{committed=true durability=warning} 行、GUI レシートの \texttt{durability\_warnings} と \texttt{durability\_warning} の二つのフィールド、manifest と MCP の \texttt{durabilityWarnings} キーです。警告がなければトラックを個別に列挙しない。\texttt{skippedTracks} のトラック別列挙は MCP/CLI のレシートだけで、GUI は件数だけを出す。\texttt{stripWarning} がある場合、構造化レシートには機械可読な \texttt{reason} フィールドも含まれ、GUI レシートの \texttt{strip\_warning} は最初の警告トラックのトラック名と \texttt{trackId} を挙げる。複数トラックのステム書き出しは自動的に並列実行され（最大 4 スレッド、設定不可）、大規模プロジェクトの書き出しを高速化できる。\texttt{--render-threads} は \texttt{--export-wav} のレンダリングスレッド数だけを制御する。
 \end{tipbox}
 
 \begin{figure}[htbp]
@@ -267,33 +372,96 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 
 \section{MIDI、Logic、ALS：他の DAW との交換}
 
-\subsection{MIDI：標準 SMF の書き出し}
+\subsection{MIDI：標準 SMF の書き出しと読み込み}
 
-「ファイル $\to$ MIDIファイルを書き出し...」は、現在のプロジェクトを標準 MIDI ファイル（SMF\index{標準 MIDI ファイル (SMF)} 1）として書き出します。コンダクタートラックは tick 0 にテンポと拍子の基準を書き、プロジェクトの \texttt{tempo\_map} と \texttt{time\_signature\_map} の tick $>$ 0 における変化点も書き出します。実際に書き出し可能な MIDI コンテンツ（音符または CC）を持つ可聴トラックにはそれぞれ 1 つの MTrk が与えられ、不可聴トラックは丸ごと除外されますがチャンネルスロットは保持されます。明示された音符チャンネルは音符ごとに保持され、チャンネル未指定の音符だけがトラックスロットにフォールバックし、ドラムトラックは ch9 に強制されます。PPQ はプロジェクトと一致します（960）。音符以外の構造が SMF に収まる保証はありません。プロジェクト全体が必要な場合は \texttt{.yeban} コンテナを使い続けてください。スライドはピッチベンド曲線に折り込まれます（標準 E0 キャリア）。トラックの最大ベンドが ±2 半音を超える場合、エンコーダはそのチャンネルの tick 0 に RPN ピッチベンド感度（CC 101/100/6/38）を書き、すべてのベンドを新しい範囲に換算します（上限 24 半音）。書き出しは調号（プロジェクトの調）、タイトル（プロジェクトのタイトルをコンダクタートラック名として）、著作権表示（プロジェクトの著者名を FF 02 として）も書き込みます。空文字列は書きません。
+「ファイル $\to$ MIDIファイルを書き出し…」は、現在のプロジェクトを標準 MIDI ファイル（SMF\index{標準 MIDI ファイル (SMF)} 1）として書き出します。コンダクタートラックは tick 0 にテンポと拍子の基準を書き、プロジェクトの \texttt{tempo\_map} と \texttt{time\_signature\_map} の tick $>$ 0 における変化点も書き出します。実際に書き出し可能な MIDI コンテンツ（音符または CC）を持つ可聴トラックにはそれぞれ 1 つの MTrk が与えられ、不可聴トラックは丸ごと除外されますがチャンネルスロットは保持されます。明示された音符チャンネルは音符ごとに保持され、チャンネル未指定の音符だけがトラックスロットにフォールバックし、ドラムトラックはチャンネル 9 に強制されます。PPQ はプロジェクトと一致します（960）。音符以外の構造が SMF に収まる保証はありません。プロジェクト全体が必要な場合は \texttt{.yeban} コンテナを使い続けてください。スライドはピッチベンド曲線に折り込まれます（標準 E0 キャリア）。トラックの最大ベンドが ±2 半音を超える場合、エンコーダはそのチャンネルの tick 0 に RPN ピッチベンド感度（CC 101/100/6/38）を書き、すべてのベンドを新しい範囲に換算します（上限 24 半音）。書き出しは調号（プロジェクトの調）、タイトル（プロジェクトのタイトルをコンダクタートラック名として）、著作権表示（プロジェクトの著者名を FF 02 として）も書き込みます。空文字列は書きません。
+
+拍子の分母が 2 の冪でない場合、その点を飛ばすのではなく SMF 書き出し全体が失敗します（\texttt{UnsupportedTimeSignature}）。通常の入口ではそのようなプロジェクトは作れず、プロジェクトファイルを手で編集した場合にだけ起こります。
+
+「ファイル $\to$ MIDIファイルを書き出し...」は、現在のプロジェクトを標準 MIDI ファイル（SMF\index{標準 MIDI ファイル (SMF)} 1）として書き出します。コンダクタートラックは tick 0 にテンポと拍子の基準を書き、プロジェクトの \texttt{tempo\_map} と \texttt{time\_signature\_map} の tick $>$ 0 における変化点も書き出します。実際に書き出し可能な MIDI コンテンツ（音符または CC）を持つ可聴トラックにはそれぞれ 1 つの MTrk が与えられ、不可聴トラックは丸ごと除外されますがチャンネルスロットは保持されます。明示された音符チャンネルは音符ごとに保持され、チャンネル未指定の音符だけがトラックスロットにフォールバックし、ドラムトラックは ch9 に強制されます。PPQ はプロジェクトと一致します（960）。音符以外の構造が SMF に収まる保証はありません。プロジェクト全体が必要な場合は \texttt{.yeban} コンテナを使い続けてください。スライドはピッチベンド曲線に折り込まれます（標準 E0 キャリア）。トラックの最大ベンドが ±2 半音を超える場合、エンコーダはそのチャンネルの tick 0 に RPN ピッチベンド感度（CC 101/100/6/38）を書き、すべてのベンドを新しい範囲に換算します（上限 24 半音）。書き出しは調号（プロジェクトの調）、タイトル（プロジェクトのタイトルをコンダクタートラック名として）、著作権表示（プロジェクトの著者名を FF 02 として）も書き込みます。空文字列は書きません。拍子の分母が 2 の冪でない場合、SMF の書き出し全体が失敗します（UnsupportedTimeSignature）。通常の入口ではそのようなプロジェクトを作れず、手で編集したプロジェクトファイルだけが引き金になります。
 
 この GUI の入口は先にネイティブの保存ダイアログを開きます。推奨名はプロジェクトタイトルから派生します（文字・数字・空白・\texttt{-}・\texttt{\_} を残し、それ以外の文字は \texttt{-} に置換し、空のタイトルは \texttt{yeban} にフォールバックし、64 文字に切り詰めます）。既定の拡張子は \texttt{.mid} で、ダイアログで名前の変更と保存先の変更ができます。キャンセルすると何も書き込みません。拡張子を消した場合はアプリが補います。保存先ファイルがすでに存在する場合はネイティブの上書き確認ダイアログが 1 回表示され、許可したときだけ上書きします。
 
+\textbf{書き出される MIDI meta/チャンネルイベント}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+イベント & 条件 \\
+\midrule
+  \texttt{FF 02 Copyright} & プロジェクトの \texttt{author} が空でないときに書く。\texttt{attribution} は別項目で MIDI には書かない \\
+  \texttt{FF 03 TrackName} & コンダクタートラックはプロジェクトタイトル（空なら \texttt{Yeban Conductor}）。他の各トラックはトラック名を書く \\
+  \texttt{FF 05 Lyric} & 歌詞テキストのある音符ごとに 1 件 \\
+  \texttt{FF 06 Marker} & プロジェクトのセクションから生成：名前が空でなく、終了 tick が開始 tick より後、同 tick は重複排除 \\
+  \texttt{FF 08 ProgramName} & トラック名が GM 楽器名に一致すると Program Change と共に自動で書く \\
+  \texttt{FF 51 Tempo} & テンポマップの tick 0 基準と変更点 \\
+  \texttt{FF 58 TimeSignature} & 拍子マップの tick 0 基準と変更点 \\
+  \texttt{FF 59 KeySignature} & プロジェクトの調号 \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+推奨ファイル名の生成順序：まずタイトルを Unicode 文字で先頭 64 文字に切り取り、次にサニタイズし（英数字・空白・\texttt{-}・\texttt{\_} を残し、それ以外は \texttt{-} に折る）、最後に trim します。何も残らなければ（全て句読点／空白のタイトル含む）\texttt{yeban} にフォールバックします。
+書き出される CC は、読み取りが有効な（\texttt{read\_enabled}）オートメーションレーンからのみ来ます。 読み取りが無効なレーンは CC を書きません。 音量オートメーションは CC7、パンオートメーションは CC10 を書き、MidiCc レーンは元の
+コントローラー番号を使います。 名前のある曲式区間は FF 06 marker（セクションマーカー）として書き出され、他の DAW では一列のセクションマーカーとして表示されます。 空の名前や退化した区間（end\_tick $\le$ start\_tick）は書きません。
+
 \begin{tipbox}
-\textbf{上級・自動化向けリファレンス（ヘッドレス時のパス規約と CLI 書き出し）}：上書き確認を拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。
+\textbf{上級・自動化向けリファレンス（ヘッドレス時のパス規約と CLI 書き出し）}：上書き確認を拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。CLI パスの拡張子は \texttt{.mid} または \texttt{.midi} でなければならず、拡張子がない場合は \texttt{.mid} が自動で補われます。
 \end{tipbox}
+
+読み込み時、次の 13 種類のイベントは明確に破棄され、プロジェクトには入りません：ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta（poly/channel aftertouch を含む）。Text (FF 01) は内容と件数が読み出されますが落とし先がなく、やはりプロジェクトには入りません。破棄の理由は読み込みレポートに種類ごとに英語の理由文字列で示され、界面の損失要約に何件破棄されたかが表示されます。
 
 \subsection{MIDI の読み込み}
 
-「ファイル $\to$ MIDIファイルを読み込み...」は SMF ファイルを読み込みます。GUI では先にネイティブのファイルを開くダイアログ（\texttt{.mid}/\texttt{.midi}）が表示され、キャンセルするとプロジェクトを変更せずに終了します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）にフォールバックします。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の MIDI 配置です（オーディオ配置はスキップされます）。対象トラックに配置がまったくない場合は、まず取り込み内容の長さに合わせた空の MIDI クリップと配置を作ります。非マスタートラックがまったくないプロジェクト（真に空のプロジェクト）だけが、新しい MIDI トラック、クリップ、接続を作ります。非マスタートラックすべてに配置があるのに MIDI 配置が一つもない場合、インポートは大きな警告とともに拒否され、こっそりトラックを作ることはありません。分割は入力ファイルの形で決まります。\textbf{単一の MTrk が複数チャンネルを持つ}場合は例外としてチャンネルごとに分割します。最初のチャンネルは対象トラックに残り（トラック名に「Channel 1」の接尾辞が付きます）、それ以降の各チャンネルはチャンネル番号付きの新しいトラックになります（「Channel 2」以降）。\textbf{複数の MTrk を持つ}ファイルはチャンネルでは分割せず、各 MTrk が 1 トラックになり、各音符はチャンネル値を保持します。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP の \texttt{yeban\_import\_midi} だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子は空のプロジェクトでのみ採用されます。読み込みは取り消し可能で、損失の要約が表示されます。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
+「ファイル $\to$ MIDIファイルを読み込み...」は SMF ファイルを読み込みます。GUI では先にネイティブのファイルを開くダイアログ（\texttt{.mid}/\texttt{.midi}）が表示され、キャンセルするとプロジェクトを変更せずに終了します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）にフォールバックします。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の MIDI 配置です（オーディオ配置はスキップされます）。対象トラックに配置がまったくない場合は、まず取り込み内容の長さに合わせた空の MIDI クリップと配置を作ります。非マスタートラックがまったくないプロジェクト（真に空のプロジェクト）だけが、新しい MIDI トラック、クリップ、接続を作ります。非マスタートラックすべてに配置があるのに MIDI 配置が一つもない場合、インポートは大きな警告とともに拒否され、こっそりトラックを作ることはありません。分割は入力ファイルの形で決まります。\textbf{単一の MTrk が複数チャンネルを持つ}場合は例外としてチャンネルごとに分割します。最初のチャンネルは対象トラックに残り（トラック名に「Channel 1」の接尾辞が付きます）、それ以降の各チャンネルはチャンネル番号付きの新しいトラックになります（「Channel 2」以降）。\textbf{複数の MTrk を持つ}ファイルはチャンネルでは分割せず、各 MTrk が 1 トラックになり、各音符はチャンネル値を保持します。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP の \texttt{yeban\_import\_midi} だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子はセクション・音符・オーディオ・オートメーションポイントのないプロジェクトでのみ採用されます。値域外の拍子（分子 $>32$、または分母が 1/2/4/8/16/32 のいずれでもないもの）はそのようなプロジェクトでも採用されず、理由を残してすべて破棄されます。読み込みは取り消し可能で、損失の要約が表示されます。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
+
+SMPTE 時間分度を持つ MIDI ファイルの読み込みは、解析時に \texttt{UnsupportedTimecode} として大きく拒否されます。黙って換算されることはありません。ファイル内の SMPTE オフセット（FF 54）も、モデルに対応フィールドがないため破棄されます。これは「外部タイムコード同期なし」とは別で、前者は読み込みエラー、後者はライブ同期の方針です。
+
+SMPTE タイムコードと SMF format 2 はサポートされていません。SMPTE タイムコード分割のファイルや format 2（Sequential）のファイルは、読み込み時に理由とともに明確に拒否されます（\texttt{crates/yeban-midi/src/midi.rs}）。無言でスキップしたり、4/4 として読み取ったりすることはありません。
+
+tick 0 は \texttt{bpm} を書き、tick $>$ 0 は変更点を書きます。既存の音符は絶対 tick を保ちますが、聴感上の長さは新しいテンポに従います。
+
+MIDI では歌詞は別の経路を通ります。書き出し時、空でない \texttt{note.syllable} を持つ音符は \texttt{FF 05} Lyric メタイベントとして書かれ、MCP ツール \texttt{yeban\_export\_midi} のレシートの \texttt{data.lyrics} はその件数です。読み込み損失サマリーの5つのバケツ \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} は、読んだ歌詞イベントの総数、音符に付いたもの、付かなかったもの、非 UTF-8 のもの、空のものです。\texttt{project.lyrics} は行単位の LRC タイムライン、\texttt{note.syllable} は音符ごとの音節で、同じフィールドではなく、\texttt{--export-lyrics} で統合されるだけであることに注意してください。読み込んだ \texttt{FF 01} テキストは conductor トラック名のフォールバックにだけ使われ、編集可能なイベントとしては保存されません。編集可能なテキストイベントには対応していません。
+
+「ファイル $\to$ MIDIファイルを読み込み...」は SMF ファイルを読み込みます。GUI では先にネイティブのファイルを開くダイアログ（\texttt{.mid}/\texttt{.midi}）が表示され、キャンセルするとプロジェクトを変更せずに終了します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）にフォールバックします。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の MIDI 配置です（オーディオ配置はスキップされます）。対象トラックに配置がまったくない場合は、まず取り込み内容の長さに合わせた空の MIDI クリップと配置を作ります。非マスタートラックがまったくないプロジェクト（真に空のプロジェクト）だけが、新しい MIDI トラック、クリップ、接続を作ります。非マスタートラックすべてに配置があるのに MIDI 配置が一つもない場合、インポートは大きな警告とともに拒否され、こっそりトラックを作ることはありません。分割は入力ファイルの形で決まります。\textbf{単一の MTrk が複数チャンネルを持つ}場合は例外としてチャンネルごとに分割します。最初のチャンネルは対象トラックに残り（トラック名に「Channel 1」の接尾辞が付きます）、それ以降の各チャンネルはチャンネル番号付きの新しいトラックになります（「Channel 2」以降）。\textbf{複数の MTrk を持つ}ファイルはチャンネルでは分割せず、各 MTrk が 1 トラックになり、各音符はチャンネル値を保持します。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP の \texttt{yeban\_import\_midi} だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子はセクション・音符・オーディオ・オートメーションポイントが一つもないプロジェクトでのみ採用されます。範囲外の拍子（分子が 32 超、または分母が 1/2/4/8/16/32 以外）は、そのようなプロジェクトでも採用されず、すべて破棄され、理由がインポート概要に残ります。読み込みは取り消し可能で、損失の要約が表示されます。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
 
 \subsection{MusicXML 読み込み：譜面から音符を読み込む}
 
-MusicXML\index{MusicXML 読み込み (MusicXML import)} 読み込みは譜面ファイルを音符に変換します。コマンドラインの \texttt{--import-musicxml <ファイル>}、または GUI のファイルメニュー「MusicXML ファイルをインポート...」から読み込めます。GUI からの読み込みでは現在選択中のトラックが使われます。読み込み先の指定がない場合は、読み込んだ音符は MIDI クリップをすでに持つ最初の非マスタートラックに入り、既存の MIDI クリップに統合されます。そのようなトラックがない場合は、フォールバックとして最初の空の非マスタートラックに新しい「Imported MusicXML」クリップが作られます。マスタートラックしかない場合は新しい「MIDI 1」トラックが作られ、非マスタートラックがすべてクリップを持っている場合はエラーになります。MIDI 読み込みと異なり、MusicXML 読み込みは MTrk やチャンネルで分割しません。譜面に MTrk の概念はなく、すべての声部の音符は単一の読み込み先クリップに統合されます。
+MusicXML\index{MusicXML 読み込み (MusicXML import)} 読み込みは譜面ファイルを音符に変換します。コマンドラインの \texttt{--import-musicxml <ファイル>}、または GUI のファイルメニュー「MusicXML ファイルをインポート...」から読み込めます。GUI からの読み込みでは現在選択中のトラックが使われます。読み込み先の指定がない場合は、読み込んだ音符は MIDI クリップをすでに持つ最初の非マスタートラックに入り、既存の MIDI クリップに統合されます。そのようなトラックがない場合は、フォールバックとして最初の空の非マスタートラックに新しい「Imported MusicXML」クリップが作られます。マスタートラックしかない場合は新しい「MIDI 1」トラックが作られ、非マスタートラックがすべてクリップを持っている場合はエラーになります。MIDI 読み込みと異なり、MusicXML 読み込みは MTrk やチャンネルで分割しません。譜面に MTrk の概念はなく、すべての声部の音符は単一の読み込み先クリップに統合されます。 インポートでは音部記号と調号は無視されます：\texttt{key} と \texttt{clef} は「既知だが未実装」の要素で、\texttt{unsupported\_elements} のカウントに入るだけで音高解析には影響しません（pitch の step/alter/octave は絶対音高です）。調号の臨時記号は alter のない音符に自動適用されないため、調号に頼って alter を省略する記譜ソフト書き出しの楽譜は、譜面の見た目と違う響きで取り込まれることがあります。
+
+\subsection{MusicXML エクスポート：プロジェクトを楽譜として書き出す}
+
+MusicXML エクスポートには GUI 入口がありません。コマンドラインの \texttt{--export-musicxml <path>}、または MCP ツール \texttt{yeban\_export\_musicxml} が現在のプロジェクトを \texttt{.musicxml} テキストとして書き出します。実際に音符を持つ MIDI トラックがそれぞれ 1 つのパートになります。ミュートされた配置（placement muted）は書き込まれず、トラック単位の mute/solo はエクスポートに影響しません。テンポと拍子は tick 0 に置かれ、テンポマップと拍子マップは tick ごとに出力されます。オーディオトラックと master トラックはスキップされて数えられ、ループ配置は展開されず最初の 1 周だけが書き出されます。既存の出力先は上書きせず拒否され、ファイルはアトミックに書かれます。
+
+エクスポートの制限を先に知っておいてください：\texttt{attributes} には \texttt{divisions} と \texttt{time} しかなく、音部記号（clef）も調号（key）も書きません。\texttt{voice} と \texttt{staff} は常に 1 で、大譜表への分割はありません。slide、pitch-bend、歌詞は書き出されず、数えられます。外部ソフトで開くとその既定の音部記号が適用されるため、低音域の音符はト音記号の譜表の下の加線に集まります。
+
+夜半には内蔵の五線譜ビューがありません。インポートにはファイルメニューの入口がありますが、エクスポートには GUI 入口がない（CLI と MCP のみ）ので、ファイルメニューに MusicXML エクスポートが見つからないのは正常です。
+コマンドラインの読み込みはウィンドウなし経路でのみ実行される。 \texttt{--import-musicxml} は \texttt{--save-as} か \texttt{--export-*} と組み合わせないと動作しない。
+
+読み込みにはさらに 4 つの口径があります。長さはファイル自身の分解能から換算されます——ファイルの \texttt{divisions} 値を 960 PPQ に拡大して四捨五入する（\texttt{ticks\_from\_units}）ため、グリッド外の値は最も近い 960 分の 1 に落ちます。装飾音（grace）は 1 tick 固定で、カーソルを進めません。\texttt{<voice>} と \texttt{<staff>} は読み取られますが、各声部を単一の目的クリップへ統合する際に破棄されます——同じ tick の異なる声部の音符はそのため重なり得ます。\texttt{.mxl}（圧縮 MusicXML）は読み込み専用で、入口は拡張子で経路を選びます。スキップ項目の伝達は一様ではありません。MCP の \texttt{yeban\_import\_musicxml} は \texttt{ignoredElements} と \texttt{unsupportedElements}（要素名と出現回数）を持ちますが、コマンドラインと画面の \texttt{imported-musicxml:} 回執行には音符数・可聴/切り詰め数・目標と所要の長さ・損失の読数だけがあり、\textbf{スキップ要素の内訳は含みません}。内訳が要るときは MCP を使ってください。
+
+\subsection{MusicXML 書き出し：クリップを譜面にする（一方向の移送、組版は生成しない）}
+
+コマンドラインは \texttt{--export-musicxml <path>}、MCP は \texttt{yeban\_export\_musicxml}。書き出しは tick と音高を運ぶだけで、記譜の組版は生成しません。
+\begin{itemize}
+  \item 各音符の \texttt{<duration>} は tick 数のままです。\texttt{<type>}・付点・連符群は生成しません。微小な値やグリッド外の値はそのまま譜面に入るため、記譜ソフトで開くと読めない値が大量に現れます。
+  \item 音高の綴りは常にシャープ形（C、C$\sharp$、D……）です。調号に応じた異名同音の綴りはなく、フラット系の調もシャープ形で読まれます。
+  \item 重なった音符（後続の音符の開始がカーソルより前）はカーソルへ繰り延べられ、\texttt{overlapping-note} として数えられます。繰り延べが変えるのは譜面上の位置で、プロジェクト内の音符は変わりません。
+  \item 確率・ラチェット・微小な長さは書き出されず、\texttt{note-probability-not-exported} と \texttt{note-ratchet-not-exported} に数えられます。
+  \item \texttt{.mxl}（圧縮 MusicXML）に書き出し経路はなく、読み込み専用です。書き出しは常に \texttt{.musicxml} テキストです。
+\end{itemize}
 
 \subsection{実験的な Logic / ALS 書き出し}
 
-どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は \texttt{--export-logic <dir>} と \texttt{--export-als <path>} のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（\texttt{experimental-logic-export} / \texttt{experimental-als-export}）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで \texttt{yeban\_export\_logic}（\texttt{experimental-logic-export}）と \texttt{yeban\_export\_als}（\texttt{experimental-als-export}）のツールが利用できます。GUI の項目はモジュールパスに書き出します（環境変数 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} が最優先、次にプロジェクトディレクトリ、未保存の新規プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/}）。GUI に保存ダイアログはありません。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。
+どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は \texttt{--export-logic <dir>} と \texttt{--export-als <path>} のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（\texttt{experimental-logic-export} / \texttt{experimental-als-export}）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで \texttt{yeban\_export\_logic}（\texttt{experimental-logic-export}）と \texttt{yeban\_export\_als}（\texttt{experimental-als-export}）のツールが利用できます。GUI の項目はモジュールパスに書き出します（環境変数 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} が最優先、次にプロジェクトディレクトリ、未保存の新規プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/}）。GUI に保存ダイアログはありません。コマンドパレットやスクリプトでメニューを迂回した場合も、アクション層は「このビルドでは未対応」と明示して拒否し、黙って何もしないことはありません。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。
 
 \begin{itemize}
   \item \texttt{--export-logic <dir>}：Logic Pro プロジェクトバンドル（\texttt{.logicx} はディレクトリ）を書き出します。\texttt{.logicx} サフィックスが欠けていれば自動で補完され、既にあれば重ねて付けません。出力は Logic Pro 12.2 で 3 トラックの人工受け入れを通過しましたが、任意のプロジェクト・バージョン・プラグイン内容に外挿しないでください。
   \item \texttt{--export-als <path>}：Gzip 圧縮された LiveSet XML（\texttt{.als}）を書き出します。出力は「Ableton 風」で、リポジトリに参照 \texttt{.als} がないため、Live 11/12 で開けるとは主張しません。
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}：Logic プロジェクトを \texttt{.yeban} として読み込みます。出力先は明示しなければなりません。配置イベントのないリージョンは仮にローテーションされ、損失表に列挙されます。正確な配置として扱わないでください。
 \end{itemize}
+
+ALS 書き出しではセクションは名前と時間だけを持つ Locator になります。セクション色は書き出されず、対応損失表の項目としてだけ現れます。セクション色が Live に残ることは期待せず、Live 側で付け直してください。
 
 これらの実験的機能を使うには、リポジトリのビルド説明に従って再ビルドしてください。3 つの非既定機能名は次のとおりです。
 \begin{itemize}
@@ -303,18 +471,32 @@ MusicXML\index{MusicXML 読み込み (MusicXML import)} 読み込みは譜面フ
 \end{itemize}
 日常の交換には MIDI と \texttt{.yeban} を優先し、実験的な書き出しを安定フォーマットとして扱わないでください。
 
+\subsection{Lyrics timeline（歌詞タイムライン）と LRC 書き出し}
+
+Lyrics timeline（歌詞タイムライン、README では「歌詞トラック」とも）は、プロジェクトレベルの行単位タイムライン \texttt{project.lyrics} です。\texttt{TrackKind} の4つ目のトラック種別ではなく、ミックスやルーティングには関与しません。このフィールドのない旧プロジェクトは空として読み込まれます。編集入口は MCP ツール \texttt{yeban\_edit\_notes} の \texttt{setLyrics} 操作で、\texttt{lines} か \texttt{lrcText} のどちらか一方を与え、各行に \texttt{startTick} と空でない \texttt{text} を厳密な昇順で並べます。空の歌詞行は不正です。GUI には現在専用の歌詞エディタはないので、メニューを探さないでください。
+
+書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。
+
+LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。
+
 \section{プロジェクトのパッケージ化とアーカイブ}
 
 \texttt{.yeban} ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および
 使用される素材はすべて1つのコンテナ内に収められ、保存はアトミックに行われる（第~\ref{ch:projects}~章参照）。したがって
-「プロジェクトを共有する」とは、その \texttt{.yeban} ファイル1つを渡すことを意味する。素材はコンテンツハッシュでコンテナ内に埋め込まれているため、別の環境で開いても無音になることはない。参照先の素材が欠けている場合、保存は書き込みを拒否し、欠けているハッシュを列挙する。
+「プロジェクトを共有する」とは、その \texttt{.yeban} ファイル1つを渡すことを意味する。素材はコンテンツハッシュでコンテナ内に埋め込まれているため、別の環境で開いても無音になることはない。保存時の素材不足は2種類に分かれます。オーディオクリップが参照するアセットが欠けている場合（アセットインデックスにない、またはバイトが欠けている）は保存を拒否し、欠けているハッシュを列挙します。一方、サンプラーの SFZ／トリガーサンプルが欠けている場合は保存が続行され、不足は保存レシート \texttt{missingSamples}（トラック、バインディング、サンプルキー、理由）に記録されます。保存時には現在のサンプラーバインディングからサンプルを再収集し、参照されなくなった古い埋め込みサンプル項目を剪定します。埋め込みユーザープリセットの収集に失敗した場合（コピーがない、または 64 KiB 超）も保存を拒否します。
 
-「診断 $\to$ プロジェクト診断レポートパッケージを出力」（Diagnostics $\to$ Export Project Diagnostics Bundle）が生成するのは
+アーカイブが実際に書き込むのは5種類の項目です：\texttt{project.json}、\texttt{history.dag}（取り消しの連鎖）、\texttt{proposals.json}（未マージの提案）、\texttt{assets/} プール、\texttt{presets/user/} の埋め込みユーザープリセット。アーカイブはアセットプール（現在参照されていないプールのバイトを含む）を保持し、このバージョンにはプロジェクト単位の未使用アセットのクリーンアップコマンドはありません。参照による剪定を行うのはテンプレートとして保存する場合だけです。コンテナの上限は、項目あたり 2 GB、アーカイブ全体で 8 GB、膨張比 100:1、項目数 4096、埋め込みユーザープリセット1件あたり 64 KiB です。超えると保存または読み込みを拒否します。
+
+「診断 $\to$ プロジェクト診断パッケージを書き出す（プロジェクトなし、既定）」（Diagnostics $\to$ Export Project Diagnostics Bundle）が生成するのは
 トラブルシューティング用のバンドルであり、作品オーディオではない。破損したプロジェクトの調査を依頼する際に添付しよう。
 
+
+プロジェクト文書も一緒に渡すときは、同じメニューの 2 番目「プロジェクト診断パッケージを書き出す（プロジェクトJSON付き）」を使う。既定の項目にはプロジェクトは含まれない。
 \section{判断比較：フルミックス WAV、ステム、プロジェクトアーカイブ}
 
 一つの作品には三つの出口があります。聴くためのもの、修正するためのもの、セッションを復元するためのものです。まず受け手が次に何をするかを尋ね、それから出口を選びます。
+
+アーカイブのサイズは無圧縮として見積もってください。\texttt{.yeban} のエントリは常に stored で、ファイルは素材の元のサイズに近くなります。また保存成功はこのマシンで再び開けることを保証しません。書き込み側の上限（65534 エントリ、1 エントリ約 4 GiB）は読み込み側（4096 エントリ、1 エントリ 2 GB）より広く、間に入ったファイルはここで \texttt{TooManyEntries} または \texttt{EntryTooLarge} で開けません（第 2 章のコンテナ上限を参照）。
 
 \begin{table}[htbp]
 \centering
@@ -325,7 +507,7 @@ MusicXML\index{MusicXML 読み込み (MusicXML import)} 読み込みは譜面フ
 \textbf{手法} & \textbf{利点} & \textbf{代償・制限} & \textbf{業界の慣行と根拠} & \textbf{Yeban での入口} \\
 \midrule
 フルミックス WAV & 1 ファイルで聴けて送れる。納品と試聴に最も直接的。 & トラック単位の修正はできない。ミキシング／マスタリング担当は最初からやり直すことになる。 & 最終納品と試聴で一般的。根拠は WAV ミックスダウンの納品としての地位。 & 「ファイル $\to$ オーディオを書き出し (WAV)...」。フレーム数、トゥルーピーク、出力先を確認する。 \\
-ステム & 信号を出せる各トラックを個別のファイルに（ソースノード・トラック＋内容のあるバス／グループ・トラック（AuxReturn は既定でスキップ）。マスターバス、空のトラック、経路のないトラックはスキップ）。ミキシング、マスタリング、共同作業者が修正できる。 & ファイル数が多く、容量も大きい。manifest とスキップ数を確認すること。 & ミキシング／マスタリングの引き渡しで一般的。根拠はステムの協業フロー。 & 「ファイル $\to$ ステムを書き出し...」。レシートと stems-manifest.json を読む。 \\
+ステム & 信号を出せる各トラックを個別のファイルに（ソースノード・トラック＋includeBuses: true の場合のみ内容のある補助リターン・トラック（AuxReturn は既定でスキップ）。マスターバス、空のトラック、経路のないトラックはスキップ）。ミキシング、マスタリング、共同作業者が修正できる。 & ファイル数が多く、容量も大きい。manifest とスキップ数を確認すること。 & ミキシング／マスタリングの引き渡しで一般的。根拠はステムの協業フロー。 & 「ファイル $\to$ ステムを書き出し...」。レシートと stems-manifest.json を読む。 \\
 プロジェクトアーカイブ & プロジェクト、ルーティング、デバイス状態を保持。修正でき、検証もできる。 & 容量が最大でバージョン依存。受け手に同じバージョンの Yeban が必要。 & 制作アーカイブと引き渡しで一般的。根拠はプロジェクトアーカイブの復元可能性。 & 「ファイル $\to$ プロジェクトを保存／別名で保存」。素材とバージョン注記を添えて渡す。 \\
 \bottomrule
 \end{tabular}
@@ -372,7 +554,7 @@ DAW 間の受け渡しでは、まず「音符を渡すか、セッションを�
 \toprule
 \textbf{手法} & \textbf{利点} & \textbf{代償・制限} & \textbf{業界の慣行と根拠} & \textbf{Yeban での入口} \\
 \midrule
-MIDI & 汎用的で、音符とドラムを編集可能。ほぼすべての DAW が受け取れる。 & オーディオ、プラグイン、デバイス状態を持たない。phonemes、probability / ratchet、loop\_config は書き出されない。 & DAW 間の交換と編曲の協業で一般的。根拠は MIDI の汎用交換としての地位。 & 「ファイル $\to$ MIDI を書き出し」。トラック対応とドラム音符を確認する。 \\
+MIDI & 汎用的で、音符とドラムを編集可能。ほぼすべての DAW が受け取れる。 & オーディオ、プラグイン、デバイス状態を持たない。phonemes、probability / ratchet、loop\_config は書き出されない。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、syllable、phonemes の 6 つのノートフィールドは MCP 経由でのみ書き込め、MIDI 書き出しには含まれません（第 4 章参照）。 & DAW 間の交換と編曲の協業で一般的。根拠は MIDI の汎用交換としての地位。 & 「ファイル $\to$ MIDI を書き出し」。トラック対応とドラム音符を確認する。 \\
 Logic プロジェクト & Logic のアレンジとプラグイン状態を保持。Apple エコシステムでの協業に便利。 & 独自フォーマットで実験的。受け手に Logic が必要で、バージョン差を確認すること。 & Logic ユーザー間の受け渡しで一般的。根拠はネイティブプロジェクトでの協業習慣。 & CLI の実験機能 --export-logic。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
 ALS & Ableton Live のセッションとデバイスを保持。電子音楽の協業に便利。 & 独自フォーマットで実験的。バージョンとプラグインへの依存が強い。 & Ableton ユーザー間の受け渡しで一般的。根拠はネイティブ Live プロジェクトでの協業習慣。 & CLI の実験機能 --export-als。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
 \bottomrule
@@ -383,7 +565,31 @@ ALS & Ableton Live のセッションとデバイスを保持。電子音楽の�
 
 \noindent\textbf{結論：}音符とドラムだけでよければ MIDI、アレンジとデバイスを残したければ Logic/ALS。どちらも実験的です。先に受け手の DAW とバージョンを確認してください。
 
+書き出しはオーディオとプロジェクト交換形式のみです。ビデオコンテナ、ビデオコーデック、フレームレートのオプションはなく、ビデオファイルは生成されません。\texttt{--wav-frames} の frames はオーディオ・サンプルフレーム（レンダー長）で、ビデオフレームとは同名でも意味が違います。フレームレートで換算しないでください。
+
+\section{歌詞タイムラインと再生マーカー}
+
+\subsection{歌詞タイムラインと LRC 書き出し}
+
+歌詞タイムラインはプロジェクトに属します（\texttt{project.lyrics}）。各行は開始ティックとテキストの組です。テキストが空の行は不正（\texttt{LyricTextEmpty}）、開始ティックは厳密に昇順（\texttt{LyricStartNotAscending}）で、時間基準は 960 PPQ です。コマンドラインでは \texttt{--export-lyrics <path.lrc>} が LRC を書き出します。ヘッダーには \texttt{[ti:]}、\texttt{[ar:]}、\texttt{[by:Yeban]}、\texttt{[length:]}、\texttt{[offset:0]} が入り、タイムスタンプはセンチ秒単位で四捨五入されます。歌詞のないプロジェクトはヘッダータグだけを書き、受領証には \texttt{lines=0} と出ます。書き込みは原子的で、画面は不要です。
+
+歌詞はほかにも 3 つの経路で出入りします。MIDI 書き出しはノートの音節を \texttt{FF 05} の歌詞メタイベントとして書きます。MusicXML 取り込みは歌詞を \texttt{plan.lyrics} に集めます。SVS 合成は \texttt{score.notes[].lyric} を読み、空文字列または \texttt{'<SP>'} は休符を意味します。
+
+\subsection{再生マーカー}
+
+再生マーカー（\texttt{PlaybackMarker}：ティックと任意の名前）はプロジェクトに保存され、プロジェクトと一緒に保存されます。トランスポートバーのマーカー帯から、追加、前/次へのジャンプ、一覧からのマーカーへのジャンプ、名前の変更、削除ができます。どの操作も 1 回の取り消しで戻ります（モデル側は \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}）。第 1 章の編曲ビュー概観で触れた「セクションマーカー」がこれです。
+
+\section{MusicXML：記譜ソフトとのやり取り}
+
+\subsection{MusicXML の取り込み}
+MusicXML インポートのフォールバック手順は、本章の前半にある MusicXML インポートの小節を参照してください。MCP ツールは \texttt{yeban\_import\_musicxml} です。
+\subsection{MusicXML の書き出し}
+
+コマンドラインでは \texttt{--export-musicxml <path>}、または MCP ツール \texttt{yeban\_export\_musicxml}（\texttt{path} を渡さない場合は XML をインラインで返し、渡すと原子的に書き出して受領証に \texttt{path}/\texttt{bytes}/\texttt{sha256} を出します）。規則：音の鳴るノート付き MIDI トラックごとに 1 パート、960 PPQ、テンポと拍子は tick 0 に書き、\texttt{tempo\_map} と \texttt{time\_signature\_map} を tick ごとに出力；ミュートされた配置、オーディオトラック、マスターバスはスキップして数える；ループは最初の 1 回だけ書き出す；既存の出力先は上書きせず拒否；書き込みは原子的。MusicXML の書き出しにメニュー項目はなく、コマンドラインか MCP だけです。
+
 \section{ヘルプトピック対応表}
+
+\paragraph{歌詞とマーカーの交換規則} 歌詞はトラックではなく、プロジェクト最上位の \texttt{lyrics} タイムラインです（各行は \texttt{start\_tick} とテキスト、開始 tick は厳密に昇順）。書き込みは MCP \texttt{setLyrics} による全体置換のみ（\texttt{lines} と \texttt{lrcText} のちょうど一方）で、GUI に歌詞トラック編集や追唱表示はなく、CLI は \texttt{--export-lyrics} で LRC を書き出すのみで LRC 取り込みはありません。LRC 書き出しはタイムライン行と音符の \texttt{syllable} を統合します：同じ配置で間隔が1拍以内の隣接音節は1行に合成され、ミュート配置は跳ばされ、ループコピーは展開され、同 tick ではタイムライン行が優先します。取り込んだ MIDI 歌詞（FF 05）は音符の \texttt{syllable} に貼り戻され、最上位タイムラインには入りません。マーカーについては、書き出す SMF の FF 06 はセクション由来のみ（空名セクションは跳ばされ、同 tick では最初の1つだけ保持）で、汎用再生マーカーは SMF に入らず書き出しで失われます。取り込んだ FF 06 はセクション区間になり（同 tick では後勝ち、非 UTF-8 や長さゼロは dropped として計数）、再生マーカーは復元されません。
 
 \begin{table}[htbp]
 \centering
@@ -398,7 +604,7 @@ WAV レシートの読み方 & \texttt{export-wav-receipt} \\
 ステムを使う場面 & \texttt{export-stems-purpose} \\
 「完了」だけでなくレシートを確認する & \texttt{export-stems-receipt} \\
 プロジェクトのパッケージ化とアーカイブ & \texttt{export-project-archive} \\
-MIDI 書き出し（標準 SMF） & \texttt{export-midi-import} \\
+MIDI の読み込みと書き出し（標準 SMF） & \texttt{export-midi-import} \\
 実験的な Logic / ALS 書き出し & \texttt{export-logic-als} \\
 \hline
 \end{tabular}
@@ -412,3 +618,5 @@ MIDI 書き出し（標準 SMF） & \texttt{export-midi-import} \\
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques：納品、マスタリング、形式変換の背景。書き出し前の確認順を補う。
 \end{itemize}
+
+書き出した Logic プロジェクトのメタデータ \texttt{SurroundFormatIndex} は常に 5 で、プロジェクトの内容とは無関係です。これを根拠にサラウンドプロジェクトだと判断しないでください。

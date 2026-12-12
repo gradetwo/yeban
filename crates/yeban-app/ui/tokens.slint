@@ -28,32 +28,22 @@ export global Tokens {
 
     out property <length> top-bar-height: 48px;
     out property <length> left-rail-width: 240px;
-    out property <length> left-rail-collapsed-width: 36px;
     out property <length> right-rail-width: 280px;
-    out property <length> splitter-height: 4px;
     out property <length> status-bar-height: 24px;
 
-    out property <length> splitter-min-height: 220px;
-    out property <length> splitter-max-height: 600px;
-
     out property <int> breakpoint-full-hd: 1180;
-    out property <int> breakpoint-min: 1366;
 
     out property <float> workspace-stretch: 3.0;
-    out property <float> console-stretch: 2.0;
 
-    out property <length> space-0: 0px;
     out property <length> space-1: 2px;
     out property <length> space-2: 4px;
     out property <length> space-3: 6px;
     out property <length> space-4: 8px;
     out property <length> space-5: 12px;
     out property <length> space-6: 16px;
-    out property <length> space-7: 24px;
 
     out property <length> modal-inset: 16px;
 
-    out property <length> radius-none: 0px;
     out property <length> radius-sm: 2px;
     out property <length> radius-md: 4px;
     out property <length> radius-lg: 8px;
@@ -67,12 +57,8 @@ export global Tokens {
     out property <int> font-weight-regular: 400;
     out property <int> font-weight-medium: 500;
     out property <int> font-weight-semibold: 600;
-    out property <int> font-weight-bold: 700;
-    out property <length> tracking-none: 0px;
-    out property <length> tracking-tight: 0.2px;
     out property <length> tracking-wide: 1px;
     out property <length> tracking-eyebrow: 2px;
-    out property <length> tracking-brand: 4px;
 
     // sha256 / 字节 / 许可 / 子集口径) 见 §5c 与 `assets/fonts/LICENSES.md`; `font-ui` 仍是
     in-out property <string> font-ui: "PingFang SC";
@@ -111,29 +97,28 @@ export global Tokens {
     out property <color> skin-text-dim: texture-physical ? #a6adb4 : #b8c0ca;
     out property <color> skin-text-strong: texture-physical ? #eef1f4 : #f4f7fa;
     out property <color> playhead: ThemeState.theme == YebanTheme.brand ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.inkmoor ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.plume ? (texture-physical ? #eef1f4 : #f4f7fa) : Palette.foreground)));
-    out property <color> skin-text-faint: texture-physical ? #7f868e : #8f97a2;
-    out property <color> skin-text-on-accent: #ffffff;
 
     out property <color> skin-hairline: #ffffff.with-alpha(0.07);
-    out property <color> skin-hairline-weak: #ffffff.with-alpha(0.04);
     out property <color> skin-hover: #ffffff.with-alpha(0.05);
     out property <color> skin-active: #ffffff.with-alpha(0.10);
     out property <color> skin-scrim: #000000.with-alpha(0.35);
 
+    // 滚动条（原 arrangement/left_panel 硬编码色值收编，值逐字不变）
+    out property <color> scrollbar-groove: #3a4658;
+    out property <color> scrollbar-thumb: #7285a3;
+    out property <color> scrollbar-groove-h: #1b2230;
+    out property <color> scrollbar-thumb-h: #404c5f;
+
     out property <color> skin-inset: texture-physical ? #0d0e10 : #1a1e22;
     out property <color> skin-chip: texture-physical ? #23282e : #343a41;
     out property <color> skin-chip-hover: texture-physical ? #2c3238 : #3e444b;
-    out property <color> skin-lane-alt: texture-physical ? #191b1d : #21252a;
     out property <color> roll-lane-white: texture-physical ? #202427 : #2d3238;
     out property <color> roll-lane-black: texture-physical ? #181b1e : #272c31;
-    out property <color> skin-ghost: texture-physical ? #353b42 : #464c54;
 
     out property <color> skin-mute: texture-physical ? #b08a45 : #b3903f;
     out property <color> skin-solo: texture-physical ? #4d8f92 : #5389a4;
     out property <color> skin-arm: texture-physical ? #b0655f : #bd6a63;
     out property <color> skin-meter-low: texture-physical ? #55997f : #5aa184;
-    out property <color> skin-meter-mid: texture-physical ? #b09454 : #ab9552;
-    out property <color> skin-meter-hot: texture-physical ? #b0655f : #bd6a63;
 
     out property <color> skin-grid-row: texture-physical ? #232629 : #333941;   // 行底线（只比底色亮半档，不抢视线）
     out property <color> skin-grid-bar: texture-physical ? #2c3237 : #3d444d;   // 小节线
@@ -151,16 +136,12 @@ export global Tokens {
 
     out property <color> playing: ThemeState.theme == YebanTheme.brand ? #e2c77e : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #4e9b89 : #67a98c) : (ThemeState.theme == YebanTheme.inkmoor ? #85a794 : (ThemeState.theme == YebanTheme.plume ? #7f9483 : Palette.accent-background)));
     out property <color> selection: ThemeState.theme == YebanTheme.brand ? #f7e6b0 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #8a84b8 : #7fa0c9) : (ThemeState.theme == YebanTheme.inkmoor ? #9e97ae : (ThemeState.theme == YebanTheme.plume ? #9c93a2 : Palette.accent-background)));
-    out property <color> piano-key: ThemeState.theme == YebanTheme.brand ? #f0ebe3 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #cfc9bd : #e2e7ee) : (ThemeState.theme == YebanTheme.inkmoor ? #ccc5b4 : (ThemeState.theme == YebanTheme.plume ? #c2ad91 : Palette.foreground)));
 
 
 
     out property <color> light-bg-page: #fdfcfa;
     out property <color> light-bg-panel: #f0ebe3;
     out property <color> light-ink-0: #1a2340;
-    out property <color> light-ink-1: #2a3a5c;
-    out property <color> light-ink-2: #8a7e6e;
-    out property <color> light-line: #d9d2c6;
 
     out property <color> diff-added: #22c55e;
     out property <color> diff-removed: #ef4444;
@@ -172,7 +153,6 @@ export global Tokens {
     out property <color> record-red: ThemeState.theme == YebanTheme.brand ? #d94a4a : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #b0655f : #bd6a63) : (ThemeState.theme == YebanTheme.inkmoor ? #b4715f : (ThemeState.theme == YebanTheme.plume ? #b25c43 : #d94a4a)));
     out property <color> ok-green: (texture-physical ? #55997f : #5aa184);
     out property <color> warn-amber: (texture-physical ? #b08a45 : #b3903f);
-
 
     out property <bool> texture-physical: texture == TextureMode.physical
         && (ThemeState.theme == YebanTheme.brand || ThemeState.theme == YebanTheme.yeban);
@@ -222,14 +202,11 @@ export global Tokens {
     out property <length> radius-soft: texture-physical ? 5px : radius-sm;
     out property <color> soft-sheen: #ffffff.with-alpha(texture-physical ? 0.06 : 0.0);
 
-
     out property <color> divider-row: texture-physical ? #47535c : Theme.border-subtle;
     out property <color> divider-row-highlight: #ffffff.with-alpha(texture-physical ? 0.05 : 0.0);
-    out property <color> divider-grid: texture-physical ? #7a8694 : #ffffff04;
-    out property <color> divider-grid-strong: texture-physical ? #9ba5b0 : #ffffff0d;
     out property <brush> ruler-brush: texture-physical
         ? @linear-gradient(180deg, bg-panel, bg-shell)
-        : @linear-gradient(180deg, Theme.bg-panel, Theme.bg-panel);
+        : @linear-gradient(180deg, Theme.persona-bg-panel, Theme.persona-bg-panel);
     out property <color> ruler-ink: texture-physical ? ink-0 : #cbd5e1;
     out property <color> ruler-tick-bar: texture-physical ? #8f9aa6 : #83909e;
     out property <color> ruler-tick-beat: texture-physical ? #77828d : #6e7f8f;
@@ -276,13 +253,6 @@ export component UiTitleText inherits Text {
 
 export component UiMonoText inherits Text {
     font-family: Tokens.font-mono;
-    color: Tokens.ink-0;
-    vertical-alignment: center;
-}
-
-export component UiSerifText inherits Text {
-    font-family: Tokens.font-serif;
-    letter-spacing: Tokens.tracking-eyebrow;
     color: Tokens.ink-0;
     vertical-alignment: center;
 }
@@ -368,9 +338,6 @@ export component ImeAwareTextInput inherits TextInput {
 
 import "../../../assets/fonts/JetBrainsMono-Regular.ttf";
 import "../../../assets/fonts/NotoSerifSC-Regular-subset.otf";
-
-
-
 
 export enum PersonaMode {
     YebanDefault,
@@ -610,7 +577,6 @@ export struct PianoStepRow {
     step15: bool,
 }
 
-
 export global Theme {
     in-out property <PersonaMode> persona: PersonaMode.YebanDefault;
 
@@ -633,7 +599,7 @@ export global Theme {
             persona == PersonaMode.CubasePro   ? #24282d : #272b31
         )) : Tokens.bg-void;
 
-    out property <color> bg-panel:
+    out property <color> persona-bg-panel:
         ThemeState.theme == YebanTheme.yeban ? (Tokens.texture-physical ? #1b1d1f : (
             persona == PersonaMode.AbletonLive ? #282c32 :
             persona == PersonaMode.LogicPro    ? #2a2e34 :
@@ -654,10 +620,7 @@ export global Theme {
             persona == PersonaMode.CubasePro   ? #383e46 : #3e444c
         )) : Tokens.line;
 
-    out property <color> accent:
-        Tokens.accent;
 
-    out property <color> accent-glow: accent.with-alpha(0.08);
 
     out property <length> radius:
         persona == PersonaMode.AbletonLive ? 3px :
@@ -674,7 +637,6 @@ export global Theme {
     in-out property <bool> track-headers-on-right:
         persona == PersonaMode.AbletonLive;
 
-    in-out property <string> active-tool: "pointer"; // "pointer" | "range" | "split" | "draw"
     in-out property <string> active-dock-tab: "pianoroll";
 
     in-out property <bool> show-tooltips: true;

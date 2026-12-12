@@ -21,11 +21,11 @@ Traiter le fader comme une touche de volume universelle est l'erreur la plus cou
   box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (source) {Source / clip};
-  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
-  \node[box, right=of devices] (fader) {Fader\\relative volume};
-  \node[box, right=of fader] (bus) {Bus\\summing};
-  \node[box, right=of bus] (master) {Master\\monitor / export};
+  \node[box] (source) {Source / extrait};
+  \node[box, right=of source] (devices) {Gain de la chaîne d'appareils\\EQ / dynamique / espace};
+  \node[box, right=of devices] (fader) {Fader\\volume relatif};
+  \node[box, right=of fader] (bus) {Bus\\sommation};
+  \node[box, right=of bus] (master) {Bus maître\\écoute / export};
 
   \draw[arrow] (source) -- (devices);
   \draw[arrow] (devices) -- (fader);
@@ -33,6 +33,10 @@ Traiter le fader comme une touche de volume universelle est l'erreur la plus cou
   \draw[arrow] (bus) -- (master);
 \end{tikzpicture}
 \end{center}
+
+Le « Gain de la chaîne d'appareils » du diagramme est le niveau de travail à l'intérieur des appareils, et non le fader du mélangeur. Yeban ne propose actuellement aucun bouton de gain d'entrée modifiable sur la tranche de canal ; le gain à l'intérieur de la chaîne d'appareils provient des paramètres propres à chaque effet, détaillés aux chapitres~\ref{chap:eq} et~\ref{chap:dynamics}.
+
+Le schema omet une etape : le fader est apres les inserts et avant le pan ; ce qui arrive au bus est donc deja une stereo panoramiquee.
 
 Le « Device-chain gain » du diagramme est le niveau de travail à l'intérieur des appareils, et non le fader du mélangeur. Yeban ne propose actuellement aucun bouton de gain d'entrée modifiable sur la tranche de canal ; le gain à l'intérieur de la chaîne d'appareils provient des paramètres propres à chaque effet, détaillés aux chapitres~\ref{chap:eq} et~\ref{chap:dynamics}.
 
@@ -45,7 +49,7 @@ Chaque tranche de canal de la console de mixage (X / F8) comporte les commandes 
 \small
 \begin{tabular}{@{}p{0.20\linewidth}p{0.27\linewidth}p{0.44\linewidth}@{}}
 \hline
-Control/readout & Range and default & Behaviour \\
+Commande/relevé & Plage et valeur par défaut & Comportement \\
 \hline
 Track fader \texttt{volume\_db} & −60.0 to +6.0 dB; default 0.0 dB & Linear fader travel; 0 dB sits at about 90.9\% of travel; double-click resets to 0 dB \\
 Pan \texttt{pan} & −1.0 to +1.0; default 0.0 & Drag left/right; double-click centres \\
@@ -53,22 +57,34 @@ Mute / solo & Boolean; default false & Audition tools; they do not delete conten
 Track meter & Normalised 0.0–1.0 & Comes from the engine 	exttt{MeterFrame}; in the lower dock strip, above 0.8 turns to the warning colour (per-view thresholds below) \\
 Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\
 Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\
-\texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & Currently a static display; no editable input gain or polarity-invert action is wired \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & Une ligne modifiable : trim est un champ de texte (id d'accessibilité \texttt{track-N-trim}, validé via \texttt{mixer-trim-set}) ; Ø est un bouton d'inversion de polarité (id d'accessibilité \texttt{track-N-mixer-polarity-button}, l'action par défaut inverse la polarité) \\
+Fader de piste \texttt{volume\_db} & −60,0 à +6,0 dB ; par défaut 0,0 dB & Course linéaire du fader ; 0 dB se situe à environ 90,9 \% de la course ; double-clic pour revenir à 0 dB \\
+Panoramique \texttt{pan} & −1,0 à +1,0 ; par défaut 0,0 & Glisser à gauche/droite ; double-clic pour centrer \\
+Muet / solo & Booléen ; par défaut faux & Outils d'écoute ; ils ne suppriment pas le contenu \\
+Niveau de piste & Normalisé 0,0–1,0 & Provient du \texttt{MeterFrame} du moteur ; dans le bandeau du dock inférieur, au-dessus de 0,8 il passe à la couleur d'avertissement (seuils par vue ci-dessous) \\
+Niveaux du bus maître & Gauche/droite, chacun 0,0–1,0 & Recopiés depuis la trame master à 60 Hz \\
+Sonorité d'écoute & LUFS intégré/court terme, crête dBTP & Affichée dans la salle de contrôle ; étiquetée EBU R128 \\
+
+\texttt{trim} / \texttt{Ø} & mélangeur maximisé et tranche du dock maximisée & Le champ texte trim est modifiable et écrit réellement \texttt{input\_gain\_db} (affiche directement la valeur en dB, sans préfixe \texttt{IN:} ; sans dispositif de tranche il affiche — et les modifications sont refusées à voix haute) ; \texttt{Ø} est un bouton cliquable d’inversion de polarité \\
 \hline
 \end{tabular}
-\caption{Yeban channel-strip controls and readings}
+\caption{Commandes et relevés de la tranche de canal de Yeban}
 \label{tab:channel-strip-readings}
 \end{table}
 
 \screenshot{mixer-channel-strip}{La console de mixage est maximisée et une tranche de canal est entièrement visible : nom, IN/Ø, fader en dB, panoramique et niveau.}
 
-La position du fader et les dB ne sont pas liés de façon exponentielle : la course correspond linéairement à −60,0 à +6,0 dB. Descendre légèrement le fader à partir de 0 dB ne change les dB que très peu ; ce n'est que près du bas de la course qu'il atteint −60 dB. Lisez le nombre, et pas seulement la hauteur du capuchon.
+La course du fader correspond linéairement aux dB ($-60,0$ à $+6,0$ dB à rythme constant) : 0 dB se situe à environ 90,9 \% de la course, descendre environ 9 \% de la course depuis 0 dB atteint environ $-6$ dB, et seul le bas est $-60$ dB. Lisez le nombre, et pas seulement la hauteur du capuchon.
 
-Le niveau de piste est une valeur normalisée, et non une valeur en dBFS. Utilisez-le pour voir s'il y a un signal et s'il dépasse les limites ; lisez le pic précis et la sonorité dans la salle de contrôle — la salle de contrôle n'affiche des mesures précises que pour le bus master (LUFS intégré/court terme et crête dBTP) ; les valeurs précises de crête/RMS par piste ne sont visibles que dans les attributs d'accessibilité. Les seuils de la couleur d'avertissement varient selon la vue : dans le bandeau du dock inférieur, le niveau passe à la couleur d'avertissement au-dessus de 0,8 ; dans les lignes de piste de l'arrangement, au-dessus de 0,6 la bande médiane et au-dessus de 0,8 la bande supérieure ; le 	exttt{LedMeter} de la console colore par segment (vert en dessous de 0,65, ambre en dessous de 0,85, rouge à partir de 0,85 ; en mode plat, une couleur fixe injectée, sans bascule de seuil) ; dans la salle de contrôle, au-dessus de 0,70 la couleur d'avertissement et au-dessus de 0,85 la couleur d'alerte. La couleur d'avertissement signifie « proche du haut », et non « déjà en écrêtage ». S'il reste dans la zone d'avertissement, corrigez-le avant l'exportation.
+Le niveau de piste est une valeur normalisée, et non une valeur en dBFS. Utilisez-le pour voir s'il y a un signal et s'il dépasse les limites ; lisez le pic précis et la sonorité dans la salle de contrôle — la salle de contrôle n'affiche des mesures précises que pour le bus master (LUFS intégré/court terme et crête dBTP) ; les valeurs précises de crête/RMS par piste ne sont visibles que dans les attributs d'accessibilité ; le RMS ne figure que dans le libellé d'accessibilité du niveau de la console, tandis que le libellé du niveau du dock inférieur ne porte que la crête. Les seuils de la couleur d'avertissement varient selon la vue : dans le bandeau du dock inférieur, le niveau passe à la couleur d'avertissement au-dessus de 0,8 ; dans les lignes de piste de l'arrangement, au-dessus de 0,6 la bande médiane et au-dessus de 0,8 la bande supérieure ; le 	exttt{LedMeter} de la console colore par segment (vert en dessous de 0,65, ambre en dessous de 0,85, rouge à partir de 0,85 ; en mode plat, une couleur fixe injectée, sans bascule de seuil) ; dans la salle de contrôle, au-dessus de 0,70 la couleur d'avertissement et au-dessus de 0,85 la couleur d'alerte. La couleur d'avertissement signifie « proche du haut », et non « déjà en écrêtage ». S'il reste dans la zone d'avertissement, corrigez-le avant l'exportation.
+
+Échelle du niveau et détails du fader : la colonne normalisée fait correspondre un plancher de $-120$ dBFS à 0 et 0 dBFS à 1, soit fraction $=(\mathrm{dBFS}+120)/120$ ; le segment LED rouge à $\ge0.85$ vaut $\ge-18$ dBFS, l’ambre à $\ge0.65$ vaut $\ge-42$ dBFS, et l’avertissement du dock à 0.8 vaut $-24$ dBFS. La colonne montre le pic du quantum actuel, ni RMS ni pic maintenu ; le RMS ($\tau=300$ ms) n’apparaît que dans le texte d’accessibilité. Le maintien de pic du moteur décroît à 20 dB/s et n’est pas affiché ; la ligne repère LED décroît séparément à environ 12 dB/s (mode texture physique uniquement). Les niveaux de piste prélèvent après le fader et les inserts, avant les envois ; le niveau master, après le limiteur. La surcharge au-dessus de 0 dBFS se verrouille : cliquez le niveau master pour l’effacer, et arrêter la lecture l’efface automatiquement. Après 12 ticks consécutifs sans nouveau quantum, le niveau est stale (grisé, texte ``--''). Le fader n’a ni graduations ni chiffres d’échelle : glisser déplace 0.75 dB/px, glisser avec Shift 0.1 dB/px, les flèches 0.1 dB et les touches Page 1.0 dB ; le bas $-60$ dB n’est pas le silence (gain linéaire 0.001), et si la valeur du modèle peut sortir de la plage, l’interface la borne à $-60$..$+6$ dB. \texttt{solo\_safe} se règle dans l’en-tête de piste de l’arrangement : une piste solo-safe reste audible pendant qu’une autre est en solo, mais le mute prime sur solo et \texttt{solo\_safe}. Le badge affiche READ quand la lecture d’automation est activée et AUTO quand des couloirs existent mais que la lecture est désactivée ; lecture activée, le fader montre la valeur évaluée par l’automation.
 
 \subsection{Contrat complet des paramètres des dispositifs de la tranche de canal}
 
-Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la tranche de canal possède en outre les paramètres de dispositif suivants. Dans cette version, la plupart de ces paramètres n'ont pas de commande dans l'interface graphique : écrivez-les via le canal \texttt{DeviceParam} de MCP, ou modifiez directement les paramètres des dispositifs dans le projet. La lecture statique \texttt{IN: 0.0dB} n'est pas \texttt{input\_gain\_db} : la première n'est qu'un affichage, le second est le vrai gain d'entrée avant l'étage passe-haut.
+Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la tranche de canal possède en outre les paramètres de dispositif suivants. Dans cette version, la plupart de ces paramètres n'ont pas de commande dans l'interface graphique : écrivez-les via le canal \texttt{DeviceParam} de MCP, ou modifiez directement les paramètres des dispositifs dans le projet. La valeur de trim affichée une fois maximisée est \texttt{input\_gain\_db} lui-même : le vrai gain d'entrée avant l'étage passe-haut, affiché dans le champ de texte modifiable (id d'accessibilité \texttt{track-N-trim}).
+
+Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la tranche de canal possède en outre les paramètres de dispositif suivants. Dans cette version, la plupart de ces paramètres n'ont pas de commande dans l'interface graphique : écrivez-les via le canal \texttt{DeviceParam} de MCP, ou modifiez directement les paramètres des dispositifs dans le projet. Le champ texte trim affiche et modifie directement \texttt{input\_gain\_db} (le vrai gain d'entrée avant l'étage passe-haut, sans préfixe \texttt{IN:} ; sans dispositif de tranche il affiche — et les modifications sont refusées à voix haute).
 
 \begin{table}[htbp]
 \centering
@@ -78,17 +94,20 @@ Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la
 Paramètre & Fonction & Plage & Défaut \\
 \hline
 \texttt{input\_gain\_db} & Gain d'entrée avant l'étage passe-haut & −60–24 dB & 0 dB \\
+\texttt{output\_gain\_db} & Gain de sortie en fin de tranche (pas le fader) & −60–24 dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = contournement de l'EQ de modelage à quatre bandes ; 1 = activé & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = contournement du filtre passe-bas ; 1 = activé & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = contournement de l'étage de dynamique ; 1 = activé & 0/1 & 1 \\
 \texttt{hpf\_hz} & Fréquence de coupure du passe-haut ; $\le 0$ contourne, 20–1000 Hz est le filtrage réel & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & Fréquence de coupure du passe-bas ; 20 kHz est l'extrémité la plus transparente & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & Quantité de résonance du passe-bas & 0–1 & 0 \\
+\texttt{drive} (alias \texttt{filter\_drive}) & Drive du filtre ; correspondance à dB égaux vers +36 dB de pré-gain avec auto-compensation, différent du \texttt{tape\_drive} de chaîne & 0–1 & 0 \\
 \texttt{deq\_freq} & Fréquence centrale de la bande traitée par l'EQ dynamique & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & Seuil de déclenchement de l'EQ dynamique (niveau dans la bande) & −60–0 dBFS & −24 dBFS \\
 \texttt{deq\_cut\_db} & Atténuation maximale de l'EQ dynamique ; 0 = contournement & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & Facteur Q de la bande de l'EQ dynamique & 0,3–8 & 0,9 \\
 \texttt{deq\_ratio} & Taux de compression de l'EQ dynamique ; 1 = pas de compression & 1–20 & 4 \\
+\texttt{strip\_width} & Largeur stéréo (échelle M/S ; 0 = mono, 2 = doublée) & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & Fréquence de coupure du mono-maker ; $\le 0$ contourne & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & Gain de crête des médiums M/S ; 0 = contournement & −60–24 dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & Fréquence centrale de la crête des médiums M/S & 100–12000 Hz & 2000 Hz \\
@@ -98,7 +117,7 @@ Paramètre & Fonction & Plage & Défaut \\
 \label{tab:channel-strip-device-params}
 \end{table}
 
-Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un autre groupe de boutons d'interface : 1 est la valeur par défaut et exécute l'étage, 0 le contourne. Le passe-haut utilise la fréquence elle-même comme sentinelle d'activation, donc 0 signifie contournement et 20 Hz est un vrai filtrage, et non « éteint ». L'EQ dynamique se situe après l'EQ de modelage et avant le passe-bas ; les quatre champs \texttt{deq\_*} plus \texttt{deq\_cut\_db} et l'EQ de modelage à trois bandes du chapitre~\ref{chap:eq} sont deux jeux de paramètres distincts.
+Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un autre groupe de boutons d'interface : 1 est la valeur par défaut et exécute l'étage, 0 le contourne. Le passe-haut utilise la fréquence elle-même comme sentinelle d'activation, donc 0 signifie contournement et 20 Hz est un vrai filtrage, et non « éteint ». L'EQ dynamique se situe après l'EQ de modelage et avant le passe-bas ; les quatre champs \texttt{deq\_*} plus \texttt{deq\_cut\_db} et l'EQ de modelage à quatre bandes du chapitre~\ref{chap:eq} sont deux jeux de paramètres distincts.
 
 \section{Trois principes de la structure du gain}
 
@@ -116,7 +135,7 @@ Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un 
 \item Mettez la piste actuelle en solo et confirmez qu'il y a un signal ; le niveau ne devrait pas être à zéro. S'il n'y a pas de signal, vérifiez l'extrait, l'état muet/solo et le contournement des appareils, sans toucher d'abord au fader.
 \item Vérifiez si le niveau de piste reste au-dessus de 0,8 pendant longtemps. Si c'est le cas, revenez d'abord à la chaîne d'appareils pour inspecter les paramètres de gain et d'effet, puis ramenez le fader à une position raisonnable.
 \item Équilibrez avec les faders : commencez par la voix principale, la batterie et la basse qui forment le squelette, puis placez les autres pistes autour d'elles. Ne poussez pas chaque piste de la première à la dernière.
-\item Vérifiez le bus principal et la salle de contrôle : si le niveau du bus principal reste collé en haut, si le LUFS intégré / à court terme est du même ordre que celui de la référence, et si le pic en dBTP a une marge.
+\item Vérifiez le bus maître et la salle de contrôle : si le niveau du bus maître reste collé en haut, si le LUFS intégré / à court terme est du même ordre que celui de la référence, et si le pic en dBTP a une marge.
 \item Avant d'exporter, vérifiez encore une fois le muet/solo, la piste de référence et les appareils contournés. Si l'un d'eux n'est pas remis en place, l'exportation peut différer de ce que vous avez entendu dans le projet.
 \end{enumerate}
 
@@ -126,7 +145,7 @@ Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un 
 \item \term{Utiliser le fader pour corriger l'écrêtage}\index{écrêtage numérique} : le fader ne peut que changer la taille d'un signal déjà écrêté ; il ne peut pas restaurer la forme d'onde.
 \item \term{Pousser chaque fader vers le haut} : si chaque piste passe à +6 dB, le bus principal n'écrêtera que plus tôt ; l'équilibre relatif ne nécessite pas d'augmentation globale.
 \item \term{Confondre le volume d'écoute avec le volume de mixage} : DIM/MONO/SIDE ne change que la façon dont vous écoutez. Le fader du bus principal reflète l'état du projet ; ne les confondez pas.
-\item \term{Prendre IN:0.0dB pour un bouton de gain d'entrée} : ce n'est actuellement qu'une lecture statique dans le mélangeur maximisé, sans aucune action modifiable. Pour modifier le gain d'un appareil, modifiez les paramètres de l'effet correspondant dans la chaîne d'appareils.
+\item \term{Croire que le champ trim n'est qu'un affichage} : il est modifiable et écrit réellement \texttt{input\_gain\_db}, et \texttt{Ø} est un bouton cliquable d'inversion de polarité ; sans dispositif de tranche, le trim affiche — et les modifications sont refusées à voix haute.
 \end{itemize}
 
 \section{Exercice}
@@ -139,6 +158,18 @@ Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un 
 \item Notez un passage où le niveau entre dans la zone d'avertissement de 0,8 ; vérifiez d'abord la chaîne d'appareils, puis utilisez le fader pour obtenir un équilibre relatif. Ne corrigez pas l'écrêtage avec le fader.
 \end{enumerate}
 \end{exercise}
+
+\subsection{Lire les vumètres et les faders}
+
+\begin{itemize}
+  \item \textbf{La hauteur de barre est une application lineaire, pas un pourcentage du plafond.} La barre applique le pic en dBFS de $-120$ a $0$ lineairement sur $0$ a $1$ (\texttt{peak\_fraction} dans \texttt{meters.rs} ; la borne basse est le \texttt{SILENCE\_FLOOR\_DBFS} du moteur). A $-120$ et en dessous elle reste collee en bas, a $0$ et au-dessus elle reste pleine en haut : une graduation de barre ne vaut pas un nombre fixe de decibels et on ne remonte pas au dB depuis la barre.
+  \item \textbf{Les seuils de couleur appartiennent a trois composants differents ; ne les fusionnez pas.} Le vumetre LED passe du vert a l'ambre a $0.65$ et au rouge a $0.85$ (\texttt{led\_meter.slint}) ; la tranche de voie et les vumetres de bus alertent a $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}) ; la barre du master en Control Room change plus tot, alerte rouge a $0.85$ et avertissement dore a $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Reglage fin} : maintenez Shift pendant le glissement ; le deplacement est mis a l'echelle par un facteur $0.1$ (\texttt{fine-factor} dans \texttt{fader.slint}).
+  \item \textbf{Pas au clavier} : $\uparrow$/$\downarrow$ font $0.1$ dB par appui, PageUp/PageDown font un pas plus grand (\texttt{FADER\_A11Y\_STEP\_DB} et \texttt{stepped\_fader\_db} dans \texttt{tracks\_mixer.rs}) ; chaque ecriture est quantifiee a $0.1$ dB, la precision affichee par la tranche.
+  \item \textbf{Saisie directe} : cliquez la valeur en dB de la tranche pour ouvrir un champ texte et tapez un nombre (\texttt{on\_mixer\_fader\_text}) ; une valeur hors plage est refusee (\texttt{GainOutOfRange}) et n'est jamais ramenee silencieusement a la borne.
+\item \textbf{Ballistique des vumetres} : la tenue de crete redescend de $20$ dB par seconde (taux de relachement par defaut dans \texttt{yeban-dsp/src/meter.rs}) ; la valeur RMS passe par un passe-bas du premier ordre de constante de temps $\tau=300$\,ms, puis une racine carree (\texttt{yeban-engine/src/meter.rs}). Le detecteur par defaut est construit pour $375$ quanta par seconde ; changer la frequence d'echantillonnage change le nombre de quanta, pas ces deux constantes de temps.
+\end{itemize}
+
 
 \section{Correspondance des rubriques d'aide pour ce chapitre}
 
@@ -156,7 +187,7 @@ Vérification étape par étape & \texttt{gain-check-workflow} \\
 Erreurs courantes & \texttt{gain-common-mistakes} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 2}
+\caption{Correspondance des rubriques d'aide pour le chapitre 2}
 \end{table}
 
 \section*{Lectures complémentaires}

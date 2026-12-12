@@ -5,7 +5,7 @@
 \chapter{Faixas e clips}
 \label{ch:tracks-clips}
 
-\classquote{方以类聚，物以群分。}{Book of Changes, “Appended Judgments I” (《周易·系辞上》)}{Tradução: “As coisas se reúnem segundo sua natureza; os seres se dividem segundo seu grupo.” Faixas e clips encontram seu lugar por natureza; agrupar com clareza é o que torna a edição ordenada.}
+\classquote{壹引其纲，万目皆张。}{Lüshi Chunqiu, "Using the People" (《吕氏春秋·用民》)}{Tradução: "Puxe o cordão principal da rede e todas as malhas se abrem." Nomeie faixas e clips por sua função; uma vez claro o agrupamento principal, cada edição tem seu lugar.}
 
 
 
@@ -31,14 +31,15 @@ O modelo também tem uma faixa de bus master integrada (\texttt{TrackKind::Maste
 
 A entrada Excluir faixa selecionada remove a faixa selecionada.
 
+A letra não é um quarto tipo de faixa: a ``Lyrics timeline'' (linha do tempo da letra), no nível do projeto, está na seção de mesmo nome do capítulo 8; ela não participa da mixagem nem do roteamento.
+
 \subsection{O cabeçalho da faixa}
 
-Cada faixa tem à esquerda o cabeçalho: nome, chaves mudo/solo, volume e o botão Menu da
-faixa bem à frente (para criar faixas e operar a visualização do arranjo). As operações
+O cabeçalho de cada faixa fica à esquerda por padrão: nome, chaves mudo/solo, volume e o botão Menu da faixa bem à frente (para criar faixas e operar a visualização do arranjo; as opções de exibição são «Igualar a altura de todas as faixas», «Mostrar/ocultar a faixa de acordes» e «Mover os cabeçalhos para a esquerda/direita», sendo que a última move o bloco inteiro de cabeçalhos para a direita — a persona Ableton já começa à direita). As operações
 da própria faixa (renomear, excluir, armar gravação, inserir efeitos) ficam no menu de
 contexto do cabeçalho; "Renomear a faixa atual" também está em F2. Mudo silencia a faixa. Solo não significa “ouvir só esta faixa”: quando qualquer faixa está em solo, todas as que não estão em solo nem em “solo seguro\index{solo seguro}” são silenciadas. O botão SS do cabeçalho alterna o solo seguro — a faixa continua soando enquanto outras estão em solo — e uma importação MIDI pode ativá-lo; nesse caso, clique em SS para desligar. Várias faixas podem estar em solo ao mesmo tempo e todas soam; o mudo tem prioridade sobre o solo. Mudo e solo também podem ser operados no console do Mixer (Capítulo~\ref{ch:mixer-overview}).
 
-A preparação para gravar (Arm) vale apenas para faixas de áudio. No cabeçalho, à direita de Mudo/Solo e à esquerda do volume, há um pequeno botão Arm: vazio quando desligado; um clique o deixa vermelho e mostra \texttt{R}, indicando que essa faixa de áudio\index{faixa de áudio} receberá a gravação; outro clique o desfaz. Cada clique é uma edição desfazível, salva com o projeto. No mesmo ponto de uma faixa MIDI\index{faixa MIDI} ou auxiliar, nada muda. Arm não tem atalho próprio: a tecla \texttt{R} sozinha é a tecla de gravação da barra de transporte (iniciar/parar), não este botão.
+A preparação para gravar (Arm) vale apenas para faixas de áudio. No cabeçalho, à direita de Mudo/Solo e à esquerda do volume, há um pequeno botão Arm: o botão sempre mostra um \texttt{R}; o estado armado é indicado pelo fundo vermelho, indicando que essa faixa de áudio\index{faixa de áudio} receberá a gravação; outro clique o desfaz. Cada clique é uma edição desfazível, salva com o projeto. No mesmo ponto de uma faixa MIDI\index{faixa MIDI} ou auxiliar, nada muda. Arm não tem atalho próprio: a tecla \texttt{R} sozinha é a tecla de gravação da barra de transporte (iniciar/parar), não este botão.
 
 O pan fica no cabeçalho da faixa no arranjo e também na tira de canal do mixer (Capítulo~\ref{ch:mixer-overview}). No cabeçalho, um controle «P» mostra o valor (\texttt{C}, \texttt{L50} ou \texttt{R50}) e se arrasta na horizontal, com clique duplo para voltar a \texttt{C}. Abaixo do nome da faixa, a tira sempre mostra um valor como \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50}: \texttt{C} é o centro, \texttt{L}/\texttt{R} é esquerda/direita, e o número é a porcentagem de afastamento do centro (0--100, calculada a partir do valor de pan do projeto em milésimos). Pressione essa leitura e arraste na horizontal para mudar o pan; cerca de 36 pixels (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) cobrem todo o curso e as extremidades são limitadas. A mudança só é confirmada ao soltar, como uma edição desfazível; um clique duplo na leitura volta a \texttt{C}; pressionar a leitura também seleciona a faixa. A leitura também é um controle deslizante de acessibilidade que pode ser definido diretamente de -100 a 100.
 
@@ -59,7 +60,7 @@ A altura da faixa é estado de sessão: existe apenas no processo atual. Após r
 
 \subsection{Cores das faixas}
 
-A cor da faixa é uma marca de cor salva no projeto para distinguir as faixas rapidamente. Ela aparece em dois lugares: a faixa vertical à esquerda do cabeçalho na vista de arranjo (um pouco mais larga quando a faixa está selecionada) e a pequena marca de cor em cada canal do console de mixagem. A cor do corpo dos clips é derivada da cor da faixa e não é uma configuração separada.
+Correspondência de nomes no código: campo \texttt{TrackV3.color}, operação de modelo \texttt{SetTrackColor}, ferramenta MCP \texttt{setTrackColor}. A cor da faixa é uma marca de cor salva no projeto para distinguir as faixas rapidamente. Ela aparece em dois lugares: a faixa vertical à esquerda do cabeçalho na vista de arranjo (um pouco mais larga quando a faixa está selecionada) e a pequena marca de cor em cada canal do console de mixagem. A cor do corpo dos clips é derivada da cor da faixa e não é uma configuração separada.
 
 A cor vem do campo de cor da faixa do projeto, que é opcional. A sintaxe válida é um \texttt{\#} opcional seguido de 3 ou 6 dígitos hexadecimais (sem distinção de maiúsculas e minúsculas); 3 dígitos são expandidos conforme as regras CSS. A interface normaliza a exibição para \texttt{\#RRGGBB}. Se o campo estiver ausente, vazio ou inválido (espaços, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} e semelhantes), a interface usa como fallback o cinza ardósia neutro \texttt{\#2C3A63}, sem tentar adivinhar uma cor parecida.
 
@@ -71,23 +72,39 @@ Na interface de desktop, um valor ilegal ou ausente sempre cai no azul-acinzenta
 
 Para mudar uma cor, use \texttt{setTrackColor} do MCP (\texttt{null} limpa e cai em \texttt{\#2C3A63}), ou edite \texttt{TrackV3.color} da faixa em \texttt{project.json}.
 
-\subsection{Agrupamento e recolhimento de faixas}
-
-Cada faixa tem uma faixa pai de exibição (\texttt{folder\_id}): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (\texttt{crates/yeban-model/src/project.rs}). «Não afetados» descreve a própria relação pai-filha: os botões \textbf{M} e \textbf{S} de nível de pasta, no cabeçalho da faixa, são outra coisa — um clique escreve o valor alvo na pasta e em todas as faixas descendentes, numa única operação de desfazer, então um M aceso no pai silencia o grupo inteiro (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
-
-A faixa pai de exibição vive no campo \texttt{folder\_id} da faixa (\texttt{project.rs}); \texttt{None} significa que a faixa não está recolhida em nenhuma pasta, ou seja, é uma faixa raiz. Definir ou limpar a faixa pai usa a operação de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}): ela só escreve o campo \texttt{folder\_id} e não toca nenhum campo com semântica de áudio (\texttt{ops.rs}). Cada faixa tem no máximo uma faixa pai, de modo que as relações pai-filha sempre formam uma floresta.
-
-Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma faixa pai inexistente informa \texttt{TrackNotFound}; uma faixa pai que é a própria faixa informa \texttt{FolderCycle}; subir pela cadeia de pais e voltar à própria faixa (um ciclo indireto) informa o mesmo \texttt{FolderCycle} (pré-condição em \texttt{ops.rs}; verificação de referência pendente em \texttt{project.rs}, verificação de ciclo em).
-
-A versão atual tem entradas de interface para definir uma faixa pai: o menu de contexto da faixa oferece operações de pasta (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), e o cabeçalho da faixa tem um botão de alternância de recolhimento (\texttt{track-<idx>-folder-toggle}) para recolher ou expandir uma pasta. O estado de recolhimento fica em \texttt{folder\_collapsed} (\texttt{project.rs}) e é salvo com o projeto; uma chave ausente é lida como expandido. Esta seção documenta tanto o comportamento de modelo quanto as entradas de interface que já aterrissaram.
-
-\section{Criar, mover, copiar e dividir clips}
-
 Recolorir só passa pelo MCP: a cor é gravada pela forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cujo \texttt{kind} é \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} é obrigatório e \texttt{null} limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».
+
+Também não há paleta predefinida: o campo de cor de uma faixa nova está vazio (\texttt{None}) e recai em \texttt{\#2C3A63} até ser definido; os únicos valores graváveis são as cadeias hexadecimais livres acima. Também não existe opção de ícone de faixa: as faixas não têm campo de ícone nem seletor de ícones, sua identidade é só o nome e a cor.
+
+\subsection{Agrupamento e recolhimento de faixas}
 
 O cabeçalho da faixa não exibe faixa de cor de tipo nem badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}: o tipo de faixa se distingue pelo conteúdo da faixa e pela entrada do menu de criação de faixas. Não existe glifo de ícone separado.
 
 As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), a de cena na linha de cena da vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) e a de master na tira master do mixer (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Gravá-las também é só via MCP (campo \texttt{color} das cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}); a interface não as altera.
+
+\subsection{Agrupamento e recolhimento de faixas}
+
+\section{Faixas de pasta e recolhimento}
+
+Cada faixa tem uma faixa pai de exibição (\texttt{folder\_id}): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (\texttt{crates/yeban-model/src/project.rs}). «Não afetados» descreve a própria relação pai-filha: os botões \textbf{M} e \textbf{S} de nível de pasta, no cabeçalho da faixa, são outra coisa — um clique difunde o valor alvo, no momento do clique, para a própria pasta e para todas as descendentes que existem naquele momento, numa única operação de desfazer; não é um vínculo de grupo persistente — adicionar ou mover uma faixa filha depois, ou mudar o M/S de uma filha separadamente, pode dessincronizar pai e filhas, então um M aceso no pai não garante que o grupo inteiro esteja mudo (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}). O M/S de nível de pasta só atua numa faixa com filhas; sem filhas, M/S é um interruptor normal de uma única faixa. As teclas M / S do teclado sempre alternam apenas a faixa selecionada e nunca disparam a propagação de pasta; o M/S de pasta só é acionado pelos botões do cabeçalho da faixa (e apenas se a faixa tiver filhas).
+
+Uma faixa de pasta é ela própria uma faixa MIDI, não um contêiner puro: uma faixa de pasta recém-criada tem tipo \texttt{TrackKind::Midi}, roteamento \texttt{TrackToBus} e nome padrão \texttt{Folder} (\texttt{crates/yeban-app/src/bridge.rs}); como qualquer faixa MIDI, pode conter clips e dispositivos e soar, portanto apagá-la apaga uma faixa real, não só um agrupamento. As três entradas de menu comportam-se assim: \texttt{folder-move-in} pendura a faixa selecionada sob a faixa superior mais próxima que \emph{já tem filhas}; uma faixa de pasta vazia não é destino, e se não existir tal faixa acima, a operação é rejeitada ruidosamente e nada muda; um novo pai recolhido expande automaticamente. \texttt{folder-move-out} apaga o pai por completo, de volta a faixa raiz, sem recuar ao avô. \texttt{folder-create} cria a faixa de pasta na posição da faixa selecionada; a nova pasta herda o pai anterior da selecionada, esta torna-se sua filha, e um pai anterior recolhido expande automaticamente (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
+
+O agrupamento e o recolhimento não têm superfície de escrita MCP: o MCP não oferece operação para definir um pai ou um estado recolhido (a cor escreve-se com \texttt{setTrackColor}, \texttt{null} apaga-a; veja a subseção de cores das faixas), portanto agrupar só se faz na interface. O ocultamento por recolhimento atua só na vista de arranjo: qualquer ancestral recolhido oculta as linhas de todas as suas faixas descendentes (\texttt{track\_hidden\_by\_folder} em \texttt{crates/yeban-app/src/bridge.rs}), mas o misturador e a vista de sessão não ocultam em sincronia, e as faixas ocultas continuam listadas lá. Ocultar significa apenas que a vista de arranjo não desenha a linha; clips, automação e som não são afetados, e a faixa continua editável pelo misturador, pela vista de sessão ou por outras entradas.
+
+\section{Criar, mover, copiar e dividir clips}
+
+Cada faixa tem um campo opcional de faixa pai de exibição (\texttt{folder\_id}, \texttt{project.rs}); quando aponta para outra faixa, forma uma relação de recolhimento, e \texttt{None} significa uma faixa raiz. Definir ou limpar a faixa pai usa a operação de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}): ela só escreve o campo \texttt{folder\_id} e não toca nenhum campo com semântica de áudio (\texttt{ops.rs}). Cada faixa tem no máximo uma faixa pai, de modo que as relações pai-filha formam uma floresta enquanto cada faixa pai ainda existir. A faixa pai só controla a indentação e a ocultação ao recolher; não muda a ordem das linhas das faixas, e reordenar arrastando não move uma subárvore.
+
+Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma faixa pai inexistente informa \texttt{TrackNotFound}; uma faixa pai que é a própria faixa informa \texttt{FolderCycle}; subir pela cadeia de pais e voltar à própria faixa (um ciclo indireto) informa o mesmo \texttt{FolderCycle} (pré-condição de \texttt{SetTrackFolder} em \texttt{ops.rs}; verificação de \texttt{folder\_id} pendente e verificação de ciclo com \texttt{folder\_cycle\_path} em \texttt{project.rs}).
+
+As entradas para definir uma faixa pai ficam no menu de contexto da faixa e são três itens: \textbf{+ Nova pista de pasta (contém a pista atual)} (\texttt{folder-create}) insere uma pista de pasta na posição da pista atual e a coloca dentro dela---se a pista já tinha pai, a nova pasta herda esse pai e o expande quando ele estava recolhido; \textbf{Mover para a pista de pasta acima} (\texttt{folder-move-in}) procura a pista de pasta mais próxima acima e move a pista para dentro; \textbf{Mover para fora da pasta atual} (\texttt{folder-move-out}) devolve o pai à raiz. As três escrevem \texttt{folder\_id}, mas só as duas primeiras mudam a lista de faixas. O cabeçalho só mostra o botão de alternância de recolhimento (\texttt{track-<idx>-folder-toggle}) quando a faixa tem faixas filhas; faixas comuns não têm esse botão. O estado de recolhimento fica em \texttt{folder\_collapsed} (\texttt{project.rs}) e é salvo com o projeto; uma chave ausente é lida como expandido. Esta seção documenta tanto o comportamento de modelo quanto as entradas de interface que já aterrissaram.
+Na versão atual, não exclua uma faixa pai de pasta que ainda tenha filhas; caso contrário, as filhas ficam com uma referência pendente e o projeto informa \texttt{TrackNotFound} na próxima abertura.
+Criar uma pasta recolhe a faixa atual na nova pasta; mover para dentro escolhe a faixa acima mais próxima que já tem filhas; mover para fora só limpa a faixa pai da faixa atual.
+
+\section{Criar, mover, copiar e dividir clips}
+
+Ao escrever uma cor de seção via MCP (o campo \texttt{color} de \texttt{setSection}), a forma legal é um \texttt{\#} opcional mais 3 ou 6 dígitos hexadecimais; uma cadeia vazia ou uma forma ilegal é rejeitada em voz alta e nada é escrito, em vez de ser guardada em silêncio e cair para \texttt{\#2C3A63} na exibição. Passe \texttt{null} para limpar a cor.
 
 \subsection{Criar um clip}
 
@@ -95,22 +112,25 @@ Uma vez criado um clip em uma faixa, ele aparece na linha do tempo. Seu conteúd
 do tipo de faixa: notas em uma faixa MIDI (escritas no Piano Roll, Capítulo~\ref{ch:piano-roll}), material
 de áudio em uma faixa de áudio. Um clip MIDI vazio tem por padrão quatro compassos, e sua
 duração em ticks deriva da fórmula de compasso do projeto; se a fórmula de compasso for
-inválida, o aplicativo informa o motivo concreto de validação em
+inválida, o aplicativo informa o motivo concreto de validação («Fórmula de compasso inválida, não é possível calcular o comprimento do clipe») em
 vez de inventar uma duração.
 
 \subsection{Exibição e zoom da forma de onda em clipes de áudio}
 
 Um clipe de áudio desenha barras de pico reais: a altura de cada barra é o máximo de $|sample|$ em seu intervalo de tempo, e a linha horizontal no centro é a linha de base de 0 dB. Quando o recurso ainda não foi analisado, não está no pool da sessão ou não pôde ser decodificado, nenhuma forma de onda falsa é desenhada: resta apenas a linha de base de 0 dB com o rótulo «Forma de onda aguardando análise · ilustrativa». Isso não significa silêncio; num clipe com menos de 88 px, nem o rótulo aparece, para que uma palavra cortada não induza a erro.
 
-O número de barras segue a largura em pixels do clipe: cerca de uma barra a cada 3 px, limitado a 8..200. O zoom horizontal muda o número de barras e o intervalo amostrado, nunca o conteúdo do recurso. Cada recurso mantém um único envelope de 1024 bins, reduzido sob demanda para a exibição; com o teto de 200 barras, ampliar alarga as barras em vez de subdividi-las mais: não existe nível de detalhe 1:1.
+O número de barras segue a largura em pixels do clipe: cerca de uma barra a cada 3 px, limitado a 8..200. O zoom horizontal muda o número de barras e o intervalo amostrado, nunca o conteúdo do recurso. Cada recurso mantém uma pirâmide de picos min/max em múltiplas resoluções; para exibição, escolhe-se um nível conforme a janela de quadros visível e projeta-se em no máximo 200 nós; com o teto de 200 barras, ampliar alarga as barras em vez de subdividi-las mais: não existe nível de detalhe 1:1.
 
 \subsection{Mover, redimensionar e recortar/copiar/colar}
 
 \begin{itemize}
   \item \textbf{Mover}: arraste para reposicionar; arraste qualquer borda para redimensionar.
-  \item \textbf{Copiar / Colar / Recortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, seguindo o grupo do menu Editar. A colagem cai no playhead da faixa selecionada: a primeira cópia cai no playhead, as demais seguem pelas diferenças de origem, preservando os deslocamentos relativos; selecione primeiro a faixa de destino e mova o playhead para o ponto de queda; o bus master recusa a colagem.
+  \item \textbf{Copiar / Colar / Recortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, seguindo o grupo do menu Editar. A colagem cai no playhead da faixa selecionada: a primeira cópia cai no playhead, as demais seguem pelas diferenças de origem, preservando os deslocamentos relativos; selecione primeiro a faixa de destino e mova o playhead para o ponto de queda; o bus master recusa a colagem. A área de transferência pertence ao processo do aplicativo e não é apagada ao trocar de projeto; antes de colar um clip de áudio em outro projeto, importe primeiro o mesmo ativo de áudio nesse projeto, caso contrário o projeto de destino fará referência a um ativo inexistente e, ao salvar, o ativo faltante será relatado; clips MIDI não envolvem migração de ativos.
+  \item \textbf{Modelo da área de transferência}: O aplicativo tem três áreas de transferência mutuamente exclusivas (clips, notas, automação); copiar ou recortar uma apaga as outras duas; colar escolhe pela prioridade notas $>$ automação $>$ clips; sem seleção de notas nem de clips, Cmd/Ctrl+C copia todos os pontos de automação da faixa selecionada.
   \item \textbf{Dividir}: selecione um clip e pressione Cmd/Ctrl+T para cortá-lo no playhead.
 \end{itemize}
+
+A área de transferência vive dentro do processo: as áreas de clipes, notas e automação excluem-se mutuamente (copiar um tipo apaga os outros dois), valem só para esta execução e não trocam nada com a área de transferência do sistema --- não dá para colar em outro aplicativo, e sair do aplicativo a perde. A área de transferência do sistema tem um único ponto de entrada: copiar os motivos dos sons faltantes no painel de resgate (veja o capítulo 11).
 
 Arrastar mostra uma prévia do destino antes de soltar; é possível cancelar no meio do
 arraste sem deixar um estado pela metade.
@@ -143,6 +163,9 @@ Clique com o botão direito em um clipe no arranjo para abrir seu menu de contex
 \begin{itemize}
   \item \textbf{Renomear clipe}: ver a subseção anterior; a renomeação é enviada como uma única operação \texttt{Op::SetClipName}.
   \item \textbf{Dividir no cabeçote de reprodução}: divide o clipe em dois no cabeçote; o cabeçote precisa estar dentro do clipe, caso contrário a entrada recusa em voz alta.
+  \item \textbf{Excluir clipe}: exclui este clipe.
+  \item \textbf{Duplicar clipe}: duplica este clipe.
+  \item \textbf{Mesclar clipes adjacentes}: mescla este clipe com um clipe adjacente em um só.
   \item \textbf{Aparar início até ao cabeçote}: move o início do clipe até o cabeçote.
   \item \textbf{Aparar fim até ao cabeçote}: move o fim do clipe até o cabeçote.
   \item \textbf{Fade in de 1 tempo}: define o fade in em 1 tempo (960 ticks) e deixa o fade out sem alteração.
@@ -156,6 +179,10 @@ Clique com o botão direito em um clipe no arranjo para abrir seu menu de contex
 Os fades só existem para clipes de áudio: usar uma entrada de fade em um clipe MIDI é recusado em voz alta. Um fade de um só lado só muda esse lado, e se o valor alvo for igual ao atual nada é enviado. Dividir, aparar e aplicar fades vão todos para a pilha de desfazer e se desfazem em um só passo.
 
 O mudo do clipe não está neste menu: o mudo só é alternado com \texttt{Cmd/Ctrl+M}, ver a seção «Mudo do clipe».
+
+\subsection{Menu de contexto do cabeçalho da faixa}
+
+Clicar com o botão direito em um cabeçalho de faixa abre seu menu de contexto, 13 itens de cima para baixo: \textbf{Preparar gravação (Arm)} (\textbf{Cancelar preparação} se já preparada), \textbf{Renomear faixa selecionada}, \textbf{+ Nova faixa pasta (recolher a faixa atual)}, \textbf{Mover para a faixa pasta acima}, \textbf{Retirar da pasta atual}, \textbf{Excluir faixa selecionada}, \textbf{+ Nova faixa de instrumento MIDI}, \textbf{+ Nova faixa de áudio}, \textbf{+ Nova faixa de envio auxiliar}, \textbf{Slot de efeito \textbullet{} EQ paramétrico}, \textbf{Slot de efeito \textbullet{} Reverb espacial}, \textbf{Slot de efeito \textbullet{} Compressor dinâmico}, \textbf{Slot de efeito \textbullet{} Delay ping-pong}. Veja a nota do capítulo 1 para cada tipo de faixa nova; veja os parágrafos de cabeçalho de faixa e pastas para mover para dentro/fora e recolher.
 
 \subsection{Densidade da grade do arranjo}
 
@@ -176,12 +203,12 @@ Ao arrastar um clipe, o destino sai desse par: com o ajuste ligado, o tick de de
 
 «Sempre ajusta em 1/16 e não dá para desligar» é, portanto, afirmação obsoleta: era a implementação antiga. A conversão fixa de 240 ticks hoje fica só para testes e chamadores fora da interface; todo caminho de interface passa por este par.
 
-\section{Esticar, mesclar e edição com multisseleção}
+\section{Ajustar a extensão do clipe, mesclar e edição com multisseleção}
 
 Arrastar a borda de um clip muda apenas seu intervalo de tempo, não a altura nem o tempo
-relativo de suas notas (para áudio, muda o intervalo de reprodução). Para unir clips
+relativo de suas notas (em um clipe de áudio, arrastar a borda muda três coisas de uma vez: o intervalo de reprodução, o início dentro do material recuado conforme o trecho cortado ao arrastar a borda esquerda, e um fade de entrada (borda esquerda) ou de saída (borda direita) encurtado na mesma medida). Para unir clips
 adjacentes em uma peça contínua, alinhe primeiro suas fronteiras e depois mescle; os dois
-clips se tornam um, e desfazer os restaura. A mesclagem só aceita posicionamentos MIDI simples contíguos na mesma faixa; posicionamentos de áudio e aqueles com loop, mudo, fade, deslocamento ou ponto de início dentro do material não podem ser mesclados, e a entrada informa o motivo quando as condições não são atendidas.
+clips se tornam um, e desfazer os restaura. A mesclagem só aceita posicionamentos MIDI simples contíguos na mesma faixa; posicionamentos de áudio e aqueles com loop, mudo, fade, deslocamento ou ponto de início dentro do material não podem ser mesclados, e quando as condições não são atendidas, a entrada recusa apenas com a mensagem genérica: «Mesclar clipes não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento.» — sem dizer qual condição está faltando.
 
 Mesclar não é livre: só vale para colocações MIDI simples, na mesma faixa, no mínimo
 duas, e estritamente encostadas de ponta a ponta (o fim de um clipe é exatamente o
@@ -193,6 +220,33 @@ para uma mesclagem aproximada.
 Com vários clips selecionados, copiar, recortar e excluir aplicam-se a todo o grupo. Se
 apenas parte de um grupo estiver selecionada, a operação segue a seleção e não toca nos
 clips não selecionados.
+
+O alongamento elástico/mudança de altura fica no cartão do inspetor ``Elástico $\cdot$ Alongar 5\% / Altura 10 cents'': stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, em passos de 5\%/10 cents com quantização e arredondamento de passos na GUI; compartilhado por entrada do pool, todas as colocações do mesmo clip mudam juntas, diferente de arrastar a borda, que só muda a duração da colocação; valores identidade não são salvos e combina com reverse em ordem fixa. Parâmetros e limites OTCP: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), só mono, OpenTune não configurado gera erro, dupla correção é rejeitada, concorrência máxima 4, entrega assíncrona por consulta de proposta e falhas não são salvas (entrada e regras de snap: capítulo 4). MCP não tem escrita setClipAudioTransform e só lê recibos; a GUI escreve; MIDI transposeClip em semitons, altura de áudio em cents. O lote de amostras --edit-samples e modificadores medem fundamental de 50--1000 Hz, zona morta de $\pm$0.5 cent, limite $\pm$1200, duração inalterada, relatório/pular. O preset signalsmith usa semente fixa, sem preservação de formantes, formant\_factor só aceita 1.0. Sem Auto-Tune em tempo real nem ajuste por nota arrastando (noteOps só passagem MCP); correção é snap offline assíncrono do clip inteiro.
+
+\subsection{Áudio elástico e mudança de tom: três recusas}
+
+\begin{itemize}
+  \item \textbf{Uma colocação em loop bloqueia o áudio elástico e a mudança de tom}: definir uma taxa de esticamento ou um deslocamento de tom não identitários é recusado com \texttt{AudioClipTransformOnLoopingPlacement} assim que qualquer colocação desse clipe, em qualquer faixa, tiver loop (\texttt{loop\_repeat}); a interface mostra «os parâmetros elásticos não fizeram efeito: ...». Saia do loop primeiro ou use uma colocação sem loop; valores identitários (1.0, 0 cent) não são afetados.
+  \item \textbf{Material multicanal não é renderizado em elástico}: a renderização elástica só aceita 1 ou 2 canais; qualquer outra contagem informa \texttt{UnsupportedChannels} e aparece como «falha na renderização elástica». Material ao vivo ou surround esbarra nesse portão.
+  \item \textbf{A afinação de faixa não é a mudança de tom do clipe}: \texttt{tune\_offset\_cents} de uma faixa é limitado a $\pm 100$ cents, enquanto \texttt{pitch\_shift\_cents} de um clipe aceita $\pm 1200$ cents --- duas ordens de grandeza diferentes. Não há controle de afinação de faixa na interface; ajuste por MCP (\texttt{setTrackTune}) ou editando o arquivo de projeto.
+\end{itemize}
+
+Esticar não tem marcadores por ponto (warp markers): um clip de áudio estica
+por uma única razão para o clip inteiro. Não há warp markers nem superfície
+de arrastar para alinhar; para levar um transiente específico à grade, divida
+o clip e mova os pedaços, ou recorte-o com a saída de fatiamento (veja o
+capítulo 4 do volume de instrumentos).
+
+Quantizar também age só sobre notas: a operação MCP \texttt{quantizeClip}
+quantiza apenas notas MIDI (\texttt{gridTicks} é obrigatório e diferente de
+zero; \texttt{strengthPermille} é uma força em permilagem 0..=1000, padrão
+1000 = encaixe completo). Não existe quantização de transientes de áudio ---
+quantizar nunca puxa os transientes de um clip de áudio para a grade. A
+sensibilidade de detecção de ataques do fatiamento também só tem dois ajustes
+(espaçamento mínimo e piso absoluto); o resto é fixo (veja o capítulo 4 do
+volume de instrumentos).
+
+A seleção de clips com moldura no arranjo não exige trocar de ferramenta: pressione num espaço vazio da faixa e arraste mais de 4\,px; cada posicionamento de clip que o retângulo elástico intersecta é um acerto (não precisa estar totalmente cercado) e, ao soltar, os acertos viram a seleção. Sem modificador, a moldura substitui a seleção anterior; com Shift, os acertos entram no mesmo conjunto de seleção (sem duplicados); com Ctrl/Cmd, os acertos são subtraídos do conjunto. Selecionar clips também limpa a seleção de notas do piano roll. Ao lado do conjunto há um clip primary: uma moldura simples torna o primeiro acerto o primary, uma moldura aditiva ou subtrativa mantém o primary anterior enquanto ele permanecer no conjunto e, caso contrário, toma o primeiro membro; um clique simples deixa tanto o conjunto quanto o primary nesse único clip. Copiar, recortar, apagar e edições semelhantes agem sobre todo o conjunto, enquanto o cartão de região do inspetor mostra o primary na seleção simples e um resumo de multisseleção nos demais casos. Compare com a moldura de notas do capítulo~\ref{ch:piano-roll}: o roll precisa da ferramenta de seleção (1) arrastada sobre o vazio com Shift para acumular, enquanto o arranjo arrasta direto numa faixa vazia sem trocar de ferramenta e ainda soma a subtração com Ctrl/Cmd.
 
 \section{Parâmetros de clip e a Matriz de Disparo de Clips}
 
@@ -213,7 +267,9 @@ O cartão «Região» do inspetor oferece três entradas sob «Região de loop»
 
 As três entradas editam um único clipe por vez: com vários clipes selecionados o cartão de loop fica oculto por inteiro (as entradas desaparecem), então nenhum aviso aparece; volte a uma seleção única e o cartão reaparece. Intervalos ilegais são informados com a mesma clareza: o início deve ser menor que o fim, e o fim não deve exceder a duração do posicionamento; ligar um loop com um intervalo ilegal também é recusado. Uma recusa sempre mostra seu motivo na tela; nada falha em silêncio.
 
-O loop de clipe\index{loop de clipe} e o loop de transporte são duas coisas diferentes. O loop de clipe é um campo do modelo: viaja com o arquivo de projeto e a pilha de desfazer. Os ticks de início e fim do loop de transporte (\texttt{cycle\_start/end\_ticks}) são serializados com a configuração de transporte do projeto; o interruptor é estado da interface e é redefinido (não restaurado) ao abrir um projeto. Faz o cabeçote de reprodução repetir sobre o intervalo de transporte e nunca é gravado em um clipe. A opção «região de loop atual» no seletor de intervalo de exportação refere-se ao loop de transporte; quando não há loop de transporte disponível, essa opção fica indisponível (acinzentada) e não pode ser escolhida; o botão de exportação nunca é desativado. Se «região de loop atual» estava escolhida e o loop deixa de estar disponível, o diálogo volta o intervalo para a música inteira sem avisar: confira o intervalo antes de exportar.
+O loop de clipe\index{loop de clipe} e o loop de transporte são duas coisas diferentes. O loop de clipe é um campo do modelo: viaja com o arquivo de projeto e a pilha de desfazer. Os ticks de início e fim do loop de transporte (\texttt{cycle\_start\_tick} / \texttt{cycle\_end\_tick}) são serializados com a configuração de transporte do projeto; o interruptor é estado da interface e é redefinido (não restaurado) ao abrir um projeto. Faz o cabeçote de reprodução repetir sobre o intervalo de transporte e nunca é gravado em um clipe. A opção «região de loop atual» no seletor de intervalo de exportação refere-se ao loop de transporte; quando não há loop de transporte disponível, essa opção fica indisponível (acinzentada) e não pode ser escolhida; o botão de exportação nunca é desativado. Se «região de loop atual» estava escolhida e o loop deixa de estar disponível, o diálogo volta o intervalo para a música inteira sem avisar: confira o intervalo antes de exportar.
+
+O intervalo do loop de transporte pode ser alterado arrastando qualquer uma das extremidades da faixa de ciclo: o início é limitado a $[0, end-1]$ e o fim a $[start+1, \text{extensão da régua}]$, e a limitação avisa apenas uma vez que o intervalo do loop deve manter pelo menos 1 tick; enquanto arrasta, só a interface muda, e ao soltar confirma e salva uma vez, enquanto Esc ou cancelar restaura os valores originais. O arrasto trabalha com precisão de tick e não encaixa nos compassos; se o mapa de métrica for inválido, o arrasto é recusado com o aviso para corrigir primeiro os ajustes de métrica. «Definir loop a partir da seleção» tem duas condições de recusa: sem nenhum clipe selecionado, recusa e pede para primeiro selecionar um clipe no arranjo e depois clicar em «Definir loop a partir da seleção»; e se o intervalo da seleção for ilegal (o tick final não é maior que o tick inicial), recusa e informa que o tick final deve ser maior que o tick inicial. O fim do ciclo de transporte deve ser estritamente posterior ao seu início (\texttt{end > start}); o padrão 0..0 não é um intervalo válido, e pressionar C não faz loop. O nome padrão de um novo marcador é \texttt{Marker N}, onde N é um número não usado; após excluir, os nomes nunca colidem e os números excluídos não são reutilizados.
 
 As repetições na reprodução e na exportação são renderizadas a partir do mesmo plano de expansão de loop: as notas dentro do intervalo são cortadas no fim do intervalo em cada passada, e a última passada é cortada novamente no fim do posicionamento; o áudio é expandido passada a passada da mesma forma. O que se ouve é, portanto, o que o WAV exportado contém — a expansão do loop faz parte do resultado renderizado, não é um efeito apenas de reprodução.
 
@@ -239,6 +295,20 @@ O valor é em dB e só precisa ser finito: não há piso nem teto em dB (nada de
 ±12 dB). A reprodução soma o ganho do clipe e o volume da faixa em dB e então converte
 para ganho linear. O rótulo na linha do tempo mostra o ganho real (por exemplo
 \texttt{-1.5dB}); um clipe silenciado mostra Muted, e um clipe MIDI não mostra dB algum.
+
+\section{Elástico: estiramento e pitch}
+
+O cartão «Região» do inspetor também traz parâmetros elásticos que só valem para clipes de áudio. O cartão se chama «Elástico · estiramento 5\% / pitch 10 cents» e tem duas linhas, «Estiramento» e «Pitch», cada uma com botões de diminuir e aumentar e a leitura atual. O estiramento anda 5 pontos percentuais por clique e fica limitado a 25\%--400\% (0.25×--4.00×); a leitura usa duas casas decimais, por exemplo \texttt{1.05×}. O pitch anda 10 cents por clique e fica limitado a $\pm$1200 cents (uma oitava). Um clique é um \texttt{Op::SetClipAudioTransform}, ou seja, um passo de desfazer.
+
+Os parâmetros só se aplicam a clipes de áudio. Com um clipe MIDI selecionado o cartão não aparece; uma escrita fora da interface é recusada com a mensagem de que parâmetros elásticos só valem para clipes de áudio, em vez de ser ignorada em silêncio.
+
+Estiramento e pitch são dois campos independentes (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), não derivados do mapa de andamento: mudar o andamento do projeto ou acrescentar uma sobreposição de andamento de cena só altera a conversão da linha do tempo e a velocidade de reprodução, e nunca estica um clipe de áudio automaticamente. O estiramento muda a duração de reprodução e o comprimento dos fades, não os dados de áudio.
+
+O interruptor de loop do transporte fica resumido aqui num só lugar: ele é governado por duas marcas da interface e o plano de loop só vigora enquanto tanto \texttt{cycle-enabled} quanto \texttt{is-looping} forem verdadeiros; se algum for falso, não há retorno. O botão de loop da barra de transporte (C) e «Definir loop a partir da seleção» invertem ou definem os dois juntos, de modo que no uso diário se vê um só interruptor; a faixa de loop no arranjo é exibida só a partir de \texttt{is-looping}. A leitura do intervalo mostra ticks brutos na forma \texttt{start - end} (por exemplo \texttt{0 - 7680}), não compassos.tempos; divida por 960 ticks por tempo para converter.
+
+\subsection{Deslocamento de altura do clipe de áudio}
+
+Um clipe de áudio carrega um campo de deslocamento de altura, \texttt{pitch\_shift\_cents}: a unidade é o cent (100 cents fazem um semitom), o padrão é 0, valores positivos sobem a altura e valores negativos a descem, independentemente da relação de esticamento. Com um clipe de áudio selecionado, o cartão do clipe no inspetor mostra um controle de altura com leitura como \texttt{+0} cents; cada passo é de 10 cents e a faixa vai de $-1200$ a $+1200$ cents (uma oitava para cada lado). Um clipe MIDI não tem esse parâmetro e a entrada não aparece no cartão dele.
 
 \section{Mudo do clipe}
 
@@ -275,7 +345,7 @@ referência nos \texttt{slots} de \texttt{SceneV3}: a chave é o ID da faixa e o
 uma colocação existente nessa faixa. A célula mostra o nome do clipe para o qual a
 colocação aponta; sem referência, mostra «Slot vazio». Slots guardam referências, não
 cópias: posição, duração, mute e grupo de takes continuam tendo uma única fonte na
-colocação. A validação do projeto exige que a faixa exista, que a colocação pertença a
+colocação. Os takes da gravação em loop pendem no clipe da primeira passada como grupo de takes (ver o Capítulo~\ref{ch:recording-audio}); a interface hoje não troca de take. A validação do projeto exige que a faixa exista, que a colocação pertença a
 essa faixa e que a entrada do pool de clipes exista. A interface atual não oferece
 arrastar e soltar para carregar slots.
 
@@ -304,27 +374,29 @@ horizontal se aplica) e o mesmo comprovante aparece. O critério é que todos os
 
 \section{Plugins, SFZ e biblioteca de samples}
 
-\subsection{VST3 e ARA: verificação, carregamento e vinculação}
+\subsection{VST3 / CLAP e ARA: verificação, carregamento e vinculação}
 
 A entrada de plugins é o rack de dispositivos do mixer: o botão «Plug-in» na linha
 de ações local, ou «+ Plug-in e ARA…» em uma cadeia de dispositivos vazia. O diálogo
-«Plug-in e ARA» mostra VST3 à esquerda e ARA à direita.
+«Plug-in e ARA» mostra os plugins (VST3 e CLAP) à esquerda e ARA à direita.
 
 \begin{enumerate}
   \item \textbf{Escaneie}: preencha um ou mais diretórios em «Diretórios de verificação
         adicionais» (separados por ponto e vírgula) e clique em «Escaneie». O app
-        também lê os locais VST3 padrão; um módulo quebrado não aborta a verificação
-        inteira, mas fica como linha vermelha «Falhou» com o motivo.
+        também lê os locais VST3 e CLAP padrão (o CLAP só é carregado neste painel);
+        a contagem da verificação soma os dois tipos. Um módulo quebrado não aborta a
+        verificação inteira, mas fica como linha vermelha «Falhou» com o motivo.
+Os efeitos CLAP aparecem na mesma lista, vindos da mesma verificação sobre os mesmos diretórios.
   \item \textbf{Carregar}: selecione uma linha «Disponível» e clique em «Carregar na
         faixa atual». O carregamento faz uma carga de validação; o erro original
         aparece na linha vermelha e nenhum outro plugin padrão é substituído.
-  \item \textbf{Limite em tempo real}: o painel diz «Efeitos CLAP são executados
-        durante a reprodução ao vivo (o primeiro por faixa); VST3 é apenas registrado
-        e não é executado ao vivo; a exportação offline e a prévia executam a cadeia
-        de plugins carregados (um instrumento + todos os efeitos por faixa)».
-        «Carregado» não significa o mesmo para os dois formatos: o CLAP carregado já
-        soa ao vivo; o VST3 carregado só é executado na exportação offline e na prévia
-        completa.
+  \item \textbf{Limite em tempo real}: Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa).
+
+  \item \textbf{Limite em tempo real}: o painel diz «Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa)». Carregar só significa que o plugin entrou na cadeia da faixa; soar ao vivo depende de ele ser o primeiro instrumento da faixa.
+
+  \item \textbf{Reprodução em tempo real}: o painel indica «Instrumentos e efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo (\texttt{PLUGIN\_REGISTRATION\_NOTE} em \texttt{plugin\_panel.rs}); a exportação offline e a prévia da música inteira executam em sequência a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)». O VST3 em tempo real roda num subprocesso independente: se o plugin travar, expirar ou houver erro de protocolo, a faixa é contornada e o painel informa o erro, sem substituir silenciosamente o timbre por outro; a exportação offline e a prévia da música inteira também passam por isolamento fora de processo. Um carregamento bem-sucedido entra de imediato na cadeia em tempo real, deixando de ser «apenas registrado e não executado» como na versão antiga. O contrato completo de escaneamento, isolamento, registro de falhas e raízes carregáveis está no capítulo ch07 do manual de instrumentos.
+
+  \item \textbf{Limite em tempo real}: o painel diz «Instrumentos/efeitos VST3 e efeitos CLAP são todos executados durante a reprodução ao vivo (CLAP o primeiro por faixa); a exportação offline e a prévia executam a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)». Depois de carregado, a performance ao vivo passa pelo plug-in.
   \item \textbf{ARA}: à direita, preencha caminho do plugin, WAV de entrada, tempo
         (BPM), repetições e mute opcional, e clique em «Vincular»; selecione uma
         sessão e «Consultar» mostra status da análise, regiões, cabeça/cauda e
@@ -335,22 +407,54 @@ de ações local, ou «+ Plug-in e ARA…» em uma cadeia de dispositivos vazia.
 Nesta versão a entrada de verificação e carregamento VST3 existe só na GUI; a CLI não
 tem chave correspondente. No máximo 64 sessões ARA ficam abertas ao mesmo tempo;
 desvincule uma antes de adicionar outra.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Plataforma & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Caminhos de busca de plugins: diretórios padrão e variáveis de ambiente}
+\label{tab:ch03-plugin-paths}
+\end{table}
 
-A linha de estado acima da lista é uma string de interface chinesa codificada no código, não traduzida para português: «扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用». As partes de ignoradas e desativadas são omitidas por padrão; assim que houver
+Duas variáveis de ambiente, \texttt{YEBAN\_VST3\_PATHS} e \texttt{YEBAN\_CLAP\_PATHS}, acrescentam raízes de plugins. Na verificação de caminhos elas vêm antes dos diretórios padrão acima, então um plugin ou diretório de verificação fora dos locais padrão só é aceito depois que sua raiz é acrescentada ali. A separação difere: o campo «Diretórios de verificação adicionais» sempre separa por ponto e vírgula, enquanto as duas variáveis usam o separador de PATH da plataforma — ponto e vírgula no Windows, dois-pontos no macOS e no Linux.
+
+
+A linha de estado acima da lista mostra as contagens no idioma atual: «N classes escaneadas: X utilizáveis, Y com falha, Z ignoradas, W desativadas». As partes de ignoradas e desativadas são omitidas por padrão; assim que houver
 um plugin desativado, as duas aparecem juntas (o número de ignoradas pode ser 0); diretórios de verificação extras inexistentes são nomeados um a um.
 
 \textbf{Desativar e reativar}: toda linha «disponível» tem um interruptor
 «Desativar». Desativada, a entrada passa a «desativada», deixa de contar como
 disponível e não pode ser carregada; clicar em «Ativar» numa linha desativada
-dispara na hora uma nova verificação para que ela volte a contar.
+dispara na hora uma nova verificação para que ela volte a contar. A lista de
+desativados (lista negra) fica guardada no arquivo local de configurações
+\texttt{settings.json}, na chave \texttt{plugin\_status}; é configuração
+local e não é salva com o arquivo do projeto. Apagar a chave
+\texttt{plugin\_status} de \texttt{settings.json} esvazia toda a lista, e a
+ausência da chave é tratada como lista vazia. Para reativar tudo, clique em
+«Ativar» em cada linha desativada ou apague a chave e verifique novamente.
+Falhas são apenas registradas no histórico; elas não desativam nem bloqueiam um plugin automaticamente — a desativação é apenas manual.
+
+\textbf{Desativar e reativar}: toda linha «disponível» tem um interruptor «Desativar». Desativada, a entrada passa a «desativada», deixa de contar como disponível e não pode ser carregada; clicar em «Ativar» numa linha desativada dispara na hora uma nova verificação para que ela volte a contar. A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento ficam no topo da lista, em vermelho. O contrato autoritativo dos dois níveis, do limite de 512 e do registro de falhas (\texttt{plugin-failures.json}) está no capítulo ch07 do manual de instrumentos, e não é repetido aqui.
+
+\textbf{Raízes carregáveis}: o alcance carregável do VST3 são as raízes padrão da plataforma mais as raízes da variável de ambiente \texttt{YEBAN\_VST3\_PATHS}; os «Diretórios de verificação adicionais» do painel só afetam o escaneamento, não o carregamento — um diretório ali pode ser escaneado, mas talvez não possa ser carregado. CLAP não verifica as raízes VST3. Veja o capítulo ch07 do manual de instrumentos.
 
 \textbf{Escaneie de novo}: não há um botão separado de nova verificação — clicar de
 novo em «Escaneie» depois de mudar os diretórios é a nova verificação. Se uma verificação
-ainda estiver em curso, o segundo clique é recusado com «扫描尚未结束…» (string de interface chinesa codificada no código); o pedido não entra na fila nem é descartado em silêncio.
+ainda estiver em curso, o segundo clique é recusado com «A verificação ainda não terminou…»; o pedido não entra na fila nem é descartado em silêncio.
 
 \textbf{Como é um plugin inutilizável}: carregar uma linha «com falha» ou
-«desativada» é recusado; a linha vermelha diz «插件不可用，拒绝装载: …» (string de interface chinesa codificada no código) e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
+«desativada» é recusado; a linha vermelha diz «Plug-in indisponível, carregamento recusado: …» e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
 plugin ausente: isso só aparece quando você realmente carrega naquela pista.
+
+«desativada» é recusado; a linha vermelha diz «插件不可用，拒绝装载: …» (string de interface chinesa codificada no código) e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
+plugin ausente: isso só aparece quando você realmente carrega naquela pista. As falhas são registradas no livro de falhas de plugins (\texttt{plugin-failures.json}, no mesmo diretório que \texttt{settings.json}), e na próxima verificação as linhas com falha são mostradas primeiro.
 
 Mais três regras regem a hospedagem de plugins nos renders offline. Os efeitos não são
 «somente o primeiro»: todo efeito externo não contornado e com vínculo de plugin roda na
@@ -364,6 +468,16 @@ MCP mantém o sentido «segundo dispositivo vinculado, o primeiro vence» (o MCP
 cadeia VST3). O estado dos plugins também tem destino: o instantâneo tirado no carregamento
 viaja para o projeto com o vínculo e é restaurado antes de renderizar; instantâneo danificado
 ou restauração falha é falha ruidosa, nunca um render silencioso com o estado padrão.
+
+\textbf{Diretórios padrão de verificação}: a verificação do painel lê estes diretórios padrão de cada plataforma (Linux e macOS têm um diretório de usuário e um do sistema; o Windows tem apenas o único diretório sob \texttt{COMMONPROGRAMFILES}, sem diretório por usuário):
+\begin{itemize}
+  \item Linux: VST3 \texttt{\textasciitilde/.vst3}, \texttt{/usr/lib/vst3}; CLAP \texttt{\textasciitilde/.clap}, \texttt{/usr/lib/clap}.
+  \item macOS: VST3 \texttt{\textasciitilde/Library/Audio/Plug-Ins/VST3}, \texttt{/Library/Audio/Plug-Ins/VST3}; CLAP \texttt{\textasciitilde/Library/Audio/Plug-Ins/CLAP}, \texttt{/Library/Audio/Plug-Ins/CLAP}.
+  \item Windows: VST3 \texttt{\%COMMONPROGRAMFILES\%\textbackslash VST3}; CLAP \texttt{\%COMMONPROGRAMFILES\%\textbackslash CLAP}.
+\end{itemize}
+\textbf{O que as variáveis de ambiente realmente fazem}: \texttt{YEBAN\_VST3\_PATHS} e \texttt{YEBAN\_CLAP\_PATHS} (vários diretórios separados por dois-pontos no Unix e por ponto e vírgula no Windows) \textbf{não} são lidas pela verificação do painel GUI --- o painel verifica apenas os diretórios padrão acima mais os informados como diretórios extras de verificação, portanto definir essas variáveis não fará o painel listar mais plug-ins. O que elas alimentam é a lista de raízes de plug-ins compartilhada pelo portão de admissão de carregamento e pelas sessões ARA: ao carregar um plug-in VST3, seu caminho canônico deve estar dentro de uma dessas raízes, ou o carregamento é recusado. O caminho de recuperação é este: se um plug-in for encontrado por um diretório extra de verificação, mas recusado no carregamento por estar fora de todas as raízes, ser encontrado não o admite por si só; adicione o diretório que contém o plug-in a \texttt{YEBAN\_VST3\_PATHS}, reinicie o aplicativo (a variável deve ser definida antes da inicialização) e carregue de novo, ou mova o plug-in para um dos diretórios padrão acima. Um arquivo \texttt{.clap} não passa por contenção em raiz no carregamento (só extensão e existência são conferidas), mas o painel continua procurando CLAP apenas nos diretórios padrão e extras de verificação, então informe um local CLAP fora dos lugares padrão como diretório extra de verificação.
+
+\textbf{Watchdog do subprocesso de isolamento}: a renderização offline executa cada plug-in carregado em um subprocesso de isolamento, e cada comando tem um watchdog com tempo limite padrão de 5 segundos; ao expirar, o subprocesso é morto, a renderização falha ruidosamente e \textbf{não} há retorno à hospedagem dentro do processo. \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} (um inteiro positivo em milissegundos, definido antes da inicialização) ajusta esse limite; não definida, zero ou um valor inválido mantém o padrão de 5 segundos. O subprocesso sonda da verificação (quando o binário sonda está presente) tem seu próprio limite padrão de 3 segundos, ajustável do mesmo modo por \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}; uma sonda expirada é morta e registrada como linha com falha. Não há ponte de bits (bit-bridge): um plug-in compilado para outra arquitetura (por exemplo, 32 bits em um hospedeiro de 64 bits) não é ponteado para o hospedeiro; use uma compilação nativa correspondente à arquitetura do hospedeiro.
 
 \subsection{Edição de parâmetros de plug-ins e o contrato de parâmetros}
 
@@ -490,9 +604,42 @@ Parâmetro & Unidade & Faixa & Padrão \\
 \bottomrule
 \end{longtable}
 
+Semântica do delay ping-pong (além dos valores da tabela): com a sincronização
+ligada, o tempo é \texttt{time\_s = 60/bpm} $\times 4 \times$
+\texttt{num/den} ($\times 1.5$ com ponto), onde \texttt{num/den} conta a
+semibreve como 1; num e den primeiro são limitados a $1\ldots16$, depois
+arredondados, e o resultado é limitado a $0.001\ldots2.0$ s. A conversão é
+feita na projeção e não é recalculada nas fronteiras de bloco. O padrão $3/8$
+com ponto equivale a $2.25$ semínimas. Com \texttt{delay\_mix = 0} o estágio
+inteiro não é construído; a inserção com um clique na interface coloca
+\texttt{delay\_mix} em $0.3$, diferente do padrão de contrato $0.0$. Os
+quatro parâmetros de sincronização (\texttt{delay\_sync\_enabled}/
+\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/
+\texttt{delay\_sync\_dotted}) hoje podem ser escolhidos como alvos de
+automação, mas não afetam a reprodução (defeito conhecido, com correção de
+código encomendada à parte; não dependa disso até ela chegar); a automação dos
+demais parâmetros \texttt{delay\_*} funciona normalmente. Com ping-pong, a
+entrada é reduzida a mono na linha esquerda, então a primeira repetição fica
+à esquerda e as seguintes alternam esquerda/direita por realimentação
+cruzada; sem ping-pong as duas linhas são independentes e mantêm a imagem
+estéreo. \texttt{delay\_damp} em $0$ mantém as repetições brilhantes; em $1$
+cada repetição perde muitos agudos. A realimentação é limitada a $0.95$ para
+evitar auto-oscilação. O máximo efetivo de \texttt{delay\_time\_s} encolhe
+com a taxa de amostragem: a linha guarda no máximo $192000$ amostras, cerca
+de $1.0$ s a $192$ kHz, e o excesso é limitado. Mudar o tempo desliza a
+leitura até a nova posição (deslizamento de altura tipo fita); enquanto a linha
+ainda está toda em zero e a entrada está muda, ela salta direto ao alvo sem
+deslizar. Há seis aliases de parâmetro: \texttt{delay\_time},
+\texttt{delay\_fb}, \texttt{delay\_wet}, \texttt{delay\_damping},
+\texttt{delay\_pingpong} e \texttt{delay\_sync}.
+
+Os quatro parâmetros de sincronização do delay (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) são apenas ajustes estáticos, convertidos em tempo de delay na projeção; não podem ser alvos de automação. Uma pista de automação desenhada para eles não tem efeito e é relatada como sem ponto de destino (residual). Os demais parâmetros \texttt{delay\_*} automatizam normalmente.
+
 Um nome de parâmetro digitado errado falha ruidosamente na escrita quando está perto o bastante: com uma distância de edição de 2 ou menos em relação a um nome reconhecido (por exemplo \texttt{eq\_low\_gian} contra \texttt{eq\_low\_gain}), a escrita é recusada com a sugestão mais próxima. Um nome desconhecido mais distante (por exemplo \texttt{reverb\_mix}) não passa a valer em silêncio; ele vai parar nos \texttt{unrecognisedParams} lidos de volta.
 
 \subsection{Gestão de SFZ e da biblioteca de samples}
+
+O que esta seção chama de biblioteca de amostras é o painel \textbf{Gerenciador da Biblioteca de Sons}, em Configurações $\to$ Gerenciador da Biblioteca de Sons...; o manual mantém o termo, mas a interface nunca o usa.
 
 «Configurações $\to$ Gerenciador da Biblioteca de Sons...» separa o conteúdo instalado dos downloads:
 
@@ -539,17 +686,24 @@ por \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH}; sem local de projeto, volta a
 \texttt{Yeban/ui-instrument.sfz} no diretório de documentos). Para escolher qualquer
 arquivo, o campo de caminho do mixer e seu botão de procurar são mais diretos.
 
-Se faltarem samples referenciados por um SFZ, a entrada de carregamento \textbf{recusa
-o carregamento}: o recibo diz «amostras ausentes N: <nomes> (N no total, as 5 primeiras são nomeadas)» e oferece «baixar a biblioteca de samples / corrigir os
-caminhos sample= / trocar de instrumento»; um instrumento pela metade nunca é preso a
-uma faixa, e o projeto continua abrindo. O teste antes do carregamento usa uma senoide
-de 440 Hz em memória: responde só «esta nota vai soar?», não ao timbre real.
+Se faltarem as amostras referenciadas por um SFZ, a entrada de carregamento \textbf{recusa o carregamento}: o recibo diz «装不了：<nome> 缺样本（N 个文件：<8 primeiros nomes>……）—— 点右侧“下载采样库”补齐后重试», ou seja, “não dá para instalar: <nome> tem amostras ausentes (N arquivos: …) — use Baixar biblioteca de samples à direita e tente de novo”. Só os 8 primeiros nomes são citados; acima de 8 a lista termina em «…… ». Um instrumento pela metade nunca é montado numa faixa nem impede o projeto de abrir. O teste antes do carregamento usa um seno de 440 Hz em memória e só responde “esta nota vai soar”, não o timbre real.
 
-\textbf{Amostras ausentes em um instrumento já montado}: quando faltam amostras depois que o instrumento já está preso a uma faixa, o projeto ainda abre normalmente. O motor marca essas regiões com um sentinela de ``sem amostra'': cada região afetada é \textbf{silenciada individualmente} e contada em \texttt{silentRegionCount}, enquanto as demais continuam soando (sem amostra substituta, sem redirecionamento para a primeira amostra). O recibo de carregamento/vinculação lista cada nome de amostra ausente com um motivo distinguível em quatro classes: \texttt{not\_found} (arquivo inexistente), \texttt{unsupported} (formato não suportado --- o decodificador não reconhece o contêiner, ou esta compilação não habilitou o codec), \texttt{escape} (o caminho escapa do sandbox da biblioteca de amostras; \texttt{sample=} cruza a raiz do instrumento), \texttt{other} (arquivo presente, mas falha de leitura/análise: truncamento, campos inválidos, quadros corrompidos, E/S). Cada entrada traz a mensagem original do leitor (nunca reduzida a uma linha genérica de ``ilegível'').
+\textbf{Amostras ausentes em um instrumento já montado}: quando faltam amostras depois que o instrumento já está preso a uma faixa, o projeto ainda abre normalmente. O motor marca essas regiões com um sentinela de ``sem amostra'': cada região afetada é \textbf{silenciada individualmente} e contada em \texttt{silentRegionCount}, enquanto as demais continuam soando (sem amostra substituta, sem redirecionamento para a primeira amostra). O recibo de carregamento/vinculação lista cada nome de amostra ausente com um motivo distinguível em quatro classes: \texttt{not\_found} (arquivo inexistente), \texttt{unsupported} (formato não suportado --- o decodificador não reconhece o contêiner, ou esta compilação não habilitou o codec), \texttt{escape} (o caminho escapa do sandbox da biblioteca de amostras; \texttt{sample=} cruza a raiz do instrumento), \texttt{other} (arquivo presente, mas falha de leitura/análise: truncamento, campos inválidos, quadros corrompidos, E/S). Cada entrada traz a mensagem original do leitor (nunca reduzida a uma linha genérica de ``ilegível''). É preciso separar os dois caminhos: o caminho do motor/carregamento é o descrito acima --- uma região sem amostras é \textbf{silenciada individualmente} e contada em \texttt{silentRegionCount}; a exportação e o desvio \texttt{--sfz} seguem o outro caminho --- uma região assim \textbf{cai para uma senoide de 440 Hz} e o recibo de exportação marca \texttt{fallback=sine(missing=N)}; ela não é silenciada.
+
+A raiz vem de \texttt{YEBAN\_SAMPLE\_LIBRARY} (não vazia = como está, relida a cada chamada); senão vale o padrão da plataforma: macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (padrão \texttt{\textasciitilde/.local/share/yeban/samples}), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. A lista vem da filtragem de \texttt{assets/samples/manifest.json}, não de listagem de diretórios, então um SFZ colocado por você não aparece; manifesto ilegível deixa a lista vazia em silêncio, o resultado fica 2 segundos em cache e é atualizado em segundo plano, e trocar o manifesto com o app rodando exige reiniciar. Caminhos SFZ relativos são buscados na ordem diretório do projeto → raiz da biblioteca (sem o prefixo \texttt{assets/samples}) → raiz de ativos/repositório → diretório de trabalho; absolutos são usados como estão; se tudo falhar o erro lista os candidatos, caminhos históricos são redirecionados de forma exata e um SFZ ao lado do projeto sombreia a versão da biblioteca (essa ordem não vale para \texttt{sample=}). Com lacunas o painel de resgate abre sozinho, “Ignorar, não avisar de novo” é por projeto, e suas seis entradas são baixar original / candidato do mesmo tipo / SFZ local / repetir a verificação / copiar motivo / gerenciamento de fontes, com o palpite de Kind podendo errar. Sem instalação o aviso diz «采样库未安装，点此下载（9.4 GiB）»; instalado significa selo \texttt{.yeban-samples-installed.json} ou lista não vazia, e o botão do rack alterna no mesmo lugar entre “baixar” e “verificar”.
+
+\textbf{Pool de vozes, polifonia, pitch bend e portamento}: o pool de vozes SFZ de cada faixa é fixo em 16 slots (\texttt{SFZ\_VOICES\_PER\_TRACK}, não configurável). Quando o pool está cheio, a vítima é escolhida como ``sem fade-out $\to$ ordem de disparo mais antiga $\to$ menor índice'', recebe fade exponencial de 3 ms e é substituída; se nenhuma voz puder ser roubada, a nova nota é descartada e contada em \texttt{dropped}, ou seja, não soa. Os opcodes de polifonia se somam aos 16 slots e se aplicam primeiro no disparo: \texttt{note\_polyphony} limita vozes simultâneas da mesma tecla $\times$ grupo (0 = ilimitado); com \texttt{note\_selfmask} on (padrão) só cedem vozes antigas não mais fortes que a nova nota, com off cedem todas da mesma tecla; \texttt{polyphony} (alias \texttt{polyphony\_group}) limita o total entre alturas dentro de um grupo (0 = ilimitado). A ordem é primeiro \texttt{note\_polyphony}, depois \texttt{polyphony}, depois slot livre ou roubo. A faixa de pitch bend é declarada por região no arquivo SFZ: \texttt{bend\_up} padrão +200 cents, \texttt{bend\_down} $-200$ cents, extremos $\pm9600$ cents; regiões de uma faixa podem diferir; a roda de 7 bits centra em 64, para cima \texttt{up $\times$ (wheel$-$64) / 63} e para baixo \texttt{down $\times$ (64$-$wheel) / 64}. Não há controle de faixa de bend na interface. Portamento não é opcode independente; é dirigido pelo pitch flex envelope SFZ v2 (subconjunto \texttt{egN\_*}): a referência é a nota disparada anteriormente, a primeira nota não desliza, legato e não-legato deslizam; entradas são \texttt{egN\_pitch\_oncc140} (diferença de semitons com sinal) ou \texttt{egN\_pitch\_oncc141} (valor absoluto), \texttt{depth} é cents por semitom, \texttt{time1} é segundos (0 = imediato, modulável via \texttt{egN\_time1\_onccY}); não há interruptor global, remova \texttt{egN\_pitch\_oncc14x} para parar. Só uma voz desliza por vez (um único \texttt{porta\_slot}); uma nova nota assume e a voz que deslizava volta à altura original no quadro seguinte. Portamento aqui é o deslizamento do sampler, não a dobra do deslizamento de automação na curva de pitch bend da exportação MIDI do capítulo 8. Com várias fontes numa faixa, a arbitragem do motor é caixa de ritmos $>$ SFZ $>$ instrumento polifônico; faça bypass do outro lado para ouvir o ignorado.
+O SFZ tem quatro constantes nomeadas de CC estendidos; todas passam de 127, portanto pertencem à camada de extensão SFZ/ARIA e não aos controladores MIDI padrão 0--127, e nunca aparecem na tabela de CC do capítulo de automação. Usadas como destino de modulação do tipo \texttt{*\_ccN}, são lidas assim:
+\begin{itemize}
+  \item CC 135 unipolar random: $0..=1$, lido como $\text{raw}/127$;
+  \item CC 136 bipolar random: $-1..=1$, lido como $\text{raw}\cdot 2/127-1$;
+  \item CC 140 semitons (grosso): 1 passo = 1 semitom, lido como \text{raw};
+  \item CC 141 semitons (fino): 1 passo = 0,5 semitom, lido como $\text{raw}/2$.
+\end{itemize}
 
 \section{Cabeça de reprodução e acompanhamento da vista}
 
-A posição da cabeça de reprodução vem do motor: a cada frame ele publica \texttt{transport.position\_ticks} (o relógio de áudio), e a vista de arranjo apenas desenha a linha nessa leitura e decide como rolar. Separar as duas camadas garante que parar, pausar, posicionar e rolar manualmente nunca mudem a posição de reprodução do motor; apenas realinham a vista.
+A posição da cabeça de reprodução vem do motor: a cada frame ele publica \texttt{transport.position\_ticks} (o relógio de áudio), e a vista de arranjo apenas desenha a linha nessa leitura e decide como rolar. Separar as duas camadas garante que a rolagem da vista e a exibição de posição apenas realinhem a vista. Mas atenção a como você para: \texttt{Space} para/pausa mantendo o cabeçote de reprodução onde está; o botão Stop explícito para e volta a 0; \texttt{Enter} / voltar ao início também retorna a \texttt{001.01.000}.Salvar o projeto registra o tick atual do cabeçote de reprodução; reabrir o projeto restaura essa posição; um projeto novo, ou sem registro, começa em 0.
 
 O arranjo tem dois modos de acompanhamento:
 \begin{itemize}
@@ -561,21 +715,25 @@ Os dois modos compartilham a mesma regra de engate e desengate: parado ou em pau
 
 Os rótulos das pistas de automação também seguem a cabeça: o «valor atual» de cada pista é recalculado a cada passo a partir da leitura do motor e, após um posicionamento, segue a leitura real do motor, não o início do projeto nem um valor antigo.
 
-Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clássico, padrão; \texttt{true} = Scroll in Play) e grava no arquivo de ajustes. A interface atual não oferece interruptor clicável nem atalho, então este manual não inventa uma localização e atualizará este parágrafo quando existir uma entrada de interface.
+Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clássico, padrão; \texttt{true} = Scroll in Play) e grava no arquivo de ajustes. A interface atual não oferece interruptor clicável nem atalho, então este manual não inventa uma localização e atualizará este parágrafo quando existir uma entrada de interface. Os comandos internos \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} têm um ramo de tratamento, mas nenhum menu, paleta de comandos ou elemento da interface chega a eles, de modo que não podem ser acionados; o modo é restaurado do ajuste na inicialização. Trocar de modo, por si só, não move o deslocamento atual da vista; o próximo passo de acompanhamento se alinha ao novo modo.
+\subsection{Marcadores de reprodução (playback marker)}
+Um marcador de reprodução é um ponto de posição na linha do tempo. Não é um marcador de seção (que divide a estrutura da música) nem um ponto de punch (que delimita onde a gravação começa e termina): serve apenas para navegar. Os controles ficam à direita da barra de transporte: \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Renomear e Lista de marcadores; numa barra estreita, vão para o menu de transbordamento \ldots{}. \texttt{+} adiciona um marcador no cabeçote de reprodução atual, com o rótulo inglês padrão \texttt{Marker N} (não localizado no código); os marcadores são salvos com o projeto. \texttt{>} salta para o próximo marcador estritamente depois do tick atual e \texttt{<} para o anterior estritamente antes; nenhum dos dois dá a volta. \texttt{-} apaga apenas um marcador exatamente no cabeçote; Renomear edita o marcador no cabeçote ou o mais próximo antes dele. A lista de marcadores é ordenada por tick crescente e clicar numa linha salta para esse marcador. Marcadores de reprodução não têm item de menu nem atalho padrão.
 \section{Congelar uma faixa: o que fica bloqueado e o que continua}
 
-O campo \texttt{frozen} de uma faixa é \textbf{de dois estados}: ausente ou \texttt{false} significa
-não congelada; \texttt{true} significa congelada. Um projeto antigo sem essa chave
+O campo \texttt{frozen} de uma faixa é \textbf{de três estados}: ausente, a faixa não está congelada;
+\texttt{false} explícito equivale a ausente; \texttt{true} significa congelada. Um projeto antigo sem essa chave
 é lido como \emph{não congelado} (\texttt{TrackV3::is\_frozen()}, \texttt{crates/yeban-model/src/project.rs}).
 
 Congelar renderiza a faixa offline em um áudio pré-renderizado (bake). A
 reprodução passa a ler esse bake: a faixa continua soando, mas seu conteúdo é
 tratado como bloqueado.
 
+As arestas de send não entram no bake de congelamento: o clone do bake remove as arestas de send da faixa congelada e de sua descendência, o projeto vivo mantém esses sends, e a reprodução e a exportação recalculam os sends em tempo real.
+
 Enquanto a faixa está congelada, o modelo recusa \textbf{alterações de conteúdo}:
 adicionar, excluir, mover notas ou mudar a velocity; criar, mover, cortar,
 dividir, mesclar ou excluir clipes; arestas de roteamento que toquem a faixa; e
-excluir a própria faixa. Os controles de mixagem \textbf{Mute e Solo} continuam
+excluir a própria faixa. Os controles de mixagem \textbf{Mudo e Solo} continuam
 permitidos, assim como congelar e descongelar. Visto pelo outro lado fica mais
 claro: congelar bloqueia as modificações de conteúdo e os alvos de automação do
 tipo parâmetro de dispositivo, macro e MIDI CC, enquanto volume, panorâmica,
@@ -585,19 +743,36 @@ faixa congelada não fica cinza no mixer. O erro nomeia o bloqueio e pede
 para descongelar primeiro.
 
 A GUI já tem entradas para congelar e descongelar: a entrada de menu
-«Congelar / descongelar faixa atual» e o botão FRZ da barra de transporte
+«Congelar / descongelar faixa atual» no menu Arquivo e o botão FRZ da barra de transporte
 (\texttt{workspace-freeze-track-button}); ambas alternam o estado de
 congelamento da faixa selecionada. Um projeto com \texttt{frozen:true} abre
 normalmente e também pode ser descongelado pela interface. As ferramentas MCP
 \texttt{yeban\_unfreeze\_track} e \texttt{yeban\_freeze\_track} continuam
 disponíveis; ambas leem o estado anterior por conta própria e recusam uma chamada
 incompatível com uma indicação clara.
-uma indicação clara.
 
 \textbf{Falha do bake:} se o bake offline não puder ser produzido, nenhum bake é
 injetado. A faixa volta à fonte ao vivo em vez de ficar muda, e o relatório nomeia
 a faixa e o motivo exato. Um bake ausente é, portanto, um estado visível, não uma
 perda silenciosa de dados.
+
+\textbf{Chave de cache do bake:} O bake tem uma chave de cache: a chave cobre o conteúdo desta faixa, os clipes referenciados por ela, o andamento e o mapa de andamento, o compasso e a configuração de áudio; qualquer mudança dispara um novo bake. Se a faixa tiver arestas de entrada (outras faixas enviam sinal para ela), a chave se reduz ao resumo de todo o projeto.
+
+\textbf{Renderização tudo audível:} O bake é renderizado no estado «tudo audível»: o mudo, o solo e o solo seguro atuais não afetam o conteúdo do bake, e as inserções da cadeia master não participam do bake.
+
+\textbf{Arquivo do bake:} O arquivo do bake fica no diretório temporário do sistema com o nome \texttt{yeban-frozen-bake-<id da faixa>.wav} e não é salvo com o projeto; é sempre estéreo, na taxa de amostragem do projeto, em ponto flutuante de 32 bits e sem normalização.
+
+\textbf{Master bus:} O master bus não pode ser congelado.
+
+
+
+\textbf{Sem bounce-in-place:} o Yeban não tem nenhuma entrada «bounce para uma nova faixa / consolidar no lugar»; apesar do nome, a ação \texttt{track:freeze-bounce} apenas congela, não faz bounce. \textbf{Alcance do bake:} envios, master e dispositivos a jusante, fader, panorama, atraso e fase não entram no bake; são aplicados ao vivo na reprodução --- congelar imprime apenas o conteúdo da própria faixa. O bake é um WAV estéreo Float32 no diretório temporário do sistema, \texttt{yeban-frozen-bake-<track>.wav}; ele não acompanha o projeto e não pode ser salvo em backup nem migrado como material do projeto. \textbf{Dois limites:} uma faixa vazia pode ser congelada, mas seu bake relata \texttt{NoAudibleContent} e a reprodução volta à fonte ao vivo; o barramento master não pode ser congelado (é a saída, não uma fonte congelável), então pressionar FRZ com o master selecionado é recusado. \textbf{O ganho de envio tem dois caminhos:} editá-lo pelo destino \texttt{SendGain} de \texttt{SetParam} é permitido, enquanto editar o ganho de uma aresta de envio com \texttt{SetRoutingGain} é recusado sempre que a aresta toca uma faixa congelada --- a afirmação acima de que o ganho de envio está fora do bloqueio vale apenas para o primeiro caminho.
+
+Escopo do bake e exportação: o bus master não pode ser congelado. Uma faixa sem conteúdo audível (faixa vazia, ou bus sem conteúdo que o alimente) falha no bake em vez de produzir silêncio. O bake de uma faixa fonte contém essa faixa através da sua própria cadeia de inserts; o de um bus contém os ancestrais que o alimentam até esse bus. Sends do caminho congelado e a jusante, dispositivos a jusante e masterização não entram no bake: fader, panorama e ganhos de send são calculados ao vivo durante a reprodução. O bake é apenas cache de reprodução: um WAV temporário \texttt{yeban-frozen-bake-<track>.wav} no diretório temporário do sistema, com chave da faixa, seus clips, andamento, fórmula de compasso e configuração de áudio (o projeto inteiro quando a faixa tem arestas de entrada), de modo que mudanças aí o invalidam. A exportação offline não reutiliza o bake; ela renderiza ao vivo de novo, então efeitos aleatórios ou de marcha livre podem diferir entre reprodução congelada e exportação.
+
+\textbf{Quando o cache do bake expira:} O bake vive só na memória; descongelar o descarta e reabrir o projeto assa de novo. A chave de cache de cada faixa congelada é um hash de: a própria faixa (cadeia de dispositivos, automação e posicionamentos de clips), as entradas do pool de clips que ela referencia, o \texttt{bpm} base, o \texttt{tempo\_map}, a fórmula de compasso e a \texttt{audio\_config} (\texttt{bake\_cache\_key\_for\_track} em \texttt{crates/yeban-app/src/freeze\_bake.rs}). Chave inalterada reutiliza o bake; chave alterada assa de novo no próximo snapshot do motor. Assim, mudar volume, panorama, ganho de envio, nome ou cor desta faixa não é travado pelo congelamento, mas mesmo assim dispara um novo bake; o mesmo vale para entradas compartilhadas do pool de clips, mapa de tempo, fórmula de compasso ou configuração de áudio. Editar outras faixas sem relação não dispara. Exceção: se a faixa tem arestas de roteamento de entrada, a chave degenera para um hash do projeto inteiro, e qualquer mudança do projeto a assa de novo. Uma falha de bake também é lembrada sob a mesma chave: não há nova tentativa enquanto a chave for a mesma, só após uma mudança que a desloque.
+
+\textbf{Sem chave de congelamento na linha de comando:} A superfície de parâmetros CLI (\texttt{crates/yeban-app/src/cli.rs}) não tem \texttt{--freeze}, \texttt{--unfreeze} nem chave de bounce; congelar e descongelar só funcionam pelo menu GUI, pelo botão FRZ ou pelas ferramentas MCP acima. Não invente esses parâmetros em scripts; argumentos desconhecidos são rejeitados em voz alta.
 
 
 \section{Mapeamento de tópicos de ajuda}
@@ -613,11 +788,15 @@ Seção & Tópico de ajuda \\
 Tipos de faixa / cabeçalho da faixa & \texttt{tracks-types-header} \\
 Criar clips & \texttt{clips-create} \\
 Mover, redimensionar, recortar/copiar/colar & \texttt{clips-move-resize} \\
+Ajustar a extensão do clipe, mesclar e edição com multisseleção & \texttt{clips-merge-multiselect} \\
+
+Área de transferência (três tipos no processo) & \texttt{clipboard-in-process} \\
 Mesclar e edição com multisseleção & \texttt{clips-merge-multiselect} \\
 Parâmetros de clip / matriz de disparo & \texttt{clips-launch-matrix} \\
 Arraste entre faixas e mudança de faixa & \texttt{clips-cross-track} \\
 Plug-in e ARA: verificação, carregamento e vinculação & \texttt{plugins-ara-panel} \\
 SFZ e biblioteca de samples & \texttt{sfz-sample-library} \\
+Congelar uma faixa & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

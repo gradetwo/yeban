@@ -52,7 +52,7 @@ vertical muda a altura das linhas das raias de altura (\texttt{1,0} a \texttt{2,
 semitons ancorada em C4 e que chega a Eb5; a janela percorre toda a faixa MIDI e o número de linhas
 visíveis acompanha a altura do painel, então não é fixo em dezesseis linhas. O roll não tem barras de
 rolagem visíveis: \texttt{Shift+roda} ou o gesto horizontal do trackpad rolam o tempo, a roda simples
-move a janela de alturas, com a ferramenta de seleção (1), arrastar sobre uma raia vazia traça um retângulo de seleção, e com outra ferramenta, rola na horizontal, e os botões de oitava deslocam a janela em doze semitons.
+move a janela de alturas, \texttt{Alt+roda} faz zoom horizontal (diferente do arranjo, onde \texttt{Alt+roda} faz zoom vertical; \texttt{Shift+Alt+roda} faz o mesmo aqui), com a ferramenta de seleção (1), arrastar sobre uma raia vazia traça um retângulo de seleção, e com outra ferramenta, rola na horizontal, e os botões de oitava deslocam a janela em doze semitons.
 
 \subsection{O playhead segue o motor}
 
@@ -77,16 +77,20 @@ do motor: o número e a linha nunca se contradizem.
 
 A visita guiada diz com clareza: \textbf{a tecla numérica 2 é a ferramenta de
 desenho}; clique no Piano Roll e uma nota cai ali. Uma nota recém-desenhada dura
-1 tempo por padrão. A posição de queda vem do clique: na horizontal, o tempo; na
+uma semínima (960 ticks) por padrão. A posição de queda vem do clique: na horizontal, o tempo; na
 vertical, resolvida a partir da coordenada y em uma pista de altura. Depois de
 desenhada, arraste a nota com a ferramenta de seleção (1) para mudar o tempo ou a
-altura, ou com a ferramenta lápis (2) para mudar a duração.
+altura, ou com a ferramenta lápis (2) para mudar a duração. Também dá para soltar uma nota sem trocar de ferramenta: clique duplo com a ferramenta de seleção (1) em uma raia vazia deixa ali uma nota da duração padrão de 1 tempo, com o início ajustado à grade atual, igual a um clique do lápis.
 
 \paragraph{Cinco ferramentas (teclas numéricas 1–5)}O Piano Roll tem cinco ferramentas, alternadas com as teclas numéricas 1–5:
 \begin{itemize}
-  \item 1 Seleção: clique para selecionar uma nota, arraste para movê-la; clique no vazio para limpar a seleção.
-  \item 2 Lápis: clique para escrever uma nota; arraste uma nota existente para mudar sua duração.
+  \item 1 Seleção: clique para selecionar uma nota, arraste para movê-la; clique no vazio para limpar a seleção. Exceção: a até 6 px da borda direita de uma nota, arrastar muda sua duração em vez de movê-la; clicar duas vezes no vazio desenha uma nota ali.
+  \item 2 Lápis: clique para escrever uma nota; arraste uma nota existente para mudar sua duração. Uma nota recém-desenhada dura por padrão uma semínima (960 ticks), qualquer que seja a grade atual; só o início é ajustado à grade. Se não houver faixa MIDI ou nenhum clipe cobrindo essa posição, um é criado automaticamente (a linha de status avisa) e a nota é escrita nele; se já existir uma nota na mesma altura e tick, a nova é recusada.
   \item 3 Tesoura: clique para cortar uma nota em duas nesse ponto.
+
+  \item 1 Seleção: clique para selecionar uma nota, arraste para movê-la; clique no vazio para limpar a seleção; clique duplo em uma raia vazia deixa uma nota de 1 tempo.
+  \item 2 Lápis: clique para escrever uma nota; arraste uma nota existente para mudar sua duração.
+  \item 3 Tesoura: clique para cortar uma nota em duas nesse ponto; segure e varra várias notas para cortar cada nota cruzada, cada corte ajustado à grade, em uma única confirmação ao soltar.
   \item 4 Velocidade: clique na barra de velocidade de uma nota e arraste para cima ou para baixo na pista de velocidade abaixo para mudar a velocidade.
   \item 5 Borracha: clique em uma nota para apagá-la; varra uma série de notas para apagá-las de uma vez, em uma única confirmação.
 \end{itemize}
@@ -102,9 +106,9 @@ o arraste, as notas enquadradas são somadas à seleção existente — as notas
 selecionadas permanecem selecionadas. O retângulo pode ser estendido até a pista de
 velocidade inferior, mas somente as notas dentro da janela de alturas visível no
 momento são atingidas; alturas fora da janela nunca são selecionadas, mesmo que o
-retângulo as cubra. Clicar no vazio sem arrastar continua limpando a seleção.
+retângulo as cubra. Clicar no vazio sem arrastar continua limpando a seleção. A duração mínima é igual ao passo de ajuste atual; com o ajuste desligado, é 1 tick. Observe a exceção da ferramenta de seleção: arrastar a até 6 px da borda direita de uma nota muda sua duração, enquanto arrastar qualquer outra parte a move; com o lápis, arrastar uma nota existente em qualquer parte muda sua duração.
 
-Uma nota selecionada é marcada por uma borda de 2px na cor de seleção, que varia com o tema; seu preenchimento não muda e continua indicando a velocidade. Shift/Cmd+clique em uma nota a adiciona à seleção ou a remove dela; Cmd/Ctrl+A seleciona todas as notas no escopo atual do piano roll — apenas as notas dentro da janela de alturas visível.
+Uma nota selecionada é marcada por uma borda de 2px na cor de seleção, que varia com o tema; seu preenchimento não muda e continua indicando a velocidade. Shift/Cmd+clique em uma nota a adiciona à seleção ou a remove dela; Cmd/Ctrl+A seleciona todas as notas no escopo atual do piano roll — apenas as notas realmente desenhadas na janela atual do Piano Roll (limitadas tanto pela janela de alturas visível quanto pela janela temporal horizontal).
 
 \begin{figure}[htbp]
 \centering
@@ -126,17 +130,19 @@ Uma nota selecionada é marcada por uma borda de 2px na cor de seleção, que va
 Três controles no cabeçalho do Piano Roll decidem onde uma edição cai: o botão de
 valor da grade (mostra o valor atual, por exemplo \texttt{1/16}, e abre a lista de
 1/1 a 1/64), o botão de modificador (Regular, Pontuada, Quiáltera) e o interruptor
-Snap do piano roll (ligado/desligado). Tudo é calculado em 960 PPQ: no 4/4 padrão,
+Snap do piano roll (ligado/desligado, ligado por padrão). Tudo é calculado em 960 PPQ: no 4/4 padrão,
 uma grade 1/16 regular vale 240 ticks, uma pontuada 1,5 vez isso e uma quiáltera
-2/3. A linha de status na base do Piano Roll mostra “Encaixe 1/16 $\cdot$ PPQ 960
+2/3. A linha de status no topo do Piano Roll mostra “Encaixe 1/16 $\cdot$ PPQ 960
 $\cdot$ faixa de alturas” e passa a \texttt{OFF} quando o snap está desligado.
 960 PPQ é a precisão do sistema de coordenadas: o passo de snap segue sempre o
 valor de grade atual, e 240 ticks é apenas o valor do passo 1/16 padrão, não
 um passo fixo.
 
+A grade parte de 3840 ticks fixos, divididos pela metade a cada passo e independentes do compasso: os sete valores regulares são 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) e 60 (1/64) ticks; pontuada multiplica por 3/2 e quiáltera por 2/3.
+
 Com o snap ligado, o ponto de queda do lápis, o arraste e a mudança de duração das
-notas, o ponto de corte da tesoura, a duplicação e o deslocamento por grade com as
-setas são arredondados para a linha de grade mais próxima; exatamente entre duas
+notas, o ponto de corte da tesoura e o deslocamento por grade com as
+setas são arredondados para a linha de grade mais próxima; duplicar não arredonda: desloca uma grade inteira (início mais uma grade), e com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original e se sobrepõe a ele; exatamente entre duas
 linhas vence a mais tardia. Durante o arraste a nota pula de linha em linha como
 prévia e só é confirmada ao soltar, em uma única operação; se o deslocamento não
 cruza nenhuma linha, soltar não muda nada. Com o snap desligado nada é arredondado:
@@ -147,50 +153,104 @@ O quantize não lê esse interruptor: “Editar $\to$ Quantizar notas (Quantize)
 diálogo é a mesma leitura da grade atual do Piano Roll; as notas são alinhadas a
 ela mesmo com o snap desligado.
 
+O passo da grade, o modificador (reto / pontuado / tercina) e o interruptor de ajuste são apenas estado de vista: não são salvos com o projeto nem com os ajustes, e ao reiniciar volta-se a uma grade reta de 1/16 com o ajuste ligado.
+
 \section{Velocidade, quantização e ferramentas de escala}
 
 \subsection{Velocidade}
 \label{sec:ch04-velocity}
 
 Na pista de velocidade inferior, cada nota tem uma barra vertical cuja altura é sua
-velocidade. Com várias notas selecionadas, arrastar uma barra altera a velocidade de todas as notas selecionadas de uma vez (uma única desfazer); o Piano Roll mostra a altura das barras em tempo real durante o arraste. Duplo clique em uma barra restaura a velocidade padrão 100; notas novas também começam em 100. Um campo numérico de velocidade permite digitar um valor exato. Na pista de velocidade, a posição do ponteiro determina diretamente a velocidade absoluta, 0--127: arrastar para fora da pista é limitado aos extremos (127 em cima, 0 embaixo); durante o arraste, o Piano Roll apenas mostra uma prévia da altura da barra --- o projeto só é escrito ao soltar. O campo numérico de velocidade e a entrada de acessibilidade (a11y) também aceitam valores exatos de 0--127.
+velocidade. Com várias notas selecionadas, arrastar uma barra altera a velocidade de todas as notas selecionadas de uma vez (uma única ação de desfazer); o Piano Roll mostra a altura das barras em tempo real durante o arraste. Duplo clique em uma barra restaura a velocidade padrão 100; notas novas também começam em 100. Um campo numérico de velocidade permite digitar um valor exato. Na pista de velocidade, a posição do ponteiro determina diretamente a velocidade absoluta, 0--127: arrastar para fora da pista é limitado aos extremos (127 em cima, 0 embaixo); durante o arraste, o Piano Roll apenas mostra uma prévia da altura da barra --- o projeto só é escrito ao soltar. O campo numérico de velocidade e a entrada de acessibilidade (a11y) também aceitam valores exatos de 0--127. A barra arrastada assume o valor absoluto da posição do ponteiro; as outras notas selecionadas movem-se pelo mesmo delta, mantêm suas diferenças de velocidade e são cada uma limitadas a 0--127. Toda a seleção só muda quando a barra arrastada pertence à seleção; caso contrário, só muda a nota arrastada. Se várias notas estiverem selecionadas e a barra do duplo clique pertencer à seleção, o duplo clique restaura toda a seleção para a velocidade padrão 100. Com velocidade 0, a altura da barra é 0 e ela não pode ser clicada; use o campo numérico de velocidade para digitar um valor acima de 0. O campo numérico de velocidade atua sobre uma nota de cada vez; com várias notas selecionadas, selecione primeiro apenas uma ou ajuste arrastando.
+
+Arrastar uma barra de velocidade de uma seleção múltipla não coloca todo o grupo no valor absoluto do ponteiro: o grupo segue o delta da barra arrastada, limitado por nota a 0--127, de modo que uma seleção desigual continua desigual e só achata nos extremos; uma barra só continua seguindo o valor absoluto da posição do ponteiro. Uma barra arrastada até velocidade 0 não pode mais ser atingida nem arrastada de volta no trilho; recupere-a pela caixa numérica de velocidade, com clique duplo restaurando o padrão 100, ou desfazendo. A flutuação de velocidade da humanização é limitada a um piso de 1 e nunca baixa uma nota a 0, ao contrário do arrasto, que pode chegar a 0.
+O campo numérico de velocidade se aplica a exatamente uma nota selecionada: selecione uma única nota antes de digitar um valor (arrastar uma barra de velocidade continua mudando todas as notas selecionadas de uma vez).
+\paragraph{Canal MIDI}Clique com o botão direito em uma nota selecionada e escolha Canal +1 / Canal -1 para mudar seu canal MIDI de 1 em 1, dentro de 0--15; no limite, ele não se move e uma mensagem avisa. Uma nota cujo canal nunca foi definido não tem canal e segue a faixa. A linha de status mostra o canal atual (ou que segue a faixa) e lembra que ele pode ser mudado com o botão direito.
+
+\subsection{Pistas de expressão, curvas de pitch bend e MPE}
+
+A área de expressão na parte inferior do roll tem cinco pistas no modelo: Velocity, ModWheel (CC1), Expression (CC11), Sustain (CC64) e PitchBend (0--127, 64 é o centro). A interface expõe apenas a pista de velocidade (veja a seção anterior); as outras quatro não têm seletor dentro do roll. Os pontos de CC1, CC11 e CC64 vivem na pista de automação \texttt{midiCc} da faixa (escritos via automação MCP, valores 0--127), e a pista de pitch bend cai num destino \texttt{midiCc} com o número de controlador interno 120; a ação aether \texttt{piano-roll:expression-point} escreve um ponto central de pitch bend (normalizado 0.5, ou seja 64) no playhead.
+
+Cada nota também pode carregar uma curva de pitch bend \texttt{pitchBendCurve}: os pontos são pares (tick, cents) com ticks absolutos em ordem estritamente crescente; um tick repetido é rejeitado (\texttt{PitchBendTicksNotAscending}) e cents vai de -1200--1200. Há duas vias de escrita: substituir a curva inteira (\texttt{setNotePitchShape}, ou \texttt{pitchBendCurve} ao criar a nota; curva vazia significa sem bend) e adicionar/alterar/excluir pontos isolados (\texttt{setNotePitchBendPoint}: cents inteiro insere ou altera, \texttt{null} exclui o ponto daquele tick).
+
+O aftertouch é uma superfície dividida --- descartado na importação, utilizável ao vivo: a importação SMF descarta o aftertouch polifônico (0xA0) e o de canal (0xD0) porque o modelo não tem esse campo, e o relatório de importação os nomeia; já o aftertouch de canal ao vivo (0xD0) é recebido e mapeado para pressão MPE (valor dividido por 127). O MPE guarda, para cada um dos 16 canais, pitch bend, pressão de aftertouch (0--1) e timbre/slide CC74 (0--1), consumidos de forma independente conforme o canal de cada voz; enquanto nenhuma modulação MPE diferente de zero chega, ele roda num caminho rápido de custo zero que não muda a execução normal.
 
 \subsection{Quantizar e humanizar}
 
-Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; depois disso, o Valor da grade acompanha a grade atual do Piano Roll (o valor da grade do diálogo está vinculado de forma bidirecional à grade do Piano Roll), de modo que o diálogo abre com a grade que o Piano Roll estiver usando. a intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clipe inteiro, e a caixa de diálogo informa «Aplica-se ao clipe inteiro» antes de aplicar.
+Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; depois disso, o Valor da grade acompanha a grade atual do Piano Roll (o valor da grade do diálogo está vinculado de forma bidirecional à grade do Piano Roll), de modo que o diálogo abre com a grade que o Piano Roll estiver usando. A intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clipe inteiro, e a caixa de diálogo informa «Aplica-se ao clipe inteiro» antes de aplicar.
 
-Editar $\to$ Humanizar notas... abre a caixa de diálogo de humanização com quantidade de jitter de timing (ticks), quantidade de jitter de velocidade (±n) e semente base, para tornar o resultado mecânico mais natural. A intensidade pertence apenas à seção de quantização, não aos parâmetros de humanização. Ambas as operações afetam apenas a seleção atual, ou o clipe inteiro quando não há notas selecionadas.
+Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; depois disso, o Valor da grade acompanha a grade atual do Piano Roll (o valor da grade do diálogo está vinculado de forma bidirecional à grade do Piano Roll), de modo que o diálogo abre com a grade que o Piano Roll estiver usando. a intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clipe inteiro, e a caixa de diálogo informa «Aplica-se ao clipe inteiro» antes de aplicar. Sem um clipe selecionado, quantizar e humanizar são rejeitados e a caixa de diálogo informa «Nenhum clipe selecionado: selecione um clipe primeiro»; eles nunca se aplicam ao projeto inteiro.
+
+Editar $\to$ Humanizar notas... abre a caixa de diálogo de humanização com quantidade de jitter de timing (ticks), quantidade de jitter de velocidade (±n) e semente base, para tornar o resultado mecânico mais natural. A intensidade pertence apenas à seção de quantização, não aos parâmetros de humanização. Ambas as operações afetam apenas a seleção atual, ou o clipe inteiro quando não há notas selecionadas. O jitter de timing é um deslocamento de microtiming dentro de ±240 micro ticks; valores acima de 240 saturam silenciosamente em ±240, e o jitter de velocidade é limitado a 0--127.
+
+Quantizar e humanizar são a mesma caixa de diálogo («Humanizar $\cdot$ Quantizar»); as duas entradas de menu diferem apenas em qual seção recebe o foco ao abrir: Quantizar foca a seção de quantização e Humanizar a de humanização.
 
 O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista, escolha de 1/1 a 1/64. No topo da lista fica o interruptor «Snap do piano roll» (Ligado / Desligado), e o botão ao lado, «Alternar o caráter da grade», alterna «Regular / Pontuada / Quiáltera». Com o snap desligado, desenhar, arrastar, dividir, copiar e mover com precisão deixam de se alinhar à grade; a quantização continua usando a grade escolhida na caixa de diálogo.
 
-\paragraph{Swing} A caixa de diálogo de quantização também tem um campo Swing (0--100\%). Em 0\%, a grade é reta; em 100\%, a segunda linha de cada par é atrasada em meia divisão, e valores intermediários são proporcionais. As notas encaixam na linha mais próxima (em caso de empate, a mais tardia); as notas que já estão na grade só ficam intactas enquanto o Swing estiver em 0\%: com o Swing acima de zero, as próprias linhas se movem, de modo que as notas das linhas pares ficam e as das linhas ímpares se movem com sua linha atrasada.
+\paragraph{Humanizar: padrões e modelo estruturado} Na seção «Humanizar» da GUI, o jitter de tempo e o de velocidade valem 10 por padrão, e a semente base é por padrão a semente do projeto; a semente é derivada por pista, então a mesma semente na mesma pista reproduz o mesmo resultado. A GUI oferece apenas jitter uniforme, sem escolha de modelo; o MCP \texttt{humanizeClip} tem ainda um modelo estruturado \texttt{model=structured} ($\sigma$ gaussiano por padrão um terço da amplitude do jitter, coeficiente autorregressivo $\alpha$ por padrão 800‰ e máximo 950‰). É uma assimetria GUI/MCP: o modelo estruturado só é acessível pelo MCP.
+
+\paragraph{Swing} A caixa de diálogo de quantização também tem um campo Swing (0--100\%). Em 0\%, a grade é reta; em 100\%, a segunda linha de cada par é atrasada em meia divisão, e valores intermediários são proporcionais. As notas encaixam na linha mais próxima (em caso de empate, a mais tardia); as notas que já estão na grade só ficam intactas enquanto o Swing estiver em 0\%: com o Swing acima de zero, as próprias linhas se movem, de modo que as notas das linhas pares ficam e as das linhas ímpares se movem com sua linha atrasada. Note que não é a mesma escala do swing da caixa de ritmos: o swing de bateria é em por mil, 500‰ reto e máximo de interface 700‰ (núcleo de geração e MCP até 1000‰), enquanto o swing de quantização é 0\% reto e a 100\% desloca meia célula. Convertido pela quantidade de deslocamento com a mesma largura de célula, quantizar a 50\% equivale a cerca de 625‰ de bateria, 80\% a cerca de 700‰ e 100\% a cerca de 750‰, já acima do máximo da interface de bateria.
 
 \screenshot{ch04-humanize-dialog}{A caixa de diálogo de quantização e humanização: a seção Quantizar tem Valor da grade, Caráter da grade, Swing e Intensidade; a seção Humanizar tem jitter de timing, jitter de velocidade e semente base}
 
+Quantizar move apenas o tick inicial de cada nota; durações e pontos finais não são quantizados, logo não serve para arrumar os finais das notas. O microtempo existente é escalado pela intensidade, e com intensidade 100 volta a 0. A humanização parte de uma flutuação de tempo e outra de velocidade de 10 cada, com a semente base vinda por padrão do \texttt{rng\_seed} do projeto, de modo que a mesma semente dá o mesmo resultado; a flutuação de tempo move só o microtempo, nunca o tick inicial. A superfície MCP tem três equivalentes de clipe inteiro: \texttt{quantizeClip} só aceita \texttt{gridTicks} (qualquer número de ticks diferente de zero) e \texttt{strengthPermille}, sem campo de swing nem forma de passar um passo em valor de nota; \texttt{humanizeClip} acrescenta um modelo de flutuação \texttt{structured}; \texttt{velocityShapeClip} molda velocidades em bloco, por padrão zona de conforto 65--95, piso de acento 101 e notas fantasma 35--50.
+
+\subsection{Microtiming, padrões de humanização e operações MCP em lote}
+
+Cada nota pode carregar um deslocamento de microtiming, \texttt{micro\_timing\_ticks} (de $-240$ a $+240$ ticks, salvo com o projeto, nenhum por padrão): ele move apenas o momento em que a nota soa, não o início nem a duração. A quantização retira o microtiming em proporção à intensidade: a 100\,\% ele é apagado e intensidades menores conservam mais dele; a humanização escreve seu jitter de timing no microtiming (limitado ao teto duro de $\pm240$ ticks); o botão «Limpar microtiming» no topo do Piano Roll o apaga para a seleção (ou para o clipe inteiro sem seleção). Por MCP, o campo \texttt{microTimingTicks} de \texttt{setNoteExpression} lê e escreve o valor (de $-240$ a $+240$; \texttt{null} apaga; essa operação recebe os três campos de expressão juntos).
+
+Padrões de humanização: jitter de timing de 10 ticks, jitter de velocidade de 10, e a semente base é por padrão a semente do projeto; a semente efetiva é derivada por faixa, de modo que o mesmo par (semente, faixa) repete a mesma sensação, enquanto faixas diferentes recebem sequências de jitter diferentes. A intensidade da quantização escala o microtiming proporcionalmente, e a quantização muda apenas os inícios das notas, nunca as durações. Quantizar e humanizar agem sobre a seleção atual, ou sobre o clipe inteiro quando nenhuma nota está selecionada; sem clipe selecionado, recusam-se a executar e pedem para selecionar um clipe primeiro. Se o clipe selecionado não contém notas, a caixa de diálogo informa que o clipe selecionado não contém notas (a linha de erro não está localizada e aparece em chinês: 选中的片段里没有音符) e não aplica nada.
+
+Operações em lote sobre um clipe inteiro por MCP (cada uma um passo de desfazer; o clipe alvo vem do \texttt{clipId} de nível superior):
+\begin{itemize}
+  \item \texttt{quantizeClip}: encaixa o início de cada nota no múltiplo mais próximo de \texttt{gridTicks}, com \texttt{strengthPermille} 1000 por padrão (encaixe total) e o microtiming retirado proporcionalmente. Não tem parâmetro de swing: uma assimetria com a caixa de diálogo da interface, onde o swing pode ser ajustado.
+  \item \texttt{humanizeClip}: adiciona jitter determinístico de microtiming (\texttt{timeJitterTicks}, 0 por padrão) e de velocidade (\texttt{velocityJitter}, 0 por padrão); a semente é obrigatória e derivada por faixa. O modelo de jitter é \texttt{uniform} por padrão; \texttt{structured} sobrepõe uma distribuição gaussiana, suavização autorregressiva de segunda ordem, um modo de sensação de estados ocultos e correlação de longo alcance, com padrões de 800‰ de coeficiente autorregressivo, 800‰ de persistência do estado oculto, 810‰ de expoente de Hurst e 500‰ de peso de mistura de longo alcance.
+  \item \texttt{velocityShapeClip}: mapeia as velocidades para bandas por papel: zona de conforto 65--95 por padrão, piso de acentos 101, notas fantasma 35--50; \texttt{strengthPermille} 1000 por padrão e \texttt{jitter} dentro da banda $\pm3$; a semente é obrigatória e derivada por faixa.
+  \item \texttt{chordStaggerClip}: atrasa uma após outra as notas de cada grupo de acorde com o mesmo início; \texttt{staggerTicks} é o passo nominal (1--240 ticks, o passo real varia segundo a semente dentro de $\pm25\,\%$); a direção é \texttt{up} por padrão (notas graves primeiro) e \texttt{down} põe as agudas primeiro; o \texttt{jitterTicks} extra por nota é 0 por padrão (0--240), escrito pelo microtiming e limitado a $\pm240$; grupos de uma só nota não são tocados.
+  \item \texttt{invertClip}: reflete cada nota em torno de \texttt{axisPitch} (por padrão, o ponto médio da faixa de alturas do clipe); \texttt{retrogradeClip}: reflete a disposição dentro do trecho ocupado, sem mudar durações; \texttt{transposeClip}: desloca cada nota \texttt{deltaPitch} semitons (de $-128$ a $127$).
+\end{itemize}
+
+\subsection{Microtempo, superfície de quantização MCP e velocidade relativa}
+
+O jitter de tempo da humanização não move o tick inicial de uma nota; ele grava o microtempo \texttt{micro\_timing\_ticks} de cada nota ($-240$ a $240$ ticks, ausente significa 0; a 960 PPQ, $\pm240$ ticks é uma semicolcheia $\pm$1/16), e a reprodução e a exportação soam em «tick inicial mais microtempo». Quantizar move apenas a posição inicial e nunca altera a duração da nota, ao mesmo tempo em que reduz o microtempo existente em direção a 0 conforme a força: a 100\,\% ele é apagado, a 0\,\% é mantido como está. O botão «Limpar microtempo» do diálogo Humanizar/Quantizar redefine o microtempo no mesmo escopo da quantização (a seleção, se houver notas selecionadas, senão o clipe inteiro). No diálogo, o jitter de tempo e o de velocidade valem 10 por padrão; o de velocidade aceita 0--127 com o resultado limitado a 1--127, e o de tempo tem teto efetivo de 240 ticks (valores maiores são truncados a $\pm240$).
+
+As mesmas operações em lote também são expostas via MCP, sobre todo o clipe indicado pelo \texttt{clipId}: \texttt{quantizeClip} exige \texttt{gridTicks} ($\ge1$; 240 é uma semicolcheia a 960 PPQ) e \texttt{strengthPermille} é 0--1000, padrão 1000 (encaixe total); \texttt{humanizeClip} exige \texttt{seed}, \texttt{timeJitterTicks} e \texttt{velocityJitter} valem 0 por padrão (diferente do 10 do diálogo), os resultados de velocidade também são limitados a 1--127, \texttt{model} é \texttt{uniform} por padrão (o mesmo jitter uniforme do diálogo) com modelo opcional \texttt{structured} (gaussiano mais suavização autorregressiva, só MCP --- o diálogo não o oferece), cujos \texttt{timingStdTicks} e \texttt{velocityStd} valem por padrão a amplitude correspondente dividida por 3 (mínimo 1) e \texttt{arAlphaPermille} é 0--950, padrão 800; \texttt{velocityShapeClip} exige \texttt{seed} e mapeia as velocidades para bandas por papel (conforto \texttt{comfortMin}--\texttt{comfortMax} padrão 65--95, acento \texttt{accentMin} padrão 101, fantasma \texttt{ghostMin}--\texttt{ghostMax} padrão 35--50), \texttt{strengthPermille} padrão 1000 e o \texttt{jitter} na banda padrão $\pm3$, teto 20; \texttt{chordStaggerClip} exige \texttt{seed} e \texttt{staggerTicks} (1--240), \texttt{direction} padrão \texttt{up} (graves primeiro), \texttt{jitterTicks} padrão 0, e o escalonamento é gravado via microtempo sob o limite $\pm240$.
+
+Arrastar uma barra de velocidade com várias notas selecionadas é relativo: todo o grupo recebe o mesmo delta relativo, cada nota mantém sua diferença para as demais e é limitada individualmente a 0--127, em vez de todas serem levadas a um mesmo valor. O campo numérico de velocidade, ao contrário, age sobre exatamente uma nota: sem seleção ou com várias notas, a entrada é rejeitada ruidosamente com um motivo, nunca aplicada em silêncio a uma só.
+
+\subsection{Menu de contexto do piano roll}
+
+Clicar com o botão direito na área de rolagem do piano roll abre seu menu de contexto, quatro itens: \textbf{Humanizar...}, \textbf{Quantizar...}, \textbf{Canal +1}, \textbf{Canal -1}. Humanizar... e Quantizar... abrem o mesmo diálogo de humanização/quantização das entradas do menu Editar da subseção anterior; não são repetidos aqui. Canal +1 / -1 desloca o canal MIDI de todas as notas selecionadas em um para cima ou para baixo, limitado a 0--15; sem nota selecionada nada muda e a linha de status pede para selecionar notas primeiro.
+
 \subsection{Ferramentas de escala e acordes}
 
-A versão atual oferece rótulos de teclas nas pistas de altura como referências de altura; se
-existem ferramentas autônomas de geração de escalas/acordes depende da compilação que você
-usa — não presuma uma entrada que não esteja presente. Editar $\to$ Caixa de ritmos\index{caixa de ritmos} (Drums)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.
+A versão atual oferece rótulos de teclas nas pistas de altura como referências de altura; ferramentas autônomas de geração de escalas/acordes não são oferecidas nesta
+versão; nomes de acordes podem ser ouvidos no Aether (sem geração em lote). Editar $\to$ Caixa de ritmos\index{caixa de ritmos} (Drums)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.
+
+O snap de escala só existe pela correção de altura (OTCP): um diálogo GUI mais as ferramentas MCP \texttt{yeban\_correct\_pitch}, \texttt{yeban\_correct\_pitch\_job} e \texttt{yeban\_correct\_pitch\_notes}. Termos: \texttt{keyRoot} 0--11; \texttt{scale} aceita oito nomes (\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}); só \texttt{mode} \texttt{snapNotes} executa (\texttt{regenerate}/\texttt{notesOnly} são recusados); \texttt{tuningHz} padrão 440; só monofônico; primeiro a proposta, depois a entrega. A tabela completa de parâmetros está no registro de edição de áudio. O botão de tonalidade da barra de transporte percorre 31 posições (incluindo sem armadura); o rótulo sempre diz «tônica maior/menor» e sem tonalidade mostra «---». Um texto de modo eclesiástico gravado em disco dobra para a armadura maior pai mais \texttt{is\_minor}; a identidade do modo não é guardada. A armadura só é exibida e refletida no resumo da música; não comanda snap, destaque nem transposição no roll. A geração via \texttt{yeban\_propose\_section} aceita 16 nomes de modo para \texttt{scale} mais grafias como «C minor», normalizadas, com aliases como \texttt{ionian}=\texttt{major} e \texttt{aeolian}=\texttt{natural\_minor}; conceitos no capítulo 4 de teoria musical. A faixa de acordes é uma faixa de demonstração fixa de cinco blocos Cm9/AbMaj7/Fm11/G7\#9/Cm11; a velocity de audição é fixa em 96, toca pela faixa selecionada ou primeira (cria uma se não houver) e ignora a tonalidade do projeto. Sua visibilidade não é guardada e reabre dobrada; a célula de acorde da barra de status sempre diz (none), sem reconhecimento ao vivo. O roll não tem destaque dentro da escala, dobra para a escala nem snap de desenho para uma escala; snap de grade e de escala são coisas diferentes. Três vocabulários: oito nomes OTCP, 16 de geração e só maior/menor para a tonalidade do projeto; o mesmo dorian aparece como \texttt{dorian}, \texttt{dorian} e a armadura maior pai.
 
 \subsection{Caixa de ritmos: início rápido e solução de problemas}
 
-«Editar $\to$ Caixa de ritmos (Drums)...» abre a caixa de diálogo. A linha de faixa destino no painel indica onde o resultado cai: a interface e o TUI sempre criam uma nova faixa de bateria e nela instalam o kit padrão (BPM do projeto preservado); nunca reaproveitam a faixa MIDI ou melódica atual. Somente MCP com um \texttt{trackId} explícito cai numa faixa existente, de modo que um clip de bateria nunca é forçado numa faixa de áudio nem no bus mestre.
+«Editar $\to$ Caixa de ritmos (Drums)...» abre a caixa de diálogo. A linha de faixa destino no painel indica onde o resultado cai: a interface e o TUI sempre criam uma nova faixa de bateria <estilo> Drums, nela instalam o kit padrão e também criam uma faixa de retorno auxiliar <estilo> Drum Bus com os efeitos de bus (BPM do projeto preservado); nunca reaproveitam a faixa MIDI ou melódica atual. Somente MCP com um \texttt{trackId} explícito cai numa faixa existente, de modo que um clip de bateria nunca é forçado numa faixa de áudio nem no bus mestre.
 
-Cinco entradas e uma chave: estilo (um), complexidade (0--100), intensidade (0--100), swing (500--700‰), compassos (1--16), semente base (por padrão a do projeto) e preenchimento do último compasso. Escolher um estilo coloca o valor de swing fixo daquele estilo no campo de swing. A mesma semente e os mesmos parâmetros produzem na segunda execução um clip idêntico byte a byte.
+Cinco entradas numéricas, uma seleção de estilo e uma chave: estilo (um), complexidade (0--100), intensidade (0--100), swing (interface 500--700‰, núcleo/MCP 500--1000‰), compassos (1--16), semente base (por padrão a do projeto) e preenchimento do último compasso. Escolher um estilo coloca o valor de swing fixo daquele estilo no campo de swing. A mesma semente e os mesmos parâmetros produzem na segunda execução um clip idêntico byte a byte.
 
 A geração é enviada como uma edição desfazível. Se a faixa destino já tem uma fonte sonora (amostrador ou cadeia de dispositivos), seu kit não é substituído; efeitos da mesma família ou faixas de automação existentes também não são sobrescritos — as configurações do usuário têm prioridade.
 
 \paragraph{Solução de problemas da bateria} Um valor fora do intervalo não fecha a caixa de diálogo; a linha de erro nomeia o campo afetado. Sem sessão de desfazer, a caixa informa «没有撤销会话，无法生成» (esta linha de erro do diálogo ainda não está localizada: aparece em chinês mesmo na interface em português). Se não houver som após gerar, siga a lista de verificação de saída silenciosa no Capítulo~\ref{ch:troubleshooting}: a faixa está muda, a fonte sonora está realmente carregada, a biblioteca de amostras está completa, o bus mestre está puxado ao máximo? Para tentar outro estilo, mude a semente ou os parâmetros e gere novamente; não é preciso apagar o clip manualmente.
 
+A seção «Início rápido da caixa de ritmos», no fim deste capítulo, traz um breve resumo do mesmo conteúdo.
+
 \section{Operações comuns}
 
 Esta seção reúne quatro operações do dia a dia descritas em detalhe nas subseções indicadas.
 \begin{itemize}
-  \item Zoom e rolagem: a roda simples move a janela de alturas, \texttt{Shift+roda} rola o tempo na horizontal e \texttt{Shift+Alt+roda} faz zoom horizontal. Os botões de zoom horizontal, \texttt{Shift+Alt+roda} e \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} compartilham a mesma entrada de zoom. Veja ``Zoom e rolagem''.
+  \item Zoom e rolagem: a roda simples move a janela de alturas, \texttt{Shift+roda} rola o tempo na horizontal e \texttt{Alt+roda} (ou \texttt{Shift+Alt+roda}) faz zoom horizontal. Os botões de zoom horizontal, \texttt{Alt+roda} e \texttt{Cmd/Ctrl+=} / \texttt{Cmd/Ctrl+-} compartilham a mesma entrada de zoom. Veja ``Zoom e rolagem''.
   \item Transposição: com notas selecionadas, \texttt{↑}/\texttt{↓} movem a seleção inteira um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava; no limite do âmbito de alturas, o grupo é limitado em conjunto e mantém a forma. Veja ``Selecionar e arrastar''.
   \item Velocidade: arraste uma barra de velocidade na pista de velocidade na parte inferior para mudar a velocidade; com várias notas selecionadas, arrastar uma barra muda a seleção inteira. Um duplo clique na barra restaura a velocidade padrão 100, e o campo numérico aceita um valor exato de 0--127. Veja ``Velocidade''.
-  \item Copiar um clip: de volta ao arranjo, selecione um clip e pressione \texttt{Cmd/Ctrl+D} para copiá-lo para o próximo slot logo à direita do original; a cópia é um clip novo e independente, então editar uma cópia nunca afeta as outras. Com uma seleção de notas no roll, \texttt{Cmd/Ctrl+D} copia as notas selecionadas uma grade à direita; com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original.
+  \item Copiar um clip: de volta ao arranjo, selecione um clip e pressione \texttt{Cmd/Ctrl+D} para copiá-lo para o próximo slot logo à direita do original; a cópia é um clip novo e independente, então editar uma cópia nunca afeta as outras. Com uma seleção de notas no roll, \texttt{Cmd/Ctrl+D} copia as notas selecionadas uma grade à direita; a cópia desloca uma grade inteira em vez de arredondar para a linha mais próxima; com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original e se sobrepõe a ele.
+
+  \item Duplicar: com uma seleção de notas no roll, Cmd/Ctrl+D duplica as notas e a cópia avança uma grade atual para a direita; com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original; sem seleção de notas, duplica o clip selecionado no arranjo, a cópia começa no fim do clip original e o nome ganha `` (Copy)''. A cópia é um clip novo e independente, então editar uma cópia nunca afeta as outras.
 \end{itemize}
 
 \section{Edição por passos e auxílio de acordes}
@@ -201,15 +261,46 @@ o tempo. Não é um gerador de melodia de um clique.
 
 Para acordes, a abordagem disponível é desenhar várias alturas empilhadas no mesmo momento
 e conferir de ouvido; a geração automática de progressão de acordes está fora do escopo
-deste capítulo e não é descrita como disponível.
+deste capítulo e não é descrita como disponível. A análise harmônica está disponível via MCP: \texttt{yeban\_propose\_section} (com \texttt{includeMelody}) gera uma melodia com \texttt{melody\_over\_chords} sobre o \texttt{ChordSpan} da seção atual; a GUI não tem entrada de análise harmônica.
 
 \section{Início rápido da caixa de ritmos}
 
-O pattern de bateria gerado pode ser editado na grade de 16 passos via \texttt{Editar $\to$ Grade de bateria (Pattern)...}. Cada linha é uma faixa de bateria (tecla GM), cada página é um compasso $\times$ 16 passos; o comprimento do pattern (1..=16) altera apenas a janela de reprodução e não apaga notas (encurtar e estender restaura). Veja a seção Sequenciamento por passos no capítulo de bateria do manual de instrumentos.
+O pattern de bateria gerado pode ser editado na grade de 16 passos via \texttt{Editar $\to$ Grade de bateria (Pattern)...}. Cada linha é uma faixa de bateria (tecla GM), cada página é um compasso $\times$ 16 passos; o comprimento do pattern (1--16) altera apenas a janela de reprodução e não apaga notas (encurtar e estender restaura). Veja a seção Sequenciamento por passos no capítulo de bateria do manual de instrumentos.
+As linhas de erro da grade de passos são atualmente exibidas em chinês, independentemente do idioma da interface.
 
 
 
-Editar $\to$ Caixa de ritmos (Drums)... abre a caixa: escolha um estilo, ajuste complexidade/intensidade/swing/compassos/semente e gere um padrão MIDI editável. A GUI e a TUI sempre criam uma nova faixa de bateria, instalam nela o kit de bateria padrão (BPM do projeto preservado) e nunca reutilizam a faixa MIDI ou melódica atual; apenas MCP com \texttt{trackId} explícito usa uma faixa existente. A caixa lista 26 estilos de fábrica à esquerda, com uma fileira de botões de papel de loop abaixo. A geração é uma edição desfeita e não sobrescreve instrumentos ou efeitos existentes. Veja o livro de instrumentos, capítulo 6.
+Editar $\to$ Caixa de ritmos (Drums)... abre a caixa: escolha um estilo, ajuste complexidade/intensidade/swing/compassos/semente e gere um padrão MIDI editável. A GUI e a TUI sempre criam uma nova faixa de bateria <estilo> Drums, instalam nela o kit de bateria padrão e também criam uma faixa de retorno auxiliar <estilo> Drum Bus com os efeitos de bus (BPM do projeto preservado) e nunca reutilizam a faixa MIDI ou melódica atual; apenas MCP com \texttt{trackId} explícito usa uma faixa existente. A caixa lista 26 estilos de fábrica à esquerda, com uma fileira de botões de papel de loop abaixo. A geração é uma edição desfeita e não sobrescreve instrumentos ou efeitos existentes. Veja o livro de instrumentos, capítulo 6.
+
+\section{Correção de tom (OTCP)}
+
+Para abri-la, selecione um clipe de áudio e use «Editar $\rightarrow$ Correção de tom (OTCP)…»; as ferramentas MCP \texttt{yeban\_correct\_pitch} (enviar), \texttt{yeban\_correct\_pitch\_job} (consultar o estado) e \texttt{yeban\_correct\_pitch\_notes} (ler a tabela de notas) fazem o mesmo. A correção ajusta as notas detectadas no clipe à tonalidade e à escala indicadas: cada nota recebe uma altura MIDI alvo, e seu desvio é medido em cents.
+
+Parâmetros: \texttt{keyRoot} é um inteiro de 0 a 11 (C=0); \texttt{scale} é um nome de escala (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} é por padrão \texttt{snapNotes}, e a v1 só executa esse modo (regenerate e notesOnly ainda não estão abertos); \texttt{tuningHz} é a frequência de referência, por padrão 440, em (0, 20000]; \texttt{autoMerge} em verdadeiro mescla automaticamente a proposta de entrega; \texttt{predictOnly} em verdadeiro apenas prevê notas, sem exportar nem entregar; \texttt{noteOps} é um array de objetos, passado sem alterações para a edição de notas.
+
+Fluxo: após o envio, a correção é executada em uma thread em segundo plano; no máximo 4 tarefas de correção por vez, e envios adicionais são recusados de forma explícita. O envio retorna um número de tarefa (\texttt{jobId}), um estado e um caminho de recibo. Consulte o estado com o número de tarefa: enquanto não terminar, ele retorna as tabelas de notas antes e depois da correção e as medições; quando termina com sucesso, recolha a entrega, que substitui o clipe pelo asset corrigido (o asset antigo é mantido, pois o histórico ainda o referencia). Consultar novamente não cria uma segunda proposta. Cada linha da tabela de notas indica o índice, o intervalo dentro do clipe (segundos), a altura detectada $\rightarrow$ altura MIDI alvo, o desvio (cents) e se foi corrigida. Se não houver nenhum projeto ativo ao consultar, a entrega fica pendente; abra o projeto e consulte novamente.
+
+Nota: se a mesma faixa já tiver uma ligação de efeito externo OpenTune, o driver e o efeito são alternativas: uma segunda correção é recusada. Uma tarefa só de previsão (\texttt{predictOnly}) não tem exportação a entregar.
+\subsection{Campos de atributos da nota}
+Cada nota tem 13 campos. Altura, velocidade, duração e canal (e a posição inicial) podem ser editados nesta janela; os demais só podem ser escritos via MCP.
+\begin{center}
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\textbf{Campo} & \textbf{Editável na GUI} & \textbf{Padrão} \\
+\texttt{id} & Não (identidade) & — \\
+\texttt{start\_tick} & Sim: arrastar / setas & Posição do clique \\
+\texttt{duration\_ticks} & Sim: arrasto com lápis, borda, Shift+$\leftarrow$/$\rightarrow$ & 960 ticks em nota nova \\
+\texttt{pitch} & Sim: arrastar / setas & Linha de altura do clique \\
+\texttt{velocity} & Sim: pista de velocidade / campo numérico & 100 \\
+\texttt{channel} & Sim: botão direito Canal +1 / -1 & None = segue a faixa \\
+\texttt{probability} & Somente MCP & None = sempre toca \\
+\texttt{ratchet} & Somente MCP & None = 1 \\
+\texttt{micro\_timing\_ticks} & Somente MCP & None = 0 \\
+\texttt{slide} & Somente MCP & None \\
+\texttt{pitch\_bend\_curve} & Somente MCP & Vazio = sem bend \\
+\texttt{syllable} & Somente MCP & None \\
+\texttt{phonemes} & Somente MCP & Vazio \\
+\end{tabular}
+\end{center}
 
 \section{Mapeamento de tópicos de ajuda}
 
@@ -229,6 +320,7 @@ Pista de velocidade & \texttt{roll-velocity-lane} \\
 Quantizar e humanizar & \texttt{roll-quantize-humanize} \\
 Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\
 Caixa de ritmos: início rápido e solução de problemas & \texttt{drum-generation} \\
+Correção de tom (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}
@@ -240,3 +332,7 @@ Caixa de ritmos: início rápido e solução de problemas & \texttt{drum-generat
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Página oficial do Logic Pro: compare como o piano roll, a quantização e a edição de bateria são organizados, completando o contexto de produto da edição MIDI.
 \end{itemize}
+
+O MIDI Learn\index{MIDI Learn} tem apenas dois destinos: o volume da faixa selecionada e o pan dela. No máximo 64 vínculos; um número de controlador vincula um único destino, e um segundo vínculo do mesmo número a outro destino é recusado; o vínculo independe do canal MIDI, os valores seguem a curva CC7/CC10 seja qual for o número vinculado; os vínculos ficam em \texttt{settings.json} sob \texttt{midi\_learn\_bindings} e nunca entram no projeto. O Learn de destino arbitrário (tabela de automation Learn) nunca é armado na interface e seus vínculos não são persistidos: nunca faz efeito, não o apresente como recurso disponível. O acionamento do Learn é limitado e deduplica valores iguais.
+
+O piano roll tem cinco faixas de expressão: Velocity, CC1 (modulação), CC11 (expressão), CC64 (sustain) e Pitch Bend. As quatro últimas são gravadas como pontos \texttt{MidiCc}, e o Pitch Bend usa o número de controlador fictício 120. A exportação grava os números como estão, então o pseudo 120 carrega semântica All Sound Off no SMF exportado. Na importação, CC7 vai para a faixa de volume, CC10 para a de pan e qualquer outro CC para uma faixa \texttt{MidiCc}; aftertouch, Program Change e SysEx são descartados com motivo declarado.

@@ -17,7 +17,7 @@ component SectionHeader inherits Rectangle {
             width: 2px;
             height: 11px;
             border-radius: 1px;
-            background: Theme.accent.with-alpha(0.65);
+            background: Tokens.accent.with-alpha(0.65);
             y: 5.5px;
         }
         Text {
@@ -52,7 +52,7 @@ component SectionHeader inherits Rectangle {
             }
         }
     }
-    header_touch := TouchArea {
+    TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => { root.toggle(); }
     }
@@ -83,7 +83,7 @@ component PresetQuickRow inherits Rectangle {
         }
         Rectangle {
             width: 30px; height: 17px; border-radius: 3px;
-            background: preview_touch.has-hover ? Theme.accent.with-alpha(0.30) : Tokens.bg-lane2;
+            background: preview_touch.has-hover ? Tokens.accent.with-alpha(0.30) : Tokens.bg-lane2;
             border-width: 1px; border-color: Theme.border-subtle;
             Text { text: @tr("试听"); font-family: Tokens.font-ui; font-size: 8.5px; color: Tokens.skin-text-body; horizontal-alignment: center; vertical-alignment: center; }
             preview_touch := TouchArea {
@@ -97,8 +97,8 @@ component PresetQuickRow inherits Rectangle {
         }
         Rectangle {
             width: 30px; height: 17px; border-radius: 3px;
-            background: pick_touch.has-hover ? Theme.accent.with-alpha(0.30) : Theme.accent.with-alpha(0.12);
-            border-width: 1px; border-color: Theme.accent.with-alpha(0.50);
+            background: pick_touch.has-hover ? Tokens.accent.with-alpha(0.30) : Tokens.accent.with-alpha(0.12);
+            border-width: 1px; border-color: Tokens.accent.with-alpha(0.50);
             Text { text: root.effect ? @tr("插入") : @tr("选择"); font-family: Tokens.font-ui; font-size: 8.5px; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
             pick_touch := TouchArea {
                 accessible-role: button;
@@ -134,7 +134,7 @@ component RegionFadeRow inherits HorizontalLayout {
         width: 18px;
         height: 16px;
         border-radius: 3px;
-        background: dec_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+        background: dec_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
         border-width: 1px;
         border-color: Theme.border-subtle;
         Text {
@@ -167,7 +167,7 @@ component RegionFadeRow inherits HorizontalLayout {
         width: 18px;
         height: 16px;
         border-radius: 3px;
-        background: inc_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+        background: inc_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
         border-width: 1px;
         border-color: Theme.border-subtle;
         Text {
@@ -193,7 +193,7 @@ component RegionFadeRow inherits HorizontalLayout {
             width: parent.width;
             height: parent.height;
             border-radius: 3px;
-            background: clear_touch.has-hover ? Theme.accent.with-alpha(0.28) : transparent;
+            background: clear_touch.has-hover ? Tokens.accent.with-alpha(0.28) : transparent;
             border-width: 1px;
             border-color: Theme.border-subtle;
             Text {
@@ -271,6 +271,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in property <[string]> sfz-report-unbound-reasons: [];
     in property <[bool]> sfz-report-can-bind: [];
     in property <[bool]> sfz-report-can-audition: [];
+    in property <[bool]> sfz-report-has-missing-samples: [];
 
     in-out property <string> search-query: "";
 
@@ -319,6 +320,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback region-loop-toggle();
     callback sfz-report-bind(int);
     callback sfz-report-audition(int);
+    callback sfz-report-repair-sample(int);
+    callback sfz-report-open-sample-folder(int);
     callback region-loop-half();
     callback region-loop-step(string, int);
     callback region-audio-transform-step(string, int);
@@ -356,7 +359,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
     in-out property <length> panel-width: 256px;
     width: root.panel-width;
-    background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-panel;
+    background: Tokens.texture-physical ? Tokens.panel-brush : Theme.persona-bg-panel;
     border-color: Theme.border-subtle;
 
     VerticalLayout {
@@ -373,10 +376,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 spacing: 4px;
 
                 Rectangle {
-                    background: root.active-tab == "inspector" ? Theme.accent.with-alpha(0.18) : transparent;
+                    background: root.active-tab == "inspector" ? Tokens.accent.with-alpha(0.18) : transparent;
                     border-radius: Theme.radius;
                     border-width: root.active-tab == "inspector" ? 1px : 0;
-                    border-color: Theme.accent;
+                    border-color: Tokens.accent;
 
                     HorizontalLayout {
                         alignment: center;
@@ -388,7 +391,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             font-family: Tokens.font-ui;
                             font-size: 11px;
                             font-weight: 700;
-                            color: root.active-tab == "inspector" ? Theme.accent : Tokens.skin-text-dim;
+                            color: root.active-tab == "inspector" ? Tokens.accent : Tokens.skin-text-dim;
                             vertical-alignment: center;
                         }
                     }
@@ -403,10 +406,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
 
                 Rectangle {
-                    background: root.active-tab == "browser" ? Theme.accent.with-alpha(0.18) : transparent;
+                    background: root.active-tab == "browser" ? Tokens.accent.with-alpha(0.18) : transparent;
                     border-radius: Theme.radius;
                     border-width: root.active-tab == "browser" ? 1px : 0;
-                    border-color: Theme.accent;
+                    border-color: Tokens.accent;
 
                     HorizontalLayout {
                         alignment: center;
@@ -418,7 +421,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             font-family: Tokens.font-ui;
                             font-size: 11px;
                             font-weight: 700;
-                            color: root.active-tab == "browser" ? Theme.accent : Tokens.skin-text-dim;
+                            color: root.active-tab == "browser" ? Tokens.accent : Tokens.skin-text-dim;
                             vertical-alignment: center;
                         }
                     }
@@ -429,7 +432,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             root.switch-tab("browser");
                         }
                     }
-                    TooltipBubble { text: @tr("浏览器：音色 / 采样 / 预设 / 效果链 / 工程资产，一个入口 [B]"); is-visible: tab_brow_touch.has-hover; tip-offset-y: 30px; }
+                    TooltipBubble { text: @tr("浏览器：音色 / 采样 / 预设 / 效果链，一个入口 [B]"); is-visible: tab_brow_touch.has-hover; tip-offset-y: 30px; }
                 }
             }
         }
@@ -495,13 +498,13 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             accessible-label: !root.sfz-report-bound[i] ? (root.sfz-report-unbound-reasons[i] == "" ? @tr("未绑定采样器") : root.sfz-report-unbound-reasons[i]) : (report_line.is-empty ? @tr("无装载告警") : report_line);
                         }
                         // T-FIX-2016008：一键绑定 / 试听入口（仅当 Rust 列判定可用时出现）。
-                        if root.sfz-report-can-bind[i] || root.sfz-report-can-audition[i] : HorizontalLayout {
+                        if root.sfz-report-can-bind[i] || root.sfz-report-can-audition[i] || root.sfz-report-has-missing-samples[i] : HorizontalLayout {
                             spacing: 4px;
                             if root.sfz-report-can-bind[i] : Rectangle {
                                 width: 64px;
                                 height: 18px;
                                 border-radius: 3px;
-                                background: sfz_bind_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                background: sfz_bind_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
                                 border-width: 1px;
                                 border-color: Theme.border-subtle;
                                 Text {
@@ -526,7 +529,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 width: 40px;
                                 height: 18px;
                                 border-radius: 3px;
-                                background: sfz_audition_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                background: sfz_audition_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
                                 border-width: 1px;
                                 border-color: Theme.border-subtle;
                                 Text {
@@ -545,6 +548,58 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     accessible-action-default => { root.sfz-report-audition(i); }
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.sfz-report-audition(i); }
+                                }
+                            }
+                            // T-FIX-2016790：缺样本修复入口（与缺音源弹窗同口径：
+                            // 重新指定样本文件 / 打开样本所在目录）。
+                            if root.sfz-report-has-missing-samples[i] : Rectangle {
+                                width: 76px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: sfz_repair_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                Text {
+                                    text: @tr("重新指定样本");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: Tokens.skin-text-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                sfz_repair_touch := TouchArea {
+                                    accessible-role: button;
+                                    accessible-id: "sfz-report-repair-sample-" + i;
+                                    accessible-label: @tr("重新指定样本");
+                                    accessible-action-default => { root.sfz-report-repair-sample(i); }
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.sfz-report-repair-sample(i); }
+                                }
+                            }
+                            if root.sfz-report-has-missing-samples[i] : Rectangle {
+                                width: 76px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: sfz_open_folder_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                Text {
+                                    text: @tr("打开所在目录");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: Tokens.skin-text-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                sfz_open_folder_touch := TouchArea {
+                                    accessible-role: button;
+                                    accessible-id: "sfz-report-open-sample-folder-" + i;
+                                    accessible-label: @tr("打开所在目录");
+                                    accessible-action-default => { root.sfz-report-open-sample-folder(i); }
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.sfz-report-open-sample-folder(i); }
                                 }
                             }
                         }
@@ -694,7 +749,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
                 border-width: 1px;
-                border-color: root.region-loop-enabled ? Theme.accent.with-alpha(0.65) : Theme.border-subtle;
+                border-color: root.region-loop-enabled ? Tokens.accent.with-alpha(0.65) : Theme.border-subtle;
 
                 VerticalLayout {
                     padding-left: 8px;
@@ -716,7 +771,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         accessible-label: root.region-loop-state-label;
                         font-family: Tokens.font-mono;
                         font-size: 9px;
-                        color: root.region-loop-enabled ? Theme.accent : Tokens.skin-text-strong;
+                        color: root.region-loop-enabled ? Tokens.accent : Tokens.skin-text-strong;
                         overflow: elide;
                     }
                     HorizontalLayout {
@@ -725,7 +780,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             width: 58px;
                             height: 18px;
                             border-radius: 3px;
-                            background: loop_toggle_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                            background: loop_toggle_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
                             border-width: 1px;
                             border-color: Theme.border-subtle;
                             Text {
@@ -750,7 +805,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             width: 96px;
                             height: 18px;
                             border-radius: 3px;
-                            background: loop_half_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                            background: loop_half_touch.has-hover ? Tokens.accent.with-alpha(0.28) : Tokens.bg-lane2;
                             border-width: 1px;
                             border-color: Theme.border-subtle;
                             Text {
@@ -844,10 +899,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             Rectangle {
                                 horizontal-stretch: 0;
                                 width: inst_label.preferred-width + 12px;
-                                background: inst_btn_touch.has-hover || root.show-instrument-menu ? Theme.accent.with-alpha(0.28) : Theme.accent.with-alpha(0.14);
+                                background: inst_btn_touch.has-hover || root.show-instrument-menu ? Tokens.accent.with-alpha(0.28) : Tokens.accent.with-alpha(0.14);
                                 border-radius: 3px;
                                 border-width: 1px;
-                                border-color: Theme.accent.with-alpha(0.55);
+                                border-color: Tokens.accent.with-alpha(0.55);
                                 height: 18px;
                                 HorizontalLayout {
                                     padding-left: 6px;
@@ -968,13 +1023,13 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 drop-shadow-blur: Tokens.shadow-panel-blur;
                 border-radius: Theme.radius;
                 border-width: 1px;
-                border-color: Theme.accent.with-alpha(0.60);
+                border-color: Tokens.accent.with-alpha(0.60);
                 VerticalLayout {
                     padding: 6px;
                     spacing: 3px;
                     HorizontalLayout {
                         alignment: space-between;
-                        Text { text: @tr("音色与效果器预设"); font-family: Tokens.font-ui; font-size: 9.5px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                        Text { text: @tr("音色与效果器预设"); font-family: Tokens.font-ui; font-size: 9.5px; font-weight: 700; color: Tokens.accent; vertical-alignment: center; }
                         Rectangle {
                             width: 16px; height: 16px; border-radius: 3px; background: Tokens.line;
                             Text { text: "×"; font-family: Tokens.font-ui; font-size: 11px; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
@@ -1008,9 +1063,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     if root.pending-preset-id != "" : Rectangle {
                         height: 44px;
                         border-radius: 3px;
-                        background: Theme.accent.with-alpha(0.10);
+                        background: Tokens.accent.with-alpha(0.10);
                         border-width: 1px;
-                        border-color: Theme.accent.with-alpha(0.45);
+                        border-color: Tokens.accent.with-alpha(0.45);
                         VerticalLayout {
                             padding: 4px;
                             spacing: 2px;
@@ -1032,9 +1087,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.pending-preset-id = ""; root.pending-preset-label = ""; } }
                                 }
                                 Rectangle {
-                                    width: 52px; height: 16px; border-radius: 3px; background: Theme.accent.with-alpha(0.30); border-width: 1px; border-color: Theme.accent;
+                                    width: 52px; height: 16px; border-radius: 3px; background: Tokens.accent.with-alpha(0.30); border-width: 1px; border-color: Tokens.accent;
                                     Text { text: @tr("确认应用"); font-family: Tokens.font-ui; font-size: 8px; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
-                                    confirm_touch := TouchArea {
+                                    TouchArea {
                                         accessible-role: button;
                                         accessible-id: "preset-confirm-apply";
                                         accessible-label: @tr("确认应用预置 ") + root.pending-preset-label;
@@ -1145,7 +1200,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     && (root.selected-track-inserts.length < 2 || root.selected-track-inserts[1] == "")
                                     && (root.selected-track-inserts.length < 3 || root.selected-track-inserts[2] == "")) : Rectangle {
                                 height: 24px;
-                                background: empty_ins_touch.has-hover ? Theme.accent.with-alpha(0.18) : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2);
+                                background: empty_ins_touch.has-hover ? Tokens.accent.with-alpha(0.18) : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2);
                                 border-radius: 3px;
                                 border-width: 1px;
                                 border-color: Theme.border-subtle;
@@ -1209,12 +1264,12 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.focus-devices(); }
                                 }
-                                ins_remove := Rectangle {
+                                Rectangle {
                                     x: parent.width - 20px;
                                     y: 3px;
                                     width: 16px;
                                     height: 16px;
-                                    background: ins_remove_touch.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+                                    background: ins_remove_touch.has-hover ? Tokens.accent.with-alpha(0.22) : transparent;
                                     border-radius: 3px;
                                     accessible-role: button;
                                     accessible-id: "inspector-insert-remove-" + idx;
@@ -1562,7 +1617,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                 }
-                                vol_badge_touch := TouchArea {
+                                TouchArea {
                                     visible: !root.volume-text-editing;
                                     mouse-cursor: MouseCursor.text;
                                     width: parent.width;
@@ -1920,7 +1975,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     width: 6px;
                     height: insp_sb.height;
                     border-radius: 3px;
-                    background: #3a4658;
+                    background: Tokens.scrollbar-groove;
                 }
 
                 property <length> thumb-h: Math.min(
@@ -1946,10 +2001,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 * (insp_sb.height - insp_sb.thumb-h))
                     );
                     border-radius: 3px;
-                    background: #7285a3;
+                    background: Tokens.scrollbar-thumb;
                 }
 
-                insp_scroll_touch := TouchArea {
+                TouchArea {
                     accessible-role: slider;
                     accessible-id: "inspector-scroll-groove";
                     width: 100%;
@@ -1999,7 +2054,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
                 border-width: 1px;
-                border-color: browser_search_input.has-focus ? Theme.accent : Theme.border-subtle;
+                border-color: browser_search_input.has-focus ? Tokens.accent : Theme.border-subtle;
 
                 HorizontalLayout {
                     padding-left: 10px;
@@ -2097,10 +2152,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
                 Rectangle {
                     min-width: 0;
-                    background: root.active-tag == "all" ? Theme.accent : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
+                    background: root.active-tag == "all" ? Tokens.accent : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
                     border-width: 1px;
-                    border-color: root.active-tag == "all" ? Theme.accent : Theme.border-subtle;
+                    border-color: root.active-tag == "all" ? Tokens.accent : Theme.border-subtle;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;
@@ -2238,7 +2293,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     overflow: elide;
                                 }
                                 Rectangle {
-                                    background: Theme.accent.with-alpha(0.15);
+                                    background: Tokens.accent.with-alpha(0.15);
                                     border-radius: 3px;
                                     HorizontalLayout {
                                         padding-left: 4px;
@@ -2247,7 +2302,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                             text: "#" + item.tag;
                                             font-family: Tokens.font-mono;
                                             font-size: 9px;
-                                            color: Theme.accent;
+                                            color: Tokens.accent;
                                             font-weight: 400;
                                             vertical-alignment: center;
                                         }

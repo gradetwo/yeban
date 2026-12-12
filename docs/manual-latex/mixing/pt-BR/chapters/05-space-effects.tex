@@ -6,10 +6,12 @@
 Um efeito de espaço responde ``em que sala está este som'': o reverb\index{reverb}
 adiciona uma cauda de sala, plate, hall ou spring; o delay\index{delay} adiciona ecos
 contáveis. Ambos podem viver dentro da cadeia de inserts de uma faixa ou
-como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. Hoje o Yeban tem
-exatamente um reverb de um clique, o Freeverb; o reverb por convolução e o
-delay ping-pong têm contratos de parâmetros completos, mas nenhum botão
+como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. Hoje o Yeban oferece instalações de um clique para o reverb Freeverb e
+para o delay ping-pong (``instalar delay'' na faixa atual); o reverb por
+convolução tem um contrato de parâmetros completo, mas nenhum botão
 manual de instalação na interface. Este capítulo escreve ``princípio +
+
+como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. O reverb Freeverb e o delay ping-pong instalam de um clique: o rack de dispositivos tem um botão "instalar delay" e o menu um item correspondente, e um delay instalado de um clique recebe \texttt{delay\_mix} 0.3, audível de imediato. O reverb por convolução não tem botão de instalação; usa-se o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) ou a escrita por projeto/MCP. Este capítulo escreve ``princípio +
 estado atual'' e não transforma parâmetros de contrato em botões que não
 existem.
 
@@ -31,18 +33,18 @@ parede. Afinar um efeito de espaço não é aumentar os quatro; primeiro
 escolha o tamanho do espaço, e depois escolha a que distância o ouvinte
 está da fonte.
 
-\section{Insert versus send}
+\section{Inserto versus envio}
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
-  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {source};
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {fonte};
   \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → Reverb → Conv → Delay};
   \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {bus};
   \draw[->] (src) -- (ins);
   \draw[->] (ins) -- (bus);
-  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
-  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
-  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {fonte};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {ganho de envio};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Retorno Aux\\Reverb};
   \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
   \draw[->] (src2) -- (send);
   \draw[->] (send) -- (aux);
@@ -78,6 +80,8 @@ no retorno processa tudo o que é enviado para ele.
 
 \section{Os três dispositivos de espaço que o Yeban realmente oferece}
 
+Veja a tabela~\ref{tab:space-devices} (Dispositivos de espaço e seus verdadeiros pontos de entrada).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -86,23 +90,34 @@ no retorno processa tudo o que é enviado para ele.
 Dispositivo & DSP & Alcançável na interface \\
 \hline
 Freeverb & 8 combs + 4 allpasses por canal, entrada mono somada, largura estéreo do wet & "Instalar reverb" de um clique na faixa selecionada; o master bus tem "instalar reverb". Parâmetros são somente leitura, sem botões \\
-Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; não carrega um arquivo IR externo & Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
+Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; também pode carregar um asset de IR real via MCP & Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
 Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & Sem botão manual "instalar delay"; estilos de bateria de fábrica adicionam um automaticamente, ou via MCP \\
+
+Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, ou carrega uma IR real (WAV/AIFF) pelo hash de ativo \texttt{ir\_asset}; se o ativo faltar ou falhar ao decodificar, volta à IR sintetizada & Sem botão "instalar convolução"; comando \texttt{fx:convolution} / \texttt{fx:conv}, ou inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
+Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & O botão "instalar delay" do rack e o item de menu instalam de um clique na faixa selecionada, com \texttt{delay\_mix}=0.3 audível de imediato; estilos de bateria de fábrica também adicionam um, ou via MCP \\
 \hline
 \end{tabular}
 \caption{Dispositivos de espaço e seus verdadeiros pontos de entrada}
 \label{tab:space-devices}
 \end{table}
 
-A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído →
-channel strip → modelagem de transientes → saturação de fita → crusher →
-clipper → Freeverb → reverb por convolução → delay ping-pong → limitador.
+A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído → gate → channel strip → modulação → modelagem de transientes → saturação de fita → crusher → comb → clipper → Freeverb → reverb por convolução → delay ping-pong → limitador. Ou seja, o gate fica antes do channel strip, a modulação depois dele e o comb antes do clipper; o delay sempre vem depois do reverb, e o limitador sempre roda por último. Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos, e reordenar a lista só muda a ordem dentro de um tipo.
+
+O Yeban trabalha só em mono e estéreo: não há pan surround, áudio de objeto, ambisonics, renderização binaural/HRTF nem modo de monitoração em fones, e a exportação leva um ou dois canais. BW64/ADM é contêiner e passagem de metadados, não um caminho de produção imersiva.
+
+Detalhes estéreo dos dispositivos de espaço: o width interno do Freeverb é fixo em 0.8 e não aparece na interface; \texttt{conv\_ir\_stereo} assa uma IR true-stereo na construção (desligado = mono duplo com esquerda e direita idênticas bit a bit); o delay ping-pong alterna os ecos entre esquerda e direita, e a largura da cauda é um pós-processamento \texttt{strip\_width} da tira de canal.
+
+A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído → gate de ruído →
+channel strip → família de modulação → modelagem de transientes → saturação de fita → crusher →
+comb → clipper → Freeverb → reverb por convolução → delay ping-pong → limitador.
 O delay fica sempre depois do reverb, e o limitador sempre roda por último;
 o reverb e a convolução recebem o sinal depois do channel strip, da
 modelagem de transientes, da saturação de fita, do crusher e do clipper.
 Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos.
 
 \section{Parâmetros do Freeverb}
+
+Veja a tabela~\ref{tab:reverb-params} (Contrato de parâmetros do Freeverb).
 
 \begin{table}[htbp]
 \centering
@@ -167,14 +182,19 @@ Parâmetro & Significado & Faixa & Padrão \\
 \texttt{conv\_ir\_decay\_s} & Constante de decaimento exponencial da IR sintetizada (s) & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & Semente aleatória da IR sintetizada & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0 = mesma IR em L/R; diferente de zero = IR independente & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & Interruptor e comprimento da receita de IR real (s); >0 substitui toda a receita de síntese de IR (normalizada em energia, limitada a 2 s); assado na construção & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & Corte passa-baixas de segunda ordem da IR da receita; 0 = sem filtragem & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & Corte passa-altas de segunda ordem da IR da receita; 0 = sem filtragem & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & Silêncio inicial assado na cabeça da IR da receita (s); assado na construção & 0–0.5 & 0 \\
 \hline
 \end{tabular}
-\caption{Contrato de parâmetros do reverb por convolução (insert)}
+\caption{Contrato de parâmetros do reverb por convolução (insert; os três parâmetros de forma do IR são gravados na construção e não são automatizáveis)}
 \label{tab:conv-params}
 \end{table}
 
-A IR de convolução não é um arquivo externo; o motor a sintetiza a partir
+A IR de convolução padrão não é um arquivo externo; o motor a sintetiza a partir
 de \texttt{conv\_ir\_decay\_s} e \texttt{conv\_ir\_seed}. O decaimento é
+assar esse arquivo como IR real.
 uma constante de tempo exponencial, não T60. Mudar a semente muda detalhes
 aleatórios da IR, não o tamanho da sala. \texttt{conv\_ir\_stereo} é fixado
 na construção: 0 significa que os dois canais usam a mesma IR; diferente
@@ -182,13 +202,19 @@ de zero significa que o canal direito usa uma segunda IR derivada da
 semente mais uma constante de proporção áurea. Não é automatizável; mudá-lo
 reconstrói o dispositivo.
 
-A interface não tem botão "instalar convolução", então esta tabela de
-parâmetros hoje serve para escritas por projeto/MCP e para ligações
+A interface não tem botão "instalar convolução", então a tabela~\ref{tab:conv-params}
+hoje serve para escritas por projeto/MCP e para ligações
 futuras, e não para um usuário girar botões no cartão do dispositivo. O
 cartão pode mostrar um dispositivo de convolução existente e seus
 parâmetros reconhecidos, mas não vai criar um do nada.
 
+IR real e rota de caixa de guitarra: além da IR sintetizada, o dispositivo de convolução pode usar um asset de IR real. Quando o MCP escreve um hash de asset do projeto via \texttt{irAsset}, as cadeias em tempo real e offline assam esse asset WAV/AIFF como IR real que substitui a sintetizada; se o asset faltar ou falhar na decodificação, a renderização volta à IR sintetizada. Os limites são 64 MiB e 30 segundos; o processo alinha a primeira onda e normaliza. A interface não tem entrada de importação de IR; só o MCP pode escrever \texttt{irAsset} (limpar volta à IR sintetizada). Uma IR real de caixa na convolução, precedida de saturação de fita e clipper, é a rota de caixa de guitarra do Yeban; a ordem da cadeia é fixa e a convolução não pode passar antes da distorção.
+
+Escrever \texttt{conv\_ir\_len\_s > 0} não é um ajuste fino: substitui toda a receita de síntese de IR. Uma IR normalizada em energia desse comprimento é sintetizada (limitada a 2 s), e \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} e \texttt{conv\_ir\_predelay\_s} só atuam dentro dessa receita; \texttt{conv\_ir\_len\_s = 0} mantém a síntese antiga de 0.1 s normalizada por pico. Uma IR real segue outro caminho: o campo de dispositivo \texttt{ir\_asset} (campo de escrita MCP \texttt{irAsset}) guarda um hash de ativo, o motor resolve os bytes WAV/AIFF pelo pool de ativos da sessão, assa uma IR real e ela substitui a IR sintetizada paramétrica; hash vazio, ativo ausente ou falha de decodificação voltam à IR sintetizada sem interromper a reprodução nem a renderização. Não há botão "instalar convolução", mas o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) instala o reverb por convolução na faixa atual.
+
 \section{Parâmetros do delay ping-pong}
+
+Veja a tabela~\ref{tab:delay-params} (Contrato de parâmetros do delay ping-pong).
 
 \begin{table}[htbp]
 \centering
@@ -218,7 +244,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 do andamento do projeto no momento da projeção e
 \texttt{delay\_time\_s} não se aplica mais diretamente; o resultado é
 limitado a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica o tempo por
-1,5, então ``3/8 pontuado'' é 3/8 × 1,5 tempos, e não 3/8 de tempo.
+1,5, então ``3/8 pontuado'' é 3/8 × 1,5 tempos, e não 3/8 de tempo. Na inserção de um clique pela interface, o ponto de construção sobrescreve \texttt{delay\_mix} para 0,3 para que o delay seja audível; escritas explícitas por MCP/projeto seguem o padrão do contrato, 0.
 
 \section{Como montar um espaço no Yeban}
 
@@ -252,6 +278,40 @@ limitado a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica o tempo por
 \textbf{No Yeban}: envie o vocal para um Freeverb num retorno auxiliar e alterne entre seco e molhado contornando o reverb do retorno um de cada vez; defina o espaço primeiro e depois ceda o acompanhamento ao vocal com os três movimentos do Capítulo~\ref{chap:mixing-overview}.
 \end{tipbox}
 
+\section{Comparação de decisão: espaço de insert versus send}
+
+Reverb e delay podem viver dentro de uma faixa ou num retorno compartilhado. O primeiro compra independência; o segundo, coerência. Pergunte se esta faixa precisa da sua própria sala ou da mesma sala que um grupo.
+
+Reverb e delay podem viver dentro de uma faixa ou num retorno compartilhado. O primeiro compra independência, o segundo coerência. Pergunte se esta faixa precisa da sua própria sala ou da mesma sala de um grupo.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência do setor e base} & \textbf{Entrada no Yeban} \\
+\midrule
+Espaço de insert & Independente por faixa, wet/dry direto; bom quando um vocal principal ou uma caixa precisa da sua própria sala. & Cada faixa precisa do seu próprio reverb; os espaços divergem e mudanças posteriores de ganho também mudam o sinal wet. & Comum para o caráter específico de uma faixa; a base são os efeitos de insert como tratamento por faixa. & Selecione uma faixa, instale o reverb e ajuste o wet dentro da cadeia de inserts da faixa. \\
+Espaço de send & Muitas faixas compartilham um retorno; espaço coerente a custo menor, com ganho de send por faixa. & Os ajustes do retorno são compartilhados, então uma faixa não pode ter uma sala diferente; acrescenta roteamento e checagens de ganho. & Comum para kits de bateria, grupos de backing vocal e seções de instrumentos; a base é a prática de send/retorno auxiliar. & Crie um Aux Return, instale o reverb nele e adicione um send das faixas de origem. \\
+Insert mais send & O vocal principal pode ter um espaço privado enquanto bateria e backing vocals compartilham outro; a estratificação mais flexível. & O roteamento mais complexo; o sinal wet é fácil de contar duas vezes; confira cada send e insert contra o retorno. & Comum em produções densas: inserts para faixas-chave, sends para grupos; a base é o arranjo comercial de mixagem. & Use as duas entradas: defina primeiro o espaço compartilhado e depois acrescente um espaço privado para as faixas-chave. \\
+
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência da indústria e base} & \textbf{Entrada no Yeban} \\
+\midrule
+Espaço de insert & Independente por faixa, wet/dry direto; bom quando um vocal principal ou caixa precisa da própria sala. & Cada faixa precisa do seu próprio reverb; os espaços divergem e mudanças posteriores de ganho também mudam o sinal wet. & Comum para caráter específico da faixa; base: efeitos de insert como tratamento por faixa. & Selecione uma faixa, instale Reverb e ajuste o wet dentro da cadeia de inserts. \\
+Espaço de send & Muitas faixas compartilham um retorno; espaço coerente a custo menor, com ganho de send por faixa. & Os ajustes do retorno são compartilhados, uma faixa não pode ter outra sala; adiciona checagens de roteamento e ganho. & Comum para baterias, grupos de backing vocal e seções de instrumentos; base: prática de send/retorno auxiliar. & Crie um retorno auxiliar, instale Reverb nele e adicione um send das faixas fonte. \\
+Insert mais send & O vocal principal pode ter sala privada enquanto bateria e backing vocals compartilham outra; camadas mais flexíveis. & Roteamento mais complexo; o sinal wet é fácil de contar duas vezes; confira cada send e insert contra o retorno. & Comum em produções densas: inserts para faixas-chave, sends para grupos; base: layout comercial de mixagem. & Use as duas entradas: defina primeiro o espaço compartilhado, depois adicione espaço privado às faixas-chave. \\
+\bottomrule
+\end{tabular}
+\caption{Espaço de insert versus send}
+\label{tab:mix-insert-send-pt-BR}
+\end{table}
+
+\noindent\textbf{Conclusão:} inserts para o caráter de uma só faixa, sends para a coerência do grupo; se um espaço usa os dois, reconcilie os caminhos wet.
+\noindent\textbf{Conclusão: caráter de faixa única em inserto, unidade de grupo em envio; não combine inserto e envio para o mesmo espaço sem conferir as rotas wet.}
+
+\noindent\textbf{Conclusão:} inserts para caráter de uma faixa, sends para coerência de grupo; se um espaço usa os dois, reconcilie os caminhos wet.
+
 \section{Erros comuns}
 
 \begin{itemize}
@@ -274,8 +334,10 @@ limitado a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica o tempo por
         para um espaço compartilhado, use um retorno auxiliar mais sends.
   \item \textbf{Tratar o reverb por convolução como ``carregar um arquivo
         IR''.} A IR de convolução do Yeban é sintetizada a partir do tempo
-        de decaimento e da semente; não há entrada de importação de IR
-        externa.
+        de decaimento e da semente; a IR real só se escreve via MCP irAsset, sem importação na interface.
+de decaimento e da semente; a UI não tem entrada de importação de
+IR, um WAV externo entra só via \texttt{ir\_asset} do projeto e é
+assado a partir dele.
   \item \textbf{Tratar \texttt{delay\_mix = 0} como bypass.} Significa que
         o estágio não foi construído; o dispositivo pode até aparecer no
         cartão, mas não está na cadeia.
@@ -311,7 +373,69 @@ bandas só podem ser escritas pelo arquivo de projeto ou MCP.
 \end{enumerate}
 \end{exercise}
 
+\section{Os dez ids \texttt{fx:} de dispositivo}
+
+A entrada de inserir dispositivo aceita uma família de ids com o prefixo \texttt{fx:}: eles trocam o slot da trilha selecionada pelo dispositivo indicado. As dez linhas abaixo são todas as grafias válidas, aliases incluídos; um nome errado falha em voz alta e não fica em silêncio.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & Alias & Dispositivo inserido \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & Reverb \\
+\texttt{fx:compressor} & \texttt{fx:comp} & Compressor \\
+\texttt{fx:delay} & — & Delay \\
+\texttt{fx:convolution} & \texttt{fx:conv} & Reverb de convolução \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & Delay por amostra \\
+\texttt{fx:clipper} & — & Clipper \\
+\texttt{fx:tape} & — & Saturação de fita \\
+\texttt{fx:limiter} & — & Limitador \\
+\texttt{fx:gate} & — & Portão de ruído \\
+\hline
+\end{tabular}
+\caption{Os dez ids \texttt{fx:} que inserem um dispositivo}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{Grupos de contrato e dispositivos de um clique}
+
+O contrato de parâmetros divide os efeitos internos em 16 grupos. Dez deles correspondem a um dispositivo que se insere com um clique; o id do grupo é o nome do dispositivo e aparece na primeira coluna. Os outros seis não têm entrada de um clique e só aparecem como etapa da cadeia de inserção fixa ou como grupo puro de parâmetros. Enderece parâmetros com o id da primeira coluna e insira dispositivos com os ids \texttt{fx:} acima ou o botão do painel; não misture os dois.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Id do grupo & Nome do grupo & Entrada \\
+\hline
+\texttt{channelStrip} & Canal (channel strip) & Só cadeia: etapa fixa 3 \\
+\texttt{eq} & EQ & EQ com um clique \\
+\texttt{filter} & Passa-baixa & Só parâmetros: etapa passa-baixa da cadeia, sem dispositivo próprio \\
+\texttt{dynamics} & Dinâmica (compressão) & Compressor com um clique \\
+\texttt{dynEq} & EQ dinâmico & Só parâmetros: sem dispositivo próprio \\
+\texttt{reverb} & Reverb (Freeverb) & Reverb com um clique \\
+\texttt{convolution} & Reverb de convolução & Reverb de convolução com um clique \\
+\texttt{delay} & Delay ping-pong & Delay com um clique \\
+\texttt{tape} & Saturação de fita & Saturação de fita com um clique \\
+\texttt{limiter} & Limitador & Limitador com um clique \\
+\texttt{clipper} & Clipper suave & Clipper com um clique \\
+\texttt{sampleDelay} & Delay por amostra & Delay por amostra com um clique \\
+\texttt{transient} & Modelagem de transientes & Só cadeia: etapa fixa 4 \\
+\texttt{crusher} & Bit crusher & Só cadeia: etapa fixa 6 \\
+\texttt{noise} & Fonte de ruído & Só cadeia: etapa fixa 2 \\
+\texttt{gate} & Portão de ruído & Portão de ruído com um clique \\
+\hline
+\end{tabular}
+\caption{Os dezesseis grupos de contrato e suas entradas}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{Mapeamento de tópicos de ajuda}
+
+Veja a tabela~\ref{tab:space-help} (Mapeamento de tópicos de ajuda do Capítulo 5).
 
 \begin{table}[htbp]
 \centering
@@ -331,6 +455,7 @@ Erros comuns & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
 \caption{Mapeamento de tópicos de ajuda do Capítulo 5}
+\label{tab:space-help}
 \end{table}
 
 \section*{Leitura complementar}

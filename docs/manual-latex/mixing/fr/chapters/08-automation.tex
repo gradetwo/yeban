@@ -60,8 +60,11 @@ Dans la vue de l'arrangement, une piste peut avoir plusieurs voies d'automatisat
 \hline
 Élément d'interface & Fait \\
 \hline
-Étiquette de voie & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-Insigne lecture/écriture & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“$\bullet$ 关/触碰” \\
+Étiquette de voie & Les étiquettes suivent la langue de l'interface (modèles en neuf langues) : le chinois, langue par défaut, affiche « 音量 »／« 声相 »／« 发送 <边 ID> » ; l'anglais affiche « Volume »／« Pan »／« Send <edge ID> » ; un paramètre d'appareil affiche son nom, une macro son nom, MIDI CC affiche « CC <numéro> » \\
+Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture désactivée affiche « 读关 » en chinois (« Read off » en anglais) ; un mode d'écriture différent de \texttt{Off} affiche « \ensuremath{\bullet} 触碰 » en chinois (« \ensuremath{\bullet} Touch » en anglais) \\
+
+Étiquette de voie & Les étiquettes suivent la langue de l'interface (modèles en neuf langues) : en français s'affiche « Volume »／« Panoramique »／« Envoi <ID d'arête> » ; un paramètre d'appareil affiche son nom, une macro son nom, MIDI CC affiche « CC <numéro> » \\
+Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture arrêtée affiche « Lecture arrêt » ; un mode d'écriture différent de \texttt{Off} affiche « \ensuremath{\bullet} Touche » \\
 Couleur de la courbe & claire quand la lecture est active ; atténuée quand elle est inactive, mais les points restent \\
 Bus maître & les voies de la piste du bus maître ne sont pas dessinées dans l'arrangement ; le mixage du bus maître reste sur la console \\
 Voie vide & une voie sans point n'est pas persistée ; l'interface ne dessine que les voies déjà présentes dans le projet \\
@@ -71,11 +74,13 @@ Voie vide & une voie sans point n'est pas persistée ; l'interface ne dessine qu
 \label{tab:automation-display}
 \end{table}
 
+Les ticks des points s'alignent sur la grille : le tick lors de l'ajout/modification par clic, de l'ajout par Shift+clic et du dépôt après glisser s'aligne via \texttt{snap\_tick} sur la grille actuelle du piano roll, prise de \texttt{roll\_snap\_ticks\_from\_ui} (réglages actuels de la grille du piano roll et de l'interrupteur d'alignement). Chaque voie peut aussi être pliée/dépliée individuellement : la tête de voie a un bouton de pliage (\texttt{fold-toggle}) qui ne replie ou ne déplie que cette voie, indépendamment de l'affichage/masquage de toutes les voies.
+
 Si le nom déclaré manque, la piste de paramètre d’appareil retombe sur \texttt{appareil \{slot\} paramètre \{index\}} et la piste de macro sur \texttt{macro \{index\}} ; les nombres sont des index de slot, de paramètre ou de macro, pas des noms choisis par l’utilisateur.
 
 \screenshot{automation-lane-overview}{Arrangement avec plusieurs voies d'automatisation visibles, y compris les bandes de volume, de panoramique et de paramètres de périphérique avec badges lecture/écriture}
 
-Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante ; il ne peut pas créer une voie. Un point touché peut aussi être glissé : rien n'est validé pendant le glissement, et au relâchement une seule écriture fixe la nouvelle tique et la nouvelle valeur, courbe inchangée ; Alt+clic supprime le point touché ; Ctrl+clic fait seulement tourner la courbe de ce point (linéaire → exponentielle → logarithmique → courbe en S) sans changer la tique ni la valeur.
+Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante ; il ne peut pas créer une voie. Un point touché peut aussi être glissé : rien n'est validé pendant le glissement, et au relâchement une seule écriture fixe la nouvelle tique et la nouvelle valeur, courbe inchangée ; Alt+clic supprime le point touché ; Ctrl+clic fait seulement tourner la courbe de ce point (linéaire → exponentielle → logarithmique → courbe en S) sans changer la tique ni la valeur. La saisie pour glisser est plus stricte : le pointeur doit être à 8 px près horizontalement (axe du temps) et verticalement ; un point sur le même tick mais décalé de 9 px verticalement peut encore être modifié au clic, changer de courbe au Ctrl+clic et être supprimé à l'Alt+clic, mais un glissement ne le saisit pas et bascule en sélection par cadre.
 
 Un Maj+clic au même endroit emprunte la voie « ajout explicite » : un point est créé, que le clic tombe
 ou non dans la tolérance de 8 px d'un point existant, et ce point garde sa valeur — c'est la voie prévue
@@ -110,7 +115,9 @@ Ajouter/modifier un point & clic dans une bande de voie & voies existantes seule
 Supprimer un point & Alt+clic sur le point touché (tolérance 8 px) & aussi via MCP \texttt{removeAutomationPoint} \\
 Changer la courbe & Ctrl+clic sur le point touché pour faire tourner sa courbe & linéaire → exponentielle → logarithmique → courbe en S → linéaire ; aussi via MCP \texttt{curve} ou JSON du projet \\
 Créer une voie & aucune entrée d'interface & écrire le premier point (MCP \texttt{yeban\_edit\_automation}) ou modifier le JSON du projet \\
-Drapeaux lecture/écriture & un bouton « mode d’écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} ; pas d’entrée UI pour le commutateur de lecture & le commutateur de lecture et les attributs du mode d’écriture se modifient toujours via MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+Drapeaux lecture/écriture & un bouton « mode d’écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} ; la tête de voie a aussi un bouton commutateur de lecture qui bascule \texttt{readEnabled} & le commutateur de lecture et les attributs du mode d’écriture se modifient toujours via MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+
+Drapeaux lecture/écriture & un bouton « mode d’écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} ; chaque tête de voie a en outre un bouton commutateur de lecture de 64px (clic pour basculer, avec infobulle) montrant lecture activée/arrêtée & le commutateur de lecture et les attributs du mode d’écriture se modifient aussi via MCP (entrée parallèle) \texttt{set\allowbreak Automation\allowbreak Lane} \\
 \hline
 \end{tabular}
 \caption{Points d'entrée d'édition des points d'automatisation dans l'interface}
@@ -128,14 +135,14 @@ Yeban utilise une horloge entière à 960 PPQ, pas des échantillons ni des seco
 \small
 \begin{tabular}{@{}lll@{}}
 \hline
-Duration & ticks & Position in 4/4 \\
+Durée & ticks & Position en 4/4 \\
 \hline
-Quarter note (one beat) & 960 & one bar = four beats = 3{,}840 ticks \\
-Sixteenth note & 240 & one bar = sixteen sixteenths \\
+Noire (un temps) & 960 & une barre = quatre temps = 3{,}840 ticks \\
+Double-croche & 240 & une barre = seize doubles-croches \\
 One bar & 3{,}840 & eight bars = 30{,}720 ticks \\
 \hline
 \end{tabular}
-\caption{Tick conversions for automation points}
+\caption{Conversions en ticks pour les points d'automatisation}
 \label{tab:automation-ticks}
 \end{table}
 
@@ -146,17 +153,19 @@ Entre deux points adjacents, la valeur est interpolée en utilisant la courbe du
 \small
 \begin{tabular}{@{}lll@{}}
 \hline
-Serialized name & Normalized weight $u(t)$ & Feel/use \\
+Nom sérialisé & Poids normalisé $u(t)$ & Sensation/usage \\
 \hline
-\texttt{Linear} & $t$ & constant-speed fader; most common \\
-\texttt{Exponential} & $t^2$ & slow then fast; ``lift at the end'' \\
-\texttt{Logarithmic} & $t(2-t)$ & fast then slow; ``reach the value, then hold'' \\
-\texttt{SCurve} & $t^2(3-2t)$ & slow at both ends, fast in the middle; section hand-offs \\
+\texttt{Linear} & $t$ & fader à vitesse constante ; le plus courant \\
+\texttt{Exponential} & $t^2$ & lent puis rapide ; « montée à la fin » \\
+\texttt{Logarithmic} & $t(2-t)$ & rapide puis lent ; « atteindre la valeur, puis tenir » \\
+\texttt{SCurve} & $t^2(3-2t)$ & lent aux deux extrémités, rapide au milieu ; transitions de section \\
 \hline
 \end{tabular}
-\caption{Automation curves; $t$ is the normalized position between two adjacent points}
+\caption{Courbes d'automatisation ; $t$ est la position normalisée entre deux points adjacents}
 \label{tab:automation-curves}
 \end{table}
+
+Attention aux deux vocabulaires des noms de courbe : le JSON du projet et MCP utilisent le PascalCase \texttt{SCurve}, tandis que le JSON des préréglages de batterie utilise le snake\_case \texttt{s\_curve} ; écrire \texttt{SCurve} dans un préréglage de batterie est rejeté par l'analyseur de préréglages.
 
 Règles de délimitation :
 
@@ -176,21 +185,24 @@ Chaque voie a deux états indépendants : \texttt{readEnabled} et \texttt{writeM
 \small
 \begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.44\linewidth}@{}}
 \hline
-Write mode & Designed meaning & Current implementation \\
+Mode d'écriture & Signification prévue & Implémentation actuelle \\
 \hline
 \texttt{Off} & do not record & gate closed; no gesture writes a point \\
 \texttt{Write} & write whenever the parameter changes during playback & only writes one point on release of a volume/pan/EQ-low-gain gesture; no ``write while playing'' \\
 \texttt{Touch} & write only while the control is touched; stop on release & same release path as \texttt{Write}; no extra branch \\
-\texttt{Latch} & keep writing until an explicit stop & same release path as \texttt{Write}; no ``latch until stop'' \\
+\texttt{Latch} & continuer à écrire jusqu'à un arrêt explicite & même chemin de relâchement que \texttt{Write} ; pas de « maintien jusqu'à l'arrêt » \\
 \hline
 \end{tabular}
-\caption{Designed meaning of the four write modes and the current implementation; the three non-\texttt{Off} modes are not yet separated}
+\caption{Signification prévue des quatre modes d'écriture et implémentation actuelle ; les trois modes autres que \texttt{Off} ne sont pas encore séparés}
 \label{tab:automation-write-modes}
 \end{table}
 
-Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, le bouton de mode d’écriture la traite comme \texttt{Touch} au premier clic ; un second clic la passe à \texttt{Off}.
+Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, le bouton affiche le mode stocké comme \texttt{Touch}, mais le premier clic le passe directement à \texttt{Off} ; il n'y a pas d'étape intermédiaire « traité comme Touch ».
 
-L'interface utilisateur peint l'état de lecture comme un badge seulement : il n'y a pas de commutateur de lecture ni de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
+La tête de voie a un bouton commutateur de lecture : un clic bascule \texttt{readEnabled}, et si la voie devient la forme implicite elle est supprimée entièrement ; il n'y a pas de bras d'enregistrement. Le mode d'écriture a aussi un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
+Dans la vue arrangement, chaque voie a un commutateur de lecture cliquable qui inverse \texttt{readEnabled} ; l'insigne montre l'état de lecture.
+
+Chaque tête de voie a un bouton commutateur de lecture de 64px (clic pour basculer, avec infobulle) montrant lecture activée/arrêtée, et l'insigne montre en même temps l'état lecture/écriture. Il n'y a pas de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 
 \subsection{Enregistrement écrit en fait un point}
 
@@ -205,6 +217,8 @@ L'enregistrement automatique se produit seulement pendant la lecture et seulemen
 À la sortie, la tique de la tête de jeu actuelle est capturée et un point est écrit. Les valeurs intermédiaires pendant la traînée ne forment pas de courbe. Pressez-et-release sans mouvement, en remontant à la valeur originale, en arrêtant la lecture, une voie manquante et \texttt{writeMode: Off} n'écrivent rien. Les curseurs, macros et MIDI CC ne possèdent pas de chemin d'enregistrement automatique. Le curseur de gain d'envoi modifie le gain de bord de routage; il n'écrit pas de point \texttt{SendGain}.
 
 Donc dans la construction actuelle, le sens pratique d'un mode d'écriture est « cette voie permet-elle d'écrire un point à la sortie », et non quatre comportements distincts d'enregistrement. Pour une courbe continue, placer les points en cliquant ou en les écrivant dans un lot à travers le MCP.
+
+Presse-papiers, accrochage, pliage et limites MCP : copier prend toutes les voies avec points de la piste sélectionnée (rien pour le bus principal ou une piste sans points) ; coller ancre le premier point à la tête de lecture, garde les décalages relatifs, supprime avant de coller au même tick, borne les valeurs au domaine cible et forme une seule étape d'annulation ; entre pistes \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} sont redirigés, tandis que \texttt{DeviceParam}/\texttt{SendGain} sont refusés entre pistes (automation clipboard). Le tick d'ajout/édition au clic, d'ajout forcé Maj+clic et de dépôt par glisser s'accroche à la grille du piano roll via \texttt{snap\_tick} (interrupteur d'accrochage inclus) ; supprimer un point et changer de courbe ne s'accrochent pas et ne prennent que le point le plus proche à 8 px près. Le bouton plier/déplier de la tête de voie ne vit que dans le modèle d'interface \texttt{automation-lane-folded}, n'est pas enregistré dans le projet, et tout commence déplié à la réouverture. MCP \texttt{yeban\_edit\_automation} écrit un point \{tick,value,curve?\} par appel, est en lecture seule par défaut, lit au plus 256 ticks (\texttt{MAX\_READ\_TICKS}), n'accepte que les noms canoniques de courbe Linear/Exponential/Logarithmic/SCurve et dérive pointId de façon déterministe depuis (cible,tick) par défaut, si bien que réécrire le même tick met à jour le même point ; supprimez les points via \texttt{removeAutomationPoint} et changez les attributs lecture/écriture via \texttt{setAutomationLane} (par les ops de \texttt{yeban\_edit\_notes}). Asymétrie de suivi : le fader de volume décale toute la voie \texttt{TrackVolume} à lecture activée du même nombre de dB, borné par point à $-60..+12$, dans la même étape d'annulation ; changer les valeurs statiques de panoramique/envoi/paramètre d'appareil ne décale pas leurs voies.
 
 \section{Comment écrire les quatre cibles principales}
 
@@ -225,7 +239,7 @@ Tick & Bar & Value & Intent \\
 7{,}680 & 3 & $-6$ dB & verse enters \\
 15{,}360 & 5 & $0$ dB & chorus at full fader \\
 23{,}040 & 7 & $0$ dB & hold \\
-30{,}720 & 9 (end) & $-12$ dB & outro pulls back \\
+30{,}720 & 9 (end) & $-12$ dB & l'outro recule \\
 \hline
 \end{tabular}
 \caption{Volume automation example; values are absolute dB}
@@ -252,7 +266,7 @@ Tick & Bar & Value & Intent \\
 30{,}720 & 9 (end) & $0$ & return to centre \\
 \hline
 \end{tabular}
-\caption{Pan automation example; spread in the chorus, return to centre in the outro}
+\caption{Exemple d'automatisation du panoramique ; élargissement dans le refrain, retour au centre dans l'outro}
 \label{tab:automation-pan-recipe}
 \end{table}
 
@@ -304,7 +318,7 @@ Tick & Bar & Value & Intent \\
 30{,}720 & 9 (end) & $-2$ dB & return to the verse value \\
 \hline
 \end{tabular}
-\caption{EQ low-shelf automation example; values are in the parameter's native dB}
+\caption{Exemple d'automatisation du plateau grave EQ ; valeurs en dB natifs du paramètre}
 \label{tab:automation-device-recipe}
 \end{table}
 
@@ -323,7 +337,7 @@ Traduire la « section » dans une plage de tic, puis décider quelle cible port
 \hline
 Section & Tick range & Main target & Shape \\
 \hline
-Intro & 0--7{,}680 & volume & $-18$ to $-6$, linear or S-curve \\
+Intro & 0--7{,}680 & volume & $-18$ à $-6$, linéaire ou SCurve \\
 Verse & 7{,}680--15{,}360 & volume, pan & volume $-6$; pan stays centred \\
 Chorus & 15{,}360--23{,}040 & volume, send, effect & volume 0; short send push; small EQ low-shelf lift \\
 Outro & 23{,}040--30{,}720 & volume, pan & volume back to $-12$; pan back to centre \\
@@ -381,7 +395,9 @@ Glisser des points & oui ; glisser un point touché réécrit le nouveau tick et
 Sélection au lasso des points & aucune ; glisser une bande vide ne sélectionne au lasso que les clips, pas les points \\
 Suppression par lot & aucune ; les points sont supprimés un par un avec Alt+clic \\
 Changer la courbe d’un point & oui ; Ctrl+clic fait tourner la courbe ; le clic conserve la courbe, les nouveaux points sont linéaires \\
-Commutateurs lecture/écriture et sélecteur de mode & bouton mode d’écriture : oui (un par voie, \texttt{Off}$\leftrightarrow$\texttt{Touch}) ; commutateur de lecture : aucun ; les insignes sont en lecture seule, les attributs de lecture changent via MCP \\
+Commutateurs lecture/écriture et sélecteur de mode & bouton mode d’écriture : oui (un par voie, \texttt{Off}$\leftrightarrow$\texttt{Touch}) ; bouton commutateur de lecture : oui (tête de voie, bascule \texttt{readEnabled}) ; les attributs de lecture changent aussi via MCP \\
+
+Commutateurs lecture/écriture et sélecteur de mode & bouton mode d’écriture : oui (un par voie, \texttt{Off}$\leftrightarrow$\texttt{Touch}) ; bouton commutateur de lecture : oui (un par tête de voie, 64px, clic pour basculer) ; MCP est une entrée parallèle \\
 Séparation \texttt{Write}/\texttt{Touch}/\texttt{Latch} & aucune ; les trois modes non-\texttt{Off} écrivent un point au relâchement \\
 Enregistrement continu du fader & aucun ; un relâchement écrit un point \\
 Enregistrement du curseur de gain d'envoi & aucun ; le curseur ne change que le gain statique du routage \\
@@ -442,7 +458,7 @@ Non encore fourni et limites & \texttt{automation-gaps} \\
 \label{tab:automation-help-map}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.ableton.com/en/blog/} — Ableton blog: voir les voies d'automatisation et les cas de changement de section, et remplir le jugement sur le moment de se déplacer et jusqu'où.
 \item \url{https://github.com/gradetwo/yeban} — Yeban : vérifiez la source pour connaître les limites réelles des cibles d'automatisation, des voies et des drapeaux de lecture/écriture.

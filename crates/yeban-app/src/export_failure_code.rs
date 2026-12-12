@@ -12,7 +12,8 @@ pub const fn save_error_code(error: &SaveError) -> &'static str {
         SaveError::NoFileName { .. }
         | SaveError::Container(_)
         | SaveError::Path { .. }
-        | SaveError::RequiresArchive { .. } => "INVALID_PARAMETER_RANGE",
+        | SaveError::RequiresArchive { .. }
+        | SaveError::InvalidProject { .. } => "INVALID_PARAMETER_RANGE",
         SaveError::Io { .. } | SaveError::LockUnsupported { .. } => "IO_ERROR",
         SaveError::Locked(_) => "PROJECT_LOCKED",
         SaveError::TargetExists { .. } => "CONFLICT",

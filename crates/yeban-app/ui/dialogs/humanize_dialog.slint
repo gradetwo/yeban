@@ -22,6 +22,7 @@ export component HumanizeDialog inherits Rectangle {
     in property <bool> applying: false;
     in-out property <int> focus-section: 0;
     in-out property <int> scope-count: 0;
+    in property <bool> has-clip: false;
 
     callback apply-humanize();
     callback apply-quantize();
@@ -44,6 +45,7 @@ export component HumanizeDialog inherits Rectangle {
         height: parent.height;
     }
 
+    // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
     humanize-trap := FocusScope {
         x: 0;
         y: 0;
@@ -147,7 +149,7 @@ export component HumanizeDialog inherits Rectangle {
                 y: 48px;
                 width: parent.width - 48px;
                 height: 16px;
-                text: root.scope-count > 0 ? @tr("将作用于选区 {} 颗音符", root.scope-count) : @tr("将作用于整片段");
+                text: !root.has-clip ? @tr("未选中片段：请先选中片段") : root.scope-count > 0 ? @tr("将作用于选区 {} 颗音符", root.scope-count) : @tr("将作用于整片段");
                 color: Tokens.ink-1;
                 font-size: Tokens.font-size-xs;
             }

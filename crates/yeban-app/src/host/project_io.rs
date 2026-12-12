@@ -132,7 +132,7 @@ pub fn wire_save_with_engine(
         #[cfg(not(feature = "in-process-mcp"))]
         let embedded_presets: Vec<(String, Vec<u8>)> = {
             eprintln!(
-                "[yeban-app] 内嵌预制需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预制"
+                "[yeban-app] 内嵌预设需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预设"
             );
             Vec::new()
         };
@@ -234,7 +234,7 @@ pub fn wire_save_with_engine(
                     Ok(presets) => Ok(presets),
                     Err(message) => Err(crate::save_action::SaveOutcome::Failed {
                         stage: crate::save_action::SaveStage::EmbeddedPresets,
-                        message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
+                        message: format!("保存被拒：收集内嵌用户预设失败: {message}"),
                     }),
                 }
             };
@@ -889,13 +889,10 @@ impl PortOpenProject {
         );
         let view = project_with_view_state(&project, ui)
             .map_err(|error| format!("`{label}` 投影失败（当前工程一位没动）: {error}"))?;
-        self.port.open_project_session(
-            format!("open {label}"),
-            project,
-            assets,
-            &history_dag,
-            now_ms(),
-        )?;
+        // label 是裸来源（路径），动词 `open` 由 genesis 唯一添加一次
+        // （T-FIX-2016755：这里再加一次会得到 `open open <路径>`）。
+        self.port
+            .open_project_session(label, project, assets, &history_dag, now_ms())?;
         self.port.replace_embedded_presets(embedded_presets);
         self.port.replace_proposals(proposals);
         crate::dirty_guard::mark_saved(self.port.display().head);
@@ -904,6 +901,15 @@ impl PortOpenProject {
         apply_opened_project_save_status(ui, source_path);
         reset_plugin_panel_for_project_switch(ui);
         reset_session_view_state_for_project_switch(ui);
+        // 换工程时把**保存的** punch 打点与循环区间一起投影回界面：区间可见、
+        // `current_loop_plan` 可用，但开关按现行口径保持关闭（打开工程不自动开循环）。
+        sync_transport_range_views(
+            ui,
+            self.port
+                .with_project(|project| project.transport)
+                .unwrap_or_default(),
+            CycleSwitch::ForceOff,
+        );
         ui.set_roll_framed_scope("".into());
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);
@@ -5964,22 +5970,39 @@ pub enum DropImportKind {
 
 #[must_use]
 /// 按扩展名判定拖入路径的导入种类（音频 / MIDI / 工程 / 未知）。
+///
+/// T-FIX-2016693：判定表只有一份 —— [`crate::drop_route::drop_route`]（音频复用
+/// `import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS`）；此函数只把它映射成"导入侧"三态。
+/// `.yeban` 工程与未知后缀在空态拖入里都不是"导入"，由调用方响亮拒绝。
 pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    // T-FIX-2015995：音频扩展名复用 `import_audio` 的同一常量（⛔ 不手抄），
-    // 与对话框过滤器、解码门保持同一集合；无扩展名时落到 `Unsupported`
-    // （拖入不按内容猜，与 `supported_audio_import_extension` 的放行不同）。
-    if crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
-        return DropImportKind::Audio;
+    match crate::drop_route::drop_route(path) {
+        crate::drop_route::DropRoute::Audio => DropImportKind::Audio,
+        crate::drop_route::DropRoute::Midi => DropImportKind::Midi,
+        crate::drop_route::DropRoute::Project | crate::drop_route::DropRoute::Unsupported => {
+            DropImportKind::Unsupported
+        }
     }
-    match extension.as_str() {
-        "mid" | "midi" => DropImportKind::Midi,
-        _ => DropImportKind::Unsupported,
-    }
+}
+
+/// 拖入拒绝文案：扩展名清单**由唯一事实源派生**（音频 + MIDI 常量），
+/// ⛔ 不手抄第二份会漂移的清单；九语同步。裁决 4239 / 审计 215 F-02。
+#[must_use]
+pub fn unsupported_drop_message(path: &std::path::Path, lang: crate::cli::Language) -> String {
+    let mut extensions: Vec<&str> = crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.to_vec();
+    extensions.extend(crate::import_audio::SUPPORTED_MIDI_IMPORT_EXTENSIONS);
+    let list = extensions.join(" / ");
+    let path = path.display();
+    crate::l9!(lang;
+        format!("不支持拖入的文件类型：{path}；只接受这些扩展名：{list}（音频 + MIDI）");
+        format!("Unsupported file type dropped: {path}; only these extensions are accepted: {list} (audio + MIDI)");
+        format!("Type de fichier non pris en charge : {path} ; seules ces extensions sont acceptées : {list} (audio + MIDI)");
+        format!("Tipo de archivo no admitido: {path}; solo se aceptan estas extensiones: {list} (audio + MIDI)");
+        format!("Tipo de arquivo não aceito: {path}; apenas estas extensões são aceitas: {list} (áudio + MIDI)");
+        format!("ドラッグされたファイル形式には対応していません：{path}；対応する拡張子は {list}（オーディオ + MIDI）です");
+        format!("드래그한 파일 형식은 지원하지 않습니다: {path}; 지원하는 확장자는 {list}(오디오 + MIDI)입니다");
+        format!("Неподдерживаемый тип файла: {path}; принимаются только эти расширения: {list} (аудио + MIDI)");
+        format!("Nicht unterstützter Dateityp: {path}; akzeptiert werden nur diese Endungen: {list} (Audio + MIDI)")
+    )
 }
 
 #[cfg(test)]
@@ -6012,6 +6035,38 @@ mod drop_import_kind_tests {
             DropImportKind::Unsupported,
             "拖入无后缀文件不按内容猜（与规划层放行不同）"
         );
+    }
+
+    #[test]
+    fn unsupported_drop_message_lists_every_accepted_extension() {
+        // 裁决 4239 / 审计 215 F-02：拒绝文案必须与真实接受面一致，
+        // 且扩展名清单由 `import_audio` 的唯一事实源派生，不得手抄第二份。
+        use super::unsupported_drop_message;
+        use crate::cli::Language;
+        for lang in [
+            Language::ZhCn,
+            Language::EnUs,
+            Language::DeDe,
+            Language::JaJp,
+        ] {
+            let message = unsupported_drop_message(Path::new("tone.mp3"), lang);
+            for extension in crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
+                assert!(
+                    message.contains(extension),
+                    "拒绝文案缺少音频扩展名 {extension}: {message}"
+                );
+            }
+            for extension in crate::import_audio::SUPPORTED_MIDI_IMPORT_EXTENSIONS {
+                assert!(
+                    message.contains(extension),
+                    "拒绝文案缺少 MIDI 扩展名 {extension}: {message}"
+                );
+            }
+            assert!(
+                message.contains("tone.mp3"),
+                "拒绝文案必须点名触发拒绝的路径: {message}"
+            );
+        }
     }
 }
 
@@ -6089,10 +6144,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
         DropImportKind::Unsupported => {
             report_notice(
                 ui,
-                &format!(
-                    "不支持拖入的文件类型：{}；仅支持 WAV 音频与 .mid/.midi MIDI",
-                    path.display()
-                ),
+                &unsupported_drop_message(path, current_language()),
                 true,
             );
         }
@@ -6159,12 +6211,90 @@ pub fn wire_import_audio(
         if cancel_active_audio_import(&ui) {
             return;
         }
-        let request = crate::file_picker::PickerRequest::open("导入音频")
-            .with_extensions(crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS);
+        let request = crate::file_picker::PickerRequest::open("导入音频").with_extensions(
+            crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+                .iter()
+                .copied(),
+        );
         let path = some_or_return!(picker.choose_open(&request));
         import_audio_path(&ui, Rc::clone(&port_import), &path);
     });
+    wire_cleanup_unused_assets(ui, &port);
     wire_asset_pool_placement(ui, port);
+}
+
+/// 未引用资产读数标签（2016847）：`未引用 N 项 · X 字节`（无则明示）。
+fn refresh_unreferenced_assets_label(ui: &MainWindow, port: &UndoPort) {
+    let items = port.unreferenced_assets();
+    let total: u64 = items.iter().map(|item| item.bytes).sum();
+    let label = if items.is_empty() {
+        "未引用资产 0 项".to_owned()
+    } else {
+        format!("未引用 {} 项 · {} 字节", items.len(), total)
+    };
+    ui.set_unreferenced_assets_label(label.into());
+}
+
+/// 清理未引用资产（2016847）：第一次点击只刷新清单并进入确认态，
+/// 第二次点击（确认清理）才提交删除；无未引用资产时响亮说明。
+fn wire_cleanup_unused_assets(ui: &MainWindow, port: &Rc<UndoPort>) {
+    refresh_unreferenced_assets_label(ui, port);
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_cleanup_unused_assets(move || {
+        let ui = upgrade_ui!(weak);
+        let items = port.unreferenced_assets();
+        refresh_unreferenced_assets_label(&ui, &port);
+        if items.is_empty() {
+            ui.set_cleanup_confirm_pending(false);
+            report_notice(&ui, "没有未引用资产，无需清理", false);
+            return;
+        }
+        if !ui.get_cleanup_confirm_pending() {
+            ui.set_cleanup_confirm_pending(true);
+            let total: u64 = items.iter().map(|item| item.bytes).sum();
+            let names: Vec<String> = items
+                .iter()
+                .map(|item| {
+                    format!(
+                        "{} ({} 字节)",
+                        item.name.as_deref().unwrap_or("(无索引)"),
+                        item.bytes
+                    )
+                })
+                .collect();
+            report_notice(
+                &ui,
+                &format!(
+                    "将删除 {} 项未引用资产（共 {} 字节）：{}。再点「确认清理」执行，撤销可恢复。",
+                    items.len(),
+                    total,
+                    names.join("、")
+                ),
+                false,
+            );
+            return;
+        }
+        ui.set_cleanup_confirm_pending(false);
+        match port.cleanup_unused_assets(now_ms()) {
+            Ok(removed) => {
+                let total: u64 = removed.iter().map(|item| item.bytes).sum();
+                report_notice(
+                    &ui,
+                    &format!(
+                        "已清理 {} 项未引用资产（{} 字节）；保存后不再写出，撤销可恢复。",
+                        removed.len(),
+                        total
+                    ),
+                    false,
+                );
+            }
+            Err(refusal) => {
+                report_notice(&ui, &format!("清理未引用资产失败：{refusal}"), true);
+            }
+        }
+        refresh_unreferenced_assets_label(&ui, &port);
+    });
 }
 
 /// 「先保存」读到的**保存入口结局**。
@@ -6503,13 +6633,19 @@ impl ModulePaths {
     }
 }
 
-/// T-FIX-2005098：手动导出路径的扩展名归一化。
-pub(super) fn ensure_wav_extension(mut path: std::path::PathBuf) -> std::path::PathBuf {
+/// T-FIX-2005098 / T-FIX-2016691：手动导出路径的扩展名归一化。
+///
+/// 只有**没有**后缀时才由所选容器补后缀（WAV 默认仍是 `.wav`）；用户给的后缀一律原样保留，
+/// 不一致由 `export_wav::planned_export_container` 响亮拒绝，不在这里改名。
+pub(super) fn ensure_export_extension(
+    mut path: std::path::PathBuf,
+    container: crate::export_wav::ExportContainer,
+) -> std::path::PathBuf {
     if path
         .extension()
         .is_none_or(|extension| extension.is_empty())
     {
-        path.set_extension("wav");
+        path.set_extension(container.canonical_suffix());
     }
     path
 }
@@ -6869,16 +7005,33 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
     ui.set_export_wav_selection_range_available(selection_available);
     let original = range_mode_from_ui(ui).ok();
     let mode = original.unwrap_or(ExportRangeMode::Full);
-    let mode = match mode {
-        ExportRangeMode::Cycle if !cycle_available => ExportRangeMode::Full,
-        ExportRangeMode::Selection if !selection_available => ExportRangeMode::Full,
-        other => other,
-    };
-    if Some(mode) != original {
-        ui.set_export_wav_range_mode(mode.as_str().into());
-    }
+    // T-FIX-2016563 / 裁决3527 F-02：循环或选区不可用时**保留**用户所选范围，
+    // 只把原因写进读数并弹可见提示；绝不静默改回「全曲」，导出时由 mode_range 拒绝。
+    let unavailable = matches!(
+        (mode, cycle_available, selection_available),
+        (ExportRangeMode::Cycle, false, _) | (ExportRangeMode::Selection, _, false)
+    );
     let hz = project_sample_rate_hz(ui, project);
-    ui.set_export_wav_range_readout(readout_for_mode(mode, ui, project, hz).into());
+    let readout = readout_for_mode(mode, ui, project, hz);
+    ui.set_export_wav_range_readout(readout.clone().into());
+    if unavailable {
+        let lang = super::roll_editing::current_language();
+        let msg = crate::l9!(lang;
+            "导出范围保持原选择，但当前不可用：循环区间失效请先在走带栏重设起止；导出会拒绝，不会静默改用全曲。".to_string();
+            "The export range keeps your choice but is currently unavailable: reset the cycle range in the transport bar; export refuses instead of silently switching to the whole song.".to_string();
+            "La plage d'export garde votre choix mais n'est pas disponible : redéfinissez la boucle dans la barre de transport ; l'export refuse au lieu de passer silencieusement au morceau entier.".to_string();
+            "El rango de exportación conserva su elección pero no está disponible: redefina el ciclo en la barra de transporte; la exportación se rechaza en lugar de cambiar en silencio a la canción completa.".to_string();
+            "O intervalo de exportação mantém a sua escolha, mas está indisponível: redefina o ciclo na barra de transporte; a exportação recusa em vez de mudar em silêncio para a música inteira.".to_string();
+            "書き出し範囲は選択を保持したまま使用できません：トランスポートバーでループ範囲を設定し直してください。書き出しは拒否され、曲全体へ黙って切り替わることはありません。".to_string();
+            "내보내기 범위는 선택을 유지하지만 현재 사용할 수 없습니다. 전송 바에서 루프 범위를 다시 설정하십시오. 내보내기는 거부되며 곡 전체로 조용히 바뀌지 않습니다.".to_string();
+            "Диапазон экспорта сохраняет ваш выбор, но сейчас недоступен: задайте цикл заново в панели транспорта; экспорт будет отклонён, а не тихо переключён на весь трек.".to_string();
+            "Der Exportbereich behält Ihre Auswahl, ist aber derzeit nicht verfügbar: Stellen Sie den Loop-Bereich in der Transportleiste neu ein; der Export wird abgelehnt statt still auf den ganzen Song umzuschalten.".to_string());
+        ui.set_show_floating_toast(true);
+        ui.set_toast_is_error(true);
+        ui.set_toast_action_visible(false);
+        ui.set_toast_action_label("".into());
+        ui.set_toast_message(msg.into());
+    }
 }
 
 /// 选范围后把时长格播种成**自动算出的秒数**；用户此后手改会通过 `edited` 关掉 auto。
@@ -8969,7 +9122,7 @@ pub(super) fn export_result_line(
     };
     let peak = report
         .true_peak_dbtp
-        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBFS"));
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBTP"));
     let lufs = report
         .integrated_lufs
         .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} LUFS"));

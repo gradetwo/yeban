@@ -7,7 +7,19 @@ Un bus\index{procesamiento de bus (bus processing)} es donde se encuentran varia
 
 \section{Flujo de señal de las pistas al archivo}
 
-La ruta del bus puede reducirse a una frase: cadena de dispositivos de pista $\rightarrow$ fader/panorama de pista $\rightarrow$ arista de envío $\rightarrow$ retorno auxiliar $\rightarrow$ suma maestra $\rightarrow$ fader maestro $\rightarrow$ cadena de inserción maestra $\rightarrow$ limitador de exportación (opcional) $\rightarrow$ cuantización/dither $\rightarrow$ WAV.
+La ruta del bus tiene dos órdenes que no deben confundirse.
+
+\textbf{Fuera de línea/exportación:} cadena de dispositivos de pista $\rightarrow$ fader/panorama de pista $\rightarrow$ arista de envío $\rightarrow$ retorno auxiliar $\rightarrow$ suma maestra $\rightarrow$ fader de etapa de entrada del bus maestro $\rightarrow$ cadena de inserción maestra $\rightarrow$ etapa de salida del bus maestro $\rightarrow$ limitador de exportación (opcional) $\rightarrow$ cuantización/dither $\rightarrow$ WAV.
+
+\textbf{Monitorización en tiempo real:} cadena de dispositivos de pista $\rightarrow$ fader/panorama de pista $\rightarrow$ arista de envío $\rightarrow$ retorno auxiliar $\rightarrow$ suma maestra $\rightarrow$ cadena de inserción maestra $\rightarrow$ panorama de etapa de salida $\rightarrow$ fader maestro $\rightarrow$ salida de monitorización.
+
+El diagrama siguiente muestra solo el orden fuera de línea/exportación; no apliques su orden de fader/inserción al motor en vivo.
+
+\textbf{Sin conexión/exportación:} cadena de dispositivos de pista $\rightarrow$ fader/panorama de pista $\rightarrow$ arista de envío $\rightarrow$ retorno auxiliar $\rightarrow$ suma maestra $\rightarrow$ fader maestro de etapa de entrada $\rightarrow$ cadena de inserción maestra $\rightarrow$ etapa de salida maestra $\rightarrow$ limitador de exportación (opcional) $\rightarrow$ cuantización/dither $\rightarrow$ WAV.
+
+\textbf{Monitorización en tiempo real:} cadena de dispositivos de pista $\rightarrow$ fader/panorama de pista $\rightarrow$ arista de envío $\rightarrow$ retorno auxiliar $\rightarrow$ suma maestra $\rightarrow$ cadena de inserción maestra $\rightarrow$ panorama maestro de etapa de salida $\rightarrow$ fader maestro $\rightarrow$ salida de monitorización.
+
+El diagrama siguiente muestra solo el orden sin conexión/de exportación; no apliques su orden fader/inserción al motor en vivo.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -31,7 +43,11 @@ La ruta del bus puede reducirse a una frase: cadena de dispositivos de pista $\r
 \end{tikzpicture}
 \end{center}
 
-El fader maestro se sitúa \textbf{antes} de la cadena de inserción, no después. Sube el fader y el nivel que entra en la EQ, la compresión y la reverberación sube con él; el limitador de exportación es la última etapa después de las inserciones. No uses el fader maestro para compensar un limitador, y no lo trates como ganancia de masterización: el fader cambia la excitación que entra en la cadena de inserción, mientras que el limitador cambia el techo final.
+En la ruta fuera de línea/exportación, el fader maestro se sitúa \textbf{antes} de la cadena de inserción: sube el fader y el nivel que entra en la EQ, la compresión y la reverberación sube con él, y el limitador de exportación es la última etapa después de las inserciones. En el motor en vivo, la cadena de inserción maestra va primero, luego el panorama de etapa de salida, y después el fader maestro; subir el fader en vivo cambia el nivel de monitorización, pero no la excitación que entra en las inserciones que ya han procesado el bus. No uses la posición del fader de una ruta para explicar la otra, y no trates el fader maestro como ganancia de masterización: el limitador de exportación fija el techo final.
+
+En la ruta sin conexión/de exportación, el fader maestro se sitúa \textbf{antes} de la cadena de inserción: subirlo eleva el nivel que entra en la EQ, la compresión y la reverberación, y el limitador de exportación es la última etapa después de las inserciones. En el motor en vivo, primero corre la cadena de inserción maestra, después el panorama maestro de etapa de salida y por último el fader maestro; mover el fader en vivo cambia el nivel de monitorización, pero no la excitación de inserciones que ya procesaron el bus. No uses la posición del fader de una ruta para explicar la otra, ni trates el fader maestro como ganancia de masterización: el techo final lo fija el limitador de exportación.
+
+El fader maestro se sitúa \textbf{antes} de la cadena de inserción, no después. Sube el fader y el nivel que entra en la EQ, la compresión y la reverberación sube con él; el limitador de exportación es la última etapa después de las inserciones. No uses el fader maestro para compensar un limitador, y no lo trates como ganancia de masterización: el fader cambia la excitación que entra en la cadena de inserción, mientras que el limitador cambia el techo final. Matiz: lo anterior describe la ruta fuera de linea / exportacion; el motor en tiempo real ejecuta primero la cadena de inserts del master, luego el pan y por ultimo el fader del master; el fader en tiempo real solo cambia el nivel de monitorizacion, no la excitacion de los inserts ya procesados. No expliques una ruta con la posicion del fader de la otra.
 
 \section{Retornos auxiliares y envíos}
 
@@ -97,7 +113,9 @@ El procesamiento de bus empieza con «primero corrige la fuente, luego corrige e
 
 \begin{enumerate}
   \item \textbf{EQ maestra}: solo correcciones pequeñas. Usa el corte de graves de la tira de canal para eliminar la energía inaudible o cercana a DC por debajo de 20--30 Hz; mueve la región de medios/agudos 1--2 dB solo cuando toda la mezcla sea demasiado brillante o demasiado oscura. No uses el maestro para barrer en busca del problema de una sola pista.
-  \item \textbf{Compresión maestra}: usa el compresor como pegamento, normalmente solo 1--3 dB de reducción de ganancia; empieza alrededor de 2:1, con un ataque que no atrape los transitorios y una liberación que no bombee. El compresor está en la cadena de inserción y el fader está antes que él, así que empujar el fader cambia la entrada del compresor; fija primero el fader y luego el umbral.
+  \item \textbf{Compresión maestra}: usa el compresor como pegamento, normalmente solo 1--3 dB de reducción de ganancia; empieza alrededor de 2:1, con un ataque que no atrape los transitorios y una liberación que no bombee. El compresor está en la cadena de inserción. En la ruta fuera de línea/exportación, el fader está antes que él, así que empujar el fader cambia la entrada del compresor; en la monitorización en vivo, la cadena de inserción va antes que el fader, así que el fader en vivo no cambia la excitación del compresor. Fija juntos el fader y el umbral de fuera de línea/exportación, y juzga el resultado en la exportación.
+
+  \item \textbf{Compresión maestra}: usa el compresor como pegamento, normalmente solo 1--3 dB de reducción de ganancia; empieza alrededor de 2:1, con un ataque que no atrape los transitorios y una liberación que no bombee. El compresor está en la cadena de inserción. En la ruta sin conexión/de exportación el fader está antes, así que empujarlo cambia la entrada del compresor; en monitorización en vivo la cadena de inserción corre antes que el fader, así que el fader en vivo no cambia la excitación del compresor. Fija juntos el fader y el umbral de exportación y juzga por la exportación.
   \item \textbf{Limitación maestra}: el dispositivo limitador tiene umbral, techo, liberación, anticipación y un interruptor de pico verdadero; el limitador de bus del diálogo de exportación es un interruptor fijo distinto. No dejes ambos activados sin saberlo, o tendrás dos etapas de limitación y la segunda no es ajustable.
 \end{enumerate}
 
@@ -133,7 +151,7 @@ Parámetro & Significado & Rango & Valor por defecto \\
 \texttt{limiter\_threshold\_db} & Nivel en el que empieza la limitación & $-30$–$0$ dBFS & $-1$ dBFS \\
 \texttt{limiter\_ceiling\_db} & techo máximo de salida & $-6$–$0$ dBFS & $-0,3$ dBFS \\
 \texttt{limiter\_release\_ms} & tiempo de liberación & 10–1000 ms & 80 ms \\
-\texttt{limiter\_lookahead} & longitud de lookahead & 1–192 muestras & 48 muestras \\
+\texttt{limiter\_lookahead} & longitud de lookahead & 1–192 fotogramas & 48 fotogramas \\
 \texttt{limiter\_true\_peak} & 0 = pico de muestra, 1 = detección de pico real & 0/1 & 1 \\
 \hline
 \end{tabular}
@@ -157,26 +175,59 @@ Lectura & Fuente & ¿Puede ser una referencia de entrega? \\
 \hline
 LUFS maestra del mezclador & lectura momentánea BS.1770, con ponderación K, ventana deslizante de 400 ms & solo una guía aproximada de nivel; no es sonoridad integrada con puerta BS.1770, así que no informes «la canción está a $-14$ LUFS» a partir de ella \\
 LUFS a corto plazo de la sala de control & lectura a corto plazo BS.1770 de 3 s del mismo medidor maestro, actualizada en tiempo de ejecución & lectura de monitorización; no es sonoridad integrada con puerta ni la medición posterior a la exportación \\
-LUFS integrada de la sala de control & sonoridad integrada con puerta BS.1770 acumulada en bloques de 400 ms, actualizada en tiempo de ejecución & lectura de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega \\
+LUFS integrada de la sala de control & una aproximación del lado de la interfaz: cada refresco toma solo el fotograma momentáneo más reciente de 400 ms y lo introduce en un acumulador de histograma con puerta (cajas de 0,1 LU, suelo de $-70$ LUFS, puerta relativa de $-10$ LU), no una secuencia de bloques con puerta en pasos de 100 ms & la ponderación sigue al refresco de la interfaz, no al tiempo de audio; el algoritmo difiere de la integral con puerta offline, así que el número del mismo nombre puede desviarse de forma sistemática; sigue siendo lectura de monitorización, y la línea medida tras exportar es la lectura de entrega \\
+
+LUFS integrada de la sala de control & sonoridad integrada con puerta BS.1770 (aproximada: alimentada con la lectura momentánea en cada nuevo cuanto de la instantánea de la interfaz; véase abajo), actualizada en tiempo de ejecución & lectura de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega \\
 dBTP de la sala de control & retención de pico verdadero inter-muestra $4\times$ del medidor maestro, actualizada en tiempo de ejecución & lectura de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega \\
-Medición posterior a la exportación & pico verdadero de 16$\times$, sonoridad integrada con puerta, LRA & la única lectura de entrega utilizable; los valores no medibles se imprimen como «no medido» \\
+Medición posterior a la exportación & tras exportar, cinco medidas: sonoridad integrada, LRA, pico verdadero de 16$\times$, máximo momentáneo y máximo de corto plazo & la única lectura de entrega utilizable; las cinco se escriben en el bloque de sonoridad bext v2 EBU R128 del archivo; los valores no medibles se imprimen como «no medido» \\
 \hline
 \end{tabular}
 \caption{LUFS en la interfaz frente a la medición posterior a la exportación}
 \label{tab:loudness-readings}
 \end{table}
 
+La retención de pico verdadero usa la misma balística que los medidores del mezclador: la retención de pico decae exponencialmente a $20$ dB/s en lugar de mantenerse $N$ segundos y luego caer; la constante de tiempo RMS es $\tau=300$ ms; la tasa por defecto es $375$ fotogramas/s, donde un «fotograma» es un cuanto, reajustado como \texttt{sample\_rate} / \texttt{block\_frames}.
+
 Esto no es hilar fino con los nombres. La lectura maestra es una lectura momentánea BS.1770, con ponderación K, en una ventana deslizante de 400 ms; no tiene puerta ni ventana de corto plazo de 3 s. Puede decirte aproximadamente lo fuerte que es el programa, pero no puede probar «esta canción llega a $-14$ LUFS». En la compilación actual, los campos de LUFS integrada, LUFS a corto plazo de 3 s y dBTP de la sala de control son lecturas vivas: la sonoridad integrada se acumula en bloques de 400 ms con puerta, la de corto plazo usa una ventana de 3 s y dBTP mantiene un pico inter-muestra de $4\times$. Se actualizan en tiempo de ejecución y ya no son marcadores, pero siguen siendo valores de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega. Para obtener esa lectura, exporta una vez y lee la línea de medición.
+
+Esto no es hilar fino con los nombres. La lectura maestra es una lectura momentánea BS.1770, con ponderación K, en una ventana deslizante de 400 ms; no tiene puerta ni ventana de corto plazo de 3 s. Puede decirte aproximadamente lo fuerte que es el programa, pero no puede probar «esta canción llega a $-14$ LUFS». En la compilación actual, los campos de LUFS integrada, LUFS a corto plazo de 3 s y dBTP de la sala de control son lecturas vivas: la sonoridad integrada tiene puerta, pero no se acumula estrictamente bloque a bloque en bloques de 400 ms; se alimenta con la lectura momentánea actual en cada nuevo cuanto de la interfaz, ponderada por el ritmo de sondeo de la interfaz, y por tanto es aproximada, la de corto plazo usa una ventana de 3 s y dBTP mantiene un pico inter-muestra de $4\times$. Se actualizan en tiempo de ejecución y ya no son marcadores, pero siguen siendo valores de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega. Para obtener esa lectura, exporta una vez y lee la línea de medición.
 
 \screenshot{export-wav-dialog}{Diálogo de exportación WAV: frecuencia de muestreo, profundidad de bits, duración, interruptor del limitador de bus y la línea de medición posterior a la exportación}
 
-Los tres números de la línea posterior a la exportación son:
+Los cinco números de la línea posterior a la exportación son:
 
 \begin{itemize}
-  \item \textbf{Pico verdadero}: una lectura en dBFS de un sobremuestreo de 16$\times$; 0 es la escala completa, los valores positivos son excesos.
+  \item \textbf{Pico verdadero}: una lectura en dBTP de un sobremuestreo de 16$\times$; 0 es la escala completa, los valores positivos son excesos.
   \item \textbf{Sonoridad integrada}: LUFS integrada con puerta BS.1770-4; los programas de menos de 400 ms, o totalmente por debajo de la puerta absoluta, muestran «no medido».
-  \item \textbf{LRA}: P95$-$P10 del histograma de corto plazo de 3 s con una puerta relativa de $-20$ LU; menos de 3 s, o ningún valor a corto plazo por encima de la puerta, muestra «no medido».
+  \item \textbf{LRA}: P95$-$P10 del histograma de corto plazo de 3 s con una puerta relativa de $-20$ LU; menos de 3 s, o ningún valor a corto plazo por encima de la puerta, muestra «no medido». Los valores de corto plazo se muestrean con paso de 1 s, no de 100 ms.
+  \item \textbf{Máximo momentáneo}: el valor momentáneo (LUFS) más alto de 400 ms en toda la canción; muestra el instante más fuerte, no la sonoridad integrada.
+  \item \textbf{Máximo de corto plazo}: el valor de corto plazo (LUFS) más alto de 3 s en toda la canción; muestra los tres segundos más fuertes, no la sonoridad integrada.
 \end{itemize}
+
+Las cinco (sonoridad integrada, LRA, pico verdadero de 16$\times$, máximo momentáneo y máximo de corto plazo) van al bloque de sonoridad bext v2 EBU R128 del archivo exportado (\texttt{to\_bext\_loudness}); al reabrir ese WAV se leen los mismos números sin volver a escuchar.
+
+Reglas de reinicio: detener o pausar el transporte pone a cero la sonoridad integrada y la retención de pico verdadero (cada refresco comprueba si hay reproducción y limpia cuando no la hay); la reproducción en bucle sigue acumulando y no se limpia; reconstruir el motor o cambiar de flujo también reinicia ambos.
+
+Con frecuencias de muestreo fuera de 44,1/48/88,2/96/192 kHz los medidores en vivo no tienen ponderación K y por tanto no dan LUFS: el LUFS del mezclador y los valores integrado y de corto plazo de la sala de control muestran \texttt{--}. Esto no es lo mismo que la normalización de exportación, que falla directamente en esas frecuencias; los medidores en vivo simplemente se quedan sin lectura.
+
+\texttt{--} significa no medido o dato obsoleto; obsoleto quiere decir 12 refrescos seguidos sin un cuanto nuevo; reconstruir el motor o cambiar de flujo también reinicia el valor integrado y la retención de pico verdadero.
+
+La curva LUFS de la vista general de la canción es el máximo momentáneo (400 ms) por compás, no una curva integrada ni de corto plazo; no debe leerse como la sonoridad integrada de la canción.
+
+\subsection{Historial de sonoridad, estadísticas de nivel y registro de campos}
+
+Lo siguiente registra las superficies de datos que realmente existen en la compilación actual; no supongas una curva de historial como la de otro DAW:
+
+\begin{itemize}
+  \item \textbf{El bloque de sonoridad \texttt{bext} v2}: además de la sonoridad integrada, el LRA y el pico verdadero máximo, la medición de masterización sin conexión también mide el momentáneo máximo (400 ms) \texttt{max\_momentary\_lufs} y el de corto plazo máximo (3 s) \texttt{max\_short\_term\_lufs}. Los cinco valores se escriben solo en el bloque de sonoridad EBU R128 de un fragmento \texttt{bext} v2 en WAV/BW64 (integrada, LRA, pico verdadero máximo, momentáneo máximo, corto plazo máximo); el momentáneo máximo y el de corto plazo máximo no aparecen en el informe de exportación, ni en la línea de medición en pantalla, ni en las respuestas MCP. Un valor no medible se escribe como centinela de desconocido, nunca como un 0 falso; \texttt{bext} v1 no tiene campos de sonoridad y no puede llevarlos.
+  \item \textbf{Sin curva de historial de sonoridad ni exportación de series}: la serie interna de corto plazo de 3 s muestreada cada 1 s (\texttt{short\_term\_values}) existe solo para calcular el LRA y no tiene ningún consumidor en producción; no hay gráfico de historial en la interfaz ni exportación CSV ni de otra serie. En vivo solo hay un acumulador de histograma, y en MCP solo la cola de 64 lecturas siguiente.
+  \item \textbf{Historial de lecturas MCP}: \texttt{readingsStream} en \texttt{yeban\_query\_engine\_state} conserva solo las 64 lecturas de motor más recientes. Pasa el \texttt{readingsRevision} de la respuesta anterior como cursor \texttt{since} para obtener solo lecturas con revisión mayor; un cursor que ya salió de la cola de 64 devuelve \texttt{agedOut} sin incrementos. Cada lectura lleva cinco campos de sonoridad: \texttt{integratedLufs}, \texttt{momentaryLufs}, \texttt{shortTermLufs}, \texttt{loudnessRangeLu} y \texttt{truePeakDbtp}; un campo \texttt{null} significa no medido, o sin espejo del motor anfitrión, no 0.
+  \item \textbf{Campos de estadísticas de nivel de exportación}: \texttt{headroomDb} es el margen, igual a $-\texttt{truePeakDbtp}$ (negativo significa que ya se pasó; \texttt{null} si no se puede medir); \texttt{clippedSamples} cuenta las muestras con $|sample|>1.0$ que el cuantizador de 24 bits sujetará a $\pm1.0$; \texttt{limiter\_reductions} (fíjate en el guion bajo) cuenta las muestras que el limitador de bus de exportación redujo esta vez; \texttt{loudestSource} es la fuente con el pico por fuente más grande. Si la fuente más fuerte no supera por sí sola la escala completa y aun así el master recorta, el recorte viene de la suma de varias fuentes, y bajar solo esa fuente no lo arreglará; baja el master como se sugiere o reequilibra fuente por fuente.
+  \item \textbf{Constantes del medidor}: la liberación de la retención de pico es de 20 dB/s; el RMS suavizado es un paso bajo de primer orden con constante de tiempo $\tau=300$ ms; tras más de 12 ticks seguidos sin un nuevo cuanto, los medidores quedan stale, las barras se ponen grises y el texto muestra \texttt{--}; el factor de cresta que retira la etapa recortadora se informa en el informe de normalización de sonoridad como \texttt{crestReductionDb}.
+  \item \textbf{La lectura integrada en vivo es aproximada}: el valor integrado de la sala de control no se acumula estrictamente bloque a bloque en bloques de 400 ms. Cada vez que una instantánea de la interfaz ve un nuevo cuanto del bus master, la lectura momentánea actual se introduce una vez en el acumulador de histograma con puerta, así que la ponderación sigue el ritmo de sondeo de la interfaz y el resultado es una aproximación; la medición tras exportar sigue siendo el valor de entrega. Mientras la reproducción está detenida, cada tick del medidor borra los bloqueos de sobrecarga, la acumulación integrada y la retención de pico verdadero, de modo que reproducir de nuevo tras detener integra desde cero en lugar de continuar la acumulación anterior a la detención.
+\end{itemize}
+
+La energía por bandas y las lecturas de sonoridad de esta sección son dos medidas distintas: el punto de aterrizaje unificado es la sección~\ref{sec:spectrum-analysis} --- sin analizador de espectro en tiempo real (RTA), solo las 8 bandas del resumen de canción sin conexión (compensación de inclinación rosa 4.5 dB/oct, suelo de $-120$ dB sin energía). No sustituya los LUFS por lecturas de banda ni infiera la distribución por bandas desde los LUFS.
 
 \section{Opciones de exportación y objetivos de sonoridad}
 
@@ -190,7 +241,7 @@ El diálogo de exportación WAV tiene cinco controles reales:
 Control & Valor predeterminado & Semántica \\
 \hline
 Ruta de salida & ninguna & explora o escribe; rellenar la ruta no exporta \\
-Frecuencia de muestreo & \texttt{auto} & sigue al proyecto; no muestra la frecuencia del proyecto, así que no leas \texttt{auto} como un 48 kHz fijo \\
+Frecuencia de muestreo & \texttt{auto} & sigue al proyecto, o elige \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} o \texttt{192000}; no muestra la frecuencia del proyecto, así que no leas \texttt{auto} como un 48 kHz fijo \\
 Profundidad de bits & \texttt{24} & los enteros de 16/24 bits usan dither TPDF; los flotantes de 32f pasan sin dither \\
 Segundos & final audible del proyecto & se siembra cuando se abre el diálogo; borrarlo recurre al valor predeterminado de 8 s, no a toda la canción. Comprueba tú mismo las colas largas y las colas silenciosas \\
 Limitador de bus & desactivado & un booleano por exportación; parámetros fijos; no se guarda en el proyecto, no se puede deshacer \\
@@ -223,16 +274,27 @@ El \texttt{targetLufs} del render MCP acepta $[-70,0]$; cuando se suministra, ap
 
 Para una exportación por rango, el objetivo se mide sobre el \textbf{fragmento exportado}, no sobre toda la canción. Un objetivo de stem y un objetivo de canción completa no son lo mismo; no apliques el $-14$ de la canción completa a un stem de ocho segundos y preguntes por qué difiere la lectura.
 
+\subsection{Cadena de masterización: clipper, limitador automático y definiciones de medición}
+
+\begin{itemize}
+  \item \textbf{Etapa clipper de masterización}: CLI \texttt{--mastering-clipper} y MCP \texttt{masteringClipper} son la misma etapa, con parámetros \texttt{clipper\_drive\_db} (0--24, defecto 6), \texttt{clipper\_ceiling\_db} ($-6$--0, defecto $-1$), \texttt{clipper\_knee\_db} (0--6, defecto 3), \texttt{clipper\_mix} (0--1, defecto 1) y \texttt{clipper\_oversample} (1/2/4/8, defecto 4). Va tras la saturación de cinta y antes del limitador; debe darse junto con un objetivo de sonoridad y actúa antes de la ganancia de sonoridad para reducir primero el factor de cresta. Con \texttt{mix} menor que 1 la señal seca evita el clipper y el objetivo puede ser físicamente inalcanzable; \texttt{reachableIntegratedLufs} del informe da el techo alcanzable.
+  \item \textbf{Precomprobación automática del limitador GUI}: la frase «desactivado por defecto, solo encendido/apagado» debe corregirse: si no está desactivado explícitamente (explicit-off) y el pico verdadero de la precomprobación supera $-0{,}1$ dBFS, la exportación GUI activa el limitador y vuelve a renderizar, informando \texttt{auto\_limiter\_on}; solo explicit-off lo desactiva de verdad.
+  \item \textbf{Sin selector de presets de sonoridad}: las filas streaming $-14$ / EBU R128 $-23$ son solo ejemplos numéricos; CLI/MCP solo aceptan objetivos numéricos, sin preset integrado seleccionable. El techo de pico verdadero MCP es fijo $-1{,}0$ dBTP y no puede ajustarse aparte; solo CLI \texttt{--true-peak-ceiling} lo ajusta aparte, y un techo solo atenúa, nunca sube la sonoridad.
+  \item \textbf{Normalización de pico MCP}: la GUI no tiene normalización de pico, pero MCP \texttt{normalize:true} sí: sube el pico de muestra a escala completa y luego recorta a un techo de pico verdadero de $0{,}0$ dBTP; junto con \texttt{targetLufs}, primero va la normalización de pico y después la sonoridad.
+  \item \textbf{Reinicio de la lectura integrada}: LUFS integrado y retención de pico verdadero de la sala de control acumulan desde que el motor está listo; se reinician al reconstruir el motor (adopt) o al limpiar los bloqueos de sobrecarga, sin botón manual. Detener reinicia la lectura integrada y la retención de pico verdadero; al reproducir de nuevo acumula desde cero. El medidor en vivo alimenta un histograma con lecturas momentary por cuanto y no es totalmente isomorfo con la integración offline con puerta de 400 ms/100 ms hop; «acumulado de bloques de 400 ms» es aproximado y puede diferir ligeramente del valor exportado.
+  \item \textbf{Definición true-peak del limitador y sugerencia}: \texttt{limiter\_true\_peak} valor 1 es un estimador por interpolación cúbica, no la tabla de sobremuestreo 4$\times$ de BS.1770-4; el objetivo de pico es el menor entre umbral y techo. Es una tercera definición junto a la medición de exportación 16$\times$ y la retención 4$\times$ de la sala de control. La sugerencia «reducir X dB» de la lista es el campo \texttt{suggestedTrimDb}.
+\end{itemize}
+
 \section{Lista de comprobación previa a la exportación}
 
 \begin{enumerate}
   \item \textbf{Comprueba las fuentes}: ¿hay alguna pista demasiado brillante, demasiado fuerte o con demasiados graves? Corrígela en la pista, no en el maestro.
-  \item \textbf{Fader maestro}: asegúrate de que no esté empujado muy por encima de 0 dB solo para «sonar más fuerte»; está antes de la cadena de inserción, así que cambia la entrada del compresor/limitador.
+  \item \textbf{Fader maestro}: asegúrate de que no esté empujado muy por encima de 0 dB solo para «sonar más fuerte»; en la ruta sin conexión/de exportación está antes de la cadena de inserción y cambia la entrada del compresor/limitador; en monitorización en vivo las inserciones corren primero.
   \item \textbf{Cadena de inserción}: confirma los estados de bypass y los parámetros dispositivo por dispositivo; no dejes activados a la vez el limitador de cadena de dispositivos y el limitador de exportación sin saberlo.
   \item \textbf{Exporta una vez con el limitador desactivado}: lee el pico verdadero, la sonoridad integrada LUFS y la LRA posteriores a la exportación como línea base sin restricciones.
   \item \textbf{Advertencia de recorte}: si aparece «el maestro recortó N muestras, reduce X dB», sigue la sugerencia en el maestro o en la fuente más fuerte; no la ignores y entregues igualmente.
   \item \textbf{Objetivos}: cuando se requiera un objetivo, usa el \texttt{targetLufs}/\texttt{--loudness-target} de CLI/MCP, no la interfaz; confirma que la frecuencia de muestreo es compatible.
-  \item \textbf{Formato}: el entero de 24 bits (TPDF) es la elección común de entrega; usa 32f cuando continúe el procesamiento posterior; usa 16 bits solo cuando el destino lo pida explícitamente. Mantén la frecuencia de muestreo del proyecto salvo que haya una razón de entrega para cambiarla.
+  \item \textbf{Formato}: el entero de 24 bits (WAV/BW64 con TPDF, FLAC con redondeo determinista) es la elección común de entrega; usa 32f cuando continúe el procesamiento posterior; usa 16 bits solo cuando el destino lo pida explícitamente. Mantén la frecuencia de muestreo del proyecto salvo que haya una razón de entrega para cambiarla.
   \item \textbf{Duración}: confirma que el campo de segundos no es el valor predeterminado de 8 s; incluye el outro, la cola silenciosa y el fundido.
   \item \textbf{Escucha final}: usa la sala de control F4 para las comprobaciones MONO/SIDE; estos interruptores no afectan a la exportación, así que no juzgues el nivel de exportación con MONO activado.
 \end{enumerate}
@@ -270,7 +332,7 @@ Objetivo de sonoridad/techo de pico verdadero en la interfaz & ninguno; solo CLI
 LUFS integrada/pico verdadero/LRA en vivo en la interfaz & disponibles; la LUFS integrada, la LUFS a corto plazo de 3 s y dBTP de la sala de control se actualizan en tiempo de ejecución desde el medidor maestro; la línea posterior a la exportación sigue siendo la lectura de entrega \\
 Igualación automática de sonoridad/alineación de nivel de referencia & ninguna; la pista de referencia es solo para A/B, sin igualación automática de nivel \\
 Interruptor pre/post de envío & ninguno; una arista de enrutado solo tiene ganancia \\
-Modo de dither/conformado de ruido & ninguno; las profundidades enteras usan TPDF fijo, 32f pasa sin dither \\
+Modo de dither/conformado de ruido & ninguno; las profundidades enteras en WAV/BW64 usan TPDF fijo, FLAC redondea determinísticamente, 32f pasa sin dither \\
 Una garantía absoluta de «nunca recorta» de pico verdadero & ninguna; 16$\times$ sigue teniendo sublectura inherente, así que la lectura no es una garantía matemática \\
 Guardar los ajustes del limitador de exportación en el proyecto & ninguno; es un booleano por exportación \\
 \hline
@@ -278,6 +340,8 @@ Guardar los ajustes del limitador de exportación en el proyecto & ninguno; es u
 \caption{Límites actuales de buses y masterización}
 \label{tab:mastering-gaps}
 \end{table}
+
+El contenedor de exportación es WAV o BW64, y solo BW64 puede llevar ADM: los cuatro bloques ADM (\texttt{axml}, \texttt{bxml}, \texttt{sxml}, \texttt{chna}) deben prepararse fuera y señalarse al exportar, porque Yeban no genera metadatos ADM. Sea cual sea el contenedor, el audio sigue siendo de uno o dos canales.
 
 \section{Pista de referencia y consejo de ingeniero de mezcla}
 

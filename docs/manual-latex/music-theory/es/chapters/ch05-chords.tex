@@ -29,7 +29,10 @@ C--E es una tercera mayor (cuatro semitonos), y E--G es una tercera menor (tres 
 
 \section{Las cuatro tríadas}
 
-\begin{center}
+Véase la tabla~\ref{tab:chords-triads} (Las cuatro tríadas).
+
+\begin{table}[htbp]
+\centering
 \small
 \begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
 \toprule
@@ -42,8 +45,10 @@ Tríada aumentada & 0, 4, 8 & C E G\sharpsym & flotante, simétrica \\
 \bottomrule
 \end{tabular}
 
-Tabla 5-1. Las cuatro tríadas. En la fórmula, 0 es la fundamental; los demás números son la tercera y la quinta medidas en semitonos por encima de ella.
-\end{center}
+\caption{Las cuatro tríadas}
+\label{tab:chords-triads}
+En la fórmula, 0 es la fundamental; los demás números son la tercera y la quinta medidas en semitonos por encima de ella.
+\end{table}
 
 La tríada disminuida baja tanto la tercera como la quinta; la tríada aumentada sube la quinta. Ninguna es una base consonante estable, así que suelen servir como color o transición. Las tríadas mayor y menor son el esqueleto de la mayor parte de la armonía pop, rock, jazz y de cine.
 
@@ -71,7 +76,10 @@ La tríada disminuida baja tanto la tercera como la quinta; la tríada aumentada
 
 Un acorde de séptima añade una séptima por encima de la tríada. No es «una tríada más cualquier nota»: la relación entre la séptima y la fundamental determina la cualidad del acorde. Los cinco tipos comunes:
 
-\begin{center}
+Véase la tabla~\ref{tab:chords-sevenths} (Cinco acordes de séptima comunes).
+
+\begin{table}[htbp]
+\centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
@@ -86,8 +94,10 @@ Séptima disminuida & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym
 \bottomrule
 \end{tabular}
 
-Tabla 5-2. Cinco acordes de séptima comunes. La séptima del acorde de séptima de dominante está un semitono por debajo de la séptima mayor; esa es la diferencia directa entre C7 y Cmaj7.
-\end{center}
+\caption{Cinco acordes de séptima comunes}
+\label{tab:chords-sevenths}
+La séptima del acorde de séptima de dominante está un semitono por debajo de la séptima mayor; esa es la diferencia directa entre C7 y Cmaj7.
+\end{table}
 
 La séptima de dominante (0, 4, 7, 10) es la unidad de tensión y resolución más común de la armonía funcional: su tercera tiende hacia la tónica y su séptima tiende hacia la tercera del acorde de tónica, así que de V7 a I suena natural. La séptima mayor sube la séptima a 11 y suena más brillante y más suspendida; la séptima menor baja la tercera y es común en tonalidades menores y en jazz; los acordes de séptima semidisminuida y disminuida son menos estables.
 
@@ -144,12 +154,17 @@ La notación de lead sheet y de jazz usa una letra de fundamental más un sufijo
 \end{itemize}
 
 El análisis funcional usa números romanos: en mayor, I, ii, iii, IV, V, vi, vii°; el menor tiene dos sistemas:
-\begin{center}
+Véase la tabla~\ref{tab:chords-roman-minor} (Números romanos en menor natural y armónica).
+
+\begin{table}[htbp]
+\centering
 \begin{tabular}{ll}
 Menor natural & i, ii°, III, iv, v, VI, VII (VII = \flatsym VII, B\flatsym en do menor)\\
 Menor armónica & i, ii°, III+, iv, V, VI, vii° (V es mayor, vii° es disminuida)\\
 \end{tabular}
-\end{center}
+\caption{Números romanos en menor natural y armónica}
+\label{tab:chords-roman-minor}
+\end{table}
 En do mayor: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Los números romanos muestran de un vistazo si un acorde es tónica, dominante o subdominante, lo que es más útil que memorizar solo los nombres de acordes.
 
 \section{Progresiones comunes y conducción de voces}
@@ -177,7 +192,7 @@ El registro grave necesita cuidado: la fundamental y la quinta graves pueden anc
   \item Al escribir una progresión, trabaja compás a compás: compás 1 C, compás 2 G, compás 3 Am, compás 4 F. Empieza en posición fundamental, luego prueba F/A o C/E y oye si la línea de bajo se vuelve más suave.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{Figura 5-3. Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}{Figura 5-3. Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}
+\screenshot{piano-roll-c-major-triad}{Figura 5-3. Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}
 
 \textbf{Nota de alcance:} La limitación «sin reconocimiento de acordes, sin edición del carril de acordes y sin acción para formar un acorde a partir de su nombre» se aplica solo a la GUI de Yeban: la GUI no tiene reconocimiento de acordes ni ninguna acción que forme un acorde a partir de su nombre; los cinco bloques del carril de acordes siguen siendo datos de demostración fijos, y la audición envía NoteOn/Off al motor. El analizador de audición sigue interpretando el símbolo completo (extensiones 9/11/13, \sharpsym9, 6/9 y sus), y la audición hace sonar todas las clases de altura de la etiqueta; no trates la etiqueta como datos completos del acorde. En el lado MCP sí existen capacidades de acordes: \texttt{yeban\_propose\_section}, en la ruta \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir un acorde a partir de las 3--5 clases de altura de un fragmento de material (anclas \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro de la herramienta \texttt{crates/yeban-mcp/src/tools.rs:997}), y puede generar una progresión de acordes a partir de la progresión; \texttt{yeban\_edit\_notes} con \texttt{addChord} puede escribir en una llamada las notas del acorde con el mismo ataque (ancla \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). Si no existe ninguna pista MIDI utilizable, la primera audición crea primero una pista MIDI e instala un instrumento en ella.
 
@@ -214,17 +229,20 @@ El registro grave necesita cuidado: la fundamental y la quinta graves pueden anc
 
 \section{Mapa de temas de ayuda}
 
+Véase la tabla~\ref{tab:chords-help} (Mapa de temas de ayuda).
+
 \begin{center}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\caption{Mapa de temas de ayuda}\label{tab:chords-help} \\
 \toprule
 Sección & Ancla de ayuda & Nota \\
 \midrule
 \endhead
 Acordes y fundamentales & \texttt{music-theory-chord-root} & concepto \\
-Las cuatro tríadas & \texttt{music-theory-triads} & Tabla 5-1 \\
-Acordes de séptima & \texttt{music-theory-sevenths} & Tabla 5-2 \\
+Las cuatro tríadas & \texttt{music-theory-triads} & Tabla~\ref{tab:chords-triads} \\
+Acordes de séptima & \texttt{music-theory-sevenths} & Tabla~\ref{tab:chords-sevenths} \\
 Inversiones y bajo & \texttt{music-theory-chord-inversion} & Figura 5-2 \\
 Símbolos de acorde & \texttt{music-theory-chord-symbols} & notación \\
 Progresiones comunes & \texttt{music-theory-progressions} & función \\

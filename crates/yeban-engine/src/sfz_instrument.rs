@@ -20,8 +20,8 @@ use yeban_sfz::effect::EffectBus;
 use yeban_sfz::eg::{EgDef, EgParam};
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::{
-    CcGate, DelayCc, EqBand, EqBandType, FilterType, Instrument, KeycenterSpelling, LoopMode,
-    NotePolyphony, OffMode, PlayDirection, Polyphony, Region, RegionQuery, Trigger,
+    CcGate, DelayCc, EqBand, EqBandType, FilterType, Instrument, KeycenterSpelling, KeyswitchGate,
+    LoopMode, NotePolyphony, OffMode, PlayDirection, Polyphony, Region, RegionQuery, Trigger,
     is_builtin_silence_sample,
 };
 use yeban_sfz::lfo::{GenericLfo, V1Lfo};
@@ -2315,6 +2315,9 @@ pub struct PreparedRegion {
     cc_gates: [CcGate; CC_GATE_CAP],
     /// ⭐ 上面那张表里**有效**的条数（`0..=CC_GATE_CAP`）。
     cc_gate_count: u8,
+    /// ⭐ **keyswitch 门控几何**（T-FIX-2016973）：`sw_last/sw_down/sw_up` 不再
+    /// 烘进键掩码，触发期按池的运行时状态动态判定（与 CC 门控同形态）。
+    keyswitch: KeyswitchGate,
     /// ⭐ **该区域是否由 MIDI 音符触发**（`key=-1` ⇒ `false`；T-FIX-2006224）。
     trigger_by_note: bool,
     /// ⭐ **`on_loccN` / `on_hiccN` 原始触发门**（T-FIX-2006224）。
@@ -2477,6 +2480,21 @@ impl PreparedRegion {
         active
             .iter()
             .all(|gate| (gate.lo..=gate.hi).contains(&probe(gate.cc)))
+    }
+
+    /// ⭐ **keyswitch 门控**（T-FIX-2016973）是否成立：判定唯一实现在
+    /// [`KeyswitchGate::ok`]；`last` ＝ 池记录的最后按下 keyswitch 键
+    /// （`None` ＝ 开机态），`down` ＝ 某键此刻是否按住。
+    /// **零分配、零锁、零 I/O**：至多三次整数比较。
+    #[must_use]
+    pub fn keyswitch_ok(&self, last: Option<u8>, down: impl Fn(u8) -> bool) -> bool {
+        self.keyswitch.ok(last, down)
+    }
+
+    /// ⭐ 摊平表里承载的 keyswitch 门控**只读副本**（判据用）。
+    #[must_use]
+    pub const fn keyswitch_gate(&self) -> KeyswitchGate {
+        self.keyswitch
     }
 
     /// ⭐ 摊平表里承载的 CC 门控**只读副本**（判据用：必须与 `Region::cc_gates` 逐字相同）。
@@ -3599,6 +3617,9 @@ pub struct PreparedSfz {
     has_rand: bool,
     /// ⭐ **本条乐器有没有释放族区域**（`trigger=release` / `release_key`；本片）。
     has_release: bool,
+    /// ⭐ **keyswitch 键位并集**（T-FIX-2016973）：全部 `sw_last` 区域的
+    /// `[sw_lokey, sw_hikey]` 并集；域内 note-on 更新池的"最后按下"记录。
+    keyswitch_keys: [u64; 2],
 }
 
 /// ✂️ **摊平后的一份样本**：路径（去重键）＋ PCM ＋ 声道数 ＋ 原始采样率。
@@ -3925,6 +3946,7 @@ impl PreparedSfz {
         let has_rand = regions.iter().any(|region| {
             region.has_rand_gate() || region.offset_random() > 0 || region.amp_random_db() > 0.0
         });
+        let keyswitch_keys = keyswitch_key_mask(&regions);
         let key_index = Box::new(RegionKeyIndex::build(&regions));
         Ok(Self {
             regions,
@@ -3943,6 +3965,7 @@ impl PreparedSfz {
             has_round_robin,
             has_rand,
             has_release,
+            keyswitch_keys,
         })
     }
 
@@ -3995,6 +4018,7 @@ impl PreparedSfz {
         let has_rand = regions.iter().any(|region| {
             region.has_rand_gate() || region.offset_random() > 0 || region.amp_random_db() > 0.0
         });
+        let keyswitch_keys = keyswitch_key_mask(&regions);
         let key_index = Box::new(RegionKeyIndex::build(&regions));
         Ok(Self {
             regions,
@@ -4013,6 +4037,7 @@ impl PreparedSfz {
             has_round_robin,
             has_rand,
             has_release,
+            keyswitch_keys,
         })
     }
 
@@ -4294,6 +4319,13 @@ impl PreparedSfz {
         self.key_index.choke_victim_key_mask(group)
     }
 
+    /// ⭐ **该键是不是 keyswitch 键**（T-FIX-2016973）：落在任一 `sw_last`
+    /// 区域的 `[sw_lokey, sw_hikey]` 内 ⇒ 按下它更新池的奏法记录。
+    #[must_use]
+    pub fn is_keyswitch_key(&self, note: u8) -> bool {
+        self.keyswitch_keys[usize::from(note) / 64] & (1u64 << (note % 64)) != 0
+    }
+
     /// ⭐ **参与轮替的区域数**（`seq_length > 1` 的条数；**现算**，O(区域数)）。
     #[must_use]
     pub fn round_robin_region_count(&self) -> usize {
@@ -4423,6 +4455,11 @@ impl PreparedSfz {
                 continue;
             }
             if !region.cc_gates_ok(cc) {
+                continue;
+            }
+            // 无状态一次性渲染（T-FIX-2016973）：keyswitch 取开机态
+            // （last=None ⇒ sw_default 奏法；sw_down 静默；sw_up 发声）。
+            if !region.keyswitch_ok(None, |_| false) {
                 continue;
             }
             if !region.trigger.held_notes_ok(Some(0)) {
@@ -4588,7 +4625,7 @@ fn flatten_regions(
             let (baked_cc_gates, baked_cc_gate_count) = merged_cc_gate_slots(region);
             let probe = first_set_bit(&key_mask).zip(first_set_bit(&vel_mask));
             let note_on_gate_open = probe.is_some_and(|(note, velocity)| {
-                non_cc_gates_open(
+                static_gates_open(
                     region,
                     note,
                     velocity,
@@ -4596,7 +4633,7 @@ fn flatten_regions(
                 )
             });
             let release_gate_open = probe.is_some_and(|(note, velocity)| {
-                non_cc_gates_open(
+                static_gates_open(
                     region,
                     note,
                     velocity,
@@ -4757,6 +4794,7 @@ fn flatten_regions(
                 cc_crossfade_count: cc_crossfade_count as u16,
                 cc_gates: baked_cc_gates,
                 cc_gate_count: baked_cc_gate_count,
+                keyswitch: region.keyswitch_gate(),
                 trigger_by_note: region.trigger_by_note,
                 cc_triggers: region.cc_triggers.clone(),
                 group: region.group,
@@ -4807,9 +4845,29 @@ fn flatten_regions(
     })
 }
 
-/// ⭐ **摊平期掩码用的"非 CC 门控"谓词**（任务单 `#109`）：它只判**静态**门控
+/// ⭐ **keyswitch 键位并集**（T-FIX-2016973，构造期）：全部声明了 `sw_last`
+/// 的区域的 `[sw_lokey, sw_hikey]` 并集。域外按键不更新"最后按下"记录，
+/// 与 ARIA 的 keyswitch 音域语义一致。
+fn keyswitch_key_mask(regions: &[PreparedRegion]) -> [u64; 2] {
+    let mut mask = [0u64; 2];
+    for region in regions {
+        let gate = region.keyswitch_gate();
+        if gate.sw_last.is_none() {
+            continue;
+        }
+        for key in gate.sw_lokey..=gate.sw_hikey {
+            mask[usize::from(key) / 64] |= 1u64 << (key % 64);
+        }
+    }
+    mask
+}
+
+/// ⭐ **摊平期掩码用的静态门控谓词**（任务单 `#109`）：只判键/力度/通道/
+/// `trigger` 事件。CC 门控与 keyswitch 门控（T-FIX-2016973）都是**运行时状态**，
+/// 不烘进掩码，触发期动态判定（[`PreparedRegion::cc_gates_ok`] /
+/// [`PreparedRegion::keyswitch_ok`]）。
 #[inline]
-fn non_cc_gates_open(
+fn static_gates_open(
     region: &Region<'_>,
     note: u8,
     velocity: u8,
@@ -4819,17 +4877,6 @@ fn non_cc_gates_open(
         && region.matches_velocity(velocity)
         && region.matches_channel(1)
         && region.trigger.responds_to(event)
-        && {
-            if !region.has_keyswitch_gate() {
-                true
-            } else if (region.sw_last.is_some() && region.sw_default.is_none())
-                || region.sw_down.is_some()
-            {
-                false
-            } else {
-                region.keyswitch_ok(None, |_| false)
-            }
-        }
 }
 
 /// ⭐ 把区域的 CC 门控（`loccN`/`hiccN`）与 CC 触发门
@@ -5943,6 +5990,14 @@ pub struct SfzVoicePool {
     held_notes: Option<u32>,
     /// ⭐ **上一次 `trigger_note` 的音高**（portamento 的 key delta 来源）。
     last_key: Option<u8>,
+    /// ⭐ **最后按下的 keyswitch 键**（T-FIX-2016973；`None` ＝ 开机态，
+    /// 门控落到各区域的 `sw_default`）。
+    last_keyswitch: Option<u8>,
+    /// ⭐ **此刻按住的键位图**（T-FIX-2016973；`sw_down` / `sw_up` 的状态源）。
+    keys_down: [u64; 2],
+    /// ⭐ **每键按住的到期帧**（T-FIX-2016973）：离线调度音符的 `end_sample`；
+    /// 实时路径为 `u64::MAX`，靠 note-off 清位。到期后视为已松开。
+    keys_down_until: [u64; 128],
     /// ⭐ **正在滑音的槽**（`u8::MAX` ＝ 没有）。
     porta_slot: u8,
     /// 该滑音声部的 key delta（半音；`CC141` 在求值处取绝对值）。
@@ -6236,7 +6291,22 @@ impl SfzVoicePool {
     /// ⭐ 标记"该键已松开、等踏板"（本片）。
     pub fn mark_sustained(&mut self, note: u8) {
         self.sustained[note as usize] = true;
+        // 物理键已松开：keyswitch 按住态同步清除（T-FIX-2016973）。
+        self.clear_key_down(note);
         self.dirty = true;
+    }
+
+    /// ⭐ **该键在 `frame` 时刻是否按住**（T-FIX-2016973）：位图 ＋ 到期帧，
+    /// 离线音符到期后自动视为松开，实时靠 note-off 清位。
+    fn key_down_at(&self, key: u8, frame: u64) -> bool {
+        self.keys_down[usize::from(key) / 64] & (1u64 << (key % 64)) != 0
+            && self.keys_down_until[usize::from(key)] > frame
+    }
+
+    /// 清掉某键的按住位（note-off / 踏板挂起；T-FIX-2016973）。
+    fn clear_key_down(&mut self, note: u8) {
+        self.keys_down[usize::from(note) / 64] &= !(1u64 << (note % 64));
+        self.keys_down_until[usize::from(note)] = 0;
     }
 
     /// ⭐ 该键是否被踏板挂住（本片）。
@@ -6277,6 +6347,9 @@ impl SfzVoicePool {
             sustained: [false; 128],
             held_notes: None,
             last_key: None,
+            last_keyswitch: None,
+            keys_down: [0; 2],
+            keys_down_until: [0; 128],
             porta_slot: u8::MAX,
             porta_delta: 0,
             porta_frame: 0,
@@ -6486,6 +6559,13 @@ impl SfzVoicePool {
             self.key_on_frame[n] = start_sample;
             self.key_velocity[n] = velocity;
             self.sustained[n] = false;
+            // keyswitch 运行时状态（T-FIX-2016973）：按住位图 ＋ 到期帧；
+            // keyswitch 域内按键更新奏法记录，立即对本次及后续触发生效。
+            self.keys_down[n / 64] |= 1u64 << (note % 64);
+            self.keys_down_until[n] = end_sample;
+            if plan.is_keyswitch_key(note) {
+                self.last_keyswitch = Some(note);
+            }
         }
         let mut created = 0usize;
         let mut active_before: u16 = 0;
@@ -6501,7 +6581,7 @@ impl SfzVoicePool {
                 self.next_release_occurrence(note)
             };
             let fallback = if plan.has_round_robin() {
-                self.round_robin_fallback(plan, note, velocity, occurrence, cc, event)
+                self.round_robin_fallback(plan, note, velocity, occurrence, cc, event, start_sample)
             } else {
                 None
             };
@@ -6519,6 +6599,14 @@ impl SfzVoicePool {
             None
         };
         let regions = plan.regions();
+        // keyswitch 状态快照（T-FIX-2016973）：循环内要可变借用池，先抄出。
+        let last_keyswitch = self.last_keyswitch;
+        let keys_down = self.keys_down;
+        let keys_down_until = self.keys_down_until;
+        let key_down = |key: u8| {
+            keys_down[usize::from(key) / 64] & (1u64 << (key % 64)) != 0
+                && keys_down_until[usize::from(key)] > start_sample
+        };
         let candidate_indices: &[u16] = if is_note_on {
             plan.note_on_region_indices(note)
         } else if is_cc {
@@ -6553,6 +6641,9 @@ impl SfzVoicePool {
                 continue;
             }
             if !region.cc_gates_ok(cc) {
+                continue;
+            }
+            if !region.keyswitch_ok(last_keyswitch, key_down) {
                 continue;
             }
             if !region.trigger.held_notes_ok(self.held_notes) {
@@ -7628,6 +7719,10 @@ impl SfzVoicePool {
         self.key_on_frame = [0; 128];
         self.key_velocity = [0; 128];
         self.sustained = [false; 128];
+        // keyswitch 回开机态（T-FIX-2016973）：奏法记录与按住态全清。
+        self.last_keyswitch = None;
+        self.keys_down = [0; 2];
+        self.keys_down_until = [0; 128];
         self.dirty = false;
     }
 
@@ -7648,6 +7743,7 @@ impl SfzVoicePool {
     }
 
     /// ⭐ **轮替组一个都选不中时的兜底**：返回唯一允许发声的那个区域下标。
+    #[allow(clippy::too_many_arguments)]
     fn round_robin_fallback(
         &self,
         plan: &PreparedSfz,
@@ -7656,6 +7752,7 @@ impl SfzVoicePool {
         occurrence: u32,
         cc: Option<&dyn Fn(u8) -> u8>,
         event: yeban_sfz::instrument::TriggerEvent,
+        frame: u64,
     ) -> Option<u16> {
         let mut first: Option<u16> = None;
         let regions = plan.regions();
@@ -7672,7 +7769,11 @@ impl SfzVoicePool {
             } else {
                 region.release_accepts(note, velocity)
             };
-            if region.seq_length() <= 1 || !accepted || !region.cc_gates_ok(cc) {
+            if region.seq_length() <= 1
+                || !accepted
+                || !region.cc_gates_ok(cc)
+                || !region.keyswitch_ok(self.last_keyswitch, |key| self.key_down_at(key, frame))
+            {
                 continue;
             }
             if region.selects_occurrence(occurrence) {
@@ -7736,6 +7837,8 @@ impl SfzVoicePool {
 
     /// 实时 `NoteOff`：把仍在发声（含软窃取挂起）且匹配 `note` 的声部推进到释放点 `note_off_frame`。
     pub fn release_note(&mut self, plan: &PreparedSfz, note: u8, note_off_frame: u64) -> bool {
+        // 物理键已松开：keyswitch 按住态同步清除（T-FIX-2016973）。
+        self.clear_key_down(note);
         let mut released = false;
         let regions = plan.regions();
         for index in 0..SFZ_VOICES_PER_TRACK {

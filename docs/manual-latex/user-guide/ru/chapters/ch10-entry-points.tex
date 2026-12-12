@@ -28,6 +28,8 @@ Yeban предоставляет точку входа в виде термин�
 
 Запускается командой \texttt{yeban-tui [проект.yeban]} (без аргумента открывается демонстрационный проект); \texttt{yeban-tui --write-demo <путь>} записывает встроенный демонстрационный проект в файл \texttt{.yeban} и завершает работу; \texttt{yeban-tui --help} показывает использование и сводку клавиш, а полная таблица клавиш — в README крейта. TUI использует тот же хост движка, чтение/запись проектов и таблицу политики сочетаний клавиш, что и GUI; отличается только слой представления.
 
+Буфер обмена TUI отделён от GUI: у клипов и нот свои буферы (Ctrl+C копировать, Ctrl+V вставить, Ctrl+X вырезать; по фокусу --- сетка клипов или вид нот), вставка клипа попадает на курсор такта выбранной дорожки, а вставка нот --- на тик курсора внутри вида нот; буфера автоматизации у TUI нет, и с буфером GUI он не обменивается.
+
 \begin{table}[htbp]
 \centering
 \caption{Для чего подходит каждая точка входа}
@@ -55,11 +57,21 @@ MCP & ИИ-агенты, редактирующие и запрашивающи�
   \item[\texttt{--open <path>}] Открыть заданный проект напрямую (GUI или пакетный режим).
   \item[\texttt{--export-wav}] Экспортировать полный микс (WAV/FLAC/MP3/OGG по расширению файла); вместе с \texttt{--wav-frames} для задания длительности рендера в кадрах, \texttt{--render-threads} для управления параллельностью офлайн-рендера, а также \texttt{--loudness-target}, \texttt{--true-peak-ceiling} и \texttt{--mastering-clipper} для мастеринга. Цель, пропущенная более чем на 0,5 LU, приводит к явной ошибке, и файл не записывается; когда потолок истинного пика ограничивает усиление, недостижение цели ожидаемо и экспорт завершается успешно с отчётом \texttt{bound=TruePeakCeiling} — никогда не бывает молчаливого ухудшения.
   \item[\texttt{--export-stems <dir>}] Экспортировать стемы параллельно через ту же серверную часть, что и инструмент MCP; \texttt{--stems-track-ids} (список ULID) ограничивает экспорт перечисленными дорожками, а \texttt{--render-threads} управляет числом потоков.
+  \item[\texttt{--export-lyrics <path.lrc>}] Экспорт Lyrics timeline в LRC (см. главу 8); одна строка квитанции \texttt{exported-lyrics:}.
   \item[\texttt{--apply-ops}] Применить файл операций редактирования одной партией.
+  \item[\texttt{--export-musicxml <файл>}] Экспортировать текущий проект в текст MusicXML (см. «Экспорт MusicXML» в главе об экспорте); одна партия на MIDI-дорожку с нотами, зацикленные клипы — только первый проход, существующая цель отвергается без единого записанного байта.
   \item[\texttt{--export-song-overview}] Экспортировать обзор всей песни (порядок столбцов как в реализации: напряжение, плотность нот, полосы частот, со сводкой аномалий); \texttt{--export-song-overview-html} экспортирует визуальный HTML-отчёт, а \texttt{--overview-score-only} выводит обзор только по партитуре.
   \item[\texttt{--print-shortcuts}] Вывести таблицу политики сочетаний клавиш (тот же результат оценки одной таблицы политики сочетаний клавиш, что и «Справка $\to$ Сочетания клавиш» в GUI).
   \item[\texttt{--headless}] Работать на машине без дисплея.
 \end{description}
+
+\subsection{Язык интерфейса: \texttt{--lang}, определение при первом запуске и переключение на ходу}
+
+\texttt{--lang} принимает девять канонических значений: \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU} и \texttt{de-DE}, у каждого есть короткий псевдоним \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru} и \texttt{de}. Каноническое значение и псевдоним равнозначны; опечатка отклоняется как ошибка использования (код выхода 2) и никогда не откатывается молча к языку по умолчанию.
+
+Язык при запуске определяется в четыре уровня: \texttt{--lang} в командной строке ＞ сохранённый выбор ＞ автоматическое определение языка системы ＞ \texttt{zh-CN}. У определения свой порядок: предпочтительный язык интерфейса macOS ＞ локаль пользователя Windows ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}; берётся первое непустое значение, сравнивается только языковой сегмент (\texttt{fr\_FR.UTF-8} и \texttt{pt-BR} распознаются), незнакомое откатывается к \texttt{zh-CN}. Результат определения записывается в настройки только если нет ни \texttt{--lang}, ни сохранённого выбора; после записи следующие запуски используют уровень «сохранённый выбор» и больше не определяют язык.
+
+Переключение языка на ходу не требует перезапуска: после выбора другого языка в меню языков текущее окно переразмечается на месте — меню, панели, строка состояния и даже производный текст, который пересчитывается под язык, например вертикальная ось дорожки автоматизации; выбор сохраняется асинхронно и используется при следующем запуске. В этой версии нет отдельной настройки региональных форматов (даты, чисел, валюты): эти форматы следуют за языком интерфейса и не имеют собственного переключателя.
 
 \subsection{Знайте функциональные ограничения сборки}
 
@@ -71,6 +83,44 @@ MCP-связанная возможность \texttt{in-process-mcp} включ
 с именем возможности (код выхода 2), а не молчаливое игнорирование.
 Экспериментальные экспорты, такие как \texttt{--export-als} и
 \texttt{--export-logic}, по умолчанию выключены и компилируются только по запросу. Есть и третьи, отдельные ворота: плоскость управления UI использует \texttt{--enable-ui-mcp-http} (пространство имён \texttt{ui/*}, конечная точка \texttt{/ui-mcp}) — это отдельный ключ, а не тот же \texttt{--enable-mcp-http} доменного MCP (\texttt{yeban\_*}, \texttt{/mcp}).
+
+\textbf{Разработческая измерительная ветка и показатели PDC}: ветка измерения кругового обхода не
+входит в интерфейс продукта, она существует только как пример программы —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (семь ключей, шесть кодов
+выхода, одна машиночитаемая строка \texttt{BENCH}); оговорки и красные линии — в
+главе~\ref{ch:troubleshooting}. Компенсация задержки плагинов отдаёт четыре показателя через MCP
+stage 29: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
+\subsection{Версия, лицензия и «О программе»}
+
+Версию видно только из командной строки: \texttt{yeban-app --version} (или \texttt{-V})
+печатает одну строку с \texttt{yeban-app} и строкой версии. Это короткозамкнутая
+команда: печатает и сразу завершается, без строки рукопожатия. В графическом интерфейсе
+\textbf{нет} окна «О программе» и нет такого пункта меню --- версию смотрите в командной
+строке.
+
+Лицензия и атрибуция --- это три файла в корне репозитория, и все три важны:
+\texttt{LICENSE} содержит текст GNU GPL версии 3 (\texttt{GPL-3.0-only});
+\texttt{NOTICE.md} --- уведомление об авторских правах и атрибуции (строка copyright
+плюс упоминание сторонних проектов, сгруппированных как входящие в сборку по умолчанию,
+загружаемые по требованию и внешние программы); \texttt{THIRD\_PARTY\_LICENSES.md} ---
+таблица аудита лицензий зависимостей, её машинный список лежит в
+\texttt{docs/ledger/dependency-licenses.md}, а
+\texttt{scripts/gates/license\_inventory.py --check} не даёт ей разойтись в CI.
+
+Yeban \textbf{не требует активации}: ни серийного номера, ни лицензионного сервера, ни
+пробного периода --- все возможности доступны сразу после установки.
+
+Строка версии берётся из того же источника, что и \texttt{writer\_version} в проекте:
+если при сборке задан \texttt{YEBAN\_BUILD\_VERSION}, используется он, иначе версия
+пакета Cargo. При сохранении записывается версия записавшей программы; её читают
+версионные ворота и совместимость.
+
+В проекте есть ещё три поля атрибуции: \texttt{author} (автор, по умолчанию пусто),
+\texttt{license} (необязательно, например \texttt{GPL-3.0-only}) и
+\texttt{attribution} (необязательно, упоминание в форме sentence case). На уровне
+материала \texttt{AssetMetadata.license} \textbf{обязателен} и проверяется построчно.
 
 \section{MCP}
 
@@ -106,13 +156,92 @@ MCP имеет две формы, разделяющие один реестр \
 
 \subsection{Не доверяйте переписанным вручную числам инструментов}
 
-Текущая сборка регистрирует \textbf{55} доменных инструментов MCP (10 документированных базовых инструментов + 45 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в \texttt{crates/yeban-mcp/src/tools.rs} и перечислением в \texttt{schemas/mcp-tools.schema.json}.
+Текущая сборка регистрирует \textbf{56} доменных инструментов MCP (10 документированных базовых инструментов + 46 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в \texttt{crates/yeban-mcp/src/tools.rs} и перечислением в \texttt{schemas/mcp-tools.schema.json}.
 
 Инструменты пения SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) — это MCP-клиент внешней
 службы Lingren SVS, а не провайдер, внедряемый хостом: MCP-сервер отправляет
 партитуру и опрашивает задание через HTTP. При неудачной отправке сообщается \texttt{IO\_ERROR}, а не контракт \texttt{providerUnavailable}; успех не имитируется.
 
 В этом разделе рассматриваются только две формы доменного MCP (\texttt{yeban-mcp}); плоскость управления интерфейсом (\texttt{yeban-ui-mcp}) — отдельная плоскость управления, отвечающая за просмотр интерфейса и, только в тестовом режиме, за управление им, и в этот раздел не входит.
+
+Синхронизация и MIDI-выход настраиваются только в GUI: MCP-\texttt{setTransportConfig} принимает только \texttt{kind}, переключатель метронома, такты обратного отсчёта и квантование запуска; полей часов у него нет (неизвестные ключи отклоняются), а MIDI-выход и хост часов отсутствуют на поверхности MCP.
+
+Операция MCP \texttt{setTransportConfig} требует все три поля: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) и \texttt{launchQuantization}. Отличия от GUI: \texttt{countInBars} принимает 0--255, тогда как GUI циклически переключает только 0/1/2, подпись меню для значений больше 2 по-прежнему гласит «2 такта», а слой переполнения показывает реальное значение; у операции нет поля громкости, и каждый вызов сбрасывает громкость метронома к 100 и очищает punch, cycle и playhead.
+\subsection{Коды ошибок MCP}
+Когда вызов MCP завершается неудачей, \texttt{result.error.code} --- один из 21 кодов ниже (авторитетный список: \texttt{ErrorCode} в \texttt{crates/yeban-mcp/src/tools.rs}); сначала прочитайте подсказку (hint) ответа, затем следуйте правой колонке.
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{Коды ошибок MCP (21)}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+Код & Значение и что делать \\
+\midrule
+\endfirsthead
+\toprule
+Код & Значение и что делать \\
+\midrule
+\endhead
+\texttt{BUSY} & Движок занят (рендеринг уже идёт); дождитесь его завершения и повторите. \\
+\texttt{CLIP\_NOT\_FOUND} & Клип не существует; проверьте id клипа в текущем проекте. \\
+\texttt{CONFLICT} & Конфликт слияния, или цель уже существует; разрешите конфликт или выберите другую цель --- ничего не перезаписывается. \\
+\texttt{CYCLE\_DETECTED} & Соединение голосов/партий создаёт цикл; уберите циклическое соединение. \\
+\texttt{DISK\_FULL} & Диск заполнен при записи; освободите место и повторите. \\
+\texttt{ENTITY\_NOT\_FOUND} & Ссылаемая сущность (например пресет) не найдена; проверьте идентификатор. \\
+\texttt{FILE\_NOT\_FOUND} & Целевой файл проекта не существует; проверьте путь. \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & Индекс макроса вне границ; используйте индекс в существующем диапазоне. \\
+\texttt{INVALID\_FIELD\_SELECTOR} & Недопустимый селектор полей разреженного вида; используйте принятые имена полей. \\
+\texttt{INVALID\_PARAMETER\_RANGE} & Параметр вне допустимого диапазона или формы; исправьте, как сказано в подсказке (hint). \\
+\texttt{IO\_ERROR} & Не удалось прочитать или записать диск; проверьте путь, права и диск --- успех не имитируется. \\
+\texttt{NOT\_IMPLEMENTED} & Распределение готово, но доменная реализация ещё не подключена; не повторяйте тот же вызов, идите другим путём. \\
+\texttt{NO\_ACTIVE\_PROJECT} & Нет активного проекта; сначала откройте или создайте проект. \\
+\texttt{OUT\_OF\_RANGE} & Высота или число голосов вне диапазона; верните значение в диапазон. \\
+\texttt{PERMISSION\_DENIED} & Недостаточно прав времени выполнения (не token/scope); проверьте права выполнения/файла. \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} эксклюзивно удерживается другим процессом; закройте этот процесс или откройте только для чтения. \\
+\texttt{PROPOSAL\_NOT\_FOUND} & Ветка предложения не существует; проверьте id предложения. \\
+\texttt{RENDER\_FAILED} & Офлайн-рендеринг не удался; проверьте входные данные рендеринга и подсказку и повторите. \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & Цикл маршрутизации (написание \texttt{CYCLE\_DETECTED} в схеме); уберите циклическую маршрутизацию. \\
+\texttt{STYLE\_NOT\_FOUND} & Стилевой пресет не существует; проверьте имя стиля. \\
+\texttt{TRACK\_NOT\_FOUND} & Дорожка не существует; проверьте id дорожки. \\
+\bottomrule
+\end{longtable}
+\subsection{Указатель 55 имён инструментов}
+Таблица ниже сгенерирована скриптом из реестра \texttt{TOOLS} в \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), в порядке реестра, имена приведены дословно; у четырёх инструментов с пометкой $^\dagger$ нет префикса \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}), и при вызове добавлять его нельзя. Команда генерации приведена в комментарии исходника над таблицей; для точного списка и будущих дополнений по-прежнему действует отсылка из предыдущего подраздела.
+% Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
+% Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
+% (55 names, registry order; first 10 core, remaining 45 extension.)
+\begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
+\caption{Указатель 55 имён доменных MCP-инструментов (порядок реестра)}\label{tab:ch10-tool-index}\\
+\multicolumn{2}{@{}l}{\textbf{Документированные базовые инструменты (10)}} \\
+\multicolumn{2}{@{}l}{\textbf{Указатель 55 имён доменных MCP-инструментов (порядок реестра)}} \\
+\endfoot
+\texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
+\texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
+\texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
+\texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
+\texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
+\multicolumn{2}{@{}l}{\textbf{Инструменты расширения (45)}} \\
+\texttt{yeban\_undo} & \texttt{yeban\_redo} \\
+\texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
+\texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
+\texttt{yeban\_export\_midi} & \texttt{yeban\_export\_musicxml} \\
+\texttt{yeban\_import\_midi} & \texttt{yeban\_import\_musicxml} \\
+\texttt{yeban\_load\_sfz} & \texttt{yeban\_render\_sfz\_wav} \\
+\texttt{yeban\_record\_wav} & \texttt{yeban\_midi\_input\_probe} \\
+\texttt{yeban\_list\_proposals} & \texttt{yeban\_audition\_proposal} \\
+\texttt{yeban\_launch\_scene} & \texttt{yeban\_export\_stems} \\
+\texttt{yeban\_list\_instruments} & \texttt{yeban\_scan\_plugins} \\
+\texttt{yeban\_load\_plugin} & \texttt{yeban\_ara\_bind} \\
+\texttt{yeban\_ara\_query} & \texttt{yeban\_ara\_render} \\
+\texttt{yeban\_ara\_unbind} & \texttt{synthesize\_singing}$^\dagger$ \\
+\texttt{svs\_job}$^\dagger$ & \texttt{yeban\_list\_presets} \\
+\texttt{yeban\_apply\_preset} & \texttt{yeban\_save\_preset} \\
+\texttt{yeban\_preset\_bypass} & \texttt{get\_song\_overview}$^\dagger$ \\
+\texttt{yeban\_correct\_pitch} & \texttt{yeban\_correct\_pitch\_job} \\
+\texttt{yeban\_correct\_pitch\_notes} & \texttt{yeban\_move\_track} \\
+\texttt{compare\_song\_snapshots}$^\dagger$ & \texttt{yeban\_auto\_align\_tracks} \\
+\texttt{yeban\_generate\_drum\_pattern} & \texttt{yeban\_export\_logic} \\
+\texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
+\texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
+\texttt{yeban\_unfreeze\_track} &  \\
+\end{longtable}
 
 \section{Связь с темами справки}
 

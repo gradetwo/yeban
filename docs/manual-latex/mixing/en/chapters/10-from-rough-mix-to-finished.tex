@@ -53,7 +53,7 @@ Outro & 3:35--3:50 & Clean tail, no abrupt cut & Reverb tail, volume fade \\
 
 \section{Preparation and the reference track}
 
-Save the project once, then check the sample rate in the audio settings. The export dialog defaults to \texttt{auto}, which follows the project; do not change the sample rate only at export time. For a reference track, use ``File $\rightarrow$ Import audio file...''. Yeban's GUI import accepts WAV, AIF and AIFF only; other formats have to go through the MCP import path. A file picker that ignores a FLAC is not a broken project.
+Save the project once, then check the sample rate in the audio settings. The export dialog defaults to \texttt{auto}, which follows the project; do not change the sample rate only at export time. For a reference track, use ``File $\rightarrow$ Import audio file...''. Yeban's GUI import accepts seven extensions: WAV, WAVE, FLAC, OGG, AIF, AIFC and AIFF; MP3 cannot be imported.
 
 After importing, select an audio track and use ``Track $\rightarrow$ Place the most recently imported audio on the current audio track''. There is no separate ``reference track'' type and no automatic loudness match: the reference is an ordinary audio track and it still goes through the master bus. For A/B, use solo/mute and bypass that track's devices. Do not claim a ``reference bus that bypasses the master''; Yeban has no such entry.
 
@@ -73,7 +73,7 @@ Control & Yeban range & Use \\
 Track fader & $-60$ to $+6$ dB & Start rough balance at $-12$ dB; do not use it to repair clipping in the source \\
 Pan & $-1$ to $+1$ & Default $0$; keep the rhythmic skeleton centred, offset guitars and backing vocals slightly \\
 Send gain & $-60$ to $+12$ dB & Absolute dB; $0$ dB is unity, not ``percent'' \\
-Master fader & $-60$ to $+6$ dB & Keep at $0$ while mixing; raising it feeds more level into the master inserts and export limiter \\
+Master fader & $-60$ to $+6$ dB & Keep at $0$ while mixing; offline/export, raising it feeds more level into the master inserts and export limiter, while in live monitoring the inserts run first and the fader changes monitoring level only \\
 Track meter & Peak and RMS in dBFS & Starting points: kick about $-6$, bass about $-9$, lead vocal about $-6$, guitars about $-12$; not automatic targets \\
 Master meter & Peak/RMS in dBFS; LUFS is a BS.1770 momentary reading (K-weighted, 400 ms sliding window) & Keep the master peak around $-6$ to $-3$ dBFS while mixing, leaving room for bus work \\
 \hline
@@ -107,7 +107,7 @@ So the GUI-only EQ pass has to stay narrow: use $1$ to $3$ dB of low-shelf gain 
 \hline
 Device & Key parameters and ranges & Defaults & GUI reach \\
 \hline
-EQ & Low gain $-18$ to $+18$ dB, low corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; high gain $-18$ to $+18$ dB, corner $1000$ to $16000$ Hz & All gains $0$; low $200$ Hz; mid $1000$ Hz, $Q=0.9$; high $4000$ Hz & Channel EQ panel: all four bands (gain/frequency, $Q$ on the mids); device rack: only low-shelf gain, the rest go through MCP/JSON \\
+EQ & Low gain $-18$ to $+18$ dB, low corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; second-mid (\texttt{eq\_mid2\_gain/freq/q}) gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz, $Q$ $0.3$ to $6$; high gain $-18$ to $+18$ dB, corner $1000$ to $16000$ Hz & All gains $0$; low $200$ Hz; mid $1000$ Hz, $Q=0.9$; second mid $3000$ Hz, $Q=0.9$; high $4000$ Hz & Channel EQ panel: all four bands (gain/frequency, $Q$ on the mids); device rack: only low-shelf gain, the rest go through MCP/JSON \\
 Compressor & Threshold $-120$ to $+24$ dBFS, ratio $1$ to $1000$, knee $0$ to $24$ dB, detector $0.0001$ to $10$ s, attack $0.0001$ to $10$ s, release $0.0001$ to $10$ s, makeup $-24$ to $+24$ dB & Threshold $-12$, ratio $4$, knee $6$ dB, detector $5$ ms, attack $10$ ms, release $100$ ms, makeup $0$ & Track menu can insert; device rack only cycles ratio $2/4/8/20$; other parameters go through MCP/JSON \\
 \hline
 \end{tabular}
@@ -133,7 +133,7 @@ That is the shared-reverb trap. Put a default \texttt{reverb\_wet} of $0.25$ on 
 Device & Key parameters and ranges & Defaults & GUI reach \\
 \hline
 Reverb & Size $0$ to $1$, kind $0$ to $3$ (Room/Plate/Hall/Spring), T60 $0$ to $10$ s, damping $0$ to $1$, wet mix $0$ to $1$, pre-delay $0$ to $0.1$ s & Room, size $0.45$, damping $0.35$, wet $0.25$, pre-delay $12$ ms & Insert and bypass; parameters go through MCP/JSON \\
-Delay & Time $0.001$ to $2$ s, feedback $0$ to $0.95$, wet $0$ to $1$, damping $0$ to $1$, ping-pong $0/1$, sync $0/1$, numerator/denominator $1$ to $16$, dotted $0/1$ & Time $0.3$ s, feedback $0.3$, wet $0$, ping-pong $1$, sync off & No GUI entry to insert; if already in the project, bypass only; parameters through MCP/JSON \\
+Delay & Time $0.001$ to $2$ s, feedback $0$ to $0.95$, wet $0$ to $1$, damping $0$ to $1$, ping-pong $0/1$, sync $0/1$, numerator/denominator $1$ to $16$, dotted $0/1$ & Time $0.3$ s, feedback $0.3$, wet $0$ (contract) / $0.3$ (GUI one-click insert), ping-pong $1$, sync off, dotted $1$ & ``Install delay'' one-click insert on the current track; an existing device can be bypassed; parameters through MCP/JSON \\
 Limiter & Threshold $-30$ to $0$ dB, ceiling $-6$ to $0$ dB, release $10$ to $1000$ ms, lookahead $1$ to $192$ frames, true peak $0/1$ & Threshold $-1$, ceiling $-0.3$, release $80$ ms, lookahead $48$, true peak on & No GUI entry to insert; parameters through MCP/JSON \\
 \hline
 \end{tabular}
@@ -176,7 +176,7 @@ Write two to four points per section, at section boundaries and emotional turns;
 
 At the bus stage, separate the two legs: an auxiliary return handles shared processing for a group, and the master bus handles the final pass for the whole song. Create an auxiliary return with ``Track $\rightarrow$ + New auxiliary bus track'', then point the group's send edges at it. A send edge carries gain only, with no pre/post switch; do not assume another DAW's send-point convention.
 
-The master bus GUI device rack offers only EQ and reverb buttons; there is no master compressor button. For bus glue, select an auxiliary return, insert a Compressor from the Track menu, and send the drum group or the whole group into it. The master EQ low-shelf slider also changes only the low-shelf gain; frequency and mid/high bands go through MCP. Keep the master fader at $0$ dB; raising it feeds more level into the inserts and export limiter, so do not use it to ``compensate'' the limiter.
+The master bus GUI device rack offers only EQ and reverb buttons; there is no master compressor button. For bus glue, select an auxiliary return, insert a Compressor from the Track menu, and send the drum group or the whole group into it. The master EQ low-shelf slider also changes only the low-shelf gain; frequency and mid/high bands go through MCP. Keep the master fader at $0$ dB; offline/export, raising it feeds more level into the inserts and export limiter, while in live monitoring the inserts run first and the fader changes monitoring level only, so do not use it to ``compensate'' the limiter.
 
 There are two limiters at export time and they must be kept apart. The device-chain Limiter is an ordinary insert: threshold default $-1$ dBFS, ceiling $-0.3$ dBFS, release $80$ ms, lookahead $48$ frames, true-peak detection on. Today the GUI has no button to insert it, and its parameters go through MCP/JSON. The export dialog's ``bus limiter'' is a different fixed-parameter limiter: threshold $0.9$ (about $-0.92$ dBFS), ceiling $0.95$ (about $-0.45$ dBFS), lookahead $33$ frames, true-peak detection off. It is off by default, is a per-export boolean, is not written into the project, and does not enter the undo stack.
 
@@ -190,7 +190,7 @@ Control & Default & Notes \\
 Output path & Empty = host default & Type it or use ``Browse...''; filling the field does not export \\
 ADM data directory & Empty = no ADM, plain WAV & Filling it exports BW64 and reads axml/bxml/sxml/chna from that directory \\
 Sample rate & \texttt{auto} & Follows the project; enter Hz only when you really need a change \\
-Bit depth & \texttt{24} & 16/24 integers use TPDF dither; 32f float passes through without dither \\
+Bit depth & \texttt{24} & 16/24 integers in WAV/BW64 use TPDF dither, FLAC rounds deterministically without dither; 32f float passes through in WAV/BW64 \\
 Channels & 2 (stereo) & 1 is mono; the host validates the choice \\
 Export range & Full (whole song) & Cycle and Selection need a loop or a selected clip; without one the export refuses loudly instead of falling back to the full song \\
 Duration & Project audible end & With range ``Full'' the export covers the whole song; with ``Selection'' it covers the selected clip(s). Clearing the field falls back to 8 seconds only when the project has no audible end (an empty project) \\
@@ -203,7 +203,7 @@ Bus limiter & Off & This export only; fixed parameters, not loudness normalizati
 
 \screenshot{walkthrough-export}{WAV export dialog with the eight controls and the post-export measurement line in one view}
 
-After export the dialog writes ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. All three values come from the same master measurement; if a value cannot be measured it says ``not measured'', and you must not read it as $0$. True peak uses $16\times$ oversampling, integrated loudness is gated, and LRA is the range of short-term loudness. They are not the mixer master meter's BS.1770 momentary LUFS (K-weighted, 400 ms sliding window). The control-room loudness card is a separate display and shows integrated loudness, 3 s short-term loudness and true peak. For a streaming target of $-14$ LUFS or EBU R128 $-23$ LUFS, the GUI has no loudness-target field; use the CLI/MCP path. Both presets carry a $-1$ dBTP ceiling, use a $0.5$ LU tolerance, and accept only $44.1/48/88.2/96/192$ kHz; other sample rates fail instead of silently falling back to $48$ kHz.
+After export the dialog writes ``Measured · true peak ... dBTP · integrated loudness ... LUFS · LRA ... LU''. All five values come from the same master measurement; if a value cannot be measured it says ``not measured'', and you must not read it as $0$. True peak uses $16\times$ oversampling, integrated loudness is gated, and LRA is the range of short-term loudness. They are not the mixer master meter's BS.1770 momentary LUFS (K-weighted, 400 ms sliding window). The control-room loudness card is a separate display and shows integrated loudness, 3 s short-term loudness and true peak. For a streaming target of $-14$ LUFS or EBU R128 $-23$ LUFS, the GUI has no loudness-target field; use the CLI/MCP path. Both presets carry a $-1$ dBTP ceiling, use a $0.5$ LU tolerance, and accept only $44.1/48/88.2/96/192$ kHz; other sample rates fail instead of silently falling back to $48$ kHz. All five (integrated LUFS, LRA, 16$\times$ true peak, max momentary, max short-term) go into the exported file's bext v2 EBU R128 loudness block (\texttt{to\_bext\_loudness}); reopening that WAV shows the same numbers, so you need not listen again.
 
 \section{Pre-export check}
 
@@ -258,7 +258,7 @@ Common misreading & What is actually true \\
 \label{tab:walk-pitfalls}
 \end{table}
 
-This table is also the boundary of the chapter: Yeban has no automatic mastering, automatic loudness matching, reference-track level alignment, send pre/post, dither-mode/noise-shaping choice, or one-button master compressor. Do not document a missing ability as ``coming later'', and do not map another DAW's entry onto Yeban. Chapter~\ref{chap:bus-mastering}'s bus order still holds: the master fader is before the insert chain, and the export limiter is after it. This chapter only adds the walkthrough, not a second signal path.
+This table is also the boundary of the chapter: Yeban has no automatic mastering, automatic loudness matching, reference-track level alignment, send pre/post, dither-mode/noise-shaping choice, or one-button master compressor. Do not document a missing ability as ``coming later'', and do not map another DAW's entry onto Yeban. Chapter~\ref{chap:bus-mastering}'s two bus orders still hold: offline/export, the fader is before the insert chain and the export limiter is after it, while in live monitoring the master insert chain runs first and the fader after it; this chapter's fader order applies only offline/export, and live monitoring is covered in Chapter 9. This chapter only adds the walkthrough, not a second signal path.
 
 \section{Exercise}
 

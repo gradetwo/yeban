@@ -79,15 +79,37 @@ pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) ->
         PasteRoute::Automation => clipboard_paste_automation_from_port(ui, port) > 0,
         PasteRoute::Clip => {
             let ok = clipboard_paste_clip_from_port(ui, port);
-            report_clipboard(ui, ClipboardVerb::Paste, ok);
+            // 缺资产拒绝已由 clipboard_paste_clip_from_port 给出具体原因，
+            // 不以通用回执覆盖（裁决 3683 F-01）。
+            let missing_asset = !ok
+                && CLIP_CLIPBOARD.with(|cell| {
+                    cell.borrow().as_ref().is_some_and(|entries| {
+                        port.with_project(|project| {
+                            clipboard_paste_missing_audio_asset(entries, &project.assets).is_some()
+                        })
+                        .unwrap_or(false)
+                    })
+                });
+            if !missing_asset {
+                report_clipboard(ui, ClipboardVerb::Paste, ok);
+            }
             ok
         }
     }
 }
 
 pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
-    let mut entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    let entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
     if entries.is_empty() {
+        return false;
+    }
+    // 跨工程资产校验（裁决 3683 F-01）先于目标轨校验响亮拒绝：派发层据
+    // 同一谓词决定不以通用「粘贴未生效」toast 覆盖这里的具体原因。
+    if let Some(missing) = port
+        .with_project(|project| clipboard_paste_missing_audio_asset(&entries, &project.assets))
+        .flatten()
+    {
+        report_clipboard_paste_missing_asset(ui, &missing);
         return false;
     }
     let track_id = some_or_return!(
@@ -102,24 +124,22 @@ pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort
     if !valid_track {
         return false;
     }
-    entries.sort_by_key(|(_, placement)| placement.start_tick);
-    let first_start = entries
-        .first()
-        .map(|(_, placement)| placement.start_tick)
-        .unwrap_or(0);
     let playhead = playhead_tick(ui);
-    let mut ops = Vec::new();
-    let mut new_ids = Vec::new();
-    for (entry, base) in &entries {
-        let start_tick = playhead.saturating_add(base.start_tick.saturating_sub(first_start));
-        let (mut entry_ops, placement_id) =
-            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
-        new_ids.push(placement_id.to_string());
-        ops.append(&mut entry_ops);
-    }
+    let built = port.with_project(|project| {
+        clipboard_paste_ops_for_entries(&entries, &project.assets, track_id, playhead)
+    });
+    let (ops, new_ids) = match built {
+        Some(Ok(built)) => built,
+        Some(Err(missing)) => {
+            report_clipboard_paste_missing_asset(ui, &missing);
+            return false;
+        }
+        None => return false,
+    };
     if ops.is_empty() || port.commit_ops(now_ms(), "paste clip", ops).is_err() {
         return false;
     }
+    let new_ids: Vec<String> = new_ids.iter().map(ToString::to_string).collect();
     let primary = new_ids.first().cloned().unwrap_or_default();
     apply_clip_selection(ui, &new_ids, &primary);
     refresh_undo_window(ui, port, true);
@@ -879,5 +899,57 @@ mod navigation_anchor_tests {
             vertical_scroll_for_anchor(10.0, 40.0, 1, 0.5, &new_rows),
             220.0
         );
+    }
+}
+
+#[cfg(test)]
+mod clip_create_refresh_domain_tests {
+    use super::ProjectionDirtyDomains;
+
+    /// T-FIX-2016820：双击建空片段只刷片段/时间轴两域，不得回退全量。
+    #[test]
+    fn clip_create_refresh_domains_are_a_strict_subset() {
+        let domains = ProjectionDirtyDomains::SESSION_CLIPS
+            .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION);
+        assert!(domains.contains(ProjectionDirtyDomains::SESSION_CLIPS));
+        assert!(domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION));
+        assert!(!domains.contains(ProjectionDirtyDomains::TRANSPORT));
+        assert!(!domains.contains(ProjectionDirtyDomains::TRACKS_MIXER));
+        assert!(!domains.contains(ProjectionDirtyDomains::DEVICES_ROUTING));
+        assert_ne!(domains, ProjectionDirtyDomains::ALL);
+    }
+}
+
+#[cfg(test)]
+mod drum_gen_target_i18n_tests {
+    use super::super::{current_language, drum_gen_target_text, set_current_language};
+    use crate::cli::Language;
+
+    /// ⭐ T-FIX-2016600（裁决 3718 OBS-1）：鼓机生成实建两条轨，目标行九语都得说出来。
+    #[test]
+    fn every_language_names_drum_track_and_bus_return() {
+        let preset = "Studio Kit";
+        let start_bar = 3;
+        let drum_track = format!("{preset} Drums");
+        let bus_track = format!("{preset} Drum Bus");
+        let restore = current_language();
+        for lang in Language::ALL {
+            set_current_language(lang);
+            let text = drum_gen_target_text(preset, start_bar);
+            assert!(
+                text.contains(&drum_track),
+                "{lang:?} 目标行缺鼓轨名 `{drum_track}`：{text}"
+            );
+            assert!(
+                text.contains(&bus_track),
+                "{lang:?} 目标行缺 Drum Bus 轨名 `{bus_track}`：{text}"
+            );
+            assert!(
+                text.contains(&start_bar.to_string()),
+                "{lang:?} 目标行缺起始小节 {start_bar}：{text}"
+            );
+            assert!(text.contains("BPM"), "{lang:?} 目标行缺 BPM 约束：{text}");
+        }
+        set_current_language(restore);
     }
 }

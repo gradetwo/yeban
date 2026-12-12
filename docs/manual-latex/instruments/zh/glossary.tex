@@ -22,4 +22,11 @@
   \item[VST3 / CLAP] 第三方音频插件标准；夜半支持 VST3 乐器/效果器与 CLAP 效果器的实时执行，并在离线导出中对 VST3 启用进程外隔离。
   \item[ARA（Audio Random Access）] 允许宿主与音频分析/修音插件随机访问整段音频波形的扩展协议，用于轨内音频分析与离线渲染。
   \item[插件延迟补偿（PDC）] 宿主根据各插件上报的 \texttt{latency\_samples} 自动对齐不同轨道时间线的机制。
+  \item[切片（slice）] 从音频文件按边界切出的一段；批处理切片器为每片写一个 WAV 与一个 SFZ region。
+  \item[切片点（slice point）] 两片之间的边界；由 onset 检测或 \texttt{--slice-cuts} 显式指定。
+  \item[起音点（onset）] 检测到的声音起始位置，用作切点；不等于瞬态。
+  \item[瞬态（transient）] 声音开头短促的高能量起振段。
+  \item[触发（trigger）] 启动 SFZ region 的 MIDI 事件：\texttt{attack}、\texttt{release}、\texttt{release\_key}、\texttt{first} 或 \texttt{legato}。
+  \item[截断（choke）] 一个鼓声部让另一个停止的规则，如闭镲截断开镲。
+  \item[一次性采样（one-shot）] 播到结尾并忽略 note-off 的采样；对应 \texttt{loop\_mode=one\_shot}。
 \end{description}

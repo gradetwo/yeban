@@ -55,11 +55,7 @@ Cada passada registra só o seu tipo de problema e de correção: problemas caus
 
 \section{O caminho do sinal no Yeban}
 
-No Yeban, cada faixa passa pela sua própria cadeia de dispositivos, depois
-pelo seu fader e pan, e então para um bus auxiliar ou para o master bus.
-O master bus envia o sinal final para a sala de controle. A ordem da
-cadeia de dispositivos é a ordem do fluxo de sinal: primeiro o instrumento,
-depois os efeitos.
+No Yeban, o sinal de cada faixa é gerado pelo seu instrumento ou clips, passa pelo fader (\texttt{volume\_db}, antes da cadeia de inserts) e pelo ganho de entrada (trim) no início da cadeia; dentro da cadeia, o processamento é agrupado em ordem fixa por tipo de dispositivo (reordenar a lista só muda a ordem dentro de um tipo), depois passa pelo medidor e panorama para um retorno auxiliar ou o bus master, que alimenta a sala de controle. O diagrama abaixo é simplificado: fader e panorama estão desenhados dentro da caixa do channel strip, o que não significa que o fader fique depois da cadeia de inserts.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -97,7 +93,9 @@ master bus, e oferece as chaves de audição DIM ($-20$ dB), MONO e SIDE
 nenhum fader de faixa. O master fader continua sendo estado do projeto, e
 mudanças nele são salvas.
 
-A matriz de alto-falantes também escolhe entre dois buses de escuta: A, o par estéreo near-field de faixa completa, mantém o caminho estéreo intacto bit a bit; B, a referência mono de membrana pequena, aplica primeiro a mistura de igual amplitude $m=(L+R)/2$ e depois o ganho do bus B. A mistura de B ocorre antes de DIM/MONO/SIDE, então B fica sempre esquerda = direita; mudar para B só altera a monitoração e nunca entra no arquivo exportado.
+A matriz de alto-falantes também escolhe entre dois buses de escuta: A, o par estéreo near-field de faixa completa, cujo estado trim/mute continua valendo (trim escala os dois canais, mute escreve zero) e cujo caminho estéreo só fica intacto bit a bit com ganho $1$ e sem mute; B, a referência mono de membrana pequena, aplica primeiro a mistura de igual amplitude $m=(L+R)/2$ e depois o ganho do bus B. A mistura de B ocorre antes de DIM/MONO/SIDE, então B fica sempre esquerda = direita; mudar para B só altera a monitoração e nunca entra no arquivo exportado.
+
+A matriz de alto-falantes também escolhe entre dois buses de escuta: A, o par estéreo near-field de faixa completa, mantém o caminho estéreo intacto bit a bit; B, a referência mono de membrana pequena, aplica primeiro a mistura de igual amplitude $m=(L+R)/2$ e depois o ganho do bus B. A mistura de B ocorre antes de DIM/MONO/SIDE, então B fica sempre esquerda = direita; mudar para B só altera a monitoração e nunca entra no arquivo exportado. Este A/B nao sao dois pares de alto-falantes fisicos: os dois aplicam ganho e mute no mesmo buffer estereo, e B apenas dobra esse buffer numa referencia mono de igual amplitude (uma dobra de referencia).
 
 \screenshot{mixer-console}{O Mixer está aberto com pelo menos três channel strips de faixa; o master fader e o medidor estão visíveis.}
 
@@ -116,7 +114,7 @@ quão alto, brilhante e amplo esta música deve ser. Uma rotina prática:
 
 \begin{enumerate}
   \item Importe a referência com Arquivo $\rightarrow$ Importar Arquivo de
-        Áudio... para o pool de mídia.
+        Áudio... para o pool de assets.
   \item Coloque-a em uma faixa de áudio separada; não a empilhe na mesma
         faixa do seu próprio material.
   \item Coloque os efeitos daquela faixa de referência em bypass para que

@@ -23,10 +23,13 @@ material goes into the project's asset pool and travels with it.
 Recording is not done from a separate panel; it takes three steps. First pick the
 input device in Settings $\to$ Audio... and watch the input level (shown live while
 the panel is open) to confirm a signal is coming in. Then arm\index{record arm} the target track with
-the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
+the Arm button (the button always shows R and the armed state is shown by a red background; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
 transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
+
+the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button (\ensuremath{\bullet}) in the
+transport bar to start recording, and press it again to stop. The input monitor bar carries a monitoring switch (off by default): Arm only changes the armed state and does not enable monitoring --- the switch must also be turned on; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
-stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
+stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File $\to$ Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input. For the input-latency field and recording start-point compensation, see Chapter 11.
 
 \screenshot{ch05-record-panel}{The Settings $\to$ Audio dialog with input-device selection and a live input-level meter (there is no Arm switch; Arm lives in the track header)}
 
@@ -38,13 +41,19 @@ value. The numeric readout is $20\log_{10}(\text{peak})$ with one decimal in dBF
 peak of zero shows as $-∞$ dBFS. The bar is fed by the linear amplitude (0 to 1), not
 by dB, so near full scale it barely appears to move.
 
+On overload the numeric readout carries a $+$ prefix (for example $+3.0$); $+\infty$ displays at most $+12.0$ dBFS; a bar topped out at $1.0$ and a readout ceiling of $+12$ are two different things.
+
 The input meter has no peak hold and no clipping lamp: a brief overload can go unseen;
 judge clipping from the clipped-sample count and suggested trim in the export report.
 There is no input-gain control on the recording panel or in Settings $\to$ Audio...;
-adjust gain at the channel strip's input gain (the first stage of the insert chain).
+adjust gain at the channel strip's input gain (the \texttt{input\_gain\_db} parameter of the first device on the track that exposes it; it does not sit at the head of the insert chain — the sample delay stage comes before it).
+This control exists only when the track has a Channel Strip device; a track without one has no input-gain control.
 
 \paragraph{About input monitoring: the engine has a path, and the monitor bar has a switch}
 The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up and defaults to off, updating armed state from the armed tracks. Turning it on enables the resident probe and level meter — whether input audio is actually heard at the speakers still depends on the engine input bus and monitor routing. To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
+
+\paragraph{The four monitor states and monitor gain}
+The monitor state is derived from the switch, arming and the device, and has four values: \texttt{Disabled} (switch off; monitoring does not exist and the input stream is not opened for it); \texttt{Idle} (switch on but no audio track armed; the tap is silent, waiting for arming); \texttt{Active} (switch on, armed, device present; the tap is sounding); \texttt{DeviceLost} (device lost; the tap drains silence and the state is loud, taking display priority over the other three). Keep the two kinds of ``no sound'' apart: \texttt{Idle} means on but not armed --- arm an audio track and it sounds; \texttt{DeviceLost} means the device is gone and must be restored first. Monitor gain is a linear gain, defaulting to $1.0$ (unity: neither boost nor attenuation).
 
 When the Settings $\to$ Audio... panel opens, the app opens a temporary input test
 stream for the selected input, and the readout first shows “Input test running
@@ -55,10 +64,11 @@ followed by the device's own error text, kept verbatim. There is no separate
 input-test button: the test runs automatically when the panel opens, so check
 a signal on the panel's live meter.
 
+The monitor has four states, shown as text in the monitor area of the transport bar: not enabled (switch off), waiting for an armed track (on, but no audio track armed), monitoring (on, at least one armed track, device present) and device lost (the input device disappeared, so the tap goes silent). Arming is aggregate: any armed audio track is enough, because monitoring is a single tap, not per-track monitoring. The monitor gain is fixed at unity (1.0) with no control in the interface --- the host entry point \texttt{set\_input\_monitor\_gain} has no caller anywhere in the repository. The switch is neither saved with the project nor stored in settings: quit and relaunch, and monitoring returns to its default off state.
+
 \subsection{Where recordings land}
 
-After a successful stop, the bytes land in the project's asset pool with their real
-decoded facts (frames, sample rate, channels, bit depth) and, when the wiring is
+After a successful stop, the bytes land in the project's asset pool (frames and sample rate are not recorded at landing, and the asset index keeps neither channels nor bit depth) and, when the wiring is
 complete, an ``add clip'' operation is committed to the project — so the recording
 appears on the timeline, not only as a WAV on disk. If the current assembly does not
 wire the recording write face into the project, the app only writes to disk and does
@@ -83,20 +93,22 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 
 You can arm several audio tracks at once: click the Arm button in each track's header, one by one --- arming one track does not disarm the others. Only audio tracks can be armed; arming a MIDI track, an aux bus, or the master bus is refused outright.
 
-One recording produces a single take: there is only one input stream from a single input device, and the same take lands on every armed track --- the tracks do not get independent inputs, they get the same audio. The clips on the tracks share one asset id and the same start tick.
+One press of the record button uses a single input stream from a single input device, and the same input lands on every armed track; with the loop on, each pass around the loop records one more take (see below) --- the tracks do not get independent inputs, they get the same audio. The clips on the tracks share one asset id and the same start tick.
 
-The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval --- then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track.
+With the loop on and a valid range (end after start), every pass around the loop records another take: passes are cut at the full loop length, each pass is its own WAV (first \texttt{base.wav}, then \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), all passes hang on the first pass's clip as a take group, and identical passes are deduplicated; with multiple passes the receipt appends \texttt{takes=N}. The take group is visible through the MCP view's \texttt{take\_groups} and playback uses the active take, but the interface currently has no take-switching control --- takes cannot be switched in the GUI; for take groups and placements see Chapter~\ref{ch:tracks-clips}.
+
+The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval --- then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track. If an old clip only partially overlaps the punch interval, the whole landing is likewise refused (\texttt{PunchPartialOverlap}): no partial replacement and no trimming of the old clip.
 
 \subsection{Punch-in / Punch-out recording}
 
 The three punch\index{punch-in / punch-out recording} actions---\texttt{IN}, \texttt{OUT} and Clear (×)---live in the transport bar's … overflow menu; the main transport strip has no separate punch buttons.
 \texttt{IN} records the current playhead as the punch-in point, \texttt{OUT} records it
 as the punch-out point; Clear removes both markers at once (the row is always present; with no markers it is a no-op). The markers are part of the project's transport configuration and are
-saved with the project. The loop range (transport cycle) is different from the punch range: its start/end ticks live in the project transport configuration and are serialized with the project, while the on/off switch is interface state and is reset, not restored, when a project opens; the difference between clip loop and transport cycle is explained in Chapter~\ref{ch:tracks-clips}, the “Clip Loop” section.
+saved with the project. The loop range (transport cycle) is different from the punch range: its start/end ticks live in the project transport configuration and are serialized with the project, but the current version restores neither the range nor the switch when a project opens: the saved range is not shown and does not take part in transport, so it must be set again (a code fix is tracked separately; this paragraph will be synced when it lands); the difference between clip loop and transport cycle is explained in Chapter~\ref{ch:tracks-clips}, the “Clip Loop” section.
 
 Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
-interval trimming or old-clip replacement and recording does not stop by itself. OUT
+interval trimming or old-clip replacement and recording does not stop by itself; but the start gate still applies with IN alone: capture actually starts at the later of the record start point and IN, audio before IN is not captured, and the clip start is pushed to IN. With punch and loop both on, the actual record start is likewise the later of the two. OUT
 cannot be set before IN. Two-way constraints: \textbf{R1} — when setting OUT, OUT must be later than an existing IN, otherwise the press is refused; \textbf{R2} — when setting IN, IN must be earlier than an existing OUT, otherwise the press is refused. A rejected press is explained in the status bar and an error toast.
 
 Markers cannot be changed while recording: once the record button is pressed, IN, OUT
@@ -105,9 +117,12 @@ punch-out is reached the pass finishes by itself; at landing the take is trimmed
 [IN, OUT), old clips fully inside the interval are replaced by the same commit (one
 undo step restores them), and audio outside the interval is not placed. If the
 recording does not cover the whole interval, landing is refused rather than placing a
-partial take.
+partial take. If an old clip only partially overlaps the punch interval, it is split into the left and right residual segments outside the interval and replaced by the same commit (one undo step restores it).
 
-Markers currently have no visible representation in the interface: the transport bar only declares IN/OUT tick properties and renders no readout; the ruler and arrangement view draw no punch band.
+Markers currently have no visible representation in the interface: the transport bar only declares IN/OUT tick properties and renders no readout; the ruler and arrangement view draw no punch band. Loop recording has two degradations: when the loop range is zero-length or cannot be converted, or when the capture start is already past the loop end, the pass degrades to single-pass recording and no longer cuts per-pass takes.
+
+\paragraph{There is no loop recording}
+The transport cycle only affects the playback gate; it does not drive recording segmentation or stack takes: this application has no loop recording. While recording, reaching the cycle end does not jump back to the cycle start for another pass; to record several passes, stop and start again manually, or use a punch interval to bound the replacement range.
 
 \subsection{Metronome, count-in and recording}
 
@@ -115,38 +130,59 @@ The count-in clicks are metronome clicks: the same sound at the same volume, set
 metronome volume control in the transport bar ($-$ button, percentage readout, $+$ button,
 step 5, range 0--100, default 100; on a narrow bar it folds into the ``\ldots'' popup).
 The count-in counts bars only \textbf{before} recording; normal playback never counts, because it
-is the pre-roll of a take. That is also why the clicks still sound when the metronome switch is off:
+is the count-in before a take. That is also why the clicks still sound when the metronome switch is off:
 starting a recording with a 1- or 2-bar count-in plays exactly that many clicks (the host forces a
 metronome plan for the pre-roll and restores the pre-recording state when the take starts).
-To have a click on every beat while recording, leave the metronome switch on.
+To have a click on every beat while recording, leave the metronome switch on. Switch path: \texttt{Cmd/Ctrl+Alt+D} cycles 0 $\to$ 1 $\to$ 2 $\to$ 0 bars, the menu offers three items (count-in: off / 1 bar / 2 bars), the default is 0 (off), and before recording starts the interface shows a remaining-seconds countdown.
+
+The readout itself is a linear percentage, not a dB scale: the sounding side multiplies it in linearly. Setting it to 0 silences the click, but the metronome switch state stays as it was (volume and the switch are two independent fields). The readout box is not editable and there is no draggable slider --- only the $-$ / $+$ buttons, five steps each; starting from the default 100 every reachable value is a multiple of five, so a value such as 37 can only be typed into the project file by hand, after which the buttons step from that current value.
+
+The count-in has three positions, cycling 0 → 1 → 2 → 0, where 0 means off. The default is 0: \texttt{count\_in\_bars} defaults to 0 in the project and is saved with the project once changed. The interface entry is the ``\ldots'' overflow menu of the transport bar; its row reports the count-in state in the interface language (off when 0, otherwise the number of bars), and each click advances one position, wrapping from 2 back to off. You can also press \texttt{Cmd/Ctrl+Alt+D}; the key table is in chapter 9. It only applies when recording starts: the record key reads the field to size the lead-in, and ordinary playback never reads it.
+
+There is no separate recording pre-roll option: the lead-in before a take is only the count-in plus the punch range, so there is no third switch to look for. While counting, the transport bar shows ``count-in remaining N s'', counting down.
+
+The click itself is fixed: a 1000 Hz sine, 4 ms long, with no timbre or sound-library options. The accent is fixed too: only the first beat of a bar is strong, at about twice the amplitude of weak beats; there are no accent-pattern options (no 3+3+2, no secondary accents in 6/8, no subdivision clicks). In 4/4 the count-in sounds 4 clicks for one bar and 8 for two bars (one click per beat, 4--8 clicks). Whether the first count-in click is strong or weak is decided by absolute tick position: if recording starts off a bar line, the first click is weak. During the count-in the transport bar shows a countdown readout of the seconds remaining.
+
+Defaults: a new project starts with the metronome off and count-in at 0 bars (the demo project presets 2 bars); volume defaults to 100. Other entry points: the TUI sets values directly with \texttt{:metronome [on|off|toggle]} and \texttt{:count-in [0|1|2]}, and the command actions \texttt{transport-metronome} and \texttt{transport-count-in} reach the same settings. There is no per-beat visual flash or beat indicator lamp: only the switch's on-state highlight and the count-in remaining-seconds label.
+The count-in length is the number of count-in bars times the numerator beats of the project's top-level time signature, at the project BPM (falling back to 120 if the BPM is invalid); the time-signature map (\texttt{time\_signature\_map}) decides where the count-in click accents fall, but does not change the count-in length.
+
+The MCP side uses a different domain. \texttt{setTransportConfig} takes \texttt{countInBars} as an integer \texttt{0..=255} (\texttt{op\_schema.rs}), so it can be set past 2 bars --- far wider than the \textbf{0 → 1 → 2 → 0} three-position cycle above. The interface cannot display a position above 2, so the two domains do not line up: after setting 3 or more through MCP, one more press of the count-in position in the interface does not reach 4 but goes straight back to 0 (\texttt{next\_count\_in\_bars} returns 0 for anything above 2, \texttt{host/exports\_library.rs}). \texttt{setTransportConfig} also replaces the whole configuration: \texttt{metronomeEnabled}, \texttt{countInBars} and \texttt{launchQuantization} are all required, volume is not among them, and passing a volume is rejected as an unsupported key with \texttt{unknownTransportConfigField}, so every call writes the volume back to the default 100 (\texttt{notes.rs}) --- changing only the count-in length still costs you the current volume.
 
 \subsection{Reading the section band}
 
 Above the arrangement and just above the ruler sits the section band (18 pixels high):
 it draws only structural sections, never audio. For each section registered in the
-project, one coloured block spans that section's bar range, tinted with the colour the
+project, one coloured block spans that section's tick range, tinted with the colour the
 project stores for it, with the name set in 11-pixel type inside the block; a name that
 does not fit is elided with an ellipsis instead of spilling into the next section. The
 band scrolls horizontally with the arrangement, sharing the scroll position of the ruler
 and the grid.
+
+Section name text always uses \texttt{Tokens.ink-1}; unlike clip text it is not derived by contrast against the background. The whole card background is the section color, so a light section color can leave the name low-contrast---keep that in mind when choosing colors. New sections are always colorless: sections created by \texttt{yeban\_propose\_section} or imported from MIDI FF06 carry no color and all show the same fallback dark blue-grey \texttt{\#2C3A63}; color them one by one with \texttt{setSection} afterwards. The six-color palette auto-colors part tracks only, never sections.
 
 When the project holds no section at all, the band's height is 0 and the arrangement
 layout is exactly the same as without it. The band is only a marker: it changes nothing
 about playback, recording or snapping, and a recording still lands according to the
 punch interval and the selected track (see the previous subsection).
 
+Sections have exactly two write forms: \texttt{setSection} and \texttt{removeSection}. With \texttt{create=true} in its payload, \texttt{setSection} creates a new section, and an identity that collides with an existing section is rejected; without \texttt{create} it merges per key over \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, changing only the keys given, and \texttt{color} set to \texttt{null} clears the colour tag --- renaming and moving boundaries both go through this patch path. \texttt{removeSection} deletes a section addressed by \texttt{sectionId} or by \texttt{sectionName}, exactly one of the two; giving both is rejected. A section range is validated only for end tick greater than start tick: the bounds may sit on any tick, need not align to bars, and sections may overlap or leave gaps; where they overlap they are drawn stacked in section-identity order, later ones covering earlier ones.
+
 \subsection{Hardware MIDI input}
 
 GUI entry: Settings $\to$ MIDI Input... opens the MIDI Input Settings dialog, where you
 can refresh and select a physical MIDI input port. Selecting a port connects immediately;
 the device name is remembered and restored on the next launch. Disable MIDI Input
-disconnects it. While connected, events are sent to the engine as they arrive and can be
-heard directly. The MIDI Input (Hardware) button in the module rail performs a separate
-3-second capture and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.
+disconnects it. While connected, events are sent to the engine as they arrive and can be heard directly. Live events go to the currently selected MIDI track, which must contain a MIDI clip placement; without one, the target is refused loudly. The MIDI Input (Hardware) button in the module rail performs a separate 3-second capture by default, configurable with the \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} environment variable (up to 600 seconds), and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.
+
+The dialog's status line shows the current state, and the port list marks the connected device with a check mark. ``Refresh devices'' re-enumerates the ports; if the connected device disappears, or its name stops being unique, the application disconnects it and asks you to choose another. Live events go to the currently selected MIDI track; when no MIDI track is selected they are dropped. If the build lacks the \texttt{midi-input} feature, opening the dialog shows the feature-not-enabled error instead of the port list.
+
+The dialog's status line shows the current state, the port list marks the connected device with a check mark, and Refresh devices re-enumerates the ports; if the connected device disappears, or its name is no longer unique, the app disconnects it and asks you to choose again. Live events go to the currently selected MIDI track.
 
 Platform backends: physical MIDI input is provided by the \texttt{midir} library. On
 Windows it uses midir's default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
 device must be visible to the operating system before it can appear in the port list.
+
+Two environment variables override both: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} overrides the port name, and \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} the capture duration, which only has to be a finite value greater than 0 --- the GUI path imposes no upper bound.
 
 The CLI \texttt{--midi-in} path is a fixed-window batch capture, not transport-synchronised
 recording: capture starts and stops with the switch, it does not read the transport
@@ -155,6 +191,15 @@ processed when capture ends (``capture once, process once''). It is a separate e
 the live GUI connection described above.
 
 Build prerequisite: the default \texttt{yeban-app} build includes the \texttt{midi-input} feature; only a self-built binary that removes the default features with \texttt{--no-default-features} reports the structured error and explains how to rebuild.
+
+\subsection{Hardware MIDI output and clock host}
+
+Entry point: ``Settings $\to$ MIDI Output...'' opens the ``MIDI Output Settings'' dialog, where you can refresh the port list, choose a physical MIDI output port, read the status line, and choose ``Disable MIDI Output'' to disconnect. The default build includes the \texttt{midi-output} feature.
+
+With a port selected, Yeban is a 24 PPQN MIDI Clock host: a dedicated thread runs at 1 ms granularity; starting playback sends Start (0xFA), then Timing Clock pulses (0xF8, 24 per beat) at the first BPM value in the project tempo map, and stopping sends Stop (0xFC). The BPM is that first tempo-map value, so the clock output does not follow tempo changes later in the song; if it is non-finite or below 20 it falls back to 120. Note the host only restarts with 0xFA: Continue (0xFB) is not wired up, so every time playback starts, external gear receives ``start from the beginning'', never a resume from the current position.
+
+Conversely, an external MIDI Clock only rewrites the BPM value shown in the interface; it never writes the project tempo map, and playback speed does not follow the external BPM. Even that applies only under a condition: the clock conversion runs only while the currently selected track is \emph{not} a MIDI track; once a MIDI track is selected, events go to the engine and the displayed BPM is no longer rewritten by the external clock. Conversion limits: pulse intervals are accepted only between 4000 and 500000 microseconds, the estimated BPM is smoothed as 0.85 old plus 0.15 new, it applies only above 20, and it is rounded to an integer BPM for display (an external 120.4 shows as 120). The slave does not follow transport: external Start/Continue/Stop neither starts nor stops Yeban's transport, and the conversion result lands only in the interface BPM display, which the transport projection overwrites with the project tempo when it refreshes. There is no separate switch and no status indication for this: to stop an external clock from rewriting the displayed BPM, disable MIDI input entirely.
+Mapping management for MIDI Learn (binding a CC to the selected track's volume or pan) has only the GUI settings-dialog entry point described in this subsection; MCP, the CLI and keyboard shortcuts offer no such entry point. The mapping curve and drive rules are in Chapter 11.
 
 \subsection{Command-line MIDI capture: switches, duration and target}
 
@@ -176,10 +221,22 @@ The command-line entry consists of five switches; their defaults and refusal rul
 
 \subsection{Import and place}
 
-File $\to$ Import Audio File... reads audio into the project; Accepted audio extensions are \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} and \texttt{.aifc}. \texttt{.mp3} cannot be imported (it is an export-only format); dragging in or importing an \texttt{.mp3} file is explicitly refused. Track $\to$ Place Latest
+File $\to$ Import Audio File... reads audio into the project; Accepted audio extensions are \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} and \texttt{.aifc}. \texttt{.mp3} cannot be imported (it is an export-only format); dragging in or importing an \texttt{.mp3} file is explicitly refused. A single audio file is limited to 256 MiB; anything larger is explicitly refused (never truncated). \texttt{.aif}, \texttt{.aiff} and \texttt{.aifc} support uncompressed PCM only (8/16/24/32-bit); AIFC accepts only \texttt{NONE} and \texttt{sowt}, and other compression types (such as ima4/ulaw) are refused. Audio files without an extension can also be imported; the format is determined from the file contents (an extensionless RIFF WAV still imports). Track $\to$ Place Latest
 Imported Audio on Current Audio Track puts it on the current audio track's timeline.
+The landing point follows the playhead and the selected track — if no valid audio track is selected, the clip lands on the project's first audio track — so check both before placing to avoid putting material on the wrong track or at the wrong position.
+
+\subsection{Drag-and-drop import}
+
+Dropping a file into the window classifies it by extension only, never by content: audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}), and everything else unsupported --- including files with no extension. Dropped audio imports in the background and, when done, automatically creates a new audio track and places the clip at the playhead; dropped MIDI is parsed in the background and creates clips with the default MIDI import options. Unsupported types are explicitly refused with the message ``Unsupported dropped file type: <path>; only WAV audio and .mid/.midi MIDI are supported'' (shown in Chinese in the app). Note the message says only WAV, but the classification table actually accepts the seven audio extensions above.
+
+\subsection{The three placement modes}
+
+The import receipt has two placement buttons: ``Place on current track'' puts the clip at the playhead of the current audio track (\texttt{Current}; the current track is the selected audio track, or the first audio track if no audio track is selected), and ``New track + playhead'' creates a new audio track and places at the playhead (\texttt{NewTrack}). The menu Track $\to$ Place Latest Imported Audio on Current Audio Track is the same as \texttt{Current}. Double-clicking an asset-pool row is \texttt{Auto}: place on the current track if a usable audio track exists, otherwise create a new audio track. Double-click places immediately; it does not audition and makes no sound.
+
+Files can also be dropped onto the arrangement area or the window and are imported one by one (\texttt{wire\_drop\_import}): importable audio follows the extensions above, \texttt{.mid}/\texttt{.midi} goes through MIDI import, and other types (including \texttt{.mp3}) are refused explicitly; when the dropped content contains no importable file path, a notice says so (``no importable file path in the dropped content'').
+
 The landing point follows the playhead and the selected track, so check both before
-placing to avoid putting material on the wrong track or at the wrong position.
+placing to avoid putting material on the wrong track or at the wrong position. With no valid selected audio track (nothing selected, a non-audio track selected, or the master bus selected), placement falls back to the first existing audio track in internal EntityId order, which need not be the topmost track in the interface.
 
 \subsection{Trim and fade}
 
@@ -198,7 +255,7 @@ original bytes in the asset pool.
 
 Fade entry points are fixed: each audio clip has an 8 px handle at its left and right end, above the trim edge. A click without dragging sets that side to exactly 24 ticks (a new absolute value, not an increment; clicking again when it is already 24 does nothing); a horizontal drag changes it continuously by pixels and commits once on release. The value stops at the cap (one side $\leq$ clip duration; fade-in + fade-out $\leq$ duration).
 
-Right-click the clip and choose Fade In 1 Beat / Fade Out 1 Beat / Fade In 1 Bar / Fade Out 1 Bar; each sets that side from the current meter and keeps the other side, while Remove Fades clears both. Fades apply to audio clips only; a MIDI clip is refused explicitly, not given a fake switch.
+Right-click the clip and choose Fade in 1 beat / Fade out 1 beat / Fade in 1 bar / Fade out 1 bar; each sets that side from the current meter and keeps the other side, while Remove fades clears both. Fades apply to audio clips only; a MIDI clip is refused explicitly, not given a fake switch.
 
 Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (1/8 of a beat at 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.
 
@@ -207,6 +264,14 @@ Besides the handle, the UI shades the fade-in/fade-out range: the shaded width f
 Crossfades use a fixed equal-power curve: fade-in rises as $\sqrt{t}$, fade-out falls as $\sqrt{1-t}$, so the two sources' powers always sum to 1 across the overlap; this is not a linear fade, and the midpoint does not dip in level.
 
 Fades change only the gain envelope, never the original bytes in the asset pool.
+
+Three overlap boundaries apply. First, containment is not a crossfade: if one placement lies entirely inside another on the same track and ends first, no automatic crossfade is planned for that pair and the inner placement ends with a hard cut; the interface/log reports this as a \texttt{no XF} notice, and ducking or volume automation---not an equal-power crossfade window---is the way to pull the outer placement down. Second, the power-sum-equals-1 statement above is a two-source statement: when three or more placements are active at once, every active gain is additionally scaled by $1/\sqrt{\sum \mathrm{gain}^2}$, so the stack is pulled down as a whole; two overlapping placements are not normalized this way. Third, an explicit fade-out that ends at the placement's own end uses a closes-to-silence variant: its last frame has gain exactly 0 and the span is normalized by $\mathrm{len}-1$, which is not the same curve as the $\sqrt{1-t}$ fall inside a crossfade window.
+
+Splitting and trimming inherit fades by rule, and neither adds a fade at the cut. On a split, the left half keeps the fade-in (clamped to the left duration) and loses the fade-out, while the right half starts with no fade-in and keeps the fade-out (clamped to the right duration). On a trim, trimming the left edge first subtracts the trimmed amount from the fade-in; each side is then clamped to the new duration, and if fade-in plus fade-out would exceed the new duration, the fade-in is kept first and the fade-out is narrowed to what remains.
+
+Over MCP, a placement can be added with \texttt{fadeInTicks}/\texttt{fadeOutTicks} (audio only; their sum must not exceed the placement duration), and an existing placement's fades are replaced as a whole by the \texttt{setClipPlacementFade} op: both fields are required, \texttt{null} clears that end, and 0 is rejected---use \texttt{null}, not 0, for no fade.
+
+Gain and fade live at different levels: clip gain belongs to the shared pool entry, so changing it changes every placement of that clip, whereas a fade belongs to one placement and changes only that placement. A muted placement takes no part in fade planning---its explicit fade does not trigger a crossfade for its neighbours either. On a looping placement the fade windows are counted over the whole placement, at its head and tail, not repeated on every loop pass. And after time-stretching, the fade duration in frames scales with the stretch ratio (clamped to the placement's frame length), so a stretched clip's fade lasts proportionally longer or shorter in playback time.
 
 \screenshot{ch05-audio-clip-edges}{An audio clip (draggable left/right edges and fade handles are explained in the text)}
 
@@ -217,6 +282,21 @@ stem was skipped, the receipt should give the clip-skip count and downgrade the
 message rather than still saying merely ``stems complete''. Even when you see
 ``complete'', cross-check the counts in the receipt (Chapter~\ref{ch:export-sharing}).
 
+% T-FIX-2016872 vocal-polish
+\section{Vocal polish (Noise Gate / breath / per-note EQ)}
+
+The File menu has exactly one entry, ``Vocal Polish (Noise Gate / Breath / EQ)''. There is no second entry and no parameter panel: clicking it runs a fixed chain and writes the result straight into a new clip.
+
+There is exactly one precondition: the currently shown track (the selected track, or the fallback track when nothing is selected) must contain at least one audio clip. Otherwise a red notice says the track has no audio clip to polish. Missing asset bytes, a failed decode and a failed WAV write each get their own red notice as well; nothing fails silently.
+
+The target is \textbf{the first audio clip of that track} --- the first audio clip in project order, not the clip you selected on the canvas. To polish another clip, move it to the front of that track first, or use a separate track.
+
+The product is a new mono 32-bit float WAV asset plus a new clip on the same track, at the same start and with the same length, named ``name (polished)''; the original clip is kept, not replaced. The whole action is one batch commit, so a single Cmd/Ctrl+Z restores it. The sample rate is the larger of the decoded rate and the project rate.
+
+Current behaviour, stated plainly: in this version the entry runs \textbf{only the noise gate with default parameters} (threshold $-40$ dB, range $-80$ dB, ratio $20$, attack $1$ ms, hold $20$ ms, release $100$ ms, hysteresis $2$ dB). Breath gaps are only \textbf{detected}, never processed (below $-55$ dBFS for at least $30$ ms, with a $20$ ms window and a $10$ ms hop); per-note EQ has no product entry. The breath and EQ arrays handed to the pipeline are empty, so the completion notice always reports 0 breath gaps and 0 per-note EQ bands. The menu label names three things while only the first one runs; a separate code task fixes the label, and the new label applies once merged.
+
+No de-esser is provided: nothing in the tree implements one, and there is no hidden switch elsewhere. Devices with missing parameters start from the \texttt{yeban-dsp} DSP defaults (\texttt{gate\_threshold\_db} $-40$ dB, \texttt{gate\_range\_db} $-80$ dB, \texttt{gate\_ratio} $20$), not from the contract seed defaults; the difference lies only in those default values.
+
 \section{The Asset Pool and Audio Asset Management}
 
 Bytes from recording and importing go into the project's asset pool\index{media pool}, addressed by
@@ -224,9 +304,17 @@ content hash. The direct benefit is a self-contained project: copy the \texttt{.
 file and the sounds it uses travel with the container, so opening it on another
 machine does not turn it silent.
 
+The asset-pool panel shows an ``N assets'' count at the top and an ``Import Audio'' button at the top right; when the pool is empty it shows ``No Assets Yet''. Each row is one asset, and double-clicking a row places it (see ``The three placement modes'' above for the \texttt{Auto} semantics).
+
 \screenshot{ch05-asset-pool}{The asset pool panel listing a project's audio assets and content hashes}
 
+\subsection{The unified browser panel}
+
+The left-column unified browser (opened with \texttt{Cmd/Ctrl+Shift+B}) has five tabs --- All, Instruments, Effects, Samples, Presets --- each with an item count; when a tab has no items, the panel shows that category's empty-state explanation instead of a blank area. Clicking an item matches by name and applies the instrument or effect to the currently selected track; \texttt{.sfz} items load through the sampler; clicking a sample item makes no sound (no audition). The Effects and Presets tabs currently have no real item source, so at a count of zero they show only the empty-state explanation.
+
 \section{Help Topic Mapping}
+
+See Table~\ref{tab:ch05-help} (Sections of this chapter and help topics).
 
 \begin{table}[htbp]
 \centering
@@ -239,8 +327,10 @@ Section & Help topic \\
 Start recording / input monitoring & \texttt{record-panel-input} \\
 Where recordings land & \texttt{record-landing} \\
 Import and place & \texttt{audio-import-place} \\
+Drag-and-drop import & \texttt{drag-import} \\
 Trim and fade & \texttt{audio-trim-fade} \\
 Don't be misled by ``complete'' & \texttt{audio-receipt-honesty} \\
+Hardware MIDI output and clock host & \texttt{midi-clock-host} \\
 Asset pool and audio assets & \texttt{audio-asset-pool} \\
 \hline
 \end{tabular}
@@ -249,8 +339,16 @@ Asset pool and audio assets & \texttt{audio-asset-pool} \\
 \paragraph{What you will be able to do} Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.
 
 \begin{exercise}
-Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings $\to$ Audio..., arm the track with its Arm button (showing R while armed), then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
+Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings $\to$ Audio..., arm the track with its Arm button (always showing R; the armed state is shown by a red background), then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
 \end{exercise}
+
+\textbf{Input latency compensation and the record-start notices}: the input latency typed in
+settings accepts only finite values from $0$ to 5000\,ms; an empty field means unmeasured (the same
+sentence as the field description: a loud notice at record start says no compensation happens).
+$0$ ms (calibrated to zero) leaves this take unshifted; above $0$ the start moves earlier, clamped
+so it never crosses 0, and if the value cannot be converted to ticks nothing is stored this time.
+The three record-start notices and the measurement leg's caveats live in the "Roundtrip latency"
+subsection of chapter~\ref{ch:troubleshooting}.
 
 \section*{Further Reading}
 \begin{itemize}

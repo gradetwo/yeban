@@ -18,30 +18,31 @@ Ce chapitre suit un signal d'une piste vers le bus principal\index{bus principal
 
 \subsection{Ouvrir la console de mixage}
 
-Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est aussi un raccourci direct). Chaque piste a une tranche de console. De haut en bas, elle contient : le nom de la piste avec sa pastille de couleur (la tranche sélectionnée prend la bordure d'accent), la rangée de gain d'entrée (trim, seulement quand la console est maximisée), les emplacements d'insert, l'aperçu de la courbe d'EQ (seulement maximisé), les envois auxiliaires, la sourdine M / le solo S / l'enregistrement R avec la valeur de panoramique (\texttt{PAN C} / \texttt{PAN L50}, glisser latéralement ou double-cliquer pour recentrer), le fader à côté du vumètre (88 pixels de haut, glisser verticalement, double-cliquer pour 0 dB), la plaque de lecture en dB centrée et la rangée du bus de sortie (seulement maximisée ; affiche « → nom de bus » ou « → Master Bus »). La chaîne de périphériques complète s'édite dans le rack de périphériques en bas (D). Toutes les pistes finissent par se sommer dans le bus principal. Le fader est à côté du vumètre, pas en dessous. La console de mixage\index{console de mixage} n'est pas un sampler : le chemin du sampler SFZ (champ texte plus SET / CLR) et la dérogation d'octave (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) ne sont pas dans la tranche de console ; ils vivent dans le rack de périphériques et dans l'inspecteur. L'onglet de mixage — et l'onglet empilé — du dock inférieur affichent ces tranches et lisent le même état de projet.
+Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est aussi un raccourci direct). Chaque piste a une tranche de console. De haut en bas, elle contient : le nom de la piste avec sa pastille de couleur (la tranche sélectionnée prend la bordure d'accent), la rangée de gain d'entrée (trim, seulement quand la console est maximisée), les emplacements d'insert, l'aperçu de la courbe d'EQ (seulement maximisé), les envois auxiliaires, la sourdine M / le solo S / l'enregistrement R avec la valeur de panoramique (\texttt{PAN C} / \texttt{PAN L50}, glisser latéralement ou double-cliquer pour recentrer), le fader à côté du vumètre (88 pixels de haut, glisser verticalement, double-cliquer pour 0 dB), la plaque de lecture en dB centrée et la rangée du bus de sortie (seulement maximisée ; affiche « → nom de bus » ou « → Master Bus »). La chaîne de périphériques complète s'édite dans le rack de périphériques en bas (D). Toutes les pistes finissent par se sommer dans le bus principal. Le fader est à côté du vumètre, pas en dessous. La console de mixage\index{console de mixage} n'est pas un sampler : le chemin du sampler SFZ (champ texte plus SET / CLR) et la remplacement d'octave (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) ne sont pas dans la tranche de console ; ils vivent dans le rack de périphériques et dans l'inspecteur. L'onglet de mixage — et l'onglet empilé — du dock inférieur affichent ces tranches et lisent le même état de projet.
 
-La tranche a également un gain d'entrée (trim, \texttt{input\_gain\_db}) en tête de chaîne : lorsque la console est maximisée, la rangée de trim apparaît sur la tranche et son champ de texte sert à le lire et à l'écrire (id d'accessibilité \texttt{track-N-trim}) ; le champ ne porte pas d'étiquette visible. C'est le premier étage, après le fader et avant la chaîne d'inserts, qui multiplie le signal par $10^{dB/20}$ avant les inserts ; la plage est $-60\ldots{}+24$ dB (valeur par défaut 0 dB). Les valeurs hors plage sont bridées avec un avertissement et le texte invalide (vide / non numérique / \texttt{NaN}) est rejeté bruyamment sans modifier le projet. L'écriture passe par \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} : une seule opération annulable. Le trim et le fader ($-60\ldots{}+6$ dB) sont des domaines distincts ; \texttt{---} signifie que cette piste n'a pas d'étage de trim, et non 0 dB.
+La tranche a également un gain d'entrée (trim, \texttt{input\_gain\_db}) en tête de chaîne : lorsque la console est maximisée, la rangée de trim apparaît sur la tranche et son champ de texte sert à le lire et à l'écrire (identifiant d'accessibilité \texttt{track-N-trim}) ; le champ ne porte pas d'étiquette visible. C'est le premier étage, après le fader et avant la chaîne d'inserts, qui multiplie le signal par $10^{dB/20}$ avant les inserts ; la plage est $-60\ldots{}+24$ dB (valeur par défaut 0 dB). Les valeurs hors plage sont bridées avec un avertissement et le texte invalide (vide / non numérique / \texttt{NaN}) est rejeté bruyamment sans modifier le projet. L'écriture passe par \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} : une seule opération annulable. Le trim et le fader ($-60\ldots{}+6$ dB) sont des domaines distincts ; \texttt{---} signifie que cette piste n'a pas d'étage de trim, et non 0 dB.
 
 
-« Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action — c'est un raccourci pour le bus principal, qui ne touche aucun fader de piste. L'inspecteur de gauche (I) affiche les mêmes détails de tranche de console pour la piste sélectionnée ; c'est le même état que la console de mixage, donc les modifications faites d'un côté comme de l'autre sont identiques.
+« Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action — c'est un raccourci pour le bus principal, qui ne touche aucun fader de piste. L'inspecteur de gauche (I) affiche un résumé de la piste sélectionnée, et non la tranche de console complète du mixeur : le rapport de chargement SFZ, les régions et les groupes de pistes, puis une vue de canal condensée (inserts, vignette d'EQ, panoramique, fader et bargraphe). Il lit le même état de projet, donc les valeurs affichées concordent avec la console.
 
+Aucun badge sur une tranche de console ne rapporte la lecture de l'automation. Le badge se trouve sur chaque lane d'automation de l'arrangement (\texttt{automation.rs}, \texttt{badge\_in}) : lecture coupée, il affiche « Lecture coupée » ; un mode d'écriture armé y ajoute « $\bullet$ Touch » (ou le mode armé). Le badge ne fait que rapporter l'état et ne modifie aucun paramètre. Lecture activée, la position du fader et la valeur en dB viennent de la valeur d'automatisation à la tête de lecture ; lecture coupée, la valeur affichée reste celle du projet.
 Le badge READ / AUTO d'une tranche de console indique si l'automation est lue :
-READ signifie qu'au moins une lane d'automation de la piste a sa lecture activée (read_enabled) — la position du fader et la valeur en dB viennent alors du
-résultat d'automatisation à la tête de lecture ; AUTO signifie qu'une lane existe
-mais que la lecture est coupée, la valeur affichée restant celle du projet ; pas de
-badge signifie qu'aucune lane n'existe encore. Le badge ne fait que rapporter l'état
-et ne modifie aucun paramètre.
+READ signifie qu'au moins une lane d'automation de la piste a sa lecture activée (read_enabled) ; AUTO signifie qu'une lane existe
+mais que la lecture est coupée ; pas de
+badge signifie qu'aucune lane n'existe encore.
+résultat d'automatisation à la tête de lecture ; AUTO signifie qu'une voie existe
 
 Pour que « régler en écoutant » soit réellement enregistré, vérifiez d'abord le mode
-d'écriture : il vaut Off par défaut (pas d'enregistrement), et dans cet état une
+d'écriture : il vaut Arrêt (Off) par défaut (pas d'enregistrement), et dans cet état une
 modification pendant la lecture n'est qu'une édition statique — une modification
-ordinaire, jamais une courbe dans le temps. La couche d'étiquette de chaque lane
+ordinaire, jamais une courbe dans le temps. La couche d'étiquette de chaque voie
 porte un bouton de mode d'écriture (identifiant d'accessibilité de la forme
-\texttt{track-0-automation-volume-write-mode}) : un clic bascule entre Off et Touch,
-et Touch n'écrit que pendant que le paramètre est tenu, en s'arrêtant au relâchement.
+\texttt{track-0-automation-volume-write-mode}), qui affiche « mode d'écriture Arrêt / Touche » : un clic bascule entre Arrêt et Touche (Touch),
+et Touche n'écrit que pendant que le paramètre est tenu, en s'arrêtant au relâchement.
 Le modèle connaît aussi Write et Latch ; cette version n'a aucun comportement
 d'enregistrement derrière eux : les lanes qui portent ces valeurs depuis d'anciens
-projets s'affichent comme Touch et le clic suivant les ramène à Off.
+projets s'affichent comme Touche et le clic suivant les ramène à Arrêt.
+et Touch ; Touch écrit un seul point à la tête de lecture au relâchement --- pendant le maintien, il ne fait qu'apercevoir/modifier la valeur actuelle, sans écrire de courbe continue.
 
 \screenshot{ch07-mixer-console}{La console de mixage en entier, avec les tranches de console, les faders, mute/solo et le bus principal}
 
@@ -49,7 +50,49 @@ projets s'affichent comme Touch et le clic suivant les ramène à Off.
 
 La lecture de panoramique affiche toujours \texttt{PAN} suivi d'une valeur : \texttt{PAN C} au centre, \texttt{PAN L50} à 50~\% à gauche, \texttt{PAN R100} à fond à droite. La résolution est de 1~\% et la troncature se fait vers zéro : $-505$ affiche \texttt{L50}. Un écart inférieur à 1~\% affiche quand même sa direction, \texttt{L0} ou \texttt{R0}, sans zone morte.
 
-Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; la lecture de panoramique du master accepte le même glissement et le même double-clic.
+Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; La lecture de panoramique du master n'est pas dans la console : elle se trouve dans la ligne master de l'inspecteur de gauche (I), qui accepte le même glissement et le même double-clic.
+
+\subsection{Panoramique sur quatre couches et livraison mono}
+
+Le panoramique n'est pas qu'une valeur de tranche de canal. Sous la couche de
+piste, il en existe trois autres : les clips audio, les groupes de lane et les
+régions SFZ. Elles ne se remplacent pas ; ce que vous entendez est la couche de
+piste combinée à toutes les couches inférieures.
+
+\textbf{Couche clip.}Chaque clip audio du pool porte son propre panoramique.
+Tous les placements d'un même clip dans l'arrangement partagent cette valeur
+unique : la modifier une fois les modifie tous ; l'entrée MCP est
+\texttt{setClipAudioExtras}. Le moteur temps réel applique la valeur au signal du
+clip selon la loi de puissance constante $-$3\,dB. L'export hors ligne ne calcule
+les gains gauche et droit qu'à partir du panoramique de piste et n'applique pas
+celui du clip : l'écoute et l'export peuvent donc diverger, vérifiez le
+panoramique de piste avant d'exporter.
+
+\textbf{Couche groupe de lane.}Une définition de chaîne de lane peut porter un
+panoramique par groupe (\texttt{LaneChainDef.pan}) ; s'il est absent, le groupe
+n'est pas atténué davantage.
+
+\textbf{Loi fixe des sous-couches.}Les clips, les groupes de lane et les régions
+SFZ utilisent toujours la loi de puissance constante $-$3\,dB et ne suivent pas la
+loi de panoramique du projet. Celle-ci (linéaire, $-$3\,dB, $-$4.5\,dB,
+$-$6\,dB) n'agit que sur la couche de piste.
+
+\textbf{Couche région SFZ.}Les échantillons stéréo conservent leur nombre de
+canaux : le \texttt{width} et le \texttt{position} d'une région ne s'appliquent
+qu'au rendu canal par canal, si bien qu'une région stéréo dotée d'une largeur
+s'entend plus large. Sur un échantillon mono, aucun des deux ne change l'écoute.
+Les régions acceptent aussi une modulation par bloc via \texttt{pan\_onccN},
+\texttt{width\_onccN} et \texttt{position\_onccN}. \texttt{position} utilise des
+gains non identitaires : à $0$, les deux côtés restent à $1.0$, tandis que toute
+valeur non nulle, même infime, abaisse aussitôt les deux canaux de $-$3\,dB,
+contrairement au \texttt{pan} de la région, identitaire au centre.
+
+\textbf{Deux absences.}La couche de piste n'a qu'un seul panoramique, sans mode
+dual pan ni balance ; l'export est toujours stéréo, sans option de réduction mono.
+
+La loi de panoramique par défaut est la puissance constante $-3$ dB ; \texttt{pan\_law} est un champ du projet (les autres choix sont linéaire, puissance constante $-4{,}5$ dB et puissance constante $-6$ dB), et l'interface n'expose pas encore de sélecteur.
+
+La loi de panoramique par défaut est la puissance constante $-3$ dB ; \texttt{pan\_law} est un champ du projet (les autres choix sont linéaire, puissance constante $-4{,}5$ dB et puissance constante $-6$ dB), et l'interface n'expose pas encore de sélecteur.
 
 \subsection{Sourdine / solo et la tranche master}
 
@@ -62,14 +105,15 @@ audible pendant que d'autres pistes sont en solo (par exemple un retour de réve
 
 La tranche master possède aussi des boutons M et S ; un clic est une bascule de sourdine /
 solo annulable. La sourdine master coupe tout le bus ; le solo master ne change que la
-marque de solo du bus principal. Il ne compte pas dans \texttt{any\_solo} et ne rend pas les
+marque de solo du bus principal. Il ne compte pas dans \texttt{any\_solo\_excluding\_master} et ne rend pas les
 autres pistes muettes.
 
 \subsection{Chaîne d'appareils : instruments d'abord, effets après}
 
-Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets après, et l'ordre est celui du flux du signal. L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.
+Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets après, et l'ordre de la liste n'est pas l'ordre de traitement ; le traitement est groupé dans un ordre fixe par type d'appareil (voir fin de cette section). L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.
 
-Le menu « Piste » permet d'insérer trois appareils courants directement dans la piste active : l'égaliseur\index{égaliseur paramétrique (EQ)} paramétrique (EQ, pour façonner les fréquences), la réverbération spatiale (Reverb, pour le sens de l'espace) et le compresseur\index{compresseur} dynamique (Compressor, pour dompter la dynamique et mettre le son en avant). Les paramètres des appareils peuvent être automatisés : déployez une voie d'automatisation dans la zone d'arrangement (Cmd/Ctrl+Shift+A) ; les variations des paramètres dans le temps sont enregistrées avec le projet et appliquées à l'exportation (chapitre~\ref{ch:automation-modulation}).
+Le menu « Piste » permet d'insérer quatre appareils courants directement dans la piste active : l'égaliseur\index{égaliseur paramétrique (EQ)} paramétrique (EQ, pour façonner les fréquences), la réverbération spatiale (Reverb, pour le sens de l'espace) et le compresseur\index{compresseur} dynamique (Compressor, pour dompter la dynamique et mettre le son en avant) et le delay ping-pong (Delay, échos alternés gauche/droite). Les paramètres des appareils peuvent être automatisés : déployez une voie d'automatisation dans la zone d'arrangement (Cmd/Ctrl+Shift+A) ; les variations des paramètres dans le temps sont enregistrées avec le projet et appliquées à l'exportation (chapitre~\ref{ch:automation-modulation}).
+L'automatisation des paramètres d'appareil a des limites : le seul geste enregistrable est le gain de l'étage bas de l'EQ ; les autres paramètres d'appareil n'ont pas de geste d'enregistrement.
 
 Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un clic ne déplace qu'un seul appareil et compte pour une étape annulable, donc une annulation restaure l'ordre précédent. Le déplacement cible l'appareil par son identité, pas par la ligne qu'il occupe. Si l'appareil est déjà en tête ou en queue, le bouton correspondant s'atténue et le clic renvoie un refus (l'appareil est déjà à cette extrémité et ne peut plus bouger) sans modifier la chaîne. La chaîne du bus principal utilise les mêmes boutons et se réorganise de la même façon.
 
@@ -92,7 +136,7 @@ Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un cli
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-Le fader montré ici est \texttt{volume\_db} (volume de piste), plage $-60$ à $+6$ dB ; il multiplie le signal avant la chaîne d'inserts, donc le déplacer change le niveau que voit le compresseur. \texttt{output\_gain\_db} est autre chose : le gain de sortie de la tranche de console en dernière étape, plage $-60$ à $+24$ dB, sans affichage ni commande dans l'interface, écrit uniquement par l'automatisation ou MCP. Ne confondez pas les deux.
+Le fader montré ici est \texttt{volume\_db} (volume de piste), dont la plage d'interface du fader va de $-60$ à $+6$ dB, tandis que \texttt{volume\_db} et le gain de départ partagent un domaine d'automatisation et d'édition de $-60$ à $+12$ dB : au-delà de $+6$, le fader bute en haut et la lecture affiche toujours la valeur réelle ; il multiplie le signal avant la chaîne d'inserts, donc le déplacer change le niveau que voit le compresseur. \texttt{output\_gain\_db} est autre chose : le gain de sortie de la tranche de console en dernière étape, plage $-60$ à $+24$ dB, sans affichage ni commande dans l'interface, écrit uniquement par l'automatisation ou MCP. Ne confondez pas les deux. Pas du fader : 0,75 dB/px au glissement, 0,1 dB/px avec Maj pour le réglage fin.
 
 \subsection{Chaîne d'appareils du bus principal}
 
@@ -108,7 +152,22 @@ suppression ne fait jamais tomber un geste sur l'unité voisine. La cellule EQ e
 curseur \texttt{eq\_low\_gain} déplaçable, dont la plage vient du contrat d'effet ; le
 programme n'en invente pas une seconde.
 
+% T-FIX-2016872 vocal-polish
+Le noise gate de la liste ci-dessus s'appelle dans tout ce volume Noise Gate (\texttt{NoiseGate}) : ses paramètres s'écrivent depuis MCP ou le projet, tandis que les boutons en un clic du rack ne couvrent toujours que l'EQ, la réverbération et le compresseur. L'entrée «Affiner la voix (Noise Gate / Souffle / EQ)» du menu Fichier n'exécute que ce gate avec ses paramètres par défaut ; la sémantique du clip et le comportement réel sont au chapitre~\ref{ch:recording-audio}, et les sept plages de paramètres ainsi que les deux valeurs de \texttt{mode} au chapitre~4 (Dynamique) du Manuel de mixage.
+
 L'ordre des étapes de traitement est fixe : EQ $\to$ réverbération $\to$ convolution, la même chaîne d'insertion que l'export et le rendu hors ligne ; les boutons ↑/↓ ne changent que l'ordre de la liste des appareils, pas l'ordre des étapes de traitement --- remonter la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n'est pas ramené en mono, et le matériel fortement panoramiqué n'est donc pas affecté. Quand le traitement de bus n'est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
+
+L'ordre des étapes de traitement est fixe : EQ $\to$ réverbération $\to$ convolution $\to$ délai, la même chaîne d'insertion que l'export et le rendu hors ligne ; les boutons ↑/↓ ne changent que l'ordre de la liste des appareils, pas l'ordre des étapes de traitement --- remonter la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Le bus principal conserve les différences gauche/droite : même avec un appareil armé, il n'est pas ramené en mono, et le matériel fortement panoramiqué n'est donc pas affecté. Quand le traitement de bus n'est pas nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
+
+Le délai a trois entrées d'insertion dans l'interface : le bouton d'installation
+du délai dans le rack, le bouton d'insertion du délai du dock inférieur (aussi
+accessible depuis un emplacement vide, agit sur la piste focalisée) et l'entrée
+d'insertion du délai ping-pong du menu contextuel de l'en-tête de piste dans
+l'arrangement. La section du bus principal n'a que deux boutons rapides
+(installer EQ, installer réverbération) ; la section piste en a trois (EQ,
+réverbération, délai). Le délai est fixe en fin de chaîne de traitement :
+l'ordre ci-dessus se termine par le délai, et réordonner la liste des
+appareils n'y change rien.
 
 Sans bus principal dans le projet, cette colonne ne fait pas semblant : le titre et les
 boutons « Charger un EQ / Charger une réverbération » énoncent la raison mot pour mot
@@ -116,6 +175,14 @@ boutons « Charger un EQ / Charger une réverbération » énoncent la raison mo
 impossible d'y charger des appareils), et la
 suppression dit de même pour les appareils du bus principal ; pas de colonne vide avec
 des boutons grisés sans explication.
+
+\subsection{Limiteur de bus : résident et fixe, ligne d'état en lecture seule}
+
+La moitié supérieure du rack d'appareils (qui suit la piste sélectionnée) porte une ligne d'état du limiteur dont le texte littéral est « Limiteur : seuil -0.1 dBTP · état normal (aucun dépassement) » (en chinois dans l'interface) ; quand il n'y a aucune piste à afficher, la ligne indique à la place « Limiteur : aucune piste à afficher ». Ce sont les deux seuls états. La ligne est un affichage en lecture seule : elle n'a aucun geste de clic ou de glisser, et le seuil ne peut être ni glissé ni modifié. C'est aussi un texte statique qui ne suit pas le niveau réel — « état normal » n'est pas le résultat d'une mesure de dépassement en direct, ne l'utilisez donc pas comme crête-mètre.
+
+La ligne désigne le limiteur de bus résident : il est toujours sur la sortie du bus (une instance pour la lecture en temps réel, une pour le rendu hors ligne), ce n'est pas un appareil chargé dans une chaîne d'appareils, et ses paramètres sont fixes dans le code source, sans entrée de paramètre à la construction : seuil $0{,}9$ (linéaire, environ $-0{,}92$ dBFS), plafond de sortie $0{,}95$, latence d'anticipation de $16$ échantillons, relâchement montant au plus de $5\times10^{-5}$ par échantillon. Ni l'interface ni MCP n'offrent d'élément réglable pour lui.
+
+Ne le confondez pas avec le limiteur d'insertion : les cinq entrées du tableau des paramètres d'effets du chapitre 3 à partir de \texttt{limiter\_threshold\_db} (seuil, plafond, relâchement, anticipation, crête vraie) appartiennent à un appareil d'insertion chargé dans une chaîne de piste ou la chaîne principale, et celui-là est réglable. L'unité résidente du bus porte le même nom mais c'est autre chose ; le tableau du chapitre 3 ne peut pas la régler. Quand il faut une limitation réglable, chargez un limiteur d'insertion dans une chaîne d'appareils.
 
 \subsection{Contournement et « Contourner tout »}
 
@@ -136,19 +203,27 @@ raison et le projet reste intact.
 Le périmètre compte : le bus principal n'est pas couvert par ce bouton ; ses appareils
 se basculent toujours un par un.
 
+L'ordre de traitement est fixe par type d'appareil, pas par l'ordre de la liste : délai d'échantillonnage $\to$ source de bruit $\to$ gate $\to$ tranche de console $\to$ modulation $\to$ façonnage des transitoires $\to$ saturation de bande $\to$ broyage $\to$ comb $\to$ écrêteur $\to$ Freeverb $\to$ réverbération à convolution $\to$ délai ping-pong $\to$ limiteur. Monter/descendre ne change l'ordre qu'au sein du même type ; mettre la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Bypass et compensation de latence : un appareil bypassé est exclu de la table de latence PDC, à la fois son \texttt{latency\_samples} déclaré et la latence dérivée (lookahead du limiteur, suréchantillonnage/modulation de la bande, suréchantillonnage de l'écrêteur), donc basculer le bypass change la compensation. Le bypass d'instrument saute la génération sonore de cet instrument ; le bypass d'effet fait passer le signal autour de l'effet ; dans les deux cas la latence de l'appareil bypassé ne compte pas. \texttt{latency\_samples} est le nombre d'échantillons déclaré par l'appareil à la fréquence du projet.
+
 \section{Envois, bus et régie d'écoute}
 
-\subsection{Envois et bus auxiliaires}
+\subsection{Envois et retours auxiliaires}
 
-Un envoi (Send) envoie une copie du signal d'une piste vers un autre chemin ; une piste de bus auxiliaire (« Piste $\to$ Nouvelle piste de bus auxiliaire ») reçoit ces envois pour les sommer ou les traiter en groupe. Les envois peuvent être créés et supprimés depuis l'interface, et leur gain est réglable ; quand les conditions de création ne sont pas remplies, l'interface en indique la raison au lieu d'échouer silencieusement.
+Un envoi (Send) envoie une copie du signal d'une piste vers un autre chemin ; une piste de bus auxiliaire (« Piste $\to$ + Nouvelle piste de bus auxiliaire ») reçoit ces envois pour les sommer ou les traiter en groupe. Les envois peuvent être créés et supprimés depuis l'interface, et leur gain est réglable ; quand les conditions de création ne sont pas remplies, l'interface en indique la raison au lieu d'échouer silencieusement.
 
-Le bus auxiliaire est \textbf{fixé à un seul niveau} : un envoi ne peut aller que d'une piste MIDI ou audio vers une piste de bus auxiliaire (\texttt{bridge.rs} \texttt{route\_connect\_ops}), et la sortie d'une piste de bus auxiliaire ne peut aboutir que sur le bus principal (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sinon \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Les \textbf{envois de bus à bus ne sont donc pas pris en charge} : pour alimenter un bus auxiliaire depuis un autre, passez par un effet d'insertion ou ajoutez une piste. Cette chaîne de raison est exactement ce que l'interface affiche lorsqu'elle refuse.
+Le bus auxiliaire est \textbf{fixé à un seul niveau} : un envoi ne peut aller que d'une piste MIDI ou audio vers une piste de bus auxiliaire (\texttt{bridge.rs} \texttt{route\_connect\_ops}), et la sortie d'une piste de bus auxiliaire ne peut aboutir que sur le bus principal (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sinon \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} pour une sortie de bus et \texttt{ROUTE\_SEND\_DEST\_REASON} pour un envoi). Les \textbf{envois de bus à bus ne sont donc pas pris en charge} : pour alimenter un bus auxiliaire depuis un autre, passez par un effet d'insertion ou ajoutez une piste. Cette chaîne de raison est exactement ce que l'interface affiche lorsqu'elle refuse.
 
-Le gain d'envoi s'étend de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Il partage ce domaine nominal avec le volume de piste (tous deux sont des cibles de type fader), mais l'échelle affichée et sa normalisation viennent d'une autre source : ne déduisez pas le gain d'envoi de la position d'un fader.
+Un envoi (Send) envoie une copie du signal d'une piste vers un autre chemin ; une piste de retour auxiliaire (« Piste $\to$ Nouvelle piste de bus auxiliaire ») reçoit ces envois pour les sommer ou les traiter en groupe. Les envois peuvent être créés et supprimés depuis l'interface, et leur gain est réglable ; quand les conditions de création ne sont pas remplies, l'interface en indique la raison au lieu d'échouer silencieusement.
 
-Pas besoin de créer d'abord une piste de bus auxiliaire pour un envoi en une étape : cliquer sur « Nouvel envoi » suffit — l'hôte crée d'abord la piste de retour auxiliaire puis câble cet envoi dans le même lot d'opérations (un clic, une étape d'annulation, et non deux étapes « créer la piste, puis connecter ») ; si un bus auxiliaire existe déjà, il suffit de choisir la destination dans le sélecteur (\texttt{lower\_dock.slint} \texttt{send-create-onestep} ; \texttt{host.rs} appelle \texttt{send\_create\_ops\_for}).
+Le retour auxiliaire est \textbf{fixé à un seul niveau} : un envoi ne peut aller que d'une piste MIDI ou audio vers une piste de retour auxiliaire (\texttt{bridge.rs} \texttt{route\_connect\_ops}), et la sortie d'une piste de retour auxiliaire ne peut aboutir que sur le bus principal (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sinon \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Les \textbf{envois de bus à bus ne sont donc pas pris en charge} : pour alimenter un retour auxiliaire depuis un autre, passez par un effet d'insertion ou ajoutez une piste. Cette chaîne de raison est exactement ce que l'interface affiche lorsqu'elle refuse.
 
-Les connexions d'envoi et de bus se modifient aussi sur le graphe de routage : le graphe de la zone d'envoi du dock inférieur (\texttt{routing\_graph.slint}, rappels câblés via \texttt{host::wire\_routing\_graph}) dessine les connexions de chaque piste vers les bus auxiliaires et le bus maître ; on peut les inspecter, les déconnecter et les recâbler, et ces changements passent aussi par l'annulation.
+Le gain d'envoi s'étend de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Il partage ce domaine nominal avec le volume de piste (tous deux sont des cibles de type fader), mais l'échelle affichée et sa normalisation viennent d'une autre source : ne déduisez pas le gain d'envoi de la position d'un fader. Ce domaine est celui du fader de l'interface et de la voie d'automation ; un gain d'arête statique écrit via MCP \texttt{setRoutingGain} (opération du modèle \texttt{Op::SetRoutingGain}) n'est validé que pour sa finitude, n'est pas limité à ce domaine, et les valeurs hors domaine prennent effet.
+
+Limite de capacité et état actuel : un projet n'a pas de pistes de groupe audio (seulement des pistes de retour auxiliaire et le pliage d'affichage) et pas de VCA. Une piste peut porter plusieurs arêtes de sortie à la fois — les doubles chemins parallèles se somment, une double sommation peut donc se produire (une arête en double avec même source, même cible et même type reste rejetée ; voir la sous-section du graphe de routage). Le nombre de pistes de retour auxiliaire dans un projet est illimité ; la limite aux interne de 8 de l'instrument SFZ (\texttt{MAX\_AUX\_BUS}) est une autre couche dans l'instrument, sans rapport avec les bus du projet.
+
+Pas besoin de créer d'abord une piste de retour auxiliaire pour un envoi en une étape : cliquer sur « Nouvel envoi » suffit — l'hôte crée d'abord la piste de retour auxiliaire puis câble cet envoi dans le même lot d'opérations (un clic, une étape d'annulation, et non deux étapes « créer la piste, puis connecter ») ; si un retour auxiliaire existe déjà, il suffit de choisir la destination dans le sélecteur (\texttt{lower\_dock.slint} \texttt{send-create-onestep} ; \texttt{host.rs} appelle \texttt{send\_create\_ops\_for}).
+
+Les connexions d'envoi et de bus se modifient aussi sur le graphe de routage : le graphe de la zone d'envoi du dock inférieur (\texttt{routing\_graph.slint}, rappels câblés via \texttt{host::wire\_routing\_graph}) dessine les connexions de chaque piste vers les retours auxiliaires et le bus maître ; on peut les inspecter, les déconnecter et les recâbler, et ces changements passent aussi par l'annulation.
 
 \screenshot{ch07-sends}{La zone d'envoi et de routage de pistes dans l'onglet « Appareils » du dock inférieur, avec les bus de destination, le gain et les entrées de création/suppression}
 
@@ -158,23 +233,38 @@ Le dock inférieur propose aussi un onglet « Graphe de routage » qui montre l'
 
 \subsection{Source sidechain : piloter le compresseur depuis une autre piste}
 
-La carte de la piste affichée dans le rack d'appareils (D) comporte une ligne « Source sidechain » qui indique la source de clé actuelle (« aucune » signifie non connectée). Cliquez sur cette ligne pour faire défiler les sources de clé : aucune, puis les autres pistes une à une, puis retour à aucune. Le bus principal ne peut être ni source de clé ni destination ; sans piste sélectionnée, la ligne est indisponible. Chaque clic est une étape annulable.
+La carte de la piste affichée dans le rack d'appareils (D) comporte une ligne « Source sidechain » qui indique la source de clé actuelle. La ligne a quatre états : avec une source de clé connectée, elle affiche le nom de la piste suivi de « (cliquer pour changer) » ; sans connexion, elle affiche « aucune (cliquer pour changer) » ; quand la piste affichée est le bus principal, elle indique que le bus principal ne peut pas recevoir de sidechain, et la ligne ne peut pas être cliquée ; sans piste sélectionnée, elle indique qu'il n'y a aucune piste à afficher, et la ligne ne peut pas être cliquée. Cliquez sur cette ligne pour faire défiler les sources de clé : aucune, puis les autres pistes une à une, puis retour à aucune. Ni le bus principal ni une piste de retour auxiliaire ne peuvent être source de clé, et le bus principal ne peut pas non plus être destination. Chaque clic est une étape annulable.
 
-La sidechain est une entrée de clé, pas une connexion audio : le signal de clé n'entre jamais dans le mix de la piste de destination. Il ne fait que piloter le détecteur du compresseur de destination --- quand le signal de clé est fort, le compresseur comprime davantage ; le signal de clé lui-même n'est pas entendu dans la piste de destination.
+La sidechain est une entrée de clé, pas une connexion audio : le signal de clé n'entre jamais dans le mix de la piste de destination. Il ne fait que piloter le détecteur du compresseur de destination et celui de la porte de bruit de la chaîne --- quand le signal de clé est fort, le compresseur comprime davantage, et une porte en mode Ducker atténue la piste de destination ; le signal de clé lui-même n'est pas entendu dans la piste de destination.
 
-Pour que la clé ait vraiment effet, la piste de destination doit avoir un compresseur activé. Sans compresseur, ou avec un compresseur désactivé, le côté sidechain est seulement déclaré, non évalué, et le rendu est inchangé. Chaque piste de destination accepte au plus un côté sidechain (un nouveau clic remplace l'ancien). La prise de clé se situe après la chaîne d'inserts de la piste source et avant le panoramique. Le fader, lui, dépend du type de nœud : sur une piste pourvue d'une source, le fader est déjà appliqué en amont sur les échantillons, la prise est donc post-fader --- le fader de la piste source influence bien le détecteur, son panoramique non ; seuls les nœuds de bus gardent leur fader après la prise (pré-fader), mais un bus ne peut pas être source de clé et la v1 ne l'évalue pas. Seules les pistes peuvent être sources de clé : un bus ne peut pas être source de clé et, même connecté par un autre moyen, la v1 ne l'évalue pas.
+La même clé a trois consommateurs : le détecteur du compresseur de tranche, le détecteur passe-bande de l’EQ dynamique et le noise gate. Avec un gate activé chargé mais sans compresseur, la clé agit déjà ; sans aucun des trois, ou tous désactivés, l’arête sidechain est seulement déclarée, non évaluée, et le rendu reste inchangé.Chaque piste de destination accepte au plus un côté sidechain (un nouveau clic remplace l'ancien). La prise de clé se situe après la chaîne d'inserts de la piste source et avant le panoramique. Le fader, lui, dépend du type de nœud : sur une piste pourvue d'une source, le fader est déjà appliqué en amont sur les échantillons, la prise est donc post-fader --- le fader de la piste source influence bien le détecteur, son panoramique non ; seuls les nœuds de bus gardent leur fader après la prise (pré-fader), mais un bus ne peut pas être source de clé et la v1 ne l'évalue pas. Seules les pistes peuvent être sources de clé : un bus ne peut pas être source de clé et, même connecté par un autre moyen, la v1 ne l'évalue pas. Paramètres par défaut recommandés du ducking sidechain (Ducker) : seuil −24 dB, plage −12 dB, rapport 10,0, attaque 5 ms, maintien 50 ms, relâchement 200 ms, hystérésis 2 dB, passe-haut 80 Hz, passe-bas 20000 Hz, mode Ducker, détecteur Peak.
+
+La même clé a trois consommateurs : le détecteur du compresseur de tranche, le détecteur passe-bande de l’EQ dynamique et le noise gate. Avec un gate activé chargé mais sans compresseur, la clé agit déjà ; sans aucun des trois, ou tous désactivés, l’arête sidechain est seulement déclarée, non évaluée, et le rendu reste inchangé.Chaque piste de destination accepte au plus un côté sidechain (un nouveau clic remplace l'ancien). La prise de clé se situe après la chaîne d'inserts de la piste source et avant le panoramique. Le fader, lui, dépend du type de nœud : sur une piste pourvue d'une source, le fader est déjà appliqué en amont sur les échantillons, la prise est donc post-fader --- le fader de la piste source influence bien le détecteur, son panoramique non ; seuls les nœuds de bus gardent leur fader après la prise (pré-fader), mais un bus ne peut pas être source de clé et la v1 ne l'évalue pas. Seules les pistes peuvent être sources de clé : un bus ne peut pas être source de clé et, même connecté par un autre moyen, la v1 ne l'évalue pas.
+Pour que la clé ait vraiment effet, la piste de destination doit avoir un compresseur activé. Chaque piste de destination ne garde qu'un côté sidechain dans l'interface (un nouveau clic remplace l'ancien) ; même si les données du projet en déclarent plusieurs, le rendu ne lit que le premier.
+
+Pour que la clé ait vraiment effet, la piste de destination doit avoir un compresseur activé. Sans compresseur, ou avec un compresseur désactivé, le côté sidechain est seulement déclaré, non évalué, et le rendu est inchangé. Le modèle ne limite pas le nombre de côtés sidechain par piste de destination ; le cycle de l'interface ne remplace qu'un côté à la fois, et lorsque plusieurs coexistent, le rendu n'évalue que le premier et déclare seulement les autres. La prise de clé se situe après la chaîne d'inserts de la piste source, avant le retard de phase et l'inversion de phase, et avant le panoramique. Le fader, lui, dépend du type de nœud : sur une piste pourvue d'une source, le fader est déjà appliqué en amont sur les échantillons, la prise est donc post-fader --- le fader de la piste source influence bien le détecteur, son panoramique non ; seuls les nœuds de bus gardent leur fader après la prise (pré-fader), mais un bus ne peut pas être source de clé et la v1 ne l'évalue pas. Seules les pistes peuvent être sources de clé : un bus ne peut pas être source de clé et, même connecté par un autre moyen, la v1 ne l'évalue pas.
+
+Gain de clé et limites de capacité : le gain d'un côté sidechain, \texttt{RoutingEdge.gain\_db}, peut s'écrire via MCP \texttt{connectRouting} (champ \texttt{gainDb}) et est multiplié sur les échantillons de clé au rendu ; les côtés créés par le cycle de l'interface sont toujours à 0 dB (gain unitaire) et l'interface n'offre aucune entrée d'édition. Cette version n'a pas de filtre sidechain : en mode clé, le coupe-bas de la tranche de canal ne filtre toujours que le signal de programme, et le signal de clé entre sans filtrage dans le détecteur. Il n'y a pas non plus de chemin natif de compression parallèle (le compresseur n'a pas de paramètre wet/dry/mix) ; pour une compression parallèle, dupliquez la piste, compressez la copie et envoyez-la vers un retour auxiliaire pour la remélanger. Les côtés sidechain avec extrémités \texttt{source\_lane}/\texttt{dest\_lane} ne sont pas évalués comme clés piste à piste au rendu hors ligne : les côtés lane entre pistes sont ignorés, et seuls les côtés lane à lane de la même piste prennent la route de clé par lane. Le gain de compensation \texttt{makeup\_db} est multiplié après le gain de compression, les valeurs négatives sont légales (utilisables comme atténuation) et il n'y a pas de compensation automatique : la quantité comprimée et la quantité compensée ne dépendent que des paramètres.
+
+Remarque : les anciens projets qui ont déjà un côté sidechain et un compresseur activé vont vraiment faire du ducking une fois l'entrée de clé connectée, donc les exports changent ; les projets sans côté sidechain ne sont pas affectés.
+
+La compilation au niveau nœud applique six filtres silencieux (succès : non évalué, aucun message) : les arêtes à extrémités lane sautent le chemin nœud ; la source est le master ; une destination non-master n'est pas dans la table des pistes ; la source n'a pas d'emplacement rendable ; la source reçoit de l'audio et porte des appareils ; pour une destination non-master, l'\texttt{EntityId} de la source n'est pas inférieur à celui de la destination ; et une arête ultérieure vers une destination déjà clé est abandonnée dans l'ordre des id. L'ordre des id, les appareils sur la source et l'abandon ultérieur sont imprévisibles : l'arête existe, l'étiquette montre connecté, rien ne duck, rien n'avertit. Les sidechains lane par pièce pilotent de groupe à groupe dans une piste (\texttt{source\_lane}/\texttt{dest\_lane}) ; le groupe de destination doit être armé statiquement, au plus une par groupe, comptées par \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated} ; les presets de batterie construisent les arêtes lane automatiquement et une boucle \texttt{Sidechain} sur soi est normale. Master comme destination : la GUI bloque, le modèle ne valide que la source, MCP \texttt{connectRouting} peut construire et le moteur évalue vraiment, en duckant le compresseur master. Les clés au niveau nœud valent toujours un et ignorent \texttt{gain\_db} (\texttt{gainDb}/\texttt{setRoutingGain} sans effet) ; seul le niveau lane le lit (défaut 1.0). \texttt{connectRouting} n'a pas de champs lane ; les arêtes lane ne viennent que des presets de batterie ou de fichiers écrits à la main. Le cycle GUI suit l'ordre \texttt{EntityId} (\texttt{BTreeMap}), pas l'ordre à l'écran. \texttt{AuxReturn} peut être destination (la GUI ne bloque que le master). \texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} sont des filtres de détecteur, pas une entrée de clé externe. Ces quatre champs (\texttt{hpf}/\texttt{lpf}/\texttt{hysteresis}/\texttt{detector}) n'ont actuellement aucune surface d'écriture et restent toujours en bypass/valeurs par défaut ; les écrire n'a aucun effet.
+
+Les arêtes sidechain ignorées ne restent jamais muettes : chaque compilation les nomme dans le diagnostic — l'application écrit une ligne ``sidechain ignorées : N`` puis chaque arête, et le résultat de rendu MCP les porte comme \texttt{code:"sidechainEdgeSkipped"} dans \texttt{data.warnings[]} (\texttt{edges[]} avec arête, source, destination et raison). Noms de raison : \texttt{destNotArmed} (la destination n'a pas de compresseur activé), \texttt{destAlreadyRouted} (la destination a déjà une route de clé effective ; la première gagne), \texttt{levelOrder} (la source est à un niveau supérieur à la destination), \texttt{sameLayerCycle} (cycle dans la même couche), \texttt{laneIncomplete} / \texttt{laneCrossTrack} / \texttt{laneNoLayout} / \texttt{laneKeyNotInGroup} / \texttt{laneGroupNotArmed} / \texttt{laneGroupAlreadyRouted} (les branches d'omission des clés de lane), \texttt{endpointNotRendered} (une extrémité n'est pas dans ce rendu). Le rapport n'ajoute que des noms : il ne change ni qui gagne ni un seul échantillon.
 
 Remarque : les anciens projets qui ont déjà un côté sidechain et un compresseur activé vont vraiment « pomper » une fois l'entrée de clé connectée, donc les exports changent ; les projets sans côté sidechain ne sont pas affectés.
 
 \subsection{Graphe de routage}
 
-L'onglet « Graphe de routage » du dock inférieur (ou « Affichage $\to$ Graphe de routage ») liste les nœuds et les liaisons du projet actif. Chaque liaison propose « Déconnecter » et « Changer la destination » ; la déconnexion est immédiate. Les liaisons sidechain n'ont pas « Changer la destination » : cliquez sur « Changer la destination », puis sur une destination ; la validation est immédiate et une seule liaison peut être en cours de changement. Le changement est une seule étape d'annulation : l'ancienne liaison est retirée et une nouvelle liaison de même type et de même gain est ajoutée.
+L'onglet « Graphe de routage » du dock inférieur (ou « Affichage $\to$ Graphe de routage ») liste les nœuds et les liaisons du projet actif. Chaque liaison propose « Déconnecter » et « Recibler » ; la déconnexion est immédiate. Les liaisons sidechain n'ont pas « Recibler » : cliquez sur « Recibler », puis sur une destination ; la validation est immédiate et une seule liaison peut être en cours de changement. Le changement est une seule étape d'annulation : l'ancienne liaison est retirée et une nouvelle liaison de même type et de même gain est ajoutée.
 
-Pour créer une liaison, sélectionnez la piste source, puis « Définir comme sortie » ou « Ajouter un send » sur la destination : une piste audio/MIDI peut sortir vers un bus ou le master, un retour auxiliaire uniquement vers le master ; un send relie une piste audio/MIDI à un retour auxiliaire ; un bus ne sort que vers le master. Les boucles sur soi-même, les doublons de source/destination/type et les cycles sont refusés ; les sidechains ne changent pas de destination ici. Le refus est écrit dans la ligne d'état, jamais silencieux.
+Pour créer une liaison, sélectionnez la piste source, puis « Définir comme sortie » ou « Ajouter un envoi » sur la destination : une piste audio/MIDI peut sortir vers un bus ou le master, un retour auxiliaire uniquement vers le master ; un send relie une piste audio/MIDI à un retour auxiliaire ; un bus ne sort que vers le master. Les boucles sur soi-même, les doublons de source/destination/type et les cycles sont refusés ; les sidechains ne changent pas de destination ici. Le refus est écrit dans la ligne d'état, jamais silencieux.
 
-\subsection{Commandes des bus principal et auxiliaires}
+\subsection{Commandes du bus principal et des retours auxiliaires}
 
-La tranche du bus principal dans la console de mixage (X) : faites glisser le fader master de haut en bas pour le volume global ; double-cliquez dessus pour revenir à 0 dB, le même commit que « Mixage $\to$ Remettre le fader master à 0 dB ». Le bouton de panoramique à côté se fait glisser latéralement ; double-cliquez dessus pour revenir au centre. Le bargraphe est en lecture seule. Créez une piste de bus auxiliaire par « Piste $\to$ + Nouvelle piste de bus auxiliaire » ; quand aucune piste de bus auxiliaire n'existe encore, le bouton « Nouvel envoi » de la bande d'envois devient « Nouvel envoi (retour aux automatique) » et crée la piste puis raccorde l'envoi en une seule étape.
+La tranche du bus principal dans la console de mixage (X) : faites glisser le fader master de haut en bas pour le volume global ; double-cliquez dessus pour revenir à 0 dB, le même commit que « Mixage $\to$ Remettre le fader master à 0 dB ». La tranche master n'a pas de bouton de panoramique ; le panoramique master n'existe que dans la ligne master de l'inspecteur de gauche (I). Le bargraphe est en lecture seule. Créez une piste de bus auxiliaire par « Piste $\to$ + Nouvelle piste de bus auxiliaire » ; quand aucune piste de bus auxiliaire n'existe encore, le bouton « Nouvel envoi » de la bande d'envois devient « Nouvel envoi (retour aux automatique) » et crée la piste puis raccorde l'envoi en une seule étape.
+
+La tranche du bus principal dans la console de mixage (X) : faites glisser le fader master de haut en bas pour le volume global ; double-cliquez dessus pour revenir à 0 dB, le même commit que « Mixage $\to$ Remettre le fader master à 0 dB ». Le bouton de panoramique à côté se fait glisser latéralement ; double-cliquez dessus pour revenir au centre. Le bargraphe est en lecture seule. Créez une piste de retour auxiliaire par « Piste $\to$ + Nouvelle piste de bus auxiliaire » ; quand aucune piste de retour auxiliaire n'existe encore, le bouton « Nouvel envoi » de la bande d'envois devient « Nouvel envoi (retour aux automatique) » et crée la piste puis raccorde l'envoi en une seule étape.
 
 La bande d'envois se trouve dans l'onglet « Rack d'appareils » en bas (F9) : une ligne par envoi, avec le bus de destination ($\to$ nom de destination), un fader de gain et un bouton de suppression ($\times$) ; la zone de création comporte un sélecteur de destination et le bouton « Nouvel envoi », et le panneau indique le motif quand les conditions de création ne sont pas remplies.
 
@@ -182,7 +272,13 @@ La bande d'envois se trouve dans l'onglet « Rack d'appareils » en bas (F9) : u
 
 « Mixage $\to$ Afficher / Masquer la régie d'écoute (Control Room) » (raccourci F4) ouvre une zone de monitoring principal indépendante : on y lit le niveau du bus principal et les mesures de sonie. Pour régler le volume global, utilisez le fader master (dock-master-fader) de la console de mixage inférieure — la régie d'écoute elle-même n'a pas de fader continu, seulement un bouton de réinitialisation. Elle est distincte de la console de mixage inférieure : la première régit « ce que vous entendez globalement », la seconde « comment chaque piste est équilibrée ».
 
-Les trois lectures portent leur unité : Intégré et Court terme en LUFS, Vrai pic en dBTP ; les valeurs incluent déjà l'unité. Sans mesure ou si les données sont périmées, l'affichage indique \texttt{--}. Le mètre master mémorise une surcharge en rouge plein : il reste rouge après la baisse du niveau et ne s'efface qu'en cliquant sur le mètre master ou en arrêtant la lecture ; cet effacement réinitialise aussi l'intégration et la mémoire du pic réel.
+Les trois lectures portent leur unité : Intégré et Court terme en LUFS, Vrai pic en dBTP ; les valeurs incluent déjà l'unité. Sans mesure ou si les données sont périmées, l'affichage indique \texttt{--}. Le mètre master mémorise une surcharge en rouge plein : il reste rouge après la baisse du niveau et ne s'efface qu'en cliquant sur le mètre master ou en arrêtant la lecture ; cet effacement réinitialise aussi l'intégration et la mémoire du pic réel. Le panneau comporte un sélecteur de bus de monitoring A/B : A sont les moniteurs stéréo de proximité principaux (main), B est la référence mono (alt). À côté, trois boutons : DIM atténue le monitoring de 20 dB, MONO somme en mono pour vérifier l'annulation de phase, SIDE ne laisse que le signal de différence stéréo (S = L $-$ R). Toute cette chaîne n'agit que sur l'écoute en direct : le rendu et l'exportation passent par \texttt{monitor\_bypass} et ne sont pas affectés.
+
+Les trois lectures portent leur unité : Intégré et Court terme en LUFS, Vrai pic en dBTP ; les valeurs incluent déjà l'unité. Sans mesure ou si les données sont périmées, l'affichage indique \texttt{--}. Le mètre master mémorise une surcharge en rouge plein : il reste rouge après la baisse du niveau et ne s'efface qu'en cliquant sur le mètre master ou en arrêtant la lecture ; cet effacement réinitialise aussi l'intégration et la mémoire du pic réel. Le panneau comporte un sélecteur de bus de monitoring A/B : A : enceintes principales de proximité (main), B : référence mono (alt). Trois boutons sont à côté : DIM atténue le niveau d'écoute (-20 dB), MONO somme en mono pour vérifier l'annulation de phase, SIDE écoute uniquement le signal de différence stéréo (S = L $-$ R). Toute cette chaîne n'agit que sur l'écoute en direct : le rendu et l'export passent par \texttt{monitor\_bypass} et ne sont pas affectés.
+
+Le panneau comporte un commutateur de bus de monitoring A/B : A, les moniteurs stéréo de proximité principaux (main) ; B, une référence mono (alt). À côté, trois boutons : DIM atténue le monitoring de 20 dB, MONO somme en mono pour vérifier l'annulation de phase, SIDE ne garde que le signal de différence stéréo (S = L − R). Toute la chaîne n'agit que sur l'écoute en direct : le rendu et l'export passent par \texttt{monitor\_bypass} et ne sont pas affectés.
+
+Le panneau comporte un commutateur de bus de monitoring A/B : A est le monitoring principal (main, stéréo de proximité), B le monitoring alternatif (alt, une référence mono), et A est sélectionné par défaut. Les trois boutons à côté sont tous désactivés par défaut : DIM atténue le monitoring de façon fixe à $\times 0.1$ (environ $-20$ dB, sans paliers) ; MONO somme gauche et droite en $(L+R)/2$ sur les deux canaux, pour vérifier l'annulation de phase ; SIDE ne garde que le signal de différence $L-R$ sur les deux canaux. Les trois se combinent, dans l'ordre de traitement fixe SIDE $\to$ MONO $\to$ DIM. Toute la chaîne n'agit que sur le monitoring en direct ; le rendu hors ligne et l'export l'ignorent entièrement sous \texttt{monitor\_bypass}.
 
 \screenshot{ch07-control-room}{Le panneau de la régie d'écoute, avec le niveau du bus principal et les mesures de sonie}
 
@@ -195,6 +291,8 @@ Chaque tranche de canal et le master ont une barre de niveau dont la hauteur est
 \item Tranche master du mixeur : même seuil de $0.8$ que les tranches de console (\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}) ; surcharge $\to$ rouge d'alerte ; sinon au-dessus de $0.8$ $\to$ ambre d'avertissement, sinon normal.
 \item Barre master de la régie d'écoute : surcharge $\to$ rouge d'alerte ; sinon au-dessus de $0.85$ $\to$ rouge d'alerte, au-dessus de $0.70$ $\to$ ambre d'avertissement, sinon normal (\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}) — le master change de couleur plus tôt que les tranches, volontairement. (Ancre d'architecture ARCH-METER-001, voir \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
 \end{itemize}
+
+La hauteur de barre mappe linéairement $-120$ dBFS--$0$ dBFS sur $0$--$1$ (domaine dB, pas domaine d'amplitude) : une barre de tranche ou la barre master du mixeur au-dessus de $0.8$ correspond à $-24.0$ dBFS, et la barre master de la régie d'écoute au-dessus de $0.85$ à $-18.0$ dBFS et au-dessus de $0.70$ à $-36.0$ dBFS. Cela diffère du vu-mètre d'entrée du chapitre 5, dont la barre reçoit l'amplitude linéaire ; ici la hauteur est linéaire en dB. Le maintien de crête décroît exponentiellement à $20$ dB/s ; il ne tient pas $N$ secondes avant de chuter. La constante de temps RMS est $\tau=300$ ms et le rythme par défaut $375$ images/s, une « image » étant un quantum, réinitialisé comme \texttt{sample\_rate} / \texttt{block\_frames}. En surcharge, l'affichage numérique porte un préfixe $+$ (par exemple $+3.0$) ; $+\infty$ s'affiche au plus $+12.0$ dBFS ; une barre au maximum $1.0$ et un plafond d'affichage de $+12$ sont deux choses différentes.
 
 Il y a deux seuils master : la tranche master du mixeur partage le $0.8$ des tranches de console, tandis que la barre master de la régie d'écoute change de couleur plus tôt ($0.85$ rouge d'alerte, $0.70$ ambre d'avertissement), volontairement.
 
@@ -219,7 +317,7 @@ Ces quatre étapes ne sont qu'un point de départ, pas une règle figée : la ch
 \begin{enumerate}[leftmargin=1.5em]
 \item Équilibrez d'abord le volume des pistes à peu près avec leurs faders (\texttt{volume\_db}). N'augmentez pas le volume d'un son faible pour le « résoudre » : réglez d'abord l'équilibre et, si nécessaire, corrigez avec le gain d'entrée (trim).
 \item Utilisez ensuite l'EQ pour corriger les conflits de fréquences (voir la section « Tranches de console et chaînes d'insertion »).
-\item Placez les effets spatiaux sur un bus auxiliaire partagé par plusieurs pistes : chargez une réverbération sur la chaîne d'appareils de la piste de bus auxiliaire et envoyez le signal de chaque piste vers elle (voir la section « Envois et bus auxiliaires »). Cela économise les ressources et unifie la sensation d'espace.
+\item Placez les effets spatiaux sur un retour auxiliaire partagé par plusieurs pistes : chargez une réverbération sur la chaîne d'appareils de la piste de retour auxiliaire et envoyez le signal de chaque piste vers elle (voir la section « Envois et bus auxiliaires »). Cela économise les ressources et unifie la sensation d'espace.
 \item Terminez en vérifiant les mesures de sonie de la régie d'écoute (F4), puis avec le fader master (voir la section « Régie d'écoute »). Si l'indicateur d'écrêtage reste allumé, baissez le fader et vérifiez de nouveau.
 \end{enumerate}
 
@@ -244,12 +342,18 @@ Tranche de console & Gain de sortie (dernier étage, pas le fader) & \texttt{out
 Tranche de console & Fréquence de coupure du passe-haut (0 = bypass ; 1--19 Hz bridés à 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
 Tranche de console & Largeur stéréo & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Gain des graves & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Gain des médiums & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Gain des aigus & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain graves (shelf) & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain médium (pic) & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain médium aigu & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Fréquence centrale médium aigu & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & Facteur Q médium aigu & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & Gain aigus (shelf) & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Compresseur}} \\
+Compresseur & Interrupteur de dynamique & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Compresseur & Seuil & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
 Compresseur & Taux & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+Compresseur & Largeur du coude & \texttt{knee\_db} & dB & $0\ldots{}24$ & $6$ \\
+Compresseur & Fenêtre du détecteur & \texttt{detector\_s} & s & $0.0001\ldots{}10$ & $0.005$ \\
 Compresseur & Attaque & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
 Compresseur & Relâchement & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
 Compresseur & Gain de compensation & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
@@ -262,32 +366,56 @@ Réverbération & Pré-délai & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ &
 \bottomrule
 \end{longtable}
 
-Plages de fréquences de l'EQ : graves 20…1000 Hz (défaut 200), médiums 200…8000 Hz (défaut 1000), aigus 1000…16000 Hz (défaut 4000) ; Q des médiums 0,3…6,0 (défaut 0,9). Le nom canonique du niveau de réverbération est \texttt{reverb\_wet}, et non \texttt{reverb\_mix} ; celui du seuil de compression est \texttt{threshold\_db}, et non \texttt{compressor\_threshold}. Utilisez les noms canoniques dans l'automatisation ou MCP.
+L'EQ est une structure fixe à quatre bandes : shelf grave, pic, pic, shelf aigu, sans changement de type de bande ; la pente des shelves est fixée à S=1 (environ 12 dB/oct), le coupe-bas garde Q à $1/\sqrt{2}$ et il n'y a pas de mode à phase linéaire. Le coin du shelf grave est à 20…1000 Hz (défaut 200), le centre médium à 200…8000 Hz (défaut 1000), le centre médium aigu à 200…8000 Hz (défaut 3000) et le coin du shelf aigu à 1000…16000 Hz (défaut 4000) ; les deux bandes médium gardent Q à 0.3…6.0 (défaut 0.9). Seul le gain du shelf grave (\texttt{eq\_low\_gain}) se glisse dans l'interface ; tous les autres paramètres s'écrivent via MCP ou l'automation. Le nom canonique du niveau d'effet de la réverbération est \texttt{reverb\_wet}, pas \texttt{reverb\_mix} ; celui du seuil du compresseur est \texttt{threshold\_db}, pas \texttt{compressor\_threshold}. Utilisez les noms canoniques dans l'automation et MCP.
 
-\section{Bibliothèque de préréglages native}
+\section{Préréglages natifs}
 
 « Fichier $\rightarrow$ Bibliothèque de préréglages native... » ouvre un panneau de préréglages
-indépendant. Le panneau fait quatre choses : lister les préréglages (préréglages d'usine et
+indépendant. Le panneau fait six choses : lister les préréglages (préréglages d'usine et
 bibliothèque utilisateur côte à côte), en appliquer un à la piste courante, enregistrer la piste
-courante comme préréglage, et contourner le préréglage de la piste courante. L'application prend
+courante comme préréglage, renommer un préréglage, supprimer un préréglage, et contourner
+le préréglage de la piste courante. L'application prend
 d'abord un instantané de la piste courante ; le contournement ne touche que la piste courante,
 coupe les appareils apportés par le préréglage, et peut être annulé --- il ne supprime rien.
 
 Six préréglages d'usine d'instruments sont livrés avec l'application : Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Si le paquet
 d'installation ne contient pas la bibliothèque d'échantillons, le panneau propose un
 téléchargement ; une fois le téléchargement terminé, rouvrez le panneau et les six préréglages
-d'usine d'instruments redeviennent audibles et applicables.
+d'usine d'instruments redeviennent applicables. Le bouton « Aperçu » d'une ligne de préréglage d'instrument affiche seulement un avis d'aperçu et ne produit aucun son ; pour entendre un préréglage, appliquez-le d'abord puis lancez la lecture, ou écoutez avec les touches du piano roll (l'écoute au clavier produit bien du son).
 
-Un préréglage enregistré est écrit dans la bibliothèque utilisateur, pas dans le conteneur du
-projet ; ouvrez un autre projet et la même bibliothèque utilisateur est toujours là. Cette version
-n'a pas de favoris.
+Un préréglage enregistré est écrit dans la bibliothèque utilisateur ; quand le projet référence ce préréglage utilisateur, l'enregistrement écrit par défaut aussi une copie autonome dans le conteneur du projet (\texttt{presets/user/}), de sorte qu'il fonctionne encore sur une autre machine, et la même bibliothèque utilisateur reste disponible dans les autres projets. Enregistrer via MCP avec \texttt{includeUserPresets=false} saute l'intégration ; un destinataire à qui il manque ce préréglage utilisateur obtient alors une erreur explicite. Cette version n'a pas de favoris.
 
-L'hôte projette les lignes depuis \texttt{list\_presets\_json("all", None)} ; l'interface ne fait que dessiner, sans scanner le disque ni interpréter les noms de fichiers. Le « Appliquer » de chaque ligne remonte l'\texttt{id}, utilise le même \texttt{build\_apply\_ops} que l'outil MCP \texttt{yeban\_apply\_preset} et valide via \texttt{commit\_ops} : c'est donc \textbf{annulable}. Le succès dit « `<X>' appliqué à track-... » ; si des éléments ont été sautés, il ajoute « envois ignorés : a, b » et « macros ignorées : N » (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{Un saut n'est pas un échec} : cette piste n'avait pas d'envoi ou de macro correspondant, le reste a bien été appliqué. Si la bibliothèque d'échantillons manque, la liste est remplacée par un message structuré « bibliothèque d'échantillons absente » avec téléchargement en un clic ; le panneau s'ouvre quand même au lieu de feindre des lignes. L'identifiant d'accessibilité du panneau est \texttt{preset-library-dialog}.
+L'hôte projette les lignes depuis \texttt{list\_presets\_json("all", None)} ; l'interface ne fait que dessiner, sans scanner le disque ni interpréter les noms de fichiers. Le « Appliquer » de chaque ligne remonte l'\texttt{id}, utilise le même \texttt{build\_apply\_ops} que l'outil MCP \texttt{yeban\_apply\_preset} et valide via \texttt{commit\_ops} : c'est donc \textbf{annulable}. Le succès dit « `<X>' appliqué à track-... » ; si des éléments ont été sautés, il ajoute « envois ignorés : a, b » et « macros ignorées : N » (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{Un saut n'est pas un échec} : cette piste n'avait pas d'envoi ou de macro correspondant, le reste a bien été appliqué. Si la bibliothèque d'échantillons manque, la liste est remplacée par un message structuré « bibliothèque d'échantillons absente » avec téléchargement en un clic ; le panneau s'ouvre quand même au lieu de feindre des lignes. L'identifiant d'accessibilité du panneau est \texttt{preset-library-dialog}. Notez la distinction : \texttt{yeban\_preset\_bypass} restaure l'instantané d'avant application et retire les emplacements d'appareils du preset, sans rapport avec les drapeaux de bypass par appareil ; le champ MCP de bypass par appareil est \texttt{bypassed}, et le drapeau ne peut pas s'enregistrer en automation.
+Un préréglage enregistré est écrit dans la bibliothèque utilisateur ; à l'enregistrement
+du projet, les préréglages utilisateur référencés par les pistes sont intégrés en copies
+dans le conteneur du projet. Ouvrez un autre projet et la même bibliothèque utilisateur
+est toujours là.
+
+
+Preset guitare et positions de micro absentes : Guitar Warm Room parmi les six presets d'usine est un brouillon (son JSON porte \texttt{draft:true}), ses valeurs attendent une vérification à l'oreille et ses deux boutons macro ne sont pas encore mappés — les tourner ne fait rien ; ne prenez pas ses valeurs pour définitives. Les sons SFZ de guitare sont emilyguitar et Spanish Classical Guitar, catégorie Guitar ; les positions de micro de guitare électrique (manche/chevalet, simple/humbucker) n'ont pas d'option et ne peuvent venir que des régions SFZ et keyswitches.
+
+\subsection{Limites du modèle pour le routage et les bus}
+
+Les points ci-dessous ne se voient que dans le code. L'interface ne les signale pas, mais ils changent ce que vous entendez.
+
+\begin{itemize}
+  \item \textbf{Une piste Folder n'est pas un bus de groupe.} Créer « Folder » produit le type \texttt{Midi} (\texttt{NewTrackKind::track\_kind} dans \texttt{bridge.rs}) et une arête \texttt{TrackToBus} vers le master ; elle \textbf{ne somme pas} l'audio des pistes qu'elle contient.
+  \item \textbf{Le point de prélèvement d'un envoi n'est pas réglable.} Une arête d'envoi transporte le signal après le fader, la porte, les inserts et le pan ; il n'y a pas de commutateur pre/post.
+  \item \textbf{Plusieurs sorties s'additionnent.} Ajouter une seconde arête de sortie ne retire pas la première ; le moteur somme toutes les arêtes. Le gain d'une arête de sortie se modifie par op/MCP, l'interface ne règle que le gain d'envoi.
+  \item \textbf{La tranche n'affiche qu'une destination.} \texttt{bus\_name} reprend la première destination hors master dans l'ordre des arêtes (\texttt{build\_track\_bus\_name\_index}) ; les autres destinations n'apparaissent nulle part sur la tranche.
+  \item \textbf{La sidechain peut être par tranche d'instrument.} Une arête de sidechain porte \texttt{source\_lane} et \texttt{dest\_lane} : un fût de batterie peut piloter un compresseur, pas seulement une piste entière.
+  \item \textbf{Les règles de connexion de l'interface ne valent que dans l'interface.} Aux de premier niveau imposé, bus interdit vers un bus, arêtes en double refusées : ce sont des règles du planificateur ; les op du modèle, le MCP et l'import de projet peuvent créer Aux$\to$Aux, piste$\to$piste et des arêtes en double, et le moteur les route et les somme quand même.
+  \item \textbf{Interdire le master comme destination de sidechain n'existe que dans l'interface} ; le modèle et le moteur l'acceptent et l'évaluent.
+  \item \textbf{Le temps réel et l'export ne traitent pas « aucune sortie » de la même façon.} Une fois l'unique sortie déconnectée, le temps réel se raccorde implicitement au master et sonne ; l'export hors ligne écarte la piste et la signale dans \texttt{unrouted\_tracks}. Une piste qui n'a qu'un envoi ne déclenche pas ce routage implicite.
+  \item \textbf{La destination d'envoi par défaut suit l'ordre d'identité.} Un nouvel envoi va vers le premier \texttt{AuxReturn} dans l'ordre \texttt{BTreeMap}, ni l'ordre de création ni l'ordre d'affichage.
+\end{itemize}
 
 
 \section{Division du travail avec le manuel de mixage}
 
 Ce chapitre n'est qu'un aperçu : où trouver les commandes, comment un signal circule à peu près, et comment les envois et les bus sont raccordés. Le registre complet des paramètres d'effets est au chapitre~\ref{ch:tracks-clips} ; les usages typiques font partie du manuel distinct « Mixage et effets », qui les documente en regard des noms de paramètres du code. Les deux ouvrages s'accordent : ce chapitre dit « où », le volume de mixage dit « comment régler ».
+
+L'analyse spectrale est enregistrée en cohérence avec le manuel de mixage : Yeban n'a pas d'analyseur de spectre en temps réel (RTA), le graphique EQ du rack d'appareils est une courbe de réponse en fréquence paramétrique (20 Hz--20 kHz, $\pm18$ dB), pas le spectre du signal ; la seule analyse d'énergie par bande est l'aperçu de morceau hors ligne (\texttt{get\_song\_overview}, STFT fenêtre 4096, pas 2048, fenêtre de Hann, 8 bandes), l'interface graphique n'a aucune surface d'analyse correspondante, et les paramètres FFT n'ont aucune option utilisateur. Le point d'atterrissage unifié est la section d'analyse spectrale du chapitre EQ du manuel de mixage.
 
 \section{Cartographie des sujets d'aide}
 
@@ -301,17 +429,17 @@ Section & Help topic \\
 \hline
 Ouvrir la console de mixage / Tranche de console & \texttt{mixer-channel-strip} \\
 Chaîne d'appareils : instruments d'abord, effets après & \texttt{mixer-insert-chain} \\
-Envois et bus auxiliaires & \texttt{mixer-sends-buses} \\
+Envois et retours auxiliaires & \texttt{mixer-sends-buses} \\
 Régie d'écoute & \texttt{mixer-control-room} \\
 Division du travail avec le manuel de mixage & \texttt{mixer-manual-division} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Trouver les tranches de console et la chaîne d'appareils, expliquer l'ordre d'un signal, créer un bus auxiliaire avec un envoi, et savoir où se trouve le monitoring principal.
+\paragraph{Ce que vous pourrez faire} Trouver les tranches de console et la chaîne d'appareils, expliquer l'ordre d'un signal, créer un retour auxiliaire avec un envoi, et savoir où se trouve le monitoring principal.
 
 \begin{exercise}
-Appuyez sur X pour ouvrir la console de mixage, insérez l'égaliseur paramétrique sur une piste et contournez-le une fois depuis le rack d'appareils ; créez une piste de bus auxiliaire, ajoutez un envoi depuis la piste d'origine et réduisez son gain ; appuyez sur F4 pour ouvrir la régie d'écoute et lire le niveau du bus principal ; enfin, remettez le fader master à 0 dB et confirmez que les faders de piste n'ont pas bougé.
+Appuyez sur X pour ouvrir la console de mixage, insérez l'égaliseur paramétrique sur une piste et contournez-le une fois depuis le rack d'appareils ; créez une piste de retour auxiliaire, ajoutez un envoi depuis la piste d'origine et réduisez son gain ; appuyez sur F4 pour ouvrir la régie d'écoute et lire le niveau du bus principal ; enfin, remettez le fader master à 0 dB et confirmez que les faders de piste n'ont pas bougé.
 \end{exercise}
 
 \section*{Lectures complémentaires}

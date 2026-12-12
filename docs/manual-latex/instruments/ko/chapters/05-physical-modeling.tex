@@ -32,6 +32,8 @@
 \label{tab:modal-models}
 \end{table}
 
+표~\ref{tab:modal-models}(네 가지 모달 모델의 주파수 법칙)를 참조.
+
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
   \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {주파수 비};
@@ -64,7 +66,7 @@
 \texttt{mix} & 현$\leftrightarrow$빔 혼합 $b$ & 0–1 & 0 \\
 \texttt{aspect} & 2D 종횡비 $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & 가진 위치 (정규화) & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & 픽업 위치 (정규화) & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & 픽업 위치 (정규화) & 0–1 & 0.5 \\
 \texttt{coupling} & 두 공진기 결합 $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & 두 번째 공진기 음높이 비 & 0.25–4 & 1.0 \\
 \hline
@@ -72,6 +74,10 @@
 \caption{모달 공진기의 공통 파라미터}
 \label{tab:modal-params}
 \end{table}
+
+표~\ref{tab:modal-params}의 범위는 권장 동작 범위이지 강제되는 한계가 아니다. DSP는 \texttt{damping}, \texttt{damping\_slope}, \texttt{stiffness}의 상한을 클램프하지 않는다(하한만 적용된다). 다른 행의 범위는 코드에서 강제된다.
+
+위 표는 접두사를 뗀 짧은 이름(예: \texttt{damping})으로 파라미터를 등록한다. 프로젝트에 쓰는 디바이스 파라미터 이름에는 \texttt{modal\_} 접두사가 있어야 하며(\texttt{modal\_damping}, \texttt{modal\_stiffness} 등), 짧은 이름은 엔진이 무시한다.
 
 이 표의 범위는 권장 동작 범위이지 강제되는 한계가 아니다. DSP는 \texttt{damping}, \texttt{damping\_slope}, \texttt{stiffness}의 상한을 클램프하지 않는다(하한만 적용된다). 다른 행의 범위는 코드에서 강제된다.
 
@@ -85,7 +91,7 @@
 
 부분음 상한은 공진기당 64개다. 구성은 낮은 인덱스부터 채우고 주파수가 $0.495\times$ 샘플 레이트에 도달하면 멈추므로, 공진기당 활성 개수는 보통 64 미만이다. 두 공진기 결합 시 한 보이스는 총 최대 $2\times64$개의 부분음을 가질 수 있다. 2차원 모델은 $(1,1),(2,1),(2,2),(3,1),\dots$의 결정적 순서로 열거한다. 막의 이득 보상 상한은 64이고 나머지 셋은 32이다. 이것은 긴 감쇠를 위한 보상 클램프이지, "부분음이 32개뿐"이라는 뜻이 아니다.
 
-\section{현재 상태: DSP 코어만}
+\section{현재 상태: 모달 공진기 배선됨}
 
 현재 \texttt{yeban-dsp} 크레이트는 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, 두 공진기 결합, 공진기당 64개 부분음 상한을 구현하고 있지만, 이 모달 신시사이저\index{모달 합성 (modal synthesis)}는 아직 트랙 악기 슬롯이나 GUI/MCP 컨트롤에 연결되지 않았다(반면 관련 공진기인 \texttt{CombFilter}는 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 파라미터를 통해 실시간 및 오프라인 인서트 체인 양쪽에 연결되어 있다). 모달 악기 자체에 대해서는 다음을 뜻한다:
 
@@ -99,6 +105,8 @@
 따라서 이 장은 조작 가이드가 될 수 없다. 디바이스 랙의 악기 항목에는 "물리 모델링" 카테고리가 없다. 비슷한 것이 나타나면 먼저 다른 소스인지 확인하고, 이 파라미터 표에 따라 존재하지 않는 컨트롤을 돌리지 말 것.
 
 \screenshot{instrument-rack-synth-presets}{디바이스 랙의 악기 항목이 열려 있으며, 현재 신스 프리셋과 SFZ 소스만 나열되고 물리 모델링 카테고리나 파라미터 패널은 없다.}
+
+현재 상태 정정과 기타 사운드: 내장 모달 공진기는 배선되어 소리가 납니다. 13개 파라미터(인식 키 \texttt{modal\_model}, 픽업 위치 \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} 포함)는 MCP와 프로젝트 파일로 조절할 수 있고, 픽업 위치의 실제 소비 이름은 \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}입니다. GUI에는 여전히 파라미터 화면이 없으며, 위의 “DSP 코어만, 아직 미연결”이라는 설명은 낡았습니다. 기타 SFZ 사운드는 emilyguitar와 Spanish Classical Guitar 두 가지이고 누락 사운드 분류는 Guitar입니다. 일렉 기타 픽업 위치(넥/브리지, 싱글/험버커)는 옵션이 없어 SFZ 리전과 키스위치에 의존해야 하며, Yeban은 위치 스위치를 제공하지 않습니다.
 
 \section{언제 중요해질까}
 
@@ -117,6 +125,8 @@
 
 \section{도움말 항목 매핑}
 
+표~\ref{tab:modal-help}(5장의 도움말 항목 매핑)를 참조.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -133,6 +143,7 @@
 \hline
 \end{tabular}
 \caption{5장의 도움말 항목 매핑}
+\label{tab:modal-help}
 \end{table}
 
 \section*{더 읽을거리}

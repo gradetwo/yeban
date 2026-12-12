@@ -31,10 +31,11 @@ The model also has a built-in master bus track (\texttt{TrackKind::Master}); it 
 
 Delete Selected Track removes the selected track from the menu.
 
+Lyrics are not a fourth track type: the project-level ``Lyrics timeline'' is covered in the section of that name in Chapter 8; it takes no part in mixing or routing.
+
 \subsection{The track header}
 
-Each track's left side is the header\index{track header}: name, mute/solo switches, volume, and the Track
-Menu button at the very front (for new-track and arrangement-view commands). This
+Each track's header sits on the left by default\index{track header}: name, mute/solo switches, volume, and the Track Menu button at the very front (for new-track and arrangement-view commands; its display options are Equalize all track heights, Show/Hide chord lane, and Move track headers to the left/right side, the last of which moves the whole header block to the right — the Ableton persona starts with them on the right). This
 track's own operations (rename, delete, record-arm, insert effects) are in the header's
 context menu; Rename the current track is also on F2. Mute silences the
 track. Solo does not mean “listen only to this track”: when any track is soloed, every
@@ -43,7 +44,7 @@ solo-safe — that track keeps sounding while others solo — and MIDI import ma
 for a track, in which case click SS to switch it off. Several tracks can be soloed at once and all of them sound; mute wins over solo. Both mute and solo also work in the
 mixer console (Chapter~\ref{ch:mixer-overview}).
 
-Record-ready (Arm) applies only to audio tracks. In the header, to the right of Mute/Solo and to the left of the volume readout, sits a small Arm button: blank when off; one click turns it red and shows \texttt{R}, meaning this audio track will receive recording; another click clears it. Each click is one undoable edit, saved with the project. The same spot on a MIDI or aux track changes no state. Arm has no shortcut of its own: a bare \texttt{R} is the transport record key (start/stop recording), not this button.
+Record-ready (Arm) applies only to audio tracks. In the header, to the right of Mute/Solo and to the left of the volume readout, sits a small Arm button: the button always shows \texttt{R}; the armed state is shown by a red background, meaning this audio track will receive recording; another click clears it. Each click is one undoable edit, saved with the project. The same spot on a MIDI or aux track changes no state. Arm has no shortcut of its own: a bare \texttt{R} is the transport record key (start/stop recording), not this button.
 
 Pan\index{pan} sits in the arrangement track header: a ``P'' readout next to the track name shows the pan value; drag it left or right to change pan and double-click it to return to ``C'' (arrangement.slint:2025-2068). The mixer channel strip (Chapter~\ref{ch:mixer-overview}) shows the same readout below the track name, as a value such as \texttt{PAN C}, \texttt{PAN L50}, or \texttt{PAN R50}: \texttt{C} is centre, \texttt{L}/\texttt{R} is left/right, and the number is the percentage away from centre (0--100, derived from the project's per-mille pan value, pan_display at bridge.rs). Press on that readout and drag horizontally to change pan (pressing it also selects the track); about 36 pixels cover the full range (MIXER_PAN_TRAVEL_PX=36.0, host/tracks_mixer.rs) and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to \texttt{C}. The readout is also an accessibility slider that can be set directly from -100 to 100.
 
@@ -64,7 +65,7 @@ Track height is session state: it lives only in the current process. After resta
 
 \subsection{Track colors}
 
-A track color is a swatch saved in the project to tell tracks apart at a glance. It appears in two places: the vertical strip on the left of the track header in the arrangement view (slightly wider for the selected track), and the small swatch on each channel strip in the mixer console. Clip body colors are derived from the track color, not set separately.
+Code-name cross-reference: field \texttt{TrackV3.color}, model operation \texttt{SetTrackColor}, MCP tool \texttt{setTrackColor}. A track color is a swatch saved in the project to tell tracks apart at a glance. It appears in two places: the vertical strip on the left of the track header in the arrangement view (slightly wider for the selected track), and the small swatch on each channel strip in the mixer console. Clip body colors are derived from the track color, not set separately.
 
 The color comes from the project's optional track color field. Valid syntax is an optional \texttt{\#} followed by 3 or 6 hexadecimal digits (case-insensitive); 3 digits expand CSS-style. The UI normalizes it to \texttt{\#RRGGBB}. If the field is missing, empty, or invalid (whitespace, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} and the like), the UI falls back to the neutral slate \texttt{\#2C3A63} rather than guessing a close color.
 
@@ -76,23 +77,39 @@ On the desktop interface an illegal or missing value always falls back to the br
 
 To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}.
 
-\section{Track Grouping and Folding}
-
-Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation is a \textbf{display parent-child relation} only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (\texttt{crates/yeban-model/src/project.rs}). ``Unaffected'' describes the parent-child relation itself, though: the folder-level \textbf{M} and \textbf{S} buttons in the track header are a different thing, and clicking one writes the target value to the folder and to every descendant track in the same undo batch, so a lit M on the parent silences the whole group (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
-
-The display parent lives in the track's \texttt{folder\_id} field (\texttt{project.rs}); \texttt{None} means the track is not folded into any folder, i.e. it is a root track. Setting or clearing the parent uses the model operation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}): it writes only the \texttt{folder\_id} field and touches no audio-semantics field (\texttt{ops.rs}). Each track has at most one parent, so the parent-child relations always form a forest.
-
-An illegal parent is rejected loudly and never saved silently: a missing parent reports \texttt{TrackNotFound}; a parent that is the track itself reports \texttt{FolderCycle}; walking up the parent chain back to the track itself (an indirect cycle) reports the same \texttt{FolderCycle} (precondition at \texttt{ops.rs}; dangling check at \texttt{project.rs}, cycle check at).
-
-The current version has interface entries for setting a parent: the track context menu offers folder operations (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), and the track header has a fold-toggle button (\texttt{track-<idx>-folder-toggle}) to collapse or expand a folder. The collapsed state lives in \texttt{folder\_collapsed} (\texttt{project.rs}) and is saved with the project; a missing key reads as expanded. This section documents both the model behaviour and the interface entries that have already landed.
-
-\section{Create, Move, Copy and Split Clips}
-
 Recolouring goes through MCP only: the colour is written by the form in \texttt{ops[]} of \texttt{yeban\_edit\_notes} whose \texttt{kind} is \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} is required, and \texttt{null} clears it back to the theme default. The interface has no colour picker and no "change colour" button.
+
+There is no preset palette either: a new track's color field is empty (\texttt{None}) and falls back to \texttt{\#2C3A63} until set; the only writable values are the free-form hex strings above. There is likewise no track icon option: tracks have no icon field and no icon picker, so a track's identity is its name and color only.
+
+\section{Track Grouping and Folding}
 
 The track header shows no type colour strip and no \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} badge: track type is told apart by the track's content and by the new-track menu entry. There is no separate icon glyph either.
 
 The section swatch sits on the section bar in the arrangement view (\texttt{section-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/arrangement.slint:812}). Scene and master swatches share the same rule (display only, same colour-string syntax): the scene swatch sits on the scene row in the Session view (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), and the master swatch on the mixer master strip (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Writing them, too, is MCP-only (\texttt{color} field of the \texttt{setSection} / \texttt{setScene} payloads, \texttt{notes.rs}); the interface cannot change them.
+
+\section{Track Grouping and Folding}
+
+\section{Track Folders and Folding}
+
+Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation is a \textbf{display parent-child relation} only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (\texttt{crates/yeban-model/src/project.rs}). ``Unaffected'' describes the parent-child relation itself, though: the folder-level \textbf{M} and \textbf{S} buttons in the track header are a different thing, and clicking one broadcasts the target value, at click time, to the folder itself and to every descendant that exists at that moment, in the same undo batch; this is not a persistent group link — adding or moving in a child later, or changing a child's M/S individually, can leave parent and children out of sync, so a lit parent does not guarantee the whole group is muted (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}). Folder-level M/S only takes effect on a track that has children; with no children, M/S is an ordinary single-track switch. The keyboard M / S keys always toggle only the selected track and never trigger folder-level propagation; folder-level M/S can only be triggered from the track-header buttons (and only when the track has children).
+
+Each track has an optional display-parent field (\texttt{folder\_id}, \texttt{project.rs}); when it points at another track it forms a folding relation, and \texttt{None} means a root track. Setting or clearing the parent uses the model operation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}): it writes only the \texttt{folder\_id} field and touches no audio-semantics field (\texttt{ops.rs}). Each track has at most one parent, so the parent-child relations form a forest as long as every parent still exists. The parent only controls indentation and collapse-hiding; it does not change track row order, and drag-reordering does not move a subtree.
+
+A folder track is itself a MIDI track, not a pure container: a newly created folder track has track kind \texttt{TrackKind::Midi}, routing \texttt{TrackToBus}, and the default name \texttt{Folder} (\texttt{crates/yeban-app/src/bridge.rs}); like any MIDI track it can hold clips and devices and can sound, so deleting it deletes a real track, not just a grouping. The three menu entries behave as follows. \texttt{folder-move-in} attaches the selected track under the nearest track above it that \emph{already has children}; an empty folder track is not a target, and if no such track exists above, the operation is rejected loudly and changes nothing; a collapsed new parent expands automatically. \texttt{folder-move-out} clears the parent outright, back to a root track, with no fallback to the grandparent. \texttt{folder-create} creates the folder track at the selected track's position; the new folder inherits the selected track's previous parent, the selected track becomes its child, and a collapsed previous parent expands automatically (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
+
+Grouping and folding have no MCP write surface: MCP offers no operation to set a parent or a collapsed state (color can be written with \texttt{setTrackColor}, \texttt{null} clears it; see the track colors subsection), so grouping is GUI-only. Collapse hiding applies to the arrangement view only: any collapsed ancestor hides the rows of all its descendant tracks (\texttt{track\_hidden\_by\_folder} in \texttt{crates/yeban-app/src/bridge.rs}), but the mixer and the session view do not hide in sync, and hidden tracks are still listed there. Hiding only means the arrangement view does not draw the row; clips, automation and sound are unaffected, and the track remains editable through the mixer, the session view, or other entries.
+
+\section{Create, Move, Copy and Split Clips}
+
+An illegal parent is rejected loudly and never saved silently: a missing parent reports \texttt{TrackNotFound}; a parent that is the track itself reports \texttt{FolderCycle}; walking up the parent chain back to the track itself (an indirect cycle) reports the same \texttt{FolderCycle} (precondition of \texttt{SetTrackFolder} in \texttt{ops.rs}; dangling \texttt{folder\_id} check and \texttt{folder\_cycle\_path} cycle check in \texttt{project.rs}).
+
+The parent-setting entries live in the track context menu and come in three items: \textbf{+ New folder track (contains current track)} (\texttt{folder-create}) inserts a folder track at the current track's position and moves the track into it---if the track already had a parent, the new folder inherits that parent and expands it when the parent is collapsed; \textbf{Move into folder track above} (\texttt{folder-move-in}) finds the nearest folder track above and moves the track in; \textbf{Move out of current folder} (\texttt{folder-move-out}) clears the parent back to the root. All three write \texttt{folder\_id}, but only the first two change the track list. The track header shows the fold-toggle button (\texttt{track-<idx>-folder-toggle}) only when the track has children; ordinary tracks have no such button. The collapsed state lives in \texttt{folder\_collapsed} (\texttt{project.rs}) and is saved with the project; a missing key reads as expanded. This section documents both the model behaviour and the interface entries that have already landed.
+In the current version, do not delete a folder parent that still has children; otherwise the children are left with a dangling parent and the project reports \texttt{TrackNotFound} the next time it is opened.
+Creating a folder takes the current track into the new folder; moving in chooses the nearest track above that already has children; moving out only clears the current track's parent.
+
+\section{Create, Move, Copy and Split Clips}
+
+When writing a section color over MCP (the \texttt{color} field of \texttt{setSection}), the legal form is an optional \texttt{\#} plus 3 or 6 hexadecimal digits; an empty string or an illegal form is rejected loudly and nothing is written, rather than being stored silently and falling back to \texttt{\#2C3A63} at display time. Pass \texttt{null} to clear the color.
 
 \subsection{Create a clip}
 
@@ -105,15 +122,18 @@ derived from the project's time signature; if the time signature is invalid the 
 
 An audio clip draws real peak bars: each bar's height is the maximum $|sample|$ over its time span, and the horizontal line through the middle is the 0 dB baseline. When the asset has not been analysed yet, is not in the session pool, or failed to decode, no fake waveform is drawn --- only the 0 dB baseline with the label ``Waveform Pending Analysis · Placeholder''. That label does not mean silence; on a clip narrower than 88 px even the label is hidden so a clipped half-word cannot mislead.
 
-The bar count follows the clip's pixel width: about one bar per 3 px, clamped to 8..200. Horizontal zoom changes the bar count and the sampled span, never the asset itself. Each asset keeps a single 1024-bin envelope, downsampled on demand for display; with the 200-bar cap, zooming in makes the bars wider instead of splitting them further --- there is no 1:1 detail level.
+The bar count follows the clip's pixel width: about one bar per 3 px, clamped to 8..200. Horizontal zoom changes the bar count and the sampled span, never the asset itself. Each asset keeps a multi-resolution min/max peak pyramid; for display, one level is chosen for the currently visible frame window and projected to at most 200 nodes; with the 200-bar cap, zooming in makes the bars wider instead of splitting them further --- there is no 1:1 detail level.
 
 \subsection{Move, resize and cut/copy/paste}
 
 \begin{itemize}
   \item \textbf{Move}: drag to reposition; drag either edge to resize.
-  \item \textbf{Copy / Paste / Cut}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group. Paste lands at the playhead on the currently selected track: the earliest copy lands on the playhead, the rest follow by their source offsets, preserving relative spacing; select the target track and move the playhead to the landing point first; the master bus refuses paste.
+  \item \textbf{Copy / Paste / Cut}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group. Paste lands at the playhead on the currently selected track: the earliest copy lands on the playhead, the rest follow by their source offsets, preserving relative spacing; select the target track and move the playhead to the landing point first; the master bus refuses paste. The clipboard belongs to the application process and is not cleared when you switch projects; before pasting an audio clip into another project, import the same audio asset into that project first, otherwise the target project will reference a missing asset and saving will report the missing asset; MIDI clips involve no asset migration.
+  \item \textbf{Clipboard model}: The application has three mutually exclusive clipboards (clips, notes, automation); copying or cutting any one clears the other two; paste chooses by the priority notes $>$ automation $>$ clips; with no note selection and no clip selection, Cmd/Ctrl+C copies all automation points on the currently selected track.
   \item \textbf{Split}: select a clip and press Cmd/Ctrl+T to cut it at the playhead.
 \end{itemize}
+
+The clipboard lives inside the process: the clip, note and automation clipboards are mutually exclusive (copying one kind clears the other two), valid only for this run, with no interchange with the system clipboard --- nothing can be pasted across applications, and quitting the app loses it. The system clipboard has exactly one entry point: copying the missing-sound reasons in the rescue panel (see Chapter 11).
 
 Dragging previews the destination before you release; you can cancel mid-drag without
 leaving a half-finished state.
@@ -146,6 +166,9 @@ Right-click a clip in the arrangement to open its context menu: the right-click 
 \begin{itemize}
   \item \textbf{Rename Clip}: see the previous subsection; the rename is submitted as a single \texttt{Op::SetClipName}.
   \item \textbf{Split at playhead}: splits the clip in two at the playhead; the playhead must lie inside the clip, otherwise the entry refuses loudly.
+  \item \textbf{Delete Clip}: deletes this clip.
+  \item \textbf{Duplicate Clip}: duplicates this clip.
+  \item \textbf{Merge Adjacent Clips}: merges this clip with an adjacent clip into one.
   \item \textbf{Trim start to playhead}: moves the clip start to the playhead.
   \item \textbf{Trim end to playhead}: moves the clip end to the playhead.
   \item \textbf{Fade in 1 beat}: sets the fade-in to 1 beat (960 ticks) and leaves the fade-out unchanged.
@@ -160,9 +183,13 @@ Fades are audio-only: using a fade entry on a MIDI clip is refused loudly. A one
 
 Clip mute is not in this menu: mute is toggled only with \texttt{Cmd/Ctrl+M}, see the ``Clip Mute'' section.
 
+\subsection{Track Header Right-Click Menu}
+
+Right-clicking a track header opens the track header right-click menu, 13 items from top to bottom: \textbf{Arm} (\textbf{Disarm} when already armed), \textbf{Rename Selected Track}, \textbf{+ New Folder Track (collect current track)}, \textbf{Move into Folder Track Above}, \textbf{Move out of Current Folder}, \textbf{Delete Selected Track}, \textbf{+ New MIDI Instrument Track}, \textbf{+ New Audio Track}, \textbf{+ New Aux Send Track}, \textbf{Insert Slot \textbullet{} Parametric EQ}, \textbf{Insert Slot \textbullet{} Spatial Reverb}, \textbf{Insert Slot \textbullet{} Dynamics Compressor}, \textbf{Insert Slot \textbullet{} Ping-Pong Delay}. See the Chapter 1 note for what each new-track kind is; see the track header and folder paragraphs for moving into/out of folders and folding.
+
 \subsection{Arrangement Grid Density}
 
-The arrangement grid is not a fixed pixel ruler: it changes step with the bar pixel width and the time-signature numerator, and its subdivisions only ever take three values --- 0, 2 or 4.
+The arrangement grid is not a fixed pixel ruler: it changes step with the bar pixel width and the time signature numerator, and its subdivisions only ever take three values --- 0, 2 or 4.
 
 \begin{itemize}
   \item Bar numbers: the numbering stride starts at 1 and doubles until stride $\times$ bar width is at least 96 px; the bar-line unit doubles from 1 the same way until unit $\times$ bar width reaches 15 px.
@@ -179,12 +206,12 @@ A clip drag lands on that pair: with snapping on, the target tick is rounded ont
 
 ``Always snaps to 1/16 and cannot be turned off'' is therefore out of date: that was the old implementation. The fixed 240-tick conversion is kept only for tests and non-UI callers; every UI path goes through this pair.
 
-\section{Stretch, Merge and Multi-select Editing}
+\section{Trim, Merge and Multi-select Editing}
 
 Dragging a clip's edge changes only its time span, not the pitch or relative timing of
-its notes (for audio, it changes the playback range). To join adjacent clips into one
+its notes (for an audio clip the edge drag changes three things at once: the playback range, the in-source start moved back by the trimmed amount when you drag the left edge, and a fade-in (left edge) or fade-out (right edge) shortened by the same amount). To join adjacent clips into one
 continuous piece, align their boundaries first, then merge; the two clips become one
-and undo restores them. Merge only works on plain MIDI placements that are end-to-end on the same track; audio placements and placements with a loop, mute, fade, nudge, or in-clip start cannot be merged, and the entry reports the reason when the conditions are not met.
+and undo restores them. Merge only works on plain MIDI placements that are end-to-end on the same track; audio placements and placements with a loop, mute, fade, nudge, or in-clip start cannot be merged, and when the conditions are not met, the entry refuses with only the generic message: ``Merge Clips didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now.'' --- it does not say which condition is missing.
 
 Merging is not free-for-all: it only applies to plain MIDI placements that sit on the
 same track, number at least two, and abut strictly end to start (one clip's end tick is
@@ -196,6 +223,32 @@ approximate merge.
 With several clips selected, copy, cut and delete apply to the whole group. If only
 part of a group is selected, the operation follows the selection and does not touch
 unselected clips.
+
+Elastic stretch/pitch shift lives on the inspector ``Elastic $\cdot$ Stretch 5\% / Pitch 10 cents'' card: stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, in 5\%/10-cent steps with GUI step quantisation rounding; it is shared per pool entry, so every placement of the same clip changes together, unlike edge dragging which only changes placement duration; identity values are not saved, and it stacks with reverse in a fixed order. OTCP pitch-correction parameters and limits: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), mono only, an unconfigured OpenTune errors, double correction is rejected, concurrency is capped at 4, delivery is asynchronous proposal polling, and failures are not saved (entry point and snap rules: Chapter 4). MCP has no setClipAudioTransform write surface and can only read receipts, while the GUI can write; MIDI transposeClip works in semitones, audio pitch shift in cents. Sample batch processing --edit-samples and its modifier switches measure a 50--1000 Hz fundamental with a $\pm$0.5-cent dead zone and $\pm$1200 cap, keep duration unchanged, and report/skip. The signalsmith preset uses a fixed seed, there is no formant-preservation option, and formant\_factor only accepts 1.0. There is no real-time Auto-Tune and no per-note drag tuning (noteOps is MCP pass-through only); correction is an offline asynchronous whole-clip snap.
+
+\subsection{Elastic audio and pitch shift: three refusals}
+
+\begin{itemize}
+  \item \textbf{A looping placement blocks elastic and pitch changes}: setting a non-identity stretch ratio or pitch shift is refused with \texttt{AudioClipTransformOnLoopingPlacement} as soon as any placement of that clip, on any track, carries a loop (\texttt{loop\_repeat}); the interface reports ``elastic parameters did not take effect: ...''. Leave the loop first, or use a placement without a loop; identity values (1.0, 0 cents) are unaffected.
+  \item \textbf{Multichannel material cannot be rendered elastically}: elastic rendering accepts 1 or 2 channels only; any other count reports \texttt{UnsupportedChannels}, surfaced as an ``elastic rendering failed'' notice. Live or surround material hits this gate.
+  \item \textbf{Track tuning is not clip pitch shift}: a track's \texttt{tune\_offset\_cents} is limited to $\pm 100$ cents, while a clip's \texttt{pitch\_shift\_cents} allows $\pm 1200$ cents --- two different magnitudes. There is no track-tuning control in the interface; set it through MCP (\texttt{setTrackTune}) or by editing the project file.
+\end{itemize}
+
+Stretching has no per-point markers (warp markers): an audio clip stretches
+by a single whole-clip ratio. There are no warp markers and no drag-to-align
+editing surface; to line a particular transient up with the grid, split the
+clip and move the pieces, or re-cut it with the slicing exit (see chapter 4
+of the instruments volume).
+
+Quantize likewise acts on notes only: the MCP \texttt{quantizeClip} op
+quantizes MIDI notes only (\texttt{gridTicks} is required and non-zero;
+\texttt{strengthPermille} is a 0..=1000 per-mille strength, default 1000 =
+fully snapped). There is no audio transient quantization --- quantizing
+never pulls an audio clip's transients onto the grid. Slicing onset-detection
+sensitivity likewise has only two adjustable items (minimum gap and absolute
+floor); the rest is fixed (see chapter 4 of the instruments volume).
+
+Clip marquee selection in the arrangement needs no tool switch: press on empty lane space and drag more than 4\,px, and every clip placement the rubber-band rectangle intersects is a hit (it need not be fully enclosed); on release the hits become the selection. With no modifier the marquee replaces the previous selection; holding Shift merges the hits into the same selection set (deduplicated); holding Ctrl/Cmd subtracts the hits from the set. Selecting clips also clears the piano-roll note selection. Beside the set there is one primary clip: a plain marquee makes the first hit primary, an additive or subtractive marquee keeps the previous primary while it remains in the set and otherwise takes the first member; a single click leaves both the set and the primary as that one clip. Copy, cut, delete and similar edits act on the whole set, while the inspector region card shows the primary for a single selection and a multi-selection summary otherwise. Contrast the note marquee in Chapter~\ref{ch:piano-roll}: the roll needs the select tool (1) dragged over empty space with Shift to accumulate, whereas the arrangement drags directly on an empty lane with no tool switch and adds Ctrl/Cmd subtraction.
 
 \section{Clip Parameters and the Clip Launch Matrix}
 
@@ -215,7 +268,9 @@ The inspector's Region card offers three entries under ``Loop Region'': the \tex
 
 The three entries edit one clip at a time: with several clips selected the whole loop card is hidden (the entries disappear), so no prompt appears; go back to a single selection and the card reappears. Illegal ranges are reported just as loudly: the start must be smaller than the end, and the end must not exceed the placement duration; turning a loop on with an illegal range is refused too. A refusal always states its reason on screen; nothing fails silently.
 
-A clip loop and the transport loop are two different things. The clip loop is a model field: it travels with the project file and the undo stack. The transport loop's start/end ticks (\texttt{cycle\_start/end\_ticks}) are serialized with the project's transport configuration; the switch itself is interface state and is reset, not restored, when a project opens. The cycle makes the playhead repeat over the transport range and is never written into a clip. The ``current loop range'' choice in the export range picker refers to the transport loop; when no transport loop is available the ``current loop range'' choice is unavailable (greyed out) while the export button itself is never disabled for this reason (the run button at crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068 carries no enabled binding; the greyed-out item is the cycle-range option, :690-732); if ``current loop range'' was selected and the cycle becomes unavailable, the dialog silently switches the range back to the full song---re-check the range before exporting.
+A clip loop and the transport loop are two different things. The clip loop is a model field: it travels with the project file and the undo stack. The transport loop's start/end ticks (\texttt{cycle\_start\_tick} / \texttt{cycle\_end\_tick}) are serialized with the project's transport configuration; the switch itself is interface state and is reset, not restored, when a project opens. The cycle makes the playhead repeat over the transport range and is never written into a clip. The ``current loop range'' choice in the export range picker refers to the transport loop; when no transport loop is available the ``current loop range'' choice is unavailable (greyed out) while the export button itself is never disabled for this reason (the run button at crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068 carries no enabled binding; the greyed-out item is the cycle-range option, :690-732); if ``current loop range'' was selected and the cycle becomes unavailable, the dialog silently switches the range back to the full song---re-check the range before exporting.
+
+The transport loop range can be changed by dragging either end of the cycle band: the start is clamped to $[0, end-1]$ and the end to $[start+1, \text{ruler span}]$, and clamping warns only once that the loop range must keep at least 1 tick; while dragging only the interface changes, and releasing commits and saves once, while Esc or cancelling restores the original values. Dragging works at tick precision and does not snap to bars; if the meter map is invalid, dragging is refused with a prompt to fix the meter settings first. ``Set loop from selection'' has two refusal conditions: with no clip selected it refuses and prompts you to select a clip in the arrangement first, then click ``Set loop from selection''; and if the selection range is illegal (the end tick is not greater than the start tick) it refuses and reports that the end tick must be greater than the start tick. The transport cycle end must be strictly later than its start (\texttt{end > start}); the default 0..0 is not a legal range, and pressing C does not loop. A new marker's default name is \texttt{Marker N}, where N is an unused number; after deletions names never collide and deleted numbers are not reused.
 
 Repeats in playback and in export are rendered from the same loop-expansion plan: notes inside the range are cut at the range end on every pass, and the last pass is cut again at the placement end; audio is expanded pass by pass the same way. What you hear is therefore what the exported WAV contains---the loop expansion is part of the rendered result, not a playback-only effect.
 
@@ -243,6 +298,20 @@ The value is in dB and only has to be finite: there is no dB floor or ceiling (n
 clamping). Playback adds clip gain and track volume in dB and then converts to linear
 gain. The timeline label shows the clip's real gain (for example \texttt{-1.5dB}); a muted
 clip shows Muted, and a MIDI clip shows no dB value at all.
+
+\section{Elastic: stretch and pitch}
+
+The Region card in the inspector also carries elastic parameters that apply to audio clips only. The card is titled ``Elastic · stretch 5\% / pitch 10 cents'' and has two rows, ``Stretch'' and ``Pitch'', each with a decrease and an increase button plus the current reading. Stretch moves by 5 percentage points per click and is clamped to 25\%--400\% (0.25×--4.00×); the reading uses two decimals, for example \texttt{1.05×}. Pitch moves by 10 cents per click and is clamped to $\pm$1200 cents (one octave). One click is one \texttt{Op::SetClipAudioTransform}, that is, one undo step.
+
+These parameters apply to audio clips only. With a MIDI clip selected the card does not appear at all; setting the values outside the interface is rejected with a message saying that elastic parameters apply to audio clips only, rather than being ignored.
+
+Stretch and pitch are two independent fields (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), not derived from the tempo map: changing the project tempo or adding a scene tempo override only changes timeline conversion and playback speed, and never stretches an audio clip automatically. Stretching changes the playback duration and the length of fades, not the audio data itself.
+
+The transport loop switch is summarized in one place here: it is governed by two interface flags, and the loop plan takes effect only while both \texttt{cycle-enabled} and \texttt{is-looping} are true; if either is false there is no wrap. The transport-bar loop button (C) and Set Loop from Selection flip or set both together, so everyday use shows a single switch; the loop band in the arrangement is displayed from \texttt{is-looping} alone. The range readout shows raw ticks in the form \texttt{start - end} (for example \texttt{0 - 7680}), not bars.beats; divide by 960 ticks per beat to convert.
+
+\subsection{Audio Clip Pitch Shift}
+
+An audio clip carries a pitch-shift field, \texttt{pitch\_shift\_cents}: the unit is cents (100 cents make one semitone), the default is 0, positive values raise the pitch and negative values lower it, independently of the stretch ratio. With an audio clip selected, the inspector clip card shows a pitch stepper reading like \texttt{+0} cents; each step is 10 cents and the range is $-1200$ to $+1200$ cents (one octave either way). A MIDI clip has no such parameter and the entry does not appear on its card.
 
 \section{Clip Mute}
 
@@ -277,7 +346,7 @@ Each cell is a (scene, track) slot. Whether a slot is occupied is determined onl
 \texttt{slots} reference in \texttt{SceneV3}: the key is a track id and the value is an
 existing placement on that track; the cell shows the clip name the placement points to,
 and shows Empty slot when there is no reference. Slots store references, not copies:
-timing, length, mute and take group still have one source of truth in the placement.
+timing, length, mute and take group still have one source of truth in the placement. Multi-pass loop-recording takes hang on the first pass's clip as a take group (see Chapter~\ref{ch:recording-audio}); the interface currently cannot switch takes.
 Project validation requires the track to exist, the placement to belong to that track, and
 the clip-pool entry to exist. The current UI has no drag-to-load entry for slots.
 
@@ -311,21 +380,28 @@ receipt path applies. The criterion is that the row indices of the member tracks
 
 \section{Plugins, SFZ and the Sample Library}
 
-\subsection{VST3 and ARA: scan, load, bind}
+\subsection{VST3 / CLAP and ARA: scan, load, bind}
 
 The plug-in entry lives in the mixer's device rack: the ``Plug-in'' button on the local
 action row, or ``+ Plugin \& ARA…'' on an empty device chain. The ``Plug-in \& ARA''
-panel puts VST3 on the left and ARA on the right:
+panel puts the plug-ins (VST3 and CLAP) on the left and ARA on the right:
 
 \begin{enumerate}
   \item \textbf{Scan}: enter one or more directories in Extra scan directories
         (separate them with semicolons) and click Scan. The app also reads the
-        standard VST3 locations; a broken module does not abort the whole scan but
+        standard VST3 and CLAP locations (CLAP plug-ins load only through this
+        panel); the scan count adds both kinds together. A broken module does not
+        abort the whole scan but
         stays in the list as a red Failed row with its reason.
+        CLAP effects are listed in the same table from that same scan pass over the same directories.
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
         and no other default plugin is substituted.
-  \item \textbf{Real-time limit}: the panel states: "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Do not read "loaded" as "already processing your live performance".
+  \item \textbf{Real-time limit}: the panel states: "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Do not read "loaded" as "already processing your live performance". "Loaded" does not mean the same for the two formats: a loaded CLAP already sounds live; a loaded VST3 is executed only in offline export and full-song preview.
+
+  \item \textbf{Real-time playback}: the panel states that ``VST3 instruments/effects and CLAP effects (first per track) all execute during live playback; offline export and full-song preview run the loaded plugin chain in order (first instrument + all effects per track)'' (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). VST3 runs live in a separate child process; if the plugin crashes, times out, or hits a protocol error, that track is bypassed and the panel reports the error, with no silent substitution of another sound. Offline export and full-song preview likewise use out-of-process isolation. A successful load now enters the real-time chain, instead of the old ``registration only, no execution'' behaviour. The full rules on scanning, isolation, the failure ledger, and loadable roots are in the instruments manual ch07.
+
+  \item \textbf{Real-time limit}: the panel states: "VST3 instruments/effects and CLAP effects all execute during live playback (CLAP first per track); offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Once loaded, live performance runs through the plugin.
   \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
         (BPM), loop count and optional mute, then click Bind. Select a session and
         click Query to see analysis status, regions, head/tail and note count. Set
@@ -336,9 +412,26 @@ panel puts VST3 on the left and ARA on the right:
 In this version the VST3 scan and load entry exists only in the GUI ``Plug-in \& ARA''
 panel; the CLI has no corresponding plugin switch. At most 64 ARA sessions are kept
 at once; unbind one before adding more.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Platform & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Plug-in search paths: standard directories and environment variables}
+\label{tab:ch03-plugin-paths}
+\end{table}
 
-The status line above the list is a hard-coded Chinese UI string and is not
-translated into English; it reads ``扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用''.
+Two environment variables, \texttt{YEBAN\_VST3\_PATHS} and \texttt{YEBAN\_CLAP\_PATHS}, list extra plug-in roots. In the plug-in path check they come before the standard directories above, so a plug-in or scan directory outside the standard locations is accepted only after its root is added there. The separator differs between the two places: Extra scan directories always splits on semicolons, while the two environment variables use the platform PATH separator---semicolons on Windows, colons on macOS and Linux.
+
+
+The status line above the list shows the counts in the current language; it reads ``Scanned N classes: X usable, Y failed, Z skipped (controller/compat classes), W disabled''.
 The skipped and disabled parts are omitted by default; once any plugin is disabled,
 both are printed together (the skipped count may be 0); extra scan
 directories that do not exist are named one by one.
@@ -346,17 +439,35 @@ directories that do not exist are named one by one.
 \textbf{Disable and re-enable}: every ``available'' row has a ``Disable'' switch.
 A disabled entry becomes ``disabled''; it no longer counts as available and cannot
 be loaded. Pressing ``Enable'' on a disabled row starts a new scan right away so
-the entry counts again.
+the entry counts again. The disabled list (blacklist) is stored in the local
+settings file \texttt{settings.json} under the \texttt{plugin\_status} key;
+it is local configuration and is not saved with the project file. Deleting
+the \texttt{plugin\_status} key from \texttt{settings.json} clears the
+whole list, and a missing key is treated as an empty list. To enable
+everything again, press ``Enable'' on each disabled row, or delete the key
+and scan again.
+Failures are only recorded in the ledger; they do not automatically disable or blacklist a plugin — disabling is manual only.
+
+the entry counts again. Disabling has two levels (class-level / module-level), with a
+cap of 512 entries; both disabling and enabling trigger a rescan, and plugins that
+fail to scan are pinned to the top as red ``Failed'' rows. The authoritative rules
+for the two disable levels, the 512 cap, and the failure ledger (\texttt{plugin-failures.json})
+are in the instruments manual ch07 and are not repeated here.
+
+\textbf{Loadable roots}: the loadable scope for VST3 is the platform default roots plus the roots in
+the \texttt{YEBAN\_VST3\_PATHS} environment variable; the panel's ``Extra scan directories'' affect scanning only, not loading ---
+a directory you enter there can be scanned but may not be loadable. CLAP does not check VST3 roots.
+For details, see the instruments manual ch07.
 
 \textbf{Scanning again}: there is no separate ``Rescan'' button — pressing
 ``Scan'' again after changing the directories is the rescan. If a scan is still
-running, the second click is refused with ``扫描尚未结束…'' (a hard-coded Chinese UI string, not translated); the request
+running, the second click is refused with ``Scan not finished yet…''; the request
 is neither queued nor silently dropped.
 
 \textbf{What an unusable plugin looks like}: loading a ``failed'' or ``disabled''
-row is refused; the red row reads ``插件不可用，拒绝装载: …'' (a hard-coded Chinese UI string, not translated) and no
+row is refused; the red row reads ``Plugin unavailable, load refused: …'' and no
 other plugin is substituted. Opening a project gives no missing-plugin notice —
-you only find out when you actually load on that track.
+you only find out when you actually load on that track. Failures are recorded in the plugin failure ledger (\texttt{plugin-failures.json}, in the same directory as \texttt{settings.json}), and failed rows are shown first on the next scan.
 
 Three more rules govern plugin hosting in offline renders. Effects are not
 "first only": every non-bypassed external effect with a plugin binding on a track runs in
@@ -369,6 +480,16 @@ misreported as not executed, while the MCP \texttt{unhosted\_external\_devices} 
 also has a home: the state snapshot taken at load time travels into the project with the
 binding and is restored before rendering; a damaged snapshot or a failed restore is a loud
 failure, never a silent render with default state.
+
+\textbf{Standard scan directories}: the panel scan reads these platform standard directories (Linux and macOS each have a user directory and a system directory; Windows has only the single directory under \texttt{COMMONPROGRAMFILES}, with no per-user directory):
+\begin{itemize}
+  \item Linux: VST3 \texttt{\textasciitilde/.vst3}, \texttt{/usr/lib/vst3}; CLAP \texttt{\textasciitilde/.clap}, \texttt{/usr/lib/clap}.
+  \item macOS: VST3 \texttt{\textasciitilde/Library/Audio/Plug-Ins/VST3}, \texttt{/Library/Audio/Plug-Ins/VST3}; CLAP \texttt{\textasciitilde/Library/Audio/Plug-Ins/CLAP}, \texttt{/Library/Audio/Plug-Ins/CLAP}.
+  \item Windows: VST3 \texttt{\%COMMONPROGRAMFILES\%\textbackslash VST3}; CLAP \texttt{\%COMMONPROGRAMFILES\%\textbackslash CLAP}.
+\end{itemize}
+\textbf{What the environment variables actually do}: \texttt{YEBAN\_VST3\_PATHS} and \texttt{YEBAN\_CLAP\_PATHS} (several directories separated by colons on Unix, by semicolons on Windows) are \textbf{not} read by the GUI panel scan --- the panel scans only the standard directories above plus the directories entered as extra scan directories, so setting these variables will not make the panel list any more plug-ins. What they do join is the plug-in root list shared by the load-admission gate and ARA sessions: when a VST3 plug-in is loaded, its canonical path must lie inside one of those roots or the load is refused. The recovery path is this: if a plug-in is found through an extra scan directory but then refused at load time for lying outside every root, being found does not by itself admit it; add the directory containing the plug-in to \texttt{YEBAN\_VST3\_PATHS}, relaunch the app (the variable must be set before launch), and load again, or move the plug-in into one of the standard directories above. A \texttt{.clap} file is not root-contained at load time (only its extension and existence are checked), but the panel still looks for CLAP only in the standard and extra scan directories, so enter a CLAP location outside the standard places as an extra scan directory.
+
+\textbf{Isolation-subprocess watchdog}: offline rendering runs each loaded plug-in in an isolation subprocess, and every command has a watchdog with a default timeout of 5 seconds; on timeout the subprocess is killed, the render fails loudly, and there is \textbf{no} fallback to in-process hosting. \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} (a positive integer number of milliseconds, set before launch) adjusts that timeout; unset, zero, or an invalid value keeps the 5-second default. The scan-time probe subprocess (when the probe binary is present) has its own default timeout of 3 seconds, adjusted the same way by \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}; a timed-out probe is killed and recorded as a failed row. There is no bit-bridge: a plug-in built for a different architecture (for example a 32-bit plug-in in a 64-bit host) is not bridged into the host; use a native build matching the host architecture.
 
 \subsection{Editing Plug-in Parameters and the Parameter Contract}
 
@@ -495,9 +616,41 @@ Parameter & Unit & Range & Default \\
 \bottomrule
 \end{longtable}
 
+Ping-pong delay semantics (beyond the table values): with sync on, the delay
+time is \texttt{time\_s = 60/bpm} $\times 4 \times$ \texttt{num/den} (times
+$1.5$ when dotted), where \texttt{num/den} counts a whole note as 1; num and
+den are first clamped to $1\ldots16$, then rounded, and the result is clamped
+to $0.001\ldots2.0$ s. The conversion happens at projection time and is not
+recomputed at block boundaries. The default $3/8$ dotted equals $2.25$ quarter
+notes. With \texttt{delay\_mix = 0} the whole stage is not built; one-click
+insertion in the interface sets \texttt{delay\_mix} to $0.3$, unlike the
+contract default of $0.0$. The four sync parameters
+(\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) can currently be
+chosen as automation targets but have no effect on playback (a known defect
+with a separate code fix dispatched; do not rely on it until that lands);
+automation of the other \texttt{delay\_*} parameters works normally. With
+ping-pong on, the input is downmixed to mono into the left line, so the first
+repeat is on the left and later repeats alternate left/right through cross
+feedback; with ping-pong off the two lines are independent and keep the stereo
+image. \texttt{delay\_damp} at $0$ keeps repeats bright; at $1$ each repeat
+loses much of its high frequencies. Feedback is capped at $0.95$ to prevent
+self-oscillation. The effective maximum of \texttt{delay\_time\_s} shrinks
+with sample rate: the line holds at most $192000$ samples, about $1.0$ s at
+$192$ kHz, and excess is clamped. Changing the delay time glides the read tap
+to the new position (a tape-like pitch sweep); while the line is still all
+zero and the input is silent it jumps straight to the target with no glide.
+There are six parameter aliases: \texttt{delay\_time}, \texttt{delay\_fb},
+\texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} and
+\texttt{delay\_sync}.
+
+The four delay-sync parameters (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) are static settings only, converted to a delay time at projection time; they cannot be automation targets. An automation lane drawn for them has no effect and is reported as having no landing point (residual). The other \texttt{delay\_*} parameters automate normally.
+
 A misspelled parameter name fails loudly at write time when it is close enough: within an edit distance of 2 of a recognised name (for example \texttt{eq\_low\_gian} against \texttt{eq\_low\_gain}), the write is refused with the nearest suggestion. A more distant unknown name (for example \texttt{reverb\_mix}) does not silently take effect; it lands in the read-back \texttt{unrecognisedParams}.
 
 \subsection{SFZ and sample-library management}
+
+What this section calls the sample library is the \textbf{Sound Library Manager} panel opened from Settings $\to$ Sound Library Manager...; the manual keeps the term “sample library”, but the interface never uses that word.
 
 Settings $\to$ Sound Library Manager... separates installed content from downloads:
 
@@ -540,18 +693,24 @@ field binds with SET and unbinds with CLR. The menu entry reads the module path
 \texttt{Yeban/ui-instrument.sfz} under the documents directory). To pick an
 arbitrary file, the mixer path field and its browse button are more direct.
 
-If samples referenced by an SFZ are missing, the load entry \textbf{refuses the load}:
-the receipt says ``Missing samples N: <names> (N in total, first 5 listed)''
-and offers the next step ``download the sample library / fix the sample= paths /
-switch instruments''; a half-broken instrument is never attached to the track, and
-the project still opens. The pre-load probe plays a 440 Hz in-memory sine; it only
-answers ``will this note sound'', not what the real timbre is.
+When an SFZ references missing samples, the load entry \textbf{refuses to load}: the receipt reads “装不了：<name> 缺样本（N 个文件：<first 8 names>……）—— 点右侧“下载采样库”补齐后重试” — that is, “cannot install: <name> is missing samples (N files: …) — use Download Sample Library on the right and retry”. Only the first 8 file names are listed; more than 8 ends with “…… ”. A half-broken instrument is never mounted on a track and never stops the project from opening. The pre-load probe uses a 440 Hz in-memory sine, which answers only “will this note sound”, not the real timbre.
 
-\textbf{Missing samples in an already-mounted instrument}: when samples are missing after the instrument is already attached to a track, the whole project still opens normally. The engine marks such regions with a ``no sample'' sentinel: each affected region is \textbf{silenced individually} and counted in \texttt{silentRegionCount}, while other regions keep sounding (no substitute sample, no broadcast to the first sample). The load/bind receipt lists each missing sample name with a distinguishable reason in four classes: \texttt{not\_found} (file absent), \texttt{unsupported} (format unsupported --- the decoder cannot recognise the container, or this build did not enable that codec), \texttt{escape} (the path escapes the sample-library sandbox; \texttt{sample=} crosses the instrument root), \texttt{other} (file present but read/parse failed: truncation, invalid fields, bad frames, I/O). Every entry carries the reader's original message (never collapsed to one generic ``unreadable'' line).
+\textbf{Missing samples in an already-mounted instrument}: when samples are missing after the instrument is already attached to a track, the whole project still opens normally. The engine marks such regions with a ``no sample'' sentinel: each affected region is \textbf{silenced individually} and counted in \texttt{silentRegionCount}, while other regions keep sounding (no substitute sample, no broadcast to the first sample). The load/bind receipt lists each missing sample name with a distinguishable reason in four classes: \texttt{not\_found} (file absent), \texttt{unsupported} (format unsupported --- the decoder cannot recognise the container, or this build did not enable that codec), \texttt{escape} (the path escapes the sample-library sandbox; \texttt{sample=} crosses the instrument root), \texttt{other} (file present but read/parse failed: truncation, invalid fields, bad frames, I/O). Every entry carries the reader's original message (never collapsed to one generic ``unreadable'' line). Keep the two paths apart: the engine/load path is the one above --- a region with missing samples is silenced individually and counted in \texttt{silentRegionCount}; export and the \texttt{--sfz} bypass take the other path --- such a region \textbf{falls back to a 440 Hz sine} and the export receipt marks \texttt{fallback=sine(missing=N)}; it is not silenced.
+
+The library root comes from \texttt{YEBAN\_SAMPLE\_LIBRARY} (non-empty means verbatim, re-read on every call); otherwise the platform preset applies: macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (default \texttt{\textasciitilde/.local/share/yeban/samples}), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. The instrument list comes from filtering \texttt{assets/samples/manifest.json}, not from scanning directories, so an SFZ you drop in yourself does not show up; an unparseable manifest silently yields an empty list, the result is cached for 2 seconds and refreshed in the background, and a manifest swap while running needs a restart. Relative SFZ paths are resolved in the order project directory → library root (with the \texttt{assets/samples} prefix stripped) → asset/repository root → working directory; absolute paths are used as-is; when everything misses the error lists each candidate, historical paths are redirected exactly, and an SFZ beside the project shadows the library copy (this order does not apply to \texttt{sample=} sandbox resolution). With gaps, the rescue dialog opens automatically, “Ignore, do not remind again” is per project, and its six entries are download original / same-kind candidate / local SFZ / retry scan / copy reason / sound management, where the Kind guess can be wrong. Before installation the hint reads “采样库未安装，点此下载（9.4 GiB）”; installed means the stamp \texttt{.yeban-samples-installed.json} exists or the manifest list is non-empty, and the rack button swaps in place from “download” to “verify”.
+
+\textbf{Voice pool, polyphony, pitch bend and portamento}: each track's SFZ voice pool is fixed at 16 slots (\texttt{SFZ\_VOICES\_PER\_TRACK}, not configurable). When the pool is full, the victim is chosen as ``not fading out $\to$ oldest trigger order $\to$ smallest index'', given a 3 ms exponential fade, then replaced; if no voice can be stolen, the new note is dropped and counted in \texttt{dropped}, i.e.\ it does not sound. The polyphony opcodes stack with the 16 slots and apply first at trigger time: \texttt{note\_polyphony} caps simultaneous voices for the same key $\times$ group (0 = unlimited); with \texttt{note\_selfmask} on (the default) only older voices no louder than the new note give way, with off every same-key voice gives way; \texttt{polyphony} (alias \texttt{polyphony\_group}) caps the total across pitches within one group (0 = unlimited). The order is \texttt{note\_polyphony} first, then \texttt{polyphony}, then a free slot or stealing. Pitch-bend range is declared per region in the SFZ file: \texttt{bend\_up} defaults to +200 cents, \texttt{bend\_down} to $-200$ cents, endpoints $\pm9600$ cents; regions on one track may differ; the 7-bit wheel centres at 64, up is \texttt{up $\times$ (wheel$-$64) / 63} and down is \texttt{down $\times$ (64$-$wheel) / 64}. There is no bend-range control in the interface. Portamento is not a standalone opcode; it is driven by the SFZ v2 pitch flex envelope (an \texttt{egN\_*} subset): the reference is the previously triggered note, the first note does not glide, and both legato and non-legato glide; inputs are \texttt{egN\_pitch\_oncc140} (signed semitone difference) or \texttt{egN\_pitch\_oncc141} (absolute value), \texttt{depth} is cents per semitone, \texttt{time1} is seconds (0 = immediate, modulatable via \texttt{egN\_time1\_onccY}); there is no global switch, so remove \texttt{egN\_pitch\_oncc14x} to stop it. Only one voice glides at a time (a single \texttt{porta\_slot}); a new note takes over and the previously gliding voice returns to its original pitch on the next frame. Portamento here means sampler glide, not the Chapter 8 MIDI-export folding of automation glide into the pitch-bend curve. With several sound sources on one track the engine arbitration is drum machine $>$ SFZ $>$ polyphonic instrument; bypass the other side to hear the ignored one.
+SFZ has four named extended CC constants; all of them are greater than 127, which places them in the SFZ/ARIA extension layer rather than the standard MIDI 0--127 controllers, so they never appear in the CC mapping table of the automation chapter. When they are used as a modulation target such as \texttt{*\_ccN}, they are interpreted as follows:
+\begin{itemize}
+  \item CC 135 unipolar random: $0..=1$, read as $\text{raw}/127$;
+  \item CC 136 bipolar random: $-1..=1$, read as $\text{raw}\cdot 2/127-1$;
+  \item CC 140 semitones (coarse): 1 step = 1 semitone, read as \text{raw};
+  \item CC 141 semitones (fine): 1 step = 0.5 semitone, read as $\text{raw}/2$.
+\end{itemize}
 
 \section{Playhead and View Following}
 
-The playhead position comes from the engine: every frame the engine publishes \texttt{transport.position\_ticks} (the audio clock), and the arrangement view only draws the line at that reading and decides how to scroll. Keeping the two layers apart means stopping, pausing, seeking and manual scrolling never change the engine's playback position; they only re-align the view.
+The playhead position comes from the engine: every frame the engine publishes \texttt{transport.position\_ticks} (the audio clock), and the arrangement view only draws the line at that reading and decides how to scroll. Keeping the two layers apart means view scrolling and seek display only re-align the view. But mind how you stop: \texttt{Space} stops/pauses and keeps the playhead where it is; the explicit Stop button stops and returns to 0; \texttt{Enter} / return-to-start also goes back to \texttt{001.01.000}.Saving the project records the current playhead tick; reopening the project restores that position; a new project, or one with no record, starts from 0.
 
 The arrangement has two following modes:
 \begin{itemize}
@@ -563,14 +722,18 @@ Both modes share one attach/detach rule: while stopped or paused the view never 
 
 Automation lane labels follow the playhead too: each lane's current value is recomputed on every step from the engine reading, and after a seek it follows the engine's actual reading rather than the project start or a stale value.
 
-Where the switch lives: this version selects the mode through the setting \texttt{scroll\_in\_play} (\texttt{false} = Classic Catch, the default; \texttt{true} = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists.
+Where the switch lives: this version selects the mode through the setting \texttt{scroll\_in\_play} (\texttt{false} = Classic Catch, the default; \texttt{true} = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists. The internal commands \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} have a handler branch, but no menu, command-palette or interface entry reaches them, so they cannot be triggered; the mode is restored from the setting at startup. Switching mode does not by itself move the current view offset; the next follow step aligns to the new mode.
+\subsection{Playback markers}
+A playback marker is a location point on the timeline. It is neither a section marker (which divides the song structure) nor a punch point (which delimits where recording starts and stops): a playback marker only serves navigation. The controls sit at the right of the transport bar --- \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Rename and Marker list; on a narrow bar they move into the \ldots{} overflow menu. \texttt{+} adds a marker at the current playhead, with the default English label \texttt{Marker N} (not localized in code); markers are saved with the project. \texttt{>} jumps to the next marker strictly after the current tick and \texttt{<} to the previous marker strictly before it; neither wraps around. \texttt{-} deletes only a marker exactly at the playhead; Rename edits the marker at the playhead or the nearest one before it. The marker list is sorted by tick ascending, and clicking a row jumps to that marker. Playback markers have no menu item and no default shortcut.
 \section{Track Freeze: What Is Locked and What Still Moves}
 
 A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs). An older project without the key loads as
-\emph{not frozen} (\texttt{TrackV3::is\_frozen()}).
+\emph{not frozen}.
 
 Freezing renders the track offline into a baked audio signal. Playback then reads
 that bake: the track still sounds, but its content is treated as locked.
+
+Send edges do not enter the freeze bake: the bake clone drops the send edges of the frozen track and its downstream, the live project keeps those sends, and playback and export recompute sends in real time.
 
 While a track is frozen, the model rejects \textbf{content changes}: adding,
 deleting, moving or changing the velocity of notes; creating, moving, trimming,
@@ -584,7 +747,7 @@ fader of a frozen track is not greyed out in the mixer. A rejected edit names th
 lock and tells you to unfreeze first.
 
 The GUI has freeze and unfreeze entries: the menu item ``Freeze / unfreeze current
-track'' and the FRZ button on the transport bar
+track'' in the File menu and the FRZ button on the transport bar
 (\texttt{workspace-freeze-track-button}); both toggle the freeze state of the
 currently selected track. A project containing \texttt{frozen:true} opens
 normally and can also be unfrozen from the interface. The MCP tools
@@ -596,6 +759,24 @@ with a clear hint.
 injected. The track falls back to its live source instead of becoming silent, and
 the report names the track and the exact reason. A missing bake is therefore a
 visible state, not silent data loss.
+
+\textbf{Bake cache key:} A bake has a cache key: the key covers this track's content, the clips it references, tempo and tempo map, time signature, and audio configuration, and any change triggers a re-bake. If the track has incoming edges (other tracks send signal to it), the key falls back to a summary of the whole project.
+
+\textbf{All-audible rendering:} A bake renders in the ``all audible'' state: current mute, solo, and solo-safe settings do not affect the bake content, and inserts on the master chain do not take part in the bake.
+
+\textbf{Bake file:} The bake file lives in the system temporary directory as \texttt{yeban-frozen-bake-<track id>.wav} and is not saved with the project; it is always stereo, at the project's sample rate, 32-bit float, and is not normalised.
+
+\textbf{Master bus:} The master bus cannot be frozen.
+
+
+
+\textbf{No bounce-in-place:} Yeban has no ``bounce to a new track / consolidate in place'' entry; despite its name, the \texttt{track:freeze-bounce} action only freezes and does not bounce. \textbf{Bake scope:} sends, the master and downstream devices, fader, pan, delay and phase are not baked in; they are applied live at playback --- freezing prints only the track's own content. The bake is a Float32 stereo WAV in the system temporary directory, \texttt{yeban-frozen-bake-<track>.wav}; it does not travel with the project and cannot be backed up or migrated as project material. \textbf{Two boundaries:} an empty track can be frozen, but its bake reports \texttt{NoAudibleContent} and playback falls back to the live source; the master bus cannot be frozen (it is the output, not a freezable source), so pressing FRZ with the master selected is refused. \textbf{Send gain has two paths:} editing it via the \texttt{SendGain} target of \texttt{SetParam} is allowed, while editing a send edge's gain via \texttt{SetRoutingGain} is refused whenever the edge touches a frozen track --- the statement above that send gain is outside the lock applies only to the first path.
+
+Bake scope and export: the master bus cannot be frozen. A track with no audible content (an empty track, or a bus with no feeding content) fails to bake instead of producing silence. A source track's bake contains that track through its own insert chain; a bus bake contains the feeding ancestors up to that bus. Sends from the frozen and downstream path, downstream devices and mastering are not baked: fader, pan and send gains are computed live during playback. The bake is a playback cache only: a temporary WAV at \texttt{yeban-frozen-bake-<track>.wav} in the system temp directory, keyed on the track, its clips, tempo, time signature and audio config (the whole project when the track has incoming edges), so changes there invalidate it. Offline export does not reuse the bake; it re-renders live, so random or free-running effects may differ between frozen playback and export.
+
+\textbf{When the bake cache expires:} The bake lives only in memory; unfreezing discards it, and reopening the project bakes again. Each frozen track's cache key is a hash of: the track itself (device chain, automation and clip placements), the clip-pool entries it references, the base \texttt{bpm}, the \texttt{tempo\_map}, the time signature and the \texttt{audio\_config} (\texttt{bake\_cache\_key\_for\_track} in \texttt{crates/yeban-app/src/freeze\_bake.rs}). An unchanged key reuses the bake; a changed key re-bakes at the next engine snapshot. So changing this track's volume, pan, send gain, name or color is not locked by freezing, yet still triggers a re-bake; so do edits to shared clip-pool entries, the tempo map, the time signature or the audio configuration. Editing other, unrelated tracks does not. Exception: if the track has incoming routing edges, the key degenerates to a hash of the whole project, and any project change re-bakes it. A bake failure is also remembered under the same key: it is not retried while the key stays the same, only after a change that moves the key.
+
+\textbf{No freeze switch on the command line:} The CLI parameter surface (\texttt{crates/yeban-app/src/cli.rs}) has no \texttt{--freeze}, \texttt{--unfreeze} or bounce switch; freezing and unfreezing work only through the GUI menu, the FRZ button or the MCP tools above. Do not invent such flags in scripts; unknown arguments are rejected loudly.
 
 
 \section{Help Topic Mapping}
@@ -611,11 +792,15 @@ Section & Help topic \\
 Track types / track header & \texttt{tracks-types-header} \\
 Create clips & \texttt{clips-create} \\
 Move, resize, cut/copy/paste & \texttt{clips-move-resize} \\
+Trim, Merge and Multi-select Editing & \texttt{clips-merge-multiselect} \\
+
+Clipboard (three in-process kinds) & \texttt{clipboard-in-process} \\
 Merge and multi-select editing & \texttt{clips-merge-multiselect} \\
 Clip parameters / launch matrix & \texttt{clips-launch-matrix} \\
 Cross-track drag and track change & \texttt{clips-cross-track} \\
 Plugins and ARA: scan, load, bind & \texttt{plugins-ara-panel} \\
 SFZ and sample-library management & \texttt{sfz-sample-library} \\
+Track freeze & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

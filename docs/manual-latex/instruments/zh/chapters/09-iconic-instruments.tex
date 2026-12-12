@@ -151,8 +151,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；
 《Ready to Die》《The Blueprint》《Enter the Wu-Tang》是常见参照专辑。
 
-\textbf{听感指纹}：不是某一种鼓声，而是一种“手感”：采样有颗粒、切片
-按瞬态切、演奏带轻微前後错位；鼓垫的力度与音序器的微时值共同决定律动。
+\textbf{听感指纹}：不是某一种鼓声，而是一种“手感”：采样有颗粒、切片（onset：起音点，即近似的瞬态位置）按瞬态切、演奏带轻微前後错位；鼓垫的力度与音序器的微时值共同决定律动。
 把 MPC 只当成“音色包”会丢掉它最重要的一半。
 
 \textbf{夜半落点}：需要自备素材，切片链路可用。夜半没有十六个鼓垫，
@@ -163,6 +162,12 @@ DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；
 \texttt{Acoustic Boom Bap}（默认 90 BPM）；要 MPC 那种轻微拖拽，
 在钢琴卷帘里把弱拍音符手动前後移，或用音符的
 \texttt{micro\_timing\_ticks} 字段（当前界面没有专门的 MPC swing 面板）。
+\textbf{切片变形}：批处理切片可用 \texttt{--slice-transform} 对每片施加一种变形；缺省 \texttt{none}，不变形。\texttt{tape:<比值 0.25..=4>} 为变速变调（比值大于 1 时更快、更高）；\texttt{shift:<音分 -1200..=1200>} 为移调，时长不变；\texttt{stretch:<比值 0.25..=4>} 为时间拉伸，音高不变。
+
+
+批量的层合成与音准校正另有出口：\texttt{--edit-samples} 直接吃采样目录或 \texttt{.sfz}，产物写到 \texttt{--sample-edit-out}；细节见第 4 章「批量采样编辑（CLI）」。
+
+显式切点用 \texttt{--slice-cuts 0.50,1.25}：它覆盖 onset 检测，从第 0 帧起切，什么都不丢。onset 模式下，\texttt{--slice-min-gap-ms}（缺省 80）限制相邻切点的最小间隔，\texttt{--slice-threshold-db}（缺省 $-50$）设定绝对检测底线；\texttt{--slice-base-key}（缺省 60）是第 0 片的根音，之后每片升高一个半音。onset 模式从检测到的第一个 onset 开始切，之前的音频不会写入任何切片；若一个 onset 都没检出，则得到一整段 WAV。
 
 \textbf{边界}：切片是音频文件操作，不是工程内的鼓垫演奏；夜半没有
 MPC 的 16-pad 打击界面，也没有“MPC swing”旋钮。采样素材必须已获授权，
@@ -440,9 +445,10 @@ Leslie 旋转扬声器用双速旋转的喇叭制造 Doppler 与幅度调制。
 
 夜半的切片出口是批处理：\texttt{--slice-audio} 按 onset 生成
 每片 WAV 与一份 SFZ，采样器加载后由 MIDI 音符触发；swing 或
-微时值应加在 MIDI 触发层，而不是指望切片自动重排。要保留
-原鼓loop的律动，切点应选在瞬态之间；要重排律动，先切干净，
-再在钢琴卷帘里移触发点。
+微时值应加在 MIDI 触发层，而不是指望切片自动重排。要保留原鼓loop的律动，靠 onset 检测把切点落在瞬态上（切点由检测自动
+决定，没有手动选切点的界面；只能用 \texttt{--slice-min-gap-ms} 与
+\texttt{--slice-threshold-db} 调检测，或改用 \texttt{--slice-cuts}
+显式给切点，见第 4 章）；要重排律动，先切干净，再在钢琴卷帘里移触发点。
 
 \subsection{为什么 707 与 909 的“金属”不一样}
 \label{sec:iconic-why-707-909}

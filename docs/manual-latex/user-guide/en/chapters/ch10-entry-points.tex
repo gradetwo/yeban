@@ -27,6 +27,8 @@ could go stale.
 
 Start it with \texttt{yeban-tui [project.yeban]} (no argument opens the demo project); \texttt{yeban-tui --write-demo <path>} writes the demo project (with assets) as a \texttt{.yeban} file and exits; \texttt{yeban-tui --help} prints usage and a key summary, and the full keymap table lives in the crate's README. The TUI shares the engine host, project read/write and shortcut policy table with the GUI; only the presentation layer differs.
 
+The TUI clipboard is separate from the GUI: clips and notes each have their own clipboard (Ctrl+C copy, Ctrl+V paste, Ctrl+X cut, acting on the clip grid or the note view depending on focus), clip paste lands at the bar cursor on the selected track and note paste lands at the cursor tick inside the note view; the TUI has no automation clipboard and does not interchange with the GUI clipboard.
+
 \begin{table}[htbp]
 \centering
 \caption{What each entry point suits}
@@ -54,11 +56,21 @@ chapter is a guide, not a replacement. Common entries:
   \item[\texttt{--open <path>}] Open a given project directly (GUI or batch).
   \item[\texttt{--export-wav}] Export the full mix (WAV/FLAC/MP3/OGG by suffix); pair with \texttt{--wav-frames} to set render length in frames, \texttt{--render-threads} to control parallel offline render concurrency, and \texttt{--loudness-target}, \texttt{--true-peak-ceiling} and \texttt{--mastering-clipper} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
   \item[\texttt{--export-stems <dir>}] Export stems in parallel with the same backend as the MCP tool; \texttt{--stems-track-ids} (a ULID list) limits it to the listed tracks, and \texttt{--render-threads} controls concurrency.
+  \item[\texttt{--export-lyrics <path.lrc>}] Export the Lyrics timeline as LRC (see Chapter 8); one \texttt{exported-lyrics:} receipt line.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
+  \item[\texttt{--export-musicxml <file>}] Write the current project as MusicXML text (see “MusicXML export” in the export chapter); one part per MIDI track with notes, loops export only the first pass, and an existing target is refused with not a single byte written.
   \item[\texttt{--export-song-overview}] Export the whole-song overview (implementation column order: tension, note density, frequency bands, with an anomaly summary); \texttt{--export-song-overview-html} exports a visual HTML report, and \texttt{--overview-score-only} outputs the score-only overview.
   \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the evaluated result of the same shortcut policy table as the GUI's Help $\to$ Keyboard Shortcuts).
   \item[\texttt{--headless}] Run on a machine without a display.
 \end{description}
+
+\subsection{Interface language: \texttt{--lang}, first-launch detection, live switching}
+
+\texttt{--lang} takes nine canonical values, \texttt{zh-CN}, \texttt{en-US}, \texttt{fr-FR}, \texttt{es-ES}, \texttt{pt-BR}, \texttt{ja-JP}, \texttt{ko-KR}, \texttt{ru-RU} and \texttt{de-DE}, each with a short alias \texttt{zh}, \texttt{en}, \texttt{fr}, \texttt{es}, \texttt{pt}, \texttt{ja}, \texttt{ko}, \texttt{ru} and \texttt{de}. Canonical value and alias are equivalent; a typo is refused as a usage error (exit code 2) and never silently falls back to the default language.
+
+Language at startup is decided in four levels: the command-line \texttt{--lang} ＞ the stored choice ＞ automatic system-language detection ＞ \texttt{zh-CN}. Detection has an order of its own: the macOS preferred interface language ＞ the Windows user locale ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}, taking the first non-empty one and matching only the language segment (both \texttt{fr\_FR.UTF-8} and \texttt{pt-BR} are recognised); anything unrecognised falls back to \texttt{zh-CN}. The detection result is written to settings only when neither \texttt{--lang} nor a stored choice exists; once written, later launches use the stored-choice level and stop detecting again.
+
+Switching language while running needs no restart: after you pick another language in the language menu, the current window relabels in place — menus, panels, the status bar and even derived text that is recomputed per language, such as the automation-lane vertical axis, switch immediately; the choice is saved asynchronously and reused on the next launch. This version has no separate regional-format setting (date, number, currency formats); those follow the interface language and have no switch of their own.
 
 \subsection{Know the feature gates}
 
@@ -69,6 +81,43 @@ still need \texttt{--enable-mcp-http} or the environment variable
 switch yields a usage error naming the feature (exit code 2), never a silent ignore.
 Experimental exports such as \texttt{--export-als} and \texttt{--export-logic} are off
 by default and only compile when requested. There is a separate third gate: the UI control plane uses \texttt{--enable-ui-mcp-http} (the \texttt{ui/*} namespace, \texttt{/ui-mcp} endpoint), a different switch from the domain MCP's \texttt{--enable-mcp-http} (\texttt{yeban_*}, \texttt{/mcp}).
+
+\textbf{Developer measurement leg and PDC readings}: the roundtrip measurement leg is not part of
+the product UI; it exists only as an example binary —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (seven switches, six exit
+codes, one machine-readable \texttt{BENCH} line); its caveats and red lines are in
+chapter~\ref{ch:troubleshooting}. Plugin delay compensation exposes four readings through MCP stage 29:
+\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
+\subsection{Version, licence and ``About''}
+
+The command line is the only place to read the version: \texttt{yeban-app --version}
+(or \texttt{-V}) prints one line with \texttt{yeban-app} and the version string. It is a
+short-circuit command: it prints and exits at once, without the handshake line. The GUI
+has \textbf{no} ``About'' dialog and no menu entry for it --- check the version on the
+command line.
+
+Licensing and attribution are three files at the repository root, and all three matter:
+\texttt{LICENSE} holds the GNU GPL version 3 text (\texttt{GPL-3.0-only});
+\texttt{NOTICE.md} is the copyright and attribution notice (the copyright line plus
+third-party credits, grouped as bundled in the default build, fetched on demand, and
+external programs); \texttt{THIRD_PARTY\_LICENSES.md} is the dependency licence audit
+table, whose machine list is \texttt{docs/ledger/dependency-licenses.md} and which
+\texttt{scripts/gates/license\_inventory.py --check} keeps from drifting in CI.
+
+Yeban needs \textbf{no activation}: no serial number, no licence server, no trial
+period --- every feature works as soon as it is installed.
+
+The version string comes from the same source as \texttt{writer\_version} inside a
+project: if \texttt{YEBAN\_BUILD\_VERSION} is set at build time it wins, otherwise the
+Cargo package version is used. Saving a project records the writer version that wrote
+it, which version gates and interoperation read.
+
+A project also carries three attribution fields: \texttt{author} (author, empty by
+default), \texttt{license} (optional, for example \texttt{GPL-3.0-only}) and
+\texttt{attribution} (optional, the sentence-case form of the credit). At asset level
+\texttt{AssetMetadata.license} is \textbf{required} and auditable item by item.
 
 \section{MCP}
 
@@ -104,7 +153,7 @@ red line. \texttt{yeban-mcp}'s own \texttt{mcp-http} is never in its default fea
 
 \subsection{Don't trust hand-copied tool counts}
 
-The current build registers \textbf{55} domain MCP tools (10 documented core tools + 45 extension tools); for the exact live list and future additions, always read the constants in \texttt{crates/yeban-mcp/src/tools.rs} and the enum in \texttt{schemas/mcp-tools.schema.json}.
+The current build registers \textbf{56} domain MCP tools (10 documented core tools + 46 extension tools); for the exact live list and future additions, always read the constants in \texttt{crates/yeban-mcp/src/tools.rs} and the enum in \texttt{schemas/mcp-tools.schema.json}.
 
 The SVS singing tools (\texttt{synthesize_singing} / \texttt{svs_job}) are an MCP client of
 an external Lingren SVS service, not a provider injected by the host: the MCP
@@ -112,6 +161,85 @@ server submits a score and polls the job over HTTP. A failed submission reports
 \texttt{IO_ERROR}, not the \texttt{providerUnavailable} contract; no success is faked.
 
 This section covers only the two forms of the domain MCP (\texttt{yeban-mcp}); the UI control plane (\texttt{yeban-ui-mcp}) is a separate control plane for viewing the UI and, in test mode only, operating it, and is out of scope here.
+
+Sync and MIDI output are GUI-only: the MCP \texttt{setTransportConfig} accepts only \texttt{kind} plus the metronome switch, count-in bars and launch quantization; it has no clock fields (unknown keys are rejected), and MIDI output and the clock host are not on the MCP surface.
+
+The MCP \texttt{setTransportConfig} operation requires all three fields: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) and \texttt{launchQuantization}. Differences from the GUI: \texttt{countInBars} accepts 0--255 while the GUI only cycles 0/1/2, the menu label still reads ``2 bars'' for values above 2 while the overflow layer shows the real value; the operation has no volume field and every call resets the metronome volume to 100 and clears punch, cycle and playhead.
+\subsection{MCP error codes}
+When an MCP call fails, \texttt{result.error.code} is one of the 21 codes below (authoritative list: \texttt{ErrorCode} in \texttt{crates/yeban-mcp/src/tools.rs}); read the response hint first, then follow the right column.
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{MCP error codes (21)}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+Code & Meaning and what to do \\
+\midrule
+\endfirsthead
+\toprule
+Code & Meaning and what to do \\
+\midrule
+\endhead
+\texttt{BUSY} & Engine busy (a render is already running); wait for it to finish, then retry. \\
+\texttt{CLIP\_NOT\_FOUND} & The clip does not exist; check the clip id against the current project. \\
+\texttt{CONFLICT} & Merge conflict, or the target already exists; resolve the conflict or choose another target --- nothing is overwritten. \\
+\texttt{CYCLE\_DETECTED} & A voice/part connection creates a cycle; remove the cyclic connection. \\
+\texttt{DISK\_FULL} & Disk full while writing; free up space and retry. \\
+\texttt{ENTITY\_NOT\_FOUND} & The referenced entity (for example a preset) was not found; check the identifier. \\
+\texttt{FILE\_NOT\_FOUND} & The target project file does not exist; check the path. \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & Macro index out of bounds; use an index within the existing range. \\
+\texttt{INVALID\_FIELD\_SELECTOR} & Invalid sparse-view field selector; use accepted field names. \\
+\texttt{INVALID\_PARAMETER\_RANGE} & Parameter outside the allowed range or shape; correct it as the hint says. \\
+\texttt{IO\_ERROR} & Reading or writing the disk failed; check path, permissions and disk --- no success is faked. \\
+\texttt{NOT\_IMPLEMENTED} & Dispatch is ready but the domain implementation is not wired yet; do not retry the same call, use another route. \\
+\texttt{NO\_ACTIVE\_PROJECT} & No active project; open or create a project first. \\
+\texttt{OUT\_OF\_RANGE} & Pitch or voice count out of range; bring the value within range. \\
+\texttt{PERMISSION\_DENIED} & Insufficient runtime permission (not token/scope); check the runtime/file permissions. \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} is held exclusively by another process; close that process or open read-only. \\
+\texttt{PROPOSAL\_NOT\_FOUND} & The proposal branch does not exist; check the proposal id. \\
+\texttt{RENDER\_FAILED} & Offline rendering failed; check the render inputs and the hint, then retry. \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & Routing cycle (the schema spelling of \texttt{CYCLE\_DETECTED}); remove the cyclic routing. \\
+\texttt{STYLE\_NOT\_FOUND} & The style preset does not exist; check the style name. \\
+\texttt{TRACK\_NOT\_FOUND} & The track does not exist; check the track id. \\
+\bottomrule
+\end{longtable}
+\subsection{Index of the 55 tool names}
+The table below is generated by script from the \texttt{TOOLS} registry in \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), in registry order, with tool names reproduced verbatim; the four tools marked $^\dagger$ have no \texttt{yeban\_} prefix (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) and must be called without adding one. The generation command is in the source comment above the table; for the exact list and future additions, the delegation sentence in the previous subsection still governs.
+% Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
+% Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
+% (55 names, registry order; first 10 core, remaining 45 extension.)
+\begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
+\caption{Index of the 55 domain MCP tool names (registry order)}\label{tab:ch10-tool-index}\\
+\multicolumn{2}{@{}l}{\textbf{Documented core tools (10)}} \\
+\multicolumn{2}{@{}l}{\textbf{Index of the 55 domain MCP tool names (registry order)}} \\
+\endfoot
+\texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
+\texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
+\texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
+\texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
+\texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
+\multicolumn{2}{@{}l}{\textbf{Extension tools (45)}} \\
+\texttt{yeban\_undo} & \texttt{yeban\_redo} \\
+\texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
+\texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
+\texttt{yeban\_export\_midi} & \texttt{yeban\_export\_musicxml} \\
+\texttt{yeban\_import\_midi} & \texttt{yeban\_import\_musicxml} \\
+\texttt{yeban\_load\_sfz} & \texttt{yeban\_render\_sfz\_wav} \\
+\texttt{yeban\_record\_wav} & \texttt{yeban\_midi\_input\_probe} \\
+\texttt{yeban\_list\_proposals} & \texttt{yeban\_audition\_proposal} \\
+\texttt{yeban\_launch\_scene} & \texttt{yeban\_export\_stems} \\
+\texttt{yeban\_list\_instruments} & \texttt{yeban\_scan\_plugins} \\
+\texttt{yeban\_load\_plugin} & \texttt{yeban\_ara\_bind} \\
+\texttt{yeban\_ara\_query} & \texttt{yeban\_ara\_render} \\
+\texttt{yeban\_ara\_unbind} & \texttt{synthesize\_singing}$^\dagger$ \\
+\texttt{svs\_job}$^\dagger$ & \texttt{yeban\_list\_presets} \\
+\texttt{yeban\_apply\_preset} & \texttt{yeban\_save\_preset} \\
+\texttt{yeban\_preset\_bypass} & \texttt{get\_song\_overview}$^\dagger$ \\
+\texttt{yeban\_correct\_pitch} & \texttt{yeban\_correct\_pitch\_job} \\
+\texttt{yeban\_correct\_pitch\_notes} & \texttt{yeban\_move\_track} \\
+\texttt{compare\_song\_snapshots}$^\dagger$ & \texttt{yeban\_auto\_align\_tracks} \\
+\texttt{yeban\_generate\_drum\_pattern} & \texttt{yeban\_export\_logic} \\
+\texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
+\texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
+\texttt{yeban\_unfreeze\_track} &  \\
+\end{longtable}
 
 \section{Help Topic Mapping}
 

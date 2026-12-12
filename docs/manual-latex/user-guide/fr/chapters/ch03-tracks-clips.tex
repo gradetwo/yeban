@@ -29,14 +29,15 @@ Le modèle possède aussi une piste de bus master intégrée (\texttt{TrackKind:
 
 « Supprimer la piste sélectionnée » retire la piste sélectionnée du menu.
 
+Les paroles ne sont pas un quatrième type de piste : la ``Lyrics timeline'' (chronologie des paroles), au niveau du projet, est décrite dans la section du même nom au chapitre 8 ; elle ne participe ni au mixage ni au routage.
+
 \subsection{L'en-tête de piste}
 
-Le côté gauche de chaque piste est l'en-tête : nom, commutateurs mute/solo, volume, et le bouton « Menu de piste » tout devant (pour créer des pistes et commander la vue
-d'arrangement). Les opérations propres à cette piste (renommer, supprimer, armer
+L'en-tête de piste est à gauche par défaut : nom, commutateurs mute/solo, volume, et le bouton « Menu de piste » tout devant (pour créer des pistes et commander la vue d'arrangement ; ses options d'affichage sont « Égaliser la hauteur de toutes les pistes », « Afficher/masquer la bande d'accords » et « Déplacer les en-têtes à gauche/à droite », cette dernière déplaçant tout le bloc d'en-têtes à droite — la persona Ableton démarre à droite). Les opérations propres à cette piste (renommer, supprimer, armer
 l'enregistrement, insérer des effets) sont dans le menu contextuel de l'en-tête ;
 « Renommer la piste courante » est aussi sur F2. Mute coupe le son de la piste. Solo ne signifie pas « n’écouter que celle-ci » : dès qu’une piste est en solo, toutes celles qui ne sont ni en solo ni « solo-safe » sont coupées. Le bouton SS de l’en-tête bascule le solo safe\index{solo-safe} — la piste continue de sonner pendant que d’autres sont en solo — et un import MIDI peut l’activer ; cliquez alors sur SS pour le désactiver. Plusieurs pistes peuvent être en solo en même temps et toutes sonnent ; le muet l'emporte sur le solo. Mute et solo fonctionnent aussi dans la console de mixage (chapitre~\ref{ch:mixer-overview}).
 
-La préparation à l'enregistrement (Arm) ne concerne que les pistes audio. Dans l'en-tête, à droite de Mute/Solo et à gauche du volume, se trouve un petit bouton Arm : vide à l'arrêt ; un clic le passe au rouge et affiche \texttt{R}, ce qui indique que cette piste audio recevra l'enregistrement ; un second clic l'annule. Chaque clic est une édition annulable, enregistrée avec le projet. Au même endroit sur une piste MIDI\index{piste MIDI} ou aux, aucun état ne change. Arm n'a pas de raccourci propre : la touche \texttt{R} seule est la touche d'enregistrement de la barre de transport (démarrer/arrêter), pas ce bouton.
+La préparation à l'enregistrement (Arm) ne concerne que les pistes audio. Dans l'en-tête, à droite de Mute/Solo et à gauche du volume, se trouve un petit bouton Arm : le bouton affiche toujours \texttt{R} ; l'état armé est indiqué par le fond rouge, ce qui indique que cette piste audio recevra l'enregistrement ; un second clic l'annule. Chaque clic est une édition annulable, enregistrée avec le projet. Au même endroit sur une piste MIDI\index{piste MIDI} ou aux, aucun état ne change. Arm n'a pas de raccourci propre : la touche \texttt{R} seule est la touche d'enregistrement de la barre de transport (démarrer/arrêter), pas ce bouton.
 
 La panoramique\index{panoramique (pan)} (pan) est placée dans l'en-tête de piste de l'arrangement : un repère « P » suivi de la valeur de panoramique ; faites-la glisser horizontalement pour changer la panoramique et double-cliquez pour revenir à « C » (arrangement.slint:2025-2068). La bande de canal du mixer (chapitre~\ref{ch:mixer-overview}) affiche la même lecture. Sous le nom de la piste, la bande affiche toujours une valeur telle que \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50} : \texttt{C} est le centre, \texttt{L}/\texttt{R} la gauche/la droite, et le nombre le pourcentage d'écart par rapport au centre (0--100, calculé depuis la valeur de panoramique en millièmes du projet). Appuyez sur cette valeur et faites glisser horizontalement pour changer la panoramique (l'appui sélectionne aussi la piste) ; environ 36 pixels couvrent toute la plage (MIXER_PAN_TRAVEL_PX=36.0, host/tracks_mixer.rs) et les extrémités sont bloquées. Le changement n'est validé qu'au relâchement, comme une édition annulable ; un double-clic sur la valeur ramène à \texttt{C}. La valeur est aussi un curseur d'accessibilité réglable directement de -100 à 100.
 
@@ -57,7 +58,7 @@ La hauteur de piste est un état de session : elle n'existe que dans le processu
 
 \subsection{Couleurs de piste}
 
-La couleur de piste est un repère de couleur enregistré dans le projet pour distinguer les pistes d'un coup d'œil. Elle apparaît à deux endroits : la bande verticale à gauche de l'en-tête de piste dans la vue d'arrangement (un peu plus large lorsque la piste est sélectionnée) et le petit repère de couleur sur chaque tranche de la console de mixage. La couleur des clips est dérivée de la couleur de piste et ne constitue pas un réglage distinct.
+Correspondance des noms dans le code : champ \texttt{TrackV3.color}, opération de modèle \texttt{SetTrackColor}, outil MCP \texttt{setTrackColor}. La couleur de piste est un repère de couleur enregistré dans le projet pour distinguer les pistes d'un coup d'œil. Elle apparaît à deux endroits : la bande verticale à gauche de l'en-tête de piste dans la vue d'arrangement (un peu plus large lorsque la piste est sélectionnée) et le petit repère de couleur sur chaque tranche de la console de mixage. La couleur des clips est dérivée de la couleur de piste et ne constitue pas un réglage distinct.
 
 La couleur provient du champ de couleur de piste du projet, qui est facultatif. La syntaxe valide est un \texttt{\#} facultatif suivi de 3 ou 6 chiffres hexadécimaux (sans distinction de casse) ; les 3 chiffres sont étendus selon les règles CSS. L'interface normalise l'affichage en \texttt{\#RRGGBB}. Si le champ est absent, vide ou invalide (espaces, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} etc.), l'interface revient au gris ardoise neutre \texttt{\#2C3A63} plutôt que de deviner une couleur proche.
 
@@ -69,41 +70,61 @@ Dans l'interface de bureau, une valeur illégale ou absente retombe toujours sur
 
 Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}.
 
+Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} dont le \texttt{kind} est \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
+\section{Regroupement et repli des pistes}
+
+Il n'y a pas non plus de palette prédéfinie : le champ couleur d'une nouvelle piste est vide (\texttt{None}) et retombe sur \texttt{\#2C3A63} tant qu'il n'est pas défini ; les seules valeurs inscriptibles sont les chaînes hexadécimales libres ci-dessus. Il n'existe pas non plus d'option d'icône de piste : les pistes n'ont ni champ d'icône ni sélecteur d'icônes, leur identité tient au nom et à la couleur seuls.
+
 \subsection{Regroupement et repli des pistes}
 
-Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs}). Ce constat porte sur la relation parent-enfant elle-même : les boutons \textbf{M} et \textbf{S} de niveau dossier, dans l'en-tête de piste, sont autre chose — un clic écrit la valeur cible sur le dossier et sur toutes ses pistes descendantes, dans une seule opération d'annulation, si bien qu'un M allumé sur la piste parente rend tout le groupe muet (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
-
-La piste parente d'affichage vit dans le champ \texttt{folder\_id} de la piste (\texttt{project.rs}) ; \texttt{None} signifie que la piste n'est repliée dans aucun dossier, c'est-à-dire qu'il s'agit d'une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment toujours une forêt.
-
-Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition dans \texttt{ops.rs} ; contrôle de référence pendante dans \texttt{project.rs}, contrôle de cycle dans).
-
-La version actuelle possède des entrées d'interface pour définir une piste parente : le menu contextuel de piste offre des opérations de dossier (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), et l'en-tête de piste a un bouton de bascule de repli (\texttt{track-<idx>-folder-toggle}) pour replier ou déplier un dossier. L'état de repli est enregistré dans \texttt{folder\_collapsed} (\texttt{project.rs}) et sauvegardé avec le projet ; une clé absente se lit comme déplié. Cette section documente à la fois le comportement de modèle et les entrées d'interface déjà livrés.
-
-\section{Créer, déplacer, copier et diviser des clips}
-
-Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} dont le \texttt{kind} est \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
-
-L'en-tête de piste n'affiche ni pastille de type ni badge de type : le type de piste se distingue par le contenu de la piste et par l'entrée du menu de création de piste.
+L'en-tête de piste n'affiche ni bande de couleur de type ni badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} : le type de piste se distingue par le contenu de la piste et par l'entrée du menu de création de piste. Il n'y a pas non plus de glyphe d'icône séparé.
 
 La pastille de section est sur la barre de section de la vue Arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/arrangement.slint:812}). Les pastilles de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : celle de scène est sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}) ; l'interface ne peut pas les modifier.
 
+\subsection{Regroupement et repli des pistes}
+
+\section{Pistes-dossiers et repli}
+
+Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs}). Ce constat porte sur la relation parent-enfant elle-même : les boutons \textbf{M} et \textbf{S} de niveau dossier, dans l'en-tête de piste, sont autre chose — un clic diffuse la valeur cible, au moment du clic, au dossier lui-même et à toutes les descendantes qui existent à cet instant, dans une seule opération d'annulation ; ce n'est pas un lien de groupe persistant — ajouter ou déplacer ensuite une piste enfant, ou changer le M/S d'une enfant séparément, peut désynchroniser parent et enfants, si bien qu'un M allumé sur la piste parente ne garantit pas que tout le groupe est muet (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}). Le M/S de niveau dossier n'agit que sur une piste ayant des enfants ; sans enfants, M/S est un commutateur ordinaire d'une seule piste. Les touches M / S du clavier ne basculent toujours que la piste sélectionnée et ne déclenchent jamais la propagation de dossier ; le M/S de dossier ne se déclenche que depuis les boutons de l'en-tête de piste (et seulement si la piste a des enfants).
+
+Une piste dossier est elle-même une piste MIDI, pas un simple conteneur : une piste dossier nouvellement créée a le type \texttt{TrackKind::Midi}, le routage \texttt{TrackToBus} et le nom par défaut \texttt{Folder} (\texttt{crates/yeban-app/src/bridge.rs}) ; comme toute piste MIDI, elle peut contenir des clips et des appareils et sonner, la supprimer supprime donc une vraie piste, pas seulement un regroupement. Les trois entrées de menu se comportent ainsi : \texttt{folder-move-in} rattache la piste sélectionnée sous la piste supérieure la plus proche qui \emph{a déjà des enfants} ; une piste dossier vide n'est pas une cible, et s'il n'existe aucune telle piste au-dessus, l'opération est rejetée bruyamment et ne change rien ; un nouveau parent replié se déplie automatiquement. \texttt{folder-move-out} efface le parent complètement, retour à une piste racine, sans repli sur le grand-parent. \texttt{folder-create} crée la piste dossier à la position de la piste sélectionnée ; le nouveau dossier hérite de l'ancien parent de la sélectionnée, celle-ci devient son enfant, et un ancien parent replié se déplie automatiquement (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
+
+Le regroupement et le repli n'ont aucune surface d'écriture MCP : MCP n'offre aucune opération pour définir un parent ou un état replié (la couleur s'écrit avec \texttt{setTrackColor}, \texttt{null} l'efface ; voir la sous-section couleurs de piste), le regroupement se fait donc uniquement dans l'interface. Le masquage par repli n'agit que dans la vue arrangement : tout ancêtre replié masque les lignes de toutes ses pistes descendantes (\texttt{track\_hidden\_by\_folder} dans \texttt{crates/yeban-app/src/bridge.rs}), mais le mixeur et la vue session ne masquent pas en synchronie, et les pistes masquées y restent listées. Masquer signifie seulement que la vue arrangement ne dessine pas la ligne ; clips, automation et son sont inchangés, et la piste reste éditable via le mixeur, la vue session ou d'autres entrées.
+
+\section{Créer, déplacer, copier et diviser des clips}
+
+Chaque piste a un champ optionnel de piste parente d'affichage (\texttt{folder\_id}, \texttt{project.rs}) ; lorsqu'il pointe vers une autre piste, il forme une relation de repli, et \texttt{None} signifie une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment une forêt tant que chaque piste parente existe encore. La piste parente ne contrôle que l'indentation et le masquage au repli ; elle ne change pas l'ordre des lignes de pistes, et réordonner par glisser ne déplace pas un sous-arbre.
+
+Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition de \texttt{SetTrackFolder} dans \texttt{ops.rs} ; contrôle de \texttt{folder\_id} pendante et contrôle de cycle via \texttt{folder\_cycle\_path} dans \texttt{project.rs}).
+
+Les entrées pour définir une piste parente sont dans le menu contextuel de piste et comptent trois éléments : \textbf{+ Nouvelle piste dossier (contient la piste actuelle)} (\texttt{folder-create}) insère une piste dossier à la position de la piste courante et l'y range---si la piste avait déjà un parent, le nouveau dossier hérite de ce parent et le déplie s'il était replié ; \textbf{Déplacer vers la piste dossier au-dessus} (\texttt{folder-move-in}) cherche la piste dossier la plus proche au-dessus et y déplace la piste ; \textbf{Retirer du dossier actuel} (\texttt{folder-move-out}) remet le parent à la racine. Les trois écrivent \texttt{folder\_id}, mais seules les deux premières modifient la liste des pistes. L'en-tête n'affiche le bouton de bascule de repli (\texttt{track-<idx>-folder-toggle}) que lorsque la piste a des pistes enfants ; une piste ordinaire n'a pas ce bouton. L'état de repli est enregistré dans \texttt{folder\_collapsed} (\texttt{project.rs}) et sauvegardé avec le projet ; une clé absente se lit comme déplié. Cette section documente à la fois le comportement de modèle et les entrées d'interface déjà livrés.
+Dans la version actuelle, ne supprimez pas une piste parente de dossier qui a encore des enfants ; sinon les enfants gardent une référence pendante et le projet signale \texttt{TrackNotFound} à la prochaine ouverture.
+Créer un dossier recueille la piste actuelle dans le nouveau dossier ; déplacer dedans choisit la piste au-dessus la plus proche qui a déjà des enfants ; retirer ne fait qu'effacer la piste parente de la piste actuelle.
+
+\section{Créer, déplacer, copier et diviser des clips}
+
+Pour écrire une couleur de section via MCP (le champ \texttt{color} de \texttt{setSection}), la forme légale est un \texttt{\#} optionnel suivi de 3 ou 6 chiffres hexadécimaux ; une chaîne vide ou une forme illégale est rejetée bruyamment et rien n'est écrit, au lieu d'être stockée en silence puis remplacée par \texttt{\#2C3A63} à l'affichage. Passez \texttt{null} pour effacer la couleur.
+
 \subsection{Créer un clip}
 
-Une fois un clip créé sur une piste, il apparaît sur la timeline. Son contenu dépend du type de piste : des notes sur une piste MIDI (à écrire dans le piano roll, chapitre~\ref{ch:piano-roll}), du matériau audio sur une piste audio. Un clip MIDI vide mesure par défaut quatre mesures, sa longueur en ticks étant calculée à partir du chiffrage de mesure du projet ; si le chiffrage de mesure est invalide, l'application signale le motif précis de validation au lieu d'inventer une longueur.
+Une fois un clip créé sur une piste, il apparaît sur la timeline. Son contenu dépend du type de piste : des notes sur une piste MIDI (à écrire dans le piano roll, chapitre~\ref{ch:piano-roll}), du matériau audio sur une piste audio. Un clip MIDI vide mesure par défaut quatre mesures, sa longueur en ticks étant calculée à partir du chiffrage de mesure du projet ; si le chiffrage de mesure est invalide, l'application signale le motif précis de validation (« Signature temporelle invalide, impossible de calculer la longueur du clip ») au lieu d'inventer une longueur.
 
 \subsection{Affichage et zoom de la forme d'onde des clips audio}
 
 Un clip audio dessine de vraies barres de crête : la hauteur de chaque barre est le maximum de $|sample|$ sur son intervalle, et la ligne horizontale au centre est la ligne de base 0 dB. Quand l'élément n'a pas encore été analysé, n'est pas dans le pool de la session ou n'a pas pu être décodé, aucune fausse forme d'onde n'est dessinée : seule la ligne de base 0 dB subsiste avec l'étiquette « Forme d'onde en attente d'analyse · Aperçu ». Cela ne signifie pas le silence ; sur un clip de moins de 88 px, même l'étiquette est masquée pour qu'un mot tronqué ne puisse pas induire en erreur.
 
-Le nombre de barres suit la largeur en pixels du clip : environ une barre pour 3 px, limité à 8..200. Le zoom horizontal change le nombre de barres et l'intervalle échantillonné, jamais le contenu de l'élément. Chaque élément conserve une seule enveloppe de 1024 bins, sous-échantillonnée à la demande pour l'affichage ; avec le plafond de 200 barres, zoomer élargit les barres au lieu de les subdiviser davantage --- il n'existe pas de niveau de détail 1:1.
+Le nombre de barres suit la largeur en pixels du clip : environ une barre pour 3 px, limité à 8..200. Le zoom horizontal change le nombre de barres et l'intervalle échantillonné, jamais le contenu de l'élément. Chaque élément conserve une pyramide de pics min/max multi-résolution ; pour l'affichage, un niveau est choisi selon la fenêtre d'images visible et projeté en 200 nœuds au plus ; avec le plafond de 200 barres, zoomer élargit les barres au lieu de les subdiviser davantage --- il n'existe pas de niveau de détail 1:1.
 
 \subsection{Déplacer, étirer et couper/copier/coller}
 
 \begin{itemize}
   \item \textbf{Déplacer} : glisser pour repositionner ; glisser les deux bords pour changer la longueur.
-  \item \textbf{Copier / Coller / Couper} : Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, comme dans le groupe de menu « Édition ». Le collage atterrit à la tête de lecture sur la piste sélectionnée : la première copie atterrit sur la tête de lecture, les autres suivent selon leurs décalages d'origine en gardant leurs espacements relatifs ; sélectionnez d'abord la piste cible et déplacez la tête de lecture au point de chute ; le bus master refuse le collage.
+  \item \textbf{Copier / Coller / Couper} : Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, comme dans le groupe de menu « Édition ». Le collage atterrit à la tête de lecture sur la piste sélectionnée : la première copie atterrit sur la tête de lecture, les autres suivent selon leurs décalages d'origine en gardant leurs espacements relatifs ; sélectionnez d'abord la piste cible et déplacez la tête de lecture au point de chute ; le bus master refuse le collage. Le presse-papiers appartient au processus de l'application et n'est pas effacé lors d'un changement de projet ; avant de coller un clip audio dans un autre projet, importez d'abord le même asset audio dans ce projet, sinon le projet cible référencera un asset inexistant et l'enregistrement signalera l'asset manquant ; les clips MIDI n'impliquent aucune migration d'asset.
+  \item \textbf{Modèle du presse-papiers}: L'application possède trois presse-papiers mutuellement exclusifs (clips, notes, automation) ; copier ou couper l'un efface les deux autres ; le collage choisit selon la priorité notes $>$ automation $>$ clips ; sans sélection de notes ni de clips, Cmd/Ctrl+C copie tous les points d'automation de la piste sélectionnée.
   \item \textbf{Séparer} : sélectionnez un clip et appuyez sur Cmd/Ctrl+T pour le couper à la tête de lecture.
 \end{itemize}
+
+Le presse-papiers vit dans le processus : les presse-papiers de clips, de notes et d'automation s'excluent mutuellement (copier un type efface les deux autres), ne valent que pour cette session, sans échange avec le presse-papiers système --- impossible de coller vers une autre application, et quitter l'application le perd. Le presse-papiers système n'a qu'un seul point d'entrée : copier les raisons des sons manquants dans le panneau de secours (voir chapitre 11).
 
 Le glisser-déposer offre un aperçu : l'application montre où le clip va atterrir, et ce n'est qu'au relâchement que le déplacement est réellement écrit dans le projet ; on peut annuler en cours de glisser, sans laisser d'état à moitié terminé.
 
@@ -135,6 +156,9 @@ Faites un clic droit sur un clip dans l'arrangement pour ouvrir son menu context
 \begin{itemize}
   \item \textbf{Renommer le clip} : voir la sous-section précédente ; le renommage est soumis en une seule opération \texttt{Op::SetClipName}.
   \item \textbf{Diviser à la tête de lecture} : divise le clip en deux à la tête de lecture ; la tête de lecture doit se trouver dans le clip, sinon l'entrée refuse bruyamment.
+  \item \textbf{Supprimer le clip} : supprime ce clip.
+  \item \textbf{Dupliquer le clip} : duplique ce clip.
+  \item \textbf{Fusionner les clips adjacents} : fusionne ce clip avec un clip adjacent en un seul.
   \item \textbf{Rogner le début jusqu'à la tête de lecture} : déplace le début du clip jusqu'à la tête de lecture.
   \item \textbf{Rogner la fin jusqu'à la tête de lecture} : déplace la fin du clip jusqu'à la tête de lecture.
   \item \textbf{Fondu\index{fondu (fade)} d'entrée 1 temps} : règle le fondu d'entrée sur 1 temps (960 ticks) et laisse le fondu de sortie inchangé.
@@ -148,6 +172,10 @@ Faites un clic droit sur un clip dans l'arrangement pour ouvrir son menu context
 Les fondus sont réservés aux clips audio : utiliser une entrée de fondu sur un clip MIDI est refusé bruyamment. Un fondu d'un seul côté ne change que ce côté, et si la valeur cible est égale à la valeur actuelle, rien n'est soumis. Diviser, rogner et fondre passent tous par la pile d'annulation et s'annulent en une seule étape.
 
 Le muet du clip ne figure pas dans ce menu : le muet ne se bascule qu'avec \texttt{Cmd/Ctrl+M}, voir la section « Muet du clip ».
+
+\subsection{Menu contextuel de l\textquotesingle{}en-tête de piste}
+
+Un clic droit sur un en-tête de piste ouvre son menu contextuel, 13 entrées de haut en bas : \textbf{Préparer l\textquotesingle{}enregistrement (Arm)} (\textbf{Annuler la préparation} si déjà préparée), \textbf{Renommer la piste sélectionnée}, \textbf{+ Nouvelle piste dossier (recueillir la piste actuelle)}, \textbf{Déplacer dans la piste dossier au-dessus}, \textbf{Sortir du dossier actuel}, \textbf{Supprimer la piste sélectionnée}, \textbf{+ Nouvelle piste d\textquotesingle{}instrument MIDI}, \textbf{+ Nouvelle piste audio}, \textbf{+ Nouvelle piste d\textquotesingle{}envoi auxiliaire}, \textbf{Slot d\textquotesingle{}effet \textbullet{} EQ paramétrique}, \textbf{Slot d\textquotesingle{}effet \textbullet{} Réverbération spatiale}, \textbf{Slot d\textquotesingle{}effet \textbullet{} Compresseur dynamique}, \textbf{Slot d\textquotesingle{}effet \textbullet{} Delay ping-pong}. Voir la note du chapitre 1 pour chaque type de nouvelle piste ; voir les paragraphes sur l\textquotesingle{}en-tête de piste et les dossiers pour déplacer dedans/dehors et replier.
 
 \subsection{Densité de la grille d'arrangement}
 
@@ -168,9 +196,13 @@ Le déplacement d'un clip atterrit selon cette paire : accrochage actif, le tick
 
 « Toujours accroché au 1/16, impossible à désactiver » est donc périmé : c'était l'ancienne implémentation. La conversion fixe de 240 ticks ne sert plus qu'aux tests et aux appelants hors interface ; tout chemin d'interface passe par cette paire.
 
-\section{Étirement, fusion et multi-sélection}
+\section{Ajuster l'extension du clip, fusion et multi-sélection}
 
-Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour l'audio, cela change la plage de lecture). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière. La fusion ne prend en charge que les placements MIDI simples, bout à bout sur la même piste ; les placements audio et ceux avec boucle, sourdine, fondu, décalage ou point de départ interne au matériau ne peuvent pas être fusionnés, et l'entrée indique la raison lorsque les conditions ne sont pas remplies.
+Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour un clip audio, tirer le bord change trois choses à la fois : la plage de lecture, le point de départ dans le matériau reculé de la quantité rognée quand on tire le bord gauche, et un fondu d'entrée (bord gauche) ou de sortie (bord droit) raccourci d'autant). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière. La fusion ne prend en charge que les placements MIDI simples, bout à bout sur la même piste ; les placements audio et ceux avec boucle, sourdine, fondu, décalage ou point de départ interne au matériau ne peuvent pas être fusionnés, et l'entrée indique la raison lorsque les conditions ne sont pas remplies.
+
+, l'entrée refuse avec seulement le message générique : « Fusionner les clips n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé
+
+Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment. » — elle ne dit pas quelle condition manque.
 
 La fusion n'est pas libre : elle ne s'applique qu'à des placements MIDI simples, sur la
 même piste, au nombre d'au moins deux, et strictement bout à bout (la fin d'un clip est
@@ -180,6 +212,34 @@ audio ne peuvent pas être fusionnés. Si les conditions ne sont pas réunies, r
 fusionné et rien n'est discrètement dégradé en fusion approximative.
 
 Avec plusieurs clips sélectionnés, copier, couper et supprimer s'appliquent à l'ensemble du groupe. Si seulement une partie d'un groupe est sélectionnée, l'opération suit la sélection et ne touche pas les clips non sélectionnés.
+
+L'étirement élastique/changement de hauteur est sur la carte inspecteur « Élastique $\cdot$ Étirement 5\% / Hauteur 10 cents » : stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, par pas de 5\%/10 cents avec quantification et arrondi des pas GUI ; partagé par entrée du pool, tous les placements du même clip changent ensemble, contrairement au glisser de bord qui ne change que la durée de placement ; les valeurs identité ne sont pas enregistrées, empilement avec reverse dans un ordre fixe. Paramètres et limites OTCP : keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), mono uniquement, OpenTune non configuré signale une erreur, double correction rejetée, concurrence limitée à 4, livraison asynchrone par interrogation de proposition, échecs non enregistrés (entrée et règles de snap : chapitre 4). MCP n'a pas d'écriture setClipAudioTransform et ne lit que les reçus ; la GUI peut écrire ; MIDI transposeClip en demi-tons, hauteur audio en cents. Le lot d'échantillons --edit-samples et ses modificateurs mesurent un fondamental de 50--1000 Hz, zone morte $\pm$0.5 cent, limite $\pm$1200, durée inchangée, rapport/saut. Le préréglage signalsmith a une graine fixe, aucune préservation de formants, formant\_factor n'accepte que 1.0. Pas d'Auto-Tune temps réel ni de réglage par note au glisser (noteOps simple passage MCP) ; correction snap hors ligne asynchrone sur clip entier.
+
+\subsection{Audio élastique et changement de hauteur : trois refus}
+
+\begin{itemize}
+  \item \textbf{Un placement en boucle bloque l'élastique et le changement de hauteur} : un rapport d'étirement ou un décalage de hauteur non identitaires sont refusés avec \texttt{AudioClipTransformOnLoopingPlacement} dès qu'un placement de ce clip, sur n'importe quelle piste, porte une boucle (\texttt{loop\_repeat}) ; l'interface affiche « les paramètres élastiques n'ont pas pris effet : ... ». Quittez d'abord la boucle ou utilisez un placement sans boucle ; les valeurs identitaires (1.0, 0 cent) ne sont pas concernées.
+  \item \textbf{Le matériau multicanal ne peut pas être rendu en élastique} : le rendu élastique n'accepte que 1 ou 2 canaux ; tout autre nombre signale \texttt{UnsupportedChannels}, présenté comme « échec du rendu élastique ». Les enregistrements live ou surround butent sur cette porte.
+  \item \textbf{L'accord de piste n'est pas le changement de hauteur du clip} : \texttt{tune\_offset\_cents} d'une piste est limité à $\pm 100$ cents, alors que \texttt{pitch\_shift\_cents} d'un clip autorise $\pm 1200$ cents --- deux ordres de grandeur différents. Aucun contrôle d'accord de piste n'existe dans l'interface ; réglez-le par MCP (\texttt{setTrackTune}) ou en modifiant le fichier de projet.
+\end{itemize}
+
+L'étirement n'a pas de marqueurs ponctuels (warp markers) : un clip audio
+s'étire selon un seul ratio pour tout le clip. Il n'y a ni warp markers ni
+surface d'alignement par glisser ; pour amener un transitoire précis sur la
+grille, divisez le clip et déplacez les morceaux, ou recoupez-le avec la
+sortie de découpage (voir le chapitre 4 du volume des instruments).
+
+La quantification n'agit elle aussi que sur les notes : l'opération MCP
+\texttt{quantizeClip} ne quantifie que les notes MIDI (\texttt{gridTicks}
+est obligatoire et non nul ; \texttt{strengthPermille} est une force en pour
+mille 0..=1000, par défaut 1000 = alignement complet). Il n'existe pas de
+quantification des transitoires audio : quantifier n'attire jamais les
+transitoires d'un clip audio sur la grille. La sensibilité de détection
+d'attaques du découpage n'a elle aussi que deux réglages (espacement minimal
+et plancher absolu) ; le reste est fixe (voir le chapitre 4 du volume des
+instruments).
+
+La sélection de clips au cadre dans l'arrangement n'exige aucun changement d'outil : appuyez sur un espace vide de la piste et glissez de plus de 4\,px ; chaque placement de clip que le rectangle élastique intersecte est touché (il n'a pas besoin d'être entièrement enfermé) et, au relâchement, les touches deviennent la sélection. Sans modificateur, le cadre remplace la sélection précédente ; avec Shift, les touches rejoignent le même ensemble de sélection (sans doublons) ; avec Ctrl/Cmd, les touches sont retirées de l'ensemble. Sélectionner des clips efface aussi la sélection de notes du piano roll. À côté de l'ensemble, il y a un clip primary : un cadre simple fait de la première touche le primary, un cadre additif ou soustractif conserve l'ancien primary tant qu'il reste dans l'ensemble et prend sinon le premier membre ; un simple clic laisse l'ensemble et le primary réduits à ce seul clip. Copier, couper, supprimer et les éditions similaires agissent sur tout l'ensemble, tandis que la carte de région de l'inspecteur montre le primary en sélection simple et un résumé de multi-sélection sinon. À comparer avec le cadre de notes du chapitre~\ref{ch:piano-roll} : le roll exige l'outil de sélection (1) glissé sur le vide avec Shift pour accumuler, alors que l'arrangement glisse directement sur une piste vide sans changer d'outil et ajoute la soustraction Ctrl/Cmd.
 
 \section{Paramètres du clip et matrice de lancement de clips}
 
@@ -195,7 +255,9 @@ La carte « Région » de l'inspecteur propose trois entrées sous « Zone de bo
 
 Les trois entrées ne modifient qu'un seul clip à la fois : avec plusieurs clips sélectionnés, la carte de boucle est masquée en entier (les entrées disparaissent), donc aucun message n'apparaît ; revenez à une sélection unique et la carte réapparaît. Les plages illégales sont signalées tout aussi bruyamment : le début doit être inférieur à la fin, et la fin ne doit pas dépasser la durée du placement ; activer une boucle avec une plage illégale est également refusé. Un refus affiche toujours son motif à l'écran ; rien n'échoue en silence.
 
-La boucle de clip\index{boucle de clip} et la boucle de transport sont deux choses différentes. La boucle de clip est un champ du modèle : elle voyage avec le fichier de projet et la pile d'annulation. Les ticks de début et de fin de la boucle de transport (\texttt{cycle\_start/end\_ticks}) sont sérialisés avec la configuration de transport du projet ; l'interrupteur, lui, est un état de l'interface et il est réinitialisé (non restauré) à l'ouverture d'un projet. Elle fait répéter la tête de lecture sur la plage de transport et n'est jamais écrite dans un clip. Le choix « zone de boucle actuelle » du sélecteur de plage d'export désigne la boucle de transport ; quand aucune boucle de transport n'est disponible, le choix « zone de boucle actuelle » est indisponible (grisé) et le bouton d'export n'est jamais désactivé pour cette raison (le bouton d'exécution, crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068, ne porte aucune liaison enabled ; l'élément grisé est l'option de plage de cycle, :690-732) ; si « zone de boucle actuelle » était choisie, la boîte de dialogue remet la plage sur le morceau entier sans prévenir : revérifiez la plage avant d'exporter.
+La boucle de clip\index{boucle de clip} et la boucle de transport sont deux choses différentes. La boucle de clip est un champ du modèle : elle voyage avec le fichier de projet et la pile d'annulation. Les ticks de début et de fin de la boucle de transport (\texttt{cycle\_start\_tick} / \texttt{cycle\_end\_tick}) sont sérialisés avec la configuration de transport du projet ; l'interrupteur, lui, est un état de l'interface et il est réinitialisé (non restauré) à l'ouverture d'un projet. Elle fait répéter la tête de lecture sur la plage de transport et n'est jamais écrite dans un clip. Le choix « zone de boucle actuelle » du sélecteur de plage d'export désigne la boucle de transport ; quand aucune boucle de transport n'est disponible, le choix « zone de boucle actuelle » est indisponible (grisé) et le bouton d'export n'est jamais désactivé pour cette raison (le bouton d'exécution, crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068, ne porte aucune liaison enabled ; l'élément grisé est l'option de plage de cycle, :690-732) ; si « zone de boucle actuelle » était choisie, la boîte de dialogue remet la plage sur le morceau entier sans prévenir : revérifiez la plage avant d'exporter.
+
+La plage de la boucle de transport peut être modifiée en tirant l'une ou l'autre extrémité de la bande de cycle : le début est limité à $[0, end-1]$ et la fin à $[start+1, \text{étendue de la règle}]$, et la limitation n'avertit qu'une fois que la plage de boucle doit conserver au moins 1 tick ; pendant le tirage, seule l'interface change, et le relâchement valide et enregistre une fois, tandis qu'Échap ou l'annulation restaure les valeurs d'origine. Le tirage travaille à la précision du tick et ne s'aligne pas sur les mesures ; si la carte de métrique est invalide, le tirage est refusé avec l'invite de corriger d'abord les réglages de métrique. « Définir la boucle depuis la sélection » a deux conditions de refus : sans clip sélectionné, il refuse et invite à d'abord sélectionner un clip dans l'arrangement, puis à cliquer sur « Définir la boucle depuis la sélection » ; et si la plage de sélection est illégale (le tick de fin n'est pas supérieur au tick de début), il refuse et signale que le tick de fin doit être supérieur au tick de début. La fin du cycle de transport doit être strictement postérieure à son début (\texttt{end > start}) ; la valeur par défaut 0..0 n'est pas une plage légale, et appuyer sur C ne boucle pas. Le nom par défaut d'un nouveau marqueur est \texttt{Marker N}, où N est un numéro inutilisé ; après suppression, les noms ne collisionnent jamais et les numéros supprimés ne sont pas réutilisés.
 
 Les répétitions en lecture et en export sont rendues à partir du même plan d'expansion de boucle : les notes à l'intérieur de la plage sont coupées à la fin de la plage à chaque passage, et le dernier passage est coupé une seconde fois à la fin du placement ; l'audio est étendu passage par passage de la même façon. Ce que vous entendez est donc ce que le WAV exporté contient — l'expansion de la boucle fait partie du résultat rendu, pas un effet limité à la lecture.
 
@@ -221,6 +283,20 @@ La valeur est en dB et doit seulement être finie : il n'y a ni plancher ni plaf
 (pas d'écrêtage à ±12 dB). La lecture additionne le gain du clip et le volume de la piste
 en dB, puis convertit en gain linéaire. L'étiquette de la timeline affiche le gain réel
 (par exemple \texttt{-1.5dB}) ; un clip muet affiche Muted, un clip MIDI n'affiche aucun dB.
+
+\section{Élastique : étirement et hauteur}
+
+La carte « Région » de l'inspecteur contient en plus des paramètres élastiques qui ne s'appliquent qu'aux clips audio. La carte s'intitule « Élastique · étirement 5\% / hauteur 10 cents » et comporte deux lignes, « Étirement » et « Hauteur », chacune avec un bouton de réduction, un bouton d'augmentation et la valeur courante. L'étirement avance de 5 points de pourcentage par clic et reste borné à 25\%--400\% (0.25×--4.00×) ; la valeur s'affiche avec deux décimales, par exemple \texttt{1.05×}. La hauteur avance de 10 cents par clic et reste bornée à $\pm$1200 cents (une octave). Un clic vaut un \texttt{Op::SetClipAudioTransform}, donc une étape d'annulation.
+
+Ces paramètres ne s'appliquent qu'aux clips audio. Avec un clip MIDI sélectionné, la carte n'apparaît pas ; une écriture hors interface est refusée par un message indiquant que les paramètres élastiques ne concernent que les clips audio, au lieu d'être ignorée.
+
+Étirement et hauteur sont deux champs indépendants (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), et non dérivés de la carte de tempo : changer le tempo du projet ou ajouter une dérogation de tempo de scène ne modifie que la conversion de la ligne de temps et la vitesse de lecture, sans étirer automatiquement un clip audio. L'étirement change la durée de lecture et la longueur des fondus, pas les données audio.
+
+L'interrupteur de boucle de transport est résumé ici en un seul endroit : il est gouverné par deux drapeaux d'interface et le plan de boucle ne prend effet que lorsque \texttt{cycle-enabled} et \texttt{is-looping} sont tous deux vrais ; si l'un est faux, il n'y a pas de retour. Le bouton de boucle de la barre de transport (C) et « Définir la boucle depuis la sélection » basculent ou posent les deux ensemble, si bien qu'au quotidien on ne voit qu'un seul interrupteur ; la bande de boucle dans l'arrangement s'affiche à partir du seul \texttt{is-looping}. L'affichage de l'intervalle montre des ticks bruts sous la forme \texttt{start - end} (par exemple \texttt{0 - 7680}), pas des mesures.temps ; divisez par 960 ticks par temps pour convertir.
+
+\subsection{Transposition du clip audio}
+
+Un clip audio porte un champ de transposition, \texttt{pitch\_shift\_cents} : l'unité est le cent (100 cents font un demi-ton), la valeur par défaut est 0, les valeurs positives montent la hauteur et les négatives la descendent, indépendamment du rapport d'étirement. Lorsqu'un clip audio est sélectionné, la carte du clip de l'inspecteur affiche un réglage de hauteur lisant par exemple \texttt{+0} cents ; chaque pas vaut 10 cents et la plage va de $-1200$ à $+1200$ cents (une octave dans chaque sens). Un clip MIDI n'a pas ce paramètre et l'entrée n'apparaît pas sur sa carte.
 
 \section{Muet du clip}
 
@@ -267,7 +343,7 @@ est déterminé uniquement par la référence dans les \texttt{slots} de \texttt
 la clé est l'ID de piste, la valeur une pose existante sur cette piste. La cellule affiche
 le nom du clip vers lequel pointe la pose ; sans référence, elle affiche « Emplacement
 vide ». Les emplacements stockent des références, pas des copies : position, longueur,
-mute et groupe de prises n'ont qu'une seule source dans la pose. La validation du projet
+mute et groupe de prises n'ont qu'une seule source dans la pose. Les prises de l'enregistrement en boucle pendent au clip du premier passage comme groupe de prises (voir le chapitre~\ref{ch:recording-audio}) ; l'interface ne peut aujourd'hui pas changer de prise. La validation du projet
 exige que la piste existe, que la pose appartienne à cette piste et que l'entrée du pool
 de clips existe. L'interface actuelle n'offre pas d'entrée par glisser-déposer pour
 charger un emplacement.
@@ -294,40 +370,85 @@ ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'aff
 
 \section{Plugins, SFZ et bibliothèque d'échantillons}
 
-\subsection{VST3 et ARA : analyse, chargement et liaison}
+\subsection{VST3 / CLAP et ARA : analyse, chargement et liaison}
 
-L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plug-in » de la ligne d'action locale, ou « + Plug-in et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plug-in et ARA » ouvert, VST3 est à gauche et ARA à droite :
+L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plug-in » de la ligne d'action locale, ou « + Plug-in et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plug-in et ARA » ouvert, les plugins (VST3 et CLAP) sont à gauche et ARA à droite :
 
 \begin{enumerate}
-  \item \textbf{Analyser} : dans « Répertoires d'analyse supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Analyser ». L'application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n'interrompt pas toute l'analyse : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
+  \item \textbf{Analyser} : dans « Répertoires d'analyse supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Analyser ». L'application lit aussi les emplacements VST3 et CLAP standard de la machine (le CLAP ne se charge que depuis ce panneau) ; le décompte couvre les deux familles. Un module défectueux n'interrompt pas toute l'analyse : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
   \item \textbf{Chargement} : sélectionnez une ligne « Disponible », puis cliquez sur « Charger sur la piste courante ». Le chargement effectue un chargement de validation ; en cas d'échec, le message d'erreur d'origine s'affiche sur une ligne d'erreur rouge, sans qu'un autre plugin par défaut soit substitué.
-  \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) » (\texttt{crates/yeban-app/src/plugin\_panel.rs}). Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin.
+  \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) » (\texttt{crates/yeban-app/src/plugin\_panel.rs}). Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin. « Chargé » ne signifie pas la même chose pour les deux formats : le CLAP chargé sonne déjà en direct ; le VST3 chargé ne s'exécute que lors de l'export hors ligne et de la prévisualisation complète.
+Les effets CLAP apparaissent dans la même liste, issus de la même passe d'analyse sur les mêmes répertoires.
+
+  \item \textbf{Lecture en temps réel} : le panneau indique explicitement « Les instruments et effets VST3 ainsi que les effets CLAP (le premier par piste) s'exécutent pendant la lecture en direct ; l'export hors ligne et la prévisualisation complète exécutent dans l'ordre la chaîne de plugins chargés (le premier instrument par piste + tous les effets) » (\texttt{PLUGIN\_REGISTRATION\_NOTE} de \texttt{plugin\_panel.rs}). Le VST3 temps réel s'exécute dans un processus enfant distinct : si le plugin plante, dépasse le délai d'attente ou commet une erreur de protocole, cette piste est contournée et l'erreur est signalée dans le panneau, sans substitution silencieuse par un autre son. L'export hors ligne et la prévisualisation complète passent eux aussi par un isolement hors processus. Un chargement réussi entre désormais dans la chaîne temps réel, contrairement à l'ancienne version qui « enregistrait sans exécuter ». Le critère complet du scan, de l'isolement, du registre des échecs et des racines chargeables figure au chapitre ch07 du manuel des instruments.
+
+  \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Les instruments/effets VST3 et les effets CLAP s'exécutent tous pendant la lecture en direct (CLAP le premier par piste) ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) ». Une fois chargé, le jeu en temps réel passe par ce plugin.
   \item \textbf{ARA} : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d'entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l'état de l'analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.
 \end{enumerate}
 
 Dans cette version, l'entrée d'analyse et de chargement VST3 n'existe que dans le panneau « Plug-in et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Plateforme & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Chemins de recherche des plugins : répertoires standard et variables d'environnement}
+\label{tab:ch03-plugin-paths}
+\end{table}
 
-La ligne d'état au-dessus de la liste est une chaîne d'interface chinoise codée en dur, non traduite en français ; elle affiche
-« 扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用 ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin
+Deux variables d'environnement, \texttt{YEBAN\_VST3\_PATHS} et \texttt{YEBAN\_CLAP\_PATHS}, ajoutent des racines de plugins. Dans la vérification des chemins elles passent avant les répertoires standard ci-dessus : un plugin ou un répertoire d'analyse hors des emplacements standard n'est accepté qu'une fois sa racine ajoutée là. La séparation diffère : le champ « Répertoires d'analyse supplémentaires » sépare toujours par points-virgules, tandis que les deux variables suivent le séparateur de PATH de la plateforme — point-virgule sous Windows, deux-points sous macOS et Linux.
+
+
+La ligne d'état au-dessus de la liste affiche les comptes dans la langue actuelle ; elle affiche
+« N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin
 est désactivé, les deux apparaissent ensemble (le nombre d'ignorées peut être 0) ; les répertoires de
 d'analyse supplémentaires inexistants sont nommés un par un.
 
 \textbf{Désactiver et réactiver} : chaque ligne « disponible » a un commutateur
 « Désactiver ». Une entrée désactivée devient « désactivée », ne compte plus comme
 disponible et ne peut plus être chargée ; un clic sur « Activer » sur une ligne
-désactivée relance aussitôt une analyse pour qu'elle compte de nouveau.
+désactivée relance aussitôt une analyse pour qu'elle compte de nouveau. La
+liste des désactivés (liste noire) est conservée dans le fichier de réglages
+local \texttt{settings.json}, sous la clé \texttt{plugin\_status} ; c'est
+une configuration locale, non enregistrée avec le fichier de projet.
+Supprimer la clé \texttt{plugin\_status} de \texttt{settings.json} vide
+toute la liste, et une clé absente vaut liste vide. Pour tout réactiver,
+cliquez sur « Activer » dans chaque ligne désactivée, ou supprimez la clé
+puis relancez une analyse.
+Les échecs sont seulement consignés dans le registre ; ils ne désactivent ni ne bloquent automatiquement un plugin — la désactivation est uniquement manuelle.
+
+désactivation a deux niveaux (classe et module), avec un maximum de 512 entrées ;
+un nouveau scan est lancé tant à la désactivation qu'à la réactivation, et les
+lignes en échec de scan sont placées en tête de liste en rouge « Échec ». Le
+critère de référence des deux niveaux, de la limite de 512 et du registre des
+échecs (\texttt{plugin-failures.json}) figure au chapitre ch07 du manuel des
+instruments ; il n'est pas répété ici.
+
+\textbf{Racines chargeables} : la portée de chargement VST3 correspond aux
+racines par défaut de la plate-forme plus celles de la variable d'environnement
+\texttt{YEBAN\_VST3\_PATHS} ; « Répertoires d'analyse supplémentaires » du panneau
+n'influe que sur l'analyse, pas sur le chargement : un répertoire saisi peut être
+détecté sans être forcément chargeable. CLAP ne consulte pas les racines VST3.
+Voir le chapitre ch07 du manuel des instruments.
 
 \textbf{Analyser à nouveau} : il n'y a pas de bouton « Analyser à nouveau » séparé — appuyer
 de nouveau sur « Analyser » après avoir changé les répertoires, c'est la nouvelle
 analyse. Si une analyse est encore en cours, le second clic est refusé avec
-« 扫描尚未结束… » (chaîne d'interface chinoise codée en dur, non traduite) ; la demande n'est ni mise en file ni perdue
+« Analyse pas encore terminée… » ; la demande n'est ni mise en file ni perdue
 silencieusement.
 
 \textbf{À quoi ressemble un plugin inutilisable} : charger une ligne « en échec »
 ou « désactivée » est refusé ; la ligne rouge affiche
-« 插件不可用，拒绝装载: … » (chaîne d'interface chinoise codée en dur, non traduite) et aucun autre plugin ne prend sa place. À l'ouverture
+« Plug-in indisponible, chargement refusé : … » et aucun autre plugin ne prend sa place. À l'ouverture
 d'un projet, aucun avis de plugin manquant : on ne le découvre qu'en chargeant
-réellement sur cette piste.
+réellement sur cette piste. Les échecs sont consignés dans le registre des échecs de plugins (\texttt{plugin-failures.json}, dans le même répertoire que \texttt{settings.json}), et lors de la prochaine analyse les lignes en échec sont affichées en premier.
 
 Trois autres règles régissent l'hébergement des plugins dans les rendus hors ligne. Les
 effets ne sont pas «~seulement le premier~» : tous les effets externes non contournés et
@@ -341,6 +462,16 @@ MCP garde son sens «~second périphérique lié, le premier gagne~» (MCP n'hé
 chaîne VST3). L'état des plugins a aussi sa place : l'instantané pris au chargement voyage
 dans le projet avec la liaison et est restauré avant le rendu ; un instantané abîmé ou une
 restauration échouée est un échec bruyant, jamais un rendu silencieux avec l'état par défaut.
+
+\textbf{Répertoires d'analyse standard} : l'analyse du panneau lit ces répertoires standard de chaque plateforme (Linux et macOS ont chacun un répertoire utilisateur et un répertoire système ; Windows n'a que le seul répertoire sous \texttt{COMMONPROGRAMFILES}, sans répertoire par utilisateur) :
+\begin{itemize}
+  \item Linux: VST3 \texttt{\textasciitilde/.vst3}, \texttt{/usr/lib/vst3}; CLAP \texttt{\textasciitilde/.clap}, \texttt{/usr/lib/clap}.
+  \item macOS: VST3 \texttt{\textasciitilde/Library/Audio/Plug-Ins/VST3}, \texttt{/Library/Audio/Plug-Ins/VST3}; CLAP \texttt{\textasciitilde/Library/Audio/Plug-Ins/CLAP}, \texttt{/Library/Audio/Plug-Ins/CLAP}.
+  \item Windows: VST3 \texttt{\%COMMONPROGRAMFILES\%\textbackslash VST3}; CLAP \texttt{\%COMMONPROGRAMFILES\%\textbackslash CLAP}.
+\end{itemize}
+\textbf{Ce que font réellement les variables d'environnement} : \texttt{YEBAN\_VST3\_PATHS} et \texttt{YEBAN\_CLAP\_PATHS} (plusieurs répertoires séparés par des deux-points sous Unix, par des points-virgules sous Windows) ne sont \textbf{pas} lues par l'analyse du panneau GUI --- le panneau n'analyse que les répertoires standard ci-dessus plus ceux saisis comme répertoires d'analyse supplémentaires, donc définir ces variables ne fera lister aucun plug-in de plus au panneau. Elles alimentent en revanche la liste des racines de plug-ins partagée par le contrôle d'admission au chargement et les sessions ARA : au chargement d'un plug-in VST3, son chemin canonique doit se trouver dans l'une de ces racines, sinon le chargement est refusé. La voie de récupération est la suivante : si un plug-in est trouvé grâce à un répertoire d'analyse supplémentaire mais refusé au chargement parce qu'il est hors de toute racine, être trouvé ne suffit pas à l'admettre ; ajoutez le répertoire contenant le plug-in à \texttt{YEBAN\_VST3\_PATHS}, relancez l'application (la variable doit être définie avant le lancement) et chargez à nouveau, ou déplacez le plug-in dans l'un des répertoires standard ci-dessus. Un fichier \texttt{.clap} n'est pas soumis au confinement en racine au chargement (seules son extension et son existence sont vérifiées), mais le panneau ne cherche CLAP que dans les répertoires standard et supplémentaires ; saisissez donc un emplacement CLAP hors des lieux standard comme répertoire d'analyse supplémentaire.
+
+\textbf{Chien de garde du sous-processus d'isolation} : le rendu hors ligne exécute chaque plug-in chargé dans un sous-processus d'isolation, et chaque commande a un chien de garde avec un délai par défaut de 5 secondes ; en cas de dépassement, le sous-processus est tué, le rendu échoue bruyamment et il n'y a \textbf{aucun} repli vers un hébergement dans le processus. \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} (un entier positif en millisecondes, défini avant le lancement) règle ce délai ; non définie, zéro ou une valeur invalide conserve le défaut de 5 secondes. Le sous-processus sonde de l'analyse (quand le binaire sonde est présent) a son propre délai par défaut de 3 secondes, réglable de la même façon par \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} ; une sonde expirée est tuée et consignée comme ligne en échec. Il n'y a pas de pont de bits (bit-bridge) : un plug-in compilé pour une autre architecture (par exemple 32 bits dans un hôte 64 bits) n'est pas ponté dans l'hôte ; utilisez une version native correspondant à l'architecture de l'hôte.
 
 \subsection{Modifier les paramètres des plug-ins et le contrat des paramètres}
 
@@ -467,9 +598,44 @@ Paramètre & Unité & Plage & Par défaut \\
 \bottomrule
 \end{longtable}
 
+Sémantique du délai ping-pong (au-delà des valeurs du tableau) : avec la
+synchronisation activée, le temps vaut \texttt{time\_s = 60/bpm}
+$\times 4 \times$ \texttt{num/den} ($\times 1.5$ si pointé), où
+\texttt{num/den} compte la ronde pour 1 ; num et den sont d'abord limités à
+$1\ldots16$, puis arrondis, et le résultat est limité à $0.001\ldots2.0$ s.
+La conversion se fait à la projection et n'est pas recalculée aux frontières
+de bloc. Le défaut $3/8$ pointé vaut $2.25$ noires. Avec
+\texttt{delay\_mix = 0}, l'étage entier n'est pas construit ; l'insertion en
+un clic dans l'interface met \texttt{delay\_mix} à $0.3$, contrairement au
+défaut contractuel de $0.0$. Les quatre paramètres de synchronisation
+(\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) peuvent actuellement
+être choisis comme cibles d'automation mais restent sans effet à la lecture
+(défaut connu, correction de code commandée séparément ; ne comptez pas
+dessus avant son arrivée) ; l'automation des autres paramètres
+\texttt{delay\_*} fonctionne normalement. En ping-pong, l'entrée est réduite
+en mono dans la ligne gauche : la première répétition est à gauche, puis les
+suivantes alternent gauche/droite par rétroaction croisée ; sans ping-pong,
+les deux lignes sont indépendantes et gardent l'image stéréo.
+\texttt{delay\_damp} à $0$ garde des répétitions brillantes ; à $1$, chaque
+répétition perd beaucoup d'aigus. La rétroaction est plafonnée à $0.95$ pour
+éviter l'auto-oscillation. Le maximum effectif de \texttt{delay\_time\_s}
+diminue avec la fréquence d'échantillonnage : la ligne contient au plus
+$192000$ échantillons, environ $1.0$ s à $192$ kHz, et l'excès est limité.
+Changer le temps fait glisser la lecture vers la nouvelle position (glissement
+de hauteur façon bande) ; tant que la ligne est encore à zéro et l'entrée
+silencieuse, elle saute directement à la cible sans glissement. Il existe six
+alias de paramètres : \texttt{delay\_time}, \texttt{delay\_fb},
+\texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} et
+\texttt{delay\_sync}.
+
+Les quatre paramètres de synchronisation du délai (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sont des réglages statiques uniquement, convertis en temps de délai lors de la projection ; ils ne peuvent pas être des cibles d'automatisation. Une piste d'automatisation dessinée pour eux est sans effet et signalée comme sans point d'atterrissage (résiduel). Les autres paramètres \texttt{delay\_*} s'automatisent normalement.
+
 Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand il est assez proche : à une distance d'édition de 2 ou moins d'un nom reconnu (par exemple \texttt{eq\_low\_gian} contre \texttt{eq\_low\_gain}), l'écriture est refusée avec la suggestion la plus proche. Un nom inconnu plus éloigné (par exemple \texttt{reverb\_mix}) ne prend pas effet silencieusement ; il atterrit dans les \texttt{unrecognisedParams} relus.
 
 \subsection{SFZ et gestion de la bibliothèque d'échantillons}
+
+Ce que cette section appelle bibliothèque d'échantillons est le panneau \textbf{Gestionnaire de la bibliothèque de sons}, sous Réglages $\to$ Gestionnaire de la bibliothèque de sons... ; le manuel garde ce terme, mais l'interface ne l'emploie pas.
 
 « Paramètres $\to$ Gestionnaire de la bibliothèque de sons... » sépare les éléments installés des téléchargements :
 
@@ -519,18 +685,24 @@ avec CLR. L'entrée de menu lit le chemin du module (par défaut
 \texttt{Yeban/ui-instrument.sfz} dans le répertoire des documents). Pour choisir un
 fichier quelconque, la zone de chemin et son bouton de navigation sont plus directs.
 
-Quand des échantillons référencés par un SFZ sont manquants, l'entrée de chargement
-\textbf{refuse le chargement} : le reçu indique « échantillons manquants N : <noms> (N au total, les 5 premiers sont nommés) » et propose « télécharger la bibliothèque
-d'échantillons / corriger les chemins sample= / changer d'instrument » ; un instrument
-à moitié cassé n'est jamais attaché à la piste, et le projet s'ouvre toujours. La sonde
-avant chargement joue une sinusoïde 440 Hz en mémoire : elle répond seulement « cette
-note sonnera-t-elle », pas au timbre réel.
+Si les échantillons référencés par un SFZ manquent, l'entrée de chargement \textbf{refuse le chargement} : le reçu indique « 装不了：<nom> 缺样本（N 个文件：<8 premiers noms>……）—— 点右侧“下载采样库”补齐后重试 », soit « impossible d'installer : <nom> a des échantillons manquants (N fichiers : …) — utilisez Télécharger la bibliothèque d'échantillons à droite puis réessayez ». Seuls les 8 premiers noms sont cités ; au-delà de 8 la liste finit par «…… ». Un instrument à moitié cassé n'est jamais monté sur une piste et n'empêche jamais l'ouverture du projet. L'essai avant chargement utilise un sinus 440 Hz en mémoire et ne répond qu'à « cette note sonnera-t-elle », pas au timbre réel.
 
-\textbf{Échantillons manquants dans un instrument déjà monté}: lorsque des échantillons manquent alors que l'instrument est déjà attaché à une piste, le projet s'ouvre normalement. Le moteur marque ces régions avec un sentinelle « pas d'échantillon »: chaque région concernée est \textbf{muette individuellement} et comptée dans \texttt{silentRegionCount}, tandis que les autres continuent à sonner (pas d'échantillon de remplacement, pas de redirection vers le premier échantillon). Le reçu de chargement/affectation liste chaque nom d'échantillon manquant avec un motif discernable en quatre classes: \texttt{not\_found} (fichier absent), \texttt{unsupported} (format non pris en charge --- le décodeur ne reconnaît pas le conteneur, ou cette compilation n'a pas activé ce codec), \texttt{escape} (le chemin s'échappe du bac à sable de la bibliothèque d'échantillons; \texttt{sample=} franchit la racine de l'instrument), \texttt{other} (fichier présent mais lecture/analyse échouée: troncature, champs invalides, trames corrompues, E/S). Chaque entrée conserve le message original du lecteur (jamais réduit à une ligne générique « illisible »).
+\textbf{Échantillons manquants dans un instrument déjà monté}: lorsque des échantillons manquent alors que l'instrument est déjà attaché à une piste, le projet s'ouvre normalement. Le moteur marque ces régions avec un sentinelle « pas d'échantillon »: chaque région concernée est \textbf{muette individuellement} et comptée dans \texttt{silentRegionCount}, tandis que les autres continuent à sonner (pas d'échantillon de remplacement, pas de redirection vers le premier échantillon). Le reçu de chargement/affectation liste chaque nom d'échantillon manquant avec un motif discernable en quatre classes: \texttt{not\_found} (fichier absent), \texttt{unsupported} (format non pris en charge --- le décodeur ne reconnaît pas le conteneur, ou cette compilation n'a pas activé ce codec), \texttt{escape} (le chemin s'échappe du bac à sable de la bibliothèque d'échantillons; \texttt{sample=} franchit la racine de l'instrument), \texttt{other} (fichier présent mais lecture/analyse échouée: troncature, champs invalides, trames corrompues, E/S). Chaque entrée conserve le message original du lecteur (jamais réduit à une ligne générique « illisible »). Il faut distinguer deux chemins : le chemin moteur/chargement est celui décrit ci-dessus --- une région sans échantillons est \textbf{rendue muette individuellement} et comptée dans \texttt{silentRegionCount} ; l'export et la voie \texttt{--sfz} prennent l'autre chemin --- une telle région \textbf{retombe sur une sinusoïde à 440 Hz} et le reçu d'export le marque \texttt{fallback=sine(missing=N)} ; elle n'est pas rendue muette.
+
+La racine vient de \texttt{YEBAN\_SAMPLE\_LIBRARY} (non vide = telle quelle, relue à chaque appel) ; sinon la valeur de la plateforme : macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (par défaut \texttt{\textasciitilde/.local/share/yeban/samples}), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. La liste vient du filtrage de \texttt{assets/samples/manifest.json}, pas d'une analyse de répertoires : un SFZ déposé à la main n'apparaît pas ; un manifeste illisible donne une liste vide en silence, le résultat est mis en cache 2 secondes et rafraîchi en arrière-plan, et changer le manifeste à chaud exige un redémarrage. Les chemins SFZ relatifs sont cherchés dans l'ordre répertoire du projet → racine de la bibliothèque (préfixe \texttt{assets/samples} retiré) → racine des actifs/dépôt → répertoire de travail ; les absolus sont pris tels quels ; si tout échoue, l'erreur énumère les candidats, les chemins historiques sont redirigés exactement, et un SFZ à côté du projet masque la version de la bibliothèque (cet ordre ne vaut pas pour \texttt{sample=}). En cas de trous, le panneau de secours s'ouvre seul, « Ignorer, ne plus rappeler » est par projet, et ses six entrées sont source d'origine / candidat de même type / SFZ local / relancer l'analyse / copier la raison / gestion des sources, l'estimation de Kind pouvant se tromper. Sans installation, l'indication dit « 采样库未安装，点此下载（9.4 GiB） » ; installé signifie sceau \texttt{.yeban-samples-installed.json} ou liste non vide, et le bouton du rack alterne au même endroit entre « Télécharger » et « vérifier ».
+
+\textbf{Pool de voix, polyphonie, pitch bend et portamento} : le pool de voix SFZ de chaque piste est fixe à 16 emplacements (\texttt{SFZ\_VOICES\_PER\_TRACK}, non configurable). Quand le pool est plein, la victime est choisie selon « pas en fondu sortant $\to$ ordre de déclenchement le plus ancien $\to$ plus petit indice », reçoit un fondu exponentiel de 3 ms puis est remplacée ; si aucune voix ne peut être volée, la nouvelle note est abandonnée et comptée dans \texttt{dropped}, elle ne sonne donc pas. Les opcodes de polyphonie s'ajoutent aux 16 emplacements et s'appliquent d'abord au déclenchement : \texttt{note\_polyphony} limite les voix simultanées de la même touche $\times$ groupe (0 = illimité) ; avec \texttt{note\_selfmask} on (défaut), seules les voix plus anciennes pas plus fortes que la nouvelle note cèdent, avec off toutes celles de la même touche cèdent ; \texttt{polyphony} (alias \texttt{polyphony\_group}) limite le total entre hauteurs dans un groupe (0 = illimité). L'ordre est d'abord \texttt{note\_polyphony}, puis \texttt{polyphony}, ensuite emplacement libre ou vol. La plage de pitch bend est déclarée par région dans le fichier SFZ : \texttt{bend\_up} par défaut +200 cents, \texttt{bend\_down} $-200$ cents, extrémités $\pm9600$ cents ; les régions d'une piste peuvent différer ; la molette 7 bits est centrée à 64, vers le haut \texttt{up $\times$ (wheel$-$64) / 63}, vers le bas \texttt{down $\times$ (64$-$wheel) / 64}. Il n'y a pas de contrôle de plage de bend dans l'interface. Le portamento n'est pas un opcode autonome ; il est piloté par le pitch flex envelope SFZ v2 (un sous-ensemble \texttt{egN\_*}) : la référence est la note déclenchée précédemment, la première note ne glisse pas, legato et non-legato glissent tous deux ; les entrées sont \texttt{egN\_pitch\_oncc140} (différence de demi-tons signée) ou \texttt{egN\_pitch\_oncc141} (valeur absolue), \texttt{depth} est en cents par demi-ton, \texttt{time1} en secondes (0 = immédiat, modulable via \texttt{egN\_time1\_onccY}) ; il n'y a pas d'interrupteur global, retirez \texttt{egN\_pitch\_oncc14x} pour l'arrêter. Une seule voix glisse à la fois (un unique \texttt{porta\_slot}) ; une nouvelle note prend le relais et la voix qui glissait revient à sa hauteur d'origine à l'image suivante. Portamento désigne ici le glissement du sampler, pas le repli du glissement d'automation dans la courbe de pitch bend à l'export MIDI du chapitre 8. Avec plusieurs sources sur une piste, l'arbitrage du moteur est boîte à rythmes $>$ SFZ $>$ instrument polyphonique ; contournez l'autre côté pour entendre celle ignorée.
+SFZ compte quatre constantes de CC étendus nommées ; toutes dépassent 127, donc elles relèvent de la couche d'extension SFZ/ARIA et non des contrôleurs MIDI standard 0--127 : elles n'apparaissent jamais dans la table de CC du chapitre d'automatisation. Utilisées comme cible de modulation du type \texttt{*\_ccN}, elles se lisent ainsi :
+\begin{itemize}
+  \item CC 135 unipolar random : $0..=1$, lu comme $\text{raw}/127$ ;
+  \item CC 136 bipolar random : $-1..=1$, lu comme $\text{raw}\cdot 2/127-1$ ;
+  \item CC 140 demi-tons (grossier) : 1 pas = 1 demi-ton, lu comme \text{raw} ;
+  \item CC 141 demi-tons (fin) : 1 pas = 0,5 demi-ton, lu comme $\text{raw}/2$.
+\end{itemize}
 
 \section{Tête de lecture et suivi de la vue}
 
-La position de la tête de lecture vient du moteur : à chaque frame il publie \texttt{transport.position\_ticks} (l'horloge audio), et la vue d'arrangement se contente de tracer la ligne à cette valeur et de décider comment défiler. Séparer les deux couches garantit qu'arrêt, pause, positionnement et défilement manuel ne changent jamais la position de lecture du moteur ; ils ne font que réaligner la vue.
+La position de la tête de lecture vient du moteur : à chaque frame il publie \texttt{transport.position\_ticks} (l'horloge audio), et la vue d'arrangement se contente de tracer la ligne à cette valeur et de décider comment défiler. Séparer les deux couches garantit que le défilement de la vue et l'affichage de position ne font que réaligner la vue. Mais attention à la façon d'arrêter : \texttt{Space} arrête/met en pause en gardant la tête de lecture en place ; le bouton Stop explicite arrête et revient à 0 ; \texttt{Enter} / retour au début revient aussi à \texttt{001.01.000}.L'enregistrement du projet consigne le tick actuel de la tête de lecture ; la réouverture du projet restaure cette position ; un nouveau projet, ou sans enregistrement, démarre à 0.
 
 L'arrangement propose deux modes de suivi :
 \begin{itemize}
@@ -542,45 +714,66 @@ Les deux modes partagent la même règle d'accroche et de décrochage : à l'arr
 
 Les étiquettes de voies d'automation suivent aussi la tête de lecture : la « valeur courante » de chaque voie est recalculée à chaque pas depuis la lecture du moteur, et après un positionnement elle suit la valeur réelle du moteur, pas le début du projet ni une valeur périmée.
 
-Où se trouve le commutateur : cette version choisit le mode par le réglage \texttt{scroll\_in\_play} (\texttt{false} = Catch classique, par défaut ; \texttt{true} = Scroll in Play) et l'écrit dans le fichier de réglages. L'interface actuelle n'offre ni commutateur cliquable ni raccourci : ce manuel n'invente pas d'emplacement et mettra ce paragraphe à jour dès qu'une entrée d'interface existera.
+Où se trouve le commutateur : cette version choisit le mode par le réglage \texttt{scroll\_in\_play} (\texttt{false} = Catch classique, par défaut ; \texttt{true} = Scroll in Play) et l'écrit dans le fichier de réglages. L'interface actuelle n'offre ni commutateur cliquable ni raccourci : ce manuel n'invente pas d'emplacement et mettra ce paragraphe à jour dès qu'une entrée d'interface existera. Les commandes internes \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} ont bien une branche de traitement, mais aucun menu, aucune palette de commandes ni aucun élément d'interface n'y mène : elles ne peuvent pas être déclenchées ; le mode est restauré depuis le réglage au démarrage. Changer de mode ne déplace pas à lui seul le décalage actuel de la vue ; le pas de suivi suivant s'aligne sur le nouveau mode.
+\subsection{Marqueurs de lecture (playback marker)}
+Un marqueur de lecture est un point de position sur la ligne temporelle. Ce n'est ni un marqueur de section (qui divise la structure du morceau) ni un point de punch (qui délimite le début et la fin de l'enregistrement) : il ne sert qu'à naviguer. Les contrôles se trouvent à droite de la barre de transport : \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Renommer et Liste des marqueurs ; sur une barre étroite, ils passent dans le menu de débordement \ldots{}. \texttt{+} ajoute un marqueur à la tête de lecture actuelle, avec l'étiquette anglaise par défaut \texttt{Marker N} (non localisée dans le code) ; les marqueurs sont enregistrés avec le projet. \texttt{>} saute au marqueur suivant strictement après le tick actuel et \texttt{<} au précédent strictement avant ; aucun des deux ne boucle. \texttt{-} ne supprime qu'un marqueur exactement à la tête de lecture ; Renommer modifie le marqueur à la tête de lecture ou le plus proche avant elle. La liste des marqueurs est triée par tick croissant et un clic sur une ligne saute à ce marqueur.
 \section{Geler une piste : ce qui est verrouillé et ce qui continue}
 
-Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
+Le champ \texttt{frozen} d'une piste est \textbf{à deux états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
 est lu comme \emph{non gelé} (\texttt{TrackV3::is\_frozen()}).
 
 Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
 lecture lit ensuite ce bake : la piste sonne toujours, mais son contenu est
 traité comme verrouillé.
 
+Les arêtes d'envoi n'entrent pas dans le bake de gel : le clone du bake supprime les arêtes d'envoi de la piste gelée et de son aval, le projet vivant conserve ces envois, et la lecture et l'exportation recalculent les envois en temps réel.
+
 Tant qu'une piste est gelée, le modèle refuse les \textbf{modifications de
 contenu} : ajouter, supprimer, déplacer des notes ou changer leur vélocité ;
 créer, déplacer, rogner, diviser, fusionner ou supprimer des clips ; les arêtes
 de routing qui touchent la piste ; et la suppression de la piste elle-même. Les
-commandes de mixage \textbf{Mute et Solo} restent autorisées, ainsi que le gel et
+commandes de mixage \textbf{Sourdine et Solo} restent autorisées, ainsi que le gel et
 le dégel. Vu dans l'autre sens, c'est plus clair : le gel verrouille les
 modifications de contenu ainsi que les cibles d'automatisation de type
 paramètre de périphérique, macro et MIDI CC, tandis que le volume, le
-panoramique, le gain d'envoi, le mute et le solo de la piste restent réglables
+panoramique, le gain d'envoi, la sourdine et le solo de la piste restent réglables
 (\texttt{crates/yeban-model/src/ops.rs}) — c'est pourquoi le fader
 d'une piste gelée n'est pas grisé dans le mixeur. L'erreur nomme le verrou et demande de dégeler d'abord.
 
 La GUI possède des entrées pour geler et dégeler : l'entrée de menu « Geler / dégeler
-la piste actuelle » et le bouton FRZ de la barre de transport
+la piste actuelle » dans le menu Fichier et le bouton FRZ de la barre de transport
 (\texttt{workspace-freeze-track-button}) ; les deux basculent l'état de gel de la
 piste sélectionnée. Un projet contenant \texttt{frozen:true} s'ouvre normalement
 et peut aussi être dégelé depuis l'interface. Les outils MCP
 \texttt{yeban\_unfreeze\_track} et \texttt{yeban\_freeze\_track} restent
 disponibles ; les deux lisent l'état précédent par eux-mêmes et refusent un appel
 incohérent avec une indication claire.
-eux-mêmes et refusent un appel incohérent avec une indication claire.
 
 \textbf{Échec du bake :} si le bake hors ligne ne peut pas être produit, aucun
 bake n'est injecté. La piste revient à sa source live au lieu de devenir muette,
 et le rapport nomme la piste et la raison exacte. Un bake absent est donc un état
 visible, pas une perte silencieuse de données.
 
+\textbf{Clé de cache du bake :} Le bake a une clé de cache : la clé couvre le contenu de cette piste, les clips qu'elle référence, le tempo et la carte de tempo, le chiffrage de mesure et la configuration audio ; tout changement déclenche un nouveau bake. Si la piste a des arêtes entrantes (d'autres pistes lui envoient du signal), la clé retombe sur le résumé de tout le projet.
 
-Pour le regroupement et le repli des pistes, voir la section « Regroupement et repli des pistes ».
+\textbf{Rendu tout audible :} Le bake est rendu dans l'état « tout audible » : la sourdine, le solo et le solo safe actuels n'affectent pas le contenu du bake, et les inserts de la chaîne master ne participent pas au bake.
+
+\textbf{Fichier du bake :} Le fichier du bake se trouve dans le répertoire temporaire du système sous le nom \texttt{yeban-frozen-bake-<id de piste>.wav} et n'est pas enregistré avec le projet ; il est toujours stéréo, à la fréquence d'échantillonnage du projet, en virgule flottante 32 bits et sans normalisation.
+
+\textbf{Bus master :} Le bus master ne peut pas être gelé.
+
+
+
+Pour les pistes-dossiers et le repli, voir la section « Pistes-dossiers et repli ».
+
+\textbf{Pas de bounce-in-place :} Yeban n'a aucune entrée « bounce vers une nouvelle piste / consolider sur place » ; malgré son nom, l'action \texttt{track:freeze-bounce} ne fait que geler, sans bounce. \textbf{Portée du bake :} les envois, le master et les appareils en aval, le fader, le panoramique, le retard et la phase ne sont pas inclus dans le bake ; ils s'appliquent en direct à la lecture --- le gel n'imprime que le contenu propre de la piste. Le bake est un WAV stéréo Float32 dans le répertoire temporaire du système, \texttt{yeban-frozen-bake-<track>.wav} ; il ne suit pas le projet et ne peut être ni sauvegardé ni migré comme matériau du projet. \textbf{Deux limites :} une piste vide peut être gelée, mais son bake signale \texttt{NoAudibleContent} et la lecture retombe sur la source en direct ; le bus master ne peut pas être gelé (c'est la sortie, pas une source gelable), donc FRZ avec le master sélectionné est refusé. \textbf{Le gain d'envoi a deux voies :} le modifier via la cible \texttt{SendGain} de \texttt{SetParam} est autorisé, tandis que modifier le gain d'une arête d'envoi via \texttt{SetRoutingGain} est refusé dès que l'arête touche une piste gelée --- l'affirmation ci-dessus selon laquelle le gain d'envoi échappe au verrou ne vaut que pour la première voie.
+
+\textbf{Quand le cache du bake expire :} Le bake ne vit qu'en mémoire ; le dégel le jette, et rouvrir le projet re-bake. La clé de cache de chaque piste gelée est un hachage de : la piste elle-même (chaîne d'appareils, automation et placements de clips), les entrées du pool de clips qu'elle référence, le \texttt{bpm} de base, la \texttt{tempo\_map}, le chiffrage de mesure et l'\texttt{audio\_config} (\texttt{bake\_cache\_key\_for\_track} dans \texttt{crates/yeban-app/src/freeze\_bake.rs}). Clé inchangée, le bake est réutilisé ; clé changée, le prochain instantané du moteur re-bake. Changer le volume, le panoramique, le gain d'envoi, le nom ou la couleur de cette piste n'est donc pas verrouillé par le gel, mais déclenche quand même un re-bake ; de même pour les entrées partagées du pool de clips, la tempo map, le chiffrage ou la configuration audio. Modifier d'autres pistes sans rapport ne le fait pas. Exception : si la piste a des arêtes de routage entrantes, la clé dégénère en hachage de tout le projet, et tout changement du projet la re-bake. Un échec de bake est aussi mémorisé sous la même clé : pas de nouvel essai tant qu'elle reste identique, seulement après un changement qui la déplace.
+
+\textbf{Pas d'option de gel en ligne de commande :} La surface de paramètres CLI (\texttt{crates/yeban-app/src/cli.rs}) n'a ni \texttt{--freeze}, ni \texttt{--unfreeze}, ni option de bounce ; geler et dégeler ne passent que par le menu GUI, le bouton FRZ ou les outils MCP ci-dessus. N'inventez pas ces paramètres dans les scripts ; les arguments inconnus sont rejetés bruyamment.
+
+
+Portée du bake et export : le bus master ne peut pas être gelé. Une piste sans contenu audible (piste vide, ou bus sans contenu qui l'alimente) échoue au bake au lieu de produire du silence. Le bake d'une piste source contient cette piste à travers sa propre chaîne d'insertion ; celui d'un bus contient les ancêtres qui l'alimentent jusqu'à ce bus. Les envois du chemin gelé et en aval, les appareils en aval et le mastering ne sont pas bakés : fader, panoramique et gains d'envoi sont calculés en direct pendant la lecture. Le bake n'est qu'un cache de lecture : un WAV temporaire \texttt{yeban-frozen-bake-<track>.wav} dans le dossier temporaire du système, indexé sur la piste, ses clips, le tempo, le chiffrage de mesure et la configuration audio (tout le projet si la piste a des arêtes entrantes), donc les changements à ces endroits l'invalident. L'export hors ligne ne réutilise pas le bake ; il re-rend en direct, donc les effets aléatoires ou en marche libre peuvent différer entre lecture gelée et export.
 
 \section{Cartographie des sujets d'aide}
 
@@ -595,11 +788,15 @@ Section & Rubrique d'aide \\
 Trois types de pistes / en-tête de piste & \texttt{tracks-types-header} \\
 Créer des clips & \texttt{clips-create} \\
 Déplacer, étirer et couper/copier/coller & \texttt{clips-move-resize} \\
+Ajuster l'extension du clip, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
+
+Presse-papiers (trois types internes au processus) & \texttt{clipboard-in-process} \\
 Étirement, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
 Paramètres du clip / matrice de lancement de clips & \texttt{clips-launch-matrix} \\
 Glisser-déposer inter-pistes et changement de piste & \texttt{clips-cross-track} \\
 Plugins et ARA : analyse, chargement et liaison & \texttt{plugins-ara-panel} \\
 SFZ et gestion de la bibliothèque d'échantillons & \texttt{sfz-sample-library} \\
+Geler une piste & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

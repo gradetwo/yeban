@@ -23,34 +23,22 @@
 - pt-BR / ru 的 music-theory 补了 `outline.tex` 与 `terminology.tex` 的本地化版本；否则 `\input` 缺文件会中止编译。
 - 逐册检查 `Missing character`，五语 25 份 PDF 均为 0。
 
-## 不可同步（逐语阻塞原因）
+## de/ja/ko 源已齐全（待逐册实编译确认同步）
 
-### de
+旧述订正（审计 090，裁决 3765）：此前本节称 de/ja/ko「五册均无
+`main.tex`」且多册缺章、标为不可同步；该表述已过期，不得再按现状引用。
+按活尖端 `2895d587387af12c84383f26243f6b5bf7f91ec3` 实测：
 
-五册均无 `main.tex`，且四册缺章，无法在不重译正文的前提下补全：
+- 九语五册共 45/45 个 `main.tex` 全部存在；de、ja、ko 各自五册
+  （user-guide、instruments、music-theory、arrangement、mixing）均有
+  `main.tex`。
+- `chapters/*.tex` 共 585/585 个，逐册九语文件集合完全一致，de/ja/ko
+  无缺章。
 
-- instruments 缺 2 章：`05-physical-modeling.tex`、`09-iconic-instruments.tex`
-- music-theory 缺 1 章：`ch01-sound-and-pitch.tex`
-- arrangement 缺 7 章：`ch00-plan.tex`、`ch01-overview.tex`、`ch02-structure.tex`、`ch04-harmony.tex`、`ch06-strings.tex`、`ch08-electronic.tex`、`ch12-guofeng.tex`
-- mixing 缺 1 章：`01-overview.tex`
-- user-guide 章节齐全，但同样没有 `main.tex`。
-
-### ja
-
-五册均无 `main.tex`，且两册缺章：
-
-- music-theory 缺 5 章：`ch01-sound-and-pitch.tex`、`ch02-rhythm-and-meter.tex`、`ch04-scales-and-modes.tex`、`ch06-harmonic-progression.tex`、`ch09-reading-notation.tex`
-- arrangement 缺 1 章：`ch12-jazz.tex`
-- user-guide、instruments、mixing 章节齐全，但同样没有 `main.tex`。
-
-### ko
-
-五册均无 `main.tex`，且 arrangement 缺 2 章：
-
-- arrangement 缺 `ch10-walkthrough.tex`、`ch12-edm.tex`
-- 其余四册章节齐全，但同样没有 `main.tex`。
-
-上述语言未创建占位 `main.tex`，未用其他语言正文冒充，也未把缺章册当作可同步。`build.sh` 对这些目录直接输出 `BLOCKED: <volume>/<lang> has no main.tex`，见 `logs/blocked-languages.log`。
+因此 de/ja/ko 不再因缺 `main.tex` 或缺章而阻塞。是否进入网站同步仍按
+本文判定口径：须逐册实编译且 `Missing character: 0` 后，再移入上方
+「可同步（已实编译）」表；在完成该实编译确认前，不在此声称三语已实编译
+通过。
 
 ## 截图口径
 

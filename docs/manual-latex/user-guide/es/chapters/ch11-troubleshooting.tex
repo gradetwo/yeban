@@ -29,70 +29,185 @@ de cada uno:
   \item \textbf{Fader y panorama}: ¿el fader de pista o el fader maestro están del todo abajo? Mezcla $\to$ Restablecer el fader maestro a 0 dB restaura el maestro en un paso.
   \item \textbf{Cadena de dispositivos}: ¿se cargó el instrumento? ¿Hay un efecto en bypass? Los dispositivos en bypass no son lo mismo que los dispositivos eliminados.
   \item \textbf{Clip y fundidos}: ¿hay realmente un clip bajo el cabezal de reproducción? ¿Se recortó hasta el silencio, o sus fundidos de entrada/salida se lo están tragando entero?
-  \item \textbf{¿Están los materiales?}: una muestra que falta significa dos cosas distintas: una muestra externa SFZ que falta se registra como diagnóstico MissingSamples, la región afectada queda en silencio y se cuenta mientras el resto suena con normalidad, y guardar no se ve afectado; un recurso de audio incrustado que falta hace que guardar falle de forma ruidosa (SaveError::MissingAsset), sin escribir ni un solo byte. Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar no tiene directorio de proyecto, así que las rutas SFZ relativas se resuelven contra el directorio del archivo SFZ dentro de una única raíz de sandbox, y todo lo que quede fuera de esa raíz se rechaza como SampleEscape — no hay repliegue a la raíz del repositorio ni al directorio de trabajo, y las muestras guardadas solo junto al archivo del proyecto se encuentran únicamente después de guardar el proyecto.
+  \item \textbf{¿Están los materiales?}: una muestra que falta significa dos cosas distintas: una muestra externa SFZ que falta se registra como diagnóstico MissingSample, la región afectada queda en silencio y se cuenta mientras el resto suena con normalidad, y guardar no se ve afectado; un recurso de audio incrustado que falta hace que guardar falle de forma ruidosa (SaveError::MissingAsset), sin escribir ni un solo byte. Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar no tiene directorio de proyecto, así que las rutas SFZ relativas se resuelven contra el directorio del archivo SFZ dentro de una única raíz de sandbox, y todo lo que quede fuera de esa raíz se rechaza como SampleEscape — no hay repliegue a la raíz del repositorio ni al directorio de trabajo, y las muestras guardadas solo junto al archivo del proyecto se encuentran únicamente después de guardar el proyecto.
   \item \textbf{Sala de control}: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.
 \end{enumerate}
+
+Tres fallos más de contenedor/guardado: primero, \texttt{TooManyEntries} o \texttt{EntryTooLarge} al abrir suele significar que el archivo se guardó en el hueco asimétrico (escritura 65534 entradas/unos 4 GiB por entrada, lectura 4096 entradas/2 GB por entrada/8 GB en total; véase el capítulo 2): reduzca entradas o material en una copia que aún se abra y guarde de nuevo. Segundo, «método de compresión no admitido» suele significar que el proyecto se reempaquetó con un zip/7-Zip externo en deflate: \texttt{.yeban} solo acepta stored (método 0), así que recupere el archivo original y no lo reempaquete. Tercero, \texttt{SaveError::Locked} al guardar significa que el bloqueo consultivo de escritura exclusiva (\texttt{.yeban.lock}) lo tiene otra sesión: espere a que salga; no borre el archivo de bloqueo.
+
 
 \textbf{Exportación en silencio / exportación fallida}: si la reproducción suena bien pero el archivo exportado está en silencio o la exportación falla, compruebe en orden: el silencio y el solo a nivel de pista sí afectan a la exportación de mezcla, pero un bus maestro silenciado se omite al exportar y un solo en el bus maestro nunca controla nada, así que no busque el problema en el bus maestro; la exportación de stems borra el silencio, el solo y el solo_safe de todas las pistas e ignora por completo el estado de escucha, así que no hay ningún estado de escucha que comprobar; si existe la ruta de salida y el formato es correcto. No lo confunda con el paquete de diagnóstico: el paquete es un archivo de diagnóstico para pedir ayuda (véase la sección «Un proyecto no se abre»); aquí se trata del audio exportado en sí.
 
 \screenshot{ch11-silence-checklist}{La lista de comprobación de silencio tal como se presenta en el panel de ayuda}
 
+\section{Recogida de material: descarga inteligente y rescate de sonidos ausentes}
+\label{sec:ch11-material-collection}
+
+Al abrir un proyecto que usa paquetes de sonido sin instalar, Yeban calcula primero un plan de descarga: quita duplicados por paquete, omite los paquetes ya instalados, omite los marcados como descarga manual y suma los bytes. Si el plan no está vacío y «Activar descarga inteligente» está activado, aparece el diálogo «Descargar inteligentemente los sonidos ausentes»; si el plan está vacío (por ejemplo, cuando todas las faltas son paquetes manuales), vas directo al panel de rescate de sonidos ausentes.
+
+\begin{itemize}
+  \item \textbf{Interruptor y valor predeterminado}: el interruptor «Activar descarga inteligente» del diálogo decide si se descarga automáticamente; está activado mientras no lo cambies. Desactivado, no aparece el diálogo y las faltas pasan directas al panel de rescate.
+  \item \textbf{Paquetes manuales}: los paquetes marcados como descarga manual nunca entran en el plan automático; instálalos tú desde el panel de rescate o desde «Gestión de sonidos».
+  \item \textbf{Salidas del panel de rescate}: «Ahora no, cerrar» lo oculta por el momento; «Ignorar, no volver a preguntar» deja de mostrarlo para esa pista; «Usar o descargar un sonido similar» sustituye por un equivalente utilizable; «Descargar el sonido original» trae el paquete original; «Elegir un SFZ local», «Volver a escanear esta pista» y «Ir a la gestión de sonidos» apuntan a un archivo local, reescanean la pista y abren el gestor.
+  \item \textbf{Interrupción y fallo}: tras 45 segundos sin datos o si se corta la conexión se conserva el archivo \texttt{.part}, el panel se queda y «Reintentar» reanuda; si la descarga falla del todo, el proyecto se abre igualmente, las pistas con sonidos ausentes quedan en silencio por ahora, el motivo va al aviso y al recibo, y puedes instalar el paquete luego desde «Gestión de sonidos».
+  \item \textbf{Nada en silencio}: una instalación fallida nunca se omite en silencio: la falta sigue contando como MissingSample y, al guardar, se rechaza si falta un recurso de audio incrustado (véase «¿Están los materiales?» arriba).
+\end{itemize}
+
 \section{Dispositivos y controladores}
+
+El panel «Ajustes $\to$ Audio...» tiene nueve controles: selector de dispositivo de salida, selector de dispositivo de entrada, selector de tamaño de búfer, selector de frecuencia de muestreo, campo de latencia de entrada, botón de tono de prueba de salida, botón de actualizar dispositivos, botón de hilos paralelos y botón de cerrar; las subsecciones siguientes indican las reglas y el comportamiento de reserva de cada uno.
 
 \subsection{Dispositivo de entrada y nivel}
 
 «Ajustes $\to$ Audio...» tiene la selección de dispositivo de entrada y el nivel de entrada
 (se muestra en tiempo real mientras el panel está abierto), así que puedes confirmar que llega una
-señal antes de grabar realmente. No hay un panel de grabación independiente ni una prueba de entrada;
-el único botón de prueba es el tono de prueba de salida (1 kHz, aproximadamente 1 segundo, en el dispositivo de salida seleccionado). La ruta de grabación usa la frecuencia
+señal antes de grabar realmente. No hay un panel de grabación independiente ni un botón de prueba de entrada independiente: la prueba de entrada se ejecuta automáticamente al abrir el panel Ajustes $\to$ Audio...; el único botón de prueba es el tono de prueba de salida (1 kHz, aproximadamente 1 segundo, en el dispositivo de salida seleccionado). La ruta de grabación usa la frecuencia
 de muestreo del proyecto (48 kHz por defecto); después de cambiar de dispositivo, la siguiente
 grabación usa el nuevo. Los milisegundos de búfer en la barra de estado provienen de
 \texttt{nominal\_latency\_ms} y son un valor nominal, no una latencia de ida y vuelta medida. El campo
 de latencia de entrada (\texttt{audio-input-latency-field}) se rellena manualmente; el valor guardado
-se usa para compensar el punto de inicio de la grabación.
+se usa para compensar el punto de inicio de la grabación. El campo tiene un máximo de 5000 ms; los valores fuera del rango se limitan a ese rango.
+
+Reglas del campo de latencia de entrada: dejarlo vacío significa sin medir; entonces la grabación no aplica compensación y al empezar a grabar anuncia en voz alta que la latencia de entrada no está medida. Los valores deben ser números finitos entre 0--5000 ms; los valores fuera de rango o no numéricos se rechazan con un error. La compensación se convierte con la frecuencia de muestreo local: el punto de aterrizaje se adelanta milisegundos $\div 1000 \times$ frecuencia de muestreo muestras, convertido a ticks; 0 significa calibrado a cero, sin desplazamiento.
+
+se usa para compensar el punto de inicio de la grabación. Los 48 kHz por defecto son la frecuencia de muestreo predeterminada del proyecto (SampleRate del modelo es 48000 por defecto); los Hz de la barra de estado son lo que el dispositivo negoció realmente, y no son el mismo número.
 
 \subsection{Límites de la entrada MIDI}
 
-En esta versión la entrada MIDI admite selección de puerto, interpretación en directo y aprendizaje MIDI: al armar el aprendizaje en Ajustes $\to$ Entrada MIDI..., mover un controlador asigna su CC al volumen o al panorama de la pista seleccionada, o a un destino de automatización del proyecto; las plantillas completas de mapeo de controladores de DAW siguen sin estar disponibles. La captura por hardware está sujeta a la funcionalidad \texttt{midi-input}, pero esa funcionalidad forma parte de la compilación predeterminada (la entrada MIDI está activa por defecto desde el 2026-12-03), así que el botón de captura funciona tal cual: registra eventos del puerto físico y escribe las notas emparejadas en la primera pista que no sea la maestra y que contenga un clip MIDI; si no hay ninguna, la aplicación lo rechaza de forma explícita --- la misma ruta que \texttt{--midi-in} más \texttt{--midi-in-write-notes} de la CLI. Solo una compilación con \texttt{midi-input} desactivado (\texttt{--no-default-features}) responde con un aviso estructurado de «funcionalidad no habilitada», que indica \texttt{cargo build -p yeban-app --features midi-input}; nunca una operación desconocida, nunca un pánico. El dibujo con el lápiz y la entrada por teclado del ordenador siguen siempre disponibles.
+En esta versión la entrada MIDI admite selección de puerto, interpretación en directo y aprendizaje MIDI: al armar el aprendizaje en Ajustes $\to$ Entrada MIDI..., mover un controlador asigna su CC al volumen o al panorama de la pista seleccionada; los destinos de automatización del proyecto no tienen actualmente entrada de aprendizaje MIDI y se gestionan con preajustes y carriles de automatización; las plantillas completas de mapeo de controladores de DAW siguen sin estar disponibles. La captura por hardware está sujeta a la funcionalidad \texttt{midi-input}, pero esa funcionalidad forma parte de la compilación predeterminada (la entrada MIDI está activa por defecto desde el 2026-12-03), así que el botón de captura funciona tal cual: registra eventos del puerto físico y escribe las notas emparejadas en la primera pista que no sea la maestra y que contenga un clip MIDI; si no hay ninguna, la aplicación lo rechaza de forma explícita --- la misma ruta que \texttt{--midi-in} más \texttt{--midi-in-write-notes} de la CLI. Solo una compilación con \texttt{midi-input} desactivado (\texttt{--no-default-features}) responde con un aviso estructurado de «funcionalidad no habilitada», que indica \texttt{cargo build -p yeban-app --features midi-input}; nunca una operación desconocida, nunca un pánico. El dibujo con el lápiz y la entrada por teclado del ordenador siguen siempre disponibles.
+
+Detalles de asignación: una asignación sigue a la pista seleccionada, así que cambiar de pista cambia lo que controla; sin pista seleccionada solo avisa una vez. Las asignaciones ignoran el canal MIDI: el mismo número de CC en cualquier canal acierta en la misma asignación. Un CC se asigna a un destino; reasignar cuenta como conflicto, avisa y sigue armado esperando otro controlador. Como máximo 64 asignaciones; si está lleno, borre una primero. La lista del diálogo borra de una en una y un CC sin asignar solo se sugiere una vez por sesión. Las asignaciones viven en la clave \texttt{midi\_learn\_bindings} del \texttt{settings.json} local: siguen a la máquina, no al proyecto, y se pierden al cambiar de máquina o borrar los ajustes; una tabla vacía no escribe la clave. Mapeo de valores: el volumen sigue una curva logarítmica, CC 0 es $-60$ dB y 127 es $0$ dB (limitado de $-60$ a $+12$ dB); el panorama se centra en 64, con 0 en $-1$ y 127 en $+1$. El mapeo es absoluto sin pickup, así que un fader desalineado saltará; las confirmaciones de control se limitan por controlador a 100~ms, se envía el valor final y se pueden deshacer. Solo se puede asignar CC (\texttt{0xB0}); notas, pitch bend y presión de canal no, y MCP y la CLI no tienen entrada de aprendizaje. No hay retroalimentación al controlador: sin anillos LED, faders motorizados ni relectura de parámetros; la salida MIDI solo envía reloj (\texttt{0xFA}/\texttt{0xF8}/\texttt{0xFC}), sin CC ni eco de parámetros. Los valores iniciales SFZ \texttt{set\_ccN} se capturan con un preajuste (\texttt{preset.cc}, recibo \texttt{initialCc}) y se siembran como CC inicial al aplicarlo; es un canal separado de las asignaciones aprendidas, uno sigue al preajuste y el otro a los ajustes. La herramienta MCP \texttt{yeban\_midi\_input\_probe} es una sonda de solo lectura: abre un puerto físico de entrada MIDI durante una ventana de eventos, con \texttt{port} por índice o nombre y \texttt{seconds} con tope; no es el par de conversión de archivos \texttt{yeban\_import\_midi} / \texttt{yeban\_export\_midi}.
+
+Límite de la superficie de control: no hay bancos de pistas ni paginación, ni un protocolo de superficie de control como Mackie/HUI: sin ventana de banco, sin acción de paginar y sin asignación paralela de varias pistas. El aprendizaje MIDI solo tiene dos tipos de destino: el volumen y el panorama de la pista seleccionada; aprender una superficie de 8 faders uno a uno solo puede poner CC distintos en el volumen/panorama de la misma pista seleccionada, no un fader por pista. Las asignaciones siguen a la pista seleccionada: al seleccionar otra pista, el mismo CC pasa a controlar de inmediato la pista recién seleccionada; no hay opción de fijar una pista ni toma suave (pickup), el valor absoluto del fader salta directamente al parámetro. Máximo 64 asignaciones, un destino por CC (volver a aprender el mismo CC en el otro destino avisa de un conflicto y permanece en modo de aprendizaje), sin depender del canal MIDI (el mismo CC en canales distintos cuenta como la misma asignación); se guardan en \texttt{midi\_learn\_bindings} de \texttt{settings.json}, locales a la máquina y no en el archivo del proyecto. Tampoco hay indicación de posición del banco ni respuesta a la superficie: sin LED, sin faders motorizados y sin reenvío de parámetros (de salida solo hay reloj MIDI), así que la superficie no puede mostrar el banco actual ni la posición de la pista seleccionada.
+
+Las reglas de asignación y accionamiento de MIDI Learn son las siguientes: el volumen es una asignación de valor absoluto, CC 0 corresponde a -60 dB y 1--127 se convierten con $40\cdot\log_{10}(v/127)$ (100 es unos -4.15 dB, 127 es 0 dB); el techo es 0 dB, así que no se alcanza el tramo de +12 dB del fader de pista. El panorama es lineal por tramos: 0 corresponde a -1 (extremo izquierdo), 64 a 0 (centro) y 127 a +1 (extremo derecho). Si no hay pista seleccionada, avisa una sola vez y no acciona nada; las confirmaciones del mismo CC se limitan a 100 ms, con el valor final de la ventana enviado al final del tick; cada confirmación es una operación SetParam (origin MidiInput) y entra en el historial de deshacer. Un CC vinculado no es interceptado por Learn y sigue reenviándose al mismo tiempo al motor de la pista seleccionada (un CC7 vinculado sigue llegando al instrumento, por ejemplo). La gestión de asignaciones tiene un solo acceso, el diálogo de ajustes de la GUI; MCP, la CLI y los atajos de teclado no ofrecen acceso a la gestión de asignaciones.
 
 \subsection{Sin señal MIDI}
 
-Si toca y no llega señal MIDI, compruebe tres cosas en orden: ¿está conectado el dispositivo (visible en Ajustes $\to$ Audio...)? ¿Está seleccionado el puerto correcto (menú «Entrada MIDI...»; la aplicación recuerda su última elección)? ¿Está armada la pista MIDI con la monitorización activada? Si las tres cosas están bien y sigue sin haber señal, descarte primero un límite de entrada: el aprendizaje MIDI está disponible en esta versión; si está armado pero no aparece ninguna asignación, pulse «Aprender volumen…» o «Aprender paneo…» y mueva un controlador; después compruebe si llega señal.
+Si toca y no llega señal MIDI, compruebe tres cosas en orden: ¿está conectado el dispositivo (visible en Ajustes $\to$ Audio...)? ¿Está seleccionado el puerto correcto (menú «Entrada MIDI...»; la aplicación recuerda su última elección)? ¿Tiene la pista MIDI seleccionada actualmente una colocación de clip MIDI, y está activada la monitorización? Si las tres cosas están bien y sigue sin haber señal, descarte primero un límite de entrada: el aprendizaje MIDI está disponible en esta versión; si está armado pero no aparece ninguna asignación, pulse «Aprender volumen…» o «Aprender paneo…» y mueva un controlador; después compruebe si llega señal.
+El diálogo enumera los CC ya asignados; pulse la \(\times\) a la derecha de una entrada para borrar esa asignación. El mismo diálogo incluye «Actualizar dispositivos» y «Desactivar entrada MIDI».
 
 \subsection{Salida y latencia}
 
-Al cambiar el dispositivo de salida en Ajustes $\to$ Audio..., el selector sigue al dispositivo que realmente se abre: un cambio correcto coloca el selector en el dispositivo real (no necesariamente en la fila «Predeterminado del sistema» pulsada) y un fallo revierte juntos el ajuste guardado, el dispositivo activo y el selector; si el destino de la reversión ya no está en la enumeración actual, el selector conserva una fila marcada «no conectado» y la deja seleccionada para que la pérdida del dispositivo siga visible. «Actualizar dispositivos» vuelve a leer el dispositivo activo y realinea el selector; la edición y la exportación siguen funcionando en ambos casos.
+Al cambiar el dispositivo de salida en Ajustes $\to$ Audio..., el selector coincide con el dispositivo abierto solo cuando elige un dispositivo explícito: tras pulsar la fila «Predeterminado del sistema» y abrir un dispositivo, el selector se queda en esa fila mientras la línea de estado nombra el dispositivo que realmente se abrió, de modo que ambos se ven distintos. Un fallo revierte juntos el ajuste guardado, el dispositivo activo y el selector; si el destino de la reversión ya no está en la enumeración actual, el selector conserva una fila marcada «no conectado» y la deja seleccionada para que la pérdida del dispositivo siga visible. «Actualizar dispositivos» vuelve a leer el dispositivo activo y realinea el selector; la edición y la exportación siguen funcionando en ambos casos.
 
 Si el medidor del lado del proyecto muestra nivel pero no oyes nada, comprueba el
 dispositivo de salida del sistema y la lectura del bus maestro de la sala de
 control. Yeban apunta a un determinismo de baja latencia y gestiona la compensación
-interna de retardo de plugins; para trabajo sensible a la latencia, comprueba primero
+interna de retardo de plugins (PDC); para trabajo sensible a la latencia, comprueba primero
 el selector de tamaño de búfer en Ajustes $\to$ Audio en lugar de buscar interruptores de interfaz.
 
 En la línea de estado, el dispositivo, la frecuencia negociada, el número de canales y
 el tamaño del búfer aparecen como lectura actual; el valor en Hz es la frecuencia que el
 dispositivo \textbf{negoció realmente}, no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
-dispositivo aún puede reproducir, la línea añade «~proyecto X Hz, conversión en tiempo real~»,
+dispositivo aún puede reproducir, la línea añade « · conversión en tiempo real del proyecto a {} Hz»,
 es decir, el audio se convierte justo antes de la salida. Ajustes $\to$ Audio tiene un
-selector de frecuencia: la primera entrada pide seguir la frecuencia del proyecto y borra la
+selector de frecuencia: la primera entrada es «Seguir el proyecto ({} Hz)» y borra la
 excepción; las demás son las frecuencias estándar que
 declara el dispositivo.
 
 Elegir una frecuencia solo cambia la frecuencia solicitada \textbf{del lado del dispositivo},
 nunca \texttt{audio\_config.sample\_rate} del proyecto; si el dispositivo no puede dar la
 frecuencia elegida, la aplicación recurre a su frecuencia preferida y pasa a conversión en
-tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura muestra las
-frecuencias del proyecto y del dispositivo, y si no coinciden indica aparte que no coinciden
-y que el audio se convierte en tiempo real. Sin dispositivo de salida, no se muestra el selector y el panel indica que no hay dispositivo de salida y no se puede cambiar la frecuencia de muestreo; con dispositivo pero menos de dos frecuencias estándar declaradas, no se muestra el selector y el panel indica que el dispositivo no admite cambiar de frecuencia de muestreo.
+tiempo real en vez de negarse a abrir el dispositivo. La línea de lectura muestra «Proyecto {} · Dispositivo {}»; si las frecuencias no coinciden, indica aparte «Frecuencia de muestreo distinta: proyecto {} Hz, dispositivo {} Hz; conversión en tiempo real» y añade el sufijo « · conversión en tiempo real del proyecto a {} Hz». Sin dispositivo de salida, no se muestra el selector y el panel indica que no hay dispositivo de salida y no se puede cambiar la frecuencia de muestreo; con dispositivo pero menos de dos frecuencias estándar declaradas, no se muestra el selector y el panel indica que el dispositivo no admite cambiar de frecuencia de muestreo.
 
 Al elegir otra salida y no poder abrirse la nueva, la aplicación revierte tres lugares a la
 vez — la entrada del dispositivo en el archivo de ajustes, el valor vivo de la salida en
-marcha y el índice seleccionado en el panel — y avisa de que no se pudo cambiar la salida y
-se volvió al dispositivo anterior. Un cambio fallido nunca deja el estado a medias en el que
+marcha y el índice seleccionado en el panel . El toast muestra una sola línea: «Se sigue usando «{}»: no se pudo abrir el dispositivo de salida «{}» ({}).»; el detalle muestra cuatro líneas: «Error al cambiar el dispositivo de salida: {}» / «Motivo: {}» / «Se volvió a: {}» / «Pruebe: volver a los altavoces; cerrar el programa que usa este dispositivo; desconectar y volver a conectar el dispositivo o reiniciar el servicio de audio.» Un cambio fallido nunca deja el estado a medias en el que
 los ajustes dicen A y en realidad suena B.
 
 
-Cambiar el tamaño del búfer también retrocede: si el nuevo nivel no se abre, la aplicación revierte tres lugares a la vez — la entrada del tamaño de búfer en el archivo de ajustes, el índice seleccionado en el panel y la lectura del búfer en la barra de transporte — y avisa «Error al cambiar el tamaño del búfer: …; se volvió al tamaño de búfer anterior». Un cambio fallido nunca deja un nivel que nunca llegó a aplicarse como mal valor por defecto en el próximo arranque. Si tiene éxito, avisa «Tamaño de búfer cambiado a N fotogramas (aplicado y guardado)». Nota: los dos avisos citados en este párrafo se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido..
+Cambiar el tamaño del búfer también retrocede: si el nuevo nivel no se abre, la aplicación revierte tres lugares a la vez — la entrada del tamaño de búfer en el archivo de ajustes, el índice seleccionado en el panel y la lectura del búfer en la barra de transporte — y avisa «Error al cambiar el tamaño del búfer: …; se volvió al tamaño de búfer anterior». Un cambio fallido nunca deja un nivel que nunca llegó a aplicarse como mal valor por defecto en el próximo arranque. Si tiene éxito, avisa «Tamaño de búfer cambiado a N fotogramas (aplicado y guardado)». Nota: los dos avisos citados en este párrafo se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido. «smp» equivale a fotogramas.
+
+Detalles de búfer y frecuencia: cambiar el tamaño de búfer tiene un tercer desenlace --- el dispositivo se abre pero el bloque fijo se descarta y en realidad corre el valor por defecto del backend; entonces no hay reversión y el valor real está en la línea de estado (``fijo N frames / defecto del backend''). Una anulación de búfer en ajustes (\texttt{audio\_buffer\_size}) gana incondicionalmente sobre \texttt{audio\_config.block\_size} del proyecto; el selector de búfer no tiene opción ``seguir al proyecto'' ni la interfaz entrada para borrarla: una vez elegida es permanente, y volver al valor del proyecto exige borrar esa entrada de ajustes. La anulación de frecuencia vive en los ajustes globales y persiste entre proyectos; solo ``seguir al proyecto'' vuelve a la frecuencia del proyecto. El selector lista solo la intersección de frecuencias estándar del dispositivo y las cinco del proyecto; las frecuencias propias del dispositivo (como 176.4 kHz) nunca aparecen. Si el dispositivo no puede dar la frecuencia elegida, se toma en orden reportado el primer rango que pueda dar una frecuencia estándar; si ningún rango puede, se rechaza la apertura y aplica la reversión por fallo de cambio. El tono de prueba de salida es 1 kHz, cerca de 1 segundo, a $-12$ dBFS. La lectura de búfer en la barra de transporte no es el valor negociado (una fila del menú desbordado puede cambiarla sin escribir ajustes); el valor real está en la línea de estado. Los ajustes permiten un búfer de 2048 frames mientras el bloque del proyecto llega a 1024 frames: las dos escalas difieren. El campo de latencia de entrada solo acepta valores finitos de 0--5000 ms; fuera de rango o no numérico se rechaza en voz alta. La compensación adelanta el inicio de grabación, como máximo hasta el inicio del proyecto; con el cabezal en 0 y sin cuenta previa no surte efecto. Cada inicio de grabación anuncia uno de tres estados: sin medir, calibrado a cero, o compensando N ms con el inicio adelantado N ticks. Tras grabar, un resumen de calidad recomienda el siguiente tamaño de búfer si hubo huecos o xruns; en el tamaño mayor apunta en cambio a la tarjeta física y al modo exclusivo. Nota: los dos avisos de cambio de búfer citados arriba se muestran actualmente en chino sea cual sea el idioma de la interfaz.
+
+\subsection{Latencia de ida y vuelta: la pata de medición, la compensación y las líneas rojas}
+
+Primero la ausencia: esta versión \textbf{no admite inserciones de hardware externo}. Solo hay
+efectos internos y complementos externos; no hay salida física por pista ni send/return de hardware,
+solo el bus maestro. Para usar hardware hay que grabar su salida como clip de audio y trabajar con
+ese clip: el manual no presenta las inserciones como soportadas.
+
+La frase «la ida y vuelta real exige una medición en bucle» se refiere a una pata de medición
+\textbf{para desarrolladores} incluida en el repositorio, no a una función del producto: no está en
+la interfaz ni en MCP, solo es un programa de ejemplo para desarrolladores y autocomprobaciones:
+
+\begin{verbatim}
+cargo run -p yeban-engine --example measure_latency -- --loopback
+\end{verbatim}
+
+Acepta siete opciones: \texttt{--frames} (trama de búfer, por defecto 64), \texttt{--seconds}
+(duración por flujo, por defecto 2), \texttt{--sample-rate} (por defecto 48000), \texttt{--label},
+\texttt{--force-no-device}, \texttt{--loopback}, \texttt{--allow-unmeasurable}. Devuelve uno de seis
+códigos: $0$ dentro del objetivo (medido), $1$ por encima (medido), $2$ error de uso, $3$ sin
+dispositivo (\textbf{no es aprobado}), $4$ no medible sin bucle, $5$ el útil no logra una lectura
+usable. Cuatro veredictos: \texttt{within-target}, \texttt{over-target}, \texttt{no-device},
+\texttt{unmeasurable-without-loopback}. La salida estándar es una línea \texttt{BENCH} legible por
+máquina que empieza con \texttt{baseline}, \texttt{label}, \texttt{verdict}, \texttt{evidence}, con
+recuentos de dispositivos, cifras nominales de un sentido, recuentos de callback y errores del
+backend, jitter p50/p99/max, fuentes y cuantiles de latencia reportados por el controlador y dos
+negaciones explícitas \texttt{nominal\_io\_sum\_is\_roundtrip=false} y
+\texttt{driver\_io\_sum\_is\_roundtrip=false}; el objetivo es \texttt{target\_ms} 5.5.
+
+Las tres salvedades se leen juntas: la cifra es \textbf{de callback a callback} (incluye búferes del
+controlador, \textbf{excluye} los tramos analógicos DAC/ADC); un bucle virtual (BlackHole y similares)
+no tiene AD/DA, así que su cifra es una \textbf{cota inferior}; si no se detecta el chirp, la lectura
+sigue \texttt{unmeasurable} y sale con código distinto de cero, nunca degradada a 0\,ms.
+
+Líneas rojas: \texttt{no-device} y \texttt{unmeasurable-without-loopback} \textbf{no son
+aprobados}. \texttt{--allow-unmeasurable} solo convierte los códigos 3/4 en 0 para que los guiones
+continúen; la línea BENCH conserva el veredicto y nunca pasa a \texttt{within-target}. Los dos campos
+\texttt{*\_is\_roundtrip=false} existen justamente para prohibir tomar una suma nominal o del
+controlador como ida y vuelta medida.
+
+Compensación manual: el ajuste de latencia de entrada solo acepta valores finitos de $0$ a 5000\,ms;
+campo vacío significa no medido — la misma frase del campo de ajustes: al empezar a grabar se avisa con claridad de que no se compensa. Un valor fuera de rango o no numérico se rechaza
+indicando el rango; si los milisegundos no se pueden convertir a ticks, esta vez no se guarda nada;
+la compensación adelanta el inicio y el desplazamiento se limita para no cruzar el 0.
+
+Tres avisos al empezar a grabar: no medido — aviso en rojo de que no se compensa y el inicio puede
+llegar tarde; calibrado a cero — la toma no se desplaza; compensado — se informan milisegundos,
+muestras y raw $\to$ applied ticks (cuántos ticks antes).
+
+Los milisegundos de búfer de la barra de estado vienen de \texttt{nominal\_latency\_ms}: solo hay
+lectura si el búfer es de tramas fijas y la frecuencia es mayor que 0; si no, la barra muestra
+dispositivo, frecuencia y canales sin milisegundos de búfer. Los tamaños de búfer son exactamente
+seis: 64, 128, 256, 512, 1024 y 2048 tramas.
+
+La compensación de latencia de complementos expone cuatro lecturas por MCP stage 29:
+\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
+El botón de hilos paralelos del panel recorre seis ajustes: Automático, Un solo hilo, 1 núcleo, 2 núcleos, 4 núcleos y 8 núcleos; el valor por defecto es Automático, y el motor decide según los núcleos de la máquina. La elección se guarda como \texttt{audio\_parallel\_workers} y se envía al motor de inmediato, sin reiniciar. Los ajustes altos dejan que la renderización multipista use más núcleos, pero con búferes pequeños también crepitan más por la fluctuación de planificación; si oyes crepitaciones, baja un ajuste o vuelve a Automático, y haz lo mismo si la carga de CPU es demasiado alta y el búfer no puede crecer más. Editando \texttt{settings.json} a mano se pueden escribir valores que el panel no alcanza (por ejemplo 3 núcleos; rango aceptado 0--64), y la etiqueta muestra ese número de núcleos tal cual; al pulsar el botón desde ahí se vuelve al ajuste de un solo hilo.
+
+El tamaño de búfer viene en dos conjuntos de escalones distintos; no los confundas: el selector del panel tiene seis escalones, 64/128/256/512/1024/2048 frames, mientras que pulsar la lectura de búfer en la barra de transporte cambia en caliente solo entre cuatro, en ciclo 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. Si primero eliges 256 o 1024 en el panel y luego pulsas la lectura del transporte, el primer clic vuelve directamente a 64 en lugar de avanzar al siguiente escalón.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Los seis niveles de búfer de audio: el panel de ajustes y el ciclo del botón de la barra de transporte usan los mismos seis valores}
+\label{tab:ch11-buffer}
+\begin{tabular}{@{}rrp{0.46\linewidth}@{}}
+\toprule
+Nivel (tramas) & Latencia nominal a 48\,kHz & Cuándo usarlo \\
+\midrule
+64 & aprox. 1,3\,ms & Monitorización más ajustada; el primero que chasquea en un equipo flojo \\
+128 & aprox. 2,7\,ms & Nivel por defecto: equilibrio entre latencia y estabilidad \\
+256 & aprox. 5,3\,ms & Primer paso atrás cuando los plugins cargan la CPU \\
+512 & aprox. 10,7\,ms & Nivel seguro para reproducir proyectos grandes en tiempo real \\
+1024 & aprox. 21,3\,ms & Solo para escuchar en mezcla, no para monitorizar al grabar \\
+2048 & aprox. 42,7\,ms & Último recurso si el dispositivo tirita o la CPU se satura \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las cifras de tramas de la tabla~\ref{tab:ch11-buffer} son \textbf{tramas de búfer del dispositivo} (el tamaño de bloque negociado
+con el dispositivo abierto). El motor no procesa ese bloque de una vez: \texttt{process\_quantum} en \texttt{yeban-engine/src/rt.rs}
+divide el trabajo explícitamente en cuantos de 128 tramas, así que el nivel 2048 no choca con el techo de AudioBlock
+\texttt{MAX\_BLOCK\_FRAMES} (1024 tramas). Uno es cuántas tramas entrega el dispositivo de golpe, el otro limita un render del motor:
+son capas distintas, de modo que no elimines el nivel 2048 solo para «cuadrar» con 1024.
+
+Cambiar el tamaño del búfer también retrocede: si el nuevo nivel no se abre, la aplicación revierte tres lugares a la vez — la entrada del tamaño de búfer en el archivo de ajustes, el índice seleccionado en el panel y la lectura del búfer en la barra de transporte — y avisa «Error al cambiar el tamaño del búfer: …; se volvió al tamaño de búfer anterior». Un cambio fallido nunca deja un nivel que nunca llegó a aplicarse como mal valor por defecto en el próximo arranque. Un cambio con éxito tiene dos resultados: si el dispositivo acepta el búfer fijo, avisa «Tamaño de búfer cambiado a N fotogramas (aplicado y guardado)»; si no acepta el búfer fijo de N fotogramas, el aviso dice claramente que se abrió con el valor predeterminado del backend y que la línea de estado («predeterminado del backend») muestra el búfer real, sin afirmar nunca que el tamaño fijo se aplicó. Pulsar la fila «Búfer: N smp» en el menú desbordado de la barra de transporte sigue la misma ruta real de cambio (guardar ajustes, reabrir el dispositivo y revertir tres lugares si falla); no es un intercambio instantáneo en caliente, y el menú ya no muestra carga de CPU DSP (no hay una fuente real). Los avisos de cambio de búfer siguen el idioma de la interfaz.
 
 \subsection{Sin dispositivo de salida disponible}
 
@@ -102,7 +217,7 @@ Si en los ajustes designó un dispositivo de salida por su nombre y ahora no est
 
 \subsection{Fallo de enumeración y degradación de dispositivo}
 
-Si la enumeración de los dispositivos de salida (o de entrada) falla, la línea de estado lo indica — «Error de enumeración de dispositivos de salida: …» (igual en el lado de entrada) — y nunca deja solo una fila «Predeterminado del sistema». Use primero «Actualizar dispositivos» para volver a enumerar; si sigue fallando, revise el controlador y los ajustes de audio del sistema.
+Si la enumeración de los dispositivos de salida (o de entrada) falla, la línea de estado lo indica — «Error de enumeración de dispositivos de salida: …» (igual en el lado de entrada) — y el selector se queda entonces solo con la fila «Predeterminado del sistema», porque la enumeración volvió vacía y la interfaz lo muestra así en lugar de inventar una lista completa. Use primero «Actualizar dispositivos» para volver a enumerar; si sigue fallando, revise el controlador y los ajustes de audio del sistema.
 
 Si la configuración predeterminada de un dispositivo no se puede leer, el dispositivo no desaparece de la lista; se muestra como degradado: «Dispositivo degradado: … configuración predeterminada ilegible (motivo), listado según rango admitido / nombre (véase la salida de depuración para más detalles)». Un dispositivo degradado aún se puede abrir dentro de su rango admitido; el motivo exacto está en la salida de depuración. Nota: los mensajes citados en esta subsección se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido.
 
@@ -125,13 +240,25 @@ Cuando un dispositivo no se abre, la aplicación informa de uno de los doce caso
   \item \texttt{OwnerThread}: falló el hilo propietario del flujo (no se pudo crear el hilo, el hilo falló antes de informar de lecturas, o el hilo terminó y ya no se pueden entregar comandos de control); separado de los errores del backend — un error del backend significa «el dispositivo se negó», este significa «nuestro propio hilo anfitrión desapareció».
 \end{itemize}
 
+Para identificar los errores del backend por plataforma: en Windows, los errores de tipo \texttt{IAudioClient}/HRESULT proceden del backend compartido WASAPI; en macOS el backend es CoreAudio y en Linux es ALSA, abiertos en todos los casos mediante el host predeterminado de cpal. Esta aplicación no ofrece cambio de backend de audio ni compatibilidad con ASIO.
+
 Lea el caso que vea y sígalo: un dispositivo designado por su nombre y ausente significa elegir uno presente; ningún dispositivo predeterminado significa conectar primero un dispositivo; una configuración fuera de la capacidad del dispositivo significa volver a un número de canales / una frecuencia que el dispositivo admita.
 
 \subsection{Contador de errores del backend}
 
-Cuando hay una rama de errores del backend, la línea de estado siempre escribe «Errores del motor N» (incluso 0 — lo que importa es que el número esté ahí y se mueva); sin rama de errores del backend se omite. Se cuenta por separado de la lectura xrun, nunca se fusiona en un solo número.
+Cuando hay una rama de errores del backend, la línea de estado siempre escribe «Errores del backend N» (incluso 0 — lo que importa es que el número esté ahí y se mueva); sin rama de errores del backend se omite. Se cuenta por separado de la lectura xrun, nunca se fusiona en un solo número.
 
-Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El motor de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
+Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El backend de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
+
+\subsection{Pasos de búfer, hilos paralelos y lectura de underruns DFD}
+
+El tamaño de búfer solo tiene seis pasos: 64/128/256/512/1024/2048 frames, y el panel solo ofrece estos seis. Un valor fuera de paso en el archivo de ajustes se descarta entero y vuelve a «sin fijar» (el dispositivo se abre con el tamaño de bloque del proyecto); nunca se redondea al paso más cercano. Un clic con índice caducado tras refrescarse el modelo del panel se ignora sin más, nunca se adivina.
+
+Los hilos paralelos recorren seis ajustes: Automático, 0, 1, 2, 4, 8. Automático (sin fijar) deja que la app decida según la máquina; 0 es explícitamente monohilo y difiere de Automático. El archivo de ajustes acepta enteros 0--64; los valores fuera de rango o no enteros se descartan y vuelven a Automático. «Paralelo N núcleos (M oleadas)» en la línea de estado significa que corren N hilos y se han despachado M oleadas de trabajo paralelo; «Monohilo» significa que no corre ningún hilo paralelo.
+
+La lectura xrun mencionada arriba es el segmento DFD de la línea de estado: «DFD ranuras/frames/underruns», es decir, ranuras activas de lectura de disco, frames leídos hasta ahora y número de underruns. Solo aparece mientras la lectura de disco está activa (ranuras, frames o underruns distintos de cero); con 0 underruns se omite la parte «/underruns» y solo se escribe «DFD ranuras/frames».
+
+La anulación de frecuencia de muestreo solo acepta cinco valores: 44.1/48/88.2/96/192 kHz. Cualquier otro valor en el archivo de ajustes se descarta entero y vuelve a «sin fijar», nunca se redondea al valor más cercano.
 
 \subsection{Valores seguros por defecto}
 
@@ -142,17 +269,35 @@ fijes \texttt{YEBAN\_MCP\_HTTP=1}. Si MCP «no conecta» y te tienta abrir la es
 comprueba primero ese interruptor de tiempo de ejecución — no cambies la dirección
 de vinculación.
 
+\subsection{Hilos de trabajo en paralelo y claves locales de ajustes}
+
+El panel de audio de «Ajustes $\to$ Audio...» tiene un botón cíclico de \textbf{hilos de trabajo en paralelo}: cada pulsación avanza un paso — Automático (sin sobrescritura, decide la aplicación) $\to$ un solo hilo (\texttt{0}) $\to$ 1 núcleo $\to$ 2 núcleos $\to$ 4 núcleos $\to$ 8 núcleos — y la sexta vuelve a Automático. Solo escribe \texttt{audio\_parallel\_workers} en el \texttt{settings.json} local y nunca toca el proyecto.
+
+Hay cuatro claves de audio disponibles si editas \texttt{settings.json} a mano (un valor ilegal se ignora al analizar y cae al valor por defecto: sin error y sin reescritura):
+
+\begin{itemize}
+  \item \texttt{audio\_buffer\_size}: tamaño del búfer en tramas; solo se aceptan 64 / 128 / 256 / 512 / 1024 / 2048. Ojo: la enumeración de tamaño de bloque del proyecto tiene cinco escalones (64 / 128 / 256 / 512 / 1024, por defecto 256); \texttt{2048} solo existe como sobrescritura local y nunca entra en el proyecto.
+  \item \texttt{audio\_sample\_rate}: sobrescritura de la frecuencia de muestreo del dispositivo en Hz; solo se aceptan 44100 / 48000 / 88200 / 96000 / 192000.
+  \item \texttt{audio\_parallel\_workers}: sobrescritura de hilos paralelos; \texttt{null} por defecto significa Automático, \texttt{0} un solo hilo y, en otro caso, un número entero de núcleos entre 1 y 64 (el botón del panel solo ofrece 1 / 2 / 4 / 8).
+  \item \texttt{input\_latency\_ms}: latencia de entrada en milisegundos; solo se aceptan 0--5000; un valor vacío significa «sin medir, sin compensación».
+\end{itemize}
+
 \section{Un proyecto no se abre}
 
 \begin{enumerate}
-  \item \textbf{Primero, qué es una copia de seguridad}: Yeban no crea un archivo \texttt{.bak}. La única copia automática de rescate es el borrador \texttt{<name>.yeban.autosave} en la misma carpeta que el proyecto (mismo nombre base, última extensión sustituida por \texttt{yeban.autosave}; un solo archivo, sobrescrito cada 60 segundos por defecto, no es un historial de versiones); una instalación antigua también puede dejar un archivo adjunto \texttt{<name>.yeban.recover} de solo lectura. Una copia de seguridad real la haces tú: copia el \texttt{.yeban} a otra carpeta o disco, usa «Guardar como» para escribir una copia aparte, o recurre a una instantánea del sistema. Para restaurar, usa «Archivo $\to$ Abrir / restaurar proyecto...» y elige esa copia; abrirla solo cambia de sesión y no se fusiona con el proyecto actual: guarda con otro nombre si quieres conservar ambos.
-  \item \textbf{Recuperación tras un fallo o un cierre forzoso}: tras un fallo o un cierre forzoso, abra el borrador \texttt{<name>.yeban.autosave} desde el panel de recuperación\index{recuperación ante fallos (crash recovery)} al iniciar, o elíjalo con «Archivo $\to$ Abrir / restaurar proyecto...». Solo hay un borrador, que se sobrescribe cada 60 segundos por defecto; los cambios del intervalo más reciente pueden perderse. Un sidecar \texttt{<name>.yeban.recover} dejado por una versión antigua es de solo lectura; el análisis de inicio también lo incluye en el panel de recuperación, y su escritor está retirado. Ten en cuenta además que un cierre normal ---incluido «Salir sin guardar (descartar cambios)»--- borra también el borrador de autoguardado de este proyecto, así que los cambios descartados no aparecerán en el panel de recuperación; las cuatro capas de confirmación y sus tres botones se describen en el capítulo~\ref{ch:projects}, en «Guardar es atómico».
+  \item \textbf{Primero, qué es una copia de seguridad}: Yeban no crea un archivo \texttt{.bak}. La única copia automática de rescate recién escrita por la versión actual es el borrador \texttt{<name>.yeban.autosave} en la misma carpeta que el proyecto (mismo nombre base, última extensión sustituida por \texttt{yeban.autosave}; un solo archivo, sobrescrito en el intervalo actual (60 segundos por defecto), no es un historial de versiones); una instalación antigua también puede dejar un archivo adjunto \texttt{<name>.yeban.recover} de solo lectura. Una copia de seguridad real la haces tú: copia el \texttt{.yeban} a otra carpeta o disco, usa «Guardar como» para escribir una copia aparte, o recurre a una instantánea del sistema. Para restaurar, usa «Archivo $\to$ Abrir / restaurar proyecto...» y elige esa copia; abrirla solo cambia de sesión y no se fusiona con el proyecto actual: guarda con otro nombre si quieres conservar ambos. Ese archivo adjunto se elimina en silencio en cada guardado correcto y en cada salida normal, así que solo es utilizable hasta el siguiente guardado o salida normal y no es una copia de rescate a largo plazo.
+  \item \textbf{Recuperación tras un fallo o un cierre forzoso}: tras un fallo o un cierre forzoso, abra el borrador \texttt{<name>.yeban.autosave} desde el panel de recuperación\index{recuperación ante fallos (crash recovery)} al iniciar, o elíjalo con «Archivo $\to$ Abrir / restaurar proyecto...». Solo hay un borrador, que se sobrescribe en el intervalo actual (60 segundos por defecto); los cambios del intervalo más reciente pueden perderse. Un sidecar \texttt{<name>.yeban.recover} dejado por una versión antigua es de solo lectura; el análisis de inicio también lo incluye en el panel de recuperación, y su escritor está retirado. Ten en cuenta además que un cierre normal ---incluido «Salir sin guardar (descartar cambios)»--- borra también el borrador de autoguardado de este proyecto, así que los cambios descartados no aparecerán en el panel de recuperación; las cuatro capas de confirmación y sus tres botones se describen en el capítulo~\ref{ch:projects}, en «Guardar es atómico».
   \item \textbf{Leer el mensaje «no se abre»}: si falla, la aplicación deja intacto el proyecto actual y muestra una línea equivalente a «Abrir \texttt{<path>} falló (proyecto actual intacto): \texttt{<motivo>}». El motivo distingue: archivo ilegible; archivo por encima del límite \texttt{.yeban}; recursos ausentes (primer hash, cantidad, referencias); fallo de validación de una referencia de preset; contenedor ZIP rechazado (truncamiento, CRC, compresión no admitida, ZIP64, bomba, salto de ruta, entrada ausente, \texttt{project.json} inválido); no es un contenedor \texttt{.yeban}; proyecto escrito por una versión más nueva (muestra versión requerida y admitida, pide actualizar, no reescribe). Las indicaciones para un proyecto escrito por una versión más nueva siguen el idioma de la interfaz; los demás motivos están mayormente en el chino original, y los detalles del rechazo del contenedor están en el inglés original; copia la línea completa y adjunta el paquete de diagnóstico. Si no se puede leer, revisa ruta y permisos; si faltan recursos, restaura el pool; si falla un preset, restaura la biblioteca; si el contenedor se rechaza o no es un contenedor, no sobrescribas el original: prueba una copia y adjunta el diagnóstico; si es una versión más nueva, actualiza.
   \item \textbf{Usa la entrada adecuada}: Archivo $\to$ Abrir / restaurar proyecto..., o \texttt{yeban-app --open <path>}; la categoría «Recientes» en la navegación izquierda del selector de arranque (una categoría, no una pestaña) también te devuelve a trabajos anteriores.
   \item \textbf{¿Están los recursos junto a él?}: el proyecto referencia los materiales del banco de recursos por hash de contenido. Si copiaste solo el archivo \texttt{.yeban} y perdiste los materiales referenciados, el proyecto no se abre: la interfaz indica el primer activo que falta (primer hash, cantidad, referencias) y la apertura falla (MissingAsset) — restaura primero el banco de recursos y vuelve a abrir el proyecto.
-  \item \textbf{Exporta un paquete de diagnóstico}: Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto produce un paquete\index{solución de problemas (troubleshooting)} de solución de problemas (no audio artístico). Adjuntarlo es mucho más útil que una descripción vaga cuando pides ayuda (véase la subsección «Qué contiene el paquete de diagnóstico»).
+  \item \textbf{Exporta un paquete de diagnóstico}: Diagnóstico $\to$ Exportar paquete de diagnóstico del proyecto (sin proyecto, predeterminado) produce un paquete\index{solución de problemas (troubleshooting)} de solución de problemas (no audio artístico). Adjuntarlo es mucho más útil que una descripción vaga cuando pides ayuda (véase la subsección «Qué contiene el paquete de diagnóstico»). Si además hay que entregar el documento del proyecto, usa el segundo elemento del mismo menú, (Exportar paquete de diagnóstico del proyecto con JSON del proyecto).
   \item \textbf{Registra los errores al pie de la letra}: si la aplicación informa de un código de error o de una lista que falta, anota el texto original; no sustituyas una medición por «parece el mismo problema que la última vez». Consulta el código de error en la tabla por código de la sección 7.2.1 del documento de arquitectura (\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}; significado, condición y sugerencia por código; lista de referencia: \texttt{ErrorCode::ALL}).
+  \item \textbf{Dice que el proyecto está bloqueado / en uso}: otra sesión tiene este proyecto abierto. Solo hay dos salidas: esperar a que termine o guardar desde esa sesión; no hay entrada para forzar el desbloqueo, y borrar \texttt{.yeban.lock} tampoco lo desbloquea (la ocupación la arbitra el bloqueo consultivo del sistema operativo, no la existencia del archivo). Véase el capítulo~\ref{ch:projects}.
+
+  \item \textbf{Panel de rescate de sonidos faltantes y portapapeles del sistema}: cuando al abrir un proyecto se encuentran sonidos faltantes, el panel de rescate enumera cada motivo, y su botón de copiar motivos escribe la pista, la ruta del sonido y la ruta y el motivo de cada muestra faltante en el portapapeles del sistema, listo para pegar en otro sitio y pedir ayuda; es el único punto de entrada de la aplicación para escribir el portapapeles del sistema, mientras los portapapeles de clips/notas/automatización quedan dentro del proceso (véase el capítulo 3). Si la copia falla se muestra el error de la plataforma tal cual y se puede reintentar.
 \end{enumerate} Salir, crear o abrir otro proyecto con cambios sin guardar muestra primero la capa «Tienes cambios sin guardar» (véase la parte de guardado atómico del capítulo~\ref{ch:projects}); una opción de descartar tira los cambios, y el aviso de recuperación solo trata borradores de caídas y cortes de luz.
+
+\textbf{Códigos de advertencia (WarningCode)}: una advertencia no es un fallo y no bloquea la exportación ni el renderizado; solo avisa de que el resultado puede no ser el esperado, así que revisa el nombre del código y decide si ajustar. Los 18 códigos de advertencia son: \texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}. La fuente de referencia es \texttt{definitions.WarningCode} en \texttt{schemas/mcp-tools.schema.json}.
 
 \subsection{Qué contiene el paquete de diagnóstico}
 
@@ -170,7 +315,7 @@ Por defecto, el paquete contiene:
   \item \texttt{env.txt} (sistema operativo, arquitectura, perfil de compilación),
   \item \texttt{git.txt} (commit, rama, estado del árbol de trabajo),
   \item \texttt{config.json} (los ajustes locales, desinfectados antes de escribirlos),
-  \item \texttt{logs/} (entradas recientes del registro) y \texttt{crashes/} (marcas de cierre anómalo o bloqueo),
+  \item \texttt{logs/} (entradas recientes del registro) y \texttt{crashes/} (marcas de cierre anómalo o bloqueo), la versión actual no escribe marcas de bloqueo, así que un directorio vacío o solo \texttt{unavailable.txt} es lo esperado y no prueba que no hubiera un bloqueo;
   \item \texttt{MANIFEST.txt} (versión del esquema, número de entradas y, por cada una, SHA-256, tamaño en bytes y nombre).
 \end{itemize}
 Una fuente que no se puede leer no se omite en silencio, sino que se marca
@@ -183,6 +328,12 @@ autorizas expresamente al exportar, el paquete añade \texttt{project/project.js
 de trabajo nunca se incluye: el paquete no contiene ningún archivo de audio, solo
 información de diagnóstico. Además, las rutas \texttt{\$HOME} se sustituyen antes de escribir
 por el literal \texttt{\$HOME}.
+
+\section{Panel de rescate de sonidos faltantes}
+
+Al abrir un proyecto cuyas pistas de sampler hacen referencia a archivos SFZ o de muestras que no se encuentran, la aplicación abre automáticamente el panel de rescate de sonidos faltantes (salvo que el proyecto se haya marcado como «Ignorar, no volver a avisar»). El panel enumera, pista por pista, los nombres de las muestras faltantes con un motivo distinguible (archivo no encontrado, formato no compatible, ruta fuera de la biblioteca de muestras, archivo presente pero ilegible); si las muestras faltantes solo se descubren después de cargar un sonido en una pista, las regiones afectadas se silencian una por una y se cuentan en \texttt{silentRegionCount}, mientras las demás regiones siguen sonando. El panel ofrece ocho acciones: «Ahora no, cerrar» y «Ahora no» solo cierran el panel, sin registrar nada; «Ignorar, no volver a avisar» añade este proyecto a la lista de no avisar, para que el panel ya no se abra automáticamente al abrirlo (en un proyecto sin guardar, solo durante la sesión actual); «Cambiar a / Descargar un sonido similar» cambia el sampler de la pista por el sonido similar sugerido (cambia directamente si está instalado, lo descarga primero si no lo está); «Descargar el sonido original» abre el paquete del sonido original en el gestor de la biblioteca de sonidos, o avisa de que el sonido original no está en el catálogo; «Elegir un SFZ local» elige un archivo SFZ local para la pista; «Reintentar» vuelve a escanear la pista por su ruta actual, de forma ligera; «Copiar motivos» copia en el portapapeles los motivos completos de las muestras faltantes de la pista; «Ir al gestor de la biblioteca de sonidos» abre el gestor de la biblioteca de sonidos. Si tras un escaneo de la biblioteca de sonidos quedan filas faltantes sin resolver, el panel vuelve a aparecer.
+
+\index{paquete de diagnóstico (diagnostic bundle)}La GUI tiene dos elementos de menú de diagnóstico: «Exportar paquete de diagnóstico del proyecto (sin proyecto, predeterminado)» y «Exportar paquete de diagnóstico del proyecto (con el JSON del documento del proyecto)»; por defecto sin proyecto. La herramienta MCP \texttt{yeban\_export\_diagnostics} es otra vía: parámetros \texttt{outDir} (por defecto el directorio temporal del sistema) e \texttt{includeProject} (por defecto \texttt{false}; solo \texttt{true} pone el documento del proyecto en \texttt{project/}, y sin proyecto activo no se escribe nada y se devuelve un error). Solo la vía MCP escribe la instantánea de motor/sesión \texttt{engine-state.json}; un paquete exportado desde la GUI no tiene esa entrada, y el resto de la recolección es igual en ambas vías. Límites de recolección: \texttt{logs/} y \texttt{crashes/} toman como máximo los 5 archivos más recientes cada uno, cada archivo aporta solo sus últimos 256 KiB con la marca \texttt{[truncated: showing last bytes]} en el corte; los filtros de extensión son \texttt{log}/\texttt{txt} para \texttt{logs} y \texttt{log}/\texttt{txt}/\texttt{crash}/\texttt{json} para \texttt{crashes}, y los \texttt{settings.json.corrupt-*} en cuarentena del directorio de ajustes también entran en \texttt{crashes/}. Los directorios de origen se pueden sustituir con las variables de entorno \texttt{YEBAN\_LOG\_DIR}, \texttt{YEBAN\_CRASH\_DIR} y \texttt{YEBAN\_SETTINGS\_PATH}. Los recuentos de entradas difieren en uno: \texttt{entries=} dentro de \texttt{MANIFEST.txt} no incluye el propio \texttt{MANIFEST.txt}, mientras que la lista de entradas del recibo de exportación sí lo incluye: una diferencia de 1, no un archivo perdido.
 
 \section{Rendimiento y umbrales de memoria}
 
@@ -216,6 +367,18 @@ contiene líneas de resultado de pruebas.
 \section{Desconexión de dispositivos y reconexión automática}
 
 El vigilante del endpoint sondea a 1 Hz: cuando cambia la salida predeterminada del sistema, se desconecta un dispositivo o el flujo se detiene, confirma durante varios pulsos (cambio de predeterminado / dispositivo ausente 2 pulsos, desconocido 3, detenido 2) antes de mostrar «reconectando…» o «cambiando salida…» en la línea de estado. Las reconexiones fallidas retroceden 1 → 2 → 4 … segundos, con tope de 30 s, con un aviso de que editar y exportar no se ven afectados. Que vuelva a sonar depende del propio endpoint: en Windows, un endpoint bloqueado por COM puede reintentar indefinidamente --- no es corrupción del proyecto; editar, renderizar y exportar siguen funcionando. Tras cambiar de dispositivo, la siguiente grabación usa la nueva entrada.
+
+\section{Avisos de error, banners toast y recibos de advertencia}
+
+El banner toast de la esquina inferior derecha es el único portador de errores y avisos. Los banners de nivel error permanecen hasta cerrarlos manualmente con $\times$; los avisos sin nivel error desaparecen automáticamente a los 4 segundos. No hay un nivel de advertencia independiente: una advertencia o parece información (desaparece a los 4 segundos) o se eleva a banner de error persistente. El banner mide 310px de ancho, 480px cuando lleva botón de acción, y el texto más largo se trunca; el texto completo está en el botón de copiar detalles, el portapapeles y stderr. Los cuatro botones de acción son copiar detalles, abrir ajustes MIDI, localizar el cabezal y abrir la carpeta de stems, cada uno solo en su situación.
+
+Los códigos de error MCP existen en tres capas; no mezclarlas. El conjunto \texttt{ALL} de \texttt{ErrorCode} en el código tiene 21 entradas; el enum del esquema publicado tiene 20; la tabla de arquitectura de la sección 7.2.1 tiene 16. \texttt{NOT\_IMPLEMENTED} está en \texttt{ALL} pero no en el enum del esquema: clasificarlo como «capacidad no implementada», no como error de parámetros para reintentar. El detalle estructurado va en el campo \texttt{errorKind}; por ejemplo, una compilación sin la función de entrada MIDI devuelve \texttt{errorKind: buildFeatureRequired}, que no es un conflicto de hardware. La tabla por código de la sección 7.2.1 de arquitectura es la autoridad; este capítulo no la copia.
+
+Un recibo de advertencia no es un fallo; el resultado normalmente se produce igual. En la exportación de stems, cada strip de canal ignorado recibe una línea de detalle \texttt{stripWarning}, y el sufijo de la línea de estado y el resumen toast llevan los contadores duales \texttt{stripWarnings}/\texttt{ignoredStrips}: pistas con advertencias y strips ignorados. Los strips ignorados no entran en el resultado; las demás pistas no se afectan. Si al exportar un proyecto ALS/Logic no se puede garantizar la durabilidad en disco, el recibo lleva \texttt{durability\_warning}: el archivo se escribió pero un corte de energía podría perderlo, así que guarda otra copia. Un fallo de carga SFZ muestra un aviso de fallo de carga con marca de advertencia que nombra ruta y motivo; ante muestras faltantes, los pasos siguientes son descargar la librería de muestras, corregir la ruta \texttt{sample=}, cambiar la fuente de sonido o re-apuntar con la entrada de elegir SFZ local. Hasta repararlo ese instrumento suena en silencio y las demás pistas no se afectan.
+
+El idioma de los avisos es asimétrico por diseño. Los fallos de cambio de dispositivo y errores del backend usan el vocabulario de nueve idiomas y siguen el idioma de la interfaz; el texto Display de \texttt{DeviceError} es inglés y aparece literal en los detalles; la advertencia de fallo de carga SFZ es chino codificado y no sigue el idioma de la interfaz. Ver originales en inglés o chino no significa que el ajuste de idioma esté roto.
+
+Los fallos al abrir un dispositivo se clasifican con \texttt{DeviceOpenFailureKind} en tres tipos que deciden la redacción: \texttt{Missing} (dispositivo no disponible), \texttt{Busy} (en uso por otro programa) y \texttt{Other} (el backend devolvió un error). La redacción «en uso por otro programa» solo se da para \texttt{Busy}; para \texttt{Missing} revisa primero cableado y controladores, y para \texttt{Other} lee el original del backend en copiar detalles en vez de cerrar otros programas.
 
 \section{Mapa de temas de ayuda}
 

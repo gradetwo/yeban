@@ -19,9 +19,9 @@ de nuevo y volver a cualquier estado pasado.
 
 \section{Crear, abrir y guardar}
 
-\subsection{Siete entradas en el menú Archivo}
+\subsection{Ocho entradas en el menú Archivo}
 
-El menú Archivo tiene siete elementos relacionados con el proyecto:
+El menú Archivo tiene ocho elementos relacionados con el proyecto:
 
 \begin{itemize}
   \item \textbf{Nuevo proyecto en blanco}: un proyecto con solo el bus maestro.
@@ -31,15 +31,25 @@ El menú Archivo tiene siete elementos relacionados con el proyecto:
   \item \textbf{Guardar como (Cmd/Ctrl+Shift+S)}: guarda con otro nombre o en otra ubicación.
   \item \textbf{Guardar como plantilla...}: guarda el proyecto actual como plantilla de usuario.
   \item \textbf{Renombrar proyecto...}: cambia el nombre del proyecto actual.
+  \item \textbf{Información del proyecto...}: edita el autor, la descripción del proyecto y las etiquetas.
 \end{itemize}
 
 También puedes abrir directamente desde la línea de comandos: \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla, Renombrar proyecto e Información del proyecto etiquetados}
+
+Asociación de archivos y apertura con doble clic: el DEB de Linux registra el tipo MIME \texttt{application/x-yeban} con la entrada de escritorio \texttt{Exec=yeban --open \%F}, así que hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban; macOS declara el UTI \texttt{dev.yeban.project} con \texttt{LSHandlerRank} en \texttt{Owner}, y allí el doble clic también abre en Yeban. El MSI de Windows no tiene ProgId ni asociación de extensión, así que el doble clic no abrirá Yeban: abre desde la aplicación, o asocia manualmente en el sistema y arranca con una ruta sin opciones (\texttt{yeban-app <ruta>.yeban}). Un argumento de ruta \texttt{.yeban} sin opciones debe apuntar a un archivo existente y es mutuamente excluyente con \texttt{--open}; dar ambos se rechaza.
 
 \screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto etiquetados}
 
 \subsection{Renombrar el proyecto}
 
-«Renombrar proyecto...» en el menú Archivo abre el diálogo de cambio de nombre con el título actual del proyecto ya rellenado. Edítelo y pulse Enter para confirmar o Esc para cancelar; un título vacío muestra un error y el diálogo permanece abierto, conservando el título anterior. La confirmación solo cambia el título del proyecto en los metadatos, no el nombre del archivo en el disco; el cambio se puede deshacer (Cmd/Ctrl+Z) y se escribe en el archivo del proyecto en el próximo guardado. El autor, la licencia y la descripción del proyecto no tienen actualmente ninguna entrada de edición en la interfaz gráfica.
+«Renombrar proyecto...» en el menú Archivo abre el diálogo de cambio de nombre con el título actual del proyecto ya rellenado. Edítelo y pulse Enter para confirmar o Esc para cancelar; un título vacío muestra un error y el diálogo permanece abierto, conservando el título anterior. La confirmación solo cambia el título del proyecto en los metadatos, no el nombre del archivo en el disco; el cambio se puede deshacer (Cmd/Ctrl+Z) y se escribe en el archivo del proyecto en el próximo guardado.
+
+\subsection{Información del proyecto}
+
+«Información del proyecto...» en el menú Archivo abre el diálogo de información del proyecto, donde se pueden editar el autor, la descripción del proyecto y las etiquetas; las etiquetas van una por línea y las líneas en blanco se ignoran. La licencia y la atribución siguen sin entrada de edición en la GUI. El título se cambia en «Renombrar el proyecto...». Adónde se exportan estos campos se muestra en las tablas de metadatos del capítulo 8.
+El autor, la descripción del proyecto y las etiquetas pueden editarse en «Archivo $\to$ Información del proyecto...» (se puede deshacer y se escribe en el próximo guardado); la licencia no tiene actualmente ninguna entrada de edición en la interfaz gráfica.
 
 \subsection{El selector de proyectos al arrancar}
 
@@ -59,6 +69,8 @@ sustituye al destino solo cuando está completo. Un corte de corriente a mitad d
 escritura no puede dejar un proyecto a medio escribir — obtienes o bien la versión
 nueva o bien la anterior.
 
+En detalle, el archivo temporal está en el mismo directorio que el destino y se llama como \texttt{<nombre destino>.tmp-<id>}; tras escribir y sincronizar el contenido (fsync) sustituye al destino mediante renombrado atómico, y en Unix se sincroniza después el directorio para confirmar la entrada. Windows no sincroniza el directorio; si la sincronización del directorio falla, el guardado sigue contando como completo pero emite un aviso de durabilidad y la persistencia de la entrada queda sin confirmar: tras un corte de corriente, en el caso extremo podría volver el nombre antiguo. Tras un guardado correcto se barren los restos temporales obsoletos de este proyecto de más de 3600 segundos en el mismo directorio.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.6cm, >=stealth,
@@ -66,7 +78,7 @@ nueva o bien la anterior.
   \node[box] (a) {New / from template};
   \node[box, right=of a] (b) {Edit project};
   \node[box, right=of b] (c) {Save (atomic)};
-  \node[box, below=of c] (d) {Recent / reopen};
+  \node[box, below=of c] (d) {Recientes / reabrir};
   \node[box, below=of b] (e) {Volver con la máquina del tiempo de versiones};
   \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
   \draw[->] (b) -- (e); \draw[->] (e) -- (b);
@@ -79,6 +91,65 @@ nueva o bien la anterior.
 La celda de guardado de la barra de estado refleja el estado en disco. Con una ruta de destino muestra «Abierto: <ruta>»; aquí \texttt{save-succeeded=true} solo indica que la celda no está en estado de fallo, no que el contenido se haya escrito. Sin ruta de destino muestra «Sin guardar (el proyecto aún no se ha guardado en disco)» con \texttt{save-succeeded=false}, y la celda se dibuja en rojo. Al abrir un borrador recuperado tras un fallo, el contenido recuperado toma el head actual como punto de guardado, por lo que no se confunde con cambios sin guardar solo porque vino del disco. Tras ediciones con cambios sin guardar, la misma celda muestra en rojo «Cambios sin guardar (aún no escritos)»; deshacer/rehacer hasta el punto de guardado la devuelve a «Guardado: <ruta>». El rojo solo significa «aún no escrito», no es un error.
 
 Cerrar la ventana, crear un proyecto en blanco, abrir otro proyecto y crear uno desde una plantilla se interceptan siempre que haya cambios sin guardar: aparece una capa de confirmación titulada «Tienes cambios sin guardar». Los tres botones cambian según el punto de entrada: al salir, «Guardar y salir», «Salir sin guardar (descartar cambios)» y «Cancelar»; al crear un proyecto en blanco, «Guardar y continuar», «Descartar y crear nuevo» y «Cancelar»; al abrir, «Guardar y abrir», «Descartar y abrir» y «Cancelar»; desde plantilla, «Guardar y continuar», «Continuar sin guardar (descartar cambios)» y «Cancelar». «Cancelar» no hace nada; un botón de guardado ejecuta antes un guardado normal y se detiene ahí si la escritura falla (la barra de estado remite entonces al botón de descarte); un botón de descarte tira estos cambios y, en la ruta de salida, además borra el borrador de autoguardado del proyecto, así que el panel de recuperación ya no los ofrecerá después. Para conservar una vuelta atrás, guarda antes o crea una copia con «Guardar como».
+
+Los tres puntos de entrada para guardar difieren en opciones: MCP \texttt{yeban\_save\_project} ofrece \texttt{force} (ignorar el atajo sin cambios y escribir de todos modos), \texttt{path} para guardar como (un destino existente es \texttt{CONFLICT} y nunca se sobrescribe) e \texttt{includeUserPresets} (true por defecto, incrusta preajustes de usuario); la CLI solo tiene \texttt{--save-as}, sin force ni interruptor de preajustes; la GUI siempre incrusta los preajustes de usuario, y guardar como pasa por el diálogo de archivos con confirmación de sobrescritura. Guardar también toma un bloqueo consultivo de escritura exclusiva sobre el archivo del proyecto (\texttt{.yeban.lock}): si otra sesión tiene abierto el mismo proyecto, la escritura se rechaza con \texttt{SaveError::Locked}, nombrando el archivo de bloqueo, el titular y el modo; ese rechazo es el comportamiento correcto: espere a que la otra sesión salga en lugar de borrar el archivo de bloqueo.
+
+Durante la grabación, Guardar y Guardar como se rechazan directamente (\texttt{refuse\_save\_while\_recording}); no quedan en cola hasta que pare la grabación: detenga primero la grabación y luego guarde. El diálogo Guardar como prerrellena el nombre del destino actual, o el título del proyecto si aún no hay destino (un proyecto sin título recibe un nombre localizado); un nombre elegido sin extensión gana \texttt{.yeban} automáticamente. La confirmación de sobrescritura solo aparece cuando el destino ya existe y no es el destino actual; volver a elegir el destino actual no pregunta nada. Cancelar el diálogo, o no tener un diálogo utilizable en este entorno, produce en ambos casos un aviso visible («Guardar como cancelado» o «Guardar como falló: no hay diálogo de archivos utilizable»), el proyecto sigue sin guardarse en disco y nada falla en silencio. Los ajustes locales viven en \texttt{settings.json} dentro del directorio de configuración: \texttt{\textasciitilde/Library/Application Support/yeban/} en macOS, \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} en Windows, y \texttt{yeban/} bajo \texttt{\$XDG\_CONFIG\_HOME} (o \texttt{\textasciitilde/.config} si no está definido) en Linux; \texttt{YEBAN\_SETTINGS\_PATH} lo sustituye. Las escrituras se serializan con el bloqueo entre procesos \texttt{settings.json.lock} en el mismo directorio y pasan por un nombre temporal único \texttt{settings.json.tmp.<pid>.<milisegundos>.<n.º>} antes de un renombrado atómico; un \texttt{.tmp} residual no es el archivo de ajustes.
+
+\subsection{Cuando guardar falla: las clases de error}
+
+Un guardado fallido nunca se traga en silencio ni deja un archivo a medio
+escribir fingiendo éxito: cada fallo tiene una clase explícita (las variantes
+\texttt{SaveError} del código fuente) y el mensaje indica la clase y la ruta
+afectada. Los casos comunes y qué hacer:
+
+\begin{itemize}
+\item \textbf{Locked}: el bloqueo exclusivo de escritura \texttt{.yeban.lock}
+del proyecto destino lo tiene otra instancia en ejecución, así que la escritura
+se rechaza; Yeban nunca salta el bloqueo para sobrescribir el proyecto de
+otro. El mensaje muestra la ruta del archivo de bloqueo y una instantánea del
+titular. Qué hacer: espera a que la otra instancia cierre el proyecto o guarda
+una copia aparte con Guardar como; no borres el archivo de bloqueo a mano para
+forzar el guardado.
+\item \textbf{LockUnsupported}: la plataforma actual no tiene un bloqueo
+consultivo del sistema operativo utilizable, así que la escritura se rechaza
+explícitamente en lugar de permitir escrituras concurrentes en silencio. Qué
+hacer: guarda en una plataforma con bloqueos consultivos, o guarda primero en
+un sistema de archivos local compatible y mueve el archivo después.
+\item \textbf{TargetExists}: el archivo destino de un proyecto nuevo ya existe
+y la entrada de proyecto nuevo se niega a sobrescribirlo. Qué hacer: elige otro
+nombre de archivo, o usa la entrada explícita de sobrescribir / Guardar como y
+confirma.
+\item \textbf{RequiresArchive}: si el proyecto contiene clips de audio, la
+entrada de proyecto desnudo (que escribe un pool de assets vacío) produciría un
+archivo roto sin sus materiales, así que se niega e indica el número de clips
+de audio. Qué hacer: usa la entrada de archivo fiel
+\texttt{save\_archive\_file} (el guardado normal de la interfaz ya toma ese
+camino).
+\item \textbf{MissingAsset}: un asset de audio referenciado por un clip no
+tiene entrada en el índice de assets / pool de bytes, así que la entrada de
+archivo se niega antes de escribir y enumera los hashes que faltan. Qué hacer:
+vuelve a importar el material que falta o corrige la referencia del clip y
+guarda de nuevo; guardar no lo repara por ti.
+\item \textbf{NoFileName}: la ruta destino no tiene nombre de archivo (por
+ejemplo termina en un separador de directorio), así que no se puede construir
+el temporal en el mismo directorio. Qué hacer: da una ruta completa con nombre
+de archivo.
+\item \textbf{Container}: la serialización del contenedor fue rechazada por la
+capa de contenedor (por ejemplo método de compresión, ruta de entrada o reglas
+de suma de verificación) y el veredicto del contenedor se informa tal cual. Qué
+hacer: corrige el contenido del proyecto como dice el mensaje y reintenta; si
+persiste, repórtalo con el mensaje completo.
+\item \textbf{Io}: fallo de E/S al escribir el temporal, vaciar a disco,
+renombrar atómicamente o vaciar el directorio; el mensaje indica la ruta, la
+acción y el error subyacente. Qué hacer: revisa espacio en disco, permisos del
+directorio y estado del medio, y reintenta; hasta que el renombrado tenga
+éxito, el archivo original sigue en la versión anterior.
+\item \textbf{Path}: la ruta destino no se puede normalizar a un nombre largo
+de Windows, así que la escritura se rechaza en lugar de convertir un nombre
+largo en un nombre corto 8.3. Qué hacer: reintenta con una ruta o nombre que sí
+se pueda normalizar.
+\end{itemize}
 
 \subsection{Versión del formato y compatibilidad}
 
@@ -93,7 +164,59 @@ formato actual pero escrito por otra compilación se abre con normalidad, sin
 migración de campos, y la interfaz muestra un aviso de compatibilidad de proyecto
 antiguo. Si al abrir se produjo un relleno o una migración automática, el aviso
 indica cuántos elementos y si el archivo ya fue reescrito; el archivo en sí no
-cambia hasta el siguiente guardado. Descargue las actualizaciones desde la página oficial de versiones: \texttt{https://github.com/gradetwo/yeban/releases}; el aviso de actualización lleva la misma dirección. La apertura funciona en dos capas: la capa de contenedor comprueba primero la estructura ZIP y las entradas --- la sonda de cabecera de versión (que solo lee la cabecera de versión y no decodifica assets) es la entrada de precomprobación que usa la lista de plantillas y rechaza de antemano los archivos demasiado nuevos o demasiado viejos; una vez leído y deserializado el archivo por completo, la capa de documento vuelve a comprobar las mismas tres reglas de versión con \texttt{check\_readable} y después \texttt{validate} vuelve a comprobar los invariantes del modelo. Ambas capas comparten las mismas constantes de versión; un rechazo de la capa de contenedor informa un veredicto de contenedor, un rechazo de la capa de documento informa un error de versión, y un archivo demasiado nuevo recibe el aviso de actualización con la dirección de descarga en ambos casos.
+cambia hasta el siguiente guardado. Descargue las actualizaciones desde la página oficial de versiones: \texttt{https://github.com/gradetwo/yeban/releases}; el aviso de actualización lleva la misma dirección. La apertura funciona en dos capas: la capa de contenedor comprueba primero la estructura ZIP y las entradas --- la sonda de cabecera de versión (que solo lee la cabecera de versión y no decodifica assets\index{grupo de activos (asset pool)}) es la entrada de precomprobación que usa la lista de plantillas y rechaza de antemano los archivos demasiado nuevos o demasiado viejos; una vez leído y deserializado el archivo por completo, la capa de documento vuelve a comprobar las mismas tres reglas de versión con \texttt{check\_readable} y después \texttt{validate} vuelve a comprobar los invariantes del modelo. Ambas capas comparten las mismas constantes de versión; un rechazo de la capa de contenedor informa un veredicto de contenedor, un rechazo de la capa de documento informa un error de versión, y un archivo demasiado nuevo recibe el aviso de actualización con la dirección de descarga en ambos casos.
+
+\subsection{Quién escribe con el proyecto abierto, conflictos de bloqueo y límites}
+
+\textbf{Tres formas de montaje y qué significa «abrir es bloquear».} Una sesión del plano de control
+sirve el proyecto desde una de tres fuentes: \texttt{File} (proyecto en disco, solo lectura, toma un
+bloqueo compartido de lectura \texttt{SharedRead}), \texttt{WritableFile} (proyecto en disco con un
+único escritor, toma un bloqueo exclusivo de escritura \texttt{ExclusiveWrite}) e \texttt{InMemory}
+(proyecto en memoria sin archivo en disco, no toma bloqueo)
+(crates/yeban-app/src/mcp\_mount.rs:76-108). En cuanto la GUI monta el plano de control MCP, el proyecto
+se abre como \texttt{WritableFile}: eso es «abrir es bloquear» (main.rs:1386). Una GUI sin plano de
+control toma el bloqueo solo en el momento de guardar (save.rs:311 / :507). Así que no lo lea como «el
+proyecto queda bloqueado todo el tiempo que está abierto».
+
+\textbf{Una sesión de solo lectura rechaza guardar.} En una sesión montada como solo lectura, la acción
+de guardado del anfitrión y \texttt{yeban\_save\_project} pasan por la misma puerta \texttt{read\_only}:
+no se escribe ni un byte, y tampoco se recurre a escribir una ruta local (eso crearía un segundo
+escritor) (save\_action.rs:249-260).
+
+\textbf{No confunda este «solo lectura» con otros tres usos.} Las plantillas de fábrica en solo lectura,
+el timecode como visualización de solo lectura y el color de pista como proyección de solo lectura
+describen presentación o procedencia de datos; el modo de solo lectura del proyecto es exactamente la
+forma de montaje anterior, y no son lo mismo.
+
+\textbf{Un conflicto de bloqueo tiene exactamente dos salidas.} El mensaje nombra al titular y su modo, y
+solo hay dos remedios: esperar a que termine el proceso que lo tiene, o guardar desde la sesión que tiene
+el bloqueo (save\_action.rs:317-330). El repositorio no tiene entrada para forzar el desbloqueo ni para
+robar el bloqueo.
+
+\textbf{Borrar el archivo de bloqueo no desbloquea nada.} La ocupación la arbitra el bloqueo consultivo
+del sistema operativo: se libera solo cuando el proceso termina, y los metadatos de
+\texttt{.yeban.lock} no participan en esa decisión (crates/yeban-mcp/src/domain/lock.rs:132). Un archivo
+de bloqueo sobrante se puede borrar, pero borrarlo no es un procedimiento de desbloqueo ni una limpieza
+obligatoria.
+
+\textbf{Qué guarda el archivo de bloqueo.} Los metadatos llevan pid, hostname, app\_version, lock\_mode,
+started\_at, last\_heartbeat y project\_path (lock.rs:161-176). El latido se escribe una sola vez al
+tomar el bloqueo y después no se renueva; las constantes de 3 segundos de renovación y 15 segundos de
+obsolescencia están registradas, pero \emph{no} son criterios de toma de control (lock.rs:13-17): no
+deduzca «el otro ya murió» de las marcas de tiempo del archivo de bloqueo, y la obsolescencia no dispara
+ninguna toma de control.
+
+\textbf{Límites: sin detección de cambios externos y sin colaboración en tiempo real.} La app no vigila
+la mtime del archivo de proyecto y no tiene aviso de «el archivo se modificó por fuera»: una
+reescritura externa con el proyecto abierto pasa inadvertida y el siguiente guardado la sobrescribe (los
+escritores concurrentes los separa el bloqueo anterior); la mtime solo sirve para la caducidad de
+borradores (autosave.rs:320) y la caché de portada (host/project\_io.rs:3555). Tampoco hay colaboración
+en tiempo real entre varias personas ni fusión de conflictos: la colaboración va por ramas de propuesta
+MCP \texttt{ai/proposal-\{ulid\}} fusionadas desde el cajón de propuestas
+(crates/yeban-mcp/src/domain/mod.rs:79); el cajón y la audición A/B están en el
+capítulo~\ref{ch:quickstart} y el capítulo~\ref{ch:shortcuts}.
+
+De dónde salen los tres números de versión y dónde está el umbral: \texttt{writer\_version} se estampa en cada guardado con la identidad de esta compilación —el \texttt{YEBAN\_BUILD\_VERSION} inyectado al compilar (versión del paquete más metadatos de compilación), o en su defecto la versión del paquete \texttt{CARGO\_PKG\_VERSION} si no se inyectó nada—, de modo que puede saberse qué compilación escribió un archivo. La puerta de lectura la fijan dos constantes, \texttt{READER\_SCHEMA\_VERSION} y \texttt{MIN\_SCHEMA\_VERSION}, ambas actualmente 1: un \texttt{schema\_version} por encima de la primera o por debajo de la segunda, o un \texttt{min\_reader\_version} por encima de la primera, se rechaza con un aviso de actualización.
 
 \section{Archivos de proyecto y el banco de recursos}
 
@@ -102,10 +225,11 @@ usa el proyecto (guardados en el banco de recursos, direccionados por hash de
 contenido).
 
 El banco de recursos significa que «el proyecto trae sus propios materiales»: copia
-un proyecto a otra máquina y el audio y las muestras SFZ que usa viajan con el
-contenedor. La exportación de stems y Guardar como plantilla toman el banco de la
+un proyecto a otra máquina y el audio que usa viaja con el contenedor; las muestras SFZ no viajan con él, el proyecto solo guarda la ruta del SFZ. La exportación de stems y Guardar como plantilla toman el banco de la
 misma fuente, en consonancia con el comportamiento de la CLI y de MCP (véase el
 capítulo~\ref{ch:export-sharing}).
+
+El pool puede contener materiales que ya no referencia ni el proyecto ni su historial legible. El panel del pool de materiales muestra la cantidad y el tamaño total de esos recursos sin referencia; «Limpiar no usados» primero enumera los nombres y tamaños que se eliminarán, y solo un segundo «Confirmar limpieza» los borra. En MCP, \texttt{unreferencedAssets} de \texttt{yeban\_query\_project} da la misma lectura, y \texttt{yeban\_cleanup\_unused\_assets} por defecto solo enumera, limpiando solo con \texttt{confirm:true}. La limpieza pasa por la cadena de deshacer: tras guardar, los recursos eliminados ya no se escriben, los referenciados no se tocan y deshacer la limpieza los restaura.
 
 \begin{table}[htbp]
 \centering
@@ -118,11 +242,27 @@ Contenido & Ubicación en el proyecto \\
 Pistas / clips / notas & Datos de arreglo \\
 Cadenas de dispositivos & La secuencia de dispositivos de cada pista \\
 DAG de historial & La cadena de deshacer, guardada con el proyecto \\
-Materiales usados & Banco de recursos, direccionado por hash de contenido \\
+Materiales (banco de recursos) & Banco de recursos, direccionado por hash de contenido (incluidos los bytes del banco actualmente no referenciados) \\
+Presets de usuario incrustados & Copias de los presets de usuario referenciados por el proyecto, \texttt{presets/user/} \\
+Propuestas sin fusionar & \texttt{proposals.json}, guardado con el proyecto \\
 Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia de muestreo\index{frecuencia de muestreo (sample rate)} \\
+\texttt{proposals.json} & Propuestas no fusionadas (guardadas con el proyecto) \\
+\texttt{history.dag} & Segmento del grafo de historial \\
 \hline
 \end{tabular}
 \end{table}
+
+El archivado conserva todo el banco de recursos: los bytes del banco actualmente no referenciados permanecen en el archivo \texttt{.yeban}, y esta versión no tiene comando ni lectura de limpieza de recursos no usados a nivel de proyecto; solo «Guardar como plantilla» poda por referencia (véase abajo).
+
+Los límites del contenedor son asimétricos entre escritura y lectura: la escritura solo está acotada por el techo ZIP32 (como máximo 65534 entradas, unos 4 GiB por entrada y para todo el archivo); la lectura es más estricta (como máximo 4096 entradas, 2 GB por entrada, 8 GB descomprimidos en total, ratio de expansión 100:1). Si el número de entradas o el tamaño de una entrada cae entre ambos, guardar informa éxito pero reabrir en esta máquina falla con \texttt{TooManyEntries} o \texttt{EntryTooLarge}: guardar con éxito no garantiza que el archivo pueda reabrirse aquí. Un archivo \texttt{.yeban} solo acepta entradas stored (método de compresión 0); la escritura es siempre stored y sin comprimir, así que el archivo se acerca al tamaño original del material. Reempaquetar con un zip/7-Zip externo en su deflate por defecto rompe el proyecto y se rechaza como método de compresión no admitido.
+
+\subsection{Metadatos del proyecto: description, tags y dos marcas de tiempo}
+
+Un proyecto lleva un conjunto de campos de metadatos (\texttt{metadata}): \texttt{description} (descripción de la obra, un párrafo para personas), \texttt{tags} (etiquetas libres, varias palabras cortas) y \texttt{created\_at\_unix\_ms} / \texttt{modified\_at\_unix\_ms} (instantes de creación y de última modificación, en milisegundos Unix). Solo hay dos vías de escritura: editar los campos homónimos en \texttt{project.json} del archivo de proyecto, o escribir mediante MCP. La interfaz no tiene editor de metadatos; «Renombrar proyecto...» cambia solo el título \texttt{title} y no toca estos cuatro campos. Un proyecto vacío tiene \texttt{description} y \texttt{tags} vacíos, y el host escribe ambas marcas al crearlo.
+
+Esta versión \textbf{no tiene campo de comentario de proyecto}. Para dejar una nota hay dos opciones: el texto corrido va en \texttt{description}, las etiquetas cortas y buscables en \texttt{tags}; ambos son texto libre, no intervienen en el renderizado ni cambian el resultado sonoro.
+
+La letra no está en los metadatos ni en una pista: es una \textbf{línea de tiempo de nivel superior} \texttt{lyrics} (un conjunto de \texttt{LyricLine} con ticks), no un \texttt{TrackKind} — las pistas son solo MIDI, audio, retorno auxiliar y master, así que no hay «pista de letra» ni superficie de edición. Solo se escribe de dos maneras: \texttt{SetLyrics} por MCP sustituye toda la línea de tiempo (no añade de forma incremental), y \texttt{--export-lyrics <path.lrc>} exporta la línea existente a LRC. No hay editor gráfico.Los detalles de línea de comandos y de MCP de estas dos salidas están en el capítulo de puntos de entrada y no se repiten aquí.
 
 \section{Plantillas: nuevo desde plantilla, guardar como, directorio de fábrica}
 
@@ -134,7 +274,7 @@ tipos: \textbf{Plantillas de fábrica}\index{plantilla de proyecto (project temp
 proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
 luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
 mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
-se desplaza en lugar de descartar entradas. Las dos plantillas de fábrica incluidas con la aplicación son 「单轨键盘入门」 (una sola pista MIDI de teclado) y 「鼓机入门」 (una sola pista MIDI de caja de ritmos).
+se desplaza en lugar de descartar entradas. (Es decir, toda entrada escaneada; un archivo en el nivel equivocado nunca aparece, véase abajo.) Las dos plantillas de fábrica incluidas con la aplicación son 「单轨键盘入门」 (una sola pista MIDI de teclado) y 「鼓机入门」 (una sola pista MIDI de caja de ritmos).
 
 \subsection{Guardar como plantilla}
 
@@ -153,9 +293,23 @@ conserva solo los recursos a los que el proyecto actual hace referencia y descar
 historial de deshacer (y las propuestas sin fusionar), de modo que un proyecto creado
 a partir de ella empieza con la pila de deshacer vacía.
 
-Las plantillas de usuario se pueden renombrar o eliminar directamente en el selector: el cambio de nombre se hace en el sitio y la eliminación exige un segundo clic en «Confirmar eliminación» para confirmar. Ambas acciones afectan solo la carpeta de plantillas de usuario; las plantillas de fábrica siguen siendo de solo lectura.
+Las plantillas de usuario se pueden renombrar o eliminar directamente en el selector: el cambio de nombre se hace en el sitio y la eliminación exige un segundo clic en «Confirmar eliminación» para confirmar. Ambas acciones afectan solo la carpeta de plantillas de usuario; las plantillas de fábrica siguen siendo de solo lectura. Los presets de usuario referenciados por el proyecto también se conservan en la plantilla por referencia.
+
+Hay exactamente 2 plantillas de fábrica con estos valores: «Teclado de una pista para empezar» a 90 BPM, pista de teclado a $-6$ dB, con Init Keyboard, Channel Strip y Room Reverb; «Caja de ritmos para empezar» a 100 BPM, pista de caja de ritmos a $-3$ dB, con Drum Machine, Channel Strip y Room Reverb; ambas en 4/4, metrónomo activado, bus principal a $-1$ dB y sin clips. Una instantánea guardada como plantilla conserva solo los recursos referenciados, elimina history/proposals e incrusta los presets \texttt{user:} referenciados como copias autónomas, de modo que se abre en otro equipo sin los archivos originales. Las entradas recientes cuyo archivo falta aparecen atenuadas y no se pueden abrir; al hacer clic se elimina esa entrada de la lista y la limpieza en segundo plano también retira las entradas caducadas; las copias sin nombre no se registran. Las dos vías de proyecto nuevo difieren: «Nuevo proyecto en blanco» del menú Archivo pide primero la ubicación de guardado (nombre predeterminado \texttt{project.yeban}), pide confirmación antes de sobrescribir, registra el proyecto en Recientes al guardarlo y usa los valores de fábrica en lugar de los cuatro campos de Details; crear desde el selector de inicio usa Details y abre un proyecto sin nombre. Valores de fábrica del proyecto vacío: 0 pistas de contenido más 1 bus principal, 120 BPM, 4/4, sin armadura, título Untitled, metrónomo apagado (volumen 100), cuenta previa 0, cuantización de lanzamiento Bar, Float32, 256 frames, ley de panorama $-3$ dB. MCP \texttt{yeban\_open\_project} con \texttt{create:true} no es un proyecto vacío: por defecto 1 pista MIDI semilla más el bus principal, clip llamado Motif, notas semilla C4, D4, E4 y G4 de 960 tick cada una, \texttt{trackCount} 0--8, y un sampler solo se vincula a la primera pista. La línea de comandos \texttt{--project-sample} acepta \texttt{default} (alias \texttt{demo}, el valor predeterminado, el proyecto de demostración integrado de 6 pistas más bus principal), \texttt{filled} (la muestra canónica rica) y \texttt{empty} (proyecto vacío); esta demostración integrada no es lo mismo que las 8 demos oficiales descargables. La variable de entorno \texttt{YEBAN\_DEMOS\_DIR} apunta a un directorio local de demos en archivos (con meta/portada adjuntos); \texttt{YEBAN\_DEMOS\_REMOTE\_BASE} puede sustituir la dirección base remota, es un interruptor experimental y sin promesa de compatibilidad.
 
 \screenshot{ch02-template-dialog}{El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre}
+
+\subsection{Ubicaciones de plantillas, escaneo y detalles de inicio}
+
+\begin{itemize}
+  \item\textbf{Raíces de plantillas}: las plantillas de fábrica están en \texttt{assets/templates} bajo la raíz de recursos instalada (solo lectura, nunca se escribe); las plantillas de usuario están en \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates} en macOS, \texttt{\$XDG\_DATA\_HOME/yeban/templates} en Linux (predeterminado \texttt{\textasciitilde{}/.local/share/yeban/templates}) y \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates} en Windows. La raíz de usuario debe ser una ruta absoluta bajo tu directorio personal, o se rechaza.
+  \item \textbf{Niveles de escaneo}: solo entran en la lista los archivos en exactamente tres niveles, \texttt{<estilo>/<subestilo>/<nombre>.yeban}; los no directorios, los archivos que no son \texttt{.yeban} y los más superficiales o profundos se omiten en silencio: un archivo mal ubicado simplemente nunca aparece. Una raíz ausente, un error de lectura o un nombre no UTF-8 va a los diagnósticos de escaneo mostrados en el selector; una entrada que no pasa la comprobación previa del contenedor sigue listada pero no es clicable, con su motivo.
+  \item\textbf{Lista de recientes}: como máximo 10 entradas; la misma ruta se deduplica y pasa al frente, y la entrada más antigua se expulsa cuando está llena. Las rutas caducadas se podan en segundo plano; hacer clic en una entrada que ya no existe la elimina y reporta un error. No hay control para quitar entradas individuales; vaciar la lista es solo la acción aether \texttt{recent-clear}, sin entrada en la GUI.
+  \item \textbf{Validación de nombres de tres segmentos}: estilo, subestilo y nombre de plantilla se recortan y no pueden estar vacíos ni contener \texttt{/} o \texttt{\textbackslash}, segmentos de punto o un \texttt{.} inicial, ni caracteres de control; se quita un \texttt{.yeban} final del nombre. Un nombre existente primero reporta que existe sin escribir; solo la confirmación sobrescribe. Renombrar permanece en la misma carpeta y nunca sobrescribe una plantilla existente.
+  \item\textbf{Rechazos de presets incrustados}: una instantánea de plantilla conserva solo los recursos referenciados, limpia el historial de deshacer y elimina las propuestas sin fusionar; un preset \texttt{user:} referenciado debe incrustar una copia autocontenida, y guardar se rechaza —no se escribe ninguna referencia colgante— cuando falta, está corrupto o supera los límites (16 MiB de lectura, 64 KiB incrustado).
+  \item\textbf{El selector de inicio no se puede desactivar}: no hay ajuste de «saltar el selector» ni de «reabrir el último proyecto»; abrir una ventana sin \texttt{--open} siempre muestra el selector de inicio (cinco categorías: nuevo, recientes, demo, plantillas de proyecto, mis plantillas), mientras que \texttt{--open} entra directo al proyecto; cerrar el selector deja solo un proyecto vacío de marcador.
+  \item \textbf{Licencia prellenada en proyectos nuevos}: un proyecto vacío viene prellenado con la licencia \texttt{GPL-3.0-only} e información de attribution, que se escribe con los metadatos del proyecto al guardar.
+\end{itemize}
 
 \section{Proyectos recientes y recuperación}
 
@@ -163,10 +317,21 @@ Solo los proyectos con ubicación en disco entran en Proyectos recientes; las pl
 categoría «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
 lista no ofrece ninguna entrada para eliminar registros individuales. Los
 proyectos recientes, el idioma y el diseño comparten un mismo almacén local de
-ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.
+ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes. La lista de recientes conserva como máximo 10 entradas; a partir de ahí solo se descarta el registro más antiguo de la lista, sin borrar el archivo del proyecto en disco.
+
+Detalles del autoguardado\index{autoguardado (autosave)}: El borrador vive en el mismo directorio que el proyecto oficial, con el mismo nombre y la última extensión sustituida por \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}). Los borradores se escriben cada 60 segundos por defecto; el intervalo puede cambiarse con la variable de entorno \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), rango válido de 5 a 3600 segundos, los valores fuera de rango se limitan al extremo más cercano y los valores no analizables vuelven a 60 segundos. Al reabrir un proyecto, la aplicación examina el directorio del proyecto y clasifica lo que encuentra: los borradores corruptos se ponen en cuarentena con otro nombre (\texttt{<name>.yeban.autosave.corrupt}, numerados en caso de conflicto); los borradores obsoletos (el proyecto real se actualizó desde entonces) se eliminan; los archivos temporales sobrantes de este proyecto solo se eliminan tras una triple comprobación (prefijo del nombre de archivo de este proyecto, forma de identificador plausible y fecha de modificación de al menos 60 segundos); los archivos temporales que no se pueden confirmar y los archivos de otros proyectos solo se informan, nunca se eliminan y nunca se convierten en candidatos a recuperación; un borrador idéntico byte a byte al proyecto guardado se omite y nunca se lista; un archivo adjunto \texttt{.recover} heredado y legible también se lista como candidato, mientras que uno ilegible solo se informa, nunca se elimina; uno caducado se elimina en el acto, y solo se conserva e informa si la eliminación falla. El aviso de recuperación se abre solo cuando hay al menos un borrador recuperable, o cuando uno de los borradores o archivos adjuntos de este proyecto necesita atención (corrupto, obsoleto o no válido). Los archivos de otros proyectos y los archivos temporales que no se pueden confirmar solo aparecen en la lista de avisos; nunca abren el panel por sí solos. En el panel, cada borrador tiene su propio botón «Restaurar borrador»; aceptarlo lo abre como una nueva sesión, deja intacto el proyecto original y elimina el borrador consumido al momento; «Descartar borrador y poner en cuarentena» es un único botón que pone en cuarentena todos los candidatos listados a la vez (no los elimina), y un candidato cuya cuarentena falla se queda en su lugar y sigue bloqueando el autoguardado. Para volver a un estado anterior, use la Máquina del tiempo de versiones (árbol de deshacer). Solo hay un borrador por proyecto (\texttt{<name>.yeban.autosave}); cada escritura en el intervalo actual (60 segundos por defecto) sobrescribe el mismo archivo, no se crea ningún \texttt{.bak}; no hay copia de seguridad rotativa de varias versiones. El intervalo se lee una sola vez al arrancar: cambiar la variable de entorno solo surte efecto tras reiniciar, y cambiar de proyecto solo cambia dónde va el borrador sin releer el intervalo. Un fallo al escribir el borrador es lo contrario de las omisiones silenciosas: la línea de estado informa del fallo del autoguardado y el recibo del módulo se registra como error. Los archivos temporales que no se pueden confirmar y los de otros proyectos se listan uno a uno con su ruta completa, y el mensaje del panel añade el recuento de otros archivos listados pero no tratados. Un archivo adjunto antiguo \texttt{.recover} se elimina en silencio en cada guardado correcto y en cada salida normal (incluida la salida descartando cambios), sin aviso cuando la eliminación funciona, así que solo es utilizable hasta el siguiente guardado o salida normal y no es una copia de rescate a largo plazo. Si aceptar o abrir un candidato de recuperación falla, los demás candidatos se conservan y el panel de recuperación se reabre.
+Antes de cada escritura del autoguardado, el temporizador pasa seis puertas de omisión en orden; si se cumple cualquiera, se omite el paso y no se escribe ningún borrador. Ninguna de estas omisiones escribe un recibo de módulo: la puerta de grabación vuelve en silencio, las puertas de omisión sin destino y de recuperación pendiente solo dejan una línea en la barra de estado mediante el aviso de estado, y las puertas de generación tras guardar y de huella devuelven SkippedUnchanged sin recibo — una omisión silenciosa deliberada, no un fallo: (1) protección de grabación — no se escribe ningún borrador mientras se graba; (2) omisión sin destino — sin ubicación actual del proyecto (proyecto sin nombre o sesión restaurada desde un borrador) no se escribe nada, y el temporizador nunca retrocede a la ruta de inicio; (3) puerta de generación tras guardar (\texttt{autosave::note\_saved}) — cada guardado correcto incrementa la generación y elimina el borrador, y cuando el temporizador ve el cambio de generación solo vuelve a leer la base en lugar de escribir de nuevo el contenido recién guardado como borrador; (4) puerta de huella (\texttt{autosave::draft\_needs\_write}) — no se escribe nada cuando la huella del proyecto no ha cambiado o no se puede calcular; (5) puerta de recuperación pendiente (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — cuando el panel de recuperación tiene un candidato sin atender, todo el paso cede y los bytes del candidato quedan intactos; (6) la puerta en curso: mientras el borrador anterior aún se escribe en segundo plano, el paso se omite y no se encola (SkippedInFlight).
+
+El autoguardado no tiene interruptor y no se puede desactivar: no hay entrada de apagado en la interfaz, las claves de ajustes, la línea de comandos ni MCP, y poner la variable de entorno a \texttt{0} solo la limita a 5 segundos. Si el nombre principal \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} y el alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL} están ambos definidos y difieren, gana el principal y se emite un aviso. Los borradores los escribe un hilo de escritura en segundo plano de un solo canal: una instantánea antigua aún no empezada se sustituye por una más nueva, y mientras la escritura anterior sigue en curso el paso se omite en vez de encolarse. El borrador es un archivo completo que incluye \texttt{history.dag}, así que el historial de deshacer vuelve con la restauración; el recibo de restauración indica \texttt{history=restored} o \texttt{history=absent} según el borrador llevara historial. Pulsar Esc en el panel de recuperación solo cierra el panel: el candidato queda sin atender, el autoguardado sigue cediendo en cada paso y no hay forma documentada de reabrirlo: el escaneo solo ocurre al arrancar o al redirigir el proyecto. La apertura de recuperación valida de forma estricta (activos ausentes y referencias de preajustes); si faltan activos referenciados por el borrador, la recuperación falla: restaure primero el fondo de activos. En el mismo directorio está el archivo de bloqueo \texttt{<name>.yeban.lock}: guardar toma un bloqueo consultivo de escritura exclusiva y se rechaza mientras otro titular vivo lo mantenga; en una plataforma sin bloqueos consultivos se rechaza explícitamente, nunca permitiendo en silencio escrituras concurrentes (el latido de 3 s y la obsolescencia de 15 s son constantes de la especificación; la implementación actual no envía latidos ni toma el relevo por obsolescencia). Si el archivo de ajustes está corrupto, se respalda junto a él como \texttt{settings.json.corrupt-<milisegundos>} antes de reconstruirlo. Una sesión abierta desde un borrador no tiene ubicación oficial de proyecto, por lo que el autoguardado se pausa hasta que la guarde como un proyecto real.
+
+La lista de proyectos recientes conserva como máximo 10 entradas (\texttt{RECENT\_PROJECTS\_MAX}); por encima de ese límite se descarta la entrada más antigua del final. Una limpieza en segundo plano también retira las entradas que ya no son archivos (borrados o movidos), así que las entradas pueden desaparecer por sí solas: no es un fallo. Si abre una entrada cuyo archivo ya no existe, la aplicación informa de que no puede abrirla y retira la entrada de la lista; el proyecto actual no se ve afectado.
 
 Detalles del autoguardado\index{autoguardado (autosave)}: los borradores se escriben cada 60 segundos por defecto; el intervalo puede cambiarse con la variable de entorno \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), rango válido de 5 a 3600 segundos, los valores fuera de rango se limitan al extremo más cercano y los valores no analizables vuelven a 60 segundos. Al reabrir un proyecto, la aplicación examina el directorio del proyecto y clasifica lo que encuentra: los borradores corruptos se ponen en cuarentena con otro nombre (\texttt{<name>.yeban.autosave.corrupt}, numerados en caso de conflicto); los borradores obsoletos (el proyecto real se actualizó desde entonces) se eliminan; los archivos temporales sobrantes de este proyecto solo se eliminan tras una triple comprobación (prefijo del nombre de archivo de este proyecto, forma de identificador plausible y fecha de modificación de al menos 60 segundos); los archivos temporales que no se pueden confirmar y los archivos de otros proyectos solo se informan, nunca se eliminan y nunca se convierten en candidatos a recuperación; un borrador idéntico byte a byte al proyecto guardado se omite y nunca se lista; un archivo adjunto \texttt{.recover} heredado y legible también se lista como candidato, mientras que uno ilegible solo se informa, nunca se elimina; uno caducado se elimina en el acto, y solo se conserva e informa si la eliminación falla. El aviso de recuperación se abre solo cuando hay al menos un borrador recuperable, o cuando uno de los borradores o archivos adjuntos de este proyecto necesita atención (corrupto, obsoleto o no válido). Los archivos de otros proyectos y los archivos temporales que no se pueden confirmar solo aparecen en la lista de avisos; nunca abren el panel por sí solos. En el panel, cada borrador tiene su propio botón «Restaurar borrador»; aceptarlo lo abre como una nueva sesión, deja intacto el proyecto original y elimina el borrador consumido al momento; «Descartar borrador y poner en cuarentena» es un único botón que pone en cuarentena todos los candidatos listados a la vez (no los elimina), y un candidato cuya cuarentena falla se queda en su lugar y sigue bloqueando el autoguardado. El borrador vive en el mismo directorio que el proyecto oficial, con el mismo nombre y la última extensión sustituida por \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}); para volver a un estado anterior, use la Máquina del tiempo de versiones (árbol de deshacer). Solo hay un borrador por proyecto (\texttt{<name>.yeban.autosave}); cada escritura cada 60 segundos sobrescribe el mismo archivo, no se crea ningún \texttt{.bak}; no hay copia de seguridad rotativa de varias versiones.
 Antes de cada escritura del autoguardado, el temporizador pasa cinco puertas de omisión en orden; si se cumple cualquiera, se omite el paso y no se escribe ningún borrador. Ninguna de estas omisiones escribe un recibo de módulo: la puerta de grabación vuelve en silencio, las puertas de omisión sin destino y de recuperación pendiente solo dejan una línea en la barra de estado mediante el aviso de estado, y las puertas de generación tras guardar y de huella devuelven SkippedUnchanged sin recibo — una omisión silenciosa deliberada, no un fallo: (1) protección de grabación — no se escribe ningún borrador mientras se graba; (2) omisión sin destino — sin ubicación actual del proyecto (proyecto sin nombre o sesión restaurada desde un borrador) no se escribe nada, y el temporizador nunca retrocede a la ruta de inicio; (3) puerta de generación tras guardar (\texttt{autosave::note\_saved}) — cada guardado correcto incrementa la generación y elimina el borrador, y cuando el temporizador ve el cambio de generación solo vuelve a leer la base en lugar de escribir de nuevo el contenido recién guardado como borrador; (4) puerta de huella (\texttt{autosave::draft\_needs\_write}) — no se escribe nada cuando la huella del proyecto no ha cambiado o no se puede calcular; (5) puerta de recuperación pendiente (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — cuando el panel de recuperación tiene un candidato sin atender, todo el paso cede y los bytes del candidato quedan intactos.
+
+El autoguardado de la GUI no se puede desactivar: no hay opción en los ajustes, ni interruptor en la interfaz, ni entrada MCP; solo se puede cambiar el intervalo. El intervalo se lee del entorno una vez, al cablear la aplicación; cambiarlo en ejecución no surte efecto y hay que reiniciar la aplicación. La retención no tiene límite y nunca se limpia: un borrador dañado se aísla como \texttt{.corrupt} y se numera \texttt{.corrupt.<n>}, y un archivo de ajustes dañado se respalda junto a él como \texttt{settings.json.corrupt-<millis>}; ambos solo se acumulan. Los tres avisos de intervalo --- valor acotado al extremo, valor inválido que vuelve a 60 segundos y ambas variables con valores distintos --- están escritos en chino fijo aunque la interfaz esté en otro idioma; si las dos variables chocan, gana la principal \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} y se nombra en el aviso.
+
+La TUI tiene su propio autoguardado, con el comando \texttt{:autosave [on|off|status|now]}: se aceptan las cuatro formas --- on, off, status (o sin argumento) para el estado y now para una instantánea inmediata. Está apagado por defecto y, una vez encendido, escribe una instantánea en \textbf{cada confirmación de edición}, no con un temporizador de 60 segundos. Las instantáneas van al directorio del proyecto como \texttt{<stem>.autosave.yeban}; sin ruta de proyecto van al directorio temporal del sistema como \texttt{yeban-tui-<id>.autosave.yeban}. El nombre difiere del borrador de la GUI, no los confunda: TUI \texttt{.autosave.yeban}, GUI \texttt{.yeban.autosave}. Las instantáneas no se limpian al guardar ni al salir, así que una TUI activada las deja en el directorio del proyecto hasta que las borre. Los fallos no se tratan igual: \texttt{:autosave now} informa de un fallo, mientras que una escritura provocada por una edición solo se registra en modo verbose y por lo demás es silenciosa --- así está implementado hoy, registrado tal cual, sin cambio de comportamiento.
 
 Abrir / restaurar proyecto... también sirve para recuperar: después de seleccionar
 un archivo contenedor, la aplicación restaura la escena a partir del DAG de
@@ -179,9 +344,11 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: rango aceptado de 20--999; una entrada fuera de rango o no válida se rechaza de forma explícita (no se crea ningún proyecto nuevo y el error queda en el recibo), no se repliega silenciosamente al dominio legal.
-  \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$.
+  \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$. Con el proyecto abierto, la armadura se cambia con el botón de tonalidad/escala de la barra de transporte: cada clic avanza una casilla en una tabla de 31 --- sin armadura, 15 casillas mayores (sostenidos/bemoles de $-7$ a $+7$), 15 casillas menores y vuelta a sin armadura; es la única entrada de la interfaz gráfica para cambiar la armadura de un proyecto abierto.
   \item \textbf{Indicación de compás}: numerador de 1--32; denominador solo 1, 2, 4, 8, 16 o 32.
-  \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.
+  \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla. También existe una sustitución de frecuencia de muestreo del lado del dispositivo (solo cambia la frecuencia solicitada al dispositivo, nunca la del proyecto); véase «Salida y latencia» en el capítulo 11.
+
+  \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El panel «Nuevo proyecto» pone esos cinco escalones como cinco botones en fila (no un desplegable): se toma el que se pulsa y 48 kHz aparece encendido por defecto. La frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.
 \end{itemize}
 
 Estos datos rigen las conversiones posteriores: la longitud del compás procede de la indicación de compás (\texttt{BarGrid}), y la rejilla de código de tiempo, de la indicación de compás
@@ -189,9 +356,33 @@ del proyecto. Cuando una indicación de compás no es válida, la aplicación in
 del motivo concreto (el numerador está fuera del rango 1--32 o el denominador no es uno de 1, 2, 4, 8, 16 y 32; localizado al idioma de la interfaz, el registro conserva el original chino) en lugar de sustituir un valor por defecto en
 silencio.
 
-El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.
+El código de tiempo se muestra en formato compás.pulso.tick (p. ej. 003.02.001) y se puede hacer clic para escribir una posición (véase abajo); durante la cuenta atrás de grabación muestra «Preparación» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; la sincronización externa de código de tiempo (MTC/SMPTE) no está soportada; Ableton Link no está soportado; MIDI Clock admite salida como host, y como esclavo Yeban solo actualiza el BPM mostrado en la interfaz, sin cambiar el tempo del proyecto (condiciones y límites: véase «Salida MIDI por hardware y host de reloj» en el capítulo 5). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.
+
+Haz clic en el código de tiempo del transporte para escribir una posición, en cuatro sintaxis: número de compás (p. ej. \texttt{12}), compás:pulso (p. ej. \texttt{12:3}), compás:pulso:tick (p. ej. \texttt{12:3:240}) y h:m:s (p. ej. \texttt{0:01:30}); al confirmar, el cabezal salta allí. h:m:s se convierte a ritmo constante desde el BPM actual: en un proyecto con mapa de tempo puede no coincidir con el tiempo real de reloj; cuando el tercer segmento es 60 o más (o se escribe con tres dígitos) se reinterpreta como compás:pulso:tick. Esta versión no tiene opción de velocidad de fotogramas, ni drop-frame, ni desplazamiento inicial de código de tiempo del proyecto; no hay pista de vídeo y el vídeo no se puede importar ni previsualizar, así que la sincronización de cine depende del h:m:s anotado en un reproductor externo más marcadores. Al importar MIDI, los archivos con división SMPTE se rechazan con aviso; los desplazamientos SMPTE FF 54 no se conservan, solo se cuentan como descartados: un desplazamiento de un MIDI exportado desde un proyecto de cine se pierde en silencio al importar, con solo la cuenta como pista, así que compruébalo tú.
+
+El código de tiempo cinematográfico está expresamente ausente: sin formato HH:MM:SS:FF, sin niveles de velocidad de fotogramas, sin drop-frame, sin desplazamiento inicial; el código solo habla compás.pulso.tick. Superficies vecinas SMPTE: un archivo MIDI con división temporal SMPTE se rechaza ruidosamente al analizarlo en la importación; los metaeventos de desplazamiento SMPTE (FF 54) no tienen campo en el modelo, se descartan y se cuentan (revisa el conteo en el informe de importación); el frame\_rate informado a anfitriones ARA/VST3 es siempre 0, así que es esperado que los plugins no reciban velocidad de fotogramas.
+
+El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4. El MIDI Clock entrante solo detecta los BPM y actualiza la lectura de BPM; Start/Stop no impulsan el transporte ni bloquean la fase.
+
+El código de tiempo acepta escritura para buscar posición (gramáticas registradas tras la subsección del mapa de tempo) y también es lectura de posición, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.
 
 Después de abrir un proyecto, hay dos formas de cambiar la indicación de compás: la lectura de indicación de compás en la barra de transporte (haz clic para editar, escribe numerador/denominador, por ejemplo 3/4; las líneas de compás se reordenan según la nueva indicación mientras los clips existentes conservan sus ticks) y MCP: \texttt{setTimeSignature} (indicación de compás de nivel superior) y \texttt{setTimeSignaturePoint} (un punto del mapa de indicación de compás).
+
+La barra de transporte también tiene una lectura «Tonalidad / Escala»: haz clic en ella (o pulsa Intro con el foco) para recorrer la armadura, pasando por alteraciones de $-7$ a $+7$ entre tónicas mayores y menores.
+
+\subsection{Valores iniciales y valores por defecto del proyecto vacío}
+
+El panel «Nuevo proyecto» del selector de inicio se abre exactamente así: tempo 120, compás 4/4, sin armadura, frecuencia de muestreo 48 kHz. Son solo valores iniciales; cualquiera se puede cambiar.
+
+\begin{itemize}
+  \item \textbf{La frecuencia de muestreo son cinco botones en fila}: 44.1 / 48 / 88.2 / 96 / 192 kHz en una sola línea y se toma el que se pulsa; no hay lista desplegable ni forma de escribir un valor Hz arbitrario, y 48 kHz aparece encendido por defecto.
+  \item \textbf{La armadura es un ciclo de 31 pasos}: cada pulsación avanza un paso y vuelve al principio al final; no admite entrada directa. El orden es 0 = sin armadura, 1--15 = mayor ($-7$ a $+7$ alteraciones), 16--30 = menor ($-7$ a $+7$ alteraciones).
+  \item \textbf{Tempo por toques}: hacen falta al menos dos toques. Si entre dos toques pasan más de 2 segundos, empieza una ronda nueva y solo cuenta la última; el BPM sale del intervalo medio de esa ronda y se limita a 20--999.
+  \item \textbf{Sin creación duplicada}: al pulsar «Crear proyecto nuevo» el botón principal se atenúa y muestra «Creando proyecto vacío…»; volver a pulsar mientras tanto no crea un segundo proyecto. Tanto el éxito como el fallo se escriben de vuelta como recibo de ejecución.
+  \item \textbf{Valores del modelo de un proyecto vacío}: tamaño de bloque 256 frames, formato de muestra Float32, ley de panorama equal power $-3$ dB, metrónomo apagado con volumen 100, cuenta previa 0 compases, cuantización de escena un compás, título \texttt{Untitled} y solo el bus maestro.
+\end{itemize}
+
+La frecuencia del proyecto se fija al crearlo; la del dispositivo es otra cosa y se cambia en Ajustes $\to$ Audio..., donde sigue al proyecto por defecto (véase la parte de frecuencia del dispositivo y conversión en tiempo real en Resolución de problemas).
 
 \subsection{Cambios de compás y límite del panorama general}
 
@@ -200,11 +391,22 @@ Un proyecto usa la indicación de compás superior en el tick 0; los puntos de
 de compás y el código de tiempo leen \texttt{BarGrid} por tramos: tras un cambio de 4/4
 a 3/4, la longitud del compás y el código de tiempo siguen el nuevo compás desde ese
 punto. El indicador superior y la etiqueta de compás de la barra de transporte siguen mostrando solo
-el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic.
+el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto sin secciones, notas, audio ni puntos de automatización; un proyecto con contenido los descarta por completo; una indicación de compás fuera de rango (numerador $>32$ o denominador fuera de 1/2/4/8/16/32) no se adopta ni siquiera en un proyecto así: se descarta toda la clase y se deja registrado el motivo) y una importación Logic.
+
+el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar --- la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP \texttt{setTimeSignature} (indicación superior) y \texttt{setTimeSignaturePoint} (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto sin
+secciones, notas, audio ni puntos de automatización; cualquier otro proyecto los
+descarta por completo, y una indicación fuera de rango --- numerador > 32 o
+denominador fuera de 1/2/4/8/16/32 --- se descarta por completo incluso en un
+proyecto así, con el motivo en el resumen de importación) y una importación Logic.
+El \texttt{setTimeSignaturePoint} de MCP puede caer en cualquier tick $\ge$ 1: un
+punto de cambio fuera de la línea de compás acorta el compás anterior, y dentro de
+un compás acortado la lectura de timecode rechaza las posiciones que no existen.
 El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
 mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
 compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
 registrada, no un fallo.
+
+La llamada MCP \texttt{setTimeSignaturePoint} no está sujeta a la regla de colocación de la interfaz: un punto de compás puede caer en cualquier tick $\ge 1$, incluido un inicio que no sea línea de compás; un punto de cambio así acorta el compás anterior (el número del compás siguiente se redondea hacia arriba). Dentro de un compás acortado, el código de tiempo solo lee pulsos que existen de verdad: convertir de vuelta un pulso inexistente, o una lectura más allá de la parte acortada, se rechaza en lugar de inventarse. Editar a mano un archivo de proyecto también puede producir un compás acortado así.
 
 Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos --- «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.
 
@@ -215,16 +417,26 @@ De dónde puede venir el error de compás inválido: la indicación de compás e
 El valor Tempo del formulario Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
 también guarda un mapa de tempo (\texttt{tempo\_map}): el tick 0 usa el BPM base y un
 punto en tick $>0$ cambia el tempo desde ese tick. La interfaz actual no tiene editor
-de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
-\texttt{setTempoPoint} o adoptarse en una importación MIDI. La exportación fuera de
+de mapa de tempo; el mapa tiene tres vías de escritura: la llamada MCP
+\texttt{setTempoPoint}, una importación MIDI y una importación Logic. La adopción de tempo
+por importación MIDI no impone umbral de proyecto vacío: los puntos de tempo leídos en un
+proyecto no vacío entran igualmente en el mapa, lo que no es simétrico con las reglas de compás. La exportación fuera de
 línea, el renderizado master MCP y el transporte en tiempo real usan el mapa para
 convertir tick a fotograma: el reloj de transporte consume tempo\_map y cambia de
 velocidad en sus puntos, así que el tiempo oído y el tiempo mostrado coinciden.
 
+Ausencia explícita: Yeban no tiene detección de pulso en audio ni importación de archivos beat accesible al usuario. Los archivos de marcas de tiempo beat (CSV / beats.json) existen solo como código de la capa de modelo sin conectar, sin punto de entrada GUI, CLI ni MCP, así que el usuario no puede importarlos; no trate ninguno de los dos como una función existente. El mapa de tempo no incluye deducción del compás: ni el downbeat ni el compás pueden deducirse del audio ni de un archivo beat. Los puntos de corte onset usados para trocear audio son igualmente solo límites de trozo, no una rejilla de pulso, y no detectan el BPM.
+
+La entrada por pulsación (tap tempo) solo rellena el tempo de un proyecto nuevo en el selector de inicio y nunca cambia un proyecto existente: una pausa de más de 2 segundos entre pulsaciones reinicia la serie y descarta las pulsaciones anteriores; el resultado se calcula a partir del intervalo medio entre la primera y la última pulsación de la serie en curso y se limita a 20--999 BPM. La semántica de escritura de \texttt{setTempoPoint} es: \texttt{tick} debe ser $\ge 1$, y el tick 0 es un error---use \texttt{setTempo} para el tempo base; \texttt{bpm} en \texttt{null} elimina el punto de tempo en ese tick, y eliminar un punto que no existe es un error; un \texttt{bpm} numérico debe estar en 20--999.
+
 La frecuencia de muestreo del proyecto no es la de exportación. En el diálogo de exportación WAV de la GUI, el campo de frecuencia de muestreo sigue al proyecto mientras está vacío o vale \texttt{auto} (\texttt{project.sample\_rate()}); un valor Hz concreto sobrescribe la frecuencia de esa exportación (con remuestreo si difiere). La sobrescritura afecta solo a esa salida y nunca se escribe de vuelta en el proyecto, así que la frecuencia de audio del proyecto no cambia. La herramienta MCP \texttt{yeban\_render\_master} usa un \texttt{sampleRate} explícito por la misma vía.
+
+Reglas de tempo y código de tiempo: el código de tiempo del transporte acepta escritura para buscar posición en cuatro gramáticas: número de compás solo, compás:pulso, forma de tres partes con dos puntos y BBB.BB.TTT; en la forma de tres partes, un último grupo $\geq$60 o escrito con 3 dígitos significa compás:pulso:tick, en caso contrario horas:minutos:segundos. Una entrada inválida se avisa en voz alta y no salta. Horas:minutos:segundos se convierte con el BPM base, no integrando el mapa de tempo: una excepción explícita. Tap tempo solo rellena el tempo del proyecto nuevo en el selector inicial: al menos 2 toques, una pausa $>$2000 ms reinicia, se usa la media sobre el intervalo total y el resultado se limita a 20--999, a diferencia de la edición BPM del transporte, que rechaza en voz alta los valores fuera de rango. El BPM por defecto es 120; la lectura muestra dos decimales, acepta decimales y es solo el \texttt{project.bpm} base: con mapa de tempo no sigue el tempo del cursor. MCP \texttt{setTempo} escribe el tempo base y \texttt{setTempoPoint} los puntos del mapa: \texttt{bpm} \texttt{null} borra un punto, una clave ausente no es borrado, tick $\geq$1 y borrar un punto inexistente da error. El mapa de tempo es constante por tramos, con saltos y sin rampas.
 
 \screenshot{ch02-new-project-details}{El formulario Nuevo proyecto muestra las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 
+
+Del lado del proyecto, \texttt{audio\_config.block\_size} tiene cinco tamaños (64/128/256/512/1024 frames); la anulación de búfer del dispositivo tiene seis (hasta 2048 frames), véase el capítulo 11.
 
 \section{Temas y apariencia}
 
@@ -232,14 +444,28 @@ Los colores y la textura de la interfaz se cambian desde el menú Ajustes; la el
 
 \begin{itemize}
   \item \textbf{Ajustes $\to$ Tema}: ocho paletas de ejecución; el tema actual aparece marcado en el menú, el cambio es inmediato y se guarda en el archivo de ajustes, así que se mantiene en el próximo inicio.
-  \item \textbf{Ajustes $\to$ Textura}: Plano / Físico, dos niveles que solo cambian el relieve de los controles, no los colores; válido solo para esta sesión, nunca se guarda en el archivo de ajustes.
+  \item \textbf{Ajustes $\to$ Textura}: Plano / Físico, dos niveles que cambian el material y el relieve de los controles, y ajustan algunos tokens de color de superficie, acento y texto; no cambian el tema elegido. El valor predeterminado es Plano; Físico solo surte efecto en Brand / Default, y los demás temas se muestran automáticamente como Plano; válido solo para esta sesión, nunca se guarda en el archivo de ajustes.
 \end{itemize}
 
-Los ocho temas (nombre del menú → valor de lanzamiento): Predeterminado (\texttt{default}), Marca (\texttt{brand}), Amarre de tinta (\texttt{inkmoor}), Humo solitario (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). El tema predeterminado es la paleta \texttt{yeban}; \texttt{--theme yeban} es un alias del mismo tema.
+Los ocho temas (nombre del menú → valor de lanzamiento): Predeterminado (\texttt{default}), Marca (\texttt{brand}), Amarre de tinta (\texttt{inkmoor}), Humo solitario (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). El tema predeterminado es la paleta \texttt{yeban}; \texttt{--theme yeban} es un alias del mismo tema. Por origen se dividen en dos grupos: \texttt{default} (es decir, \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} y \texttt{plume} son valores de color fijos en los tokens de la interfaz; \texttt{material}, \texttt{fluent}, \texttt{cupertino} y \texttt{native} toman los colores de la \texttt{Palette} integrada de Slint. \texttt{native} en realidad también toma los colores de \texttt{Palette}; no sigue el ajuste de contraste alto del sistema.
 
 Al iniciar, el tema se decide en este orden: primero el argumento de lanzamiento \texttt{--theme}, luego el tema elegido por última vez en el menú y por último el tema predeterminado. Tenga en cuenta que \texttt{--theme} solo sustituye el tema para este inicio y no se guarda; para conservar una elección, selecciónela en el menú. El valor inicial de la textura viene igualmente del argumento de lanzamiento \texttt{--texture} (\texttt{flat} / \texttt{physical}).
 
-Lo que no existe, no lo busque: no hay interruptor oscuro / claro de un clic — una paleta clara solo está registrada, no se puede pasar a ella en ejecución — y no hay ajuste de tamaño de fuente. Tenga en cuenta además que \texttt{--theme} elige una paleta de ejecución, una capa distinta del estilo Slint elegido en compilación (fijado al construir con \texttt{SLINT\_STYLE}); uno no sustituye al otro.
+Lo que no existe, no lo busque: no hay interruptor oscuro / claro de un clic — una paleta clara solo está registrada, no se puede pasar a ella en ejecución — y no hay ajuste de tamaño de fuente. Tenga en cuenta además que \texttt{--theme} elige una paleta de ejecución, una capa distinta del estilo Slint elegido en compilación (fijado al construir con \texttt{SLINT\_STYLE}); uno no sustituye al otro. Tampoco hay modo de contraste alto, ni ajuste de escala de la interfaz / escala de tamaño de fuente, ni interruptor de reducción de movimiento (reduce motion).
+
+\section{Lector de pantalla y accesibilidad por teclado}
+
+La interfaz se une al árbol de accesibilidad del sistema operativo (AccessKit) mediante el soporte de accesibilidad de Slint, de modo que un lector de pantalla ve roles, etiquetas y acciones predeterminadas de los controles en lugar de píxeles. La convención de anotación es: los controles interactivos llevan un \texttt{accessible-role} (button, slider, switch, tab, etc.), un \texttt{accessible-label} (la etiqueta que pronuncia el lector de pantalla, con indicaciones de atajo como «Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)») y un \texttt{accessible-id} estable; los controles principales llevan además \texttt{accessible-action-default}, y activarlo desde el lector de pantalla equivale a hacer clic. Medido en el código actual, los archivos de interfaz contienen 804 \texttt{accessible-label}, 815 \texttt{accessible-role} y 420 \texttt{accessible-action-default}.
+
+Los cambios de estado se anuncian mediante pancartas: la pancarta de recibo de operación y la de error del motor llevan el rol banner (\texttt{toast-banner} / \texttt{engine-error-banner}), de modo que el lector de pantalla pronuncia una pancarta nueva como notificación de estado en lugar de obligar a buscar en la barra de estado.
+
+En el teclado, los ámbitos de foco (FocusScope) reparten la propiedad del teclado entre paneles; los atajos globales y las reglas de paso cuando un campo de texto tiene el foco están en el capítulo 9. Casi toda acción de transporte y edición que se puede pulsar tiene también un atajo o una entrada en la paleta de comandos.
+
+Para auditar la lista de elementos, el indicador de lanzamiento \texttt{--dump-elements} imprime el registro semántico de elementos en la salida estándar, un elemento por línea en orden estable, listo para comparar punto por punto con lo que ve el lector de pantalla.
+
+Lo que no existe, no lo busque: no hay interruptor oscuro / claro de un clic — una paleta clara solo está registrada, no se puede pasar a ella en ejecución — y no hay ajuste de tamaño de fuente; tampoco hay por ahora un modo de alto contraste (ese modo aún no está implementado). Tenga en cuenta además que \texttt{--theme} elige una paleta de ejecución, una capa distinta del estilo Slint elegido en compilación (fijado al construir con \texttt{SLINT\_STYLE}); uno no sustituye al otro.
+
+Tres puntos de entrada más van aquí: el argumento de lanzamiento \texttt{--print-theme} imprime el tema solicitado, la fuente de paleta efectiva y el estilo Slint realmente compilado en este binario, y es la única forma de distinguir la paleta de ejecución del estilo de compilación \texttt{SLINT_STYLE}; la escala de la interfaz sigue el \texttt{scale_factor} del sistema, los valores no válidos vuelven a 1.0 y no hay un ajuste propio de escala o tamaño de fuente (sin interruptor CLI, opción ni variable de entorno); el submenú \textbf{Ajustes $\to$ Idioma} enumera nueve entradas (中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch), el idioma actual aparece marcado y elegir uno cambia al instante y se guarda en \texttt{settings.language} para el próximo inicio.
 
 \section{Deshacer es versionar: la máquina del tiempo de versiones}
 
@@ -247,56 +473,82 @@ Yeban no tiene una función separada de «historial de versiones»: cada edició
 commit, y deshacer/rehacer solo se mueve por esa cadena de commits.
 
 \begin{itemize}
-  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Shift+Z (en Windows/Linux, Ctrl+Y también rehace).
+  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer (Redo)}: Cmd/Ctrl+Shift+Z (en Windows/Linux, Ctrl+Y también rehace).
+
+  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Shift+Z (Cmd+Y y Ctrl+Y también rehacen en todas las plataformas, macOS incluido).
   \item \textbf{Máquina del tiempo de versiones (árbol de deshacer)}: Editar $\to$ Máquina del tiempo de versiones (árbol de deshacer)...; Cmd/Ctrl+Shift+H también la abre.
 \end{itemize}
 
 Cuando no hay nada que deshacer ni nada que rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar: el estado activo usa el color de acento del tema y el inactivo el tono atenuado (\texttt{skin-text-dim}); la acción predeterminada de accesibilidad, en cambio, no queda bloqueada, así que el lector de pantalla sí puede dispararla mientras el botón está desactivado (el host rechaza en voz alta si no hay historial). El estado no lo adivina la interfaz: tras cada commit el host escribe los dos valores booleanos «se puede deshacer» y «se puede rehacer» a partir de la lectura de la pila de deshacer, y los botones solo siguen esos valores. Las etiquetas de lector de pantalla son ``Deshacer (Cmd/Ctrl+Z)'' y ``Rehacer (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
-La máquina del tiempo de versiones\index{máquina del tiempo (undo history)} dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos: haz clic en
-cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las versiones de ramas anónimas no se dibujan. Si hay demasiadas
+La máquina del tiempo de versiones\index{máquina del tiempo (undo history)} dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos (incluida la propia cabeza de rama): haz clic en
+cualquier nodo de versión dibujado para devolver el proyecto a ese estado; desde la cabeza de rama, pulsar el nodo dibujado más lejano deshace como máximo 5 pasos de una vez. Las versiones de ramas no activas no se dibujan; cuando una rama anónima (\texttt{anon-*}) es la activa, su cadena de primeros padres se dibuja como la de cualquier otra rama. Si hay demasiadas
 versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar
-de fingir que se muestran todas. La vista multirrama todavía no está expuesta: aquí no se pueden cambiar ramas ni crear commits. El grafo de historial se guarda con el proyecto, pero por defecto conserva como máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) y poda los más antiguos en cada escritura; por tanto, las versiones antiguas no se conservan para siempre.
+de fingir que se muestran todas. La vista multirrama todavía no está expuesta: aquí no se pueden cambiar ramas ni crear commits. El grafo de historial se guarda con el proyecto, pero por defecto conserva como máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) y poda hacia ese límite en cada escritura; por tanto, las versiones antiguas no se conservan para siempre. Los candidatos a poda son solo commits alcanzables desde una única cabeza de rama (los ancestros compartidos de varias ramas y las propias cabezas nunca se podan), del menos profundo al más profundo: tras una bifurcación anónima, los commits deshechos de la rama anterior son exactamente esos candidatos y pueden podarse aunque sean más recientes que el historial compartido; no es «el más antiguo global primero». Si hay pocos candidatos, se poda menos: 1024 es un objetivo, no un tope duro, y el grafo puede quedarse por encima.
 
-Cada 256 commits se registra además una referencia de instantánea de marcador (\texttt{SNAPSHOT\_INTERVAL}): es solo un resumen determinista de las ops, no lleva carga de instantánea y no existe una ruta de restauración desde instantánea — el deshacer profundo sigue reproduciendo las ops una a una por el primer padre.
+Cada 256 commits se registra además una referencia de instantánea de marcador (\texttt{SNAPSHOT\_INTERVAL}): es solo un resumen determinista de las ops, no lleva carga de instantánea y no existe una ruta de restauración desde instantánea — el deshacer profundo sigue reproduciendo las ops una a una por el primer padre. Trátala como un marcador de control de determinismo, no como una copia de seguridad ni un punto de restauración al que puedas volver.
 
 Seguir editando después de deshacer deriva una \textbf{rama anónima} desde la versión a la que
 volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se queda donde
-está como una isla de solo lectura, y las operaciones deshechas se conservan para siempre en
-lugar de tirarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
+está como una isla de solo lectura, y las operaciones deshechas están sujetas a la misma poda de 1024 commits y se tiran al podarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
 historial.
+
+está como una isla de solo lectura, y las operaciones deshechas quedan en la cabeza de rama anterior. Mover el cursor en sí no borra ningún commit; pero, como se ha dicho, la poda del historial puede acabar eliminando esos commits de una sola cabeza, así que no se conservan para siempre. Deshacer solo mueve el cursor hacia atrás; el borrado solo ocurre al podar por encima del límite.
 
 Una misma operación no se puede deshacer dos veces: deshacer recorre la cadena de primeros
 padres de la cabeza de rama actual, donde cada operación aparece una sola vez; al llegar a la
 raíz, volver a pulsar deshacer informa con honestidad de que ya no queda historial que
 deshacer.
 
-Las versiones de las ramas anónimas no se dibujan en la máquina del tiempo, así que tampoco
-se pueden pulsar — las versiones de una rama no activa son actualmente inalcanzables: el
+Las versiones de ramas no activas (incluida una rama anónima que ya no está activa) no se dibujan en la máquina del tiempo, así que tampoco
+se pueden pulsar y actualmente son inalcanzables: el
 cambio de rama no está conectado, así que no se puede seguir desde una de ellas. Solo los nodos dibujados son versiones a las que se puede volver con un clic.
 
 Si editas después de deshacer, la edición abre una rama nueva: las versiones que habías deshecho en la rama anterior ya no son alcanzables — ni con rehacer ni haciendo clic en la máquina del tiempo de versiones; el panel solo dibuja la cadena de primeros padres de la rama activa.
 
 
-La etiqueta de un nodo es el mensaje del commit, no un número de versión, una fecha ni un índice; los commits con mensaje idéntico o vacío son indistinguibles en el grafo. Al reabrir un proyecto, la aplicación vuelve a deducir el cursor a partir del documento guardado y del grafo del historial: un estado deshecho pero aún no rehecho antes de cerrar sigue deshecho tras reabrir, y sigue siendo rehacible. Un proyecto nuevo empieza con el historial vacío, y abrir otro proyecto cambia al grafo propio de ese proyecto; no existe ninguna acción de «borrar historial». El «revertir no conectado» del panel no contradice el «haz clic en un nodo para devolver el proyecto a ese estado» del manual: hacer clic en un nodo solo mueve el cursor --- los commits antiguos siguen siendo rehacibles ---, mientras que «revertir» en el panel significa enviar una acción de revertir o de cambio de rama, que no está conectada. El límite de 10.000 pasos por acción de deshacer o rehacer solo afecta al parámetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} por MCP; la GUI no puede alcanzarlo (los saltos de nodo son de 6 pasos como máximo, el teclado avanza de uno en uno).
+La etiqueta de un nodo es el mensaje del commit, no un número de versión, una fecha ni un índice; los commits con mensaje idéntico o vacío son indistinguibles en el grafo. Al reabrir un proyecto, la aplicación vuelve a deducir el cursor a partir del documento guardado y del grafo del historial: un estado deshecho pero aún no rehecho antes de cerrar sigue deshecho tras reabrir, y sigue siendo rehacible. Un proyecto nuevo empieza con el historial vacío, y abrir otro proyecto cambia al grafo propio de ese proyecto; no existe ninguna acción de «borrar historial». El «revertir no conectado» del panel no contradice el «haz clic en un nodo para devolver el proyecto a ese estado» del manual: hacer clic en un nodo solo mueve el cursor --- los commits antiguos siguen siendo rehacibles ---, mientras que «revertir» en el panel significa enviar una acción de revertir o de cambio de rama, que no está conectada. Una sola acción de deshacer o rehacer tiene un tope de 10.000 pasos. El parámetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} por MCP vale 1 por defecto, un 0 explícito es ilegal y se rechaza, y el rango efectivo es 1..=10.000 (valores mayores se ejecutan como 10.000). La GUI también puede alcanzar el tope: el teclado avanza de uno en uno y un clic de nodo desde la cabeza de rama deshace como máximo 5 pasos, pero tras un deshacer profundo, pulsar un nodo superior rehace hasta 10.000 pasos de una vez.
 
 Cuando no hay nada que deshacer o rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar.
 
 Los botones «Deshacer un paso» y «Rehacer un paso» del cuadro de la Máquina del Tiempo se comportan de otro modo: sin historial que deshacer o rehacer muestran «Nada que deshacer» / «Nada que rehacer» y se atenúan, pero al pulsarlos igualmente se envía un paso de deshacer o rehacer, y si el host lo rechaza lo dice con claridad en la barra de estado y en el recibo del módulo. Solo los dos botones de la barra de transporte están realmente deshabilitados y no se pueden pulsar.
 
+El versionado es el grafo de confirmaciones y nada más: no hay versiones con nombre, puntos de control con nombre ni marcadores de hito; para conservar un hito con nombre, guarde una copia del archivo de proyecto con «Guardar como». Para comparar dos versiones de un arreglo, la herramienta MCP \texttt{compare\_song\_snapshots} contrasta dos instantáneas Songmap (el resultado de \texttt{get\_song\_overview}, tal cual) como comparación A/B, enumerando diferencias por compás y altas/bajas; es de solo lectura y no modifica el proyecto.
+
+Los límites y la superficie de rechazo de confirmar, deshacer y rehacer se registran aquí juntos. Una confirmación lleva como máximo 250000 suboperaciones (\texttt{MAX\_COMMIT\_OPS}); superar el límite se rechaza en voz alta (\texttt{BatchTooLarge}), nunca se trunca en silencio, y la salida es confirmar por lotes (cada lote sigue siendo un paso de deshacer) o reducir la selección. Una sola llamada MCP a \texttt{yeban\_undo}/\texttt{yeban\_redo} deshace o rehace como máximo 10000 pasos (\texttt{MAX\_STEPS}), y \texttt{steps} vale 1 por defecto; \texttt{steps} debe ser un entero de al menos 1: 0, un número negativo o un no entero se rechaza como \texttt{InvalidParameterRange}, y un valor mayor que 10000 se recorta y se ejecuta como 10000 pasos. Cuando deshacer o rehacer se rechaza, el motivo pertenece a la superficie \texttt{UndoRefusal}: \texttt{NoHistory} (ya no queda historial que deshacer), \texttt{NoRedo} (nada que rehacer, el cursor ya está en la cabeza), \texttt{NoBranch} (la rama activa no está en el grafo de commits, sin inicializar o dañado desde fuera), \texttt{NotAtCommitBoundary} (la posición de deshacer no cae en un límite de commit), \texttt{Model} (la capa del modelo lo rechazó, el proyecto queda intacto), \texttt{StateMismatch} (la pila de rehacer ya no coincide con el proyecto actual, típicamente tras guardar un proyecto deshecho y reabrirlo, cuando rehacer se rechaza), \texttt{RolledBack} (un deshacer o rehacer de varios pasos falló a mitad, todo el lote se revierte y el proyecto y el cursor vuelven al estado anterior al lote), \texttt{Serialization} (falló la escritura del contenedor del proyecto) y \texttt{BatchTooLarge} (una confirmación llevaba más suboperaciones que el límite). Las etiquetas de rama \texttt{main} y \texttt{无分支} del panel de historial y de la barra superior son identificadores fijos: la rama principal siempre muestra \texttt{main} y sin rama activa siempre muestra \texttt{无分支}; ambas conservan su texto original y no se localizan, los nueve idiomas de la interfaz muestran estos dos literales.
+
+Las ediciones de IA/MCP que pasan por la ruta de propuestas no llegan a la línea principal hasta que se fusionan. La superficie MCP para esa revisión son tres herramientas: \texttt{yeban\_list\_proposals} (solo lectura; lista las propuestas sin fusionar, con filtro opcional por \texttt{kind}), \texttt{yeban\_merge\_proposal} (requiere \texttt{proposalId}; \texttt{commitMessage} es opcional; la fusión cambia el proyecto activo en memoria, así que comprueba \texttt{persisted} en el recibo y guarda el proyecto cuando sea false) y \texttt{yeban\_reject\_proposal} (requiere \texttt{proposalId} y un \texttt{reason} no vacío; la propuesta se rechaza y se archiva). Las herramientas que crean propuestas y aceptan \texttt{autoMerge} usan false por defecto: solo crean la propuesta y dejan el proyecto sin cambios a la espera de la fusión; \texttt{autoMerge} true fusiona en la misma llamada en lugar de esperar un paso de fusión separado.
+
+La colaboración se detiene ahí: Yeban no tiene hilos de comentarios dentro del proyecto, ni anotaciones fijadas a la línea de tiempo o a las pistas, ni edición simultánea multiusuario. No busques un cuadro de respuesta en una propuesta o un nodo de versión --- revisar una propuesta significa fusionarla o rechazarla, no discutirla en un hilo dentro del proyecto.
+
 \screenshot{ch02-undo-tree}{El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado}
+
+\subsection{Resumen de accesibilidad}
+
+Los ids de accesibilidad siguen la convención \texttt{<área>-<índice>-<control>} (por ejemplo \texttt{track-N-trim}). Los controles enfocables y etiquetados pueden ser alcanzados y nombrados por un lector de pantalla; no toda lectura visible tiene un rol para lector de pantalla. La tabla siguiente es una instantánea del estado actual y no promete cobertura completa (el código tiene 827 asignaciones literales \texttt{accessible-id} y 71 \texttt{a11y-id}).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Lectura de panorámica (arreglo) & Solo información al pasar el cursor, sin rol de lector de pantalla \\
+Botones deshacer/rehacer & Etiquetas para lector de pantalla, véase arriba \\
+\end{tabular}
+
+Una propuesta (Musical PR) está en uno de tres estados, open/merged/rejected: el registro de rechazo se conserva, no se borra. Hay nueve tipos (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze); cada propuesta se construye en una rama aislada \texttt{ai/proposal-\{ulid\}} y el cajón de propuestas solo lista las no fusionadas. Las cuatro herramientas MCP de propuestas: \texttt{yeban\_list\_proposals} es de solo lectura, lista solo las no fusionadas, puede filtrar por kind y rechaza ruidosamente un kind ilegal; \texttt{yeban\_merge\_proposal} y \texttt{yeban\_reject\_proposal} fusionan y rechazan; \texttt{yeban\_audition\_proposal} renderiza una audición dryRun, seconds por defecto 10 en el rango (0,30], sin cambiar el grafo ni escribir en disco. Las propuestas no fusionadas se guardan en el segmento del contenedor \texttt{proposals.json} y se restauran al reabrir con el mismo id; las fusionadas/rechazadas no se guardan. Al fusionar se intentan aplicar las ops aunque la base se haya movido, y un conflicto informa ruidosamente CONFLICT; fusionar de nuevo es idempotente (alreadyMerged), una propuesta rechazada no puede fusionarse y una fusionada no puede rechazarse; aceptar/descartar en la GUI no tiene entrada de mensaje de commit ni de motivo de rechazo. No hay entidad de comentarios ni sincronización en la nube, permisos o edición multiusuario en tiempo real: compartir es enviar un único archivo contenedor \texttt{.yeban} y recibirlo editado. Guardar toma un bloqueo de escritura exclusivo y un conflicto informa PROJECT\_LOCKED; si dos personas abren el mismo proyecto en una unidad compartida, el segundo guardado se rechaza.
+
 
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]
 \centering
-\caption{Secciones de este capítulo $\to$ temas de ayuda (anclas en la aplicación o temas externos)}
+\caption{Secciones de este capítulo $\to$ temas de ayuda (fuera de la aplicación)}
 \label{tab:ch02-help}
 \begin{tabular}{ll}
 \hline
 Sección & Tema de ayuda \\
 \hline
+Ocho entradas en el menú Archivo & \texttt{project-file-menu} \\
+
 Siete entradas en el menú Archivo & \texttt{project-file-menu} \\
+Asociación de archivos y apertura con doble clic & \texttt{file-association} \\
 Selector de proyectos al arrancar & \texttt{project-startup-chooser} \\
 Guardar es atómico & \texttt{project-atomic-save} \\
 Archivos de proyecto y banco de recursos & \texttt{project-container-assets} \\

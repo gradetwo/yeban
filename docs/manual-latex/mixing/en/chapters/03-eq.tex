@@ -66,6 +66,8 @@ Reorder the chain with the ↑/↓ buttons on the device card: one click moves a
 
 \screenshot{device-rack-eq-curve}{The current track has an EQ inserted; the device rack shows the response curve, the low-gain slider is visible, and the curve is not flat.}
 
+Slope and band-type boundaries: the low cut is a second-order RBJ high-pass with only one slope, 12 dB/oct, and \(Q\) fixed at the Butterworth \(1/\sqrt{2}\); the low-pass is a four-pole TPT ladder at about 24 dB/oct. There is no 6/12/18/24/48 dB/oct slope choice and no order option; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} and \texttt{drive} (alias \texttt{filter\_drive}) have no GUI controls and can only be written via MCP \texttt{DeviceParam}. The four bands are fixed types: there is no notch band, so after sweeping to find a resonance the substitute is a peaking cut at \(Q=6\); bands cannot be added or removed; both mid peaks top out at 8000 Hz, and above 8 kHz there is only the high shelf. Three \(Q\) scales coexist: mid-peak \(Q\) 0.3--6 is RBJ peaking \(Q\) (\(Q=6\) is about 0.24 octaves of bandwidth, \(Q=0.9\) about 1.4 octaves), dynamic EQ \texttt{deq\_q} runs 0.3--8, and SFZ sampler instruments carry their own ARIA three-band EQ (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, types \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) using \texttt{bw\_octaves} octave bandwidth (default 1.0) with CC modulation---that is instrument-internal tone EQ, separate from the channel four-band EQ; see the sampler chapter of the instruments book.
+
 \section{Dragging on the curve}
 
 The response graph is also a drag surface. A drag writes two parameters at once: the band's gain and its frequency.
@@ -91,6 +93,21 @@ Vertically, the center line is 0 dB and the ends are $\pm18$ dB; gain is rounded
 The low-shelf gain also has a separate slider (\texttt{eq\_low\_gain}); it changes gain only, not the corner frequency. For everyday low-end buildup, the slider is more direct; use the left third of the curve when the corner also needs to move. The master bus can host an EQ too and provides the same low-gain slider; master processing affects the whole project, so finish the display track before touching it.
 
 \(Q\) is edited in the channel EQ editor, which lists one numeric block per band: low shelf takes gain and corner frequency, the mid peak takes gain, frequency and \(Q\), the second mid peak likewise takes gain, frequency and \(Q\), and the high shelf takes gain and corner frequency. The shelving bands have no \(Q\) (low and high shelves only have a corner and a gain); \(Q\) belongs to the two peak bands. Each block has an apply button that commits the change as one undoable step; if a band's parameters are missing from the device, that block shows ``not connected'' and its fields are disabled instead of pretending to work.
+
+\section{Spectrum analysis: no real-time analyzer, only offline overview bands}
+\label{sec:spectrum-analysis}
+
+First, the absence: Yeban has \textbf{no} real-time spectrum analyzer (RTA); during playback there is no spectrum curve dancing with the signal. The EQ graph in the device rack is a \textbf{parametric frequency-response curve} computed from the four band parameters, spanning 20 Hz--20 kHz horizontally and $\pm18$ dB vertically. It draws how this EQ will change the signal, not the spectrum of the signal itself; a still curve does not mean silence, and the curve shape is not the material's band distribution.
+
+The only band-energy analysis is the \textbf{offline} song overview (MCP tool \texttt{get\_song\_overview}); the GUI has no corresponding analysis surface. It runs an STFT over the rendered whole-song audio: window length 4096 samples, hop 2048 samples (50\% overlap), Hann window, then sums energy into 8 bands: 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Those band edges are the fixed definition; energy is assigned by which band each FFT bin falls into, with no interpolated splitting.
+
+These parameters have \textbf{no user options}: FFT size, window function, overlap ratio and smoothing are not adjustable, they are all fixed constants, and settings contains no related keys. Do not look in settings for a ``spectrum resolution'' or ``analysis smoothing'' control --- it does not exist.
+
+Band energies carry a \textbf{pink-tilt compensation}: corrected at a slope of 4.5 dB/oct referenced to 1000 Hz before comparison, so a reading is ``deviation from a pink-noise-like balance'', not raw energy. Low bands reading lower and high bands reading higher is the expected effect of the compensation, not proof that the material lacks low end.
+
+Floor rule: when the audio is shorter than one window (4096 samples), or a band has no measurable energy, that band is recorded as $-120$ dB. That is a \textbf{recording floor, not a real measurement}; read $-120$ dB as ``no data / no energy'' and do not subtract it from other bands.
+
+This section is the unified landing point for analysis topics: band energy is registered here, loudness reading rules are in Chapter~\ref{chap:bus-mastering}, and the absence of left/right correlation and phase analysis is stated in the mono-compatibility section of Chapter~\ref{chap:stereo-image}. The three places point at each other; none of them is a real-time analyzer.
 
 \section{Common band fixes}
 
@@ -158,6 +175,7 @@ Two EQ stages & One stage corrects problems, one shapes tone; diagnosis and roll
 \begin{tipbox}
 \textbf{Dave Pensado approach} (source: \emph{Pensado's Place} ``Into The Lair'' series): Before boosting treble for brightness, high-pass unnecessary sub-energy on non-bass tracks; very often a mix sounds dull because low-end buildup masks the upper midrange.\\
 \textbf{In Yeban}: Cut unneeded lows on vocals, guitars and keys with the 4-band sculpting EQ first, then reassess overall clarity before boosting highs.
+Note that Yeban's low cut has only one slope, 12 dB/oct; clean sub-lows expecting that slope, not a steeper one.
 \end{tipbox}
 
 \section{Exercise}

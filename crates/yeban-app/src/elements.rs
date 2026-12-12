@@ -112,7 +112,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-play-button", Button, "播放 / 暂停 (Space)"),
                 ("transport-stop-button", Button, "停止 (回到起始点)"),
                 ("transport-undo-button", Button, "撤销上一步 (Cmd/Ctrl+Z)"),
-                ("transport-redo-button", Button, "重做 (Cmd/Ctrl+Shift+Z)"),
+                ("transport-redo-button", Button, "重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"),
                 ("transport-record-button", Button, "录音"),
                 ("marker-list-button", Button, "标记列表"),
                 ("transport-record-count-in-status", Text, "预备拍剩余"),
@@ -160,7 +160,6 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-overflow-button", Button, "顶栏溢出菜单 (⋯)"),
                 ("transport-overflow-scale-row", Button, "溢出层调式行 (KEY / SCALE)"),
                 ("transport-overflow-buffer-row", Button, "溢出层缓冲行 (BUFFER)"),
-                ("transport-overflow-dsp-row", Text, "溢出层 DSP 读数行"),
                 ("transport-overflow-export-wav-row", Button, "溢出层导出 WAV 行"),
                 ("transport-overflow-export-midi-row", Button, "溢出层导出 MIDI 行"),
                 ("transport-overflow-export-stems-row", Button, "溢出层导出分轨行"),
@@ -196,6 +195,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("ai-drawer", Complementary, "AI 提案抽屉"),
                 ("ai-drawer-close-button", Button, "关闭 AI 提案抽屉"),
                 ("ai-drawer-open-proposals-button", Button, "打开 AI 提案审核抽屉"),
+                ("open-project-loading-overlay", Region, "正在打开工程的遮罩（覆盖整窗，点击穿透前可见）"),
+                ("sfz-load-cancel", Button, "取消 SFZ 装载（装载进度页里的取消按钮）"),
                 ("splitter-workspace-console", Slider, "主工作区与底部控制台的分割线 (200–480px)"),
                 ("engine-error-banner", Banner, "引擎错误横幅"),
                 ("toast-banner", Banner, "提示横幅"),
@@ -303,12 +304,16 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             &[
                 ("cancel-open-project-button", Button, "取消打开工程（当前工程一位不动）"),
                 ("open-project-loading-row", Region, "正在打开工程"),
+                ("timbre-menu", Region, "音色菜单（供 Tier-1 观测菜单是否真实消失的语义锚点）"),
                 ("mixer-eq-panel", Region, "通道 EQ 四段编辑面"),
                 ("mixer-eq-close", Button, "关闭通道 EQ 编辑面"),
                 ("mixer-eq-enable", Button, "装入通道 EQ"),
                 ("dock-master-fader", Slider, "主控推子 (下坞)"),
                 ("device-bypass-all-button", Button, "全部旁通设备链"),
                 ("device-rack-scroll", Region, "设备卡片横向滚动区"),
+                ("device-rack-scroll-prev", Button, "向左滚动设备链"),
+                ("device-rack-scroll-next", Button, "向右滚动设备链"),
+                ("device-rack-scrollbar", Region, "设备链横向滚动条"),
                 ("dock-master-mono", Button, "总输出单声道监听切换 [MONO]"),
                 ("dock-master-mute", Button, "总输出静音 (导出不受影响)"),
                 ("dock-master-solo", Button, "总输出独奏"),
@@ -523,6 +528,11 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("export-wav-browse-button", Button, "浏览输出路径（原生保存对话框，只填框不导出）"),
                 ("export-wav-format-wav", Button, "WAV"),
                 ("export-wav-format-bw64", Button, "BW64"),
+                ("export-wav-sample-rate-input", Combobox, "采样率（auto / 44100 / 48000 / 88200 / 96000 / 192000）"),
+
+                ("export-wav-format-flac", Button, "FLAC"),
+                ("export-wav-format-mp3", Button, "MP3"),
+                ("export-wav-format-ogg", Button, "OGG（Vorbis）"),
                 ("export-wav-sample-rate-input", Combobox, "采样率（auto / 44100 / 48000 / 96000）"),
                 ("export-wav-bit-depth-input", Combobox, "位深（16 / 24 / 32f）"),
                 ("export-wav-seconds-input", TextInput, "导出时长（秒，留空用后端默认）"),
@@ -588,6 +598,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("asset-pool-panel", Region, "素材池"),
                 ("asset-pool-empty", Text, "尚无素材"),
                 ("asset-pool-import-button", Button, "导入音频（用文件对话框挑一个 WAV 并作为片段导入）"),
+                ("asset-pool-unreferenced", Text, "未引用资产读数"),
+                ("asset-pool-cleanup-unused-button", Button, "清理未引用资产（先列清单，再确认删除）"),
             ],
         ),
         (
@@ -614,14 +626,14 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("instrument-page-prev-button", Button, "上一页乐器"),
                 ("instrument-page-next-button", Button, "下一页乐器"),
                 ("device-plugin-host-placeholder-card", ListItem, "商业插件宿主卡片 (v2.0.0, 未实现)"),
-                ("send-strip", Region, "发送与轨路由"),
-                ("send-empty", Text, "无发送"),
-                ("send-create-button", Button, "新建发送"),
-                ("track-routing-panel", Region, "轨与路由"),
-                ("track-create-midi-button", Button, "新建 MIDI 轨"),
-                ("track-create-audio-button", Button, "新建音频轨"),
-                ("track-create-aux-button", Button, "新建辅助返回轨"),
-                ("track-delete-button", Button, "删除展示轨"),
+                ("send-strip-rack", Region, "发送与轨路由"),
+                ("send-empty-rack", Text, "无发送"),
+                ("send-create-button-rack", Button, "新建发送"),
+                ("track-routing-panel-rack", Region, "轨与路由"),
+                ("track-create-midi-button-rack", Button, "新建 MIDI 轨"),
+                ("track-create-audio-button-rack", Button, "新建音频轨"),
+                ("track-create-aux-button-rack", Button, "新建辅助返回轨"),
+                ("track-delete-button-rack", Button, "删除展示轨"),
             ],
         ),
         (
@@ -643,7 +655,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             &[
                 ("macro-panel", Region, "宏面板"),
                 ("macro-panel-close-button", Button, "关闭宏面板"),
-                ("macro-panel-export-only", Text, "仅导出：实时监听尚未执行宏"),
+                ("macro-panel-cascade-note", Text, "导出与实时监听都按级联求值"),
                 ("macro-empty-state", Text, "这条轨没有宏"),
                 ("macro-mapping-editor", Region, "映射编辑"),
                 ("macro-mapping-editor-title", Text, "映射编辑"),
@@ -829,6 +841,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("startup-chooser-errors", Text, "演示读取失败"),
                 ("startup-chooser-warnings", Text, "启动选择器警告"),
                 ("startup-chooser-close-button", Button, "关闭选择器（保留占位工程）"),
+                ("startup-open-notice", Text, "启动页：打开最近工程时的提示行"),
                 ("startup-chooser-list", List, "启动选择器条目列表（最近 / 演示 / 模板分组）"),
                 ("startup-chooser-search-field", TextInput, "启动选择器搜索框（按当前分类的字段过滤）"),
                 ("startup-scan-status", Text, "启动选择器模板扫描状态文本"),
@@ -937,15 +950,15 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             "dialogs/preset_library.slint",
             false,
             &[
-                ("preset-library-dialog", Region, "原生预制库"),
-                ("preset-library-panel", Region, "原生预制库面板"),
-                ("preset-library-close-button", Button, "关闭原生预制库"),
-                ("preset-library-bypass-toggle", Button, "旁通当前轨预制"),
-                ("preset-save-name-input", TextInput, "新预制名称"),
-                ("preset-save-button", Button, "另存当前轨为预制"),
+                ("preset-library-dialog", Region, "原生预设库"),
+                ("preset-library-panel", Region, "原生预设库面板"),
+                ("preset-library-close-button", Button, "关闭原生预设库"),
+                ("preset-library-bypass-toggle", Button, "旁通当前轨预设"),
+                ("preset-save-name-input", TextInput, "新预设名称"),
+                ("preset-save-button", Button, "另存当前轨为预设"),
                 ("preset-save-scope-track", Button, "整轨快照"),
                 ("preset-save-scope-instrument", Button, "乐器调优"),
-                ("preset-library-list", List, "预制列表"),
+                ("preset-library-list", List, "预设列表"),
                 ("preset-download-sample-library", Button, "下载采样库"),
             ],
         ),
@@ -1300,7 +1313,7 @@ impl ElementRegistry {
                     lane.track_name,
                     lane.target_label,
                     WRITE_MODE_WORD_IN[lang_index],
-                    lane.write_label
+                    lane.write_short_in(lang)
                 ),
                 false,
             );
@@ -1782,7 +1795,7 @@ impl ElementRegistry {
             false,
         );
         registry.add(
-            "sample-library-download-button",
+            "sample-library-download-button-rack",
             ElementKind::Button,
             "console/device_rack.slint",
             if view.sample_library_installed {
@@ -1798,7 +1811,7 @@ impl ElementRegistry {
             view.sample_library_notice.clone()
         };
         registry.add(
-            "sample-library-status",
+            "sample-library-status-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &sample_library_label,
@@ -1899,7 +1912,7 @@ impl ElementRegistry {
         }
 
         registry.add(
-            "send-count",
+            "send-count-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &format!("{} 条发送", view.sends.len()),
@@ -1922,7 +1935,7 @@ impl ElementRegistry {
             view.send_create_reason.clone()
         };
         registry.add(
-            "send-create-reason",
+            "send-create-reason-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &reason_label,
@@ -2025,7 +2038,7 @@ impl ElementRegistry {
         }
 
         registry.add(
-            "macro-open-button",
+            "macro-open-button-rack",
             ElementKind::Button,
             "console/device_rack.slint",
             &format!("打开宏面板（{} 个宏）", view.macros.len()),
@@ -2122,14 +2135,14 @@ impl ElementRegistry {
         }
 
         registry.add(
-            "track-routing-count",
+            "track-routing-count-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &view.track_count_label,
             false,
         );
         registry.add(
-            "master-bus-label",
+            "master-bus-label-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &view.master_bus_label,
@@ -2141,7 +2154,7 @@ impl ElementRegistry {
             view.track_delete_reason.clone()
         };
         registry.add(
-            "track-delete-reason",
+            "track-delete-reason-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &track_delete_reason_label,
@@ -2402,7 +2415,6 @@ impl ElementRegistry {
         for cmd_id in [
             "file-new",
             "track-add-midi",
-            "action-add-track",
             "persona-default",
             "persona-ableton",
             "persona-logic",
@@ -2414,6 +2426,40 @@ impl ElementRegistry {
             "tab-mixer",
             "tab-pianoroll",
             "tab-routing",
+            "file-open",
+            "file-save",
+            "file-save-as",
+            "file-new-from-template",
+            "open-export-wav",
+            "export-stems",
+            "export-midi",
+            "import-audio",
+            "import-midi",
+            "edit-copy",
+            "edit-cut",
+            "edit-paste",
+            "undo-step",
+            "redo-step",
+            "open-quantize",
+            "open-humanize",
+            "transport-play",
+            "transport-stop",
+            "transport-loop",
+            "transport-metronome",
+            "transport-rewind",
+            "transport-count-in",
+            "track-add-audio",
+            "track-add-aux",
+            "track-delete",
+            "toggle-inspector",
+            "toggle-browser",
+            "toggle-automation",
+            "toggle-clip-matrix",
+            "toggle-control-room",
+            "zoom-to-fit",
+            "help-manual",
+            "help-shortcuts",
+            "open-sound-library",
         ] {
             registry.add(
                 &format!("command-palette-{cmd_id}"),
@@ -2884,3 +2930,61 @@ pub const SLINT_MANIFEST: [&str; 56] = [
     "dialogs/phase_align_dialog.slint",
     "dialogs/midi_input_settings_dialog.slint",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::ElementRegistry;
+
+    /// T-FIX-2016877 F-04: elements 清单里撤销/重做标签必须与
+    /// transport_bar.slint 的 accessible-label 逐字一致 (单一事实源
+    /// 是 UI 标签; 注册表标签漂移时本判据变红)。
+    #[test]
+    fn undo_redo_labels_match_transport_bar_accessible_labels() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        let registry = ElementRegistry::demo();
+        for id in ["transport-undo-button", "transport-redo-button"] {
+            let label = &registry
+                .get(id)
+                .unwrap_or_else(|| panic!("registry missing {id}"))
+                .label;
+            let needle = format!("accessible-label: @tr(\"{label}\")");
+            assert!(
+                transport_bar.contains(&needle),
+                "{id} registry label {label:?} has no verbatim \
+                 accessible-label in transport_bar.slint"
+            );
+        }
+    }
+
+    /// T-FIX-2016697 判据②：导出对话框的采样率组合框在元素注册表里的标签必须点满
+    /// 对话框实际提供的六项（auto + 五档固定率），且与 `export_wav_dialog.slint`
+    /// 的 `sample-rate-options` 同源 —— 漏一档即红。
+    #[test]
+    fn export_sample_rate_label_lists_every_dialog_option() {
+        let dialog = include_str!("../ui/dialogs/export_wav_dialog.slint");
+        let options_line = dialog
+            .lines()
+            .find(|line| line.contains("sample-rate-options"))
+            .expect("导出对话框必须声明 sample-rate-options");
+        let registry = ElementRegistry::demo();
+        let entry = registry
+            .get("export-wav-sample-rate-input")
+            .expect("注册表必须登记导出采样率组合框");
+        for option in ["auto", "44100", "48000", "88200", "96000", "192000"] {
+            assert!(
+                options_line.contains(&format!("\"{option}\"")),
+                "对话框选项缺 {option}: {options_line}"
+            );
+            assert!(
+                entry.label.contains(option),
+                "注册表标签缺 {option}: {}",
+                entry.label
+            );
+        }
+        assert!(
+            entry.label.contains("88200") && entry.label.contains("192000"),
+            "旧标签漏掉的 88200 / 192000 必须补齐: {}",
+            entry.label
+        );
+    }
+}

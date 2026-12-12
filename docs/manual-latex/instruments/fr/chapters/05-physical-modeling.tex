@@ -20,17 +20,19 @@ La différence entre les quatre modèles est de \textbf{how partiels sont espac�
 \small
 \begin{tabular}{@{}p{0.14\linewidth}p{0.42\linewidth}p{0.36\linewidth}@{}}
 \hline
-Model & Frequency spacing & Key parameter \\
+Modèle & Espacement des fréquences & Paramètre clé \\
 \hline
-String & $f_k=f_0\,k\sqrt{1+B k^2}$ & Stiffness $B$, default 0.0005; $B=0$ is pure harmonic \\
-Beam & $f_n=f_0\,n\sqrt{(1-b)+b n^2}$ & String$\leftrightarrow$beam mix $b$, default 0; $b=0$ soft string, $b=1$ beam \\
-Membrane & $f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$ & Aspect ratio $a$, default 1; two-dimensional \\
-Plate & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Aspect ratio $a$, default 1; two-dimensional \\
+Corde & $f_k=f_0\,k\sqrt{1+B k^2}$ & Rigidité $B$, par défaut 0.0005 ; $B=0$ harmonique pur \\
+Faisceau & $f_n=f_0\,n\sqrt{(1-b)+b n^2}$ & Mélange corde$\leftrightarrow$faisceau $b$, par défaut 0 ; $b=0$ corde souple, $b=1$ faisceau \\
+Membrane & $f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$ & Rapport d'aspect $a$, par défaut 1 ; bidimensionnel \\
+Plaque & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Rapport d'aspect $a$, par défaut 1 ; bidimensionnel \\
 \hline
 \end{tabular}
-\caption{Frequency laws of the four modal models}
+\caption{Lois de fréquence des quatre modèles modaux}
 \label{tab:modal-models}
 \end{table}
+
+Voir le tableau~\ref{tab:modal-models} (Frequency laws of the four modal models).
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
@@ -56,7 +58,7 @@ Les lignes verticales ne marquent que les premières positions partielles; l'amp
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Parameter & Meaning & Suggested range & Default \\
+Paramètre & Signification & Plage & Par défaut \\
 \hline
 \texttt{damping} & Base damping ratio $\zeta_0$ & 0.0001–1 & 0.005 \\
 \texttt{damping\_slope} & Damping slope vs frequency ratio $\zeta_1$ & 0–10 & 0.02 \\
@@ -64,14 +66,18 @@ Parameter & Meaning & Suggested range & Default \\
 \texttt{mix} & Beam string$\leftrightarrow$beam mix $b$ & 0–1 & 0 \\
 \texttt{aspect} & 2D aspect ratio $a$ & $\ge0.01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & Excitation position (normalized) & 0–1 & 0.5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & Pickup position (normalized) & 0–1 & 0.5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & Pickup position (normalized) & 0–1 & 0.5 \\
 \texttt{coupling} & Two-resonator coupling $k$ & 0–0.2 & 0 \\
 \texttt{coupling\_ratio} & Second resonator pitch ratio & 0.25–4 & 1.0 \\
 \hline
 \end{tabular}
-\caption{Shared parameters of the modal resonator}
+\caption{Paramètres partagés du résonateur modal}
 \label{tab:modal-params}
 \end{table}
+
+Les plages du tableau~\ref{tab:modal-params} sont des plages de fonctionnement suggérées, et non des limites imposées : le DSP ne borne pas les limites supérieures de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (seule une borne inférieure s'applique) ; les plages des autres lignes sont imposées dans le code.
+
+Le tableau enregistre les paramètres sous des noms courts sans préfixe (comme \texttt{damping}) ; les noms de paramètres d'appareil écrits dans un projet doivent porter le préfixe \texttt{modal\_} (\texttt{modal\_damping}, \texttt{modal\_stiffness}, etc.) --- les noms courts sont ignorés par le moteur.
 
 Les plages de ce tableau sont des plages de fonctionnement suggérées, et non des limites imposées : le DSP ne borne pas les limites supérieures de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (seule une borne inférieure s'applique) ; les plages des autres lignes sont imposées dans le code.
 
@@ -85,7 +91,7 @@ Yeban a deux excitations : \texttt{NoiseBurst} (un bruit déterministe de graine
 
 Le plafond partiel est de 64 par résonateur. La configuration se remplit à partir de l'indice bas vers le haut et s'arrête lorsque la fréquence atteint le taux d'échantillonnage $0.495\times$, de sorte que le nombre actif par résonateur est généralement inférieur à 64 ; avec un couplage à deux résonateurs, une voix peut contenir jusqu'à $2\times64$ partiels au total ; les modèles bidimensionnels énumérent dans l'ordre déterministe $(1,1),(2,1),(2,2),(3,1),\dots$. Le plafond de gain-compensation de membrane est de 64 et les trois autres sont 32; c'est une pince de compensation pour les longues caries, pas seulement 32 partiels.
 
-\section{État actuel : noyau DSP seulement}
+\section{État actuel : résonateur modal câblé}
 
 La crate \texttt{yeban-dsp} actuelle implémente \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, le couplage à deux résonateurs et le plafond de 64 partiels par résonateur, mais ce synthétiseur modal\index{synthèse modale} n'est pas encore câblé dans les emplacements d'instruments de piste ni dans les contrôles GUI/MCP (en revanche, le résonateur associé \texttt{CombFilter} est bien câblé dans les chaînes d'insertion temps réel et hors ligne via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). Pour l'instrument modal lui-même, cela signifie :
 
@@ -99,6 +105,8 @@ La crate \texttt{yeban-dsp} actuelle implémente \texttt{ModalModel::String/\all
 Ce chapitre ne peut donc pas être un guide d'opération. L'entrée de l'instrument dans le rack de l'appareil n'a pas de catégorie de "modélisation physique"; si quelque chose de similaire apparaît, vérifiez si c'est une autre source d'abord, et ne tournez pas les commandes inexistantes selon ce tableau de paramètres.
 
 \screenshot{instrument-rack-synth-presets}{L'entrée de l'instrument de périphérique-rack est ouverte; seuls les préréglages de synths actuels et les sources SFZ sont listés, sans catégorie de modélisation physique ou panneau de paramètres.}
+
+Correction de l'état actuel et sons de guitare : le résonateur modal intégré est câblé et sonne — ses 13 paramètres (clé de reconnaissance \texttt{modal\_model}, dont la position de pickup \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}) se règlent via MCP et le fichier projet, et les noms réellement consommés de la position sont \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}. L'interface n'a toujours pas de surface de paramètres ; l'affirmation « noyau DSP seulement, pas encore câblé » ci-dessus est périmée. Les sons SFZ de guitare sont emilyguitar et Spanish Classical Guitar, catégorie de son manquant Guitar ; les positions de micro de guitare électrique (manche/chevalet, simple/humbucker) n'ont pas d'option et ne peuvent venir que des régions SFZ et keyswitches — Yeban ne fournit pas de sélecteur de position.
 
 \section{Quand l'utiliser}
 
@@ -117,25 +125,30 @@ Mais la modélisation physique n'est pas "pas nécessaire d'enregistrement, tout
 
 \section{Mappage thématique de l'aide}
 
+Voir le tableau~\ref{tab:modal-help} (Help-topic mapping for Chapter 5).
+
 \begin{table}[htbp]
 \centering
 \small
 \begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
 \hline
-Section & In-app help anchor \\
+Section & Ancre d'aide \\
 \hline
-The basic idea of modal synthesis & \texttt{modal-basics} \\
-Four models & \texttt{modal-four-models} \\
-Shared parameters & \texttt{modal-shared-params} \\
-Excitation and voices & \texttt{modal-excitation-voices} \\
-Current state: DSP core only & \texttt{modal-current-status} \\
-When it will matter & \texttt{modal-use-cases} \\
+L'idée de base de la synthèse modale & \texttt{modal-basics} \\
+Quatre modèles & \texttt{modal-four-models} \\
+Paramètres partagés & \texttt{modal-shared-params} \\
+Excitation et voix & \texttt{modal-excitation-voices} \\
+État actuel : noyau DSP seulement & \texttt{modal-current-status} \\
+Quand l'utiliser & \texttt{modal-use-cases} \\
 \hline
 \end{tabular}
+\caption{Correspondance des rubriques d'aide pour le chapitre 5}
+
 \caption{Help-topic mapping for Chapter 5}
+\label{tab:modal-help}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://ccrma.stanford.edu/~jos/pasp/} — CCRMA Physical Audio Signal Processing: allez plus loin dans les maths et la mise en œuvre des modes, guides d'onde et résonateurs.
 \item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: utiliser des exemples audibles pour comparer la modélisation physique avec la synthèse par échantillonnage.

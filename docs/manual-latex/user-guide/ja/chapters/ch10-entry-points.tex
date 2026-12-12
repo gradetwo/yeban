@@ -26,6 +26,8 @@ Yeban はターミナルユーザーインターフェース（TUI）の入口�
 
 \texttt{yeban-tui [プロジェクト.yeban]} で起動する（引数なしではデモプロジェクトが開く）。\texttt{yeban-tui --write-demo <パス>} は内蔵デモプロジェクトを \texttt{.yeban} ファイルに書き出して終了する。\texttt{yeban-tui --help} で使い方とキーの概要が表示され、完全なキーマップ表はその crate の README にある。TUI は GUI とエンジンホスト、プロジェクトの読み書き、ショートカットポリシー表を共有し、表示層だけが異なる。
 
+TUI のクリップボードは GUI と分かれています。クリップと音符にそれぞれ独立したクリップボードがあり（Ctrl+C コピー、Ctrl+V 貼り付け、Ctrl+X カット。フォーカスに応じてクリップグリッドか音符ビューに作用）、クリップの貼り付けは選択トラックの小節カーソル位置に、音符の貼り付けは音符ビュー内のカーソル tick に落ちます。TUI にはオートメーションのクリップボードがなく、GUI のクリップボードとも互通しません。
+
 \begin{table}[htbp]
 \centering
 \caption{各入口に適した用途}
@@ -53,11 +55,21 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
   \item[\texttt{--open <path>}] 指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。
   \item[\texttt{--export-wav}] フルミックスを書き出す（拡張子により WAV / FLAC / MP3 / OGG を選択）。フレーム単位の書き出し長を指定する \texttt{--wav-frames}、並列オフラインレンダリングの同時実行数を制御する \texttt{--render-threads}、およびマスタリング用の \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} と組み合わせて使用できる。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
+  \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline を LRC として書き出す（第8章参照）。レシートは \texttt{exported-lyrics:} の1行。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
+  \item[\texttt{--export-musicxml <ファイル>}] 現在のプロジェクトを MusicXML テキストとして書き出す（書き出し章の「MusicXML 書き出し」を参照）。音符のある MIDI トラックごとに1パート、ループは1回目だけ、出力先が既にあれば1バイトも書かずに拒否する。
   \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。\texttt{--export-song-overview-html} は視覚的な HTML レポートを出力し、\texttt{--overview-score-only} はスコアのみの概要を出力する。
   \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同じショートカットポリシー表の判定結果）。
   \item[\texttt{--headless}] ディスプレイのないマシン上で実行する。
 \end{description}
+
+\subsection{表示言語：\texttt{--lang}、初回起動時の検出、実行中の切り替え}
+
+\texttt{--lang} は 9 つの正規名 \texttt{zh-CN}、\texttt{en-US}、\texttt{fr-FR}、\texttt{es-ES}、\texttt{pt-BR}、\texttt{ja-JP}、\texttt{ko-KR}、\texttt{ru-RU}、\texttt{de-DE} を受け付け、それぞれに短い別名 \texttt{zh}、\texttt{en}、\texttt{fr}、\texttt{es}、\texttt{pt}、\texttt{ja}、\texttt{ko}、\texttt{ru}、\texttt{de} があります。正規名と別名は同等で、打ち間違いは使い方のエラーとして拒否され（終了コード 2）、既定の言語へ黙って戻ることはありません。
+
+起動時の言語は 4 段階で決まります。コマンドラインの \texttt{--lang} ＞ 保存済みの選択 ＞ システム言語の自動検出 ＞ \texttt{zh-CN}。検出にも順序があります。macOS の優先表示言語 ＞ Windows のユーザー locale ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG} の順に、最初の空でない値を使い、照合するのは言語部分だけです（\texttt{fr\_FR.UTF-8} も \texttt{pt-BR} も認識します）。判別できない場合は \texttt{zh-CN} に戻ります。検出結果が設定に書き込まれるのは、\texttt{--lang} も保存済みの選択も無いときだけです。一度書き込まれると、次の起動からは「保存済みの選択」の段階を使い、再検出はしません。
+
+実行中の言語変更に再起動は要りません。言語メニューで別の言語を選ぶと、開いているウィンドウがその場で表示を切り替えます。メニュー、パネル、ステータス行、さらには自動化レーンの縦軸のように言語ごとに計算し直される派生テキストまで即座に新しい言語になります。選択は非同期で保存され、次の起動で引き継がれます。本バージョンには地域形式（日付・数値・通貨の書式）の独立した設定項目はありません。これらの書式は表示言語に従い、専用の切り替えはありません。
 
 \subsection{フィーチャーゲートを把握する}
 
@@ -68,6 +80,43 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。
 \texttt{--export-als} や \texttt{--export-logic} などの実験的な書き出しはデフォルトで無効であり、
 明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 名前空間、\texttt{/ui-mcp} エンドポイント）を使い、ドメイン MCP の \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）とは別のスイッチである。
+
+\textbf{開発者向け測定レッグと PDC の読み}：往復レイテンシーの測定レッグは製品 UI には入らず、
+サンプルプログラムとしてのみ存在します —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback}（スイッチ七つ、終了コード
+六種、機械可読な \texttt{BENCH} 一行）。但し書きとレッドラインは第~\ref{ch:troubleshooting}~章に
+あります。プラグイン遅延補償は MCP stage 29 経由で四つの読みを出します：
+\texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、
+\texttt{pdc\_compensated\_nodes}、\texttt{pdc\_edge\_compensation\_max}。
+
+\subsection{バージョン・ライセンス・「バージョン情報」}
+
+バージョンを読めるのはコマンドラインだけです。\texttt{yeban-app --version}（または
+\texttt{-V}）は \texttt{yeban-app} とバージョン文字列を 1 行で出力します。これは短絡
+コマンドで、出力後すぐ終了し、ハンドシェイク行は出しません。GUI には
+\textbf{「バージョン情報」ダイアログがなく}、メニュー項目もありません。バージョンは
+コマンドラインで確認してください。
+
+ライセンスと帰属はリポジトリ直下の 3 点セットで、どれも欠かせません。
+\texttt{LICENSE} は GNU GPL 第 3 版の正文（\texttt{GPL-3.0-only}）、
+\texttt{NOTICE.md} は著作権と帰属の告知（著作権行に加え、第三者のプロジェクトを
+「既定ビルドに同梱 / 必要時に取得 / 外部プログラム」に分けて出典と謝意を記す）、
+\texttt{THIRD\_PARTY\_LICENSES.md} は依存ライセンスの監査表で、機械可読な一覧は
+\texttt{docs/ledger/dependency-licenses.md} にあり、
+\texttt{scripts/gates/license\_inventory.py --check} が CI で乖離を防ぎます。
+
+夜半は\textbf{アクティベーション不要}です。シリアル番号もライセンスサーバーも試用期間も
+なく、インストールすれば全機能が使えます。
+
+バージョン文字列はプロジェクト内の \texttt{writer\_version} と同じ出所です。ビルド時に
+\texttt{YEBAN\_BUILD\_VERSION} が設定されていればそれを、なければ Cargo パッケージの
+バージョンを使います。保存時には書き込んだプログラムのバージョンが記録され、バージョン
+ゲートと相互運用がそれを読みます。
+
+プロジェクトには帰属のための 3 つのフィールドもあります。\texttt{author}（作者、既定は
+空文字列）、\texttt{license}（任意、例 \texttt{GPL-3.0-only}）、\texttt{attribution}
+（任意、クレジットの sentence case 形式）。素材レベルでは
+\texttt{AssetMetadata.license} が\textbf{必須}で、1 件ずつ確認できます。
 
 \section{MCP}
 
@@ -102,7 +151,7 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 
 \subsection{手書き転記されたツール数を信用しない}
 
-現行ビルドでは \textbf{55} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 45 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。
+現行ビルドでは \textbf{56} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 46 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。
 
 SVS 歌声ツール（\texttt{synthesize\_singing} / \texttt{svs\_job}）は外部の Lingren SVS サービスに対する
 MCP クライアントであり、ホストが注入するプロバイダーではない。MCP サーバーが楽譜を
@@ -110,6 +159,85 @@ MCP クライアントであり、ホストが注入するプロバイダーで�
 \texttt{IO\_ERROR} を報告し、成功を装うことはない。
 
 本節では領域 MCP（\texttt{yeban-mcp}）の2形態のみを扱う。UI 制御面（\texttt{yeban-ui-mcp}）は別の制御面であり、画面の閲覧とテストモード限定での画面操作を担うため、本節の範囲外である。
+
+同期と MIDI 出力は GUI でのみ操作できます。MCP の \texttt{setTransportConfig} は \texttt{kind} とメトロノームのスイッチ、カウントイン小節数、ローンチクオンタイズだけを受け付け、クロック用フィールドはありません（表外のキーは拒否されます）。MIDI 出力とクロックホストも MCP 面にはありません。
+
+MCP の \texttt{setTransportConfig} は 3 フィールドすべてが必須です：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）、\texttt{launchQuantization}。GUI との違い：\texttt{countInBars} は 0--255 を受け付けますが GUI は 0/1/2 の循環のみで、2 より大きい値でもメニュー表示は「2 小節」のまま、オーバーフロー層に実際の値が出ます。この操作には音量フィールドがなく、呼び出すたびにメトロノーム音量は 100 に戻り、punch、cycle、playhead が消去されます。
+\subsection{MCP エラーコード一覧}
+MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コードのいずれかになる（権威ある一覧は \texttt{crates/yeban-mcp/src/tools.rs} の \texttt{ErrorCode}）。 まず応答の hint を読み、次に右列に従う。
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{MCP エラーコード一覧（21）}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+コード & 意味と対処 \\
+\midrule
+\endfirsthead
+\toprule
+コード & 意味と対処 \\
+\midrule
+\endhead
+\texttt{BUSY} & エンジンが使用中（レンダリングが実行中）。終了を待って再試行する。 \\
+\texttt{CLIP\_NOT\_FOUND} & クリップが存在しない。現在のプロジェクトでクリップ id を確認する。 \\
+\texttt{CONFLICT} & マージ競合、または対象が既に存在する。競合を解決するか別の対象を選ぶ——上書きはされない。 \\
+\texttt{CYCLE\_DETECTED} & 声部接続が環路を生む。環路になる接続を外す。 \\
+\texttt{DISK\_FULL} & 書き込み時にディスクが満杯。空きを作って再試行する。 \\
+\texttt{ENTITY\_NOT\_FOUND} & 参照先エンティティ（例：プリセット）が見つからない。識別子を確認する。 \\
+\texttt{FILE\_NOT\_FOUND} & 対象プロジェクトファイルが存在しない。パスを確認する。 \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & マクロ索引が範囲外。既存範囲内の索引を使う。 \\
+\texttt{INVALID\_FIELD\_SELECTOR} & 疎ビューのフィールドセレクタが不正。受け付けられるフィールド名を使う。 \\
+\texttt{INVALID\_PARAMETER\_RANGE} & パラメータが許容範囲・形状の外。hint の通りに直す。 \\
+\texttt{IO\_ERROR} & ディスクの読み書きに失敗。パス・権限・ディスクを確認する——成功を装うことはない。 \\
+\texttt{NOT\_IMPLEMENTED} & 分発経路は用意できているが領域実装が未接続。同じ呼び出しを再試行せず、別の経路を使う。 \\
+\texttt{NO\_ACTIVE\_PROJECT} & アクティブなプロジェクトがない。まずプロジェクトを開くか新規作成する。 \\
+\texttt{OUT\_OF\_RANGE} & 音域または発声数が範囲外。値を範囲内に戻す。 \\
+\texttt{PERMISSION\_DENIED} & 実行時権限が不足（token/scope ではない）。実行時／ファイル権限を確認する。 \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} が他プロセスに独占されている。そのプロセスを閉じるか読み取り専用で開く。 \\
+\texttt{PROPOSAL\_NOT\_FOUND} & 提案ブランチが存在しない。提案 id を確認する。 \\
+\texttt{RENDER\_FAILED} & オフライン・レンダリングに失敗。レンダリング入力と hint を確認して再試行する。 \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & ルーティング環路（\texttt{CYCLE\_DETECTED} の schema 表記）。環路になるルーティングを外す。 \\
+\texttt{STYLE\_NOT\_FOUND} & スタイル・プリセットが存在しない。スタイル名を確認する。 \\
+\texttt{TRACK\_NOT\_FOUND} & トラックが存在しない。トラック id を確認する。 \\
+\bottomrule
+\end{longtable}
+\subsection{55 ツール名インデックス}
+$^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}）、呼び出し時に接頭辞を付けてはならない。 生成コマンドは表の上のソースコメントにあり、正確な一覧と今後の追加については前小節の委任文が引き続き基準である。
+% Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
+% Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
+% (55 names, registry order; first 10 core, remaining 45 extension.)
+\begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
+\caption{55 個のドメイン MCP ツール名インデックス（レジストリ順）}\label{tab:ch10-tool-index}\\
+\multicolumn{2}{@{}l}{\textbf{ドキュメント化されたコアツール（10）}} \\
+\multicolumn{2}{@{}l}{\textbf{55 個のドメイン MCP ツール名インデックス（レジストリ順）}} \\
+\endfoot
+\texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
+\texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
+\texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
+\texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
+\texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
+\multicolumn{2}{@{}l}{\textbf{拡張ツール（45）}} \\
+\texttt{yeban\_undo} & \texttt{yeban\_redo} \\
+\texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
+\texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
+\texttt{yeban\_export\_midi} & \texttt{yeban\_export\_musicxml} \\
+\texttt{yeban\_import\_midi} & \texttt{yeban\_import\_musicxml} \\
+\texttt{yeban\_load\_sfz} & \texttt{yeban\_render\_sfz\_wav} \\
+\texttt{yeban\_record\_wav} & \texttt{yeban\_midi\_input\_probe} \\
+\texttt{yeban\_list\_proposals} & \texttt{yeban\_audition\_proposal} \\
+\texttt{yeban\_launch\_scene} & \texttt{yeban\_export\_stems} \\
+\texttt{yeban\_list\_instruments} & \texttt{yeban\_scan\_plugins} \\
+\texttt{yeban\_load\_plugin} & \texttt{yeban\_ara\_bind} \\
+\texttt{yeban\_ara\_query} & \texttt{yeban\_ara\_render} \\
+\texttt{yeban\_ara\_unbind} & \texttt{synthesize\_singing}$^\dagger$ \\
+\texttt{svs\_job}$^\dagger$ & \texttt{yeban\_list\_presets} \\
+\texttt{yeban\_apply\_preset} & \texttt{yeban\_save\_preset} \\
+\texttt{yeban\_preset\_bypass} & \texttt{get\_song\_overview}$^\dagger$ \\
+\texttt{yeban\_correct\_pitch} & \texttt{yeban\_correct\_pitch\_job} \\
+\texttt{yeban\_correct\_pitch\_notes} & \texttt{yeban\_move\_track} \\
+\texttt{compare\_song\_snapshots}$^\dagger$ & \texttt{yeban\_auto\_align\_tracks} \\
+\texttt{yeban\_generate\_drum\_pattern} & \texttt{yeban\_export\_logic} \\
+\texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
+\texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
+\texttt{yeban\_unfreeze\_track} &  \\
+\end{longtable}
 
 \section{ヘルプトピック対応表}
 

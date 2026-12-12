@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Tradução: O tambor não tem lugar entre os cinco tons, mas sem ele os cinco tons não podem estar em harmonia. Nota: uma drum machine não carrega melodia, mas decide se o groove se sustenta.}
 
-A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing\index{swing na bateria}/compassos/semente, e ela gera um padrão\index{padrão de bateria} de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
+A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing\index{swing na bateria}/compassos/semente, e ela gera um padrão\index{padrão de bateria} de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
 
 \begin{itemize}
   \item \textbf{Estilos de fábrica}: o Yeban inclui \textbf{26} estilos de fábrica (7 acústicos + 19 eletrônicos), listados na íntegra na Tabela~\ref{tab:drum-families}.
@@ -31,6 +31,47 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \label{tab:drum-families}
 \end{table}
 
+A lista de estilos da caixa de diálogo mostra o nome chinês do preset (\texttt{name\_zh}), enquanto a tabela acima usa ids em inglês / nomes curtos em minúsculas (como \texttt{boombap} e \texttt{drill}); os dois se correspondem um a um e denotam o mesmo estilo, e a tabela abaixo lista os 26 pares. Cada preset também traz uma anotação de BPM (padrão e faixa, copiados dos dados do preset); a linha de detalhe da caixa de diálogo mostra esse BPM do preset e a família (amostras acústicas / síntese eletrônica) como anotação somente leitura --- o BPM do preset não altera o andamento do projeto, e a geração sempre preserva o BPM do projeto (veja a regra de destino neste capítulo).
+
+\begin{longtable}{@{}p{0.24\linewidth}p{0.42\linewidth}p{0.24\linewidth}@{}}
+\caption{Os 26 estilos de fábrica: id em inglês, nome exibido na caixa de diálogo e BPM do preset}\\
+\hline
+Id em inglês & Nome exibido (name\_zh) & BPM do preset (padrão, faixa) \\
+\hline
+\endfirsthead
+\hline
+Id em inglês & Nome exibido (name\_zh) & BPM do preset (padrão, faixa) \\
+\hline
+\endhead
+\texttt{afro-house} & 非洲浩室 Afro House & 122 (118--126) \\
+\texttt{amapiano} & 阿马钢琴 Amapiano & 113 (108--118) \\
+\texttt{anison} & 原声 日系流行 Anison 乐队驱动 & 174 (150--190) \\
+\texttt{bedroom-pop} & 卧室流行 Bedroom Pop & 76 (70--85) \\
+\texttt{boombap} & 原声嘻哈 Acoustic Boom Bap & 90 (85--95) \\
+\texttt{city-pop} & 城市流行 City Pop & 112 (90--130) \\
+\texttt{drill} & 钻头 Drill & 142 (140--145) \\
+\texttt{edm} & 大房间 EDM & 128 (126--130) \\
+\texttt{funk} & 原声放克 Acoustic Funk & 105 (90--130) \\
+\texttt{guofeng-pop} & 国风流行 Guofeng Pop & 108 (100--120) \\
+\texttt{hiphop} & 嘻哈 Hip-Hop & 92 (85--100) \\
+\texttt{house} & 浩室 House & 124 (120--128) \\
+\texttt{jazz} & 原声爵士 Acoustic Jazz & 150 (120--260) \\
+\texttt{kpop} & 韩式偶像舞曲 K-Pop & 128 (122--130) \\
+\texttt{lofi} & 低保真 Lo-Fi & 80 (70--85) \\
+\texttt{melodic-techno} & 旋律科技舞曲 & 122 (118--128) \\
+\texttt{phonk} & 冯克 Phonk & 135 (130--145) \\
+\texttt{pluggnb} & 旋律 R\&B Pluggnb & 136 (120--150) \\
+\texttt{pop} & 原声流行 Acoustic Pop & 120 (115--130) \\
+\texttt{rage} & 狂躁陷阱 Rage Trap & 145 (138--150) \\
+\texttt{rnb} & 原声节奏布鲁斯 Acoustic R\&B & 88 (64--104) \\
+\texttt{rock} & 原声摇滚 Acoustic Rock & 125 (115--140) \\
+\texttt{speed-garage} & 速度车库 & 132 (120--132) \\
+\texttt{tech-house} & 科技浩室 Tech House & 126 (122--130) \\
+\texttt{techno} & 铁克诺 Techno & 128 (125--135) \\
+\texttt{trap} & 陷阱 Trap & 140 (130--150) \\
+\hline
+\end{longtable}
+
 Uma faixa só pode hospedar uma fonte, então acústico e eletrônico não podem rodar em paralelo na mesma faixa. Para usar tanto um kit amostrado quanto a drum machine de sintetizador, use duas faixas. O mapa de teclas eletrônico é a percussão GM: principais 36 bumbo\index{bumbo (kick)}, 38 caixa\index{caixa (snare)}, 39 clap, 42 hi-hat fechado, 46 hi-hat aberto; opcionais 37 aro, 43/45/48 tom grave/médio/agudo, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 baixo 808 independente.
 
 O mapa de teclas acústico segue o programa SFZ vinculado; não aplique a regra do hi-hat aberto 46 da eletrônica às cegas. Alguns programas acústicos dobram o hi-hat aberto no 42 e o controlam com o pedal CC4; qual mapa o kit básico padrão do Yeban usa depende do arquivo SFZ real, não da tabela eletrônica deste capítulo.
@@ -52,13 +93,13 @@ Hi-hat & Seis ondas quadradas inarmônicas somadas → aproximação de passa-ba
 Clap & Ruído branco filtrado por passa-banda × múltiplos ataques curtos; o último ataque carrega uma cauda longa & Bordas, número de rajadas, espaçamento/decaimento das rajadas, decaimento da cauda \\
 \hline
 \end{tabular}
-\caption{Estruturas de síntese das cinco vozes principais}
+\caption{Estruturas de síntese das cinco vozes principais (o chimbal fechado e o aberto compartilham uma linha e uma receita)}
 \label{tab:drum-core-voices}
 \end{table}
 
 O "passa-banda" aqui é uma aproximação construída a partir de estágios passa-baixa: \texttt{hihat\_highpass\_hz} é o canto daquele estágio passa-baixa, não a borda inferior de um passa-banda; a banda passante efetiva é mais estreita do que o nome sugere. O \texttt{tone\_level} e o \texttt{noise\_level} da caixa são níveis de dois componentes, não uma razão RMS. Tratar esses nomes como grandezas físicas de hardware vai girar os controles para o lado errado.
 
-As outras nove vozes são três toms (grave/médio/agudo, compartilhando um conjunto de parâmetros de tom), aro, shaker, cowbell, crash, ride e baixo 808 independente. Cada uma tem frequência, decaimento, nível e pan próprios, mas a estrutura continua sendo "forma de onda/ruído + envelope + filtro", uma receita e não um modelo de circuito. Bumbo, caixa e 808 são estritamente centralizados em todos os estilos de fábrica; o pan das outras vozes é específico do estilo, não global.
+As outras nove vozes são três toms (grave/médio/agudo, compartilhando um conjunto de parâmetros de tom), aro, shaker, cowbell, crash, ride e baixo 808 independente. Cada tom tem a sua própria frequência; os três toms partilham um conjunto de decaimento/nível/pan, enquanto aro, shaker, cowbell, crash, ride e 808 têm decaimento, nível e pan independentes, mas a estrutura continua sendo "forma de onda/ruído + envelope + filtro", uma receita e não um modelo de circuito. Bumbo, caixa e 808 são estritamente centralizados em todos os estilos de fábrica; o pan das outras vozes é específico do estilo, não global.
 
 A drum machine tem 16 slots. Um 17º disparo simultâneo rouba um slot que está soando; um disparo de hi-hat fechado desvanece todos os hi-hats abertos que estão soando (o inverso não é verdade: o hi-hat aberto não dá choke no hi-hat fechado). Não há outros grupos de choke, nem saídas independentes por voz, nem sends por voz.
 
@@ -84,11 +125,15 @@ As marcas C/S/E apenas indicam o nível 0/1/2; elas não são o padrão real de 
 
 A intensidade não muda os níveis, só a velocidade: o fator é $0.55 + 0.45 \times$ intensidade/100. Intensidade 100 equivale à velocidade original do preset; intensidade 0 a comprime para 55%. O swing é em por mil: 500 é reto, e valores maiores atrasam mais cada passo ímpar de semicolcheia. A interface aceita 500–700; o núcleo de geração em si aceita 500–1000. O ratchet divide um passo em até 8 subgolpes, com a velocidade do subgolpe escalada por $0.85 + 0.15 \times k/n$; não é "redisparar o mesmo passo", e sim múltiplos ataques dentro de um passo.
 
+Notas fantasma só aparecem com complexidade $\geq$ 67: um passo vazio de caixa (tecla 38) com um golpe principal em um passo vizinho é preenchido com probabilidade $(\text{complexidade}-66)\%$ (1\% na complexidade 67, 34\% em 100), com velocidade base 24--39; compassos de fill não recebem fantasmas. As camadas disparam por janela de velocidade: uma camada só soa quando a velocidade escrita cai dentro de sua janela \texttt{vel\_min}--\texttt{vel\_max}, com nível \texttt{level\_db} de $-48$..$12$ dB. As durações das notas geradas dependem da tecla: peças curtas 120 ticks, chimbal aberto (46) 480 ticks, crash (49) 960 ticks.
+
 O fill só tem efeito quando "fill solicitado, preset tem fill e total de compassos $\geq$ 2": o último compasso é substituído inteiramente pela tabela de pistas do fill, e as pistas ausentes do fill descansam naquele compasso. As pistas melódicas podem carregar um quarto elemento opcional, pitch, mas só para pistas de cowbell e 808; a geração o escreve como uma curva de pitch bend constante, não como transposição por subgolpe.
 
 O determinismo é um contrato rígido: mesmo estilo, mesmos parâmetros, mesma semente $\Rightarrow$ clip idêntico byte a byte. A única fonte aleatória é a decisão de ghost note, um hash puro de semente, tecla GM e passo global; ela não lê relógio nem estado global.
 
-\paragraph{Edição na grade de passos.} \texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...} abre a grade do pattern gerado. Cada linha é uma faixa de bateria (ou tecla GM), e cada página é um compasso $\times$ 16 passos de semicolcheia (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). O comprimento do pattern (1..=16 compassos) é o comprimento da colocação — altera apenas a janela de reprodução e \textbf{não apaga} as notas do pool de clipes; encurtar e depois estender restaura as notas. Esse comprimento é distinto do número de compassos gerados ao criar um clipe novo.
+\paragraph{Edição na grade de passos.} \texttt{Editar $\to$ Grade de bateria (Pattern)...} abre a grade do pattern gerado. Cada linha é uma faixa de bateria (ou tecla GM), e cada página é um compasso $\times$ 16 passos de semicolcheia (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). O comprimento do pattern (1..=16 compassos) é o comprimento da colocação — altera apenas a janela de reprodução e \textbf{não apaga} as notas do pool de clipes; encurtar e depois estender restaura as notas. Esse comprimento é distinto do número de compassos gerados ao criar um clipe novo.
+
+\paragraph{Edição na grade de passos.} \texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...} abre a grade do pattern gerado. Cada linha é uma faixa de bateria (ou tecla GM), e cada página é um compasso $\times$ 16 passos de semicolcheia (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). O comprimento do pattern (1..=16 compassos) é o comprimento da colocação — altera apenas a janela de reprodução e \textbf{não apaga} as notas do pool de clipes; encurtar e depois estender restaura as notas. Esse comprimento é distinto do número de compassos gerados ao criar um clipe novo. Ligar uma célula cria uma nota nova com velocidade 100 e duração de 240 ticks; não restaura uma velocidade do preset. Desligá-la apaga toda nota da mesma tecla que começa dentro da janela da célula: subgolpes de ratchet, notas fantasma e notas deslocadas pelo swing desaparecem junto. As linhas contêm apenas as pistas do preset; notas em teclas fora de pista são invisíveis e não editáveis na grade, e só podem ser alteradas no piano roll.
 
 \section{Presets de bateria e o que a geração produz}
 
@@ -97,7 +142,7 @@ Há 26 presets de estilo de fábrica compilados no programa e listados pela inte
 Ao gerar uma nova faixa de bateria, o Yeban faz o seguinte:
 
 \begin{enumerate}
-  \item Crie uma faixa chamada "<preset> Drums" a −6 dB, roteada para o master bus. Se o preset tiver um bus de bateria, primeiro crie um bus de bateria \texttt{AuxReturn} com compressão glue e Soft Clipper; a faixa de bateria alimenta o bus, e o bus alimenta o master.
+  \item Crie uma faixa chamada "<preset> Drums" (papel main\_a; os demais papéis de frase chamam-se "<preset> <nome do papel> Drums") a −6 dB, roteada para o master bus. Se o preset tiver um bus de bateria, primeiro crie um bus de bateria \texttt{AuxReturn} com compressão glue e Soft Clipper; a faixa de bateria alimenta o bus, e o bus alimenta o master.
   \item Se a faixa de destino ainda não tiver fonte, instale o kit padrão por família: a acústica vincula o SFZ básico Virtuosity; a eletrônica insere uma drum machine de sintetizador. Uma fonte existente é deixada como está; o kit do usuário vence.
   \item Anexe a camada \texttt{fx} do preset: channel strip e reverb são a base; alguns estilos também carregam tape, delay, modelagem de transientes, bit crushing ou ruído. Não duplique um efeito existente não bypassado da mesma família; os efeitos do usuário vencem.
   \item Escreva as \texttt{lane\_chains} do preset; as cadeias de pistas existentes do usuário não são sobrescritas.
@@ -125,7 +170,7 @@ A geração GUI/TUI sempre cria uma nova faixa de bateria (BPM do projeto preser
 
 \section{Uso da caixa de diálogo}
 
-A entrada é "Editar $\to$ Geração de bateria (Bateria)...". A coluna esquerda da caixa de diálogo lista os 26 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão "Gerar".
+A entrada é "Editar $\to$ Caixa de ritmos (Drums)...". A coluna esquerda da caixa de diálogo lista os 26 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão "Gerar".
 
 \begin{table}[htbp]
 \centering
@@ -134,7 +179,7 @@ A entrada é "Editar $\to$ Geração de bateria (Bateria)...". A coluna esquerda
 \hline
 Controle & Significado & Faixa & Padrão \\
 \hline
-Estilo & Preset de fábrica, escolha um & 26 itens & primeiro item \\
+Estilo & Preset de fábrica, escolha um & 26 itens & primeiro disponível; último válido ao reabrir \\
 Complexidade & Densidade/camadas & 0–100 & 50 \\
 Intensidade & Escala de velocidade & 0–100 & 80 \\
 Swing & Atraso de semicolcheia ímpar (por mil) & Interface 500–700 & valor do preset \\
@@ -147,13 +192,27 @@ Fill do último compasso & Substituir o último compasso pelo fill & ligado/desl
 \label{tab:drum-dialog}
 \end{table}
 
+O padrão de estilo não é cegamente o primeiro item. Na primeira abertura, a caixa de diálogo seleciona o primeiro estilo disponível; numa abertura posterior, mantém a última seleção válida e, se esse estilo tiver ficado indisponível, recua para o primeiro disponível. Um estilo cujos assets SFZ necessários estão em falta nunca é selecionado.
+Observe a convenção de comprimento de compasso: a geração de bateria calcula o comprimento do compasso em 4/4 fixo (3840 ticks por compasso, 240 ticks por passo), independentemente da fórmula de compasso do projeto. Gerar «4 compassos» em um projeto em 3/4 ou 6/8 ocupa, portanto, $4\times3840 = 15360$ ticks, ou seja, $5\frac{1}{3}$ compassos nas linhas de compasso do projeto, sem se alinhar a elas. É um comportamento estabelecido, não um bug.
+
 Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; complexidade, intensidade e compassos em branco são preenchidos como 50, 80 e 4; uma semente em branco usa a semente do projeto. Uma falha de análise deixa a caixa de diálogo aberta, escreve o motivo na linha de erro e não envia nada. Gerar duas vezes com o mesmo estilo e parâmetros produz conteúdo de clip idêntico byte a byte.
 
-\screenshot{drum-gen-dialog}{A caixa de diálogo "Geração de bateria" está aberta: lista de estilos à esquerda, complexidade/intensidade/swing/compassos/semente/fill à direita, linha de faixa de destino e botão "Gerar" embaixo.}
+\screenshot{drum-gen-dialog}{A caixa de diálogo "Caixa de ritmos" está aberta: lista de estilos à esquerda, complexidade/intensidade/swing/compassos/semente/fill à direita, linha de faixa de destino e botão "Gerar" embaixo.}
 
 \screenshot{drum-track-device-rack}{A faixa de bateria eletrônica gerada no rack de dispositivos mostra a drum machine de sintetizador, o channel strip, o reverb e o delay opcional; os parâmetros são somente leitura.}
 
 \screenshot{drum-clip-piano-roll}{O clip de bateria gerado aparece como uma coluna de notas MIDI no piano roll, editável por tecla e velocidade.}
+
+\paragraph{Probabilidade de disparo, parâmetros MCP e subdivisão por nota}
+As notas carregam uma probabilidade de disparo \texttt{probability} (0--1): sem valor (None) sempre disparam, 0 nunca dispara e os valores intermediários são decididos por um hash determinístico da semente do projeto \texttt{project.rng\_seed} e da identidade da nota, de modo que cada reprodução/exportação do mesmo projeto dá o mesmo resultado reproduzível. A interface não tem controle de probabilidade; ela só pode ser definida via MCP ao escrever notas. A superfície de parâmetros do MCP \texttt{yeban\_generate\_drum\_pattern}: \texttt{style} é obrigatório (26 ids de estilos integrados); \texttt{loop} escolhe um de oito papéis de frase (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, padrão main\_a); \texttt{complexity} 0--100 (padrão 50), \texttt{intensity} 0--100 (padrão 80), \texttt{swingPermille} 500--1000 (padrão: valor fixo do estilo), \texttt{bars} 1--16 (padrão 4), \texttt{fill} ligado por padrão, \texttt{startTick} padrão 0, \texttt{trackId} por padrão cria uma nova faixa de bateria e \texttt{autoMerge} por padrão só cria uma proposta. A semente padrão tem duas fontes diferentes: em branco, a caixa de diálogo usa a semente do projeto, enquanto um \texttt{seed} MCP omitido vale 0. A grade de passos só pode ligar e desligar células; não pode mudar velocidade, ratchet ou tier. O \texttt{ratchet} por nota vai de 1..=16 (sem valor equivale a 1) e não é o mesmo campo que o ratchet de preset das células, com teto 8; \texttt{microTimingTicks} vai de $\pm$240 ticks (sem valor equivale a 0).
+\subsection{A grade de passos de bateria (editar um padrão existente)}
+Ela edita um clipe de bateria que já existe no projeto; não gera um novo:
+\begin{itemize}
+  \item \textbf{Uma linha = uma pista de bateria (uma tecla GM).} Cada linha à esquerda da grade é uma pista da frase predefinida; o rótulo da linha é o nome da voz dessa tecla GM.
+  \item \textbf{Uma página = um compasso $\times$ 16 passos de semicolcheia.} Cada página tem exatamente 16 células (\texttt{GRID\_STEPS\_PER\_BAR = 16}); um passo são 240 ticks (960 PPQ, 4/4). O título da caixa de diálogo “compasso N / M” é o indicador de página.
+  \item \textbf{O comprimento do padrão 1..=16 só muda a janela de colocação/reprodução.} Encurtá-lo não apaga notas do conjunto do clipe; alongá-lo de novo restaura os passos cortados.
+\end{itemize}
+“Compassos (1--16, padrão 4)” na caixa de diálogo “Geração de bateria” decide \textbf{quanto dura o clipe gerado}; “Comprimento do padrão (compassos)” aqui só decide \textbf{quanto dura a janela de edição e reprodução}. São campos diferentes.
 
 \section{O que o Yeban não tem}
 

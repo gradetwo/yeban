@@ -20,23 +20,23 @@ watch master monitoring and loudness\index{loudness meter (LUFS)}. The most-used
 
 \subsection{Open the mixer console}
 
-Press X, or switch the bottom console to its mixer tab (F8 is also a direct key). Each track has one channel strip. From top to bottom it holds: the track name with its track-colour badge (the selected strip takes the accent border), the input-gain (trim) row (only when the console is maximized), the insert slots, the EQ curve preview (only when maximized), the aux sends, M / S / R with the pan readout (\texttt{PAN C} / \texttt{PAN L50}, drag sideways or double-click to recentre), the fader beside the level meter (one 88-pixel unit, drag vertically, double-click for 0 dB), and the centred dB readout plate. The full device chain is edited in the device rack at the bottom (D). All tracks eventually sum into the master bus. The fader sits beside the meter, not below it. The mixer tab — and the stacked tab — in the lower dock show these strips and read the same project state.
+Press X, or switch the bottom console to its mixer tab (F8 is also a direct key). Each track has one channel strip. From top to bottom it holds: the track name with its track-colour badge (the selected strip takes the accent border), the input-gain (trim) row (only when the console is maximized), the insert slots, the EQ curve preview (only when maximized), the aux sends, M / S / R with the pan readout (\texttt{PAN C} / \texttt{PAN L50}, drag sideways or double-click to recentre), the fader beside the level meter (one 88-pixel unit, drag vertically, double-click for 0 dB), the centred dB readout plate, and (only when the console is maximized) the output-bus row (\texttt{$\to$ bus} or \texttt{$\to$ Master Bus}). The full device chain is edited in the device rack at the bottom (D). All tracks eventually sum into the master bus. The fader sits beside the meter, not below it. The mixer tab — and the stacked tab — in the lower dock show these strips and read the same project state.
+The mixer is not a sampler: the SFZ sampler path (text field plus SET / CLR) and the octave override (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) are not in the channel strip; they live in the device rack and the inspector.
 
-The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the trim row appears on the strip and its text field is the read/write entry (accessible id \texttt{track-N-trim}); the field carries no visible label. It is the very first stage, after the fader and before the insert chain, multiplying the signal by $10^{dB/20}$ before the inserts; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
+The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the head of the chain: with the console maximized, the trim row appears on the strip and its text field is the read/write entry (accessibility id \texttt{track-N-trim}); the field carries no visible label. It is the very first stage, after the fader and before the insert chain, multiplying the signal by $10^{dB/20}$ before the inserts; the range is $-60\ldots{}+24$ dB (default 0 dB). Out-of-range values are clamped with a warning, and invalid text (empty / non-numeric / \texttt{NaN}) is loudly rejected with no project change. Writes go through \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: one commit, undoable. Trim and the fader ($-60\ldots{}+6$ dB) are different domains; \texttt{---} means this track has no trim stage, not 0 dB.
 
 
 Mix $\to$ Reset Master Fader to 0 dB zeroes the master fader in one step — that is a
 shortcut for the master bus and does not touch any track fader. The left inspector (I) gives a summary of the selected track instead of the mixer's full strip: an SFZ load report, the region and track groups, and a condensed channel view (inserts, EQ thumbnail, pan, fader and meter). It reads the same project state, so the values shown agree with the mixer.
 
-No badge on a channel strip reports automation reading. Each automation lane in the arrangement carries a corner mark instead (\texttt{automation.rs} \texttt{badge\_in}): when reading is off the mark reads ``Read off''; when a write mode is armed it adds ``$\bullet$ Touch'' (or the armed mode). The mark only reports state and changes no parameter. While reading is enabled, the fader position and dB readout come from the automation value at the playhead; while it is off, the readout is still the project's static value.
+The READ / AUTO badge on a channel strip reports whether automation is being read: READ means some automation lane on the track has reading enabled (read_enabled); AUTO means a lane exists but reading is off; no badge means the track has no lane yet. Each automation lane in the arrangement also carries a corner mark (\texttt{automation.rs} \texttt{badge\_in}): when reading is off the mark reads ``Read off''; when a write mode is armed it adds ``$\bullet$ Touch'' (or the armed mode). The badge only reports state and changes no parameter. The fader position and dB readout follow only the volume lane: while that lane's reading is enabled they come from its automation value at the playhead, and otherwise --- including when only other lanes are reading --- the readout is still the project's static value.
 
 For "tweak while listening" to actually land in the project, check the write mode
 first: it defaults to Off (not recording), and in that state a parameter change
 during playback is just a static edit — one ordinary change, never a curve over
 time. Each lane's label layer carries a write-mode button (accessibility id shaped
 like \texttt{track-0-automation-volume-write-mode}); one click toggles between Off
-and Touch, and Touch writes only while that parameter is being held, stopping when
-you let go. The model also has Write and Latch; this version has no recording
+and Touch; Touch writes a single point at the playhead when you let go --- while held it only previews/changes the current value and does not write a continuous curve. The model also has Write and Latch; this version has no recording
 behaviour behind them, so lanes carrying those values from older projects display
 as Touch and the next click returns them to Off.
 
@@ -47,6 +47,42 @@ as Touch and the next click returns them to Off.
 The pan readout is always \texttt{PAN} plus a value: \texttt{PAN C} centred, \texttt{PAN L50} 50\% left, \texttt{PAN R100} full right. It has 1\% resolution and truncates toward zero: $-505$ reads \texttt{L50}. An offset below 1\% still shows its direction, \texttt{L0} or \texttt{R0}, with no dead zone.
 
 Drag horizontally on the channel-strip pan readout to change pan: 36 px spans full left to full right; dragging right increases and left decreases, clamped at the ends. Double-click that readout area to centre the track (\texttt{PAN C}); the master pan readout supports the same drag and double-click reset.
+
+\subsection{Pan across four layers, and mono delivery}
+
+Pan is not only a channel-strip value. Below the track layer sit three more:
+audio clips, lane groups, and SFZ regions. They do not replace one another;
+what you hear is the track layer combined with every layer beneath it.
+
+\textbf{Clip layer.}Every audio clip in the clip pool carries its own pan. All
+placements of the same clip in the arrangement share that one value, so changing
+it once changes them all; the MCP entry point is \texttt{setClipAudioExtras}.
+The realtime engine applies the value to the clip signal using the equal-power
+$-$3\,dB law. Offline export derives left and right gain from the track pan only
+and does not apply the clip pan: monitor and export can therefore disagree, so
+check the track pan before exporting.
+
+\textbf{Lane-group layer.}A lane-chain definition may carry a per-group pan
+(\texttt{LaneChainDef.pan}); when unset the group is not attenuated further.
+
+\textbf{Fixed law in the sub-layers.}Clips, lane groups and SFZ regions always
+use the equal-power $-$3\,dB law and do not follow the project pan law. The
+project pan law (linear, $-$3\,dB, $-$4.5\,dB, $-$6\,dB) only affects the track
+layer.
+
+\textbf{SFZ region layer.}Stereo samples keep their channel count, so a region's
+\texttt{width} and \texttt{position} are applied during per-channel rendering:
+a stereo region that sets width is audibly widened. On mono samples neither
+changes what you hear. Regions also support per-block modulation through
+\texttt{pan\_onccN}, \texttt{width\_onccN} and \texttt{position\_onccN}.
+\texttt{position} uses non-identity gains: at $0$ both sides stay at $1.0$, while
+any tiny non-zero value drops both channels by $-$3\,dB at once, unlike a region
+\texttt{pan}, which is identity at centre.
+
+\textbf{Two absences.}The track layer has a single pan, with no dual-pan or
+balance mode; export is always stereo, with no mono downmix option.
+
+The pan law defaults to constant power $-3$ dB; \texttt{pan\_law} is a project field (the other options are linear, constant power $-4.5$ dB and constant power $-6$ dB), and the interface does not expose a selector yet.
 
 \subsection{Mute / solo and the master strip}
 
@@ -62,16 +98,16 @@ flag. It does not count towards the project-wide solo scan (\texttt{any\_solo\_e
 
 \subsection{Device chain: instruments first, effects after}
 
-Each track has a device chain: instruments first, effects after, and the order is the
-signal-flow order. The bottom Device Rack tab (F9) lets you toggle bypass and
+Each track has a device chain: instruments first, effects after, and list order is not processing order; processing is grouped in a fixed order by device type (see end of this section). The bottom Device Rack tab (F9) lets you toggle bypass and
 remove a device from its card (remove button); bypass is per-device and is not the same as deleting a device. The EQ and reverb buttons on the lower dock strip also insert devices (acting on the focused track); a device card itself has no insert affordance.
 
-The Track menu can insert three common devices directly into the current track:
+The Track menu can insert four common devices directly into the current track:
 Parametric EQ (frequency shaping), Spatial Reverb (a sense of space) and Dynamic
-Compressor (taming dynamics, bringing a sound forward). Device parameters can be
+Compressor (taming dynamics, bringing a sound forward) and Ping-Pong Delay (alternating left/right echoes). Device parameters can be
 automated: expand an automation lane in the arrangement area
 (Cmd/Ctrl+Shift+A) and parameter-over-time changes are recorded
 with the project and applied on export (Chapter~\ref{ch:automation-modulation}).
+Device-parameter automation has limits: the only recordable gesture is EQ low-shelf gain; other device parameters have no recording gesture.
 
 Reorder the chain with the ↑/↓ buttons on the device card: one click moves a single device and is recorded as one undoable step, so one undo restores the previous order. The move targets the device by identity, not by the row it currently occupies. When a device is already first or last, the matching button dims and clicking it reports a refusal (the device is already at this end and cannot move further) while the chain stays unchanged. The master bus device chain uses the same buttons and reorders the same way.
 
@@ -94,7 +130,7 @@ Reorder the chain with the ↑/↓ buttons on the device card: one click moves a
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-The fader shown here is \texttt{volume\_db} (track volume), range $-60$ to $+6$ dB; it multiplies the signal before the insert chain, so moving it changes the level the compressor sees. \texttt{output\_gain\_db} is different: it is the channel strip's final output gain, range $-60$ to $+24$ dB, with no interface readout or control, writable only by automation or MCP. Do not read the two as one fader.
+The fader shown here is \texttt{volume\_db} (track volume), with a fader UI range of $-60$ to $+6$ dB, while \texttt{volume\_db} and send gain share an automation and edit domain of $-60$ to $+12$ dB: above $+6$ the fader pins at the top and the readout still shows the actual value; it multiplies the signal before the insert chain, so moving it changes the level the compressor sees. \texttt{output\_gain\_db} is different: it is the channel strip's final output gain, range $-60$ to $+24$ dB, with no interface readout or control, writable only by automation or MCP. Do not read the two as one fader. Fader step: 0.75 dB/px when dragging, 0.1 dB/px with Shift for fine adjustment.
 
 \subsection{Master Bus Device Chain}
 
@@ -109,13 +145,33 @@ insert or delete never makes a gesture land on the neighbouring unit. The EQ cel
 draggable \texttt{eq\_low\_gain} slider whose range comes from the effect contract;
 this program does not invent a second range.
 
-The processing-stage order is fixed: EQ $\to$ reverb $\to$ convolution, the same insert chain used by export and offline rendering; the ↑/↓ buttons only change the device list order, not the processing-stage order --- moving the reverb above the EQ does not make the reverb process first. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.
+% T-FIX-2016872 vocal-polish
+The noise gate in the list above is called Noise Gate (\texttt{NoiseGate}) throughout this volume: its parameters can be written from MCP or the project, while the rack's one-click buttons still cover only EQ, reverb and compressor. The File menu entry ``Vocal Polish (Noise Gate / Breath / EQ)'' runs only that gate with default parameters; the clip semantics and the actual behaviour are in chapter~\ref{ch:recording-audio}, and the seven parameter ranges plus the two \texttt{mode} values are in chapter~4 (Dynamics) of the Mixing Manual.
+
+The processing-stage order is fixed: EQ $\to$ reverb $\to$ convolution $\to$ delay, the same insert chain used by export and offline rendering; the ↑/↓ buttons only change the device list order, not the processing-stage order --- moving the reverb above the EQ does not make the reverb process first. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.
+
+Delay has three interface insertion entries: the rack's install-delay button,
+the lower dock's insert-delay button (also reachable from an empty slot, acting
+on the currently focused track), and the arrangement track-header context
+menu's insert ping-pong delay item. The master-bus section has only two
+shortcut buttons (install EQ, install reverb); the track section has three
+(EQ, reverb, delay). Delay is fixed at the tail of the processing chain: the
+chain order above ends with delay, and reordering the device list does not
+change that.
 
 When the project has no master bus, this column does not pretend: the title and the
 ``Load EQ / Load Reverb'' buttons state the reason verbatim (``工程没有主总线，无法给主总线装设备'' — the
 project has no master bus, so devices cannot be loaded on it), and removal says the same about deleting
 ``devices on the master bus''; there is no blank column with disabled buttons and no
 explanation.
+
+\subsection{Bus limiter: resident and fixed, status line read-only}
+
+The upper half of the device rack (which follows the selected track) carries a limiter status line whose verbatim text is “Limiter: threshold -0.1 dBTP · status normal (no overshoot)” (shown in Chinese in the interface); when there is no track to display, the line instead reads “Limiter: no track to display”. Those are the only two states. The line is a read-only readout: it has no click or drag gesture, and the threshold cannot be dragged or changed. It is also static text that does not follow the actual level — “status normal” is not the result of a live overshoot measurement, so do not use it as a peak meter.
+
+The line refers to the resident bus limiter: it always sits on the bus output (one instance for realtime playback, one for offline rendering), it is not a device loaded into a device chain, and its parameters are fixed in the source with no parameter entry at construction: threshold $0.9$ (linear, about $-0.92$ dBFS), output ceiling $0.95$, lookahead latency $16$ frames, release rising at most $5\times10^{-5}$ per sample. Neither the interface nor MCP offers any adjustable item for it.
+
+Do not confuse it with the insert limiter: the five entries in the chapter 3 effect-parameter table starting with \texttt{limiter\_threshold\_db} (threshold, ceiling, release, lookahead, true peak) belong to an insert device loaded into a track chain or the master chain, and that one is adjustable. The resident bus unit shares the name but is a different thing; the chapter 3 table cannot adjust it. When you need adjustable limiting, load an insert limiter into a device chain.
 
 \subsection{Bypass and “Bypass all”}
 
@@ -136,22 +192,25 @@ succeed silently: the window states the reason and the project stays untouched.
 Scope matters: the master bus chain is not part of this button; master devices are
 still toggled one at a time.
 
+Processing order is fixed by device type, not by device-list order: sample delay $\to$ noise source $\to$ gate $\to$ channel strip $\to$ modulation $\to$ transient shaping $\to$ tape saturation $\to$ bit crusher $\to$ comb $\to$ clipper $\to$ Freeverb $\to$ convolution reverb $\to$ ping-pong delay $\to$ limiter. The up/down reorder only changes order within the same type; moving reverb above EQ does not make reverb run first. Bypass and latency compensation: a bypassed device is excluded from the PDC latency table, both its declared \texttt{latency\_samples} and derived latency (limiter lookahead, tape oversampling/modulation centre delay, clipper oversampling), so toggling bypass changes the compensation. Instrument bypass skips that instrument's sound generation; effect bypass passes the signal around the effect; in both cases the bypassed device's latency is not counted. \texttt{latency\_samples} is the device-declared sample count at the project sample rate.
+
 \section{Sends, Buses and the Control Room}
 
-\subsection{Sends and aux buses}
+\subsection{Sends and aux returns}
 
-A send routes a copy of one path's signal to another path; an aux bus track (Track
-$\to$ + New Aux Bus Track) receives those sends for summing or group processing. Sends
+A send routes a copy of one path's signal to another path; an aux return track (menu literal ``Track $\to$ + New Aux Bus Track'') receives those sends for summing or group processing. Sends
 can be created and removed from the interface and their gain adjusted; when creation
 conditions are not met, the interface states the reason rather than failing silently.
 
-The auxiliary bus is \textbf{fixed at one level}: a send may only go from a MIDI or audio track to an aux-bus track, and an aux-bus track's output may only land on the master bus (\texttt{bridge.rs} \texttt{route\_connect\_ops} edge-kind match; otherwise \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} is raised for a bus output and \texttt{ROUTE\_SEND\_DEST\_REASON} for a send). \textbf{Bus-to-bus sends are therefore not supported} — to feed one aux bus into another, route through an insert effect or add another track. That reason string is exactly what the interface shows when it refuses.
+The aux return is \textbf{fixed at one level}: a send may only go from a MIDI or audio track to an aux return track, and an aux return track's output may only land on the master bus (\texttt{bridge.rs} \texttt{route\_connect\_ops} edge-kind match; otherwise \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} is raised for a bus output and \texttt{ROUTE\_SEND\_DEST\_REASON} for a send). \textbf{Bus-to-bus sends are therefore not supported} — to feed one aux return into another, route through an insert effect or add another track. That reason string is exactly what the interface shows when it refuses.
 
-Send gain spans \textbf{$-$60 \ldots{} +12 dB} (\texttt{crates/yeban-model/src/automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). It shares that nominal domain with track volume (both are fader-class targets), but the on-screen scale and its normalisation come from a different source, so do not infer a send gain from where a fader sits.
+Send gain spans \textbf{$-$60 \ldots{} +12 dB} (\texttt{crates/yeban-model/src/automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). It shares that nominal domain with track volume (both are fader-class targets), but the on-screen scale and its normalisation come from a different source, so do not infer a send gain from where a fader sits. That domain belongs to the GUI fader and the automation lane; a static edge gain written through MCP \texttt{setRoutingGain} (model op \texttt{Op::SetRoutingGain}) is validated for finiteness only, is not clamped to that domain, and out-of-domain values take effect.
 
-No aux-bus track is needed for a one-step send: clicking "New send" alone is enough — the host first creates the aux return track and then wires this send in the same batch of operations (one click, one undo step, not a two-step "create the track, then connect"); when an aux bus already exists, just pick the destination in the selector (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} calls \texttt{send\_create\_ops\_for}).
+Capability boundary and current-state note: a project has no audio group tracks (only aux return tracks and display folding) and no VCA. One track may carry several output edges at once — parallel dual paths sum, so duplicate summing can occur (a duplicate edge with the same source, target and kind is still rejected; see the routing-graph subsection). The number of aux return tracks in a project is unlimited; the SFZ instrument-internal aux limit of 8 (\texttt{MAX\_AUX\_BUS}) is a different layer inside the instrument, unrelated to project buses.
 
-Send and bus connections can also be edited on the routing graph: the graph in the lower-dock routing tab (\texttt{routing\_graph.slint}, callbacks wired through \texttt{host::wire\_routing\_graph}) draws each track's connections to aux buses and the master bus; you can inspect, disconnect and rewire them, and those changes go through undo as well.
+No aux return track is needed for a one-step send: clicking "New send" alone is enough — the host first creates the aux return track and then wires this send in the same batch of operations (one click, one undo step, not a two-step "create the track, then connect"); when an aux return already exists, just pick the destination in the selector (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} calls \texttt{send\_create\_ops\_for}).
+
+Send and bus connections can also be edited on the routing graph: the graph in the lower-dock routing tab (\texttt{routing\_graph.slint}, callbacks wired through \texttt{host::wire\_routing\_graph}) draws each track's connections to aux returns and the master bus; you can inspect, disconnect and rewire them, and those changes go through undo as well.
 
 \screenshot{ch07-sends}{The sends and track-routing area inside the lower dock's Devices tab, showing destination buses, gain and create/remove entries}
 
@@ -161,23 +220,37 @@ The lower dock also has a ``Routing graph'' tab showing the whole routing as nod
 
 \subsection{Sidechain Key: Drive the Compressor from Another Track}
 
-The device rack (D) card of the display track has a "Sidechain Key" row showing the current key source ("None" means not connected). Click the row to cycle the key source: None, then the other tracks one by one, then back to None. The master bus can be neither a key source nor a destination; with no track selected the row is unavailable. Each click is one undoable step.
+The device rack (D) card of the display track has a "Sidechain Key" row showing the current key source. The row has four states: with a key source connected it shows the track name followed by "(Click to Switch)"; with none connected it shows "None (Click to Switch)"; when the display track is the master bus it shows that the master bus cannot be sidechained, and the row cannot be clicked; with no track selected it shows that there is no track to display, and the row cannot be clicked. Click the row to cycle the key source: None, then the other tracks one by one, then back to None. Neither the master bus nor an aux-return track can be a key source, and the master bus cannot be a destination either. Each click is one undoable step.
+The device rack (D) card of the display track has a "Sidechain Key" row showing the current key source ("None" means not connected). Click the row to cycle the key source: None, then the other tracks one by one, then back to None. The master bus cannot be a key source; as a destination the GUI blocks it but MCP can build it (see below); with no track selected the row is unavailable. Each click is one undoable step.
 
-A sidechain is a key input, not an audio connection: the key signal never enters the destination track's mix. It only drives the destination compressor's detector --- when the key signal is loud, the compressor presses deeper; the key signal itself is not heard in the destination track.
+"; with none connected it shows "None (Click to Switch)"; when the display track is the master bus it shows that the master bus cannot be sidechained, and the row cannot be clicked; with no track selected it shows that there is no track to display, and the row cannot be clicked
 
-For the key to actually take effect, the destination track must have an enabled compressor. Without a compressor, or with the compressor not enabled, the sidechain edge is only declared, not evaluated, and rendering is unchanged. Each destination track takes at most one sidechain edge (clicking again replaces the old edge). The key tap sits after the key source track's insert chain and before pan. Whether it is pre- or post-fader depends on the node kind: for a track with a source, the fader is already multiplied into the samples upstream, so the tap reads post-fader --- the source track's fader does affect the detector, its pan does not; only bus nodes keep their fader after the tap (pre-fader), but a bus cannot be a key source and v1 does not evaluate it. Only tracks can be key sources: a bus cannot be a key source, and even if one is connected by other means, v1 does not evaluate it.
+A sidechain is a key input, not an audio connection: the key signal never enters the destination track's mix. It only drives the destination compressor's detector and the detector of the noise gate in the chain --- when the key signal is loud, the compressor presses deeper, and a gate in Ducker mode ducks the destination; the key signal itself is not heard in the destination track.
+
+The same key has three consumers: the channel-strip compressor detector, the dynamic EQ bandpass detector, and the noise gate. With an enabled gate loaded but no compressor, the key already takes effect; with none of the three, or all disabled, the sidechain edge is only declared, not evaluated, and rendering is unchanged.Each destination track takes at most one sidechain edge (clicking again replaces the old edge). The key tap sits after the key source track's insert chain and before pan. Whether it is pre- or post-fader depends on the node kind: for a track with a source, the fader is already multiplied into the samples upstream, so the tap reads post-fader --- the source track's fader does affect the detector, its pan does not; only bus nodes keep their fader after the tap (pre-fader), but a bus cannot be a key source and v1 does not evaluate it. Only tracks can be key sources: a bus cannot be a key source, and even if one is connected by other means, v1 does not evaluate it. Sidechain ducker (Ducker) recommended default parameters: threshold −24 dB, range −12 dB, ratio 10.
+
+The same key has three consumers: the channel-strip compressor detector, the dynamic EQ bandpass detector, and the noise gate. With an enabled gate loaded but no compressor, the key already takes effect; with none of the three, or all disabled, the sidechain edge is only declared, not evaluated, and rendering is unchanged.Each destination track takes at most one sidechain edge (clicking again replaces the old edge). The key tap sits after the key source track's insert chain and before pan. Whether it is pre- or post-fader depends on the node kind: for a track with a source, the fader is already multiplied into the samples upstream, so the tap reads post-fader --- the source track's fader does affect the detector, its pan does not; only bus nodes keep their fader after the tap (pre-fader), but a bus cannot be a key source and v1 does not evaluate it. Only tracks can be key sources: a bus cannot be a key source, and even if one is connected by other means, v1 does not evaluate it.
+For the key to actually take effect, the destination track must have an enabled compressor. Each destination track keeps one sidechain edge in the UI (clicking again replaces the old edge); even if project data declares several, rendering reads only the first one.
+
+For the key to actually take effect, the destination track must have an enabled compressor. Without a compressor, or with the compressor not enabled, the sidechain edge is only declared, not evaluated, and rendering is unchanged. The model does not limit how many sidechain edges a destination track may have; the UI cycle only replaces one edge at a time, and when several coexist rendering evaluates only the first and merely declares the rest. The key tap sits after the key source track's insert chain, before phase delay and phase invert, and before pan. Whether it is pre- or post-fader depends on the node kind: for a track with a source, the fader is already multiplied into the samples upstream, so the tap reads post-fader --- the source track's fader does affect the detector, its pan does not; only bus nodes keep their fader after the tap (pre-fader), but a bus cannot be a key source and v1 does not evaluate it. Only tracks can be key sources: a bus cannot be a key source, and even if one is connected by other means, v1 does not evaluate it.
+
+Key gain and capability limits: a sidechain edge's gain, \texttt{RoutingEdge.gain\_db}, can be written through MCP \texttt{connectRouting} (field \texttt{gainDb}) and is multiplied onto the key samples at render time; edges created by the UI cycle are always 0 dB (unity gain) and the UI has no edit entry for it. This version has no sidechain filter: in key mode the channel-strip low-cut still filters only the program signal, and the key signal enters the detector unfiltered. There is also no native parallel-compression path (the compressor has no wet/dry/mix parameter); for parallel compression, duplicate the track, compress the copy, and send it to an aux return to mix back. Sidechain edges with \texttt{source\_lane}/\texttt{dest\_lane} endpoints are not evaluated as track-to-track keys in offline rendering: cross-track lane edges are skipped, and only same-track lane-to-lane edges take the lane-level key route. Makeup gain \texttt{makeup\_db} is multiplied after the compression gain, negative values are legal (usable as attenuation), and there is no automatic compensation: how much is compressed and how much is made up is decided by the parameters alone.
+
+Skipped sidechain edges are never silent: every compile names them in the diagnostics — the app prints one line ``sidechain skipped: N`` and then each edge, and the MCP render result carries them as \texttt{code:"sidechainEdgeSkipped"} in \texttt{data.warnings[]} (\texttt{edges[]} with edge, source, destination and reason). Reason wire names: \texttt{destNotArmed} (destination has no enabled compressor), \texttt{destAlreadyRouted} (destination already has a live key route; first wins), \texttt{levelOrder} (source sits on a higher level than the destination), \texttt{sameLayerCycle} (same-layer cycle), \texttt{laneIncomplete} / \texttt{laneCrossTrack} / \texttt{laneNoLayout} / \texttt{laneKeyNotInGroup} / \texttt{laneGroupNotArmed} / \texttt{laneGroupAlreadyRouted} (the lane-key skip branches), \texttt{endpointNotRendered} (one end is not in this render). Reporting only adds names; it changes neither who wins nor a single audio sample.
 
 Note: old projects that already have a sidechain edge and an enabled compressor will really duck once the key input is connected, so exports change; projects without a sidechain edge are unaffected.
 
+Node-level compilation applies six silent filters (a hit means not evaluated, no message): lane-endpoint edges skip the node path; source is the master; a non-master destination is not in the track table; the source has no renderable slot; the source receives incoming audio and carries devices; for a non-master destination the source \texttt{EntityId} is not smaller than the destination; and a later edge to an already-keyed destination is dropped in edge-id order. Id order, a device-carrying source, and later-edge dropping are unpredictable: the edge exists, the label shows connected, nothing ducks, nothing warns. Per-piece lane sidechains key group to group in one track (\texttt{source\_lane}/\texttt{dest\_lane}); the destination group must be statically armed, at most one per destination group, counted by \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated}; drum presets build lane edges automatically and a self-loop \texttt{Sidechain} edge is normal. Master as destination: the GUI blocks it, the model validates only the source, and MCP \texttt{connectRouting} can build it and the engine really evaluates it, ducking the master compressor. Node-level keys are always unity and ignore \texttt{gain\_db} (\texttt{gainDb}/\texttt{setRoutingGain} have no effect); only lane level reads it (default 1.0). \texttt{connectRouting} has no lane fields; lane edges come only from drum presets or hand-written project files. The GUI cycle follows \texttt{EntityId} order (\texttt{BTreeMap}), not screen order. \texttt{AuxReturn} can be a destination (GUI blocks only the master). \texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} are detector filters, not an external key input. These four fields (\texttt{hpf}/\texttt{lpf}/\texttt{hysteresis}/\texttt{detector}) currently have no write surface and always stay at their bypass/default values; writing them has no effect.
+
 \subsection{Routing graph}
 
-The Routing Graph tab in the lower dock (also View $\to$ Routing Graph) lists the active project's nodes and edges. Each edge row offers Disconnect and Change target; disconnecting commits immediately. Sidechain edges have no Change target: click Change target, then a destination button; the change commits immediately, and at most one edge can be in change state at a time. A rewire is one undo step: the old edge is removed and a new edge of the same kind and gain is added.
+The Routing Graph tab in the lower dock (also View $\to$ Routing Graph) lists the active project's nodes and edges. Each edge row offers Disconnect and Retarget; disconnecting commits immediately. Sidechain edges have no Retarget: click Retarget, then a destination button; the change commits immediately, and at most one edge can be in change state at a time. A rewire is one undo step: the old edge is removed and a new edge of the same kind and gain is added.
 
 To create an edge, select the source track, then use Set as output or Add send on the destination: an audio/MIDI track may output to a bus or the master, an aux return only to the master; a send connects an audio/MIDI track to an aux return; a bus outputs only to the master. Self-loops, duplicates of the same source/destination/kind, and cycles are rejected; sidechain destinations are not changed here. The rejection reason is written to the status line and never fails silently.
 
-\subsection{Master-bus and aux-bus controls}
+\subsection{Master-bus and aux-return controls}
 
-The master strip in the mixer console (X): drag the master fader up and down for overall volume; double-click it for 0 dB, the same commit as Mix $\to$ Reset Master Fader to 0 dB. The pan knob beside it drags sideways; double-click it to return to centre. The meter is read-only. Create an aux bus track from Track $\to$ + New Aux Bus Track; when no aux bus track exists yet, the New Send button on the send strip becomes New send (auto-create aux return), creating the track and wiring the send in one step.
+The master strip in the mixer console (X): drag the master fader up and down for overall volume; double-click it for 0 dB, the same commit as Mix $\to$ Reset Master Fader to 0 dB. The pan knob beside it drags sideways; double-click it to return to centre. The meter is read-only. Create an aux return track from ``Track $\to$ + New Aux Bus Track''; when no aux return track exists yet, the New Send button on the send strip becomes New send (auto-create aux return), creating the track and wiring the send in one step.
 
 The send strip lives in the bottom Device Rack tab (F9): one row per send, showing the destination bus ($\to$ destination name), a gain fader and a remove button ($\times$); the create area has a destination selector and the New Send button, and the panel states the reason when creation conditions are not met.
 
@@ -187,7 +260,17 @@ Mix $\to$ Toggle Control Room (shortcut F4) opens a separate master-monitoring
 area: master-bus level and loudness readings. To set overall volume, use the master fader (dock-master-fader) on the bottom mixer console — the Control Room itself has no continuous fader, only a reset button. It is distinct from the bottom mixer console: the former
 governs "what you hear overall", the latter "how each track is balanced".
 
-The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK in dBTP; the numbers already include the unit. When no measurement is available or the data is stale, the readout shows \texttt{--}. The master meter latches an overload at full red: it stays red after the level falls, and clears only when you click the master meter or stop playback; clearing also resets the integrated and true-peak holds.
+The three readings carry units and follow the interface labels Integrated, Short-Term and True Peak: the first two are in LUFS, the last in dBTP; the numbers already include the unit. When no measurement is available or the data is stale, the readout shows \texttt{--}. The master meter latches an overload at full red: it stays red after the level falls, and clears only when you click the master meter or stop playback; clearing also resets the integrated and true-peak holds.
+
+Reset rules: stopping or pausing the transport clears the integrated loudness and the true-peak hold (every pump tick checks whether playback is running and clears when it is not); loop playback keeps accumulating and does not clear; rebuilding the engine or switching streams also resets both. At sample rates outside 44.1/48/88.2/96/192 kHz the live meters have no K-weighting and therefore no LUFS reading: mixer LUFS and the Control Room integrated and short-term readouts all show \texttt{--}. This differs from export normalisation, which fails outright at those rates; the live meters simply go quiet, so do not conflate the two. \texttt{--} means not measured or stale; stale means 12 consecutive ticks without a fresh quantum; rebuilding the engine or switching streams also resets the integrated value and the true-peak hold. The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) value, not an integrated curve and not a short-term curve; do not read it as the song's integrated loudness.
+
+True-peak readings use three bases: the real-time meter interpolates at $4\times$ oversampling, the general detector defaults to $8\times$, and export/mastering uses $16\times$. With different bases the real-time meter and the export report can differ by a few tenths of a dB; for delivery, the export report is authoritative.
+The panel has a monitor-bus A/B switch: A: Main Nearfields (main), B: Mono Reference (alt). Three buttons sit beside it: DIM attenuates the monitoring level by 20 dB, MONO sums to mono to check phase cancellation, SIDE monitors only the stereo difference signal (S = L $-$ R). This whole chain acts only on live monitoring: rendering and export go through \texttt{monitor\_bypass} and are unaffected.
+
+The panel has an A/B monitor-bus switch: A is the main near-field stereo monitors (main), B is a mono reference (alt). Next to it are three buttons: DIM lowers monitoring by 20 dB, MONO sums to mono to check for phase cancellation, SIDE keeps only the stereo difference signal (S = L − R). The whole chain acts only on live monitoring: rendering and export run with \texttt{monitor\_bypass} and are unaffected.
+The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK in dBTP; the numbers already include the unit. When no measurement is available or the data is stale, the readout shows \texttt{--}. The master meter latches an overload at full red: it stays red after the level falls, and clears only when you click the master meter or stop playback; clearing also resets the integrated and true-peak holds. The panel has an A/B monitor-bus switch: A is the main nearfield stereo monitors (main), B is the mono reference (alt). Beside it are three buttons: DIM attenuates monitoring by 20 dB, MONO sums to mono to check phase cancellation, SIDE leaves only the stereo difference signal (S = L $-$ R). This whole chain acts only on live listening: rendering and export go through \texttt{monitor\_bypass} and are unaffected.
+
+The panel has a monitor-bus A/B switch: A is the main monitor (main, nearfield stereo), B is the alternate monitor (alt, a mono reference), and A is selected by default. The three buttons beside it are all off by default: DIM attenuates monitoring by a fixed $\times 0.1$ (about $-20$ dB, no steps); MONO sums left and right to $(L+R)/2$ on both channels, for checking phase cancellation; SIDE keeps only the difference signal $L-R$ on both channels. The three stack, in the fixed processing order SIDE $\to$ MONO $\to$ DIM. The whole chain acts only on live monitoring; offline rendering and export skip it entirely under \texttt{monitor\_bypass}.
 
 \screenshot{ch07-control-room}{The Control Room panel showing master-bus level and loudness readings}
 
@@ -200,6 +283,8 @@ Every channel strip and the master have a meter bar whose height is \textbf{that
 \item Mixer master strip: the same $0.8$ threshold as the channel strips (\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}); overload $\to$ alert red, otherwise above $0.8$ $\to$ warning amber, else normal.
 \item Control Room master meter: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}) — the Control Room turns colour earlier than the mixer strips, deliberately so. (Architecture anchor ARCH-METER-001, see \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
 \end{itemize}
+
+The bar height maps $-120$ dBFS--$0$ dBFS linearly onto $0$--$1$ (the dB domain, not the amplitude domain): a channel strip or mixer master bar above $0.8$ corresponds to $-24.0$ dBFS, and the Control Room master bar above $0.85$ to $-18.0$ dBFS and above $0.70$ to $-36.0$ dBFS. This differs from the Chapter 5 input meter, whose bar is fed by linear amplitude; here the height is linear in dB. Peak hold decays exponentially at $20$ dB/s; it does not hold for $N$ seconds and then drop. The RMS time constant is $\tau=300$ ms, and the default rate is $375$ frames/s, where a ``frame'' is one quantum, reset as \texttt{sample\_rate} / \texttt{block\_frames}. On overload the numeric readout carries a $+$ prefix (for example $+3.0$); $+\infty$ displays at most $+12.0$ dBFS; a bar topped out at $1.0$ and a readout ceiling of $+12$ are two different things.
 
 There are two master thresholds: the dock master strip shares the channel strips' $0.8$, while the Control Room master meter turns colour earlier ($0.85$ alert red, $0.70$ warning amber) — deliberately asymmetric.
 
@@ -224,7 +309,7 @@ These four steps are only a starting point, not a fixed rule: the device chain c
 \begin{enumerate}[leftmargin=1.5em]
 \item Level the tracks roughly with their faders (\texttt{volume\_db}). Do not raise a quiet sound by turning up its volume: balance first, and compensate with input gain (trim) if needed.
 \item Then use EQ to fix frequency clashes (see the ``Channel Strips and Insert Chains'' section).
-\item Put spatial effects on an aux bus shared by several tracks: load a reverb on the aux bus track's device chain and send each track's signal to it (see the ``Sends and aux buses'' section). It saves resources and unifies the sense of space.
+\item Put spatial effects on an aux return shared by several tracks: load a reverb on the aux return track's device chain and send each track's signal to it (see the ``Sends and aux returns'' section). It saves resources and unifies the sense of space.
 \item Finish by checking the Control Room loudness readings (F4) and closing with the master fader (see the ``Control Room'' section). If the clipping indicator stays on, lower the fader and check again.
 \end{enumerate}
 
@@ -249,12 +334,18 @@ Channel strip & Output gain (last stage, not the fader) & \texttt{output\_gain\_
 Channel strip & High-pass corner frequency (0 = bypass; 1--19 Hz clamps to 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
 Channel strip & Stereo width & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Low-frequency gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Mid-frequency gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & High-frequency gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Low-shelf gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Mid peak gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & High-mid gain & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & High-mid centre frequency & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & High-mid Q & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & High-shelf gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Compressor}} \\
+Compressor & Dynamics stage switch & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Compressor & Threshold & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
 Compressor & Ratio & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+Compressor & Knee width & \texttt{knee\_db} & dB & $0\ldots{}24$ & $6$ \\
+Compressor & Detector averaging window & \texttt{detector\_s} & s & $0.0001\ldots{}10$ & $0.005$ \\
 Compressor & Attack & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
 Compressor & Release & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
 Compressor & Makeup gain & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
@@ -267,24 +358,48 @@ Reverb & Pre-delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
 
-EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 1000), high 1000…16000 Hz (default 4000); mid Q is 0.3…6.0 (default 0.9). The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
+The EQ is a fixed four-band shaping structure: low shelf, peak, peak, high shelf, with no switchable band types; the shelf slope is fixed at S=1 (about 12 dB/oct), the low cut keeps Q at $1/\sqrt{2}$, and there is no linear-phase mode. The low shelf corner sits at 20…1000 Hz (default 200), the mid centre at 200…8000 Hz (default 1000), the high-mid centre at 200…8000 Hz (default 3000) and the high shelf corner at 1000…16000 Hz (default 4000); both mid bands keep Q at 0.3…6.0 (default 0.9). Only the low-shelf gain (\texttt{eq\_low\_gain}) is draggable in the UI; every other parameter is written through MCP or automation. The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
 
 \section{Native presets}
 
 ``File $\rightarrow$ Native presets...'' opens a standalone preset\index{native presets} panel. The panel does
-four things: list presets (factory presets and the user library side by side), apply one to the
-current track, save the current track as a preset, and bypass the preset on the current track.
+six things: list presets (factory presets and the user library side by side), apply one to the
+current track, save the current track as a preset, rename a preset, remove a preset, and
+bypass the preset on the current track.
 Applying first takes a snapshot of the current track; bypass only affects the current track,
 switches off the devices the preset brought in, and can be undone --- it deletes nothing.
 
 Six factory instrument presets ship with the app: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. If the installer does not include the
 sample library, the panel offers a download; once the download finishes, reopen the panel and
-the six factory instrument presets become audible and applicable again.
+the six factory instrument presets become applicable again. The ``Preview'' button on an instrument preset row only shows a preview notice and makes no sound; to hear a preset, apply it first and then play, or audition with the piano-roll keys (key audition does sound).
 
-A saved preset is written to the user preset library, not into the project container; open
-another project and the same user library is still there. This version has no favourites.
+A saved preset is written to the user preset library; when the project references that user preset, saving by default also writes a self-contained copy into the project container (\texttt{presets/user/}), so it still works on another machine, and the same user library remains available in other projects. Saving via MCP with \texttt{includeUserPresets=false} skips the embedding, and a recipient missing that user preset then gets a loud error. This version has no favourites.
 
-The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``已应用「<X>」到 track-...'' — a Chinese hardcoded string, ``applied <X> to track-...'' (\texttt{host.rs} \texttt{wire\_preset\_library}); if anything was skipped it appends ``；跳过发送：a, b'' and ``；跳过宏：N 个'' (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}.
+The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``已应用「<X>」到 track-...'' — a Chinese hardcoded string, ``applied <X> to track-...'' (\texttt{host.rs} \texttt{wire\_preset\_library}); if anything was skipped it appends ``；跳过发送：a, b'' and ``；跳过宏：N 个'' (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}. Note the distinction: \texttt{yeban\_preset\_bypass} restores the pre-apply snapshot and removes the preset device slots, unrelated to per-device bypass flags; the MCP per-device bypass field is \texttt{bypassed}, and the bypass flag cannot be recorded as automation.
+A saved preset is written to the user preset library; when the project is saved, user
+presets referenced by tracks are embedded as copies in the project container. Open another
+project and the same user library is still there.
+Success reads ``Applied ``<X>'' to track-...'' in English: the source message id is Chinese
+(``已应用「<X>」到 track-...''), but at runtime it is looked up in the current language's
+skipped-sends and skipped-macros suffixes are appended.
+
+Guitar preset and absent pickup positions: Guitar Warm Room among the six factory presets is a draft (its preset JSON carries \texttt{draft:true}), its values await ear-checking, and its two macro knobs are not yet mapped — turning them does nothing; do not treat its values as final. The guitar SFZ sounds are emilyguitar and Spanish Classical Guitar, category Guitar; electric-guitar pickup positions (neck/bridge, single/humbucker) have no option and can only come from SFZ regions and keyswitches.
+
+\subsection{Model Boundaries of Routing and Buses}
+
+The points below are visible only in the source. The UI does not announce them, but they change what you hear.
+
+\begin{itemize}
+  \item \textbf{A Folder track is not a group bus.} Creating ``Folder'' yields kind \texttt{Midi} (\texttt{NewTrackKind::track\_kind} in \texttt{bridge.rs}) and a \texttt{TrackToBus} edge straight to the master; it does \textbf{not} sum the audio of the tracks inside it.
+  \item \textbf{The send tap point cannot be chosen.} A send edge carries the signal after the fader, gate, inserts and pan; there is no pre/post switch.
+  \item \textbf{Several outputs add up.} Adding a second output edge does not remove the first; the engine sums every edge. Output-edge gain can be changed through ops/MCP, while the UI edits send gain only.
+  \item \textbf{The strip names one destination only.} \texttt{bus\_name} shows the first non-master destination in edge order (\texttt{build\_track\_bus\_name\_index}); other destinations appear nowhere on the strip.
+  \item \textbf{Sidechains can be per lane.} A sidechain edge carries \texttt{source\_lane} and \texttt{dest\_lane}, so one drum lane, not only a whole track, can drive a compressor.
+  \item \textbf{The UI connection rules are UI only.} A fixed first-level aux, no bus-into-bus, and rejected duplicate edges are planner rules; model ops, MCP and project import can create Aux$\to$Aux, track$\to$track and duplicate edges, and the engine still routes and sums them.
+  \item \textbf{The master as a sidechain destination is blocked in the UI only}; the model and the engine accept and evaluate it.
+  \item \textbf{Live and export disagree about ``no output''.} After the only output is disconnected, live monitoring still connects implicitly to the master and sounds; offline export drops that track and reports it in \texttt{unrouted\_tracks}. A track with only a send edge does not trigger implicit routing.
+  \item \textbf{The default send destination follows identity order.} A new send goes to the first \texttt{AuxReturn} in \texttt{BTreeMap} order, not creation or display order.
+\end{itemize}
 
 
 \section{Division of Labour with the Mixing Manual}
@@ -294,6 +409,8 @@ and how sends and buses are wired. The full effect parameter registry is in Chap
 belong to the separate Mixing and Effects manual, which documents them against real
 parameter names in the code. The two agree in approach: this chapter says "where",
 that volume says "how to adjust".
+
+Spectrum analysis is registered consistently with the mixing manual: Yeban has no real-time spectrum analyzer (RTA), the device-rack EQ graph is a parametric frequency-response curve (20 Hz--20 kHz, $\pm18$ dB), not the signal spectrum; the only band-energy analysis is the offline song overview (\texttt{get\_song\_overview}, STFT window 4096, hop 2048, Hann window, 8 bands), the GUI has no corresponding analysis surface, and the FFT parameters have no user options. The unified landing point is the spectrum-analysis section of the mixing manual's EQ chapter.
 
 \section{Help Topic Mapping}
 
@@ -307,17 +424,17 @@ Section & Help topic \\
 \hline
 Open mixer / channel strip & \texttt{mixer-channel-strip} \\
 Insert chain order & \texttt{mixer-insert-chain} \\
-Sends and aux buses & \texttt{mixer-sends-buses} \\
+Sends and aux returns & \texttt{mixer-sends-buses} \\
 Control Room & \texttt{mixer-control-room} \\
 Division with the mixing manual & \texttt{mixer-manual-division} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Find channel strips and the device chain, explain a signal's order, create an aux bus with a send, and know where master monitoring lives.
+\paragraph{What you will be able to do} Find channel strips and the device chain, explain a signal's order, create an aux return with a send, and know where master monitoring lives.
 
 \begin{exercise}
-Press X to open the mixer, insert Parametric EQ on a track and bypass/restore it once from the device rack; create an aux bus track, add a send from the original track and lower its gain; press F4 for the Control Room and read the master-bus level; finally reset the master fader to 0 dB and confirm the track faders did not move.
+Press X to open the mixer, insert Parametric EQ on a track and bypass/restore it once from the device rack; create an aux return track, add a send from the original track and lower its gain; press F4 for the Control Room and read the master-bus level; finally reset the master fader to 0 dB and confirm the track faders did not move.
 \end{exercise}
 
 \section*{Further Reading}

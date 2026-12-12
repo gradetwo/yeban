@@ -160,7 +160,7 @@ export component TemplateChooserDialog inherits Rectangle {
 
                     Rectangle {
                         horizontal-stretch: 1;
-                        chooser_search_input := ImeAwareTextInput {
+                        ImeAwareTextInput {
                             width: parent.width;
                             height: parent.height;
                             text <=> root.search-text;

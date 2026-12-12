@@ -93,6 +93,8 @@ Arbeitsspeicher mit \texttt{cargo build --profile release-small -p yeban-app}.
 \label{fig:ch01-flow}
 \end{figure}
 
+Doppelklick-Verhalten je Plattform: Unter Linux (DEB) und macOS öffnet ein Doppelklick auf eine \texttt{.yeban}-Datei sie in Yeban (siehe Dateizuordnung in Kapitel 2); das Windows-MSI registriert keine Erweiterungszuordnung, ein Doppelklick öffnet Yeban also nicht --- öffnen Sie aus der App heraus oder ordnen Sie manuell zu und starten Sie mit einem bloßen Pfad.
+
 \subsection{Erster Start und die Geführte Tour}
 
 Beim ersten Start öffnet die Anwendung die Geführte Tour \emph{nicht} automatisch: Ist der
@@ -113,27 +115,43 @@ der Inspektor-Schritt öffnet den Inspektor nur, wenn er noch nicht sichtbar ist
 
 Die Menüleiste hat neun Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose,
 Einstellungen und Hilfe. Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu
-\texttt{001.01.000}, Zyklus-Umschalter (C) und Metronom\index{Metronom} sowie die Tempoanzeige (BPM). Die BPM-Anzeige lässt sich per Klick bearbeiten; die Tap-Eingabe gibt es nur im Start-Auswahldialog. Der Count-in lässt sich über die Count-in-Taste in der Transportleiste (0/1/2 Takte)
-oder über das Menü Transport (Cmd/Ctrl+Alt+D) umschalten; während des Count-ins wird hier nur
+\texttt{001.01.000}, Zyklus-Umschalter (C) und Metronom\index{Metronom} sowie die Tempoanzeige (BPM). Die BPM-Anzeige lässt sich per Klick bearbeiten; die Tap-Eingabe gibt es nur im Start-Auswahldialog. Der Count-in hat keine Taste auf der Transportleiste selbst: 0/1/2 Takte werden über die Count-in-Zeile in der „\ldots“-Überlauf-Ebene oder über das Menü Transport (Cmd/Ctrl+Alt+D) durchlaufen; Metronom-Taste und Lautstärke erscheinen auf der Leiste selbst nur ab 2200px Breite und wandern bei schmalerer Leiste in die Überlauf-Ebene; während des Count-ins wird hier nur
+Der Count-in lässt sich über die Count-in-Taste in der Transportleiste (0/1/2 Takte)
 die verbleibende Zeit angezeigt. Neben dem Metronom-Schalter sitzt die Metronom-Lautstärke ($-$-Taste, Prozentanzeige, $+$-Taste, Schrittweite 5, Bereich 0--100, Vorgabe 100); bei schmaler Transportleiste wandert sie in das „\ldots“-Überlauf-Popup, das außerdem Aktionen für den Audio- und Stem-Export bereitstellt. Rechts davon befindet sich der Arbeitsbereich-Umschalter: Standard-Arbeitsbereich, Live-Performance-Modus (Clip-Flow),
+oder über das Menü Transport (Cmd/Ctrl+Alt+D) umschalten; während des Aufnahme-Count-ins zeigt die Timecode-Position die Beschriftung 'Vorbereitung', und die verbleibenden Sekunden (eine Nachkommastelle) erscheinen in einer eigenen Count-in-Statusbeschriftung der Transportleiste.
 Linearer Arrangement-Modus (Timeline-Flow) und Mix- \& Mastering-Modus (Mischpult-Flow). Der Arbeitsbereich-Umschalter hat keine Zifferntasten-Bindung; nackte Zifferntasten 1--5 wechseln die Piano-Roll-Werkzeuge (1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer).
 
 Der LCD-Zeitcode lautet BBB.BB.TTT: Takt (3 Stellen), Schlag (2 Stellen), Unterteilung/Tick (3 Stellen), jeweils mit Nullen aufgefüllt; Takt und Schlag beginnen bei 1, der Tick bei 0.
-Enthält das Projekt Tempo- oder Taktart-Zuordnungen, wird der Transport-Timecode vom Projekt-Rasterformatterierer (\texttt{grid.timecode\_at}) erzeugt und nicht nach der festen Formel oben; die feste Formel gilt nur ohne Raster.
+Enthält das Projekt Tempo- oder Taktartkarten, wird der Transport-Timecode vom Projekt-Rasterformatterierer (\texttt{grid.timecode\_at}) erzeugt und nicht nach der festen Formel oben; die feste Formel gilt nur ohne Raster.
 
-Direkt rechts neben dem Tempo steht die \textbf{Taktart}-Anzeige (Projektvorgabe \texttt{4/4}): Anklicken öffnet die Eingabe, „Zähler/Nenner“ (z.\,B.\ \texttt{3/4}) eintippen und mit Enter bestätigen oder mit Esc abbrechen; der Zähler liegt bei 1--32, der Nenner ist einer von 1, 2, 4, 8, 16, 32. Nach dem Bestätigen werden die Taktstriche auf die neue Taktart umgelegt, die absoluten Ticks bestehender Clips bleiben unverändert und werden nicht verschoben; Eingaben außerhalb dieser Grenzen werden nicht übernommen.
+Direkt rechts neben dem Tempo steht die \textbf{Taktart}-Anzeige (Projektvorgabe \texttt{4/4}): Anklicken öffnet die Eingabe, „Zähler/Nenner“ (z.\,B.\ \texttt{3/4}) eintippen und mit Eingabetaste bestätigen oder mit Esc abbrechen; der Zähler liegt bei 1--32, der Nenner ist einer von 1, 2, 4, 8, 16, 32. Nach dem Bestätigen werden die Taktstriche auf die neue Taktart umgelegt, die absoluten Ticks bestehender Clips bleiben unverändert und werden nicht verschoben; Eingaben außerhalb dieser Grenzen werden nicht übernommen.
 
-\screenshot{ch01-main-window}{Das Hauptfenster mit geöffnetem, eingebautem Demo-Projekt, mit Beschriftung von Menüleiste, Transportleiste, Arrangierbereich, Inspektor und unterer Konsole}
+\screenshot{ch01-main-window}{Das Hauptfenster mit geöffnetem, eingebautem Demo-Projekt, mit Beschriftung von Menüleiste, Transportleiste, Arrangierbereich, Inspektor und unterer Konsole (eingebautes Beispiel, keines der herunterladbaren offiziellen Demos)}
 
 \subsection{Mitte: der Arrangierbereich}
 
 Jede Spur ist eine Zeile: links befindet sich der Spur-Header (Name, Stumm/Solo, Lautstärke),
 rechts davon liegen die Clips auf der Zeitleiste. Clips lassen sich ziehen, an ihren Rändern
 in der Größe ändern, kopieren (Cmd/Ctrl+C / Cmd/Ctrl+V), ausschneiden (Cmd/Ctrl+X) und löschen.
-Darüber befinden sich das Taktlineal und Abschnittsmarkierungen; darunter können Sie die
+Darüber befinden sich das Taktlineal und die Abschnittsmarkierungen (Marker); darunter können Sie die
 Akkordspur (derzeit ein fester Demo-Streifen mit fünf Akkorden, der die Projektharmonie nicht live mitverfolgt) und die Automationsspuren aufklappen. Tab wechselt die Ansicht (nur wenn der Hauptarbeitsbereich fokussiert ist); F5 öffnet die Session-Ansicht (Clip-Launch-Matrix), um Clips aus ihrem Raster zu starten.
+Ein Klick auf einen Akkord-Chip spielt ihn zur Vorschau, auf der ersten Spur des Projekts mit einer Klangquelle.
+
+Mit Ansicht $\to$ Akkordspur ein-/ausblenden lässt sich die Akkordspur umschalten, mit der Schaltfläche Akkorde ausklappen / Akkorde einklappen ein- bzw. ausklappen; die Spur enthält einen festen Demo-Streifen mit fünf Akkorden (Cm9, AbMaj7, Fm11, G7\#9, Cm11), keine Projektakkorde: Ein Klick auf einen Demo-Block spielt ihn an.
+
+Darüber befinden sich das Taktlineal und Abschnittsmarkierungen; darunter können Sie die
+Akkordspur (derzeit ein fester Demo-Streifen mit fünf Akkorden, der die Projektharmonie nicht live mitverfolgt; ein Klick auf einen der fünf Akkorde spielt ihn vor) und die Automationsspuren aufklappen. Tab wechselt die Ansicht (nur wenn der Hauptarbeitsbereich fokussiert ist); F5 öffnet die Session-Ansicht (Clip-Launch-Matrix), um Clips aus ihrem Raster zu starten.
 
 Abschnitte lassen sich derzeit nur über MCP-Vorschläge erstellen, umbenennen und löschen (yeban\_propose\_section / yeban\_edit\_notes); die Oberfläche bietet keinen direkten Eintrag und kann nur einen Vorschlag im Vorschlags-Drawer übernehmen. Ein Klick auf eine Abschnittskarte springt zum Anfang dieses Abschnitts; nutzen Sie das Taktlineal (Klicken oder Ziehen), das auf Taktgrenzen einrastet. Der Menüpunkt Zum Loop-Anfang springen im Transport-Menü setzt den Abspielkopf an den Anfang des Loop-Bereichs.
+Abspielmarken und Abschnitte sind zwei verschiedene Dinge: Eine Abspielmarke ist ein Locator-Punkt auf Projektebene (Name optional, kein Farb- oder Typfeld, wird mit dem Projekt gespeichert), ein Abschnitt ist eine Formkarte mit Spanne. In der Transportleiste (bei schmalem Fenster im Überlaufmenü) können Sie eine Marke hinzufügen (an der Abspielposition, Standardname \texttt{Marker N}, N ist die aktuelle Markenzahl plus eins, Eindeutigkeit nicht garantiert), zur vorherigen/nächsten Marke springen (strikt vor/nach der Abspielposition; eine Marke genau unter der Abspielposition wird von beiden übersprungen), die Markenliste öffnen und per Klick springen, umbenennen (die Marke genau an der Abspielposition, sonst die nächste davor; leere oder unveränderte Namen werden nicht übernommen) und löschen (nur die Marke am exakten Tick der Abspielposition, sonst ein deutlicher Hinweis); Hinzufügen/Umbenennen/Löschen sind rückgängig machbar. Abspielmarken haben keine Standardtaste und keine MCP-Fläche — nur Oberfläche. Es gibt keinen eigenen Locator-/Cue-Typ; Orientierung geben Abspielmarken, Abschnittkarten und das Taktlineal.
+
+Ein Loop-Bereich entsteht nur auf einem Weg: Clip auswählen und in der Transportleiste „Loop aus Auswahl setzen“ nach der Clipspanne setzen; auf dem Lineal lässt sich kein neuer Bereich aufziehen. Ist er aktiv, ziehen Sie an einem der beiden Enden des Loop-Bands zur Feinjustierung (Mindestbreite 1 Tick, rechte Kante höchstens bis zur Linealspanne). Der eigene Loop eines Clips ist eine andere Fläche: per MCP \texttt{setClipPlacementLoop}, wobei \texttt{loopEnabled} standardmäßig false, \texttt{loopStartTick} 0 und \texttt{loopEndTick} die Inhaltslänge ist. MIDI-Marken (FF06) werden als Abschnitte importiert (gleicher Tick: die spätere gewinnt; Marken ohne Länge oder ohne UTF-8 werden mit Grund verworfen), Abschnittsanfänge werden als FF06 exportiert (pro Tick dedupliziert); Abspielmarken werden nicht in den MIDI-Export geschrieben.
+
+\textbf{Wiedergabemarker und Probenmarken.} Die Transportleiste hat außerdem allgemeine Wiedergabemarker (nicht das Abschnittsband): am Abspielkopf hinzufügen (Standardname Marker N, aus der aktuellen Anzahl plus eins erzeugt, nicht garantiert eindeutig), zum vorherigen oder nächsten Marker springen (strikt vor bzw.\ nach dem Abspielkopf), in der Liste anklicken und springen, umbenennen (wirkt auf den Marker genau am Abspielkopf, sonst auf den nächstgelegenen davor) und löschen (nur der Marker genau am Abspielkopf, sonst eine deutliche Meldung). Marker lassen sich nur hinzufügen, löschen und umbenennen---nicht verschieben; es gibt kein Tastaturkürzel und keine MCP-Schreibfläche dafür. Abschnitte werden weiterhin nur per MCP erstellt, umbenannt und gelöscht, mit Kartenklick-Sprüngen in der GUI. Diese Version hat keinen Probenmarken-Typ: keine automatische Buchstaben-Nummerierung und keinen Proben-Sprung- oder Schleifen-Probenmodus; für Proben-Einsätze einen allgemeinen Wiedergabemarker von Hand umbenennen oder eine Abschnittkarte verwenden.
+
+Abschnitte werden über MCP-Vorschläge erstellt, umbenannt und gelöscht (yeban\_propose\_section / yeban\_edit\_notes); außerdem macht der MIDI-Import aus FF06-Markern direkt Abschnitte, und die Kommandozeile kann mit \texttt{--apply-ops} ebenfalls \texttt{setSection} / \texttt{removeSection} schreiben. Die Oberfläche bietet keinen direkten Eintrag und kann nur einen Vorschlag im Vorschlags-Drawer übernehmen. Ein Klick auf eine Abschnittskarte springt zum Anfang dieses Abschnitts; nutzen Sie das Taktlineal (Klicken oder Ziehen), das auf Taktgrenzen einrastet. Der Menüpunkt Zum Loop-Anfang springen im Transport-Menü setzt den Abspielkopf an den Anfang des Loop-Bereichs. Den Loop auszuschalten kippt nur den Aktiv-Zustand; der eingestellte Loop-Bereich bleibt im Projekt, und die Oberfläche bietet keinen Eintrag, um ihn zu löschen.
+
+Der Sprung zum vorigen/nächsten Wiedergabemarker nimmt den ersten Treffer in der Reihenfolge, in der Marker im Projekt gespeichert sind, und diese Reihenfolge wird nur beim Hinzufügen eines Markers gepflegt; lassen Handänderungen oder externe Schreibvorgänge die gespeicherte Reihenfolge durcheinander, kann ein Sprung einen näheren Marker überspringen, ohne dass ein Validierungsfehler gemeldet wird. Jede Zeile der Markerliste zeigt Bezeichnung · N tick, den rohen Tick statt Takt:Schlag; eine leere Bezeichnung erscheint als unbenannter Marker; das Listen-Popup zeigt höchstens 8 Zeilen und scrollt darüber hinaus.
 
 Mit einem ausgewählten Clip schaltet \texttt{Cmd/Ctrl+M} ihn stumm (der Clip-Header dunkelt dabei ab: seine Hintergrundfarbe sinkt von \texttt{bg-raised} auf \texttt{bg-void}); das ist unabhängig von Spur-Stumm/Solo.
 
@@ -147,10 +165,20 @@ Ansichtsoperationen der Arrangement-Zone; die eigenen Operationen dieser Spur
 (Umbenennen, Löschen, Aufnahme-Schalter, Effekte einfügen) liegen im Kontextmenü des
 Spur-Headers.
 
+\subsection{Einheitlicher Browser: fünf Reiter, zwei Suchregeln}
+
+Der einheitliche Browser in der linken Spalte (Cmd/Ctrl+Shift+B) hat fünf Reiter: Alle, Instrumente, Effekte, Samples, Presets. Reiter prüfen nur auf Leerheit und zeigen nie eine Anzahl: Ein leerer Reiter ersetzt die Liste durch einen Satz Begründung statt „0 Einträge“. Echte Einträge gibt es derzeit nur in zwei Reitern — Instrumente ist die SFZ-Liste der Bibliothek, Samples die Projektion des Projekt-Asset-Pools —, während Effekte und Presets immer leer sind, mit dem Wortlaut der Oberfläche: Effekte „noch keine Scan-Projektion externer Effektbibliotheken; die linke Spalte zeichnet keine Demo-Effekte — Einträge erscheinen, sobald ein echter Scan angebunden ist“, Presets „die Modellebene hat noch keinen Preset-Träger (keine preset-Entität, keine passende Op-Variante), daher keine Einträge in dieser Kategorie“. Beide Sätze beschreiben die Implementierung, kein Produktversprechen; der eigene Einstieg der Preset-Bibliothek ist Datei $\to$ Native Preset-Bibliothek..., beschrieben im Abschnitt zur nativen Preset-Bibliothek des Mixing-Kapitels, nicht dieser Reiter.
+
+Drei Reihenfolgen sind fest: Der Reiter „Alle“ zeigt immer zuerst Instrumente, dann Samples, jede Quelle in ihrer eigenen Reihenfolge ohne Verschmelzung. Im Plug-in-Panel werden nur fehlgeschlagene Zeilen stabil nach oben sortiert (damit die Fehlerzeile eines defekten Plug-ins auf dem ersten Bildschirm sichtbar ist); übersprungene und deaktivierte Zeilen werden nicht nach oben gezogen und sortieren mit den nutzbaren. Die Klangbibliothek ist umgekehrt: nicht installierte Pakete stehen vorn, installierte sinken nach unten.
+
+Es gibt zwei Suchregeln, und sie sind nicht austauschbar. Das Feld in der linken Spalte schneidet Leerraum ab, teilt an Leerraum, verlangt jedes Wort (UND) und gleicht nur den Anzeigenamen eines Eintrags ab (Bibliotheksname, Zeilenname des Asset-Pools), nie den Beschreibungstext; der Platzhalter „搜索音色、插件、采样包...“ verspricht mehr als die Quelle hergibt — er durchsucht keine Plug-ins und nicht das Innere von Sample-Paketen. Die anderen vier Suchflächen — Start-Projektauswahl, Vorlagenauswahl, Klangbibliotheks-Panel und die VST3-Empfehlungsliste — behandeln die ganze Zeichenkette als einen Nadel-String und akzeptieren einen Treffer in irgendeinem Feld; enthält die Eingabe ein Leerzeichen und kein Einzelfeld passt, wird ersatzweise über die zusammengefügten Felder gematcht.
+
+Gibt es N Einträge, aber keinen Treffer, lautet der Leerzustand „keine Einträge passen zu „<Suche>“ (N in dieser Kategorie; Feld leeren zeigt alle)“ — ein anderer Satz als „diese Kategorie ist leer“. Er bedeutet: Es gibt Inhalt, er passt nur nicht.
+
 \subsection{Untere Konsole und Ränder}
 
 Die untere Konsole hat fünf Registerkarten: Piano-Rolle (P / F7), Mischpult (X / F8),
-Geräte-Rack (F9), Geräte-Stapel (F3) und Routing-Graph (kein eigenes Tastaturkürzel;
+Geräte-Rack (D / F9), Geräte-Stapel (F3) und Routing-Graph (kein eigenes Tastaturkürzel;
 Ansicht $\to$ Routing-Graph); Cmd/Ctrl+Alt+M maximiert die Konsole bzw. stellt sie
 wieder her. Rechts können Sie den Control Room (F4)
 öffnen, der Master-Abhöre und Lautheitswerte zeigt. Die Statusleiste unten zeigt
@@ -159,6 +187,11 @@ Audiokonfiguration des Projekts (Samplerate / Bittiefe) --- also die Vorgabe des
 nicht das ausgehandelte Geräteergebnis; echter Gerätename und Aushandlung stehen in den
 Einstellungen auf der Seite Audio;
 darüber befindet sich das Song-Übersicht-Panel. Wenn Sie mit der Maus über ein Steuerelement
+fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·60–67·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von 60 bis 67 (MIDI-Nummern), auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen.
+
+fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·60–64·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von 60 bis 64 (MIDI-Nummern), auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen. Enthält das Projekt eine nicht leere \texttt{time\_signature\_map}, zeigt die Übersicht einen Hinweis zur Taktart-Lücke: Die Noten-Taktachse verwendet weiterhin die oberste Taktart, und die Taktzugehörigkeit nach einem Wechsel wird nicht mit der neuen Taktart neu berechnet; das ist eine registrierte Einschränkung, kein Fehler.
+
+darüber befindet sich das Song-Übersicht-Panel (\texttt{song-overview}). Wenn Sie mit der Maus über ein Steuerelement
 fahren, erscheint ein Tooltip; T schaltet sie ein und aus. Sind Noten ausgewählt, liest sich die Auswahlzelle als „Auswahl {Anzahl}·{Tonhöhe}[–{Tonhöhe}]·{Spur} {Start} – {Ende}“ — zum Beispiel „Auswahl 3·60–64·Klavier 001.01.000 – 002.01.000“ bedeutet: 3 Noten ausgewählt, Tonhöhen von 60 bis 64 (MIDI-Nummern), auf der Spur Klavier, vom Timecode 001.01.000 bis 002.01.000; ein Spurname mit mehr als 16 Zeichen wird gekürzt und mit Auslassungspunkten versehen.
 
 \begin{table}[htbp]
@@ -173,7 +206,7 @@ Leertaste & Wiedergabe / Pause \\
 Shift+Leertaste & Wie Leertaste (Wiedergabe / Pause); Fortsetzen ab Cursor nicht separat implementiert \\
 C & Zyklus-Wiedergabe ein-/ausschalten \\
 Eingabetaste & Zum Anfang zurückkehren \\
-Tab / F5 & Ansichtswechsel / Session-Ansicht \\
+Tab / F5 & Ansichtswechsel (nur Canvas-Fokus) / Session-Ansicht \\
 F6 & Arrangieransicht \\
 P / F7 & Piano-Rolle \\
 X / F8 & Mischpult \\
@@ -205,7 +238,7 @@ Arbeitsdatei, sodass das Bearbeiten nichts von Ihnen verlieren kann.
 Erstellen Sie in einem leeren Projekt eine Audiospur über das Spurmenü; wählen Sie ein Preset
 oder ein SFZ-Instrument in der Klangbibliothek und platzieren Sie einen Audioclip auf der
 Zeitleiste. Drücken Sie die Leertaste zum Abspielen — der Transport zeigt Position und Tempo an.
-Um eine Passage zu loopen, drücken Sie C und wählen Sie einen Bereich aus. Landet ein Clip an
+Um eine Passage zu loopen, wählen Sie einen Clip, setzen Sie den Bereich nach seiner Spanne über „Loop aus Auswahl setzen“ in der Transportleiste und drücken Sie dann C (auf dem Lineal lässt sich kein neuer Bereich aufziehen). Landet ein Clip an
 der falschen Stelle, ziehen Sie ihn oder ziehen Sie an seiner Kante, um seine Größe zu ändern;
 um ihn an der Abspielposition zu teilen, wählen Sie ihn aus und drücken Sie Cmd/Ctrl+T.
 
@@ -218,7 +251,7 @@ Datei $\to$ Speichern unter (Cmd/Ctrl+Shift+S) ändert den Namen oder den Speich
 ist atomar, sodass ein Stromausfall während des Schreibens keine halb geschriebene Datei
 hinterlassen kann.
 
-Der WAV-Export des Gesamtmixes befindet sich im Datei-Menü. Der Stem-Export rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Bus-/Gruppen-Spuren (AuxReturn-Busse werden standardmäßig nicht exportiert und erscheinen nur in der Skip-Liste; includeBuses: true exportiert sie), die den Master-Bus erreichen), in ein 32-Bit-Float-WAV (in der GUI öffnet sich zuerst eine Ordnerauswahl; das feste Ausgabeverzeichnis dient nur als Startposition der Auswahl sowie als Headless-Fallback) und erzeugt
+Der WAV-Export des Gesamtmixes befindet sich im Datei-Menü. Der Stem-Export rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Aux-Return-Spuren, die den Master-Bus erreichen, nur bei explizit gesetztem includeBuses: true (AuxReturn-Spuren werden standardmäßig nicht exportiert und erscheinen nur in der Skip-Liste)), in ein 32-Bit-Float-WAV (in der GUI öffnet sich zuerst eine Ordnerauswahl; das feste Ausgabeverzeichnis dient nur als Startposition der Auswahl sowie als Headless-Fallback) und erzeugt
 einen \texttt{stems-manifest.json}-Index sowie einen einzeiligen Exportbeleg. Der Master-Bus, leere Spuren und Spuren ohne Pfad erzeugen keine Datei, werden aber in der Liste der übersprungenen Spuren (\texttt{skippedTracks}) genannt — das ist keine verworfene Spur.
 
 \screenshot{ch01-export-dialog}{Der Exportdialog und der daraus resultierende Beleg bzw. die Toast-Meldung}
@@ -251,9 +284,9 @@ Speichern und Exportieren & \texttt{project-save-export} \\
 \paragraph{Was Sie danach können} Den gesamten Ablauf abschließen — installieren, starten, eine Spur erstellen, einen Clip platzieren, abspielen und exportieren — und die fünf Hauptbereiche der Benutzeroberfläche benennen.
 
 \paragraph{Snapping in einem Satz}
-Arrangement und Klavierrolleneditor haben je einen Snap-Schalter plus Rastergenauigkeit: ist Snapping an, rundet ein Zug auf das gewählte Raster (1/1 bis 1/64, sieben Stufen, Standard 1/16); ist es aus, läuft der Zug frei und ohne Rundung; ausgeschaltetes Snapping legt auch das Tasten-Nicken „ein Raster“ lahm.
+Arrangement und Klavierrolleneditor haben je einen Snap-Schalter plus Rastergenauigkeit: ist Snapping an, rundet ein Zug auf das gewählte Raster (1/1 bis 1/64, sieben Stufen, Standard 1/16); ist es aus, läuft der Zug frei und ohne Rundung; ausgeschaltetes Snapping legt auch das Tasten-Nicken „ein Raster“ lahm. Dieser Raster- und Snap-Stand ist reiner Ansichtsstand, nicht mit Projekt oder Einstellungen gespeichert; ein Neustart kehrt zu geradem 1/16 mit aktivem Snapping zurück.
 
-\paragraph{Praktische Übung} Erstellen Sie ein leeres Projekt, importieren Sie eine Audiodatei (oder erzeugen Sie über „Datei $\to$ Testton-WAV erzeugen...“ einen Testton als WAV) und legen Sie diesen Clip auf Spur 1; wählen Sie den Clip, klicken Sie in der Transportleiste auf „Loop aus Auswahl setzen", um seinen Bereich zu setzen (die Leiste zeigt den Bereich an); der Standardbereich ist 0..0 — C allein bewirkt keine Wiederholung. Drücken Sie dann die Leertaste zum Abspielen und C zum Umschalten des Loops; speichern Sie mit Cmd/Ctrl+S; exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich über Datei $\to$ Projekt öffnen / wiederherstellen... erneut und prüfen Sie, ob der Clip noch vorhanden ist.
+\paragraph{Praktische Übung} Erstellen Sie ein leeres Projekt, importieren Sie eine Audiodatei (oder erzeugen Sie über „Datei $\to$ Testton-WAV erzeugen...“ einen Testton als WAV) und legen Sie diesen Clip auf Spur 1; wählen Sie den Clip, klicken Sie rechts in der Transportleiste auf \ldots{} und wählen Sie „Loop aus Auswahl setzen", um seinen Bereich zu setzen (die Leiste zeigt den Bereich an); der Standardbereich ist 0..0 — C allein bewirkt keine Wiederholung. Drücken Sie dann die Leertaste zum Abspielen und C zum Umschalten des Loops; speichern Sie mit Cmd/Ctrl+S; exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich über Datei $\to$ Projekt öffnen / wiederherstellen... erneut und prüfen Sie, ob der Clip noch vorhanden ist.
 
 \section*{Weiterführende Literatur}
 \begin{itemize}

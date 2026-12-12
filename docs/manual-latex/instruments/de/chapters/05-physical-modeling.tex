@@ -32,6 +32,8 @@ Platte & $f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$ & Seitenverhältnis $a$, Stan
 \label{tab:modal-models}
 \end{table}
 
+Siehe Tabelle~\ref{tab:modal-models} (Frequenzgesetze der vier modalen Modelle).
+
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=9mm, y=9mm]
   \draw[-{Latex[length=2mm]}] (0,0) -- (7.2,0) node[right] {Frequenzverhältnis};
@@ -64,7 +66,7 @@ Parameter & Bedeutung & Empfohlener Bereich & Standard \\
 \texttt{mix} & Balken-Saite$\leftrightarrow$Balken-Mix $b$ & 0–1 & 0 \\
 \texttt{aspect} & 2D-Seitenverhältnis $a$ & $\ge0,01$ & 1 \\
 \texttt{excitation\_x} / \texttt{excitation\_y} & Anregungsposition (normiert) & 0–1 & 0,5 \\
-\texttt{pickup\_x} / \texttt{pickup\_y} & Abnehmposition (normiert) & 0–1 & 0,5 \\
+\texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y} & Abnehmposition (normiert) & 0–1 & 0,5 \\
 \texttt{coupling} & Kopplung zweier Resonatoren $k$ & 0–0,2 & 0 \\
 \texttt{coupling\_ratio} & Tonhöhenverhältnis des zweiten Resonators & 0,25–4 & 1,0 \\
 \hline
@@ -72,6 +74,10 @@ Parameter & Bedeutung & Empfohlener Bereich & Standard \\
 \caption{Gemeinsame Parameter des modalen Resonators}
 \label{tab:modal-params}
 \end{table}
+
+Die Bereiche in Tabelle~\ref{tab:modal-params} sind empfohlene Arbeitsbereiche, keine erzwungenen Grenzen: Das DSP klemmt die Obergrenzen von \texttt{damping}, \texttt{damping\_slope} und \texttt{stiffness} nicht (es gilt nur eine untere Schranke); die Bereiche der übrigen Zeilen werden im Code erzwungen.
+
+Die Tabelle führt die Parameter unter kurzen Namen ohne Präfix (etwa \texttt{damping}); in ein Projekt geschriebene Geräteparameternamen müssen das Präfix \texttt{modal\_} tragen (\texttt{modal\_damping}, \texttt{modal\_stiffness} und so weiter) --- kurze Namen ignoriert die Engine.
 
 Die Bereiche in dieser Tabelle sind empfohlene Arbeitsbereiche, keine erzwungenen Grenzen: Das DSP klemmt die Obergrenzen von \texttt{damping}, \texttt{damping\_slope} und \texttt{stiffness} nicht (es gilt nur eine untere Schranke); die Bereiche der übrigen Zeilen werden im Code erzwungen.
 
@@ -85,7 +91,7 @@ Yeban hat zwei Anregungen: \texttt{NoiseBurst} (ein Noise-Burst mit deterministi
 
 Die Partial-Obergrenze ist 64 pro Resonator. Die Konfiguration füllt von niedrigem Index aufwärts und stoppt, wenn die Frequenz $0{,}495\times$ Samplerate erreicht, sodass die aktive Zahl pro Resonator meist unter 64 liegt; bei Zwei-Resonator-Kopplung kann eine Stimme insgesamt bis zu $2\times64$ Partialtöne halten; zweidimensionale Modelle zählen in deterministischer Reihenfolge $(1,1),(2,1),(2,2),(3,1),\dots$ auf. Die Gain-Kompensationsgrenze der Membran ist 64, die der anderen drei 32; das ist ein Kompensations-Clamp für lange Decays, nicht „nur 32 Partialtöne“.
 
-\section{Aktueller Stand: nur der DSP-Kern}
+\section{Aktueller Stand: Modal-Resonator verdrahtet}
 
 Die aktuelle Crate \texttt{yeban-dsp} implementiert \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, Zwei-Resonator-Kopplung und die 64-Partial-Grenze pro Resonator, doch dieser Modal-Synthesizer\index{Modalsynthese} ist noch nicht in Spur-Instrumentenslots oder GUI-/MCP-Steuerelemente verdrahtet (im Gegensatz dazu ist der verwandte Resonator\index{Kammfilter (CombFilter)} \texttt{CombFilter} über \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} sowohl in Echtzeit- als auch in Offline-Insert-Ketten verdrahtet). Für das Modal-Instrument selbst bedeutet das:
 
@@ -99,6 +105,8 @@ Die aktuelle Crate \texttt{yeban-dsp} implementiert \texttt{ModalModel::String/\
 Dieses Kapitel kann daher keine Bedienungsanleitung sein. Der Instrumenteneintrag im Geräterack hat keine Kategorie „Physical Modeling“; erscheint etwas Ähnliches, prüfe zuerst, ob es eine andere Quelle ist, und drehe keine nicht existierenden Regler nach dieser Parametertabelle.
 
 \screenshot{instrument-rack-synth-presets}{Der Instrumenteneintrag im Geräterack ist geöffnet; nur aktuelle Synth-Presets und SFZ-Quellen sind gelistet, ohne Physical-Modeling-Kategorie oder Parameterpanel.}
+
+Stand-Korrektur und Gitarren-Sounds: Der eingebaute Modal-Resonator ist verdrahtet und klingt — 13 Parameter (Erkennungsschlüssel \texttt{modal\_model}, darunter die Abnehmposition \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}) sind per MCP und Projektdatei einstellbar; die tatsächlichen Verbrauchsnamen der Abnehmposition lauten \texttt{modal\_pickup\_x} / \texttt{modal\_pickup\_y}. Die GUI hat weiterhin keine Parameterfläche; die obige Aussage „nur DSP-Kern, noch nicht angeschlossen“ ist veraltet. Als Gitarren-SFZ gibt es emilyguitar und Spanish Classical Guitar, die Kategorie fehlender Sounds ist Guitar; E-Gitarren-Tonabnehmerpositionen (Hals/Steg, Single-/Humbucker) haben keine Option und kommen nur aus SFZ-Regionen und Keyswitches — Yeban bietet keinen Positions-Schalter.
 
 \section{Wann es wichtig wird}
 
@@ -117,6 +125,8 @@ Aber Physical Modeling ist nicht „keine Aufnahme nötig, also alles gelöst“
 
 \section{Hilfe-Themenzuordnung}
 
+Siehe Tabelle~\ref{tab:modal-help} (Hilfe-Themenzuordnung für Kapitel 5).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -133,6 +143,7 @@ Wann es wichtig wird & \texttt{modal-use-cases} \\
 \hline
 \end{tabular}
 \caption{Hilfe-Themenzuordnung für Kapitel 5}
+\label{tab:modal-help}
 \end{table}
 
 \section*{Weiterführende Literatur}

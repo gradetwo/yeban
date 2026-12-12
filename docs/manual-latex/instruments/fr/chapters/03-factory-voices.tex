@@ -3,9 +3,11 @@
 
 \classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》 / The Analects, Book XVII (Yang Huo)}{Traduction: Le rituel n'est pas seulement du jade et de la soie; la musique n'est pas seulement des cloches et des tambours. Note : le nom d'un préréglage d'usine n'est qu'un point d'entrée — enregistrer, envelopper et placer décide de son travail dans la chanson.}
 
-Le polysynthétiseur intégré d'Yéban a six préréglages d'usine du synthétiseur. Ils partagent un moteur : deux
-les branches oscillatrices, un passage inférieur à quatre pôles et un RAD; le seul
-différence est les neuf valeurs de paramètre. Ce chapitre passe par chaque préréglage
+Le polysynthétiseur intégré d'Yeban a six préréglages d'usine du synthétiseur. Ils partagent un moteur : deux
+branches oscillatrices, un passe-bas à quatre pôles et une enveloppe
+d'amplitude (défauts 5 ms / 80 ms / 0,7 / 50 ms, remplaçables au niveau du
+moteur avec les clés étendues) ; la seule différence est les neuf valeurs de
+paramètres du préréglage. Ce chapitre passe par chaque préréglage
 avec ses paramètres, son utilisation typique et ses limites, donc un nom prédéfini ne se trompe pas
 pour un moteur de synthèse séparé.
 
@@ -21,7 +23,7 @@ de vérité. \begin{center}
   preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.6mm]}, semithick}
 ]
-  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + fixed ADSR};
+  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + amplitude envelope};
   \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
   \node[preset, above=8mm of engine] (o) {Warm Organ};
   \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
@@ -32,8 +34,10 @@ de vérité. \begin{center}
 \end{tikzpicture}
 \end{center}
 
-Aucun des six ne contient de matrice de modulation, de DAM, de DAM ou de DAM réglable.
-les étapes séparées de l'enveloppe. Il n'y a que neuf paramètres de préréglage modifiables :
+Aucun des six ne contient de clés d'enveloppe, de LFO ou d'enveloppe de
+filtre ; il n'y a que neuf paramètres de préréglage modifiables. C'est le
+niveau du préréglage : le moteur accepte aussi les 13 clés étendues
+(chapitre 2), tandis qu'une matrice de modulation est vraiment absente :
 
 \begin{itemize}
   \item Filtre ~: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
@@ -73,7 +77,7 @@ Sub Bass\index{préréglage Sub Bass} & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
@@ -112,8 +116,11 @@ Deux branches de la même table, légèrement déjouées, sons plus épais qu'un
 sans se transformer en un instrument différent.
 
 \textbf{Limites} : c'est une voix synthétisée, pas un lit d'accord complet; remplir
-l'harmonie a encore besoin de plusieurs pistes ou arrangements. Il n'a pas de ADSR réglable;
-attaque, désintégration, maintien et libération sont fixés à 5 ms / 80 ms / 0,7 / 50 ms.
+l'harmonie a encore besoin de plusieurs pistes ou arrangements. Le
+préréglage ne porte aucune clé d'enveloppe, donc l'enveloppe fonctionne avec
+les défauts du moteur 5 ms / 80 ms / 0,7 / 50 ms ; l'interface n'a pas de
+boutons ADSR, mais un projet peut les remplacer avec les clés étendues
+(chapitre 2).
 
 \section{Warm Organ}
 
@@ -164,10 +171,13 @@ seconde au niveau 0,45 et +4 centimes; coupure 3600 Hz, résonance 0,20, entraî
 légère détachance entre deux branches de la même table empêche la pince de sonner
 mince.
 
-\textbf{Limites}: il n'a pas de pourriture séparée de la pince, d'amortissement de la chaîne ou de la note
-contrôle de l'enveloppe; l'enveloppe est toujours l'ADSR fixe. Pour une durée plus courte ou plus longue
-la queue, l'arrangement d'utilisation, la durée de la note ou les effets ultérieurs; il n'y a pas de perte de la peau
-contrôle dans ce préréglage.
+\textbf{Limites} : il n'a pas de decay de pincement séparé, d'amortissement de
+corde ni de contrôle d'enveloppe par note ; le préréglage ne porte aucune clé
+d'enveloppe, donc l'enveloppe fonctionne avec les défauts du moteur sauf si un
+projet écrit les clés étendues (chapitre 2). Pour une queue plus courte ou
+plus longue, utilisez l'arrangement, la durée de la note, les effets
+ultérieurs ou les clés étendues ; il n'y a pas de contrôle de decay de
+pincement dans ce préréglage.
 
 \section{Sub Bass}
 
@@ -225,7 +235,7 @@ Preset selection and saving boundaries & \texttt{voice-preset-boundary} \\
 \caption{Help-topic mapping for Chapter 3}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.soundonsound.com/reviews} — Revues Sound On Sound : lire les revues de synthés comparables et former le nom – timbre – cartographie d'utilisation.
 \item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha instrument guide: comparer la production sonore et synthétisée, et ne pas traiter un nom prédéfini comme une garantie de qualité.

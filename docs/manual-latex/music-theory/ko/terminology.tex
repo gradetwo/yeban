@@ -1,4 +1,6 @@
-\section{용어집 (영어--한국어)}
+\section{용어집 (한국어--영어)}
+
+\chapter{용어집 (영어--한국어)}
 \label{app:terms}
 
 이 표는 이 권이 다섯 권 공유 후보 풀에서 실제로 쓰는 용어를 모은 것이다. 주제별로 정렬했고 알파벳순이 아니다. 개념마다 주 번역 하나를 주고 괄호에 허용 대안을 둔다. 문서 책임자가 관리하는 마스터 용어집과 다르면 마스터가 우선하며 차이는 영수증에 보고한다.
@@ -8,9 +10,85 @@
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.20\linewidth}p{0.16\linewidth}p{0.34\linewidth}p{0.18\linewidth}}
 \toprule
-영어 & 한국어 & 작업 정의 & 예반 대응 \\
+한국어 & 영어 & 작업 정의 & 예반 대응 \\
 \midrule
 \endhead
+음높이 & pitch & 기음으로 정해지는 지각된 높낮이 & 피아노 롤 세로축, 음높이 \\
+주파수 & frequency & 초당 진동 수, Hz & 직접 표시되지 않음; 분석/내보내기에 사용 \\
+진폭 & amplitude & 진동 크기; 음량에 영향 & 벨로시티, 볼륨, 페이더 \\
+음색 & timbre & 배음 비율과 엔벨로프에서 오는 ``질감'' & 악기, 신스, 효과 체인 \\
+기본 주파수 & fundamental frequency & 한 음의 주 진동 주파수 & 음높이 행 뒤의 실제 주파수 \\
+배음 & harmonic & 기음의 정수배 성분 & 신스/샘플 음색 \\
+배음렬 & harmonic series & 기음과 정수배를 순서대로 & 음색 분석, 스펙트럼 \\
+반음 & semitone & 평균율의 최소 음높이 간격 & 인접 롤 행 \\
+온음 & whole tone & 반음 두 개 & 두 칸 떨어진 롤 행 \\
+옥타브 & octave & 주파수 비 2:1의 음정 & 위/아래 열두 행 \\
+음 이름 & note name & C/D/E 같은 절대 이름 & 롤 행 라벨 \\
+과학적 음높이 표기 & scientific pitch notation & 문자와 옥타브 번호, 예: C4 & 롤 C4 라벨 \\
+MIDI 음 번호 & MIDI note number & 0--127 정수 음높이 코드 & C4 = 60, A4 = 69 \\
+12평균율 & 12-tone equal temperament & 옥타브를 열두 등분 & 기본 음높이 체계 \\
+센트 & cent & 반음의 1/100 & 샘플 편집/이조 파라미터 \\
+순정률 & just intonation & 단순 정수 주파수 비를 쓰는 체계 & 기본 아님 \\
+음정 & interval & 두 음 사이의 음높이 거리 & 롤의 행 거리 \\
+장음정 & major interval & 장2/\allowbreak3/\allowbreak6/\allowbreak7도 등 & 화음 구성 \\
+단음정 & minor interval & 장음정보다 반음 작음 & 화음 구성 \\
+완전음정 & perfect interval & 완전1/\allowbreak4/\allowbreak5/\allowbreak8도 & 화음 구성 \\
+증음정/감음정 & augmented/\allowbreak diminished interval & 완전 또는 장/단보다 반음 넓/\allowbreak{}좁음 & 고급 화성 \\
+협화음 & consonance & 안정되고 쉽게 섞이는 음정 & 관현악 듣기 \\
+불협화음 & dissonance & 해결을 원하는 긴장 음정 & 긴장음 \\
+음계 & scale & 순서 있는 음 집합 & 음계 도우미 \\
+선법 & mode & 다른 으뜸음을 가진 일곱 음 음계 변형 & 스타일 쓰기 \\
+조 & key & 으뜸음 중심의 음높이 체계 & 프로젝트 조성 \\
+조표 & key signature & 생략된 임시표의 기보 관례 & 악보 읽기 \\
+오음 음계 & pentatonic scale & 다섯 음 음계(중국과 포크 음악에 흔함) & 팝/포크 쓰기 \\
+화음 & chord & 집단으로 기능하는 두 음 이상 & 롤에 쌓은 음; UI 라벨은 ``코드 트랙'' \\
+3화음 & triad & 근음, 3도, 5도 & 흔한 화음 \\
+7화음 & seventh chord & 3화음에 7도 & 재즈/팝 \\
+전위 & inversion & 화음음을 바꾸지 않고 최저음을 바꿈 & 슬래시 화음 기호 \\
+근음 & root & 화음 이름의 기준음 & 화음 기호 첫 음 \\
+화음 기호 & chord symbol & 예: Cmaj7, Am7, G7 & 프로젝트/악보 \\
+화음 진행 & progression & 순서대로 연결된 화음 & 섹션 쓰기 \\
+으뜸화음 기능 & tonic function & 으뜸 화음 중심 기능 & 조성 분석 \\
+딸림화음 기능 & dominant function & V도 기능, 으뜸으로 밀기 & 종지 \\
+버금딸림화음 기능 & subdominant function & 딸림을 준비하는 IV/ii 기능 & 종지 \\
+종지 & cadence & 악절이나 섹션의 닫는 공식 & 형식 분석 \\
+차용화음 & borrowed chord & 같은 으뜸음의 나란한 조에서 빌린 화음 & 색채 화성 \\
+전조 & modulation & 조성 중심 이동 & 섹션 조변화 \\
+동기 (모티브) & motif & 가장 작은 반복 음악 세포 & 멜로디 쓰기 \\
+악구 & phrase & 시작과 끝이 있는 모티프 묶음 & 멜로디 쓰기 \\
+문답구 & call and response & 첫 악절이 묻고 둘째가 답함 & 멜로디 쓰기 \\
+동형진행 & sequence & 모티프를 새 음높이에서 반복 & 멜로디/\allowbreak 편곡 \\
+형식 & form & 섹션의 조직 & 편곡 구조 \\
+벌스 & verse & 서사 섹션 & 클립 이름 \\
+코러스 & chorus & 훅/\allowbreak 절정 섹션 & 클립 이름 \\
+브리지 & bridge & 대비되는 전환 섹션 & 클립 이름 \\
+오선 & staff & 다섯 줄 기보 체계 & 악보 읽기 \\
+음자리표 & clef & 오선의 높은/낮은 기준 & 악보 읽기 \\
+임시표 & accidental & ♯, ♭, 제자리표 & 악보 읽기/음이름 \\
+셈여림표 & dynamic marking & p, mf, f 등 & 벨로시티 레인 \\
+아티큘레이션 & articulation & 레가토, 스타카토 등 & 연주(샘플러) \\
+템포 & tempo & 분당 박, BPM & 트랜스포트/BPM \\
+박자 & beat & 박자의 기본 박동 & 타임라인 \\
+리듬 패턴 & rhythm pattern & 마디 안 음가 배열의 반복 단위 & 드럼 머신, 루프 소재 \\
+박자표 & time signature & 예: 4/4, 3/4 & 프로젝트 설정 \\
+싱코페이션 & syncopation & 약박/약위치의 악센트 & 리듬 쓰기 \\
+벨로시티 & velocity & MIDI 음 벨로시티 값 & 벨로시티 레인 \\
+디지털 오디오 워크스테이션 & DAW & 녹음/편집/믹싱 소프트웨어 & 예반 자체 \\
+피아노 롤 & piano roll & 시간 가로, 음높이 세로의 음 편집기 & P/F7로 연다 \\
+블루스 음계 & blues scale & 단 오음 음계에 \(\flat\)5 & 스타일 쓰기 \\
+블루 노트 & blue note & 경과음이나 안정 degree에 대한 긴장으로 쓰는 \(\flat\)3/\(\flat\)5/\(\flat\)7 & 멜로디/블루스 \\
+12마디 블루스 & 12-bar blues & 12마디 I7--IV7--V7 골격 & 섹션 쓰기 \\
+특징음 & characteristic tone & 선법 으뜸음과 특징 음정을 만드는 degree & 선법 쓰기 \\
+선법 뱀프 & modal vamp & V--I 대신 으뜸 바닥이 지탱하는 짧은 반복 주기 & 섹션 쓰기 \\
+성부 진행 & voice leading & 성부 사이 가로 움직임과 세로 관계의 규칙 & 화음 편곡 \\
+리하모니제이션 & reharmonisation & 멜로디를 유지하며 화성 해석을 바꿈 & 화성 다시 쓰기 \\
+전위 베이스 & inverted bass & 3/5/7도를 베이스로 써 베이스 라인을 만듦 & 슬래시 화음 기호 \\
+drop-2 보이싱 & drop-2 voicing & 두 번째로 높은 성부를 옥타브 내려 만든 열린 사성부 & 화음 편곡 \\
+복합 박자 & compound meter & 큰 박마다 세 분할이 있는 박자(6/8, 12/8) & 타임라인 \\
+헤미올라 & hemiola & 3개씩 두 묶음 대 2개씩 세 묶음의 임시 교차 악센트 & 리듬 쓰기 \\
+동기 발전 & motivic development & 모방, 전위, 확대, 분절 및 관련 변화 & 멜로디 쓰기 \\
+섹션 기능 & section function & 벌스/코러스/브리지의 긴장과 정보 역할 & 편곡 구조 \\
+
 pitch & 음높이 & 기음으로 정해지는 지각된 높낮이 & 피아노 롤 세로축, 음높이 \\
 frequency & 주파수 & 초당 진동 수, Hz & 직접 표시되지 않음; 분석/내보내기에 사용 \\
 amplitude & 진폭 & 진동 크기; 음량에 영향 & 벨로시티, 볼륨, 페이더 \\
@@ -62,7 +140,7 @@ chorus & 코러스 & 훅/\allowbreak 절정 섹션 & 클립 이름 \\
 bridge & 브리지 & 대비되는 전환 섹션 & 클립 이름 \\
 staff & 오선 & 다섯 줄 기보 체계 & 악보 읽기 \\
 clef & 음자리표 & 오선의 높은/낮은 기준 & 악보 읽기 \\
-accidental & 임시표 & ♯, ♭, 제자리표 & 악보 읽기/음이름 \\
+accidental & 임시표 & \sharpsym{}, \flatsym{}, 제자리표 & 악보 읽기/음이름 \\
 dynamic marking & 셈여림표 & p, mf, f 등 & 벨로시티 레인 \\
 articulation & 아티큘레이션 & 레가토, 스타카토 등 & 연주(샘플러) \\
 tempo & 템포 & 분당 박, BPM & 트랜스포트/BPM \\

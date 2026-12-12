@@ -3760,7 +3760,7 @@ impl App {
 
     /// 把剪贴板粘贴到选中轨的光标处（GUI `Ctrl+V` 的落点）。
     pub fn paste_clipboard(&mut self) {
-        let mut entries = if self.clip_clipboard.is_empty() {
+        let entries = if self.clip_clipboard.is_empty() {
             self.clipboard.clone().into_iter().collect::<Vec<_>>()
         } else {
             self.clip_clipboard.clone()
@@ -3777,21 +3777,25 @@ impl App {
         if !self.project.tracks.contains_key(&track_id) {
             return;
         }
-        entries.sort_by_key(|(_, placement)| placement.start_tick);
-        let first_start = entries.first().map_or(0, |(_, base)| base.start_tick);
         let cursor_tick = u64::try_from(self.cursor_bar)
             .unwrap_or(0)
             .saturating_mul(self.bar_ticks().max(1));
-        let mut ops = Vec::new();
-        let mut new_ids = Vec::new();
-        for (entry, base) in &entries {
-            let start_tick =
-                cursor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
-            let (mut one, placement_id) =
-                yeban_app::host::clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
-            new_ids.push(placement_id);
-            ops.append(&mut one);
-        }
+        // 跨工程资产校验（裁决 3683 F-01）：与 GUI 共用同一 checked builder，
+        // 缺资产整组拒绝、不建片段。
+        let (ops, new_ids) = match yeban_app::host::clipboard_paste_ops_for_entries(
+            &entries,
+            &self.project.assets,
+            track_id,
+            cursor_tick,
+        ) {
+            Ok(built) => built,
+            Err(missing) => {
+                self.log_line(format!(
+                    "粘贴被拒绝：目标工程缺少该音频资产（{missing}），请先在目标工程导入同一音频资产后再粘贴"
+                ));
+                return;
+            }
+        };
         if ops.is_empty() {
             return;
         }

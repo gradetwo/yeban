@@ -18,26 +18,36 @@ un projet, plus le modèle\index{modèle de projet (template)} distinctif de Yeb
 
 \section{Créer, ouvrir et enregistrer}
 
-\subsection{Sept entrées dans le menu Fichier}
+\subsection{Huit entrées dans le menu Fichier}
 
-Le menu Fichier comporte sept éléments liés au projet :
+Le menu Fichier comporte huit éléments liés au projet :
 
 \begin{itemize}
   \item \textbf{Nouveau projet vide}: un projet avec seulement le bus maître.
   \item \textbf{Nouveau à partir d'un modèle...} : ouvre le sélecteur de modèles à partir d'un modèle d'usine ou d'un de vos modèles.
-  \item \textbf{Ouvrir / Restaurer un projet…} (action « Ouvrir un projet ») : choisir un fichier \texttt{.yeban} dans la boîte de dialogue de fichier.  \item \textbf{Enregistrer le projet (Cmd/Ctrl+S)}: écrire le projet actuel dans son fichier.
+  \item \textbf{Ouvrir / Restaurer un projet...} : l'action « Ouvrir un projet » ouvre la boîte de dialogue de fichier pour choisir un fichier \texttt{.yeban}.
+  \item \textbf{Enregistrer le projet (Cmd/Ctrl+S)}: écrire le projet actuel dans son fichier.
   \item \textbf{Enregistrer sous (Cmd/Ctrl+Shift+S)}: enregistrer sous un autre nom ou emplacement.
   \item \textbf{Enregistrer comme modèle...} : enregistre le projet courant comme modèle utilisateur.
   \item \textbf{Renommer le projet...} : change le nom du projet courant.
+  \item \textbf{Informations du projet...} : modifier l'auteur, la description du projet et les étiquettes.
 \end{itemize}
 
 Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{yeban-app --open <path>}.
+
+\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle, Renommer le projet et Informations du projet}
+
+Association de fichiers et ouverture par double-clic : le DEB Linux enregistre le type MIME \texttt{application/x-yeban} avec l'entrée de bureau \texttt{Exec=yeban --open \%F}, donc double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban ; macOS déclare l'UTI \texttt{dev.yeban.project} avec \texttt{LSHandlerRank} à \texttt{Owner}, le double-clic y ouvre aussi dans Yeban. Le MSI Windows n'a ni ProgId ni association d'extension, le double-clic n'ouvrira donc pas Yeban : ouvrez depuis l'application, ou associez manuellement dans le système puis lancez avec un chemin nu (\texttt{yeban-app <chemin>.yeban}). Un argument de chemin \texttt{.yeban} nu doit pointer vers un fichier existant et est mutuellement exclusif avec \texttt{--open} ; donner les deux est refusé.
 
 \screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle et Renommer le projet}
 
 \subsection{Renommer le projet}
 
-« Renommer le projet... » dans le menu Fichier ouvre la boîte de dialogue de renommage, avec le titre actuel du projet déjà rempli. Modifiez-le, puis appuyez sur Entrée pour confirmer ou sur Échap pour annuler ; un titre vide affiche une erreur et la boîte reste ouverte, l'ancien titre est conservé. La confirmation ne change que le titre du projet dans les métadonnées, pas le nom du fichier sur le disque ; la modification est annulable (Cmd/Ctrl+Z) et est écrite dans le fichier du projet au prochain enregistrement. L'auteur, la licence et la description du projet n'ont actuellement aucune entrée d'édition dans l'interface graphique.
+« Renommer le projet...» dans le menu Fichier ouvre la boîte de dialogue de renommage, avec le titre actuel du projet déjà rempli. Modifiez-le, puis appuyez sur Entrée pour confirmer ou sur Échap pour annuler ; un titre vide affiche une erreur et la boîte reste ouverte, l'ancien titre est conservé. La confirmation ne change que le titre du projet dans les métadonnées, pas le nom du fichier sur le disque ; la modification est annulable (Cmd/Ctrl+Z) et est écrite dans le fichier du projet au prochain enregistrement.
+
+\subsection{Informations du projet}
+
+« Informations du projet... » dans le menu Fichier ouvre la boîte d'informations du projet, où l'auteur, la description du projet et les étiquettes peuvent être édités ; les étiquettes vont une par ligne et les lignes vides sont ignorées. La licence et l'attribution n'ont toujours pas d'entrée d'édition dans l'interface. Le titre se change sous « Renommer le projet... ». Où ces champs sont exportés est montré dans les tableaux de métadonnées du chapitre 8.
 
 \subsection{Le choix du projet de démarrage}
 
@@ -55,6 +65,8 @@ L'enregistrement est atomique\index{enregistrement atomique}: le contenu est éc
 cible seulement une fois qu'elle est terminée. Une coupure de puissance à mi-écriture ne peut pas laisser une demi-écriture
 projet — vous obtenez la nouvelle version ou la précédente.
 
+En détail, le fichier temporaire se trouve dans le même répertoire que la cible et s'appelle comme \texttt{<nom cible>.tmp-<id>} ; après écriture et synchronisation du contenu (fsync), il remplace la cible par renommage atomique, puis sous Unix le répertoire est synchronisé pour confirmer l'entrée. Windows ne synchronise pas le répertoire ; si la synchronisation du répertoire échoue, l'enregistrement compte quand même comme terminé mais émet un avertissement de durabilité et la persistance de l'entrée n'est pas confirmée — après une coupure de courant, l'ancien nom pourrait revenir dans le cas extrême. Après un enregistrement réussi, les restes temporaires obsolètes de ce projet de plus de 3600 secondes dans le même répertoire sont balayés.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.6cm, >=stealth,
@@ -62,7 +74,7 @@ projet — vous obtenez la nouvelle version ou la précédente.
   \node[box] (a) {New / from template};
   \node[box, right=of a] (b) {Edit project};
   \node[box, right=of b] (c) {Save (atomic)};
-  \node[box, below=of c] (d) {Recent / reopen};
+  \node[box, below=of c] (d) {Récents / rouvrir};
   \node[box, below=of b] (e) {Retour par la machine à remonter le temps des versions};
   \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
   \draw[->] (b) -- (e); \draw[->] (e) -- (b);
@@ -75,6 +87,65 @@ projet — vous obtenez la nouvelle version ou la précédente.
 La case d'enregistrement de la barre d'état reflète l'état sur disque. Avec un chemin cible elle affiche « Ouvert : <chemin> » ; ici \texttt{save-succeeded=true} signifie seulement que la case n'est pas en erreur, pas que le contenu a été écrit. Sans chemin cible elle affiche « Non enregistré (le projet n'a pas encore été enregistré sur disque) » avec \texttt{save-succeeded=false}, et la case est dessinée en rouge. À l'ouverture d'un brouillon récupéré après un plantage, le contenu récupéré prend le head courant comme point d'enregistrement : il n'est pas pris pour une modification non enregistrée du seul fait qu'il vient du disque. Après des modifications non enregistrées, la même case affiche en rouge « Modifications non enregistrées (pas encore écrites) » ; annuler/rétablir jusqu'au point d'enregistrement la ramène à « Enregistré : <chemin> ». Le rouge signifie seulement « pas encore écrit », pas une erreur.
 
 Fermer la fenêtre, créer un projet vide, ouvrir un autre projet et créer depuis un modèle sont tous interceptés quand le projet a des modifications non enregistrées : une couche de confirmation intitulée « Vous avez des modifications non enregistrées » s'ouvre. Les trois boutons dépendent de l'entrée --- quitter : « Enregistrer et quitter », « Quitter sans enregistrer (abandonner les modifications) » et « Annuler » ; projet vide : « Enregistrer et continuer », « Abandonner et créer » et « Annuler » ; ouvrir : « Enregistrer et ouvrir », « Abandonner et ouvrir » et « Annuler » ; modèle : « Enregistrer et continuer », « Continuer sans enregistrer (abandonner les modifications) » et « Annuler ». « Annuler » ne fait rien ; un bouton d'enregistrement lance d'abord un enregistrement normal et s'arrête là si l'écriture échoue (la barre d'état renvoie alors au bouton d'abandon) ; un bouton d'abandon jette ces modifications, et sur le chemin de sortie le brouillon d'enregistrement automatique du projet est supprimé aussi, donc le panneau de récupération\index{récupération de projet} ne les proposera plus ensuite. Pour garder une porte de retour, enregistrez d'abord ou créez une copie avec « Enregistrer sous ».
+
+Les trois points d'entrée d'enregistrement diffèrent par leurs options : MCP \texttt{yeban\_save\_project} offre \texttt{force} (ignorer le raccourci sans changement et écrire quand même), \texttt{path} pour enregistrer sous (une cible existante donne \texttt{CONFLICT} et n'est jamais écrasée) et \texttt{includeUserPresets} (true par défaut, intègre les préréglages utilisateur) ; la CLI n'a que \texttt{--save-as}, sans force ni interrupteur de préréglages ; l'interface graphique intègre toujours les préréglages utilisateur, et enregistrer sous passe par la boîte de dialogue avec confirmation d'écrasement. L'enregistrement prend aussi un verrou consultatif d'écriture exclusive sur le fichier projet (\texttt{.yeban.lock}) : si une autre session a le même projet ouvert, l'écriture est refusée avec \texttt{SaveError::Locked}, en nommant le fichier de verrou, le détenteur et le mode---ce refus est le comportement correct ; attendez la fin de l'autre session au lieu de supprimer le fichier de verrou.
+
+Pendant l'enregistrement, Enregistrer et Enregistrer sous sont refusés d'emblée (\texttt{refuse\_save\_while\_recording}) ; ils ne sont pas mis en attente jusqu'à la fin de l'enregistrement---arrêtez d'abord l'enregistrement, puis enregistrez. La boîte Enregistrer sous préremplit le nom du fichier cible actuel, ou le titre du projet s'il n'y a pas encore de cible (un projet sans titre reçoit un nom localisé) ; un nom choisi sans extension reçoit automatiquement \texttt{.yeban}. La confirmation d'écrasement n'apparaît que si la cible existe déjà et n'est pas la cible actuelle ; rechoisir la cible actuelle ne demande rien. Annuler la boîte, ou ne pas avoir de boîte utilisable dans cet environnement, produit dans les deux cas un retour visible (« Enregistrer sous annulé » ou « Échec d'Enregistrer sous : aucune boîte de fichiers utilisable »), le projet reste non enregistré sur le disque et rien n'échoue en silence. Les réglages locaux vivent dans \texttt{settings.json} au sein du répertoire de configuration : \texttt{\textasciitilde/Library/Application Support/yeban/} sous macOS, \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} sous Windows, et \texttt{yeban/} sous \texttt{\$XDG\_CONFIG\_HOME} (ou \texttt{\textasciitilde/.config} à défaut) sous Linux ; \texttt{YEBAN\_SETTINGS\_PATH} le remplace. Les écritures sont sérialisées par le verrou inter-processus \texttt{settings.json.lock} dans le même répertoire et passent par un nom temporaire unique \texttt{settings.json.tmp.<pid>.<millisecondes>.<n°>} avant un renommage atomique ; un \texttt{.tmp} restant n'est pas le fichier de réglages lui-même.
+
+\subsection{Quand la sauvegarde échoue : les classes d'erreur}
+
+Une sauvegarde échouée n'est jamais avalée en silence et ne laisse jamais un
+fichier à moitié écrit en guise de succès : chaque échec a une classe
+explicite (les variantes \texttt{SaveError} du code source), et le message
+indique la classe et le chemin concerné. Les cas courants et la conduite à
+tenir :
+
+\begin{itemize}
+\item \textbf{Locked} : le verrou d'écriture exclusif \texttt{.yeban.lock} du
+projet cible est détenu par une autre instance en cours, l'écriture est donc
+refusée ; Yeban ne contourne jamais le verrou pour écraser le projet d'autrui.
+Le message montre le chemin du fichier de verrou et un instantané du
+détenteur. À faire : attendre que l'autre instance ferme le projet, ou
+enregistrer une copie séparée via Enregistrer sous ; ne supprimez pas le
+fichier de verrou à la main pour forcer une sauvegarde.
+\item \textbf{LockUnsupported} : la plateforme actuelle n'a pas de verrou
+consultatif du système utilisable, l'écriture est donc refusée explicitement
+plutôt que de laisser passer des écritures concurrentes en silence. À faire :
+enregistrer sur une plateforme dotée de verrous consultatifs, ou d'abord sur
+un système de fichiers local pris en charge puis déplacer le fichier.
+\item \textbf{TargetExists} : le fichier cible d'un nouveau projet existe
+déjà, et l'entrée nouveau projet refuse de l'écraser. À faire : choisir un
+autre nom de fichier, ou passer par l'entrée explicite écraser / Enregistrer
+sous et confirmer.
+\item \textbf{RequiresArchive} : si le projet contient des clips audio,
+l'entrée projet nu (qui écrit un pool d'assets vide) produirait un fichier
+cassé sans ses matériaux ; elle refuse donc et indique le nombre de clips
+audio. À faire : utiliser l'entrée archive fidèle
+\texttt{save\_archive\_file} (la sauvegarde normale de l'interface prend déjà
+ce chemin).
+\item \textbf{MissingAsset} : un asset audio référencé par un clip n'a pas
+d'entrée dans l'index d'assets / le pool d'octets ; l'entrée archive refuse
+avant d'écrire et énumère les hachages manquants. À faire : réimporter le
+matériau manquant ou corriger la référence du clip, puis enregistrer à
+nouveau ; la sauvegarde ne le répare pas à votre place.
+\item \textbf{NoFileName} : le chemin cible n'a pas de nom de fichier (il se
+termine par exemple par un séparateur de répertoire), aucun temporaire dans le
+même répertoire ne peut donc être construit. À faire : donner un chemin
+complet avec nom de fichier.
+\item \textbf{Container} : la sérialisation du conteneur a été refusée par la
+couche conteneur (par exemple méthode de compression, chemin d'entrée ou
+règles de somme de contrôle) et le verdict du conteneur est rapporté tel quel.
+À faire : corriger le contenu du projet comme l'indique le message et
+réessayer ; si cela persiste, le signaler avec le message complet.
+\item \textbf{Io} : échec d'E/S lors de l'écriture du temporaire, du flush, du
+renommage atomique ou du flush du répertoire ; le message indique le chemin,
+l'action et l'erreur sous-jacente. À faire : vérifier l'espace disque, les
+droits du répertoire et l'état du support, puis réessayer ; tant que le
+renommage n'a pas réussi, le fichier d'origine reste à la version précédente.
+\item \textbf{Path} : le chemin cible ne peut pas être normalisé en nom long
+Windows ; l'écriture est refusée plutôt que de transformer un nom long en nom
+court 8.3. À faire : réessayer avec un chemin ou un nom normalisable.
+\end{itemize}
 
 \subsection{Version du format et compatibilité}
 
@@ -91,16 +162,71 @@ ancien. Si un complément ou une migration automatique a eu lieu à l'ouverture,
 l'avis précise le nombre d'éléments et si le fichier a été réécrit ; le fichier
 lui-même reste inchangé jusqu'au prochain enregistrement. Téléchargez les mises à jour depuis la page officielle des versions : \texttt{https://github.com/gradetwo/yeban/releases} ; l'invite de mise à jour porte la même adresse. L'ouverture se fait en deux couches : la couche conteneur vérifie d'abord la structure ZIP et les entrées --- la sonde d'en-tête de version (qui ne lit que l'en-tête de version et ne décode aucun asset) est l'entrée de pré-vérification utilisée par la liste des modèles et refuse d'emblée les fichiers trop récents ou trop anciens ; une fois le fichier entièrement lu et désérialisé, la couche document revérifie les mêmes trois règles de version avec \texttt{check\_readable}, puis \texttt{validate} revérifie les invariants du modèle. Les deux couches partagent les mêmes constantes de version ; un refus de la couche conteneur signale un verdict de conteneur, un refus de la couche document signale une erreur de version, et un fichier trop récent reçoit l'invite de mise à jour avec l'adresse de téléchargement dans les deux cas.
 
+\subsection{Qui écrit pendant l'ouverture, conflits de verrou et limites}
+
+\textbf{Trois formes de montage, et ce que « ouvrir, c'est verrouiller » veut dire.} Une session du plan
+de contrôle sert le projet depuis l'une de trois sources : \texttt{File} (projet sur disque, en lecture
+seule, prenant un verrou de lecture partagé \texttt{SharedRead}), \texttt{WritableFile} (projet sur
+disque avec un seul écrivain, prenant un verrou d'écriture exclusif \texttt{ExclusiveWrite}) et
+\texttt{InMemory} (projet en mémoire sans fichier sur disque, ne prenant aucun verrou)
+(crates/yeban-app/src/mcp\_mount.rs:76-108). Dès que l'interface graphique monte le plan de contrôle MCP,
+le projet est ouvert en \texttt{WritableFile} : c'est « ouvrir, c'est verrouiller » (main.rs:1386). Une
+interface graphique sans plan de contrôle ne prend le verrou qu'au moment d'enregistrer (save.rs:311 /
+:507). Ne le lisez donc pas comme « le projet reste verrouillé tant qu'il est ouvert ».
+
+\textbf{Une session en lecture seule refuse d'enregistrer.} Dans une session montée en lecture seule,
+l'action d'enregistrement de l'hôte et \texttt{yeban\_save\_project} passent par la même porte
+\texttt{read\_only} : pas un octet n'est écrit, et rien ne se rabat sur l'écriture d'un chemin local
+(cela créerait un second écrivain) (save\_action.rs:249-260).
+
+\textbf{Ne confondez pas ce « lecture seule » avec trois autres usages.} Les modèles d'usine en lecture
+seule, le timecode en affichage lecture seule et la couleur de piste en projection lecture seule
+décrivent une présentation ou une provenance de données ; le mode lecture seule du projet est exactement
+la forme de montage ci-dessus, et ce n'est pas la même chose.
+
+\textbf{Un conflit de verrou n'a que deux issues.} Le message nomme le détenteur et son mode, et il n'y a
+que deux remèdes : attendre la fin du processus qui le détient, ou enregistrer depuis la session qui
+détient le verrou (save\_action.rs:317-330). Le dépôt n'expose aucune entrée pour forcer le déverrouillage
+ni pour voler le verrou.
+
+\textbf{Supprimer le fichier de verrou ne déverrouille rien.} L'occupation est arbitrée par le verrou
+consultatif du système d'exploitation : il est libéré automatiquement à la fin du processus, et les
+métadonnées de \texttt{.yeban.lock} n'interviennent pas dans cette décision
+(crates/yeban-mcp/src/domain/lock.rs:132). Un fichier de verrou résiduel peut être supprimé, mais le
+supprimer n'est ni une procédure de déverrouillage ni un nettoyage obligatoire.
+
+\textbf{Ce que contient le fichier de verrou.} Les métadonnées portent pid, hostname, app\_version,
+lock\_mode, started\_at, last\_heartbeat et project\_path (lock.rs:161-176). Le battement de cœur est
+écrit une seule fois à la prise du verrou et n'est plus renouvelé ensuite ; les constantes de
+renouvellement à 3 secondes et de péremption à 15 secondes existent, mais ne sont \emph{pas} des critères
+de reprise (lock.rs:13-17) : ne déduisez jamais « l'autre est mort » des horodatages du fichier de verrou,
+et la péremption ne déclenche aucune reprise.
+
+\textbf{Limites : aucune détection de modification externe, aucune collaboration en temps réel.} L'app ne
+surveille pas la mtime du fichier de projet et n'a pas d'avertissement « le fichier a été modifié de
+l'extérieur » : une réécriture externe pendant que le projet est ouvert passe inaperçue et
+l'enregistrement suivant l'écrase (le verrou ci-dessus sépare les écrivains concurrents) ; la mtime ne
+sert qu'à la péremption des brouillons (autosave.rs:320) et au cache de pochette
+(host/project\_io.rs:3555). Il n'y a pas non plus de collaboration en temps réel à plusieurs ni de fusion
+de conflits : la collaboration passe par des branches de proposition MCP
+\texttt{ai/proposal-\{ulid\}} fusionnées depuis le tiroir de propositions
+(crates/yeban-mcp/src/domain/mod.rs:79) ; le tiroir et l'écoute A/B sont décrits au
+chapitre~\ref{ch:quickstart} et au chapitre~\ref{ch:shortcuts}.
+
+D'où viennent les trois numéros de version et où se situe le seuil : \texttt{writer\_version} est estampillé à chaque enregistrement avec l'identité de cette compilation — le \texttt{YEBAN\_BUILD\_VERSION} injecté à la compilation (version du paquet plus métadonnées de compilation), ou à défaut la version du paquet \texttt{CARGO\_PKG\_VERSION} si rien n'a été injecté —, ce qui permet de savoir quelle compilation a écrit un fichier. La porte de lecture est fixée par deux constantes, \texttt{READER\_SCHEMA\_VERSION} et \texttt{MIN\_SCHEMA\_VERSION}, toutes deux actuellement à 1 : un \texttt{schema\_version} supérieur à la première ou inférieur à la seconde, ou un \texttt{min\_reader\_version} supérieur à la première, est refusé avec une invite de mise à niveau.
+
 \section{Fichiers de projet et le groupe d'actifs}
 
 Un projet utilise \texttt{.yeban} extension et est le seul format de projet. Une
 conteneur contient des pistes, des clips, des notes, des chaînes d'appareils et les matériaux du projet
-utilisation (conservé dans le pool d'actifs, traité par le hash de contenu).
+utilisation (conservé dans le pool d'actifs\index{pool d'actifs (asset pool)}, traité par le hash de contenu).
 
 Le pool d'actifs signifie "le projet apporte ses propres matériaux": copie d'un projet à
-une autre machine et les échantillons audio et SFZ il utilise le voyage avec le conteneur.
+une autre machine et les échantillons audio qu'il utilise voyagent avec le conteneur ; les échantillons SFZ ne voyagent pas avec lui, le projet ne stocke que le chemin du SFZ.
 Exporter des souches et sauvegarder comme modèle prennent le pool de la même source, correspondant
 le comportement de la CLI et du MCP (voir chapitre~\ref{ch:export-sharing}).
+
+Le pool peut contenir des matériaux que ni le projet ni son historique lisible ne référencent plus. Le panneau du pool de matériaux affiche le nombre et la taille totale de ces ressources non référencées ; « Nettoyer les inutilisés » liste d'abord les noms et tailles à supprimer, et seul un second « Confirmer le nettoyage » les supprime. Côté MCP, \texttt{unreferencedAssets} de \texttt{yeban\_query\_project} donne la même lecture, et \texttt{yeban\_cleanup\_unused\_assets} ne fait que lister par défaut, ne nettoyant qu'avec \texttt{confirm:true}. Le nettoyage passe par la chaîne d'annulation : après enregistrement, les ressources supprimées ne sont plus écrites, les matériaux référencés sont intacts, et annuler le nettoyage les restaure.
 
 \begin{table}[htbp]
 \centering
@@ -113,11 +239,27 @@ Contenu & Emplacement dans le projet \\
 Pistes / clips / notes & Données d'arrangement \\
 Chaînes d'appareils & La séquence d'appareils de chaque piste \\
 DAG d'historique & La chaîne d'annulation, enregistrée avec le projet \\
-Matériaux utilisés & Réserve d'assets, adressée par empreinte de contenu \\
+Matériaux (réserve d'assets) & Réserve d'assets, adressée par empreinte de contenu (y compris les octets de la réserve actuellement non référencés) \\
+Préréglages utilisateur intégrés & Copies des préréglages utilisateur référencés par le projet, \texttt{presets/user/} \\
+Propositions non fusionnées & \texttt{proposals.json}, enregistré avec le projet \\
 Paramètres du projet & Tempo / tonalité / chiffrage de mesure / taux d'échantillonnage \\
+\texttt{proposals.json} & Propositions non fusionnées (stockées avec le projet) \\
+\texttt{history.dag} & Segment du graphe d'historique \\
 \hline
 \end{tabular}
 \end{table}
+
+L'archivage conserve toute la réserve d'assets : les octets de la réserve actuellement non référencés restent dans le fichier \texttt{.yeban}, et cette version n'a ni commande ni affichage de nettoyage des assets inutilisés au niveau du projet ; seul « Enregistrer comme modèle » élague par référence (voir ci-dessous).
+
+Les limites du conteneur sont asymétriques entre écriture et lecture : l'écriture n'est bornée que par le plafond ZIP32 (au plus 65534 entrées, environ 4 GiB par entrée et pour l'archive entière) ; la lecture est plus stricte (au plus 4096 entrées, 2 GB par entrée, 8 GB décompressés au total, ratio d'expansion 100:1). Si le nombre d'entrées ou la taille d'une entrée tombe entre les deux, l'enregistrement réussit mais la réouverture sur cette machine échoue avec \texttt{TooManyEntries} ou \texttt{EntryTooLarge}---un enregistrement réussi ne garantit pas que le fichier se rouvre ici. Un fichier \texttt{.yeban} n'accepte que des entrées stored (méthode de compression 0) ; l'écriture est toujours stored et sans compression, le fichier reste donc proche de la taille d'origine du matériau. Recompresser avec un zip/7-Zip externe en deflate par défaut casse le projet et est rejeté comme méthode de compression non prise en charge.
+
+\subsection{Métadonnées du projet : description, tags et deux horodatages}
+
+Un projet porte un jeu de champs de métadonnées (\texttt{metadata}) : \texttt{description} (description de l'œuvre, un paragraphe destiné aux humains), \texttt{tags} (étiquettes libres, plusieurs mots courts) et \texttt{created\_at\_unix\_ms} / \texttt{modified\_at\_unix\_ms} (instants de création et de dernière modification, en millisecondes Unix). Il n'y a que deux voies d'écriture : modifier les champs homonymes dans \texttt{project.json} du fichier de projet, ou écrire via MCP. L'interface n'a pas d'éditeur de métadonnées ; « Renommer le projet... » ne change que le titre \texttt{title} et laisse ces quatre champs intacts. Un projet vide a \texttt{description} et \texttt{tags} vides, et l'hôte écrit les deux horodatages à la création.
+
+Cette version n'a \textbf{pas de champ de commentaire de projet}. Pour laisser une note, deux choix : le texte suivi va dans \texttt{description}, les étiquettes courtes et cherchables dans \texttt{tags} ; les deux sont du texte libre, n'interviennent pas dans le rendu et ne changent pas le résultat sonore.
+
+Les paroles ne sont ni dans les métadonnées ni sur une piste : ce sont une \textbf{chronologie de premier niveau} \texttt{lyrics} (un ensemble de \texttt{LyricLine} portant des ticks), pas un \texttt{TrackKind} — les pistes ne sont que MIDI, audio, retour aux et master, donc il n'existe ni « piste de paroles » ni surface d'édition. L'écriture passe par deux voies seulement : \texttt{SetLyrics} en MCP remplace toute la chronologie (pas d'ajout incrémental), et \texttt{--export-lyrics <path.lrc>} exporte la chronologie existante en LRC. Aucun éditeur graphique.Les détails en ligne de commande et via MCP de ces deux sorties figurent dans le chapitre des points d'entrée et ne sont pas repris ici.
 
 \section{Modèles : Nouveau à partir d'un modèle, Enregistrer comme modèle, répertoire d'usine}
 
@@ -128,7 +270,7 @@ Fichier $\to$ Nouveau à partir d'un modèle... ouvre le sélecteur de modèles,
 que vous avez enregistrés). La sélection d'un modèle crée un nouveau projet à partir de ce squelette.
 Le sélecteur regroupe les entrées par source, puis style, puis sous-style, et propose un
 champ de recherche qui filtre au fil de la frappe. Toutes les entrées sont listées — rien
-n'est replié ; une longue liste défile au lieu de perdre des entrées. Les deux modèles d'usine livrés avec l'application sont 「单轨键盘入门」 (une seule piste MIDI de clavier) et 「鼓机入门」 (une seule piste MIDI de boîte à rythmes).
+n'est replié ; une longue liste défile au lieu de perdre des entrées (c'est-à-dire toute entrée analysée ; un fichier au mauvais niveau n'apparaît jamais — voir ci-dessous). Les deux modèles d'usine livrés avec l'application sont 「单轨键盘入门」 (une seule piste MIDI de clavier) et 「鼓机入门」 (une seule piste MIDI de boîte à rythmes).
 
 \subsection{Enregistrer comme modèle}
 
@@ -147,9 +289,23 @@ par le projet actuel et abandonne l'historique d'annulation\index{historique d'a
 non fusionnées), de sorte qu'un projet créé à partir de lui démarre avec une pile
 d'annulation vide.
 
-Les modèles utilisateur peuvent être renommés ou supprimés directement dans le sélecteur : le renommage se fait sur place et la suppression exige un second clic sur « Confirmer la suppression » pour confirmer. Ces deux actions ne touchent que le dossier des modèles utilisateur ; les modèles d’usine restent en lecture seule.
+Les modèles utilisateur peuvent être renommés ou supprimés directement dans le sélecteur : le renommage se fait sur place et la suppression exige un second clic sur « Confirmer la suppression » pour confirmer. Ces deux actions ne touchent que le dossier des modèles utilisateur ; les modèles d’usine restent en lecture seule. Les préréglages utilisateur référencés par le projet sont également conservés dans le modèle par référence.
+
+Il y a exactement 2 modèles d'usine avec ces valeurs : « Clavier une piste pour débuter » à 90 BPM, piste clavier à $-6$ dB, avec Init Keyboard, Channel Strip et Room Reverb ; « Boîte à rythmes pour débuter » à 100 BPM, piste boîte à rythmes à $-3$ dB, avec Drum Machine, Channel Strip et Room Reverb ; les deux en 4/4, métronome activé, bus principal à $-1$ dB et sans clips. Un instantané enregistré comme modèle ne conserve que les ressources référencées, retire history/proposals et intègre les presets \texttt{user:} référencés en copies autonomes, de sorte qu'il s'ouvre sur une autre machine sans les fichiers d'origine. Les entrées récentes dont le fichier a disparu sont grisées et ne peuvent pas s'ouvrir ; cliquer dessus retire l'entrée de la liste, et le nettoyage en arrière-plan supprime aussi les entrées périmées ; les copies sans nom ne sont pas enregistrées. Les deux voies de nouveau projet diffèrent : « Nouveau projet vierge » du menu Fichier demande d'abord l'emplacement d'enregistrement (nom par défaut \texttt{project.yeban}), demande confirmation avant d'écraser, inscrit le projet dans Récents une fois enregistré et utilise les valeurs d'usine au lieu des quatre champs Details ; la création depuis le sélecteur de démarrage utilise Details et ouvre un projet sans nom. Valeurs d'usine du projet vide : 0 piste de contenu plus 1 bus principal, 120 BPM, 4/4, aucune armure, titre Untitled, métronome éteint (volume 100), décompte 0, quantification de lancement Bar, Float32, 256 frames, loi de panoramique $-3$ dB. MCP \texttt{yeban\_open\_project} avec \texttt{create:true} n'est pas un projet vide : par défaut 1 piste MIDI graine plus le bus principal, clip nommé Motif, notes graines C4, D4, E4 et G4 de 960 tick chacune, \texttt{trackCount} 0--8, et un sampler ne se lie qu'à la première piste. La ligne de commande \texttt{--project-sample} accepte \texttt{default} (alias \texttt{demo}, la valeur par défaut, le projet de démonstration intégré de 6 pistes plus bus principal), \texttt{filled} (l'échantillon canonique riche) et \texttt{empty} (projet vide) ; cette démonstration intégrée n'est pas la même chose que les 8 démos officielles téléchargeables. La variable d'environnement \texttt{YEBAN\_DEMOS\_DIR} désigne un répertoire local de démos en fichiers (avec meta/couverture à côté) ; \texttt{YEBAN\_DEMOS\_REMOTE\_BASE} peut remplacer l'adresse de base distante, c'est un interrupteur expérimental, sans promesse de compatibilité.
 
 \screenshot{ch02-template-dialog}{La boîte de dialogue Enregistrer sous le modèle montrant les trois champs, la ligne d'indice et l'état de confirmation du même nom}
+
+\subsection{Emplacements des modèles, analyse et détails de démarrage}
+
+\begin{itemize}
+  \item\textbf{Racines des modèles} : les modèles d'usine vivent dans \texttt{assets/templates} sous la racine de ressources installée (lecture seule, jamais écrite) ; les modèles utilisateur vivent dans \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates} sous macOS, \texttt{\$XDG\_DATA\_HOME/yeban/templates} sous Linux (par défaut \texttt{\textasciitilde{}/.local/share/yeban/templates}) et \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates} sous Windows. La racine utilisateur doit être un chemin absolu sous votre dossier personnel, sinon elle est rejetée.
+  \item \textbf{Niveaux d'analyse} : seuls les fichiers à exactement trois niveaux, \texttt{<style>/<sous-style>/<nom>.yeban}, entrent dans la liste ; les non-répertoires, les fichiers non-\texttt{.yeban} et ceux plus hauts ou plus profonds sont ignorés en silence — un fichier mal placé n'apparaît tout simplement jamais. Une racine absente, une erreur de lecture ou un nom non UTF-8 va dans les diagnostics d'analyse affichés dans le sélecteur ; une entrée qui échoue au pré-contrôle du conteneur reste listée mais non cliquable, avec sa raison.
+  \item\textbf{Liste des récents} : 10 entrées au maximum ; le même chemin est dédupliqué et placé en tête, et l'entrée la plus ancienne est évincée quand la liste est pleine. Les chemins périmés sont élagués en arrière-plan ; cliquer une entrée qui n'existe plus la retire et signale une erreur. Il n'y a pas de retrait par entrée ; vider la liste relève uniquement de l'action aether \texttt{recent-clear}, sans point d'entrée GUI.
+  \item \textbf{Validation des noms en trois segments} : style, sous-style et nom du modèle sont élagués, ne doivent pas être vides et ne doivent contenir ni \texttt{/} ni \texttt{\textbackslash}, ni segments point ou \texttt{.} initial, ni caractères de contrôle ; un \texttt{.yeban} final est retiré du nom. Un nom existant signale d'abord qu'il existe sans écrire ; seule la confirmation écrase. Renommer reste dans le même dossier et n'écrase jamais un modèle existant.
+  \item\textbf{Refus de presets embarqués} : un instantané de modèle ne conserve que les ressources référencées, vide l'historique d'annulation et retire les propositions non fusionnées ; un preset \texttt{user:} référencé doit embarquer une copie autonome, et l'enregistrement est refusé — aucune référence pendante n'est écrite — s'il est absent, corrompu ou au-delà des limites (16 MiB en lecture, 64 KiB embarqué).
+  \item\textbf{Le sélecteur de démarrage ne peut pas être désactivé} : il n'y a pas de réglage « passer le sélecteur » ou « rouvrir le dernier projet » ; ouvrir une fenêtre sans \texttt{--open} affiche toujours le sélecteur de démarrage (cinq catégories : nouveau, récents, démo, modèles de projet, mes modèles), tandis que \texttt{--open} entre directement dans le projet ; fermer le sélecteur ne laisse qu'un projet vide de substitution.
+  \item \textbf{Licence pré-remplie des nouveaux projets} : un projet vide est pré-rempli avec la licence \texttt{GPL-3.0-only} et des informations d'attribution, écrites avec les métadonnées du projet à l'enregistrement.
+\end{itemize}
 
 \section{Projets récents et récupération}
 
@@ -157,12 +313,25 @@ Seuls les projets ayant un emplacement sur disque entrent dans la catégorie « 
 catégorie « Récents » du sélecteur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir » du pied de page l'ouvre ; la liste
 n'offre aucune entrée de suppression par enregistrement. Projets récents, langue
 et la mise en page partagent un magasin de paramètres locaux, donc changer la langue ou la mise en page ne
-repousse pas les projets récents.
+repousse pas les projets récents. La liste des projets récents conserve au maximum 10 entrées ; au-delà, seul l'enregistrement le plus ancien est retiré de la liste, sans supprimer le fichier du projet sur le disque.
+
+Détails de l'enregistrement automatique\index{enregistrement automatique (autosave)} : le brouillon se trouve dans le même répertoire que le projet ; son nom est celui du projet avec la dernière extension remplacée par \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}), il n'y a qu'un seul fichier, réécrit à chaque fois, aucun \texttt{.bak} n'est créé et ce n'est pas un historique multiversion. Pour revenir à un état antérieur, utilisez la machine à remonter le temps des versions. Les brouillons sont écrits toutes les 60 secondes par défaut ; l'intervalle peut être modifié avec la variable d'environnement \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), plage valide de 5 à 3600 secondes, valeurs hors plage ramenées à la borne la plus proche et valeurs illisibles repliées sur 60 secondes. À la réouverture d'un projet, l'application balaie le répertoire du projet et trie ce qu'elle trouve : les brouillons corrompus sont mis en quarantaine (\texttt{<name>.yeban.autosave.corrupt}, numérotés en cas de conflit) ; les brouillons périmés (le projet réel a été mis à jour depuis) sont supprimés ; les fichiers temporaires restants de ce projet ne sont supprimés qu'après une triple vérification (préfixe du nom de fichier de ce projet, forme d'identifiant plausible et date de modification d'au moins 60 secondes) ; les fichiers temporaires non confirmables et les fichiers appartenant à d'autres projets sont seulement signalés, jamais supprimés, et ne deviennent jamais des candidats à la récupération ; un brouillon identique octet par octet au projet enregistré est ignoré et n'est jamais listé ; un ancien fichier annexe \texttt{.recover} lisible et non périmé est aussi listé comme candidat ; un fichier illisible est conservé et seulement signalé ; un fichier périmé (le projet réel a été mis à jour depuis) est supprimé si possible — la suppression est tentée d'abord et réussit silencieusement, seul un échec de suppression est conservé et signalé comme « périmé et nettoyage échoué ». L'invite de récupération s'ouvre uniquement quand il y a au moins un brouillon récupérable, ou quand l'un des brouillons ou fichiers annexes de ce projet a besoin d'attention (corrompu, périmé ou invalide). Les fichiers appartenant à d'autres projets et les fichiers temporaires non confirmables n'apparaissent que dans la liste des notifications ; ils n'ouvrent jamais le panneau à eux seuls. Dans le panneau, chaque brouillon a son propre bouton ``Restaurer le brouillon'' ; accepter l'ouvre comme une nouvelle session, laisse le projet d'origine intact et supprime le brouillon consommé aussitôt ; ``Abandonner et isoler le brouillon'' est un bouton unique qui met en quarantaine tous les candidats listés à la fois (sans les supprimer), et un candidat dont la mise en quarantaine échoue reste en place et continue de bloquer l'enregistrement automatique. Une session ouverte depuis un brouillon n'a pas d'emplacement de projet officiel, donc l'enregistrement automatique est suspendu jusqu'à ce que vous l'enregistriez comme un vrai projet ; quitter normalement ou enregistrer avec succès supprime le brouillon. Il n'y a qu'un seul brouillon par projet (\texttt{<name>.yeban.autosave}) ; chaque écriture à l'intervalle courant (60 secondes par défaut) écrase le même fichier ; il n'y a pas de sauvegarde tournante multi-version. L'intervalle n'est lu qu'une fois au démarrage : modifier la variable d'environnement ne prend effet qu'après un redémarrage, et changer de projet ne change que l'emplacement du brouillon sans relire l'intervalle. Un échec d'écriture du brouillon est l'inverse des sauts silencieux : la ligne d'état signale l'échec de l'enregistrement automatique et le reçu du module est consigné comme une erreur. Les fichiers temporaires non confirmables et ceux d'autres projets sont listés un par un avec leur chemin complet, et le message du panneau ajoute le nombre d'autres fichiers listés mais non traités. Un ancien fichier joint \texttt{.recover} est supprimé en silence à chaque enregistrement réussi et à chaque sortie normale (y compris en abandonnant les modifications), sans avis quand la suppression réussit ; il n'est donc utilisable que jusqu'au prochain enregistrement ou à la prochaine sortie normale et n'est pas une copie de secours durable. Si l'acceptation ou l'ouverture d'un candidat de récupération échoue, les autres candidats sont conservés et le panneau de récupération se rouvre.
+Avant chaque écriture de l'enregistrement automatique, le minuteur franchit six portes de saut dans l'ordre ; si l'une d'elles s'applique, le pas est sauté et aucun brouillon n'est écrit. Aucun de ces sauts n'écrit de reçu de module : la porte d'enregistrement revient en silence, les portes « sans emplacement » et « récupération en attente » ne laissent qu'une ligne dans la barre d'état via l'indication d'état, et les portes de génération après enregistrement et d'empreinte renvoient SkippedUnchanged sans reçu — un saut silencieux délibéré, pas un échec : (1) protection d'enregistrement — aucun brouillon n'est écrit pendant un enregistrement ; (2) saut sans emplacement — sans emplacement actuel du projet (projet sans nom ou session restaurée depuis un brouillon), rien n'est écrit, et le minuteur ne revient jamais au chemin de démarrage ; (3) porte de génération après enregistrement (\texttt{autosave::note\_saved}) — chaque enregistrement réussi incrémente la génération et supprime le brouillon, et quand le minuteur voit le changement de génération, il ne fait que relire la base au lieu de réécrire le contenu qui vient d'être enregistré comme brouillon ; (4) porte d'empreinte (\texttt{autosave::draft\_needs\_write}) — rien n'est écrit quand l'empreinte du projet n'a pas changé ou ne peut pas être calculée ; (5) porte de récupération en attente (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — quand le panneau de récupération contient un candidat non traité, tout le pas s'efface et les octets du candidat restent intacts ; (6) la porte en cours — tant que le brouillon précédent s'écrit encore en arrière-plan, le pas est sauté et non mis en file (SkippedInFlight).
+
+L'enregistrement automatique n'a pas d'interrupteur et ne peut pas être désactivé : aucune entrée d'arrêt dans l'interface, les clés de réglages, la ligne de commande ou MCP, et mettre la variable d'environnement à \texttt{0} ne fait que la limiter à 5 secondes. Si le nom principal \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} et l'alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL} sont tous deux définis et diffèrent, le nom principal l'emporte et un avertissement est émis. Les brouillons sont écrits par un fil d'écriture d'arrière-plan à canal unique : un ancien instantané pas encore commencé est remplacé par un plus récent, et tant que l'écriture précédente est en cours, le pas est sauté au lieu d'être mis en file. Le brouillon est une archive complète incluant \texttt{history.dag} : l'historique d'annulation revient donc avec la restauration, et le reçu de restauration indique \texttt{history=restored} ou \texttt{history=absent} selon que le brouillon contenait l'historique. Échap dans le panneau de récupération ne fait que fermer le panneau : le candidat reste non traité, l'enregistrement automatique continue de s'effacer à chaque pas, et il n'existe aucun moyen documenté de le rouvrir — l'analyse n'a lieu qu'au démarrage ou lors d'une redirection du projet. L'ouverture de récupération valide strictement (actifs manquants et références de préréglages) ; si des actifs référencés par le brouillon manquent, la récupération échoue — restaurez d'abord le fonds d'actifs. Le même répertoire contient le fichier de verrou \texttt{<name>.yeban.lock} : l'enregistrement prend un verrou consultatif d'écriture exclusive et est refusé tant qu'un autre détenteur vivant le tient ; sur une plateforme sans verrous consultatifs, il est refusé explicitement, sans jamais autoriser silencieusement des écritures concurrentes (le battement de 3 s et l'obsolescence de 15 s sont des constantes de spécification ; l'implémentation actuelle n'envoie aucun battement et ne reprend pas sur obsolescence). Si le fichier de réglages est corrompu, il est sauvegardé à côté sous le nom \texttt{settings.json.corrupt-<millisecondes>} avant d'être reconstruit.
+
+La liste des projets récents conserve au maximum 10 entrées (\texttt{RECENT\_PROJECTS\_MAX}) ; au-delà, l'entrée la plus ancienne est retirée en fin de liste. Un nettoyage en arrière-plan retire aussi les entrées qui ne sont plus des fichiers (supprimés ou déplacés) : des entrées peuvent donc disparaître d'elles-mêmes, ce n'est pas un dysfonctionnement. Si vous ouvrez une entrée dont le fichier n'existe plus, l'application signale qu'elle ne peut pas l'ouvrir et retire l'entrée de la liste ; le projet actuel n'est pas affecté.
 
 Détails de l'enregistrement automatique : le brouillon se trouve dans le même répertoire que le projet ; son nom est celui du projet avec la dernière extension remplacée par \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}), il n'y a qu'un seul fichier, réécrit à chaque fois, aucun \texttt{.bak} n'est créé et ce n'est pas un historique multiversion. Pour revenir à un état antérieur, utilisez la machine à remonter le temps des versions. Les brouillons sont écrits toutes les 60 secondes par défaut ; l'intervalle peut être modifié avec la variable d'environnement \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), plage valide de 5 à 3600 secondes, valeurs hors plage ramenées à la borne la plus proche et valeurs illisibles repliées sur 60 secondes. À la réouverture d'un projet, l'application balaie le répertoire du projet et trie ce qu'elle trouve : les brouillons corrompus sont mis en quarantaine (\texttt{<name>.yeban.autosave.corrupt}, numérotés en cas de conflit) ; les brouillons périmés (le projet réel a été mis à jour depuis) sont supprimés ; les fichiers temporaires restants de ce projet ne sont supprimés qu'après une triple vérification (préfixe du nom de fichier de ce projet, forme d'identifiant plausible et date de modification d'au moins 60 secondes) ; les fichiers temporaires non confirmables et les fichiers appartenant à d'autres projets sont seulement signalés, jamais supprimés, et ne deviennent jamais des candidats à la récupération ; un brouillon identique octet par octet au projet enregistré est ignoré et n'est jamais listé ; un ancien fichier annexe \texttt{.recover} lisible et non périmé est aussi listé comme candidat ; un fichier illisible est conservé et seulement signalé ; un fichier périmé (le projet réel a été mis à jour depuis) est supprimé si possible — la suppression est tentée d'abord et réussit silencieusement, seul un échec de suppression est conservé et signalé comme « périmé et nettoyage échoué ». L'invite de récupération s'ouvre uniquement quand il y a au moins un brouillon récupérable, ou quand l'un des brouillons ou fichiers annexes de ce projet a besoin d'attention (corrompu, périmé ou invalide). Les fichiers appartenant à d'autres projets et les fichiers temporaires non confirmables n'apparaissent que dans la liste des notifications ; ils n'ouvrent jamais le panneau à eux seuls. Dans le panneau, chaque brouillon a son propre bouton ``Restaurer le brouillon'' ; accepter l'ouvre comme une nouvelle session, laisse le projet d'origine intact et supprime le brouillon consommé aussitôt ; ``Abandonner et isoler le brouillon'' est un bouton unique qui met en quarantaine tous les candidats listés à la fois (sans les supprimer), et un candidat dont la mise en quarantaine échoue reste en place et continue de bloquer l'enregistrement automatique. Une session ouverte depuis un brouillon n'a pas d'emplacement de projet officiel, donc l'enregistrement automatique est suspendu jusqu'à ce que vous l'enregistriez comme un vrai projet ; quitter normalement ou enregistrer avec succès supprime le brouillon. Il n'y a qu'un seul brouillon par projet (\texttt{<name>.yeban.autosave}) ; chaque écriture toutes les 60 secondes écrase le même fichier ; il n'y a pas de sauvegarde tournante multi-version.
 Avant chaque écriture de l'enregistrement automatique, le minuteur franchit cinq portes de saut dans l'ordre ; si l'une d'elles s'applique, le pas est sauté et aucun brouillon n'est écrit. Aucun de ces sauts n'écrit de reçu de module : la porte d'enregistrement revient en silence, les portes « sans emplacement » et « récupération en attente » ne laissent qu'une ligne dans la barre d'état via l'indication d'état, et les portes de génération après enregistrement et d'empreinte renvoient SkippedUnchanged sans reçu — un saut silencieux délibéré, pas un échec : (1) protection d'enregistrement — aucun brouillon n'est écrit pendant un enregistrement ; (2) saut sans emplacement — sans emplacement actuel du projet (projet sans nom ou session restaurée depuis un brouillon), rien n'est écrit, et le minuteur ne revient jamais au chemin de démarrage ; (3) porte de génération après enregistrement (\texttt{autosave::note\_saved}) — chaque enregistrement réussi incrémente la génération et supprime le brouillon, et quand le minuteur voit le changement de génération, il ne fait que relire la base au lieu de réécrire le contenu qui vient d'être enregistré comme brouillon ; (4) porte d'empreinte (\texttt{autosave::draft\_needs\_write}) — rien n'est écrit quand l'empreinte du projet n'a pas changé ou ne peut pas être calculée ; (5) porte de récupération en attente (\texttt{autosave::save\_draft\_unless\_recovery\_pending}) — quand le panneau de récupération contient un candidat non traité, tout le pas s'efface et les octets du candidat restent intacts.
 
+L'enregistrement automatique de l'interface graphique ne peut pas être désactivé : aucune option dans les réglages, aucun interrupteur dans l'interface, aucune entrée MCP --- seul l'intervalle est modifiable. L'intervalle est lu dans l'environnement une seule fois, au câblage de l'application ; le modifier en cours d'exécution n'a aucun effet, il faut redémarrer l'application. La conservation est sans limite et n'est jamais nettoyée : un brouillon endommagé est isolé en \texttt{.corrupt} puis numéroté \texttt{.corrupt.<n>}, et un fichier de réglages endommagé est sauvegardé à côté sous \texttt{settings.json.corrupt-<millis>} ; les deux ne font que s'accumuler. Les trois avertissements d'intervalle --- valeur ramenée à une borne, valeur invalide retombant à 60 secondes et deux variables réglées différemment --- sont écrits en chinois en dur, même sous une autre langue d'interface ; en cas de conflit, la variable principale \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} l'emporte et est nommée dans l'avertissement.
+
+La TUI possède son propre enregistrement automatique, via \texttt{:autosave [on|off|status|now]} : les quatre formes sont prises en charge --- on, off, status (ou sans argument) pour l'état, et now pour un instantané immédiat. Il est désactivé par défaut et, une fois activé, écrit un instantané à \textbf{chaque validation de modification}, et non sur un minuteur de 60 secondes. Les instantanés vont dans le répertoire du projet sous \texttt{<stem>.autosave.yeban} ; sans chemin de projet, dans le répertoire temporaire du système sous \texttt{yeban-tui-<id>.autosave.yeban}. Le nom diffère du brouillon de l'interface graphique, ne les confondez pas : TUI \texttt{.autosave.yeban}, interface graphique \texttt{.yeban.autosave}. Les instantanés ne sont pas nettoyés à l'enregistrement ni à la sortie : une TUI activée les laisse dans le répertoire jusqu'à ce que vous les supprimiez. Les échecs ne sont pas traités de la même façon : \texttt{:autosave now} signale un échec, alors qu'une écriture déclenchée par une modification n'est journalisée qu'en mode verbose et reste silencieuse sinon --- c'est l'implémentation actuelle, consignée telle quelle, sans changement de comportement.
+
 Ouvrir / Restaurer un projet… est également utilisé pour la récupération : après avoir sélectionné un fichier conteneur, l'application restaure la scène de l'historique DAG et le pool d'actifs qui y est enregistré.
+
+Ouvrir / Restaurer un projet... est également utilisé pour la récupération : après avoir sélectionné un fichier conteneur, l'application restaure la scène de l'historique DAG et le pool d'actifs qui y est enregistré.
 \section{Paramètres du projet : taux d'échantillonnage, tempo, chiffrage de mesure}
 
 Dans la catégorie « Nouveau projet » du sélecteur de démarrage, vous pouvez définir quelques bases pour le
@@ -170,18 +339,46 @@ projet vide; ils sont inscrits dans le nouveau projet:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors gamme ou invalide est rejetée avec un message d'erreur (aucun nouveau projet n'est créé, l'erreur est écrite dans le reçu), et non ramenée silencieusement dans le domaine autorisé.
-  \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$.
+  \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$. Une fois le projet ouvert, l'armature se change avec le bouton tonalité/gamme de la barre de transport : chaque clic avance d'une case dans une table de 31 cases --- aucune armature, 15 cases majeures (dièses/bémols de $-7$ à $+7$), 15 cases mineures, puis retour à aucune armature ; c'est la seule entrée graphique pour changer l'armature d'un projet ouvert.
   \item \textbf{Chiffrage de mesure} : numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
-  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer. Il existe aussi un remplacement du taux d'échantillonnage côté périphérique (il ne change que le taux demandé au périphérique, jamais celui du projet) ; voir « Sortie et latence » au chapitre 11.
+
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. Le volet « Nouveau projet » présente ces cinq paliers comme cinq boutons côte à côte (pas une liste déroulante) : celui qu'on clique est retenu, et 48 kHz est allumé par défaut. Le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
+
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet\index{taux d'échantillonnage (sample rate)} ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient du chiffrage de mesure (\texttt{BarGrid}), et la
 grille de timecode depuis le chiffrage de mesure du projet. Lorsqu'un chiffrage de mesure est invalide,
 l'application rapporte la raison précise (le numérateur est hors de l'intervalle 1--32 ou le dénominateur n'est pas l'un de 1, 2, 4, 8, 16 et 32 ; localisé selon la langue de l'interface, le journal garde l'original chinois) au lieu de remplacer discrètement un défaut.
 
-Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). La conversion du timecode dépend de la projection TimecodeGrid : lorsque le chiffrage de mesure est invalide ou qu'il n'y a pas de projection, le timecode revient au texte en ticks et n'invente jamais une lecture en 4/4.
+Le timecode s'affiche au format mesure.temps.tick (par ex. 003.02.001) et se clique pour saisir une position (voir ci-dessous) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; la synchronisation externe de timecode (MTC/SMPTE) n'est pas prise en charge ; Ableton Link n'est pas pris en charge ; MIDI Clock prend en charge la sortie en mode hôte, et en mode esclave Yeban ne met à jour que le BPM affiché dans l'interface, sans modifier le tempo du projet (conditions et limites : voir « Sortie MIDI matérielle et hôte d'horloge » au chapitre 5). La conversion du timecode dépend de la projection TimecodeGrid : lorsque le chiffrage de mesure est invalide ou qu'il n'y a pas de projection, le timecode revient au texte en ticks et n'invente jamais une lecture en 4/4.
+
+Cliquez sur le timecode du transport pour saisir une position, en quatre syntaxes : numéro de mesure (par ex. \texttt{12}), mesure:temps (par ex. \texttt{12:3}), mesure:temps:tick (par ex. \texttt{12:3:240}) et h:m:s (par ex. \texttt{0:01:30}) ; valider y déplace la tête de lecture. h:m:s est converti à taux constant depuis le BPM actuel : dans un projet avec carte de tempo, il peut différer du temps réel d'horloge ; quand le troisième segment vaut 60 ou plus (ou s'écrit sur trois chiffres), il est réinterprété en mesure:temps:tick. Cette version n'a ni option de cadence d'images, ni drop-frame, ni décalage de timecode de début de projet ; il n'y a pas de piste vidéo et la vidéo ne peut être ni importée ni prévisualisée, la synchro film repose donc sur le h:m:s noté dans un lecteur externe plus des marqueurs. À l'import MIDI, les fichiers à division SMPTE sont rejetés avec un message ; les décalages SMPTE FF 54 ne sont pas conservés, seulement comptés comme abandonnés --- un décalage venu d'un projet film se perd en silence à l'import, seul le compte l'indique, à vérifier soi-même.
+
+Le timecode cinéma est expressément absent : pas de format HH:MM:SS:FF, pas de paliers de fréquence d'images, pas de drop-frame, pas de décalage de départ ; le timecode ne parle que mesure.temps.tick. Surfaces voisines SMPTE : un fichier MIDI en division temporelle SMPTE est rejeté bruyamment à l'analyse lors de l'import ; les méta-événements d'offset SMPTE (FF 54) n'ont pas de champ dans le modèle, ils sont abandonnés et comptés (vérifiez le compteur dans le rapport d'import) ; le frame\_rate rapporté aux hôtes ARA/VST3 vaut toujours 0, les plug-ins ne recevant pas de fréquence d'images est donc attendu.
+
+Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). La conversion du timecode dépend de la projection TimecodeGrid : lorsque le chiffrage de mesure est invalide ou qu'il n'y a pas de projection, le timecode revient au texte en ticks et n'invente jamais une lecture en 4/4. Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
+
+Le timecode accepte la saisie pour se positionner (grammaires enregistrées après la sous-section carte de tempo) et sert aussi d'affichage de position, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). La conversion du timecode dépend de la projection TimecodeGrid : lorsque le chiffrage de mesure est invalide ou qu'il n'y a pas de projection, le timecode revient au texte en ticks et n'invente jamais une lecture en 4/4.
 
 Après l'ouverture d'un projet, il y a deux moyens de modifier le chiffrage de mesure : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier, saisir numérateur/dénominateur, par exemple 3/4 ; les barres de mesure se réorganisent selon le nouveau chiffrage tandis que les clips existants conservent leurs ticks) et MCP : \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte des chiffrages de mesure).
+
+La barre de transport comporte aussi une lecture « Tonalité / Gamme » : cliquez dessus (ou Entrée lorsqu'elle a le focus) pour faire défiler l'armure, des altérations $-7$ à $+7$, entre toniques majeures et mineures.
+
+\subsection{Valeurs initiales et valeurs par défaut d'un projet vide}
+
+Le volet « Nouveau projet » du sélecteur de démarrage s'ouvre exactement ainsi : tempo 120, mesure 4/4, pas d'armure, taux d'échantillonnage 48 kHz. Ce ne sont que des valeurs initiales ; chacune se change.
+
+\begin{itemize}
+  \item \textbf{Le taux d'échantillonnage, ce sont cinq boutons côte à côte} : 44.1 / 48 / 88.2 / 96 / 192 kHz sur une seule ligne et celui qu'on clique est retenu ; pas de liste déroulante, pas de saisie d'une valeur Hz arbitraire, et 48 kHz est allumé par défaut.
+  \item \textbf{L'armure est un cycle de 31 crans} : chaque clic avance d'un cran et revient au début après le dernier ; aucune saisie directe. Ordre : 0 = pas d'armure, 1--15 = majeur ($-7$ à $+7$ altérations), 16--30 = mineur ($-7$ à $+7$ altérations).
+  \item \textbf{Tempo au tap} : il faut au moins deux frappes. Un écart de plus de 2 secondes entre deux frappes ouvre une nouvelle série, et seule la dernière compte ; le BPM vient de l'intervalle moyen de cette série et est borné à 20--999.
+  \item \textbf{Pas de double création} : après « Créer un nouveau projet », le bouton principal s'estompe et affiche « Création du projet vide… » ; cliquer encore pendant ce temps ne crée pas de second projet. Succès comme échec sont réécrits sous forme de reçu d'exécution.
+  \item \textbf{Valeurs du modèle pour un projet vide} : taille de bloc 256 frames, format d'échantillon Float32, loi de panoramique equal power $-3$ dB, métronome coupé à volume 100, compte 0 mesure, quantification de scène une mesure, titre \texttt{Untitled}, et le bus maître seul.
+\end{itemize}
+
+Le taux du projet se fixe à la création ; celui du périphérique est autre chose et se règle dans Réglages $\to$ Audio..., où il suit le projet par défaut (voir la partie taux du périphérique et conversion en temps réel dans le dépannage).
 
 \subsection{Changements de chiffrage de mesure et limite du panorama}
 
@@ -190,9 +387,21 @@ Un projet utilise le chiffrage de mesure de niveau supérieur au tick 0 ; les po
 barres de mesure et le timecode lisent \texttt{BarGrid} segment par segment : après un
 passage de 4/4 à 3/4, la longueur de mesure et le timecode suivent la nouvelle mesure à
 partir de ce point. L'indicateur supérieur et l'étiquette de mesure du piano roll
-affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet vide ; un projet non vide les rejette entièrement) et un import Logic. Un changement de mesure ne modifie pas la durée audio ni la
+affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet sans sections, notes, audio ni points d'automatisation ; un projet avec du contenu les rejette entièrement ; un chiffrage de mesure hors limites (numérateur $>32$ ou dénominateur hors de 1/2/4/8/16/32) n'est pas adopté même dans un tel projet : toute la classe est rejetée, avec le motif consigné) et un import Logic. Un changement de mesure ne modifie pas la durée audio ni la
+
+affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet sans
+sections, notes, audio ni points d'automatisation ; tout autre projet les rejette
+entièrement, et un chiffrage hors plage --- numérateur > 32 ou dénominateur hors de
+1/2/4/8/16/32 --- est rejeté entièrement même dans un tel projet, avec le motif
+laissé dans le résumé d'import) et un import Logic. Le
+\texttt{setTimeSignaturePoint} du MCP peut tomber sur n'importe quel tick $\ge$ 1 :
+un point de changement hors ligne de mesure raccourcit la mesure précédente, et
+dans une mesure raccourcie la lecture du timecode refuse les positions qui
+n'existent pas. Un changement de mesure ne modifie pas la durée audio ni la
 longueur des clips, et ne déplace pas les notes ou clips existants. L'axe des temps du
 panorama utilise encore la mesure supérieure ; une carte non vide affiche un avis sur la lacune de mesure. C'est une limitation enregistrée, pas une panne.
+
+L'appel MCP \texttt{setTimeSignaturePoint} n'est pas soumis à la règle de placement de l'interface : un point de chiffrage peut tomber sur n'importe quel tick $\ge 1$, y compris un début qui n'est pas une barre de mesure ; un tel point de changement raccourcit la mesure précédente (le numéro de la mesure suivante est arrondi au supérieur). Dans une mesure raccourcie, le timecode ne lit que les temps qui existent réellement : reconvertir un temps inexistant, ou une lecture au-delà de la partie raccourcie, est rejeté plutôt qu'inventé. Modifier à la main un fichier de projet peut aussi produire une telle mesure raccourcie.
 
 Les lectures de timecode sont à largeur fixe : 3 chiffres pour la mesure (dès 1), 2 pour le temps (dès 1) et 3 pour le tick dans le temps (dès 0), séparés par des points --- « 001.02.240 » désigne mesure 1, temps 2, tick 240. Un numéro de mesure de plus de trois chiffres est écrit en entier, sans troncature.
 
@@ -203,15 +412,26 @@ D'où peut venir l'erreur de chiffrage de mesure invalide : dans le formulaire �
 La valeur Tempo du formulaire « Nouveau projet » n'est que le BPM de base (tick 0). Un projet
 conserve aussi une carte de tempo (\texttt{tempo\_map}) : le tick 0 utilise le BPM de base,
 et un point au tick $>0$ change le tempo à partir de ce tick. L'interface actuelle n'a pas
-d'éditeur de carte de tempo ; la carte ne peut être écrite que par l'appel MCP
-\texttt{setTempoPoint} ou adoptée lors d'un import MIDI. L'export hors ligne, le rendu
+d'éditeur de carte de tempo ; la carte a trois voies d'écriture : l'appel MCP \texttt{setTempoPoint}, un import MIDI
+et un import Logic. Une adoption de tempo par import MIDI ne pose aucun seuil de projet
+vide : des points de tempo lus dans un projet non vide entrent quand même dans la carte,
+ce qui n'est pas symétrique avec les règles de mesure. L'export hors ligne, le rendu
+\texttt{setTempoPoint} ou adoptée lors d'un import MIDI ou Logic dans un nouveau projet.
 master MCP et le transport temps réel utilisent la carte pour la conversion tick--frame :
 l'horloge de transport consomme tempo\_map et change de vitesse à ses points, de sorte que
 le temps entendu et le temps affiché restent alignés.
 
+Absence explicite : Yeban n'a ni détection de temps dans l'audio ni import de fichier beat accessible à l'utilisateur. Les fichiers d'horodatages beat (CSV / beats.json) n'existent que comme code de couche modèle non raccordé, sans point d'entrée GUI, CLI ou MCP : l'utilisateur ne peut donc pas les importer ; ne considérez ni l'un ni l'autre comme une fonction existante. La carte de tempo ne comporte aucune déduction de mesure : ni le premier temps (downbeat) ni la mesure ne peuvent être déduits de l'audio ou d'un fichier beat. Les points de coupe onset utilisés pour découper l'audio ne sont eux aussi que des frontières de tranches, pas une grille de temps, et ils ne détectent pas le BPM.
+
+Le tap tempo ne fait que remplir le tempo d'un nouveau projet dans le sélecteur de démarrage et ne modifie jamais un projet existant : un écart de plus de 2 secondes entre deux frappes réinitialise la série et abandonne les frappes précédentes ; le résultat est calculé à partir de l'intervalle moyen entre la première et la dernière frappe de la série en cours et borné à 20--999 BPM. La sémantique d'écriture de \texttt{setTempoPoint} est la suivante : \texttt{tick} doit être $\ge 1$, et le tick 0 est une erreur---utilisez \texttt{setTempo} pour le tempo de base ; \texttt{bpm} à \texttt{null} supprime le point de tempo à ce tick, et supprimer un point inexistant est une erreur ; un \texttt{bpm} numérique doit être dans 20--999.
+
 Le taux d'échantillonnage du projet n'est pas celui de l'export. Dans la boîte d'export WAV de la GUI, le champ du taux d'échantillonnage suit le projet tant qu'il est vide ou vaut \texttt{auto} (\texttt{project.sample\_rate()}) ; une valeur en Hz concrète remplace le taux de cet export (avec rééchantillonnage s'il diffère). Ce remplacement ne concerne que cette sortie et n'est jamais réécrit dans le projet, donc le taux audio du projet reste inchangé. L'outil MCP \texttt{yeban\_render\_master} emploie un \texttt{sampleRate} explicite par la même voie.
 
+Règles de tempo et de code temporel : le code temporel du transport accepte la saisie pour se positionner en quatre grammaires --- numéro de mesure seul, mesure:temps, forme en trois parties séparées par deux-points et BBB.BB.TTT ; dans la forme en trois parties, un dernier groupe $\geq$60 ou écrit sur 3 chiffres signifie mesure:temps:tick, sinon heures:minutes:secondes. Une saisie invalide est signalée bruyamment et ne déplace pas la tête. Heures:minutes:secondes se convertit au BPM de base, sans intégrer la carte de tempo --- exception explicite. Le tap tempo ne remplit que le tempo du nouveau projet dans le sélecteur de démarrage : au moins 2 tapes, un écart $>$2000 ms relance la série, on prend la moyenne sur l'étendue totale et le résultat est borné à 20--999, contrairement à l'édition BPM du transport qui rejette bruyamment les valeurs hors plage. Le BPM par défaut est 120 ; l'affichage montre deux décimales, accepte les décimales et n'est que le \texttt{project.bpm} de base --- avec une carte de tempo, il ne suit pas le tempo à la tête de lecture. MCP \texttt{setTempo} écrit le tempo de base et \texttt{setTempoPoint} les points de la carte : \texttt{bpm} \texttt{null} supprime un point, une clé absente n'est pas une suppression, tick $\geq$1, et supprimer un point absent est une erreur. La carte de tempo est constante par morceaux, avec des sauts et sans rampes.
+
 \screenshot{ch02-new-project-details}{Le formulaire « Nouveau projet » montrant les quatre entrées : tempo, armature, chiffrage de mesure et taux d'échantillonnage}
+
+Côté projet, \texttt{audio\_config.block\_size} a cinq crans (64/128/256/512/1024 frames) ; le remplacement de tampon du périphérique en a six (jusqu'à 2048 frames), voir le chapitre 11.
 
 \section{Thèmes et apparence}
 
@@ -219,38 +439,53 @@ Les couleurs et la texture de l'interface se changent depuis le menu Paramètres
 
 \begin{itemize}
   \item \textbf{Paramètres $\to$ Thème} : huit palettes d'exécution ; le thème courant est coché dans le menu, le changement est immédiat et il est enregistré dans le fichier de réglages, donc repris au prochain lancement.
-  \item \textbf{Paramètres $\to$ Texture} : Plat / Physique, deux réglages qui ne changent que le relief des contrôles, pas les couleurs ; valable pour cette session seulement, jamais enregistré dans le fichier de réglages.
+  \item \textbf{Paramètres $\to$ Texture} : Plat / Physique, deux réglages qui changent la matière et le relief des contrôles, et ajustent certains jetons de couleur de surface, d'accent et de texte ; ils ne changent pas le thème choisi. Plat est le réglage par défaut ; Physique ne s'applique qu'à Brand / Default, les autres thèmes s'affichent automatiquement en Plat ; valable pour cette session seulement, jamais enregistré dans le fichier de réglages.
 \end{itemize}
 
-Les huit thèmes (nom du menu → valeur de lancement) : Par défaut (\texttt{default}), Marque (\texttt{brand}), Amarre d'encre (\texttt{inkmoor}), Fumée solitaire (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Natif (\texttt{native}). Le thème par défaut est la palette \texttt{yeban} ; \texttt{--theme yeban} est un alias du même thème.
+Les huit thèmes (nom du menu → valeur de lancement) : Par défaut (\texttt{default}), Marque (\texttt{brand}), Amarre d'encre (\texttt{inkmoor}), Fumée solitaire (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Natif (\texttt{native}). Le thème par défaut est la palette \texttt{yeban} ; \texttt{--theme yeban} est un alias du même thème. Par origine, ils se répartissent en deux groupes : \texttt{default} (c'est-à-dire \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} et \texttt{plume} sont des valeurs de couleur codées en dur dans les jetons d'interface ; \texttt{material}, \texttt{fluent}, \texttt{cupertino} et \texttt{native} prennent les couleurs de la \texttt{Palette} intégrée de Slint. \texttt{native} prend en fait aussi les couleurs de \texttt{Palette} ; il ne suit pas le réglage de contraste élevé du système.
 
 Au démarrage, le thème est décidé dans cet ordre : l'argument de lancement \texttt{--theme} d'abord, puis le thème choisi en dernier dans le menu, et enfin le thème par défaut. Notez que \texttt{--theme} ne fait que remplacer le thème pour ce lancement et n'est pas enregistré ; pour conserver un choix, sélectionnez-le dans le menu. La valeur initiale de la texture vient de même de l'argument de lancement \texttt{--texture} (\texttt{flat} / \texttt{physical}).
 
-Ce qui n'existe pas, inutile de le chercher : pas de bascule sombre / clair en un clic — une palette claire est seulement enregistrée, on ne peut pas y passer à l'exécution — et pas de réglage de taille de police. Notez aussi que \texttt{--theme} choisit une palette d'exécution, un niveau différent du style Slint choisi à la compilation (fixé à la construction par \texttt{SLINT\_STYLE}) ; l'un ne remplace pas l'autre.
+Ce qui n'existe pas, inutile de le chercher : pas de bascule sombre / clair en un clic — une palette claire est seulement enregistrée, on ne peut pas y passer à l'exécution — et pas de réglage de taille de police. Notez aussi que \texttt{--theme} choisit une palette d'exécution, un niveau différent du style Slint choisi à la compilation (fixé à la construction par \texttt{SLINT\_STYLE}) ; l'un ne remplace pas l'autre. De même, il n'y a pas de mode contraste élevé, pas de réglage d'échelle de l'interface / d'échelle de taille de police, et pas d'interrupteur de réduction des animations (reduce motion).
 
+Ce qui n'existe pas, inutile de le chercher : pas de bascule sombre / clair en un clic — une palette claire est seulement enregistrée, on ne peut pas y passer à l'exécution — et pas de réglage de taille de police ; il n'y a pas non plus, pour l'instant, de mode à contraste élevé (ce mode n'est pas encore implémenté). Notez aussi que \texttt{--theme} choisit une palette d'exécution, un niveau différent du style Slint choisi à la compilation (fixé à la construction par \texttt{SLINT\_STYLE}) ; l'un ne remplace pas l'autre.
+
+
+\section{Lecteur d'écran et accessibilité au clavier}
+
+L'interface rejoint l'arbre d'accessibilité du système d'exploitation (AccessKit) grâce à la prise en charge d'accessibilité de Slint, de sorte qu'un lecteur d'écran voit les rôles, les étiquettes et les actions par défaut des contrôles plutôt que des pixels. La convention d'annotation est la suivante : les contrôles interactifs portent un \texttt{accessible-role} (button, slider, switch, tab, etc.), un \texttt{accessible-label} (l'étiquette prononcée par le lecteur d'écran, avec des indications de raccourci comme « Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y) ») et un \texttt{accessible-id} stable ; les contrôles principaux portent en outre \texttt{accessible-action-default}, et le déclencher depuis le lecteur d'écran équivaut à cliquer. Mesuré dans le code actuel, les fichiers d'interface contiennent 804 \texttt{accessible-label}, 815 \texttt{accessible-role} et 420 \texttt{accessible-action-default}.
+
+Les changements d'état sont annoncés par des bannières : la bannière de reçu d'opération et celle d'erreur du moteur portent toutes deux le rôle banner (\texttt{toast-banner} / \texttt{engine-error-banner}), de sorte que le lecteur d'écran prononce une nouvelle bannière comme notification d'état au lieu de laisser chercher dans la barre d'état.
+
+Côté clavier, les zones de focus (FocusScope) répartissent la propriété du clavier entre les panneaux ; les raccourcis globaux et les règles de passage quand un champ de texte a le focus sont au chapitre 9. Presque chaque action de transport et d'édition cliquable a aussi un raccourci ou une entrée dans la palette de commandes.
+
+Pour auditer la liste des éléments, l'option de lancement \texttt{--dump-elements} imprime le registre sémantique des éléments sur la sortie standard, un élément par ligne dans un ordre stable, prêt à comparer point par point avec ce que voit le lecteur d'écran.
+
+Trois autres points d'entrée ont leur place ici : l'argument de lancement \texttt{--print-theme} affiche le thème demandé, la source de palette effective et le style Slint réellement compilé dans ce binaire, et c'est le seul moyen de distinguer la palette d'exécution du style de compilation \texttt{SLINT_STYLE} ; la mise à l'échelle de l'interface suit le \texttt{scale_factor} du système, les valeurs invalides retombent à 1.0, et il n'existe aucun réglage propre d'échelle ou de taille de police (ni commutateur CLI, ni option, ni variable d'environnement) ; le sous-menu \textbf{Paramètres $\to$ Langue} liste neuf entrées (中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch), la langue courante est cochée, et un choix bascule aussitôt et est enregistré dans \texttt{settings.language} pour le prochain lancement.
 
 \section{Annuler, c'est versionner : la machine à remonter le temps des versions}
 
 Yeban n'a pas de fonction « historique des versions » à part : chaque modification est un commit, et annuler comme refaire ne font que déplacer le long de cette chaîne de commits.
 
 \begin{itemize}
-  \item \textbf{Annuler} : Cmd/Ctrl+Z ; \textbf{Rétablir} : Cmd/Ctrl+Shift+Z (sous Windows/Linux, Ctrl+Y refait aussi).
+  \item \textbf{Annuler} : Cmd/Ctrl+Z ; \textbf{Rétablir} : Cmd/Ctrl+Shift+Z (Cmd+Y et Ctrl+Y refont aussi sur toutes les plateformes, macOS compris).
   \item \textbf{Machine à remonter le temps des versions (Undo Tree)} : Édition $\to$ Machine à remonter le temps des versions (Undo Tree)...; Cmd/Ctrl+Shift+H l'ouvre également.
 \end{itemize}
 
 Quand il n'y a rien à annuler ni rien à refaire, les boutons \textbf{Annuler} et \textbf{Rétablir} de la barre de transport s'assombrissent et ne sont pas cliquables : l'état actif utilise la couleur d'accent du thème, l'état inactif le ton atténué (\texttt{skin-text-dim}) ; l'action par défaut d'accessibilité n'est en revanche pas bloquée : un lecteur d'écran peut donc la déclencher tant que le bouton est désactivé (l'hôte refuse bruyamment en cas d'historique vide). L'état n'est pas deviné par l'interface : après chaque commit, l'hôte écrit les deux booléens « annulation possible » et « rétablissement possible » à partir de la lecture de la pile d'annulation, et les boutons ne suivent que ces valeurs. Les étiquettes de lecteur d'écran sont ``Annuler (Cmd/Ctrl+Z)'' et ``Rétablir (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
-La machine à remonter le temps des versions ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum: cliquez sur n'importe quel nœud de version dessiné pour
-rendre le projet à cet état; les versions des branches anonymes ne sont pas dessinées. S'il y a trop d'anciennes versions pour tenir à l'écran, le panneau indique combien
-n'ont pas été dessinées au lieu de laisser croire que tout est affiché. La vue des branches n'est pas encore câblée dans cette version : impossible ici de changer de branche ou de créer un commit. Le graphe d'historique est sauvegardé avec le projet, mais ne conserve par défaut que \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) et élimine les plus anciens à chaque écriture ; les anciennes versions ne sont donc pas conservées indéfiniment.
+La machine à remonter le temps des versions ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum (tête de branche comprise) : cliquez sur n'importe quel nœud de version dessiné pour
+rendre le projet à cet état ; depuis la tête de branche, cliquer le nœud dessiné le plus éloigné annule au plus 5 pas d'un coup. Les versions des branches non actives ne sont pas dessinées ; quand une branche anonyme (\texttt{anon-*}) est la branche active, sa chaîne des premiers parents est dessinée comme celle de n'importe quelle branche. S'il y a trop d'anciennes versions pour tenir à l'écran, le panneau indique combien
+n'ont pas été dessinées au lieu de laisser croire que tout est affiché. La vue des branches n'est pas encore câblée dans cette version : impossible ici de changer de branche ou de créer un commit. Le graphe d'historique est sauvegardé avec le projet, mais ne conserve par défaut que \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) et élagage vers cette limite à chaque écriture ; les anciennes versions ne sont donc pas conservées indéfiniment. Les candidats à l'élagage sont uniquement les commits atteignables depuis une seule tête de branche (les ancêtres partagés de plusieurs branches et les têtes elles-mêmes ne sont jamais élagués), du moins profond au plus profond : après une bifurcation anonyme, les commits annulés de l'ancienne branche sont exactement ces candidats et peuvent être élagués bien qu'ils soient plus récents que l'historique partagé ; ce n'est pas « le plus ancien global d'abord ». S'il y a trop peu de candidats, on élagage moins : 1024 est une cible, pas un plafond dur, et le graphe peut rester au-dessus.
 
-Tous les 256 commits, une référence d'instantané est également inscrite (\texttt{SNAPSHOT\_INTERVAL}) : ce n'est qu'un condensé déterministe des ops, sans charge d'instantané, et il n'existe aucun chemin de restauration depuis un instantané — l'annulation profonde rejoue les ops une à une le long du premier parent.
+Tous les 256 commits, une référence d'instantané est également inscrite (\texttt{SNAPSHOT\_INTERVAL}) : ce n'est qu'un condensé déterministe des ops, sans charge d'instantané, et il n'existe aucun chemin de restauration depuis un instantané — l'annulation profonde rejoue les ops une à une le long du premier parent. Considérez-la comme un repère de contrôle du déterminisme, non comme une sauvegarde ni un point de restauration auquel revenir.
 
 Continuer à éditer après une annulation dérive une \textbf{branche anonyme} depuis la version
 où vous êtes revenu (nommée \texttt{anon-<ULID de commit>}) : l'ancienne tête de branche
-reste en place comme un îlot en lecture seule, et les opérations annulées sont conservées
-définitivement au lieu d'être jetées. Annuler ne fait donc que reculer le curseur, cela ne
+reste en place comme un îlot en lecture seule, et les opérations annulées sont soumises à la même élimination à 1024 commits et jetées ensuite. Annuler ne fait donc que reculer le curseur, cela ne
 supprime jamais l'historique.
+
+reste en place comme un îlot en lecture seule, et les opérations annulées restent sur l'ancienne tête de branche. Déplacer le curseur ne supprime en soi aucun commit ; mais, comme indiqué ci-dessus, l'élagage de l'historique peut finir par retirer ces commits à tête unique, ils ne sont donc pas conservés définitivement. Annuler ne fait que reculer le curseur ; la suppression n'a lieu que lors de l'élagage au-delà de la limite.
 
 Une même opération ne peut pas être annulée deux fois : l'annulation remonte la chaîne des
 premiers parents de la tête de branche courante, où chaque opération n'apparaît qu'une
@@ -259,32 +494,58 @@ plus d'historique à annuler.
 
 Les versions des branches anonymes ne sont pas dessinées dans la machine à remonter le
 temps, donc elles ne sont pas cliquables non plus — les versions d'une branche non active
-sont actuellement inaccessibles : le changement de branche n'est pas câblé, on ne peut donc
+sont actuellement indisponibles : le changement de branche n'est pas câblé, on ne peut donc
+
+Les versions des branches non actives (y compris une branche anonyme qui n'est plus active) ne sont pas dessinées dans la machine à remonter le
+temps, donc elles ne sont pas cliquables non plus et sont actuellement inaccessibles : le changement de branche n'est pas câblé, on ne peut donc
 pas repartir de l'une d'elles. Seuls les nœuds dessinés sont des versions
 vers lesquelles on peut revenir d'un clic.
 
 Si vous modifiez après avoir annulé, la modification ouvre une nouvelle branche : les versions annulées sur l'ancienne branche ne sont plus accessibles — ni par rétablir, ni en cliquant dans la machine de temps ; le panneau ne dessine que la première chaîne parente de la branche active.
 
 
-L'étiquette d'un nœud est le message du commit, et non un numéro de version, une date ou un rang ; deux commits au message identique ou vide sont indiscernables sur le graphe. À la réouverture, l'application redéduit le curseur à partir du document enregistré et du graphe d'historique : un état annulé mais non rétabli avant la fermeture reste annulé après la réouverture — et reste rétablissable. Un nouveau projet part d'un historique vide, et ouvrir un autre projet bascule sur le graphe de ce projet ; il n'existe aucune action « effacer l'historique ». Le libellé « annulation non câblée » du panneau ne contredit pas le manuel : cliquer sur un nœud déplace seulement le curseur — les anciens commits restent rétablissables — alors que « annulation » dans le panneau désignerait la soumission d'une action d'annulation ou de bascule de branche, qui n'est pas câblée. La limite de 10\,000 pas par action d'annulation ou de rétablissement ne concerne que les appels MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} : l'interface graphique ne peut pas l'atteindre (saut de nœud limité à 6 pas, clavier pas à pas).
+L'étiquette d'un nœud est le message du commit, et non un numéro de version, une date ou un rang ; deux commits au message identique ou vide sont indiscernables sur le graphe. À la réouverture, l'application redéduit le curseur à partir du document enregistré et du graphe d'historique : un état annulé mais non rétabli avant la fermeture reste annulé après la réouverture — et reste rétablissable. Un nouveau projet part d'un historique vide, et ouvrir un autre projet bascule sur le graphe de ce projet ; il n'existe aucune action « effacer l'historique ». Le libellé « annulation non câblée » du panneau ne contredit pas le manuel : cliquer sur un nœud déplace seulement le curseur — les anciens commits restent rétablissables — alors que « annulation » dans le panneau désignerait la soumission d'une action d'annulation ou de bascule de branche, qui n'est pas câblée. Une seule action d'annulation ou de rétablissement est plafonnée à 10\,000 pas. Le paramètre \texttt{steps} des appels MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} vaut 1 par défaut, un 0 explicite est illégal et rejeté, et la plage effective est 1..=10\,000 (les valeurs supérieures s'exécutent comme 10\,000). L'interface graphique peut aussi atteindre le plafond : le clavier avance pas à pas et un clic de nœud depuis la tête de branche annule au plus 5 pas, mais après une annulation profonde, cliquer un nœud supérieur rétablit jusqu'à 10\,000 pas d'un coup.
 
 Lorsqu'il n'y a rien à annuler ou à rétablir, les boutons \textbf{Annuler} et \textbf{Rétablir} de la barre de transport s'assombrissent et ne sont pas cliquables.
 
 Les boutons « Annuler une étape » et « Rétablir une étape » de la fenêtre de la machine à remonter le temps se comportent autrement : sans historique à annuler ou à rétablir, ils affichent « Rien à annuler » / « Rien à rétablir » et s'assombrissent, mais un clic envoie quand même un pas d'annulation ou de rétablissement, et si l'hôte refuse, il l'annonce clairement dans la barre d'état et dans le reçu du module. Seuls les deux boutons de la barre de transport sont réellement désactivés et non cliquables.
 
+Le versionnage, c'est le graphe de commits et rien d'autre : il n'y a ni versions nommées, ni points de contrôle nommés, ni marqueurs de jalon — pour garder un jalon avec un nom, enregistrez une copie du fichier de projet via « Enregistrer sous ». Pour comparer deux versions d'un arrangement, l'outil MCP \texttt{compare\_song\_snapshots} confronte deux instantanés Songmap (le résultat de \texttt{get\_song\_overview}, transmis tel quel) en comparaison A/B, en listant les écarts par mesure et les ajouts/suppressions ; il est en lecture seule et ne modifie pas le projet.
+
+Les limites et la surface de refus de la validation, de l'annulation et du rétablissement sont consignées ici ensemble. Une validation porte au plus 250000 sous-opérations (\texttt{MAX\_COMMIT\_OPS}) ; dépasser la limite est refusé bruyamment (\texttt{BatchTooLarge}), jamais tronqué en silence, et la sortie est de valider par lots (chaque lot reste un pas d'annulation) ou de réduire la sélection. Un seul appel MCP à \texttt{yeban\_undo}/\texttt{yeban\_redo} annule ou rétablit au plus 10000 pas (\texttt{MAX\_STEPS}), et \texttt{steps} vaut 1 par défaut ; \texttt{steps} doit être un entier d'au moins 1 --- 0, un nombre négatif ou un non-entier est rejeté comme \texttt{InvalidParameterRange}, et une valeur supérieure à 10000 est ramenée et exécutée comme 10000 pas. Quand une annulation ou un rétablissement est refusé, la raison appartient à la surface \texttt{UndoRefusal} : \texttt{NoHistory} (plus d'historique à annuler), \texttt{NoRedo} (rien à rétablir, le curseur est déjà en tête), \texttt{NoBranch} (la branche active n'est pas dans le graphe de commits, non initialisé ou endommagé de l'extérieur), \texttt{NotAtCommitBoundary} (la position d'annulation ne tombe pas sur une frontière de commit), \texttt{Model} (la couche modèle a refusé, le projet reste inchangé), \texttt{StateMismatch} (la pile de rétablissement ne correspond plus au projet actuel --- typiquement après avoir enregistré un projet annulé puis l'avoir rouvert, le rétablissement est alors refusé), \texttt{RolledBack} (une annulation ou un rétablissement en plusieurs pas a échoué en cours de route, tout le lot est annulé, le projet et le curseur reviennent à l'état d'avant le lot), \texttt{Serialization} (l'écriture du conteneur du projet a échoué) et \texttt{BatchTooLarge} (une validation portait plus de sous-opérations que la limite). Les étiquettes de branche \texttt{main} et \texttt{无分支} du panneau d'historique et de la barre supérieure sont des identifiants fixes : la branche principale affiche toujours \texttt{main} et, sans branche active, toujours \texttt{无分支} ; les deux gardent leur texte d'origine et ne sont pas localisées, les neuf langues de l'interface montrent ces deux littéraux.
+
+Les modifications IA/MCP qui passent par la voie des propositions n'atteignent la ligne principale qu'une fois fusionnées. La surface MCP de cette relecture compte trois outils : \texttt{yeban\_list\_proposals} (lecture seule ; liste les propositions non fusionnées, avec filtre optionnel par \texttt{kind}), \texttt{yeban\_merge\_proposal} (exige \texttt{proposalId} ; \texttt{commitMessage} est optionnel ; la fusion modifie le projet actif en mémoire, vérifiez donc \texttt{persisted} dans le reçu et enregistrez le projet quand il vaut false) et \texttt{yeban\_reject\_proposal} (exige \texttt{proposalId} et un \texttt{reason} non vide ; la proposition est rejetée et archivée). Les outils créateurs de propositions qui acceptent \texttt{autoMerge} valent false par défaut : ils créent seulement la proposition et laissent le projet inchangé en attente de fusion ; \texttt{autoMerge} true fusionne dans le même appel au lieu d'attendre une étape de fusion séparée.
+
+La collaboration s'arrête là : Yeban n'a ni fils de commentaires dans le projet, ni annotations épinglées à la ligne temporelle ou aux pistes, ni édition simultanée multi-utilisateur. Ne cherchez pas de zone de réponse sur une proposition ou un nœud de version --- relire une proposition, c'est la fusionner ou la rejeter, pas en discuter dans un fil au sein du projet.
+
 \screenshot{ch02-undo-tree}{Le graphique Undo Tree avec un noeud historique sélectionné et surligné}
+
+\subsection{Aperçu de l'accessibilité}
+
+Les identifiants d'accessibilité suivent la convention \texttt{<zone>-<indice>-<contrôle>} (par exemple \texttt{track-N-trim}). Les contrôles focalisables et étiquetés peuvent être atteints et nommés par un lecteur d'écran ; tous les affichages visibles n'ont pas de rôle pour lecteur d'écran. Le tableau ci-dessous est un instantané de l'état actuel et ne promet pas une couverture complète (le code compte 827 affectations littérales \texttt{accessible-id} et 71 \texttt{a11y-id}).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Affichage du panoramique (arrangement) & Info-bulle au survol seulement, pas de rôle lecteur d'écran \\
+Boutons annuler/rétablir & Étiquettes pour lecteur d'écran, voir ci-dessus \\
+\end{tabular}
+
+Une proposition (Musical PR) est dans l'un de trois états, open/merged/rejected : l'enregistrement du rejet est conservé, pas supprimé. Il y a neuf types (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze) ; chaque proposition est construite sur une branche isolée \texttt{ai/proposal-\{ulid\}}, et le tiroir des propositions ne liste que les propositions non fusionnées. Les quatre outils MCP de propositions : \texttt{yeban\_list\_proposals} est en lecture seule, ne liste que les non fusionnées, peut filtrer par kind et rejette bruyamment un kind illégal ; \texttt{yeban\_merge\_proposal} et \texttt{yeban\_reject\_proposal} fusionnent et rejettent ; \texttt{yeban\_audition\_proposal} rend une audition dryRun, seconds par défaut 10 dans la plage (0,30], sans changer le graphe ni écrire sur le disque. Les propositions non fusionnées sont stockées dans le segment de conteneur \texttt{proposals.json} et restaurées à la réouverture avec le même id ; les fusionnées/rejetées ne sont pas stockées. La fusion tente encore d'appliquer les ops quand la base a bougé, et un conflit signale bruyamment CONFLICT ; fusionner à nouveau est idempotent (alreadyMerged), une proposition rejetée ne peut pas être fusionnée et une fusionnée ne peut pas être rejetée ; accepter/abandonner dans la GUI n'a ni message de commit ni motif de rejet à saisir. Il n'y a ni entité de commentaire, ni synchronisation cloud, permissions ou édition multi-utilisateur en temps réel : partager, c'est envoyer un seul fichier conteneur \texttt{.yeban} et le recevoir modifié. L'enregistrement prend un verrou d'écriture exclusif et un conflit signale PROJECT\_LOCKED ; quand deux personnes ouvrent le même projet sur un lecteur partagé, le second enregistrement est refusé.
+
 
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]
 \centering
-\caption{Sections of this chapter $\to$ in-app help anchors}
+\caption{Sections de ce chapitre $\to$ sujets d'aide (hors de l'application)}
 \label{tab:ch02-help}
 \begin{tabular}{ll}
 \hline
-Section & Help topic \\
+Section & Sujet d'aide \\
 \hline
+Huit entrées dans le menu Fichier & \texttt{project-file-menu} \\
+
 Sept entrées dans le menu Fichier & \texttt{project-file-menu} \\
+Association de fichiers et ouverture par double-clic & \texttt{file-association} \\
 Le choix du projet de démarrage & \texttt{project-startup-chooser} \\
 Sauver est atomique & \texttt{project-atomic-save} \\
 Fichiers de projet et le groupe d'actifs & \texttt{project-container-assets} \\

@@ -9,6 +9,8 @@
   \item[asset pool] The collection of samples/materials embedded in a project, addressed by content hash. 资产池.
   \item[content hash] The SHA-256 identity of an asset in the pool. 内容哈希.
   \item[track] One row/path in the arrangement area, carrying clips and a device chain. 轨道.
+  \item[freeze] Rendering a track offline into a baked audio signal (bake) and playing back from the bake; while frozen, content changes are locked, but volume, pan, send gain, mute and solo stay adjustable. 冻结.
+  \item[bounce] Placing already-rendered audio clips onto a target audio track, automatically muting the source track in the same undoable batch. 原地并轨.
   \item[master bus] The special track to which all tracks sum; it produces no file in stem export but is named in the skipped list. 主总线.
   \item[clip] A segment of MIDI notes or audio on the timeline. 片段.
   \item[section] A structural segment of the arrangement; modeled by SectionV3. 节.
@@ -23,13 +25,18 @@
   \item[snap] Snapping a move or drop point to the nearest grid line; off means free movement. 吸附.
   \item[step editing] Entering notes one fixed step at a time. 步进编辑.
   \item[playhead] The time cursor marking the current playback/edit position. 播放头.
+  \item[playback marker] A location point on the timeline, added, jumped to, renamed and deleted from the right of the transport bar and saved with the project; distinct from section markers and punch points. 播放标记.
   \item[transport bar] The top bar with play/pause, stop, return to start, cycle, metronome and tempo controls. 走带栏.
   \item[punch-in / punch-out] The punch range on the transport bar: recording starts at the punch-in point and stops at the punch-out point; punch-in-ticks of -1 means no punch is set. 打点入 / 打点出.
-  \item[metronome / count-in] The metronome is a continuous beat during playback (toggled with Cmd/Ctrl+Alt+N); the count-in is a pre-record count (toggled with Cmd/Ctrl+Alt+D, ToggleCountIn). The two are controlled separately. 节拍器与预备拍.
+  \item[metronome / count-in] The metronome is a continuous beat during playback (toggled with Cmd/Ctrl+Alt+N); the count-in is a pre-record count, not a switch but a 0/1/2-bar cycle (Cmd/Ctrl+Alt+D, ToggleCountIn). The two are controlled separately. 节拍器与预备拍.
   \item[cycle / loop] Repeated playback over a selected range; key C. 循环.
   \item[tempo] Playback speed expressed in BPM. 速度.
+  \item[tempo map] A table of tempo changes by tick: tick 0 uses the project base BPM, and a point at tick $>0$ switches to its BPM from that tick on. 速度图.
+  \item[elastic stretch] A clip-level audio transform that changes playback duration and fade length without changing pitch or the audio data; the ratio lives in \texttt{stretch\_ratio} and does not follow the tempo map. 弹性拉伸.
   \item[beat] The basic musical time unit; the time signature counts beats per bar and their value. 拍.
   \item[time signature] Beats per bar and the beat value. 拍号.
+  \item[tempo map] Tempo changes at ticks greater than 0 (\texttt{tempo\_map}); tick 0 uses the base BPM. 速度图.
+  \item[time signature map] Meter changes at ticks greater than 0 (\texttt{time\_signature\_map}); tick 0 uses the top-level meter. 拍号映射.
   \item[bar] A time unit defined by the time signature. 小节.
   \item[tick] The smallest timecode unit; timecode reads BBB.BB.TTT and the last group is ticks, at PPQ 960. tick.
   \item[timecode] A BBB.BB.TTT position readout: bar (3 digits), beat (2 digits), tick (3 digits). 时间码.
@@ -45,6 +52,7 @@
   \item[filter] A synthesizer module shaping the spectrum. 滤波器.
   \item[envelope] A parameter contour over time, e.g.\ an amplitude envelope. 包络.
   \item[LFO] A low-frequency oscillator used for vibrato, filter sweep and other periodic modulation. 低频振荡器.
+  \item[macro] A knob on a track that drives several target parameters at once through its mappings; its position runs from 0 to 1 and arrives with the track preset. 宏.
   \item[drum machine] A step-grid editor for percussion notes; pattern length sets the loop length. 鼓机.
   \item[preset] A saved and reloadable combination of device parameters. 预设.
   \item[SFZ] A sampled-instrument description format; Yeban can load SFZ files. SFZ.
@@ -53,11 +61,15 @@
   \item[mixer console] A bottom tab with one channel strip per track; opened with X / F8. 混音控制台.
   \item[channel strip] The volume, pan, inserts and sends controls for one path in the mixer. 通道条.
   \item[insert chain] Effects placed in series on a channel's signal path. 插入链.
+  \item[sidechain] A key input driven by another track's signal, driving the destination track's compressor or noise-gate detector; the key signal itself never enters the destination track's mix. 侧链.
+  \item[ducking (Ducker)] A noise-gate mode (mode 2): when the key signal is loud, the destination track is pushed down by one range value; see also sidechain. 闪避.
   \item[send] A copy of one path's signal routed to a bus. 发送.
+  \item[sidechain] Using one track's signal as the key that drives another track's compressor (or other processor); the key is taken after the source track's insert chain, before pan. 侧链.
   \item[bus] A path that receives and sums several sends. 总线.
+  \item[aux return track] A track that receives and sums sends (model kind AuxReturn); the new-track menu literal is ``+ New Aux Bus Track''. Unlimited in number per project; skipped by default in stem export and exported only with includeBuses: true set explicitly. 辅助返回轨.
   \item[control room] A right-hand panel with master monitoring and loudness readings; F4 toggles it. 监听控制室.
   \item[input monitoring] Live monitoring of the selected input port while recording. 输入监听.
-  \item[mute / solo] Track-header switches: silence the track / listen only to the track. 静音 / 独奏.
+  \item[mute / solo] Track-header switches: mute silences the track; solo: once any track is soloed, every track that is neither soloed nor solo-safe is muted; several tracks can be soloed at once, solo-safe tracks keep sounding, and mute wins over solo. 静音 / 独奏.
   \item[automation] A recorded and replayed parameter-over-time curve; Cmd/Ctrl+Shift+A shows its lane. 自动化.
   \item[clip launch matrix] The Live Launch Workspace (Session view), triggering clips from a grid; Tab switches views when the main canvas is focused, F5 only shows the Session view. Clip 激发矩阵.
   \item[lane] One horizontal row for a single parameter, e.g. an automation lane or the velocity lane; each lane draws one curve. 泳道.
@@ -70,18 +82,35 @@
   \item[stems] Audio files exported one per track. 分轨.
   \item[sample rate] Samples per second, e.g. 44.1 kHz; the audio-clock reference in project settings. 采样率.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.
-  \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; checked against the target on export. 响度.
+  \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; normalised only when the CLI or MCP explicitly supplies a target, otherwise nothing is normalised. 响度.
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
   \item[project archiving] Packaging a project with the materials it needs. 工程打包.
   \item[import] Reading an external MIDI or audio file into the project as a clip or an asset. 导入.
-  \item[project archive] Packaging a project with the materials it needs. 工程打包.
   \item[template] A reusable project skeleton used for New from Template or Save As Template. 模板.
   \item[recent projects] The locally recorded list of recently opened projects. 最近打开.
   \item[MissingSample] An SFZ or sample file on disk that cannot be found when saving or exporting (not found, unreadable, path escape, unsupported format), or a legacy path-mapping reuse failure; recorded as sfz_missing / sample_missing, the save is not refused, and the receipt names the missing count and first reason. 缺失样本.
   \item[receipt] The measured-summary output produced after an operation, e.g.\ a stem-export receipt. 回执.
+  \item[slice] A segment cut from an audio file at a boundary; the batch slicer writes one WAV per slice and one SFZ region per slice. 切片.
+  \item[slice point] The boundary between two slices; detected from onsets by default, or set explicitly in seconds with \texttt{--slice-cuts}. 切片点.
+  \item[onset] The detected start of a sound event, used as the default cut point; not the same as the transient itself. 起音点.
+  \item[transient] The short, high-energy attack at the start of a sound; a slice point usually sits near it, but the two terms are not interchangeable. 瞬态.
+  \item[trigger] The MIDI event that starts a region or drum voice; SFZ \texttt{trigger} accepts \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} and \texttt{legato}. 触发.
+  \item[choke] A rule where one voice silences another, such as a closed hi-hat choking open hi-hats; Yeban's drum machine has no other choke group. 截断.
+  \item[one-shot] A sample that plays from start to end and ignores note-off; SFZ \texttt{loop\_mode=one\_shot}. 一次性采样.
   \item[TUI] The terminal-user-interface entry point. TUI.
   \item[CLI] The command-line entry point, e.g.\ \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI.
   \item[MCP] The Model Context Protocol entry point exposing Yeban's \texttt{yeban_*} tool set. MCP.
   \item[ULID] A sortable unique-identifier representation used for entities. ULID.
   \item[help topic] A help-topic anchor named in lowercase English with hyphens; most topics are currently available only outside the app. 帮助主题.
+\item[MIDI Clock] 24 PPQN beat-pulse sync: as host, playback sends Start (0xFA), Timing Clock (0xF8) and Stop (0xFC); as slave, only the BPM is followed, not transport start/stop.
+
+  \item[screen reader] Assistive technology that speaks interface elements and state aloud; Yeban exposes element roles, labels and default actions through the Slint accessibility tree (AccessKit), and state banners are announced with the banner role.
+
+  \item[autosave] Writing the project draft to \texttt{<name>.yeban.autosave} beside the project every 60 seconds; one copy, overwritten.
+  \item[backup] A copy of the \texttt{.yeban} file you make yourself; the app never creates \texttt{.bak} files, and the autosave draft is not a backup.
+  \item[crash recovery] Reopening the autosave draft from the recovery panel after a crash or forced quit.
+
+  \item[clipboard (three in-process kinds)] The mutually exclusive in-process clip, note and automation clipboards; no interchange with the system clipboard, lost on quit.
+  \item[drag-and-drop import] Dragging audio or MIDI files into the window to import them one by one; unsupported types are explicitly refused.
+  \item[file association] The operating-system registration binding the \texttt{.yeban} extension to Yeban; registered on Linux and macOS, not by the Windows MSI.
 \end{description}

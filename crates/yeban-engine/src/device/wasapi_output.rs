@@ -512,6 +512,10 @@ struct Active {
     client: IAudioClient,
     render: IAudioRenderClient,
     buffer_frames: u32,
+    /// 设备默认周期换算的帧数（事件的期望间隔；xrun 观测的期望值，
+    /// T-FIX-2016817 —— 不能拿本次填充帧数当期望，padding 粒度与
+    /// 时钟漂移会让它系统性偏小、把正常回调记成欠载）。
+    period_frames: u32,
     format: DeviceFormat,
     channels: u16,
     /// f32 暂存（构造期分配一次，稳态零分配）。等长于 `buffer_frames × channels`。
@@ -578,11 +582,26 @@ impl Active {
         // SAFETY: 只读 client 状态。
         let buffer_frames = unsafe { client.GetBufferSize() }
             .map_err(|error| WasapiError::from_windows("IAudioClient::GetBufferSize", &error))?;
+        // 设备默认周期（100 ns 单位）⇒ 期望事件间隔帧数；读不到时按
+        // 共享模式惯例取缓冲的一半。只作 xrun 观测期望，失败不拦建流。
+        let mut default_period: i64 = 0;
+        // SAFETY: 出参是栈上有效地址；第二个出参不需要，传 None。
+        let period_frames =
+            match unsafe { client.GetDevicePeriod(Some(&raw mut default_period), None) } {
+                Ok(()) if default_period > 0 => u32::try_from(
+                    (i128::from(default_period) * i128::from(mix.sample_rate) / 10_000_000)
+                        .clamp(1, i128::from(u32::MAX)),
+                )
+                .unwrap_or(buffer_frames / 2),
+                _ => buffer_frames / 2,
+            }
+            .max(1);
         let samples = buffer_frames as usize * usize::from(mix.channels);
         Ok(Self {
             client,
             render,
             buffer_frames,
+            period_frames,
             format: mix.format,
             channels: mix.channels,
             scratch: vec![0.0; samples],
@@ -610,7 +629,7 @@ impl Active {
         fill(
             slice,
             self.channels,
-            gap.take(samples as u64 / u64::from(self.channels), self.channels),
+            gap.take(u64::from(self.period_frames)),
         );
         // SAFETY: 申请 `frames` 帧的写指针，写完立刻 `ReleaseBuffer(frames)`；
         // 指针只在本次调用内使用。
@@ -746,16 +765,20 @@ impl GapClock {
         }
     }
 
-    /// 记一次填充，返回"这次比上次该到的时刻晚了多少帧"。
-    fn take(&mut self, frames: u64, channels: u16) -> u64 {
-        let _ = channels;
+    /// 记一次填充，返回跳跃帧数。`expected_frames` 是设备周期帧数
+    /// （期望事件间隔），不是本次填充帧数（T-FIX-2016817）。
+    fn take(&mut self, expected_frames: u64) -> u64 {
         let now = Instant::now();
         let elapsed = self.last.map(|last| now.saturating_duration_since(last));
         self.last = Some(now);
-        super::callback_gap_frames_for(elapsed, frames as usize, self.sample_rate)
+        super::callback_gap_frames_for(
+            elapsed,
+            usize::try_from(expected_frames).unwrap_or(usize::MAX),
+            self.sample_rate,
+        )
     }
 
-    /// 重建之后重新起算（否则跨重建的那段静音会被记成一次巨大的 xrun）。
+    /// 重建/启停之后重新起算（否则跨段的那段静音会被记成一次巨大的 xrun）。
     fn reset(&mut self) {
         self.last = None;
     }
@@ -912,6 +935,7 @@ impl StreamThread {
     fn serve(&mut self, fill: &mut Fill, commands: &Receiver<Command>) {
         let mut gap = GapClock::new(self.target.sample_rate);
         let mut last_fill = Instant::now();
+        let mut was_started = self.started;
         loop {
             if self.stopping {
                 break;
@@ -919,6 +943,12 @@ impl StreamThread {
             match self.drain_commands(commands) {
                 Control::Continue => {}
                 Control::Stop => break,
+            }
+            // 启/停跨段不记 xrun：暂停时长不是回调欠载（T-FIX-2016817）。
+            if self.started != was_started {
+                gap.reset();
+                last_fill = Instant::now();
+                was_started = self.started;
             }
             if !self.started || self.active.is_none() {
                 match commands.recv_timeout(IDLE_TICK) {

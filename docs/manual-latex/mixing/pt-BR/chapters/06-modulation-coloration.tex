@@ -29,33 +29,121 @@ Quantização/\allowbreak downsampling & Reduza a profundidade de bits ou a taxa
 
 Chorus, flanger\index{flanger}, vibrato e phaser pertencem todos ao primeiro tipo (sendo que o phaser usa uma cascata de filtros all-pass em vez de uma linha de delay). O Yeban inclui inserts embutidos de delay modulado para chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) e vibrato (\texttt{vibrato\_*}) (com \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} e \texttt{stereo\_phase}), enquanto um phaser ainda não está embutido. Distorção, overdrive e simulação de amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção de guitarra separado nem simulação de gabinete — soft clipping e saturação de fita são os dois membros embutidos reais dessa família. Bit crushing pertence ao terceiro tipo e está embutido. Escrever ``chorus é um tipo de delay modulado'' é mais preciso do que escrever ``chorus é um tipo de reverb''.
 
+Os \texttt{rate\_hz} etc. acima são apenas sufixos; um nome de parâmetro completo deve carregar seu prefixo de família, p.\,ex. \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}. As faixas dos seis sufixos são: \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$ (negativo inverte a fase), \texttt{mix} 0--1 (0 = seco, o dispositivo não avança), \texttt{stereo\_phase} 0--1 ciclos. A tabela a seguir lista os nomes completos e as combinações padrão, agrupados por efeito.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parâmetro & Significado & Faixa & Padrão \\
+\hline
+\texttt{chorus\_rate\_hz} & Taxa do LFO & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & Profundidade de modulação & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & Delay base & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & Feedback (negativo inverte a fase) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & Mix seco/molhado (0 = seco, não avança) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & Deslocamento de fase do LFO do canal direito (ciclos) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & Taxa do LFO & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & Profundidade de modulação & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & Delay base & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & Feedback (negativo inverte a fase) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & Mix seco/molhado (0 = seco, não avança) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & Deslocamento de fase do LFO do canal direito (ciclos) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & Taxa do LFO & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & Profundidade de modulação & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & Delay base & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & Feedback (negativo inverte a fase) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & Mix seco/molhado (0 = seco, não avança) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & Deslocamento de fase do LFO do canal direito (ciclos) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Parâmetros do delay modulado (chorus/flanger/vibrato)}
+\label{tab:modulation-params}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.20\linewidth}llll@{}}
+\hline
+Parâmetro (nome completo com prefixo de família) & Significado & Faixa de limite & Chorus padrão & Flanger padrão & Vibrato padrão \\
+\hline
+\texttt{chorus\_rate\_hz} / \texttt{flanger\_rate\_hz} / \texttt{vibrato\_rate\_hz} & Velocidade do LFO & 0–20 Hz & 0.5 & 0.3 & 5 \\
+\texttt{chorus\_depth\_ms} / \texttt{flanger\_depth\_ms} / \texttt{vibrato\_depth\_ms} & Profundidade de modulação & 0–10 ms & 8 & 4 & 4 \\
+\texttt{chorus\_delay\_ms} / \texttt{flanger\_delay\_ms} / \texttt{vibrato\_delay\_ms} & Delay base & 0–30 ms & 15 & 1 & 5 \\
+\texttt{chorus\_feedback} / \texttt{flanger\_feedback} / \texttt{vibrato\_feedback} & Feedback (negativo inverte) & −0.9–0.9 & 0 & 0.4 & 0 \\
+\texttt{chorus\_mix} / \texttt{flanger\_mix} / \texttt{vibrato\_mix} & Mix seco/molhado & 0–1 & 0.4 & 0.5 & 1.0 \\
+\texttt{chorus\_stereo\_phase} / \texttt{flanger\_stereo\_phase} / \texttt{vibrato\_stereo\_phase} & Desfase LFO do canal direito & 0–1 ciclo & 0.5 & 0 & 0 \\
+\hline
+\end{tabular}
+\caption{Parâmetros da família de modulação (Chorus/Flanger/Vibrato; sem Phaser)}
+\label{tab:modulation-params}
+\end{table}
+
+A família de modulação tem exatamente três membros — Chorus, Flanger, Vibrato — e nenhum Phaser. Os nomes completos de parâmetro levam o prefixo de família (p. ex. \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms}, \texttt{vibrato\_mix}); valores fora da faixa são limitados às faixas acima. O contrato de efeitos MCP não tem grupo modulation; esses parâmetros são escritos por parâmetros de projeto/dispositivo, não pela lista de grupos de efeitos MCP.
+
 \section{A cadeia de coloração embutida do Yeban}
 
 A ordem de inserts da renderização offline/da música inteira é:
 
 \begin{center}
-\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=2.0mm, scale=0.66, transform shape]
   \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {sample delay};
   \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {noise};
-  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
-  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
+  \node[draw, rounded corners, right=of ns, minimum width=12mm, minimum height=6.5mm] (gt) {gate};
+  \node[draw, rounded corners, right=of gt, minimum width=15mm, minimum height=6.5mm] (cs) {channel strip};
+  \node[draw, rounded corners, right=of cs, minimum width=16mm, minimum height=6.5mm] (md) {modulação};
+  \node[draw, rounded corners, right=of md, minimum width=13mm, minimum height=6.5mm] (tr) {transient};
   \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {tape};
   \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {crusher};
-  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
+  \node[draw, rounded corners, right=of cr, minimum width=12mm, minimum height=6.5mm] (cb) {comb};
+  \node[draw, rounded corners, right=of cb, minimum width=13mm, minimum height=6.5mm] (cl) {clipper};
   \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {reverb/conv/delay};
   \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {limiter};
   \draw[->] (sd) -- (ns);
-  \draw[->] (ns) -- (cs);
-  \draw[->] (cs) -- (tr);
+  \draw[->] (ns) -- (gt);
+  \draw[->] (gt) -- (cs);
+  \draw[->] (cs) -- (md);
+  \draw[->] (md) -- (tr);
   \draw[->] (tr) -- (tp);
   \draw[->] (tp) -- (cr);
-  \draw[->] (cr) -- (cl);
+  \draw[->] (cr) -- (cb);
+  \draw[->] (cb) -- (cl);
   \draw[->] (cl) -- (rv);
   \draw[->] (rv) -- (lm);
 \end{tikzpicture}
 \end{center}
 
 O motor em tempo real atual e o renderizador offline compartilham a mesma projeção de inserts (channel strip, noise gate, modelador de transientes, saturação de fita, bit crusher, soft clipper\index{soft clipper}, filtro pente, modulação Chorus/Flanger/Vibrato, reverb/convolução/delay, delay de sample, fonte de ruído e limitador), de modo que esses estágios embutidos de coloração e modulação permanecem alinhados entre a monitoração ao vivo e a exportação offline; observe apenas que o rack de dispositivos ainda não expõe botões dedicados na GUI para todos os estágios, portanto várias famílias de parâmetros são escritas pelos dados do projeto ou via MCP.
+
+\section{Chorus e flanger: parâmetros do delay modulado}
+
+Chorus e flanger são um mesmo dispositivo de delay modulado em dois ajustes, compartilhando os mesmos seis parâmetros. Os nomes canônicos levam o prefixo da família, de \texttt{chorus\_rate\_hz} a \texttt{chorus\_stereo\_phase} e de \texttt{flanger\_rate\_hz} a \texttt{flanger\_stereo\_phase}; a tabela lista os sufixos compartilhados. O chorus parte de um delay base longo sem feedback e o flanger de um delay base muito curto com feedback forte, por isso o mesmo dispositivo soa como largura em um ajuste e como pente varrido no outro.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+Sufixo & Significado & Faixa & Chorus & Flanger \\
+\hline
+\texttt{rate\_hz} & Velocidade do LFO & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & Profundidade de modulação (excursão do delay) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & Delay base & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & Feedback; valor negativo inverte o sinal wet recirculado & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & Balanço dry/wet; 0 = só dry, 1 = só wet & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & Deslocamento de fase do LFO direito, em ciclos & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrato de parâmetros chorus/flanger (sufixos compartilhados, padrões por família)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{Semântica de escrita.} Cada sufixo também aceita um alias curto após o prefixo: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet} e \texttt{phase} (\texttt{chorus\_fb} e \texttt{flanger\_wet} são válidos), e os nomes não distinguem maiúsculas. Os valores são absolutos, nas unidades nativas da tabela; valores fora da faixa são limitados à faixa e um valor não finito cai no mínimo da faixa. O primeiro parâmetro de modulação reconhecido em um dispositivo fixa sua família, e os padrões dessa família preenchem todo parâmetro não escrito; parâmetros de outra família no mesmo dispositivo (incluindo \texttt{vibrato\_*}) são ignorados: um dispositivo é uma família, então para chorus e flanger juntos use dispositivos separados. Com \texttt{mix} = 0 o dispositivo está inativo: não avança nem sua linha de delay nem seu LFO, e o sinal dry passa sem alteração.
+
+\textbf{LFO e fase.} O LFO é apenas senoidal; não há seletor de forma de onda. O delay de leitura instantâneo é \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$, limitado a pelo menos uma amostra, então uma profundidade maior que o delay base (o padrão do flanger) passa parte de cada ciclo presa nesse mínimo. \texttt{feedback} positivo reforça os picos do pente, enquanto feedback negativo inverte o sinal wet recirculado e troca picos e vales. O padrão de \texttt{stereo\_phase} difere por família: o chorus usa 0.5 ciclo, com o LFO direito meio ciclo contra o esquerdo para dar largura, e o flanger usa 0, varrendo os dois canais juntos para manter o pente coerente; um ciclo completo (1) volta ao ponto de partida de 0.
 
 \section{Saturação de fita}
 
@@ -90,7 +178,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 Na escuta cotidiana, \texttt{tape\_drive} controla a intensidade da saturação, \texttt{tape\_trim\_db} compensa apenas a perda de nível pós-saturação (não é ``mais drive''), \texttt{tape\_hf\_hz} suaviza apenas os agudos do caminho molhado (em 20 kHz esse passa-baixas é desviado sem alterar o drive) e \texttt{tape\_asym > 0} adiciona harmônicos pares para gerar ``calor''. Já \texttt{tape\_wow} e \texttt{tape\_flutter} simulam oscilações lentas e rápidas do transporte, modulando o sinal inteiro (seco incluído), ao contrário do chorus que modula apenas o sinal molhado.
 
 \begin{tipbox}
-\textbf{Referência de engenharia (curva Pad\'e tanh, teto de normalização e latência PDC)}: a curva de saturação é \texttt{y\_sat = [pade\_tanh(g·(x+tape\_asym))/g − pade\_tanh(g·tape\_asym)/g] / pade\_tanh'(g·tape\_asym)} com \texttt{g = 1+9·drive}; quando \texttt{tape\_asym = 0}, ela se reduz à curva ímpar \texttt{pade\_tanh(g·x)/g}, com ganho de pequenos sinais próximo de 1. \texttt{tape\_asym > 0} atua somente quando o estágio é construído e é normalizado pela inclinação no ponto de operação (com teto de normalização em +18 dB e piso de inclinação em 1/8 em combinações extremas de drive e assimetria, caso em que o ganho de pequenos sinais cai cerca de 1 dB ou mais e deve ser compensado com \texttt{tape\_trim\_db}). A fase e a deriva do transporte são funções puras de \texttt{(seed, frame)}, garantindo renderização bit a bit idêntica para a mesma semente. O estágio de fita apresenta 31 amostras de latência de ida e volta de oversampling, derivadas pelo renderizador offline a partir da latência informada pelo próprio estágio e incluídas no PDC, sem serem gravadas na declaração de latência do dispositivo do modelo (ADR-0078).
+\textbf{Referência de engenharia (curva Pad\'e tanh, teto de normalização e latência PDC)}: a curva de saturação é \texttt{y\_sat = [pade\_tanh(g·(x+tape\_asym))/g − pade\_tanh(g·tape\_asym)/g] / pade\_tanh'(g·tape\_asym)} com \texttt{g = 1+9·drive}; quando \texttt{tape\_asym = 0}, ela se reduz à curva ímpar \texttt{pade\_tanh(g·x)/g}, com ganho de pequenos sinais próximo de 1. \texttt{tape\_asym > 0} atua somente quando o estágio é construído e é normalizado pela inclinação no ponto de operação (com teto de normalização em +18 dB e piso de inclinação em 1/8 em combinações extremas de drive e assimetria, caso em que o ganho de pequenos sinais cai cerca de 1 dB ou mais e deve ser compensado com \texttt{tape\_trim\_db}). A fase e a deriva do transporte são funções puras de \texttt{(seed, frame)}, garantindo renderização bit a bit idêntica para a mesma semente. O estágio de fita apresenta 31 amostras de latência de ida e volta de oversampling, derivadas pelo renderizador offline a partir da latência informada pelo próprio estágio e incluídas no PDC, sem serem gravadas na declaração de latência do dispositivo do modelo (ADR-0078). A latência derivada só conta enquanto o estágio de fita está construído e não em bypass; colocar um dispositivo em bypass retira do PDC sua latência declarada e derivada.
 \end{tipbox}
 
 Aviso: o channel strip também tem \texttt{filter\_drive}; isso é drive de
@@ -123,7 +211,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \texttt{clipper\_ceiling\_db} & Teto assintótico; o molhado total nunca o excede & −6–0 dB & −1 \\
 \texttt{clipper\_knee\_db} & Largura do joelho suave; 0 quase duro, 6 mais suave & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & Paralelo seco/molhado; 1 = totalmente molhado & 0–1 & 1 \\
-\texttt{clipper\_oversample} & Oversampling (somente 1/2/4/8) & 1–8× & 4 \\
+\texttt{clipper\_oversample} & Oversampling (somente 1/2/4/8) & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{Parâmetros do soft clipper}
@@ -159,7 +247,7 @@ projetado, ele muda a saída; não o trate como ``transparente por padrão''.
 \section{Dispositivos adjacentes que não são modulação}
 
 \begin{itemize}
-  \item \textbf{Modelagem de transientes}: diferença de envelope rápido/lento; \texttt{transient\_attack} / \texttt{transient\_sustain}, cada um de $-1$ a $1$, 0 é identidade; fica depois do channel strip e antes da fita. É modelagem dinâmica, não modulação.
+  \item \textbf{Modelagem de transientes}: sinal de diferença de um seguidor de envelope duplo (rápido/lento); \texttt{transient\_attack} / \texttt{transient\_sustain}, cada um de $-1$ a $1$, 0 é identidade; fica depois do channel strip e antes da fita. É modelagem dinâmica, não modulação.
   \item \textbf{Delay de sample}: delay puro, sem feedback; \texttt{sample\_delay\_samples} de 0 a 48000, \texttt{sample\_delay\_invert} para inversão de polaridade; é ferramenta manual de alinhamento de fase e delay curto de Haas, não chorus.
   \item \textbf{Filtro pente (Comb filter)}: \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}, criando picos ressonantes igualmente espaçados para coloração metálica ou de corda dedilhada.
   \item \textbf{Fonte de ruído}: fonte aditiva no início da cadeia, hiss + crackle, reproduzível por semente; é ``ruído de meio'' lofi, não modulação.
@@ -168,9 +256,47 @@ projetado, ele muda a saída; não o trate como ``transparente por padrão''.
 
 Nenhum deles tem botão manual de ``instalação''; são escritos pelo
 projeto/MCP, ou instalados automaticamente por estilos de bateria de
-fábrica em faixas geradas. O cartão do dispositivo pode mostrar um
+fábrica em faixas geradas quando o preset do estilo define esse dispositivo. O cartão do dispositivo pode mostrar um
 dispositivo existente e seus parâmetros reconhecidos, mas não há botões
 para girar.
+
+Montar uma cadeia de guitarra e o papel do filtro comb: o Yeban não tem dispositivos amp/cab/wah/fuzz próprios (veja abaixo); a cadeia de guitarra substituta segue a ordem fixa saturação de fita $\to$ clipper $\to$ convolução com IR real como caixa, e a família de modulação (chorus/flanger/vibrato) adiciona espaço e movimento. A ordem é fixa; a convolução não pode passar antes da distorção. A maioria desses dispositivos não tem botões na interface, então os parâmetros são escritos pelo projeto ou MCP; as ações \texttt{fx:convolution}, \texttt{fx:clipper} e \texttt{fx:tape} podem instalá-los, enquanto o menu da faixa oferece só EQ/Reverb/Compressor/Delay. O filtro comb \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} está na cadeia de inserção e molda ressonâncias, mas não é simulação de caixa; a caixa é a rota de IR real por convolução.
+\subsection{Contrato de parâmetros da fonte de ruído}
+
+\subsection{Seguidores de envelope: o que existe e o que não existe}
+
+O detector do modelador de transientes é o único lugar onde um par de seguidores aparece como comportamento de um dispositivo nomeado, e mesmo ali ele permanece interno: cada canal retifica a própria entrada, suaviza-a com dois estágios unipolares em cascata a 200 Hz e depois executa um seguidor rápido a 60 Hz (constante de tempo $\tau \approx 2.7$ ms) e um seguidor lento a 4 Hz ($\tau \approx 40$ ms); o ganho segue a diferença normalizada rápido menos lento. Com \texttt{transient\_attack} $=1$, um ataque em escala completa é elevado em até $+8.5$ dB ($\times 2.66$); com \texttt{transient\_sustain} $=1$, um envelope descendente em escala completa é cortado em até $-22$ dB ($\times 0.079$); valores negativos espelham a direção, e o ganho aplicado é limitado rigidamente a $\times 8$ ($+18.1$ dB). O detector não tem entrada de chave externa nem link estéreo: esquerdo e direito mantêm seguidores independentes e só ouvem o próprio canal, de modo que o transiente de um canal não pode modelar o outro. A chave sidechain do compressor e do gate (capítulo 4) é um recurso de dinâmica; ela não se estende ao modelador de transientes.
+
+Além desse detector interno, o Yeban não tem um dispositivo seguidor de envelope: não há auto-wah (um envelope roteado para a frequência de corte do filtro) nem uma matriz de modulação que possa atribuir um seguidor, um LFO ou um envelope a um parâmetro arbitrário. Os sinais de controle dos seguidores dentro do modelador de transientes e dos detectores de dinâmica não são expostos e não podem ser roteados para outro lugar. Os envelopes das vozes de sintetizador (ADSR) e dos instrumentos SFZ (\texttt{ampeg\_*} e família) são outra coisa: são disparados pela nota, começam no note-on e são liberados no note-off, e modelam a própria voz; eles não seguem o nível de áudio nem podem modular outra faixa. Para movimento guiado por nível hoje, use automação escrita, o sidechain do compressor para ducking ou um auto-wah VST3/CLAP de terceiros.
+
+\subsection{Contrato de parâmetros da fonte de ruído}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+\texttt{noise\_level} & Nível contínuo de ruído (ganho linear); 0 = desligado & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = branco, 1 = rosa; mistura linear entre os dois & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Eventos de crackle por segundo por canal; 0 = desligado & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Nível de pico de cada evento de crackle; 0 = desligado & 0–1 & 0 \\
+
+Parâmetro & Significado & Faixa & Padrão \\
+\hline
+\texttt{noise\_level} & Nível do hiss contínuo (ganho linear); 0 = desligado & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = branco, 1 = rosa; mistura linear entre os dois & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Eventos de estalo por segundo por canal; 0 = desligado & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Nível de pico de cada evento de estalo; 0 = desligado & 0–1 & 0 \\
+\texttt{noise\_seed} & Semente aleatória determinística (arredondada para inteiro) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrato de parâmetros da fonte de ruído (dispositivo aditivo offline)}
+\label{tab:noise-params}
+\end{table}
+A fonte de ruído está ligada tanto na cadeia de inserts em tempo real quanto na offline na versão atual, embora ainda não haja um botão de instalação dedicado na GUI; os parâmetros são escritos pelo projeto ou MCP. Escrever apenas \texttt{noise\_level} produz ruído rosa, porque \texttt{noise\_color} é 1 por padrão. O crackle precisa que \texttt{noise\_crackle\_density} e \texttt{noise\_crackle\_level} sejam ambos diferentes de zero; se qualquer um for 0, fica silencioso. \texttt{noise\_seed} é arredondado para inteiro, e a mesma semente reproduz a mesma sequência.
+
+
+A fonte de ruído está conectada tanto na cadeia de inserts em tempo real quanto na offline na versão atual, embora ainda não haja um botão dedicado de instalação na GUI. Escrever apenas \texttt{noise\_level} produz hiss rosa, porque \texttt{noise\_color} tem padrão 1. O estalo precisa que \texttt{noise\_crackle\_density} e \texttt{noise\_crackle\_level} sejam ambos diferentes de zero; se qualquer um dos dois for 0, ele silencia. \texttt{noise\_seed} é arredondado para um inteiro, e a mesma semente reproduz a mesma sequência.
 
 \section{Dispositivos embutidos que o Yeban não tem}
 
@@ -187,6 +313,8 @@ Vibrato & Embutido (RT + offline) & Usa a família de parâmetros \texttt{vibrat
 Phaser & Não oferecido & Precisa de uma cascata all-pass; use um efeito VST3/CLAP de terceiros \\
 Pedal de distorção/overdrive & Não oferecido & Somente saturação de fita e soft clipping; não é um modelo de pedal/gabinete \\
 Simulação de amplificador & Não oferecido & Sem gabinete, sem modelo de microfone \\
+Seguidor de envelope / auto-wah & Não fornecido & Seguidores existem apenas dentro dos detectores de transientes e de dinâmica; use automação ou um plugin de terceiros \\
+Matriz de modulação & Não fornecida & Sem atribuição roteável de seguidor/LFO/envelope; envelopes de sintetizador e SFZ são disparados pela nota \\
 \hline
 \end{tabular}
 \caption{Lacunas nos dispositivos embutidos de modulação/coloração}

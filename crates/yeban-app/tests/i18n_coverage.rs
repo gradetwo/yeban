@@ -1,9 +1,11 @@
 //! i18n 覆盖门禁（T-FIX-2016210 / ISS-MXGT4JV4-5AAB00）：用户可见的源串必须出现在
 //! **每一份**词表里。
 //!
-//! 抽取两个来源（与运行期真正查表的入口一一对应）：
+//! 抽取三个来源（与运行期真正查表的入口一一对应）：
 //! - `ui/**/*.slint` 的 `@tr("…")`
 //! - `src/**/*.rs` 的 `tr!("…")` / `trf!("…" …)` / `etr!("…" …)`（含 `crate::` 前缀）
+//! - `src/**/*.rs` 的 `tr_in(lang, "…")` / `trf_in(lang, "…", args)`：动态查表的字面量首参
+//!   （语言值是首位实参，字面量紧随其后；T-FIX-2016669 纳入口径）
 //!
 //! 与 `translations/<lang>/LC_MESSAGES/yeban-app.po` 的 `msgid` 集合比对：任何一条源串
 //! 缺任何一语言 ⇒ 判据红，并逐条列出「哪条 msgid 缺在哪 8 语言里」。
@@ -83,17 +85,53 @@ fn msgids_in_source(path: &Path, tokens: &[&str]) -> BTreeSet<String> {
             {
                 continue;
             }
-            let rest = src[at + token.len()..].trim_start();
-            let rest = rest.strip_prefix('r').unwrap_or(rest);
-            let Some(rest) = rest.strip_prefix('"') else {
-                continue;
-            };
-            if let Some(literal) = read_literal(&mut rest.chars()) {
+            if let Some(literal) = first_literal_arg(&src[at + token.len()..]) {
                 found.insert(literal);
             }
         }
     }
     found
+}
+
+/// 第 `index` 个字符的字节偏移（越界取串尾）：把字符位置换算成可以切片的字节位置。
+fn byte_at(s: &str, index: usize) -> usize {
+    s.char_indices()
+        .nth(index)
+        .map_or(s.len(), |(byte, _)| byte)
+}
+
+/// 取一次调用里**第一个字符串字面量实参**：`tr!("…")` / `@tr("…")` 的字面量就在首位，
+/// `tr_in(lang, "…")` / `trf_in(lang, "…", args)` 的首位是语言值，跳到下一个实参再取。
+/// 实参不是字面量（常量、标识符间接引用）时继续往后看；整串没有字面量就返回 `None`
+/// —— 这类调用点靠各自的 `*_MSGID` 常量登记，门禁不强行重构调用点。
+fn first_literal_arg(rest: &str) -> Option<String> {
+    let chars: Vec<char> = rest.chars().collect();
+    let mut depth = 0usize;
+    let mut at_arg_start = true;
+    for (i, ch) in chars.iter().enumerate() {
+        match *ch {
+            '(' | '[' | '{' => {
+                depth += 1;
+                at_arg_start = false;
+            }
+            ')' | ']' | '}' => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+                at_arg_start = false;
+            }
+            // 顶层逗号：下一个实参开始。
+            ',' if depth == 0 => at_arg_start = true,
+            c if c.is_whitespace() => {}
+            '"' if at_arg_start => return read_literal(&mut rest[byte_at(rest, i + 1)..].chars()),
+            'r' if at_arg_start && chars.get(i + 1) == Some(&'"') => {
+                return read_literal(&mut rest[byte_at(rest, i + 2)..].chars());
+            }
+            _ => at_arg_start = false,
+        }
+    }
+    None
 }
 
 /// 按 PO 语法解码一个已拼好续行的 `msgid`：`\n`/`\t`/`\r`/`\"`/`\\`。
@@ -190,7 +228,10 @@ fn every_user_visible_msgid_is_in_all_eight_catalogs() {
         used.extend(msgids_in_source(path, &["@tr("]));
     }
     for path in &rs_files {
-        used.extend(msgids_in_source(path, &["tr!(", "trf!(", "etr!("]));
+        used.extend(msgids_in_source(
+            path,
+            &["tr!(", "trf!(", "etr!(", "tr_in(", "trf_in("],
+        ));
     }
     println!(
         "i18n-coverage: slint={} rs={} unique_msgids={}",

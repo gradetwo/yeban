@@ -13,14 +13,14 @@ use crate::undo::UndoPort;
 /// 单个音频文件的**读取上限**（字节）。
 pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
-/// 解码器实测接受的音频扩展名（**唯一事实源**，对话框过滤器与拖入判定都复用它，
-/// ⛔ 不得各自手抄一份）。
-///
-/// 统一经 `yeban-decode`（symphonia：WAV / FLAC / Ogg Vorbis）解码，WAV 同时保留
-/// `read_plain_wav` 宽松 RIFF 回退；不在 `yeban-decode` 编解码集内的扩展名（如
-/// `.mp3` / `.rf64` / `.bw64`）在读盘前即响亮拒绝。
-pub const SUPPORTED_AUDIO_IMPORT_EXTENSIONS: [&str; 7] =
-    ["wav", "wave", "flac", "ogg", "aif", "aiff", "aifc"];
+/// 解码器实测接受的音频扩展名：唯一事实源在 `yeban-decode`（对话框过滤器、
+/// 拖入判定与 MCP 目录盘点都复用它，⛔ 不得各自手抄一份），此处只再导出
+/// 保持既有路径。WAV 同时保留 `read_plain_wav` 宽松 RIFF 回退。
+pub use yeban_decode::SUPPORTED_AUDIO_IMPORT_EXTENSIONS;
+
+/// 拖入接受的 MIDI 扩展名（**唯一事实源**，`drop_import_kind` 与拒绝文案解析共用，
+/// ⛔ 不得在别处手抄一份会漂移的清单）。裁决 4239 / 审计 215 F-02。
+pub const SUPPORTED_MIDI_IMPORT_EXTENSIONS: [&str; 2] = ["mid", "midi"];
 
 /// 路径的扩展名是否在解码器接受面内；**无扩展名时返回真**（解码按内容判定，
 /// 无后缀的 RIFF WAV 仍可导入，⛔ 不能因缺后缀拒收）。

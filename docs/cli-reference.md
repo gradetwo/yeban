@@ -27,9 +27,11 @@
 
 对样本做**层合成 + 归一 + 可选音准校正**，产出报告与编辑后的样本。
 
+产物命名固定：`<stem>_tuned.wav`、`<stem>_mf.wav`、`<stem>_f.wav`；输入是 `.sfz` 时另出 `<stem>_edited.sfz`。`--edit-samples` 落单（不配 `--sample-edit-out`）按用法错误处理，退出码非 0。
+
 | 开关 | 作用 | 缺省 / 域 |
 | :--- | :--- | :--- |
-| `--edit-samples` | 主开关 | — |
+| `--edit-samples <input>` | 输入采样目录（递归取 `.wav` / `.wave` / `.flac` / `.ogg`）或 `.sfz`（按 region 的 `sample` 与 `pitch_keycenter` 定目标音高） | 必填，且**必须配 `--sample-edit-out`** |
 | `--sample-edit-out <dir>` | 报告与编辑后样本的落点（不存在即创建） | 必填 |
 | `--sample-edit-rms <dbfs>` | 目标 RMS | `-18`（域 `-60..=0`） |
 | `--sample-edit-layers <list>` | 合成哪些伪造力度层：`none` / `mf` / `f` / `mf,f` | `mf,f` |

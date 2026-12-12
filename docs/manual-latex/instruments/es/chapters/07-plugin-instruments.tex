@@ -78,7 +78,7 @@ los proporciona el operador; los directorios inexistentes no se omiten en silenc
 Tras un escaneo, la línea de estado del panel resume cuántas clases son utilizables, fallidas, omitidas o desactivadas, y señala expresamente cualquier directorio extra inexistente.
 
 \begin{tipbox}
-\textbf{Referencia de ingeniería (fórmula de recuento de escaneo y control de ruta)}: la línea de estado del panel informa recuentos fijos en chino: «扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用» (N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas). Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «扫描 N 个类：X 可用，Y 失败». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos --- «M 个额外扫描目录不存在，已跳过：<rutas>»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías. Además, un directorio de escaneo no es automáticamente un directorio cargable: el control de ruta VST3 reconoce las raíces de la variable de entorno \texttt{YEBAN\_VST3\_PATHS} más los valores predeterminados de la plataforma; los directorios extra escritos en el panel solo participan en el escaneo y no están en ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio extra, pon el directorio en \texttt{YEBAN\_VST3\_PATHS} y reinicia; de lo contrario verás ``escaneado pero carga rechazada''. CLAP no tiene comprobación de raíz VST3: un \texttt{.clap} seleccionado solo necesita existir como archivo regular, canonizarse y terminar en \texttt{.clap}.
+\textbf{Referencia de ingeniería (fórmula de recuento de escaneo y control de ruta)}: la línea de estado del panel informa los recuentos en el idioma actual: «N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas». Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «N clases escaneadas: X utilizables, Y fallidas». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos --- «M directorios extra de escaneo no existen, omitidos: <rutas>»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías. Además, un directorio de escaneo no es automáticamente un directorio cargable: el control de ruta VST3 reconoce las raíces de la variable de entorno \texttt{YEBAN\_VST3\_PATHS} más los valores predeterminados de la plataforma; los directorios extra escritos en el panel solo participan en el escaneo y no están en ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio extra, pon el directorio en \texttt{YEBAN\_VST3\_PATHS} y reinicia; de lo contrario verás ``escaneado pero carga rechazada''. CLAP no tiene comprobación de raíz VST3: un \texttt{.clap} seleccionado solo necesita existir como archivo regular, canonizarse y terminar en \texttt{.clap}.
 \end{tipbox}
 
 \section{Contrato de carga}
@@ -135,12 +135,12 @@ explícita, sin recurrir a una fuente integrada.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
-  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {scan VST3/CLAP};
-  \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {usable row\\pick instrument};
-  \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {path gate\\validate load};
-  \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\binding + latency + state};
+  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {escanear VST3/CLAP};
+  \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {fila utilizable\\elegir instrumento};
+  \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {puerta de ruta\\validar carga};
+  \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\vinculación + latencia + estado};
   \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {tiempo real\\VST3/CLAP activos en directo};
-  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {offline export/full preview\\todos los efectos en orden};
+  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {exportación sin conexión/vista previa completa\\todos los efectos en orden};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
   \draw[->] (gate) -- (dev);
@@ -166,21 +166,52 @@ sesiones ARA están limitadas a 64; este capítulo no cubre los pasos de
 vinculación/renderizado ARA, solo señala que comparte el panel pero no es la misma
 cadena.
 
+Las entradas WAV de al menos 16 MiB (\texttt{ARA\_ASYNC\_MIN\_FILE\_BYTES}) se analizan de forma asíncrona, y los archivos pequeños se completan de forma síncrona; antes de decodificar se pasa la comprobación de presupuesto de \texttt{ara\_preflight} (límite de PCM por sesión 256 MiB, límite residente total de todas las sesiones 2 GiB, límite de duración 10 minutos), y un exceso se rechaza en voz alta sin relajarse en silencio. En el lado MCP están disponibles \texttt{yeban\_ara\_bind}/\texttt{yeban\_ara\_query}/\texttt{yeban\_ara\_render}/\texttt{yeban\_ara\_unbind}, mientras que \texttt{yeban\_scan\_plugins}/\texttt{yeban\_load\_plugin} están desactivados por decisión y devuelven siempre un fault \texttt{vst3GuiOnly} (VST3 solo se conecta a la GUI, MCP no se conecta).
+
 \section{Catálogo VST3 seleccionado}
 
-El panel incluye además un «catálogo VST3 seleccionado»\index{catálogo VST3 seleccionado}: una instantánea integrada, sincronizada con plugins/plugins.json de gradetwo/yeban-extras, consultable sin conexión; solo lista plugins gratuitos o de código abierto, en diez categorías --- sintetizador, sampler, caja de ritmos, reverberación, retardo, ecualizador, compresor, distorsión, modulación, masterización. Las descargas solo van a la URL oficial del fabricante; Yeban no distribuye ningún binario de plugin. Elija una entrada y descargue: el paquete de instalación cae en \texttt{vst3-installers} dentro del directorio de caché de demos (Linux por defecto \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; la raíz de caché se mueve con \texttt{YEBAN\_DEMOS\_CACHE} o \texttt{YEBAN\_DEMOS\_DIR}). El progreso, el éxito y el fallo aparecen todos en la línea de estado del catálogo; los fallos van en ámbar (\texttt{Tokens.warn-amber}), nunca se tragan. El catálogo solo existe en la GUI; MCP y TUI no tocan los VST3. La descarga solo recupera el paquete de instalación --- instálelo fuera de Yeban y vuelva a escanear desde el panel.
+El panel incluye además un «catálogo VST3 seleccionado»\index{catálogo VST3 seleccionado}: una instantánea integrada en el repositorio \texttt{crates/yeban-app/assets/vst3-catalog.json} (version 1, actualizada el 2026-11-28, con 26 entradas), consultable sin conexión; solo lista plugins gratuitos o de código abierto, en diez categorías --- sintetizador, sampler, caja de ritmos, reverberación, retardo, ecualizador, compresor, distorsión, modulación, masterización. Los campos \texttt{sha256} y \texttt{size\_bytes} de las entradas están vacíos: Yeban no verifica el contenido descargado y solo ofrece la página de descarga oficial del fabricante; solo se recupera el paquete de instalación, y la decisión de instalarlo y verificarlo corresponde al operador. Yeban no distribuye ningún binario de plugin. Elija una entrada y descargue: el paquete de instalación cae en \texttt{vst3-installers} dentro del directorio de caché de demos (Linux por defecto \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}; la raíz de caché se mueve con \texttt{YEBAN\_DEMOS\_CACHE} o \texttt{YEBAN\_DEMOS\_DIR}). El progreso, el éxito y el fallo aparecen todos en la línea de estado del catálogo; los fallos van en ámbar (\texttt{Tokens.warn-amber}), nunca se tragan. El catálogo solo existe en la GUI; MCP y TUI no tocan los VST3. La descarga solo recupera el paquete de instalación --- instálelo fuera de Yeban y vuelva a escanear desde el panel.
+
+\section{JSFX y inyección ysfx}
+
+El panel ofrece una entrada JSFX $\to$ ysfx (solo GUI, MCP y TUI no la tocan): seleccione un archivo \texttt{.jsfx} (solo se acepta esa extensión; se rechazan otras extensiones, la ruta vacía y las rutas inexistentes), y al cargar, el nombre de clase del plugin seleccionado debe contener \texttt{ysfx}; si no, se rechaza la inyección. El procedimiento consiste en escribir la ruta JSFX en un estado VST3 mínimo (\texttt{ValueTree("ysfx")}, solo con \texttt{version=1} y la ruta) e inyectarlo en el plugin ysfx mediante \texttt{setState}; tras la inyección se vuelve a leer el estado para verificarlo, y el estado se escribe en el proyecto con la vinculación y se guarda con él. La ruta JSFX pasa igualmente por la puerta Path y por \texttt{isolation\_preflight}; un fallo al inyectar o al verificar la lectura se informa en voz alta, sin dejar una vinculación vacía.
 
 \section{Desactivar y volver a activar}
 
-Un plugin que no quiera puede desactivarse desde el panel: cambie la fila seleccionada una vez y la entrada entra en la lista de desactivación de plugins en los ajustes (\texttt{plugin\_status}); el siguiente escaneo la omite automáticamente. Una fila desactivada no cuenta ni como utilizable ni como fallida; la línea de estado la informa por separado como «desactivada», y una fila desactivada no se puede cargar. La desactivación tiene dos niveles: a nivel de clase solo desactiva una clase; a nivel de módulo (nombre de clase vacío) desactiva todo el paquete, y una entrada de módulo borra primero las entradas de clase de la misma ruta. Una fila desactivada permanece en la lista como una fila «desactivada» sintética aunque el paquete del plugin se haya eliminado o su ruta ya no exista, para poder reactivarla desde ahí. La lista admite como máximo 512 entradas; por encima, las más antiguas se descartan primero. Si la escritura de la lista en los ajustes falla, Yeban avisa en voz alta, pero la desactivación sigue valiendo para la sesión en curso.
+Un plugin que no quiera puede desactivarse desde el panel: cambie la fila seleccionada una vez y la entrada entra en la lista de desactivación de plugins en los ajustes (\texttt{plugin\_status}); el siguiente escaneo la omite automáticamente. Una fila desactivada no cuenta ni como utilizable ni como fallida; la línea de estado la informa por separado como «desactivada», y una fila desactivada no se puede cargar. La desactivación tiene dos niveles: a nivel de clase solo desactiva una clase; a nivel de módulo (nombre de clase vacío) desactiva todo el paquete, y una entrada de módulo borra primero las entradas de clase de la misma ruta. Una fila desactivada permanece en la lista como una fila «desactivada» sintética aunque el paquete del plugin se haya eliminado o su ruta ya no exista, para poder reactivarla desde ahí. La lista admite como máximo 512 entradas; por encima, las más antiguas se descartan primero. Si la escritura de la lista en los ajustes falla, Yeban avisa en voz alta, pero la desactivación sigue valiendo para la sesión en curso. Tanto la desactivación como la reactivación vuelven a escanear, para que el cambio se refleje de inmediato en la línea de estado.
+
+Las entradas que fallan en el escaneo tienen además un registro propio, \texttt{plugin-failures.json} (en el mismo directorio que \texttt{settings.json}): por \texttt{classId} anota \texttt{last\_result} (el texto original del último fallo) y \texttt{crash\_count} (el número acumulado de fallos); si un escaneo posterior tiene éxito, la entrada vuelve a cero. Las varias filas con el mismo \texttt{classId} se colapsan en una sola y muestran los fallos acumulados, en lugar de repetirse una por una; las filas «Error» están siempre arriba de todo en la lista, para ver primero los plugins problemáticos.
+
+\section{Bypass, informe de latencia y procesamiento sin conexión}
+
+\begin{itemize}
+  \item \textbf{La latencia declarada de CLAP es siempre 0.} Tras la activación de validación al cargar, la desactivación pone la latencia a cero y solo entonces el panel lee \texttt{latency\_samples} en el proyecto, así que un dispositivo CLAP siempre declara 0, su tarjeta siempre muestra latencia de «0 muestras» y ni la PDC en tiempo real ni la sin conexión compensan la latencia CLAP; VST3 no pone a cero al desactivar y declara con normalidad. Un efecto CLAP con lookahead o sobremuestreo quedará desalineado frente a otras pistas.
+  \item \textbf{La latencia es una instantánea a 48 kHz del momento de carga y nunca se actualiza.} La validación activa a 48 kHz fijos con 4096 muestras; otra frecuencia de muestreo del proyecto, un cambio de modo interno o un cambio de latencia tras restaurar el estado no tienen vía de reescritura, y \texttt{request\_restart} de CLAP es una operación vacía. En la superficie MCP, \texttt{latencySamples} puede escribirse a mano; \texttt{totalLatencySamples} suma solo valores declarados (incluidos dispositivos en bypass), no la latencia derivada.
+  \item \textbf{El procesamiento sin conexión no avisa a los plugins del modo offline ni consulta la cola.} La exportación y vista previa VST3 sin conexión mantienen \texttt{process\_mode} en tiempo real (\texttt{kRealtime}), CLAP no tiene extensión render y el anfitrión no consulta el tail. Un plugin con modo offline de alta calidad no cambiará a él al exportar; las colas de reverberación y delay no se prolongan más allá del punto final de exportación y se cortan en la duración del proyecto.
+  \item \textbf{El bypass interactúa con el tiempo de la PDC.} Poner un dispositivo en bypass también retira su latencia declarada y derivada de la PDC, así que la compensación de otras pistas cambia con ello. Los instrumentos externos se leen de dos maneras: mientras el primero está activo, el segundo nunca lo sustituye; cuando el primero está en bypass, el segundo instrumento vinculado no bypassado se convierte en anfitrión sin conexión.
+  \item \textbf{Faltan la automatización de bypass y el bypass propio del plugin.} El indicador de bypass no puede grabarse como automatización y el parámetro interno de bypass del plugin no se expone; en MCP el campo de bypass por dispositivo se llama \texttt{bypassed}.
+  \item \textbf{El bypass de preset no es bypass por dispositivo.} \texttt{yeban\_preset\_bypass} restaura la instantánea anterior a aplicar el preset y retira las ranuras de dispositivo del preset; no tiene relación con los indicadores de bypass por dispositivo.
+  \item \textbf{El tope de bloque de plugin es 8192 muestras.} El procesamiento de plugins sin conexión nunca supera 8192 muestras por bloque.
+\end{itemize}
+
+\section{Reglas de escaneo, registro de fallos y tabla de desactivación}
+
+Los directorios extra de escaneo no se persisten: los escritos en el panel viven solo esta sesión y se borran al reiniciar la app o reabrir el panel. Son distintos de las variables de entorno. \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS} no entran en las raíces de escaneo de la GUI; solo entran en el conjunto de raíces de la puerta de ruta de carga. Las raíces de escaneo de la GUI son los valores de la plataforma más los directorios extra de esta sesión. Las dos variables usan separador según plataforma: \texttt{:} en Unix, \texttt{;} en Windows; los directorios extra del panel usan siempre \texttt{;} en toda plataforma. No los confunda.
+
+El escaneo recorre subdirectorios hasta una profundidad de 16, con protección contra ciclos (no se reentra en directorios visitados); un paquete \texttt{.vst3} se analiza, no se entra en él; las filas duplicadas con el mismo \texttt{class\_id} se colapsan en una. Aislamiento del escaneo: si el binario sonda \texttt{yeban-plugin-probe} está presente, cada candidato se sondea en su propio subproceso (tiempo límite por defecto 3 segundos, ajustable con \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}), un plugin que falla o se cuelga solo pierde ese candidato; solo sin el binario sonda el escaneo vuelve a cargar en proceso, donde un plugin malo aún puede afectar al proceso de la app. La herramienta MCP \texttt{yeban\_scan\_plugins} está desactivada de forma dura y siempre devuelve \texttt{vst3GuiOnly} sin escanear ni cargar; el panel GUI es la única entrada de escaneo.
+
+Cada escaneo actualiza el registro de fallos \texttt{plugin-failures.json} (junto a \texttt{settings.json}): con clave \texttt{classId} guarda \texttt{last\_result} y \texttt{crash\_count}; un fallo al guardar va solo a stderr y no interrumpe el escaneo. La desactivación tiene dos niveles: nivel módulo (nombre de clase vacío) salta todo el paquete antes de escanear y nunca lo carga; nivel clase sigue enumerando el módulo y cargándolo con la sonda, solo la fila de esa clase se filtra como desactivada. Cada entrada de \texttt{plugin\_status} guarda ruta, nombre de clase y \texttt{disabled}; tolerancia a edición manual: \texttt{disabled} ausente vale \texttt{true}, las entradas con \texttt{false} no se conservan, una tabla vacía elimina la clave, y el tope es 512 entradas descartando las más antiguas.
 
 \section{Límites y riesgos}
 
 \begin{itemize}
-  \item \textbf{Tiempo real frente a aislamiento sin conexión.} Las instancias VST3 y CLAP
-        en directo se ejecutan armadas en proceso durante la reproducción en tiempo real
-        (con enrutamiento MIDI CC), mientras que la exportación VST3 sin conexión y la
-        vista previa de toda la canción se ejecutan en un proceso hijo aislado.
+  \item \textbf{Tiempo real frente a aislamiento sin conexión.} En la reproducción en directo, VST3
+        corre en un proceso hijo aparte (\texttt{RealtimeHost}) con enrutamiento MIDI CC;
+        si el plugin se cae, agota el tiempo de espera o comete un error de protocolo,
+        se puentea esa pista y se informa del error en el panel, sin sustituir el sonido
+        en silencio. Los efectos CLAP se ejecutan armados en el proceso de la aplicación.
+        La exportación VST3 sin conexión y la vista previa de toda la canción también
+        se ejecutan aisladas en un proceso hijo.
   \item \textbf{Sin editor de plugin residente (dentro de la GUI).} El panel solo escanea, carga y toma
         instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene
         asignación de parámetros. No puedes ``abrir el plugin y ajustarlo'' después de
@@ -192,14 +223,20 @@ Un plugin que no quiera puede desactivarse desde el panel: cambie la fila selecc
   \item \textbf{Estado capturado solo en la carga.} Los cambios internos del plugin
         posteriores a la carga no se reescriben automáticamente; recarga o espera a un
         editor posterior.
-  \item \textbf{El aislamiento está activo para el render VST3 sin conexión, no para
+  \item \textbf{El aislamiento fuera de proceso cubre tres tramos: tiempo real, sin conexión y escaneo.}
+        El VST3 en tiempo real y sin conexión corre en un proceso hijo: audio por memoria
+        compartida, control por stdin/stdout, y un watchdog (5 segundos por defecto,
+        configurable con \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS}) mata al hijo
+        colgado o caído y puentea esa pista; no hay repliegue silencioso al host en
+        proceso. El escaneo también pasa por un proceso hijo de sonda (si la sonda no
+        está, se repliega al proceso); las instancias CLAP en tiempo real/GUI siguen
+        en proceso. Antes de cargar se pasa la precomprobación \texttt{isolation\_preflight}.
+
+  \item \textbf{El aislamiento está activo para el render VST3 sin conexión y la sonda de escaneo, no solo para
         el escaneo.} La exportación VST3 sin conexión/vista previa completa se ejecuta
         en un proceso hijo: audio por memoria compartida, control por stdin/stdout, y
         un watchdog mata al hijo colgado o caído; no hay repliegue silencioso al host
-        en proceso. El escaneo y la carga de validación de la GUI siguen en proceso.
-        Las instancias CLAP de la GUI también siguen en proceso. Un plugin defectuoso
-        durante el escaneo aún puede afectar al proceso de la aplicación; no trates
-        toda la aplicación como un sandbox.
+        en proceso. Los candidatos de escaneo se aíslan por sonda en subprocesos (en proceso solo sin el binario sonda); la carga de validación de la GUI y las instancias CLAP de la GUI siguen en proceso. Sin sonda, un plugin defectuoso durante el escaneo aún puede afectar al proceso de la aplicación; no trates toda la aplicación como un sandbox.
   \item \textbf{AU no disponible.} El panel cubre VST3 y CLAP; AU no tiene entrada. La
         nota CLAP de la arquitectura es la excepción de licencia GPLv3 §7, no una
         declaración de compatibilidad de formato.
@@ -210,9 +247,11 @@ Un plugin que no quiera puede desactivarse desde el panel: cambie la fila selecc
   \item \textbf{Un segundo instrumento externo no sustituye al primero.} Gana el primer
         instrumento vinculado y no omitido; los demás van al recibo, nunca hay un
         cambio silencioso de fuente.
-  \item \textbf{Los directorios extra de escaneo no son raíces de carga VST3.} Para
-        cargar VST3, el directorio debe estar en \texttt{YEBAN\_VST3\_PATHS}; CLAP usa
-        el control de archivo descrito arriba.
+  \item \textbf{Los directorios extra de escaneo no son raíces de carga VST3.} Las raíces
+        cargables de VST3 son las raíces predeterminadas de la plataforma más las de la
+        variable de entorno \texttt{YEBAN\_VST3\_PATHS}, y ambas se pueden cargar;
+        «Directorios de escaneo adicionales» del panel solo afecta al escaneo, no a la
+        carga. CLAP no consulta las raíces VST3 y usa el control de archivo descrito arriba.
 \end{itemize}
 
 \section{Ejercicio práctico}

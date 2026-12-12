@@ -1,6 +1,6 @@
 import { Tokens } from "../tokens.slint";
 
-export component RoutingGraphView inherits VerticalLayout {
+export component RoutingGraphView inherits Rectangle {
     in property <[string]> routing-node-labels: [];
     in property <[string]> routing-node-ids: [];
     in property <[string]> routing-edge-labels: [];
@@ -20,8 +20,24 @@ export component RoutingGraphView inherits VerticalLayout {
     accessible-role: region;
     accessible-id: "routing-graph";
     accessible-label: @tr("路由图");
-    spacing: Tokens.space-5;
-    padding: Tokens.space-5;
+    clip: true;
+
+    // T-FIX-2016736 F1: 内容高于下层 dock 默认高度时可纵向滚动；“新建连接”段置顶，
+    // 保证默认窗口尺寸下两个“添加发送”按钮无需滚动即可见、可点。
+    routing-flick := Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        content-width: self.width;
+        content-height: Math.max(self.height, routing-layout.preferred-height);
+
+        routing-layout := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: routing-flick.width;
+            spacing: Tokens.space-5;
+            padding: Tokens.space-5;
 
     Text {
         text: @tr("路由图");
@@ -39,6 +55,76 @@ export component RoutingGraphView inherits VerticalLayout {
         font-size: Tokens.font-size-sm;
         color: Tokens.skin-text-dim;
         wrap: word-wrap;
+    }
+
+    VerticalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            text: @tr("新建连接");
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-md;
+            font-weight: 700;
+            color: Tokens.skin-text-strong;
+            accessible-role: text;
+            accessible-label: @tr("新建连接");
+        }
+        if routing-source-label == "": Text {
+            text: @tr("没有可用的源轨道（请先选中一条轨道）");
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-dim;
+        }
+        if routing-source-label != "": Text {
+            text: @tr("为 {} 添加连接：", routing-source-label);
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-body;
+            accessible-role: text;
+            accessible-label: @tr("为 {} 添加连接", routing-source-label);
+        }
+        if routing-source-label != "" && routing-destination-names.length == 0: Text {
+            text: @tr("工程里没有可用的目标（总线或主输出）");
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-dim;
+        }
+        for dest-name[j] in routing-destination-names: HorizontalLayout {
+            spacing: Tokens.space-4;
+            Text {
+                text: dest-name;
+                font-family: Tokens.font-ui;
+                font-size: Tokens.font-size-sm;
+                color: Tokens.skin-text-body;
+                accessible-role: text;
+                accessible-label: dest-name;
+            }
+            TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("设为输出 {}", dest-name);
+                accessible-id: "routing-dest-" + j + "-output-button";
+                accessible-action-default => { root.route-connect(routing-destination-ids[j], "output"); }
+                clicked => { root.route-connect(routing-destination-ids[j], "output"); }
+                Text {
+                    text: @tr("设为输出");
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    color: Tokens.accent;
+                }
+            }
+            TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("添加发送 {}", dest-name);
+                accessible-id: "routing-dest-" + j + "-send-button";
+                accessible-action-default => { root.route-connect(routing-destination-ids[j], "send"); }
+                clicked => { root.route-connect(routing-destination-ids[j], "send"); }
+                Text {
+                    text: @tr("添加发送");
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    color: Tokens.accent;
+                }
+            }
+        }
     }
 
     VerticalLayout {
@@ -173,76 +259,6 @@ export component RoutingGraphView inherits VerticalLayout {
         }
     }
 
-    VerticalLayout {
-        spacing: Tokens.space-2;
-        Text {
-            text: @tr("新建连接");
-            font-family: Tokens.font-ui;
-            font-size: Tokens.font-size-md;
-            font-weight: 700;
-            color: Tokens.skin-text-strong;
-            accessible-role: text;
-            accessible-label: @tr("新建连接");
-        }
-        if routing-source-label == "": Text {
-            text: @tr("没有可用的源轨道（请先选中一条轨道）");
-            font-family: Tokens.font-ui;
-            font-size: Tokens.font-size-sm;
-            color: Tokens.skin-text-dim;
-        }
-        if routing-source-label != "": Text {
-            text: @tr("为 {} 添加连接：", routing-source-label);
-            font-family: Tokens.font-ui;
-            font-size: Tokens.font-size-sm;
-            color: Tokens.skin-text-body;
-            accessible-role: text;
-            accessible-label: @tr("为 {} 添加连接", routing-source-label);
-        }
-        if routing-source-label != "" && routing-destination-names.length == 0: Text {
-            text: @tr("工程里没有可用的目标（总线或主输出）");
-            font-family: Tokens.font-ui;
-            font-size: Tokens.font-size-sm;
-            color: Tokens.skin-text-dim;
-        }
-        for dest-name[j] in routing-destination-names: HorizontalLayout {
-            spacing: Tokens.space-4;
-            Text {
-                text: dest-name;
-                font-family: Tokens.font-ui;
-                font-size: Tokens.font-size-sm;
-                color: Tokens.skin-text-body;
-                accessible-role: text;
-                accessible-label: dest-name;
-            }
-            TouchArea {
-                accessible-role: button;
-                accessible-label: @tr("设为输出 {}", dest-name);
-                accessible-id: "routing-dest-" + j + "-output-button";
-                accessible-action-default => { root.route-connect(routing-destination-ids[j], "output"); }
-                clicked => { root.route-connect(routing-destination-ids[j], "output"); }
-                Text {
-                    text: @tr("设为输出");
-                    font-family: Tokens.font-ui;
-                    font-size: Tokens.font-size-sm;
-                    color: Tokens.accent;
-                }
-            }
-            TouchArea {
-                accessible-role: button;
-                accessible-label: @tr("添加发送 {}", dest-name);
-                accessible-id: "routing-dest-" + j + "-send-button";
-                accessible-action-default => { root.route-connect(routing-destination-ids[j], "send"); }
-                clicked => { root.route-connect(routing-destination-ids[j], "send"); }
-                Text {
-                    text: @tr("添加发送");
-                    font-family: Tokens.font-ui;
-                    font-size: Tokens.font-size-sm;
-                    color: Tokens.accent;
-                }
-            }
-        }
-    }
-
     Text {
         text: routing-status;
         font-family: Tokens.font-ui;
@@ -252,5 +268,7 @@ export component RoutingGraphView inherits VerticalLayout {
         accessible-role: text;
         accessible-label: routing-status;
         accessible-id: "routing-status";
+    }
+        }
     }
 }

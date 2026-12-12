@@ -64,6 +64,41 @@
           "optional": {
             "type": "boolean",
             "description": "true = 官方仓库**不随包分发**该资产(例如 18MB 的神经网络权重), 由用户按 source_url 自行获取。清单仍必须登记其许可与预期 SHA-256 —— 这是登记义务, 不是打包义务。"
+          },
+          "name_i18n": {
+            "type": "object",
+            "description": "工厂模板名的九语显示名（键 zh/en/de/es/fr/ja/ko/pt-BR/ru）。读取侧按当前界面语言取对应项；缺键回退 name 并写模板扫描诊断（默认不静默）。非模板资产不必登记。",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "zh": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              },
+              "de": {
+                "type": "string"
+              },
+              "es": {
+                "type": "string"
+              },
+              "fr": {
+                "type": "string"
+              },
+              "ja": {
+                "type": "string"
+              },
+              "ko": {
+                "type": "string"
+              },
+              "pt-BR": {
+                "type": "string"
+              },
+              "ru": {
+                "type": "string"
+              }
+            }
           }
         }
       }

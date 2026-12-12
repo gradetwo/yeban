@@ -14,18 +14,18 @@ Yeban n'a pas de contrôle global de l'image. Il a trois familles de paramètres
 \small
 \begin{tabular}{@{}p{0.17\linewidth}p{0.31\linewidth}p{0.40\linewidth}@{}}
 \hline
-Layer & Parameter / entry & Scope and boundary \\
+Couche & Paramètre / entrée & Portée et limite \\
 \hline
-Track & \texttt{TrackV3.pan}, each mixer strip's pan cell & $-1$--$+1$; every track, bus and master has its own; can be automated as \texttt{TrackPan} \\
-Channel strip & \texttt{strip\_width}, \texttt{mono\_below\_hz}, \texttt{ms\_mid\_*} & Exists only when the track has a channel strip; not a width knob beside the fader \\
-SFZ region & \texttt{pan}, \texttt{width}, \texttt{position} & Per sampler region; only in the SFZ file, no UI editor \\
+Piste & \texttt{TrackV3.pan}, la cellule de panoramique de chaque bande de canal & $-1$--$+1$ ; chaque piste, bus et master a le sien ; peut être automatisé comme \texttt{TrackPan} \\
+Bande de canal & \texttt{strip\_width}, \texttt{mono\_below\_hz}, \texttt{ms\_mid\_*} & Existe seulement quand la piste a une bande de canal ; ce n'est pas un bouton de largeur à côté du fader \\
+Région SFZ & \texttt{pan}, \texttt{width}, \texttt{position} & Par région de sampler ; seulement dans le fichier SFZ, sans éditeur dans l'interface \\
 \hline
 \end{tabular}
 \caption{The three layers of image parameters in Yeban}
 \label{tab:stereo-layers}
 \end{table}
 
-La pane de voie déplace la piste entière à gauche ou à droite; la largeur de bande de voie s'étend ou s'effondre ses composants à gauche ou à droite; la pane d'une région SFZ place une tranche particulière de l'instrument échantillonné. Ils peuvent être combinés, mais l'un ne peut pas faire le travail d'un autre.
+Le panoramique de piste déplace la piste entière à gauche ou à droite ; la largeur de la bande de canal étend ou replie ses composants gauche et droite ; le panoramique d'une région SFZ place une tranche particulière de l'instrument échantillonné. Ils peuvent être combinés, mais l'un ne peut pas faire le travail d'un autre.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -34,13 +34,13 @@ La pane de voie déplace la piste entière à gauche ou à droite; la largeur de
   branch/.style={draw, dashed, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (src) {source: audio clip\\or SFZ region};
-  \node[box, right=of src] (tpan) {track pan\\$\mathrm{pan}=-1..+1$};
-  \node[box, right=of tpan] (strip) {channel strip\\width/mid/mono};
-  \node[box, right=of strip] (bus) {bus and master\\their own pan};
-  \node[box, right=of bus] (mon) {control room\\MONO/SIDE/DIM};
-  \node[box, below=of mon] (out) {audio output\\export bypasses monitor};
-  \node[branch, below=of strip] (sfz) {SFZ region image\\pan→width→position};
+  \node[box] (src) {source : clip audio\\ou région SFZ};
+  \node[box, right=of src] (tpan) {panoramique de piste\\$\mathrm{pan}=-1..+1$};
+  \node[box, right=of tpan] (strip) {bande de canal\\largeur/mid/mono};
+  \node[box, right=of strip] (bus) {bus et master\\leur propre panoramique};
+  \node[box, right=of bus] (mon) {salle de contrôle\\MONO/SIDE/DIM};
+  \node[box, below=of mon] (out) {sortie audio\\l'export contourne la surveillance};
+  \node[branch, below=of strip] (sfz) {image de région SFZ\\pan→width→position};
   \draw[arrow] (src) -- (tpan);
   \draw[arrow] (tpan) -- (strip);
   \draw[arrow] (strip) -- (bus);
@@ -50,11 +50,13 @@ La pane de voie déplace la piste entière à gauche ou à droite; la largeur de
 \end{tikzpicture}
 \end{center}
 
+Deux sous-couches se trouvent sous les trois couches ci-dessus. D'abord le pan de clip : tous les placements du même clip audio partagent un seul \texttt{pan} de clip, écrit via l'entrée MCP \texttt{setClipAudioExtras}. Le moteur temps réel l'applique en écoute (loi fixe de $-3$ dB), mais l'exportation hors ligne n'applique pas le pan de clip et n'utilise que le pan de piste ; l'image écoutée et l'image exportée peuvent donc différer — ne comptez pas sur le pan de clip pour le placement à l'exportation. Ensuite le pan de groupe lane \texttt{LaneChainDef.pan} : un remplacement par groupe, où \texttt{None} suit l'évaluation d'image SFZ de la voix touchée. Les sous-couches clip, lane et SFZ utilisent toujours la loi de $-3$ dB et ne suivent pas le \texttt{pan\_law} du projet ; la loi du projet n'affecte que la couche piste. Après le passage du projet en \texttt{Linear} ou $-6$ dB, le palier des sous-couches reste $3{,}01$ dB.
+
 \screenshot{mixer-pan-strip}{La bande de mélangeur a une piste sélectionnée; la cellule de pan montre C ou L50/R50 et les valeurs de fader et de pan sont visibles.}
 
 \section{Piste et les quatre lois du panoramique}
 
-La piste est limitée à $-1$--$+1$: $-1$ est à gauche, $0$ centre, $+1$ à droite. L'interface quantifie le pan en millièmes entiers, puis le convertit en lectures telles que \texttt{C}, \texttt{L50} et \texttt{R50} : \texttt{C} n'apparaît que lorsque cet entier vaut exactement $0$ ; toute valeur quantifiée non nulle garde sa direction, les valeurs négatives affichant \texttt{L} plus un pourcentage entier ($-5$ affiche \texttt{L0}) et les valeurs positives \texttt{R} plus un pourcentage ($+5$ affiche \texttt{R0}), jamais \texttt{C} simplement parce que le pourcentage arrondit à $0\,\%$. La cellule de la plaquette, l'inspecteur et l'arrangement partagent une valeur.
+La piste est limitée à $-1$--$+1$: $-1$ est à gauche, $0$ centre, $+1$ à droite. L'interface quantifie le pan en millièmes entiers, puis le convertit en lectures telles que \texttt{C}, \texttt{L50} et \texttt{R50} : \texttt{C} n'apparaît que lorsque cet entier vaut exactement $0$ ; toute valeur quantifiée non nulle garde sa direction, les valeurs négatives affichant \texttt{L} plus un pourcentage entier ($-5$ affiche \texttt{L0}) et les valeurs positives \texttt{R} plus un pourcentage ($+5$ affiche \texttt{R0}), jamais \texttt{C} simplement parce que le pourcentage arrondit à $0\,\%$. La cellule de la plaquette, l'inspecteur et l'arrangement partagent une valeur. Les valeurs hors de $-1$--$+1$ sont limitées à $\pm1$ avant de suivre la courbe.
 
 Pan n'est pas une simple paire de gains gauche/droite. Il suit le niveau de projet \texttt{audio\_config.pan\_law}. Yeban a quatre lois :
 
@@ -95,6 +97,12 @@ L'interface quantifie le pan en millièmes entiers ; seule la valeur $0$ affiche
 Les voies, les bus auxiliaires et le maître transportent chacun un \texttt{pan}, et tous utilisent le même \texttt{centered\_pan\_gains}. Le panneau maître n'est pas un bilan de sortie ou un gain maître ; il déplace tout le mélange à gauche ou à droite. Ne pas l'utiliser pour fixer la position d'un instrument.
 
 Pan peut être écrit sous la forme d'une voie d'automatisation \texttt{TrackPan}. Lorsqu'il existe une automatisation, elle remplace la \texttt{pan} statique de la piste, lissée par échantillon avec une constante de temps de 5 ms; la valeur statique n'est utilisée que lorsqu'il n'y a pas d'automatisation. Voir le chapitre sur l'automatisation pour le dessin et la lecture; ce chapitre ne le répète pas.
+
+\subsection{Loi de panoramique de la boîte à rythmes et outil d'alignement de phase}
+
+Les panoramiques par voix de la boîte à rythmes (\texttt{kick\_pan}, \texttt{snare\_pan}, \texttt{hihat\_pan}, \texttt{clap\_pan}, \texttt{tom\_pan}, \texttt{rim\_pan}, \texttt{shaker\_pan}, \texttt{cowbell\_pan}, \texttt{crash\_pan}, \texttt{ride\_pan}, \texttt{bass808\_pan}, chacun $-1$--$+1$) sont hors du modèle à trois couches ci-dessus et ne suivent \textbf{pas} le \texttt{audio\_config.pan\_law} du projet : ils utilisent une loi fixe, une courbe $\cos/\sin$ à puissance constante multipliée par $\sqrt2$, si bien que le centre est exactement l'identité $(1,1)$ et l'extrême d'un côté donne $\sqrt2$ (environ $+3{,}01$ dB) de ce côté. Changer la loi du projet ne déplace que le panoramique de la piste de batterie entière, pas le placement relatif des voix dans le kit ; quand les deux s'appliquent, la loi fixe de la boîte passe d'abord, puis celle de la piste.
+
+L'alignement de phase entre deux pistes est un outil MCP, \texttt{yeban\_auto\_align\_tracks} : il corrèle les rendus solo de la piste de référence \texttt{referenceTrackId} et de la piste cible \texttt{targetTrackId}, mesure le retard \texttt{lagSamples} et, par la voie des propositions, ajoute un retard positif à la piste qui arrive la première, en inversant la polarité de la cible si la paire est inversée. \texttt{maxLagMs} vaut $50$ ms par défaut et ne doit pas dépasser $\pm4800$ échantillons ; $|\rho|<0{,}3$ signale \texttt{lowCorrelation} et n'applique rien, au-delà \texttt{compensationOutOfRange} ; \texttt{apply} vaut \texttt{true} par défaut (\texttt{false} mesure seulement) et \texttt{autoMerge} \texttt{false} (proposition seulement). L'entrée est MCP uniquement ; l'interface n'a pas de bouton d'alignement de phase équivalent.
 
 \section{Largeur : bande de canal M/S}
 
@@ -168,13 +176,17 @@ SFZ parameter & Meaning & Range & Default \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-La commande est \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} et \texttt{position} ne s'appliquent qu'aux échantillons stéréo; la voix d'un seul échantillon ne pénètre pas le chemin de canaux séparés et les valeurs ne sont pas appliquées. La combinaison par défaut (\texttt{width=100}, \texttt{position=0}) court-circuite bit-for-bit et ne réalise aucun travail en point flottant. Les trois sont serrés à $-100$--$100$ au moment de la charge; les valeurs hors gamme soulèvent un avertissement \texttt{ClampedStaticValue}. À \texttt{width=0}, l'étage de largeur stéréo envoie les deux canaux à $(L+R)\cdot\sqrt2/2$ : mono sommé avec compensation de somme $+3$ dB intégrée, contrairement à la largeur $0$ de la bande de canal, qui ne garde que le mid $0.5(L+R)$. Toutefois, dans la version actuelle, les échantillons SFZ sont aplatis en PCM mono et ce chemin largeur/position stéréo n'est pas câblé : la formule est le contrat du périphérique, pas un effet audible aujourd'hui pour les régions SFZ.
+La commande est \texttt{pan} → \texttt{width} → \texttt{position}. \texttt{width} et \texttt{position} ne s'appliquent qu'aux échantillons stéréo; la voix d'un seul échantillon ne pénètre pas le chemin de canaux séparés et les valeurs ne sont pas appliquées. La combinaison par défaut (\texttt{width=100}, \texttt{position=0}) court-circuite bit-for-bit et ne réalise aucun travail en point flottant. Les trois sont serrés à $-100$--$100$ au moment de la charge; les valeurs hors gamme soulèvent un avertissement \texttt{ClampedStaticValue}. À \texttt{width=0}, l'étage de largeur stéréo envoie les deux canaux à $(L+R)\cdot\sqrt2/2$ : mono sommé avec compensation de somme $+3$ dB intégrée, contrairement à la largeur $0$ de la bande de canal, qui ne garde que le mid $0.5(L+R)$. Les échantillons stéréo conservent leur nombre de canaux et le rendu par canaux séparés applique 	exttt{width}/	exttt{position} : une région stéréo déclarant 	exttt{width} s'entend comme ci-dessus ; seuls les échantillons mono restent hors de ce chemin.
 
 Yeban peut lire des fichiers d'échantillons mono et stéréo, mais l'interface utilisateur n'a pas d'éditeur d'image de région SFZ; ces valeurs n'existent que dans le fichier SFZ. La version actuelle fait \textbf{ne pas fournir} un éditeur graphique pour la région \texttt{pan}/\texttt{width}/\texttt{position}.
+
+Les trois paramètres ont des formes de modulation CC par bloc : \texttt{pan\_onccN}, \texttt{width\_onccN} et \texttt{position\_onccN}, ajoutées à la valeur statique à chaque bloc audio. Notez que \texttt{position} et le \texttt{pan} de région diffèrent au centre : le \texttt{pan} de région est identité au centre, tandis que \texttt{position} utilise les \texttt{pan\_gains} non identitaires, de sorte que passer de $0$ à une valeur minuscule non nulle fait déjà chuter de $-3$ dB ; ne confondez pas leur comportement au centre.
 
 \section{Vérification de la compatibilité mono}
 
 La compatibilité mono n'est pas un plug-in; c'est un ensemble de commutateurs dans le chemin de contrôle de la salle de contrôle. Appuyez sur F4 pour montrer la salle de contrôle et les sondes. Son côté droit est \texttt{DIM}, \texttt{MONO} et \texttt{SIDE}; la bande maître de l'aile inférieure possède également un \texttt{MONO}, qui est le même booléen que la salle de contrôle, et non un second état.
+
+Le bus d'écoute propose aussi MON A / MON B : MON A est la paire stéréo plein spectre de proximité et MON B la référence de downmix mono (formule $m=(L+R)/2$, voir chapitre 1) ; passer à MON B ne change que l'écoute. L'état trim/mute de MON A s'applique toujours : trim met les deux canaux à l'échelle et mute écrit zéro, et le trajet n'est inchangé au bit près qu'à gain $1$ sans sourdine ; l'interface n'expose aucun des deux contrôles, c'est de la surface d'état. Deux absences doivent être explicites : la couche piste n'a qu'un seul \texttt{pan}, sans mode dual-pan/balance (la sémantique de balance du \texttt{pan} stéréo SFZ n'est pas un dual-pan de piste), et l'exportation est stéréo fixe, sans option d'exportation mono ; \texttt{MONO} et MON B sont des contrôles d'écoute seulement et ne rendent jamais l'exportation mono.
 
 \screenshot{control-room-mono-side}{F4 salle de commande; boutons DIM/MONO/SIDE sont visibles, avec MONO ou SIDE allumé.}
 
@@ -207,6 +219,8 @@ Une routine de vérification :
 
 La version actuelle fait \textbf{not fournir une analyse automatique de monocompatibilité }, un compteur de corrélation gauche/droite, un avertissement d'annulation de phase ou un compteur de différence avant/après mono-double. \texttt{MONO} est un commutateur de surveillance manuel, pas un analyseur; il ne vous dira pas « cette piste a perdu 3 dB en mono ». Le chemin d'exportation contourne ces commutateurs, donc ne jugez pas le niveau d'exportation pendant que \texttt{MONO} est activé.
 
+Le point d'atterrissage unifié des sujets d'analyse est la section~\ref{sec:spectrum-analysis} : elle enregistre l'absence d'analyseur de spectre en temps réel (RTA), les 8 énergies de bandes de l'aperçu de morceau hors ligne et leur plancher d'enregistrement de $-120$ dB. L'absence d'analyse de corrélation/phase de cette section renvoie à cette section ; aucune des deux n'est une surface d'analyse en temps réel.
+
 \section{Erreurs communes}
 
 \begin{table}[htbp]
@@ -219,7 +233,7 @@ Erreur & Comportement réel \\
 ``Le panoramique, c'est la largeur'' & Le panoramique déplace toute la piste ; la largeur ne module que le side, en laissant le mid intact \\
 ``Le centre, c'est 0 dB sur la courbe'' & Le centre est l'identité à 0 dB ; quitter le centre fait retomber sur la courbe, un pas de $3.01$ dB pour la loi par défaut \\
 ``Largeur 0, c'est pareil que le mono-maker à 120 Hz'' & Largeur 0, c'est du mono pleine bande ; le mono-maker ne fait qu'atténuer le side des basses fréquences au second ordre \\
-``Si un fichier SFZ indique width, il doit être audible'' & Dans la version actuelle, tous les échantillons SFZ sont en PCM mono ; width/position ne s'appliquent jamais aux régions SFZ : la formule est le contrat du périphérique, pas un effet audible \\
+``Si un fichier SFZ indique width, il doit être audible'' & Les échantillons stéréo conservent leurs canaux et le rendu par canaux séparés applique width/position, donc audible ; les échantillons mono restent hors de ce chemin, valeurs non appliquées \\
 ``MONO rend aussi l'export mono'' & Les commutateurs de contrôle n'affectent pas l'export \\
 ``La largeur de la tranche de console se tire comme un fader'' & Il n'existe pas de bouton de largeur ; utilisez les paramètres de périphérique/MCP ou le fichier de projet \\
 \hline
@@ -271,8 +285,12 @@ Erreurs communes & \texttt{stereo-mistakes} \\
 \label{tab:stereo-help-map}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Apprendre: étudier les diagrammes de panning, de largeur et de compatibilité mono, et remplir la relation gauche-droite.
 \item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: comparez les décisions de panning dans des mélanges réels et apprenez pourquoi la plus large n'est pas automatiquement meilleure.
 \end{itemize}
+
+Les assets multicanaux portent l'une de trois dispositions : Identity (tel quel), MonoToAll (mono réparti sur tous les canaux ; valeur par défaut à l'import) et StereoToMono (stéréo repliée en mono). Les assets de plus de deux canaux ne sont pas pris en charge sur un bus stéréo : ils sont refusés ou repliés par la disposition ci-dessus, jamais mélangés en silence en quelque chose qui sonne simplement large.
+
+Vérifier le pan sans rendu binaural : le repli MONO de la tranche de canal fait entendre les annulations de phase, SIDE ne fait entendre que le signal différence, DIM abaisse le niveau pour juger du centrage. Ce sont des aides à l'écoute ; aucune ne change l'export.

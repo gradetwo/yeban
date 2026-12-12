@@ -138,7 +138,9 @@ Zur Klangfarbe: Ein Holzbläsersolo schreibt oft Einsamkeit, tiefes Blech schrei
 
 Ein \term{Sync-Point}{sync point} ist ein bestimmter Moment im Bild: eine Tür, die aufgeht, eine Klinge, die gezogen wird, ein Schiff, das vorbeifährt. Filmmusik schreibt dort oft Akzente oder Pausen, damit Musik und Bild einrasten. Zu straffes Einrasten kann aber schiefgehen --- jede einzelne Aktion zu treffen wird \term{Mickey-Mousing}{mickey mousing}, und das Publikum lächelt im falschen Moment.
 
-Eine brauchbare Regel: Akzente nur für die zwei oder drei wichtigsten Sync-Points schreiben und die Musik sonst frei laufen lassen. In der App den Clip als Referenzspur hereinnnehmen, diese Momente an Taktlinien markieren und dann entscheiden, welche wirklich „getroffen“ werden müssen.
+Eine brauchbare Regel: Akzente nur für die zwei oder drei wichtigsten Sync-Points schreiben und die Musik sonst frei laufen lassen. Yeban hat keine Videospur und kann kein Video importieren oder Bildvorschau zeigen: Sehen Sie das Bild in einem externen Player, notieren Sie die h:m:s der Schlüsselmomente, klicken Sie auf den Transport-Timecode und geben Sie h:m:s zur Positionierung ein, markieren Sie die Sync-Points an Taktlinien, landen Sie Akzente mit der Tempokarte darauf und entscheiden Sie dann, welche wirklich „getroffen“ werden müssen.
+
+In der App landen Sync-Points auf Transport-Markern: Die Transportleiste (in einem schmalen Fenster ihr Überlaufmenü) bietet Marker hinzufügen, vorheriger Marker, nächster Marker, Sprung über die Markerliste und Marker umbenennen. Das Markermodell \texttt{PlaybackMarker} hat nur drei Felder, \texttt{id}, \texttt{tick} und \texttt{label}; es gibt keinen Cue/Hit-Typ, keine Sekunden-/Frame-Anzeige und keine Bindung an einen Bildmoment. Zuerst die Tick-Position mit einem Marker festhalten und den Zweck dann über den Namen unterscheiden.
 
 \section{Vier Partituren, auseinandergenommen}
 \label{sec:film-cases}
@@ -178,12 +180,14 @@ Sie erinnert daran, dass das moderne Gefühl einer Filmmusik oft aus dem Neukomb
 
 Bauen Sie in der App in dieser Reihenfolge und lösen Sie jeweils ein Problem:
 
+Man kann auch von einem Genre-Preset für Filmmusik ausgehen: Über MCP-\texttt{stylePreset} stehen \texttt{orchestral\_film\_score} (60--140 BPM) und \texttt{video\_game\_score} (90--176 BPM) bereit; danach Motiv und Besetzung in der folgenden Reihenfolge überarbeiten.
+
 \begin{enumerate}
 \item Spuren anlegen: Streicher, Bläser, Blech, Perkussion, Klavier und Synth (alle MIDI). Sechs Spuren genügen zum Anfang.
 \item Das Motiv schreiben: vier Takte, drei bis fünf Noten, zuerst als eine einzelne Klavierlinie. In Schleife hören und prüfen, ob es mit geschlossenen Augen noch erkennbar ist.
 \item Übertragungen machen: Das Motiv auf Streicher und Blech kopieren, ohne die Tonhöhen zu ändern --- nur Lage und Dynamik. Jede Version hören und das Gefühl vergleichen.
 \item Gewicht und Bewegung ergänzen: lange Noten in den tiefen Streichern, tiefes Blech nur an Schlüsselstellen und ein Ostinato auf Bratschen oder Pizzicato; das Tempo folgt dem Bild.
-\item Sync-Points markieren: den Referenzclip hereinnnehmen, die zwei oder drei wichtigsten Momente an Taktlinien markieren und dann entscheiden, welche wirklich einen Akzent brauchen.
+\item Sync-Points markieren: kein Video kommt ins Projekt; notieren Sie die zwei oder drei wichtigsten Bildmomente (h:m:s) in einem externen Player, klicken Sie auf den Timecode zur h:m:s-Positionierung, markieren Sie sie an Taktlinien und entscheiden Sie dann, welche wirklich einen Akzent brauchen --- nur die entscheidenden markieren.
 \item Raum schaffen: die Bewegungslage für ein paar Takte auf null automatisieren und dann zurückholen. Prüfen, ob die stehende Einstellung wirklich leise ist.
 \item Auflösen: Perkussion entfernen, nur Streicher und Klavier halten den Nachklang. Prüfen, ob das Motiv leichter und langsamer ist als am Anfang.
 \end{enumerate}

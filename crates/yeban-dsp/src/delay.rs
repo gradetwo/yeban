@@ -30,15 +30,16 @@ pub struct DelayParams {
 }
 
 impl DelayParams {
-    /// 默认：300 ms、反馈 0.3、湿 0.2、无阻尼、不交叉。
+    /// 默认（与契约 `DelayStageParams::default` 一致）：300 ms、反馈 0.3、湿 0、无阻尼、乒乓交叉。
+    /// 湿 0 使静态 `delay_mix: 0` 的强制实例化只建级、不出湿声，自动化泳道再抬 mix。
     #[must_use]
     pub const fn new() -> Self {
         Self {
             time_s: 0.3,
             feedback: 0.3,
-            mix: 0.2,
+            mix: 0.0,
             damp: 0.0,
-            ping_pong: false,
+            ping_pong: true,
         }
     }
 }
@@ -336,5 +337,59 @@ impl Delay {
 impl Default for Delay {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Delay, DelayParams};
+    use crate::device_param::{DelayStageParams, delay_params_from_stage};
+
+    /// 渲染缺省必须与契约缺省（`DelayStageParams::default` 经投影）逐字段一致：
+    /// 静态 `delay_mix: 0` 被强制实例化时只建级、不出湿声，自动化泳道再抬 mix。
+    #[test]
+    fn default_params_match_contract_defaults() {
+        assert_eq!(
+            DelayParams::default(),
+            delay_params_from_stage(&DelayStageParams::default(), 120.0)
+        );
+        assert_eq!(DelayParams::new(), DelayParams::default());
+    }
+
+    /// 缺省 mix 为 0 ⇒ 处理后逐样本等于干声；显式 mix 0.2 时延迟尾巴可听（红绿对照）。
+    #[test]
+    fn default_mix_is_dry_only_while_explicit_mix_echoes() {
+        let frames = 20_000;
+        let mut impulse = vec![0.0f32; frames];
+        impulse[0] = 1.0;
+
+        let mut dry_l = impulse.clone();
+        let mut dry_r = vec![0.0f32; frames];
+        let mut delay = Delay::new();
+        delay.configure(48_000.0);
+        delay.process(DelayParams::default(), &mut dry_l, &mut dry_r);
+        assert!(dry_l == impulse, "default mix must add no wet signal");
+        assert!(dry_r.iter().all(|&s| s == 0.0));
+
+        let mut wet_l = impulse.clone();
+        let mut wet_r = vec![0.0f32; frames];
+        let mut delay = Delay::new();
+        delay.configure(48_000.0);
+        delay.process(
+            DelayParams {
+                mix: 0.2,
+                ..DelayParams::default()
+            },
+            &mut wet_l,
+            &mut wet_r,
+        );
+        let peak = wet_l[1..]
+            .iter()
+            .chain(wet_r[1..].iter())
+            .fold(0.0f32, |a, &s| a.max(s.abs()));
+        assert!(
+            peak > 0.0,
+            "explicit mix 0.2 must produce an audible echo tail, peak={peak}"
+        );
     }
 }

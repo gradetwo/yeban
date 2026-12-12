@@ -20,32 +20,38 @@ man Master-Abhöre und Lautheit\index{Lautheit (LUFS)} beobachtet. Einzelne Effe
 
 \subsection{Das Mischpult öffnen}
 
-Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab\index{Mischpult} (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen mit seinem Farbmarker (der ausgewählte Kanalzug nimmt den Accent-Rahmen), die Eingangsverstärkung-(Trim-)Zeile (nur bei maximierter Konsole), die Insert-Slots, die EQ-Kurvenvorschau (nur maximiert), die Aux-Sends, Stumm M / Solo S / Aufnahme R mit dem Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Fader neben dem Pegelmeter (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die zentrierte dB-Anzeigetafel und die Ausgangs-Bus-Zeile (nur maximiert; zeigt „→ Busname“ oder „→ Master Bus“). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader sitzt neben dem Pegelmeter, nicht darunter. Das Mischpult ist kein Sampler: Der SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) gehören nicht in den Kanalzug; sie leben im Geräterack und im Inspektor. Der Mixer-Tab — und der Stacked-Tab — im unteren Dock zeigen diese Kanalzüge und lesen denselben Projektzustand.
+Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab\index{Mischpult} (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen mit seinem Farbmarker (der ausgewählte Kanalzug nimmt den Accent-Rahmen), die Eingangsverstärkung-(Trim-)Zeile (nur bei maximierter Konsole), die Insert-Slots, die EQ-Kurvenvorschau (nur maximiert), die Aux-Sends, Stumm M / Solo S / Aufnahme R mit dem Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Fader neben dem Pegelmeter (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die zentrierte dB-Anzeigetafel und die Ausgangs-Bus-Zeile (nur maximiert; zeigt „→ Busname“ oder „→ Master Bus“). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader sitzt neben dem Pegelmeter, nicht darunter. Das Mischpult ist kein Sampler: Der SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Override (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) gehören nicht in den Kanalzug; sie leben im Geräterack und im Inspektor. Der Mixer-Tab — und der Stacked-Tab — im unteren Dock zeigen diese Kanalzüge und lesen denselben Projektzustand.
 
 Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \texttt{input\_gain\_db}): Bei maximierter Konsole erscheint im Kanalzug die Trim-Zeile; ihr Textfeld dient zum Lesen und Schreiben (Barrierefreiheits-ID \texttt{track-N-trim}) und trägt keine sichtbare Beschriftung. Es ist die erste Stufe nach dem Fader und vor der Insertkette und multipliziert das Signal mit $10^{dB/20}$, bevor die Inserts folgen; der Bereich ist $-60\ldots{}+24$ dB (Standard 0 dB). Werte außerhalb werden mit Warnung begrenzt, ungültiger Text (leer / keine Zahl / \texttt{NaN}) wird laut abgelehnt und ändert das Projekt nicht. Schreiben läuft über \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: eine Änderung, rückgängig. Trim und Fader ($-60\ldots{}+6$ dB) sind verschiedene Bereiche; \texttt{---} bedeutet, dass diese Spur keine Trim-Stufe hat, nicht 0 dB.
 
 
 Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master-Fader in einem Schritt
 auf null — das ist eine Abkürzung für den Master-Bus und berührt keinen Spur-Fader. Der
+linke Inspektor (I) zeigt eine Zusammenfassung der ausgewählten Spur statt des vollen
+Kanalzugs: den SFZ-Ladebericht, Regionen und Spur-Gruppen sowie eine verdichtete
+Kanalansicht (Inserts, EQ-Miniatur, Panorama, Fader und Pegel). Er liest denselben
+Projektzustand, deshalb stimmen die angezeigten Werte mit dem Mischpult überein.
+
+Am Kanalzug meldet kein Abzeichen, ob Automation gelesen wird. Das Abzeichen sitzt an jeder Automations-Lane im Arrangement (\texttt{automation.rs}, \texttt{badge\_in}): ist das Lesen aus, zeigt es „Lesen aus“, ist ein Schreibmodus scharf, ergänzt es „$\bullet$ Touch“ (oder den scharfen Modus). Das Abzeichen meldet nur Zustand und ändert keinen Parameter. Ist das Lesen an, stammen Faderposition und dB-Anzeige vom Automationswert an der Abspielposition; ist es aus, bleibt die Anzeige der statische Projektwert.
+Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ bedeutet, dass eine beliebige Automationsspur der Spur das Lesen eingeschaltet hat (read_enabled);
+AUTO bedeutet, eine Automationsspur existiert, das Lesen ist aber aus;
+kein Abzeichen bedeutet, die Spur hat noch keine Automationsspur.
+DB-Anzeige folgen nur der Lautstärke-Automationsspur: Ist deren Lesen eingeschaltet,
+stammen sie vom Automationswert an der Abspielposition, sonst — auch wenn nur andere
 linke Inspektor (I) zeigt dieselben Kanalzug-Details für die ausgewählte Spur; es ist
 derselbe Zustand wie im Mischpult, sodass Änderungen an beiden Stellen übereinstimmen.
 
-Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ bedeutet, dass eine beliebige Automations-Lane der Spur das Lesen eingeschaltet hat (read_enabled) —
-Faderposition und dB-Anzeige stammen dann vom Automationswert an der Abspielposition;
-AUTO bedeutet, eine Lane existiert, das Lesen ist aber aus, die Anzeige bleibt der
-statische Projektwert; kein Abzeichen bedeutet, die Spur hat noch keine Lane. Das
-Abzeichen meldet nur Zustand und ändert keinen Parameter.
-
 Damit „beim Hören drehen“ wirklich im Projekt landet, zählt zuerst der Schreibmodus:
-Er ist standardmäßig Off (keine Aufzeichnung); in diesem Zustand ist eine
+Er ist standardmäßig Aus (Off, keine Aufzeichnung); in diesem Zustand ist eine
 Parameteränderung während der Wiedergabe nur eine statische Bearbeitung — eine
-gewöhnliche Änderung, nie eine Kurve über die Zeit. Die Beschriftungsebene jeder Lane
+gewöhnliche Änderung, nie eine Kurve über die Zeit. Die Beschriftungsebene jeder Automationsspur
 trägt einen Schreibmodus-Knopf (Barrierefreiheits-ID der Form
-\texttt{track-0-automation-volume-write-mode}): ein Klick schaltet zwischen Off und
+\texttt{track-0-automation-volume-write-mode}), der „Schreibmodus Aus / Touch“ anzeigt: ein Klick schaltet zwischen Aus und
 Touch, und Touch schreibt nur, solange der Parameter gehalten wird, und hört beim
 Loslassen auf. Das Modell kennt außerdem Write und Latch; diese Version hat dahinter
-kein Aufzeichnungsverhalten, sodass Lanes mit diesen Werten aus älteren Projekten als
-Touch erscheinen und der nächste Klick sie auf Off zurückführt.
+kein Aufzeichnungsverhalten, sodass Automationsspuren mit diesen Werten aus älteren Projekten als
+Touch erscheinen und der nächste Klick sie auf Aus zurückführt.
+Touch; Touch schreibt beim Loslassen einen einzelnen Punkt an der Abspielkopfposition --- während des Haltens wird nur der aktuelle Wert vorgemerkt/geändert, keine durchgehende Kurve geschrieben.
 
 \screenshot{ch07-mixer-console}{Das Mischpult in voller Ansicht, mit Beschriftung von Kanalzügen, Fadern, Stumm/Solo und dem Master-Bus}
 
@@ -53,7 +59,47 @@ Touch erscheinen und der nächste Klick sie auf Off zurückführt.
 
 Die Panoramaanzeige steht immer aus \texttt{PAN} plus Wert: \texttt{PAN C} mittig, \texttt{PAN L50} 50~\% links, \texttt{PAN R100} ganz rechts. Sie hat 1~\%-Auflösung und schneidet gegen null: $-505$ zeigt \texttt{L50}. Ein Versatz unter 1~\% zeigt weiterhin die Richtung, \texttt{L0} oder \texttt{R0}, ohne Totzone.
 
-Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) entsprechen dem ganzen Weg von links nach rechts; nach rechts erhöht, nach links verringert, an den Enden begrenzt. Doppelklick auf diese Anzeigefläche zentriert die Spur (\texttt{PAN C}); die Master-Panoramaanzeige unterstützt dasselbe Ziehen und Zurücksetzen per Doppelklick.
+Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) entsprechen dem ganzen Weg von links nach rechts; nach rechts erhöht, nach links verringert, an den Enden begrenzt. Doppelklick auf diese Anzeigefläche zentriert die Spur (\texttt{PAN C}); Die Master-Panoramaanzeige sitzt nicht im Mischpult, sondern in der Master-Zeile des linken Inspektors (I); sie unterstützt dasselbe Ziehen und Zurücksetzen per Doppelklick.
+
+\subsection{Panorama in vier Ebenen und Mono-Ausgabe}
+
+Panorama ist nicht nur ein Wert im Kanalzug. Unter der Spurebene liegen drei
+weitere: Audioclips, Lane-Gruppen und SFZ-Regionen. Sie ersetzen einander nicht;
+was Sie hören, ist die Spurebene zusammen mit allen Ebenen darunter.
+
+\textbf{Clip-Ebene.}Jeder Audioclip im Clip-Pool trägt ein eigenes Panorama.
+Alle Platzierungen desselben Clips im Arrangement teilen diesen einen Wert, eine
+Änderung wirkt also überall; der MCP-Einstieg heißt \texttt{setClipAudioExtras}.
+Die Echtzeit-Engine wendet den Wert mit dem Leistungsgesetz $-$3\,dB auf das
+Clip-Signal an. Der Offline-Export berechnet die Links- und Rechtsverstärkung nur
+aus dem Spurenpanorama und wendet das Clip-Panorama nicht an: Abhöre und Export
+können daher abweichen, prüfen Sie vor dem Export das Spurenpanorama.
+
+\textbf{Lane-Gruppen-Ebene.}Eine Lane-Chain-Definition kann ein Panorama je
+Gruppe tragen (\texttt{LaneChainDef.pan}); ist es nicht gesetzt, wird die Gruppe
+nicht zusätzlich abgesenkt.
+
+\textbf{Festes Gesetz in den Unterebenen.}Clips, Lane-Gruppen und SFZ-Regionen
+rechnen immer mit dem Leistungsgesetz $-$3\,dB und folgen dem Projektgesetz nicht.
+Das Projektgesetz (linear, $-$3\,dB, $-$4.5\,dB, $-$6\,dB) wirkt nur auf die
+Spurebene.
+
+\textbf{SFZ-Regionsebene.}Stereo-Samples behalten ihre Kanalzahl, daher werden
+\texttt{width} und \texttt{position} einer Region erst beim kanalweisen Rendern
+angewandt: Eine Stereoregion mit Breite ist hörbar breiter. Auf Mono-Samples
+ändern beide nichts am Klang. Regionen unterstützen zudem Modulation pro Block
+über \texttt{pan\_onccN}, \texttt{width\_onccN} und \texttt{position\_onccN}.
+\texttt{position} nutzt nicht-identische Verstärkungen: Bei $0$ bleiben beide
+Seiten $1.0$, jeder noch so kleine Wert ungleich null senkt beide Kanäle sofort
+um $-$3\,dB -- anders als das \texttt{pan} einer Region, das in der Mitte
+identisch ist.
+
+\textbf{Zwei Lücken.}Die Spurebene hat ein einziges Panorama, keinen Dual-Pan-
+oder Balance-Modus; der Export ist immer stereo, ohne Mono-Downmix-Option.
+
+Die Panoramaregel ist standardmäßig konstante Leistung $-3$ dB; \texttt{pan\_law} ist ein Projektfeld (die weiteren Optionen sind linear, konstante Leistung $-4{,}5$ dB und konstante Leistung $-6$ dB), und die Oberfläche bietet noch keine Auswahl dafür.
+
+Die Panoramaregel ist standardmäßig konstante Leistung $-3$ dB; \texttt{pan\_law} ist ein Projektfeld (die weiteren Optionen sind linear, konstante Leistung $-4{,}5$ dB und konstante Leistung $-6$ dB), und die Oberfläche bietet noch keine Auswahl dafür.
 
 \subsection{Stumm / Solo und der Master-Kanalzug}
 
@@ -66,23 +112,23 @@ während andere Spuren solo geschaltet sind (zum Beispiel ein Reverb-Return).
 
 Auch der Master-Kanalzug hat M- und S-Tasten; ein Klick ist ein rückgängig zu machender
 Stumm-/Solo-Wechsel. Master-Stumm schaltet den ganzen Bus stumm; Master-Solo schaltet nur
-die eigene Solo-Markierung des Master-Busses um. Er zählt nicht zu \texttt{any\_solo} und
+die eigene Solo-Markierung des Master-Busses um. Er zählt nicht zu \texttt{any\_solo\_excluding\_master} und
 macht die anderen Spuren nicht stumm.
 
 \subsection{Gerätekette: erst Instrumente, dann Effekte}
 
-Jede Spur hat eine Gerätekette: erst Instrumente, dann Effekte, und die Reihenfolge ist
-die Signalfluss-Reihenfolge. Die untere Registerkarte Geräte-Rack (F9) erlaubt es,
+Jede Spur hat eine Gerätekette: erst Instrumente, dann Effekte, und die Listenreihenfolge ist nicht die Verarbeitungsreihenfolge; die Verarbeitung ist fest nach Gerätetyp gruppiert (siehe Ende dieses Abschnitts). Die untere Registerkarte Geräte-Rack (F9) erlaubt es,
 den Bypass umzuschalten und ein Gerät über seine Karte (Löschknopf) zu entfernen; Bypass gilt pro Gerät und
 ist nicht dasselbe wie das Löschen eines Geräts. Die EQ- und Reverb-Schaltflächen in der unteren Dock-Leiste fügen ebenfalls Geräte ein (für die fokussierte Spur); eine Gerätekarte hat keinen Einfüge-Einstieg.
 
-Das Spurmenü kann drei gängige Geräte direkt in die aktuelle Spur einfügen:
+Das Spurmenü kann vier gängige Geräte direkt in die aktuelle Spur einfügen:
 Parametrischer EQ (Frequenzformung), Reverb (ein Gefühl von Raum) und Kompressor
-(Dynamik zähmen, einen Klang nach vorn bringen). Geräteparameter lassen sich
+(Dynamik zähmen, einen Klang nach vorn bringen) und Ping-Pong-Delay (abwechselnde Echos links/rechts). Geräteparameter lassen sich
 automatisieren: Klappen Sie eine Automationsspur im Arrangierbereich
 (Cmd/Ctrl+Shift+A) auf, und
 Parameteränderungen über die Zeit werden mit dem Projekt aufgezeichnet und beim Export
 angewendet (Kapitel~\ref{ch:automation-modulation}).
+Die Automation von Geräteparametern hat Grenzen: Die einzige aufnehmbare Geste ist die EQ-Tiefband-Verstärkung; andere Geräteparameter haben keine Aufnahmegeste.
 
 Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick verschiebt genau ein Gerät und zählt als ein widerrufbarer Schritt, ein Rückgängig stellt die vorherige Reihenfolge wieder her. Verschoben wird über die Geräteidentität, nicht über die Zeile, in der es gerade steht. Steht ein Gerät schon am Anfang oder Ende, wird die passende Taste blasser und der Klick meldet eine Ablehnung (das Gerät steht bereits an diesem Ende und kann nicht weiter bewegt werden), die Kette bleibt unverändert. Die Gerätekette des Master-Busses nutzt dieselben Tasten und lässt sich genauso umordnen.
 
@@ -105,7 +151,7 @@ Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick versch
 \label{fig:ch07-signal-flow}
 \end{figure}
 
-Der hier gezeigte Fader ist \texttt{volume\_db} (Spurlautstärke), Bereich $-60$ bis $+6$ dB; er multipliziert das Signal vor der Insert-Kette, daher ändert sein Verschieben den Pegel, den der Kompressor sieht. \texttt{output\_gain\_db} ist etwas anderes: der Ausgangs-Gain des Kanalstreifens als letzte Stufe, Bereich $-60$ bis $+24$ dB, ohne Anzeige oder Bedienelement in der Oberfläche; nur Automation oder MCP können ihn schreiben. Beide nicht als denselben Fader lesen.
+Der hier gezeigte Fader ist \texttt{volume\_db} (Spurlautstärke), wobei der Fader-Bereich der Oberfläche $-60$ bis $+6$ dB beträgt, während \texttt{volume\_db} und Send-Gain gemeinsam den Automations- und Bearbeitungsbereich $-60$ bis $+12$ dB haben: oberhalb von $+6$ steht der Fader am Anschlag und die Anzeige zeigt weiterhin den tatsächlichen Wert; er multipliziert das Signal vor der Insert-Kette, daher ändert sein Verschieben den Pegel, den der Kompressor sieht. \texttt{output\_gain\_db} ist etwas anderes: der Ausgangs-Gain des Kanalstreifens als letzte Stufe, Bereich $-60$ bis $+24$ dB, ohne Anzeige oder Bedienelement in der Oberfläche; nur Automation oder MCP können ihn schreiben. Beide nicht als denselben Fader lesen. Fader-Schrittweite: 0,75 dB/px beim Ziehen, 0,1 dB/px mit Umschalt für die Feinregelung.
 
 \subsection{Gerätekette des Master-Busses}
 
@@ -121,13 +167,35 @@ Griff also nie auf der Nachbareinheit landen. Die EQ-Zelle ist ein ziehbarer
 \texttt{eq\_low\_gain}-Schieber, dessen Wertebereich aus dem Effektvertrag kommt; das
 Programm erfindet keinen zweiten.
 
+% T-FIX-2016872 vocal-polish
+Das Noise Gate aus der obigen Liste heißt in diesem Band durchgehend Noise Gate (\texttt{NoiseGate}): Seine Parameter lassen sich über MCP oder das Projekt schreiben, während die Ein-Klick-Tasten im Rack weiterhin nur EQ, Reverb und Compressor abdecken. Der Datei-Menüeintrag „Gesang veredeln (Noise Gate / Atem / EQ)“ führt nur dieses Gate mit Standardparametern aus; Clipsemantik und tatsächliches Verhalten stehen in Kapitel~\ref{ch:recording-audio}, die sieben Parameterbereiche und die zwei \texttt{mode}-Werte in Kapitel~4 (Dynamik) des Mixing-Handbuchs.
+
 Die Reihenfolge der Verarbeitungsstufen ist fest: EQ $\to$ Reverb $\to$ Faltung – dieselbe Insert-Kette wie bei Export und Offline-Rendering; die ↑/↓-Tasten ändern nur die Listenreihenfolge der Geräte, nicht die Reihenfolge der Verarbeitungsstufen – wer den Reverb über den EQ schiebt, lässt ihn dadurch nicht zuerst verarbeiten. Der Master-Bus bewahrt Links/Rechts-Unterschiede: Auch mit einer scharfen Einheit wird er nicht auf Mono heruntergemischt, hart gepanntes Material klingt also unverändert. Wer keine Busbearbeitung braucht, sollte die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
+
+Die Reihenfolge der Verarbeitungsstufen ist fest: EQ $\to$ Reverb $\to$ Faltung $\to$ Delay – dieselbe Insert-Kette wie bei Export und Offline-Rendering; die ↑/↓-Tasten ändern nur die Listenreihenfolge der Geräte, nicht die Reihenfolge der Verarbeitungsstufen – wer den Reverb über den EQ schiebt, lässt ihn dadurch nicht zuerst verarbeiten. Der Master-Bus bewahrt Links/Rechts-Unterschiede: Auch mit einer scharfen Einheit wird er nicht auf Mono heruntergemischt, hart gepanntes Material klingt also unverändert. Wer keine Busbearbeitung braucht, sollte die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
+
+Delay hat drei Einfüge-Einstiege in der Oberfläche: die Delay-Taste im Rack,
+die Delay-Einfügetaste im unteren Dock (auch über einen leeren Slot erreichbar,
+wirkt auf die fokussierte Spur) und den Eintrag zum Einfügen des
+Ping-Pong-Delays im Kontextmenü des Spurkopfs im Arrangement. Der
+Master-Bus-Abschnitt hat nur zwei Kurztasten (EQ einbauen, Reverb einbauen);
+der Spurabschnitt hat drei (EQ, Reverb, Delay). Delay steht fest am Ende der
+Verarbeitungskette: Die obige Kettenreihenfolge endet mit Delay, und das
+Umsortieren der Geräteliste ändert daran nichts.
 
 Hat das Projekt keinen Master-Bus, tut diese Spalte nicht so: Titel und die Schaltflächen
 „EQ laden / Reverb laden“ nennen den Grund verbatim („工程没有主总线，无法给主总线装设备“ –
 das Projekt hat keinen Master-Bus, also lassen sich dort keine Geräte laden), und das
 Löschen sagt dasselbe über Geräte am Master-Bus. Keine leere Spalte mit ausgegrauten
 Schaltflächen ohne Begründung.
+
+\subsection{Bus-Limiter: resident und fest, Statuszeile nur lesbar}
+
+Die obere Hälfte des Geräte-Racks (die der ausgewählten Spur folgt) trägt eine Limiter-Statuszeile mit dem Wortlaut „Limiter: Schwelle -0.1 dBTP · Status normal (kein Überschießen)“ (in der Oberfläche auf Chinesisch); gibt es keine anzuzeigende Spur, steht dort stattdessen „Limiter: keine Spur zum Anzeigen“. Das sind die einzigen zwei Zustände. Die Zeile ist eine reine Anzeige: Sie hat keine Klick- oder Ziehgeste, und die Schwelle lässt sich weder ziehen noch ändern. Sie ist außerdem statischer Text, der dem tatsächlichen Pegel nicht folgt — „Status normal“ ist kein Ergebnis einer Live-Überschießmessung, also nicht als Spitzenpegelmesser verwenden.
+
+Die Zeile meint den residenten Bus-Limiter: Er sitzt immer am Bus-Ausgang (je eine Instanz für Echtzeitwiedergabe und Offline-Rendering), ist kein in eine Gerätekette geladenes Gerät, und seine Parameter sind im Quelltext fest verdrahtet, ohne Parametereingang bei der Konstruktion: Schwelle $0{,}9$ (linear, etwa $-0{,}92$ dBFS), Ausgangsdecke $0{,}95$, Lookahead-Latenz $16$ Frames, Release steigt höchstens $5\times10^{-5}$ pro Sample. Weder Oberfläche noch MCP bieten dafür ein einstellbares Element.
+
+Nicht mit dem Insert-Limiter verwechseln: Die fünf Einträge in der Effektparametertabelle in Kapitel 3 ab \texttt{limiter\_threshold\_db} (Schwelle, Decke, Release, Lookahead, True Peak) gehören zu einem Insert-Gerät in einer Spur- oder Master-Kette, und das ist einstellbar. Die residente Bus-Einheit trägt denselben Namen, ist aber etwas anderes; über die Tabelle in Kapitel 3 lässt sie sich nicht einstellen. Wer einstellbare Begrenzung braucht, lädt einen Insert-Limiter in eine Gerätekette.
 
 \subsection{Bypass und „Alle bypassen“}
 
@@ -148,49 +216,72 @@ bleibt unverändert.
 Der Geltungsbereich zählt: Der Master-Bus gehört nicht zu diesem Knopf; seine Geräte
 werden weiterhin einzeln umgeschaltet.
 
+Die Verarbeitungsreihenfolge ist nach Gerätetyp fest, nicht nach Listenreihenfolge: Sample Delay $\to$ Rauschquelle $\to$ Gate $\to$ Kanalzug $\to$ Modulation $\to$ Transientenformung $\to$ Bandsättigung $\to$ Bit-Crusher $\to$ Comb $\to$ Clipper $\to$ Freeverb $\to$ Convolution-Reverb $\to$ Ping-Pong-Delay $\to$ Limiter. Auf/Ab ändert nur die Reihenfolge innerhalb desselben Typs; Reverb über EQ zu ziehen lässt Reverb nicht zuerst laufen. Bypass und Latenzkompensation: Ein gebypasstes Gerät wird aus der PDC-Latenztabelle ausgeschlossen, sowohl seine deklarierten \texttt{latency\_samples} als auch abgeleitete Latenz (Limiter-Lookahead, Band-Oversampling/Modulations-Mittenverzögerung, Clipper-Oversampling); Bypass umzuschalten ändert daher die Kompensation. Instrumenten-Bypass überspringt die Klangerzeugung dieses Instruments; Effekt-Bypass führt das Signal um den Effekt herum; in beiden Fällen zählt die Latenz des gebypassten Geräts nicht. \texttt{latency\_samples} ist die vom Gerät deklarierte Samplezahl bei der Projekt-Samplerate.
+
 \section{Sends, Busse und der Kontrollraum}
 
-\subsection{Sends und Aux-Busse}
+\subsection{Sends und Aux-Returns}
 
 Ein Send leitet eine Kopie des Signals eines Pfads an einen anderen Pfad; eine
-Aux-Bus-Spur (Spur $\to$ Neue Aux-Bus-Spur) empfängt diese Sends zum Summieren oder
+Aux-Bus-Spur (Spur $\to$ + Neue Aux-Bus-Spur) empfängt diese Sends zum Summieren oder
+
+Aux-Return-Spur (Menütext „Spur $\to$ + Neue Aux-Bus-Spur“) empfängt diese Sends zum Summieren oder
 zur Gruppenbearbeitung. Sends lassen sich über die Oberfläche erstellen und entfernen
 und ihr Gain anpassen; wenn die Bedingungen für das Erstellen nicht erfüllt sind, nennt
 die Oberfläche den Grund, statt still zu scheitern.
 
-Der Aux-Bus ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer MIDI- oder Audiospur zu einer Aux-Bus-Spur gehen (\texttt{bridge.rs} \texttt{route\_connect\_ops}), und der Ausgang einer Aux-Bus-Spur darf nur am Master-Bus landen (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sonst \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). \textbf{Bus-zu-Bus-Sends gibt es daher nicht} — um einen Aux-Bus in einen anderen zu speisen, führen Sie über einen Insert-Effekt oder eine weitere Spur. Genau dieser Begründungstext erscheint in der Oberfläche, wenn sie ablehnt.
+Der Aux-Bus ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer MIDI- oder Audiospur zu einer Aux-Bus-Spur gehen (\texttt{bridge.rs} \texttt{route\_connect\_ops}), und der Ausgang einer Aux-Bus-Spur darf nur am Master-Bus landen (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sonst \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} für einen Bus-Ausgang und \texttt{ROUTE\_SEND\_DEST\_REASON} für einen Send). \textbf{Bus-zu-Bus-Sends gibt es daher nicht} — um einen Aux-Bus in einen anderen zu speisen, führen Sie über einen Insert-Effekt oder eine weitere Spur. Genau dieser Begründungstext erscheint in der Oberfläche, wenn sie ablehnt.
 
-Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain.
+Der Aux-Return ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer MIDI- oder Audiospur zu einer Aux-Return-Spur gehen (\texttt{bridge.rs} \texttt{route\_connect\_ops}), und der Ausgang einer Aux-Return-Spur darf nur am Master-Bus landen (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sonst \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). \textbf{Bus-zu-Bus-Sends gibt es daher nicht} — um einen Aux-Return in einen anderen zu speisen, führen Sie über einen Insert-Effekt oder eine weitere Spur. Genau dieser Begründungstext erscheint in der Oberfläche, wenn sie ablehnt.
 
-Für einen Send in einem Schritt braucht es keine vorab angelegte Aux-Bus-Spur: Ein Klick auf „Neuer Send“ genügt — der Host legt zuerst die Aux-Return-Spur an und verdrahtet diesen Send im selben Op-Stapel (ein Klick, ein Undo-Schritt, nicht zwei Schritte „Spur anlegen, dann verbinden“); existiert bereits ein Aux-Bus, genügt die Auswahl des Ziels im Selektor (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} ruft \texttt{send\_create\_ops\_for}).
+Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain. Dieser Bereich gilt für den GUI-Fader und die Automationsspur; ein statischer Kanten-Gain, der über MCP \texttt{setRoutingGain} (Modell-Op \texttt{Op::SetRoutingGain}) geschrieben wird, wird nur auf Endlichkeit geprüft, nicht auf diesen Bereich begrenzt, und Werte außerhalb des Bereichs wirken tatsächlich.
 
-Send- und Busverbindungen lassen sich auch im Routing-Graphen bearbeiten: der Graph im Send-Bereich des unteren Docks (\texttt{routing\_graph.slint}, Rückrufe über \texttt{host::wire\_routing\_graph}) zeichnet die Verbindungen jeder Spur zu Aux-Bussen und zum Master-Bus; man kann sie ansehen, trennen und umverdrahten, und auch diese Änderungen laufen über Undo.
+Fähigkeitsgrenze und Ist-Zustand: Ein Projekt hat keine Audio-Gruppenspuren (nur Aux-Return-Spuren und Anzeige-Faltung) und kein VCA. Eine Spur kann mehrere Ausgangskanten gleichzeitig tragen — parallele Doppelwege summieren sich, doppelte Summierung ist also möglich (eine doppelte Kante mit gleicher Quelle, gleichem Ziel und gleicher Art wird weiterhin abgelehnt; siehe Unterabschnitt zum Routing-Graphen). Die Zahl der Aux-Return-Spuren in einem Projekt ist unbegrenzt; das SFZ-interne Aux-Limit von 8 (\texttt{MAX\_AUX\_BUS}) ist eine andere Ebene im Instrument und hat nichts mit Projektbussen zu tun.
+
+Für einen Send in einem Schritt braucht es keine vorab angelegte Aux-Return-Spur: Ein Klick auf „Neuer Send“ genügt — der Host legt zuerst die Aux-Return-Spur an und verdrahtet diesen Send im selben Op-Stapel (ein Klick, ein Undo-Schritt, nicht zwei Schritte „Spur anlegen, dann verbinden“); existiert bereits ein Aux-Return, genügt die Auswahl des Ziels im Selektor (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} ruft \texttt{send\_create\_ops\_for}).
+
+Send- und Busverbindungen lassen sich auch im Routing-Graphen bearbeiten: der Graph im Send-Bereich des unteren Docks (\texttt{routing\_graph.slint}, Rückrufe über \texttt{host::wire\_routing\_graph}) zeichnet die Verbindungen jeder Spur zu Aux-Returnsn und zum Master-Bus; man kann sie ansehen, trennen und umverdrahten, und auch diese Änderungen laufen über Undo.
 
 \screenshot{ch07-sends}{Der Send- und Track-Routing-Bereich im Register „Geräte“ des unteren Docks mit Zielbussen, Gain und Einträgen zum Erstellen/Entfernen}
 
-Eine Aux-Bus-Spur muss nicht zuerst angelegt werden: Gibt es im Projekt noch gar keine Aux-Bus-Spur, ändert sich die Schaltfläche zu „Neuer Send (Aux-Return automatisch)“ (\texttt{lower\_dock.slint} \texttt{send-create-button}). Ein Klick legt zuerst die Aux-Bus-Spur und dann den Send an, im selben Vorgangsstapel (\texttt{bridge.rs} \texttt{send\_create\_ops\_for}, \texttt{host.rs}); auch das Rückgängigmachen ist ein einziger Schritt.
+Eine Aux-Return-Spur muss nicht zuerst angelegt werden: Gibt es im Projekt noch gar keine Aux-Return-Spur, ändert sich die Schaltfläche zu „Neuer Send (Aux-Return automatisch)“ (\texttt{lower\_dock.slint} \texttt{send-create-button}). Ein Klick legt zuerst die Aux-Return-Spur und dann den Send an, im selben Vorgangsstapel (\texttt{bridge.rs} \texttt{send\_create\_ops\_for}, \texttt{host.rs}); auch das Rückgängigmachen ist ein einziger Schritt.
 
 Das untere Dock hat außerdem einen Reiter „Routing-Graph“, der das gesamte Routing als Knoten und Kanten zeigt (\texttt{routing\_graph.slint}): eine Kante trennen, eine Kante auf ein neues Ziel umlegen (ein Klick auf das Ziel übermittelt sofort) oder für die angezeigte Spur eine neue Verbindung anlegen (Ausgang oder Send). Eine unzulässige Verbindung weist das Modell beim Übermitteln ab und nennt den Grund in der Statuszeile; Sidechain-Kanten lassen sich hier nicht umlegen.
 
 \subsection{Sidechain-Quelle: den Kompressor von einer anderen Spur aus steuern}
 
-Die Karte der angezeigten Spur im Geräterack (D) enthält eine Zeile „Sidechain-Quelle", die die aktuelle Schlüsselquelle anzeigt („Keine" bedeutet: nicht verbunden). Klicken Sie auf die Zeile, um die Schlüsselquelle umzuschalten: Keine, dann die anderen Spuren der Reihe nach, dann wieder Keine. Der Master-Bus kann weder Schlüsselquelle noch Ziel sein; ohne ausgewählte Spur ist die Zeile nicht verfügbar. Jeder Klick ist ein rückgängig machbarer Schritt.
+Die Karte der angezeigten Spur im Geräterack (D) enthält eine Zeile „Sidechain-Quelle", die die aktuelle Schlüsselquelle anzeigt. Die Zeile hat vier Zustände: Bei angeschlossener Schlüsselquelle zeigt sie den Spurnamen mit „(Klicken zum Wechseln)"; ohne Schlüsselquelle zeigt sie „Keine (Klicken zum Wechseln)"; ist die angezeigte Spur der Master-Bus, zeigt sie an, dass der Master-Bus nicht per Sidechain angesteuert werden kann, und die Zeile lässt sich nicht anklicken; ohne ausgewählte Spur zeigt sie an, dass keine Spur anzuzeigen ist, und die Zeile lässt sich nicht anklicken. Klicken Sie auf die Zeile, um die Schlüsselquelle umzuschalten: Keine, dann die anderen Spuren der Reihe nach, dann wieder Keine. Weder der Master-Bus noch eine Aux-Return-Spur kann Schlüsselquelle sein; der Master-Bus kann auch kein Ziel sein. Jeder Klick ist ein rückgängig machbarer Schritt.
 
-Eine Sidechain ist ein Schlüsseleingang, keine Audioverbindung: Das Schlüsselsignal gelangt nie in den Mix der Zielspur. Es steuert nur den Detektor des Kompressors der Zielspur --- ist das Schlüsselsignal laut, komprimiert der Kompressor stärker; das Schlüsselsignal selbst ist in der Zielspur nicht zu hören.
+Eine Sidechain ist ein Schlüsseleingang, keine Audioverbindung: Das Schlüsselsignal gelangt nie in den Mix der Zielspur. Es steuert nur den Detektor des Kompressors der Zielspur und den Detektor des Noise-Gates in der Kette --- ist das Schlüsselsignal laut, komprimiert der Kompressor stärker, und ein Gate im Ducker-Modus duckt die Zielspur; das Schlüsselsignal selbst ist in der Zielspur nicht zu hören.
 
-Damit die Schlüsselung wirklich wirkt, muss die Zielspur einen aktivierten Kompressor haben. Ohne Kompressor oder mit deaktiviertem Kompressor ist die Sidechain-Kante nur deklariert, nicht ausgewertet, und das Rendering bleibt unverändert. Jede Zielspur nimmt höchstens eine Sidechain-Kante auf (ein weiterer Klick ersetzt die alte Kante). Der Schlüsselabgriff liegt nach der Insert-Kette der Quellspur und vor dem Panorama. Der Fader hängt von der Knotenart ab: Bei einer Spur mit Quelle ist der Fader bereits vorgelagert in die Samples eingerechnet, der Abgriff liegt also hinter dem Fader --- der Fader der Quellspur beeinflusst den Detektor, das Panorama nicht; nur Bus-Knoten behalten ihren Fader hinter dem Abgriff (vor dem Fader), aber ein Bus kann keine Schlüsselquelle sein, und die v1 wertet ihn nicht aus. Nur Spuren können Schlüsselquellen sein: Ein Bus kann keine Schlüsselquelle sein, und selbst wenn er auf anderem Wege verbunden wird, wertet die v1 ihn nicht aus.
+Derselbe Schlüssel hat drei Verbraucher: den Detektor des Kanalzug-Kompressors, den Bandpass-Detektor des dynamischen EQ und das Noise Gate. Ist ein aktiviertes Gate geladen, aber kein Kompressor, wirkt der Schlüssel bereits; fehlt es an allen dreien oder sind alle deaktiviert, ist die Sidechain-Kante nur deklariert, nicht ausgewertet, und das Rendering bleibt unverändert.Jede Zielspur nimmt höchstens eine Sidechain-Kante auf (ein weiterer Klick ersetzt die alte Kante). Der Schlüsselabgriff liegt nach der Insert-Kette der Quellspur und vor dem Panorama. Der Fader hängt von der Knotenart ab: Bei einer Spur mit Quelle ist der Fader bereits vorgelagert in die Samples eingerechnet, der Abgriff liegt also hinter dem Fader --- der Fader der Quellspur beeinflusst den Detektor, das Panorama nicht; nur Bus-Knoten behalten ihren Fader hinter dem Abgriff (vor dem Fader), aber ein Bus kann keine Schlüsselquelle sein, und die v1 wertet ihn nicht aus. Nur Spuren können Schlüsselquellen sein: Ein Bus kann keine Schlüsselquelle sein, und selbst wenn er auf anderem Wege verbunden wird, wertet die v1 ihn nicht aus. Empfohlene Standardparameter des Sidechain-Duckers (Ducker): Schwelle −24 dB, Bereich −12 dB, Verhältnis 10,0, Attack 5 ms, Hold 50 ms, Release 200 ms, Hysterese 2 dB, Hochpass 80 Hz, Tiefpass 20000 Hz, Modus Ducker, Detektor Peak.
+
+Derselbe Schlüssel hat drei Verbraucher: den Detektor des Kanalzug-Kompressors, den Bandpass-Detektor des dynamischen EQ und das Noise Gate. Ist ein aktiviertes Gate geladen, aber kein Kompressor, wirkt der Schlüssel bereits; fehlt es an allen dreien oder sind alle deaktiviert, ist die Sidechain-Kante nur deklariert, nicht ausgewertet, und das Rendering bleibt unverändert.Jede Zielspur nimmt höchstens eine Sidechain-Kante auf (ein weiterer Klick ersetzt die alte Kante). Der Schlüsselabgriff liegt nach der Insert-Kette der Quellspur und vor dem Panorama. Der Fader hängt von der Knotenart ab: Bei einer Spur mit Quelle ist der Fader bereits vorgelagert in die Samples eingerechnet, der Abgriff liegt also hinter dem Fader --- der Fader der Quellspur beeinflusst den Detektor, das Panorama nicht; nur Bus-Knoten behalten ihren Fader hinter dem Abgriff (vor dem Fader), aber ein Bus kann keine Schlüsselquelle sein, und die v1 wertet ihn nicht aus. Nur Spuren können Schlüsselquellen sein: Ein Bus kann keine Schlüsselquelle sein, und selbst wenn er auf anderem Wege verbunden wird, wertet die v1 ihn nicht aus.
+Damit die Schlüsselung wirklich wirkt, muss die Zielspur einen aktivierten Kompressor haben. Ohne Kompressor oder mit deaktiviertem Kompressor ist die Sidechain-Kante nur deklariert, nicht ausgewertet, und das Rendering bleibt unverändert. Jede Zielspur hält in der Oberfläche genau eine Sidechain-Kante (ein weiterer Klick ersetzt die alte Kante); selbst wenn die Projektdaten mehrere deklarieren, liest das Rendering nur die erste.
+
+Hinweis: Alte Projekte, die bereits eine Sidechain-Kante und einen aktivierten Kompressor haben, werden nach dem Anschluss des Schlüsseleingangs wirklich ducken, sodass sich Exporte ändern; Projekte ohne Sidechain-Kante sind nicht betroffen.
+
+Damit die Schlüsselung wirklich wirkt, muss die Zielspur einen aktivierten Kompressor haben. Ohne Kompressor oder mit deaktiviertem Kompressor ist die Sidechain-Kante nur deklariert, nicht ausgewertet, und das Rendering bleibt unverändert. Das Modell begrenzt die Zahl der Sidechain-Kanten pro Zielspur nicht; der UI-Zyklus ersetzt nur jeweils eine Kante, und wenn mehrere nebeneinander bestehen, wertet das Rendering nur die erste aus und deklariert die übrigen nur. Der Schlüsselabgriff liegt nach der Insert-Kette der Quellspur, vor Phasenverzögerung und Phasenumkehr und vor dem Panorama. Der Fader hängt von der Knotenart ab: Bei einer Spur mit Quelle ist der Fader bereits vorgelagert in die Samples eingerechnet, der Abgriff liegt also hinter dem Fader --- der Fader der Quellspur beeinflusst den Detektor, das Panorama nicht; nur Bus-Knoten behalten ihren Fader hinter dem Abgriff (vor dem Fader), aber ein Bus kann keine Schlüsselquelle sein, und die v1 wertet ihn nicht aus. Nur Spuren können Schlüsselquellen sein: Ein Bus kann keine Schlüsselquelle sein, und selbst wenn er auf anderem Wege verbunden wird, wertet die v1 ihn nicht aus.
+
+Schlüssel-Gain und Fähigkeitsgrenzen: Der Gain einer Sidechain-Kante, \texttt{RoutingEdge.gain\_db}, lässt sich über MCP \texttt{connectRouting} (Feld \texttt{gainDb}) schreiben und wird beim Rendering auf die Schlüsselsamples multipliziert; vom UI-Zyklus angelegte Kanten haben immer 0 dB (Einheits-Gain), und die Oberfläche bietet keinen Editierzugang dafür. Diese Version hat kein Sidechain-Filter: Im Schlüsselmodus filtert der Low-Cut der Kanalzüge weiterhin nur das Programmsignal, und das Schlüsselsignal gelangt ungefiltert in den Detektor. Es gibt auch keinen nativen Weg für parallele Kompression (der Kompressor hat keinen wet/dry/mix-Parameter); für parallele Kompression die Spur duplizieren, die Kopie komprimieren und per Send auf einen Aux-Return zurückmischen. Sidechain-Kanten mit \texttt{source\_lane}/\texttt{dest\_lane}-Endpunkten werden im Offline-Rendering nicht als Spur-zu-Spur-Schlüssel ausgewertet: spurübergreifende Lane-Kanten werden übersprungen, nur Lane-zu-Lane-Kanten derselben Spur nehmen die Lane-Schlüsselroute. Der Make-up-Gain \texttt{makeup\_db} wird nach dem Kompressions-Gain multipliziert, negative Werte sind zulässig (als Dämpfung nutzbar), und es gibt keine automatische Kompensation: Wie viel komprimiert und wie viel ausgeglichen wird, entscheiden allein die Parameter.
+
+Die Kompilierung auf Knotenebene wendet sechs stille Filter an (Treffer: nicht ausgewertet, keine Meldung): Lane-Endpunkt-Kanten überspringen den Knotenpfad; Quelle ist der Master; ein Ziel ungleich Master fehlt in der Spurtabelle; die Quelle hat keinen renderbaren Slot; die Quelle empfängt Audio und trägt Geräte; bei Ziel ungleich Master ist die \texttt{EntityId} der Quelle nicht kleiner als die des Ziels; eine spätere Kante zu einem schon geschlüsselten Ziel fällt in Kanten-ID-Reihenfolge weg. ID-Reihenfolge, Geräte an der Quelle und Wegfall späterer Kanten sind unvorhersehbar: Kante vorhanden, Beschriftung verbunden, nichts duckt, keine Warnung. Lane-Sidechains pro Stück steuern Gruppe zu Gruppe in einer Spur (\texttt{source\_lane}/\texttt{dest\_lane}); die Zielgruppe muss statisch scharf sein, höchstens eine pro Zielgruppe, gezählt über \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated}; Drum-Presets bauen Lane-Kanten automatisch, eine Selbstschleifen-\texttt{Sidechain}-Kante ist normal. Master als Ziel: GUI blockiert, Modell prüft nur die Quelle, MCP \texttt{connectRouting} kann bauen und die Engine wertet wirklich aus und duckt den Master-Kompressor. Keys auf Knotenebene sind immer Eins und ignorieren \texttt{gain\_db} (\texttt{gainDb}/\texttt{setRoutingGain} wirkungslos); nur die Lane-Ebene liest es (Standard 1.0). \texttt{connectRouting} hat keine Lane-Felder; Lane-Kanten nur aus Drum-Presets oder handgeschriebenen Projektdateien. Der GUI-Zyklus folgt der \texttt{EntityId}-Reihenfolge (\texttt{BTreeMap}), nicht der Bildreihenfolge. \texttt{AuxReturn} kann Ziel sein (GUI blockiert nur den Master). \texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} sind Detektorfilter, kein externer Key-Eingang. Diese vier Felder (\texttt{hpf}/\texttt{lpf}/\texttt{hysteresis}/\texttt{detector}) haben derzeit keine Schreibfläche und bleiben immer auf Bypass/Standardwerten; Schreiben hat keine Wirkung.
+
+Übersprungene Sidechain-Kanten bleiben nie stumm: jeder Kompiliervorgang benennt sie in der Diagnose — die App schreibt eine Zeile ``Sidechain übersprungen: N`` und dann jede Kante, und das MCP-Renderergebnis führt sie als \texttt{code:"sidechainEdgeSkipped"} in \texttt{data.warnings[]} (\texttt{edges[]} mit Kante, Quelle, Ziel und Grund). Grundnamen: \texttt{destNotArmed} (Ziel hat keinen aktiven Kompressor), \texttt{destAlreadyRouted} (Ziel hat schon eine wirksame Schlüsselroute; der erste gewinnt), \texttt{levelOrder} (Quelle liegt auf einer höheren Ebene als das Ziel), \texttt{sameLayerCycle} (Zyklus in derselben Ebene), \texttt{laneIncomplete} / \texttt{laneCrossTrack} / \texttt{laneNoLayout} / \texttt{laneKeyNotInGroup} / \texttt{laneGroupNotArmed} / \texttt{laneGroupAlreadyRouted} (die Sprungzweige der Lane-Schlüssel), \texttt{endpointNotRendered} (ein Ende ist in diesem Render nicht enthalten). Die Meldung fügt nur Namen hinzu; sie ändert weder den Gewinner noch ein Sample.
 
 Hinweis: Alte Projekte, die bereits eine Sidechain-Kante und einen aktivierten Kompressor haben, werden nach dem Anschluss des Schlüsseleingangs wirklich pumpen, sodass sich Exporte ändern; Projekte ohne Sidechain-Kante sind nicht betroffen.
 
 \subsection{Routing-Graph}
 
-Der Reiter „Routing-Graph“ im unteren Dock (alternativ „Ansicht $\to$ Routing-Graph“) listet Knoten und Verbindungen des aktiven Projekts. Jede Verbindung bietet „Trennen“ und „Ziel ändern“; Trennen wird sofort übernommen. Bei Sidechain-Verbindungen fehlt „Ziel ändern“. Nach „Ziel ändern“ folgt ein Zielknopf, der sofort übernimmt; höchstens eine Verbindung ist gleichzeitig im Änderungszustand. Das Umlegen ist ein Undo-Schritt: alte Verbindung weg, neue Verbindung mit gleicher Art und gleichem Gain hinzu.
+Der Reiter „Routing-Graph“ im unteren Dock (alternativ „Ansicht $\to$ Routing-Graph“) listet Knoten und Verbindungen des aktiven Projekts. Jede Verbindung bietet „Trennen“ und „Umleiten“; Trennen wird sofort übernommen. Bei Sidechain-Verbindungen fehlt „Umleiten“. Nach „Umleiten“ folgt ein Zielknopf, der sofort übernimmt; höchstens eine Verbindung ist gleichzeitig im Änderungszustand. Das Umlegen ist ein Undo-Schritt: alte Verbindung weg, neue Verbindung mit gleicher Art und gleichem Gain hinzu.
 
 Zum Verbinden zuerst die Quellspur wählen, dann beim Ziel „Als Ausgang setzen“ oder „Send hinzufügen“: Audio-/MIDI-Spuren dürfen auf einen Bus oder den Master ausgehen, ein Aux-Return nur auf den Master; ein Send verbindet eine Audio-/MIDI-Spur mit einem Aux-Return; ein Bus geht nur auf den Master. Selbstschleifen, doppelte gleiche Quelle/Ziel/Art und Zyklen werden abgelehnt; Sidechain-Ziele werden hier nicht geändert. Der Grund steht in der Statuszeile, nie stilles Scheitern.
 
-\subsection{Bedienelemente für Master- und Aux-Busse}
+\subsection{Bedienelemente für Master- und Aux-Returns}
 
-Der Master-Zug im Mischpult (X): Ziehen Sie den Master-Fader vertikal für die Gesamtlautstärke; ein Doppelklick stellt ihn auf 0 dB zurück — derselbe Commit wie Mix $\to$ Master-Fader auf 0 dB zurücksetzen. Der Panorama-Regler daneben wird horizontal gezogen; ein Doppelklick stellt ihn auf Mitte zurück. Die Pegelanzeige ist nur lesbar. Eine Aux-Bus-Spur legen Sie über Spur $\to$ + Neue Aux-Bus-Spur an; solange noch keine Aux-Bus-Spur existiert, wird die Schaltfläche „Neuer Send“ auf der Send-Leiste zu „Neuer Send (Aux-Return automatisch)“ und legt Spur an und verdrahtet den Send in einem Schritt.
+Der Master-Zug im Mischpult (X): Ziehen Sie den Master-Fader vertikal für die Gesamtlautstärke; ein Doppelklick stellt ihn auf 0 dB zurück — derselbe Commit wie Mix $\to$ Master-Fader auf 0 dB zurücksetzen. Der Master-Zug hat keinen Panorama-Regler; Master-Panorama gibt es nur in der Master-Zeile des linken Inspektors (I). Die Pegelanzeige ist nur lesbar. Eine Aux-Bus-Spur legen Sie über Spur $\to$ + Neue Aux-Bus-Spur an; solange noch keine Aux-Bus-Spur existiert, wird die Schaltfläche „Neuer Send“ auf der Send-Leiste zu „Neuer Send (Aux-Return automatisch)“ und legt Spur an und verdrahtet den Send in einem Schritt.
+
+Der Master-Zug im Mischpult (X): Ziehen Sie den Master-Fader vertikal für die Gesamtlautstärke; ein Doppelklick stellt ihn auf 0 dB zurück — derselbe Commit wie Mix $\to$ Master-Fader auf 0 dB zurücksetzen. Der Panorama-Regler daneben wird horizontal gezogen; ein Doppelklick stellt ihn auf Mitte zurück. Die Pegelanzeige ist nur lesbar. Eine Aux-Return-Spur legen Sie über „Spur $\to$ + Neue Aux-Bus-Spur“ an; solange noch keine Aux-Return-Spur existiert, wird die Schaltfläche „Neuer Send“ auf der Send-Leiste zu „Neuer Send (Aux-Return automatisch)“ und legt Spur an und verdrahtet den Send in einem Schritt.
 
 Die Send-Leiste liegt in der unteren Registerkarte Geräte-Rack (F9): eine Zeile je Send mit Zielbus ($\to$ Zielname), Gain-Fader und Löschen-Schaltfläche ($\times$); der Erstellungsbereich hat einen Ziel-Auswähler und die Schaltfläche „Neuer Send“, und das Panel nennt den Grund, wenn die Bedingungen für das Erstellen nicht erfüllt sind.
 
@@ -201,7 +292,16 @@ Master-Abhörbereich: Master-Bus-Pegel und Lautheitswerte. Um die Gesamtlautstä
 sich vom unteren Mischpult: Ersteres bestimmt „was Sie insgesamt hören", Letzteres „wie
 jede Spur ausbalanciert ist".
 
-Die drei Messwerte tragen Einheiten: INTEGRATED und SHORT-TERM in LUFS, TRUE PEAK in dBTP; die Zahlen enthalten die Einheit bereits. Ohne Messwert oder bei veralteten Daten zeigt die Anzeige \texttt{--}. Der Master-Pegel latcht eine Übersteuerung als vollständig roten Balken: Er bleibt rot, nachdem der Pegel gefallen ist, und wird erst durch Klick auf den Master-Pegelbalken oder Stopp der Wiedergabe gelöscht; das Löschen setzt auch den integrierten Wert und den True-Peak-Halt zurück.
+Die drei Messwerte tragen Einheiten und folgen den Beschriftungen der Oberfläche (Integriert, Kurzzeit, True Peak): die ersten beiden in LUFS, der letzte in dBTP; die Zahlen enthalten die Einheit bereits. Ohne Messwert oder bei veralteten Daten zeigt die Anzeige \texttt{--}. Der Master-Pegel latcht eine Übersteuerung als vollständig roten Balken: Er bleibt rot, nachdem der Pegel gefallen ist, und wird erst durch Klick auf den Master-Pegelbalken oder Stopp der Wiedergabe gelöscht; das Löschen setzt auch den integrierten Wert und den True-Peak-Halt zurück.
+
+Rücksetzregeln: Stop oder Pause löscht die integrierte Loudness und den True-Peak-Hold (jeder Pump-Tick prüft, ob die Wiedergabe läuft, und löscht sonst); Loop-Wiedergabe akkumuliert weiter und löscht nicht; ein Neuaufbau der Engine oder ein Streamwechsel setzt beides ebenfalls zurück. Bei Abtastraten außerhalb von 44,1/48/88,2/96/192 kHz haben die Live-Meter keine K-Gewichtung und damit keinen LUFS-Wert: Mixer-LUFS sowie integrierter und Kurzzeitwert im Control Room zeigen \texttt{--}. Das unterscheidet sich von der Export-Normalisierung, die bei diesen Raten hart scheitert; die Live-Meter bleiben still, bitte nicht gleichsetzen. \texttt{--} heißt nicht gemessen oder veraltet; veraltet bedeutet 12 Ticks in Folge ohne neues Quant; ein Neuaufbau der Engine oder ein Streamwechsel setzt integrierten Wert und True-Peak-Hold ebenfalls zurück. Die LUFS-Kurve in der Song-Übersicht ist der taktweise maximale Momentanwert (400 ms), keine integrierte und keine Kurzzeitkurve; sie darf nicht als integrierte Loudness des Songs gelesen werden.
+
+True-Peak-Werte nutzen drei Basen: Das Echtzeit-Meter interpoliert mit $4\times$ Oversampling, der allgemeine Detektor voreingestellt $8\times$, Export/Mastering $16\times$. Durch die verschiedenen Basen können Echtzeit-Meter und Exportbericht um einige Zehntel dB abweichen; für die Auslieferung gilt der Exportbericht.
+Das Panel hat einen Monitorbus-Umschalter A/B: A: Haupt-Nahfeldmonitore (main), B: Mono-Referenz (alt). Daneben liegen drei Tasten: DIM senkt den Monitorpegel ab (-20 dB), MONO summiert auf Mono, um Phasenauslöschung zu prüfen, SIDE hört nur das Stereo-Differenzsignal ab (S = L $-$ R). Diese Kette wirkt nur auf das Live-Monitoring: Rendern und Export laufen über \texttt{monitor\_bypass} und bleiben unberührt.
+
+Im Panel gibt es einen A/B-Monitorbus-Umschalter: A sind die Haupt-Nahfeld-Stereomonitore (main), B ist eine Mono-Referenz (alt). Daneben drei Tasten: DIM senkt das Monitoring um 20 dB, MONO summiert zu Mono, um Phasenauslöschung zu prüfen, SIDE lässt nur das Stereo-Differenzsignal (S = L − R) übrig. Die ganze Kette wirkt nur auf das Live-Monitoring: Rendern und Export laufen mit \texttt{monitor\_bypass} und sind nicht betroffen.
+
+Das Panel hat einen Monitorbus-Schalter A/B: A ist das Hauptmonitoring (main, Nahfeld-Stereo), B das Alternativmonitoring (alt, eine Mono-Referenz), und A ist standardmäßig gewählt. Die drei Tasten daneben sind standardmäßig alle aus: DIM senkt das Monitoring fest auf $\times 0.1$ (etwa $-20$ dB, keine Stufen); MONO summiert links und rechts zu $(L+R)/2$ auf beiden Kanälen, zur Prüfung von Phasenauslöschung; SIDE behält nur das Differenzsignal $L-R$ auf beiden Kanälen. Die drei lassen sich kombinieren, in der festen Verarbeitungsreihenfolge SIDE $\to$ MONO $\to$ DIM. Die ganze Kette wirkt nur auf das Live-Monitoring; Offline-Rendering und Export überspringen sie unter \texttt{monitor\_bypass} vollständig.
 
 \screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
 
@@ -214,6 +314,8 @@ Jeder Kanalzug und der Master haben einen Pegelbalken, dessen Höhe \textbf{die 
 \item Mixer-Masterzug: derselbe $0.8$-Schwellenwert wie die Kanalzüge (\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}); Übersteuerung $\to$ Alarmrot; sonst Balken über $0.8$ $\to$ Warnocker; sonst normal.
 \item Kontrollraum-Masterbalken: Übersteuerung $\to$ Alarmrot; sonst über $0.85$ $\to$ Alarmrot, über $0.70$ $\to$ Warnocker, sonst normal (\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}) — der Master färbt sich bewusst früher als die Kanalzüge. (Architektur-Anker ARCH-METER-001, siehe \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} Abschnitt 10.7.)
 \end{itemize}
+
+Die Balkenhöhe bildet $-120$ dBFS--$0$ dBFS linear auf $0$--$1$ ab (dB-Bereich, nicht Amplitudenbereich): Ein Kanalzug- oder Mixer-Masterbalken über $0.8$ entspricht $-24.0$ dBFS, der Masterbalken des Kontrollraums über $0.85$ entspricht $-18.0$ dBFS und über $0.70$ entspricht $-36.0$ dBFS. Das unterscheidet sich vom Eingangsmeter in Kapitel 5, dessen Balken lineare Amplitude erhält; hier ist die Höhe linear in dB. Die Spitzenhaltung fällt exponentiell mit $20$ dB/s; sie hält nicht erst $N$ Sekunden und fällt dann. Die RMS-Zeitkonstante ist $\tau=300$ ms, die Standardrate $375$ Frames/s, wobei ein „Frame`` ein Quantum ist und als \texttt{sample\_rate} / \texttt{block\_frames} neu gesetzt wird. Bei Übersteuerung trägt die Zahlenanzeige ein $+$-Präfix (zum Beispiel $+3.0$); $+\infty$ wird höchstens als $+12.0$ dBFS angezeigt; ein bei $1.0$ anschlagender Balken und eine Anzeigegrenze von $+12$ sind zwei verschiedene Dinge.
 
 Es gibt zwei Master-Schwellen: Der Mixer-Masterzug teilt sich den $0.8$-Wert mit den Kanalzügen, während der Kontrollraum-Master früher umfärbt ($0.85$ Alarmrot, $0.70$ Warnocker) — bewusst asymmetrisch.
 
@@ -245,11 +347,11 @@ in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.
 \item \textbf{Dann EQ.} Erst danach setzen Sie den EQ ein, um
   Frequenzkonflikte zwischen den Instrumenten zu lösen. Ein EQ auf einer viel zu
   lauten Spur repariert den Pegel nicht.
-\item \textbf{Räumliche Effekte auf Aux-Busse legen.} Hall und ähnliche Raumwirkung
-  gehören auf einen gemeinsam genutzten Aux-Bus, nicht als Einzelinstanz auf jede
+\item \textbf{Räumliche Effekte auf Aux-Returns legen.} Hall und ähnliche Raumwirkung
+  gehören auf einen gemeinsam genutzten Aux-Return, nicht als Einzelinstanz auf jede
   Spur. Das spart Ressourcen und gibt allen Stimmen denselben Raum.
 \item \textbf{Im Kontrollraum abschließen.} Prüfen Sie zuletzt die Lautheitswerte
-  (INTEGRATED, SHORT-TERM, TRUE PEAK) und korrigieren Sie die Gesamtlautstärke am
+  (Integriert, Kurzzeit, True Peak) und korrigieren Sie die Gesamtlautstärke am
   Master-Fader -- nicht durch Verschieben aller Spur-Fader. Bleibt die
   Übersteuerungsanzeige an, senken Sie den Fader und prüfen Sie erneut.
 \end{enumerate}
@@ -283,12 +385,18 @@ Kanalzug & Ausgangsverstärkung (letzte Stufe, nicht der Fader) & \texttt{output
 Kanalzug & Hochpass-Eckfrequenz (0 = Bypass; 1--19 Hz werden auf 20 Hz geklemmt) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = Bypass) \\
 Kanalzug & Stereobreite & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Tieffrequenz-Gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Mittelfrequenz-Gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Hochfrequenz-Gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Bass-Shelf-Gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Mitten-Peak-Gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Hochmitten-Gain & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Hochmitten-Mittenfrequenz & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & Hochmitten-Q & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & Höhen-Shelf-Gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Dynamik}} \\
+Dynamik & Dynamikstufe ein/aus & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Dynamik & Schwelle & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
 Dynamik & Verhältnis & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+Dynamik & Knee-Breite & \texttt{knee\_db} & dB & $0\ldots{}24$ & $6$ \\
+Dynamik & Detektor-Mittelungsfenster & \texttt{detector\_s} & s & $0.0001\ldots{}10$ & $0.005$ \\
 Dynamik & Attack & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
 Dynamik & Release & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
 Dynamik & Make-up-Gain & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
@@ -301,7 +409,7 @@ Hall & Pre-Delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
 
-EQ-Frequenzbereiche: tief 20…1000 Hz (Standard 200), mittel 200…8000 Hz (Standard 1000), hoch 1000…16000 Hz (Standard 4000); mittleres Q 0,3…6,0 (Standard 0,9).
+Der EQ ist eine feste Vierband-Struktur: Bass-Shelf, Peak, Peak, Höhen-Shelf, ohne umschaltbare Bandtypen; die Shelf-Steigung ist fest S=1 (etwa 12 dB/oct), der Low-Cut behält Q bei $1/\sqrt{2}$, und es gibt keinen Linearphasen-Modus. Die Bass-Shelf-Ecke liegt bei 20…1000 Hz (Standard 200), die Mittenmitte bei 200…8000 Hz (Standard 1000), die Hochmittenmitte bei 200…8000 Hz (Standard 3000) und die Höhen-Shelf-Ecke bei 1000…16000 Hz (Standard 4000); beide Mittenbänder behalten Q bei 0.3…6.0 (Standard 0.9). Nur der Bass-Shelf-Gain (\texttt{eq\_low\_gain}) ist in der Oberfläche ziehbar, alle übrigen Parameter werden über MCP oder Automatisierung geschrieben. Der kanonische Name für den Reverb-Nasspegel ist \texttt{reverb\_wet}, nicht \texttt{reverb\_mix}; der für die Kompressor-Schwelle ist \texttt{threshold\_db}, nicht \texttt{compressor\_threshold}. Verwenden Sie in Automatisierung und MCP die kanonischen Namen.
 
 
 \texttt{reverb\_decay\_s = 0} bedeutet: T60 ist nicht gesetzt, die Abklinglänge
@@ -312,21 +420,42 @@ gegliederte Liste steht in \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 \section{Native Presets}
 
 „Datei $\rightarrow$ Native Presets...“ öffnet ein eigenständiges Preset-Panel\index{Native Presets}. Das Panel
-kann vier Dinge: Presets auflisten (Werks-Presets und Benutzerbibliothek nebeneinander), eines auf
-die aktuelle Spur anwenden, die aktuelle Spur als Preset speichern und das Preset der aktuellen
-Spur umgehen (Bypass). Vor dem Anwenden wird ein Schnappschuss der aktuellen Spur gemacht; der
+kann sechs Dinge: Presets auflisten (Werks-Presets und Benutzerbibliothek nebeneinander), eines auf
+die aktuelle Spur anwenden, die aktuelle Spur als Preset speichern, ein Preset umbenennen,
+ein Preset entfernen und das Preset der aktuellen Spur umgehen (Bypass). Vor dem Anwenden wird ein Schnappschuss der aktuellen Spur gemacht; der
 Bypass wirkt nur auf die aktuelle Spur, schaltet die vom Preset mitgebrachten Geräte ab und lässt
 sich rückgängig machen --- er löscht nichts.
 
 Sechs Werks-Instrumenten-Presets werden mitgeliefert: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Wenn das Installationspaket keine
 Sample-Bibliothek enthält, bietet das Panel einen Download an; nach Abschluss des Downloads das
-Panel erneut öffnen --- die sechs Werks-Instrumenten-Presets sind dann wieder anhörbar und anwendbar.
+Panel erneut öffnen --- die sechs Werks-Instrumenten-Presets sind dann wieder anwendbar. Die Schaltfläche „Vorschau“ in einer Instrumenten-Preset-Zeile zeigt nur einen Vorschauhinweis und gibt keinen Ton aus; um ein Preset zu hören, wenden Sie es zuerst an und spielen Sie dann ab, oder hören Sie mit den Tasten der Piano-Roll vor (das Tasten-Vorhören klingt wirklich).
 
-Ein gespeichertes Preset landet in der Benutzer-Preset-Bibliothek, nicht im Projekt-Container;
-ein anderes Projekt öffnen und dieselbe Benutzerbibliothek ist weiterhin da. Diese Version hat
-keine Favoriten.
+Ein gespeichertes Preset landet in der Benutzer-Preset-Bibliothek; referenziert das Projekt dieses Benutzer-Preset, schreibt das Speichern standardmäßig auch eine eigenständige Kopie in den Projekt-Container (\texttt{presets/user/}), sodass es auf einem anderen Rechner weiter funktioniert, und dieselbe Benutzerbibliothek bleibt in anderen Projekten verfügbar. Beim Speichern über MCP mit \texttt{includeUserPresets=false} entfällt die Einbettung; fehlt dem Empfänger das Benutzer-Preset, gibt es einen lauten Fehler. Diese Version hat keine Favoriten.
 
-Der Host projiziert Zeilen aus \texttt{list\_presets\_json("all", None)}; die Oberfläche zeichnet nur und scannt weder Platte noch Dateinamen. „Anwenden`` je Zeile schickt die \texttt{id} nach oben, nutzt dieselbe \texttt{build\_apply\_ops} wie das MCP-Tool \texttt{yeban\_apply\_preset} und committet über \texttt{commit\_ops} — also \textbf{rückgängig machbar}. Der Erfolg lautet „`<X>' auf track-... Angewendet``; wurde etwas übersprungen, folgt „übersprungene Sends: a, b`` und „übersprungene Makros: N`` (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{Übersprungen ist kein Fehler} — die Spur hatte kein passendes Send bzw. Makro, der Rest wurde angewendet. Fehlt die Sample-Bibliothek, Die Liste wird durch einen strukturierten Hinweis „Sample-Bibliothek fehlt`` mit Ein-Klick-Download ersetzt; das Panel öffnet trotzdem, statt Zeilen vorzutäuschen. Die Barrierefreiheits-ID der Tafel lautet \texttt{preset-library-dialog}.
+Der Host projiziert Zeilen aus \texttt{list\_presets\_json("all", None)}; die Oberfläche zeichnet nur und scannt weder Platte noch Dateinamen. „Anwenden`` je Zeile schickt die \texttt{id} nach oben, nutzt dieselbe \texttt{build\_apply\_ops} wie das MCP-Tool \texttt{yeban\_apply\_preset} und committet über \texttt{commit\_ops} — also \textbf{rückgängig machbar}. Der Erfolg lautet „`<X>' auf track-... Angewendet``; wurde etwas übersprungen, folgt „übersprungene Sends: a, b`` und „übersprungene Makros: N`` (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{Übersprungen ist kein Fehler} — die Spur hatte kein passendes Send bzw. Makro, der Rest wurde angewendet. Fehlt die Sample-Bibliothek, Die Liste wird durch einen strukturierten Hinweis „Sample-Bibliothek fehlt`` mit Ein-Klick-Download ersetzt; das Panel öffnet trotzdem, statt Zeilen vorzutäuschen. Die Barrierefreiheits-ID der Tafel lautet \texttt{preset-library-dialog}. Unterscheidung beachten: \texttt{yeban\_preset\_bypass} stellt die Momentaufnahme vor dem Anwenden wieder her und entfernt die Preset-Geräteslots, unabhängig von Bypass-Flags je Gerät; das MCP-Bypass-Feld je Gerät heißt \texttt{bypassed}, und das Bypass-Flag kann nicht als Automation aufgezeichnet werden.
+Ein gespeichertes Preset landet in der Benutzer-Preset-Bibliothek; beim Speichern des
+Projekts werden von Spuren referenzierte Benutzer-Presets als eingebettete Kopien im
+Projekt-Container mitgespeichert. Ein anderes Projekt öffnen und dieselbe
+Benutzerbibliothek ist weiterhin da.
+
+
+Gitarren-Preset und fehlende Tonabnehmerposition: Guitar Warm Room unter den sechs Factory-Presets ist ein Entwurf (Preset-JSON trägt \texttt{draft:true}), die Werte warten auf Gehörprüfung, und die zwei Makro-Regler sind noch nicht gemappt — Drehen wirkt nicht; seine Werte sind kein endgültiger Maßstab. Gitarren-SFZ sind emilyguitar und Spanish Classical Guitar, Kategorie Guitar; E-Gitarren-Tonabnehmerpositionen (Hals/Steg, Single-/Humbucker) haben keine Option und kommen nur aus SFZ-Regionen und Keyswitches.
+
+\subsection{Modellgrenzen von Routing und Bussen}
+
+Die folgenden Punkte sind nur im Quelltext sichtbar. Die Oberfläche meldet sie nicht, sie verändern aber, was Sie hören.
+
+\begin{itemize}
+  \item \textbf{Eine Folder-Spur ist kein Gruppenbus.} ``Folder'' erzeugt den Typ \texttt{Midi} (\texttt{NewTrackKind::track\_kind} in \texttt{bridge.rs}) und eine \texttt{TrackToBus}-Kante direkt zum Master; sie \textbf{summiert das Audio} der enthaltenen Spuren \textbf{nicht}.
+  \item \textbf{Der Abgriffpunkt eines Sends ist nicht wählbar.} Eine Send-Kante führt das Signal nach Fader, Gate, Inserts und Pan; einen Pre/Post-Schalter gibt es nicht.
+  \item \textbf{Mehrere Ausgänge addieren sich.} Eine zweite Ausgangskante entfernt die erste nicht; die Engine summiert alle Kanten. Die Verstärkung einer Ausgangskante lässt sich über Op/MCP ändern, die Oberfläche regelt nur die Send-Verstärkung.
+  \item \textbf{Der Kanalzug nennt nur ein Ziel.} \texttt{bus\_name} zeigt das erste Nicht-Master-Ziel in Kantenreihenfolge (\texttt{build\_track\_bus\_name\_index}); weitere Ziele erscheinen nirgends im Kanalzug.
+  \item \textbf{Sidechain geht auch pro Lane.} Eine Sidechain-Kante trägt \texttt{source\_lane} und \texttt{dest\_lane}; damit kann eine einzelne Drum-Lane statt der ganzen Spur einen Kompressor steuern.
+  \item \textbf{Die Verbindungsregeln der Oberfläche gelten nur dort.} Fester Aux der ersten Ebene, kein Bus in einen Bus, abgelehnte doppelte Kanten sind Regeln des Planers; Modell-Ops, MCP und Projektimport können Aux$\to$Aux, Spur$\to$Spur und doppelte Kanten anlegen, und die Engine leitet sie weiter und summiert sie.
+  \item \textbf{Dass der Master kein Sidechain-Ziel sein darf, gilt nur in der Oberfläche}; Modell und Engine akzeptieren und bewerten es.
+  \item \textbf{Echtzeit und Export behandeln ``kein Ausgang'' verschieden.} Nach dem Trennen des einzigen Ausgangs verbindet sich die Echtzeit implizit mit dem Master und klingt; der Offline-Export lässt die Spur weg und meldet sie in \texttt{unrouted\_tracks}. Eine Spur mit nur einer Send-Kante löst kein implizites Routing aus.
+  \item \textbf{Das Standard-Sendziel folgt der Identitätsordnung.} Ein neuer Send geht an den ersten \texttt{AuxReturn} in \texttt{BTreeMap}-Ordnung, nicht in Anlage- oder Anzeigereihenfolge.
+\end{itemize}
 
 
 \section{Arbeitsteilung mit dem Misch-Handbuch}
@@ -336,6 +465,8 @@ Signal fließt und wie Sends und Busse verdrahtet sind. Parameter, Bereiche und 
 Verwendungen jedes Effekts gehören in das separate Handbuch für Mischung und Effekte,
 das sie anhand der echten Parameternamen im Code dokumentiert. Die vollständige Registrierung der Effektparameter steht in Kapitel~\ref{ch:tracks-clips}. Beide stimmen in der
 Herangehensweise überein: Dieses Kapitel sagt „wo", jener Band sagt „wie man einstellt".
+
+Die Spektralanalyse ist übereinstimmend mit dem Mixing-Handbuch registriert: Yeban hat keinen Echtzeit-Spektrumanalysator (RTA), die EQ-Grafik im Geräte-Rack ist eine parametrische Frequenzgangkurve (20 Hz--20 kHz, $\pm18$ dB), nicht das Signalspektrum; die einzige Bandenergie-Analyse ist die Offline-Songübersicht (\texttt{get\_song\_overview}, STFT Fenster 4096, Schrittweite 2048, Hann-Fenster, 8 Bänder), die GUI hat keine entsprechende Analysefläche, und die FFT-Parameter haben keine Benutzeroptionen. Der einheitliche Landeplatz ist der Abschnitt zur Spektralanalyse im EQ-Kapitel des Mixing-Handbuchs.
 
 \section{Zuordnung der Hilfethemen}
 
@@ -349,16 +480,16 @@ Abschnitt & Hilfethema \\
 \hline
 Mischpult öffnen / Kanalzug & \texttt{mixer-channel-strip} \\
 Reihenfolge der Insert-Kette & \texttt{mixer-insert-chain} \\
-Sends und Aux-Busse & \texttt{mixer-sends-buses} \\
+Sends und Aux-Returns & \texttt{mixer-sends-buses} \\
 Kontrollraum & \texttt{mixer-control-room} \\
 Arbeitsteilung mit dem Misch-Handbuch & \texttt{mixer-manual-division} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie danach können} Kanalzüge und die Gerätekette finden, die Reihenfolge eines Signals erklären, einen Aux-Bus mit einem Send erstellen und wissen, wo die Master-Abhöre liegt.
+\paragraph{Was Sie danach können} Kanalzüge und die Gerätekette finden, die Reihenfolge eines Signals erklären, einen Aux-Return mit einem Send erstellen und wissen, wo die Master-Abhöre liegt.
 
-\paragraph{Praktische Übung} Drücken Sie X, um das Mischpult zu öffnen, fügen Sie auf einer Spur einen Parametrischen EQ ein und schalten Sie ihn einmal über das Geräte-Rack auf Bypass und wieder zurück; erstellen Sie eine Aux-Bus-Spur, fügen Sie einen Send von der ursprünglichen Spur hinzu und senken Sie seinen Gain; drücken Sie F4 für den Kontrollraum und lesen Sie den Master-Bus-Pegel ab; setzen Sie schließlich den Master-Fader auf 0 dB zurück und prüfen Sie, ob die Spur-Fader sich nicht bewegt haben.
+\paragraph{Praktische Übung} Drücken Sie X, um das Mischpult zu öffnen, fügen Sie auf einer Spur einen Parametrischen EQ ein und schalten Sie ihn einmal über das Geräte-Rack auf Bypass und wieder zurück; erstellen Sie eine Aux-Return-Spur, fügen Sie einen Send von der ursprünglichen Spur hinzu und senken Sie seinen Gain; drücken Sie F4 für den Kontrollraum und lesen Sie den Master-Bus-Pegel ab; setzen Sie schließlich den Master-Fader auf 0 dB zurück und prüfen Sie, ob die Spur-Fader sich nicht bewegt haben.
 
 \section*{Weiterführende Literatur}
 \begin{itemize}

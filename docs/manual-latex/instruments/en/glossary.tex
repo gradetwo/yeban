@@ -22,4 +22,11 @@
   \item[VST3 / CLAP] Third-party audio plugin standards; Yeban supports live real-time execution for VST3 instruments/effects and CLAP effects, with out-of-process isolation for offline VST3 rendering.
   \item[ARA (Audio Random Access)] An extension allowing plugins random access to full audio waveforms for in-track analysis and offline rendering.
   \item[PDC (Plug-in Delay Compensation)] Automatic timeline alignment across tracks based on each plugin's reported \texttt{latency\_samples}.
+  \item[Slice] A segment cut from an audio file; the batch slicer writes one WAV and one SFZ region per slice.
+  \item[Slice point] The boundary between two slices; detected from onsets or set with \texttt{--slice-cuts}.
+  \item[Onset] The detected start of a sound event used as a cut point; not identical to the transient.
+  \item[Transient] The short, high-energy attack at the start of a sound.
+  \item[Trigger] The MIDI event that starts an SFZ region: \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} or \texttt{legato}.
+  \item[Choke] A rule where one drum voice silences another, such as closed hi-hat choking open hi-hats.
+  \item[One-shot] A sample that plays to the end and ignores note-off; \texttt{loop\_mode=one\_shot}.
 \end{description}

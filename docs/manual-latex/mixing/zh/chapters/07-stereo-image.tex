@@ -50,11 +50,13 @@ SFZ 区域 & 区域里的 \texttt{pan}、\texttt{width}、\texttt{position} & �
 \end{tikzpicture}
 \end{center}
 
+三层表之外还有两个子层。其一是片段池级声相：同一音频片段的多个摆放共享一份片段 \texttt{pan}，入口是 MCP 的 \texttt{setClipAudioExtras}；实时引擎在监听时施加它（固定 $-3$ dB 律），但离线导出不施加片段声相、只用轨道声相，因此监听与导出的声像可能不一致——这是当前现状，不要靠片段声相做导出定位。其二是 lane 组声相 \texttt{LaneChainDef.pan}：逐件（逐组）覆盖，\texttt{None} 时跟随命中声部的 SFZ 声像求值。片段、lane 与 SFZ 三个子层恒用 $-3$ dB 律，不随工程 \texttt{pan\_law}；工程声相律只影响轨道层。把工程改成 \texttt{Linear} 或 $-6$ dB 后，子层台阶仍是 $3.01$ dB。
+
 \screenshot{mixer-pan-strip}{混音台选中一条轨，声相格显示 C 或 L50/R50；推子与声相值可见。}
 
 \section{轨道声相与四种衰减律}
 
-轨道声相的有效域是 $-1$–$+1$，$-1$ 全左、$0$ 居中、$+1$ 全右。界面先把声相量化为千分位整数，再换成 \texttt{C}、\texttt{L50}、\texttt{R50} 这样的读数：只有该整数恰为 $0$ 时才显示 \texttt{C}；任何非零的千分位整数都保留方向，负值是 \texttt{L} 加整数百分比（$-5$ 显示 \texttt{L0}），正值是 \texttt{R} 加整数百分比（$+5$ 显示 \texttt{R0}），不因百分比舍入成 $0\%$ 就写成 \texttt{C}。混音台推子旁的声相格、检查器与编排轨共用同一个值。
+轨道声相的有效域是 $-1$–$+1$，$-1$ 全左、$0$ 居中、$+1$ 全右。界面先把声相量化为千分位整数，再换成 \texttt{C}、\texttt{L50}、\texttt{R50} 这样的读数：只有该整数恰为 $0$ 时才显示 \texttt{C}；任何非零的千分位整数都保留方向，负值是 \texttt{L} 加整数百分比（$-5$ 显示 \texttt{L0}），正值是 \texttt{R} 加整数百分比（$+5$ 显示 \texttt{R0}），不因百分比舍入成 $0\%$ 就写成 \texttt{C}。混音台推子旁的声相格、检查器与编排轨共用同一个值。 超出 $-1$--$+1$ 的值钳到 $\pm1$ 再走曲线。
 
 声相不是简单地把左声道乘一个数、右声道乘另一个数；它按工程级 \texttt{audio\_config.pan\_law} 选一条衰减律。夜半有四种：
 
@@ -95,6 +97,12 @@ $\texttt{pan}=0$ 或非有限 $\Rightarrow (1.0,1.0)$；否则走 \texttt{pan\_g
 轨道、辅助总线与主总线各有一份 \texttt{pan}，都走同一条 \texttt{centered\_pan\_gains}。主总线声相不是“总输出的平衡”或“总增益”，它只是把整首混音在左右之间移动；不要用它去修某件乐器的位置。
 
 声相可以写 \texttt{TrackPan} 自动化泳道。存在自动化时，该轨的静态 \texttt{pan} 被自动化值取代，逐样本按 5 ms 时间常数平滑；没有自动化时才用静态值。声相自动化的读法与画法见自动化一章，本章不重复。
+
+\subsection{鼓机声像律与相位对齐工具}
+
+鼓机各打击件的声相（\texttt{kick\_pan}、\texttt{snare\_pan}、\texttt{hihat\_pan}、\texttt{clap\_pan}、\texttt{tom\_pan}、\texttt{rim\_pan}、\texttt{shaker\_pan}、\texttt{cowbell\_pan}、\texttt{crash\_pan}、\texttt{ride\_pan}、\texttt{bass808\_pan}，各 $-1$--$+1$）不在上面三层模型内，也\textbf{不}跟随工程的 \texttt{audio\_config.pan\_law}：它走一条固定律——等功率 $\cos/\sin$ 曲线乘 $\sqrt2$ 归一，居中恰为 $(1,1)$ 恒等，推到极侧时单侧为 $\sqrt2$（约 $+3.01$ dB）。改工程声相律只改变鼓轨整轨的轨道声相，不改变鼓机内部各打击件的相对摆位；两层叠加时先算鼓机固定律、再算轨道律。
+
+两轨相位对齐另有 MCP 工具 \texttt{yeban\_auto\_align\_tracks}：对基准轨 \texttt{referenceTrackId} 与目标轨 \texttt{targetTrackId} 的 solo 渲染做归一化互相关，测出延时 \texttt{lagSamples}，经提案路径给先到的一轨施加正延时补偿，反相时翻转目标轨极性。\texttt{maxLagMs} 缺省 $50$ ms 且折算不得超过 $\pm4800$ 采样；$|\rho|<0.3$ 报 \texttt{lowCorrelation} 不施加，超限报 \texttt{compensationOutOfRange}；\texttt{apply} 缺省 \texttt{true}（\texttt{false} 只测不写），\texttt{autoMerge} 缺省 \texttt{false}（只建提案）。入口只有 MCP，界面没有对应的相位对齐按钮。
 
 \section{宽度：通道条的 M/S 缩放}
 
@@ -168,13 +176,17 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。当 \texttt{width=0} 时，分声道宽度级会把两个声道都送到 $(L+R)\cdot\sqrt2/2$，即带 $+3$ dB 求和补偿的合成单声道；这与通道条宽度 $0$ 只保留中侧 $0.5(L+R)$ 不同。当前版本的 SFZ 样本在摊平期是单声道 PCM，这条分声道宽度/位置通路尚未接线，因此上式是器件契约，当前 SFZ 区域听不到该补偿。
+顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。当 \texttt{width=0} 时，分声道宽度级会把两个声道都送到 $(L+R)\cdot\sqrt2/2$，即带 $+3$ dB 求和补偿的合成单声道；这与通道条宽度 $0$ 只保留中侧 $0.5(L+R)$ 不同。立体声样本保留其声道数，分声道渲染会施加 	exttt{width}/	exttt{position}，写了 	exttt{width} 的立体声区域听得到上式；只有单声道样本不进这条通路。
 
 夜半能读单声道与双声道样本文件，但界面没有 SFZ 区域声像编辑器；这些值只写在 SFZ 文件里。当前版本\textbf{尚未提供}图形化的区域 \texttt{pan}/\texttt{width}/\texttt{position} 编辑。
+
+三个参数都有逐块 CC 调制形：\texttt{pan\_onccN}、\texttt{width\_onccN}、\texttt{position\_onccN}，在每个音频块上叠加到静态值。注意 \texttt{position} 与区域 \texttt{pan} 的中心口径不同：区域 \texttt{pan} 居中走恒等，而 \texttt{position} 走非恒等的 \texttt{pan\_gains}，从 $0$ 到极小非零即有 $-3$ dB 台阶；不要把两者的中心行为混为一谈。
 
 \section{单声道兼容检查}
 
 单声道兼容不是一条插件，而是控制室监听段的一组开关。按 F4 打开监听控制室与响度计，面板右侧有 \texttt{DIM}、\texttt{MONO}、\texttt{SIDE} 三个按钮；下坞主控条上也有一个 \texttt{MONO}，它和控制室是同一个布尔，不是两份状态。
+
+监听总线另有 MON A / MON B 两路：MON A 是近场全频立体声，MON B 是单声道下混参考（下混公式 $m=(L+R)/2$ 见第一章），切到 MON B 只改监听。MON A 的 trim/mute 状态仍生效：trim 缩放两声道、mute 写零，只有增益为 $1$ 且未静音时才逐位不动；界面未暴露这两个控件，属状态面。另有两处缺席须明示：轨道层只有单 \texttt{pan}，没有 dual-pan/balance 双声相模式（SFZ 立体声 \texttt{pan} 的平衡语义不等于轨道双声相）；导出固定立体声，没有单声道下混导出选项，\texttt{MONO} 与 MON B 都只是监听检查，不会把导出变成单声道。
 
 \screenshot{control-room-mono-side}{F4 监听控制室；DIM/MONO/SIDE 按钮可见，MONO 或 SIDE 处于点亮态。}
 
@@ -207,6 +219,8 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 
 夜半当前\textbf{尚未提供}自动单声道兼容扫描、左右相关性表、相位互消告警与“单声道折叠前后差分”计量。\texttt{MONO} 是手动监听开关，不是分析器；它不会告诉你“这条轨在单声道里少了 3 dB”，只能靠耳朵判断。导出文件也不经过这三个开关，所以不要在 \texttt{MONO} 打开时判断导出电平。
 
+分析类登记的统一落点见第~\ref{sec:spectrum-analysis}~节：那里登记了无实时频谱分析仪（RTA）、离线歌曲概览的 8 频段能量与其 $-120$ dB 记录下限；本节的相关性/相位分析缺席与那一节互链，两处都不是实时分析面。
+
 \section{常见误区}
 
 \begin{table}[htbp]
@@ -219,7 +233,7 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 “声相就是宽度” & 声相移动整条轨；宽度只缩放 side，mid 不动 \\
 “推到中间就是 0 dB” & 中心恒等是 $0$ dB，离开中心立刻落到曲线，默认律有 $3.01$ dB 台阶 \\
 “宽度 0 和 mono-maker 120 Hz 一样” & 宽度 0 是全频段单声道；mono-maker 只按二阶斜率压低频 side \\
-“SFZ 里写了 width 就一定听得到” & 当前版本 SFZ 样本均为单声道 PCM，width/position 对 SFZ 区域恒不生效；上式只是器件契约，当前听不到该补偿 \\
+“SFZ 里写了 width 就一定听得到” & 立体声样本保留声道数、分声道渲染施加 width/position，听得到；单声道样本不进该通路，写了也不施加 \\
 “MONO 打开后导出也是单声道” & 监听开关不进导出；导出走旁通 \\
 “通道条宽度可以像推子一样拖” & 当前没有宽度旋钮；只能走设备参数/MCP 或工程文件 \\
 \hline
@@ -276,3 +290,7 @@ SFZ 区域声像族 & \texttt{sfz-pan-family} \\
 \item \url{https://www.izotope.com/en/learn.html}——iZotope 学习库：看声像、宽度与单声道兼容的图示，补足左右关系的判断。
 \item \url{https://www.soundonsound.com/techniques}——Sound On Sound 技术栏目：对照真实混音的声像布置，理解宽度不是越大越好。
 \end{itemize}
+
+多声道素材的布局有三态：Identity（原样）、MonoToAll（单声道铺到所有声道，导入默认）、StereoToMono（立体声折成单声道）。超过 2 声道的素材进立体声母线不受支持：会被拒绝或按上述布局折叠，不会静默混成听起来像立体声的假象。
+
+双耳渲染缺席时核查声像：用通道条的 MONO 折叠听相位抵消，用 SIDE 只听差信号听左右差异，用 DIM 临时压低电平细听居中程度。这三者是监听工具，不改变导出结果。

@@ -3,7 +3,9 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Übersetzung: Musik ist die Harmonie von Himmel und Erde; das Ritual ist die Ordnung von Himmel und Erde. Anmerkung: Reverb und Delay stellen einen Klang in einen Raum und geben diesem Raum eine Ordnung.}
 
-Ein Raumeffekt beantwortet „in welchem Raum sitzt dieser Klang“: Reverb\index{Reverb (Hall)} fügt einen Raum-, Platten-, Hall- oder Federnachhall hinzu; Delay\index{Delay (Verzögerung)} fügt zählbare Echos hinzu. Beide können in der Insert-Kette einer Spur liegen oder als gemeinsamer Send-und-Aux-Return-Raum arbeiten. Yeban hat derzeit genau einen Ein-Klick-Reverb, Freeverb; Convolution-Reverb\index{Faltungsreverb (Convolution)} und Ping-Pong-Delay haben vollständige Parameterverträge, aber keinen manuellen Installationsknopf in der Oberfläche. Dieses Kapitel schreibt „Prinzip + aktueller Stand“ und macht aus Vertragsparametern keine Knöpfe, die es nicht gibt.
+Ein Raumeffekt beantwortet „in welchem Raum sitzt dieser Klang“: Reverb\index{Reverb (Hall)} fügt einen Raum-, Platten-, Hall- oder Federnachhall hinzu; Delay\index{Delay (Verzögerung)} fügt zählbare Echos hinzu. Beide können in der Insert-Kette einer Spur liegen oder als gemeinsamer Send-und-Aux-Return-Raum arbeiten. Yeban bietet derzeit Ein-Klick-Installationen für den Freeverb-Reverb und für das Ping-Pong-Delay („Delay installieren“ auf der aktuellen Spur); das Convolution-Reverb\index{Faltungsreverb (Convolution)} hat einen vollständigen Parametervertrag, aber keinen manuellen Installationsknopf in der Oberfläche. Dieses Kapitel schreibt „Prinzip + aktueller Stand“ und macht aus Vertragsparametern keine Knöpfe, die es nicht gibt.
+
+Ein Raumeffekt beantwortet „in welchem Raum sitzt dieser Klang“: Reverb\index{Reverb (Hall)} fügt einen Raum-, Platten-, Hall- oder Federnachhall hinzu; Delay\index{Delay (Verzögerung)} fügt zählbare Echos hinzu. Beide können in der Insert-Kette einer Spur liegen oder als gemeinsamer Send-und-Aux-Return-Raum arbeiten. Freeverb-Reverb und Ping-Pong-Delay lassen sich per Klick installieren: Das Geräte-Rack hat einen „Delay installieren“-Knopf und das Menü einen entsprechenden Eintrag; ein per Klick installiertes Delay bekommt \texttt{delay\_mix} 0.3 und ist sofort hörbar. Convolution-Reverb\index{Faltungsreverb (Convolution)} hat keinen Installationsknopf; dafür gibt es den Befehl \texttt{fx:convolution} (Alias \texttt{fx:conv}) oder das Schreiben über Projekt/MCP. Dieses Kapitel schreibt „Prinzip + aktueller Stand“ und macht aus Vertragsparametern keine Knöpfe, die es nicht gibt.
 
 \section{Vier Lesarten des Reverbs}
 
@@ -41,6 +43,8 @@ Yeban bietet beide Wege: Eine ausgewählte Spur kann „Reverb installieren“, 
 
 \section{Die drei Raumeffekte, die Yeban tatsächlich bietet}
 
+Siehe Tabelle~\ref{tab:space-devices} (Raumgeräte und ihre tatsächlichen Einstiegspunkte).
+
 \begin{table}[htbp]
 \centering
 \small
@@ -49,17 +53,28 @@ Yeban bietet beide Wege: Eine ausgewählte Spur kann „Reverb installieren“, 
 Gerät & DSP & Erreichbarkeit in der UI \\
 \hline
 Freeverb & 8 Combs + 4 Allpässe pro Kanal, Monoeingang summiert, Stereo-Wet-Breite & „Reverb installieren“ per Klick auf der ausgewählten Spur; Master-Bus hat „Reverb installieren“. Parameter sind nur lesbar, keine Knöpfe \\
-Convolution-Reverb & synthetisiert eine IR aus Decay Time und Seed und faltet sie; lädt keine externe IR-Datei & Kein „Convolution installieren“-Knopf; nur über Projekt/MCP generisches Geräte-Insert; die Gerätekarte zeigt erkannte Parameter \\
+Convolution-Reverb & synthetisiert eine IR aus Decay Time und Seed und faltet sie; kann per MCP auch eine echte IR-Asset laden & Kein „Convolution installieren“-Knopf; nur über Projekt/MCP generisches Geräte-Insert; die Gerätekarte zeigt erkannte Parameter \\
 Ping-Pong-Delay & abwechselnde Links/Rechts-Echos, Feedback auf 0.95 begrenzt, letztes Raumgerät nach Convolution; danach läuft noch der Limiter & Kein manueller „Delay installieren“-Knopf; Werks-Drumstile fügen automatisch eines hinzu, oder über MCP \\
+
+Convolution-Reverb & synthetisiert eine IR aus Decay Time und Seed oder lädt über den \texttt{ir\_asset}-Asset-Hash eine echte IR (WAV/AIFF); fehlt das Asset oder schlägt das Dekodieren fehl, fällt sie auf die synthetisierte IR zurück & Kein „Convolution installieren“-Knopf; Befehl \texttt{fx:convolution} / \texttt{fx:conv} oder generisches Geräte-Insert über Projekt/MCP; die Gerätekarte zeigt erkannte Parameter \\
+Ping-Pong-Delay & abwechselnde Links/Rechts-Echos, Feedback auf 0.95 begrenzt, letztes Raumgerät nach Convolution; danach läuft noch der Limiter & „Delay installieren“-Knopf im Geräte-Rack und Menüeintrag installieren es per Klick auf der ausgewählten Spur, mit \texttt{delay\_mix}=0.3 sofort hörbar; Werks-Drumstile fügen ebenfalls eines hinzu, oder über MCP \\
 \hline
 \end{tabular}
 \caption{Raumgeräte und ihre tatsächlichen Einstiegspunkte}
 \label{tab:space-devices}
 \end{table}
 
-Die Reihenfolge der Insert-Kette ist fest: Sample Delay → Rauschquelle → Kanalzug → Transientenformung → Bandsättigung → Bit-Crusher → Clipper → Freeverb → Convolution-Reverb → Ping-Pong-Delay → Limiter. Delay liegt immer nach Reverb, und der Limiter läuft immer als Letztes; Reverb und Convolution empfangen das Signal nach Kanalzug, Transientenformung, Bandsättigung, Bit-Crusher und Clipper. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge.
+Die Reihenfolge der Insert-Kette ist fest: Sample Delay → Rauschquelle → Gate → Kanalzug → Modulation → Transientenformung → Bandsättigung → Bit-Crusher → Comb → Clipper → Freeverb → Convolution-Reverb → Ping-Pong-Delay → Limiter. Das Gate liegt also vor dem Kanalzug, die Modulation dahinter und der Comb vor dem Clipper; Delay liegt immer nach Reverb, und der Limiter läuft immer als Letztes. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge; Listen-Umsortieren ändert nur die Reihenfolge innerhalb eines Typs.
+
+Yeban macht nur Mono und Stereo: kein Surround-Panner, kein Object-Audio, kein Ambisonics, kein Binaural-/HRTF-Rendering und kein Kopfhörer-Monitoring-Modus; der Export trägt einen oder zwei Kanäle. BW64/ADM ist Container und Metadaten-Durchreichung, kein Weg zur Immersive-Produktion.
+
+Stereo-Details der Raumeffekte: Freeverbs interne Width steht fest auf 0.8 und ist in der Oberfläche nicht zugänglich; \texttt{conv\_ir\_stereo} bäckt beim Aufbau eine True-Stereo-IR (aus = Dual-Mono mit bitgleichem Links und Rechts); das Ping-Pong-Delay legt die Echos abwechselnd links und rechts, und die Breite seines Ausklangs ist eine \texttt{strip\_width}-Nachbearbeitung des Kanalzugs.
+
+Die Reihenfolge der Insert-Kette ist fest: Sample Delay → Rauschquelle → Noise Gate → Kanalzug → Modulationsfamilie → Transientenformung → Bandsättigung → Bit-Crusher → Comb → Clipper → Freeverb → Convolution-Reverb → Ping-Pong-Delay → Limiter. Delay liegt immer nach Reverb, und der Limiter läuft immer als Letztes; Reverb und Convolution empfangen das Signal nach Noise Gate, Kanalzug, Modulationsfamilie, Transientenformung, Bandsättigung, Bit-Crusher, Comb und Clipper. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge.
 
 \section{Freeverb-Parameter}
+
+Siehe Tabelle~\ref{tab:reverb-params} (Freeverb-Parametervertrag).
 
 \begin{table}[htbp]
 \centering
@@ -104,17 +119,27 @@ Parameter & Bedeutung & Bereich & Vorgabe \\
 \texttt{conv\_ir\_decay\_s} & exponentielle Abklingkonstante der synthetisierten IR (s) & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & Zufallsseed für die synthetisierte IR & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0 = gleiche IR L/R; ungleich 0 = unabhängige IR & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & Schalter und Länge des Echt-IR-Rezepts (s); >0 ersetzt das ganze IR-Syntheserezept (energienormiert, auf 2 s geklemmt); bei Konstruktion gebacken & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & Tiefpass-Grenze 2. Ordnung der Rezept-IR; 0 = kein Filtern & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & Hochpass-Grenze 2. Ordnung der Rezept-IR; 0 = kein Filtern & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & Stille am Kopf der Rezept-IR (s), in die IR gebacken; bei Konstruktion gebacken & 0–0.5 & 0 \\
 \hline
 \end{tabular}
-\caption{Convolution-Reverb-Parametervertrag (Insert)}
+\caption{Convolution-Reverb-Parametervertrag (Insert; die drei IR-Formparameter werden bei der Konstruktion gebacken und sind nicht automatisierbar)}
 \label{tab:conv-params}
 \end{table}
 
-Die Convolution-IR ist keine externe Datei; die Engine synthetisiert sie aus \texttt{conv\_ir\_decay\_s} und \texttt{conv\_ir\_seed}. Decay ist eine exponentielle Zeitkonstante, nicht T60. Ein anderer Seed ändert Zufallsdetail in der IR, nicht die Raumgröße. \texttt{conv\_ir\_stereo} ist beim Aufbau eingebacken: 0 heißt, beide Kanäle nutzen dieselbe IR; ungleich 0 heißt, der rechte Kanal nutzt eine zweite IR aus Seed plus einer Konstante des Goldenen Schnitts. Es ist nicht automatisierbar; eine Änderung baut das Gerät neu.
+Die Standard-Convolution-IR ist keine externe Datei; die Engine synthetisiert sie aus \texttt{conv\_ir\_decay\_s} und \texttt{conv\_ir\_seed}. Decay ist eine exponentielle Zeitkonstante, nicht T60. Ein anderer Seed ändert Zufallsdetail in der IR, nicht die Raumgröße. \texttt{conv\_ir\_stereo} ist beim Aufbau eingebacken: 0 heißt, beide Kanäle nutzen dieselbe IR; ungleich 0 heißt, der rechte Kanal nutzt eine zweite IR aus Seed plus einer Konstante des Goldenen Schnitts. Es ist nicht automatisierbar; eine Änderung baut das Gerät neu.
 
-Die UI hat keinen „Convolution installieren“-Knopf, daher gilt diese Parametertabelle derzeit für Projekt-/MCP-Schreibvorgänge und spätere Verdrahtung, nicht für einen Nutzer, der an der Gerätekarte dreht. Die Karte kann ein vorhandenes Convolution-Gerät und seine erkannten Parameter zeigen, aber keines aus dem Nichts erzeugen.
+Die UI hat keinen „Convolution installieren“-Knopf, daher gilt Tabelle~\ref{tab:conv-params} derzeit für Projekt-/MCP-Schreibvorgänge und spätere Verdrahtung, nicht für einen Nutzer, der an der Gerätekarte dreht. Die Karte kann ein vorhandenes Convolution-Gerät und seine erkannten Parameter zeigen, aber keines aus dem Nichts erzeugen.
+
+Echte IR und Gitarrenbox-Route: Neben der synthetisierten IR kann das Convolution-Gerät eine echte IR-Asset verwenden. Wird per MCP mit \texttt{irAsset} ein Projekt-Asset-Hash geschrieben, backen Echtzeit- und Offline-Kette diese WAV/AIFF-Asset zu einer echten IR und ersetzen die synthetisierte IR; fehlt die Asset oder schlägt die Dekodierung fehl, fällt die Kette auf die synthetisierte IR zurück. Grenzen: 64 MiB und 30 Sekunden; das Backen richtet die erste Welle aus und normalisiert. Die GUI hat keinen IR-Import, nur MCP kann \texttt{irAsset} schreiben (leer = zurück zur synthetisierten IR). Eine echte Boxen-IR in der Convolution mit Tape-Sättigung und Clipper davor ist Yebans Gitarrenbox-Route; die Kettenreihenfolge ist fest, die Convolution kann nicht vor die Verzerrung wandern.
+
+\texttt{conv\_ir\_len\_s > 0} zu schreiben ist keine Feineinstellung, sondern ersetzt das ganze IR-Syntheserezept: Eine energienormierte IR dieser Länge wird synthetisiert (auf 2 s geklemmt), und \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} sowie \texttt{conv\_ir\_predelay\_s} wirken nur in diesem Rezept; \texttt{conv\_ir\_len\_s = 0} behält die alte 0.1-s-Synthese mit Spitzennormierung. Eine echte IR geht einen anderen Weg: Das Gerätefeld \texttt{ir\_asset} (MCP-Schreibfeld \texttt{irAsset}) speichert einen Asset-Hash, die Engine löst WAV/AIFF-Bytes über den Sitzungs-Asset-Pool auf, backt eine echte IR und überschreibt damit die parametrische synthetisierte IR; leerer Hash, fehlendes Asset oder Dekodierfehler fallen auf die synthetisierte IR zurück, ohne Wiedergabe oder Rendering zu unterbrechen. Es gibt keinen „Convolution installieren“-Knopf, aber der Befehl \texttt{fx:convolution} (Alias \texttt{fx:conv}) installiert Convolution-Reverb auf der aktuellen Spur.
 
 \section{Ping-Pong-Delay-Parameter}
+
+Siehe Tabelle~\ref{tab:delay-params} (Ping-Pong-Delay-Parametervertrag).
 
 \begin{table}[htbp]
 \centering
@@ -138,7 +163,7 @@ Parameter & Bedeutung & Bereich & Vorgabe \\
 \label{tab:delay-params}
 \end{table}
 
-\texttt{delay\_mix = 0} heißt, die Stufe ist nicht gebaut; das ist „standardmäßig aus“, nicht Bypass. Bei \texttt{delay\_sync\_enabled = 1} wird die Delayzeit zum Projektionszeitpunkt aus dem Projekttempo umgerechnet und \texttt{delay\_time\_s} gilt nicht mehr direkt; das Ergebnis wird auf 2.0 s begrenzt. \texttt{delay\_sync\_dotted = 1} multipliziert die Zeit mit 1.5, sodass „3/8 punktiert“ 3/8 × 1.5 Schläge bedeutet, nicht 3/8 Schlag.
+\texttt{delay\_mix = 0} heißt, die Stufe ist nicht gebaut; das ist „standardmäßig aus“, nicht Bypass. Bei \texttt{delay\_sync\_enabled = 1} wird die Delayzeit zum Projektionszeitpunkt aus dem Projekttempo umgerechnet und \texttt{delay\_time\_s} gilt nicht mehr direkt; das Ergebnis wird auf 2.0 s begrenzt. \texttt{delay\_sync\_dotted = 1} multipliziert die Zeit mit 1.5, sodass „3/8 punktiert“ 3/8 × 1.5 Schläge bedeutet, nicht 3/8 Schlag. Beim Einfügen über den GUI-Ein-Klick-Einstieg überschreibt der Konstruktionspunkt \texttt{delay\_mix} auf 0.3, damit das Delay hörbar ist; ausdrückliche MCP-/Projekt-Schreibvorgänge folgen weiterhin der Vertragsvorgabe 0.
 
 \section{Einen Raum in Yeban einrichten}
 
@@ -172,6 +197,38 @@ den Raum fest und geben Sie dann die Begleitung mit den drei Schritten aus Kapit
 frei.
 \end{tipbox}
 
+\section{Entscheidungsvergleich: Insert- versus Send-Raum}
+
+Reverb und Delay können in einer Spur liegen oder auf einem gemeinsamen Return. Das erste kauft Unabhängigkeit, das zweite Zusammenhalt. Fragen Sie, ob diese Spur ihren eigenen Raum braucht oder denselben Raum wie eine Gruppe.
+
+Reverb und Delay können in einer Spur oder auf einem gemeinsamen Return leben. Das erste kauft Unabhängigkeit, das zweite Kohärenz. Fragen Sie, ob diese Spur ihren eigenen Raum braucht oder denselben Raum wie eine Gruppe.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Ansatz} & \textbf{Vorteil} & \textbf{Kosten / Grenze} & \textbf{Branchenpräferenz und Grundlage} & \textbf{Yeban-Einstieg} \\
+\midrule
+Insert-Raum & Unabhängig pro Spur, direktes Wet/Dry; gut, wenn eine Leadstimme oder Snare ihren eigenen Raum braucht. & Jede Spur braucht ihren eigenen Reverb; Räume laufen auseinander, und spätere Gain-Änderungen ändern auch das Wet-Signal. & Üblich für spurtypischen Charakter; Grundlage sind Insert-Effekte als spurbezogene Bearbeitung. & Spur auswählen, Reverb installieren, Wet in der Insert-Kette der Spur einstellen. \\
+Send-Raum & Viele Spuren teilen einen Return; zusammenhängender Raum bei geringeren Kosten, mit Send-Gain pro Spur. & Return-Einstellungen sind geteilt, eine Spur kann keinen anderen Raum haben; mehr Routing und Gain-Prüfungen. & Üblich für Drumkits, Background-Vocal-Gruppen und Instrumentensektionen; Grundlage ist Send-/Aux-Return-Praxis. & Aux Return anlegen, dort Reverb installieren, dann Send von den Quellspuren hinzufügen. \\
+Insert plus Send & Lead kann einen privaten Raum haben, während Drums und Background-Vocals einen anderen teilen; flexibelste Schichtung. & Komplexestes Routing; Wet-Signal wird leicht doppelt gezählt; jeden Send und Insert gegen den Return prüfen. & Üblich in dichten Produktionen: Inserts für Schlüsselspuren, Sends für Gruppen; Grundlage ist kommerzielles Mixing-Layout. & Beide Einstiege nutzen: zuerst den gemeinsamen Raum festlegen, dann privaten Raum für Schlüsselspuren ergänzen. \\
+
+Insert-Raum & Unabhängig pro Spur, direktes Wet/Dry; gut, wenn eine Lead-Stimme oder Snare ihren eigenen Raum braucht. & Jede Spur braucht ihr eigenes Reverb; Räume divergieren, und spätere Gain-Änderungen ändern auch das Wet-Signal. & Üblich für spur-spezifischen Charakter; Grundlage ist Insert-Effekt als Behandlung pro Spur. & Spur auswählen, Reverb installieren, Wet in der Insert-Kette der Spur einstellen. \\
+Send-Raum & Viele Spuren teilen einen Return; kohärenter Raum zu geringeren Kosten, mit Send-Gain pro Spur. & Return-Einstellungen sind geteilt, eine Spur kann keinen anderen Raum haben; mehr Routing- und Gain-Prüfungen. & Üblich für Drumkits, Backing-Vocal-Gruppen und Instrumentensektionen; Grundlage ist Send/Aux-Return-Praxis. & Aux-Return erstellen, Reverb darauf installieren, dann Send von den Quellspuren hinzufügen. \\
+Insert plus Send & Lead kann einen privaten Raum haben, während Drums und Backing Vocals einen anderen teilen; flexibelste Schichtung. & Komplexestes Routing; Wet-Signal wird leicht doppelt gezählt; jeden Send und Insert gegen den Return prüfen. & Üblich in dichten Produktionen: Inserts für Schlüsselspuren, Sends für Gruppen; Grundlage ist kommerzielles Mischlayout. & Beide Einträge nutzen: zuerst den gemeinsamen Raum definieren, dann privaten Raum für Schlüsselspuren hinzufügen. \\
+\bottomrule
+\end{tabular}
+\caption{Insert- versus Send-Raum}
+\label{tab:mix-insert-send-de}
+\end{table}
+
+\noindent\textbf{Fazit:} Inserts für Einzelspur-Charakter, Sends für Gruppenzusammenhalt; nutzt ein Raum beides, die Wet-Wege abgleichen.
+\noindent\textbf{Fazit: Einzelspur-Charakter als Insert, Gruppeneinheit als Send; denselben Raum nicht zugleich als Insert und Send fahren, ohne die Wet-Wege abzugleichen.}
+
+\noindent\textbf{Fazit:} Inserts für Einzelspur-Charakter, Sends für Gruppenkohärenz; nutzt ein Raum beides, die Wet-Pfade abgleichen.
+
 \section{Häufige Fehler}
 
 \begin{itemize}
@@ -180,7 +237,7 @@ frei.
   \item \textbf{Pre-Delay als Verschiebung der ganzen Spur behandeln.} Es verzögert nur den Wet-Pfad; der Dry-Klang bewegt sich nicht, und die Spur kommt nicht zu spät.
   \item \textbf{\texttt{reverb\_wet} als Dry/Wet-Verhältnis behandeln.} Es ist der Wet-Pegel; Dry ist automatisch 1 − wet. Mehr Wet heißt weniger Dry.
   \item \textbf{Auf jeder Spur ein Reverb installieren und dann über inkonsistenten Raum klagen.} Der Insert-Modus ist für Räume pro Spur; für einen gemeinsamen Raum nutzen Sie einen Aux-Return plus Sends.
-  \item \textbf{Convolution-Reverb als „IR-Datei laden“ behandeln.} Yebans Convolution-IR wird aus Decay Time und Seed synthetisiert; es gibt keinen externen IR-Import.
+  \item \textbf{Convolution-Reverb als „IR-Datei laden“ behandeln.} Yebans Convolution-IR wird aus Decay Time und Seed synthetisiert; echte IR nur per MCP über irAsset, kein GUI-Import.
   \item \textbf{\texttt{delay\_mix = 0} als Bypass behandeln.} Es heißt, die Stufe ist nicht gebaut; das Gerät kann auf der Karte erscheinen, ist aber nicht in der Kette.
 \end{itemize}
 
@@ -204,7 +261,69 @@ frei.
 \end{enumerate}
 \end{exercise}
 
+\section{Die zehn \texttt{fx:}-Geräte-IDs}
+
+Der Eintrag zum Gerät-Einsetzen kennt eine Familie von IDs mit der Vorsilbe \texttt{fx:}: sie tauschen den Slot der gewählten Spur gegen das genannte Gerät. Die zehn Zeilen unten sind alle gültigen Schreibweisen samt Aliasen; ein falscher Name scheitert laut, statt still nichts zu tun.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & Alias & Eingesetztes Gerät \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & Hall \\
+\texttt{fx:compressor} & \texttt{fx:comp} & Kompressor \\
+\texttt{fx:delay} & — & Delay \\
+\texttt{fx:convolution} & \texttt{fx:conv} & Faltungshall \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & Sample-Delay \\
+\texttt{fx:clipper} & — & Clipper \\
+\texttt{fx:tape} & — & Bandsättigung \\
+\texttt{fx:limiter} & — & Limiter \\
+\texttt{fx:gate} & — & Noise-Gate \\
+\hline
+\end{tabular}
+\caption{Die zehn \texttt{fx:}-IDs, die ein Gerät einsetzen}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{Kontraktgruppen und Ein-Klick-Geräte im Vergleich}
+
+Der Parameterkontrakt teilt die eingebauten Effekte in 16 Gruppen. Zehn davon stehen für ein Gerät, das sich mit einem Klick einsetzen lässt; ihre Gruppen-ID ist der Gerätename und steht in der ersten Spalte. Die übrigen sechs haben keinen Ein-Klick-Eingang und erscheinen nur als Stufe der festen Einsatzkette oder als reine Parametergruppe. Parameter adressieren Sie mit der Gruppen-ID der ersten Spalte, Geräte setzen Sie mit den \texttt{fx:}-IDs oben oder der Schaltfläche im Panel ein; beides nicht vermischen.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Gruppen-ID & Gruppenname & Eingang \\
+\hline
+\texttt{channelStrip} & Kanalzug & Nur Kette: fester Kettenplatz 3 \\
+\texttt{eq} & EQ & Ein-Klick-EQ \\
+\texttt{filter} & Tiefpass & Nur Parameter: Tiefpassstufe der Kette, kein eigenes Gerät \\
+\texttt{dynamics} & Dynamik (Kompression) & Ein-Klick-Kompressor \\
+\texttt{dynEq} & Dynamischer EQ & Nur Parameter: kein eigenes Gerät \\
+\texttt{reverb} & Hall (Freeverb) & Ein-Klick-Hall \\
+\texttt{convolution} & Faltungshall & Ein-Klick-Faltungshall \\
+\texttt{delay} & Ping-Pong-Delay & Ein-Klick-Delay \\
+\texttt{tape} & Bandsättigung & Ein-Klick-Bandsättigung \\
+\texttt{limiter} & Limiter & Ein-Klick-Limiter \\
+\texttt{clipper} & Soft-Clipper & Ein-Klick-Clipper \\
+\texttt{sampleDelay} & Sample-Delay & Ein-Klick-Sample-Delay \\
+\texttt{transient} & Transienten-Shaping & Nur Kette: fester Kettenplatz 4 \\
+\texttt{crusher} & Bit-Crusher & Nur Kette: fester Kettenplatz 6 \\
+\texttt{noise} & Rauschquelle & Nur Kette: fester Kettenplatz 2 \\
+\texttt{gate} & Noise-Gate & Ein-Klick-Noise-Gate \\
+\hline
+\end{tabular}
+\caption{Die sechzehn Kontraktgruppen und ihre Eingänge}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{Zuordnung der Hilfethemen}
+
+Siehe Tabelle~\ref{tab:space-help} (Zuordnung der Hilfethemen für Kapitel 5).
 
 \begin{table}[htbp]
 \centering
@@ -224,6 +343,7 @@ Häufige Fehler & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
 \caption{Zuordnung der Hilfethemen für Kapitel 5}
+\label{tab:space-help}
 \end{table}
 
 \section*{Weiterlesen}

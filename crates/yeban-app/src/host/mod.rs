@@ -1289,6 +1289,11 @@ pub fn apply_view_domains(
             &view.track_sfz_report_can_audition(),
             |model| ui.set_track_sfz_report_can_audition(model),
         );
+        write_slice_if_changed(
+            ui.get_track_sfz_report_has_missing_samples(),
+            &sampler_cols.report_has_missing_samples,
+            |model| ui.set_track_sfz_report_has_missing_samples(model),
+        );
     }
     let clip_ids_match = if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS)
         || domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION)
@@ -1911,35 +1916,40 @@ pub fn apply_view_domains(
 }
 
 /// 鼓机目标说明的唯一文案表（按当前 UI 语言取词）。
+///
+/// ⭐ T-FIX-2016600（裁决 3718 OBS-1）：`drum_gen_ops` 实际新建**两条**轨 ——
+/// `{preset} Drums`（MIDI 鼓轨）+ `{preset} Drum Bus`（`TrackKind::AuxReturn`，
+/// 承载总线效果，见 `bridge.rs` 的 `format!("{} Drum Bus", preset.name)`）。
+/// 目标行必须把两条轨都说出来，九语逐条对齐，不得只报鼓轨。
 fn drum_gen_target_text(preset_name: &str, start_bar: u32) -> String {
     use crate::cli::Language;
     match current_language() {
-        Language::ZhCn => {
-            format!("目标：新建鼓轨「{preset_name} Drums」 · 第 {start_bar} 小节起 · 保留工程 BPM")
-        }
+        Language::ZhCn => format!(
+            "目标：新建鼓轨「{preset_name} Drums」，并新建一条「{preset_name} Drum Bus」辅助返回轨承载总线效果 · 第 {start_bar} 小节起 · 保留工程 BPM"
+        ),
         Language::EnUs => format!(
-            "Target: new drum track “{preset_name} Drums” · from bar {start_bar} · keep project BPM"
+            "Target: new drum track “{preset_name} Drums”, plus an auxiliary return “{preset_name} Drum Bus” carrying the bus effects · from bar {start_bar} · keep project BPM"
         ),
         Language::FrFr => format!(
-            "Cible : nouvelle piste de batterie « {preset_name} Drums » · à partir de la mesure {start_bar} · conserver le BPM du projet"
+            "Cible : nouvelle piste de batterie « {preset_name} Drums », plus un retour auxiliaire « {preset_name} Drum Bus » portant les effets de bus · à partir de la mesure {start_bar} · conserver le BPM du projet"
         ),
         Language::EsEs => format!(
-            "Destino: nueva pista de batería «{preset_name} Drums» · desde el compás {start_bar} · conservar el BPM del proyecto"
+            "Destino: nueva pista de batería «{preset_name} Drums», más un retorno auxiliar «{preset_name} Drum Bus» con los efectos de bus · desde el compás {start_bar} · conservar el BPM del proyecto"
         ),
         Language::PtBr => format!(
-            "Destino: nova pista de bateria «{preset_name} Drums» · a partir do compasso {start_bar} · manter o BPM do projeto"
+            "Destino: nova pista de bateria «{preset_name} Drums», mais um retorno auxiliar «{preset_name} Drum Bus» com os efeitos de bus · a partir do compasso {start_bar} · manter o BPM do projeto"
         ),
         Language::JaJp => format!(
-            "ターゲット：ドラムトラック「{preset_name} Drums」を新規作成 · 第{start_bar}小節から · プロジェクトBPMを維持"
+            "ターゲット：ドラムトラック「{preset_name} Drums」を新規作成し、バス効果を載せる「{preset_name} Drum Bus」AUXリターンも新規作成 · 第{start_bar}小節から · プロジェクトBPMを維持"
         ),
         Language::KoKr => format!(
-            "대상: 드럼 트랙 “{preset_name} Drums” 새로 만들기 · {start_bar}마디부터 · 프로젝트 BPM 유지"
+            "대상: 드럼 트랙 “{preset_name} Drums” 새로 만들기, 버스 효과를 담는 “{preset_name} Drum Bus” 보조 리턴도 새로 만들기 · {start_bar}마디부터 · 프로젝트 BPM 유지"
         ),
         Language::RuRu => format!(
-            "Цель: создать дорожку ударных «{preset_name} Drums» · с такта {start_bar} · сохранить BPM проекта"
+            "Цель: создать дорожку ударных «{preset_name} Drums» и вспомогательный возврат «{preset_name} Drum Bus» с эффектами шины · с такта {start_bar} · сохранить BPM проекта"
         ),
         Language::DeDe => format!(
-            "Ziel: neue Drum-Spur „{preset_name} Drums“ anlegen · ab Takt {start_bar} · Projekt-BPM beibehalten"
+            "Ziel: neue Drum-Spur „{preset_name} Drums“ anlegen, dazu einen Aux-Return „{preset_name} Drum Bus“ für die Bus-Effekte · ab Takt {start_bar} · Projekt-BPM beibehalten"
         ),
     }
 }
@@ -2158,13 +2168,6 @@ pub use tracks_mixer::wire_zoom_controls;
 #[allow(unused_imports)]
 use tracks_mixer::*;
 mod devices_transport;
-pub use devices_transport::AUDITION_DEFAULT_PROPOSAL_TITLE;
-pub use devices_transport::AUDITION_TOAST_NO_PROPOSAL;
-pub use devices_transport::AUDITION_TOAST_NO_SAVED_STATE;
-pub use devices_transport::AUDITION_TOAST_SAME_AS_SAVED;
-pub use devices_transport::AUDITION_TOAST_STARTED;
-pub use devices_transport::AUDITION_TOAST_STOPPED;
-pub use devices_transport::AUDITION_TOAST_UNAVAILABLE;
 pub use devices_transport::CountInPrior;
 pub use devices_transport::DefaultProposal;
 pub use devices_transport::DrawerIntent;
@@ -2172,11 +2175,6 @@ pub use devices_transport::EngineCountInPort;
 pub use devices_transport::EnginePublishOutcome;
 pub use devices_transport::HEAD_DOUBLE_TAP_WINDOW;
 pub use devices_transport::HeadCommand;
-#[allow(unused_imports)]
-pub(crate) use devices_transport::METER_PAUSE_NOTICE_MARK;
-pub use devices_transport::METER_SETTLING_NOTICE;
-#[allow(unused_imports)]
-pub(crate) use devices_transport::METER_SETTLING_NOTICE_MARK;
 pub use devices_transport::MeterNotice;
 pub use devices_transport::MeterPump;
 pub use devices_transport::ProductionLoop;
@@ -2353,6 +2351,7 @@ pub use project_io::wire_startup_open_load;
 #[allow(unused_imports)]
 use project_io::*;
 mod exports_library;
+pub use exports_library::CycleSwitch;
 pub use exports_library::EngineCommandContext;
 pub use exports_library::LiveNoteCommit;
 pub use exports_library::LiveNoteCommitReport;
@@ -2397,6 +2396,7 @@ pub use exports_library::set_preset_list_hook;
 pub use exports_library::sfz_load_progress;
 pub use exports_library::sfz_load_state;
 pub use exports_library::stems_export_in_flight;
+pub use exports_library::sync_transport_range_views;
 pub use exports_library::tick_at_content_px;
 pub use exports_library::track_index_at_y;
 pub use exports_library::undo_refusal_feedback;
@@ -2512,7 +2512,9 @@ pub use roll_editing::clipboard_paste;
 pub use roll_editing::clipboard_paste_automation;
 pub use roll_editing::clipboard_paste_automation_from_port;
 pub use roll_editing::clipboard_paste_from_context;
+pub use roll_editing::clipboard_paste_missing_audio_asset;
 pub use roll_editing::clipboard_paste_notes;
+pub use roll_editing::clipboard_paste_ops_for_entries;
 pub use roll_editing::clipboard_paste_ops_for_entry;
 pub use roll_editing::current_language;
 pub use roll_editing::debug_tools_flag;

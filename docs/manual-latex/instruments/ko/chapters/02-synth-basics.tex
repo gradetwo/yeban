@@ -3,9 +3,15 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{『장자·천도』 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{번역: 너무 빠르지도 느리지도 않다 — 손이 찾고 마음이 따른다. 참고: 신시사이저 파라미터에는 단 하나의 정답이 없다. 들리는 것과 느껴지는 것의 균형을 찾아라.}
 
-이 장은 내장 폴리 신시사이저의 신호 체인, 아홉 개의 투영 가능한 파라미터, 그리고 여섯 개의 팩토리 프리셋의 정확한 값을 설명한다.
-파라미터 이름, 범위, 기본값은 엔진의 디바이스 투영 코드에서 가져왔으며,
-값은 반올림 외의 어떤 처리도 없이 그대로 재현했다.
+이 장은 내장 폴리 신시사이저의 신호 체인, 기본 악기를 만드는 아홉 개의 필터 및 오실레이터 파라미터, 그리고 여섯 개의 팩토리 프리셋의 정확한 값을 설명한다. 엔진은 현재 총 24개의 파라미터 이름을 소비한다: 아래 아홉 개에 앰플리튜드 엔벨로프 키 네 개, 전역 LFO 키 네 개, 필터 엔벨로프 키 다섯 개, 그리고 \texttt{cutoff} / \texttt{res} 별칭을 더한 것이다. 파라미터 이름, 범위, 기본값은 엔진의 디바이스 투영 코드에서 가져왔으며, 값은 반올림 외의 어떤 처리도 없이 그대로 재현했다.
+
+이 장은 내장 폴리 신시사이저의 신호 체인, 기본 악기와 여섯 개의 팩토리 프리셋을
+형성하는 아홉 개의 필터/오실레이터 파라미터, 그리고 그 프리셋의 정확한 값을
+설명한다. 엔진이 소비하는 파라미터 이름은 모두 24개다: 아래 아홉 개에 더해
+진폭 엔벨로프 키 네 개, 글로벌 LFO 키 네 개, 필터 엔벨로프 키 다섯 개, 그리고
+\texttt{cutoff} / \texttt{res} 별칭이다. 파라미터 이름, 범위, 기본값은
+엔진의 디바이스 투영 코드에서 가져왔으며, 값은 반올림 외의 어떤 처리도 없이
+그대로 재현했다.
 
 \section{신호 체인}
 
@@ -26,7 +32,7 @@
   \node[box, below=of osc1] (osc2) {OSC 2\\웨이브테이블 + 레벨 + 디튠};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {4극\\래더 로우패스};
-  \node[box, right=of filter] (env) {앰플리튜드 엔벨로프\\고정 ADSR};
+  \node[box, right=of filter] (env) {앰플리튜드 엔벨로프\\ADSR};
   \node[box, right=of env] (out) {인서트 체인\\및 버스};
 
   \draw[arrow] (osc1) -- (mix);
@@ -42,15 +48,28 @@
 1이면 +36 dB의 프리게인이며, 중간은 dB 단위로 균등하게 분포한다. 출력은 자기 보상되므로,
 드라이브를 올리면 전체 음량이 아니라 하모닉스가 바뀐다.
 
-앰플리튜드 엔벨로프는 고정된 ADSR이다: 어택 5 ms, 디케이 80 ms, 서스테인 0.7,
-릴리즈 50 ms. 현재 인터페이스는 조절 가능한 ADSR 노브를 제공하지 않으며, LFO, 모듈레이션 매트릭스,
-또는 별도의 엔벨로프 단계 컨트롤도 없다. 다른 신시사이저의 컨트롤 이름을 여기에 그대로 대입하지 말라.
-나중에 연결된다면 코드에서 먼저 해당 파라미터 투영을 찾은 뒤, 이 장을 확장하라.
+앰플리튜드 엔벨로프는 프로젝트가 엔벨로프 키를 쓰지 않을 때 어택 5 ms, 디케이 80 ms, 서스테인 0.7, 릴리즈 50 ms가 기본값이다. 이 네 값은 기본값이지 고정된 동작이 아니다. 프로젝트는 \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain}, \texttt{release\_s}로 덮어쓸 수 있으며, 엔진은 덮어쓴 값으로 소리를 낸다. 전역 LFO도 연결되어 있고(\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), 필터에는 자체 다섯 키 엔벨로프(\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth})가 있다. GUI 디바이스 카드에는 전용 ADSR 노브가 없지만, 그것은 인터페이스의 속성이지 엔진의 속성이 아니다. 노브가 없다고 능력이 없다고 결론짓지 말라. 모듈레이션 매트릭스는 여전히 없다. 연결된 LFO 및 엔벨로프와 분리해서 생각하라. 다른 신시사이저의 컨트롤 이름을 여기에 그대로 대입하지 말라.
 
 \section{아홉 개의 투영 가능한 파라미터}
 
+프로젝트가 엔벨로프 키를 쓰지 않으면 앰플리튜드 엔벨로프는 기본값 어택 5 ms,
+디케이 80 ms, 서스테인 0.7, 릴리즈 50 ms로 동작한다. 이 네 값은 기본값이지
+고정된 동작이 아니다. 프로젝트는 \texttt{attack\_s}, \texttt{decay\_s},
+\texttt{sustain}, \texttt{release\_s}로 덮어쓸 수 있고, 엔진은 덮어쓴
+값으로 발음한다. 글로벌 LFO(\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz},
+\texttt{lfo\_depth}, \texttt{lfo\_target})도 연결되어 있고, 필터에는
+다섯 키의 전용 엔벨로프(\texttt{filter\_env\_attack\_s},
+\texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain},
+\texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth})가 있다.
+GUI 디바이스 카드에는 전용 ADSR 노브가 없지만, 그것은 인터페이스의 속성이지
+엔진의 속성이 아니다. 노브가 없다고 해서 그 능력이 없다고 결론짓지 말라.
+모듈레이션 매트릭스는 여전히 없으며, 연결된 LFO 및 엔벨로프와 구분하라.
+다른 신시사이저의 컨트롤 이름을 여기에 그대로 대입하지 말라.
+
+\section{아홉 개의 필터/오실레이터 파라미터}
+
 내장 신시사이저는 디바이스 체인의 파라미터 이름을 대소문자 구분 없이 읽는다.
-표는 아홉 개의 파라미터, 유효 범위, 기본값을 보여준다. ``없음''과 ``0으로 씀''은 다르다:
+표는 아홉 개의 필터/오실레이터 파라미터, 유효 범위, 기본값을 보여준다. ``없음''과 ``0으로 씀''은 다르다:
 \texttt{osc2\_level}이 없으면 두 번째 브랜치가 꺼진 것이고, 명시적으로 0이어도 꺼진 것이다.
 \texttt{cutoff\_hz}가 없으면 필터 전체가 바이패스되고, 명시적 0은 디바이스에 의해 20 Hz로 제한된다.
 
@@ -76,17 +95,66 @@
 \label{tab:synth-params}
 \end{table}
 
-\screenshot{synth-device-params}{신시사이저 아홉 파라미터와 디바이스 카드 읽개값}
+\screenshot{synth-device-params}{신시사이저 필터/오실레이터 파라미터와 디바이스 카드 읽개값}
 
 웨이브테이블 인덱스 매핑은 고정되어 있다: 0 = \texttt{hollow}, 1 = \texttt{organ},
 2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. 비유한수나 음수는 0으로 처리되고,
 4보다 큰 정수는 디바이스에 의해 마지막 테이블로 제한되며 무음이 되지 않는다. 브랜치 레벨이 0이면,
 그 브랜치는 샘플을 전혀 실행하지 않는다. 이는 레벨을 0으로 곱하는 것이 아니라 비트 단위의 바이패스다.
 
+\subsection{13개의 확장 파라미터: 엔벨로프, LFO, 필터 엔벨로프}
+
+아홉 개의 필터/오실레이터 파라미터 너머로 엔진은 13개의 확장 키를 소비한다:
+진폭 엔벨로프 키 네 개, 글로벌 LFO 키 네 개, 필터 엔벨로프 키 다섯 개다.
+여섯 개의 팩토리 프리셋 중 어느 것도 이 키들을 갖고 있지 않으므로 프리셋은
+기본값으로 발음한다. 프로젝트가 이 키들을 쓰면 엔진은 쓰인 값으로 발음한다.
+인터페이스에 대응하는 노브가 없다고 해서 엔진에 그 능력이 없는 것은 아니다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\textwidth}p{0.24\textwidth}p{0.22\textwidth}p{0.14\textwidth}@{}}
+\hline
+파라미터 & 의미 & 유효 범위 & 없을 때의 기본값 \\
+\hline
+\texttt{attack\_s} & 진폭 엔벨로프 어택 & 유한, $\ge0$ 초 & 0.005 \\
+\texttt{decay\_s} & 진폭 엔벨로프 디케이 & 유한, $\ge0$ 초 & 0.08 \\
+\texttt{sustain} & 진폭 엔벨로프 서스테인 레벨 & 0--1 (제한) & 0.7 \\
+\texttt{release\_s} & 진폭 엔벨로프 릴리즈 & 유한, $\ge0$ 초 & 0.05 \\
+\texttt{lfo\_wave} & LFO 파형 인덱스 & 0 사인 / 1 삼각 / 2 사각 / 3+ 톱니 & 0 (사인) \\
+\texttt{lfo\_rate\_hz} & LFO 속도 & 0--100 Hz (제한) & 5.0 \\
+\texttt{lfo\_depth} & LFO 깊이 & 0--1200 (제한) & 0 (꺼짐) \\
+\texttt{lfo\_target} & LFO 대상 인덱스 & 0 피치 / 1 진폭 / 2+ 컷오프 & 0 (피치) \\
+\texttt{filter\_env\_attack\_s} & 필터 엔벨로프 어택 & 유한, $\ge0$ 초 & 0 \\
+\texttt{filter\_env\_decay\_s} & 필터 엔벨로프 디케이 & 유한, $\ge0$ 초 & 0 \\
+\texttt{filter\_env\_sustain} & 필터 엔벨로프 서스테인 레벨 & 0--1 (제한) & 1.0 \\
+\texttt{filter\_env\_release\_s} & 필터 엔벨로프 릴리즈 & 유한, $\ge0$ 초 & 0 \\
+\texttt{filter\_env\_depth} & 필터 엔벨로프 깊이 & 0--4 옥타브 (제한) & 0 (비활성) \\
+\hline
+\end{tabular}
+\caption{13개의 확장 파라미터: 진폭 엔벨로프, 글로벌 LFO, 필터 엔벨로프}
+\label{tab:synth-extended-params}
+\end{table}
+
+엔벨로프 시간에는 상한이 없다: 유한하고 $\ge0$초인 값은 모두 받아들여지며
+0은 즉시를 뜻한다. 비유한하거나 음수인 값은 기본값으로 돌아간다.
+\texttt{lfo\_depth}의 단위는 대상에 따라 달라진다: 피치에서는 센트(깊이×LFO
+값이 피치에 더해짐), 진폭에서는 곱셈 증가분으로 실효
+$\min(\text{깊이},1.0)$, 샘플별 곱셈 인자는
+$1+\min(\text{깊이},1.0)\times\text{LFO 값}$을 $\ge0$으로 제한, 컷오프에서는
+옥타브 지수로 실효 $\min(\text{깊이},4.0)$, 컷오프에
+$2^{\min(\text{깊이},4.0)\times\text{LFO 값}}$을 곱한다.
+\texttt{filter\_env\_depth}가 0이면 필터 엔벨로프 전체가 소리에 참여하지
+않는다. 이것은 ``기본값에서는 비활성''이지 ``그런 기능이 없다''가 아니다:
+0보다 큰 깊이를 쓰면 다섯 키가 표대로 컷오프를 변조한다.
+
 \section{여섯 개 팩토리 프리셋의 파라미터 값}
 
 아래 두 표는 각 프리셋의 아홉 파라미터를 모두 보여준다. 현재 프리셋에는 그런 파라미터가 없으므로
-``엔벨로프''나 ``LFO'' 열은 없다.
+``엔벨로프''나 ``LFO'' 열은 없다. 이것은 프리셋 수준의 사정이다: 엔진은
+13개의 확장 키(이전 소절)도 받아들이지만 여섯 프리셋 중 어느 것도 그 키를
+갖고 있지 않을 뿐이므로, ``프리셋은 아홉 파라미터만 갖는다''를 ``엔진은
+고정되어 있다''로 읽지 말라.
 
 \begin{table}[htbp]
 \centering
@@ -112,7 +180,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-프리셋 & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+프리셋 & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

@@ -1,6 +1,7 @@
 % 夜半用户手册（Yeban User Guide）— 全册大纲（中文）
 % T-DOC-001 第一批交付。结构逐章对应 en/outline.tex。
 % 小节标题按活尖端 zh 章节文件同步（T-FIX-2007309）。
+% 独立参考大纲，不被 main.tex 输入；标题清单须与正文章节标题人工同步。
 
 \chapter{快速上手}
 \section{五册导读与跨册速查}
@@ -33,6 +34,7 @@
 \section{「最近打开」与恢复}
 \section{工程设置：采样率、速度、拍号}
 \section{主题与外观}
+\section{读屏与键盘可达性}
 \section{撤销即版本：时光机}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 管理工程生命周期，理解 .yeban 容器与撤销链的关系。
@@ -47,15 +49,16 @@
 \chapter{轨道与片段}
 \section{轨道类型与轨道头}
 \section{片段的创建、移动、复制与分割}
-\section{拉伸、合并与多选编辑}
+\section{裁边、合并与多选编辑}
 \section{片段参数与 Clip 激发矩阵}
 \section{片段循环}
+\section{弹性：拉伸与音高}
 \section{片段静音}
 \section{跨轨拖动与换轨}
 \section{插件、SFZ 与采样库}
 \section{播放头与视图跟随}
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
-\section{轨道分组与折叠}
+\section{轨道文件夹与折叠}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 在编曲区完成常规剪辑编排操作。
 \begin{exercise}
@@ -73,6 +76,7 @@
 \section{常用操作}
 \section{步进编辑与和弦辅助}
 \section{鼓机快速上手}
+\section{音高校正 (OTCP)}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 在卷帘里写一段可直接播放的旋律。
 \begin{exercise}
@@ -86,6 +90,7 @@
 \chapter{录音与音频编辑}
 \section{录音流程与输入电平确认}
 \section{音频片段的裁剪、淡入淡出与交叉淡化}
+\section{人声润色（噪声门/气口/逐音符 EQ）}
 \section{素材池与音频资产管理}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 录一段音频并修整首尾、放进素材池复用。
@@ -103,7 +108,7 @@
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 给一个参数画出随时间变化的自动化曲线。
 \begin{exercise}
-在一条轨上展开自动化泳道，选音量参数，先确认已有音量泳道、写入模式不是 Off 且处于播放中，用 Touch 模式推一下音量再松手，确认只在松手时刻写入一个点（不是一段）；改回 Off，手动拖动一个顶点并试听差异；最后加载一份由工程 JSON 设备音色键（\texttt{lfo\_depth} 大于 0、\texttt{lfo\_target=Pitch}）或携带这些键的预置构成的音色，确认得到颤音（界面没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*}）。
+在一条轨上展开自动化泳道，选音量参数，先确认已有音量泳道、写入模式不是 Off 且处于播放中，用 Touch 模式推一下音量再松手，确认只在松手时刻写入一个点（不是一段）；改回 Off，手动拖动一个顶点并试听差异；最后加载一份由工程 JSON 设备音色键（\texttt{lfo\_depth} 大于 0、\texttt{lfo\_target=Pitch}）或携带这些键的预设构成的音色，确认得到颤音（界面没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*}）。
 \end{exercise}
 \section*{延伸阅读}
 \begin{itemize}
@@ -115,7 +120,7 @@
 \section{发送、总线与监听控制室}
 \section{一个实用的混音顺序}
 \section{设备参数汇总表}
-\section{原生预制库}
+\section{原生预设库}
 \section{与混音手册的分工}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 看清一路信号的走向并做基础平衡。
@@ -128,8 +133,11 @@
 \end{itemize}
 
 \chapter{导出与分享}
-\section{音频导出（WAV / MP3 / OGG）}
+\section{音频导出（WAV / BW64 / FLAC / MP3 / OGG）}
 \section{导出预设与批量导出}
+
+\section{音频导出（WAV / MP3 / OGG）}
+\section{导出开关与批量导出}
 \section{分轨导出（Stems）}
 \section{MIDI、Logic 与 ALS：与别的 DAW 交换}
 \section{工程打包与归档}
@@ -177,8 +185,10 @@
 \section{无声}
 \section{设备与驱动}
 \section{工程打不开}
+\section{缺音源救援面板}
 \section{性能与内存门槛}
 \section{设备断开与自动重连}
+\section{错误提示、Toast 与警告回执}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 按症状逐项排除无声、设备与工程打不开的问题，知道 8 GB 的内存门槛与资源不足时的最小验证集，并理解 CI 判决才是最终结论。
 \begin{exercise}

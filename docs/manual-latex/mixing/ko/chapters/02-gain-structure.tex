@@ -30,11 +30,11 @@
   box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (source) {Source / clip};
-  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
-  \node[box, right=of devices] (fader) {Fader\\relative volume};
-  \node[box, right=of fader] (bus) {Bus\\summing};
-  \node[box, right=of bus] (master) {Master\\monitor / export};
+  \node[box] (source) {소스 / 클립};
+  \node[box, right=of source] (devices) {장치 체인 게인\\EQ / 다이내믹 / 공간};
+  \node[box, right=of devices] (fader) {페이더\\상대 볼륨};
+  \node[box, right=of fader] (bus) {버스\\합산};
+  \node[box, right=of bus] (master) {마스터 버스\\모니터링 / 내보내기};
 
   \draw[arrow] (source) -- (devices);
   \draw[arrow] (devices) -- (fader);
@@ -42,6 +42,10 @@
   \draw[arrow] (bus) -- (master);
 \end{tikzpicture}}
 \end{center}
+
+그림의 ``장치 체인 게인''은 장치 내부의 작업 레벨이지 믹서 페이더가 아니다.
+
+그림에는 한 단계가 빠져 있습니다. 페이더는 인서트 뒤, 팬 앞에 있으므로 버스에 도착하는 신호는 이미 팬이 적용된 스테레오입니다.
 
 그림의 ``Device-chain gain''은 장치 내부의 작업 레벨이지 믹서 페이더가 아니다.
 Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노출하지 않는다.
@@ -67,7 +71,9 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 트랙 미터 & 정규화 0.0--1.0 & 엔진 	exttt{MeterFrame}에서 오며, 하단 독 스트립에서는 0.8을 넘으면 경고 색으로 바뀜(뷰별 임계값은 아래 참조) \\
 마스터 미터 & 왼쪽/오른쪽, 각각 0.0--1.0 & 60 Hz로 마스터 프레임에서 미러링 \\
 모니터링 라우드니스 & 통합/단기 LUFS, 피크 dBTP & 컨트롤 룸에 표시; EBU R128 라벨 \\
-\texttt{IN: 0.0dB} / \texttt{Ø} & 믹서가 최대화될 때 표시 & 현재 정적 표시; 편집 가능한 입력 게인이나 극성 반전 동작은 연결되지 않음 \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & 믹서가 최대화될 때 표시 & 편집 가능한 행: trim은 텍스트 입력란(접근성 id \texttt{track-N-trim}, 확인 시 \texttt{mixer-trim-set}으로 기록), Ø는 극성 반전 버튼(접근성 id \texttt{track-N-mixer-polarity-button}, 기본 동작은 극성 전환) \\
+
+\texttt{trim} / \texttt{Ø} & 믹서 최대화 및 하단 독 최대화 스트립 & trim 텍스트 상자는 편집 가능하며 실제로 \texttt{input\_gain\_db}를 쓴다(dB 값을 직접 표시하고 \texttt{IN:} 접두사는 없음; 채널 스트립 장치가 없으면 —를 표시하고 편집은 명시적으로 거부됨); \texttt{Ø}는 클릭 가능한 극성 반전 버튼 \\
 \hline
 \end{tabular}
 \caption{Yeban 채널 스트립 컨트롤과 표시값}
@@ -76,16 +82,18 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 
 \screenshot{mixer-channel-strip}{믹서 콘솔이 최대화되고 한 채널 스트립이 완전히 보임: 이름, IN/Ø, 페이더 dB, 팬, 미터.}
 
-페이더 위치와 dB는 지수 관계가 아니며, 이동은 −60.0~+6.0 dB에 선형으로
-매핑된다. 0 dB에서 페이더를 조금 내리면 dB는 아주 조금 바뀌고, 이동 범위의
-바닥 근처에서만 −60 dB에 이른다. 캡 높이만 보지 말고 숫자를 읽으라.
+페이더 이동은 dB에 선형으로 대응한다($-60.0$~$+6.0$ dB, 일정한 비율). 0 dB는 이동 범위의 약 90.9\% 지점에 있고, 0 dB에서 이동 범위의 약 9\%를 내리면 약 $-6$ dB에 도달하며, 맨 아래에서야 $-60$ dB가 된다. 노브 높이만이 아니라 숫자를 읽어라.
 
 트랙 미터는 dBFS 숫자가 아니라 정규화된 값이다. 신호가 있는지, 과열되는지
-보는 데 쓰고, 정확한 피크와 라우드니스는 컨트롤 룸에서 읽는다——컨트롤 룸에 표시되는 정확한 수치는 마스터 버스에 한한다(통합/단기 LUFS와 피크 dBTP). 트랙 단위의 정확한 피크/RMS는 접근성 속성에서만 볼 수 있다. 경고 색 임계값은 뷰마다 다르다. 하단 독 스트립에서는 0.8을 넘으면 경고 색으로 바뀌고, 어레인지먼트 트랙 행에서는 0.6 이상이면 중간 대역, 0.8 이상이면 상단 대역이 된다. 믹서의 	exttt{LedMeter}는 구간별로 색을 칠한다(녹색 <0.65, 황색 <0.85, 적색 ≥0.85. 플랫 모드는 고정 주입 색으로 임계값 전환이 없다). 컨트롤 룸에서는 0.70 이상이 경고 색, 0.85 이상이 알림 색이다. 경고 색은 ``꼭대기에 가깝다''는 뜻이지 ``이미 클리핑 중''은 아니다. 경고 영역에 계속 머물면 내보내기 전에 고치라.
+보는 데 쓰고, 정확한 피크와 라우드니스는 컨트롤 룸에서 읽는다——컨트롤 룸에 표시되는 정확한 수치는 마스터 버스에 한한다(통합/단기 LUFS와 피크 dBTP). 트랙 단위의 정확한 피크/RMS는 접근성 속성에서만 볼 수 있다. 단, RMS는 믹서 콘솔 미터의 접근성 레이블에만 있고, 하단 독 미터의 접근성 레이블에는 피크만 포함된다. 경고 색 임계값은 뷰마다 다르다. 하단 독 스트립에서는 0.8을 넘으면 경고 색으로 바뀌고, 어레인지먼트 트랙 행에서는 0.6 이상이면 중간 대역, 0.8 이상이면 상단 대역이 된다. 믹서의 	exttt{LedMeter}는 구간별로 색을 칠한다(녹색 <0.65, 황색 <0.85, 적색 ≥0.85. 플랫 모드는 고정 주입 색으로 임계값 전환이 없다). 컨트롤 룸에서는 0.70 이상이 경고 색, 0.85 이상이 알림 색이다. 경고 색은 ``꼭대기에 가깝다''는 뜻이지 ``이미 클리핑 중''은 아니다. 경고 영역에 계속 머물면 내보내기 전에 고치라.
+
+미터 눈금과 페이더 세부 사항: 정규화된 막대는 $-120$ dBFS 하한을 0에, 0 dBFS를 1에 대응시킨다. 즉 fraction $=(\mathrm{dBFS}+120)/120$이다. LED 빨간 구간 $\ge0.85$는 $\ge-18$ dBFS, 호박색 $\ge0.65$는 $\ge-42$ dBFS, 하단 독 경고 0.8은 $-24$ dBFS에 해당한다. 막대는 현재 양자의 피크를 보여 주며 RMS도 유지된 피크도 아니다. RMS($\tau=300$ ms)는 접근성 텍스트에만 나타난다. 엔진 피크 유지는 20 dB/s로 감소하며 표시되지 않고, LED 마커 선은 별도로 약 12 dB/s로 감소한다(물리 질감 모드에서만). 트랙 미터는 페이더와 인서트 뒤, 센드 앞에서가져오고 마스터 미터는 리미터 뒤에서가져온다. 0 dBFS를 넘는 과부하는 래치된다. 마스터 미터를 클릭하면 지워지고 재생을 멈추면 자동으로 지워진다. 새 양자 없이 12틱 연속이면 미터는 stale가 된다(회색 표시, 텍스트 ``--''). 페이더에는 눈금선이나 눈금 숫자가 없다. 드래그는 0.75 dB/px, Shift 드래그는 0.1 dB/px, 방향키는 0.1 dB, Page 키는 1.0 dB 움직인다. 맨 아래 $-60$ dB는 무음이 아니다(선형 게인 0.001). 모델 값은 범위를 벗어날 수 있지만 인터페이스는 $-60$..$+6$ dB로 제한한다. \texttt{solo\_safe}는 어레인지먼트 트랙 헤더에서 설정한다. solo-safe 트랙은 다른 트랙이 솔로여도 들리지만, 뮤트는 솔로와 \texttt{solo\_safe} 모두보다 우선한다. 배지는 오토메이션 읽기가 켜지면 READ, 레인은 있지만 읽기가 꺼지면 AUTO를 표시한다. 읽기가 켜지면 페이더는 오토메이션 평가값을 보여 준다.
 
 \subsection{채널 스트립 장치 파라미터 계약}
 
-다음 표는 채널 스트립의 장치 파라미터를 나열합니다. 이 버전에서는 대부분 GUI에 없습니다. MCP의 \texttt{DeviceParam} 경로로 쓰거나 프로젝트의 장치 파라미터를 편집하십시오. 정적 표시 \texttt{IN: 0.0dB} 는 \texttt{input\_gain\_db} 가 아닙니다.
+다음 표는 채널 스트립의 장치 파라미터를 나열합니다. 이 버전에서는 대부분 GUI에 없습니다. MCP의 \texttt{DeviceParam} 경로로 쓰거나 프로젝트의 장치 파라미터를 편집하십시오. 최대화할 때 표시되는 trim 값은 \texttt{input\_gain\_db} 그 자체입니다. 하이패스 단 앞의 실제 입력 게인이며, 편집 가능한 텍스트 입력란(접근성 id \texttt{track-N-trim})에 표시됩니다.
+
+다음 표는 채널 스트립의 장치 파라미터를 나열합니다. 이 버전에서는 대부분 GUI에 없습니다. MCP의 \texttt{DeviceParam} 경로로 쓰거나 프로젝트의 장치 파라미터를 편집하십시오. trim 텍스트 상자는 \texttt{input\_gain\_db}를 직접 표시하고 편집합니다(\texttt{IN:} 접두사는 없음; 채널 스트립 장치가 없으면 —를 표시하고 편집은 명시적으로 거부됨).
 
 \begin{table}[htbp]
 \centering
@@ -95,17 +103,20 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 파라미터 & 역할 & 범위 & 기본값 \\
 \hline
 \texttt{input\_gain\_db} & 하이패스 단계 앞의 입력 트림 & $-60$–$24$ dB & 0 dB \\
+\texttt{output\_gain\_db} & 스트립 끝단의 출력 게인(페이더 아님) & $-60$–$24$ dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = 4밴드 성형 EQ 끔, 1 = 켬 & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = 로우패스 끔, 1 = 켬 & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = 다이내믹스 단계 끔, 1 = 켬 & 0/1 & 1 \\
 \texttt{hpf\_hz} & 하이패스 코너 주파수. $\le 0$ 이면 끔, 20–1000 Hz 에서 동작 & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & 로우패스 차단 주파수. 20 kHz 가 투명한 상한 & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & 로우패스의 레조넌스 양 & 0–1 & 0 \\
+\texttt{drive}(별칭 \texttt{filter\_drive}) & 필터 드라이브. 등 dB로 +36 dB 프리게인에 매핑하고 자체 보상. 체인급 \texttt{tape\_drive}와 다름 & 0–1 & 0 \\
 \texttt{deq\_freq} & 다이내믹 EQ 밴드 중심 & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & 다이내믹 EQ 발동 문턱값(밴드 레벨) & $-60$–$0$ dBFS & $-24$ dBFS \\
 \texttt{deq\_cut\_db} & 다이내믹 EQ 최대 감쇠량. 0 = 끔 & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & 다이내믹 EQ 밴드 Q & 0.3–8 & 0.9 \\
 \texttt{deq\_ratio} & 다이내믹 EQ 압축비. 1 = 압축 없음 & 1–20 & 4 \\
+\texttt{strip\_width} & 스테레오 너비(M/S 스케일; 0 = 모노, 2 = 두 배) & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & 모노 메이커 코너 주파수. $\le 0$ 이면 끔 & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & M/S 미드 피크 게인. 0 = 끔 & $-60$–$24$ dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & M/S 미드 피크 중심 & 100–12000 Hz & 2000 Hz \\
@@ -114,6 +125,14 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 \caption{Yeban 채널 스트립 장치 파라미터 계약}
 \label{tab:channel-strip-device-params}
 \end{table}
+
+세 개의 \texttt{*\_enabled} 필드는 단계 스위치이지 두 번째 버튼
+묶음이 아니다: 1이 기본값으로 단계를 실행하고, 0은 바이패스한다.
+하이패스 파라미터는 주파수 자체를 켜짐/꺼짐 센티널로 쓰므로 0은
+바이패스이고 20 Hz는 실제 필터이지 ``꺼짐''이 아니다. 다이내믹 EQ
+단계는 셰이핑 EQ 뒤, 로우패스 앞에 있으며, 네 개의 \texttt{deq\_*}
+필드와 \texttt{deq\_cut\_db}는 제~\ref{chap:eq}~장의 4밴드 셰이핑
+EQ와 별개이다.
 
 \section{게인 구조의 세 원칙}
 
@@ -161,9 +180,7 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
         더 빨리 클리핑될 뿐이다; 상대 균형에는 전체 부스트가 필요 없다.
   \item \term{모니터링 볼륨과 믹스 볼륨 혼동}: DIM/MONO/SIDE는 모니터링 방식만
         바꾼다. 마스터 페이더는 프로젝트 상태이므로 둘을 혼동하지 않는다.
-  \item \term{IN:0.0dB를 입력 게인 노브로 착각}: 현재 최대화된 믹서에서 정적
-        표시값일 뿐이며 편집 동작이 없다. 장치 게인을 바꾸려면 장치 체인의
-        관련 이펙트 파라미터를 편집한다.
+    \item \term{trim 상자가 표시일 뿐이라고 생각하기}: 편집 가능하며 실제로 \texttt{input\_gain\_db}를 쓰고, \texttt{Ø}는 클릭 가능한 극성 반전 버튼이다. 채널 스트립 장치가 없으면 trim은 —를 표시하고 편집은 명시적으로 거부된다.
 \end{itemize}
 
 \section{연습}
@@ -179,6 +196,18 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
         확인한 뒤 페이더로 상대 균형을 맞춘다. 페이더로 클리핑을 고치지 않는다.
 \end{enumerate}
 \end{exercise}
+
+\subsection{레벨 미터와 페이더 읽기}
+
+\begin{itemize}
+  \item \textbf{막대 높이는 선형 매핑이며 상한 대비 백분율이 아닙니다.} 막대는 피크 dBFS 를 $-120$ 에서 $0$ 까지 $0$ 에서 $1$ 로 선형 매핑합니다(\texttt{meters.rs} 의 \texttt{peak\_fraction}, 하한은 엔진의 \texttt{SILENCE\_FLOOR\_DBFS}). $-120$ 이하에서는 항상 바닥, $0$ 이상에서는 항상 꼭대기에 붙으므로 막대 한 칸은 정해진 데시벨 값이 아니고, 막대에서 dB 를 역산할 수 없습니다.
+  \item \textbf{색 임계값은 세 부품에 나뉘어 있습니다. 섞지 마세요.} LED 미터는 $0.65$ 에서 초록에서 호박색, $0.85$ 에서 빨강으로 바뀝니다(\texttt{led\_meter.slint}). 채널 스트립과 버스 미터는 $0.8$ 에서 경고(\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}). Control Room 마스터 막대는 더 일찍 반응해 $0.85$ 경고 빨강, $0.70$ 주의 금색(\texttt{control\_room.slint}).
+  \item \textbf{미세 조정}: 드래그 중 Shift 를 누르면 이동량이 $0.1$ 배로 줄어듭니다(\texttt{fader.slint} 의 \texttt{fine-factor}).
+  \item \textbf{키보드 스텝}: $\uparrow$/$\downarrow$ 는 한 번에 $0.1$ dB, PageUp/PageDown 은 더 큰 스텝(\texttt{tracks\_mixer.rs} 의 \texttt{FADER\_A11Y\_STEP\_DB} 와 \texttt{stepped\_fader\_db}). 기록되는 값은 항상 $0.1$ dB 로 양자화되어 스트립 표시와 같은 정밀도입니다.
+  \item \textbf{값 직접 입력}: 스트립의 dB 표시를 클릭하면 텍스트 입력이 열려 숫자를 넣을 수 있습니다(\texttt{on\_mixer\_fader\_text}). 범위를 벗어난 값은 거부되며(\texttt{GainOutOfRange}) 조용히 끝값으로 잘리지 않습니다.
+\item \textbf{미터 발리스틱스}: 피크 홀드는 초당 $20$ dB 로 내려갑니다(\texttt{yeban-dsp/src/meter.rs} 의 기본 피크 해제 속도). RMS 값은 시정수 $\tau=300$ ms 의 1차 저역 통과를 거친 뒤 제곱근을 취합니다(\texttt{yeban-engine/src/meter.rs}). 기본 검출기는 초당 $375$ 퀀텀으로 구성되며, 샘플레이트를 바꾸면 퀀텀 수만 달라지고 이 두 시정수는 그대로입니다.
+\end{itemize}
+
 
 \section{이 장의 도움말 주제 매핑}
 

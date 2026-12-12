@@ -29,7 +29,7 @@ Die reine Halbtonzahl genügt nicht. C4--E4 sind vier Halbtöne, und C4--F\flats
 \begin{tikzpicture}[x=1.02cm,y=1cm,font=\scriptsize]
   \draw[thick] (0,0) -- (12,0);
   \foreach \i in {0,...,12} {\draw (\i,-0.1) -- (\i,0.1);}
-  \foreach \i/\n in {0/C4,2/D4,4/E4,5/F4,7/G4,9/A4,11/B4,12/C5} {
+  \foreach \i/\n in {0/C4,2/D4,4/E4,5/F4,7/G4,9/A4,11/H4,12/C5} {
     \node[above=3pt] at (\i,0) {\n};
   }
   \foreach \i in {0,2,...,12} {\node[below=2pt,font=\tiny,text=black!55] at (\i,0) {\i};}
@@ -71,7 +71,7 @@ reine Quinte & 7 & C4--G4 & rein \\
 kleine Sexte & 8 & C4--A\flatsym4 & klein \\
 große Sexte & 9 & C4--A4 & groß \\
 kleine Septime & 10 & C4--B\flatsym4 & klein \\
-große Septime & 11 & C4--B4 & groß \\
+große Septime & 11 & C4--H4 & groß \\
 reine Oktave & 12 & C4--C5 & rein \\
 \bottomrule
 \end{tabular}

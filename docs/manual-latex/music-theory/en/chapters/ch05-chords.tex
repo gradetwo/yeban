@@ -28,7 +28,10 @@ C--E is a major third (four semitones), and E--G is a minor third (three semiton
 
 \section{The four triads}
 
-\begin{center}
+See Table~\ref{tab:chords-triads} (The four triads).
+
+\begin{table}[htbp]
+\centering
 \small
 \begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
 \toprule
@@ -41,8 +44,10 @@ Augmented triad & 0, 4, 8 & C E G\sharpsym & floating, symmetric \\
 \bottomrule
 \end{tabular}
 
-Table 5-1. The four triads. In the formula, 0 is the root; the other numbers are the third and fifth measured in semitones above it.
-\end{center}
+\caption{The four triads}
+\label{tab:chords-triads}
+In the formula, 0 is the root; the other numbers are the third and fifth measured in semitones above it.
+\end{table}
 
 The diminished triad lowers both the third and the fifth; the augmented triad raises the fifth. Neither is a stable consonant base, so they usually serve as colour or transition. Major and minor triads are the skeleton of most pop, rock, jazz, and film harmony.
 
@@ -70,7 +75,10 @@ The diminished triad lowers both the third and the fifth; the augmented triad ra
 
 A seventh chord adds a seventh above the triad. It is not ``a triad plus any note'': the relationship between the seventh and the root determines the chord quality. The five common types:
 
-\begin{center}
+See Table~\ref{tab:chords-sevenths} (Five common seventh chords).
+
+\begin{table}[htbp]
+\centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
@@ -85,8 +93,10 @@ Diminished seventh & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym{
 \bottomrule
 \end{tabular}
 
-Table 5-2. Five common seventh chords. The dominant seventh's seventh is one semitone lower than the major seventh; that is the direct difference between C7 and Cmaj7.
-\end{center}
+\caption{Five common seventh chords}
+\label{tab:chords-sevenths}
+The dominant seventh's seventh is one semitone lower than the major seventh; that is the direct difference between C7 and Cmaj7.
+\end{table}
 
 The dominant seventh (0, 4, 7, 10) is functional harmony's most common tension-and-release unit: its third tends toward the tonic and its seventh tends toward the third of the tonic chord, so V7 to I sounds natural. The major seventh raises the seventh to 11 and sounds brighter and more suspended; the minor seventh lowers the third and is common in minor keys and jazz; half-diminished and diminished seventh chords are less stable.
 
@@ -143,12 +153,17 @@ Lead-sheet and jazz notation uses a root letter plus a quality suffix. Common fo
 \end{itemize}
 
 Functional analysis uses Roman numerals: in major, I, ii, iii, IV, V, vi, vii°; minor has two systems:
-\begin{center}
+See Table~\ref{tab:chords-roman-minor} (Roman numerals in natural and harmonic minor).
+
+\begin{table}[htbp]
+\centering
 \begin{tabular}{ll}
 Natural minor & i, ii°, III, iv, v, VI, VII (VII is \flatsym VII, B\flatsym in C minor)\\
 Harmonic minor & i, ii°, III+, iv, V, VI, vii° (V is major, vii° is diminished)\\
 \end{tabular}
-\end{center}
+\caption{Roman numerals in natural and harmonic minor}
+\label{tab:chords-roman-minor}
+\end{table}
 In C major: I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Roman numerals show at a glance whether a chord is tonic, dominant, or subdominant, which is more useful than memorizing chord names alone.
 
 \section{Common progressions and voice leading}
@@ -176,7 +191,7 @@ The low register needs care: root and fifth low can anchor the harmony, but do n
   \item When writing a progression, work bar by bar: bar 1 C, bar 2 G, bar 3 Am, bar 4 F. Start with root position, then try F/A or C/E and hear whether the bass line becomes smoother.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{Figure 5-3. Three simultaneous sustained notes (the voicing of a C major triad)}{Figure 5-3. Three simultaneous sustained notes (the voicing of a C major triad)}
+\screenshot{piano-roll-c-major-triad}{Figure 5-3. Three simultaneous sustained notes (the voicing of a C major triad)}
 
 \textbf{Scope note:} The limitation ``no chord recognition, no chord-lane editing, and no spell-a-chord-by-name action'' applies to the Yeban GUI only: the GUI has no chord recognition and no action that spells a chord by name; the five chord-lane blocks remain fixed demo data, and auditioning sends NoteOn/Off to the engine. The audition parser still parses the full symbol (including extensions 9/11/13, \sharpsym9, 6/9, and sus), and auditioning sounds every pitch class of the label; do not treat the label as complete chord data. On the MCP side, chord capabilities exist: \texttt{yeban\_propose\_section} on the \texttt{materialSource:"project"} path uses \texttt{Chord::from\_voicing} to infer a chord from the 3--5 pitch classes of a material fragment (anchors \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, tool registration \texttt{crates/yeban-mcp/src/tools.rs:997}), and it can generate a chord progression from a progression; \texttt{yeban\_edit\_notes} with \texttt{addChord} can write the chord tones for the same onset in one call (anchor \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). If no usable MIDI track exists, the first audition first creates a MIDI track and installs an instrument on it.
 
@@ -213,17 +228,20 @@ The low register needs care: root and fifth low can anchor the harmony, but do n
 
 \section{Help topic map}
 
+See Table~\ref{tab:chords-help} (Help topic map).
+
 \begin{center}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\caption{Help topic map}\label{tab:chords-help} \\
 \toprule
 Section & Help anchor & Note \\
 \midrule
 \endhead
 Chords and roots & \texttt{music-theory-chord-root} & concept \\
-The four triads & \texttt{music-theory-triads} & Table 5-1 \\
-Seventh chords & \texttt{music-theory-sevenths} & Table 5-2 \\
+The four triads & \texttt{music-theory-triads} & Table~\ref{tab:chords-triads} \\
+Seventh chords & \texttt{music-theory-sevenths} & Table~\ref{tab:chords-sevenths} \\
 Inversions and bass & \texttt{music-theory-chord-inversion} & Figure 5-2 \\
 Chord symbols & \texttt{music-theory-chord-symbols} & notation \\
 Common progressions & \texttt{music-theory-progressions} & function \\

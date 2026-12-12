@@ -104,11 +104,61 @@ negative values are treated as 0; integers above 4 are clamped by the device to
 the last table, not turned into silence. When a branch level is 0, that branch
 executes no samples at all; this is a bit-exact bypass, not a multiply by zero.
 
+\subsection{The 13 extended parameters: envelope, LFO, and filter envelope}
+
+Beyond the nine filter and oscillator parameters, the engine consumes 13
+extended keys: four amplitude-envelope keys, four global LFO keys, and five
+filter-envelope keys. None of the six factory presets carries these keys, so
+presets sound at the defaults; when a project writes these keys, the engine
+sounds the written values. The interface having no matching knobs does not
+mean the engine lacks the capability.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\textwidth}p{0.24\textwidth}p{0.22\textwidth}p{0.14\textwidth}@{}}
+\hline
+Parameter & Meaning & Valid range & Default when absent \\
+\hline
+\texttt{attack\_s} & Amplitude envelope attack & Finite, $\ge0$ s & 0.005 \\
+\texttt{decay\_s} & Amplitude envelope decay & Finite, $\ge0$ s & 0.08 \\
+\texttt{sustain} & Amplitude envelope sustain level & 0--1 (clamped) & 0.7 \\
+\texttt{release\_s} & Amplitude envelope release & Finite, $\ge0$ s & 0.05 \\
+\texttt{lfo\_wave} & LFO waveform index & 0 sine / 1 triangle / 2 square / 3+ saw & 0 (sine) \\
+\texttt{lfo\_rate\_hz} & LFO rate & 0--100 Hz (clamped) & 5.0 \\
+\texttt{lfo\_depth} & LFO depth & 0--1200 (clamped) & 0 (off) \\
+\texttt{lfo\_target} & LFO target index & 0 pitch / 1 amplitude / 2+ cutoff & 0 (pitch) \\
+\texttt{filter\_env\_attack\_s} & Filter envelope attack & Finite, $\ge0$ s & 0 \\
+\texttt{filter\_env\_decay\_s} & Filter envelope decay & Finite, $\ge0$ s & 0 \\
+\texttt{filter\_env\_sustain} & Filter envelope sustain level & 0--1 (clamped) & 1.0 \\
+\texttt{filter\_env\_release\_s} & Filter envelope release & Finite, $\ge0$ s & 0 \\
+\texttt{filter\_env\_depth} & Filter envelope depth & 0--4 octaves (clamped) & 0 (inactive) \\
+\hline
+\end{tabular}
+\caption{The 13 extended parameters: amplitude envelope, global LFO, and filter envelope}
+\label{tab:synth-extended-params}
+\end{table}
+
+Envelope times have no upper bound: any finite value $\ge0$ seconds is
+accepted, and 0 means immediate; non-finite or negative values fall back to
+the default. The unit of \texttt{lfo\_depth} depends on the target: for
+pitch it is cents (depth times the LFO value is added to pitch); for
+amplitude it is a multiplier increment, effectively $\min(\text{depth},1.0)$,
+with per-sample multiplier $1+\min(\text{depth},1.0)\times\text{LFO value}$
+clamped to $\ge0$; for cutoff it is an octave exponent, effectively
+$\min(\text{depth},4.0)$, with cutoff multiplied by
+$2^{\min(\text{depth},4.0)\times\text{LFO value}}$. When
+\texttt{filter\_env\_depth} is 0 the whole filter envelope stays out of the
+sound; that is ``inactive by default'', not ``no such feature'' --- write a
+depth above 0 and the five keys modulate cutoff as tabled.
+
 \section{Parameter values of the six factory presets}
 
 The two tables below give all nine filter and oscillator parameters for each preset. There is no
 ``envelope'' or ``LFO'' column because the current presets contain no such
-parameters.
+parameters. That is the preset level: the engine also accepts the 13 extended
+keys (previous subsection); the six presets simply carry none of them, so do
+not read ``presets carry nine parameters'' as ``the engine is fixed''.
 
 \begin{table}[htbp]
 \centering
@@ -134,7 +184,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

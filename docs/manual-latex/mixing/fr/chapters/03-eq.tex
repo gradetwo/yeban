@@ -48,10 +48,10 @@ Paramètre & Rôle & Plage & Défaut \\
 \texttt{eq\_low\_freq} & Fréquence de coupure du plateau bas & 20–1000 Hz & 200 Hz \\
 \texttt{eq\_mid\_gain} & Gain du pic médian & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid\_freq} & Fréquence centrale du médium & 200–8000 Hz & 1000 Hz \\
-\texttt{eq\_mid\_q} & Facteur de qualité du médium & 0.3–6 & 0.9 \\
+\texttt{eq\_mid\_q} & Facteur de qualité du médium & 0,3–6 & 0,9 \\
 \texttt{eq\_mid2\_gain} & Gain du deuxième pic médian & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid2\_freq} & Fréquence centrale du deuxième pic médian & 200–8000 Hz & 3000 Hz \\
-\texttt{eq\_mid2\_q} & Facteur de qualité du deuxième pic médian & 0.3–6 & 0.9 \\
+\texttt{eq\_mid2\_q} & Facteur de qualité du deuxième pic médian & 0,3–6 & 0,9 \\
 \texttt{eq\_high\_gain} & Gain du plateau haut & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & Fréquence de coupure du plateau haut & 1000–16000 Hz & 4000 Hz \\
 \hline
@@ -66,6 +66,8 @@ Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un cli
 
 \screenshot{device-rack-eq-curve}{La piste actuelle porte un EQ inséré ; le rack d'appareils montre la courbe de réponse, le curseur de gain du plateau bas est visible et la courbe n'est pas plate.}
 
+Limites de pente et de type de bande : le coupe-bas est un passe-haut RBJ du second ordre à une seule pente, 12 dB/oct, avec un \(Q\) Butterworth fixe de \(1/\sqrt{2}\) ; le passe-bas est une échelle TPT à quatre pôles d'environ 24 dB/oct. Il n'y a ni choix de pente 6/12/18/24/48 dB/oct ni option d'ordre ; \texttt{hpf\_hz}, \texttt{cutoff\_hz}, \texttt{resonance} et \texttt{drive} (alias \texttt{filter\_drive}) n'ont aucun contrôle GUI et ne s'écrivent que via MCP \texttt{DeviceParam}. Les quatre bandes sont des types fixes : il n'y a pas de bande notch, donc après un balayage pour trouver une résonance, le substitut est une atténuation peaking à \(Q=6\) ; on ne peut ni ajouter ni retirer de bande ; les deux pics médiums plafonnent à 8000 Hz, et au-dessus de 8 kHz il n'y a que le plateau aigu. Trois échelles de \(Q\) coexistent : le \(Q\) médium 0.3--6 est le \(Q\) peaking RBJ (\(Q=6\) vaut environ 0.24 octave de bande passante, \(Q=0.9\) environ 1.4 octave), \texttt{deq\_q} de l'EQ dynamique va de 0.3 à 8, et les instruments sampler SFZ portent leur propre EQ ARIA trois bandes (\texttt{eq1\_*}/\texttt{eq2\_*}/\texttt{eq3\_*}, types \texttt{peak}/\texttt{lshelf}/\texttt{hshelf}) avec bande passante en octaves \texttt{bw\_octaves} (1.0 par défaut) et modulation CC---c'est une EQ de timbre interne à l'instrument, distincte de l'EQ de canal à quatre bandes ; voir le chapitre sampler du livre des instruments.
+
 \section{Glisser sur la courbe}
 
 Le graphique de réponse est aussi une surface de glisser. Un glisser écrit deux paramètres à la fois : le gain de la bande et sa fréquence.
@@ -77,9 +79,9 @@ Le graphique de réponse est aussi une surface de glisser. Un glisser écrit deu
 \hline
 Position horizontale & Gain écrit & Fréquence écrite \\
 \hline
-Tiers gauche ($x<0.333$) & \texttt{eq\_low\_gain} & \texttt{eq\_low\_freq} \\
-Tiers central ($0.333\le x<0.667$) & \texttt{eq\_mid\_gain} & \texttt{eq\_mid\_freq} \\
-Tiers droit ($x\ge0.667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
+Tiers gauche ($x<0,333$) & \texttt{eq\_low\_gain} & \texttt{eq\_low\_freq} \\
+Tiers central ($0,333\le x<0,667$) & \texttt{eq\_mid\_gain} & \texttt{eq\_mid\_freq} \\
+Tiers droit ($x\ge0,667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
 \hline
 \end{tabular}
 \caption{Destinations du glisser sur la courbe}
@@ -91,6 +93,21 @@ Verticalement, la ligne centrale est à 0 dB et les extrémités à $\pm18$ dB ;
 Le gain du plateau bas a aussi un curseur séparé (\texttt{eq\_low\_gain}) ; il ne change que le gain, pas la fréquence de coupure. Pour l'accumulation quotidienne de graves, le curseur est plus direct ; utilisez le tiers gauche de la courbe quand la coupure doit aussi se déplacer. Le bus principal peut aussi accueillir un EQ et fournit le même curseur de gain du plateau bas ; le traitement du bus principal affecte l'ensemble du projet, donc réglez d'abord l'EQ de la piste à afficher avant d'y toucher.
 
 Le \(Q\) se règle dans l'éditeur d'EQ de canal, qui liste un bloc numérique par bande : plateau bas = gain et fréquence de coupure, pic médian = gain, fréquence et \(Q\), deuxième pic médian = gain, fréquence et \(Q\), plateau haut = gain et fréquence de coupure. Les bandes en plateau n'ont pas de \(Q\) (plateau bas et haut n'ont qu'une coupure et un gain) ; le \(Q\) appartient aux deux bandes en pic. Chaque bloc a un bouton « appliquer » qui valide la modification en une seule étape annulable ; si les paramètres d'une bande manquent sur l'appareil, ce bloc affiche « non connecté » et ses champs sont désactivés, sans faire semblant de fonctionner.
+
+\section{Analyse spectrale : pas d'analyseur temps réel, seulement les bandes hors ligne de l'aperçu}
+\label{sec:spectrum-analysis}
+
+D'abord l'absence : Yeban n'a \textbf{aucun} analyseur de spectre en temps réel (RTA) ; pendant la lecture, aucune courbe spectrale ne danse avec le signal. Le graphique de l'EQ dans le rack d'appareils est une \textbf{courbe de réponse en fréquence paramétrique} calculée à partir des quatre bandes, de 20 Hz--20 kHz en horizontal et $\pm18$ dB en vertical. Il dessine comment cet EQ modifiera le signal, pas le spectre du signal lui-même ; une courbe immobile ne signifie pas le silence, et sa forme n'est pas la répartition spectrale du matériau.
+
+La seule analyse d'énergie par bande est l'aperçu de morceau \textbf{hors ligne} (outil MCP \texttt{get\_song\_overview}) ; l'interface graphique n'a aucune surface d'analyse correspondante. Elle applique une STFT à l'audio rendu du morceau entier : fenêtre de 4096 échantillons, pas de 2048 échantillons (50\% de recouvrement), fenêtre de Hann, puis somme l'énergie en 8 bandes : 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Ces limites de bandes sont la définition fixe ; l'énergie est attribuée selon la bande dans laquelle tombe chaque case FFT, sans répartition interpolée.
+
+Ces paramètres n'ont \textbf{aucune option utilisateur} : taille FFT, fonction de fenêtre, taux de recouvrement et lissage ne sont pas réglables, ce sont des constantes fixes, et les réglages (settings) ne contiennent aucune clé associée. Ne cherchez pas dans les réglages une « résolution spectrale » ou un « lissage d'analyse » --- cela n'existe pas.
+
+Les énergies par bande portent une \textbf{compensation d'inclinaison rose} : corrigées avec une pente de 4.5 dB/oct référencée à 1000 Hz avant comparaison, donc une lecture est un « écart par rapport à un équilibre de type bruit rose », pas une énergie brute. Que les bandes graves lisent plus bas et les aiguës plus haut est l'effet attendu de la compensation, pas la preuve que le matériau manque de graves.
+
+Règle du plancher : quand l'audio est plus court qu'une fenêtre (4096 échantillons), ou qu'une bande n'a aucune énergie mesurable, cette bande est enregistrée à $-120$ dB. C'est un \textbf{plancher d'enregistrement, pas une mesure réelle} ; lisez $-120$ dB comme « pas de données / pas d'énergie » et ne le soustrayez pas des autres bandes.
+
+Cette section est le point d'atterrissage unifié des sujets d'analyse : l'énergie par bande est enregistrée ici, les règles de lecture de la sonie sont au chapitre~\ref{chap:bus-mastering}, et l'absence d'analyse de corrélation gauche/droite et de phase est énoncée dans la section de compatibilité mono du chapitre~\ref{chap:stereo-image}. Les trois endroits se renvoient l'un à l'autre ; aucun n'est un analyseur temps réel.
 
 \section{Corrections courantes par bande}
 
@@ -158,6 +175,7 @@ EQ correctif et EQ de modelage sur deux appareils & Un appareil ne corrige que l
 \begin{tipbox}
 \textbf{Approche de Dave Pensado} (source : \emph{Pensado's Place}, série « Into The Lair ») : avant de rehausser les aigus pour la brillance, utilisez un filtre passe-haut pour nettoyer les sous-graves inaudibles mais gourmands en réserve sur les pistes qui ne sont pas des basses ; très souvent, un mix sonne terne parce que l'accumulation de graves masque le haut du spectre.\\
 \textbf{Dans Yeban} : coupez d'abord les graves inutiles sur les voix, les guitares et les claviers avec l'égaliseur de modelage à quatre bandes, puis réévaluez la clarté globale avant de rehausser les aigus.
+Notez que le coupe-bas de Yeban n'a qu'une seule pente, 12 dB/oct ; nettoyez les infra-graves en comptant sur cette pente, pas sur une plus raide.
 \end{tipbox}
 
 \section{Exercices}
@@ -191,7 +209,7 @@ Limites et erreurs courantes & \texttt{eq-boundaries} \\
 \caption{Correspondance des rubriques d'aide pour le chapitre 3}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.izotope.com/en/learn.html} — iZotope Learn : utilisez les diagrammes de fréquences et les exemples pour affiner votre jugement sur l'EQ, au lieu de traiter « plus brillant » comme la réponse.
 \item \url{https://www.soundonsound.com/reviews} — Sound On Sound Reviews : lisez les critiques d'égaliseurs et de matériel de monitoring, et entraînez la correspondance entre les bandes de fréquences et les impressions d'écoute.

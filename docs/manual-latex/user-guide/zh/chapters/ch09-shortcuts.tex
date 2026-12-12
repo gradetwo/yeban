@@ -37,7 +37,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \section{按工作流分组的常用键}
 
-以下键位取自策略表 SHORTCUTS 与界面层直达键 UI_SHORTCUTS，按做事的顺序分组；其中 F4 属于后者，不在策略表内。
+以下键位取自策略表 SHORTCUTS 与界面层直达键 UI_SHORTCUTS，按做事的顺序分组。界面层直达键共六条：I、H、Q、T、D、F4，均不在策略表内。
 
 \subsection{工程与编辑}
 
@@ -46,8 +46,17 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
   \item[Cmd/Ctrl+Shift+N] 新建 MIDI 合成器轨。
   \item[Cmd/Ctrl+O] 打开工程。
   \item[Cmd/Ctrl+S] 保存工程；Cmd/Ctrl+Shift+S 另存为。
-  \item[Cmd/Ctrl+Z] 撤销；Cmd/Ctrl+Shift+Z 重做；Windows/Linux 下 Ctrl+Y 亦为重做。
+  \item[Cmd/Ctrl+Z] 撤销；Cmd/Ctrl+Shift+Z 重做（Redo）；Windows/Linux 下 Ctrl+Y 亦为重做。
+
+  \item[Cmd/Ctrl+Z] 撤销；Cmd/Ctrl+Shift+Z 重做；Cmd+Y 与 Ctrl+Y 在所有平台亦为重做（macOS 亦然）。
   \item[Tab] 视图切换（仅画布聚焦）；F5 Session 视图，F6 Arrangement 视图。
+  \item[Cmd/Ctrl+K] 打开命令面板。
+  \item[Alt+1 / Alt+2] 切换到 Session / Arrangement 视图。
+  \item[Z] 选区撑满视口。
+  \item[Shift+Z] 全曲总览。
+
+  \item[Z] 把选区缩放至窗口宽度。
+  \item[Shift+Z] 总览整首歌。
 \end{description}
 
 \subsection{编排与编辑片段}
@@ -55,29 +64,55 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \begin{description}
   \item[Space] 播放 / 暂停；Shift+Space 与 Space 同效（从光标处续播未独立实现）。
   \item[Enter] 回到起点；C 循环播放开关。
+  \item[Cmd/Ctrl+Alt+N] 节拍器开关。
   \item[Cmd/Ctrl+T] 在播放头\index{播放头跟随 (playhead follow)}处切分选中的剪辑。
-  \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符或片段。
+  \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符、片段或自动化。
+
+  \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符或片段。剪贴板是 \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} 三个互斥单槽：复制其一清空另外两个；编辑菜单「粘贴」标题随内容改写为粘贴音符 / 粘贴自动化 / 粘贴片段，三者皆空时禁用。自动化泳道的复制粘贴规则见第~\ref{ch:automation-modulation}~章。
   \item[Cmd/Ctrl+A] 全选当前卷帘作用域里的音符。
+  \item[Cmd/Ctrl+Alt+D] 预备拍档位 0/1/2 小节（循环）。
+  \item[Cmd/Ctrl+M] 选中剪辑静音。
   \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 时间轴水平放大 / 缩小。
-  \item[Cmd/Ctrl+Up / Down] 音轨垂直缩小 / 放大。
+  \item[Cmd/Ctrl+↑/↓] 音轨垂直缩小 / 放大。
+
+  \item[Cmd/Ctrl+Alt+D] 预备拍档位 0/1/2 小节循环切换。
+  \item[Cmd/Ctrl+M] 选中片段静音。
+  \item[Cmd/Ctrl+Alt+Right] 选中轨声相右移 0.1（0.1 = 10 个百分点显示格）。
+  \item[Cmd/Ctrl+Alt+Left] 选中轨声相左移 0.1（0.1 = 10 个百分点显示格）。
+  \item[M] 选中轨静音。
+  \item[S] 选中轨独奏。
+  \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 时间轴水平放大 / 缩小。
+  \item[Cmd/Ctrl+Up/Down] 音轨垂直缩小 / 放大。
   \item[1--5] 钢琴卷帘工具切换：1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦。
   \item[Cmd/Ctrl+Alt+Up/Down] 选中轨音量 +1.0 dB / −1.0 dB。
-  \item[Cmd/Ctrl+Alt+Right/Left] 选中轨声相右移 / 左移 0.1（0.1 = 10 个百分点显示格）。
+  \item[Cmd/Ctrl+Alt+Right/Left] 选中轨声像右移 / 左移 0.1（0.1 = 10 个百分点显示格）。
+  \item[M] 选中轨静音。
+  \item[S] 选中轨独奏。
   \item[Q / H] 仅底部控制台处于钢琴卷帘页签时：Q 打开量化，H 打开人性化；卷帘外按 H 切换架构热区透视。
-  \item[\texttt{transport-jump-to-loop-start}] 跳到循环起点：把播放头移到循环区间的起点，播放状态不变；若尚未设置循环区间，会提示先用「按选区设循环」设置区间。无默认快捷键，通过命令入口调用。
+  \item[\texttt{transport-jump-to-loop-start}] 跳到循环起点：把播放头移到循环区间的起点，播放状态不变；若尚未设置循环区间，会提示先用「按选区设循环」设置区间。无默认快捷键；可从 \texttt{Transport} 菜单的「跳转到循环起点」调用，也可从命令入口执行 \texttt{transport-jump-to-loop-start}。
 \end{description}
 
-滚动跟随没有快捷键：经典 Catch 为缺省，Scroll in Play 由设置项 \texttt{scroll\_in\_play} 选择（当前界面暂无开关，详见第~\ref{ch:tracks-clips}~章）。
+滚动跟随没有快捷键：经典 Catch 为缺省，Scroll in Play 由设置项 \texttt{scroll\_in\_play} 选择（当前界面暂无开关，详见第~\ref{ch:tracks-clips}~章）。 命令面板与菜单亦无跟随模式入口。
 
 \subsection{底部控制台与面板}
 
 \begin{description}
   \item[P / F7] 钢琴卷帘（P 为开关：钢琴卷帘正显示时收起下琴台，否则打开下琴台并切到钢琴卷帘页签；F7 打开下琴台并切到钢琴卷帘页签）；X / F8 混音台（X 为开关：混音台正显示时收起下琴台，否则打开下琴台并落到混音台页；F8 打开下琴台并切到混音台页签）；D / F9 设备机架（D 与 F9 都打开下琴台并切到设备机架页签）；F3 打开下琴台并切到设备堆叠页签。
+  \item[Alt+S / Shift+Tab] Alt+S 设备堆叠（与 F3 同动作）；Shift+Tab 设备机架（与 F9 同动作）；Shift+Tab 不作反向焦点遍历。
+
+  \item[P / F7] 下琴台编辑器（开关）（P 为开关：钢琴卷帘页签正显示时收起下琴台，否则打开下琴台并落到钢琴卷帘页签（该编辑器的默认落点）；F7 打开下琴台并切到钢琴卷帘页签）；X / F8 混音台（X 为开关：混音台正显示时收起下琴台，否则打开下琴台并落到混音台页；F8 打开下琴台并切到混音台页签）；D / F9 设备机架（D 与 F9 都打开下琴台并切到设备机架页签）；F3 打开下琴台并切到设备堆叠页签。
   \item[Alt+S / Shift+Tab] Alt+S 设备堆叠（与 F3 同动作）；Shift+Tab 设备机架（与 F9 同动作）。
   \item[F4] 显隐右侧监听控制室与响度计（Control Room；界面层直达键，不在策略表内）。
+  \item[T] 悬停提示开关（界面层直达键，不在策略表内）。
   \item[I] 显隐左侧检查器。
+  \item[Cmd/Ctrl+F] 聚焦左栏搜索框。
+
+  \item[Cmd/Ctrl+F] 聚焦左侧检查器搜索框。
   \item[Cmd/Ctrl+Shift+A] 自动化泳道显示。
   \item[Cmd/Ctrl+Shift+B] 打开统一浏览器（音色/采样/预设/效果）。
+  \item[P / E] 下琴台编辑器（开关）（P 与 E 同动作）。
+
+  \item[Cmd/Ctrl+Shift+B] 打开统一浏览器（音色/采样/预设/效果）。（五个标签、两种搜索口径与空态见第 1 章「统一浏览器」一节）
   \item[P / E] 编辑器视图切换（P 与 E 同动作）。
 \end{description}
 
@@ -87,19 +122,28 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \begin{description}
   \item[R] 录制开 / 关。
-时间码为只读显示，格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间，时间码位置显示「预备」，剩余秒数（一位小数，如 2.0）显示在走带栏倒计时专用的另一状态行；倒计时结束才恢复小节.拍.分拍显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link/MIDI Clock）。
+时间码显示格式为小节.拍.分拍（如 003.02.001），且可点击输入定位（见下）；录音倒计时期间，时间码位置显示「预备」，剩余秒数（一位小数，如 2.0）显示在走带栏倒计时专用的另一状态行；倒计时结束才恢复小节.拍.分拍显示；外部时间码同步（MTC/SMPTE）不支持；Ableton Link 不支持；MIDI Clock 支持主机输出，从机仅更新界面 BPM 显示、不改工程速度（生效条件与边界见第 5 章「硬件 MIDI 输出与时钟主机」）。
+
+点击时间码可输入定位：小节号、小节:拍、小节:拍:tick、时:分:秒四种语法；时:分:秒按当前 BPM 恒速换算，第三段大于或等于 60 时改判为小节:拍:tick。没有帧率选项、drop-frame 或工程起始时间码偏移，也没有视频轨；SMPTE 分度 MIDI 导入被拒绝，FF 54 偏移只计数丢弃。
+
+时间码为只读显示，格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间，时间码位置显示「预备」，剩余秒数（一位小数，如 2.0）显示在走带栏倒计时专用的另一状态行；倒计时结束才恢复小节.拍.分拍显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link）。 入站 MIDI Clock 只检测 BPM 并更新界面 BPM 读数；Start/Stop 不驱动走带，也不锁相位。
 
   \item[Cmd/Ctrl+Shift+H] 时光机。
   \item[Esc] 关闭命令面板 / 热区透视。
   \item[F1/Ctrl+Q] 无绑定：不打开帮助，也不退出程序。
+  \item[\texttt{[}] 试听主线。
+  \item[\texttt{]}] 试听 AI 提案分支。
+
+  \item[\texttt{[}] 主线盲听
+  \item[\texttt{]}] AI 提案分支盲听
 \end{description}
 
 \subsection{常用键补表（44 条）}
 
-策略表共 86 条已实现绑定；下表按英文版的收录口径，把策略表中 44 条常用绑定（策略表的子集，全量见应用内速查）逐条列出；正文已出现的键也一并重列，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
+策略表共 86 条已实现绑定；下表按英文版的收录口径逐条列出 44 条常用键：其中 43 条是策略表的子集，另 1 条 T 是界面层直达键（不在策略表内，表中已标注）；全量见应用内速查。下表另补正文未展开的常用键，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{策略表中补入本章的 44 条已实现快捷键}\label{tab:ch09-common}\\
+\caption{补入本章的 44 条常用键（43 条策略表绑定 + 1 条界面层直达键 T）}\label{tab:ch09-common}\\
 \toprule
 键位 & 动作 \\
 \midrule
@@ -128,8 +172,8 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{Shift+→} & 时值延长一个网格（选区音符，选区空则选中剪辑） \\
 \texttt{Cmd/Ctrl+Alt+↑} & 选中轨音量 +1.0 dB \\
 \texttt{Cmd/Ctrl+Alt+↓} & 选中轨音量 -1.0 dB \\
-\texttt{Cmd/Ctrl+Alt+→} & 选中轨声相右移 0.1（0.1 = 10 个百分点显示格） \\
-\texttt{Cmd/Ctrl+Alt+←} & 选中轨声相左移 0.1（0.1 = 10 个百分点显示格） \\
+\texttt{Cmd/Ctrl+Alt+→} & 选中轨声像右移 0.1（0.1 = 10 个百分点显示格） \\
+\texttt{Cmd/Ctrl+Alt+←} & 选中轨声像左移 0.1（0.1 = 10 个百分点显示格） \\
 \texttt{Cmd/Ctrl+Alt+A} & AI 抽屉开/关 \\
 \texttt{Cmd/Ctrl+Alt+M} & 控制台最大化 \\
 \texttt{Alt+↑} & 选上一条轨 \\
@@ -141,19 +185,53 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{Cmd/Ctrl+Shift+Alt+←} & 选中音频片段左移 0.1 ms \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & 选中音频片段右移 0.1 ms \\
 \texttt{Shift+Enter} & 采纳 AI 建议 \\
-\texttt{[} & 试听主线 \\
-\texttt{]} & 试听 AI 提案分支 \\
+\texttt{[} & 定死主线（重复按不变） \\
+\texttt{]} & 定死 AI 提案分支（重复按不变） \\
 \texttt{Cmd/Ctrl+K} & 打开命令面板 \\
 \texttt{Alt+1} & 切换到 Session 视图 \\
 \texttt{Alt+2} & 切换到 Arrangement 视图 \\
 \texttt{Cmd/Ctrl+Alt+D} & 预备拍档位 0/1/2 小节（循环） \\
-\texttt{Cmd/Ctrl+D} & 复制到下一网格位置 \\
+\texttt{Cmd/Ctrl+D} & 复制音符/片段（片段落在原片段结束处） \\
 \texttt{Cmd/Ctrl+M} & 选中剪辑静音 \\
 \texttt{M} & 选中轨静音 \\
 \texttt{S} & 选中轨独奏 \\
-\texttt{T} & 悬停提示开关 \\
+\texttt{T} & 悬停提示开关（界面层直达键，不在策略表内） \\
 \bottomrule
 \end{longtable}
+
+\subsection{命令面板的 13 条命令}
+
+命令面板（Cmd/Ctrl+K 打开）内置 13 条命令，下表逐条列出 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示）。
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{命令面板的 13 条命令}\label{tab:ch09-palette}\\
+\toprule
+命令 id & 名称 & 分类 & 快捷键 \\
+\midrule
+\endfirsthead
+\toprule
+命令 id & 名称 & 分类 & 快捷键 \\
+\midrule
+\endhead
+\texttt{file-new} & 新建空白工程 & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & 新建 MIDI 轨 & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & 新增轨道 (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & 切换至：夜半全景工作区（默认 Production） & Layout & --- \\
+\texttt{persona-ableton} & 切换至：现场激发工作区（Clip 矩阵 Performance） & Layout & --- \\
+\texttt{persona-logic} & 切换至：线性编曲工作区（时间轴编曲 Arrange） & Layout & --- \\
+\texttt{persona-cubase} & 切换至：混音控制台工作区（母带监听 Mix \& Master） & Layout & --- \\
+\texttt{toggle-hotspots} & 打开/关闭创新工作流与架构透视 (Insights) & Help & H \\
+\texttt{toggle-tooltips} & 切换悬浮提示开关 & View & T \\
+\texttt{tab-stacked} & 切换底栏：设备堆叠 (Stacked) & View & F3 \\
+\texttt{tab-devices} & 切换底栏：设备机架 (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & 切换底栏：混音控制台 (Mixer) & View & X \\
+\texttt{tab-pianoroll} & 切换底栏：钢琴卷帘 (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start}（跳到循环起点）是走带菜单项，不在命令面板的 13 条之内；它无默认快捷键，从菜单调用。
+
+能力边界：键位不可自定义——策略表是编译期常量，没有重绑入口；没有宏命令录制（宏是设备/轨内参数宏，见第~\ref{ch:automation-modulation}~章）；没有脚本引擎（批次执行 \texttt{--apply-ops} / \texttt{--dry-run} 见第~\ref{ch:entry-points}~章）。
 
 \subsection{输入法的例外}
 
@@ -163,8 +241,13 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 提交后再按即可。F5/F6 也不例外：组字中同样被输入法吞掉，不切换视图。
 
 普通文本输入（未进入 IME 合成态）时，键归文本框（\texttt{PassThrough}），Tab
-做焦点轮转，与普通表单一致，不会触发上面的动作。唯一仍放行的键是
-Cmd/Ctrl+Shift+S，触发另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
+做焦点轮转，与普通表单一致，不会触发上面的动作。放行规则按源码登记（\texttt{input.rs} 的 \texttt{text\_input\_global\_shortcut}）：Esc 放行；方向键不放行；Cmd/Ctrl+C/V/X/A/Z/Y 不放行（留给文本框的复制、粘贴、剪切、全选、撤销、重做）；其余 Cmd/Ctrl 与 Alt 组合全部放行，包括 Ctrl+S 保存与 Cmd/Ctrl+Shift+S 另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
+放行的是 Esc 与所有未用于文本编辑的组合键（C/V/X/A/Z/Y 与方向键除外）：例如 Cmd/Ctrl+S 保存、Cmd/Ctrl+Shift+S 另存为、Alt 组合等仍会触发动作。
+但 Escape 与 Cmd/Ctrl、Alt
+\subsection{对话框内的焦点遍历}
+对话框打开时，Tab 在对话框的控件间移动焦点，Shift+Tab 反向移动，Esc 关闭
+对话框且不落盘。 Humanize 对话框的 Tab 被其 FocusScope 截获，Shift+Tab 按
+反序遍历控件。
 
 \screenshot{ch09-shortcuts-panel}{「帮助 $\to$ 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空）}
 
@@ -183,13 +266,19 @@ Cmd/Ctrl+Shift+S，触发另存为。两列的说法要分清：\texttt{--print-
 
 \subsection{节拍器音量与预备拍档位}
 
-走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout} / \texttt{-up}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。
+走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout} / \texttt{-up}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。 该步进控件只在窗口宽度 $\geq$2200px 时出现在走带栏；更窄时它移入溢出面板，id 后缀改为 \texttt{-overflow}（\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}）。
+
+这一段说的是界面与模型层；MCP 那条路不能改音量。MCP 的 \texttt{setTransportConfig} 载荷里没有 \texttt{metronomeVolume} 字段：schema 只声明 \texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}，后三者全部必填，多带的键会把整份载荷拒掉并回 \texttt{unknownTransportConfigField}。解析载荷时音量只是临时填缺省 100，真正应用到工程时保留工程现值——所以 MCP 既设不了音量，也不会把它重置成 100。上一段提到的 \texttt{Op::SetTransportConfig} 是模型层的撤销单元，不是 MCP 的同名操作，别把两者混为一谈。音量数值是线性百分比、不是 dB 标度；0 即静音，但节拍器开关保持原状；缺省 100 时工程文件省略 \texttt{metronome\_volume} 键，旧工程无此键按 100 读。满音量强拍峰值 0.5。
 
 预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
 
+缺省档位：节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）。
+栏宽不足 2200 px 时，步进器与节拍器键收进「\ldots」弹层。 咔哒声为 1 kHz、时长 4 ms，强拍增益 0.5、弱拍增益 0.25（约 6 dB 差），峰值归一后截断于 1024 帧。 节拍器开关缺省为关（\texttt{metronome\_enabled=false}），随工程保存。
+强调拍不可关、不可改：小节第一拍恒为强拍，其余各拍为弱拍。 界面没有开关，MCP 没有字段，也没有任何选项能关掉它或改强弱关系。
+
 \section{帮助主题映射}
 
-\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是同一个开关，再按一次回到主线。默认提案为上次保存的状态。提示原文（Toast 逐字）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
+\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是方向性按键，不是同一个开关翻转——[ 定死主线，] 定死 AI 提案分支。默认提案为上次保存的状态。提示原文（Toast 逐字）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
 
 \begin{table}[htbp]
 \centering

@@ -29,11 +29,24 @@ fn invoke(args: &[&str]) -> Run {
 }
 
 /// 同 [`invoke`]，但可以额外注入环境变量（`SLINT_BACKEND` 哨兵的判据用）。
+///
+/// 语言钉死 `zh-CN`（T-FIX-2016857）：本文件断言依赖中文文案，而走 i18n 的
+/// 文案在语言为 en 的 runner 上渲染英文 msgstr，断言会逐个翻红。`--lang`
+/// 在产品侧优先级最高（`--lang` > 已存选择 > 自动检测），统一在此前置，
+/// 用例自身已带 `--lang` 时不重复加（其显式选择为准）。
 fn invoke_with_env(args: &[&str], env: &[(&str, &str)]) -> Run {
     let bin = bin_path();
+    let mut full_args: Vec<&str> = Vec::with_capacity(args.len() + 2);
+    if !args
+        .iter()
+        .any(|arg| *arg == "--lang" || arg.starts_with("--lang="))
+    {
+        full_args.extend(["--lang", "zh-CN"]);
+    }
+    full_args.extend_from_slice(args);
     let mut command = Command::new(&bin);
     command
-        .args(args)
+        .args(&full_args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (key, value) in env {
@@ -57,7 +70,7 @@ fn invoke_with_env(args: &[&str], env: &[(&str, &str)]) -> Run {
                     let _ = child.kill();
                     let _ = child.wait();
                     panic!(
-                        "`yeban-app {args:?}` 在 {RUN_TIMEOUT:?} 内没有退出 —— \
+                        "`yeban-app {full_args:?}` 在 {RUN_TIMEOUT:?} 内没有退出 —— \
                          它多半进了阻塞事件循环 (无窗口开关不该开窗口)"
                     );
                 }

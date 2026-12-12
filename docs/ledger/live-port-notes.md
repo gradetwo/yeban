@@ -280,9 +280,14 @@ track-0-header 区域 (240,90,408,144): 背景 #151d38, 墨迹 913 px, 该区域
 | **fast-forward** 的纯 docs 提交 | = 上一 tip（本分支自己的 sha） | 只有 `docs/**` ⇒ 无成员 crate、无根级触发器 | 两条 rust 腿**都跳过**（`checks`/`lockfile`/`deny` 仍跑） |
 
 ⇒ 两个可操作的结论：① 想让一条线拿到"含 Slint 的编译"读数，**不能**只靠后续的 docs 提交
-（它们会被判成"纯文档"）；② 若为了 rebase 而 force push，base 会退回 `origin/main`，
-于是**全量腿**会被拉起来（本线第 2/3 轮就是这样拿到真实界面读数的 —— 这是个**好处**，
-代价是那一跑更贵）。
+（它们会被判成"纯文档"）；② 若为了 rebase 而 force push，base **不会**退回
+`origin/main`：`ci.yml` 只在 `BASE_SHA` 为空或全零时才回退，force push 的
+`github.event.before` 是旧 tip（非空、非全零，rebase 后通常不是新 HEAD 的祖先），
+会被原样作 `BASE` 传给 `changed-crates.py`，该脚本也无祖先判定、只对该 base 做
+三点 diff。本线第 2/3 轮实测**全量腿**被拉起来并拿到真实界面读数（这是个**好处**，
+代价是那一跑更贵）；其成因不是 base 回退，而是以非祖先旧 tip 为 base 时 diff
+范围扩大、可能命中根级触发器（如 `Cargo.lock` ⇒ `workspace_wide`），具体轮次
+命中的文件未逐轮复核，成因细节未定。
 
 > `track-0-header` 区域里 913 px 墨迹、211 种颜色 ⇒ 那里**真的画了字**（"轨道 Lead"），
 > 而"工程里没有第 4 条轨道"的那一行只有 1 种颜色（纯背景）——

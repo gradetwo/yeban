@@ -25,33 +25,121 @@
 
 合唱、镶边、颤音与相位器都属于第一类（其中相位器基于全通滤波级联而非延迟线）；夜半已内置合唱（\texttt{chorus\_*}）、镶边（\texttt{flanger\_*}）与颤音（\texttt{vibrato\_*}）三类调制延迟器件（支持 \texttt{rate\_hz}、\texttt{depth\_ms}、\texttt{delay\_ms}、\texttt{feedback}、\texttt{mix}、\texttt{stereo\_phase} 六项参数），尚未内置相位器。失真、过载、音箱模拟属于第二类，夜半没有吉他失真踏板或箱体模拟；软削波与磁带饱和是第二类里真实存在的两件。比特碾碎属于第三类，夜半已内置。把“合唱”写成“调制延迟的一种”，比把“合唱”写成“一种混响”准确。
 
+上句中的 \texttt{rate\_hz} 等只是后缀；完整参数名必须带族前缀，如 \texttt{chorus\_rate\_hz}、\texttt{flanger\_rate\_hz}、\texttt{vibrato\_rate\_hz}。六个后缀的范围为：\texttt{rate\_hz} 0--20 Hz、\texttt{depth\_ms} 0--10 ms、\texttt{delay\_ms} 0--30 ms、\texttt{feedback} $-0.9$--$0.9$（负值反相）、\texttt{mix} 0--1（0 = 干声、器件不推进）、\texttt{stereo\_phase} 0--1 个周期。下表按三种效果分行列出全名与默认组合。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+参数 & 含义 & 范围 & 默认 \\
+\hline
+\texttt{chorus\_rate\_hz} & LFO 速率 & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & 调制深度 & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & 基延迟 & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & 反馈量（负值反相） & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & 干湿比（0 = 干声、不推进） & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & 右声道 LFO 相位偏移（周期） & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & LFO 速率 & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & 调制深度 & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & 基延迟 & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & 反馈量（负值反相） & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & 干湿比（0 = 干声、不推进） & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & 右声道 LFO 相位偏移（周期） & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & LFO 速率 & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & 调制深度 & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & 基延迟 & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & 反馈量（负值反相） & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & 干湿比（0 = 干声、不推进） & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & 右声道 LFO 相位偏移（周期） & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{合唱/镶边/颤音调制参数}
+\label{tab:modulation-params}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.20\linewidth}llll@{}}
+\hline
+参数（全名带族前缀） & 含义 & 钳制域 & Chorus 缺省 & Flanger 缺省 & Vibrato 缺省 \\
+\hline
+\texttt{chorus\_rate\_hz} / \texttt{flanger\_rate\_hz} / \texttt{vibrato\_rate\_hz} & LFO 速率 & 0–20 Hz & 0.5 & 0.3 & 5 \\
+\texttt{chorus\_depth\_ms} / \texttt{flanger\_depth\_ms} / \texttt{vibrato\_depth\_ms} & 调制深度 & 0–10 ms & 8 & 4 & 4 \\
+\texttt{chorus\_delay\_ms} / \texttt{flanger\_delay\_ms} / \texttt{vibrato\_delay\_ms} & 基延迟 & 0–30 ms & 15 & 1 & 5 \\
+\texttt{chorus\_feedback} / \texttt{flanger\_feedback} / \texttt{vibrato\_feedback} & 反馈（负值反相） & −0.9–0.9 & 0 & 0.4 & 0 \\
+\texttt{chorus\_mix} / \texttt{flanger\_mix} / \texttt{vibrato\_mix} & 干湿比 & 0–1 & 0.4 & 0.5 & 1.0 \\
+\texttt{chorus\_stereo\_phase} / \texttt{flanger\_stereo\_phase} / \texttt{vibrato\_stereo\_phase} & 右声道 LFO 相位偏移 & 0–1 周期 & 0.5 & 0 & 0 \\
+\hline
+\end{tabular}
+\caption{调制族参数（Chorus/Flanger/Vibrato；无 Phaser）}
+\label{tab:modulation-params}
+\end{table}
+
+调制族只有 Chorus、Flanger、Vibrato 三族，没有 Phaser。参数全名带族前缀（如 \texttt{chorus\_rate\_hz}、\texttt{flanger\_depth\_ms}、\texttt{vibrato\_mix}），越界值被钳到上表域内。MCP 效果契约没有 modulation 组，这组参数经工程/设备参数写入，不在 MCP 效果组清单里。
+
 \section{夜半的内置染色链}
 
 离线/整曲渲染的插入链顺序是：
 
 \begin{center}
-\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=3.2mm, scale=0.9, transform shape]
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=2.0mm, scale=0.66, transform shape]
   \node[draw, rounded corners, minimum width=15mm, minimum height=6.5mm] (sd) {采样延迟};
   \node[draw, rounded corners, right=of sd, minimum width=12mm, minimum height=6.5mm] (ns) {噪声源};
-  \node[draw, rounded corners, right=of ns, minimum width=15mm, minimum height=6.5mm] (cs) {通道条};
-  \node[draw, rounded corners, right=of cs, minimum width=13mm, minimum height=6.5mm] (tr) {瞬态};
+  \node[draw, rounded corners, right=of ns, minimum width=12mm, minimum height=6.5mm] (gt) {噪声门};
+  \node[draw, rounded corners, right=of gt, minimum width=15mm, minimum height=6.5mm] (cs) {通道条};
+  \node[draw, rounded corners, right=of cs, minimum width=16mm, minimum height=6.5mm] (md) {调制族};
+  \node[draw, rounded corners, right=of md, minimum width=13mm, minimum height=6.5mm] (tr) {瞬态};
   \node[draw, rounded corners, right=of tr, minimum width=12mm, minimum height=6.5mm] (tp) {磁带};
   \node[draw, rounded corners, right=of tp, minimum width=13mm, minimum height=6.5mm] (cr) {碾碎};
-  \node[draw, rounded corners, right=of cr, minimum width=13mm, minimum height=6.5mm] (cl) {削波};
+  \node[draw, rounded corners, right=of cr, minimum width=12mm, minimum height=6.5mm] (cb) {梳状};
+  \node[draw, rounded corners, right=of cb, minimum width=13mm, minimum height=6.5mm] (cl) {削波};
   \node[draw, rounded corners, right=of cl, minimum width=16mm, minimum height=6.5mm] (rv) {混响/卷积/延迟};
   \node[draw, rounded corners, right=of rv, minimum width=13mm, minimum height=6.5mm] (lm) {限制器};
   \draw[->] (sd) -- (ns);
-  \draw[->] (ns) -- (cs);
-  \draw[->] (cs) -- (tr);
+  \draw[->] (ns) -- (gt);
+  \draw[->] (gt) -- (cs);
+  \draw[->] (cs) -- (md);
+  \draw[->] (md) -- (tr);
   \draw[->] (tr) -- (tp);
   \draw[->] (tp) -- (cr);
-  \draw[->] (cr) -- (cl);
+  \draw[->] (cr) -- (cb);
+  \draw[->] (cb) -- (cl);
   \draw[->] (cl) -- (rv);
   \draw[->] (rv) -- (lm);
 \end{tikzpicture}
 \end{center}
 
 当前版本的实时引擎与离线渲染器共用同一套插入投影（包括通道条、噪声门、瞬态塑形、磁带饱和、比特碾碎、软削波、梳状滤波、调制族 Chorus/Flanger/Vibrato、混响/卷积/延迟、采样延迟、噪声源与限制器），因此这批内置染色与调制器件在实时监听与离线导出里保持一致；只需留意设备机架目前没有为所有内置器件提供独立旋钮，部分参数需经工程或 MCP 写入。
+
+\section{合唱与镶边：调制延迟参数}
+
+合唱与镶边是同一件调制延迟器件的两种调校，共用六项参数。规范名带族前缀，从 \texttt{chorus\_rate\_hz} 到 \texttt{chorus\_stereo\_phase}、从 \texttt{flanger\_rate\_hz} 到 \texttt{flanger\_stereo\_phase}；下表列共用的后缀。合唱默认基延迟较长、无反馈，镶边默认基延迟极短、反馈较强，所以同一器件一种调校听起来是宽度，另一种是扫动的梳状峰谷。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+后缀 & 含义 & 范围 & 合唱 & 镶边 \\
+\hline
+\texttt{rate\_hz} & LFO 速率 & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & 调制深度（延迟摆幅） & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & 基延迟 & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & 反馈量；负值使回灌的湿信号反相 & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & 干湿比；0 = 纯干，1 = 纯湿 & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & 右声道 LFO 相位偏移（周期数） & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{合唱/镶边参数契约（共用后缀、按族默认值）}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{写入语义。}每个后缀在前缀后也接受短别名：\texttt{rate}、\texttt{depth}、\texttt{delay}、\texttt{fb}、\texttt{wet}、\texttt{phase}（即 \texttt{chorus\_fb}、\texttt{flanger\_wet} 合法），且名称大小写不敏感。写入的是绝对值，单位即表中原生单位；越界值钳到范围边界，非有限值回落到范围下限。一件器件上第一个被识别的调制参数决定其族，未写的参数由该族默认值补齐；同一器件上另一族的参数（包括 \texttt{vibrato\_*}）会被忽略，所以一件器件只属于一族——合唱与镶边同用请挂两件器件。\texttt{mix} = 0 时器件不活跃：延迟线与 LFO 完全不推进，干信号原样通过。
+
+\textbf{LFO 与相位行为。}LFO 只有正弦一种波形，没有波形选择。瞬时读延迟为 \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$，下限钳到一个采样，所以深度大于基延迟时（镶边默认值即如此）每个周期有一段贴在该下限上。正 \texttt{feedback} 强化梳状峰，负反馈使回灌的湿信号反相，峰与谷互换。\texttt{stereo\_phase} 的默认值按族不同：合唱为 0.5 周期，右声道 LFO 与左声道差半个周期以获得宽度；镶边为 0，两声道同步扫动、梳状结构保持一致；1 即整周期，回到 0 的位置。
 
 \section{磁带饱和}
 
@@ -83,7 +171,7 @@
 日常听感上，\texttt{tape\_drive} 决定饱和力度，\texttt{tape\_trim\_db} 只用来补回饱和后的电平损失（不是“再推一次驱动”），\texttt{tape\_hf\_hz} 只柔化湿路高频（拉到 20 kHz 等于旁通），\texttt{tape\_asym > 0} 则通过引入偶次谐波带来“暖感”。\texttt{tape\_wow} 与 \texttt{tape\_flutter} 模拟走带的慢摆与快抖，调制的是整段信号（干声一起动），与只调湿路的合唱不同。
 
 \begin{tipbox}
-\textbf{工程参考（曲线归一化、确定性种子与 PDC 延迟）}：饱和曲线采用 Pad\'e 近似的归一化双曲正切（\texttt{g = 1 + 9 * drive}）；\texttt{tape\_asym = 0} 时退化为奇对称曲线，小信号增益约 1；\texttt{tape\_asym > 0} 仅在级建成时生效，按工作点斜率归一化而不改变小信号电平，但在极端驱动与不对称组合下归一化封顶 +18 dB（斜率下界 1/8），电平会掉，届时需用 \texttt{tape\_trim\_db} 补偿。走带相位与漂移是 \texttt{(seed, 帧号)} 的纯函数，同种子同渲染逐位一致。磁带级存在 31 个采样的过采样往返延迟，由渲染器按磁带级自身上报的延迟推导并计入 PDC，不写入模型设备延迟声明。
+\textbf{工程参考（曲线归一化、确定性种子与 PDC 延迟）}：饱和曲线采用 Pad\'e 近似的归一化双曲正切（\texttt{g = 1 + 9 * drive}）；\texttt{tape\_asym = 0} 时退化为奇对称曲线，小信号增益约 1；\texttt{tape\_asym > 0} 仅在级建成时生效，按工作点斜率归一化而不改变小信号电平，但在极端驱动与不对称组合下归一化封顶 +18 dB（斜率下界 1/8），电平会掉，届时需用 \texttt{tape\_trim\_db} 补偿。走带相位与漂移是 \texttt{(seed, 帧号)} 的纯函数，同种子同渲染逐位一致。磁带级存在 31 个采样的过采样往返延迟，由渲染器按磁带级自身上报的延迟推导并计入 PDC，不写入模型设备延迟声明。 推导延迟只在磁带级建成且未被旁通时计入；旁通设备时其声明与推导延迟一并移出 PDC。
 \end{tipbox}
 
 注意：通道条里也有一个 \texttt{filter\_drive}，那是滤波器驱动，不是磁带饱和。它由通道条参数（\texttt{StripField::Drive} \ensuremath{\Rightarrow} \texttt{ChannelStripParams::filter.drive}）落到每一条轨的插入链上，对所有轨生效，采样器轨同样会被真实染色。真正到不了采样器轨的是合成器音色里的 \texttt{drive}（\texttt{ToneParams::from\_devices} 只喂合成器声部）。要给采样器轨加饱和，首选仍是磁带级——这是推荐，不是“通道条无效”；不要把 \texttt{filter\_drive} 当“采样器饱和”。
@@ -103,7 +191,7 @@
 \texttt{clipper\_ceiling\_db} & 渐近天花板，全湿时严格不超过 & −6–0 dB & −1 \\
 \texttt{clipper\_knee\_db} & 软膝宽度；0 近硬削、6 最软 & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & 干湿并行比；1 = 全湿 & 0–1 & 1 \\
-\texttt{clipper\_oversample} & 过采样倍数（只认 1/2/4/8） & 1–8× & 4 \\
+\texttt{clipper\_oversample} & 过采样倍数（只认 1/2/4/8） & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{软削波器参数}
@@ -133,7 +221,7 @@
 \section{相邻但不算调制的器件}
 
 \begin{itemize}
-  \item \textbf{瞬态塑形}：快/慢双包络差值，\texttt{transient\_attack} / \texttt{transient\_sustain} 各 $-1$--$1$，0 为恒等；它在通道条之后、磁带之前，是动态塑形，不是调制。
+  \item \textbf{瞬态塑形}：双包络跟随器（快/慢）的差值信号，\texttt{transient\_attack} / \texttt{transient\_sustain} 各 $-1$--$1$，0 为恒等；它在通道条之后、磁带之前，是动态塑形，不是调制。
   \item \textbf{采样延迟}：纯延迟、无反馈，\texttt{sample\_delay\_samples} 0--48000、\texttt{sample\_delay\_invert} 极性反转；它是手动相位对齐与 Haas 短延迟工具，不是合唱。
   \item \textbf{梳状滤波}：\texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}，产生等距共振峰染色，常用于金属感与拨弦共振。
   \item \textbf{噪声源}：链头加性源，底噪 + 爆裂声，种子可复现；它是 lofi 的“介质底噪”，不是调制。
@@ -141,6 +229,12 @@
 \end{itemize}
 
 这些器件都没有手工“装”的按钮；它们由工程/MCP 写入，或由鼓机工厂风格按预置自动装到生成轨上。设备卡能显示已存在的器件与已识别参数，但没有可拧的旋钮。
+
+\subsection{包络跟随器：有什么、没有什么}
+
+瞬态塑形的检波器是唯一一处以器件行为面目出现的跟随器对，即便在那里它也是内部的：每个声道整流自己的输入，经两级级联的 200 Hz 单极点平滑，再跑一个 60 Hz 的快跟随器（时间常数 $\tau \approx 2.7$ ms）和一个 4 Hz 的慢跟随器（$\tau \approx 40$ ms）；增益由归一化的快减慢差值决定。\texttt{transient\_attack} $=1$ 时，满量程起音最多抬升 $+8.5$ dB（$\times 2.66$）；\texttt{transient\_sustain} $=1$ 时，满量程下降包络最多压低 $-22$ dB（$\times 0.079$）；负值镜像方向，实际增益硬钳制在 $\times 8$（$+18.1$ dB）。该检波器没有外部键输入，也没有立体声链接：左右声道各有独立的跟随器，只听自己的声道，一个声道的瞬态塑形不了另一个声道。压缩器与噪声门的侧链键（第 4 章）是动态处理的功能，不延伸到瞬态塑形。
+
+除这个内部检波器外，夜半没有包络跟随器器件：没有自动哇音（把包络路由到滤波器截止频率），也没有能把跟随器、LFO 或包络指派给任意参数的调制矩阵。瞬态塑形与动态检波器内部的跟随控制信号不对外暴露，不能路由到别处。合成器声部的包络（ADSR）与 SFZ 乐器的包络（\texttt{ampeg\_*} 一族）又是另一回事：它们由音符触发，note-on 时启动、note-off 时释放，塑形的是自己的声部；它们不跟随音频电平，也调制不了别的轨道。今天要做电平驱动的变化，用写好的自动化、用压缩器侧链做闪避，或用第三方 VST3/CLAP 自动哇音。
 
 \subsection{噪声源的参数契约}
 
@@ -167,6 +261,8 @@
 爆裂声要 \texttt{noise\_crackle\_density} 与 \texttt{noise\_crackle\_level} 同时非 0；
 任一为 0 就静音。\texttt{noise\_seed} 会取整，同一个种子复现同一串随机序列。
 
+吉他链拼装与梳状分工：夜半没有 amp/cab/wah/fuzz 本体（见下节），替代吉他链按固定链序拼：磁带饱和 $\to$ 削波 $\to$ 卷积真实 IR 当箱体，调制族（合唱/镶边/颤音）作空间与运动感点缀；链序固定，卷积不能移到失真之前。多数器件没有 GUI 旋钮，参数需经工程或 MCP 写入；\texttt{fx:convolution}、\texttt{fx:clipper}、\texttt{fx:tape} 动作可装这些器件，而轨道菜单只有 EQ/Reverb/Compressor/Delay 四项。梳状滤波 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 已接入插入链，可做共振峰塑形与拨弦共振，但它不是箱体模拟；箱体走卷积真实 IR 路线，两者不要混为一谈。
+
 \section{夜半没有的内置器件}
 
 \begin{table}[htbp]
@@ -182,6 +278,8 @@
 相位器 Phaser & 未提供 & 需要全通级联；当前需借助第三方 VST3/CLAP 效果器 \\
 失真/过载踏板 & 未提供 & 只有磁带饱和与软削波，不是踏板/箱体模拟 \\
 音箱模拟 Amp Sim & 未提供 & 无箱体、无麦克风模拟 \\
+包络跟随器 / 自动哇音 & 未提供 & 跟随器只存在于瞬态与动态检波器内部；用自动化或第三方插件 \\
+调制矩阵 & 未提供 & 没有可路由的跟随器/LFO/包络指派；合成器与 SFZ 包络由音符触发 \\
 \hline
 \end{tabular}
 \caption{内置调制/染色器件的缺口}

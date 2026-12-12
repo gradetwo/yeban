@@ -35,11 +35,11 @@ sensato primeiro, e depois usar o fader para o equilíbrio relativo.
   box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (source) {Source / clip};
-  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
-  \node[box, right=of devices] (fader) {Fader\\relative volume};
-  \node[box, right=of fader] (bus) {Bus\\summing};
-  \node[box, right=of bus] (master) {Master\\monitor / export};
+  \node[box] (source) {Fonte / clipe};
+  \node[box, right=of source] (devices) {Ganho da cadeia de dispositivos\\EQ / dinâmica / espaço};
+  \node[box, right=of devices] (fader) {Fader\\volume relativo};
+  \node[box, right=of fader] (bus) {Barramento\\soma};
+  \node[box, right=of bus] (master) {Barramento principal\\monitoração / exportação};
 
   \draw[arrow] (source) -- (devices);
   \draw[arrow] (devices) -- (fader);
@@ -47,6 +47,8 @@ sensato primeiro, e depois usar o fader para o equilíbrio relativo.
   \draw[arrow] (bus) -- (master);
 \end{tikzpicture}}
 \end{center}
+
+O diagrama omite um estagio: o fader fica depois dos inserts e antes do pan, entao o que chega ao bus ja e estereo com panoramica.
 
 ``Ganho da cadeia de dispositivos'' no diagrama é o nível de trabalho
 dentro dos dispositivos, não o fader do Mixer. Hoje o Yeban não expõe
@@ -74,7 +76,9 @@ Mudo / solo & Booleano; padrão falso & Ferramentas de audição; não apagam co
 Medidor da faixa & Normalizado 0.0–1.0 & Vem do 	exttt{MeterFrame} do motor; na tira do dock inferior, acima de 0.8 muda para a cor de aviso (limiares por vista abaixo) \\
 Medidores do master & Esquerdo/direito, cada um 0.0–1.0 & Espelhados do quadro do master a 60 Hz \\
 Loudness de monitoração & LUFS integrado/de curto prazo, pico em dBTP & Mostrada na sala de controle; rotulada EBU R128 \\
-\texttt{IN: 0.0dB} / \texttt{Ø} & Mostrado quando o Mixer está maximizado & Hoje apenas uma exibição estática; nenhuma ação editável de ganho de entrada ou inversão de polaridade está ligada \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & Mostrado quando o Mixer está maximizado & Uma linha editável: trim é um campo de texto (id de acessibilidade \texttt{track-N-trim}, confirmado via \texttt{mixer-trim-set}); Ø é um botão de inversão de polaridade (id de acessibilidade \texttt{track-N-mixer-polarity-button}, a ação padrão alterna a polaridade) \\
+
+\texttt{trim} / \texttt{Ø} & Mixer maximizado e faixa do dock maximizada & A caixa de texto trim é editável e grava de fato \texttt{input\_gain\_db} (mostra o valor em dB diretamente, sem prefixo \texttt{IN:}; sem dispositivo de canal mostra — e edições são recusadas em voz alta); \texttt{Ø} é um botão clicável de inversão de polaridade \\
 \hline
 \end{tabular}
 \caption{Controles e leituras do channel strip do Yeban}
@@ -83,18 +87,19 @@ Loudness de monitoração & LUFS integrado/de curto prazo, pico em dBTP & Mostra
 
 \screenshot{mixer-channel-strip}{O Mixer está maximizado e um channel strip está totalmente visível: nome, IN/Ø, dB do fader, pan e medidor.}
 
-A posição do fader e os dB não têm uma relação exponencial; o curso
-mapeia linearmente para −60.0 a +6.0 dB. Mover o fader um pouco para baixo
-a partir de 0 dB muda os dB muito pouco; só perto do fim do curso ele
-chega a −60 dB. Leia o número, não apenas a altura da tampa.
+O curso do fader mapeia linearmente para dB ($-60.0$ a $+6.0$ dB em ritmo constante): 0 dB fica em cerca de 90.9\% do curso, descer cerca de 9\% do curso a partir de 0 dB chega a cerca de $-6$ dB, e só o fundo é $-60$ dB. Leia o número, não apenas a altura da tampa.
 
 O medidor da faixa é um valor normalizado, não um número em dBFS. Use-o
-para ver se há sinal e se ele está quente demais; leia o pico preciso e a loudness na sala de controle — a sala de controle só mostra leituras precisas do master bus (LUFS integrado/de curto prazo e pico dBTP); o pico/RMS preciso por faixa só é visível nos atributos de acessibilidade. Os limiares da cor de aviso variam por vista: na tira do dock inferior o medidor muda para a cor de aviso acima de 0,8; nas linhas de faixa do arranjo, acima de 0,6 toma a banda do meio e acima de 0,8 a banda superior; o 	exttt{LedMeter} da mesa colore por segmento (verde abaixo de 0,65, âmbar abaixo de 0,85, vermelho a partir de 0,85; no modo plano usa uma cor fixa injetada, sem troca por limiar); na sala de controle, acima de 0,70 é cor de aviso e acima de 0,85 cor de alerta. A cor de aviso significa ``perto do topo'', e não ``já clipando''. Se ele ficar
+para ver se há sinal e se ele está quente demais; leia o pico preciso e a loudness na sala de controle — a sala de controle só mostra leituras precisas do master bus (LUFS integrado/de curto prazo e pico dBTP); o pico/RMS preciso por faixa só é visível nos atributos de acessibilidade; o RMS só está no rótulo de acessibilidade do medidor da mesa, enquanto o rótulo do medidor do dock inferior só traz o pico. Os limiares da cor de aviso variam por vista: na tira do dock inferior o medidor muda para a cor de aviso acima de 0,8; nas linhas de faixa do arranjo, acima de 0,6 toma a banda do meio e acima de 0,8 a banda superior; o 	exttt{LedMeter} da mesa colore por segmento (verde abaixo de 0,65, âmbar abaixo de 0,85, vermelho a partir de 0,85; no modo plano usa uma cor fixa injetada, sem troca por limiar); na sala de controle, acima de 0,70 é cor de aviso e acima de 0,85 cor de alerta. A cor de aviso significa ``perto do topo'', e não ``já clipando''. Se ele ficar
 na zona de aviso, corrija antes de exportar.
+
+Escala do medidor e detalhes do fader: a coluna normalizada mapeia um piso de $-120$ dBFS para 0 e 0 dBFS para 1, ou seja, fraction $=(\mathrm{dBFS}+120)/120$; o segmento LED vermelho em $\ge0.85$ é $\ge-18$ dBFS, o âmbar em $\ge0.65$ é $\ge-42$ dBFS, e o aviso do dock em 0.8 é $-24$ dBFS. A coluna mostra o pico do quantum atual, não RMS nem pico retido; o RMS ($\tau=300$ ms) aparece apenas no texto de acessibilidade. A retenção de pico do motor decai a 20 dB/s e não é mostrada; a linha marcadora LED decai separadamente a cerca de 12 dB/s (apenas modo de textura física). Os medidores de faixa captam após o fader e os inserts, antes dos envios; o medidor master, após o limitador. Sobrecarga acima de 0 dBFS trava: clique no medidor master para limpar, e parar a reprodução limpa automaticamente. Após 12 ticks consecutivos sem quantum novo, o medidor fica stale (acinzentado, texto ``--''). O fader não tem marcas nem números de escala: arrastar move 0.75 dB/px, arrastar com Shift 0.1 dB/px, setas 0.1 dB e teclas Page 1.0 dB; o fundo $-60$ dB não é silêncio (ganho linear 0.001), e embora o valor do modelo possa sair da faixa, a interface o limita a $-60$..$+6$ dB. \texttt{solo\_safe} é definido no cabeçalho da faixa do arranjo: uma faixa solo-safe continua audível enquanto outra está em solo, mas o mute prevalece sobre solo e \texttt{solo\_safe}. O distintivo mostra READ com a leitura de automação ligada e AUTO quando há pistas mas a leitura está desligada; com leitura ligada, o fader mostra o valor avaliado pela automação.
 
 \subsection{Contrato completo dos parâmetros dos dispositivos do canal}
 
-A tabela a seguir lista os parâmetros dos dispositivos do canal. A maioria não tem controle na GUI nesta versão: grave-os pelo caminho MCP \texttt{DeviceParam} ou edite os parâmetros do dispositivo no projeto. A leitura estática \texttt{IN: 0.0dB} não é \texttt{input\_gain\_db}.
+A tabela a seguir lista os parâmetros dos dispositivos do canal. A maioria não tem controle na GUI nesta versão: grave-os pelo caminho MCP \texttt{DeviceParam} ou edite os parâmetros do dispositivo no projeto. O valor de trim mostrado ao maximizar é o próprio \texttt{input\_gain\_db}: o ganho de entrada real antes do estágio passa-altas, mostrado no campo de texto editável (id de acessibilidade \texttt{track-N-trim}).
+
+A tabela a seguir lista os parâmetros dos dispositivos do canal. A maioria não tem controle na GUI nesta versão: grave-os pelo caminho MCP \texttt{DeviceParam} ou edite os parâmetros do dispositivo no projeto. A caixa de texto trim mostra e edita \texttt{input\_gain\_db} diretamente (sem prefixo \texttt{IN:}; sem dispositivo de canal mostra — e edições são recusadas em voz alta).
 
 \begin{table}[htbp]
 \centering
@@ -104,17 +109,20 @@ A tabela a seguir lista os parâmetros dos dispositivos do canal. A maioria não
 Parâmetro & Função & Faixa & Padrão \\
 \hline
 \texttt{input\_gain\_db} & Ganho de entrada antes do estágio de passa-alta & $-60$–$24$ dB & 0 dB \\
+\texttt{output\_gain\_db} & Ganho de saída no fim do canal (não é o fader) & $-60$–$24$ dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = EQ de modelagem de quatro bandas desligado, 1 = ligado & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = passa-baixa desligado, 1 = ligado & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = estágio de dinâmica desligado, 1 = ligado & 0/1 & 1 \\
 \texttt{hpf\_hz} & Frequência de corte do passa-alta; $\le 0$ desligado, 20–1000 Hz ativo & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & Frequência de corte do passa-baixa; 20 kHz é a extremidade transparente & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & Quantidade de ressonância do passa-baixa & 0–1 & 0 \\
+\texttt{drive} (alias \texttt{filter\_drive}) & Drive do filtro; mapeamento em dB iguais para +36 dB de pré-ganho com autocompensação, diferente do \texttt{tape\_drive} de cadeia & 0–1 & 0 \\
 \texttt{deq\_freq} & Frequência central da banda do EQ dinâmico & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & Limiar de acionamento do EQ dinâmico (nível na banda) & $-60$–$0$ dBFS & $-24$ dBFS \\
 \texttt{deq\_cut\_db} & Redução máxima do EQ dinâmico; 0 = desligado & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & Q da banda do EQ dinâmico & 0.3–8 & 0.9 \\
 \texttt{deq\_ratio} & Taxa de compressão do EQ dinâmico; 1 = sem compressão & 1–20 & 4 \\
+\texttt{strip\_width} & Largura estéreo (escala M/S; 0 = mono, 2 = dobrada) & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & Frequência de corte do mono-maker; $\le 0$ desligado & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & Ganho do pico de médios em M/S; 0 = desligado & $-60$–$24$ dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & Centro do pico de médios em M/S & 100–12000 Hz & 2000 Hz \\
@@ -123,6 +131,15 @@ Parâmetro & Função & Faixa & Padrão \\
 \caption{Contrato completo de parâmetros do canal do Yeban}
 \label{tab:channel-strip-device-params}
 \end{table}
+
+Os três campos \texttt{*\_enabled} são chaves de estágio, não um
+segundo conjunto de botões: 1 é o padrão e executa o estágio; 0 o
+contorna. O parâmetro passa-altas usa a frequência como sentinela de
+liga/desliga, então 0 significa bypass e 20 Hz é um filtro de verdade,
+não ``desligado''. O estágio de EQ dinâmico fica depois do EQ de
+modelagem e antes do passa-baixas; seus quatro campos \texttt{deq\_*}
+mais \texttt{deq\_cut\_db} são separados do EQ de modelagem de quatro
+bandas do Capítulo~\ref{chap:eq}.
 
 \section{Três princípios da estrutura de ganho}
 
@@ -159,7 +176,7 @@ cadeia de dispositivos e pelo fader juntos.
   \item Equilibre com os faders: comece pelo esqueleto de vocal principal,
         bateria e baixo, e depois posicione as outras faixas ao redor deles.
         Não empurre todas as faixas da primeira à última.
-  \item Verifique o master bus e a sala de controle: se o medidor do master
+  \item Verifique o barramento principal e a sala de controle: se o medidor do master
         está preso perto do topo, se o LUFS integrado/de curto prazo está
         na mesma faixa da referência, e se o pico em dBTP tem headroom.
   \item Antes de exportar, verifique mais uma vez mudo/solo, a faixa de
@@ -173,15 +190,12 @@ cadeia de dispositivos e pelo fader juntos.
   \item \term{Usar o fader para corrigir clipping}: o fader só pode mudar
         o tamanho de um sinal já clipado; não pode restaurar a forma de onda.
   \item \term{Empurrar todos os faders para cima}: se todas as faixas vão
-        para +6 dB, o master bus só clipa mais cedo; o equilíbrio relativo
+        para +6 dB, o barramento principal só clipa mais cedo; o equilíbrio relativo
         não exige um aumento geral.
   \item \term{Confundir volume de monitoração com volume da mixagem}:
         DIM/MONO/SIDE mudam apenas a forma de monitorar. O master fader é
         estado do projeto; não os confunda.
-  \item \term{Tratar IN:0.0dB como um botão de ganho de entrada}: hoje é
-        apenas uma leitura estática no Mixer maximizado, sem ação editável.
-        Para mudar o ganho de dispositivo, edite os parâmetros de efeito
-        relevantes na cadeia de dispositivos.
+    \item \term{Supor que a caixa trim é só exibição}: ela é editável e grava de fato \texttt{input\_gain\_db}, e \texttt{Ø} é um botão clicável de inversão de polaridade; sem dispositivo de canal o trim mostra — e edições são recusadas em voz alta.
 \end{itemize}
 
 \section{Exercício}
@@ -194,6 +208,18 @@ cadeia de dispositivos e pelo fader juntos.
   \item Anote uma seção em que o medidor entra na zona de aviso de 0,8; verifique primeiro a cadeia de dispositivos, e depois use o fader para o equilíbrio relativo. Não corrija clipping\index{clipping (ceifamento)} com o fader.
 \end{enumerate}
 \end{exercise}
+
+\subsection{Como ler medidores e faders}
+
+\begin{itemize}
+  \item \textbf{A altura da barra e um mapeamento linear, nao uma porcentagem do teto.} A barra mapeia o pico em dBFS de $-120$ a $0$ linearmente em $0$ a $1$ (\texttt{peak\_fraction} em \texttt{meters.rs}; o piso e o \texttt{SILENCE\_FLOOR\_DBFS} do motor). Em $-120$ ou abaixo fica no fundo, em $0$ ou acima fica no topo: uma divisao da barra nao vale um numero fixo de decibeis e nao se deduz o dB a partir dela.
+  \item \textbf{Os limites de cor pertencem a tres componentes diferentes; nao os misture.} O medidor LED passa de verde para ambar em $0.65$ e para vermelho em $0.85$ (\texttt{led\_meter.slint}); a tira de canal e os medidores de bus alertam em $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}); a barra do master no Control Room muda antes, alerta vermelho em $0.85$ e aviso dourado em $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Ajuste fino}: segure Shift ao arrastar; o deslocamento e escalado por um fator $0.1$ (\texttt{fine-factor} em \texttt{fader.slint}).
+  \item \textbf{Passos pelo teclado}: $\uparrow$/$\downarrow$ movem $0.1$ dB por toque e PageUp/PageDown dao um passo maior (\texttt{FADER\_A11Y\_STEP\_DB} e \texttt{stepped\_fader\_db} em \texttt{tracks\_mixer.rs}); toda escrita e quantizada em $0.1$ dB, a mesma precisao que a tira mostra.
+  \item \textbf{Digitar um valor}: clique na leitura de dB da tira para abrir um campo de texto e digite um numero (\texttt{on\_mixer\_fader\_text}); um valor fora da faixa e recusado (\texttt{GainOutOfRange}) e nunca e cortado em silencio no extremo.
+\item \textbf{Balistica do medidor}: a retencao de pico cai a $20$ dB por segundo (taxa de liberacao padrao em \texttt{yeban-dsp/src/meter.rs}); o valor RMS passa por um passa-baixa de primeira ordem com constante de tempo $\tau=300$\,ms e depois recebe raiz quadrada (\texttt{yeban-engine/src/meter.rs}). O detector padrao e construido para $375$ quanta por segundo; mudar a taxa de amostragem muda os quanta, nao estas duas constantes de tempo.
+\end{itemize}
+
 
 \section{Mapeamento de tópicos de ajuda deste capítulo}
 

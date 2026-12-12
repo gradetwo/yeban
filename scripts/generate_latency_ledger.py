@@ -400,7 +400,7 @@ def main():
         add("")
         add("### 失败注入")
         add("")
-        add("| 场景 | 读盘失败浮出 | 读盘≤100 ms | 写盘失败浮出 | 写盘≤100 ms | 下载中断浮出 | 下载≤100 ms | 100ms 内显示 | 无半成品下载 |")
+        add("| 场景 | 读盘失败浮出 | 读盘≤100 ms | 写盘失败浮出 | 写盘≤100 ms | 下载中断浮出 | 下载≤100 ms | 100ms 内显示 | 不落正式文件 |")
         add("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for row in bench.get("failures", []):
             rd = row.get("read_failure_ms")
@@ -415,7 +415,9 @@ def main():
                 cell(fmt_ms(dl) if dl is not None else MISSING),
                 cell("通过" if dl is not None and dl <= 100 else "超预算"),
                 cell("是" if row.get("display_within_100ms") else "否"),
-                cell("是" if row.get("no_partial_download") else "否"),
+                # 断点续传语义（T-FIX-2016164）下「无 .part」不再是断言口径，
+                # 新口径是「不落正式文件」（ISS-MXJE21MY-7C517F）；旧账本仍按旧键回退。
+                cell("是" if row.get("no_final_download", row.get("no_partial_download")) else "否"),
             ))
         add("")
         add("写盘失败用最小探针工程把“写边界失败浮出”与夹具序列化耗时隔离（大夹具序列化本身可达 1s，")

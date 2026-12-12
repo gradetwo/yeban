@@ -53,7 +53,7 @@ Outro & 3:35--3:50 & Cauda limpa, sem corte abrupto & Cauda de reverb, fade de v
 
 \section{Preparação e a faixa de referência}
 
-Salve o projeto uma vez e confira a taxa de amostragem nas configurações de áudio. A caixa de diálogo de exportação usa por padrão \texttt{auto}, que segue o projeto; não mude a taxa de amostragem só na hora de exportar. Para uma faixa de referência, use ``Arquivo $\rightarrow$ Importar arquivo de áudio...''. A importação pela interface do Yeban aceita somente WAV, AIF e AIFF; outros formatos precisam passar pelo caminho de importação do MCP. Um seletor de arquivos que ignora um FLAC não é um projeto quebrado.
+Salve o projeto uma vez e confira a taxa de amostragem nas configurações de áudio. A caixa de diálogo de exportação usa por padrão \texttt{auto}, que segue o projeto; não mude a taxa de amostragem só na hora de exportar. Para uma faixa de referência, use ``Arquivo $\rightarrow$ Importar arquivo de áudio...''. A importação pela interface do Yeban aceita sete extensões: WAV, WAVE, FLAC, OGG, AIF, AIFC e AIFF; MP3 não pode ser importado.
 
 Depois de importar, selecione uma faixa de áudio e use ``Faixa $\rightarrow$ Colocar o áudio importado mais recentemente na faixa de áudio atual''. Não existe um tipo separado de ``faixa de referência'' nem uma correspondência automática de loudness: a referência é uma faixa de áudio comum e ainda passa pelo master bus. Para A/B, use solo/mudo e o bypass dos dispositivos dessa faixa. Não afirme que existe um ``bus de referência que contorna o master''; o Yeban não tem essa entrada.
 
@@ -73,7 +73,7 @@ Controle & Faixa no Yeban & Uso \\
 Fader de faixa & $-60$ a $+6$ dB & Comece o balanço preliminar em $-12$ dB; não o use para reparar clipping na fonte \\
 Pan & $-1$ a $+1$ & Padrão $0$; mantenha o esqueleto rítmico centralizado, desloque guitarras e backing vocals levemente \\
 Ganho de send & $-60$ a $+12$ dB & dB absoluto; $0$ dB é unidade, não ``porcentagem'' \\
-Fader do master & $-60$ a $+6$ dB & Mantenha em $0$ durante a mixagem; levantá-lo alimenta mais nível nos inserts do master e no limitador de exportação \\
+Fader do master & $-60$ a $+6$ dB & Mantenha em $0$ durante a mixagem; offline/exportação, levantá-lo alimenta mais nível nos inserts do master e no limitador de exportação, enquanto na monitoração ao vivo os inserts rodam primeiro e o fader só muda o nível de monitoração \\
 Medidor de faixa & Pico e RMS em dBFS & Pontos de partida: bumbo em torno de $-6$, baixo em torno de $-9$, vocal principal em torno de $-6$, guitarras em torno de $-12$; não são alvos automáticos \\
 Medidor do master & Pico/RMS em dBFS; LUFS é uma leitura momentânea BS.1770 (ponderação K, janela deslizante de 400 ms) & Mantenha o pico do master em torno de $-6$ a $-3$ dBFS durante a mixagem, deixando espaço para o trabalho de bus \\
 \hline
@@ -94,7 +94,7 @@ O teste de escuta do balanço preliminar: no verso 1, cada palavra do vocal prin
 
 A primeira regra de EQ é ``corte antes de reforçar''. O dispositivo de EQ do Yeban tem quatro bandas: prateleira de graves, pico de médios, segundo pico de médios e prateleira de agudos. As faixas são: ganho da prateleira de graves de $-18$ a $+18$ dB e canto da prateleira de graves de $20$ a $1000$ Hz; ganho de médios de $-18$ a $+18$ dB, centro de $200$ a $8000$ Hz e $Q$ de $0.3$ a $6$; ganho do segundo pico de médios de $-18$ a $+18$ dB, centro de $200$ a $8000$ Hz e $Q$ de $0.3$ a $6$; ganho da prateleira de agudos de $-18$ a $+18$ dB e canto de $1000$ a $16000$ Hz. Os padrões são todos $0$ dB, com a prateleira de graves em $200$ Hz, médios em $1000$ Hz com $Q=0.9$, segundo pico de médios em $3000$ Hz com $Q=0.9$ e prateleira de agudos em $4000$ Hz.
 
-A interface, porém, expõe apenas um slider de ganho da prateleira de graves. Depois de inserir um EQ, o rack de dispositivos permite arrastar \texttt{eq\_low\_gain}; o canto da prateleira de graves fica no padrão de $200$ Hz. Médios, agudos, frequência e $Q$ não têm controles na interface e precisam ser escritos via MCP ou pelo JSON do projeto. Não leia ``inserir EQ'' como ``as quatro bandas são ajustáveis na interface''; não há quatro knobs nem leitura de frequência.
+O painel de EQ do canal, aberto a partir do console de mixagem, ajusta as quatro bandas: cada banda tem ganho e frequência, e os dois picos de médios também têm $Q$. O rack de dispositivos é diferente: depois de inserir um dispositivo de EQ, ele expõe apenas um slider de ganho da prateleira de graves (\texttt{eq\_low\_gain}); o canto da prateleira de graves fica no padrão de $200$ Hz e as outras bandas não têm controles no rack de dispositivos. Não leia ``inserir EQ'' como ``as quatro bandas são ajustáveis no rack de dispositivos''; o painel de quatro bandas fica no console de mixagem, não no rack.
 
 Então o passe de EQ só pela interface precisa ficar estreito: use de $1$ a $3$ dB de ganho da prateleira de graves e julgue se os graves ficam mais claros ou só mais lamacentos. Se o alvo são os graves do baixo entre $80$ e $120$ Hz, a prateleira de $200$ Hz da interface não é o mesmo movimento; ou mude \texttt{eq\_low\_freq} via MCP, ou aceite que esta versão da interface não consegue fazê-lo. Para problemas estreitos como aspereza, sibilância ou nasalidade, comece com um corte de pico de médios de $1$ a $2$ dB e $Q=0.9$; não use uma prateleira de graves larga para esmagá-los.
 
@@ -107,7 +107,7 @@ Então o passe de EQ só pela interface precisa ficar estreito: use de $1$ a $3$
 \hline
 Dispositivo & Parâmetros principais e faixas & Padrões & Alcance na interface \\
 \hline
-EQ & Ganho de graves $-18$ a $+18$ dB, canto de graves $20$ a $1000$ Hz; ganho de médios $-18$ a $+18$ dB, centro $200$ a $8000$ Hz, $Q$ $0.3$ a $6$; ganho de agudos $-18$ a $+18$ dB, canto $1000$ a $16000$ Hz & Todos os ganhos $0$; graves $200$ Hz; médios $1000$ Hz, $Q=0.9$; agudos $4000$ Hz & Só o ganho da prateleira de graves; frequência, médios e agudos vão por MCP/JSON \\
+EQ & Ganho de graves $-18$ a $+18$ dB, canto de graves $20$ a $1000$ Hz; ganho de médios $-18$ a $+18$ dB, centro $200$ a $8000$ Hz, $Q$ $0.3$ a $6$; segundo pico de médios (\texttt{eq\_mid2\_gain/freq/q}) ganho $-18$ a $+18$ dB, centro $200$ a $8000$ Hz, $Q$ $0.3$ a $6$; ganho de agudos $-18$ a $+18$ dB, canto $1000$ a $16000$ Hz & Todos os ganhos $0$; graves $200$ Hz; médios $1000$ Hz, $Q=0.9$; segundo pico de médios $3000$ Hz, $Q=0.9$; agudos $4000$ Hz & Painel de EQ do canal: as quatro bandas (ganho/frequência, $Q$ nos picos de médios); rack de dispositivos: só o ganho da prateleira de graves, o resto vai por MCP/JSON \\
 Compressor & Limiar $-120$ a $+24$ dBFS, taxa $1$ a $1000$, joelho $0$ a $24$ dB, detector $0.0001$ a $10$ s, ataque $0.0001$ a $10$ s, liberação $0.0001$ a $10$ s, ganho de compensação $-24$ a $+24$ dB & Limiar $-12$, taxa $4$, joelho $6$ dB, detector $5$ ms, ataque $10$ ms, liberação $100$ ms, ganho de compensação $0$ & O menu Faixa pode inserir; o rack de dispositivos só alterna a taxa $2/4/8/20$; os outros parâmetros vão por MCP/JSON \\
 \hline
 \end{tabular}
@@ -133,7 +133,7 @@ Essa é a armadilha do reverb compartilhado. Coloque um \texttt{reverb\_wet} pad
 Dispositivo & Parâmetros principais e faixas & Padrões & Alcance na interface \\
 \hline
 Reverb & Tamanho $0$ a $1$, tipo $0$ a $3$ (Room/Plate/Hall/Spring), T60 $0$ a $10$ s, amortecimento $0$ a $1$, mix wet $0$ a $1$, pré-delay $0$ a $0.1$ s & Room, tamanho $0.45$, amortecimento $0.35$, wet $0.25$, pré-delay $12$ ms & Insert e bypass; parâmetros por MCP/JSON \\
-Delay & Tempo $0.001$ a $2$ s, feedback $0$ a $0.95$, wet $0$ a $1$, amortecimento $0$ a $1$, ping-pong $0/1$, sync $0/1$, numerador/denominador $1$ a $16$, pontilhado $0/1$ & Tempo $0.3$ s, feedback $0.3$, wet $0$, ping-pong $1$, sync desligado & Sem entrada na interface para inserir; se já estiver no projeto, só bypass; parâmetros por MCP/JSON \\
+Delay & Tempo $0.001$ a $2$ s, feedback $0$ a $0.95$, wet $0$ a $1$, amortecimento $0$ a $1$, ping-pong $0/1$, sync $0/1$, numerador/denominador $1$ a $16$, pontilhado $0/1$ & Tempo $0.3$ s, feedback $0.3$, wet $0$ (contrato) / $0.3$ (insert de um clique na interface), ping-pong $1$, sync desligado, pontilhado $1$ & Insert de um clique ``instalar delay'' na faixa atual; um dispositivo existente pode ficar em bypass; parâmetros por MCP/JSON \\
 Limiter & Limiar $-30$ a $0$ dB, teto $-6$ a $0$ dB, liberação $10$ a $1000$ ms, lookahead $1$ a $192$ quadros, true peak $0/1$ & Limiar $-1$, teto $-0.3$, liberação $80$ ms, lookahead $48$, true peak ligado & Sem entrada na interface para inserir; parâmetros por MCP/JSON \\
 \hline
 \end{tabular}
@@ -176,7 +176,7 @@ Escreva de dois a quatro pontos por seção, nos limites das seções e nas vira
 
 No estágio de bus, separe as duas pernas: um retorno auxiliar cuida do processamento compartilhado de um grupo, e o master bus cuida do passe final da música inteira. Crie um retorno auxiliar com ``Faixa $\rightarrow$ + Nova faixa de bus auxiliar'' e aponte as arestas de send do grupo para ele. Uma aresta de send carrega só ganho, sem chave pré/pós; não presuma a convenção de ponto de send de outra DAW.
 
-O rack de dispositivos da interface do master bus oferece só os botões de EQ e reverb; não há botão de compressor de master. Para a cola de bus, selecione um retorno auxiliar, insira um Compressor pelo menu Faixa e envie o grupo de bateria ou o grupo inteiro para ele. O slider de ganho da prateleira de graves do EQ do master também muda só o ganho da prateleira de graves; frequência e bandas de médios/agudos passam por MCP. Mantenha o fader do master em $0$ dB; levantá-lo alimenta mais nível nos inserts e no limitador de exportação, então não o use para ``compensar'' o limitador.
+O rack de dispositivos da interface do master bus oferece só os botões de EQ e reverb; não há botão de compressor de master. Para a cola de bus, selecione um retorno auxiliar, insira um Compressor pelo menu Faixa e envie o grupo de bateria ou o grupo inteiro para ele. O slider de ganho da prateleira de graves do EQ do master também muda só o ganho da prateleira de graves; frequência e bandas de médios/agudos passam por MCP. Mantenha o fader do master em $0$ dB; offline/exportação, levantá-lo alimenta mais nível nos inserts e no limitador de exportação, enquanto na monitoração ao vivo os inserts rodam primeiro e o fader só muda o nível de monitoração, então não o use para ``compensar'' o limitador.
 
 Há dois limitadores na hora da exportação e eles precisam ficar separados. O Limiter da cadeia de dispositivos é um insert comum: limiar padrão $-1$ dBFS, teto $-0.3$ dBFS, liberação $80$ ms, lookahead $48$ quadros, detecção de true peak ligada. Hoje a interface não tem botão para inseri-lo, e seus parâmetros passam por MCP/JSON. O ``limitador de bus'' da caixa de diálogo de exportação é outro limitador de parâmetros fixos: limiar $0.9$ (cerca de $-0.92$ dBFS), teto $0.95$ (cerca de $-0.45$ dBFS), lookahead $33$ quadros, detecção de true peak desligada. Ele vem desligado por padrão, é um booleano por exportação, não é escrito no projeto e não entra na pilha de desfazer.
 
@@ -189,7 +189,7 @@ Controle & Padrão & Notas \\
 \hline
 Caminho de saída & Vazio = padrão do host & Digite ou use ``Procurar...''; preencher o campo não exporta \\
 Taxa de amostragem & \texttt{auto} & Segue o projeto; digite Hz só quando realmente precisar mudar \\
-Profundidade de bits & \texttt{24} & Inteiros 16/24 usam dither TPDF; float 32f passa direto sem dither \\
+Profundidade de bits & \texttt{24} & Inteiros 16/24 em WAV/BW64 usam dither TPDF, o FLAC arredonda deterministicamente sem dither; float 32f passa direto em WAV/BW64 \\
 Duração & Fim audível do projeto & Limpá-la volta para 8 segundos; não é ``clipe selecionado'' \\
 Limitador de bus & Desligado & Só esta exportação; parâmetros fixos, não é normalização de loudness \\
 \hline
@@ -200,7 +200,7 @@ Limitador de bus & Desligado & Só esta exportação; parâmetros fixos, não é
 
 \screenshot{walkthrough-export}{Caixa de diálogo de exportação WAV com os cinco controles e a linha de medição pós-exportação em uma só vista}
 
-Depois da exportação, a caixa de diálogo escreve ``Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU''. Os três valores vêm da mesma medição do master; se um valor não puder ser medido, ela diz ``not measured'', e você não deve lê-lo como $0$. O true peak usa oversampling de $16\times$, o loudness integrado tem gate, e o LRA é a faixa do loudness de curto prazo. Não são o LUFS momentâneo BS.1770 (com ponderação K, janela deslizante de 400 ms; não é loudness integrado com gate nem janela de curto prazo de 3 s) do medidor do master da sala de controle. Para um alvo de streaming de $-14$ LUFS ou EBU R128 de $-23$ LUFS, a interface não tem campo de alvo de loudness; use o caminho CLI/MCP. Os dois presets carregam um teto de $-1$ dBTP, usam tolerância de $0.5$ LU e aceitam só $44,1/48/88,2/96/192$ kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para $48$ kHz.
+Depois da exportação, a caixa de diálogo escreve ``Measured · true peak ... dBTP · integrated loudness ... LUFS · LRA ... LU''. Os cinco valores vêm da mesma medição do master; se um valor não puder ser medido, ela diz ``not measured'', e você não deve lê-lo como $0$. O true peak usa oversampling de $16\times$, o loudness integrado tem gate, e o LRA é a faixa do loudness de curto prazo. Não são o LUFS momentâneo BS.1770 (com ponderação K, janela deslizante de 400 ms; não é loudness integrado com gate nem janela de curto prazo de 3 s) do medidor do master da sala de controle. Para um alvo de streaming de $-14$ LUFS ou EBU R128 de $-23$ LUFS, a interface não tem campo de alvo de loudness; use o caminho CLI/MCP. Os dois presets carregam um teto de $-1$ dBTP, usam tolerância de $0.5$ LU e aceitam só $44,1/48/88,2/96/192$ kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para $48$ kHz. As cinco (loudness integrado, LRA, true peak de 16$\times$, máximo momentâneo e máximo de curto prazo) vão para o bloco de loudness bext v2 EBU R128 do arquivo exportado (\texttt{to\_bext\_loudness}); reabrir esse WAV mostra os mesmos números sem precisar ouvir de novo.
 
 \section{Verificação pré-exportação}
 
@@ -242,7 +242,7 @@ Equívoco comum & O que é realmente verdade \\
 ``O LUFS do master é o loudness integrado da entrega'' & O LUFS do master é uma leitura momentânea BS.1770 (com ponderação K, janela deslizante de 400 ms), não o loudness integrado com gate \\
 ``Compressor GR 0.0 dB significa sem compressão'' & Esse GR é uma string fixa, não um medidor ao vivo de redução de ganho; use A/B com bypass \\
 ``A linha do limitador $-0.1$ dBTP é o limitador real'' & Essa linha é um espaço reservado estático e aparece mesmo sem limitador; não a trate como medição \\
-``EQ é um knob só'' & A interface expõe só o ganho da prateleira de graves; frequência, médios e agudos passam por MCP/JSON \\
+``EQ é um knob só'' & O painel de EQ do canal ajusta as quatro bandas; só o EQ do rack de dispositivos expõe um único slider de ganho da prateleira de graves \\
 ``Insert reverb significa que tamanho e wet são ajustáveis'' & A interface só insere e faz bypass; os parâmetros passam por MCP/JSON \\
 ``O reverb compartilhado padrão está bom'' & O wet padrão de $0.25$ envia $75\%$ de seco de novo, causando seco duplicado; um retorno compartilhado precisa de wet perto de $1.0$ \\
 ``Sends têm pré/pós'' & Uma aresta de send só tem ganho; não há chave pré/pós \\
@@ -255,7 +255,7 @@ Equívoco comum & O que é realmente verdade \\
 \label{tab:walk-pitfalls}
 \end{table}
 
-Esta tabela também é o limite do capítulo: o Yeban não tem masterização automática, correspondência automática de loudness, alinhamento de nível de faixa de referência, pré/pós de send, escolha de modo de dither/noise shaping, nem compressor de master de um botão. Não documente uma capacidade ausente como ``em breve'', e não mapeie a entrada de outra DAW no Yeban. A ordem de bus do Capítulo~\ref{chap:bus-mastering} continua valendo: o fader do master fica antes da cadeia de inserts, e o limitador de exportação fica depois dela. Este capítulo só acrescenta o percurso, não um segundo caminho de sinal.
+Esta tabela também é o limite do capítulo: o Yeban não tem masterização automática, correspondência automática de loudness, alinhamento de nível de faixa de referência, pré/pós de send, escolha de modo de dither/noise shaping, nem compressor de master de um botão. Não documente uma capacidade ausente como ``em breve'', e não mapeie a entrada de outra DAW no Yeban. As duas ordens de bus do Capítulo~\ref{chap:bus-mastering} continuam valendo: offline/exportação, o fader fica antes da cadeia de inserts e o limitador de exportação depois dela, enquanto na monitoração ao vivo a cadeia de inserts do master roda primeiro e o fader depois; a ordem de fader deste capítulo só vale offline/exportação, e a monitoração ao vivo está no Capítulo 9. Este capítulo só acrescenta o percurso, não um segundo caminho de sinal.
 
 \section{Exercício}
 

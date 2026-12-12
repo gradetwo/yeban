@@ -9,6 +9,8 @@
   \item[资产池（asset pool）] 工程内嵌的样本/素材集合，按内容哈希寻址，保存与导出时与工程同行。
   \item[内容哈希（content hash）] 资产在池中的 SHA-256 身份。
   \item[轨道（track）] 编曲区里的一行/一路，承载片段与设备链。
+  \item[轨道冻结（freeze）] 冻结将轨道离线渲染成一份烘焙音频（bake），播放读取烘焙；冻结期间内容改动锁定，音量、声像、发送增益、静音与独奏仍可调。
+  \item[原地并轨（bounce）] 将已渲染好的音频片段放置到目标音频轨，并在同一批可撤销操作里自动静音源轨道。
   \item[主总线（master bus）] 所有轨道汇总输出的特殊轨；分轨导出时不出文件，但会在跳过清单里点名。
   \item[片段（clip）] 时间轴上的一段 MIDI 音符或音频。
   \item[节（section）] 编曲结构的一段；模型为 SectionV3。
@@ -23,20 +25,25 @@
   \item[吸附（snap）] 把移动或落点自动对齐到最近网格线的开关；关掉则自由移动。
   \item[步进编辑（step editing）] 按固定步长逐格录入音符。
   \item[播放头（playhead）] 指示当前播放/编辑位置的时间游标。
+  \item[播放标记（playback marker）] 时间轴上的定位点，在走带栏右侧添加/跳转/改名/删除，随工程保存；不同于段落标记与 punch 打点。
   \item[走带栏（transport bar）] 顶部的播放/暂停、停止、归零、循环、节拍器与速度控制条。
   \item[循环（cycle / loop）] 在指定区间反复播放；快捷键 C。
   \item[打点入 / 打点出（punch-in / punch-out）] 走带栏的打点区间：到 punch-in 点开始录音，到 punch-out 点停止；punch-in-ticks 为 -1 表示未设打点。
-  \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍，预备拍是录音前的计数；两者分开控制：节拍器开关是 Cmd/Ctrl+Alt+N，预备拍开关是 Cmd/Ctrl+Alt+D（ToggleCountIn）。
+  \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍（Cmd/Ctrl+Alt+N 开关），预备拍是录音前的计数，不是开关，而是 0/1/2 小节三档循环（Cmd/Ctrl+Alt+D，ToggleCountIn）；两者分开控制。
   \item[速度（tempo）] 以 BPM 表示的播放速度。
+  \item[速度图（tempo map）] 按 tick 记录速度切换的表：tick 0 用工程基准 BPM，tick $>0$ 的切换点从该 tick 起换速度。速度图 Tempo map。
+  \item[弹性拉伸（elastic stretch）] 音频片段级的时长变换：只改播放时长与淡化长度，不改音高与音频本体；比值存在 \texttt{stretch\_ratio}，不随速度图变化。弹性拉伸 Elastic stretch。
   \item[拍（beat）] 音乐的基本时间单位；拍号规定每小节有几拍、每拍多长。
   \item[拍号（time signature）] 每小节拍数与拍值。
+  \item[速度图（tempo map）] 工程内 tick 大于 0 的变速点集合 \texttt{tempo\_map}；tick 0 用基准 BPM。
+  \item[拍号映射（time signature map）] 工程内 tick 大于 0 的变拍点集合 \texttt{time\_signature\_map}；tick 0 用顶层拍号。
   \item[小节（bar / measure）] 按拍号划分的时间单位。
   \item[tick] 时间码里的最小单位；时间码形如 BBB.BB.TTT，末段即 tick，PPQ 为 960。
   \item[时间码（timecode）] BBB.BB.TTT 格式的位置读数：小节（3 位）、拍（2 位）、tick（3 位）。
   \item[编曲区（arrangement area）] 中部按行排列轨道、按列展开时间的主工作区。
   \item[工作区（workspace）] 四种 persona 布局：夜半全景（YebanDefault）、现场激发（AbletonLive）、线性编曲（LogicPro）、混音控制台（CubasePro），经命令面板切换；切换无数字键绑定，裸 1--5 是钢琴卷帘工具。
   \item[检查器（inspector）] 左栏上半，显示选中轨的通道条与设备参数；I 显隐。
-  \item[音色库（sound library）] 左栏下半，浏览预置音色与 SFZ 音色库。
+  \item[音色库（sound library）] 左栏下半，浏览预设音色与 SFZ 音色库。
   \item[设备链（device chain）] 一条轨上的乐器与效果器序列；在设备机架（F9）中查看与增删。
   \item[乐器（instrument）] 产生声音的设备，如合成器、采样乐器、插件乐器。
   \item[效果器（effect）] 改变已有声音的设备，如滤波、混响、压缩。
@@ -45,6 +52,7 @@
   \item[滤波器（filter）] 改变频谱的合成器模块。
   \item[包络（envelope）] 参数随时间变化的轮廓，如振幅包络。
   \item[LFO（低频振荡器）] 用于颤音、滤波摆动等周期性调制。
+  \item[宏（macro）] 挂在一条轨上的旋钮，按名下映射同时推动多个目标参数；位置从 0 到 1，随音轨预置而来。
   \item[鼓机（drum machine）] 步进网格编辑器：按步长逐格录入打击乐音符，pattern length 决定循环长度。
   \item[预设（preset）] 可保存与加载的设备参数组合。
   \item[SFZ] 一种采样乐器描述格式；夜半支持加载 SFZ 文件。
@@ -53,11 +61,15 @@
   \item[混音控制台（mixer console）] 底部页签，每轨一条通道条；X / F8 打开。
   \item[通道条（channel strip）] 混音台里一路的音量、声像、插入与发送控制。
   \item[插入链（insert chain）] 串接在通道信号路径上的效果器。
+  \item[侧链（sidechain）] 以另一条轨的信号作为键输入，驱动目的轨压缩器或噪声门的检波器；键信号本身不进入目的轨的混音。
+  \item[闪避（ducking）] 噪声门的一种模式（Ducker，mode=2）：键信号大时把目的轨压低一个范围值；另见侧链。
   \item[发送（send）] 把一路信号的一份副本送往总线。
+  \item[侧链（sidechain）] 用一轨信号作为键，去驱动另一轨压缩器（或其他处理器）；键取自键源轨插入链之后、声相之前。
   \item[总线（bus）] 接收多路发送并汇总的路径。
+  \item[辅助返回轨（aux return track）] 接收发送并汇总的轨（模型种类 AuxReturn）；新建轨菜单字面为「+ 新建辅助总线轨」。工程内数量不限；分轨导出时缺省跳过，显式传 includeBuses: true 才导出。
   \item[监听控制室（control room）] 右侧面板，主控监听与响度读数；F4 显隐。
   \item[输入监听（input monitoring）] 录音输入的实时监听开关，监听所选输入端口的声音。
-  \item[静音 / 独奏（mute / solo）] 轨道头的两个开关：屏蔽该轨 / 只听该轨。
+  \item[静音 / 独奏（mute / solo）] 轨道头的两个开关：静音让该轨静音；独奏（solo）：任一轨 solo 后，所有既未 solo、也未开启 solo-safe 的轨静音；多条轨可同时 solo，solo-safe 轨继续发声；静音优先于 solo。
   \item[自动化（automation）] 参数随时间变化的记录与回放；Cmd/Ctrl+Shift+A 显示泳道。
   \item[Clip 激发矩阵（Clip Launch Matrix）] Live Launch Workspace（Session 视图），以格子触发片段；Tab 在主画布聚焦时切换视图，F5 只显示会话视图。
   \item[泳道（lane）] 编曲区里按参数分开的一条横道，如自动化泳道、力度泳道；每条泳道只画一种参数的曲线。
@@ -70,7 +82,7 @@
   \item[分轨（stems）] 把工程按轨分别导出的音频文件。
   \item[采样率（sample rate）] 每秒采样的次数，如 44.1 kHz；工程设置里的音频时钟基准。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
-  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；导出时按目标响度与真峰值上限校验。
+  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。
   \item[导入（import）] 把外部的 MIDI 或音频文件读进工程，成为片段或资产。
   \item[工程打包（project archiving）] 把工程与所需素材打包归档。
@@ -79,9 +91,27 @@
   \item[缺失样本（MissingSample）] 保存/导出时磁盘上的 SFZ 或样本文件找不到（文件不存在、读不出、路径逃逸、格式不受支持），或旧路径映射复用失败；登记为 sfz_missing / sample_missing，保存不被阻断，回执点名缺失件数与首条原因。
   \item[回执（receipt）] 操作完成后给出的实测读数汇总，如导出分轨回执。
   \item[判据（test criterion）] 自动化验收用的可断言检查项。
+  \item[切片（slice）] 从音频文件按边界切出的一段；批处理切片器为每片写一个 WAV、在 SFZ 里写一个 region。
+  \item[切片点（slice point）] 两片之间的边界；缺省由 onset 检测给出，也可用 \texttt{--slice-cuts} 按秒显式指定。
+  \item[起音点（onset）] 检测到的声音起始位置，作为缺省切点；它不等于瞬态本身。
+  \item[瞬态（transient）] 声音开头短促的高能量起振段；切点通常落在它附近，但两个术语不能互换。
+  \item[触发（trigger）] 启动一个 region 或鼓声部的 MIDI 事件；SFZ 的 \texttt{trigger} 可取 \texttt{attack}、\texttt{release}、\texttt{release\_key}、\texttt{first}、\texttt{legato}。
+  \item[截断（choke）] 一个声部让另一个声部停止的规则，例如闭镲截断开镲；夜半鼓机只有这一组截断。
+  \item[一次性采样（one-shot）] 从开头播放到结尾并忽略 note-off 的采样；对应 SFZ 的 \texttt{loop\_mode=one\_shot}。
   \item[TUI] 终端用户界面入口。
   \item[CLI] 命令行入口，如 \texttt{yeban-app --open X.yeban --export-stems stems/}。
   \item[MCP] 模型上下文协议入口，夜半对外提供 \texttt{yeban_*} 工具集。
   \item[ULID] 实体的可排序唯一身份表示。
   \item[帮助主题（help topic）] 帮助主题锚点，用英文小写连字符命名；多数主题目前仅在应用外提供，应用内暂未提供。
+\item[MIDI Clock（MIDI 时钟）] 24 PPQN 节拍脉冲同步：主机播放时发 Start（0xFA）、Timing Clock（0xF8）与 Stop（0xFC）；从机只跟随 BPM，不跟走带启停。
+
+  \item[读屏（screen reader）] 把界面元素与状态朗读出来的辅助技术；夜半经 Slint 无障碍树（AccessKit）暴露元素角色、标签与默认动作，状态横幅以 banner 角色播报。
+
+  \item[自动保存（autosave）] 每 60 秒把工程草稿写到同目录 \texttt{<name>.yeban.autosave}，只有一份、覆盖写入。
+  \item[备份（backup）] 自己复制的 \texttt{.yeban} 副本；应用不自动生成 \texttt{.bak}，自动保存草稿不是备份。
+  \item[崩溃恢复（crash recovery）] 崩溃或强退后从恢复面板打开自动保存草稿继续工作。
+
+  \item[剪贴板（进程内三类）] 片段、音符、自动化三类互斥的进程内剪贴板；不与系统剪贴板互通，退出应用即失。
+  \item[拖拽导入] 把音频或 MIDI 文件拖入窗口逐个导入；不支持的类型被明确拒绝。
+  \item[文件关联] 操作系统把 \texttt{.yeban} 扩展名绑定到夜半的注册；Linux 与 macOS 已注册，Windows MSI 未注册。
 \end{description}

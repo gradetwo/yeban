@@ -16,7 +16,7 @@
 文件。这一章讲三种出口各导出什么，以及怎么核对导出的结果——「完成」两个字
 不等于真的导对了。
 
-\section{音频导出（WAV / MP3 / OGG）}
+\section{音频导出（WAV / BW64 / FLAC / MP3 / OGG）}
 
 \subsection{导出整轨混音}
 
@@ -27,33 +27,45 @@
   \item \textbf{采样率}：\texttt{auto}（跟随工程采样率），或固定档 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定档必须与工程采样率一致；选了不同的采样率会以 \texttt{SampleRateMismatch} 响亮拒绝且不写文件，绝不静默重采样。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。
   \item \textbf{导出时长}：以秒计。
-  \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
+  \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 $-0.1$ dBFS 时会自动打开限制器重渲染（回执 \texttt{auto\_limiter\_on}），只有显式关闭才真正禁用。
+  \item \textbf{导出时长}：以秒计。默认时长取工程可闻末端；可闻末端超过 1 小时（3600 秒）时静默截断到 60:00，不报错、不提示；超过一小时的作品须显式填时长或分段导出。
+  \item \textbf{导出帧数}：命令行 \texttt{--wav-frames <n>} 以帧数指定渲染长度（精确帧数，原样使用，不做秒$\times$采样率换算）；与 \texttt{--wav-seconds} 互斥（二者只给其一）。
   \item \textbf{声道}：\texttt{1}（单声道）/ \texttt{2}（立体声），默认立体声。
   \item \textbf{导出范围}：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。
-  \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。
+  \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（WAV/FLAC）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
+
+这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
+
+母带渲染另有异步对偶入口：\texttt{yeban\_render\_master\_start} 提交后台渲染并返回 \texttt{renderId}，\texttt{yeban\_render\_master\_status} 按 \texttt{renderId} 轮询进度与结果；行为细节以 \path{docs/mcp/tools/yeban_render_master_start.md} 与 \path{docs/mcp/tools/yeban_render_master_status.md} 为准。
+文件超过 4 GiB 时会自动切换为 RF64 头（RIFF 上限为 4 GiB $-$ 1）；文件名写 \texttt{.rf64} 后缀也可直接得到 RF64。 界面没有 RF64 按钮：该切换是自动行为，不可选也不可关。
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
+
+导出不含节拍器咔哒：离线导出只渲染工程本身，节拍器开启也不会把咔哒声混进导出文件，也没有导出含/不含节拍器的开关；实时播放与录音监听不受影响。
+
 
 \subsection{格式、位深与抖动}
 
 \begin{itemize}
-  \item \textbf{格式/容器}：无损容器用 WAV / BW64 格式选择器显式选择。WAV
+  \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。WAV
         要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前
-        响亮拒绝。输出路径以 \texttt{.mp3} / \texttt{.ogg} 结尾时按后缀走对应
-        有损编码，只改后缀不会选 BW64。
+        响亮拒绝。输出路径以 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 结尾时后缀
+        优先于格式按钮，否则由格式按钮决定容器；只改后缀不会选 BW64。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
         跟随当前工程位深（无工程打开时为 24 位）。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
-        容器，\texttt{32f} 才是无歧义写法。
-  \item \textbf{抖动}：16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
-        \texttt{32f} 原样透传，不加抖动。
+        容器，\texttt{32f} 才是无歧义写法。FLAC 只接受 \texttt{16} / \texttt{24}；\texttt{32f} 请选 WAV 或 BW64，不要把 \texttt{32f} 与 FLAC 组合。
+  \item \textbf{抖动}：WAV/BW64 的 16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
+        FLAC 使用确定性舍入，不加 TPDF；\texttt{32f} 在 WAV/BW64 原样透传，不加抖动。
   \item \textbf{ADM}：只能写进 BW64；目标后缀是 \texttt{.mp3} / \texttt{.ogg}
         时会响亮拒绝，一个字节都不落。
 \end{itemize}
 
-位深按原文逐字比较，所以 \texttt{32F} 或 \texttt{f32} 同样被拒，命令行与界面同一个错法得到同一个拒绝。采样率、位深或时长不可用时，导出会带错误信息失败且\textbf{不写文件}——不会留下半截文件，也不会静默换一个位深。
+位深按原文逐字比较，所以 \texttt{32F} 或 \texttt{f32} 同样被拒，命令行与界面同一个错法得到同一个拒绝。采样率、位深或时长不可用时，导出会带错误信息失败且\textbf{不写文件}——不会留下半截文件，也不会静默换一个位深（下段 FLAC 选 32f 落盘 16 位是当前唯一例外）。
+
+格式边界汇总（以实际落盘为准）：\texttt{.wave} 与 \texttt{.rf64} 后缀同样受支持；WAV 负载超过 4 GiB 时自动切 RF64 容器。选 \texttt{32f} 且后缀为 \texttt{.flac} 时，当前实际落盘为 16 位 PCM（FLAC 只写 16/24 位，选 24 位才落盘 24 位），交付前请以文件实际位深为准，不得声称已按 32f 落盘。导出采样率只能等于工程采样率，要换导出采样率只能先改工程采样率；工程采样率只有 44100/48000/88200/96000/192000 Hz 五档，没有 176.4 kHz 与 384 kHz。MP3 固定 CBR 192 kbps、OGG 固定 quality 4.0，均不可调，也没有 VBR 选项。streaming $-14$ LUFS 与 EBU R128 $-23$ LUFS 这类命名预设没有 GUI/CLI/MCP 入口，需要时自己填 \texttt{--loudness-target} 数值。导出声道只有单声道与立体声，没有 5.1 多声道导出，BW64/ADM 也不改变这一点。
 
 \texttt{.mp3} / \texttt{.ogg} 是有损编码：MP3 只接受 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz 九种采样率，工程的 88.2 / 96 / 192 kHz
@@ -61,6 +73,22 @@
 BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当母带交付。
 
 这类工程请选 \texttt{wav}（任意工程采样率）或 \texttt{ogg}（Vorbis 接受 1 Hz 至 192 kHz）。
+
+\subsection{标签与封面：不嵌入}
+
+导出不写元数据标签，也不嵌入封面图，导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。
+
+两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 \texttt{remade\_ffmpeg\_rs}，单声道为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。
+\subsection{默认文件名、完整后缀集与导出元数据}
+
+\begin{itemize}
+  \item \textbf{界面整轨默认名}：路径栏没另填时，文件名取自工程标题——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} 与控制字符逐个换成 \texttt{-}，再去掉首尾空白与结尾的 \texttt{.}；空结果回退为 \texttt{ui-export.wav}，否则取前 100 个字符再加 \texttt{.wav}。
+  \item \textbf{MCP 母带默认名}：\texttt{yeban\_render\_master} 省略输出路径时用 \texttt{<工程文件 stem>.master.<format>}，落在工程文件同目录。
+  \item \textbf{完整后缀集}：只放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个后缀（大小写不敏感）；其余后缀在渲染前响亮拒绝，一个字节都不落。手动导出路径没写扩展名时补 \texttt{.wav}。
+  \item \textbf{MIDI 元数据}：版权元事件写工程作者（空的就不写），段落 marker 按位置写入（文本空的跳过），每轨带轨名；并行格式下指挥轨名用工程标题，标题为空时写 \texttt{Yeban Conductor}。
+  \item \textbf{MusicXML 元数据}：乐谱标题写 \texttt{work-title}（空的就不写），作曲者写 \texttt{creator type="composer"}（取工程作者，空的就不写）。
+  \item \textbf{ADM 在界面与 MCP 上的差别}：界面与命令行要求 WAV 留空、BW64 必填 ADM 数据目录；MCP 的 \texttt{adm} 参数可省略，\texttt{bw64} 不带 ADM 也能写，此时回执的 \texttt{admNote} 明说没有写入 ADM 块。
+\end{itemize}
 
 \subsection{目标已存在时会发生什么}
 
@@ -78,27 +106,97 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 导出回执给出实测读数：帧数、真峰值\index{真峰值上限 (true peak ceiling)}与限制器的工作量，以及输出位置。这些
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
-注意：真峰值与限制器读数只在 GUI 回执里有；命令行 \texttt{exported-wav:} 一行没有这两项。
+注意：默认的 \texttt{exported-wav:} 一行不含真峰值与限制器读数；给了响度目标时会另打一行 \texttt{loudness:}（其中带 \texttt{truePeak=}），加 \texttt{--debug} 或 \texttt{--log-file} 还会给出限制器压过的样本数等明细。图形界面回执里这两项始终都在。
 
-\section{导出预设与批量导出}
+\subsection{元数据、BEXT 与默认文件名}
 
-导出预设只在命令行上：图形界面没有导出预设管理器，也没有地方保存一套「响度 + 母带」参数复用；界面里的「文件 $\to$ 原生预制库...」管的是音色与效果预制，不是导出。
+图形界面接受七种输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名、\texttt{.rf64} 是 RF64/BW64 家族的别名。MCP 的 \texttt{yeban\_render\_master} 只接受五种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}），没有 \texttt{flac} 与 \texttt{wave}。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+
+\textbf{工程元数据字段去向}
+
+\small
+\begin{tabular}{@{}p{0.34\linewidth}cccc@{}}
+\toprule
+ & \texttt{.yeban} & WAV/BW64 & MIDI & Stems \\
+\midrule
+  \texttt{title} & 是 & 否 & 是 & 否 \\
+  \texttt{author} & 是 & 否 & 是 & 否 \\
+  \texttt{license} & 是 & 否 & 否 & 否 \\
+  \texttt{attribution} & 是 & 否 & 否 & 否 \\
+  \texttt{metadata.description} & 是 & 否 & 否 & 否 \\
+  \texttt{metadata.tags} & 是 & 否 & 否 & 否 \\
+  \texttt{metadata.created\_at\_unix\_ms} & 是 & 否 & 否 & 否 \\
+  \texttt{metadata.modified\_at\_unix\_ms} & 是 & 否 & 否 & 否 \\
+  \texttt{id} & 是 & 否 & 否 & 否 \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+只有 MCP 母带导出另外消费 \texttt{metadata.created\_at\_unix\_ms} 与 \texttt{id}（写入 BEXT，见下表）。\texttt{metadata.tags}、\texttt{metadata.description}、\texttt{license} 与 \texttt{attribution} 只保留在 \texttt{.yeban} 工程文件内，不嵌入 WAV/BW64、MIDI 或分轨 manifest；图形界面的 WAV/BW64 导出不读任何工程元数据。
+
+\textbf{BEXT（bext）字段：只有 MCP Pcm24 写}
+
+\small
+\begin{tabular}{@{}p{0.30\linewidth}ccp{0.34\linewidth}c@{}}
+\toprule
+ & GUI WAV & GUI BW64 & MCP Pcm24 & MCP Float32 \\
+\midrule
+  \texttt{Description} & --- & --- & 空 & --- \\
+  \texttt{Originator} & --- & --- & \texttt{Yeban DAW} & --- \\
+  \texttt{OriginatorReference} & --- & --- & ULID (26) & --- \\
+  \texttt{OriginationDate/Time} & --- & --- & \texttt{created\_at} & --- \\
+  \texttt{TimeReference} & --- & --- & 0 & --- \\
+  \texttt{Version} & --- & --- & 2 & --- \\
+  \texttt{UMID} & --- & --- & 64 B, 全 0 & --- \\
+  \texttt{Loudness} & --- & --- & UNKNOWN (5) & --- \\
+  \texttt{CodingHistory} & --- & --- & \texttt{A=PCM,F=<sr>,W=<bd>,M=stereo,T=Yeban-MCP} & --- \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+只有 MCP 的 Pcm24 母带写 BEXT；MCP Float32 不写，图形界面 BW64 的 bext 参数显式为空，图形界面普通 WAV 全文件没有 Bext 块。
+
+\textbf{入口与默认文件名}
+
+\small
+\begin{tabular}{@{}p{0.52\linewidth}p{0.40\linewidth}@{}}
+\toprule
+图形界面 WAV 浏览 & \texttt{ui-export.wav} \\
+ALS 无头导出 & \texttt{ui-export.als} \\
+Logic 无头导出 & \texttt{ui-export.logicx} \\
+MCP 母带（与工程同目录；无工程路径时为 \texttt{master.master.<format>}） & \texttt{<stem>.master.<format>} \\
+MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\section{导出开关与批量导出}
+
+这里没有命名导出预设：命令行与 MCP 只有一组导出开关（不是命名预设），图形界面也没有导出预设管理器或保存一套「响度 + 母带」参数复用的地方；界面里的「文件 $\to$ 原生预制库...」管的是音色与效果预制，不是导出。
 
 \subsection{响度目标、真峰值上限与母带削波段}
 
-给 \texttt{--export-wav} 配上这三个开关，就等于套用一份导出预设（与 MCP 的 \texttt{render\_master} 同口径）：
+给 \texttt{--export-wav} 配上这三个开关，就是一组导出开关（不是命名预设）（与 MCP 的 \texttt{render\_master} 同口径）：
 
 \begin{itemize}
-  \item \texttt{--loudness-target <lufs>}：响度归一化\index{响度归一化 (loudness normalization)}目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，偏离超过 $0.5$ LU 时响亮失败且不写文件；不给就不归一化。
+  \item \texttt{--loudness-target <lufs>}：响度归一化\index{响度归一化 (loudness normalization)}目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，只有增益由目标定下时才做 $0.5$ LU 容差检查，偏离超过容差才响亮失败且不写文件；真峰值上限赢时差多少都不判失败，回执如实报差距；不给就不归一化。
   \item \texttt{--true-peak-ceiling <dbtp>}：真峰值上限，必须 $\le 0$；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。
-  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 \texttt{reachableIntegratedLufs} 给出当前参数的可达上限。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
+  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP \texttt{render\_master} 在 \texttt{data.loudness.reachableIntegratedLufs}（同处 \texttt{reachability} 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。 这是导出前母带段，与第 3 章器件链里的 Soft clipper 同参不同处。这里的 \texttt{oversample} 子键是削波器内部过采样，不是 dBTP 真峰值测量口径（后者为 $16\times$）。
+
+注意：没有响度预设选择入口，只能传数值目标；MCP 真峰值上限固定 $-1.0$ dBTP，只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
 \end{itemize}
+
+全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。
+
+真峰值测量口径：导出/母带 $16\times$ 过采样（通用检测器缺省 $8\times$，实时电平表 $4\times$），三者可能差零点几个 dB，交付以导出回执为准。母带归一化有硬拒绝条件，命中即报错且不写文件：声道数不是 2 时拒绝且不降混（单声道加响度目标会被硬拒）；采样率没有 K 计权系数时拒绝；母带静音（响度测不出）时拒绝；归一化后出现非有限样本时拒绝。
 
 \subsection{批量导出：一次调用跑完多个输出}
 
-批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。同一路径冲突在参数校验阶段就被拒绝，不会让后一个输出覆盖前一个——\texttt{--export-wav} 与另一个输出共用一个落点、或 \texttt{--export-midi} 与 \texttt{--save-as} 同路径，都按用法错误拒绝。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
+批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。以下同路径配对在参数校验阶段就被拒绝，均按用法错误拒绝：\texttt{--export-wav} 与任一输出同落点、\texttt{--export-midi} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--save-as} 同路径。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
 
 批量导出的落点各自独立：每份输出写到自己的路径，没有任何一份是「顺带」写出的；报告行逐份列出实际写了什么，没写的一律显式报错，不静默跳过。
+
+另有三个不碰界面、不建 MCP 会话的导出出口：\texttt{--export-musicxml <路径>} 把工程导出成 MusicXML（\texttt{.musicxml} 文本），\texttt{--export-lyrics <路径>} 把歌词时间轴导出成 LRC（词 + 时间戳），\texttt{--export-song-overview <路径.json>} 与 \texttt{--export-song-overview-html <路径.html>} 把整曲总览图分别落成 JSON 与单文件 HTML。
 
 \subsection{导出进行中：秒表与取消}
 
@@ -112,8 +210,8 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 
 \subsection{什么时候用分轨}
 
-「文件 $\to$ 导出分轨 (Stems)...」把每条能出信号的轨（源节点轨，以及有内容且能到达主总线的总线/分组轨（AuxReturn 总线缺省不导、只进跳过清单；传 includeBuses: true 才导））导成一份 WAV，交给别的
-软件混音或送母带时用。\textbf{有喂入且能到达主总线的总线/分组轨也出一份总线 stem}：
+「文件 $\to$ 导出分轨 (Stems)...」把每条能出信号的轨（源节点轨，以及有内容、能到达主总线且显式传 includeBuses: true 的辅助返回轨（AuxReturn 缺省不导、只进跳过清单））导成一份 WAV，交给别的
+软件混音或送母带时用。\textbf{显式传 includeBuses: true 时，有喂入且能到达主总线的辅助返回轨也出一份 stem}：
 内容是该轨在主总线上实际贡献的信号（入边求和经它自己的通路），不是未经处理的输入。
 主总线、空轨、非源节点不出文件，但会在跳过清单（\texttt{skippedTracks}）里逐条点名——这不是丢轨。
 
@@ -144,6 +242,8 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
         脚本要按轨匹配分轨时请用 manifest 的 \texttt{trackId}，不要用文件名。
 \end{itemize}
 
+没有命名模板：上面的分轨命名规则固定、不可配置，整轨混音的文件名全靠手填，也没有 \texttt{\{title\}}、\texttt{\{date\}} 这类模板变量。批量交付需要别的命名口径时，请在导出后自行改名。
+
 \subsection{输出目录：文件落在哪里}
 
 所有分轨与 manifest 平铺写进同一个输出目录，不建子目录。目录不存在时在写盘
@@ -167,13 +267,15 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 警告会点名受影响的设备及其被忽略的参数；把参数并进该轨首台设备，或调整设备
 顺序，再重新导出。
 
+\textbf{导出不读冻结烘焙：}整轨与分轨离线导出都按实时源重渲染，不消费冻结烘焙（\texttt{yeban-frozen-bake-<track>.wav}）。插件缺失或渲染非确定性时，导出结果可以与冻结状态下的播放不一致——「先冻结再导出更稳」不成立，冻结只影响播放。
+
 \subsection{GUI 输出目录：选择器与固定落点}
 
 GUI 里「文件 $\to$ 导出分轨 (Stems)...」会先问文件夹：文件夹选择器在下面的
 固定默认目录打开，你也可以另选文件夹。取消选择器会静默取消导出——不写盘，
 也不报错。分轨没有格式/位深/采样率选项对话框（与整轨混音 WAV 导出不同）；
 参数只存在于 CLI/MCP 路径（\texttt{--export-stems}、\texttt{--stems-track-ids}、
-\texttt{trackIds}、\texttt{dryRun}）。
+\texttt{trackIds}、\texttt{dryRun}、\texttt{includeBuses}）。
 
 没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录。MCP 工具 \texttt{yeban\_export\_stems} 不用这个回退：缺 \texttt{outDir} 时响亮拒绝并报错。
 
@@ -205,7 +307,7 @@ GUI 里开始分轨导出时，如果默认分轨文件夹里已有同名目标�
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。回执里每条 \texttt{stem:} 行还自带 \texttt{path=}、\texttt{fileName=}、\texttt{bytes=}，不用打开 manifest 就能直接核对落盘文件；manifest 里另有每条分轨的 \texttt{sha256} 与总字节数 \texttt{bytesTotal}，两份证据互补。
 
 \begin{tipbox}
-\textbf{进阶与自动化参考（结构化回执字段与并行渲染）}：GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；有警告时再带 \texttt{durability\_warnings} 与 \texttt{durability\_warning}、\texttt{strip\_warnings} 与 \texttt{strip\_warning}）。持久化警告有三面：文本回执里一行 \texttt{committed=true durability=warning}、GUI 回执里 \texttt{durability\_warnings} 与 \texttt{durability\_warning} 两字段、manifest 与 MCP 里 \texttt{durabilityWarnings} 键。无警告时它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 \texttt{stripWarning} 时，结构化回执还会附带机器可读的 \texttt{reason} 字段，GUI 回执的 \texttt{strip\_warning} 会点名首条警告轨的轨名与 \texttt{trackId}。多轨分轨导出支持并行渲染（CLI 可用 \texttt{--render-threads} 控制线程数），提升大工程分轨导出速度。
+\textbf{进阶与自动化参考（结构化回执字段与并行渲染）}：GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；有警告时再带 \texttt{durability\_warnings} 与 \texttt{durability\_warning}、\texttt{strip\_warnings} 与 \texttt{strip\_warning}）。持久化警告有三面：文本回执里一行 \texttt{committed=true durability=warning}、GUI 回执里 \texttt{durability\_warnings} 与 \texttt{durability\_warning} 两字段、manifest 与 MCP 里 \texttt{durabilityWarnings} 键。无警告时它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 \texttt{stripWarning} 时，结构化回执还会附带机器可读的 \texttt{reason} 字段，GUI 回执的 \texttt{strip\_warning} 会点名首条警告轨的轨名与 \texttt{trackId}。多轨分轨导出自动并行渲染（最多 4 线程，不可配置），提升大工程分轨导出速度；\texttt{--render-threads} 只控制 \texttt{--export-wav} 的渲染线程数。
 \end{tipbox}
 
 \begin{figure}[htbp]
@@ -239,6 +341,8 @@ GUI 的目录选择与固定落点见上文「GUI 输出目录」一节。
 
 \section{MIDI、Logic 与 ALS：与别的 DAW 交换}
 
+导入时以下 13 类事件明确丢弃、不进工程：ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta。Text (FF 01) 只读出内容与计数、无落点，同样不进工程。丢弃原因见导入报告（每类一条英文原因串），界面丢失摘要显示丢了几条。
+
 \subsection{MIDI：标准 SMF 的进出}
 
 「文件 $\to$ 导出 MIDI 文件...」把当前工程写成标准 MIDI 文件（SMF\index{标准 MIDI 文件 (SMF)} 1）：
@@ -247,12 +351,38 @@ conductor 轨在 tick 0 写速度与拍号基准，并写入工程 \texttt{tempo
 内容（音符或 CC）的轨道一条 MTrk，不可闻轨整条不导出但保留其通道槽位；音符的显式
 channel 逐条保留，只有未指定 channel 的音符回退到轨槽位，鼓轨强制 ch9；
 PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；需要完整工程时
-继续用 \texttt{.yeban} 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程署名 → FF 02）；空串不传。
+继续用 \texttt{.yeban} 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程作者 \texttt{author} → FF 02；\texttt{attribution} 是另一字段，不写入 MIDI）；空串不传。
+
+拍号分母不是 2 的幂时，整个 SMF 导出失败（\texttt{UnsupportedTimeSignature}），不是跳过该点；正常入口建不出这种工程，只有手改工程文件才会触发。
+
+继续用 \texttt{.yeban} 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程署名 → FF 02）；空串不传。拍号分母不是 2 的幂时，整个 SMF 导出失败（UnsupportedTimeSignature）；正常入口建不出这种工程，只有手改工程文件会触发。
 
 GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
 字母、数字、空格、\texttt{-}、\texttt{\_}，其余字符折成 \texttt{-}，空标题回落到
 \texttt{yeban}，截到 64 个字符），默认扩展名 \texttt{.mid}，用户删掉后缀时自动补上；
 取消则一位不写，状态行也不改。
+
+\textbf{写出的 MIDI meta/通道事件}
+
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.66\linewidth}@{}}
+\toprule
+事件 & 触发条件 \\
+\midrule
+  \texttt{FF 02 Copyright} & 工程作者 \texttt{author} 非空时写；\texttt{attribution} 是另一字段，不写入 MIDI \\
+  \texttt{FF 03 TrackName} & conductor 轨为工程标题（空则 \texttt{Yeban Conductor}）；其余每轨写轨名 \\
+  \texttt{FF 05 Lyric} & 每个有歌词文本的音符写一条 \\
+  \texttt{FF 06 Marker} & 由工程段落（sections）生成：名称非空、结束 tick 大于开始 tick，同 tick 去重 \\
+  \texttt{FF 08 ProgramName} & 轨名匹配 GM 乐器名时自动写，并伴随 Program Change \\
+  \texttt{FF 51 Tempo} & 速度图（tempo map）的 tick 0 基准与变更点 \\
+  \texttt{FF 58 TimeSignature} & 拍号图的 tick 0 基准与变更点 \\
+  \texttt{FF 59 KeySignature} & 工程调号 \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+建议文件名的派生顺序是：先按 Unicode 字符截取标题前 64 个字符（含中文），再清洗（保留字母、数字、空格、\texttt{-}、\texttt{\_}，其余折成 \texttt{-}），最后 trim；清洗后为空（包括全标点/全空白标题）时回落到 \texttt{yeban}。
+导出 CC 只来自读通开启（\texttt{read\_enabled}）的自动化泳道：未开读通的泳道不写 CC。 音量自动化写 CC7，声像自动化写 CC10，MidiCc 泳道用其原控制器号。 有名字的曲式区间导出为 FF 06 marker（段落标记），在其它 DAW 里显示为一排段落标记；空名或退化区间（end\_tick $\le$ start\_tick）不写。
 
 \begin{tipbox}
 \textbf{进阶与自动化参考（无头路径与命令行导出）}：无头或装配期已定路径（NoPicker）才回落到模块路径
@@ -260,7 +390,7 @@ GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件�
 新建未保存工程落文档目录下的 \texttt{Yeban/}，文件名 \texttt{ui-export.mid}。目标
 文件已存在时，对话框装配会先问一次原生覆盖确认；NoPicker 装配按拒绝覆盖处理，
 与命令行 \texttt{--export-midi} 同一策略。要明确指定任意路径，走命令行
-\texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。
+\texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。CLI 路径的扩展名须为 \texttt{.mid} 或 \texttt{.midi}；无扩展名时自动补 \texttt{.mid}。
 \end{tipbox}
 
 导入侧，「文件 $\to$ 导入 MIDI 文件...」先弹原生文件选择框（\texttt{.mid}/
@@ -278,12 +408,40 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 注意：导入带速度的 MIDI 时，即便工程已有内容，文件的 BPM 与
 \texttt{tempo\_map} 也会被采纳：tick 0 写 \texttt{bpm}，tick $>$ 0 写变更点，
 工程里文件没有的旧速度点会被删除；已有音符绝对 tick 不变，但听感时长随新
-速度改变。拍号不同——只在空工程采纳。要直接指定来源文件，用
+速度改变。拍号不同——只在没有段落、音符、音频与自动化点的工程采纳；值域外拍号（分子 $>32$ 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并留下原因。要直接指定来源文件，用
+
+速度改变。拍号不同——只在没有任何段落、音符、音频与自动化点的工程里采纳；值域外的拍号（分子大于 32，或分母不在 1/2/4/8/16/32 之内）即使在这种工程里也不采纳，整类丢弃，并在导入摘要里留下原因。要直接指定来源文件，用
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}。
+
+导入含 SMPTE 时间分度的 MIDI 文件会在解析层被响亮拒绝（\texttt{UnsupportedTimecode}），不会悄悄换算；文件里的 SMPTE 偏移（FF 54）也被丢弃，模型没有对应字段。这与「不支持外部时间码同步」是两回事：前者是导入报错，后者是实时同步口径。 SMF format 2（Sequential）文件同样在导入时被响亮拒绝。
+导入损耗摘要的五桶 \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} 分别是读到的歌词事件总数、成功挂到音符上的、没挂上的、非 UTF-8 的与空的。 导入的 \texttt{FF 01} 文本只用于 conductor 轨名回退，不保存为可编辑事件；不支持可编辑文本事件。
 
 \subsection{MusicXML 导入：从谱面导入音符}
 
-MusicXML\index{MusicXML 导入} 导入把谱面文件转成音符：命令行用 \texttt{--import-musicxml <文件>}，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。
+MusicXML\index{MusicXML 导入} 导入把谱面文件转成音符：命令行用 \texttt{--import-musicxml <文件>}，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。 导入时谱号与调号被忽略：\texttt{key} 与 \texttt{clef} 属“已知但未实现”元素，只进 \texttt{unsupported\_elements} 计数，不影响音高解析（pitch 的 step/alter/octave 为绝对音高）；调号升降不会自动套用到无 alter 的音符，从打谱软件导出的谱面若依赖调号省略 alter，导入结果与谱面听感可能不一致。
+
+\subsection{MusicXML 导出：把工程写成谱面}
+
+MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path>}，或 MCP 工具 \texttt{yeban\_export\_musicxml}，把当前工程写成 \texttt{.musicxml} 文本。每条实际有音符的 MIDI 轨成为一个 part；被静音的片段（placement muted）不写入，轨级 mute/solo 不影响导出；速度与拍号落在 tick 0，tempo map 与 time-signature map 逐 tick 输出。音频轨与 master 轨跳过并计数；循环摆放不展开，只导出第一遍。目标已存在时拒绝覆盖，落盘走原子实现。
+
+导出局限须先知道：\texttt{attributes} 只有 \texttt{divisions} 与 \texttt{time}，不写谱号（clef）与调号（key）；\texttt{voice} 与 \texttt{staff} 恒为 1，没有大谱表双谱表拆分；slide、pitch-bend 与歌词不导出并计数。用外部软件打开时谱号由其默认决定，低音区音符会挤在高音谱表加线。
+
+夜半没有内建五线谱视图。导入有文件菜单入口，导出没有界面入口（只有 CLI 与 MCP 两面），文件菜单里找不到导出 MusicXML 属正常。
+命令行导入只在无窗口路径上执行：\texttt{--import-musicxml} 必须与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用，否则这个动作不会发生；界面导入请走「文件」菜单，不依赖该开关。
+界面没有 MusicXML 导出入口（只有导入），所以这条路仅限命令行。
+
+导入还有四条口径要知道：时长按文件自己的分辨率换算——文件里的 \texttt{divisions} 值缩放到 960 PPQ 后四舍五入（\texttt{ticks\_from\_units}），所以非网格时值会落到最近的 960 分之一格；装饰音（grace）固定 1 tick，且不推进光标。\texttt{<voice>} 与 \texttt{<staff>} 会被解析，但在把各声部合并进单一目标片段时丢弃——同一 tick 上不同声部的音符合并后就可能重叠。\texttt{.mxl}（压缩 MusicXML）只进不出，入口按扩展名选路。跳过项的透传面不一致：MCP 的 \texttt{yeban\_import\_musicxml} 带 \texttt{ignoredElements} 与 \texttt{unsupportedElements}（元素名到出现次数）；命令行与界面的 \texttt{imported-musicxml:} 回执只有音符条数、可听与被裁条数、目标与所需时长、损失读数，\textbf{不含}跳过元素明细，要逐类知道跳了什么得走 MCP。
+
+\subsection{MusicXML 导出：把片段写成谱面（单向搬运，不做排版生成）}
+
+命令行用 \texttt{--export-musicxml <path>}，MCP 用 \texttt{yeban\_export\_musicxml}。导出只搬 tick 与音高，不生成记谱排版：
+\begin{itemize}
+  \item 每个音符的 \texttt{<duration>} 就是它的 tick 数原样，不生成 \texttt{<type>}、附点和连音组。微时值与非网格时值会直接写进谱面——打谱软件打开时会看到大量不可读的时值。
+  \item 音高拼写恒用升号（C、C$\sharp$、D……），没有按调号选等音拼写的选项：降号调也会读成升号形。
+  \item 重叠音符（后一个音符起点早于光标）会被顺延到光标，并按 \texttt{overlapping-note} 计数。顺延改的是谱面位置，不改工程里的音符。
+  \item 概率、ratchet 与微时值不导出，分别计入 \texttt{note-probability-not-exported} 与 \texttt{note-ratchet-not-exported}。
+  \item \texttt{.mxl}（压缩 MusicXML）没有导出通道，只支持导入；导出恒是 \texttt{.musicxml} 文本。
+\end{itemize}
 
 \subsection{实验性的 Logic 与 ALS 导出}
 
@@ -306,8 +464,10 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
         因此不声称能被 Live 11/12 打开。
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}：把 Logic 工程
         导入成 \texttt{.yeban}，必须显式给落点。没有摆放事件的区域会按
-        provisional 轮转，损失表会列出；不要把这类区域当成精确定位。
+        暂定顺序轮转（provisional），损失表会列出；不要把这类区域当成精确定位。
 \end{itemize}
+
+ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，只进映射损失表逐条登记；指望在 Live 里保留段落色会落空，颜色须在 Live 里重设。
 
 需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：
 \begin{itemize}
@@ -318,18 +478,32 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 日常交换优先用 MIDI 与 \texttt{.yeban}，别把实验导出当成稳定格式。
 
 
+\subsection{歌词时间线（Lyrics timeline）与 LRC 导出}
+
+歌词时间线（Lyrics timeline，README 里也称「歌词轨」）是工程顶层的行级时间线 \texttt{project.lyrics}，不是 \texttt{TrackKind} 的第四种轨道，不参与混音与路由；旧工程没有这个字段时按空读。编辑入口是 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setLyrics} 操作：\texttt{lines} 与 \texttt{lrcText} 二选一，逐行给 \texttt{startTick} 与非空 \texttt{text}，且须严格升序，空歌词行非法。GUI 目前没有专用歌词编辑器，不要到菜单里找它。
+
+导出走命令行 \texttt{--export-lyrics <path.lrc>}：头标签依次为 \texttt{[ti:标题]}、作者非空时的 \texttt{[ar:作者]}、\texttt{[by:Yeban]} 与 \texttt{[offset:0]}；每行是 \texttt{[mm:ss.cc]} 时间戳加歌词，厘秒四舍五入。落盘是原子写，失败不留半成品；回执一行 \texttt{exported-lyrics: path=… bytes=… lines=…}。无词工程只输出头标签。
+
+LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \texttt{note.syllable} 汇聚出的行合并，同一 \texttt{start\_tick} 时显式行优先。
+
 \section{工程打包与归档}
 
 \texttt{.yeban} 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
-容器里，保存是原子写入（见第~\ref{ch:projects}~章）。因此「分享工程」就是发这一个 \texttt{.yeban} 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时若缺素材会直接拒绝并列出缺失的哈希。
+容器里，保存是原子写入（见第~\ref{ch:projects}~章）。因此「分享工程」就是发这一个 \texttt{.yeban} 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时缺素材分两类：音频片段引用的资产缺失（不在资产索引或字节缺失）会拒绝保存并列出缺失的哈希；采样器 SFZ/触发样本缺失则保存继续落盘，缺失记入保存回执 \texttt{missingSamples}（轨道、绑定、样本键、原因），且保存时按当前采样器绑定重收集样本、不再被引用的旧内嵌样本条目被剪枝。内嵌用户预制收集失败（引用预制缺副本或超 64 KiB）同样拒绝保存。
 
-「诊断 $\to$ 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品
+归档实际写入五类条目：\texttt{project.json}、\texttt{history.dag}（撤销链）、\texttt{proposals.json}（未合并提案）、\texttt{assets/} 资产池与 \texttt{presets/user/} 内嵌用户预制。归档保留资产池（含当前未引用的池内字节），本版本没有工程级未用资产清理入口；另存为模板才按引用剪枝。容器上限：单条目 2 GB、全归档 8 GB、膨胀比 100:1、条目数 4096，内嵌用户预制单件上限 64 KiB；超限时拒绝保存或装载。
+
+「诊断 $\to$ 导出工程诊断报告包（不含工程，默认）」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。
 
+
+需要连工程文档一起交给别人时，用同一菜单的第二项「导出工程诊断报告包（含工程文档 JSON）」，它会把工程文档 JSON 一并打进包里；默认那一项不含工程。
 
 \section{决策对比：整轨 WAV、Stems 与工程归档}
 
 同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。
+
+归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小；且保存成功不代表本机可再打开——容器写侧上限（65534 条目、单条约 4 GiB）宽于读侧（4096 条目、单条 2 GB），落入区间的文件本机重开会报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}（见第 2 章容器限额）。
 
 \begin{table}[htbp]
 \centering
@@ -340,7 +514,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
 整轨 WAV & 一份文件就能听、能发；交付与试听最直接。 & 不能分轨修改；母带/混音接手时要从头处理。 & 常见于最终交付与试听；依据是 WAV mixdown 的交付地位。 & “文件 $\to$ 导出音频 (WAV)...” ；核对帧数、真峰值与输出位置。 \\
-分轨 Stems & 每条能出信号的轨单独一份（源节点轨 + 有内容的总线/分组轨（AuxReturn 缺省跳过）；主总线/空轨/无通路轨跳过）；混音、母带与协作方能改。 & 文件多、体积大；要核对 manifest 与跳过计数。 & 常见于混音/母带交接；依据是 stems 的协作流程。 & “文件 $\to$ 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。 \\
+分轨 Stems & 每条能出信号的轨单独一份（源节点轨 + 显式 includeBuses: true 时有内容的辅助返回轨（AuxReturn 缺省跳过）；主总线/空轨/无通路轨跳过）；混音、母带与协作方能改。 & 文件多、体积大；要核对 manifest 与跳过计数。 & 常见于混音/母带交接；依据是 stems 的协作流程。 & “文件 $\to$ 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。 \\
 工程归档 & 保留工程、路由与设备状态；可回改、可复查。 & 体积最大、版本敏感；对方需要同版本夜半。 & 常见于制作归档与交接；依据是 project archive 的可恢复性。 & “文件 $\to$ 保存工程/另存为” ；连同素材与版本说明一起交付。 \\
 \bottomrule
 \end{tabular}
@@ -387,7 +561,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 \toprule
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
-MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
+MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、syllable、phonemes 六个音符字段只能经 MCP 写入，MIDI 导出时不带出（见第 4 章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
 Logic 工程 & 保留 Logic 的编曲与插件状态；Apple 生态协作方便。 & 专有格式、实验特性；对方需要 Logic，版本差异要核。 & 常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。 & CLI 实验特性 --export-logic；GUI 入口以本版为准，未编译时响亮说明。 \\
 ALS & 保留 Ableton Live 的会话与设备；电子协作方便。 & 专有格式、实验特性；版本与插件依赖强。 & 常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。 & CLI 实验特性 --export-als；GUI 入口以本版为准，未编译时响亮说明。 \\
 \bottomrule
@@ -398,7 +572,31 @@ ALS & 保留 Ableton Live 的会话与设备；电子协作方便。 & 专有格
 
 \noindent\textbf{取舍结论：}只要音符与鼓点就交 MIDI；要保留编曲与设备才交 Logic/ALS。两者都是实验特性，先确认对方的 DAW 与版本。
 
+导出只有音频与工程交换格式：没有视频容器、视频编码或帧率选项，导出不出视频文件。命令行 \texttt{--wav-frames} 里的 frames 指音频采样帧（渲染长度），与视频帧同名不同义，不要按帧率换算。
+
+\section{歌词时间轴与播放标记}
+
+\subsection{歌词时间轴与 LRC 导出}
+
+歌词时间轴挂在工程上（\texttt{project.lyrics}）：每一行是「起始 tick + 文本」。文本为空的行非法（\texttt{LyricTextEmpty}），起始 tick 必须严格升序（\texttt{LyricStartNotAscending}），时间基准是 960 PPQ。命令行用 \texttt{--export-lyrics <path.lrc>} 导出 LRC：头部写 \texttt{[ti:]}、\texttt{[ar:]}、\texttt{[by:Yeban]}、\texttt{[length:]}、\texttt{[offset:0]}，时间戳精确到厘秒并四舍五入；没有歌词的工程只写头部标签，回执里 \texttt{lines=0}。文件原子落盘，不需要显示器。
+
+歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入把歌词收进 \texttt{plan.lyrics}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。
+
+\subsection{播放标记}
+
+播放标记（\texttt{PlaybackMarker}：位置 tick + 可选名称）存在工程里，随工程保存。走带条的标记带提供添加、跳到上一个/下一个、从列表跳到指定标记、重命名与删除；每个动作都是一步撤销（模型侧是 \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}）。第 1 章「编曲区概览」提到的「段落标记」就是它们。
+
+\section{MusicXML：与记谱软件交换}
+
+\subsection{导入 MusicXML}
+导入 MusicXML 的落点回退链见本章前文的 MusicXML 导入小节；MCP 工具为 \texttt{yeban\_import\_musicxml}。
+\subsection{导出 MusicXML}
+
+命令行用 \texttt{--export-musicxml <path>}，或 MCP 工具 \texttt{yeban\_export\_musicxml}（不给 \texttt{path} 时内联回传 XML，给了就原子落盘，回执报 \texttt{path}/\texttt{bytes}/\texttt{sha256}）。规则：每条可闻且有音符的 MIDI 轨一个 part，960 PPQ，速度与拍号落在 tick 0，\texttt{tempo\_map} 与 \texttt{time\_signature\_map} 逐 tick 写出；静音的摆放、音频轨与主总线跳过并计数；循环只导第一遍；目标已存在时拒绝覆盖而不是覆盖；落盘是原子的。MusicXML 导出没有菜单项，只能在命令行或 MCP 里用。
+
 \section{帮助主题映射}
+
+\paragraph{歌词与标记的交换口径} 歌词不是轨道，而是工程顶层 \texttt{lyrics} 时间轴（每行 \texttt{start\_tick} 加文本，起始 tick 严格升序）；写入只有 MCP \texttt{setLyrics} 整表替换（\texttt{lines} 与 \texttt{lrcText} 恰好二选一），图形界面无歌词轨编辑与跟唱显示，命令行只有 \texttt{--export-lyrics} 导出 LRC、无 LRC 导入。LRC 导出汇聚时间轴行与音符 \texttt{syllable}：同摆放相邻音节间隔不超过 1 拍合成一行、静音摆放跳过、循环拷贝展开、同 tick 以时间轴行为准；导入 MIDI 歌词（FF 05）贴回音符 \texttt{syllable}、不进顶层时间轴。标记方面，导出 SMF 的 FF 06 marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 FF 06 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记。
 
 \begin{table}[htbp]
 \centering
@@ -429,3 +627,5 @@ MIDI：标准 SMF 的进出 & \texttt{export-midi-import} \\
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound 技术栏目：交付、母带与格式转换的背景阅读，补足导出前的检查顺序。
 \end{itemize}
+
+导出 Logic 工程时，元数据里的 \texttt{SurroundFormatIndex} 恒为 5，与工程实际内容无关；不要据此判断工程是环绕工程。

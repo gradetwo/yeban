@@ -54,7 +54,7 @@ unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht (nur die Z
 das Fenster wandert durch den gesamten MIDI-Bereich, und die Zahl der sichtbaren Zeilen richtet sich
 nach der Panelhöhe --- sechzehn Zeilen sind keine feste Grenze. Sichtbare Scrollbalken gibt es in der
 Rolle nicht: \texttt{Shift+Rad} oder eine horizontale Trackpad-Geste scrollt die Zeit, das einfache Rad
-verschiebt das Tonhöhenfenster, mit dem Auswahlwerkzeug (1) zieht man auf einer leeren Spur einen Auswahlrahmen, mit einem anderen Werkzeug scrollt man seitwärts, und die Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
+verschiebt das Tonhöhenfenster, \texttt{Alt+Rad} zoomt horizontal (anders als im Arrangement, wo \texttt{Alt+Rad} vertikal zoomt; \texttt{Shift+Alt+Rad} tut hier dasselbe), mit dem Auswahlwerkzeug (1) zieht man auf einer leeren Spur einen Auswahlrahmen, mit einem anderen Werkzeug scrollt man seitwärts, und die Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
 
 \subsection{Der Abspielkopf folgt der Engine}
 
@@ -65,12 +65,12 @@ Oberfläche teilt diesen Tick nur durch die Ticks pro Pixel und zieht den
 Scroll-Versatz ab, um die x-Position auf dem Bildschirm zu erhalten. Beim Abspielen
 wandert er mit der Engine; im Stillstand bleibt er dort, wo die Engine steht, und
 driftet nie mit dem Zeiger. Um ihn zu versetzen, klicken Sie ins Lineal oder setzen
-einen Timecode (die Sprachausgabe schreibt den Wert); beides geht als
+einen Timecode (der Screenreader schreibt den Wert); beides geht als
 Positionierungsanfrage an die Engine, und die Anzeige zeigt weiterhin deren Antwort.
 Ein Klick ins Rollenlineal landet auf der nächsten Taktstrichlinie, berechnet aus
 der Taktkarte; das gilt auch nach Taktartwechseln. Noten und Abspielkopf teilen
 dieselbe Ganzzahldivision und denselben Scroll-Messwert, deshalb liegen sie
-aufeinander. Der von der Sprachausgabe gelesene Timecode und die Position der Linie
+aufeinander. Der vom Screenreader gelesene Timecode und die Position der Linie
 stammen aus demselben Engine-Messwert; Zahl und Linie widersprechen sich nie.
 
 \section{Noteneingabe, Auswahl und Bewegung}
@@ -79,16 +79,20 @@ stammen aus demselben Engine-Messwert; Zahl und Linie widersprechen sich nie.
 
 Die Einführung sagt es klar: \textbf{Zifferntaste 2 ist das Zeichenwerkzeug}; klicken Sie
 auf die Rolle, und dort landet eine Note. Eine neu gezeichnete Note dauert standardmäßig
-1 Schlag. Die Ablageposition ergibt sich aus dem Klick: waagerecht für die Zeit, senkrecht
+eine Viertelnote (960 Ticks). Die Ablageposition ergibt sich aus dem Klick: waagerecht für die Zeit, senkrecht
 aus der y-Koordinate in eine Tonhöhenbahn aufgelöst. Nach dem Zeichnen ziehen Sie die Note
 mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Bleistiftwerkzeug
-(2), um die Länge zu ändern.
+(2), um die Länge zu ändern. Eine Note geht auch ohne Werkzeugwechsel: Doppelklick mit dem Auswahlwerkzeug (1) auf eine leere Spur setzt dort eine Note mit der Standardlänge von 1 Schlag, ihr Anfang auf das aktuelle Raster gerundet, genau wie beim Bleistiftklick.
 
 \paragraph{Fünf Werkzeuge (Zifferntasten 1–5)}Die Rolle hat fünf Werkzeuge, umgeschaltet mit den Zifferntasten 1–5:
 \begin{itemize}
-  \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl.
-  \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge.
+  \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl. Ausnahme: Innerhalb von 6 px an der rechten Kante einer Note ändert das Ziehen ihre Länge statt sie zu verschieben; ein Doppelklick in leeren Raum zeichnet dort eine Note.
+  \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge. Eine neu gezeichnete Note dauert standardmäßig eine Viertelnote (960 Ticks), unabhängig vom aktuellen Raster; nur ihr Anfang wird ans Raster gerastet. Gibt es keine MIDI-Spur oder keinen Clip an dieser Position, wird automatisch eine(r) erstellt (die Statuszeile meldet es) und die Note hineingeschrieben; existiert am selben Ton und Tick bereits eine Note, wird die neue abgelehnt.
   \item 3 Schere: Klicken teilt eine Note an dieser Stelle in zwei.
+
+  \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl; Doppelklick auf eine leere Spur setzt eine Note von 1 Schlag.
+  \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge.
+  \item 3 Schere: Klicken teilt eine Note an dieser Stelle in zwei; gedrückt über mehrere Noten wischen teilt jede gestreifte Note, jeder Schnitt auf das Raster gerundet, beim Loslassen in einem einzigen Commit.
   \item 4 Velocity: Auf den Velocity-Balken einer Note klicken, dann in der Velocity-Bahn darunter nach oben oder unten ziehen, um die Velocity zu ändern.
   \item 5 Radierer: Klicken auf eine Note löscht sie; über eine Reihe von Noten wischen löscht sie auf einmal, in einem einzigen Commit.
 \end{itemize}
@@ -105,9 +109,9 @@ bestehenden Auswahl hinzugefügt — bereits ausgewählte Noten bleiben ausgewä
 Das Rechteck darf bis in die Velocity-Bahn unten gezogen werden, aber nur Noten im
 aktuell sichtbaren Tonhöhenfenster werden erfasst; Tonhöhen außerhalb des Fensters
 werden nie ausgewählt, auch wenn das Rechteck sie überdeckt. Ein Klick in den leeren
-Raum ohne Ziehen leert weiterhin die Auswahl.
+Raum ohne Ziehen leert weiterhin die Auswahl. Die Mindestlänge entspricht dem aktuellen Rasterschritt; bei ausgeschalteter Rastung beträgt sie 1 Tick. Beachten Sie die Ausnahme des Auswahlwerkzeugs: Ziehen innerhalb von 6 px an der rechten Kante einer Note ändert ihre Länge, Ziehen an jeder anderen Stelle verschiebt sie; mit dem Bleistift ändert Ziehen einer vorhandenen Note überall ihre Länge.
 
-Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, die sich mit dem Theme ändert; die Füllung bleibt unverändert und richtet sich weiterhin nach der Velocity. Shift/Cmd/Ctrl+Klick auf eine Note schaltet sie einzeln zur Auswahl hinzu oder aus ihr heraus; Cmd/Ctrl+A wählt alle Noten im aktuellen Piano-Roll-Bereich aus — nur die Noten innerhalb des sichtbaren Tonhöhenfensters.
+Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, die sich mit dem Theme ändert; die Füllung bleibt unverändert und richtet sich weiterhin nach der Velocity. Shift/Cmd/Ctrl+Klick auf eine Note schaltet sie einzeln zur Auswahl hinzu oder aus ihr heraus; Cmd/Ctrl+A wählt alle Noten im aktuellen Piano-Roll-Bereich aus — die im aktuellen Roll-Viewport tatsächlich gezeichneten Noten (begrenzt sowohl durch das sichtbare Tonhöhenfenster als auch durch den horizontalen Zeit-Viewport).
 
 \begin{figure}[htbp]
 \centering
@@ -129,18 +133,20 @@ Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, 
 Drei Bedienelemente im Kopf der Rolle bestimmen, wo eine Bearbeitung landet: die
 Rasterwert-Schaltfläche (sie zeigt den aktuellen Wert, etwa \texttt{1/16}, und
 öffnet die Liste von 1/1 bis 1/64), die Modifikator-Schaltfläche (Gleichmäßig,
-Punktiert, Triolisch) und der Schalter „Piano-Roll-Einrasten“ (Ein/Aus). Gerechnet
+Punktiert, Triolisch) und der Schalter „Piano-Roll-Einrasten“ (Ein/Aus, standardmäßig an). Gerechnet
 wird in 960 PPQ: im Standard-4/4 ist ein gleichmäßiges 1/16-Raster 240 Ticks wert,
-ein punktiertes 1,5-mal so viel, ein triolisches 2/3. Die Statuszeile unten in der
+ein punktiertes 1,5-mal so viel, ein triolisches 2/3. Die Statuszeile oben in der
 Rolle zeigt „Einrasten 1/16 $\cdot$ PPQ 960 $\cdot$ Tonhöhenbereich“ und liest
 \texttt{OFF}, sobald das Einrasten aus ist.
 960 PPQ ist die Genauigkeit des Koordinatensystems: die Einraststufe folgt
 immer dem aktuellen Rasterwert, und 240 Ticks ist nur der Wert der
 vorgegebenen 1/16-Stufe, keine feste Stufe.
 
+Das Raster beruht auf festen 3840 Ticks, die je Stufe halbiert werden, unabhängig von der Taktart: Die sieben gleichmäßigen Werte sind 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) und 60 (1/64) Ticks; punktiert mal 3/2, triolisch mal 2/3.
+
 Mit eingeschaltetem Einrasten runden der Ablagepunkt des Stifts, das Ziehen und
-Ändern der Notenlänge, der Schnittpunkt der Schere, das Duplizieren und das
-Raster-Weiterschieben per Pfeiltasten auf die nächste Rasterlinie; genau zwischen
+Ändern der Notenlänge, der Schnittpunkt der Schere und das
+Raster-Weiterschieben per Pfeiltasten auf die nächste Rasterlinie; Duplizieren rundet nicht, sondern verschiebt um ein ganzes Raster (Start plus ein Raster), und bei ausgeschaltetem Einrasten ist die Rasterstufe 0, sodass die Kopie auf demselben Tick wie das Original landet und es überlappt; genau zwischen
 zwei Linien gewinnt die spätere. Während des Ziehens springt die Note als Vorschau
 von Rasterlinie zu Rasterlinie und wird erst beim Loslassen in einem Schritt
 festgeschrieben; überschreitet die Bewegung keine Linie, ändert das Loslassen
@@ -152,46 +158,100 @@ Das Quantisieren liest diesen Schalter nicht: „Noten quantisieren (Quantize)..
 derselbe Messwert wie das aktuelle Rollenraster; Noten werden auch bei
 ausgeschaltetem Einrasten darauf gezogen.
 
+Rasterstufe, Modifikator (gerade / punktiert / Triole) und Snap-Schalter sind reiner Ansichtsstand: Sie werden weder mit dem Projekt noch mit den Einstellungen gespeichert, und ein Neustart kehrt zu geradem 1/16-Raster mit aktivem Snapping zurück.
+
 \section{Velocity, Quantisieren und Tonleiter-Werkzeuge}
 
 \subsection{Velocity}
 \label{sec:ch04-velocity}
 
 In der unteren Velocity-Bahn hat jede Note einen senkrechten Balken, dessen Höhe ihre
-Velocity ist (die Anschlagstärke). Bei mehreren ausgewählten Noten ändert das Ziehen einer Velocity-Bar die Velocity aller ausgewählten Noten auf einmal (ein Schritt Rückgängig); die Rolle zeigt die Balkenhöhen in Echtzeit als Vorschau. Doppelklick auf eine Bar stellt die Standard-Velocity 100 wieder her; neu gezeichnete Noten beginnen ebenfalls bei 100. Ein numerisches Velocity-Feld erlaubt die Eingabe eines genauen Werts. In der Velocity-Bahn bestimmt die Zeigerposition direkt die absolute Velocity, 0--127: Ziehen über die Bahn hinaus wird an den Endpunkten geklemmt (oben 127, unten 0); während des Ziehens zeigt die Rolle nur eine Vorschau der Balkenhöhe --- erst beim Loslassen wird das Projekt geschrieben. Das numerische Velocity-Feld und der barrierefreie (a11y) Zugang akzeptieren ebenfalls exakte Werte von 0--127.
+Velocity ist (die Anschlagstärke). Bei mehreren ausgewählten Noten ändert das Ziehen eines Velocity-Balkens die Velocity aller ausgewählten Noten auf einmal (ein Schritt Rückgängig); die Rolle zeigt die Balkenhöhen in Echtzeit als Vorschau. Doppelklick auf einen Balken stellt die Standard-Velocity 100 wieder her; neu gezeichnete Noten beginnen ebenfalls bei 100. Ein numerisches Velocity-Feld erlaubt die Eingabe eines genauen Werts. In der Velocity-Bahn bestimmt die Zeigerposition direkt die absolute Velocity, 0--127: Ziehen über die Bahn hinaus wird an den Endpunkten geklemmt (oben 127, unten 0); während des Ziehens zeigt die Rolle nur eine Vorschau der Balkenhöhe --- erst beim Loslassen wird das Projekt geschrieben. Das numerische Velocity-Feld und der barrierefreie (a11y) Zugang akzeptieren ebenfalls exakte Werte von 0--127. Der gezogene Balken übernimmt den absoluten Wert aus der Zeigerposition; die anderen ausgewählten Noten bewegen sich um dasselbe Delta, behalten ihre Velocity-Unterschiede und werden jeweils auf 0--127 geklemmt. Die ganze Auswahl ändert sich nur, wenn der gezogene Balken zur Auswahl gehört; andernfalls ändert sich nur die gezogene Note. Sind mehrere Noten ausgewählt und gehört der doppelgeklickte Balken zur Auswahl, stellt ein Doppelklick die ganze Auswahl auf die Standard-Velocity 100 zurück. Bei Velocity 0 ist die Balkenhöhe 0 und der Balken kann nicht angeklickt werden; geben Sie über das numerische Velocity-Feld einen Wert über 0 ein. Das numerische Velocity-Feld wirkt jeweils nur auf eine Note; wählen Sie bei mehreren ausgewählten Noten zuerst nur eine aus oder passen Sie per Ziehen an.
+
+Das Ziehen einer Velocity-Säule einer Mehrfachauswahl setzt die Gruppe nicht auf den absoluten Zeigerwert: Die Gruppe folgt dem Delta der gezogenen Säule, je Note auf 0--127 begrenzt, sodass eine ungleichmäßige Auswahl ungleichmäßig bleibt und nur an den Endpunkten flach wird; eine einzelne Säule folgt weiterhin absolut der Zeigerposition. Eine auf Velocity 0 gezogene Säule ist in der Spur nicht mehr treffbar und lässt sich nicht zurückziehen; Wiederherstellung über das Velocity-Zahlenfeld, Doppelklick auf den Standardwert 100 oder Rückgängig. Der Velocity-Jitter des Humanisierens ist auf mindestens 1 begrenzt und jittert nie auf 0, anders als das Ziehen, das 0 erreichen kann.
+\paragraph{MIDI-Kanal}Klicken Sie mit der rechten Maustaste auf eine ausgewählte Note und wählen Sie Kanal +1 / Kanal -1, um ihren MIDI-Kanal schrittweise um 1 zu ändern, innerhalb von 0--15; an der Grenze bleibt er stehen und eine Meldung weist darauf hin. Eine Note, deren Kanal nie gesetzt wurde, hat keinen und folgt der Spur. Die Statuszeile zeigt den aktuellen Kanal (oder dass er der Spur folgt) und erinnert daran, dass er per Rechtsklick geändert werden kann.
+
+\subsection{Expressions-Spuren, Pitch-Bend-Kurven und MPE}
+
+Der Expressions-Bereich unten in der Rolle hat im Modell fünf Spuren: Velocity, ModWheel (CC1), Expression (CC11), Sustain (CC64) und PitchBend (0--127, 64 ist die Mitte). Die Oberfläche zeigt derzeit nur die Velocity-Spur (siehe voriger Abschnitt); die anderen vier haben keinen Umschalter in der Rolle. Punkte für CC1, CC11 und CC64 liegen auf der \texttt{midiCc}-Automationsspur der Spur (per MCP-Automation geschrieben, Werte 0--127), die Pitch-Bend-Spur landet auf einem \texttt{midiCc}-Ziel mit der internen Controller-Nummer 120; die aether-Aktion \texttt{piano-roll:expression-point} schreibt einen Pitch-Bend-Mittenpunkt (normiert 0.5, also 64) an der Abspielposition.
+
+Jede Note kann außerdem eine Pitch-Bend-Kurve \texttt{pitchBendCurve} tragen: Punkte sind (tick, cents)-Paare mit absoluten Ticks in streng aufsteigender Reihenfolge; ein wiederholter Tick wird abgelehnt (\texttt{PitchBendTicksNotAscending}), cents reichen von -1200--1200. Zwei Schreibwege: die ganze Kurve ersetzen (\texttt{setNotePitchShape} oder \texttt{pitchBendCurve} beim Anlegen der Note; leere Kurve heißt kein Bend) und einzelne Punkte hinzufügen/ändern/löschen (\texttt{setNotePitchBendPoint}: ganzzahliges cents fügt ein oder ändert, \texttt{null} löscht den Punkt an diesem Tick).
+
+Aftertouch ist eine gespaltene Fläche --- beim Import verworfen, live nutzbar: Der SMF-Import verwirft Poly-Aftertouch (0xA0) und Kanal-Aftertouch (0xD0), weil das Modell kein solches Feld hat, und der Importbericht nennt sie; Live-Kanal-Aftertouch (0xD0) wird dagegen empfangen und auf MPE-Druck abgebildet (Wert durch 127). MPE selbst hält für alle 16 Kanäle je Pitch Bend, Aftertouch-Druck (0--1) und CC74-Klangfarbe/Slide (0--1), von jeder Stimme über ihren Kanal unabhängig verbraucht; solange keine von null verschiedene MPE-Modulation ankommt, läuft es auf einem Fast Path ohne Zusatzkosten, der normales Spiel nicht verändert.
 
 \subsection{Quantisieren und Humanisieren}
 
-Bearbeiten $\to$ Noten quantisieren (Quantize)... öffnet den Quantisieren-Dialog. Im Abschnitt „Quantisieren“ wählen Sie unter „Raster-Notenwert“ 1/1 bis 1/64, schalten „Raster-Modifikator“ zwischen „Gleichmäßig / Punktiert / Triolisch“ um und stellen „Swing (0--100 \%)“ sowie „Stärke (0--100 \%)“ ein. Voreinstellung: 1/16, Gleichmäßig, Swing 0, Stärke 100; danach folgt der Raster-Notenwert dem aktuellen Raster der Rolle (der Raster-Notenwert des Dialogs ist bidirektional an das Raster der Rolle gebunden), sodass sich der Dialog mit dem Raster öffnet, das die Rolle gerade verwendet. Stärke 100 rastet vollständig ein, 0 lässt die Position unverändert. Quantisieren wirkt nur auf die aktuelle Auswahl; ohne ausgewählte Noten auf den ganzen Clip, und der Dialog zeigt vor dem Anwenden „Betrifft den ganzen Clip“ an.
+Bearbeiten $\to$ Noten quantisieren (Quantize)... öffnet den Quantisieren-Dialog. Im Abschnitt „Quantisieren“ wählen Sie unter „Raster-Notenwert“ 1/1 bis 1/64, schalten „Raster-Modifikator“ zwischen „Gleichmäßig / Punktiert / Triolisch“ um und stellen „Swing (0--100 \%)“ sowie „Stärke (0--100 \%)“ ein. Voreinstellung: 1/16, Gleichmäßig, Swing 0, Stärke 100; danach folgt der Raster-Notenwert dem aktuellen Raster der Rolle (der Raster-Notenwert des Dialogs ist bidirektional an das Raster der Rolle gebunden), sodass sich der Dialog mit dem Raster öffnet, das die Rolle gerade verwendet. Stärke 100 rastet vollständig ein, 0 lässt die Position unverändert. Quantisieren wirkt nur auf die aktuelle Auswahl; ohne ausgewählte Noten auf den ganzen Clip, und der Dialog zeigt vor dem Anwenden „Betrifft den ganzen Clip“ an. Ist kein Clip ausgewählt, werden Quantisieren und Humanisieren abgelehnt und der Dialog zeigt „Kein Clip ausgewählt: Bitte zuerst einen Clip auswählen“ an; sie wirken nie auf das ganze Projekt.
 
-Bearbeiten $\to$ Noten humanisieren... öffnet den Humanisieren-Dialog mit „Timing-Jitter (Ticks)“, „Anschlagstärke-Jitter (±n)“ und „Basis-Seed (Standard: Projekt-Seed)“, damit mechanische Ergebnisse natürlicher klingen. Die Stärke gehört nur zum Quantisieren, nicht zu den Humanisieren-Parametern. Beide wirken nur auf die aktuelle Auswahl, ohne ausgewählte Noten auf den ganzen Clip.
+Bearbeiten $\to$ Noten humanisieren... öffnet den Humanisieren-Dialog mit „Timing-Jitter (Ticks)“, „Anschlagstärke-Jitter (±n)“ und „Basis-Seed (Standard: Projekt-Seed)“, damit mechanische Ergebnisse natürlicher klingen. Die Stärke gehört nur zum Quantisieren, nicht zu den Humanisieren-Parametern. Beide wirken nur auf die aktuelle Auswahl, ohne ausgewählte Noten auf den ganzen Clip. Der Timing-Jitter ist ein Mikro-Timing-Versatz innerhalb von ±240 Micro-Ticks; Eingaben über 240 sättigen still auf ±240, und der Anschlagstärke-Jitter ist auf 0--127 begrenzt.
+
+Quantisieren und Humanisieren sind derselbe Dialog („Humanisieren $\cdot$ Quantisieren“); die beiden Menüeinträge unterscheiden sich nur darin, welcher Abschnitt beim Öffnen den Fokus erhält --- Quantisieren fokussiert den Quantisieren-Abschnitt, Humanisieren den Humanisieren-Abschnitt.
+Beide Einträge öffnen denselben Dialog; nur der Fokus beim Öffnen unterscheidet sich.
 
 Die Raster-Notenwert-Schaltfläche im Rollkopf zeigt den aktuellen Wert; in ihrer Liste wählen Sie 1/1 bis 1/64. Ganz oben steht der Schalter „Piano-Roll-Einrasten“ (Ein / Aus), und die benachbarte Schaltfläche „Raster-Modifikator umschalten“ wechselt zwischen „Gleichmäßig / Punktiert / Triolisch“. Bei ausgeschaltetem Einrasten richten Zeichnen, Ziehen, Teilen, Kopieren und Feinverschieben nicht mehr am Raster aus; Quantisieren verwendet weiterhin das im Quantisieren-Dialog gewählte Raster.
 
-\paragraph{Swing} Der Quantisieren-Dialog bietet außerdem ein Swing-Feld (0--100\%). Bei 0\% liegt das Raster gerade; bei 100\% wird die zweite Linie jedes Paares um eine halbe Rasterzelle nach hinten verschoben, dazwischen proportional. Noten rasten auf die nächstgelegene Linie ein (bei Gleichstand die spätere); bereits eingerastete Noten bleiben nur unverändert, solange Swing 0\% beträgt: bei Swing über null verschieben sich die Linien selbst, sodass Noten auf geraden Linien stehen bleiben, während Noten auf ungeraden Linien mit ihrer verzögerten Linie wandern.
+\paragraph{Humanisieren: Vorgaben und strukturiertes Modell} Im GUI-Abschnitt „Humanisieren“ betragen Zeit- und Anschlagstärken-Jitter standardmäßig je 10, und der Basis-Seed ist standardmäßig der Projekt-Seed; der Seed wird pro Spur abgeleitet, sodass derselbe Seed auf derselben Spur dasselbe Ergebnis reproduziert. Die GUI bietet nur gleichmäßigen Jitter ohne Modellwahl; MCP \texttt{humanizeClip} hat zusätzlich ein strukturiertes Modell \texttt{model=structured} (Gauß-$\sigma$ standardmäßig ein Drittel der Jitter-Amplitude, autoregressiver Koeffizient $\alpha$ standardmäßig 800‰, Maximum 950‰). Das ist eine Asymmetrie zwischen GUI und MCP: Das strukturierte Modell ist nur über MCP erreichbar.
+
+\paragraph{Swing} Der Quantisieren-Dialog bietet außerdem ein Swing-Feld (0--100\%). Bei 0\% liegt das Raster gerade; bei 100\% wird die zweite Linie jedes Paares um eine halbe Rasterzelle nach hinten verschoben, dazwischen proportional. Noten rasten auf die nächstgelegene Linie ein (bei Gleichstand die spätere); bereits eingerastete Noten bleiben nur unverändert, solange Swing 0\% beträgt: bei Swing über null verschieben sich die Linien selbst, sodass Noten auf geraden Linien stehen bleiben, während Noten auf ungeraden Linien mit ihrer verzögerten Linie wandern. Beachten Sie: Das ist nicht dieselbe Skala wie der Drum-Machine-Swing. Drum-Swing zählt in Promille, 500‰ gerade, UI-Maximum 700‰ (Generierungskern und MCP bis 1000‰); Quantisieren-Swing ist 0\% gerade und verschiebt bei 100\% um eine halbe Zelle. Nach Verschiebung bei gleicher Zellbreite umgerechnet entsprechen Quantisieren 50\% etwa Drum 625‰, 80\% etwa 700‰ und 100\% etwa 750‰, bereits über dem Drum-UI-Maximum.
 
 \screenshot{ch04-humanize-dialog}{Der Quantisieren- und Humanisieren-Dialog: Der Quantisieren-Bereich enthält Raster-Notenwert, Raster-Modifikator, Swing und Stärke; der Humanisieren-Bereich Timing-Jitter, Anschlagstärke-Jitter und Basis-Seed}
+
+Quantisieren bewegt nur den Start-Tick jeder Note; Dauern und Endpunkte werden nicht quantisiert, Notenenden lassen sich damit nicht aufräumen. Vorhandenes Microtiming wird mit der Stärke skaliert, bei Stärke 100 wird es auf 0 zurückgezogen. Humanisieren startet mit je 10 Zeit- und Velocity-Jitter, der Basissamen kommt standardmäßig aus dem \texttt{rng\_seed} des Projekts, gleicher Samen ergibt gleiches Ergebnis; Zeit-Jitter bewegt nur das Microtiming, nie den Start-Tick. Die MCP-Fläche kennt drei Gegenstücke für ganze Clips: \texttt{quantizeClip} akzeptiert nur \texttt{gridTicks} (beliebige Tickzahl ungleich null) und \texttt{strengthPermille}, ohne Swing-Feld und ohne Notenwert-Stufe; \texttt{humanizeClip} ergänzt ein \texttt{structured}-Jittermodell; \texttt{velocityShapeClip} formt Velocities in Menge, standardmäßig Komfortzone 65--95, Akzentuntergrenze 101 und Ghost-Noten 35--50.
+
+\subsection{Mikro-Timing, Humanisieren-Voreinstellungen und MCP-Stapeloperationen}
+
+Jede Note kann einen Mikro-Timing-Versatz tragen, \texttt{micro\_timing\_ticks} ($-240$ bis $+240$ Ticks, mit dem Projekt gespeichert, standardmäßig keiner): Er verschiebt nur den Klangmoment, nicht Start oder Länge der Note. Quantisieren zieht das Mikro-Timing proportional zur Stärke zurück --- bei 100\,\% wird es gelöscht, geringere Stärken behalten mehr davon; Humanisieren schreibt seinen Timing-Jitter ins Mikro-Timing (auf die harte Grenze von $\pm240$ Ticks geklemmt); die Schaltfläche „Mikro-Timing löschen“ im Rollkopf löscht es für die Auswahl (ohne Auswahl für den ganzen Clip). Über MCP liest und schreibt das Feld \texttt{microTimingTicks} von \texttt{setNoteExpression} den Wert ($-240$ bis $+240$, \texttt{null} löscht; diese Operation nimmt alle drei Ausdrucksfelder zusammen).
+
+Humanisieren-Voreinstellungen: Timing-Jitter 10 Ticks, Anschlagstärke-Jitter 10, und der Basis-Seed ist standardmäßig der Projekt-Seed; der wirksame Seed wird je Spur abgeleitet, sodass dasselbe (Seed, Spur) dasselbe Spielgefühl wiederholt, während verschiedene Spuren verschiedene Jitterfolgen erhalten. Die Quantisierstärke skaliert das Mikro-Timing proportional, und Quantisieren ändert nur Notenanfänge, nie Längen. Quantisieren und Humanisieren wirken auf die aktuelle Auswahl oder ohne ausgewählte Noten auf den ganzen Clip; ohne ausgewählten Clip verweigern sie die Ausführung und fordern auf, zuerst einen Clip zu wählen. Enthält der gewählte Clip keine Noten, meldet der Dialog, dass der gewählte Clip keine Noten enthält (die Fehlerzeile ist nicht lokalisiert und erscheint auf Chinesisch: 选中的片段里没有音符), und wendet nichts an.
+
+Stapeloperationen auf einen ganzen Clip über MCP (je ein Undo-Schritt; Ziel-Clip aus der übergeordneten \texttt{clipId}):
+\begin{itemize}
+  \item \texttt{quantizeClip}: rastet jeden Notenanfang auf das nächste Vielfache von \texttt{gridTicks} ein, \texttt{strengthPermille} standardmäßig 1000 (volles Einrasten), Mikro-Timing proportional zurückgezogen. Es gibt keinen Swing-Parameter --- eine Asymmetrie zum GUI-Dialog, in dem Swing einstellbar ist.
+  \item \texttt{humanizeClip}: fügt deterministischen Mikro-Timing-Jitter (\texttt{timeJitterTicks}, Standard 0) und Anschlagstärke-Jitter (\texttt{velocityJitter}, Standard 0) hinzu; der Seed ist Pflicht und wird je Spur abgeleitet. Das Jittermodell ist standardmäßig \texttt{uniform}; \texttt{structured} schichtet eine Gaußverteilung, autoregressives Glätten zweiter Ordnung, einen Hidden-State-Spielmodus und Langzeitkorrelation, mit Regler-Standards von 800‰ Autoregressionskoeffizient, 800‰ Hidden-State-Verweildauer, 810‰ Hurst-Exponent und 500‰ Langzeit-Mischgewicht.
+  \item \texttt{velocityShapeClip}: bildet Anschlagstärken in Rollenbänder ab --- Komfortzone standardmäßig 65--95, Akzentuntergrenze 101, Ghost-Noten 35--50; \texttt{strengthPermille} standardmäßig 1000, bandinterner \texttt{jitter} $\pm3$; der Seed ist Pflicht und wird je Spur abgeleitet.
+  \item \texttt{chordStaggerClip}: verzögert die Noten jeder Akkordgruppe mit gleichem Start nacheinander; \texttt{staggerTicks} ist der Nennschritt (1--240 Ticks, der tatsächliche Schritt variiert per Seed innerhalb von $\pm25\,\%$); die Richtung ist standardmäßig \texttt{up} (tiefe Noten zuerst), \texttt{down} stellt hohe Noten voran; zusätzlicher \texttt{jitterTicks} je Note standardmäßig 0 (0--240), über das Mikro-Timing geschrieben und auf $\pm240$ geklemmt; Einzelnotengruppen bleiben unberührt.
+  \item \texttt{invertClip}: spiegelt jede Note um \texttt{axisPitch} (Standard: Mitte des Tonhöhenbereichs des Clips); \texttt{retrogradeClip}: spiegelt die Anordnung innerhalb ihrer belegten Spanne, Längen unverändert; \texttt{transposeClip}: verschiebt jede Note um \texttt{deltaPitch} Halbtöne ($-128$ bis $127$).
+\end{itemize}
+
+\subsection{Mikrotiming, die MCP-Quantisierungsfläche und relative Velocity}
+
+Das Timing-Jitter beim Humanisieren verschiebt den Start-Tick einer Note nicht; es schreibt das Mikrotiming \texttt{micro\_timing\_ticks} jeder Note ($-240$ bis $240$ Ticks, fehlend bedeutet 0; bei 960 PPQ sind $\pm240$ Ticks eine $\pm$1/16-Note), und Wiedergabe und Export klingen bei „Start-Tick plus Mikrotiming“. Quantisieren bewegt nur die Startposition und ändert nie die Notendauer, während vorhandenes Mikrotiming je nach Stärke gegen 0 skaliert wird: bei 100\,\% Stärke wird es gelöscht, bei 0\,\% bleibt es unverändert. Die Schaltfläche „Mikrotiming löschen“ im Humanize-/Quantize-Dialog setzt das Mikrotiming im selben Bereich wie das Quantisieren zurück (Auswahl, wenn Noten ausgewählt sind, sonst der ganze Clip). Im Dialog sind Timing-Jitter und Velocity-Jitter beide standardmäßig 10; Velocity-Jitter akzeptiert 0--127 mit Ergebnis auf 1--127 begrenzt, und Timing-Jitter hat eine wirksame Obergrenze von 240 Ticks (größere Eingaben werden auf $\pm240$ abgeschnitten).
+
+Dieselben Stapeloperationen stehen auch über MCP bereit und wirken auf den ganzen, per \texttt{clipId} benannten Clip: \texttt{quantizeClip} erfordert \texttt{gridTicks} ($\ge1$; 240 ist eine Sechzehntel bei 960 PPQ), \texttt{strengthPermille} ist 0--1000, Standard 1000 (volles Einrasten); \texttt{humanizeClip} erfordert \texttt{seed}, \texttt{timeJitterTicks} und \texttt{velocityJitter} sind beide standardmäßig 0 (anders als der Dialogstandard 10), Velocity-Ergebnisse werden ebenfalls auf 1--127 begrenzt, \texttt{model} ist standardmäßig \texttt{uniform} (dasselbe gleichmäßige Jitter wie im Dialog) mit optionalem \texttt{structured}-Modell (Gauß plus autoregressive Glättung, nur MCP --- der Dialog bietet es nicht), dessen \texttt{timingStdTicks} und \texttt{velocityStd} standardmäßig die jeweilige Amplitude geteilt durch 3 sind (Minimum 1) und \texttt{arAlphaPermille} 0--950, Standard 800 ist; \texttt{velocityShapeClip} erfordert \texttt{seed} und bildet Velocities in Rollenbänder ab (Komfort \texttt{comfortMin}--\texttt{comfortMax} Standard 65--95, Akzent \texttt{accentMin} Standard 101, Ghost \texttt{ghostMin}--\texttt{ghostMax} Standard 35--50), \texttt{strengthPermille} Standard 1000 und \texttt{jitter} im Band Standard $\pm3$, Obergrenze 20; \texttt{chordStaggerClip} erfordert \texttt{seed} und \texttt{staggerTicks} (1--240), \texttt{direction} Standard \texttt{up} (tiefe Noten zuerst), \texttt{jitterTicks} Standard 0, und die Staffelung wird über das Mikrotiming unter der $\pm240$-Begrenzung geschrieben.
+
+Das Ziehen eines Velocity-Balkens bei mehreren ausgewählten Noten ist relativ: Die ganze Gruppe erhält dasselbe relative Delta, jede Note behält ihren Abstand zu den anderen und wird einzeln auf 0--127 begrenzt, statt alle auf einen Wert gezogen zu werden. Das numerische Velocity-Feld wirkt dagegen auf genau eine Note: Bei keiner oder mehreren ausgewählten Noten wird die Eingabe laut mit Begründung abgelehnt, nie still auf nur eine davon angewendet.
+
+\subsection{Rechtsklick-Menü der Piano-Roll}
+
+Ein Rechtsklick im Scrollbereich der Piano-Roll öffnet ihr Rechtsklick-Menü mit vier Einträgen: \textbf{Humanisieren...}, \textbf{Quantisieren...}, \textbf{Kanal +1}, \textbf{Kanal -1}. Humanisieren... und Quantisieren... öffnen denselben Humanisieren/Quantisieren-Dialog wie die Einträge im Menü Bearbeiten im vorangehenden Abschnitt und werden hier nicht wiederholt. Kanal +1 / -1 verschiebt den MIDI-Kanal aller ausgewählten Noten um eins nach oben oder unten, begrenzt auf 0--15; ist keine Note ausgewählt, ändert sich nichts und die Statuszeile fordert auf, zuerst Noten auszuwählen.
 
 \subsection{Tonleiter- und Akkordwerkzeuge}
 
 Die aktuelle Version bietet Tastenbezeichnungen auf den Tonhöhenbahnen als
 Tonhöhenreferenz; ob eigenständige Tonleiter-/Akkordgeneratoren existieren, hängt vom
 verwendeten Build ab — nehmen Sie keinen Eintrag an, der nicht vorhanden ist.
-Bearbeiten $\to$ Drum-Generierung\index{Drum-Generierung} (Drums)... gibt es und kann aus Stil, Komplexität und Seed
+Bearbeiten $\to$ Drum Machine\index{Drum Machine} (Drums)... gibt es und kann aus Stil, Komplexität und Seed
+bereitgestellt; Akkordnamen können in Aether angehört werden (keine Stapelgenerierung).
 einen Drum-Clip erzeugen. GUI und TUI legen dabei immer eine neue Drum-Spur an und
 installieren dort das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktuell
 angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizitem
+Trommelspur \texttt{<Stil> Drums}, installieren darauf das Standard-Drum-Kit und
+erzeugen außerdem eine Aux-Return-Spur \texttt{<Stil> Drum Bus} für die
 \texttt{trackId} nutzt eine bestehende Spur.
 
-\subsection{Trommelgenerierung: Schnellstart und Fehlerbehebung}
+Tonleiter-Einrasten gibt es nur über die Tonhöhenkorrektur (OTCP): ein GUI-Dialog plus die MCP-Werkzeuge \texttt{yeban\_correct\_pitch}, \texttt{yeban\_correct\_pitch\_job} und \texttt{yeban\_correct\_pitch\_notes}. Begriffe: \texttt{keyRoot} 0--11; \texttt{scale} nimmt acht Namen (\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}); nur \texttt{mode} \texttt{snapNotes} läuft (\texttt{regenerate}/\texttt{notesOnly} werden abgelehnt); \texttt{tuningHz} Standard 440; nur einstimmig; erst Vorschlag, dann Lieferung. Die vollständige Parametertabelle steht bei der Audiobearbeitung. Die Tonart-Schaltfläche in der Transportleiste durchläuft 31 Plätze (einschließlich keiner Vorzeichen); die Beschriftung lautet stets „Grundton Dur/Moll“, ohne Tonart „---“. Ein auf Platte geschriebener Kirchenton faltet zur übergeordneten Dur-Vorzeichnung plus \texttt{is\_minor}; die Modus-Identität wird nicht gespeichert. Die Tonart wird nur angezeigt und in der Song-Übersicht gespiegelt; sie steuert weder Einrasten noch Hervorhebung oder Transposition in der Rolle. Die Generierung über \texttt{yeban\_propose\_section} nimmt für \texttt{scale} 16 Modusnamen plus Schreibweisen wie „C minor“, normalisiert, mit Aliasen wie \texttt{ionian}=\texttt{major} und \texttt{aeolian}=\texttt{natural\_minor}; Begriffe siehe Musiktheorie Kapitel 4. Die Akkordspur ist ein fester Fünf-Block-Demostreifen Cm9/AbMaj7/Fm11/G7\#9/Cm11; die Hör-Velocity ist fest 96, spielt über die gewählte oder erste Spur (legt bei Bedarf eine an) und ignoriert die Projekttonart. Ihre Sichtbarkeit wird nicht gespeichert und öffnet wieder eingeklappt; die Akkordzelle in der Statusleiste zeigt stets (none), ohne Live-Erkennung. Die Rolle hat keine Hervorhebung in der Tonleiter, kein Falten auf die Tonleiter und kein Zeichen-Einrasten auf eine Tonleiter; Raster- und Tonleiter-Einrasten sind verschiedene Dinge. Drei Vokabulare: acht OTCP-Namen, 16 Generierungsnamen und nur Dur/Moll für die Projekttonart; dasselbe dorian erscheint als \texttt{dorian}, \texttt{dorian} und übergeordnete Dur-Vorzeichnung.
 
-„Bearbeiten $\to$ Drum-Generierung (Drums)...“ öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter \texttt{trackId} landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.
+\subsection{Drum Machine: Schnellstart und Fehlerbehebung}
 
-Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0--100), Intensität (0--100), Swing (500--700‰), Takte (1--16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.
+„Bearbeiten $\to$ Drum Machine (Drums)...“ öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter \texttt{trackId} landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.
+
+Fünf numerische Eingaben, eine Stilauswahl und ein Schalter: Stil (einer), Komplexität (0--100), Intensität (0--100), Swing (Oberfläche 500--700‰, Kern/MCP 500--1000‰), Takte (1--16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.
 
 Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zielspur bereits eine Klangquelle (Sampler oder Gerätekette), wird Ihr Kit nicht ersetzt; vorhandene Effekte derselben Familie oder Automationsspuren bleiben ebenfalls unangetastet — Benutzereinstellungen haben Vorrang.
 
-\paragraph{Fehlerbehebung Trommelgenerierung} Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „没有撤销会话，无法生成\" (diese Fehlerzeile des Dialogs ist noch nicht lokalisiert: Sie erscheint auch in der deutschen Oberfläche auf Chinesisch). Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel~\ref{ch:troubleshooting}: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.
+\paragraph{Fehlerbehebung Drum Machine} Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „没有撤销会话，无法生成\" (diese Fehlerzeile des Dialogs ist noch nicht lokalisiert: Sie erscheint auch in der deutschen Oberfläche auf Chinesisch). Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel~\ref{ch:troubleshooting}: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.
+
+Am Ende dieses Kapitels fasst der Abschnitt „Drum-Machine-Schnellstart“ das Wesentliche noch einmal kurz zusammen.
 
 \section{Überblick: häufige Aktionen}
 
@@ -200,6 +260,12 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
 
 \begin{itemize}
   \item \textbf{Zoomen und Scrollen.} Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Shift+Alt+Mausrad zoomt horizontal; die horizontalen Zoom-Schaltflächen, Shift+Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe \ref{sec:ch04-zoom}.
+  \item \textbf{Transponieren.} Wählen Sie die Noten aus; \texttt{↑}/\texttt{↓}
+  verschieben die ganze Auswahl um einen Halbton, \texttt{Shift+↑}/\texttt{Shift+↓}
+  um eine Oktave. Am Rand des Tonhöhenbereichs wird die Gruppe gemeinsam begrenzt
+  und behält ihre relative Form. Einzelheiten zum Auswählen und Ziehen
+
+  \item \textbf{Zoomen und Scrollen.} Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Alt+Mausrad (oder Shift+Alt+Mausrad) zoomt horizontal; die horizontalen Zoom-Schaltflächen, Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe \ref{sec:ch04-zoom}.
   \item \textbf{Transponieren.} Wählen Sie die Noten aus; Shift+Pfeil oben/unten
   verschiebt die Auswahl um eine Oktave. Einzelheiten zum Auswählen und Ziehen
   stehen in \ref{sec:ch04-note-drag}.
@@ -208,7 +274,13 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
   \item \textbf{Clip kopieren.} Wählen Sie im Arrangement einen fertigen MIDI-Clip und
   drücken Sie Cmd/Ctrl+D; die Kopie wird unmittelbar hinter das Original gesetzt und
   hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
-  verändern. Zurück in die Rolle führt \ref{sec:ch04-open}.
+  verändern. Mit Notenauswahl in der Rolle kopiert Cmd/Ctrl+D die ausgewählten Noten um ein ganzes Raster nach rechts (kein Runden auf die nächste Rasterlinie); bei ausgeschaltetem Einrasten ist die Rasterstufe 0, sodass die Kopie auf demselben Tick wie das Original landet und es überlappt. Zurück in die Rolle führt \ref{sec:ch04-open}.
+
+  \item \textbf{Duplizieren.} Mit einer Notenauswahl in der Rolle dupliziert Cmd/Ctrl+D die Noten, die Kopie rückt ein aktuelles Raster nach rechts; bei ausgeschaltetem Snapping ist der Rasterschritt 0, die Kopie liegt auf demselben Tick wie das Original; ohne Notenauswahl dupliziert es den im Arrangement ausgewählten Clip, die Kopie beginnt am Ende des Originals und erhält den Zusatz `` (Copy)'' im Namen. Die Kopie ist ein unabhängiger neuer Clip.
+  \item \textbf{Clip kopieren.} Wählen Sie im Arrangement einen fertigen MIDI-Clip und
+drücken Sie Cmd/Ctrl+D; die Kopie wird unmittelbar hinter das Original gesetzt und
+hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
+verändern. Zurück in die Rolle führt \ref{sec:ch04-open}.
 \end{itemize}
 
 \section{Schritt-Editing und Akkordhilfe}
@@ -220,15 +292,56 @@ das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegene
 Für Akkorde besteht der verfügbare Weg darin, mehrere Tonhöhen zum selben Zeitpunkt
 übereinander zu zeichnen und mit dem Gehör zu prüfen; automatische
 Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird nicht als
-verfügbar beschrieben.
+verfügbar beschrieben. Die harmonische Analyse steht über MCP bereit: \texttt{yeban\_propose\_section} (mit \texttt{includeMelody}) erzeugt mit \texttt{melody\_over\_chords} eine Melodie über dem \texttt{ChordSpan} des aktuellen Abschnitts; die GUI hat keinen Eintrag für die harmonische Analyse.
 
 \section{Drum-Machine-Schnellstart}
 
-Das generierte Drum-Pattern lässt sich über \texttt{Datei $\to$ Drum-Step-Raster (Pattern)...} im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt $\times$ 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.
+Das generierte Drum-Pattern lässt sich über \texttt{Bearbeiten $\to$ Drum-Schritt-Raster (Pattern)...} im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt $\times$ 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.
 
 
 
-Bearbeiten $\to$ Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter \texttt{trackId} nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.
+Bearbeiten $\to$ Drum Machine (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter \texttt{trackId} nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.
+
+\section{Tonhöhenkorrektur (OTCP)}
+
+Zum Öffnen zuerst einen Audioclip auswählen und dann „Bearbeiten $\rightarrow$ Tonhöhenkorrektur (OTCP)…“ verwenden; die MCP-Werkzeuge \texttt{yeban\_correct\_pitch} (Einreichen), \texttt{yeban\_correct\_pitch\_job} (Status abfragen) und \texttt{yeban\_correct\_pitch\_notes} (Notentabelle lesen) machen dasselbe. Die Korrektur richtet die im Clip erkannten Noten an der angegebenen Tonart und Tonleiter aus: Jede Note erhält eine Ziel-MIDI-Tonhöhe, die Abweichung wird in Cent gemessen.
+
+Parameter: \texttt{keyRoot} ist eine ganze Zahl von 0 bis 11 (C=0); \texttt{scale} ist ein Tonleitername (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} ist standardmäßig \texttt{snapNotes}, und v1 führt nur diesen Modus aus (regenerate und notesOnly sind noch nicht freigegeben); \texttt{tuningHz} ist die Referenztonhöhe, Standard 440, im Bereich (0, 20000]; \texttt{autoMerge} auf wahr gesetzt führt den Auslieferungsvorschlag automatisch zusammen; \texttt{predictOnly} auf wahr gesetzt sagt nur Noten voraus, ohne Export und ohne Auslieferung; \texttt{noteOps} ist ein Array von Objekten, das unverändert an die Notenbearbeitung weitergereicht wird.
+Die Fehlerzeilen des Schritt-Rasters werden derzeit unabhängig von der Oberflächensprache auf Chinesisch angezeigt.
+Ausführlichere Hinweise und die Fehlerbehebung stehen weiter oben in diesem Kapitel im Unterabschnitt „Trommelgenerierung: Schnellstart und Fehlerbehebung“.
+
+Ablauf: Nach dem Einreichen läuft die Korrektur in einem Hintergrund-Thread; höchstens 4 Korrekturaufträge laufen gleichzeitig, weitere Einreichungen werden laut abgelehnt. Das Einreichen liefert eine Auftragsnummer (\texttt{jobId}), einen Status und einen Belegpfad. Mit der Auftragsnummer den Status abfragen: Solange der Auftrag nicht fertig ist, liefert die Abfrage die Notentabellen vor und nach der Korrektur sowie Messwerte; nach dem Erfolg die Auslieferung abholen --- sie tauscht den Clip gegen das korrigierte Asset aus (das alte Asset bleibt erhalten, da die Historie es noch referenziert). Erneutes Abfragen baut keinen zweiten Vorschlag. Jede Zeile der Notentabelle gibt den Index, den Bereich innerhalb des Clips (Sekunden), die erkannte Tonhöhe $\rightarrow$ Ziel-MIDI-Tonhöhe, die Abweichung (Cent) und an, ob sie korrigiert wurde. Wenn beim Abfragen kein aktives Projekt geöffnet ist, bleibt die Auslieferung ausstehend; das Projekt öffnen und erneut abfragen.
+
+Hinweis: Wenn dieselbe Spur bereits eine OpenTune-Bindung für externe Effekte hat, sind Treiber und Effekt Alternativen --- eine zweite Korrektur wird abgelehnt. Ein Nur-Vorhersage-Auftrag (\texttt{predictOnly}) hat keinen Export zur Auslieferung.
+
+d ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht
+
+\subsection{Notenattributfelder}
+
+Jede Note hat 13 Felder. Tonhöhe, Velocity, Länge und Kanal (sowie die Startposition) lassen sich in diesem Fenster bearbeiten; die übrigen nur per MCP.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\hline
+\textbf{Feld} & \textbf{In der GUI editierbar} & \textbf{Standard} \\
+\hline
+\texttt{id} & Nein (Identität) & — \\
+\texttt{start\_tick} & Ja: Ziehen / Pfeiltasten & Geklickte Position \\
+\texttt{duration\_ticks} & Ja: Bleistiftziehen, Kantenziehen, Shift+$\leftarrow$/$\rightarrow$ & 960 Ticks bei neuer Note \\
+\texttt{pitch} & Ja: Ziehen / Pfeiltasten & Geklickte Tonhöhenzeile \\
+\texttt{velocity} & Ja: Velocity-Bahn / Zahlenfeld & 100 \\
+\texttt{channel} & Ja: Rechtsklick Kanal +1 / -1 & None = folgt der Spur \\
+\texttt{probability} & Nur MCP & None = löst immer aus \\
+\texttt{ratchet} & Nur MCP & None = 1 \\
+\texttt{micro\_timing\_ticks} & Nur MCP & None = 0 \\
+\texttt{slide} & Nur MCP & None \\
+\texttt{pitch\_bend\_curve} & Nur MCP & Leer = kein Bend \\
+\texttt{syllable} & Nur MCP & None \\
+\texttt{phonemes} & Nur MCP & Leer \\
+\hline
+\end{tabular}
+\end{center}
 
 \section{Zuordnung der Hilfethemen}
 
@@ -247,7 +360,8 @@ Auswählen und ziehen (eine Note ziehen / Gruppe per Tastatur) & \texttt{roll-no
 Velocity-Bahn & \texttt{roll-velocity-lane} \\
 Quantisieren und Humanisieren & \texttt{roll-quantize-humanize} \\
 Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\
-Trommelgenerierung: Schnellstart und Fehlerbehebung & \texttt{drum-generation} \\
+Drum Machine: Schnellstart und Fehlerbehebung & \texttt{drum-generation} \\
+Tonhöhenkorrektur (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}
@@ -259,3 +373,7 @@ Trommelgenerierung: Schnellstart und Fehlerbehebung & \texttt{drum-generation} \
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Offizielle Logic-Pro-Seite: Vergleichen Sie, wie Piano-Roll, Quantisierung und Drum-Editing organisiert sind, um den Produktkontext der MIDI-Bearbeitung zu ergänzen.
 \end{itemize}
+
+MIDI Learn\index{MIDI Learn} hat genau zwei Ziele: Lautstärke und Pan der ausgewählten Spur. Höchstens 64 Bindungen; eine Controllernummer bindet nur ein Ziel, eine zweite Bindung derselben Nummer auf ein anderes Ziel wird abgelehnt; die Bindung ist kanalunabhängig, Werte folgen der CC7/CC10-Kurve unabhängig von der gebundenen Nummer; Bindungen liegen in \texttt{settings.json} unter \texttt{midi\_learn\_bindings} und gelangen nie ins Projekt. Das Learn mit beliebigem Ziel (Automation-Learn-Tabelle) wird in der Oberfläche nie scharfgeschaltet und seine Bindungen werden nicht gespeichert, es wirkt also nie: nicht als funktionierende Funktion darstellen. Learn-Ansteuerung ist gedrosselt und entdoppelt gleiche Werte.
+
+Der Piano-Roll hat fünf Ausdrucksspuren: Velocity, CC1 (Modulation), CC11 (Expression), CC64 (Sustain) und Pitch Bend. Die letzten vier werden als \texttt{MidiCc}-Punkte geschrieben, Pitch Bend nutzt die Pseudo-Controllernummer 120. Der Export schreibt die Nummern unverändert, daher trägt die Pseudo-120 im exportierten SMF die Semantik All Sound Off. Beim Import geht CC7 in die Lautstärkespur, CC10 in die Pan-Spur und jeder andere CC in eine \texttt{MidiCc}-Spur; Aftertouch, Program Change und SysEx werden mit genanntem Grund verworfen.

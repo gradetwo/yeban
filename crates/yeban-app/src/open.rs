@@ -143,7 +143,7 @@ impl fmt::Display for OpenError {
                 "工程引用了 {missing_count} 个缺失资产：首个 `{hash}`（引用: {}）",
                 referenced_by.join(", ")
             ),
-            Self::PresetReference { detail } => write!(formatter, "预制引用校验失败: {detail}"),
+            Self::PresetReference { detail } => write!(formatter, "预设引用校验失败: {detail}"),
             Self::Container(ContainerError::VersionTooNew {
                 kind,
                 required,
@@ -480,16 +480,16 @@ fn validate_preset_references(
         let id = some_or_return!(
             preset_id_from_embedded_entry(entry_name),
             Err(OpenError::PresetReference {
-                detail: format!("内嵌预制条目名非法：`{entry_name}`"),
+                detail: format!("内嵌预设条目名非法：`{entry_name}`"),
             })
         );
         let preset = Preset::parse(bytes).map_err(|error| OpenError::PresetReference {
-            detail: format!("内嵌预制 `{id}` 解析失败：{error}"),
+            detail: format!("内嵌预设 `{id}` 解析失败：{error}"),
         })?;
         if preset.id != id {
             return Err(OpenError::PresetReference {
                 detail: format!(
-                    "内嵌预制条目 `{entry_name}` 里的标识是 `{}`，与条目名不符",
+                    "内嵌预设条目 `{entry_name}` 里的标识是 `{}`，与条目名不符",
                     preset.id
                 ),
             });
@@ -513,18 +513,18 @@ fn validate_preset_references(
             std::fs::metadata(&path).is_ok_and(|meta| meta.len() > USER_PRESET_READ_MAX_BYTES);
         let bytes = if too_large {
             Err(OpenError::PresetReference {
-                detail: format!("用户预制 `{id}` 超过读取上限 {USER_PRESET_READ_MAX_BYTES} 字节"),
+                detail: format!("用户预设 `{id}` 超过读取上限 {USER_PRESET_READ_MAX_BYTES} 字节"),
             })
         } else {
             std::fs::read(&path).map_err(|_| OpenError::PresetReference {
                 detail: format!(
-                    "缺用户预制 `{id}`（用户库里没有 {}），拒绝静默回干声",
+                    "缺用户预设 `{id}`（用户库里没有 {}），拒绝静默回干声",
                     path.display()
                 ),
             })
         }?;
         Preset::parse(&bytes).map_err(|error| OpenError::PresetReference {
-            detail: format!("用户预制 `{id}` 损坏：{error}"),
+            detail: format!("用户预设 `{id}` 损坏：{error}"),
         })?;
     }
     Ok(())
@@ -536,67 +536,15 @@ pub fn open_project_file(path: impl AsRef<Path>) -> Result<YebanProjectV1, OpenE
     Ok(archive.project)
 }
 
-/// 收集一个归档里所有**必须能从资产池取到字节**的引用。
+/// 收集一个归档里所有**必须能从资产池取到字节**的引用（单一定义在
+/// `yeban_model::asset_audit`，与 MCP / GUI 未引用资产读数与清理共用）。
 fn collect_asset_references(
     archive: &ProjectArchive,
 ) -> BTreeMap<yeban_model::AssetHash, BTreeSet<String>> {
-    let mut refs: BTreeMap<yeban_model::AssetHash, BTreeSet<String>> = BTreeMap::new();
-    let mut add = |hash: &yeban_model::AssetHash, label: String| {
-        refs.entry(hash.clone()).or_default().insert(label);
-    };
-
-    for (clip_id, clip) in &archive.project.clip_pool {
-        if let ClipContent::Audio { asset, .. } = &clip.content {
-            add(asset, format!("clip:{clip_id}"));
-        }
-    }
-    for (track_id, track) in &archive.project.tracks {
-        for (placement_id, placement) in &track.clips {
-            let clip = some_or_continue!(archive.project.clip_pool.get(&placement.clip_id));
-            if let ClipContent::Audio { asset, .. } = &clip.content {
-                add(
-                    asset,
-                    format!(
-                        "track:{track_id}/placement:{placement_id}/clip:{}",
-                        placement.clip_id
-                    ),
-                );
-            }
-        }
-    }
-    for (path, hash) in &archive.project.embedded_samples {
-        if let Ok(hash) = yeban_model::AssetHash::parse(hash.clone()) {
-            add(&hash, format!("embedded_samples:{path}"));
-        }
-    }
-
-    if let Ok(Some(graph)) = yeban_model::decode_history_dag(&archive.history_dag) {
-        for (commit_id, commit) in &graph.commits {
-            for (index, stamped) in commit.ops.iter().enumerate() {
-                let label = format!("history:{commit_id}/op{index}");
-                match &stamped.op {
-                    yeban_model::Op::AddClip { clip } => {
-                        if let ClipContent::Audio { asset, .. } = &clip.content {
-                            add(asset, format!("{label}/AddClip"));
-                        }
-                    }
-                    yeban_model::Op::SetClipAsset {
-                        old_asset,
-                        new_asset,
-                        ..
-                    } => {
-                        add(old_asset, format!("{label}/SetClipAsset.old"));
-                        add(new_asset, format!("{label}/SetClipAsset.new"));
-                    }
-                    yeban_model::Op::SetAsset { asset_hash, .. } => {
-                        add(asset_hash, format!("{label}/SetAsset"));
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-    refs
+    let graph = yeban_model::decode_history_dag(&archive.history_dag)
+        .ok()
+        .flatten();
+    yeban_model::asset_audit::referenced_asset_hashes(&archive.project, graph.as_ref())
 }
 
 /// 把审计出的缺口升级成**打开失败**；`None` 表示没有缺口。
@@ -702,30 +650,30 @@ const COMPAT_WRITER_IN: [&str; 9] = [
     "Projekt geschrieben von `{1}` (aktueller Build `{2}`); schema_version={3} (Leser unterstützt bis {4}); mit dem ursprünglichen Schema gelesen, keine Feldmigration",
 ];
 
-/// 兼容提示 · 迁移/补登一行（`{1}` = 项数，`{2}` = 逐条内容）。
+/// 兼容提示 · 装载处理一行（`{1}` = 项数，`{2}` = 逐条内容）。
 const COMPAT_NOTES_IN: [&str; 9] = [
-    "装载时自动迁移/补登 {1} 项：{2}",
-    "Automatic migration / back-fill on load: {1} items: {2}",
-    "Migration / complément automatique au chargement : {1} éléments : {2}",
-    "Migración / relleno automático al cargar: {1} elementos: {2}",
-    "Migração / preenchimento automático ao carregar: {1} itens: {2}",
-    "読み込み時の自動移行 / 補完：{1} 件：{2}",
-    "불러올 때 자동 이관 / 보충: {1}개 항목: {2}",
-    "Автоматическая миграция / дополнение при загрузке: {1} шт.: {2}",
-    "Automatische Migration / Nachpflege beim Laden: {1} Einträge: {2}",
+    "装载时自动处理 {1} 项：{2}",
+    "Automatic handling on load: {1} items: {2}",
+    "Traitement automatique au chargement : {1} éléments : {2}",
+    "Procesamiento automático al cargar: {1} elementos: {2}",
+    "Processamento automático ao carregar: {1} itens: {2}",
+    "読み込み時の自動処理：{1} 件：{2}",
+    "불러올 때 자동 처리: {1}개 항목: {2}",
+    "Автоматическая обработка при загрузке: {1} шт.: {2}",
+    "Automatische Verarbeitung beim Laden: {1} Einträge: {2}",
 ];
 
 /// 兼容提示 · 外层包装（`{1}` = 各行内容以“。”连接）。
 const COMPAT_WRAPPER_IN: [&str; 9] = [
-    "旧版工程兼容提示：{1}。原文件未被改写；下次保存会把迁移后的内容一并写出。",
-    "Legacy project compatibility notice: {1}. The original file was not rewritten; the migrated content will be written out together on the next save.",
-    "Avis de compatibilité de projet ancien : {1}. Le fichier d'origine n'a pas été réécrit ; le contenu migré sera écrit en même temps à la prochaine sauvegarde.",
-    "Aviso de compatibilidad de proyecto antiguo: {1}. El archivo original no se reescribió; el contenido migrado se escribirá junto con el próximo guardado.",
-    "Aviso de compatibilidade de projeto antigo: {1}. O arquivo original não foi regravado; o conteúdo migrado será escrito junto no próximo salvamento.",
-    "旧版プロジェクト互換性の注意：{1}。元のファイルは書き換えられていません。移行後の内容は次回保存時にまとめて書き出されます。",
-    "구버전 프로젝트 호환 안내: {1}. 원본 파일은 다시 쓰이지 않았습니다. 이관된 내용은 다음 저장 때 함께 기록됩니다.",
-    "Уведомление о совместимости со старым проектом: {1}. Исходный файл не перезаписан; перенесённое содержимое будет записано вместе с ним при следующем сохранении.",
-    "Kompatibilitätshinweis für Altprojekte: {1}. Die Originaldatei wurde nicht umgeschrieben; der migrierte Inhalt wird beim nächsten Speichern mitgeschrieben.",
+    "旧版工程兼容提示：{1}。原文件未被改写；下次保存会把处理后的内容一并写出。",
+    "Legacy project compatibility notice: {1}. The original file was not rewritten; the handled content will be written out together on the next save.",
+    "Avis de compatibilité de projet ancien : {1}. Le fichier d'origine n'a pas été réécrit ; le contenu traité sera écrit en même temps à la prochaine sauvegarde.",
+    "Aviso de compatibilidad de proyecto antiguo: {1}. El archivo original no se reescribió; el contenido procesado se escribirá junto con el próximo guardado.",
+    "Aviso de compatibilidade de projeto antigo: {1}. O arquivo original não foi regravado; o conteúdo processado será gravado junto no próximo salvamento.",
+    "旧版プロジェクト互換性の注意：{1}。元のファイルは書き換えられていません。処理後の内容は次回保存時にまとめて書き出されます。",
+    "구버전 프로젝트 호환 안내: {1}. 원본 파일은 다시 쓰이지 않았습니다. 처리된 내용은 다음 저장 때 함께 기록됩니다.",
+    "Уведомление о совместимости со старым проектом: {1}. Исходный файл не перезаписан; обработанное содержимое будет записано вместе с ним при следующем сохранении.",
+    "Kompatibilitätshinweis für Altprojekte: {1}. Die Originaldatei wurde nicht umgeschrieben; der aufbereitete Inhalt wird beim nächsten Speichern mitgeschrieben.",
 ];
 
 /// GUI 打开失败的**外层包装句**（`{1}` = 路径，`{2}` = `describe_open_error_in` 的正文）。

@@ -24,6 +24,8 @@ AI agent 用的 MCP\index{MCP 工具面} 工具面。它们共用同一套工程
 
 启动时敲 \texttt{yeban-tui [工程文件.yeban]}（无参数打开演示工程）；\texttt{yeban-tui --write-demo <路径>} 把内置演示工程写成 \texttt{.yeban} 文件后退出；\texttt{yeban-tui --help} 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。
 
+TUI 的剪贴板与 GUI 分开：片段与音符各有独立剪贴板（Ctrl+C 复制、Ctrl+V 粘贴、Ctrl+X 剪切，按焦点作用于片段网格或音符视图），片段粘贴落到选中轨的小节光标处，音符粘贴在音符视图内落到光标 tick；TUI 没有自动化剪贴板，且与 GUI 剪贴板不互通。
+
 \begin{table}[htbp]
 \centering
 \caption{四种入口各适合什么}
@@ -51,11 +53,21 @@ MCP & AI agent 通过工具调用编辑与查询 \\
   \item[\texttt{--open <路径>}] 直接打开指定工程（GUI 或批处理都可接）。
   \item[\texttt{--export-wav}] 导出整轨音频（按后缀支持 WAV/FLAC/MP3/OGG），可配 \texttt{--wav-frames} 指定渲染帧数、\texttt{--render-threads} 控制离线并行渲染线程数，以及 \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端并行导出分轨；可配 \texttt{--stems-track-ids} 只导按 ULID 列出的轨，并可配 \texttt{--render-threads} 控制并发度。
+  \item[\texttt{--export-lyrics <path.lrc>}] 把歌词时间线导出成 LRC（见第 8 章）；回执 \texttt{exported-lyrics:} 一行。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
+  \item[\texttt{--export-musicxml <文件>}] 把当前工程导出成 MusicXML 文本（详见导出章的「MusicXML 导出」）；每条有音符的 MIDI 轨一个部件，循环只导第一遍，目标已存在即拒绝覆盖、一个字节都不写。
   \item[\texttt{--export-song-overview}] 导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）；另提供 \texttt{--export-song-overview-html} 导出可视化 HTML 报告，以及 \texttt{--overview-score-only} 仅输出乐谱维度概览。
   \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 $\to$ 快捷键速查」同为一份快捷键策略表的判定结果）。
   \item[\texttt{--headless}] 无显示器机器上运行。
 \end{description}
+
+\subsection{界面语言：\texttt{--lang}、首启检测与就地切换}
+
+\texttt{--lang} 的取值是九个规范名 \texttt{zh-CN}、\texttt{en-US}、\texttt{fr-FR}、\texttt{es-ES}、\texttt{pt-BR}、\texttt{ja-JP}、\texttt{ko-KR}、\texttt{ru-RU}、\texttt{de-DE}，每个还带一个短别名 \texttt{zh}、\texttt{en}、\texttt{fr}、\texttt{es}、\texttt{pt}、\texttt{ja}、\texttt{ko}、\texttt{ru}、\texttt{de}；规范名与别名等价，写错按用法错误拒绝（退出码 2），不会静默回落到默认语言。
+
+启动时的语言按四级定：命令行 \texttt{--lang} ＞ 已存选择 ＞ 系统语言自动检测 ＞ \texttt{zh-CN}。自动检测本身还有一层顺序：macOS 首选界面语言 ＞ Windows 用户 locale ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}，取第一个非空的一条，只按语言段匹配（\texttt{fr\_FR.UTF-8} 与 \texttt{pt-BR} 都认），认不出就回落 \texttt{zh-CN}。只有既没给 \texttt{--lang}、也没存过选择时，检测结果才写进设置；一旦写进去，下次启动就走「已存选择」那一级，不再重新检测。
+
+运行期改语言不需要重启：在设置的语言菜单里选另一种语言后，当前窗口就地重标注——菜单、面板、状态栏，乃至自动化泳道纵轴那种随语言重算的派生文案都立刻换成新语言；选择异步存盘，下次启动沿用。本版本没有单独的区域格式（日期、数字、货币格式）设置项，这些格式跟着界面语言走，没有独立开关。
 
 \subsection{feature 门控要知道}
 
@@ -65,6 +77,34 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 构建时，调用被门控的开关会得到点名 feature 的用法错误（退出码 2），而不是静默
 忽略。实验性导出（如 \texttt{--export-als}、\texttt{--export-logic}）默认关闭，
 给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）是两条开关，不是同一条。
+
+\textbf{开发者测量腿与 PDC 读数}：往返延迟的测量腿不进产品界面，只以示例程序存在——
+\texttt{cargo run -p yeban-engine --example measure_latency -- --loopback}（七个开关、六种退出码、
+一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿的四个读数
+\texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、\texttt{pdc\_compensated\_nodes}、
+\texttt{pdc\_edge\_compensation\_max} 经 MCP stage 29 暴露。
+
+\subsection{版本、许可证与「关于」}
+
+命令行是看版本的唯一入口：\texttt{yeban-app --version}（或 \texttt{-V}）打印一行
+\texttt{yeban-app} 加版本串；它是短路命令，出现即打印并退出，不打印握手行。图形界面
+\textbf{没有}「关于」对话框，菜单里也没有这一项——核对版本请回到命令行。
+
+许可与归属是仓库根目录的三件套，缺一不可：\texttt{LICENSE} 是 GNU GPL 第 3 版正文
+（\texttt{GPL-3.0-only}）；\texttt{NOTICE.md} 是版权与归属声明（版权行，加第三方项目的
+出处与致敬，按「默认打包 / 按需获取 / 外部程序」分组）；\texttt{THIRD_PARTY_LICENSES.md}
+是依赖许可审计表，机器清单见 \texttt{docs/ledger/dependency-licenses.md}，由
+\texttt{scripts/gates/license\_inventory.py --check} 在 CI 里防止漂移。
+
+夜半\textbf{不需要激活}：没有序列号、没有授权服务器、没有试用期，装好即用全部功能。
+
+版本串与工程里的 \texttt{writer\_version} 同源：构建时若设置了
+\texttt{YEBAN\_BUILD\_VERSION} 就用它，否则用 Cargo 包版本；保存工程时写入当时写入
+程序的版本，供版本门与互操作判读。
+
+工程级还有三个归属字段：\texttt{author}（作者，缺省空串）、\texttt{license}（可选，
+例如 \texttt{GPL-3.0-only}）、\texttt{attribution}（可选，署名的 sentence case 形式）；
+素材级 \texttt{AssetMetadata.license} 是\textbf{必填}，逐条可查。
 
 \section{MCP}
 
@@ -98,7 +138,7 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 
 \subsection{工具数量别信文档里的手抄值}
 
-当前版本注册的领域 MCP 工具数为 \textbf{55 个}（10 个核心文档化工具 + 45 个扩展工具）；精确清单与后续增减仍以 \path{crates/yeban-mcp/src/tools.rs} 的常量与
+当前版本注册的领域 MCP 工具数为 \textbf{56 个}（10 个核心文档化工具 + 46 个扩展工具）；精确清单与后续增减仍以 \path{crates/yeban-mcp/src/tools.rs} 的常量与
 \path{schemas/mcp-tools.schema.json} 的 enum 现读为准。
 
 SVS 歌唱工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）是外部 Lingren SVS 服务的 MCP 客户端，
@@ -106,6 +146,85 @@ SVS 歌唱工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）是外部 
 \texttt{IO\_ERROR}，而不是 \texttt{providerUnavailable} 契约；不会假装成功。
 
 本节只讲领域 MCP（\texttt{yeban-mcp}）的两形态；UI 控制面（\texttt{yeban-ui-mcp}）是另一控制面，负责看界面与测试模式下的界面操作，不属本节范围。
+
+同步与 MIDI 输出只能在界面里操作：MCP 的 \texttt{setTransportConfig} 只收 \texttt{kind} 与节拍器开关、预备小节数、启动量化，没有时钟字段（表外键会被拒绝），MIDI 输出与时钟主机也不在 MCP 面上。
+
+MCP 的 \texttt{setTransportConfig} 三个字段全部必填：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）与 \texttt{launchQuantization}。与 GUI 口径的差异：\texttt{countInBars} 可写 0--255，而 GUI 只能在 0/1/2 间循环，菜单文案对大于 2 的值仍显示「2 小节」、溢出层显示真实值；该操作没有音量字段，每次调用都会把节拍器音量重置为 100，并清空 punch、cycle 与 playhead。
+\subsection{MCP 错误码一览}
+MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权威清单为 \texttt{crates/yeban-mcp/src/tools.rs} 的 \texttt{ErrorCode}）；先看回执的 hint，再按右列处理。
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{MCP 错误码一览（21 个）}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+错误码 & 含义与处理 \\
+\midrule
+\endfirsthead
+\toprule
+错误码 & 含义与处理 \\
+\midrule
+\endhead
+\texttt{BUSY} & 引擎正忙（已有渲染在跑）；等其结束后再重试。 \\
+\texttt{CLIP\_NOT\_FOUND} & 片段不存在；按当前工程核对片段 id。 \\
+\texttt{CONFLICT} & 合并冲突，或目标已存在；解决冲突或换一个目标——不会覆盖任何内容。 \\
+\texttt{CYCLE\_DETECTED} & 声部连接产生环路；去掉成环的连接。 \\
+\texttt{DISK\_FULL} & 写盘时磁盘已满；释放空间后重试。 \\
+\texttt{ENTITY\_NOT\_FOUND} & 所引实体（例如预设）不存在；核对标识。 \\
+\texttt{FILE\_NOT\_FOUND} & 目标工程文件不存在；核对路径。 \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & 宏索引越界；改用已有范围内的索引。 \\
+\texttt{INVALID\_FIELD\_SELECTOR} & 稀疏视图的字段选择器非法；改用可接受的字段名。 \\
+\texttt{INVALID\_PARAMETER\_RANGE} & 参数超出允许范围或形状不对；按 hint 修正。 \\
+\texttt{IO\_ERROR} & 读盘或落盘失败；核对路径、权限与磁盘——不会假装成功。 \\
+\texttt{NOT\_IMPLEMENTED} & 分发链路已就绪、领域实现尚未接线；不要重试同一调用，改走其他路线。 \\
+\texttt{NO\_ACTIVE\_PROJECT} & 当前没有活跃工程；先打开或新建工程。 \\
+\texttt{OUT\_OF\_RANGE} & 音域或发声数越界；把数值带回范围内。 \\
+\texttt{PERMISSION\_DENIED} & 运行期权限不足（不是 token/scope）；核对运行期/文件权限。 \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} 已被其他进程独占；关闭该进程或以只读方式打开。 \\
+\texttt{PROPOSAL\_NOT\_FOUND} & 提案分支不存在；核对提案 id。 \\
+\texttt{RENDER\_FAILED} & 离线渲染失败；核对渲染输入与 hint 后重试。 \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & 路由环路（schema 对 \texttt{CYCLE\_DETECTED} 的另一种写法）；去掉成环的路由。 \\
+\texttt{STYLE\_NOT\_FOUND} & 风格预设不存在；核对风格名。 \\
+\texttt{TRACK\_NOT\_FOUND} & 音轨不存在；核对音轨 id。 \\
+\bottomrule
+\end{longtable}
+\subsection{55 个工具名索引}
+下表由脚本自 \path{crates/yeban-mcp/src/tools.rs} 的 \texttt{TOOLS} 注册表（\texttt{tool\_names()}）生成，顺序与注册表一致，工具名原文照录；带 $^\dagger$ 的 4 个工具无 \texttt{yeban\_} 前缀（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}），调用时不得自行加前缀。 生成命令见本表上方源码注释；精确清单与后续增减仍以上一小节的委托句为准。
+% Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
+% Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
+% (55 names, registry order; first 10 core, remaining 45 extension.)
+\begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
+\caption{55 个领域 MCP 工具名索引（注册表顺序）}\label{tab:ch10-tool-index}\\
+\multicolumn{2}{@{}l}{\textbf{核心文档化工具（10）}} \\
+\multicolumn{2}{@{}l}{\textbf{55 个领域 MCP 工具名索引（注册表顺序）}} \\
+\endfoot
+\texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
+\texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
+\texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
+\texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
+\texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
+\multicolumn{2}{@{}l}{\textbf{扩展工具（45）}} \\
+\texttt{yeban\_undo} & \texttt{yeban\_redo} \\
+\texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
+\texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
+\texttt{yeban\_export\_midi} & \texttt{yeban\_export\_musicxml} \\
+\texttt{yeban\_import\_midi} & \texttt{yeban\_import\_musicxml} \\
+\texttt{yeban\_load\_sfz} & \texttt{yeban\_render\_sfz\_wav} \\
+\texttt{yeban\_record\_wav} & \texttt{yeban\_midi\_input\_probe} \\
+\texttt{yeban\_list\_proposals} & \texttt{yeban\_audition\_proposal} \\
+\texttt{yeban\_launch\_scene} & \texttt{yeban\_export\_stems} \\
+\texttt{yeban\_list\_instruments} & \texttt{yeban\_scan\_plugins} \\
+\texttt{yeban\_load\_plugin} & \texttt{yeban\_ara\_bind} \\
+\texttt{yeban\_ara\_query} & \texttt{yeban\_ara\_render} \\
+\texttt{yeban\_ara\_unbind} & \texttt{synthesize\_singing}$^\dagger$ \\
+\texttt{svs\_job}$^\dagger$ & \texttt{yeban\_list\_presets} \\
+\texttt{yeban\_apply\_preset} & \texttt{yeban\_save\_preset} \\
+\texttt{yeban\_preset\_bypass} & \texttt{get\_song\_overview}$^\dagger$ \\
+\texttt{yeban\_correct\_pitch} & \texttt{yeban\_correct\_pitch\_job} \\
+\texttt{yeban\_correct\_pitch\_notes} & \texttt{yeban\_move\_track} \\
+\texttt{compare\_song\_snapshots}$^\dagger$ & \texttt{yeban\_auto\_align\_tracks} \\
+\texttt{yeban\_generate\_drum\_pattern} & \texttt{yeban\_export\_logic} \\
+\texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
+\texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
+\texttt{yeban\_unfreeze\_track} &  \\
+\end{longtable}
 
 \section{帮助主题映射}
 

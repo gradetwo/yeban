@@ -4,8 +4,10 @@
 \classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》 / The Analects, Book XVII (Yang Huo)}{Übersetzung: Ritual ist nicht nur Jade und Seide; Musik ist nicht nur Glocken und Trommeln. Hinweis: Der Name eines Factory-Presets ist nur ein Einstiegspunkt — Register, Hüllkurve und Platzierung entscheiden über seine Aufgabe im Song.}
 
 Der eingebaute Poly-Synth von Yeban hat sechs werksseitige Synth-Presets. Sie teilen
-sich eine Engine: zwei Oszillatorzweige, ein vierpoliger Ladder-Tiefpass und eine
-feste ADSR; der einzige Unterschied sind die neun Parameterwerte. Dieses Kapitel
+sich eine Engine: zwei Oszillatorzweige, ein vierpoliger Ladder-Tiefpass und
+eine Amplitudenhüllkurve (Standard 5 ms / 80 ms / 0,7 / 50 ms, auf
+Engine-Ebene mit den erweiterten Schlüsseln überschreibbar); der einzige
+Unterschied sind die neun Preset-Parameterwerte. Dieses Kapitel
 geht jedes Preset mit seinen Parametern, dem typischen Einsatz und seinen Grenzen
 durch, damit ein Presetname nicht für eine eigene Synthese-Engine gehalten wird.
 
@@ -21,7 +23,7 @@ sind Preset-ID und Engine-Name. \begin{center}
   preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.6mm]}, semithick}
 ]
-  \node[core] (engine) {Eine Engine: zwei Oszillatoren + vierpoliger Tiefpass + feste ADSR};
+  \node[core] (engine) {Eine Engine: zwei Oszillatoren + vierpoliger Tiefpass + Amplitudenhüllkurve};
   \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
   \node[preset, above=8mm of engine] (o) {Warm Organ};
   \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
@@ -32,8 +34,10 @@ sind Preset-ID und Engine-Name. \begin{center}
 \end{tikzpicture}
 \end{center}
 
-Keines der sechs bietet eine einstellbare ADSR, einen LFO, eine
-Modulationsmatrix oder getrennte Hüllkurvenstufen. Es gibt nur neun Parameter:
+Keines der sechs enthält Hüllkurven-, LFO- oder Filterhüllkurven-Schlüssel;
+es gibt nur neun Preset-Parameter. Das ist die Preset-Ebene: Die Engine
+akzeptiert außerdem die 13 erweiterten Schlüssel (Kapitel 2), eine
+Modulationsmatrix fehlt dagegen wirklich:
 
 \begin{itemize}
   \item Filter: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
@@ -74,7 +78,7 @@ Sub Bass\index{Sub Bass (Preset)} & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
@@ -141,9 +145,11 @@ innerhalb eines Bettes. Zwei leicht verstimmte Zweige derselben Tabelle klingen
 dicker als ein Zweig, ohne zu einem anderen Instrument zu werden.
 
 \textbf{Grenzen}: Es ist eine Synth-Stimme, kein vollständiges Akkordbett; das
-Ausfüllen der Harmonik braucht weiterhin mehrere Spuren oder das Arrangement. Es
-gibt keine einstellbare ADSR; Attack, Decay, Sustain und Release sind fest auf
-5 ms / 80 ms / 0,7 / 50 ms eingestellt.
+Ausfüllen der Harmonik braucht weiterhin mehrere Spuren oder das Arrangement.
+Das Preset trägt keine Hüllkurven-Schlüssel, also läuft die Hüllkurve mit den
+Engine-Standards 5 ms / 80 ms / 0,7 / 50 ms; die Oberfläche hat keine
+ADSR-Regler, aber ein Projekt kann mit den erweiterten Schlüsseln
+überschreiben (Kapitel 2).
 
 \section{Warm Organ}
 
@@ -200,9 +206,12 @@ Verzierungen. Die leichte Verstimmung zwischen zwei Zweigen derselben Tabelle
 verhindert, dass der Pluck dünn klingt.
 
 \textbf{Grenzen}: Es gibt keinen separaten Pluck-Decay, keine Saitendämpfung und
-keine Hüllkurvensteuerung pro Note; die Hüllkurve bleibt die feste ADSR. Für einen
-kürzeren oder längeren Nachklang nutzt man Arrangement, Notendauer oder spätere
-Effekte; in diesem Preset gibt es keinen Pluck-Decay-Regler.
+keine Hüllkurvensteuerung pro Note; das Preset trägt keine
+Hüllkurven-Schlüssel, also läuft die Hüllkurve mit den Engine-Standards,
+sofern ein Projekt nicht die erweiterten Schlüssel schreibt (Kapitel 2). Für
+einen kürzeren oder längeren Nachklang nutzt man Arrangement, Notendauer,
+spätere Effekte oder die erweiterten Schlüssel; in diesem Preset gibt es
+keinen Pluck-Decay-Regler.
 
 \section{Sub Bass}
 

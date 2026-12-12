@@ -593,15 +593,6 @@ impl NegotiatedConfig {
         }
     }
 
-    /// ⭐ 缓冲模式的人读描述（T-FIX-71，控制面/状态行用）：固定缓冲 ⇒
-    #[must_use]
-    pub fn buffer_label(&self) -> String {
-        match self.buffer_size {
-            BufferSize::Fixed(frames) => format!("固定 {frames} 帧"),
-            BufferSize::Default => "后端默认".to_owned(),
-        }
-    }
-
     /// ⭐ **名义**单向延迟（毫秒）：固定缓冲帧数 ÷ 设备采样率。
     #[must_use]
     pub fn nominal_latency_ms(&self) -> Option<f64> {
@@ -1718,6 +1709,13 @@ pub fn callback_gap_frames(
 }
 
 /// **已经量出间隔**的跳跃帧数（纯函数；T-FIX-409）。
+///
+/// T-FIX-2016817：只有间隔超过期望周期的 **1.5 倍**才算跳跃（xrun）。
+/// 旧口径「超出期望 1 帧即记」把墙钟抖动、设备时钟与墙钟的漂移、
+/// padding 粒度量化全部记成欠载 —— 空工程、无播放无录音时计数也能
+/// 从 348 一路涨到 14951（ISS-MXJLTSRT-65F30E）。半个周期的容差吸收
+/// 这些正常误差；超过 1.5 倍意味着真的错过了回调截止期（共享模式
+/// 缓冲通常为 2 个周期，此时已逼近排空），返回超出期望的帧数。
 #[must_use]
 pub fn callback_gap_frames_for(
     elapsed: Option<Duration>,
@@ -1731,13 +1729,20 @@ pub fn callback_gap_frames_for(
     }
     let elapsed_frames = elapsed.as_nanos().saturating_mul(u128::from(sample_rate)) / 1_000_000_000;
     let elapsed_frames = u64::try_from(elapsed_frames).unwrap_or(u64::MAX);
-    elapsed_frames.saturating_sub(expected_frames)
+    if elapsed_frames > expected_frames.saturating_add(expected_frames / 2) {
+        elapsed_frames.saturating_sub(expected_frames)
+    } else {
+        0
+    }
 }
 
 /// **回调时间戳观测器**（每个输出流一个；住在 cpal 数据回调的闭包里）。
 pub struct CallbackGapObserver {
     sample_rate: u32,
     previous_playback: Option<cpal::StreamInstant>,
+    /// 上一个回调的帧数：相邻播放时间戳的间隔对应的是**上一**缓冲的
+    /// 时长，拿本次帧数当期望会在变长缓冲下系统性误报（T-FIX-2016817）。
+    previous_frames: usize,
 }
 
 impl CallbackGapObserver {
@@ -1747,18 +1752,21 @@ impl CallbackGapObserver {
         Self {
             sample_rate,
             previous_playback: None,
+            previous_frames: 0,
         }
     }
 
     /// 观察一次回调并把本次播放时间戳记为下一次的参照；返回跳跃帧数。
-    pub fn observe(&mut self, playback: cpal::StreamInstant, expected_frames: usize) -> u64 {
+    /// `frames` 是本次回调的帧数，只作下一次的期望。
+    pub fn observe(&mut self, playback: cpal::StreamInstant, frames: usize) -> u64 {
         let gap = callback_gap_frames(
             self.previous_playback,
             playback,
-            expected_frames,
+            self.previous_frames,
             self.sample_rate,
         );
         self.previous_playback = Some(playback);
+        self.previous_frames = frames;
         gap
     }
 }
@@ -2913,5 +2921,54 @@ impl std::fmt::Debug for NullBackend {
             .field("frames_rendered", &self.frames_rendered)
             .field("stats", &self.runtime.stats())
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod callback_gap_tests {
+    use super::callback_gap_frames_for;
+    use std::time::Duration;
+
+    /// 48 kHz、期望周期 480 帧（10 ms）下，墙钟抖动/设备时钟漂移造成的
+    /// 小幅超期（≤ 半个周期）不是欠载，不得计数（T-FIX-2016817：
+    /// 空工程 UI 操作期间计数从 348 涨到 14951）。
+    #[test]
+    fn jitter_and_drift_within_half_period_are_not_xruns() {
+        // 正好一个周期、超 1 帧、超 10%（漂移）、超半个周期整：都不记。
+        for elapsed_us in [10_000_u64, 10_021, 11_000, 15_000] {
+            assert_eq!(
+                callback_gap_frames_for(Some(Duration::from_micros(elapsed_us)), 480, 48_000),
+                0,
+                "elapsed {elapsed_us}us within 1.5 periods must not count as xrun"
+            );
+        }
+    }
+
+    /// 超过 1.5 个期望周期 = 真的错过回调截止期：记跳跃帧数（超出期望的部分）。
+    #[test]
+    fn missed_deadline_beyond_half_period_counts() {
+        // 25 ms = 1200 帧，期望 480 ⇒ 跳跃 720 帧。
+        assert_eq!(
+            callback_gap_frames_for(Some(Duration::from_millis(25)), 480, 48_000),
+            720
+        );
+        // 刚过 1.5 周期：721 帧 ⇒ 跳跃 241 帧。
+        assert_eq!(
+            callback_gap_frames_for(Some(Duration::from_nanos(15_020_834)), 480, 48_000),
+            241
+        );
+    }
+
+    #[test]
+    fn degenerate_inputs_are_zero() {
+        assert_eq!(callback_gap_frames_for(None, 480, 48_000), 0);
+        assert_eq!(
+            callback_gap_frames_for(Some(Duration::from_secs(1)), 0, 48_000),
+            0
+        );
+        assert_eq!(
+            callback_gap_frames_for(Some(Duration::from_secs(1)), 480, 0),
+            0
+        );
     }
 }

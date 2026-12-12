@@ -130,7 +130,9 @@ En cuanto al timbre, un solo de viento de madera suele escribir soledad, los met
 
 Un \term{punto de sincronización}{punto-de-sincronizacion} es un momento concreto de la imagen: una puerta que se abre, una hoja desenvainada, un barco que pasa. Las partituras suelen escribir acentos o pausas ahí para que música e imagen se fijen juntas. Pero fijarse demasiado puede salir mal --- igualar cada acción se convierte en \term{mickey mousing}{mickey-mousing}, y el público empieza a sonreír en el momento equivocado.
 
-Una regla útil: escribe acentos solo para los dos o tres puntos de sincronización más importantes y deja que la música corra libre en el resto. En la aplicación, trae el clip como pista de referencia, marca esos momentos en líneas de compás, y luego decide cuáles necesitan de verdad ser «golpeados».
+Una regla útil: escribe acentos solo para los dos o tres puntos de sincronización más importantes y deja que la música corra libre en el resto. Yeban no tiene pista de vídeo y no puede importar vídeo ni previsualizar imagen: mira la imagen en un reproductor externo, anota el h:m:s de los momentos clave, haz clic en el código de tiempo del transporte e introduce h:m:s para localizar, marca los puntos de sincronización en líneas de compás, usa el mapa de tempo para aterrizar los acentos y luego decide cuáles necesitan de verdad ser «golpeados».
+
+En la aplicación, los puntos de sincronización caen en marcadores de transporte: la barra de transporte (su menú de desbordamiento en una ventana estrecha) ofrece añadir marcador, marcador anterior, marcador siguiente, salto desde la lista de marcadores y renombrar marcador. El modelo de marcador \texttt{PlaybackMarker} solo tiene tres campos, \texttt{id}, \texttt{tick} y \texttt{label}; no hay tipo cue/hit, ni lectura en segundos/fotogramas, ni vínculo con un momento de la imagen. Registra primero la posición en ticks con un marcador y distingue después su propósito por el nombre.
 
 \section{Cuatro partituras, desarmadas}
 \label{sec:film-cases}
@@ -170,12 +172,14 @@ Es un recordatorio de que la sensación moderna de una partitura suele venir de 
 
 Construye en la aplicación en este orden, resolviendo un problema a la vez:
 
+También puedes partir de un preajuste de género de banda sonora: mediante \texttt{stylePreset} de MCP, elige \texttt{orchestral\_film\_score} (60--140 BPM) o \texttt{video\_game\_score} (90--176 BPM), y luego revisa motivo y plantilla en el orden siguiente.
+
 \begin{enumerate}
 \item Crea pistas: Cuerdas, Vientos, Metales, Percusión, Piano y Sintetizador (todas MIDI). Seis pistas bastan para empezar.
 \item Escribe el motivo: cuatro compases, tres a cinco notas, primero como una sola línea de piano. Haz loop y comprueba que aún puedes reconocerlo con los ojos cerrados.
 \item Haz transferencias: copia el motivo a Cuerdas y Metales sin cambiar las alturas --- solo registro y dinámica. Toca cada versión y compara la sensación.
 \item Añade peso y movimiento: notas largas en cuerdas graves, metales graves solo en puntos clave, y un ostinato en violas o pizzicato; deja que su velocidad siga a la imagen.
-\item Marca puntos de sincronización: trae el clip de referencia, marca los dos o tres momentos más importantes en líneas de compás, y luego decide cuáles necesitan de verdad un acento.
+\item Marca puntos de sincronización: ningún vídeo entra en el proyecto; anota los dos o tres momentos de imagen más importantes (h:m:s) en un reproductor externo, haz clic en el código de tiempo para localizar por h:m:s, márcalos en líneas de compás y luego decide cuáles necesitan de verdad un acento: marca solo los clave.
 \item Haz espacio: automatiza la capa de movimiento hasta cero durante unos compases, y luego devuélvela. Comprueba que la toma fija está realmente silenciosa.
 \item Resuelve: quita la percusión y deja solo Cuerdas y Piano sosteniendo el regusto del motivo. Comprueba que el motivo es más ligero y más lento que al principio.
 \end{enumerate}

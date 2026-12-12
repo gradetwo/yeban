@@ -44,6 +44,8 @@ sensible level first, then use the fader for relative balance.
 \end{tikzpicture}}
 \end{center}
 
+The diagram omits one stage: the fader sits after the inserts and before pan, so what reaches the bus is already panned stereo.
+
 ``Device-chain gain'' in the diagram is the working level inside the devices,
 not the mixer fader. Yeban currently exposes no editable input-gain knob on the
 channel strip; gain inside the device chain comes from each effect's own
@@ -68,7 +70,9 @@ Mute / solo & Boolean; default false & Audition tools; they do not delete conten
 Track meter & Normalised 0.0–1.0 & Comes from the engine 	exttt{MeterFrame}; in the dock strip, above 0.8 turns to the warning colour (per-view thresholds below) \\
 Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\
 Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\
-\texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & Currently a static display; no editable input gain or polarity-invert action is wired \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & An editable row: trim is a text input (accessibility id \texttt{track-N-trim}, committed via \texttt{mixer-trim-set}); Ø is a polarity-invert button (accessibility id \texttt{track-N-mixer-polarity-button}, default action toggles polarity) \\
+
+\texttt{trim} / \texttt{Ø} & Maximised mixer and maximised dock strip & The trim text box is editable and really writes \texttt{input\_gain\_db} (shows the dB value directly, no \texttt{IN:} prefix; with no channel-strip device it shows — and edits are loudly refused); \texttt{Ø} is a clickable polarity-invert button \\
 \hline
 \end{tabular}
 \caption{Yeban channel-strip controls and readings}
@@ -77,23 +81,22 @@ Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the contr
 
 \screenshot{mixer-channel-strip}{The mixer console is maximised and one channel strip is fully visible: name, IN/Ø, fader dB, pan, and meter.}
 
-Fader position and dB are not an exponential relationship; the travel maps
-linearly to −60.0 to +6.0 dB. Moving the fader slightly down from 0 dB changes dB
-by very little; only near the bottom of travel does it reach −60 dB. Read the
-number, not just the cap height.
+Fader travel maps linearly to dB ($-60.0$ to $+6.0$ dB at a constant rate): 0 dB sits at about 90.9\% of travel, pulling down about 9\% of travel from 0 dB reaches about $-6$ dB, and only the bottom is $-60$ dB. Read the number, not just the cap height.
 
 The track meter is a normalised value, not a dBFS number. Use it to see whether a
-signal exists and whether it is running hot; read precise peak and loudness in the control room — the control room shows precise readings for the master bus only (integrated/short-term LUFS and peak dBTP); track-level precise peak/RMS are visible only in the accessibility attributes. Warning-colour thresholds differ by view: in the dock strip the meter turns to the warning colour above 0.8; in the arrangement track rows, above 0.6 takes the middle band and above 0.8 the top band; the mixer 	exttt{LedMeter} colours by segment (green below 0.65, amber below 0.85, red at or above 0.85; flat mode uses a fixed injected colour with no threshold switch); in the control room, above 0.70 is the warning colour and above 0.85 the alert colour. The warning colour means ``near the top'', not ``already clipping''. If it stays in the warning zone, fix it
+signal exists and whether it is running hot; read precise peak and loudness in the control room — the control room shows precise readings for the master bus only (integrated/short-term LUFS and peak dBTP); track-level precise peak/RMS are visible only in the accessibility attributes; RMS is in the mixer-console meter's accessibility label only, while the lower-dock meter's accessibility label carries peak only. Warning-colour thresholds differ by view: in the dock strip the meter turns to the warning colour above 0.8; in the arrangement track rows, above 0.6 takes the middle band and above 0.8 the top band; the mixer 	exttt{LedMeter} colours by segment (green below 0.65, amber below 0.85, red at or above 0.85; flat mode uses a fixed injected colour with no threshold switch); in the control room, above 0.70 is the warning colour and above 0.85 the alert colour. The warning colour means ``near the top'', not ``already clipping''. If it stays in the warning zone, fix it
 before export.
+
+Meter scale and fader details: the normalised column maps a floor of $-120$ dBFS to 0 and 0 dBFS to 1, i.e.\ fraction $=(\mathrm{dBFS}+120)/120$; the LED red segment at $\ge0.85$ is $\ge-18$ dBFS, amber at $\ge0.65$ is $\ge-42$ dBFS, and the dock warning at 0.8 is $-24$ dBFS. The column shows the current quantum peak, not RMS or a held peak; RMS ($\tau=300$ ms) appears only in accessibility text. The engine peak-hold decays at 20 dB/s and is not shown; the LED marker line decays separately at about 12 dB/s (physical-texture mode only). Track meters tap after the fader and inserts, before sends; the master meter taps after the limiter. Overload above 0 dBFS latches: click the master meter to clear it, and stopping playback clears it automatically. After 12 consecutive ticks with no new quantum the meter is stale (greyed, text ``--''). The fader has no tick marks or scale numbers: dragging moves 0.75 dB/px, Shift-drag 0.1 dB/px, arrow keys 0.1 dB and Page keys 1.0 dB; the bottom $-60$ dB is not silence (linear gain 0.001), and while the model value may exceed the range the interface clamps to $-60$..$+6$ dB. \texttt{solo\_safe} is set from the arrangement track header: a solo-safe track stays audible while another track is soloed, but mute overrides both solo and \texttt{solo\_safe}. The strip badge shows READ when automation read is on and AUTO when lanes exist but read is off; with read on, the fader shows the automation-evaluated value.
 
 \subsection{Complete channel-strip device parameters}
 
 The fader and pan controls above are track controls; the channel strip also has
 the following device parameters. Most of them have no GUI widget in this build:
 write them through the MCP \texttt{DeviceParam} lane or edit the device
-parameters in the project. The static \texttt{IN: 0.0dB} readout is not
-\texttt{input\_gain\_db}; it is a display, while the parameter is the real trim
-before the high-pass stage.
+parameters in the project. The trim value shown when maximised is \texttt{input\_gain\_db} itself: the real input gain before the high-pass stage, shown in the editable text input (accessibility id \texttt{track-N-trim}).
+
+parameters in the project. The trim text box shows and edits \texttt{input\_gain\_db} directly (the real trim before the high-pass stage, with no \texttt{IN:} prefix; with no channel-strip device it shows — and edits are loudly refused).
 
 \begin{table}[htbp]
 \centering
@@ -103,17 +106,20 @@ before the high-pass stage.
 Parameter & Role & Range & Default \\
 \hline
 \texttt{input\_gain\_db} & Input trim before the high-pass stage & $-60$–$24$ dB & 0 dB \\
+\texttt{output\_gain\_db} & Output gain at the end of the strip (not the fader) & $-60$–$24$ dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = bypass the four-band shaping EQ; 1 = run it & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = bypass the low-pass filter; 1 = run it & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = bypass the dynamics stage; 1 = run it & 0/1 & 1 \\
 \texttt{hpf\_hz} & High-pass corner; $\le 0$ bypass, 20–1000 Hz active & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & Low-pass cutoff; 20 kHz is the transparent end & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & Low-pass resonance amount & 0–1 & 0 \\
+\texttt{drive} (alias \texttt{filter\_drive}) & Filter drive; equal-dB mapping to +36 dB pre-gain with self-compensation, unlike chain-level \texttt{tape\_drive} & 0–1 & 0 \\
 \texttt{deq\_freq} & Dynamic-EQ band centre & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & Dynamic-EQ trigger threshold (band level) & $-60$–$0$ dBFS & $-24$ dBFS \\
 \texttt{deq\_cut\_db} & Maximum dynamic-EQ cut; 0 = bypass & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & Dynamic-EQ band Q & 0.3–8 & 0.9 \\
 \texttt{deq\_ratio} & Dynamic-EQ ratio; 1 = no compression & 1–20 & 4 \\
+\texttt{strip\_width} & Stereo width (M/S scaling; 0 = mono, 2 = doubled) & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & Mono-maker corner; $\le 0$ bypass & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & M/S mid peak gain; 0 = bypass & $-60$–$24$ dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & M/S mid peak centre & 100–12000 Hz & 2000 Hz \\
@@ -177,9 +183,7 @@ level is determined by the source, the device chain, and the fader together.
         only clips sooner; relative balance does not require an overall boost.
   \item \term{Confusing monitoring volume with mix volume}: DIM/MONO/SIDE change
         only how you monitor. The master fader is project state; do not conflate them.
-  \item \term{Treating IN:0.0dB as an input-gain knob}: it is currently only a
-        static readout in the maximised mixer, with no editable action. To change
-        device gain, edit the relevant effect parameters in the device chain.
+    \item \term{Assuming the trim box is only a display}: it is editable and really writes \texttt{input\_gain\_db}, and \texttt{Ø} is a clickable polarity-invert button; with no channel-strip device the trim shows — and edits are loudly refused.
 \end{itemize}
 
 \section{Exercise}
@@ -192,6 +196,18 @@ level is determined by the source, the device chain, and the fader together.
   \item Note one section where the meter enters the 0.8 warning zone; check the device chain first, then use the fader for relative balance. Do not fix clipping with the fader.
 \end{enumerate}
 \end{exercise}
+
+\subsection{How to Read Meters and Faders}
+
+\begin{itemize}
+  \item \textbf{Bar height is a linear map, not a percentage of the ceiling.} The bar maps peak dBFS linearly from $-120$ to $0$ onto $0$ to $1$ (\texttt{peak\_fraction} in \texttt{meters.rs}; the floor is the engine's \texttt{SILENCE\_FLOOR\_DBFS}). At or below $-120$ it pins at the bottom, at or above $0$ it pins at the top, so one unit of bar height is not a fixed number of decibels and you cannot read dB back off the bar.
+  \item \textbf{The colour thresholds belong to three different widgets; do not merge them.} The LED meter turns from green to amber at $0.65$ and to red at $0.85$ (\texttt{led\_meter.slint}); channel strips and bus meters warn at $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}); the Control Room master bar changes earlier, alert red at $0.85$ and warning gold at $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Fine adjustment}: hold Shift while dragging; the travel is scaled by a $0.1$ factor (\texttt{fine-factor} in \texttt{fader.slint}).
+  \item \textbf{Keyboard steps}: $\uparrow$/$\downarrow$ move $0.1$ dB per press and PageUp/PageDown take a larger step (\texttt{FADER\_A11Y\_STEP\_DB} and \texttt{stepped\_fader\_db} in \texttt{tracks\_mixer.rs}); every write is quantised to $0.1$ dB, the same precision the strip shows.
+  \item \textbf{Typing a value}: click the dB readout on the strip to open a text field and type a number (\texttt{on\_mixer\_fader\_text}); an out-of-range value is rejected (\texttt{GainOutOfRange}) and is never silently clamped to the endpoint.
+\item \textbf{Meter ballistics}: the peak hold falls back at $20$ dB per second (the default peak release rate in \texttt{yeban-dsp/src/meter.rs}); the RMS value is a one-pole low-pass with $\tau=300$\,ms, then square-rooted (\texttt{yeban-engine/src/meter.rs}). The default detector is built for $375$ quanta per second; changing the sample rate changes the quanta rate, not these two time constants.
+\end{itemize}
+
 
 \section{Help-topic mapping for this chapter}
 

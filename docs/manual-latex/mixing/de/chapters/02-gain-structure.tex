@@ -34,6 +34,8 @@ Den Fader als universellen Lautstärkeschlüssel zu behandeln ist der häufigste
 \end{tikzpicture}}
 \end{center}
 
+Das Diagramm lasst eine Stufe aus: Der Fader liegt nach den Inserts und vor dem Panorama; am Bus kommt also bereits pannorisiertes Stereo an.
+
 „Gain der Gerätekette“ im Diagramm ist der Arbeitspegel innerhalb der Geräte, nicht der Mischpult-Fader. Yeban bietet derzeit keinen editierbaren Eingangsgain-Regler am Kanalzug; der Gain innerhalb der Gerätekette kommt aus den Parametern der jeweiligen Effekte, behandelt in Kapitel~\ref{chap:eq} und~\ref{chap:dynamics}.
 
 \section{Anzeigen am Kanalzug in Yeban}
@@ -53,7 +55,9 @@ Stumm / Solo & boolesch; Vorgabe false & Abhörwerkzeuge; sie löschen keine Inh
 Spur-Meter & normalisiert 0.0–1.0 & kommt aus dem Engine-	exttt{MeterFrame}; in der unteren Dock-Leiste wechselt es über 0.8 in die Warnfarbe (Schwellen je Ansicht unten) \\
 Master-Meter & links/rechts, je 0.0–1.0 & mit 60 Hz aus dem Master-Frame gespiegelt \\
 Abhörlautheit & integriert/kurzzeitig LUFS, Peak dBTP & im Control Room angezeigt; als EBU R128 gekennzeichnet \\
-\texttt{IN: 0.0dB} / \texttt{Ø} & sichtbar, wenn der Mixer maximiert ist & derzeit eine statische Anzeige; kein editierbarer Eingangsgain und keine Polaritätsumkehr verdrahtet \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & sichtbar, wenn der Mixer maximiert ist & eine editierbare Zeile: Trim ist ein Texteingabefeld (Barrierefreiheits-ID \texttt{track-N-trim}, übernommen via \texttt{mixer-trim-set}); Ø ist ein Schalter zur Polaritätsumkehr (Barrierefreiheits-ID \texttt{track-N-mixer-polarity-button}, Standardaktion schaltet die Polarität um) \\
+
+\texttt{trim} / \texttt{Ø} & maximierter Mixer und maximierte Dock-Leiste & Das Trim-Textfeld ist editierbar und schreibt wirklich \texttt{input\_gain\_db} (zeigt den dB-Wert direkt, kein \texttt{IN:}-Präfix; ohne Kanalzug-Gerät zeigt es — und Änderungen werden laut abgelehnt); \texttt{Ø} ist ein klickbarer Polaritätsknopf \\
 \hline
 \end{tabular}
 \caption{Regler und Anzeigen am Yeban-Kanalzug}
@@ -62,13 +66,17 @@ Abhörlautheit & integriert/kurzzeitig LUFS, Peak dBTP & im Control Room angezei
 
 \screenshot{mixer-channel-strip}{Die Mischpult-Konsole ist maximiert und ein Kanalzug vollständig sichtbar: Name, IN/Ø, Fader-dB, Pan und Meter.}
 
-Faderposition und dB stehen nicht in exponentieller Beziehung; der Weg bildet linear auf −60.0 bis +6.0 dB ab. Bewegt man den Fader von 0 dB leicht nach unten, ändert sich der dB-Wert nur sehr wenig; erst nahe dem unteren Ende des Wegs werden −60 dB erreicht. Lesen Sie die Zahl, nicht nur die Kappenhöhe.
+Der Faderweg bildet linear auf dB ab ($-60.0$ bis $+6.0$ dB mit konstanter Rate): 0 dB liegt bei etwa 90,9\,\% des Wegs, etwa 9\,\% Weg abwärts ab 0 dB erreicht etwa $-6$ dB, und erst das untere Ende ist $-60$ dB. Lesen Sie die Zahl, nicht nur die Kappenhöhe.
 
-Das Spur-Meter ist ein normalisierter Wert, keine dBFS-Zahl. Nutzen Sie es, um zu sehen, ob ein Signal existiert und ob es heiß läuft; präzise Spitzen und Lautheit lesen Sie im Control Room — der Control Room zeigt genaue Messwerte nur für den Master-Bus (integrierte/kurzzeitige LUFS und Peak dBTP); genaue Peak-/RMS-Werte auf Spurebene sind nur in den Barrierefreiheits-Attributen sichtbar. Die Warnfarben-Schwellen unterscheiden sich je nach Ansicht: in der unteren Dock-Leiste wechselt das Meter über 0.8 in die Warnfarbe; in den Spurzeilen des Arrangements liegt ab 0.6 das mittlere Band und ab 0.8 das obere Band; das 	exttt{LedMeter} des Mischpults färbt nach Segmenten (grün unter 0.65, bernsteinfarben unter 0.85, rot ab 0.85; im Flat-Modus eine feste injizierte Farbe ohne Schwellenwechsel); im Control Room gilt ab 0.70 die Warnfarbe und ab 0.85 die Alarmfarbe. Die Warnfarbe bedeutet „nahe am oberen Rand“, nicht „bereits übersteuert“. Bleibt es in der Warnzone, beheben Sie das vor dem Export.
+Das Spur-Meter ist ein normalisierter Wert, keine dBFS-Zahl. Nutzen Sie es, um zu sehen, ob ein Signal existiert und ob es heiß läuft; präzise Spitzen und Lautheit lesen Sie im Control Room — der Control Room zeigt genaue Messwerte nur für den Master-Bus (integrierte/kurzzeitige LUFS und Peak dBTP); genaue Peak-/RMS-Werte auf Spurebene sind nur in den Barrierefreiheits-Attributen sichtbar; RMS steht nur in der Barrierefreiheits-Kennzeichnung des Mischpult-Meters, während die Kennzeichnung des Meters in der unteren Dock-Leiste nur den Peak enthält. Die Warnfarben-Schwellen unterscheiden sich je nach Ansicht: in der unteren Dock-Leiste wechselt das Meter über 0.8 in die Warnfarbe; in den Spurzeilen des Arrangements liegt ab 0.6 das mittlere Band und ab 0.8 das obere Band; das 	exttt{LedMeter} des Mischpults färbt nach Segmenten (grün unter 0.65, bernsteinfarben unter 0.85, rot ab 0.85; im Flat-Modus eine feste injizierte Farbe ohne Schwellenwechsel); im Control Room gilt ab 0.70 die Warnfarbe und ab 0.85 die Alarmfarbe. Die Warnfarbe bedeutet „nahe am oberen Rand“, nicht „bereits übersteuert“. Bleibt es in der Warnzone, beheben Sie das vor dem Export.
+
+Meter-Skala und Fader-Details: Die normalisierte Säule bildet eine Untergrenze von $-120$ dBFS auf 0 und 0 dBFS auf 1 ab, also fraction $=(\mathrm{dBFS}+120)/120$; das rote LED-Segment ab $\ge0.85$ ist $\ge-18$ dBFS, Bernstein ab $\ge0.65$ ist $\ge-42$ dBFS, und die Dock-Warnung bei 0.8 ist $-24$ dBFS. Die Säule zeigt den Spitzenwert des aktuellen Quantums, nicht RMS oder einen gehaltenen Spitzenwert; RMS ($\tau=300$ ms) erscheint nur im Barrierefreiheits-Text. Die Peak-Hold der Engine fällt mit 20 dB/s und wird nicht angezeigt; die LED-Markierungslinie fällt getrennt mit etwa 12 dB/s (nur Modus physische Textur). Spur-Meter greifen nach Fader und Inserts, vor den Sends ab; das Master-Meter nach dem Limiter. Übersteuerung über 0 dBFS rastet ein: Klicken auf das Master-Meter löscht sie, Stopp der Wiedergabe löscht sie automatisch. Nach 12 aufeinanderfolgenden Ticks ohne neues Quantum ist das Meter stale (ausgegraut, Text ``--''). Der Fader hat keine Skalenstriche oder -zahlen: Ziehen bewegt 0.75 dB/px, Shift-Ziehen 0.1 dB/px, Pfeiltasten 0.1 dB und Bild-Tasten 1.0 dB; das untere $-60$ dB ist keine Stille (lineare Verstärkung 0.001), und während der Modellwert den Bereich überschreiten darf, klemmt die Oberfläche auf $-60$..$+6$ dB. \texttt{solo\_safe} wird im Arrangement-Spurkopf gesetzt: Eine solo-sichere Spur bleibt hörbar, während eine andere Spur solo ist, aber Mute überstimmt Solo und \texttt{solo\_safe}. Das Abzeichen zeigt READ bei eingeschaltetem Automations-Read und AUTO bei vorhandenen Lanes mit ausgeschaltetem Read; bei Read zeigt der Fader den automationsausgewerteten Wert.
 
 \subsection{Vollständiger Geräteparameter-Vertrag des Kanalzugs}
 
-Die folgende Tabelle listet die Geräteparameter des Kanalzugs. Die meisten haben in dieser Version keine GUI: Schreiben Sie sie über den MCP-Kanal \texttt{DeviceParam} oder bearbeiten Sie die Geräteparameter im Projekt. Die statische Anzeige \texttt{IN: 0.0dB} ist nicht \texttt{input\_gain\_db}.
+Die folgende Tabelle listet die Geräteparameter des Kanalzugs. Die meisten haben in dieser Version keine GUI: Schreiben Sie sie über den MCP-Kanal \texttt{DeviceParam} oder bearbeiten Sie die Geräteparameter im Projekt. Der beim Maximieren gezeigte Trim-Wert ist \texttt{input\_gain\_db} selbst: der echte Eingangsgain vor der Hochpassstufe, gezeigt im editierbaren Texteingabefeld (Barrierefreiheits-ID \texttt{track-N-trim}).
+
+Die folgende Tabelle listet die Geräteparameter des Kanalzugs. Die meisten haben in dieser Version keine GUI: Schreiben Sie sie über den MCP-Kanal \texttt{DeviceParam} oder bearbeiten Sie die Geräteparameter im Projekt. Das Trim-Textfeld zeigt und editiert \texttt{input\_gain\_db} direkt (kein \texttt{IN:}-Präfix; ohne Kanalzug-Gerät zeigt es — und Änderungen werden laut abgelehnt).
 
 \begin{table}[htbp]
 \centering
@@ -78,17 +86,20 @@ Die folgende Tabelle listet die Geräteparameter des Kanalzugs. Die meisten habe
 Parameter & Rolle & Bereich & Standard \\
 \hline
 \texttt{input\_gain\_db} & Eingangsverstärkung vor der Hochpassstufe & $-60$–$24$ dB & 0 dB \\
+\texttt{output\_gain\_db} & Ausgangsverstärkung am Ende des Kanalzugs (nicht der Fader) & $-60$–$24$ dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = vierbändiger Formungs-EQ aus, 1 = an & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = Tiefpass aus, 1 = an & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = Dynamikstufe aus, 1 = an & 0/1 & 1 \\
 \texttt{hpf\_hz} & Hochpass-Eckfrequenz; $\le 0$ aus, 20–1000 Hz aktiv & 0–1000 Hz & 0 \\
 \texttt{cutoff\_hz} & Tiefpass-Grenzfrequenz; 20 kHz ist das transparente Ende & 20–20000 Hz & 20000 Hz \\
 \texttt{resonance} & Resonanzbetrag des Tiefpasses & 0–1 & 0 \\
+\texttt{drive} (Alias \texttt{filter\_drive}) & Filter-Drive; dB-gleiche Abbildung auf +36 dB Vorverstärkung mit Selbstkompensation, anders als \texttt{tape\_drive} auf Kettenebene & 0–1 & 0 \\
 \texttt{deq\_freq} & Mittenfrequenz des Dynamik-EQ-Bands & 80–12000 Hz & 300 Hz \\
 \texttt{deq\_threshold\_db} & Ansprechschwelle des Dynamik-EQ (Pegel im Band) & $-60$–$0$ dBFS & $-24$ dBFS \\
 \texttt{deq\_cut\_db} & maximale Absenkung des Dynamik-EQ; 0 = aus & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & Güte des Dynamik-EQ-Bands & 0.3–8 & 0.9 \\
 \texttt{deq\_ratio} & Kompressionsverhältnis des Dynamik-EQ; 1 = keine Kompression & 1–20 & 4 \\
+\texttt{strip\_width} & Stereobreite (M/S-Skalierung; 0 = Mono, 2 = verdoppelt) & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & Eckfrequenz des Mono-Makers; $\le 0$ aus & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & M/S-Mitten-Peak-Verstärkung; 0 = aus & $-60$–$24$ dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & Mitte des M/S-Mitten-Peaks & 100–12000 Hz & 2000 Hz \\
@@ -97,6 +108,14 @@ Parameter & Rolle & Bereich & Standard \\
 \caption{Vollständiger Geräteparameter-Vertrag des Yeban-Kanalzugs}
 \label{tab:channel-strip-device-params}
 \end{table}
+
+Die drei \texttt{*\_enabled}-Felder sind Stufenschalter, kein zweiter
+Satz von Schaltflächen: 1 ist die Vorgabe und führt die Stufe aus; 0 umgeht
+sie. Der Hochpass nutzt die Frequenz als Ein/Aus-Sentinel, 0 bedeutet also
+Bypass und 20 Hz ist ein echtes Filter, kein „Aus“. Die dynamische EQ-Stufe
+sitzt nach dem formenden EQ und vor dem Tiefpass; ihre vier
+\texttt{deq\_*}-Felder plus \texttt{deq\_cut\_db} sind getrennt vom
+vierbändigen formenden EQ in Kapitel~\ref{chap:eq}.
 
 \section{Drei Prinzipien der Aussteuerung}
 
@@ -124,7 +143,7 @@ Parameter & Rolle & Bereich & Standard \\
   \item \term{Übersteuerung mit dem Fader reparieren}: der Fader kann nur die Größe eines bereits übersteuerten Signals ändern; er kann die Wellenform nicht wiederherstellen.
   \item \term{Alle Fader hochschieben}: gehen alle Spuren auf +6 dB, übersteuert der Master-Bus nur früher; relative Balance braucht keine Gesamtanhebung.
   \item \term{Abhörlautstärke mit Mixlautstärke verwechseln}: DIM/MONO/SIDE ändern nur, wie Sie abhören. Der Master-Fader ist Projektzustand; verwechseln Sie beides nicht.
-  \item \term{IN:0.0dB als Eingangsgain-Regler behandeln}: es ist derzeit nur eine statische Anzeige im maximierten Mixer, ohne editierbare Aktion. Um den Geräte-Gain zu ändern, bearbeiten Sie die relevanten Effektparameter in der Gerätekette.
+    \item \term{Annehmen, das Trim-Feld sei nur eine Anzeige}: Es ist editierbar und schreibt wirklich \texttt{input\_gain\_db}, und \texttt{Ø} ist ein klickbarer Polaritätsknopf; ohne Kanalzug-Gerät zeigt das Trim — und Änderungen werden laut abgelehnt.
 \end{itemize}
 
 \section{Übung}
@@ -137,6 +156,18 @@ Parameter & Rolle & Bereich & Standard \\
   \item Einen Abschnitt notieren, in dem das Meter in die 0.8-Warnzone gerät; zuerst die Gerätekette prüfen, dann den Fader für die relative Balance nutzen. Übersteuerung nicht mit dem Fader reparieren.
 \end{enumerate}
 \end{exercise}
+
+\subsection{Pegelanzeigen und Fader richtig lesen}
+
+\begin{itemize}
+  \item \textbf{Die Balkenhohe ist eine lineare Abbildung, kein Prozentwert bis zur Obergrenze.} Der Balken bildet den Spitzenwert in dBFS linear von $-120$ bis $0$ auf $0$ bis $1$ ab (\texttt{peak\_fraction} in \texttt{meters.rs}; die Untergrenze ist der \texttt{SILENCE\_FLOOR\_DBFS} der Engine). Bei $-120$ und darunter bleibt er unten, bei $0$ und daruber oben; ein Balkenschritt entspricht also keiner festen Dezibelzahl, und aus dem Balken lasst sich kein dB zuruckrechnen.
+  \item \textbf{Die Farbschwellen gehoren zu drei verschiedenen Bauteilen; nicht vermischen.} Das LED-Meter wechselt bei $0.65$ von Grun auf Amber und bei $0.85$ auf Rot (\texttt{led\_meter.slint}); Kanalzug und Bus-Meter warnen bei $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}); der Master-Balken im Control Room reagiert fruher, Alarm-Rot bei $0.85$, Warn-Gold bei $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Feinregelung}: Shift beim Ziehen halten; der Weg wird mit Faktor $0.1$ skaliert (\texttt{fine-factor} in \texttt{fader.slint}).
+  \item \textbf{Tastaturschritte}: $\uparrow$/$\downarrow$ um $0.1$ dB pro Druck, PageUp/PageDown um einen grosseren Schritt (\texttt{FADER\_A11Y\_STEP\_DB} und \texttt{stepped\_fader\_db} in \texttt{tracks\_mixer.rs}); jeder Schreibvorgang wird auf $0.1$ dB quantisiert, dieselbe Genauigkeit, die der Kanalzug anzeigt.
+  \item \textbf{Wert eintippen}: Klicken Sie die dB-Anzeige im Kanalzug an, um ein Textfeld zu offnen und eine Zahl zu tippen (\texttt{on\_mixer\_fader\_text}); ein Wert ausserhalb des Bereichs wird abgelehnt (\texttt{GainOutOfRange}) und nie stillschweigend auf den Endpunkt geklemmt.
+\item \textbf{Meter-Ballistik}: Die Spitzenhaltung fallt mit $20$ dB pro Sekunde zuruck (Standard-Rücklauf in \texttt{yeban-dsp/src/meter.rs}); der RMS-Wert lauft durch einen Tiefpass erster Ordnung mit Zeitkonstante $\tau=300$\,ms und wird dann radiziert (\texttt{yeban-engine/src/meter.rs}). Der Standarddetektor ist fur $375$ Quanten pro Sekunde ausgelegt; eine andere Abtastrate andert die Quantenrate, nicht diese beiden Zeitkonstanten.
+\end{itemize}
+
 
 \section{Zuordnung der Hilfethemen für dieses Kapitel}
 

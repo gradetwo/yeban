@@ -7,7 +7,7 @@ A synth computes sound; a sampled instrument plays recordings. Yeban's sampling 
 
 \section{What SFZ is, and what it is not}
 
-SFZ is a text definition file. It does not contain PCM, and it does not pack a whole sample library into the project; it lists regions and sample paths. Yeban parses the SFZ, flattens the region table into a playable instrument, and chooses regions by note and velocity. The project stores only the path of the SFZ bound to a track, so the project file stays small, but moving machines, deleting a library, or relocating samples can break that path.
+SFZ is a text definition file. It does not contain PCM, and it does not pack a whole sample library into the project; it lists regions and sample paths. Yeban parses the SFZ, flattens the region table into a playable instrument, and chooses regions by note and velocity. The project stores only the path of the SFZ bound to a track, so the project file stays small, but moving machines, deleting a library, or relocating samples can break that path. When a project is opened with missing samples, the Missing-Sounds Rescue Panel appears (see the user guide, chapter 11, section “Missing-Sounds Rescue Panel”).
 
 Only one main source sounds on a track: the dispatch order is \textbf{drum machine > SFZ > poly synth}. If a track carries a drum machine, an SFZ, and a synth at once, the drum machine wins and the other two are ignored. That is the established "one main source per track" rule, not a bug.
 
@@ -67,6 +67,20 @@ The root key determines transposition. If a sample was recorded at C3 but \textt
 
 Velocity response comes from \texttt{amp\_veltrack} (default 100\%, range $-100$–$100$) plus an optional \texttt{amp\_velcurve\_N} point table; key-dependent loudness comes from \texttt{amp\_keytrack} (default 0 dB/key, range $-96$–$12$). Most libraries need neither changed; if an entire velocity layer is too loud or soft, inspect the library first, then consider changing the Yeban side.
 
+\subsection{Mapping defaults, round-robin, crossfades and keyswitches}
+
+\begin{itemize}
+  \item \textbf{Mapping defaults and the \texttt{key=} shorthand}: \texttt{lokey}/\texttt{hikey} default to 0/127, \texttt{lovel}/\texttt{hivel} to 0/127, \texttt{pitch\_keycenter} to 60, and \texttt{lochan}/\texttt{hichan} to 1/16; a region that only sets \texttt{sample} triggers on every key at every velocity. \texttt{key=} derives three values at once: \texttt{lokey}, \texttt{hikey} and \texttt{pitch\_keycenter} all take that value (an explicitly written opcode wins); a region with \texttt{key=-1} is not triggered by notes.
+  \item \textbf{Pitch tracking}: \texttt{pitch\_keytrack} defaults to 100 cents per key (one semitone per key away from the root); set it to 0 and every key plays the same pitch. \texttt{transpose} spans $-127$--$127$ semitones and \texttt{tune} $-100$--$100$ cents; \texttt{amp\_keytrack} raises or lowers loudness by keyboard position, anchored at \texttt{amp\_keycenter} (default 60).
+  \item \textbf{Round-robin and the random gate}: \texttt{seq\_position}/\texttt{seq\_length} both default to 1, and \texttt{seq\_length=1} opts out of round-robin. Each pitch has its own occurrence counter; the current position is the counter modulo \texttt{seq\_length} plus one, and only regions whose \texttt{seq\_position} equals that position sound. If no region matches the position, the first round-robin region sounds as a fallback instead of silence. \texttt{lorand}/\texttt{hirand} form a random gate: the region sounds only when \texttt{rand} falls in $[\texttt{lorand},\texttt{hirand})$. That \texttt{rand} is a deterministic hash of occurrence, note and channel, not true randomness, so offline re-renders are reproducible; \texttt{amp\_random} and \texttt{offset\_random} share the same \texttt{rand} for a given trigger.
+  \item \textbf{Crossfades}: \texttt{xfin\_*}/\texttt{xfout\_*} scale a region's volume along three axes in two directions -- key, velocity and CC (\texttt{xfin\_lokey}/\texttt{xfin\_hikey}, \texttt{xfin\_lovel}/\texttt{xfin\_hivel}, \texttt{xfin\_loccN}/\texttt{xfin\_hiccN} and the matching \texttt{xfout\_} forms). The curves \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} take \texttt{gain} or \texttt{power}, defaulting to \texttt{power}; endpoint defaults are 0/0 for fade-in and 127/127 for fade-out, so nothing happens until you widen the range. Crossfades blend layers smoothly, unlike the hard \texttt{lovel}/\texttt{hivel} edge: outside a hard edge a region never triggers, while inside a crossfade zone both layers sound in proportion.
+  \item \textbf{Trigger modes and keyswitches}: \texttt{trigger} takes five values -- \texttt{attack} (the default, on key press), \texttt{release} (on key release, deferred until the sustain pedal lifts), \texttt{release\_key} (on key release, ignoring the pedal), \texttt{first} (on press while no other note is held) and \texttt{legato} (on press while another note is held). The keyswitch opcodes \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey} (default 0)/\texttt{sw\_hikey} (default 127)/\texttt{sw\_down}/\texttt{sw\_up} are parsed, but runtime switching is not wired up yet: pressing a switch key does not change the articulation. A region with \texttt{sw\_down}, or whose \texttt{sw\_last} differs from \texttt{sw\_default} (including a missing \texttt{sw\_default}), never sounds; only the default articulation where \texttt{sw\_last} equals \texttt{sw\_default} (or a lone \texttt{sw\_up}) can be heard. A keyswitch library in Yeban therefore plays only its default articulation -- that is not operator error.
+  \item \textbf{Exclusive groups and polyphony limits}: \texttt{group} assigns a region to a group and \texttt{off\_by} names the group whose voices this region stops when it triggers (\texttt{off\_by=0} stops nothing), the usual open/closed hi-hat pairing. \texttt{note\_polyphony} caps simultaneous voices of the same pitch within a group and \texttt{polyphony} caps the whole group; 0 or absent means unlimited for both. These are region-level limits, separate from the per-track 16-voice pool stealing old voices when full.
+\end{itemize}
+\subsection{Trigger and loop modes}
+\label{sec:sfz-trigger-loop}
+\texttt{loop\_mode} decides how the sample sustains: \texttt{no\_loop} (default) plays to the end or to note-off, \texttt{one\_shot} plays to the end and ignores note-off, \texttt{loop\_continuous} loops through the release, and \texttt{loop\_sustain} loops only while the note or pedal is held.
+
 \subsection{MPC: sampling is not a sound pack}
 
 Akai and Roger Linn released the MPC60 in 1988: 12-bit sampling, sixteen velocity-sensitive pads, a built-in sequencer and swing. DJ Premier, Pete Rock and J Dilla all used MPC series instruments over long careers; what changed music was not ``it can sample'', but that sampling, performance and sequencing became one instrument.
@@ -90,7 +104,7 @@ Situation & Yeban's behavior \\
 \hline
 Mono/stereo WAV, AIFF, FLAC, OGG, etc. & Decodes normally (large WAV/AIFF/FLAC support DFD disk streaming); stereo keeps left and right \\
 Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\
-Sample missing or unreadable & Falls back to a 440 Hz in-memory sine and lists the path under missing; not a silent success \\
+Sample missing or unreadable & Two separate paths: engine/load mutes the affected regions region by region and counts them in \texttt{silentRegionCount}; offline render and the \texttt{--sfz} bypass fall back to a 440 Hz sine and mark \texttt{fallback=sine(missing=N)} in the receipt; not a silent success \\
 More than two channels & Explicitly rejects that sample \\
 \texttt{sample=*silence} & Built-in silent pseudo-sample: the region exists and triggers, but produces no sound \\
 \texttt{\#include} missing or unmatched & Loading continues; each issue goes into include\_issues \\
@@ -100,7 +114,7 @@ More than two channels & Explicitly rejects that sample \\
 \label{tab:sfz-samples}
 \end{table}
 
-The fallback sine is a diagnostic signal, not a substitute timbre. A clean 440 Hz sine means the sample was not read; inspect the missing list and fix the path or file instead of reaching for EQ.
+Do not merge the two fallbacks into one sentence. The engine and load path never substitute a sine: regions without samples are muted region by region and counted in \texttt{silentRegionCount}, while other regions keep sounding. Only offline rendering and the \texttt{--sfz} bypass fall back to a 440 Hz sine, marking \texttt{fallback=sine(missing=N)} in the receipt. The 440 Hz in-memory sine is also used for the pre-load probe, which answers only “will this note sound”, not what it will sound like.
 
 Each track's SFZ voice pool holds 16 voices. Beyond that, the existing steal policy replaces older voices and accumulates a steal count. That ceiling is enough for ordinary arrangements, but large ensembles or long release overlaps should expect stealing rather than infinite polyphony.
 
@@ -136,7 +150,71 @@ Yeban manages a single sample-library root outside the project directory. When n
 
 A pack is verified by SHA-256 and size before installation; a failed check writes nothing and leaves no half-installed directory. Deleting a library lists the tracks still bound to it and warns that they will lose their source; deletion is explicit, not "cache cleanup". Paths inside the library are stored relative to the library root as \texttt{assets/samples/...}, so they survive a machine change as long as the root is in the same place. Absolute paths outside the library are not migrated and may break elsewhere.
 
+\paragraph{Library root and manifest} The sample library root is decided by the program: when \texttt{YEBAN\_SAMPLE\_LIBRARY} is non-empty it is used verbatim (re-read on every call, so no restart needed); otherwise the platform preset applies — macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (or \texttt{\textasciitilde/.local/share/yeban/samples} when \texttt{XDG\_DATA\_HOME} is unset), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. The instrument list comes from filtering \texttt{assets/samples/manifest.json}, not from scanning directories: dropping your own SFZ into the library root does not make it appear. If the manifest fails to parse, the list silently becomes empty — no error is raised.
+
+\paragraph{List cache and changing the manifest} The list is cached for 2 seconds and then refreshed by a background thread (if the refresh fails, the old list stays). The manifest is cached per process in a \texttt{OnceLock}: replacing \texttt{manifest.json} while the app runs only takes effect after a restart.
+
+\paragraph{How missing samples are located} A relative SFZ path is tried in a fixed order at four places: project directory → sample library root (with the \texttt{assets/samples} prefix stripped) → asset/repository root → process working directory; the first one that exists wins. Absolute paths are used as-is. When all four miss, the error lists every candidate it tried instead of just saying “not found”. Historical demo projects have an exact redirect table (for example \texttt{assets/samples/\_suite/emily\_basic.sfz} → \texttt{assets/samples/karoryfer-emilyguitar/Emilyguitar/emily\_basic.sfz}). An SFZ of the same name in the project directory shadows the library copy — the first place to look when “I changed the sample and nothing happened”. This order applies to SFZ file paths only; \texttt{sample=} sandbox resolution follows a different rule (see the troubleshooting chapter).
+
+\paragraph{Missing-sound rescue dialog} When an opened project has gaps, the rescue dialog opens automatically; “Ignore, do not remind again” is persisted per project, so the same project no longer opens it by itself. The dialog offers six entries: download the original source, swap in a same-kind candidate, choose a local SFZ, retry the scan, copy the reason, go to sound management. Same-kind candidates come from a Kind guess based on track and path keywords — a wrong guess swaps in the wrong source, so read the candidate name before swapping.
+
+\paragraph{Download size and installed test} Before installation the hint reads verbatim “采样库未安装，点此下载（9.4 GiB）” (sample library not installed, click to download, 9.4 GiB). Installed means the stamp \texttt{.yeban-samples-installed.json} exists, or the filtered manifest list is non-empty. The same rack slot reads “download sample library” before installation and “verify sample library” after: the two actions swap in place and never appear together. Replacing the manifest while running also needs a restart.
+
 To inspect a loaded SFZ, click ``Details'' on the module receipt line to expand the SFZ load details: the receipt shows the region count, the sample source, and the probe's frame count and energy; on failure, a missing-sample or include list is visible.
+
+\section{Audio Slicing: the Batch Exit and Its Five Modifier Switches}
+
+Cutting audio into sampler regions goes through the batch exit
+\texttt{--slice-audio <input.wav>}; the output directory
+\texttt{--slice-out <dir>} is required (it is created, including parents).
+Slicing has only this CLI entry point: the GUI has no slicing surface and MCP
+has no slicing tool. Giving any of the five modifier switches below on its
+own (without \texttt{--slice-audio}) is a usage error.
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>}: the transform. \texttt{none}
+(default, no transform), \texttt{tape:<ratio>} (varispeed: tempo and pitch
+move together), \texttt{shift:<cents>} (pitch shift, duration unchanged),
+\texttt{stretch:<ratio>} (time-stretch, pitch unchanged). Ratios must be
+0.25--4 and cents $-1200$--$1200$; out of range fails the whole job.
+\item \texttt{--slice-base-key <0..127>}: the root key of slice 0 (MIDI,
+default 60 = C4); slice i gets root key base + i. Exceeding 127 fails the
+whole job and writes nothing.
+\item \texttt{--slice-cuts <csv>}: explicit cut points in seconds,
+comma-separated (for example 0.25,0.5). When given, they override onset
+detection: cutting starts at frame 0 and nothing is dropped. A cut at 0 is
+the file start and is deduplicated against the first boundary, so it never
+produces an empty slice.
+\item \texttt{--slice-min-gap-ms <ms>}: minimum spacing between detected
+onset cuts, default 80.
+\item \texttt{--slice-threshold-db <db>}: absolute floor for onset
+detection in dBFS, default $-50$.
+\end{itemize}
+
+In onset-detection mode, audio before the first onset is discarded, and the
+number of discarded frames is reported as \texttt{droppedLeadingFrames} in
+the receipt; if no onset is detected at all, the whole file becomes one
+slice. Detection sensitivity has only these two adjustable items (minimum
+gap and absolute floor); the hop length, window length and adaptive
+threshold factor are fixed values with no further knobs.
+
+The output format is fixed: each slice is transformed, given a 4 ms fade-in
+and a 10 ms fade-out, and written as \texttt{<stem>\_<nnn>.wav} (32-bit
+float, same sample rate and channel count as the input), plus one
+\texttt{<stem>.sfz} with one region per slice where
+\texttt{lokey}=\texttt{hikey}=\texttt{pitch\_keycenter}=that slice's root
+key (single-key triggering, no key-range spread). On success the receipt is
+one line: \texttt{sliced-audio: input=... out=... sfz=... slices=N
+transform=... baseKey=... droppedLeadingFrames=...}.
+
+Input gate: only WAV is accepted; input over 256 MiB is refused outright,
+never truncated; and a failure at any step leaves no partial output --- any
+slices already written are removed.
+
+\subsection{Batch sample editing (CLI)}
+\label{sec:sfz-batch-sample-edit}
+
+Sampling also has a batch exit that opens no window: \texttt{yeban-app --edit-samples <input>} together with \texttt{--sample-edit-out <dir>}. The input is either a sample directory (searched recursively for \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}) or one \texttt{.sfz} file (the target pitch comes from each region's \texttt{sample} and \texttt{pitch\_keycenter}). Each sample is pitch-detected and corrected to $\pm 0.5$ cent, then an mf and an f layer are synthesised from content above $2.2$ kHz, and everything is normalised to a target RMS: $-18$ dBFS by default, changed with \texttt{--sample-edit-rms} (range $-60$ to $0$); layer choice is \texttt{--sample-edit-layers} (\texttt{none}, \texttt{mf}, \texttt{f}, \texttt{mf,f}; default \texttt{mf,f}). Outputs land in the \texttt{--sample-edit-out} directory: \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}, plus \texttt{<stem>\_edited.sfz} when the input is a \texttt{.sfz}. \texttt{--sample-edit-out} is mandatory; omitting it is a usage error. Add \texttt{--sample-edit-report-only} to measure and write the report without audio, and \texttt{--sample-edit-no-tune} to skip pitch correction. A sample with no detectable pitch, or one more than an octave off, is skipped and listed in the report instead of aborting the batch.
 
 \section{Troubleshooting}
 
@@ -147,6 +225,7 @@ To inspect a loaded SFZ, click ``Details'' on the module receipt line to expand 
   \item \textbf{Velocity feels wrong}: check \texttt{amp\_veltrack} and \texttt{amp\_velcurve\_N}; not every library maps 0–127 linearly.
   \item \textbf{Silent after changing computers}: check whether the library root moved and whether the project stores a relative path or an absolute path outside the library.
   \item \textbf{Library installed but the list is empty}: click "Verify sample library" and check that the root is writable and the pack is complete; do not read an empty list as "no instruments".
+  \item \textbf{A keyswitch library plays one articulation, or none}: runtime keyswitching is not wired up yet, so switch keys do nothing and only the \texttt{sw\_default} articulation sounds. Release samples (\texttt{trigger=release}/\texttt{release\_key}) sound on key release, so silence while the key is down is expected.
 \end{enumerate}
 
 \section{Hands-On Exercise}
@@ -179,8 +258,35 @@ Troubleshooting & \texttt{sfz-troubleshooting} \\
 \caption{Help-topic mapping for Chapter 4}
 \end{table}
 
+\section{Region opcodes Yeban implements, and file-level settings}
+
+The table lists only the region opcodes Yeban's implementation actually reads (alias spellings in parentheses); opcodes that exist in the specification but are not read do not take effect. For full specification semantics see sfzformat.com; whether Yeban implements an opcode is decided by this table.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+Key/velocity/trigger & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+Loop/playback & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+Tuning/bend & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+Envelope/modulation & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+Filter & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+Volume/pan & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+Polyphony/group & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+Crossfade & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{File-level <control> settings}
+
+The file-level \texttt{<control>} section supports four settings: \texttt{default\_path} sets the base for resolving relative sample paths; \texttt{octave\_offset} shifts everything by whole octaves, clamped to $\pm 10$ octaves; \texttt{note\_offset} shifts by semitones, and the load receipt reports how many regions it affected; \texttt{set\_ccN} sets instrument-level CC initial values (for example \texttt{set\_cc7}).
+
 \section*{Further Reading}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/} — SFZ opcode reference: check the real meaning of region, sample, pitch, velocity, and related fields one by one.
 \item \url{https://www.soundonsound.com/techniques/sampling} — Sound On Sound sampling: fill in sample rate, loop points, velocity layers, and multi-mic sampling practice.
 \end{itemize}
+
+Pitch bend and aftertouch as implemented: the internal synth bends a fixed ±2 semitones (±200 cents) linearly; SFZ \texttt{bend\_up}/\texttt{bend\_down} default to +200/−200 cents over a ±9600-cent range; under MPE channel 0 is ±2 semitones and the other channels ±48; outside MPE the 14-bit wheel is truncated to seven bits, so fine bends step. Channel pressure only feeds MPE pressure and overwrites the CC11 state; poly aftertouch is ignored live and dropped on import; SFZ \texttt{depthchanaft}/\texttt{depthpolyaft} are parsed but never consumed. The sustain threshold is $\ge 64$ (half-pedal does nothing) and CC74 is MPE slide.

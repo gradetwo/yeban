@@ -6,13 +6,13 @@
 \chapter{Automation and Modulation}
 \label{ch:automation-modulation}
 
-\classquote{明者因时而变，知者随事而制。}{Discourses on Salt and Iron, "On the Confucians"}{Automation is change written into time; a static setting cannot respond to what the song is doing now.}[The wise change with the times; the knowledgeable shape their rules to the matter.]
+\classquote{明者因时而变，知者随事而制。}{Discourses on Salt and Iron, "On the Confucians" (《盐铁论·论儒》)}{Automation is change written into time; a static setting cannot respond to what the song is doing now.}[The wise change with the times; the knowledgeable shape their rules to the matter.]
 
 
 
 
 
-Automation\index{automation} lets parameters change over time: draw a curve, or write a single point while playing back (Touch writes one point on release). This chapter covers showing lanes, what the four write modes mean,
+Automation\index{automation} lets parameters change over time: draw a curve, or write a single point while playing back (Touch writes one point on release). This chapter covers showing lanes, what the four model write modes mean and the two states the UI exposes,
 and the real boundary of modulation\index{modulation} in the current build.
 
 \section{Automation Curves and Write Modes}
@@ -31,11 +31,13 @@ you can read the curve directly against clip positions.
 
 A lane's curve is made of points in time order. Neighbouring points are joined by a curve segment whose shape is one of four --- Linear (straight), Exponential, Logarithmic, or SCurve (ease in and out); a new point starts as Linear. Adding one gives the parameter a value at a point in time. Drag a vertex to change its
 time or value; delete one and the curve re-connects across the gap. Curves are saved
-with the project; on export they apply only to targets that have an export landing. During playback, only an applied lane (read enabled and its target landed in the realtime engine) drives its parameter from the curve; an unapplied lane is marked ``not landed (export only)'' and does not drive the parameter during playback. Lanes for MIDI CC, volume, or pan count as landed during realtime playback and are not marked ``not landed''; whether a Macro lane is marked ``not landed (export only)'' depends on the cascade condition in the macro panel subsection below, and only fails when that condition fails; when read is off the lane shows the read-off badge instead and is not marked ``not landed''.
+with the project; on export they apply only to targets that have an export landing. During playback, only an applied lane (read enabled and its target landed in the realtime engine) drives its parameter from the curve; an unapplied lane is marked ``Not applied (export only)'' and does not drive the parameter during playback. Lanes for MIDI CC, volume, or pan count as landed during realtime playback and are not marked ``not landed''; whether a Macro lane is marked ``Not applied (export only)'' depends on the cascade condition in the macro panel subsection below, and only fails when that condition fails; when read is off the lane shows the read-off badge instead and is not marked ``not landed''.
+
+The four shapes bend as follows: Linear is a straight line ($t$); Exponential starts slow and ends fast ($t^2$); Logarithmic starts fast and ends slow ($t(2-t)$); SCurve eases in and out (smoothstep, $t^2(3-2t)$).
 
 During playback, the lane's current-value label follows the playhead, updating tick by tick: the reading is the automation value at the playhead's tick.
 
-On a lane, the modifier key decides what happens; hitting an existing vertex with a click, delete, or curve cycle uses only the time-axis (horizontal) 8-pixel tolerance, while dragging also requires the pointer to be within 8 pixels vertically:
+On a lane, the modifier key decides what happens; hitting an existing vertex with a click, delete, or curve cycle uses only the time-axis (horizontal) 8-pixel tolerance, while dragging also requires the pointer to be within 8 pixels vertically; moving no more than 4 pixels after pressing counts as a click, more than that is a drag:
 
 \begin{table}[htbp]
 \centering
@@ -48,11 +50,17 @@ Gesture & What it does \\
 Click a vertex & Change that vertex's value in place (same tick, curve unchanged) and write a value-change receipt; clicking empty space adds a new vertex (linear) \\
 Drag a vertex & Change that vertex's time and value in one step, committed once on release; undo restores the original vertex \\
 Shift+click & Always add a new vertex, even when clicking near an existing vertex — its value is left untouched \\
-Alt+click & Delete the nearest vertex within tolerance; nothing happens when no vertex is near \\
+Alt+click & Delete the nearest vertex within tolerance; when no vertex is near, a rejection toast appears (``此处没有可删除的点'' --- no deletable point here) and nothing is deleted \\
+
+Alt+click & Delete the nearest vertex within tolerance; when no vertex is near, the refusal is reported loudly (a notice that there is no point to delete here), not silently \\
 Cmd/Ctrl+click & Cycle that vertex's curve: Linear $\to$ Exponential $\to$ Logarithmic $\to$ SCurve $\to$ Linear (curve only) \\
 \hline
 \end{tabular}
 \end{table}
+
+Mind which control drives snapping: the tick of click add/edit, Shift+click and drag drop snaps to the \textbf{piano roll} snap toggle and grid (\texttt{roll\_snap\_enabled} plus the roll grid's note value/mode), not the arrangement toolbar's snap toggle (\texttt{arr\_snap\_enabled} governs only the arrangement layer); with roll snap off, nothing snaps. Deleting points and cycling curves do not snap and only take the nearest vertex within the 8 px time-axis tolerance. In project JSON and MCP the curve shape has exactly four canonical literals, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} and \texttt{SCurve} (TitleCase); aliases and lowercase spellings are rejected --- the names in this chapter are display names only.
+
+Point ticks snap to the grid: the tick for click add/edit, Shift+click add, and drag drop all snap through \texttt{snap\_tick} to the current piano-roll grid, taken from \texttt{roll\_snap\_ticks\_from\_ui} (the current piano-roll grid and snap-switch settings). Each lane can also be folded/expanded individually: the lane head has a fold button (\texttt{fold-toggle}) that collapses or expands only that one lane, independent of showing/hiding all lanes.
 
 Vertices have no visible marker: the curve is a single 1.5\,px stroked path and a vertex is only
 a corner, with no dot or handle; hit-testing still uses the time-axis 8 px tolerance (dragging also requires the pointer to be within 8 px vertically), so click by position.
@@ -65,33 +73,59 @@ Pressing and dragging on empty space is not a vertex gesture: it starts a clip m
 
 \subsection{The four write modes}
 
-Yeban's model defines four automation write modes; knowing them avoids recording
-curves you did not mean to:
+Yeban's model defines four automation write modes, but the UI exposes only two states and cycles between Off and Touch. Write and Latch exist only in the model and in old projects; the UI does not offer them, and both are treated as Touch when read back.
 
 \begin{description}
   \item[Off] The default. Nothing is written during playback; manual parameter changes do not alter the curve.
-  \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch. Write and Latch are in the same state --- both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back --- but they are different modes.
   \item[Touch] On release, writes one point (tick, value) at the playhead position. Requires an existing lane, a write mode other than Off, and playback in progress. Good for a single corrective nudge.
-  \item[Latch] Same state as Write, not the same behavior: the model defines this mode, but the UI does not offer it; a Latch mode read back from an old project has no real behavior and is treated as Touch. (In the model the two differ: Write writes whenever the parameter changes during playback, while Latch keeps writing until explicitly stopped.)
+
+  \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch. Write and Latch share the same state but not the same behaviour: both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back.
+  \item[Touch] On release, writes one point (tick, value) at the playhead position. Requires an existing lane, a write mode other than Off, and playback in progress. Good for a single corrective nudge.
+  \item[Latch] Latch and Write share the same state but not the same behaviour: both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back. (In the model the two differ: Write writes whenever the parameter changes during playback, while Latch keeps writing until explicitly stopped.)
 \end{description}
 
 \begin{table}[htbp]
 \centering
-\caption{Write modes compared}
+\caption{UI write states compared}
 \label{tab:ch06-write-modes}
 \begin{tabular}{ll}
 \hline
-Mode & After you release \\
+UI state & After you release \\
 \hline
 Off & No writing \\
-Write & No real behavior (treated as Touch) \\
 Touch & Writes one point on release \\
-Latch & No real behavior (treated as Touch) \\
 \hline
 \end{tabular}
 \end{table}
 
+In the model, Write writes whenever the parameter changes during playback, and Latch keeps writing until explicitly stopped; neither has a UI entry today, and both are treated as Touch when read back from an old project.
+
 One exception to Off: moving a track's volume fader still shifts the whole read-enabled volume curve by the same amount --- every one of its points moves by the fader's change in dB, in the same undo step as the fader move --- so the curve keeps its shape and the sound does not jump. This is not a recording; the fader and the curve stay in step. Each vertex is clamped point by point to the nominal gain range as the curve is shifted (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB to \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): a vertex already at the edge does not move by the whole fader delta.
+
+Clipboard, snap, folding and MCP limits: copy takes all lanes with points on the selected track (nothing for the master bus or a track without points); paste anchors the first point at the playhead, keeps relative offsets, deletes before pasting at the same tick, clamps values to the target domain, and is one undo step; across tracks \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} retarget, while \texttt{DeviceParam}/\texttt{SendGain} are refused cross-track (automation clipboard). Click add/edit, Shift+click forced add and drag-drop ticks snap to the piano-roll grid via \texttt{snap\_tick} (including the snap toggle); deleting points and cycling curves do not snap, only the nearest point within 8 px. The lane-head fold/expand button lives only in the UI model \texttt{automation-lane-folded}, is not saved in the project, and everything starts expanded on reopen; the lane-head read-switch button toggles \texttt{readEnabled} and removes the lane if it becomes the implicit shape. MCP \texttt{yeban\_edit\_automation} writes one point per call, is read-only by default, reads at most 256 ticks (\texttt{MAX\_READ\_TICKS}), accepts only canonical curve names Linear/Exponential/Logarithmic/SCurve, and derives pointId deterministically by default; delete via \texttt{removeAutomationPoint}, change attributes via \texttt{setAutomationLane}. Follow asymmetry summary: only the volume fader shifts the read-enabled volume lane (per-point clamp $-60..+12$, same undo step); static pan/send/device-parameter changes do not shift their lanes.
+\subsection{MIDI CC to Automation Lanes}
+When MIDI is imported or control changes are recorded, the controller number decides which lane the value lands in. The table below lists the conversion; the numbers match the code verbatim.
+\begin{table}[htbp]
+\centering
+\caption{CC numbers mapped to automation lanes}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+Controller & Value & Target lane & Conversion \\
+CC 7 (channel volume) & 0--127 & Volume lane (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, clamped to $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (pan) & 0--127 & Pan lane (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ uses $(v-64)/64$, $v>64$ uses $(v-64)/63$; 64 $\Rightarrow$ center \\
+Any other CC & 0--127 & Its own \texttt{MidiCc} lane (one per controller number) & The raw 7-bit value: no conversion, no normalization \\
+\hline
+\end{tabular}
+\end{table}
+
+On MIDI import, CC 7 and CC 10 are swallowed into the volume and pan lanes and no \texttt{MidiCc} lane is created; export never writes them twice — those two numbers only live in the volume and pan lanes.
+RPN bend sensitivity also uses the four standard CCs: CC 101 and CC 100 select the RPN number, CC 6 and CC 38 write the data. Only when RPN 0 (\texttt{(0, 0)}) is selected do CC 6 write the semitone part and CC 38 the cents part, with the bend range $=$ semitones $\times 100 +$ cents (in cents), defaulting to 2 semitones and 0 cents; writing CC 99 or CC 98 (NRPN) deselects the RPN. On export the bend setting is expanded into \texttt{(101,0)(100,0)(6,semitones)(38,0)}; CCs on the same tick and channel are ordered by protocol — 101, 100, 99, 98, 6 and 38 come before the other controllers, which stay in ascending controller order.
+\subsection{CC 64 Sustain Pedal}
+CC 64 is the damper pedal (sustain). 0--63 counts as up, 64--127 as down; half pedalling scales the hold interval by $v/64$. The pedal drives release: notes released while the pedal is down keep sounding and are only released when it lifts, with the sounding end pushed back by \texttt{pedal\_hold\_end\_tick}. Realtime playback and offline export share the same source.
+\subsection{CC 74 and the MPE Slide Axis}
+MPE gives every channel three axes: pitch bend, pressure and slide; the slide axis is CC 74. Member channels 1--15 default to a $\pm 48$ semitone bend range, the master channel 0 to $\pm 2$ semitones.
+
+\textbf{Copying and pasting automation lanes.} Copy takes every lane with points on the selected track (no payload when there are no points, on the master bus, or when the track does not exist); paste anchors at the playhead: the first point lands on the playhead, the rest keep their relative offsets, existing points at the same tick are deleted before pasting, and the whole batch is one commit and one undo step. Pasting onto the master bus or a missing track is refused outright with a toast. Across tracks there are six target kinds, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} and \texttt{SendGain} are always refused across tracks (bound to the source track), \texttt{Macro} is refused when the destination track has no matching macro, and the rest are retargeted to the destination track with values clamped to the target domain. The three mutually exclusive clipboard slots are covered in Chapter~\ref{ch:shortcuts}.
 
 \section{Parameter Binding and LFO}
 
@@ -99,7 +133,7 @@ One exception to Off: moving a track's volume fader still shifts the whole read-
 
 An automation lane binds to a specific parameter on a specific track, and the target is fixed when the lane is created — there is no target picker in the lane: the first lane for a parameter appears when its first vertex is committed (for example by calling \texttt{yeban\_edit\_automation} with the target); dragging a fader while playing (Touch recording) does not create a lane. Device parameters (e.g.\ on an insert effect) can also be automation targets; insert the device, then create a lane for its parameter the same way. An existing lane's target cannot be changed in the UI — to automate another parameter, create a lane for that parameter. Parameter changes and automation writes share one commit path, so undo restores them step by step — you will not get a curve change that the project failed to record.
 
-Scope of device parameters: this means built-in devices only (channel strip, EQ, compressor, reverb, etc.); external VST3/CLAP plug-in parameters have no automation address in the model and can never be targets. Only EQ low-shelf gain has a recording gesture; once a lane exists for a device parameter, lane gestures in the UI can edit its points --- only the first point of a non-EQ device parameter must be written through MCP.
+Scope of device parameters: this means built-in devices only (channel strip, EQ, compressor, reverb, etc.); external VST3/CLAP plug-in parameters have no automation address in the model and can never be targets. Only EQ low-shelf gain has a recording gesture; once a lane exists for a device parameter, lane gestures in the UI can edit its points, but the UI has no entry to create a lane or write the first point for a non-EQ device parameter --- the first lane and its first point can only be generated through MCP (\texttt{yeban\_edit\_automation}).
 Export is not unconditional either: it applies only when the target has an export landing; sidechain or missing send edges and unknown parameter names have no export landing and do not apply even in export.
 
 \subsection{The macro panel and cascade mappings}
@@ -110,14 +144,19 @@ The panel does two things only: move a macro's value, and edit its mappings. Dra
 
 Macros themselves are not created or deleted in the panel: there is no create/delete macro command in the operation set. Macros arrive with a track preset --- a preset can carry a set of macros, applied to the track when the preset is applied; a track with no macros shows only "This Track Has No Macros" in the panel, and there is nothing to map.
 
-A mapping is a target plus a depth, and the depth is in the target's own units. When the macro reaches 1.0, the target is offset from its static value by one depth --- a gain target with depth 6.0 is +6\,dB at full macro; at macro 0 the mapping adds no offset.
+A mapping is a target plus a depth, and the depth is in the target's own units. The cascade offset is evaluated at each moment: it is the sum, over the mappings, of the depth times the value of the macro's Macro lane curve at that moment. A gain target with depth 6.0 is +6\,dB where the lane reads 1.0, and the cascade adds no offset where the lane reads 0 or has no points. The macro knob's static position does not take part in the cascade: turning the knob changes the macro's static value, and only a curve drawn on the Macro lane enters the offset at each moment.
 
-The realtime boundary has two layers. The badge (the landing decision) is conditional: lanes for MIDI CC, volume, or pan count as landed and are not marked ``not landed''; a Macro lane needs at least one point, an existing macro, and at least one mapping with non-zero depth that points at a landed target (volume/pan/MIDI CC always land, sends depend on the edge, device parameters depend on the realtime landing point, Macro-to-Macro can cascade further, up to 8 levels; a cycle or a chain with no landed target does not land), and only when that fails is it marked ``not landed (export only)''. The audible layer is unaffected by the badge: the panel header still reads ``Export only: macros are not applied during live playback'', and dragging a macro or drawing a Macro lane is evaluated through the mapping cascade in export (and MCP rendering) only --- you will not hear it in realtime monitoring.
+The realtime boundary has two layers. The badge (the landing decision) is conditional: lanes for MIDI CC, volume, or pan count as landed and are not marked ``not landed''; a Macro lane needs at least one point, an existing macro, and at least one mapping with non-zero depth that points at a landed target (volume/pan/MIDI CC always land, sends depend on the edge, device parameters depend on the realtime landing point, Macro-to-Macro can cascade further, up to 8 levels; a cycle or a chain with no landed target does not land), and only when that fails is it marked ``Not applied (export only)''. The audible layer is unaffected by the badge: the panel header still reads ``Export only: macros are not applied during live playback'', and dragging a macro or drawing a Macro lane is evaluated through the mapping cascade in export (and MCP rendering) only --- you will not hear it in realtime monitoring.
+
+The realtime boundary has two layers. The badge (the landing decision) is conditional: lanes for MIDI CC, volume, or pan count as landed and are not marked ``not landed''; a Macro lane needs at least one point, an existing macro, and at least one mapping with non-zero depth that points at a landed target (volume/pan/MIDI CC always land, sends depend on the edge, device parameters depend on the realtime landing point, Macro-to-Macro can cascade further, up to 8 levels; a cycle or a chain with no landed target does not land), and only when that fails is it marked ``not landed (export only)''. Evaluation itself does not split export from realtime: export, MCP rendering and realtime monitoring all expand the same cascade --- the engine sends parameter updates on every 60\,Hz heartbeat, so dragging a macro or drawing a Macro lane is audible in monitoring. The offset comes only from the Macro lane's curve value and stays zero while the lane has no points; when a mapping points at a target with no realtime landing (the badge reads ``not landed (export only)''), that mapping moves nothing in monitoring either.
 
 \subsection{The real LFO boundary}
 
-Yeban's DSP core does implement a \textbf{global LFO} (low-frequency oscillator): one
-shared by all voices, with selectable waveforms; its phase advances once per sounding frame, Pitch and Cutoff are applied on a 64-sample grid, and Amplitude per sample; and it \textbf{is wired into the synthesizer's modulation inputs}, through four device parameters: \texttt{lfo\_wave} (waveform), \texttt{lfo\_rate\_hz} (rate, default 5.0\,Hz), \texttt{lfo\_depth} (depth, default 0.0, i.e.\ off) and \texttt{lfo\_target} (target). There are three targets: \texttt{Pitch} (vibrato, depth in cents, 0--1200), \texttt{Amplitude} (tremolo, depth as a linear gain fraction, typically 0--1) and \texttt{Cutoff} (filter wobble, depth in octaves, typically 0--4); the LFO\index{LFO (low-frequency oscillator)} is active while depth is greater than 0. There is no dedicated LFO knob in the GUI, and the device panel cannot reach these \texttt{lfo_*} keys; set them through the project JSON instrument keys or a preset carrying them (see \texttt{crates/yeban-engine/src/synth.rs}).
+Yeban's DSP core does implement a \textbf{global LFO} (low-frequency oscillator): one shared by all voices, with four waveforms (sine, triangle, square, saw); its phase advances once per sounding frame, Pitch and Cutoff are applied on a 64-sample grid, and Amplitude per sample; and it \textbf{is wired into the synthesizer's modulation inputs}, through four device parameters: \texttt{lfo\_wave} (waveform), \texttt{lfo\_rate\_hz} (rate, default 5.0\,Hz), \texttt{lfo\_depth} (depth, default 0.0, i.e.\ off) and \texttt{lfo\_target} (target). There are three targets: \texttt{Pitch} (vibrato, depth in cents, 0--1200), \texttt{Amplitude} (tremolo, depth as a linear gain fraction, typically 0--1) and \texttt{Cutoff} (filter wobble, depth in octaves, typically 0--4); the LFO\index{LFO (low-frequency oscillator)} is active while depth is greater than 0. There is no dedicated LFO knob in the GUI, and the device panel cannot reach these \texttt{lfo_*} keys; set them through the project JSON instrument keys or a preset carrying them (see \texttt{crates/yeban-engine/src/synth.rs}).
+
+All four keys are read by device-parameter index: \texttt{lfo\_wave} 0, 1 and 2 are sine, triangle and square, and any other value is saw; \texttt{lfo\_target} 0 and 1 are Pitch and Amplitude, and any other value is Cutoff. The rate is clamped to 0--100\,Hz (a non-finite or negative value falls back to 5.0), the depth to 0--1200 (a non-finite or negative value falls back to 0.0, i.e.\ off), and the LFO acts only while the clamped depth is above 0.
+
+The synthesizer's ADSR envelope is set through four instrument keys, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} and \texttt{release\_s} (times in seconds, sustain as a level). Its shape is fixed and not selectable: a linear attack followed by one-pole exponential decay and release, settling in about six time constants (roughly 99.75\%); there is no choice of envelope shape.
 
 \begin{figure}[htbp]
 \centering
@@ -151,12 +190,13 @@ Show the lanes & \texttt{automation-show-lanes} \\
 Draw and edit the curve & \texttt{automation-edit-curve} \\
 Write modes & \texttt{automation-write-modes} \\
 Bind a parameter & \texttt{automation-target-binding} \\
+The macro panel and cascade mappings & \texttt{automation-macro-cascade} \\
 LFO boundary & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Show and edit automation curves, explain Off, Write, Touch and Latch, and know that the LFO is wired into the synthesizer and must be set via project JSON instrument keys or a preset (\texttt{lfo\_depth} and friends).
+\paragraph{What you will be able to do} Show and edit automation curves, explain the UI's Off/Touch states and the model-only Write/Latch modes, and know that the LFO is wired into the synthesizer and must be set via project JSON instrument keys or a preset (\texttt{lfo\_depth} and friends).
 
 \begin{exercise}
 Expand an automation lane on a track, select the volume parameter, with an existing lane, a write mode other than Off and playback running, use Touch mode to nudge the volume and confirm that a single point is written on release (not a segment); switch back to Off, drag a vertex manually and compare by ear; finally load a preset or project-JSON instrument keys with \texttt{lfo\_depth} above 0 and \texttt{lfo\_target=Pitch} and confirm you get vibrato (there is no dedicated LFO knob in the GUI and the device panel cannot reach \texttt{lfo_*}).

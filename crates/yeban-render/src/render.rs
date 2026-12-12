@@ -578,6 +578,83 @@ impl OutputStage {
     }
 }
 
+/// 侧链边**被渲染跳过**的原因（ADR 4148：默认不能静默，每条跳过的边都要有名字）。
+///
+/// 每个变体都对应 `attach_key_armed_nodes` / `attach_lane_key_routes` 里**确实存在**的
+/// 一个 `continue` 分支；新增分支必须同时给出变体，否则诊断会漏项。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SidechainSkipKind {
+    /// 目的轨当前没有启用压缩器（键输入无处可挂）。
+    DestNotArmed,
+    /// 目的轨已经有一条生效的键路由（v1 单键：先到者赢，后到者不生效）。
+    DestAlreadyRouted,
+    /// 源节点的层级高于目的节点（键必须先于目的渲染，层内顺序无法满足）。
+    LevelOrder,
+    /// 同层键边处于环上（同层拓扑序无法排开）。
+    SameLayerCycle,
+    /// 边只给了**一端** lane 键：节点级键路由不收 lane 边，lane 级要求两端都给。
+    LaneIncomplete,
+    /// lane 边跨轨（`source != dest`）：lane 键只在同一条轨内成立。
+    LaneCrossTrack,
+    /// 目的轨没有 lane 布局（键不属于任何已解析的分组）。
+    LaneNoLayout,
+    /// 声明的 lane 键不在目的轨任何分组里。
+    LaneKeyNotInGroup,
+    /// 目的分组当前没有启用压缩器（该组没有键输入）。
+    LaneGroupNotArmed,
+    /// 目的分组已经有一条生效的 lane 键路由（同一分组先到者赢）。
+    LaneGroupAlreadyRouted,
+    /// 边的某一端没有进入本次渲染计划（节点被剪枝/到不了 master）。
+    EndpointNotRendered,
+}
+
+impl SidechainSkipKind {
+    /// 稳定的线名（MCP `data.warnings[].reason` / 日志取值；不随界面语言变）。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DestNotArmed => "destNotArmed",
+            Self::DestAlreadyRouted => "destAlreadyRouted",
+            Self::LevelOrder => "levelOrder",
+            Self::SameLayerCycle => "sameLayerCycle",
+            Self::LaneIncomplete => "laneIncomplete",
+            Self::LaneCrossTrack => "laneCrossTrack",
+            Self::LaneNoLayout => "laneNoLayout",
+            Self::LaneKeyNotInGroup => "laneKeyNotInGroup",
+            Self::LaneGroupNotArmed => "laneGroupNotArmed",
+            Self::LaneGroupAlreadyRouted => "laneGroupAlreadyRouted",
+            Self::EndpointNotRendered => "endpointNotRendered",
+        }
+    }
+}
+
+/// 一条**被跳过**的侧链边诊断（只读记录；⛔ 不影响谁生效、不改任何音频）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SidechainSkip {
+    /// 边身份。
+    pub edge: EntityId,
+    /// 源节点。
+    pub source: EntityId,
+    /// 目的节点。
+    pub dest: EntityId,
+    /// 跳过原因。
+    pub kind: SidechainSkipKind,
+}
+
+impl SidechainSkip {
+    /// 单行文本（日志/回执用；与 MCP 的 `reason` 线名同源）。
+    #[must_use]
+    pub fn report_line(&self) -> String {
+        format!(
+            "sidechain edge {} skipped ({} -> {}): {}",
+            self.edge,
+            self.source,
+            self.dest,
+            self.kind.as_str()
+        )
+    }
+}
+
 /// 一条侧链边的声明：`(边身份, 源节点, 目的节点, 边的 gain_db, 源 lane 键, 目的 lane 键)`。
 type SidechainEdgeDecl = (
     EntityId,
@@ -608,6 +685,8 @@ pub struct RenderPlan {
     key_routes: BTreeMap<usize, (usize, EntityId)>,
     /// 已求值的 **lane 级**键路由（逐件＋侧链期 4）：节点 -> 该轨内的
     lane_key_routes: BTreeMap<EntityId, Vec<LaneKeyRoute>>,
+    /// 被跳过的侧链边诊断（ADR 4148；装载/编译期一次，按 `(边, 原因)` 去重）。
+    sidechain_skips: Vec<SidechainSkip>,
     /// 同层键的层内渲染序：层号 -> 该层全部槽位的渲染顺序（拓扑序，源在目的之前）。
     layer_key_orders: BTreeMap<usize, Vec<Vec<usize>>>,
 }
@@ -1063,6 +1142,7 @@ impl RenderPlan {
             sidechain_edges,
             key_routes: BTreeMap::new(),
             lane_key_routes: BTreeMap::new(),
+            sidechain_skips: Vec::new(),
             layer_key_orders: BTreeMap::new(),
         })
     }
@@ -1080,6 +1160,9 @@ impl RenderPlan {
     }
 
     /// 挂接侧链键路由（v1 单键；单调：已挂接的目的不再改写，可重复调用）。
+    ///
+    /// 每条没挂上的边都记一条 [`SidechainSkip`]（ADR 4148）：装载/编译期一次、按
+    /// `(边, 原因)` 去重，⛔ 不改胜者规则、不改任何音频。
     pub fn attach_key_armed_nodes(&mut self, armed: &BTreeSet<EntityId>) {
         if self.sidechain_edges.is_empty() || armed.is_empty() {
             return;
@@ -1093,22 +1176,58 @@ impl RenderPlan {
         let block_width = self.options.block_size * self.options.channels;
         for (edge_id, source_node, dest_node, key_gain_db, source_lane, dest_lane) in declarations {
             if source_lane.is_some() || dest_lane.is_some() {
+                // lane 边归 `attach_lane_key_routes`（含它自己的诊断）。
                 continue;
             }
-            let &dest_slot = some_or_continue!(self.slot_of.get(&dest_node));
+            let (Some(&source_slot), Some(&dest_slot)) =
+                (self.slot_of.get(&source_node), self.slot_of.get(&dest_node))
+            else {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::EndpointNotRendered,
+                );
+                continue;
+            };
             if !armed.contains(&dest_node) {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::DestNotArmed,
+                );
                 continue;
             }
-            if self.key_routes.contains_key(&dest_slot) {
+            if let Some(&(_, routed_edge)) = self.key_routes.get(&dest_slot) {
+                if routed_edge != edge_id {
+                    self.note_sidechain_skip(
+                        edge_id,
+                        source_node,
+                        dest_node,
+                        SidechainSkipKind::DestAlreadyRouted,
+                    );
+                }
                 continue;
             }
-            let &source_slot = some_or_continue!(self.slot_of.get(&source_node));
             if level_of_slot[source_slot] > level_of_slot[dest_slot] {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::LevelOrder,
+                );
                 continue;
             }
             if level_of_slot[source_slot] == level_of_slot[dest_slot]
                 && cycle_edges.contains(&edge_id)
             {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::SameLayerCycle,
+                );
                 continue;
             }
             self.states[dest_slot].key_input = Some(source_slot);
@@ -1167,23 +1286,62 @@ impl RenderPlan {
     }
 
     /// ⭐ 逐件＋侧链期 4：解析 **lane 级**侧链边（任一端带 lane 键的声明）。
+    ///
+    /// 每个 `continue` 分支都记一条 [`SidechainSkip`]：节点级键路由不收 lane 边，
+    /// 这里再跳一次就等于用户建的边彻底不生效，必须响亮。
     pub fn attach_lane_key_routes(&mut self, layouts: &BTreeMap<EntityId, LaneKeyLayout>) {
         for (edge_id, source_node, dest_node, key_gain_db, source_lane, dest_lane) in
             self.sidechain_edges.clone()
         {
+            if source_lane.is_none() && dest_lane.is_none() {
+                // 两端都没有 lane 键：节点级键路由的活（含它的诊断），这里不重复报。
+                continue;
+            }
             let (Some(source_key), Some(dest_key)) = (source_lane, dest_lane) else {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::LaneIncomplete,
+                );
                 continue;
             };
             if source_node != dest_node {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::LaneCrossTrack,
+                );
                 continue;
             }
-            let layout = some_or_continue!(layouts.get(&dest_node));
+            let Some(layout) = layouts.get(&dest_node) else {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::LaneNoLayout,
+                );
+                continue;
+            };
             if !self.slot_of.contains_key(&dest_node) {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::EndpointNotRendered,
+                );
                 continue;
             }
             let group_of = |key: u8| layout.groups.iter().position(|keys| keys.contains(&key));
             let (Some(source_group), Some(dest_group)) = (group_of(source_key), group_of(dest_key))
             else {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::LaneKeyNotInGroup,
+                );
                 continue;
             };
             if !layout
@@ -1192,10 +1350,24 @@ impl RenderPlan {
                 .copied()
                 .unwrap_or(false)
             {
+                self.note_sidechain_skip(
+                    edge_id,
+                    source_node,
+                    dest_node,
+                    SidechainSkipKind::LaneGroupNotArmed,
+                );
                 continue;
             }
             let routes = self.lane_key_routes.entry(dest_node).or_default();
-            if routes.iter().any(|route| route.dest_group == dest_group) {
+            if let Some(existing) = routes.iter().find(|route| route.dest_group == dest_group) {
+                if existing.edge_id != edge_id {
+                    self.note_sidechain_skip(
+                        edge_id,
+                        source_node,
+                        dest_node,
+                        SidechainSkipKind::LaneGroupAlreadyRouted,
+                    );
+                }
                 continue;
             }
             routes.push(LaneKeyRoute {
@@ -1205,6 +1377,31 @@ impl RenderPlan {
                 key_gain: key_gain_db.map_or(1.0, db_to_linear),
             });
         }
+    }
+
+    /// 记一条侧链跳过诊断（唯一入口；同 `(边, 原因)` 只记一次，重复调用不刷屏）。
+    fn note_sidechain_skip(
+        &mut self,
+        edge: EntityId,
+        source: EntityId,
+        dest: EntityId,
+        kind: SidechainSkipKind,
+    ) {
+        let skip = SidechainSkip {
+            edge,
+            source,
+            dest,
+            kind,
+        };
+        if !self.sidechain_skips.contains(&skip) {
+            self.sidechain_skips.push(skip);
+        }
+    }
+
+    /// 被跳过的侧链边诊断（ADR 4148；按发生顺序，已去重）。
+    #[must_use]
+    pub fn sidechain_skips(&self) -> &[SidechainSkip] {
+        &self.sidechain_skips
     }
 
     /// 已求值的 **lane 级**键路由边身份（节点序、节点内解析序）。

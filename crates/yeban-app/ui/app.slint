@@ -268,7 +268,6 @@ export component MainWindow inherits Window {
     in-out property <string> scale-key-token: "key:none";
     in-out property <string> scale-next-key-token: "key:none";
     in-out property <int> buffer-samples: 128;
-    in-out property <int> dsp-cpu-percent: 14;
     in-out property <length> playhead-px: (root.playhead-ticks / max(1, root.roll-ticks-per-pixel)) * 1px;
 
     in-out property <string> lufs-integrated: "--";
@@ -326,6 +325,7 @@ export component MainWindow inherits Window {
     callback control-room-toggle-mono();
     callback control-room-toggle-side();
     callback hot-swap-buffer-size(int);
+    callback next-buffer-samples(int) -> int;
     callback trigger-shortcut(string, KeyEvent) -> bool;
     callback track-header-keyboard-focus(int);
     in-out property <int> track-rename-request-serial: 0;
@@ -419,6 +419,8 @@ export component MainWindow inherits Window {
     callback reject-ai-proposal();
     callback select-ai-proposal(string);
     callback audition-toggle() -> bool;
+    // T-FIX-2016519：`[` = 0 定死主线，`]` = 1 定死 AI 提案分支（方向性，不再共用翻转）。
+    callback audition-select(int) -> bool;
 
     in-out property <[length]> track-ys: [];
     in-out property <[length]> track-heights: [];
@@ -445,6 +447,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> track-sfz-report-unbound-reasons: [];
     in-out property <[bool]> track-sfz-report-can-bind: [];
     in-out property <[bool]> track-sfz-report-can-audition: [];
+    in-out property <[bool]> track-sfz-report-has-missing-samples: [];
     in-out property <[color]> track-colors: [];
     in-out property <[string]> track-color-labels: [];
     in-out property <[string]> track-volumes: [];
@@ -565,6 +568,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> asset-pool-details: [];
     in-out property <[string]> asset-pool-kinds: [];
     in-out property <[string]> asset-pool-names: [];
+    in-out property <string> unreferenced-assets-label: "";
+    in-out property <bool> cleanup-confirm-pending: false;
     in-out property <[string]> automation-lane-axis-labels: [];
     in-out property <[string]> automation-lane-badges: [];
     in-out property <[string]> automation-lane-write-labels: [];
@@ -1312,6 +1317,7 @@ export component MainWindow inherits Window {
     callback ime-composition-changed(bool);
     callback ime-focus-changed(bool);
     callback import-audio();
+    callback cleanup-unused-assets();
     callback module-audio-place-current();
     callback module-audio-place-new-track();
     callback asset-pool-place(int);
@@ -1384,6 +1390,8 @@ export component MainWindow inherits Window {
     callback mixer-sampler-set(int, string);
     callback sfz-report-bind(int);
     callback sfz-report-audition(int);
+    callback sfz-report-repair-sample(int);
+    callback sfz-report-open-sample-folder(int);
     callback mixer-solo-toggle(int);
     callback new-from-template();
     callback new-project();
@@ -1611,12 +1619,12 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
             MenuItem { title: @tr("重命名工程..."); activated => { root.command-execute("file-rename-project"); } }
             MenuItem { title: @tr("工程信息..."); activated => { root.command-execute("file-project-info"); } }
-            MenuItem { title: @tr("原生预制库..."); activated => { root.open-preset-library(); } }
+            MenuItem { title: @tr("原生预设库..."); activated => { root.open-preset-library(); } }
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
             MenuItem { title: @tr("冻结/解冻当前轨"); activated => { root.command-execute("freeze-track"); } }
-            MenuItem { title: @tr("人声润色（噪声门/气口/EQ）"); activated => { root.command-execute("audio:vocal-polish"); } }
+            MenuItem { title: @tr("人声去噪（噪声门）"); activated => { root.command-execute("audio:vocal-polish"); } }
             MenuItem { title: @tr("音频转 MIDI 片段"); activated => { root.command-execute("audio:to-midi"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
             if root.experimental-als-export-available: MenuItem {
@@ -2110,7 +2118,6 @@ export component MainWindow inherits Window {
                 scale-text: root.scale-text;
                 scale-next-key: root.scale-next-key-token;
                 buffer-samples: root.buffer-samples;
-                dsp-cpu-percent: root.dsp-cpu-percent;
                 overflow: root.transport-overflow;
                 hide-brand: root.transport-hide-brand;
 
@@ -2170,6 +2177,9 @@ export component MainWindow inherits Window {
                 hot-swap-buffer(smp) => {
                     root.buffer-samples = smp;
                     root.hot-swap-buffer-size(smp);
+                }
+                next-buffer-samples(smp) => {
+                    return root.next-buffer-samples(smp);
                 }
                 select-persona(p) => {
                     Theme.persona = p;
@@ -2252,6 +2262,8 @@ export component MainWindow inherits Window {
                     region-fade-clear(side) => { root.clip-fade-clear(side); }
                     sfz-report-bind(i) => { root.sfz-report-bind(i); }
                     sfz-report-audition(i) => { root.sfz-report-audition(i); }
+                    sfz-report-repair-sample(i) => { root.sfz-report-repair-sample(i); }
+                    sfz-report-open-sample-folder(i) => { root.sfz-report-open-sample-folder(i); }
                     region-loop-toggle() => { root.clip-loop-toggle(); }
                     region-loop-half() => { root.clip-loop-half(); }
                     region-loop-step(edge, delta) => { root.clip-loop-step(edge, delta); }
@@ -2287,6 +2299,7 @@ export component MainWindow inherits Window {
                     sfz-report-unbound-reasons: root.track-sfz-report-unbound-reasons;
                     sfz-report-can-bind: root.track-sfz-report-can-bind;
                     sfz-report-can-audition: root.track-sfz-report-can-audition;
+                    sfz-report-has-missing-samples: root.track-sfz-report-has-missing-samples;
                     bus-volume-fraction: root.master-volume-fraction;
                     bus-volume-display: root.master-volume-display;
                     bus-pan-value: root.master-pan-value;
@@ -2336,7 +2349,7 @@ export component MainWindow inherits Window {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-a-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                        background: split-a-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                     }
                     split-a-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -2374,7 +2387,7 @@ export component MainWindow inherits Window {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-b-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                        background: split-b-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                     }
                     split-b-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -2593,7 +2606,7 @@ export component MainWindow inherits Window {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-d-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                        background: split-d-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                     }
                     split-d-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -2641,7 +2654,7 @@ export component MainWindow inherits Window {
                     y: 2px;
                     width: parent.width;
                     height: 1px;
-                    background: dock-split-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                    background: dock-split-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                 }
                 dock-split-touch := TouchArea {
                     mouse-cursor: MouseCursor.row-resize;
@@ -2692,7 +2705,10 @@ export component MainWindow inherits Window {
                 asset-pool-names: root.asset-pool-names;
                 asset-pool-kinds: root.asset-pool-kinds;
                 asset-pool-details: root.asset-pool-details;
+                unreferenced-assets-label: root.unreferenced-assets-label;
+                cleanup-confirm-pending <=> root.cleanup-confirm-pending;
                 import-audio => { root.import-audio(); }
+                cleanup-unused-assets => { root.cleanup-unused-assets(); }
                 velocity-number-text <=> root.velocity-number-text;
                 dock-instrument-menu-open <=> root.dock-instrument-menu-open;
                 asset-pool-place(index) => { root.asset-pool-place(index); }
@@ -2915,7 +2931,7 @@ export component MainWindow inherits Window {
                     y: 0px;
                     width: 2px;
                     height: parent.height;
-                    background: root.receipt-is-error ? Tokens.record-red : Theme.accent;
+                    background: root.receipt-is-error ? Tokens.record-red : Tokens.accent;
                 }
 
                 Text {
@@ -2945,7 +2961,7 @@ export component MainWindow inherits Window {
                         y: 0px;
                         width: parent.width * root.module-status-progress / 100;
                         height: parent.height;
-                        background: Theme.accent;
+                        background: Tokens.accent;
                     }
                 }
 
@@ -3005,7 +3021,7 @@ export component MainWindow inherits Window {
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
                                     }
-                                    close_rect := Rectangle {
+                                    Rectangle {
                                         width: 22px;
                                         height: 22px;
                                         background: transparent;
@@ -3155,10 +3171,10 @@ export component MainWindow inherits Window {
                     width: 82px;
                     height: 18px;
                     visible: root.module-audio-placement-available;
-                    background: Theme.accent.with-alpha(0.18);
+                    background: Tokens.accent.with-alpha(0.18);
                     border-radius: Tokens.radius-sm;
                     border-width: 1px;
-                    border-color: Theme.accent;
+                    border-color: Tokens.accent;
                     accessible-role: button;
                     accessible-id: "module-receipt-place-new-track";
                     accessible-label: @tr("新建音频轨并放到播放头");
@@ -3362,7 +3378,6 @@ export component MainWindow inherits Window {
                 else if (id == "tab-pianoroll") { root.show-lower-dock = true; root.apply-dock-tab("pianoroll"); }
                 else if (id == "tab-routing") { root.show-lower-dock = true; root.apply-dock-tab("routing"); }
                 else if (id == "toggle-undo-tree") { root.toggle-undo-tree(); }
-                else if (id == "action-add-track") { root.track-add-requested(); }
                 else { root.command-execute(id); }
             }
         }
@@ -3381,7 +3396,7 @@ export component MainWindow inherits Window {
             background: Tokens.bg-void;
             border-radius: 6px;
             border-width: 1px;
-            border-color: (root.toast-is-error ? Tokens.record-red : Theme.accent).with-alpha(0.6);
+            border-color: (root.toast-is-error ? Tokens.record-red : Tokens.accent).with-alpha(0.6);
             accessible-role: banner;
             accessible-id: "toast-banner";
             accessible-label: @tr("提示：{}", root.toast-message);
@@ -3400,7 +3415,7 @@ export component MainWindow inherits Window {
                         height: 6px;
                         y: 14px;
                         border-radius: 3px;
-                        background: root.toast-is-error ? Tokens.record-red : Theme.accent;
+                        background: root.toast-is-error ? Tokens.record-red : Tokens.accent;
                     }
                     Text {
                         text: root.toast-message;
@@ -3419,7 +3434,7 @@ export component MainWindow inherits Window {
                     height: 18px;
                     y: 8px;
                     border-radius: 9px;
-                    background: Theme.accent;
+                    background: Tokens.accent;
                     accessible-role: button;
                     accessible-id: root.toast-action-copies-details ? "toast-copy-details-button" : root.toast-action-opens-midi-settings ? "toast-open-midi-settings-button" : "toast-locate-playhead-button";
                     accessible-label: root.toast-action-label;
@@ -3797,6 +3812,7 @@ export component MainWindow inherits Window {
             error <=> root.humanize-error;
             focus-section: root.humanize-focus-section;
             scope-count <=> root.humanize-scope-count;
+            has-clip: root.selected-clip-ulid != "";
             applying <=> root.humanize-applying;
             apply-humanize => { root.apply-humanize(); }
             apply-quantize => { root.apply-quantize(); }
@@ -3840,6 +3856,7 @@ export component MainWindow inherits Window {
             open-pattern => { root.open-drum-pattern(); }
         }
 
+        // 活对话框实例（visible 由 root.drum-pattern-open 驱动）, id 仅作语义锚点 — 保留。
         drum-pattern-dialog := DrumPatternDialog {
             visible: root.drum-pattern-open;
             z: 9700;
@@ -4686,7 +4703,7 @@ export component MainWindow inherits Window {
                 background: Tokens.bg-void.with-alpha(0.97);
                 border-radius: 4px;
                 border-width: 1px;
-                border-color: Theme.accent.with-alpha(0.53);
+                border-color: Tokens.accent.with-alpha(0.53);
 
                 tip-layout := HorizontalLayout {
                     padding-left: 8px;
@@ -4698,7 +4715,7 @@ export component MainWindow inherits Window {
                         width: 4px;
                         height: 4px;
                         border-radius: 2px;
-                        background: Theme.accent;
+                        background: Tokens.accent;
                         y: (parent.height - self.height) / 2;
                     }
 
@@ -4825,7 +4842,7 @@ export component MainWindow inherits Window {
                         Rectangle {
                             width: max(0px, parent.width * root.open-project-progress);
                             height: parent.height;
-                            background: Theme.accent;
+                            background: Tokens.accent;
                             border-radius: 3px;
                         }
                     }

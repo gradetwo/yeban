@@ -14,13 +14,16 @@
 
 Este capítulo cobre como trazer som de fora para dentro de um projeto: gravar, importar,
 colocar clips de áudio em faixas e fazer cortes e fades básicos. O material gravado e
-importado vai para o pool de assets do projeto e viaja com ele.
+importado vai para o pool de assets\index{pool de assets (media pool)} do projeto e viaja com ele.
 
 \section{Fluxo de gravação e conferência do nível de entrada}
 
 \subsection{Iniciar a gravação}
 
-A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
+A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Arquivo $\to$ Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
+Arm apenas muda o estado de armado e não ativa a monitoração; é preciso ligar também o interruptor da barra de monitoração de entrada (desligado por padrão). Para o campo de latência de entrada e a compensação do ponto de início da gravação, veja o capítulo 11.
+
+A gravação não é feita em um painel próprio; são três passos. Primeiro escolha o dispositivo de entrada em Configurações $\to$ Áudio... e observe o nível de entrada (ao vivo enquanto o diálogo está aberto). Depois ative a faixa de destino com o botão «R» (dica «Armar para gravação») no cabeçalho da faixa. Por fim pressione o botão de gravação (\ensuremath{\bullet}) na barra de transporte para iniciar e novamente para parar. A barra de monitoramento de entrada tem um interruptor de monitoramento (desligado por padrão): Arm só muda o estado de armado e não ativa o monitoramento --- é preciso ligar também esse interruptor; o nível de entrada é só uma leitura do medidor, não monitoramento. O caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). O menu «Gravar WAV em tempo real» não existe; «Gerar WAV de tom de teste...» produz um tom de 440 Hz, não áudio do microfone. Parar encerra a gravação.
 
 \screenshot{ch05-record-panel}{O diálogo «Configurações de áudio» com seleção de dispositivo de entrada e nível de entrada ao vivo (sem chave Arm; Arm fica no cabeçalho da faixa)}
 
@@ -32,14 +35,19 @@ instantâneo. A leitura numérica é $20\log_{10}(\text{pico})$ com uma casa dec
 dBFS; um pico zero aparece como $-∞$ dBFS. A barra é alimentada pela amplitude linear
 (de 0 a 1), não por dB, então perto do fundo de escala ela quase não parece se mover.
 
+Em sobrecarga, a leitura numérica leva prefixo $+$ (por exemplo $+3.0$); $+\infty$ é exibido no máximo como $+12.0$ dBFS; uma barra no topo $1.0$ e um teto de leitura de $+12$ são duas coisas diferentes.
+
 O medidor de entrada não tem retenção de pico nem lâmpada de clipping: uma sobrecarga
 breve pode passar despercebida; julgue o clipping pela contagem de amostras recortadas
 e pela redução sugerida no relatório de exportação. Não há controle de ganho de entrada
 no painel de gravação nem em Configurações $\to$ Áudio...; ajuste o ganho no ganho de entrada
-da faixa de canal (primeiro estágio da cadeia de inserts). Isto só vale se a faixa tiver um dispositivo Channel Strip: o ganho de entrada é o parâmetro \texttt{input\_gain\_db} desse dispositivo; sem ele, a entrada trim mostra «—» e não pode ser ajustada — o host recusa a escrita com um aviso explícito.
+da faixa de canal (o parâmetro \texttt{input\_gain\_db} do primeiro dispositivo da faixa que o expõe; ele não fica no início da cadeia de inserts — o estágio de atraso de amostragem vem antes). Isto só vale se a faixa tiver um dispositivo Channel Strip: o ganho de entrada é o parâmetro \texttt{input\_gain\_db} desse dispositivo; sem ele, a entrada trim mostra «—» e não pode ser ajustada — o host recusa a escrita com um aviso explícito.
 
 \paragraph{Sobre a monitoração de entrada: o motor tem caminho, e a barra de monitoração tem um interruptor}
-O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) delega a \texttt{toggle\_input\_monitor} (\texttt{host/tracks\_mixer.rs}), escritor único, que escreve \texttt{EngineHost::set\_input\_monitor\_enabled} (\texttt{engine\_host.rs}), e o armado deriva das faixas armadas (\texttt{host/tracks\_mixer.rs}); o interruptor vem desligado por padrão. Ligá-lo abre o caminho audível: com a monitoração ligada, a faixa armada e o dispositivo presente, a entrada é ouvida pelo master. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
+O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) delega a \texttt{toggle\_input\_monitor} (\texttt{host/tracks\_mixer.rs}), escritor único, que escreve \texttt{EngineHost::set\_input\_monitor\_enabled} (\texttt{engine\_host.rs}), e o armado deriva das faixas armadas (\texttt{host/tracks\_mixer.rs}); o interruptor vem desligado por padrão. Ligá-lo abre o caminho audível: com a monitoração ligada, a faixa armada e o dispositivo presente, a entrada é ouvida pelo bus de monitoração. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
+
+\paragraph{Os quatro estados de monitoramento e o ganho de monitoramento}
+O estado de monitoramento é derivado do interruptor, do armado e do dispositivo, e tem quatro valores: \texttt{Disabled} (interruptor desligado; o monitoramento não existe e o fluxo de entrada não é aberto para ele); \texttt{Idle} (interruptor ligado, mas nenhuma faixa de áudio armada; a tomada está em silêncio, esperando o armado); \texttt{Active} (interruptor ligado, armado, dispositivo presente; a tomada soa); \texttt{DeviceLost} (dispositivo perdido; a tomada drena silêncio e o estado é exibido de forma chamativa, com prioridade sobre os outros três). Distinga os dois tipos de «sem som»: \texttt{Idle} significa ligado, mas não armado --- arme uma faixa de áudio e ele soa; \texttt{DeviceLost} significa que o dispositivo sumiu e precisa ser restaurado primeiro. O ganho de monitoramento é um ganho linear, por padrão $1.0$ (unity: nem amplificação nem atenuação).
 
 Ao abrir Configurações $\to$ Áudio..., o app abre um fluxo temporário de teste de
 entrada para a entrada escolhida e a leitura mostra primeiro «Teste de entrada
@@ -51,10 +59,11 @@ tal qual. Não há um botão de teste de entrada separado: o teste é executado
 automaticamente ao abrir o painel, então confirme o sinal no medidor ao vivo
 do painel.
 
+A monitoração tem quatro estados, mostrados como texto na área de monitoração da barra de transporte: desligada (interruptor fechado), aguardando uma pista armada (ligada, mas sem nenhuma pista de áudio armada), monitorando (ligada, ao menos uma pista armada, dispositivo presente) e dispositivo perdido (a entrada sumiu e a derivação fica muda). O armamento é agregado: basta uma pista de áudio armada, porque a monitoração é uma única derivação e não uma monitoração por pista. O ganho de monitoração é fixo em unity (1.0) e a interface não oferece controle algum: \texttt{set\_input\_monitor\_gain} não tem nenhum chamador no repositório. O interruptor não é salvo com o projeto nem nas configurações: feche e reabra o aplicativo e a monitoração volta ao padrão, desligada.
+
 \subsection{Onde as gravações vão parar}
 
-Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto com seus fatos
-reais decodificados (frames, taxa de amostragem, canais, profundidade de bits) e, quando a
+Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto (frames e taxa de amostragem não são registrados na deposição, e o índice de assets não guarda canais nem profundidade de bits) e, quando a
 fiação está completa, uma operação de ``adição de clip'' é confirmada no projeto — assim a
 gravação aparece na linha do tempo, não apenas como um WAV no disco. Se a montagem atual
 não conecta a face de gravação ao projeto, o aplicativo apenas grava no disco e não finge
@@ -67,7 +76,7 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
   \node[box] (a) {Pick input};
   \node[box, right=of a] (b) {Armar + conferir nível};
   \node[box, right=of b] (c) {Record / stop};
-  \node[box, right=of c] (d) {Bytes to asset pool};
+  \node[box, right=of c] (d) {Bytes para o pool de assets};
   \node[box, right=of d] (e) {Clip on timeline};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
@@ -79,7 +88,9 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 
 É possível armar\index{armar gravação} várias faixas de áudio ao mesmo tempo: pressione o botão «R» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.
 
-Uma gravação produz apenas um take: há uma única corrente de entrada de um único dispositivo de entrada, e o mesmo take cai em todas as faixas armadas — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.
+Um toque no botão de gravação usa uma única corrente de entrada de um único dispositivo de entrada, e a mesma entrada cai em todas as faixas armadas; com o loop ligado, cada volta grava um take a mais (ver abaixo) — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.
+
+Com o loop ligado e intervalo válido (fim depois do início), cada volta grava outro take: as passadas são cortadas no comprimento inteiro do loop, cada passada é um WAV próprio (primeiro \texttt{base.wav}, depois \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), todas pendem no clipe da primeira passada como grupo de takes e passadas idênticas são deduplicadas; com várias passadas o recibo acrescenta \texttt{takes=N}. O grupo de takes aparece em \texttt{take\_groups} da vista MCP e a reprodução usa o take ativo, mas a interface hoje não tem controle para trocar de take: não dá para trocar na GUI; sobre grupos de takes e colocações, ver o Capítulo~\ref{ch:tracks-clips}.
 
 O destino é decidido pela seguinte prioridade, vence a primeira coincidência: faixas de áudio armadas; a faixa de áudio selecionada; o projeto tem exatamente uma faixa de áudio; caso contrário a gravação é recusada com um aviso e nunca cai silenciosamente na primeira faixa. Há três casos de recusa: o projeto não tem faixas de áudio; há várias faixas de áudio, mas nenhuma armada nem selecionada; alguma faixa armada já tem um clip sem mudo que se sobrepõe ao intervalo de queda — então toda a queda é recusada, sem confirmação parcial. As regras de punch\index{gravação punch-in/out} combinam com a multipista: a substituição de clips antigos dentro do intervalo de punch é aplicada por cada faixa armada.
 
@@ -88,11 +99,11 @@ O destino é decidido pela seguinte prioridade, vence a primeira coincidência: 
 As três ações de punch---\texttt{IN}, \texttt{OUT} e Limpar (×)---ficam no menu excedente … da barra de transporte; a barra principal não tem botões de punch próprios.
 \texttt{IN} marca a posição atual de reprodução como ponto de entrada (punch-in),
 \texttt{OUT} como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez (a linha está sempre presente; sem marcas, não faz nada). As marcas fazem parte da configuração de
-transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: seus ticks de início e fim ficam na configuração de transporte do projeto e são serializados com ele, mas o interruptor é estado da interface e é redefinido (não restaurado) ao abrir um projeto; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo~\ref{ch:tracks-clips}, seção «Loop de clipe».
+transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: seus ticks de início e fim ficam na configuração de transporte do projeto e são serializados com ele, mas a versão atual não restaura nem o intervalo nem o interruptor ao abrir um projeto: o intervalo salvo não é exibido nem participa do transporte, é preciso marcá-lo de novo (a correção de código vai em outra tarefa; este parágrafo será sincronizado quando ela aterrissar); a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo~\ref{ch:tracks-clips}, seção «Loop de clipe».
 
 Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
 posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
-corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha.
+corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha; mas a porta de início continua valendo só com IN: a captura começa de fato no mais tardio entre o ponto de início e IN, o áudio antes de IN não é capturado e o início do clipe é empurrado até IN. Com punch e loop juntos, o início real da gravação é igualmente o mais tardio dos dois.
 Não dá para marcar OUT antes de IN. Restrições nos dois sentidos: \textbf{R1} — ao marcar OUT, OUT precisa ser posterior a um IN já marcado; caso contrário, o toque é recusado; \textbf{R2} — ao marcar IN, IN precisa ser anterior a um OUT já marcado; caso contrário, o toque é recusado. Um toque rejeitado é explicado na barra de status e por um aviso de erro.
 
 As marcas não podem ser alteradas durante a gravação: depois do botão de gravação
@@ -101,62 +112,143 @@ punch-in não é capturado; ao chegar ao punch-out a passada termina sozinha; ao
 depositar, a tomada é cortada para [IN, OUT), os clips antigos totalmente dentro do
 intervalo são substituídos pela mesma ação (um único desfazer os restaura) e o áudio
 fora do intervalo não é depositado. Se a gravação não cobre todo o intervalo, o
-depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, o depósito inteiro também é recusado (\texttt{PunchPartialOverlap}): não há substituição parcial nem corte do clip antigo.
+depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, ele é dividido nos trechos residuais à esquerda e à direita do intervalo e substituído pela mesma ação (um único desfazer o restaura).
 
-As marcas hoje não têm representação visível: a barra de transporte apenas declara propriedades de ticks de IN e OUT e não mostra leitura de ticks; a régua e a vista de arranjo não desenham nenhuma faixa de punch.
+As marcas hoje não têm representação visível: a barra de transporte apenas declara propriedades de ticks de IN e OUT e não mostra leitura de ticks; a régua e a vista de arranjo não desenham nenhuma faixa de punch. A gravação em loop tem duas degradações: se o intervalo de loop tem comprimento zero ou não pode ser convertido, ou se o início da captura já passou do fim do loop, a passada degrada para gravação de uma só passada e não corta mais takes por volta.
+
+\subsection{Metrônomo, contagem regressiva e gravação}
+
+\paragraph{Não há gravação em loop}
+O ciclo de transporte só afeta a porta de reprodução; ele não segmenta a gravação nem empilha takes: este aplicativo não tem gravação em loop. Ao gravar, chegar ao fim do ciclo não volta automaticamente ao início para outra passagem; para gravar várias passagens, pare e inicie de novo manualmente, ou use um intervalo de punch para limitar o alcance da substituição.
 
 \subsection{Metrônomo, contagem de entrada e gravação}
 
-Os cliques da contagem de entrada são os do metrônomo: mesmo som, mesmo volume, definido pelo
+Os cliques da contagem de entrada\index{contagem de entrada (count-in)}\index{contagem regressiva (count-in)} são os do metrônomo: mesmo som, mesmo volume, definido pelo
 volume do metrônomo da barra de transporte ($-$ , porcentagem, $+$ , passo 5, faixa 0--100,
-padrão 100; em barra estreita vai para o menu «\ldots»). A contagem de entrada só conta compassos
+padrão 100; em barra estreita vai para o menu «\ldots»). A contagem regressiva só conta compassos
 \textbf{antes} de gravar; a reprodução normal nunca conta, porque é o pré-roll de uma tomada.
 Por isso ela soa mesmo com o metrônomo desligado: iniciar uma gravação com 1 ou 2 compassos de
-contagem produz 4–8 cliques em 4/4 — um por tempo (1 compasso = 4 cliques, 2 compassos = 8) (o host força um plano de metrônomo para o pré-roll e
+contagem regressiva produz 4–8 cliques em 4/4 — um por tempo (1 compasso = 4 cliques, 2 compassos = 8) (o host força um plano de metrônomo para o pré-roll e
 restaura o estado anterior ao começar a tomada). Para ter um clique em cada tempo durante a gravação,
-deixe o metrônomo ligado.
+deixe o metrônomo ligado. Caminho do interruptor: \texttt{Cmd/Ctrl+Alt+D} percorre 0 $\to$ 1 $\to$ 2 $\to$ 0 compassos, o menu oferece três itens (contagem de entrada: desligada / 1 compasso / 2 compassos), o padrão é 0 (desligada) e antes de gravar a interface mostra a contagem regressiva dos segundos restantes.
+
+A própria leitura é uma porcentagem linear, não uma escala em dB: a reprodução a multiplica linearmente. Em 0 o clique fica em silêncio, mas o estado do interruptor do metrônomo não muda (volume e liga/desliga são dois campos independentes). A leitura não é editável e não há controle deslizante para arrastar --- só os botões $-$ e $+$ , de cinco em cinco; partindo do padrão 100, todos os valores alcançáveis são múltiplos de cinco, então um valor como 37 só pode ser escrito à mão no arquivo do projeto, e depois os botões passam a andar a partir desse valor atual.
+
+A contagem de entrada tem três posições e cicla 0 → 1 → 2 → 0, em que 0 é desligada. O padrão é 0: \texttt{count\_in\_bars} vale 0 por padrão no projeto e é salvo junto com ele assim que muda. A entrada de interface é o menu de transbordo «\ldots» da barra de transporte; sua linha mostra o estado da contagem no idioma da interface (desligada com 0, caso contrário o número de compassos) e cada clique avança uma posição, voltando de 2 para desligada. Também é possível usar \texttt{Cmd/Ctrl+Alt+D}; a tabela de teclas está no capítulo 9. Ela só vale no início da gravação: a tecla de gravação lê o campo para dimensionar a introdução, e a reprodução normal nunca o lê.
+
+Não existe opção separada de pré-rolagem de gravação: a introdução antes de uma tomada é apenas a contagem de entrada e a faixa de punch, não há um terceiro interruptor a procurar. Durante a contagem, a barra de transporte mostra «contagem restante N s», que diminui.
+
+O clique em si é fixo: um seno de 1000 Hz, com 4 ms, sem opções de timbre nem de biblioteca de sons. O acento também é fixo: só o primeiro tempo de cada compasso é forte, com cerca do dobro da amplitude dos tempos fracos; não há opções de padrão de acentos (sem 3+3+2, sem acentos secundários em 6/8, sem cliques de subdivisão). Em 4/4, a contagem de entrada soa 4 cliques em um compasso e 8 em dois compassos (um clique por tempo, 4--8 cliques). Se o primeiro clique é forte ou fraco depende da posição absoluta em ticks: se a gravação não começa numa linha de compasso, o primeiro clique é fraco. Durante a contagem, a barra de transporte mostra uma contagem regressiva dos segundos restantes.
+
+Padrões: um projeto novo começa com o metrônomo desligado e a contagem de entrada em 0 compassos (o projeto de demonstração pré-define 2 compassos); o volume padrão é 100. Outros acessos: a TUI define valores diretamente com \texttt{:metronome [on|off|toggle]} e \texttt{:count-in [0|1|2]}, e as ações de comando \texttt{transport-metronome} e \texttt{transport-count-in} alcançam os mesmos ajustes. Não há flash visual por batida nem indicador luminoso de batida: apenas o destaque do estado ligado e o rótulo de segundos restantes da contagem de entrada.
+O comprimento da contagem regressiva é o número de compassos de contagem regressiva vezes os tempos do numerador da fórmula de compasso principal do projeto, no BPM do projeto (com retorno a 120 se o BPM for inválido); o mapa de fórmula de compasso (\texttt{time\_signature\_map}) decide onde caem os acentos dos cliques da contagem regressiva, mas não muda o seu comprimento.
+
+O lado MCP usa outro domínio. \texttt{setTransportConfig} recebe \texttt{countInBars} como inteiro \texttt{0..=255} (\texttt{op\_schema.rs}), então permite mais de 2 compassos --- bem mais amplo que o ciclo \textbf{0 → 1 → 2 → 0} acima. A interface não consegue exibir posição acima de 2, então os dois domínios não coincidem: depois de definir 3 ou mais pelo MCP, mais um toque na posição da contagem de entrada na interface não vai para 4, mas direto para 0 (\texttt{next\_count\_in\_bars} devolve 0 para tudo acima de 2, \texttt{host/exports\_library.rs}). Além disso, \texttt{setTransportConfig} substitui a configuração inteira: \texttt{metronomeEnabled}, \texttt{countInBars} e \texttt{launchQuantization} são todos obrigatórios, o volume não está entre eles, enviar volume é rejeitado como chave não suportada com \texttt{unknownTransportConfigField}, e toda chamada reescreve o volume no padrão 100 (\texttt{notes.rs}) --- mudar só o comprimento da contagem ainda perde o volume atual.
 
 \subsection{Entrada MIDI por hardware}
 
-Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos e escreve as notas emparelhadas na primeira trilha que não é o bus principal e contém um clip MIDI. Sem essa trilha, a captura falha e explica o motivo.
+Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos por padrão, duração configurável com a variável de ambiente \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} (até 600 segundos), e escreve as notas emparelhadas na primeira trilha que não é o bus principal e contém um clip MIDI. Sem essa trilha, a captura falha e explica o motivo.
 
-A linha de status da caixa indica o estado atual, e a lista de portas marca o dispositivo conectado com uma marca de seleção. «Atualizar dispositivos» enumera as portas novamente; se o dispositivo conectado desaparecer, ou seu nome deixar de ser único, o aplicativo o desconecta e pede para escolher outro. Os eventos ao vivo vão para a trilha MIDI selecionada no momento. Se a compilação foi feita sem o recurso \texttt{midi-input}, abrir a caixa mostra o erro de recurso desativado em vez da lista de portas.
+A linha de status da caixa indica o estado atual, e a lista de portas marca o dispositivo conectado com uma marca de seleção. «Atualizar dispositivos» enumera as portas novamente; se o dispositivo conectado desaparecer, ou seu nome deixar de ser único, o aplicativo o desconecta e pede para escolher outro. Os eventos ao vivo vão para a trilha MIDI selecionada no momento, desde que ela tenha uma colocação de clip MIDI; sem ela, o destino é recusado com um erro. Se a compilação foi feita sem o recurso \texttt{midi-input}, abrir a caixa mostra o erro de recurso desativado em vez da lista de portas.
 
-Entrada em linha de comando: \texttt{--midi-in} abre uma porta de entrada MIDI física, captura durante uma janela fixa (\texttt{--midi-in-seconds}, 3 segundos por padrão, 600 no máximo; o comando sempre termina quando a janela acaba) e depois deposita os eventos na partitura ou em som.
+Entrada em linha de comando: \texttt{--midi-in} abre uma porta de entrada MIDI física, captura durante uma janela fixa (\texttt{--midi-in-seconds}, 3 segundos por padrão, 600 no máximo; o comando sempre termina quando a janela acaba; a linha de relatório traz dois contadores: \texttt{unsupported=} (mensagens recebidas sem conteúdo) e \texttt{dropped-events=} (eventos descartados porque o anel estava cheio)) e depois deposita os eventos na partitura ou em som.
 
 \begin{itemize}
-  \item Partitura: \texttt{--midi-in-write-notes} converte cada nota em uma operação «adicionar nota», marcada como entrada MIDI, em um único envio $\Rightarrow$ pode ser desfeita e fica no histórico de envios; a exportação e o salvar como do mesmo comando as veem.
-  \item Som: \texttt{--midi-in-render <path>} empurra os mesmos eventos pelo anel de eventos do motor e renderiza um WAV de 24 bits offline, sem precisar escrever o projeto antes. As duas opções podem ser dadas juntas, e as linhas do relatório descrevem cada resultado.
+  \item \texttt{--midi-in <port>}: a porta é um índice totalmente decimal ou uma subcadeia do nome da porta (sensível a maiúsculas); se a subcadeia corresponder a mais de uma porta, a execução falha e enumera os candidatos em vez de adivinhar. Requer o recurso \texttt{midi-input}.
+
+  \item Partitura: \texttt{--midi-in-write-notes} converte cada nota em uma operação \texttt{Op::AddNote} com origem \texttt{OpOrigin::MidiInput}, em um único envio $\Rightarrow$ pode ser desfeita e fica no histórico de envios; a exportação e o salvar como do mesmo comando as veem.
+  \item Som: \texttt{--midi-in-render <path>} empurra os mesmos eventos pelo anel de eventos do motor e renderiza um WAV de 24 bits offline; a linha de relatório \texttt{poly-notes-triggered=} atesta que os eventos chegaram ao instrumento. Este caminho não exige escrever o projeto antes; quadros, taxa de amostragem e canais seguem os padrões de \texttt{--export-wav} (8 s, 48 kHz, estéreo). As duas opções podem ser dadas juntas, e as linhas do relatório descrevem cada resultado.
   \item Trilha de destino: \texttt{--midi-in-track} escolhe a trilha por número ou por subcadeia do nome (as mesmas regras da seleção de porta); o padrão depende do caminho: para escrever notas, a primeira trilha que não é o bus principal e contém um clip MIDI — sem ela, a escrita é recusada com um aviso explícito; apenas para renderizar, a primeira trilha que não é o bus principal, sem exigir clip MIDI.
   \item Pré-requisito de build: a compilação padrão do \texttt{yeban-app} inclui o recurso \texttt{midi-input}; somente uma compilação própria que remova os recursos padrão com \texttt{--no-default-features} devolve o erro estruturado e explica como recompilar.
 \end{itemize}
 
+«A partitura reage» e «o som reage» são duas coisas distintas: só \texttt{--midi-in-write-notes} toca o projeto, e só \texttt{--midi-in-render} produz som.
+
 Backends de plataforma: a entrada MIDI física é fornecida pela biblioteca \texttt{midir}. No Windows ela usa o backend padrão do Windows do midir, no macOS o CoreMIDI, no Linux o ALSA; um dispositivo precisa estar visível para o sistema operacional antes de poder aparecer na lista de portas.
+
+O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa a contagem de entrada e não produz nenhum clipe de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
+
+\subsection{Saída MIDI por hardware e host de relógio}
+
+Ponto de entrada: «Configurações $\to$ Saída MIDI...» abre o diálogo «Configurações de saída MIDI», onde você pode atualizar a lista de portas, escolher uma porta física de saída MIDI, ler a linha de status e escolher «Desativar saída MIDI» para desconectar. A compilação padrão inclui o recurso \texttt{midi-output}.
+
+Com uma porta escolhida, o Yeban é um host de MIDI Clock de 24 PPQN: uma thread dedicada funciona com granularidade de 1 ms; ao iniciar a reprodução envia Start (0xFA), depois pulsos Timing Clock (0xF8, 24 por batida) no primeiro valor de BPM do mapa de andamento do projeto, e ao parar envia Stop (0xFC). O BPM é esse primeiro valor do mapa de andamento, portanto a saída de relógio não segue mudanças de andamento mais adiante na música; se não for finito ou for menor que 20, volta para 120. Note que o host só reinicia com 0xFA: o Continue (0xFB) não está ligado, portanto, toda vez que a reprodução começa, o equipamento externo recebe «começar do início», nunca uma retomada da posição atual.
+
+Inversamente, um MIDI Clock externo só reescreve o valor de BPM exibido na interface; nunca escreve no mapa de andamento do projeto, e a velocidade de reprodução não segue o BPM externo. Mesmo isso só vale sob uma condição: a conversão de relógio só roda enquanto a faixa selecionada \emph{não} for uma faixa MIDI; se uma faixa MIDI estiver selecionada, os eventos vão para o motor e o BPM exibido não é mais reescrito pelo relógio externo. Limites da conversão: intervalos de pulso só são aceitos entre 4000 e 500000 microssegundos, o BPM estimado é suavizado como 0,85 do anterior mais 0,15 do novo, só se aplica acima de 20 e é arredondado para um BPM inteiro para exibição (um 120,4 externo aparece como 120). O escravo não segue o transporte: Start/Continue/Stop externos não iniciam nem param o transporte do Yeban, e o resultado da conversão só vai para a exibição do BPM na interface, que a projeção do transporte sobrescreve com o andamento do projeto ao se atualizar. Não há interruptor próprio nem indicação de status: para um relógio externo não reescrever o BPM exibido, é preciso desativar toda a entrada MIDI.
+\subsection{Captura MIDI por linha de comando: opções, duração e destino}
+
+A entrada por linha de comando consiste em cinco opções; os padrões e as regras de recusa são fixos:
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: a porta é um índice totalmente decimal ou uma subcadeia do nome da porta (diferencia maiúsculas); se a subcadeia casar com mais de uma porta, a execução falha e lista os candidatos em vez de adivinhar. Exige o recurso \texttt{midi-input}.
+  \item \texttt{--midi-in-seconds <n>}: duração da captura, 3 segundos por padrão e no máximo 600 segundos; a execução sempre termina quando a janela acaba. A linha de relatório traz dois contadores acumulados: \texttt{unsupported=} (mensagens recebidas sem carga útil) e \texttt{dropped-events=} (eventos descartados por anel cheio), então uma captura curta diz exatamente quantos eventos se perderam.
+  \item \texttt{--midi-in-write-notes}: grava este lote de notas no projeto. Cada nota é uma \texttt{Op::AddNote} com origem \texttt{OpOrigin::MidiInput}, o lote inteiro é um único envio (desfazível, entra no histórico), e exportações ou \texttt{--save-as} no mesmo comando veem as notas.
+  \item \texttt{--midi-in-render <path>}: empurra o mesmo lote para o anel \texttt{EngineEvent} e renderiza offline um WAV de 24 bits. Usa o mesmo \texttt{process\_quantum} do callback do dispositivo, então o resultado é áudio onde os eventos realmente chegaram ao instrumento; a linha de relatório \texttt{poly-notes-triggered=} é a prova. Esse caminho não exige gravar o projeto antes; quadros, taxa de amostragem e canais seguem os padrões de \texttt{--export-wav} (8 s, 48 kHz, estéreo), e ele compartilha uma única implementação de quantização com \texttt{--export-wav}, então as saídas são comparáveis.
+  \item \texttt{--midi-in-track <index|name substring>}: qual trilha recebe as notas ou os eventos. A seleção segue as mesmas regras da porta: totalmente decimal significa índice a partir de 0; caso contrário, subcadeia do nome com diferenciação de maiúsculas; zero correspondências listam as trilhas disponíveis, várias correspondências listam candidatos sem adivinhar. \textbf{Os dois caminhos têm padrões diferentes}: gravar notas usa por padrão a primeira trilha que não é o bus principal e contém uma colocação de clipe MIDI, recusando ruidosamente quando não existe; apenas renderizar usa por padrão a primeira trilha que não é o bus principal e não exige clipe MIDI.
+\end{itemize}
+
+«A partitura reage» e «o som reage» são duas coisas diferentes: só \texttt{--midi-in-write-notes} toca o projeto, e só \texttt{--midi-in-render} produz som.
+
+\emph{Nota: esta subseção foi traduzida do chinês e não foi revisada por um falante nativo.}
+
+\subsection{Captura MIDI por linha de comando: interruptores, duração e destino}
+
+A entrada por linha de comando consiste em cinco interruptores; os valores padrão e as regras de recusa são fixos:
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: A porta como índice totalmente decimal ou como substring do nome da porta (sensível a maiúsculas); se uma substring corresponder a mais de uma porta, há erro com a lista de candidatas, sem adivinhar. Requer o recurso \texttt{midi-input}.
+  \item \texttt{--midi-in-seconds <n>}: Duração da captura, 3 segundos por padrão, no máximo 600 segundos; o comando sempre termina quando o tempo acaba. A linha de relatório traz dois totais acumulados: \texttt{unsupported=} (mensagens recebidas que não são transportadas) e \texttt{dropped-events=} (eventos descartados por anel cheio), de modo que «capturar 3 segundos e ouvir menos notas» diz explicitamente quantas faltam.
+  \item \texttt{--midi-in-write-notes}: Escreve estas notas no projeto. Cada nota é um \texttt{Op::AddNote} com origem \texttt{OpOrigin::MidiInput}, todo o lote em um único commit (desfazível, no histórico); a exportação e o \texttt{--save-as} do mesmo comando veem estas notas.
+  \item \texttt{--midi-in-render <path>}: Empurra os mesmos eventos para o anel \texttt{EngineEvent} e renderiza offline um WAV de 24 bits. Passa pelo mesmo \texttt{process\_quantum} do callback do dispositivo, então o produto é o som de «os eventos atuam de verdade sobre o sintetizador»; a linha de relatório \texttt{poly-notes-triggered=} atesta que os eventos chegaram ao dispositivo. Este caminho não precisa escrever o projeto antes; quadros, taxa de amostragem e canais tomam os padrões de \texttt{--export-wav} (8 segundos, 48 kHz, estéreo) e a mesma quantização, e os produtos são comparáveis.
+  \item \texttt{--midi-in-track} (valor: índice ou substring de nome): Em qual faixa as notas são escritas e para qual os eventos são enviados. As mesmas regras da escolha de porta: totalmente decimal é índice (a partir de 0), caso contrário substring de nome (sensível a maiúsculas); zero correspondências listam as faixas disponíveis, mais de uma lista as candidatas sem adivinhar. \textbf{Os dois padrões diferem}: escrever notas vai por padrão para a primeira faixa não master com clip MIDI, e sem uma faixa assim é recusado em voz alta; só renderizar vai por padrão para a primeira faixa não master, sem exigir clip MIDI.
+\end{itemize}
+
+«A partitura reage» e «o som reage» são duas coisas: só \texttt{--midi-in-write-notes} mexe no projeto, só \texttt{--midi-in-render} produz som.
+
+Duas variáveis de ambiente os substituem: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} substitui o nome da porta e \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} a duração da captura, que só precisa ser um valor finito maior que 0 --- o caminho gráfico não impõe teto.
 
 O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa contagem regressiva e não produz nenhum clipe de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
 
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 
+A gestão de mapeamentos do MIDI Learn (vincular um CC ao volume ou ao panorama da faixa selecionada) tem apenas o acesso pela caixa de diálogo de ajustes da GUI descrito nesta subseção; MCP, a CLI e os atalhos de teclado não oferecem esse acesso. A curva de mapeamento e as regras de acionamento estão no capítulo 11.
+
 \subsection{Como ler a faixa de seções}
 
 Acima do arranjo e logo acima da régua corre a faixa de seções (18 pixels de altura):
 ela desenha apenas seções de forma, nunca áudio. Para cada seção registrada no projeto,
-um bloco colorido cobre o seu intervalo de compassos, tingido com a cor que o projeto
+um bloco colorido cobre o seu intervalo de ticks, tingido com a cor que o projeto
 guarda para ela, e o nome é composto em 11 pixels dentro do bloco; um nome que não cabe é
 truncado com reticências em vez de invadir a seção vizinha. A faixa rola horizontalmente
 com o arranjo, compartilhando a posição de rolagem da régua e da grade.
+
+O texto do nome da seção usa sempre \texttt{Tokens.ink-1}; ao contrário do texto dos clips, não é derivado por contraste contra o fundo. Todo o fundo do cartão é a cor da seção, então uma cor de seção clara pode deixar o nome com pouco contraste: tenha isso em mente ao escolher cores. Seções novas são sempre sem cor: as criadas por \texttt{yeban\_propose\_section} ou importadas de MIDI FF06 não carregam cor e todas mostram o mesmo azul-cinza escuro de reserva \texttt{\#2C3A63}; colore-as depois uma a uma com \texttt{setSection}. A paleta de seis cores só colore automaticamente as faixas de parte, nunca as seções.
 
 Quando o projeto não tem nenhuma seção, a altura da faixa é 0 e o layout do arranjo é
 exatamente o mesmo de quando ela não existe. A faixa é só uma marcação: não muda nada em
 reprodução, gravação ou encaixe, e uma tomada continua caindo conforme o intervalo de
 punch e a faixa selecionada (ver a subseção anterior).
 
+As seções têm exatamente duas formas de escrita: \texttt{setSection} e \texttt{removeSection}. Com \texttt{create=true} na carga, \texttt{setSection} cria uma nova seção, e uma identidade que colide com uma seção existente é rejeitada; sem \texttt{create}, ela mescla chave a chave sobre \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, mudando só as chaves dadas, e \texttt{color} com \texttt{null} apaga a marca de cor --- renomear e mover limites passam por esse caminho de patch. \texttt{removeSection} exclui uma seção endereçada por \texttt{sectionId} ou por \texttt{sectionName}, exatamente um dos dois; dar os dois é rejeitado. Um intervalo de seção só é validado para o tick final ser maior que o inicial: os limites podem cair em qualquer tick, sem alinhamento a compassos, e as seções podem se sobrepor ou deixar vazios; onde se sobrepõem, são desenhadas empilhadas na ordem de identidade das seções, as posteriores cobrindo as anteriores.
+
 \subsection{Importar e colocar}
 
-Arquivo $\to$ Importar arquivo de áudio... lê áudio para dentro do projeto; As extensões de áudio aceitas são \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} e \texttt{.aifc}. \texttt{.mp3} não pode ser importado (é um formato só de exportação); arrastar ou importar um arquivo \texttt{.mp3} é explicitamente recusado. Faixa $\to$
+Arquivo $\to$ Importar arquivo de áudio... lê áudio para dentro do projeto; As extensões de áudio aceitas são \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} e \texttt{.aifc}. \texttt{.mp3} não pode ser importado (é um formato só de exportação); arrastar ou importar um arquivo \texttt{.mp3} é explicitamente recusado. Um arquivo de áudio individual é limitado a 256 MiB; arquivos maiores são explicitamente recusados (nunca truncados). \texttt{.aif}, \texttt{.aiff} e \texttt{.aifc} suportam apenas PCM sem compressão (8/16/24/32-bit); AIFC aceita apenas \texttt{NONE} e \texttt{sowt}, e outros tipos de compressão (como ima4/ulaw) são recusados. Arquivos de áudio sem extensão também podem ser importados; o formato é determinado pelo conteúdo do arquivo (um RIFF WAV sem extensão continua sendo importado). Faixa $\to$
 Colocar o áudio importado mais recente na faixa de áudio atual o coloca na linha do tempo
+da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada — se nenhuma faixa de áudio válida estiver selecionada, o clip cai na primeira faixa de áudio do projeto —, então confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
+
+\subsection{Importação por arrastar e soltar}
+
+Ao soltar um arquivo na janela, ele é classificado só pela extensão, nunca pelo conteúdo: áudio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}) e todo o resto não compatível --- incluindo arquivos sem extensão. O áudio solto é importado em segundo plano e, ao terminar, cria automaticamente uma nova faixa de áudio e coloca o clip no playhead; o MIDI solto é analisado em segundo plano e cria clips com as opções padrão de importação MIDI. Tipos não compatíveis são explicitamente recusados com a mensagem ``Tipo de arquivo solto não compatível: <caminho>; só são aceitos áudio WAV e MIDI .mid/.midi'' (em chinês no aplicativo). A mensagem diz só WAV, mas a tabela de classificação aceita na verdade as sete extensões de áudio acima.
+
+\subsection{Os três modos de colocação}
+
+O recibo de importação tem dois botões de colocação: ``Colocar na faixa atual'' põe o clip no playhead da faixa de áudio atual (\texttt{Current}; a faixa atual é a faixa de áudio selecionada ou, se nenhuma faixa de áudio estiver selecionada, a primeira faixa de áudio) e ``Nova faixa + playhead'' cria uma nova faixa de áudio e coloca no playhead (\texttt{NewTrack}). O menu Faixa $\to$ Colocar o áudio importado mais recente na faixa de áudio atual equivale a \texttt{Current}. Clicar duas vezes numa linha do pool de assets é \texttt{Auto}: colocar na faixa atual se existir uma faixa de áudio utilizável, senão criar uma nova faixa de áudio. O clique duplo coloca de imediato; não faz escuta prévia nem emite som.
+
+Também é possível soltar arquivos na área de arranjo ou na janela, importados um a um (\texttt{wire\_drop\_import}): o áudio importável segue as extensões acima, \texttt{.mid}/\texttt{.midi} passa pela importação MIDI e os demais tipos (incluindo \texttt{.mp3}) são recusados explicitamente; quando o conteúdo solto não contém nenhum caminho de arquivo importável, um aviso informa isso.
+
 da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada, então
-confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
+confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada. Sem uma faixa de áudio selecionada válida (nada selecionado, uma faixa que não é de áudio ou o bus master), a colocação recai na primeira faixa de áudio existente em ordem interna de EntityId, que não precisa ser a faixa mais alta da interface.
 
 \subsection{Cortar e aplicar fade}
 
@@ -176,13 +268,21 @@ Um fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morre
 
 As entradas de fade são fixas: cada clip de áudio tem uma alça de 8 px em cada extremidade, acima da borda de corte. Um clique sem arrastar define esse lado em exatamente 24 ticks (valor absoluto novo, não um incremento; se já está em 24, clicar de novo não faz nada); arrastar na horizontal muda o valor continuamente por pixel e confirma uma vez ao soltar. O valor para no limite (um lado $\leq$ duração do clip; fade-in + fade-out $\leq$ duração).
 
-Clique com o botão direito no clip: «Fade in de 1 tempo», «Fade out de 1 tempo», «Fade in de 1 compasso», «Fade out de 1 compasso» definem esse lado pela métrica atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
+Clique com o botão direito no clip: «Fade in de 1 tempo», «Fade out de 1 tempo», «Fade in de 1 compasso», «Fade out de 1 compasso» definem esse lado pela fórmula de compasso atual e preservam o outro; «Remover fades» zera os dois. Fades só se aplicam a clips de áudio; um clip MIDI é recusado explicitamente, sem interruptor falso.
 
 Há dois tamanhos de passo deliberadamente diferentes: o botão de passo de fade no cartão de clip do inspetor avança 120 ticks por toque (1/8 de tempo em 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), enquanto um clique na alça de fade coloca em 24 ticks (valor absoluto). Os dois caminhos não são intercambiáveis e a interface não oferece conversão.
 
 Além da alça, a interface sombreia o intervalo de fade-in/fade-out: a largura sombreada acompanha a duração do fade no zoom atual, e durante o arraste acompanha o valor de pré-visualização; continua sem haver curva de fade separada. No clip vê-se a alça, o intervalo de fade sombreado, as barras de pico da forma de onda e a linha de referência de 0 dB. Confirme que o fade atua ouvindo e pelos números do inspetor à direita. Fade-in/fade-out aplicam-se apenas a clips de áudio; clips MIDI não renderizam fades nem aceitam valores de fade. Fade-in mais fade-out não pode exceder a duração do clip; no limite, novos cliques não aumentam o valor, e uma escrita fora do intervalo é rejeitada de forma explícita.
 
 Os crossfades usam uma curva fixa de potência igual: o fade-in sobe como $\sqrt{t}$ e o fade-out desce como $\sqrt{1-t}$; as potências das duas fontes sempre somam 1 na sobreposição. Não é um fade linear, então o ponto médio não perde nível.
+
+Três limites regem as sobreposições. Primeiro, uma sobreposição contida não é um crossfade: se uma colocação cabe inteira dentro de outra na mesma trilha e termina primeiro, nenhum crossfade automático é planejado para esse par e a colocação interna termina com um corte seco; a interface/o log relata isso como um aviso \texttt{no XF}, e ducking ou automação de volume---não uma janela de crossfade de igual potência---é a forma de abaixar a colocação externa. Segundo, a afirmação acima de que a soma das potências é 1 vale para duas fontes: quando três ou mais colocações estão ativas ao mesmo tempo, cada ganho ativo é ainda escalado por $1/\sqrt{\sum \mathrm{gain}^2}$, de modo que o conjunto é abaixado; duas colocações sobrepostas não são normalizadas assim. Terceiro, um fade-out explícito que termina no próprio fim da colocação usa uma variante closes-to-silence: seu último quadro tem ganho exatamente 0 e o trecho é normalizado por $\mathrm{len}-1$, que não é a mesma curva que a queda $\sqrt{1-t}$ dentro de uma janela de crossfade.
+
+Dividir e aparar herdam os fades por regras fixas, e nenhum dos dois adiciona um fade no corte. Na divisão, a metade esquerda mantém o fade-in (limitado à duração esquerda) e perde o fade-out, enquanto a metade direita começa sem fade-in e mantém o fade-out (limitado à duração direita). No corte, aparar a borda esquerda primeiro subtrai a quantidade aparada do fade-in; cada lado é então limitado à nova duração e, se fade-in mais fade-out excedesse a nova duração, o fade-in é mantido com prioridade e o fade-out é estreitado ao que resta.
+
+Via MCP, uma colocação pode ser adicionada com \texttt{fadeInTicks}/\texttt{fadeOutTicks} (somente áudio; a soma não deve exceder a duração da colocação), e os fades de uma colocação existente são substituídos em bloco pela operação \texttt{setClipPlacementFade}: ambos os campos são obrigatórios, \texttt{null} apaga aquele extremo, e 0 é rejeitado---para nenhum fade, use \texttt{null}, não 0.
+
+Ganho e fade vivem em níveis diferentes: o ganho do clip pertence à entrada compartilhada do pool, de modo que alterá-lo muda cada colocação desse clip, enquanto um fade pertence a uma única colocação e só muda aquela. Uma colocação silenciada não participa do planejamento de fades---seu fade explícito também não dispara um crossfade para as vizinhas. Numa colocação em loop, as janelas de fade são contadas sobre a colocação inteira, na cabeça e na cauda, sem se repetir a cada passagem do loop. E após o esticamento temporal, a duração do fade em quadros escala com a razão de esticamento (limitada ao comprimento em quadros da colocação), de modo que o fade de um clip esticado dura proporcionalmente mais ou menos no tempo de reprodução.
 
 \screenshot{ch05-audio-clip-edges}{Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas}
 
@@ -193,6 +293,21 @@ A exportação de stems mede o que foi de fato renderizado e ignorado. Se todos 
 rebaixar a mensagem em vez de continuar dizendo apenas ``stems complete''. Mesmo quando você
 vir ``complete'', conferir as contagens no recibo é um bom hábito (Capítulo~\ref{ch:export-sharing}).
 
+% T-FIX-2016872 vocal-polish
+\section{Polir voz (Noise Gate / respiração / EQ por nota)}
+
+O menu Arquivo tem exatamente uma entrada, «Polir voz (Noise Gate / Respiração / EQ)». Não há segunda entrada nem painel de parâmetros: ao clicar, uma cadeia fixa roda e o resultado é gravado direto em um novo clipe.
+
+Há uma única condição prévia: a faixa exibida no momento (a faixa selecionada, ou a faixa de reserva quando nada está selecionado) precisa conter ao menos um clipe de áudio. Caso contrário, um aviso em vermelho diz que a faixa não tem clipe de áudio a polir. Bytes de asset ausentes, falha de decodificação e falha ao gravar o WAV também têm cada um seu próprio aviso em vermelho; nada falha em silêncio.
+
+O alvo é \textbf{o primeiro clipe de áudio dessa faixa} --- o primeiro na ordem do projeto, não o que você selecionou na tela. Para polir outro clipe, mova-o antes para o início da faixa ou use uma faixa separada.
+
+O produto é um novo asset WAV mono de 32 bits float mais um novo clipe na mesma faixa, com o mesmo início e a mesma duração, chamado «nome (polido)»; o clipe original é mantido, não substituído. A ação inteira é um único commit em lote, então um só Cmd/Ctrl+Z desfaz tudo. A taxa de amostragem é a maior entre a decodificada e a do projeto.
+
+O estado real, sem rodeios: nesta versão a entrada executa \textbf{apenas o Noise Gate com parâmetros padrão} (limiar $-40$ dB, faixa $-80$ dB, razão $20$, ataque $1$ ms, sustentação $20$ ms, liberação $100$ ms, histerese $2$ dB). As respirações são apenas \textbf{detectadas}, nunca processadas (abaixo de $-55$ dBFS por pelo menos $30$ ms, janela de $20$ ms e passo de $10$ ms); o EQ por nota não tem entrada no produto. Os vetores de respiração e de EQ entregues ao pipeline estão vazios, então o aviso final sempre informa 0 respirações e 0 bandas de EQ por nota. O rótulo do menu anuncia três coisas e só a primeira roda; um ticket de código separado corrige o rótulo, e o novo rótulo vale após a integração.
+
+Não há de-esser: nada na árvore o implementa e não existe interruptor escondido em outro lugar. Dispositivos com parâmetros faltando partem dos padrões de DSP do \texttt{yeban-dsp} (\texttt{gate\_threshold\_db} $-40$ dB, \texttt{gate\_range\_db} $-80$ dB, \texttt{gate\_ratio} $20$), não dos padrões semeados por contrato; a diferença está apenas nesses valores padrão.
+
 \section{O pool de assets e a gestão de assets de áudio}
 
 Os bytes da gravação e da importação vão para o pool de assets do projeto, endereçados por
@@ -200,13 +315,21 @@ hash de conteúdo. O benefício direto é um projeto autocontido: copie o arquiv
 \texttt{.yeban} e os sons que ele usa viajam com o contêiner, então abri-lo em outra
 máquina não o deixa silencioso.
 
+O painel do pool de assets mostra no topo uma contagem ``N assets'' e no canto superior direito um botão ``Importar áudio''; quando o pool está vazio, mostra ``Ainda não há assets''. Cada linha é um asset, e clicar duas vezes numa linha o coloca (para a semântica de \texttt{Auto}, veja ``Os três modos de colocação'' acima).
+
 \screenshot{ch05-asset-pool}{O painel do pool de assets listando os assets de áudio de um projeto e os hashes de conteúdo}
+
+\subsection{O painel do navegador unificado}
+
+O navegador unificado da coluna esquerda (aberto com \texttt{Cmd/Ctrl+Shift+B}) tem cinco abas --- Tudo, Instrumentos, Efeitos, Samples, Presets --- cada uma com uma contagem de itens; quando uma aba não tem itens, o painel mostra a explicação de estado vazio dessa categoria em vez de uma área em branco. Clicar num item compara pelo nome e aplica o instrumento ou o efeito à faixa atualmente selecionada; itens \texttt{.sfz} carregam pelo sampler; clicar num sample não emite som (sem escuta prévia). As abas Efeitos e Presets não têm atualmente uma fonte real de itens, então com contagem zero mostram só a explicação de estado vazio.
 
 \section{Mapeamento de tópicos de ajuda}
 
+Veja a tabela~\ref{tab:ch05-help} (Seções deste capítulo e tópicos de ajuda).
+
 \begin{table}[htbp]
 \centering
-\caption{Seções deste capítulo $\to$ âncoras de ajuda no aplicativo}
+\caption{Seções deste capítulo $\to$ tópicos de ajuda (capítulos no aplicativo ou temas externos)}
 \label{tab:ch05-help}
 \begin{tabular}{ll}
 \hline
@@ -215,8 +338,10 @@ Seção & Tópico de ajuda \\
 Painel de gravação / monitoração de entrada & \texttt{record-panel-input} \\
 Onde as gravações vão parar & \texttt{record-landing} \\
 Importar e colocar & \texttt{audio-import-place} \\
+Importação por arrastar e soltar & \texttt{drag-import} \\
 Cortar e aplicar fade & \texttt{audio-trim-fade} \\
 Não se deixe enganar por ``complete'' & \texttt{audio-receipt-honesty} \\
+Saída MIDI por hardware e host de relógio & \texttt{midi-clock-host} \\
 Pool de assets e assets de áudio & \texttt{audio-asset-pool} \\
 \hline
 \end{tabular}
@@ -225,6 +350,13 @@ Pool de assets e assets de áudio & \texttt{audio-asset-pool} \\
 \paragraph{O que você será capaz de fazer} Gravar e colocar um clip na faixa pretendida, importar e cortar áudio, adicionar fades e verificar uma exportação com o recibo.
 
 \paragraph{Exercício prático} Crie uma faixa de áudio e coloque o playhead em 001.01.000; confirme primeiro o dispositivo de entrada e o nível em Configurações $\to$ Áudio..., arme a faixa com seu botão Arm (o botão sempre mostra um «R»; o estado armado é indicado pelo fundo vermelho) e depois grave dois compassos com o botão de gravação (\ensuremath{\bullet}) da barra de transporte e pressione-o novamente para parar, verificando se o clip aparece na linha do tempo; corte o silêncio inicial e adicione um fade-out; importe outro arquivo e coloque-o em uma segunda faixa com Colocar o áudio importado mais recente...; por fim, exporte os stems e compare as contagens de clips no recibo.
+
+\textbf{Compensação de latência de entrada e avisos ao gravar}: a latência digitada nos ajustes só
+aceita valores finitos de $0$ a 5000\,ms; campo vazio significa não medido (a mesma frase do campo:
+ao iniciar a gravação um aviso claro diz que não há compensação). $0$ ms (calibrado em zero) deixa a
+tomada sem deslocamento; acima de $0$ o início avança, limitado para não cruzar o 0, e se o valor não
+puder ser convertido em ticks, nada é gravado desta vez. Os três avisos de início e as ressalvas da
+perna de medição estão na seção "Latência de ida e volta" do capítulo~\ref{ch:troubleshooting}.
 
 \section*{Leitura adicional}
 \begin{itemize}

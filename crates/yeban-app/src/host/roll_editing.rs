@@ -3403,11 +3403,29 @@ pub(super) fn region_card_text(
 
 /// 多选（`region-count > 1`）时的片段卡文案：**只说数量，不冒充归属**。
 #[must_use]
-pub(super) fn region_card_multi_text(count: usize) -> (String, String) {
-    (
-        "多选".to_owned(),
-        format!("已选 {count} 个片段 · 逐条轨名与位置见编曲区"),
-    )
+pub(super) fn region_card_multi_text(count: usize, lang: crate::cli::Language) -> (String, String) {
+    // T-FIX-2016563 / 裁决3527 F-04：多选摘要原先硬编码中文，改走九语词表。
+    let title = crate::l9!(lang;
+        "多选".to_string();
+        "Multiple selection".to_string();
+        "Sélection multiple".to_string();
+        "Selección múltiple".to_string();
+        "Seleção múltipla".to_string();
+        "複数選択".to_string();
+        "다중 선택".to_string();
+        "Множественный выбор".to_string();
+        "Mehrfachauswahl".to_string());
+    let detail = crate::l9!(lang;
+        format!("已选 {count} 个片段 · 逐条轨名与位置见编曲区");
+        format!("{count} clips selected · track names and positions are listed in the arrangement");
+        format!("{count} clips sélectionnés · noms de pistes et positions dans l'arrangement");
+        format!("{count} fragmentos seleccionados · nombres de pista y posiciones en el arreglo");
+        format!("{count} clipes selecionados · nomes de trilha e posições no arranjo");
+        format!("{count} 個のクリップを選択中 · 各トラック名と位置はアレンジ画面を参照");
+        format!("클립 {count}개 선택됨 · 트랙 이름과 위치는 편곡 화면 참조");
+        format!("Выбрано фрагментов: {count} · имена дорожек и позиции — в аранжировке");
+        format!("{count} Clips ausgewählt · Spurnamen und Positionen im Arrangement"));
+    (title, detail)
 }
 
 /// 选中音频片段的弹性参数投影（T-FIX-2005297）。
@@ -3417,7 +3435,7 @@ pub(super) struct RegionAudioTransformView {
     pub(super) available: bool,
     /// 拉伸比标签（`1.00×`）。
     pub(super) stretch_label: String,
-    /// 音高标签（`+0 音分`）。
+    /// 音高标签（中文 `+0 音分`；单位走词表 `tr!("音分")` 翻译，T-FIX-2016496）。
     pub(super) pitch_label: String,
 }
 
@@ -3440,7 +3458,7 @@ pub(super) fn region_audio_transform_view(
     RegionAudioTransformView {
         available: true,
         stretch_label: format!("{:.2}×", transform.stretch_ratio),
-        pitch_label: format!("{:+.0} 音分", transform.pitch_shift_cents),
+        pitch_label: format!("{:+.0} {}", transform.pitch_shift_cents, crate::tr!("音分")),
     }
 }
 
@@ -3832,7 +3850,7 @@ pub(super) fn fill_region_card(
 
 /// 多选时把检查器「片段级」组如实写成「N 个片段」（T-FIX-2004311 判据 2）。
 pub(super) fn fill_region_card_multi(ui: &MainWindow, count: usize) {
-    let (title, detail) = region_card_multi_text(count);
+    let (title, detail) = region_card_multi_text(count, current_language());
     ui.set_region_title(title.into());
     ui.set_region_detail(detail.into());
     ui.set_region_count(i32::try_from(count).unwrap_or(i32::MAX));
@@ -3967,6 +3985,8 @@ pub fn clip_move_ops_for_many(
 }
 
 /// ⭐ T-FIX-767：卷帘**作用域**的纯函数展开（与 `roll_scope()` 同源）。
+/// T-FIX-2016879：作用域判定只定义这一处，量化/人性化/清除微时值共用；
+/// 未选中片段（空 ulid 或 ulid 不存在）一律响亮拒绝，绝不展开到全工程。
 pub(super) type ScopeNoteGroup<'a> = (
     yeban_model::EntityId,
     yeban_model::EntityId,
@@ -3977,23 +3997,8 @@ pub(super) fn scope_note_groups<'a>(
     project: &'a yeban_model::YebanProjectV1,
     selected_clip_ulid: &str,
 ) -> Result<Vec<ScopeNoteGroup<'a>>, &'static str> {
-    if selected_clip_ulid.is_empty() {
-        let mut groups = Vec::new();
-        for (track_id, track) in project.tracks.iter() {
-            for placement in track.clips.values() {
-                if let Some(notes) = project
-                    .clip_pool
-                    .get(&placement.clip_id)
-                    .and_then(|entry| entry.content.notes())
-                {
-                    groups.push((*track_id, placement.clip_id, notes));
-                }
-            }
-        }
-        return Ok(groups);
-    }
     let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
-        return Err("未选中片段");
+        return Err("未选中片段：请先选中片段");
     };
     let notes = some_or_return!(
         project
@@ -4135,36 +4140,28 @@ pub fn clear_micro_timing_ops_for(
     selected_clip_ulid: &str,
     selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
 ) -> Result<Vec<yeban_model::ops::Op>, &'static str> {
-    let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
-        return Err("未选中片段");
-    };
-    let notes = some_or_return!(
-        project
-            .clip_pool
-            .get(&placement.clip_id)
-            .and_then(|entry| entry.content.notes()),
-        Err("选中的片段不是 MIDI 片段")
-    );
     let mut ops = Vec::new();
-    for (note_id, note) in notes.iter() {
-        if let Some(ids) = selected_note_ids
-            && !ids.is_empty()
-            && !ids.contains(note_id)
-        {
-            continue;
-        }
-        if note.micro_timing_ticks.is_some() {
-            ops.push(yeban_model::ops::Op::SetNoteExpression {
-                track_id,
-                clip_id: placement.clip_id,
-                note_id: *note_id,
-                old_probability: note.probability,
-                old_ratchet: note.ratchet,
-                old_micro_timing_ticks: note.micro_timing_ticks,
-                new_probability: note.probability,
-                new_ratchet: note.ratchet,
-                new_micro_timing_ticks: None,
-            });
+    for (track_id, clip_id, notes) in scope_note_groups(project, selected_clip_ulid)? {
+        for (note_id, note) in notes.iter() {
+            if let Some(ids) = selected_note_ids
+                && !ids.is_empty()
+                && !ids.contains(note_id)
+            {
+                continue;
+            }
+            if note.micro_timing_ticks.is_some() {
+                ops.push(yeban_model::ops::Op::SetNoteExpression {
+                    track_id,
+                    clip_id,
+                    note_id: *note_id,
+                    old_probability: note.probability,
+                    old_ratchet: note.ratchet,
+                    old_micro_timing_ticks: note.micro_timing_ticks,
+                    new_probability: note.probability,
+                    new_ratchet: note.ratchet,
+                    new_micro_timing_ticks: None,
+                });
+            }
         }
     }
     Ok(ops)
@@ -4603,14 +4600,89 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
     true
 }
 
+/// 跨工程粘贴的资产校验（裁决 3683 F-01）：剪贴板是进程内 `thread_local`，
+/// 音频片段只带资产哈希、不迁移源工程的资产元数据/字节。目标工程
+/// `assets` 缺该哈希时粘贴出的片段会在保存时被 `MissingAsset` 拒绝，故
+/// 粘贴前先查。返回第一个缺失的资产哈希；MIDI 片段无资产引用，永不命中。
+#[must_use]
+pub fn clipboard_paste_missing_audio_asset(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+    )],
+    assets: &std::collections::BTreeMap<
+        yeban_model::AssetHash,
+        yeban_model::project::AssetMetadata,
+    >,
+) -> Option<yeban_model::AssetHash> {
+    entries.iter().find_map(|(entry, _)| match &entry.content {
+        yeban_model::project::ClipContent::Audio { asset, .. } if !assets.contains_key(asset) => {
+            Some(asset.clone())
+        }
+        _ => None,
+    })
+}
+
+/// 缺资产拒绝的用户可见原因（GUI 各粘贴路径共用同一文案）。
+pub fn report_clipboard_paste_missing_asset(ui: &MainWindow, asset: &yeban_model::AssetHash) {
+    report_rejected_with_reason(
+        ui,
+        "粘贴片段",
+        &format!("目标工程缺少该音频资产（{asset}），请先在目标工程导入同一音频资产后再粘贴"),
+    );
+}
+
+/// 一组剪贴板条目 ⇒ 待提交 ops（纯函数，有判据）：先做跨工程资产校验，
+/// 任一音频条目的资产不在目标工程 `assets` 中即整组拒绝
+/// （`Err(缺失哈希)`，不产出任何 ops、不建片段）；校验通过后按来源起点
+/// 排序、以 `anchor_tick` 为落点逐条生成 ops。返回 (ops, 新摆放身份集)。
+pub fn clipboard_paste_ops_for_entries(
+    entries: &[(
+        yeban_model::project::ClipPoolEntry,
+        yeban_model::project::ClipPlacement,
+    )],
+    assets: &std::collections::BTreeMap<
+        yeban_model::AssetHash,
+        yeban_model::project::AssetMetadata,
+    >,
+    track_id: yeban_model::EntityId,
+    anchor_tick: u64,
+) -> Result<(Vec<yeban_model::ops::Op>, Vec<yeban_model::EntityId>), yeban_model::AssetHash> {
+    if let Some(missing) = clipboard_paste_missing_audio_asset(entries, assets) {
+        return Err(missing);
+    }
+    let mut sorted: Vec<_> = entries.iter().collect();
+    sorted.sort_by_key(|(_, placement)| placement.start_tick);
+    let first_start = sorted
+        .first()
+        .map(|(_, placement)| placement.start_tick)
+        .unwrap_or(0);
+    let mut ops = Vec::new();
+    let mut new_ids = Vec::new();
+    for (entry, base) in sorted {
+        let start_tick = anchor_tick.saturating_add(base.start_tick.saturating_sub(first_start));
+        let (mut entry_ops, placement_id) =
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
+        new_ids.push(placement_id);
+        ops.append(&mut entry_ops);
+    }
+    Ok((ops, new_ids))
+}
+
 /// 粘贴到**当前选中轨**的播放头位置（**一步**撤销）。返回 `false` = 无剪贴板/无目标轨。
 pub fn clipboard_paste(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
-    let mut entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    let entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
     if entries.is_empty() {
+        return false;
+    }
+    // 缺资产先于目标轨校验响亮拒绝：派发层据同一谓词决定不以通用
+    // 「粘贴未生效」toast 覆盖这里的具体原因。
+    if let Some(missing) = clipboard_paste_missing_audio_asset(&entries, &project.assets) {
+        report_clipboard_paste_missing_asset(ui, &missing);
         return false;
     }
     let track_id = some_or_return!(
@@ -4620,27 +4692,25 @@ pub fn clipboard_paste(
     if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
         return false;
     }
-    entries.sort_by_key(|(_, placement)| placement.start_tick);
-    let first_start = entries
-        .first()
-        .map(|(_, placement)| placement.start_tick)
-        .unwrap_or(0);
-    let playhead = playhead_tick(ui);
-    let mut ops = Vec::new();
-    let mut new_ids = Vec::new();
-    for (entry, base) in &entries {
-        let start_tick = playhead.saturating_add(base.start_tick.saturating_sub(first_start));
-        let (mut entry_ops, placement_id) =
-            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
-        new_ids.push(placement_id.to_string());
-        ops.append(&mut entry_ops);
-    }
+    let (ops, new_ids) = match clipboard_paste_ops_for_entries(
+        &entries,
+        &project.assets,
+        track_id,
+        playhead_tick(ui),
+    ) {
+        Ok(built) => built,
+        Err(missing) => {
+            report_clipboard_paste_missing_asset(ui, &missing);
+            return false;
+        }
+    };
     if ops.is_empty() {
         return false;
     }
     if port.commit_ops(now_ms(), "paste clip", ops).is_err() {
         return false;
     }
+    let new_ids: Vec<String> = new_ids.iter().map(ToString::to_string).collect();
     let primary = new_ids.first().cloned().unwrap_or_default();
     apply_clip_selection(ui, &new_ids, &primary);
     refresh_undo_window(ui, port, true);
@@ -4730,6 +4800,133 @@ mod paste_route_tests {
     }
 }
 
+#[cfg(test)]
+mod clipboard_paste_asset_tests {
+    use super::{clipboard_paste_missing_audio_asset, clipboard_paste_ops_for_entries};
+    use std::collections::BTreeMap;
+    use yeban_model::project::{
+        AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig, MediaKind,
+    };
+    use yeban_model::{AssetHash, EntityId};
+
+    fn placement(clip_id: EntityId) -> ClipPlacement {
+        ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 960,
+            loop_config: LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        }
+    }
+
+    fn audio_entry(asset: AssetHash) -> (ClipPoolEntry, ClipPlacement) {
+        let entry = ClipPoolEntry {
+            id: EntityId::new(),
+            name: "跨工程音频".to_owned(),
+            content: ClipContent::Audio {
+                asset,
+                gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
+            },
+        };
+        let base = placement(entry.id);
+        (entry, base)
+    }
+
+    fn midi_entry() -> (ClipPoolEntry, ClipPlacement) {
+        let entry = ClipPoolEntry {
+            id: EntityId::new(),
+            name: "MIDI 片段".to_owned(),
+            content: ClipContent::Midi {
+                notes: BTreeMap::new(),
+            },
+        };
+        let base = placement(entry.id);
+        (entry, base)
+    }
+
+    fn assets_with(hash: &AssetHash) -> BTreeMap<AssetHash, AssetMetadata> {
+        BTreeMap::from([(
+            hash.clone(),
+            AssetMetadata {
+                hash: hash.clone(),
+                original_path: "imported.wav".to_owned(),
+                byte_len: 4,
+                media_kind: MediaKind::Audio,
+                license: "test".to_owned(),
+                frames: None,
+                sample_rate: None,
+            },
+        )])
+    }
+
+    #[test]
+    fn missing_asset_audio_paste_is_rejected_without_ops() {
+        // 裁决 3683 F-01：工程 A 复制的音频片段粘到无该资产的工程 B，
+        // 必须整组拒绝且不产出任何 ops（调用方无从建片段）。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![audio_entry(hash.clone())];
+        let assets = BTreeMap::new();
+        assert_eq!(
+            clipboard_paste_missing_audio_asset(&entries, &assets),
+            Some(hash.clone())
+        );
+        let result = clipboard_paste_ops_for_entries(&entries, &assets, EntityId::new(), 960);
+        assert_eq!(result.err(), Some(hash));
+    }
+
+    #[test]
+    fn present_asset_audio_paste_succeeds() {
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![audio_entry(hash.clone())];
+        let assets = assets_with(&hash);
+        assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
+        let (ops, new_ids) =
+            clipboard_paste_ops_for_entries(&entries, &assets, EntityId::new(), 960)
+                .expect("资产在位时粘贴应成功");
+        assert_eq!(ops.len(), 2, "AddClip + AddClipPlacement");
+        assert_eq!(new_ids.len(), 1);
+        let yeban_model::ops::Op::AddClip { clip } = &ops[0] else {
+            panic!("首步应为 AddClip，实测 {:?}", ops[0]);
+        };
+        assert!(
+            matches!(&clip.content, ClipContent::Audio { asset, .. } if *asset == hash),
+            "粘贴副本应引用同一资产哈希"
+        );
+    }
+
+    #[test]
+    fn midi_paste_is_unaffected_by_missing_assets() {
+        let entries = vec![midi_entry()];
+        let assets = BTreeMap::new();
+        assert_eq!(clipboard_paste_missing_audio_asset(&entries, &assets), None);
+        let (ops, new_ids) =
+            clipboard_paste_ops_for_entries(&entries, &assets, EntityId::new(), 960)
+                .expect("MIDI 粘贴不受资产校验影响");
+        assert_eq!(ops.len(), 2);
+        assert_eq!(new_ids.len(), 1);
+    }
+
+    #[test]
+    fn mixed_group_with_one_missing_asset_is_rejected_wholly() {
+        // 混合组任一音频缺资产即整组拒绝，不部分粘贴 MIDI 条目。
+        let hash = AssetHash::of_bytes(b"source-project-audio");
+        let entries = vec![midi_entry(), audio_entry(hash.clone())];
+        let result =
+            clipboard_paste_ops_for_entries(&entries, &BTreeMap::new(), EntityId::new(), 960);
+        assert_eq!(result.err(), Some(hash));
+    }
+}
+
 /// 菜单/快捷键共用的粘贴派发：音符剪贴板非空 ⇒ 音符；自动化剪贴板非空 ⇒
 /// 自动化；否则片段（T-FIX-2015984：仅有音符选区、音符剪贴板为空时回落片段，
 /// 不再直接失败；T-FIX-2016159 追加自动化分支）。
@@ -4754,7 +4951,16 @@ pub fn clipboard_paste_from_context(
         PasteRoute::Automation => clipboard_paste_automation(ui, port, project) > 0,
         PasteRoute::Clip => {
             let ok = clipboard_paste(ui, port, project);
-            report_clipboard(ui, ClipboardVerb::Paste, ok);
+            // 缺资产拒绝已由 clipboard_paste 给出具体原因，不以通用回执覆盖。
+            let missing_asset = !ok
+                && CLIP_CLIPBOARD.with(|cell| {
+                    cell.borrow().as_ref().is_some_and(|entries| {
+                        clipboard_paste_missing_audio_asset(entries, &project.assets).is_some()
+                    })
+                });
+            if !missing_asset {
+                report_clipboard(ui, ClipboardVerb::Paste, ok);
+            }
             ok
         }
     }
@@ -8058,13 +8264,26 @@ pub(super) struct UndoRefreshSnapshot {
 }
 
 pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
+    refresh_undo_window_domains(ui, port, reproject.then_some(ProjectionDirtyDomains::ALL));
+}
+
+/// T-FIX-2016820：与 [`refresh_undo_window`] 同款，但重投影只写 `domains`
+/// 标记的 UI 域。局部编辑（如双击建空片段）只改片段/时间轴面时传子集，
+/// 避免全量 `apply_view` 的 146 处属性/模型写入在弱机上拖慢首帧；
+/// `None` = 不重投影（等价旧 `reproject=false`）。
+pub(super) fn refresh_undo_window_domains(
+    ui: &MainWindow,
+    port: &UndoPort,
+    domains: Option<ProjectionDirtyDomains>,
+) {
     refresh_save_status_after_edit(ui, port);
     apply_undo(ui, port);
     ui.set_instrument_install_status("".into());
     clear_own_rejection_status(ui);
-    if !reproject {
+    let Some(domains) = domains else {
         return;
-    }
+    };
+    let full = domains == ProjectionDirtyDomains::ALL;
     let placement_ulid = ui.get_selected_clip_ulid().to_string();
     let selected_ulids: Vec<slint::SharedString> = {
         use slint::Model as _;
@@ -8124,16 +8343,18 @@ pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: b
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
     };
-    sync_punch_view(ui, snapshot.transport);
-    write_marker_list(ui, &snapshot.markers);
-    apply_region_card(
-        ui,
-        snapshot.region_text,
-        snapshot.region_fade,
-        snapshot.region_loop,
-        snapshot.region_transform,
-    );
-    refresh_drum_pattern_from_ui(ui, port);
+    sync_transport_range_views(ui, snapshot.transport, CycleSwitch::KeepCurrent);
+    if full {
+        write_marker_list(ui, &snapshot.markers);
+        apply_region_card(
+            ui,
+            snapshot.region_text,
+            snapshot.region_fade,
+            snapshot.region_loop,
+            snapshot.region_transform,
+        );
+        refresh_drum_pattern_from_ui(ui, port);
+    }
     if let Some(kept) = snapshot.kept_selected
         && kept.len() != selected_ulids.len()
     {
@@ -8144,7 +8365,7 @@ pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: b
         Ok(view) => {
             let scroll_x = ui.get_roll_scroll_x();
             let width = viewport_width_or_fallback(ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
-            apply_view(ui, &view, width, scroll_x);
+            apply_view_domains(ui, &view, width, scroll_x, domains);
             publish_status_bar(ui, &view);
         }
         Err(error) => {
@@ -8661,7 +8882,7 @@ pub fn build_main_window_with_console_tab(
         crate::settings::resolve_github_proxy(crate::settings::load().github_proxy),
     );
     ui.set_timecode(scene.timecode.clone().into());
-    ui.set_branch_name(scene.branch_name.clone().into());
+    ui.set_branch_name(crate::i18n::branch_name_text(&scene.branch_name).into());
     ui.set_arrangement_view(scene.arrangement_by_default);
     ui.set_playing(false);
     ui.set_is_looping(ui.get_cycle_enabled());

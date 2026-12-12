@@ -20,6 +20,14 @@ impl Library {
         Ok(Self { handle })
     }
 
+    /// 测试用空句柄（不对应任何动态库；`Drop` 对空句柄无操作）。
+    #[cfg(test)]
+    pub(crate) fn null_for_test() -> Self {
+        Self {
+            handle: std::ptr::null_mut(),
+        }
+    }
+
     /// 取导出符号的裸指针（未找到 ⇒ `SymbolMissing`）。
     pub fn symbol(&self, name: &'static str) -> Result<*mut c_void, HostError> {
         let c_name = CString::new(name).map_err(|_| HostError::SymbolMissing(name))?;

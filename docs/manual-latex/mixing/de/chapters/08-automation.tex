@@ -60,8 +60,11 @@ In der Arrangement-Ansicht kann eine Spur mehrere Automationsspuren haben. Mehre
 \hline
 UI-Element & Fakt \\
 \hline
-Spurlabel & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-Lese-/Schreib-Badge & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
+Spurlabel & Labels folgen der UI-Sprache (Neun-Sprachen-Vorlagen): Chinesisch, die Standardsprache, zeigt „音量“／„声相“／„发送 <边 ID>“; Englisch zeigt „Volume“／„Pan“／„Send <edge ID>“; ein Geräteparameter zeigt seinen Namen, ein Makro seinen Namen, MIDI CC zeigt „CC <Nummer>“ \\
+Lese-/Schreib-Badge & Das Badge folgt der UI-Sprache: Lesen aus zeigt „读关“ auf Chinesisch („Read off“ auf Englisch); ein Schreibmodus ungleich \texttt{Off} zeigt „\ensuremath{\bullet} 触碰“ auf Chinesisch („\ensuremath{\bullet} Touch“ auf Englisch) \\
+
+Spurlabel & Beschriftungen folgen der UI-Sprache (neunsprachige Vorlagen): Deutsch zeigt „Lautstärke“／„Panorama“／„Send <Kanten-ID>“; Geräteparameter zeigen ihren Namen, Makros ihren Namen, MIDI CC zeigt „CC <Nummer>“ \\
+Lese-/Schreib-Badge & Das Badge folgt der UI-Sprache: Lesen aus zeigt „Lesen aus“; ein Schreibmodus ungleich \texttt{Off} zeigt „\ensuremath{\bullet} Touch“ \\
 Kurvenfarbe & hell, wenn Lesen an ist; gedimmt, wenn Lesen aus ist, die Punkte bleiben \\
 Master-Bus & Spuren auf der Master-Bus-Spur werden im Arrangement nicht gezeichnet; Master-Mixing bleibt am Konsolenstreifen \\
 Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur Spuren, die im Projekt bereits existieren \\
@@ -71,11 +74,13 @@ Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur S
 \label{tab:automation-display}
 \end{table}
 
+Die Ticks der Punkte rasten am Raster ein: Der Tick beim Hinzufügen/Ändern per Klick, beim Hinzufügen mit Shift+Klick und beim Ablegen nach dem Ziehen wird über \texttt{snap\_tick} am aktuellen Pianorollen-Raster eingerastet; das Raster stammt aus \texttt{roll\_snap\_ticks\_from\_ui} (aktuelle Einstellung von Pianorollen-Raster und Einrastschalter). Jede Spur lässt sich außerdem einzeln ein-/ausklappen: Der Spurenkopf hat eine Klappschaltfläche (\texttt{fold-toggle}), die nur diese eine Spur ein- oder ausklappt, unabhängig vom Anzeigen/Ausblenden aller Spuren.
+
 Fehlt der deklarierte Name, fällt die Geräteparameter-Spur auf \texttt{Gerät \{Slot\} Parameter \{Index\}} und die Makro-Spur auf \texttt{Makro \{Index\}} zurück; die Zahlen sind Slot-, Parameter- bzw. Makro-Indizes, keine benutzerdefinierten Namen.
 
 \screenshot{automation-lane-overview}{Arrangement-Ansicht mit mehreren sichtbaren Automationsspuren, darunter Volume-, Pan- und Geräteparameter-Bänder mit Lese-/Schreib-Badges}
 
-Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 Pixeln zum Klick, wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden Spur bearbeiten; er kann keine Spur erzeugen. Ein getroffener Punkt lässt sich auch ziehen: Während des Ziehens wird nichts übernommen, beim Loslassen schreibt ein einziger Vorgang den neuen Tick und Wert, die Kurve bleibt; Alt+Klick löscht den getroffenen Punkt; Strg+Klick wechselt nur die Kurve dieses Punkts (linear → exponentiell → logarithmisch → S-Kurve), ohne Tick oder Wert zu ändern.
+Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 px zum Klick, wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden Spur bearbeiten; er kann keine Spur erzeugen. Ein getroffener Punkt lässt sich auch ziehen: Während des Ziehens wird nichts übernommen, beim Loslassen schreibt ein einziger Vorgang den neuen Tick und Wert, die Kurve bleibt; Alt+Klick löscht den getroffenen Punkt; Strg+Klick wechselt nur die Kurve dieses Punkts (linear → exponentiell → logarithmisch → S-Kurve), ohne Tick oder Wert zu ändern. Das Greifen zum Ziehen ist strenger: Der Zeiger muss horizontal (Zeitachse) und vertikal innerhalb von 8 px liegen; ein Punkt auf demselben Tick, aber 9 px vertikal versetzt, lässt sich noch per Klick bearbeiten, per Strg+Klick in der Kurve wechseln und per Alt+Klick löschen, wird beim Ziehen aber nicht gegriffen und fällt in die Rahmenauswahl.
 
 Ein Umschalt+Klick auf dieselbe Stelle nimmt den Weg „ausdrücklich hinzufügen“: Es wird ein Punkt
 angelegt, ob der Klick innerhalb der 8-px-Toleranz eines bestehenden Punktes liegt oder nicht, und
@@ -109,7 +114,9 @@ Punkt löschen & Alt+Klick auf den getroffenen Punkt (Toleranz 8 px) & auch übe
 Umschalt+Klick & Punkt ausdrücklich hinzufügen & legt auch innerhalb der 8-px-Toleranz einen neuen Punkt an; der bestehende behält seinen Wert \\
 Kurve ändern & Strg+Klick auf den getroffenen Punkt wechselt die Kurve & linear → exponentiell → logarithmisch → S-Kurve → linear; auch über MCP \texttt{curve} oder Projekt-JSON \\
 Spur erzeugen & kein UI-Einstieg & ersten Punkt schreiben (MCP \texttt{yeban\_edit\_automation}) oder Projekt-JSON bearbeiten \\
-Lese-/Schreibflags & eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet; kein UI-Einstieg für den Leseschalter & Leseschalter und Schreibmodus-Attribute weiterhin über MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+Lese-/Schreibflags & eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet; der Spurkopf hat außerdem eine Leseschalter-Schaltfläche, die \texttt{readEnabled} umschaltet & Leseschalter und Schreibmodus-Attribute weiterhin über MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+
+Lese-/Schreibflags & eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet; jeder Spurenkopf hat außerdem eine 64px-Leseschalter-Schaltfläche (Klick zum Umschalten, mit Tooltip), die Lesen ein/aus zeigt & Leseschalter und Schreibmodus-Attribute auch über MCP (paralleler Einstieg) \texttt{set\allowbreak Automation\allowbreak Lane} \\
 \hline
 \end{tabular}
 \caption{UI-Bearbeitungseinstiege für Automationspunkte}
@@ -157,6 +164,8 @@ Serialisierter Name & Normalisiertes Gewicht $u(t)$ & Gefühl/Nutzung \\
 \label{tab:automation-curves}
 \end{table}
 
+Achtung, zwei Vokabulare für Kurvennamen: Projekt-JSON und MCP verwenden PascalCase \texttt{SCurve}, das JSON der Schlagzeuggruppen-Presets dagegen snake\_case \texttt{s\_curve}; \texttt{SCurve} in einem Schlagzeug-Preset wird vom Preset-Parser abgelehnt.
+
 Grenzregeln:
 
 \begin{itemize}
@@ -187,9 +196,12 @@ Schreibmodus & Gedachte Bedeutung & Aktuelle Implementierung \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Speichert eine Spur in einem alten Projekt noch \texttt{Write} oder \texttt{Latch}, behandelt der Schreibmodus-Knopf sie beim ersten Klick als \texttt{Touch}; ein weiterer Klick schaltet auf \texttt{Off}.
+Speichert eine Spur in einem alten Projekt noch \texttt{Write} oder \texttt{Latch}, zeigt der Knopf den gespeicherten Modus als \texttt{Touch} an, aber der erste Klick schaltet direkt auf \texttt{Off}; es gibt keinen Zwischenschritt „als Touch behandelt“.
 
-Die UI malt den Lesezustand derzeit nur als Badge: Es gibt keinen Leseschalter und keine Aufnahmebereitschaft. Der Schreibmodus hat dagegen einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
+Der Spurkopf hat eine Leseschalter-Schaltfläche: Ein Klick schaltet \texttt{readEnabled} um, und wird die Spur zur impliziten Form, wird sie ganz entfernt; eine Aufnahmebereitschaft gibt es nicht. Der Schreibmodus hat ebenfalls einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
+In der Arrangement-Ansicht hat jede Spur einen anklickbaren Leseschalter, der \texttt{readEnabled} umschaltet; das Badge zeigt den Lesezustand.
+
+Jeder Spurenkopf hat eine 64px-Leseschalter-Schaltfläche (Klick zum Umschalten, mit Tooltip), die Lesen ein/aus zeigt; das Badge zeigt zugleich den Lese-/Schreibzustand. Es gibt keine Aufnahmebereitschaft. Der Schreibmodus hat dagegen einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
 
 \subsection{Aufnahme schreibt tatsächlich einen Punkt}
 
@@ -204,6 +216,8 @@ Automatationsaufnahme passiert nur während der Wiedergabe und nur beim Loslasse
 Beim Loslassen wird der aktuelle Abspielkopf-Tick erfasst und ein Punkt geschrieben. Zwischenwerte während des Ziehens bilden keine Kurve. Drücken und Loslassen ohne Bewegung, Zurückziehen auf den Ausgangswert, gestoppte Wiedergabe, eine fehlende Spur und \texttt{writeMode: Off} schreiben nichts. Send-Gain-Slider, Makros und MIDI CC haben keinen automatischen Aufnahmepfad. Der Send-Gain-Slider ändert den Routing-Edge-Gain; er schreibt keinen \texttt{SendGain}-Punkt.
 
 Im aktuellen Build bedeutet ein Schreibmodus also praktisch „erlaubt diese Spur einen Punkt beim Loslassen“, nicht vier verschiedene Aufnahmeverhalten. Für eine kontinuierliche Kurve setzen Sie Punkte per Klick oder schreiben sie gesammelt über MCP.
+
+Zwischenablage, Einrasten, Falten und MCP-Grenzen: Kopieren nimmt alle Spuren mit Punkten der ausgewählten Spur (nichts für die Hauptbus-Spur oder eine Spur ohne Punkte); Einfügen verankert den ersten Punkt am Playhead, behält relative Abstände, löscht vor dem Einfügen am selben Tick, klemmt Werte auf die Zieldomain und ist ein Undo-Schritt; spurübergreifend werden \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} umgeleitet, \texttt{DeviceParam}/\texttt{SendGain} werden spurübergreifend abgelehnt (automation clipboard). Der Tick von Klick-Hinzufügen/Ändern, Shift+Klick-Erzwingen und Drag-Ablage rastet über \texttt{snap\_tick} ins Piano-Roll-Raster ein (samt Einrast-Schalter); Löschen und Kurvenwechsel rasten nicht ein und nehmen nur den nächsten Punkt innerhalb von 8 px. Die Falt-/Aufklapp-Schaltfläche am Spurkopf lebt nur im UI-Modell \texttt{automation-lane-folded}, wird nicht im Projekt gespeichert, und beim Wiederöffnen ist alles aufgeklappt. MCP \texttt{yeban\_edit\_automation} schreibt einen Punkt \{tick,value,curve?\} pro Aufruf, ist standardmäßig nur lesend, liest höchstens 256 Ticks (\texttt{MAX\_READ\_TICKS}), akzeptiert nur die kanonischen Kurvennamen Linear/Exponential/Logarithmic/SCurve und leitet pointId standardmäßig deterministisch aus (Ziel,tick) ab, sodass erneutes Schreiben desselben Ticks denselben Punkt aktualisiert; Punkte löschen über \texttt{removeAutomationPoint}, Lese-/Schreibattribute über \texttt{setAutomationLane} (über \texttt{yeban\_edit\_notes} ops). Folge-Asymmetrie: Der Lautstärke-Fader verschiebt die ganze leseaktivierte \texttt{TrackVolume}-Spur um dieselben dB, pro Punkt auf $-60..+12$ geklemmt, im selben Undo-Schritt; statische Pan-/Send-/Geräteparameteränderungen verschieben ihre Spuren nicht.
 
 \section{Die vier Hauptziele schreiben}
 
@@ -380,7 +394,9 @@ Punkte ziehen & ja; das Ziehen eines getroffenen Punkts schreibt beim Loslassen 
 Punkte per Rahmen auswählen & keines; Ziehen über ein leeres Band wählt nur Clips per Rahmen aus, keine Punkte \\
 Sammellöschen & keines; Punkte werden einzeln mit Alt+Klick gelöscht \\
 Punktkurve ändern & ja; Strg+Klick wechselt die Kurve; Klicken erhält die Kurve, neue Punkte sind linear \\
-Lese-/Schreibschalter und Moduswähler & Schreibmodus-Schaltfläche: ja (eine je Spur, \texttt{Off}$\leftrightarrow$\texttt{Touch}); Leseschalter: keiner; Badges sind nur lesbar, Leseattribute über MCP \\
+Lese-/Schreibschalter und Moduswähler & Schreibmodus-Schaltfläche: ja (eine je Spur, \texttt{Off}$\leftrightarrow$\texttt{Touch}); Leseschalter-Schaltfläche: ja (Spurkopf, schaltet \texttt{readEnabled}); Leseattribute auch über MCP \\
+
+Lese-/Schreibschalter und Moduswähler & Schreibmodus-Schaltfläche: ja (eine je Spur, \texttt{Off}$\leftrightarrow$\texttt{Touch}); Leseschalter-Schaltfläche: ja (eine je Spurenkopf, 64px, Klick zum Umschalten); MCP ist ein paralleler Einstieg \\
 Trennung \texttt{Write}/\texttt{Touch}/\texttt{Latch} & keine; alle drei Nicht-\texttt{Off}-Modi schreiben einen Punkt beim Loslassen \\
 Kontinuierliche Faderaufnahme & keine; ein Loslassen schreibt einen Punkt \\
 Aufnahme des Send-Gain-Sliders & keine; der Slider ändert nur den statischen Routing-Gain \\

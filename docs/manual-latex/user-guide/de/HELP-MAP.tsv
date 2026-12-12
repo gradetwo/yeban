@@ -8,7 +8,10 @@ chapter	section	anchor
 01	Neues Projekt / Demo-Projekt	project-new-demo
 01	Spur, Clip und Wiedergabe	project-first-arrange
 01	Speichern und Exportieren	project-save-export
+02	Acht Einträge im Datei-Menü	project-file-menu
+
 02	Sieben Einträge im Datei-Menü	project-file-menu
+02	Dateizuordnung und Doppelklick-Öffnen	file-association
 02	Start-Projektauswahl	project-startup-chooser
 02	Speichern ist atomar	project-atomic-save
 02	Projektdateien und Asset-Pool	project-container-assets
@@ -20,11 +23,15 @@ chapter	section	anchor
 03	Spurtypen / Spur-Header	tracks-types-header
 03	Clips erstellen	clips-create
 03	Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen	clips-move-resize
+03	Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl	clips-merge-multiselect
+
+03	Zwischenablage (drei prozessinterne Arten)	clipboard-in-process
 03	Zusammenführen und Bearbeiten mit Mehrfachauswahl	clips-merge-multiselect
 03	Clip-Parameter / Launch-Matrix	clips-launch-matrix
 03	Spurübergreifendes Ziehen und Spurwechsel	clips-cross-track
 03	Plugins und ARA: scannen, laden, binden	plugins-ara-panel
 03	SFZ und Sample-Bibliothek	sfz-sample-library
+03	Spur einfrieren	tracks-freeze
 04	Rolle öffnen / zwei Dimensionen	roll-open-view
 04	Zoomen und Scrollen	roll-zoom-framing
 04	Noten zeichnen und Auswahl	roll-note-entry
@@ -32,21 +39,25 @@ chapter	section	anchor
 04	Velocity-Bahn	roll-velocity-lane
 04	Quantisieren und Humanisieren	roll-quantize-humanize
 04	Tonleiterwerkzeuge / Schritt-Editing	roll-scale-step
-04	Trommelgenerierung: Schnellstart und Fehlerbehebung	drum-generation
+04	Drum Machine: Schnellstart und Fehlerbehebung	drum-generation
+04	Tonhöhenkorrektur (OTCP)	roll-pitch-correction
 05	Aufnahmefenster / Eingangsmonitoring	record-panel-input
 05	Wo Aufnahmen landen	record-landing
 05	Importieren und platzieren	audio-import-place
+05	Import per Ziehen und Ablegen	drag-import
 05	Kürzen und Ein-/Ausblenden	audio-trim-fade
 05	Lassen Sie sich nicht von „vollständig“ täuschen	audio-receipt-honesty
+05	Hardware-MIDI-Ausgang und Clock-Host	midi-clock-host
 05	Asset-Pool und Audio-Assets	audio-asset-pool
-06	Automationsspuren anzeigen	automation-show-lanes
+06	Automations-Lanes anzeigen	automation-show-lanes
 06	Kurve zeichnen und bearbeiten	automation-edit-curve
 06	Schreibmodi	automation-write-modes
 06	Einen Parameter binden	automation-target-binding
+06	Makro-Panel und Kaskadenzuordnungen	automation-macro-cascade
 06	LFO-Grenze	modulation-lfo-boundary
 07	Mischpult öffnen / Kanalzug	mixer-channel-strip
 07	Reihenfolge der Insert-Kette	mixer-insert-chain
-07	Sends und Aux-Busse	mixer-sends-buses
+07	Sends und Aux-Returns	mixer-sends-buses
 07	Kontrollraum	mixer-control-room
 07	Arbeitsteilung mit dem Misch-Handbuch	mixer-manual-division
 08	Gesamtmix / Dialogoptionen	export-wav-dialog
@@ -54,7 +65,7 @@ chapter	section	anchor
 08	Wann Stems verwenden	export-stems-purpose
 08	Quittung prüfen, nicht nur „fertig“	export-stems-receipt
 08	Projektverpackung und Archivierung	export-project-archive
-08	MIDI: Standard-SMF-Export	export-midi-import
+08	MIDI: Standard-SMF-Import und -Export	export-midi-import
 08	Experimenteller Logic- und ALS-Export	export-logic-als
 09	Geteilte Richtlinientabelle / Notation	shortcuts-policy-table
 09	Projekte und Bearbeiten	shortcuts-project-edit

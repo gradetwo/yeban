@@ -333,27 +333,14 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
         }
     });
 
-    ui.on_hot_swap_buffer_size({
-        let w = weak.clone();
-        move |samples| {
-            if let Some(ui) = w.upgrade() {
-                ui.set_buffer_samples(samples);
-                let cpu = match samples {
-                    64 => 24,
-                    128 => 14,
-                    512 => 8,
-                    _ => 4,
-                };
-                ui.set_dsp_cpu_percent(cpu);
-                update_toast(
-                    &ui,
-                    format!(
-                        "[音频] 已无损热切换 Buffer 为 {samples} smp (0ms 即时生效，无需重载插件)"
-                    ),
-                );
-            }
-        }
+    // T-FIX-2016697：走带栏点击热切换只问这一处（六档循环的唯一实现）。
+    ui.on_next_buffer_samples(|current| {
+        let current = u32::try_from(current).unwrap_or_default();
+        i32::try_from(crate::settings::next_audio_buffer_size(current)).unwrap_or(64)
     });
+
+    // T-FIX-2016853：走带栏缓冲行在真实装配（wire_audio_settings）接真实
+    // 改档路径；无端口兜底不注册假动作（旧假热切换 + 编造 DSP CPU% 已删）。
 
     on_ui!(ui, on_ara_bind_drain_requested, weak, move || {
         let ui = try_upgrade_ui!(weak);
@@ -1833,6 +1820,29 @@ pub(super) fn aether_commit(
     true
 }
 
+/// T-FIX-2016616：[`aether_commit`] 的子集域版——切合成器音色只动
+/// 器件机架 + 轨采样器列，全量五域重投影是点击回调里的大头
+/// （实测切 Warm Organ 首帧 708ms）；子集域跳过其余三域写入。
+pub(super) fn aether_commit_domains(
+    ui: &MainWindow,
+    port: &UndoPort,
+    ops: Vec<yeban_model::Op>,
+    label: &str,
+    domains: ProjectionDirtyDomains,
+) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    if let Err(err) = port.commit_ops(now, label, ops) {
+        eprintln!("[yeban-app] {label} 提交被拒绝：{err}");
+        let action = label.strip_prefix("aether: ").unwrap_or(label);
+        report_rejected(ui, action);
+        return false;
+    }
+    refresh_undo_window_domains(ui, port, Some(domains));
+    true
+}
+
 pub(super) fn device_name_matches(dev_name: &str, needle_lower: &str) -> bool {
     if needle_lower.is_empty() {
         return false;
@@ -2282,6 +2292,31 @@ pub(super) fn resolve_instrument_target_track(
     .flatten()
 }
 
+/// T-FIX-2016790：报告行修复入口的共同取数——按行号取绑定、重装载 SFZ、
+/// 交出第一条缺失样本与缺失总数（面板按钮只在有缺失时出现；取不到时
+/// 调用方响亮提示，不静默）。
+fn first_missing_sample(
+    ui: &MainWindow,
+    port: &UndoPort,
+    index: i32,
+) -> Option<(
+    yeban_model::SamplerBinding,
+    crate::sfz_load::MissingSample,
+    usize,
+)> {
+    let track_id = track_id_at(ui, index)?;
+    let binding = authoritative_sampler(port, &track_id)??;
+    let resolved =
+        crate::sfz_load::resolve_sampler_path(&binding.path, crate::sfz_load::SfzRoots::none())
+            .ok()?;
+    let (report, _instrument) =
+        crate::sfz_load::load_sfz_adapted(&resolved, None, 48_000.0, binding.note_octave_override)
+            .ok()?;
+    let total = report.missing_samples.len();
+    let first = report.missing_samples.into_iter().next()?;
+    Some((binding, first, total))
+}
+
 /// 生产与无头共用的 **Aether 上下文动作层**：把需要 `UndoPort` / 引擎的 UI 回调接线。
 pub fn wire_aether_actions(
     ui: &MainWindow,
@@ -2324,7 +2359,7 @@ pub fn wire_aether_actions(
     let transport = port
         .with_project(|project| project.transport)
         .unwrap_or_default();
-    sync_punch_view(ui, transport);
+    sync_transport_range_views(ui, transport, CycleSwitch::KeepCurrent);
     refresh_marker_list(ui, &port);
     on_ui!(ui, on_set_punch_in, weak, port, move || {
         if let Some(ui) = weak.upgrade() {
@@ -2544,15 +2579,15 @@ pub fn wire_aether_actions(
                     let Some((asset_hash, sample_rate, start_tick, duration_ticks, clip_name)) =
                         clip_info
                     else {
-                        report_notice(&ui, "当前轨没有可润色的音频片段", true);
+                        report_notice(&ui, "当前轨没有可去噪的音频片段", true);
                         return;
                     };
                     let Some(raw_bytes) = port.asset_bytes_shared(&asset_hash) else {
-                        report_notice(&ui, "未在资产池中找到音频字节，无法润色", true);
+                        report_notice(&ui, "未在资产池中找到音频字节，无法去噪", true);
                         return;
                     };
                     let Ok(decoded) = yeban_decode::decode_bytes(&raw_bytes, &yeban_decode::DecodeOptions::default()) else {
-                        report_notice(&ui, "音频解码失败，无法执行人声润色", true);
+                        report_notice(&ui, "音频解码失败，无法执行人声去噪", true);
                         return;
                     };
                     let ch = usize::from(decoded.channels().max(1));
@@ -2586,7 +2621,7 @@ pub fn wire_aether_actions(
                     })()
                     .is_ok();
                     if !encode_ok || wav_bytes.is_empty() {
-                        report_notice(&ui, "人声润色 WAV 写回失败", true);
+                        report_notice(&ui, "人声去噪 WAV 写回失败", true);
                         return;
                     }
                     let new_hash = yeban_model::AssetHash::of_bytes(&wav_bytes);
@@ -2603,7 +2638,7 @@ pub fn wire_aether_actions(
                         yeban_model::Op::AddClip {
                             clip: yeban_model::ClipPoolEntry {
                                 id: new_clip_id,
-                                name: format!("{clip_name} (润色)"),
+                                name: format!("{clip_name} (去噪)"),
                                 content: yeban_model::ClipContent::Audio {
                                     asset: new_hash,
                                     gain_db: 0.0,
@@ -2620,15 +2655,13 @@ pub fn wire_aether_actions(
                             placement: new_placement,
                         },
                     ];
-                    if port.commit_ops(now_ms(), "人声润色并写回片段", ops).is_ok() {
+                    if port.commit_ops(now_ms(), "人声去噪并写回片段", ops).is_ok() {
                         refresh_undo_window(&ui, &port, true);
                         report_notice(
                             &ui,
                             &format!(
-                                "人声润色完成并写回：{} 采样、{} 个气口、{} 个逐音符 EQ",
-                                report.gated_samples,
-                                report.breath_spans,
-                                report.eq_applied_bands
+                                "人声去噪完成并写回：{} 采样（仅噪声门，气口/EQ 未处理）",
+                                report.gated_samples
                             ),
                             false,
                         );
@@ -2951,7 +2984,14 @@ pub fn wire_aether_actions(
                     return;
                 }
             };
-            if aether_commit(&ui, &port, ops, &format!("aether: 音色 {name}")) {
+            if aether_commit_domains(
+                &ui,
+                &port,
+                ops,
+                &format!("aether: 音色 {name}"),
+                ProjectionDirtyDomains::TRACKS_MIXER
+                    .union(ProjectionDirtyDomains::DEVICES_ROUTING),
+            ) {
                 update_toast(&ui, format!("[音色] 轨道“{}”已切换为 {name}", track_name));
             } else {
                 report_commit_rejected(&ui, CommitRejectionAction::Instrument);
@@ -3968,7 +4008,7 @@ pub fn wire_aether_actions(
             let pitches = match parse_chord_pitches(chord.as_str()) {
                 Ok(pitches) => pitches,
                 Err(err) => {
-                    ui.set_module_status(format!("试听: {err}").into());
+                    ui.set_module_status(crate::l9!(current_language(); format!("试听: {err}"); format!("Audition: {err}"); format!("Écoute : {err}"); format!("Escucha: {err}"); format!("Audição: {err}"); format!("試聴: {err}"); format!("미리 듣기: {err}"); format!("Прослушивание: {err}"); format!("Vorhören: {err}")).into());
                     ui.set_module_status_succeeded(false);
                     return;
                 }
@@ -4038,6 +4078,88 @@ pub fn wire_aether_actions(
                 return;
             };
             dispatch_aether_audition(&ui, &engine, track, &[pitch], 100, "试听本轨", warning);
+        }
+    });
+
+    // T-FIX-2016790：缺样本修复入口——重新指定样本（选文件复制到期望路径，
+    // 失效显示缓存后整窗刷新，面板旧文案不残留）与打开样本所在目录。
+    ui.on_sfz_report_repair_sample({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        let picker = Rc::clone(&picker);
+        move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let Some((binding, missing, total)) = first_missing_sample(&ui, &port, index) else {
+                report_notice(&ui, &crate::tr!("没有可修复的缺失样本"), true);
+                return;
+            };
+            let request = crate::file_picker::PickerRequest::open("选择样本文件")
+                .with_extensions(["wav", "flac", "ogg", "aif", "aiff"]);
+            let picked = some_or_return!(picker.choose_open(&request));
+            match crate::sfz_load::copy_replacement_sample(&picked, &missing) {
+                Ok(_target) => {
+                    crate::bridge::invalidate_sampler_display_for(
+                        &binding.path,
+                        binding.note_octave_override,
+                    );
+                    refresh_undo_window(&ui, &port, true);
+                    if total > 1 {
+                        report_notice(
+                            &ui,
+                            &crate::trf!(
+                                "已修复样本 {}，还缺 {} 件，可继续重新指定",
+                                missing.display_name(),
+                                total - 1
+                            ),
+                            false,
+                        );
+                    } else {
+                        report_notice(
+                            &ui,
+                            &crate::trf!("已修复样本 {}，音源恢复", missing.display_name()),
+                            false,
+                        );
+                    }
+                }
+                Err(error) => report_notice(&ui, &error, true),
+            }
+        }
+    });
+    ui.on_sfz_report_open_sample_folder({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let Some((_binding, missing, _total)) = first_missing_sample(&ui, &port, index) else {
+                report_notice(&ui, &crate::tr!("没有可修复的缺失样本"), true);
+                return;
+            };
+            let expected = std::path::PathBuf::from(&missing.path);
+            let dir = expected
+                .parent()
+                .filter(|parent| parent.is_dir())
+                .map(std::path::Path::to_path_buf);
+            match dir {
+                Some(dir) => {
+                    if let Err(error) = open_output_directory(&dir) {
+                        report_notice(
+                            &ui,
+                            &crate::trf!("打开所在目录失败：{}", error.to_string()),
+                            true,
+                        );
+                    }
+                }
+                None => report_notice(
+                    &ui,
+                    &crate::trf!(
+                        "样本所在目录不存在：{}",
+                        expected
+                            .parent()
+                            .map_or_else(String::new, |parent| parent.display().to_string())
+                    ),
+                    true,
+                ),
+            }
         }
     });
 
@@ -6297,6 +6419,8 @@ pub(super) struct PluginPanelState {
     /// T-FIX-352：在飞绑定的回传通道与取消闸。
     pub(super) bind_rx: Option<std::sync::mpsc::Receiver<AraBindMessage>>,
     pub(super) bind_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// T-FIX-2016392：最近一次扫描汇总；切语言时重算状态行（否则状态行仍显示旧语言）。
+    pub(super) last_scan: Option<crate::plugin_panel::ScanReport>,
 }
 
 thread_local! {
@@ -6421,6 +6545,8 @@ pub(super) fn plugin_set_rows(
 ) {
     let status = report.status_text();
     let zero_hint = report.scope.zero_result_hint();
+    // T-FIX-2016392：存最近一次扫描汇总，供切语言时重算状态行。
+    state.last_scan = Some(report.clone());
     let mut rows = report.rows;
     crate::plugin_panel::prioritize_failed_rows(&mut rows);
     let first_usable = rows.iter().position(|row| row.usable && !row.disabled);
@@ -6442,6 +6568,11 @@ pub(super) fn plugin_set_rows(
     }
 }
 
+/// 扫描进行中的状态行（T-FIX-2016392：裁决 3424 G1 本地化；译文未经母语复核）。
+fn plugin_scan_running_text(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "扫描中…（后台读取本机插件目录）"; "Scanning… (reading local plugin directories in the background)"; "Analyse… (lecture des répertoires de plug-ins locaux en arrière-plan)"; "Escaneando… (leyendo los directorios de plug-ins locales en segundo plano)"; "Escaneando… (lendo os diretórios de plug-ins locais em segundo plano)"; "スキャン中…（バックグラウンドでローカルのプラグインディレクトリを読み取り中）"; "스캔 중… (백그라운드에서 로컬 플러그인 디렉터리를 읽는 중)"; "Сканирование… (чтение локальных каталогов плагинов в фоновом режиме)"; "Scannen… (lokale Plug-in-Verzeichnisse werden im Hintergrund gelesen)")
+}
+
 /// 语言切换后重画插件列表并重写常驻说明；没有装配插件面板 ⇒ 不假装已刷新。
 pub(super) fn refresh_plugin_panel_language(ui: &MainWindow) {
     // 面板没开就不重建行模型（T-FIX-2016014 切换耗时：此前每次切
@@ -6454,6 +6585,19 @@ pub(super) fn refresh_plugin_panel_language(ui: &MainWindow) {
     let rows = state.borrow().rows.clone();
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(&rows, lang))));
     ui.set_plugin_notice(crate::plugin_panel::plugin_registration_note_in(lang).into());
+    // T-FIX-2016392：状态行也随语言重算，否则切语言后仍显示旧语言。
+    // 扫描进行中时显示本地化后的进行中串；否则用存下的最近一次汇总重算。
+    if state.borrow().scan_rx.is_some() {
+        ui.set_plugin_scan_status(plugin_scan_running_text(lang).into());
+    } else if let Some(report) = state.borrow().last_scan.clone() {
+        let mut status = report.status_text_in(lang);
+        if rows.is_empty()
+            && let Some(hint) = report.scope.zero_result_hint()
+        {
+            status = format!("{status}。{hint}");
+        }
+        ui.set_plugin_scan_status(status.into());
+    }
 }
 
 /// 语言切换后重画缺声救援面板；面板没开或没有活引用 ⇒ 保持原样。
@@ -6503,6 +6647,8 @@ pub fn seed_plugin_panel_rows(
         let mut state_borrow = state.borrow_mut();
         state_borrow.rows = rows;
         state_borrow.selected = selected;
+        // T-FIX-2016392：直接种行时无对应扫描汇总，清掉旧汇总，免得切语言时按旧汇总重算状态行。
+        state_borrow.last_scan = None;
     }
     let rows_for_ui = state.borrow().rows.clone();
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
@@ -6571,13 +6717,16 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         move || {
             let ui = try_upgrade_ui!(weak);
             if state.borrow().scan_rx.is_some() {
-                ui.set_plugin_scan_status("扫描尚未结束…".into());
+                ui.set_plugin_scan_status(
+                    crate::l9!(current_language() => "扫描尚未结束…"; "Scan not finished yet…"; "Analyse pas encore terminée…"; "El escaneo aún no ha terminado…"; "A verificação ainda não terminou…"; "スキャンはまだ終わっていません…"; "스캔이 아직 끝나지 않았습니다…"; "Сканирование ещё не завершено…"; "Scan noch nicht beendet…")
+                        .into(),
+                );
                 return;
             }
             let paths = ui.get_plugin_scan_paths().to_string();
             let (tx, rx) = std::sync::mpsc::channel();
             state.borrow_mut().scan_rx = Some(rx);
-            ui.set_plugin_scan_status("扫描中…（后台读取本机插件目录）".into());
+            ui.set_plugin_scan_status(plugin_scan_running_text(current_language()).into());
             ui.set_plugin_error("".into());
             let worker_weak = weak.clone();
             std::thread::spawn(move || {
@@ -6719,7 +6868,14 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                 return;
             };
             if !row.usable {
-                ui.set_plugin_error(format!("插件不可用，拒绝装载: {}", row.state()).into());
+                ui.set_plugin_error(
+                    format!(
+                        "{}: {}",
+                        crate::l9!(current_language() => "插件不可用，拒绝装载"; "Plugin unavailable, load refused"; "Plug-in indisponible, chargement refusé"; "Plug-in no disponible, carga rechazada"; "Plug-in indisponível, carregamento recusado"; "プラグインは利用できません。ロードを拒否しました"; "플러그인을 사용할 수 없어 로드를 거부했습니다"; "Плагин недоступен, загрузка отклонена"; "Plug-in nicht verfügbar, Laden abgelehnt"),
+                        row.state()
+                    )
+                    .into(),
+                );
                 return;
             }
             let Some(track_info) = port.with_project(|project| {

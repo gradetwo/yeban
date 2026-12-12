@@ -68,10 +68,21 @@
       "allowed_licenses": [
         "GPL-3.0-only"
       ],
-      "files_count": 1,
-      "files_total_bytes": 1095,
+      "files_count": 3,
+      "files_total_bytes": 7786,
       "bundled": true,
-      "note": "工厂工程模板（登记 + 打包）：本目录当前只有 README.md，已登记；模板内容由后续内容线添加，每个 .yeban 必须登记许可证与 SHA-256。发布包路径：macOS Contents/Resources/assets/templates、Linux /usr/share/yeban/assets/templates。"
+      "note": "工厂工程模板（登记 + 打包）：本目录现含 README.md 与两个工厂模板（单轨键盘入门、鼓机入门），逐条 sha256 / 字节见 assets/templates/manifest.json；每个 .yeban 必须登记许可证与 SHA-256。发布包路径：macOS Contents/Resources/assets/templates、Linux /usr/share/yeban/assets/templates。"
+    },
+    {
+      "category": "presets",
+      "manifest": "assets/presets/manifest.json",
+      "allowed_licenses": [
+        "GPL-3.0-only"
+      ],
+      "files_count": 7,
+      "files_total_bytes": 13030,
+      "bundled": true,
+      "note": "工厂预制（登记 + 打包）：六件工厂乐器预制（Piano/Cello/Guitar/Flute/Sax/Drums）+ 目录说明 README，逐条 sha256 / 字节见 assets/presets/manifest.json；数值全是草案值，待耳验。新增或替换预制时同步更新该清单与本条的 files_count / files_total_bytes。"
     }
   ]
 }

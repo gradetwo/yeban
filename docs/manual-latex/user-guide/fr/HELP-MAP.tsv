@@ -8,7 +8,10 @@ chapter	section	anchor
 01	Nouveau projet vide, ou visite de la démo d'abord	project-new-demo
 01	Créer une piste, placer un clip, jouer	project-first-arrange
 01	Enregistrer et exporter	project-save-export
+02	Huit entrées dans le menu Fichier	project-file-menu
+
 02	Sept entrées dans le menu Fichier	project-file-menu
+02	Association de fichiers et ouverture par double-clic	file-association
 02	Le choix du projet de démarrage	project-startup-chooser
 02	Sauver est atomique	project-atomic-save
 02	Fichiers de projet et le groupe d'actifs	project-container-assets
@@ -20,11 +23,15 @@ chapter	section	anchor
 03	Trois types de pistes / en-tête de piste	tracks-types-header
 03	Créer des clips	clips-create
 03	Déplacer, étirer et couper/copier/coller	clips-move-resize
+03	Ajuster l'extension du clip, fusion et multi-sélection	clips-merge-multiselect
+
+03	Presse-papiers (trois types internes au processus)	clipboard-in-process
 03	Étirement, fusion et multi-sélection	clips-merge-multiselect
 03	Paramètres du clip / matrice de lancement de clips	clips-launch-matrix
 03	Glisser-déposer inter-pistes et changement de piste	clips-cross-track
 03	Plugins et ARA : analyse, chargement et liaison	plugins-ara-panel
 03	SFZ et gestion de la bibliothèque d'échantillons	sfz-sample-library
+03	Geler une piste	tracks-freeze
 04	Ouvrir le rouleau / deux dimensions	roll-open-view
 04	Zoom et défilement	roll-zoom-framing
 04	Dessiner des notes et sélection	roll-note-entry
@@ -32,21 +39,25 @@ chapter	section	anchor
 04	Piste de vélocité	roll-velocity-lane
 04	Quantification et humanisation	roll-quantize-humanize
 04	Outils de gamme / édition par pas	roll-scale-step
-04	Boîte à rythmes : prise en main et dépannage	drum-generation
+04	Boîte à rythmes : prise en main rapide et dépannage	drum-generation
+04	Correction de hauteur (OTCP)	roll-pitch-correction
 05	Commencer l'enregistrement / Monitoring d'entrée	record-panel-input
 05	Où vont les enregistrements	record-landing
 05	Importer et placer	audio-import-place
+05	Import par glisser-déposer	drag-import
 05	Rognage et fondus	audio-trim-fade
 05	Ne vous laissez pas tromper par le message « terminé »	audio-receipt-honesty
+05	Sortie MIDI matérielle et hôte d'horloge	midi-clock-host
 05	Pool d'actifs et gestion des actifs audio	audio-asset-pool
 06	Afficher les voies	automation-show-lanes
 06	Dessiner et modifier la courbe	automation-edit-curve
 06	Les quatre modes d'écriture	automation-write-modes
 06	Lier un paramètre	automation-target-binding
+06	Le panneau des macros et les mappings en cascade	automation-macro-cascade
 06	La vraie limite de LFO	modulation-lfo-boundary
 07	Ouvrir la console de mixage / Tranche de console	mixer-channel-strip
 07	Chaîne d'appareils : instruments d'abord, effets après	mixer-insert-chain
-07	Envois et bus auxiliaires	mixer-sends-buses
+07	Envois et retours auxiliaires	mixer-sends-buses
 07	Régie d'écoute	mixer-control-room
 07	Division du travail avec le manuel de mixage	mixer-manual-division
 08	Exportation du mixage complet / options de la boîte de dialogue	export-wav-dialog

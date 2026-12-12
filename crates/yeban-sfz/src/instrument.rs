@@ -973,6 +973,70 @@ pub struct Region<'a> {
     pub source_line: usize,
 }
 
+/// ⭐ **keyswitch 门控几何**（T-FIX-2016973）：一条区域的 `sw_*` 静态声明，
+/// 引擎摊平表与 MCP 可达性判定共用同一份、同一个 [`Self::ok`] 判定，
+/// ⛔ 不得在消费侧复制第二份门控逻辑。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyswitchGate {
+    /// keyswitch 期望值（`sw_last`）：当前奏法键必须等于它。
+    pub sw_last: Option<u8>,
+    /// `sw_default`：`sw_last` 的开机缺省值（尚无按键记录时生效）。
+    pub sw_default: Option<u8>,
+    /// keyswitch 有效音域下界（`sw_lokey`）：域内按键更新"最后按下"。
+    pub sw_lokey: u8,
+    /// keyswitch 有效音域上界（`sw_hikey`）。
+    pub sw_hikey: u8,
+    /// 要求按下的 keyswitch（`sw_down`）：该键按住期间才发声。
+    pub sw_down: Option<u8>,
+    /// 要求未按下的 keyswitch（`sw_up`）：该键按住期间静默。
+    pub sw_up: Option<u8>,
+}
+
+impl Default for KeyswitchGate {
+    /// 无门控（与解析缺省一致：音域 `0..=127`，其余未声明）。
+    fn default() -> Self {
+        Self {
+            sw_last: None,
+            sw_default: None,
+            sw_lokey: 0,
+            sw_hikey: 127,
+            sw_down: None,
+            sw_up: None,
+        }
+    }
+}
+
+impl KeyswitchGate {
+    /// 是否声明了任何需要外部状态的 keyswitch 门控。
+    #[must_use]
+    pub const fn has_gate(&self) -> bool {
+        self.sw_last.is_some() || self.sw_down.is_some() || self.sw_up.is_some()
+    }
+
+    /// ⭐ **门控判定唯一实现**：`last` ＝ 演奏中最后按下的 keyswitch 键
+    /// （`None` ＝ 开机态，落到 `sw_default`）；`down` ＝ 某键此刻是否按住。
+    #[must_use]
+    pub fn ok(&self, last: Option<u8>, down: impl Fn(u8) -> bool) -> bool {
+        let effective_last = last.or(self.sw_default);
+        if let Some(expected) = self.sw_last
+            && effective_last != Some(expected)
+        {
+            return false;
+        }
+        if let Some(expected) = self.sw_down
+            && !down(expected)
+        {
+            return false;
+        }
+        if let Some(expected) = self.sw_up
+            && down(expected)
+        {
+            return false;
+        }
+        true
+    }
+}
+
 /// ⭐ 任务单 `#217`：SFZ 的**内建静音伪样本** —— `sample=*silence`。
 pub const BUILTIN_SILENCE_SAMPLE: &str = "*silence";
 
@@ -1428,26 +1492,23 @@ impl<'a> Region<'a> {
         channel >= self.lochan && channel <= self.hichan
     }
 
-    /// keyswitch 门控是否满足。
+    /// keyswitch 门控是否满足（唯一判定实现见 [`KeyswitchGate::ok`]）。
     #[must_use]
     pub fn keyswitch_ok(&self, last: Option<u8>, down: impl Fn(u8) -> bool) -> bool {
-        let effective_last = last.or(self.sw_default);
-        if let Some(expected) = self.sw_last
-            && effective_last != Some(expected)
-        {
-            return false;
+        self.keyswitch_gate().ok(last, down)
+    }
+
+    /// ⭐ 本区域的 keyswitch 门控几何（T-FIX-2016973）：摊平/可达性判定共用同一份。
+    #[must_use]
+    pub const fn keyswitch_gate(&self) -> KeyswitchGate {
+        KeyswitchGate {
+            sw_last: self.sw_last,
+            sw_default: self.sw_default,
+            sw_lokey: self.sw_lokey,
+            sw_hikey: self.sw_hikey,
+            sw_down: self.sw_down,
+            sw_up: self.sw_up,
         }
-        if let Some(expected) = self.sw_down
-            && !down(expected)
-        {
-            return false;
-        }
-        if let Some(expected) = self.sw_up
-            && down(expected)
-        {
-            return false;
-        }
-        true
     }
 
     /// CC 门控是否满足。`cc` 返回某个 CC 的当前值。

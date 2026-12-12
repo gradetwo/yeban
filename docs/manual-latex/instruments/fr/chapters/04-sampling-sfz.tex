@@ -7,7 +7,7 @@ Un synthé calcule le son; un instrument échantillonné joue des enregistrement
 
 \section{Qu'est-ce que SFZ, et ce qu'il n'est pas}
 
-SFZ est un fichier de définition de texte. Il ne contient pas de PCM, et il ne contient pas une bibliothèque d'échantillons entière dans le projet; il énumère les régions et les chemins d'échantillonnage. Yeban analyse la SFZ, aplatit la table régionale en un instrument jouable, et choisit les régions par note et vitesse. Le projet ne stocke que le chemin de la SFZ lié à une piste, de sorte que le fichier du projet reste petit, mais les machines en mouvement, la suppression d'une bibliothèque ou le déplacement d'échantillons peuvent briser ce chemin.
+SFZ est un fichier de définition de texte. Il ne contient pas de PCM, et il ne contient pas une bibliothèque d'échantillons entière dans le projet; il énumère les régions et les chemins d'échantillonnage. Yeban analyse la SFZ, aplatit la table régionale en un instrument jouable, et choisit les régions par note et vitesse. Le projet ne stocke que le chemin de la SFZ lié à une piste, de sorte que le fichier du projet reste petit, mais les machines en mouvement, la suppression d'une bibliothèque ou le déplacement d'échantillons peuvent briser ce chemin. À l'ouverture d'un projet dont des échantillons manquent, le panneau de secours des sons manquants apparaît (voir le guide de l'utilisateur, chapitre 11, section « Panneau de secours des sons manquants »).
 
 Une seule source principale sonne sur une piste : l'ordre d'expédition est \textbf{drum machine > SFZ > poly synth}. Si une piste transporte une boîte à rythmes, une SFZ et un synthé à la fois, la boîte à rythmes gagne et les deux autres sont ignorés. C'est la règle établie "une source principale par piste", pas un bug.
 
@@ -20,14 +20,14 @@ Plusieurs endroits de l'interface utilisateur disent "SFZ" ou "sample library" ;
 \small
 \begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
 \hline
-Entry point & Actual action & Binds current track? \\
+Point d'entrée & Action réelle & Lie la piste actuelle ? \\
 \hline
-Device rack "+ Load SFZ" / left-library sample entry & Opens the instrument manager; choosing an item loads it onto the current track & Yes, writes the track sampler \\
-Top module bar "Load SFZ" & Chooses an SFZ as the export/audition source and reports regions plus a probe reading & No, does not change track binding \\
-File menu "Load SFZ sound library..." & Same module action as the top bar & No, current implementation does not write track binding \\
+Rack de périphériques « + Load SFZ » / entrée d'échantillon de la bibliothèque de gauche & Ouvre le gestionnaire d'instruments ; choisir un élément le charge sur la piste actuelle & Oui, écrit l'échantillonneur de la piste \\
+Barre de module supérieure « Load SFZ » & Choisit une SFZ comme source d'exportation/d'audition et rapporte les régions ainsi qu'une lecture de sonde & Non, ne modifie pas la liaison de la piste \\
+Menu Fichier « Load SFZ sound library... » & Même action de module que la barre supérieure & Non, l'implémentation actuelle n'écrit pas la liaison de la piste \\
 \hline
 \end{tabular}
-\caption{What the three SFZ entry points actually do}
+\caption{Ce que font réellement les trois points d'entrée SFZ}
 \label{tab:sfz-entry}
 \end{table}
 
@@ -67,6 +67,20 @@ La clé racine détermine la transposition. Si un échantillon a été enregistr
 
 La réponse à la vélocité provient de \texttt{amp\_veltrack} (par défaut 100\%, plage $-100$–$100$) plus une table de points optionnelle \texttt{amp\_velcurve\_N}; la sonorité dépendante des clés provient de \texttt{amp\_keytrack} (par défaut 0 dB/key, plage $-96$–$12$). La plupart des bibliothèques n'ont pas besoin de changer; si une couche de vitesse entière est trop forte ou trop douce, inspecter la bibliothèque d'abord, puis envisager de changer le côté Yeban.
 
+\subsection{Valeurs par défaut, round-robin, fondus croisés et keyswitches}
+
+\begin{itemize}
+  \item \textbf{Valeurs par défaut et raccourci \texttt{key=}} : \texttt{lokey}/\texttt{hikey} valent 0/127 par défaut, \texttt{lovel}/\texttt{hivel} 0/127, \texttt{pitch\_keycenter} 60 et \texttt{lochan}/\texttt{hichan} 1/16 ; une région qui ne définit que \texttt{sample} se déclenche sur toutes les touches et toutes les vélocités. \texttt{key=} dérive trois valeurs d'un coup : \texttt{lokey}, \texttt{hikey} et \texttt{pitch\_keycenter} prennent cette valeur (un opcode écrit explicitement l'emporte) ; une région avec \texttt{key=-1} n'est pas déclenchée par les notes.
+  \item \textbf{Suivi de hauteur} : \texttt{pitch\_keytrack} vaut 100 cents par touche par défaut (un demi-ton par touche depuis la racine) ; à 0, toutes les touches jouent la même hauteur. \texttt{transpose} va de $-127$ à $127$ demi-tons et \texttt{tune} de $-100$ à $100$ cents ; \texttt{amp\_keytrack} augmente ou réduit le volume selon la position sur le clavier, ancré sur \texttt{amp\_keycenter} (60 par défaut).
+  \item \textbf{Round-robin et porte aléatoire} : \texttt{seq\_position}/\texttt{seq\_length} valent 1 par défaut, et \texttt{seq\_length=1} ne participe pas au round-robin. Chaque hauteur a son propre compteur (occurrence) ; la position courante est le compteur modulo \texttt{seq\_length} plus un, et seules les régions dont \texttt{seq\_position} égale cette position sonnent. Si aucune région ne correspond, la première région round-robin sonne en repli au lieu du silence. \texttt{lorand}/\texttt{hirand} forment une porte aléatoire : la région ne sonne que si \texttt{rand} tombe dans $[\texttt{lorand},\texttt{hirand})$. Ce \texttt{rand} est un hachage déterministe de l'occurrence, de la note et du canal, pas un vrai hasard, donc les rendus hors ligne sont reproductibles ; \texttt{amp\_random} et \texttt{offset\_random} partagent le même \texttt{rand} pour un déclenchement donné.
+  \item \textbf{Fondus croisés} : \texttt{xfin\_*}/\texttt{xfout\_*} modulent le volume d'une région sur trois axes et deux directions -- touche, vélocité et CC (\texttt{xfin\_lokey}/\texttt{xfin\_hikey}, \texttt{xfin\_lovel}/\texttt{xfin\_hivel}, \texttt{xfin\_loccN}/\texttt{xfin\_hiccN} et les formes \texttt{xfout\_} correspondantes). Les courbes \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} prennent \texttt{gain} ou \texttt{power}, \texttt{power} par défaut ; les extrémités valent 0/0 pour le fondu entrant et 127/127 pour le fondu sortant, donc rien ne se passe tant que la plage n'est pas élargie. Les fondus croisés mélangent les couches en douceur, contrairement à la limite dure \texttt{lovel}/\texttt{hivel} : hors d'une limite dure une région ne se déclenche jamais, dans une zone de fondu les deux couches sonnent en proportion.
+  \item \textbf{Modes de déclenchement et keyswitches} : \texttt{trigger} prend cinq valeurs -- \texttt{attack} (par défaut, à l'enfoncement), \texttt{release} (au relâchement, différé jusqu'au relâchement de la pédale de sustain), \texttt{release\_key} (au relâchement, pédale ignorée), \texttt{first} (à l'enfoncement sans autre note tenue) et \texttt{legato} (à l'enfoncement avec une autre note tenue). Les opcodes de keyswitch \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey} (0 par défaut)/\texttt{sw\_hikey} (127 par défaut)/\texttt{sw\_down}/\texttt{sw\_up} sont analysés, mais la commutation à l'exécution n'est pas encore câblée : appuyer sur une touche de commutation ne change pas l'articulation. Une région avec \texttt{sw\_down}, ou dont \texttt{sw\_last} diffère de \texttt{sw\_default} (y compris sans \texttt{sw\_default}), ne sonne jamais ; seule l'articulation par défaut où \texttt{sw\_last} égale \texttt{sw\_default} (ou un \texttt{sw\_up} seul) s'entend. Une bibliothèque à keyswitches ne joue donc dans Yeban que son articulation par défaut -- ce n'est pas une erreur de manipulation.
+  \item \textbf{Groupes exclusifs et limites de polyphonie} : \texttt{group} affecte une région à un groupe et \texttt{off\_by} nomme le groupe dont cette région arrête les voix quand elle se déclenche (\texttt{off\_by=0} n'arrête rien), le couple habituel charleston ouvert/fermé. \texttt{note\_polyphony} plafonne les voix simultanées de même hauteur dans un groupe et \texttt{polyphony} tout le groupe ; 0 ou absent signifie illimité pour les deux. Ce sont des limites au niveau région, distinctes du pool de 16 voix par piste qui vole les anciennes voix quand il est plein.
+\end{itemize}
+\subsection{Modes de déclenchement et de boucle}
+\label{sec:sfz-trigger-loop}
+\texttt{loop\_mode} détermine la continuité de l'échantillon : \texttt{no\_loop} (défaut) joue jusqu'à la fin ou jusqu'au note-off, \texttt{one\_shot} joue jusqu'à la fin en ignorant le note-off, \texttt{loop\_continuous} boucle aussi pendant la phase de release, et \texttt{loop\_sustain} ne boucle que tant que la note ou la pédale est tenue.
+
 \subsection{MPC: l'échantillonnage n'est pas un pack son}
 
 Akai et Roger Linn ont publié le MPC60 en 1988 : échantillonnage 12 bits, seize tampons sensibles à la vitesse, séquenceur intégré et oscillation. DJ Premier, Pete Rock et J Dilla ont tous utilisé des instruments de la série MPC pendant de longues carrières; ce qui a changé la musique n'était pas « il peut échantillonner », mais cet échantillonnage, performance et séquençage est devenu un instrument.
@@ -86,21 +100,24 @@ Yeban dirige les échantillons selon leur suffixe : \texttt{.wav}/\texttt{.wave}
 \small
 \begin{tabular}{@{}p{0.30\linewidth}p{0.60\linewidth}@{}}
 \hline
-Situation & de Yeban behavior \\
+Situation & Comportement de Yeban \\
 \hline
 Mono/stéréo WAV, AIFF, FLAC, OGG, etc. & Décodage normal (les gros fichiers WAV/AIFF/FLAC prennent en charge le streaming DFD) ; la stéréo conserve gauche et droite \\
 Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\
-Sample missing or unreadable & Falls back to a 440 Hz in-memory sine and lists the path under missing; not a silent success \\
+Échantillon manquant ou illisible & Deux chemins distincts : moteur/chargement met en sourdine les régions concernées région par région et les compte dans \texttt{silentRegionCount} ; le rendu hors ligne et le contournement \texttt{--sfz} retombent sur un sinus 440 Hz et marquent \texttt{fallback=sine(missing=N)} dans le reçu ; pas un succès silencieux \\
 More than two channels & Explicitly rejects that sample \\
 \texttt{sample=*silence} & Built-in silent pseudo-sample: the region exists and triggers, but produces no sound \\
 \texttt{\#include} missing or unmatched & Loading continues; each issue goes into include\_issues \\
+Fréquence d'échantillonnage différente de celle du projet & Pas de rééchantillonnage ; conversion par vitesse de lecture, fréquence d'origine conservée dans le rapport \\
+Plus de deux canaux & Rejette explicitement cet échantillon \\
+\texttt{\#include} manquant ou sans correspondance & Le chargement continue ; chaque problème va dans include\_issues \\
 \hline
 \end{tabular}
-\caption{How sample reads succeed and fail}
+\caption{Comment les lectures d'échantillons réussissent et échouent}
 \label{tab:sfz-samples}
 \end{table}
 
-Le sinus de repli est un signal diagnostique, pas un timbre de remplacement. Un sinus propre de 440 Hz signifie que l'échantillon n'a pas été lu; inspecter la liste manquante et corriger le chemin ou le fichier au lieu de chercher le QE.
+Ne fusionnez pas les deux replis en une phrase. Le moteur et le chemin de chargement ne remplacent rien par un sinus : les régions sans échantillon sont mises en sourdine région par région et comptées dans \texttt{silentRegionCount}, les autres continuent de sonner. Seuls le rendu hors ligne et le contournement \texttt{--sfz} retombent sur un sinus 440 Hz en marquant \texttt{fallback=sine(missing=N)} dans le reçu. Le sinus 440 Hz en mémoire sert aussi à l'essai avant chargement : il répond seulement « cette note sonnera-t-elle », pas au timbre réel.
 
 Chaque piste de la base vocale SFZ contient 16 voix. Au-delà de cela, la politique existante de vol remplace les voix anciennes et accumule un nombre de vols. Ce plafond est suffisant pour les arrangements ordinaires, mais de grands ensembles ou des chevauchements à longue portée devraient s'attendre à voler plutôt qu'à une polyphonie infinie.
 
@@ -142,7 +159,74 @@ Yeban gère une seule racine de bibliothèque d'échantillon en dehors du réper
 
 Un paquet est vérifié par SHA-256 et la taille avant l'installation; un contrôle échoué n'écrit rien et ne laisse aucun répertoire à moitié installé. Supprimer une bibliothèque énumère les pistes qui lui sont liées et avertit qu'elles perdront leur source; la suppression est explicite, pas le "nettoyage de cache". Les chemins à l'intérieur de la bibliothèque sont stockés par rapport à la racine de la bibliothèque comme \texttt{assets/samples/...}, donc ils survivent à un changement de machine aussi longtemps que la racine est au même endroit. Les chemins absolus en dehors de la bibliothèque ne sont pas migrés et peuvent se rompre ailleurs.
 
+\paragraph{Racine de bibliothèque et manifeste} La racine est décidée par le programme : si \texttt{YEBAN\_SAMPLE\_LIBRARY} n'est pas vide, elle est prise telle quelle (relue à chaque appel, sans redémarrage) ; sinon la valeur de la plateforme s'applique — macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples} (ou \texttt{\textasciitilde/.local/share/yeban/samples} sans \texttt{XDG\_DATA\_HOME}), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. La liste des instruments vient du filtrage de \texttt{assets/samples/manifest.json}, pas d'une analyse de répertoires : un SFZ déposé à la main n'apparaît pas. Si le manifeste ne se laisse pas analyser, la liste devient vide en silence, sans erreur.
+
+\paragraph{Cache de liste et changement de manifeste} Le résultat est mis en cache 2 secondes puis rafraîchi par un fil d'arrière-plan (en cas d'échec, l'ancienne liste reste). Le manifeste est mis en cache par processus dans un \texttt{OnceLock} : remplacer \texttt{manifest.json} à chaud ne prend effet qu'après redémarrage.
+
+\paragraph{Comment les échantillons manquants sont cherchés} Un chemin SFZ relatif est essayé dans un ordre fixe à quatre endroits : répertoire du projet → racine de la bibliothèque (préfixe \texttt{assets/samples} retiré) → racine des actifs/dépôt → répertoire de travail du processus ; le premier existant gagne. Les chemins absolus sont pris tels quels. Si les quatre échouent, l'erreur énumère chaque candidat essayé au lieu de dire « introuvable ». Les projets de démonstration historiques disposent d'une table de redirection exacte (par exemple \texttt{assets/samples/\_suite/emily\_basic.sfz} → \texttt{assets/samples/karoryfer-emilyguitar/Emilyguitar/emily\_basic.sfz}). Un SFZ de même nom dans le répertoire du projet masque la version de la bibliothèque — premier endroit à regarder quand « j'ai changé l'échantillon et rien ne se passe ». Cet ordre ne vaut que pour les chemins de fichiers SFZ ; la résolution en bac à sable de \texttt{sample=} suit une autre règle (voir le chapitre de dépannage).
+
+\paragraph{Panneau de secours des sources manquantes} Si un projet ouvert a des trous, le panneau de secours s'ouvre tout seul ; « Ignorer, ne plus rappeler » est mémorisé par projet, qui ne l'ouvre donc plus de lui-même. Le panneau propose six entrées : télécharger la source d'origine, basculer sur un candidat de même type, choisir un SFZ local, relancer l'analyse, copier la raison, aller à la gestion des sources. Les candidats de même type viennent d'une estimation de Kind par mots-clés de piste et de chemin : une mauvaise estimation change pour la mauvaise source, alors lisez le nom du candidat avant de basculer.
+
+\paragraph{Taille du téléchargement et critère d'installation} Sans installation, l'indication dit mot pour mot « 采样库未安装，点此下载（9.4 GiB） » (bibliothèque d'échantillons non installée, cliquez pour télécharger, 9.4 GiB). Est installé : le sceau \texttt{.yeban-samples-installed.json} existe, ou la liste filtrée du manifeste n'est pas vide. Le même emplacement du rack affiche « télécharger la bibliothèque » avant l'installation et « vérifier la bibliothèque » après : les deux actions alternent au même endroit et ne coexistent jamais. Remplacer le manifeste à chaud exige aussi un redémarrage.
+
 \screenshot{sfz-load-report}{Le récépissé de charge est élargi, montrant le nombre de régions, la source d'échantillon, le nombre de cadres et l'énergie de la sonde; en cas de défaillance, une liste manquante ou incluse est visible.}
+
+\section{Découpage audio : la sortie par lots et ses cinq modificateurs}
+
+Découper de l'audio en régions de sampler passe par la sortie par lots
+\texttt{--slice-audio <input.wav>} ; le répertoire de sortie
+\texttt{--slice-out <dir>} est obligatoire (il est créé, parents compris).
+Le découpage n'a que ce point d'entrée CLI : la GUI n'a pas de surface de
+découpage et MCP n'a pas d'outil de découpage. Donner l'un des cinq
+modificateurs ci-dessous seul (sans \texttt{--slice-audio}) est une erreur
+d'usage.
+
+\begin{itemize}
+\item \texttt{--slice-transform <spec>} : la transformation. \texttt{none}
+(par défaut, aucune transformation), \texttt{tape:<ratio>} (varispeed :
+tempo et hauteur bougent ensemble), \texttt{shift:<cents>} (transposition,
+durée inchangée), \texttt{stretch:<ratio>} (étirement temporel, hauteur
+inchangée). Les ratios doivent être 0.25--4 et les cents $-1200$--$1200$ ;
+hors plage, tout le travail échoue.
+\item \texttt{--slice-base-key <0..127>} : la touche racine de la tranche 0
+(MIDI, par défaut 60 = C4) ; la tranche i reçoit racine base + i. Dépasser
+127 fait échouer tout le travail et n'écrit rien.
+\item \texttt{--slice-cuts <csv>} : points de coupe explicites en secondes,
+séparés par des virgules (par exemple 0.25,0.5). Lorsqu'ils sont donnés, ils
+remplacent la détection d'attaques : la coupe commence à la frame 0 et rien
+n'est jeté. Une coupe à 0 est le début du fichier et est dédupliquée avec la
+première frontière, donc elle ne produit jamais de tranche vide.
+\item \texttt{--slice-min-gap-ms <ms>} : espacement minimal entre les
+coupes d'attaque détectées, par défaut 80.
+\item \texttt{--slice-threshold-db <db>} : plancher absolu de la détection
+d'attaques en dBFS, par défaut $-50$.
+\end{itemize}
+
+En mode détection, l'audio avant la première attaque est jeté, et le nombre
+de frames jetées est rapporté comme \texttt{droppedLeadingFrames} dans le
+reçu ; si aucune attaque n'est détectée, tout le fichier devient une seule
+tranche. La sensibilité de détection n'a que ces deux réglages (espacement
+minimal et plancher absolu) ; la longueur de saut, la longueur de fenêtre et
+le facteur de seuil adaptatif sont des valeurs fixes sans autres boutons.
+
+Le format de sortie est fixe : chaque tranche est transformée, reçoit un
+fade-in de 4 ms et un fade-out de 10 ms, et est écrite comme
+\texttt{<stem>\_<nnn>.wav} (flottant 32 bits, même fréquence d'échantillonnage
+et même nombre de canaux que l'entrée), plus un \texttt{<stem>.sfz} avec une
+région par tranche où \texttt{lokey}=\texttt{hikey}=
+\texttt{pitch\_keycenter}=touche racine de cette tranche (déclenchement sur
+une seule touche, pas d'étalement sur une plage). En cas de succès, le reçu
+tient en une ligne : \texttt{sliced-audio: input=... out=... sfz=...
+slices=N transform=... baseKey=... droppedLeadingFrames=...}.
+
+Porte d'entrée : seul le WAV est accepté ; une entrée de plus de 256 Mio est
+refusée d'emblée, jamais tronquée ; et un échec à n'importe quelle étape ne
+laisse aucune sortie partielle --- les tranches déjà écrites sont supprimées.
+
+\subsection{Édition par lots d'échantillons (CLI)}
+\label{sec:sfz-batch-sample-edit}
+
+L'échantillonnage dispose aussi d'une sortie par lots sans fenêtre : \texttt{yeban-app --edit-samples <input>} avec \texttt{--sample-edit-out <dir>}. L'entrée est soit un dossier d'échantillons (parcouru récursivement pour \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}), soit un fichier \texttt{.sfz} (la hauteur cible vient de \texttt{sample} et \texttt{pitch\_keycenter} de chaque région). Chaque échantillon est analysé puis corrigé à $\pm 0.5$ cent, des couches mf et f sont ensuite synthétisées à partir du contenu au-dessus de $2.2$ kHz, et l'ensemble est normalisé vers une RMS cible : $-18$ dBFS par défaut, modifiable avec \texttt{--sample-edit-rms} (plage $-60$ à $0$) ; les couches se choisissent avec \texttt{--sample-edit-layers} (\texttt{none}, \texttt{mf}, \texttt{f}, \texttt{mf,f} ; par défaut \texttt{mf,f}). Les résultats vont dans le dossier de \texttt{--sample-edit-out} : \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}, et pour une entrée \texttt{.sfz} en plus \texttt{<stem>\_edited.sfz}. \texttt{--sample-edit-out} est obligatoire ; l'omettre est une erreur d'usage. \texttt{--sample-edit-report-only} mesure et écrit le rapport sans audio, \texttt{--sample-edit-no-tune} saute la correction de hauteur. Un échantillon sans hauteur détectable, ou écarté de plus d'une octave, est ignoré et noté dans le rapport au lieu d'interrompre le lot.
 
 \section{Dépannage}
 
@@ -153,6 +237,7 @@ Un paquet est vérifié par SHA-256 et la taille avant l'installation; un contr�
 \item \textbf{Velocity se sent mal}: vérifiez \texttt{amp\_veltrack} et \texttt{amp\_velcurve\_N}; pas toutes les cartes de bibliothèques 0–127 linéairement.
 \item \textbf{Silent après avoir changé d'ordinateur} : vérifiez si la racine de la bibliothèque a bougé et si le projet stocke un chemin relatif ou un chemin absolu à l'extérieur de la bibliothèque.
 \item \textbf{Bibliothèque installée mais la liste est vide} : cliquez sur « Vérifier la bibliothèque d'échantillons » et vérifiez que la racine est enregistrable et que le paquet est complet ; ne lisez pas une liste vide comme « aucun instrument ».
+  \item \textbf{Une bibliothèque à keyswitches ne joue qu'une articulation, ou aucune} : la commutation à l'exécution n'est pas encore câblée, les touches de commutation ne font rien et seule l'articulation \texttt{sw\_default} sonne. Les échantillons de relâchement (\texttt{trigger=release}/\texttt{release\_key}) sonnent au relâchement de la touche, le silence touche enfoncée est donc normal.
 \end{enumerate}
 
 \section{Exercice pratique}
@@ -171,22 +256,46 @@ Un paquet est vérifié par SHA-256 et la taille avant l'installation; un contr�
 \small
 \begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
 \hline
-Section & In-app help anchor \\
+Section & Ancre d'aide intégrée \\
 \hline
-What SFZ is, and what it is not & \texttt{sfz-what-it-is} \\
-Three entry points, three destinations & \texttt{sfz-entry-points} \\
-Key ranges, root keys, and velocity layers & \texttt{sfz-zones-velocity} \\
-Supported files and fallbacks & \texttt{sfz-file-fallback} \\
+Ce qu'est SFZ, et ce qu'il n'est pas & \texttt{sfz-what-it-is} \\
+Trois points d'entrée, trois destinations & \texttt{sfz-entry-points} \\
+Plages de notes, notes de base et couches de vélocité & \texttt{sfz-zones-velocity} \\
+Fichiers pris en charge et replis & \texttt{sfz-file-fallback} \\
 Comparaison décisionnelle : one-shot, multisample bouclé et multi-micro & \texttt{sfz-sample-path-comparison} \\
-Sample-library management & \texttt{sfz-library-management} \\
-Troubleshooting & \texttt{sfz-troubleshooting} \\
+Gestion des bibliothèques d'échantillons & \texttt{sfz-library-management} \\
+Dépannage & \texttt{sfz-troubleshooting} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 4}
+\caption{Mappage thématique de l'aide pour le chapitre 4}
 \end{table}
 
+\section*{Lectures complémentaires}
+\section{Opcodes de région implémentés par Yeban et réglages de fichier}
+Le tableau ne liste que les opcodes de région que l'implémentation de Yeban lit réellement (graphies alias entre parenthèses) ; les opcodes présents dans la spécification mais non lus restent sans effet. La sémantique complète de la spécification se trouve sur sfzformat.com ; c'est ce tableau qui décide si Yeban implémente un opcode.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+Note/vélocité/déclenchement & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+Boucle/lecture & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+Accordage/bend & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+Enveloppe/modulation & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+Filtre & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+Volume/panoramique & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+Polyphonie/groupe & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+Crossfade & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Réglages de fichier <control>}
+La section \texttt{<control>} au niveau du fichier prend en charge quatre réglages : \texttt{default\_path} fixe la base de résolution des chemins relatifs d'échantillons ; \texttt{octave\_offset} transpose l'ensemble par octaves entières, limité à $\pm 10$ octaves ; \texttt{note\_offset} transpose par demi-tons, et le reçu de chargement indique le nombre de régions concernées ; \texttt{set\_ccN} fixe les valeurs initiales de CC au niveau de l'instrument (par exemple \texttt{set\_cc7}).
 \section*{Further Reading}
 \begin{itemize}[leftmargin=1.5em]
-\item \url{https://sfzformat.com/opcodes/} — SFZ opcode reference: vérifiez la signification réelle de la région, échantillon, pas, vitesse, et les champs connexes un par un.
+\item \url{https://sfzformat.com/opcodes/} — Référence des opcodes SFZ : vérifiez la signification réelle de la région, échantillon, pas, vitesse, et les champs connexes un par un.
 \item \url{https://www.soundonsound.com/techniques/sampling} — Prélèvement Sound On Sound: remplir la vitesse d'échantillonnage, les points de boucle, les couches de vitesse et la pratique d'échantillonnage multi-échelle.
 \end{itemize}
+
+Le bend et l'aftertouch tels qu'implémentés : le synthé interne plie de ±2 demi-tons (±200 cents) en linéaire ; \texttt{bend\_up}/\texttt{bend\_down} SFZ valent +200/−200 cents par défaut sur une plage de ±9600 cents ; en MPE le canal 0 est à ±2 demi-tons et les autres à ±48 ; hors MPE la roue 14 bits est tronquée à sept bits, d'où des paliers sur les bends fins. La pression de canal n'alimente que la pression MPE et écrase l'état CC11 ; le poly aftertouch est ignoré en direct et perdu à l'import ; \texttt{depthchanaft}/\texttt{depthpolyaft} sont analysés mais jamais consommés. Le seuil de sustain est $\ge 64$ (une demi-pédale ne fait rien) et CC74 est le slide MPE.

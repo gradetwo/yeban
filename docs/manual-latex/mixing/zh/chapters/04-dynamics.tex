@@ -16,7 +16,7 @@
 \hline
 压缩器 & 超过阈值\index{阈值 (threshold)}的部分按比率减小，未超过的部分不动 & 控制演唱/贝斯的动态，让轨在混音里更稳定 \\
 限制器\index{限制器 (limiter)} & 把峰值钉在天花板以下，比率极高、攻击极快 & 导出前防越峰，或保护后续器件 \\
-门限器 & 低于阈值的部分衰减/静音 & 去掉底噪、串音、不需要的尾音 \\
+噪声门（gate，门限器） & 低于阈值的部分衰减/静音 & 去掉底噪、串音、不需要的尾音 \\
 扩展器 & 低于阈值的部分进一步压低；向上扩展则抬高 & 恢复对比、做“更安静”的段落；向上扩展较少用 \\
 \hline
 \end{tabular}
@@ -24,7 +24,7 @@
 \label{tab:dynamics-kinds}
 \end{table}
 
-压缩和限制的分界不在名字，而在\textbf{攻击是否让瞬态漏过去}。压缩器允许慢攻击，让第一个瞬态保持原样、只压后面的持续段；限制器的攻击必须足够快，否则峰值已经越过了天花板。门限器不是“反向压缩器”：它作用于阈值以下，目标是去掉内容；扩展器也是作用于阈值以下，但目标是加大电平差，不是静音。
+压缩和限制的分界不在名字，而在\textbf{攻击是否让瞬态漏过去}。压缩器允许慢攻击，让第一个瞬态保持原样、只压后面的持续段；限制器的攻击必须足够快，否则峰值已经越过了天花板。噪声门不是“反向压缩器”：它作用于阈值以下，目标是去掉内容；扩展器也是作用于阈值以下，但目标是加大电平差，不是静音。
 
 \section{压缩器的参数}
 
@@ -101,14 +101,29 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 压缩器通常监听自己所在的轨。用侧链时，它的检波器改为监听另一条轨：增益衰减仍然作用于目标轨自己的信号，但增益何时动作跟随键轨。键信号永远不会进入目标轨的混音。
 
-在设备机架里选键：“侧链键源： 无 (点击切换)”这一行每点一次就切换到下一条可选轨。同样的连接也可以用 MCP \texttt{connectRouting}、边类型 \texttt{Sidechain} 建立。键必须是轨：总线和主总线不能做键源，主总线本身也不能被侧链。版本 1 每个目标只允许一个键。键取自源轨渲染后的输出，在其插入链之后（对轨而言是推子后）；目标压缩器关闭时，键被忽略。
+在设备机架里选键：“侧链键源： 无 (点击切换)”这一行每点一次就切换到下一条可选轨。同样的节点级连接也可以用 MCP \texttt{connectRouting}、边类型 \texttt{Sidechain} 建立。键必须是轨：总线和主总线不能做键源；主总线作目的的三方口径见下。版本 1 节点级每个目标只允许一个键，lane 级每个目的组至多一条。键取自源轨渲染后的输出，在其插入链之后（对轨而言是推子后）；目标压缩器关闭时，键被忽略。
 
-\section{限制器、门限器、扩展器的现状}
+节点级侧链在编译时有六道静默过滤，任一命中边就不求值且无任何提示：带 lane 端点的边不走节点级；源为主总线；目的非主总线且不在轨表内；源不在可渲染槽位；源有入边音频且带器件；目的非主总线且源 \texttt{EntityId} 不小于目的 \texttt{EntityId}；同一目的已有键路由时后边丢弃（边 id 序先到先得）。其中 id 序、源带器件、后边丢弃三条用户无从预判：边建了、标签显示已接，实际不压，也没有任何提示。
 
-夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。但一键插入的内置效果器只有 EQ、Reverb、Compressor 三件；限制器没有“装 Limiter”入口。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
+逐件 lane 侧链是同轨内的组对组键控：边带 \texttt{source\_lane}/\texttt{dest\_lane}，目的组须静态武装（其链会执行压缩），每目的组至多一条；诊断计数 \texttt{lane\_edges\_declared}（声明数）与 \texttt{lane\_edges\_evaluated}（真求值数）之差即未求值数。鼓预置生成会自动建 lane 边，路由图里看到自环 \texttt{Sidechain} 边属正常。
 
-门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门\index{噪声门 (noise gate)}需通过工程或 MCP 写入参数后生效。
+主总线作目的有三方口径：GUI 拦截（标签「主总线不可侧链」并禁用），模型只校验源，MCP \texttt{connectRouting} 可建 Sidechain 到 master 的边且引擎明确求值——经 MCP 建的主总线侧链会真的压主总线压缩器。键增益上，节点级不读 \texttt{gain\_db}、键恒单位增益，MCP \texttt{gainDb}/\texttt{setRoutingGain} 写入后节点级无效果；只有 lane 级读 \texttt{gain\_db}（缺省 1.0）。\texttt{connectRouting} 的 schema 无 lane 字段，lane 边只能由鼓预置生成或工程文件手写。GUI 循环候选按轨的 \texttt{EntityId} 序（\texttt{BTreeMap}）而非界面轨序，轨多时点击次数与界面轨序对不上属正常。\texttt{AuxReturn} 可被选为目的（GUI 只拦 master），编译求值，与普通轨目的同规则。\texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} 是门限检波滤波而非外部键输入，与 \texttt{Sidechain} 边无关。这四个字段(\texttt{hpf}/\texttt{lpf}/\texttt{hysteresis}/\texttt{detector})目前没有写入面，恒为旁通/缺省值，写了也不生效。
 
+夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。机架一键按钮是 EQ、Reverb、Delay 三件，Compressor 从轨道菜单/左面板/效果槽插入；aether \texttt{fx:*} 可装全部十种内置效果，含限制器（\texttt{fx:limiter}）与噪声门（\texttt{fx:gate}），以及卷积混响、采样延迟、削波器与磁带饱和。 界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
+
+门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。噪声门经 aether \texttt{fx:gate} 装载，参数也可经工程数据或 MCP 写入。
+
+\section{限制器、噪声门、扩展器的现状}
+
+夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。轨道菜单一键插入四件（EQ、Reverb、Compressor、Delay）；限制器不在轨道菜单里，但可经 \texttt{fx:} 命令或 MCP 装入（\texttt{BuiltinEffect} 共十种）。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
+
+门限器、扩展器与闪避器已内置为统一的 \texttt{NoiseGate} 效果器组，实时播放与离线导出同步接线，可经 \texttt{fx:gate} 装入插入链并吃侧链键。契约只有七参：\texttt{gate\_threshold\_db}（$-80$--$0$ dB，默认 $-40$）、\texttt{gate\_range\_db}（$-96$--$0$ dB，默认 $-60$）、\texttt{gate\_ratio}（$1$--$20$，默认 $10$；不是 $1$--$100$）、\texttt{gate\_attack\_s}（$0.0005$--$0.25$ s，默认 $0.002$）、\texttt{gate\_hold\_s}（$0$--$1$ s，默认 $0.05$）、\texttt{gate\_release\_s}（$0.005$--$2$ s，默认 $0.12$）、\texttt{gate\_mode}（$0$ = Gate、$1$ = Expander、$2$ = Ducker 闪避，默认 $0$）。「Gate 默认比率 20:1、Expander 默认 2:1」只是 DSP 预设口径：契约缺省恒为 ratio $10$、range $-60$，切 mode 不套用预设。迟滞、侧链高/低通与检波类型没有契约入口，写入不生效，恒内部缺省（迟滞 $2$ dB、高/低通旁通、峰值检波）。轨道菜单一键插入四件（EQ、Reverb、Compressor、Delay）；\texttt{BuiltinEffect} 共十种，含 Limiter 与 NoiseGate，经 \texttt{fx:} 命令或 MCP 均可装，不限工程/MCP 写入。
+
+缺省值如下。Gate：阈值 $-40$ dB、最大衰减范围 $-80$ dB、比率 $20$、起音 $1$ ms、保持 $20$ ms、释放 $100$ ms、迟滞 $2$ dB、侧链高通 $0$ Hz（旁通）、侧链低通 $20000$ Hz（旁通）。Expander 预设：阈值 $-30$ dB、最大衰减范围 $-24$ dB、比率 $2$、起音 $5$ ms、保持 $10$ ms、释放 $150$ ms、迟滞 $1.5$ dB。
+闪避（Ducker）由侧链键信号驱动：键源取自另一条轨（与压缩器侧链相同的键源选择方式，见本章侧链一节）；键信号高于阈值时压低节目信号。 建议起点为阈值 $-24$ dB、比率 10:1（\texttt{ducker\_preset} 推荐预设），再按所需闪避深度微调。 目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门\index{噪声门 (noise gate)}需通过工程或 MCP 写入参数后生效。
+这两个滤波器接在\textbf{键信号}上，不是节目信号：闪避模式下键信号高于阈值时压低节目，键信号本身不进混音。
+
+文件菜单的人声润色只用默认门参数、不跑气口与逐音符 EQ，边界见第~\ref{chap:advanced-lab}~章第~\ref{sec:vocal-polish}~节。
 
 \section{决策对比：串行压缩与并行压缩}
 
@@ -144,7 +159,7 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
   \item \textbf{makeup 不是“变响按钮”}：补偿增益会把整体抬高，可能让总线削波；先看压缩后的峰值，再决定补多少。
 \end{enumerate}
 
-常见错误：把压缩器当限制器用（慢攻击漏峰）、把限制器当响度工具用（越限越扁）、用门限器“修”演奏（把尾音和呼吸一起切掉）、看着固定的 GR 0.0 以为没压缩、把硬拐点示意图当软膝实测。夜半当前没有这些参数的独立旋钮，遇到需要精调的场景，先在工程数据/后续控件层面解决，不要假装拖动曲线能改 knee 或 attack。
+常见错误：把压缩器当限制器用（慢攻击漏峰）、把限制器当响度工具用（越限越扁）、用噪声门“修”演奏（把尾音和呼吸一起切掉）、看着固定的 GR 0.0 以为没压缩、把硬拐点示意图当软膝实测。夜半当前没有这些参数的独立旋钮，遇到需要精调的场景，先在工程数据/后续控件层面解决，不要假装拖动曲线能改 knee 或 attack。
 
 \section{名曲拆解与混音师实战 Tip}
 
@@ -178,7 +193,7 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 四种器件，四种目标 & \texttt{dyn-four-kinds} \\
 压缩器的参数 & \texttt{dyn-compressor-params} \\
 夜半压缩器的实际入口 & \texttt{dyn-compressor-ui} \\
-限制器、门限器、扩展器的现状 & \texttt{dyn-limiter-gate-status} \\
+限制器、噪声门、扩展器的现状 & \texttt{dyn-limiter-gate-status} \\
 设置顺序与常见误区 & \texttt{dyn-workflow-mistakes} \\
 \hline
 \end{tabular}

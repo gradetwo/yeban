@@ -6,36 +6,38 @@
 \chapter{Automation und Modulation}
 \label{ch:automation-modulation}
 
-\classquote{易穷则变，变则通，通则久。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Übersetzung: „Ist ein Weg erschöpft, wandelt er sich; durch den Wandel fließt er; durch den Fluss dauert er.“ Automation lässt Parameter über die Zeit wechseln; mit dem Wandel bleibt der Klang lebendig.}
+\classquote{明者因时而变，知者随事而制。}{Salz und Eisen, „Über die Konfuzianer“ (《盐铁论·论儒》)}{Die Klugen ändern sich mit der Zeit; die Wissenden richten ihre Regeln nach der Sache. Automation lässt Parameter über die Zeit wechseln; mit dem Wandel bleibt der Klang lebendig.}
 
 
 
 
 
 
-Automation\index{Automation} lässt Parameter über die Zeit wechseln: Zeichnen Sie eine Kurve oder schreiben Sie während der Wiedergabe einen einzelnen Punkt (Touch schreibt beim Loslassen einen Punkt). Dieses Kapitel behandelt das Anzeigen von Spuren, die Bedeutung der vier Schreibmodi
+Automation\index{Automation} lässt Parameter über die Zeit wechseln: Zeichnen Sie eine Kurve oder schreiben Sie während der Wiedergabe einen einzelnen Punkt (Touch schreibt beim Loslassen einen Punkt). Dieses Kapitel behandelt das Anzeigen von Spuren, die Bedeutung der vier Modell-Schreibmodi und der zwei GUI-Zustände
 und die tatsächliche Grenze der Modulation\index{Modulation} in der aktuellen Build.
 
 \section{Automationskurven und Schreibmodi}
 
-\subsection{Automationsspuren anzeigen}
+\subsection{Automations-Lanes anzeigen}
 
-Verwenden Sie den Menüeintrag „Automationsspuren ein-/ausblenden“ (Cmd/Ctrl+Shift+A), um
-Automationsspuren anzuzeigen. Jede Nicht-Master-Spur kann eigene
-Spuren haben, geordnet nach Zielparameter. Eine Spur enthält eine Kurve aus Scheitelpunkten,
+Verwenden Sie den Menüeintrag „Automations-Lanes ein-/ausblenden“ (Cmd/Ctrl+Shift+A), um
+Automations-Lanes anzuzeigen. Jede Nicht-Master-Spur kann eigene
+Automations-Lanes haben, geordnet nach Zielparameter. Eine Automations-Lane enthält eine Kurve aus Scheitelpunkten,
 die in zeitlicher Reihenfolge verbunden sind; ihre horizontale Achse entspricht der Arrangement-Timeline, sodass
 Sie die Kurve direkt gegen die Clip-Positionen lesen können.
 
-\screenshot{ch06-automation-lanes}{Im Arrangement-Bereich aufgeklappte Automationsspuren mit einer Parameterkurve und Scheitelpunkten}
+\screenshot{ch06-automation-lanes}{Im Arrangement-Bereich aufgeklappte Automations-Lanes mit einer Parameterkurve und Scheitelpunkten}
 
 \subsection{Kurve zeichnen und bearbeiten}
 
-Die Kurve einer Spur besteht aus Scheitelpunkten in zeitlicher Reihenfolge. Benachbarte Scheitelpunkte sind durch ein Kurvensegment verbunden, dessen Form eine von vier ist --- Linear (gerade), Exponentiell, Logarithmisch oder S-Kurve (weiches Ein- und Auslaufen); ein neuer Scheitelpunkt beginnt als Linear. Einen hinzuzufügen gibt dem Parameter einen Wert zu einem Zeitpunkt. Ziehen Sie einen Scheitelpunkt, um seine
-Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert ; beim Export wirken sie nur auf Ziele mit einer Export-Landung. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „Nicht angewendet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Spuren für MIDI-CC, Lautstärke und Panorama gelten bei der Wiedergabe als angekommen und werden nicht als nicht angekommen markiert; ob eine Makro-Spur als nicht angekommen gilt, entscheidet die Kaskadenbedingung im Abschnitt zum Makro-Panel; bei ausgeschaltetem Lesen steht statt dieser Markierung ein Hinweis, dass das Lesen aus ist.
+Die Kurve einer Automations-Lane besteht aus Scheitelpunkten in zeitlicher Reihenfolge. Benachbarte Scheitelpunkte sind durch ein Kurvensegment verbunden, dessen Form eine von vier ist --- Linear (gerade), Exponentiell, Logarithmisch oder S-Kurve (weiches Ein- und Auslaufen); ein neuer Scheitelpunkt beginnt als Linear. Einen hinzuzufügen gibt dem Parameter einen Wert zu einem Zeitpunkt. Ziehen Sie einen Scheitelpunkt, um seine
+Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert ; beim Export wirken sie nur auf Ziele mit einer Export-Landung. Während der Wiedergabe treibt nur eine gelandete Lane (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Automations-Lane wird als „Nicht angewendet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Lanes für MIDI-CC, Lautstärke und Panorama gelten bei der Wiedergabe als angekommen und werden nicht als nicht angekommen markiert; ob eine Makro-Lane als nicht angekommen gilt, entscheidet die Kaskadenbedingung im Abschnitt zum Makro-Panel; bei ausgeschaltetem Lesen steht statt dieser Markierung ein Hinweis, dass das Lesen aus ist.
+
+Schreibbare Namen: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (Groß-/Kleinschreibung beachten, Aliase werden abgelehnt). Die vier Formen verlaufen so: Linear ist eine Gerade ($t$); Exponentiell beginnt langsam und endet schnell ($t^2$); Logarithmisch beginnt schnell und endet langsam ($t(2-t)$); die S-Kurve läuft weich ein und aus (Smoothstep, $t^2(3-2t)$).
 
 Während der Wiedergabe folgt das Etikett des aktuellen Werts der Spur dem Abspielkopf und aktualisiert sich Tick für Tick: Der angezeigte Wert ist der Automationswert am Tick des Abspielkopfs.
 
-Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener Scheitelpunkt wird bei Klick, Löschen oder Kurvenwechsel nur mit der 8-Pixel-Toleranz auf der Zeitachse (horizontal) getroffen; beim Ziehen muss der Zeiger zusätzlich vertikal innerhalb von 8 Pixeln liegen:
+Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener Scheitelpunkt wird bei Klick, Löschen oder Kurvenwechsel nur mit der 8-Pixel-Toleranz auf der Zeitachse (horizontal) getroffen; beim Ziehen muss der Zeiger zusätzlich vertikal innerhalb von 8 Pixeln liegen; wer nach dem Drücken höchstens 4 Pixel bewegt, klickt, darüber wird gezogen:
 
 \begin{table}[htbp]
 \centering
@@ -48,11 +50,18 @@ Geste & Wirkung \\
 Klick auf einen Scheitelpunkt & Ändert den Wert dieses Scheitelpunkts an Ort und Stelle (gleicher Tick, Kurve unverändert) und schreibt einen Änderungsbeleg; ein Klick auf leere Fläche fügt einen neuen Scheitelpunkt hinzu (linear) \\
 Scheitelpunkt ziehen & Ändert Zeit und Wert dieses Scheitelpunkts in einem Schritt, einmalig beim Loslassen übernommen; Rückgängig stellt den ursprünglichen Scheitelpunkt wieder her \\
 Shift+Klick & Fügt unbedingt einen neuen Scheitelpunkt hinzu, auch in der Nähe eines vorhandenen — dessen Wert bleibt unberührt \\
-Alt+Klick & Löscht den nächsten Scheitelpunkt innerhalb der Toleranz; in der Nähe keines Scheitelpunkts geschieht nichts \\
+Alt+Klick & Löscht den nächsten Scheitelpunkt innerhalb der Toleranz; ist kein Scheitelpunkt in der Nähe, erscheint eine Ablehnungsmeldung („此处没有可删除的点“, kein löschbarer Punkt hier) und nichts wird gelöscht \\
+Cmd/Ctrl+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$ Exponentiell $\to$ Logarithmisch $\to$ S-Kurve $\to$ Linear (nur die Kurve) \\
+
+Alt+Klick & Löscht den nächsten Scheitelpunkt innerhalb der Toleranz; ist kein Scheitelpunkt in der Nähe, wird die Ablehnung laut gemeldet (Hinweis, dass es hier keinen löschbaren Punkt gibt), nicht stillschweigend \\
 Cmd/Ctrl+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$ Exponentiell $\to$ Logarithmisch $\to$ S-förmig $\to$ Linear (nur die Kurve) \\
 \hline
 \end{tabular}
 \end{table}
+
+Die Quelle des Einrastens ist zu unterscheiden: Der Tick von Klick-Hinzufügen/Ändern, Shift+Klick und Drag-Ablage rastet nach dem Einrast-Schalter und Raster des \textbf{Piano Rolls} ein (\texttt{roll\_snap\_enabled} samt Notenwert/Modus des Roll-Rasters), nicht nach dem Einrast-Schalter der Arrangement-Werkzeugleiste (\texttt{arr\_snap\_enabled} gilt nur für die Arrangement-Ebene); ist das Roll-Einrasten aus, rastet nichts ein. Löschen und Kurvenwechsel rasten nicht ein und nehmen nur den nächsten Scheitelpunkt innerhalb der 8-Pixel-Toleranz auf der Zeitachse. Im Projekt-JSON und über MCP gibt es für die Kurvenform nur die vier kanonischen Literale \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} und \texttt{SCurve} (TitleCase); Aliase und Kleinschreibung werden abgelehnt --- die deutschen Namen in diesem Kapitel (Linear, Exponentiell, Logarithmisch, S-Kurve) sind nur Anzeigenamen.
+
+Die Ticks der Punkte rasten am Raster ein: Der Tick beim Hinzufügen/Ändern per Klick, beim Hinzufügen mit Shift+Klick und beim Ablegen nach dem Ziehen wird über \texttt{snap\_tick} am aktuellen Pianorollen-Raster eingerastet; das Raster stammt aus \texttt{roll\_snap\_ticks\_from\_ui} (aktuelle Einstellung von Pianorollen-Raster und Einrastschalter). Jede Spur lässt sich außerdem einzeln ein-/ausklappen: Der Spurenkopf hat eine Klappschaltfläche (\texttt{fold-toggle}), die nur diese eine Spur ein- oder ausklappt, unabhängig vom Anzeigen/Ausblenden aller Spuren.
 
 Scheitelpunkte tragen keine sichtbare Markierung: Die Kurve ist ein einzelner 1,5\,px breiter
 Pfadstrich und ein Scheitelpunkt nur eine Ecke, ohne Punkt oder Griff; die Trefferprüfung nutzt
@@ -66,33 +75,75 @@ Drücken und Ziehen auf leerer Fläche ist keine Scheitelpunktgeste: Es startet 
 
 \subsection{Die vier Schreibmodi}
 
-Yebans Modell definiert vier Automation-Schreibmodi; sie zu kennen vermeidet das Aufnehmen
-von Kurven, die Sie nicht wollten:
+Yebans Modell definiert vier Automation-Schreibmodi, aber die GUI zeigt nur zwei Zustände und wechselt zwischen Aus und Touch. Write und Latch existieren nur im Modell und in alten Projekten; die GUI bietet sie nicht an, und beide werden beim Einlesen als Touch behandelt.
 
 \begin{description}
-  \item[Off] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
-  \item[Write] Das Modell definiert diesen Modus, aber die GUI wechselt nur zwischen Off und Touch; ein aus einem alten Projekt gelesener Write-Modus hat kein reales Verhalten und wird als Touch behandelt. Write und Latch haben denselben Zustand — beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt — aber es sind verschiedene Modi.
+  \item[Aus (Off)] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
+  \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Aus und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
+
+  \item[Write] Das Modell definiert diesen Modus, aber die GUI wechselt nur zwischen Aus und Touch; ein aus einem alten Projekt gelesener Write-Modus hat kein reales Verhalten und wird als Touch behandelt. Write und Latch haben denselben Zustand, aber nicht dasselbe Verhalten: beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt.
   \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Off und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
-  \item[Latch] Gleicher Zustand wie Write, nicht gleiches Verhalten: Das Modell definiert diesen Modus, aber die GUI bietet ihn nicht an; ein aus einem alten Projekt gelesener Latch-Modus hat kein reales Verhalten und wird als Touch behandelt. (Im Modell unterscheiden sich die beiden: Write schreibt, sobald sich der Parameter während der Wiedergabe ändert, während Latch weiterschreibt, bis es explizit gestoppt wird.)
+  \item[Latch] Latch und Write haben denselben Zustand, aber nicht dasselbe Verhalten: beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt. (Im Modell unterscheiden sich die beiden: Write schreibt, sobald sich der Parameter während der Wiedergabe ändert, während Latch weiterschreibt, bis es explizit gestoppt wird.)
 \end{description}
 
 \begin{table}[htbp]
 \centering
-\caption{Schreibmodi im Vergleich}
+\caption{Schreibzustände der GUI im Vergleich}
 \label{tab:ch06-write-modes}
 \begin{tabular}{ll}
 \hline
-Modus & Nach dem Loslassen \\
+GUI-Zustand & Nach dem Loslassen \\
 \hline
-Off & Kein Schreiben \\
-Write & Kein reales Verhalten (als Touch behandelt) \\
+Aus (Off) & Kein Schreiben \\
 Touch & Schreibt beim Loslassen einen Punkt \\
+
+Write & Kein reales Verhalten (als Touch behandelt) \\
+Touch (Touch) & Schreibt beim Loslassen einen Punkt \\
 Latch & Kein reales Verhalten (als Touch behandelt) \\
 \hline
 \end{tabular}
 \end{table}
 
-Eine Ausnahme von Off: Das Bewegen des Lautstärke-Faders einer Spur verschiebt trotzdem die gesamte lesbar aktivierte Lautstärkekurve um denselben Betrag --- alle ihre Scheitelpunkte bewegen sich um die Faderänderung in dB, im selben Undo-Schritt wie die Faderbewegung --- damit die Kurve ihre Form behält und der Klang nicht springt. Das ist keine Aufnahme; Fader und Kurve bleiben im Gleichschritt. Dabei wird jeder Scheitelpunkt auf den nominalen Verstärkungsbereich (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB bis \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB) begrenzt: Ein Scheitelpunkt, der bereits an der Bereichsgrenze liegt, bewegt sich nicht um den vollen Faderbetrag.
+Im Modell schreibt Write bei jeder Parameteränderung während der Wiedergabe, und Latch schreibt bis zum expliziten Stopp; beide haben heute keinen GUI-Einstieg und werden beim Einlesen eines alten Projekts als Touch behandelt.
+
+Eine Ausnahme von Aus: Das Bewegen des Lautstärke-Faders einer Spur verschiebt trotzdem die gesamte lesbar aktivierte Lautstärkekurve um denselben Betrag --- alle ihre Scheitelpunkte bewegen sich um die Faderänderung in dB, im selben Undo-Schritt wie die Faderbewegung --- damit die Kurve ihre Form behält und der Klang nicht springt. Das ist keine Aufnahme; Fader und Kurve bleiben im Gleichschritt. Dabei wird jeder Scheitelpunkt auf den nominalen Verstärkungsbereich (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB bis \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB) begrenzt: Ein Scheitelpunkt, der bereits an der Bereichsgrenze liegt, bewegt sich nicht um den vollen Faderbetrag.
+
+Zwischenablage, Einrasten, Falten und MCP-Grenzen: Kopieren nimmt alle Spuren mit Punkten der ausgewählten Spur (nichts für die Hauptbus-Spur oder eine Spur ohne Punkte); Einfügen verankert den ersten Punkt am Playhead, behält relative Abstände, löscht vor dem Einfügen am selben Tick, klemmt Werte auf die Zieldomain und ist ein Undo-Schritt; spurübergreifend werden \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} umgeleitet, \texttt{DeviceParam}/\texttt{SendGain} werden spurübergreifend abgelehnt (automation clipboard). Klick-Hinzufügen/Ändern, Shift+Klick-Erzwingen und Drag-Ablage rasten über \texttt{snap\_tick} ins Piano-Roll-Raster ein (samt Einrast-Schalter); Löschen und Kurvenwechsel rasten nicht ein, nur der nächste Punkt innerhalb von 8 px. Die Falt-/Aufklapp-Schaltfläche am Spurkopf lebt nur im UI-Modell \texttt{automation-lane-folded}, wird nicht im Projekt gespeichert, und beim Wiederöffnen ist alles aufgeklappt; die Leseschalter-Schaltfläche am Spurkopf schaltet \texttt{readEnabled} um und entfernt die Spur, wenn sie zur impliziten Form wird. MCP \texttt{yeban\_edit\_automation} schreibt einen Punkt pro Aufruf, ist standardmäßig nur lesend, liest höchstens 256 Ticks (\texttt{MAX\_READ\_TICKS}), akzeptiert nur kanonische Kurvennamen Linear/Exponential/Logarithmic/SCurve und leitet pointId standardmäßig deterministisch ab; Löschen über \texttt{removeAutomationPoint}, Attribute über \texttt{setAutomationLane}. Folge-Asymmetrie im Überblick: Nur der Lautstärke-Fader verschiebt die leseaktivierte Lautstärkespur (Klemmung pro Punkt $-60..+12$, selber Undo-Schritt); statische Pan-/Send-/Geräteparameteränderungen verschieben ihre Spuren nicht.
+
+\subsection{MIDI-CC auf Automationsspuren}
+
+Beim Import von MIDI oder beim Aufzeichnen von Control Changes entscheidet die Controllernummer, in welcher Spur der Wert landet. Die Tabelle listet die Umrechnung; die Zahlen stimmen wörtlich mit dem Code überein.
+
+\begin{table}[htbp]
+\centering
+\caption{CC-Nummern und ihre Automationsspuren}
+\label{tab:ch06-cc-mapping}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
+\hline
+Controller & Wert & Zielspur & Umrechnung \\
+\hline
+CC 7 (Kanal-Lautstärke) & 0--127 & Lautstärkespur (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, begrenzt auf $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (Panorama) & 0--127 & Panoramaspur (\texttt{AutomationTarget::TrackPan}) & $v\le 64$: $(v-64)/64$, $v>64$: $(v-64)/63$; 64 $\Rightarrow$ Mitte \\
+Übrige CC & 0--127 & eigene \texttt{MidiCc}-Spur (eine je Controllernummer) & roher 7-Bit-Wert: keine Umrechnung, keine Normalisierung \\
+\hline
+\end{tabular}
+\end{table}
+
+Beim MIDI-Import werden CC 7 und CC 10 abgefangen und direkt in die Lautstärke- bzw. Panoramaspur geschrieben; es entsteht keine \texttt{MidiCc}-Spur. Der Export schreibt sie nie doppelt — diese beiden Nummern leben nur in der Lautstärke- und der Panoramaspur.
+
+Die RPN-Bend-Empfindlichkeit läuft ebenfalls über die vier Standard-CCs: CC 101 und CC 100 wählen die RPN-Nummer, CC 6 und CC 38 schreiben die Daten. Nur bei gewähltem RPN 0 (\texttt{(0, 0)}) schreibt CC 6 den Halbtonanteil und CC 38 den Centanteil; der Bend-Bereich ist $=$ Halbtöne $\times 100 +$ Cents (in Cents), Standard 2 Halbtöne und 0 Cents. CC 99 oder CC 98 (NRPN) hebt die RPN-Auswahl auf. Beim Export wird die Bend-Einstellung zu \texttt{(101,0)(100,0)(6,Halbtöne)(38,0)} expandiert; CCs am selben Tick und Kanal werden in Protokollreihenfolge sortiert — 101, 100, 99, 98, 6 und 38 vor den übrigen Controllern, diese aufsteigend nach Nummer.
+
+
+\subsection{CC 64 Haltepedal}
+
+CC 64 ist das Dämpferpedal (Sustain). 0--63 gilt als losgelassen, 64--127 als getreten; Halbpedal skaliert das Halteintervall mit $v/64$. Das Pedal steuert das Release: Noten, die bei getretenem Pedal losgelassen werden, klingen weiter und werden erst beim Lösen freigegeben; das Klangende wird um \texttt{pedal\_hold\_end\_tick} nach hinten geschoben. Echtzeit-Wiedergabe und Offline-Export nutzen dieselbe Quelle.
+
+\subsection{CC 74 und die MPE-Gleitachse}
+
+MPE gibt jedem Kanal drei Achsen: Pitch Bend, Pressure und Slide; die Gleitachse ist CC 74. Mitgliedskanäle 1--15 haben standardmäßig $\pm 48$ Halbtöne Bend-Bereich, der Master-Kanal 0 $\pm 2$ Halbtöne.
+
+
+\textbf{Automationsspuren kopieren und einfügen.} Kopieren nimmt alle Spuren mit Punkten der ausgewählten Spur (keine Nutzlast ohne Punkte, auf dem Master-Bus oder bei fehlender Spur); Einfügen ankert am Playhead: Der erste Punkt landet auf dem Playhead, die übrigen behalten ihre relativen Abstände, vorhandene Punkte am selben Tick werden vor dem Einfügen gelöscht, und der ganze Satz ist ein Commit und ein Undo-Schritt. Einfügen auf den Master-Bus oder eine fehlende Spur wird mit einem Toast abgelehnt. Spurübergreifend gibt es sechs Zielarten, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} und \texttt{SendGain} werden spurübergreifend immer abgelehnt (an die Quellspur gebunden), \texttt{Macro} wird abgelehnt, wenn die Zielspur kein passendes Makro hat, die übrigen werden auf die Zielspur umgeleitet und ihre Werte auf den Zielbereich geklemmt. Die drei sich gegenseitig ausschließenden Zwischenablage-Fächer stehen in Kapitel~\ref{ch:shortcuts}.
 
 \section{Parameterbindung und LFO}
 
@@ -100,35 +151,45 @@ Eine Ausnahme von Off: Das Bewegen des Lautstärke-Faders einer Spur verschiebt 
 
 Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten Spur, und das Ziel steht bei der Erstellung der Spur fest — in der Spur gibt es keine Zielauswahl: Die erste Spur für einen Parameter entsteht, wenn ihr erster Scheitelpunkt übernommen wird (zum Beispiel durch den Aufruf von \texttt{yeban\_edit\_automation} mit dem Ziel); das Ziehen eines Faders während der Wiedergabe (Touch-Aufnahme) erstellt keine Spur. Geräteparameter (z. B.\ an einem Insert-Effekt) können ebenfalls Automatisierungsziele sein; fügen Sie das Gerät ein und erstellen Sie eine Spur für seinen Parameter auf die gleiche Weise. Das Ziel einer vorhandenen Spur lässt sich in der GUI nicht ändern — um einen anderen Parameter zu automatisieren, erstellen Sie eine Spur für diesen Parameter. Parameteränderungen und Automationsschreibvorgänge teilen einen Commit-Pfad, sodass Rückgängig sie Schritt für Schritt wiederherstellt — Sie erhalten keine Kurvenänderung, die das Projekt nicht aufgezeichnet hat.
 
-Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; sobald eine Spur für einen Geräteparameter existiert, können Spur-Gesten in der GUI deren Punkte bearbeiten — nur der erste Punkt eines Nicht-EQ-Geräteparameters muss über MCP geschrieben werden.
+Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; sobald eine Automationsspur für einen Geräteparameter existiert, können Spur-Gesten in der GUI deren Punkte bearbeiten, aber die GUI hat keinen Einstieg, um für einen Nicht-EQ-Geräteparameter eine Spur anzulegen oder den ersten Punkt zu schreiben — die erste Spur und ihr erster Punkt können nur über MCP (\texttt{yeban\_edit\_automation}) erzeugt werden.
 Auch der Export ist nicht unbedingt: Er gilt nur, wenn das Ziel eine Export-Landung hat; Sidechain- oder fehlende Send-Kanten und unbekannte Parameternamen haben keine Export-Landung und gelten auch im Export nicht.
 
 \subsection{Makro-Panel und Kaskadenzuordnungen}
 
-Ein Makro ist ein Drehregler an einer Spur: Es hat einen Namen und eine Position von 0 bis 1; Drehen bewegt über seine Zuordnungen mehrere Zielparameter gleichzeitig. Im Geräterack öffnet „Makro (N)“ das Panel; jede Zeile zeigt Name, aktuelle Position und eine Übersicht der Ziele, ein Makro ohne Zuordnungen zeigt „Keine Zuordnung“.
+Ein Makro ist ein Drehregler an einer Spur: Es hat einen Namen und eine Position von 0 bis 1; Drehen bewegt über seine Zuordnungen mehrere Zielparameter gleichzeitig. Im Geräterack öffnet „Makros (N)“ das Panel; jede Zeile zeigt Name, aktuelle Position und eine Übersicht der Ziele, ein Makro ohne Zuordnungen zeigt „Keine Zuordnung“.
 
 Das Panel tut nur zwei Dinge: den Makrowert schieben und Zuordnungen ändern. Geschoben wird per Regler; die Kaskade folgt danach den Zuordnungen. Zuordnungen ändern sind drei Griffe — neu, umbinden, löschen —, die alle über \texttt{Op::SetMacroMappings} in einem Zug als ganze Tabelle eingereicht werden; die Einreichung prüft die alte Tabelle und lehnt ab, wenn sie vom Projekt abweicht. Jede Geste reicht genau einmal ein, Rückgängig stellt sie einzeln wieder her.
 
 Makros legt das Panel weder an noch löscht es: Der Befehlssatz kennt kein Anlegen oder Löschen von Makros. Makros kommen mit der Spurvoreinstellung und landen beim Anwenden auf der Spur; hat eine Spur keine Makros, zeigt das Panel nur „Diese Spur hat keine Makros“, und Zuordnungen lassen sich nicht bearbeiten.
 
-Eine Zuordnung besteht aus Ziel und Tiefe, die Tiefe in der Einheit des Ziels. Steht das Makro auf 1.0, verschiebt sich das Ziel um eine Tiefe — Tiefe 6.0 auf ein Gain-Ziel ergibt $+6$\,dB; bei 0 entsteht kein Versatz.
+Eine Zuordnung besteht aus Ziel und Tiefe, die Tiefe in der Einheit des Ziels. Der Kaskadenversatz wird je Zeitpunkt ausgewertet: Er ist die Summe über alle Zuordnungen aus Tiefe mal Kurvenwert der Makro-Spur zu diesem Zeitpunkt. Tiefe 6.0 auf ein Gain-Ziel ergibt dort $+6$\,dB, wo die Spur 1.0 liest; liest sie 0 oder hat sie keine Punkte, entsteht kein Versatz. Die statische Reglerstellung des Makros geht nicht in die Kaskade ein: Der Regler ändert den statischen Wert des Makros, und nur eine auf der Makro-Spur gezeichnete Kurve geht zeitabhängig in den Versatz ein.
 
-Die Echtzeitgrenze ist gestuft. Lautstärke-, Panorama- und MIDI-CC-Spuren gelten bei der Wiedergabe als angekommen; ob eine Makro-Spur als nicht angekommen gilt, entscheidet die Kaskade: Punkte vorhanden, Makro existiert, mindestens eine Zuordnung mit Tiefe ungleich 0 auf ein ankommendes Ziel (Lautstärke, Panorama und MIDI CC kommen immer an, Sends je nach Kante, Geräteparameter je nach Echtzeit-Punkt, Makro auf Makro kann weiter kaskadieren, bis zu 8 Ebenen; ein Zyklus oder eine Kette ohne ankommendes Ziel landet nicht). Der Panelkopf trägt dennoch „Nur Export: Makros werden bei der Live-Wiedergabe noch nicht angewendet“: nicht als nicht angekommen markiert zu sein heißt nicht, dass der Makrowert live Klang bewegt — ausgewertet wird die Kaskade in Export und MCP-Rendering.
+Die Echtzeitgrenze ist gestuft. Lautstärke-, Panorama- und MIDI-CC-Spuren gelten bei der Wiedergabe als angekommen; ob eine Makro-Spur als nicht angekommen gilt, entscheidet die Kaskade: Punkte vorhanden, Makro existiert, mindestens eine Zuordnung mit Tiefe ungleich 0 auf ein ankommendes Ziel (Lautstärke, Panorama und MIDI CC kommen immer an, Sends je nach Kante, Geräteparameter je nach Echtzeit-Punkt, Makro auf Makro kann weiter kaskadieren, bis zu 8 Ebenen; ein Zyklus oder eine Kette ohne ankommendes Ziel landet nicht). Die Auswertung selbst trennt Export und Echtzeit nicht: Export, MCP-Rendering und Live-Monitoring entfalten dieselbe Kaskade — die Engine schickt Parameter bei jedem 60\,Hz-Herzschlag, sodass ein Makro zu ziehen oder eine Makro-Spur zu zeichnen im Monitoring hörbar ist. Der Versatz stammt allein aus dem Kurvenwert der Makro-Spur und bleibt null, solange die Spur keine Punkte hat; zeigt eine Zuordnung auf ein Ziel ohne Echtzeit-Punkt (Kennzeichnung „Nicht angewendet (nur Export)“), bewegt sie auch im Monitoring nichts.
 
 \subsection{Die tatsächliche LFO-Grenze}
 
-Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO}\index{LFO (Niederfrequenz-Oszillator)} (Niederfrequenz-Oszillator): einen,
-den alle Stimmen teilen, mit wählbaren Wellenformen; seine Phase rückt pro klingendem Frame um einen Schritt vor, Pitch und Cutoff werden auf einem 64-Sample-Raster angewendet, Amplitude pro Sample (Sinus, Dreieck, Rechteck, Sägezahn); und er \textbf{ist in die Modulations-Eingänge des Synthesizers verdrahtet}, über vier Geräteparameter: \texttt{lfo\_wave} (Wellenform), \texttt{lfo\_rate\_hz} (Rate, Standard 5,0\,Hz), \texttt{lfo\_depth} (Tiefe, Standard 0,0, d. h. aus) und \texttt{lfo\_target} (Ziel). Es gibt drei Ziele: \texttt{Pitch} (Vibrato, Tiefe in Cent, 0--1200), \texttt{Amplitude} (Tremolo, Tiefe als linearer Verstärkungsfaktor, üblich 0--1) und \texttt{Cutoff} (Filter-Wobble, Tiefe in Oktaven, üblich 0--4); der LFO ist aktiv, solange die Tiefe größer als 0 ist. In der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht — stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter nur über die Geräteklang-Schlüssel der Projekt-JSON oder über eine Voreinstellung ein, die diese Schlüssel trägt (siehe \texttt{crates/yeban-engine/src/synth.rs}).
+Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO}\index{LFO (Niederfrequenz-Oszillator)} (Niederfrequenz-Oszillator): einen, den alle Stimmen teilen, mit vier Wellenformen (Sinus, Dreieck, Rechteck, Sägezahn); seine Phase rückt pro klingendem Frame um einen Schritt vor, Pitch und Cutoff werden auf einem 64-Sample-Raster angewendet, Amplitude pro Sample; und er \textbf{ist in die Modulations-Eingänge des Synthesizers verdrahtet}, über vier Geräteparameter: \texttt{lfo\_wave} (Wellenform), \texttt{lfo\_rate\_hz} (Rate, Standard 5,0\,Hz), \texttt{lfo\_depth} (Tiefe, Standard 0,0, d. h. aus) und \texttt{lfo\_target} (Ziel). Es gibt drei Ziele: \texttt{Pitch} (Vibrato, Tiefe in Cent, 0--1200), \texttt{Amplitude} (Tremolo, Tiefe als linearer Verstärkungsfaktor, üblich 0--1) und \texttt{Cutoff} (Filter-Wobble, Tiefe in Oktaven, üblich 0--4); der LFO ist aktiv, solange die Tiefe größer als 0 ist. In der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht — stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter nur über die Geräteklang-Schlüssel der Projekt-JSON oder über eine Voreinstellung ein, die diese Schlüssel trägt (siehe \texttt{crates/yeban-engine/src/synth.rs}).
+
+Alle vier Schlüssel werden über den Geräteparameter-Index gelesen: \texttt{lfo\_wave} 0, 1 und 2 sind Sinus, Dreieck und Rechteck, jeder andere Wert ist Sägezahn; \texttt{lfo\_target} 0 und 1 sind Pitch und Amplitude, jeder andere Wert ist Cutoff. Die Rate wird auf 0--100\,Hz begrenzt (ein nicht endlicher oder negativer Wert fällt auf 5,0 zurück), die Tiefe auf 0--1200 (ein nicht endlicher oder negativer Wert fällt auf 0,0 zurück, d. h. aus), und der LFO wirkt nur, solange die begrenzte Tiefe über 0 liegt.
+
+Die ADSR-Hüllkurve des Synthesizers wird über vier Instrumentenschlüssel eingestellt: \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} und \texttt{release\_s} (Zeiten in Sekunden, Sustain als Pegel). Ihre Form ist fest und nicht wählbar: linearer Attack, danach einpolig exponentielles Decay und Release, eingeschwungen nach etwa sechs Zeitkonstanten (rund 99,75 \%); eine wählbare Hüllkurvenform gibt es nicht.
+Der Panelkopf trägt dennoch „Nur Export: Makros werden bei der Live-Wiedergabe noch nicht angewendet“: nicht als nicht angekommen markiert zu sein heißt nicht, dass der Makrowert live Klang bewegt — ausgewertet wird die Kaskade in Export und MCP-Rendering.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.3cm, minimum height=0.8cm}]
+  \node[box] (a) {Ziel wählen};
+  \node[box, right=of a] (b) {Schreibmodus wählen};
+  \node[box, right=of b] (c) {Zeichnen / aufnehmen};
+  \node[box, right=of c] (d) {Wiedergabe treibt Parameter};
+  \node[box, below=of c] (e) {LFO: über Projekt-JSON/Voreinstellung};
+
   \node[box] (a) {Pick target};
   \node[box, right=of a] (b) {Pick write mode};
   \node[box, right=of b] (c) {Draw / record};
   \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: verdrahtet via Geräteparameter};
+  \node[box, below=of c] (e) {LFO: verdrahtet via Projekt-JSON-/Preset-Schlüssel};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
@@ -148,18 +209,21 @@ Aus diesem Grund beschreibt dieses Kapitel Vibrato und Filter-Sweep als Funktion
 \hline
 Abschnitt & Hilfethema \\
 \hline
-Automationsspuren anzeigen & \texttt{automation-show-lanes} \\
+Automations-Lanes anzeigen & \texttt{automation-show-lanes} \\
 Kurve zeichnen und bearbeiten & \texttt{automation-edit-curve} \\
 Schreibmodi & \texttt{automation-write-modes} \\
 Einen Parameter binden & \texttt{automation-target-binding} \\
+Makro-Panel und Kaskadenzuordnungen & \texttt{automation-macro-cascade} \\
 LFO-Grenze & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Off/Write/Touch/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
+\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, die GUI-Zustände Aus/Touch und die reinen Modellmodi Write/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
 
-\paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur ein einziger Punkt im Moment des Loslassens geschrieben wurde (kein Abschnitt); wechseln Sie zurück auf Off, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; stellen Sie schließlich \texttt{lfo\_depth} über die Geräteklang-Schlüssel der Projekt-JSON (oder eine Voreinstellung, die diese Schlüssel trägt) über 0 und das Ziel auf Pitch und bestätigen Sie, dass Sie ein Vibrato erhalten (in der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht).
+\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Aus/Write/Touch/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
+
+\paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur ein einziger Punkt im Moment des Loslassens geschrieben wurde (kein Abschnitt); wechseln Sie zurück auf Aus, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; stellen Sie schließlich \texttt{lfo\_depth} über die Geräteklang-Schlüssel der Projekt-JSON (oder eine Voreinstellung, die diese Schlüssel trägt) über 0 und das Ziel auf Pitch und bestätigen Sie, dass Sie ein Vibrato erhalten (in der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht).
 
 \section*{Weiterführende Literatur}
 \begin{itemize}

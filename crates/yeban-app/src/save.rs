@@ -124,6 +124,12 @@ pub enum SaveError {
         /// 已经存在的目标路径。
         path: PathBuf,
     },
+    /// ⭐ 裁决 3658 F-01：写盘前的最后一道 `YebanProjectV1::validate()` 没通过
+    /// （例如悬空 `folder_id` 触发的 `TrackNotFound`）⇒ 响亮拒存，绝不写出打不开的容器。
+    InvalidProject {
+        /// 校验错误的逐字文本（`ModelError` 的 `Display`）。
+        message: String,
+    },
     /// 本平台没有可用的 OS 建议锁 ⇒ **显式**失败，绝不静默放行并发写。
     LockUnsupported {
         /// 企图写入的工程路径。
@@ -175,6 +181,7 @@ impl SaveError {
             Self::Container(error) => Some(error),
             Self::NoFileName { .. }
             | Self::TargetExists { .. }
+            | Self::InvalidProject { .. }
             | Self::Io { .. }
             | Self::Locked(_)
             | Self::LockUnsupported { .. }
@@ -194,6 +201,9 @@ impl core::fmt::Display for SaveError {
                     "`{}` 没有文件名, 无法构造同目录临时文件",
                     path.display()
                 )
+            }
+            Self::InvalidProject { message } => {
+                write!(formatter, "工程校验没通过, 拒绝保存: {message}")
             }
             Self::Container(error) => write!(formatter, "容器写出被拒绝: {error}"),
             Self::Io {
@@ -254,6 +264,7 @@ impl core::error::Error for SaveError {
             Self::Path { source, .. } => Some(source.as_ref()),
             Self::NoFileName { .. }
             | Self::TargetExists { .. }
+            | Self::InvalidProject { .. }
             | Self::Locked(_)
             | Self::LockUnsupported { .. }
             | Self::RequiresArchive { .. }
@@ -485,6 +496,14 @@ fn save_archive_parts_file_with<B: AssetBytes>(
     if !missing.is_empty() {
         return Err(SaveError::MissingAsset {
             missing: Box::new(missing),
+        });
+    }
+    // 裁决 3658 F-01：写盘前的最后一道门。`validate()` 只在**打开**时跑（container/mod.rs），
+    // 保存路径此前不校验，于是带悬空 `folder_id` 的工程会被原样写出、下次打开直接报
+    // `TrackNotFound`。这里显式拦住，并把校验错误逐字带出去。
+    if let Err(error) = project.validate() {
+        return Err(SaveError::InvalidProject {
+            message: error.to_string(),
         });
     }
     let borrowed_assets = borrowed_assets_deduped(assets);

@@ -5,8 +5,11 @@ export component AssetPoolPanel inherits Rectangle {
     in property <[string]> asset-pool-names: [];
     in property <[string]> asset-pool-kinds: [];
     in property <[string]> asset-pool-details: [];
+    in property <string> unreferenced-assets-label: "";
+    in-out property <bool> cleanup-confirm-pending: false;
 
     callback import-audio();
+    callback cleanup-unused-assets();
     callback asset-pool-place(int);
 
     background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -74,6 +77,58 @@ export component AssetPoolPanel inherits Rectangle {
     Rectangle {
         x: Tokens.space-3;
         y: 42px;
+        width: parent.width - 12px - 64px;
+        height: 16px;
+        accessible-role: text;
+        accessible-id: "asset-pool-unreferenced";
+        accessible-label: root.unreferenced-assets-label;
+
+        UiText {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: root.unreferenced-assets-label;
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-xs;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 12px - 56px;
+        y: 40px;
+        width: 56px;
+        height: 20px;
+        background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
+        border-radius: Tokens.radius-sm;
+        accessible-role: button;
+        accessible-id: "asset-pool-cleanup-unused-button";
+        accessible-label: @tr("清理未引用资产（先列清单，再确认删除）");
+        accessible-action-default => { root.cleanup-unused-assets(); }
+
+        UiText {
+            x: 4px;
+            y: 0;
+            width: parent.width - 8px;
+            height: parent.height;
+            text: root.cleanup-confirm-pending ? @tr("确认清理") : @tr("清理未用");
+            color: Tokens.ink-1;
+            font-size: Tokens.font-size-xs;
+            wrap: word-wrap;
+        }
+
+        TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.cleanup-unused-assets(); }
+        }
+    }
+
+    Rectangle {
+        x: Tokens.space-3;
+        y: 64px;
         width: parent.width - 12px;
         height: 18px;
         visible: root.asset-pool-names.length == 0;
@@ -94,7 +149,7 @@ export component AssetPoolPanel inherits Rectangle {
 
     for asset_name[row_index] in root.asset-pool-names : Rectangle {
         x: Tokens.space-3;
-        y: 42px + 32px * row_index;
+        y: 64px + 32px * row_index;
         width: parent.width - 12px;
         height: 30px;
         accessible-role: list-item;

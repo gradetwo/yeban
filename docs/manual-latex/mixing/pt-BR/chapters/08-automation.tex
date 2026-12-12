@@ -85,8 +85,11 @@ real; pressionar apenas \texttt{A} não a alterna.
 \hline
 Elemento da interface & Fato \\
 \hline
-Rótulo da faixa & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-Emblema de leitura/escrita & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
+Rótulo da faixa & Os rótulos seguem o idioma da interface (modelos em nove idiomas): o chinês, idioma padrão, mostra «音量»／«声相»／«发送 <边 ID>»; o inglês mostra «Volume»／«Pan»／«Send <edge ID>»; um parâmetro de dispositivo mostra seu nome, uma macro seu nome, MIDI CC mostra «CC <número>» \\
+Emblema de leitura/escrita & O emblema segue o idioma da interface: leitura desligada mostra «读关» em chinês («Read off» em inglês); um modo de escrita diferente de \texttt{Off} mostra «\ensuremath{\bullet} 触碰» em chinês («\ensuremath{\bullet} Touch» em inglês) \\
+
+Rótulo da faixa & Os rótulos seguem o idioma da interface (modelos em nove idiomas): em português aparece «Volume»／«Panorâmica»／«Envio <ID da aresta>»; um parâmetro de dispositivo mostra seu nome, uma macro seu nome, MIDI CC mostra «CC <número>» \\
+Emblema de leitura/escrita & O emblema segue o idioma da interface: leitura desligada mostra «Leitura deslig.»; um modo de escrita diferente de \texttt{Off} mostra «\ensuremath{\bullet} Toque» \\
 Cor da curva & brilhante quando a leitura está ligada; fraca quando a leitura está desligada, mas os pontos permanecem \\
 Master bus & as faixas na faixa do master bus não são desenhadas no arranjo; a mixagem do master fica na faixa do console \\
 Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apenas faixas que já existem no projeto \\
@@ -95,6 +98,8 @@ Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apena
 \caption{Como as faixas de automação são exibidas}
 \label{tab:automation-display}
 \end{table}
+
+Os ticks dos pontos se ajustam à grade: o tick ao adicionar/editar com clique, ao adicionar com Shift+clique e ao soltar após arrastar se ajusta por \texttt{snap\_tick} à grade atual do piano roll, tomada de \texttt{roll\_snap\_ticks\_from\_ui} (ajustes atuais da grade do piano roll e da chave de ajuste). Cada faixa também pode ser recolhida/expandida individualmente: o cabeçalho da faixa tem um botão de recolher (\texttt{fold-toggle}) que só recolhe ou expande aquela faixa, independentemente de mostrar/ocultar todas as faixas.
 
 Se o nome declarado faltar, a faixa de parâmetro de dispositivo usa \texttt{dispositivo \{slot\} parâmetro \{índice\}} e a faixa de macro usa \texttt{macro \{índice\}}; os números são índices de slot, parâmetro ou macro, não nomes dados pelo usuário.
 
@@ -106,7 +111,7 @@ faixa efetiva de exibição da faixa, e um ponto novo usa linear por padrão.
 Se um ponto existente estiver a até 8 pixels do clique, seu valor é
 atualizado e sua curva e identidade originais são preservadas; um segundo
 ponto no mesmo tick não é criado. Este ponto de entrada por clique só pode
-editar pontos em uma faixa existente; não pode criar uma faixa. Um ponto atingido também pode ser arrastado: nada é confirmado durante o arraste e, ao soltar, uma única escrita fixa o novo tick e o novo valor, com a curva inalterada; Alt+clique exclui o ponto atingido; Ctrl+clique apenas cicla a curva desse ponto (linear → exponencial → logarítmica → curva em S) sem mudar o tick nem o valor.
+editar pontos em uma faixa existente; não pode criar uma faixa. Um ponto atingido também pode ser arrastado: nada é confirmado durante o arraste e, ao soltar, uma única escrita fixa o novo tick e o novo valor, com a curva inalterada; Alt+clique exclui o ponto atingido; Ctrl+clique apenas cicla a curva desse ponto (linear → exponencial → logarítmica → curva em S) sem mudar o tick nem o valor. Agarrar para arrastar é mais rigoroso: o ponteiro precisa estar dentro de 8 px tanto na horizontal (eixo de tempo) quanto na vertical; um ponto no mesmo tick, mas 9 px deslocado na vertical, ainda pode ser editado com clique, trocar de curva com Ctrl+clique e ser excluído com Alt+clique, mas ao arrastar não é agarrado e cai na seleção por caixa.
 
 Um Shift+clique no mesmo ponto usa a via "adição explícita": cria um ponto esteja ou não dentro da
 tolerância de 8 px de um ponto existente, e esse ponto mantém o valor — é a via para "colocar mais um
@@ -140,7 +145,9 @@ Excluir ponto & Alt+clique no ponto atingido (tolerância de 8 px) & também pel
 Shift+clique & adicionar um ponto explicitamente & cria um ponto mesmo dentro da tolerância de 8 px; o ponto existente mantém seu valor \\
 Mudar curva & Ctrl+clique no ponto atingido para ciclar sua curva & linear → exponencial → logarítmica → curva em S → linear; também pela \texttt{curve} do ponto no MCP ou JSON do projeto \\
 Criar faixa & sem entrada na interface & escreva o primeiro ponto (MCP \texttt{yeban\_edit\_automation}) ou edite o JSON do projeto \\
-Flags de leitura/escrita & um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch}; sem entrada na interface para a chave de leitura & a chave de leitura e os atributos do modo de escrita continuam sendo alterados pelo MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+Flags de leitura/escrita & um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch}; a cabeça da faixa também tem um botão de chave de leitura que alterna \texttt{readEnabled} & a chave de leitura e os atributos do modo de escrita continuam sendo alterados pelo MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+
+Flags de leitura/escrita & um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch}; cada cabeçalho de faixa tem ainda um botão de chave de leitura de 64px (clique para alternar, com tooltip) que mostra leitura ligada/desligada & a chave de leitura e os atributos do modo de escrita também são alterados pelo MCP (entrada paralela) \texttt{set\allowbreak Automation\allowbreak Lane} \\
 \hline
 \end{tabular}
 \caption{Pontos de entrada de edição na interface para pontos de automação}
@@ -192,6 +199,8 @@ Nome serializado & Peso normalizado $u(t)$ & Sensação/uso \\
 \label{tab:automation-curves}
 \end{table}
 
+Atenção aos dois vocabulários de nomes de curva: o JSON do projeto e o MCP usam PascalCase \texttt{SCurve}, enquanto o JSON de predefinições de bateria usa snake\_case \texttt{s\_curve}; escrever \texttt{SCurve} numa predefinição de bateria é rejeitado pelo analisador de predefinições.
+
 Regras de fronteira:
 
 \begin{itemize}
@@ -233,9 +242,12 @@ Modo de escrita & Significado projetado & Implementação atual \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Se uma faixa de um projeto antigo ainda guarda \texttt{Write} ou \texttt{Latch}, o botão de modo de gravação a trata como \texttt{Touch} no primeiro clique; um segundo clique a passa para \texttt{Off}.
+Se uma faixa de um projeto antigo ainda guarda \texttt{Write} ou \texttt{Latch}, o botão exibe o modo guardado como \texttt{Touch}, mas o primeiro clique o passa diretamente para \texttt{Off}; não há etapa intermediária de «tratado como Touch».
 
-Hoje a interface pinta o estado de leitura apenas como um emblema. Não há chave de leitura nem armação de gravação. O modo de escrita tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
+A cabeça da faixa tem um botão de chave de leitura: clicar alterna \texttt{readEnabled}, e se a faixa virar a forma implícita ela é removida inteira; não há armação de gravação. O modo de escrita também tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
+Na visão de arranjo, cada faixa tem uma chave de leitura clicável que inverte \texttt{readEnabled}; o emblema mostra o estado de leitura.
+
+Cada cabeçalho de faixa tem um botão de chave de leitura de 64px (clique para alternar, com tooltip) que mostra leitura ligada/desligada, e o emblema mostra ao mesmo tempo o estado de leitura/escrita. Não há armação de gravação. O modo de escrita tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
 \texttt{readEnabled}, \texttt{writeMode} ou um \texttt{domain} explícito,
 use o MCP \texttt{yeban\_edit\_notes} com \texttt{kind: "set\allowbreak
 Automation\allowbreak Lane"} em \texttt{ops}; para remover a faixa inteira,
@@ -270,6 +282,8 @@ Portanto, na build atual, o significado prático de um modo de escrita é
 ``esta faixa permite que um ponto seja escrito ao soltar'', e não quatro
 comportamentos distintos de gravação. Para uma curva contínua, coloque
 pontos clicando ou escreva-os em lote pelo MCP.
+
+Área de transferência, encaixe, dobrar e limites MCP: copiar leva todas as faixas com pontos da pista selecionada (nada para o bus principal ou uma pista sem pontos); colar ancora o primeiro ponto no playhead, mantém os deslocamentos relativos, apaga antes de colar no mesmo tick, limita os valores ao domínio de destino e é um único passo de desfazer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} são redirecionados, enquanto \texttt{DeviceParam}/\texttt{SendGain} são recusados entre pistas (automation clipboard). O tick de adicionar/editar com clique, adicionar forçado com Shift+clique e soltar arrastando encaixa na grade do piano roll via \texttt{snap\_tick} (incluindo a chave de encaixe); apagar pontos e trocar a curva não encaixam e só pegam o ponto mais próximo dentro de 8 px. O botão dobrar/desdobrar da cabeça da faixa vive só no modelo de interface \texttt{automation-lane-folded}, não é salvo no projeto, e tudo começa desdobrado ao reabrir. MCP \texttt{yeban\_edit\_automation} escreve um ponto \{tick,value,curve?\} por chamada, é somente leitura por padrão, lê no máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), aceita só os nomes canônicos de curva Linear/Exponential/Logarithmic/SCurve e deriva pointId deterministicamente de (destino,tick) por padrão, de modo que reescrever o mesmo tick atualiza o mesmo ponto; apague pontos via \texttt{removeAutomationPoint} e mude atributos de leitura/escrita via \texttt{setAutomationLane} (pelos ops de \texttt{yeban\_edit\_notes}). Assimetria de acompanhamento: o fader de volume desloca toda a faixa \texttt{TrackVolume} com leitura ativada pelos mesmos dB, limitado por ponto a $-60..+12$, no mesmo passo de desfazer; mudar valores estáticos de pan/envio/parâmetro de dispositivo não desloca suas faixas.
 
 \section{Escrevendo os quatro alvos principais}
 
@@ -507,7 +521,9 @@ Arrastar pontos & sim; arrastar um ponto atingido escreve uma vez o novo tick e 
 Selecionar pontos por retângulo & nenhum; arrastar uma banda vazia só seleciona clipes por retângulo, não pontos \\
 Excluir em lote & nenhum; os pontos são excluídos um de cada vez com Alt+clique \\
 Mudar a curva do ponto & sim; Ctrl+clique cicla a curva; o clique preserva a curva, pontos novos são lineares \\
-Chaves de leitura/escrita e seletor de modo & botão de modo de escrita: sim (um por faixa, \texttt{Off}$\leftrightarrow$\texttt{Touch}); chave de leitura: nenhuma; os emblemas são somente leitura, os atributos de leitura mudam pelo MCP \\
+Chaves de leitura/escrita e seletor de modo & botão de modo de escrita: sim (um por faixa, \texttt{Off}$\leftrightarrow$\texttt{Touch}); botão de chave de leitura: sim (cabeça da faixa, alterna \texttt{readEnabled}); os atributos de leitura também mudam pelo MCP \\
+
+Chaves de leitura/escrita e seletor de modo & botão de modo de escrita: sim (um por faixa, \texttt{Off}$\leftrightarrow$\texttt{Touch}); botão de chave de leitura: sim (um por cabeçalho de faixa, 64px, clique para alternar); o MCP é uma entrada paralela \\
 Separação \texttt{Write}/\texttt{Touch}/\texttt{Latch} & nenhuma; os três modos diferentes de \texttt{Off} escrevem um ponto ao soltar \\
 Gravação contínua de fader & nenhuma; uma soltura escreve um ponto \\
 Gravação por controle de ganho de send & nenhuma; o controle só muda o ganho estático de roteamento \\

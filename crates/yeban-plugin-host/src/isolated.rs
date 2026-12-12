@@ -765,7 +765,8 @@ impl PluginInstance for IsolatedInstance {
             let _ = self.expect_ok("DEACT");
             self.active = false;
         }
-        self.latency_samples = 0;
+        // T-FIX-2016842：不清零已登记延迟，与进程内 VST3/CLAP 路径语义一致；
+        // 登记读数在停用之后发生，下一次 activate 经 LAT 必重读。
     }
 
     fn latency_samples(&self) -> u32 {

@@ -243,3 +243,20 @@ Exercise & \texttt{arrangement-rhythm-exercise} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}
+
+\section{Changing tempo and meter mid-song}
+\label{sec:arrangement-tempo-meter}
+
+Changing tempo or meter halfway through a finished song starts as data in Yeban, not as a playing decision: wrong data makes every performance wrong.
+
+\subsection{Tempo map: changes at ticks greater than 0}
+\label{sec:arrangement-tempo-map}
+
+Tick 0 is the top-level value: the Tempo field in the New Project form is the base BPM. The project also stores a tempo map (\texttt{tempo\_map}); a point at a tick greater than 0 switches to that point's BPM from that tick onward, and transport, offline export and master rendering all convert frames through this map, so heard time matches the transport readout. BPM accepts 20--999 and rejects out-of-range values instead of silently clamping. There are three write paths: the MCP \texttt{setTempoPoint} call, a MIDI import and a Logic import; the interface has no tempo-map editor. A MIDI tempo adoption sets no empty-project gate, so tempo points read into a non-empty project still enter the map.
+
+\subsection{Meter map: changes at ticks greater than 0}
+\label{sec:arrangement-meter-map}
+
+Tick 0 uses the top-level meter (4/4 by default). A \texttt{time\_signature\_map} point changes the meter from that tick onward, bar lines and timecode read the \texttt{BarGrid} segment by segment, so bars after the change follow the new meter. The numerator accepts 1--32 and the denominator only 1, 2, 4, 8, 16 or 32; anything else is rejected. There are four write paths: clicking the transport-bar meter readout, the MCP \texttt{setTimeSignature} (top-level) and \texttt{setTimeSignaturePoint} (map point) calls, a MIDI import and a Logic import. MIDI meter points are adopted only into an empty project -- a non-empty project drops them wholesale, and a single event, any discarded event or an out-of-range value means the whole meter map is not adopted.
+
+Put tempo changes on section boundaries (aligned with the structure card) and never split a vocal phrase with a meter change; change the data first and the performance second, then check the bar lines in the whole-song overview before exporting. Details are in the user manual sections "Tempo map and realtime transport" and "Meter changes (time signature map) and overview limits".

@@ -29,7 +29,10 @@ Do--mi est une tierce majeure (quatre demi-tons), et mi--sol est une tierce mine
 
 \section{Les quatre triades}
 
-\begin{center}
+Voir le tableau~\ref{tab:chords-triads} (Les quatre triades).
+
+\begin{table}[htbp]
+\centering
 \small
 \begin{tabular}{p{0.15\linewidth}p{0.26\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
 \toprule
@@ -42,8 +45,10 @@ Triade augmentée & 0, 4, 8 & C E G\sharpsym & flottante, symétrique \\
 \bottomrule
 \end{tabular}
 
-Tableau 5-1. Les quatre triades. Dans la formule, 0 est la fondamentale ; les autres nombres sont la tierce et la quinte mesurées en demi-tons au-dessus.
-\end{center}
+\caption{Les quatre triades}
+\label{tab:chords-triads}
+Dans la formule, 0 est la fondamentale ; les autres nombres sont la tierce et la quinte mesurées en demi-tons au-dessus.
+\end{table}
 
 La triade diminuée abaisse à la fois la tierce et la quinte ; la triade augmentée élève la quinte. Ni l'une ni l'autre n'est une base consonante stable, elles servent donc habituellement de couleur ou de transition. Les triades majeures et mineures sont le squelette de la plupart des harmonies pop, rock, jazz et de musique de film.
 
@@ -71,7 +76,10 @@ La triade diminuée abaisse à la fois la tierce et la quinte ; la triade augmen
 
 Un accord de septième ajoute une septième au-dessus de la triade. Ce n'est pas « une triade plus n'importe quelle note » : la relation entre la septième et la fondamentale détermine la qualité de l'accord. Les cinq types courants :
 
-\begin{center}
+Voir le tableau~\ref{tab:chords-sevenths} (Cinq accords de septième courants).
+
+\begin{table}[htbp]
+\centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{p{0.21\linewidth}p{0.21\linewidth}p{0.35\linewidth}p{0.15\linewidth}}
@@ -86,8 +94,10 @@ Septième diminuée & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym
 \bottomrule
 \end{tabular}
 
-Tableau 5-2. Cinq accords de septième courants. La septième de l'accord de septième de dominante est un demi-ton plus basse que celle de la septième majeure ; c'est la différence directe entre C7 et Cmaj7.
-\end{center}
+\caption{Cinq accords de septième courants}
+\label{tab:chords-sevenths}
+La septième de l'accord de septième de dominante est un demi-ton plus basse que celle de la septième majeure ; c'est la différence directe entre C7 et Cmaj7.
+\end{table}
 
 La septième de dominante (0, 4, 7, 10) est l'unité de tension et de résolution la plus courante de l'harmonie fonctionnelle : sa tierce tend vers la tonique et sa septième tend vers la tierce de l'accord de tonique, si bien que V7 vers I sonne naturel. La septième majeure élève la septième à 11 et sonne plus claire et plus suspendue ; la septième mineure abaisse la tierce et est courante dans les tonalités mineures et le jazz ; les accords de septième demi-diminuée et diminuée sont moins stables.
 
@@ -144,12 +154,17 @@ La notation lead-sheet et jazz utilise une lettre de fondamentale plus un suffix
 \end{itemize}
 
 L'analyse fonctionnelle utilise des chiffres romains : en majeur, I, ii, iii, IV, V, vi, vii° ; le mineur a deux systèmes :
-\begin{center}
+Voir le tableau~\ref{tab:chords-roman-minor} (Chiffres romains en mineur naturel et harmonique).
+
+\begin{table}[htbp]
+\centering
 \begin{tabular}{ll}
 Mineur naturel & i, ii°, III, iv, v, VI, VII (VII = \flatsym VII, soit si\flatsym en do mineur)\\
 Mineur harmonique & i, ii°, III+, iv, V, VI, vii° (V est majeur, vii° est diminué)\\
 \end{tabular}
-\end{center}
+\caption{Chiffres romains en mineur naturel et harmonique}
+\label{tab:chords-roman-minor}
+\end{table}
 En do majeur : I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim. Les chiffres romains montrent d'un coup d'œil si un accord est tonique, dominant ou sous-dominant, ce qui est plus utile que de mémoriser les noms d'accords seuls.
 
 \section{Progressions courantes et conduite des voix}
@@ -177,7 +192,7 @@ Le registre grave demande du soin : une fondamentale et une quinte graves peuven
 \item Quand vous écrivez une progression, travaillez mesure par mesure : mesure 1 do, mesure 2 sol, mesure 3 la mineur, mesure 4 fa. Commencez par la position fondamentale, puis essayez F/A ou C/E et écoutez si la ligne de basse devient plus fluide.
 \end{enumerate}
 
-\screenshot{piano-roll-c-major-triad}{Figure 5-3. Trois notes tenues simultanées (la disposition de l'accord parfait de do majeur)}{Figure 5-3. Trois notes tenues simultanées (la disposition de l'accord parfait de do majeur)}
+\screenshot{piano-roll-c-major-triad}{Figure 5-3. Trois notes tenues simultanées (la disposition de l'accord parfait de do majeur)}
 
 \textbf{Note de portée :} La limitation « pas de reconnaissance d'accords, pas d'édition de la piste d'accords et pas d'action pour construire un accord à partir de son nom » ne concerne que l'interface graphique de Yeban : l'interface n'a pas de reconnaissance d'accords et aucune action ne construit un accord à partir de son nom ; les cinq blocs de la piste d'accords restent des données de démonstration fixes, et l'écoute envoie des NoteOn/Off au moteur. L'analyseur d'écoute analyse toujours le symbole complet (extensions 9/11/13, \sharpsym9, 6/9 et sus), et l'écoute fait sonner toutes les classes de hauteur du libellé ; ne traitez pas le libellé comme des données d'accord complètes. Côté MCP, des capacités d'accord existent : \texttt{yeban\_propose\_section}, sur le chemin \texttt{materialSource:"project"}, utilise \texttt{Chord::from\_voicing} pour déduire un accord à partir des 3--5 classes de hauteur d'un fragment de matériau (ancrages \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, enregistrement de l'outil \texttt{crates/yeban-mcp/src/tools.rs:997}), et peut générer une progression d'accords à partir d'une progression ; \texttt{yeban\_edit\_notes} avec \texttt{addChord} peut écrire en un appel les notes d'accord de même attaque (ancre \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). Les basses en slash (comme \texttt{C/E} ou \texttt{C/G}) relèvent de la notation uniquement : l'écoute ne les prend pas en charge. Si aucune piste MIDI utilisable n'existe, la première écoute crée d'abord une piste MIDI et y installe un instrument.
 
@@ -214,17 +229,20 @@ Le registre grave demande du soin : une fondamentale et une quinte graves peuven
 
 \section{Carte des sujets d'aide}
 
+Voir le tableau~\ref{tab:chords-help} (Carte des sujets d'aide).
+
 \begin{center}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\caption{Carte des sujets d'aide}\label{tab:chords-help} \\
 \toprule
 Section & Ancre d'aide & Note \\
 \midrule
 \endhead
 Accords et fondamentales & \texttt{music-theory-chord-root} & concept \\
-Les quatre triades & \texttt{music-theory-triads} & Tableau 5-1 \\
-Accords de septième & \texttt{music-theory-sevenths} & Tableau 5-2 \\
+Les quatre triades & \texttt{music-theory-triads} & Tableau~\ref{tab:chords-triads} \\
+Accords de septième & \texttt{music-theory-sevenths} & Tableau~\ref{tab:chords-sevenths} \\
 Renversements et basse & \texttt{music-theory-chord-inversion} & Figure 5-2 \\
 Symboles d'accords & \texttt{music-theory-chord-symbols} & notation \\
 Progressions courantes & \texttt{music-theory-progressions} & fonction \\
