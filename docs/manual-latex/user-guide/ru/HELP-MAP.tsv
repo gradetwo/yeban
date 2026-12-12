@@ -50,7 +50,7 @@ chapter	section	anchor
 06	Граница LFO	modulation-lfo-boundary
 07	Открытие микшера / канальная полоса	mixer-channel-strip
 07	Порядок цепочки вставок	mixer-insert-chain
-07	Посылы и aux-шины	mixer-sends-buses
+07	Посылы и aux-возвраты	mixer-sends-buses
 07	Контрольная комната	mixer-control-room
 07	Разделение с руководством по сведению	mixer-manual-division
 08	Полный микс / параметры диалога	export-wav-dialog

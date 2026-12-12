@@ -215,9 +215,8 @@ Hacer clic de nuevo en exportar mientras una exportación WAV está en curso se 
 
 \subsection{Cuándo usar stems}
 
-Archivo $\to$ Exportar stems...\index{exportación de stems (stems export)} renderiza cada pista capaz de producir señal (pistas de nodo fuente, más pistas de bus/grupo con contenido (los buses AuxReturn se omiten por defecto y solo aparecen en la lista de omitidos; includeBuses: true los exporta) que llegan al bus maestro) en su propio
-WAV, para mezclar en otro programa o para masterizar. \textbf{También se escribe un stem de bus para cada bus/grupo
-con entradas que puede alcanzar el bus maestro}: su contenido es la contribución real de esa pista en el bus
+Archivo $\to$ Exportar stems...\index{exportación de stems (stems export)} renderiza cada pista capaz de producir señal (pistas de nodo fuente, más pistas de retorno auxiliar con contenido que llegan al bus maestro, solo cuando se pasa includeBuses: true explícitamente (las pistas AuxReturn se omiten por defecto y solo aparecen en la lista de omitidos)) en su propio
+WAV, para mezclar en otro programa o para masterizar. \textbf{Con includeBuses: true explícito, también se escribe un stem para cada pista de retorno auxiliar con entradas que puede alcanzar el bus maestro}: su contenido es la contribución real de esa pista en el bus
 maestro (la suma de las entradas por su propio camino), no la entrada sin procesar.
 El bus maestro, las pistas vacías y los nodos no fuente no producen archivo, pero aparecen uno por uno en la
 lista de omitidos (\texttt{skippedTracks}) — eso no es una pista perdida.
@@ -480,7 +479,7 @@ Estime el tamaño del archivo como sin comprimir: las entradas \texttt{.yeban} s
 \textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia del sector y base} & \textbf{Entrada en Yeban} \\
 \midrule
 WAV de mezcla completa & Un archivo para escuchar y enviar; la entrega y la escucha más directas. & Sin revisión por pista; el ingeniero de mezcla/mastering debe empezar de cero. & Habitual en la entrega final y la escucha de referencia; base: el papel de entrega del mixdown WAV. & Archivo $\to$ Exportar audio (WAV)...; verifica tramas, pico real y ruta de salida. \\
-Stems & Cada pista capaz de producir señal en su propio archivo (pistas de nodo fuente + bus/grupo con contenido (AuxReturn se omite por defecto); bus maestro, pistas vacías y sin ruta se omiten); mezcla, mastering y colaboradores pueden revisar. & Muchos archivos y gran volumen; hay que verificar el manifest y los conteos de omitidos. & Habitual en la entrega de mezcla/mastering; base: el flujo de trabajo con stems. & Archivo $\to$ Exportar stems...; lee el recibo y stems-manifest.json. \\
+Stems & Cada pista capaz de producir señal en su propio archivo (pistas de nodo fuente + pistas de retorno auxiliar con contenido solo con includeBuses: true (AuxReturn se omite por defecto); bus maestro, pistas vacías y sin ruta se omiten); mezcla, mastering y colaboradores pueden revisar. & Muchos archivos y gran volumen; hay que verificar el manifest y los conteos de omitidos. & Habitual en la entrega de mezcla/mastering; base: el flujo de trabajo con stems. & Archivo $\to$ Exportar stems...; lee el recibo y stems-manifest.json. \\
 Archivo del proyecto & Conserva el proyecto, el enrutado y el estado de dispositivos; revisable y auditable. & El mayor volumen, sensible a la versión; el destinatario necesita la misma versión de Yeban. & Habitual en el archivo y la entrega de producción; base: la recuperabilidad del archivo del proyecto. & Archivo $\to$ Guardar proyecto / Guardar como; entrega con materiales y nota de versión. \\
 \bottomrule
 \end{tabular}

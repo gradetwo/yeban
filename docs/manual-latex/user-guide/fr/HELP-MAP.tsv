@@ -50,7 +50,7 @@ chapter	section	anchor
 06	La vraie limite de LFO	modulation-lfo-boundary
 07	Ouvrir la console de mixage / Tranche de console	mixer-channel-strip
 07	Chaîne d'appareils : instruments d'abord, effets après	mixer-insert-chain
-07	Envois et bus auxiliaires	mixer-sends-buses
+07	Envois et retours auxiliaires	mixer-sends-buses
 07	Régie d'écoute	mixer-control-room
 07	Division du travail avec le manuel de mixage	mixer-manual-division
 08	Exportation du mixage complet / options de la boîte de dialogue	export-wav-dialog

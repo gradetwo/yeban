@@ -202,21 +202,27 @@ continuam sendo alternados um a um.
 
 \section{Sends, buses e a Sala de Controle}
 
-\subsection{Sends e buses auxiliares}
+\subsection{Sends e retornos auxiliares}
 
 Um send encaminha uma cópia do sinal de um caminho para outro caminho; uma faixa de bus
 auxiliar (Faixa $\to$ + Nova faixa de bus auxiliar) recebe esses sends para soma ou
+
+auxiliar (texto do menu «Faixa $\to$ + Nova faixa de bus auxiliar») recebe esses sends para soma ou
 processamento em grupo. Os sends podem ser criados e removidos pela interface e seu ganho
 ajustado; quando as condições de criação não são atendidas, a interface informa o motivo em
 vez de falhar silenciosamente.
 
 O bus auxiliar é \textbf{de um único nível fixo}: um send só pode ir de uma faixa MIDI ou de áudio para uma faixa de bus auxiliar (\texttt{bridge.rs} \texttt{route\_connect\_ops}), e a saída de uma faixa de bus auxiliar só pode chegar ao barramento principal (\texttt{bridge.rs} \texttt{route\_connect\_ops}; caso contrário, \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} para uma saída de bus e \texttt{ROUTE\_SEND\_DEST\_REASON} para um send). Portanto \textbf{não há send de bus para bus}: para alimentar um bus auxiliar a partir de outro, passe por um efeito de inserção ou crie outra faixa. Esse texto de motivo é exatamente o que a interface mostra ao recusar.
 
-O ganho de send vai de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Ele compartilha esse domínio nominal com o volume da faixa (ambos são destinos do tipo fader), mas a escala na tela e sua normalização vêm de outra fonte: não deduza o ganho de send pela posição do fader.
+O retorno auxiliar é \textbf{de um único nível fixo}: um send só pode ir de uma faixa MIDI ou de áudio para uma faixa de retorno auxiliar (\texttt{bridge.rs} \texttt{route\_connect\_ops}), e a saída de uma faixa de retorno auxiliar só pode chegar ao barramento principal (\texttt{bridge.rs} \texttt{route\_connect\_ops}; caso contrário, \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Portanto \textbf{não há send de bus para bus}: para alimentar um retorno auxiliar a partir de outro, passe por um efeito de inserção ou crie outra faixa. Esse texto de motivo é exatamente o que a interface mostra ao recusar.
 
-Não é preciso criar antes uma faixa de bus auxiliar para um send em um passo: basta clicar em «Novo send» — o host cria primeiro a faixa de retorno auxiliar e depois liga este send no mesmo lote de operações (um clique, um passo de desfazer, e não dois passos «criar a faixa e depois conectar»); se já existe um bus auxiliar, basta escolher o destino no seletor (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} chama \texttt{send\_create\_ops\_for}).
+O ganho de send vai de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Ele compartilha esse domínio nominal com o volume da faixa (ambos são destinos do tipo fader), mas a escala na tela e sua normalização vêm de outra fonte: não deduza o ganho de send pela posição do fader. Esse domínio é o do fader da interface e da faixa de automação; um ganho estático de aresta gravado via MCP \texttt{setRoutingGain} (operação do modelo \texttt{Op::SetRoutingGain}) é validado apenas quanto à finitude, não é limitado a esse domínio, e valores fora dele têm efeito.
 
-As conexões de send e de bus também podem ser editadas no grafo de roteamento: o grafo da área de sends do dock inferior (\texttt{routing\_graph.slint}, callbacks ligados via \texttt{host::wire\_routing\_graph}) desenha as conexões de cada faixa para os buses auxiliares e o barramento principal; dá para inspecionar, desconectar e religar, e essas mudanças também passam pelo desfazer.
+Limite de capacidade e estado atual: um projeto não tem faixas de grupo de áudio (apenas faixas de retorno auxiliar e dobragem de exibição) nem VCA. Uma faixa pode carregar várias arestas de saída ao mesmo tempo — caminhos duplos em paralelo se somam, então uma soma duplicada pode ocorrer (uma aresta duplicada com mesma fonte, destino e tipo continua sendo rejeitada; veja a subseção do grafo de roteamento). O número de faixas de retorno auxiliar em um projeto é ilimitado; o limite interno de aux de 8 do instrumento SFZ (\texttt{MAX\_AUX\_BUS}) é outra camada dentro do instrumento, sem relação com os buses do projeto.
+
+Não é preciso criar antes uma faixa de retorno auxiliar para um send em um passo: basta clicar em «Novo send» — o host cria primeiro a faixa de retorno auxiliar e depois liga este send no mesmo lote de operações (um clique, um passo de desfazer, e não dois passos «criar a faixa e depois conectar»); se já existe um retorno auxiliar, basta escolher o destino no seletor (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} chama \texttt{send\_create\_ops\_for}).
+
+As conexões de send e de bus também podem ser editadas no grafo de roteamento: o grafo da área de sends do dock inferior (\texttt{routing\_graph.slint}, callbacks ligados via \texttt{host::wire\_routing\_graph}) desenha as conexões de cada faixa para os retornos auxiliares e o barramento principal; dá para inspecionar, desconectar e religar, e essas mudanças também passam pelo desfazer.
 
 \screenshot{ch07-sends}{A área de sends e roteamento de faixas na aba «Dispositivos» do dock inferior, com os buses de destino, o ganho e as entradas de criar/remover}
 
@@ -249,9 +255,11 @@ A aba «Grafo de roteamento» no dock inferior (ou «Exibir $\to$ Grafo de rotea
 
 Para criar uma conexão, selecione a faixa de origem e use «Definir como saída» ou «Adicionar send» no destino: faixas de áudio/MIDI podem sair para um bus ou o master, um retorno auxiliar só para o master; um send liga uma faixa de áudio/MIDI a um retorno auxiliar; um bus só sai para o master. Auto-laços, duplicatas de origem/destino/tipo e ciclos são recusados; sidechains não mudam de destino aqui. O motivo aparece na linha de status, nunca em silêncio.
 
-\subsection{Controles dos buses master e auxiliares}
+\subsection{Controles do master bus e dos retornos auxiliares}
 
 A tira do master bus no console do Mixer (X): arraste o master fader para cima e para baixo para o volume geral; clique duas vezes para voltar a 0 dB, o mesmo commit que Mixagem $\to$ Redefinir o fader master para 0 dB. A tira do master não tem botão de pan; o pan do master existe apenas na linha master do inspetor esquerdo (I). O medidor é somente leitura. Crie uma faixa de bus auxiliar em Faixa $\to$ + Nova faixa de bus auxiliar; quando ainda não existe nenhuma faixa de bus auxiliar, o botão ``Novo send'' da tira de sends vira ``Novo envio (retorno aux automático)'' e cria a faixa e conecta o send em um só passo.
+
+A tira do master bus no console do Mixer (X): arraste o master fader para cima e para baixo para o volume geral; clique duas vezes para voltar a 0 dB, o mesmo commit que Mixagem $\to$ Redefinir o fader master para 0 dB. O botão de pan ao lado é arrastado de lado a lado; clique duas vezes para voltar ao centro. O medidor é somente leitura. Crie uma faixa de retorno auxiliar em «Faixa $\to$ + Nova faixa de bus auxiliar»; quando ainda não existe nenhuma faixa de retorno auxiliar, o botão ``Novo send'' da tira de sends vira ``Novo envio (retorno aux automático)'' e cria a faixa e conecta o send em um só passo.
 
 A tira de sends fica na aba inferior Rack de dispositivos (F9): uma linha por send, com o bus de destino ($\to$ nome de destino), um fader de ganho e um botão de remover ($\times$); a área de criação tem um seletor de destino e o botão ``Novo send'', e o painel informa o motivo quando as condições de criação não são atendidas.
 
@@ -308,6 +316,9 @@ Comece pelo equilíbrio aproximado, corrija conflitos de frequência com EQ, env
   \item Use o EQ para separar faixas que disputam a mesma banda. Corte antes de impulsionar; comece por curvas largas e suaves e estreite só quando necessário.
   \item Coloque reverberação e delay em um bus auxiliar compartilhado por várias faixas. Um efeito por faixa gasta mais e dispersa a sensação de espaço.
   \item Por último, leia a loudness EBU R128 da Sala de Controle (Integrado / Pico real) e finalize com o fader master. Se o indicador de clipping continuar aceso, abaixe o fader e confira de novo.
+
+  \item Coloque reverberação e delay em um retorno auxiliar compartilhado por várias faixas. Um efeito por faixa gasta mais e dispersa a sensação de espaço.
+  \item Por último, leia a loudness EBU R128 da Sala de Controle (INTEGRATED / TRUE PEAK) e finalize com o fader master. Se o indicador de clipping continuar aceso, abaixe o fader e confira de novo.
 \end{enumerate}
 
 \section{Resumo dos parâmetros dos dispositivos}
@@ -395,16 +406,16 @@ Seção & Tópico de ajuda \\
 \hline
 Abrir o Mixer / channel strip & \texttt{mixer-channel-strip} \\
 Ordem da cadeia de inserts & \texttt{mixer-insert-chain} \\
-Sends e buses auxiliares & \texttt{mixer-sends-buses} \\
+Sends e retornos auxiliares & \texttt{mixer-sends-buses} \\
 Sala de Controle & \texttt{mixer-control-room} \\
 Divisão com o manual de mixagem & \texttt{mixer-manual-division} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Encontrar os channel strips e a cadeia de dispositivos, explicar a ordem de um sinal, criar um bus auxiliar com um send e saber onde fica a monitoração do master.
+\paragraph{O que você será capaz de fazer} Encontrar os channel strips e a cadeia de dispositivos, explicar a ordem de um sinal, criar um retorno auxiliar com um send e saber onde fica a monitoração do master.
 
-\paragraph{Exercício prático} Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0 dB e confirme que os faders das faixas não se moveram.
+\paragraph{Exercício prático} Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de retorno auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0 dB e confirme que os faders das faixas não se moveram.
 
 \section*{Leitura adicional}
 \begin{itemize}

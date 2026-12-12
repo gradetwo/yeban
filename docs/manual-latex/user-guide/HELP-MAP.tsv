@@ -50,7 +50,7 @@ chapter	section	anchor
 06	LFO 的真实边界	modulation-lfo-boundary
 07	打开混音控制台 / 通道条	mixer-channel-strip
 07	设备链：乐器在前效果在后	mixer-insert-chain
-07	发送与辅助总线	mixer-sends-buses
+07	发送与辅助返回	mixer-sends-buses
 07	监听控制室	mixer-control-room
 07	与混音手册的分工	mixer-manual-division
 08	导出整轨混音 / 对话框参数	export-wav-dialog

@@ -50,7 +50,7 @@ chapter	section	anchor
 06	LFO の限界	modulation-lfo-boundary
 07	ミキサー／チャンネルストリップを開く	mixer-channel-strip
 07	インサートチェーンの順序	mixer-insert-chain
-07	センドと AUX バス	mixer-sends-buses
+07	センドと補助リターン	mixer-sends-buses
 07	コントロールルーム	mixer-control-room
 07	ミキシング手引書との分担	mixer-manual-division
 08	フルミックス／ダイアログ設定	export-wav-dialog

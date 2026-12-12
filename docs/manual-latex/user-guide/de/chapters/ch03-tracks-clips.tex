@@ -678,6 +678,8 @@ Beim Einfrieren rendert Yeban die Spur offline in ein gebackenes Audiosignal.
 Die Wiedergabe liest danach diesen Bake; die Spur bleibt hörbar, aber ihr Inhalt
 wird als eingefroren behandelt.
 
+Send-Kanten gehen nicht in den Freeze-Bake ein: Der Bake-Klon entfernt die Send-Kanten der eingefrorenen Spur und ihrer Nachfolger, das lebende Projekt behält diese Sends, und Wiedergabe und Export berechnen Sends in Echtzeit neu.
+
 Solange eine Spur eingefroren ist, lehnt das Modell \textbf{Inhaltsänderungen} ab:
 Noten hinzufügen, löschen, verschieben oder in der Velocity ändern; Clips
 anlegen, verschieben, kürzen, teilen, zusammenführen oder löschen; Routing-Kanten,

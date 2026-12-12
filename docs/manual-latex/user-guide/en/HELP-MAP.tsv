@@ -50,7 +50,7 @@ chapter	section	anchor
 06	LFO boundary	modulation-lfo-boundary
 07	Open mixer / channel strip	mixer-channel-strip
 07	Insert chain order	mixer-insert-chain
-07	Sends and aux buses	mixer-sends-buses
+07	Sends and aux returns	mixer-sends-buses
 07	Control Room	mixer-control-room
 07	Division with the mixing manual	mixer-manual-division
 08	Full mix / dialog options	export-wav-dialog

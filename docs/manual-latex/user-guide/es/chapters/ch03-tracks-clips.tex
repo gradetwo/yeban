@@ -665,6 +665,8 @@ Al congelar, Yeban renderiza la pista fuera de línea en una señal de audio
 preparada (bake). La reproducción lee después ese bake: la pista sigue sonando,
 pero su contenido se trata como bloqueado.
 
+Las aristas de envío no entran en el bake de congelación: el clon del bake elimina las aristas de envío de la pista congelada y su descendencia, el proyecto vivo conserva esos envíos, y la reproducción y la exportación recalculan los envíos en tiempo real.
+
 Mientras una pista está congelada, el modelo rechaza los \textbf{cambios de
 contenido}: añadir, borrar, mover notas o cambiar su velocity; crear, mover,
 recortar, dividir, fusionar o borrar clips; aristas de routing que toquen la

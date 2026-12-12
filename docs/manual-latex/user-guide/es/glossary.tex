@@ -12,6 +12,7 @@
   \item[congelar] Renderizar una pista fuera de línea en una señal de audio preparada (bake) y reproducir desde ese bake; mientras está congelada, los cambios de contenido quedan bloqueados, pero el volumen, el panorama, la ganancia de envío, el mute y el solo siguen siendo ajustables. 冻结。
   \item[bounce] Colocar clips de audio ya renderizados en una pista de audio de destino, silenciando automáticamente la pista de origen dentro de la misma operación reversible. 原地并轨。
   \item[bus maestro] La pista especial a la que se suman todas las pistas; no produce ningún archivo en la exportación por stems, pero se nombra en la lista de elementos omitidos. 主总线。
+  \item[pista de retorno auxiliar] Una pista que recibe y suma envíos (tipo del modelo AuxReturn); el texto del menú de nueva pista es «+ Nueva pista de bus auxiliar». Sin límite por proyecto; se omite por defecto en la exportación de stems y solo se exporta con includeBuses: true explícito. 辅助返回轨。
   \item[clip] Un segmento de notas MIDI o de audio en la línea de tiempo. 片段。
   \item[sección] Un tramo de la estructura de arreglo; el modelo es \texttt{SectionV3}. 节。
   \item[piano roll] Un editor de notas MIDI con el tiempo en el eje horizontal y la altura en el eje vertical. 钢琴卷帘。

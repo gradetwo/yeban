@@ -217,9 +217,8 @@ Ein erneuter Klick auf Exportieren während eines laufenden WAV-Exports wird lau
 
 \subsection{Wann Stems verwenden}
 
-Datei $\to$ Stems exportieren... rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Bus-/Gruppen-Spuren (AuxReturn-Busse werden standardmäßig nicht exportiert und erscheinen nur in der Skip-Liste; includeBuses: true exportiert sie), die den Master-Bus erreichen), in eine eigene WAV-
-Datei, zum Abmischen in einem anderen Programm oder zum Mastering. \textbf{Für jeden Bus/Gruppen-Bus mit Zuführungen,
-der den Master-Bus erreichen kann, wird zusätzlich ein Bus-Stem geschrieben}: sein Inhalt ist der tatsächliche
+Datei $\to$ Stems exportieren... rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Aux-Return-Spuren, die den Master-Bus erreichen, nur bei explizit gesetztem includeBuses: true (AuxReturn-Spuren werden standardmäßig nicht exportiert und erscheinen nur in der Skip-Liste)), in eine eigene WAV-
+Datei, zum Abmischen in einem anderen Programm oder zum Mastering. \textbf{Bei explizit gesetztem includeBuses: true wird für jede Aux-Return-Spur mit Zuführungen, die den Master-Bus erreichen kann, zusätzlich ein Stem geschrieben}: sein Inhalt ist der tatsächliche
 Beitrag dieser Spur am Master-Bus (die Summe der Zuführungen über ihren eigenen Pfad), nicht das Rohsignal.
 Der Master-Bus, leere Spuren und Nicht-Quellknoten erzeugen keine Datei, werden aber einzeln in der Liste
 der übersprungenen Spuren (\texttt{skippedTracks}) genannt — das ist keine verworfene Spur.
@@ -485,7 +484,7 @@ Schätzen Sie die Archivgröße als unkomprimiert: \texttt{.yeban}-Einträge sin
 \textbf{Ansatz} & \textbf{Vorteil} & \textbf{Kosten / Grenze} & \textbf{Branchenpräferenz und Grundlage} & \textbf{Yeban-Einstieg} \\
 \midrule
 Gesamtmix-WAV & Eine Datei zum Anhören und Verschicken; die direkteste Lieferung und Referenz. & Keine Überarbeitung pro Spur; Mixer/Mastering muss von vorn anfangen. & Üblich für Endlieferung und Referenz; Grundlage ist die Lieferrolle des WAV-Mixdowns. & Datei $\to$ Audio exportieren (WAV)...; Frames, True Peak und Ausgabepfad prüfen. \\
-Stems & Jede signalführende Spur in einer eigenen Datei (Quellknoten-Spuren + inhaltsführende Bus-/Gruppen-Spuren (AuxReturn wird standardmäßig übersprungen); Master-Bus, leere und weglose Spuren werden übersprungen); Mixer, Mastering und Kollaborateure können überarbeiten. & Viele Dateien, großes Volumen; Manifest und übersprungene Zählung prüfen. & Üblich für die Übergabe Mix/Mastering; Grundlage ist der Stems-Arbeitsablauf. & Datei $\to$ Stems exportieren...; Quittung und stems-manifest.json lesen. \\
+Stems & Jede signalführende Spur in einer eigenen Datei (Quellknoten-Spuren + inhaltsführende Aux-Return-Spuren nur mit includeBuses: true (AuxReturn wird standardmäßig übersprungen); Master-Bus, leere und weglose Spuren werden übersprungen); Mixer, Mastering und Kollaborateure können überarbeiten. & Viele Dateien, großes Volumen; Manifest und übersprungene Zählung prüfen. & Üblich für die Übergabe Mix/Mastering; Grundlage ist der Stems-Arbeitsablauf. & Datei $\to$ Stems exportieren...; Quittung und stems-manifest.json lesen. \\
 Projektarchiv & Behält Projekt, Routing und Gerätestatus; überarbeitbar und nachprüfbar. & Größtes Volumen; der Empfänger braucht dieselbe Yeban-Version. & Üblich für Produktionsarchiv und Übergabe; Grundlage ist die Wiederherstellbarkeit des Projektarchivs. & Datei $\to$ Projekt speichern / Speichern unter; mit Materialien und Versionshinweis liefern. \\
 \bottomrule
 \end{tabular}

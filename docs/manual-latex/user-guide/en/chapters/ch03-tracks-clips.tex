@@ -646,6 +646,8 @@ A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen
 Freezing renders the track offline into a baked audio signal. Playback then reads
 that bake: the track still sounds, but its content is treated as locked.
 
+Send edges do not enter the freeze bake: the bake clone drops the send edges of the frozen track and its downstream, the live project keeps those sends, and playback and export recompute sends in real time.
+
 While a track is frozen, the model rejects \textbf{content changes}: adding,
 deleting, moving or changing the velocity of notes; creating, moving, trimming,
 splitting, merging or deleting clips; routing edges that touch the track; and

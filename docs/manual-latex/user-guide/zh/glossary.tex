@@ -66,6 +66,7 @@
   \item[发送（send）] 把一路信号的一份副本送往总线。
   \item[侧链（sidechain）] 用一轨信号作为键，去驱动另一轨压缩器（或其他处理器）；键取自键源轨插入链之后、声相之前。
   \item[总线（bus）] 接收多路发送并汇总的路径。
+  \item[辅助返回轨（aux return track）] 接收发送并汇总的轨（模型种类 AuxReturn）；新建轨菜单字面为「+ 新建辅助总线轨」。工程内数量不限；分轨导出时缺省跳过，显式传 includeBuses: true 才导出。
   \item[监听控制室（control room）] 右侧面板，主控监听与响度读数；F4 显隐。
   \item[输入监听（input monitoring）] 录音输入的实时监听开关，监听所选输入端口的声音。
   \item[静音 / 独奏（mute / solo）] 轨道头的两个开关：静音让该轨静音；独奏（solo）：任一轨 solo 后，所有既未 solo、也未开启 solo-safe 的轨静音；多条轨可同时 solo，solo-safe 轨继续发声；静音优先于 solo。

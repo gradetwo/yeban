@@ -50,7 +50,7 @@ chapter	section	anchor
 06	LFO-Grenze	modulation-lfo-boundary
 07	Mischpult öffnen / Kanalzug	mixer-channel-strip
 07	Reihenfolge der Insert-Kette	mixer-insert-chain
-07	Sends und Aux-Busse	mixer-sends-buses
+07	Sends und Aux-Returns	mixer-sends-buses
 07	Kontrollraum	mixer-control-room
 07	Arbeitsteilung mit dem Misch-Handbuch	mixer-manual-division
 08	Gesamtmix / Dialogoptionen	export-wav-dialog

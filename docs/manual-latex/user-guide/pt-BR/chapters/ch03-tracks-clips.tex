@@ -647,6 +647,8 @@ Congelar renderiza a faixa offline em um áudio pré-renderizado (bake). A
 reprodução passa a ler esse bake: a faixa continua soando, mas seu conteúdo é
 tratado como bloqueado.
 
+As arestas de send não entram no bake de congelamento: o clone do bake remove as arestas de send da faixa congelada e de sua descendência, o projeto vivo mantém esses sends, e a reprodução e a exportação recalculam os sends em tempo real.
+
 Enquanto a faixa está congelada, o modelo recusa \textbf{alterações de conteúdo}:
 adicionar, excluir, mover notas ou mudar a velocity; criar, mover, cortar,
 dividir, mesclar ou excluir clipes; arestas de roteamento que toquem a faixa; e

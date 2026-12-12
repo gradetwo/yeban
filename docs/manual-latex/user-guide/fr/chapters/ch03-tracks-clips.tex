@@ -637,6 +637,8 @@ Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
 lecture lit ensuite ce bake : la piste sonne toujours, mais son contenu est
 traité comme verrouillé.
 
+Les arêtes d'envoi n'entrent pas dans le bake de gel : le clone du bake supprime les arêtes d'envoi de la piste gelée et de son aval, le projet vivant conserve ces envois, et la lecture et l'exportation recalculent les envois en temps réel.
+
 Tant qu'une piste est gelée, le modèle refuse les \textbf{modifications de
 contenu} : ajouter, supprimer, déplacer des notes ou changer leur vélocité ;
 créer, déplacer, rogner, diviser, fusionner ou supprimer des clips ; les arêtes

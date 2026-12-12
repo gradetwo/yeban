@@ -208,21 +208,29 @@ alternando de uno en uno.
 
 \section{Envíos, buses y la sala de control}
 
-\subsection{Envíos y buses auxiliares}
+\subsection{Envíos y retornos auxiliares}
 
 Un envío encamina una copia de la señal de una ruta a otra ruta; una pista de bus
 auxiliar (Pista $\to$ + Nueva pista de bus auxiliar) recibe esos envíos para sumar o
+
+auxiliar (texto del menú «Pista $\to$ + Nueva pista de bus auxiliar») recibe esos envíos para sumar o
 procesar en grupo. Los envíos se pueden crear y eliminar desde la interfaz y ajustar
 su ganancia; cuando no se cumplen las condiciones de creación, la interfaz indica el
 motivo en lugar de fallar en silencio.
 
 El bus auxiliar es \textbf{de un solo nivel fijo}: un envío solo puede ir de una pista MIDI o de audio a una pista de bus auxiliar (\texttt{bridge.rs} \texttt{route\_connect\_ops}), y la salida de una pista de bus auxiliar solo puede llegar al bus maestro (\texttt{bridge.rs} \texttt{route\_connect\_ops}; en caso contrario se emite \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} para una salida de bus y \texttt{ROUTE\_SEND\_DEST\_REASON} para un envío). Por tanto \textbf{no se admiten envíos de bus a bus}: para alimentar un bus auxiliar desde otro, hay que pasar por un efecto de inserción o añadir otra pista. Ese texto de motivo es exactamente lo que muestra la interfaz al rechazar la operación.
 
-La ganancia de envío abarca \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Comparte ese dominio nominal con el volumen de pista (ambos son destinos tipo fader), pero la escala en pantalla y su normalización vienen de otra fuente: no deduzcas la ganancia de envío de la posición de un fader.
+El retorno auxiliar es \textbf{de un solo nivel fijo}: un envío solo puede ir de una pista MIDI o de audio a una pista de retorno auxiliar (\texttt{bridge.rs} \texttt{route\_connect\_ops}), y la salida de una pista de retorno auxiliar solo puede llegar al bus maestro (\texttt{bridge.rs} \texttt{route\_connect\_ops}; en caso contrario se emite \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Por tanto \textbf{no se admiten envíos de bus a bus}: para alimentar un retorno auxiliar desde otro, hay que pasar por un efecto de inserción o añadir otra pista. Ese texto de motivo es exactamente lo que muestra la interfaz al rechazar la operación.
 
-No hace falta crear antes una pista de bus auxiliar para un envío en un paso: basta pulsar «Nuevo envío» — el host crea primero la pista de retorno auxiliar y luego conecta este envío en el mismo lote de operaciones (un clic, un paso de deshacer, no dos pasos «crear la pista y luego conectar»); si ya existe un bus auxiliar, basta elegir el destino en el selector (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} llama a \texttt{send\_create\_ops\_for}).
+La ganancia de envío abarca \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Comparte ese dominio nominal con el volumen de pista (ambos son destinos tipo fader), pero la escala en pantalla y su normalización vienen de otra fuente: no deduzcas la ganancia de envío de la posición de un fader. Ese dominio es el del fader de la interfaz y el carril de automatización; una ganancia estática de arista escrita mediante MCP \texttt{setRoutingGain} (operación del modelo \texttt{Op::SetRoutingGain}) solo se valida por finitud, no se limita a ese dominio y los valores fuera de él surten efecto.
+
+Límite de capacidad y estado actual: un proyecto no tiene pistas de grupo de audio (solo pistas de retorno auxiliar y plegado de visualización) ni VCA. Una pista puede llevar varias aristas de salida a la vez: las rutas dobles en paralelo se suman, así que puede producirse una suma duplicada (una arista duplicada con la misma fuente, destino y tipo sigue rechazándose; véase la subsección del grafo de enrutamiento). El número de pistas de retorno auxiliar en un proyecto es ilimitado; el límite interno de aux de 8 del instrumento SFZ (\texttt{MAX\_AUX\_BUS}) es otra capa dentro del instrumento, sin relación con los buses del proyecto.
 
 Las conexiones de envío y de bus también se editan desde el Grafo de ruteo: el grafo del área de envíos del dock inferior (\texttt{routing\_graph.slint}, callbacks cableados vía \texttt{host::wire\_routing\_graph}) dibuja las conexiones de cada pista hacia los buses auxiliares y el bus maestro; se pueden inspeccionar, desconectar y recablear, y esos cambios también pasan por deshacer.
+
+No hace falta crear antes una pista de retorno auxiliar para un envío en un paso: basta pulsar «Nuevo envío» — el host crea primero la pista de retorno auxiliar y luego conecta este envío en el mismo lote de operaciones (un clic, un paso de deshacer, no dos pasos «crear la pista y luego conectar»); si ya existe un retorno auxiliar, basta elegir el destino en el selector (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} llama a \texttt{send\_create\_ops\_for}).
+
+Las conexiones de envío y de bus también se editan desde el grafo de rutado: el grafo del área de envíos del dock inferior (\texttt{routing\_graph.slint}, callbacks cableados vía \texttt{host::wire\_routing\_graph}) dibuja las conexiones de cada pista hacia los retornos auxiliares y el bus maestro; se pueden inspeccionar, desconectar y recablear, y esos cambios también pasan por deshacer.
 
 \screenshot{ch07-sends}{La zona de envíos y enrutamiento de pistas en la pestaña «Dispositivos» del muelle inferior, con buses de destino, ganancia y entradas de crear/eliminar}
 
@@ -255,9 +263,11 @@ La pestaña «Grafo de ruteo» del dock inferior (o «Ver $\to$ Grafo de ruteo»
 
 Para crear una conexión, selecciona la pista de origen y usa «Definir como salida» o «Añadir envío» en el destino: las pistas de audio/MIDI pueden salir a un bus o al master, un retorno auxiliar solo al master; un envío conecta una pista de audio/MIDI a un retorno auxiliar; un bus solo sale al master. Los bucles sobre sí mismo, los duplicados de origen/destino/tipo y los ciclos se rechazan; las sidechains no cambian de destino aquí. El motivo se escribe en la línea de estado, nunca falla en silencio.
 
-\subsection{Controles de los buses maestro y auxiliares}
+\subsection{Controles del bus maestro y los retornos auxiliares}
 
 La tira del bus maestro en la consola del mezclador\index{consola del mezclador (mixer console)} (X): arrastra el fader maestro hacia arriba y hacia abajo para el volumen general; haz doble clic para volver a 0 dB, el mismo commit que Mezcla $\to$ Restablecer el fader maestro a 0 dB. La tira maestra no tiene perilla de panorama; el panorama del master solo existe en la fila maestra del inspector izquierdo (I). El medidor es de solo lectura. Crea una pista de bus auxiliar desde Pista $\to$ + Nueva pista de bus auxiliar; cuando aún no existe ninguna pista de bus auxiliar, el botón «Nuevo envío» de la tira de envíos se convierte en «Nuevo envío (retorno aux automático)» y crea la pista y conecta el envío en un solo paso.
+
+La tira del bus maestro en la consola del mezclador\index{consola del mezclador (mixer console)} (X): arrastra el fader maestro hacia arriba y hacia abajo para el volumen general; haz doble clic para volver a 0 dB, el mismo commit que Mezcla $\to$ Restablecer el fader maestro a 0 dB. La perilla de panorama de al lado se arrastra de lado a lado; haz doble clic para volver al centro. El medidor es de solo lectura. Crea una pista de retorno auxiliar desde «Pista $\to$ + Nueva pista de bus auxiliar»; cuando aún no existe ninguna pista de retorno auxiliar, el botón «Nuevo envío» de la tira de envíos se convierte en «Nuevo envío (retorno aux automático)» y crea la pista y conecta el envío en un solo paso.
 
 La tira de envíos está en la pestaña inferior Rack de dispositivos (F9): una fila por envío, con el bus de destino ($\to$ nombre de destino), un fader de ganancia y un botón de eliminar ($\times$); la zona de creación tiene un selector de destino y el botón «Nuevo envío», y el panel indica el motivo cuando no se cumplen las condiciones de creación.
 
@@ -319,8 +329,8 @@ innecesariamente el flujo de señal.
 \item \textbf{Después ecualice.} Solo entonces use el EQ para
   resolver conflictos de frecuencia entre instrumentos. Un EQ sobre una pista
   demasiado alta no corrige el nivel.
-\item \textbf{Ponga los efectos espaciales en buses auxiliares.} La reverb y
-  efectos de espacio similares van en un bus auxiliar compartido, no como una
+\item \textbf{Ponga los efectos espaciales en retornos auxiliares.} La reverb y
+  efectos de espacio similares van en un retorno auxiliar compartido, no como una
   instancia por pista. Ahorra recursos y da a todas las voces el mismo espacio.
 \item \textbf{Cierre en la sala de control.} Al final, revise las lecturas de
   sonoridad (Integrado, Corto plazo, Pico real) y ajuste el volumen general con el
@@ -429,16 +439,16 @@ Sección & Tema de ayuda \\
 \hline
 Abrir el mezclador / tira de canal & \texttt{mixer-channel-strip} \\
 Orden de la cadena de inserción & \texttt{mixer-insert-chain} \\
-Envíos y buses auxiliares & \texttt{mixer-sends-buses} \\
+Envíos y retornos auxiliares & \texttt{mixer-sends-buses} \\
 Sala de control & \texttt{mixer-control-room} \\
 Reparto con el manual de mezcla & \texttt{mixer-manual-division} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Encontrar las tiras de canal y la cadena de dispositivos, explicar el orden de una señal, crear un bus auxiliar con un envío y saber dónde vive la monitorización maestra.
+\paragraph{Qué sabrás hacer} Encontrar las tiras de canal y la cadena de dispositivos, explicar el orden de una señal, crear un retorno auxiliar con un envío y saber dónde vive la monitorización maestra.
 
-\paragraph{Ejercicio práctico} Pulsa X para abrir el mezclador, inserta un ecualizador paramétrico en una pista y haz bypass/restaura una vez desde el rack de dispositivos; crea una pista de bus auxiliar, añade un envío desde la pista original y baja su ganancia; pulsa F4 para la sala de control y lee el nivel del bus maestro; por último restablece el fader maestro a 0 dB y confirma que los faders de pista no se movieron.
+\paragraph{Ejercicio práctico} Pulsa X para abrir el mezclador, inserta un ecualizador paramétrico en una pista y haz bypass/restaura una vez desde el rack de dispositivos; crea una pista de retorno auxiliar, añade un envío desde la pista original y baja su ganancia; pulsa F4 para la sala de control y lee el nivel del bus maestro; por último restablece el fader maestro a 0 dB y confirma que los faders de pista no se movieron.
 
 \section*{Lecturas complementarias}
 \begin{itemize}

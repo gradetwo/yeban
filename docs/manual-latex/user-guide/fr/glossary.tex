@@ -12,6 +12,7 @@
   \item[gel] Rendre une piste hors ligne en un signal audio précalculé (bake) et lire ensuite ce bake ; tant que la piste est gelée, les modifications de contenu sont verrouillées, tandis que le volume, le panoramique, le gain d'envoi, le mute et le solo restent réglables. 冻结。
   \item[bounce] Placer des clips audio déjà rendus sur une piste audio cible, en coupant automatiquement la piste source dans le même lot annulable. 原地并轨。
   \item[bus principal] La piste spéciale vers laquelle toutes les pistes sont sommées ; elle ne produit aucun fichier lors de l'exportation par stems, mais elle est nommée dans la liste des éléments ignorés. 主总线。
+  \item[piste de retour auxiliaire] Une piste qui reçoit et somme les envois (type du modèle AuxReturn) ; le libellé du menu de nouvelle piste est « + Nouvelle piste de bus auxiliaire ». Nombre illimité par projet ; ignorée par défaut à l'exportation des stems et exportée uniquement avec includeBuses: true explicite. 辅助返回轨。
   \item[clip] Un segment de notes MIDI ou d'audio sur la timeline. 片段。
   \item[section] Un segment structurel de l'arrangement ; modélisé par SectionV3. 节。
   \item[scène] Un ensemble de clips déclenchables ensemble ; modélisé par SceneV3. 场景。
