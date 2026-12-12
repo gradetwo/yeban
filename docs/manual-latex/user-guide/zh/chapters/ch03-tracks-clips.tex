@@ -584,13 +584,14 @@ GUI 已有冻结/解冻入口：菜单「冻结/解冻当前轨」与走带条 F
 
 \section{轨道文件夹与折叠}
 
-每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会把目标值一次性写到文件夹自身与其全部后代轨，并落在同一个撤销批里——所以父轨的 M 亮起时整组子轨会一起静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
+每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会在点击时把目标值一次性广播给文件夹自身与当时已存在的全部后代，并落在同一个撤销批里；这不是持续的组链接，之后新增／移入子轨或单独改子轨 M/S 会让父子状态失配，父轨灯亮不保证整组都静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。文件夹级 M/S 只在有子轨的轨道上生效；无子轨时 M/S 是普通单轨开关。键盘 M / S 始终只切换选中轨，不触发文件夹级传播；文件夹级 M/S 只能通过轨道头按钮（且该轨有子轨时）触发。
 
-显示父级存在轨道的 \texttt{folder\_id} 字段里（\texttt{project.rs}），\texttt{None} 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs}）。每条轨道至多一个父级，父子关系始终是一片森林。
+每条轨道有一个可选的显示父级字段（\texttt{folder\_id}，\texttt{project.rs}）；它指向另一条轨道时形成折叠关系，\texttt{None} 表示根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs}）。每条轨道至多一个父级；只要每个父级仍存在，父子关系就构成一片森林。父级只控制缩进和折叠隐藏，不改变轨道行序；拖拽重排不会移动子树。
 
 非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 的 \texttt{SetTrackFolder} 前置条件；\texttt{project.rs} 的悬空 \texttt{folder\_id} 检查，以及 \texttt{folder\_cycle\_path} 的判环检查）。
 
 设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有前两项会改变轨道列表。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
+当前版本不要删除仍有子轨的文件夹父轨；否则子轨会留下悬空父级，工程下次打开会报 \texttt{TrackNotFound}。
 
 \section{帮助主题映射}
 
