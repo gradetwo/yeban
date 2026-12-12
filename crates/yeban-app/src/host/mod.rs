@@ -314,25 +314,40 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     let pitch_range = roll_visible_pitch_window(ui);
     let scope = roll_scope(ui, view);
     let roll_base = roll_base_pitch(ui);
-    let allowed_clips: Option<std::collections::BTreeSet<&str>> = if scope.is_some() {
-        None
-    } else {
-        view.selected_track
+    let mut effective_scope = scope;
+    let mut allowed_clips: Option<std::collections::BTreeSet<&str>> = None;
+    if effective_scope.is_none()
+        && let Some(index) = view
+            .selected_track
             .as_deref()
             .and_then(|id| view.tracks.iter().position(|track| track.id == id))
-            .map(|index| {
-                view.clips
-                    .iter()
-                    .filter(|clip| clip.track_index == index)
-                    .map(|clip| clip.clip_id.as_str())
-                    .collect()
-            })
-    };
+    {
+        let mut iter = view
+            .clips
+            .iter()
+            .filter(|clip| clip.track_index == index)
+            .map(|clip| clip.clip_id.as_str());
+        match (iter.next(), iter.next()) {
+            (None, _) => {
+                allowed_clips = Some(std::collections::BTreeSet::new());
+            }
+            (Some(only), None) => {
+                effective_scope = Some(only);
+            }
+            (Some(first), Some(second)) => {
+                let mut set = std::collections::BTreeSet::new();
+                set.insert(first);
+                set.insert(second);
+                set.extend(iter);
+                allowed_clips = Some(set);
+            }
+        }
+    }
     let left = scroll_x.max(0.0);
     let indices = view.visible_note_indices_scoped_with_base_and_clips_boxed(
         scroll_x,
         roll_viewport_width,
-        scope,
+        effective_scope,
         allowed_clips.as_ref(),
         Some(pitch_range),
         roll_base,
@@ -350,9 +365,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         };
         if selected_count == 0 {
             let cur_note_sel = ui.get_note_selected();
-            let all_false =
-                cur_note_sel.row_count() == indices.len() && cur_note_sel.iter().all(|flag| !flag);
-            if !all_false {
+            if !update_model_in_place(&cur_note_sel, &indices, |c, _| !*c, |_| false) {
                 let flags = vec![false; indices.len()];
                 ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
             }
@@ -877,13 +890,17 @@ fn write_colors_if_changed(
     write(colors(next));
 }
 
-fn set_str_if_changed(current: SharedString, next: &str, write: impl FnOnce(SharedString)) {
+pub(super) fn set_str_if_changed(
+    current: SharedString,
+    next: &str,
+    write: impl FnOnce(SharedString),
+) {
     if current.as_str() != next {
         write(SharedString::from(next));
     }
 }
 
-fn set_val_if_changed<T: PartialEq>(current: T, next: T, write: impl FnOnce(T)) {
+pub(super) fn set_val_if_changed<T: PartialEq>(current: T, next: T, write: impl FnOnce(T)) {
     if current != next {
         write(next);
     }
