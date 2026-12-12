@@ -295,6 +295,8 @@ Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵
 时只排队到下一个边界。到点后应用该场景自己的速度覆盖；没有覆盖时跟随工程速度。
 当前场景以按钮高亮和列头读数标出。
 
+启动量化共九档，档位名与工程字段、线协议逐字相同（MCP 的 \texttt{launchQuantization} 只认这九个字符串）：\texttt{Off}（界面「不量化」，立即生效）、\texttt{Bar}（「1 小节」）、\texttt{TwoBars}（「2 小节」）、\texttt{FourBars}（「4 小节」）、\texttt{EightBars}（「8 小节」）、\texttt{HalfBeat}（「1/2 拍」）、\texttt{QuarterBeat}（「1/4 拍」）、\texttt{EighthBeat}（「1/8 拍」）、\texttt{SixteenthBeat}（「1/16 拍」）。小节档等到下一条小节线，2/4/8 小节档等到下一次对应倍数的线；拍档等到拍内下一个对应细分的边界。缺省档是「1 小节」；名字写错会被 MCP 整条拒绝并回列九个允许值（\texttt{unknownLaunchQuantization}）。
+
 当前版本的一次整行启动只执行「速度覆盖＋当前场景读数」这一条引擎语义，不会自动
 激发该场景行里的所有槽位，也不会停止其它场景里已经在响的片段；要听某一格里的片段，
 仍要点那一格逐格激发。当前场景只是会话读数，不写进工程文件、不进撤销栈；重开工程

@@ -128,6 +128,14 @@ MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{
 
 段落的写入形态只有两个：\texttt{setSection} 与 \texttt{removeSection}。\texttt{setSection} 的载荷带 \texttt{create=true} 时新建段落，身份与已有段落冲突会被拒绝；不带 \texttt{create} 时按 \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} 逐键合并，只改给出的键，\texttt{color} 给 \texttt{null} 即清空色标——改名与移动边界都走这条 patch 路径。\texttt{removeSection} 按 \texttt{sectionId} 或 \texttt{sectionName} 二选一删除段落，两者并存会被拒绝。段落区间只校验结束 tick 大于起始 tick：起止可落在任意 tick，不要求对齐小节，段落之间可以重叠、也可以留空隙；重叠处按段落身份顺序叠画，后画的盖住先画的。
 
+\subsection{咔哒声参数、拨开关与 MCP 走带配置}
+
+咔哒声在构造期就算好波形，播放侧只做位置比对与乘加。四个参数都是常量、界面不暴露：基频 1000 Hz（\texttt{CLICK\_HZ}）、时长 4 ms（\texttt{CLICK\_MS}，按采样率换算后钳在 1 到 1024 帧）、强拍（小节第一拍）增益 0.5（\texttt{STRONG\_GAIN}）、弱拍增益 0.25（\texttt{WEAK\_GAIN}）。强弱比固定为 2:1，不可调；能调的只有走带栏的节拍器音量（0--100），它是总增益、同时缩放强弱两档。一个量子内最多触发 4 拍（\texttt{MAX\_BEATS\_PER\_QUANTUM}），更密的拍号不会让同一个量子响更多次。
+
+拨节拍器开关走的是「停走带 → 按新开关重载工程 → 把走带摆回原位」：原来在播放就继续播放并回到原位置，原来停着就保持停止；录音中拨开关会先停下、不会自动续录。恢复位置允许有界漂移，上限 16 tick（\texttt{MAX\_RESTORE\_DRIFT\_TICKS}）；本版界面不给这一读数，开关只按成败拨过去，界面上看不到漂移量。
+
+MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronome}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而节拍器音量恒定取缺省 100——也就是一次 \texttt{setTransportConfig} 会把用户调过的音量重置回 100。\texttt{countInBars} 接受 0--255 的整数并原样写进工程，没有 0--2 的夹取；界面上的预备拍键只在 0 → 1 → 2 → 0 之间循环，所以 3 及以上的值只能经 MCP 写入，保存与录音都按写入值执行。这两处行为本版尚未改变。
+
 \subsection{段落带怎么读}
 
 编曲区顶部、标尺上方有一条段落带（高 18 像素）：它只画曲式段落，不画音频。工程里

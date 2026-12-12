@@ -335,6 +335,8 @@ déjà, la demande attend la prochaine limite. À la limite, l'override de tempo
 est appliqué ; sans override, le tempo du projet est conservé. La scène courante est
 signalée par le bouton en surbrillance et par l'affichage dans l'en-tête de colonne.
 
+La quantification du lancement compte neuf crans dont les noms sont, caractère pour caractère, ceux du champ de projet et du protocole (MCP \texttt{launchQuantization} n'accepte que ces neuf chaînes) : \texttt{Off} (« Désactivé », immédiat), \texttt{Bar} (« 1 mesure »), \texttt{TwoBars} (« 2 mesures »), \texttt{FourBars} (« 4 mesures »), \texttt{EightBars} (« 8 mesures »), \texttt{HalfBeat} (« 1/2 temps »), \texttt{QuarterBeat} (« 1/4 temps »), \texttt{EighthBeat} (« 1/8 temps »), \texttt{SixteenthBeat} (« 1/16 temps »). Les crans en mesures attendent la ligne de mesure suivante ; ceux de 2/4/8 mesures, la ligne suivante à ce multiple ; les crans en temps, la prochaine limite de la subdivision correspondante dans le temps. Le cran par défaut est « 1 mesure » ; un nom mal orthographié est refusé en bloc par MCP, qui renvoie les neuf valeurs admises (\texttt{unknownLaunchQuantization}).
+
 Dans la version actuelle, un lancement de ligne n'exécute que l'override de tempo et
 l'affichage de la scène courante. Il ne déclenche pas automatiquement tous les
 emplacements de cette ligne et n'arrête pas les clips déjà en lecture dans d'autres

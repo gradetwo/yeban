@@ -338,6 +338,8 @@ nesse ponto; se já estiver tocando, o pedido espera o próximo limite. No limit
 de andamento da cena é aplicado; sem override, o andamento do projeto é mantido. A cena
 atual é marcada pelo botão realçado e pela leitura no cabeçalho da coluna.
 
+A quantização do lançamento tem nove níveis cujos nomes coincidem letra por letra com o campo do projeto e o protocolo (MCP \texttt{launchQuantization} só aceita estas nove cadeias): \texttt{Off} («Desligado», imediato), \texttt{Bar} («1 compasso»), \texttt{TwoBars} («2 compassos»), \texttt{FourBars} («4 compassos»), \texttt{EightBars} («8 compassos»), \texttt{HalfBeat} («1/2 tempo»), \texttt{QuarterBeat} («1/4 tempo»), \texttt{EighthBeat} («1/8 tempo»), \texttt{SixteenthBeat} («1/16 tempo»). Os níveis de compasso esperam a próxima linha de compasso; os de 2/4/8 compassos, a próxima linha nesse múltiplo; os de tempo, o próximo limite da subdivisão correspondente dentro do tempo. O nível padrão é «1 compasso»; um nome escrito errado é recusado por inteiro pelo MCP, que devolve os nove valores permitidos (\texttt{unknownLaunchQuantization}).
+
 Na versão atual, um disparo de linha executa apenas o override de andamento e a leitura
 da cena atual. Ele não dispara automaticamente todos os slots daquela linha nem para
 clipes que já estejam tocando em outras cenas. Para ouvir um clipe de uma célula, clique

@@ -350,6 +350,8 @@ die Anfrage bis zur nächsten Grenze. Zur Grenze wird das eigene Tempo-Override 
 angewendet; ohne Override bleibt das Projekt-Tempo erhalten. Die aktuelle Szene wird
 durch Hervorhebung der Schaltfläche und die Anzeige im Spaltenkopf markiert.
 
+Die Start-Quantisierung hat neun Stufen, deren Namen Zeichen für Zeichen den Feld- und Leitungswerten entsprechen (MCP-\texttt{launchQuantization} akzeptiert nur diese neun Zeichenketten): \texttt{Off} („Aus“, sofort), \texttt{Bar} („1 Takt“), \texttt{TwoBars} („2 Takte“), \texttt{FourBars} („4 Takte“), \texttt{EightBars} („8 Takte“), \texttt{HalfBeat} („1/2 Schlag“), \texttt{QuarterBeat} („1/4 Schlag“), \texttt{EighthBeat} („1/8 Schlag“), \texttt{SixteenthBeat} („1/16 Schlag“). Taktstufen warten auf die nächste Taktlinie, die 2/4/8-Takt-Stufen auf die nächste Linie im jeweiligen Vielfachen; Schlagstufen warten auf die nächste passende Unterteilung innerhalb des Schlags. Die Vorgabestufe ist „1 Takt“; ein falsch geschriebener Name wird von MCP als Ganzes abgelehnt, das dabei die neun erlaubten Werte auflistet (\texttt{unknownLaunchQuantization}).
+
 In der aktuellen Version führt ein Zeilenstart nur das Tempo-Override und die Anzeige
 der aktuellen Szene aus. Er löst nicht automatisch alle Slots dieser Szenenzeile aus und
 stoppt auch keine Clips, die in anderen Szenen bereits laufen. Um einen Clip in einer

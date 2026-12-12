@@ -340,6 +340,8 @@ playing the request waits in the queue for the next boundary. At the boundary th
 own tempo override is applied; without an override the project tempo is kept. The current
 scene is marked by the button highlight and the column-header readout.
 
+Launch quantization has nine levels whose names match the project field and the wire protocol character for character (MCP \texttt{launchQuantization} accepts only these nine strings): \texttt{Off} (labelled ``Off'', takes effect immediately), \texttt{Bar} (``1 bar''), \texttt{TwoBars} (``2 bars''), \texttt{FourBars} (``4 bars''), \texttt{EightBars} (``8 bars''), \texttt{HalfBeat} (``1/2 beat''), \texttt{QuarterBeat} (``1/4 beat''), \texttt{EighthBeat} (``1/8 beat''), \texttt{SixteenthBeat} (``1/16 beat''). Bar levels wait for the next bar line, 2/4/8-bar levels wait for the next line at that multiple; beat levels wait for the next matching subdivision inside the beat. The default level is ``1 bar''; a misspelled name is rejected by MCP as a whole, which then lists the nine allowed values (\texttt{unknownLaunchQuantization}).
+
 In the current version a row launch executes only the tempo override and current-scene
 readout; it does not automatically fire every slot in that scene row, nor stop clips that
 are already playing in other scenes. To hear a clip in a cell, click that cell to fire it

@@ -344,6 +344,10 @@ escena; sin ella se mantiene el tempo del proyecto. La escena actual se marca co
 botón resaltado y la lectura del encabezado de columna.
 
 En la versión actual, un lanzamiento de fila solo ejecuta la sobreescritura de tempo y la
+
+La cuantización del lanzamiento tiene nueve niveles cuyos nombres coinciden letra por letra con el campo del proyecto y el protocolo (MCP \texttt{launchQuantization} solo acepta estas nueve cadenas): \texttt{Off} («Desactivado», inmediato), \texttt{Bar} («1 compás»), \texttt{TwoBars} («2 compases»), \texttt{FourBars} («4 compases»), \texttt{EightBars} («8 compases»), \texttt{HalfBeat} («1/2 pulso»), \texttt{QuarterBeat} («1/4 pulso»), \texttt{EighthBeat} («1/8 pulso»), \texttt{SixteenthBeat} («1/16 pulso»). Los niveles de compás esperan la siguiente línea de compás; los de 2/4/8 compases, la siguiente línea en ese múltiplo; los de pulso, el siguiente límite de la subdivisión correspondiente dentro del pulso. El nivel predeterminado es «1 compás»; un nombre mal escrito se rechaza entero desde MCP, que devuelve los nueve valores permitidos (\texttt{unknownLaunchQuantization}).
+
+En la versión actual, un lanzamiento de fila solo ejecuta la afinación de tempo y la
 lectura de la escena actual. No dispara automáticamente todas las ranuras de esa fila ni
 detiene clips que ya suenan en otras escenas. Para escuchar un clip de una celda, pulsa
 esa celda para dispararlo individualmente. La escena actual es solo una lectura de
