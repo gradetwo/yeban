@@ -179,13 +179,17 @@ Compressão não é só «quanto». Com os mesmos ajustes, a compressão serial 
 \textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência da indústria e fundamento} & \textbf{Acesso no Yeban} \\
 \midrule
 Um único compressor serial & Poucos ajustes, comportamento previsível; bom para estabilizar primeiro a dinâmica geral. & Pode achatar transientes e detalhes; ajustes fortes causam pumping. & Comum no controle básico de voz e ritmo; seu fundamento é a compressão serial como controlador principal padrão. & Um Compressor na faixa; comece apenas com threshold e ratio. \\
-Vários estágios seriais & Cada estágio faz só um pouco; a soma é mais suave, e picos e sustain podem ser tratados separadamente. & Os parâmetros interagem e são mais difíceis de depurar; uma cadeia longa acumula latência e cor. & Comum em buses e master: vários estágios suaves em vez de um forte; seu fundamento é a dinâmica progressiva de bus. & Vários Compressors em uma faixa; dê a cada estágio um único trabalho. \\
+Vários estágios seriais & Cada estágio faz só um pouco; a soma é mais suave, e picos e sustain podem ser tratados separadamente. & Os parâmetros interagem e são mais difíceis de depurar; uma cadeia longa acumula latência e cor. & Comum em buses e master: vários estágios suaves em vez de um forte; seu fundamento é a dinâmica progressiva de bus. & Distribua os estágios em faixas, buses ou retornos; o segundo Compressor na mesma faixa é ignorado. \\
 Compressão paralela & Mantém transientes e detalhes enquanto adiciona densidade; útil em vozes e baterias. & Precisa de um retorno auxiliar para o mix dry/wet; verifique fase, nível e latência. & Comum no processamento de vozes e baterias do pop moderno e do rock; seu fundamento é a prática estabelecida da compressão paralela. & Envie para um retorno auxiliar para o mix; não há botão dedicado à compressão paralela nem comando para duplicar faixas. \\
 \bottomrule
 \end{tabular}
 \caption{Compressão serial e paralela}
 \label{tab:mix-serial-parallel}
 \end{table}
+
+\subsection{Só o primeiro Compressor de uma faixa atua}
+
+Um segundo Compressor ou posterior na cadeia de inserção da mesma faixa não funciona em série: apenas a primeira tira de canal processa; os aparelhos seguintes continuam listados e suas luzes de bypass funcionam, mas o sinal nunca chega a eles. A compressão serial real de vários estágios precisa colocar cada estágio em uma faixa separada, um retorno auxiliar ou o bus master, como registrado no capítulo~\ref{ch:export-sharing}. A compressão paralela passa por um retorno auxiliar: a faixa de origem já precisa ter uma aresta de saída para o bus master ou para um retorno auxiliar; uma faixa ligada só por um envio, sem saída principal, não é somada como sinal seco, então o retorno leva apenas o sinal molhado. Envios não têm escolha pré/pós-fader; o equilíbrio seco/molhado é definido por dois estágios, o ganho de envio e o fader do retorno, e o ganho de envio é automatizável por aresta, assim como o fader do retorno. Se a cadeia de retorno adicionar fita ou plug-ins, a reprodução em tempo real não compensa o atraso seco/molhado (pode haver filtragem em pente), enquanto a renderização offline aplica PDC; para alinhamento exato use um aparelho \texttt{sample\_delay}. O \texttt{mix} do clipper é a proporção paralela seca/molhada interna do aparelho (capítulo~\ref{chap:modulation-coloration}); não é um compressor nem um caminho de compressão paralela.
 
 \noindent\textbf{Conclusão:} serial para estabilidade, paralela para preservar transientes; ao usar ambas, primeiro a base serial e depois adicione densidade paralela.
 

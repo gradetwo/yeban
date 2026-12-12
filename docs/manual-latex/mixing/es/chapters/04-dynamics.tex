@@ -141,13 +141,17 @@ La compresión no es solo «cuánto». Con los mismos ajustes, la compresión en
 \textbf{Enfoque} & \textbf{Ventajas} & \textbf{Coste / límite} & \textbf{Preferencia de la industria y fundamento} & \textbf{Acceso en Yeban} \\
 \midrule
 Un solo compresor en serie & Pocos ajustes, comportamiento predecible; bueno para estabilizar primero la dinámica general. & Puede aplanar transitorios y detalles; los ajustes fuertes bombean. & Común para el control básico de voz y ritmo; su fundamento es la compresión en serie como controlador principal estándar. & Un Compressor en la pista; empiece solo con el umbral y la ratio. \\
-Varias etapas en serie & Cada etapa hace solo un poco; el conjunto es más suave, y los picos y el sustain pueden tratarse por separado. & Los parámetros interactúan y son más difíciles de depurar; una cadena larga acumula latencia y color. & Común en buses y máster: varias etapas suaves en lugar de una fuerte; su fundamento es la dinámica progresiva de bus. & Varios Compressor en una pista; asigne a cada etapa un solo trabajo. \\
+Varias etapas en serie & Cada etapa hace solo un poco; el conjunto es más suave, y los picos y el sustain pueden tratarse por separado. & Los parámetros interactúan y son más difíciles de depurar; una cadena larga acumula latencia y color. & Común en buses y máster: varias etapas suaves en lugar de una fuerte; su fundamento es la dinámica progresiva de bus. & Reparta las etapas entre pistas, buses o retornos; el segundo Compressor de una misma pista se ignora. \\
 Compresión en paralelo & Conserva transitorios y detalles mientras añade densidad; útil en voces y baterías. & Necesita un retorno auxiliar para la mezcla dry/wet; compruebe la fase, el nivel y la latencia. & Común en el procesamiento de voces y baterías del pop moderno y el rock; su fundamento es la práctica establecida de la compresión en paralelo. & Envíe a un retorno auxiliar para la mezcla; no hay un botón dedicado a la compresión en paralelo ni un comando para duplicar pistas. \\
 \bottomrule
 \end{tabular}
 \caption{Compresión en serie y en paralelo}
 \label{tab:mix-serial-parallel}
 \end{table}
+
+\subsection{Solo el primer Compressor de una pista actúa}
+
+Un segundo Compressor o posterior en la cadena de inserción de la misma pista no funciona en serie: solo procesa la primera tira de canal; los demás dispositivos siguen listados y sus luces de bypass siguen funcionando, pero la señal nunca llega a ellos. La compresión en serie real de varias etapas debe repartir cada etapa en una pista distinta, un retorno auxiliar o el bus master, como se registra en el capítulo~\ref{ch:export-sharing}. La compresión paralela va por un retorno auxiliar: la pista fuente debe tener ya una arista de salida al bus master o a un retorno auxiliar; una pista conectada solo con un envío y sin salida principal no se suma como señal seca, así que el retorno solo lleva señal húmeda. Los envíos no tienen elección pre/post-fader; el equilibrio seco/húmedo lo fijan dos etapas, la ganancia de envío y el fader del retorno, y la ganancia de envío es automatizable por arista, igual que el fader del retorno. Si la cadena del retorno añade cinta o complementos, la reproducción en tiempo real no compensa el retardo seco/húmedo (puede haber filtrado en peine), mientras que el render offline aplica PDC; para una alineación exacta use un dispositivo \texttt{sample\_delay}. El \texttt{mix} del clipper es la proporción paralela seco/húmedo interna del dispositivo (capítulo~\ref{chap:modulation-coloration}); no es un compresor ni una vía de compresión paralela.
 
 \noindent\textbf{Conclusión:} en serie para la estabilidad, en paralelo para preservar los transitorios; si usa ambas, primero la base en serie y luego añada densidad en paralelo.
 

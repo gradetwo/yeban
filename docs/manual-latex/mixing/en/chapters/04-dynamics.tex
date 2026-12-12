@@ -142,13 +142,17 @@ Compression is not only “how much”. With the same settings, serial and paral
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
 Single serial compressor & Few settings, predictable behaviour; good for stabilising overall dynamics first. & Can flatten transients and detail; heavy settings pump. & Common for basic vocal and rhythm control; basis is serial compression as the standard primary controller. & One Compressor on the track; start with threshold and ratio only. \\
-Multiple serial stages & Each stage does a little; the sum is smoother, and peaks and sustain can be handled separately. & Parameters interact and are harder to debug; a long chain accumulates latency and colour. & Common on buses and masters: several gentle stages instead of one heavy stage; basis is progressive bus dynamics. & Multiple Compressors on one track; give each stage one job. \\
+Multiple serial stages & Each stage does a little; the sum is smoother, and peaks and sustain can be handled separately. & Parameters interact and are harder to debug; a long chain accumulates latency and colour. & Common on buses and masters: several gentle stages instead of one heavy stage; basis is progressive bus dynamics. & Split stages across tracks, buses or returns; a second Compressor on one track is ignored. \\
 Parallel compression & Keeps transients and detail while adding density; useful on vocals and drums. & Needs an auxiliary return for the dry/wet blend; check phase, level and latency. & Common in modern pop and rock vocal/drum processing; basis is standard parallel-compression practice. & Send to an auxiliary return for the blend; there is no dedicated parallel-compression button and no duplicate-track command. \\
 \bottomrule
 \end{tabular}
 \caption{Serial and parallel compression}
 \label{tab:mix-serial-parallel-en}
 \end{table}
+
+\subsection{Only the first Compressor on a track is active}
+
+A second or later Compressor in the same track's insert chain does not run in series: only the first channel strip processes audio; later devices are still listed and their bypass lamps still work, but the signal never reaches them. True multi-stage serial compression must place each stage on a separate track, aux return or the master bus, matching the registration in Chapter~\ref{ch:export-sharing}. Parallel compression goes through an aux return: the source track must already have an output edge to the master bus or to an aux return; a track wired only with a Send and no main output is not summed as dry signal, so the return carries wet signal only. Sends have no pre/post-fader choice; the dry/wet balance is set by two stages, the send gain and the return fader, and the send gain is automatable per edge, as is the return fader. When the return chain adds tape or plug-ins, real-time playback does not compensate the dry/wet delay (comb filtering is possible), while offline rendering applies PDC; use a \texttt{sample\_delay} device when exact alignment matters. The clipper's \texttt{mix} is the device's internal dry/wet parallel ratio (Chapter~\ref{chap:modulation-coloration}); it is not a compressor and is not a parallel-compression path.
 
 \noindent\textbf{Takeaway:} serial for stability, parallel to preserve transients; when using both, set the serial foundation first, then add parallel density.
 

@@ -141,13 +141,17 @@ Kompression ist nicht nur „wie viel“. Bei gleichen Einstellungen leisten ser
 \textbf{Ansatz} & \textbf{Vorteile} & \textbf{Kosten / Grenzen} & \textbf{Branchenpraxis und Grundlage} & \textbf{Zugang in Yeban} \\
 \midrule
 Ein einzelner serieller Kompressor & Wenige Einstellungen, vorhersehbares Verhalten; gut, um zuerst die Gesamtdynamik zu stabilisieren. & Kann Transienten und Details einebnen; starke Einstellungen pumpen. & Üblich für die grundlegende Stimm- und Rhythmus-Kontrolle; Grundlage ist die serielle Kompression als standardmäßiger Hauptregler. & Ein Compressor auf der Spur; beginnen Sie nur mit Threshold und Ratio. \\
-Mehrere serielle Stufen & Jede Stufe macht nur ein wenig; die Summe ist glatter, und Spitzen und Sustain können getrennt behandelt werden. & Parameter beeinflussen sich gegenseitig und sind schwerer zu debuggen; eine lange Kette sammelt Latenz und Färbung an. & Üblich auf Bussen und im Mastering: mehrere sanfte Stufen statt einer starken; Grundlage ist die progressive Bus-Dynamik. & Mehrere Compressors auf einer Spur; jede Stufe bekommt eine Aufgabe. \\
+Mehrere serielle Stufen & Jede Stufe macht nur ein wenig; die Summe ist glatter, und Spitzen und Sustain können getrennt behandelt werden. & Parameter beeinflussen sich gegenseitig und sind schwerer zu debuggen; eine lange Kette sammelt Latenz und Färbung an. & Üblich auf Bussen und im Mastering: mehrere sanfte Stufen statt einer starken; Grundlage ist die progressive Bus-Dynamik. & Stufen auf Spuren, Busse oder Returns verteilen; ein zweiter Compressor auf derselben Spur wird ignoriert. \\
 Parallele Kompression & Behält Transienten und Details bei und fügt Dichte hinzu; nützlich für Stimmen und Schlagzeug. & Braucht einen Aux-Return für den Dry/Wet-Mix; Phase, Pegel und Latenz prüfen. & Üblich in der modernen Pop- und Rock-Verarbeitung von Stimmen und Schlagzeug; Grundlage ist die etablierte Praxis der parallelen Kompression. & Über einen Aux-Return für den Mix ansteuern; es gibt keinen eigenen Knopf für parallele Kompression und keinen Befehl zum Duplizieren von Spuren. \\
 \bottomrule
 \end{tabular}
 \caption{Serielle und parallele Kompression}
 \label{tab:mix-serial-parallel}
 \end{table}
+
+\subsection{Nur der erste Compressor einer Spur wirkt}
+
+Ein zweiter oder weiterer Compressor in der Insert-Kette derselben Spur läuft nicht in Reihe: Nur der erste Kanalzug verarbeitet das Signal; spätere Geräte bleiben gelistet und ihre Bypass-Lampen funktionieren, doch das Signal erreicht sie nie. Echte mehrstufige Serienkompression muss jede Stufe auf eine eigene Spur, einen Aux-Return oder den Master-Bus legen, wie in Kapitel~\ref{ch:export-sharing} dokumentiert. Parallele Kompression läuft über einen Aux-Return: Die Quellspur braucht bereits eine Ausgangsverbindung zum Master-Bus oder zu einem Aux-Return; eine Spur nur mit Send und ohne Hauptausgang wird nicht als Dry-Signal summiert, der Return enthält also nur Wet. Sends haben keine Pre/Post-Fader-Wahl; das Dry/Wet-Verhältnis bestimmen zwei Stufen, Send-Gain und Return-Fader, und der Send-Gain ist pro Kante automatisierbar, der Return-Fader ebenfalls. Legt die Return-Kette Tape oder Plug-ins auf, kompensiert die Echtzeitwiedergabe die Dry/Wet-Verzögerung nicht (Kammfilter möglich), während das Offline-Rendering PDC anwendet; für exakte Ausrichtung ein \texttt{sample\_delay}-Gerät verwenden. Der \texttt{mix} des Clippers ist das interne Dry/Wet-Parallelverhältnis des Geräts (Kapitel~\ref{chap:modulation-coloration}); er ist kein Compressor und kein Weg zur parallelen Kompression.
 
 \noindent\textbf{Fazit:} Seriell für Stabilität, parallel für den Erhalt der Transienten; bei beidem zuerst die serielle Grundlage legen, dann parallele Dichte hinzufügen.
 
