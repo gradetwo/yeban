@@ -67,14 +67,21 @@ impl ExportContainer {
     }
 }
 
-/// 由输出文件名的后缀推导有损容器：`.mp3` / `.ogg`（大小写不敏感）。
+/// 由输出文件名的后缀推导容器：`.flac` / `.mp3` / `.ogg` / `.bw64`（大小写不敏感）。
+///
+/// `T-FIX-2016544`（裁决 3621 O-02）：`.bw64` 曾被漏掉 ⇒ 落回调用方给的缺省容器
+/// （通常是 `Wav`），`--export-wav out.bw64` 会写出一个**普通的 RIFF/WAVE**。
+/// 这里补齐映射；`.rf64` / `.wav` / `.wave` 仍返回 `None` ——
+/// `Wav` 容器在超过 4 GiB 时由 [`yeban_render::rf64`] 自动升级成 RF64，
+/// 所以 `.rf64` 落回 `Wav` 是正确语义，不是降级。
 #[must_use]
-pub fn lossy_container_for_path(path: &std::path::Path) -> Option<ExportContainer> {
+pub fn container_for_export_suffix(path: &std::path::Path) -> Option<ExportContainer> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
         "mp3" => Some(ExportContainer::Mp3),
         "ogg" => Some(ExportContainer::Ogg),
         "flac" => Some(ExportContainer::Flac),
+        "bw64" => Some(ExportContainer::Bw64),
         _ => None,
     }
 }
@@ -756,6 +763,14 @@ pub enum WavExportError {
     },
     /// ⭐ **插件装载／激活失败**（T-FIX-338）：路径门、宿主加载、状态恢复、
     Plugin(String),
+    /// ⭐ `T-FIX-2016544`（裁决 3621 F-03）：位深 × 容器组合不受支持
+    /// （当前只有 `32f` + `FLAC`）。请求被**响亮拒绝**，目标文件一位不动。
+    BitDepthNotSupported {
+        /// 请求的容器。
+        container: ExportContainer,
+        /// 请求的位深。
+        bit_depth: BitDepth,
+    },
     /// 导出率和工程率不同，无法按请求速率正确解释引擎生成的帧。
     SampleRateMismatch {
         /// 请求的 WAV 采样率（Hz）。
@@ -778,6 +793,7 @@ impl WavExportError {
             | Self::Loudness(_)
             | Self::Plugin(_)
             | Self::PathTooLong { .. }
+            | Self::BitDepthNotSupported { .. }
             | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
             Self::Cancelled => crate::export_failure_code::UNMAPPED_EXPORT_CODE,
         }
@@ -795,6 +811,22 @@ impl core::fmt::Display for WavExportError {
             Self::Sfz(reason) => write!(formatter, "SFZ 解码失败: {reason}"),
             Self::Loudness(reason) => write!(formatter, "响度归一化失败: {reason}"),
             Self::Plugin(reason) => write!(formatter, "{reason}"),
+            Self::BitDepthNotSupported {
+                container,
+                bit_depth,
+            } => write!(
+                formatter,
+                "导出被拒绝：{} 只接受 16 / 24 位整数 PCM，不写 {}；\
+                 请改选 16 / 24 位，或把容器换成 WAV / BW64 —— \
+                 本程序不会把它悄悄降成 16 位写进 {}。",
+                container.name(),
+                match bit_depth {
+                    BitDepth::Int16 => "16 位",
+                    BitDepth::Int24 => "24 位",
+                    BitDepth::Float32 => "32f",
+                },
+                container.name()
+            ),
             Self::SampleRateMismatch { requested, project } => write!(
                 formatter,
                 "导出采样率 {requested} Hz 与工程采样率 {project} Hz 不一致。请按工程率 {project} Hz 导出；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
@@ -1287,7 +1319,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
             }
         }
     }
-    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
+    let planned_container = container_for_export_suffix(path).unwrap_or(options.container);
     if planned_container == ExportContainer::Wav {
         preflight_wav_target(target).map_err(map_wav_publish_error)?;
     }
@@ -1639,7 +1671,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         }
     }
     let mut options = options;
-    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
+    let planned_container = container_for_export_suffix(path).unwrap_or(options.container);
     if planned_container == ExportContainer::Wav {
         preflight_wav_target(target).map_err(map_wav_publish_error)?;
     }
@@ -1909,6 +1941,25 @@ fn write_interleaved_wav_to_target(
     )
 }
 
+/// `T-FIX-2016544`（裁决 3621 F-03）：位深 × 容器组合的**响亮拒绝门**。
+///
+/// FLAC 编码器只有 16 / 24 位两条路，没有 32-bit float。此前 `Float32` 与
+/// `Int16` 共用 `encode_flac_pcm16`，32f 被静默 `.round()` 成 16 位 —— 同时
+/// 违反手册的「32f 原样透传」与「绝不静默换一个位深」。此门在任何字节落地前
+/// 拦下该组合（错误码 `INVALID_PARAMETER_RANGE`），目标文件一位不动。
+pub fn ensure_bit_depth_supported(
+    container: ExportContainer,
+    bit_depth: BitDepth,
+) -> Result<(), WavExportError> {
+    if container == ExportContainer::Flac && bit_depth == BitDepth::Float32 {
+        return Err(WavExportError::BitDepthNotSupported {
+            container,
+            bit_depth,
+        });
+    }
+    Ok(())
+}
+
 /// 与 [`write_interleaved_wav_to_target`] 同一份量化器/抖动；`Bw64` 走
 #[allow(clippy::too_many_arguments)]
 fn write_interleaved_wav_to_target_with_adm(
@@ -1921,6 +1972,7 @@ fn write_interleaved_wav_to_target_with_adm(
     container: ExportContainer,
     adm: Option<&AdmMetadata>,
 ) -> Result<(u64, u16, Option<String>), WavExportError> {
+    ensure_bit_depth_supported(container, bit_depth)?;
     if container.is_lossy() {
         if let Some(_metadata) = adm {
             return Err(WavExportError::Write(
@@ -1964,13 +2016,15 @@ fn write_interleaved_wav_to_target_with_adm(
             write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
         }
         ExportContainer::Flac => {
+            // 32f 已在入口被拒（见上）；这里只剩 16 / 24 位两条真实编码路径。
             let flac_bytes = match bit_depth {
                 BitDepth::Int24 => {
                     yeban_render::flac::encode_flac_pcm24(samples, sample_rate, channels)
                 }
-                BitDepth::Int16 | BitDepth::Float32 => {
+                BitDepth::Int16 => {
                     yeban_render::flac::encode_flac_pcm16(samples, sample_rate, channels)
                 }
+                BitDepth::Float32 => unreachable!("32f + FLAC 已在入口被响亮拒绝"),
             }
             .map_err(|error| WavExportError::Write(error.to_string()))?;
             write_lossy_to_target(target, &flac_bytes)?
@@ -1982,11 +2036,19 @@ fn write_interleaved_wav_to_target_with_adm(
     let bytes = std::fs::metadata(target.path())
         .map_err(|error| WavExportError::Io(error.to_string()))?
         .len();
-    Ok((
-        bytes,
-        format.bits_per_sample,
-        durability.warning().map(str::to_owned),
-    ))
+    // T-FIX-2016544（裁决 3621 F-03）：回执位深必须是**实际写出**的位深，
+    // 不能拿 `format_of(&buffer)` 的请求值充数（FLAC 走自己的量化器）。
+    let written_bits = match container {
+        ExportContainer::Flac => match bit_depth {
+            BitDepth::Int24 => 24,
+            BitDepth::Int16 | BitDepth::Float32 => 16,
+        },
+        ExportContainer::Wav | ExportContainer::Bw64 => format.bits_per_sample,
+        ExportContainer::Mp3 | ExportContainer::Ogg => {
+            unreachable!("有损编码分支已在量化之前返回")
+        }
+    };
+    Ok((bytes, written_bits, durability.warning().map(str::to_owned)))
 }
 
 /// 写有损编码（MP3 / OGG）：临时同目录文件 → `sync_all` → 发布（与 BW64 同一条范式）。
@@ -2109,4 +2171,86 @@ fn write_bw64_to_target(
     }
     outcome?;
     Ok(WavDurability::Durable)
+}
+
+#[cfg(test)]
+mod t2016544_tests {
+    use super::*;
+
+    #[test]
+    fn float32_flac_is_rejected_without_writing_bytes() {
+        let dir = std::env::temp_dir().join(format!("yeban-t2016544-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("master.flac");
+        let samples = vec![0.25_f32, -0.5, 0.75, -1.0];
+        let error = write_interleaved_wav_to_target_with_adm(
+            WavWriteTarget::CreateNew(&path),
+            &samples,
+            2,
+            48_000,
+            1,
+            BitDepth::Float32,
+            ExportContainer::Flac,
+            None,
+        )
+        .expect_err("32f + FLAC 必须被拒绝");
+        assert!(matches!(
+            error,
+            WavExportError::BitDepthNotSupported {
+                container: ExportContainer::Flac,
+                bit_depth: BitDepth::Float32,
+            }
+        ));
+        assert_eq!(error.code(), "INVALID_PARAMETER_RANGE");
+        let text = error.to_string();
+        assert!(text.contains("FLAC"), "{text}");
+        assert!(text.contains("32f"), "{text}");
+        assert!(!path.exists(), "拒绝时不得留下任何字节");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn flac_still_accepts_16_and_24_and_reports_written_depth() {
+        let dir = std::env::temp_dir().join(format!("yeban-t2016544-ok-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let samples = vec![0.25_f32, -0.5, 0.75, -1.0];
+        for (depth, expected) in [(BitDepth::Int16, 16_u16), (BitDepth::Int24, 24)] {
+            let path = dir.join(format!("master-{expected}.flac"));
+            let (bytes, bits, _warning) = write_interleaved_wav_to_target_with_adm(
+                WavWriteTarget::CreateNew(&path),
+                &samples,
+                2,
+                48_000,
+                1,
+                depth,
+                ExportContainer::Flac,
+                None,
+            )
+            .expect("16/24 位 FLAC 必须成功");
+            assert!(bytes > 0);
+            assert_eq!(bits, expected, "回执位深必须是实际写出的位深");
+        }
+        assert!(ensure_bit_depth_supported(ExportContainer::Wav, BitDepth::Float32).is_ok());
+        assert!(ensure_bit_depth_supported(ExportContainer::Bw64, BitDepth::Float32).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bw64_suffix_maps_to_bw64_container() {
+        use std::path::Path;
+        assert_eq!(
+            container_for_export_suffix(Path::new("/tmp/out.BW64")),
+            Some(ExportContainer::Bw64)
+        );
+        assert_eq!(
+            container_for_export_suffix(Path::new("/tmp/out.flac")),
+            Some(ExportContainer::Flac)
+        );
+        // .rf64 / .wav 由 Wav 容器承载（>4 GiB 时自动升级 RF64）。
+        assert_eq!(
+            container_for_export_suffix(Path::new("/tmp/out.rf64")),
+            None
+        );
+        assert_eq!(container_for_export_suffix(Path::new("/tmp/out.wav")), None);
+    }
 }

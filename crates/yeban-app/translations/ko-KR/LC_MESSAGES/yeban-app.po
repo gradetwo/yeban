@@ -3574,6 +3574,9 @@ msgstr "ADM 데이터 디렉터리(axml/bxml/sxml/chna 파일명이 청크 이�
 msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
 msgstr "ADM 데이터 디렉터리(비우면 기록 안 함; 입력 시 BW64 내보내기)"
 
+msgid "ADM 数据目录（WAV 留空；BW64 必填，格式由上方 WAV/BW64 按钮决定）"
+msgstr "ADM 데이터 폴더(WAV는 비워 두고 BW64는 필수, 형식은 위 WAV/BW64 버튼으로 정합니다)"
+
 msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
 msgstr "EQ 단계 꺼짐(eq_enabled=0) · 파라미터 편집 가능, DSP 바이패스 중"
 

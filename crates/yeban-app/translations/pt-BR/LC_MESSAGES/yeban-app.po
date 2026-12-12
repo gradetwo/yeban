@@ -3574,6 +3574,9 @@ msgstr "Diretório de dados ADM (axml/bxml/sxml/chna: nomes de arquivo são nome
 msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
 msgstr "Diretório de dados ADM (vazio = não grava; preenchido = exporta BW64)"
 
+msgid "ADM 数据目录（WAV 留空；BW64 必填，格式由上方 WAV/BW64 按钮决定）"
+msgstr "Pasta de dados ADM (vazia para WAV; obrigatória para BW64 — o formato vem dos botões WAV/BW64 acima)"
+
 msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
 msgstr "Estágio EQ desligado (eq_enabled=0) · parâmetros editáveis, DSP em bypass"
 

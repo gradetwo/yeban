@@ -3574,6 +3574,9 @@ msgstr "ADM データディレクトリ（axml/bxml/sxml/chna ファイル名が
 msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
 msgstr "ADM データディレクトリ（空 = 書かない；入力で BW64 書き出し）"
 
+msgid "ADM 数据目录（WAV 留空；BW64 必填，格式由上方 WAV/BW64 按钮决定）"
+msgstr "ADM データフォルダー（WAV では空欄、BW64 では必須。形式は上の WAV/BW64 ボタンで決まります）"
+
 msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
 msgstr "EQ 段オフ（eq_enabled=0）· パラメータ編集可、DSP はバイパス中"
 

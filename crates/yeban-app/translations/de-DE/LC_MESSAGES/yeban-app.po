@@ -3574,6 +3574,9 @@ msgstr "ADM-Datenverzeichnis (axml/bxml/sxml/chna: Dateinamen sind Chunk-Namen)"
 msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
 msgstr "ADM-Datenverzeichnis (leer = nicht geschrieben; gesetzt = BW64-Export)"
 
+msgid "ADM 数据目录（WAV 留空；BW64 必填，格式由上方 WAV/BW64 按钮决定）"
+msgstr "ADM-Datenverzeichnis (bei WAV leer; bei BW64 Pflicht — das Format bestimmen die WAV/BW64-Schaltflächen oben)"
+
 msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
 msgstr "EQ-Stufe aus (eq_enabled=0) · Parameter editierbar, DSP umgangen"
 
