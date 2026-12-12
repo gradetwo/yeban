@@ -142,6 +142,9 @@
 
 \paragraph{关于歌声合成（SVS）的产品边界}
 当前版本支持通过 MCP 工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）与 CLI 入口对接外部 Lingren SVS 服务生成人声干声并导入工程，但桌面 GUI 尚未开放独立的歌声合成面板；在图形界面里编排人声仍以录音或导入 WAV/FLAC 音频轨为主。
+\paragraph{OTCP 音高校正与和声生成}
+已上轨的单声道音频片段可离线修音：GUI「音高校正 (OTCP)...」对话框有 5 个纯文本字段（任务号、\texttt{keyRoot}、\texttt{scale}、\texttt{mode}、\texttt{tuningHz}，无下拉与滑块）与 4 个按钮（提交校正、查状态、读音符表、取交付）；MCP 对应 \texttt{yeban\_correct\_pitch}（提交，立即返回运行中任务）、\texttt{yeban\_correct\_pitch\_job}（按 \texttt{job\_id} 轮询，重启后仍可查）、\texttt{yeban\_correct\_pitch\_notes}（只读最近一次检测音符表）。\texttt{keyRoot} 只收数字 0--11（C=0）；\texttt{scale} 八值 major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor；\texttt{mode} 三值中仅 snapNotes 可执行，regenerate/notesOnly 给即拒绝；\texttt{tuningHz} 缺省 440、上界 20000；另有 \texttt{autoMerge}、\texttt{predictOnly}（只返预测音符不交付）与 \texttt{noteOps}（音符编辑 op 原样透传）。GUI 提交固定 \texttt{autoMerge} 为真并有独立取交付按钮（交付标 \texttt{gui-direct}）；MCP 缺省为假、只出提案，须合并才落工程。五条拒绝条件：立体声片段、轨道已挂外部 OpenTune 绑定（双重校正）、片段非音频或未上轨、源资产字节不在会话 CAS 池、无任务时读音符表（拒绝，不回空表）。\texttt{job\_id} 只收 \texttt{[A-Za-z0-9\_-]\{1,64\}}。本地变调器可触达：检查器片段卡的 \texttt{pitch\_shift\_cents} 步进器（$\pm$1200 音分）是整片段移调，与 OTCP 逐音符 snap 不是一回事。
+和声生成是另一域：章节配器的 \texttt{harmonySeed}（和声编排种子）与 \texttt{harmonyMaxVoiceJump}（0--127，缺省 12，3/4 声部同值）产物为 MIDI 声部，是写出来的和声线；本章「另录一条线」是真人再唱一遍，两者不要混为一谈。分轨回执除条数与跳过条数外还报 \texttt{partial}（是否部分完成）、\texttt{stemIndexGaps}（序号缺口）与 \texttt{skippedTracks}（逐条跳过名单）。
 
 \section{常见错误与修正}
 \label{sec:vocal-mistakes}
