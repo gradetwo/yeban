@@ -2827,6 +2827,11 @@ pub const TRACK_DELETE_NO_TRACK_REASON: &str = "工程里没有可显示的音�
 /// 界面删轨失败时逐字写出的原因：唯一的音轨是**主总线**（`master_bus_track_id`）。
 pub const TRACK_DELETE_MASTER_REASON: &str = "主总线（Master）不可删除";
 
+/// 界面删轨失败时逐字写出的原因：这条**文件夹轨还有子轨**（别的轨 `TrackV3::folder_id`
+/// 指向它）。裁决 3658 F-01：拒绝 + 指路，不做静默改写（ADR-0023）。
+pub const TRACK_DELETE_HAS_CHILDREN_REASON: &str =
+    "这条文件夹轨还有子轨：先把子轨移出这条文件夹（改到别的文件夹或不归文件夹），再删它";
+
 /// 新轨的显示名：`"{前缀} {同类现有轨数 + 1}"`（如 `"MIDI 5"` / `"Aux 1"`）。
 #[must_use]
 pub fn new_track_name(project: &YebanProjectV1, kind: NewTrackKind) -> String {
@@ -3129,14 +3134,32 @@ pub fn track_delete_reason(project: &YebanProjectV1) -> &'static str {
 /// ⭐ 任务单 `#192`：删轨不可用时的**逐字**原因，**主语显式**。
 #[must_use]
 pub fn track_delete_reason_on(project: &YebanProjectV1, track: Option<&TrackV3>) -> &'static str {
-    if track.is_some() {
-        return "";
+    let Some(track) = track else {
+        return if project.tracks.is_empty() {
+            TRACK_DELETE_NO_TRACK_REASON
+        } else {
+            TRACK_DELETE_MASTER_REASON
+        };
+    };
+    if track.id == project.master_bus_track_id {
+        return TRACK_DELETE_MASTER_REASON;
     }
-    if project.tracks.is_empty() {
-        TRACK_DELETE_NO_TRACK_REASON
-    } else {
-        TRACK_DELETE_MASTER_REASON
+    if track_has_child_tracks(project, &track.id) {
+        return TRACK_DELETE_HAS_CHILDREN_REASON;
     }
+    ""
+}
+
+/// 这条轨是否还是别人的**文件夹父轨**（有 `folder_id` 指向它）。
+///
+/// 裁决 3658 F-01：父轨一删，子轨的 `folder_id` 就悬空，`validate()` 会报
+/// `track_not_found`、下次打开直接失败，所以删除前必须先拦住。
+#[must_use]
+pub fn track_has_child_tracks(project: &YebanProjectV1, track_id: &EntityId) -> bool {
+    project
+        .tracks
+        .values()
+        .any(|candidate| candidate.folder_id == Some(*track_id))
 }
 
 /// 删展示轨的**一条** `Op::RemoveTrack`：模型原子收走该轨的路由节点与**全部**
@@ -3152,6 +3175,9 @@ pub fn track_delete_ops_on(
     let track = some_or_return!(track, Err(track_delete_reason_on(project, None)));
     if track.id == project.master_bus_track_id {
         return Err(TRACK_DELETE_MASTER_REASON);
+    }
+    if track_has_child_tracks(project, &track.id) {
+        return Err(TRACK_DELETE_HAS_CHILDREN_REASON);
     }
     let previous_index = project
         .display_track_ids()
