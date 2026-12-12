@@ -94,7 +94,7 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 
 \subsection{태그와 커버 아트: 내장되지 않음}
 
-내보내기는 메타데이터 태그를 쓰지 않고 커버 아트도 내장하지 않으며, 내보내기 대화상자에는 제목·아티스트·커버 입력란이 없습니다: MP3에는 ID3 태그가 없고, OGG 댓글은 비어 있으며, FLAC에는 Vorbis comment도 PICTURE 블록도 없고, WAV에는 LIST/INFO 청크가 없습니다. 내보낸 MP3/FLAC가 플레이어에서 제목과 커버 없이 표시되는 것은 예상된 동작이며, 파일 손상이나 숨은 설정이 아닙니다. 태그와 커버가 필요하면 내보낸 뒤 전용 태그 도구로 추가하세요.
+GUI와 명령줄 내보내기는 메타데이터 태그를 쓰지 않고 커버 아트도 내장하지 않으며(MCP Pcm24 마스터 내보내기는 예외로 BEXT 청크를 씁니다. 이 장의 BEXT 필드 절 참조), 내보내기 대화상자에는 제목·아티스트·커버 입력란이 없습니다: MP3에는 ID3 태그가 없고, OGG 댓글은 비어 있으며, FLAC에는 Vorbis comment도 PICTURE 블록도 없고, WAV에는 LIST/INFO 청크가 없습니다. 내보낸 MP3/FLAC가 플레이어에서 제목과 커버 없이 표시되는 것은 예상된 동작이며, 파일 손상이나 숨은 설정이 아닙니다. 태그와 커버가 필요하면 내보낸 뒤 전용 태그 도구로 추가하세요.
 
 구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오는 \texttt{remade\_ffmpeg\_rs}, 모노는 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다.
 \subsection{기본 파일 이름, 전체 접미사 집합, 내보내기 메타데이터}
