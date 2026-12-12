@@ -336,6 +336,8 @@ O painel tem um comutador de buses de monitoramento A/B: A é o monitoramento pr
 
 As três leituras trazem unidade: INTEGRATED e SHORT-TERM em LUFS, TRUE PEAK em dBTP; os números já incluem a unidade. Sem medição ou com dados obsoletos, a leitura mostra \texttt{--}. O medidor master retém uma sobrecarga em vermelho no topo: continua vermelho depois que o nível cai e só é limpo ao clicar no medidor master ou parar a reprodução; a limpeza também reinicia a integração e a retenção de pico real. O painel tem um comutador de buses de monitoração A/B: A são os monitores estéreo principais de campo próximo (main) e B uma referência mono (alt). Ao lado há três botões: DIM atenua a monitoração em 20 dB, MONO soma para mono para verificar cancelamento de fase e SIDE mantém apenas o sinal de diferença estéreo (S = L $-$ R). Toda a cadeia atua apenas na monitoração ao vivo: a renderização e a exportação usam \texttt{monitor\_bypass} e não são afetadas.
 
+Limites adicionais: com SIDE e MONO ligados, o SIDE roda antes do MONO, então o sinal de diferença $L-R$ escrito nos dois canais sobrevive à média e o que se ouve não é silêncio. O estado trim/mute de A/B continua valendo, mas a interface não tem controle para isso; a escolha A/B e DIM/MONO/SIDE não são salvos e reiniciam em A com tudo desligado. Não há função talkback.
+
 \screenshot{ch07-control-room}{O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness}
 
 \subsection{Medidores e indicação de clipping}

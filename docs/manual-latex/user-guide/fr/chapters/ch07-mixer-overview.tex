@@ -326,6 +326,8 @@ Le panneau comporte un commutateur de bus de monitoring A/B : A est le monitorin
 
 Les trois lectures portent leur unité : Intégré et Court terme en LUFS, Vrai pic en dBTP ; les valeurs incluent déjà l'unité. Sans mesure ou si les données sont périmées, l'affichage indique \texttt{--}. Le mètre master mémorise une surcharge en rouge plein : il reste rouge après la baisse du niveau et ne s'efface qu'en cliquant sur le mètre master ou en arrêtant la lecture ; cet effacement réinitialise aussi l'intégration et la mémoire du pic réel. Le panneau comporte un commutateur de bus d'écoute A/B : A désigne les moniteurs stéréo principaux de proximité (main), B une référence mono (alt). À côté, trois boutons : DIM atténue l'écoute de 20 dB, MONO somme en mono pour vérifier l'annulation de phase, SIDE ne conserve que le signal de différence stéréo (S = L $-$ R). Toute la chaîne n'agit que sur l'écoute en direct : le rendu et l'export passent par \texttt{monitor\_bypass} et ne sont pas affectés.
 
+Limites supplémentaires : avec SIDE et MONO activés, SIDE passe avant MONO, donc le signal de différence $L-R$ écrit dans les deux canaux survit à la moyenne et ce qu'on entend n'est pas le silence. L'état trim/mute A/B reste effectif, mais l'interface n'a aucun contrôle pour cela ; le choix A/B et DIM/MONO/SIDE ne sont pas conservés et redémarrent sur A, tout éteint. Il n'y a pas de fonction talkback.
+
 \screenshot{ch07-control-room}{Le panneau de la régie d'écoute, avec le niveau du bus principal et les mesures de sonie}
 
 \subsection{Vu-mètres et indication d'écrêtage}

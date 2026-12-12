@@ -344,6 +344,8 @@ Das Panel hat einen Monitorbus-Schalter A/B: A ist das Hauptmonitoring (main, Na
 
 Die drei Messwerte tragen Einheiten: INTEGRATED und SHORT-TERM in LUFS, TRUE PEAK in dBTP; die Zahlen enthalten die Einheit bereits. Ohne Messwert oder bei veralteten Daten zeigt die Anzeige \texttt{--}. Der Master-Pegel latcht eine Übersteuerung als vollständig roten Balken: Er bleibt rot, nachdem der Pegel gefallen ist, und wird erst durch Klick auf den Master-Pegelbalken oder Stopp der Wiedergabe gelöscht; das Löschen setzt auch den integrierten Wert und den True-Peak-Halt zurück. Das Panel hat einen Umschalter für die Abhörbusse A/B: A sind die Haupt-Nahfeld-Stereomonitore (main), B eine Mono-Referenz (alt). Daneben drei Tasten: DIM senkt das Abhören um 20 dB, MONO summiert auf Mono zur Prüfung von Phasenauslöschung, SIDE behält nur das Stereo-Differenzsignal (S = L $-$ R). Die gesamte Kette wirkt nur auf das Live-Abhören: Rendern und Export laufen über \texttt{monitor\_bypass} und bleiben unberührt.
 
+Weitere Grenzen: Sind SIDE und MONO zugleich an, läuft SIDE vor MONO, sodass das in beide Kanäle geschriebene Differenzsignal $L-R$ die Mittelung übersteht und keine Stille zu hören ist. Der A/B-Trim-/Mute-Zustand wirkt weiterhin, aber die UI hat dafür keinen Regler; A/B-Wahl und DIM/MONO/SIDE werden nicht gespeichert und starten neu bei A mit allen Schaltern aus. Es gibt keine Talkback-Funktion.
+
 \screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
 
 \subsection{Pegelanzeigen und Übersteuerungsanzeige}
