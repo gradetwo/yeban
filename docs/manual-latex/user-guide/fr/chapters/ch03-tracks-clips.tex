@@ -68,6 +68,14 @@ Dans l'interface de bureau, une valeur illégale ou absente retombe toujours sur
 
 Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}.
 
+Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} dont le \texttt{kind} est \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
+
+L'en-tête de piste n'affiche ni pastille de type ni badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} : le type de piste se distingue par le contenu de la piste et par l'entrée du menu de création de piste. Il n'y a pas non plus de glyphe d'icône séparé.
+
+La pastille de section est sur la barre de section de la vue Arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/arrangement.slint:812}). Les pastilles de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : celle de scène est sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}) ; l'interface ne peut pas les modifier.
+
+\subsection{Regroupement et repli des pistes}
+
 \section{Pistes-dossiers et repli}
 
 Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs}). Ce constat porte sur la relation parent-enfant elle-même : les boutons \textbf{M} et \textbf{S} de niveau dossier, dans l'en-tête de piste, sont autre chose — un clic écrit la valeur cible sur le dossier et sur toutes ses pistes descendantes, dans une seule opération d'annulation, si bien qu'un M allumé sur la piste parente rend tout le groupe muet (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
@@ -79,12 +87,6 @@ Une piste parente illégale est rejetée à voix haute et jamais enregistrée si
 Les entrées pour définir une piste parente sont dans le menu contextuel de piste et comptent trois éléments : \textbf{+ Nouvelle piste dossier (contient la piste actuelle)} (\texttt{folder-create}) insère une piste dossier à la position de la piste courante et l'y range---si la piste avait déjà un parent, le nouveau dossier hérite de ce parent et le déplie s'il était replié ; \textbf{Déplacer vers la piste dossier au-dessus} (\texttt{folder-move-in}) cherche la piste dossier la plus proche au-dessus et y déplace la piste ; \textbf{Retirer du dossier actuel} (\texttt{folder-move-out}) remet le parent à la racine. Les trois écrivent \texttt{folder\_id}, mais seules les deux premières modifient la liste des pistes. L'en-tête n'affiche le bouton de bascule de repli (\texttt{track-<idx>-folder-toggle}) que lorsque la piste a des pistes enfants ; une piste ordinaire n'a pas ce bouton. L'état de repli est enregistré dans \texttt{folder\_collapsed} (\texttt{project.rs}) et sauvegardé avec le projet ; une clé absente se lit comme déplié. Cette section documente à la fois le comportement de modèle et les entrées d'interface déjà livrés.
 
 \section{Créer, déplacer, copier et diviser des clips}
-
-Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} dont le \texttt{kind} est \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
-
-L'en-tête de piste n'affiche ni pastille de type ni badge de type, et aucune icône ni aucun glyphe n'est dessiné à cet effet : le type de piste se distingue par le contenu de la piste et par l'entrée du menu de création de piste.
-
-La pastille de section est sur la barre de section de la vue Arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/arrangement.slint:812}). Les pastilles de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : celle de scène est sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}) ; l'interface ne peut pas les modifier.
 
 \subsection{Créer un clip}
 

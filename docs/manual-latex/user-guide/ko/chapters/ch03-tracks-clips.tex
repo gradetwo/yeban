@@ -71,6 +71,14 @@
 
 색을 바꾸려면 MCP의 \texttt{setTrackColor}를 쓰거나(\texttt{null}은 지우며 \texttt{\#2C3A63}으로 돌아감), \texttt{project.json}에서 해당 트랙의 \texttt{TrackV3.color}를 직접 고칩니다.
 
+색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
+
+트랙 헤더에는 유형 색 띠도 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 배지도 표시되지 않습니다. 트랙 유형은 트랙 내용과 새 트랙 메뉴 항목으로 구분합니다. 별도 아이콘 글리프는 없습니다.
+
+섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}) 표시됩니다. 기록도 MCP로만 합니다(\texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드, \texttt{notes.rs}). 화면에서는 바꿀 수 없습니다.
+
+\subsection{트랙 묶음과 접기}
+
 \section{폴더 트랙과 접기}
 
 각 트랙에는 표시용 부모 트랙(\texttt{folder\_id})이 있습니다. 이를 다른 트랙으로 지정하면 해당 트랙은 그 트랙 아래에 접힙니다. 부모-자식 관계는 인터페이스의 트리 접기를 위해서만 존재하며, 오디오 신호는 전혀 바뀌지 않습니다. 음소거, 솔로, 볼륨, 라우팅, 클립은 모두 부모-자식 관계의 영향을 받지 않습니다(\texttt{crates/yeban-model/src/project.rs}). 다만 "영향을 받지 않습니다"는 부모-자식 관계 자체에 대한 말입니다. 트랙 헤더의 폴더 단위 \textbf{M}/\textbf{S} 버튼은 다른 것으로, 누르면 목표 값을 폴더 자신과 모든 하위 트랙에 같은 실행 취소 배치로 기록하므로 부모의 M이 켜지면 그룹 전체가 음소거됩니다(\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
@@ -82,12 +90,6 @@
 부모를 설정하는 진입점은 트랙 오른쪽 클릭 메뉴에 세 항목으로 있습니다. \textbf{+ 새 폴더 트랙(현재 트랙 포함)}(\texttt{folder-create})은 현재 트랙 위치에 폴더 트랙을 삽입하고 그 안에 넣습니다. 이미 부모가 있으면 새 폴더가 그 부모를 물려받고, 부모가 접혀 있으면 펼칩니다. \textbf{위 폴더 트랙으로 이동}(\texttt{folder-move-in})은 위쪽에서 가장 가까운 폴더 트랙을 찾아 옮깁니다. \textbf{현재 폴더에서 빼기}(\texttt{folder-move-out})는 부모를 루트로 되돌립니다. 셋 다 \texttt{folder\_id}를 쓰지만 트랙 목록이 바뀌는 것은 앞의 두 항목뿐입니다. 트랙 헤더는 \textbf{자식 트랙이 있을 때만} 접기 전환 버튼(\texttt{track-<idx>-folder-toggle})을 표시하며, 일반 트랙에는 이 버튼이 없습니다. 접힘 상태는 \texttt{folder\_collapsed}(\texttt{project.rs})에 기록되어 프로젝트와 함께 저장되며, 키가 없으면 펼침으로 읽습니다. 이 절에서는 이미 착지한 모델 동작과 인터페이스 진입점을 함께 적습니다.
 
 \section{클립 만들기, 이동, 복사, 분할}
-
-색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
-
-트랙 헤더에는 유형 색 띠도 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 배지도 표시되지 않습니다. 트랙 유형은 트랙 내용과 새 트랙 메뉴 항목으로 구분합니다. 별도 아이콘 글리프는 없습니다.
-
-섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}) 표시됩니다. 기록도 MCP로만 합니다(\texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드, \texttt{notes.rs}). 화면에서는 바꿀 수 없습니다.
 
 \subsection{클립 만들기}
 

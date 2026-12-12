@@ -73,6 +73,14 @@ In der Desktop-Oberfläche fällt ein ungültiger oder fehlender Wert immer auf 
 
 Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}.
 
+Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt{ops[]} von \texttt{yeban\_edit\_notes}, deren \texttt{kind} \texttt{setTrackColor} ist (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
+
+Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurztyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
+
+Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs}); die Oberfläche kann sie nicht ändern.
+
+\subsection{Spurgruppierung und Einklappen}
+
 \section{Ordner-Spuren und Einklappen}
 
 Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs}). „Unberührt“ beschreibt allerdings nur die Eltern-Kind-Beziehung selbst: Die \textbf{M}- und \textbf{S}-Schaltflächen auf Ordnerebene im Spurkopf sind etwas anderes — ein Klick schreibt den Zielwert auf den Ordner selbst und auf jede Nachfahrspur, im selben Undo-Batch, sodass ein leuchtendes M auf der Elternspur die ganze Gruppe stumm schaltet (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
@@ -84,12 +92,6 @@ Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: 
 Die Einstiege zum Setzen einer Elternspur liegen im Spur-Kontextmenü und umfassen drei Punkte: \textbf{+ Neuer Ordner-Track (aktuellen Track enthalten)} (\texttt{folder-create}) fügt an der Position der aktuellen Spur einen Ordner-Track ein und legt die Spur hinein---hatte die Spur bereits eine Elternspur, erbt der neue Ordner diese und klappt sie aus, wenn sie eingeklappt ist; \textbf{In den Ordner-Track darüber verschieben} (\texttt{folder-move-in}) sucht den nächsten Ordner-Track oberhalb und legt die Spur hinein; \textbf{Aus dem aktuellen Ordner verschieben} (\texttt{folder-move-out}) setzt die Elternspur zurück auf die Wurzel. Alle drei schreiben \texttt{folder\_id}, aber nur die ersten beiden ändern die Spurenliste. Der Spurkopf zeigt die Klapp-Umschaltfläche (\texttt{track-<idx>-folder-toggle}) nur, wenn die Spur Kindspuren hat; gewöhnliche Spuren haben diese Fläche nicht. Der eingeklappte Zustand steht in \texttt{folder\_collapsed} (\texttt{project.rs}) und wird mit dem Projekt gespeichert; fehlt der Schlüssel, gilt der Ordner als ausgeklappt. Dieser Abschnitt beschreibt sowohl das bereits gelandete Modellverhalten als auch die Oberflächeneinstiege.
 
 \section{Clips erstellen, verschieben, kopieren und teilen}
-
-Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt{ops[]} von \texttt{yeban\_edit\_notes}, deren \texttt{kind} \texttt{setTrackColor} ist (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
-
-Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurztyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
-
-Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs}); die Oberfläche kann sie nicht ändern.
 
 \subsection{Einen Clip erstellen}
 

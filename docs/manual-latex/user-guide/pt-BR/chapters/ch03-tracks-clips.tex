@@ -70,6 +70,14 @@ Na interface de desktop, um valor ilegal ou ausente sempre cai no azul-acinzenta
 
 Para mudar uma cor, use \texttt{setTrackColor} do MCP (\texttt{null} limpa e cai em \texttt{\#2C3A63}), ou edite \texttt{TrackV3.color} da faixa em \texttt{project.json}.
 
+Recolorir só passa pelo MCP: a cor é gravada pela forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cujo \texttt{kind} é \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} é obrigatório e \texttt{null} limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».
+
+O cabeçalho da faixa não exibe faixa de cor de tipo nem badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}: o tipo de faixa se distingue pelo conteúdo da faixa e pela entrada do menu de criação de faixas. Não existe glifo de ícone separado.
+
+As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), a de cena na linha de cena da vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) e a de master na tira master do mixer (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Gravá-las também é só via MCP (campo \texttt{color} das cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}); a interface não as altera.
+
+\subsection{Agrupamento e recolhimento de faixas}
+
 \section{Faixas de pasta e recolhimento}
 
 Cada faixa tem uma faixa pai de exibição (\texttt{folder\_id}): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (\texttt{crates/yeban-model/src/project.rs}). «Não afetados» descreve a própria relação pai-filha: os botões \textbf{M} e \textbf{S} de nível de pasta, no cabeçalho da faixa, são outra coisa — um clique escreve o valor alvo na pasta e em todas as faixas descendentes, numa única operação de desfazer, então um M aceso no pai silencia o grupo inteiro (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
@@ -81,12 +89,6 @@ Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma
 As entradas para definir uma faixa pai ficam no menu de contexto da faixa e são três itens: \textbf{+ Nova pista de pasta (contém a pista atual)} (\texttt{folder-create}) insere uma pista de pasta na posição da pista atual e a coloca dentro dela---se a pista já tinha pai, a nova pasta herda esse pai e o expande quando ele estava recolhido; \textbf{Mover para a pista de pasta acima} (\texttt{folder-move-in}) procura a pista de pasta mais próxima acima e move a pista para dentro; \textbf{Mover para fora da pasta atual} (\texttt{folder-move-out}) devolve o pai à raiz. As três escrevem \texttt{folder\_id}, mas só as duas primeiras mudam a lista de faixas. O cabeçalho só mostra o botão de alternância de recolhimento (\texttt{track-<idx>-folder-toggle}) quando a faixa tem faixas filhas; faixas comuns não têm esse botão. O estado de recolhimento fica em \texttt{folder\_collapsed} (\texttt{project.rs}) e é salvo com o projeto; uma chave ausente é lida como expandido. Esta seção documenta tanto o comportamento de modelo quanto as entradas de interface que já aterrissaram.
 
 \section{Criar, mover, copiar e dividir clips}
-
-Recolorir só passa pelo MCP: a cor é gravada pela forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cujo \texttt{kind} é \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} é obrigatório e \texttt{null} limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».
-
-O cabeçalho da faixa não exibe faixa de cor de tipo nem badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}: o tipo de faixa se distingue pelo conteúdo da faixa e pela entrada do menu de criação de faixas. Não existe glifo de ícone separado.
-
-As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), a de cena na linha de cena da vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) e a de master na tira master do mixer (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Gravá-las também é só via MCP (campo \texttt{color} das cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}); a interface não as altera.
 
 \subsection{Criar um clip}
 

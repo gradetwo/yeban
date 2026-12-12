@@ -68,13 +68,13 @@
 
 改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。
 
-\section{片段的创建、移动、复制与分割}
-
 改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
 
 轨道头不显示类型色条与 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标：轨道类型靠轨道内容与新建轨道菜单项区分。没有另配图标字形。
 
 场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）；写入同样只经 MCP（\texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段，\texttt{notes.rs}），界面不可改。
+
+\section{片段的创建、移动、复制与分割}
 
 \subsection{创建片段}
 

@@ -62,6 +62,14 @@
 
 色を変えるには MCP の \texttt{setTrackColor}（\texttt{null} でクリアし、\texttt{\#2C3A63} に戻る）を使うか、\texttt{project.json} の該当トラックの \texttt{TrackV3.color} を直接編集します。
 
+色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} が \texttt{setTrackColor} の形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs}）。\texttt{color} は必須で、\texttt{null} はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。
+
+トラックヘッダーにはタイプの色帯も \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} バッジも表示されません。トラック種別はトラックの内容と新規トラックのメニュー項目で見分けます。独立したアイコンの字形はありません。
+
+セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（\texttt{section-\{i\}-color-swatch}、\texttt{arrangement.slint:812}）、シーン色標は Session ビューのシーン行（\texttt{scene-\{i\}-color-swatch}、\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}）、マスター色標はミキサーのマスター帯（\texttt{mixer-master-color-swatch}、\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）に表示されます。書き込みも MCP のみです（\texttt{setSection} / \texttt{setScene} の \texttt{color} フィールド、\texttt{notes.rs}）。画面からは変更できません。
+
+\subsection{トラックのグループ化と折りたたみ}
+
 \section{フォルダートラックと折りたたみ}
 
 各トラックには表示上の親トラック（\texttt{folder\_id}）があります。これを別のトラックに向けると、そのトラックは親トラックの下に折りたたまれます。親子関係はインターフェースのツリー折りたたみのためだけにあり、オーディオ信号は一切変わりません——ミュート、ソロ、音量、ルーティング、クリップのいずれも親子関係の影響を受けません（\texttt{crates/yeban-model/src/project.rs}）。ただし「影響を受けません」と言えるのは親子関係そのものについてです。トラックヘッダーのフォルダー単位の \textbf{M}／\textbf{S} ボタンは別物で、クリックすると目標値をフォルダー自身とすべての子孫トラックへ同じアンドゥ・バッチで書き込むため、親の M が点灯するとグループ全体がミュートされます（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
@@ -73,12 +81,6 @@
 親を設定する入口はトラックの右クリックメニューにあり、3 項目です。\textbf{+ 新しいフォルダートラック（現在のトラックを収納）}（\texttt{folder-create}）は現在のトラックの位置にフォルダートラックを挿入して収納します。既に親がある場合は新しいフォルダーがその親を引き継ぎ、親が折りたたまれていれば展開します。\textbf{上のフォルダートラックへ移動}（\texttt{folder-move-in}）は上方向で最も近いフォルダートラックを探して移します。\textbf{現在のフォルダーから移動}（\texttt{folder-move-out}）は親をルートに戻します。3 つとも \texttt{folder\_id} を書きますが、トラック一覧が変わるのは前の 2 つだけです。トラックヘッダーは\textbf{子トラックがある場合だけ}折りたたみ切替ボタン（\texttt{track-<idx>-folder-toggle}）を表示し、通常のトラックにはこのボタンがありません。折りたたみ状態は \texttt{folder\_collapsed}（\texttt{project.rs}）に記録され、プロジェクトと一緒に保存されます。キーが無い場合は展開として読みます。本節では、すでに着地しているモデル動作とインターフェースの入口の両方を書きます。
 
 \section{クリップの作成・移動・コピー・分割}
-
-色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} が \texttt{setTrackColor} の形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs}）。\texttt{color} は必須で、\texttt{null} はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。
-
-トラックヘッダーにはタイプの色帯も \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} バッジも表示されません。トラック種別はトラックの内容と新規トラックのメニュー項目で見分けます。独立したアイコンの字形はありません。
-
-セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（\texttt{section-\{i\}-color-swatch}、\texttt{arrangement.slint:812}）、シーン色標は Session ビューのシーン行（\texttt{scene-\{i\}-color-swatch}、\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}）、マスター色標はミキサーのマスター帯（\texttt{mixer-master-color-swatch}、\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）に表示されます。書き込みも MCP のみです（\texttt{setSection} / \texttt{setScene} の \texttt{color} フィールド、\texttt{notes.rs}）。画面からは変更できません。
 
 \subsection{クリップを作成する}
 

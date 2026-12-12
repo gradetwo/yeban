@@ -71,6 +71,14 @@ En la interfaz de escritorio, un valor ilegal o ausente siempre cae en el azul-g
 
 Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y cae en \texttt{\#2C3A63}), o edite \texttt{TrackV3.color} de la pista en \texttt{project.json}.
 
+Recolorear solo pasa por MCP: el color lo escribe la forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cuyo \texttt{kind} es \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
+
+La cabecera de pista no muestra banda de color de tipo ni insignia \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}: el tipo de pista se distingue por el contenido de la pista y por la entrada del menú de creación de pistas. No hay glifo de icono aparte.
+
+Las pastillas de sección, escena y master siguen la misma disciplina (solo visualización, misma sintaxis de cadena de color): la de sección está en la barra de sección del arreglo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), la de escena en la fila de escena de la vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) y la de master en la tira master de la consola de mezcla (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Escribirlas también es solo por MCP (campo \texttt{color} de las cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}); la interfaz no puede cambiarlas.
+
+\subsection{Agrupación y plegado de pistas}
+
 \section{Pistas de carpeta y plegado}
 
 Cada pista tiene una pista padre de visualización (\texttt{folder\_id}): apuntarla a otra pista pliega esta pista bajo aquella. La relación padre-hija solo existe para el plegado en árbol de la interfaz; no cambia ninguna señal de audio — el silencio, el solo, el volumen, el enrutado y los clips no se ven afectados por la relación padre-hija (\texttt{crates/yeban-model/src/project.rs}). «Sin verse afectados» describe la relación padre-hija en sí: los botones \textbf{M} y \textbf{S} de nivel de carpeta, en la cabecera de pista, son otra cosa: al pulsarlos se escribe el valor objetivo en la carpeta y en todas sus pistas descendientes, dentro de una sola operación de deshacer, así que una M encendida en el padre silencia todo el grupo (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
@@ -82,12 +90,6 @@ Una pista padre no válida se rechaza en voz alta y nunca se guarda en silencio:
 Las entradas para establecer una pista padre están en el menú contextual de pista y son tres: \textbf{+ Nueva pista de carpeta (contiene la pista actual)} (\texttt{folder-create}) inserta una pista de carpeta en la posición de la pista actual y la mete dentro---si la pista ya tenía padre, la nueva carpeta lo hereda y lo despliega cuando estaba plegado; \textbf{Mover a la pista de carpeta superior} (\texttt{folder-move-in}) busca la pista de carpeta más cercana por encima y mueve la pista dentro; \textbf{Sacar de la carpeta actual} (\texttt{folder-move-out}) devuelve el padre a la raíz. Las tres escriben \texttt{folder\_id}, pero solo las dos primeras cambian la lista de pistas. La cabecera muestra el botón de plegado (\texttt{track-<idx>-folder-toggle}) solo cuando la pista tiene pistas hijas; las pistas normales no tienen ese botón. El estado de plegado se guarda en \texttt{folder\_collapsed} (\texttt{project.rs}) junto con el proyecto; una clave ausente se lee como desplegado. Esta sección documenta tanto el comportamiento de modelo como las entradas de interfaz que ya han aterrizado.
 
 \section{Crear, mover, copiar y dividir clips}
-
-Recolorear solo pasa por MCP: el color lo escribe la forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cuyo \texttt{kind} es \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
-
-La cabecera de pista no muestra banda de color de tipo ni insignia \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}: el tipo de pista se distingue por el contenido de la pista y por la entrada del menú de creación de pistas. No hay glifo de icono aparte.
-
-Las pastillas de sección, escena y master siguen la misma disciplina (solo visualización, misma sintaxis de cadena de color): la de sección está en la barra de sección del arreglo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), la de escena en la fila de escena de la vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) y la de master en la tira master de la consola de mezcla (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Escribirlas también es solo por MCP (campo \texttt{color} de las cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs}); la interfaz no puede cambiarlas.
 
 \subsection{Crear un clip}
 
