@@ -249,25 +249,10 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
         ));
     }
     fade_entries.sort_by_key(|(_, interval)| interval.start);
-    // 同轨相邻音频片段存在重叠区间时，自动为交叠段生成对称交叉淡变（Crossfade），
-    // 不覆盖用户已手动设定的更长淡入/淡出。
-    for idx in 1..fade_entries.len() {
-        let prev_end = fade_entries[idx - 1].1.end;
-        let next_start = fade_entries[idx].1.start;
-        if prev_end > next_start {
-            let overlap = prev_end - next_start;
-            let prev_len = fade_entries[idx - 1].1.end - fade_entries[idx - 1].1.start;
-            let next_len = fade_entries[idx].1.end - fade_entries[idx].1.start;
-            let xfade = overlap.min(prev_len).min(next_len);
-            if xfade > 0 {
-                fade_entries[idx - 1].1.fade_out_frames =
-                    fade_entries[idx - 1].1.fade_out_frames.max(xfade);
-                fade_entries[idx - 1].1.explicit = true;
-                fade_entries[idx].1.fade_in_frames = fade_entries[idx].1.fade_in_frames.max(xfade);
-                fade_entries[idx].1.explicit = true;
-            }
-        }
-    }
+    // 自动交叉淡化只由 plan_fade_windows 的 explicit-gate 决定（T-FIX-2016991）：
+    // 同轨至少一条摆放显式设了 fade-in/out 才对重叠生成交叉淡化；无显式 fade 的
+    // 重叠硬叠加，与引擎实时/MCP 路径一致。⛔ 不得在此预先抬高 fade 帧数或伪造
+    // explicit=true，那会绕过 gate、让离线导出与实时播放不一致。
     let fade_plan = plan_fade_windows(
         &fade_entries
             .iter()
@@ -917,5 +902,119 @@ fn normalize_samples(buffer: &PcmBuffer) -> Vec<f32> {
             .collect(),
         PcmBuffer::Int24(values) => values.iter().map(|value| *value as f32 * scale).collect(),
         PcmBuffer::Float32(values) => values.iter().map(|value| *value * scale).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_model::{ClipPlacement, ClipPoolEntry, TrackV3};
+
+    /// 48 kHz 单声道 16-bit 静音 WAV（手拼 44 字节头 + 数据）。
+    fn silent_wav(frames: usize) -> Vec<u8> {
+        let data_len = u32::try_from(frames * 2).expect("frames fit u32");
+        let mut bytes = Vec::with_capacity(44 + frames * 2);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1_u16.to_le_bytes()); // mono
+        bytes.extend_from_slice(&48_000_u32.to_le_bytes());
+        bytes.extend_from_slice(&96_000_u32.to_le_bytes()); // byte rate
+        bytes.extend_from_slice(&2_u16.to_le_bytes()); // block align
+        bytes.extend_from_slice(&16_u16.to_le_bytes()); // bits
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        bytes.resize(44 + frames * 2, 0);
+        bytes
+    }
+
+    /// 同轨两条重叠音频摆放（0..1920 与 960..2880 tick）；`explicit` 时前者带显式 fade-out。
+    fn overlapping_project(explicit: bool) -> (YebanProjectV1, EntityId, Vec<u8>) {
+        let wav = silent_wav(48_000);
+        let asset = AssetHash::of_bytes(&wav);
+        let clip_id = EntityId::new();
+        let track_id = EntityId::new();
+        let mut project = YebanProjectV1::default();
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: "clip".to_owned(),
+                content: ClipContent::Audio {
+                    asset,
+                    gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
+                    reverse: false,
+                    pan: 0.0,
+                    send_db: -60.0,
+                },
+            },
+        );
+        let first = ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 1920,
+            fade_out_ticks: explicit.then_some(480),
+            ..ClipPlacement::default()
+        };
+        let second = ClipPlacement {
+            id: EntityId::new(),
+            clip_id,
+            start_tick: 960,
+            duration_ticks: 1920,
+            ..ClipPlacement::default()
+        };
+        let mut track = TrackV3 {
+            id: track_id,
+            ..TrackV3::default()
+        };
+        track.clips.insert(first.id, first);
+        track.clips.insert(second.id, second);
+        project.tracks.insert(track_id, track);
+        (project, track_id, wav)
+    }
+
+    fn resolved_fade_windows(explicit: bool) -> Vec<bool> {
+        let (project, track_id, wav) = overlapping_project(explicit);
+        let asset = AssetHash::of_bytes(&wav);
+        let assets = vec![(asset, wav)];
+        let mut cache = BTreeMap::new();
+        let mut skipped = Vec::new();
+        let resolved = resolve_track_clips(
+            &project,
+            track_id,
+            48_000,
+            2,
+            &assets,
+            &mut cache,
+            &mut skipped,
+            false,
+            false,
+        );
+        assert_eq!(resolved.placements, 2, "skipped: {skipped:?}");
+        assert_eq!(resolved.span_count, 2, "skipped: {skipped:?}");
+        resolved
+            .sources
+            .iter()
+            .flat_map(|source| source.spans.iter())
+            .map(|span| span.fade_window.is_some())
+            .collect()
+    }
+
+    /// T-FIX-2016991：无显式 fade 的重叠在离线解析里不得生成自动交叉淡化窗口
+    /// （与引擎实时/MCP 的 explicit-gate 一致，硬叠加）。
+    #[test]
+    fn overlap_without_explicit_fade_gets_no_crossfade_window() {
+        assert_eq!(resolved_fade_windows(false), vec![false, false]);
+    }
+
+    /// 正对照：同轨任一摆放显式设 fade 后，重叠自动交叉淡化照常生成。
+    #[test]
+    fn overlap_with_explicit_fade_still_crossfades() {
+        assert_eq!(resolved_fade_windows(true), vec![true, true]);
     }
 }
