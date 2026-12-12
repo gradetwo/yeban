@@ -78,7 +78,7 @@ Die Spur-Farbmarke ist die Identitätsfarbe der Spur, kein Aufnahme- oder Wieder
 
 In der Desktop-Oberfläche fällt ein ungültiger oder fehlender Wert immer auf das tiefe Blaugrau des Markenzweigs \texttt{\#2C3A63} zurück (Brand-Zweig von \texttt{Tokens.line-strong}); das line-strong des Standard-Yeban-Themes ist \texttt{\#3B3E42}/\texttt{\#525963} und damit anders. Die TUI nutzt denselben Parser, fällt bei fehlenden oder ungültigen Werten aber auf ihre Sechs-Slot-Palette zurück, nicht auf \texttt{\#2C3A63}.
 
-Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}.
+Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}. Beachten Sie: \texttt{.yeban} ist ein ZIP-Container und \texttt{project.json} liegt darin; zum direkten Bearbeiten zuerst entpacken und danach wieder packen.
 
 Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt{ops[]} von \texttt{yeban\_edit\_notes}, deren \texttt{kind} \texttt{setTrackColor} ist (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
 

@@ -80,7 +80,7 @@
 
 В настольном интерфейсе недопустимое или отсутствующее значение всегда откатывается к тёмному сине-серому цвету ветки бренда \texttt{\#2C3A63} (ветка brand у \texttt{Tokens.line-strong}); line-strong темы yeban по умолчанию — \texttt{\#3B3E42}/\texttt{\#525963}, это другой цвет. TUI использует тот же анализатор, но при отсутствующем или недопустимом значении откатывается к палитре из шести слотов, а не к \texttt{\#2C3A63}.
 
-Чтобы изменить цвет, используйте \texttt{setTrackColor} через MCP (\texttt{null} очищает и возвращает \texttt{\#2C3A63}) или редактируйте \texttt{TrackV3.color} дорожки в \texttt{project.json}.
+Чтобы изменить цвет, используйте \texttt{setTrackColor} через MCP (\texttt{null} очищает и возвращает \texttt{\#2C3A63}) или редактируйте \texttt{TrackV3.color} дорожки в \texttt{project.json}. Учтите: \texttt{.yeban} — это ZIP-контейнер, а \texttt{project.json} находится внутри него; для прямого редактирования сначала распакуйте контейнер, а после правки упакуйте обратно.
 
 Перекраска идёт только через MCP: цвет записывает форма внутри \texttt{ops[]} у \texttt{yeban\_edit\_notes}, чей \texttt{kind} — \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} обязателен, а \texttt{null} очищает цвет и возвращает тему по умолчанию. В интерфейсе нет ни пипетки, ни кнопки «сменить цвет».
 

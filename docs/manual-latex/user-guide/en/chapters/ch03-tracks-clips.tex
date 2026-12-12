@@ -79,7 +79,7 @@ The track color tag is the track's identity color, not a recording or playback s
 
 On the desktop interface an illegal or missing value always falls back to the brand-branch deep blue-grey \texttt{\#2C3A63} (the brand branch of \texttt{Tokens.line-strong}); the default yeban theme's line-strong is \texttt{\#3B3E42}/\texttt{\#525963}, which is different. The TUI reuses the same parser, but missing or illegal values fall back to its six-slot palette, not \texttt{\#2C3A63}.
 
-To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}.
+To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}. Note that \texttt{.yeban} is a ZIP container and \texttt{project.json} lives inside it; to edit it directly, unpack the container first and repack it afterwards.
 
 Recolouring goes through MCP only: the colour is written by the form in \texttt{ops[]} of \texttt{yeban\_edit\_notes} whose \texttt{kind} is \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} is required, and \texttt{null} clears it back to the theme default. The interface has no colour picker and no "change colour" button.
 

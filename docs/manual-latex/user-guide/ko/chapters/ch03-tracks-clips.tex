@@ -75,7 +75,7 @@
 
 데스크톱 화면에서는 잘못되었거나 빠진 값이 항상 브랜드 분기의 짙은 청회색 \texttt{\#2C3A63}(\texttt{Tokens.line-strong}의 brand 분기)으로 떨어집니다. 기본 yeban 테마의 line-strong은 \texttt{\#3B3E42}/\texttt{\#525963}이며 이와 다릅니다. TUI는 같은 해석기를 쓰지만 값이 없거나 잘못되면 6색 슬롯 팔레트로 떨어지고 \texttt{\#2C3A63}으로 돌아가지 않습니다.
 
-색을 바꾸려면 MCP의 \texttt{setTrackColor}를 쓰거나(\texttt{null}은 지우며 \texttt{\#2C3A63}으로 돌아감), \texttt{project.json}에서 해당 트랙의 \texttt{TrackV3.color}를 직접 고칩니다.
+색을 바꾸려면 MCP의 \texttt{setTrackColor}를 쓰거나(\texttt{null}은 지우며 \texttt{\#2C3A63}으로 돌아감), \texttt{project.json}에서 해당 트랙의 \texttt{TrackV3.color}를 직접 고칩니다. 참고로 \texttt{.yeban}은 ZIP 컨테이너이며 \texttt{project.json}은 그 안에 있습니다. 직접 고치려면 먼저 압축을 풀고, 고친 뒤 다시 묶어야 합니다.
 
 색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
 

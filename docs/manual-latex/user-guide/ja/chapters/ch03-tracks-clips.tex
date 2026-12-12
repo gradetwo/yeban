@@ -67,7 +67,7 @@
 
 デスクトップ画面では、不正または省略された値はブランド分岐の濃い青灰色 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} の brand 分岐）に必ず戻ります。既定の yeban テーマの line-strong は \texttt{\#3B3E42}/\texttt{\#525963} で、これとは別の色です。TUI は同じ解析器を使いますが、欠落・不正時は 6 色スロットのパレットに戻り、\texttt{\#2C3A63} には戻りません。
 
-色を変えるには MCP の \texttt{setTrackColor}（\texttt{null} でクリアし、\texttt{\#2C3A63} に戻る）を使うか、\texttt{project.json} の該当トラックの \texttt{TrackV3.color} を直接編集します。
+色を変えるには MCP の \texttt{setTrackColor}（\texttt{null} でクリアし、\texttt{\#2C3A63} に戻る）を使うか、\texttt{project.json} の該当トラックの \texttt{TrackV3.color} を直接編集します。 なお \texttt{.yeban} は ZIP コンテナで、\texttt{project.json} はその中にあります。直接編集する場合は、まず展開し、編集後に再びパッケージ化してください。
 
 色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} が \texttt{setTrackColor} の形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs}）。\texttt{color} は必須で、\texttt{null} はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。
 書き込み時には色文字列を検証しません。 表示時だけ \texttt{\#2C3A63} にフォールバックします。

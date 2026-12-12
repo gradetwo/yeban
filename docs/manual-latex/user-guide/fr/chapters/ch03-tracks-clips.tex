@@ -73,7 +73,7 @@ L'étiquette de couleur est la couleur d'identité de la piste, pas un état d'e
 
 Dans l'interface de bureau, une valeur illégale ou absente retombe toujours sur le bleu-gris profond de la branche de marque \texttt{\#2C3A63} (branche brand de \texttt{Tokens.line-strong}) ; le line-strong du thème yeban par défaut est \texttt{\#3B3E42}/\texttt{\#525963}, ce n'est pas la même couleur. Le TUI réutilise le même analyseur, mais une valeur absente ou illégale retombe sur sa palette à six emplacements, pas sur \texttt{\#2C3A63}.
 
-Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}.
+Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}. Notez que \texttt{.yeban} est un conteneur ZIP et que \texttt{project.json} se trouve à l'intérieur ; pour l'éditer directement, décompressez d'abord le conteneur, puis reconditionnez-le.
 
 Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} dont le \texttt{kind} est \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
 \section{Regroupement et repli des pistes}

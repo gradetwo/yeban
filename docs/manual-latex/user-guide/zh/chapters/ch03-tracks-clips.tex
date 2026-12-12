@@ -72,7 +72,7 @@
 
 桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} 的 brand 分支）；默认 yeban 主题的 line-strong 是 \texttt{\#3B3E42}/\texttt{\#525963}，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 \texttt{\#2C3A63}。
 
-改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。
+改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。 注意 \texttt{.yeban} 是 ZIP 容器，\texttt{project.json} 在容器内；直接编辑须先解包，改后重新打包。
 
 也没有预设色板：新建轨道的颜色字段为空（\texttt{None}），未设置前一律回退 \texttt{\#2C3A63}；能写入的只有上文的自由十六进制写法。轨道图标选项同样不存在：轨道没有图标字段，也没有图标选择器，轨道身份只靠名称与颜色区分。
 

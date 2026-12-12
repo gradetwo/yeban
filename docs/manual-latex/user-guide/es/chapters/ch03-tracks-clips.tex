@@ -78,7 +78,7 @@ La etiqueta de color es el color de identidad de la pista, no un estado de graba
 
 En la interfaz de escritorio, un valor ilegal o ausente siempre cae en el azul-gris profundo de la rama de marca \texttt{\#2C3A63} (rama brand de \texttt{Tokens.line-strong}); el line-strong del tema yeban predeterminado es \texttt{\#3B3E42}/\texttt{\#525963}, que es distinto. La TUI reutiliza el mismo analizador, pero los valores ausentes o ilegales caen en su paleta de seis posiciones, no en \texttt{\#2C3A63}.
 
-Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y cae en \texttt{\#2C3A63}), o edite \texttt{TrackV3.color} de la pista en \texttt{project.json}.
+Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y cae en \texttt{\#2C3A63}), o edite \texttt{TrackV3.color} de la pista en \texttt{project.json}. Tenga en cuenta que \texttt{.yeban} es un contenedor ZIP y \texttt{project.json} está dentro; para editarlo directamente, descomprima primero el contenedor y vuelva a empaquetarlo después.
 
 Recolorear solo pasa por MCP: el color lo escribe la forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cuyo \texttt{kind} es \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
 
