@@ -167,7 +167,7 @@ MCP クライアントであり、ホストが注入するプロバイダーで�
 
 同期と MIDI 出力は GUI でのみ操作できます。MCP の \texttt{setTransportConfig} は \texttt{kind} とメトロノームのスイッチ、カウントイン小節数、ローンチクオンタイズだけを受け付け、クロック用フィールドはありません（表外のキーは拒否されます）。MIDI 出力とクロックホストも MCP 面にはありません。
 
-MCP の \texttt{setTransportConfig} は 3 フィールドすべてが必須です：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）、\texttt{launchQuantization}。GUI との違い：\texttt{countInBars} は 0--255 を受け付けますが GUI は 0/1/2 の循環のみで、2 より大きい値でもメニュー表示は「2 小節」のまま、オーバーフロー層に実際の値が出ます。この操作には音量フィールドがなく、呼び出すたびにメトロノーム音量は 100 に戻り、punch、cycle、playhead が消去されます。
+MCP の \texttt{setTransportConfig} は 3 フィールドすべてが必須です：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）、\texttt{launchQuantization}。GUI との違い：\texttt{countInBars} は 0--255 を受け付けますが GUI は 0/1/2 の循環のみで、2 より大きい値でもメニュー表示は「2 小節」のまま、オーバーフロー層に実際の値が出ます。この操作には音量フィールドがなく、呼び出すたびに現在のメトロノーム音量・punch・playhead が保持され、消去されるのは cycle 区間だけです。
 \subsection{MCP エラーコード一覧}
 MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コードのいずれかになる（権威ある一覧は \texttt{crates/yeban-mcp/src/tools.rs} の \texttt{ErrorCode}）。 まず応答の hint を読み、次に右列に従う。
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}

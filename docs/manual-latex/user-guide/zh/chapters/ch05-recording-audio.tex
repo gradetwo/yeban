@@ -95,7 +95,7 @@ dB，所以接近满刻度时看起来变化很小。
 
 循环开启且区间合法（终点晚于起点）时，每绕一圈多录一遍 take：按整循环长度逐遍切分，每遍是独立 WAV（首遍 \texttt{base.wav}，其后 \texttt{base-take-2.wav}、\texttt{base-take-3.wav}……），各遍挂到首遍同一片段成 take 组，内容相同的遍去重；多遍时回执追加 \texttt{takes=N}。take 组经 MCP 视图的 \texttt{take\_groups} 可见、播放取 active take，但界面目前没有切 take 的控件，不能在界面里切换；take 组与摆放的关系见第~\ref{ch:tracks-clips}~章。遍数没有上限：每遍在录制时各自写入一个磁盘 spool 临时文件，应用不会就剩余磁盘空间给出提示。若起录点不在循环起点，首遍只录到循环尾为止（比整循环短），其后各遍才是整循环长度。若循环尾早于 Punch-out，首段到循环尾即结束、覆盖不了整个打点区间，整段落地会被拒绝（\texttt{PunchNotCovered}），不会只落一部分。
 
-落点按以下优先级决定，第一条命中的胜出：待录的音频轨；选中的音频轨；工程里恰好只有一条音频轨；否则响亮拒绝，不会悄悄落到第一条轨上。拒绝有三种情形：工程里没有音频轨；有多条音频轨但既无待录也无选中；任一待录轨在落点区间已有未静音的片段——此时整次落地都会被拒绝，不做半批提交。打点\index{打点录音 (punch in/out)}规则与多轨可以叠加，打点区间内的旧片段替换按每条待录轨各自执行。若旧片段只与打点区间部分重叠，整次落地同样被拒绝（\texttt{PunchPartialOverlap}）：不做部分替换，也不裁剪旧片段。
+落点按以下优先级决定，第一条命中的胜出：待录的音频轨；选中的音频轨；工程里恰好只有一条音频轨；否则响亮拒绝，不会悄悄落到第一条轨上。拒绝有三种情形：工程里没有音频轨；有多条音频轨但既无待录也无选中；任一待录轨在落点区间已有未静音的片段——此时整次落地都会被拒绝，不做半批提交。打点\index{打点录音 (punch in/out)}规则与多轨可以叠加，打点区间内的旧片段替换按每条待录轨各自执行。若旧片段只与打点区间部分重叠，它会被切成区间左右两段残段，由同一次提交替换（一步撤销可恢复），不再整次拒绝；静音的旧片段不参与替换、原样保留。
 
 \subsection{打点录音（Punch-in / Punch-out）}
 
@@ -104,7 +104,7 @@ dB，所以接近满刻度时看起来变化很小。
 （该行始终存在，未设打点时点一下不产生任何效果）。打点是工程走带配置的一部分，随工程保存。循环区间（走带循环）与打点区间不同：它的起终 tick 存在工程的走带配置里、随工程序列化保存，打开工程时会恢复保存的区间并显示起终 tick，但循环开关保持关闭、不会自动开启，须手动打开。若保存的区间已损坏（终点不晚于起点、或起终两端缺一），该区间不恢复，界面会给出告警（\texttt{CYCLE\_SPAN\_REJECTED\_NOTICE}），须重新设定区间；片段循环与走带循环的区别见第~\ref{ch:tracks-clips}~章「片段循环」一节。
 
 区间规则：只有 IN 和 OUT 都设好、且 OUT 晚于 IN 时才构成一段合法的 punch 区间。
-只设 IN 不构成替换区间——落盘不做区间裁剪与旧片段替换，也不自动停录；但只设 IN 时起点门控仍生效：实际捕获起点取起录点与 IN 中较晚者，IN 前音频不采集、片段起点顶到 IN。打点与循环同时开启时，实际起录点同样取两者中较晚者。设 OUT 之前必须先设 IN。双向约束：\textbf{R1}——设 OUT 时 OUT 必须晚于已有的 IN，否则操作被拒绝；\textbf{R2}——设 IN 时 IN 必须早于已有的 OUT，否则操作被拒绝。被拒绝的操作会在状态栏与错误提示中说明原因。
+只设 IN 不构成替换区间——落盘不做区间裁剪与旧片段替换，也不自动停录；但只设 IN 时起点门控仍生效：实际捕获起点取起录点与 IN 中较晚者，IN 前音频不采集、片段起点顶到 IN。打点与循环同时开启时，实际起录点同样取两者中较晚者。设 OUT 之前必须先设 IN。双向约束：\textbf{R1}——设 OUT 时 OUT 必须晚于已有的 IN，否则操作被拒绝；\textbf{R2}——设 IN 时 IN 必须早于已有的 OUT，否则操作被拒绝。被拒绝的操作会在状态栏与错误提示中说明原因。 只设 OUT 只能来自手改工程（界面须先设 IN）：起录门控仍按 OUT 生效（OUT 不晚于起录点则拒绝起录，换算有解时到 OUT 自动收尾），但落盘时因缺 IN 被拒绝（\texttt{PunchMissingIn}），不摆放。
 
 录音进行中不能改打点：按下录音键之后再点 IN、OUT 或清除都会被拒绝。起录时
 punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；落盘时 take 被裁剪成
@@ -113,8 +113,8 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 
 打点区间当前在界面里没有可见标记：走带条只声明了 IN/OUT 的 tick 属性、不渲染读数；标尺与编曲区不画 punch 区间底色带。 循环录制有两条降级：循环区间零长或换算无解、或捕获起点已在循环尾之后时，本遍降级为单遍录制，不再逐遍切 take。
 
-\paragraph{没有循环录音}
-走带循环（transport cycle）只影响播放 gate，不驱动录音分段，也不分 take 叠层：本应用没有循环录音。录音中走带到达循环尾不会自动回到循环头再录一遍；要多录几遍，须手动停录再起录，或用打点区间限定替换范围。
+\paragraph{循环录音口径}
+循环开启且区间合法时有循环录音：每绕一圈录一遍 take 并挂成 take 组，首遍可短于整循环、为活动 take（active take），其后各遍写 \texttt{<stem>-take-<N>.wav}；两条降级（区间零长或换算无解、捕获起点已在循环尾之后）发生时降为单遍录制并给出用户可见提示。切分细节见上文与下一节。
 
 \subsection{循环录音与 take}
 
@@ -150,7 +150,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 缺省档位：新建工程节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）；音量缺省 100。其他入口：TUI 用 \texttt{:metronome [on|off|toggle]} 与 \texttt{:count-in [0|1|2]} 直接设值，命令动作 \texttt{transport-metronome} 与 \texttt{transport-count-in} 同样可达。没有逐拍视觉闪烁或拍指示灯：只有开关的开态高亮与预备拍剩余秒数标签。
 预备拍长度 = 预备小节数 × 工程顶层拍号的分子拍数，按工程 BPM 计（BPM 无效时回落 120）；拍号变化网格（\texttt{time\_signature\_map}）决定预备拍咔哒的重音位置，但不改变预备拍长度。
 
-MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=255}（\texttt{op\_schema.rs}），能设到 2 小节以上，远宽于上面 \textbf{0 → 1 → 2 → 0} 的三档。界面显示不出 3 以上的档位，两个域因此对不上：经 MCP 设成 3 或更大之后，在界面上再点一次预备档位，预备拍不会变成 4，而是直接回到 0（\texttt{next\_count\_in\_bars} 对 2 以上一律返回 0，\texttt{host/exports\_library.rs}）。另外 \texttt{setTransportConfig} 是整体替换：\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填，音量不在其中，传音量会被当作不支持的键直接报 \texttt{unknownTransportConfigField}，调用时音量一律写回缺省 100（\texttt{notes.rs}）——只想改预备拍长度，也会把当前音量丢掉。
+MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=255}（\texttt{op\_schema.rs}），能设到 2 小节以上，远宽于上面 \textbf{0 → 1 → 2 → 0} 的三档。界面显示不出 3 以上的档位，两个域因此对不上：经 MCP 设成 3 或更大之后，在界面上再点一次预备档位，预备拍不会变成 4，而是直接回到 0（\texttt{next\_count\_in\_bars} 对 2 以上一律返回 0，\texttt{host/exports\_library.rs}）。另外 \texttt{setTransportConfig} 是整体替换：\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填，音量不在其中，传音量会被当作不支持的键直接报 \texttt{unknownTransportConfigField}，调用时继承并保留当前音量、punch 与 playhead（\texttt{notes.rs}），只有 cycle 区间不保留。
 
 段落的写入形态只有两个：\texttt{setSection} 与 \texttt{removeSection}。\texttt{setSection} 的载荷带 \texttt{create=true} 时新建段落，身份与已有段落冲突会被拒绝；不带 \texttt{create} 时按 \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} 逐键合并，只改给出的键，\texttt{color} 给 \texttt{null} 即清空色标——改名与移动边界都走这条 patch 路径。\texttt{removeSection} 按 \texttt{sectionId} 或 \texttt{sectionName} 二选一删除段落，两者并存会被拒绝。段落区间只校验结束 tick 大于起始 tick：起止可落在任意 tick，不要求对齐小节，段落之间可以重叠、也可以留空隙；重叠处按段落身份顺序叠画，后画的盖住先画的。
 
@@ -160,7 +160,7 @@ MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{
 
 拨节拍器开关走的是「停走带 → 按新开关重载工程 → 把走带摆回原位」：原来在播放就继续播放并回到原位置，原来停着就保持停止；录音中拨开关会先停下、不会自动续录。恢复位置允许有界漂移，上限 16 tick（\texttt{MAX\_RESTORE\_DRIFT\_TICKS}）；本版界面不给这一读数，开关只按成败拨过去，界面上看不到漂移量。
 
-MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronome}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而节拍器音量恒定取缺省 100——也就是一次 \texttt{setTransportConfig} 会把用户调过的音量重置回 100。\texttt{countInBars} 接受 0--255 的整数并原样写进工程，没有 0--2 的夹取；界面上的预备拍键只在 0 → 1 → 2 → 0 之间循环，所以 3 及以上的值只能经 MCP 写入，保存与录音都按写入值执行。这两处行为本版尚未改变。
+MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronome}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而当前节拍器音量会被保留，punch 与 playhead 同样保留，只有 cycle 区间会被清空。\texttt{countInBars} 接受 0--255 的整数并原样写进工程，没有 0--2 的夹取；界面上的预备拍键只在 0 → 1 → 2 → 0 之间循环，所以 3 及以上的值只能经 MCP 写入，保存与录音都按写入值执行。这两处行为本版尚未改变。
 
 \subsection{段落带怎么读}
 

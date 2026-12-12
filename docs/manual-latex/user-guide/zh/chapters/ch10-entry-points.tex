@@ -154,7 +154,7 @@ SVS 歌唱工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）是外部 
 
 同步与 MIDI 输出只能在界面里操作：MCP 的 \texttt{setTransportConfig} 只收 \texttt{kind} 与节拍器开关、预备小节数、启动量化，没有时钟字段（表外键会被拒绝），MIDI 输出与时钟主机也不在 MCP 面上。
 
-MCP 的 \texttt{setTransportConfig} 三个字段全部必填：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）与 \texttt{launchQuantization}。与 GUI 口径的差异：\texttt{countInBars} 可写 0--255，而 GUI 只能在 0/1/2 间循环，菜单文案对大于 2 的值仍显示「2 小节」、溢出层显示真实值；该操作没有音量字段，每次调用都会把节拍器音量重置为 100，并清空 punch、cycle 与 playhead。
+MCP 的 \texttt{setTransportConfig} 三个字段全部必填：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）与 \texttt{launchQuantization}。与 GUI 口径的差异：\texttt{countInBars} 可写 0--255，而 GUI 只能在 0/1/2 间循环，菜单文案对大于 2 的值仍显示「2 小节」、溢出层显示真实值；该操作没有音量字段，每次调用保留当前节拍器音量、punch 与 playhead，只有 cycle 区间会被清空。
 \subsection{MCP 错误码一览}
 MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权威清单为 \texttt{crates/yeban-mcp/src/tools.rs} 的 \texttt{ErrorCode}）；先看回执的 hint，再按右列处理。
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}

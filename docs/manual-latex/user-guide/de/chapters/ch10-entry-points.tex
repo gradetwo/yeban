@@ -170,7 +170,7 @@ Dieser Abschnitt behandelt nur die zwei Formen des Domänen-MCP (\texttt{yeban-m
 
 Synchronisation und MIDI-Ausgang gehen nur über die GUI: Das MCP-\texttt{setTransportConfig} akzeptiert nur \texttt{kind} plus Metronom-Schalter, Vorzähl-Takte und Start-Quantisierung; es hat keine Clock-Felder (unbekannte Schlüssel werden abgelehnt), und MIDI-Ausgang und Clock-Host sind nicht auf der MCP-Oberfläche.
 
-Die MCP-Operation \texttt{setTransportConfig} verlangt alle drei Felder: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) und \texttt{launchQuantization}. Unterschiede zur GUI: \texttt{countInBars} akzeptiert 0--255, während die GUI nur 0/1/2 durchläuft, die Menübeschriftung zeigt für Werte über 2 weiterhin „2 Takte“, die Überlauf-Ebene den echten Wert; die Operation hat kein Lautstärke-Feld, und jeder Aufruf setzt die Metronom-Lautstärke auf 100 zurück und löscht Punch, Cycle und Playhead.
+Die MCP-Operation \texttt{setTransportConfig} verlangt alle drei Felder: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) und \texttt{launchQuantization}. Unterschiede zur GUI: \texttt{countInBars} akzeptiert 0--255, während die GUI nur 0/1/2 durchläuft, die Menübeschriftung zeigt für Werte über 2 weiterhin „2 Takte“, die Überlauf-Ebene den echten Wert; die Operation hat kein Lautstärke-Feld, und jeder Aufruf bewahrt die aktuelle Metronom-Lautstärke, Punch und Playhead; nur der Cycle-Bereich wird gelöscht.
 \subsection{MCP-Fehlercodes}
 Schlägt ein MCP-Aufruf fehl, ist \texttt{result.error.code} einer der folgenden 21 Codes (maßgebliche Liste: \texttt{ErrorCode} in \texttt{crates/yeban-mcp/src/tools.rs}); lesen Sie zuerst den hint der Antwort und folgen Sie dann der rechten Spalte.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
