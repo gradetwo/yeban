@@ -132,7 +132,7 @@ pub fn wire_save_with_engine(
         #[cfg(not(feature = "in-process-mcp"))]
         let embedded_presets: Vec<(String, Vec<u8>)> = {
             eprintln!(
-                "[yeban-app] 内嵌预制需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预制"
+                "[yeban-app] 内嵌预设需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预设"
             );
             Vec::new()
         };
@@ -234,7 +234,7 @@ pub fn wire_save_with_engine(
                     Ok(presets) => Ok(presets),
                     Err(message) => Err(crate::save_action::SaveOutcome::Failed {
                         stage: crate::save_action::SaveStage::EmbeddedPresets,
-                        message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
+                        message: format!("保存被拒：收集内嵌用户预设失败: {message}"),
                     }),
                 }
             };

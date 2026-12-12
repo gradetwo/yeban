@@ -143,7 +143,7 @@ impl fmt::Display for OpenError {
                 "工程引用了 {missing_count} 个缺失资产：首个 `{hash}`（引用: {}）",
                 referenced_by.join(", ")
             ),
-            Self::PresetReference { detail } => write!(formatter, "预制引用校验失败: {detail}"),
+            Self::PresetReference { detail } => write!(formatter, "预设引用校验失败: {detail}"),
             Self::Container(ContainerError::VersionTooNew {
                 kind,
                 required,
@@ -480,16 +480,16 @@ fn validate_preset_references(
         let id = some_or_return!(
             preset_id_from_embedded_entry(entry_name),
             Err(OpenError::PresetReference {
-                detail: format!("内嵌预制条目名非法：`{entry_name}`"),
+                detail: format!("内嵌预设条目名非法：`{entry_name}`"),
             })
         );
         let preset = Preset::parse(bytes).map_err(|error| OpenError::PresetReference {
-            detail: format!("内嵌预制 `{id}` 解析失败：{error}"),
+            detail: format!("内嵌预设 `{id}` 解析失败：{error}"),
         })?;
         if preset.id != id {
             return Err(OpenError::PresetReference {
                 detail: format!(
-                    "内嵌预制条目 `{entry_name}` 里的标识是 `{}`，与条目名不符",
+                    "内嵌预设条目 `{entry_name}` 里的标识是 `{}`，与条目名不符",
                     preset.id
                 ),
             });
@@ -513,18 +513,18 @@ fn validate_preset_references(
             std::fs::metadata(&path).is_ok_and(|meta| meta.len() > USER_PRESET_READ_MAX_BYTES);
         let bytes = if too_large {
             Err(OpenError::PresetReference {
-                detail: format!("用户预制 `{id}` 超过读取上限 {USER_PRESET_READ_MAX_BYTES} 字节"),
+                detail: format!("用户预设 `{id}` 超过读取上限 {USER_PRESET_READ_MAX_BYTES} 字节"),
             })
         } else {
             std::fs::read(&path).map_err(|_| OpenError::PresetReference {
                 detail: format!(
-                    "缺用户预制 `{id}`（用户库里没有 {}），拒绝静默回干声",
+                    "缺用户预设 `{id}`（用户库里没有 {}），拒绝静默回干声",
                     path.display()
                 ),
             })
         }?;
         Preset::parse(&bytes).map_err(|error| OpenError::PresetReference {
-            detail: format!("用户预制 `{id}` 损坏：{error}"),
+            detail: format!("用户预设 `{id}` 损坏：{error}"),
         })?;
     }
     Ok(())

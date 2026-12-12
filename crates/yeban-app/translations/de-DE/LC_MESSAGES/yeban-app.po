@@ -2349,12 +2349,12 @@ msgstr "Wird abgebrochen…"
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "Nicht-offizielle Bibliothek: mit SFZ Doctor prüfen und automatisch reparieren?"
 
-# --- 原生预制库面板 (T-FIX-95) 与音频设置面板：T-FIX-116 补齐 ---
+# --- 原生预设库面板 (T-FIX-95) 与音频设置面板：T-FIX-116 补齐 ---
 
 msgid " 应用到当前轨"
 msgstr " Auf aktuelle Spur anwenden"
 
-msgid "关闭原生预制库"
+msgid "关闭原生预设库"
 msgstr "Native Preset-Bibliothek schließen"
 
 msgid "关闭音频设置"
@@ -2363,16 +2363,16 @@ msgstr "Audio-Einstellungen schließen"
 msgid "刷新设备"
 msgstr "Geräte aktualisieren"
 
-msgid "原生预制库"
+msgid "原生预设库"
 msgstr "Native Presets"
 
-msgid "原生预制库..."
+msgid "原生预设库..."
 msgstr "Native Presets..."
 
-msgid "原生预制库面板"
+msgid "原生预设库面板"
 msgstr "Panel der nativen Preset-Bibliothek"
 
-msgid "另存当前轨为预制"
+msgid "另存当前轨为预设"
 msgstr "Aktuelle Spur als Preset speichern"
 
 msgid "在所选输出设备上播放测试音（1 千赫，约 1 秒）"
@@ -2381,7 +2381,7 @@ msgstr "Testton auf dem gewählten Ausgabegerät abspielen (1 kHz, ca. 1 Sekunde
 msgid "宏面板：宏位置与级联去向"
 msgstr "Makro-Panel: Makroposition und Kaskadeziel"
 
-msgid "工厂预制与用户库同列；应用会先拍当前轨快照，旁通可恢复。"
+msgid "工厂预设与用户库同列；应用会先拍当前轨快照，旁通可恢复。"
 msgstr "Werks-Presets stehen neben Ihrer eigenen Bibliothek; beim Anwenden wird zuerst die aktuelle Spur gesichert, Bypass stellt sie wieder her."
 
 msgid "已旁通 · 点击恢复"
@@ -2393,10 +2393,10 @@ msgstr "Anwenden"
 msgid "播放测试音"
 msgstr "Testton abspielen"
 
-msgid "新预制名称"
+msgid "新预设名称"
 msgstr "Name des neuen Presets"
 
-msgid "旁通当前轨预制"
+msgid "旁通当前轨预设"
 msgstr "Preset der aktuellen Spur umgehen"
 
 msgid "无映射"
@@ -2405,7 +2405,7 @@ msgstr "Keine Zuordnung"
 msgid "更换"
 msgstr "Ersetzen"
 
-msgid "用户库里还没有预制；先在当前轨上点「另存当前轨为预制」。"
+msgid "用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。"
 msgstr "In Ihrer Bibliothek gibt es noch keine Presets; klicken Sie zuerst auf der aktuellen Spur auf „Aktuelle Spur als Preset speichern“."
 
 msgid "设备选择会存入设置，下次启动按所选设备打开；所选设备不在场时会响亮报错，不会静默改用默认设备。状态行中的缓冲毫秒为名义值（缓冲帧数 ÷ 采样率），非实测往返延迟。"
@@ -2438,7 +2438,7 @@ msgstr "Audio-Einstellungen"
 msgid "音频设置面板"
 msgstr "Audio-Einstellungs-Panel"
 
-msgid "预制列表"
+msgid "预设列表"
 msgstr "Preset-Liste"
 
 msgid "宏面板，{} 个宏"
@@ -3456,13 +3456,13 @@ msgstr "Panorama wird gelernt…"
 msgid "停用 MIDI 输入"
 msgstr "MIDI-Eingang aus"
 
-msgid "下载完成后重新打开本面板，六个工厂预制会恢复为可试听/可应用。"
+msgid "下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。"
 msgstr "Öffne dieses Panel nach dem Download erneut; die sechs Werks-Presets lassen sich dann wieder anhören/anwenden."
 
 msgid "下载中"
 msgstr "Wird heruntergeladen"
 
-msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
+msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
 msgstr "Sample-Bibliothek nicht installiert; nach dem Download erscheinen die sechs Werks-Presets hier."
 
 msgid "预备 关"

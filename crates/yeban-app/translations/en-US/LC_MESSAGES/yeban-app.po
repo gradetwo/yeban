@@ -2355,12 +2355,12 @@ msgstr "Cancelling…"
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "Non-official library: check and auto-repair with SFZ Doctor?"
 
-# --- 原生预制库面板 (T-FIX-95) 与音频设置面板：T-FIX-116 补齐 ---
+# --- 原生预设库面板 (T-FIX-95) 与音频设置面板：T-FIX-116 补齐 ---
 
 msgid " 应用到当前轨"
 msgstr " Apply to current track"
 
-msgid "关闭原生预制库"
+msgid "关闭原生预设库"
 msgstr "Close native preset library"
 
 msgid "关闭音频设置"
@@ -2369,16 +2369,16 @@ msgstr "Close audio settings"
 msgid "刷新设备"
 msgstr "Refresh devices"
 
-msgid "原生预制库"
+msgid "原生预设库"
 msgstr "Native presets"
 
-msgid "原生预制库..."
+msgid "原生预设库..."
 msgstr "Native presets..."
 
-msgid "原生预制库面板"
+msgid "原生预设库面板"
 msgstr "Native preset library panel"
 
-msgid "另存当前轨为预制"
+msgid "另存当前轨为预设"
 msgstr "Save current track as preset"
 
 msgid "在所选输出设备上播放测试音（1 千赫，约 1 秒）"
@@ -2387,7 +2387,7 @@ msgstr "Play a test tone on the selected output device (1 kHz, about 1 second)"
 msgid "宏面板：宏位置与级联去向"
 msgstr "Macro panel: macro position and cascade target"
 
-msgid "工厂预制与用户库同列；应用会先拍当前轨快照，旁通可恢复。"
+msgid "工厂预设与用户库同列；应用会先拍当前轨快照，旁通可恢复。"
 msgstr "Factory presets sit alongside your user library; applying first snapshots the current track, so bypass restores it."
 
 msgid "已旁通 · 点击恢复"
@@ -2399,10 +2399,10 @@ msgstr "Apply"
 msgid "播放测试音"
 msgstr "Play test tone"
 
-msgid "新预制名称"
+msgid "新预设名称"
 msgstr "New preset name"
 
-msgid "旁通当前轨预制"
+msgid "旁通当前轨预设"
 msgstr "Bypass current track preset"
 
 msgid "无映射"
@@ -2411,7 +2411,7 @@ msgstr "No mapping"
 msgid "更换"
 msgstr "Replace"
 
-msgid "用户库里还没有预制；先在当前轨上点「另存当前轨为预制」。"
+msgid "用户库里还没有预设；先在当前轨上点「另存当前轨为预设」。"
 msgstr "No presets in your library yet; first click “Save current track as preset” on the current track."
 
 msgid "设备选择会存入设置，下次启动按所选设备打开；所选设备不在场时会响亮报错，不会静默改用默认设备。状态行中的缓冲毫秒为名义值（缓冲帧数 ÷ 采样率），非实测往返延迟。"
@@ -2444,7 +2444,7 @@ msgstr "Audio settings"
 msgid "音频设置面板"
 msgstr "Audio settings panel"
 
-msgid "预制列表"
+msgid "预设列表"
 msgstr "Preset list"
 
 msgid "宏面板，{} 个宏"
@@ -3456,13 +3456,13 @@ msgstr "Learning pan…"
 msgid "停用 MIDI 输入"
 msgstr "Disable MIDI Input"
 
-msgid "下载完成后重新打开本面板，六个工厂预制会恢复为可试听/可应用。"
+msgid "下载完成后重新打开本面板，六个工厂预设会恢复为可试听/可应用。"
 msgstr "Reopen this panel after the download; the six factory presets will be auditionable/applicable again."
 
 msgid "下载中"
 msgstr "Downloading"
 
-msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
+msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
 msgstr "Sample library not installed; the six factory presets will appear here after the download."
 
 msgid "预备 关"

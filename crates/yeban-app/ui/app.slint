@@ -1617,7 +1617,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
             MenuItem { title: @tr("重命名工程..."); activated => { root.command-execute("file-rename-project"); } }
             MenuItem { title: @tr("工程信息..."); activated => { root.command-execute("file-project-info"); } }
-            MenuItem { title: @tr("原生预制库..."); activated => { root.open-preset-library(); } }
+            MenuItem { title: @tr("原生预设库..."); activated => { root.open-preset-library(); } }
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }

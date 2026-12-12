@@ -3,9 +3,9 @@
 音源	sound source	已核实	一条轨至多一件音源；引擎分派次序为鼓机 > SFZ > 复音合成器。
 复音合成器	poly synth	已核实	夜半内置合成器，每轨 16 个在响声部；默认乐器为 Yeban PolySynth。
 工厂合成器预设	factory synth preset	已核实	六个 `synth:*` 预设，参数定义在 `synth_preset_definition`。
-乐器预制	instrument preset	已核实	保存乐器身份与参数；界面“另存当前轨为预制”走这一范围。
+乐器预设	instrument preset	已核实	保存乐器身份与参数；界面“另存当前轨为预设”走这一范围。
 整轨快照	track snapshot	已核实	保存设备链、发送、推子、声像、静音/独奏与宏；`scope: "track"`。
-原生预制库	Native Preset Library	已核实	文件菜单入口；列出工厂内嵌与用户库预制。
+原生预设库	Native Preset Library	已核实	文件菜单入口；列出工厂内嵌与用户库预设。
 设备机架	device rack	已核实	底部控制台页签，F9 打开；查看当前轨设备链。
 波表	wavetable	已核实	五张：hollow、organ、vocal、metallic、glass，下标 0–4。
 振荡器支路	oscillator branch	已核实	每个声部两条；各有电平与失谐。
@@ -19,7 +19,7 @@
 LFO	LFO	尚未提供	界面与引擎参数投影均未发现 LFO 控件；正文不写假控件。
 调制矩阵	modulation matrix	尚未提供	当前没有调制矩阵；后续接线后再补。
 SFZ 音色库	SFZ instrument library	已核实	文件菜单可装载；当前轨绑定采样器。
-采样器	sampler	已核实	SFZ 乐器在轨上的绑定；工厂登记决定可否存乐器预制。
+采样器	sampler	已核实	SFZ 乐器在轨上的绑定；工厂登记决定可否存乐器预设。
 物理建模乐器	physical-modeling instrument	尚未提供（待核）	活尖端未发现弦/梁/膜/板独立乐器与参数投影；不编参数。
 鼓机	drum machine	已核实（引擎侧）	引擎有 DrumMachine/DrumVoice；界面入口与鼓组预设待核。
 插件乐器	plugin instrument	待核	只写真实支持路径；未实现则明确“尚未提供”。

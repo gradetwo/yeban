@@ -2876,7 +2876,7 @@ pub(super) fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
 pub fn wire_preset_library(ui: &MainWindow, _port: Option<Rc<UndoPort>>) {
     report_notice(
         ui,
-        "预制库需要 in-process-mcp feature（本次构建未启用，面板不可用）",
+        "预设库需要 in-process-mcp feature（本次构建未启用，面板不可用）",
         true,
     );
 }
@@ -2963,7 +2963,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             .filter_map(serde_json::Value::as_str)
             .collect();
         Some(format!(
-            "跳过 {} 个无法读取的用户预制：{}",
+            "跳过 {} 个无法读取的用户预设：{}",
             names.len(),
             names.join("、")
         ))
@@ -2984,7 +2984,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         .and_then(serde_json::Value::as_str)
                         .filter(|message| !message.trim().is_empty())
                         .unwrap_or(
-                            "采样库未安装：原生预制需要下载 9.4 GiB 采样库，下载完成后这里会列出六个工厂预制。",
+                            "采样库未安装：原生预设需要下载 9.4 GiB 采样库，下载完成后这里会列出六个工厂预设。",
                         )
                         .to_owned(),
                 ),
@@ -3067,7 +3067,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     track.name.clone(),
                     state
                         .and_then(|state| state.preset_id.as_deref())
-                        .unwrap_or("未应用预制")
+                        .unwrap_or("未应用预设")
                         .to_owned(),
                     state.is_some(),
                     state.is_some_and(|state| state.bypassed),
@@ -3128,7 +3128,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         Ok((rows, skipped, missing, message)) => {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预制] {message}").into());
+                                ui.set_toast_message(format!("[预设] {message}").into());
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -3143,14 +3143,14 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
-                            ui.set_toast_message(format!("[预制] {message}").into());
+                            ui.set_toast_message(format!("[预设] {message}").into());
                             ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
                         }
                     }
                 });
             });
         if let Err(error) = spawn {
-            fail(ui, format!("预制库清单工作线程启动失败：{error}"));
+            fail(ui, format!("预设库清单工作线程启动失败：{error}"));
         }
     }
 
@@ -3165,12 +3165,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 
     fn fail(ui: &MainWindow, message: String) {
         ui.set_preset_error(message.clone().into());
-        ui.set_toast_message(format!("[预制] {message}").into());
+        ui.set_toast_message(format!("[预设] {message}").into());
     }
 
     fn succeed(ui: &MainWindow, message: &str) {
         ui.set_preset_error("".into());
-        ui.set_toast_message(format!("[预制] {message}").into());
+        ui.set_toast_message(format!("[预设] {message}").into());
     }
 
     let generation = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -3312,7 +3312,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         if let Some(Ok((rows, skipped, missing, message))) = rows_res {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预制] {message}").into());
+                                ui.set_toast_message(format!("[预设] {message}").into());
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -3370,7 +3370,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return fail(
                     &ui,
                     format!(
-                        "预制 `{preset_id}` 正被当前工程的音轨「{track_name}」引用；先换掉该轨的预制再删"
+                        "预设 `{preset_id}` 正被当前工程的音轨「{track_name}」引用；先换掉该轨的预设再删"
                     ),
                 );
             }
@@ -3406,7 +3406,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 succeed(
                                     &ui,
                                     &format!(
-                                        "已删除用户预制 `{preset_id_str}`（{}）",
+                                        "已删除用户预设 `{preset_id_str}`（{}）",
                                         path.display()
                                     ),
                                 );
@@ -3425,7 +3425,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                     .retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
                                 port.replace_embedded_presets(current_entries);
                                 refresh(&ui, Some(&port), &generation_bg);
-                                succeed(&ui, &format!("已删除工程内嵌预制 `{preset_id_str}`"));
+                                succeed(&ui, &format!("已删除工程内嵌预设 `{preset_id_str}`"));
                             }
                             Err(error) => fail(&ui, fault_text(&error)),
                         }
@@ -3446,7 +3446,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             );
             let trimmed = name.trim().to_owned();
             if trimmed.is_empty() {
-                return fail(&ui, "预制名不得为空".to_owned());
+                return fail(&ui, "预设名不得为空".to_owned());
             }
             let entry = yeban_model::preset::embedded_entry_name(preset_id.as_str());
             let entries = port.embedded_presets();
@@ -3496,7 +3496,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                             RenameOutcome::NotFound => fail(
                                 &ui,
                                 format!(
-                                    "预制 `{preset_id_str}` 既不在用户库，也不在工程内嵌副本里"
+                                    "预设 `{preset_id_str}` 既不在用户库，也不在工程内嵌副本里"
                                 ),
                             ),
                             RenameOutcome::Error(message) => fail(&ui, message),
@@ -3536,15 +3536,15 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                             refresh(&ui, Some(&port), &generation_bg);
                                             succeed(
                                                 &ui,
-                                                &format!("已重命名工程内嵌预制为「{trimmed}」"),
+                                                &format!("已重命名工程内嵌预设为「{trimmed}」"),
                                             );
                                         }
                                         Err(error) => {
-                                            fail(&ui, format!("内嵌预制序列化失败：{error}"))
+                                            fail(&ui, format!("内嵌预设序列化失败：{error}"))
                                         }
                                     }
                                 } else {
-                                    fail(&ui, "预制重命名路径缺失".to_owned());
+                                    fail(&ui, "预设重命名路径缺失".to_owned());
                                 }
                             }
                         }
@@ -3586,9 +3586,9 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             }
             refresh(&ui, Some(port), &generation);
             let mut message = if bypassed {
-                format!("已旁通 {track_id} 的预制处理")
+                format!("已旁通 {track_id} 的预设处理")
             } else {
-                format!("已恢复 {track_id} 的预制处理")
+                format!("已恢复 {track_id} 的预设处理")
             };
             if !sends_skipped.is_empty() {
                 message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
