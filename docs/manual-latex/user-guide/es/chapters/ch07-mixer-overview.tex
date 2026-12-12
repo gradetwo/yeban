@@ -123,12 +123,13 @@ El estado es un atributo de pista guardado en el archivo de proyecto: desactivad
 
 No hay que confundirlo con \texttt{sample\_delay\_invert}: ese es un parámetro del dispositivo de inserción SampleDelay, situado donde esté el dispositivo en la cadena, automatizable como otros parámetros de dispositivo, y una pista puede llevar varios. El interruptor Ø no es un dispositivo ni tiene carril de automatización; hay exactamente uno por pista, siempre al final de la tira.
 
-\subsection{Cadena de dispositivos: primero los instrumentos, después los efectos}
+\subsection{Orden de la cadena de dispositivos: una convención, no una regla obligatoria}
 
-Cada pista tiene una cadena de dispositivos: primero los instrumentos, después los
-efectos, y el orden de la lista no es el orden de procesamiento; el procesamiento se agrupa en orden fijo por tipo de dispositivo (véase el final de esta sección). La pestaña inferior del rack de
+Cada pista tiene una cadena de dispositivos. Instrumentos antes que efectos es solo una convención, no una regla obligatoria: al insertar no se valida el orden de tipos de dispositivo, y un efecto puede insertarse al principio de la cadena (slot 0). El orden de la lista no es el orden de procesamiento; el procesamiento se agrupa en orden fijo por tipo de dispositivo (véase el final de esta sección). La pestaña inferior del rack de
 dispositivos (F9) permite conmutar el bypass y quitar un dispositivo desde su tarjeta (botón eliminar); el bypass
 es por dispositivo y no es lo mismo que eliminar un dispositivo. Los botones EQ y reverberación de la barra del dock inferior también insertan dispositivos (sobre la pista enfocada); la tarjeta de un dispositivo no tiene entrada de inserción.
+
+Hay cuatro literales de tipo de dispositivo (\texttt{DeviceKind}): \texttt{InternalInstrument} (instrumento interno), \texttt{InternalEffect} (efecto interno), \texttt{ExternalInstrument} (instrumento externo) y \texttt{ExternalEffect} (efecto externo). La posición de inserción \texttt{slot\_index} va de 0..=len (len es el número actual de dispositivos de la cadena); igual a len añade al final de la cadena, y no hay límite de dispositivos. MCP \texttt{insertDevice} también comprueba solo el rango de slot, la validez del dispositivo y el id único, no el orden de tipos.
 
 El menú Pista puede insertar cuatro dispositivos habituales directamente en la pista
 actual: ecualizador paramétrico (conformación de frecuencias), reverberación

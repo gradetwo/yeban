@@ -106,10 +106,12 @@ The state is a track attribute saved in the project file: off is the default and
 
 Do not confuse it with \texttt{sample\_delay\_invert}: that is a parameter of the SampleDelay insert device, sitting wherever that device sits in the insert chain, automatable like other device parameters, and a track may carry several. The Ø switch is not a device and has no automation lane; there is exactly one per track, always at the end of the strip.
 
-\subsection{Device chain: instruments first, effects after}
+\subsection{Device chain order: a convention, not an enforced rule}
 
-Each track has a device chain: instruments first, effects after, and list order is not processing order; processing is grouped in a fixed order by device type (see end of this section). The bottom Device Rack tab (F9) lets you toggle bypass and
+Each track has a device chain. Instruments before effects is only a convention, not an enforced rule: insertion does not validate device-kind order, and an effect can be inserted at the head of the chain (slot 0). List order is not processing order; processing is grouped in a fixed order by device type (see end of this section). The bottom Device Rack tab (F9) lets you toggle bypass and
 remove a device from its card (remove button); bypass is per-device and is not the same as deleting a device. The EQ and reverb buttons on the lower dock strip also insert devices (acting on the focused track); a device card itself has no insert affordance.
+
+There are four device-kind literals (\texttt{DeviceKind}): \texttt{InternalInstrument} (built-in instrument), \texttt{InternalEffect} (built-in effect), \texttt{ExternalInstrument} (external instrument), and \texttt{ExternalEffect} (external effect). The insertion position \texttt{slot\_index} ranges over 0..=len (len is the current number of devices in the chain); equal to len appends at the end of the chain, and there is no cap on the number of devices. MCP \texttt{insertDevice} likewise checks only slot range, device validity, and unique id, not kind order.
 
 The Track menu can insert four common devices directly into the current track:
 Parametric EQ (frequency shaping), Spatial Reverb (a sense of space) and Dynamic

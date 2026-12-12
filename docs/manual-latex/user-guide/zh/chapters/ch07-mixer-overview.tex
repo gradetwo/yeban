@@ -99,11 +99,13 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 
 不要与 \texttt{sample\_delay\_invert} 混淆：那是采样延迟（SampleDelay）插入设备的参数，位置随设备在插入链中的位置而定，可像其他设备参数一样录自动化，一条轨可以有多个。Ø 开关不是设备，也没有自动化泳道；每条轨恰好一个，恒在通道条末端。
 
-\subsection{设备链：乐器在前，效果在后}
+\subsection{设备链顺序：惯例而非强制规则}
 
-每条轨有一条设备链：乐器在前，效果器在后，列表顺序不等于处理顺序，处理按器件类型固定分组（见本节末）。底部「设备
+每条轨有一条设备链。乐器在前、效果器在后只是惯例，不是强制规则：插入时不校验设备种类顺序，效果器也可以插到链首（slot 0）。列表顺序不等于处理顺序，处理按器件类型固定分组（见本节末）。底部「设备
 机架」页签（F9）里逐台设备可以开关旁通（Bypass）、按设备卡上的删除按钮删除；旁通是逐台设备的开关，
 关掉一台不等于把它删掉。 下坞轨道条上的「EQ」「混响」按钮同样插入设备（作用于当前聚焦轨）；设备卡本身没有插入入口。
+
+设备种类字面（\texttt{DeviceKind}）共四种：\texttt{InternalInstrument}（内置乐器）、\texttt{InternalEffect}（内置效果器）、\texttt{ExternalInstrument}（外部乐器）、\texttt{ExternalEffect}（外部效果器）。插入位置 \texttt{slot\_index} 取值 0..=len（len 为链中现有台数），等于 len 表示追加到链尾；链中台数没有上限。MCP \texttt{insertDevice} 同样只查槽位范围、设备合法与 id 唯一，不查种类顺序。
 
 「轨道」菜单可以直接给当前轨插入四台常用设备：参量均衡 EQ（修频段）、
 空间混响 Reverb（加空间感）、动态压缩 Compressor（压动态、让声音更靠前）、乒乓延迟 Delay（Ping-Pong，左右交替的回声）。
@@ -451,7 +453,7 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
 本章小节 & 帮助主题 \\
 \hline
 打开混音控制台 / 通道条 & \texttt{mixer-channel-strip} \\
-设备链：乐器在前效果在后 & \texttt{mixer-insert-chain} \\
+设备链顺序：惯例而非强制规则 & \texttt{mixer-insert-chain} \\
 发送与辅助返回 & \texttt{mixer-sends-buses} \\
 监听控制室 & \texttt{mixer-control-room} \\
 与混音手册的分工 & \texttt{mixer-manual-division} \\

@@ -120,11 +120,13 @@ O estado é um atributo de faixa salvo no arquivo de projeto: desligado é o pad
 
 Não confunda com \texttt{sample\_delay\_invert}: esse é um parâmetro do dispositivo de insert SampleDelay, situado onde o dispositivo estiver na cadeia, automatizável como outros parâmetros de dispositivo, e uma faixa pode carregar vários. O interruptor Ø não é um dispositivo e não tem lane de automação; há exatamente um por faixa, sempre no fim do strip.
 
-\subsection{Cadeia de dispositivos: instrumentos primeiro, efeitos depois}
+\subsection{Ordem da cadeia de dispositivos: uma convenção, não uma regra obrigatória}
 
-Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem da lista não é a ordem de processamento; o processamento é agrupado em ordem fixa por tipo de dispositivo (veja o fim desta seção). A aba inferior Rack de dispositivos (F9) permite
+Cada faixa tem uma cadeia de dispositivos. Instrumentos antes dos efeitos é apenas uma convenção, não uma regra obrigatória: a inserção não valida a ordem dos tipos de dispositivo, e um efeito pode ser inserido no início da cadeia (slot 0). A ordem da lista não é a ordem de processamento; o processamento é agrupado em ordem fixa por tipo de dispositivo (veja o fim desta seção). A aba inferior Rack de dispositivos (F9) permite
 alternar o bypass e remover um dispositivo pelo card (botão excluir); o bypass é por dispositivo e não é o
 mesmo que excluir um dispositivo. Os botões EQ e reverberação da barra do dock inferior também inserem dispositivos (na faixa em foco); o card de um dispositivo não tem entrada de inserção.
+
+Há quatro literais de tipo de dispositivo (\texttt{DeviceKind}): \texttt{InternalInstrument} (instrumento interno), \texttt{InternalEffect} (efeito interno), \texttt{ExternalInstrument} (instrumento externo) e \texttt{ExternalEffect} (efeito externo). A posição de inserção \texttt{slot\_index} vai de 0..=len (len é o número atual de dispositivos da cadeia); igual a len acrescenta ao fim da cadeia, e não há limite de dispositivos. O MCP \texttt{insertDevice} também verifica apenas o intervalo de slot, a validade do dispositivo e o id único, não a ordem dos tipos.
 
 O menu Faixa pode inserir quatro dispositivos comuns diretamente na faixa atual: EQ
 paramétrico (modelagem de frequência), Reverb espacial (sensação de espaço) e Compressor

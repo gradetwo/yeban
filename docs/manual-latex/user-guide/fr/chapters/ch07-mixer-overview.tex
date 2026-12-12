@@ -118,9 +118,11 @@ L'état est un attribut de piste enregistré dans le fichier de projet : désact
 
 À ne pas confondre avec \texttt{sample\_delay\_invert} : c'est un paramètre de l'appareil d'insert SampleDelay, placé là où l'appareil se trouve dans la chaîne, automatisable comme les autres paramètres d'appareil, et une piste peut en porter plusieurs. L'interrupteur Ø n'est pas un appareil et n'a pas de lane d'automation ; il y en a exactement un par piste, toujours au bout de la tranche.
 
-\subsection{Chaîne d'appareils : instruments d'abord, effets après}
+\subsection{Ordre de la chaîne d'appareils : une convention, pas une règle imposée}
 
-Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets après, et l'ordre de la liste n'est pas l'ordre de traitement ; le traitement est groupé dans un ordre fixe par type d'appareil (voir fin de cette section). L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.
+Chaque piste a une chaîne d'appareils. Les instruments avant les effets ne sont qu'une convention, pas une règle imposée : l'insertion ne valide pas l'ordre des types d'appareils, et un effet peut être inséré en tête de chaîne (slot 0). L'ordre de la liste n'est pas l'ordre de traitement ; le traitement est groupé dans un ordre fixe par type d'appareil (voir fin de cette section). L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.
+
+Il existe quatre littéraux de type d'appareil (\texttt{DeviceKind}) : \texttt{InternalInstrument} (instrument interne), \texttt{InternalEffect} (effet interne), \texttt{ExternalInstrument} (instrument externe) et \texttt{ExternalEffect} (effet externe). La position d'insertion \texttt{slot\_index} va de 0..=len (len est le nombre actuel d'appareils de la chaîne) ; égale à len, elle ajoute en fin de chaîne, et il n'y a aucun plafond du nombre d'appareils. MCP \texttt{insertDevice} ne vérifie de même que la plage de slot, la validité de l'appareil et l'unicité de l'id, pas l'ordre des types.
 
 Le menu « Piste » permet d'insérer quatre appareils courants directement dans la piste active : l'égaliseur\index{égaliseur paramétrique (EQ)} paramétrique (EQ, pour façonner les fréquences), la réverbération spatiale (Reverb, pour le sens de l'espace) et le compresseur\index{compresseur} dynamique (Compressor, pour dompter la dynamique et mettre le son en avant) et le delay ping-pong (Delay, échos alternés gauche/droite). Les paramètres des appareils peuvent être automatisés : déployez une voie d'automatisation dans la zone d'arrangement (Cmd/Ctrl+Shift+A) ; les variations des paramètres dans le temps sont enregistrées avec le projet et appliquées à l'exportation (chapitre~\ref{ch:automation-modulation}).
 L'automatisation des paramètres d'appareil a des limites : le seul geste enregistrable est le gain de l'étage bas de l'EQ ; les autres paramètres d'appareil n'ont pas de geste d'enregistrement.
@@ -488,7 +490,7 @@ L'analyse spectrale est enregistrée en cohérence avec le manuel de mixage : Ye
 Section & Help topic \\
 \hline
 Ouvrir la console de mixage / Tranche de console & \texttt{mixer-channel-strip} \\
-Chaîne d'appareils : instruments d'abord, effets après & \texttt{mixer-insert-chain} \\
+Ordre de la chaîne d'appareils : une convention, pas une règle imposée & \texttt{mixer-insert-chain} \\
 Envois et retours auxiliaires & \texttt{mixer-sends-buses} \\
 Régie d'écoute & \texttt{mixer-control-room} \\
 Division du travail avec le manuel de mixage & \texttt{mixer-manual-division} \\

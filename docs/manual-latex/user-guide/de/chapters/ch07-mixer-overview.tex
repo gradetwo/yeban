@@ -125,11 +125,13 @@ Der Zustand ist ein in der Projektdatei gespeichertes Spurattribut: Aus ist der 
 
 Nicht verwechseln mit \texttt{sample\_delay\_invert}: Das ist ein Parameter des SampleDelay-Insert-Geräts, sitzt dort, wo das Gerät in der Insert-Kette sitzt, ist wie andere Geräteparameter automatisierbar, und eine Spur kann mehrere davon tragen. Der Ø-Schalter ist kein Gerät und hat keine Automationsspur; es gibt genau einen pro Spur, immer am Ende des Kanalzugs.
 
-\subsection{Gerätekette: erst Instrumente, dann Effekte}
+\subsection{Gerätekette: Reihenfolge als Konvention, keine Zwangsregel}
 
-Jede Spur hat eine Gerätekette: erst Instrumente, dann Effekte, und die Listenreihenfolge ist nicht die Verarbeitungsreihenfolge; die Verarbeitung ist fest nach Gerätetyp gruppiert (siehe Ende dieses Abschnitts). Die untere Registerkarte Geräte-Rack (F9) erlaubt es,
+Jede Spur hat eine Gerätekette. Instrumente vor Effekten ist nur eine Konvention, keine Zwangsregel: Beim Einfügen wird die Reihenfolge der Gerätearten nicht geprüft, ein Effekt kann auch an den Kettenanfang (Slot 0) gesetzt werden. Die Listenreihenfolge ist nicht die Verarbeitungsreihenfolge; die Verarbeitung ist fest nach Gerätetyp gruppiert (siehe Ende dieses Abschnitts). Die untere Registerkarte Geräte-Rack (F9) erlaubt es,
 den Bypass umzuschalten und ein Gerät über seine Karte (Löschknopf) zu entfernen; Bypass gilt pro Gerät und
 ist nicht dasselbe wie das Löschen eines Geräts. Die EQ- und Reverb-Schaltflächen in der unteren Dock-Leiste fügen ebenfalls Geräte ein (für die fokussierte Spur); eine Gerätekarte hat keinen Einfüge-Einstieg.
+
+Es gibt vier Gerätearten-Literale (\texttt{DeviceKind}): \texttt{InternalInstrument} (internes Instrument), \texttt{InternalEffect} (interner Effekt), \texttt{ExternalInstrument} (externes Instrument) und \texttt{ExternalEffect} (externer Effekt). Die Einfügeposition \texttt{slot\_index} liegt in 0..=len (len ist die aktuelle Gerätezahl der Kette); gleich len bedeutet Anhängen ans Kettenende, und es gibt keine Obergrenze für die Gerätezahl. MCP \texttt{insertDevice} prüft ebenfalls nur Slotbereich, Gerätegültigkeit und eindeutige id, nicht die Art-Reihenfolge.
 
 Das Spurmenü kann vier gängige Geräte direkt in die aktuelle Spur einfügen:
 Parametrischer EQ (Frequenzformung), Reverb (ein Gefühl von Raum) und Kompressor
