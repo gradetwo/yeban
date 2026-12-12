@@ -18,6 +18,11 @@ use super::import_midi::{
 };
 
 /// 一次 `yeban_import_musicxml` 的只读规划产物。
+///
+/// 调号不在采纳面内：MusicXML 的 `key`/`clef` 元素未实现（登记在
+/// `unsupported_elements`），`key_signatures` 恒空，故本结构与 `describe()`
+/// 都没有 `adoptedKeySignature` 字段（T-FIX-2017402 删除恒 null 字段，
+/// 与 MIDI 面同名字段的真实采纳语义区分）。
 #[derive(Debug, Clone)]
 pub struct MusicXmlImport {
     /// 源 MusicXML / `.mxl` 文件路径。
@@ -58,8 +63,6 @@ pub struct MusicXmlImport {
     pub adopted_tempo_map: Option<BTreeMap<u64, f64>>,
     /// 采纳到工程全局 `time_signature_map` 的变拍点表（未采纳为 `None`）。
     pub adopted_time_signature_map: Option<BTreeMap<u64, (u8, u8)>>,
-    /// 采纳到工程全局 `key_signature` 的调号（未采纳为 `None`）。
-    pub adopted_key_signature: Option<(i8, bool)>,
     /// 采纳到目标轨的轨名（未采纳为 `None`）。
     pub adopted_track_name: Option<String>,
     /// 采纳到工程全局 `title` 的作品标题（未采纳为 `None`）。
@@ -139,7 +142,6 @@ pub fn plan(
         adopted_time_signature: base.adopted_time_signature,
         adopted_tempo_map: base.adopted_tempo_map,
         adopted_time_signature_map: base.adopted_time_signature_map,
-        adopted_key_signature: base.adopted_key_signature,
         adopted_track_name: base.adopted_track_name,
         adopted_title: base.adopted_title,
         adopted_copyright: base.adopted_copyright,
@@ -188,7 +190,6 @@ pub fn describe(import: &MusicXmlImport) -> Value {
         "adoptedTimeSignatureMap": import.adopted_time_signature_map.as_ref().map(|m| {
             m.iter().map(|(t, (num, den))| (t.to_string(), json!({ "numerator": num, "denominator": den }))).collect::<BTreeMap<String, Value>>()
         }),
-        "adoptedKeySignature": import.adopted_key_signature.map(|(sf, m)| json!({ "sharpsFlats": sf, "isMinor": m })),
         "adoptedTrackName": import.adopted_track_name,
         "adoptedTitle": import.adopted_title,
         "adoptedCopyright": import.adopted_copyright,
@@ -210,4 +211,64 @@ pub fn apply(domain: &mut super::Domain, import: &MusicXmlImport) -> Result<Tool
         &import.ops,
         describe(import),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_midi::import::MidiLossCount;
+    use yeban_midi::midi::MidiFormat;
+
+    fn sample_import() -> MusicXmlImport {
+        MusicXmlImport {
+            path: PathBuf::from("score.musicxml"),
+            byte_len: 0,
+            divisions: 1,
+            parts: 1,
+            source_ppq: 960,
+            target_ppq: 960,
+            track_id: EntityId::default(),
+            clip_id: EntityId::default(),
+            note_count: 0,
+            audible_notes: 0,
+            clipped_notes: 0,
+            target_duration_ticks: 0,
+            required_duration_ticks: 0,
+            lyric_counts: MidiLyricCounts::default(),
+            losses: MidiImportLosses {
+                format: MidiFormat::SingleTrack,
+                file_tracks: 1,
+                track_partitions_dropped: 0,
+                distinct_channels: 0,
+                note_channel_values: MidiLossCount::default(),
+                note_off_velocity_values: MidiLossCount::default(),
+                aux_events: BTreeMap::new(),
+                aux_reasons: BTreeMap::new(),
+            },
+            adopted_tempo_bpm: None,
+            adopted_time_signature: None,
+            adopted_tempo_map: None,
+            adopted_time_signature_map: None,
+            adopted_track_name: None,
+            adopted_title: None,
+            adopted_copyright: None,
+            ignored_elements: BTreeMap::new(),
+            unsupported_elements: BTreeMap::new(),
+            ops: Vec::new(),
+            created_tracks: Vec::new(),
+        }
+    }
+
+    /// T-FIX-2017402 I1：MusicXML 的 key/clef 未实现、调号永不采纳，
+    /// describe 不得再输出恒 null 的 adoptedKeySignature 误导调用方。
+    #[test]
+    fn describe_omits_adopted_key_signature() {
+        let view = describe(&sample_import());
+        assert!(
+            view.get("adoptedKeySignature").is_none(),
+            "adoptedKeySignature 必须缺席而非恒 null：{view}"
+        );
+        assert!(view.get("adoptedTempoBpm").is_some());
+        assert!(view.get("adoptedTimeSignature").is_some());
+    }
 }

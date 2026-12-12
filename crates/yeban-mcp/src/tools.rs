@@ -1780,7 +1780,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-IMPORT-MUSICXML",
         name: "yeban_import_musicxml",
         category: ToolCategory::Edit,
-        summary: "从磁盘导入 MusicXML / .mxl 文件到指定空 MIDI 片段，采纳速度/拍号并原子提交撤销历史。部件不分轨（全部音符合成单轨）；未采纳元数据原因见 `data.losses.aux_events`，响应字段见 `domain/import_musicxml.rs` 的 `describe()`。",
+        summary: "从磁盘导入 MusicXML / .mxl 文件到指定空 MIDI 片段，采纳速度/拍号并原子提交撤销历史。调号不采纳（key/clef 未实现，见 unsupportedElements），响应无 adoptedKeySignature 字段。部件不分轨（全部音符合成单轨）；未采纳元数据原因见 `data.losses.aux_events`，响应字段见 `domain/import_musicxml.rs` 的 `describe()`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[

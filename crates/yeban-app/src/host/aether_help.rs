@@ -3768,16 +3768,12 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         move |text| {
             let ui = try_upgrade_ui!(w);
-            let new_key_signature = if text.as_str().starts_with("key:") {
-                match parse_scale_key_token(text.as_str()) {
-                    Some(key) => key,
-                    None => {
-                        report_notice(&ui, &format!("无法识别的调式身份：{text}"), true);
-                        return;
-                    }
+            let new_key_signature = match resolve_transport_key_signature(text.as_str()) {
+                Some(key) => key,
+                None => {
+                    report_notice(&ui, &format!("无法识别的调式身份：{text}"), true);
+                    return;
                 }
-            } else {
-                Some(parse_key_signature_text(text.as_str()))
             };
             let old_key_signature =
                 some_or_return!(port.with_project(|project| project.key_signature));
@@ -4641,123 +4637,14 @@ pub(super) fn parse_scale_key_token(token: &str) -> Option<Option<yeban_model::K
     }))
 }
 
-pub(super) fn parse_key_signature_text(text: &str) -> yeban_model::KeySignature {
-    let normalized = text.trim().replace('♯', "#").replace('♭', "b");
-    let lower = normalized.to_ascii_lowercase();
-    let is_minor_word = lower.contains("minor")
-        || normalized.contains("小调")
-        || lower
-            .split_whitespace()
-            .any(|tok| tok == "m" || tok == "min");
-    let raw_token = normalized
-        .split(|c: char| c.is_whitespace() || c == '大' || c == '小' || c == '(')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let (tonic, suffix_minor) = if let Some(stem) = raw_token.strip_suffix("minor") {
-        (stem, true)
-    } else if let Some(stem) = raw_token.strip_suffix("major") {
-        (stem, false)
-    } else if let Some(stem) = raw_token.strip_suffix("min") {
-        (stem, true)
-    } else if let Some(stem) = raw_token.strip_suffix("maj") {
-        (stem, false)
-    } else if raw_token.len() >= 2 && raw_token.ends_with('m') {
-        (&raw_token[..raw_token.len() - 1], true)
-    } else {
-        (raw_token.as_str(), false)
-    };
-    if let Some((offset, mode_minor)) = church_mode_parent_major(&lower)
-        && let Some(tonic_pc) = tonic_pitch_class(tonic)
-    {
-        let parent_pc = (tonic_pc + 12 - offset) % 12;
-        return yeban_model::KeySignature {
-            sharps_flats: major_sharps_flats(parent_pc),
-            is_minor: mode_minor,
-        };
-    }
-    let is_minor = is_minor_word || suffix_minor;
-    let sharps_flats: i8 = match (tonic, is_minor) {
-        ("c", false) | ("a", true) => 0,
-        ("g", false) | ("e", true) => 1,
-        ("d", false) | ("b", true) => 2,
-        ("a", false) | ("f#", true) | ("gb", true) => 3,
-        ("e", false) | ("c#", true) | ("db", true) => 4,
-        ("b", false) | ("g#", true) => 5,
-        ("f#", false) | ("d#", true) => 6,
-        ("c#", false) | ("a#", true) => 7,
-        ("f", false) | ("d", true) => -1,
-        ("bb", false) | ("g", true) => -2,
-        ("eb", false) | ("c", true) => -3,
-        ("ab", false) | ("f", true) => -4,
-        ("db", false) | ("bb", true) => -5,
-        ("gb", false) | ("eb", true) => -6,
-        ("cb", false) | ("ab", true) => -7,
-        _ => 0,
-    };
-    yeban_model::KeySignature {
-        sharps_flats,
-        is_minor,
-    }
-}
-
-/// 教会调式名 →（主音到父大调主音的下行半音数，是否记小调）。
-pub(super) fn church_mode_parent_major(text_lower: &str) -> Option<(u8, bool)> {
-    if text_lower.contains("mixolydian") || text_lower.contains("混合利底亚") {
-        Some((7, false))
-    } else if text_lower.contains("dorian") || text_lower.contains("多利亚") {
-        Some((2, false))
-    } else if text_lower.contains("phrygian") || text_lower.contains("弗里吉亚") {
-        Some((4, false))
-    } else if text_lower.contains("lydian") || text_lower.contains("利底亚") {
-        Some((5, false))
-    } else if text_lower.contains("locrian") || text_lower.contains("洛克里亚") {
-        Some((11, false))
-    } else if text_lower.contains("aeolian") || text_lower.contains("伊奥利亚") {
-        Some((9, true))
-    } else if text_lower.contains("ionian") || text_lower.contains("伊奥尼亚") {
-        Some((0, false))
-    } else {
-        None
-    }
-}
-
-/// 主音拼写 → 音级（C = 0）。未知拼写返回 `None`，调用方回退旧口径。
-pub(super) fn tonic_pitch_class(tonic: &str) -> Option<u8> {
-    match tonic {
-        "c" => Some(0),
-        "c#" | "db" => Some(1),
-        "d" => Some(2),
-        "d#" | "eb" => Some(3),
-        "e" => Some(4),
-        "f" => Some(5),
-        "f#" | "gb" => Some(6),
-        "g" => Some(7),
-        "g#" | "ab" => Some(8),
-        "a" => Some(9),
-        "a#" | "bb" => Some(10),
-        "b" | "cb" => Some(11),
-        _ => None,
-    }
-}
-
-/// 大调主音音级 → 调号升降号数（五度圈标准拼写；同音异名取降号拼写，
-pub(super) fn major_sharps_flats(tonic_pc: u8) -> i8 {
-    match tonic_pc {
-        0 => 0,   // C
-        1 => -5,  // Db
-        2 => 2,   // D
-        3 => -3,  // Eb
-        4 => 4,   // E
-        5 => -1,  // F
-        6 => 6,   // F#
-        7 => 1,   // G
-        8 => -4,  // Ab
-        9 => 3,   // A
-        10 => -2, // Bb
-        11 => 5,  // B
-        _ => 0,
-    }
+/// 走带栏调式写入的唯一入口解析：只认 [`scale_key_token`] 的 `key:` 身份
+/// token。UI 只发这类 token（`scale-next-key` 由宿主以 token 形式下发）；
+/// 教会调式等自由文本没有 UI 入口，一律响亮拒绝（外层 `None`），
+/// ⛔ 不折叠、不静默落 C 大调（T-FIX-2017402 删除死分支）。
+pub(super) fn resolve_transport_key_signature(
+    text: &str,
+) -> Option<Option<yeban_model::KeySignature>> {
+    parse_scale_key_token(text)
 }
 
 /// T-FIX-2005121：把 `ViewState` 的通道 EQ 投影打包成下坞的聚合数组。
@@ -7581,5 +7468,33 @@ mod freeze_feedback_tests {
             track.name = "Drums".to_owned();
         }
         assert_eq!(freeze_track_label(&project, track_id), "Drums");
+    }
+
+    /// T-FIX-2017402 I2：走带栏调式只认 key: 身份 token；教会调式文本与
+    /// 未知文本响亮拒绝（None），不得折叠或静默落 C 大调。
+    #[test]
+    fn transport_key_signature_accepts_only_key_tokens() {
+        assert_eq!(resolve_transport_key_signature("key:none"), Some(None));
+        assert_eq!(
+            resolve_transport_key_signature("key:2:0"),
+            Some(Some(yeban_model::KeySignature {
+                sharps_flats: 2,
+                is_minor: false,
+            }))
+        );
+        assert_eq!(
+            resolve_transport_key_signature("key:-3:1"),
+            Some(Some(yeban_model::KeySignature {
+                sharps_flats: -3,
+                is_minor: true,
+            }))
+        );
+        for text in ["D dorian", "C major", "A minor", "nonsense", "", "key:9:0"] {
+            assert_eq!(
+                resolve_transport_key_signature(text),
+                None,
+                "非 key: token 必须响亮拒绝：{text:?}"
+            );
+        }
     }
 }
