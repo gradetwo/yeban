@@ -154,6 +154,14 @@ El \term{enmascaramiento de bajas frecuencias} significa que cuando la energía 
   \item Haz un corte de estante de graves de 1--2 dB o un corte de medios de 1--2 dB en la pista sospechosa, y luego vuelve a la mezcla completa; cambia solo una variable a la vez.
 \end{enumerate}
 
+\section{Sin snapshots de mezcla ni recall de escenas}
+
+Yeban no tiene almacén de snapshots de mezcla ni recall de escenas para parámetros de mezcla: no existe un botón snapshot que guarde ajustes de fader, panorama, envíos o dispositivos y los recupere después. Una escena de Session solo lanza los clips de sus ranuras; lanzar una escena no mueve ningún parámetro de mezcla, así que no confunda una escena con una escena de mezcla. Para la comparación A/B de la mezcla use el bypass, una pista de referencia o guarde el proyecto con otro nombre.
+
+La única herramienta de cara al usuario con snapshot en el nombre, \texttt{compare\_song\_snapshots}, tampoco es recall de mezcla: es un diff estructural de solo lectura de dos snapshots \texttt{SongOverview} tomados con \texttt{get\_song\_overview} antes y después de una edición, que compara la estructura por compases; no cambia nada del proyecto.
+
+Una escena aún puede cambiar lo que se oye de una forma ajena a los clips: su anulación de tempo. Un tempo de escena, si está fijado, debe estar en 20--999 BPM y toma el tempo de reproducción al lanzarse; si no está fijado (None), la reproducción sigue el tempo del proyecto. El momento de lanzamiento de los clips también sigue el ajuste de cuantización de lanzamiento, pero eso solo decide cuándo empiezan los clips. El tempo es el único efecto de una escena además de lanzar clips; niveles, panoramas, envíos y dispositivos quedan como están.
+
 \section{Ejercicios}
 
 

@@ -154,6 +154,14 @@ Low-end fight & kick and bass fundamental/envelope overlap; mono-maker setting &
   \item Make one 1--2 dB low-shelf cut or one 1--2 dB mid cut on the suspect track, then return to the full mix; change only one variable at a time.
 \end{enumerate}
 
+\section{No mix snapshots or scene recall}
+
+Yeban has no mix snapshot store and no scene recall for mix parameters: there is no snapshot button that saves fader, pan, send or device settings and later recalls them. A Session scene only launches the clips in its slots; launching a scene does not move any mix parameter, so do not mistake a scene for a mix scene. For mix A/B comparison use bypass, a reference track, or save the project under a new name.
+
+The one user-facing tool with snapshot in its name, \texttt{compare\_song\_snapshots}, is not mix recall either: it is a read-only structural diff of two \texttt{SongOverview} snapshots taken with \texttt{get\_song\_overview} before and after an edit, comparing bar-level structure; it changes nothing in the project.
+
+A scene can still change what you hear in one non-clip way: its tempo override. A scene tempo, when set, must lie in 20--999 BPM and takes over playback tempo on launch; when it is unset (None), playback follows the project tempo. Clip launch timing also follows the launch quantization setting, but that only decides when clips start. Tempo is the only scene effect besides launching clips; levels, pans, sends and devices stay as they are.
+
 \section{Exercises}
 
 

@@ -154,6 +154,14 @@ O \term{mascaramento de baixas frequências} significa que, quando a energia de 
   \item Faça um corte de prateleira de graves de 1--2 dB ou um corte de médios de 1--2 dB na faixa suspeita e volte à mixagem completa; mude só uma variável por vez.
 \end{enumerate}
 
+\section{Sem snapshots de mixagem nem recall de cena}
+
+O Yeban não tem armazenamento de snapshots de mixagem nem recall de cena para parâmetros de mixagem: não existe um botão snapshot que salve ajustes de fader, panorama, envios ou dispositivos e os recupere depois. Uma cena de Session apenas dispara os clipes de seus slots; disparar uma cena não move nenhum parâmetro de mixagem, portanto não confunda uma cena com uma cena de mixagem. Para a comparação A/B da mixagem, use bypass, uma faixa de referência ou salve o projeto com outro nome.
+
+A única ferramenta voltada ao usuário com snapshot no nome, \texttt{compare\_song\_snapshots}, também não é recall de mixagem: é um diff estrutural somente leitura de dois snapshots \texttt{SongOverview} obtidos com \texttt{get\_song\_overview} antes e depois de uma edição, comparando a estrutura por compassos; não muda nada no projeto.
+
+Uma cena ainda pode mudar o que se ouve de uma forma alheia aos clipes: sua substituição de tempo. Um tempo de cena, quando definido, deve estar em 20--999 BPM e assume o tempo de reprodução ao disparar; quando não está definido (None), a reprodução segue o tempo do projeto. O momento de disparo dos clipes também segue o ajuste de quantização de disparo, mas isso só decide quando os clipes começam. O tempo é o único efeito de uma cena além de disparar clipes; níveis, panoramas, envios e dispositivos permanecem como estão.
+
 \section{Exercícios}
 
 

@@ -154,6 +154,14 @@ Tieftonkonflikt & Kick und Bass überlappen in Grundton/Hüllkurve; Mono-Maker-E
   \item Machen Sie eine 1--2 dB Low-Shelf-Absenkung oder eine 1--2 dB Mid-Absenkung auf der verdächtigen Spur und kehren Sie dann zum vollen Mix zurück; ändern Sie jeweils nur eine Variable.
 \end{enumerate}
 
+\section{Keine Mix-Snapshots und kein Szenen-Recall}
+
+Yeban hat keinen Mix-Snapshot-Speicher und kein Szenen-Recall für Mixparameter: Es gibt keine snapshot-Schaltfläche, die Fader-, Panorama-, Send- oder Geräteeinstellungen speichert und später zurückruft. Eine Session-Szene startet nur die Clips in ihren Slots; das Starten einer Szene bewegt keinen Mixparameter, also verwechseln Sie eine Szene nicht mit einer Mix-Szene. Für Mix-A/B nutzen Sie Bypass, eine Referenzspur oder speichern das Projekt unter neuem Namen.
+
+Das einzige nutzerseitige Werkzeug mit snapshot im Namen, \texttt{compare\_song\_snapshots}, ist ebenfalls kein Mix-Recall: Es ist ein schreibgeschützter Struktur-Diff zweier \texttt{SongOverview}-Snapshots, die mit \texttt{get\_song\_overview} vor und nach einer Änderung aufgenommen werden; verglichen wird die Struktur auf Taktebene, am Projekt ändert sich nichts.
+
+Eine Szene kann den Höreindruck dennoch auf eine Nicht-Clip-Weise ändern: durch ihre Tempo-Übersteuerung. Ein gesetztes Szenentempo muss in 20--999 BPM liegen und übernimmt beim Start das Wiedergabetempo; ist es nicht gesetzt (None), folgt die Wiedergabe dem Projekttempo. Der Startzeitpunkt der Clips folgt außerdem der Startquantisierung, doch die bestimmt nur, wann Clips beginnen. Das Tempo ist die einzige Szenenwirkung neben dem Clipstart; Pegel, Panorama, Sends und Geräte bleiben unverändert.
+
 \section{Übungen}
 
 

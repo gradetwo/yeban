@@ -154,6 +154,14 @@ Lutte des graves & chevauchement des fondamentales/enveloppes de la grosse caiss
 \item Faites une coupe de 1--2 dB en plateau bas ou une coupe de 1--2 dB au point suspect des médiums, puis revenez au mélange complet ; changez une seule variable à la fois.
 \end{enumerate}
 
+\section{Pas de snapshots de mixage ni de rappel de scène}
+
+Yeban n'a ni magasin de snapshots de mixage ni rappel de scène pour les paramètres de mixage : il n'existe aucun bouton snapshot qui enregistre les réglages de fader, de panoramique, d'envoi ou d'appareil pour les rappeler ensuite. Une scène de Session ne lance que les clips de ses emplacements ; lancer une scène ne déplace aucun paramètre de mixage, ne confondez donc pas une scène avec une scène de mixage. Pour la comparaison A/B du mixage, utilisez le bypass, une piste de référence, ou enregistrez le projet sous un nouveau nom.
+
+Le seul outil côté utilisateur portant snapshot dans son nom, \texttt{compare\_song\_snapshots}, n'est pas non plus un rappel de mixage : c'est un diff structurel en lecture seule de deux snapshots \texttt{SongOverview} pris avec \texttt{get\_song\_overview} avant et après une modification, qui compare la structure au niveau des mesures ; il ne change rien au projet.
+
+Une scène peut tout de même changer l'écoute d'une manière étrangère aux clips : sa surcharge de tempo. Un tempo de scène, lorsqu'il est défini, doit se situer dans 20--999 BPM et prend le tempo de lecture au lancement ; lorsqu'il n'est pas défini (None), la lecture suit le tempo du projet. Le moment de lancement des clips suit aussi le réglage de quantification de lancement, mais cela décide seulement quand les clips commencent. Le tempo est le seul effet d'une scène en dehors du lancement des clips ; niveaux, panoramiques, envois et appareils restent inchangés.
+
 \section{Exercises}
 
 
