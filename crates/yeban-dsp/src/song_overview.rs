@@ -967,38 +967,51 @@ fn band_energies_per_beat(
     tempo: &TempoMap,
     total_beats: usize,
 ) -> Vec<[f32; 8]> {
-    let beats: Vec<usize> = (0..total_beats).collect();
-    let rows = band_energies_for_beats(audio, tempo, &beats);
-    let mut per_beat = vec![[BAND_DB_FLOOR; 8]; total_beats];
-    for (beat, row) in beats.into_iter().zip(rows) {
-        per_beat[beat] = row;
+    let Some(audio) = audio else {
+        return vec![[BAND_DB_FLOOR; 8]; total_beats];
+    };
+    if total_beats == 0 || audio.frames() < STFT_WINDOW {
+        return vec![[BAND_DB_FLOOR; 8]; total_beats];
     }
-    per_beat
+    let (half_window, window_power) = cached_hann_window();
+    let bin_ranges = build_bin_ranges(f64::from(audio.sample_rate));
+    let frame_beat = build_frame_beat(audio.frames(), audio.sample_rate, tempo);
+    band_energies_all_beats_prepared(
+        audio,
+        total_beats,
+        half_window,
+        *window_power,
+        &bin_ranges,
+        &frame_beat,
+    )
 }
 
-static HANN_WINDOW_CACHE: std::sync::OnceLock<(Vec<f64>, f64)> = std::sync::OnceLock::new();
-static STFT_FFT_PLAN: std::sync::OnceLock<std::sync::Arc<dyn realfft::RealToComplex<f64>>> =
+static HANN_WINDOW_CACHE: std::sync::OnceLock<(Vec<f32>, f64)> = std::sync::OnceLock::new();
+static STFT_FFT_PLAN: std::sync::OnceLock<std::sync::Arc<dyn realfft::RealToComplex<f32>>> =
     std::sync::OnceLock::new();
 static BAND_TILT_CACHE: std::sync::OnceLock<[f64; 8]> = std::sync::OnceLock::new();
 
-fn cached_hann_window() -> &'static (Vec<f64>, f64) {
+/// 缓存预乘 `0.5` 的单精度 Hann 窗与精确双精度窗功率。
+fn cached_hann_window() -> &'static (Vec<f32>, f64) {
     HANN_WINDOW_CACHE.get_or_init(|| {
-        let mut window = vec![0.0f64; STFT_WINDOW];
-        for (n, slot) in window.iter_mut().enumerate() {
-            *slot = 0.5
+        let mut half_window = vec![0.0f32; STFT_WINDOW];
+        let mut window_power = 0.0f64;
+        for (n, slot) in half_window.iter_mut().enumerate() {
+            let w = 0.5
                 * (1.0
                     - libm::cos(
                         2.0 * std::f64::consts::PI * n as f64 / (STFT_WINDOW as f64 - 1.0),
                     ));
+            window_power += w * w;
+            *slot = (0.5 * w) as f32;
         }
-        let window_power: f64 = window.iter().map(|w| w * w).sum();
-        (window, window_power)
+        (half_window, window_power)
     })
 }
 
-fn cached_stft_plan() -> &'static std::sync::Arc<dyn realfft::RealToComplex<f64>> {
+fn cached_stft_plan() -> &'static std::sync::Arc<dyn realfft::RealToComplex<f32>> {
     STFT_FFT_PLAN.get_or_init(|| {
-        let mut planner = RealFftPlanner::<f64>::new();
+        let mut planner = RealFftPlanner::<f32>::new();
         planner.plan_fft_forward(STFT_WINDOW)
     })
 }
@@ -1015,18 +1028,18 @@ fn cached_band_tilts() -> &'static [f64; 8] {
     })
 }
 
-/// 指定拍集合的 8 频段倾斜补偿能量（与 [`band_energies_per_beat`] 同口径）。
-fn build_hann_window() -> (Vec<f64>, f64) {
-    cached_hann_window().clone()
-}
-
-/// 预计算 STFT bin → 8 频段下标表。
-fn build_bin_band(sample_rate: f64) -> [Option<usize>; STFT_WINDOW / 2] {
-    let mut bin_band = [None; STFT_WINDOW / 2];
-    for (k, slot) in bin_band.iter_mut().enumerate().skip(1) {
-        *slot = band_index_for_freq(k as f64 * sample_rate / STFT_WINDOW as f64);
+/// 预计算 8 个频段在 STFT 频谱中对应的连续 bin 区间 `[lo, hi)`。
+fn build_bin_ranges(sample_rate: f64) -> [(usize, usize); 8] {
+    let mut ranges = [(0usize, 0usize); 8];
+    for k in 1..(STFT_WINDOW / 2) {
+        if let Some(band) = band_index_for_freq(k as f64 * sample_rate / STFT_WINDOW as f64) {
+            if ranges[band].1 == 0 {
+                ranges[band].0 = k;
+            }
+            ranges[band].1 = k + 1;
+        }
     }
-    bin_band
+    ranges
 }
 
 /// 预计算每一 STFT 帧中心所属的拍号。
@@ -1043,102 +1056,111 @@ fn build_frame_beat(frames_total: usize, sample_rate: f32, tempo: &TempoMap) -> 
         .collect()
 }
 
-fn band_energies_for_beats(
-    audio: Option<&AudioInput<'_>>,
-    tempo: &TempoMap,
-    beats: &[usize],
-) -> Vec<[f32; 8]> {
-    let Some(audio) = audio else {
-        return vec![[BAND_DB_FLOOR; 8]; beats.len()];
-    };
-    if beats.is_empty() || audio.frames() < STFT_WINDOW {
-        return vec![[BAND_DB_FLOOR; 8]; beats.len()];
-    }
-    let (window, window_power) = cached_hann_window();
-    let bin_band = build_bin_band(f64::from(audio.sample_rate));
-    let frame_beat = build_frame_beat(audio.frames(), audio.sample_rate, tempo);
-    band_energies_for_beats_prepared(audio, beats, window, *window_power, &bin_band, &frame_beat)
-}
-
-fn band_energies_for_beats_prepared(
+fn compute_stft_rows(
     audio: &AudioInput<'_>,
-    beats: &[usize],
-    window: &[f64],
+    num_rows: usize,
+    todo: &[(usize, usize)],
+    half_window: &[f32],
     window_power: f64,
-    bin_band: &[Option<usize>; STFT_WINDOW / 2],
-    frame_beat: &[usize],
+    bin_ranges: &[(usize, usize); 8],
 ) -> Vec<[f32; 8]> {
-    let mut rows = vec![[BAND_DB_FLOOR; 8]; beats.len()];
-    if beats.is_empty() || audio.frames() < STFT_WINDOW {
+    let mut rows = vec![[BAND_DB_FLOOR; 8]; num_rows];
+    if num_rows == 0 || todo.is_empty() {
         return rows;
     }
-    let max_beat = beats.iter().copied().max().unwrap_or(0);
-    let mut beat_to_row = vec![usize::MAX; max_beat.saturating_add(1)];
-    for (i, &b) in beats.iter().enumerate() {
-        beat_to_row[b] = i;
-    }
-    let num_frames = frame_beat.len();
-    let todo: Vec<(usize, usize)> = (0..num_frames)
-        .filter_map(|frame| {
-            let b = frame_beat[frame];
-            let row = beat_to_row.get(b).copied().unwrap_or(usize::MAX);
-            (row != usize::MAX).then_some((frame, row))
-        })
-        .collect();
     let samples = audio.samples;
-    let window_ref = window;
-    let bin_band_ref = bin_band;
     let fft_shared = cached_stft_plan();
-    let chunks: Vec<Vec<(usize, [f64; 8])>> = todo
+    #[inline]
+    fn downmix_half(stereo: &[f32], out: &mut [f32; STFT_HOP]) -> bool {
+        let mut nonzero_bits = 0u32;
+        for (pair, dst) in stereo.as_chunks::<2>().0.iter().zip(out.iter_mut()) {
+            nonzero_bits |= pair[0].to_bits() | pair[1].to_bits();
+            *dst = pair[0] + pair[1];
+        }
+        (nonzero_bits & 0x7FFF_FFFF) != 0
+    }
+
+    let (hw_lo, hw_hi) = half_window.split_at(STFT_HOP);
+    let chunks: Vec<Vec<(usize, [f64; 8], u32)>> = todo
         .par_chunks(64)
-        .map(|chunk| {
-            let fft = std::sync::Arc::clone(fft_shared);
-            let mut input = fft.make_input_vec();
-            let mut spectrum = fft.make_output_vec();
-            let mut scratch = fft.make_scratch_vec();
-            chunk
-                .iter()
-                .map(|&(frame, row)| {
-                    let start = frame * STFT_HOP;
-                    let frame_pcm = &samples[start * 2..(start + STFT_WINDOW) * 2];
-                    for ((pair, &w), dst) in frame_pcm
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .zip(window_ref.iter())
-                        .zip(input.iter_mut())
-                    {
-                        *dst = (f64::from(pair[0]) + f64::from(pair[1])) * 0.5 * w;
+        .map_init(
+            || {
+                let fft = std::sync::Arc::clone(fft_shared);
+                let input = fft.make_input_vec();
+                let spectrum = fft.make_output_vec();
+                let scratch = fft.make_scratch_vec();
+                let prev_half = Box::new([0.0f32; STFT_HOP]);
+                let curr_half = Box::new([0.0f32; STFT_HOP]);
+                (fft, input, spectrum, scratch, prev_half, curr_half)
+            },
+            |(fft, input, spectrum, scratch, prev_half, curr_half), chunk| {
+                let mut local: Vec<(usize, [f64; 8], u32)> = Vec::with_capacity(8);
+                let mut cached_half_idx = usize::MAX;
+                let mut prev_nonzero = false;
+                for &(frame, row) in chunk {
+                    // 50% 重叠 STFT（STFT_WINDOW == 2 * STFT_HOP）：相邻帧复用已下混的上一半窗，
+                    // 内存读取与立体声下混减半；静音帧直接跳过加窗与 FFT。
+                    if cached_half_idx != frame {
+                        let lo_start = frame * STFT_HOP * 2;
+                        prev_nonzero =
+                            downmix_half(&samples[lo_start..lo_start + STFT_HOP * 2], prev_half);
                     }
-                    fft.process_with_scratch(&mut input, &mut spectrum, &mut scratch)
-                        .expect(
+                    let hi_start = (frame + 1) * STFT_HOP * 2;
+                    let curr_nonzero =
+                        downmix_half(&samples[hi_start..hi_start + STFT_HOP * 2], curr_half);
+                    let mut frame_energy = [0.0f64; 8];
+                    if prev_nonzero || curr_nonzero {
+                        let (in_lo, in_hi) = input.split_at_mut(STFT_HOP);
+                        for ((&s, &w), dst) in
+                            prev_half.iter().zip(hw_lo.iter()).zip(in_lo.iter_mut())
+                        {
+                            *dst = s * w;
+                        }
+                        for ((&s, &w), dst) in
+                            curr_half.iter().zip(hw_hi.iter()).zip(in_hi.iter_mut())
+                        {
+                            *dst = s * w;
+                        }
+                        fft.process_with_scratch(input, spectrum, scratch).expect(
                             "realfft 输入/输出/暂存长度由 plan 给出，process_with_scratch 不应失败",
                         );
-                    let mut energy = [0.0f64; 8];
-                    for (k, bin) in spectrum
-                        .iter()
-                        .enumerate()
-                        .skip(1)
-                        .take(STFT_WINDOW / 2 - 1)
-                    {
-                        let Some(band) = bin_band_ref[k] else {
-                            continue;
-                        };
-                        energy[band] += bin.norm_sqr();
+                        for (band, &(lo, hi)) in bin_ranges.iter().enumerate() {
+                            let mut sum = 0.0f64;
+                            for bin in &spectrum[lo..hi] {
+                                let re = f64::from(bin.re);
+                                let im = f64::from(bin.im);
+                                sum += re * re + im * im;
+                            }
+                            frame_energy[band] = sum;
+                        }
                     }
-                    (row, energy)
-                })
-                .collect()
-        })
+                    std::mem::swap(prev_half, curr_half);
+                    prev_nonzero = curr_nonzero;
+                    cached_half_idx = frame + 1;
+
+                    if let Some(last) = local.last_mut()
+                        && last.0 == row
+                    {
+                        for band in 0..8 {
+                            last.1[band] += frame_energy[band];
+                        }
+                        last.2 += 1;
+                    } else {
+                        local.push((row, frame_energy, 1));
+                    }
+                }
+                local
+            },
+        )
         .collect();
-    let mut energy = vec![[0.0f64; 8]; beats.len()];
-    let mut counts = vec![0u32; beats.len()];
+    let mut energy = vec![[0.0f64; 8]; num_rows];
+    let mut counts = vec![0u32; num_rows];
     for chunk in chunks {
-        for (row, frame_energy) in chunk {
+        for (row, frame_energy, count) in chunk {
             for band in 0..8 {
                 energy[row][band] += frame_energy[band];
             }
-            counts[row] += 1;
+            counts[row] += count;
         }
     }
     let tilts = cached_band_tilts();
@@ -1158,6 +1180,66 @@ fn band_energies_for_beats_prepared(
         }
     }
     rows
+}
+
+fn band_energies_all_beats_prepared(
+    audio: &AudioInput<'_>,
+    total_beats: usize,
+    half_window: &[f32],
+    window_power: f64,
+    bin_ranges: &[(usize, usize); 8],
+    frame_beat: &[usize],
+) -> Vec<[f32; 8]> {
+    if total_beats == 0 || audio.frames() < STFT_WINDOW {
+        return vec![[BAND_DB_FLOOR; 8]; total_beats];
+    }
+    let todo: Vec<(usize, usize)> = frame_beat
+        .iter()
+        .enumerate()
+        .filter_map(|(frame, &b)| (b < total_beats).then_some((frame, b)))
+        .collect();
+    compute_stft_rows(
+        audio,
+        total_beats,
+        &todo,
+        half_window,
+        window_power,
+        bin_ranges,
+    )
+}
+
+fn band_energies_for_beats_prepared(
+    audio: &AudioInput<'_>,
+    beats: &[usize],
+    half_window: &[f32],
+    window_power: f64,
+    bin_ranges: &[(usize, usize); 8],
+    frame_beat: &[usize],
+) -> Vec<[f32; 8]> {
+    if beats.is_empty() || audio.frames() < STFT_WINDOW {
+        return vec![[BAND_DB_FLOOR; 8]; beats.len()];
+    }
+    let max_beat = beats.iter().copied().max().unwrap_or(0);
+    let mut beat_to_row = vec![usize::MAX; max_beat.saturating_add(1)];
+    for (i, &b) in beats.iter().enumerate() {
+        beat_to_row[b] = i;
+    }
+    let todo: Vec<(usize, usize)> = frame_beat
+        .iter()
+        .enumerate()
+        .filter_map(|(frame, &b)| {
+            let row = beat_to_row.get(b).copied().unwrap_or(usize::MAX);
+            (row != usize::MAX).then_some((frame, row))
+        })
+        .collect();
+    compute_stft_rows(
+        audio,
+        beats.len(),
+        &todo,
+        half_window,
+        window_power,
+        bin_ranges,
+    )
 }
 
 /// 夹断到 [0, 1]。
@@ -1457,22 +1539,6 @@ fn repetition_feature_row(series: &BarSeries, index: usize) -> [f32; 14] {
     row
 }
 
-/// 余弦相似度（0–1）：零向量小节（全列为 0，如静默小节）与任何小节的
-fn cosine_similarity(left: &[f32; 14], right: &[f32; 14]) -> f32 {
-    let mut dot = 0.0f32;
-    let mut norm_left = 0.0f32;
-    let mut norm_right = 0.0f32;
-    for index in 0..14 {
-        dot += left[index] * right[index];
-        norm_left += left[index] * left[index];
-        norm_right += right[index] * right[index];
-    }
-    if norm_left <= 0.0 || norm_right <= 0.0 {
-        return 0.0;
-    }
-    (dot / libm::sqrtf(norm_left * norm_right)).clamp(0.0, 1.0)
-}
-
 /// 打架聚合组的值：（最大重叠度，重叠度之和，拍数，最大重叠那拍的差距，
 type ClashGroup = (f32, f32, u32, f32, usize);
 
@@ -1733,9 +1799,9 @@ pub fn detect_frequency_clash_cached(
     let hashes = bar_hashes(score, &fingerprints_by_track);
     let tempo_hash = tempo_digest(score);
     let empty_bar_hash = fnv_mix_u64(FNV_OFFSET_BASIS, 0);
-    let mut hann_cache: Option<(Vec<f64>, f64)> = None;
+    let (half_window, window_power) = cached_hann_window();
     let mut cached_sr_bits: Option<u32> = None;
-    let mut cached_bin_band: Option<[Option<usize>; STFT_WINDOW / 2]> = None;
+    let mut cached_bin_ranges: Option<[(usize, usize); 8]> = None;
     let mut cached_frame_key: Option<(u32, usize)> = None;
     let mut cached_frame_beat: Vec<usize> = Vec::new();
     let per_stem: Vec<Vec<[f32; 8]>> = stems
@@ -1785,10 +1851,9 @@ pub fn detect_frequency_clash_cached(
                 missed_beats.extend(beat_start..beat_end);
             }
             if !missed_beats.is_empty() {
-                let (window, window_power) = hann_cache.get_or_insert_with(build_hann_window);
                 let sr_bits = stem.audio.sample_rate.to_bits();
                 if cached_sr_bits != Some(sr_bits) {
-                    cached_bin_band = Some(build_bin_band(f64::from(stem.audio.sample_rate)));
+                    cached_bin_ranges = Some(build_bin_ranges(f64::from(stem.audio.sample_rate)));
                     cached_sr_bits = Some(sr_bits);
                 }
                 let frame_key = (sr_bits, stem.audio.frames());
@@ -1800,9 +1865,9 @@ pub fn detect_frequency_clash_cached(
                 let computed_all = band_energies_for_beats_prepared(
                     &stem.audio,
                     &missed_beats,
-                    window,
+                    half_window,
                     *window_power,
-                    cached_bin_band.as_ref().expect("bin_band initialized"),
+                    cached_bin_ranges.as_ref().expect("bin_ranges initialized"),
                     &cached_frame_beat,
                 );
                 let mut offset = 0usize;
@@ -1839,10 +1904,34 @@ pub fn detect_frequency_clash(
         return FrequencyClashSummary::default();
     }
     let tempo = TempoMap::from_score(score);
-    let per_stem: Vec<Vec<[f32; 8]>> = stems
-        .par_iter()
-        .map(|stem| band_energies_per_beat(Some(&stem.audio), &tempo, total_beats))
-        .collect();
+    let (half_window, window_power) = cached_hann_window();
+    let first_sr = stems[0].audio.sample_rate;
+    let first_frames = stems[0].audio.frames();
+    let same_layout = stems.iter().all(|s| {
+        s.audio.sample_rate.to_bits() == first_sr.to_bits() && s.audio.frames() == first_frames
+    });
+    let per_stem: Vec<Vec<[f32; 8]>> = if same_layout {
+        let bin_ranges = build_bin_ranges(f64::from(first_sr));
+        let frame_beat = build_frame_beat(first_frames, first_sr, &tempo);
+        stems
+            .par_iter()
+            .map(|stem| {
+                band_energies_all_beats_prepared(
+                    &stem.audio,
+                    total_beats,
+                    half_window,
+                    *window_power,
+                    &bin_ranges,
+                    &frame_beat,
+                )
+            })
+            .collect()
+    } else {
+        stems
+            .par_iter()
+            .map(|stem| band_energies_per_beat(Some(&stem.audio), &tempo, total_beats))
+            .collect()
+    };
     clash_from_per_stem(&per_stem, stems, beats_per_bar)
 }
 
@@ -1980,76 +2069,89 @@ pub fn analyze_repetition(series: &BarSeries) -> RepetitionSummary {
     if n == 0 {
         return RepetitionSummary::default();
     }
-    let features: Vec<[f32; 14]> = (0..n)
-        .map(|index| repetition_feature_row(series, index))
-        .collect();
-    let similarity: Vec<Vec<f32>> = features
-        .iter()
-        .enumerate()
-        .map(|(i, left)| {
-            features
-                .iter()
-                .enumerate()
-                .map(|(j, right)| {
-                    if i == j {
-                        0.0
-                    } else {
-                        cosine_similarity(left, right)
-                    }
-                })
-                .collect()
+    let unit_features: Vec<[f64; 14]> = (0..n)
+        .map(|index| {
+            let raw = repetition_feature_row(series, index);
+            let mut row = [0.0f64; 14];
+            let mut norm_sq = 0.0f64;
+            for k in 0..14 {
+                let v = f64::from(raw[k]);
+                row[k] = v;
+                norm_sq += v * v;
+            }
+            if norm_sq > 0.0 {
+                let inv = 1.0 / libm::sqrt(norm_sq);
+                for v in &mut row {
+                    *v *= inv;
+                }
+            }
+            row
         })
         .collect();
-    let mut pairs: Vec<(usize, usize, f32)> = Vec::new();
-    for (i, row) in similarity.iter().enumerate() {
-        for (j, &value) in row.iter().enumerate().skip(i + NEIGHBOR_GAP_BARS) {
+    let mut similarity = vec![0.0f32; n * n];
+    let mut pairs: Vec<(usize, usize, f32)> =
+        Vec::with_capacity(n.saturating_sub(NEIGHBOR_GAP_BARS) * n / 2);
+    let mut max_sim = vec![0.0f32; n];
+    for i in 0..n {
+        let left = &unit_features[i];
+        for j in (i + NEIGHBOR_GAP_BARS)..n {
+            let right = &unit_features[j];
+            let mut dot = 0.0f64;
+            for k in 0..14 {
+                dot += left[k] * right[k];
+            }
+            let value = clamp01(dot as f32);
+            similarity[i * n + j] = value;
+            similarity[j * n + i] = value;
             pairs.push((i, j, value));
+            if value > max_sim[i] {
+                max_sim[i] = value;
+            }
+            if value > max_sim[j] {
+                max_sim[j] = value;
+            }
         }
     }
-    pairs.sort_by(|a, b| {
+    let cmp_pair = |a: &(usize, usize, f32), b: &(usize, usize, f32)| {
         b.2.partial_cmp(&a.2)
             .unwrap_or(Ordering::Equal)
             .then(a.0.cmp(&b.0))
             .then(a.1.cmp(&b.1))
-    });
+    };
+    if pairs.len() > BEST_MATCHES_LIMIT {
+        pairs.select_nth_unstable_by(BEST_MATCHES_LIMIT, cmp_pair);
+        pairs.truncate(BEST_MATCHES_LIMIT);
+    }
+    pairs.sort_by(cmp_pair);
     let best_matches: Vec<BestMatch> = pairs
         .iter()
-        .take(BEST_MATCHES_LIMIT)
         .map(|&(i, j, value)| BestMatch {
             bar_a: (i as u32) + 1,
             bar_b: (j as u32) + 1,
             similarity: value,
         })
         .collect();
-    let mut mechanical = 0usize;
-    for (i, row) in similarity.iter().enumerate() {
-        let best = row
-            .iter()
-            .enumerate()
-            .filter(|(j, _)| i.abs_diff(*j) >= NEIGHBOR_GAP_BARS)
-            .map(|(_, &value)| value)
-            .fold(0.0f32, f32::max);
-        if best >= REPEAT_SIMILARITY {
-            mechanical += 1;
-        }
-    }
+    let mechanical = max_sim
+        .iter()
+        .filter(|&&best| best >= REPEAT_SIMILARITY)
+        .count();
     let mechanical_index = mechanical as f32 / n as f32;
     let mut candidates: Vec<RepeatedPassage> = Vec::new();
     for lag in NEIGHBOR_GAP_BARS..n {
         let mut start = lag;
         while start < n {
-            if similarity[start][start - lag] < REPEAT_SIMILARITY {
+            if similarity[start * n + (start - lag)] < REPEAT_SIMILARITY {
                 start += 1;
                 continue;
             }
             let mut end = start;
-            while end + 1 < n && similarity[end + 1][end + 1 - lag] >= REPEAT_SIMILARITY {
+            while end + 1 < n && similarity[(end + 1) * n + (end + 1 - lag)] >= REPEAT_SIMILARITY {
                 end += 1;
             }
             let len = end - start + 1;
             if len >= MIN_REPEAT_BARS {
                 let mean = (start..=end)
-                    .map(|index| similarity[index][index - lag])
+                    .map(|index| similarity[index * n + (index - lag)])
                     .sum::<f32>()
                     / len as f32;
                 candidates.push(RepeatedPassage {
