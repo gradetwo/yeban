@@ -300,6 +300,18 @@ Tab은 일반 양식처럼 필드 사이에서 포커스를 이동하며 위 동
 \label{fig:ch09-shortcut-source}
 \end{figure}
 
+\subsection{접근성과 키보드 탐색}
+
+화면 낭독기 커버리지를 등록합니다. 상호작용 컨트롤 대부분은 접근성 역할(\texttt{accessible-role}. button, slider, text-input, switch, tab, list-item 등)과 라벨(\texttt{accessible-label})을 가지며, 버튼형 컨트롤 대부분은 클릭과 같은 기본 동작(\texttt{accessible-action-default})도 공개합니다. 슬라이더형은 현재값, 최소값, 최대값, 단계도 공개합니다. 값을 직접 설정하는 set-value 입구는 일부 슬라이더에만 있습니다. 노브, 채널 스트립/마스터/선택 트랙 페이더, 팬 표시, 눈금자와 피아노롤 재생 헤드(마디 단위 이동), 피아노롤 벨로시티 막대입니다. 그 밖의 컨트롤에는 set-value가 없어 기본 동작이나 단계 동작으로만 조작할 수 있습니다. 긴 설명(\texttt{accessible-description})은 거의 전면적으로 없습니다. 인터페이스 전체에 정확히 한 곳(편곡 블록의 주 선택/부 선택)뿐이라 화면 낭독기는 역할, 라벨, 값만 받으며 컨트롤별 긴 설명은 없습니다.
+
+Tab의 세 가지 상태 모델을 명시합니다(포커스 분류는 \texttt{input.rs}의 \texttt{Focus}). (1) 메인 캔버스에 포커스가 있을 때 Tab은 세션 뷰와 편곡 뷰를 전환하고 Shift+Tab은 디바이스 랙을 엽니다(F9와 같음). (2) 텍스트 입력에 포커스가 있고 IME 조합 중이 아닐 때 Tab과 Shift+Tab은 필드 사이를 앞뒤로 이동합니다. IME 조합 중에는 키 전체가 삼켜집니다(「IME 예외」 참조). (3) 그 밖의 컨트롤(페이더, 노브, 라벨 등)에 포커스가 있을 때 맨 Tab은 포커스 시스템으로 넘어가 뷰를 전환하지 않지만, Shift+Tab은 여전히 디바이스 랙을 열며 역방향 이동이 아닙니다. 메인 창에는 모든 컨트롤을 하나씩 거치는 Tab 순서가 없습니다.
+
+노브와 페이더의 키보드 단계(먼저 컨트롤을 클릭해 포커스를 줍니다). 노브 한 단계는 범위의 1\%(범위/100)이며 위/오른쪽은 한 단계 증가, 아래/왼쪽은 한 단계 감소, PageUp/PageDown은 열 단계(범위의 10\%) 증감, Home은 최소값, End는 최대값, Enter 또는 Space는 현재값 확정입니다. 페이더는 위/아래 방향키(한 단계 0.1 dB)와 PageUp/PageDown(한 단계 1.0 dB)만 받으며 왼쪽/오른쪽 단계도 Home/End 끝 이동도 없습니다. 페이더 단계와 제한 기준은 제7장에 있습니다.
+
+대화상자의 키보드 동작은 통일되어 있지 않습니다. 모두 같다고 가정하지 마십시오. 일부 모달 대화상자는 자체 Tab 포커스 트랩(Tab/Shift+Tab이 상자 안을 순환)을 가지고 Esc로 닫힙니다. 휴머나이즈, 오디오 설정, 내보내기, 사운드 라이브러리 등입니다. 다른 것들은 Esc로만 닫히고 Tab 트랩이 없습니다. 위상 정렬, OTCP, 드럼 패턴 대화상자 등입니다. 도움말, 프리셋 라이브러리, 플러그인 패널에는 자체 Tab 트랩도 Esc 처리도 없어 키보드로 닫는 경로는 각 버튼과 전역 단축키가 제공하는 것뿐입니다.
+
+없음을 명시합니다. 이 버전에는 고대비 테마, 동작 줄이기(reduced motion) 스위치, 색각 모드, 단축키 사용자 지정/재할당 입구가 없습니다. 키보드 할당은 컴파일 시점 상수이며(MIDI learn 및 매크로 재할당과는 다른 것. 위 참조) 마우스 제스처도 마찬가지로 고정되어 있습니다.
+
 \subsection{메트로놈 볼륨과 카운트인 단계}
 
 트랜스포트 바의 메트로놈 버튼 옆에 세 부분짜리 스테퍼가 있습니다. 왼쪽 \texttt{$-$}, 가운데 읽기값, 오른쪽 \texttt{$+$}(접근성 id \texttt{transport-metronome-volume} 와 \texttt{-down} / \texttt{-readout} / \texttt{-up}). 읽기값 범위는 \textbf{0--100}(퍼센트)이고 기본값은 \textbf{100}이며, 한 번 누를 때마다 $\pm$5 움직이고 호스트가 범위를 한 번 더 클램프합니다. 볼륨은 프로젝트 필드일 뿐이며(\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}), 변경은 같은 \texttt{Op::SetTransportConfig} 생성 지점을 지나므로 \textbf{되돌릴 수 있고 프로젝트와 함께 저장}됩니다. 엔진을 갈아 끼우지 않고 트랜스포트도 멈추지 않으며, 소리는 엔진 스냅샷이 퍼센트를 메트로놈 계획에 곱해 냅니다. 이 스테퍼는 창 너비가 2200px 이상일 때만 트랜스포트 바에 있습니다. 더 좁으면 오버플로 패널로 이동하고 id에 \texttt{-overflow} 접미사가 붙습니다(\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).

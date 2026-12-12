@@ -54,6 +54,8 @@ Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 
 
 Conditions d'accessibilité (lecteur d'écran) : le fader de la tranche de console est un curseur d'accessibilité dont le pas du lecteur d'écran vaut 0.1 dB par unité (\texttt{FADER\_A11Y\_STEP\_DB}, \texttt{host/tracks\_mixer.rs}) ; le résultat est limité à $-60\ldots{}+6$ dB et quantifié à 0.1 dB. Le réglage direct de la valeur (set-value) suit les mêmes conditions : limiter d'abord à $-60\ldots{}+6$ dB, puis quantifier à 0.1 dB ; les valeurs non finies sont rejetées. Le fader master suit les mêmes conditions. La lecture du panoramique de la tranche est aussi un curseur d'accessibilité réglable directement de $-100$ à $100$ (pourcentage ; négatif à gauche, positif à droite, 0 au centre ; déjà enregistré au chapitre 3 et répété ici). Contrairement au fader, une valeur de panoramique hors plage (hors de $-100\ldots{}100$ ou non finie) n'est pas limitée : elle est rejetée et l'ancienne valeur est conservée.
 
+Pas au clavier, enregistrés : après avoir cliqué un fader pour le focaliser, Haut/Bas déplacent de 0.1 dB par pas et PageUp/PageDown de 1.0 dB par pas (dix unités du lecteur d'écran), avec la même limitation et quantification que ci-dessus ; un fader n'a ni pas Gauche/Droite ni saut Home/End aux extrémités. Après avoir cliqué un bouton rotatif (rack de périphériques et ailleurs) pour le focaliser, un pas vaut 1\% de sa plage : Haut/Droite ajoute un pas, Bas/Gauche en retire un, PageUp/PageDown ajoutent ou retirent dix pas (10\% de la plage), Home va au minimum, End au maximum, et Enter ou Space valide la valeur actuelle.
+
 \subsection{Panoramique sur quatre couches et livraison mono}
 
 Le panoramique n'est pas qu'une valeur de tranche de canal. Sous la couche de

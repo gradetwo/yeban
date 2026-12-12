@@ -316,6 +316,18 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 \label{fig:ch09-shortcut-source}
 \end{figure}
 
+\subsection{无障碍与键盘导航汇总}
+
+读屏覆盖面登记如下：绝大多数可交互控件带无障碍角色（\texttt{accessible-role}，如 button、slider、text-input、switch、tab、list-item）与无障碍标签（\texttt{accessible-label}），多数按钮类控件另有等价于点击的默认动作（\texttt{accessible-action-default}）；滑块类控件还暴露当前值、最小值、最大值与步进。直接设值（set-value）入口只在部分滑块上：旋钮、通道条/主控/选中轨推子、声相读数、标尺与卷帘走带光标（按小节定位）、卷帘力度条；其余控件没有 set-value，只能用默认动作或步进动作。长描述（\texttt{accessible-description}）近乎缺席：全界面只有编排区区块的一处（主选中/次选中），读屏拿到的是角色、标签与值，没有逐控件的长说明，不要指望靠描述理解控件用途。
+
+Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{Focus}）：一、主画布聚焦时，Tab 在 Session 与 Arrangement 视图间切换，Shift+Tab 开设备机架（同 F9）；二、文本输入聚焦时（且不在 IME 合成态），Tab 与 Shift+Tab 在字段间正反轮转，IME 合成态则整键被吞（见「输入法的例外」）；三、其余控件（推子、旋钮、标签等）聚焦时，裸 Tab 交给焦点系统、不切视图，但 Shift+Tab 仍开设备机架、不作反向遍历。主窗口没有一条可逐个走完所有控件的 Tab 顺序。
+
+旋钮与推子的键盘步进（先点击控件取得焦点）：旋钮一步为量程的 1\%（量程/100），上/右方向键加一步、下/左方向键减一步，PageUp/PageDown 加减十步（量程的 10\%），Home 到最小值、End 到最大值，Enter 或 Space 提交当前值。推子只有上下方向键（每步 0.1 dB）与 PageUp/PageDown（每步 1.0 dB），没有左右方向键步进，也没有 Home/End 到底/到顶；推子步进与钳位口径见第 7 章。
+
+对话框的键盘行为不统一，不要假设每个对话框都一样：一部分模态对话框自带 Tab 焦点陷阱（Tab/Shift+Tab 在框内循环）且 Esc 关闭，如人性化、音频设置、导出、声音库等；另一部分只有 Esc 关闭、没有 Tab 陷阱，如相位对齐、OTCP、鼓机型对话框；帮助、预设库、插件面板等则没有自带的 Tab 陷阱或 Esc 处理，键盘关闭路径以各面板的按钮与全局快捷键为准。
+
+缺席明示：当前版本没有高对比主题、没有减动效（reduced motion）开关、没有色盲模式，也没有快捷键自定义/重绑定入口——键盘绑定是编译期常量（与 MIDI learn、宏重绑定是三回事，见上文），鼠标手势同样固定不可改。
+
 \subsection{节拍器音量与预备拍档位}
 
 走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout} / \texttt{-up}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。 该步进控件只在窗口宽度 $\geq$2200px 时出现在走带栏；更窄时它移入溢出面板，id 后缀改为 \texttt{-overflow}（\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}）。
