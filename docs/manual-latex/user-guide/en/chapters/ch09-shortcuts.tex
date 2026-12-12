@@ -285,7 +285,7 @@ This paragraph describes the interface and the model layer; the MCP route cannot
 Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars} in \texttt{host.rs}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
 
 Defaults: the metronome starts off and count-in at 0 bars (the demo project presets 2 bars).
-
+When the bar is narrower than 2200 px, the stepper and the metronome button move into the ``\ldots'' overflow popup. The click is 1 kHz and 4 ms long, with a strong-beat gain of 0.5 and a weak-beat gain of 0.25 (about 6 dB apart), peak-normalised and truncated at 1024 frames. The metronome switch is off by default (\texttt{metronome\_enabled=false}) and is saved with the project.
 
 \section{Help Topic Mapping}
 

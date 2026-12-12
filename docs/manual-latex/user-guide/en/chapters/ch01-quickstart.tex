@@ -120,6 +120,8 @@ zero-padded; bar and beat start at 1, the tick at 0.
 When the project carries tempo or time-signature maps, the transport timecode is formatted by the project grid formatter (\texttt{grid.timecode\_at}) rather than the fixed formula above; the fixed formula applies only when no grid is present.
 Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in has no button on the transport bar itself: cycle 0/1/2 bars from the count-in row in the ``\ldots'' overflow layer or from the Transport menu (Cmd/Ctrl+Alt+D); the metronome button and volume control appear on the bar itself only when the transport bar is at least 2200px wide, and move into the overflow layer when narrower; while recording, only the
 remaining seconds are shown here. Next to the metronome switch sits the metronome volume control (a $-$ button, a percentage readout and a $+$ button, step 5, range 0--100, default 100); on a narrow transport bar it moves into the ``\ldots'' overflow popup, which also exposes audio and stem export actions.
+The count-in can be cycled by opening the ``\ldots'' overflow popup in the transport bar and choosing the count-in row
+(0/1/2 bars) or from the Transport menu (Cmd/Ctrl+Alt+D); during the record count-in the timecode position shows the 'Preparing' label, and the remaining seconds (one decimal place) appear on a separate count-in status label in the transport bar.
 On its right is the workspace switcher: Default Workspace, Live Performance Mode
 (Clip Flow), Linear Arrangement Mode (Timeline Flow) and Mix \& Master Mode (Console
 Flow). The workspace switcher has no number-key binding; bare number keys 1--5 switch piano-roll tools (1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser).

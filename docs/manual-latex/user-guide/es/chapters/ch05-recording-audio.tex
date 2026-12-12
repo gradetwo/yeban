@@ -132,7 +132,7 @@ No hay una opción independiente de pre-roll de grabación: la entrada previa a 
 El clic en sí es fijo: un seno de 1000 Hz, de 4 ms, sin opciones de timbre ni de biblioteca de sonidos. El acento también es fijo: solo el primer pulso de cada compás es fuerte, con aproximadamente el doble de amplitud que los pulsos débiles; no hay opciones de patrón de acentos (sin 3+3+2, sin acentos secundarios en 6/8, sin clics de subdivisión). En 4/4 la cuenta previa suena 4 clics con un compás y 8 con dos (un clic por pulso, 4--8 clics). Que el primer clic sea fuerte o débil depende de la posición absoluta en ticks: si la grabación no empieza en un límite de compás, el primer clic es débil. Durante la cuenta previa, la barra de transporte muestra una cuenta atrás de los segundos restantes.
 
 Valores por defecto: un proyecto nuevo empieza con el metrónomo apagado y la cuenta de entrada en 0 compases (el proyecto de demostración preajusta 2 compases); el volumen por defecto es 100. Otros accesos: la TUI fija valores directamente con \texttt{:metronome [on|off|toggle]} y \texttt{:count-in [0|1|2]}, y las acciones de comando \texttt{transport-metronome} y \texttt{transport-count-in} llegan a los mismos ajustes. No hay destello visual por pulso ni indicador luminoso de pulso: solo el resaltado del estado encendido y la etiqueta de segundos restantes de la cuenta de entrada.
-
+La longitud de la cuenta atrás es el número de compases de cuenta atrás por los pulsos del numerador del compás principal del proyecto, al BPM del proyecto (con repliegue a 120 si el BPM no es válido); el mapa de compás (\texttt{time\_signature\_map}) decide dónde caen los acentos de los clics de la cuenta atrás, pero no cambia su longitud.
 
 \subsection{Entrada MIDI por hardware}
 

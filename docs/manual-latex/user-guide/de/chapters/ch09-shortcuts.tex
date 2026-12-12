@@ -254,7 +254,7 @@ Dieser Absatz beschreibt Oberfläche und Modellschicht; der MCP-Weg kann die Lau
 Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
 
 Vorgaben: Das Metronom startet ausgeschaltet, der Count-in bei 0 Takten (das Demo-Projekt stellt 2 Takte ein).
-
+Ist die Leiste schmaler als 2200 px, wandern Stepper und Metronom-Taste in das „\ldots“-Überlauf-Popup. Der Klick hat 1 kHz und 4 ms Dauer, mit Verstärkung 0.5 auf dem starken und 0.25 auf dem schwachen Schlag (etwa 6 dB Unterschied), spitzennormalisiert und bei 1024 Frames abgeschnitten. Der Metronom-Schalter ist standardmäßig aus (\texttt{metronome\_enabled=false}) und wird im Projekt gespeichert.
 
 \section{Zuordnung zu Hilfethemen}
 

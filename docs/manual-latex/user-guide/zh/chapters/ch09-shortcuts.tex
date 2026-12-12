@@ -266,7 +266,7 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
 
 缺省档位：节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）。
-
+栏宽不足 2200 px 时，步进器与节拍器键收进「\ldots」弹层。 咔哒声为 1 kHz、时长 4 ms，强拍增益 0.5、弱拍增益 0.25（约 6 dB 差），峰值归一后截断于 1024 帧。 节拍器开关缺省为关（\texttt{metronome\_enabled=false}），随工程保存。
 
 \section{帮助主题映射}
 
