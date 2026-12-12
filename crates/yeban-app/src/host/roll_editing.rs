@@ -418,9 +418,13 @@ pub(super) fn build_roll_note_insert_ops(
 ) -> Result<AutoRollNoteInsert, &'static str> {
     let start_tick = note.start_tick;
     let end_tick = note.start_tick.saturating_add(note.duration_ticks.max(1));
-    let bar_ticks = crate::bridge::bar_length_ticks(project.time_signature)
-        .unwrap_or(3840)
-        .max(1);
+    let bar_ticks = crate::bridge::bar_length_ticks(yeban_model::bar_grid::time_signature_at_tick(
+        project.time_signature,
+        &project.time_signature_map,
+        start_tick,
+    ))
+    .map_err(|_| "[编曲] 写入音符失败：拍号网格不可用，无法换算小节长度")?
+    .max(1);
     let min_default_duration = bar_ticks.saturating_mul(crate::bridge::CLIP_CREATE_BARS);
 
     let displayed = crate::bridge::display_track(project, selected_track);
@@ -6869,24 +6873,25 @@ pub enum ClipFadeMenu {
 pub(super) fn clip_fade_menu_targets(
     project: &yeban_model::YebanProjectV1,
     menu: ClipFadeMenu,
+    placement_start_tick: u64,
     current_fade_in: Option<u64>,
     current_fade_out: Option<u64>,
 ) -> Result<(Option<u64>, Option<u64>), String> {
+    // 「1 小节」按片段起点处生效拍号换算（裁决 4562 B1）；拍号图该处拍号
+    // 畸形时响亮拒绝，不静默回退顶层拍号冒充。
+    let bar_at_placement_start = || {
+        crate::bridge::bar_length_ticks(yeban_model::bar_grid::time_signature_at_tick(
+            project.time_signature,
+            &project.time_signature_map,
+            placement_start_tick,
+        ))
+        .map_err(|_| "[编曲] 设置淡化失败：拍号网格不可用，无法换算 1 小节长度".to_owned())
+    };
     match menu {
         ClipFadeMenu::InBeat => Ok((Some(yeban_model::PPQ), current_fade_out)),
         ClipFadeMenu::OutBeat => Ok((current_fade_in, Some(yeban_model::PPQ))),
-        ClipFadeMenu::InBar => {
-            let bar = crate::bridge::bar_length_ticks(project.time_signature).map_err(|_| {
-                "[编曲] 设置淡化失败：拍号网格不可用，无法换算 1 小节长度".to_owned()
-            })?;
-            Ok((Some(bar), current_fade_out))
-        }
-        ClipFadeMenu::OutBar => {
-            let bar = crate::bridge::bar_length_ticks(project.time_signature).map_err(|_| {
-                "[编曲] 设置淡化失败：拍号网格不可用，无法换算 1 小节长度".to_owned()
-            })?;
-            Ok((current_fade_in, Some(bar)))
-        }
+        ClipFadeMenu::InBar => Ok((Some(bar_at_placement_start()?), current_fade_out)),
+        ClipFadeMenu::OutBar => Ok((current_fade_in, Some(bar_at_placement_start()?))),
         ClipFadeMenu::Clear => Ok((None, None)),
     }
 }
@@ -7167,6 +7172,7 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
         let (new_fade_in, new_fade_out) = clip_fade_menu_targets(
             project,
             menu,
+            placement.start_tick,
             placement.fade_in_ticks,
             placement.fade_out_ticks,
         )?;
@@ -9358,3 +9364,47 @@ pub const PITCH_NAMES: [&str; 16] = [
     "C5", "B4", "Bb4", "A4", "Ab4", "G4", "F#4", "F4", "E4", "Eb4", "D4", "Db4", "C4", "B3", "Bb3",
     "A3",
 ];
+
+#[cfg(test)]
+mod clip_fade_menu_bar_tests {
+    use super::{ClipFadeMenu, clip_fade_menu_targets};
+
+    #[test]
+    fn fade_menu_bar_uses_signature_at_placement_start() {
+        let mut project = yeban_model::YebanProjectV1::default();
+        project.time_signature_map.insert(
+            3840,
+            yeban_model::TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+        let (fade_in, _) =
+            clip_fade_menu_targets(&project, ClipFadeMenu::InBar, 7680, None, None).unwrap();
+        assert_eq!(fade_in, Some(3 * yeban_model::PPQ));
+        let (_, fade_out) =
+            clip_fade_menu_targets(&project, ClipFadeMenu::OutBar, 7680, None, None).unwrap();
+        assert_eq!(fade_out, Some(3 * yeban_model::PPQ));
+    }
+
+    #[test]
+    fn fade_menu_bar_single_signature_unchanged() {
+        let project = yeban_model::YebanProjectV1::default();
+        let (fade_in, _) =
+            clip_fade_menu_targets(&project, ClipFadeMenu::InBar, 7680, None, None).unwrap();
+        assert_eq!(fade_in, Some(4 * yeban_model::PPQ));
+    }
+
+    #[test]
+    fn fade_menu_bar_invalid_map_signature_refused_loudly() {
+        let mut project = yeban_model::YebanProjectV1::default();
+        project.time_signature_map.insert(
+            3840,
+            yeban_model::TimeSignature {
+                numerator: 3,
+                denominator: 0,
+            },
+        );
+        assert!(clip_fade_menu_targets(&project, ClipFadeMenu::InBar, 7680, None, None).is_err());
+    }
+}
