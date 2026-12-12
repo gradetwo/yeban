@@ -47,8 +47,8 @@ fn read_literal(chars: &mut std::str::Chars<'_>) -> Option<String> {
                 'n' => out.push('\n'),
                 't' => out.push('\t'),
                 'r' => out.push('\r'),
-                // Rust 的续行：`\` 后直接换行，换行与下一行缩进都被吃掉。
-                '\n' => {
+                // Rust 的续行：`\` 后直接换行（兼容 LF 与 Windows CRLF），换行与下一行缩进都被吃掉。
+                '\n' | '\r' => {
                     let mut peek = chars.clone();
                     while let Some(c) = peek.next() {
                         if c.is_whitespace() {
@@ -67,9 +67,11 @@ fn read_literal(chars: &mut std::str::Chars<'_>) -> Option<String> {
 
 /// 在源码里找所有调用点紧随的字符串字面量。
 fn msgids_in_source(path: &Path, tokens: &[&str]) -> BTreeSet<String> {
-    let Ok(src) = std::fs::read_to_string(path) else {
+    let Ok(raw_src) = std::fs::read_to_string(path) else {
         return BTreeSet::new();
     };
+    // 与 rustc 词法分析器同口径：源码里的 CRLF 在解析字面量前归一为 LF（Windows `core.autocrlf=true`）。
+    let src = raw_src.replace("\r\n", "\n");
     let mut found = BTreeSet::new();
     for token in tokens {
         for (at, _) in src.match_indices(token) {
@@ -234,4 +236,18 @@ fn catalogs_reference_the_real_gate() {
             "{lang} 的词表头必须指向真实存在的门禁文件，实际表头：\n{head}"
         );
     }
+}
+
+#[test]
+fn read_literal_handles_crlf_line_continuations() {
+    let lf = "hello \\\n    world\"";
+    let crlf = "hello \\\r\n    world\"";
+    assert_eq!(
+        read_literal(&mut lf.chars()).as_deref(),
+        Some("hello world")
+    );
+    assert_eq!(
+        read_literal(&mut crlf.chars()).as_deref(),
+        Some("hello world")
+    );
 }
