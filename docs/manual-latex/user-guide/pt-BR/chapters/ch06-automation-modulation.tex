@@ -49,9 +49,9 @@ Em uma pista, a tecla modificadora decide a ação; atingir um vértice existent
 \hline
 Gesto & Ação \\
 \hline
-Clicar em um vértice & Muda o valor desse vértice no lugar (mesmo tick, curva sem alteração) e escreve um recibo da mudança; clicar em um espaço vazio adiciona um vértice novo (linear) \\
-Arrastar um vértice & Muda seu tempo e seu valor em um só passo, confirmado uma só vez ao soltar; desfazer restaura o vértice original \\
-Shift+clique & Adiciona sempre um vértice novo, mesmo perto de um vértice existente — seu valor fica intacto \\
+Clicar em um vértice & O gesto de arrastar pega primeiro: se o clique cair a 8 px na horizontal \emph{e} 8 px na vertical de um vértice, soltar sem mover é um commit vazio e não escreve recibo; só ao passar de 8 px na vertical o clique muda o valor desse vértice no lugar (mesmo tick, curva sem alteração) e escreve um recibo de alteração; clicar em espaço vazio sem vértice por perto continua adicionando um vértice novo (reta) \\
+Arrastar um vértice & Muda seu tempo e seu valor em um só passo, confirmado uma só vez ao soltar; desfazer restaura o vértice original; arrastar para fora da faixa do carril descarta o gesto inteiro, sem ajustar aos extremos do domínio. \\
+Shift+clique & Só adiciona um vértice novo quando nenhum vértice existente é atingido; dentro da faixa de 8 px o gesto de arrastar tem prioridade, Shift é ignorado, e nem o valor muda nem um vértice é adicionado \\
 Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, aparece um aviso de recusa («此处没有可删除的点», nenhum ponto excluível aqui) e nada é excluído \\
 
 Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, a recusa é avisada em voz alta (aviso de que não há nenhum ponto para excluir aqui), não em silêncio \\
@@ -76,15 +76,15 @@ Pressionar e arrastar em um espaço vazio não é um gesto de vértice: inicia u
 
 \subsection{Os quatro modos de escrita}
 
-O modelo do Yeban define quatro modos de escrita, mas a interface mostra apenas dois estados e alterna entre Desligado e Toque. Escrita e Retenção existem apenas no modelo e em projetos antigos; a interface não os oferece e ambos são tratados como Toque ao serem lidos.
+O modelo define quatro modos de gravação de automação, mas os dois pontos de entrada diferem. O botão de modo no cabeçalho da faixa só alterna Desligado $\to$ Touch, e a partir de Touch, Write ou Latch ele sempre volta para Desligado — ou seja, na interface Write e Latch jogam a faixa direto para Desligado em vez de permanecer neles. O \texttt{setAutomationLane} do MCP define Write ou Latch diretamente, e um Write/Latch lido de projeto antigo é preservado como está; a interface apenas o desenha como Touch.
 
 \begin{description}
   \item[Desligado (Off)] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
   \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
 
-  \item[Escrita (Write)] O modelo define este modo, mas a interface só alterna entre Desligado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque. Escrita e Retenção estão no mesmo estado, mas não têm o mesmo comportamento: ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos.
+  Grava assim que o parâmetro se move durante a reprodução. Sem entrada na interface (um clique devolve a faixa para Desligado); ajustável pelo MCP \texttt{setAutomationLane}.
   \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
-  \item[Retenção (Latch)] Retenção e Escrita estão no mesmo estado, mas não têm o mesmo comportamento: ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos. (No modelo, os dois diferem: Escrita escreve sempre que o parâmetro muda durante a reprodução, enquanto Retenção continua escrevendo até ser interrompida explicitamente.)
+  Grava até uma parada explícita. Sem entrada na interface (um clique devolve a faixa para Desligado); ajustável pelo MCP \texttt{setAutomationLane}.
 \end{description}
 
 \begin{table}[htbp]
@@ -105,6 +105,10 @@ Retenção & Sem comportamento real (tratado como Toque) \\
 \hline
 \end{tabular}
 \end{table}
+
+Fora de \emph{Desligado} o fader deixa de deslocar o carril: em reprodução, com o modo em \texttt{Touch}, \texttt{Write} ou \texttt{Latch} (os dois últimos só via MCP), o fader de volume escreve um único ponto \texttt{Touch} na cabeça de reprodução em vez de mover a curva inteira --- o deslocamento do carril todo é pulado, e o valor estático do fader e a leitura da curva divergem por um instante até o ponto ser escrito ao soltar. Parado, o fader continua mudando só o valor estático e não escreve nada; pontos só saem em carris armados com um modo de escrita, e faixas não armadas não são afetadas. O botão de modo de escrita do cabeçalho do carril é um botão com texto: sua legenda é a string localizada \texttt{Modo de escrita \{atual\}} mais uma dica de clicar para ciclar; um clique cicla como descrito acima e empurra \texttt{Write}/\texttt{Latch} direto de volta para \emph{Desligado}. Ciclar escreve um recibo cujo texto de origem é 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, isto é, modo antigo, modo novo, nome da faixa e alvo --- os quatro campos presentes ---, enquanto apagar um ponto, trocar a curva e arrastar um vértice não escrevem recibo algum e só uma mudança de valor por clique bem-sucedida escreve recibo de alteração.
+
+Write e Latch não existem «só no modelo»: o \texttt{setAutomationLane} do MCP os define diretamente e projetos antigos são lidos sem alteração; falta apenas o botão da interface, que os empurra de volta para Desligado — para permanecer em Write ou Latch é preciso usar o MCP.
 
 No modelo, Escrita escreve sempre que o parâmetro muda durante a reprodução, enquanto Retenção continua escrevendo até ser interrompida explicitamente; nenhum dos dois tem entrada na interface, e ambos são tratados como Toque ao ler um projeto antigo.
 

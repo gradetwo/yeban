@@ -52,9 +52,9 @@ En un carril, la tecla modificadora decide la acción; alcanzar un vértice exis
 \hline
 Gesto & Acción \\
 \hline
-Clic en un vértice & Cambia el valor de ese vértice en su sitio (mismo tick, curva sin cambios) y escribe un recibo del cambio; hacer clic en un espacio vacío añade un vértice nuevo (lineal) \\
-Arrastrar un vértice & Cambia su tiempo y su valor en un solo paso, confirmado una sola vez al soltar; deshacer restaura el vértice original \\
-Shift+clic & Añade siempre un vértice nuevo, incluso cerca de un vértice existente — su valor queda intacto \\
+Clic en un vértice & Lo toma primero el gesto de arrastre: si el clic cae a 8 px en horizontal \emph{y} 8 px en vertical de un vértice, soltar sin moverse es un commit vacío y no escribe recibo; solo al alejarse más de 8 px en vertical cambia el valor de ese vértice en su sitio (mismo tick, curva sin cambios) y escribe un recibo de cambio; un clic en espacio vacío sin vértice cerca sigue añadiendo un vértice nuevo (línea recta) \\
+Arrastrar un vértice & Cambia su tiempo y su valor en un solo paso, confirmado una sola vez al soltar; deshacer restaura el vértice original; arrastrar fuera de la banda del carril descarta el gesto completo, sin ajustar a los extremos del dominio. \\
+Shift+clic & Solo añade un vértice nuevo cuando no se acierta ningún vértice existente; dentro de la banda de 8 px manda el gesto de arrastre, Shift se ignora, y ni cambia el valor ni se añade vértice \\
 Alt+clic & Elimina el vértice más cercano dentro de la tolerancia; si no hay ningún vértice cerca, aparece un aviso de rechazo («此处没有可删除的点», no hay punto eliminable aquí) y no se borra nada \\
 
 Alt+clic & Elimina el vértice más cercano dentro de la tolerancia; si no hay ningún vértice cerca, el rechazo se avisa en voz alta (aviso de que aquí no hay ningún punto que eliminar), no en silencio \\
@@ -79,15 +79,15 @@ Pulsar y arrastrar en un espacio vacío no es un gesto de vértice: inicia una s
 
 \subsection{Los cuatro modos de escritura}
 
-El modelo de Yeban define cuatro modos de escritura, pero la interfaz solo muestra dos estados y alterna entre Apagado y Toque. Escritura y Retención solo existen en el modelo y en proyectos antiguos; la interfaz no los ofrece y ambos se tratan como Toque al leerlos.
+El modelo define cuatro modos de escritura de automatización, pero los dos puntos de entrada no coinciden. El botón de modo del cabezal de la pista solo alterna Off $\to$ Touch, y desde Touch, Write o Latch siempre vuelve a Off: en la interfaz, Write y Latch mandan la pista directamente a Off en lugar de quedarse ahí. \texttt{setAutomationLane} de MCP sí puede fijar la pista en Write o Latch, y un Write/Latch leído de un proyecto antiguo se conserva tal cual; la interfaz solo lo dibuja como Touch.
 
 \begin{description}
   \item[Apagado (Off)] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
   \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
 
-  \item[Escritura (Write)] El modelo define este modo, pero la interfaz solo alterna entre Apagado y Toque; un modo Escritura leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque. Escritura y Retención comparten el mismo estado, pero no el mismo comportamiento: ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos.
+  Escribe en cuanto el parámetro se mueve durante la reproducción. Sin entrada en la interfaz (un clic devuelve la pista a Off); ajustable por MCP \texttt{setAutomationLane}.
   \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
-  \item[Retención (Latch)] Retención y Escritura comparten el mismo estado, pero no el mismo comportamiento: ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos. (En el modelo, ambos difieren: Escritura escribe cada vez que el parámetro cambia durante la reproducción, mientras que Retención sigue escribiendo hasta que se detiene explícitamente.)
+  Sigue escribiendo hasta una parada explícita. Sin entrada en la interfaz (un clic devuelve la pista a Off); ajustable por MCP \texttt{setAutomationLane}.
 \end{description}
 
 \begin{table}[htbp]
@@ -108,6 +108,10 @@ Retención & Sin comportamiento real (se trata como Toque) \\
 \hline
 \end{tabular}
 \end{table}
+
+Fuera de \emph{Apagado} el fader ya no desplaza el carril: en reproducción, con el modo en \texttt{Touch}, \texttt{Write} o \texttt{Latch} (los dos últimos solo por MCP), el fader de volumen escribe un único punto \texttt{Touch} en el cabezal en vez de mover toda la curva --- se omite el desplazamiento del carril completo, y el valor estático del fader y la lectura de la curva discrepan brevemente hasta que el punto se escribe al soltar. Detenido, el fader sigue cambiando solo el valor estático y no escribe nada; solo los carriles armados con un modo de escritura emiten puntos y las pistas no armadas no se ven afectadas. El botón de modo de escritura del encabezado del carril es un botón con texto: su leyenda es la cadena localizada \texttt{Modo de escritura \{actual\}} más una indicación de pulsar para ciclar; una pulsación cicla como se describe arriba y empuja \texttt{Write}/\texttt{Latch} directamente de vuelta a \emph{Apagado}. Al ciclar se escribe un recibo cuyo texto origen es 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, es decir modo anterior, modo nuevo, nombre de pista y destino --- los cuatro campos presentes ---, mientras que borrar un punto, cambiar la curva y arrastrar un vértice no escriben ningún recibo y solo un cambio de valor por clic correcto escribe un recibo de cambio.
+
+Write y Latch no existen «solo en el modelo»: \texttt{setAutomationLane} de MCP los fija directamente y los proyectos antiguos se leen sin cambios; lo que falta es el botón de la interfaz, que los empuja de vuelta a Off --- para quedarse en Write o Latch hay que ir por MCP.
 
 En el modelo, Escritura escribe cada vez que el parámetro cambia durante la reproducción, y Retención sigue escribiendo hasta que se detiene explícitamente; ninguno tiene entrada en la interfaz y ambos se tratan como Toque al leer un proyecto antiguo.
 

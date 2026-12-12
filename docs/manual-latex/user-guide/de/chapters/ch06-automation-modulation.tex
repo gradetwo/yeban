@@ -49,9 +49,9 @@ Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener 
 \hline
 Geste & Wirkung \\
 \hline
-Klick auf einen Scheitelpunkt & Ändert den Wert dieses Scheitelpunkts an Ort und Stelle (gleicher Tick, Kurve unverändert) und schreibt einen Änderungsbeleg; ein Klick auf leere Fläche fügt einen neuen Scheitelpunkt hinzu (linear) \\
-Scheitelpunkt ziehen & Ändert Zeit und Wert dieses Scheitelpunkts in einem Schritt, einmalig beim Loslassen übernommen; Rückgängig stellt den ursprünglichen Scheitelpunkt wieder her \\
-Shift+Klick & Fügt unbedingt einen neuen Scheitelpunkt hinzu, auch in der Nähe eines vorhandenen — dessen Wert bleibt unberührt \\
+Klick auf einen Scheitelpunkt & Wird zuerst von der Ziehgeste übernommen: liegt der Klick horizontal \emph{und} vertikal innerhalb von 8 px an einem Scheitelpunkt, ist Loslassen ohne Bewegung ein leerer Commit ohne Quittung; erst bei mehr als 8 px vertikalem Abstand ändert der Klick den Wert an Ort und Stelle (gleicher Tick, Kurve unverändert) und schreibt eine Änderungsquittung; Ein Klick auf leeren Raum ohne Scheitelpunkt in der Nähe fügt weiterhin einen neuen Scheitelpunkt hinzu (linear) \\
+Scheitelpunkt ziehen & Ändert Zeit und Wert dieses Scheitelpunkts in einem Schritt, einmalig beim Loslassen übernommen; Rückgängig stellt den ursprünglichen Scheitelpunkt wieder her; Ziehen aus dem Spurstreifen verwirft die ganze Geste, statt auf die Wertebereichsgrenzen zu klemmen. \\
+Shift+Klick & Fügt nur dann einen neuen Scheitelpunkt hinzu, wenn kein vorhandener getroffen wird; innerhalb der 8-px-Zone übernimmt die Ziehgeste, Shift wird ignoriert, weder Wert noch Scheitelpunkt ändern sich \\
 Alt+Klick & Löscht den nächsten Scheitelpunkt innerhalb der Toleranz; ist kein Scheitelpunkt in der Nähe, erscheint eine Ablehnungsmeldung („此处没有可删除的点“, kein löschbarer Punkt hier) und nichts wird gelöscht \\
 Cmd/Ctrl+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$ Exponentiell $\to$ Logarithmisch $\to$ S-Kurve $\to$ Linear (nur die Kurve) \\
 
@@ -77,15 +77,15 @@ Drücken und Ziehen auf leerer Fläche ist keine Scheitelpunktgeste: Es startet 
 
 \subsection{Die vier Schreibmodi}
 
-Yebans Modell definiert vier Automation-Schreibmodi, aber die GUI zeigt nur zwei Zustände und wechselt zwischen Aus und Touch. Write und Latch existieren nur im Modell und in alten Projekten; die GUI bietet sie nicht an, und beide werden beim Einlesen als Touch behandelt.
+Yebans Modell definiert vier Automation-Schreibmodi, aber die beiden Einstiegspunkte unterscheiden sich. Die Schreibmodus-Schaltfläche am Spurkopf wechselt nur Aus $\to$ Touch, und aus Touch, Write oder Latch springt sie immer zurück auf Aus --- in der GUI schicken Write und Latch die Spur also sofort zurück auf Aus, statt dort stehen zu bleiben. Der MCP-Aufruf \texttt{setAutomationLane} kann eine Spur direkt auf Write oder Latch setzen, und ein Write/Latch aus einem alten Projekt bleibt beim Einlesen erhalten; die GUI zeichnet es nur als Touch.
 
 \begin{description}
   \item[Aus (Off)] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
   \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Aus und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
 
-  \item[Write] Das Modell definiert diesen Modus, aber die GUI wechselt nur zwischen Aus und Touch; ein aus einem alten Projekt gelesener Write-Modus hat kein reales Verhalten und wird als Touch behandelt. Write und Latch haben denselben Zustand, aber nicht dasselbe Verhalten: beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt.
+  \item[Write] Schreibt, sobald sich der Parameter während der Wiedergabe ändert. Keine GUI-Eingabe (ein Klick schickt die Spur zurück auf Aus); per MCP \texttt{setAutomationLane} setzbar.
   \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Off und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
-  \item[Latch] Latch und Write haben denselben Zustand, aber nicht dasselbe Verhalten: beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt. (Im Modell unterscheiden sich die beiden: Write schreibt, sobald sich der Parameter während der Wiedergabe ändert, während Latch weiterschreibt, bis es explizit gestoppt wird.)
+  \item[Latch] Schreibt bis zum ausdrücklichen Stopp. Keine GUI-Eingabe (ein Klick schickt die Spur zurück auf Aus); per MCP \texttt{setAutomationLane} setzbar.
 \end{description}
 
 \begin{table}[htbp]
@@ -99,14 +99,15 @@ GUI-Zustand & Nach dem Loslassen \\
 Aus (Off) & Kein Schreiben \\
 Touch & Schreibt beim Loslassen einen Punkt \\
 
-Write & Kein reales Verhalten (als Touch behandelt) \\
-Touch (Touch) & Schreibt beim Loslassen einen Punkt \\
-Latch & Kein reales Verhalten (als Touch behandelt) \\
+Write & Keine GUI-Eingabe (ein Klick zurück auf Aus); per MCP setzbar; schreibt bei Parameteränderung während der Wiedergabe \\
+Latch & Keine GUI-Eingabe (ein Klick zurück auf Aus); per MCP setzbar; schreibt bis zum ausdrücklichen Stopp \\
 \hline
 \end{tabular}
 \end{table}
 
-Im Modell schreibt Write bei jeder Parameteränderung während der Wiedergabe, und Latch schreibt bis zum expliziten Stopp; beide haben heute keinen GUI-Einstieg und werden beim Einlesen eines alten Projekts als Touch behandelt.
+Außerhalb von \emph{Aus} verschiebt der Fader die Spur nicht mehr: im laufenden Betrieb schreibt der Lautstärkefader bei \texttt{Touch}, \texttt{Write} oder \texttt{Latch} (die letzten beiden nur über MCP erreichbar) einen einzelnen \texttt{Touch}-Punkt an der Abspielposition, statt die ganze Kurve zu verschieben --- der Spurversatz entfällt, und der statische Faderwert und der Kurvenwert weichen kurz voneinander ab, bis der Punkt beim Loslassen geschrieben wird. Im Stillstand ändert der Fader weiterhin nur den statischen Wert und schreibt nichts; Punkte entstehen nur auf Spuren mit aktivem Schreibmodus, nicht armierte Spuren bleiben unberührt. Die Schreibmodus-Schaltfläche im Spurkopf ist eine beschriftete Schaltfläche: ihr Text ist die lokalisierte Zeichenkette \texttt{Schreibmodus \{aktuell\}} mit einem Hinweis zum Weiterschalten; ein Klick schaltet wie oben beschrieben weiter und schiebt \texttt{Write}/\texttt{Latch} direkt zurück auf \emph{Aus}. Das Weiterschalten schreibt eine Quittung, deren Quelltext 自动化写入模式：\{\} → \{\}（\{\} · \{\}） lautet, also alter Modus, neuer Modus, Spurname und Ziel --- alle vier Felder vorhanden ---, während Löschen eines Punkts, Kurvenwechsel und Ziehen eines Scheitelpunkts gar keine Quittung schreiben und nur eine erfolgreiche Klick-Wertänderung eine Änderungsquittung erzeugt.
+
+Write und Latch sind nicht «nur im Modell»: \texttt{setAutomationLane} im MCP setzt sie direkt, und alte Projekte lesen sie unverändert ein; es fehlt nur die GUI-Schaltfläche, die sie sofort zurück auf Aus schiebt --- auf Write oder Latch zu bleiben geht also nur über MCP.
 
 Eine Ausnahme von Aus: Das Bewegen des Lautstärke-Faders einer Spur verschiebt trotzdem die gesamte lesbar aktivierte Lautstärkekurve um denselben Betrag --- alle ihre Scheitelpunkte bewegen sich um die Faderänderung in dB, im selben Undo-Schritt wie die Faderbewegung --- damit die Kurve ihre Form behält und der Klang nicht springt. Das ist keine Aufnahme; Fader und Kurve bleiben im Gleichschritt. Dabei wird jeder Scheitelpunkt auf den nominalen Verstärkungsbereich (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB bis \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB) begrenzt: Ein Scheitelpunkt, der bereits an der Bereichsgrenze liegt, bewegt sich nicht um den vollen Faderbetrag.
 

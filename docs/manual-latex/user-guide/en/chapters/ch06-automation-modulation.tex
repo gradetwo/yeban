@@ -49,9 +49,9 @@ On a lane, the modifier key decides what happens; hitting an existing vertex wit
 \hline
 Gesture & What it does \\
 \hline
-Click a vertex & Change that vertex's value in place (same tick, curve unchanged) and write a value-change receipt; clicking empty space adds a new vertex (linear) \\
-Drag a vertex & Change that vertex's time and value in one step, committed once on release; undo restores the original vertex \\
-Shift+click & Always add a new vertex, even when clicking near an existing vertex — its value is left untouched \\
+Click a vertex & Grabbed by the drag gesture first: within 8 px horizontally \emph{and} 8 px vertically of a vertex, releasing in place is an empty commit and writes no receipt; only when the click leaves the vertex by more than 8 px vertically does it change that vertex's value in place (same tick, curve unchanged) and write a value-change receipt; clicking blank space with no vertex nearby still adds a new vertex (straight) \\
+Drag a vertex & Change that vertex's time and value in one step, committed once on release; undo restores the original vertex; dragging out of the lane band discards the whole gesture instead of clamping to the domain ends. \\
+Shift+click & Adds a new vertex only when no existing vertex is hit; inside the 8 px vertex band the drag gesture takes over, Shift is ignored, and neither the value changes nor a vertex is added \\
 Alt+click & Delete the nearest vertex within tolerance; when no vertex is near, a rejection toast appears (``此处没有可删除的点'' --- no deletable point here) and nothing is deleted \\
 
 Alt+click & Delete the nearest vertex within tolerance; when no vertex is near, the refusal is reported loudly (a notice that there is no point to delete here), not silently \\
@@ -75,15 +75,15 @@ Pressing and dragging on empty space is not a vertex gesture: it starts a clip m
 
 \subsection{The four write modes}
 
-Yeban's model defines four automation write modes, but the UI exposes only two states and cycles between Off and Touch. Write and Latch exist only in the model and in old projects; the UI does not offer them, and both are treated as Touch when read back.
+Yeban's model defines four automation write modes, but the two entry points differ. The lane-head write-mode button only cycles Off $\to$ Touch, and from Touch, Write or Latch it always jumps back to Off --- so in the UI, Write and Latch send the lane straight back to Off instead of stopping there. MCP's \texttt{setAutomationLane} can set a lane to Write or Latch directly, and an old project's Write/Latch is preserved as read; the UI just draws it as Touch.
 
 \begin{description}
   \item[Off] The default. Nothing is written during playback; manual parameter changes do not alter the curve.
   \item[Touch] On release, writes one point (tick, value) at the playhead position. Requires an existing lane, a write mode other than Off, and playback in progress. Good for a single corrective nudge.
 
-  \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch. Write and Latch share the same state but not the same behaviour: both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back.
+  \item[Write] Writes as soon as the parameter moves during playback. No UI entry (one click sends the lane back to Off); MCP \texttt{setAutomationLane} can set it.
   \item[Touch] On release, writes one point (tick, value) at the playhead position. Requires an existing lane, a write mode other than Off, and playback in progress. Good for a single corrective nudge.
-  \item[Latch] Latch and Write share the same state but not the same behaviour: both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back. (In the model the two differ: Write writes whenever the parameter changes during playback, while Latch keeps writing until explicitly stopped.)
+  \item[Latch] Keeps writing until an explicit stop. No UI entry (one click sends the lane back to Off); MCP \texttt{setAutomationLane} can set it.
 \end{description}
 
 \begin{table}[htbp]
@@ -100,7 +100,9 @@ Touch & Writes one point on release \\
 \end{tabular}
 \end{table}
 
-In the model, Write writes whenever the parameter changes during playback, and Latch keeps writing until explicitly stopped; neither has a UI entry today, and both are treated as Touch when read back from an old project.
+Outside \emph{Off} the fader stops shifting the lane: during playback, with the mode set to \texttt{Touch}, \texttt{Write} or \texttt{Latch} (the last two only reachable through MCP), the volume fader writes a single \texttt{Touch} point at the playhead instead of moving the whole curve --- the whole-lane shift is skipped, and the fader's static value and the curve reading disagree briefly until the point is written on release. While stopped the fader still only changes the static value and writes nothing; only lanes armed with a write mode emit points, and unarmed tracks are unaffected. The lane-header write-mode button is a labelled button whose text is the localised string \texttt{Write mode \{current\}} plus a click-to-cycle hint; one click cycles as described above and pushes \texttt{Write}/\texttt{Latch} straight back to \emph{Off}. Cycling writes a receipt whose source text is 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, i.e.\ old mode, new mode, track name and target --- all four fields present --- while deleting a point, cycling a curve and dragging a vertex write no receipt at all, and only a successful click value change writes a value-change receipt.
+
+Write and Latch are not model-only: MCP's \texttt{setAutomationLane} can set them and old projects read back unchanged; what is missing is the UI button, which pushes them straight back to Off --- so staying on Write or Latch is MCP-only.
 
 One exception to Off: moving a track's volume fader still shifts the whole read-enabled volume curve by the same amount --- every one of its points moves by the fader's change in dB, in the same undo step as the fader move --- so the curve keeps its shape and the sound does not jump. This is not a recording; the fader and the curve stay in step. Each vertex is clamped point by point to the nominal gain range as the curve is shifted (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB to \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): a vertex already at the edge does not move by the whole fader delta.
 

@@ -50,14 +50,12 @@
 \hline
 手势 & 动作 \\
 \hline
-单击顶点 & 原位改该点的值（同一 tick，曲线不变），并写一条改值回执；点在空白处则新增一个点（线性插值） \\
-拖动顶点 & 一次改动该点的时间与值，松手时一次提交，撤销回到原点 \\
-Shift+单击 & 无条件新增一个点，即使点在既有顶点附近也不改其值 \\
-Alt+单击 & 删除容差内最近的顶点；附近没有顶点时弹拒绝提示「此处没有可删除的点」，不删任何点 \\
-Cmd/Ctrl+单击 & 循环切换该点的曲线：线性 $\to$ 指数 $\to$ 对数 $\to$ S 形 $\to$ 线性（只改曲线） \\
-
+单击空白处 & 新增一个点（按当前卷帘网格吸附 tick，线性插值） \\
+单击顶点 & 先按拖点手势接住：横向 8 像素且纵向 8 像素都在顶点上时不动就是空提交、不写任何回执；只有纵向离开顶点 8 像素以外，才原位改该点的值（同一 tick、曲线不变）并写一条改值回执 \\
+拖动顶点 & 一次改动该点的时间与值，松手时一次提交，撤销回到原点；拖出泳道带整次丢弃，不钳到值域端点 \\
+Shift+单击 & 只在没命中既有点时新增一个点；落在顶点 8 像素带内走拖点分支，Shift 被忽略，不改其值也不新增 \\
 Alt+单击 & 删除容差内最近的顶点；附近没有顶点时响亮报拒绝，提示「此处没有可删除的点」，不静默 \\
-Cmd/Ctrl+单击 & 循环切换该点的曲线：直线 $\to$ 指数 $\to$ 对数 $\to$ S 形 $\to$ 直线（只改曲线） \\
+Cmd/Ctrl+单击 & 循环切换该点的曲线：线性 $\to$ 指数 $\to$ 对数 $\to$ S 形 $\to$ 线性（只改曲线） \\
 \hline
 \end{tabular}
 \end{table}
@@ -75,16 +73,14 @@ Cmd/Ctrl+单击 & 循环切换该点的曲线：直线 $\to$ 指数 $\to$ 对数
 
 \subsection{四种写入模式}
 
-夜半的模型定义了四种自动化写入模式，但界面只显示「关」与「触碰」两个状态，并在这两者之间循环；Write 与 Latch 只在模型和旧工程里存在，界面不提供，读回时都按「触碰」处理。
+模型定义了四种自动化写入模式，但\textbf{界面与 MCP 的入口不同}：泳道头的写模式按钮只在「关」与「触碰」之间循环（\texttt{Off}$\to$\texttt{Touch}，再从 \texttt{Touch}、\texttt{Write} 或 \texttt{Latch} 一律回到 \texttt{Off}）——也就是说，界面上的 Write/Latch 点一下就直接跳回「关」，不会停在它们上面；MCP 的 \texttt{setAutomationLane} 可以把写入模式直接设成 \texttt{Write} 或 \texttt{Latch}，旧工程读回的 Write/Latch 也按原值保留，只在界面按「触碰」画进度。
 
 \begin{description}
   \item[关（Off）] 默认值。播放时不写入任何自动化；手动改参数不会改动曲线。
   \item[触碰（Touch）] 松手时在播放头位置写一个点（tick、值）。须已有泳道、写入模式不是「关」、正在播放。适合「推一下再放开」的修正。
 
-  \item[关（Off，不录制）] 默认值。播放时不写入任何自动化；手动改参数不会改动曲线。
-  \item[Write（写到底）] 模型里有这个模式，但当前界面只在「关」与「触碰」之间循环；旧工程里读出的 Write 没有真实行为，按「触碰」处理。Write 与 Latch 状态相同、行为不同：两者均模型定义、界面不提供、旧工程读回按「触碰」处理。
-  \item[触碰（Touch，触碰写入）] 松手时在播放头位置写一个点（tick、值）。须已有泳道、写入模式非 Off、正在播放。适合「推一下再放开」的修正。
-  \item[Latch（锁存写入）] Latch 与 Write 状态相同、行为不同：两者均模型定义、界面不提供、旧工程读回按「触碰」处理。（模型里两者不同：Write 是走带时参数一动就写，Latch 是一直写到显式停止。）
+  \item[Write（写到底）] 走带时参数一动就写。界面无入口（点一次即回「关」）；MCP \texttt{setAutomationLane} 可设。
+  \item[Latch（锁存写入）] 一直写到显式停止。界面无入口（点一次即回「关」）；MCP \texttt{setAutomationLane} 可设。
 \end{description}
 
 \begin{table}[htbp]
@@ -98,18 +94,19 @@ Cmd/Ctrl+单击 & 循环切换该点的曲线：直线 $\to$ 指数 $\to$ 对数
 关（Off） & 不写入 \\
 触碰（Touch） & 松手时写一个点 \\
 
-Write & 无真实行为（按 Touch 处理） \\
-触碰（Touch） & 松手时写一个点 \\
-Latch & 无真实行为（按 Touch 处理） \\
+Write & 界面无入口（点一次回「关」）；MCP 可设；走带时参数一动就写 \\
+Latch & 界面无入口（点一次回「关」）；MCP 可设；写到显式停止 \\
 \hline
 \end{tabular}
 \end{table}
 
-模型里另有 Write（走带时参数一动就写）与 Latch（一直写到显式停止）；两者当前都没有界面入口，旧工程读回时都按「触碰」处理。
+Write 与 Latch 并不是「只在模型里存在」：MCP 的 \texttt{setAutomationLane} 能把泳道设成这两个值，旧工程读回也保留；缺的只是界面按钮——按钮点一次就把它们推回「关」，所以想停在 Write/Latch 上只能走 MCP。
 
 「关」有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。 平移时每个顶点逐点钳制在增益的名义范围（\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB 到 \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB）：已经贴边的顶点不会走满整个推子位移。
 
-剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。
+「关」以外的写入模式是另一套：播放中把写入模式设成非「关」（\texttt{Touch}/\texttt{Write}/\texttt{Latch}，后者两个只能经 MCP 设置），音量推子不再平移整条曲线，而是在播放头位置写一个 \texttt{Touch} 单点——此时整条平移被跳过，推子的静态值与曲线读数会短暂不一致，直到松手写出点位。停止状态下推子仍只改静态值，不写点；只有武装了写入模式的泳道才出点，未武装的轨不受影响。
+
+剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。 泳道头的写模式按钮本身是一个带文字的按钮：文案形如「写入模式 {}（点击切换）」，括号里的 {} 是当前模式（Off/Touch/Write/Latch 的界面显示名）；点一下按上面的循环换档，Write/Latch 会被直接推回「关」。切档会写一条回执，形如「自动化写入模式：{} → {}（{} · {}）」——旧模式、新模式、轨名、目标名四段齐全；而删点、切曲线、拖动顶点都不写回执，只有单击改值写改值回执，两者的差别在反馈上看得见。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。
 
 \subsection{MIDI CC 到自动化泳道的映射}
 

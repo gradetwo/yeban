@@ -47,9 +47,9 @@ Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet 
 \hline
 Geste & Effet \\
 \hline
-Cliquer un sommet & Modifier la valeur de ce sommet sur place (même temps, courbe inchangée) et écrire un reçu de modification ; cliquer dans le vide ajoute un nouveau sommet (linéaire) \\
-Glisser un sommet & Modifier son temps et sa valeur en une fois, validé une seule fois au relâcher ; annuler restaure le sommet d'origine \\
-Shift+clic & Ajouter toujours un nouveau sommet, même près d'un sommet existant — sa valeur reste intacte \\
+Cliquer un sommet & C'est d'abord la geste de glisser qui le prend : si le clic tombe à 8 px en horizontal \emph{et} 8 px en vertical d'un sommet, relâcher sans bouger est un commit vide, sans reçu ; c'est seulement au-delà de 8 px en vertical que le clic modifie la valeur du sommet sur place (même temps, courbe inchangée) et écrit un reçu de modification; un clic dans le vide, sans sommet à proximité, ajoute toujours un nouveau sommet (ligne droite) \\
+Glisser un sommet & Modifier son temps et sa valeur en une fois, validé une seule fois au relâcher ; annuler restaure le sommet d'origine; glisser hors de la bande de piste annule toute la geste au lieu de la ramener aux bornes du domaine. \\
+Shift+clic & N'ajoute un nouveau sommet que si aucun sommet existant n'est touché ; dans la bande de 8 px, la geste de glisser prend le dessus, Shift est ignoré, et ni la valeur ni un sommet ne changent \\
 Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; s'il n'y a pas de sommet à proximité, un message de refus s'affiche («此处没有可删除的点», aucun point supprimable ici) et rien n'est supprimé \\
 
 Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; s'il n'y a pas de sommet à proximité, le refus est signalé bruyamment (avis qu'il n'y a aucun point à supprimer ici), pas en silence \\
@@ -74,16 +74,16 @@ Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une s�
 
 \subsection{Les quatre modes d'écriture}
 
-Le modèle d'Yeban définit quatre modes d'écriture, mais l'interface n'affiche que deux états et alterne entre Arrêt et Touche. Write et Latch n'existent que dans le modèle et dans les anciens projets ; l'interface ne les propose pas et les traite tous deux comme Touche à la relecture.
+Le modèle définit quatre modes d'écriture d'automatisation, mais les deux points d'entrée diffèrent. Le bouton de mode sur la tête de piste ne fait qu'alterner Arrêt $\to$ Touch, et depuis Touch, Write ou Latch il revient toujours à Arrêt : dans l'interface, Write et Latch renvoient donc la piste directement sur Arrêt au lieu d'y rester. \texttt{setAutomationLane} du MCP peut fixer directement la piste sur Write ou Latch, et un Write/Latch relu d'un ancien projet est conservé tel quel ; l'interface ne le dessine que comme Touch.
 
 \begin{description}
   \item[Arrêt (Off)] Par défaut. Rien n'est écrit pendant la lecture ; les modifications manuelles des paramètres ne modifient pas la courbe.
   \item[Touche (Touch)] Au relâchement, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Arrêt et une lecture en cours. Bon pour un seul coup correct.
 
   \item[Arrêt (Off)] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
-  \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Arrêt $\leftrightarrow$ Touche ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touche. Write et Latch partagent le même état, mais pas le même comportement : les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touche à la relecture.
+  Écrit dès que le paramètre bouge pendant la lecture. Pas d'entrée dans l'interface (un clic renvoie la piste sur Arrêt) ; réglable via MCP \texttt{setAutomationLane}.
   \item[Touche (Touch)] À la libération, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Off et une lecture en cours. Bon pour un seul coup correct.
-  \item[Latch] Latch et Write partagent le même état, mais pas le même comportement : les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touche à la relecture. (Dans le modèle, les deux diffèrent : Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite.)
+  Écrit jusqu'à un arrêt explicite. Pas d'entrée dans l'interface (un clic renvoie la piste sur Arrêt) ; réglable via MCP \texttt{setAutomationLane}.
 \end{description}
 
 \begin{table}[htbp]
@@ -104,7 +104,9 @@ Latch & Aucun comportement réel (traité comme Touch) \\
 \end{tabular}
 \end{table}
 
-Dans le modèle, Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite ; aucun des deux n'a d'entrée dans l'interface, et tous deux sont traités comme Touche à la relecture d'un ancien projet.
+Hors \emph{Arrêt}, le fader ne décale plus la piste : en lecture, avec le mode \texttt{Touch}, \texttt{Write} ou \texttt{Latch} (les deux derniers seulement via MCP), le fader de volume écrit un seul point \texttt{Touch} à la tête de lecture au lieu de déplacer toute la courbe --- le décalage de la piste entière est sauté, et la valeur statique du fader et la lecture de la courbe divergent brièvement jusqu'à l'écriture du point au relâcher. À l'arrêt, le fader ne change toujours que la valeur statique et n'écrit rien ; seules les pistes armées d'un mode d'écriture émettent des points, les pistes non armées ne sont pas touchées. Le bouton de mode d'écriture de l'en-tête de piste est un bouton libellé : son texte est la chaîne localisée \texttt{Mode d'écriture \{actuel\}} accompagnée d'une indication cliquer-pour-cycler ; un clic cycle comme décrit plus haut et renvoie \texttt{Write}/\texttt{Latch} directement sur \emph{Arrêt}. Le cycle écrit un reçu dont le texte source est 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, soit ancien mode, nouveau mode, nom de piste et cible --- les quatre champs présents ---, alors que supprimer un point, changer la courbe et glisser un sommet n'écrivent aucun reçu et que seule une modification de valeur par clic réussie écrit un reçu de modification.
+
+Write et Latch n'existent pas « seulement dans le modèle » : \texttt{setAutomationLane} du MCP les fixe directement et les anciens projets sont relus sans changement ; il ne manque que le bouton de l'interface, qui les repousse sur Arrêt --- rester sur Write ou Latch passe donc par le MCP.
 
 Une exception à Arrêt : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la limite de la plage nominale de gain (\texttt{NOMINAL\_GAIN\_MIN\_DB} = -60,0 dB à \texttt{NOMINAL\_GAIN\_MAX\_DB} = +12,0 dB) : un sommet déjà au bord de la plage ne bouge pas de tout le décalage, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
 
