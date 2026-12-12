@@ -156,6 +156,8 @@ As falhas de escaneamento têm outro registro, \texttt{plugin-failures.json} (no
   \item \textbf{A leitura de latência do cartão não é a compensação efetiva.} O cartão de um dispositivo externo mostra sempre o valor declarado («latência N amostras»), inclusive em dispositivos em bypass, não executados ou segundos perdedores; a latência derivada dos dispositivos integrados aparece vazia no cartão. A leitura e se o dispositivo participa agora da PDC são coisas diferentes.
 \end{itemize}
 
+Congelar uma faixa não descarrega plugins: plugins em faixas congeladas e plugins em bypass continuam carregados e ativados, e uma falha de carga pode bloquear a recarga; o bake de congelamento inclui o processamento dos plugins e a reprodução não executa a cadeia. Para o congelamento, veja o capítulo 3 do guia do usuário.
+
 \section{Regras de escaneamento, registro de falhas e tabela de desativação}
 
 Diretórios extras de escaneamento não são persistidos: os digitados no painel vivem só nesta sessão e são limpos ao reiniciar o aplicativo ou reabrir o painel. São distintos das variáveis de ambiente. \texttt{YEBAN\_VST3\_PATHS} e \texttt{YEBAN\_CLAP\_PATHS} não entram nas raízes de escaneamento da GUI; entram apenas no conjunto de raízes da porta de caminho de carregamento. As raízes da GUI são os padrões da plataforma mais os diretórios extras desta sessão. As duas variáveis usam separador conforme a plataforma: \texttt{:} no Unix, \texttt{;} no Windows; os diretórios extras do painel usam sempre \texttt{;} em toda plataforma. Não os confunda.

@@ -894,6 +894,8 @@ Alcance del horneado y exportación: el bus maestro no se puede congelar. Una pi
 
 \textbf{Archivo de bake y motor en tiempo real:} el WAV horneado cae en el directorio temporal del sistema, no en el contenedor del proyecto, así que reabrir el proyecto exige un bake nuevo. En el motor en tiempo real una pista congelada salta los trabajos paralelos y los inserts de bus, y su enrutamiento de entrada se salta, así que los cambios en vivo aguas arriba de un bus congelado no entran en la reproducción.
 
+\textbf{Congelación y bypass de plugins:} no hay opción retain (mantener los plugins): los plugins de pistas congeladas y los plugins en bypass se siguen cargando y activando, el bake de congelación incluye el procesamiento de los plugins y la reproducción lee el bake sin ejecutar la cadena de dispositivos; un fallo de carga de un plugin aún puede bloquear la recarga del proyecto y no se omite por congelar o por bypass. Cambiar el bypass de un dispositivo (\texttt{SetDeviceBypassed}) en una pista congelada está bloqueado; descongele primero. Los dispositivos dentro de cadenas lane no tienen interruptor de bypass individual: \texttt{SetDeviceBypassed} solo direcciona la cadena de dispositivos de la pista, y los dispositivos lane solo cambian reemplazando la cadena entera (\texttt{SetTrackLaneChains}). Para el lado del plugin véase el capítulo 7 del volumen de instrumentos; para operar el bypass, el capítulo 7.
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]
@@ -915,7 +917,6 @@ Parámetros de clip / matriz de lanzamiento & \texttt{clips-launch-matrix} \\
 Arrastre entre pistas y cambio de pista & \texttt{clips-cross-track} \\
 Plug-in y ARA: escanear, cargar, vincular & \texttt{plugins-ara-panel} \\
 SFZ y biblioteca de samples & \texttt{sfz-sample-library} \\
-Congelar una pista & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

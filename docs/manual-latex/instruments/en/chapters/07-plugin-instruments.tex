@@ -156,6 +156,8 @@ Scan failures have a separate ledger, \texttt{plugin-failures.json} (in the same
   \item \textbf{The device-card latency reading is not the effective compensation.} An external device card always shows the declared value (``latency N samples''), including bypassed, non-executing, or losing second devices; derived latency of built-in devices shows as empty on the card. The reading and whether the device currently takes part in PDC are two different things.
 \end{itemize}
 
+Freezing a track does not unload plug-ins: plug-ins on frozen tracks and bypassed plug-ins are still loaded and activated, and a load failure can block reload; the freeze bake includes plug-in processing and playback does not run the chain. For freezing, see chapter 3 of the user guide.
+
 \section{Scan rules, failure ledger, and the disable table}
 
 Extra scan directories are not persisted: directories typed into the panel live only for this session and are cleared when the app restarts or the panel reopens; type them again next time. They are separate from the environment variables. \texttt{YEBAN\_VST3\_PATHS} and \texttt{YEBAN\_CLAP\_PATHS} do not enter the GUI scan roots; they only enter the load path-gate root set. GUI scan roots are the platform defaults plus this session's extra directories. The two environment variables use a platform separator: \texttt{:} on Unix, \texttt{;} on Windows; the panel's extra directories always use \texttt{;} on every platform. Do not mix them up.

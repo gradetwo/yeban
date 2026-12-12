@@ -228,6 +228,8 @@ Die Verarbeitungsreihenfolge ist nach Gerätetyp fest, nicht nach Listenreihenfo
 
 Zusammenfassung der Geräte-Einstiege: Der Effektparameter-Vertrag umfasst 17 Gruppen, von denen 10 in der Oberfläche mit einem Klick installiert werden können (\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate); die übrigen sieben Gruppen \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} und \texttt{noise} stehen nicht in \texttt{BuiltinEffect} und haben keine Ein-Klick-Schaltfläche, sondern gelangen nur über \texttt{InternalEffect}-Parameternamen, MCP \texttt{insertDevice} oder Preset-Aktivierung in die Gerätekette. Fehlt für diese sieben Gruppen eine Einfügeschaltfläche, ist das kein Installationsfehler, sondern die vorgesehene Aufteilung der Einstiege.
 
+Auf eingefrorenen Spuren ist das Umschalten des Geräte-Bypass gesperrt (\texttt{SetDeviceBypassed} gehört zu den Freeze-Ablehnungen); erst auftauen, dann den Bypass ändern. Zum Verhältnis von Einfrieren und Plugin-Laden siehe den Freeze-Abschnitt in Kapitel 3.
+
 \subsection{Latenzkompensation (PDC)}
 
 Geräteketten haben unterschiedliche Latenzen; die Engine gleicht jede Route nach

@@ -796,7 +796,7 @@ Où se trouve le commutateur : l'entrée du mode de suivi dans le menu Transport
 Un marqueur de lecture est un point de position sur la ligne temporelle. Ce n'est ni un marqueur de section (qui divise la structure du morceau) ni un point de punch (qui délimite le début et la fin de l'enregistrement) : il ne sert qu'à naviguer. Les contrôles se trouvent à droite de la barre de transport : \texttt{+}, \texttt{<}, \texttt{>}, \texttt{-}, Renommer et Liste des marqueurs ; sur une barre étroite, ils passent dans le menu de débordement \ldots{}. \texttt{+} ajoute un marqueur à la tête de lecture actuelle, avec l'étiquette anglaise par défaut \texttt{Marker N} (non localisée dans le code) ; les marqueurs sont enregistrés avec le projet. \texttt{>} saute au marqueur suivant strictement après le tick actuel et \texttt{<} au précédent strictement avant ; aucun des deux ne boucle. \texttt{-} ne supprime qu'un marqueur exactement à la tête de lecture ; Renommer modifie le marqueur à la tête de lecture ou le plus proche avant elle. La liste des marqueurs est triée par tick croissant et un clic sur une ligne saute à ce marqueur.
 \section{Geler une piste : ce qui est verrouillé et ce qui continue}
 
-Le champ \texttt{frozen} d'une piste est \textbf{à deux états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
+Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
 est lu comme \emph{non gelé} (\texttt{TrackV3::is\_frozen()}).
 
 Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
@@ -865,6 +865,8 @@ Portée du bake et export : le bus master ne peut pas être gelé. Une piste san
 \textbf{Points d'entrée :} il n'y a aucune commande CLI de gel ni aucun raccourci clavier. L'action aether gèle seulement et ne dégèle pas, et il n'y a explicitement aucune entrée bounce-in-place. Les deux outils MCP créent une proposition par défaut et n'écrivent dans le projet qu'avec \texttt{autoMerge} ; geler une piste déjà gelée donne le conflit \texttt{alreadyFrozen}, et dégeler une piste non gelée donne le conflit \texttt{notFrozen}.
 
 \textbf{Fichier de bake et moteur temps réel :} le WAV baké atterrit dans le répertoire temporaire du système, pas dans le conteneur du projet, donc rouvrir le projet exige un nouveau bake. Dans le moteur temps réel, une piste gelée saute les tâches parallèles et les inserts de bus, et son routage d'entrée est sauté, donc les changements en direct en amont d'un bus gelé n'entrent pas dans la lecture.
+
+\textbf{Gel et bypass de plugin :} il n'y a pas d'option retain (conserver les plugins) : les plugins des pistes gelées et les plugins en bypass sont toujours chargés et activés, le bake de gel inclut le traitement des plugins, et la lecture lit le bake sans exécuter la chaîne d'appareils ; un échec de chargement de plugin peut toujours bloquer le rechargement du projet et n'est pas ignoré à cause du gel ou du bypass. Basculer le bypass d'un appareil (\texttt{SetDeviceBypassed}) sur une piste gelée est verrouillé ; dégelez d'abord. Les appareils des chaînes lane n'ont pas d'interrupteur de bypass individuel : \texttt{SetDeviceBypassed} n'adresse que la chaîne d'appareils de la piste, et les appareils lane ne changent qu'en remplaçant toute la chaîne (\texttt{SetTrackLaneChains}). Pour le côté plugin, voir le chapitre 7 du volume instruments ; pour le bypass, le chapitre 7.
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]
@@ -886,7 +888,6 @@ Paramètres du clip / matrice de lancement de clips & \texttt{clips-launch-matri
 Glisser-déposer inter-pistes et changement de piste & \texttt{clips-cross-track} \\
 Plugins et ARA : analyse, chargement et liaison & \texttt{plugins-ara-panel} \\
 SFZ et gestion de la bibliothèque d'échantillons & \texttt{sfz-sample-library} \\
-Geler une piste & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

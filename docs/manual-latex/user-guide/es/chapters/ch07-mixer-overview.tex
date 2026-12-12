@@ -227,6 +227,8 @@ El orden de procesamiento es fijo por tipo de dispositivo, no por el orden de la
 
 Resumen de puntos de entrada de dispositivos: el contrato de parámetros de efectos tiene 17 grupos, 10 de los cuales se instalan desde la interfaz con un clic (\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate); los otros siete grupos, \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} y \texttt{noise}, no están en \texttt{BuiltinEffect} y no tienen botón de inserción de un clic, sino que entran en la cadena solo mediante nombres de parámetros \texttt{InternalEffect}, MCP \texttt{insertDevice} o activación por preajustes. No encontrar botón para estos siete grupos no es una instalación ausente: así se reparten los puntos de entrada.
 
+En una pista congelada, cambiar el bypass de un dispositivo está bloqueado (\texttt{SetDeviceBypassed} está entre los rechazos por congelación); descongele antes de cambiar el bypass. Para la relación entre congelación y carga de plugins, véase la sección de congelación del capítulo 3.
+
 \subsection{Compensación de latencia (PDC)}
 
 Las cadenas de dispositivos tienen latencias distintas; el motor alinea cada ruta

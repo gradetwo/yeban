@@ -862,6 +862,8 @@ Escopo do bake e exportação: o bus master não pode ser congelado. Uma faixa s
 
 \textbf{Arquivo de bake e motor em tempo real:} o WAV assado cai no diretório temporário do sistema, não no contêiner do projeto, então reabrir o projeto exige um novo bake. No motor em tempo real, uma faixa congelada pula trabalhos paralelos e inserts de barramento, e seu roteamento de entrada é pulado, então mudanças ao vivo a montante de um barramento congelado não entram na reprodução.
 
+\textbf{Congelamento e bypass de plugins:} não há opção retain (manter os plugins): plugins em faixas congeladas e plugins em bypass continuam sendo carregados e ativados, o bake de congelamento inclui o processamento dos plugins e a reprodução lê o bake sem executar a cadeia de dispositivos; uma falha de carga de plugin ainda pode bloquear a recarga do projeto e não é ignorada por congelamento ou bypass. Alternar o bypass de um dispositivo (\texttt{SetDeviceBypassed}) numa faixa congelada está bloqueado; descongele primeiro. Dispositivos dentro de cadeias lane não têm interruptor de bypass individual: \texttt{SetDeviceBypassed} endereça apenas a cadeia de dispositivos da faixa, e dispositivos lane só mudam substituindo a cadeia inteira (\texttt{SetTrackLaneChains}). Para o lado do plugin, veja o capítulo 7 do volume de instrumentos; para operar o bypass, o capítulo 7.
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]
@@ -883,7 +885,6 @@ Parâmetros de clip / matriz de disparo & \texttt{clips-launch-matrix} \\
 Arraste entre faixas e mudança de faixa & \texttt{clips-cross-track} \\
 Plug-in e ARA: verificação, carregamento e vinculação & \texttt{plugins-ara-panel} \\
 SFZ e biblioteca de samples & \texttt{sfz-sample-library} \\
-Congelar uma faixa & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

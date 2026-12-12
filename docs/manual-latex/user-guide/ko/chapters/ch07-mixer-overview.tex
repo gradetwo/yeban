@@ -207,6 +207,8 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 
 장치 진입면 요약: 효과기 매개변수 계약은 총 17개 그룹이며, 그중 10종은 인터페이스에서 한 번의 클릭으로 설치할 수 있습니다(\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate). 나머지 일곱 그룹 \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher}, \texttt{noise}는 \texttt{BuiltinEffect}에 없고 한 번 클릭 삽입 버튼도 없으며, \texttt{InternalEffect} 매개변수 이름, MCP \texttt{insertDevice} 또는 프리셋 무장을 통해서만 장치 체인에 들어갑니다. 이 일곱 그룹의 삽입 버튼이 없는 것은 설치 누락이 아니라 진입면의 분담 자체입니다.
 
+고정된 트랙에서는 장치 바이패스 전환이 잠깁니다(\texttt{SetDeviceBypassed}는 고정 거부 대상). 바이패스를 바꾸기 전에 고정을 해제하십시오. 고정과 플러그인 로드의 관계는 3장 고정 절을 보십시오.
+
 \subsection{지연 보상 (PDC)}
 
 장치 체인마다 지연이 달라 엔진은 라우팅 토폴로지에 따라 각 경로를 마스터 버스에

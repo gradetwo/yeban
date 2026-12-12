@@ -897,6 +897,8 @@ Umfang des Bakes und Export: Der Master-Bus kann nicht eingefroren werden. Eine 
 
 \textbf{Bake-Datei und Echtzeit-Engine:} Die gebackene WAV landet im temporären Systemverzeichnis, nicht im Projektcontainer; erneutes Öffnen des Projekts erfordert daher ein neues Bake. In der Echtzeit-Engine überspringt eine eingefrorene Spur parallele Jobs und Bus-Inserts, und ihr Eingangs-Routing wird übersprungen, sodass Live-Änderungen stromaufwärts eines eingefrorenen Busses nicht in die Wiedergabe eingehen.
 
+\textbf{Einfrieren und Plugin-Bypass:} Es gibt keine Retain-Option (Plugins behalten): Plugins auf eingefrorenen Spuren und umgangene Plugins werden weiterhin geladen und aktiviert, das Freeze-Bake enthält die Plugin-Bearbeitung, und die Wiedergabe liest das Bake, ohne die Gerätekette auszuführen; ein Ladefehler eines Plugins kann das Neuladen des Projekts weiterhin blockieren und wird durch Einfrieren oder Bypass nicht übersprungen. Das Umschalten des Geräte-Bypass (\texttt{SetDeviceBypassed}) ist auf eingefrorenen Spuren gesperrt; erst auftauen. Geräte in Lane-Ketten haben keine einzelne Bypass-Schaltfläche: \texttt{SetDeviceBypassed} adressiert nur die Gerätekette der Spur, Lane-Geräte lassen sich nur durch Ersetzen der ganzen Kette (\texttt{SetTrackLaneChains}) ändern. Zur Plugin-Seite siehe Kapitel 7 des Instrumentenbands, zur Bypass-Bedienung Kapitel 7.
+
 \section{Zuordnung der Hilfethemen}
 
 \begin{table}[htbp]
@@ -918,7 +920,6 @@ Clip-Parameter / Launch-Matrix & \texttt{clips-launch-matrix} \\
 Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
 Plugins und ARA: scannen, laden, binden & \texttt{plugins-ara-panel} \\
 SFZ und Sample-Bibliothek & \texttt{sfz-sample-library} \\
-Spur einfrieren & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

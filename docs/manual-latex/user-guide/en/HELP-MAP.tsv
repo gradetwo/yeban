@@ -31,7 +31,6 @@ chapter	section	anchor
 03	Cross-track drag and track change	clips-cross-track
 03	Plugins and ARA: scan, load, bind	plugins-ara-panel
 03	SFZ and sample-library management	sfz-sample-library
-03	Track freeze	tracks-freeze
 04	Open roll / two dimensions	roll-open-view
 04	Zoom and scrolling	roll-zoom-framing
 04	Draw notes and selection	roll-note-entry

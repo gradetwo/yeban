@@ -156,6 +156,8 @@ Les entrées en échec de scan disposent en outre d'un registre propre, \texttt{
   \item \textbf{La lecture de latence sur la carte n'est pas la compensation effective.} La carte d'un appareil externe affiche toujours la valeur déclarée (« latence N échantillons »), y compris pour les appareils contournés, non exécutés ou seconds perdants ; la latence dérivée des appareils intégrés s'affiche vide sur la carte. La lecture et la participation actuelle à la PDC sont deux choses différentes.
 \end{itemize}
 
+Geler une piste ne décharge pas les plugins : les plugins des pistes gelées et les plugins en bypass sont toujours chargés et activés, et un échec de chargement peut bloquer le rechargement ; le bake de gel inclut le traitement des plugins et la lecture n'exécute pas la chaîne. Pour le gel, voir le chapitre 3 du guide utilisateur.
+
 \section{Règles d'analyse, registre d'échecs et table de désactivation}
 
 Les répertoires d'analyse supplémentaires ne sont pas persistés : ceux saisis dans le panneau ne vivent que cette session et sont effacés au redémarrage de l'application ou à la réouverture du panneau. Ils sont distincts des variables d'environnement. \texttt{YEBAN\_VST3\_PATHS} et \texttt{YEBAN\_CLAP\_PATHS} n'entrent pas dans les racines d'analyse de l'interface ; ils n'entrent que dans l'ensemble de racines de la porte de chemin de chargement. Les racines d'analyse de l'interface sont les valeurs de la plateforme plus les répertoires supplémentaires de cette session. Les deux variables utilisent un séparateur selon la plateforme : \texttt{:} sous Unix, \texttt{;} sous Windows ; les répertoires supplémentaires du panneau utilisent toujours \texttt{;} sur toute plateforme. Ne les confondez pas.

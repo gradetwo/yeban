@@ -864,6 +864,8 @@ Bake scope and export: the master bus cannot be frozen. A track with no audible 
 
 \textbf{Bake file and real-time engine:} the baked WAV lands in the system temporary directory, not in the project container, so reopening the project requires a fresh bake. In the real-time engine a frozen track skips parallel jobs and bus inserts, and its input routing is skipped, so live changes upstream of a frozen bus do not enter playback.
 
+\textbf{Freeze and plug-in bypass:} there is no retain option (keep plug-ins loaded): plug-ins on frozen tracks and bypassed plug-ins are still loaded and activated, the freeze bake includes plug-in processing, and playback reads the bake without running the device chain; a plug-in load failure can still block project reload and is not skipped because of freezing or bypass. Toggling device bypass (\texttt{SetDeviceBypassed}) on a frozen track is locked; unfreeze first. Devices inside lane chains have no per-device bypass toggle: \texttt{SetDeviceBypassed} addresses only the track device chain, and lane-chain devices change only by replacing the whole chain (\texttt{SetTrackLaneChains}). For the plug-in side see chapter 7 of the instruments volume; for bypass operation see chapter 7.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]
@@ -885,7 +887,6 @@ Clip parameters / launch matrix & \texttt{clips-launch-matrix} \\
 Cross-track drag and track change & \texttt{clips-cross-track} \\
 Plugins and ARA: scan, load, bind & \texttt{plugins-ara-panel} \\
 SFZ and sample-library management & \texttt{sfz-sample-library} \\
-Track freeze & \texttt{tracks-freeze} \\
 \hline
 \end{tabular}
 \end{table}

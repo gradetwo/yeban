@@ -184,6 +184,8 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 器件入口面汇总：效果器参数契约共 17 组，其中 10 种可在界面一键装上（\texttt{BuiltinEffect}：EQ、Reverb、Compressor、Delay、Convolution Reverb、Sample Delay、Clipper、Tape Saturation、Limiter、Noise Gate）；其余七组 \texttt{channelStrip}、\texttt{filter}、\texttt{comb}、\texttt{dynEq}、\texttt{transient}、\texttt{crusher}、\texttt{noise} 不在 \texttt{BuiltinEffect} 内，界面没有一键插入入口，只能经 \texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制武装进入设备链。找不到这七组的插入按钮不是漏装，是入口面本就如此分工。
 
+冻结轨的设备旁通切换被锁定（\texttt{SetDeviceBypassed} 在冻结拒绝之列），须先解冻再改旁通；冻结与插件装载的关系见第 3 章冻结节。
+
 \subsection{延迟补偿（PDC）}
 
 不同设备链的延迟不一样，引擎按路由拓扑把每条路由对齐到主总线：补偿量按最长

@@ -204,6 +204,8 @@ Processing order is fixed by device type, not by device-list order: sample delay
 
 Device entry points at a glance: the effect-parameter contract has 17 groups, 10 of which can be installed from the interface in one click (\texttt{BuiltinEffect}: EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate); the other seven groups, \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} and \texttt{noise}, are not in \texttt{BuiltinEffect} and have no one-click insert button, entering the device chain only via \texttt{InternalEffect} parameter names, MCP \texttt{insertDevice}, or preset arming. Not finding an insert button for these seven groups is not a missing installation; it is how the entry points are divided.
 
+On a frozen track, toggling device bypass is locked (\texttt{SetDeviceBypassed} is among the freeze rejections); unfreeze before changing bypass. For how freezing relates to plug-in loading, see the freeze section in chapter 3.
+
 \subsection{Latency Compensation (PDC)}
 
 Device chains have different latencies, so the engine aligns every route to the

@@ -156,6 +156,8 @@ Scan-Fehler haben ein eigenes Protokoll, \texttt{plugin-failures.json} (im selbe
   \item \textbf{Die Latenzanzeige auf der Gerätekarte ist nicht die wirksame Kompensation.} Die Karte eines externen Geräts zeigt immer den deklarierten Wert (,,Latenz N Samples``), auch bei umgangenen, nicht ausgeführten oder unterlegenen zweiten Geräten; die abgeleitete Latenz eingebauter Geräte erscheint auf der Karte leer. Anzeige und aktuelle Teilnahme an der PDC sind zwei verschiedene Dinge.
 \end{itemize}
 
+Das Einfrieren einer Spur entlädt keine Plugins: Plugins auf eingefrorenen Spuren und umgangene Plugins werden weiterhin geladen und aktiviert, und ein Ladefehler kann das Neuladen blockieren; das Freeze-Bake enthält die Plugin-Bearbeitung, die Wiedergabe führt die Kette nicht aus. Zum Einfrieren siehe Kapitel 3 des Benutzerhandbuchs.
+
 \section{Scan-Regeln, Fehlerledger und Deaktivierungstabelle}
 
 Zusätzliche Scan-Verzeichnisse werden nicht persistiert: Im Panel eingetragene Verzeichnisse leben nur für diese Sitzung und werden beim Neustart der App oder erneutem Öffnen des Panels geleert. Sie sind getrennt von den Umgebungsvariablen. \texttt{YEBAN\_VST3\_PATHS} und \texttt{YEBAN\_CLAP\_PATHS} gelangen nicht in die GUI-Scan-Wurzeln, sondern nur in die Wurzelmenge des Lade-Pfad-Gates. GUI-Scan-Wurzeln sind die Plattform-Standards plus die Zusatzverzeichnisse dieser Sitzung. Die beiden Umgebungsvariablen nutzen ein Plattform-Trennzeichen: \texttt{:} unter Unix, \texttt{;} unter Windows; die Zusatzverzeichnisse des Panels nutzen auf jeder Plattform \texttt{;}. Nicht verwechseln.

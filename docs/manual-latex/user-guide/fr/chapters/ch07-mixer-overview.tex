@@ -215,6 +215,8 @@ L'ordre de traitement est fixe par type d'appareil, pas par l'ordre de la liste 
 
 Points d'entrée des appareils en résumé : le contrat de paramètres d'effets compte 17 groupes, dont 10 s'installent depuis l'interface en un clic (\texttt{BuiltinEffect} : EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate) ; les sept autres groupes, \texttt{channelStrip}, \texttt{filter}, \texttt{comb}, \texttt{dynEq}, \texttt{transient}, \texttt{crusher} et \texttt{noise}, ne figurent pas dans \texttt{BuiltinEffect} et n'ont pas de bouton d'insertion en un clic, n'entrant dans la chaîne que via les noms de paramètres \texttt{InternalEffect}, MCP \texttt{insertDevice} ou l'activation par préréglage. Ne pas trouver de bouton pour ces sept groupes n'est pas une installation manquante : c'est la répartition prévue des points d'entrée.
 
+Sur une piste gelée, basculer le bypass d'un appareil est verrouillé (\texttt{SetDeviceBypassed} fait partie des refus liés au gel) ; dégelez avant de changer le bypass. Pour le rapport entre gel et chargement des plugins, voir la section gel du chapitre 3.
+
 \subsection{Compensation de latence (PDC)}
 
 Les chaînes d'appareils ont des latences différentes ; le moteur aligne chaque

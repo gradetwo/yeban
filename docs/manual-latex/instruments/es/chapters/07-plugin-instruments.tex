@@ -212,6 +212,8 @@ Las entradas que fallan en el escaneo tienen además un registro propio, \texttt
   \item \textbf{La lectura de latencia de la tarjeta no es la compensación efectiva.} La tarjeta de un dispositivo externo muestra siempre el valor declarado («latencia N muestras»), también en dispositivos en bypass, no ejecutados o segundos perdedores; la latencia derivada de los dispositivos integrados se muestra vacía en la tarjeta. La lectura y si el dispositivo participa ahora en la PDC son dos cosas distintas.
 \end{itemize}
 
+Congelar una pista no descarga los plugins: los plugins de pistas congeladas y los plugins en bypass se siguen cargando y activando, y un fallo de carga puede bloquear la recarga; el bake de congelación incluye el procesamiento de los plugins y la reproducción no ejecuta la cadena. Para la congelación, véase el capítulo 3 de la guía de usuario.
+
 \section{Reglas de escaneo, registro de fallos y tabla de desactivación}
 
 Los directorios extra de escaneo no se persisten: los escritos en el panel viven solo esta sesión y se borran al reiniciar la app o reabrir el panel. Son distintos de las variables de entorno. \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS} no entran en las raíces de escaneo de la GUI; solo entran en el conjunto de raíces de la puerta de ruta de carga. Las raíces de escaneo de la GUI son los valores de la plataforma más los directorios extra de esta sesión. Las dos variables usan separador según plataforma: \texttt{:} en Unix, \texttt{;} en Windows; los directorios extra del panel usan siempre \texttt{;} en toda plataforma. No los confunda.

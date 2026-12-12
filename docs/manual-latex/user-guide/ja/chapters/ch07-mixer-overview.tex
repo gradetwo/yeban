@@ -197,6 +197,8 @@ $-$3\,dB 則で計算し、プロジェクトのパン則には従いません�
 
 デバイス入口面のまとめ：エフェクトパラメータ契約は全 17 グループで、うち 10 種は界面からワンクリックで装着できます（\texttt{BuiltinEffect}：EQ、Reverb、Compressor、Delay、Convolution Reverb、Sample Delay、Clipper、Tape Saturation、Limiter、Noise Gate）。残りの七グループ \texttt{channelStrip}、\texttt{filter}、\texttt{comb}、\texttt{dynEq}、\texttt{transient}、\texttt{crusher}、\texttt{noise} は \texttt{BuiltinEffect} 内になく、ワンクリック挿入ボタンもありません。\texttt{InternalEffect} パラメータ名、MCP \texttt{insertDevice}、またはプリセット武装経由でのみデバイスチェーンに入ります。この七グループの挿入ボタンが見つからないのは装着漏れではなく、入口面の分工そのものです。
 
+凍結トラックではデバイス・バイパスの切替がロックされます（\texttt{SetDeviceBypassed} は凍結による拒否対象）。バイパスを変える前に解凍してください。凍結とプラグイン・ロードの関係は第 3 章の凍結節を参照してください。
+
 \subsection{遅延補償（PDC）}
 
 デバイスチェーンごとに遅延が違うため、エンジンはルーティングのトポロジーに従って
