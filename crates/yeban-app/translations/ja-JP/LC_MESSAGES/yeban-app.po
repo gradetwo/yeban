@@ -2597,7 +2597,7 @@ msgid "OTCP 任务号"
 msgstr "OTCP ジョブ番号"
 
 msgid "空 = snapNotes / 440"
-msgstr "空 = snapNotes / 440"
+msgstr "空欄 = snapNotes / 440"
 
 msgid "提交校正"
 msgstr "補正を送信"
