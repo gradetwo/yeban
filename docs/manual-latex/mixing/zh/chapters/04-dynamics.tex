@@ -111,9 +111,9 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 \section{限制器、门限器、扩展器的现状}
 
-夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。但一键插入的内置效果器只有 EQ、Reverb、Compressor 三件；限制器没有“装 Limiter”入口。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
+夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。轨道菜单一键插入四件（EQ、Reverb、Compressor、Delay）；限制器不在轨道菜单里，但可经 \texttt{fx:} 命令或 MCP 装入（\texttt{BuiltinEffect} 共十种）。界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
 
-门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。目前设备机架的一键插入按钮仍只有 EQ、Reverb、Compressor 三件，噪声门\index{噪声门 (noise gate)}需通过工程或 MCP 写入参数后生效。
+门限器、扩展器与闪避器已内置为统一的 \texttt{NoiseGate} 效果器组，实时播放与离线导出同步接线，可经 \texttt{fx:gate} 装入插入链并吃侧链键。契约只有七参：\texttt{gate\_threshold\_db}（$-80$--$0$ dB，默认 $-40$）、\texttt{gate\_range\_db}（$-96$--$0$ dB，默认 $-60$）、\texttt{gate\_ratio}（$1$--$20$，默认 $10$；不是 $1$--$100$）、\texttt{gate\_attack\_s}（$0.0005$--$0.25$ s，默认 $0.002$）、\texttt{gate\_hold\_s}（$0$--$1$ s，默认 $0.05$）、\texttt{gate\_release\_s}（$0.005$--$2$ s，默认 $0.12$）、\texttt{gate\_mode}（$0$ = Gate、$1$ = Expander、$2$ = Ducker 闪避，默认 $0$）。「Gate 默认比率 20:1、Expander 默认 2:1」只是 DSP 预设口径：契约缺省恒为 ratio $10$、range $-60$，切 mode 不套用预设。迟滞、侧链高/低通与检波类型没有契约入口，写入不生效，恒内部缺省（迟滞 $2$ dB、高/低通旁通、峰值检波）。轨道菜单一键插入四件（EQ、Reverb、Compressor、Delay）；\texttt{BuiltinEffect} 共十种，含 Limiter 与 NoiseGate，经 \texttt{fx:} 命令或 MCP 均可装，不限工程/MCP 写入。
 
 缺省值如下。Gate：阈值 $-40$ dB、最大衰减范围 $-80$ dB、比率 $20$、起音 $1$ ms、保持 $20$ ms、释放 $100$ ms、迟滞 $2$ dB、侧链高通 $0$ Hz（旁通）、侧链低通 $20000$ Hz（旁通）。Expander 预设：阈值 $-30$ dB、最大衰减范围 $-24$ dB、比率 $2$、起音 $5$ ms、保持 $10$ ms、释放 $150$ ms、迟滞 $1.5$ dB。
 
