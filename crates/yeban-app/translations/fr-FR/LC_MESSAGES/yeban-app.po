@@ -5156,3 +5156,6 @@ msgstr "{} images fixes"
 
 msgid "后端默认"
 msgstr "Par défaut du backend"
+
+msgid "导出与实时监听都按级联求值"
+msgstr "L’évaluation en cascade s’applique à l’export comme à l’écoute en temps réel"

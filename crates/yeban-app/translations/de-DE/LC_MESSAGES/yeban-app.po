@@ -5156,3 +5156,6 @@ msgstr "Fest {} Frames"
 
 msgid "后端默认"
 msgstr "Backend-Standard"
+
+msgid "导出与实时监听都按级联求值"
+msgstr "Kaskadenauswertung gilt sowohl für den Export als auch für die Echtzeit-Überwachung"

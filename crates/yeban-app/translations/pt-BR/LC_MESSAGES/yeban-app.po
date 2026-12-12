@@ -5156,3 +5156,6 @@ msgstr "{} quadros fixos"
 
 msgid "后端默认"
 msgstr "Padrão do backend"
+
+msgid "导出与实时监听都按级联求值"
+msgstr "A avaliação em cascata vale tanto para a exportação quanto para a escuta em tempo real"

@@ -5156,3 +5156,6 @@ msgstr "Fixed {} frames"
 
 msgid "后端默认"
 msgstr "Backend default"
+
+msgid "导出与实时监听都按级联求值"
+msgstr "Cascade evaluation applies to both export and live monitoring"

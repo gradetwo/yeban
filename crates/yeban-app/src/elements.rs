@@ -648,7 +648,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             &[
                 ("macro-panel", Region, "宏面板"),
                 ("macro-panel-close-button", Button, "关闭宏面板"),
-                ("macro-panel-export-only", Text, "仅导出：实时监听尚未执行宏"),
+                ("macro-panel-cascade-note", Text, "导出与实时监听都按级联求值"),
                 ("macro-empty-state", Text, "这条轨没有宏"),
                 ("macro-mapping-editor", Region, "映射编辑"),
                 ("macro-mapping-editor-title", Text, "映射编辑"),
