@@ -6213,24 +6213,16 @@ pub(super) fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query
     );
 }
 
-/// 三句都是**宿主自己的话**（结构化结果的转写），与权威拒绝那条路（`AuditionBranchSource::Fault`
-pub const AUDITION_TOAST_NO_PROPOSAL: &str = "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听";
 /// 开始成功的那一句（ Started 的上屏文案；结构化结果 [`crate::engine_host::AuditionOutcome::Started`] 的转写）。
 pub const AUDITION_TOAST_STARTED: &str = "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）";
 /// 结束回主线的那一句（`Stopped` 的上屏文案）。
 pub const AUDITION_TOAST_STOPPED: &str = "盲听结束，已回主线";
 /// 设备腿接管中 / 没有引擎时的不可用声明（`Unavailable` 的上屏文案；另一分片的登记见
 pub const AUDITION_TOAST_UNAVAILABLE: &str = "A/B 盲听暂不可用：设备腿接管音频中";
-/// 「没有可对比的第二份状态」的那一句（T-FIX-287：与上次保存**无差异** ⇒ 出声，⛔ 不静默）。
-pub const AUDITION_TOAST_SAME_AS_SAVED: &str = "与上次保存无差异，没有可试听的内容";
-/// 还没有保存点时的空态（T-FIX-287）：⛔ 不拿"内存里的当前工程"顶替提案侧。
-pub const AUDITION_TOAST_NO_SAVED_STATE: &str = "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比";
 /// 幂等提示①：`[` 按在已经"没有盲听"的时候。
 pub const AUDITION_TOAST_ALREADY_MAIN: &str = "已在试听主线：按 ] 进入 A/B 盲听";
 /// 幂等提示②：`]` 按在已经"在盲听里"的时候（不重排切换帧）。
 pub const AUDITION_TOAST_ALREADY_PROPOSAL: &str = "已在 A/B 盲听：提案侧在下一拍交叉淡化后进来";
-/// 默认提案（= 上次保存的工程状态）在气泡里报出的标题；判据逐字引用。
-pub const AUDITION_DEFAULT_PROPOSAL_TITLE: &str = "上次保存的工程";
 
 thread_local! {
     /// ⭐ T-FIX-287：**上次保存那一刻**的工程副本（Logic Compare 口径的参考侧）。
@@ -6378,10 +6370,8 @@ fn report_audition_toggle(ui: &MainWindow, outcome: &AuditionOutcome, title: &st
             apply_audition_toast(
                 ui,
                 &crate::tr!("A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）"),
-                Some(&title),
+                Some(title),
             );
-
-            apply_audition_toast(ui, AUDITION_TOAST_STARTED, Some(title));
             true
         }
         AuditionOutcome::Stopped => {
@@ -6397,9 +6387,8 @@ fn report_audition_toggle(ui: &MainWindow, outcome: &AuditionOutcome, title: &st
             false
         }
         AuditionOutcome::ProjectionError(reason) => {
-            apply_audition_toast(ui, &crate::tr!("A/B 盲听投影失败"), Some(&reason));
+            apply_audition_toast(ui, &crate::tr!("A/B 盲听投影失败"), Some(reason));
 
-            apply_audition_toast(ui, "A/B 盲听投影失败", Some(reason));
             false
         }
         AuditionOutcome::Unavailable => {

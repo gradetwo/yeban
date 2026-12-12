@@ -1353,7 +1353,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
-    let planned_container = planned_export_container(target.path(), options.container)?;
+    planned_export_container(target.path(), options.container)?;
     let unmuted = unmute_master_for_export(project);
     let project: &YebanProjectV1 = unmuted.as_ref().unwrap_or(project);
     if wav_export_cancelled(cancel.as_ref()) {
@@ -1717,7 +1717,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     progress: Option<&WavRenderProgress>,
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
-    let planned_container = planned_export_container(path, options.container)?;
+    planned_export_container(path, options.container)?;
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
             Ok(_) => {
@@ -2311,14 +2311,12 @@ mod t2016544_tests {
             Some(ExportContainer::Flac)
         );
         // .rf64 / .wav 由 Wav 容器承载（>4 GiB 时自动升级 RF64）。
-        assert_eq!(
-            container_for_export_path(Path::new("/tmp/out.rf64")),
-            None
-        );
+        assert_eq!(container_for_export_path(Path::new("/tmp/out.rf64")), None);
         assert_eq!(container_for_export_path(Path::new("/tmp/out.wav")), None);
     }
 }
 
+#[cfg(test)]
 mod tests {
     use super::WavExportError;
     use std::path::PathBuf;
