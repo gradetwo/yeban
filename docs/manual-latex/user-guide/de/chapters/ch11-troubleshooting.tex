@@ -243,6 +243,16 @@ Gibt es einen Backend-Fehlerzweig, schreibt die Statuszeile immer „Backend-Feh
 
 Wächst die Zahl, zeigt die App eine Fehlermeldung: „Audio-Backend meldete N Fehler (Einzelheiten in der Debug-Ausgabe)“; bleibt die Zahl gleich oder fällt sie zurück (nach einem Stream-Neuaufbau zählt sie ab 0 neu), gibt es keine Störung. Ein Backend-Fehler ist ein echter Fehler, kein neutraler Hinweis „stellt sich automatisch wieder her“: Steigt die Zahl weiter, prüfen Sie die Debug-Ausgabe, dann Backend- und Gerätestatus.
 
+\subsection{Pufferstufen, parallele Worker und die DFD-Underrun-Ablesung}
+
+Die Puffergröße hat nur sechs Stufen: 64/128/256/512/1024/2048 Frames, und das Panel bietet nur diese sechs an. Ein Nicht-Stufenwert in der Einstellungsdatei wird ganz verworfen und fällt auf „nicht gesetzt“ zurück (das Gerät öffnet mit der Projektblockgröße); er wird nie auf die nächste Stufe gerundet. Ein Klick mit veraltetem Index nach dem Auffrischen des Panelmodells wird schlicht ignoriert, nie geraten.
+
+Parallele Worker durchlaufen sechs Einstellungen: Automatisch, 0, 1, 2, 4, 8. Automatisch (nicht gesetzt) lässt die App anhand der Maschine entscheiden; 0 ist ausdrücklich einthreadig und unterscheidet sich von Automatisch. Die Einstellungsdatei akzeptiert ganze Zahlen 0--64; Werte außerhalb oder Nicht-Ganzzahlen werden verworfen und fallen auf Automatisch zurück. „Parallel N Kerne (M Wellen)“ in der Statuszeile heißt: N Worker laufen und M Wellen paralleler Arbeit wurden dispatcht; „Einthreadig“ heißt, kein paralleler Worker läuft.
+
+Die oben genannte Xrun-Ablesung ist das DFD-Segment der Statuszeile: „DFD Slots/Frames/Underruns“, also aktive Disk-Streaming-Slots, bisher gestreamte Frames und die Underrun-Zahl. Es erscheint nur, solange Disk-Streaming aktiv ist (Slots, Frames oder Underruns ungleich null); bei 0 Underruns entfällt der Teil „/Underruns“ und es steht nur „DFD Slots/Frames“.
+
+Die Abtastraten-Überschreibung akzeptiert nur fünf Werte: 44.1/48/88.2/96/192 kHz. Jeder andere Wert in der Einstellungsdatei wird ganz verworfen und fällt auf „nicht gesetzt“ zurück, nie auf den nächsten Wert gerundet.
+
 \subsection{Sichere Standardwerte}
 
 Netzwerk-Lauschdienste (MCP HTTP) binden nur die Loopback-Adresse \texttt{127.0.0.1},

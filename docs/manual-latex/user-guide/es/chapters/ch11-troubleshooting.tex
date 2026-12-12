@@ -250,6 +250,16 @@ Cuando hay una rama de errores del backend, la línea de estado siempre escribe 
 
 Cuando el contador crece, la aplicación muestra un aviso de nivel de error: «El backend de audio informó de N errores (véase la salida de depuración para más detalles)»; cuando no cambia o retrocede (vuelve a contar desde 0 tras reconstruir el flujo) no molesta. Un error del backend es un error real, no un aviso neutro de «recuperación automática»: si el contador sigue subiendo, consulte la salida de depuración y luego el estado del backend y del dispositivo.
 
+\subsection{Pasos de búfer, hilos paralelos y lectura de underruns DFD}
+
+El tamaño de búfer solo tiene seis pasos: 64/128/256/512/1024/2048 frames, y el panel solo ofrece estos seis. Un valor fuera de paso en el archivo de ajustes se descarta entero y vuelve a «sin fijar» (el dispositivo se abre con el tamaño de bloque del proyecto); nunca se redondea al paso más cercano. Un clic con índice caducado tras refrescarse el modelo del panel se ignora sin más, nunca se adivina.
+
+Los hilos paralelos recorren seis ajustes: Automático, 0, 1, 2, 4, 8. Automático (sin fijar) deja que la app decida según la máquina; 0 es explícitamente monohilo y difiere de Automático. El archivo de ajustes acepta enteros 0--64; los valores fuera de rango o no enteros se descartan y vuelven a Automático. «Paralelo N núcleos (M oleadas)» en la línea de estado significa que corren N hilos y se han despachado M oleadas de trabajo paralelo; «Monohilo» significa que no corre ningún hilo paralelo.
+
+La lectura xrun mencionada arriba es el segmento DFD de la línea de estado: «DFD ranuras/frames/underruns», es decir, ranuras activas de lectura de disco, frames leídos hasta ahora y número de underruns. Solo aparece mientras la lectura de disco está activa (ranuras, frames o underruns distintos de cero); con 0 underruns se omite la parte «/underruns» y solo se escribe «DFD ranuras/frames».
+
+La anulación de frecuencia de muestreo solo acepta cinco valores: 44.1/48/88.2/96/192 kHz. Cualquier otro valor en el archivo de ajustes se descarta entero y vuelve a «sin fijar», nunca se redondea al valor más cercano.
+
 \subsection{Valores seguros por defecto}
 
 Los servicios de escucha de red (MCP HTTP) se vinculan solo a la dirección de

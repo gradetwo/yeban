@@ -242,6 +242,16 @@ When there is a backend-error leg, the status line always writes ``Backend error
 
 When the count grows, the app shows an error-level notice: ``Audio backend reported errors N times (see debug output for details)''; when the count is unchanged or falls back (it restarts from 0 after the stream is rebuilt) there is no disturbance. A backend error is a real error, not a neutral ``recovering automatically'' notice: when the count keeps rising, check the debug output, then the backend and device state.
 
+\subsection{Buffer steps, parallel workers and the DFD underrun reading}
+
+The buffer size has only six steps: 64/128/256/512/1024/2048 frames, and the panel offers only these six. A non-step value in the settings file is discarded whole and falls back to unset (the device opens at the project block size); it is never rounded to the nearest step. A click with a stale index after the panel model refreshes is ignored outright, never guessed.
+
+Parallel workers cycle through six settings: Auto, 0, 1, 2, 4, 8. Auto (unset) lets the app decide from the machine; 0 is explicitly single-threaded and differs from Auto. The settings file accepts integers 0--64; out-of-range or non-integer values are discarded and fall back to Auto. ``Parallel N cores (M waves)'' in the status line means N workers are running and M waves of parallel work have been dispatched; ``Single-threaded'' means no parallel worker is running.
+
+The xrun reading mentioned above is the DFD segment of the status line: ``DFD slots/frames/underruns'', that is, active disk-streaming slots, frames streamed in so far, and the underrun count. It appears only while disk streaming is active (slots, frames or underruns non-zero); when underruns are 0 the ``/underruns'' part is omitted and only ``DFD slots/frames'' is written.
+
+The sample-rate override accepts only five values: 44.1/48/88.2/96/192 kHz. Any other value in the settings file is discarded whole and falls back to unset, never rounded to the nearest value.
+
 \subsection{Safe defaults}
 
 Network-listening services (MCP HTTP) bind only the loopback address \texttt{127.0.0.1},

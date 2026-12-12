@@ -250,6 +250,16 @@ Quand il existe une branche d'erreurs backend, la ligne d'état écrit toujours 
 
 Quand le compteur augmente, l'application affiche un avis de niveau erreur : « Le backend audio a signalé N erreurs (voir la sortie de débogage pour les détails) » ; quand il est inchangé ou retombe (il repart de 0 après une reconstruction du flux), il n'y a pas de dérangement. Une erreur backend est une vraie erreur, pas un avis neutre de « récupération automatique » : si le compteur continue de monter, consultez la sortie de débogage, puis l'état du backend et du périphérique.
 
+\subsection{Paliers de tampon, fils parallèles et lecture des underruns DFD}
+
+La taille de tampon n'a que six paliers : 64/128/256/512/1024/2048 frames, et le panneau n'offre que ces six-là. Une valeur hors palier dans le fichier de réglages est rejetée entière et retombe sur « non défini » (le périphérique s'ouvre à la taille de bloc du projet) ; elle n'est jamais arrondie au palier le plus proche. Un clic avec un indice périmé après le rafraîchissement du modèle du panneau est simplement ignoré, jamais deviné.
+
+Les fils parallèles défilent sur six réglages : Automatique, 0, 1, 2, 4, 8. Automatique (non défini) laisse l'application décider selon la machine ; 0 est explicitement monofil et diffère d'Automatique. Le fichier de réglages accepte les entiers 0--64 ; les valeurs hors plage ou non entières sont rejetées et retombent sur Automatique. « Parallèle N cœurs (M vagues) » dans la ligne d'état signifie que N fils tournent et que M vagues de travail parallèle ont été dispatchées ; « Monofil » signifie qu'aucun fil parallèle ne tourne.
+
+La lecture xrun mentionnée ci-dessus est le segment DFD de la ligne d'état : « DFD emplacements/frames/underruns », c'est-à-dire les emplacements actifs de lecture disque, les frames lus jusqu'ici et le nombre d'underruns. Il n'apparaît que pendant que la lecture disque est active (emplacements, frames ou underruns non nuls) ; avec 0 underrun, la partie « /underruns » est omise et seul « DFD emplacements/frames » s'écrit.
+
+La surcharge de fréquence d'échantillonnage n'accepte que cinq valeurs : 44.1/48/88.2/96/192 kHz. Toute autre valeur dans le fichier de réglages est rejetée entière et retombe sur « non défini », jamais arrondie à la valeur la plus proche.
+
 \subsection{Valeurs sûres par défaut}
 
 Les services d'écoute réseau (MCP HTTP) ne se lient qu'à l'adresse de loopback \texttt{127.0.0.1},

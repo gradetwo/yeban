@@ -250,6 +250,16 @@ Quando há um ramo de erros do backend, a linha de status sempre escreve «Erros
 
 Quando o contador cresce, o app mostra um aviso de nível de erro: «O backend de áudio relatou N erros (veja a saída de depuração para mais detalhes)»; quando não muda ou recua (volta a contar do 0 depois de reconstruir o fluxo) não incomoda. Um erro do backend é um erro de verdade, não um aviso neutro de «recuperação automática»: se o contador continuar subindo, consulte a saída de depuração e depois o estado do backend e do dispositivo.
 
+\subsection{Degraus de buffer, workers paralelos e leitura de underruns DFD}
+
+O tamanho do buffer tem apenas seis degraus: 64/128/256/512/1024/2048 frames, e o painel oferece só esses seis. Um valor fora dos degraus no arquivo de configurações é descartado inteiro e volta a «não definido» (o dispositivo abre no tamanho de bloco do projeto); nunca é arredondado ao degrau mais próximo. Um clique com índice vencido após o modelo do painel atualizar é simplesmente ignorado, nunca adivinhado.
+
+Os workers paralelos percorrem seis ajustes: Automático, 0, 1, 2, 4, 8. Automático (não definido) deixa o app decidir conforme a máquina; 0 é explicitamente monothread e difere de Automático. O arquivo de configurações aceita inteiros 0--64; valores fora da faixa ou não inteiros são descartados e voltam a Automático. «Paralelo N núcleos (M ondas)» na linha de status significa que N workers rodam e M ondas de trabalho paralelo foram despachadas; «Monothread» significa que nenhum worker paralelo roda.
+
+A leitura xrun mencionada acima é o segmento DFD da linha de status: «DFD slots/frames/underruns», ou seja, slots ativos de leitura de disco, frames lidos até aqui e número de underruns. Ele só aparece enquanto a leitura de disco está ativa (slots, frames ou underruns diferentes de zero); com 0 underruns, a parte «/underruns» é omitida e escreve-se só «DFD slots/frames».
+
+A sobrescrita de taxa de amostragem aceita apenas cinco valores: 44.1/48/88.2/96/192 kHz. Qualquer outro valor no arquivo de configurações é descartado inteiro e volta a «não definido», nunca arredondado ao valor mais próximo.
+
 \subsection{Padrões seguros}
 
 Serviços de escuta de rede (MCP HTTP) vinculam somente o endereço de loopback
