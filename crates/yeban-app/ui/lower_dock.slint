@@ -1485,7 +1485,11 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
                 }
 
-                rack_device_scroll := Flickable {
+                device_strip_column := VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+
+                    rack_device_scroll := Flickable {
                     horizontal-stretch: 1;
                     // T-FIX-2016084：旋钮拖动须直达 Knob。Flickable 默认
                     // mouse-drag-pan-enabled 会在拖动超 8px 后截走手势、
@@ -1966,6 +1970,169 @@ export component UnifiedLowerDock inherits Rectangle {
                                 all_bypass_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.device-bypass-all(); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                    // ⭐ T-FIX-2016504：设备链可见横向滚动条（裁决3577 F-1）。
+                    // 条带已有 Flickable 拖拽滚动，但无任何可见滚动入口，
+                    // 第 4 台卡与「全部旁通」在 1600 窗口下被裁在右缘外且无法发现。
+                    // 本滚动条仅内容溢出时显示：◀ ▶ 按一台卡距滚动，
+                    // 滑块以 stretch 比例定位（滑块宽占比 = 可见宽/内容宽），可拖拽、可点击轨道翻页。
+                    // 注意：滑块尺寸不得用 width 绑定引用 Flickable 宽度——会触发 Slint 布局绑定环；
+                    // 故轨道内用 HorizontalLayout + stretch 因子分配三段宽度，尺寸均由布局分配而非绑定。
+                    // 注意：不得用 if: 按溢出条件创建滚动条——条件引用 Flickable 宽度会触发布局绑定环；
+                    // 改用 visible: + 高度折叠（仓库内 arr_hscroll_bar 同款写法）。
+                    device_scrollbar := HorizontalLayout {
+                        visible: rack_device_scroll.content-width > rack_device_scroll.width;
+                        height: self.visible ? 20px : 0px;
+                        spacing: 4px;
+                        accessible-role: region;
+                        accessible-id: "device-rack-scrollbar";
+                        accessible-label: @tr("设备链横向滚动条");
+
+                        property <length> max-scroll: max(0px, rack_device_scroll.content-width - rack_device_scroll.width);
+                        property <float> scroll-frac: self.max-scroll > 0px ? -rack_device_scroll.content-x / rack_device_scroll.content-width : 0.0;
+                        property <float> visible-frac: rack_device_scroll.width / rack_device_scroll.content-width;
+                        property <float> after-frac: max(0.0, 1.0 - self.scroll-frac - self.visible-frac);
+                        property <length> drag-start-x: 0px;
+                        property <length> drag-start-content-x: 0px;
+                        property <bool> thumb-dragging: false;
+
+                        Rectangle {
+                            width: 28px;
+                            height: 20px;
+                            background: scroll_prev_touch.has-hover ? Tokens.line : Tokens.bg-lane2;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Tokens.line-strong;
+                            accessible-role: button;
+                            accessible-id: "device-rack-scroll-prev";
+                            accessible-label: @tr("向左滚动设备链");
+                            accessible-action-default => {
+                                rack_device_scroll.content-x = min(0px, rack_device_scroll.content-x + 248px);
+                            }
+                            Text {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                text: "<";
+                                font-family: Tokens.font-ui;
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: Tokens.skin-text-body;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            scroll_prev_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => {
+                                    rack_device_scroll.content-x = min(0px, rack_device_scroll.content-x + 248px);
+                                }
+                            }
+                        }
+
+                        track_rect := Rectangle {
+                            horizontal-stretch: 1;
+                            height: 20px;
+                            background: Tokens.bg-lane2;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: Tokens.line-strong;
+                            clip: true;
+
+                            HorizontalLayout {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                spacing: 0px;
+
+                                Rectangle {
+                                    horizontal-stretch: device_scrollbar.scroll-frac;
+                                    background: transparent;
+                                }
+                                Rectangle {
+                                    horizontal-stretch: device_scrollbar.visible-frac;
+                                    min-width: 40px;
+                                    background: scroll_track_touch.has-hover || device_scrollbar.thumb-dragging
+                                        ? Theme.accent.with-alpha(0.55)
+                                        : Theme.accent.with-alpha(0.35);
+                                    border-radius: 8px;
+                                }
+                                Rectangle {
+                                    horizontal-stretch: device_scrollbar.after-frac;
+                                    background: transparent;
+                                }
+                            }
+
+                            scroll_track_touch := TouchArea {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                mouse-cursor: MouseCursor.pointer;
+                                pointer-event(event) => {
+                                    if (event.kind == PointerEventKind.down) {
+                                        device_scrollbar.drag-start-x = self.mouse-x;
+                                        device_scrollbar.drag-start-content-x = rack_device_scroll.content-x;
+                                        let thumb-left = device_scrollbar.scroll-frac * track_rect.width;
+                                        let thumb-width = device_scrollbar.visible-frac * track_rect.width;
+                                        if (self.mouse-x >= thumb-left
+                                            && self.mouse-x <= thumb-left + thumb-width) {
+                                            device_scrollbar.thumb-dragging = true;
+                                        } else if (self.mouse-x < thumb-left) {
+                                            rack_device_scroll.content-x = min(0px, rack_device_scroll.content-x + rack_device_scroll.width);
+                                        } else {
+                                            rack_device_scroll.content-x = max(-device_scrollbar.max-scroll, rack_device_scroll.content-x - rack_device_scroll.width);
+                                        }
+                                    } else if (event.kind == PointerEventKind.move && device_scrollbar.thumb-dragging) {
+                                        let thumb-width = device_scrollbar.visible-frac * track_rect.width;
+                                        rack_device_scroll.content-x = max(-device_scrollbar.max-scroll, min(0px,
+                                            device_scrollbar.drag-start-content-x
+                                            - (self.mouse-x - device_scrollbar.drag-start-x)
+                                                / max(1px, track_rect.width - thumb-width)
+                                                * device_scrollbar.max-scroll));
+                                    } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                        device_scrollbar.thumb-dragging = false;
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 28px;
+                            height: 20px;
+                            background: scroll_next_touch.has-hover ? Tokens.line : Tokens.bg-lane2;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Tokens.line-strong;
+                            accessible-role: button;
+                            accessible-id: "device-rack-scroll-next";
+                            accessible-label: @tr("向右滚动设备链");
+                            accessible-action-default => {
+                                rack_device_scroll.content-x = max(-device_scrollbar.max-scroll, rack_device_scroll.content-x - 248px);
+                            }
+                            Text {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                text: ">";
+                                font-family: Tokens.font-ui;
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: Tokens.skin-text-body;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            scroll_next_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => {
+                                    rack_device_scroll.content-x = max(-device_scrollbar.max-scroll, rack_device_scroll.content-x - 248px);
                                 }
                             }
                         }
