@@ -256,7 +256,7 @@ projeto vazio; eles são gravados no novo projeto:
   \item \textbf{Andamento (BPM)}: faixa aceita de 20--999; entradas fora da faixa ou inválidas são rejeitadas explicitamente (nenhum projeto novo é criado e o erro fica no recibo), e não trazidas de volta silenciosamente ao domínio legal.
   \item \textbf{Armadura de clave}: pode ficar sem definição (o estado de fábrica de um projeto vazio canônico) ou usar sustenidos/bemóis de $-7$ a $+7$.
   \item \textbf{Fórmula de compasso}: numerador 1--32; denominador apenas 1, 2, 4, 8, 16 ou 32.
-  \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto; apenas cinco níveis fixos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca um valor Hz arbitrário. A lista do formulário ``Novo projeto'' oferece exatamente esses cinco e começa com 48 kHz selecionado; a taxa só é escolhida ao criar um projeto, e um projeto existente não tem entrada para trocá-la.
+  \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto; apenas cinco níveis fixos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca um valor Hz arbitrário. A lista do formulário ``Novo projeto'' oferece exatamente esses cinco e começa com 48 kHz selecionado; a taxa só é escolhida ao criar um projeto, e um projeto existente não tem entrada para trocá-la. Também há uma substituição de taxa de amostragem do lado do dispositivo (ela muda só a taxa solicitada ao dispositivo, nunca a do projeto); veja «Saída e latência» no capítulo 11.
 \end{itemize}
 
 Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso\index{fórmula de compasso} (\texttt{BarGrid}), e a

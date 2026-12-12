@@ -256,7 +256,7 @@ projet vide; ils sont inscrits dans le nouveau projet:
   \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors gamme ou invalide est rejetée avec un message d'erreur (aucun nouveau projet n'est créé, l'erreur est écrite dans le reçu), et non ramenée silencieusement dans le domaine autorisé.
   \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$.
   \item \textbf{Chiffrage de mesure} : numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
-  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer. Il existe aussi un remplacement du taux d'échantillonnage côté périphérique (il ne change que le taux demandé au périphérique, jamais celui du projet) ; voir « Sortie et latence » au chapitre 11.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient du chiffrage de mesure (\texttt{BarGrid}), et la

@@ -53,11 +53,15 @@ When you open a project that uses sound packs you have not installed, Yeban firs
 
 \section{Devices and Drivers}
 
+The Settings $\to$ Audio... panel has nine controls: output-device selector, input-device selector, buffer-size selector, sample-rate selector, input-latency field, output test-tone button, refresh-devices button, parallel-workers button and close button; the subsections below state each one's rules and fallback behaviour.
+
 \subsection{Input device and level}
 
 Settings $\to$ Audio... has input-device selection and a live input level (shown
 while the panel is open), so you can confirm a signal arrives before actually
 recording. The recording path uses the project's sample rate (48 kHz by default); after changing devices, the next recording uses the new input device, still at the project sample rate. There is no separate recording panel and no input test; the only test button is the output test tone: it plays a test tone (1 kHz, about 1 second) on the selected output device. The buffer milliseconds in the status bar come from \texttt{nominal\_latency\_ms} and are a nominal value, not a measured round-trip latency. The value entered in the input-latency field (\texttt{audio-input-latency-field}) is saved and then used to compensate the recording start point.
+
+Rules for the input-latency field: leaving it empty means unmeasured --- recording then applies no compensation and announces loudly at record start that the input latency is unmeasured. Entered values must be finite numbers in 0--5000 ms; out-of-range or non-numeric input is refused with an error. Compensation is converted at the local sample rate: the landing point moves earlier by milliseconds $\div 1000 \times$ sample rate samples, converted to ticks; entering 0 means calibrated to zero, with no landing shift.
 
 \subsection{Limits of MIDI input}
 
@@ -168,6 +172,10 @@ six steps: 64, 128, 256, 512, 1024, 2048 frames.
 Plugin delay compensation exposes four readings through MCP stage 29:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
+The parallel-workers button in the panel cycles through six settings: Auto, Single-threaded, 1 core, 2 cores, 4 cores and 8 cores; the default is Auto, letting the engine decide from the machine's core count. The choice is persisted as \texttt{audio\_parallel\_workers} and pushed to the engine immediately, with no restart needed. Higher settings let multi-track rendering use more cores, but at small buffer sizes they also crackle more easily from scheduling jitter; if you hear crackles, step down or return to Auto, and do the same when CPU load is too high and the buffer cannot grow further. Hand-editing \texttt{settings.json} can write values the panel cannot reach (for example 3 cores; accepted range 0--64), and the label then shows that core count as-is; clicking the button from there returns to the single-threaded setting.
+
+Buffer size comes in two different sets of steps; do not confuse them: the panel selector has six steps, 64/128/256/512/1024/2048 frames, while clicking the buffer readout in the transport bar hot-switches through only four, cycling 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. If you first pick 256 or 1024 in the panel and then click the transport readout, the first click goes straight back to 64 instead of advancing to the next step.
 
 \subsection{No output device available}
 

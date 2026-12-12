@@ -55,12 +55,16 @@ Trois autres échecs de conteneur/enregistrement : d'abord, \texttt{TooManyEntri
 
 \section{Périphériques et pilotes}
 
+Le panneau « Réglages $\to$ Audio... » compte neuf contrôles : sélecteur de périphérique de sortie, sélecteur de périphérique d'entrée, sélecteur de taille de tampon, sélecteur de taux d'échantillonnage, champ de latence d'entrée, bouton de tonalité de test de sortie, bouton d'actualisation des périphériques, bouton des fils parallèles et bouton de fermeture ; les sous-sections ci-dessous donnent pour chacun ses règles et son comportement de repli.
+
 \subsection{Périphérique d'entrée et niveau}
 
 « Paramètres $\to$ Audio... » propose le choix du périphérique d'entrée et le « Niveau d'entrée »
 (affiché en temps réel pendant que le panneau est ouvert) : vérifiez que le signal arrive avant
 d'enregistrer. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet
 (48 kHz par défaut) ; après un changement de périphérique, l'enregistrement suivant utilise le nouveau. Il n'y a pas de panneau d'enregistrement séparé ni de test d'entrée ; le seul bouton de test est la tonalité de test de sortie : elle joue une tonalité de test (1 kHz, environ 1 seconde) sur le périphérique de sortie sélectionné. Les millisecondes de tampon de la barre d'état proviennent de \texttt{nominal\_latency\_ms} et sont une valeur nominale, non une latence aller-retour mesurée. La valeur saisie dans le champ de latence d'entrée (\texttt{audio-input-latency-field}) est enregistrée puis utilisée pour compenser le point de départ de l'enregistrement.
+
+Règles du champ de latence d'entrée : le laisser vide signifie non mesurée --- l'enregistrement n'applique alors aucune compensation et annonce à voix haute, au démarrage de l'enregistrement, que la latence d'entrée n'est pas mesurée. Les valeurs doivent être des nombres finis entre 0--5000 ms ; les valeurs hors limites ou non numériques sont refusées avec une erreur. La compensation est convertie au taux d'échantillonnage local : le point d'atterrissage avance de millisecondes $\div 1000 \times$ taux d'échantillonnage échantillons, converti en ticks ; 0 signifie calibrée à zéro, sans décalage.
 
 \subsection{Limites de l’entrée MIDI}
 
@@ -176,6 +180,10 @@ au nombre de six : 64, 128, 256, 512, 1024, 2048 trames.
 La compensation de latence des greffons expose quatre lectures via MCP stage 29 :
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
+Le bouton des fils parallèles du panneau parcourt six réglages : Automatique, Monofil, 1 cœur, 2 cœurs, 4 cœurs et 8 cœurs ; le réglage par défaut est Automatique, le moteur décidant selon le nombre de cœurs de la machine. Le choix est enregistré comme \texttt{audio\_parallel\_workers} et transmis immédiatement au moteur, sans redémarrage. Les réglages élevés laissent le rendu multipiste utiliser plus de cœurs, mais avec de petits tampons ils craquent aussi plus facilement à cause de la gigue d'ordonnancement ; en cas de craquements, descendez d'un cran ou revenez à Automatique, et faites de même si la charge CPU est trop élevée et que le tampon ne peut plus grandir. En modifiant \texttt{settings.json} à la main, on peut écrire des valeurs que le panneau n'atteint pas (par exemple 3 cœurs ; plage acceptée 0--64), et l'étiquette affiche alors ce nombre de cœurs tel quel ; cliquer le bouton depuis là revient au réglage monofil.
+
+La taille de tampon existe en deux jeux de paliers différents ; ne les confondez pas : le sélecteur du panneau a six paliers, 64/128/256/512/1024/2048 frames, tandis que cliquer sur l'affichage du tampon dans la barre de transport ne bascule à chaud qu'entre quatre paliers, en cycle 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. Si vous choisissez d'abord 256 ou 1024 dans le panneau puis cliquez sur l'affichage du transport, le premier clic revient directement à 64 au lieu d'avancer au palier suivant.
 
 \subsection{Aucun périphérique de sortie disponible}
 

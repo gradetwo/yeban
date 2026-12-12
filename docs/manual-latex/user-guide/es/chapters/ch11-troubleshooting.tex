@@ -55,6 +55,8 @@ Al abrir un proyecto que usa paquetes de sonido sin instalar, Yeban calcula prim
 
 \section{Dispositivos y controladores}
 
+El panel «Ajustes $\to$ Audio...» tiene nueve controles: selector de dispositivo de salida, selector de dispositivo de entrada, selector de tamaño de búfer, selector de frecuencia de muestreo, campo de latencia de entrada, botón de tono de prueba de salida, botón de actualizar dispositivos, botón de hilos paralelos y botón de cerrar; las subsecciones siguientes indican las reglas y el comportamiento de reserva de cada uno.
+
 \subsection{Dispositivo de entrada y nivel}
 
 «Ajustes $\to$ Audio...» tiene la selección de dispositivo de entrada y el nivel de entrada
@@ -66,6 +68,8 @@ grabación usa el nuevo. Los milisegundos de búfer en la barra de estado provie
 \texttt{nominal\_latency\_ms} y son un valor nominal, no una latencia de ida y vuelta medida. El campo
 de latencia de entrada (\texttt{audio-input-latency-field}) se rellena manualmente; el valor guardado
 se usa para compensar el punto de inicio de la grabación.
+
+Reglas del campo de latencia de entrada: dejarlo vacío significa sin medir; entonces la grabación no aplica compensación y al empezar a grabar anuncia en voz alta que la latencia de entrada no está medida. Los valores deben ser números finitos entre 0--5000 ms; los valores fuera de rango o no numéricos se rechazan con un error. La compensación se convierte con la frecuencia de muestreo local: el punto de aterrizaje se adelanta milisegundos $\div 1000 \times$ frecuencia de muestreo muestras, convertido a ticks; 0 significa calibrado a cero, sin desplazamiento.
 
 \subsection{Límites de la entrada MIDI}
 
@@ -171,6 +175,10 @@ seis: 64, 128, 256, 512, 1024 y 2048 tramas.
 La compensación de latencia de complementos expone cuatro lecturas por MCP stage 29:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
+El botón de hilos paralelos del panel recorre seis ajustes: Automático, Un solo hilo, 1 núcleo, 2 núcleos, 4 núcleos y 8 núcleos; el valor por defecto es Automático, y el motor decide según los núcleos de la máquina. La elección se guarda como \texttt{audio\_parallel\_workers} y se envía al motor de inmediato, sin reiniciar. Los ajustes altos dejan que la renderización multipista use más núcleos, pero con búferes pequeños también crepitan más por la fluctuación de planificación; si oyes crepitaciones, baja un ajuste o vuelve a Automático, y haz lo mismo si la carga de CPU es demasiado alta y el búfer no puede crecer más. Editando \texttt{settings.json} a mano se pueden escribir valores que el panel no alcanza (por ejemplo 3 núcleos; rango aceptado 0--64), y la etiqueta muestra ese número de núcleos tal cual; al pulsar el botón desde ahí se vuelve al ajuste de un solo hilo.
+
+El tamaño de búfer viene en dos conjuntos de escalones distintos; no los confundas: el selector del panel tiene seis escalones, 64/128/256/512/1024/2048 frames, mientras que pulsar la lectura de búfer en la barra de transporte cambia en caliente solo entre cuatro, en ciclo 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. Si primero eliges 256 o 1024 en el panel y luego pulsas la lectura del transporte, el primer clic vuelve directamente a 64 en lugar de avanzar al siguiente escalón.
 
 \subsection{Sin dispositivo de salida disponible}
 

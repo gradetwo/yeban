@@ -54,6 +54,8 @@ Ao abrir um projeto que usa pacotes de som não instalados, o Yeban calcula prim
 
 \section{Dispositivos e drivers}
 
+O painel «Configurações $\to$ Áudio...» tem nove controles: seletor de dispositivo de saída, seletor de dispositivo de entrada, seletor de tamanho de buffer, seletor de taxa de amostragem, campo de latência de entrada, botão de tom de teste de saída, botão de atualizar dispositivos, botão de threads paralelas e botão de fechar; as subseções abaixo indicam as regras e o comportamento de reserva de cada um.
+
 \subsection{Dispositivo de entrada e nível}
 
 «Configurações $\to$ Áudio...» tem a seleção de dispositivo de entrada e o nível de entrada
@@ -65,6 +67,8 @@ milissegundos de buffer na barra de status vêm de \texttt{nominal\_latency\_ms}
 nominal, não uma latência de ida e volta medida. O campo de latência de entrada
 (\texttt{audio-input-latency-field}) é preenchido manualmente; o valor salvo é usado para
 compensar o ponto de início da gravação.
+
+Regras do campo de latência de entrada: deixá-lo vazio significa não medida --- então a gravação não aplica compensação e, ao começar a gravar, anuncia em voz alta que a latência de entrada não foi medida. Os valores devem ser números finitos entre 0--5000 ms; valores fora do intervalo ou não numéricos são recusados com erro. A compensação é convertida na taxa de amostragem local: o ponto de pouso avança milissegundos $\div 1000 \times$ taxa de amostragem amostras, convertido em ticks; 0 significa calibrada em zero, sem deslocamento.
 
 \subsection{Limites da entrada MIDI}
 
@@ -169,6 +173,10 @@ e canais sem milissegundos de buffer. Os tamanhos de buffer são exatamente seis
 A compensação de latência de plugins expõe quatro leituras via MCP stage 29:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
+O botão de threads paralelas do painel percorre seis ajustes: Automático, Thread única, 1 núcleo, 2 núcleos, 4 núcleos e 8 núcleos; o padrão é Automático, e o motor decide pelo número de núcleos da máquina. A escolha é salva como \texttt{audio\_parallel\_workers} e enviada ao motor imediatamente, sem reiniciar. Ajustes altos deixam a renderização multipista usar mais núcleos, mas com buffers pequenos também estalam mais pela variação de escalonamento; se ouvir estalos, desça um ajuste ou volte ao Automático, e faça o mesmo se a carga de CPU estiver alta demais e o buffer não puder crescer mais. Editando \texttt{settings.json} à mão dá para escrever valores que o painel não alcança (por exemplo 3 núcleos; faixa aceita 0--64), e o rótulo mostra esse número de núcleos como está; clicar no botão a partir daí volta ao ajuste de thread única.
+
+O tamanho de buffer vem em dois conjuntos de níveis diferentes; não os confunda: o seletor do painel tem seis níveis, 64/128/256/512/1024/2048 frames, enquanto clicar na leitura de buffer na barra de transporte alterna a quente entre apenas quatro, em ciclo 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. Se você escolher primeiro 256 ou 1024 no painel e depois clicar na leitura do transporte, o primeiro clique volta direto para 64 em vez de avançar ao próximo nível.
 
 \subsection{Sem dispositivo de saída disponível}
 

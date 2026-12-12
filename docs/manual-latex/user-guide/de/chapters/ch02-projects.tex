@@ -256,7 +256,7 @@ leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
   \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden laut abgelehnt (es wird kein neues Projekt erstellt, der Fehler landet im Beleg), nicht still in den zulässigen Bereich zurückgeführt.
   \item \textbf{Tonartvorzeichen}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
   \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
-  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Formular „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter.
+  \item \textbf{Abtastrate}: die Audio-Abtastrate des Projekts; nur fünf feste Stufen: 44.1 / 48 / 88.2 / 96 / 192 kHz, niemals ein beliebiger Hz-Wert. Die Auswahl im Formular „Neues Projekt“ listet genau diese fünf und startet mit ausgewähltem 48 kHz; die Abtastrate lässt sich nur beim Anlegen eines Projekts wählen, ein bestehendes Projekt hat keinen Umschalter. Es gibt außerdem eine geräteseitige Abtastraten-Übersteuerung (sie ändert nur die angeforderte Rate des Geräts, nie die Projektrate); siehe „Ausgang und Latenz“ in Kapitel 11.
 \end{itemize}
 
 Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart (\texttt{BarGrid}), und das

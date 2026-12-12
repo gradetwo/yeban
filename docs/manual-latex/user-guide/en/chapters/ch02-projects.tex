@@ -251,7 +251,7 @@ empty project; they are written into the new project:
   \item \textbf{Tempo (BPM)}: accepted range 20--999; out-of-range or invalid input is loudly rejected (no new project is created, and the error is written to the receipt), not silently folded back into the legal domain.
   \item \textbf{Key signature}: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$.
   \item \textbf{Time signature}: numerator 1--32; denominator only 1, 2, 4, 8, 16 or 32.
-  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry.
+  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry. There is also a device-side sample-rate override (it changes only the device's requested rate, never the project rate); see ``Output and latency'' in Chapter 11.
 \end{itemize}
 
 These set the tick-0 baseline: bar length and timecode are computed from the meter;
