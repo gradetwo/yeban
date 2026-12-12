@@ -68,6 +68,17 @@ UI의 여러 곳에 「SFZ」 또는 「샘플 라이브러리」가 보이지�
 
 벨로시티 반응은 \texttt{amp\_veltrack}(기본값 100\%, 범위 $-100$–$100$)과 선택적인 \texttt{amp\_velcurve\_N} 포인트 테이블에서 나오며, 건반별 음량은 \texttt{amp\_keytrack}(기본값 0 dB/key, 범위 $-96$–$12$)에서 나옵니다. 대부분의 라이브러리는 둘 다 바꿀 필요가 없으며, 특정 벨로시티 레이어 전체가 너무 크거나 작다면 먼저 라이브러리를 점검한 뒤 Yeban 쪽 조정을 검토하세요.
 
+\subsection{매핑 기본값, 라운드로빈, 크로스페이드와 키스위치}
+
+\begin{itemize}
+  \item \textbf{기본값과 \texttt{key=} 약식}: \texttt{lokey}/\texttt{hikey} 기본값은 0/127, \texttt{lovel}/\texttt{hivel}은 0/127, \texttt{pitch\_keycenter}는 60, \texttt{lochan}/\texttt{hichan}은 1/16입니다. \texttt{sample}만 쓴 리전은 모든 건반과 모든 벨로시티에서 울립니다. \texttt{key=}는 한 번에 세 값을 파생시킵니다: \texttt{lokey}, \texttt{hikey}, \texttt{pitch\_keycenter}가 모두 그 값이 됩니다(명시적으로 쓴 오피코드가 우선). \texttt{key=-1}인 리전은 노트로 울리지 않습니다.
+  \item \textbf{피치 추적}: \texttt{pitch\_keytrack} 기본값은 건반당 100센트(루트에서 건반마다 반음)입니다. 0으로 두면 모든 건반이 같은 음높이로 울립니다. \texttt{transpose}는 $-127$--$127$ 반음, \texttt{tune}은 $-100$--$100$ 센트이며, \texttt{amp\_keytrack}은 \texttt{amp\_keycenter}(기본값 60)를 기준으로 건반 위치에 따라 음량을 키우거나 줄입니다.
+  \item \textbf{라운드로빈과 랜덤 게이트}: \texttt{seq\_position}/\texttt{seq\_length} 기본값은 둘 다 1이며, \texttt{seq\_length=1}은 라운드로빈에 참여하지 않습니다. 음높이마다 독립 카운터(occurrence)가 있고 현재 위치는 카운터를 \texttt{seq\_length}로 나눈 나머지 더하기 1이며, \texttt{seq\_position}이 그 위치와 같은 리전만 울립니다. 어떤 리전도 위치와 맞지 않으면 무음이 아니라 첫 번째 라운드로빈 리전이 대체로 울립니다. \texttt{lorand}/\texttt{hirand}는 랜덤 게이트로, \texttt{rand}가 $[\texttt{lorand},\texttt{hirand})$에 들 때만 울립니다. 그 \texttt{rand}는 occurrence·노트·채널의 결정적 해시이지 진짜 난수가 아니므로 오프라인 재렌더링이 재현 가능합니다. \texttt{amp\_random}과 \texttt{offset\_random}은 같은 발음에서 같은 \texttt{rand}를 공유합니다.
+  \item \textbf{크로스페이드}: \texttt{xfin\_*}/\texttt{xfout\_*}는 건반 위치·벨로시티·CC 세 축 양방향으로 리전 음량을 조절합니다(\texttt{xfin\_lokey}/\texttt{xfin\_hikey}, \texttt{xfin\_lovel}/\texttt{xfin\_hivel}, \texttt{xfin\_loccN}/\texttt{xfin\_hiccN} 및 대응하는 \texttt{xfout\_} 형태). 곡선 \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve}는 \texttt{gain} 또는 \texttt{power}를 받으며 기본값은 \texttt{power}입니다. 끝점 기본값은 페이드인 0/0, 페이드아웃 127/127이라 범위를 넓히지 않으면 아무 일도 일어나지 않습니다. 크로스페이드는 레이어를 부드럽게 섞으며, \texttt{lovel}/\texttt{hivel}의 단단한 경계와 대조됩니다: 단단한 경계 밖에서는 리전이 절대 울리지 않고, 크로스페이드 구간에서는 두 레이어가 비례해 울립니다.
+  \item \textbf{트리거 모드와 키스위치}: \texttt{trigger}는 다섯 값입니다 -- \texttt{attack}(기본값, 누를 때), \texttt{release}(뗄 때, 서스테인 페달을 밟는 중이면 페달을 뗄 때까지 지연), \texttt{release\_key}(뗄 때, 페달 무시), \texttt{first}(다른 음을 누르지 않은 채 누를 때), \texttt{legato}(다른 음을 누른 채 누를 때). 키스위치 오피코드 \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}(기본값 0)/\texttt{sw\_hikey}(기본값 127)/\texttt{sw\_down}/\texttt{sw\_up}은 파싱되지만 실행 중 전환은 아직 연결되지 않았습니다: 전환 키를 눌러도 주법이 바뀌지 않습니다. \texttt{sw\_down}을 쓴 리전, 또는 \texttt{sw\_last}가 \texttt{sw\_default}와 다른(\texttt{sw\_default} 누락 포함) 리전은 절대 울리지 않으며, \texttt{sw\_last}가 \texttt{sw\_default}와 같은 기본 주법(또는 \texttt{sw\_up}만 있는 경우)만 들립니다. 따라서 Yeban에서 키스위치 라이브러리는 기본 주법만 재생합니다 -- 조작 실수가 아닙니다.
+  \item \textbf{배타 그룹과 폴리포니 상한}: \texttt{group}은 리전을 그룹에 배정하고, \texttt{off\_by}는 이 리전이 울릴 때 멈추는 그룹을 지정합니다(\texttt{off\_by=0}은 아무것도 멈추지 않음). 열린/닫힌 하이햇의 전형적인 쌍입니다. \texttt{note\_polyphony}는 그룹 내 같은 음높이의 동시 발음 수를, \texttt{polyphony}는 그룹 전체를 제한하며, 둘 다 0이거나 없으면 무제한입니다. 이는 리전 수준 제한으로, 가득 차면 오래된 보이스를 빼앗는 트랙당 16보이스 풀과는 별개입니다.
+\end{itemize}
+
 \subsection{MPC: 샘플링은 사운드 팩이 아니다}
 
 Akai와 Roger Linn은 1988년에 MPC60을 발표했습니다. 12비트 샘플링, 벨로시티 감지 16패드, 내장 시퀀서와 스윙을 갖춘 악기였습니다. DJ Premier, Pete Rock, J Dilla 모두 오랜 경력 동안 MPC 시리즈를 사용했는데, 음악을 바꾼 것은 「샘플링할 수 있다」는 사실 자체가 아니라 샘플링·연주·시퀀싱이 하나의 악기로 결합되었다는 점이었습니다.
@@ -157,6 +168,7 @@ Yeban은 프로젝트 디렉터리 외부에 단일 샘플 라이브러리 루�
   \item \textbf{벨로시티 반응이 어색함}: \texttt{amp\_veltrack}과 \texttt{amp\_velcurve\_N}을 확인하세요. 모든 라이브러리가 0–127을 선형으로 매핑하지는 않습니다.
   \item \textbf{컴퓨터를 바꾼 뒤 무음이 됨}: 라이브러리 루트 경로가 바뀌었는지, 프로젝트가 상대 경로를 저장하는지 아니면 라이브러리 외부의 절대 경로를 저장하는지 확인하세요.
   \item \textbf{라이브러리를 설치했는데 목록이 비어 있음}: 「Verify sample library」를 클릭해 루트가 쓰기 가능하고 패키지가 완전한지 확인하세요. 빈 목록을 「악기 없음」으로 오해하지 마세요.
+  \item \textbf{키스위치 라이브러리가 한 주법만 울리거나 전혀 울리지 않음}: 실행 중 키스위치 전환이 아직 연결되지 않아 전환 키는 효과가 없고 \texttt{sw\_default} 주법만 울립니다. 릴리스 샘플(\texttt{trigger=release}/\texttt{release\_key})은 건반을 뗄 때 울리므로 누르는 동안의 무음은 정상입니다.
 \end{enumerate}
 
 \section{실습}

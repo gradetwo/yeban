@@ -67,6 +67,17 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 
 ベロシティ応答は \texttt{amp\_veltrack}（既定 100\%、範囲 $-100$–$100$）と任意の \texttt{amp\_velcurve\_N} ポイント表によって決まり、鍵盤位置に応じた音量変化は \texttt{amp\_keytrack}（既定 0 dB/key、範囲 $-96$–$12$）で決まる。多くのライブラリではどちらも変更不要である。特定のベロシティレイヤー全体が大きすぎる・小さすぎるときは、まずライブラリ側を確認したうえで Yeban 側の調整を検討すること。
 
+\subsection{マッピング既定値、ラウンドロビン、クロスフェードとキースイッチ}
+
+\begin{itemize}
+  \item \textbf{既定値と \texttt{key=} の略記}：\texttt{lokey}/\texttt{hikey} の既定値は 0/127、\texttt{lovel}/\texttt{hivel} は 0/127、\texttt{pitch\_keycenter} は 60、\texttt{lochan}/\texttt{hichan} は 1/16。\texttt{sample} だけを書いたリージョンは全鍵・全ベロシティで発音する。\texttt{key=} は一度に三つを派生させる：\texttt{lokey}、\texttt{hikey}、\texttt{pitch\_keycenter} がすべてその値になる（明示的に書いたオペコードが優先）。\texttt{key=-1} のリージョンはノートでは発音しない。
+  \item \textbf{ピッチ追従}：\texttt{pitch\_keytrack} の既定値は 1 鍵あたり 100 セント（ルートから 1 鍵ごとに半音）。0 にすると全鍵が同じ音高になる。\texttt{transpose} は $-127$--$127$ 半音、\texttt{tune} は $-100$--$100$ セント。\texttt{amp\_keytrack} は \texttt{amp\_keycenter}（既定値 60）を錨として鍵盤位置で音量を増減させる。
+  \item \textbf{ラウンドロビンとランダムゲート}：\texttt{seq\_position}/\texttt{seq\_length} の既定値はどちらも 1 で、\texttt{seq\_length=1} はラウンドロビンに参加しない。音高ごとに独立したカウンタ（occurrence）があり、現在の位置はカウンタを \texttt{seq\_length} で割った余りに 1 を足したもの。\texttt{seq\_position} がその位置に等しいリージョンだけが鳴る。どのリージョンも位置に合わなければ、無音ではなく最初のラウンドロビン・リージョンが代替として鳴る。\texttt{lorand}/\texttt{hirand} はランダムゲートで、\texttt{rand} が $[\texttt{lorand},\texttt{hirand})$ に入ったときだけ鳴る。その \texttt{rand} は occurrence・ノート・チャンネルの決定的ハッシュであり真の乱数ではないため、オフラインレンダリングは再現可能。\texttt{amp\_random} と \texttt{offset\_random} は同じ発音で同じ \texttt{rand} を共有する。
+  \item \textbf{クロスフェード}：\texttt{xfin\_*}/\texttt{xfout\_*} は鍵盤位置・ベロシティ・CC の三軸・両方向でリージョンの音量をスケールする（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} と対応する \texttt{xfout\_} 形式）。カーブ \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} は \texttt{gain} か \texttt{power} を取り、既定値は \texttt{power}。端点の既定値はフェードイン 0/0、フェードアウト 127/127 で、範囲を広げなければ何も起きない。クロスフェードはレイヤーを滑らかに混ぜる。\texttt{lovel}/\texttt{hivel} の硬い境界とは対照的で、硬い境界の外ではリージョンは決して発音せず、クロスフェード区間では両レイヤーが比例して鳴る。
+  \item \textbf{トリガーモードとキースイッチ}：\texttt{trigger} は五値——\texttt{attack}（既定値、押鍵時）、\texttt{release}（離鍵時、サステインペダル中はペダルを離すまで遅延）、\texttt{release\_key}（離鍵時、ペダル無視）、\texttt{first}（他の音を押さえていない押鍵時）、\texttt{legato}（他の音を押さえている押鍵時）。キースイッチの \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}（既定値 0）/\texttt{sw\_hikey}（既定値 127）/\texttt{sw\_down}/\texttt{sw\_up} は解析されるが、実行時の切替はまだ配線されていない：切替キーを押しても奏法は変わらない。\texttt{sw\_down} を書いたリージョン、あるいは \texttt{sw\_last} が \texttt{sw\_default} と異なる（\texttt{sw\_default} 未記載を含む）リージョンは決して鳴らず、\texttt{sw\_last} が \texttt{sw\_default} に等しい既定の奏法（または \texttt{sw\_up} のみ）だけが聞こえる。したがって Yeban ではキースイッチ付きライブラリは既定の奏法しか再生しない——操作ミスではない。
+  \item \textbf{排他グループとポリフォニー上限}：\texttt{group} はリージョンをグループに割り当て、\texttt{off\_by} はこのリージョンが発音時に止めるグループを名指しする（\texttt{off\_by=0} は何も止めない）。開閉ハイハットの定番ペアである。\texttt{note\_polyphony} はグループ内の同一音高の同時発音数を、\texttt{polyphony} はグループ全体を制限し、どちらも 0 または未記載で無制限。これはリージョンレベルの制限であり、満杯時に古いボイスを奪うトラックあたり 16 ボイスのプールとは別物である。
+\end{itemize}
+
 \subsection{MPC：サンプリングは「音色パック」ではない}
 
 Akai と Roger Linn は 1988 年に MPC60 を世に出した。12 ビットサンプリング、16 個のベロシティ対応パッド、内蔵シーケンサーとスイングを備えていた。DJ Premier、Pete Rock、J Dilla はいずれも長年にわたり MPC シリーズを愛用した。音楽を変えたのは「サンプリングできること」そのものではなく、サンプリング・演奏・シーケンスが 1 台の楽器になった点にある。
@@ -156,6 +167,7 @@ Yeban はプロジェクトディレクトリの外側に単一のサンプル�
   \item \textbf{ベロシティの反応がおかしい}：\texttt{amp\_veltrack} と \texttt{amp\_velcurve\_N} を確認する。すべてのライブラリが 0–127 を線形に写像しているわけではない。
   \item \textbf{PC を替えたら無音になった}：ライブラリ・ルートが移動していないか、プロジェクトが相対パスではなくライブラリ外の絶対パスを保存していないか確認する。
   \item \textbf{ライブラリは導入済みなのに一覧が空}：「サンプルライブラリを検証」をクリックし、ルートが書き込み可能でパックが完全か確認する。空一覧を「楽器が存在しない」と早合点してはならない。
+  \item \textbf{キースイッチ付きライブラリが一つの奏法しか鳴らない、または全く鳴らない}：実行時のキースイッチ切替はまだ配線されていないため切替キーは無効で、\texttt{sw\_default} の奏法だけが鳴る。リリースサンプル（\texttt{trigger=release}/\texttt{release\_key}）は離鍵時に鳴るので、押鍵中の無音は正常である。
 \end{enumerate}
 
 \section{ハンズオン演習}

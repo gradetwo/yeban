@@ -67,6 +67,17 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
 
 力度响应由 \texttt{amp\_veltrack}（默认 100\%，范围 $-100$–$100$）和可选的 \texttt{amp\_velcurve\_N} 点表决定；键位响度由 \texttt{amp\_keytrack}（默认 0 dB/键，范围 $-96$–$12$）决定。多数音库不需要改这两项；若同一力度层整体过响或过轻，先查库本身的设置，再考虑在夜半侧改。
 
+\subsection{映射缺省、轮替、交叉淡化与奏法切换}
+
+\begin{itemize}
+  \item \textbf{映射缺省与 \texttt{key=} 简写}：\texttt{lokey}/\texttt{hikey} 缺省 0/127，\texttt{lovel}/\texttt{hivel} 缺省 0/127，\texttt{pitch\_keycenter} 缺省 60，\texttt{lochan}/\texttt{hichan} 缺省 1/16；只写 \texttt{sample} 的区域全键、全力度触发。\texttt{key=} 一写三派生：\texttt{lokey}、\texttt{hikey}、\texttt{pitch\_keycenter} 同取该值（显式写出的同名 opcode 优先）；\texttt{key=-1} 的区域不由音符触发。
+  \item \textbf{移调跟踪}：\texttt{pitch\_keytrack} 缺省 100 音分/键（离根音每键升一个半音），写 0 则全键同音高；\texttt{transpose} 为 $-127$--$127$ 半音，\texttt{tune} 为 $-100$--$100$ 音分；\texttt{amp\_keytrack} 以 \texttt{amp\_keycenter}（缺省 60）为锚点按键盘位置增减响度。
+  \item \textbf{轮替与随机门}：\texttt{seq\_position}/\texttt{seq\_length} 缺省均为 1，\texttt{seq\_length=1} 不参与轮替；每个音高有独立的触发计数（occurrence），本次位置为计数对 \texttt{seq\_length} 取模加一，只有 \texttt{seq\_position} 等于该位置的区域发声；若没有任何区域对上该位置，第一个轮替区域兜底发声，不会静默。\texttt{lorand}/\texttt{hirand} 是随机门：仅当 \texttt{rand} 落入 $[\texttt{lorand},\texttt{hirand})$ 才发声；\texttt{rand} 由 occurrence、音高与通道确定性哈希派生，不是真随机，离线重渲染结果可复现；\texttt{amp\_random} 与 \texttt{offset\_random} 共用同一次触发的同一 \texttt{rand}。
+  \item \textbf{交叉淡化}：\texttt{xfin\_*}/\texttt{xfout\_*} 在键位、力度、CC 三轴两方向缩放区域音量（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} 及对应的 \texttt{xfout\_} 形式）；曲线 \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} 取 \texttt{gain} 或 \texttt{power}，缺省 \texttt{power}；端点缺省淡入 0/0、淡出 127/127，不写宽区间就不生效。用途是层间平滑过渡，与 \texttt{lovel}/\texttt{hivel} 的硬边界对照：硬边界外完全不触发，交叉淡化区内两层按比例叠加。
+  \item \textbf{触发方式与奏法切换（keyswitch）}：\texttt{trigger} 五值——\texttt{attack}（缺省，按下触发）、\texttt{release}（松键触发，延音踏板踩下时推迟到松踏板）、\texttt{release\_key}（松键触发，不理延音踏板）、\texttt{first}（按下且无其它音按住时触发）、\texttt{legato}（按下且有其它音按住时触发）。keyswitch 的 \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}（缺省 0）/\texttt{sw\_hikey}（缺省 127）/\texttt{sw\_down}/\texttt{sw\_up} 会被解析，但运行时切换尚未接线：按切换键不会改变奏法；写了 \texttt{sw\_down}、或 \texttt{sw\_last} 与 \texttt{sw\_default} 不同（包括没写 \texttt{sw\_default}）的区域恒不发声，只有 \texttt{sw\_last} 等于 \texttt{sw\_default} 的默认奏法（或仅写 \texttt{sw\_up}）能响。带奏法切换的库在夜半里只能听到默认奏法，这不是操作错误。
+  \item \textbf{独占组与复音上限}：\texttt{group} 给区域编组，\texttt{off\_by} 写明本区域触发时关掉哪个组的声部（\texttt{off\_by=0} 不关任何组），常用于踩镲开闭互斥；\texttt{note\_polyphony} 限同一音高同一组的同时发声数，\texttt{polyphony} 限整个组的总发声数，两者写 0 或不写都不限制。这是区域级限制，与每轨 16 声部池满时窃取旧声部是两回事。
+\end{itemize}
+
 \subsection{MPC：采样不是音色包}
 
 Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度感应打击垫、内置音序与 swing。DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；它真正改变音乐的地方，不是“能采样”，而是把采样、演奏与音序做成了同一件乐器。
@@ -157,6 +168,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
   \item \textbf{力度变化很怪}：查 \texttt{amp\_veltrack} 与 \texttt{amp\_velcurve\_N}；不是所有库都按 0–127 线性。
   \item \textbf{换电脑后无声}：查库根是否移动、工程里存的是相对路径还是库外绝对路径。
   \item \textbf{装了采样库但列表空}：先点“校验采样库”，看库根是否可写、包是否完整；不要把空列表当成“没有音源”。
+  \item \textbf{带奏法切换的库只有一种奏法或干脆无声}：keyswitch 运行时切换尚未接线，按切换键无效，只有 \texttt{sw\_default} 对应的默认奏法能响；释放采样（\texttt{trigger=release}/\texttt{release\_key}）要松键才响，按下时没声音是正常口径。
 \end{enumerate}
 
 \section{动手练习}
