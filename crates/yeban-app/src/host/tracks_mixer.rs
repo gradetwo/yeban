@@ -3672,7 +3672,12 @@ pub(super) fn commit_mixer_pan(
         new_val: new_pan,
     }];
     let mut is_auto_record = false;
-    if matches!(target, MixerTarget::Track { .. }) && ui.get_playing() {
+    // T-FIX-2016743（裁决 3931 F-01）：武装 Touch 泳道在停止态的 UIA 写入也必须
+    // 生成 touch 点位。`track_pan_values`（UIA 读回源）恒取自动化求值，旧代码只在
+    // 播放中写点位，停止时仅提交静态值，读回仍为旧自动化值而名称已是新值，造成
+    // name/value 分叉。`record_automation_touch_ops` 本身只在写模式非 Off 时出点，
+    // 未武装轨不受影响。
+    if matches!(target, MixerTarget::Track { .. }) {
         let tick = playhead_tick(ui);
         let auto_ops = port
             .with_project(|project| {
