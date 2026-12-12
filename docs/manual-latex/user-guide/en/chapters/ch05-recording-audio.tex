@@ -49,6 +49,15 @@ There is no input-gain control on the recording panel or in Settings $\to$ Audio
 adjust gain at the channel strip's input gain (the \texttt{input\_gain\_db} parameter of the first device on the track that exposes it; it does not sit at the head of the insert chain — the sample delay stage comes before it).
 This control exists only when the track has a Channel Strip device; a track without one has no input-gain control.
 
+adjust gain at the channel strip's input gain (the first stage of the insert chain).
+\paragraph{Input-gain range and clamping}
+
+The channel strip's input gain (\texttt{input\_gain\_db}) accepts only $-60$ to $+24$ dB. A value outside that range is not rejected: it is \textbf{clamped to the nearest bound}, takes effect at the clamped value, and the panel reports that the input gain was out of range and has been clamped. Only text that is not a number at all is rejected outright, leaving the previous value untouched. The recording panel and Settings $\to$ Audio... still have no such control; this range is the channel strip's rule, not the recording panel's.
+
+\paragraph{The monitor bar's two bus states and its retry button}
+
+Besides the switch and the level, the monitor bar carries two readings driven by the engine: the engine bus is connected, meaning the monitor tap really has an input bus; or the engine bus is not connected, meaning the engine exposes no input bus, so monitoring stays silent and the bar's level reflects only the local input device rather than anything sent into the engine. The retry button appears in exactly two states: the input device is unavailable (the reading prepends that state to the device's own error text), and the input device has been lost. Clicking it reopens the input. It does \textbf{not} appear when the bus is missing, nor when monitoring is on but no audio track is armed: neither of those has a device to reopen.
+
 \paragraph{About input monitoring: the engine has a path, and the monitor bar has a switch}
 The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. The switch on the input monitor bar is wired up and defaults to off; the armed state is derived from the armed audio tracks (any armed track counts) — the switch itself does not follow the armed tracks. Turning it on enables the resident probe and level meter; with a track armed and the device present, the input is audible through the monitor bus, and with nothing armed you see the level but hear no input. To confirm the input carries a signal, watch the monitor bar's resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
 
