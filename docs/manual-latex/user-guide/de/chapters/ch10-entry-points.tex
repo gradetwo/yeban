@@ -91,9 +91,7 @@ und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steu
 Produktoberfläche; sie existiert nur als Beispielprogramm —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sieben Schalter, sechs
 Exit-Codes, eine maschinenlesbare \texttt{BENCH}-Zeile); Einschränkungen und rote Linien stehen in
-Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert vier Werte über MCP stage 29:
-\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert drei camelCase-Werte über MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, dazu eine Quellenmarkierung \texttt{pdcSource}; die engine-interne Ausrichtungszahl \texttt{pdc\_alignment\_frames} gelangt nicht ins MCP-JSON.
 
 \subsection{Version, Lizenz und ``Über''}
 

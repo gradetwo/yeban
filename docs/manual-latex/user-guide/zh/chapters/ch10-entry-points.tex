@@ -85,9 +85,7 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 
 \textbf{开发者测量腿与 PDC 读数}：往返延迟的测量腿不进产品界面，只以示例程序存在——
 \texttt{cargo run -p yeban-engine --example measure_latency -- --loopback}（七个开关、六种退出码、
-一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿的四个读数
-\texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、\texttt{pdc\_compensated\_nodes}、
-\texttt{pdc\_edge\_compensation\_max} 经 MCP stage 29 暴露。
+一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿经 MCP stage 29 暴露三个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
 
 \subsection{版本、许可证与「关于」}
 

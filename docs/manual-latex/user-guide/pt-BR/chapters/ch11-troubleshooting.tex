@@ -181,9 +181,7 @@ existe com buffer de quadros fixos e taxa acima de 0; caso contrário a barra mo
 e canais sem milissegundos de buffer. Os tamanhos de buffer são exatamente seis: 64, 128, 256, 512,
 1024 e 2048 quadros.
 
-A compensação de latência de plugins expõe quatro leituras via MCP stage 29:
-\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+A compensação de latência de plugins expõe três leituras camelCase via MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, mais um marcador de origem \texttt{pdcSource}; a contagem interna de alinhamento do motor \texttt{pdc\_alignment\_frames} não entra no JSON do MCP.
 Tocar na linha do buffer na barra de transporte alterna a quente apenas entre os quatro tamanhos 64/128/512/2048; os tamanhos 256/1024 só podem ser escolhidos no painel de configurações.
 
 O botão de threads paralelas do painel percorre seis ajustes: Automático, Thread única, 1 núcleo, 2 núcleos, 4 núcleos e 8 núcleos; o padrão é Automático, e o motor decide pelo número de núcleos da máquina. A escolha é salva como \texttt{audio\_parallel\_workers} e enviada ao motor imediatamente, sem reiniciar. Ajustes altos deixam a renderização multipista usar mais núcleos, mas com buffers pequenos também estalam mais pela variação de escalonamento; se ouvir estalos, desça um ajuste ou volte ao Automático, e faça o mesmo se a carga de CPU estiver alta demais e o buffer não puder crescer mais. Editando \texttt{settings.json} à mão dá para escrever valores que o painel não alcança (por exemplo 3 núcleos; faixa aceita 0--64), e o rótulo mostra esse número de núcleos como está; clicar no botão a partir daí volta ao ajuste de thread única.

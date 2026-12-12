@@ -180,9 +180,7 @@ exists only when the buffer is a fixed frame count and the sample rate is above 
 status line has device, rate and channels but no buffer milliseconds. Buffer sizes come in exactly
 six steps: 64, 128, 256, 512, 1024, 2048 frames.
 
-Plugin delay compensation exposes four readings through MCP stage 29:
-\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+Plugin delay compensation exposes three camelCase readings through MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus a source marker \texttt{pdcSource}; the engine-internal alignment count \texttt{pdc\_alignment\_frames} does not enter the MCP JSON.
 \begin{table}[htbp]
 \centering
 \small

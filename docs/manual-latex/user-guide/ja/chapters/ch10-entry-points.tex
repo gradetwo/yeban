@@ -90,9 +90,7 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 サンプルプログラムとしてのみ存在します —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback}（スイッチ七つ、終了コード
 六種、機械可読な \texttt{BENCH} 一行）。但し書きとレッドラインは第~\ref{ch:troubleshooting}~章に
-あります。プラグイン遅延補償は MCP stage 29 経由で四つの読みを出します：
-\texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、
-\texttt{pdc\_compensated\_nodes}、\texttt{pdc\_edge\_compensation\_max}。
+あります。プラグイン遅延補償は MCP stage 29 経由で camelCase の読みを三つ出します：\texttt{pdcChainCompensationMax}、\texttt{pdcCompensatedNodes}、\texttt{pdcEdgeCompensationMax}、加えて出典マーカー \texttt{pdcSource}。エンジン内部の整列フレーム数 \texttt{pdc\_alignment\_frames} は MCP JSON には入りません。
 
 \subsection{バージョン・ライセンス・「バージョン情報」}
 

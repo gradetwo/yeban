@@ -182,9 +182,7 @@ lectura si el búfer es de tramas fijas y la frecuencia es mayor que 0; si no, l
 dispositivo, frecuencia y canales sin milisegundos de búfer. Los tamaños de búfer son exactamente
 seis: 64, 128, 256, 512, 1024 y 2048 tramas.
 
-La compensación de latencia de complementos expone cuatro lecturas por MCP stage 29:
-\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+La compensación de latencia de complementos expone tres lecturas camelCase por MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, más un marcador de origen \texttt{pdcSource}; el conteo interno de alineación del motor \texttt{pdc\_alignment\_frames} no entra en el JSON de MCP.
 
 El botón de hilos paralelos del panel recorre seis ajustes: Automático, Un solo hilo, 1 núcleo, 2 núcleos, 4 núcleos y 8 núcleos; el valor por defecto es Automático, y el motor decide según los núcleos de la máquina. La elección se guarda como \texttt{audio\_parallel\_workers} y se envía al motor de inmediato, sin reiniciar. Los ajustes altos dejan que la renderización multipista use más núcleos, pero con búferes pequeños también crepitan más por la fluctuación de planificación; si oyes crepitaciones, baja un ajuste o vuelve a Automático, y haz lo mismo si la carga de CPU es demasiado alta y el búfer no puede crecer más. Editando \texttt{settings.json} a mano se pueden escribir valores que el panel no alcanza (por ejemplo 3 núcleos; rango aceptado 0--64), y la etiqueta muestra ese número de núcleos tal cual; al pulsar el botón desde ahí se vuelve al ajuste de un solo hilo.
 

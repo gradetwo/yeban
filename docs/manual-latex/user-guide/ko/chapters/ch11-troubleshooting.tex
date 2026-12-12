@@ -156,9 +156,7 @@ $5$ 쓸 만한 판독을 얻지 못함. 판정은 네 가지: \texttt{within-tar
 0보다 클 때만 값이 있고, 그 밖에는 장치·레이트·채널만 보이며 버퍼 밀리초는 없습니다. 버퍼 단계는 정확히
 여섯 가지: 64, 128, 256, 512, 1024, 2048 프레임입니다.
 
-플러그인 지연 보상은 MCP stage 29를 통해 네 가지 판독을 노출합니다:
-\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+플러그인 지연 보상은 MCP stage 29를 통해 camelCase 판독 세 가지를 노출합니다: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, 여기에 출처 표시 \texttt{pdcSource}가 더해집니다. 엔진 내부 정렬 프레임 수 \texttt{pdc\_alignment\_frames}는 MCP JSON에 들어가지 않습니다.
 \begin{table}[htbp]
 \centering
 \small

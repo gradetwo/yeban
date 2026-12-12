@@ -157,9 +157,7 @@ DAC/ADC のアナログ段は\textbf{含まない}）。仮想ループバック
 サンプルレートが 0 より大きいときだけ値があり、それ以外はデバイス・レート・チャンネルのみで
 バッファミリ秒は出ません。バッファ段はちょうど六つ：64、128、256、512、1024、2048 フレームです。
 
-プラグイン遅延補償は MCP stage 29 経由で四つの読みを出します：
-\texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、
-\texttt{pdc\_compensated\_nodes}、\texttt{pdc\_edge\_compensation\_max}。
+プラグイン遅延補償は MCP stage 29 経由で camelCase の読みを三つ出します：\texttt{pdcChainCompensationMax}、\texttt{pdcCompensatedNodes}、\texttt{pdcEdgeCompensationMax}、加えて出典マーカー \texttt{pdcSource}。エンジン内部の整列フレーム数 \texttt{pdc\_alignment\_frames} は MCP JSON には入りません。
 
 パネルの並列ワーカーボタンは 6 段階を循環します：自動、シングルスレッド、1 コア、2 コア、4 コア、8 コアです。既定は自動で、エンジンがマシンのコア数から決めます。選択は \texttt{audio\_parallel\_workers} として保存され、再起動なしに即座にエンジンへ渡されます。段階が高いほどマルチトラックのレンダリングは多くのコアを使えますが、小さいバッファではスケジューリングの揺れでプチプチ音も出やすくなります。プチプチ音が出たら段階を下げるか自動に戻し、CPU 負荷が高すぎてバッファもこれ以上大きくできない場合も同様です。\texttt{settings.json} を手で編集するとパネルでは到達できない値（たとえば 3 コア、受け付け範囲 0--64）も書け、ラベルにはそのコア数がそのまま表示されます。その状態でボタンを押すとシングルスレッド段階に戻ります。
 

@@ -144,13 +144,16 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 \section{旁通、延迟报告与离线处理}
 
 \begin{itemize}
-  \item \textbf{CLAP 声明延迟恒为 0。} CLAP 装载验证激活后停用时把延迟清零，面板随后才读 \texttt{latency\_samples} 落工程，故 CLAP 设备声明延迟恒 0、设备卡恒显“延迟 0 采样”，实时与离线 PDC 都不补偿 CLAP 延迟；VST3 停用不清零，声明正常。带前瞻或过采样的 CLAP 效果器会与其它轨错位。
+  \item \textbf{CLAP 声明延迟在激活时读入。} CLAP 装载验证激活时经 \texttt{clap.latency} 扩展读入声明延迟，停用不清零，面板随后读 \texttt{latency\_samples} 落工程，与 VST3 同语义，实时与离线 PDC 都按声明值补偿。插件缺 \texttt{clap.latency} 扩展时延迟未知：保留上次成功上报值，从未上报则登记 0 冒充真实值，告警只写 stderr、不进界面；只有此时带前瞻或过采样的 CLAP 效果器才会与其它轨错位。
   \item \textbf{延迟是装载时刻的 48 kHz 快照，永不刷新。} 验证激活固定 48 kHz、4096 帧；工程采样率不同、插件内部模式改变、状态恢复后延迟变化，都没有回写路径，CLAP 的 \texttt{request\_restart} 是空操作。MCP 面上 \texttt{latencySamples} 可手写修正；\texttt{totalLatencySamples} 只加声明值（含旁通设备），不含推导延迟。
   \item \textbf{离线处理不通知插件离线模式，尾长不查询。} VST3 离线导出与预览的 \texttt{process\_mode} 恒为实时模式（\texttt{kRealtime}），CLAP 无 render 扩展，宿主不查 tail。带离线高质量档的插件导出时不会切档；混响、延迟类插件的尾巴在导出终点之后不另行延长，尾音按工程时长截断。
   \item \textbf{旁通与 PDC 联动。} 旁通一台设备同时把它的声明延迟与推导延迟移出 PDC，其余轨的补偿随之改变。外部乐器要分两种情况读：第一台生效时第二台不会顶替；第一台被旁通时，第二台非旁通带绑定乐器在离线成为宿主。
   \item \textbf{旁通自动化与插件自带 bypass 缺席。} 旁通位不可录自动化，插件内部的 bypass 参数不暴露；MCP 里逐台旁通的字段名是 \texttt{bypassed}。
   \item \textbf{预制旁通不是逐台旁通。} \texttt{yeban\_preset\_bypass} 恢复应用预制前的快照并移除预制设备槽，与逐台设备的旁通位无关。
   \item \textbf{插件块上限 8192 帧。} 离线插件处理单块不超过 8192 帧。
+  \item \textbf{没有全局 PDC 开关。} 无全局 PDC 开/关、无 constrain-delay、无低延迟监听模式；想去掉某台设备的补偿延迟，唯一手段是旁通或移除该设备。
+  \item \textbf{实时 VST3 实际延迟可与 PDC 计划静默分叉。} 实时实际延迟是插件自报值加一块传输延迟（128 帧）；PDC 计划按装载时落工程的声明值 \texttt{latency\_samples} 计算。声明值与实时自报值不一致时无告警，补偿仍按声明值走，实际听感可错位。
+  \item \textbf{设备卡延迟读数不等于有效补偿。} 外部设备卡恒显声明值「延迟 N 采样」，旁通、未执行或第二台未胜出的设备也照显；内建设备的推导延迟在卡上显示为空。读数与当前是否参与 PDC 是两回事。
 \end{itemize}
 
 \section{扫描口径、失败台账与禁用表}

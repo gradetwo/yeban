@@ -96,10 +96,7 @@ desactivadas por defecto y solo se compilan cuando se solicitan. Hay una tercera
 forma parte de la interfaz del producto; solo existe como programa de ejemplo —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (siete opciones, seis
 códigos de salida, una línea \texttt{BENCH} legible por máquina); sus salvedades y líneas rojas están
-en el capítulo~\ref{ch:troubleshooting}. La compensación de latencia de complementos expone cuatro
-lecturas por MCP stage 29: \texttt{pdc\_alignment\_frames},
-\texttt{pdc\_chain\_compensation\_max}, \texttt{pdc\_compensated\_nodes},
-\texttt{pdc\_edge\_compensation\_max}.
+en el capítulo~\ref{ch:troubleshooting}. La compensación de latencia de complementos expone tres lecturas camelCase por MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, más un marcador de origen \texttt{pdcSource}; el conteo interno de alineación del motor \texttt{pdc\_alignment\_frames} no entra en el JSON de MCP.
 
 \subsection{Versión, licencia y ``Acerca de''}
 

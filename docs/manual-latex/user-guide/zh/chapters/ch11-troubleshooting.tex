@@ -158,9 +158,7 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 状态行里的缓冲毫秒取自 \texttt{nominal\_latency\_ms}：只有缓冲为固定帧且采样率大于 0 才有这个读数，
 否则状态行只有设备/采样率/声道，没有缓冲毫秒。缓冲档位恰好六档：64、128、256、512、1024、2048 帧。
 
-内部延迟补偿的四个读数（经 MCP stage 29 暴露）：\texttt{pdc\_alignment\_frames}（对齐帧数）、
-\texttt{pdc\_chain\_compensation\_max}（下游求和式补偿的最大值）、\texttt{pdc\_compensated\_nodes}
-（补偿量大于 0 的节点数）、\texttt{pdc\_edge\_compensation\_max}（单边补偿的最大值）。
+内部延迟补偿经 MCP stage 29 暴露三个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
 \begin{table}[htbp]
 \centering
 \small

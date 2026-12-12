@@ -92,9 +92,7 @@ ignorância silenciosa. Exportações experimentais como \texttt{--export-als} e
 faz parte da interface do produto; existe apenas como programa de exemplo —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sete opções, seis códigos
 de saída, uma linha \texttt{BENCH} legível por máquina); suas ressalvas e linhas vermelhas estão no
-capítulo~\ref{ch:troubleshooting}. A compensação de latência de plugins expõe quatro leituras via MCP
-stage 29: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+capítulo~\ref{ch:troubleshooting}. A compensação de latência de plugins expõe três leituras camelCase via MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, mais um marcador de origem \texttt{pdcSource}; a contagem interna de alinhamento do motor \texttt{pdc\_alignment\_frames} não entra no JSON do MCP.
 
 \subsection{Versão, licença e ``Sobre''}
 

@@ -91,9 +91,7 @@ by default and only compile when requested. There is a separate third gate: the 
 the product UI; it exists only as an example binary —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (seven switches, six exit
 codes, one machine-readable \texttt{BENCH} line); its caveats and red lines are in
-chapter~\ref{ch:troubleshooting}. Plugin delay compensation exposes four readings through MCP stage 29:
-\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+chapter~\ref{ch:troubleshooting}. Plugin delay compensation exposes three camelCase readings through MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus a source marker \texttt{pdcSource}; the engine-internal alignment count \texttt{pdc\_alignment\_frames} does not enter the MCP JSON.
 
 \subsection{Version, licence and ``About''}
 

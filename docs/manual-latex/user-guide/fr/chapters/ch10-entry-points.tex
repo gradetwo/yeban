@@ -91,9 +91,7 @@ par défaut et compiler uniquement sur demande. Il existe une troisième porte d
 pas partie de l'interface du produit ; elle n'existe que comme programme d'exemple —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sept options, six codes
 de sortie, une ligne \texttt{BENCH} lisible par machine) ; ses réserves et lignes rouges sont au
-chapitre~\ref{ch:troubleshooting}. La compensation de latence des greffons expose quatre lectures via
-MCP stage 29 : \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+chapitre~\ref{ch:troubleshooting}. La compensation de latence des greffons expose trois lectures camelCase via MCP stage 29 : \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus un marqueur de source \texttt{pdcSource} ; le compte d'alignement interne au moteur \texttt{pdc\_alignment\_frames} n'entre pas dans le JSON MCP.
 
 \subsection{Version, licence et « À propos »}
 

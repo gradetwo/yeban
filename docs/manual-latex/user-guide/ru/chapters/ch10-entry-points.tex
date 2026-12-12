@@ -93,9 +93,7 @@ MCP-связанная возможность \texttt{in-process-mcp} включ
 входит в интерфейс продукта, она существует только как пример программы —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (семь ключей, шесть кодов
 выхода, одна машиночитаемая строка \texttt{BENCH}); оговорки и красные линии — в
-главе~\ref{ch:troubleshooting}. Компенсация задержки плагинов отдаёт четыре показателя через MCP
-stage 29: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+главе~\ref{ch:troubleshooting}. Компенсация задержки плагинов отдаёт три показателя camelCase через MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, плюс маркер источника \texttt{pdcSource}; внутренняя для движка величина выравнивания \texttt{pdc\_alignment\_frames} в MCP JSON не входит.
 
 \subsection{Версия, лицензия и «О программе»}
 

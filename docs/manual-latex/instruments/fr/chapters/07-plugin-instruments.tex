@@ -36,15 +36,15 @@ Il y a deux entrées : le bouton « 插件 » dans la barre d'outils/onglets du 
 \small
 \begin{tabular}{@{}p{0.20\linewidth}p{0.30\linewidth}p{0.20\linewidth}p{0.24\linewidth}@{}}
 \hline
-Control & Purpose & Value & Note \\
+Contrôle & Rôle & Valeur & Note \\
 \hline
-Extra scan dirs & Append to default search paths & Multiple, separated by \texttt{;} & Affects scanning only; loading still passes the path gate \\
-Scan & Read local VST3/CLAP plugins, one row per class & — & Bad plugins stay as red failure rows; the panel is not aborted \\
-Row & One class per row & Class/\allowbreak vendor/\allowbreak instrument or effect/\allowbreak ARA/\allowbreak usable & Module-level failure has an empty class name \\
-Load to current track & Validate-load and write a device definition & Usable rows only & Failure text goes to the result line; no default fallback \\
+Répertoires de scan supplémentaires & Ajoutés aux chemins de recherche par défaut & Plusieurs, séparés par \texttt{;} & N'affecte que le scan ; le chargement passe toujours la porte de chemin \\
+Scan & Lit les greffons VST3/CLAP locaux, une ligne par classe & — & Les greffons défectueux restent en lignes d'échec rouges ; le panneau n'est pas interrompu \\
+Ligne & Une classe par ligne & Classe/\allowbreak fournisseur/\allowbreak instrument ou effet/\allowbreak ARA/\allowbreak utilisable & Un échec au niveau module a un nom de classe vide \\
+Charger sur la piste actuelle & Valide le chargement et écrit une définition d'appareil & Lignes utilisables seulement & Le texte d'échec va sur la ligne de résultat ; aucun repli par défaut \\
 \hline
 \end{tabular}
-\caption{Scan and load controls in the plugin panel}
+\caption{Contrôles de scan et de chargement du panneau de greffons}
 \label{tab:plugin-panel-controls}
 \end{table}
 
@@ -117,7 +117,7 @@ La surface timecode des plug-ins est toujours à zéro : Yeban transmet aux plug
 
 \section{Catalogue VST3 sélectionné}
 
-Le panneau propose aussi un « catalogue VST3 sélectionné » : un instantané intégré dans le dépôt \texttt{crates/yeban-app/assets/vst3-catalog.json} (version 1, mis à jour le 2026-11-28, avec 26 entrées), consultable hors ligne ; il ne liste que des plugins gratuits/open source, en dix catégories --- synthétiseur, échantillonneur, boîte à rythmes, réverbération, délai, égaliseur, compresseur, distorsion, modulation, mastering. Les champs \texttt{sha256} et \texttt{size\_bytes} des entrées sont vides : Yeban ne vérifie pas le contenu téléchargé et ne fournit que la page de téléchargement officielle du fabricant ; seul le paquet d'installation est récupéré, et la décision de l'installer et de le vérifier revient à l'opérateur. Yeban ne distribue aucun binaire de plugin. Choisissez une entrée et téléchargez : le paquet d'installation atterrit dans \texttt{vst3-installers} sous le répertoire de cache des démos (Linux par défaut \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers} ; la racine du cache se déplace avec \texttt{YEBAN\_DEMOS\_CACHE} ou \texttt{YEBAN\_DEMOS\_DIR}). Progression, succès et échec apparaissent tous dans la ligne d'état du catalogue ; les échecs sont en ambre (\texttt{Tokens.warn-amber}), jamais avalés. Le catalogue n'existe que dans l'interface graphique ; MCP et TUI ne touchent pas aux VST3. Le téléchargement ne fait que récupérer le paquet d'installation --- installez-le hors de Yeban, puis relancez un scan depuis le panneau.
+Le panneau propose aussi un « catalogue VST3 sélectionné\index{catalogue VST3 sélectionné} » : un instantané intégré dans le dépôt \texttt{crates/yeban-app/assets/vst3-catalog.json} (version 1, mis à jour le 2026-11-28, avec 26 entrées), consultable hors ligne ; il ne liste que des plugins gratuits/open source, en dix catégories --- synthétiseur, échantillonneur, boîte à rythmes, réverbération, délai, égaliseur, compresseur, distorsion, modulation, mastering. Les champs \texttt{sha256} et \texttt{size\_bytes} des entrées sont vides : Yeban ne vérifie pas le contenu téléchargé et ne fournit que la page de téléchargement officielle du fabricant ; seul le paquet d'installation est récupéré, et la décision de l'installer et de le vérifier revient à l'opérateur. Yeban ne distribue aucun binaire de plugin. Choisissez une entrée et téléchargez : le paquet d'installation atterrit dans \texttt{vst3-installers} sous le répertoire de cache des démos (Linux par défaut \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}, macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers} ; la racine du cache se déplace avec \texttt{YEBAN\_DEMOS\_CACHE} ou \texttt{YEBAN\_DEMOS\_DIR}). Progression, succès et échec apparaissent tous dans la ligne d'état du catalogue ; les échecs sont en ambre (\texttt{Tokens.warn-amber}), jamais avalés. Le catalogue n'existe que dans l'interface graphique ; MCP et TUI ne touchent pas aux VST3. Le téléchargement ne fait que récupérer le paquet d'installation --- installez-le hors de Yeban, puis relancez un scan depuis le panneau.
 
 \section{JSFX et injection ysfx}
 
@@ -144,13 +144,16 @@ Les entrées en échec de scan disposent en outre d'un registre propre, \texttt{
 \section{Bypass, rapport de latence et traitement hors ligne}
 
 \begin{itemize}
-  \item \textbf{La latence déclarée CLAP vaut toujours 0.} Après l'activation de validation au chargement, la désactivation met la latence à zéro, et seulement ensuite le panneau lit \texttt{latency\_samples} dans le projet : un appareil CLAP déclare donc toujours 0, sa carte affiche toujours une latence de « 0 échantillon », et ni le PDC temps réel ni le PDC hors ligne ne compensent la latence CLAP ; VST3 ne met pas à zéro à la désactivation et déclare normalement. Un effet CLAP avec lookahead ou suréchantillonnage sera décalé par rapport aux autres pistes.
+  \item \textbf{La latence déclarée CLAP est lue à l'activation.} Lors de la validation au chargement, l'activation lit la latence déclarée via l'extension \texttt{clap.latency} et la désactivation ne l'efface pas ; le panneau lit ensuite \texttt{latency\_samples} dans le projet, avec la même sémantique que VST3, et la PDC temps réel comme hors ligne compensent selon la valeur déclarée. Si un greffon n'a pas l'extension \texttt{clap.latency}, sa latence est inconnue : la dernière valeur rapportée avec succès est conservée, ou 0 est enregistré en se faisant passer pour une vraie valeur s'il n'a jamais rien rapporté, et l'avertissement va uniquement sur stderr, jamais dans l'interface ; c'est seulement alors qu'un effet CLAP avec lookahead ou suréchantillonnage sera décalé par rapport aux autres pistes.
   \item \textbf{La latence est un instantané à 48 kHz pris au chargement, jamais rafraîchi.} La validation active à 48 kHz fixes avec 4096 trames ; une autre fréquence d'échantillonnage du projet, un changement de mode interne ou un changement de latence après restauration d'état n'ont aucun chemin de réécriture, et le \texttt{request\_restart} CLAP est sans effet. Sur la surface MCP, \texttt{latencySamples} peut s'écrire à la main ; \texttt{totalLatencySamples} ne somme que les valeurs déclarées (appareils bypassés inclus), pas la latence dérivée.
   \item \textbf{Le traitement hors ligne ne signale pas le mode hors ligne aux plug-ins et ne demande pas la longueur de queue.} L'export et l'aperçu VST3 hors ligne gardent \texttt{process\_mode} en temps réel (\texttt{kRealtime}), CLAP n'a pas d'extension render et l'hôte ne demande pas le tail. Un plug-in doté d'un mode hors ligne haute qualité ne basculera pas dessus à l'export ; les queues de réverbération et de delay ne sont pas prolongées au-delà du point final d'export et sont coupées à la durée du projet.
   \item \textbf{Le bypass interagit avec le timing PDC.} Bypasser un appareil retire aussi sa latence déclarée et dérivée du PDC, si bien que la compensation des autres pistes change avec lui. Les instruments externes se lisent de deux façons : tant que le premier est actif, le second ne prend jamais le relais ; quand le premier est bypassé, le second instrument lié non bypassé devient l'hôte hors ligne.
   \item \textbf{L'automation de bypass et le bypass propre du plug-in sont absents.} Le drapeau de bypass ne peut pas s'enregistrer en automation, et le paramètre de bypass interne du plug-in n'est pas exposé ; en MCP, le champ de bypass par appareil s'appelle \texttt{bypassed}.
   \item \textbf{Le bypass de preset n'est pas un bypass par appareil.} \texttt{yeban\_preset\_bypass} restaure l'instantané pris avant l'application du preset et retire les emplacements d'appareils du preset ; il est sans rapport avec les drapeaux de bypass par appareil.
   \item \textbf{Le plafond de bloc plug-in est de 8192 trames.} Le traitement plug-in hors ligne ne dépasse jamais 8192 trames par bloc.
+  \item \textbf{Il n'y a pas d'interrupteur PDC global.} Il n'y a ni marche/arrêt global de la PDC, ni constrain-delay, ni mode d'écoute à faible latence ; le seul moyen de retirer le retard compensé d'un appareil est de le contourner (bypass) ou de le retirer.
+  \item \textbf{La latence réelle VST3 en temps réel peut diverger silencieusement du plan PDC.} La latence réelle en temps réel est la valeur auto-rapportée par le greffon plus un bloc de transport (128 trames) ; le plan PDC est calculé à partir du \texttt{latency\_samples} déclaré stocké dans le projet au chargement. Si la valeur déclarée diffère de l'auto-rapport temps réel, aucun avertissement : la compensation suit toujours la valeur déclarée et ce qu'on entend peut être décalé.
+  \item \textbf{La lecture de latence sur la carte n'est pas la compensation effective.} La carte d'un appareil externe affiche toujours la valeur déclarée (« latence N échantillons »), y compris pour les appareils contournés, non exécutés ou seconds perdants ; la latence dérivée des appareils intégrés s'affiche vide sur la carte. La lecture et la participation actuelle à la PDC sont deux choses différentes.
 \end{itemize}
 
 \section{Règles d'analyse, registre d'échecs et table de désactivation}
@@ -200,18 +203,18 @@ Le panneau de presets offre six actions : lister, appliquer, enregistrer sous (a
 \small
 \begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
 \hline
-Section & In-app help anchor \\
+Section & Ancre d'aide intégrée \\
 \hline
-Supported scope & \texttt{plugin-formats} \\
-Entry and scanning & \texttt{plugin-scan} \\
-Load contract & \texttt{plugin-load-contract} \\
+Périmètre pris en charge & \texttt{plugin-formats} \\
+Entrée et scan & \texttt{plugin-scan} \\
+Contrat de chargement & \texttt{plugin-load-contract} \\
 Exécution : lecture temps réel et export hors ligne isolé & \texttt{plugin-execution} \\
-Using the panel & \texttt{plugin-workflow} \\
-ARA is not a plugin instrument & \texttt{plugin-ara-boundary} \\
-Boundaries and risks & \texttt{plugin-limits} \\
+Utiliser le panneau & \texttt{plugin-workflow} \\
+ARA n'est pas un instrument greffon & \texttt{plugin-ara-boundary} \\
+Limites et risques & \texttt{plugin-limits} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 7}
+\caption{Correspondance des rubriques d'aide du chapitre 7}
 \end{table}
 
 \section*{Lectures complémentaires}

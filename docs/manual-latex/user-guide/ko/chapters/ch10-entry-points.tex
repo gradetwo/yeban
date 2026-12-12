@@ -72,9 +72,7 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
 \textbf{개발자 측정 레그와 PDC 판독}: 왕복 레이턴시 측정 레그는 제품 UI에 들어가지 않고 예제
 프로그램으로만 존재합니다 — \texttt{cargo run -p yeban-engine --example measure\_latency --
 --loopback}(스위치 일곱, 종료 코드 여섯, 기계 판독용 \texttt{BENCH} 한 줄). 단서와 레드라인은
-제~\ref{ch:troubleshooting}~장에 있습니다. 플러그인 지연 보상은 MCP stage 29를 통해 네 가지 판독을
-노출합니다: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+제~\ref{ch:troubleshooting}~장에 있습니다. 플러그인 지연 보상은 MCP stage 29를 통해 camelCase 판독 세 가지를 노출합니다: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, 여기에 출처 표시 \texttt{pdcSource}가 더해집니다. 엔진 내부 정렬 프레임 수 \texttt{pdc\_alignment\_frames}는 MCP JSON에 들어가지 않습니다.
 
 \subsection{버전, 라이선스, ``정보''}
 

@@ -179,9 +179,7 @@ Die Puffermillisekunden der Statuszeile stammen aus \texttt{nominal\_latency\_ms
 nur bei fester Puffergröße und Samplerate über 0; sonst zeigt die Zeile Gerät, Rate und Kanäle ohne
 Puffermillisekunden. Puffergrößen gibt es in genau sechs Stufen: 64, 128, 256, 512, 1024, 2048 Frames.
 
-Die Plugin-Latenzkompensation liefert vier Werte über MCP stage 29:
-\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+Die Plugin-Latenzkompensation liefert drei camelCase-Werte über MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, dazu eine Quellenmarkierung \texttt{pdcSource}; die engine-interne Ausrichtungszahl \texttt{pdc\_alignment\_frames} gelangt nicht ins MCP-JSON.
 \begin{table}[htbp]
 \centering
 \small
