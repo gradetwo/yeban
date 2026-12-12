@@ -34,17 +34,20 @@ una vista de canal condensada (insertos, miniatura de EQ, panorama, fader y medi
 Lee el mismo estado del proyecto, así que los valores mostrados coinciden con el mezclador.
 
 Ninguna insignia de la tira de canal informa de la lectura de automatización. La insignia va en cada lane de automatización del arreglo (\texttt{automation.rs}, \texttt{badge\_in}): con la lectura apagada muestra «Lectura apagada»; con un modo de escritura armado añade «$\bullet$ Touch» (o el modo armado). La insignia solo informa del estado y no cambia ningún parámetro. Con la lectura activada, la posición del fader y la lectura en dB vienen del valor de automatización en la cabeza de reproducción; con ella apagada, la lectura sigue siendo el valor estático del proyecto.
+La insignia READ / AUTO de una tira de canal indica si se está leyendo la
+automatización: READ significa que alguna lane de automatización de la pista tiene la lectura activada (read_enabled); AUTO significa que hay lane
+pero la lectura está apagada; sin insignia, la pista aún no tiene lane.
 
 Para que «ajustar mientras escuchas» quede de verdad en el proyecto, mira primero el
-modo de escritura: viene en Off por defecto (sin grabar), y en ese estado un cambio
+modo de escritura: viene en Apagado (Off) por defecto (sin grabar), y en ese estado un cambio
 durante la reproducción es solo una edición estática —un cambio normal, nunca una
 curva en el tiempo. La capa de etiqueta de cada lane lleva un botón de modo de
 escritura (id de accesibilidad con la forma
-\texttt{track-0-automation-volume-write-mode}): un clic alterna entre Off y Touch, y
-Touch escribe solo mientras se mantiene el parámetro, deteniéndose al soltar. El
+\texttt{track-0-automation-volume-write-mode}), que muestra «modo de escritura Apagado / Toque»: un clic alterna entre Apagado y Toque (Touch), y
+Toque escribe solo mientras se mantiene el parámetro, deteniéndose al soltar. El
 modelo conoce además Write y Latch; esta versión no tiene comportamiento de grabación
 detrás de ellos, así que las lanes que traen esos valores de proyectos antiguos se
-muestran como Touch y el siguiente clic las devuelve a Off.
+muestran como Toque y el siguiente clic las devuelve a Apagado.
 
 \screenshot{ch07-mixer-console}{La consola del mezclador completa, con las tiras de canal, los faders, silencio/solo y el bus maestro etiquetados}
 
@@ -120,9 +123,10 @@ El menú Pista puede insertar cuatro dispositivos habituales directamente en la 
 actual: ecualizador paramétrico (conformación de frecuencias), reverberación
 espacial (sensación de espacio) y compresor dinámico (domar la dinámica, traer un
 sonido hacia adelante) y Delay ping-pong (ecos alternos izquierda/derecha). Los parámetros de dispositivo se pueden automatizar: expande
+sonido hacia adelante). La automatización de parámetros de dispositivo tiene límites: el único gesto grabable es la ganancia de estante bajo del EQ; los demás parámetros de dispositivo no tienen gesto de grabación. Expande
 un carril de automatización en el área de arreglo
-(Cmd/Ctrl+Shift+A) y los cambios de parámetro a lo largo del tiempo se registran
-con el proyecto y se aplican en la exportación (capítulo~\ref{ch:automation-modulation}).
+(Cmd/Ctrl+Shift+A) para ver y editar carriles existentes; los cambios de parámetro a lo largo del tiempo se registran
+con el proyecto y en la exportación solo se aplican a objetivos con punto de aterrizaje en la tabla de exportación (capítulo~\ref{ch:automation-modulation}).
 
 Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un clic mueve un solo dispositivo y cuenta como un paso deshacible, así que un solo deshacer restaura el orden anterior. El movimiento apunta al dispositivo por su identidad, no por la fila que ocupa. Si el dispositivo ya está al principio o al final, el botón correspondiente se atenúa y el clic devuelve un rechazo (el dispositivo ya está en este extremo y no puede moverse más) sin cambiar la cadena. La cadena del bus maestro usa los mismos botones y se reordena igual.
 

@@ -29,7 +29,7 @@ The channel strip also has an input gain (trim, \texttt{input\_gain\_db}) at the
 Mix $\to$ Reset Master Fader to 0 dB zeroes the master fader in one step — that is a
 shortcut for the master bus and does not touch any track fader. The left inspector (I) gives a summary of the selected track instead of the mixer's full strip: an SFZ load report, the region and track groups, and a condensed channel view (inserts, EQ thumbnail, pan, fader and meter). It reads the same project state, so the values shown agree with the mixer.
 
-No badge on a channel strip reports automation reading. Each automation lane in the arrangement carries a corner mark instead (\texttt{automation.rs} \texttt{badge\_in}): when reading is off the mark reads ``Read off''; when a write mode is armed it adds ``$\bullet$ Touch'' (or the armed mode). The mark only reports state and changes no parameter. While reading is enabled, the fader position and dB readout come from the automation value at the playhead; while it is off, the readout is still the project's static value.
+The READ / AUTO badge on a channel strip reports whether automation is being read: READ means some automation lane on the track has reading enabled (read_enabled); AUTO means a lane exists but reading is off; no badge means the track has no lane yet. Each automation lane in the arrangement also carries a corner mark (\texttt{automation.rs} \texttt{badge\_in}): when reading is off the mark reads ``Read off''; when a write mode is armed it adds ``$\bullet$ Touch'' (or the armed mode). The badge only reports state and changes no parameter. The fader position and dB readout follow only the volume lane: while that lane's reading is enabled they come from its automation value at the playhead, and otherwise --- including when only other lanes are reading --- the readout is still the project's static value.
 
 For "tweak while listening" to actually land in the project, check the write mode
 first: it defaults to Off (not recording), and in that state a parameter change
@@ -109,6 +109,7 @@ Compressor (taming dynamics, bringing a sound forward) and Ping-Pong Delay (alte
 automated: expand an automation lane in the arrangement area
 (Cmd/Ctrl+Shift+A) and parameter-over-time changes are recorded
 with the project and applied on export (Chapter~\ref{ch:automation-modulation}).
+Device-parameter automation has limits: the only recordable gesture is EQ low-shelf gain; other device parameters have no recording gesture.
 
 Reorder the chain with the ↑/↓ buttons on the device card: one click moves a single device and is recorded as one undoable step, so one undo restores the previous order. The move targets the device by identity, not by the row it currently occupies. When a device is already first or last, the matching button dims and clicking it reports a refusal (the device is already at this end and cannot move further) while the chain stays unchanged. The master bus device chain uses the same buttons and reorders the same way.
 

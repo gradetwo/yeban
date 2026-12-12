@@ -33,17 +33,22 @@ Kanalansicht (Inserts, EQ-Miniatur, Panorama, Fader und Pegel). Er liest denselb
 Projektzustand, deshalb stimmen die angezeigten Werte mit dem Mischpult überein.
 
 Am Kanalzug meldet kein Abzeichen, ob Automation gelesen wird. Das Abzeichen sitzt an jeder Automations-Lane im Arrangement (\texttt{automation.rs}, \texttt{badge\_in}): ist das Lesen aus, zeigt es „Lesen aus“, ist ein Schreibmodus scharf, ergänzt es „$\bullet$ Touch“ (oder den scharfen Modus). Das Abzeichen meldet nur Zustand und ändert keinen Parameter. Ist das Lesen an, stammen Faderposition und dB-Anzeige vom Automationswert an der Abspielposition; ist es aus, bleibt die Anzeige der statische Projektwert.
+Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ bedeutet, dass eine beliebige Automationsspur der Spur das Lesen eingeschaltet hat (read_enabled);
+AUTO bedeutet, eine Automationsspur existiert, das Lesen ist aber aus;
+kein Abzeichen bedeutet, die Spur hat noch keine Automationsspur.
+DB-Anzeige folgen nur der Lautstärke-Automationsspur: Ist deren Lesen eingeschaltet,
+stammen sie vom Automationswert an der Abspielposition, sonst — auch wenn nur andere
 
 Damit „beim Hören drehen“ wirklich im Projekt landet, zählt zuerst der Schreibmodus:
-Er ist standardmäßig Off (keine Aufzeichnung); in diesem Zustand ist eine
+Er ist standardmäßig Aus (Off, keine Aufzeichnung); in diesem Zustand ist eine
 Parameteränderung während der Wiedergabe nur eine statische Bearbeitung — eine
-gewöhnliche Änderung, nie eine Kurve über die Zeit. Die Beschriftungsebene jeder Lane
+gewöhnliche Änderung, nie eine Kurve über die Zeit. Die Beschriftungsebene jeder Automationsspur
 trägt einen Schreibmodus-Knopf (Barrierefreiheits-ID der Form
-\texttt{track-0-automation-volume-write-mode}): ein Klick schaltet zwischen Off und
+\texttt{track-0-automation-volume-write-mode}), der „Schreibmodus Aus / Touch“ anzeigt: ein Klick schaltet zwischen Aus und
 Touch, und Touch schreibt nur, solange der Parameter gehalten wird, und hört beim
 Loslassen auf. Das Modell kennt außerdem Write und Latch; diese Version hat dahinter
-kein Aufzeichnungsverhalten, sodass Lanes mit diesen Werten aus älteren Projekten als
-Touch erscheinen und der nächste Klick sie auf Off zurückführt.
+kein Aufzeichnungsverhalten, sodass Automationsspuren mit diesen Werten aus älteren Projekten als
+Touch erscheinen und der nächste Klick sie auf Aus zurückführt.
 
 \screenshot{ch07-mixer-console}{Das Mischpult in voller Ansicht, mit Beschriftung von Kanalzügen, Fadern, Stumm/Solo und dem Master-Bus}
 
@@ -121,6 +126,7 @@ automatisieren: Klappen Sie eine Automationsspur im Arrangierbereich
 (Cmd/Ctrl+Shift+A) auf, und
 Parameteränderungen über die Zeit werden mit dem Projekt aufgezeichnet und beim Export
 angewendet (Kapitel~\ref{ch:automation-modulation}).
+Die Automation von Geräteparametern hat Grenzen: Die einzige aufnehmbare Geste ist die EQ-Tiefband-Verstärkung; andere Geräteparameter haben keine Aufnahmegeste.
 
 Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick verschiebt genau ein Gerät und zählt als ein widerrufbarer Schritt, ein Rückgängig stellt die vorherige Reihenfolge wieder her. Verschoben wird über die Geräteidentität, nicht über die Zeile, in der es gerade steht. Steht ein Gerät schon am Anfang oder Ende, wird die passende Taste blasser und der Klick meldet eine Ablehnung (das Gerät steht bereits an diesem Ende und kann nicht weiter bewegt werden), die Kette bleibt unverändert. Die Gerätekette des Master-Busses nutzt dieselben Tasten und lässt sich genauso umordnen.
 

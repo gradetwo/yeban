@@ -74,6 +74,10 @@ El modelo de Yeban define cuatro modos de escritura, pero la interfaz solo muest
 \begin{description}
   \item[Apagado (Off)] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
   \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
+
+  \item[Escritura (Write)] El modelo define este modo, pero la interfaz solo alterna entre Apagado y Toque; un modo Escritura leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque. Escritura y Retención comparten el mismo estado, pero no el mismo comportamiento: ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos.
+  \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
+  \item[Retención (Latch)] Retención y Escritura comparten el mismo estado, pero no el mismo comportamiento: ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos. (En el modelo, ambos difieren: Escritura escribe cada vez que el parámetro cambia durante la reproducción, mientras que Retención sigue escribiendo hasta que se detiene explícitamente.)
 \end{description}
 
 \begin{table}[htbp]
@@ -86,6 +90,11 @@ Estado de la interfaz & Después de soltar \\
 \hline
 Apagado (Off) & No escribe \\
 Toque (Touch) & Escribe un punto al soltar \\
+
+Apagado & No escribe \\
+Escritura & Sin comportamiento real (se trata como Toque) \\
+Toque & Escribe un punto al soltar \\
+Retención & Sin comportamiento real (se trata como Toque) \\
 \hline
 \end{tabular}
 \end{table}
@@ -102,7 +111,7 @@ Portapapeles, ajuste, plegado y límites MCP: copiar toma todos los carriles con
 
 Un carril de automatización se vincula a un parámetro concreto en una pista concreta, y el objetivo queda fijado cuando se crea el carril — no hay un selector de objetivo en el carril: el primer carril de un parámetro aparece cuando se confirma su primer vértice (por ejemplo, llamando a \texttt{yeban\_edit\_automation} con el objetivo); arrastrar un fader mientras se reproduce (grabación por Toque) no crea un carril. Los parámetros de dispositivo (p.\ ej.\ en un efecto de inserción) también pueden ser objetivos de automatización; inserta el dispositivo y crea un carril para su parámetro de la misma manera. El objetivo de un carril existente no puede cambiarse en la interfaz — para automatizar otro parámetro, crea un carril para ese parámetro. Los cambios de parámetro y las escrituras de automatización comparten una misma ruta de confirmación, así que deshacer los restaura paso a paso — no obtendrás un cambio de curva que el proyecto no haya registrado.
 
-Alcance de los parámetros de dispositivo: aquí solo se incluyen dispositivos integrados (channel strip, EQ, compresor, reverb, etc.); los parámetros de plugins externos VST3/CLAP no tienen dirección de automatización en el modelo y nunca pueden ser objetivos. Solo la ganancia de estante bajo del EQ tiene gesto de grabación; una vez que existe un carril para un parámetro de dispositivo, los gestos de carril en la interfaz pueden editar sus puntos — solo el primer punto de un parámetro de dispositivo que no sea del EQ debe escribirse por MCP.
+Alcance de los parámetros de dispositivo: aquí solo se incluyen dispositivos integrados (channel strip, EQ, compresor, reverb, etc.); los parámetros de plugins externos VST3/CLAP no tienen dirección de automatización en el modelo y nunca pueden ser objetivos. Solo la ganancia de estante bajo del EQ tiene gesto de grabación; una vez que existe un carril para un parámetro de dispositivo, los gestos de carril en la interfaz pueden editar sus puntos, pero la interfaz no tiene entrada para crear un carril ni escribir el primer punto de un parámetro de dispositivo que no sea del EQ: el primer carril y su primer punto solo pueden generarse por MCP (\texttt{yeban\_edit\_automation}).
 La exportación tampoco es incondicional: solo se aplica si el objetivo tiene un aterrizaje de exportación; las aristas de envío sidechain o inexistentes y los nombres de parámetro desconocidos no tienen aterrizaje y tampoco se aplican al exportar.
 
 \subsection{El panel de macros y las cascadas de mapeo}
@@ -168,6 +177,8 @@ Límite del LFO & \texttt{modulation-lfo-boundary} \\
 \end{table}
 
 \paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar los estados Apagado/Toque de la interfaz y los modos Escritura/Retención solo del modelo, y saber que el LFO está conectado al sintetizador y se controla a través de las claves de instrumento del JSON del proyecto o un preset (\texttt{lfo\_depth} y asociados).
+
+\paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar Apagado/Escritura/Toque/Retención, y saber que el LFO está conectado al sintetizador y se controla a través de los parámetros de dispositivo (\texttt{lfo\_depth} y asociados).
 
 \paragraph{Ejercicio práctico} Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió un punto al soltar (no un segmento); vuelve a Apagado, arrastra un vértice a mano y compara de oído; por último carga un preset o las claves de instrumento del JSON del proyecto con \texttt{lfo\_depth} por encima de 0 y \texttt{lfo\_target=Pitch} y confirma que obtienes vibrato (no hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}).
 

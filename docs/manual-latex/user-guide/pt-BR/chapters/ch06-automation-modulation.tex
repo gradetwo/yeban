@@ -71,6 +71,10 @@ O modelo do Yeban define quatro modos de escrita, mas a interface mostra apenas 
 \begin{description}
   \item[Desligado (Off)] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
   \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
+
+  \item[Escrita (Write)] O modelo define este modo, mas a interface só alterna entre Desligado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque. Escrita e Retenção estão no mesmo estado, mas não têm o mesmo comportamento: ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos.
+  \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
+  \item[Retenção (Latch)] Retenção e Escrita estão no mesmo estado, mas não têm o mesmo comportamento: ambos são definidos no modelo, nenhum é oferecido pela interface, e ambos são tratados como Toque ao serem lidos. (No modelo, os dois diferem: Escrita escreve sempre que o parâmetro muda durante a reprodução, enquanto Retenção continua escrevendo até ser interrompida explicitamente.)
 \end{description}
 
 \begin{table}[htbp]
@@ -83,6 +87,11 @@ Estado da interface & Depois que você solta \\
 \hline
 Desligado (Off) & Nada é escrito \\
 Toque (Touch) & Escreve um ponto ao soltar \\
+
+Desligado & Nada é escrito \\
+Escrita & Sem comportamento real (tratado como Toque) \\
+Toque & Escreve um ponto ao soltar \\
+Retenção & Sem comportamento real (tratado como Toque) \\
 \hline
 \end{tabular}
 \end{table}
@@ -99,7 +108,7 @@ Uma exceção a Desligado: mover o fader de volume de uma faixa continua desloca
 
 Uma pista de automação\index{pista de automação} se vincula a um parâmetro específico em uma faixa específica, e o alvo fica fixado quando a pista é criada — não há um seletor de alvo na pista: a primeira pista de um parâmetro aparece quando seu primeiro vértice é confirmado (por exemplo, chamando \texttt{yeban\_edit\_automation} com o alvo); arrastar um fader durante a reprodução (gravação por Toque) não cria uma pista. Os parâmetros de dispositivo (por exemplo, em um efeito de insert) também podem ser alvos de automação; insira o dispositivo e crie uma pista para seu parâmetro da mesma maneira. O alvo de uma pista existente não pode ser mudado na interface — para automatizar outro parâmetro, crie uma pista para esse parâmetro. Mudanças de parâmetro e gravações de automação compartilham um único caminho de commit, então desfazer as restaura passo a passo — você não terá uma mudança de curva que o projeto não conseguiu registrar.
 
-Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; uma vez que exista uma pista para um parâmetro de dispositivo, os gestos de pista na interface podem editar seus pontos — apenas o primeiro ponto de um parâmetro de dispositivo que não seja do EQ precisa ser escrito via MCP.
+Escopo dos parâmetros de dispositivo: aqui se referem apenas a dispositivos internos (channel strip, EQ, compressor, reverb etc.); parâmetros de plug-ins externos VST3/CLAP não têm endereço de automação no modelo e nunca podem ser alvos. Apenas o ganho de prateleira baixa do EQ tem gesto de gravação; uma vez que exista uma pista para um parâmetro de dispositivo, os gestos de pista na interface podem editar seus pontos, mas a interface não tem entrada para criar uma pista nem escrever o primeiro ponto de um parâmetro de dispositivo que não seja do EQ: a primeira pista e seu primeiro ponto só podem ser gerados via MCP (\texttt{yeban\_edit\_automation}).
 A exportação também não é incondicional: só se aplica quando o alvo tem um pouso de exportação; arestas de envio sidechain ou inexistentes e nomes de parâmetro desconhecidos não têm pouso e também não se aplicam na exportação.
 
 \subsection{O painel de macros e as cascatas de mapeamento}
@@ -159,6 +168,8 @@ Limite do LFO & \texttt{modulation-lfo-boundary} \\
 \end{table}
 
 \paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar os estados Desligado/Toque da interface e os modos Escrita/Retenção apenas do modelo e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
+
+\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desligado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
 
 \paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e, ao soltar, confirme que apenas um ponto foi escrito (não um trecho), na posição do cabeçote; a pista já deve existir e o modo não pode ser Desligado; volte para Desligado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} no JSON do projeto acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI, e o painel de parâmetros do dispositivo não alcança essa chave).
 

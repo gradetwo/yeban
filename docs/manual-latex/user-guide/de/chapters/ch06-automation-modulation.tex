@@ -71,6 +71,10 @@ Yebans Modell definiert vier Automation-Schreibmodi, aber die GUI zeigt nur zwei
 \begin{description}
   \item[Aus (Off)] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
   \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Aus und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
+
+  \item[Write] Das Modell definiert diesen Modus, aber die GUI wechselt nur zwischen Aus und Touch; ein aus einem alten Projekt gelesener Write-Modus hat kein reales Verhalten und wird als Touch behandelt. Write und Latch haben denselben Zustand, aber nicht dasselbe Verhalten: beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt.
+  \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Off und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
+  \item[Latch] Latch und Write haben denselben Zustand, aber nicht dasselbe Verhalten: beide sind im Modell definiert, keiner wird von der GUI angeboten, und beide werden beim Einlesen als Touch behandelt. (Im Modell unterscheiden sich die beiden: Write schreibt, sobald sich der Parameter während der Wiedergabe ändert, während Latch weiterschreibt, bis es explizit gestoppt wird.)
 \end{description}
 
 \begin{table}[htbp]
@@ -83,6 +87,10 @@ GUI-Zustand & Nach dem Loslassen \\
 \hline
 Aus (Off) & Kein Schreiben \\
 Touch & Schreibt beim Loslassen einen Punkt \\
+
+Write & Kein reales Verhalten (als Touch behandelt) \\
+Touch (Touch) & Schreibt beim Loslassen einen Punkt \\
+Latch & Kein reales Verhalten (als Touch behandelt) \\
 \hline
 \end{tabular}
 \end{table}
@@ -99,7 +107,7 @@ Zwischenablage, Einrasten, Falten und MCP-Grenzen: Kopieren nimmt alle Spuren mi
 
 Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten Spur, und das Ziel steht bei der Erstellung der Spur fest — in der Spur gibt es keine Zielauswahl: Die erste Spur für einen Parameter entsteht, wenn ihr erster Scheitelpunkt übernommen wird (zum Beispiel durch den Aufruf von \texttt{yeban\_edit\_automation} mit dem Ziel); das Ziehen eines Faders während der Wiedergabe (Touch-Aufnahme) erstellt keine Spur. Geräteparameter (z. B.\ an einem Insert-Effekt) können ebenfalls Automatisierungsziele sein; fügen Sie das Gerät ein und erstellen Sie eine Spur für seinen Parameter auf die gleiche Weise. Das Ziel einer vorhandenen Spur lässt sich in der GUI nicht ändern — um einen anderen Parameter zu automatisieren, erstellen Sie eine Spur für diesen Parameter. Parameteränderungen und Automationsschreibvorgänge teilen einen Commit-Pfad, sodass Rückgängig sie Schritt für Schritt wiederherstellt — Sie erhalten keine Kurvenänderung, die das Projekt nicht aufgezeichnet hat.
 
-Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; sobald eine Spur für einen Geräteparameter existiert, können Spur-Gesten in der GUI deren Punkte bearbeiten — nur der erste Punkt eines Nicht-EQ-Geräteparameters muss über MCP geschrieben werden.
+Umfang der Geräteparameter: Gemeint sind nur integrierte Geräte (Channel Strip, EQ, Kompressor, Reverb usw.); Parameter externer VST3/CLAP-Plug-ins haben im Modell keine Automationsadresse und können nie Ziel sein. Nur die EQ-Tiefband-Verstärkung hat eine Aufnahmegeste; sobald eine Automationsspur für einen Geräteparameter existiert, können Spur-Gesten in der GUI deren Punkte bearbeiten, aber die GUI hat keinen Einstieg, um für einen Nicht-EQ-Geräteparameter eine Spur anzulegen oder den ersten Punkt zu schreiben — die erste Spur und ihr erster Punkt können nur über MCP (\texttt{yeban\_edit\_automation}) erzeugt werden.
 Auch der Export ist nicht unbedingt: Er gilt nur, wenn das Ziel eine Export-Landung hat; Sidechain- oder fehlende Send-Kanten und unbekannte Parameternamen haben keine Export-Landung und gelten auch im Export nicht.
 
 \subsection{Makro-Panel und Kaskadenzuordnungen}
@@ -165,6 +173,8 @@ LFO-Grenze & \texttt{modulation-lfo-boundary} \\
 \end{table}
 
 \paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, die GUI-Zustände Aus/Touch und die reinen Modellmodi Write/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
+
+\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Aus/Write/Touch/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
 
 \paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur ein einziger Punkt im Moment des Loslassens geschrieben wurde (kein Abschnitt); wechseln Sie zurück auf Aus, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; stellen Sie schließlich \texttt{lfo\_depth} über die Geräteklang-Schlüssel der Projekt-JSON (oder eine Voreinstellung, die diese Schlüssel trägt) über 0 und das Ziel auf Pitch und bestätigen Sie, dass Sie ein Vibrato erhalten (in der GUI gibt es keinen eigenen LFO-Regler, und das Gerätepanel erreicht die \texttt{lfo\_*}-Schlüssel nicht).
 

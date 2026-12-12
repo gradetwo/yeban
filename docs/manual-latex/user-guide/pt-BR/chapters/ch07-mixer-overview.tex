@@ -33,16 +33,17 @@ uma visão de canal condensada (inserts, miniatura de EQ, pan, fader e medidor).
 mesmo estado do projeto, então os valores exibidos concordam com o mixer.
 
 Nenhum selo na tira de canal\index{tira de canal (channel strip)} informa a leitura de automação. O selo fica em cada lane de automação do arranjo (\texttt{automation.rs}, \texttt{badge\_in}): com a leitura desligada mostra «Leitura desligada»; com um modo de escrita armado acrescenta «$\bullet$ Touch» (ou o modo armado). O selo apenas informa o estado e não altera nenhum parâmetro. Com a leitura ligada, a posição do fader e a leitura em dB vêm do valor de automação na cabeça de reprodução; com ela desligada, a leitura continua sendo o valor estático do projeto.
+READ significa que alguma lane de automação da faixa tem a leitura ligada (read_enabled); AUTO significa que existe lane mas a leitura está desligada; sem selo, a faixa ainda não tem lane.
 
 Para que «ajustar enquanto ouve» realmente fique no projeto, veja primeiro o modo de
-gravação: ele vem em Off por padrão (sem gravar), e nesse estado uma mudança durante
+gravação: ele vem em Desligado (Off) por padrão (sem gravar), e nesse estado uma mudança durante
 a reprodução é só uma edição estática — uma alteração comum, nunca uma curva ao longo
 do tempo. A camada de rótulo de cada lane tem um botão de modo de gravação (id de
-acessibilidade no formato \texttt{track-0-automation-volume-write-mode}): um clique
-alterna entre Off e Touch, e Touch grava apenas enquanto o parâmetro está sendo
+acessibilidade no formato \texttt{track-0-automation-volume-write-mode}), que mostra «modo de gravação Desligado / Toque»: um clique
+alterna entre Desligado e Toque (Touch), e Toque grava apenas enquanto o parâmetro está sendo
 segurado, parando ao soltar. O modelo também conhece Write e Latch; esta versão não
 tem comportamento de gravação por trás deles, então lanes com esses valores vindas de
-projetos antigos aparecem como Touch e o próximo clique as devolve para Off.
+projetos antigos aparecem como Toque e o próximo clique as devolve para Desligado.
 
 \screenshot{ch07-mixer-console}{O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus}
 
@@ -120,6 +121,7 @@ dinâmico (domar a dinâmica, trazer um som para frente) e Delay ping-pong (ecos
 ser automatizados: expanda uma pista de automação na área de arranjo
 (Cmd/Ctrl+Shift+A) e as mudanças de parâmetro ao longo do tempo são registradas
 com o projeto e aplicadas na exportação (Capítulo~\ref{ch:automation-modulation}).
+A automação de parâmetros de dispositivo tem limites: o único gesto gravável é o ganho de prateleira baixa do EQ; os demais parâmetros de dispositivo não têm gesto de gravação.
 
 Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique move apenas um dispositivo e conta como um passo desfazível, então um único desfazer restaura a ordem anterior. O movimento mira o dispositivo pela identidade, não pela linha que ele ocupa. Se o dispositivo já estiver no início ou no fim, o botão correspondente fica esmaecido e o clique devolve uma recusa (o dispositivo já está nesta extremidade e não pode se mover mais) sem alterar a cadeia. A cadeia do barramento principal usa os mesmos botões e se reordena do mesmo jeito.
 
