@@ -114,9 +114,9 @@
 
   \item[leitor de tela (screen reader)] Tecnologia assistiva que fala em voz alta os elementos e o estado da interface; o Yeban expõe papéis, rótulos e ações padrão dos elementos pela árvore de acessibilidade do Slint (AccessKit), e as faixas de estado são anunciadas com o papel banner.
 
-  \item[salvamento automático (autosave)] Grava o rascunho do projeto em \texttt{<name>.yeban.autosave} ao lado do projeto a cada 60 segundos; uma só cópia, sobrescrita.
-  \item[backup] Uma cópia do arquivo \texttt{.yeban} feita por você; o aplicativo nunca cria arquivos \texttt{.bak} e o rascunho de salvamento automático não é um backup.
-  \item[recuperação de falha (crash recovery)] Reabrir o rascunho de salvamento automático pelo painel de recuperação após uma falha ou saída forçada.
+  \item[salvamento automático (autosave)] Grava o rascunho do projeto em \texttt{<name>.yeban.autosave} ao lado do projeto a cada 60 segundos por padrão; o intervalo pode ser alterado com \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), válido de 5 a 3600 segundos, após reiniciar; uma só cópia, sobrescrita.
+  \item[backup] Uma cópia do arquivo \texttt{.yeban} feita por você; o rascunho de salvamento automático não é um backup.
+  \item[recuperação de falha (crash recovery)] Reabrir o rascunho de salvamento automático pelo painel de recuperação após uma falha ou saída forçada; Esc apenas fecha o painel e deixa o candidato pendente, a saída descartando alterações apaga o rascunho, e um sidecar \texttt{.recover} antigo somente leitura também é listado.
 
   \item[área de transferência (três tipos no processo)] As áreas de clipes, notas e automação, mutuamente exclusivas e dentro do processo; sem troca com a área de transferência do sistema, perdidas ao sair.
   \item[importação por arrastar e soltar] Arrastar arquivos de áudio ou MIDI para a janela e importá-los um a um; tipos não suportados são explicitamente recusados.

@@ -276,7 +276,7 @@ DAC/ADC のアナログ段は\textbf{含まない}）。仮想ループバック
   \item \textbf{「別の場所でロックされている／使用中」と出る}：別のセッションがこのプロジェクトを開いています。出口は二つだけで、それが終了するのを待つか、そのセッションから保存します。強制解除の入口はなく、\texttt{.yeban.lock} を削除しても解錠されません（占有は OS のアドバイザリロックが判定し、ファイルの有無とは関係ありません）。詳しくは第~\ref{ch:projects}~章。
 
   \item \textbf{欠落音源の救援パネルとシステムクリップボード}：プロジェクトを開いて欠落音源が見つかると、救援パネルが欠落理由を逐条列挙し、その理由コピーボタンがトラック、音源パス、各欠落サンプルのパスと理由をシステムクリップボードへ書き込みます。他所へ貼って助けを求められます。これはアプリがシステムクリップボードへ書く唯一の入口で、クリップ／音符／オートメーションのクリップボードはプロセス内です（第3章）。コピーに失敗するとプラットフォームのエラー原文が表示され、再試行できます。
-\end{enumerate} 保存されていない変更がある状態で終了・新規作成・別プロジェクトを開くと、まず「保存されていない変更があります」の確認層が出ます（第~\ref{ch:projects}~章の原子的な保存の節を参照）。破棄側を選ぶとその変更は失われ、復元のプロンプトが扱うのはクラッシュや停電で残ったドラフトだけです。
+\end{enumerate} 保存されていない変更がある状態で終了・新規作成・別プロジェクトを開くと、まず「保存されていない変更があります」の確認層が出ます（第~\ref{ch:projects}~章の原子的な保存の節を参照）。破棄側を選ぶとその変更は失われ、復元のプロンプトはクラッシュや停電で残ったドラフトだけを扱うのではありません。プロジェクトの再指定や、対応が必要な破損・古い自動保存候補でも開くことがあり、起動時だけの確認でもありません。タイトルは「Unsaved autosave draft detected」（未保存の自動保存ドラフトを検出）で、終了・新規作成・別プロジェクトを開く際の「保存されていない変更があります」とは異なります。
 
 \textbf{警告コード（WarningCode）}：警告は失敗ではなく、書き出しやレンダリングを止めるものではない。結果が期待と異なる可能性を知らせるだけなので、コード名を確認して調整するかどうかを決めること。警告コードは次の 18 件：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。典拠は \texttt{schemas/mcp-tools.schema.json} の \texttt{definitions.WarningCode} である。
 

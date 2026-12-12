@@ -108,9 +108,9 @@
 
   \item[screen reader] Assistive technology that speaks interface elements and state aloud; Yeban exposes element roles, labels and default actions through the Slint accessibility tree (AccessKit), and state banners are announced with the banner role.
 
-  \item[autosave] Writing the project draft to \texttt{<name>.yeban.autosave} beside the project every 60 seconds; one copy, overwritten.
-  \item[backup] A copy of the \texttt{.yeban} file you make yourself; the app never creates \texttt{.bak} files, and the autosave draft is not a backup.
-  \item[crash recovery] Reopening the autosave draft from the recovery panel after a crash or forced quit.
+  \item[autosave] Writing the project draft to \texttt{<name>.yeban.autosave} beside the project every 60 seconds by default; the interval is configurable with \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), valid 5--3600 seconds, after a restart; one copy, overwritten.
+  \item[backup] A copy of the \texttt{.yeban} file you make yourself; the autosave draft is not a backup.
+  \item[crash recovery] Reopening the autosave draft from the recovery panel after a crash or forced quit; Esc only closes the panel and leaves the candidate pending, a discard-on-exit path deletes the draft, and a read-only legacy \texttt{.recover} sidecar is listed too.
 
   \item[clipboard (three in-process kinds)] The mutually exclusive in-process clip, note and automation clipboards; no interchange with the system clipboard, lost on quit.
   \item[drag-and-drop import] Dragging audio or MIDI files into the window to import them one by one; unsupported types are explicitly refused.

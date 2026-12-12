@@ -112,9 +112,9 @@
 
   \item[lector de pantalla (screen reader)] Tecnología de asistencia que pronuncia en voz alta los elementos y el estado de la interfaz; Yeban expone roles, etiquetas y acciones predeterminadas de los elementos mediante el árbol de accesibilidad de Slint (AccessKit), y las pancartas de estado se anuncian con el rol banner.
 
-  \item[autoguardado (autosave)] Escribe el borrador del proyecto en \texttt{<name>.yeban.autosave} junto al proyecto cada 60 segundos; una sola copia que se sobrescribe.
-  \item[copia de seguridad (backup)] Una copia del archivo \texttt{.yeban} hecha por usted; la aplicación nunca crea archivos \texttt{.bak} y el borrador de autoguardado no es una copia de seguridad.
-  \item[recuperación ante fallos (crash recovery)] Reabrir el borrador de autoguardado desde el panel de recuperación tras un fallo o una salida forzada.
+  \item[autoguardado (autosave)] Escribe el borrador del proyecto en \texttt{<name>.yeban.autosave} junto al proyecto cada 60 segundos por defecto; el intervalo se cambia con \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), válido de 5 a 3600 segundos, tras reiniciar; una sola copia que se sobrescribe.
+  \item[copia de seguridad (backup)] Una copia del archivo \texttt{.yeban} hecha por usted; el borrador de autoguardado no es una copia de seguridad.
+  \item[recuperación ante fallos (crash recovery)] Reabrir el borrador de autoguardado desde el panel de recuperación tras un fallo o una salida forzada; Esc solo cierra el panel y deja el candidato pendiente, la salida descartando cambios borra el borrador, y un sidecar \texttt{.recover} antiguo de solo lectura también se lista.
 
   \item[portapapeles (tres tipos dentro del proceso)] Los portapapeles de clips, notas y automatización, mutuamente excluyentes y dentro del proceso; sin intercambio con el portapapeles del sistema, se pierden al salir.
   \item[importación arrastrando y soltando] Arrastrar archivos de audio o MIDI a la ventana para importarlos uno a uno; los tipos no admitidos se rechazan explícitamente.
