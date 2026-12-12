@@ -36,15 +36,16 @@
 「撤销就是版本」的独特模型。读完之后，你应该能放心地把一段工作存下来、
 找回来，并回到任意一个过去的状态。</p>
 <h2>新建、打开与保存</h2>
-<h3>文件菜单里的七个入口</h3>
-<p>「文件」菜单与工程直接相关的七项：</p>
-<ul><li><strong>新建空白工程</strong>：得到一个只有主总线的空工程。</li><li><strong>从模板新建...</strong>：打开模板选择器，从工厂模板或你自己的模板起步。</li><li><strong>打开 / 恢复工程...</strong>：在文件对话框里选一个 <code>.yeban</code> 文件。</li><li><strong>保存工程（Cmd/Ctrl+S）</strong>：把当前工程写回原文件。</li><li><strong>另存为（Cmd/Ctrl+Shift+S）</strong>：换一个文件名或位置保存。</li><li><strong>另存为模板...</strong>：把当前工程存为用户模板。</li><li><strong>重命名工程...</strong>：给当前工程改名。</li></ul>
+<h3>文件菜单里的八个入口</h3>
+<p>「文件」菜单与工程直接相关的八项：</p>
+<ul><li><strong>新建空白工程</strong>：得到一个只有主总线的空工程。</li><li><strong>从模板新建...</strong>：打开模板选择器，从工厂模板或你自己的模板起步。</li><li><strong>打开 / 恢复工程...</strong>：在文件对话框里选一个 <code>.yeban</code> 文件。</li><li><strong>保存工程（Cmd/Ctrl+S）</strong>：把当前工程写回原文件。</li><li><strong>另存为（Cmd/Ctrl+Shift+S）</strong>：换一个文件名或位置保存。</li><li><strong>另存为模板...</strong>：把当前工程存为用户模板。</li><li><strong>重命名工程...</strong>：给当前工程改名。</li><li><strong>工程信息...</strong>：编辑作者、工程描述与标签。</li></ul>
 <p>命令行也可以直接打开：<code>yeban-app --open &lt;路径&gt;</code>。</p>
-<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项" loading="lazy"><figcaption>文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息八项" loading="lazy"><figcaption>文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息八项</figcaption></figure>
 <h3>重命名工程</h3>
 <p>「文件」菜单中的「重命名工程...」打开重命名对话框，输入框里已填好当前工程标题。 改好后按 Enter 确认、Esc 取消；标题留空时对话框会报错并不关闭，旧标题保留。 确认后只改工程标题这项元数据，不改磁盘文件名；改动可撤销（Cmd/Ctrl+Z），随下一次保存写进工程文件。</p>
 <h3>工程信息</h3>
-<p>「文件」菜单的「工程信息...」打开工程信息对话框，可编辑作者、工程描述与标签；标签每行一个，空行忽略。许可证与署名（attribution）仍没有图形界面的编辑入口。标题在「重命名工程...」里改。这些字段导出到哪里，见第 8 章的元数据表。</p>
+<p>「文件」菜单的「工程信息...」打开工程信息对话框，可编辑作者、工程描述与标签；标签每行一个，空行忽略。许可证与署名（attribution）仍没有图形界面的编辑入口。标题在「重命名工程...」里改。这些字段导出到哪里，见第 8 章的元数据表。
+作者、工程描述与标签可在「文件 <span class="math-inline">→</span> 工程信息...」中编辑（可撤销，随下一次保存写入）；许可证目前没有图形界面入口。</p>
 <h3>启动工程选择器</h3>
 <p>不指定工程启动时，会出现启动工程选择器。它把入口分成几类：<strong>最近打开</strong>、
 <strong>演示工程</strong>、<strong>工程模板</strong>、<strong>我的模板</strong>，以及停在「新建工程」一栏
@@ -59,6 +60,26 @@
 <p>状态栏的保存格直接反映磁盘状态。工程有落点时显示「已打开：路径」，此时 <code>save-succeeded=true</code> 只表示这一格不是失败态，并不代表内容已经写入磁盘；工程没有落点时显示「未保存（当前工程尚未保存到磁盘）」，且 <code>save-succeeded=false</code>，保存格用红字醒目提示。从崩溃恢复打开草稿时，恢复出来的内容以当前 head 作为保存点，不会因为「刚从磁盘恢复」而被误判成未保存改动。编辑后若有未保存改动，同一格用红字显示「有未保存改动（尚未写盘）」；撤销/重做回到保存点时翻回「已保存：路径」。红字只表示「尚未写盘」，不是错误。</p>
 <p>关闭窗口、新建空白工程、打开另一个工程、从模板新建这四类操作，在工程有未保存改动时都会先被拦一次：弹出标题为「有未保存的改动」的确认层。三个按钮随入口而变——退出是「保存并退出」「直接退出（放弃改动）」「取消」，新建空白工程是「保存并继续」「放弃并新建」「取消」，打开工程是「保存并打开」「放弃并打开」「取消」，从模板新建是「保存并继续」「直接继续（放弃改动）」「取消」。选「取消」什么都不发生；选保存型按钮会先走一次正常保存，存盘失败就停在这一步（状态栏会提示改用放弃型按钮）；选放弃型按钮即丢弃这次改动，且退出这一支会把本工程的自动保存草稿一并清掉，事后恢复面板里找不回来。想留后路就先保存，或先「另存为」落一份。</p>
 <p>保存选项三入口口径不同：MCP <code>yeban_save_project</code> 有 <code>force</code>（忽略无改动短路、强制写盘）、<code>path</code> 另存为（目标已存在报 <code>CONFLICT</code>、绝不覆盖）与 <code>includeUserPresets</code>（缺省 true，内嵌用户预制）；CLI 只有 <code>--save-as</code>，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（<code>.yeban.lock</code>）：另一会话正开着同一工程时拒写并报 <code>SaveError::Locked</code>，点名锁文件、持有者与模式——这是正确行为，正解是等对方退出，不要删锁文件绕过。</p>
+<p>录音进行中，保存与另存为会被直接拒绝（<code>refuse_save_while_recording</code>），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 <code>.yeban</code>。覆盖确认只在目标已存在、且不是当前落点时才出现；选回当前落点不弹确认。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 <code>settings.json</code>：macOS 在 <code>~/Library/Application Support/yeban/</code>，Windows 在 <code>%APPDATA%\textbackslash yeban\textbackslash</code>，Linux 在 <code>&amp;#36;XDG_CONFIG_HOME</code>（未设时 <code>~/.config</code>）下的 <code>yeban/</code>；可用 <code>YEBAN_SETTINGS_PATH</code> 覆盖。写入经同目录跨进程锁 <code>settings.json.lock</code> 串行化，先写唯一临时名 <code>settings.json.tmp.&lt;pid&gt;.&lt;毫秒&gt;.&lt;序号&gt;</code> 再原子改名，残留的 <code>.tmp</code> 文件不是设置本体。</p>
+<h3>保存失败的错误面</h3>
+<p>保存失败不会静默吞掉，也不会写出半个文件冒充成功：每一种失败都有明确类别
+（源码 <code>SaveError</code>），提示里会带类别与相关路径。常见处置对照如下：</p>
+<ul><li><strong>Locked</strong>：目标工程的 <code>.yeban.lock</code> 排他写锁被另一个仍在运行的
+实例占用，拒绝写入，绝不绕过锁覆盖别人的工程；提示带锁文件路径与持有者快照。
+处置：等对方关闭该工程，或先另存为另一份，不要手动删锁文件强行保存。</li><li><strong>LockUnsupported</strong>：当前平台没有可用的 OS 建议锁，显式拒绝写入，
+绝不静默放任并发写。处置：换到支持建议锁的平台保存，或先另存到本地受支持的
+文件系统再转移。</li><li><strong>TargetExists</strong>：新建工程的目标文件已存在，新建入口拒绝覆盖。
+处置：换一个文件名，或明确走覆盖/另存为入口确认覆盖。</li><li><strong>RequiresArchive</strong>：工程含音频片段时，裸工程入口只写空资产池，
+会写成缺素材的坏文件，故拒绝写出，并报音频片段条数。处置：改用保真归档
+入口 <code>save_archive_file</code>（界面正常保存即走此路）。</li><li><strong>MissingAsset</strong>：片段引用的音频资产在资产索引/字节池缺条目，归档
+入口在写盘前拒绝，并列出缺失资产哈希。处置：重新导入缺失素材或修复片段
+引用后再保存，不要指望保存时自动补齐。</li><li><strong>NoFileName</strong>：目标路径没有文件名（例如以目录分隔符结尾），无法
+构造同目录临时文件。处置：给出带文件名的完整路径。</li><li><strong>Container</strong>：容器序列化被容器层拒绝（如压缩法、条目路径或校验
+不合规），原样上报容器裁决。处置：按提示修正工程内容后重试，仍失败请附
+提示全文报障。</li><li><strong>Io</strong>：写临时文件、刷盘、原子重命名或刷盘目录时 I/O 失败，提示
+带路径、动作与底层错误。处置：检查磁盘空间、目录权限与介质状态后重试；
+原文件在重命名成功前保持上一版。</li><li><strong>Path</strong>：目标路径无法规范化为 Windows 长名时拒绝写盘，避免把长
+文件名改成 8.3 短名。处置：换一个可规范化的路径或文件名后重试。</li></ul>
 <h3>格式版本与兼容性</h3>
 <p>每个工程文件都记录三个版本号：<code>schema_version</code>（文档格式版本，当前为 1）、
 <code>min_reader_version</code>（打开它所需的最低读取器版本）、<code>writer_version</code>
@@ -94,17 +115,22 @@ last_heartbeat、project_path（lock.rs:161-176）。心跳只在取锁时写一
 合并：协作走 MCP 提案分支 <code>ai/proposal-{ulid}</code> 与提案抽屉合并
 （crates/yeban-mcp/src/domain/mod.rs:79），提案抽屉与 A/B 试听见第 1 章与
 第 9 章。</p>
+<p>三个版本号的来源与门槛是：<code>writer_version</code> 在每次保存时盖上本次构建的标识——构建注入的 <code>YEBAN_BUILD_VERSION</code>（包版本加构建元数据），未注入时回落包版本 <code>CARGO_PKG_VERSION</code>——可用来比对文件由哪一构建写出。读取门由两个常量决定，<code>READER_SCHEMA_VERSION</code> 与 <code>MIN_SCHEMA_VERSION</code> 当前都为 1：<code>schema_version</code> 高于前者或低于后者、或 <code>min_reader_version</code> 高于前者，都会被拒绝并提示升级。</p>
 <h2>工程文件与资产池</h2>
 <p>工程文件的扩展名是 <code>.yeban</code>，它是唯一的工程格式。一个 <code>.yeban</code>
 容器里装着：轨道、片段、音符、设备链，以及工程用到的素材（放在资产池里，
 按内容哈希寻址）。</p>
-<p>资产池的意义在于「工程自带素材」：把工程拷到另一台机器，用到的音频与 SFZ
-样本会随容器同行，不必到处找文件。导出分轨、另存为模板时，资产池都按同一
+<p>资产池的意义在于「工程自带素材」：把工程拷到另一台机器，内嵌的音频会随容器同行，
+不必到处找文件；SFZ 样本不随行，工程只存 SFZ 路径。导出分轨、另存为模板时，资产池都按同一
 来源取，与命令行和 MCP 的口径一致（见第 8 章）。</p>
 <p>资产池里可能留有工程与可解析历史都不再引用的素材。素材池面板会显示未引用资产的项数与总字节数；点「清理未用」先列出将删除的名称与大小，再点「确认清理」才删除。MCP 侧 <code>yeban_query_project</code> 的 <code>unreferencedAssets</code> 给出同一读数，<code>yeban_cleanup_unused_assets</code> 缺省只列清单、<code>confirm:true</code> 才清理。清理走撤销链：保存后被删资产不再写出，被引用的素材不受影响，撤销清理可恢复。</p>
-<table><caption>工程里几样东西各放在哪</caption><thead><tr><th>内容</th><th>在工程中的位置</th></tr></thead><tbody><tr><td>轨道 / 片段 / 音符</td><td>工程的编曲数据</td></tr><tr><td>设备链</td><td>每条轨的设备序列</td></tr><tr><td>提交图谱（history DAG）</td><td>撤销链（即撤销栈），随工程一起保存</td></tr><tr><td>素材（资产池）</td><td>资产池，按内容哈希寻址（含当前未引用的池内字节）</td></tr><tr><td>内嵌用户预制</td><td>被工程引用的用户预制副本，<code>presets/user/</code></td></tr><tr><td>未合并提案（proposals）</td><td><code>proposals.json</code>，随工程一起保存</td></tr><tr><td>工程设置</td><td>速度 / 调号 / 拍号 / 采样率</td></tr></tbody></table>
+<table><caption>工程里几样东西各放在哪</caption><thead><tr><th>内容</th><th>在工程中的位置</th></tr></thead><tbody><tr><td>轨道 / 片段 / 音符</td><td>工程的编曲数据</td></tr><tr><td>设备链</td><td>每条轨的设备序列</td></tr><tr><td>提交图谱（history DAG）</td><td>撤销链（即撤销栈），随工程一起保存</td></tr><tr><td>素材（资产池）</td><td>资产池，按内容哈希寻址（含当前未引用的池内字节）</td></tr><tr><td>内嵌用户预制</td><td>被工程引用的用户预制副本，<code>presets/user/</code></td></tr><tr><td>未合并提案（proposals）</td><td><code>proposals.json</code>，随工程一起保存</td></tr><tr><td>工程设置</td><td>速度 / 调号 / 拍号 / 采样率</td></tr><tr><td><code>proposals.json</code></td><td>未合并提案（随工程落盘）</td></tr><tr><td><code>history.dag</code></td><td>提交图谱段</td></tr></tbody></table>
 <p>归档保存保留整个资产池：当前未被引用的池内字节也会继续留在 <code>.yeban</code> 里，本版本没有工程级未用资产清理入口或读数；只有另存为模板时才按引用剪枝（见下）。</p>
 <p>容器限额读写不对称，须先知道：写侧只受 ZIP32 天花板约束（最多 65534 个条目、单条与整包各约 4 GiB）；读侧上限更严（最多 4096 个条目、单条 2 GB、总解压 8 GB、膨胀比 100:1）。条目数或单条体积落入两者之间的区间时，保存会报成功、本机重开却报 <code>TooManyEntries</code> 或 <code>EntryTooLarge</code>——保存成功不代表本机可再打开。<code>.yeban</code> 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。</p>
+<h3>工程元数据：description、tags 与两个时间戳</h3>
+<p>工程里有一组元数据字段（<code>metadata</code>）：<code>description</code>（作品描述，一段给人读的说明）、<code>tags</code>（自由标签，可多条短词）、<code>created_at_unix_ms</code> 与 <code>modified_at_unix_ms</code>（创建与最后修改时刻，Unix 毫秒）。写入口径只有两条：改工程文件里 <code>project.json</code> 的同名字段，或走 MCP 的工程写入。GUI 没有元数据编辑面板，「重命名工程...」只改标题 <code>title</code>，不动这四个字段；空工程的 <code>description</code> 与 <code>tags</code> 都是空，两个时间戳由宿主在创建时写入。</p>
+<p>本版本<strong>没有工程注释（comment）字段</strong>。要留笔记，二选一：成段的说明写 <code>description</code>，短标签、可检索的分类写 <code>tags</code>；两者都是自由文本，不参与音频渲染，也不改变工程的声学结果。</p>
+<p>歌词既不在元数据里，也不在轨道上：歌词是<strong>顶层时间轴</strong> <code>lyrics</code>（一组带 tick 的 <code>LyricLine</code>），不是 <code>TrackKind</code> 的一种——轨道只有 MIDI、音频、辅助返回、主总线四类，所以界面里既没有「歌词轨」，也没有歌词编辑面。写歌词只有两条路：MCP 的 <code>SetLyrics</code> 整体替换整个时间轴（不是增量追加），以及命令行 <code>--export-lyrics &lt;path.lrc&gt;</code> 把现有时间轴导成 LRC；没有 GUI 编辑器。这两条出口的命令行与 MCP 细节见「命令行入口」一章，本节不重复展开。</p>
 <h2>模板：新建、另存为与工厂目录</h2>
 <h3>从模板新建</h3>
 <p>「文件 <span class="math-inline">→</span> 从模板新建...」打开模板选择器，列出两类模板：<strong>工厂模板</strong>（随应用提供）与<strong>我的模板</strong>（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供搜索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的两个工厂模板是「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机入门」（单条 MIDI 鼓机轨）。</p>
@@ -118,18 +144,25 @@ last_heartbeat、project_path（lock.rs:161-176）。心跳只在取锁时写一
 <h2>「最近打开」与恢复</h2>
 <p>只有有落点的工程才会记进「最近打开」；模板与演示工程以未命名副本打开，不记录。按路径打开——启动选择器的「最近打开」「打开 / 恢复工程...」、命令行 <code>--open</code>——以及在「文件」菜单里新建并落盘、保存工程，都会记进清单。它可以从启动工程选择器的
 「最近打开」分类里找到：单击只选中，双击或按 Enter／点页脚「打开」才打开；列表里没有单条移除入口。最近打开清单、语言与布局共用同一份本机设置存储，所以改语言或界面布局
-不会把「最近打开」清单挤掉。</p>
+不会把「最近打开」清单挤掉。最近清单最多保留 10 条；超出时只从列表中丢弃最旧一条，不会删除磁盘上的工程文件。</p>
 <p>自动保存的细节：草稿与正式工程同目录，文件名是正式工程名把最后一个扩展名换成 <code>yeban.autosave</code>（如 <code>song.yeban</code> 对应 <code>song.yeban.autosave</code>），只有这一份、每次覆盖，不生成 <code>.bak</code>，也不是多版本历史。回到过去状态请用时光机。默认每 60 秒写一次草稿，间隔可用环境变量 <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code>（别名 <code>YEBAN_AUTOSAVE_INTERVAL</code>）改，合法范围 5–3600 秒，越界钳到端点、非法值回落 60 秒。重开工程时应用扫描工程目录并分类处置：残缺草稿隔离改名（<code>&lt;name&gt;.yeban.autosave.corrupt</code>，重名时依次编号）；过期草稿（正式工程已更新）删除；本工程残留的临时文件只在三重确认（本工程文件名前缀、编号形态、修改时间超过 60 秒）后删除；不能确认的临时文件与别家工程的文件只报告、不删除、不进恢复候选；与正式工程字节一致的草稿直接跳过，不进恢复清单；旧版 <code>.recover</code> 旁挂可读且未过期时列为候选；读不出时保留现场、只报告；已过期（正式工程已更新）时先尝试删除，删除成功就静默消失，删除失败才保留并报告「过期且清理失败」。恢复面板只在至少有一份可恢复草稿，或本工程自有草稿/旁挂需处理（残缺、过期或无效）时打开。别家工程的文件与不能确认的临时文件只出现在通知列表中，绝不单独打开面板。面板里每份草稿各有一个「恢复草稿」按钮，接受后作为新会话打开，原工程不动，被接受的草稿随即删除；「放弃草稿并隔离」只有一个按钮，按一次就把面板列出的全部候选一次隔离（不是删除），隔离失败的候选留在原位并继续挡住自动保存。恢复打开的会话没有正式工程落点，自动保存会暂停，直到你把它保存为正式工程；正常退出或保存成功时草稿会被删除。草稿每份工程只有当前一份（<code>&lt;name&gt;.yeban.autosave</code>），按当前间隔覆盖同一份（默认 60 秒），不保留多版本滚动备份。 间隔只在启动时读一次，改环境变量须重启才生效，换工程只改草稿落点、不重读间隔。草稿写失败与静默跳过相反：状态行会写明自动保存草稿失败，模块回执记为错误。扫描中不能确认的临时文件与别家工程文件会逐条带完整路径列出，面板消息还会追加计数，说明另有若干文件已列出但未处理。旧版 <code>.recover</code> 旁挂会在每次保存成功与每次正常退出（包括放弃改动退出）时被静默删除，成功时无提示，所以它只在下一次保存或正常退出之前可用，不是长期救援副本。接受或打开某个恢复候选失败时，其余候选会保留，恢复面板会重新打开。
 自动保存每跳写盘前依次过六道跳过门，任一成立即跳过本跳、不写草稿。这些跳过都不写模块回执：录音门直接静默返回；无落点与恢复候选让路两门只经状态提示在状态栏留一行注记；保存后代际门与指纹门返回 SkippedUnchanged，同样不写回执——这是有意的静默跳过，不是失败：（1）录音保护——录音中不写草稿；（2）无落点跳过——未命名工程或从草稿恢复出的会话没有当前工程落点时不写，绝不回落到装配期旧路径；（3）保存后代际门（<code>autosave::note_saved</code>）——每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿；（4）指纹门（<code>autosave::draft_needs_write</code>）——工程指纹未变或算不出时不写；（5）恢复候选让路门（<code>autosave::save_draft_unless_recovery_pending</code>）——恢复面板有未决候选时整跳让路，候选字节原样保留；（6）在飞门——上一份草稿还在后台写盘时本跳跳过、不排队（SkippedInFlight）。</p>
 <p>自动保存没有开关、不能禁用：界面、设置键、命令行与 MCP 都没有关闭入口，环境变量设 <code>0</code> 也只钳到 5 秒。主名 <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code> 与别名 <code>YEBAN_AUTOSAVE_INTERVAL</code> 同时设置且不一致时，以主名为准并给出告警。草稿由单通道后台写盘线程写出：还没开工的旧快照会被更新的快照覆盖，上一份还在写时本跳直接跳过、不排队。草稿是完整归档，含 <code>history.dag</code>，恢复后撤销历史随之回来；恢复回执以 <code>history=restored</code> 或 <code>history=absent</code> 标明草稿带没带历史。在恢复面板按 Esc 只关面板：候选仍未处置，自动保存继续整跳让路，且没有文档化的重开入口——扫描只在启动或工程重定向时触发。恢复打开走严格校验（缺资产与预制引用都按严格口径），草稿引用的资产缺失时恢复会失败，先补回资产池再恢复。工程同目录还有锁文件 <code>&lt;name&gt;.yeban.lock</code>：保存取排他写建议锁，被另一个活着的持有者占用时拒绝保存；平台没有实现建议锁时显式拒绝，绝不静默放行并发写（规范的心跳 3 秒、陈旧 15 秒为常量口径，当前实现不发送心跳、也不以陈旧判据接管）。设置文件损坏时，原文件备份为同目录 <code>settings.json.corrupt-&lt;毫秒&gt;</code> 后再重建。</p>
+<p>最近清单最多保留 10 条（<code>RECENT_PROJECTS_MAX</code>），超出时从尾部丢弃最旧的一条；后台清理还会把已不是文件的条目（被删除或移走）从清单里摘掉，所以条目会自己消失，不是故障。若点开一条文件已不存在的条目，应用会报错说明不能打开，并把该条目从清单移除，当前工程不受影响。</p>
+<p>自动保存的细节：草稿与正式工程同目录，文件名是正式工程名把最后一个扩展名换成 <code>yeban.autosave</code>（如 <code>song.yeban</code> 对应 <code>song.yeban.autosave</code>），只有这一份、每次覆盖，不生成 <code>.bak</code>，也不是多版本历史。回到过去状态请用时光机。默认每 60 秒写一次草稿，间隔可用环境变量 <code>YEBAN_AUTOSAVE_INTERVAL_SECS</code>（别名 <code>YEBAN_AUTOSAVE_INTERVAL</code>）改，合法范围 5–3600 秒，越界钳到端点、非法值回落 60 秒。重开工程时应用扫描工程目录并分类处置：残缺草稿隔离改名（<code>&lt;name&gt;.yeban.autosave.corrupt</code>，重名时依次编号）；过期草稿（正式工程已更新）删除；本工程残留的临时文件只在三重确认（本工程文件名前缀、编号形态、修改时间超过 60 秒）后删除；不能确认的临时文件与别家工程的文件只报告、不删除、不进恢复候选；与正式工程字节一致的草稿直接跳过，不进恢复清单；旧版 <code>.recover</code> 旁挂可读且未过期时列为候选；读不出时保留现场、只报告；已过期（正式工程已更新）时先尝试删除，删除成功就静默消失，删除失败才保留并报告「过期且清理失败」。恢复面板只在至少有一份可恢复草稿，或本工程自有草稿/旁挂需处理（残缺、过期或无效）时打开。别家工程的文件与不能确认的临时文件只出现在通知列表中，绝不单独打开面板。面板里每份草稿各有一个「恢复草稿」按钮，接受后作为新会话打开，原工程不动，被接受的草稿随即删除；「放弃草稿并隔离」只有一个按钮，按一次就把面板列出的全部候选一次隔离（不是删除），隔离失败的候选留在原位并继续挡住自动保存。恢复打开的会话没有正式工程落点，自动保存会暂停，直到你把它保存为正式工程；正常退出或保存成功时草稿会被删除。草稿每份工程只有当前一份（<code>&lt;name&gt;.yeban.autosave</code>），每 60 秒覆盖同一份，不保留多版本滚动备份。
+自动保存每跳写盘前依次过五道跳过门，任一成立即跳过本跳、不写草稿。这些跳过都不写模块回执：录音门直接静默返回；无落点与恢复候选让路两门只经状态提示在状态栏留一行注记；保存后代际门与指纹门返回 SkippedUnchanged，同样不写回执——这是有意的静默跳过，不是失败：（1）录音保护——录音中不写草稿；（2）无落点跳过——未命名工程或从草稿恢复出的会话没有当前工程落点时不写，绝不回落到装配期旧路径；（3）保存后代际门（<code>autosave::note_saved</code>）——每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿；（4）指纹门（<code>autosave::draft_needs_write</code>）——工程指纹未变或算不出时不写；（5）恢复候选让路门（<code>autosave::save_draft_unless_recovery_pending</code>）——恢复面板有未决候选时整跳让路，候选字节原样保留。</p>
 <p>「打开 / 恢复工程...」除了打开正常保存的工程，也用于恢复场景：选中容器文件
 后，应用按其中记录的提交图谱与资产池还原现场。</p>
 <h2>工程设置：采样率、速度、拍号</h2>
 <p>在启动工程选择器的「新建工程」一栏，可以给空白工程设定几项基础参数，它们
 会写进新工程：</p>
-<ul><li><strong>速度（BPM）</strong>：可填范围内为 20–999；越界或非法输入会被响亮拒绝（新工程不创建，错误写进回执），不会静默收回到合法域。</li><li><strong>调号</strong>：可以不设（规范空工程的出厂态就是无调号），也可选升降号范围 <span class="math-inline">-7</span> 到 <span class="math-inline">+7</span>。</li><li><strong>拍号</strong>：分子 1–32；分母只接受 1、2、4、8、16、32。</li><li><strong>采样率</strong>：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。新建工程的下拉只列这五档，缺省选中 48 kHz；采样率只能在新建工程时选定，已有工程没有切换入口。</li></ul>
+<ul><li><strong>速度（BPM）</strong>：可填范围内为 20–999；越界或非法输入会被响亮拒绝（新工程不创建，错误写进回执），不会静默收回到合法域。</li><li><strong>调号</strong>：可以不设（规范空工程的出厂态就是无调号），也可选升降号范围 <span class="math-inline">-7</span> 到 <span class="math-inline">+7</span>。</li><li><strong>拍号</strong>：分子 1–32；分母只接受 1、2、4、8、16、32。</li><li><strong>采样率</strong>：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。新建工程的下拉只列这五档，缺省选中 48 kHz；采样率只能在新建工程时选定，已有工程没有切换入口。 设备侧还有一层采样率覆盖（只改设备请求率、不改工程率），见第 11 章「输出与延迟」。</li><li><strong>采样率</strong>：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。新建工程把五个档位并排成五枚按钮（不是下拉）：点哪枚选哪档，缺省点亮 48 kHz；采样率只能在新建工程时选定，已有工程没有切换入口。</li></ul>
 <p>这几项给 tick 0 定基准：小节长度与时间码按拍号算；工程发生变拍后，由
 <code>BarGrid</code> 逐段取该段拍号（见下）。拍号非法时应用会如实报出具体原因（分子超出 1–32，或分母不在 1、2、4、8、16、32 六档之中；这条原因按界面语言显示，日志里始终保留中文原文），而不是悄悄用一个默认值顶上。</p>
+<h3>新建工程的初值与空工程默认值</h3>
+<p>启动选择器的「新建工程」一栏一打开就是这个样子：速度 120、拍号 4/4、无调号、采样率 48 kHz。这几项只是初值，改不改都行。</p>
+<ul><li><strong>采样率是五枚并列按钮</strong>：44.1 / 48 / 88.2 / 96 / 192 kHz 并排成一行，点哪枚就选哪档，没有下拉列表，也不能键入任意 Hz；缺省点亮 48 kHz。</li><li><strong>调号是 31 格步进</strong>：每点一次走一格、到末尾回绕，不能直接输入。格序是 0 = 无调号，1–15 = 大调（升降号 <span class="math-inline">-7</span> 到 <span class="math-inline">+7</span>），16–30 = 小调（升降号 <span class="math-inline">-7</span> 到 <span class="math-inline">+7</span>）。</li><li><strong>点按测速</strong>：至少点两次才换算；相邻两次间隔超过 2 秒就当重新开一轮、只用最后一轮；按这一轮的平均间隔换算 BPM，结果钳在 20–999。</li><li><strong>创建中防重复</strong>：点「创建新工程」后主按钮变灰并显示「正在创建空工程…」，这期间再点不会建出第二个工程；成功与失败都把结果写回执行回执。</li><li><strong>空工程的模型级默认值</strong>：块长 256 帧、采样格式 Float32、声像律等功率 <span class="math-inline">-3</span> dB、节拍器关闭且音量 100、预备 0 小节、场景量化一小节、标题 <code>Untitled</code>、只有主总线一条。</li></ul>
+<p>工程采样率只在新建时定；设备采样率是另一回事，在设置 <span class="math-inline">→</span> 音频...里改，缺省跟随工程（见「故障排查」里设备率与实时转换那一段）。</p>
 <h3>拍号变化（time signature map）与总览边界</h3>
 <p>工程在 tick 0 用顶层拍号，tick <span class="math-inline">&gt;0</span> 的 <code>time_signature_map</code> 点从该 tick 起
 改拍号。小节线与时间码逐段读 <code>BarGrid</code>，所以 4/4 转 3/4 后，变化点之后的小节
@@ -140,7 +173,10 @@ last_heartbeat、project_path（lock.rs:161-176）。心跳只在取锁时写一
 <p>时间码显示格式为小节.拍.分拍（如 003.02.001），且可点击输入定位（见下）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；外部时间码同步（MTC/SMPTE）不支持；Ableton Link 不支持；MIDI Clock 支持主机输出，从机仅更新界面 BPM 显示、不改工程速度（生效条件与边界见第 5 章「硬件 MIDI 输出与时钟主机」）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。</p>
 <p>点击走带时间码可输入定位，四种语法：小节号（如 <code>12</code>）、小节:拍（如 <code>12:3</code>）、小节:拍:tick（如 <code>12:3:240</code>）、时:分:秒（如 <code>0:01:30</code>）；确认后播放头跳到该位置。时:分:秒按当前 BPM 恒速换算：工程含速度映射时，它与真实墙钟时刻可以不一致；第三段大于或等于 60（或写满三位）时自动改判为小节:拍:tick。本版本没有帧率选项、没有 drop-frame、也没有工程起始时间码偏移；没有视频轨，不能导入视频或预览画面，配乐同步靠外部播放器记下的时:分:秒加 marker。MIDI 导入时，SMPTE 分度的文件会被响亮拒绝；FF 54 SMPTE 偏移不保留，只进丢弃计数——从影视工程导出的 MIDI 带的偏移导入后会静默丢失，仅计数提示，须自行核对。</p>
 <p>影视时间码缺席明示：没有 HH:MM:SS:FF 格式、没有帧率档位、没有 drop-frame、没有起始偏移，时间码只有小节.拍.分拍一种口径。SMPTE 邻接面排查：MIDI 文件若用 SMPTE 时间分度，导入在解析层响亮拒绝（报错「不支持 SMPTE 时间码分度」）；文件内的 SMPTE 偏移元事件（FF 54）模型无对应字段，导入时丢弃并计数，排查时看导入报告的丢弃计数；给 ARA/VST3 宿主上报的 frame_rate 恒为 0，插件侧拿不到帧率属预期。</p>
+<p>时间码为只读显示，格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。 入站 MIDI Clock 只检测 BPM 并更新界面 BPM 读数；Start/Stop 不驱动走带，也不锁相位。</p>
+<p>时间码可点击敲入定位（语法见下文速度图节后登记段），亦为位置显示，格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link/MIDI Clock）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。</p>
 <p>打开工程后改拍号有两条路径：走带栏的拍号读数（点击可编辑，输入分子/分母，如 3/4；改后小节线按新拍号重排，已有片段的 tick 不变）与 MCP 的 <code>setTimeSignature</code>（改顶层拍号）与 <code>setTimeSignaturePoint</code>（改拍号映射点）。</p>
+<p>走带栏还有「调性 / 音阶」读数：点击（或聚焦后回车）循环切换调号，按升降号 <span class="math-inline">-7</span> 到 <span class="math-inline">+7</span> 在大调与小调主音名之间轮转。</p>
 <p>时间码读数是定宽的：小节 3 位（从 1 起）、拍 2 位（从 1 起）、拍内 tick 3 位（从 0 起），用点分隔——「001.02.240」表示第 1 小节第 2 拍第 240 tick。小节号超过 3 位时照实写满，不截断。</p>
 <p>拍号报错的来源要说清：新建工程面板里的拍号是步进器，分子被钳在 1–32，分母只在 1、2、4、8、16、32 六档之间切换，所以拍号校验错误不会被新建流程本身触发；它来自手改工程文件、外部 API 写入或片段创建等非新建输入路径。</p>
 <h3>速度图（tempo map）与实时走带</h3>
@@ -150,18 +186,26 @@ tick 0 用基准 BPM，tick <span class="math-inline">&gt;0</span> 的点从该 
 离线导出、MCP 母带渲染与实时走带都按速度图换算帧：走带时钟消费 tempo_map，
 在变速点处换速度，听到的时间与走带显示的时间一致。</p>
 <p>工程采样率不等于导出采样率。GUI 的 WAV 导出框里「采样率 Hz」一格留空或填 <code>auto</code> 时跟随工程（<code>project.sample_rate()</code>），填具体 Hz 则覆盖本次导出的采样率（不一致时重采样）；该覆盖只影响本次输出，不写回工程，也不改变工程的音频采样率。MCP 的 <code>yeban_render_master</code> 用显式 <code>sampleRate</code> 走同一条覆盖口径。</p>
+<p>速度与时间码口径：走带时间码可点击敲入定位，四种语法为纯小节号、小节:拍、三段冒号与 BBB.BB.TTT；三段冒号末段 <span class="math-inline">≥</span>60 或写满 3 位时按小节:拍:tick 解，否则按时:分:秒解。无效输入响亮提示且不跳转。时:分:秒按基准 BPM 换算，不按速度图积分，这是例外。点按测速只在启动选择器填新建工程速度：至少点 2 次，间隔 <span class="math-inline">&gt;</span>2000 ms 重开一轮，按总跨度均值算，结果钳到 20–999；这与走带 BPM 编辑越界响亮拒绝不同。缺省 BPM 为 120，走带读数两位小数、可入小数；读数只是基准 <code>project.bpm</code>，有速度图时不随播放头变速。MCP <code>setTempo</code> 写基准速度，<code>setTempoPoint</code> 写映射点：<code>bpm</code> 为 <code>null</code> 删点、缺键不是删除、tick <span class="math-inline">≥</span>1、删不存在的点报错。速度图分段常速、阶跃切换，无渐变。</p>
 <figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="新建工程一栏，显示速度、调号、拍号、采样率四个输入" loading="lazy"><figcaption>新建工程一栏，显示速度、调号、拍号、采样率四个输入</figcaption></figure>
 <p>工程侧 <code>audio_config.block_size</code> 有五档（64/128/256/512/1024 帧）；设备缓冲覆盖另有六档（至 2048 帧），见第 11 章。</p>
 <h2>主题与外观</h2>
 <p>夜半的界面配色与质感在「设置」菜单里切换，点选即刻生效，不用重启：</p>
-<ul><li><strong>设置 STASH0 主题</strong>：八支运行期调色板；当前主题在菜单里带勾标出，切换立即换色，并写回设置文件，下次启动沿用。</li><li><strong>设置 STASH0 质感</strong>：扁平 / 实体两档，只改控件的立体观感，不改配色；本次会话内生效，不写设置文件。</li></ul>
-<p>八支主题（菜单名 → 启动参数取值）：默认（<code>default</code>）、品牌（<code>brand</code>）、墨泊（<code>inkmoor</code>）、孤烟（<code>plume</code>）、Material（<code>material</code>）、Fluent（<code>fluent</code>）、Cupertino（<code>cupertino</code>）、原生（<code>native</code>）。其中默认主题就是 <code>yeban</code> 那套配色，<code>--theme yeban</code> 是同一支主题的别名。</p>
+<ul><li><strong>设置 STASH0 主题</strong>：八支运行期调色板；当前主题在菜单里带勾标出，切换立即换色，并写回设置文件，下次启动沿用。</li><li><strong>设置 STASH0 质感</strong>：扁平 / 实体两档，改变材质、立体观感，并调整部分表面 / 强调色 / 文字色令牌；不切换所选主题。默认扁平；实体仅对 Brand / Default 生效，其余主题自动按扁平显示；本次会话内生效，不写设置文件。</li></ul>
+<p>八支主题（菜单名 → 启动参数取值）：默认（<code>default</code>）、品牌（<code>brand</code>）、墨泊（<code>inkmoor</code>）、孤烟（<code>plume</code>）、Material（<code>material</code>）、Fluent（<code>fluent</code>）、Cupertino（<code>cupertino</code>）、原生（<code>native</code>）。其中默认主题就是 <code>yeban</code> 那套配色，<code>--theme yeban</code> 是同一支主题的别名。 来源上分两类：<code>default</code>（即 <code>yeban</code>）、<code>brand</code>、<code>inkmoor</code>、<code>plume</code> 是写死在界面令牌里的色值；<code>material</code>、<code>fluent</code>、<code>cupertino</code>、<code>native</code> 取 Slint 内置 <code>Palette</code> 的颜色。<code>native</code> 实际取的也是 <code>Palette</code> 各色，并不跟随系统的高对比设置。</p>
 <p>启动时的主题按这个顺序决定：<code>--theme</code> 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 <code>--theme</code> 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 <code>--texture</code>（<code>flat</code> / <code>physical</code>）注入。</p>
-<p>没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 <code>--theme</code> 选的是运行期调色板，和 Slint 编译期风格（构建时由 <code>SLINT_STYLE</code> 定）是两层东西，互不代替。</p>
+<p>没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 <code>--theme</code> 选的是运行期调色板，和 Slint 编译期风格（构建时由 <code>SLINT_STYLE</code> 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。</p>
+<h2>读屏与键盘可达性</h2>
+<p>界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 <code>accessible-role</code>（button、slider、switch、tab 等）、<code>accessible-label</code>（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 <code>accessible-id</code>；主要控件另带 <code>accessible-action-default</code>，读屏触发它等同于点击。按当前源码实测，界面文件里 <code>accessible-label</code> 有 804 处、<code>accessible-role</code> 有 815 处、<code>accessible-action-default</code> 有 420 处。</p>
+<p>状态变化经横幅播报：操作回执横幅与引擎错误横幅都带 banner 角色（<code>toast-banner</code> / <code>engine-error-banner</code>），读屏会把新横幅当作状态通知读出，不必去状态栏里找。</p>
+<p>键盘方面，焦点域（FocusScope）划分各面板的键盘归属，全局快捷键与文本输入焦点的放行规则见第 9 章；能用鼠标点的走带与编辑动作，绝大多数都有对应快捷键或命令面板条目。</p>
+<p>想核对元素清单时，启动参数 <code>--dump-elements</code> 把语义元素注册表打印到标准输出，每行一个元素、顺序稳定，可与读屏看到的元素逐项对照。</p>
+<p>没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置；目前也没有高对比度模式（该模式尚未实现）。另注意 <code>--theme</code> 选的是运行期调色板，和 Slint 编译期风格（构建时由 <code>SLINT_STYLE</code> 定）是两层东西，互不代替。</p>
+<p>另有三个入口面登记在此：<code>--print-theme</code> 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 <code>SLINT_STYLE</code> 编译期风格的唯一验证入口；界面缩放跟随系统 <code>scale_factor</code>，非法值回退 1.0，不提供单独的缩放 / 字号设置（无 CLI 开关、设置项或环境变量）；<strong>设置 STASH0 语言</strong>子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 <code>settings.language</code> 持久化，下次启动沿用。</p>
 <h2>撤销即版本：时光机</h2>
 <p>夜半没有单独的「历史版本」功能：每一次编辑都是一次提交，撤销与重做只是在
 这条提交链上移动。</p>
-<ul><li><strong>撤销</strong>：Cmd/Ctrl+Z；<strong>重做</strong>：Cmd/Ctrl+Shift+Z（Windows/Linux 下 Ctrl+Y 亦为重做）。</li><li><strong>编曲版本时光机 (Undo Tree)</strong>：「编辑 <span class="math-inline">→</span> 编曲版本时光机 (Undo Tree)...」；Cmd/Ctrl+Shift+H 也可打开。</li></ul>
+<ul><li><strong>撤销</strong>：Cmd/Ctrl+Z；<strong>重做（Redo）</strong>：Cmd/Ctrl+Shift+Z（Windows/Linux 下 Ctrl+Y 亦为重做）。</li><li><strong>编曲版本时光机 (Undo Tree)</strong>：「编辑 <span class="math-inline">→</span> 编曲版本时光机 (Undo Tree)...」；Cmd/Ctrl+Shift+H 也可打开。</li></ul>
 <p>没有可撤销或可重做的步骤时，走带栏上的<strong>撤销</strong>/<strong>重做</strong>按钮会变暗并且不可点击：可用态文字取主题强调色，禁用态取暗色（<code>skin-text-dim</code>）；按钮的无障碍默认动作并不被门控，读屏在禁用态仍可触发它（空历史时宿主会响亮拒绝）。可用态不是界面自己猜的——每次提交后宿主从撤销栈的读数写入「可撤销」「可重做」两个布尔量，按钮只跟这两个读数走。 两枚按钮的读屏标签分别是「撤销上一步 (Cmd/Ctrl+Z)」与「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」。</p>
 <p>时光机只画当前分支的第一父链（线性撤销历史），最多 6 个节点：点任意一个已画出的版本节点，工程就回到那一版；匿名分支上的版本不会画出来。如果
 更早的版本太多、画布放不下，面板会如实报出没有画出的数量，而不是假装都
@@ -169,7 +213,7 @@ tick 0 用基准 BPM，tick <span class="math-inline">&gt;0</span> 的点从该 
 <p>每 256 个提交还会记一个快照占位引用（<code>SNAPSHOT_INTERVAL</code>）：它只是 ops 的确定性摘要，不含快照载荷，也没有「从快照恢复」的路径——深撤销仍沿第一父链逐条重放 ops。</p>
 <p>撤销之后再继续编辑，会从你回到的那一版派生一条<strong>匿名分支</strong>（名字形如
 <code>anon-&lt;提交 ULID&gt;</code>）：原来的分支头原地不动，成为只读孤岛，被撤销的那些操作
-永久保全，不会被丢掉。因此「撤销」只是把游标往回挪，不是删除历史。</p>
+同样受 1024 个提交的裁剪约束，裁剪后即被丢掉。因此「撤销」只是把游标往回挪，不是删除历史。</p>
 <p>同一条操作不能被撤销两次：撤销从当前分支头的第一父链往回走，一条操作只出现一次；
 撤到头再按撤销，只会如实报告没有可撤销的历史。</p>
 <p>匿名分支上的版本不会画在时光机里，也就点不到——非活跃分支上的版本当前不可达：分支切换尚未接线，无法从那一版继续。时光机里的节点才是可点回退的版本。</p>
@@ -177,9 +221,14 @@ tick 0 用基准 BPM，tick <span class="math-inline">&gt;0</span> 的点从该 
 <p>节点上的标签是提交消息，不是版本号、日期或序号；消息相同或为空的提交在图上无法区分。重开工程后，应用按保存的文档对历史图重新推导游标：关闭前已撤销、尚未重做的状态，重开后仍保持已撤销，也仍可重做。新建工程的历史从空图谱开始，打开另一工程就换成该工程自己的图谱；不存在「清空历史」这一动作。面板说的「回滚未接线」与手册说的「点节点回到那一版」并不矛盾：点节点只是移动游标，旧提交仍可重做；面板的「回滚」是指提交一次回滚或分支切换动作，尚未接线。单次撤销或重做的步数上限是 10,000，只影响 MCP 的 <code>yeban_undo</code>/<code>yeban_redo</code> 的 <code>steps</code> 参数；图形界面触不到这个上限（节点跳转最多 6 步，键盘一次一步）。</p>
 <p>没有历史可撤或可重做时，走带栏上的<strong>撤销</strong>/<strong>重做</strong>按钮会变暗并且不可点击。</p>
 <p>时光机弹窗里的「撤销一步」「重做一步」两枚按钮口径不同：没有可撤或可重做的历史时，它们显示「无历史可撤」「无历史可重做」并变暗，但点击仍会派发一步撤销或重做；宿主拒绝时会在状态栏与模块回执里响亮说明。走带栏那两枚按钮才是真禁用，点不动。</p>
+<p>版本只有提交图谱这一套：没有命名版本、命名检查点或里程碑标记，想留一个有名有姓的里程碑，就「另存为」一份工程文件。要对比两版编曲的差异，MCP 的 <code>compare_song_snapshots</code> 把两份 Songmap 快照（<code>get_song_overview</code> 的结果原样）做 A/B diff，按小节列出差值与增删；它只读，不改工程。</p>
 <figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="编曲版本时光机图谱，选中某个历史节点并高亮" loading="lazy"><figcaption>编曲版本时光机图谱，选中某个历史节点并高亮</figcaption></figure>
+<h3>无障碍总览</h3>
+<p>无障碍 id 采用 <code>&lt;区域&gt;-&lt;序号&gt;-&lt;控件&gt;</code> 的命名约定（例如 <code>track-N-trim</code>）。可聚焦的控件与带标签的控件可由读屏器到达并读出名称；并非每个可见读数都有读屏角色。下表是现状快照，不承诺全量覆盖（代码面有 827 处 <code>accessible-id</code> 与 71 处 <code>a11y-id</code> 字面赋值）。</p>
+<table><thead><tr><th>编曲区声像读数</th><th>只有悬浮提示，无读屏角色</th></tr></thead><tbody><tr><td>撤销/重做按钮</td><td>有读屏标签，见上段</td></tr></tbody></table>
+<p>提案（Musical PR）有 open/merged/rejected 三种状态：拒绝记录保留、不删除；类别共九种（section、notes、macro、plugin、preset、move_track、generate_drum_pattern、otcp-correct、freeze），每条提案在隔离分支 <code>ai/proposal-{ulid}</code> 上施工，提案抽屉只列未合并的提案。MCP 四个提案工具：<code>yeban_list_proposals</code> 只读、只列未合并、可按 kind 筛选，非法 kind 响亮拒绝；<code>yeban_merge_proposal</code> 与 <code>yeban_reject_proposal</code> 分别合并与拒绝；<code>yeban_audition_proposal</code> 做 dryRun 试听渲染，seconds 缺省 10、范围 (0,30]，不改图谱、不落盘。未合并提案随容器段 <code>proposals.json</code> 落盘，重开恢复且 id 不变；已合并/已拒绝的不落盘。合并时基线已移动仍尝试施加 ops，冲突响亮报 CONFLICT；重复合并幂等（alreadyMerged），已拒绝不可再合并、已合并不可再拒绝；GUI 采纳/放弃没有 commit message 或拒绝原因输入。夜半没有评论实体，也没有云同步、权限或多人实时在线编辑：分享就是发单个 <code>.yeban</code> 容器文件，对方改完发回。保存有独占写锁，冲突报 PROJECT_LOCKED；两人同开共享盘上的工程时，第二人保存会被拒。</p>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>文件菜单里的七个入口</td><td><code>project-file-menu</code></td></tr><tr><td>启动工程选择器</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存是原子的</td><td><code>project-atomic-save</code></td></tr><tr><td>工程文件与资产池</td><td><code>project-container-assets</code></td></tr><tr><td>从模板新建</td><td><code>project-template-new</code></td></tr><tr><td>另存为模板</td><td><code>project-template-save</code></td></tr><tr><td>「最近打开」与恢复</td><td><code>project-recent-recovery</code></td></tr><tr><td>工程设置</td><td><code>project-settings</code></td></tr><tr><td>撤销即版本：时光机</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>文件菜单里的八个入口</td><td><code>project-file-menu</code></td></tr><tr><td>启动工程选择器</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存是原子的</td><td><code>project-atomic-save</code></td></tr><tr><td>工程文件与资产池</td><td><code>project-container-assets</code></td></tr><tr><td>从模板新建</td><td><code>project-template-new</code></td></tr><tr><td>另存为模板</td><td><code>project-template-save</code></td></tr><tr><td>「最近打开」与恢复</td><td><code>project-recent-recovery</code></td></tr><tr><td>工程设置</td><td><code>project-settings</code></td></tr><tr><td>撤销即版本：时光机</td><td><code>project-undo-tree</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 独立完成工程的建、开、存、复用，并能用时光机回到当前分支第一父链上已画出的历史节点；说清 <code>.yeban</code> 容器里装了什么。</p>
 <aside class="note"><p>用「从模板新建」建一个工程，改速度到 96 BPM、拍号 3/4；保存后另存为模板；故意做几次编辑，用 Cmd/Ctrl+Z 撤销再用时光机跳回最早的版本；最后关闭应用，从启动选择器的「最近打开」重新打开，核对设置还在。</p></aside>
 <h2>延伸阅读</h2>

@@ -65,7 +65,7 @@
 <ol><li><strong>建音频轨</strong>：用「轨道 → + 新建音频轨」建主唱、双唱、和声、叠唱各一条；不要把所有层塞进一条音频轨。</li><li><strong>录音或导入</strong>：用「文件 → 实时录音至 WAV...」录主唱，或用「文件 → 导入音频文件...」导入已有录音；导入的素材先进素材池，再摆到音频轨。</li><li><strong>剪片段</strong>：选中音频片段后拖边缘改长度，拖动改位置；主唱句尾留空，不要把整段剪得严丝合缝。</li><li><strong>复制与对齐</strong>：双唱/和声如果是另一条录音，复制片段后对齐主唱；不要用同一条主唱复制来冒充双唱；对齐时允许辅音有几毫秒错开。</li><li><strong>用片段静音做编排</strong>：不需要的层用片段静音开关关掉，而不是删掉；这样副歌最后一遍可以快速打开叠唱。</li><li><strong>用推子与声像摆位</strong>：主唱居中，双唱/和声稍向左右，叠唱铺宽；混音台（X / F8）里逐层检查，不要一次全开。</li><li><strong>导出分轨</strong>：用「文件 → 导出分轨（Stems）...」把人声各层单独导出，交给混音/母带；导出回执会报条数与跳过条数。</li></ol>
 <figure class="manual-fig"><img src="figures/arrangement-vocal-stack.png" alt="主唱、双唱、和声、叠唱四条音频轨同屏，片段进出与声像位置可见" loading="lazy"><figcaption>主唱、双唱、和声、叠唱四条音频轨同屏，片段进出与声像位置可见</figcaption></figure>
 <p><strong>关于歌声合成（SVS）的产品边界</strong> 
-当前版本支持通过 MCP 工具（<code>yeban_synthesize_singing</code> / <code>yeban_svs_job</code>）与 CLI 入口对接外部 Lingren SVS 服务生成人声干声并导入工程，但桌面 GUI 尚未开放独立的歌声合成面板；在图形界面里编排人声仍以录音或导入 WAV/FLAC 音频轨为主。</p>
+当前版本支持通过 MCP 工具（<code>synthesize_singing</code> / <code>svs_job</code>）与 CLI 入口对接外部 Lingren SVS 服务生成人声干声并导入工程，但桌面 GUI 尚未开放独立的歌声合成面板；在图形界面里编排人声仍以录音或导入 WAV/FLAC 音频轨为主。</p>
 <h2>常见错误与修正</h2>
 <table><thead><tr><th>常见错误</th><th>修正</th></tr></thead><tbody><tr><td>常见错误</td><td>修正</td></tr><tr><td>从主歌到副歌一直叠唱</td><td>主歌只留主唱；双唱/和声从副歌进，叠唱只在最后一遍。</td></tr><tr><td>复制主唱冒充双唱</td><td>复制轨只做宽化；真正的双唱要两次录音。</td></tr><tr><td>和声与主唱同音区</td><td>和声放到主唱下方三度/六度；高八度只用在尾句。</td></tr><tr><td>和声每个字都跳</td><td>和声线要平滑；长音处才做移动。</td></tr><tr><td>装饰句盖住主唱</td><td>装饰句只落主唱留白，半拍到两拍；不要连续回应。</td></tr><tr><td>五层叠唱全唱主旋律</td><td>分层：主旋律、低三度、高三度、元音/气声；不要五层同词。</td></tr><tr><td>人声全挤在中间</td><td>主唱居中，双唱/和声/叠唱向左右铺开。</td></tr></tbody></table>
 <h2>练习</h2>

@@ -32,8 +32,13 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>Fundamentos del sintetizador</h1>
 <blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》 / Zhuangzi, &quot;The Way of Heaven&quot; (Tian Dao)</cite><p class="gloss">Traducción: Ni demasiado rápido ni demasiado lento — la mano lo encuentra y la mente lo sigue. Nota: los parámetros de un sinte no tienen un único valor correcto; equilibra lo que oyes con lo que sientes.</p></blockquote>
-<p>Este capítulo explica la cadena de señal del polisintetizador integrado, sus nueve
-parámetros proyectables y los valores exactos de los seis presets de fábrica. Los
+<p>Este capítulo explica la cadena de señal del polisintetizador integrado, los nueve parámetros de filtro y oscilador que dan forma al instrumento predeterminado y los valores exactos de los seis presets de fábrica. El motor consume ahora 24 nombres de parámetros en total: los nueve siguientes más cuatro claves de envolvente de amplitud, cuatro claves globales de LFO, cinco claves de envolvente de filtro y los alias <code>cutoff</code> / <code>res</code>. Los nombres, rangos y valores predeterminados proceden del código de proyección de dispositivos del motor; los valores se reproducen sin ninguna elaboración más allá del redondeo.</p>
+<p>Este capítulo explica la cadena de señal del polisintetizador integrado, los
+nueve parámetros de filtro y oscilador que forman el instrumento predeterminado
+y los seis presets de fábrica, y los valores exactos de esos presets. El motor
+consume 24 nombres de parámetro en total: los nueve siguientes más cuatro
+claves de envolvente de amplitud, cuatro claves de LFO global, cinco claves de
+envolvente de filtro y los alias <code>cutoff</code> / <code>res</code>. Los
 nombres, rangos y valores predeterminados de los parámetros proceden del código de
 proyección de dispositivos del motor; los valores se reproducen sin ninguna
 elaboración más allá del redondeo.</p>
@@ -44,40 +49,78 @@ escalera de cuatro polos y una envolvente de amplitud. Ambas ramas se alimentan 
 las mismas cinco tablas de ondas: <code>hollow</code>, <code>organ</code>, <code>vocal</code>,
 <code>metallic</code> y <code>glass</code>. Cada rama tiene su propio nivel y desafinación;
 las ramas se mezclan antes del paso bajo y la envolvente.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>fixed ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
 <p>El filtro es un paso bajo en escalera de cuatro polos. El dispositivo limita la
 frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia
 y el drive son valores de mando de 0 a 1. Con drive 0, la etapa de distorsión se
 omite con exactitud bit a bit; con 1 es +36 dB de preganancia, repartida de forma
 uniforme en dB en los valores intermedios. La salida está autocompensada, así que
 subir el drive cambia los armónicos en lugar de la sonoridad general.</p>
-<p>La envolvente de amplitud es un ADSR fijo: 5 ms de ataque, 80 ms de caída, 0,7 de
-sostenido y 50 ms de liberación. La interfaz actual no expone mandos de ADSR
-ajustables, ni LFO, matriz de modulación ni controles separados de las etapas de
-la envolvente. No apliques aquí nombres de controles de otros sintetizadores. Si
-se conectan más adelante, busca primero la proyección de parámetros correspondiente
-en el código y luego amplía este capítulo.</p>
+<p>La envolvente de amplitud es por defecto de 5 ms de ataque, 80 ms de caída, 0,7 de sostenido y 50 ms de liberación cuando el proyecto no escribe claves de envolvente; esos cuatro valores son predeterminados, no un comportamiento fijo. El proyecto puede sobrescribirlos con <code>attack_s</code>, <code>decay_s</code>, <code>sustain</code> y <code>release_s</code>, y el motor suena con los valores sobrescritos. Un LFO global también está conectado (<code>lfo_wave</code>, <code>lfo_rate_hz</code>, <code>lfo_depth</code>, <code>lfo_target</code>), y el filtro tiene su propia envolvente de cinco claves (<code>filter_env_attack_s</code>, <code>filter_env_decay_s</code>, <code>filter_env_sustain</code>, <code>filter_env_release_s</code>, <code>filter_env_depth</code>). La tarjeta de dispositivo en la GUI no expone mandos de ADSR dedicados, pero eso es una propiedad de la interfaz, no del motor: no concluyas de la ausencia de mandos que la capacidad no existe. Sigue sin haber matriz de modulación; mantenla separada del LFO y las envolventes, que sí están conectados. No apliques aquí nombres de controles de otros sintetizadores.</p>
 <h2>Los nueve parámetros proyectables</h2>
+<p>Si el proyecto no escribe claves de envolvente, la envolvente de amplitud usa
+por defecto 5 ms de ataque, 80 ms de caída, 0,7 de sostenido y 50 ms de
+liberación; esos cuatro valores son predeterminados, no un comportamiento
+fijo. El proyecto puede sustituirlos con <code>attack_s</code>,
+<code>decay_s</code>, <code>sustain</code> y <code>release_s</code>, y el motor
+suena con los valores sustituidos. También hay un LFO global conectado
+(<code>lfo_wave</code>, <code>lfo_rate_hz</code>, <code>lfo_depth</code>,
+<code>lfo_target</code>), y el filtro tiene su propia envolvente de cinco claves
+(<code>filter_env_attack_s</code>, <code>filter_env_decay_s</code>,
+<code>filter_env_sustain</code>, <code>filter_env_release_s</code>,
+<code>filter_env_depth</code>). La tarjeta de dispositivo de la interfaz no
+expone mandos de ADSR dedicados, pero eso es una propiedad de la interfaz, no
+del motor: no concluyas de los mandos ausentes que la capacidad no existe.
+Sigue sin haber matriz de modulación; sepárala del LFO y de las envolventes,
+que sí están conectados. No apliques aquí nombres de controles de otros
+sintetizadores.</p>
+<h2>Los nueve parámetros de filtro y oscilador</h2>
 <p>El sinte integrado lee los nombres de parámetros de la cadena de dispositivos sin
-distinguir mayúsculas de minúsculas. La tabla enumera los nueve parámetros, sus
+distinguir mayúsculas de minúsculas. La tabla enumera los nueve parámetros de filtro y oscilador, sus
 rangos válidos y sus valores predeterminados. “Ausente” y “escrito como 0” son
 distintos: un <code>osc2_level</code> ausente significa que la segunda rama está
 apagada, y un 0 explícito también significa apagada; un <code>cutoff_hz</code> ausente
 omite todo el filtro, mientras que un 0 explícito lo limita el dispositivo a 20 Hz.</p>
 <table><caption>Los nueve parámetros del polisintetizador integrado</caption><thead><tr><th>Parámetro</th><th>Significado</th><th>Rango válido</th><th>Predeterminado cuando falta</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (alias <code>cutoff</code>)</td><td>Corte del paso bajo</td><td>20 Hz–0,45×frecuencia de muestreo</td><td>Filtro omitido</td></tr><tr><td><code>resonance</code> (alias <code>res</code>)</td><td>Resonancia del paso bajo</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Drive/distorsión del filtro</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>Tabla de ondas de la primera rama</td><td>0–4 (redondeado)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Tabla de ondas de la segunda rama</td><td>0–4 (redondeado)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>Nivel de la primera rama</td><td>0–1</td><td>1.0 (completo)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>Desafinación de la primera rama</td><td>±4800 cents</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Nivel de la segunda rama</td><td>0–1</td><td>0.0 (apagada)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Desafinación de la segunda rama</td><td>±4800 cents</td><td>0.0</td></tr></tbody></table>
-<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Los nueve parámetros del sinte y la lectura de la tarjeta de dispositivo" loading="lazy"><figcaption>Los nueve parámetros del sinte y la lectura de la tarjeta de dispositivo</figcaption></figure>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Parámetros de filtro y oscilador del sinte y lectura de la tarjeta de dispositivo" loading="lazy"><figcaption>Parámetros de filtro y oscilador del sinte y lectura de la tarjeta de dispositivo</figcaption></figure>
 <p>La asignación de índices de tabla de ondas es fija: 0 = <code>hollow</code>, 1 =
 <code>organ</code>, 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>. Los
 valores no finitos o negativos se tratan como 0; los enteros mayores que 4 los limita
 el dispositivo a la última tabla, no los convierte en silencio. Cuando el nivel de
 una rama es 0, esa rama no ejecuta ninguna muestra; es una omisión exacta bit a bit,
 no una multiplicación por cero.</p>
+<h3>Los 13 parámetros extendidos: envolvente, LFO y envolvente de filtro</h3>
+<p>Más allá de los nueve parámetros de filtro y oscilador, el motor consume 13
+claves extendidas: cuatro de envolvente de amplitud, cuatro de LFO global y
+cinco de envolvente de filtro. Ninguno de los seis presets de fábrica lleva
+estas claves, así que los presets suenan con los valores predeterminados;
+cuando un proyecto escribe estas claves, el motor suena con los valores
+escritos. Que la interfaz no tenga mandos correspondientes no significa que
+al motor le falte la capacidad.</p>
+<table><caption>Los 13 parámetros extendidos: envolvente de amplitud, LFO global y envolvente de filtro</caption><thead><tr><th>Parámetro</th><th>Significado</th><th>Rango válido</th><th>Predeterminado si falta</th></tr></thead><tbody><tr><td><code>attack_s</code></td><td>Ataque de la envolvente de amplitud</td><td>Finito, <span class="math-inline">ge0</span> s</td><td>0.005</td></tr><tr><td><code>decay_s</code></td><td>Caída de la envolvente de amplitud</td><td>Finito, <span class="math-inline">ge0</span> s</td><td>0.08</td></tr><tr><td><code>sustain</code></td><td>Nivel de sostenido de la envolvente de amplitud</td><td>0–1 (limitado)</td><td>0.7</td></tr><tr><td><code>release_s</code></td><td>Liberación de la envolvente de amplitud</td><td>Finito, <span class="math-inline">ge0</span> s</td><td>0.05</td></tr><tr><td><code>lfo_wave</code></td><td>Índice de forma de onda del LFO</td><td>0 seno / 1 triángulo / 2 cuadrada / 3+ sierra</td><td>0 (seno)</td></tr><tr><td><code>lfo_rate_hz</code></td><td>Velocidad del LFO</td><td>0–100 Hz (limitado)</td><td>5.0</td></tr><tr><td><code>lfo_depth</code></td><td>Profundidad del LFO</td><td>0–1200 (limitado)</td><td>0 (apagado)</td></tr><tr><td><code>lfo_target</code></td><td>Índice de destino del LFO</td><td>0 tono / 1 amplitud / 2+ corte</td><td>0 (tono)</td></tr><tr><td><code>filter_env_attack_s</code></td><td>Ataque de la envolvente de filtro</td><td>Finito, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_decay_s</code></td><td>Caída de la envolvente de filtro</td><td>Finito, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_sustain</code></td><td>Nivel de sostenido de la envolvente de filtro</td><td>0–1 (limitado)</td><td>1.0</td></tr><tr><td><code>filter_env_release_s</code></td><td>Liberación de la envolvente de filtro</td><td>Finito, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_depth</code></td><td>Profundidad de la envolvente de filtro</td><td>0–4 octavas (limitado)</td><td>0 (inactiva)</td></tr></tbody></table>
+<p>Los tiempos de envolvente no tienen límite superior: se acepta cualquier
+valor finito <span class="math-inline">ge0</span> segundos, y 0 significa inmediato; los valores no finitos
+o negativos vuelven al predeterminado. La unidad de <code>lfo_depth</code>
+depende del destino: para el tono son cents (la profundidad por el valor del
+LFO se suma al tono); para la amplitud es un incremento multiplicador,
+efectivamente <span class="math-inline">min(<span class="math-text">profundidad</span>,1.0)</span>, con multiplicador por muestra
+<span class="math-inline">1+min(<span class="math-text">profundidad</span>,1.0)×<span class="math-text">valor del LFO</span></span> limitado a <span class="math-inline">ge0</span>;
+para el corte es un exponente de octavas, efectivamente
+<span class="math-inline">min(<span class="math-text">profundidad</span>,4.0)</span>, con el corte multiplicado por
+<span class="math-inline">2<sup>min(<span class="math-text">profundidad</span>,4.0)×<span class="math-text">valor del LFO</span></sup></span>. Cuando
+<code>filter_env_depth</code> es 0, toda la envolvente de filtro queda fuera
+del sonido; eso es «inactiva por defecto», no «esa función no existe»:
+escribe una profundidad mayor que 0 y las cinco claves modulan el corte como
+indica la tabla.</p>
 <h2>Valores de los parámetros de los seis presets de fábrica</h2>
 <p>Las dos tablas siguientes dan los nueve parámetros de cada preset. No hay columna de
-“envolvente” ni de “LFO” porque los presets actuales no contienen tales parámetros.</p>
+“envolvente” ni de “LFO” porque los presets actuales no contienen tales parámetros.
+Eso es el nivel del preset: el motor también acepta las 13 claves extendidas
+(subsección anterior); los seis presets simplemente no llevan ninguna, así que
+no leas «los presets llevan nueve parámetros» como «el motor es fijo».</p>
 <table><caption>Parámetros de filtro de los presets de fábrica</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Parámetros de oscilador de los presets de fábrica; la desafinación está en cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
-<p>Las tablas 2.2 y 2.3 dan a cada preset su carácter
+<table><caption>Parámetros de oscilador de los presets de fábrica; la desafinación está en cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>Las tablas 2.3 y 2.4 dan a cada preset su carácter
 directamente: Hollow Lead es una rama hollow al 90% de nivel más una segunda rama de
 bajo nivel de la misma tabla, adecuada para un lead suave; Warm Organ abre ambas ramas
 de órgano y usa la desafinación para dar grosor de órgano; Choir Pad usa vocal como

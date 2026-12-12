@@ -33,8 +33,10 @@
 <h1>Werksseitige Factory-Klänge</h1>
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">Übersetzung: Ritual ist nicht nur Jade und Seide; Musik ist nicht nur Glocken und Trommeln. Hinweis: Der Name eines Factory-Presets ist nur ein Einstiegspunkt — Register, Hüllkurve und Platzierung entscheiden über seine Aufgabe im Song.</p></blockquote>
 <p>Der eingebaute Poly-Synth von Yeban hat sechs werksseitige Synth-Presets. Sie teilen
-sich eine Engine: zwei Oszillatorzweige, ein vierpoliger Ladder-Tiefpass und eine
-feste ADSR; der einzige Unterschied sind die neun Parameterwerte. Dieses Kapitel
+sich eine Engine: zwei Oszillatorzweige, ein vierpoliger Ladder-Tiefpass und
+eine Amplitudenhüllkurve (Standard 5 ms / 80 ms / 0,7 / 50 ms, auf
+Engine-Ebene mit den erweiterten Schlüsseln überschreibbar); der einzige
+Unterschied sind die neun Preset-Parameterwerte. Dieses Kapitel
 geht jedes Preset mit seinen Parametern, dem typischen Einsatz und seinen Grenzen
 durch, damit ein Presetname nicht für eine eigene Synthese-Engine gehalten wird.</p>
 <h2>Die gemeinsame Basis der sechs Presets</h2>
@@ -42,9 +44,11 @@ durch, damit ein Presetname nicht für eine eigene Synthese-Engine gehalten wird
 Klangbibliothek und das Geräterack unten erreichbar. Dasselbe Preset trägt in der
 linken Bibliothek und im Arrangement leicht abweichende Beschriftungen; maßgeblich
 sind Preset-ID und Engine-Name.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Eine Engine: zwei Oszillatoren + vierpoliger Tiefpass + feste ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
-<p>Keines der sechs bietet eine einstellbare ADSR, einen LFO, eine
-Modulationsmatrix oder getrennte Hüllkurvenstufen. Es gibt nur neun Parameter:</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Eine Engine: zwei Oszillatoren + vierpoliger Tiefpass + Amplitudenhüllkurve</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>Keines der sechs enthält Hüllkurven-, LFO- oder Filterhüllkurven-Schlüssel;
+es gibt nur neun Preset-Parameter. Das ist die Preset-Ebene: Die Engine
+akzeptiert außerdem die 13 erweiterten Schlüssel (Kapitel 2), eine
+Modulationsmatrix fehlt dagegen wirklich:</p>
 <ul><li>Filter: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Zwei Oszillatorzweige: <code>osc1_wave</code>, <code>osc2_wave</code>,
  <code>osc1_level</code>, <code>osc1_detune_cents</code>,
  <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
@@ -55,7 +59,7 @@ begrenzt den Cutoff zwischen 20 Hz und dem 0,45-fachen der Samplerate; Resonanz
 und Drive reichen von 0 bis 1.</p>
 <h2>Parametertabellen der sechs Presets</h2>
 <table><caption>Filterparameter der sechs werksseitigen Presets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Oszillatorparameter der sechs werksseitigen Presets; Verstimmung in Cent</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<table><caption>Oszillatorparameter der sechs werksseitigen Presets; Verstimmung in Cent</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="Der Preset-Eintrag im unteren Geräterack ist geöffnet, alle sechs Synth-Presets sind sichtbar, und die aktuelle Spur ist eine MIDI-Synth-Spur." loading="lazy"><figcaption>Der Preset-Eintrag im unteren Geräterack ist geöffnet, alle sechs Synth-Presets sind sichtbar, und die aktuelle Spur ist eine MIDI-Synth-Spur.</figcaption></figure>
 <h3>DX7 und Rhodes: Factory-Klänge kommen nicht von irgendwoher</h3>
 <p>Die sechs Presets haben ihre Namen nicht zufällig erhalten. Hinter ihnen stehen
@@ -99,9 +103,11 @@ Drive 0.</p>
 innerhalb eines Bettes. Zwei leicht verstimmte Zweige derselben Tabelle klingen
 dicker als ein Zweig, ohne zu einem anderen Instrument zu werden.</p>
 <p><strong>Grenzen</strong>: Es ist eine Synth-Stimme, kein vollständiges Akkordbett; das
-Ausfüllen der Harmonik braucht weiterhin mehrere Spuren oder das Arrangement. Es
-gibt keine einstellbare ADSR; Attack, Decay, Sustain und Release sind fest auf
-5 ms / 80 ms / 0,7 / 50 ms eingestellt.</p>
+Ausfüllen der Harmonik braucht weiterhin mehrere Spuren oder das Arrangement.
+Das Preset trägt keine Hüllkurven-Schlüssel, also läuft die Hüllkurve mit den
+Engine-Standards 5 ms / 80 ms / 0,7 / 50 ms; die Oberfläche hat keine
+ADSR-Regler, aber ein Projekt kann mit den erweiterten Schlüsseln
+überschreiben (Kapitel 2).</p>
 <h2>Warm Organ</h2>
 <p>Warm Organ nutzt die Organ-Tabelle auf beiden Zweigen: der erste mit Pegel 0,80
 und −5 Cent; der zweite mit Pegel 0,60 und +6 Cent; Cutoff 1800 Hz, Resonanz 0,15,
@@ -142,9 +148,12 @@ der zweite mit Pegel 0,45 und +4 Cent; Cutoff 3600 Hz, Resonanz 0,20, Drive 0.</
 Verzierungen. Die leichte Verstimmung zwischen zwei Zweigen derselben Tabelle
 verhindert, dass der Pluck dünn klingt.</p>
 <p><strong>Grenzen</strong>: Es gibt keinen separaten Pluck-Decay, keine Saitendämpfung und
-keine Hüllkurvensteuerung pro Note; die Hüllkurve bleibt die feste ADSR. Für einen
-kürzeren oder längeren Nachklang nutzt man Arrangement, Notendauer oder spätere
-Effekte; in diesem Preset gibt es keinen Pluck-Decay-Regler.</p>
+keine Hüllkurvensteuerung pro Note; das Preset trägt keine
+Hüllkurven-Schlüssel, also läuft die Hüllkurve mit den Engine-Standards,
+sofern ein Projekt nicht die erweiterten Schlüssel schreibt (Kapitel 2). Für
+einen kürzeren oder längeren Nachklang nutzt man Arrangement, Notendauer,
+spätere Effekte oder die erweiterten Schlüssel; in diesem Preset gibt es
+keinen Pluck-Decay-Regler.</p>
 <h2>Sub Bass</h2>
 <p>Sub Bass nutzt Hollow auf dem ersten Zweig mit Pegel 0,95 und 0 Cent; Organ auf
 dem zweiten mit Pegel 0,35 und −5 Cent; Cutoff 420 Hz, Resonanz 0,35, Drive 0,25.</p>

@@ -32,18 +32,18 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>内蔵ファクトリー音色</h1>
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》</cite><p class="gloss">日本語訳：「礼というが、ただ玉や絹のことだろうか。楽というが、ただ鐘や太鼓のことだろうか。」注：ファクトリープリセットの名前は入口にすぎない——音域、エンベロープ、そして曲中での配置がその役割を決める。</p></blockquote>
-<p>Yeban の内蔵ポリシンセには 6 つのファクトリーシンセプリセットがある。これらはいずれも単一のエンジン（2 系統のオシレーター、4 極ラダー・ローパスフィルター、固定 ADSR）を共有しており、違いは 9 つのパラメーター値だけである。本章では各プリセットのパラメーター、代表的な用途、および境界を順に確認し、プリセット名を独立した合成エンジンと誤認しないようにする。</p>
+<p>Yeban の内蔵ポリシンセには 6 つのファクトリーシンセプリセットがある。これらはいずれも単一のエンジン（2 系統のオシレーター、4 極ラダー・ローパスフィルター、振幅エンベロープ。既定 5 ms / 80 ms / 0.7 / 50 ms、エンジン側では拡張キーで上書き可能）を共有しており、違いは 9 つのプリセット・パラメーター値だけである。本章では各プリセットのパラメーター、代表的な用途、および境界を順に確認し、プリセット名を独立した合成エンジンと誤認しないようにする。</p>
 <h2>6 つのプリセットの共通基盤</h2>
 <p>6 つすべてが <code>synth:</code> 接頭辞を持ち、左側のサウンドライブラリおよび下部のデバイスラックから呼び出せる。同じプリセットでも左ライブラリと編曲エリアで表示ラベルがわずかに異なる場合があるため、プリセット ID とエンジン名を一次情報として扱うこと。</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
-<p>6 つのいずれにも、調整可能な ADSR、LFO、モジュレーションマトリクス、個別のエンベロープ段階は含まれない。パラメーターは次の 9 つだけである。</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + amplitude envelope</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>6 つのいずれにも、エンベロープ、LFO、フィルター・エンベロープのキーは含まれない。プリセット・パラメーターは次の 9 つだけである。これはプリセット側の事情であり、エンジンは 13 項目の拡張キー（第 2 章）も受け付ける。モジュレーションマトリクスは本当にない。</p>
 <ul><li>フィルター：<code>cutoff_hz</code>、<code>resonance</code>、<code>drive</code>；</li><li>2 系統のオシレーター：<code>osc1_wave</code>、<code>osc2_wave</code>、
  <code>osc1_level</code>、<code>osc1_detune_cents</code>、
  <code>osc2_level</code>、<code>osc2_detune_cents</code>。</li></ul>
 <p>ウェーブテーブルのインデックスは固定されている：0 = hollow、1 = organ、2 = vocal、3 = metallic、4 = glass。系統レベルが 0 のときはその系統がビット単位で完全にバイパスされる。デチューンの単位はセントで、デバイス側の範囲は ±4800 である。カットオフは 20 Hz からサンプルレートの 0.45 倍までにクランプされ、レゾナンスとドライブは 0–1 である。</p>
 <h2>6 つのプリセットのパラメーター表</h2>
 <table><caption>6 つのファクトリープリセットのフィルター・パラメーター</caption><thead><tr><th>プリセット</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>6 つのファクトリープリセットのオシレーター・パラメーター（デチューン単位：セント）</caption><thead><tr><th>プリセット</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<table><caption>6 つのファクトリープリセットのオシレーター・パラメーター（デチューン単位：セント）</caption><thead><tr><th>プリセット</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="下部デバイスラックのプリセット入口が開かれ、6 つのシンセプリセットがすべて表示されており、現在のトラックは MIDI シンセトラックである。" loading="lazy"><figcaption>下部デバイスラックのプリセット入口が開かれ、6 つのシンセプリセットがすべて表示されており、現在のトラックは MIDI シンセトラックである。</figcaption></figure>
 <h3>DX7 と Rhodes：ファクトリー音色は無から生まれたわけではない</h3>
 <p>6 つのプリセット名は偶然つけられたものではない。背後には実在の楽器やシンセサイザーがあり、その出自を知っておくことでプリセット名をエンジン仕様と取り違えずに済む。</p>
@@ -54,7 +54,7 @@
 <h2>Hollow Lead</h2>
 <p>Hollow Lead は従来からの既定プリセットである。第 1 系統は hollow テーブル（レベル 0.90、デチューン −4 セント）、第 2 系統も hollow（レベル 0.35、+5 セント）、カットオフ 2400 Hz、レゾナンス 0.20、ドライブ 0。</p>
 <p><strong>用途</strong>：柔らかいリードラインや短い旋律フレーズ、あるいはバッキング層の一部。同じテーブルの 2 系統をわずかにデチューンすることで、別の楽器へ変質させずに単系統より厚い響きを得られる。</p>
-<p><strong>境界</strong>：単一のシンセ音色であり、完結したコードパッドではない。和声を満たすには複数トラックや編曲が必要である。調整可能な ADSR はなく、アタック・ディケイ・サステイン・リリースは 5 ms / 80 ms / 0.7 / 50 ms に固定されている。</p>
+<p><strong>境界</strong>：単一のシンセ音色であり、完結したコードパッドではない。和声を満たすには複数トラックや編曲が必要である。このプリセットはエンベロープ・キーを持たないため、エンベロープはエンジン既定の 5 ms / 80 ms / 0.7 / 50 ms で動作する。GUI に ADSR ノブはないが、プロジェクトは拡張キーで上書きできる（第 2 章）。</p>
 <h2>Warm Organ</h2>
 <p>Warm Organ は両系統に organ テーブルを使う。第 1 系統はレベル 0.80、−5 セント；第 2 系統はレベル 0.60、+6 セント；カットオフ 1800 Hz、レゾナンス 0.15、ドライブ 0.10。</p>
 <p><strong>用途</strong>：オルガン風の持続音、コードパッド、安定した音程が求められるパッセージ。2 つの organ 系統を両方開いてデチューンすることで厚みを作り、ドライブ 0.10 が全体音量を変えずにわずかな倍音を加える。</p>
@@ -70,7 +70,7 @@
 <h2>Glass Pluck</h2>
 <p>Glass Pluck は両系統に glass を使う。第 1 系統はレベル 0.85、−4 セント；第 2 系統はレベル 0.45、+4 セント；カットオフ 3600 Hz、レゾナンス 0.20、ドライブ 0。</p>
 <p><strong>用途</strong>：爪弾くようなガラス質の短い点描音や明るい装飾音。同一テーブル 2 系統のわずかなデチューンがプラックの細さを防ぐ。</p>
-<p><strong>境界</strong>：専用のプラック減衰、弦ダンピング、ノート別エンベロープ制御はなく、エンベロープは固定 ADSR のままである。余韻を短くまたは長くしたい場合は編曲、ノート長、後段エフェクトで対応する。このプリセットにプラック減衰ノブは存在しない。</p>
+<p><strong>境界</strong>：専用のプラック減衰、弦ダンピング、ノート別エンベロープ制御はない。このプリセットはエンベロープ・キーを持たないため、プロジェクトが拡張キーを書かない限りエンベロープはエンジン既定で動作する（第 2 章）。余韻を短くまたは長くしたい場合は編曲、ノート長、後段エフェクト、または拡張キーで対応する。このプリセットにプラック減衰ノブは存在しない。</p>
 <h2>Sub Bass</h2>
 <p>Sub Bass は第 1 系統に hollow（レベル 0.95、0 セント）、第 2 系統に organ（レベル 0.35、−5 セント）、カットオフ 420 Hz、レゾナンス 0.35、ドライブ 0.25 を用いる。</p>
 <p><strong>用途</strong>：低域の土台、サブベース、重いボトムが必要な区間。420 Hz ローパスが高域を削ぎ落として低域を残し、organ 系統がわずかな中低域の芯を補う。</p>

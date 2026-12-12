@@ -73,22 +73,28 @@ debugger un projet, ou comparer les exportations.</p>
 Des timbres. Pour déterminer quel préréglage une piste utilise réellement, inspecter l&#x27;appareil
 les paramètres ou l&#x27;ID prédéfini dans les données du projet, pas l&#x27;étiquette d&#x27;un seul panneau.</p>
 <h2>Enregistrer et charger les préréglages</h2>
-<p>L&#x27;entrée “Native Preset Library” dans le menu Fichier liste les noms d&#x27;usine
-presets et presets de bibliothèque utilisateur. Il peut appliquer un préréglage sur la piste actuelle et
-Enregistrer la piste actuelle comme un préréglage. Les préréglages ont deux champs d&#x27;application:</p>
-<ul><li>Instrument preset (instrument): stocke l&#x27;identité de l&#x27;instrument et
-paramètres de l&#x27;instrument; l&#x27;appliquer à une autre piste remplace l&#x27;instrument.</li><li>Track snapshot (track): stocke la chaîne de périphériques, envoie, fader,
-pan, mute/solo et macros; il n&#x27;exige pas d&#x27;instrument portable.</li></ul>
-<p>Le bouton d&#x27;interface “Enregistrer la piste actuelle comme préréglé” utilise le préréglage de l&#x27;instrument
-chemin. Elle exige que la voie actuelle soit liée à une SFZ enregistrée en usine
-de l&#x27;énergie. Les pistes de synthés et les pistes audio intégrées n&#x27;ont pas d&#x27;instrument portable
-l&#x27;identité et sont rejetés avec la raison indiquée dans le panneau préréglé. Pour garder une
-l&#x27;ensemble de la configuration de la piste de synth intégrée comme modèle, utilisez un instantané de piste
-(<code>scope: &quot;track&quot;</code> dans les données du projet) ou “Enregistrer comme modèle”, non pas un
-l&#x27;instrument est préréglé.</p>
-<p>Les six préréglages de synthés d&#x27;usine sont des combinaisons de paramètres de timbres intégrés,
-pas de préréglages d&#x27;instruments dans la bibliothèque utilisateur. Ils ne sont pas apparus dans le résultat de
-“Enregistrer la piste actuelle comme préréglage”, et ils ne dépendent pas des fichiers de bibliothèque utilisateur.</p>
+<p>L&#x27;entrée « Native Preset Library » du menu Fichier liste les préréglages
+intégrés d&#x27;usine et les préréglages de la bibliothèque utilisateur. Elle permet
+d&#x27;appliquer un préréglage à la piste actuelle et d&#x27;enregistrer la piste
+actuelle comme préréglage. Les préréglages ont deux portées :</p>
+<ul><li>Préréglage d&#x27;instrument (instrument) : stocke l&#x27;identité de
+l&#x27;instrument et ses paramètres ; l&#x27;appliquer à une autre piste remplace
+l&#x27;instrument.</li><li>Instantané de piste (track) : stocke la chaîne de dispositifs, les
+envois, le fader, le panoramique, mute/solo et les macros ; il n&#x27;exige pas
+d&#x27;instrument portable.</li></ul>
+<p>Le bouton « Enregistrer la piste actuelle comme préréglage » choisit la portée
+selon le contenu réel de la piste : seule une piste dotée d&#x27;un échantillonneur
+(sampler) et d&#x27;une chaîne de dispositifs vide est enregistrée comme préréglage
+d&#x27;instrument. Les pistes de synthétiseur intégré, les pistes audio et les
+pistes dotées d&#x27;une chaîne de dispositifs sont enregistrées comme instantané
+de piste (<code>scope: &quot;track&quot;</code> dans les données du projet) ; elles ne sont
+pas rejetées faute d&#x27;instrument SFZ enregistré en usine. « Enregistrer comme
+modèle » est l&#x27;autre moyen de conserver la configuration complète d&#x27;une piste.</p>
+<p>Les six préréglages de synthétiseur d&#x27;usine sont des combinaisons de
+paramètres de timbres intégrés, et non des préréglages d&#x27;instrument de la
+bibliothèque utilisateur. Ils n&#x27;apparaissent pas dans le résultat de
+« Enregistrer la piste actuelle comme préréglage » et ne dépendent pas des
+fichiers de la bibliothèque utilisateur.</p>
 <h2>Comparaison décisionnelle : échantillonnage, synthèse et modélisation physique</h2>
 <p>Ce ne sont pas trois générations qui se remplacent, mais trois réponses à la question
 « d&#x27;où vient le son » : un enregistrement, un système de paramètres ou une règle de
@@ -102,7 +108,7 @@ mélangent au lieu de demander à une seule voie de tout faire.</p>
 <aside class="note"><ol><li>Créez un nouveau projet vide et ajoutez trois pistes MIDI équipées de préréglages de synthétiseur d&#x27;usine différents (par exemple Hollow Lead, Sub Bass et Choir Pad). Faites-les jouer tour à tour en solo sur la même boucle d&#x27;accords de quatre mesures en do majeur, puis notez leurs différences en brillance d&#x27;aigus, vitesse d&#x27;attaque et densité de graves.</li><li>À partir des trois chemins de signal de ce chapitre (synthétiseur intégré, échantillonneur SFZ, plugin externe VST3/CLAP), dressez pour une ébauche de morceau la liste de la voie sonore choisie pour quatre rôles — batterie, basse, nappe harmonique et mélodie principale — en justifiant chaque choix.</li></ol></aside>
 <h2>Mappage topique d&#x27;aide pour ce chapitre</h2>
 <table><caption>Help-topic mapping for Chapter 1</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>Three signal paths</td><td><code>instrument-signal-flow</code></td></tr><tr><td>Tracks and instruments</td><td><code>track-instrument-routing</code></td></tr><tr><td>Six factory synthesizer presets</td><td><code>factory-synth-presets</code></td></tr><tr><td>Saving and loading presets</td><td><code>preset-save-load</code></td></tr><tr><td>Comparaison décisionnelle : échantillonnage, synthèse et modélisation physique</td><td><code>instrument-path-comparison</code></td></tr></tbody></table>
-<h2>Further Reading</h2>
+<h2>Lectures complémentaires</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Techniques Sound On Sound: remplissez les détails techniques derrière la programmation de synthèse, d&#x27;échantillonnage et de tambour que ce chapitre introduit seulement.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha instrument guide: travailler en arrière de la construction acoustique et de la production sonore aux couches de la source de la piste–instrument.</li></ul>
 <nav class="manual-pager"><span></span><a href="02-synth-basics.html">Bases du synthétiseur →</a></nav>
 </main></div><script>

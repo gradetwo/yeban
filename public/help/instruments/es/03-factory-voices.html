@@ -34,7 +34,9 @@
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">Traducción: El ritual no es solo jade y seda; la música no es solo campanas y tambores. Nota: el nombre de un preset de fábrica es solo un punto de entrada — el registro, la envolvente y la colocación deciden su trabajo en la canción.</p></blockquote>
 <p>El polisintetizador integrado de Yeban tiene seis presets de fábrica del sintetizador. Comparten un
 mismo motor: dos ramas de oscilador, un filtro paso bajo en escalera de cuatro polos
-y un ADSR fijo; la única diferencia son los nueve valores de los parámetros. Este
+y una envolvente de amplitud (predeterminados 5 ms / 80 ms / 0,7 / 50 ms,
+sustituibles a nivel del motor con las claves extendidas); la única diferencia
+son los nueve valores de parámetros del preset. Este
 capítulo recorre cada preset con sus parámetros, su uso típico y sus límites, para
 que el nombre de un preset no se confunda con un motor de síntesis distinto.</p>
 <h2>La base común de los seis presets</h2>
@@ -42,9 +44,11 @@ que el nombre de un preset no se confunda con un motor de síntesis distinto.</p
 sonidos de la izquierda y el rack de dispositivos inferior. El mismo preset tiene
 etiquetas ligeramente distintas en la biblioteca izquierda y en el arreglo; usa el
 ID del preset y el nombre del motor como fuente de verdad.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
-<p>Ninguno de los seis contiene un ADSR ajustable, LFO, matriz de modulación ni etapas
-de envolvente separadas. Solo hay nueve parámetros:</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + amplitude envelope</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>Ninguno de los seis contiene claves de envolvente, LFO ni envolvente de
+filtro; solo hay nueve parámetros de preset. Eso es el nivel del preset: el
+motor también acepta las 13 claves extendidas (capítulo 2), mientras que la
+matriz de modulación sí está ausente:</p>
 <ul><li>Filtro: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Dos ramas de oscilador: <code>osc1_wave</code>, <code>osc2_wave</code>,
  <code>osc1_level</code>, <code>osc1_detune_cents</code>,
  <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
@@ -55,7 +59,7 @@ frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la reson
 y el drive son de 0 a 1.</p>
 <h2>Tablas de parámetros de los seis presets</h2>
 <table><caption>Parámetros de filtro de los seis presets de fábrica</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Parámetros de oscilador de los seis presets de fábrica; la desafinación está en cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<table><caption>Parámetros de oscilador de los seis presets de fábrica; la desafinación está en cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="La entrada de presets del rack de dispositivos inferior está abierta, los seis presets de sinte están visibles y la pista actual es una pista de sinte MIDI." loading="lazy"><figcaption>La entrada de presets del rack de dispositivos inferior está abierta, los seis presets de sinte están visibles y la pista actual es una pista de sinte MIDI.</figcaption></figure>
 <h3>DX7 y Rhodes: las voces de fábrica no salen de la nada</h3>
 <p>Los seis presets no recibieron sus nombres por accidente. Detrás de ellos hay
@@ -95,9 +99,10 @@ nivel 0.90 y −4 cents de desafinación; la segunda rama también usa hollow a 
 una base. Dos ramas de la misma tabla, ligeramente desafinadas, suenan más gruesas
 que una sola rama sin convertirse en un instrumento distinto.</p>
 <p><strong>Límites</strong>: es una sola voz de sinte, no una base de acordes completa; completar
-la armonía sigue necesitando varias pistas o arreglo. No tiene ADSR ajustable; el
-ataque, la caída, el sostenido y la liberación son fijos en 5 ms / 80 ms / 0,7 /
-50 ms.</p>
+la armonía sigue necesitando varias pistas o arreglo. El preset no lleva
+claves de envolvente, así que la envolvente funciona con los predeterminados
+del motor 5 ms / 80 ms / 0,7 / 50 ms; la interfaz no tiene mandos de ADSR,
+pero un proyecto puede sustituirlos con las claves extendidas (capítulo 2).</p>
 <h2>Warm Organ</h2>
 <p>Warm Organ usa la tabla de órgano en ambas ramas: la primera a nivel 0.80 y −5 cents;
 la segunda a nivel 0.60 y +6 cents; frecuencia de corte 1800 Hz, resonancia 0.15,
@@ -137,9 +142,11 @@ a nivel 0.45 y +4 cents; frecuencia de corte 3600 Hz, resonancia 0.20, drive 0.<
 brillantes. La ligera desafinación entre dos ramas de la misma tabla evita que el
 punteo suene fino.</p>
 <p><strong>Límites</strong>: no tiene control separado de caída del punteo, amortiguación de
-cuerda ni envolvente por nota; la envolvente sigue siendo el ADSR fijo. Para una cola
-más corta o más larga, usa el arreglo, la duración de las notas o efectos posteriores;
-no hay control de caída de punteo en este preset.</p>
+cuerda ni envolvente por nota; el preset no lleva claves de envolvente, así
+que la envolvente funciona con los predeterminados del motor salvo que un
+proyecto escriba las claves extendidas (capítulo 2). Para una cola más corta o
+más larga, usa el arreglo, la duración de las notas, efectos posteriores o las
+claves extendidas; no hay control de caída de punteo en este preset.</p>
 <h2>Sub Bass</h2>
 <p>Sub Bass usa hollow en la primera rama a nivel 0.95 y 0 cents; organ en la segunda a
 nivel 0.35 y −5 cents; frecuencia de corte 420 Hz, resonancia 0.35, drive 0.25.</p>

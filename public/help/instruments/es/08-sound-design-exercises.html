@@ -37,7 +37,7 @@ ejercicios con escenas emocionales: un pad, un lead y un bajo. Cada escena pregu
 primero “¿quién escucha, a qué distancia está, hay peligro?”, y luego traduce ese
 juicio a los nueve parámetros; cada ejercicio parte del sintetizador predeterminado y
 cambia solo los nueve parámetros, sin tocar EQ, reverberación ni compresión, y sin
-suponer ADSR, LFO, envolvente de filtro, glide ni suboscilador. La emoción no es un
+usar las 13 claves extendidas (envolvente, LFO y envolvente de filtro existen a nivel del motor, capítulo 2); glide y suboscilador sí están ausentes. La emoción no es un
 efecto que se añade al final; es una decisión sobre dónde debe situarse el sonido.</p>
 <p>Cada uno de los tres ejercicios tiene una coordenada de escucha: el chorus del Juno
 enseña al pad a ser “fino pero ancho”, el filtro en escalera del Minimoog enseña al
@@ -45,9 +45,9 @@ lead a ser “escaso pero pesado”, y la larga cola del TR-808 enseña al bajo 
 “profundo, no explosivo”. No están ahí para que repliques el hardware; dan a los
 parámetros una referencia auditiva. Cuando dudes entre 1600 Hz y 2200 Hz, pregunta
 primero qué anchura necesita esta habitación y luego gira el mando. La envolvente es
-siempre el ADSR fijo de 5 ms de ataque, 80 ms de caída, sostenido 0,7 y 50 ms de
+siempre la de los predeterminados del motor: 5 ms de ataque, 80 ms de caída, sostenido 0,7 y 50 ms de
 liberación. Un “pad” aquí es un timbre y un acorde, no un fundido de entrada lento.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">one poly synth<br>nine parameters + fixed ADSR</span><span class="diagram-chip">Exercise 1 pad<br>vocal + hollow</span><span class="diagram-chip">Exercise 2 lead<br>hollow + glass</span><span class="diagram-chip">Exercise 3 bass<br>hollow + organ</span></div></figure>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">one poly synth<br>nine preset parameters + envelope defaults</span><span class="diagram-chip">Exercise 1 pad<br>vocal + hollow</span><span class="diagram-chip">Exercise 2 lead<br>hollow + glass</span><span class="diagram-chip">Exercise 3 bass<br>hollow + organ</span></div></figure>
 <h2>Antes de empezar: nueve parámetros y una envolvente fija</h2>
 <p>Los nueve parámetros se dividen en tres grupos: filtro <code>cutoff_hz</code>,
 <code>resonance</code>, <code>drive</code>; tablas de ondas de oscilador <code>osc1_wave</code>,
@@ -55,7 +55,7 @@ liberación. Un “pad” aquí es un timbre y un acorde, no un fundido de entra
 <code>osc1_detune_cents</code>, <code>osc2_level</code>, <code>osc2_detune_cents</code>. Los
 índices de tabla de ondas son fijos: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic,
 4 = glass.</p>
-<table><caption>Los ejercicios usan solo estos nueve parámetros; no hay ADSR, LFO, envolvente de filtro, glide ni suboscilador</caption><thead><tr><th>Parámetro</th><th>Rol</th><th>Rango</th><th>Predeterminado (sin escribir)</th></tr></thead><tbody><tr><td><code>cutoff_hz</code></td><td>esquina del paso bajo en escalera de cuatro polos</td><td>20 Hz–0,45×frecuencia de muestreo</td><td>filtro omitido</td></tr><tr><td><code>resonance</code></td><td>resonancia alrededor de la esquina</td><td>0–1</td><td>0</td></tr><tr><td><code>drive</code></td><td>drive/saturación previo al filtro</td><td>0–1</td><td>0</td></tr><tr><td><code>osc1_wave</code></td><td>tabla de ondas de la primera rama</td><td>0–4</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>tabla de ondas de la segunda rama</td><td>0–4</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>nivel de la primera rama</td><td>0–1</td><td>1.0</td></tr><tr><td><code>osc1_detune_cents</code></td><td>desafinación de la primera rama</td><td>±4800 cents</td><td>0</td></tr><tr><td><code>osc2_level</code></td><td>nivel de la segunda rama</td><td>0–1</td><td>0 (apagada)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>desafinación de la segunda rama</td><td>±4800 cents</td><td>0</td></tr></tbody></table>
+<table><caption>Los ejercicios usan solo estos nueve parámetros de preset y ninguna clave extendida; no hay glide ni suboscilador</caption><thead><tr><th>Parámetro</th><th>Rol</th><th>Rango</th><th>Predeterminado (sin escribir)</th></tr></thead><tbody><tr><td><code>cutoff_hz</code></td><td>esquina del paso bajo en escalera de cuatro polos</td><td>20 Hz–0,45×frecuencia de muestreo</td><td>filtro omitido</td></tr><tr><td><code>resonance</code></td><td>resonancia alrededor de la esquina</td><td>0–1</td><td>0</td></tr><tr><td><code>drive</code></td><td>drive/saturación previo al filtro</td><td>0–1</td><td>0</td></tr><tr><td><code>osc1_wave</code></td><td>tabla de ondas de la primera rama</td><td>0–4</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>tabla de ondas de la segunda rama</td><td>0–4</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>nivel de la primera rama</td><td>0–1</td><td>1.0</td></tr><tr><td><code>osc1_detune_cents</code></td><td>desafinación de la primera rama</td><td>±4800 cents</td><td>0</td></tr><tr><td><code>osc2_level</code></td><td>nivel de la segunda rama</td><td>0–1</td><td>0 (apagada)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>desafinación de la segunda rama</td><td>±4800 cents</td><td>0</td></tr></tbody></table>
 <p>Cada pista tiene como máximo 16 voces sonando. Un acorde de cuatro notas puede
 apilarse cuatro veces como máximo; más de 16 voces provoca robo, no un engrosamiento
 automático. Un nivel de rama de 0 omite esa rama con exactitud bit a bit;
@@ -114,7 +114,7 @@ con otra pista de sinte MIDI y el sinte predeterminado.</p>
  2600–3400.</li><li>Toca con el pad: si el lead queda enterrado, baja primero el fader del pad, o
  mantén el <code>osc1_level</code> del lead en 0.88; no lo resuelvas subiendo la
  frecuencia de corte del lead a 6000.</li></ol>
-<p>Límites: no hay glide/portamento ni ADSR ajustable; el legato no se desliza hasta la
+<p>Límites: no hay glide/portamento ni mandos de ADSR en la interfaz (la envolvente es ajustable a nivel del motor con las claves extendidas, capítulo 2); el legato no se desliza hasta la
 siguiente nota. Para glides de altura, escribe una curva de altura en MIDI (un
 capítulo posterior), no un mando en este sinte.</p>
 <figure class="manual-fig"><img src="figures/synth-lead-recipe.png" alt="Receta de nueve parámetros para el ejercicio del lead" loading="lazy"><figcaption>Receta de nueve parámetros para el ejercicio del lead</figcaption></figure>

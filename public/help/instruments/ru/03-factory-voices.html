@@ -34,7 +34,9 @@
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">Ритуал — не только яшма и шёлк; музыка — не только колокола и барабаны. Примечание: имя заводского пресета — лишь точка входа; регистр, огибающая и размещение решают его роль в песне.</p></blockquote>
 <p>У встроенного полисинтезатора Yeban шесть заводских пресетов синтезатора. Они разделяют
 один движок: две ветви осцилляторов, четырёхполюсный лестничный фильтр нижних
-частот и фиксированную ADSR; различаются только значения девяти параметров.
+частот и амплитудную огибающую (по умолчанию 5 мс / 80 мс / 0,7 / 50 мс, на
+уровне движка переопределяется расширенными ключами); различаются только
+значения девяти параметров пресета.
 Эта глава проходит каждый пресет с его параметрами, типичным использованием и
 границами, чтобы имя пресета не принимали за отдельный движок синтеза.</p>
 <h2>Общая основа шести пресетов</h2>
@@ -42,9 +44,11 @@
 звуков и нижнего рэка устройств. Один и тот же пресет имеет слегка разные метки
 в левой библиотеке и в аранжировке; источником истины служат ID пресета и имя в
 движке.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
-<p>Ни один из шести не содержит регулируемой ADSR, LFO, матрицы модуляции или
-отдельных ступеней огибающей. Есть только девять параметров:</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + amplitude envelope</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>Ни один из шести не содержит ключей огибающей, LFO или огибающей фильтра;
+есть только девять параметров пресета. Это уровень пресета: движок также
+принимает 13 расширенных ключей (глава 2), а матрицы модуляции действительно
+нет:</p>
 <ul><li>Фильтр: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Две ветви осцилляторов: <code>osc1_wave</code>, <code>osc2_wave</code>,
  <code>osc1_level</code>, <code>osc1_detune_cents</code>,
  <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
@@ -55,7 +59,7 @@
 от 0 до 1.</p>
 <h2>Таблицы параметров шести пресетов</h2>
 <table><caption>Параметры фильтра шести заводских пресетов</caption><thead><tr><th>Пресет</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Параметры осцилляторов шести заводских пресетов; расстройка в центах</caption><thead><tr><th>Пресет</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<table><caption>Параметры осцилляторов шести заводских пресетов; расстройка в центах</caption><thead><tr><th>Пресет</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="Открыт вход выбора пресета в нижнем рэке устройств, видны все шесть пресетов синтезатора, текущая дорожка — MIDI-дорожка синтезатора." loading="lazy"><figcaption>Открыт вход выбора пресета в нижнем рэке устройств, видны все шесть пресетов синтезатора, текущая дорожка — MIDI-дорожка синтезатора.</figcaption></figure>
 <h3>DX7 и Rhodes: заводские тембры не берутся из ниоткуда</h3>
 <p>Шесть пресетов получили имена не случайно. За ними стоят реальные инструменты и
@@ -95,9 +99,10 @@ hollow с уровнем 0.90 и расстройкой −4 цента; вто�
 слой внутри подложки. Две ветви одной таблицы, слегка расстроенные, звучат
 плотнее одной ветви, не превращаясь в другой инструмент.</p>
 <p><strong>Границы</strong>: это один голос синтезатора, а не полная аккордовая подложка;
-для полной гармонии всё ещё нужны несколько дорожек или аранжировка. Регулируемой
-ADSR нет; атака, спад, sustain и освобождение фиксированы на 5 мс / 80 мс / 0,7 /
-50 мс.</p>
+для полной гармонии всё ещё нужны несколько дорожек или аранжировка. Пресет
+не несёт ключей огибающей, поэтому огибающая работает со значениями движка по
+умолчанию 5 мс / 80 мс / 0,7 / 50 мс; в интерфейсе нет ручек ADSR, но проект
+может переопределить их расширенными ключами (глава 2).</p>
 <h2>Warm Organ</h2>
 <p>Warm Organ использует органную таблицу на обеих ветвях: первая на уровне 0.80 и
 −5 центов; вторая на уровне 0.60 и +6 центов; срез 1800 Гц, резонанс 0.15,
@@ -136,9 +141,11 @@ Yeban не является FM-движком. Это двухосциллято
 орнаменты. Небольшая расстройка между двумя ветвями одной таблицы не даёт щипку
 звучать тонко.</p>
 <p><strong>Границы</strong>: здесь нет отдельного спада щипка, демпфирования струны или
-управления огибающей на ноту; огибающая всё ещё фиксированная ADSR. Для более
-короткого или длинного хвоста используйте аранжировку, длительность нот или
-позднейшие эффекты; в этом пресете нет управления спадом щипка.</p>
+управления огибающей на ноту; пресет не несёт ключей огибающей, поэтому
+огибающая работает со значениями движка по умолчанию, если проект не запишет
+расширенные ключи (глава 2). Для более короткого или длинного хвоста
+используйте аранжировку, длительность нот, позднейшие эффекты или расширенные
+ключи; в этом пресете нет управления спадом щипка.</p>
 <h2>Sub Bass</h2>
 <p>Sub Bass использует hollow на первой ветви с уровнем 0.95 и 0 центов; organ на
 второй с уровнем 0.35 и −5 центов; срез 420 Гц, резонанс 0.35, драйв 0.25.</p>

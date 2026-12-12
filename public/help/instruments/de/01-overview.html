@@ -83,13 +83,13 @@ Geltungsbereiche:</p>
  und die Instrumentenparameter; auf eine andere Spur angewendet, ersetzt es
  das Instrument.</li><li>Spur-Snapshot (track): speichert Gerätekette, Sends, Fader,
  Panorama, Mute/Solo und Makros; er benötigt kein portables Instrument.</li></ul>
-<p>Die Schaltfläche „Save current track as preset“ in der Oberfläche nutzt den Pfad des
-Instrument-Presets. Sie verlangt, dass die aktuelle Spur an ein werksseitig
-registriertes SFZ-Instrument gebunden ist. Eingebaute Synth-Spuren und Audiospuren
-haben keine portable Instrumentenidentität und werden mit dem im Preset-Bereich
-angezeigten Grund abgelehnt. Um das gesamte Setup einer eingebauten Synth-Spur als
-Vorlage zu sichern, verwendet man einen Spur-Snapshot (<code>scope: &quot;track&quot;</code> in den
-Projektdaten) oder „Save as Template“, kein Instrument-Preset.</p>
+<p>Die Schaltfläche „Save current track as preset“ in der Oberfläche wählt den
+Bereich nach dem tatsächlichen Inhalt der Spur: Nur eine Spur mit Sampler und
+leerer Gerätekette wird als Instrument-Preset gespeichert. Eingebaute
+Synth-Spuren, Audiospuren und Spuren mit Gerätekette werden als Spur-Snapshot
+gespeichert (<code>scope: &quot;track&quot;</code> in den Projektdaten); sie werden nicht
+abgelehnt, weil ihnen ein werksseitig registriertes SFZ-Instrument fehlt.
+„Save as Template“ ist der andere Weg, ein komplettes Spur-Setup zu sichern.</p>
 <p>Die sechs werksseitigen Synth-Presets sind Parameterkombinationen eingebauter
 Timbres, keine Instrument-Presets der Benutzerbibliothek. Sie erscheinen nicht im
 Ergebnis von „Save current track as preset“ und hängen nicht von Dateien der

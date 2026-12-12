@@ -189,13 +189,16 @@ desecha la mitad de lo que es.</p>
 <p><strong>Aterrizaje en Yeban</strong>: se requiere material propio; existe la salida de
 corte por lotes. Yeban no tiene una superficie de dieciséis pads, pero tiene una
 salida de corte por lotes: <code>yeban-app</code> <code>--slice-audio loop.wav</code>
-<code>--slice-out ./loop-slices</code> corta un bucle de batería en los ataques en
+<code>--slice-out ./loop-slices</code> corta un bucle de batería en los onsets en
 archivos <code>&lt;stem&gt;_&lt;nnn&gt;.wav</code> y un archivo <code>&lt;stem&gt;.sfz</code>. Carga ese SFZ
 en una pista de sampler a través del rack de dispositivos y luego reordénalo con
 notas MIDI. El marco rítmico puede usar <code>Acoustic Boom Bap</code> (90 BPM
 predeterminado). Para el ligero arrastre de la MPC, desplaza las notas de pulso
 débil en el piano roll o usa el campo <code>micro_timing_ticks</code> de la nota; la
 GUI actual no tiene un panel dedicado de swing MPC.</p>
+<p><strong>Transformaciones de corte</strong>: el corte por lotes puede aplicar una transformación por corte con <code>--slice-transform</code>; el valor por defecto es <code>none</code> (sin transformación). <code>tape:&lt;relación 0.25..=4&gt;</code> es varispeed (más rápido y más agudo por encima de 1); <code>shift:&lt;cents -1200..=1200&gt;</code> transpone sin cambiar la duración; <code>stretch:&lt;relación 0.25..=4&gt;</code> estira el tiempo sin cambiar la altura.</p>
+<p>La síntesis de capas y la corrección de altura por lotes tienen su propia salida: <code>--edit-samples</code> toma un directorio de muestras o un <code>.sfz</code> y escribe en <code>--sample-edit-out</code>; véase «Edición por lotes de muestras (CLI)» en el capítulo 4.</p>
+<p>Para cortes explícitos, añade <code>--slice-cuts 0.50,1.25</code>: anula la detección de onsets, corta desde el fotograma 0 y no descarta nada. En el modo onset, <code>--slice-min-gap-ms</code> (valor predeterminado 80) fija la separación mínima entre onsets detectados, <code>--slice-threshold-db</code> (valor predeterminado <span class="math-inline">-50</span>) fija el umbral absoluto y <code>--slice-base-key</code> (valor predeterminado 60) es la nota raíz del corte 0; cada corte siguiente sube un semitono. El modo onset empieza en el primer onset detectado, así que el audio anterior no se escribe en ningún corte; si no se detecta ningún onset, se obtiene un único WAV de longitud completa.</p>
 <p><strong>Límite</strong>: el corte es una operación sobre archivos de audio, no una
 interpretación en pads dentro del proyecto. Yeban no tiene superficie MPC de 16 pads
 ni mando de “swing MPC”. El material de muestra debe tener licencia; no cortes una
@@ -440,11 +443,14 @@ cortes en sí no se mueven, solo los disparos. Si el límite de un corte cae en 
 de la cola de un tambor, el nuevo disparo tras el swing corta la cola y el resultado
 suena más troceado, no con más groove.</p>
 <p>La salida de corte de Yeban es un proceso por lotes: <code>--slice-audio</code> genera
-un WAV por ataque y un SFZ, y el sampler los reproduce desde notas MIDI. El swing o
+un WAV por onset y un SFZ, y el sampler los reproduce desde notas MIDI. El swing o
 la microtemporización pertenecen a la capa de disparo MIDI, no a la expectativa de
-que los cortes se reordenen solos. Para conservar el groove de un bucle de batería,
-pon los cortes entre transitorios; para reordenar el groove, corta limpio primero y
-luego mueve los disparos en el piano roll.</p>
+que los cortes se reordenen solos. Para conservar el groove de un bucle de batería, deja que la detección de
+ataques ponga los cortes sobre los transitorios (los cortes se eligen
+automáticamente; no hay interfaz para colocarlos a mano: ajusta la detección
+con <code>--slice-min-gap-ms</code> y <code>--slice-threshold-db</code>, o da cortes
+explícitos con <code>--slice-cuts</code>; véase el capítulo 4); para reordenar el
+groove, corta limpio primero y luego mueve los disparos en el piano roll.</p>
 <h3>Por qué el metal de la 707 y de la 909 suena distinto</h3>
 <p>El metal de la 707 es todo muestreado, mayormente de 8 bits, así que es seco, corto
 y ligeramente ruidoso por la cuantización. El metal de la 909 es muestreado a 6 bits,

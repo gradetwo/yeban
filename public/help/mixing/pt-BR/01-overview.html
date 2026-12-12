@@ -57,11 +57,7 @@ primeiro estes últimos, depois discuta estilo.</p>
 <ul><li>Escuta causal: a fonte de cada som está clara? A caixa soa como caixa, o baixo como baixo, o vocal como vocal, ou tudo borra numa massa só? Se as fontes borram, confira primeiro o mascaramento de EQ e a sobreposição de pan.</li><li>Escuta semântica: a letra é entendida? O sentido de cada linha pode ser acompanhado sem a folha de letra? Se não, confira os três movimentos de ceder o vocal (EQ de recorte, ducking por sidechain, automação).</li><li>Escuta reduzida: ouça só o timbre e o equilíbrio de frequências, e esqueça fontes e letra. Os graves estão firmes? Os médios estão bloqueados? Os agudos estão ásperos? Quando as palavras são só “abafado”, “borrado” ou “áspero”, corrija EQ e dinâmica — não pense de quem é o som.</li></ul>
 <p>Cada passada registra só o seu tipo de problema e de correção: problemas causais mudam pan e EQ, problemas semânticos mudam a cessão do vocal, problemas reduzidos mudam EQ e dinâmica. O autocheck só termina quando as três passadas passam.</p>
 <h2>O caminho do sinal no Yeban</h2>
-<p>No Yeban, cada faixa passa pela sua própria cadeia de dispositivos, depois
-pelo seu fader e pan, e então para um bus auxiliar ou para o master bus.
-O master bus envia o sinal final para a sala de controle. A ordem da
-cadeia de dispositivos é a ordem do fluxo de sinal: primeiro o instrumento,
-depois os efeitos.</p>
+<p>No Yeban, o sinal de cada faixa é gerado pelo seu instrumento ou clips, passa pelo fader (<code>volume_db</code>, antes da cadeia de inserts) e pelo ganho de entrada (trim) no início da cadeia; dentro da cadeia, o processamento é agrupado em ordem fixa por tipo de dispositivo (reordenar a lista só muda a ordem dentro de um tipo), depois passa pelo medidor e panorama para um retorno auxiliar ou o bus master, que alimenta a sala de controle. O diagrama abaixo é simplificado: fader e panorama estão desenhados dentro da caixa do channel strip, o que não significa que o fader fique depois da cadeia de inserts.</p>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Track device chains<br>instrument / effects</span><span class="diagram-chip">Channel strip<br>fader + pan</span><span class="diagram-chip">Aux bus<br>shared effects</span><span class="diagram-chip">Master bus</span><span class="diagram-chip">Control room<br>level / loudness</span></div></figure>
 <p>O Mixer (X / F8) mostra cada faixa como um channel strip: fader, pan,
 mudo/solo e a entrada para a cadeia de dispositivos daquela faixa. O
@@ -88,7 +84,7 @@ Um equilíbrio que se mantém nos dois tem mais chance de ser real.</p>
 <p>Uma faixa de referência não serve para copiar a melodia. Ela calibra o
 quão alto, brilhante e amplo esta música deve ser. Uma rotina prática:</p>
 <ol><li>Importe a referência com Arquivo <span class="math-inline">→</span> Importar Arquivo de
- Áudio... para o pool de mídia.</li><li>Coloque-a em uma faixa de áudio separada; não a empilhe na mesma
+ Áudio... para o pool de assets.</li><li>Coloque-a em uma faixa de áudio separada; não a empilhe na mesma
  faixa do seu próprio material.</li><li>Coloque os efeitos daquela faixa de referência em bypass para que
  a referência toque o mais próximo possível do seu estado original.</li><li>Leia a loudness integrada e o pico da referência na sala de controle
  e anote a magnitude. Volte ao seu projeto e compare parte com parte

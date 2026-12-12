@@ -194,7 +194,7 @@ estão entre os produtores associados à linha MPC; <em>Ready to Die</em>,
 <em>The Blueprint</em> e <em>Enter the Wu-Tang</em> são álbuns de referência
 comuns.</p>
 <p><strong>Impressão de ouvido</strong>: não é um som de bateria, mas uma sensação:
-samples granulados, fatias cortadas nos transientes e uma performance com
+samples granulados, fatias cortadas nos transientes (onset: posição aproximada do transiente onde a fatia começa) e uma performance com
 leve deslocamento para frente ou para trás. A velocidade dos pads e o
 micro-timing do sequenciador juntos fazem o groove. Tratar o MPC apenas
 como um pacote de sons joga fora metade do que ele é.</p>
@@ -209,6 +209,9 @@ de dispositivos e rearranje-o com notas MIDI. A base rítmica pode usar
 empurre as notas de tempo fraco no Piano Roll ou use o campo
 <code>micro_timing_ticks</code> da nota; a GUI atual não tem um painel
 dedicado de swing do MPC.</p>
+<p><strong>Transformações de fatia</strong>: o fatiamento em lote pode aplicar uma transformação por fatia com <code>--slice-transform</code>; o padrão é <code>none</code> (sem transformação). <code>tape:&lt;relação 0.25..=4&gt;</code> é varispeed (mais rápido e mais agudo acima de 1); <code>shift:&lt;cents -1200..=1200&gt;</code> transpõe sem mudar a duração; <code>stretch:&lt;relação 0.25..=4&gt;</code> estica o tempo sem mudar a altura.</p>
+<p>A síntese de camadas e a correção de altura em lote têm saída própria: <code>--edit-samples</code> recebe um diretório de samples ou um <code>.sfz</code> e grava em <code>--sample-edit-out</code>; veja «Edição em lote de samples (CLI)» no capítulo 4.</p>
+<p>Para cortes explícitos, use <code>--slice-cuts 0.50,1.25</code>: isso substitui a detecção de onsets, corta desde o quadro 0 e não descarta nada. No modo onset, <code>--slice-min-gap-ms</code> (padrão 80) define o intervalo mínimo entre onsets detectados, <code>--slice-threshold-db</code> (padrão <span class="math-inline">-50</span>) define o piso absoluto e <code>--slice-base-key</code> (padrão 60) é a nota raiz da fatia 0; cada fatia seguinte sobe um semitom. O modo onset começa no primeiro onset detectado, então o áudio anterior não é gravado em nenhuma fatia; se nenhum onset for detectado, o resultado é um único WAV de comprimento total.</p>
 <p><strong>Limites</strong>: fatiar é uma operação sobre arquivo de áudio, não uma
 performance de pads dentro do projeto. O Yeban não tem superfície de
 16 pads do MPC nem knob de “swing do MPC”. O material de sample precisa
@@ -479,9 +482,13 @@ não mais groovy.</p>
 <code>--slice-audio</code> gera um WAV por onset e um SFZ, e o sampler os
 toca a partir de notas MIDI. Swing ou micro-timing pertence à camada de
 disparo MIDI, não à expectativa de que as fatias se rearranjem sozinhas.
-Para preservar o groove de um loop de bateria, coloque os cortes entre
-os transientes; para rearranjar o groove, corte com precisão primeiro e
-depois mova os disparos no Piano Roll.</p>
+Para preservar o groove de um loop de bateria, deixe a detecção de ataques
+colocar os cortes sobre os transientes (os cortes são escolhidos
+automaticamente; não há interface para colocá-los à mão — ajuste a detecção
+com <code>--slice-min-gap-ms</code> e <code>--slice-threshold-db</code>, ou dê
+cortes explícitos com <code>--slice-cuts</code>; veja o capítulo 4); para
+rearranjar o groove, corte com precisão primeiro e depois mova os disparos no
+Piano Roll.</p>
 <h3>Por que o metal da 707 e da 909 soa diferente</h3>
 <p>O metal da 707 é todo sampleado, quase todo em 8 bits, então é seco,
 curto e levemente ruidoso por causa da quantização. O metal da 909 é

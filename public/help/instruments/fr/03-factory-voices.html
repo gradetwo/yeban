@@ -32,9 +32,11 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>Voix de synthèse intégrées</h1>
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">Traduction: Le rituel n&#x27;est pas seulement du jade et de la soie; la musique n&#x27;est pas seulement des cloches et des tambours. Note : le nom d&#x27;un préréglage d&#x27;usine n&#x27;est qu&#x27;un point d&#x27;entrée — enregistrer, envelopper et placer décide de son travail dans la chanson.</p></blockquote>
-<p>Le polysynthétiseur intégré d&#x27;Yéban a six préréglages d&#x27;usine du synthétiseur. Ils partagent un moteur : deux
-les branches oscillatrices, un passage inférieur à quatre pôles et un RAD; le seul
-différence est les neuf valeurs de paramètre. Ce chapitre passe par chaque préréglage
+<p>Le polysynthétiseur intégré d&#x27;Yeban a six préréglages d&#x27;usine du synthétiseur. Ils partagent un moteur : deux
+branches oscillatrices, un passe-bas à quatre pôles et une enveloppe
+d&#x27;amplitude (défauts 5 ms / 80 ms / 0,7 / 50 ms, remplaçables au niveau du
+moteur avec les clés étendues) ; la seule différence est les neuf valeurs de
+paramètres du préréglage. Ce chapitre passe par chaque préréglage
 avec ses paramètres, son utilisation typique et ses limites, donc un nom prédéfini ne se trompe pas
 pour un moteur de synthèse séparé.</p>
 <h2>La base commune des six préréglages</h2>
@@ -42,9 +44,11 @@ pour un moteur de synthèse séparé.</p>
 et le rack de l&#x27;appareil inférieur. Le même preset a des étiquettes légèrement différentes dans le
 gauche de la bibliothèque et l&#x27;arrangement; utiliser l&#x27;ID prédéfini et le nom du moteur comme source
 de vérité.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
-<p>Aucun des six ne contient de matrice de modulation, de DAM, de DAM ou de DAM réglable.
-les étapes séparées de l&#x27;enveloppe. Il n&#x27;y a que neuf paramètres de préréglage modifiables :</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + amplitude envelope</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>Aucun des six ne contient de clés d&#x27;enveloppe, de LFO ou d&#x27;enveloppe de
+filtre ; il n&#x27;y a que neuf paramètres de préréglage modifiables. C&#x27;est le
+niveau du préréglage : le moteur accepte aussi les 13 clés étendues
+(chapitre 2), tandis qu&#x27;une matrice de modulation est vraiment absente :</p>
 <ul><li>Filtre  : <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Deux branches oscillatrices: <code>osc1_wave</code>, <code>osc2_wave</code>,
  <code>osc1_level</code>, <code>osc1_detune_cents</code>,
  <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
@@ -54,7 +58,7 @@ centimes avec une plage de l&#x27;appareil de ±4800. Le dispositif serre la cou
 0,45 fois la fréquence de l&#x27;échantillon; la résonance et le lecteur sont 0–1.</p>
 <h2>Tableaux paramétriques pour les six préréglages</h2>
 <table><caption>Filter parameters of the six factory presets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Oscillator parameters of the six factory presets; detune in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<table><caption>Oscillator parameters of the six factory presets; detune in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="L&amp;#x27;entrée prédéfinie dans le rack de périphérique inférieur est ouverte, les six préréglages de synthés sont visibles, et la piste actuelle est une piste de synthé MIDI." loading="lazy"><figcaption>L&#x27;entrée prédéfinie dans le rack de périphérique inférieur est ouverte, les six préréglages de synthés sont visibles, et la piste actuelle est une piste de synthé MIDI.</figcaption></figure>
 <h3>DX7 et Rhodes: les voix d&#x27;usine ne viennent pas de nulle part</h3>
 <p>Les six presets n&#x27;ont pas obtenu leur nom par accident. Les vrais instruments et les synthés sont derrière eux; savoir d&#x27;où ils viennent empêche un nom préréglé d&#x27;être confondu avec une spécification moteur.</p>
@@ -70,8 +74,11 @@ et +5 cents; coupure 2400 Hz, résonance 0,20, entraînement 0.</p>
 Deux branches de la même table, légèrement déjouées, sons plus épais qu&#x27;une branche
 sans se transformer en un instrument différent.</p>
 <p><strong>Limites</strong> : c&#x27;est une voix synthétisée, pas un lit d&#x27;accord complet; remplir
-l&#x27;harmonie a encore besoin de plusieurs pistes ou arrangements. Il n&#x27;a pas de ADSR réglable;
-attaque, désintégration, maintien et libération sont fixés à 5 ms / 80 ms / 0,7 / 50 ms.</p>
+l&#x27;harmonie a encore besoin de plusieurs pistes ou arrangements. Le
+préréglage ne porte aucune clé d&#x27;enveloppe, donc l&#x27;enveloppe fonctionne avec
+les défauts du moteur 5 ms / 80 ms / 0,7 / 50 ms ; l&#x27;interface n&#x27;a pas de
+boutons ADSR, mais un projet peut les remplacer avec les clés étendues
+(chapitre 2).</p>
 <h2>Warm Organ</h2>
 <p>Warm Organ utilise la table d&#x27;orgue sur les deux branches: le premier au niveau 0.80 et
 −5 cents; le second au niveau 0,60 et +6 cents; coupure de 1800 Hz, résonance 0,15,
@@ -106,10 +113,13 @@ seconde au niveau 0,45 et +4 centimes; coupure 3600 Hz, résonance 0,20, entraî
 <p><strong>Usage</strong> : sons courts, glacés, pointus et ornements lumineux. Les
 légère détachance entre deux branches de la même table empêche la pince de sonner
 mince.</p>
-<p><strong>Limites</strong>: il n&#x27;a pas de pourriture séparée de la pince, d&#x27;amortissement de la chaîne ou de la note
-contrôle de l&#x27;enveloppe; l&#x27;enveloppe est toujours l&#x27;ADSR fixe. Pour une durée plus courte ou plus longue
-la queue, l&#x27;arrangement d&#x27;utilisation, la durée de la note ou les effets ultérieurs; il n&#x27;y a pas de perte de la peau
-contrôle dans ce préréglage.</p>
+<p><strong>Limites</strong> : il n&#x27;a pas de decay de pincement séparé, d&#x27;amortissement de
+corde ni de contrôle d&#x27;enveloppe par note ; le préréglage ne porte aucune clé
+d&#x27;enveloppe, donc l&#x27;enveloppe fonctionne avec les défauts du moteur sauf si un
+projet écrit les clés étendues (chapitre 2). Pour une queue plus courte ou
+plus longue, utilisez l&#x27;arrangement, la durée de la note, les effets
+ultérieurs ou les clés étendues ; il n&#x27;y a pas de contrôle de decay de
+pincement dans ce préréglage.</p>
 <h2>Sub Bass</h2>
 <p>Sub Bass utilise hollow sur la première branche au niveau 0.95 et 0 cents; organ sur le
 seconde au niveau 0,35 et −5 centimes; coupure 420 Hz, résonance 0,35, entraînement 0,25.</p>
@@ -132,7 +142,7 @@ configuration de piste entière. Le chapitre 1 couvrait déjà cette limite ; c
 <aside class="note"><ol><li>Sur un même clip MIDI de 4 mesures composé de noires, basculez successivement entre les six préréglages d&#x27;usine (Hollow Lead, Warm Organ, Choir Pad, FM Bell, Glass Pluck et Sub Bass) et classez ceux qui fonctionnent le mieux en notes courtes et ceux qui conviennent aux tenues harmoniques.</li><li>Écoutez Sub Bass dans le registre C1–C2 puis transposez le même motif deux octaves plus haut en C3–C4 ; faites l&#x27;expérience inverse avec Glass Pluck pour mesurer l&#x27;impact de l&#x27;adéquation entre timbre et tessiture sur la lisibilité.</li></ol></aside>
 <h2>Mappage topique d&#x27;aide pour ce chapitre</h2>
 <table><caption>Help-topic mapping for Chapter 3</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>The common base of the six presets</td><td><code>voice-common-base</code></td></tr><tr><td>Parameter tables for the six presets</td><td><code>voice-parameter-tables</code></td></tr><tr><td>Hollow Lead</td><td><code>voice-hollow-lead</code></td></tr><tr><td>Warm Organ</td><td><code>voice-warm-organ</code></td></tr><tr><td>Choir Pad</td><td><code>voice-choir-pad</code></td></tr><tr><td>FM Bell</td><td><code>voice-fm-bell</code></td></tr><tr><td>Glass Pluck</td><td><code>voice-glass-pluck</code></td></tr><tr><td>Sub Bass</td><td><code>voice-sub-bass</code></td></tr><tr><td>Preset selection and saving boundaries</td><td><code>voice-preset-boundary</code></td></tr></tbody></table>
-<h2>Further Reading</h2>
+<h2>Lectures complémentaires</h2>
 <ul><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Revues Sound On Sound : lire les revues de synthés comparables et former le nom – timbre – cartographie d&#x27;utilisation.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha instrument guide: comparer la production sonore et synthétisée, et ne pas traiter un nom prédéfini comme une garantie de qualité.</li></ul>
 <nav class="manual-pager"><a href="02-synth-basics.html">← Bases du synthétiseur</a><a href="04-sampling-sfz.html">Échantillonnage et SFZ →</a></nav>
 </main></div><script>

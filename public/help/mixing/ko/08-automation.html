@@ -60,14 +60,14 @@
 <em>보기 STASH0 자동화 레인 표시/숨기기</em>로 전환한다. 메뉴 라벨은
 “(Cmd/Ctrl+Shift+A)”이며 실제 바인딩과 일치한다; 맨 <code>A</code>를
 눌러도 전환되지 않는다.</p>
-<table><caption>자동화 레인의 표시 방식</caption><thead><tr><th>UI 요소</th><th>사실</th></tr></thead><tbody><tr><td>레인 라벨</td><td>界面固定显示中文：“音量”／“声相”／“发送 &lt;边 ID&gt;”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC &lt;号&gt;”</td></tr><tr><td>읽기/쓰기 배지</td><td>界面固定显示中文：读关闭显示“读关”；写模式非 <code>Off</code> 时显示“<span class="math-inline">bullet</span> 关/触碰”</td></tr><tr><td>커브 색</td><td>읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음</td></tr><tr><td>마스터 버스</td><td>마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음</td></tr><tr><td>빈 레인</td><td>포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림</td></tr></tbody></table>
+<table><caption>자동화 레인의 표시 방식</caption><thead><tr><th>UI 요소</th><th>사실</th></tr></thead><tbody><tr><td>레인 라벨</td><td>라벨은 UI 언어를 따른다(9개 언어 템플릿): 기본 언어인 중국어는 “音量”／“声相”／“发送 &lt;边 ID&gt;”를, 영어는 “Volume”／“Pan”／“Send &lt;edge ID&gt;”를 표시한다. 디바이스 파라미터는 그 이름을, 매크로는 그 이름을, MIDI CC는 “CC &lt;번호&gt;”를 표시한다</td></tr><tr><td>읽기/쓰기 배지</td><td>배지는 UI 언어를 따른다: 읽기 꺼짐은 중국어로 “读关”(영어로 “Read off”), <code>Off</code>가 아닌 쓰기 모드는 중국어로 “● 触碰”(영어로 “● Touch”)으로 표시된다</td></tr><tr><td>커브 색</td><td>읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음</td></tr><tr><td>마스터 버스</td><td>마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음</td></tr><tr><td>빈 레인</td><td>포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림</td></tr></tbody></table>
 <p>선언된 이름이 없으면 장치 파라미터 레인은 <code>장치 {슬롯} 파라미터 {인덱스}</code>, 매크로 레인은 <code>매크로 {인덱스}</code>로 대체됩니다. 숫자는 슬롯·파라미터·매크로 인덱스이며 사용자가 붙인 이름이 아닙니다.</p>
 <figure class="manual-fig"><img src="figures/automation-lane-overview.png" alt="여러 자동화 레인이 보이는 어레인지먼트 보기; 볼륨, 팬, 장치 파라미터 밴드와 읽기/쓰기 배지 포함" loading="lazy"><figcaption>여러 자동화 레인이 보이는 어레인지먼트 보기; 볼륨, 팬, 장치 파라미터 밴드와 읽기/쓰기 배지 포함</figcaption></figure>
 <p>레인 밴드를 클릭하면 그 위치에 포인트를 추가하거나 편집한다: 가로 위치는
 틱이 되고, 세로 위치는 레인의 유효 표시 범위 안 값이 되며, 새 포인트는
 기본적으로 선형이다. 기존 포인트가 클릭 지점 8픽셀 안에 있으면 그 값이
 갱신되고 원래 커브와 정체성이 보존된다; 같은 틱에 두 번째 포인트를 만들지
-않는다. 이 클릭 진입점은 기존 레인의 포인트만 편집할 수 있다. 레인을 만들 수는 없다. 맞은 포인트는 드래그도 할 수 있다. 드래그 중에는 확정되지 않고, 놓을 때 한 번만 새 틱과 값을 쓰고 커브는 그대로 둔다. Alt+클릭은 맞은 포인트를 삭제한다. Ctrl+클릭은 그 포인트의 커브만 바꾼다(선형 → 지수 → 로그 → S 커브 순환). 틱과 값은 바뀌지 않는다.</p>
+않는다. 이 클릭 진입점은 기존 레인의 포인트만 편집할 수 있다. 레인을 만들 수는 없다. 맞은 포인트는 드래그도 할 수 있다. 드래그 중에는 확정되지 않고, 놓을 때 한 번만 새 틱과 값을 쓰고 커브는 그대로 둔다. Alt+클릭은 맞은 포인트를 삭제한다. Ctrl+클릭은 그 포인트의 커브만 바꾼다(선형 → 지수 → 로그 → S 커브 순환). 틱과 값은 바뀌지 않는다. 드래그로 잡는 조건은 더 엄격합니다. 포인터가 가로 방향(시간축)과 세로 방향 모두 8 px 안에 있어야 합니다. 같은 틱이라도 세로로 9 px 벗어난 포인트는 클릭으로 값을 바꾸고 Ctrl+클릭으로 커브를 전환하고 Alt+클릭으로 삭제할 수 있지만, 드래그로는 잡히지 않고 범위 선택이 됩니다.</p>
 <p>같은 자리를 Shift+클릭하면 &quot;명시적 추가&quot; 경로를 탄다. 클릭이 기존 포인트의 8픽셀 허용 범위 안에
 들어가든 아니든 새 포인트를 만들고, 기존 포인트의 값은 그대로 남긴다. 이미 맞춰 둔 포인트 옆에
 하나 더 두고 싶을 때 쓰는 경로다.</p>
@@ -92,6 +92,7 @@
 포인트를 향한 모양만 바꾸며 끝점 값을 바꾸지 않는다. 네 커브 모두 두 끝점에
 정확히 닿고 오버슈트하지 않는다:</p>
 <table><caption>자동화 커브; <span class="math-inline">t</span>는 인접한 두 포인트 사이의 정규화 위치</caption><thead><tr><th>직렬화 이름</th><th>정규화 가중치 <span class="math-inline">u(t)</span></th><th>느낌/용도</th></tr></thead><tbody><tr><td><code>Linear</code></td><td><span class="math-inline">t</span></td><td>일정 속도 페이더; 가장 흔함</td></tr><tr><td><code>Exponential</code></td><td><span class="math-inline">t<sup>2</sup></span></td><td>느리다가 빠르게; “끝에서 올리기”</td></tr><tr><td><code>Logarithmic</code></td><td><span class="math-inline">t(2-t)</span></td><td>빠르다가 느리게; “값에 도달한 뒤 유지”</td></tr><tr><td><code>SCurve</code></td><td><span class="math-inline">t<sup>2</sup>(3-2t)</span></td><td>양 끝은 느리고 중간은 빠름; 섹션 핸드오프</td></tr></tbody></table>
+<p>커브 이름에는 두 가지 어휘가 있음에 주의하세요. 프로젝트 JSON과 MCP는 PascalCase <code>SCurve</code>를 쓰고, 드럼 그룹 프리셋 JSON은 snake_case <code>s_curve</code>를 씁니다. 드럼 프리셋에 <code>SCurve</code>라고 쓰면 프리셋 파서가 거부합니다.</p>
 <p>경계 규칙:</p>
 <ul><li>첫 포인트 앞에서는 첫 값이 유지되고, 마지막 포인트 뒤에서는 마지막 값이 유지된다. 외삽은 없다.</li><li>빈 레인에는 자동화 값이 없다; 재생과 내보내기는 정적 값으로 돌아간다.</li><li>여러 포인트가 같은 틱을 공유하면 가장 큰 포인트 ID가 이긴다. UI는 기존 포인트를 갱신하므로 정상 편집은 한 틱에 중복을 만들지 않는다.</li><li>표시 범위를 벗어난 값은 모델이 보존한다; UI는 픽셀 위치만 클램프한다. 밴드 꼭대기에 닿는 커브를 보고 “값이 클램프됐다”고 추론하지 말라.</li></ul>
 <h2>읽기 스위치와 쓰기 모드</h2>
@@ -100,8 +101,9 @@
 재생과 내보내기는 정적 값으로 돌아간다. 커브는 남지만 더 이상 적용되지 않는다.
 쓰기는 기본 <code>Off</code>다. 녹음 버튼이 아니라 문서에 저장되는 게이트다.</p>
 <table><caption>네 쓰기 모드의 설계 의미와 현재 구현; <code>Off</code>가 아닌 세 모드는 아직 분리되지 않음</caption><thead><tr><th>쓰기 모드</th><th>설계된 의미</th><th>현재 구현</th></tr></thead><tbody><tr><td><code>Off</code></td><td>녹음하지 않음</td><td>게이트 닫힘; 어떤 제스처도 포인트를 쓰지 않음</td></tr><tr><td><code>Write</code></td><td>재생 중 파라미터가 바뀔 때마다 씀</td><td>볼륨/팬/EQ 저역 게인 제스처를 놓을 때 포인트 하나만 씀; “재생 중 쓰기” 없음</td></tr><tr><td><code>Touch</code></td><td>컨트롤을 만지는 동안만 쓰고 놓으면 멈춤</td><td><code>Write</code>와 같은 릴리스 경로; 추가 분기 없음</td></tr><tr><td><code>Latch</code></td><td>명시적으로 멈출 때까지 계속 씀</td><td><code>Write</code>와 같은 릴리스 경로; “멈출 때까지 래치” 없음</td></tr></tbody></table>
-<p>이전 프로젝트의 레인이 <code>Write</code> 또는 <code>Latch</code>를 저장하고 있으면 쓰기 모드 버튼은 첫 클릭에서 <code>Touch</code>로 처리하고, 한 번 더 클릭하면 <code>Off</code>로 돌아갑니다.</p>
+<p>이전 프로젝트의 레인이 <code>Write</code> 또는 <code>Latch</code>를 저장하고 있으면 버튼은 저장된 모드를 <code>Touch</code>로 표시하지만, 첫 클릭에서 직접 <code>Off</code>로 돌아갑니다. “Touch로 처리”하는 중간 단계는 없습니다.</p>
 <p>레인 머리에는 읽기 스위치 버튼이 있다. 클릭하면 <code>readEnabled</code>가 전환되고, 암시적 모양이 되면 레인 전체가 제거된다. 녹음 암은 없다. 쓰기 모드에도 진입점이 있다. 레인마다 “쓰기 모드” 버튼이 하나 있어 <code>Off</code>와 <code>Touch</code> 사이를 전환한다(배지는 “● Touch”만 표시한다). <code>readEnabled</code>, <code>writeMode</code> 또는 명시적 <code>domain</code>을 바꾸려면 MCP <code>yeban_edit_notes</code>에서 <code>ops</code>에
+어레인지먼트 뷰에서는 각 레인에 클릭 가능한 읽기 스위치가 있어 <code>readEnabled</code>를 뒤집고, 배지는 읽기 상태를 표시한다.
 <code>kind: &quot;setAutomationLane&quot;</code>을 넣는다; 레인
 전체를 제거하려면 같은 모양에 <code>remove: true</code>를 쓴다. 레인을 빈 채로
 만들 수는 없다: 모델은 “포인트 없음, 읽기 켜짐, Off, 오버라이드 없음”이라는

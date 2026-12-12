@@ -33,13 +33,13 @@
 <h1>内置合成音色</h1>
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》</cite><p class="gloss">礼乐不只在外物；工厂预设的名字只是入口，真正决定音乐功能的是它的音区、包络与在歌里的位置。</p></blockquote>
 <p>夜半内置复音合成器有六个工厂合成器预设。它们共用同一套引擎：两条振荡器支路、一个
-四极梯形低通和一个固定 ADSR；差别只在九个参数的具体取值。本章逐个展开这六个
+四极梯形低通和一个振幅包络（默认 5 ms / 80 ms / 0.7 / 50 ms，引擎层可由扩展键覆盖）；差别只在九个预设参数的具体取值。本章逐个展开这六个
 预设，给出参数、典型用法和边界，避免把预设名当成另一套合成引擎。</p>
 <h2>六个预设的共同底座</h2>
 <p>六个预设都用 <code>synth:</code> 前缀标识，入口在左栏音色库与底部设备机架。同一个
 预设在左栏与编曲区的显示名不完全一样；判断当前音色以预设 ID 与引擎名为准。</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">同一引擎：双振荡器 + 四极梯形低通 + 固定 ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
-<p>六个预设都不包含可调 ADSR、LFO、调制矩阵或独立包络段，参数只有九个：</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">同一引擎：双振荡器 + 四极梯形低通 + 振幅包络</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>六个预设都不包含包络、LFO 或滤波器包络键，预设参数只有九个；这是预设层级，引擎另接受 13 项扩展键（见第 2 章），调制矩阵则确实没有：</p>
 <ul><li>滤波器：<code>cutoff_hz</code>、<code>resonance</code>、<code>drive</code>；</li><li>两条振荡器支路：<code>osc1_wave</code>、<code>osc2_wave</code>、
  <code>osc1_level</code>、<code>osc1_detune_cents</code>、
  <code>osc2_level</code>、<code>osc2_detune_cents</code>。</li></ul>
@@ -48,7 +48,7 @@
 截止频率由器件钳在 20 Hz 到采样率 0.45 倍之间；共振与驱动都是 0–1。</p>
 <h2>六个预设的参数总表</h2>
 <table><caption>六个工厂预设的滤波器参数</caption><thead><tr><th>预设</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>六个工厂预设的振荡器参数；失谐单位为音分</caption><thead><tr><th>预设</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<table><caption>六个工厂预设的振荡器参数；失谐单位为音分</caption><thead><tr><th>预设</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="底部设备机架的预设入口打开，六个合成器预设可见，当前轨为 MIDI 合成器轨。" loading="lazy"><figcaption>底部设备机架的预设入口打开，六个合成器预设可见，当前轨为 MIDI 合成器轨。</figcaption></figure>
 <h3>DX7 与 Rhodes：工厂音色不是凭空的</h3>
 <p>六个预设不是凭空起名。它们背后站着几件真实乐器与合成器；知道来路，才不会把“预设名”当成“引擎参数”。</p>
@@ -62,7 +62,7 @@
 <p><strong>用法</strong>：适合柔和主音、短句旋律，也可作为铺底的一个组成层。两条同波表
 支路靠轻微失谐互相错开，听感比单条支路更厚，但不会变成另一件乐器。</p>
 <p><strong>边界</strong>：它是单件合成音色，不负责完整和弦铺底；要铺满和声仍靠多轨或编排。
-它没有可调 ADSR，起振与释放固定为 5 ms / 80 ms / 0.7 / 50 ms。</p>
+该预设不带包络键，包络按引擎默认值 5 ms / 80 ms / 0.7 / 50 ms 运行；界面没有 ADSR 旋钮，但工程可写扩展键覆盖（见第 2 章）。</p>
 <h2>Warm Organ</h2>
 <p>Warm Organ 的两条支路都用 organ 波表：第一条电平 0.80、失谐 −5 音分；第二条
 电平 0.60、失谐 +6 音分；截止 1800 Hz、共振 0.15、驱动 0.10。</p>
@@ -91,9 +91,9 @@ hollow 支路补厚度；较高的失谐让两条支路不完全重合。</p>
 电平 0.45、失谐 +4 音分；截止 3600 Hz、共振 0.20、驱动 0。</p>
 <p><strong>用法</strong>：适合拨弦、钟琴、短促的点状音色，以及需要“亮而短”的装饰音。
 两条同波表支路的轻微失谐让拨弦不完全单薄。</p>
-<p><strong>边界</strong>：它没有独立的拨弦衰减、琴弦阻尼或每音符包络控制；包络仍是固定
-ADSR。要更短或更长的尾音，只能靠编排、编辑音符时值或后续效果器，不能在本预设
-里调拨弦衰减。</p>
+<p><strong>边界</strong>：它没有独立的拨弦衰减、琴弦阻尼或每音符包络控制；预设不带
+包络键，包络按引擎默认值运行，工程写扩展键可覆盖（见第 2 章）。要更短或更长
+的尾音，可靠编排、编辑音符时值、后续效果器或扩展键，不能在本预设里调拨弦衰减。</p>
 <h2>Sub Bass</h2>
 <p>Sub Bass 第一条支路为 hollow、电平 0.95、失谐 0；第二条为 organ、电平 0.35、
 失谐 −5 音分；截止 420 Hz、共振 0.35、驱动 0.25。</p>
@@ -103,8 +103,8 @@ ADSR。要更短或更长的尾音，只能靠编排、编辑音符时值或后�
 两条支路的电平组合。需要更复杂的贝斯线条时，应在 MIDI 编排与效果器上解决，
 不要期待一个预设完成全部贝斯设计。</p>
 <h2>预设的选择与保存边界</h2>
-<p>六个工厂预设是内置合成器的参数组合，不是用户库里的乐器预制。内置合成器轨
-没有可移植的乐器身份，不能通过“另存当前轨为预制”保存成乐器预制；要保留整轨
+<p>六个工厂预设是内置合成器的参数组合，不是用户库里的乐器预设。内置合成器轨
+没有可移植的乐器身份，不能通过“另存当前轨为预设”保存成乐器预设；要保留整轨
 设置，应使用整轨快照或“另存为模板”。这条边界在第 1 章已经说明，本章不再展开。</p>
 <h2>动手练习</h2>
 <aside class="note"><ol><li>在同一条 4 小节四分音符 MIDI 片段上依次切换六个工厂预设（Hollow Lead、Warm Organ、Choir Pad、FM Bell、Glass Pluck、Sub Bass），记下哪几个适合短音符颗粒、哪几个适合长音铺底。</li><li>选中 Sub Bass 在 C1–C2 音区试听，再把它移高两个八度到 C3–C4 对比听感；然后换成 Glass Pluck 做相反的音区对比，体会“音色与音区匹配”对清晰度的影响。</li></ol></aside>

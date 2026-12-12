@@ -32,37 +32,61 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>合成器基础</h1>
 <blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》</cite><p class="gloss">不快不慢，手上做得顺、心里也对得上；合成器的参数没有唯一正确值，要在听感与手感之间找平衡。</p></blockquote>
-<p>本章说明内置复音合成器的信号链、九个可投影参数，以及六个工厂预设的具体取值。
-参数名、范围和默认值取自引擎的设备投影代码；数值不做四舍五入以外的加工。</p>
+<p>本章说明内置复音合成器的信号链、塑造默认乐器的九个滤波与振荡器参数，以及六个工厂预设的具体取值。引擎目前共消费 24 个参数名：下述九个，加上四个振幅包络键、四个全局 LFO 键、五个滤波器包络键，以及 <code>cutoff</code> / <code>res</code> 别名。参数名、范围和默认值取自引擎的设备投影代码；数值不做四舍五入以外的加工。</p>
+<p>本章说明内置复音合成器的信号链、塑造默认乐器与六个工厂预设的九个滤波与振荡器
+参数，以及六个预设的具体取值。引擎共消费 24 个参数名：下述九个，外加四个振幅
+包络键、四个全局 LFO 键、五个滤波器包络键，以及 <code>cutoff</code> / <code>res</code>
+别名。参数名、范围和默认值取自引擎的设备投影代码；数值不做四舍五入以外的加工。</p>
 <h2>信号链</h2>
 <p>内置合成器每轨使用一个定长声部池，最多同时容纳 16 个在响声部。每个声部有两条
-振荡器支路、一个四极梯形低通和一个振幅包络。两条支路的波形来自同一张五张波表：
+振荡器支路、一个四极梯形低通和一个振幅包络。两条支路的波形来自同一组五张波表：
 <code>hollow</code>、<code>organ</code>、<code>vocal</code>、<code>metallic</code>、<code>glass</code>。
 两条支路各自有电平与失谐，混合后进入低通与包络。</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>波表 + 电平 + 失谐</span><span class="diagram-chip">OSC 2<br>波表 + 电平 + 失谐</span><span class="diagram-chip">+</span><span class="diagram-chip">四极梯形<br>低通</span><span class="diagram-chip">振幅包络<br>固定 ADSR</span><span class="diagram-chip">到插入链<br>与总线</span></div></figure>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>波表 + 电平 + 失谐</span><span class="diagram-chip">OSC 2<br>波表 + 电平 + 失谐</span><span class="diagram-chip">+</span><span class="diagram-chip">四极梯形<br>低通</span><span class="diagram-chip">振幅包络<br>ADSR</span><span class="diagram-chip">到插入链<br>与总线</span></div></figure>
 <p>滤波器是四极梯形低通。截止频率的有效域由器件钳在 20 Hz 到采样率的 0.45 倍之间；
 共振与驱动都是 0 到 1 的旋钮值。驱动为 0 时失真级逐位旁通，为 1 时是 +36 dB
 预增益，中间按等 dB 分布；输出侧有自补偿，拧驱动主要换谐波，不换整体音量。</p>
-<p>振幅包络是固定的 ADSR：起振 5 ms、衰减 80 ms、 sustain 0.7、释放 50 ms。
-当前界面没有提供可调的 ADSR 旋钮，也没有 LFO、调制矩阵或独立包络段控件；
-写手册时不应把其他合成器的控件名套到这里。后续若接线，应先在代码里找到对应的
-参数投影，再补写本章。</p>
-<h2>九个可投影参数</h2>
-<p>内置合成器从设备链读取的参数名大小写不敏感。下表列出九个参数、有效域与默认值。
+<p>振幅包络在工程未写入包络键时默认为起振 5 ms、衰减 80 ms、sustain 0.7、释放 50 ms；这四个数值是默认值，不是固定行为。工程可用 <code>attack_s</code>、<code>decay_s</code>、<code>sustain</code>、<code>release_s</code> 覆盖，引擎会按覆盖值发声。全局 LFO 也已接线（<code>lfo_wave</code>、<code>lfo_rate_hz</code>、<code>lfo_depth</code>、<code>lfo_target</code>），滤波器有自己的五键包络（<code>filter_env_attack_s</code>、<code>filter_env_decay_s</code>、<code>filter_env_sustain</code>、<code>filter_env_release_s</code>、<code>filter_env_depth</code>）。GUI 设备卡没有专用 ADSR 旋钮，但那是界面的属性，不是引擎的：不要因为没有旋钮就断定能力不存在。仍无调制矩阵；请与已接线的 LFO 和包络分开。不要把其他合成器的控件名套到这里。</p>
+<p>工程不写包络键时，振幅包络默认起振 5 ms、衰减 80 ms、延音 0.7、释放 50 ms；
+这四个是默认值，不是固定行为。工程可用 <code>attack_s</code>、<code>decay_s</code>、
+<code>sustain</code>、<code>release_s</code> 覆盖，引擎按覆盖值发声。全局 LFO 也已
+接线（<code>lfo_wave</code>、<code>lfo_rate_hz</code>、<code>lfo_depth</code>、
+<code>lfo_target</code>），滤波器有自己的五键包络
+（<code>filter_env_attack_s</code>、<code>filter_env_decay_s</code>、
+<code>filter_env_sustain</code>、<code>filter_env_release_s</code>、
+<code>filter_env_depth</code>）。界面上的设备卡没有专门的 ADSR 旋钮，但那是
+界面的属性，不是引擎的：不要因为没有旋钮就断定能力不存在。调制矩阵仍然没有；
+把它与已接线的 LFO 和包络分开。不要把其他合成器的控件名套到这里。</p>
+<h2>九个滤波与振荡器参数</h2>
+<p>内置合成器从设备链读取的参数名大小写不敏感。下表列出九个滤波与振荡器参数、有效域与默认值。
 “不写”与“写 0”是两件事：不写 <code>osc2_level</code> 表示第二条支路关，写 0 也是关；
 不写 <code>cutoff_hz</code> 则整个滤波器旁通，写 0 会被器件钳到 20 Hz。</p>
-<table><caption>内置复音合成器的九个参数</caption><thead><tr><th>参数名</th><th>含义</th><th>有效域</th><th>默认（不写时）</th></tr></thead><tbody><tr><td><code>cutoff_hz</code>（别名 <code>cutoff</code>）</td><td>低通截止频率</td><td>20 Hz–0.45×采样率</td><td>滤波器旁通</td></tr><tr><td><code>resonance</code>（别名 <code>res</code>）</td><td>低通共振</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>滤波器驱动/失真</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>第一条支路波表</td><td>0–4（四舍五入后取整）</td><td>0（hollow）</td></tr><tr><td><code>osc2_wave</code></td><td>第二条支路波表</td><td>0–4（四舍五入后取整）</td><td>0（hollow）</td></tr><tr><td><code>osc1_level</code></td><td>第一条支路电平</td><td>0–1</td><td>1.0（满）</td></tr><tr><td><code>osc1_detune_cents</code></td><td>第一条支路失谐</td><td>±4800 音分</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>第二条支路电平</td><td>0–1</td><td>0.0（关）</td></tr><tr><td><code>osc2_detune_cents</code></td><td>第二条支路失谐</td><td>±4800 音分</td><td>0.0</td></tr></tbody></table>
-<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="合成器九参数与设备卡读数" loading="lazy"><figcaption>合成器九参数与设备卡读数</figcaption></figure>
+<table><caption>内置复音合成器的九个滤波与振荡器参数</caption><thead><tr><th>参数名</th><th>含义</th><th>有效域</th><th>默认（不写时）</th></tr></thead><tbody><tr><td><code>cutoff_hz</code>（别名 <code>cutoff</code>）</td><td>低通截止频率</td><td>20 Hz–0.45×采样率</td><td>滤波器旁通</td></tr><tr><td><code>resonance</code>（别名 <code>res</code>）</td><td>低通共振</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>滤波器驱动/失真</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>第一条支路波表</td><td>0–4（四舍五入后取整）</td><td>0（hollow）</td></tr><tr><td><code>osc2_wave</code></td><td>第二条支路波表</td><td>0–4（四舍五入后取整）</td><td>0（hollow）</td></tr><tr><td><code>osc1_level</code></td><td>第一条支路电平</td><td>0–1</td><td>1.0（满）</td></tr><tr><td><code>osc1_detune_cents</code></td><td>第一条支路失谐</td><td>±4800 音分</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>第二条支路电平</td><td>0–1</td><td>0.0（关）</td></tr><tr><td><code>osc2_detune_cents</code></td><td>第二条支路失谐</td><td>±4800 音分</td><td>0.0</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="合成器滤波与振荡器参数与设备卡读数" loading="lazy"><figcaption>合成器滤波与振荡器参数与设备卡读数</figcaption></figure>
 <p>波表下标与名字的对应是固定的：0 = <code>hollow</code>，1 = <code>organ</code>，
 2 = <code>vocal</code>，3 = <code>metallic</code>，4 = <code>glass</code>。非有限值或负值按 0
 处理；大于 4 的整数由器件钳到最后一张表，不会变成静音。两条支路的电平为 0 时，
 该支路一帧也不执行；这是逐位旁通，不是把电平乘成 0。</p>
+<h3>13 项扩展参数：包络、LFO 与滤波器包络</h3>
+<p>九个滤波与振荡器参数之外，引擎还消费 13 项扩展键：四个振幅包络键、四个全局
+LFO 键、五个滤波器包络键。六个工厂预设都不带这些键，所以预设按默认值发声；
+工程写入这些键后，引擎按写入值发声。界面没有对应旋钮，不等于引擎没有这些
+能力。</p>
+<table><caption>13 项扩展参数：振幅包络、全局 LFO 与滤波器包络</caption><thead><tr><th>参数名</th><th>含义</th><th>有效域</th><th>默认（不写时）</th></tr></thead><tbody><tr><td><code>attack_s</code></td><td>振幅包络起振</td><td>有限且 <span class="math-inline">ge0</span> 秒</td><td>0.005</td></tr><tr><td><code>decay_s</code></td><td>振幅包络衰减</td><td>有限且 <span class="math-inline">ge0</span> 秒</td><td>0.08</td></tr><tr><td><code>sustain</code></td><td>振幅包络延音电平</td><td>0–1（钳）</td><td>0.7</td></tr><tr><td><code>release_s</code></td><td>振幅包络释放</td><td>有限且 <span class="math-inline">ge0</span> 秒</td><td>0.05</td></tr><tr><td><code>lfo_wave</code></td><td>LFO 波形下标</td><td>0 正弦 / 1 三角 / 2 方波 / 3+ 锯齿</td><td>0（正弦）</td></tr><tr><td><code>lfo_rate_hz</code></td><td>LFO 速率</td><td>0–100 Hz（钳）</td><td>5.0</td></tr><tr><td><code>lfo_depth</code></td><td>LFO 深度</td><td>0–1200（钳）</td><td>0（关）</td></tr><tr><td><code>lfo_target</code></td><td>LFO 目标下标</td><td>0 音高 / 1 振幅 / 2+ 截止</td><td>0（音高）</td></tr><tr><td><code>filter_env_attack_s</code></td><td>滤波器包络起振</td><td>有限且 <span class="math-inline">ge0</span> 秒</td><td>0</td></tr><tr><td><code>filter_env_decay_s</code></td><td>滤波器包络衰减</td><td>有限且 <span class="math-inline">ge0</span> 秒</td><td>0</td></tr><tr><td><code>filter_env_sustain</code></td><td>滤波器包络延音电平</td><td>0–1（钳）</td><td>1.0</td></tr><tr><td><code>filter_env_release_s</code></td><td>滤波器包络释放</td><td>有限且 <span class="math-inline">ge0</span> 秒</td><td>0</td></tr><tr><td><code>filter_env_depth</code></td><td>滤波器包络深度</td><td>0–4 八度（钳）</td><td>0（不参与）</td></tr></tbody></table>
+<p>包络时间没有上限：有限且 <span class="math-inline">ge0</span> 的秒数都接受，0 表示立即到位；非有限或负值
+回落到默认值。<code>lfo_depth</code> 的单位随目标而变：目标为音高时是音分
+（深度乘 LFO 值直接加到音高上）；目标为振幅时是乘数增量，实际取
+<span class="math-inline">min(<span class="math-text">深度</span>,1.0)</span>，逐样本乘数 <span class="math-inline">1+min(<span class="math-text">深度</span>,1.0)×<span class="math-text">LFO 值</span></span>
+并钳到 <span class="math-inline">ge0</span>；目标为截止时是八度指数，实际取 <span class="math-inline">min(<span class="math-text">深度</span>,4.0)</span>，
+截止频率乘 <span class="math-inline">2<sup>min(<span class="math-text">深度</span>,4.0)×<span class="math-text">LFO 值</span></sup></span>。
+<code>filter_env_depth</code> 为 0 时整条滤波器包络不参与发声；这是“默认不
+生效”，不是“没有这个功能”，写入大于 0 的深度后即按上表五键调制截止频率。</p>
 <h2>六个工厂预设的参数</h2>
 <p>同一组参数在六个预设里的取值如下。两表合起来就是每个预设的全部九个参数；
-表中没有“包络”或“LFO”列，因为当前预设不包含这些参数。</p>
+表中没有“包络”或“LFO”列，因为当前预设不包含这些参数。这是预设层级：引擎另接受 13 项扩展键（见上一节），只是六个预设都不带，不要把预设只带九个参数读成引擎固定不可调。</p>
 <table><caption>工厂预设的滤波器参数</caption><thead><tr><th>预设</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>工厂预设的振荡器参数；失谐单位为音分</caption><thead><tr><th>预设</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
-<p>从表 2.2 与表 2.3 可以直接读出每个预设的
+<table><caption>工厂预设的振荡器参数；失谐单位为音分</caption><thead><tr><th>预设</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>从表 2.3 与表 2.4 可以直接读出每个预设的
 性格：Hollow Lead 是一条九成电平的 hollow 加一条低电平同波表，适合柔和主音；
 Warm Organ 让两条 organ 支路同时开，靠失谐做出风琴的厚度；Choir Pad 用 vocal
 作主支路、hollow 作辅支路；它的铺底听感来自 vocal 波表与较低截止的组合；

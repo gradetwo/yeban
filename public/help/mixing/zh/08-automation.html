@@ -41,10 +41,10 @@
 <p>段落不是自动化的容器。夜半有曲式段落实体，但自动化泳道只认音轨上的 tick；移动、复制或改段落不会自动搬走曲线。把“主歌轻、副歌推起来”写进曲线，仍然要按小节位置自己落点。</p>
 <h2>泳道怎么显示</h2>
 <p>编排视图里，每条轨可以有多条自动化泳道；同一条轨的多条泳道按目标类型的固定顺序等分车道行的高度。一个目标一条带，带与带之间不会重叠。默认是展开的；<code>Cmd/Ctrl+Shift+A</code> 或“视图 → 显示 / 隐藏自动化泳道 (Cmd/Ctrl+Shift+A)”切换显示。</p>
-<table><caption>自动化泳道的显示口径</caption><thead><tr><th>界面元素</th><th>事实</th></tr></thead><tbody><tr><td>泳道标签</td><td>界面固定显示中文：“音量”／“声相”／“发送 &lt;边 ID&gt;”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC &lt;号&gt;”</td></tr><tr><td>读/写角标</td><td>界面固定显示中文：读关闭显示“读关”；写模式非 <code>Off</code> 时显示“ 关/触碰”</td></tr><tr><td>曲线颜色</td><td>读打开时用亮色；读关闭时用暗色，但点仍在</td></tr><tr><td>主总线</td><td>主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做</td></tr><tr><td>空泳道</td><td>没有点的泳道不持久化；界面只画工程里已经存在的泳道</td></tr></tbody></table>
+<table><caption>自动化泳道的显示口径</caption><thead><tr><th>界面元素</th><th>事实</th></tr></thead><tbody><tr><td>泳道标签</td><td>标签随界面语言（九语模板）：中文（默认语言）显示“音量”／“声相”／“发送 &lt;边 ID&gt;”；英文显示“Volume”／“Pan”／“Send &lt;edge ID&gt;”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC &lt;号&gt;”</td></tr><tr><td>读/写角标</td><td>角标随界面语言：读关闭时中文显示“读关”（英文“Read off”）；写模式非 <code>Off</code> 时中文显示“ 触碰”（英文“ Touch”）</td></tr><tr><td>曲线颜色</td><td>读打开时用亮色；读关闭时用暗色，但点仍在</td></tr><tr><td>主总线</td><td>主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做</td></tr><tr><td>空泳道</td><td>没有点的泳道不持久化；界面只画工程里已经存在的泳道</td></tr></tbody></table>
 <p>声明名缺失时，设备参数泳道回退为 <code>设备 {槽位} 参数 {参数下标}</code>，宏泳道回退为 <code>宏 {宏下标}</code>；花括号内是下标，不是用户起的名字。</p>
 <figure class="manual-fig"><img src="figures/automation-lane-overview.png" alt="编排视图展开多条自动化泳道，可见音量、声相与设备参数带及读/写角标" loading="lazy"><figcaption>编排视图展开多条自动化泳道，可见音量、声相与设备参数带及读/写角标</figcaption></figure>
-<p>点击泳道带会在该位置增/改一个点：横坐标换算成 tick，纵坐标按该泳道的有效显示域换算成值，新增点的曲线缺省为线性。已经有点落在点击位置 8 像素以内时，改的是既有点的值，保留它原来的曲线和身份；不会堆出第二个同 tick 的点。这个点击入口只能改“已存在泳道”的点，不能新建泳道。命中既有点时也可以拖动它：拖动期间不提交，松手时一次写回新 tick 与新值，曲线不变；Alt+单击删掉命中的点；Ctrl+单击只切该点的曲线（线性→指数→对数→S 曲线循环），不改 tick 与值。</p>
+<p>点击泳道带会在该位置增/改一个点：横坐标换算成 tick，纵坐标按该泳道的有效显示域换算成值，新增点的曲线缺省为线性。已经有点落在点击位置 8 像素以内时，改的是既有点的值，保留它原来的曲线和身份；不会堆出第二个同 tick 的点。这个点击入口只能改“已存在泳道”的点，不能新建泳道。命中既有点时也可以拖动它：拖动期间不提交，松手时一次写回新 tick 与新值，曲线不变；Alt+单击删掉命中的点；Ctrl+单击只切该点的曲线（线性→指数→对数→S 曲线循环），不改 tick 与值。拖拽抓取更严格：指针须横向（时间轴）与纵向都在 8 px 以内；同一 tick 上纵向偏 9 px 的点，单击仍能改值、Ctrl+单击能切曲线、Alt+单击能删除，但按住拖拽抓不到，会走框选。</p>
 <p>按住 Shift 单击同一处则走“明确新增”：无论是否落在既有点的 8 像素容差内都新建一个点，
 既有点的值原样保留——这是给“想在调好的点旁边再放一个点”准备的选径。</p>
 <p>顶点在画面上没有可见标记：整条曲线是一条 1.5 px 描边的路径，顶点只是路径的拐点，
@@ -63,13 +63,15 @@
 <table><caption>自动化点的 tick 换算</caption><thead><tr><th>时值</th><th>tick</th><th>4/4 下的位置</th></tr></thead><tbody><tr><td>四分音符（1 拍）</td><td>960</td><td>1 小节 = 4 拍 = 3,840 tick</td></tr><tr><td>十六分音符</td><td>240</td><td>1 小节 = 16 个十六分</td></tr><tr><td>1 小节</td><td>3,840</td><td>8 小节 = 30,720 tick</td></tr></tbody></table>
 <p>相邻两个点之间按左端点的曲线形状插值；曲线只改变“到下一个点”的形状，不改变点本身的值。四种曲线都在端点精确落在值上，没有过冲：</p>
 <table><caption>自动化曲线；<span class="math-inline">t</span> 是相邻两点之间的归一化位置</caption><thead><tr><th>序列化名</th><th>归一化权重 <span class="math-inline">u(t)</span></th><th>听感/用途</th></tr></thead><tbody><tr><td><code>Linear</code></td><td><span class="math-inline">t</span></td><td>等速推子；最常用</td></tr><tr><td><code>Exponential</code></td><td><span class="math-inline">t<sup>2</sup></span></td><td>先慢后快；适合“最后再推起来”</td></tr><tr><td><code>Logarithmic</code></td><td><span class="math-inline">t(2-t)</span></td><td>先快后慢；适合“先推到位再稳住”</td></tr><tr><td><code>SCurve</code></td><td><span class="math-inline">t<sup>2</sup>(3-2t)</span></td><td>两端缓、中间快；适合段落交接</td></tr></tbody></table>
+<p>注意曲线名的两套词表：工程 JSON 与 MCP 用 PascalCase 的 <code>SCurve</code>，鼓组预设 JSON 用 snake_case 的 <code>s_curve</code>；在鼓组预设里写 <code>SCurve</code> 会被预设解析器拒绝。</p>
 <p>边界规则：</p>
 <ul><li>第一个点之前保持第一个点的值；最后一个点之后保持最后一个点的值。没有外推。</li><li>空泳道没有自动化值，播放/导出退回静态值。</li><li>同一个 tick 上有多个点时，按点 ID 的字典序取最大者；界面点击会更新既有点，正常操作不会制造同 tick 多点。</li><li>值超出显示域时，模型保留原值，界面只把像素钳进带内；不要用“曲线贴顶”反推“值被钳到上界”。</li></ul>
 <h2>读开关与写模式</h2>
 <p>每条泳道有两个独立状态：<code>readEnabled</code> 与 <code>writeMode</code>。读开关缺省为真；关掉后，求值入口直接返回“无自动化值”，播放与导出都退回静态值，曲线还在，但不再生效。写模式缺省为 <code>Off</code>；它不是“录制按钮”，只是数据里的一个门控。</p>
 <table><caption>四种写模式的设计语义与当前实现；三种非 <code>Off</code> 模式尚未分流</caption><thead><tr><th>写模式</th><th>设计语义</th><th>当前实现</th></tr></thead><tbody><tr><td><code>Off</code></td><td>不录制</td><td>门控关闭，任何手势都不写点</td></tr><tr><td><code>Write</code></td><td>走带时只要参数被改动就写入</td><td>只在音量/声相/EQ 低架手势松手时写一个点；没有“走带即写”</td></tr><tr><td><code>Touch</code></td><td>仅手动触碰时写入，松手即停</td><td>与 <code>Write</code> 走同一条松手写入路径；没有额外分流</td></tr><tr><td><code>Latch</code></td><td>一直写到显式停止</td><td>与 <code>Write</code> 走同一条松手写入路径；没有“锁存到停止”</td></tr></tbody></table>
-<p>旧工程里若泳道存的是 <code>Write</code> 或 <code>Latch</code>，写模式按钮第一次按 <code>Touch</code> 处理；再点一次才回到 <code>Off</code>。</p>
-<p>泳道头有读开关按钮：点按切换 <code>readEnabled</code>，切换后成隐式形状时整泳道移除；没有录制臂。写模式也有入口——每条泳道一个“写入模式”按钮，点按在 <code>Off</code> 与 <code>Touch</code> 间切换（角标只显示“ 触碰”）。要改 <code>readEnabled</code>、<code>writeMode</code> 或显式 <code>domain</code>，走 MCP 的 <code>yeban_edit_notes</code>，在 <code>ops</code> 里给 <code>kind: &quot;setAutomationLane&quot;</code>；把整条泳道取走用同一条里的 <code>remove: true</code>。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 <code>yeban_edit_automation</code> 写第一个点，泳道随点出现，再改属性。</p>
+<p>旧工程里若泳道存的是 <code>Write</code> 或 <code>Latch</code>，按钮把存的模式显示为 <code>Touch</code>，但第一次点按直接回到 <code>Off</code>；没有中间的“按 Touch 处理”一步。</p>
+<p>泳道头有读开关按钮：点按切换 <code>readEnabled</code>，切换后成隐式形状时整泳道移除；没有录制臂。写模式也有入口——每条泳道一个“写入模式”按钮，点按在 <code>Off</code> 与 <code>Touch</code> 间切换（角标只显示“ 触碰”）。要改 <code>readEnabled</code>、<code>writeMode</code> 或显式 <code>domain</code>，走 MCP 的 <code>yeban_edit_notes</code>，在 <code>ops</code> 里给 <code>kind: &quot;setAutomationLane&quot;</code>；把整条泳道取走用同一条里的 <code>remove: true</code>。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 <code>yeban_edit_automation</code> 写第一个点，泳道随点出现，再改属性。
+编排视图里每条泳道都有可点击的读开关，点按翻转 <code>readEnabled</code>，角标显示读状态；没有录制臂。</p>
 <h3>录制实际只写一个点</h3>
 <p>自动化的“录制”只在播放中、且手势松手时发生。当前写点的手势只有三类：</p>
 <ol><li>混音台轨道推子（<code>TrackVolume</code>）；</li><li>混音台轨道声相（<code>TrackPan</code>）；</li><li>设备机架的 EQ 低架增益（<code>DeviceParam</code>，只针对 EQ 的低架增益参数）。</li></ol>

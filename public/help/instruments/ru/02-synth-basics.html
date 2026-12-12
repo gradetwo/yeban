@@ -32,10 +32,15 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>Основы синтезатора</h1>
 <blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》 / Zhuangzi, &quot;The Way of Heaven&quot; (Tian Dao)</cite><p class="gloss">Ни слишком быстро, ни слишком медленно — рука находит, а ум следует. Примечание: у параметров синтезатора нет единственно правильного значения; уравновешивайте то, что слышите, с тем, что чувствуете.</p></blockquote>
-<p>Эта глава объясняет цепь сигнала встроенного полисинтезатора, его девять
-проецируемых параметров и точные значения шести заводских пресетов. Имена
-параметров, диапазоны и значения по умолчанию взяты из кода проецирования
-устройств движка; значения воспроизведены без обработки, кроме округления.</p>
+<p>Эта глава объясняет цепь сигнала встроенного полисинтезатора, девять параметров фильтра и осцилляторов, формирующих инструмент по умолчанию, и точные значения шести заводских пресетов. Движок теперь потребляет в общей сложности 24 имени параметров: девять ниже плюс четыре ключа амплитудной огибающей, четыре глобальных ключа LFO, пять ключей огибающей фильтра и алиасы <code>cutoff</code> / <code>res</code>. Имена параметров, диапазоны и значения по умолчанию взяты из кода проецирования устройств движка; значения воспроизведены без обработки, кроме округления.</p>
+<p>Эта глава объясняет цепь сигнала встроенного полисинтезатора, девять
+параметров фильтра и осцилляторов, образующих инструмент по умолчанию и шесть
+заводских пресетов, и точные значения этих пресетов. Движок потребляет всего
+24 имени параметров: девять ниже плюс четыре ключа амплитудной огибающей,
+четыре ключа глобального LFO, пять ключей огибающей фильтра и алиасы
+<code>cutoff</code> / <code>res</code>. Имена параметров, диапазоны и значения по
+умолчанию взяты из кода проецирования устройств движка; значения
+воспроизведены без обработки, кроме округления.</p>
 <h2>Цепь сигнала</h2>
 <p>Встроенный синтезатор использует один пул голосов фиксированного размера на
 дорожку, вмещающий не более 16 звучащих голосов. У каждого голоса две ветви
@@ -44,41 +49,75 @@
 <code>hollow</code>, <code>organ</code>, <code>vocal</code>, <code>metallic</code> и
 <code>glass</code>. У каждой ветви свой уровень и расстройка; ветви смешиваются до
 фильтра нижних частот и огибающей.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>fixed ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
 <p>Фильтр — четырёхполюсный лестничный фильтр нижних частот. Устройство
 ограничивает частоту среза диапазоном от 20 Гц до 0,45 частоты дискретизации;
 резонанс и драйв — значения ручек от 0 до 1. При драйве 0 каскад искажения
 обходится бит-в-бит; при 1 он даёт +36 дБ предусиления, а между ними
 распределяется равномерно в дБ. Выход самокомпенсируется, поэтому повышение
 драйва меняет гармоники, а не общую громкость.</p>
-<p>Амплитудная огибающая — фиксированная ADSR: атака 5 мс, спад 80 мс, sustain
-0,7 и освобождение 50 мс. Текущий интерфейс не предоставляет регулируемых ручек
-ADSR, а также LFO, матрицы модуляции или отдельных управлений ступенями
-огибающей. Не применяйте здесь имена управлений из других синтезаторов. Если их
-подключат позже, сначала найдите соответствующее проецирование параметров в
-коде, затем расширяйте эту главу.</p>
+<p>Амплитудная огибающая по умолчанию составляет атаку 5 мс, спад 80 мс, sustain 0,7 и освобождение 50 мс, когда проект не записывает ключи огибающей; эти четыре значения — значения по умолчанию, а не фиксированное поведение. Проект может переопределить их ключами <code>attack_s</code>, <code>decay_s</code>, <code>sustain</code> и <code>release_s</code>, и движок звучит с переопределёнными значениями. Глобальный LFO также подключён (<code>lfo_wave</code>, <code>lfo_rate_hz</code>, <code>lfo_depth</code>, <code>lfo_target</code>), а у фильтра есть собственная огибающая из пяти ключей (<code>filter_env_attack_s</code>, <code>filter_env_decay_s</code>, <code>filter_env_sustain</code>, <code>filter_env_release_s</code>, <code>filter_env_depth</code>). Карточка устройства в GUI не предоставляет отдельных ручек ADSR, но это свойство интерфейса, а не движка: не делайте из отсутствия ручек вывод, что возможности не существует. Матрицы модуляции по-прежнему нет; держите её отдельно от LFO и огибающих, которые подключены. Не применяйте здесь имена управлений из других синтезаторов.</p>
 <h2>Девять проецируемых параметров</h2>
+<p>Если проект не пишет ключи огибающей, амплитудная огибающая по умолчанию
+имеет атаку 5 мс, спад 80 мс, sustain 0,7 и освобождение 50 мс; эти четыре
+значения — значения по умолчанию, а не фиксированное поведение. Проект может
+переопределить их ключами <code>attack_s</code>, <code>decay_s</code>,
+<code>sustain</code> и <code>release_s</code>, и движок звучит с переопределёнными
+значениями. Глобальный LFO тоже подключён (<code>lfo_wave</code>,
+<code>lfo_rate_hz</code>, <code>lfo_depth</code>, <code>lfo_target</code>), а у
+фильтра есть собственная огибающая из пяти ключей
+(<code>filter_env_attack_s</code>, <code>filter_env_decay_s</code>,
+<code>filter_env_sustain</code>, <code>filter_env_release_s</code>,
+<code>filter_env_depth</code>). Карточка устройства в интерфейсе не показывает
+отдельных ручек ADSR, но это свойство интерфейса, а не движка: не заключайте
+из отсутствующих ручек, что возможности не существует. Матрицы модуляции по-
+прежнему нет; отделяйте её от LFO и огибающих, которые подключены. Не
+применяйте здесь имена управлений из других синтезаторов.</p>
+<h2>Девять параметров фильтра и осцилляторов</h2>
 <p>Встроенный синтезатор читает имена параметров цепочки устройств без учёта
-регистра. Таблица перечисляет девять параметров, их допустимые диапазоны и
+регистра. Таблица перечисляет девять параметров фильтра и осцилляторов, их допустимые диапазоны и
 значения по умолчанию. «Отсутствует» и «записано как 0» — разные вещи: отсутствие
 <code>osc2_level</code> означает, что вторая ветвь выключена, а явный 0 тоже
 означает выключено; отсутствие <code>cutoff_hz</code> обходит весь фильтр, тогда как
 явный 0 ограничивается устройством до 20 Гц.</p>
 <table><caption>Девять параметров встроенного полисинтезатора</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Допустимый диапазон</th><th>По умолчанию при отсутствии</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (алиас <code>cutoff</code>)</td><td>Срез ФНЧ</td><td>20 Гц–0,45×частоты дискретизации</td><td>Фильтр обойдён</td></tr><tr><td><code>resonance</code> (алиас <code>res</code>)</td><td>Резонанс ФНЧ</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Драйв/искажение фильтра</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>Волновая таблица первой ветви</td><td>0–4 (с округлением)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Волновая таблица второй ветви</td><td>0–4 (с округлением)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>Уровень первой ветви</td><td>0–1</td><td>1.0 (полный)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>Расстройка первой ветви</td><td>±4800 центов</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Уровень второй ветви</td><td>0–1</td><td>0.0 (выкл.)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Расстройка второй ветви</td><td>±4800 центов</td><td>0.0</td></tr></tbody></table>
-<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Девять параметров синтезатора и показания карточки устройства" loading="lazy"><figcaption>Девять параметров синтезатора и показания карточки устройства</figcaption></figure>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Параметры фильтра и осцилляторов синтезатора и показания карточки устройства" loading="lazy"><figcaption>Параметры фильтра и осцилляторов синтезатора и показания карточки устройства</figcaption></figure>
 <p>Отображение индексов волновых таблиц фиксировано: 0 = <code>hollow</code>,
 1 = <code>organ</code>, 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 =
 <code>glass</code>. Нефинитные или отрицательные значения трактуются как 0; целые
 выше 4 ограничиваются устройством до последней таблицы, а не превращаются в
 тишину. Когда уровень ветви равен 0, эта ветвь не выполняет ни одного сэмпла;
 это бит-точный обход, а не умножение на ноль.</p>
+<h3>13 расширенных параметров: огибающая, LFO и огибающая фильтра</h3>
+<p>Помимо девяти параметров фильтра и осцилляторов движок потребляет 13
+расширенных ключей: четыре ключа амплитудной огибающей, четыре ключа
+глобального LFO и пять ключей огибающей фильтра. Ни один из шести заводских
+пресетов не несёт этих ключей, поэтому пресеты звучат со значениями по
+умолчанию; когда проект пишет эти ключи, движок звучит с записанными
+значениями. Отсутствие соответствующих ручек в интерфейсе не означает, что у
+движка нет этой возможности.</p>
+<table><caption>13 расширенных параметров: амплитудная огибающая, глобальный LFO и огибающая фильтра</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Допустимый диапазон</th><th>По умолчанию при отсутствии</th></tr></thead><tbody><tr><td><code>attack_s</code></td><td>Атака амплитудной огибающей</td><td>Конечное, <span class="math-inline">ge0</span> с</td><td>0.005</td></tr><tr><td><code>decay_s</code></td><td>Спад амплитудной огибающей</td><td>Конечное, <span class="math-inline">ge0</span> с</td><td>0.08</td></tr><tr><td><code>sustain</code></td><td>Уровень sustain амплитудной огибающей</td><td>0–1 (ограничен)</td><td>0.7</td></tr><tr><td><code>release_s</code></td><td>Освобождение амплитудной огибающей</td><td>Конечное, <span class="math-inline">ge0</span> с</td><td>0.05</td></tr><tr><td><code>lfo_wave</code></td><td>Индекс формы волны LFO</td><td>0 синус / 1 треугольник / 2 квадрат / 3+ пила</td><td>0 (синус)</td></tr><tr><td><code>lfo_rate_hz</code></td><td>Частота LFO</td><td>0–100 Гц (ограничена)</td><td>5.0</td></tr><tr><td><code>lfo_depth</code></td><td>Глубина LFO</td><td>0–1200 (ограничена)</td><td>0 (выкл.)</td></tr><tr><td><code>lfo_target</code></td><td>Индекс цели LFO</td><td>0 высота / 1 амплитуда / 2+ срез</td><td>0 (высота)</td></tr><tr><td><code>filter_env_attack_s</code></td><td>Атака огибающей фильтра</td><td>Конечное, <span class="math-inline">ge0</span> с</td><td>0</td></tr><tr><td><code>filter_env_decay_s</code></td><td>Спад огибающей фильтра</td><td>Конечное, <span class="math-inline">ge0</span> с</td><td>0</td></tr><tr><td><code>filter_env_sustain</code></td><td>Уровень sustain огибающей фильтра</td><td>0–1 (ограничен)</td><td>1.0</td></tr><tr><td><code>filter_env_release_s</code></td><td>Освобождение огибающей фильтра</td><td>Конечное, <span class="math-inline">ge0</span> с</td><td>0</td></tr><tr><td><code>filter_env_depth</code></td><td>Глубина огибающей фильтра</td><td>0–4 октавы (ограничена)</td><td>0 (неактивна)</td></tr></tbody></table>
+<p>У времён огибающей нет верхнего предела: принимается любое конечное значение
+<span class="math-inline">ge0</span> секунд, а 0 означает немедленно; неконечные или отрицательные значения
+возвращаются к значению по умолчанию. Единица <code>lfo_depth</code> зависит от
+цели: для высоты это центы (глубина, умноженная на значение LFO, прибавляется
+к высоте); для амплитуды это приращение множителя, эффективно
+<span class="math-inline">min(<span class="math-text">глубина</span>,1.0)</span>, с множителем на сэмпл
+<span class="math-inline">1+min(<span class="math-text">глубина</span>,1.0)×<span class="math-text">значение LFO</span></span>, ограниченным снизу
+нулём; для среза это показатель октав, эффективно <span class="math-inline">min(<span class="math-text">глубина</span>,4.0)</span>,
+срез умножается на <span class="math-inline">2<sup>min(<span class="math-text">глубина</span>,4.0)×<span class="math-text">значение LFO</span></sup></span>.
+Когда <code>filter_env_depth</code> равен 0, вся огибающая фильтра остаётся вне
+звука; это «неактивна по умолчанию», а не «такой функции нет»: запишите
+глубину выше 0, и пять ключей модулируют срез, как в таблице.</p>
 <h2>Значения параметров шести заводских пресетов</h2>
 <p>Две таблицы ниже дают все девять параметров каждого пресета. Столбца
 «огибающая» или «LFO» нет, потому что текущие пресеты не содержат таких
-параметров.</p>
+параметров. Это уровень пресета: движок также принимает 13 расширенных ключей
+(предыдущий подраздел); шесть пресетов просто не несут ни одного из них,
+поэтому не читайте «пресеты несут девять параметров» как «движок фиксирован».</p>
 <table><caption>Параметры фильтра заводских пресетов</caption><thead><tr><th>Пресет</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Параметры осцилляторов заводских пресетов; расстройка в центах</caption><thead><tr><th>Пресет</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
-<p>Таблицы 2.2 и 2.3 прямо задают характер
+<table><caption>Параметры осцилляторов заводских пресетов; расстройка в центах</caption><thead><tr><th>Пресет</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>Таблицы 2.3 и 2.4 прямо задают характер
 каждого пресета: Hollow Lead — ветвь hollow с уровнем 90% плюс вторая ветвь той
 же таблицы с низким уровнем, что подходит для мягкого соло; Warm Organ открывает
 обе органные ветви и использует расстройку для органной плотности; Choir Pad

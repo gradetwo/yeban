@@ -80,13 +80,13 @@ save the current track as a preset. Presets have two scopes:</p>
 <ul><li>Instrument preset (instrument): stores the instrument identity and
  instrument parameters; applying it to another track replaces the instrument.</li><li>Track snapshot (track): stores the device chain, sends, fader,
  pan, mute/solo, and macros; it does not require a portable instrument.</li></ul>
-<p>The interface button “Save current track as preset” uses the instrument-preset
-path. It requires the current track to be bound to a factory-registered SFZ
-instrument. Built-in synth tracks and audio tracks have no portable instrument
-identity and are rejected with the reason shown in the preset panel. To keep a
-built-in synth track&#x27;s whole setup as a template, use a track snapshot
-(<code>scope: &quot;track&quot;</code> in project data) or “Save as Template”, not an
-instrument preset.</p>
+<p>The interface button “Save current track as preset” picks the scope from the
+track&#x27;s actual content: only a track with a sampler and an empty device chain
+is saved as an instrument preset. Built-in synth tracks, audio tracks, and
+tracks with a device chain are saved as a track snapshot
+(<code>scope: &quot;track&quot;</code> in project data); they are not rejected for lacking a
+factory-registered SFZ instrument. “Save as Template” is the other way to
+keep a whole-track setup.</p>
 <p>The six factory synth presets are parameter combinations of built-in timbres,
 not instrument presets in the user library. They do not appear in the result of
 “Save current track as preset”, and they do not depend on user-library files.</p>

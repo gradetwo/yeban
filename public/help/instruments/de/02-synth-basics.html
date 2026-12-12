@@ -32,8 +32,13 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>Grundlagen des Synthesizers</h1>
 <blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》 / Zhuangzi, &quot;The Way of Heaven&quot; (Tian Dao)</cite><p class="gloss">Übersetzung: Weder zu schnell noch zu langsam — die Hand findet es, und der Geist folgt. Hinweis: Synth-Parameter haben keinen einzigen richtigen Wert; balancieren Sie das Gehörte mit dem Gefühlten.</p></blockquote>
-<p>Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, seine
-neun projizierbaren Parameter und die exakten Werte der sechs Werkspresets. Die
+<p>Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, die neun Filter- und Oszillatorparameter, die das Standardinstrument formen, und die exakten Werte der sechs Werkspresets. Die Engine verarbeitet derzeit insgesamt 24 Parameternamen: die neun unten plus vier Amplitudenhüllkurven-Schlüssel, vier globale LFO-Schlüssel, fünf Filterhüllkurven-Schlüssel und die Aliase <code>cutoff</code> / <code>res</code>. Parameternamen, Bereiche und Standardwerte stammen aus dem Geräteprojektionscode der Engine; die Werte sind ohne jede Verarbeitung außer Rundung wiedergegeben.</p>
+<p>Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, die
+neun Filter- und Oszillatorparameter, die das Standardinstrument und die sechs
+Werkspresets formen, und die exakten Werte dieser Presets. Die Engine verarbeitet
+insgesamt 24 Parameternamen: die neun unten plus vier
+Amplitudenhüllkurven-Schlüssel, vier globale LFO-Schlüssel, fünf
+Filterhüllkurven-Schlüssel und die Aliase <code>cutoff</code> / <code>res</code>. Die
 Parameternamen, Bereiche und Standardwerte stammen aus dem
 Geräteprojektionscode der Engine; die Werte sind ohne jede Verarbeitung außer
 Rundung wiedergegeben.</p>
@@ -45,42 +50,79 @@ greifen auf dieselben fünf Wavetables zu: <code>hollow</code>, <code>organ</cod
 <code>vocal</code>, <code>metallic</code> und <code>glass</code>. Jeder Zweig hat seinen
 eigenen Pegel und seine eigene Verstimmung; die Zweige werden vor dem Tiefpass
 und der Hüllkurve gemischt.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>Wavetable + Pegel + Verstimmung</span><span class="diagram-chip">OSC 2<br>Wavetable + Pegel + Verstimmung</span><span class="diagram-chip">+</span><span class="diagram-chip">Vierpoliges<br>Ladder-Tiefpass</span><span class="diagram-chip">Amplitudenhüllkurve<br>festes ADSR</span><span class="diagram-chip">Insert-Kette<br>und Bus</span></div></figure>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>Wavetable + Pegel + Verstimmung</span><span class="diagram-chip">OSC 2<br>Wavetable + Pegel + Verstimmung</span><span class="diagram-chip">+</span><span class="diagram-chip">Vierpoliges<br>Ladder-Tiefpass</span><span class="diagram-chip">Amplitudenhüllkurve<br>ADSR</span><span class="diagram-chip">Insert-Kette<br>und Bus</span></div></figure>
 <p>Das Filter ist ein vierpoliges Ladder-Tiefpass. Das Gerät begrenzt die
 Grenzfrequenz auf 20 Hz bis 0,45-mal die Abtastrate; Resonanz und Drive sind
 Reglerwerte von 0 bis 1. Bei Drive 0 wird die Verzerrungsstufe bitgenau
 umgangen; bei 1 sind es +36 dB Vorverstärkung, dazwischen gleichmäßig in dB
 verteilt. Der Ausgang ist selbstkompensiert, sodass ein höherer Drive-Wert die
 Obertöne ändert und nicht die Gesamtlautstärke.</p>
-<p>Die Amplitudenhüllkurve ist ein festes ADSR: Attack 5 ms, Decay 80 ms, Sustain
-0,7 und Release 50 ms. Die aktuelle Oberfläche bietet keine einstellbaren
-ADSR-Regler und weder LFO noch Modulationsmatrix oder getrennte Regler für
-Hüllkurvenphasen. Tragen Sie hier keine Reglernamen aus anderen Synthesizern ein.
-Wenn diese später verdrahtet werden, suchen Sie zuerst die entsprechende
-Parameterprojektion im Code und erweitern Sie dann dieses Kapitel.</p>
+<p>Die Amplitudenhüllkurve beträgt standardmäßig 5 ms Attack, 80 ms Decay, 0,7 Sustain und 50 ms Release, wenn das Projekt keine Hüllkurven-Schlüssel schreibt; diese vier Werte sind Standardwerte, kein festes Verhalten. Das Projekt kann sie mit <code>attack_s</code>, <code>decay_s</code>, <code>sustain</code> und <code>release_s</code> überschreiben, und die Engine klingt mit den überschriebenen Werten. Ein globaler LFO ist ebenfalls verdrahtet (<code>lfo_wave</code>, <code>lfo_rate_hz</code>, <code>lfo_depth</code>, <code>lfo_target</code>), und das Filter hat seine eigene Hüllkurve mit fünf Schlüsseln (<code>filter_env_attack_s</code>, <code>filter_env_decay_s</code>, <code>filter_env_sustain</code>, <code>filter_env_release_s</code>, <code>filter_env_depth</code>). Die Gerätekarte in der GUI bietet keine eigenen ADSR-Regler, aber das ist eine Eigenschaft der Oberfläche, nicht der Engine: Schließen Sie aus den fehlenden Reglern nicht, dass die Fähigkeit nicht existiert. Es gibt weiterhin keine Modulationsmatrix; halten Sie sie getrennt von LFO und Hüllkurven, die verdrahtet sind. Tragen Sie hier keine Reglernamen aus anderen Synthesizern ein.</p>
 <h2>Die neun projizierbaren Parameter</h2>
+<p>Schreibt das Projekt keine Hüllkurven-Schlüssel, läuft die Amplitudenhüllkurve
+mit Attack 5 ms, Decay 80 ms, Sustain 0,7 und Release 50 ms; diese vier Werte
+sind Standardwerte, kein festes Verhalten. Das Projekt kann sie mit
+<code>attack_s</code>, <code>decay_s</code>, <code>sustain</code> und
+<code>release_s</code> überschreiben, und die Engine klingt mit den
+überschriebenen Werten. Ein globaler LFO ist ebenfalls verdrahtet
+(<code>lfo_wave</code>, <code>lfo_rate_hz</code>, <code>lfo_depth</code>,
+<code>lfo_target</code>), und das Filter hat seine eigene Hüllkurve mit fünf
+Schlüsseln (<code>filter_env_attack_s</code>,
+<code>filter_env_decay_s</code>, <code>filter_env_sustain</code>,
+<code>filter_env_release_s</code>, <code>filter_env_depth</code>). Die
+Gerätekarte der Oberfläche zeigt keine eigenen ADSR-Regler, aber das ist eine
+Eigenschaft der Oberfläche, nicht der Engine: Schließen Sie aus den fehlenden
+Reglern nicht, dass die Fähigkeit nicht existiert. Eine Modulationsmatrix gibt
+es weiterhin nicht; halten Sie sie getrennt von LFO und Hüllkurven, die
+verdrahtet sind. Tragen Sie hier keine Reglernamen aus anderen Synthesizern ein.</p>
+<h2>Die neun Filter- und Oszillatorparameter</h2>
 <p>Der eingebaute Synthesizer liest Parameternamen der Gerätekette ohne
-Unterscheidung der Groß- und Kleinschreibung. Die Tabelle listet die neun
-Parameter, ihre gültigen Bereiche und Standardwerte. „Nicht vorhanden“ und „als
+Unterscheidung der Groß- und Kleinschreibung. Die Tabelle listet die neun Filter- und
+Oszillatorparameter, ihre gültigen Bereiche und Standardwerte. „Nicht vorhanden“ und „als
 0 geschrieben“ sind verschieden: ein fehlendes <code>osc2_level</code> bedeutet,
 dass der zweite Zweig aus ist, und ein ausdrückliches 0 bedeutet ebenfalls aus;
 ein fehlendes <code>cutoff_hz</code> umgeht das gesamte Filter, während ein
 ausdrückliches 0 vom Gerät auf 20 Hz begrenzt wird.</p>
-<table><caption>Die neun Parameter des eingebauten Poly-Synthesizers</caption><thead><tr><th>Parameter</th><th>Bedeutung</th><th>Gültiger Bereich</th><th>Standardwert (fehlt)</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (Alias <code>cutoff</code>)</td><td>Tiefpass-Grenzfrequenz</td><td>20 Hz–0,45×Abtastrate</td><td>Filter umgangen</td></tr><tr><td><code>resonance</code> (Alias <code>res</code>)</td><td>Tiefpass-Resonanz</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Filter-Drive/Verzerrung</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>Wavetable des ersten Zweigs</td><td>0–4 (gerundet)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Wavetable des zweiten Zweigs</td><td>0–4 (gerundet)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>Pegel des ersten Zweigs</td><td>0–1</td><td>1.0 (voll)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>Verstimmung des ersten Zweigs</td><td>±4800 Cent</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Pegel des zweiten Zweigs</td><td>0–1</td><td>0.0 (aus)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Verstimmung des zweiten Zweigs</td><td>±4800 Cent</td><td>0.0</td></tr></tbody></table>
-<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Die neun Synth-Parameter und die Anzeige der Gerätekarte" loading="lazy"><figcaption>Die neun Synth-Parameter und die Anzeige der Gerätekarte</figcaption></figure>
+<table><caption>Die neun Filter- und Oszillatorparameter des eingebauten Poly-Synthesizers</caption><thead><tr><th>Parameter</th><th>Bedeutung</th><th>Gültiger Bereich</th><th>Standardwert (fehlt)</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (Alias <code>cutoff</code>)</td><td>Tiefpass-Grenzfrequenz</td><td>20 Hz–0,45×Abtastrate</td><td>Filter umgangen</td></tr><tr><td><code>resonance</code> (Alias <code>res</code>)</td><td>Tiefpass-Resonanz</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Filter-Drive/Verzerrung</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>Wavetable des ersten Zweigs</td><td>0–4 (gerundet)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Wavetable des zweiten Zweigs</td><td>0–4 (gerundet)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>Pegel des ersten Zweigs</td><td>0–1</td><td>1.0 (voll)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>Verstimmung des ersten Zweigs</td><td>±4800 Cent</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Pegel des zweiten Zweigs</td><td>0–1</td><td>0.0 (aus)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Verstimmung des zweiten Zweigs</td><td>±4800 Cent</td><td>0.0</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Synth-Filter- und Oszillatorparameter und die Anzeige der Gerätekarte" loading="lazy"><figcaption>Synth-Filter- und Oszillatorparameter und die Anzeige der Gerätekarte</figcaption></figure>
 <p>Die Zuordnung der Wavetable-Indizes ist fest: 0 = <code>hollow</code>, 1 =
 <code>organ</code>, 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>.
 Nicht endliche oder negative Werte werden als 0 behandelt; ganze Zahlen über 4
 werden vom Gerät auf die letzte Tabelle begrenzt und nicht in Stille verwandelt.
 Wenn ein Zweigpegel 0 ist, führt dieser Zweig überhaupt keine Samples aus; das ist
 eine bitgenaue Umgehung, keine Multiplikation mit null.</p>
+<h3>Die 13 erweiterten Parameter: Hüllkurve, LFO und Filterhüllkurve</h3>
+<p>Über die neun Filter- und Oszillatorparameter hinaus verarbeitet die Engine 13
+erweiterte Schlüssel: vier Amplitudenhüllkurven-Schlüssel, vier globale
+LFO-Schlüssel und fünf Filterhüllkurven-Schlüssel. Keines der sechs
+Werkspresets trägt diese Schlüssel, also klingen Presets mit den
+Standardwerten; schreibt ein Projekt diese Schlüssel, klingt die Engine mit
+den geschriebenen Werten. Dass die Oberfläche keine passenden Regler zeigt,
+heißt nicht, dass der Engine die Fähigkeit fehlt.</p>
+<table><caption>Die 13 erweiterten Parameter: Amplitudenhüllkurve, globaler LFO und Filterhüllkurve</caption><thead><tr><th>Parameter</th><th>Bedeutung</th><th>Gültiger Bereich</th><th>Standard bei Fehlen</th></tr></thead><tbody><tr><td><code>attack_s</code></td><td>Attack der Amplitudenhüllkurve</td><td>Endlich, <span class="math-inline">ge0</span> s</td><td>0.005</td></tr><tr><td><code>decay_s</code></td><td>Decay der Amplitudenhüllkurve</td><td>Endlich, <span class="math-inline">ge0</span> s</td><td>0.08</td></tr><tr><td><code>sustain</code></td><td>Sustain-Pegel der Amplitudenhüllkurve</td><td>0–1 (begrenzt)</td><td>0.7</td></tr><tr><td><code>release_s</code></td><td>Release der Amplitudenhüllkurve</td><td>Endlich, <span class="math-inline">ge0</span> s</td><td>0.05</td></tr><tr><td><code>lfo_wave</code></td><td>LFO-Wellenformindex</td><td>0 Sinus / 1 Dreieck / 2 Rechteck / 3+ Sägezahn</td><td>0 (Sinus)</td></tr><tr><td><code>lfo_rate_hz</code></td><td>LFO-Rate</td><td>0–100 Hz (begrenzt)</td><td>5.0</td></tr><tr><td><code>lfo_depth</code></td><td>LFO-Tiefe</td><td>0–1200 (begrenzt)</td><td>0 (aus)</td></tr><tr><td><code>lfo_target</code></td><td>LFO-Zielindex</td><td>0 Tonhöhe / 1 Amplitude / 2+ Grenzfrequenz</td><td>0 (Tonhöhe)</td></tr><tr><td><code>filter_env_attack_s</code></td><td>Attack der Filterhüllkurve</td><td>Endlich, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_decay_s</code></td><td>Decay der Filterhüllkurve</td><td>Endlich, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_sustain</code></td><td>Sustain-Pegel der Filterhüllkurve</td><td>0–1 (begrenzt)</td><td>1.0</td></tr><tr><td><code>filter_env_release_s</code></td><td>Release der Filterhüllkurve</td><td>Endlich, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_depth</code></td><td>Tiefe der Filterhüllkurve</td><td>0–4 Oktaven (begrenzt)</td><td>0 (inaktiv)</td></tr></tbody></table>
+<p>Hüllkurvenzeiten haben keine Obergrenze: Jeder endliche Wert <span class="math-inline">ge0</span> Sekunden
+wird akzeptiert, 0 heißt sofort; nicht endliche oder negative Werte fallen auf
+den Standard zurück. Die Einheit von <code>lfo_depth</code> hängt vom Ziel ab:
+bei Tonhöhe sind es Cent (Tiefe mal LFO-Wert wird zur Tonhöhe addiert); bei
+Amplitude ein Multiplikator-Zuwachs, wirksam <span class="math-inline">min(<span class="math-text">Tiefe</span>,1.0)</span>, mit
+Multiplikator <span class="math-inline">1+min(<span class="math-text">Tiefe</span>,1.0)×<span class="math-text">LFO-Wert</span></span> pro Sample,
+begrenzt auf <span class="math-inline">ge0</span>; bei Grenzfrequenz ein Oktav-Exponent, wirksam
+<span class="math-inline">min(<span class="math-text">Tiefe</span>,4.0)</span>, Grenzfrequenz mal
+<span class="math-inline">2<sup>min(<span class="math-text">Tiefe</span>,4.0)×<span class="math-text">LFO-Wert</span></sup></span>. Ist
+<code>filter_env_depth</code> gleich 0, bleibt die ganze Filterhüllkurve aus
+dem Klang; das ist „standardmäßig inaktiv“, nicht „diese Funktion gibt es
+nicht“ — schreiben Sie eine Tiefe über 0, und die fünf Schlüssel modulieren
+die Grenzfrequenz wie in der Tabelle.</p>
 <h2>Parameterwerte der sechs Werkspresets</h2>
 <p>Die beiden folgenden Tabellen geben alle neun Parameter für jedes Preset an. Es
 gibt keine Spalte „Hüllkurve“ oder „LFO“, weil die aktuellen Presets solche
-Parameter nicht enthalten.</p>
+Parameter nicht enthalten. Das ist die Preset-Ebene: Die Engine akzeptiert
+außerdem die 13 erweiterten Schlüssel (voriger Unterabschnitt); die sechs
+Presets tragen nur keinen davon, also lesen Sie „Presets tragen neun
+Parameter“ nicht als „die Engine ist fest“.</p>
 <table><caption>Filterparameter der Werkspresets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Oszillatorparameter der Werkspresets; Verstimmung in Cent</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
-<p>Die Tabellen 2.2 und 2.3 geben jedem Preset
+<table><caption>Oszillatorparameter der Werkspresets; Verstimmung in Cent</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>Die Tabellen 2.3 und 2.4 geben jedem Preset
 seinen Charakter unmittelbar: Hollow Lead ist ein Hollow-Zweig mit 90 %-Pegel
 plus ein leiser zweiter Zweig derselben Tabelle, geeignet für ein weiches Lead;
 Warm Organ öffnet beide Orgelzweige und nutzt die Verstimmung für orgelartige

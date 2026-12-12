@@ -34,8 +34,9 @@
 <blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">a factory preset&#x27;s name is only an entry point — register, envelope, and placement decide its job in the song.</p></blockquote>
 <p>[Ritual is not just jade and silk; music is not just bells and drums.]</p>
 <p>Yeban&#x27;s built-in poly synth has six factory synth presets. They share one engine: two
-oscillator branches, a four-pole ladder low-pass, and a fixed ADSR; the only
-difference is the nine parameter values. This chapter walks through each preset
+oscillator branches, a four-pole ladder low-pass, and an amplitude envelope
+(defaults 5 ms / 80 ms / 0.7 / 50 ms, overridable at engine level with the
+extended keys); the only difference is the nine preset parameter values. This chapter walks through each preset
 with its parameters, typical use, and boundaries, so a preset name is not mistaken
 for a separate synthesis engine.</p>
 <h2>The common base of the six presets</h2>
@@ -43,9 +44,11 @@ for a separate synthesis engine.</p>
 and the bottom device rack. The same preset has slightly different labels in the
 left library and the arrangement; use the preset ID and engine name as the source
 of truth.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
-<p>None of the six contains an adjustable ADSR, LFO, modulation matrix, or
-separate envelope stages. There are only nine editable preset parameters:</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + amplitude envelope</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>None of the six contains envelope, LFO, or filter-envelope keys; there are
+only nine editable preset parameters. That is the preset level: the engine
+also accepts the 13 extended keys (Chapter 2), while a modulation matrix
+really is absent:</p>
 <ul><li>Filter: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Two oscillator branches: <code>osc1_wave</code>, <code>osc2_wave</code>,
  <code>osc1_level</code>, <code>osc1_detune_cents</code>,
  <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
@@ -55,7 +58,7 @@ cents with a device range of ±4800. The device clamps cutoff between 20 Hz and
 0.45 times the sample rate; resonance and drive are 0–1.</p>
 <h2>Parameter tables for the six presets</h2>
 <table><caption>Filter parameters of the six factory presets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Oscillator parameters of the six factory presets; detune in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<table><caption>Oscillator parameters of the six factory presets; detune in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="The preset entry in the bottom device rack is open, all six synth presets are visible, and the current track is a MIDI synth track." loading="lazy"><figcaption>The preset entry in the bottom device rack is open, all six synth presets are visible, and the current track is a MIDI synth track.</figcaption></figure>
 <h3>DX7 and Rhodes: factory voices do not come from nowhere</h3>
 <p>The six presets did not get their names by accident. Real instruments and synths stand behind them; knowing where they come from keeps a preset name from being mistaken for an engine specification.</p>
@@ -71,8 +74,10 @@ and +5 cents; cutoff 2400 Hz, resonance 0.20, drive 0.</p>
 Two branches of the same table, slightly detuned, sound thicker than one branch
 without turning into a different instrument.</p>
 <p><strong>Boundaries</strong>: it is one synth voice, not a complete chord bed; filling out
-harmony still needs multiple tracks or arrangement. It has no adjustable ADSR;
-attack, decay, sustain, and release are fixed at 5 ms / 80 ms / 0.7 / 50 ms.</p>
+harmony still needs multiple tracks or arrangement. The preset carries no
+envelope keys, so the envelope runs at the engine defaults 5 ms / 80 ms /
+0.7 / 50 ms; the GUI has no ADSR knobs, but a project can override with the
+extended keys (Chapter 2).</p>
 <h2>Warm Organ</h2>
 <p>Warm Organ uses the organ table on both branches: the first at level 0.80 and
 −5 cents; the second at level 0.60 and +6 cents; cutoff 1800 Hz, resonance 0.15,
@@ -109,9 +114,10 @@ second at level 0.45 and +4 cents; cutoff 3600 Hz, resonance 0.20, drive 0.</p>
 slight detune between two branches of the same table keeps the pluck from sounding
 thin.</p>
 <p><strong>Boundaries</strong>: it has no separate pluck decay, string damping, or per-note
-envelope control; the envelope is still the fixed ADSR. For a shorter or longer
-tail, use arrangement, note duration, or later effects; there is no pluck-decay
-control in this preset.</p>
+envelope control; the preset carries no envelope keys, so the envelope runs
+at the engine defaults unless a project writes the extended keys (Chapter 2).
+For a shorter or longer tail, use arrangement, note duration, later effects,
+or the extended keys; there is no pluck-decay control in this preset.</p>
 <h2>Sub Bass</h2>
 <p>Sub Bass uses hollow on the first branch at level 0.95 and 0 cents; organ on the
 second at level 0.35 and −5 cents; cutoff 420 Hz, resonance 0.35, drive 0.25.</p>
@@ -129,8 +135,8 @@ instrument identity and cannot be saved as an Instrument preset. “Save
 current track as preset” still works on such a track: the button picks the
 scope from the track&#x27;s actual content, so the track (with its device chain) is
 saved as a Track snapshot. “Save as Template” is the other way to keep a
-whole-track setup. Chapter 1 covered this boundary; this chapter does not
-repeat it in detail.</p>
+whole-track setup. The full scope rule is stated in
+Chapter 1; this chapter does not repeat it in detail.</p>
 <h2>Hands-On Exercise</h2>
 <aside class="note"><ol><li>Cycle through all six factory presets (Hollow Lead, Warm Organ, Choir Pad, FM Bell, Glass Pluck, and Sub Bass) on the same four-bar quarter-note MIDI clip, and note which voices suit short percussive notes and which suit sustained chords.</li><li>Audition Sub Bass in the C1–C2 register, then transpose the same pattern up two octaves to C3–C4; do the reverse register comparison with Glass Pluck to hear how matching timbre to register affects clarity.</li></ol></aside>
 <h2>Help-topic mapping for this chapter</h2>

@@ -32,48 +32,94 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>Bases du synthétiseur</h1>
 <blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》 / Zhuangzi, &quot;The Way of Heaven&quot; (Tian Dao)</cite><p class="gloss">Traduction: Ni trop rapide ni trop lent — la main la trouve et l&#x27;esprit suit. Note : les paramètres synthés n&#x27;ont pas de valeur correcte unique ; équilibrez ce que vous entendez avec ce que vous ressentez.</p></blockquote>
-<p>Ce chapitre explique la chaîne de signal du polysynthétiste intégré, ses neuf
-les paramètres réalisables, et les valeurs exactes des six préréglages d&#x27;usine. Les
-les noms de paramètres, les plages et les valeurs par défaut proviennent de la projection de l&#x27;appareil du moteur;
-code; les valeurs sont reproduites sans aucun traitement au-delà de l&#x27;arrondi.</p>
+<p>Ce chapitre explique la chaîne de signal du polysynthétiseur intégré, les neuf paramètres de filtre et d&#x27;oscillateur qui façonnent l&#x27;instrument par défaut, et les valeurs exactes des six préréglages d&#x27;usine. Le moteur consomme désormais 24 noms de paramètres au total : les neuf ci-dessous plus quatre clés d&#x27;enveloppe d&#x27;amplitude, quatre clés globales de LFO, cinq clés d&#x27;enveloppe de filtre et les alias <code>cutoff</code> / <code>res</code>. Les noms de paramètres, les plages et les valeurs par défaut proviennent du code de projection d&#x27;appareil du moteur ; les valeurs sont reproduites sans aucun traitement au-delà de l&#x27;arrondi.</p>
+<p>Ce chapitre explique la chaîne de signal du polysynthétiseur intégré, les neuf
+paramètres de filtre et d&#x27;oscillateur qui forment l&#x27;instrument par défaut et
+les six préréglages d&#x27;usine, et les valeurs exactes de ces préréglages. Le
+moteur consomme 24 noms de paramètres au total : les neuf ci-dessous plus
+quatre clés d&#x27;enveloppe d&#x27;amplitude, quatre clés de LFO global, cinq clés
+d&#x27;enveloppe de filtre et les alias <code>cutoff</code> / <code>res</code>. Les noms
+de paramètres, les plages et les valeurs par défaut proviennent du code de
+projection d&#x27;appareil du moteur ; les valeurs sont reproduites sans aucun
+traitement au-delà de l&#x27;arrondi.</p>
 <h2>Chaîne de signal</h2>
-<p>Le synthé intégré utilise une piscine vocale de taille fixe par piste, tenant au plus 16
+<p>Le synthé intégré utilise une réserve de voix de taille fixe par piste, tenant au plus 16
 Des voix qui sonnent. Chaque voix a deux branches oscillatrices, une échelle à quatre pôles
 filtre passe-bas, et enveloppe d&#x27;amplitude. Les deux branches tirent de la même cinq
 Tables d&#x27;ondes: <code>hollow</code>, <code>organ</code>, <code>vocal</code>,
 <code>metallic</code> et <code>glass</code>. Chaque branche a son propre niveau et sa propre détune;
-les branches sont mélangées avant le passage inférieur et l&#x27;enveloppe.</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>fixed ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
+les branches sont mélangées avant le passe-bas et l&#x27;enveloppe.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
 <p>Le filtre est un passe-bas à quatre pôles. Le dispositif serre la coupure à entre
 20 Hz et 0,45 fois la vitesse de prélèvement; la résonance et le lecteur sont des valeurs de bouton 0 à 1.
 Au niveau de la commande 0, le stade de distorsion est contourné de façon exacte par bit; à 1 il est de +36 dB de
 avant la course, répartie uniformément en dB entre les deux. La sortie est auto-compensée, donc
 le fait de tourner le lecteur change l&#x27;harmonique plutôt que la sonorité globale.</p>
-<p>L&#x27;enveloppe d&#x27;amplitude est une ADSR fixe: attaque de 5 ms, désintégration de 80 ms, maintien de 0,7,
-et 50 ms de relâchement. L&#x27;interface actuelle n&#x27;expose aucun bouton ADSR réglable, et non
-LFO, matrice de modulation ou commandes séparées au niveau de l&#x27;enveloppe. Ne pas appliquer de contrôle
-les noms d&#x27;autres synthétiseurs ici. Si ces derniers sont câblés plus tard, trouvez le
-projection de paramètres correspondante dans le code d&#x27;abord, puis étendre ce chapitre.</p>
+<p>L&#x27;enveloppe d&#x27;amplitude vaut par défaut 5 ms d&#x27;attaque, 80 ms de décroissance, 0,7 de maintien et 50 ms de relâchement lorsque le projet n&#x27;écrit aucune clé d&#x27;enveloppe ; ces quatre valeurs sont des valeurs par défaut, pas un comportement fixe. Le projet peut les remplacer par <code>attack_s</code>, <code>decay_s</code>, <code>sustain</code> et <code>release_s</code>, et le moteur sonne avec les valeurs remplacées. Un LFO global est aussi câblé (<code>lfo_wave</code>, <code>lfo_rate_hz</code>, <code>lfo_depth</code>, <code>lfo_target</code>), et le filtre a sa propre enveloppe à cinq clés (<code>filter_env_attack_s</code>, <code>filter_env_decay_s</code>, <code>filter_env_sustain</code>, <code>filter_env_release_s</code>, <code>filter_env_depth</code>). La carte d&#x27;appareil dans l&#x27;interface n&#x27;expose aucun bouton ADSR dédié, mais c&#x27;est une propriété de l&#x27;interface, pas du moteur : ne concluez pas de l&#x27;absence de boutons que la capacité n&#x27;existe pas. Il n&#x27;y a toujours pas de matrice de modulation ; gardez-la séparée du LFO et des enveloppes, qui sont câblés. N&#x27;appliquez pas ici les noms de contrôles d&#x27;autres synthétiseurs.</p>
 <h2>Les neuf paramètres projectables</h2>
+<p>Si le projet n&#x27;écrit aucune clé d&#x27;enveloppe, l&#x27;enveloppe d&#x27;amplitude utilise
+par défaut une attaque de 5 ms, un decay de 80 ms, un sustain de 0,7 et un
+release de 50 ms ; ces quatre valeurs sont des valeurs par défaut, pas un
+comportement fixe. Le projet peut les remplacer avec <code>attack_s</code>,
+<code>decay_s</code>, <code>sustain</code> et <code>release_s</code>, et le moteur
+sonne avec les valeurs remplacées. Un LFO global est aussi câblé
+(<code>lfo_wave</code>, <code>lfo_rate_hz</code>, <code>lfo_depth</code>,
+<code>lfo_target</code>), et le filtre a sa propre enveloppe à cinq clés
+(<code>filter_env_attack_s</code>, <code>filter_env_decay_s</code>,
+<code>filter_env_sustain</code>, <code>filter_env_release_s</code>,
+<code>filter_env_depth</code>). La carte d&#x27;appareil de l&#x27;interface n&#x27;expose
+aucun bouton ADSR dédié, mais c&#x27;est une propriété de l&#x27;interface, pas du
+moteur : ne concluez pas des boutons absents que la capacité n&#x27;existe pas. Il
+n&#x27;y a toujours pas de matrice de modulation ; séparez-la du LFO et des
+enveloppes, qui sont câblés. N&#x27;appliquez pas ici les noms de contrôles
+d&#x27;autres synthétiseurs.</p>
+<h2>Les neuf paramètres de filtre et d&#x27;oscillateur</h2>
 <p>Le synthé intégré lit les noms de paramètres de la chaîne de périphériques de manière insensible. Les
-tableau liste les neuf paramètres, leurs plages de valeurs valides et les valeurs par défaut. «Absent» et
+tableau liste les neuf paramètres de filtre et d&#x27;oscillateur, leurs plages de valeurs valides et les valeurs par défaut. «Absent» et
 “écrit comme 0” sont différents: un <code>osc2_level</code> absent signifie la seconde
 branche est désactivée, et un 0 explicite signifie également désactivé; un <code>cutoff_hz</code> absent
 contourne le filtre entier, tandis qu&#x27;un 0 explicite est serré à 20 Hz par l&#x27;appareil.</p>
-<table><caption>The nine parameters of the built-in poly synth</caption><thead><tr><th>Parameter</th><th>Meaning</th><th>Valid range</th><th>Default when absent</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (alias <code>cutoff</code>)</td><td>Low-pass cutoff</td><td>20 Hz–0.45×sample rate</td><td>Filter bypassed</td></tr><tr><td><code>resonance</code> (alias <code>res</code>)</td><td>Low-pass resonance</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Filter drive/distortion</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>First-branch wavetable</td><td>0–4 (rounded)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Second-branch wavetable</td><td>0–4 (rounded)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>First-branch level</td><td>0–1</td><td>1.0 (full)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>First-branch detune</td><td>±4800 cents</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Second-branch level</td><td>0–1</td><td>0.0 (off)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Second-branch detune</td><td>±4800 cents</td><td>0.0</td></tr></tbody></table>
-<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Synth neuf paramètres et lecture de la carte de périphérique" loading="lazy"><figcaption>Synth neuf paramètres et lecture de la carte de périphérique</figcaption></figure>
+<table><caption>Les neuf paramètres de filtre et d&#x27;oscillateur du polysynthétiseur intégré</caption><thead><tr><th>Parameter</th><th>Meaning</th><th>Valid range</th><th>Default when absent</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (alias <code>cutoff</code>)</td><td>Low-pass cutoff</td><td>20 Hz–0.45×sample rate</td><td>Filter bypassed</td></tr><tr><td><code>resonance</code> (alias <code>res</code>)</td><td>Low-pass resonance</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Filter drive/distortion</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>First-branch wavetable</td><td>0–4 (rounded)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Second-branch wavetable</td><td>0–4 (rounded)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>First-branch level</td><td>0–1</td><td>1.0 (full)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>First-branch detune</td><td>±4800 cents</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Second-branch level</td><td>0–1</td><td>0.0 (off)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Second-branch detune</td><td>±4800 cents</td><td>0.0</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Paramètres de filtre et d&amp;#x27;oscillateur du synthé et lecture de la carte de périphérique" loading="lazy"><figcaption>Paramètres de filtre et d&#x27;oscillateur du synthé et lecture de la carte de périphérique</figcaption></figure>
 <p>La cartographie de l&#x27;indice de table d&#x27;onde est fixe: 0 = <code>hollow</code>, 1 = <code>organ</code>,
 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>. Autres
 valeurs négatives sont traitées comme 0; les entiers supérieurs à 4 sont serrés par l&#x27;appareil à
 la dernière table, pas transformée en silence. Quand un niveau de branche est 0, cette branche
 n&#x27;exécute aucun échantillon du tout; c&#x27;est un contournement bit-exact, pas un multipli par zéro.</p>
+<h3>Les 13 paramètres étendus : enveloppe, LFO et enveloppe de filtre</h3>
+<p>Au-delà des neuf paramètres de filtre et d&#x27;oscillateur, le moteur consomme 13
+clés étendues : quatre clés d&#x27;enveloppe d&#x27;amplitude, quatre clés de LFO
+global et cinq clés d&#x27;enveloppe de filtre. Aucun des six préréglages d&#x27;usine
+ne porte ces clés, donc les préréglages sonnent avec les valeurs par défaut ;
+quand un projet écrit ces clés, le moteur sonne avec les valeurs écrites. Que
+l&#x27;interface n&#x27;ait pas de boutons correspondants ne signifie pas que le moteur
+manque de la capacité.</p>
+<table><caption>Les 13 paramètres étendus : enveloppe d&#x27;amplitude, LFO global et enveloppe de filtre</caption><thead><tr><th>Paramètre</th><th>Signification</th><th>Plage valide</th><th>Défaut si absent</th></tr></thead><tbody><tr><td><code>attack_s</code></td><td>Attaque de l&#x27;enveloppe d&#x27;amplitude</td><td>Fini, <span class="math-inline">ge0</span> s</td><td>0.005</td></tr><tr><td><code>decay_s</code></td><td>Decay de l&#x27;enveloppe d&#x27;amplitude</td><td>Fini, <span class="math-inline">ge0</span> s</td><td>0.08</td></tr><tr><td><code>sustain</code></td><td>Niveau de sustain de l&#x27;enveloppe d&#x27;amplitude</td><td>0–1 (limité)</td><td>0.7</td></tr><tr><td><code>release_s</code></td><td>Release de l&#x27;enveloppe d&#x27;amplitude</td><td>Fini, <span class="math-inline">ge0</span> s</td><td>0.05</td></tr><tr><td><code>lfo_wave</code></td><td>Indice de forme d&#x27;onde du LFO</td><td>0 sinus / 1 triangle / 2 carré / 3+ scie</td><td>0 (sinus)</td></tr><tr><td><code>lfo_rate_hz</code></td><td>Vitesse du LFO</td><td>0–100 Hz (limité)</td><td>5.0</td></tr><tr><td><code>lfo_depth</code></td><td>Profondeur du LFO</td><td>0–1200 (limité)</td><td>0 (arrêt)</td></tr><tr><td><code>lfo_target</code></td><td>Indice de cible du LFO</td><td>0 hauteur / 1 amplitude / 2+ coupure</td><td>0 (hauteur)</td></tr><tr><td><code>filter_env_attack_s</code></td><td>Attaque de l&#x27;enveloppe de filtre</td><td>Fini, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_decay_s</code></td><td>Decay de l&#x27;enveloppe de filtre</td><td>Fini, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_sustain</code></td><td>Niveau de sustain de l&#x27;enveloppe de filtre</td><td>0–1 (limité)</td><td>1.0</td></tr><tr><td><code>filter_env_release_s</code></td><td>Release de l&#x27;enveloppe de filtre</td><td>Fini, <span class="math-inline">ge0</span> s</td><td>0</td></tr><tr><td><code>filter_env_depth</code></td><td>Profondeur de l&#x27;enveloppe de filtre</td><td>0–4 octaves (limité)</td><td>0 (inactive)</td></tr></tbody></table>
+<p>Les temps d&#x27;enveloppe n&#x27;ont pas de limite supérieure : toute valeur finie
+<span class="math-inline">ge0</span> secondes est acceptée, et 0 signifie immédiat ; les valeurs non finies
+ou négatives reviennent au défaut. L&#x27;unité de <code>lfo_depth</code> dépend de
+la cible : pour la hauteur ce sont des cents (la profondeur fois la valeur du
+LFO s&#x27;ajoute à la hauteur) ; pour l&#x27;amplitude c&#x27;est un incrément
+multiplicateur, effectivement <span class="math-inline">min(<span class="math-text">profondeur</span>,1.0)</span>, avec un
+multiplicateur par échantillon
+<span class="math-inline">1+min(<span class="math-text">profondeur</span>,1.0)×<span class="math-text">valeur du LFO</span></span> limité à <span class="math-inline">ge0</span> ;
+pour la coupure c&#x27;est un exposant d&#x27;octaves, effectivement
+<span class="math-inline">min(<span class="math-text">profondeur</span>,4.0)</span>, la coupure étant multipliée par
+<span class="math-inline">2<sup>min(<span class="math-text">profondeur</span>,4.0)×<span class="math-text">valeur du LFO</span></sup></span>. Quand
+<code>filter_env_depth</code> vaut 0, toute l&#x27;enveloppe de filtre reste hors
+du son ; c&#x27;est « inactive par défaut », pas « cette fonction n&#x27;existe pas » :
+écrivez une profondeur supérieure à 0 et les cinq clés modulent la coupure
+comme dans le tableau.</p>
 <h2>Valeurs paramétriques des six préréglages d&#x27;usine</h2>
 <p>Les deux tableaux ci-dessous donnent les neuf paramètres de chaque préréglage. Il n&#x27;y a pas de
-Colonne “enveloppe” ou “LFO” parce que les préréglages actuels ne contiennent pas de tels éléments
-paramètres.</p>
+Colonne “enveloppe” ou “LFO” parce que les préréglages actuels ne contiennent pas de tels
+paramètres. C&#x27;est le niveau du préréglage : le moteur accepte aussi les 13
+clés étendues (sous-section précédente) ; les six préréglages n&#x27;en portent
+simplement aucune, donc ne lisez pas « les préréglages portent neuf
+paramètres » comme « le moteur est fixe ».</p>
 <table><caption>Filter parameters of the factory presets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
-<table><caption>Oscillator parameters of the factory presets; detune is in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
-<p>Les tableaux 2.2 et 2.3 donnent chaque préréglage
+<table><caption>Oscillator parameters of the factory presets; detune is in cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune_cents</code></th><th><code>osc2_level</code></th><th><code>osc2_detune_cents</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>Les tableaux 2.3 et 2.4 donnent chaque préréglage
 caractère directement : Hollow Lead est une branche creuse de 90%-niveau plus un niveau bas
 deuxième branche de la même table, adaptée à une tête molle; Warm Organ ouvre les deux
 branches d&#x27;orgue et utilise détune pour l&#x27;épaisseur de l&#x27;orgue; Choir Pad utilise vocal comme
@@ -97,7 +143,7 @@ métallique ou une texture numérique évolutive.</p>
 <aside class="note"><ol><li>Sur une piste MIDI dotée du synthétiseur intégré, laissez le niveau de la seconde branche <code>osc2_level</code> à 0 et parcourez tour à tour les cinq formes d&#x27;onde de <code>osc1_wave</code> (0 à 4) dans les registres C3 et C5 afin de comparer leur contenu harmonique.</li><li>Ouvrez ensuite la seconde branche (<code>osc2_level = 0.7</code>) et réglez <code>osc2_detune_cents</code> successivement sur 0, +8 puis +18 cents pour percevoir les battements de phase et l&#x27;épaisseur du son ; ajustez enfin la fréquence de coupure <code>cutoff_hz</code> et la résonance <code>resonance</code> jusqu&#x27;à trouver un équilibre ni agressif ni étouffé.</li></ol></aside>
 <h2>Mappage topique d&#x27;aide pour ce chapitre</h2>
 <table><caption>Help-topic mapping for Chapter 2</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>Signal chain</td><td><code>synth-signal-chain</code></td></tr><tr><td>Nine projectable parameters</td><td><code>synth-parameters</code></td></tr><tr><td>Parameter values of the six factory presets</td><td><code>synth-factory-presets</code></td></tr><tr><td>Comparaison décisionnelle : soustractif, FM et table d&#x27;ondes</td><td><code>synth-path-comparison</code></td></tr></tbody></table>
-<h2>Further Reading</h2>
+<h2>Lectures complémentaires</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Techniques Sound On Sound : comparez les oscillateurs, les filtres et les enveloppes avec les tutoriels de travail et les exemples d&#x27;écoute réels.</li><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton blog: lire les pannes de patchs synthétisés et les flux de travail des producteurs, et remplir le jugement musical derrière les paramètres.</li></ul>
 <nav class="manual-pager"><a href="01-overview.html">← Instruments et pistes</a><a href="03-factory-voices.html">Voix de synthèse intégrées →</a></nav>
 </main></div><script>

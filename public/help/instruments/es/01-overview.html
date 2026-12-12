@@ -85,14 +85,14 @@ dos ámbitos:</p>
  y los parámetros del instrumento; aplicarlo a otra pista sustituye el instrumento.</li><li>Instantánea de pista (track): guarda la cadena de dispositivos, los envíos,
  el fader, el panorama, el silencio/solo y las macros; no requiere un instrumento
  portable.</li></ul>
-<p>El botón de la interfaz “Guardar la pista actual como preset” usa la ruta del
-preset de instrumento. Requiere que la pista actual esté vinculada a un instrumento
-SFZ registrado de fábrica. Las pistas de sinte integrado y las pistas de audio no
-tienen una identidad de instrumento portable y se rechazan con el motivo que se
-muestra en el panel de presets. Para conservar toda la configuración de una pista
-de sinte integrado como plantilla, usa una instantánea de pista
-(<code>scope: &quot;track&quot;</code> en los datos del proyecto) o “Guardar como plantilla”,
-no un preset de instrumento.</p>
+<p>El botón de la interfaz “Guardar la pista actual como preset” elige el ámbito
+según el contenido real de la pista: solo una pista con sampler y la cadena de
+dispositivos vacía se guarda como preset de instrumento. Las pistas de sinte
+integrado, las pistas de audio y las pistas con cadena de
+dispositivos se guardan como instantánea de pista
+(<code>scope: &quot;track&quot;</code> en los datos del proyecto); no se rechazan por no
+tener un instrumento SFZ registrado de fábrica. “Guardar como plantilla” es
+la otra forma de conservar la configuración completa de una pista.</p>
 <p>Los seis presets de sinte de fábrica son combinaciones de parámetros de timbres
 integrados, no presets de instrumento de la biblioteca del usuario. No aparecen en
 el resultado de “Guardar la pista actual como preset” y no dependen de archivos
