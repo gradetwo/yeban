@@ -997,8 +997,8 @@ msgstr "Nada selecionado"
 msgid "未选中片段 · 在编曲区点一个片段"
 msgstr "Nenhum clip selecionado · Clique em um clip no arranjo"
 
-msgid "浏览器：音色 / 采样 / 预设 / 效果链 / 工程资产，一个入口 [B]"
-msgstr "Navegador: sons / samples / presets / cadeias de efeitos / assets do projeto, uma única entrada [B]"
+msgid "浏览器：音色 / 采样 / 预设 / 效果链，一个入口 [B]"
+msgstr "Navegador: sons / samples / presets / cadeias de efeitos, uma única entrada [B]"
 
 msgid "片段级"
 msgstr "Nível de clip"
