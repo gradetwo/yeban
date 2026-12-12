@@ -199,6 +199,8 @@ Overview diagnostic thresholds: per-track frequency clashes are graded by overla
 
 MCP tool \texttt{get\_song\_overview} options: \texttt{resolution} is \texttt{bar} (default) or \texttt{beat}; \texttt{profile} takes the three values above; \texttt{expected\_levels} maps section names to expected tension levels 1--5; \texttt{format} is \texttt{json} (default) or \texttt{html}; \texttt{scoreOnly} analyses the score only and omits audio fields such as \texttt{bands\_tilted\_db}; \texttt{include\_png\_path} is accepted but produces no PNG, returning \texttt{pngPath: null}.
 
+The harmony-generation entry point is not in the interface: genre progressions are generated through MCP \texttt{yeban\_propose\_section} (see Music Theory chapter 6 for \texttt{stylePreset}'s 182 genres, \texttt{materialSource:"theory"} and the other parameters). Yeban has no key detection (the key signature is hand-chosen among 31 cells; the overview \texttt{key\_signature} only echoes the project key signature, and the \texttt{C major} default is not a detection result) and no next-chord recommendation; the status-bar chord cell always has no reading.
+
 \begin{table}[htbp]
 \centering
 \caption{Keys used in this chapter (canonical labels; Cmd+ on macOS, Cmd/Ctrl+ elsewhere)}

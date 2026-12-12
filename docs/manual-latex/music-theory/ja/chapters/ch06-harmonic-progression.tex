@@ -225,7 +225,13 @@ I--V--vi--IV のループは「主、属、主和音の代理、下属」から�
   \item \texttt{harmonySeed}：種がなければ進行はジャンルの最初の典型進行、スケールは \texttt{primary\_scale} になる。種を与えると、明示されなかった進行／スケールの枠がジャンルの登録リストから決定的に抽出される。同じ種と同じ他パラメータでは同じ結果になる。明示した \texttt{progression} と明示した \texttt{scale} の両方と種を同時に与えると、種が埋める枠が残っていないため、はっきりと拒否される。
   \item 展開規則：進行テキストの解析は既定で 4/4、4 小節である（アンカー \texttt{crates/yeban-theory/src/progression.rs:348}）。MCP 呼び出しでは \texttt{bars} が小節数を上書きし、拍子はプロジェクトに従う。小節数がコード数以上なら 1 小節に 1 コードで進行が循環し、小節が少なければコードが総時間を均等に分ける。tick グリッドに収まらないほど密な進行はエラーであり、黙って圧縮されることはない（アンカー \texttt{crates/yeban-theory/src/progression.rs:403}）。
   \item 借用コードに専用スイッチや列挙はない。\texttt{bVII}、\texttt{iv}、$\sharp$iv$^\circ$ のように変化記号を \texttt{progression} の度数テキスト自体に書けば、生成されるのは借用コードである（アンカー \texttt{crates/yeban-theory/src/progression.rs:150}）。大文字小文字も性質を上書きする。長調で \texttt{II} と書けば長三和音になり、副属和音式の借用になる（アンカー \texttt{crates/yeban-theory/src/progression.rs:264}）。絶対記号経路（\texttt{Dm7-G7-Cmaj7}）が第三の入口である。何を借りてどう戻るかは、本章前半の借用コードの節を参照。
+  \item 合法なジャンルの調べ方：\texttt{stylePreset} の合法値は、そのパラメータの MCP ツール説明にある enum 配列（出典 \texttt{GenreLibrary::ids()}、182 件）です。ジャンル名を間違えると、エラー応答に \texttt{availableStyles}/\texttt{availablePresets} として全表が返るため、手で書き写す必要はありません。
+  \item その他の生成パラメータ（いずれも \texttt{materialSource:"theory"} 経路、または該当声部がある場合にのみ消費され、場違いに渡すと大きなエラーで拒否されます）：\texttt{voiceSubdivision} 1--16（各和弦スパンを同音高の何音に切るか、既定 1。声部ごとの上書きはオブジェクト \texttt{voiceSubdivisions}）；\texttt{includeMelody} で旋律トラックを追加し、\texttt{melodyLower}/\texttt{melodyUpper} 既定 48--84、\texttt{melodyMaxLeap} は隣接跳躍の上限既定 12 半音、\texttt{melodySeed} は音高選択の種。\texttt{harmonyMaxVoiceJump} は和声声部の跳躍上限既定 12 半音。\texttt{velocityMin}/\texttt{velocityMax} は生成ベロシティの二段で既定 96/112。
+  \item 音階／和弦列挙の部分集合：理論層には \texttt{ScaleKind} 16 種と \texttt{ChordKind} 23 種がありますが、生成面の \texttt{scale} が受け付けるのは 8 名（\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}）のみで、他の旋法はジャンル登録の \texttt{typical\_scales} 経由で間接的に入るだけです。\texttt{progression} の級数接尾辞は \texttt{ChordKind} の接尾辞集合（例 \texttt{m7b5}、\texttt{maj7}、\texttt{7\#9}）で解析され、未知の接尾辞は大きなエラーで拒否されます。
+  \item 調性検出も和弦提案もありません：実装は音声や音符から調性を推定せず、調号は手で選ぶのみです（変化記号 $-7$ から $+7$ × 長調／短調で 30 格、調号なしを加えて 31 格）。全曲総覧の \texttt{key\_signature} は工程調号の反響にすぎず、調号なし時の既定 \texttt{C major} は検出結果ではありません。次の和弦の推薦も和弦トラック追随編集もなく、提案は MCP のジャンル生成経由で間接的に得るのみです。\texttt{progression} を渡さなければジャンルの首選進行、登録がなければ \texttt{I-V-vi-IV} にフォールバックします。
 \end{itemize}
+
+和弦トラック試聴の詳細：ブロックをクリックすると、固定ベロシティ 96 で選択トラック（未選択時は音源のある最初のトラック）の音源から発音します。試聴は再生ヘッドに合わせて現在のブロックをハイライトせず、工程の調号とも無関係で、五ブロックは常に C 小調の固定進行です。
 
 \section{実際の曲における和声進行}
 

@@ -144,6 +144,8 @@ N 件あるのに 1 件も一致しないとき、空状態には「「<問い�
 
 MCP ツール \texttt{get\_song\_overview} のオプション：\texttt{resolution} は \texttt{bar}（既定）または \texttt{beat}、\texttt{profile} は上記 3 値、\texttt{expected\_levels} はセクション名から期待張力レベル 1--5 への対応表、\texttt{format} は \texttt{json}（既定）または \texttt{html} です。\texttt{scoreOnly} は譜面のみを分析し、\texttt{bands\_tilted\_db} などの音声フィールドを省略します。\texttt{include\_png\_path} は受け付けるだけで PNG は生成せず、\texttt{pngPath: null} を返します。
 
+和声生成の入口は画面にはありません。ジャンル和声進行は MCP \texttt{yeban\_propose\_section} で生成します（\texttt{stylePreset} の 182 ジャンル、\texttt{materialSource:"theory"} などパラメータ口径は楽理巻第 6 章参照）。夜半に調性検出はなく（調号は 31 格から手で選ぶのみ。総覧の \texttt{key\_signature} は工程調号の反響で、既定 \texttt{C major} は検出結果ではありません）、次の和弦の推薦もありません。ステータスバーのコードセルは常に読み取り値なしです。
+
 \begin{table}[htbp]
 \centering
 \caption{本章で使うキー（規範表記。macOS は Cmd+、それ以外は Cmd/Ctrl+）}

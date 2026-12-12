@@ -208,6 +208,8 @@ Seuils de diagnostic de la vue d'ensemble : les collisions de fréquences par pi
 
 Options de l'outil MCP \texttt{get\_song\_overview} : \texttt{resolution} vaut \texttt{bar} (défaut) ou \texttt{beat} ; \texttt{profile} prend les trois valeurs ci-dessus ; \texttt{expected\_levels} associe des noms de section à des niveaux de tension attendus 1--5 ; \texttt{format} vaut \texttt{json} (défaut) ou \texttt{html} ; \texttt{scoreOnly} n'analyse que la partition et omet les champs audio tels que \texttt{bands\_tilted\_db} ; \texttt{include\_png\_path} est accepté mais ne produit aucun PNG, et renvoie \texttt{pngPath: null}.
 
+Le point d'entrée de la génération d'harmonie n'est pas dans l'interface : les progressions de genre sont générées via MCP \texttt{yeban\_propose\_section} (voir Théorie musicale chapitre 6 pour les 182 genres de \texttt{stylePreset}, \texttt{materialSource:"theory"} et les autres paramètres). Yeban n'a pas de détection de tonalité (armure choisie à la main parmi 31 cases ; le \texttt{key\_signature} de la vue d'ensemble ne reflète que l'armure du projet, et le défaut \texttt{C major} n'est pas un résultat de détection) ni de recommandation d'accord suivant ; la case d'accords de la barre d'état n'a jamais de lecture.
+
 \begin{table}[htbp]
 \centering
 \caption{Touches utilisées dans ce chapitre (libellés canoniques ; Cmd+ sous macOS, Cmd/Ctrl+ ailleurs)}

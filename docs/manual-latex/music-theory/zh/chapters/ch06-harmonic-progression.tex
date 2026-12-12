@@ -225,7 +225,13 @@ I–V–vi–IV 的循环感来自“主—属—主替补—下属”：vi 把 
   \item \texttt{harmonySeed}：不给时走向取流派首选、音阶取 \texttt{primary\_scale}；给了种子，未显式给出的走向/音阶槽位从流派登记列表中确定性抽取，同种子加同其余参数得同结果。与显式 \texttt{progression} 加显式 \texttt{scale} 同时给出会被响亮拒绝，因为没有槽位可供种子消费。
   \item 展开规则：解析走向文本时缺省 4/4、4 小节（锚点 \texttt{crates/yeban-theory/src/progression.rs:348}）；MCP 调用里 \texttt{bars} 覆盖小节数，拍号跟随工程。小节数不少于和弦数时一小节一和弦、走向循环；小节更少时和弦均分总时长。过密到 tick 网格装不下会报错，绝不静默挤压（锚点 \texttt{crates/yeban-theory/src/progression.rs:403}）。
   \item 借用和弦没有专用开关或枚举：把变音记号直接写进 \texttt{progression} 的级数文本，如 \texttt{bVII}、\texttt{iv}、$\sharp$iv$^\circ$，生成的就是借用和弦（锚点 \texttt{crates/yeban-theory/src/progression.rs:150}）。大小写也能覆盖性质：在大调写 \texttt{II} 得到大三和弦，即副属式借用（锚点 \texttt{crates/yeban-theory/src/progression.rs:264}）；绝对符号路径（\texttt{Dm7-G7-Cmaj7}）是第三条入口。借什么、怎么回，见本章前面的借用和弦教学节。
+  \item 合法流派清单查法：\texttt{stylePreset} 的合法值即该参数在 MCP 工具描述里的 enum 数组（来源 \texttt{GenreLibrary::ids()}，共 182 条）；给错流派名时错误回执带 \texttt{availableStyles}/\texttt{availablePresets} 全表，不必手抄。
+  \item 其余生成参数（均只在 \texttt{materialSource:"theory"} 或相应声部在场时被消费，给错场合响亮拒绝）：\texttt{voiceSubdivision} 1--16（每个和弦跨度切成几条同音高音符，缺省 1；按声部名覆盖用对象 \texttt{voiceSubdivisions}）；\texttt{includeMelody} 追加旋律轨，\texttt{melodyLower}/\texttt{melodyUpper} 音域缺省 48--84、\texttt{melodyMaxLeap} 相邻跳进上界缺省 12 半音、\texttt{melodySeed} 取音种子；\texttt{harmonyMaxVoiceJump} 和声声部跳进上界缺省 12 半音；\texttt{velocityMin}/\texttt{velocityMax} 生成力度两档缺省 96/112。
+  \item 音阶/和弦枚举子集：理论层 \texttt{ScaleKind} 共 16 种、\texttt{ChordKind} 共 23 种；生成面 \texttt{scale} 只收 8 名（\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}），其余调式只能经流派登记的 \texttt{typical\_scales} 间接进入。\texttt{progression} 级数后缀按 \texttt{ChordKind} 后缀集解析（如 \texttt{m7b5}、\texttt{maj7}、\texttt{7\#9}），未知后缀响亮拒绝。
+  \item 无调性检测、无和弦建议：实现不从音频或音符估算调性，调号只能手选（升降号 $-7$ 到 $+7$ × 大/小调共 30 格，加无调号共 31 格）；全曲总览的 \texttt{key\_signature} 只是工程调号回显，无调号时缺省 \texttt{C major} 不是检测结果。也没有下一和弦推荐或和弦轨跟随编辑；建议只能经 MCP 流派生成间接获得——不给 \texttt{progression} 时取流派首选走向，无登记才兜底 \texttt{I-V-vi-IV}。
 \end{itemize}
+
+和弦轨试听细节：点块试听力度固定 96，走选中轨（无选中时首条有音源轨）的音源发声；试听不随播放头高亮当前块，也与工程调号无关，五块恒为 C 小调固定进行。
 
 \section{名曲里的和声进行}
 
