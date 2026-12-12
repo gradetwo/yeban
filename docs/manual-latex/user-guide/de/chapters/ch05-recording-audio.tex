@@ -175,6 +175,14 @@ Audio auf die aktuelle Audiospur legen setzt es auf die Timeline der aktuellen A
 Der Landepunkt folgt dem Playhead und der ausgewählten Spur, prüfen Sie also beides vor
 dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen.
 
+\subsection{Import per Drag-and-drop}
+
+Eine in das Fenster gezogene Datei wird nur nach Erweiterung eingeteilt, nie nach Inhalt: Audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}), alles Übrige nicht unterstützt --- auch Dateien ohne Erweiterung. Gezogenes Audio wird im Hintergrund importiert und legt danach automatisch eine neue Audiospur an und den Clip am Playhead ab; gezogenes MIDI wird im Hintergrund geparst und erzeugt Clips mit den Standard-MIDI-Importoptionen. Nicht unterstützte Typen werden ausdrücklich abgelehnt, mit der Meldung „Nicht unterstützter gezogener Dateityp: <Pfad>; unterstützt werden nur WAV-Audio und .mid/.midi-MIDI“ (in der App auf Chinesisch). Die Meldung nennt nur WAV, die Einteilungstabelle akzeptiert aber tatsächlich die sieben Audio-Erweiterungen oben.
+
+\subsection{Die drei Platzierungsmodi}
+
+Die Import-Abrechnung hat zwei Platzierungsschaltflächen: „Auf aktuelle Spur“ legt den Clip an den Playhead der aktuellen Audiospur (\texttt{Current}; aktuelle Spur ist die ausgewählte Audiospur oder, falls keine Audiospur ausgewählt ist, die erste Audiospur), und „Neue Spur + Playhead“ legt eine neue Audiospur an und platziert am Playhead (\texttt{NewTrack}). Das Menü Spur $\to$ Neuestes importiertes Audio auf die aktuelle Audiospur legen entspricht \texttt{Current}. Ein Doppelklick auf eine Zeile des Asset-Pools ist \texttt{Auto}: auf die aktuelle Spur, wenn eine brauchbare Audiospur existiert, sonst eine neue Audiospur anlegen. Der Doppelklick platziert sofort; er hört nicht vor und gibt keinen Ton aus.
+
 \subsection{Kürzen und Ein-/Ausblenden}
 
 Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
@@ -218,7 +226,13 @@ den Inhalts-Hash. Der direkte Vorteil ist ein selbstständiges Projekt: Kopieren
 und die verwendeten Klänge reisen mit dem Container, sodass das Öffnen auf einem anderen
 Rechner nicht stumm wird.
 
+Das Asset-Pool-Panel zeigt oben eine Zählung „N Assets“ und oben rechts eine Schaltfläche „Audio importieren“; ist der Pool leer, zeigt es „Noch keine Assets“. Jede Zeile ist ein Asset, und ein Doppelklick auf eine Zeile platziert es (zur \texttt{Auto}-Semantik siehe „Die drei Platzierungsmodi“ oben).
+
 \screenshot{ch05-asset-pool}{Das Asset-Pool-Panel mit den Audio-Assets und Inhalts-Hashes eines Projekts}
+
+\subsection{Das einheitliche Browser-Panel}
+
+Der einheitliche Browser in der linken Spalte (geöffnet mit \texttt{Cmd/Ctrl+Shift+B}) hat fünf Tabs --- Alle, Instrumente, Effekte, Samples, Presets --- jeder mit einer Eintragszählung; hat ein Tab keine Einträge, zeigt das Panel die Leerzustands-Erklärung dieser Kategorie statt einer leeren Fläche. Ein Klick auf einen Eintrag gleicht den Namen ab und wendet das Instrument oder den Effekt auf die aktuell ausgewählte Spur an; \texttt{.sfz}-Einträge laden über den Sampler; ein Klick auf einen Sample-Eintrag gibt keinen Ton aus (kein Vorhören). Die Tabs Effekte und Presets haben derzeit keine echte Eintragsquelle, sodass sie bei einer Zählung von null nur die Leerzustands-Erklärung zeigen.
 
 \section{Zuordnung zu Hilfethemen}
 

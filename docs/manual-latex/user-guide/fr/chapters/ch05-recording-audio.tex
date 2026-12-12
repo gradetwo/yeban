@@ -188,6 +188,14 @@ L'entrée en ligne de commande se compose de cinq commutateurs ; leurs valeurs p
 \subsection{Importer et placer}
 
 « Fichier $\to$ Importer un fichier audio... » lit l'audio dans le projet ; Les extensions audio acceptées sont \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} et \texttt{.aifc}. Le \texttt{.mp3} ne peut pas être importé (c'est un format d'export uniquement) ; glisser-déposer ou importer un fichier \texttt{.mp3} est explicitement refusé. « Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle » le met sur la timeline de la piste audio actuelle. Le point de chute du clip dépend de la tête de lecture et de la piste audio sélectionnée — si aucune piste audio valide n'est sélectionnée, le clip est déposé sur la première piste audio du projet : vérifiez donc la position de la tête de lecture et la piste sélectionnée avant de placer, pour éviter de déposer le matériel sur la mauvaise piste ou au mauvais endroit.
+\subsection{Import par glisser-déposer}
+
+Un fichier déposé dans la fenêtre est classé uniquement par extension, jamais par contenu : audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}), et tout le reste non pris en charge --- y compris les fichiers sans extension. L'audio déposé s'importe en arrière-plan puis crée automatiquement une nouvelle piste audio et place le clip à la tête de lecture ; le MIDI déposé est analysé en arrière-plan et crée des clips avec les options d'import MIDI par défaut. Les types non pris en charge sont explicitement refusés avec le message « Type de fichier déposé non pris en charge : <chemin> ; seuls l'audio WAV et le MIDI .mid/.midi sont pris en charge » (en chinois dans l'application). Le message ne mentionne que WAV, mais la table de classification accepte en réalité les sept extensions audio ci-dessus.
+
+\subsection{Les trois modes de placement}
+
+Le reçu d'import comporte deux boutons de placement : « Placer sur la piste actuelle » met le clip à la tête de lecture de la piste audio actuelle (\texttt{Current} ; la piste actuelle est la piste audio sélectionnée ou, si aucune piste audio n'est sélectionnée, la première piste audio), et « Nouvelle piste + tête de lecture » crée une nouvelle piste audio et place à la tête de lecture (\texttt{NewTrack}). Le menu Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle équivaut à \texttt{Current}. Double-cliquer une ligne du pool d'actifs correspond à \texttt{Auto} : placer sur la piste actuelle si une piste audio utilisable existe, sinon créer une nouvelle piste audio. Le double-clic place immédiatement ; il n'écoute pas en aperçu et ne produit aucun son.
+
 \subsection{Ce qu'est réellement un fondu}
 
 Un fondu n'est pas une courbe d'enveloppe de gain que l'on dessine librement : chaque clip
@@ -227,7 +235,13 @@ Lors de l'exportation des stems, ce qui est mesuré, c'est le rendu réel et les
 
 Les octets audio obtenus par enregistrement ou importation entrent tous dans le pool d'actifs du projet, adressés par hachage de contenu. L'avantage direct est un projet autonome : copiez le fichier \texttt{.yeban} et les sons qu'il utilise voyagent avec le conteneur, donc l'ouvrir sur une autre machine ne le rend pas muet.
 
+Le panneau du pool d'actifs affiche en haut un compteur « N actifs » et en haut à droite un bouton « Importer de l'audio » ; quand le pool est vide, il affiche « Aucun actif pour le moment ». Chaque ligne est un actif, et double-cliquer une ligne le place (pour la sémantique \texttt{Auto}, voir « Les trois modes de placement » ci-dessus).
+
 \screenshot{ch05-asset-pool}{Le pool d'actifs liste les actifs audio d'un projet et leurs hachages de contenu}
+
+\subsection{Le panneau du navigateur unifié}
+
+Le navigateur unifié de la colonne de gauche (ouvert avec \texttt{Cmd/Ctrl+Shift+B}) comporte cinq onglets --- Tout, Instruments, Effets, Échantillons, Préréglages --- chacun avec un compteur d'éléments ; quand un onglet n'a aucun élément, le panneau affiche l'explication d'état vide de cette catégorie au lieu d'une zone blanche. Cliquer un élément compare par nom et applique l'instrument ou l'effet à la piste actuellement sélectionnée ; les éléments \texttt{.sfz} se chargent via le sampler ; cliquer un échantillon ne produit aucun son (pas d'écoute). Les onglets Effets et Préréglages n'ont actuellement aucune source réelle d'éléments, donc à compteur zéro ils n'affichent que l'explication d'état vide.
 
 \section{Cartographie des sujets d'aide}
 

@@ -176,6 +176,14 @@ tiempo de la pista de audio actual. El punto de colocación sigue al cabezal de
 reproducción y a la pista seleccionada, así que comprueba ambos antes de colocar
 para no poner material en la pista equivocada o en la posición equivocada.
 
+\subsection{Importación por arrastrar y soltar}
+
+Al soltar un archivo en la ventana se clasifica solo por extensión, nunca por contenido: audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}) y todo lo demás no compatible, incluidos los archivos sin extensión. El audio soltado se importa en segundo plano y, al terminar, crea automáticamente una pista de audio nueva y coloca el clip en el cabezal de reproducción; el MIDI soltado se analiza en segundo plano y crea clips con las opciones de importación MIDI predeterminadas. Los tipos no compatibles se rechazan explícitamente con el mensaje «Tipo de archivo soltado no compatible: <ruta>; solo se admite audio WAV y MIDI .mid/.midi» (en chino en la aplicación). El mensaje dice solo WAV, pero la tabla de clasificación acepta en realidad las siete extensiones de audio anteriores.
+
+\subsection{Los tres modos de colocación}
+
+El recibo de importación tiene dos botones de colocación: «Colocar en la pista actual» pone el clip en el cabezal de la pista de audio actual (\texttt{Current}; la pista actual es la pista de audio seleccionada o, si no hay ninguna pista de audio seleccionada, la primera pista de audio) y «Pista nueva + cabezal» crea una pista de audio nueva y coloca en el cabezal (\texttt{NewTrack}). El menú Pista $\to$ Colocar el último audio importado en la pista de audio actual equivale a \texttt{Current}. Hacer doble clic en una fila del banco de recursos es \texttt{Auto}: colocar en la pista actual si existe una pista de audio utilizable y, si no, crear una pista de audio nueva. El doble clic coloca de inmediato; no reproduce una escucha previa ni emite sonido.
+
 \subsection{Recortar y fundir}
 
 Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su
@@ -221,7 +229,13 @@ direccionados por hash de contenido. El beneficio directo es un proyecto autóno
 copia el archivo \texttt{.yeban} y los sonidos que usa viajan con el contenedor,
 así que abrirlo en otra máquina no lo deja en silencio.
 
+El panel del banco de recursos muestra arriba un contador «N recursos» y arriba a la derecha un botón «Importar audio»; cuando el banco está vacío muestra «Aún no hay recursos». Cada fila es un recurso y hacer doble clic en una fila lo coloca (para la semántica de \texttt{Auto}, véase «Los tres modos de colocación» arriba).
+
 \screenshot{ch05-asset-pool}{El panel del banco de recursos listando los recursos de audio de un proyecto y los hashes de contenido}
+
+\subsection{El panel del navegador unificado}
+
+El navegador unificado de la columna izquierda (se abre con \texttt{Cmd/Ctrl+Shift+B}) tiene cinco pestañas --- Todo, Instrumentos, Efectos, Muestras, Presets --- cada una con un contador de elementos; cuando una pestaña no tiene elementos, el panel muestra la explicación de estado vacío de esa categoría en lugar de un área en blanco. Al hacer clic en un elemento se compara por nombre y se aplica el instrumento o el efecto a la pista seleccionada actualmente; los elementos \texttt{.sfz} se cargan mediante el sampler; hacer clic en una muestra no emite sonido (sin escucha previa). Las pestañas Efectos y Presets no tienen actualmente una fuente real de elementos, así que con contador cero muestran solo la explicación de estado vacío.
 
 \section{Mapa de temas de ayuda}
 

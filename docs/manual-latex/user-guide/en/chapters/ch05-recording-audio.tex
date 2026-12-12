@@ -197,6 +197,14 @@ Imported Audio on Current Audio Track puts it on the current audio track's timel
 The landing point follows the playhead and the selected track, so check both before
 placing to avoid putting material on the wrong track or at the wrong position.
 
+\subsection{Drag-and-drop import}
+
+Dropping a file into the window classifies it by extension only, never by content: audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}), and everything else unsupported --- including files with no extension. Dropped audio imports in the background and, when done, automatically creates a new audio track and places the clip at the playhead; dropped MIDI is parsed in the background and creates clips with the default MIDI import options. Unsupported types are explicitly refused with the message ``Unsupported dropped file type: <path>; only WAV audio and .mid/.midi MIDI are supported'' (shown in Chinese in the app). Note the message says only WAV, but the classification table actually accepts the seven audio extensions above.
+
+\subsection{The three placement modes}
+
+The import receipt has two placement buttons: ``Place on current track'' puts the clip at the playhead of the current audio track (\texttt{Current}; the current track is the selected audio track, or the first audio track if no audio track is selected), and ``New track + playhead'' creates a new audio track and places at the playhead (\texttt{NewTrack}). The menu Track $\to$ Place Latest Imported Audio on Current Audio Track is the same as \texttt{Current}. Double-clicking an asset-pool row is \texttt{Auto}: place on the current track if a usable audio track exists, otherwise create a new audio track. Double-click places immediately; it does not audition and makes no sound.
+
 \subsection{Trim and fade}
 
 Once placed, dragging a clip's left or right edge changes its time span: trimming
@@ -240,7 +248,13 @@ content hash. The direct benefit is a self-contained project: copy the \texttt{.
 file and the sounds it uses travel with the container, so opening it on another
 machine does not turn it silent.
 
+The asset-pool panel shows an ``N assets'' count at the top and an ``Import audio'' button at the top right; when the pool is empty it shows ``No assets yet''. Each row is one asset, and double-clicking a row places it (see ``The three placement modes'' above for the \texttt{Auto} semantics).
+
 \screenshot{ch05-asset-pool}{The asset pool panel listing a project's audio assets and content hashes}
+
+\subsection{The unified browser panel}
+
+The left-column unified browser (opened with \texttt{Cmd/Ctrl+Shift+B}) has five tabs --- All, Instruments, Effects, Samples, Presets --- each with an item count; when a tab has no items, the panel shows that category's empty-state explanation instead of a blank area. Clicking an item matches by name and applies the instrument or effect to the currently selected track; \texttt{.sfz} items load through the sampler; clicking a sample item makes no sound (no audition). The Effects and Presets tabs currently have no real item source, so at a count of zero they show only the empty-state explanation.
 
 \section{Help Topic Mapping}
 

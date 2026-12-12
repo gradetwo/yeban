@@ -174,6 +174,14 @@ Colocar o áudio importado mais recente na faixa de áudio atual o coloca na lin
 da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada, então
 confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
 
+\subsection{Importação por arrastar e soltar}
+
+Ao soltar um arquivo na janela, ele é classificado só pela extensão, nunca pelo conteúdo: áudio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}) e todo o resto não compatível --- incluindo arquivos sem extensão. O áudio solto é importado em segundo plano e, ao terminar, cria automaticamente uma nova faixa de áudio e coloca o clip no playhead; o MIDI solto é analisado em segundo plano e cria clips com as opções padrão de importação MIDI. Tipos não compatíveis são explicitamente recusados com a mensagem ``Tipo de arquivo solto não compatível: <caminho>; só são aceitos áudio WAV e MIDI .mid/.midi'' (em chinês no aplicativo). A mensagem diz só WAV, mas a tabela de classificação aceita na verdade as sete extensões de áudio acima.
+
+\subsection{Os três modos de colocação}
+
+O recibo de importação tem dois botões de colocação: ``Colocar na faixa atual'' põe o clip no playhead da faixa de áudio atual (\texttt{Current}; a faixa atual é a faixa de áudio selecionada ou, se nenhuma faixa de áudio estiver selecionada, a primeira faixa de áudio) e ``Nova faixa + playhead'' cria uma nova faixa de áudio e coloca no playhead (\texttt{NewTrack}). O menu Faixa $\to$ Colocar o áudio importado mais recente na faixa de áudio atual equivale a \texttt{Current}. Clicar duas vezes numa linha do pool de assets é \texttt{Auto}: colocar na faixa atual se existir uma faixa de áudio utilizável, senão criar uma nova faixa de áudio. O clique duplo coloca de imediato; não faz escuta prévia nem emite som.
+
 \subsection{Cortar e aplicar fade}
 
 Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
@@ -216,7 +224,13 @@ hash de conteúdo. O benefício direto é um projeto autocontido: copie o arquiv
 \texttt{.yeban} e os sons que ele usa viajam com o contêiner, então abri-lo em outra
 máquina não o deixa silencioso.
 
+O painel do pool de assets mostra no topo uma contagem ``N assets'' e no canto superior direito um botão ``Importar áudio''; quando o pool está vazio, mostra ``Ainda não há assets''. Cada linha é um asset, e clicar duas vezes numa linha o coloca (para a semântica de \texttt{Auto}, veja ``Os três modos de colocação'' acima).
+
 \screenshot{ch05-asset-pool}{O painel do pool de assets listando os assets de áudio de um projeto e os hashes de conteúdo}
+
+\subsection{O painel do navegador unificado}
+
+O navegador unificado da coluna esquerda (aberto com \texttt{Cmd/Ctrl+Shift+B}) tem cinco abas --- Tudo, Instrumentos, Efeitos, Samples, Presets --- cada uma com uma contagem de itens; quando uma aba não tem itens, o painel mostra a explicação de estado vazio dessa categoria em vez de uma área em branco. Clicar num item compara pelo nome e aplica o instrumento ou o efeito à faixa atualmente selecionada; itens \texttt{.sfz} carregam pelo sampler; clicar num sample não emite som (sem escuta prévia). As abas Efeitos e Presets não têm atualmente uma fonte real de itens, então com contagem zero mostram só a explicação de estado vazio.
 
 \section{Mapeamento de tópicos de ajuda}
 
