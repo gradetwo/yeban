@@ -380,6 +380,15 @@ O versionamento é o grafo de commits e nada mais: não há versões nomeadas, p
 
 \screenshot{ch02-undo-tree}{O grafo da Árvore de desfazer com um nó histórico selecionado e destacado}
 
+\subsection{Visão geral de acessibilidade}
+
+Os ids de acessibilidade seguem a convenção \texttt{<área>-<índice>-<controle>} (por exemplo \texttt{track-N-trim}). Controles focáveis e rotulados podem ser alcançados e nomeados por um leitor de tela; nem toda leitura visível tem um papel para leitor de tela. A tabela abaixo é um retrato do estado atual e não promete cobertura completa (o código tem 827 atribuições literais \texttt{accessible-id} e 71 \texttt{a11y-id}).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Leitura de panorama (arranjo) & Apenas dica ao passar o cursor, sem papel de leitor de tela \\
+Botões desfazer/refazer & Rótulos para leitor de tela, veja acima \\
+\end{tabular}
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]

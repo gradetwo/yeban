@@ -204,6 +204,12 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 텍스트 입력 중이지만 IME 조합 상태가 아니면 (\texttt{PassThrough}) 소스에 등록된 통과 규칙(\texttt{input.rs}의 \texttt{text\_input\_global\_shortcut})이 적용됩니다. Esc는 통과합니다. 방향키는 통과하지 않습니다. Cmd/Ctrl+C/V/X/A/Z/Y는 통과하지 않습니다(복사, 붙여넣기, 잘라내기, 모두 선택, 실행 취소, 다시 실행을 위해 텍스트 상자에 남습니다). 그 밖의 모든 Cmd/Ctrl 및 Alt 조합은 통과하며, Ctrl+S(저장)와 Cmd/Ctrl+Shift+S("다른 이름으로 저장")도 포함됩니다.
 통과하는 것은 Esc와 텍스트 편집에 쓰이지 않는 모든 조합 키(C/V/X/A/Z/Y와 방향키 제외)이다.
+Tab은 일반 양식처럼 필드 사이에서 포커스를 이동하며 위 동작을 실행하지 않습니다.
+\subsection{대화 상자 안의 포커스 이동}
+대화 상자가 열려 있는 동안 Tab은 컨트롤 사이에서 포커스를 이동하고, Shift+Tab은
+반대로 이동하며, Esc는 저장하지 않고 대화 상자를 닫습니다. Humanize 대화
+상자에서는 Tab이 그 FocusScope에 가로채이고, Shift+Tab은 컨트롤을 역순으로
+이동합니다.
 
 \screenshot{ch09-shortcuts-panel}{키(표준 표기 포함), 동작, 구현 상태의 세 열을 보여 주는 도움말 $\to$ 단축키 안내 패널(이 버전에서는 상태 열이 비어 있음)}
 
@@ -222,7 +228,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 \subsection{메트로놈 볼륨과 카운트인 단계}
 
-트랜스포트 바의 메트로놈 버튼 옆에 세 부분짜리 스테퍼가 있습니다. 왼쪽 \texttt{$-$}, 가운데 읽기값, 오른쪽 \texttt{$+$}(접근성 id \texttt{transport-metronome-volume} 와 \texttt{-down} / \texttt{-readout} / \texttt{-up}). 읽기값 범위는 \textbf{0--100}(퍼센트)이고 기본값은 \textbf{100}이며, 한 번 누를 때마다 $\pm$5 움직이고 호스트가 범위를 한 번 더 클램프합니다. 볼륨은 프로젝트 필드일 뿐이며(\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}), 변경은 같은 \texttt{Op::SetTransportConfig} 생성 지점을 지나므로 \textbf{되돌릴 수 있고 프로젝트와 함께 저장}됩니다. 엔진을 갈아 끼우지 않고 트랜스포트도 멈추지 않으며, 소리는 엔진 스냅샷이 퍼센트를 메트로놈 계획에 곱해 냅니다.
+트랜스포트 바의 메트로놈 버튼 옆에 세 부분짜리 스테퍼가 있습니다. 왼쪽 \texttt{$-$}, 가운데 읽기값, 오른쪽 \texttt{$+$}(접근성 id \texttt{transport-metronome-volume} 와 \texttt{-down} / \texttt{-readout} / \texttt{-up}). 읽기값 범위는 \textbf{0--100}(퍼센트)이고 기본값은 \textbf{100}이며, 한 번 누를 때마다 $\pm$5 움직이고 호스트가 범위를 한 번 더 클램프합니다. 볼륨은 프로젝트 필드일 뿐이며(\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}), 변경은 같은 \texttt{Op::SetTransportConfig} 생성 지점을 지나므로 \textbf{되돌릴 수 있고 프로젝트와 함께 저장}됩니다. 엔진을 갈아 끼우지 않고 트랜스포트도 멈추지 않으며, 소리는 엔진 스냅샷이 퍼센트를 메트로놈 계획에 곱해 냅니다. 이 스테퍼는 창 너비가 2200px 이상일 때만 트랜스포트 바에 있습니다. 더 좁으면 오버플로 패널로 이동하고 id에 \texttt{-overflow} 접미사가 붙습니다(\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
 
 이 단락이 설명하는 것은 화면과 모델 계층이며, MCP 경로로는 볼륨을 바꿀 수 없습니다. MCP \texttt{setTransportConfig} 페이로드에는 \texttt{metronomeVolume} 필드가 없습니다. 스키마가 선언하는 것은 \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization}뿐이고 뒤의 세 필드는 모두 필수입니다. 여분의 키가 있으면 페이로드 전체가 거부되고 \texttt{unknownTransportConfigField}가 반환됩니다. 페이로드를 해석할 때 볼륨은 기본값 100으로 임시로 채워질 뿐이며, 프로젝트에 적용할 때는 프로젝트의 현재 값이 유지됩니다. 즉 MCP는 볼륨을 설정할 수도, 100으로 되돌릴 수도 없습니다. 앞 단락의 \texttt{Op::SetTransportConfig}는 모델 계층의 되돌리기 단위이며 같은 이름의 MCP 작업이 아닙니다. 둘을 혼동하지 마십시오. 값은 선형 퍼센트이고 dB 스케일이 아닙니다. 0은 무음이지만 메트로놈 스위치 상태는 그대로입니다. 기본값 100일 때 프로젝트 파일은 \texttt{metronome\_volume} 키를 생략하며, 그 키가 없는 예전 프로젝트는 100으로 읽습니다. 최대 볼륨에서 강박의 피크는 0.5입니다.
 

@@ -393,6 +393,15 @@ Le versionnage, c'est le graphe de commits et rien d'autre : il n'y a ni version
 
 \screenshot{ch02-undo-tree}{Le graphique Undo Tree avec un noeud historique sélectionné et surligné}
 
+\subsection{Aperçu de l'accessibilité}
+
+Les identifiants d'accessibilité suivent la convention \texttt{<zone>-<indice>-<contrôle>} (par exemple \texttt{track-N-trim}). Les contrôles focalisables et étiquetés peuvent être atteints et nommés par un lecteur d'écran ; tous les affichages visibles n'ont pas de rôle pour lecteur d'écran. Le tableau ci-dessous est un instantané de l'état actuel et ne promet pas une couverture complète (le code compte 827 affectations littérales \texttt{accessible-id} et 71 \texttt{a11y-id}).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Affichage du panoramique (arrangement) & Info-bulle au survol seulement, pas de rôle lecteur d'écran \\
+Boutons annuler/rétablir & Étiquettes pour lecteur d'écran, voir ci-dessus \\
+\end{tabular}
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

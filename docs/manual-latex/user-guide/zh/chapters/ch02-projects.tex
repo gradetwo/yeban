@@ -336,6 +336,15 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 \screenshot{ch02-undo-tree}{编曲版本时光机图谱，选中某个历史节点并高亮}
 
+\subsection{无障碍总览}
+
+无障碍 id 采用 \texttt{<区域>-<序号>-<控件>} 的命名约定（例如 \texttt{track-N-trim}）。可聚焦的控件与带标签的控件可由读屏器到达并读出名称；并非每个可见读数都有读屏角色。下表是现状快照，不承诺全量覆盖（代码面有 827 处 \texttt{accessible-id} 与 71 处 \texttt{a11y-id} 字面赋值）。
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+编曲区声像读数 & 只有悬浮提示，无读屏角色 \\
+撤销/重做按钮 & 有读屏标签，见上段 \\
+\end{tabular}
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]

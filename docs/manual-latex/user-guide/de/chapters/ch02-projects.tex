@@ -397,6 +397,15 @@ Versionierung ist der Commit-Graph und sonst nichts: Es gibt keine benannten Ver
 
 \screenshot{ch02-undo-tree}{Der Undo-Tree-Graph mit einem ausgewählten und hervorgehobenen historischen Knoten}
 
+\subsection{Überblick zur Barrierefreiheit}
+
+Barrierefreiheits-IDs folgen der Namenskonvention \texttt{<Bereich>-<Index>-<Steuerelement>} (zum Beispiel \texttt{track-N-trim}). Fokussierbare und beschriftete Steuerelemente kann ein Screenreader erreichen und benennen; nicht jede sichtbare Anzeige hat eine Screenreader-Rolle. Die Tabelle unten ist eine Momentaufnahme des Ist-Zustands und verspricht keine vollständige Abdeckung (der Code enthält 827 literale \texttt{accessible-id}- und 71 \texttt{a11y-id}-Zuweisungen).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Panorama-Anzeige (Arrangement) & Nur Hover-Tooltip, keine Screenreader-Rolle \\
+Rückgängig-/Wiederholen-Schaltflächen & Screenreader-Beschriftungen, siehe oben \\
+\end{tabular}
+
 \section{Zuordnung zu Hilfethemen}
 
 \begin{table}[htbp]

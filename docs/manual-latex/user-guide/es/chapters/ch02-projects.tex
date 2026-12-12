@@ -403,6 +403,15 @@ El versionado es el grafo de confirmaciones y nada más: no hay versiones con no
 
 \screenshot{ch02-undo-tree}{El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado}
 
+\subsection{Resumen de accesibilidad}
+
+Los ids de accesibilidad siguen la convención \texttt{<área>-<índice>-<control>} (por ejemplo \texttt{track-N-trim}). Los controles enfocables y etiquetados pueden ser alcanzados y nombrados por un lector de pantalla; no toda lectura visible tiene un rol para lector de pantalla. La tabla siguiente es una instantánea del estado actual y no promete cobertura completa (el código tiene 827 asignaciones literales \texttt{accessible-id} y 71 \texttt{a11y-id}).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Lectura de panorámica (arreglo) & Solo información al pasar el cursor, sin rol de lector de pantalla \\
+Botones deshacer/rehacer & Etiquetas para lector de pantalla, véase arriba \\
+\end{tabular}
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

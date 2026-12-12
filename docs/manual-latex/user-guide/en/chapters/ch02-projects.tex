@@ -388,6 +388,15 @@ Versioning is the commit graph and nothing else: there are no named versions, na
 
 \screenshot{ch02-undo-tree}{The Undo Tree graph with a historical node selected and highlighted}
 
+\subsection{Accessibility overview}
+
+Accessibility ids follow the naming convention \texttt{<area>-<index>-<control>} (for example \texttt{track-N-trim}). Focusable controls and labelled controls can be reached and named by a screen reader; not every visible readout has a screen-reader role. The table below is a snapshot of the current state and does not promise full coverage (the code carries 827 \texttt{accessible-id} and 71 \texttt{a11y-id} literal assignments).
+
+\begin{tabular}{@{}p{5.2cm}p{9.5cm}@{}}
+Arrangement pan readout & Hover tooltip only, no screen-reader role \\
+Undo/redo buttons & Screen-reader labels, see above \\
+\end{tabular}
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

@@ -222,6 +222,12 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 テキスト入力中でも IME 合成状態でない場合（\texttt{PassThrough}）、ソースに登録された通過規則（\texttt{input.rs} の \texttt{text\_input\_global\_shortcut}）が適用されます：Esc は通過します。方向キーは通過しません。Cmd/Ctrl+C/V/X/A/Z/Y は通過しません（コピー、貼り付け、切り取り、全選択、元に戻す、やり直しのためテキストボックスに残ります）。その他の Cmd/Ctrl および Alt の組み合わせはすべて通過し、Ctrl+S（保存）と Cmd/Ctrl+Shift+S（名前を付けて保存）も含まれます。
 これが 2 つ目の例外です。
 通過するのは Esc と、テキスト編集に使わないすべての組み合わせキー（C/V/X/A/Z/Y と矢印キーを除く）です。
+Tab は通常のフォームと同様にフィールド間でフォーカスを移動し、上記のアクションは発動しません。
+\subsection{ダイアログ内のフォーカス移動}
+ダイアログが開いている間、Tab はコントロール間でフォーカスを移動し、
+Shift+Tab は逆向きに移動し、Esc は保存せずにダイアログを閉じます。 Humanize
+ダイアログでは Tab がその FocusScope に捕捉され、Shift+Tab はコントロールを
+逆順にたどります。
 
 \screenshot{ch09-shortcuts-panel}{「ヘルプ $\to$ ショートカット一覧」パネル：キー（正規表記を含む）、アクション、実装状況の 3 列を表示（本版では実装状況列は空）}
 
@@ -240,7 +246,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 \subsection{メトロノーム音量とカウントインの段階}
 
-トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout} / \texttt{-up}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{crates/yeban-model/src/project.rs}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。
+トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout} / \texttt{-up}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{crates/yeban-model/src/project.rs}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。 このステッパーがトランスポートバーにあるのはウィンドウ幅が 2200px 以上のときだけです。より狭い場合はオーバーフローパネルに移り、id に \texttt{-overflow} 接尾辞が付きます（\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}）。
 
 この段落が説明しているのは画面とモデル層で、MCP の経路では音量を変えられません。MCP の \texttt{setTransportConfig} のペイロードに \texttt{metronomeVolume} フィールドはありません。スキーマが宣言するのは \texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} だけで、後ろの 3 つはすべて必須です。余分なキーがあるとペイロード全体が拒否され、\texttt{unknownTransportConfigField} が返ります。ペイロードの解析時に音量は既定 100 で仮に埋められるだけで、プロジェクトへ適用するときはプロジェクトの現在値が保たれます。つまり MCP は音量を設定できず、100 に戻すこともありません。前の段落の \texttt{Op::SetTransportConfig} はモデル層の取り消し単位であり、同名の MCP 操作ではありません。両者を混同しないでください。値は線形のパーセントで、dB スケールではありません。0 は無音ですが、メトロノームのスイッチ状態はそのままです。既定 100 のときプロジェクトファイルは \texttt{metronome\_volume} キーを省略し、そのキーのない旧プロジェクトは 100 として読みます。満音量での強拍のピークは 0.5 です。
 
