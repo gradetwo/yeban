@@ -156,6 +156,14 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
   \item \texttt{invertClip}：绕 \texttt{axisPitch} 轴镜像每颗音符（缺省取片段音域中点）；\texttt{retrogradeClip}：在占用区间内整体镜像排布、时值不变；\texttt{transposeClip}：每颗音符平移 \texttt{deltaPitch} 个半音（$-128$ 至 $127$）。
 \end{itemize}
 
+\subsection{微时值、MCP 量化面与力度相对语义}
+
+人性化的时值抖动不移动音符的起始 tick，而是写入每颗音符的微时值 \texttt{micro\_timing\_ticks}（$-240$ 至 $240$ tick，缺省等价于 0；960 PPQ 下 $\pm240$ tick 即 $\pm$1/16 音符），播放与导出按「起始 tick 加微时值」发声。量化只移动起始位置、不改变音符时值（duration 不变），同时按强度把已有微时值向 0 缩放：强度 100\% 时微时值清零，强度 0\% 时原样保留。「人性化 · 量化」对话框的「清除微时值」按钮把作用域内音符的微时值清回缺省（作用域与量化相同：有选区只清选区，无选区清整片段）。对话框里时值抖动与力度抖动的缺省各为 10；力度抖动可填 0--127、结果夹到 1--127，时值抖动的有效上限是 240 tick（填得更大也按 $\pm240$ 截断）。
+
+同一组批量操作也经 MCP 暴露，作用于顶层 \texttt{clipId} 的整条片段：\texttt{quantizeClip} 的 \texttt{gridTicks} 必填（$\ge1$；960 PPQ 下 240 即十六分音符），\texttt{strengthPermille} 为 0--1000、缺省 1000（完全贴格）；\texttt{humanizeClip} 的 \texttt{seed} 必填，\texttt{timeJitterTicks} 与 \texttt{velocityJitter} 缺省均为 0（与对话框缺省 10 不同），力度结果同样夹到 1--127，\texttt{model} 缺省 \texttt{uniform}（均匀抖动，与对话框同一口径），可选 \texttt{structured}（结构化：高斯加自回归平滑，仅 MCP 有，对话框没有），其 \texttt{timingStdTicks}、\texttt{velocityStd} 缺省为对应幅度除以 3（最小 1），\texttt{arAlphaPermille} 为 0--950、缺省 800；\texttt{velocityShapeClip} 的 \texttt{seed} 必填，按声部角色把力度映进目标带（舒适区 \texttt{comfortMin}--\texttt{comfortMax} 缺省 65--95、重音 \texttt{accentMin} 缺省 101、幽灵音 \texttt{ghostMin}--\texttt{ghostMax} 缺省 35--50），\texttt{strengthPermille} 缺省 1000，带内抖动 \texttt{jitter} 缺省 $\pm3$、上限 20；\texttt{chordStaggerClip} 的 \texttt{seed} 与 \texttt{staggerTicks}（1--240）必填，\texttt{direction} 缺省 \texttt{up}（低音先、高音后），\texttt{jitterTicks} 缺省 0，错开经微时值写出并受 $\pm240$ 钳制。
+
+多选时拖动一根力度柱是相对语义：整组音符加上同一个相对增量，各颗保留彼此的力度差、逐颗夹到 0--127，而不是被拉到同一个值。力度数值框则一次只能作用于一颗音符：未选中或选中多颗时输入会被响亮拒绝并说明原因，不会静默改掉其中一颗。
+
 \subsection{音阶与和弦工具}
 
 当前版本以音高车道的键标签提供音高参照；本版不提供独立的音阶/和弦生成工具；和弦名可在 Aether 里试听（不支持批量生成）。「编辑 $\to$ 鼓机\index{鼓机生成 (drum generator)}生成

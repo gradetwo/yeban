@@ -176,6 +176,14 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
   \item \texttt{invertClip}：\texttt{axisPitch} を軸に各ノートを反転します（既定はクリップの音域の中点）。\texttt{retrogradeClip}：占有区間の中で配置全体を鏡像にし、長さは変えません。\texttt{transposeClip}：各ノートを \texttt{deltaPitch} 半音だけ移調します（$-128$ から $127$）。
 \end{itemize}
 
+\subsection{マイクロタイミング、MCP クオンタイズ面と相対ベロシティ}
+
+ヒューマナイズのタイミング・ジッターはノートの開始 tick を動かさず、各ノートのマイクロタイミング \texttt{micro\_timing\_ticks}（$-240$ から $240$ tick、無ければ 0；960 PPQ では $\pm240$ tick が $\pm$1/16 音符）を書き込み、再生と書き出しは「開始 tick＋マイクロタイミング」で鳴ります。クオンタイズは開始位置だけを動かし、ノートの長さは決して変えず、既存のマイクロタイミングを強さに応じて 0 へ縮小します：強さ 100\,\% でマイクロタイミングは消え、0\,\% ではそのまま残ります。「ヒューマナイズ・クオンタイズ」ダイアログの「マイクロタイミングをクリア」ボタンは、クオンタイズと同じ範囲（ノート選択時は選択範囲、無ければクリップ全体）のマイクロタイミングを初期状態に戻します。ダイアログではタイミング・ジッターとベロシティ・ジッターの初期値はどちらも 10 です。ベロシティ・ジッターは 0--127 を受け付け結果は 1--127 に収められ、タイミング・ジッターの実効上限は 240 tick です（より大きい入力は $\pm240$ に切り取られます）。
+
+同じ一括操作は MCP でも公開され、最上位の \texttt{clipId} が指すクリップ全体に作用します：\texttt{quantizeClip} は \texttt{gridTicks}（$\ge1$；960 PPQ で 240 が十六分音符）が必須で、\texttt{strengthPermille} は 0--1000、初期値 1000（完全吸着）です。\texttt{humanizeClip} は \texttt{seed} が必須で、\texttt{timeJitterTicks} と \texttt{velocityJitter} の初期値はどちらも 0（ダイアログの初期値 10 とは異なります）、ベロシティ結果も 1--127 に収められ、\texttt{model} の初期値は \texttt{uniform}（ダイアログと同じ一様ジッター）で、任意の \texttt{structured}（ガウス分布＋自己回帰平滑、MCP のみでダイアログにはありません）も選べ、その \texttt{timingStdTicks} と \texttt{velocityStd} の初期値は対応する振幅を 3 で割った値（最小 1）、\texttt{arAlphaPermille} は 0--950、初期値 800 です。\texttt{velocityShapeClip} は \texttt{seed} が必須で、ベロシティを役割帯（快適帯 \texttt{comfortMin}--\texttt{comfortMax} 初期値 65--95、アクセント \texttt{accentMin} 初期値 101、ゴースト \texttt{ghostMin}--\texttt{ghostMax} 初期値 35--50）へ写像し、\texttt{strengthPermille} 初期値 1000、帯内 \texttt{jitter} 初期値 $\pm3$、上限 20 です。\texttt{chordStaggerClip} は \texttt{seed} と \texttt{staggerTicks}（1--240）が必須で、\texttt{direction} 初期値 \texttt{up}（低音先行）、\texttt{jitterTicks} 初期値 0、ずらしは $\pm240$ の制限下でマイクロタイミング経由で書き込まれます。
+
+複数ノート選択時にベロシティバーをドラッグするのは相対動作です：グループ全体に同じ相対デルタが加わり、各ノートは互いの差を保ったまま個別に 0--127 へ収められ、全て同じ値へ引かれることはありません。一方、ベロシティ数値欄は一度にちょうど 1 音だけに作用します：未選択または複数選択では入力は理由付きで明示的に拒否され、うち 1 音だけへ黙って適用されることはありません。
+
 \subsection{音階と和弦のツール}
 
 現在のバージョンは、音程の目印として音程レーンにキー表記を提供します。独立した音階／和弦生成ツールが存在するかは使用するビルド次第です。存在しない項目を想定しないでください。自動的な和弦進行の生成はこの章の範囲外であり、利用可能とは説明しません。「編集 $\to$ ドラムマシン生成 (Drums)...」\index{ドラムマシン生成 (drum generator)}は実際に存在し、スタイル、複雑さ、シードからドラムクリップを生成できます。
