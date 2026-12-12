@@ -431,7 +431,7 @@ cliquez sur « Activer » dans chaque ligne désactivée, ou supprimez la clé
 puis relancez une analyse.
 Les échecs sont seulement consignés dans le registre ; ils ne désactivent ni ne bloquent automatiquement un plugin — la désactivation est uniquement manuelle.
 
-désactivation a deux niveaux (classe et module), avec un maximum de 512 entrées ;
+La désactivation a deux niveaux (classe et module), avec un maximum de 512 entrées ;
 un nouveau scan est lancé tant à la désactivation qu'à la réactivation, et les
 lignes en échec de scan sont placées en tête de liste en rouge « Échec ». Le
 critère de référence des deux niveaux, de la limite de 512 et du registre des
@@ -795,6 +795,8 @@ Un marqueur de lecture est un point de position sur la ligne temporelle. Ce n'es
 \section{Geler une piste : ce qui est verrouillé et ce qui continue}
 
 Le champ \texttt{frozen} d'une piste est \textbf{à deux états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
+
+Le champ \texttt{frozen} d'une piste est \textbf{à trois états} (trois écritures, deux résultats) : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs). Un ancien projet sans cette clé
 est lu comme \emph{non gelé} (\texttt{TrackV3::is\_frozen()}).
 
 Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
@@ -816,6 +818,8 @@ panoramique, le gain d'envoi, la sourdine et le solo de la piste restent réglab
 d'une piste gelée n'est pas grisé dans le mixeur. L'erreur au niveau du modèle nomme le verrou et demande de dégeler d'abord, mais certains points d'entrée de l'interface n'affichent qu'un refus générique sans la raison précise.
 
 La liste va plus loin. Les entrées du pool de clips qui vivent sur la piste gelée (supprimer un clip, le renommer, changer son gain, changer son audio) sont refusées aussi ; côté dispositifs, l'insertion, la suppression, le déplacement, le renommage, le contournement, le changement de binding de plugin, d'IR, de sampler, de lane chains ou de preset, l'accordage, ainsi que les macros et leurs mappings sont également refusés ; côté routing, outre les arêtes de connexion et de déconnexion qui touchent la piste, changer le gain d'une arête d'envoi et ajouter ou retirer un nœud de routing sont refusés aussi ; un déplacement de clip entre pistes vérifie les deux extrémités et est refusé en bloc si l'une est gelée. Un point se lit facilement à l'envers : l'\emph{automatisation} du gain d'une arête d'envoi d'une piste gelée reste modifiable (c'est une valeur de contrôle), alors que changer ce gain directement est refusé (c'est une modification structurelle).
+
+\textbf{Opérations structurelles des emplacements d'appareils et conservation au dégel :} la liste d'appareils ci-dessus correspond aux opérations \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset} et \texttt{SetTrackTune}, toutes rejetées par la garde tant que la piste est gelée. Le dégel efface seulement le marqueur de gel et le cache du bake : la chaîne d'appareils, la chaîne d'insertion, les chaînes par lane, la liaison du sampler et le preset sont conservés tels quels, sans reconstruction ; après le dégel, ces structures redeviennent modifiables.
 
 La GUI possède des entrées pour geler et dégeler : l'entrée de menu « Geler / dégeler
 la piste actuelle » dans le menu Fichier et le bouton FRZ de la barre de transport

@@ -466,7 +466,7 @@ todo, pulse «Activar» en cada fila desactivada o borre la clave y vuelva a
 escanear.
 Los fallos solo se registran en el historial; no desactivan ni bloquean un plugin automáticamente: la desactivación es solo manual.
 
-lanza de inmediato un nuevo escaneo para que vuelva a contar. La desactivación
+La desactivación
 tiene dos niveles (a nivel de clase y a nivel de módulo), con un máximo de 512
 entradas; tanto al desactivar como al reactivar se vuelve a escanear, y las filas
 con fallos de escaneo se ponen arriba de todo en rojo como «Error». El criterio
@@ -830,6 +830,8 @@ No es un marcador de sección (que divide la estructura de la canción) ni un pu
 \section{Congelar una pista: qué se bloquea y qué sigue funcionando}
 
 El campo \texttt{frozen} de una pista es \textbf{de dos estados}: si falta, la
+
+El campo \texttt{frozen} de una pista es \textbf{de tres estados} (tres escrituras, dos resultados): si falta, la
 pista no está congelada; \texttt{true} significa congelada; un \texttt{false} explícito significa lo mismo que la
 ausencia (no congelada). Un proyecto antiguo
 sin esa clave se lee como \emph{no congelada} (\texttt{TrackV3::is\_frozen()}).
@@ -852,6 +854,8 @@ siendo ajustables (\texttt{crates/yeban-model/src/ops.rs}); por eso el
 fader de una pista congelada no aparece en gris en el mezclador. El error del nivel de modelo nombra el bloqueo y pide descongelar primero, pero algunos puntos de entrada de la interfaz solo muestran un rechazo genérico sin el motivo concreto.
 
 La lista llega más lejos. Las entradas del pool de clips que viven en la pista congelada (borrar un clip, renombrarlo, cambiar su ganancia, cambiar su audio) también se rechazan; en el lado de los dispositivos se rechazan insertar, borrar, mover, renombrar, puentear, cambiar el binding de plugin, el IR, el sampler, las lane chains o el preset, afinar, y las macros con sus mappings; en el routing, además de las aristas de conexión y desconexión que tocan la pista, también se rechazan cambiar la ganancia de una arista de envío y añadir o quitar nodos de routing; mover un clip entre pistas comprueba ambos extremos y se rechaza entero si cualquiera está congelado. Un punto se lee fácilmente al revés: la \emph{automatización} de la ganancia de una arista de envío de una pista congelada sí se puede cambiar (es un valor de control), mientras que cambiar esa ganancia directamente se rechaza (es un cambio estructural).
+
+\textbf{Operaciones estructurales de ranuras de dispositivo y retención al descongelar:} la lista de dispositivos anterior corresponde a las operaciones \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset} y \texttt{SetTrackTune}, todas rechazadas por la guarda mientras la pista está congelada. Descongelar solo borra la marca de congelación y la caché del bake: la cadena de dispositivos, la cadena de inserción, las cadenas por lane, la vinculación del sampler y el preset se conservan tal cual y no hay que reconstruirlos; tras descongelar, esas estructuras se pueden volver a editar.
 
 La GUI ya tiene entradas para congelar y descongelar: la entrada de menú
 «Congelar / descongelar pista actual» en el menú Archivo y el botón FRZ de la barra de transporte

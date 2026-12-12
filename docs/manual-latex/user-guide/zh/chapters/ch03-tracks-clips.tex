@@ -744,6 +744,8 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 清单还不止这些。落在冻结轨上的共享 clip 池条目（删除 clip、改名、改增益、换音频）同样被拒；设备侧的插入、删除、移动、改名、旁通、换插件绑定、换 IR、换采样器、换通道链、换预制、调音，以及宏与宏映射，也都在拒绝之列；路由上除触及该轨的连接／断开边之外，改发送边增益、增删路由节点同样被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动片段时两端都查，任一端冻结即整次拒绝。有一个容易写反的地方：冻结轨的发送边增益\emph{自动化}可以改（那是控制量），但直接改那条边的增益会被拒（那是结构改动）。
 
+\textbf{设备插槽结构操作与解冻保留：}上文设备侧清单对应的操作名是 \texttt{InsertDevice}、\texttt{RemoveDevice}、\texttt{MoveDevice}、\texttt{SetDeviceBypassed}、\texttt{SetDeviceName}、\texttt{SetPluginBinding}、\texttt{SetDeviceIrAsset}、\texttt{SetTrackSampler}、\texttt{SetTrackLaneChains}、\texttt{SetTrackPreset} 与 \texttt{SetTrackTune}，冻结期间全部被守卫拒绝。解冻只清掉冻结标记与烘焙缓存：设备链、插入链、逐件链、采样器绑定与预制都原样保留，不需要重建；解冻后即可继续编辑这些结构。
+
 GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」与走带条 FRZ 按钮
 （\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换冻结状态。
 含 \texttt{frozen:true} 的工程可以正常打开，也可从界面解冻。MCP 工具

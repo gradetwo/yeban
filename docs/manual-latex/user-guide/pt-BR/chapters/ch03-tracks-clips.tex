@@ -457,7 +457,7 @@ ausência da chave é tratada como lista vazia. Para reativar tudo, clique em
 «Ativar» em cada linha desativada ou apague a chave e verifique novamente.
 Falhas são apenas registradas no histórico; elas não desativam nem bloqueiam um plugin automaticamente — a desativação é apenas manual.
 
-\textbf{Desativar e reativar}: toda linha «disponível» tem um interruptor «Desativar». Desativada, a entrada passa a «desativada», deixa de contar como disponível e não pode ser carregada; clicar em «Ativar» numa linha desativada dispara na hora uma nova verificação para que ela volte a contar. A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento ficam no topo da lista, em vermelho. O contrato autoritativo dos dois níveis, do limite de 512 e do registro de falhas (\texttt{plugin-failures.json}) está no capítulo ch07 do manual de instrumentos, e não é repetido aqui.
+A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento ficam no topo da lista, em vermelho. O contrato autoritativo dos dois níveis, do limite de 512 e do registro de falhas (\texttt{plugin-failures.json}) está no capítulo ch07 do manual de instrumentos, e não é repetido aqui.
 
 \textbf{Raízes carregáveis}: o alcance carregável do VST3 são as raízes padrão da plataforma mais as raízes da variável de ambiente \texttt{YEBAN\_VST3\_PATHS}; os «Diretórios de verificação adicionais» do painel só afetam o escaneamento, não o carregamento — um diretório ali pode ser escaneado, mas talvez não possa ser carregado. CLAP não verifica as raízes VST3. Veja o capítulo ch07 do manual de instrumentos.
 
@@ -802,6 +802,8 @@ Um marcador de reprodução é um ponto de posição na linha do tempo. Não é 
 \section{Congelar uma faixa: o que fica bloqueado e o que continua}
 
 O campo \texttt{frozen} de uma faixa é \textbf{de dois estados}: ausente, a faixa não está congelada;
+
+O campo \texttt{frozen} de uma faixa é \textbf{de três estados} (três grafias, dois resultados): ausente, a faixa não está congelada;
 \texttt{false} explícito equivale a ausente; \texttt{true} significa congelada. Um projeto antigo sem essa chave
 é lido como \emph{não congelado} (\texttt{TrackV3::is\_frozen()}, \texttt{crates/yeban-model/src/project.rs}).
 
@@ -823,6 +825,8 @@ ganho de envio, mudo e solo da faixa continuam ajustáveis
 faixa congelada não fica cinza no mixer. O erro no nível do modelo nomeia o bloqueio e pede para descongelar primeiro, mas alguns pontos de entrada da interface mostram apenas uma recusa genérica, sem o motivo concreto.
 
 A lista vai além. Entradas do pool de clipes que estão na faixa congelada (excluir um clipe, renomeá-lo, mudar seu ganho, trocar seu áudio) também são recusadas; no lado dos dispositivos, inserir, excluir, mover, renomear, contornar (bypass), trocar o binding de plugin, o IR, o sampler, as lane chains ou o preset, afinar, e as macros com seus mappings também são recusados; no roteamento, além das arestas de conexão e desconexão que tocam a faixa, mudar o ganho de uma aresta de envio e adicionar ou remover nós de roteamento também são recusados; mover um clipe entre faixas verifica as duas pontas e é recusado por inteiro se qualquer ponta estiver congelada. Um ponto é fácil de ler ao contrário: a \emph{automação} do ganho de uma aresta de envio de uma faixa congelada continua podendo mudar (é um valor de controle), enquanto mudar esse ganho diretamente é recusado (é uma mudança estrutural).
+
+\textbf{Operações estruturais de slots de dispositivo e retenção ao descongelar:} a lista de dispositivos acima corresponde às operações \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset} e \texttt{SetTrackTune}, todas rejeitadas pela guarda enquanto a faixa está congelada. Descongelar apaga apenas a marca de congelamento e o cache do bake: a cadeia de dispositivos, a cadeia de inserção, as cadeias por lane, a vinculação do sampler e o preset são mantidos exatamente como estavam, sem reconstrução; depois de descongelar, essas estruturas voltam a ser editáveis.
 
 A GUI já tem entradas para congelar e descongelar: a entrada de menu
 «Congelar / descongelar faixa atual» no menu Arquivo e o botão FRZ da barra de transporte

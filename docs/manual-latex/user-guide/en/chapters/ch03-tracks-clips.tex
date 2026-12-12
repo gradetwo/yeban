@@ -465,7 +465,7 @@ everything again, press ``Enable'' on each disabled row, or delete the key
 and scan again.
 Failures are only recorded in the ledger; they do not automatically disable or blacklist a plugin — disabling is manual only.
 
-the entry counts again. Disabling has two levels (class-level / module-level), with a
+Disabling has two levels (class-level / module-level), with a
 cap of 512 entries; both disabling and enabling trigger a rescan, and plugins that
 fail to scan are pinned to the top as red ``Failed'' rows. The authoritative rules
 for the two disable levels, the 512 cap, and the failure ledger (\texttt{plugin-failures.json})
@@ -809,6 +809,8 @@ A playback marker is a location point on the timeline. It is neither a section m
 \section{Track Freeze: What Is Locked and What Still Moves}
 
 A track's \texttt{frozen} field is \textbf{two-state}: absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs). An older project without the key loads as
+
+A track's \texttt{frozen} field is \textbf{three-state} (three spellings, two outcomes): absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs). An older project without the key loads as
 \emph{not frozen}.
 
 Freezing renders the track offline into a baked audio signal. Playback then reads
@@ -827,6 +829,8 @@ adjustable (\texttt{crates/yeban-model/src/ops.rs}) --- which is why the
 fader of a frozen track is not greyed out in the mixer. The model-level error names the lock and tells you to unfreeze first, but some GUI entry points show only a generic refusal without the specific reason.
 
 The list goes further. Clip-pool entries that live on the frozen track (deleting a clip, renaming it, changing its gain, swapping its asset) are rejected too; on the device side, inserting, removing or moving a device, renaming it, bypassing it, rebinding a plugin, swapping an IR, a sampler, lane chains or a preset, tuning, and macros with their mappings are rejected as well; on routing, apart from the connect/disconnect edges that touch the track, changing a send edge's gain and adding or removing routing nodes are rejected too; a cross-track clip move checks both ends and is rejected as a whole if either end is frozen. One point is easy to get backwards: the \emph{automation} of a send edge's gain on a frozen track can still change (it is a control value), while changing that edge's gain directly is rejected (that is a structural edit).
+
+\textbf{Device-slot structural operations and unfreeze retention:} the device-side list above corresponds to the operations \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset} and \texttt{SetTrackTune}, all rejected by the guard while frozen. Unfreezing only clears the frozen flag and the bake cache: the device chain, insert chain, lane chains, sampler binding and preset are retained exactly as they were and need no rebuilding; after unfreezing, those structures can be edited again.
 
 The GUI has freeze and unfreeze entries: the menu item ``Freeze / unfreeze current
 track'' in the File menu and the FRZ button on the transport bar

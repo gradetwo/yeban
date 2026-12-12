@@ -479,7 +479,7 @@ aktivieren, klicken Sie in jeder deaktivierten Zeile auf „Aktivieren“ oder
 löschen Sie den Schlüssel und scannen Sie erneut.
 Fehler werden nur im Protokoll vermerkt; sie deaktivieren oder sperren ein Plug-in nicht automatisch — Deaktivieren ist nur manuell möglich.
 
-die Zählung eingeht. Deaktivieren hat zwei Stufen (Klassenebene/Modulebene) mit einer
+Deaktivieren hat zwei Stufen (Klassenebene/Modulebene) mit einer
 Obergrenze von 512 Einträgen; sowohl Deaktivieren als auch Aktivieren lösen einen erneuten
 Scan aus, und Plugins, die beim Scannen fehlschlagen, stehen als rote Zeilen „Fehlgeschlagen“
 obenan. Die maßgeblichen Regeln zu den zwei Deaktivierungsstufen, der 512er-Grenze und dem
@@ -836,6 +836,8 @@ Eine Wiedergabemarke ist ein Positionspunkt auf der Zeitleiste. Sie ist weder ei
 \section{Spur einfrieren: was gesperrt wird, was weiterläuft}
 
 Das Feld \texttt{frozen} einer Spur ist \textbf{zweiwertig}: fehlt es, ist die Spur
+
+Das Feld \texttt{frozen} einer Spur ist \textbf{dreiwertig} (drei Schreibweisen, zwei Ergebnisse): fehlt es, ist die Spur
 nicht eingefroren; \texttt{true} bedeutet eingefroren; ein ausdrückliches \texttt{false} bedeutet dasselbe wie das
 Fehlen (nicht eingefroren). Ein älteres
 Projekt ohne
@@ -856,6 +858,8 @@ Mixer-Schalter \textbf{Stumm und Solo} sowie das Einfrieren/Auftauen selbst. And
 Der Fehler der Modellebene nennt die Sperre und den Hinweis, zuerst aufzutauen; manche Einstiegspunkte der Oberfläche zeigen aber nur eine allgemeine Ablehnung ohne konkreten Grund.
 
 Die Liste reicht weiter. Clip-Pool-Einträge, die auf der eingefrorenen Spur liegen (Clip löschen, umbenennen, Gain ändern, Audio austauschen), werden ebenfalls abgelehnt; auf der Geräteseite werden Einfügen, Entfernen, Verschieben, Umbenennen, Bypass, neues Plugin-Binding, neues IR, neuer Sampler, neue Lane-Chains, neues Preset, Tuning sowie Makros und deren Zuordnungen ebenso abgelehnt; im Routing werden außer den verbindenden und trennenden Kanten, die die Spur berühren, auch das Ändern des Sends-Gains und das Hinzufügen oder Entfernen von Routing-Knoten abgelehnt; ein spurübergreifendes Verschieben eines Clips prüft beide Enden und wird als Ganzes abgelehnt, wenn ein Ende eingefroren ist. Ein Punkt ist leicht verkehrt herum zu lesen: Die \emph{Automation} des Sends-Gains einer eingefrorenen Spur lässt sich weiter ändern (ein Steuerwert), das direkte Ändern dieses Kanten-Gains dagegen wird abgelehnt (eine strukturelle Änderung).
+
+\textbf{Strukturoperationen an Geräteslots und Erhalt beim Auftauen:} Die obige Geräteliste entspricht den Operationen \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset} und \texttt{SetTrackTune}, die im eingefrorenen Zustand alle von der Sperre abgelehnt werden. Auftauen löscht nur die Frozen-Markierung und den Bake-Cache: Gerätekette, Insert-Kette, Lane-Ketten, Sampler-Bindung und Preset bleiben unverändert erhalten und müssen nicht neu aufgebaut werden; nach dem Auftauen lassen sich diese Strukturen wieder bearbeiten.
 
 \textbf{Einfrieren in der Oberfläche:} Die GUI hat einen Ein-/Auftauen-Einstieg: die
 Schaltfläche „FRZ“ in der Transportleiste (\texttt{workspace-freeze-track-button}; sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ im
