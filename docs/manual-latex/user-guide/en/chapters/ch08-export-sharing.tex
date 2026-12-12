@@ -419,11 +419,11 @@ MusicXML\index{MusicXML import} import turns a score file into notes: from the c
 
 \subsection{MusicXML export: writing the project as a score}
 
-MusicXML export is command-line only: \texttt{--export-musicxml <path>} writes the current project as \texttt{.musicxml} text. Each audible MIDI track that actually has notes becomes one part; tempo and time signature land at tick 0, and the tempo map and time-signature map are written per tick. Muted placements, audio tracks and the master track are skipped and counted; looped placements are not unrolled, only the first pass is exported. An existing target is refused rather than overwritten, and the file is written atomically.
+MusicXML export has no GUI entry: from the command line with \texttt{--export-musicxml <path>}, or via the MCP tool \texttt{yeban\_export\_musicxml}, it writes the current project as \texttt{.musicxml} text. Each MIDI track that actually has notes becomes one part; muted placements (placement muted) are not written, and track-level mute/solo does not affect the export; tempo and time signature land at tick 0, and the tempo map and time-signature map are written per tick. Audio tracks and the master track are skipped and counted; looped placements are not unrolled, only the first pass is exported. An existing target is refused rather than overwritten, and the file is written atomically.
 
 Know the export limits first: \texttt{attributes} contains only \texttt{divisions} and \texttt{time}, with no clef and no key signature; \texttt{voice} and \texttt{staff} are always 1, with no grand-staff split; slide, pitch-bend and lyrics are not exported and are counted. When external software opens the file, its own default clef applies, so low notes crowd onto ledger lines below a treble staff.
 
-Yeban has no built-in staff view. Import has a File-menu entry while export is CLI only, so not finding a MusicXML export item in the File menu is expected.
+Yeban has no built-in staff view. Import has a File-menu entry while export has no GUI entry (CLI and MCP only), so not finding a MusicXML export item in the File menu is expected.
 
 \subsection{Experimental Logic and ALS export}
 

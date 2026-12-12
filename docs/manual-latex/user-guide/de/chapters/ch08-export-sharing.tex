@@ -390,11 +390,11 @@ Der MusicXML-Import\index{MusicXML-Import} wandelt eine Partiturdatei in Noten u
 
 \subsection{MusicXML-Export: das Projekt als Partitur schreiben}
 
-Der MusicXML-Export geht nur über die Kommandozeile: \texttt{--export-musicxml <path>} schreibt das aktuelle Projekt als \texttt{.musicxml}-Text. Jede hörbare MIDI-Spur, die tatsächlich Noten enthält, wird ein Part; Tempo und Taktart stehen bei Tick 0, Tempo-Map und Time-Signature-Map werden tickweise geschrieben. Stummgeschaltete Platzierungen, Audiospuren und die Master-Spur werden übersprungen und gezählt; Loop-Platzierungen werden nicht entrollt, exportiert wird nur der erste Durchlauf. Ein vorhandenes Ziel wird nicht überschrieben, sondern abgelehnt, und die Datei wird atomar geschrieben.
+Der MusicXML-Export hat keinen GUI-Eintrag: über die Kommandozeile mit \texttt{--export-musicxml <path>} oder über das MCP-Werkzeug \texttt{yeban\_export\_musicxml} schreibt er das aktuelle Projekt als \texttt{.musicxml}-Text. Jede MIDI-Spur, die tatsächlich Noten enthält, wird ein Part; stummgeschaltete Platzierungen (placement muted) werden nicht geschrieben, und Spur-Mute/Solo beeinflusst den Export nicht; Tempo und Taktart stehen bei Tick 0, Tempo-Map und Time-Signature-Map werden tickweise geschrieben. Audiospuren und die Master-Spur werden übersprungen und gezählt; Loop-Platzierungen werden nicht entrollt, exportiert wird nur der erste Durchlauf. Ein vorhandenes Ziel wird nicht überschrieben, sondern abgelehnt, und die Datei wird atomar geschrieben.
 
 Die Exportgrenzen sollte man kennen: \texttt{attributes} enthält nur \texttt{divisions} und \texttt{time}, keinen Schlüssel (clef) und keine Tonart (key); \texttt{voice} und \texttt{staff} sind immer 1, ohne Aufteilung auf ein großes System; slide, pitch-bend und Liedtext werden nicht exportiert und werden gezählt. Beim Öffnen in externer Software gilt deren Standardschlüssel, sodass tiefe Noten auf Hilfslinien unter einem Violinschlüssel drängen.
 
-Yeban hat keine eingebaute Notenansicht. Der Import hat einen Eintrag im Datei-Menü, der Export geht nur per CLI; dass im Datei-Menü kein MusicXML-Export steht, ist normal.
+Yeban hat keine eingebaute Notenansicht. Der Import hat einen Eintrag im Datei-Menü, der Export hat keinen GUI-Eintrag (nur CLI und MCP); dass im Datei-Menü kein MusicXML-Export steht, ist normal.
 
 \subsection{Experimenteller Logic- und ALS-Export}
 

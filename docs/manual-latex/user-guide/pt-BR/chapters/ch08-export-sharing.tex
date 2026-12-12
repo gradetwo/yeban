@@ -382,11 +382,11 @@ A importação de MusicXML\index{importação de MusicXML} transforma um arquivo
 
 \subsection{Exportação MusicXML: escrever o projeto como partitura}
 
-A exportação MusicXML é só por linha de comando: \texttt{--export-musicxml <path>} escreve o projeto atual como texto \texttt{.musicxml}. Cada faixa MIDI audível que realmente tem notas vira uma parte; andamento e fórmula de compasso caem no tick 0, e o mapa de andamento e o mapa de compasso são escritos tick a tick. Posicionamentos silenciados, faixas de áudio e a faixa master são pulados e contados; posicionamentos em loop não são desenrolados, só a primeira passagem é exportada. Um destino existente é recusado em vez de sobrescrito, e o arquivo é escrito de forma atômica.
+A exportação MusicXML não tem entrada na interface: por linha de comando com \texttt{--export-musicxml <path>}, ou pela ferramenta MCP \texttt{yeban\_export\_musicxml}, escreve o projeto atual como texto \texttt{.musicxml}. Cada faixa MIDI que realmente tem notas vira uma parte; posicionamentos silenciados (placement muted) não são escritos, e o mute/solo da faixa não afeta a exportação; andamento e fórmula de compasso caem no tick 0, e o mapa de andamento e o mapa de compasso são escritos tick a tick. Faixas de áudio e a faixa master são puladas e contadas; posicionamentos em loop não são desenrolados, só a primeira passagem é exportada. Um destino existente é recusado em vez de sobrescrito, e o arquivo é escrito de forma atômica.
 
 Vale conhecer os limites de exportação: \texttt{attributes} só contém \texttt{divisions} e \texttt{time}, sem clave (clef) nem armadura (key); \texttt{voice} e \texttt{staff} valem sempre 1, sem divisão em pauta dupla; slide, pitch-bend e letra não são exportados e são contados. Ao abrir em software externo, vale a clave padrão dele, então notas graves se acumulam em linhas suplementares abaixo de uma pauta em clave de sol.
 
-O Yeban não tem visualização de pauta integrada. A importação tem item no menu Arquivo, mas a exportação é só por CLI, então não achar exportar MusicXML no menu Arquivo é o normal.
+O Yeban não tem visualização de pauta integrada. A importação tem item no menu Arquivo, mas a exportação não tem entrada na interface (só CLI e MCP), então não achar exportar MusicXML no menu Arquivo é o normal.
 
 \subsection{Exportação experimental de Logic e ALS}
 

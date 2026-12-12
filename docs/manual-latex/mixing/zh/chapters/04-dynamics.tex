@@ -107,7 +107,7 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 逐件 lane 侧链是同轨内的组对组键控：边带 \texttt{source\_lane}/\texttt{dest\_lane}，目的组须静态武装（其链会执行压缩），每目的组至多一条；诊断计数 \texttt{lane\_edges\_declared}（声明数）与 \texttt{lane\_edges\_evaluated}（真求值数）之差即未求值数。鼓预置生成会自动建 lane 边，路由图里看到自环 \texttt{Sidechain} 边属正常。
 
-主总线作目的有三方口径：GUI 拦截（标签「主总线不可侧链」并禁用），模型只校验源，MCP \texttt{connectRouting} 可建 Sidechain 到 master 的边且引擎明确求值——经 MCP 建的主总线侧链会真的压主总线压缩器。键增益上，节点级不读 \texttt{gain\_db}、键恒单位增益，MCP \texttt{gainDb}/\texttt{setRoutingGain} 写入后节点级无效果；只有 lane 级读 \texttt{gain\_db}（缺省 1.0）。\texttt{connectRouting} 的 schema 无 lane 字段，lane 边只能由鼓预置生成或工程文件手写。GUI 循环候选按轨的 \texttt{EntityId} 序（\texttt{BTreeMap}）而非界面轨序，轨多时点击次数与界面轨序对不上属正常。\texttt{AuxReturn} 可被选为目的（GUI 只拦 master），编译求值，与普通轨目的同规则。\texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} 是门限检波滤波而非外部键输入，与 \texttt{Sidechain} 边无关。
+主总线作目的有三方口径：GUI 拦截（标签「主总线不可侧链」并禁用），模型只校验源，MCP \texttt{connectRouting} 可建 Sidechain 到 master 的边且引擎明确求值——经 MCP 建的主总线侧链会真的压主总线压缩器。键增益上，节点级不读 \texttt{gain\_db}、键恒单位增益，MCP \texttt{gainDb}/\texttt{setRoutingGain} 写入后节点级无效果；只有 lane 级读 \texttt{gain\_db}（缺省 1.0）。\texttt{connectRouting} 的 schema 无 lane 字段，lane 边只能由鼓预置生成或工程文件手写。GUI 循环候选按轨的 \texttt{EntityId} 序（\texttt{BTreeMap}）而非界面轨序，轨多时点击次数与界面轨序对不上属正常。\texttt{AuxReturn} 可被选为目的（GUI 只拦 master），编译求值，与普通轨目的同规则。\texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} 是门限检波滤波而非外部键输入，与 \texttt{Sidechain} 边无关。这四个字段(\texttt{hpf}/\texttt{lpf}/\texttt{hysteresis}/\texttt{detector})目前没有写入面，恒为旁通/缺省值，写了也不生效。
 
 \section{限制器、门限器、扩展器的现状}
 

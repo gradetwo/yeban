@@ -179,7 +179,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 注意：已有侧链边且压缩器已启用的旧工程，键输入接通后会真的压下去，导出结果会变；没有侧链边的工程不受影响。
 
-节点级编译有六道静默过滤（命中即不求值、无提示）：带 lane 端点不走节点级；源为主总线；目的非主总线且不在轨表；源不在可渲染槽位；源有入边音频且带器件；目的非主总线且源 \texttt{EntityId} 不小于目的；同一目的已有键时后边按边 id 序丢弃。id 序、源带器件、后边丢弃三条无从预判：边建了、标签显示已接、实际不压、无提示。逐件 lane 侧链为同轨组对组键控（\texttt{source\_lane}/\texttt{dest\_lane}），目的组须静态武装、每目的组至多一条，计数看 \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated}；鼓预置会自动建 lane 边，自环 \texttt{Sidechain} 边正常。主总线作目的：GUI 拦（「主总线不可侧链」禁用）、模型只校验源、MCP \texttt{connectRouting} 可建且引擎真求值，会真的压主总线压缩器。节点级键恒单位增益、不读 \texttt{gain\_db}（\texttt{gainDb}/\texttt{setRoutingGain} 无效果），lane 级才读（缺省 1.0）；\texttt{connectRouting} 无 lane 字段，lane 边只能鼓预置生成或工程文件手写。GUI 循环按 \texttt{EntityId} 序（\texttt{BTreeMap}）非界面轨序。\texttt{AuxReturn} 可作目的（GUI 只拦 master）。\texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} 是检波滤波、非外部键输入。
+节点级编译有六道静默过滤（命中即不求值、无提示）：带 lane 端点不走节点级；源为主总线；目的非主总线且不在轨表；源不在可渲染槽位；源有入边音频且带器件；目的非主总线且源 \texttt{EntityId} 不小于目的；同一目的已有键时后边按边 id 序丢弃。id 序、源带器件、后边丢弃三条无从预判：边建了、标签显示已接、实际不压、无提示。逐件 lane 侧链为同轨组对组键控（\texttt{source\_lane}/\texttt{dest\_lane}），目的组须静态武装、每目的组至多一条，计数看 \texttt{lane\_edges\_declared}/\texttt{lane\_edges\_evaluated}；鼓预置会自动建 lane 边，自环 \texttt{Sidechain} 边正常。主总线作目的：GUI 拦（「主总线不可侧链」禁用）、模型只校验源、MCP \texttt{connectRouting} 可建且引擎真求值，会真的压主总线压缩器。节点级键恒单位增益、不读 \texttt{gain\_db}（\texttt{gainDb}/\texttt{setRoutingGain} 无效果），lane 级才读（缺省 1.0）；\texttt{connectRouting} 无 lane 字段，lane 边只能鼓预置生成或工程文件手写。GUI 循环按 \texttt{EntityId} 序（\texttt{BTreeMap}）非界面轨序。\texttt{AuxReturn} 可作目的（GUI 只拦 master）。\texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} 是检波滤波、非外部键输入。这四个字段(\texttt{hpf}/\texttt{lpf}/\texttt{hysteresis}/\texttt{detector})目前没有写入面，恒为旁通/缺省值，写了也不生效。
 
 \subsection{路由图}
 

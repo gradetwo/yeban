@@ -409,11 +409,11 @@ L'importation MusicXML\index{import MusicXML} transforme un fichier de partition
 
 \subsection{Export MusicXML : écrire le projet en partition}
 
-L'export MusicXML se fait uniquement en ligne de commande : \texttt{--export-musicxml <path>} écrit le projet actuel en texte \texttt{.musicxml}. Chaque piste MIDI audible contenant réellement des notes devient une partie ; le tempo et la mesure tombent au tick 0, et la carte de tempo et la carte de mesure sont écrites tick par tick. Les placements muets, les pistes audio et la piste master sont ignorés et comptés ; les placements en boucle ne sont pas déroulés, seul le premier passage est exporté. Une cible existante est refusée plutôt qu'écrasée, et le fichier est écrit de façon atomique.
+L'export MusicXML n'a pas d'entrée dans l'interface : en ligne de commande avec \texttt{--export-musicxml <path>}, ou via l'outil MCP \texttt{yeban\_export\_musicxml}, il écrit le projet actuel en texte \texttt{.musicxml}. Chaque piste MIDI contenant réellement des notes devient une partie ; les placements muets (placement muted) ne sont pas écrits, et le mute/solo de piste n'affecte pas l'export ; le tempo et la mesure tombent au tick 0, et la carte de tempo et la carte de mesure sont écrites tick par tick. Les pistes audio et la piste master sont ignorées et comptées ; les placements en boucle ne sont pas déroulés, seul le premier passage est exporté. Une cible existante est refusée plutôt qu'écrasée, et le fichier est écrit de façon atomique.
 
 Il faut connaître les limites d'export : \texttt{attributes} ne contient que \texttt{divisions} et \texttt{time}, sans clef ni armure (key) ; \texttt{voice} et \texttt{staff} valent toujours 1, sans répartition en grande portée ; slide, pitch-bend et paroles ne sont pas exportés et sont comptés. À l'ouverture dans un logiciel externe, sa clef par défaut s'applique, si bien que les notes graves s'entassent sur des lignes supplémentaires sous une portée en clef de sol.
 
-Yeban n'a pas de vue portée intégrée. L'import a une entrée dans le menu Fichier alors que l'export est réservé à la CLI ; ne pas trouver d'export MusicXML dans le menu Fichier est donc normal.
+Yeban n'a pas de vue portée intégrée. L'import a une entrée dans le menu Fichier alors que l'export n'a pas d'entrée dans l'interface (CLI et MCP uniquement) ; ne pas trouver d'export MusicXML dans le menu Fichier est donc normal.
 
 \subsection{Exportations expérimentales vers Logic et ALS}
 

@@ -375,11 +375,11 @@ MusicXML\index{MusicXML 가져오기} 가져오기는 악보 파일을 음표로
 
 \subsection{MusicXML 내보내기: 프로젝트를 악보로 쓰기}
 
-MusicXML 내보내기는 명령줄 전용입니다: \texttt{--export-musicxml <path>}가 현재 프로젝트를 \texttt{.musicxml} 텍스트로 씁니다. 실제로 음표가 있는 들리는 MIDI 트랙이 각각 하나의 파트가 되고, 템포와 박자는 tick 0에 놓이며 템포 맵과 박자 맵은 tick마다 출력됩니다. 음소거된 배치, 오디오 트랙, master 트랙은 건너뛰어 세어지고, 루프 배치는 펼치지 않고 첫 번째 패스만 내보냅니다. 이미 있는 대상은 덮어쓰지 않고 거부하며, 파일은 원자적으로 쓰입니다.
+MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--export-musicxml <path>} 또는 MCP 도구 \texttt{yeban\_export\_musicxml}가 현재 프로젝트를 \texttt{.musicxml} 텍스트로 씁니다. 실제로 음표가 있는 MIDI 트랙이 각각 하나의 파트가 됩니다. 음소거된 배치(placement muted)는 쓰이지 않으며, 트랙 단위 mute/solo는 내보내기에 영향을 주지 않습니다. 템포와 박자는 tick 0에 놓이며 템포 맵과 박자 맵은 tick마다 출력됩니다. 오디오 트랙과 master 트랙은 건너뛰어 세어지고, 루프 배치는 펼치지 않고 첫 번째 패스만 내보냅니다. 이미 있는 대상은 덮어쓰지 않고 거부하며, 파일은 원자적으로 쓰입니다.
 
 내보내기 한계를 먼저 알아 두세요: \texttt{attributes}에는 \texttt{divisions}와 \texttt{time}만 있고 음자리표(clef)도 조표(key)도 쓰지 않습니다. \texttt{voice}와 \texttt{staff}는 항상 1이며 큰보표 분할은 없습니다. slide, pitch-bend, 가사는 내보내지 않고 세어집니다. 외부 소프트웨어에서 열면 그 기본 음자리표가 적용되어 낮은 음표가 높은음자리표 보표 아래 덧줄에 몰립니다.
 
-예반에는 내장 오선보 뷰가 없습니다. 가져오기는 파일 메뉴 항목이 있지만 내보내기는 CLI 전용이라 파일 메뉴에서 MusicXML 내보내기를 찾지 못하는 것이 정상입니다.
+예반에는 내장 오선보 뷰가 없습니다. 가져오기는 파일 메뉴 항목이 있지만 내보내기에는 GUI 항목이 없어(CLI와 MCP만 있음) 파일 메뉴에서 MusicXML 내보내기를 찾지 못하는 것이 정상입니다.
 
 \subsection{실험적인 Logic / ALS 내보내기}
 
