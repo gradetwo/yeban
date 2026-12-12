@@ -63,7 +63,7 @@ Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs 
   \node[box] (a) {Pick input};
   \node[box, right=of a] (b) {Armer + vérifier le niveau};
   \node[box, right=of b] (c) {Record / stop};
-  \node[box, right=of c] (d) {Bytes to asset pool};
+  \node[box, right=of c] (d) {Octets vers le pool d'actifs};
   \node[box, right=of d] (e) {Clip on timeline};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}}
@@ -213,7 +213,7 @@ durées de fondu en ticks ; la courbe est fixée à la loi d'égalité de puissa
 l'interface n'offre aucun contrôle pour la redessiner. Quand les fenêtres de deux clips
 adjacents se chevauchent, le rendu réalise le fondu enchaîné sur cette même courbe, à condition qu'au moins un clip de la même piste ait déjà un fondu entrant ou sortant explicite ; sinon, le recouvrement est additionné sans fondu. Un
 fondu ne change que le gain à la lecture et ne touche jamais les octets d'origine du
-pool d'assets.
+pool d'actifs.
 
 
 \subsection{Rognage et fondus}
@@ -232,7 +232,7 @@ Outre la poignée, l'interface ombre la plage du fondu entrant/sortant : la larg
 
 Les fondus enchaînés utilisent une courbe fixe à puissance égale : le fondu entrant monte en $\sqrt{t}$, le fondu sortant descend en $\sqrt{1-t}$ ; les puissances des deux sources totalisent toujours 1 sur le chevauchement. Ce n'est pas un fondu linéaire, le point médian ne perd donc pas de niveau.
 
-Les fondus ne modifient que l'enveloppe de gain, jamais les octets d'origine dans le pool d'assets.
+Les fondus ne modifient que l'enveloppe de gain, jamais les octets d'origine dans le pool d'actifs.
 
 \screenshot{ch05-audio-clip-edges}{Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées}
 

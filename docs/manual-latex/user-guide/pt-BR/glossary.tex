@@ -6,7 +6,7 @@
 
 \begin{description}
   \item[projeto] O trabalho do usuário, armazenado como um contêiner .yeban com faixas, clipes, notas, cadeias de dispositivos e ativos. 工程.
-  \item[pool de ativos] A coleção de amostras/materiais incorporada em um projeto, endereçada por hash de conteúdo. 资产池.
+  \item[pool de assets] A coleção de amostras/materiais incorporada em um projeto, endereçada por hash de conteúdo. 资产池.
   \item[hash de conteúdo] A identidade SHA-256 de um ativo no pool. 资产哈希.
   \item[faixa] Uma linha/caminho na área de arranjo, contendo clipes e uma cadeia de dispositivos. 轨道.
   \item[master bus] A faixa especial para a qual todas as faixas convergem; não gera arquivo na exportação de stems, mas é nomeada na lista de ignorados. 主总线.
@@ -82,7 +82,7 @@
   \item[arquivo de projeto] Empacotar um projeto com os materiais necessários. 工程打包.
   \item[modelo] Uma estrutura de projeto reutilizável usada em Novo a partir de Modelo ou Salvar como Modelo. 模板.
   \item[projetos recentes] A lista registrada localmente de projetos abertos recentemente. 最近打开.
-  \item[MissingSample] Uma amostra referenciada por SFZ mas ausente do pool de ativos; é registrada e a faixa é ignorada enquanto a gravação continua. 缺失样本.
+  \item[MissingSample] Um arquivo SFZ ou de amostra em disco que não é encontrado ao salvar ou exportar (não encontrado, ilegível, escape de caminho, formato não suportado), ou uma falha ao reutilizar um mapeamento de caminho antigo; registrado como sfz_missing / sample_missing, o salvamento não é recusado, e o recibo indica a quantidade de itens ausentes e o primeiro motivo. 缺失样本。
   \item[recibo] A saída de resumo medido produzida após uma operação, por exemplo um recibo de exportação de stems. 回执.
   \item[critério de teste] Verificação assertável usada na aceitação automatizada. 判据。
   \item[TUI] O ponto de entrada da interface de usuário de terminal. TUI.
