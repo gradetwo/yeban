@@ -75,7 +75,9 @@ Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs 
 
 Vous pouvez armer plusieurs pistes audio à la fois : cliquez sur le bouton « Armement (Arm) » dans l'en-tête de chaque piste, l'une après l'autre — armer une piste ne désarme pas les autres. Seules les pistes audio peuvent être armées ; armer une piste MIDI, un bus auxiliaire ou le bus master est refusé directement.
 
-Un enregistrement ne produit qu'une seule prise : il n'y a qu'un seul flux d'entrée provenant d'un seul périphérique d'entrée, et la même prise atterrit sur toutes les pistes armées — les pistes ne reçoivent pas des entrées indépendantes, mais le même audio. Les clips des pistes partagent un même identifiant de ressource et le même tick de départ.
+Un appui sur le bouton d'enregistrement n'utilise qu'un seul flux d'entrée provenant d'un seul périphérique d'entrée, et la même entrée atterrit sur toutes les pistes armées ; boucle activée, chaque tour enregistre une prise de plus (voir ci-dessous) — les pistes ne reçoivent pas des entrées indépendantes, mais le même audio. Les clips des pistes partagent un même identifiant de ressource et le même tick de départ.
+
+Boucle activée et plage valide (fin après le début), chaque tour enregistre une autre prise : les passages sont coupés à la longueur complète de la boucle, chaque passage est un WAV propre (d'abord \texttt{base.wav}, puis \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), tous pendent au clip du premier passage comme groupe de prises et les passages identiques sont dédupliqués ; avec plusieurs passages, le reçu ajoute \texttt{takes=N}. Le groupe de prises est visible dans \texttt{take\_groups} de la vue MCP et la lecture utilise la prise active, mais l'interface n'a aujourd'hui aucun contrôle de changement de prise : on ne peut pas changer dans la GUI ; sur les groupes de prises et les poses, voir le chapitre~\ref{ch:tracks-clips}.
 
 La cible est décidée selon la priorité suivante, la première correspondance gagne : pistes audio armées ; piste audio sélectionnée ; le projet ne compte qu'une seule piste audio ; sinon l'enregistrement est refusé bruyamment et ne tombe jamais silencieusement sur la première piste. Il y a trois cas de refus : le projet n'a aucune piste audio ; il y a plusieurs pistes audio mais aucune armée ni sélectionnée ; une piste armée contient déjà un clip non muet qui chevauche l'intervalle de chute — alors toute la chute est refusée, sans validation partielle. Les règles de punch\index{enregistrement punch-in/punch-out} se combinent avec le multipiste : le remplacement des anciens clips à l'intérieur de l'intervalle de punch s'applique par piste armée.
 
@@ -83,12 +85,12 @@ La cible est décidée selon la priorité suivante, la première correspondance 
 
 Les trois actions de punch---\texttt{IN}, \texttt{OUT} et Effacer (×)---se trouvent dans le menu débordant … de la barre de transport ; la barre principale n'a pas de boutons de punch propres. \texttt{IN} place le point d'entrée (punch-in) sur la tête de lecture,
 \texttt{OUT} y place le point de sortie (punch-out) ; Effacer retire les deux points d'un coup (la ligne est toujours présente ; sans point posé, elle ne fait rien). Les points font partie de la
-configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : ses ticks de début et de fin font partie de la configuration de transport du projet et sont sérialisés avec lui, mais l'interrupteur est un état de l'interface et il est réinitialisé (non restauré) à l'ouverture d'un projet ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre~\ref{ch:tracks-clips}, section « Boucle du clip ».
+configuration de transport du projet et sont enregistrés avec lui. La plage de boucle (cycle de transport) est différente de la plage de punch : ses ticks de début et de fin font partie de la configuration de transport du projet et sont sérialisés avec lui, mais la version actuelle ne restaure ni la plage ni l'interrupteur à l'ouverture d'un projet : la plage enregistrée ne s'affiche pas et ne participe pas au transport, il faut la reposer (la correction de code est suivie séparément ; ce paragraphe sera synchronisé à son atterrissage) ; la différence entre la boucle du clip et le cycle de transport est expliquée au chapitre~\ref{ch:tracks-clips}, section « Boucle du clip ».
 
 Règles d'intervalle : un intervalle de punch n'existe que si IN et OUT sont tous les
 deux posés et si OUT est après IN. IN seul ne définit pas d'intervalle de remplacement
 — la dépose ne rogne rien, ne remplace aucun ancien clip et l'enregistrement ne
-s'arrête pas tout seul. On ne peut pas poser OUT avant IN. Contraintes dans les deux sens : \textbf{R1} — en posant OUT, OUT doit être après un IN déjà posé, sinon l'appui est refusé ; \textbf{R2} — en posant IN, IN doit être avant un OUT déjà posé, sinon l'appui est refusé. Un appui refusé est expliqué dans la barre d'état et par une notification d'erreur.
+s'arrête pas tout seul ; mais la porte de départ s'applique aussi avec IN seul : la capture commence en fait au plus tardif entre le point de départ et IN, l'audio avant IN n'est pas capturé et le début du clip est poussé jusqu'à IN. Punch et boucle activés ensemble, le départ réel est de même le plus tardif des deux. On ne peut pas poser OUT avant IN. Contraintes dans les deux sens : \textbf{R1} — en posant OUT, OUT doit être après un IN déjà posé, sinon l'appui est refusé ; \textbf{R2} — en posant IN, IN doit être avant un OUT déjà posé, sinon l'appui est refusé. Un appui refusé est expliqué dans la barre d'état et par une notification d'erreur.
 
 On ne peut pas modifier les points pendant l'enregistrement : une fois le bouton
 d'enregistrement enfoncé, IN, OUT et Effacer sont tous refusés. Au démarrage, l'audio
@@ -100,7 +102,7 @@ l'enregistrement ne couvre pas tout l'intervalle, la dépose est refusée plutô
 placer une prise partielle.
 
 Les points n'ont aujourd'hui aucune représentation visible : la barre de transport déclare seulement des propriétés de ticks IN/OUT et n'affiche aucune valeur ; la règle et la vue d'arrangement ne dessinent aucune
-bande de punch.
+bande de punch. L'enregistrement en boucle a deux dégradations : si la plage de boucle est de longueur nulle ou inconvertible, ou si le départ de capture est déjà après la fin de boucle, le passage dégrade en enregistrement en un seul passage et ne coupe plus de prises par tour.
 
 \subsection{Métronome, décompte et enregistrement}
 
@@ -111,7 +113,7 @@ en barre étroite, il passe dans le menu « \ldots »). Le décompte ne compte d
 C'est aussi pourquoi il sonne même métronome coupé : lancer un enregistrement avec 1 ou 2 mesures de
 décompte produit exactement ces clics (l'hôte force un plan de métronome pour le pré-roulis puis rétablit
 l'état d'avant la prise au départ de celle-ci). Pour un clic sur chaque temps pendant l'enregistrement,
-laissez le métronome activé.
+laissez le métronome activé. Chemin de l'interrupteur : \texttt{Cmd/Ctrl+Alt+D} parcourt 0 $\to$ 1 $\to$ 2 $\to$ 0 mesures, le menu propose trois entrées (décompte : coupé / 1 mesure / 2 mesures), le défaut est 0 (coupé) et avant l'enregistrement l'interface affiche le compte à rebours en secondes restantes.
 
 La valeur elle-même est un pourcentage linéaire, pas une échelle en dB : la restitution la multiplie linéairement. À 0 le clic est muet, mais l'état de l'interrupteur du métronome ne change pas (volume et marche/arrêt sont deux champs indépendants). La valeur n'est pas éditable et il n'y a pas de curseur à glisser --- seuls les boutons $-$ et $+$ , par pas de cinq ; depuis le défaut 100, toutes les valeurs atteignables sont des multiples de cinq, une valeur comme 37 ne peut être saisie qu'à la main dans le fichier du projet, après quoi les boutons partent de cette valeur courante.
 

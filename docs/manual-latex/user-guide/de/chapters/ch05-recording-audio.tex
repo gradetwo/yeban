@@ -81,7 +81,9 @@ tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diag
 
 Mehrere Audiospuren können gleichzeitig scharf geschaltet werden: Klicken Sie dazu nacheinander auf „Aufnahmebereitschaft (Arm)“ im Spurkopf jeder Spur — das Scharfschalten einer Spur hebt die Bereitschaft der anderen nicht auf. Nur Audiospuren können scharf geschaltet werden; MIDI-Spuren, Aux-Busse und der Master-Bus werden beim Scharfschalten direkt abgelehnt.
 
-Eine Aufnahme erzeugt nur einen Take: Es gibt nur einen Eingangsstrom von einem einzigen Eingangsgerät, und derselbe Take landet auf allen scharf geschalteten Spuren — die Spuren erhalten keine unabhängigen Eingänge, sondern dasselbe Audio. Die Clips auf den Spuren teilen sich eine Asset-Kennung und denselben Start-Tick.
+Ein Druck auf die Aufnahmetaste nutzt nur einen Eingangsstrom von einem einzigen Eingangsgerät, und dieselbe Eingabe landet auf allen scharf geschalteten Spuren; bei eingeschaltetem Loop nimmt jede Runde einen weiteren Take auf (siehe unten) — die Spuren erhalten keine unabhängigen Eingänge, sondern dasselbe Audio. Die Clips auf den Spuren teilen sich eine Asset-Kennung und denselben Start-Tick.
+
+Bei eingeschaltetem Loop und gültigem Bereich (Ende nach Start) nimmt jede Runde einen weiteren Take auf: Die Durchgänge werden auf die volle Loop-Länge geschnitten, jeder Durchgang ist eine eigene WAV (zuerst \texttt{base.wav}, dann \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), alle Durchgänge hängen als Take-Gruppe am Clip des ersten Durchgangs, und identische Durchgänge werden dedupliziert; bei mehreren Durchgängen hängt die Quittung \texttt{takes=N} an. Die Take-Gruppe ist über \texttt{take\_groups} in der MCP-Ansicht sichtbar und die Wiedergabe nutzt den aktiven Take, aber die Oberfläche hat derzeit keine Take-Umschaltung --- Takes lassen sich in der GUI nicht wechseln; zu Take-Gruppen und Platzierungen siehe Kapitel~\ref{ch:tracks-clips}.
 
 Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer gewinnt: scharf geschaltete Audiospuren; die ausgewählte Audiospur; das Projekt hat genau eine Audiospur; andernfalls wird die Aufnahme lautstark abgelehnt und landet niemals stillschweigend auf der ersten Spur. Es gibt drei Ablehnungsfälle: Das Projekt hat keine Audiospur; es gibt mehrere Audiospuren, aber keine ist scharf geschaltet und keine ausgewählt; eine scharf geschaltete Spur hat bereits einen nicht stummgeschalteten Clip im Landungsintervall — dann wird die gesamte Landung abgelehnt, ohne Teil-Commit. Punch-Regeln lassen sich mit Mehrspur kombinieren: Das Ersetzen alter Clips innerhalb des Punch-Intervalls wird pro scharf geschalteter Spur angewendet.
 
@@ -90,12 +92,12 @@ Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer g
 Die drei Punch-Aktionen---\texttt{IN}, \texttt{OUT} und Löschen (×)---liegen im …-Überlaufmenü der Transportleiste; die Transportleiste selbst hat keine eigenen Punch-Tasten.
 \texttt{IN} setzt den Punch-in\index{Punch-in / Punch-out} an der Abspielposition, \texttt{OUT} den Punch-out;
 Löschen entfernt beide Marken auf einmal (die Zeile ist immer vorhanden und ohne gesetzte Marke ein Leerlauf). Die Marken gehören zur Transportkonfiguration des Projekts und werden
-mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Seine Start-/End-Ticks liegen in der Transportkonfiguration des Projekts und werden mit ihm serialisiert, der Ein-/Aus-Schalter ist jedoch Oberflächenzustand und wird beim Öffnen eines Projekts zurückgesetzt statt wiederhergestellt; den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel~\ref{ch:tracks-clips}, Abschnitt „Clip-Loop“.
+mit ihm gespeichert. Der Loop-Bereich (Transport-Loop) ist etwas anderes als das Punch-Intervall: Seine Start-/End-Ticks liegen in der Transportkonfiguration des Projekts und werden mit ihm serialisiert, die aktuelle Version stellt beim Öffnen eines Projekts aber weder den Bereich noch den Schalter wieder her: Der gespeicherte Bereich wird nicht angezeigt und nimmt nicht am Transport teil, er muss neu gesetzt werden (eine Code-Korrektur läuft separat; dieser Absatz wird nach deren Landung synchronisiert); den Unterschied zwischen Clip-Loop und Transport-Loop erklärt Kapitel~\ref{ch:tracks-clips}, Abschnitt „Clip-Loop“.
 
 Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
 und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
 weder zugeschnitten noch ein alter Clip ersetzt, und die Aufnahme stoppt nicht von
-selbst. OUT lässt sich nicht vor IN setzen. Zwei Richtungen: \textbf{R1} — beim Setzen von OUT muss OUT nach einem bereits gesetzten IN liegen, sonst wird der Tastendruck abgelehnt; \textbf{R2} — beim Setzen von IN muss IN vor einem bereits gesetzten OUT liegen, sonst wird der Tastendruck abgelehnt. Ein abgewiesener Tastendruck wird in der Statusleiste und mit einer Fehlermeldung erklärt.
+selbst; die Startschranke gilt aber auch bei IN allein: Die Aufnahme beginnt tatsächlich am späteren der beiden Punkte (Aufnahmestart und IN), Audio vor IN wird nicht aufgenommen, und der Clip-Anfang wird auf IN geschoben. Sind Punch und Loop beide an, ist der tatsächliche Aufnahmestart ebenfalls der spätere der beiden Punkte. OUT lässt sich nicht vor IN setzen. Zwei Richtungen: \textbf{R1} — beim Setzen von OUT muss OUT nach einem bereits gesetzten IN liegen, sonst wird der Tastendruck abgelehnt; \textbf{R2} — beim Setzen von IN muss IN vor einem bereits gesetzten OUT liegen, sonst wird der Tastendruck abgelehnt. Ein abgewiesener Tastendruck wird in der Statusleiste und mit einer Fehlermeldung erklärt.
 
 Während der Aufnahme lassen sich die Marken nicht ändern: Sobald die Aufnahmetaste
 gedrückt ist, werden IN, OUT und Löschen abgelehnt. Beim Aufnahmestart wird Audio vor
@@ -106,7 +108,7 @@ Rückgängigmachen stellt sie wieder her), und Audio außerhalb des Intervalls w
 abgelegt. Deckt die Aufnahme nicht das ganze Intervall ab, wird das Ablegen
 verweigert, statt einen Teil-Take abzulegen.
 
-Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste deklariert nur IN/OUT-Tick-Eigenschaften und zeigt keine Tick-Anzeige; Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.
+Punch-Marken haben derzeit keine sichtbare Darstellung: Die Transportleiste deklariert nur IN/OUT-Tick-Eigenschaften und zeigt keine Tick-Anzeige; Lineal und Arrangement-Ansicht zeichnen kein Punch-Band. Die Loop-Aufnahme hat zwei Degradationen: Ist der Loop-Bereich null lang oder nicht umrechenbar, oder liegt der Aufnahmestart bereits hinter dem Loop-Ende, degradiert der Durchgang zur Einmalaufnahme und schneidet keine Takes pro Runde mehr.
 
 \subsection{Metronom, Count-in und Aufnahme}
 
@@ -116,7 +118,7 @@ Bereich 0--100, Vorgabe 100; bei schmaler Leiste im „\ldots“-Popup). Der Cou
 \textbf{vor} der Aufnahme; die normale Wiedergabe zählt nie, weil er der Vorlauf einer Aufnahme ist.
 Deshalb klickt er auch bei ausgeschaltetem Metronom: Ein Start mit 1 oder 2 Takten Count-in spielt genau
 diese Klicks (der Host erzwingt dafür einen Metronom-Plan und stellt den Zustand vor der Aufnahme beim
-Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Klick will, lässt das Metronom an.
+Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Klick will, lässt das Metronom an. Schaltweg: \texttt{Cmd/Ctrl+Alt+D} wechselt zyklisch 0 $\to$ 1 $\to$ 2 $\to$ 0 Takte, das Menü bietet drei Einträge (Count-in: aus / 1 Takt / 2 Takte), die Vorgabe ist 0 (aus), und vor Aufnahmestart zeigt die Oberfläche einen Countdown der verbleibenden Sekunden.
 
 Die Anzeige selbst ist ein linearer Prozentwert, keine dB-Skala: die Klangseite multipliziert ihn linear hinein. Bei 0 ist der Klick stumm, der Schaltzustand des Metronoms bleibt aber unverändert (Lautstärke und Ein/Aus sind zwei unabhängige Felder). Die Anzeige ist nicht editierbar, es gibt keinen ziehbaren Regler --- nur die Tasten $-$ und $+$ mit je fünf Schritten; vom Standard 100 aus sind alle erreichbaren Werte Vielfache von fünf, ein Wert wie 37 lässt sich nur von Hand in der Projektdatei setzen, danach schreiten die Tasten von diesem aktuellen Wert aus.
 

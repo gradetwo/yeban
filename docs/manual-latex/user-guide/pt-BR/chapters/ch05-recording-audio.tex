@@ -81,7 +81,9 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 
 É possível armar\index{armar gravação} várias faixas de áudio ao mesmo tempo: pressione o botão «R» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.
 
-Uma gravação produz apenas um take: há uma única corrente de entrada de um único dispositivo de entrada, e o mesmo take cai em todas as faixas armadas — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.
+Um toque no botão de gravação usa uma única corrente de entrada de um único dispositivo de entrada, e a mesma entrada cai em todas as faixas armadas; com o loop ligado, cada volta grava um take a mais (ver abaixo) — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.
+
+Com o loop ligado e intervalo válido (fim depois do início), cada volta grava outro take: as passadas são cortadas no comprimento inteiro do loop, cada passada é um WAV próprio (primeiro \texttt{base.wav}, depois \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), todas pendem no clipe da primeira passada como grupo de takes e passadas idênticas são deduplicadas; com várias passadas o recibo acrescenta \texttt{takes=N}. O grupo de takes aparece em \texttt{take\_groups} da vista MCP e a reprodução usa o take ativo, mas a interface hoje não tem controle para trocar de take: não dá para trocar na GUI; sobre grupos de takes e colocações, ver o Capítulo~\ref{ch:tracks-clips}.
 
 O destino é decidido pela seguinte prioridade, vence a primeira coincidência: faixas de áudio armadas; a faixa de áudio selecionada; o projeto tem exatamente uma faixa de áudio; caso contrário a gravação é recusada com um aviso e nunca cai silenciosamente na primeira faixa. Há três casos de recusa: o projeto não tem faixas de áudio; há várias faixas de áudio, mas nenhuma armada nem selecionada; alguma faixa armada já tem um clip sem mudo que se sobrepõe ao intervalo de queda — então toda a queda é recusada, sem confirmação parcial. As regras de punch\index{gravação punch-in/out} combinam com a multipista: a substituição de clips antigos dentro do intervalo de punch é aplicada por cada faixa armada.
 
@@ -90,11 +92,11 @@ O destino é decidido pela seguinte prioridade, vence a primeira coincidência: 
 As três ações de punch---\texttt{IN}, \texttt{OUT} e Limpar (×)---ficam no menu excedente … da barra de transporte; a barra principal não tem botões de punch próprios.
 \texttt{IN} marca a posição atual de reprodução como ponto de entrada (punch-in),
 \texttt{OUT} como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez (a linha está sempre presente; sem marcas, não faz nada). As marcas fazem parte da configuração de
-transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: seus ticks de início e fim ficam na configuração de transporte do projeto e são serializados com ele, mas o interruptor é estado da interface e é redefinido (não restaurado) ao abrir um projeto; a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo~\ref{ch:tracks-clips}, seção «Loop de clipe».
+transporte do projeto e são salvas com ele. O intervalo de loop (ciclo de transporte) é diferente do intervalo de punch: seus ticks de início e fim ficam na configuração de transporte do projeto e são serializados com ele, mas a versão atual não restaura nem o intervalo nem o interruptor ao abrir um projeto: o intervalo salvo não é exibido nem participa do transporte, é preciso marcá-lo de novo (a correção de código vai em outra tarefa; este parágrafo será sincronizado quando ela aterrissar); a diferença entre o loop de clipe e o ciclo de transporte é explicada no Capítulo~\ref{ch:tracks-clips}, seção «Loop de clipe».
 
 Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
 posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
-corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha.
+corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha; mas a porta de início continua valendo só com IN: a captura começa de fato no mais tardio entre o ponto de início e IN, o áudio antes de IN não é capturado e o início do clipe é empurrado até IN. Com punch e loop juntos, o início real da gravação é igualmente o mais tardio dos dois.
 Não dá para marcar OUT antes de IN. Restrições nos dois sentidos: \textbf{R1} — ao marcar OUT, OUT precisa ser posterior a um IN já marcado; caso contrário, o toque é recusado; \textbf{R2} — ao marcar IN, IN precisa ser anterior a um OUT já marcado; caso contrário, o toque é recusado. Um toque rejeitado é explicado na barra de status e por um aviso de erro.
 
 As marcas não podem ser alteradas durante a gravação: depois do botão de gravação
@@ -105,7 +107,7 @@ intervalo são substituídos pela mesma ação (um único desfazer os restaura) 
 fora do intervalo não é depositado. Se a gravação não cobre todo o intervalo, o
 depósito é recusado em vez de depositar uma tomada parcial. Se um clip antigo só sobrepõe parcialmente o intervalo de punch, o depósito inteiro também é recusado (\texttt{PunchPartialOverlap}): não há substituição parcial nem corte do clip antigo.
 
-As marcas hoje não têm representação visível: a barra de transporte apenas declara propriedades de ticks de IN e OUT e não mostra leitura de ticks; a régua e a vista de arranjo não desenham nenhuma faixa de punch.
+As marcas hoje não têm representação visível: a barra de transporte apenas declara propriedades de ticks de IN e OUT e não mostra leitura de ticks; a régua e a vista de arranjo não desenham nenhuma faixa de punch. A gravação em loop tem duas degradações: se o intervalo de loop tem comprimento zero ou não pode ser convertido, ou se o início da captura já passou do fim do loop, a passada degrada para gravação de uma só passada e não corta mais takes por volta.
 
 \subsection{Metrônomo, contagem de entrada e gravação}
 
@@ -116,7 +118,7 @@ padrão 100; em barra estreita vai para o menu «\ldots»). A contagem de entrad
 Por isso ela soa mesmo com o metrônomo desligado: iniciar uma gravação com 1 ou 2 compassos de
 contagem produz 4–8 cliques em 4/4 — um por tempo (1 compasso = 4 cliques, 2 compassos = 8) (o host força um plano de metrônomo para o pré-roll e
 restaura o estado anterior ao começar a tomada). Para ter um clique em cada tempo durante a gravação,
-deixe o metrônomo ligado.
+deixe o metrônomo ligado. Caminho do interruptor: \texttt{Cmd/Ctrl+Alt+D} percorre 0 $\to$ 1 $\to$ 2 $\to$ 0 compassos, o menu oferece três itens (contagem de entrada: desligada / 1 compasso / 2 compassos), o padrão é 0 (desligada) e antes de gravar a interface mostra a contagem regressiva dos segundos restantes.
 
 A própria leitura é uma porcentagem linear, não uma escala em dB: a reprodução a multiplica linearmente. Em 0 o clique fica em silêncio, mas o estado do interruptor do metrônomo não muda (volume e liga/desliga são dois campos independentes). A leitura não é editável e não há controle deslizante para arrastar --- só os botões $-$ e $+$ , de cinco em cinco; partindo do padrão 100, todos os valores alcançáveis são múltiplos de cinco, então um valor como 37 só pode ser escrito à mão no arquivo do projeto, e depois os botões passam a andar a partir desse valor atual.
 

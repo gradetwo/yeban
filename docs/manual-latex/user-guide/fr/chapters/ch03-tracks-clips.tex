@@ -266,7 +266,7 @@ est déterminé uniquement par la référence dans les \texttt{slots} de \texttt
 la clé est l'ID de piste, la valeur une pose existante sur cette piste. La cellule affiche
 le nom du clip vers lequel pointe la pose ; sans référence, elle affiche « Emplacement
 vide ». Les emplacements stockent des références, pas des copies : position, longueur,
-mute et groupe de prises n'ont qu'une seule source dans la pose. La validation du projet
+mute et groupe de prises n'ont qu'une seule source dans la pose. Les prises de l'enregistrement en boucle pendent au clip du premier passage comme groupe de prises (voir le chapitre~\ref{ch:recording-audio}) ; l'interface ne peut aujourd'hui pas changer de prise. La validation du projet
 exige que la piste existe, que la pose appartienne à cette piste et que l'entrée du pool
 de clips existe. L'interface actuelle n'offre pas d'entrée par glisser-déposer pour
 charger un emplacement.

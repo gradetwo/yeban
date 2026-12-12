@@ -85,7 +85,9 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 
 You can arm several audio tracks at once: click the Arm button in each track's header, one by one --- arming one track does not disarm the others. Only audio tracks can be armed; arming a MIDI track, an aux bus, or the master bus is refused outright.
 
-One recording produces a single take: there is only one input stream from a single input device, and the same take lands on every armed track --- the tracks do not get independent inputs, they get the same audio. The clips on the tracks share one asset id and the same start tick.
+One press of the record button uses a single input stream from a single input device, and the same input lands on every armed track; with the loop on, each pass around the loop records one more take (see below) --- the tracks do not get independent inputs, they get the same audio. The clips on the tracks share one asset id and the same start tick.
+
+With the loop on and a valid range (end after start), every pass around the loop records another take: passes are cut at the full loop length, each pass is its own WAV (first \texttt{base.wav}, then \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), all passes hang on the first pass's clip as a take group, and identical passes are deduplicated; with multiple passes the receipt appends \texttt{takes=N}. The take group is visible through the MCP view's \texttt{take\_groups} and playback uses the active take, but the interface currently has no take-switching control --- takes cannot be switched in the GUI; for take groups and placements see Chapter~\ref{ch:tracks-clips}.
 
 The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval --- then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track.
 
@@ -94,11 +96,11 @@ The landing target is decided by the following priority, first match wins: armed
 The three punch\index{punch-in / punch-out recording} actions---\texttt{IN}, \texttt{OUT} and Clear (×)---live in the transport bar's … overflow menu; the main transport strip has no separate punch buttons.
 \texttt{IN} records the current playhead as the punch-in point, \texttt{OUT} records it
 as the punch-out point; Clear removes both markers at once (the row is always present; with no markers it is a no-op). The markers are part of the project's transport configuration and are
-saved with the project. The loop range (transport cycle) is different from the punch range: its start/end ticks live in the project transport configuration and are serialized with the project, while the on/off switch is interface state and is reset, not restored, when a project opens; the difference between clip loop and transport cycle is explained in Chapter~\ref{ch:tracks-clips}, the “Clip Loop” section.
+saved with the project. The loop range (transport cycle) is different from the punch range: its start/end ticks live in the project transport configuration and are serialized with the project, but the current version restores neither the range nor the switch when a project opens: the saved range is not shown and does not take part in transport, so it must be set again (a code fix is tracked separately; this paragraph will be synced when it lands); the difference between clip loop and transport cycle is explained in Chapter~\ref{ch:tracks-clips}, the “Clip Loop” section.
 
 Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
-interval trimming or old-clip replacement and recording does not stop by itself. OUT
+interval trimming or old-clip replacement and recording does not stop by itself; but the start gate still applies with IN alone: capture actually starts at the later of the record start point and IN, audio before IN is not captured, and the clip start is pushed to IN. With punch and loop both on, the actual record start is likewise the later of the two. OUT
 cannot be set before IN. Two-way constraints: \textbf{R1} — when setting OUT, OUT must be later than an existing IN, otherwise the press is refused; \textbf{R2} — when setting IN, IN must be earlier than an existing OUT, otherwise the press is refused. A rejected press is explained in the status bar and an error toast.
 
 Markers cannot be changed while recording: once the record button is pressed, IN, OUT
@@ -109,7 +111,7 @@ undo step restores them), and audio outside the interval is not placed. If the
 recording does not cover the whole interval, landing is refused rather than placing a
 partial take.
 
-Markers currently have no visible representation in the interface: the transport bar only declares IN/OUT tick properties and renders no readout; the ruler and arrangement view draw no punch band.
+Markers currently have no visible representation in the interface: the transport bar only declares IN/OUT tick properties and renders no readout; the ruler and arrangement view draw no punch band. Loop recording has two degradations: when the loop range is zero-length or cannot be converted, or when the capture start is already past the loop end, the pass degrades to single-pass recording and no longer cuts per-pass takes.
 
 \subsection{Metronome, count-in and recording}
 
@@ -120,7 +122,7 @@ The count-in counts bars only \textbf{before} recording; normal playback never c
 is the count-in before a take. That is also why the clicks still sound when the metronome switch is off:
 starting a recording with a 1- or 2-bar count-in plays exactly that many clicks (the host forces a
 metronome plan for the pre-roll and restores the pre-recording state when the take starts).
-To have a click on every beat while recording, leave the metronome switch on.
+To have a click on every beat while recording, leave the metronome switch on. Switch path: \texttt{Cmd/Ctrl+Alt+D} cycles 0 $\to$ 1 $\to$ 2 $\to$ 0 bars, the menu offers three items (count-in: off / 1 bar / 2 bars), the default is 0 (off), and before recording starts the interface shows a remaining-seconds countdown.
 
 The readout itself is a linear percentage, not a dB scale: the sounding side multiplies it in linearly. Setting it to 0 silences the click, but the metronome switch state stays as it was (volume and the switch are two independent fields). The readout box is not editable and there is no draggable slider --- only the $-$ / $+$ buttons, five steps each; starting from the default 100 every reachable value is a multiple of five, so a value such as 37 can only be typed into the project file by hand, after which the buttons step from that current value.
 

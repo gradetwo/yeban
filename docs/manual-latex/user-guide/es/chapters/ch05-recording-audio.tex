@@ -82,7 +82,9 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 
 Se pueden armar varias pistas de audio\index{armado de grabación (record arm)} a la vez: pulse el botón «Armado (Arm)» en la cabecera de cada pista, una por una; armar una pista no desarma las demás. Solo las pistas de audio se pueden armar; armar una pista MIDI, un bus auxiliar o el bus maestro se rechaza con un aviso (solo las pistas de audio admiten la preparación de grabación) y no cambia nada.
 
-Una grabación produce una sola toma: hay una única corriente de entrada de un solo dispositivo de entrada, y la misma toma cae en todas las pistas armadas — las pistas no reciben entradas independientes, sino el mismo audio. Los clips de las pistas comparten un mismo identificador de recurso y el mismo tick de inicio.
+Una pulsación del botón de grabación usa una única corriente de entrada de un solo dispositivo de entrada, y la misma entrada cae en todas las pistas armadas; con el bucle activado, cada vuelta graba una toma más (véase abajo) — las pistas no reciben entradas independientes, sino el mismo audio. Los clips de las pistas comparten un mismo identificador de recurso y el mismo tick de inicio.
+
+Con el bucle activado y un intervalo válido (fin posterior al inicio), cada vuelta graba otra toma: las pasadas se cortan a la longitud completa del bucle, cada pasada es un WAV propio (primero \texttt{base.wav}, luego \texttt{base-take-2.wav}, \texttt{base-take-3.wav}, \ldots), todas cuelgan del clip de la primera pasada como grupo de tomas y las pasadas idénticas se deduplican; con varias pasadas el recibo añade \texttt{takes=N}. El grupo de tomas se ve en \texttt{take\_groups} de la vista MCP y la reproducción usa la toma activa, pero la interfaz no tiene hoy control para cambiar de toma: no se puede cambiar en la GUI; sobre grupos de tomas y colocaciones, véase el capítulo~\ref{ch:tracks-clips}.
 
 El destino se decide por la siguiente prioridad, gana la primera coincidencia: pistas de audio armadas; la pista de audio seleccionada; el proyecto tiene exactamente una pista de audio; en caso contrario la grabación se rechaza con un aviso y nunca cae silenciosamente en la primera pista. Hay tres casos de rechazo: el proyecto no tiene pistas de audio; hay varias pistas de audio pero ninguna armada ni seleccionada; alguna pista armada ya tiene un clip sin silenciar que se solapa con el intervalo de caída — entonces se rechaza toda la caída, sin confirmación parcial. Las reglas de punch se combinan con la multipista: el reemplazo de clips antiguos dentro del intervalo de punch se aplica por cada pista armada.
 
@@ -90,12 +92,12 @@ El destino se decide por la siguiente prioridad, gana la primera coincidencia: p
 
 Las tres acciones de punch\index{grabación punch (punch in/out)}---\texttt{IN}, \texttt{OUT} y Borrar (×)---están en el menú desbordante … de la barra de transporte; la barra principal no tiene botones de punch propios. \texttt{IN} marca la posición actual del cursor como punto de entrada
 (punch-in), \texttt{OUT} como punto de salida (punch-out); Borrar quita ambas marcas a la vez (la fila está siempre presente; sin marcas, no hace nada). Las marcas forman parte de la
-configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: sus ticks de inicio y fin están en la configuración de transporte del proyecto y se serializan con él, pero el interruptor es estado de la interfaz y se reinicia (no se restaura) al abrir un proyecto; la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo~\ref{ch:tracks-clips}, sección «Bucle de clip».
+configuración de transporte del proyecto y se guardan con él. El intervalo de bucle (ciclo de transporte) es distinto del intervalo de punch: sus ticks de inicio y fin están en la configuración de transporte del proyecto y se serializan con él, pero la versión actual no restaura ni el intervalo ni el interruptor al abrir un proyecto: el intervalo guardado no se muestra ni participa en el transporte, hay que volver a marcarlo (la corrección de código va en otra tarea; este párrafo se sincronizará cuando aterrice); la diferencia entre el bucle de clip y el ciclo de transporte se explica en el capítulo~\ref{ch:tracks-clips}, sección «Bucle de clip».
 
 Reglas del intervalo: solo hay intervalo de punch cuando IN y OUT están marcados y OUT
 es posterior a IN. Solo IN no define un intervalo de sustitución: al depositar no se
 recorta el intervalo ni se sustituyen clips antiguos, y la grabación no se detiene
-sola. No se puede marcar OUT antes que IN. Restricciones en ambos sentidos: \textbf{R1} — al marcar OUT, OUT debe ser posterior a un IN ya marcado; en caso contrario, la pulsación se rechaza; \textbf{R2} — al marcar IN, IN debe ser anterior a un OUT ya marcado; en caso contrario, la pulsación se rechaza. Una pulsación rechazada se explica en la barra de estado y con un aviso de error.
+sola; pero la puerta de inicio sigue activa con solo IN: la captura empieza de hecho en el más tardío entre el punto de inicio y IN, el audio anterior a IN no se captura y el inicio del clip se empuja hasta IN. Con punch y bucle a la vez, el inicio real de grabación es igualmente el más tardío de los dos. No se puede marcar OUT antes que IN. Restricciones en ambos sentidos: \textbf{R1} — al marcar OUT, OUT debe ser posterior a un IN ya marcado; en caso contrario, la pulsación se rechaza; \textbf{R2} — al marcar IN, IN debe ser anterior a un OUT ya marcado; en caso contrario, la pulsación se rechaza. Una pulsación rechazada se explica en la barra de estado y con un aviso de error.
 
 Las marcas no se pueden cambiar durante la grabación: una vez pulsado el botón de
 grabación, IN, OUT y Borrar se rechazan. Al empezar, el audio anterior al punch-in no
@@ -105,7 +107,7 @@ con la misma acción (un solo paso de deshacer los restaura) y el audio fuera de
 intervalo no se deposita. Si la grabación no cubre todo el intervalo, el depósito se
 rechaza en lugar de depositar una toma parcial.
 
-Las marcas no tienen hoy representación visible: la barra de transporte solo declara propiedades de ticks de IN y OUT y no muestra ninguna lectura; la regla y la vista de arreglo no dibujan ninguna banda de punch.
+Las marcas no tienen hoy representación visible: la barra de transporte solo declara propiedades de ticks de IN y OUT y no muestra ninguna lectura; la regla y la vista de arreglo no dibujan ninguna banda de punch. La grabación en bucle tiene dos degradaciones: si el intervalo de bucle tiene longitud cero o no se puede convertir, o si el inicio de captura ya pasó el fin del bucle, la pasada degrada a grabación de una sola pasada y ya no corta tomas por vuelta.
 
 \subsection{Metrónomo, cuenta previa y grabación}
 
@@ -116,7 +118,8 @@ valor por defecto 100; en barra estrecha pasa al menú «\ldots»). La cuenta pr
 Por eso también suena con el metrónomo apagado: iniciar una grabación con 1 o 2 compases de cuenta
 previa produce 4–8 clics en 4/4 — uno por pulso (1 compás = 4 clics, 2 compases = 8) (el host fuerza un plan de metrónomo para el pre-roll y restaura
 el estado anterior al empezar la toma). Para tener un clic en cada pulso durante la grabación, deje el
-metrónomo encendido.
+metrónomo encendido. Para tener un clic en cada pulso durante la grabación, deje el
+metrónomo encendido. Ruta del interruptor: \texttt{Cmd/Ctrl+Alt+D} recorre 0 $\to$ 1 $\to$ 2 $\to$ 0 compases, el menú ofrece tres opciones (cuenta previa: apagada / 1 compás / 2 compases), el valor por defecto es 0 (apagada) y antes de grabar la interfaz muestra la cuenta atrás en segundos restantes.
 
 La lectura en sí es un porcentaje lineal, no una escala en dB: la reproducción lo multiplica linealmente. A 0 el clic queda en silencio, pero el estado del interruptor del metrónomo no cambia (volumen y encendido/apagado son dos campos independientes). La lectura no es editable y no hay deslizador que arrastrar --- solo los botones $-$ y $+$ , de cinco en cinco; partiendo del valor por defecto 100 todos los valores alcanzables son múltiplos de cinco, así que un valor como 37 solo se puede escribir a mano en el archivo del proyecto, y después los botones parten de ese valor actual.
 

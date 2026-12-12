@@ -276,7 +276,7 @@ Each cell is a (scene, track) slot. Whether a slot is occupied is determined onl
 \texttt{slots} reference in \texttt{SceneV3}: the key is a track id and the value is an
 existing placement on that track; the cell shows the clip name the placement points to,
 and shows Empty slot when there is no reference. Slots store references, not copies:
-timing, length, mute and take group still have one source of truth in the placement.
+timing, length, mute and take group still have one source of truth in the placement. Multi-pass loop-recording takes hang on the first pass's clip as a take group (see Chapter~\ref{ch:recording-audio}); the interface currently cannot switch takes.
 Project validation requires the track to exist, the placement to belong to that track, and
 the clip-pool entry to exist. The current UI has no drag-to-load entry for slots.
 
