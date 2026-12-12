@@ -192,6 +192,29 @@ uma fonte ainda precisa de tanto espaço no todo. Se duas faixas se
 mascaram, resolva com pan, nível ou arranjo primeiro; o EQ é apenas uma
 ferramenta.
 
+\section{Comparação de decisão: EQ antes ou depois da compressão}
+
+Na mesma voz, EQ primeiro e compressão primeiro soam e se comportam de forma diferente. Não há uma única ordem correta, apenas qual problema é resolvido primeiro. Decida se o problema principal é mascaramento ou dinâmica, e depois faça A/B.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência do setor e fundamento} & \textbf{Entrada no Yeban} \\
+\midrule
+EQ corretivo, depois compressão & Primeiro removem-se mascaramento e ressonâncias; o compressor vê um sinal mais limpo e seu julgamento de limiar é mais confiável. & Perde-se alguma energia antes da dinâmica; após a compressão podem surgir novos picos e é preciso ouvir de novo. & Comum na mixagem pop: EQ subtrativo antes da dinâmica; o fundamento é a separação difundida entre correção e controle dinâmico. & Rack: instale primeiro o EQ, depois o Compressor; verifique a ordem real da cadeia. \\
+Compressão, depois EQ de tom & Os picos são controlados antes dos realces, de modo que movimentos posteriores de EQ não voltam a disparar o compressor. & A compressão muda o equilíbrio espectral; um EQ posterior pode sobrecompensar. & Comum em barramentos e material denso: controlar a dinâmica antes de dar forma; o fundamento é a prática de barramento/masterização. & Instale primeiro o Compressor, depois o EQ; use os botões subir/descer do rack para reordenar a cadeia e compare. \\
+Duas etapas de EQ & Uma etapa corrige problemas e outra dá forma ao tom; diagnóstico e reversão ficam claros. & Dois EQ, mais parâmetros e uma cadeia de inspeção mais longa. & Comum na mixagem profissional: EQ corretivo e de tom como etapas separadas; o fundamento é o ensino e a prática padrão de EQ. & Vários EQ em uma pista; o segundo trata só do tom, não do reparo de picos. \\
+\bottomrule
+\end{tabular}
+\caption{Ordem de EQ e compressão (três colocações)}
+\label{tab:mix-eq-order}
+\end{table}
+
+\noindent\textbf{Conclusão: resolva primeiro o problema principal e depois escolha o segundo dispositivo; não faça uma curva fazer correção, forma e controle de picos ao mesmo tempo.}
+
 \section{Limites e erros comuns}
 
 \begin{itemize}

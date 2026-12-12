@@ -163,6 +163,10 @@ GUI/TUI のドラム生成は常に新しいドラムトラックを作成しま
 
 \paragraph{トリガー確率、MCP パラメータ、ノート単位の細分}
 ノートにはトリガー確率 \texttt{probability}（0--1）があります。未設定（None）は常に鳴り、0 は決して鳴らず、中間の値はプロジェクトシード \texttt{project.rng\_seed} とノートの同一性による決定的ハッシュで判定されるため、同じプロジェクトの再生／書き出しは毎回同じで再現可能です。界面に確率のコントロールはなく、MCP でノートを書くときにのみ設定できます。MCP \texttt{yeban\_generate\_drum\_pattern} のパラメータ面：\texttt{style} は必須（内蔵スタイル id 26 種）、\texttt{loop} は 8 つのフレーズロール（intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase、既定 main\_a）から一つを選び、\texttt{complexity} 0--100（既定 50）、\texttt{intensity} 0--100（既定 80）、\texttt{swingPermille} 500--1000（既定はスタイルの固定値）、\texttt{bars} 1--16（既定 4）、\texttt{fill} は既定でオン、\texttt{startTick} 既定 0、\texttt{trackId} 未指定なら新しいドラムトラックを作り、\texttt{autoMerge} は既定では提案を作るだけです。シードの既定は二つの異なる源を持ちます。ダイアログで空欄ならプロジェクトシードを使い、MCP で \texttt{seed} を省略すると 0 になります。ステップグリッドはセルのオン／オフしかできず、ベロシティ、ratchet、tier は変えられません。ノート単位の \texttt{ratchet} は 1..=16（未設定は 1 と同等）で、上限 8 のプリセットのステップセル ratchet とは別のフィールドです。\texttt{microTimingTicks} は $\pm$240 tick（未設定は 0 と同等）です。
+\subsection{ドラムステップグリッド（既存パターンの編集）}
+  \item \textbf{1行 = 1ドラムレーン（1つのGMキー）。} グリッド左側の各行はプリセットフレーズの1レーンで、行ラベルはそのGMキーのボイス名です。
+  \item \textbf{1ページ = 1小節 $\times$ 16の16分ステップ。} 各ページはちょうど16セルです（\texttt{GRID\_STEPS\_PER\_BAR = 16}）。1ステップは240ティック（960 PPQ、4/4）です。ダイアログタイトル「小節 N / M」がページ表示です。
+  \item \textbf{パターン長 1..=16 は配置／再生ウィンドウだけを変えます。} 短くしてもクリッププールからノートは削除されず、再び長くすると切り取られたステップが戻ります。
 
 \section{Yeban にないもの}
 
