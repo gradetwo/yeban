@@ -647,6 +647,8 @@ SFZ 扩展 CC 有四个具名常量，取值都大于 127，属 SFZ/ARIA 扩展�
 一处容易误读的说法在这里澄清：拖片段边缘只改它的时间范围与播放区间，不会改弹性比或音高；
 要改弹性与移调，请用检查器里那张卡片。
 
+\textbf{探针力度、批处理出口与 \texttt{*silence} 口径}：力度层由 \texttt{lovel}/\texttt{hivel} 界定，缺省分别为 0 与 127。装载前探针只用单一力度 100 与轮替 occurrence 0 试音：只有 \texttt{lovel=101..=127} 的层在探针下会报不发声，这只回答该力度、该轮替片会不会发声，不代表真实音色在其它力度下无声。采样库有两条批处理出口（均不开窗口）：\texttt{--edit-samples} 须配 \texttt{--sample-edit-out}，逐采样测基频、校正到 $\pm$0.5 音分、合成 mf/f 伪造力度层、按目标 RMS 归一（\texttt{--sample-edit-rms} 缺省 $-18$ dBFS）、原子落盘，测不到基频或偏离超一个八度的采样逐个跳过并记入报告、不中止整批；\texttt{--slice-audio} 须配 \texttt{--slice-out}，把一段音频按 onset 切成采样器 region，含 tape/shift/stretch 三种变形，产物为每片一段 WAV 加一份 SFZ。区域数与缺失数口径不同源：\texttt{regions} 报引擎摊平的全部区域数（静音区计入），缺失样本引用计数排除 \texttt{*silence}，两数不可直接相减。\texttt{sample=*silence} 是合法的内建静音伪样本：装载时显式跳过、不计入缺失、也不触发缺样本拒装；这与引用不存在的文件是两种结果，后者才计入缺失并可能拒装。
+
 \section{播放头与视图跟随}
 
 播放头的位置由引擎读数决定，视图怎么跟是另一层策略：引擎每帧发布 \texttt{transport.position\_ticks}（音频时钟），编曲区只按这个读数画竖线、并按策略滚动。两层分开的好处是——视图滚动与定位显示只是让视图重新对齐。但要分清停法：\texttt{Space} 的停住/暂停保留播放头位置；显式 Stop 按钮会停止并回到 0；\texttt{Enter}/归零也回到 \texttt{001.01.000}。保存工程时记录当前播放头 tick；重新打开工程会恢复到该位置；新工程或没有记录时从 0 开始。
@@ -723,7 +725,7 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 \textbf{命令行没有冻结开关：}CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或反弹（bounce）开关；冻结与解冻只能用上文的 GUI 菜单、FRZ 按钮或 MCP 工具。脚本里不要臆造这类参数，未知参数会被响亮拒绝。
 
 
-\section{轨道分组与折叠}
+\subsection{轨道分组与折叠}
 
 每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会在点击时把目标值一次性广播给文件夹自身与当时已存在的全部后代，并落在同一个撤销批里；这不是持续的组链接，之后新增／移入子轨或单独改子轨 M/S 会让父子状态失配，父轨灯亮不保证整组都静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。文件夹级 M/S 只在有子轨的轨道上生效；无子轨时 M/S 是普通单轨开关。键盘 M / S 始终只切换选中轨，不触发文件夹级传播；文件夹级 M/S 只能通过轨道头按钮（且该轨有子轨时）触发。
 
