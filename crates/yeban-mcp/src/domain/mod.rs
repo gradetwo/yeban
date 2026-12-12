@@ -8185,11 +8185,14 @@ fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
     }
 }
 
-/// 提案只在活跃工程内存里；结束会话前必须落盘，否则提案随会话丢失（ISS-MXG1TQ3E-45BC1F）。
-const PROPOSAL_PERSISTENCE_HINT: &str = "提案只在活跃工程内存里，结束会话即丢失：先 yeban_merge_proposal 合并，再 yeban_save_project 落盘";
+/// 未合并提案随工程保存落盘（容器 `proposals.json` 段，T-FIX-43），保存后
+/// 重开工程会恢复、无需先合并；未保存就结束会话则丢失（T-FIX-2016915 更正
+/// ISS-MXG1TQ3E-45BC1F 时期的旧文案）。
+const PROPOSAL_PERSISTENCE_HINT: &str = "未合并提案随工程保存落盘（proposals.json），保存后重开工程会恢复、可继续合并/拒绝，无需先合并；未保存就结束会话则丢失：先 yeban_save_project 落盘，要合并再 yeban_merge_proposal";
 
 /// ⭐ T-FIX-563：成功回执统一带的 `nextStep`（下一步建议，只建议，不自动执行额外副作用）。
-/// 待合并的提案**须** `yeban_save_project` 才持久化（与合并回执的落盘口径同文，T-FIX-2016143）。
+/// 待合并的提案**须** `yeban_save_project` 才持久化（未合并提案随保存落盘、
+/// 重开恢复，无需先合并；T-FIX-2016143 / T-FIX-2016915）。
 fn next_step_to_merge(proposal_id: EntityId) -> Value {
     serde_json::json!({
         "action": PROPOSAL_PERSISTENCE_HINT,
@@ -9302,6 +9305,27 @@ impl render::AssetStore for Domain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-FIX-2016915：恢复提示必须与实现一致——未合并提案随工程保存
+    /// 落盘（`proposals.json`）、重开恢复，无需先合并；修前文案称提案
+    /// 只在内存、结束会话即丢失、先合并再落盘，与恢复实现矛盾。
+    #[test]
+    fn proposal_persistence_hint_matches_restore_2016915() {
+        assert!(
+            PROPOSAL_PERSISTENCE_HINT.contains("未合并提案随工程保存落盘"),
+            "hint must state unmerged proposals persist on save: {PROPOSAL_PERSISTENCE_HINT}"
+        );
+        assert!(
+            PROPOSAL_PERSISTENCE_HINT.contains("重开")
+                && PROPOSAL_PERSISTENCE_HINT.contains("无需先合并"),
+            "hint must state reopen restores them without merging first: {PROPOSAL_PERSISTENCE_HINT}"
+        );
+        assert!(
+            !PROPOSAL_PERSISTENCE_HINT.contains("只在活跃工程内存里")
+                && !PROPOSAL_PERSISTENCE_HINT.contains("结束会话即丢失"),
+            "hint must not claim proposals live only in memory: {PROPOSAL_PERSISTENCE_HINT}"
+        );
+    }
 
     /// T-FIX-2016700（裁决 3868 F-05）：目录盘点的样本口径必须与音频导入常量
     /// 同源——wave/aifc 计入 sampleFileCount 且不在 unsupported 清单；

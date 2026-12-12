@@ -2013,7 +2013,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         params: &[enum_param(
             "kind",
             false,
-            "只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
+            "只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct / freeze); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
             proposal_kind_enum,
         )],
         errors: &[ErrorCode::InvalidParameterRange],
@@ -4018,6 +4018,27 @@ mod tests {
             description.chars().count() <= 1024,
             "edit_notes final description {} chars over 1024",
             description.chars().count()
+        );
+    }
+
+    /// T-FIX-2016915：`yeban_list_proposals.kind` 说明里逐字列出的合法值
+    /// 必须与 `PROPOSAL_KINDS` 全集一致（修前漏 `freeze`，只列八类）。
+    #[test]
+    fn list_proposals_kind_doc_lists_all_kinds_2016915() {
+        let spec = TOOLS
+            .iter()
+            .find(|spec| spec.name == "yeban_list_proposals")
+            .expect("yeban_list_proposals registered");
+        let kind = spec
+            .params
+            .iter()
+            .find(|param| param.name == "kind")
+            .expect("kind param registered");
+        let all = crate::domain::proposal::PROPOSAL_KINDS.join(" / ");
+        assert!(
+            kind.doc.contains(&all),
+            "kind doc must list every PROPOSAL_KINDS value ({all}): {}",
+            kind.doc
         );
     }
 

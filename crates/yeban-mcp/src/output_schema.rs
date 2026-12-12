@@ -475,12 +475,12 @@ fn resolved_ids_schema() -> Value {
 fn next_step_schema() -> Value {
     json!({
         "type": "object",
-        "description": "下一步建议（T-FIX-563）：提案待合并时给合并工具与 `proposalId`，并带落盘提示（提案只在内存里，须 `yeban_save_project` 才持久化，T-FIX-2016143）；改动已落 main 时给建议的 render 下一步。只建议，不自动执行额外副作用",
+        "description": "下一步建议（T-FIX-563）：提案待合并时给合并工具与 `proposalId`，并带落盘提示（未合并提案随工程保存落盘，须 `yeban_save_project` 才持久化、保存后重开工程会恢复，无需先合并，T-FIX-2016143 / T-FIX-2016915）；改动已落 main 时给建议的 render 下一步。只建议，不自动执行额外副作用",
         "required": ["tool"],
         "properties": {
             "tool": {"type": "string"},
             "proposalId": {"type": "string"},
-            "action": {"type": "string", "description": "人话提示：待合并提案须 yeban_save_project 落盘，否则结束会话即丢失"},
+            "action": {"type": "string", "description": "人话提示：未合并提案随工程保存落盘、保存后重开工程会恢复（无需先合并），未保存就结束会话则丢失"},
             "saveTool": {"type": "string", "description": "落盘工具名（恒 `yeban_save_project`）"}
         },
         "additionalProperties": false
@@ -2571,6 +2571,28 @@ mod tests {
                 .iter()
                 .any(|v| v.as_str() == Some("historyReleased")),
             "F-05: close_project schema must require historyReleased (always emitted)"
+        );
+    }
+
+    /// T-FIX-2016915：`nextStep` schema 说明须与恢复实现一致——未合并
+    /// 提案随工程保存落盘、重开恢复；修前称只在内存、结束会话即丢失。
+    #[test]
+    fn next_step_schema_matches_proposal_restore_2016915() {
+        let schema = super::next_step_schema();
+        let text = format!(
+            "{} {}",
+            schema["description"].as_str().unwrap_or_default(),
+            schema["properties"]["action"]["description"]
+                .as_str()
+                .unwrap_or_default()
+        );
+        assert!(
+            text.contains("未合并提案随工程保存落盘") && text.contains("重开"),
+            "nextStep schema must state save persists and reopen restores: {text}"
+        );
+        assert!(
+            !text.contains("只在内存里") && !text.contains("结束会话即丢失"),
+            "nextStep schema must not claim proposals live only in memory: {text}"
         );
     }
 
