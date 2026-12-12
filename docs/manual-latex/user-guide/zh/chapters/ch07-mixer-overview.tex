@@ -170,7 +170,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 新建辅助总线轨」）用来接收这些发送，做汇总或分组处理。发送可以从界面创建与
 移除，增益可调；当创建条件不满足时，界面会给出原因，而不是静默失败。
 
-辅助总线是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助总线轨（\texttt{bridge.rs} \texttt{route\_connect\_ops}），辅助总线轨的输出只能落到主总线（\texttt{bridge.rs} \texttt{route\_connect\_ops}，否则报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助总线的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
+辅助总线是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助总线轨（\texttt{bridge.rs} \texttt{route\_connect\_ops}），辅助总线轨的输出只能落到主总线（\texttt{bridge.rs} \texttt{route\_connect\_ops}，否则总线输出报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}，发送报 \texttt{ROUTE\_SEND\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助总线的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
 
 发送增益的取值域是 \textbf{$-$60 \ldots{} +12 dB}（\texttt{automation.rs} 的 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。它与音轨音量共用同一固有域（两者都算"推子类目标"），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。
 

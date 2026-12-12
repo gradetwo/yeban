@@ -77,15 +77,15 @@ Ce que le bus principal peut faire :
 \small
 \begin{tabular}{@{}p{0.22\linewidth}p{0.34\linewidth}p{0.34\linewidth}@{}}
 \hline
-Stage & Entry point & Do not use it for \\
+Étape & Point d'entrée & Ne pas l'utiliser pour \\
 \hline
-Summing & the routing graph feeds every track/aux return into \texttt{Master} & fixing one track's frequency response or dynamics \\
-Fader & master fader in the mixer console (F8/X) & replacing a limiter or loudness normalization \\
-Insert chain & Quick insert on the master device rack is EQ and Reverb only; Compressor, Delay and Limiter must be added to the master bus via ops/MCP \texttt{insertDevice} or a user preset (Compressor can also be added to an aux return track from the track menu) & stacking a long ``mastering preset''; every device needs a stated reason \\
-Export limiter & the bus limiter switch in the export dialog & an adjustable mastering limiter; it is fixed and per-export \\
+Sommation & le graphe de routage envoie chaque piste et chaque retour auxiliaire vers \texttt{Master} & corriger la réponse en fréquence ou la dynamique d'une seule piste \\
+Fader & le fader principal dans la console de mixage (F8/X) & remplacer un limiteur ou une normalisation de la loudness \\
+Chaîne d'insertion & l'insertion rapide sur le rack d'appareils du master ne propose que l'EQ et la réverbération ; le compresseur, le delay et le limiteur doivent être ajoutés au bus master via ops/MCP \texttt{insertDevice} ou un préréglage utilisateur (le compresseur peut aussi être ajouté à une piste de retour auxiliaire depuis le menu de piste) & empiler un long « préréglage de mastering » ; chaque appareil doit avoir une raison déclarée \\
+Limiteur d'export & l'interrupteur du limiteur de bus dans la boîte de dialogue d'export & un limiteur de mastering réglable ; il est fixe et propre à chaque export \\
 \hline
 \end{tabular}
-\caption{What each master-bus stage is for, and what it is not for}
+\caption{À quoi sert chaque étape du bus master, et à quoi elle ne sert pas}
 \label{tab:master-stages}
 \end{table}
 

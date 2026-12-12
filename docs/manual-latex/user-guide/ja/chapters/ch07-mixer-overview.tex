@@ -179,7 +179,7 @@ $-$3\,dB 則で計算し、プロジェクトのパン則には従いません�
 
 センドは、ある経路の信号のコピーを別の経路へ送ります。AUX バストラック（「トラック $\to$ 新規 AUX バストラック」）はそのセンドを受け、合算やグループ処理に使います。センドは画面上で作成・削除でき、ゲインも調整できます。作成条件を満たさない場合、画面は黙って失敗するのではなく理由を表示します。
 
-AUX バスは\textbf{一段固定}です。センドは MIDI／オーディオトラックから AUX バストラックへしか送れず（\texttt{bridge.rs} \texttt{route\_connect\_ops}）、AUX バストラックの出力はマスターバスにしか到達できません（\texttt{bridge.rs} \texttt{route\_connect\_ops}、それ以外は \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}）。したがって\textbf{バスからバスへのセンドはできません}。ある AUX バスの結果を別の AUX バスへ送りたい場合は、インサートエフェクトを経由するか、トラックを追加してください。この理由文は、画面が拒否したときにそのまま表示される文言です。
+AUX バスは\textbf{一段固定}です。センドは MIDI／オーディオトラックから AUX バストラックへしか送れず（\texttt{bridge.rs} \texttt{route\_connect\_ops}）、AUX バストラックの出力はマスターバスにしか到達できません（\texttt{bridge.rs} \texttt{route\_connect\_ops}、それ以外はバス出力なら \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}、センドなら \texttt{ROUTE\_SEND\_DEST\_REASON}）。したがって\textbf{バスからバスへのセンドはできません}。ある AUX バスの結果を別の AUX バスへ送りたい場合は、インサートエフェクトを経由するか、トラックを追加してください。この理由文は、画面が拒否したときにそのまま表示される文言です。
 
 センドゲインの範囲は \textbf{$-$60 \ldots{} +12 dB} です（\texttt{automation.rs} の \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。トラック音量と同じ固有の範囲（どちらもフェーダー系のターゲット）ですが、画面上の目盛りと正規化の出どころは別なので、フェーダーの位置からセンドゲインを推測しないでください。
 
