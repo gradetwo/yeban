@@ -6039,6 +6039,31 @@ pub fn wire_view_callbacks(ui: &MainWindow) {
 
 /// ⭐ 左侧资源栏的**取数**接线：分类点击 ⇒ 重注入该分类的条目数组 ＋ 空态理由；
 pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
+    // T-FIX-2016616：音源库三份冷缓存（8.5MB manifest 两处解析 +
+    // 可用包 SFZ 完整性扫描）此前在首次打开选择器/敲筛选字时同步
+    // 在 UI 线程付清（实测打开 767ms / 筛选 684ms 的大头）；接线时
+    // 后台预热一次，首次点击只剩投影与绘制。失败不静默：缓存层
+    // 自身的错误口径不变（空清单 + 界面空态理由），这里只记日志。
+    {
+        use std::sync::Once;
+        static PREWARM: Once = Once::new();
+        PREWARM.call_once(|| {
+            let spawned = std::thread::Builder::new()
+                .name("yeban-library-prewarm".to_owned())
+                .spawn(|| {
+                    let _ = crate::bridge::library_instruments();
+                    if let Err(error) = crate::builtin_sounds::builtin_sounds_cached() {
+                        eprintln!("[yeban-app] 音源清单预热失败：{error}");
+                    }
+                    let _ = crate::missing_sounds::usable_builtin_pack_ids_shared(
+                        crate::sfz_load::SfzRoots::none(),
+                    );
+                });
+            if let Err(error) = spawned {
+                eprintln!("[yeban-app] 音源库预热线程启动失败：{error}");
+            }
+        });
+    }
     let weak = ui.as_weak();
     ui.on_select_sidebar_category({
         let weak = weak.clone();

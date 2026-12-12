@@ -5838,23 +5838,49 @@ pub const BROWSER_EMPTY_EFFECTS_REASON: &str =
 pub const BROWSER_EMPTY_ALL_REASON: &str =
     "左栏浏览器没有真实条目：库内乐器为空、工程素材池为空，模型层也尚无预置载体";
 
-fn browser_rows_for_category(view: &ViewState, category: usize) -> Vec<BrowserItemRow> {
+/// T-FIX-2016616：过滤只算**下标**（唯一匹配口径，`filter_sidebar_content`
+/// 与统一浏览器共用），行对象只为命中项构造——旧实现先全量建行再按
+/// 名字二次线性搜索回配（O(n²) 且克隆全部行），筛选每敲一字全付一遍。
+fn filter_sidebar_indices(content: &SidebarCategoryContent, query: &str) -> Vec<usize> {
+    let query = query.trim();
+    if query.is_empty() {
+        return (0..content.items.len()).collect();
+    }
+    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    content
+        .items
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| {
+            needles
+                .iter()
+                .all(|needle| contains_case_insensitive(name, needle))
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn browser_rows_for_category(
+    view: &ViewState,
+    category: usize,
+    indices: &[usize],
+) -> Vec<BrowserItemRow> {
     match category {
-        0 => {
-            let instruments = library_instruments();
-            instruments
-                .into_iter()
+        0 => with_library_cache(|entry| {
+            indices
+                .iter()
+                .filter_map(|&index| entry.instruments.get(index))
                 .map(|instrument| BrowserItemRow {
-                    name: instrument.name,
+                    name: instrument.name.clone(),
                     desc: "库内可安装的 SFZ 乐器".to_owned(),
                     tag: "instrument".to_owned(),
                     format: "SFZ".to_owned(),
                 })
                 .collect()
-        }
-        1 => view
-            .asset_pool
+        }),
+        1 => indices
             .iter()
+            .filter_map(|&index| view.asset_pool.get(index))
             .map(|row| BrowserItemRow {
                 name: row.name.clone(),
                 desc: row.detail.clone(),
@@ -5866,46 +5892,27 @@ fn browser_rows_for_category(view: &ViewState, category: usize) -> Vec<BrowserIt
     }
 }
 
-fn filter_rows_to_shown(
-    rows: Vec<BrowserItemRow>,
-    content: &SidebarCategoryContent,
-    shown: &SidebarCategoryContent,
-) -> Vec<BrowserItemRow> {
-    if shown.items.len() == content.items.len() {
-        return rows;
-    }
-    let mut kept = Vec::with_capacity(shown.items.len());
-    let mut start = 0usize;
-    for name in &shown.items {
-        let offset = some_or_continue!(
-            content.items[start..]
-                .iter()
-                .position(|candidate| candidate == name)
-        );
-        let index = start + offset;
-        if let Some(row) = rows.get(index) {
-            kept.push(row.clone());
-        }
-        start = index + 1;
-    }
-    kept
-}
-
+/// 返回 (命中行, 空态理由, 过滤前总数)——总数供 `all` 空态理由复用，
+/// 不再为数总数把分类内容整份重算两遍。
 fn browser_category_projection(
     view: &ViewState,
     category: usize,
     query: &str,
-) -> (Vec<BrowserItemRow>, String) {
+) -> (Vec<BrowserItemRow>, String, usize) {
     let content = sidebar_category_content(view, category);
-    let shown = filter_sidebar_content(&content, query);
-    let rows = browser_rows_for_category(view, category);
-    let rows = filter_rows_to_shown(rows, &content, &shown);
+    let total = content.items.len();
+    let indices = filter_sidebar_indices(&content, query);
+    let rows = browser_rows_for_category(view, category, &indices);
     let reason = if rows.is_empty() {
-        shown.empty_reason.clone()
+        if total == 0 {
+            content.empty_reason.clone()
+        } else {
+            sidebar_no_match_reason(query.trim(), total)
+        }
     } else {
         String::new()
     };
-    (rows, reason)
+    (rows, reason, total)
 }
 
 /// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
@@ -5914,12 +5921,12 @@ pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
     // T-FIX-2016151：与 `filter_sidebar_content` 同口径去首尾空白，
     // 否则“全部”空态理由会写 raw 查询（带尾空格），与各分类理由不一致。
     let query = query.trim();
-    let (instrument_rows, instrument_reason) = browser_category_projection(view, 0, query);
-    let (sample_rows, sample_reason) = browser_category_projection(view, 1, query);
-    let (_preset_rows, preset_reason) = browser_category_projection(view, 2, query);
+    let (instrument_rows, instrument_reason, instrument_total) =
+        browser_category_projection(view, 0, query);
+    let (sample_rows, sample_reason, sample_total) = browser_category_projection(view, 1, query);
+    let (_preset_rows, preset_reason, _preset_total) = browser_category_projection(view, 2, query);
     let counts = [instrument_rows.len(), 0, sample_rows.len(), 0];
-    let base_total =
-        sidebar_category_content(view, 0).len() + sidebar_category_content(view, 1).len();
+    let base_total = instrument_total + sample_total;
     let rows: Vec<BrowserItemRow> = instrument_rows.into_iter().chain(sample_rows).collect();
     let empty_all = if rows.is_empty() {
         if !query.is_empty() && base_total > 0 {
@@ -5978,16 +5985,9 @@ pub fn filter_sidebar_content(
     if query.is_empty() {
         return content.clone();
     }
-    let needles: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    let items: Vec<String> = content
-        .items
-        .iter()
-        .filter(|name| {
-            needles
-                .iter()
-                .all(|needle| contains_case_insensitive(name, needle))
-        })
-        .cloned()
+    let items: Vec<String> = filter_sidebar_indices(content, query)
+        .into_iter()
+        .filter_map(|index| content.items.get(index).cloned())
         .collect();
     let empty_reason = if !items.is_empty() {
         String::new()
@@ -10613,6 +10613,26 @@ pub fn selection_combine<T: Ord + Clone>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-FIX-2016616：筛选按下标命中（重名各归其位、多词 AND、空串全量），
+    /// 与 `filter_sidebar_content` 的名字面同序同集。
+    #[test]
+    fn filter_sidebar_indices_keeps_duplicate_names_apart() {
+        let content = SidebarCategoryContent {
+            items: vec![
+                "Warm Organ".to_owned(),
+                "Glass Bell".to_owned(),
+                "Warm Organ".to_owned(),
+                "warm pad".to_owned(),
+            ],
+            empty_reason: String::new(),
+        };
+        assert_eq!(filter_sidebar_indices(&content, "warm organ"), vec![0, 2]);
+        assert_eq!(filter_sidebar_indices(&content, "  "), vec![0, 1, 2, 3]);
+        assert_eq!(filter_sidebar_indices(&content, "zzz"), Vec::<usize>::new());
+        let shown = filter_sidebar_content(&content, "warm organ");
+        assert_eq!(shown.items, vec!["Warm Organ", "Warm Organ"]);
+    }
 
     #[test]
     fn notes_visible_in_window_past_last_note_is_empty_and_does_not_panic() {

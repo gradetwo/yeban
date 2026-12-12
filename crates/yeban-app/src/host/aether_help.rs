@@ -1833,6 +1833,29 @@ pub(super) fn aether_commit(
     true
 }
 
+/// T-FIX-2016616：[`aether_commit`] 的子集域版——切合成器音色只动
+/// 器件机架 + 轨采样器列，全量五域重投影是点击回调里的大头
+/// （实测切 Warm Organ 首帧 708ms）；子集域跳过其余三域写入。
+pub(super) fn aether_commit_domains(
+    ui: &MainWindow,
+    port: &UndoPort,
+    ops: Vec<yeban_model::Op>,
+    label: &str,
+    domains: ProjectionDirtyDomains,
+) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    if let Err(err) = port.commit_ops(now, label, ops) {
+        eprintln!("[yeban-app] {label} 提交被拒绝：{err}");
+        let action = label.strip_prefix("aether: ").unwrap_or(label);
+        report_rejected(ui, action);
+        return false;
+    }
+    refresh_undo_window_domains(ui, port, Some(domains));
+    true
+}
+
 pub(super) fn device_name_matches(dev_name: &str, needle_lower: &str) -> bool {
     if needle_lower.is_empty() {
         return false;
@@ -2974,7 +2997,14 @@ pub fn wire_aether_actions(
                     return;
                 }
             };
-            if aether_commit(&ui, &port, ops, &format!("aether: 音色 {name}")) {
+            if aether_commit_domains(
+                &ui,
+                &port,
+                ops,
+                &format!("aether: 音色 {name}"),
+                ProjectionDirtyDomains::TRACKS_MIXER
+                    .union(ProjectionDirtyDomains::DEVICES_ROUTING),
+            ) {
                 update_toast(&ui, format!("[音色] 轨道“{}”已切换为 {name}", track_name));
             } else {
                 report_commit_rejected(&ui, CommitRejectionAction::Instrument);

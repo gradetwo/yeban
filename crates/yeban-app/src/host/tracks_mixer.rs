@@ -6690,7 +6690,13 @@ pub(super) fn commit_sampler_binding_to(
         report_rejected(ui, "更换音源");
         return SamplerBindOutcome::Failed;
     }
-    refresh_undo_window(ui, port, true);
+    // T-FIX-2016616：换采样器只动轨采样器列 + 乐器标签/机架面，
+    // 子集域重投影，不付全量五域（音源库切换乐器迟滞面）。
+    refresh_undo_window_domains(
+        ui,
+        port,
+        Some(ProjectionDirtyDomains::TRACKS_MIXER.union(ProjectionDirtyDomains::DEVICES_ROUTING)),
+    );
     SamplerBindOutcome::Committed
 }
 
