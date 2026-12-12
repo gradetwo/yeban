@@ -38,6 +38,8 @@ The output file suffix also selects lossless compression and lossy codecs: \text
 
 Bit depth and dither apply to BW64 exactly as to WAV; FLAC is 16/24-bit only, so \texttt{32f} is written as 16-bit.
 
+Both lossy parameters are fixed: MP3 bitrate 192 kbps and OGG quality 4.0 are product defaults; neither the GUI, the CLI nor MCP offers a switch for them.
+
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
 
 Exports contain no metronome click: offline export renders the project itself only, so an enabled metronome never mixes clicks into the exported file, and there is no include/exclude-metronome export switch; live playback and record monitoring are unaffected.
@@ -201,6 +203,8 @@ True-peak measurement basis: export/mastering oversamples $16\times$ (the genera
 The batch path accepts several action switches in one invocation (for example \texttt{--export-wav} together with \texttt{--export-midi}): the process runs every request in order, prints one report line per output and exits without starting the interface. The following same-path pairings are rejected during argument validation, each as a usage error: \texttt{--export-wav} sharing a destination with any other output, \texttt{--export-midi} sharing a path with \texttt{--save-as}, and \texttt{--export-musicxml} sharing a path with \texttt{--save-as}. In a batch the order "MIDI first, save the project after" is fixed, which is exactly why those two must never point at the same path.
 
 Each output in a batch writes to its own destination; nothing is written "on the side", and every report line states what was actually written. Anything not written is reported explicitly rather than silently skipped.
+
+Three more export exits need neither a window nor an MCP session: \texttt{--export-musicxml <path>} writes the project as MusicXML (\texttt{.musicxml} text), \texttt{--export-lyrics <path>} writes the lyrics timeline as LRC (words plus timestamps), and \texttt{--export-song-overview <path.json>} / \texttt{--export-song-overview-html <path.html>} write the song overview as JSON and as a single-file HTML report.
 
 \subsection{While exporting: elapsed seconds and cancel}
 

@@ -38,6 +38,8 @@ L'extension du fichier choisit également la compression sans perte et les codec
 
 La profondeur de bits et le dithering s'appliquent au BW64 comme au WAV ; FLAC ne connaît que 16/24 bits, \texttt{32f} est donc écrit en 16 bits.
 
+Les deux paramètres avec perte sont fixes : débit MP3 192 kbps et qualité OGG 4.0 sont les valeurs par défaut du produit ; ni l'interface, ni la CLI, ni MCP n'offrent de commutateur.
+
 \screenshot{ch08-export-wav-dialog}{Boîte de dialogue Exporter l'audio (WAV), avec le chemin, la fréquence d'échantillonnage, la profondeur de bits, la durée et le limiteur}
 
 Les exports ne contiennent pas le clic du métronome : l'export hors ligne ne rend que le projet lui-même, un métronome activé ne mélange donc jamais de clics au fichier exporté, et il n'existe pas d'interrupteur d'export pour inclure ou exclure le métronome ; la lecture en direct et le monitoring d'enregistrement ne sont pas affectés.
@@ -202,6 +204,8 @@ Base de mesure de la crête réelle : l'export/mastering suréchantillonne $16\t
 Le chemin par lots accepte plusieurs commutateurs d'action dans un même appel (par exemple \texttt{--export-wav} avec \texttt{--export-midi}) : le processus exécute toutes les demandes dans l'ordre, imprime une ligne de rapport par sortie puis quitte sans ouvrir l'interface. Les paires de même chemin suivantes sont refusées dès la validation des arguments, chacune comme erreur d'usage : \texttt{--export-wav} partageant une destination avec toute autre sortie, \texttt{--export-midi} partageant un chemin avec \texttt{--save-as} et \texttt{--export-musicxml} partageant un chemin avec \texttt{--save-as}. Dans un lot, l'ordre « MIDI d'abord, enregistrement du projet ensuite » est fixe : c'est précisément pourquoi ces deux sorties ne doivent jamais viser le même chemin.
 
 Chaque sortie d'un lot écrit à sa propre destination ; rien n'est écrit « au passage », et chaque ligne de rapport dit ce qui a réellement été écrit. Ce qui n'a pas été écrit est signalé explicitement, jamais sauté en silence.
+
+Trois sorties d'export supplémentaires ne demandent ni fenêtre ni session MCP : \texttt{--export-musicxml <chemin>} écrit le projet en MusicXML (texte \texttt{.musicxml}), \texttt{--export-lyrics <chemin>} écrit la chronologie des paroles en LRC (mots + horodatages), et \texttt{--export-song-overview <chemin.json>} / \texttt{--export-song-overview-html <chemin.html>} écrivent la vue d'ensemble du morceau en JSON et en rapport HTML autonome.
 
 \subsection{Pendant l'exportation : secondes écoulées et annulation}
 

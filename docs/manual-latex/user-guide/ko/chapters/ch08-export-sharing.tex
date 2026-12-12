@@ -38,6 +38,8 @@
 
 비트 깊이와 디더는 WAV와 마찬가지로 BW64에도 적용됩니다. FLAC은 16/24비트만 지원하므로 \texttt{32f}는 16비트로 쓰입니다.
 
+두 손실 파라미터는 고정이며 조정할 수 없습니다. MP3 비트레이트 192 kbps와 OGG quality 4.0이 제품 기본값이고, GUI·CLI·MCP 어디에도 대응 스위치가 없습니다.
+
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 깊이, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
@@ -199,6 +201,8 @@ MIDI 권장 이름(MIDI 소절 참조) & \texttt{.mid} \\
 배치 경로는 한 번의 호출에 여러 동작 스위치를 받습니다(예: \texttt{--export-wav}와 \texttt{--export-midi}를 함께). 프로세스는 요청을 순서대로 모두 실행하고 출력마다 보고 줄을 찍은 뒤 종료하며, 인터페이스를 띄우지 않습니다. 다음 동일 경로 쌍은 인자 검사 단계에서 거부되며, 모두 사용법 오류입니다. \texttt{--export-wav}가 다른 출력과 같은 위치를 쓰는 경우, \texttt{--export-midi}가 \texttt{--save-as}와 같은 경로를 쓰는 경우, \texttt{--export-musicxml}가 \texttt{--save-as}와 같은 경로를 쓰는 경우입니다. 배치에서 "먼저 MIDI, 다음에 프로젝트 저장" 순서는 고정이므로 이 둘은 절대 같은 경로를 가리켜서는 안 됩니다.
 
 배치의 각 출력은 자기 위치에만 쓰고, 어느 것도 "덤으로" 쓰이지 않습니다. 보고 줄은 실제로 쓴 것을 출력별로 밝히고, 쓰지 않은 것은 명시적으로 보고하며 조용히 건너뛰지 않습니다.
+
+창도 MCP 세션도 필요 없는 내보내기 출구가 셋 더 있습니다. \texttt{--export-musicxml <경로>}는 프로젝트를 MusicXML(\texttt{.musicxml} 텍스트)로, \texttt{--export-lyrics <경로>}는 가사 타임라인을 LRC(가사 + 타임스탬프)로 내보내고, \texttt{--export-song-overview <경로.json>}와 \texttt{--export-song-overview-html <경로.html>}는 곡 전체 개요를 각각 JSON과 단일 파일 HTML로 내보냅니다.
 
 \subsection{내보내는 중: 경과 초와 취소}
 

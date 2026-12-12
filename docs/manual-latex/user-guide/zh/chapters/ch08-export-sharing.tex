@@ -35,6 +35,8 @@
 
 输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
 
+这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
+
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 
 导出不含节拍器咔哒：离线导出只渲染工程本身，节拍器开启也不会把咔哒声混进导出文件，也没有导出含/不含节拍器的开关；实时播放与录音监听不受影响。
@@ -189,6 +191,8 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。以下同路径配对在参数校验阶段就被拒绝，均按用法错误拒绝：\texttt{--export-wav} 与任一输出同落点、\texttt{--export-midi} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--save-as} 同路径。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
 
 批量导出的落点各自独立：每份输出写到自己的路径，没有任何一份是「顺带」写出的；报告行逐份列出实际写了什么，没写的一律显式报错，不静默跳过。
+
+另有三个不碰界面、不建 MCP 会话的导出出口：\texttt{--export-musicxml <路径>} 把工程导出成 MusicXML（\texttt{.musicxml} 文本），\texttt{--export-lyrics <路径>} 把歌词时间轴导出成 LRC（词 + 时间戳），\texttt{--export-song-overview <路径.json>} 与 \texttt{--export-song-overview-html <路径.html>} 把整曲总览图分别落成 JSON 与单文件 HTML。
 
 \subsection{导出进行中：秒表与取消}
 

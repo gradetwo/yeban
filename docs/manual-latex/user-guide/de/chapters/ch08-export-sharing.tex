@@ -39,6 +39,8 @@ Der Dialog bietet:
 
 Bittiefe und Dither gelten für BW64 genauso wie für WAV; FLAC kennt nur 16/24 Bit, \texttt{32f} wird als 16 Bit geschrieben.
 
+Beide Verlustparameter sind fest: 192 kbps MP3-Bitrate und OGG-Qualität 4.0 sind die Produktvorgabe; GUI, CLI und MCP haben dafür keinen Schalter.
+
 \screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Abtastrate, Bittiefe, Exportdauer und Limiter-Schalter}
 
 Exporte enthalten keinen Metronom-Klick: Der Offline-Export rendert nur das Projekt selbst, ein eingeschaltetes Metronom mischt also nie Klicks in die exportierte Datei, und es gibt keinen Schalter zum Ein- oder Ausschließen des Metronoms beim Export; Live-Wiedergabe und Aufnahme-Monitoring bleiben unberührt.
@@ -204,6 +206,8 @@ Messbasis des True Peak: Export/Mastering tastet $16\times$ über (allgemeiner D
 Der Stapelpfad nimmt mehrere Aktionsschalter in einem Aufruf an (etwa \texttt{--export-wav} zusammen mit \texttt{--export-midi}): Der Prozess führt alle Anfragen der Reihe nach aus, druckt je Ausgabe eine Berichtszeile und beendet sich, ohne die Oberfläche zu starten. Die folgenden Pfadpaare werden schon bei der Argumentprüfung abgelehnt, jeweils als Bedienfehler: \texttt{--export-wav} mit demselben Ziel wie eine andere Ausgabe, \texttt{--export-midi} mit demselben Pfad wie \texttt{--save-as} und \texttt{--export-musicxml} mit demselben Pfad wie \texttt{--save-as}. Im Stapel ist die Reihenfolge „erst MIDI, dann Projekt speichern“ fest, weshalb diese beiden nie auf denselben Pfad zeigen dürfen.
 
 Jede Ausgabe eines Stapels schreibt an ihr eigenes Ziel; nichts wird „nebenbei“ geschrieben, und jede Berichtszeile sagt, was tatsächlich geschrieben wurde. Was nicht geschrieben wurde, wird ausdrücklich gemeldet und nie stillschweigend übersprungen.
+
+Eigene Ausgabewege ohne Oberfläche und ohne MCP-Sitzung: \texttt{--export-musicxml <Pfad>} schreibt das Projekt als MusicXML (\texttt{.musicxml}-Text), \texttt{--export-lyrics <Pfad>} schreibt die Gesangstext-Zeitachse als LRC (Wort + Zeitstempel), \texttt{--export-song-overview <Pfad.json>} und \texttt{--export-song-overview-html <Pfad.html>} legen die Gesamtübersicht als JSON bzw. als einseitige HTML-Datei ab.
 
 \subsection{Während des Exports: Sekundenzähler und Abbrechen}
 

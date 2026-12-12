@@ -39,6 +39,8 @@ A extensão do arquivo de saída também seleciona compressão sem perda e codec
 
 profundidade de bits e o dithering aplicam-se ao BW64 como ao WAV; FLAC só admite 16/24 bits, logo \texttt{32f} é gravado como 16 bits. A
 
+Os dois parâmetros com perda são fixos: taxa MP3 de 192 kbps e qualidade OGG 4.0 são os padrões do produto; nem a GUI, nem a CLI, nem o MCP oferecem um interruptor para eles.
+
 \screenshot{ch08-export-wav-dialog}{A caixa de diálogo Exportar áudio (WAV) rotulando caminho, taxa de amostragem, profundidade de bits, duração da exportação e chave do limitador}
 
 As exportações não contêm o clique do metrônomo: a exportação off-line renderiza apenas o próprio projeto, então um metrônomo ligado nunca mistura cliques ao arquivo exportado, e não há interruptor de exportação para incluir ou excluir o metrônomo; a reprodução ao vivo e o monitoramento de gravação não são afetados.
@@ -203,6 +205,8 @@ Base de medição do pico real: a exportação/mastering sobreamostra $16\times$
 O caminho em lote aceita vários interruptores de ação em uma mesma chamada (por exemplo \texttt{--export-wav} junto com \texttt{--export-midi}): o processo executa todas as solicitações em ordem, imprime uma linha de relatório por saída e termina sem abrir a interface. Os seguintes pares de mesmo caminho são recusados já na validação de argumentos, cada um como erro de uso: \texttt{--export-wav} dividindo destino com qualquer outra saída, \texttt{--export-midi} dividindo caminho com \texttt{--save-as} e \texttt{--export-musicxml} dividindo caminho com \texttt{--save-as}. No lote a ordem «primeiro MIDI, depois salvar o projeto» é fixa, e é exatamente por isso que essas duas nunca podem apontar para o mesmo caminho.
 
 Cada saída de um lote grava no seu próprio destino; nada é gravado «de passagem», e cada linha de relatório diz o que realmente foi gravado. O que não foi gravado é reportado explicitamente, nunca pulado em silêncio.
+
+Três saídas de exportação a mais não precisam de janela nem de sessão MCP: \texttt{--export-musicxml <caminho>} grava o projeto como MusicXML (texto \texttt{.musicxml}), \texttt{--export-lyrics <caminho>} grava a linha do tempo da letra como LRC (palavra + carimbo de tempo) e \texttt{--export-song-overview <caminho.json>} / \texttt{--export-song-overview-html <caminho.html>} gravam a visão geral da música como JSON e como relatório HTML de arquivo único.
 
 \subsection{Durante a exportação: segundos decorridos e cancelamento}
 
