@@ -74,7 +74,7 @@ Mudo / solo & Booleano; padrão falso & Ferramentas de audição; não apagam co
 Medidor da faixa & Normalizado 0.0–1.0 & Vem do 	exttt{MeterFrame} do motor; na tira do dock inferior, acima de 0.8 muda para a cor de aviso (limiares por vista abaixo) \\
 Medidores do master & Esquerdo/direito, cada um 0.0–1.0 & Espelhados do quadro do master a 60 Hz \\
 Loudness de monitoração & LUFS integrado/de curto prazo, pico em dBTP & Mostrada na sala de controle; rotulada EBU R128 \\
-\texttt{IN: 0.0dB} / \texttt{Ø} & Mostrado quando o Mixer está maximizado & Hoje apenas uma exibição estática; nenhuma ação editável de ganho de entrada ou inversão de polaridade está ligada \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & Mostrado quando o Mixer está maximizado & Uma linha editável: trim é um campo de texto (id de acessibilidade \texttt{track-N-trim}, confirmado via \texttt{mixer-trim-set}); Ø é um botão de inversão de polaridade (id de acessibilidade \texttt{track-N-mixer-polarity-button}, a ação padrão alterna a polaridade) \\
 \hline
 \end{tabular}
 \caption{Controles e leituras do channel strip do Yeban}
@@ -89,12 +89,12 @@ a partir de 0 dB muda os dB muito pouco; só perto do fim do curso ele
 chega a −60 dB. Leia o número, não apenas a altura da tampa.
 
 O medidor da faixa é um valor normalizado, não um número em dBFS. Use-o
-para ver se há sinal e se ele está quente demais; leia o pico preciso e a loudness na sala de controle — a sala de controle só mostra leituras precisas do master bus (LUFS integrado/de curto prazo e pico dBTP); o pico/RMS preciso por faixa só é visível nos atributos de acessibilidade. Os limiares da cor de aviso variam por vista: na tira do dock inferior o medidor muda para a cor de aviso acima de 0,8; nas linhas de faixa do arranjo, acima de 0,6 toma a banda do meio e acima de 0,8 a banda superior; o 	exttt{LedMeter} da mesa colore por segmento (verde abaixo de 0,65, âmbar abaixo de 0,85, vermelho a partir de 0,85; no modo plano usa uma cor fixa injetada, sem troca por limiar); na sala de controle, acima de 0,70 é cor de aviso e acima de 0,85 cor de alerta. A cor de aviso significa ``perto do topo'', e não ``já clipando''. Se ele ficar
+para ver se há sinal e se ele está quente demais; leia o pico preciso e a loudness na sala de controle — a sala de controle só mostra leituras precisas do master bus (LUFS integrado/de curto prazo e pico dBTP); o pico/RMS preciso por faixa só é visível nos atributos de acessibilidade; o RMS só está no rótulo de acessibilidade do medidor da mesa, enquanto o rótulo do medidor do dock inferior só traz o pico. Os limiares da cor de aviso variam por vista: na tira do dock inferior o medidor muda para a cor de aviso acima de 0,8; nas linhas de faixa do arranjo, acima de 0,6 toma a banda do meio e acima de 0,8 a banda superior; o 	exttt{LedMeter} da mesa colore por segmento (verde abaixo de 0,65, âmbar abaixo de 0,85, vermelho a partir de 0,85; no modo plano usa uma cor fixa injetada, sem troca por limiar); na sala de controle, acima de 0,70 é cor de aviso e acima de 0,85 cor de alerta. A cor de aviso significa ``perto do topo'', e não ``já clipando''. Se ele ficar
 na zona de aviso, corrija antes de exportar.
 
 \subsection{Contrato completo dos parâmetros dos dispositivos do canal}
 
-A tabela a seguir lista os parâmetros dos dispositivos do canal. A maioria não tem controle na GUI nesta versão: grave-os pelo caminho MCP \texttt{DeviceParam} ou edite os parâmetros do dispositivo no projeto. A leitura estática \texttt{IN: 0.0dB} não é \texttt{input\_gain\_db}.
+A tabela a seguir lista os parâmetros dos dispositivos do canal. A maioria não tem controle na GUI nesta versão: grave-os pelo caminho MCP \texttt{DeviceParam} ou edite os parâmetros do dispositivo no projeto. O valor de trim mostrado ao maximizar é o próprio \texttt{input\_gain\_db}: o ganho de entrada real antes do estágio passa-altas, mostrado no campo de texto editável (id de acessibilidade \texttt{track-N-trim}).
 
 \begin{table}[htbp]
 \centering
