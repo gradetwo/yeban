@@ -22,7 +22,7 @@
   \item[edição por passos] Inserir notas um passo fixo por vez. 步进编辑.
   \item[cabeça de reprodução] O cursor de tempo que marca a posição atual de reprodução/edição. 播放头.
   \item[barra de transporte] A barra superior com reproduzir/pausar, parar, voltar ao início, ciclo, metrônomo e tempo. 走带栏.
-  \item[timecode] A exibição de posição somente-leitura no formato compasso.batida.tick, mostrada no LCD da barra de transporte. 时间码.
+  \item[timecode] A exibição de posição editável por clique no formato compasso.batida.tick, mostrada no LCD da barra de transporte. 时间码.
   \item[ciclo / loop] Reprodução repetida de um intervalo selecionado; tecla C. 循环.
   \item[metrônomo / contagem] O metrônomo é uma batida contínua durante a reprodução (Cmd/Ctrl+Alt+N para ligar e desligar); a contagem de entrada é uma contagem antes da gravação, não um interruptor, mas um ciclo de 0/1/2 compassos (Cmd/Ctrl+Alt+D, ToggleCountIn). Os dois são controlados separadamente. 节拍器与预备拍。
   \item[punch-in / punch-out] O trecho de punch da barra de transporte: a gravação começa no ponto de punch-in e termina no de punch-out; \texttt{punch-in-ticks} = -1 indica punch não definido. 打点入 / 打点出。
@@ -35,7 +35,7 @@
   \item[mapa de compasso] Mudanças de compasso em ticks maiores que 0 (\texttt{time\_signature\_map}); o tick 0 usa a fórmula superior. 拍号映射。
   \item[compasso] Uma unidade de tempo definida pela fórmula de compasso. 小节.
   \item[batida] Uma unidade de tempo dentro do compasso; o timecode é compasso.batida.tick. 拍.
-  \item[tick] A menor unidade de tempo; o timecode é compasso.batida.tick. tick.
+  \item[tick] A menor unidade de tempo; o timecode é compasso.batida.tick; PPQ 960. tick.
   \item[área de arranjo] A área de trabalho central com faixas como linhas e tempo como colunas. 编曲区.
   \item[workspace] Um dos quatro layouts — Visão geral, Execução ao vivo, Arranjo linear e Console de mixagem — alternável pela paleta de comandos; sem vinculação de teclas numéricas; as teclas 1--5 sem modificadores trocam as ferramentas do piano roll. 工作区.
   \item[inspetor] Painel superior esquerdo que mostra a channel strip e os parâmetros da faixa selecionada; I alterna. 检查器.
