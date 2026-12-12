@@ -172,6 +172,10 @@ MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{me
 
 构建前提：\texttt{yeban-app} 的默认构建包含 \texttt{midi-input} 特性；只有自行构建且用 \texttt{--no-default-features} 去掉默认特性的二进制文件才会给出结构化错误并说明如何重新构建。
 
+\paragraph{硬件 MIDI 输入的力度} 这里有五条规则。(1) GUI 和设置里都没有力度曲线选择器，也没有压缩、扩张或偏移设置：录制和实时演奏的力度都原样通过。(2) Note-on 力度 1--127 按发送值原样发声并存储。(3) 力度为 0 的 note-on 是 note-off，永远不会存成力度 0 的音符。(4) Note-off 的释放力度被丢弃，只有音高结束音符。(5) 通道压力是独立的表情（按压力/127 归一化），复音触后被忽略；两者都不会改写已存储的音符力度。
+
+\paragraph{音频转 MIDI 的力度与力度到响度} 音频转 MIDI 从精修片段的 RMS 能量推导力度：力度 $=\mathrm{round}(\sqrt{\mathrm{RMS}}\times127)$，钳制到 1--127（空片段回退为 RMS 0.25）。响度是另一步：内置合成器施加力度/127 的线性增益，插件收到力度/127，而 SFZ 乐器遵循自己的 \texttt{amp\_veltrack}/\texttt{amp\_velcurve\_N} 律（见乐器卷 SFZ 章）。因此相同力度在不同乐器上不必一样响。
+
 \subsection{硬件 MIDI 输出与时钟主机}
 
 界面入口：「设置 $\to$ MIDI 输出...」打开「MIDI 输出设置」对话框，可刷新端口列表、选择一个物理 MIDI 输出端口并查看状态行，选「停用 MIDI 输出」断开。默认构建包含 \texttt{midi-output} 特性。

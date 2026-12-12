@@ -205,6 +205,9 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 
 ピアノロールのスクロール領域を右クリックすると、ロールの右クリックメニューが開きます。全 4 項目：\textbf{ヒューマナイズ…}、\textbf{クオンタイズ…}、\textbf{チャンネル +1}、\textbf{チャンネル -1}。ヒューマナイズ…とクオンタイズ…は、前の小節の「編集」メニューと同じヒューマナイズ／クオンタイズ ダイアログを開くもので、ここでは繰り返しません。チャンネル +1 / -1 は選択中の全音符の MIDI チャンネルを 1 つ上げ下げし、0--15 に収めます。音符が選択されていないときは何も変わらず、ステータス行に先に音符を選択するよう表示されます。
 
+\paragraph{\texttt{velocityShapeClip} と \texttt{humanizeClip} のパラメータ} \texttt{velocityShapeClip} は \texttt{seed}（トラックごとに派生）が必須で、任意項目は \texttt{comfortMin}/\texttt{comfortMax}（65/95）、\texttt{accentMin}（101）、\texttt{ghostMin}/\texttt{ghostMax}（35/50）、\texttt{strengthPermille}（1000。0 はベロシティ不変）、\texttt{jitter}（$\pm3$、最大 $\pm20$）です。帯域は $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$ を満たさなければ拒否されます。和音内では最低音がベース、最高音（と単音）がメロディ、残りが伴奏です。\texttt{ghostMax} 以下の音はゴーストのまま、\texttt{accentMin} 以上の音——または拍（960 tick）上のメロディ音——はアクセントのままです。結果は 1--127 に制限されます。\texttt{humanizeClip} は既定で \texttt{model=uniform} で、\texttt{model=structured} は \texttt{timingStdTicks}/\texttt{velocityStd}（ガウス $\sigma$、既定は揺れ幅の三分の一）、\texttt{arAlphaPermille}（800、最大 950）、\texttt{hmmStayPermille}（800、最大 990）、\texttt{hurstPermille}（810、範囲 500--950）、\texttt{fgnWeightPermille}（500、範囲 0--1000。0 でその層を無効化）を追加します。どちらのモデルでも非ゼロの \texttt{velocityJitter} は結果を 1--127 に制限するので、ヒューマナイズがベロシティ 0 を作ることはありません。\texttt{velocityJitter=0} はベロシティに触れません。要するに、シェイピングはベロシティを役割の帯域へ写し、ヒューマナイズは現在値の周りに散らし、どちらも 0 を作ったり 127 を超えたりしません。
+
+
 \subsection{音階と和弦のツール}
 
 現在のバージョンは、音程の目印として音程レーンにキー表記を提供します。独立した音階／和弦生成ツールが存在するかは使用するビルド次第です。存在しない項目を想定しないでください。自動的な和弦進行の生成はこの章の範囲外であり、利用可能とは説明しません。「編集 $\to$ ドラムマシン生成 (Drums)...」\index{ドラムマシン生成 (drum generator)}は実際に存在し、スタイル、複雑さ、シードからドラムクリップを生成できます。

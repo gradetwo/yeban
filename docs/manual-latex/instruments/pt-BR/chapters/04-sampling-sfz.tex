@@ -99,6 +99,8 @@ de pontos opcional \texttt{amp\_velcurve\_N}; a sonoridade dependente da tecla v
 camada inteira de velocidade estiver alta ou baixa demais, inspecione a biblioteca primeiro e então considere
 mudar o lado do Yeban.
 
+\paragraph{A lei \texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N}} Sem curva explícita, ganho $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$: o padrão 100 dá uma resposta quadrática, 0 torna o volume independente da velocidade (ganho 1, exceto a velocidade 0, que continua silenciosa) e valores negativos invertem a resposta; valores fora de $-100$--$100$ são um erro de carregamento. Os pontos \texttt{amp\_velcurve\_N} ($N$ = 0--127, valor 0--1; pontos fora da faixa são um erro de carregamento) são interpolados linearmente, extremos ausentes são completados como $(0,0)$ e $(127,1)$, e os pontos podem estar nos escopos global, master, group ou region, vencendo o escopo interno por índice. Quando existe qualquer ponto de curva, a curva substitui \texttt{amp\_veltrack} por completo: os dois não se multiplicam.
+
 \subsection{Padrões de mapeamento, round-robin, crossfades e keyswitches}
 
 \begin{itemize}

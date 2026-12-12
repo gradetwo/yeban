@@ -201,6 +201,10 @@ connexion temps réel de l’interface décrite ci-dessus.
 
 Prérequis de build : la build par défaut de \texttt{yeban-app} inclut la fonctionnalité \texttt{midi-input} ; seul un binaire construit soi-même qui retire les fonctionnalités par défaut avec \texttt{--no-default-features} renvoie l’erreur structurée et explique comment recompiler.
 
+\paragraph{Vélocité sur l'entrée MIDI matérielle} Cinq règles s'appliquent ici. (1) Ni l'interface ni les réglages ne proposent de sélecteur de courbe de vélocité, et il n'y a aucun réglage de compression, d'expansion ou de décalage : la vélocité enregistrée et en direct passe telle quelle. (2) Une vélocité de note-on de 1--127 sonne et est stockée exactement comme envoyée. (3) Un note-on de vélocité 0 est un note-off, jamais une note stockée de vélocité 0. (4) La vélocité de relâchement d'un note-off est ignorée ; seule la hauteur termine la note. (5) La pression de canal est une expression séparée (normalisée en pression/127) et l'aftertouch polyphonique est ignoré ; aucun des deux ne réécrit la vélocité stockée d'une note.
+
+\paragraph{Vélocité audio-vers-MIDI et vélocité vers volume} L'extraction audio-vers-MIDI dérive la vélocité de l'énergie RMS du segment affiné : vélocité $=\mathrm{round}(\sqrt{\mathrm{RMS}}\times127)$, limitée à 1--127 (un segment vide retombe sur RMS 0.25). Le volume est une étape séparée : le synthé intégré applique un gain linéaire de vélocité/127, les plug-ins reçoivent vélocité/127, et les instruments SFZ suivent leur propre loi \texttt{amp\_veltrack}/\texttt{amp\_velcurve\_N} (voir le volume instruments, chapitre SFZ). La même vélocité ne sonne donc pas forcément aussi fort sur des instruments différents.
+
 \subsection{Sortie MIDI matérielle et hôte d'horloge}
 
 Point d'entrée : « Paramètres $\to$ Sortie MIDI... » ouvre la boîte de dialogue « Paramètres de sortie MIDI », où vous pouvez actualiser la liste des ports, choisir un port de sortie MIDI physique, lire la ligne d'état et choisir « Désactiver la sortie MIDI » pour déconnecter. La compilation par défaut inclut la fonctionnalité \texttt{midi-output}.

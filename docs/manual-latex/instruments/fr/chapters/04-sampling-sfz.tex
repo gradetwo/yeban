@@ -67,6 +67,8 @@ La clé racine détermine la transposition. Si un échantillon a été enregistr
 
 La réponse à la vélocité provient de \texttt{amp\_veltrack} (par défaut 100\%, plage $-100$–$100$) plus une table de points optionnelle \texttt{amp\_velcurve\_N}; la sonorité dépendante des clés provient de \texttt{amp\_keytrack} (par défaut 0 dB/key, plage $-96$–$12$). La plupart des bibliothèques n'ont pas besoin de changer; si une couche de vitesse entière est trop forte ou trop douce, inspecter la bibliothèque d'abord, puis envisager de changer le côté Yeban.
 
+\paragraph{La loi \texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N}} Sans courbe explicite, gain $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$ : la valeur par défaut 100 donne une réponse quadratique, 0 rend le volume indépendant de la vélocité (gain 1, sauf la vélocité 0 qui reste silencieuse), et les valeurs négatives inversent la réponse ; les valeurs hors de $-100$--$100$ sont une erreur de chargement. Les points \texttt{amp\_velcurve\_N} ($N$ = 0--127, valeur 0--1 ; les points hors plage sont une erreur de chargement) sont interpolés linéairement, les extrémités absentes sont complétées en $(0,0)$ et $(127,1)$, et les points peuvent être en portée global, master, group ou region, la portée interne gagnant par indice. Dès qu'un point de courbe existe, la courbe remplace entièrement \texttt{amp\_veltrack} : les deux ne se multiplient pas.
+
 \subsection{Valeurs par défaut, round-robin, fondus croisés et keyswitches}
 
 \begin{itemize}

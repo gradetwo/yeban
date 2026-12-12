@@ -67,6 +67,8 @@ The root key determines transposition. If a sample was recorded at C3 but \textt
 
 Velocity response comes from \texttt{amp\_veltrack} (default 100\%, range $-100$–$100$) plus an optional \texttt{amp\_velcurve\_N} point table; key-dependent loudness comes from \texttt{amp\_keytrack} (default 0 dB/key, range $-96$–$12$). Most libraries need neither changed; if an entire velocity layer is too loud or soft, inspect the library first, then consider changing the Yeban side.
 
+\paragraph{The \texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N} law} Without an explicit curve, gain $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$: the default 100 gives a squared response, 0 makes loudness velocity-independent (gain 1, except velocity 0, which stays silent), and negative values invert the response; values outside $-100$--$100$ are a load error. \texttt{amp\_velcurve\_N} points ($N$ = 0--127, value 0--1; out-of-range points are a load error) are linearly interpolated, missing endpoints are filled as $(0,0)$ and $(127,1)$, and points may be set at global, master, group or region scope with the inner scope winning per index. When any curve point exists, the curve replaces \texttt{amp\_veltrack} entirely --- the two are not multiplied.
+
 \subsection{Mapping defaults, round-robin, crossfades and keyswitches}
 
 \begin{itemize}

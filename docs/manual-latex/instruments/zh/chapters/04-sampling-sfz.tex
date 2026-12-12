@@ -67,6 +67,8 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
 
 力度响应由 \texttt{amp\_veltrack}（默认 100\%，范围 $-100$–$100$）和可选的 \texttt{amp\_velcurve\_N} 点表决定；键位响度由 \texttt{amp\_keytrack}（默认 0 dB/键，范围 $-96$–$12$）决定。多数音库不需要改这两项；若同一力度层整体过响或过轻，先查库本身的设置，再考虑在夜半侧改。
 
+\paragraph{\texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N} 律} 没有显式曲线时，增益 $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$：缺省 100 给出平方响应，0 使响度与力度无关（增益 1，但力度 0 仍静音），负值反转响应；超出 $-100$--$100$ 是加载错误。\texttt{amp\_velcurve\_N} 点（$N$ = 0--127，值 0--1；越界点是加载错误）之间线性插值，缺失端点补为 $(0,0)$ 和 $(127,1)$，点可在 global、master、group 或 region 作用域设置，同一标号内层作用域胜出。只要存在任一曲线点，曲线就完全取代 \texttt{amp\_veltrack}——两者不相乘。
+
 \subsection{映射缺省、轮替、交叉淡化与奏法切换}
 
 \begin{itemize}

@@ -200,6 +200,10 @@ the live GUI connection described above.
 
 Build prerequisite: the default \texttt{yeban-app} build includes the \texttt{midi-input} feature; only a self-built binary that removes the default features with \texttt{--no-default-features} reports the structured error and explains how to rebuild.
 
+\paragraph{Velocity on hardware MIDI input} Five facts govern velocity here. (1) Neither the GUI nor the settings offer a velocity-curve selector, and there are no compression, expansion or offset settings: recorded and live velocity pass through raw. (2) A note-on velocity of 1--127 is heard and stored exactly as sent. (3) A note-on with velocity 0 is a note-off, never a stored velocity-0 note. (4) The release velocity of a note-off is discarded; only the pitch ends the note. (5) Channel pressure is separate expression (normalised as pressure/127) and polyphonic aftertouch is ignored; neither rewrites a stored note velocity.
+
+\paragraph{Audio-to-MIDI velocity and velocity-to-loudness} Audio-to-MIDI extraction derives velocity from the refined segment's RMS energy: velocity $=\mathrm{round}(\sqrt{\mathrm{RMS}}\times127)$, clamped to 1--127 (an empty segment falls back to RMS 0.25). Loudness is a separate step: the built-in synth applies a linear gain of velocity/127 and plug-ins receive velocity/127, while SFZ instruments follow their own \texttt{amp\_veltrack}/\texttt{amp\_velcurve\_N} law (see the instruments volume, SFZ chapter). The same velocity therefore need not sound equally loud on different instruments.
+
 \subsection{Hardware MIDI output and clock host}
 
 Entry point: ``Settings $\to$ MIDI Output...'' opens the ``MIDI Output Settings'' dialog, where you can refresh the port list, choose a physical MIDI output port, read the status line, and choose ``Disable MIDI Output'' to disconnect. The default build includes the \texttt{midi-output} feature.

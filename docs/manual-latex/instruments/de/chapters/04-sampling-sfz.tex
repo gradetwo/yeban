@@ -122,6 +122,8 @@ Bibliotheken brauchen keine der beiden Änderungen; wenn eine ganze
 Anschlagstärke-Ebene zu laut oder zu leise ist, prüfen Sie zuerst die Bibliothek
 und erwägen Sie erst dann eine Änderung auf der Yeban-Seite.
 
+\paragraph{Das \texttt{amp\_veltrack}-/\texttt{amp\_velcurve\_N}-Gesetz} Ohne explizite Kurve gilt Verstärkung $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$: der Standardwert 100 ergibt eine quadratische Antwort, 0 macht die Lautstärke velocityunabhängig (Verstärkung 1, außer Velocity 0 bleibt stumm), und negative Werte kehren die Antwort um; Werte außerhalb von $-100$--$100$ sind ein Ladefehler. \texttt{amp\_velcurve\_N}-Punkte ($N$ = 0--127, Wert 0--1; Punkte außerhalb sind ein Ladefehler) werden linear interpoliert, fehlende Endpunkte als $(0,0)$ und $(127,1)$ ergänzt, und Punkte können im Global-, Master-, Group- oder Region-Scope stehen, wobei pro Index der innere Scope gewinnt. Sobald ein Kurvenpunkt existiert, ersetzt die Kurve \texttt{amp\_veltrack} vollständig --- die beiden werden nicht multipliziert.
+
 \subsection{Zuordnungs-Standards, Round-Robin, Crossfades und Keyswitches}
 
 \begin{itemize}

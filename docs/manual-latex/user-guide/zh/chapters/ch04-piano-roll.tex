@@ -180,6 +180,9 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 在钢琴卷帘滚动区点鼠标右键，弹出卷帘右键菜单，共四项：\textbf{人性化…}、\textbf{量化…}、\textbf{通道 +1}、\textbf{通道 -1}。人性化…与量化…打开的正是上一节「编辑」菜单里的人性化/量化对话框，此处不重复展开。通道 +1 / -1 把选中音符的 MIDI 通道整体加 1 或减 1，夹在 0--15 之间；没有选中音符时不改动，只在状态行提示先选中音符。
 
+\paragraph{\texttt{velocityShapeClip} 与 \texttt{humanizeClip} 参数} \texttt{velocityShapeClip} 必须给 \texttt{seed}（按轨派生）；可选字段为 \texttt{comfortMin}/\texttt{comfortMax}（65/95）、\texttt{accentMin}（101）、\texttt{ghostMin}/\texttt{ghostMax}（35/50）、\texttt{strengthPermille}（1000；0 表示不改变力度）和 \texttt{jitter}（$\pm3$，最大 $\pm20$）。力度带必须满足 $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$，否则拒绝执行。和弦内最低音视为低音、最高音（及单音）视为旋律、其余视为伴奏；不高于 \texttt{ghostMax} 的音保持幽灵音，不低于 \texttt{accentMin} 的音——或落在拍点（960 tick）上的旋律音——保持重音。结果钳制到 1--127。\texttt{humanizeClip} 缺省 \texttt{model=uniform}；\texttt{model=structured} 增加 \texttt{timingStdTicks}/\texttt{velocityStd}（高斯 $\sigma$，缺省为抖动幅度的三分之一）、\texttt{arAlphaPermille}（800，最大 950）、\texttt{hmmStayPermille}（800，最大 990）、\texttt{hurstPermille}（810，范围 500--950）和 \texttt{fgnWeightPermille}（500，范围 0--1000；0 关闭该层）。两种模型下非零 \texttt{velocityJitter} 都把结果钳制到 1--127，人性化永远不会产生力度 0；\texttt{velocityJitter=0} 则完全不动力度。总之：塑形把力度映射进角色带，人性化在现值附近抖动，两者都不会产生 0 或超过 127。
+
+
 \subsection{音阶与和弦工具}
 
 当前版本以音高车道的键标签提供音高参照；本版不提供独立的音阶/和弦生成工具；和弦名可在 Aether 里试听（不支持批量生成）。「编辑 $\to$ 鼓机\index{鼓机生成 (drum generator)}生成

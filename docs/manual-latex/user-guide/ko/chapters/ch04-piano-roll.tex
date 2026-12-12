@@ -217,6 +217,9 @@ MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실�
 
 피아노 롤 스크롤 영역을 오른쪽 클릭하면 롤 오른쪽 클릭 메뉴가 열린다. 전체 4개 항목: \textbf{휴머나이즈…}, \textbf{퀀타이즈…}, \textbf{채널 +1}, \textbf{채널 -1}. 휴머나이즈…와 퀀타이즈…는 앞 절 편집 메뉴 항목과 같은 휴머나이즈/퀀타이즈 대화상자를 열며, 여기서 반복하지 않는다. 채널 +1 / -1은 선택된 모든 음표의 MIDI 채널을 1씩 올리거나 내리며 0--15로 제한한다. 선택된 음표가 없으면 아무것도 바뀌지 않고 상태 줄에 먼저 음표를 선택하라고 표시된다.
 
+\paragraph{\texttt{velocityShapeClip}과 \texttt{humanizeClip} 매개변수} \texttt{velocityShapeClip}은 \texttt{seed}(트랙별로 파생)가 필수이고 선택 항목은 \texttt{comfortMin}/\texttt{comfortMax}(65/95), \texttt{accentMin}(101), \texttt{ghostMin}/\texttt{ghostMax}(35/50), \texttt{strengthPermille}(1000, 0은 벨로시티 불변), \texttt{jitter}($\pm3$, 최대 $\pm20$)입니다. 대역은 $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$을 만족해야 하며 그렇지 않으면 거부됩니다. 코드 안에서는 가장 낮은 음이 베이스, 가장 높은 음(과 단음)이 멜로디, 나머지가 반주입니다. \texttt{ghostMax} 이하의 음은 고스트로 남고 \texttt{accentMin} 이상의 음---또는 박(960 tick) 위의 멜로디 음---은 악센트로 남습니다. 결과는 1--127로 제한됩니다. \texttt{humanizeClip}은 기본값이 \texttt{model=uniform}이고 \texttt{model=structured}는 \texttt{timingStdTicks}/\texttt{velocityStd}(가우스 $\sigma$, 기본값은 흔들림 폭의 3분의 1), \texttt{arAlphaPermille}(800, 최대 950), \texttt{hmmStayPermille}(800, 최대 990), \texttt{hurstPermille}(810, 범위 500--950), \texttt{fgnWeightPermille}(500, 범위 0--1000, 0은 해당 층 비활성화)를 추가합니다. 두 모델 모두 0이 아닌 \texttt{velocityJitter}는 결과를 1--127로 제한하므로 휴머나이즈는 벨로시티 0을 만들지 않습니다. \texttt{velocityJitter=0}은 벨로시티를 건드리지 않습니다. 요약하면 셰이핑은 벨로시티를 역할 대역으로 옮기고 휴머나이즈는 현재 값 주변에 흩뜨리며 둘 다 0을 만들거나 127을 넘지 않습니다.
+
+
 \subsection{스케일과 코드 도구}
 
 현재 버전은 음높이 레인에 건반 레이블을 음높이 기준으로 제공한다. 독립적인 스케일/코드 생성 도구는 이 버전에서 제공되지 않으며, 코드 이름은

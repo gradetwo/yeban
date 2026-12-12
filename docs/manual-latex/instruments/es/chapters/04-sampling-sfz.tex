@@ -113,6 +113,8 @@ sonoridad dependiente de la tecla procede de \texttt{amp\_keytrack} (predetermin
 ninguno de los dos; si toda una capa de velocidad suena demasiado alta o baja,
 inspecciona primero la biblioteca y luego considera cambiar el lado de Yeban.
 
+\paragraph{La ley \texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N}} Sin curva explícita, ganancia $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$: el valor por defecto 100 da una respuesta cuadrática, 0 hace el volumen independiente de la velocidad (ganancia 1, salvo la velocidad 0, que sigue en silencio), y los valores negativos invierten la respuesta; los valores fuera de $-100$--$100$ son un error de carga. Los puntos \texttt{amp\_velcurve\_N} ($N$ = 0--127, valor 0--1; los puntos fuera de rango son un error de carga) se interpolan linealmente, los extremos ausentes se completan como $(0,0)$ y $(127,1)$, y los puntos pueden estar en ámbito global, master, group o region, ganando el ámbito interior por índice. Cuando existe algún punto de curva, la curva sustituye por completo a \texttt{amp\_veltrack}: ambos no se multiplican.
+
 \subsection{Valores por defecto, round-robin, fundidos cruzados y keyswitches}
 
 \begin{itemize}
