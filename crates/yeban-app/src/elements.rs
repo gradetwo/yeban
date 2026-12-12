@@ -1305,7 +1305,7 @@ impl ElementRegistry {
                     lane.track_name,
                     lane.target_label,
                     WRITE_MODE_WORD_IN[lang_index],
-                    lane.write_label
+                    lane.write_short_in(lang)
                 ),
                 false,
             );

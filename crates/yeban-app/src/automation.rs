@@ -431,6 +431,30 @@ const WRITE_TOUCH_IN: [&str; 9] = [
     "Касание",
     "Touch",
 ];
+/// 见 [`WRITE_OFF_IN`]：锁存（`Latch`）的独立短名（T-FIX-2016653）。
+const WRITE_LATCH_IN: [&str; 9] = [
+    "锁存",
+    "Latch",
+    "Verrou",
+    "Enclav.",
+    "Trava",
+    "ラッチ",
+    "래치",
+    "Защёлка",
+    "Latch",
+];
+/// 见 [`WRITE_OFF_IN`]：写入（`Write`）的独立短名（T-FIX-2016653）。
+const WRITE_WRITE_IN: [&str; 9] = [
+    "写入",
+    "Write",
+    "Écrire",
+    "Escrit.",
+    "Escrita",
+    "ライト",
+    "쓰기",
+    "Запись",
+    "Schreiben",
+];
 /// 角标里的「读关闭」短标记（九语，顺序 = [`Language::ALL`]）。
 const READ_OFF_IN: [&str; 9] = [
     "读关",
@@ -487,9 +511,9 @@ pub fn write_label_in(mode: AutomationWriteMode, lang: Language) -> &'static str
     let index = lang_index(lang);
     match mode {
         AutomationWriteMode::Off => WRITE_OFF_IN[index],
-        AutomationWriteMode::Touch | AutomationWriteMode::Latch | AutomationWriteMode::Write => {
-            WRITE_TOUCH_IN[index]
-        }
+        AutomationWriteMode::Touch => WRITE_TOUCH_IN[index],
+        AutomationWriteMode::Latch => WRITE_LATCH_IN[index],
+        AutomationWriteMode::Write => WRITE_WRITE_IN[index],
     }
 }
 

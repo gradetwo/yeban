@@ -5392,3 +5392,6 @@ msgstr "Plugin laden: {} → {}"
 
 msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
 msgstr "Vorzähler umschalten (Cmd/Ctrl+Alt+D)"
+
+msgid "自动化写入模式：{} → {}（{} · {}）"
+msgstr "Automatisierungs-Schreibmodus: {} → {} ({} · {})"

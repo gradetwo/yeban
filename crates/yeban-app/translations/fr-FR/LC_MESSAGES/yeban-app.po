@@ -5392,3 +5392,6 @@ msgstr "Charger le plugin : {} → {}"
 
 msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
 msgstr "Basculer le décompte (Cmd/Ctrl+Alt+D)"
+
+msgid "自动化写入模式：{} → {}（{} · {}）"
+msgstr "Mode d’écriture d’automatisation : {} → {} ({} · {})"

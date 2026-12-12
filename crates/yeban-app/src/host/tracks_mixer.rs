@@ -2049,14 +2049,14 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 }
                 Ok((
                     ops,
-                    lane.write_label,
+                    lane.write_mode,
                     lane.track_name.clone(),
                     lane.target_label.clone(),
                 ))
             }) else {
                 return;
             };
-            let (ops, write_label, track_name, target_label) = match planned {
+            let (ops, write_mode, track_name, target_label) = match planned {
                 Ok(v) => v,
                 Err(reason) => {
                     report_rejected(&ui, reason);
@@ -2083,12 +2083,13 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 return;
             }
             if let Some(next_mode) = next_mode {
+                let lang = current_language();
                 report_notice(
                     &ui,
-                    &format!(
+                    &crate::trf!(
                         "自动化写入模式：{} → {}（{} · {}）",
-                        write_label,
-                        crate::automation::write_label_in(next_mode, current_language()),
+                        crate::automation::write_label_in(write_mode, lang),
+                        crate::automation::write_label_in(next_mode, lang),
                         track_name,
                         target_label
                     ),

@@ -5392,3 +5392,6 @@ msgstr "Carregar plugin: {} → {}"
 
 msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
 msgstr "Alternar contagem de entrada (Cmd/Ctrl+Alt+D)"
+
+msgid "自动化写入模式：{} → {}（{} · {}）"
+msgstr "Modo de escrita de automação: {} → {} ({} · {})"
