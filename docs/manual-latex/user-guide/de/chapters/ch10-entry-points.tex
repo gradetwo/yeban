@@ -124,7 +124,41 @@ Dieser Abschnitt behandelt nur die zwei Formen des Domänen-MCP (\texttt{yeban-m
 Synchronisation und MIDI-Ausgang gehen nur über die GUI: Das MCP-\texttt{setTransportConfig} akzeptiert nur \texttt{kind} plus Metronom-Schalter, Vorzähl-Takte und Start-Quantisierung; es hat keine Clock-Felder (unbekannte Schlüssel werden abgelehnt), und MIDI-Ausgang und Clock-Host sind nicht auf der MCP-Oberfläche.
 
 Die MCP-Operation \texttt{setTransportConfig} verlangt alle drei Felder: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) und \texttt{launchQuantization}. Unterschiede zur GUI: \texttt{countInBars} akzeptiert 0--255, während die GUI nur 0/1/2 durchläuft, die Menübeschriftung zeigt für Werte über 2 weiterhin „2 Takte“, die Überlauf-Ebene den echten Wert; die Operation hat kein Lautstärke-Feld, und jeder Aufruf setzt die Metronom-Lautstärke auf 100 zurück und löscht Punch, Cycle und Playhead.
-
+\subsection{MCP-Fehlercodes}
+Schlägt ein MCP-Aufruf fehl, ist \texttt{result.error.code} einer der folgenden 21 Codes (maßgebliche Liste: \texttt{ErrorCode} in \texttt{crates/yeban-mcp/src/tools.rs}); lesen Sie zuerst den hint der Antwort und folgen Sie dann der rechten Spalte.
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{MCP-Fehlercodes (21)}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+Code & Bedeutung und Vorgehen \\
+\midrule
+\endfirsthead
+\toprule
+Code & Bedeutung und Vorgehen \\
+\midrule
+\endhead
+\texttt{BUSY} & Engine beschäftigt (ein Render läuft bereits); warten Sie, bis er endet, und versuchen Sie es dann erneut. \\
+\texttt{CLIP\_NOT\_FOUND} & Der Clip existiert nicht; prüfen Sie die Clip-ID gegen das aktuelle Projekt. \\
+\texttt{CONFLICT} & Merge-Konflikt, oder das Ziel existiert bereits; lösen Sie den Konflikt oder wählen Sie ein anderes Ziel --- nichts wird überschrieben. \\
+\texttt{CYCLE\_DETECTED} & Eine Stimmen-/Part-Verbindung erzeugt einen Zyklus; entfernen Sie die zyklische Verbindung. \\
+\texttt{DISK\_FULL} & Festplatte beim Schreiben voll; schaffen Sie Platz und versuchen Sie es erneut. \\
+\texttt{ENTITY\_NOT\_FOUND} & Die referenzierte Entität (zum Beispiel ein Preset) wurde nicht gefunden; prüfen Sie die Kennung. \\
+\texttt{FILE\_NOT\_FOUND} & Die Ziel-Projektdatei existiert nicht; prüfen Sie den Pfad. \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & Makro-Index außerhalb der Grenzen; verwenden Sie einen Index im vorhandenen Bereich. \\
+\texttt{INVALID\_FIELD\_SELECTOR} & Ungültiger Feldselektor der Sparse-Ansicht; verwenden Sie akzeptierte Feldnamen. \\
+\texttt{INVALID\_PARAMETER\_RANGE} & Parameter außerhalb des erlaubten Bereichs oder der Form; korrigieren Sie ihn wie im Hinweis angegeben. \\
+\texttt{IO\_ERROR} & Lesen oder Schreiben der Festplatte fehlgeschlagen; prüfen Sie Pfad, Berechtigungen und Festplatte --- Erfolg wird nicht vorgetäuscht. \\
+\texttt{NOT\_IMPLEMENTED} & Die Verteilung ist bereit, aber die Domänenimplementierung ist noch nicht verdrahtet; wiederholen Sie denselben Aufruf nicht, nehmen Sie einen anderen Weg. \\
+\texttt{NO\_ACTIVE\_PROJECT} & Kein aktives Projekt; öffnen oder erstellen Sie zuerst ein Projekt. \\
+\texttt{OUT\_OF\_RANGE} & Tonhöhe oder Stimmenzahl außerhalb des Bereichs; bringen Sie den Wert in den Bereich. \\
+\texttt{PERMISSION\_DENIED} & Unzureichende Laufzeitberechtigung (nicht Token/Scope); prüfen Sie die Laufzeit-/Dateiberechtigungen. \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} wird exklusiv von einem anderen Prozess gehalten; schließen Sie diesen Prozess oder öffnen Sie schreibgeschützt. \\
+\texttt{PROPOSAL\_NOT\_FOUND} & Der Vorschlagszweig existiert nicht; prüfen Sie die Vorschlags-ID. \\
+\texttt{RENDER\_FAILED} & Offline-Rendering fehlgeschlagen; prüfen Sie die Render-Eingaben und den Hinweis und versuchen Sie es erneut. \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & Routing-Zyklus (die Schema-Schreibweise von \texttt{CYCLE\_DETECTED}); entfernen Sie das zyklische Routing. \\
+\texttt{STYLE\_NOT\_FOUND} & Das Style-Preset existiert nicht; prüfen Sie den Style-Namen. \\
+\texttt{TRACK\_NOT\_FOUND} & Die Spur existiert nicht; prüfen Sie die Spur-ID. \\
+\bottomrule
+\end{longtable}
 
 \section{Zuordnung zu Hilfethemen}
 

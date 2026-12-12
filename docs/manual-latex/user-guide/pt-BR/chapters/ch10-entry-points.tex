@@ -125,7 +125,41 @@ Esta seção trata apenas das duas formas do MCP de domínio (\texttt{yeban-mcp}
 Sincronização e saída MIDI só podem ser operadas na GUI: o \texttt{setTransportConfig} do MCP aceita apenas \texttt{kind} mais o interruptor do metrônomo, compassos de contagem regressiva e quantização de lançamento; não tem campos de relógio (chaves desconhecidas são rejeitadas), e a saída MIDI e o host de relógio não estão na superfície MCP.
 
 A operação MCP \texttt{setTransportConfig} exige os três campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) e \texttt{launchQuantization}. Diferenças para a GUI: \texttt{countInBars} aceita 0--255 enquanto a GUI só alterna 0/1/2, o rótulo do menu continua ``2 compassos'' para valores acima de 2 enquanto a camada de transbordamento mostra o valor real; a operação não tem campo de volume e cada chamada redefine o volume do metrônomo para 100 e limpa punch, cycle e playhead.
-
+\subsection{Códigos de erro do MCP}
+Quando uma chamada MCP falha, \texttt{result.error.code} é um dos 21 códigos abaixo (lista autorizada: \texttt{ErrorCode} em \texttt{crates/yeban-mcp/src/tools.rs}); leia primeiro a dica (hint) da resposta e depois siga a coluna da direita.
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{Códigos de erro do MCP (21)}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+Código & Significado e o que fazer \\
+\midrule
+\endfirsthead
+\toprule
+Código & Significado e o que fazer \\
+\midrule
+\endhead
+\texttt{BUSY} & Motor ocupado (uma renderização já está em andamento); espere terminar e tente de novo. \\
+\texttt{CLIP\_NOT\_FOUND} & O clipe não existe; confira o id do clipe no projeto atual. \\
+\texttt{CONFLICT} & Conflito de mesclagem, ou o destino já existe; resolva o conflito ou escolha outro destino --- nada é sobrescrito. \\
+\texttt{CYCLE\_DETECTED} & Uma conexão de voz/parte cria um ciclo; remova a conexão cíclica. \\
+\texttt{DISK\_FULL} & Disco cheio ao gravar; libere espaço e tente de novo. \\
+\texttt{ENTITY\_NOT\_FOUND} & A entidade referenciada (por exemplo um preset) não foi encontrada; confira o identificador. \\
+\texttt{FILE\_NOT\_FOUND} & O arquivo de projeto de destino não existe; confira o caminho. \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & Índice de macro fora dos limites; use um índice dentro do intervalo existente. \\
+\texttt{INVALID\_FIELD\_SELECTOR} & Seletor de campos da vista esparsa inválido; use nomes de campo aceitos. \\
+\texttt{INVALID\_PARAMETER\_RANGE} & Parâmetro fora do intervalo ou da forma permitidos; corrija como diz a dica (hint). \\
+\texttt{IO\_ERROR} & Falha ao ler ou gravar o disco; confira caminho, permissões e disco --- sucesso nunca é fingido. \\
+\texttt{NOT\_IMPLEMENTED} & O despacho está pronto, mas a implementação de domínio ainda não está ligada; não repita a mesma chamada, use outra via. \\
+\texttt{NO\_ACTIVE\_PROJECT} & Nenhum projeto ativo; abra ou crie um projeto primeiro. \\
+\texttt{OUT\_OF\_RANGE} & Altura ou número de vozes fora do intervalo; traga o valor para dentro do intervalo. \\
+\texttt{PERMISSION\_DENIED} & Permissão de execução insuficiente (não token/scope); confira as permissões de execução/arquivo. \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} está retido com exclusividade por outro processo; feche esse processo ou abra somente para leitura. \\
+\texttt{PROPOSAL\_NOT\_FOUND} & O branch de proposta não existe; confira o id da proposta. \\
+\texttt{RENDER\_FAILED} & A renderização offline falhou; confira as entradas de renderização e a dica, e tente de novo. \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & Ciclo de roteamento (a grafia do esquema de \texttt{CYCLE\_DETECTED}); remova o roteamento cíclico. \\
+\texttt{STYLE\_NOT\_FOUND} & O preset de estilo não existe; confira o nome do estilo. \\
+\texttt{TRACK\_NOT\_FOUND} & A faixa não existe; confira o id da faixa. \\
+\bottomrule
+\end{longtable}
 
 \section{Mapeamento de tópicos de ajuda}
 

@@ -122,7 +122,41 @@ MCP クライアントであり、ホストが注入するプロバイダーで�
 同期と MIDI 出力は GUI でのみ操作できます。MCP の \texttt{setTransportConfig} は \texttt{kind} とメトロノームのスイッチ、カウントイン小節数、ローンチクオンタイズだけを受け付け、クロック用フィールドはありません（表外のキーは拒否されます）。MIDI 出力とクロックホストも MCP 面にはありません。
 
 MCP の \texttt{setTransportConfig} は 3 フィールドすべてが必須です：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）、\texttt{launchQuantization}。GUI との違い：\texttt{countInBars} は 0--255 を受け付けますが GUI は 0/1/2 の循環のみで、2 より大きい値でもメニュー表示は「2 小節」のまま、オーバーフロー層に実際の値が出ます。この操作には音量フィールドがなく、呼び出すたびにメトロノーム音量は 100 に戻り、punch、cycle、playhead が消去されます。
-
+\subsection{MCP エラーコード一覧}
+MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コードのいずれかになる（権威ある一覧は \texttt{crates/yeban-mcp/src/tools.rs} の \texttt{ErrorCode}）。 まず応答の hint を読み、次に右列に従う。
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{MCP エラーコード一覧（21）}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+コード & 意味と対処 \\
+\midrule
+\endfirsthead
+\toprule
+コード & 意味と対処 \\
+\midrule
+\endhead
+\texttt{BUSY} & エンジンが使用中（レンダリングが実行中）。終了を待って再試行する。 \\
+\texttt{CLIP\_NOT\_FOUND} & クリップが存在しない。現在のプロジェクトでクリップ id を確認する。 \\
+\texttt{CONFLICT} & マージ競合、または対象が既に存在する。競合を解決するか別の対象を選ぶ——上書きはされない。 \\
+\texttt{CYCLE\_DETECTED} & 声部接続が環路を生む。環路になる接続を外す。 \\
+\texttt{DISK\_FULL} & 書き込み時にディスクが満杯。空きを作って再試行する。 \\
+\texttt{ENTITY\_NOT\_FOUND} & 参照先エンティティ（例：プリセット）が見つからない。識別子を確認する。 \\
+\texttt{FILE\_NOT\_FOUND} & 対象プロジェクトファイルが存在しない。パスを確認する。 \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & マクロ索引が範囲外。既存範囲内の索引を使う。 \\
+\texttt{INVALID\_FIELD\_SELECTOR} & 疎ビューのフィールドセレクタが不正。受け付けられるフィールド名を使う。 \\
+\texttt{INVALID\_PARAMETER\_RANGE} & パラメータが許容範囲・形状の外。hint の通りに直す。 \\
+\texttt{IO\_ERROR} & ディスクの読み書きに失敗。パス・権限・ディスクを確認する——成功を装うことはない。 \\
+\texttt{NOT\_IMPLEMENTED} & 分発経路は用意できているが領域実装が未接続。同じ呼び出しを再試行せず、別の経路を使う。 \\
+\texttt{NO\_ACTIVE\_PROJECT} & アクティブなプロジェクトがない。まずプロジェクトを開くか新規作成する。 \\
+\texttt{OUT\_OF\_RANGE} & 音域または発声数が範囲外。値を範囲内に戻す。 \\
+\texttt{PERMISSION\_DENIED} & 実行時権限が不足（token/scope ではない）。実行時／ファイル権限を確認する。 \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} が他プロセスに独占されている。そのプロセスを閉じるか読み取り専用で開く。 \\
+\texttt{PROPOSAL\_NOT\_FOUND} & 提案ブランチが存在しない。提案 id を確認する。 \\
+\texttt{RENDER\_FAILED} & オフライン・レンダリングに失敗。レンダリング入力と hint を確認して再試行する。 \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & ルーティング環路（\texttt{CYCLE\_DETECTED} の schema 表記）。環路になるルーティングを外す。 \\
+\texttt{STYLE\_NOT\_FOUND} & スタイル・プリセットが存在しない。スタイル名を確認する。 \\
+\texttt{TRACK\_NOT\_FOUND} & トラックが存在しない。トラック id を確認する。 \\
+\bottomrule
+\end{longtable}
 
 \section{ヘルプトピック対応表}
 

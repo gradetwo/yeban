@@ -134,7 +134,41 @@ Esta sección trata solo de las dos formas del MCP de dominio (\texttt{yeban-mcp
 La sincronización y la salida MIDI solo se operan desde la GUI: el \texttt{setTransportConfig} de MCP solo acepta \texttt{kind} más el interruptor del metrónomo, los compases de cuenta atrás y la cuantización de lanzamiento; no tiene campos de reloj (las claves desconocidas se rechazan), y la salida MIDI y el host de reloj no están en la superficie MCP.
 
 La operación MCP \texttt{setTransportConfig} exige los tres campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) y \texttt{launchQuantization}. Diferencias con la GUI: \texttt{countInBars} acepta 0--255 mientras la GUI solo cicla 0/1/2, la etiqueta del menú sigue diciendo «2 compases» para valores mayores que 2 mientras la capa de desbordamiento muestra el valor real; la operación no tiene campo de volumen y cada llamada restablece el volumen del metrónomo a 100 y borra punch, cycle y playhead.
-
+\subsection{Códigos de error de MCP}
+Cuando una llamada MCP falla, \texttt{result.error.code} es uno de los 21 códigos siguientes (lista autorizada: \texttt{ErrorCode} en \texttt{crates/yeban-mcp/src/tools.rs}); lee primero la pista (hint) de la respuesta y sigue luego la columna derecha.
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{Códigos de error de MCP (21)}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+Código & Significado y qué hacer \\
+\midrule
+\endfirsthead
+\toprule
+Código & Significado y qué hacer \\
+\midrule
+\endhead
+\texttt{BUSY} & Motor ocupado (ya hay una renderización en curso); espera a que termine y reinténtalo. \\
+\texttt{CLIP\_NOT\_FOUND} & El clip no existe; comprueba el id del clip en el proyecto actual. \\
+\texttt{CONFLICT} & Conflicto de fusión, o el destino ya existe; resuelve el conflicto o elige otro destino --- no se sobrescribe nada. \\
+\texttt{CYCLE\_DETECTED} & Una conexión de voz/parte crea un ciclo; elimina la conexión cíclica. \\
+\texttt{DISK\_FULL} & Disco lleno al escribir; libera espacio y reinténtalo. \\
+\texttt{ENTITY\_NOT\_FOUND} & La entidad referenciada (por ejemplo un preset) no se encontró; comprueba el identificador. \\
+\texttt{FILE\_NOT\_FOUND} & El archivo de proyecto destino no existe; comprueba la ruta. \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & Índice de macro fuera de límites; usa un índice dentro del rango existente. \\
+\texttt{INVALID\_FIELD\_SELECTOR} & Selector de campos de la vista dispersa no válido; usa nombres de campo aceptados. \\
+\texttt{INVALID\_PARAMETER\_RANGE} & Parámetro fuera del rango o la forma permitidos; corrígelo como dice la pista (hint). \\
+\texttt{IO\_ERROR} & Falló la lectura o escritura en disco; comprueba ruta, permisos y disco --- no se finge éxito. \\
+\texttt{NOT\_IMPLEMENTED} & El despacho está listo pero la implementación de dominio aún no está conectada; no reintentes la misma llamada, usa otra vía. \\
+\texttt{NO\_ACTIVE\_PROJECT} & No hay proyecto activo; abre o crea primero un proyecto. \\
+\texttt{OUT\_OF\_RANGE} & Altura o número de voces fuera de rango; lleva el valor dentro del rango. \\
+\texttt{PERMISSION\_DENIED} & Permiso de ejecución insuficiente (no token/scope); comprueba los permisos de ejecución/archivo. \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} está retenido en exclusiva por otro proceso; cierra ese proceso o abre en solo lectura. \\
+\texttt{PROPOSAL\_NOT\_FOUND} & La rama de propuesta no existe; comprueba el id de la propuesta. \\
+\texttt{RENDER\_FAILED} & La renderización offline falló; comprueba las entradas de renderización y la pista, y reinténtalo. \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & Ciclo de enrutamiento (la grafía del esquema de \texttt{CYCLE\_DETECTED}); elimina el enrutamiento cíclico. \\
+\texttt{STYLE\_NOT\_FOUND} & El preset de estilo no existe; comprueba el nombre del estilo. \\
+\texttt{TRACK\_NOT\_FOUND} & La pista no existe; comprueba el id de la pista. \\
+\bottomrule
+\end{longtable}
 
 \section{Mapa de temas de ayuda}
 

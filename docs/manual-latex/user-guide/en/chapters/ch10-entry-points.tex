@@ -124,7 +124,41 @@ This section covers only the two forms of the domain MCP (\texttt{yeban-mcp}); t
 Sync and MIDI output are GUI-only: the MCP \texttt{setTransportConfig} accepts only \texttt{kind} plus the metronome switch, count-in bars and launch quantization; it has no clock fields (unknown keys are rejected), and MIDI output and the clock host are not on the MCP surface.
 
 The MCP \texttt{setTransportConfig} operation requires all three fields: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) and \texttt{launchQuantization}. Differences from the GUI: \texttt{countInBars} accepts 0--255 while the GUI only cycles 0/1/2, the menu label still reads ``2 bars'' for values above 2 while the overflow layer shows the real value; the operation has no volume field and every call resets the metronome volume to 100 and clears punch, cycle and playhead.
-
+\subsection{MCP error codes}
+When an MCP call fails, \texttt{result.error.code} is one of the 21 codes below (authoritative list: \texttt{ErrorCode} in \texttt{crates/yeban-mcp/src/tools.rs}); read the response hint first, then follow the right column.
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{MCP error codes (21)}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+Code & Meaning and what to do \\
+\midrule
+\endfirsthead
+\toprule
+Code & Meaning and what to do \\
+\midrule
+\endhead
+\texttt{BUSY} & Engine busy (a render is already running); wait for it to finish, then retry. \\
+\texttt{CLIP\_NOT\_FOUND} & The clip does not exist; check the clip id against the current project. \\
+\texttt{CONFLICT} & Merge conflict, or the target already exists; resolve the conflict or choose another target --- nothing is overwritten. \\
+\texttt{CYCLE\_DETECTED} & A voice/part connection creates a cycle; remove the cyclic connection. \\
+\texttt{DISK\_FULL} & Disk full while writing; free up space and retry. \\
+\texttt{ENTITY\_NOT\_FOUND} & The referenced entity (for example a preset) was not found; check the identifier. \\
+\texttt{FILE\_NOT\_FOUND} & The target project file does not exist; check the path. \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & Macro index out of bounds; use an index within the existing range. \\
+\texttt{INVALID\_FIELD\_SELECTOR} & Invalid sparse-view field selector; use accepted field names. \\
+\texttt{INVALID\_PARAMETER\_RANGE} & Parameter outside the allowed range or shape; correct it as the hint says. \\
+\texttt{IO\_ERROR} & Reading or writing the disk failed; check path, permissions and disk --- no success is faked. \\
+\texttt{NOT\_IMPLEMENTED} & Dispatch is ready but the domain implementation is not wired yet; do not retry the same call, use another route. \\
+\texttt{NO\_ACTIVE\_PROJECT} & No active project; open or create a project first. \\
+\texttt{OUT\_OF\_RANGE} & Pitch or voice count out of range; bring the value within range. \\
+\texttt{PERMISSION\_DENIED} & Insufficient runtime permission (not token/scope); check the runtime/file permissions. \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} is held exclusively by another process; close that process or open read-only. \\
+\texttt{PROPOSAL\_NOT\_FOUND} & The proposal branch does not exist; check the proposal id. \\
+\texttt{RENDER\_FAILED} & Offline rendering failed; check the render inputs and the hint, then retry. \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & Routing cycle (the schema spelling of \texttt{CYCLE\_DETECTED}); remove the cyclic routing. \\
+\texttt{STYLE\_NOT\_FOUND} & The style preset does not exist; check the style name. \\
+\texttt{TRACK\_NOT\_FOUND} & The track does not exist; check the track id. \\
+\bottomrule
+\end{longtable}
 
 \section{Help Topic Mapping}
 

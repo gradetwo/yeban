@@ -124,7 +124,41 @@ Cette section ne traite que des deux formulaires du MCP de domaine (\texttt{yeba
 La synchronisation et la sortie MIDI ne se règlent que dans l'interface : le \texttt{setTransportConfig} MCP n'accepte que \texttt{kind} plus l'interrupteur du métronome, les mesures de compte à rebours et la quantification de lancement ; il n'a aucun champ d'horloge (les clés inconnues sont rejetées), et la sortie MIDI et l'hôte d'horloge ne sont pas sur la surface MCP.
 
 L'opération MCP \texttt{setTransportConfig} exige les trois champs : \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) et \texttt{launchQuantization}. Différences avec l'interface graphique : \texttt{countInBars} accepte 0--255 alors que l'interface ne cycle que 0/1/2, l'étiquette du menu affiche toujours « 2 mesures » pour les valeurs supérieures à 2 tandis que la couche de débordement montre la valeur réelle ; l'opération n'a pas de champ de volume et chaque appel remet le volume du métronome à 100 et efface punch, cycle et playhead.
-
+\subsection{Codes d'erreur MCP}
+Quand un appel MCP échoue, \texttt{result.error.code} est l'un des 21 codes ci-dessous (liste faisant foi : \texttt{ErrorCode} dans \texttt{crates/yeban-mcp/src/tools.rs}) ; lisez d'abord le hint de la réponse, puis suivez la colonne de droite.
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{Codes d'erreur MCP (21)}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+Code & Signification et conduite à tenir \\
+\midrule
+\endfirsthead
+\toprule
+Code & Signification et conduite à tenir \\
+\midrule
+\endhead
+\texttt{BUSY} & Moteur occupé (un rendu est déjà en cours) ; attendez sa fin, puis réessayez. \\
+\texttt{CLIP\_NOT\_FOUND} & Le clip n'existe pas ; vérifiez l'id du clip dans le projet actuel. \\
+\texttt{CONFLICT} & Conflit de fusion, ou la cible existe déjà ; résolvez le conflit ou choisissez une autre cible --- rien n'est écrasé. \\
+\texttt{CYCLE\_DETECTED} & Une connexion de voix/partie crée un cycle ; retirez la connexion cyclique. \\
+\texttt{DISK\_FULL} & Disque plein pendant l'écriture ; libérez de l'espace et réessayez. \\
+\texttt{ENTITY\_NOT\_FOUND} & L'entité référencée (par exemple un preset) est introuvable ; vérifiez l'identifiant. \\
+\texttt{FILE\_NOT\_FOUND} & Le fichier de projet cible n'existe pas ; vérifiez le chemin. \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & Indice de macro hors limites ; utilisez un indice dans la plage existante. \\
+\texttt{INVALID\_FIELD\_SELECTOR} & Sélecteur de champ de la vue éparse invalide ; utilisez des noms de champ acceptés. \\
+\texttt{INVALID\_PARAMETER\_RANGE} & Paramètre hors de la plage ou de la forme autorisées ; corrigez-le comme l'indique le hint. \\
+\texttt{IO\_ERROR} & Échec de lecture ou d'écriture du disque ; vérifiez chemin, permissions et disque --- aucun succès n'est simulé. \\
+\texttt{NOT\_IMPLEMENTED} & La répartition est prête mais l'implémentation du domaine n'est pas encore câblée ; ne réessayez pas le même appel, prenez une autre voie. \\
+\texttt{NO\_ACTIVE\_PROJECT} & Aucun projet actif ; ouvrez ou créez d'abord un projet. \\
+\texttt{OUT\_OF\_RANGE} & Hauteur ou nombre de voix hors plage ; ramenez la valeur dans la plage. \\
+\texttt{PERMISSION\_DENIED} & Permission d'exécution insuffisante (pas token/scope) ; vérifiez les permissions d'exécution/fichier. \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} est détenu en exclusivité par un autre processus ; fermez ce processus ou ouvrez en lecture seule. \\
+\texttt{PROPOSAL\_NOT\_FOUND} & La branche de proposition n'existe pas ; vérifiez l'id de la proposition. \\
+\texttt{RENDER\_FAILED} & Le rendu hors ligne a échoué ; vérifiez les entrées du rendu et le hint, puis réessayez. \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & Cycle de routage (la graphie du schéma de \texttt{CYCLE\_DETECTED}) ; retirez le routage cyclique. \\
+\texttt{STYLE\_NOT\_FOUND} & Le preset de style n'existe pas ; vérifiez le nom du style. \\
+\texttt{TRACK\_NOT\_FOUND} & La piste n'existe pas ; vérifiez l'id de la piste. \\
+\bottomrule
+\end{longtable}
 
 \section{Cartographie des sujets d'aide}
 

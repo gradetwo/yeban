@@ -116,7 +116,41 @@ SVS 歌唱工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）是外部 
 同步与 MIDI 输出只能在界面里操作：MCP 的 \texttt{setTransportConfig} 只收 \texttt{kind} 与节拍器开关、预备小节数、启动量化，没有时钟字段（表外键会被拒绝），MIDI 输出与时钟主机也不在 MCP 面上。
 
 MCP 的 \texttt{setTransportConfig} 三个字段全部必填：\texttt{metronomeEnabled}、\texttt{countInBars}（0--255）与 \texttt{launchQuantization}。与 GUI 口径的差异：\texttt{countInBars} 可写 0--255，而 GUI 只能在 0/1/2 间循环，菜单文案对大于 2 的值仍显示「2 小节」、溢出层显示真实值；该操作没有音量字段，每次调用都会把节拍器音量重置为 100，并清空 punch、cycle 与 playhead。
-
+\subsection{MCP 错误码一览}
+MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权威清单为 \texttt{crates/yeban-mcp/src/tools.rs} 的 \texttt{ErrorCode}）；先看回执的 hint，再按右列处理。
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\caption{MCP 错误码一览（21 个）}\label{tab:ch10-mcp-error-codes}\\
+\toprule
+错误码 & 含义与处理 \\
+\midrule
+\endfirsthead
+\toprule
+错误码 & 含义与处理 \\
+\midrule
+\endhead
+\texttt{BUSY} & 引擎正忙（已有渲染在跑）；等其结束后再重试。 \\
+\texttt{CLIP\_NOT\_FOUND} & 片段不存在；按当前工程核对片段 id。 \\
+\texttt{CONFLICT} & 合并冲突，或目标已存在；解决冲突或换一个目标——不会覆盖任何内容。 \\
+\texttt{CYCLE\_DETECTED} & 声部连接产生环路；去掉成环的连接。 \\
+\texttt{DISK\_FULL} & 写盘时磁盘已满；释放空间后重试。 \\
+\texttt{ENTITY\_NOT\_FOUND} & 所引实体（例如预设）不存在；核对标识。 \\
+\texttt{FILE\_NOT\_FOUND} & 目标工程文件不存在；核对路径。 \\
+\texttt{INDEX\_OUT\_OF\_BOUNDS} & 宏索引越界；改用已有范围内的索引。 \\
+\texttt{INVALID\_FIELD\_SELECTOR} & 稀疏视图的字段选择器非法；改用可接受的字段名。 \\
+\texttt{INVALID\_PARAMETER\_RANGE} & 参数超出允许范围或形状不对；按 hint 修正。 \\
+\texttt{IO\_ERROR} & 读盘或落盘失败；核对路径、权限与磁盘——不会假装成功。 \\
+\texttt{NOT\_IMPLEMENTED} & 分发链路已就绪、领域实现尚未接线；不要重试同一调用，改走其他路线。 \\
+\texttt{NO\_ACTIVE\_PROJECT} & 当前没有活跃工程；先打开或新建工程。 \\
+\texttt{OUT\_OF\_RANGE} & 音域或发声数越界；把数值带回范围内。 \\
+\texttt{PERMISSION\_DENIED} & 运行期权限不足（不是 token/scope）；核对运行期/文件权限。 \\
+\texttt{PROJECT\_LOCKED} & \texttt{.yeban.lock} 已被其他进程独占；关闭该进程或以只读方式打开。 \\
+\texttt{PROPOSAL\_NOT\_FOUND} & 提案分支不存在；核对提案 id。 \\
+\texttt{RENDER\_FAILED} & 离线渲染失败；核对渲染输入与 hint 后重试。 \\
+\texttt{ROUTING\_CYCLE\_DETECTED} & 路由环路（schema 对 \texttt{CYCLE\_DETECTED} 的另一种写法）；去掉成环的路由。 \\
+\texttt{STYLE\_NOT\_FOUND} & 风格预设不存在；核对风格名。 \\
+\texttt{TRACK\_NOT\_FOUND} & 音轨不存在；核对音轨 id。 \\
+\bottomrule
+\end{longtable}
 
 \section{帮助主题映射}
 
