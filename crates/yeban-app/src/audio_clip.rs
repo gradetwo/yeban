@@ -100,6 +100,14 @@ pub(crate) fn track_pan_gains(
     })
 }
 
+/// 一个音频片段的**逐片段声相增益**（`(左, 右)`）—— 与实时引擎
+/// `AudioClipSpan::pan` 的施加口径**同一个**（等功率 −3 dB；`pan == 0` ⇒ `(1, 1)`，
+/// 与项目 `pan_law` 无关，实时路径也不读它）。
+#[must_use]
+fn clip_pan_gains(mix: yeban_model::project::AudioClipMix) -> (f32, f32) {
+    centered_pan_gains(mix.pan, |pan| pan_gains(pan, PanLaw::ConstantPowerMinus3dB))
+}
+
 /// 单个 tick 的绝对帧（与 [`clip_frame_span`] 及引擎快照**同源**的换算）。
 fn tick_frame(tick: u64, tempo: &TempoMap, sample_rate: u32) -> i64 {
     let frame = if tempo.is_constant() {
@@ -318,7 +326,9 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
                 let transform = segment_entry.content.audio_transform().unwrap_or_default();
                 let clip_gain_db = if gain_db.is_finite() { *gain_db } else { 0.0 };
                 let gain = db_to_linear(clip_gain_db + track_volume_db);
-                let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
+                let (clip_l, clip_r) =
+                    clip_pan_gains(segment_entry.content.audio_mix().unwrap_or_default());
+                let (gain_l, gain_r) = (gain * pan_l * clip_l, gain * pan_r * clip_r);
                 let prepared = match resolve_asset(asset, sample_rate, assets, cache) {
                     AssetResolution::Ready(prepared) => prepared,
                     AssetResolution::Skipped(reason) => {
@@ -423,7 +433,8 @@ pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
         } else {
             track_pan_gains(project, track)
         };
-        let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
+        let (clip_l, clip_r) = clip_pan_gains(entry.content.audio_mix().unwrap_or_default());
+        let (gain_l, gain_r) = (gain * pan_l * clip_l, gain * pan_r * clip_r);
         let source_start = scale_clip_frames(
             i64::try_from(placement.source_start_samples.unwrap_or(0))
                 .unwrap_or(i64::MAX)
