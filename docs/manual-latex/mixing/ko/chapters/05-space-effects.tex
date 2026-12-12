@@ -162,6 +162,29 @@ UI에는 “컨볼루션 불러오기” 버튼이 없습니다. 따라서 이 �
 \textbf{예반에서}: 보컬을 AUX 리턴의 Freeverb로 보내고, 리턴의 리버브를 하나씩 바이패스하며 드라이와 웨트를 오가며 비교하라. 공간을 먼저 정한 뒤, 제~\ref{chap:mixing-overview}~장의 세 가지 양보로 반주를 보컬에 양보하라.
 \end{tipbox}
 
+\section{의사결정 비교: 인서트 공간과 센드 공간}
+
+리버브와 딜레이는 트랙 안에 둘 수도, 공유 리턴에 둘 수도 있다. 전자는 독립성을, 후자는 일관성을 산다. 이 트랙에 고유한 방이 필요한지, 그룹과 같은 방이 필요한지 물어라.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{방식} & \textbf{장점} & \textbf{비용/한계} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
+\midrule
+인서트 공간 & 트랙마다 독립적이고 wet/dry가 직접적이다. 리드 보컬이나 스네어에 고유한 방이 필요할 때 좋다. & 트랙마다 전용 리버브가 필요하다. 공간이 서로 어긋나고, 이후 게인 변경이 wet 신호도 바꾼다. & 트랙 고유의 캐릭터에 흔하다. 근거는 트랙 단위 처리로서의 인서트 이펙트다. & 트랙을 선택하고 리버브를 설치한 뒤, 트랙 인서트 체인 안에서 wet을 설정한다. \\
+센드 공간 & 많은 트랙이 하나의 리턴을 공유해 더 낮은 비용으로 일관된 공간을 얻고, 센드 게인은 트랙마다 조절한다. & 리턴 설정이 공유되므로 한 트랙만 다른 방을 가질 수 없다. 라우팅과 게인 확인이 늘어난다. & 드럼 키트, 백킹 보컬 그룹, 악기 섹션에 흔하다. 근거는 센드/aux 리턴 관행이다. & Aux Return을 만들고 그곳에 리버브를 설치한 뒤, 소스 트랙에서 센드를 추가한다. \\
+인서트+센드 & 리드는 사적인 공간을 갖고 드럼과 백킹 보컬은 다른 공간을 공유할 수 있다. 가장 유연한 층위다. & 라우팅이 가장 복잡하고 wet 신호를 이중으로 세기 쉽다. 각 센드와 인서트를 리턴과 대조하라. & 밀도 높은 제작에 흔하다: 핵심 트랙에는 인서트, 그룹에는 센드. 근거는 상업 믹싱 배치다. & 두 진입점을 모두 쓴다: 먼저 공유 공간을 정하고, 핵심 트랙에 사적인 공간을 더한다. \\
+\bottomrule
+\end{tabular}
+\caption{인서트 공간과 센드 공간}
+\label{tab:mix-insert-send-ko}
+\end{table}
+
+\noindent\textbf{요점:} 단일 트랙 캐릭터에는 인서트, 그룹 일관성에는 센드. 한 공간이 둘 다 쓰면 wet 경로를 대조하라.
+
 \section{자주 하는 실수}
 
 \begin{itemize}

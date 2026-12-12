@@ -112,13 +112,14 @@ salvar a faixa atual como preset. Os presets têm dois escopos:
         pan, mudo/solo e macros; não exige um instrumento portátil.
 \end{itemize}
 
-O botão da interface ``Save current track as preset'' usa o caminho do preset de
-instrumento. Ele exige que a faixa atual esteja vinculada a um instrumento SFZ
-registrado de fábrica. Faixas de sintetizador integrado\index{sintetizador integrado} e faixas de áudio não têm identidade
-de instrumento portátil e são rejeitadas com o motivo mostrado no painel de presets. Para manter
-toda a configuração de uma faixa de sintetizador integrado como modelo, use um instantâneo
-de faixa (\texttt{scope: "track"} nos dados do projeto) ou ``Save as Template'', não um
-preset de instrumento.
+O botão da interface ``Save current track as preset'' escolhe o escopo pelo
+conteúdo real da faixa: só uma faixa com sampler e a cadeia de dispositivos
+vazia é salva como preset de instrumento. Faixas de sintetizador
+integrado\index{sintetizador integrado}, faixas de áudio e faixas com cadeia de dispositivos são
+salvas como instantâneo de faixa (\texttt{scope: "track"} nos dados do
+projeto); elas não são rejeitadas por não terem um instrumento SFZ registrado
+de fábrica. ``Save as Template'' é a outra forma de manter a configuração
+completa de uma faixa.
 
 Os seis presets de sintetizador de fábrica são combinações de parâmetros de timbres
 integrados, não presets de instrumento na biblioteca do usuário. Eles não aparecem no resultado

@@ -162,6 +162,29 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \textbf{En Yeban}: envía la voz a un Freeverb en un retorno auxiliar y alterna entre seco y húmedo poniendo en bypass la reverberación del retorno cada vez; ajusta primero el espacio, y luego haz ceder el acompañamiento ante la voz con los tres movimientos del capítulo~\ref{chap:mixing-overview}.
 \end{tipbox}
 
+\section{Comparación de decisiones: espacio de inserto frente a envío}
+
+La reverberación y el retardo pueden vivir dentro de una pista o en un retorno compartido. Lo primero compra independencia; lo segundo, coherencia. Pregunta si esta pista necesita su propio espacio o el mismo espacio que un grupo.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia del sector y base} & \textbf{Entrada en Yeban} \\
+\midrule
+Espacio de inserto & Independiente por pista, wet/dry directo; bueno cuando una voz principal o una caja necesita su propio espacio. & Cada pista necesita su propia reverberación; los espacios divergen y los cambios de ganancia posteriores también cambian la señal wet. & Común para el carácter específico de una pista; la base son los efectos de inserto como tratamiento por pista. & Selecciona una pista, instala la reverberación y ajusta el wet dentro de la cadena de insertos de la pista. \\
+Espacio de envío & Muchas pistas comparten un retorno; espacio coherente a menor coste, con ganancia de envío por pista. & Los ajustes del retorno son compartidos, así que una pista no puede tener un espacio distinto; añade enrutamiento y comprobaciones de ganancia. & Común para baterías, grupos de coros y secciones de instrumentos; la base es la práctica de envío y retorno auxiliar. & Crea un Aux Return, instala allí la reverberación y añade un envío desde las pistas de origen. \\
+Inserto más envío & La voz principal puede tener un espacio privado mientras la batería y los coros comparten otro; la estratificación más flexible. & El enrutamiento más complejo; la señal wet se cuenta dos veces con facilidad; comprueba cada envío e inserto frente al retorno. & Común en producciones densas: insertos para pistas clave, envíos para grupos; la base es la disposición comercial de mezcla. & Usa ambas entradas: define primero el espacio compartido y añade después un espacio privado para las pistas clave. \\
+\bottomrule
+\end{tabular}
+\caption{Espacio de inserto frente a envío}
+\label{tab:mix-insert-send-es}
+\end{table}
+
+\noindent\textbf{Conclusión:} insertos para el carácter de una sola pista, envíos para la coherencia del grupo; si un espacio usa ambos, reconcilia las rutas wet.
+
 \section{Errores comunes}
 
 \begin{itemize}
