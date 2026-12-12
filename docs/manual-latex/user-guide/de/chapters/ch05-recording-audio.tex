@@ -223,9 +223,9 @@ umzuzeichnen. Überlappen sich die Fenster zweier benachbarter Clips, führt das
 die Überblendung auf derselben Kurve aus. Ein Fade ändert nur die Wiedergangsverstärkung
 und nie die Originalbytes im Asset-Pool.
 
-Die Fade-Einstiege sind fest: Jeder Audioclip hat am linken und rechten Ende einen 8-px-Griff oberhalb der Trim-Kante. Ein Klick ohne Ziehen setzt diese Seite auf genau 24 Ticks (neuer absoluter Wert, kein Zuwachs; steht sie schon auf 24, bewirkt ein weiterer Klick nichts); horizontales Ziehen ändert den Wert pixelweise und übernimmt beim Loslassen einmal. Der Wert stoppt an der Obergrenze (eine Seite $\leq$ Clipdauer; Einblenden + Ausblenden $\leq$ Dauer).
+Die Fade-Einstiege sind fest: Jeder Audioclip hat am linken und rechten Ende einen 8 px Griff oberhalb der Trim-Kante. Ein Klick ohne Ziehen setzt diese Seite auf genau 24 Ticks (neuer absoluter Wert, kein Zuwachs; steht sie schon auf 24, bewirkt ein weiterer Klick nichts); horizontales Ziehen ändert den Wert pixelweise und übernimmt beim Loslassen einmal. Der Wert stoppt an der Obergrenze (eine Seite $\leq$ Clipdauer; Einblenden + Ausblenden $\leq$ Dauer).
 
-Rechtsklick auf den Clip: „Einblenden 1 Schlag“, „Ausblenden 1 Schlag“, „Einblenden 1 Takt“, „Ausblenden 1 Takt“ setzen diese Seite nach dem aktuellen Metrum und behalten die andere; „Fades entfernen“ setzt beide auf null. Fades gelten nur für Audioclips; ein MIDI-Clip wird ausdrücklich abgelehnt, kein Scheinschalter.
+Rechtsklick auf den Clip: „1 Schlag einblenden“, „1 Schlag ausblenden“, „1 Takt einblenden“, „1 Takt ausblenden“ setzen diese Seite nach dem aktuellen Metrum und behalten die andere; „Fades entfernen“ setzt beide auf null. Fades gelten nur für Audioclips; ein MIDI-Clip wird ausdrücklich abgelehnt, kein Scheinschalter.
 
 Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der Clip-Karte im Inspektor rückt pro Druck um 120 Ticks vor (eine Achtelnote bei 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), während ein Klick auf den Fade-Griff auf 24 Ticks setzt (absoluter Wert). Die beiden Wege sind nicht austauschbar, und die Oberfläche bietet keine Umrechnung.
 

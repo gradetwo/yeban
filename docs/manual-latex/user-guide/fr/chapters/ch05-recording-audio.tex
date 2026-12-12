@@ -221,9 +221,7 @@ Une fois le clip placé, glisser son bord gauche ou droit change sa plage tempor
 
 Les entrées de fondu sont fixes : chaque clip audio a une poignée de 8 px à chaque extrémité, au-dessus du bord de rognage. Un clic sans glisser met ce côté exactement à 24 ticks (nouvelle valeur absolue, pas un incrément ; si c'est déjà 24, recliquer ne fait rien) ; un glissement horizontal change la valeur en continu au pixel et valide une fois au relâchement. La valeur s'arrête au plafond (un côté $\leq$ durée du clip ; fondu entrant + sortant $\leq$ durée).
 
-Clic droit sur le clip : « Fondu entrant 1 temps », « Fondu sortant 1 temps », « Fondu entrant 1 mesure », « Fondu sortant 1 mesure » fixent ce côté selon la mesure en cours et conservent l'autre ; « Supprimer les fondus » remet les deux à zéro. Les fondus ne s'appliquent qu'aux clips audio ; un clip MIDI est refusé explicitement, sans faux commutateur.
-
-Les fondus se règlent sur les clips audio : sur les bords gauche et droit de chaque clip, près du coin supérieur, se trouve une poignée de 8 px. Un clic met ce côté à 24 ticks (valeur absolue, pas un incrément) ; un glissement l'ajuste en continu.
+Clic droit sur le clip : « Fondu d'entrée 1 temps », « Fondu de sortie 1 temps », « Fondu d'entrée 1 mesure », « Fondu de sortie 1 mesure » fixent ce côté selon la mesure en cours et conservent l'autre ; « Supprimer les fondus » remet les deux à zéro. Les fondus ne s'appliquent qu'aux clips audio ; un clip MIDI est refusé explicitement, sans faux commutateur.
 
 Deux pas différents, volontairement : le bouton de pas de fondu de la carte de clip (inspecteur) avance de 120 ticks par appui (un huitième de temps à 960 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), alors qu'un clic sur la poignée de fondu place à 24 ticks (valeur absolue). Les deux chemins ne sont pas interchangeables et l'interface ne propose aucune conversion.
 
