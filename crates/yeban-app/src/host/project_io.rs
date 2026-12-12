@@ -6948,16 +6948,33 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
     ui.set_export_wav_selection_range_available(selection_available);
     let original = range_mode_from_ui(ui).ok();
     let mode = original.unwrap_or(ExportRangeMode::Full);
-    let mode = match mode {
-        ExportRangeMode::Cycle if !cycle_available => ExportRangeMode::Full,
-        ExportRangeMode::Selection if !selection_available => ExportRangeMode::Full,
-        other => other,
-    };
-    if Some(mode) != original {
-        ui.set_export_wav_range_mode(mode.as_str().into());
-    }
+    // T-FIX-2016563 / 裁决3527 F-02：循环或选区不可用时**保留**用户所选范围，
+    // 只把原因写进读数并弹可见提示；绝不静默改回「全曲」，导出时由 mode_range 拒绝。
+    let unavailable = matches!(
+        (mode, cycle_available, selection_available),
+        (ExportRangeMode::Cycle, false, _) | (ExportRangeMode::Selection, _, false)
+    );
     let hz = project_sample_rate_hz(ui, project);
-    ui.set_export_wav_range_readout(readout_for_mode(mode, ui, project, hz).into());
+    let readout = readout_for_mode(mode, ui, project, hz);
+    ui.set_export_wav_range_readout(readout.clone().into());
+    if unavailable {
+        let lang = super::roll_editing::current_language();
+        let msg = crate::l9!(lang;
+            "导出范围保持原选择，但当前不可用：循环区间失效请先在走带栏重设起止；导出会拒绝，不会静默改用全曲。".to_string();
+            "The export range keeps your choice but is currently unavailable: reset the cycle range in the transport bar; export refuses instead of silently switching to the whole song.".to_string();
+            "La plage d'export garde votre choix mais n'est pas disponible : redéfinissez la boucle dans la barre de transport ; l'export refuse au lieu de passer silencieusement au morceau entier.".to_string();
+            "El rango de exportación conserva su elección pero no está disponible: redefina el ciclo en la barra de transporte; la exportación se rechaza en lugar de cambiar en silencio a la canción completa.".to_string();
+            "O intervalo de exportação mantém a sua escolha, mas está indisponível: redefina o ciclo na barra de transporte; a exportação recusa em vez de mudar em silêncio para a música inteira.".to_string();
+            "書き出し範囲は選択を保持したまま使用できません：トランスポートバーでループ範囲を設定し直してください。書き出しは拒否され、曲全体へ黙って切り替わることはありません。".to_string();
+            "내보내기 범위는 선택을 유지하지만 현재 사용할 수 없습니다. 전송 바에서 루프 범위를 다시 설정하십시오. 내보내기는 거부되며 곡 전체로 조용히 바뀌지 않습니다.".to_string();
+            "Диапазон экспорта сохраняет ваш выбор, но сейчас недоступен: задайте цикл заново в панели транспорта; экспорт будет отклонён, а не тихо переключён на весь трек.".to_string();
+            "Der Exportbereich behält Ihre Auswahl, ist aber derzeit nicht verfügbar: Stellen Sie den Loop-Bereich in der Transportleiste neu ein; der Export wird abgelehnt statt still auf den ganzen Song umzuschalten.".to_string());
+        ui.set_show_floating_toast(true);
+        ui.set_toast_is_error(true);
+        ui.set_toast_action_visible(false);
+        ui.set_toast_action_label("".into());
+        ui.set_toast_message(msg.into());
+    }
 }
 
 /// 选范围后把时长格播种成**自动算出的秒数**；用户此后手改会通过 `edited` 关掉 auto。

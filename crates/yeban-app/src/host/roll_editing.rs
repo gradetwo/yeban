@@ -3403,11 +3403,29 @@ pub(super) fn region_card_text(
 
 /// 多选（`region-count > 1`）时的片段卡文案：**只说数量，不冒充归属**。
 #[must_use]
-pub(super) fn region_card_multi_text(count: usize) -> (String, String) {
-    (
-        "多选".to_owned(),
-        format!("已选 {count} 个片段 · 逐条轨名与位置见编曲区"),
-    )
+pub(super) fn region_card_multi_text(count: usize, lang: crate::cli::Language) -> (String, String) {
+    // T-FIX-2016563 / 裁决3527 F-04：多选摘要原先硬编码中文，改走九语词表。
+    let title = crate::l9!(lang;
+        "多选".to_string();
+        "Multiple selection".to_string();
+        "Sélection multiple".to_string();
+        "Selección múltiple".to_string();
+        "Seleção múltipla".to_string();
+        "複数選択".to_string();
+        "다중 선택".to_string();
+        "Множественный выбор".to_string();
+        "Mehrfachauswahl".to_string());
+    let detail = crate::l9!(lang;
+        format!("已选 {count} 个片段 · 逐条轨名与位置见编曲区");
+        format!("{count} clips selected · track names and positions are listed in the arrangement");
+        format!("{count} clips sélectionnés · noms de pistes et positions dans l'arrangement");
+        format!("{count} fragmentos seleccionados · nombres de pista y posiciones en el arreglo");
+        format!("{count} clipes selecionados · nomes de trilha e posições no arranjo");
+        format!("{count} 個のクリップを選択中 · 各トラック名と位置はアレンジ画面を参照");
+        format!("클립 {count}개 선택됨 · 트랙 이름과 위치는 편곡 화면 참조");
+        format!("Выбрано фрагментов: {count} · имена дорожек и позиции — в аранжировке");
+        format!("{count} Clips ausgewählt · Spurnamen und Positionen im Arrangement"));
+    (title, detail)
 }
 
 /// 选中音频片段的弹性参数投影（T-FIX-2005297）。
@@ -3832,7 +3850,7 @@ pub(super) fn fill_region_card(
 
 /// 多选时把检查器「片段级」组如实写成「N 个片段」（T-FIX-2004311 判据 2）。
 pub(super) fn fill_region_card_multi(ui: &MainWindow, count: usize) {
-    let (title, detail) = region_card_multi_text(count);
+    let (title, detail) = region_card_multi_text(count, current_language());
     ui.set_region_title(title.into());
     ui.set_region_detail(detail.into());
     ui.set_region_count(i32::try_from(count).unwrap_or(i32::MAX));
