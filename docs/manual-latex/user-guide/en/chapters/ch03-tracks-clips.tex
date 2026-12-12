@@ -358,7 +358,7 @@ panel puts VST3 on the left and ARA on the right:
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
         and no other default plugin is substituted.
-  \item \textbf{Real-time limit}: the panel states: "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Do not read "loaded" as "already processing your live performance".
+  \item \textbf{Real-time limit}: the panel states: "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Do not read "loaded" as "already processing your live performance". "Loaded" does not mean the same for the two formats: a loaded CLAP already sounds live; a loaded VST3 is executed only in offline export and full-song preview.
   \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
         (BPM), loop count and optional mute, then click Bind. Select a session and
         click Query to see analysis status, regions, head/tail and note count. Set
@@ -388,7 +388,7 @@ is neither queued nor silently dropped.
 \textbf{What an unusable plugin looks like}: loading a ``failed'' or ``disabled''
 row is refused; the red row reads ``Plugin unavailable, load refused: …'' and no
 other plugin is substituted. Opening a project gives no missing-plugin notice —
-you only find out when you actually load on that track.
+you only find out when you actually load on that track. Failures are recorded in the plugin failure ledger (\texttt{plugin-failures.json}, in the same directory as \texttt{settings.json}), and failed rows are shown first on the next scan.
 
 Three more rules govern plugin hosting in offline renders. Effects are not
 "first only": every non-bypassed external effect with a plugin binding on a track runs in

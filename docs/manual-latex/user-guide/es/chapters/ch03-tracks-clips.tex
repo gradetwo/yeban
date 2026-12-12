@@ -358,7 +358,7 @@ vacía. El diálogo «Plug-in y ARA» muestra VST3 a la izquierda y ARA a la der
         ejecutan durante la reproducción en directo (el primero por pista);
         VST3 solo se registra y no se ejecuta en directo; la exportación sin
         conexión y la vista previa ejecutan la cadena de plugins cargados (un
-        instrumento + todos los efectos por pista)».
+        instrumento + todos los efectos por pista)». «Cargado» no significa lo mismo para los dos formatos: el CLAP cargado ya suena en directo; el VST3 cargado solo se ejecuta en la exportación sin conexión y en la vista previa completa.
   \item \textbf{ARA}: a la derecha, rellene ruta del plugin, WAV de entrada, tempo
         (BPM), repeticiones y silencio opcional, y pulse «Vincular»; seleccione una
         sesión y «Consultar» muestra estado del análisis, regiones, cabeza/cola y
@@ -388,6 +388,10 @@ un escaneo en curso, el segundo clic se rechaza con «El escaneo aún no ha term
 \textbf{Cómo se ve un plugin inservible}: cargar una fila fallida o
 «Desactivado» se rechaza; la línea de error muestra «Plug-in no disponible, carga rechazada: …» y no se sustituye por otro plugin. Al abrir un proyecto no hay
 aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista.
+
+«Desactivado» se rechaza; la línea de error muestra «插件不可用，拒绝装载: …»
+(cadena en chino aún sin traducir al español) y no se sustituye por otro plugin. Al abrir un proyecto no hay
+aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista. Los fallos se registran en el libro de fallos de plugins (\texttt{plugin-failures.json}, en el mismo directorio que \texttt{settings.json}), y en el siguiente escaneo las filas fallidas se muestran primero.
 
 Tres reglas más gobiernan el alojamiento de plugins en los renders sin conexión. Los efectos
 no son «solo el primero»: todos los efectos externos no puenteados y con enlace de plugin se

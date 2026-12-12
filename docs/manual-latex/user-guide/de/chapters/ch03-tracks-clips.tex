@@ -372,7 +372,7 @@ Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
         während der Live-Wiedergabe ausgeführt (der erste pro Spur); VST3 wird
         nur registriert und nicht live ausgeführt; Offline-Export und Vorschau
         führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte
-        pro Spur)“.
+        pro Spur)“. „Geladen“ bedeutet für die beiden Formate nicht dasselbe: ein geladenes CLAP klingt bereits live; ein geladenes VST3 wird nur beim Offline-Export und in der Gesamtvorschau ausgeführt.
   \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
         optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
         „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
@@ -402,7 +402,7 @@ Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „Scan noch nicht bee
 „Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
 „Plug-in nicht verfügbar, Laden abgelehnt: …“, und kein anderes Plugin springt
 ein. Beim Öffnen eines Projekts gibt es keinen Hinweis auf fehlende Plugins —
-das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.
+das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden. Fehler werden in das Plugin-Fehlerprotokoll eingetragen (\texttt{plugin-failures.json}, im selben Verzeichnis wie \texttt{settings.json}), und beim nächsten Scan stehen die fehlgeschlagenen Zeilen oben.
 
 Drei weitere Regeln gelten für das Plugin-Hosting in Offline-Renders. Effekte werden nicht
 „nur der erste``: jeder nicht umgangene externe Effekt mit Plugin-Bindung läuft in der

@@ -386,6 +386,9 @@ ainda estiver em curso, o segundo clique é recusado com «A verificação ainda
 «desativada» é recusado; a linha vermelha diz «Plug-in indisponível, carregamento recusado: …» e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
 plugin ausente: isso só aparece quando você realmente carrega naquela pista.
 
+«desativada» é recusado; a linha vermelha diz «插件不可用，拒绝装载: …» (string de interface chinesa codificada no código) e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
+plugin ausente: isso só aparece quando você realmente carrega naquela pista. As falhas são registradas no livro de falhas de plugins (\texttt{plugin-failures.json}, no mesmo diretório que \texttt{settings.json}), e na próxima verificação as linhas com falha são mostradas primeiro.
+
 Mais três regras regem a hospedagem de plugins nos renders offline. Os efeitos não são
 «somente o primeiro»: todo efeito externo não contornado e com vínculo de plugin roda na
 ordem da tabela de dispositivos, efeitos sem vínculo entram no recibo de não executados e os
