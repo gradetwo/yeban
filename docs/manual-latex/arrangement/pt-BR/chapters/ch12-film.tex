@@ -131,6 +131,8 @@ Um \term{ponto de sincronização}{sync point} é um momento específico na imag
 
 Uma regra útil: escreva acentos só para os dois ou três pontos de sincronização mais importantes e deixe a música correr livre no resto. O Yeban não tem faixa de vídeo e não pode importar vídeo nem pré-visualizar imagem: assista à imagem em um reprodutor externo, anote o h:m:s dos momentos-chave, clique no timecode do transporte e digite h:m:s para localizar, marque os pontos de sincronização nas linhas de compasso, use o mapa de andamento para pousar os acentos e depois decida quais deles realmente precisam ser ``atingidos''.
 
+No aplicativo, os pontos de sincronização caem em marcadores de transporte: a barra de transporte (seu menu de transbordamento em uma janela estreita) oferece adicionar marcador, marcador anterior, próximo marcador, salto pela lista de marcadores e renomear marcador. O modelo de marcador \texttt{PlaybackMarker} tem apenas três campos, \texttt{id}, \texttt{tick} e \texttt{label}; não há tipo cue/hit, nem leitura em segundos/quadros, nem vínculo com um momento da imagem. Registre primeiro a posição em ticks com um marcador e depois distinga sua finalidade pelo nome.
+
 \section{Quatro trilhas sonoras, desmontadas}
 \label{sec:film-cases}
 
@@ -168,6 +170,8 @@ Ela mostra como eletrônica e orquestra podem coexistir: graves e pulso pertence
 \label{sec:film-yeban}
 
 Construa no aplicativo nesta ordem, resolvendo um problema de cada vez:
+
+Também é possível partir de um preset de gênero de trilha: pelo \texttt{stylePreset} do MCP, escolha \texttt{orchestral\_film\_score} (60--140 BPM) ou \texttt{video\_game\_score} (90--176 BPM) e depois revise motivo e formação na ordem abaixo.
 
 \begin{enumerate}
 \item Crie as faixas: Strings, Winds, Brass, Percussion, Piano e Synth (todas MIDI). Seis faixas bastam para começar.

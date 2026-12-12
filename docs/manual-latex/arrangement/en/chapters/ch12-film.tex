@@ -132,6 +132,8 @@ A \term{sync point}{sync point} is a specific moment in the image: a door openin
 
 A useful rule: write accents for only the two or three most important sync points and let the music run freely elsewhere. Yeban has no video track and cannot import video or preview picture: watch the picture in an external player, note the h:m:s of the key moments, click the transport timecode and enter h:m:s to locate, mark the sync points on bar lines, use the tempo map to land accents on them, then decide which ones really need to be ``hit''.
 
+In the app, sync points land on transport markers: the transport bar (its overflow menu in a narrow window) provides add marker, previous marker, next marker, marker-list jump and rename marker. The marker model \texttt{PlaybackMarker} has only three fields, \texttt{id}, \texttt{tick} and \texttt{label}; there is no cue/hit type, no seconds/frames readout, and no binding to a picture moment. Record the tick position with a marker first, then distinguish its purpose by name.
+
 \section{Four scores, taken apart}
 \label{sec:film-cases}
 
@@ -169,6 +171,8 @@ It is a reminder that a score's modern feel often comes from recombining the ens
 \label{sec:film-yeban}
 
 Build in the app in this order, solving one problem at a time:
+
+You can also start from a scoring genre preset: through MCP \texttt{stylePreset}, choose \texttt{orchestral\_film\_score} (60--140 BPM) or \texttt{video\_game\_score} (90--176 BPM), then revise motif and ensemble in the order below.
 
 \begin{enumerate}
 \item Create tracks: Strings, Winds, Brass, Percussion, Piano and Synth (all MIDI). Six tracks are enough to start.

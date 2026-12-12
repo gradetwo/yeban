@@ -111,6 +111,8 @@ O timecode é exibido no formato compasso.pulso.tick (por exemplo, 003.02.001) e
 
 Clique no timecode para digitar uma posição: número do compasso, compasso:pulso, compasso:pulso:tick e h:m:s; h:m:s converte a taxa constante do BPM atual, e um terceiro segmento de 60 ou mais é reinterpretado como compasso:pulso:tick. Sem opção de taxa de quadros, drop-frame ou deslocamento inicial de timecode, e sem faixa de vídeo; importação MIDI com divisão SMPTE é rejeitada e deslocamentos FF 54 só são contados como descartados.
 
+O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, 'Preparação' é exibida no lugar do timecode; os segundos restantes, com uma casa decimal (por exemplo, 2.0), aparecem em uma linha de status separada da contagem regressiva na barra de transporte; quando a contagem termina, a exibição de compasso.pulso.tick é retomada; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link). O MIDI Clock de entrada apenas detecta os BPM e atualiza a leitura de BPM; Start/Stop não acionam o transporte nem travam a fase.
+
 \clearpage
 \subsection{Teclas comuns (44)}
 

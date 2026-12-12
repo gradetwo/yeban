@@ -140,6 +140,8 @@ Ein \term{Sync-Point}{sync point} ist ein bestimmter Moment im Bild: eine Tür, 
 
 Eine brauchbare Regel: Akzente nur für die zwei oder drei wichtigsten Sync-Points schreiben und die Musik sonst frei laufen lassen. Yeban hat keine Videospur und kann kein Video importieren oder Bildvorschau zeigen: Sehen Sie das Bild in einem externen Player, notieren Sie die h:m:s der Schlüsselmomente, klicken Sie auf den Transport-Timecode und geben Sie h:m:s zur Positionierung ein, markieren Sie die Sync-Points an Taktlinien, landen Sie Akzente mit der Tempokarte darauf und entscheiden Sie dann, welche wirklich „getroffen“ werden müssen.
 
+In der App landen Sync-Points auf Transport-Markern: Die Transportleiste (in einem schmalen Fenster ihr Überlaufmenü) bietet Marker hinzufügen, vorheriger Marker, nächster Marker, Sprung über die Markerliste und Marker umbenennen. Das Markermodell \texttt{PlaybackMarker} hat nur drei Felder, \texttt{id}, \texttt{tick} und \texttt{label}; es gibt keinen Cue/Hit-Typ, keine Sekunden-/Frame-Anzeige und keine Bindung an einen Bildmoment. Zuerst die Tick-Position mit einem Marker festhalten und den Zweck dann über den Namen unterscheiden.
+
 \section{Vier Partituren, auseinandergenommen}
 \label{sec:film-cases}
 
@@ -177,6 +179,8 @@ Sie erinnert daran, dass das moderne Gefühl einer Filmmusik oft aus dem Neukomb
 \label{sec:film-yeban}
 
 Bauen Sie in der App in dieser Reihenfolge und lösen Sie jeweils ein Problem:
+
+Man kann auch von einem Genre-Preset für Filmmusik ausgehen: Über MCP-\texttt{stylePreset} stehen \texttt{orchestral\_film\_score} (60--140 BPM) und \texttt{video\_game\_score} (90--176 BPM) bereit; danach Motiv und Besetzung in der folgenden Reihenfolge überarbeiten.
 
 \begin{enumerate}
 \item Spuren anlegen: Streicher, Bläser, Blech, Perkussion, Klavier und Synth (alle MIDI). Sechs Spuren genügen zum Anfang.

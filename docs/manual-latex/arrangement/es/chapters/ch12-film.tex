@@ -132,6 +132,8 @@ Un \term{punto de sincronización}{punto-de-sincronizacion} es un momento concre
 
 Una regla útil: escribe acentos solo para los dos o tres puntos de sincronización más importantes y deja que la música corra libre en el resto. Yeban no tiene pista de vídeo y no puede importar vídeo ni previsualizar imagen: mira la imagen en un reproductor externo, anota el h:m:s de los momentos clave, haz clic en el código de tiempo del transporte e introduce h:m:s para localizar, marca los puntos de sincronización en líneas de compás, usa el mapa de tempo para aterrizar los acentos y luego decide cuáles necesitan de verdad ser «golpeados».
 
+En la aplicación, los puntos de sincronización caen en marcadores de transporte: la barra de transporte (su menú de desbordamiento en una ventana estrecha) ofrece añadir marcador, marcador anterior, marcador siguiente, salto desde la lista de marcadores y renombrar marcador. El modelo de marcador \texttt{PlaybackMarker} solo tiene tres campos, \texttt{id}, \texttt{tick} y \texttt{label}; no hay tipo cue/hit, ni lectura en segundos/fotogramas, ni vínculo con un momento de la imagen. Registra primero la posición en ticks con un marcador y distingue después su propósito por el nombre.
+
 \section{Cuatro partituras, desarmadas}
 \label{sec:film-cases}
 
@@ -169,6 +171,8 @@ Es un recordatorio de que la sensación moderna de una partitura suele venir de 
 \label{sec:film-yeban}
 
 Construye en la aplicación en este orden, resolviendo un problema a la vez:
+
+También puedes partir de un preajuste de género de banda sonora: mediante \texttt{stylePreset} de MCP, elige \texttt{orchestral\_film\_score} (60--140 BPM) o \texttt{video\_game\_score} (90--176 BPM), y luego revisa motivo y plantilla en el orden siguiente.
 
 \begin{enumerate}
 \item Crea pistas: Cuerdas, Vientos, Metales, Percusión, Piano y Sintetizador (todas MIDI). Seis pistas bastan para empezar.

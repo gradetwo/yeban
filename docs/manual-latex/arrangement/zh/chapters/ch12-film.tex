@@ -132,6 +132,8 @@
 
 一个好用的判断：只给最重要的两三个同步点写重音，其余让音乐自己走。夜半没有视频轨，也不能导入视频或预览画面：请在外部播放器里看画面，记下关键时刻的时:分:秒，回到夜半点击走带时间码按时:分:秒输入定位，把同步点标在小节线上，再用速度映射把重音贴到点上，最后决定哪几处真的需要“对上”。
 
+在夜半中，同步点落在走带标记上：走带栏（窄窗口时在其溢出菜单）提供添加标记、上一个标记、下一个标记、标记列表跳转与重命名标记。标记模型 \texttt{PlaybackMarker} 只有 \texttt{id}、\texttt{tick} 与 \texttt{label} 三个字段；没有 cue/hit 类型，没有秒/帧读数，也不与画面时刻绑定。因此先用标记记下 tick 位置，再靠名称区分用途。
+
 \section{四部作品的配器拆解}
 \label{sec:film-cases}
 
@@ -169,6 +171,8 @@ Ludwig Göransson 为 2023 年《奥本海默》写的 "Can You Hear the Music"�
 \label{sec:film-yeban}
 
 在夜半里按下面的顺序落地，每步只解决一个问题：
+
+也可以从配乐流派预制起步：通过 MCP 的 \texttt{stylePreset} 可选 \texttt{orchestral\_film\_score}（60--140 BPM）或 \texttt{video\_game\_score}（90--176 BPM），再按下面顺序改动机与编制。
 
 \begin{enumerate}
 \item 建轨：Strings（MIDI）、Winds（MIDI）、Brass（MIDI）、Percussion（MIDI）、Piano（MIDI）、Synth（MIDI）。六条轨足够起步。

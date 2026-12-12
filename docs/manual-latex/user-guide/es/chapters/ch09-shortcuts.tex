@@ -111,6 +111,8 @@ El código de tiempo se muestra en formato compás.pulso.tick (p. ej. 003.02.001
 
 Haz clic en el código de tiempo para escribir una posición: número de compás, compás:pulso, compás:pulso:tick y h:m:s; h:m:s convierte a ritmo constante desde el BPM actual y un tercer segmento de 60 o más se reinterpreta como compás:pulso:tick. No hay opción de velocidad de fotogramas, drop-frame ni desplazamiento inicial de código de tiempo, ni pista de vídeo; la importación MIDI con división SMPTE se rechaza y los desplazamientos FF 54 solo se cuentan como descartados.
 
+El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación, «Preparación» se muestra en lugar del código de tiempo, y los segundos restantes, con un decimal (p. ej. 2.0), aparecen en una línea de estado separada de la cuenta atrás en la barra de transporte; cuando termina la cuenta atrás, se reanuda la visualización de compás.pulso.tick; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link). El MIDI Clock entrante solo detecta los BPM y actualiza la lectura de BPM; Start/Stop no impulsan el transporte ni bloquean la fase.
+
 \clearpage
 \subsection{Teclas comunes (44)}
 

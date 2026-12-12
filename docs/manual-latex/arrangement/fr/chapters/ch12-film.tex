@@ -132,6 +132,8 @@ A \term{sync point}{sync point} est un moment spécifique de l'image : une ouver
 
 Une règle utile : écrire des accents pour seulement les deux ou trois points de synchronisation les plus importants et laisser la musique tourner librement ailleurs. Yeban n'a pas de piste vidéo et ne peut ni importer de vidéo ni prévisualiser l'image : regardez l'image dans un lecteur externe, notez le h:m:s des moments clés, cliquez sur le timecode du transport et saisissez h:m:s pour vous placer, marquez les points de synchronisation sur les lignes de barre, utilisez la carte de tempo pour y poser les accents, puis décidez lesquels doivent vraiment être "hit".
 
+Dans l'application, les points de synchronisation tombent sur des marqueurs de transport : la barre de transport (son menu de débordement dans une fenêtre étroite) fournit ajouter un marqueur, marqueur précédent, marqueur suivant, saut depuis la liste des marqueurs et renommer le marqueur. Le modèle de marqueur \texttt{PlaybackMarker} n'a que trois champs, \texttt{id}, \texttt{tick} et \texttt{label} ; il n'y a ni type cue/hit, ni affichage en secondes/images, ni liaison à un moment de l'image. Enregistrez d'abord la position en ticks avec un marqueur, puis distinguez son usage par le nom.
+
 \section{Quatre scores, pris en compte}
 \label{sec:film-cases}
 
@@ -169,6 +171,8 @@ C'est un rappel que le sentiment moderne d'une partition vient souvent de la rec
 \label{sec:film-yeban}
 
 Construisez l'application dans cet ordre, en résolvant un problème à la fois:
+
+Vous pouvez aussi partir d'un préréglage de genre de musique de film : via \texttt{stylePreset} de MCP, choisissez \texttt{orchestral\_film\_score} (60--140 BPM) ou \texttt{video\_game\_score} (90--176 BPM), puis révisez motif et effectif dans l'ordre ci-dessous.
 
 \begin{enumerate}
 \item Créer des pistes : Chaînes, Vents, Laiton, Percussion, Piano et Synth (tous MIDI). Six pistes suffisent pour commencer.

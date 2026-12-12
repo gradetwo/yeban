@@ -110,6 +110,8 @@ Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und l�
 
 Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:Schlag:Tick und h:m:s; h:m:s rechnet mit konstanter Rate aus dem aktuellen BPM, ein drittes Segment ab 60 wird als Takt:Schlag:Tick umgedeutet. Keine Bildraten-Option, kein Drop-Frame, kein Start-Timecode-Offset und keine Videospur; MIDI-Import mit SMPTE-Teilung wird abgelehnt, FF 54-Offsets werden nur als verworfen gez채hlt.
 
+Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); w채hrend des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorz채hlzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zur체ck; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
+
 \clearpage
 \subsection{H채ufige Tasten (44)}
 

@@ -94,6 +94,8 @@ Le timecode s'affiche au format mesure.temps.tick (par ex. 003.02.001) et se cli
 
 Cliquez sur le timecode pour saisir une position : numéro de mesure, mesure:temps, mesure:temps:tick et h:m:s ; h:m:s convertit à taux constant depuis le BPM actuel, et un troisième segment de 60 ou plus est réinterprété en mesure:temps:tick. Ni option de cadence d'images, ni drop-frame, ni décalage de timecode de début, ni piste vidéo ; l'import MIDI à division SMPTE est rejeté et les décalages FF 54 sont seulement comptés comme abandonnés.
 
+Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
+
   \item[Cmd/Ctrl+Shift+H] Machine à remonter le temps.
   \item[Esc] Fermer la palette de commandes / la vue des zones actives.
   \item[F1/Ctrl+Q] Aucune liaison : n'ouvre pas l'aide et ne quitte pas le programme.
