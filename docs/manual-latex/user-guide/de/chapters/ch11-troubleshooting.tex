@@ -176,6 +176,8 @@ Puffermillisekunden. Puffergrößen gibt es in genau sechs Stufen: 64, 128, 256,
 Die Plugin-Latenzkompensation liefert vier Werte über MCP stage 29:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+\begin{table}[htbp]
+\centering
 \small
 \caption{Die sechs Audiopuffer-Stufen: Einstellungen und der Umschaltzyklus in der Transportleiste nutzen dieselben sechs Werte}
 \label{tab:ch11-buffer}
@@ -190,6 +192,9 @@ Stufe (Frames) & Nominale Latenz bei 48\,kHz & Wann sie passt \\
 1024 & ca. 21,3\,ms & Nur zum Abhören beim Mischen, nicht fürs Recording-Monitoring \\
 2048 & ca. 42,7\,ms & Letzter Ausweg bei Geräte-Jitter oder voller CPU \\
 \bottomrule
+\end{tabular}
+\end{table}
+
 Die Frame-Zahlen in Tabelle~\ref{tab:ch11-buffer} sind \textbf{Gerätepuffer-Frames} (die mit dem geöffneten Gerät ausgehandelte
 Blockgröße). Der Motor rendert diesen Block nicht am Stück: \texttt{process\_quantum} in \texttt{yeban-engine/src/rt.rs} teilt die
 Arbeit ausdrücklich in 128-Frame-Quanten, deshalb kollidiert die 2048er-Stufe nicht mit der AudioBlock-Obergrenze

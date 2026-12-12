@@ -207,9 +207,11 @@ Last-bar fill & 마지막 마디를 필로 대체 & 켜기／끄기 & 켜기 \\
 노트에는 트리거 확률 \texttt{probability}(0--1)가 있습니다. 미설정(None)은 항상 울리고, 0은 결코 울리지 않으며, 중간 값은 프로젝트 시드 \texttt{project.rng\_seed}와 노트 동일성의 결정적 해시로 판정되므로 같은 프로젝트의 재생/내보내기는 매번 같고 재현 가능합니다. 인터페이스에는 확률 컨트롤이 없으며 MCP로 노트를 쓸 때만 설정할 수 있습니다. MCP \texttt{yeban\_generate\_drum\_pattern}의 매개변수 면: \texttt{style}은 필수(내장 스타일 id 26종), \texttt{loop}는 여덟 프레이즈 역할(intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, 기본 main\_a) 중 하나를 고르고, \texttt{complexity} 0--100(기본 50), \texttt{intensity} 0--100(기본 80), \texttt{swingPermille} 500--1000(기본은 스타일 고정값), \texttt{bars} 1--16(기본 4), \texttt{fill}은 기본 켜짐, \texttt{startTick} 기본 0, \texttt{trackId} 미지정 시 새 드럼 트랙을 만들고, \texttt{autoMerge}는 기본적으로 제안만 만듭니다. 시드 기본값은 두 가지 다른 출처를 가집니다. 대화상자에서 비워 두면 프로젝트 시드를 쓰고, MCP에서 \texttt{seed}를 생략하면 0입니다. 스텝 그리드는 셀을 켜고 끄는 것만 할 수 있으며 벨로시티, ratchet, tier는 바꿀 수 없습니다. 노트 단위 \texttt{ratchet}은 1..=16(미설정은 1과 동일)이며 상한 8인 프리셋 스텝 셀 ratchet와는 다른 필드입니다. \texttt{microTimingTicks}는 $\pm$240 tick(미설정은 0과 동일)입니다.
 \subsection{드럼 스텝 그리드(기존 패턴 편집)}
 입구는 편집 $\to$ 드럼 스텝 그리드(패턴)... 프로젝트에 이미 존재하는 드럼 클립을 편집하며, 새로 생성하지 않습니다:
+\begin{itemize}
   \item \textbf{한 행 = 하나의 드럼 레인(GM 키 하나).} 그리드 왼쪽의 각 행은 프리셋 프레이즈의 레인 하나이며, 행 레이블은 해당 GM 키의 보이스 이름입니다.
   \item \textbf{한 페이지 = 한 마디 $\times$ 16개의 16분 스텝.} 모든 페이지는 정확히 16셀입니다(\texttt{GRID\_STEPS\_PER\_BAR = 16}). 한 스텝은 240틱(960 PPQ, 4/4)입니다. 대화상자 제목 “마디 N / M”이 페이지 표시입니다.
   \item \textbf{패턴 길이 1..=16은 배치/재생 창만 바꿉니다.} 짧게 해도 클립 풀에서 노트가 삭제되지 않으며, 다시 길게 하면 잘린 스텝이 복원됩니다.
+\end{itemize}
 서로 다른 필드입니다.
 
 \section{Yeban에 없는 것}

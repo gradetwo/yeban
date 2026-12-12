@@ -102,14 +102,6 @@ Limiteur d'export & l'interrupteur du limiteur de bus dans la boîte de dialogue
 \hline
 \end{tabular}
 \caption{À quoi sert chaque étape du bus master, et à quoi elle ne sert pas}
-
-Sommation & le graphe de routage envoie chaque piste/retour auxiliaire dans \texttt{Master} & corriger la réponse en fréquence ou la dynamique d'une seule piste \\
-Fader & fader principal dans la console de mixage (F8/X) & remplacer un limiteur ou une normalisation de sonorité \\
-Chaîne d'insertion & L'insertion rapide sur le rack de dispositifs principal ne propose que EQ et réverbération ; compresseur, délai et limiteur doivent être ajoutés au bus principal via ops/MCP \texttt{insertDevice} ou un préréglage utilisateur (le compresseur peut aussi être ajouté à une piste de retour auxiliaire depuis le menu de piste) & empiler un long « préréglage de mastering » ; chaque dispositif doit avoir une raison énoncée \\
-Limiteur d'exportation & l'interrupteur du limiteur de bus dans la boîte de dialogue d'exportation & un limiteur de mastering réglable ; il est fixe et propre à chaque exportation \\
-\hline
-\end{tabular}
-\caption{À quoi sert chaque étape du bus principal, et à quoi elle ne sert pas}
 \label{tab:master-stages}
 \end{table}
 
@@ -144,17 +136,6 @@ Enregistré dans le projet & oui (chaîne de périphériques) & non (modificateu
 \hline
 \end{tabular}
 \caption{Le limiteur de chaîne de périphériques, le limiteur d'exportation et la normalisation de la sonorité sont trois choses différentes}
-
- & Limiteur de la chaîne d'appareils & Limiteur de la boîte de dialogue d'exportation & Normalisation de la sonie \\
-\hline
-Position & dans la chaîne d'inserts du bus principal & après le fader/automatisation du bus principal, avant la quantification & après le rendu, avant la quantification \\
-Paramètres & seuil/\allowbreak plafond/\allowbreak release/\allowbreak anticipation/\allowbreak vraie crête & seuil fixe 0,9, plafond 0,95, anticipation de 33 trames, détection de vraie crête désactivée & LUFS cible\index{sonie intégrée (LUFS)} + plafond de vraie crête (CLI/MCP) \\
-Par défaut & n'existe que s'il est inséré & désactivé & pas de cible, pas d'action \\
-Réglable & paramètres de l'appareil & marche/arrêt seulement & cible et plafond \\
-Enregistré dans le projet & oui (chaîne d'appareils) & non (modificateur par exportation) & non (modificateur par exportation) \\
-\hline
-\end{tabular}
-\caption{Le limiteur de la chaîne d'appareils, le limiteur d'exportation et la normalisation de la sonie sont des choses différentes}
 \label{tab:limiters}
 \end{table}
 
@@ -180,16 +161,6 @@ Paramètre & Signification & Plage & Par défaut \\
 
 Ces cinq champs appartiennent au périphérique Limiteur dans la chaîne d'inserts du bus principal. Le limiteur de la boîte de dialogue d'exportation du tableau~\ref{tab:limiters} est un interrupteur fixe par exportation sans commande correspondante ; ne prenez pas son lookahead de 33 frames, son seuil de 0,9 et son plafond de 0,95 pour les valeurs de ces cinq champs.
 
-\texttt{limiter\_threshold\_db} & niveau de seuil où la limitation commence & −30–0 dBFS & −1 dBFS \\
-\texttt{limiter\_ceiling\_db} & limite de plafond de sortie & −6–0 dBFS & −0,3 dBFS \\
-\texttt{limiter\_release\_ms} & temps de release & 10–1000 ms & 80 ms \\
-\texttt{limiter\_lookahead} & longueur d'anticipation & 1–192 trames & 48 trames \\
-\texttt{limiter\_true\_peak} & 0 = crête d'échantillon ; 1 = détection de vraie crête & 0/1 & 1 \\
-\hline
-\end{tabular}
-\caption{Contrat de paramètres du limiteur de la chaîne d'appareils}
-\label{tab:limiter-params}
-\end{table}
 
 Ces cinq champs appartiennent à l'appareil Limiteur dans la chaîne d'inserts du bus principal. Le limiteur de la boîte de dialogue d'exportation du tableau~\ref{tab:limiters} est un commutateur fixe par exportation, sans contrôle correspondant ; ne prenez pas son anticipation de 33 trames, son seuil de 0,9 et son plafond de 0,95 pour les valeurs de ces cinq champs.
 

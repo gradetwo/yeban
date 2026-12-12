@@ -153,6 +153,8 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 内部延迟补偿的四个读数（经 MCP stage 29 暴露）：\texttt{pdc\_alignment\_frames}（对齐帧数）、
 \texttt{pdc\_chain\_compensation\_max}（下游求和式补偿的最大值）、\texttt{pdc\_compensated\_nodes}
 （补偿量大于 0 的节点数）、\texttt{pdc\_edge\_compensation\_max}（单边补偿的最大值）。
+\begin{table}[htbp]
+\centering
 \small
 \caption{音频缓冲六档：设置 $\to$ 音频 里的六档与走带栏点击热切换的循环顺序是同一组值}
 \label{tab:ch11-buffer}
@@ -167,6 +169,9 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 1024 & 约 21.3\,ms & 只适合混音回放，不适合录音返送 \\
 2048 & 约 42.7\,ms & 设备抖动或 CPU 吃紧时的最后退路 \\
 \bottomrule
+\end{tabular}
+\end{table}
+
 表~\ref{tab:ch11-buffer} 里的帧数是\textbf{设备缓冲帧数}（与本机打开设备时协商的块大小同义）；引擎内部不按整块处理，
 \texttt{yeban-engine/src/rt.rs} 的 \texttt{process\_quantum} 显式按 128 帧量子分块，所以 2048 档与引擎 AudioBlock 的上限
 \texttt{MAX\_BLOCK\_FRAMES}（1024 帧）并不冲突：前者是设备一次交付的帧数，后者是引擎单次渲染的上限，两者是不同层面，

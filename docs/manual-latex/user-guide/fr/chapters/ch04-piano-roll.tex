@@ -79,6 +79,7 @@ La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de 
   \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection. Exception : à moins de 6 px du bord droit d'une note, le glisser change sa durée au lieu de la déplacer ; un double-clic dans le vide y dessine une note.
   \item 2 Crayon : cliquer pour écrire une note ; glisser une note existante pour changer sa durée. Une note nouvellement dessinée dure par défaut une noire (960 ticks), quelle que soit la grille courante ; seul son début est aimanté à la grille. S'il n'y a pas de piste MIDI ou aucun clip couvrant cette position, l'un est créé automatiquement (la ligne d'état l'indique) et la note y est écrite ; si une note existe déjà à la même hauteur et au même tick, la nouvelle est refusée.
   \item 3 Ciseaux : cliquer pour couper une note en deux à cet endroit.
+\end{itemize}
 
 La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de dessin} ; cliquez sur le rouleau et une note apparaît à cet endroit. Une note nouvellement dessinée dure 1 temps par défaut. La position dépend du clic : horizontalement le temps, verticalement la voie de hauteur correspondant à la coordonnée y. Une fois dessinée, faites glisser la note avec l'outil de sélection (1) pour changer son temps ou sa hauteur, ou avec l'outil crayon (2) pour changer sa durée. On peut aussi poser une note sans changer d'outil : un double-clic avec l'outil de sélection (1) sur un couloir vide y pose une note de la durée par défaut de 1 temps, son début arrondi à la grille actuelle, exactement comme un clic du crayon.
 
@@ -282,6 +283,7 @@ Chaque note comporte 13 champs. La hauteur, la vélocité, la durée et le canal
 \texttt{pitch\_bend\_curve} & MCP uniquement & Vide = aucun bend \\
 \texttt{syllable} & MCP uniquement & None \\
 \texttt{phonemes} & MCP uniquement & Vide \\
+\end{tabular}
 \end{center}
 
 \section{Cartographie des sujets d'aide}

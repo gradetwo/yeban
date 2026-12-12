@@ -183,6 +183,8 @@ au nombre de six : 64, 128, 256, 512, 1024, 2048 trames.
 La compensation de latence des greffons expose quatre lectures via MCP stage 29 :
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+\begin{table}[htbp]
+\centering
 \small
 \caption{Les six paliers de tampon audio : le panneau de réglages et le cycle du bouton de la barre de transport utilisent les mêmes six valeurs}
 \label{tab:ch11-buffer}
@@ -197,6 +199,9 @@ Palier (trames) & Latence nominale à 48\,kHz & Quand l'utiliser \\
 1024 & env. 21,3\,ms & Réservé au mixage, pas au retour pendant l'enregistrement \\
 2048 & env. 42,7\,ms & Dernier recours si l'appareil tremble ou le CPU sature \\
 \bottomrule
+\end{tabular}
+\end{table}
+
 Les nombres de trames du tableau~\ref{tab:ch11-buffer} sont des \textbf{trames de tampon côté appareil} (la taille de bloc négociée
 avec l'appareil ouvert). Le moteur ne rend pas ce bloc d'un seul coup : \texttt{process\_quantum} dans
 \texttt{yeban-engine/src/rt.rs} découpe explicitement le travail en quanta de 128 trames ; le palier 2048 n'entre donc pas en conflit

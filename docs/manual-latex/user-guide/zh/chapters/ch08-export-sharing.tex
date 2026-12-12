@@ -181,15 +181,12 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}：响度归一化\index{响度归一化 (loudness normalization)}目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，只有增益由目标定下时才做 $0.5$ LU 容差检查，偏离超过容差才响亮失败且不写文件；真峰值上限赢时差多少都不判失败，回执如实报差距；不给就不归一化。
   \item \texttt{--true-peak-ceiling <dbtp>}：真峰值上限，必须 $\le 0$；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。
-  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP \texttt{render\_master} 在 \texttt{data.loudness.reachableIntegratedLufs}（同处 \texttt{reachability} 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
+  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP \texttt{render\_master} 在 \texttt{data.loudness.reachableIntegratedLufs}（同处 \texttt{reachability} 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。 这是导出前母带段，与第 3 章器件链里的 Soft clipper 同参不同处。这里的 \texttt{oversample} 子键是削波器内部过采样，不是 dBTP 真峰值测量口径（后者为 $16\times$）。
 
 注意：没有响度预设选择入口，只能传数值目标；MCP 真峰值上限固定 $-1.0$ dBTP，只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
 \end{itemize}
 
 全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。
-
-  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 \texttt{reachableIntegratedLufs} 给出当前参数的可达上限。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。 这是导出前母带段，与第 3 章器件链里的 Soft clipper 同参不同处。这里的 \texttt{oversample} 子键是削波器内部过采样，不是 dBTP 真峰值测量口径（后者为 $16\times$）。
-\end{itemize}
 
 真峰值测量口径：导出/母带 $16\times$ 过采样（通用检测器缺省 $8\times$，实时电平表 $4\times$），三者可能差零点几个 dB，交付以导出回执为准。母带归一化有硬拒绝条件，命中即报错且不写文件：声道数不是 2 时拒绝且不降混（单声道加响度目标会被硬拒）；采样率没有 K 计权系数时拒绝；母带静音（响度测不出）时拒绝；归一化后出现非有限样本时拒绝。
 

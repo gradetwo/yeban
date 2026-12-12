@@ -208,6 +208,7 @@ Código & Significado y qué hacer \\
 \texttt{STYLE\_NOT\_FOUND} & El preset de estilo no existe; comprueba el nombre del estilo. \\
 \texttt{TRACK\_NOT\_FOUND} & La pista no existe; comprueba el id de la pista. \\
 \bottomrule
+\end{longtable}
 \subsection{Índice de los 55 nombres de herramientas}
 La tabla siguiente se genera con un script desde el registro \texttt{TOOLS} de \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), en el orden del registro y con los nombres literales; las cuatro herramientas marcadas con $^\dagger$ no llevan el prefijo \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) y deben llamarse sin añadirlo. El comando de generación está en el comentario de código sobre la tabla; para la lista exacta y futuras incorporaciones sigue rigiendo la frase de delegación del apartado anterior.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"

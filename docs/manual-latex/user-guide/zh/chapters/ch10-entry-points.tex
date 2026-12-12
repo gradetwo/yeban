@@ -182,6 +182,7 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \texttt{STYLE\_NOT\_FOUND} & 风格预设不存在；核对风格名。 \\
 \texttt{TRACK\_NOT\_FOUND} & 音轨不存在；核对音轨 id。 \\
 \bottomrule
+\end{longtable}
 \subsection{55 个工具名索引}
 下表由脚本自 \path{crates/yeban-mcp/src/tools.rs} 的 \texttt{TOOLS} 注册表（\texttt{tool\_names()}）生成，顺序与注册表一致，工具名原文照录；带 $^\dagger$ 的 4 个工具无 \texttt{yeban\_} 前缀（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}），调用时不得自行加前缀。 生成命令见本表上方源码注释；精确清单与后续增减仍以上一小节的委托句为准。
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.

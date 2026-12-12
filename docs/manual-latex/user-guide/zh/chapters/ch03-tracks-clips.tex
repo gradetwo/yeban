@@ -589,10 +589,12 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 
 \textbf{声部池、复音、弯音与滑音}：每轨 SFZ 声部池固定 16 槽（\texttt{SFZ\_VOICES\_PER\_TRACK}，不可配置）。池满时按「非淡出中 $\to$ 触发顺序最老 $\to$ 下标最小」选受害者，套 3 ms 指数淡出后替换；无可窃取声部时新音直接丢弃并计入 \texttt{dropped}，即新音不发声。复音 opcode 与 16 槽叠加、触发时先生效：\texttt{note\_polyphony} 限同一键 $\times$ group 同时发声数（0 = 不限制），\texttt{note\_selfmask} 缺省 on 时只有力度不高于新音的旧声部让位、off 时同键一律让位；\texttt{polyphony}（别名 \texttt{polyphony\_group}）限同 group 跨音高总数（0 = 不限制）。顺序是先 \texttt{note\_polyphony}、再 \texttt{polyphony}，然后才找空槽或窃取。弯音范围由 SFZ 文件按区域声明：\texttt{bend\_up} 缺省 +200 音分、\texttt{bend\_down} 缺省 $-200$ 音分，端点 $\pm9600$ 音分；同轨不同区域可不同；7-bit 轮中位 64，向上按 \texttt{up $\times$ (wheel$-$64) / 63}、向下按 \texttt{down $\times$ (64$-$wheel) / 64}。界面没有弯音范围控件。滑音（portamento）不是独立 opcode，由 SFZ v2 pitch flex envelope（\texttt{egN\_*} 子集）驱动：基准是上一次触发的音，首个音不滑，连奏与非连奏都会滑；输入为 \texttt{egN\_pitch\_oncc140}（有符号半音差）或 \texttt{egN\_pitch\_oncc141}（绝对值），\texttt{depth} 为音分/半音，\texttt{time1} 为秒（0 = 立即到达，可由 \texttt{egN\_time1\_onccY} 调制）；无全局开关，停掉须删 \texttt{egN\_pitch\_oncc14x}。同一时刻只有一路声部在滑音（单 \texttt{porta\_slot}），新起音会接管，先前在滑的声部下一帧回原音高。此处滑音指采样器 portamento，与第 8 章 MIDI 导出把自动化滑音折进弯音曲线同名不同物。同轨多音源时引擎裁决顺序为鼓机 $>$ SFZ $>$ 复音，被忽略方旁路另一方才发声。
 SFZ 扩展 CC 有四个具名常量，取值都大于 127，属 SFZ/ARIA 扩展层，不是标准 MIDI 0--127 控制器，因此不出现在自动化章的 CC 映射表里；写进 \texttt{*\_ccN} 这类调制目标时按下面解释：
+\begin{itemize}
   \item CC 135 unipolar random：$0..=1$，取 $\text{raw}/127$；
   \item CC 136 bipolar random：$-1..=1$，取 $\text{raw}\cdot 2/127-1$；
   \item CC 140 半音数（粗调）：1 格 = 1 半音，取 \text{raw}；
   \item CC 141 半音数（细调）：1 格 = 0.5 半音，取 $\text{raw}/2$。
+\end{itemize}
 
 \section{播放头与视图跟随}
 

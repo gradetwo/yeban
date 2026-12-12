@@ -175,6 +175,8 @@ six steps: 64, 128, 256, 512, 1024, 2048 frames.
 Plugin delay compensation exposes four readings through MCP stage 29:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+\begin{table}[htbp]
+\centering
 \small
 \caption{The six audio buffer tiers: the settings panel and the transport bar hot-swap cycle use the same six values}
 \label{tab:ch11-buffer}
@@ -189,6 +191,9 @@ Tier (frames) & Nominal latency at 48\,kHz & When to use it \\
 1024 & about 21.3\,ms & Mixdown playback only, not for monitoring while recording \\
 2048 & about 42.7\,ms & Last resort when the device jitters or the CPU saturates \\
 \bottomrule
+\end{tabular}
+\end{table}
+
 The frame counts in Table~\ref{tab:ch11-buffer} are \textbf{device buffer frames} (the block size negotiated with the open device).
 The engine does not render that block in one piece: \texttt{process\_quantum} in \texttt{yeban-engine/src/rt.rs} splits the work into
 explicit 128-frame quanta, so the 2048 tier does not conflict with the engine AudioBlock ceiling \texttt{MAX\_BLOCK\_FRAMES}

@@ -658,10 +658,12 @@ SFZ가 참조하는 샘플이 빠져 있으면 불러오기 입구는 \textbf{�
 
 \textbf{보이스 풀, 폴리포니, 피치 벤드와 포르타멘토}: 각 트랙의 SFZ 보이스 풀은 16 슬롯으로 고정됩니다(\texttt{SFZ\_VOICES\_PER\_TRACK}, 설정 불가). 풀이 가득 차면 희생자는 ``페이드아웃 중이 아님 $\to$ 트리거 순서가 가장 오래됨 $\to$ 인덱스 최소''로 선택되어 3 ms 지수 페이드 후 교체됩니다. 훔칠 보이스가 없으면 새 노트는 버려져 \texttt{dropped}에 세어지며 소리 나지 않습니다. 폴리포니 opcode는 16 슬롯에 겹쳐 트리거 시 먼저 적용됩니다: \texttt{note\_polyphony}는 같은 키 $\times$ 그룹의 동시 발음 수를 제한합니다(0 = 무제한). \texttt{note\_selfmask}가 on(기본)이면 새 노트보다 크지 않은 옛 보이스만 물러나고, off이면 같은 키 전부가 물러납니다. \texttt{polyphony}(별칭 \texttt{polyphony\_group})는 같은 그룹 내 음높이를 가로지른 총수를 제한합니다(0 = 무제한). 순서는 먼저 \texttt{note\_polyphony}, 다음 \texttt{polyphony}, 그다음 빈 슬롯이나 도둑질입니다. 피치 벤드 범위는 SFZ 파일에서 리전별로 선언합니다: \texttt{bend\_up} 기본 +200 센트, \texttt{bend\_down} $-200$ 센트, 끝점 $\pm9600$ 센트. 같은 트랙의 리전마다 다를 수 있습니다. 7비트 휠 중심은 64, 위는 \texttt{up $\times$ (wheel$-$64) / 63}, 아래는 \texttt{down $\times$ (64$-$wheel) / 64}입니다. 인터페이스에는 벤드 범위 컨트롤이 없습니다. 포르타멘토는 독립 opcode가 아니라 SFZ v2 pitch flex envelope(\texttt{egN\_*} 부분집합)로 구동됩니다: 기준은 이전에 트리거된 노트, 첫 노트는 미끄러지지 않으며 레가토와 비레가토 모두 미끄러집니다. 입력은 \texttt{egN\_pitch\_oncc140}(부호 있는 반음 차이) 또는 \texttt{egN\_pitch\_oncc141}(절댓값), \texttt{depth}는 반음당 센트, \texttt{time1}은 초(0 = 즉시, \texttt{egN\_time1\_onccY}로 변조 가능)입니다. 전역 스위치는 없으므로 멈추려면 \texttt{egN\_pitch\_oncc14x}를 삭제합니다. 동시에 미끄러지는 보이스는 하나뿐입니다(단일 \texttt{porta\_slot}). 새 노트가 이어받고 미끄러지던 보이스는 다음 프레임에 원래 음높이로 돌아갑니다. 여기서 포르타멘토는 샘플러 활음이며, 제8장의 MIDI 내보내기에서 자동화 활음을 피치 벤드 곡선으로 접는 것과 다릅니다. 같은 트랙에 여러 음원이 있으면 엔진 판정은 드럼 머신 $>$ SFZ $>$ 폴리포닉 악기입니다. 무시된 쪽을 들으려면 다른 쪽을 바이패스합니다.
 SFZ에는 이름이 붙은 확장 CC 상수가 네 개 있고 모두 127을 넘으므로 SFZ/ARIA 확장 계층에 속하며 표준 MIDI 0--127 컨트롤러가 아닙니다. 그래서 오토메이션 장의 CC 매핑 표에는 들어가지 않습니다. \texttt{*\_ccN} 같은 모듈레이션 대상으로 쓸 때는 다음과 같이 해석합니다.
+\begin{itemize}
   \item CC 135 unipolar random: $0..=1$, $\text{raw}/127$로 읽음;
   \item CC 136 bipolar random: $-1..=1$, $\text{raw}\cdot 2/127-1$로 읽음;
   \item CC 140 반음(거친 조정): 1칸 = 1반음, \text{raw} 그대로 읽음;
   \item CC 141 반음(미세 조정): 1칸 = 0.5반음, $\text{raw}/2$로 읽음.
+\end{itemize}
 
 \section{재생 헤드와 보기 따라가기}
 

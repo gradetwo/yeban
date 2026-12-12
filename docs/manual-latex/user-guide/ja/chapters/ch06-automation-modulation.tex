@@ -91,6 +91,8 @@ Yeban のモデルは4つの書き込みモードを定義していますが、�
 クリップボード、スナップ、折りたたみ、MCP の上限：コピーは選択トラックのポイントのある全レーンを取る（マスターバスやポイントのないトラックでは空）。ペーストは最初のポイントを再生ヘッドに固定し、相対オフセットを保ち、同 tick では先に削除してから貼り、値を対象ドメインにクランプし、取り消しは 1 ステップ。トラックをまたぐ場合 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} は付け替えでき、\texttt{DeviceParam}/\texttt{SendGain} はトラック間では拒否される（automation clipboard）。クリックでの追加/編集、Shift+クリックの強制追加、ドラッグのドロップは \texttt{snap\_tick} でピアノロールグリッドにスナップする（スナップスイッチ含む）。ポイント削除とカーブ切替はスナップせず、8 px 以内の最近点だけ。レーン頭の折りたたみ/展開ボタンは UI モデル \texttt{automation-lane-folded} にだけあり、プロジェクトには保存されず、開き直すと全展開になる。レーン頭のリードスイッチボタンは \texttt{readEnabled} を切り替え、暗黙形になるとレーンを削除する。MCP \texttt{yeban\_edit\_automation} は 1 回に 1 ポイントを書き、既定は読み取り専用、ticks の読み取りは最大 256（\texttt{MAX\_READ\_TICKS}）、curve は正規名 Linear/Exponential/Logarithmic/SCurve のみ、pointId は既定で決定的に導出される。削除は \texttt{removeAutomationPoint}、属性変更は \texttt{setAutomationLane}。追随の非対称まとめ：リード有効な音量レーンを平行移動するのは音量フェーダーだけ（ポイントごと $-60..+12$ クランプ、同じ取り消しステップ）で、パン/センド/デバイスパラメータの静的変更は対応レーンを移動しない。
 \subsection{MIDI CC からオートメーション泳道への対応}
 MIDI を取り込むとき、またコントロールチェンジを録音するとき、どの泳道に入るかはコントローラ番号で決まります。 下表はその換算で、数値はコードと一字一句一致します。
+\begin{table}[htbp]
+\centering
 \caption{CC 番号とオートメーション泳道}
 \label{tab:ch06-cc-mapping}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
@@ -98,6 +100,10 @@ MIDI を取り込むとき、またコントロールチェンジを録音する
 CC 7（チャンネル音量） & 0--127 & 音量泳道（\texttt{AutomationTarget::TrackVolume}） & $40\log_{10}(v/127)$\,dB、$-60$..$+12$ にクランプ：0 $\Rightarrow$ $-60$\,dB、127 $\Rightarrow$ 0\,dB \\
 CC 10（パン） & 0--127 & パン泳道（\texttt{AutomationTarget::TrackPan}） & $v\le 64$ は $(v-64)/64$、$v>64$ は $(v-64)/63$、64 $\Rightarrow$ 中央 \\
 その他の CC & 0--127 & それぞれの \texttt{MidiCc} 泳道（コントローラ番号ごとに 1 本） & 生の 7 ビット値：換算も正規化もしない \\
+\hline
+\end{tabular}
+\end{table}
+
 MIDI 取り込み時に CC 7 と CC 10 は飲み込まれ、音量泳道とパン泳道へ直接入ります（\texttt{MidiCc} 泳道は作られません）。 この 2 つの番号は音量泳道とパン泳道にだけ存在します。
 RPN のベンド感度も標準の 4 本の CC で扱います。 CC 101 と CC 100 で RPN 番号を選び、CC 6 と CC 38 でデータを書きます。 RPN 0（\texttt{(0, 0)}）を選んでいるときだけ、CC 6 が半音の部分、CC 38 がセントの部分を書き、ベンドレンジは $=$ 半音 $\times 100 +$ セント（単位はセント）、既定は 2 半音 0 セントです。 CC 99 または CC 98（NRPN）を書くと RPN 選択は解除されます。 書き出しではベンド設定が \texttt{(101,0)(100,0)(6,半音)(38,0)} の 4 本に展開され、同一 tick・同一チャンネルの CC はプロトコル順（101、100、99、98、6、38 が他のコントローラより先、残りは番号の昇順）に並びます。
 \subsection{CC 64 サステインペダル}

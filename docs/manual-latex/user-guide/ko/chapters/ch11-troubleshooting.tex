@@ -151,6 +151,8 @@ $5$ 쓸 만한 판독을 얻지 못함. 판정은 네 가지: \texttt{within-tar
 플러그인 지연 보상은 MCP stage 29를 통해 네 가지 판독을 노출합니다:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+\begin{table}[htbp]
+\centering
 \small
 \caption{오디오 버퍼 여섯 단계: 설정 패널의 여섯 단계와 트랜스포트 바 클릭 순환은 같은 여섯 값}
 \label{tab:ch11-buffer}
@@ -165,6 +167,9 @@ $5$ 쓸 만한 판독을 얻지 못함. 판정은 네 가지: \texttt{within-tar
 1024 & 약 21.3\,ms & 믹싱 재생 전용. 녹음 모니터링에는 부적합 \\
 2048 & 약 42.7\,ms & 장치 지터나 CPU 포화 시 마지막 수단 \\
 \bottomrule
+\end{tabular}
+\end{table}
+
 표~\ref{tab:ch11-buffer}의 프레임 수는 \textbf{장치 측 버퍼 프레임 수}(열린 장치와 협상한 블록 크기)입니다. 엔진은 그 블록을
 한 번에 처리하지 않고 \texttt{yeban-engine/src/rt.rs}의 \texttt{process\_quantum}이 128 프레임 양자로 명시적으로 나눕니다.
 따라서 2048 단계는 엔진 AudioBlock 상한 \texttt{MAX\_BLOCK\_FRAMES}(1024 프레임)과 충돌하지 않습니다. 하나는 장치가 한 번에
