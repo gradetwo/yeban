@@ -240,6 +240,8 @@ Al soltar un archivo en la ventana se clasifica solo por extensión, nunca por c
 
 El recibo de importación tiene dos botones de colocación: «Colocar en la pista actual» pone el clip en el cabezal de la pista de audio actual (\texttt{Current}; la pista actual es la pista de audio seleccionada o, si no hay ninguna pista de audio seleccionada, la primera pista de audio) y «Pista nueva + cabezal» crea una pista de audio nueva y coloca en el cabezal (\texttt{NewTrack}). El menú Pista $\to$ Colocar el último audio importado en la pista de audio actual equivale a \texttt{Current}. Hacer doble clic en una fila del banco de recursos es \texttt{Auto}: colocar en la pista actual si existe una pista de audio utilizable y, si no, crear una pista de audio nueva. El doble clic coloca de inmediato; no reproduce una escucha previa ni emite sonido.
 
+También se pueden soltar archivos en el área de arreglo o en la ventana y se importan uno a uno (\texttt{wire\_drop\_import}): el audio importable sigue las extensiones anteriores, \texttt{.mid}/\texttt{.midi} pasa por la importación MIDI y los demás tipos (incluido \texttt{.mp3}) se rechazan explícitamente; si lo soltado no contiene ninguna ruta de archivo importable, un aviso lo indica.
+
 \subsection{Recortar y fundir}
 
 Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su

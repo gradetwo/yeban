@@ -115,6 +115,8 @@ CC 64 is the damper pedal (sustain). 0--63 counts as up, 64--127 as down; half p
 \subsection{CC 74 and the MPE Slide Axis}
 MPE gives every channel three axes: pitch bend, pressure and slide; the slide axis is CC 74. Member channels 1--15 default to a $\pm 48$ semitone bend range, the master channel 0 to $\pm 2$ semitones.
 
+\textbf{Copying and pasting automation lanes.} Copy takes every lane with points on the selected track (no payload when there are no points, on the master bus, or when the track does not exist); paste anchors at the playhead: the first point lands on the playhead, the rest keep their relative offsets, existing points at the same tick are deleted before pasting, and the whole batch is one commit and one undo step. Pasting onto the master bus or a missing track is refused outright with a toast. Across tracks there are six target kinds, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} and \texttt{SendGain} are always refused across tracks (bound to the source track), \texttt{Macro} is refused when the destination track has no matching macro, and the rest are retargeted to the destination track with values clamped to the target domain. The three mutually exclusive clipboard slots are covered in Chapter~\ref{ch:shortcuts}.
+
 \section{Parameter Binding and LFO}
 
 \subsection{Bind a parameter}

@@ -238,6 +238,8 @@ Eine in das Fenster gezogene Datei wird nur nach Erweiterung eingeteilt, nie nac
 
 Die Import-Abrechnung hat zwei Platzierungsschaltflächen: „Auf aktuelle Spur“ legt den Clip an den Playhead der aktuellen Audiospur (\texttt{Current}; aktuelle Spur ist die ausgewählte Audiospur oder, falls keine Audiospur ausgewählt ist, die erste Audiospur), und „Neue Spur + Playhead“ legt eine neue Audiospur an und platziert am Playhead (\texttt{NewTrack}). Das Menü Spur $\to$ Neuestes importiertes Audio auf die aktuelle Audiospur legen entspricht \texttt{Current}. Ein Doppelklick auf eine Zeile des Asset-Pools ist \texttt{Auto}: auf die aktuelle Spur, wenn eine brauchbare Audiospur existiert, sonst eine neue Audiospur anlegen. Der Doppelklick platziert sofort; er hört nicht vor und gibt keinen Ton aus.
 
+Dateien können auch auf den Arrangement-Bereich oder das Fenster gezogen und einzeln importiert werden (\texttt{wire\_drop\_import}): Importierbares Audio folgt den obigen Endungen, \texttt{.mid}/\texttt{.midi} läuft über den MIDI-Import, andere Typen (einschließlich \texttt{.mp3}) werden ausdrücklich abgelehnt; enthält das Gezogene keinen importierbaren Dateipfad, meldet ein Hinweis genau das.
+
 \subsection{Kürzen und Ein-/Ausblenden}
 
 Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende

@@ -137,6 +137,8 @@ CC 64 即延音踏板（Damper Pedal / Sustain）。0--63 判为抬起，64--127
 MPE 每通道三轴：弯音、压力、滑音；滑音轴就是 CC 74。成员通道 1--15 默认 $\pm 48$ 半音弯音范围，主通道 0 默认 $\pm 2$ 半音。
 
 
+\textbf{自动化泳道复制与粘贴。}复制取选中轨全部带点泳道（无点、主总线或轨道不存在时不产生载荷）；粘贴锚在播放头：首点落在播放头，其余点按相对偏移落点，同 tick 已有点先删后贴，整批一次提交、一步撤销。目的轨为主总线或不存在时直接拒绝并以 toast 提示。跨轨共六类目标 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}：\texttt{DeviceParam}、\texttt{SendGain} 跨轨一律拒绝（与源轨绑定），\texttt{Macro} 在目的轨无对应宏时拒绝，其余按目的轨重定向并把值钳到目标值域。剪贴板三槽互斥见第~\ref{ch:shortcuts}~章。
+
 \section{参数绑定与 LFO}
 
 \subsection{参数绑定}

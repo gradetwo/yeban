@@ -137,6 +137,8 @@ CC 64 est la pédale de sustain (Damper Pedal / Sustain). 0--63 vaut relevé, 64
 MPE donne trois axes par canal : bend, pression et glissement ; l'axe de glissement est CC 74. Les canaux membres 1--15 ont par défaut une plage de bend de $\pm 48$ demi-tons, le canal maître 0 de $\pm 2$ demi-tons.
 
 
+\textbf{Copier et coller des pistes d'automatisation.} Copier prend toutes les pistes avec des points de la piste sélectionnée (aucune charge sans points, sur le bus master ou si la piste n'existe pas) ; coller s'ancre à la tête de lecture : le premier point tombe sur la tête de lecture, les autres gardent leurs décalages relatifs, les points existants au même tick sont supprimés avant le collage, et tout le lot forme un seul envoi et une seule étape d'annulation. Coller sur le bus master ou une piste absente est refusé d'emblée avec un toast. Entre pistes, il y a six types de cibles, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc} : \texttt{DeviceParam} et \texttt{SendGain} sont toujours refusés entre pistes (liés à la piste source), \texttt{Macro} est refusé si la piste de destination n'a pas la macro correspondante, et les autres sont redirigés vers la piste de destination avec des valeurs bornées au domaine cible. Les trois emplacements mutuellement exclusifs du presse-papiers sont traités au chapitre~\ref{ch:shortcuts}.
+
 \section{Liaison des paramètres et LFO}
 
 \subsection{Lier un paramètre}

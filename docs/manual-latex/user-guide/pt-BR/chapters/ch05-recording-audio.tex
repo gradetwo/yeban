@@ -237,6 +237,8 @@ Ao soltar um arquivo na janela, ele é classificado só pela extensão, nunca pe
 
 O recibo de importação tem dois botões de colocação: ``Colocar na faixa atual'' põe o clip no playhead da faixa de áudio atual (\texttt{Current}; a faixa atual é a faixa de áudio selecionada ou, se nenhuma faixa de áudio estiver selecionada, a primeira faixa de áudio) e ``Nova faixa + playhead'' cria uma nova faixa de áudio e coloca no playhead (\texttt{NewTrack}). O menu Faixa $\to$ Colocar o áudio importado mais recente na faixa de áudio atual equivale a \texttt{Current}. Clicar duas vezes numa linha do pool de assets é \texttt{Auto}: colocar na faixa atual se existir uma faixa de áudio utilizável, senão criar uma nova faixa de áudio. O clique duplo coloca de imediato; não faz escuta prévia nem emite som.
 
+Também é possível soltar arquivos na área de arranjo ou na janela, importados um a um (\texttt{wire\_drop\_import}): o áudio importável segue as extensões acima, \texttt{.mid}/\texttt{.midi} passa pela importação MIDI e os demais tipos (incluindo \texttt{.mp3}) são recusados explicitamente; quando o conteúdo solto não contém nenhum caminho de arquivo importável, um aviso informa isso.
+
 \subsection{Cortar e aplicar fade}
 
 Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de

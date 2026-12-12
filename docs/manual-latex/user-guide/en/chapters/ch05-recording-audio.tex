@@ -225,6 +225,8 @@ Dropping a file into the window classifies it by extension only, never by conten
 
 The import receipt has two placement buttons: ``Place on current track'' puts the clip at the playhead of the current audio track (\texttt{Current}; the current track is the selected audio track, or the first audio track if no audio track is selected), and ``New track + playhead'' creates a new audio track and places at the playhead (\texttt{NewTrack}). The menu Track $\to$ Place Latest Imported Audio on Current Audio Track is the same as \texttt{Current}. Double-clicking an asset-pool row is \texttt{Auto}: place on the current track if a usable audio track exists, otherwise create a new audio track. Double-click places immediately; it does not audition and makes no sound.
 
+Files can also be dropped onto the arrangement area or the window and are imported one by one (\texttt{wire\_drop\_import}): importable audio follows the extensions above, \texttt{.mid}/\texttt{.midi} goes through MIDI import, and other types (including \texttt{.mp3}) are refused explicitly; when the dropped content contains no importable file path, a notice says so (``no importable file path in the dropped content'').
+
 \subsection{Trim and fade}
 
 Once placed, dragging a clip's left or right edge changes its time span: trimming

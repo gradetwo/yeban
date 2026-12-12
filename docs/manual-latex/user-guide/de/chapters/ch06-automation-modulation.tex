@@ -138,6 +138,8 @@ CC 64 ist das Dämpferpedal (Sustain). 0--63 gilt als losgelassen, 64--127 als g
 MPE gibt jedem Kanal drei Achsen: Pitch Bend, Pressure und Slide; die Gleitachse ist CC 74. Mitgliedskanäle 1--15 haben standardmäßig $\pm 48$ Halbtöne Bend-Bereich, der Master-Kanal 0 $\pm 2$ Halbtöne.
 
 
+\textbf{Automationsspuren kopieren und einfügen.} Kopieren nimmt alle Spuren mit Punkten der ausgewählten Spur (keine Nutzlast ohne Punkte, auf dem Master-Bus oder bei fehlender Spur); Einfügen ankert am Playhead: Der erste Punkt landet auf dem Playhead, die übrigen behalten ihre relativen Abstände, vorhandene Punkte am selben Tick werden vor dem Einfügen gelöscht, und der ganze Satz ist ein Commit und ein Undo-Schritt. Einfügen auf den Master-Bus oder eine fehlende Spur wird mit einem Toast abgelehnt. Spurübergreifend gibt es sechs Zielarten, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} und \texttt{SendGain} werden spurübergreifend immer abgelehnt (an die Quellspur gebunden), \texttt{Macro} wird abgelehnt, wenn die Zielspur kein passendes Makro hat, die übrigen werden auf die Zielspur umgeleitet und ihre Werte auf den Zielbereich geklemmt. Die drei sich gegenseitig ausschließenden Zwischenablage-Fächer stehen in Kapitel~\ref{ch:shortcuts}.
+
 \section{Parameterbindung und LFO}
 
 \subsection{Einen Parameter binden}

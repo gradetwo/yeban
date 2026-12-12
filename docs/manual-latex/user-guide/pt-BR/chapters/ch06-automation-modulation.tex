@@ -139,6 +139,8 @@ CC 64 é o pedal de abafador (Damper Pedal / Sustain). 0--63 conta como solto, 6
 MPE dá três eixos por canal: pitch bend, pressão e deslize; o eixo de deslize é CC 74. Canais membros 1--15 têm por padrão faixa de bend de $\pm 48$ semitons; o canal mestre 0, $\pm 2$ semitons.
 
 
+\textbf{Copiar e colar faixas de automação.} Copiar pega todas as faixas com pontos da pista selecionada (sem carga quando não há pontos, no barramento master ou quando a pista não existe); colar ancora no cabeçote: o primeiro ponto cai no cabeçote, os demais mantêm seus deslocamentos relativos, pontos existentes no mesmo tick são apagados antes de colar e todo o lote é um envio e um passo de desfazer. Colar no barramento master ou numa pista inexistente é recusado de imediato com um toast. Entre pistas há seis tipos de destino, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} e \texttt{SendGain} são sempre recusados entre pistas (ligados à pista de origem), \texttt{Macro} é recusado quando a pista de destino não tem a macro correspondente e os demais são redirecionados para a pista de destino com valores limitados ao domínio de destino. Os três compartimentos mutuamente exclusivos da área de transferência estão no capítulo~\ref{ch:shortcuts}.
+
 \section{Vinculação de parâmetros e LFO}
 
 \subsection{Vincular um parâmetro}

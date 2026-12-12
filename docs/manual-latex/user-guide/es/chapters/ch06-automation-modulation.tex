@@ -142,6 +142,8 @@ CC 64 es el pedal de resonancia (Damper Pedal / Sustain). 0--63 cuenta como leva
 MPE da tres ejes por canal: pitch bend, presión y deslizamiento; el eje de deslizamiento es CC 74. Los canales miembro 1--15 usan por defecto un rango de bend de $\pm 48$ semitonos; el canal maestro 0, $\pm 2$ semitonos.
 
 
+\textbf{Copiar y pegar carriles de automatización.} Copiar toma todos los carriles con puntos de la pista seleccionada (sin carga si no hay puntos, en el bus maestro o si la pista no existe); pegar se ancla en el cabezal: el primer punto cae en el cabezal, el resto conserva sus desplazamientos relativos, los puntos existentes en el mismo tick se borran antes de pegar y todo el lote es un envío y un paso de deshacer. Pegar en el bus maestro o en una pista inexistente se rechaza de inmediato con un toast. Entre pistas hay seis tipos de destino, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} y \texttt{SendGain} se rechazan siempre entre pistas (ligados a la pista de origen), \texttt{Macro} se rechaza si la pista de destino no tiene el macro correspondiente y el resto se redirige a la pista de destino con los valores limitados al dominio destino. Las tres ranuras excluyentes del portapapeles se tratan en el capítulo~\ref{ch:shortcuts}.
+
 \section{Vinculación de parámetros y LFO}
 
 \subsection{Vincular un parámetro}
