@@ -224,7 +224,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
   \item \texttt{--true-peak-ceiling <dbtp>}：真峰值上限，必须 $\le 0$；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。
   \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP \texttt{render\_master} 在 \texttt{data.loudness.reachableIntegratedLufs}（同处 \texttt{reachability} 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。 这是导出前母带段，与第 3 章器件链里的 Soft clipper 同参不同处。这里的 \texttt{oversample} 子键是削波器内部过采样，不是 dBTP 真峰值测量口径（后者为 $16\times$）。
 
-注意：没有响度预设选择入口，只能传数值目标；MCP 真峰值上限固定 $-1.0$ dBTP，只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
+注意：没有响度预设选择入口，只能传数值目标。MCP \texttt{yeban\_render\_master} 另有峰值归一化选项 \texttt{normalize}（布尔，缺省 \texttt{false}）：\texttt{true} 时先按样本峰值缩放至满量程，再测真峰值，超过 $0.0$ dBTP 时追加 trim 压回该天花板（响应 \texttt{data.normalize} 报 \texttt{truePeakCeilingDbtp} 与 \texttt{truePeakTrimDb}）；全零信号不改动。与 \texttt{targetLufs} 同给时先归一化、后响度增益。真峰值上限分路径：\texttt{normalize} 路径为 $0.0$ dBTP，\texttt{targetLufs}/\texttt{masteringClipper} 路径固定 $-1.0$ dBTP 且 MCP 无单独上限参数；只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
 \end{itemize}
 
 全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。
