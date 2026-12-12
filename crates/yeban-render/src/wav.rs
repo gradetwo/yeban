@@ -393,26 +393,42 @@ fn write_temporary_then_commit(
     file: File,
 ) -> Result<WavDurability, WavPublishError> {
     let target = destination.path();
-    let mut writer = WavWriter::new(BufWriter::new(file), spec).map_err(|source| WavError::Io {
-        path: target.to_path_buf(),
-        action: "写 WAV 头",
-        detail: source.to_string(),
-    })?;
-    write_samples(&mut writer, target, buffer)?;
-    writer.finalize().map_err(|source| WavError::Io {
-        path: target.to_path_buf(),
-        action: "写完 WAV 头",
-        detail: source.to_string(),
-    })?;
-    OpenOptions::new()
-        .write(true)
-        .open(temp_path)
-        .and_then(|handle| handle.sync_all())
-        .map_err(|source| WavError::Io {
-            path: temp_path.to_path_buf(),
-            action: "刷盘临时 WAV",
+    #[cfg(test)]
+    let has_injected_fault = WAV_FAIL_AFTER_SAMPLE.with(std::cell::Cell::get).is_some();
+    #[cfg(not(test))]
+    let has_injected_fault = false;
+
+    if !has_injected_fault
+        && let Some(result) =
+            try_write_wav_fast(file.try_clone().ok(), target, temp_path, spec, buffer)
+    {
+        drop(file);
+        result?;
+    } else {
+        let mut writer =
+            WavWriter::new(BufWriter::with_capacity(256 * 1024, file), spec).map_err(|source| {
+                WavError::Io {
+                    path: target.to_path_buf(),
+                    action: "写 WAV 头",
+                    detail: source.to_string(),
+                }
+            })?;
+        write_samples(&mut writer, target, buffer)?;
+        writer.finalize().map_err(|source| WavError::Io {
+            path: target.to_path_buf(),
+            action: "写完 WAV 头",
             detail: source.to_string(),
         })?;
+        OpenOptions::new()
+            .write(true)
+            .open(temp_path)
+            .and_then(|handle| handle.sync_all())
+            .map_err(|source| WavError::Io {
+                path: temp_path.to_path_buf(),
+                action: "刷盘临时 WAV",
+                detail: source.to_string(),
+            })?;
+    }
     let mut warnings = Vec::new();
     match destination {
         WavWriteTarget::Replace(_) => {
@@ -498,6 +514,115 @@ thread_local! {
         const { std::cell::Cell::new(false) };
 }
 
+/// 批量写出与 `hound::WavWriter` 逐字节一致的标准 RIFF/WAVE 文件，并用同一句柄直接 `sync_all`。
+fn try_write_wav_fast(
+    file: Option<File>,
+    target: &Path,
+    temp_path: &Path,
+    spec: hound::WavSpec,
+    buffer: &PcmBuffer,
+) -> Option<Result<(), WavError>> {
+    use std::io::Write;
+    let file = file?;
+    let data_bytes = buffer.byte_len();
+    let data_u32 = u32::try_from(data_bytes).ok()?;
+    let pad = data_bytes & 1;
+
+    // 借 hound 写出零样本文件头（~0.2 µs），保证与各声道数/位深逐字节一致，再回填两处长度。
+    let mut cursor = std::io::Cursor::new(Vec::with_capacity(72));
+    {
+        let writer = WavWriter::new(&mut cursor, spec).ok()?;
+        writer.finalize().ok()?;
+    }
+    let mut header = cursor.into_inner();
+    if header.len() < 44
+        || &header[0..4] != b"RIFF"
+        || &header[header.len() - 8..header.len() - 4] != b"data"
+    {
+        return None;
+    }
+    let riff_payload = (header.len() - 8)
+        .checked_add(data_bytes)?
+        .checked_add(pad)?;
+    let riff_u32 = u32::try_from(riff_payload).ok()?;
+    header[4..8].copy_from_slice(&riff_u32.to_le_bytes());
+    let data_len_offset = header.len() - 4;
+    header[data_len_offset..].copy_from_slice(&data_u32.to_le_bytes());
+
+    let mut out = BufWriter::with_capacity(256 * 1024, file);
+    if let Err(source) = out.write_all(&header) {
+        return Some(Err(WavError::Io {
+            path: target.to_path_buf(),
+            action: "写 WAV 头",
+            detail: source.to_string(),
+        }));
+    }
+
+    const CHUNK_BYTES: usize = 65_536;
+    let mut scratch = [0u8; CHUNK_BYTES];
+    let write_res: std::io::Result<()> = (|| {
+        match buffer {
+            PcmBuffer::Int16(samples) => {
+                for chunk in samples.chunks(CHUNK_BYTES / 2) {
+                    let bytes = &mut scratch[..chunk.len() * 2];
+                    for (dst, &s) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
+                        *dst = s.to_le_bytes();
+                    }
+                    out.write_all(bytes)?;
+                }
+            }
+            PcmBuffer::Int24(samples) => {
+                for chunk in samples.chunks(CHUNK_BYTES / 3) {
+                    let bytes = &mut scratch[..chunk.len() * 3];
+                    for (dst, &s) in bytes.as_chunks_mut::<3>().0.iter_mut().zip(chunk) {
+                        let b = s.to_le_bytes();
+                        *dst = [b[0], b[1], b[2]];
+                    }
+                    out.write_all(bytes)?;
+                }
+            }
+            PcmBuffer::Float32(samples) => {
+                for chunk in samples.chunks(CHUNK_BYTES / 4) {
+                    let bytes = &mut scratch[..chunk.len() * 4];
+                    for (dst, &s) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(chunk) {
+                        *dst = s.to_le_bytes();
+                    }
+                    out.write_all(bytes)?;
+                }
+            }
+        }
+        if pad == 1 {
+            out.write_all(&[0u8])?;
+        }
+        Ok(())
+    })();
+    if let Err(source) = write_res {
+        return Some(Err(WavError::Io {
+            path: target.to_path_buf(),
+            action: "写 WAV 样本",
+            detail: source.to_string(),
+        }));
+    }
+    let file = match out.into_inner() {
+        Ok(f) => f,
+        Err(source) => {
+            return Some(Err(WavError::Io {
+                path: target.to_path_buf(),
+                action: "写完 WAV 头",
+                detail: source.into_error().to_string(),
+            }));
+        }
+    };
+    if let Err(source) = file.sync_all() {
+        return Some(Err(WavError::Io {
+            path: temp_path.to_path_buf(),
+            action: "刷盘临时 WAV",
+            detail: source.to_string(),
+        }));
+    }
+    Some(Ok(()))
+}
+
 /// 逐样本写入；任一样本失败都由外层删除临时文件，目标仍是旧内容。
 fn write_samples(
     writer: &mut WavWriter<BufWriter<File>>,
@@ -556,6 +681,13 @@ pub fn read_plain_wav_with_budget(
     budget: &WavReadBudget,
 ) -> Result<(PcmFormat, PcmBuffer), WavError> {
     let path = path.as_ref();
+    if let Ok(meta) = fs::metadata(path)
+        && meta.len() <= FAST_WAV_READ_MAX_BYTES
+        && let Ok(bytes) = fs::read(path)
+        && let Some(result) = try_read_fast_wav_pcm(&bytes, budget)
+    {
+        return result;
+    }
     match WavReader::open(path) {
         Ok(mut reader) => read_plain_wav_from_reader(&mut reader, budget),
         Err(hound_error) => read_lenient_wav_path(path, budget).map_err(|fallback_error| {
@@ -853,6 +985,77 @@ fn read_plain_wav_from_reader(
 /// 单遍直接 RIFF/WAVE 解码上限（64 MiB，覆盖常规采样文件；超大文件走流式 hound）。
 const FAST_WAV_READ_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
+/// 尝试直接从标准 RIFF/WAVE 字节单遍批量解码为 `PcmBuffer`（零 hound 逐样本开销）。
+/// 遇到非标准或未对齐容器返回 `None`，由调用方回退到既有 hound + lenient 路径以保持错误口径一致。
+fn try_read_fast_wav_pcm(
+    bytes: &[u8],
+    budget: &WavReadBudget,
+) -> Option<Result<(PcmFormat, PcmBuffer), WavError>> {
+    let layout = parse_lenient_layout(bytes).ok()?;
+    if layout.data_bytes % layout.frame_bytes != 0 {
+        return None;
+    }
+    if let Err(err) = check_container_fields(&layout.format) {
+        return Some(Err(err));
+    }
+    let frames = u64::try_from(layout.data_bytes / layout.frame_bytes).unwrap_or(u64::MAX);
+    if let Err(err) = check_read_budget(&layout.format, frames, budget) {
+        return Some(Err(err));
+    }
+    let data = &bytes[layout.data_offset..layout.data_offset + layout.data_bytes];
+    let channels = usize::from(layout.format.channels);
+    let sample_count = (layout.data_bytes / layout.frame_bytes) * channels;
+    let buffer = match layout.kind {
+        LenientKind::Int16 => {
+            let mut out = Vec::new();
+            if out.try_reserve_exact(sample_count).is_err() {
+                return Some(Err(WavError::AllocationRefused {
+                    samples: u64::try_from(sample_count).unwrap_or(u64::MAX),
+                }));
+            }
+            out.extend(
+                data.as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| i16::from_le_bytes(*c)),
+            );
+            PcmBuffer::Int16(out)
+        }
+        LenientKind::Int24 => {
+            let mut out = Vec::new();
+            if out.try_reserve_exact(sample_count).is_err() {
+                return Some(Err(WavError::AllocationRefused {
+                    samples: u64::try_from(sample_count).unwrap_or(u64::MAX),
+                }));
+            }
+            out.extend(data.as_chunks::<3>().0.iter().map(|c| {
+                (i32::from(c[0]) | (i32::from(c[1]) << 8) | (i32::from(c[2]) << 16)) << 8 >> 8
+            }));
+            PcmBuffer::Int24(out)
+        }
+        LenientKind::Float32 => {
+            let mut out = Vec::new();
+            if out.try_reserve_exact(sample_count).is_err() {
+                return Some(Err(WavError::AllocationRefused {
+                    samples: u64::try_from(sample_count).unwrap_or(u64::MAX),
+                }));
+            }
+            for c in data.as_chunks::<4>().0 {
+                let v = f32::from_le_bytes(*c);
+                if !v.is_finite() {
+                    return Some(Err(WavError::RejectedFormat {
+                        field: "samples",
+                        detail: format!("读到的样本越界: {:?}", BitDepth::Float32),
+                    }));
+                }
+                out.push(v);
+            }
+            PcmBuffer::Float32(out)
+        }
+    };
+    Some(Ok((layout.format, buffer)))
+}
+
 /// 尝试直接从标准 RIFF/WAVE 字节单遍解码为 `f32`（零中间整数 Vec，与 hound 路径逐位等价）。
 /// 遇到非标准或损坏容器返回 `None`，由调用方回退到既有的 hound + lenient 路径以保持错误口径完全一致。
 fn try_read_fast_wav_f32(
@@ -1051,6 +1254,9 @@ pub fn read_plain_wav_bytes_with_budget(
     bytes: &[u8],
     budget: &WavReadBudget,
 ) -> Result<(PcmFormat, PcmBuffer), WavError> {
+    if let Some(result) = try_read_fast_wav_pcm(bytes, budget) {
+        return result;
+    }
     match WavReader::new(std::io::Cursor::new(bytes)) {
         Ok(mut reader) => read_plain_wav_from_reader(&mut reader, budget),
         Err(hound_error) => read_lenient_wav_bytes(bytes, budget).map_err(|fallback_error| {

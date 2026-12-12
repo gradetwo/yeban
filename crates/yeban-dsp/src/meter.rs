@@ -544,6 +544,152 @@ const TRUE_PEAK_KERNEL_16X_HI_T: [[f32; 8]; TRUE_PEAK_ACTIVE_TAPS] = {
     t
 };
 
+/// 计算多相核各非零相位的最大 L1 范数上界（含 1.0001× 舍入安全余量），
+/// 用于精确跳过绝对不可能超过当前已知峰值的局部窗（100% 逐位等价）。
+const fn max_phase_l1_bound<const N: usize>(kernel: &[[f32; TRUE_PEAK_TAPS]; N]) -> f32 {
+    let mut max_l1 = 0.0f64;
+    let mut p = 1;
+    while p < N {
+        let mut sum = 0.0f64;
+        let mut k = 1;
+        while k < TRUE_PEAK_TAPS - 1 {
+            let v = kernel[p][k] as f64;
+            sum += if v < 0.0 { -v } else { v };
+            k += 1;
+        }
+        if sum > max_l1 {
+            max_l1 = sum;
+        }
+        p += 1;
+    }
+    (max_l1 * 1.0001) as f32
+}
+
+/// 8× 多相核 L1 范数安全上界。
+const TRUE_PEAK_L1_BOUND_8X: f32 = max_phase_l1_bound(&TRUE_PEAK_KERNEL_8X);
+
+/// 16× 多相核 L1 范数安全上界。
+const TRUE_PEAK_L1_BOUND_16X: f32 = max_phase_l1_bound(&TRUE_PEAK_KERNEL_16X);
+
+/// 分块 L1 剪枝的块大小（256 帧 ≈ 5.3 ms @48 kHz）。
+const TRUE_PEAK_PRUNE_CHUNK: usize = 256;
+
+/// 仅推进环形窗（当整个块的 L1 上界严格不超过已知峰值时，免除全部多相 FIR 乘加）。
+#[inline]
+fn advance_window_only(window: &mut [f32; 2 * TRUE_PEAK_TAPS], head: &mut usize, samples: &[f32]) {
+    let n = samples.len();
+    if n == 0 {
+        return;
+    }
+    let tail_len = n.min(TRUE_PEAK_TAPS);
+    let tail = &samples[n - tail_len..];
+    let mut h =
+        (*head + TRUE_PEAK_TAPS - ((n - tail_len) & (TRUE_PEAK_TAPS - 1))) & (TRUE_PEAK_TAPS - 1);
+    for &raw in tail {
+        let sample = sanitize_sample(raw);
+        window[h] = sample;
+        window[h + TRUE_PEAK_TAPS] = sample;
+        h = (h + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
+    }
+    *head = h;
+}
+
+/// 8× 多相 FIR 块处理核心（与原逐样本循环逐位一致）。
+#[inline(always)]
+fn process_8x_chunk(
+    window: &mut [f32; 2 * TRUE_PEAK_TAPS],
+    head: &mut usize,
+    samples: &[f32],
+    mut block_peak: f32,
+) -> f32 {
+    let mut h = *head;
+    for &raw in samples {
+        let sample = sanitize_sample(raw);
+        window[h] = sample;
+        window[h + TRUE_PEAK_TAPS] = sample;
+        let w: &[f32; TRUE_PEAK_TAPS] = (&window[h..h + TRUE_PEAK_TAPS])
+            .try_into()
+            .expect("window len == TRUE_PEAK_TAPS");
+        block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
+        let mut acc = [0.0f32; 8];
+        for (kt, &s) in TRUE_PEAK_KERNEL_8X_T.iter().zip(&w[1..TRUE_PEAK_TAPS - 1]) {
+            for p in 0..8 {
+                acc[p] += kt[p] * s;
+            }
+        }
+        for &v in &acc[..7] {
+            let magnitude = v.abs();
+            if magnitude > block_peak {
+                block_peak = magnitude;
+            }
+        }
+        h = (h + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
+    }
+    *head = h;
+    block_peak
+}
+
+/// 16× 多相 FIR 块处理核心（分低 8 / 高 7 两组驻留寄存器，与原逐样本循环逐位一致）。
+#[inline(always)]
+fn process_16x_chunk(
+    window: &mut [f32; 2 * TRUE_PEAK_TAPS],
+    head: &mut usize,
+    samples: &[f32],
+    mut block_peak: f32,
+) -> f32 {
+    let mut h = *head;
+    for &raw in samples {
+        let sample = sanitize_sample(raw);
+        window[h] = sample;
+        window[h + TRUE_PEAK_TAPS] = sample;
+        let w: &[f32; TRUE_PEAK_TAPS] = (&window[h..h + TRUE_PEAK_TAPS])
+            .try_into()
+            .expect("window len == TRUE_PEAK_TAPS");
+        block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
+        let active = &w[1..TRUE_PEAK_TAPS - 1];
+        let mut acc_lo = [0.0f32; 8];
+        for (kt, &s) in TRUE_PEAK_KERNEL_16X_LO_T.iter().zip(active) {
+            for p in 0..8 {
+                acc_lo[p] += kt[p] * s;
+            }
+        }
+        let mut acc_hi = [0.0f32; 8];
+        for (kt, &s) in TRUE_PEAK_KERNEL_16X_HI_T.iter().zip(active) {
+            for p in 0..8 {
+                acc_hi[p] += kt[p] * s;
+            }
+        }
+        for &v in &acc_lo {
+            let magnitude = v.abs();
+            if magnitude > block_peak {
+                block_peak = magnitude;
+            }
+        }
+        for &v in &acc_hi[..7] {
+            let magnitude = v.abs();
+            if magnitude > block_peak {
+                block_peak = magnitude;
+            }
+        }
+        h = (h + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
+    }
+    *head = h;
+    block_peak
+}
+
+/// 单遍无分支扫描切片的最大合法幅度（`NaN` 自然被 `>` 忽略，超界/无穷在末尾钳到 `MAX_LINEAR_MAGNITUDE`）。
+#[inline]
+fn scan_max_magnitude(samples: &[f32]) -> f32 {
+    let mut m = 0.0f32;
+    for &s in samples {
+        let a = s.abs();
+        if a > m {
+            m = a;
+        }
+    }
+    m.min(MAX_LINEAR_MAGNITUDE)
+}
+
 /// 取某个过采样倍数对应的核表；只认 8× 与 16×。
 const fn kernel_for(oversampling: usize) -> Option<&'static [[f32; TRUE_PEAK_TAPS]]> {
     match oversampling {
@@ -625,6 +771,15 @@ impl TruePeakDetector {
 
     /// 喂入一段样本，返回**本段**的真峰值（并把全局峰值并进 [`true_peak`](Self::true_peak)）。
     pub fn process(&mut self, samples: &[f32]) -> f32 {
+        self.process_with_floor(samples, 0.0)
+    }
+
+    /// 内部批量实现：已知结果不会低于 `floor` 时，允许按多相核 L1 范数安全跳过绝对无法超越
+    /// `floor.max(block_peak)` 的局部块（100% 逐位一致）。
+    fn process_with_floor(&mut self, samples: &[f32], floor: f32) -> f32 {
+        if samples.is_empty() {
+            return 0.0;
+        }
         if self.window[..TRUE_PEAK_TAPS].iter().all(|&s| s == 0.0)
             && samples.iter().all(|&s| s == 0.0)
         {
@@ -632,69 +787,63 @@ impl TruePeakDetector {
                 & (TRUE_PEAK_TAPS - 1);
             return 0.0;
         }
-        let mut block_peak = 0.0f32;
+
+        let is_8x = self.kernel.len() == TRUE_PEAK_PHASES;
+        // 实时短块（≤ 256 帧）且无外部下界时直通 FIR 核心，零额外扫描开销。
+        if samples.len() <= TRUE_PEAK_PRUNE_CHUNK && floor == 0.0 {
+            let mut head = self.head;
+            let block_peak = if is_8x {
+                process_8x_chunk(&mut self.window, &mut head, samples, 0.0)
+            } else {
+                process_16x_chunk(&mut self.window, &mut head, samples, 0.0)
+            };
+            self.head = head;
+            if block_peak > self.peak {
+                self.peak = block_peak;
+            }
+            return block_peak;
+        }
+
+        let l1_bound = if is_8x {
+            TRUE_PEAK_L1_BOUND_8X
+        } else {
+            TRUE_PEAK_L1_BOUND_16X
+        };
+
+        let mut block_peak = if samples.len() > TRUE_PEAK_PRUNE_CHUNK {
+            scan_max_magnitude(&samples[..samples.len() - TRUE_PEAK_LATENCY_SAMPLES])
+        } else {
+            0.0
+        };
+        let mut skip_floor = floor.max(block_peak);
+
         let mut head = self.head;
         let window = &mut self.window;
-        if self.kernel.len() == TRUE_PEAK_PHASES {
-            for &raw in samples {
-                let sample = sanitize_sample(raw);
-                window[head] = sample;
-                window[head + TRUE_PEAK_TAPS] = sample;
-                let w: &[f32; TRUE_PEAK_TAPS] = (&window[head..head + TRUE_PEAK_TAPS])
-                    .try_into()
-                    .expect("window len == TRUE_PEAK_TAPS");
-                block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
-                let mut acc = [0.0f32; 8];
-                for (kt, &s) in TRUE_PEAK_KERNEL_8X_T.iter().zip(&w[1..TRUE_PEAK_TAPS - 1]) {
-                    for p in 0..8 {
-                        acc[p] += kt[p] * s;
-                    }
-                }
-                for &v in &acc[..7] {
-                    let magnitude = v.abs();
-                    if magnitude > block_peak {
-                        block_peak = magnitude;
-                    }
-                }
-                head = (head + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
+        let mut hist_max = scan_max_magnitude(&window[..TRUE_PEAK_TAPS]);
+
+        for chunk in samples.chunks(TRUE_PEAK_PRUNE_CHUNK) {
+            let chunk_max = scan_max_magnitude(chunk);
+            let combined_max = chunk_max.max(hist_max);
+            if combined_max * l1_bound <= skip_floor {
+                advance_window_only(window, &mut head, chunk);
+                hist_max = chunk_max;
+                continue;
             }
-        } else {
-            for &raw in samples {
-                let sample = sanitize_sample(raw);
-                window[head] = sample;
-                window[head + TRUE_PEAK_TAPS] = sample;
-                let w: &[f32; TRUE_PEAK_TAPS] = (&window[head..head + TRUE_PEAK_TAPS])
-                    .try_into()
-                    .expect("window len == TRUE_PEAK_TAPS");
-                block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
-                let active = &w[1..TRUE_PEAK_TAPS - 1];
-                let mut acc_lo = [0.0f32; 8];
-                for (kt, &s) in TRUE_PEAK_KERNEL_16X_LO_T.iter().zip(active) {
-                    for p in 0..8 {
-                        acc_lo[p] += kt[p] * s;
-                    }
-                }
-                let mut acc_hi = [0.0f32; 8];
-                for (kt, &s) in TRUE_PEAK_KERNEL_16X_HI_T.iter().zip(active) {
-                    for p in 0..8 {
-                        acc_hi[p] += kt[p] * s;
-                    }
-                }
-                for &v in &acc_lo {
-                    let magnitude = v.abs();
-                    if magnitude > block_peak {
-                        block_peak = magnitude;
-                    }
-                }
-                for &v in &acc_hi[..7] {
-                    let magnitude = v.abs();
-                    if magnitude > block_peak {
-                        block_peak = magnitude;
-                    }
-                }
-                head = (head + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
+            block_peak = if is_8x {
+                process_8x_chunk(window, &mut head, chunk, block_peak)
+            } else {
+                process_16x_chunk(window, &mut head, chunk, block_peak)
+            };
+            if block_peak > skip_floor {
+                skip_floor = block_peak;
             }
+            hist_max = if chunk.len() >= TRUE_PEAK_TAPS {
+                chunk_max
+            } else {
+                combined_max
+            };
         }
+
         self.head = head;
         if block_peak > self.peak {
             self.peak = block_peak;
@@ -719,7 +868,7 @@ impl TruePeakDetector {
             if cancel.is_some_and(|token| token.load(std::sync::atomic::Ordering::Relaxed)) {
                 return None;
             }
-            peak = peak.max(self.process(chunk));
+            peak = peak.max(self.process_with_floor(chunk, peak));
         }
         Some(peak)
     }

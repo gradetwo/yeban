@@ -141,27 +141,96 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
     let window = options.window_frames.max(hop);
     let n_frames = samples.len().div_ceil(hop);
 
-    let mut prefix = Vec::with_capacity(samples.len() + 1);
-    prefix.push(0.0_f64);
-    let mut prev = 0.0_f32;
-    let mut acc = 0.0_f64;
-    for &sample in samples {
-        let current = sanitise(sample);
-        let diff = current - prev;
-        prev = current;
-        acc += f64::from(diff * diff);
-        prefix.push(acc);
-    }
+    let len = samples.len();
     let mut energy = Vec::with_capacity(n_frames);
-    for frame in 0..n_frames {
-        let start = frame * hop;
-        let end = (start + window).min(samples.len());
-        let count = end - start;
-        energy.push(if count > 0 {
-            ((prefix[end] - prefix[start]) / count as f64) as f32
-        } else {
-            0.0
-        });
+    if window.is_multiple_of(hop) {
+        // 常见路径（含默认 window=1024, hop=512）：仅按 hop 边界记录 n_frames+1 个前缀点，
+        // 省去整段 O(samples.len()) 的 Vec<f64> 分配，同时按完全相同顺序累加保证逐位一致。
+        let span_hops = window / hop;
+        let mut hop_prefix = Vec::with_capacity(n_frames + 1);
+        hop_prefix.push(0.0_f64);
+        let mut prev = 0.0_f32;
+        let mut acc = 0.0_f64;
+        for chunk in samples.chunks(hop) {
+            if chunk.iter().all(|s| s.is_finite()) {
+                for &current in chunk {
+                    let diff = current - prev;
+                    prev = current;
+                    acc += f64::from(diff * diff);
+                }
+            } else {
+                for &sample in chunk {
+                    let current = sanitise(sample);
+                    let diff = current - prev;
+                    prev = current;
+                    acc += f64::from(diff * diff);
+                }
+            }
+            hop_prefix.push(acc);
+        }
+        for frame in 0..n_frames {
+            let start = frame * hop;
+            let end = (start + window).min(len);
+            let count = end - start;
+            let end_block = (frame + span_hops).min(n_frames);
+            energy.push(if count > 0 {
+                ((hop_prefix[end_block] - hop_prefix[frame]) / count as f64) as f32
+            } else {
+                0.0
+            });
+        }
+    } else {
+        // 任意 window 路径：只收集各帧的 start/end 边界检查点，同样免去 O(samples.len()) 缓冲。
+        let mut start_acc = vec![0.0_f64; n_frames];
+        let mut end_acc = vec![0.0_f64; n_frames];
+        let mut prev = 0.0_f32;
+        let mut acc = 0.0_f64;
+        let mut next_start_frame = 0usize;
+        let mut next_end_frame = 0usize;
+        let mut next_start_pos = 0usize;
+        let mut next_end_pos = window.min(len);
+        for (idx, &sample) in samples.iter().enumerate() {
+            while next_start_frame < n_frames && idx == next_start_pos {
+                start_acc[next_start_frame] = acc;
+                next_start_frame += 1;
+                next_start_pos = next_start_frame.saturating_mul(hop);
+            }
+            while next_end_frame < n_frames && idx == next_end_pos {
+                end_acc[next_end_frame] = acc;
+                next_end_frame += 1;
+                next_end_pos = next_end_frame
+                    .saturating_mul(hop)
+                    .saturating_add(window)
+                    .min(len);
+            }
+            let current = sanitise(sample);
+            let diff = current - prev;
+            prev = current;
+            acc += f64::from(diff * diff);
+        }
+        while next_start_frame < n_frames && len == next_start_pos {
+            start_acc[next_start_frame] = acc;
+            next_start_frame += 1;
+            next_start_pos = next_start_frame.saturating_mul(hop);
+        }
+        while next_end_frame < n_frames && len == next_end_pos {
+            end_acc[next_end_frame] = acc;
+            next_end_frame += 1;
+            next_end_pos = next_end_frame
+                .saturating_mul(hop)
+                .saturating_add(window)
+                .min(len);
+        }
+        for frame in 0..n_frames {
+            let start = frame * hop;
+            let end = (start + window).min(len);
+            let count = end - start;
+            energy.push(if count > 0 {
+                ((end_acc[frame] - start_acc[frame]) / count as f64) as f32
+            } else {
+                0.0
+            });
+        }
     }
 
     let mut flux = Vec::with_capacity(n_frames);
@@ -183,19 +252,7 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
         if flux[frame] < RELATIVE_FLUX_MIN * energy[frame] {
             continue;
         }
-        let low = frame.saturating_sub(10);
-        let high = (frame + 10).min(n_frames - 1);
-        let slice = &flux[low..=high];
-        let mut window_flux = [0.0f32; 21];
-        let len = slice.len();
-        window_flux[..len].copy_from_slice(slice);
-        let (_, median_ref, _) = window_flux[..len]
-            .select_nth_unstable_by(len / 2, |a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-        let median = *median_ref;
-        let threshold = (median * options.threshold_factor).max(energy_floor);
-        if flux[frame] <= threshold {
-            continue;
-        }
+        // 先做 2 次相邻比较过滤非局部峰，跳过约 70% 的 21 点中位数选择。
         let left = if frame == 0 {
             f32::NEG_INFINITY
         } else {
@@ -207,6 +264,19 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
             flux[frame + 1]
         };
         if flux[frame] < left || flux[frame] < right {
+            continue;
+        }
+        let low = frame.saturating_sub(10);
+        let high = (frame + 10).min(n_frames - 1);
+        let slice = &flux[low..=high];
+        let mut window_flux = [0.0f32; 21];
+        let len = slice.len();
+        window_flux[..len].copy_from_slice(slice);
+        let (_, median_ref, _) = window_flux[..len]
+            .select_nth_unstable_by(len / 2, |a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+        let median = *median_ref;
+        let threshold = (median * options.threshold_factor).max(energy_floor);
+        if flux[frame] <= threshold {
             continue;
         }
         candidates.push((frame, flux[frame]));
@@ -242,8 +312,48 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let out_len = ((samples.len() as f64) / f64::from(rate)).floor() as usize;
     let mut out = Vec::with_capacity(out_len);
-    for index in 0..out_len {
-        out.push(catmull_rom(samples, index as f32 * rate));
+    let len = samples.len();
+    if len >= 4 && samples.iter().all(|s| s.is_finite()) {
+        // 找到满足 base >= 1 且 base + 2 < len 的内部区间，省去逐样本 clamp 与 is_finite 分支。
+        let max_interior_base = len - 3;
+        let mut index = 0usize;
+        while index < out_len {
+            let pos = index as f32 * rate;
+            let base = pos.floor() as isize;
+            if base >= 1 {
+                break;
+            }
+            out.push(catmull_rom(samples, pos));
+            index += 1;
+        }
+        while index < out_len {
+            let pos = index as f32 * rate;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let base = pos.floor() as usize;
+            if base > max_interior_base {
+                break;
+            }
+            let t = pos - base as f32;
+            let w = &samples[base - 1..base + 3];
+            let (p0, p1, p2, p3) = (w[0], w[1], w[2], w[3]);
+            let t2 = t * t;
+            let t3 = t2 * t;
+            out.push(
+                0.5 * ((2.0 * p1)
+                    + (-p0 + p2) * t
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3),
+            );
+            index += 1;
+        }
+        while index < out_len {
+            out.push(catmull_rom(samples, index as f32 * rate));
+            index += 1;
+        }
+    } else {
+        for index in 0..out_len {
+            out.push(catmull_rom(samples, index as f32 * rate));
+        }
     }
     Ok(out)
 }

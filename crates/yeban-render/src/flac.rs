@@ -4,6 +4,8 @@
 //! - 确定性逐字节输出（相同输入恒产出相同字节）；
 //! - 支持 1/2 声道、16-bit / 24-bit 无损 PCM，标准解码器（含 `yeban-decode` / symphonia / FFmpeg）可直接无损还原。
 
+use rayon::prelude::*;
+
 /// FLAC 编码错误。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlacError {
@@ -37,7 +39,10 @@ impl std::error::Error for FlacError {}
 /// 每帧编码的块长（帧数；4096 是 FLAC 标准推荐固定块长）。
 const BLOCK_SIZE: usize = 4096;
 
-/// 位级大端写入器（无 unsafe，确定性字节填充）。
+/// 启用 Rayon 多核按帧并行的最小帧数阈值。
+const PARALLEL_FRAME_THRESHOLD: usize = 4;
+
+/// 位级大端写入器（无 unsafe，按 32-bit 字批量刷写，确定性字节填充）。
 struct BitWriter<'a> {
     out: &'a mut Vec<u8>,
     acc: u64,
@@ -53,6 +58,33 @@ impl<'a> BitWriter<'a> {
         }
     }
 
+    #[inline(always)]
+    fn flush_words(&mut self) {
+        while self.bits >= 32 {
+            self.bits -= 32;
+            let word = (self.acc >> self.bits) as u32;
+            self.out.extend_from_slice(&word.to_be_bytes());
+        }
+    }
+
+    #[inline(always)]
+    fn write_bits_unchecked(&mut self, v: u64, count: u32) {
+        if self.bits + count <= 64 {
+            self.acc = (self.acc << count) | v;
+            self.bits += count;
+            self.flush_words();
+        } else {
+            let hi = 64 - self.bits;
+            self.acc = (self.acc << hi) | (v >> (count - hi));
+            self.bits = 64;
+            self.flush_words();
+            let lo = count - hi;
+            self.acc = (self.acc << lo) | (v & ((1u64 << lo) - 1));
+            self.bits += lo;
+            self.flush_words();
+        }
+    }
+
     #[inline]
     fn write_bits(&mut self, value: u64, count: u32) {
         if count == 0 {
@@ -63,45 +95,62 @@ impl<'a> BitWriter<'a> {
         } else {
             (1u64 << count) - 1
         };
-        let v = value & mask;
-        if self.bits + count <= 64 {
-            self.acc = (self.acc << count) | v;
-            self.bits += count;
-            while self.bits >= 8 {
-                self.bits -= 8;
-                self.out.push((self.acc >> self.bits) as u8);
-            }
-        } else {
-            let hi = 64 - self.bits;
-            self.write_bits(v >> (count - hi), hi);
-            self.write_bits(v, count - hi);
-        }
+        self.write_bits_unchecked(value & mask, count);
     }
 
     #[inline]
     fn write_signed(&mut self, value: i32, bps: u32) {
         let mask = (1u64 << bps) - 1;
-        self.write_bits((value as i64 as u64) & mask, bps);
+        self.write_bits_unchecked((value as i64 as u64) & mask, bps);
     }
 
     #[inline]
     fn write_unary_zeros(&mut self, mut zeros: u64) {
         while zeros >= 32 {
-            self.write_bits(0, 32);
+            self.write_bits_unchecked(0, 32);
             zeros -= 32;
         }
         if zeros > 0 {
-            self.write_bits(0, zeros as u32);
+            self.write_bits_unchecked(0, zeros as u32);
         }
-        self.write_bits(1, 1);
+        self.write_bits_unchecked(1, 1);
     }
 
     fn pad_to_byte(&mut self) {
+        while self.bits >= 8 {
+            self.bits -= 8;
+            self.out.push((self.acc >> self.bits) as u8);
+        }
         if self.bits > 0 {
             let pad = 8 - self.bits;
-            self.write_bits(0, pad);
+            self.out.push(((self.acc << pad) & 0xFF) as u8);
+            self.bits = 0;
         }
     }
+}
+
+#[inline(always)]
+fn quantize_sample_16(s: f32) -> i32 {
+    let clamped = if s.is_finite() {
+        s.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    let q = (clamped * 32_767.0).round() as i32;
+    q.clamp(i32::from(i16::MIN), i32::from(i16::MAX))
+}
+
+#[inline(always)]
+fn quantize_sample_24(s: f32) -> i32 {
+    const MAX_24: i32 = (1 << 23) - 1;
+    const MIN_24: i32 = -(1 << 23);
+    let clamped = if s.is_finite() {
+        s.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    let q = (f64::from(clamped) * f64::from(MAX_24)).round() as i32;
+    q.clamp(MIN_24, MAX_24)
 }
 
 /// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 16-bit PCM 的标准 FLAC 字节流。
@@ -111,17 +160,7 @@ pub fn encode_flac_pcm16(
     channels: u16,
 ) -> Result<Vec<u8>, FlacError> {
     validate_params(interleaved, sample_rate, channels)?;
-    let mut pcm = Vec::with_capacity(interleaved.len());
-    for &s in interleaved {
-        let clamped = if s.is_finite() {
-            s.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        let q = (clamped * 32_767.0).round() as i32;
-        pcm.push(q.clamp(i32::from(i16::MIN), i32::from(i16::MAX)));
-    }
-    encode_flac_pcm(&pcm, sample_rate, channels, 16)
+    encode_flac_f32(interleaved, sample_rate, channels, 16)
 }
 
 /// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 24-bit PCM 的标准 FLAC 字节流（RFC 9639）。
@@ -131,19 +170,7 @@ pub fn encode_flac_pcm24(
     channels: u16,
 ) -> Result<Vec<u8>, FlacError> {
     validate_params(interleaved, sample_rate, channels)?;
-    const MAX_24: i32 = (1 << 23) - 1;
-    const MIN_24: i32 = -(1 << 23);
-    let mut pcm = Vec::with_capacity(interleaved.len());
-    for &s in interleaved {
-        let clamped = if s.is_finite() {
-            s.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        let q = (f64::from(clamped) * f64::from(MAX_24)).round() as i32;
-        pcm.push(q.clamp(MIN_24, MAX_24));
-    }
-    encode_flac_pcm(&pcm, sample_rate, channels, 24)
+    encode_flac_f32(interleaved, sample_rate, channels, 24)
 }
 
 fn validate_params(interleaved: &[f32], sample_rate: u32, channels: u16) -> Result<(), FlacError> {
@@ -162,19 +189,31 @@ fn validate_params(interleaved: &[f32], sample_rate: u32, channels: u16) -> Resu
     Ok(())
 }
 
-fn encode_flac_pcm(
-    pcm: &[i32],
+struct FrameScratch {
+    ch0: Vec<i32>,
+    ch1: Vec<i32>,
+    zigzag: Vec<u32>,
+    best_zigzag: Vec<u32>,
+}
+
+impl FrameScratch {
+    fn new(channels: usize) -> Self {
+        Self {
+            ch0: Vec::with_capacity(BLOCK_SIZE),
+            ch1: Vec::with_capacity(if channels == 2 { BLOCK_SIZE } else { 0 }),
+            zigzag: Vec::with_capacity(BLOCK_SIZE),
+            best_zigzag: Vec::with_capacity(BLOCK_SIZE),
+        }
+    }
+}
+
+fn write_streaminfo_header(
+    out: &mut Vec<u8>,
+    total_frames: u64,
     sample_rate: u32,
     channels: u16,
     bits_per_sample: u8,
-) -> Result<Vec<u8>, FlacError> {
-    let ch = usize::from(channels);
-    let total_frames = (pcm.len() / ch) as u64;
-    let bytes_per_sample = usize::from(bits_per_sample) / 8;
-
-    let mut out = Vec::with_capacity(
-        42 + pcm.len() * bytes_per_sample + (total_frames as usize / BLOCK_SIZE + 2) * 16,
-    );
+) {
     // 1. Magic "fLaC"
     out.extend_from_slice(b"fLaC");
 
@@ -197,179 +236,337 @@ fn encode_flac_pcm(
     out.extend_from_slice(&packed.to_be_bytes());
     // MD5 signature (16 zero bytes = unset, valid per RFC 9639 §8.2)
     out.extend_from_slice(&[0u8; 16]);
+}
 
-    // Reusable per-channel block & zigzag residual scratch buffers
-    let mut chan_buf = Vec::with_capacity(if ch == 1 { 0 } else { BLOCK_SIZE });
-    let mut zigzag_buf = Vec::with_capacity(BLOCK_SIZE);
-    let mut best_zigzag = Vec::with_capacity(BLOCK_SIZE);
+#[allow(clippy::too_many_arguments)]
+fn encode_single_frame(
+    out: &mut Vec<u8>,
+    interleaved_block: &[f32],
+    block_frames: usize,
+    sample_rate: u32,
+    channels: u16,
+    bits_per_sample: u8,
+    frame_index: u64,
+    scratch: &mut FrameScratch,
+) {
+    let frame_start = out.len();
+    write_frame_header(
+        out,
+        block_frames,
+        sample_rate,
+        channels,
+        bits_per_sample,
+        frame_index,
+    );
 
-    let mut frame_index: u64 = 0;
-    let mut offset_frames: usize = 0;
-    let total_frames_usize = total_frames as usize;
-    while offset_frames < total_frames_usize {
-        let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
-        let frame_start = out.len();
-        write_frame_header(
+    let mut bw = BitWriter::new(out);
+    if channels == 1 {
+        scratch.ch0.clear();
+        if bits_per_sample == 16 {
+            scratch
+                .ch0
+                .extend(interleaved_block.iter().map(|&s| quantize_sample_16(s)));
+        } else {
+            scratch
+                .ch0
+                .extend(interleaved_block.iter().map(|&s| quantize_sample_24(s)));
+        }
+        encode_subframe(
+            &mut bw,
+            &scratch.ch0,
+            u32::from(bits_per_sample),
+            &mut scratch.zigzag,
+            &mut scratch.best_zigzag,
+        );
+    } else {
+        let pairs = interleaved_block.as_chunks::<2>().0;
+        scratch.ch0.clear();
+        scratch.ch1.clear();
+        if bits_per_sample == 16 {
+            for &[l, r] in pairs {
+                scratch.ch0.push(quantize_sample_16(l));
+                scratch.ch1.push(quantize_sample_16(r));
+            }
+        } else {
+            for &[l, r] in pairs {
+                scratch.ch0.push(quantize_sample_24(l));
+                scratch.ch1.push(quantize_sample_24(r));
+            }
+        }
+        encode_subframe(
+            &mut bw,
+            &scratch.ch0,
+            u32::from(bits_per_sample),
+            &mut scratch.zigzag,
+            &mut scratch.best_zigzag,
+        );
+        encode_subframe(
+            &mut bw,
+            &scratch.ch1,
+            u32::from(bits_per_sample),
+            &mut scratch.zigzag,
+            &mut scratch.best_zigzag,
+        );
+    }
+    bw.pad_to_byte();
+
+    let crc16 = flac_crc16(&out[frame_start..]);
+    out.extend_from_slice(&crc16.to_be_bytes());
+}
+
+fn encode_flac_f32(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    bits_per_sample: u8,
+) -> Result<Vec<u8>, FlacError> {
+    let ch = usize::from(channels);
+    let total_frames_usize = interleaved.len() / ch;
+    let total_frames = total_frames_usize as u64;
+    let bytes_per_sample = usize::from(bits_per_sample) / 8;
+    let num_frames = total_frames_usize.div_ceil(BLOCK_SIZE);
+
+    if num_frames >= PARALLEL_FRAME_THRESHOLD {
+        let frames: Vec<Vec<u8>> = (0..num_frames)
+            .into_par_iter()
+            .map_init(
+                || FrameScratch::new(ch),
+                |scratch, frame_idx| {
+                    let offset_frames = frame_idx * BLOCK_SIZE;
+                    let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
+                    let block_slice =
+                        &interleaved[offset_frames * ch..(offset_frames + block_frames) * ch];
+                    let mut frame_out =
+                        Vec::with_capacity(block_frames * ch * bytes_per_sample + 32);
+                    encode_single_frame(
+                        &mut frame_out,
+                        block_slice,
+                        block_frames,
+                        sample_rate,
+                        channels,
+                        bits_per_sample,
+                        frame_idx as u64,
+                        scratch,
+                    );
+                    frame_out
+                },
+            )
+            .collect();
+
+        let total_bytes = 42 + frames.iter().map(Vec::len).sum::<usize>();
+        let mut out = Vec::with_capacity(total_bytes);
+        write_streaminfo_header(
             &mut out,
+            total_frames,
+            sample_rate,
+            channels,
+            bits_per_sample,
+        );
+        for frame in &frames {
+            out.extend_from_slice(frame);
+        }
+        return Ok(out);
+    }
+
+    let mut out =
+        Vec::with_capacity(42 + interleaved.len() * bytes_per_sample + (num_frames + 1) * 16);
+    write_streaminfo_header(
+        &mut out,
+        total_frames,
+        sample_rate,
+        channels,
+        bits_per_sample,
+    );
+    let mut scratch = FrameScratch::new(ch);
+    for frame_idx in 0..num_frames {
+        let offset_frames = frame_idx * BLOCK_SIZE;
+        let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
+        let block_slice = &interleaved[offset_frames * ch..(offset_frames + block_frames) * ch];
+        encode_single_frame(
+            &mut out,
+            block_slice,
             block_frames,
             sample_rate,
             channels,
             bits_per_sample,
-            frame_index,
+            frame_idx as u64,
+            &mut scratch,
         );
-
-        let mut bw = BitWriter::new(&mut out);
-        if ch == 1 {
-            encode_subframe(
-                &mut bw,
-                &pcm[offset_frames..offset_frames + block_frames],
-                u32::from(bits_per_sample),
-                &mut zigzag_buf,
-                &mut best_zigzag,
-            );
-        } else {
-            let pairs = pcm[offset_frames * 2..(offset_frames + block_frames) * 2]
-                .as_chunks::<2>()
-                .0;
-            for c in 0..2 {
-                chan_buf.clear();
-                chan_buf.extend(pairs.iter().map(|pair| pair[c]));
-                encode_subframe(
-                    &mut bw,
-                    &chan_buf,
-                    u32::from(bits_per_sample),
-                    &mut zigzag_buf,
-                    &mut best_zigzag,
-                );
-            }
-        }
-        bw.pad_to_byte();
-
-        let crc16 = flac_crc16(&out[frame_start..]);
-        out.extend_from_slice(&crc16.to_be_bytes());
-
-        offset_frames += block_frames;
-        frame_index += 1;
     }
 
     Ok(out)
 }
 
 #[inline(always)]
-fn zigzag_encode(r: i64) -> u64 {
-    ((r << 1) ^ (r >> 63)) as u64
+fn zigzag_encode_i32(r: i32) -> u32 {
+    ((r << 1) ^ (r >> 31)) as u32
 }
 
-/// 计算指定阶数 FIXED 预测残差的 zigzag 编码，同时返回最大 zigzag 值供 Rice 参数快速筛选。
-fn compute_fixed_residuals_zigzag(samples: &[i32], order: usize, out: &mut Vec<u64>) -> u64 {
+/// 计算指定阶数 FIXED 预测残差的 zigzag 编码（32-bit 无溢出精确计算，24-bit PCM 最大残差 2^27），
+/// 同时返回 `(max_u, sum_u)` 供 Rice 参数 O(1) 初值估计与凸搜索。
+fn compute_fixed_residuals_zigzag(samples: &[i32], order: usize, out: &mut Vec<u32>) -> (u32, u64) {
+    let res_len = samples.len().saturating_sub(order);
     out.clear();
-    let mut max_u = 0u64;
+    out.resize(res_len, 0);
+    let mut max_u = 0u32;
+    let mut sum_u = 0u64;
     match order {
         0 => {
-            for &s in samples {
-                let u = zigzag_encode(i64::from(s));
+            for (dst, &s) in out.iter_mut().zip(samples) {
+                let u = zigzag_encode_i32(s);
                 if u > max_u {
                     max_u = u;
                 }
-                out.push(u);
+                sum_u += u64::from(u);
+                *dst = u;
             }
         }
         1 => {
-            for w in samples.windows(2) {
-                let r = i64::from(w[1]) - i64::from(w[0]);
-                let u = zigzag_encode(r);
+            let s0 = &samples[..res_len];
+            let s1 = &samples[1..res_len + 1];
+            for ((dst, &a), &b) in out.iter_mut().zip(s0).zip(s1) {
+                let u = zigzag_encode_i32(b - a);
                 if u > max_u {
                     max_u = u;
                 }
-                out.push(u);
+                sum_u += u64::from(u);
+                *dst = u;
             }
         }
         2 => {
-            for w in samples.windows(3) {
-                let r = i64::from(w[2]) - (2 * i64::from(w[1]) - i64::from(w[0]));
-                let u = zigzag_encode(r);
+            let s0 = &samples[..res_len];
+            let s1 = &samples[1..res_len + 1];
+            let s2 = &samples[2..res_len + 2];
+            for (((dst, &a), &b), &c) in out.iter_mut().zip(s0).zip(s1).zip(s2) {
+                let r = c - (2 * b - a);
+                let u = zigzag_encode_i32(r);
                 if u > max_u {
                     max_u = u;
                 }
-                out.push(u);
+                sum_u += u64::from(u);
+                *dst = u;
             }
         }
         3 => {
-            for w in samples.windows(4) {
-                let r =
-                    i64::from(w[3]) - (3 * i64::from(w[2]) - 3 * i64::from(w[1]) + i64::from(w[0]));
-                let u = zigzag_encode(r);
+            let s0 = &samples[..res_len];
+            let s1 = &samples[1..res_len + 1];
+            let s2 = &samples[2..res_len + 2];
+            let s3 = &samples[3..res_len + 3];
+            for ((((dst, &a), &b), &c), &d) in out.iter_mut().zip(s0).zip(s1).zip(s2).zip(s3) {
+                let r = d - (3 * c - 3 * b + a);
+                let u = zigzag_encode_i32(r);
                 if u > max_u {
                     max_u = u;
                 }
-                out.push(u);
+                sum_u += u64::from(u);
+                *dst = u;
             }
         }
         4 => {
-            for w in samples.windows(5) {
-                let r = i64::from(w[4])
-                    - (4 * i64::from(w[3]) - 6 * i64::from(w[2]) + 4 * i64::from(w[1])
-                        - i64::from(w[0]));
-                let u = zigzag_encode(r);
+            let s0 = &samples[..res_len];
+            let s1 = &samples[1..res_len + 1];
+            let s2 = &samples[2..res_len + 2];
+            let s3 = &samples[3..res_len + 3];
+            let s4 = &samples[4..res_len + 4];
+            for (((((dst, &a), &b), &c), &d), &e) in
+                out.iter_mut().zip(s0).zip(s1).zip(s2).zip(s3).zip(s4)
+            {
+                let r = e - (4 * d - 6 * c + 4 * b - a);
+                let u = zigzag_encode_i32(r);
                 if u > max_u {
                     max_u = u;
                 }
-                out.push(u);
+                sum_u += u64::from(u);
+                *dst = u;
             }
         }
         _ => unreachable!(),
     }
-    max_u
+    (max_u, sum_u)
 }
 
 /// 为当前 zigzag 残差序列在 RICE（4-bit 参数 0..=14）或 RICE2（5-bit 参数 0..=30）中找最优参数。
+/// 利用 `bits(k) = header + n*(1+k) + sum(u >> k)` 对 `k` 严格离散凸的性质，从 `floor(log2(mean))`
+/// 出发向两侧局部下降，并保持平局选最小 `k`（与线性扫描结果完全一致）。
 /// 返回 `(use_rice2, rice_param, total_bits)`。
-fn best_rice_param(zigzag: &[u64], max_u: u64, bps: u32) -> Option<(bool, u32, u64)> {
+fn best_rice_param(zigzag: &[u32], max_u: u32, sum_u: u64, bps: u32) -> Option<(bool, u32, u64)> {
     let use_rice2 = bps > 16;
     let max_k: u32 = if use_rice2 { 30 } else { 14 };
+    let min_k: u32 = if max_u <= 65_535 {
+        0
+    } else {
+        16 - max_u.leading_zeros()
+    };
+    if min_k > max_k {
+        return None;
+    }
+
     let header_bits: u64 = 2 + 4 + if use_rice2 { 5 } else { 4 };
     let n = zigzag.len() as u64;
-
-    let mut best_k = 0u32;
-    let mut best_bits = u64::MAX;
-
-    for k in 0..=max_k {
-        // 任一样本商 > 65_535 等价于 max_u >> k > 65_535，O(1) 跳过避免内层分支
-        if (max_u >> k) > 65_535 {
-            continue;
-        }
-        let base_bits = header_bits + n * (1 + u64::from(k));
-        if base_bits >= best_bits {
-            break;
-        }
-        let mut sum_q: u64 = 0;
-        for &u in zigzag {
-            sum_q += u >> k;
-        }
-        let bits = base_bits + sum_q;
-        if bits < best_bits {
-            best_bits = bits;
-            best_k = k;
+    let eval = |k: u32| -> u64 {
+        let sum_q: u64 = if k == 0 {
+            sum_u
         } else {
-            // bits(k) = header + n*(1+k) + sum(u >> k) 对 k 严格离散凸：
-            // 首次不再下降后，所有更大的 k 均不可能优于 best_bits。
+            let mut acc = 0u64;
+            for &u in zigzag {
+                acc += u64::from(u >> k);
+            }
+            acc
+        };
+        header_bits + n * (1 + u64::from(k)) + sum_q
+    };
+
+    let mean = sum_u.checked_div(n).unwrap_or(0);
+    let k0 = if mean == 0 {
+        min_k
+    } else {
+        mean.ilog2().clamp(min_k, max_k)
+    };
+
+    let mut best_k = k0;
+    let mut best_bits = eval(k0);
+
+    // 向左搜索：平局优先选更小的 k（与从 min_k 向上严格 `<` 扫描等价）
+    let mut stepped_left = false;
+    while best_k > min_k {
+        let cand_k = best_k - 1;
+        let cand_bits = eval(cand_k);
+        if cand_bits <= best_bits {
+            best_bits = cand_bits;
+            best_k = cand_k;
+            stepped_left = true;
+        } else {
             break;
         }
     }
 
-    if best_bits == u64::MAX {
-        None
-    } else {
-        Some((use_rice2, best_k, best_bits))
+    // 仅当未向左移动时才向右搜索（凸函数若 f(k0-1) <= f(k0)，必有 f(k0+1) >= f(k0)）
+    if !stepped_left {
+        while best_k < max_k {
+            let cand_k = best_k + 1;
+            let base_bits = header_bits + n * (1 + u64::from(cand_k));
+            if base_bits >= best_bits {
+                break;
+            }
+            let cand_bits = eval(cand_k);
+            if cand_bits < best_bits {
+                best_bits = cand_bits;
+                best_k = cand_k;
+            } else {
+                break;
+            }
+        }
     }
+
+    Some((use_rice2, best_k, best_bits))
 }
 
 fn encode_subframe(
     bw: &mut BitWriter<'_>,
     samples: &[i32],
     bps: u32,
-    zigzag: &mut Vec<u64>,
-    best_zigzag: &mut Vec<u64>,
+    zigzag: &mut Vec<u32>,
+    best_zigzag: &mut Vec<u32>,
 ) {
     let n = samples.len();
     // 1. CONSTANT 子帧（静音或恒定直流块，极小体积）
@@ -387,8 +584,8 @@ fn encode_subframe(
 
     let max_order = 4.min(n.saturating_sub(1));
     for order in 0..=max_order {
-        let max_u = compute_fixed_residuals_zigzag(samples, order, zigzag);
-        if let Some((use_rice2, k, res_bits)) = best_rice_param(zigzag, max_u, bps) {
+        let (max_u, sum_u) = compute_fixed_residuals_zigzag(samples, order, zigzag);
+        if let Some((use_rice2, k, res_bits)) = best_rice_param(zigzag, max_u, sum_u, bps) {
             let total_bits = 8 + (order as u64) * u64::from(bps) + res_bits;
             let better = match best_choice {
                 None => total_bits < verbatim_bits,
@@ -417,15 +614,16 @@ fn encode_subframe(
         bw.write_bits(u64::from(k), if use_rice2 { 5 } else { 4 });
         let rem_mask = if k == 0 { 0 } else { (1u64 << k) - 1 };
         let stop_bit = 1u64 << k;
-        for &u in best_zigzag.iter() {
+        for &u32_val in best_zigzag.iter() {
+            let u = u64::from(u32_val);
             let q = u >> k;
             let total = q + 1 + u64::from(k);
             if total <= 56 {
-                bw.write_bits(stop_bit | (u & rem_mask), total as u32);
+                bw.write_bits_unchecked(stop_bit | (u & rem_mask), total as u32);
             } else {
                 bw.write_unary_zeros(q);
                 if k > 0 {
-                    bw.write_bits(u & rem_mask, k);
+                    bw.write_bits_unchecked(u & rem_mask, k);
                 }
             }
         }
@@ -553,8 +751,9 @@ const CRC8_TABLE: [u8; 256] = {
     table
 };
 
-const CRC16_TABLE: [u16; 256] = {
-    let mut table = [0u16; 256];
+/// Slice-by-4 CRC-16（poly 0x8005）查表：每 4 字节一次并行查表异或，与逐字节算法结果完全一致。
+const CRC16_TABLES: [[u16; 256]; 4] = {
+    let mut tables = [[0u16; 256]; 4];
     let mut i = 0usize;
     while i < 256 {
         let mut crc = (i as u16) << 8;
@@ -567,10 +766,20 @@ const CRC16_TABLE: [u16; 256] = {
             }
             b += 1;
         }
-        table[i] = crc;
+        tables[0][i] = crc;
         i += 1;
     }
-    table
+    let mut t = 1usize;
+    while t < 4 {
+        let mut j = 0usize;
+        while j < 256 {
+            let prev = tables[t - 1][j];
+            tables[t][j] = (prev << 8) ^ tables[0][(prev >> 8) as usize];
+            j += 1;
+        }
+        t += 1;
+    }
+    tables
 };
 
 fn flac_crc8(data: &[u8]) -> u8 {
@@ -583,9 +792,18 @@ fn flac_crc8(data: &[u8]) -> u8 {
 
 fn flac_crc16(data: &[u8]) -> u16 {
     let mut crc: u16 = 0;
-    for &b in data {
+    let (chunks, rem) = data.as_chunks::<4>();
+    for &[b0, b1, b2, b3] in chunks {
+        let hi = ((crc >> 8) as u8) ^ b0;
+        let lo = (crc as u8) ^ b1;
+        crc = CRC16_TABLES[3][usize::from(hi)]
+            ^ CRC16_TABLES[2][usize::from(lo)]
+            ^ CRC16_TABLES[1][usize::from(b2)]
+            ^ CRC16_TABLES[0][usize::from(b3)];
+    }
+    for &b in rem {
         let idx = ((crc >> 8) as u8) ^ b;
-        crc = (crc << 8) ^ CRC16_TABLE[usize::from(idx)];
+        crc = (crc << 8) ^ CRC16_TABLES[0][usize::from(idx)];
     }
     crc
 }
