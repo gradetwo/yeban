@@ -490,7 +490,9 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 命令行导入只在无窗口路径上执行：窗口路径给出 \texttt{--import-musicxml} 会按用法错误拒绝；导入本身照常执行并打印 \texttt{imported-musicxml:} 回执，但结果只有与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用时才写出——否则进程结束，改动只留在内存里、不会落盘。界面导入请走「文件」菜单，不依赖该开关。
 界面没有 MusicXML 导出入口（只有导入），所以这条路只有命令行与 MCP 两面。
 
-导入还有四条口径要知道：时长按文件自己的分辨率换算——文件里的 \texttt{divisions} 值缩放到 960 PPQ 后四舍五入（\texttt{ticks\_from\_units}），所以非网格时值会落到最近的 960 分之一格；装饰音（grace）固定 1 tick，且不推进光标。\texttt{<voice>} 与 \texttt{<staff>} 会被解析，但在把各声部合并进单一目标片段时丢弃——同一 tick 上不同声部的音符合并后就可能重叠。\texttt{.mxl}（压缩 MusicXML）只进不出：入口按扩展名选路，扩展名 \texttt{mxl}（不区分大小写）按 zip 容器解析，其余按纯 XML 解析；界面的打开对话框同时过滤 \texttt{musicxml} 与 \texttt{mxl} 两种扩展名。跳过项的透传面不一致：MCP 的 \texttt{yeban\_import\_musicxml} 带 \texttt{ignoredElements} 与 \texttt{unsupportedElements}（元素名到出现次数）；命令行与界面的 \texttt{imported-musicxml:} 回执只有音符条数、可听与被裁条数、目标与所需时长、损失读数，\textbf{不含}跳过元素明细，要逐类知道跳了什么得走 MCP。
+导入还有四条口径要知道：时长按文件自己的分辨率换算——文件里的 \texttt{divisions} 值缩放到 960 PPQ 后四舍五入（\texttt{ticks\_from\_units}），所以非网格时值会落到最近的 960 分之一格；装饰音（grace）固定 1 tick，且不推进光标。\texttt{<voice>} 与 \texttt{<staff>} 会被解析，但在把各声部合并进单一目标片段时丢弃——同一 tick 上不同声部的音符合并后就可能重叠。\texttt{.mxl}（压缩 MusicXML）只进不出：入口按扩展名选路，扩展名 \texttt{mxl}（不区分大小写）按 zip 容器解析，其余按纯 XML 解析；界面的打开对话框同时过滤 \texttt{musicxml} 与 \texttt{mxl} 两种扩展名。跳过项三面都可见：MCP 的 \texttt{yeban\_import\_musicxml} 带 \texttt{ignoredElements} 与 \texttt{unsupportedElements}（元素名到出现次数）；命令行 \texttt{imported-musicxml:} 回执带 \texttt{skippedElements}/\texttt{skippedOccurrences}/\texttt{skippedDetail}；界面导入也在回执与告警里报跳过的类数、次数与明细。
+
+版式与分页信息导入即丢：\texttt{print}（含 \texttt{new-page}/\texttt{new-system}）、\texttt{defaults}/\texttt{scaling}/\texttt{page-layout}/\texttt{system-layout}/\texttt{staff-layout}、\texttt{credit} 都不在导入白名单，\texttt{measure} 的 \texttt{width} 属性也不读取。它们按元素名计入跳过计数（上段三面回执均可见），工程不保存任何版式信息，MusicXML 导出也不写版式元素，所以导入再导出往返不可恢复原谱的分页与版面。需要纸面版式时请保留原始谱面文件，在外部制谱软件里排版。
 
 速度与拍号的采纳口径与 MIDI 导入相同：速度总是采纳（非空工程也改写工程 BPM，文件里没有的旧速度点被删除）；拍号只在空工程采纳，非空工程保留原拍号并在导入摘要里记 \texttt{time-signature-not-adopted-non-empty-project}。
 
@@ -508,6 +510,8 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 导出到此为止：夜半不生成排版、也不打印，需要纸面谱面请把这份 MusicXML 交给外部制谱软件。
 
 吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素只在 MCP 导入回执的 \texttt{ignoredElements} 中可见，界面与命令行导入当前不显示丢弃清单。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
+
+吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素计入跳过回执，MCP 的 \texttt{ignoredElements}、命令行的 \texttt{skippedDetail} 与界面导入告警均可见。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
 
 \subsection{实验性的 Logic 与 ALS 导出}
 

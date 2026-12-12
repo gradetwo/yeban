@@ -483,7 +483,9 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
 명령줄 가져오기는 창 없는 경로에서만 실행된다: 창 경로에서 \texttt{--import-musicxml}을 주면 사용법 오류로 거부된다. 가져오기 자체는 실행되어 \texttt{imported-musicxml:} 회차 행을 출력하지만, 결과는 \texttt{--save-as} 또는 \texttt{--export-*}와 함께 쓸 때만 기록되고 그렇지 않으면 프로세스 종료와 함께 메모리의 변경이 버려진다. GUI 가져오기는 파일 메뉴를 쓰며 이 스위치에 의존하지 않는다.
 음소거된 클립, 오디오 트랙, 마스터 버스 트랙은 건너뛰고 개수를 센다.
 
-가져오기에 관한 네 가지 기준이 더 있습니다. 길이는 파일 자체의 해상도에서 환산됩니다——파일의 \texttt{divisions} 값을 960 PPQ 로 확대한 뒤 반올림하므로(\texttt{ticks\_from\_units}), 그리드 밖 값은 가장 가까운 960분의 1 로 떨어집니다. 장식음(grace)은 1 tick 고정이며 커서를 진행시키지 않습니다. \texttt{<voice>} 와 \texttt{<staff>} 는 읽히지만, 각 성부를 하나의 목적 클립으로 합칠 때 버려집니다——그래서 같은 tick 의 다른 성부 음표가 겹칠 수 있습니다. \texttt{.mxl}(압축 MusicXML)은 가져오기만 된다: 진입점은 확장자로 경로를 고르며, 확장자 \texttt{mxl}(대소문자 구분 없음)은 zip 컨테이너로 해석하고 그 밖은 순수 XML로 해석한다. 화면의 열기 대화상자는 \texttt{musicxml}과 \texttt{mxl} 두 확장자를 함께 거른다. 건너뛴 항목의 전달 방식은 일정하지 않습니다. MCP \texttt{yeban\_import\_musicxml} 은 \texttt{ignoredElements} 와 \texttt{unsupportedElements}(요소 이름과 발생 횟수)를 담지만, 명령줄과 화면의 \texttt{imported-musicxml:} 회차 행에는 음표 수·가청/잘린 수·목표와 필요 길이·손실 판독만 있고 \textbf{건너뛴 요소 내역은 없습니다}. 내역이 필요하면 MCP 를 쓰세요.
+가져오기에 관한 네 가지 기준이 더 있습니다. 길이는 파일 자체의 해상도에서 환산됩니다——파일의 \texttt{divisions} 값을 960 PPQ 로 확대한 뒤 반올림하므로(\texttt{ticks\_from\_units}), 그리드 밖 값은 가장 가까운 960분의 1 로 떨어집니다. 장식음(grace)은 1 tick 고정이며 커서를 진행시키지 않습니다. \texttt{<voice>} 와 \texttt{<staff>} 는 읽히지만, 각 성부를 하나의 목적 클립으로 합칠 때 버려집니다——그래서 같은 tick 의 다른 성부 음표가 겹칠 수 있습니다. \texttt{.mxl}(압축 MusicXML)은 가져오기만 된다: 진입점은 확장자로 경로를 고르며, 확장자 \texttt{mxl}(대소문자 구분 없음)은 zip 컨테이너로 해석하고 그 밖은 순수 XML로 해석한다. 화면의 열기 대화상자는 \texttt{musicxml}과 \texttt{mxl} 두 확장자를 함께 거른다. 건너뛴 항목의 전달 방식은 일정하지 않습니다. 건너뛴 항목은 세 면 모두에서 볼 수 있다. MCP \texttt{yeban\_import\_musicxml} 은 \texttt{ignoredElements} 와 \texttt{unsupportedElements}(요소 이름과 발생 횟수)를 담고, 명령줄 \texttt{imported-musicxml:} 회차 행에는 \texttt{skippedElements}/\texttt{skippedOccurrences}/\texttt{skippedDetail} 이 붙으며, 화면 가져오기도 영수증과 경고에 건너뛴 종류·횟수·내역을 알린다.
+
+레이아웃과 페이지 나누기는 가져올 때 버려진다. \texttt{print}(\texttt{new-page}/\texttt{new-system} 포함), \texttt{defaults}/\texttt{scaling}/\texttt{page-layout}/\texttt{system-layout}/\texttt{staff-layout}, \texttt{credit} 은 가져오기 허용 목록에 없고, \texttt{measure} 의 \texttt{width} 속성도 읽지 않는다. 이들은 요소 이름별로 건너뜀 개수에 집계되며(위 세 영수증 모두에서 볼 수 있다), 프로젝트는 레이아웃 정보를 저장하지 않고 MusicXML 내보내기도 레이아웃 요소를 쓰지 않으므로, 가져오기-내보내기 왕복으로는 원래 페이지 나누기와 판면을 복원할 수 없다. 인쇄 페이지가 필요하면 원본 악보 파일을 보관하고 외부 기보 소프트웨어에서 레이아웃하라.
 
 템포와 박자의 채택 기준은 MIDI 가져오기와 같다: 템포는 항상 채택되고(내용이 있는 프로젝트에서도 BPM을 다시 쓰고 파일에 없는 옛 템포 점은 지운다), 박자는 빈 프로젝트에만 채택된다. 내용이 있는 프로젝트는 원래 박자를 유지하고 가져오기 요약에 \texttt{time-signature-not-adopted-non-empty-project}를 기록한다.
 
@@ -501,6 +503,8 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
 내보내기는 여기까지입니다. 밤반은 조판도 인쇄도 하지 않습니다. 종이 악보가 필요하면 이 MusicXML을 외부 기보 소프트웨어에 넘기십시오.
 
 기타 운지와 현 지시는 가져오지 않는다. MusicXML의 \texttt{technical} 아래 \texttt{fingering}(운지), \texttt{string}(현 번호), \texttt{fret}(프렛)과 \texttt{staff-tuning}(튜닝)은 가져올 때 버려지며 음표 속성이 되지 않는다. 버려진 요소는 MCP 가져오기 영수증의 \texttt{ignoredElements}에서만 볼 수 있고, GUI와 명령줄 가져오기는 현재 버림 목록을 표시하지 않는다. MusicXML 내보내기도 운지, 현, 튜닝을 쓰지 않으므로 가져오기-내보내기 왕복에서는 이 표시가 보존되지 않는다. 음표 자체에도 운지나 현을 표기할 수 없고, 프로젝트는 그런 정보를 저장하지 않는다. TAB 전용 형식(Guitar Pro 등)은 가져올 수 없으며, 악보 가져오기는 MusicXML과 \texttt{.mxl}뿐이다.
+
+기타 운지와 현 지시는 가져오지 않는다. MusicXML의 \texttt{technical} 아래 \texttt{fingering}(운지), \texttt{string}(현 번호), \texttt{fret}(프렛)과 \texttt{staff-tuning}(튜닝)은 가져올 때 버려지며 음표 속성이 되지 않는다. 버려진 요소는 건너뜀 영수증에 집계되며 MCP \texttt{ignoredElements}, 명령줄 \texttt{skippedDetail}, 화면 가져오기 경고 모두에서 볼 수 있다. MusicXML 내보내기도 운지, 현, 튜닝을 쓰지 않으므로 가져오기-내보내기 왕복에서는 이 표시가 보존되지 않는다. 음표 자체에도 운지나 현을 표기할 수 없고, 프로젝트는 그런 정보를 저장하지 않는다. TAB 전용 형식(Guitar Pro 등)은 가져올 수 없으며, 악보 가져오기는 MusicXML과 \texttt{.mxl}뿐이다.
 
 \subsection{실험적인 Logic / ALS 내보내기}
 
