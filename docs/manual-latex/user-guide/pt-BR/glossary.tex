@@ -123,4 +123,7 @@
   \item[área de transferência (três tipos no processo)] As áreas de clipes, notas e automação, mutuamente exclusivas e dentro do processo; sem troca com a área de transferência do sistema, perdidas ao sair.
   \item[importação por arrastar e soltar] Arrastar arquivos de áudio ou MIDI para a janela e importá-los um a um; tipos não suportados são explicitamente recusados.
   \item[associação de arquivos] O registro do sistema que vincula a extensão \texttt{.yeban} ao Yeban; registrado no Linux e no macOS, não pelo MSI do Windows.
+  \item[linha do tempo da letra (lyrics timeline)] A tabela de letra por versos no nível do projeto, \texttt{project.lyrics}, cada verso um tick inicial mais texto; não é uma faixa, escreve-se substituindo toda a tabela com MCP \texttt{setLyrics}.
+  \item[LRC] Formato de texto de letra com carimbos \texttt{[mm:ss.cc]}; o Yeban o exporta com \texttt{--export-lyrics}, o analisa na entrada com MCP \texttt{lrcText} e nunca produz uma etiqueta de cabeçalho \texttt{[length:]}.
+  \item[sílaba (syllable)] Sílaba de letra anexada a uma única nota, \texttt{note.syllable}; não vazia, a exportação MIDI a escreve como \texttt{FF 05}, a importação a anexa de volta e a exportação LRC mescla as sílabas em versos.
 \end{description}

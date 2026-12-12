@@ -160,7 +160,7 @@ vermelha de segurança. O \texttt{mcp-http} do próprio \texttt{yeban-mcp} nunca
 
 \subsection{Não confie em contagens de ferramentas copiadas à mão}
 
-A compilação atual registra \textbf{56} ferramentas MCP de domínio (10 ferramentas principais documentadas + 46 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em \texttt{crates/yeban-mcp/src/tools.rs} e o enum em \texttt{schemas/mcp-tools.schema.json}.
+A compilação atual registra \textbf{56} ferramentas MCP de domínio (10 ferramentas principais documentadas + 46 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em \texttt{crates/yeban-mcp/src/tools.rs} e o enum em \texttt{schemas/mcp-tools.schema.json}. As ferramentas MCP \texttt{yeban\_scan\_plugins} e \texttt{yeban\_load\_plugin} estão desativadas de forma rígida e retornam imediatamente o código de erro fixo \texttt{vst3GuiOnly} (veja a seção de plug-ins do capítulo 3).
 
 As ferramentas de canto SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) são um cliente MCP de um
 serviço Lingren SVS externo, não um provedor injetado pelo host: o servidor MCP envia
@@ -171,7 +171,7 @@ Esta seção trata apenas das duas formas do MCP de domínio (\texttt{yeban-mcp}
 
 Sincronização e saída MIDI só podem ser operadas na GUI: o \texttt{setTransportConfig} do MCP aceita apenas \texttt{kind} mais o interruptor do metrônomo, compassos de contagem regressiva e quantização de lançamento; não tem campos de relógio (chaves desconhecidas são rejeitadas), e a saída MIDI e o host de relógio não estão na superfície MCP.
 
-A operação MCP \texttt{setTransportConfig} exige os três campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) e \texttt{launchQuantization}. Diferenças para a GUI: \texttt{countInBars} aceita 0--255 enquanto a GUI só alterna 0/1/2, o rótulo do menu continua ``2 compassos'' para valores acima de 2 enquanto a camada de transbordamento mostra o valor real; a operação não tem campo de volume e cada chamada preserva o volume atual do metrônomo, punch e playhead; só o intervalo de ciclo é limpo.
+A operação MCP \texttt{setTransportConfig} exige os três campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--2) e \texttt{launchQuantization}. \texttt{countInBars} compartilha o domínio da GUI e só aceita 0/1/2; valores acima de 2 são rejeitados em voz alta, nunca limitados, e pelo MCP não se escreve um passo que a interface não possa mostrar. A operação não tem campo de volume e cada chamada preserva o volume atual do metrônomo, punch e playhead; só o intervalo de ciclo é limpo.
 \subsection{Códigos de erro do MCP}
 Quando uma chamada MCP falha, \texttt{result.error.code} é um dos 21 códigos abaixo (lista autorizada: \texttt{ErrorCode} em \texttt{crates/yeban-mcp/src/tools.rs}); leia primeiro a dica (hint) da resposta e depois siga a coluna da direita.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}

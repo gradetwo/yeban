@@ -80,17 +80,34 @@
 
 也没有预设色板：新建轨道的颜色字段为空（\texttt{None}），未设置前一律回退 \texttt{\#2C3A63}；能写入的只有上文的自由十六进制写法。轨道图标选项同样不存在：轨道没有图标字段，也没有图标选择器，轨道身份只靠名称与颜色区分。
 
-\section{片段的创建、移动、复制与分割}
-
 改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回退固定 \texttt{\#2C3A63}（与字段缺失/非法同一回退链）；界面侧没有任何拾色器或“改色”按钮。
 
 轨道头不显示类型色条与 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标：轨道类型靠轨道内容与新建轨道菜单项区分。没有另配图标字形。
 
 场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
-\section{片段的创建、移动、复制与分割}
-
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
+
+\subsection{轨道分组与折叠}
+
+\section{轨道文件夹与折叠}
+
+每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会在点击时把目标值一次性广播给文件夹自身与当时已存在的全部后代，并落在同一个撤销批里；这不是持续的组链接，之后新增／移入子轨或单独改子轨 M/S 会让父子状态失配，父轨灯亮不保证整组都静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。文件夹级 M/S 只在有子轨的轨道上生效；无子轨时 M/S 是普通单轨开关。键盘 M / S 始终只切换选中轨，不触发文件夹级传播；文件夹级 M/S 只能通过轨道头按钮（且该轨有子轨时）触发。
+
+每条轨道有一个可选的显示父级字段（\texttt{folder\_id}，\texttt{project.rs}）；它指向另一条轨道时形成折叠关系，\texttt{None} 表示根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs}）。每条轨道至多一个父级；只要每个父级仍存在，父子关系就构成一片森林。父级只控制缩进和折叠隐藏，不改变轨道行序；拖拽重排不会移动子树。
+
+非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 的 \texttt{SetTrackFolder} 前置条件；\texttt{project.rs} 的悬空 \texttt{folder\_id} 检查，以及 \texttt{folder\_cycle\_path} 的判环检查）。
+
+设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有新建文件夹轨会增加一条轨；移入与移出只改父级，不增删轨道，也不改行序。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
+删除仍有子轨的文件夹父轨时，子轨改挂被删父轨的父级（祖父级）；父轨本身在根时，子轨升为根轨。不会留下悬空父级；撤销删除会在同一步还原父轨与子轨的原父级。
+
+文件夹轨本身是一条 MIDI 轨，不是纯容器：新建文件夹轨的轨道类型是 \texttt{TrackKind::Midi}、路由是 \texttt{TrackToBus}、默认名 \texttt{Folder N}（\texttt{crates/yeban-app/src/bridge.rs}），与普通 MIDI 轨一样能装片段与设备、能发声；删掉它删掉的是一条真实轨道，不只是解除分组。三个菜单项的实际口径是：\texttt{folder-move-in} 只把选中轨挂到它上方最近一条\emph{已有子轨}的轨道之下，空文件夹轨不是目标，上方找不到这样的轨道时响亮拒绝、不做任何改动；新父级若处于折叠态会自动展开。\texttt{folder-move-out} 直接把父级清为空、回到根轨，不回退到祖父级。\texttt{folder-create} 在选中轨位置新建文件夹轨，新文件夹继承选中轨原来的父级，选中轨变为它的子轨；原父级若折叠会自动展开（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
+
+分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲视图：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲视图不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
+
+默认名 \texttt{Folder N} 中的 N 是现有 MIDI 轨数加一（\texttt{new\_track\_name}），不是固定名 \texttt{Folder}。新建文件夹轨默认没有乐器（普通新建 MIDI 轨才自动插入内置乐器），需手动插入乐器后才能发声；它仍可装片段与设备。拒绝态：没有选中轨时点新建文件夹轨会被响亮拒绝、什么都不建；根轨点移出当前文件夹则静默无操作（父级本就是根，什么都不变，也不报错）。
+
+\section{片段的创建、移动、复制与分割}
 
 \subsection{创建片段}
 
@@ -206,7 +223,7 @@
 \subsection{弹性与移调：三类会被拒绝的情形}
 
 \begin{itemize}
-  \item \textbf{带循环的摆放不能改弹性与移调}：把片段改成非恒等的拉伸比或移调音分时，只要该片段在任意轨上有一处摆放带循环（\texttt{loop\_repeat}），操作就被拒绝并报 \texttt{AudioClipTransformOnLoopingPlacement}，界面提示「弹性参数没有生效：…」。先退出循环，或改用不带循环的摆放再改；恒等值（1.0 倍、0 音分）不受此限。
+  \item \textbf{带循环的摆放不能改弹性与移调}：把片段改成非恒等的拉伸比或移调音分时，只要该片段在任意轨上有一处摆放带循环（\texttt{loop\_repeat}），操作就被拒绝并报 \texttt{AudioClipTransformOnLoopingPlacement}，界面提示「弹性参数没有生效：…」。先退出循环，或改用不带循环的摆放再改；恒等值（1.0 倍、0 音分）不受此限。反序同样拒绝：片段已带非恒等拉伸、移调或反转时再开启会重复的循环，或在摆放带循环时打开反转，都会报同一错误，而不是静默无声。
   \item \textbf{多声道素材渲染不了弹性}：弹性渲染只接受 1 或 2 声道，其它声道数报 \texttt{UnsupportedChannels}，上层包成「弹性渲染失败」提示；现场录音或环绕素材会撞这道门。
   \item \textbf{轨道级调律与片段级移调不是一回事}：轨道的 \texttt{tune\_offset\_cents} 合法域是 $\pm 100$ 音分，片段级 \texttt{pitch\_shift\_cents} 是 $\pm 1200$ 音分——两级不同量级。界面没有轨道调律控件，只能经 MCP（\texttt{setTrackTune}）或直接改工程文件设置。
 \end{itemize}
@@ -222,6 +239,8 @@
 两项可调，其余参数固定（见乐器卷第 4 章）。
 
 拉伸的发声时长语义：\texttt{stretch\_ratio} 只缩放发声区间——终点与淡入淡出按比缩放，摆放盒的时长不变；拉长后溢出盒外、与相邻片段重叠不拦截、不自动让位。GUI 步进每步 5\%，钳 25\%--400\%，没有数值直输。人声 timemap 对齐管线（ADR-0067）代码已落地，但 GUI/MCP/CLI 均无入口、warped 缓存 setter 未接线，属「已实现未暴露」，不要按 ADR 预期找功能。切片三变形算法口径：stretch 用 Signalsmith 逐声道独立处理，tape 用 Catmull-Rom 重采样，onset 检测在单声道混音上进行；立体声逐声道独立处理意味着两声道相位关系可能改变。缺席面声明：无 tempo-follow/音乐模式、无等分 chop、无切片生成 MIDI/鼓垫、无拉伸质量设置、无「应用拉伸到文件」出口。另注意 \texttt{yeban\_auto\_align\_tracks} 是两轨相位延时对齐，与 timemap 的时间轴对齐是两义，勿混。
+
+拉伸比的方向语义：读数是时长比、不是速度比——2.00× 表示发声时长翻倍、速度减半，0.50× 表示时长减半、速度翻倍。弹性卡只在单选音频片段时出现：多选时整卡隐藏，检查器只显示多选汇总；卡上只有减小/增大步进，没有一键复位到 1.00× 与 0 音分。步进先取整再走步：拉伸先把现值取整到整数百分点、音高先取整到整数音分，然后每步走 5 个百分点或 10 音分，工程文件里写入的非格点值（如 1.033×）第一次步进即被吸附到整数格。写面只有 GUI：CLI 与 TUI 都没有设置片段拉伸比与移调的入口；MCP 侧 \texttt{stretchRatio}/\texttt{pitchShiftCents} 只出现在渲染失败的错误详情里，是只读回显，没有写面。
 
 编曲区的片段框选不需要先切换工具：在轨道空白处按下并拖动超过 4\,px，拉出的橡皮筋矩形与片段摆放相交即命中（不必整段包住），松手后命中集成为选集。不按修饰键时框选替换原选集；按住 Shift 框选把命中片段并入同一选集（自动去重）；按住 Ctrl/Cmd 框选则把命中片段从选集中减去。选中片段的同时会清空卷帘的音符选区。选集之外还有一个 primary（主选）片段：普通框选取第一个命中为 primary，加选或减选时原 primary 仍在选集中则保留、否则取选集第一个；单击片段则选集与 primary 都只剩该片段。复制、剪切、删除等编辑作用于整个选集，检查器区域卡在单选时显示 primary、多选时显示多选汇总。与第~\ref{ch:piano-roll}~章卷帘音符框选对照：卷帘须用选择工具（1）在空白处拖框、Shift 累加；编曲区无工具切换，空白车道直接拖，且多一个 Ctrl/Cmd 减选。
 
@@ -244,7 +263,7 @@ F6 回到 Arrangement（线性编曲）视图。
 
 片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）的起终 tick（\texttt{cycle\_start\_tick} / \texttt{cycle\_end\_tick}）随工程的走带配置一起序列化保存，开关本身是界面状态，打开工程时会重置、不在界面恢复；它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时，「当前循环区间」选项不可选（灰化），导出按钮本身永不因此禁用（crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068 的运行按钮无 enabled 绑定；被灰化的是区间选择器里的「当前循环区间」选项，:690-732），若此前选的是「当前循环区间」，循环失效后对话框会把范围无提示地改回「全曲」，导出前请重开对话框确认范围。
 
-走带循环区间可以直接拖循环带的任一端点来改：起点夹在 $[0, end-1]$ 内，终点夹在 $[start+1, \text{标尺跨度}]$ 内，夹紧时只告警一次「循环区间至少保留 1 tick」；拖动中只改界面显示，松手才提交并落盘一次，Esc 或取消恢复原值。拖动按 tick 精度，不吸附小节；拍号图无效时拒绝拖动并提示先修复拍号设置。「按选区设循环」有两条拒绝条件：无选中片段时拒绝并提示「未选中任何片段：请先在编曲区选中一个片段，再点『按选区设循环』」；选区区间非法（结束 tick 不大于开始 tick）时拒绝并提示「结束 tick 必须大于开始 tick」。走带循环（transport cycle）的终点必须严格晚于起点（\texttt{end > start}）；默认 0..0 不是合法区间，按 C 不循环。新标记的默认名为 \texttt{Marker N}，N 取未用编号，删除后不重名、也不复用已删编号。
+走带循环区间可以直接拖循环带的任一端点来改：起点夹在 $[0, end-1]$ 内，终点夹在 $[start+1, \text{标尺跨度}]$ 内，夹紧时只告警一次「循环区间至少保留 1 tick」；拖动中只改界面显示，松手才提交并落盘一次，Esc 或取消恢复原值。拖动按 tick 精度，不吸附小节；拍号图无效时拒绝拖动并提示先修复拍号设置。「按选区设循环」有两条拒绝条件：无选中片段时拒绝并提示「未选中任何片段：请先在编曲区选中一个片段，再点『按选区设循环』」；选区区间非法（结束 tick 不大于开始 tick）时拒绝并提示「结束 tick 必须大于开始 tick」。走带循环（transport cycle）的终点必须严格晚于起点（\texttt{end > start}）；默认 0 - 0 不是合法区间，按 C 不循环。新标记的默认名为 \texttt{Marker N}，N 取未用编号，删除后不重名、也不复用已删编号。
 
 走带循环的开关由两个界面标志共同决定，\texttt{cycle-enabled} 与 \texttt{is-looping} 同时为真时循环计划才生效，任一为假都不回卷；两标志由界面同步镜像，不是两个独立开关——走带栏循环按钮（C）与「按选区设循环」会把两者一起翻转或置位，所以日常操作只看到一个开关。编曲区的循环色带只在 \texttt{is-looping} 为真且区间有效（终点在起点之后）时显示。区间读数显示的是原始 tick，格式为 \texttt{start - end}（例如 \texttt{0 - 7680}），不是小节.拍，需要换算时按 960 tick 一拍自行除算；未设区间时读数显示「—」。两种循环区间（走带循环与片段循环）都没有名称、不可命名，身份即起终 tick。
 
@@ -277,7 +296,7 @@ F6 回到 Arrangement（线性编曲）视图。
 
 这组参数只作用于音频片段：选中 MIDI 片段时整张卡不出现；绕过界面直接设置会被拒绝，提示说明弹性参数只作用于音频片段（当前是 MIDI），不会静默忽略。
 
-拉伸与音高是两个独立字段（\texttt{stretch\_ratio}、\texttt{pitch\_shift\_cents}），不是从速度图推导出来的：改工程速度或加场景速度覆盖只改时间轴换算与播放速度，不会自动拉伸音频片段；要让音频变慢或变快，得在这里或用 CLI 的 \texttt{--slice-transform stretch:} 显式给比值。拉伸只改播放时长与淡入淡出长度，音频本体不动。 CLI 切片变形 \texttt{--slice-transform} 有四种模式：\texttt{none}（缺省，不变形）、\texttt{tape:<比值>}（变速变调）、\texttt{shift:<音分>}（移调、时长不变）、\texttt{stretch:<比值>}（拉伸、音高不变）；比值域 0.25--4，音分域 $\pm$1200。
+拉伸与音高是两个独立字段（\texttt{stretch\_ratio}、\texttt{pitch\_shift\_cents}），不是从速度图推导出来的：改工程速度或加场景速度覆盖只改时间轴换算与播放速度，不会自动拉伸音频片段；要让音频变慢或变快，只能在这里显式给比值。拉伸只改播放时长与淡入淡出长度，音频本体不动。 CLI 切片变形 \texttt{--slice-transform} 有四种模式：\texttt{none}（缺省，不变形）、\texttt{tape:<比值>}（变速变调）、\texttt{shift:<音分>}（移调、时长不变）、\texttt{stretch:<比值>}（拉伸、音高不变）；比值域 0.25--4，音分域 $\pm$1200。 注意 \texttt{--slice-transform} 是 \texttt{--slice-audio} 切片批处理出口的变形开关，产物是切片文件，不设置工程里片段的 \texttt{stretch\_ratio}。
 
 \subsection{音频片段变调}
 
@@ -432,6 +451,8 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \textbf{环境变量的实际作用范围}：\texttt{YEBAN\_VST3\_PATHS} 与 \texttt{YEBAN\_CLAP\_PATHS}（多个目录在 Unix 上用冒号分隔、Windows 上用分号分隔）\textbf{不会}被 GUI 面板的扫描读取——面板只扫上面的标准目录加上「额外扫描目录」里填的目录，设置这两个变量不会让面板多列出任何插件。它们真正进入的是装载准入门与 ARA 会话共用的插件根目录表：装载一个 VST3 插件时，其规范路径必须落在某个根目录内，否则拒绝装载。恢复路径是：若插件靠「额外扫描目录」被扫到、却在装载时因不在任何根目录内被拒绝，光被扫到并不等于准入；请把插件所在目录加入 \texttt{YEBAN\_VST3\_PATHS} 后重新启动应用再装载（环境变量须在启动前设置），或把插件移入上面的标准目录。\texttt{.clap} 文件在装载时不做根目录包含检查（只查扩展名与存在性），但面板同样只在标准目录与额外扫描目录里找 CLAP，标准位置之外的 CLAP 请填进「额外扫描目录」。
 
 \textbf{隔离子进程看门狗}：离线渲染把每个已装载插件放进隔离子进程执行，每条命令有看门狗，默认超时 5 秒；超时则子进程被杀掉、渲染响亮失败，\textbf{不会}回退到进程内宿主。\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS}（正整数毫秒，启动前设置）可调整该超时，未设置、填 0 或填无效值时保持 5 秒默认。扫描期的探针子进程（探针二进制存在时）另有默认 3 秒超时，由 \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} 同样调整；探针超时会被杀掉并记为失败行。本版没有位桥（bit-bridge）：与宿主架构不一致的插件（例如 64 位宿主里的 32 位插件）不会被桥接运行，请使用与宿主同架构的原生版本。 实时侧分开算：VST3 效果器实时走独立子进程（崩溃/超时旁通该轨并响亮提示），VST3 乐器与 CLAP 效果器在进程内执行；实时看门狗默认 100 毫秒，由 \texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} 调整（未设置、0 或无效回落默认），与离线 5 秒隔离超时互不影响。VST3 实时效果器固定 48000 Hz，非 48000 Hz 工程拒绝装载。探针路径可用 \texttt{YEBAN\_PLUGIN\_PROBE\_BIN} 指定，未设置时找应用同目录的 \texttt{yeban-plugin-probe}。
+
+\textbf{扫描根序、深度与禁用表细节}：装载准入门共用的插件根目录表按固定顺序组装——\texttt{YEBAN\_VST3\_PATHS}、\texttt{YEBAN\_CLAP\_PATHS}、平台 VST3 标准目录、平台 CLAP 标准目录、调用方追加的额外目录（GUI 面板扫描本身仍只读标准目录加「额外扫描目录」，见上）。两个环境变量在 Unix 上用冒号分隔、Windows 上用分号分隔；面板「额外扫描目录」恒用分号分隔。扫描递归深度上限为 \texttt{MAX\_SCAN\_DEPTH}=16，超过 16 层的目录不再扫描，\texttt{.vst3} bundle 只解析包内平台库、不进入包内递归。禁用表上限 512 条：写入超过上限时淘汰最旧的条目，被淘汰的插件会重新变为可用，请勿把禁用表当作永久黑名单。禁用分两级：\texttt{class\_id} 为空是模块级禁用，整条路径在扫描前就被跳过，且写入时会清掉同路径已有的类级条目；\texttt{class\_id} 非空是类级禁用，只隐藏该一个类，同模块的其他类照常列出。禁用身份的比较口径是路径逐字相等、\texttt{class\_id} 大小写不敏感。装载准入门：外部指定的 VST3／动态库路径规范化后必须落在上述根目录表内，根外路径被拒绝，错误信息会提示把目录加入 \texttt{YEBAN\_VST3\_PATHS}（\texttt{.clap} 不做根包含检查，见上）。MCP 的 \texttt{yeban\_scan\_plugins} 与 \texttt{yeban\_load\_plugin} 已硬禁用，调用即被拒绝并返回固定错误码 \texttt{vst3GuiOnly}，不扫描、不装载。扫描结果会去重：同一 \texttt{class\_id} 的多行塌成一行，同一 \texttt{.vst3} bundle 的多条外层失败条目也塌成一行，保留行的错误串会累计注明同类失败次数或同一 bundle 外层条目数，不会逐条重复列出。
 
 \subsection{插件参数编辑与参数契约}
 
@@ -710,7 +731,7 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 播放标记是打在时间轴上的定位点，和段落标记（划分歌曲结构）、punch 打点（划定录音进出区间）是三回事：播放标记只管跳转定位，不划分结构、也不触发录音。 入口在走带栏右侧的 \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} /「改名」/「标记列表」；走带栏太窄时这些入口收进 \ldots{} 溢出菜单。 点 \texttt{+} 在当前播放头处添加标记，默认标签是英文 \texttt{Marker N}（代码未本地化）；标记随工程保存。 \texttt{>} 跳到严格大于当前 tick 的下一个标记、\texttt{<} 跳到严格小于当前 tick 的上一个标记，两端都不环绕。 \texttt{-} 只删除与播放头精确相等的标记；「改名」改的是播放头处或之前最近的一个标记。 「标记列表」按 tick 升序排列，点一行即跳到该标记。 播放标记没有菜单项，也没有默认快捷键。
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
 
-轨道的 \texttt{frozen} 字段是\textbf{三态}：缺键表示未冻结；\texttt{true} 表示已冻结；显式 \texttt{false} 与缺键同义，同样按未冻结读取（三种写法只有两个结果）。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
+轨道的 \texttt{frozen} 字段是\textbf{两态}：缺键表示未冻结；\texttt{true} 表示已冻结；显式 \texttt{false} 与缺键同义，同样按未冻结读取（序列化三种写法只有两个结果）。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
 
 冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
 轨道仍然发声，但内容按已冻结处理。
@@ -719,8 +740,7 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 轨道处于冻结状态时，模型会拒绝\textbf{内容改动}：增删、移动音符或改力度；
 新建、移动、裁切、分割、合并或删除片段；触及该轨的路由边；以及删除轨道本身。
-混音台的\textbf{静音与独奏}仍然放行，冻结/解冻操作本身也放行。反向看更清楚：冻结锁的是内容改动与设备参数、宏、MIDI CC 这三类参数目标，而轨道的音量、声像、发送增益、静音与独奏都不在锁定范围内（\texttt{crates/yeban-model/src/ops.rs}）——冻结轨在混音台里的推子不灰，就是这个原因。被拒绝时，
-错误会点名锁定原因，并提示先解冻。
+混音台的\textbf{静音与独奏}仍然放行，冻结/解冻操作本身也放行。反向看更清楚：冻结锁的是内容改动与设备参数、宏、MIDI CC 这三类参数目标，而轨道的音量、声像、发送增益、静音与独奏都不在锁定范围内（\texttt{crates/yeban-model/src/ops.rs}）——冻结轨在混音台里的推子不灰，就是这个原因。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
 
 清单还不止这些。落在冻结轨上的共享 clip 池条目（删除 clip、改名、改增益、换音频）同样被拒；设备侧的插入、删除、移动、改名、旁通、换插件绑定、换 IR、换采样器、换通道链、换预制、调音，以及宏与宏映射，也都在拒绝之列；路由上除触及该轨的连接／断开边之外，改发送边增益、增删路由节点同样被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动片段时两端都查，任一端冻结即整次拒绝。有一个容易写反的地方：冻结轨的发送边增益\emph{自动化}可以改（那是控制量），但直接改那条边的增益会被拒（那是结构改动）。
 
@@ -730,13 +750,15 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 \texttt{yeban\_unfreeze\_track} 与 \texttt{yeban\_freeze\_track} 同样可用；
 两者都会自行读取旧状态，调用不匹配时给出明确提示并拒绝。
 
-\textbf{烘焙失败：}离线烘焙产不出来时，不会注入任何烘焙。轨道会回退到实时
-声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
-不是静默的数据丢失。
+\textbf{烘焙失败：}离线烘焙产不出来时，不会注入任何烘焙，轨道回退到实时声源，而不是变成哑音。从界面或 aether 动作发起冻结时，烘焙被跳过会弹出提示，点名该轨与原因；但重开工程或状态变化触发的重烘失败只记入内部报告与标准错误输出，界面不另行提示，不能指望每次失败都可见。失败原因共八类（\texttt{FreezeBakeError}）：\texttt{TrackNotFound}（工程里没有这条轨）、\texttt{TrackNotFrozen}（目标轨未冻结）、\texttt{MasterBus}（主总线不可冻结）、\texttt{NoAudibleContent}（无可闻内容）、\texttt{RenderFailed}（离线渲染被拒绝，附逐字原因）、\texttt{UnexpectedChannels}（产物不是立体声）、\texttt{DigestMismatch}（产物自检摘要不一致）、\texttt{BakeWriteFailed}（临时 WAV 落盘失败）。
 
 \textbf{全部可闻渲染：}烘焙在「全部可闻」状态下渲染：当前静音、独奏与独奏安全不影响烘焙内容，母带链上的插入也不参与烘焙。
 
 \textbf{没有反弹（bounce-in-place）：}Yeban 没有「反弹到新轨／原地并轨」入口；动作 \texttt{track:freeze-bounce} 名字里带 bounce，实际只做冻结、不做反弹。\textbf{烘焙范围：}发送、母带与下游器件、推子、声相、延时与相位都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙产物是 Float32 立体声 WAV，落在系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}，不随工程走，不能当工程素材备份或迁移。\textbf{两条边界：}空轨可以冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源；主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 会被拒绝。\textbf{发送增益分两条路径：}经 \texttt{SetParam} 的 \texttt{SendGain} 目标改发送增益放行；经 \texttt{SetRoutingGain} 改发送边增益时，只要边触及冻结轨就被拒绝——上文「发送增益不在锁定范围」只对前一条路径成立。
+
+\textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{crates/yeban-app/src/freeze\_bake.rs} 的 \texttt{bake\_cache\_key\_for\_track}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙。因此改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。烘焙失败也按同一缓存键记住：键不变时不重试，改到键变化后才再试。 逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘；只有本轨有入边、键退化为整工程摘要时，改发送增益才随整工程变化触发重烘。
+
+\textbf{命令行没有冻结开关：}CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或反弹（bounce）开关；冻结与解冻只能用上文的 GUI 菜单、FRZ 按钮、MCP 工具，或 Aether 动作 \texttt{track:freeze-bounce}（只冻结、不解冻）。脚本里不要臆造这类参数，未知参数会被响亮拒绝。
 
 \textbf{导出与播放的区别：}整轨与分轨的离线导出都不读冻结烘焙，而是按实时源重新渲染；烘焙只注入实时播放。因此冻结省下的 CPU 只适用于播放，不适用于导出。 总线轨的烘焙含喂入它的祖先内容直至该总线；含随机或自由运行效果时，冻结播放与导出结果可能不一致。
 
@@ -751,26 +773,6 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 \textbf{烘焙文件与实时引擎：}烘焙 WAV 落在系统临时目录，不进工程容器，所以重开工程须重新烘焙。实时引擎对冻结轨跳过并行作业与总线插入，其入边路由也跳过，因此冻结总线上游的实时改动不会进入播放。
 
 \textbf{冻结与插件旁通的关系：}冻结没有 retain（保留插件）选项：冻结轨与被旁通的插件仍会被装载并激活，冻结烘焙包含插件处理，播放时读烘焙、不再跑设备链；插件装载失败仍可阻断工程 reload，不会因为冻结或旁通而跳过。冻结轨上切换设备旁通（\texttt{SetDeviceBypassed}）在锁定之列，须先解冻。逐件（lane）链内设备的旁通位没有逐台切换面：\texttt{SetDeviceBypassed} 只寻址轨道设备链，lane 链设备只能随整组链替换（\texttt{SetTrackLaneChains}）改写。插件侧口径见乐器册第 7 章，旁通操作见第 7 章。
-
-\textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{crates/yeban-app/src/freeze\_bake.rs} 的 \texttt{bake\_cache\_key\_for\_track}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙。因此改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。烘焙失败也按同一缓存键记住：键不变时不重试，改到键变化后才再试。 逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘；只有本轨有入边、键退化为整工程摘要时，改发送增益才随整工程变化触发重烘。
-
-\textbf{命令行没有冻结开关：}CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或反弹（bounce）开关；冻结与解冻只能用上文的 GUI 菜单、FRZ 按钮、MCP 工具，或 Aether 动作 \texttt{track:freeze-bounce}（只冻结、不解冻）。脚本里不要臆造这类参数，未知参数会被响亮拒绝。
-
-\section{轨道文件夹与折叠}
-
-\subsection{轨道分组与折叠}
-每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs}）。但\emph{不受影响}说的是父子关系本身；轨道头上的文件夹级 \textbf{M} 与 \textbf{S} 按钮是另一回事：点它会在点击时把目标值一次性广播给文件夹自身与当时已存在的全部后代，并落在同一个撤销批里；这不是持续的组链接，之后新增／移入子轨或单独改子轨 M/S 会让父子状态失配，父轨灯亮不保证整组都静音（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。文件夹级 M/S 只在有子轨的轨道上生效；无子轨时 M/S 是普通单轨开关。键盘 M / S 始终只切换选中轨，不触发文件夹级传播；文件夹级 M/S 只能通过轨道头按钮（且该轨有子轨时）触发。
-
-每条轨道有一个可选的显示父级字段（\texttt{folder\_id}，\texttt{project.rs}）；它指向另一条轨道时形成折叠关系，\texttt{None} 表示根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs}）。每条轨道至多一个父级；只要每个父级仍存在，父子关系就构成一片森林。父级只控制缩进和折叠隐藏，不改变轨道行序；拖拽重排不会移动子树。
-
-非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs} 的 \texttt{SetTrackFolder} 前置条件；\texttt{project.rs} 的悬空 \texttt{folder\_id} 检查，以及 \texttt{folder\_cycle\_path} 的判环检查）。
-
-设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有前两项会改变轨道列表。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
-删除仍有子轨的文件夹父轨时，子轨改挂被删父轨的父级（祖父级）；父轨本身在根时，子轨升为根轨。不会留下悬空父级；撤销删除会在同一步还原父轨与子轨的原父级。
-
-文件夹轨本身是一条 MIDI 轨，不是纯容器：新建文件夹轨的轨道类型是 \texttt{TrackKind::Midi}、路由是 \texttt{TrackToBus}、默认名 \texttt{Folder}（\texttt{crates/yeban-app/src/bridge.rs}），与普通 MIDI 轨一样能装片段与设备、能发声；删掉它删掉的是一条真实轨道，不只是解除分组。三个菜单项的实际口径是：\texttt{folder-move-in} 只把选中轨挂到它上方最近一条\emph{已有子轨}的轨道之下，空文件夹轨不是目标，上方找不到这样的轨道时响亮拒绝、不做任何改动；新父级若处于折叠态会自动展开。\texttt{folder-move-out} 直接把父级清为空、回到根轨，不回退到祖父级。\texttt{folder-create} 在选中轨位置新建文件夹轨，新文件夹继承选中轨原来的父级，选中轨变为它的子轨；原父级若折叠会自动展开（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
-
-分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲视图：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲视图不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
 
 \section{帮助主题映射}
 

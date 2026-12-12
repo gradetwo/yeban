@@ -190,8 +190,11 @@ Se o limitador não estiver desligado de forma explícita e o true peak da pré-
 Controle & Padrão & Notas \\
 \hline
 Caminho de saída & Vazio = padrão do host & Digite ou use ``Procurar...''; preencher o campo não exporta \\
+Diretório de dados ADM & vazio = sem ADM, WAV simples & Preencher exporta BW64 e lê axml/bxml/sxml/chna desse diretório \\
 Taxa de amostragem & \texttt{auto} & Segue o projeto; digite Hz só quando realmente precisar mudar \\
 Profundidade de bits & \texttt{24} & Inteiros 16/24 em WAV/BW64 usam dither TPDF, o FLAC arredonda deterministicamente sem dither; float 32f passa direto em WAV/BW64 \\
+Canais & 2 (estéreo) & 1 é mono; o hospedeiro valida a escolha \\
+Intervalo de exportação & Completo (música inteira) & Ciclo e Seleção precisam de loop ou clip selecionado; sem isso, recusa em voz alta em vez de voltar à música inteira \\
 Duração & Fim audível do projeto & Limpá-la volta para 8 segundos; não é ``clipe selecionado'' \\
 Limitador de bus & Desligado & Só esta exportação; parâmetros fixos, não é normalização de loudness \\
 \hline

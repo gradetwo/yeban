@@ -158,7 +158,7 @@ red line. \texttt{yeban-mcp}'s own \texttt{mcp-http} is never in its default fea
 
 \subsection{Don't trust hand-copied tool counts}
 
-The current build registers \textbf{56} domain MCP tools (10 documented core tools + 46 extension tools); for the exact live list and future additions, always read the constants in \texttt{crates/yeban-mcp/src/tools.rs} and the enum in \texttt{schemas/mcp-tools.schema.json}.
+The current build registers \textbf{56} domain MCP tools (10 documented core tools + 46 extension tools); for the exact live list and future additions, always read the constants in \texttt{crates/yeban-mcp/src/tools.rs} and the enum in \texttt{schemas/mcp-tools.schema.json}. The MCP tools \texttt{yeban\_scan\_plugins} and \texttt{yeban\_load\_plugin} are hard-disabled and immediately return the fixed error code \texttt{vst3GuiOnly} (see the plug-in section in Chapter 3).
 
 The SVS singing tools (\texttt{synthesize_singing} / \texttt{svs_job}) are an MCP client of
 an external Lingren SVS service, not a provider injected by the host: the MCP
@@ -169,7 +169,7 @@ This section covers only the two forms of the domain MCP (\texttt{yeban-mcp}); t
 
 Sync and MIDI output are GUI-only: the MCP \texttt{setTransportConfig} accepts only \texttt{kind} plus the metronome switch, count-in bars and launch quantization; it has no clock fields (unknown keys are rejected), and MIDI output and the clock host are not on the MCP surface.
 
-The MCP \texttt{setTransportConfig} operation requires all three fields: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) and \texttt{launchQuantization}. Differences from the GUI: \texttt{countInBars} accepts 0--255 while the GUI only cycles 0/1/2, the menu label still reads ``2 bars'' for values above 2 while the overflow layer shows the real value; the operation has no volume field and every call preserves the current metronome volume, punch and playhead; only the cycle range is cleared.
+The MCP \texttt{setTransportConfig} operation requires all three fields: \texttt{metronomeEnabled}, \texttt{countInBars} (0--2) and \texttt{launchQuantization}. \texttt{countInBars} shares the GUI domain and accepts only 0/1/2; values above 2 are loudly rejected, never clamped, and MCP cannot write a step the interface cannot show. The operation has no volume field and every call preserves the current metronome volume, punch and playhead; only the cycle range is cleared.
 \subsection{MCP error codes}
 When an MCP call fails, \texttt{result.error.code} is one of the 21 codes below (authoritative list: \texttt{ErrorCode} in \texttt{crates/yeban-mcp/src/tools.rs}); read the response hint first, then follow the right column.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}

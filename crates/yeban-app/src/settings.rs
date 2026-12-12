@@ -124,6 +124,14 @@ pub enum SettingsWarning {
         /// io 错误原文（不译）。
         error: String,
     },
+    /// 持久化的 `audio_sample_rate` 不是支持的五档之一（T-FIX-2017677）：
+    /// 该值被忽略、回落「跟随工程」，但必须响亮告警，不得静默丢弃。
+    UnsupportedAudioSampleRate {
+        /// 设置文件路径（不译）。
+        path: PathBuf,
+        /// 原始值渲染（不译）。
+        value: String,
+    },
 }
 
 /// `record_save_failure` 的事项闭集（语言有显式选择与
@@ -293,6 +301,15 @@ impl SettingsWarning {
                     ),
                 }
             }
+            Self::UnsupportedAudioSampleRate { path, value } => {
+                let path = path.display();
+                let supported = yeban_model::SampleRate::ALL
+                    .iter()
+                    .map(|rate| rate.hz().to_string())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                crate::l9!(lang; format!( "设置文件（{path}）里的 audio_sample_rate={value} 不是支持的采样率（仅 {supported} Hz），已忽略该值并回落「跟随工程」；请改成支持档位或删除该项。" ); format!( "audio_sample_rate={value} in the settings file ({path}) is not a supported sample rate (only {supported} Hz); the value was ignored and the rate falls back to following the project --- change it to a supported rate or delete the entry." ); format!( "audio_sample_rate={value} dans le fichier de réglages ({path}) n'est pas une fréquence d'échantillonnage prise en charge (seulement {supported} Hz) ; la valeur a été ignorée et la fréquence suit le projet --- remplacez-la par une fréquence prise en charge ou supprimez l'entrée." ); format!( "audio_sample_rate={value} en el archivo de ajustes ({path}) no es una frecuencia de muestreo compatible (solo {supported} Hz); el valor se ignoró y la frecuencia sigue al proyecto: cámbielo por una frecuencia compatible o elimine la entrada." ); format!( "audio_sample_rate={value} no arquivo de configurações ({path}) não é uma taxa de amostragem suportada (apenas {supported} Hz); o valor foi ignorado e a taxa segue o projeto --- troque por uma taxa suportada ou apague a entrada." ); format!( "設定ファイル（{path}）の audio_sample_rate={value} は対応サンプルレートではありません（{supported} Hz のみ）。この値を無視して「プロジェクトに従う」に戻しました。対応値に直すか項目を削除してください。" ); format!( "설정 파일({path})의 audio_sample_rate={value}은(는) 지원되는 샘플 레이트가 아닙니다({supported} Hz만 가능). 해당 값을 무시하고 「프로젝트 따르기」로 되돌렸습니다. 지원 값으로 바꾸거나 항목을 삭제하세요." ); format!( "audio_sample_rate={value} в файле настроек ({path}) не является поддерживаемой частотой дискретизации (только {supported} Гц); значение проигнорировано, частота следует за проектом --- замените его поддерживаемым или удалите запись." ); format!( "audio_sample_rate={value} in der Einstellungsdatei ({path}) ist keine unterstützte Abtastrate (nur {supported} Hz); der Wert wurde ignoriert und die Rate folgt dem Projekt --- ändern Sie ihn auf eine unterstützte Rate oder löschen Sie den Eintrag." ))
+            }
         }
     }
 }
@@ -304,7 +321,11 @@ fn record_warning(warning: SettingsWarning) {
     let mut pending = PENDING_WARNINGS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    pending.push(warning);
+    // 同一条警告在取走前只记一次：load/update 会反复读同一文件，
+    // 未修复的坏值不该在每次写回时重复刷屏（T-FIX-2017677）。
+    if !pending.contains(&warning) {
+        pending.push(warning);
+    }
 }
 
 /// 取走全部待发设置警告（取后台账清空）。UI 侧在每次设置写回动作之后
@@ -729,7 +750,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         plugin_status: parse_plugin_status(&value),
         input_latency_ms: parse_input_latency_ms(&value),
         audio_buffer_size: parse_audio_buffer_size(&value),
-        audio_sample_rate: parse_audio_sample_rate(&value),
+        audio_sample_rate: parse_audio_sample_rate(&value, path),
         audio_parallel_workers: parse_audio_parallel_workers(&value),
     }
 }
@@ -757,13 +778,31 @@ fn parse_audio_buffer_size(root: &serde_json::Value) -> Option<u32> {
 }
 
 /// ⭐ T-FIX-2005424：解析设备采样率覆盖（Hz）。只接受 `SampleRate::ALL`
-fn parse_audio_sample_rate(root: &serde_json::Value) -> Option<u32> {
-    let value = root.get("audio_sample_rate")?.as_u64()?;
-    let value = u32::try_from(value).ok()?;
-    yeban_model::SampleRate::ALL
-        .iter()
-        .any(|rate| rate.hz() == value)
-        .then_some(value)
+/// 五档；键缺失或为 `null` 表示未覆盖（静默 `None`），但只要写了值却
+/// 不是五档之一（非五档数值、非数字、越界），就响亮告警并忽略该值
+/// 回落「跟随工程」，不得静默丢弃（T-FIX-2017677，审计565）。
+fn parse_audio_sample_rate(root: &serde_json::Value, path: &std::path::Path) -> Option<u32> {
+    let raw = root.get("audio_sample_rate")?;
+    if raw.is_null() {
+        return None;
+    }
+    let supported = raw
+        .as_u64()
+        .and_then(|value| u32::try_from(value).ok())
+        .filter(|value| {
+            yeban_model::SampleRate::ALL
+                .iter()
+                .any(|rate| rate.hz() == *value)
+        });
+    if supported.is_none() {
+        let warning = SettingsWarning::UnsupportedAudioSampleRate {
+            path: path.to_path_buf(),
+            value: raw.to_string(),
+        };
+        eprintln!("[yeban-app] {}", warning.message_in(Language::ZhCn));
+        record_warning(warning);
+    }
+    supported
 }
 
 /// 解析音频多核并行工作线程覆盖（`0..=64`；`None` = 自动）。
@@ -2310,5 +2349,67 @@ mod tests {
         let parsed = parse_ignored_missing_sounds_projects(&root);
         assert_eq!(parsed.len(), IGNORED_MISSING_SOUNDS_MAX);
         assert_eq!(parsed.first().map(String::as_str), Some(r"C:\p3.yeban"));
+    }
+
+    /// T-FIX-2017677 判据：持久化的非五档 `audio_sample_rate` 必须响亮
+    /// 告警（进待发警告台账）且回落 `None`；五档值、缺失、`null` 不告警。
+    /// 同一坏值重复解析只记一条，不刷屏。
+    #[test]
+    fn unsupported_persisted_audio_sample_rate_warns_loudly() {
+        let path = temp_settings_path("unsupported-sample-rate");
+        let _ = take_pending_warnings();
+
+        for tier in yeban_model::SampleRate::ALL {
+            let root = serde_json::json!({ "audio_sample_rate": tier.hz() });
+            assert_eq!(parse_audio_sample_rate(&root, &path), Some(tier.hz()));
+        }
+        assert_eq!(parse_audio_sample_rate(&serde_json::json!({}), &path), None);
+        assert_eq!(
+            parse_audio_sample_rate(&serde_json::json!({ "audio_sample_rate": null }), &path),
+            None
+        );
+        assert!(
+            take_pending_warnings().is_empty(),
+            "五档值/缺失/null 不得告警"
+        );
+
+        for bad in [
+            serde_json::json!({ "audio_sample_rate": 22050 }),
+            serde_json::json!({ "audio_sample_rate": 176400 }),
+            serde_json::json!({ "audio_sample_rate": "48000" }),
+            serde_json::json!({ "audio_sample_rate": -48000 }),
+            serde_json::json!({ "audio_sample_rate": 48000.5 }),
+        ] {
+            assert_eq!(
+                parse_audio_sample_rate(&bad, &path),
+                None,
+                "非五档值必须回落跟随工程：{bad}"
+            );
+        }
+        // 同一坏值再解析一次：去重，不新增。
+        assert_eq!(
+            parse_audio_sample_rate(&serde_json::json!({ "audio_sample_rate": 22050 }), &path),
+            None
+        );
+
+        let warnings = take_pending_warnings();
+        assert_eq!(warnings.len(), 5, "五种坏值各一条且不重复：{warnings:?}");
+        assert!(
+            warnings.iter().all(|warning| matches!(
+                warning,
+                SettingsWarning::UnsupportedAudioSampleRate { .. }
+            ))
+        );
+        let message = warnings[0].message_in(Language::ZhCn);
+        assert!(
+            message.contains("22050") && message.contains("44100/48000/88200/96000/192000"),
+            "告警须写明坏值与支持档位：{message}"
+        );
+        assert!(
+            warnings[0]
+                .message_in(Language::EnUs)
+                .contains("not a supported sample rate"),
+            "英文告警须同义"
+        );
     }
 }

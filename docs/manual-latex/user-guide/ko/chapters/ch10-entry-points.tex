@@ -134,7 +134,7 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 \subsection{수기로 복사한 도구 개수를 믿지 말 것}
 
-현재 빌드에는 총 \textbf{56}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 46개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다.
+현재 빌드에는 총 \textbf{56}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 46개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다. MCP 도구 \texttt{yeban\_scan\_plugins}와 \texttt{yeban\_load\_plugin}은 하드 비활성화되어 고정 오류 코드 \texttt{vst3GuiOnly}를 즉시 반환합니다(제3장 플러그인 절 참조).
 
 SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren(伶人) SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 \texttt{providerUnavailable}이 아니라 \texttt{IO\_ERROR}를 보고하며, 성공한 척하지 않는다.
 
@@ -142,7 +142,7 @@ SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 �
 
 동기화와 MIDI 출력은 GUI에서만 조작할 수 있습니다. MCP의 \texttt{setTransportConfig}는 \texttt{kind}와 메트로놈 스위치, 카운트인 마디 수, 실행 양자화만 받으며 클록 필드가 없습니다(표 밖 키는 거부됩니다). MIDI 출력과 클록 호스트도 MCP 표면에 없습니다.
 
-MCP \texttt{setTransportConfig}는 세 필드가 모두 필수입니다: \texttt{metronomeEnabled}, \texttt{countInBars}(0--255), \texttt{launchQuantization}. GUI와의 차이: \texttt{countInBars}는 0--255를 받지만 GUI는 0/1/2 순환만 하며, 2보다 큰 값에서도 메뉴 표시는 ``2마디'' 그대로이고 오버플로 층에 실제 값이 나옵니다. 이 작업에는 볼륨 필드가 없어 호출할 때마다 현재 메트로놈 볼륨과 punch, playhead가 유지되고 cycle 구간만 지워집니다.
+MCP \texttt{setTransportConfig}는 세 필드가 모두 필수입니다: \texttt{metronomeEnabled}, \texttt{countInBars}(0--2), \texttt{launchQuantization}. \texttt{countInBars}는 GUI와 같은 영역으로 0/1/2만 받으며, 2를 넘는 값은 크게 거부되고 클램프되지 않으며, 화면에 표시할 수 없는 단계를 MCP로 쓸 수도 없습니다. 이 작업에는 볼륨 필드가 없어 호출할 때마다 현재 메트로놈 볼륨과 punch, playhead가 유지되고 cycle 구간만 지워집니다.
 \subsection{MCP 오류 코드 목록}
 MCP 호출이 실패하면 \texttt{result.error.code}는 아래 21개 코드 중 하나다(권위 있는 목록은 \texttt{crates/yeban-mcp/src/tools.rs}의 \texttt{ErrorCode}). 먼저 응답의 hint를 읽고 오른쪽 열을 따른다.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}

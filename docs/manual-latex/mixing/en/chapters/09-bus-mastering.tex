@@ -243,18 +243,9 @@ The export dialog has nine control groups (export range included): output path, 
 \hline
 Control & Default & Behaviour \\
 \hline
-Output path & none & browse or type; filling the path does not export \\
-Sample rate & \texttt{auto} & follows the project, or choose \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} or \texttt{192000}; it does not display the project rate, so do not read \texttt{auto} as a fixed 48 kHz \\
-Bit depth & \texttt{24} & 16/24-bit integers in WAV/BW64 use TPDF dither, FLAC rounds deterministically without dither; 32f floats pass through in WAV/BW64 \\
-Channels & \texttt{2} & 1 = mono, 2 = stereo; only these two values are accepted \\
-Container & \texttt{WAV} & choose WAV or BW64; BW64 can carry ADM, plain WAV cannot \\
-ADM data directory & empty & required when the container is BW64; reads \texttt{axml}, \texttt{bxml}, \texttt{sxml} and \texttt{chna}; leave empty for WAV \\
-Seconds & audible project end & seeded when the dialog opens; clearing it falls back to the 8 s default, not the whole song. Check long tails and silent tails yourself \\
-Bus limiter & off & a per-export boolean; fixed parameters; not stored in the project, not undoable \\
-
 Output path & none & browse or type; a path alone does not export \\
 Sample rate & \texttt{auto} & follows the project; the project's current rate is not shown, so do not read \texttt{auto} as a fixed 48 kHz \\
-Bit depth & \texttt{24} & integer 16/24 go through TPDF dither; 32f float passes through undithered \\
+Bit depth & \texttt{24} & integer 16/24 go through TPDF dither; 32f float passes through undithered; FLAC rounds deterministically without dither, 32f with FLAC is refused loudly \\
 Channels & \texttt{2} & mono 1 / stereo 2, stereo by default \\
 Container & \texttt{WAV} & WAV or BW64 \\
 ADM data directory & empty & empty means no ADM; filling it exports BW64 \\

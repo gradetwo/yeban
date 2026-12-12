@@ -50,6 +50,8 @@ Drag horizontally on the channel-strip pan readout to change pan: 36 px spans fu
 
 Accessibility (screen-reader) terms: the channel-strip fader is an accessibility slider whose screen-reader step is 0.1 dB per unit (\texttt{FADER\_A11Y\_STEP\_DB}, \texttt{host/tracks\_mixer.rs}); the stepped result is clamped to $-60\ldots{}+6$ dB and quantized to 0.1 dB. Setting the value directly (set-value) follows the same terms: clamp to $-60\ldots{}+6$ dB first, then quantize to 0.1 dB, and non-finite values are rejected. The master fader follows the same terms. The channel-strip pan readout is also an accessibility slider that can be set directly from $-100$ to $100$ (percent; negative is left, positive is right, 0 is center; already registered in Chapter 3 and repeated here). Unlike the fader, an out-of-range pan set-value (outside $-100\ldots{}100$ or non-finite) is not clamped; it is rejected and the previous value is kept.
 
+Keyboard stepping, registered: after clicking a fader to focus it, Up/Down move 0.1 dB per step and PageUp/PageDown move 1.0 dB per step (ten screen-reader units), with the same clamping and quantization as above; a fader has no Left/Right stepping and no Home/End jump to the ends. After clicking a knob (device rack and elsewhere) to focus it, one step is 1\% of its range: Up/Right add a step, Down/Left subtract one, PageUp/PageDown add or subtract ten steps (10\% of the range), Home goes to the minimum, End to the maximum, and Enter or Space commits the current value.
+
 \subsection{Pan across four layers, and mono delivery}
 
 Pan is not only a channel-strip value. Below the track layer sit three more:

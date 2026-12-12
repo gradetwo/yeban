@@ -1663,6 +1663,23 @@ impl Op {
                     .ok_or(ModelError::clip_placement_not_found(*placement_id))?;
                 self.reject_if(current.loop_config != *old_loop_config)?;
                 new_loop_config.validate()?;
+                // 反序守卫（T-FIX-2017679，审计 484 N-04）：片段已带非恒等变换
+                // （拉伸/移调/反转）时再开出会重复的循环，渲染三路会整段静默
+                // 跳过。须与 SetClipAudioTransform 的正序守卫对称响亮拒绝；
+                // 关循环、或终点不小于时值（无重复计划）的窗口不受影响。
+                let mut prospective = *current;
+                prospective.loop_config = *new_loop_config;
+                if prospective.loop_repeat().is_some()
+                    && doc
+                        .clip_pool
+                        .get(&current.clip_id)
+                        .and_then(|entry| entry.content.audio_transform())
+                        .is_some_and(|transform| !transform.is_identity())
+                {
+                    return Err(ModelError::AudioClipTransformOnLoopingPlacement {
+                        placement: *placement_id,
+                    });
+                }
                 Ok(())
             }
             Self::MoveClipPlacement {
@@ -1896,7 +1913,21 @@ impl Op {
                         f64::from(*new_send_db),
                     ));
                 }
-                let _ = new_reverse;
+                // 反序守卫（T-FIX-2017679，审计 484 N-04）：已有循环摆放时把
+                // 反转打开，同样会落入渲染三路整段静默跳过。只拦「关→开」
+                // 这一跳变：关反转、只改声像/送量、以及旧文档已存的
+                // 循环+反转状态的逃生路径都不受影响。
+                if !old_reverse && *new_reverse {
+                    for track in doc.tracks.values() {
+                        for placement in track.clips.values() {
+                            if placement.clip_id == *clip_id && placement.loop_repeat().is_some() {
+                                return Err(ModelError::AudioClipTransformOnLoopingPlacement {
+                                    placement: placement.id,
+                                });
+                            }
+                        }
+                    }
+                }
                 Ok(())
             }
             Self::SetClipAsset {

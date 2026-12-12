@@ -38,14 +38,16 @@
 
 출력 파일 확장자는 무손실 압축 및 손실 코덱도 선택합니다. WAV 외에 \texttt{.flac}(16비트 및 24비트 무손실 PCM), \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps), \texttt{.ogg}(Ogg Vorbis, quality 4.0)를 지원합니다. 대화상자에는 무손실 컨테이너용 WAV / BW64 형식 선택기가 있으며, 좁은 창에서는 전송 바의 오버플로 팝업에서도 오디오 및 스템 내보내기\index{스템 내보내기 (stems export)} 동작을 바로 열 수 있습니다. 형식과 ADM 데이터 디렉터리가 일치해야 합니다. WAV는 ADM 디렉터리를 비워야 하고 BW64는 채워야 하며, 불일치는 한 바이트도 쓰기 전에 명확히 거부됩니다. 확장자만 바꿔서는 BW64를 고를 수 없습니다. 찾아보기는 기본적으로 \texttt{.wav}를 생성하므로 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}는 경로 입력란에 직접 입력해야 합니다. TPDF 디더\index{TPDF 디더 (dithering)}는 16/24비트 정수 PCM(WAV/BW64 전용; FLAC은 디더 없는 16/24비트 양자화)에 적용됩니다. 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV, FLAC, OGG에 적용되며 44.1/48 kHz는 모든 형식에서 동작합니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg} 다섯 형식을 지원합니다. 대화상자의 채널 선택(\texttt{1} 모노 / \texttt{2} 스테레오)은 모든 내보내기 컨테이너(WAV / BW64 / FLAC / MP3 / OGG)에 적용되며 OGG 전용이 아닙니다.
 
-비트 깊이와 디더는 WAV와 마찬가지로 BW64에도 적용됩니다. FLAC은 16/24비트만 지원하므로 \texttt{32f}는 16비트로 쓰입니다.
+비트 깊이와 디더는 WAV와 마찬가지로 BW64에도 적용됩니다. FLAC은 16/24비트만 지원하며, \texttt{32f}와의 조합은 분명히 거부되고 파일을 쓰지 않습니다.
 
 두 손실 파라미터는 고정이며 조정할 수 없습니다. MP3 비트레이트 192 kbps와 OGG quality 4.0이 제품 기본값이고, GUI·CLI·MCP 어디에도 대응 스위치가 없습니다.
 
 마스터링에는 비동기 대응 진입점도 있다. \texttt{yeban\_render\_master\_start}는 백그라운드 렌더링을 제출하고 \texttt{renderId}를 반환하며, \texttt{yeban\_render\_master\_status}는 \texttt{renderId}로 진행 상황과 결과를 폴링한다. 정확한 동작은 \path{docs/mcp/tools/yeban_render_master_start.md}와 \path{docs/mcp/tools/yeban_render_master_status.md}를 기준으로 한다.
-파일이 4 GiB를 넘으면 RF64 헤더로 자동 전환된다(RIFF 한계는 4 GiB $-$ 1). 파일 이름에 \texttt{.rf64} 확장자를 써도 바로 RF64가 된다. 인터페이스에는 RF64 버튼이 없으며, 이 전환은 자동이라 선택할 수도 끌 수도 없다.
+파일이 4 GiB를 넘으면 RF64 헤더로 자동 전환된다(RIFF 한계는 4 GiB $-$ 1). 그러나 파일 이름에 \texttt{.rf64} 확장자를 쓰면 분명히 거부된다. GUI와 CLI에는 고를 수 있는 RF64 컨테이너가 없으며, RF64 헤더는 한계 초과 시 자동 전환이나 MCP 형식 \texttt{rf64}의 강제에서만 생긴다. 인터페이스에는 RF64 버튼이 없으며, 이 전환은 자동이라 선택할 수도 끌 수도 없다.
 
-한쪽에서만 성립하는 규칙이 셋 있어 혼동하기 쉽습니다. 샘플레이트: 화면과 명령줄은 내보내기 레이트가 프로젝트와 같아야 하며 다르면 \texttt{SampleRateMismatch}로 거부하고 파일을 쓰지 않습니다. 반면 MCP \texttt{yeban\_render\_master}의 \texttt{sampleRate}는 기본값이 프로젝트 레이트(그대로 전달, 리샘플링 없음)이고, 명시적으로 다른 값을 줄 때만 rubato sinc로 리샘플링하며 잘못된 값은 여전히 거부합니다. 비트 심도 기본값은 네 곳에서 다릅니다: 화면은 프로젝트를 따르고(모델 기본 \texttt{32f}), 명령줄은 \texttt{24}, MCP는 항상 \texttt{24}이며 비트 심도 인자가 없고, 스템은 항상 \texttt{32f}입니다. 허용값은 \texttt{16}/\texttt{24}/\texttt{32f}뿐이고 맨 \texttt{32}는 거부됩니다. 채널: 버스 리미터는 스테레오만 지원하므로 모노 내보내기에서 요구하면 크게 실패합니다. 모노 소재는 업믹스 없이 모노로 기록됩니다.
+한쪽에서만 성립하는 규칙이 셋 있어 혼동하기 쉽습니다. 샘플레이트: 화면과 명령줄은 내보내기 레이트가 프로젝트와 같아야 하며 다르면 \texttt{SampleRateMismatch}로 거부하고 파일을 쓰지 않습니다. 반면 MCP \texttt{yeban\_render\_master}의 \texttt{sampleRate}는 기본값이 프로젝트 레이트(그대로 전달, 리샘플링 없음)이고, 명시적으로 다른 값을 줄 때만 rubato sinc로 리샘플링하며 잘못된 값은 여전히 거부합니다. 비트 심도 기본값은 네 곳에서 다릅니다: 화면은 프로젝트를 따르고(모델 기본 \texttt{32f}), 명령줄은 \texttt{24}, MCP는 항상 \texttt{24}이며 비트 심도 인자가 없고, 스템은 항상 \texttt{32f}입니다. 허용값은 \texttt{16}/\texttt{24}/\texttt{32f}뿐이고 맨 \texttt{32}는 거부됩니다. 채널: 버스 리미터는 모노와 스테레오를 모두 지원하므로 모노 내보내기(사전 검사에서 자동으로 켜지는 경우 포함)에도 피크 제한이 적용됩니다. 모노 소재는 업믹스 없이 모노로 기록됩니다.
+
+CLI와 MCP의 비트 깊이/채널에 대해 네 가지를 더 밝힌다. CLI는 \texttt{--wav-bit-depth}(\texttt{16}/\texttt{24}/\texttt{32f}, 기본 \texttt{24}, 프로젝트 깊이를 따르지 않음)와 \texttt{--wav-sample-rate}(프로젝트 레이트만)로 깊이와 레이트를 고르며, \texttt{.flac}와 \texttt{.bw64} 확장자도 CLI에서 쓸 수 있고, FLAC과 \texttt{32f}의 조합은 CLI에서도 대화상자와 마찬가지로 분명히 거부되며 파일을 쓰지 않는다. MCP에는 \texttt{bitDepth} 파라미터도 채널 파라미터도 없어 마스터는 항상 24비트 스테레오, 스템은 항상 \texttt{32f}이며 깊이나 채널을 고를 수 없다. RF64는 MCP 형식 \texttt{rf64}가 강제할 때만 쓰이고(크기와 무관하게 RF64 헤더), GUI/CLI 출력 파일 이름에 \texttt{.rf64} 확장자를 붙이면 분명히 거부된다(이 빌드에는 해당 컨테이너가 없다). \texttt{.wav} 페이로드가 RF64 헤더로 자동 전환되는 것은 4 GiB를 넘을 때뿐이다. MP3/OGG는 손실 코덱이라 비트 깊이 의미가 없어 \texttt{16}비트(또는 임의의 깊이)를 명시적으로 골라도 조용히 무시될 뿐 거부되지 않는다. FLAC과 \texttt{32f}의 분명한 거부와 비대칭이므로, 고른 깊이를 손실 파일의 속성으로 취급해서는 안 된다.
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 
@@ -76,9 +78,9 @@
         \texttt{.ogg}이면 바이트를 쓰기 전에 크게 거부합니다.
 \end{itemize}
 
-비트 깊이는 문자열 그대로 비교하므로 \texttt{32F}나 \texttt{f32}도 거부되며, 명령줄에서도 같은 오타는 같은 이유로 실패한다. 샘플 레이트·비트 깊이·길이 중 하나라도 쓸 수 없으면 내보내기는 메시지를 내고 실패하며 \textbf{파일을 쓰지 않는다}. 잘린 파일도, 조용히 다른 깊이로 바꾼 결과도 남지 않는다(현재 유일한 예외는 아래 FLAC 32f가 16비트로 기록되는 경우).
+비트 깊이는 문자열 그대로 비교하므로 \texttt{32F}나 \texttt{f32}도 거부되며, 명령줄에서도 같은 오타는 같은 이유로 실패한다. 샘플 레이트·비트 깊이·길이 중 하나라도 쓸 수 없으면 내보내기는 메시지를 내고 실패하며 \textbf{파일을 쓰지 않는다}. 잘린 파일도, 조용히 다른 깊이로 바꾼 결과도 남지 않는다.
 
-형식 경계를 한곳에 모은다(실제로 기록된 파일이 기준): \texttt{.wave}와 \texttt{.rf64} 확장자도 지원되며, WAV 페이로드가 4 GiB를 넘으면 자동으로 RF64 컨테이너로 바뀐다. \texttt{32f}를 고르고 확장자가 \texttt{.flac}이면 현재 실제로 기록되는 것은 16비트 PCM이다(FLAC은 16/24비트로만 기록되며, 24비트로 기록하려면 24비트를 골라야 한다). 납품 전에 실제 비트 깊이를 확인하고 32f로 기록됐다고 주장하지 말 것. 내보내기 샘플 레이트는 프로젝트 샘플 레이트와 같을 수밖에 없으며, 바꾸려면 먼저 프로젝트 쪽을 바꿔야 한다. 프로젝트 레이트는 44100/48000/88200/96000/192000 Hz 다섯 가지뿐이고 176.4 kHz도 384 kHz도 없다. MP3는 CBR 192 kbps 고정, OGG는 quality 4.0 고정으로 둘 다 조절할 수 없고 VBR 선택지도 없다. streaming $-14$ LUFS나 EBU R128 $-23$ LUFS 같은 이름 있는 프리셋에는 GUI/CLI/MCP 입구가 없으므로 \texttt{--loudness-target}에 직접 수치를 넣는다. 내보내기 채널은 모노나 스테레오뿐이며 5.1 멀티채널 내보내기는 없고 BW64/ADM으로도 달라지지 않는다.
+형식 경계를 한곳에 모은다(실제로 기록된 파일이 기준): \texttt{.wave} 확장자도 지원되지만 \texttt{.rf64} 확장자는 분명히 거부되며, WAV 페이로드가 4 GiB를 넘으면 자동으로 RF64 컨테이너로 바뀐다.\texttt{32f}를 고르고 확장자가 \texttt{.flac}이면 내보내기는 분명히 거부되고 파일을 쓰지 않는다(FLAC은 16/24비트로만 기록된다). 조용히 16비트로 기록되는 일은 없다. 내보내기 샘플 레이트는 프로젝트 샘플 레이트와 같을 수밖에 없으며, 바꾸려면 먼저 프로젝트 쪽을 바꿔야 한다. 프로젝트 레이트는 44100/48000/88200/96000/192000 Hz 다섯 가지뿐이고 176.4 kHz도 384 kHz도 없다. MP3는 CBR 192 kbps 고정, OGG는 quality 4.0 고정으로 둘 다 조절할 수 없고 VBR 선택지도 없다. streaming $-14$ LUFS나 EBU R128 $-23$ LUFS 같은 이름 있는 프리셋에는 GUI/CLI/MCP 입구가 없으므로 \texttt{--loudness-target}에 직접 수치를 넣는다. 내보내기 채널은 모노나 스테레오뿐이며 5.1 멀티채널 내보내기는 없고 BW64/ADM으로도 달라지지 않는다.
 
 디더는 결정적이며 시드는 진입점마다 다릅니다. GUI 와 CLI 내보내기는 기본 시드가 \textbf{1} 이므로 같은 프로젝트를 두 번 내보내면 바이트 단위로 같습니다. MCP \texttt{yeban\_render\_master} 는 "프로젝트의 \texttt{rng\_seed} + 마스터 버스 노드"에서 시드를 파생하므로 같은 프로젝트라도 GUI 와 MCP 내보내기의 디더 열이 다릅니다(오디오 내용은 같고 디더 바닥만 다릅니다). 녹음은 항상 시드 1 입니다. "내보내기 디더"가 아닌 경로가 셋 있습니다. 녹음은 항상 24비트 정수에 TPDF 를 더해 씁니다. 샘플 편집 쓰기는 원본 파일 비트 깊이로 반올림만 하고 디더를 \textbf{걸지 않습니다}. 스템 내보내기는 항상 32-bit Float 이며 디더가 없습니다.
 
@@ -149,7 +151,7 @@ FLAC 내보내기의 샘플 레이트 상한은 655350 Hz(합법 범위 1--65535
 
 \subsection{메타데이터, BEXT 및 기본 파일 이름}
 
-GUI는 일곱 가지 출력 확장자를 받습니다: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg}. \texttt{.wave}는 WAV의 별칭이고 \texttt{.rf64}는 RF64/BW64 계열의 별칭입니다. MCP \texttt{yeban\_render\_master}는 여섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac})을 받으며 \texttt{wave}는 없습니다. 프로젝트 정보 필드 자체는 2장의 프로젝트 정보 소절에서 편집하고, 아래 표는 그 내보내기 대상을 보여줍니다.
+GUI는 일곱 가지 출력 확장자를 받습니다: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3}, \texttt{.ogg}. \texttt{.wave}는 WAV의 별칭이고 \texttt{.rf64}는 고를 수 있는 컨테이너가 아니며 그 확장자로 쓰는 것은 분명히 거부된다. MCP \texttt{yeban\_render\_master}는 여섯 가지 형식 이름(\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac})을 받으며 \texttt{wave}는 없습니다. 프로젝트 정보 필드 자체는 2장의 프로젝트 정보 소절에서 편집하고, 아래 표는 그 내보내기 대상을 보여줍니다.
 
 \textbf{프로젝트 메타데이터 필드의 행선지}
 
@@ -602,7 +604,7 @@ DAW 간 전달에서는 먼저 “음표를 보낼 것인가, 세션을 보낼 �
 \toprule
 \textbf{방법} & \textbf{장점} & \textbf{대가 / 제한} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
 \midrule
-MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. probability, ratchet, micro\_timing\_ticks, pitch\_bend\_curve, syllable, phonemes 여섯 노트 필드는 MCP로만 쓸 수 있으며 MIDI 내보내기에 포함되지 않습니다(4장 참조). & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
+MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. probability, ratchet, micro\_timing\_ticks, pitch\_bend\_curve, phonemes 다섯 노트 필드는 MCP로만 쓸 수 있으며 MIDI 내보내기에 포함되지 않습니다(4장 참조). & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
 Logic 프로젝트 & 실험적으로 Logic 프로젝트 번들을 씁니다. 음색은 도너 채널 스트립에서 오며, 내 EQ/리버브/샘플러는 번들에 들어가지 않아 플러그인 상태는 유지되지 않습니다. & 독점 포맷이며 실험적입니다. 받는 쪽에 Logic이 필요하고 버전 차이를 확인해야 합니다. & Logic 사용자 간 전달에 일반적입니다. 근거는 네이티브 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-logic. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
 ALS & 실험적으로 Ableton 스타일 LiveSet XML을 씁니다. Live에서 열 수 있다고 주장하지 않으며 세션·디바이스 상태도 유지되지 않습니다. & 독점 포맷이며 실험적입니다. 버전과 플러그인 의존성이 강합니다. & Ableton 사용자 간 전달에 일반적입니다. 근거는 네이티브 Live 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-als. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
 MusicXML & 일반적인 악보 교환 형식으로 기보 소프트웨어에서 읽을 수 있습니다. 음표와 템포/박자는 편집 가능합니다. & 오디오, 플러그인, 레이아웃은 없습니다. 내보내기는 CLI/MCP만 있고 GUI 진입점은 없으며 .mxl은 가져오기 전용입니다. & 기보 소프트웨어로 넘길 때 일반적입니다. 근거는 악보 교환에서 MusicXML의 위치입니다. & CLI --export-musicxml 또는 MCP yeban\_export\_musicxml. 가져오기는 파일 메뉴 진입점이 있습니다. \\
@@ -622,7 +624,9 @@ MusicXML & 일반적인 악보 교환 형식으로 기보 소프트웨어에서 
 
 Lyrics timeline(가사 타임라인, README에서는 ``가사 트랙''이라고도 함)은 프로젝트 수준의 행 단위 타임라인 \texttt{project.lyrics}입니다. \texttt{TrackKind}의 네 번째 트랙 유형이 아니며 믹싱이나 라우팅에 참여하지 않습니다. 이 필드가 없는 이전 프로젝트는 빈 것으로 읽힙니다. 편집 입구는 MCP 도구 \texttt{yeban\_edit\_notes}의 \texttt{setLyrics} 연산입니다. \texttt{lines}와 \texttt{lrcText} 중 하나를 주고, 각 행에 \texttt{startTick}과 비어 있지 않은 \texttt{text}를 엄격한 오름차순으로 넣습니다. 빈 가사 행은 허용되지 않습니다. GUI에는 현재 전용 가사 편집기가 없으니 메뉴에서 찾지 마십시오. 빈 텍스트는 \texttt{LyricTextEmpty}를, 시작 tick이 엄격히 오름차순이 아니면 \texttt{LyricStartNotAscending}을 보고하며, 시간 기준은 960 PPQ입니다.
 
-내보내기는 명령줄 \texttt{--export-lyrics <path.lrc>}로 합니다. 머리글 태그는 \texttt{[ti:제목]}, 작자가 비어 있지 않을 때의 \texttt{[ar:작자]}, \texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]}, \texttt{[offset:0]}이며, 각 행은 \texttt{[mm:ss.cc]} 타임스탬프 뒤에 가사가 오고 100분의 1초는 반올림됩니다. 파일은 원자적으로 쓰이므로 실패해도 반쯤 쓰인 파일이 남지 않으며, 영수증은 한 줄 \texttt{exported-lyrics: path=… bytes=… lines=…}입니다. 가사가 없는 프로젝트는 머리글 태그만 내보냅니다. 가사가 없는 프로젝트는 헤더 태그만 쓰고 영수증에 \texttt{lines=0}을 보고합니다. 내보내기에 화면은 필요 없습니다.
+내보내기는 명령줄 \texttt{--export-lyrics <path.lrc>}로 합니다. 머리글 태그는 \texttt{[ti:제목]}, 작자가 비어 있지 않을 때의 \texttt{[ar:작자]}, \texttt{[by:Yeban]}, \texttt{[offset:0]}이며, 각 행은 \texttt{[mm:ss.cc]} 타임스탬프 뒤에 가사가 오고 100분의 1초는 반올림됩니다. 파일은 원자적으로 쓰이므로 실패해도 반쯤 쓰인 파일이 남지 않으며, 영수증은 한 줄 \texttt{exported-lyrics: path=… bytes=… lines=…}입니다. 가사가 없는 프로젝트는 머리글 태그만 내보냅니다. 가사가 없는 프로젝트는 헤더 태그만 쓰고 영수증에 \texttt{lines=0}을 보고합니다. 내보내기에 화면은 필요 없습니다.
+
+주의: 내보내기는 \texttt{[length:]} 머리글 태그를 절대 만들지 않습니다(전체 길이는 렌더러에 전달되지 않음). 다시 읽을 때 기대하지 마십시오. \texttt{lrcText} 파싱 규칙: \texttt{lines}와 \texttt{lrcText}를 모두 주면 \texttt{lyricsFormAmbiguous}, 둘 다 주지 않으면 \texttt{lyricsFormRequired}를 보고합니다. \texttt{[offset:ms]}는 뒤의 타임스탬프를 이동시키고(0 아래로 이동하면 거부), 한 행의 여러 타임스탬프는 여러 행으로 펼쳐지며, \texttt{[ti:]} 같은 메타데이터 태그는 무시되고, 빈 행과 빈 가사 텍스트는 건너뛰며, 앞뒤 공백은 잘리고, 숫자로 시작하는 잘못된 타임스탬프나 타임스탬프 없는 비어 있지 않은 행은 입력 전체를 거부합니다. 공백과 줄바꿈: 내보낼 때 제목·작자·가사 텍스트 안의 캐리지 리턴과 줄바꿈은 공백이 됩니다. 음절은 합치기 전에 잘리고 공백뿐인 음절은 건너뜁니다. MIDI 내보내기는 비어 있지 않은 \texttt{syllable}에 대해서만 \texttt{FF 05}를 씁니다(공백뿐인 문자열은 비어 있지 않으므로 합치기 규칙과 달리 그대로 쓰입니다).
 
 LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음표 음절 \texttt{note.syllable}에서 모은 행과 합쳐지며, 같은 \texttt{start\_tick}에서는 명시적 행이 우선합니다. 집계 규칙: 같은 배치에서 간격이 960 tick(1박) 이내인 인접 음절은 한 행으로 합쳐지고, 음소거 배치는 건너뛰며, 루프 복사는 펼쳐집니다.
 

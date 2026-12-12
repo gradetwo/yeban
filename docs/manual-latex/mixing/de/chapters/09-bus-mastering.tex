@@ -259,15 +259,9 @@ Der Exportdialog hat neun Steuergruppen (inkl. Exportbereich): Ausgabepfad, Samp
 \hline
 Regler & Standard & Verhalten \\
 \hline
-Ausgabepfad & keiner & durchsuchen oder tippen; den Pfad zu füllen exportiert nicht \\
-Samplerate & \texttt{auto} & folgt dem Projekt, oder \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} bzw. \texttt{192000} wählen; sie zeigt die Projektrate nicht an, also \texttt{auto} nicht als feste 48 kHz lesen \\
-Bittiefe & \texttt{24} & 16/24-Bit-Integer nutzen TPDF-Dither; 32f-Floats gehen ohne Dither durch \\
-Sekunden & hörbares Projektende & beim Öffnen des Dialogs gesetzt; Leeren fällt auf den 8-s-Standard zurück, nicht auf den ganzen Song. Lange Ausklänge und stille Fahnen selbst prüfen \\
-Bus-Limiter & aus & ein Boolean pro Export; feste Parameter; nicht im Projekt gespeichert, nicht undo-bar \\
-
 Ausgabepfad & keiner & durchsuchen oder eintippen; ein Pfad allein exportiert nicht \\
 Samplerate & \texttt{auto} & folgt dem Projekt; die aktuelle Projekt-Rate wird nicht angezeigt, \texttt{auto} ist kein festes 48 kHz \\
-Bittiefe & \texttt{24} & ganzzahlig 16/24 mit TPDF-Dither; 32f Float geht ohne Dither durch \\
+Bittiefe & \texttt{24} & ganzzahlig 16/24 mit TPDF-Dither; 32f Float geht ohne Dither durch; FLAC rundet deterministisch ohne Dither, 32f mit FLAC wird deutlich abgelehnt \\
 Kanäle & \texttt{2} & mono 1 / stereo 2, standardmäßig stereo \\
 Container & \texttt{WAV} & WAV oder BW64 \\
 ADM-Datenverzeichnis & leer & leer heißt kein ADM; gefüllt exportiert BW64 \\

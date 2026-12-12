@@ -121,4 +121,7 @@
   \item[portapapeles (tres tipos dentro del proceso)] Los portapapeles de clips, notas y automatización, mutuamente excluyentes y dentro del proceso; sin intercambio con el portapapeles del sistema, se pierden al salir.
   \item[importación arrastrando y soltando] Arrastrar archivos de audio o MIDI a la ventana para importarlos uno a uno; los tipos no admitidos se rechazan explícitamente.
   \item[asociación de archivos] El registro del sistema que vincula la extensión \texttt{.yeban} a Yeban; registrado en Linux y macOS, no por el MSI de Windows.
+  \item[línea de tiempo de la letra (lyrics timeline)] La tabla de letra por versos a nivel de proyecto, \texttt{project.lyrics}, cada verso un tick inicial más texto; no es una pista, se escribe sustituyendo toda la tabla con MCP \texttt{setLyrics}.
+  \item[LRC] Formato de texto de letra con marcas \texttt{[mm:ss.cc]}; Yeban lo exporta con \texttt{--export-lyrics}, lo analiza al entrar con MCP \texttt{lrcText} y nunca produce una etiqueta de cabecera \texttt{[length:]}.
+  \item[sílaba (syllable)] Sílaba de letra adjunta a una sola nota, \texttt{note.syllable}; si no está vacía, la exportación MIDI la escribe como \texttt{FF 05}, la importación la vuelve a adjuntar y la exportación LRC fusiona las sílabas en versos.
 \end{description}

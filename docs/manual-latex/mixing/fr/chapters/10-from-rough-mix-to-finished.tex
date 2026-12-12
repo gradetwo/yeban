@@ -196,8 +196,11 @@ Si le limiteur n'est pas explicitement désactivé et que le true peak de la pr�
 Control & Default & Notes \\
 \hline
 Output path & Empty = host default & Type it or use ``Browse...''; filling the field does not export \\
+Répertoire de données ADM & vide = pas d'ADM, WAV simple & Le remplir exporte en BW64 et lit axml/bxml/sxml/chna dans ce répertoire \\
 Sample rate & \texttt{auto} & Follows the project; enter Hz only when you really need a change \\
 Bit depth & \texttt{24} & les entiers 16/24 en WAV/BW64 utilisent un dither TPDF, le FLAC arrondit de façon déterministe sans dither ; le flottant 32f passe en WAV/BW64 \\
+Canaux & 2 (stéréo) & 1 est mono ; l'hôte valide le choix \\
+Plage d'export & Complète (morceau entier) & Cycle et Sélection exigent une boucle ou un clip sélectionné ; sans, refus franc au lieu de retomber sur le morceau entier \\
 Duration & Project audible end & Clearing it falls back to 8 seconds; it is not ``selected clip'' \\
 Limiteur de bus & Désactivé & Cette exportation seulement ; paramètres fixes, pas une normalisation de la sonie \\
 \hline
