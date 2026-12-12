@@ -28,7 +28,7 @@ vous pouvez lire la courbe directement contre les positions du clip.
 
 \subsection{Dessiner et modifier la courbe}
 
-La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un sommet donne au paramètre une valeur à un point dans le temps. Faites glisser un sommet pour changer son
+La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou Courbe en S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un sommet donne au paramètre une valeur à un point dans le temps. Faites glisser un sommet pour changer son
 temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées avec le projet ; à l'exportation, elles ne s'appliquent qu'aux cibles ayant un point de chute à l'export. Pendant la lecture, seule une voie appliquée (lecture activée et cible raccordée au moteur temps réel) pilote son paramètre depuis la courbe ; une voie non appliquée est marquée « Non appliqué (export uniquement) » et ne pilote pas le paramètre pendant la lecture. Les voies MIDI CC, volume et panoramique comptent comme raccordées pendant la lecture et ne sont pas marquées « Non appliqué » ; qu'une voie Macro soit marquée « Non appliqué (export uniquement) » dépend de la condition de cascade décrite dans la section du panneau des macros ; lecture désactivée, elle affiche le badge de lecture arrêtée et non « Non appliqué ».
 
 Pendant la lecture, l'étiquette de la valeur actuelle de la voie suit la tête de lecture et se met à jour à chaque tique : la lecture est la valeur d'automatisation à la tique de la tête de lecture.
@@ -46,11 +46,13 @@ Geste & Effet \\
 Cliquer un sommet & Modifier la valeur de ce sommet sur place (même temps, courbe inchangée) et écrire un reçu de modification ; cliquer dans le vide ajoute un nouveau sommet (linéaire) \\
 Glisser un sommet & Modifier son temps et sa valeur en une fois, validé une seule fois au relâcher ; annuler restaure le sommet d'origine \\
 Shift+clic & Ajouter toujours un nouveau sommet, même près d'un sommet existant — sa valeur reste intacte \\
-Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; rien ne se passe s'il n'y a pas de sommet à proximité \\
+Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; s'il n'y a pas de sommet à proximité, un message de refus s'affiche («此处没有可删除的点», aucun point supprimable ici) et rien n'est supprimé \\
 Cmd/Ctrl+clic & Faire défiler la courbe de ce sommet : Linéaire $\to$ Exponentielle $\to$ Logarithmique $\to$ Courbe en S $\to$ Linéaire (courbe seulement) \\
 \hline
 \end{tabular}
 \end{table}
+
+Distinguez la source de l'accrochage : le tick d'ajout/édition au clic, de Maj+clic et de dépôt par glisser s'accroche à l'interrupteur et à la grille du \textbf{piano roll} (\texttt{roll\_snap\_enabled} et la valeur de note/le mode de la grille du roll), pas à l'interrupteur d'accrochage de la barre d'outils d'arrangement (\texttt{arr\_snap\_enabled} ne régit que la couche arrangement) ; accrochage du roll éteint, rien ne s'accroche. Supprimer un point et changer de courbe ne s'accrochent pas et ne prennent que le sommet le plus proche dans la tolérance de 8 px sur l'axe du temps. Dans le JSON du projet et via MCP, la forme de courbe n'a que quatre littéraux canoniques, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} et \texttt{SCurve} (TitleCase) ; alias et graphies en minuscules sont refusés --- les noms de ce chapitre (Linéaire, Exponentielle, Logarithmique, Courbe en S) ne sont que des noms d'affichage.
 
 Les sommets n'ont aucune marque visible : la courbe est un seul chemin tracé de 1,5\,px et un
 sommet n'est qu'un angle, sans pastille ni poignée ; le test de proximité reste à 8 px sur l'axe du temps (un glissement exige en plus d'être à 8 px près verticalement), donc on

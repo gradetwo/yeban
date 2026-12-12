@@ -51,11 +51,13 @@ Gesto & Acción \\
 Clic en un vértice & Cambia el valor de ese vértice en su sitio (mismo tick, curva sin cambios) y escribe un recibo del cambio; hacer clic en un espacio vacío añade un vértice nuevo (lineal) \\
 Arrastrar un vértice & Cambia su tiempo y su valor en un solo paso, confirmado una sola vez al soltar; deshacer restaura el vértice original \\
 Shift+clic & Añade siempre un vértice nuevo, incluso cerca de un vértice existente — su valor queda intacto \\
-Alt+clic & Elimina el vértice más cercano dentro de la tolerancia; si no hay ningún vértice cerca, no ocurre nada \\
+Alt+clic & Elimina el vértice más cercano dentro de la tolerancia; si no hay ningún vértice cerca, aparece un aviso de rechazo («此处没有可删除的点», no hay punto eliminable aquí) y no se borra nada \\
 Cmd/Ctrl+clic & Cambia la curva de ese vértice en ciclo: Lineal $\to$ Exponencial $\to$ Logarítmica $\to$ Curva en S $\to$ Lineal (solo la curva) \\
 \hline
 \end{tabular}
 \end{table}
+
+Distingue qué control manda en el ajuste: el tick de añadir/editar con clic, Shift+clic y soltar al arrastrar se ajusta al interruptor y la rejilla del \textbf{piano roll} (\texttt{roll\_snap\_enabled} y el valor de nota/modo de la rejilla del rollo), no al interruptor de ajuste de la barra de herramientas del arreglo (\texttt{arr\_snap\_enabled} solo rige la capa de arreglo); con el ajuste del rollo apagado no se ajusta nada. Borrar puntos y cambiar la curva no se ajustan y solo toman el vértice más cercano dentro de la tolerancia de 8 px en el eje de tiempo. En el JSON del proyecto y en MCP la forma de curva tiene solo cuatro literales canónicos, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} y \texttt{SCurve} (TitleCase); los alias y las grafías en minúscula se rechazan --- los nombres de este capítulo (Lineal, Exponencial, Logarítmica, Curva en S) son solo nombres de visualización.
 
 Los vértices no llevan marca visible: la curva es un único trazo de 1,5\,px y un vértice es solo
 una esquina, sin punto ni tirador; la detección sigue usando la tolerancia de 8 px en el eje de tiempo (al arrastrar, también dentro de 8 px en vertical), así que se hace clic por
