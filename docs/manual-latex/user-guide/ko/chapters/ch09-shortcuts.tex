@@ -214,6 +214,12 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 기능 경계: 키는 사용자 지정할 수 없습니다 --- 정책 표는 컴파일 시점 상수이며 다시 바인딩할 진입점이 없습니다. 매크로 명령 기록도 없습니다(매크로는 장치/트랙 파라미터 매크로입니다. \ref{ch:automation-modulation}장 참조). 스크립트 엔진도 없습니다(\texttt{--apply-ops} / \texttt{--dry-run} 일괄 실행은 \ref{ch:entry-points}장 참조).
 
+같은 셀의 다의성과 UI 직행 키: 별칭이 3건 있습니다---맨 \texttt{=}, \texttt{-}, \texttt{Backspace}는 병합 행이 커버합니다(\texttt{= / Cmd/Ctrl+=} 확대, \texttt{- / Cmd/Ctrl+-} 축소, \texttt{Delete/Backspace} 삭제). 행 누락이 아닙니다. 수정자 누출이 5건 있습니다---\texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left}, \texttt{Alt+Shift+Right}도 \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left}, \texttt{Alt+Right} 동작으로 해결되며, 추가 Shift가 조합을 무효로 만들지 않습니다. 두 종류 모두 현재 \texttt{--print-shortcuts}의 주석 행에서만 공개됩니다. UI 직행 키는 6건(맨 \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D}, \texttt{F4}): 파서 표는 통과시키고 UI 층의 \texttt{key-pressed} 분기가 실행하며, Ctrl/Alt/Cmd와 함께면 발화하지 않습니다. \texttt{H}는 맥락 의존적(일반적으로 아키텍처 핫스폿 오버레이 토글, 피아노롤 탭 안에서는 Humanize 열기)이고 \texttt{Q}는 피아노롤 탭 안에서만 Quantize를 엽니다. 우선순위: 파서 표가 먼저이고, UI 직행 키는 파서가 처리하지 않은 경우의 폴백으로만 실행됩니다.
+
+기본값 복원: 기본값으로 복원하거나 키 바인딩을 재설정하는 옵션이 없습니다. 키 바인딩은 \texttt{settings.json}에 저장되거나 거기서 로드되지 않습니다. 설정 파일을 삭제해도 키에 영향이 없고 다른 세트로 재설정되지도 않습니다---항상 컴파일 시점 정책 표가 적용됩니다.
+
+키보드 레이아웃 규칙: 해결에는 물리 키(\texttt{PhysicalKey} 스캔 코드)와 논리 문자 두 입구가 있으며, GUI는 논리 키(\texttt{resolve\_logical})를 사용합니다. 따라서 비-QWERTY 레이아웃에서는 문자 키가 문자로 일치하고(키캡에 인쇄된 문자가 발화), 기호 키(\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]})는 레이아웃마다 위치와 문자가 달라 일치 결과가 달라집니다. 레이아웃 변경 후 기호 키가 동작하지 않으면 먼저 문자 위치로 확인하십시오.
+
 \subsection{IME 입력 예외}
 
 텍스트 입력 및 IME 조합 모드에서는 F5/F6을 포함한 모든 키가 입력기에 의해 소비되며(\texttt{ConsumedByIme}) 위의 동작을 실행하지 않는다. 이는 글자를 입력할 때 단축키가 오작동하지 않도록 의도된 설계다. 정책 표에는 ``캔버스 포커스''와 ``텍스트 입력 + IME 조합''을 구분해 설명하는 별도 열이 있다.

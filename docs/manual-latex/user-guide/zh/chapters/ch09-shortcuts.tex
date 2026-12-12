@@ -238,6 +238,12 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 能力边界：键位不可自定义——策略表是编译期常量，没有重绑入口；没有宏命令录制（宏是设备/轨内参数宏，见第~\ref{ch:automation-modulation}~章）；没有脚本引擎（批次执行 \texttt{--apply-ops} / \texttt{--dry-run} 见第~\ref{ch:entry-points}~章）。
 
+同格多义与界面直达键：别名 3 条——裸 \texttt{=}、\texttt{-}、\texttt{Backspace} 由合并行覆盖（\texttt{= / Cmd/Ctrl+=} 放大、\texttt{- / Cmd/Ctrl+-} 缩小、\texttt{Delete/Backspace} 删除），不是漏行；修饰泄漏 5 条——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} 也解析成 \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} 的动作，多按的 Shift 不使组合失效。这两类目前只在 \texttt{--print-shortcuts} 的注释行披露。另有界面直达键 6 条（裸键 \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表放行、界面层 \texttt{key-pressed} 分支执行，带 Ctrl/Alt/Cmd 时不触发；\texttt{H} 上下文双义（一般显隐架构热区透视，钢琴卷帘页签内打开人性化），\texttt{Q} 仅钢琴卷帘页签内打开量化。优先级：解析表先行，界面直达键只在解析表未处理时兜底执行。
+
+恢复默认：没有恢复默认或重置键位的选项。键位不随 \texttt{settings.json} 存取，删除设置文件不影响键位，也不会把键位重置为另一套；键位始终是编译期策略表。
+
+键盘布局口径：解析分物理键（\texttt{PhysicalKey} 扫描码）与逻辑字符两入口，GUI 走逻辑键（\texttt{resolve\_logical}）。因此非 QWERTY 布局下字母键按字符命中（键帽印什么字母就触发什么字母），而符号键（\texttt{=}、\texttt{-}、\texttt{[}、\texttt{]}）在各布局下位置与字符差异较大，命中结果随布局而异；换布局后符号键失效时先按字符位置核对。
+
 \subsection{输入法的例外}
 
 分两种情形，规则不同（\texttt{input.rs} 的 \texttt{resolve\_logical}）：
