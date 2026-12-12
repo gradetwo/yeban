@@ -1019,6 +1019,8 @@ pub(super) fn insert_builtin_device(
 pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     on_ui!(ui, on_clip_create, weak, port, move || {
+        // T-FIX-2016820：双击建片段首帧计时探针（弱机复测按此名归因）。
+        let _timing = crate::ui_timing::TimingScope::new("clip.create");
         let ui = upgrade_ui!(weak);
         let Some(ops_res) = port.with_project(|project| {
             crate::bridge::clip_create_ops_on(project, display_track(&ui, project))
@@ -1030,7 +1032,16 @@ pub fn wire_clip_create(ui: &MainWindow, port: &Rc<UndoPort>) {
         if port.commit_ops(now_ms(), "create midi clip", ops).is_err() {
             report_rejected(&ui, "新建片段");
         }
-        refresh_undo_window(&ui, &port, true);
+        // T-FIX-2016820：建空片段只改片段/时间轴面，只刷这两域（与
+        // `reproject_roll` 同口径）；全量刷新在弱机上拖慢首帧。
+        refresh_undo_window_domains(
+            &ui,
+            &port,
+            Some(
+                ProjectionDirtyDomains::SESSION_CLIPS
+                    .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+            ),
+        );
     });
 }
 

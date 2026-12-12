@@ -8058,13 +8058,26 @@ pub(super) struct UndoRefreshSnapshot {
 }
 
 pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
+    refresh_undo_window_domains(ui, port, reproject.then_some(ProjectionDirtyDomains::ALL));
+}
+
+/// T-FIX-2016820：与 [`refresh_undo_window`] 同款，但重投影只写 `domains`
+/// 标记的 UI 域。局部编辑（如双击建空片段）只改片段/时间轴面时传子集，
+/// 避免全量 `apply_view` 的 146 处属性/模型写入在弱机上拖慢首帧；
+/// `None` = 不重投影（等价旧 `reproject=false`）。
+pub(super) fn refresh_undo_window_domains(
+    ui: &MainWindow,
+    port: &UndoPort,
+    domains: Option<ProjectionDirtyDomains>,
+) {
     refresh_save_status_after_edit(ui, port);
     apply_undo(ui, port);
     ui.set_instrument_install_status("".into());
     clear_own_rejection_status(ui);
-    if !reproject {
+    let Some(domains) = domains else {
         return;
-    }
+    };
+    let full = domains == ProjectionDirtyDomains::ALL;
     let placement_ulid = ui.get_selected_clip_ulid().to_string();
     let selected_ulids: Vec<slint::SharedString> = {
         use slint::Model as _;
@@ -8124,16 +8137,18 @@ pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: b
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
     };
-    sync_punch_view(ui, snapshot.transport);
-    write_marker_list(ui, &snapshot.markers);
-    apply_region_card(
-        ui,
-        snapshot.region_text,
-        snapshot.region_fade,
-        snapshot.region_loop,
-        snapshot.region_transform,
-    );
-    refresh_drum_pattern_from_ui(ui, port);
+    if full {
+        sync_punch_view(ui, snapshot.transport);
+        write_marker_list(ui, &snapshot.markers);
+        apply_region_card(
+            ui,
+            snapshot.region_text,
+            snapshot.region_fade,
+            snapshot.region_loop,
+            snapshot.region_transform,
+        );
+        refresh_drum_pattern_from_ui(ui, port);
+    }
     if let Some(kept) = snapshot.kept_selected
         && kept.len() != selected_ulids.len()
     {
@@ -8144,7 +8159,7 @@ pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: b
         Ok(view) => {
             let scroll_x = ui.get_roll_scroll_x();
             let width = viewport_width_or_fallback(ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
-            apply_view(ui, &view, width, scroll_x);
+            apply_view_domains(ui, &view, width, scroll_x, domains);
             publish_status_bar(ui, &view);
         }
         Err(error) => {

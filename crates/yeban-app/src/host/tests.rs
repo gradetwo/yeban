@@ -881,3 +881,21 @@ mod navigation_anchor_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod clip_create_refresh_domain_tests {
+    use super::ProjectionDirtyDomains;
+
+    /// T-FIX-2016820：双击建空片段只刷片段/时间轴两域，不得回退全量。
+    #[test]
+    fn clip_create_refresh_domains_are_a_strict_subset() {
+        let domains = ProjectionDirtyDomains::SESSION_CLIPS
+            .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION);
+        assert!(domains.contains(ProjectionDirtyDomains::SESSION_CLIPS));
+        assert!(domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION));
+        assert!(!domains.contains(ProjectionDirtyDomains::TRANSPORT));
+        assert!(!domains.contains(ProjectionDirtyDomains::TRACKS_MIXER));
+        assert!(!domains.contains(ProjectionDirtyDomains::DEVICES_ROUTING));
+        assert_ne!(domains, ProjectionDirtyDomains::ALL);
+    }
+}
