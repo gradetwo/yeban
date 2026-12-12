@@ -2282,6 +2282,31 @@ pub(super) fn resolve_instrument_target_track(
     .flatten()
 }
 
+/// T-FIX-2016790：报告行修复入口的共同取数——按行号取绑定、重装载 SFZ、
+/// 交出第一条缺失样本与缺失总数（面板按钮只在有缺失时出现；取不到时
+/// 调用方响亮提示，不静默）。
+fn first_missing_sample(
+    ui: &MainWindow,
+    port: &UndoPort,
+    index: i32,
+) -> Option<(
+    yeban_model::SamplerBinding,
+    crate::sfz_load::MissingSample,
+    usize,
+)> {
+    let track_id = track_id_at(ui, index)?;
+    let binding = authoritative_sampler(port, &track_id)??;
+    let resolved =
+        crate::sfz_load::resolve_sampler_path(&binding.path, crate::sfz_load::SfzRoots::none())
+            .ok()?;
+    let (report, _instrument) =
+        crate::sfz_load::load_sfz_adapted(&resolved, None, 48_000.0, binding.note_octave_override)
+            .ok()?;
+    let total = report.missing_samples.len();
+    let first = report.missing_samples.into_iter().next()?;
+    Some((binding, first, total))
+}
+
 /// 生产与无头共用的 **Aether 上下文动作层**：把需要 `UndoPort` / 引擎的 UI 回调接线。
 pub fn wire_aether_actions(
     ui: &MainWindow,
@@ -4038,6 +4063,88 @@ pub fn wire_aether_actions(
                 return;
             };
             dispatch_aether_audition(&ui, &engine, track, &[pitch], 100, "试听本轨", warning);
+        }
+    });
+
+    // T-FIX-2016790：缺样本修复入口——重新指定样本（选文件复制到期望路径，
+    // 失效显示缓存后整窗刷新，面板旧文案不残留）与打开样本所在目录。
+    ui.on_sfz_report_repair_sample({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        let picker = Rc::clone(&picker);
+        move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let Some((binding, missing, total)) = first_missing_sample(&ui, &port, index) else {
+                report_notice(&ui, &crate::tr!("没有可修复的缺失样本"), true);
+                return;
+            };
+            let request = crate::file_picker::PickerRequest::open("选择样本文件")
+                .with_extensions(["wav", "flac", "ogg", "aif", "aiff"]);
+            let picked = some_or_return!(picker.choose_open(&request));
+            match crate::sfz_load::copy_replacement_sample(&picked, &missing) {
+                Ok(_target) => {
+                    crate::bridge::invalidate_sampler_display_for(
+                        &binding.path,
+                        binding.note_octave_override,
+                    );
+                    refresh_undo_window(&ui, &port, true);
+                    if total > 1 {
+                        report_notice(
+                            &ui,
+                            &crate::trf!(
+                                "已修复样本 {}，还缺 {} 件，可继续重新指定",
+                                missing.display_name(),
+                                total - 1
+                            ),
+                            false,
+                        );
+                    } else {
+                        report_notice(
+                            &ui,
+                            &crate::trf!("已修复样本 {}，音源恢复", missing.display_name()),
+                            false,
+                        );
+                    }
+                }
+                Err(error) => report_notice(&ui, &error, true),
+            }
+        }
+    });
+    ui.on_sfz_report_open_sample_folder({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let Some((_binding, missing, _total)) = first_missing_sample(&ui, &port, index) else {
+                report_notice(&ui, &crate::tr!("没有可修复的缺失样本"), true);
+                return;
+            };
+            let expected = std::path::PathBuf::from(&missing.path);
+            let dir = expected
+                .parent()
+                .filter(|parent| parent.is_dir())
+                .map(std::path::Path::to_path_buf);
+            match dir {
+                Some(dir) => {
+                    if let Err(error) = open_output_directory(&dir) {
+                        report_notice(
+                            &ui,
+                            &crate::trf!("打开所在目录失败：{}", error.to_string()),
+                            true,
+                        );
+                    }
+                }
+                None => report_notice(
+                    &ui,
+                    &crate::trf!(
+                        "样本所在目录不存在：{}",
+                        expected
+                            .parent()
+                            .map_or_else(String::new, |parent| parent.display().to_string())
+                    ),
+                    true,
+                ),
+            }
         }
     });
 

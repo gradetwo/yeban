@@ -4857,3 +4857,24 @@ msgstr "Comprobando los recursos…"
 
 msgid "正在准备界面…"
 msgstr "Preparando la interfaz…"
+
+msgid "重新指定样本"
+msgstr "Reasignar muestra"
+
+msgid "打开所在目录"
+msgstr "Abrir carpeta"
+
+msgid "没有可修复的缺失样本"
+msgstr "No hay muestras faltantes que reparar"
+
+msgid "已修复样本 {}，还缺 {} 件，可继续重新指定"
+msgstr "Muestra {} reparada; faltan {}, sigue reasignando"
+
+msgid "已修复样本 {}，音源恢复"
+msgstr "Muestra {} reparada; sonido restaurado"
+
+msgid "打开所在目录失败：{}"
+msgstr "No se pudo abrir la carpeta: {}"
+
+msgid "样本所在目录不存在：{}"
+msgstr "La carpeta de la muestra no existe: {}"

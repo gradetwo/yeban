@@ -4857,3 +4857,24 @@ msgstr "Assets werden geprüft…"
 
 msgid "正在准备界面…"
 msgstr "Oberfläche wird vorbereitet…"
+
+msgid "重新指定样本"
+msgstr "Sample neu zuweisen"
+
+msgid "打开所在目录"
+msgstr "Ordner öffnen"
+
+msgid "没有可修复的缺失样本"
+msgstr "Kein fehlendes Sample zu reparieren"
+
+msgid "已修复样本 {}，还缺 {} 件，可继续重新指定"
+msgstr "Sample {} repariert; {} fehlen noch, weiter zuweisen"
+
+msgid "已修复样本 {}，音源恢复"
+msgstr "Sample {} repariert; Sound wiederhergestellt"
+
+msgid "打开所在目录失败：{}"
+msgstr "Ordner konnte nicht geöffnet werden: {}"
+
+msgid "样本所在目录不存在：{}"
+msgstr "Sample-Ordner existiert nicht: {}"

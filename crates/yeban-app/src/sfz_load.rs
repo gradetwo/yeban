@@ -1164,6 +1164,38 @@ impl MissingSample {
     }
 }
 
+/// ⭐ T-FIX-2016790：缺样本「重新指定样本」的唯一修复落点——把用户选中的
+/// 样本文件**复制**到 SFZ 期望的缺失路径（原文件不动、SFZ 文本不动），
+/// 之后重装载即恢复。只修 `NotFound`：逃逸/格式不支持/读失败的路径不可信
+/// 或文件已存在，复制会覆盖用户文件，一律响亮拒绝；目标已存在同样拒绝覆盖。
+pub fn copy_replacement_sample(picked: &Path, missing: &MissingSample) -> Result<PathBuf, String> {
+    if missing.reason != SampleReadFailure::NotFound {
+        return Err(format!(
+            "「{}」不是文件缺失（{}），不能用重新指定样本修复",
+            missing.display_name(),
+            missing.reason_label()
+        ));
+    }
+    let target = PathBuf::from(&missing.path);
+    if target.exists() {
+        return Err(format!("目标已存在，不覆盖：{}", target.display()));
+    }
+    if let Some(parent) = target.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("创建样本目录 {} 失败：{error}", parent.display()))?;
+    }
+    std::fs::copy(picked, &target).map_err(|error| {
+        format!(
+            "复制样本 {} → {} 失败：{error}",
+            picked.display(),
+            target.display()
+        )
+    })?;
+    Ok(target)
+}
+
 /// ⭐ **region 级样本表**（任务 `#310`）：把这份 SFZ 里**所有** `sample=` 指向的文件
 #[derive(Debug, Clone, Default)]
 pub struct RegionSampleTable {

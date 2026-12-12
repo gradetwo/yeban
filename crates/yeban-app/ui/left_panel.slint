@@ -271,6 +271,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in property <[string]> sfz-report-unbound-reasons: [];
     in property <[bool]> sfz-report-can-bind: [];
     in property <[bool]> sfz-report-can-audition: [];
+    in property <[bool]> sfz-report-has-missing-samples: [];
 
     in-out property <string> search-query: "";
 
@@ -319,6 +320,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback region-loop-toggle();
     callback sfz-report-bind(int);
     callback sfz-report-audition(int);
+    callback sfz-report-repair-sample(int);
+    callback sfz-report-open-sample-folder(int);
     callback region-loop-half();
     callback region-loop-step(string, int);
     callback region-audio-transform-step(string, int);
@@ -495,7 +498,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             accessible-label: !root.sfz-report-bound[i] ? (root.sfz-report-unbound-reasons[i] == "" ? @tr("未绑定采样器") : root.sfz-report-unbound-reasons[i]) : (report_line.is-empty ? @tr("无装载告警") : report_line);
                         }
                         // T-FIX-2016008：一键绑定 / 试听入口（仅当 Rust 列判定可用时出现）。
-                        if root.sfz-report-can-bind[i] || root.sfz-report-can-audition[i] : HorizontalLayout {
+                        if root.sfz-report-can-bind[i] || root.sfz-report-can-audition[i] || root.sfz-report-has-missing-samples[i] : HorizontalLayout {
                             spacing: 4px;
                             if root.sfz-report-can-bind[i] : Rectangle {
                                 width: 64px;
@@ -545,6 +548,58 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     accessible-action-default => { root.sfz-report-audition(i); }
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.sfz-report-audition(i); }
+                                }
+                            }
+                            // T-FIX-2016790：缺样本修复入口（与缺音源弹窗同口径：
+                            // 重新指定样本文件 / 打开样本所在目录）。
+                            if root.sfz-report-has-missing-samples[i] : Rectangle {
+                                width: 76px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: sfz_repair_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                Text {
+                                    text: @tr("重新指定样本");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: Tokens.skin-text-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                sfz_repair_touch := TouchArea {
+                                    accessible-role: button;
+                                    accessible-id: "sfz-report-repair-sample-" + i;
+                                    accessible-label: @tr("重新指定样本");
+                                    accessible-action-default => { root.sfz-report-repair-sample(i); }
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.sfz-report-repair-sample(i); }
+                                }
+                            }
+                            if root.sfz-report-has-missing-samples[i] : Rectangle {
+                                width: 76px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: sfz_open_folder_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                Text {
+                                    text: @tr("打开所在目录");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: Tokens.skin-text-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                sfz_open_folder_touch := TouchArea {
+                                    accessible-role: button;
+                                    accessible-id: "sfz-report-open-sample-folder-" + i;
+                                    accessible-label: @tr("打开所在目录");
+                                    accessible-action-default => { root.sfz-report-open-sample-folder(i); }
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.sfz-report-open-sample-folder(i); }
                                 }
                             }
                         }

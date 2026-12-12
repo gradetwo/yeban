@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use yeban_app::sfz_load::load_sfz_adapted;
+use yeban_app::sfz_load::{copy_replacement_sample, load_sfz_adapted};
 
 /// 写一份临时 SFZ 并返回路径（调用方负责清理目录；与 `sfz_no_region_rejected`
 /// 同款夹具写法，目录名前缀不同以免两 test 文件互相干扰）。
@@ -139,5 +139,37 @@ fn missing_samples_truncated_after_five() {
     assert!(
         !joined.contains("missing65.wav"),
         "第 6 条不得列出，实际：{joined}"
+    );
+}
+
+/// T-FIX-2016790：重新指定样本把所选文件复制到期望路径，修复后重装载
+/// 缺失清零（面板旧文案随之消失）；重复修复拒绝覆盖已存在目标。
+#[test]
+fn respecified_sample_repairs_missing_and_clears_report() {
+    let path = write_sfz(
+        "repair.sfz",
+        "<region>sample=sub/nosuch_sample.wav lokey=0 hikey=127 pitch_keycenter=60\n",
+    );
+    let (report, _instrument) =
+        load_sfz_adapted(&path, None, 48_000.0, None).expect("fixture must load");
+    assert_eq!(report.missing_samples.len(), 1);
+    let missing = report.missing_samples[0].clone();
+    let picked = path.parent().expect("sfz dir").join("picked.wav");
+    std::fs::write(&picked, b"replacement").expect("write picked sample");
+    let target = copy_replacement_sample(&picked, &missing).expect("repair copy");
+    assert_eq!(
+        std::fs::read(&target).expect("read repaired"),
+        b"replacement"
+    );
+    assert!(
+        copy_replacement_sample(&picked, &missing).is_err(),
+        "目标已存在时必须拒绝覆盖"
+    );
+    let (repaired, _instrument) =
+        load_sfz_adapted(&path, None, 48_000.0, None).expect("repaired fixture loads");
+    assert!(repaired.missing_samples.is_empty(), "修复后缺失须清零");
+    assert!(
+        !repaired.panel_lines().join("\n").contains("缺失样本"),
+        "修复后面板不得残留缺失文案"
     );
 }

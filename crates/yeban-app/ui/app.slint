@@ -445,6 +445,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> track-sfz-report-unbound-reasons: [];
     in-out property <[bool]> track-sfz-report-can-bind: [];
     in-out property <[bool]> track-sfz-report-can-audition: [];
+    in-out property <[bool]> track-sfz-report-has-missing-samples: [];
     in-out property <[color]> track-colors: [];
     in-out property <[string]> track-color-labels: [];
     in-out property <[string]> track-volumes: [];
@@ -1387,6 +1388,8 @@ export component MainWindow inherits Window {
     callback mixer-sampler-set(int, string);
     callback sfz-report-bind(int);
     callback sfz-report-audition(int);
+    callback sfz-report-repair-sample(int);
+    callback sfz-report-open-sample-folder(int);
     callback mixer-solo-toggle(int);
     callback new-from-template();
     callback new-project();
@@ -2255,6 +2258,8 @@ export component MainWindow inherits Window {
                     region-fade-clear(side) => { root.clip-fade-clear(side); }
                     sfz-report-bind(i) => { root.sfz-report-bind(i); }
                     sfz-report-audition(i) => { root.sfz-report-audition(i); }
+                    sfz-report-repair-sample(i) => { root.sfz-report-repair-sample(i); }
+                    sfz-report-open-sample-folder(i) => { root.sfz-report-open-sample-folder(i); }
                     region-loop-toggle() => { root.clip-loop-toggle(); }
                     region-loop-half() => { root.clip-loop-half(); }
                     region-loop-step(edge, delta) => { root.clip-loop-step(edge, delta); }
@@ -2290,6 +2295,7 @@ export component MainWindow inherits Window {
                     sfz-report-unbound-reasons: root.track-sfz-report-unbound-reasons;
                     sfz-report-can-bind: root.track-sfz-report-can-bind;
                     sfz-report-can-audition: root.track-sfz-report-can-audition;
+                    sfz-report-has-missing-samples: root.track-sfz-report-has-missing-samples;
                     bus-volume-fraction: root.master-volume-fraction;
                     bus-volume-display: root.master-volume-display;
                     bus-pan-value: root.master-pan-value;

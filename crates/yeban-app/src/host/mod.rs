@@ -1289,6 +1289,11 @@ pub fn apply_view_domains(
             &view.track_sfz_report_can_audition(),
             |model| ui.set_track_sfz_report_can_audition(model),
         );
+        write_slice_if_changed(
+            ui.get_track_sfz_report_has_missing_samples(),
+            &sampler_cols.report_has_missing_samples,
+            |model| ui.set_track_sfz_report_has_missing_samples(model),
+        );
     }
     let clip_ids_match = if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS)
         || domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION)

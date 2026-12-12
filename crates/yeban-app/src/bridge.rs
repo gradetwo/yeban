@@ -5095,6 +5095,8 @@ struct SamplerDisplay {
     report_lines: Vec<String>,
     /// ⭐ T-FIX-999：本轨装载报告是否有实际告警/缺口（面板用警示色）。
     report_issue: bool,
+    /// ⭐ T-FIX-2016790：本轨是否有缺失样本（面板据此显示修复入口）。
+    has_missing_samples: bool,
 }
 
 #[derive(Clone)]
@@ -5110,6 +5112,15 @@ const SAMPLER_DISPLAY_NEGATIVE_TTL: std::time::Duration = std::time::Duration::f
 static SAMPLER_DISPLAY_CACHE: std::sync::Mutex<
     BTreeMap<(String, Option<i32>), CachedSamplerDisplay>,
 > = std::sync::Mutex::new(BTreeMap::new());
+
+/// ⭐ T-FIX-2016790：失效一条采样器路径的显示缓存（缺样本修复后面板文本
+/// 必须立即重算，不得残留修复前的「缺失样本」行——成功装载条目不在
+/// 失败负缓存清理范围内，故按 key 精确移除）。
+pub fn invalidate_sampler_display_for(path: &str, octave_override: Option<i32>) {
+    if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
+        cache.remove(&(path.to_owned(), octave_override));
+    }
+}
 
 /// 清除采样器显示缓存中的失败负缓存（音源包安装/缺失音色修复后立即重新探测）。
 pub fn invalidate_sampler_display_cache() {
@@ -5131,6 +5142,8 @@ pub struct SamplerDisplayColumns {
     pub report_lines: Vec<String>,
     /// 每条轨的 SFZ 装载报告是否有告警/缺口。
     pub report_issues: Vec<bool>,
+    /// 每条轨是否有缺失样本（修复入口可见性）。
+    pub report_has_missing_samples: Vec<bool>,
 }
 
 /// ⭐ 后台预热一条采样器路径的显示读数，避免 UI 线程首次投影工程时同步解析 SFZ 导致卡顿。
@@ -5254,6 +5267,7 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
         },
         report_lines,
         report_issue,
+        has_missing_samples: !report.missing_samples.is_empty(),
     };
     if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
         cache.insert(
@@ -7186,6 +7200,8 @@ impl ViewState {
 
     view_col!("⭐ T-FIX-2016008：每条轨是否可在 SFZ 报告行上试听（MIDI 轨，且已绑定采样器或有乐器设备）。"; track_sfz_report_can_audition => bool; tracks | track | track.kind == "midi" && (track.sampler_path.is_some() || track.has_instrument_device));
 
+    view_col!("⭐ T-FIX-2016790：每条轨是否有缺失样本（面板显示重新指定/打开目录修复入口）。"; track_sfz_report_has_missing_samples => bool; tracks | track | sampler_display(track).has_missing_samples);
+
     /// 一次性提取全部 5 列采样器显示数据（每轨仅查表一次，避免 `apply_view` 重复 5 次加锁与深拷贝）。
     #[must_use]
     pub fn track_sampler_display_columns(&self) -> SamplerDisplayColumns {
@@ -7196,6 +7212,7 @@ impl ViewState {
             shift_amounts: Vec::with_capacity(len),
             report_lines: Vec::with_capacity(len),
             report_issues: Vec::with_capacity(len),
+            report_has_missing_samples: Vec::with_capacity(len),
         };
         for track in &self.tracks {
             let display = sampler_display(track);
@@ -7204,6 +7221,8 @@ impl ViewState {
             cols.shift_amounts.push(display.shift_amount);
             cols.report_lines.push(display.report_lines.join("\n"));
             cols.report_issues.push(display.report_issue);
+            cols.report_has_missing_samples
+                .push(display.has_missing_samples);
         }
         cols
     }

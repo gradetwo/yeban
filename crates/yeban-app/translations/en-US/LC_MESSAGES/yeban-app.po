@@ -4857,3 +4857,24 @@ msgstr "Checking assets…"
 
 msgid "正在准备界面…"
 msgstr "Preparing interface…"
+
+msgid "重新指定样本"
+msgstr "Re-specify Sample"
+
+msgid "打开所在目录"
+msgstr "Open Folder"
+
+msgid "没有可修复的缺失样本"
+msgstr "No missing sample to repair"
+
+msgid "已修复样本 {}，还缺 {} 件，可继续重新指定"
+msgstr "Repaired sample {}; {} still missing, re-specify the next one"
+
+msgid "已修复样本 {}，音源恢复"
+msgstr "Repaired sample {}; sound restored"
+
+msgid "打开所在目录失败：{}"
+msgstr "Failed to open folder: {}"
+
+msgid "样本所在目录不存在：{}"
+msgstr "Sample folder does not exist: {}"
