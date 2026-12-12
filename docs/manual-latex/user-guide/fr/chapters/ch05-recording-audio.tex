@@ -205,7 +205,7 @@ Un fichier déposé dans la fenêtre est classé uniquement par extension, jamai
 \subsection{Les trois modes de placement}
 
 Le reçu d'import comporte deux boutons de placement : « Placer sur la piste actuelle » met le clip à la tête de lecture de la piste audio actuelle (\texttt{Current} ; la piste actuelle est la piste audio sélectionnée ou, si aucune piste audio n'est sélectionnée, la première piste audio), et « Nouvelle piste + tête de lecture » crée une nouvelle piste audio et place à la tête de lecture (\texttt{NewTrack}). Le menu Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle équivaut à \texttt{Current}. Double-cliquer une ligne du pool d'actifs correspond à \texttt{Auto} : placer sur la piste actuelle si une piste audio utilisable existe, sinon créer une nouvelle piste audio. Le double-clic place immédiatement ; il n'écoute pas en aperçu et ne produit aucun son.
-
+Un fichier audio individuel est limité à 256 MiB ; tout fichier plus grand est explicitement refusé (jamais tronqué). Les fichiers audio sans extension peuvent aussi être importés ; le format est déterminé d'après le contenu du fichier (un RIFF WAV sans extension s'importe toujours).
 \subsection{Ce qu'est réellement un fondu}
 
 Un fondu n'est pas une courbe d'enveloppe de gain que l'on dessine librement : chaque clip

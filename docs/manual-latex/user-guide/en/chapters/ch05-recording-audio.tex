@@ -201,7 +201,7 @@ The command-line entry consists of five switches; their defaults and refusal rul
 
 \subsection{Import and place}
 
-File $\to$ Import Audio File... reads audio into the project; Accepted audio extensions are \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} and \texttt{.aifc}. \texttt{.mp3} cannot be imported (it is an export-only format); dragging in or importing an \texttt{.mp3} file is explicitly refused. Track $\to$ Place Latest
+File $\to$ Import Audio File... reads audio into the project; Accepted audio extensions are \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} and \texttt{.aifc}. \texttt{.mp3} cannot be imported (it is an export-only format); dragging in or importing an \texttt{.mp3} file is explicitly refused. A single audio file is limited to 256 MiB; anything larger is explicitly refused (never truncated). \texttt{.aif}, \texttt{.aiff} and \texttt{.aifc} support uncompressed PCM only (8/16/24/32-bit); AIFC accepts only \texttt{NONE} and \texttt{sowt}, and other compression types (such as ima4/ulaw) are refused. Audio files without an extension can also be imported; the format is determined from the file contents (an extensionless RIFF WAV still imports). Track $\to$ Place Latest
 Imported Audio on Current Audio Track puts it on the current audio track's timeline.
 The landing point follows the playhead and the selected track — if no valid audio track is selected, the clip lands on the project's first audio track — so check both before placing to avoid putting material on the wrong track or at the wrong position.
 
