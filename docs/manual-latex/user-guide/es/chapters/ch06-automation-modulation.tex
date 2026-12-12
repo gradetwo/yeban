@@ -137,26 +137,26 @@ Hay seis destinos de automatización: \texttt{TrackVolume} (volumen de pista), \
 
 El modo de escritura se cambia con el botón de modo de escritura en la cabecera del carril (el botón lleva el nombre corto actual: Apagado/Toque/Escrit./Enclav.; cuando no está apagado, la insignia del carril muestra un marcador como «\textbullet{} Toque», y la lectura apagada tiene su propio marcador «Lectura apag.»): el clic solo alterna entre Apagado y Toque, y Escrit./Enclav. vuelven directamente a Apagado con un clic; cada cambio muestra un toast con el modo anterior, el nuevo modo, el nombre de la pista y el nombre del destino. Exactamente tres superficies graban durante la reproducción: volumen de pista, panorámica de pista y ganancia del estante grave del EQ; el bus master no graba, y la ganancia de envío, las macros y MIDI CC tampoco tienen ruta de grabación automática. Distinga el vocabulario MCP: \texttt{lane.writeMode} en \texttt{setAutomationLane} solo acepta los nombres canónicos \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch} (sensibles a mayúsculas), y omitir la clave conserva el valor actual; la vista general devuelve en minúsculas \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}, que no pueden escribirse tal cual y deben convertirse antes al nombre canónico. El interruptor de lectura no condiciona la grabación: se graba igual con la lectura apagada (la reproducción/exportación simplemente no aplican la curva). Sobrescribir en el mismo tick conserva la forma de curva y la identidad del punto originales, no añade punto de recuperación al soltar, y el tick se toma en el momento de confirmar; volver un carril Toque vacío a Apagado lo convierte en la forma implícita (sin puntos, lectura encendida, Apagado, sin dominio forzado) y todo el carril se elimina.
 
-\subsection{CC MIDI a las pistas de automatización}
+\subsection{CC MIDI a las carriles de automatización}
 
-Al importar MIDI o grabar cambios de control, el número de controlador decide en qué pista cae el valor. La tabla recoge la conversión; los números coinciden literalmente con el código.
+Al importar MIDI o grabar cambios de control, el número de controlador decide en qué carril cae el valor. La tabla recoge la conversión; los números coinciden literalmente con el código.
 
 \begin{table}[htbp]
 \centering
-\caption{Números de CC y sus pistas de automatización}
+\caption{Números de CC y sus carriles de automatización}
 \label{tab:ch06-cc-mapping}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
 \hline
-Controlador & Valor & Pista destino & Conversión \\
+Controlador & Valor & Carril destino & Conversión \\
 \hline
-CC 7 (volumen de canal) & 0--127 & Pista de volumen (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, acotado a $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
-CC 10 (panorama) & 0--127 & Pista de panorama (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ usa $(v-64)/64$, $v>64$ usa $(v-64)/63$; 64 $\Rightarrow$ centro \\
-Otros CC & 0--127 & Su propia pista \texttt{MidiCc} (una por número de controlador) & El valor bruto de 7 bits: sin conversión ni normalización \\
+CC 7 (volumen de canal) & 0--127 & Carril de volumen (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, acotado a $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (panorama) & 0--127 & Carril de panorama (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ usa $(v-64)/64$, $v>64$ usa $(v-64)/63$; 64 $\Rightarrow$ centro \\
+Otros CC & 0--127 & Su propio carril \texttt{MidiCc} (una por número de controlador) & El valor bruto de 7 bits: sin conversión ni normalización \\
 \hline
 \end{tabular}
 \end{table}
 
-Al importar MIDI, CC 7 y CC 10 se absorben en las pistas de volumen y panorama y no se crea ninguna pista \texttt{MidiCc}; la exportación nunca los escribe dos veces: esos dos números solo viven en las pistas de volumen y panorama.
+Al importar MIDI, CC 7 y CC 10 se absorben en los carriles de volumen y panorama y no se crea ningún carril \texttt{MidiCc}; la exportación nunca los escribe dos veces: esos dos números solo viven en las pistas de volumen y panorama.
 
 La sensibilidad de bend por RPN también usa los cuatro CC estándar: CC 101 y CC 100 eligen el número de RPN, CC 6 y CC 38 escriben los datos. Solo con RPN 0 (\texttt{(0, 0)}) seleccionado, CC 6 escribe la parte de semitonos y CC 38 la de cents; el rango de bend es $=$ semitonos $\times 100 +$ cents (en cents), por defecto 2 semitonos y 0 cents; escribir CC 99 o CC 98 (NRPN) anula la selección de RPN. Al exportar, el ajuste de bend se expande a \texttt{(101,0)(100,0)(6,semitonos)(38,0)}; los CC del mismo tick y canal se ordenan por protocolo: 101, 100, 99, 98, 6 y 38 antes que los demás controladores, que quedan en orden ascendente de número.
 
@@ -227,10 +227,10 @@ La envolvente ADSR del sintetizador se ajusta con cuatro claves de instrumento, 
 
 Por esa razón, este capítulo describe el vibrato y el barrido de filtro como funcionalidades disponibles a través de los parámetros de dispositivo. No hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}; para activar la modulación, ajusta \texttt{lfo\_depth} y las claves asociadas en el JSON del proyecto o un preset; no se te ha pasado ningún control.
 
-\subsection{Pistas de automatización y curvas: detalles de implementación}
+\subsection{Carriles de automatización y curvas: detalles de implementación}
 
 \begin{itemize}
-  \item \textbf{Canal de una pista CC}: el campo de canal del destino MIDI CC admite 0--15; si falta (documentos antiguos) se usa el canal de la pista. Para controlar una pista en varios canales, cree una pista por canal; al exportar MIDI los eventos salen por el canal anotado en esa pista.
+  \item \textbf{Canal de un carril CC}: el campo de canal del destino MIDI CC admite 0--15; si falta (documentos antiguos) se usa el canal de la pista. Para controlar una pista en varios canales, cree una pista por canal; al exportar MIDI los eventos salen por el canal anotado en esa pista.
   \item \textbf{Solo cuatro curvas continuas}: lineal, exponencial, logarítmica y en S, lineal por defecto; no hay curva escalonada (retención). Para aproximar «retener hasta el punto siguiente», coloque dos puntos en el mismo tick y el valor anterior se mantiene.
   \item \textbf{Las unidades dependen del destino}: volumen y ganancia de envío en dB, panorama bipolar, macros normalizadas, parámetros de dispositivo y MIDI CC en valores nativos, sin conversión.
   \item \textbf{Varios puntos en un mismo tick}: la evaluación ordena por (tick, id) ascendente y toma el primero, así que antes del primer tick se ve el valor de ese punto; con ticks iguales, el valor antes del primer tick y el del primer tick pueden diferir y se ve un salto. Gana el id menor, no el mayor.

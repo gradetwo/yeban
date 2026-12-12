@@ -130,26 +130,26 @@ Il existe six cibles d'automatisation : \texttt{TrackVolume} (volume de piste), 
 
 Le mode d'écriture se change avec le bouton de mode d'écriture dans l'en-tête de la voie (le bouton porte le nom court actuel : Arrêt/Touche/Écrire/Verrou ; hors Arrêt, le badge de la voie affiche un marqueur du type « \textbullet{} Touche », et la lecture arrêtée a son propre marqueur « Lecture arrêt ») : le clic ne cycle qu'entre Arrêt et Touche, et Écrire/Verrou reviennent directement à Arrêt en un clic ; chaque changement affiche un toast nommant l'ancien mode, le nouveau mode, le nom de la piste et le nom de la cible. Exactement trois surfaces enregistrent pendant la lecture : le volume de piste, le panoramique de piste et le gain du plateau grave de l'EQ ; le bus master n'enregistre pas, et le gain d'envoi, les macros et le MIDI CC n'ont pas non plus de chemin d'enregistrement automatique. Distinguez le vocabulaire MCP : \texttt{lane.writeMode} dans \texttt{setAutomationLane} n'accepte que les noms canoniques \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch} (sensibles à la casse), et omettre la clé conserve la valeur actuelle ; l'aperçu relit en minuscules \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}, qui ne peuvent pas être réécrits tels quels et doivent d'abord être convertis au nom canonique. L'interrupteur de lecture ne conditionne pas l'enregistrement : on enregistre même lecture arrêtée (la lecture/l'export n'appliquent simplement pas la courbe). Écraser au même tick conserve la forme de courbe et l'identité du point d'origine, n'ajoute aucun point de rattrapage au relâchement, et le tick est pris au moment de la validation ; repasser une voie Touche vide à Arrêt la rend implicite (aucun point, lecture activée, Arrêt, aucun domaine forcé) et toute la voie est retirée.
 
-\subsection{CC MIDI vers les pistes d'automatisation}
+\subsection{CC MIDI vers les voies d'automatisation}
 
-À l'import d'un MIDI ou à l'enregistrement de changements de contrôle, le numéro de contrôleur décide dans quelle piste la valeur atterrit. Le tableau donne la conversion ; les nombres correspondent mot pour mot au code.
+À l'import d'un MIDI ou à l'enregistrement de changements de contrôle, le numéro de contrôleur décide dans quelle voie la valeur atterrit. Le tableau donne la conversion ; les nombres correspondent mot pour mot au code.
 
 \begin{table}[htbp]
 \centering
-\caption{Numéros de CC et pistes d'automatisation}
+\caption{Numéros de CC et voies d'automatisation}
 \label{tab:ch06-cc-mapping}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
 \hline
-Contrôleur & Valeur & Piste cible & Conversion \\
+Contrôleur & Valeur & Voie cible & Conversion \\
 \hline
-CC 7 (volume de canal) & 0--127 & Piste de volume (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, borné à $-60$..$+12$ : 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
-CC 10 (panoramique) & 0--127 & Piste de panoramique (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ : $(v-64)/64$, $v>64$ : $(v-64)/63$ ; 64 $\Rightarrow$ centre \\
-Autres CC & 0--127 & Leur propre piste \texttt{MidiCc} (une par numéro de contrôleur) & La valeur brute sur 7 bits : ni conversion ni normalisation \\
+CC 7 (volume de canal) & 0--127 & Voie de volume (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, borné à $-60$..$+12$ : 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (panoramique) & 0--127 & Voie de panoramique (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ : $(v-64)/64$, $v>64$ : $(v-64)/63$ ; 64 $\Rightarrow$ centre \\
+Autres CC & 0--127 & Leur propre voie \texttt{MidiCc} (une par numéro de contrôleur) & La valeur brute sur 7 bits : ni conversion ni normalisation \\
 \hline
 \end{tabular}
 \end{table}
 
-À l'import MIDI, CC 7 et CC 10 sont absorbés dans les pistes de volume et de panoramique et aucune piste \texttt{MidiCc} n'est créée ; à l'export ils ne sont jamais écrits deux fois — ces deux numéros ne vivent que dans les pistes de volume et de panoramique.
+À l'import MIDI, CC 7 et CC 10 sont absorbés dans les voies de volume et de panoramique et aucune voie \texttt{MidiCc} n'est créée ; à l'export ils ne sont jamais écrits deux fois — ces deux numéros ne vivent que dans les pistes de volume et de panoramique.
 
 La sensibilité de bend par RPN passe elle aussi par les quatre CC standard : CC 101 et CC 100 choisissent le numéro de RPN, CC 6 et CC 38 écrivent les données. Seul le RPN 0 (\texttt{(0, 0)}) sélectionné fait écrire par CC 6 la part en demi-tons et par CC 38 la part en cents ; la plage de bend vaut $=$ demi-tons $\times 100 +$ cents (en cents), par défaut 2 demi-tons et 0 cent ; écrire CC 99 ou CC 98 (NRPN) annule la sélection de RPN. À l'export, le réglage de bend est déplié en \texttt{(101,0)(100,0)(6,demi-tons)(38,0)} ; les CC d'un même tick et d'un même canal sont triés selon le protocole : 101, 100, 99, 98, 6 et 38 avant les autres contrôleurs, eux-mêmes par numéro croissant.
 
@@ -163,7 +163,7 @@ CC 64 est la pédale de sustain (Damper Pedal / Sustain). 0--63 vaut relevé, 64
 MPE donne trois axes par canal : bend, pression et glissement ; l'axe de glissement est CC 74. Les canaux membres 1--15 ont par défaut une plage de bend de $\pm 48$ demi-tons, le canal maître 0 de $\pm 2$ demi-tons.
 
 
-\textbf{Copier et coller des pistes d'automatisation.} Copier prend toutes les pistes avec des points de la piste sélectionnée (aucune charge sans points, sur le bus master ou si la piste n'existe pas) ; coller s'ancre à la tête de lecture : le premier point tombe sur la tête de lecture, les autres gardent leurs décalages relatifs, les points existants au même tick sont supprimés avant le collage, et tout le lot forme un seul envoi et une seule étape d'annulation. Coller sur le bus master ou une piste absente est refusé d'emblée avec un toast. Entre pistes, il y a six types de cibles, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc} : \texttt{DeviceParam} et \texttt{SendGain} sont toujours refusés entre pistes (liés à la piste source), \texttt{Macro} est refusé si la piste de destination n'a pas la macro correspondante, et les autres sont redirigés vers la piste de destination avec des valeurs bornées au domaine cible. Les trois emplacements mutuellement exclusifs du presse-papiers sont traités au chapitre~\ref{ch:shortcuts}.
+\textbf{Copier et coller des voies d'automatisation.} Copier prend toutes les pistes avec des points de la piste sélectionnée (aucune charge sans points, sur le bus master ou si la piste n'existe pas) ; coller s'ancre à la tête de lecture : le premier point tombe sur la tête de lecture, les autres gardent leurs décalages relatifs, les points existants au même tick sont supprimés avant le collage, et tout le lot forme un seul envoi et une seule étape d'annulation. Coller sur le bus master ou une piste absente est refusé d'emblée avec un toast. Entre pistes, il y a six types de cibles, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc} : \texttt{DeviceParam} et \texttt{SendGain} sont toujours refusés entre pistes (liés à la piste source), \texttt{Macro} est refusé si la piste de destination n'a pas la macro correspondante, et les autres sont redirigés vers la piste de destination avec des valeurs bornées au domaine cible. Les trois emplacements mutuellement exclusifs du presse-papiers sont traités au chapitre~\ref{ch:shortcuts}.
 
 \section{Liaison des paramètres et LFO}
 
@@ -215,10 +215,10 @@ L'enveloppe ADSR du synthétiseur se règle par quatre clés d'instrument, \text
 Pour cette raison, le présent chapitre décrit le vibrato et le balayage des filtres comme disponibles
 par les clés d'instrument du JSON de projet ou une préconfiguration. Il n'y a pas de bouton LFO dédié dans l'interface graphique et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*} ; pour activer la modulation, réglez \texttt{lfo\_depth} et les clés associées dans le JSON ou une préconfiguration ; vous n'avez manqué aucun contrôle.
 
-\subsection{Pistes d'automatisation et courbes : détails d'implémentation}
+\subsection{Voies d'automatisation et courbes : détails d'implémentation}
 
 \begin{itemize}
-  \item \textbf{Canal d'une piste CC} : le champ canal de la cible MIDI CC accepte 0--15 ; absent (documents anciens), c'est le canal de la piste qui s'applique. Pour piloter une piste sur plusieurs canaux, créez une piste par canal ; à l'export MIDI, les événements partent sur le canal enregistré dans cette piste.
+  \item \textbf{Canal d'une voie CC} : le champ canal de la cible MIDI CC accepte 0--15 ; absent (documents anciens), c'est le canal de la piste qui s'applique. Pour piloter une piste sur plusieurs canaux, créez une piste par canal ; à l'export MIDI, les événements partent sur le canal enregistré dans cette piste.
   \item \textbf{Quatre courbes continues seulement} : linéaire, exponentielle, logarithmique et en S, linéaire par défaut ; il n'y a pas de courbe en escalier (maintien). Pour approcher un « maintien jusqu'au point suivant », placez deux points sur le même tick afin que la valeur précédente se prolonge.
   \item \textbf{Les unités dépendent de la cible} : volume et gain d'envoi en dB, panoramique bipolaire, macros normalisées, paramètres de périphérique et MIDI CC en valeurs natives, sans conversion.
   \item \textbf{Plusieurs points sur un même tick} : l'évaluation trie par (tick, id) croissant et retient le premier, donc avant le premier tick s'affiche la valeur de ce point ; avec des ticks égaux, la valeur avant le premier tick et celle au premier tick peuvent différer, d'où un saut visible. C'est le plus petit id qui gagne, pas le plus grand.

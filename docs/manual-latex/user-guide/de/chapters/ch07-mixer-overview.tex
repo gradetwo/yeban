@@ -33,10 +33,10 @@ Kanalansicht (Inserts, EQ-Miniatur, Panorama, Fader und Pegel). Er liest denselb
 Projektzustand, deshalb stimmen die angezeigten Werte mit dem Mischpult überein.
 
 Am Kanalzug meldet kein Abzeichen, ob Automation gelesen wird. Das Abzeichen sitzt an jeder Automations-Lane im Arrangement (\texttt{automation.rs}, \texttt{badge\_in}): ist das Lesen aus, zeigt es „Lesen aus“, ist ein Schreibmodus scharf, ergänzt es „$\bullet$ Touch“ (oder den scharfen Modus). Das Abzeichen meldet nur Zustand und ändert keinen Parameter. Ist das Lesen an, stammen Faderposition und dB-Anzeige vom Automationswert an der Abspielposition; ist es aus, bleibt die Anzeige der statische Projektwert.
-Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ bedeutet, dass eine beliebige Automationsspur der Spur das Lesen eingeschaltet hat (read_enabled);
-AUTO bedeutet, eine Automationsspur existiert, das Lesen ist aber aus;
-kein Abzeichen bedeutet, die Spur hat noch keine Automationsspur.
-DB-Anzeige folgen nur der Lautstärke-Automationsspur: Ist deren Lesen eingeschaltet,
+Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ bedeutet, dass eine beliebige Automations-Lane der Spur das Lesen eingeschaltet hat (read_enabled);
+AUTO bedeutet, eine Automations-Lane existiert, das Lesen ist aber aus;
+kein Abzeichen bedeutet, die Spur hat noch keine Automations-Lane.
+DB-Anzeige folgen nur der Lautstärke-Automations-Lane: Ist deren Lesen eingeschaltet,
 stammen sie vom Automationswert an der Abspielposition, sonst — auch wenn nur andere
 linke Inspektor (I) zeigt dieselben Kanalzug-Details für die ausgewählte Spur; es ist
 derselbe Zustand wie im Mischpult, sodass Änderungen an beiden Stellen übereinstimmen.
@@ -44,12 +44,12 @@ derselbe Zustand wie im Mischpult, sodass Änderungen an beiden Stellen überein
 Damit „beim Hören drehen“ wirklich im Projekt landet, zählt zuerst der Schreibmodus:
 Er ist standardmäßig Aus (Off, keine Aufzeichnung); in diesem Zustand ist eine
 Parameteränderung während der Wiedergabe nur eine statische Bearbeitung — eine
-gewöhnliche Änderung, nie eine Kurve über die Zeit. Die Beschriftungsebene jeder Automationsspur
+gewöhnliche Änderung, nie eine Kurve über die Zeit. Die Beschriftungsebene jeder Automations-Lane
 trägt einen Schreibmodus-Knopf (Barrierefreiheits-ID der Form
 \texttt{track-0-automation-volume-write-mode}), der „Schreibmodus Aus / Touch“ anzeigt: ein Klick schaltet zwischen Aus und
 Touch, und Touch schreibt nur, solange der Parameter gehalten wird, und hört beim
 Loslassen auf. Das Modell kennt außerdem Write und Latch; diese Version hat dahinter
-kein Aufzeichnungsverhalten, sodass Automationsspuren mit diesen Werten aus älteren Projekten als
+kein Aufzeichnungsverhalten, sodass Automations-Lanes mit diesen Werten aus älteren Projekten als
 Touch erscheinen und der nächste Klick sie auf Aus zurückführt.
 Touch; Touch schreibt beim Loslassen einen einzelnen Punkt an der Abspielkopfposition --- während des Haltens wird nur der aktuelle Wert vorgemerkt/geändert, keine durchgehende Kurve geschrieben.
 
@@ -123,7 +123,7 @@ Jede Spur hat außerdem einen Schalter zur Polaritätsumkehr (\texttt{invert\_po
 
 Der Zustand ist ein in der Projektdatei gespeichertes Spurattribut: Aus ist der Standard und wird als Abwesenheit gespeichert, Ein als \texttt{true}. MCP schreibt ihn mit der Operation \texttt{setTrackPolarity}; der boolesche Wert steht unter \texttt{value} oder unter dem Rückleseschlüssel \texttt{invert\_polarity} (genau einer von beiden; beide zusammen sind ein Fehler), das Ziel bestimmt die übergeordnete \texttt{trackId} oder eine \texttt{trackId} je Operation. Beim Rücklesen über \texttt{yeban\_query\_project} trägt das Spurobjekt \texttt{invert\_polarity} nur, solange die Umkehr an ist; ein fehlender Schlüssel bedeutet aus. Auch eine eingefrorene Spur lässt sich ohne Auftauen umkehren --- wie Stumm und Solo ist es eine Mix-Änderung, und die Umkehr wirkt auf die eingefrorene Wiedergabe (das Einfrier-Baking selbst neutralisiert die Polarität, sie wird also nie doppelt angewendet).
 
-Nicht verwechseln mit \texttt{sample\_delay\_invert}: Das ist ein Parameter des SampleDelay-Insert-Geräts, sitzt dort, wo das Gerät in der Insert-Kette sitzt, ist wie andere Geräteparameter automatisierbar, und eine Spur kann mehrere davon tragen. Der Ø-Schalter ist kein Gerät und hat keine Automationsspur; es gibt genau einen pro Spur, immer am Ende des Kanalzugs.
+Nicht verwechseln mit \texttt{sample\_delay\_invert}: Das ist ein Parameter des SampleDelay-Insert-Geräts, sitzt dort, wo das Gerät in der Insert-Kette sitzt, ist wie andere Geräteparameter automatisierbar, und eine Spur kann mehrere davon tragen. Der Ø-Schalter ist kein Gerät und hat keine Automations-Lane; es gibt genau einen pro Spur, immer am Ende des Kanalzugs.
 
 \subsection{Gerätekette: Reihenfolge als Konvention, keine Zwangsregel}
 
@@ -136,7 +136,7 @@ Es gibt vier Gerätearten-Literale (\texttt{DeviceKind}): \texttt{InternalInstru
 Das Spurmenü kann vier gängige Geräte direkt in die aktuelle Spur einfügen:
 Parametrischer EQ (Frequenzformung), Reverb (ein Gefühl von Raum) und Kompressor
 (Dynamik zähmen, einen Klang nach vorn bringen) und Ping-Pong-Delay (abwechselnde Echos links/rechts). Geräteparameter lassen sich
-automatisieren: Klappen Sie eine Automationsspur im Arrangierbereich
+automatisieren: Klappen Sie eine Automations-Lane im Arrangierbereich
 (Cmd/Ctrl+Shift+A) auf, und
 Parameteränderungen über die Zeit werden mit dem Projekt aufgezeichnet und beim Export
 angewendet (Kapitel~\ref{ch:automation-modulation}).
@@ -267,7 +267,7 @@ Ein Send leitet eine Kopie des Signals eines Pfads an einen anderen Pfad; eine A
 
 Der Aux-Return ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer MIDI- oder Audiospur zu einer Aux-Return-Spur gehen (\texttt{bridge.rs} \texttt{route\_connect\_ops}), und der Ausgang einer Aux-Return-Spur darf nur am Master-Bus landen (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sonst \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} für einen Bus-Ausgang und \texttt{ROUTE\_SEND\_DEST\_REASON} für einen Send). \textbf{Bus-zu-Bus-Sends gibt es daher nicht} — um einen Aux-Return in einen anderen zu speisen, führen Sie über einen Insert-Effekt oder eine weitere Spur. Genau dieser Begründungstext erscheint in der Oberfläche, wenn sie ablehnt.
 
-Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain. Dieser Bereich gilt für den GUI-Fader und die Automationsspur; ein statischer Kanten-Gain, der über MCP \texttt{setRoutingGain} (Modell-Op \texttt{Op::SetRoutingGain}) geschrieben wird, wird nur auf Endlichkeit geprüft, nicht auf diesen Bereich begrenzt, und Werte außerhalb des Bereichs wirken tatsächlich.
+Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain. Dieser Bereich gilt für den GUI-Fader und die Automations-Lane; ein statischer Kanten-Gain, der über MCP \texttt{setRoutingGain} (Modell-Op \texttt{Op::SetRoutingGain}) geschrieben wird, wird nur auf Endlichkeit geprüft, nicht auf diesen Bereich begrenzt, und Werte außerhalb des Bereichs wirken tatsächlich.
 
 Gain der Routing-Kanten und die MCP-Formen: Gewöhnliche Ausgangskanten und Send-Kanten teilen sich \texttt{RoutingEdge.gain\_db}; \texttt{None} (fehlend) bedeutet Einheitspegel (linear $1.0$, hörbar gleich wie explizite $0$ dB, aber in der Speicherung unterscheidbar). Bei MCP \texttt{setRoutingGain} ist der Schlüssel \texttt{value} Pflicht: eine Zahl bedeutet dB, \texttt{null} bedeutet Einheitspegel; ein fehlender Schlüssel ist nicht \texttt{null} und wird abgelehnt. Bei \texttt{connectRouting} ist \texttt{gainDb} optional: weggelassen oder \texttt{null} bedeutet ebenfalls Einheitspegel. \texttt{connectRouting} verlangt \texttt{edgeId}, \texttt{sourceNode}, \texttt{destinationNode} und \texttt{edgeKind}; \texttt{edgeKind} hat vier Werte, \texttt{TrackToBus}, \texttt{BusToMaster}, \texttt{SendToAux} und \texttt{Sidechain}, und beide Enden müssen bereits in \texttt{routing\_graph.nodes} stehen. \texttt{disconnectRouting} trägt nur \texttt{edgeId} und entfernt eine Kante; \texttt{addRoutingNode} (\texttt{nodeId}) fügt eine Identität zur Knotenmenge hinzu, ohne dass sie eine echte Spur sein muss, und eine bestehende Spur muss erst als Knoten hinzugefügt werden, bevor sie verdrahtet werden kann (\texttt{addTrack} verdrahtet neue Midi-/Audio-/AuxReturn-Spuren bereits automatisch, also den Knoten nicht im selben Batch erneut hinzufügen); \texttt{removeRoutingNode} (\texttt{nodeId}) entfernt einen Knoten, auf den keine Kante verweist, und der Master-Bus-Knoten wird abgelehnt. Ein Projekt kann nur einen Master-Bus haben: Eine weitere \texttt{Master}-Spur anzulegen, wenn schon eine existiert, wird laut abgelehnt und nennt den vorhandenen Master-Bus; eine zweite wird nie still angelegt.
 
@@ -403,7 +403,7 @@ in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.
 
 Die folgende Tabelle nennt nur die beim Mischen häufigsten Parameter, nicht die
 vollständige Geräteregistrierung. Die vollständige Registrierung ist der Effektparameter-Kontrakt in Kapitel~\ref{ch:tracks-clips} (Tabelle~\ref{tab:ch03-effect-params}). Die Namen sind die kanonischen Namen, die Engine
-und Automationsspuren verstehen (Groß-/Kleinschreibung ist irrelevant); Einheit,
+und Automations-Lanes verstehen (Groß-/Kleinschreibung ist irrelevant); Einheit,
 Bereich und Standardwert sind aus \texttt{crates/yeban-mcp/src/effect\_params.rs}
 übernommen. Werte außerhalb des Bereichs werden von der Engine auf den Endpunkt
 geklemmt, ohne Fehler zu melden. Nur \texttt{volume\_db} (Fader), \texttt{pan} und die Send-Verstärkung
