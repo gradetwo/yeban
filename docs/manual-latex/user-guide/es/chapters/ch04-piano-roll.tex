@@ -85,8 +85,8 @@ o con la herramienta lápiz (2) para cambiar la duración.
 
 \paragraph{Cinco herramientas (teclas numéricas 1–5)}El rollo tiene cinco herramientas, que se cambian con las teclas numéricas 1–5:
 \begin{itemize}
-  \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección.
-  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración.
+  \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección. Excepción: dentro de los 6 px del borde derecho de una nota, arrastrar cambia su duración en vez de moverla; hacer doble clic en el vacío dibuja una nota allí.
+  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración. Una nota recién dibujada dura por defecto una negra (960 ticks), sea cual sea la cuadrícula actual; solo su inicio se ajusta a la cuadrícula. Si no hay pista MIDI o ningún clip que cubra esa posición, se crea automáticamente (la línea de estado lo indica) y la nota se escribe en él; si ya existe una nota en la misma altura y tick, la nueva se rechaza.
   \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto.
   \item 4 Velocidad: haz clic en la barra de velocidad de una nota y arrastra hacia arriba o hacia abajo en el carril de velocidad inferior para cambiar la velocidad.
   \item 5 Borrador: haz clic en una nota para borrarla; barre una serie de notas para borrarlas de una vez, en una sola confirmación.
@@ -95,7 +95,7 @@ o con la herramienta lápiz (2) para cambiar la duración.
 \subsection{Seleccionar y arrastrar}
 \label{sec:ch04-note-drag}
 
-Hacer clic en una nota la selecciona. Arrastrar mueve todo el grupo seleccionado: si la nota arrastrada forma parte de una selección de varias notas, arrastrarla con la herramienta de selección (1) mueve todas juntas y con el lápiz (2) cambia la duración de todas; si no forma parte de una selección múltiple, solo se mueve esa nota (o solo cambia su duración con el lápiz). También se puede mover toda la selección con el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer.
+Hacer clic en una nota la selecciona. Arrastrar mueve todo el grupo seleccionado: si la nota arrastrada forma parte de una selección de varias notas, arrastrarla con la herramienta de selección (1) mueve todas juntas y con el lápiz (2) cambia la duración de todas; si no forma parte de una selección múltiple, solo se mueve esa nota (o solo cambia su duración con el lápiz). También se puede mover toda la selección con el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer. La duración mínima equivale al paso de ajuste actual; con el ajuste desactivado es 1 tick. Tenga en cuenta la excepción de la herramienta de selección: arrastrar dentro de los 6 px del borde derecho de una nota cambia su duración, mientras que arrastrar cualquier otra parte la mueve; con el lápiz, arrastrar una nota existente en cualquier parte cambia su duración.
 
 Con la herramienta de selección (1), pulsa y arrastra sobre un espacio vacío para
 trazar un rectángulo de selección: al soltar, quedan seleccionadas todas las notas
@@ -165,6 +165,8 @@ En el carril de velocidad inferior, cada nota tiene una barra vertical cuya altu
 su velocidad. Con varias notas seleccionadas, arrastrar una barra cambia la velocidad de todas las notas seleccionadas a la vez (un paso de deshacer); el rollo muestra la altura de las barras en tiempo real mientras arrastras. Haz doble clic en una barra para restaurar la velocidad predeterminada 100; las notas nuevas también empiezan en 100. Un campo numérico de velocidad permite introducir un valor exacto. En el carril de velocidad, la posición del puntero determina directamente la velocidad absoluta, 0--127: arrastrar fuera del carril se limita a los extremos (127 arriba, 0 abajo); mientras se arrastra, el rollo solo muestra una vista previa de la altura de la barra --- el proyecto se escribe solo al soltar. El campo numérico de velocidad y la entrada de accesibilidad (a11y) también aceptan valores exactos de 0--127. La barra arrastrada toma el valor absoluto de la posición del puntero; las demás notas seleccionadas se mueven con el mismo delta, conservan sus diferencias de velocidad y se limitan cada una a 0--127. Toda la selección cambia solo cuando la barra arrastrada pertenece a la selección; en caso contrario solo cambia la nota arrastrada. Si hay varias notas seleccionadas y la barra del doble clic pertenece a la selección, el doble clic restaura toda la selección a la velocidad predeterminada 100. Con velocidad 0, la altura de la barra es 0 y no se puede hacer clic en ella; usa el campo numérico de velocidad para introducir un valor mayor que 0. El campo numérico de velocidad actúa sobre una sola nota cada vez; con varias notas seleccionadas, selecciona primero solo una o ajusta arrastrando.
 
 Arrastrar una barra de velocidad de una selección múltiple no pone todo el grupo en el valor absoluto del puntero: el grupo sigue el delta de la barra arrastrada, limitado por nota a 0--127, así que una selección desigual sigue desigual y solo se aplana en los extremos; una sola barra sigue el valor absoluto de la posición del puntero. Una barra arrastrada a velocidad 0 ya no se puede tocar ni arrastrar de vuelta en el carril; se recupera con el cuadro numérico de velocidad, con doble clic para restaurar el valor por omisión 100, o deshaciendo. La fluctuación de velocidad de humanizar se limita a un mínimo de 1 y nunca baja una nota a 0, a diferencia del arrastre, que sí puede llegar a 0.
+El campo numérico de velocidad se aplica a exactamente una nota seleccionada: seleccione una sola nota antes de escribir un valor (arrastrar una barra de velocidad sigue cambiando todas las notas seleccionadas a la vez).
+\paragraph{Canal MIDI}Haga clic derecho en una nota seleccionada y elija Canal +1 / Canal -1 para cambiar su canal MIDI de 1 en 1, dentro de 0--15; en el límite no se mueve y un mensaje lo indica. Una nota cuyo canal nunca se fijó no tiene canal y sigue a la pista. La línea de estado muestra el canal actual (o que sigue a la pista) y recuerda que puede cambiarse con clic derecho.
 
 \subsection{Cuantizar y humanizar}
 
@@ -274,6 +276,25 @@ Parámetros: \texttt{keyRoot} es un entero de 0 a 11 (C=0); \texttt{scale} es un
 Flujo: tras el envío, la corrección se ejecuta en un hilo en segundo plano; como máximo 4 tareas de corrección a la vez, y los envíos adicionales se rechazan de forma explícita. El envío devuelve un número de tarea (\texttt{jobId}), un estado y una ruta de recibo. Consulta el estado con el número de tarea: mientras no termine, devuelve las tablas de notas antes y después de la corrección y las mediciones; cuando termina con éxito, recoge la entrega, que sustituye el clip por el asset corregido (el asset antiguo se conserva, porque el historial aún lo referencia). Volver a consultar no crea una segunda propuesta. Cada fila de la tabla de notas indica el índice, el intervalo dentro del clip (segundos), la altura detectada $\rightarrow$ altura MIDI objetivo, la desviación (cents) y si se corrigió. Si no hay ningún proyecto activo al consultar, la entrega queda pendiente; abre el proyecto y vuelve a consultar.
 
 Nota: si la misma pista ya tiene un enlace de efecto externo OpenTune, el controlador y el efecto son alternativas: se rechaza una segunda corrección. Una tarea de solo predicción (\texttt{predictOnly}) no tiene exportación que entregar.
+\subsection{Campos de atributos de la nota}
+Cada nota tiene 13 campos. La altura, la velocidad, la duración y el canal (y la posición inicial) se pueden editar en esta ventana; el resto solo se puede escribir vía MCP.
+\begin{center}
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\textbf{Campo} & \textbf{Editable en la GUI} & \textbf{Por defecto} \\
+\texttt{id} & No (identidad) & — \\
+\texttt{start\_tick} & Sí: arrastrar / flechas & Posición del clic \\
+\texttt{duration\_ticks} & Sí: arrastre con lápiz, borde, Shift+$\leftarrow$/$\rightarrow$ & 960 ticks en nota nueva \\
+\texttt{pitch} & Sí: arrastrar / flechas & Fila de altura del clic \\
+\texttt{velocity} & Sí: carril de velocidad / campo numérico & 100 \\
+\texttt{channel} & Sí: clic derecho Canal +1 / -1 & None = sigue a la pista \\
+\texttt{probability} & Solo MCP & None = siempre suena \\
+\texttt{ratchet} & Solo MCP & None = 1 \\
+\texttt{micro\_timing\_ticks} & Solo MCP & None = 0 \\
+\texttt{slide} & Solo MCP & None \\
+\texttt{pitch\_bend\_curve} & Solo MCP & Vacío = sin bend \\
+\texttt{syllable} & Solo MCP & None \\
+\texttt{phonemes} & Solo MCP & Vacío \\
+\end{center}
 
 \section{Mapa de temas de ayuda}
 

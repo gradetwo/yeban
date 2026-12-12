@@ -86,8 +86,8 @@ change time or pitch, or with the pencil tool (2) to change duration.
 
 \paragraph{Five tools (number keys 1–5)}The roll has five tools, switched with number keys 1–5:
 \begin{itemize}
-  \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection.
-  \item 2 Pencil: click to write a note; drag an existing note to change its duration.
+  \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection. Except within 6 px of a note's right edge, where dragging changes its duration instead of moving it; double-clicking empty space draws a note there.
+  \item 2 Pencil: click to write a note; drag an existing note to change its duration. A newly drawn note defaults to one quarter note (960 ticks) regardless of the current grid; only its start is snapped to the grid. If there is no MIDI track or no clip covering that position, one is created automatically (the status line says so) and the note is written into it; if a note already exists at the same pitch and tick, the new note is refused.
   \item 3 Knife: click to split one note into two at that point.
   \item 4 Velocity: click a note's velocity bar, then drag up or down in the velocity lane below to change velocity.
   \item 5 Eraser: click a note to delete it; sweep across a run of notes to delete them in one batch, in a single commit.
@@ -96,7 +96,7 @@ change time or pitch, or with the pencil tool (2) to change duration.
 \subsection{Select and drag}
 \label{sec:ch04-note-drag}
 
-Clicking a note selects it. A drag acts on the whole selection when the note under the pointer belongs to it: with several notes selected, dragging one of them with the select tool (1) moves the whole group, and dragging one with the pencil tool (2) changes the duration of every selected note. Only a drag that starts outside the selection moves just the one note under the pointer. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step.
+Clicking a note selects it. A drag acts on the whole selection when the note under the pointer belongs to it: with several notes selected, dragging one of them with the select tool (1) moves the whole group, and dragging one with the pencil tool (2) changes the duration of every selected note. Only a drag that starts outside the selection moves just the one note under the pointer. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step. The minimum duration equals the current snap step; with snapping off it is 1 tick. Note the select tool's exception: dragging within 6 px of a note's right edge changes its duration, while dragging anywhere else on the note moves it; with the pencil, dragging an existing note anywhere changes its duration.
 
 With the select tool (1), press and drag on empty space to draw a rectangular
 marquee: on release, every note whose box the rectangle touches is selected.
@@ -164,6 +164,7 @@ In the bottom velocity lane each note has a vertical bar whose height is its vel
 With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer's position directly sets the absolute velocity, 0--127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height --- the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0--127 values too. The dragged bar takes the absolute value from the pointer position; the other selected notes move by the same delta, keep their velocity differences, and are each clamped to 0--127. The whole selection changes only when the dragged bar belongs to the selection; otherwise only the dragged note changes. If several notes are selected and the double-clicked bar belongs to the selection, double-clicking restores the whole selection to the default velocity 100. At velocity 0 the bar height is 0 and it cannot be clicked; use the numeric velocity field to enter a value above 0. The numeric velocity field acts on one note at a time; with several notes selected, select just one first or adjust by dragging.
 
 Dragging one velocity bar of a multi-selection does not set the whole group to the pointer's absolute value: the group follows the dragged bar's delta, clamped per note to 0--127, so an uneven selection stays uneven and only flattens at the endpoints; dragging a single bar still sets the absolute value from the pointer position. A bar dragged to velocity 0 can no longer be hit or dragged back in the lane; recover it with the velocity number box, by double-clicking to restore the default 100, or with undo. Humanize velocity jitter is clamped to a floor of 1 and never jitters a note down to 0, unlike dragging, which can reach 0.
+\paragraph{MIDI channel}Right-click a selected note and choose Channel +1 / Channel -1 to step its MIDI channel by 1, within 0--15; at the boundary it stays put and a message says so. A note whose channel was never set has none and follows the track. The status line shows the current channel (or that it follows the track) and reminds you it can be changed by right-clicking.
 
 \subsection{Quantize and humanize}
 
@@ -277,6 +278,33 @@ Parameters: \texttt{keyRoot} is an integer from 0 to 11 (C=0); \texttt{scale} is
 Flow: after submission the correction runs in a background thread; at most 4 correction jobs run at once, and further submissions are loudly refused. Submission returns a job id (\texttt{jobId}), a status and a receipt path. Poll with the job id: while it is not finished it returns the note tables before and after correction plus measurements; once it succeeds, take the delivery, which swaps the clip to the corrected asset (the old asset is kept, since history still references it). Polling again does not build a second proposal. Each row of the note table gives the index, the range inside the clip (seconds), the detected pitch $\rightarrow$ target MIDI pitch, the deviation (cents) and whether it was corrected. If there is no active project when you poll, delivery stays pending; open the project and poll again.
 
 Note: if the same track already has an OpenTune external-effect binding, the driver and the effect are alternatives --- a second correction is refused. A predict-only (\texttt{predictOnly}) job has no export to deliver.
+
+\subsection{Note attribute fields}
+
+Every note carries 13 fields. Four of them (pitch, velocity, duration and channel, plus the start position) can be edited in this window; the rest can only be written via MCP.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\hline
+\textbf{Field} & \textbf{Editable in the GUI} & \textbf{Default} \\
+\hline
+\texttt{id} & No (identity) & — \\
+\texttt{start\_tick} & Yes: drag / arrow keys & Clicked position \\
+\texttt{duration\_ticks} & Yes: pencil drag, tail drag, Shift+$\leftarrow$/$\rightarrow$ & 960 ticks for a new note \\
+\texttt{pitch} & Yes: drag / arrow keys & Clicked pitch lane \\
+\texttt{velocity} & Yes: velocity lane / numeric field & 100 \\
+\texttt{channel} & Yes: right-click Channel +1 / -1 & None = follows the track \\
+\texttt{probability} & MCP only & None = always triggers \\
+\texttt{ratchet} & MCP only & None = 1 \\
+\texttt{micro\_timing\_ticks} & MCP only & None = 0 \\
+\texttt{slide} & MCP only & None \\
+\texttt{pitch\_bend\_curve} & MCP only & Empty = no bend \\
+\texttt{syllable} & MCP only & None \\
+\texttt{phonemes} & MCP only & Empty \\
+\hline
+\end{tabular}
+\end{center}
 
 \section{Help Topic Mapping}
 

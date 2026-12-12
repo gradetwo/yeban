@@ -522,7 +522,7 @@ DAW 간 전달에서는 먼저 “음표를 보낼 것인가, 세션을 보낼 �
 \toprule
 \textbf{방법} & \textbf{장점} & \textbf{대가 / 제한} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
 \midrule
-MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
+MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. probability, ratchet, micro\_timing\_ticks, pitch\_bend\_curve, syllable, phonemes 여섯 노트 필드는 MCP로만 쓸 수 있으며 MIDI 내보내기에 포함되지 않습니다(4장 참조). & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
 Logic 프로젝트 & Logic 편곡과 플러그인 상태를 유지합니다. Apple 생태계 협업에 편리합니다. & 독점 포맷이며 실험적입니다. 받는 쪽에 Logic이 필요하고 버전 차이를 확인해야 합니다. & Logic 사용자 간 전달에 일반적입니다. 근거는 네이티브 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-logic. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
 ALS & Ableton Live 세션과 디바이스를 유지합니다. 일렉트로닉 협업에 편리합니다. & 독점 포맷이며 실험적입니다. 버전과 플러그인 의존성이 강합니다. & Ableton 사용자 간 전달에 일반적입니다. 근거는 네이티브 Live 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-als. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
 \bottomrule

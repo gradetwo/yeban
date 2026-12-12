@@ -76,8 +76,8 @@ La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de 
 
 \paragraph{Cinq outils (touches numériques 1–5)} Le rouleau a cinq outils, commutés avec les touches numériques 1–5 :
 \begin{itemize}
-  \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection.
-  \item 2 Crayon : cliquer pour écrire une note ; glisser une note existante pour changer sa durée.
+  \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection. Exception : à moins de 6 px du bord droit d'une note, le glisser change sa durée au lieu de la déplacer ; un double-clic dans le vide y dessine une note.
+  \item 2 Crayon : cliquer pour écrire une note ; glisser une note existante pour changer sa durée. Une note nouvellement dessinée dure par défaut une noire (960 ticks), quelle que soit la grille courante ; seul son début est aimanté à la grille. S'il n'y a pas de piste MIDI ou aucun clip couvrant cette position, l'un est créé automatiquement (la ligne d'état l'indique) et la note y est écrite ; si une note existe déjà à la même hauteur et au même tick, la nouvelle est refusée.
   \item 3 Ciseaux : cliquer pour couper une note en deux à cet endroit.
   \item 4 Vélocité : cliquer sur la barre de vélocité d'une note, puis glisser vers le haut ou le bas dans la piste de vélocité en dessous pour changer la vélocité.
   \item 5 Gomme : cliquer sur une note pour la supprimer ; balayer une série de notes pour les supprimer en une seule fois, en une seule validation.
@@ -87,7 +87,7 @@ La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de 
 \label{sec:ch04-note-drag}
 
 Cliquer sur une note la sélectionne. Un glisser agit sur toute la sélection quand la note sous le pointeur en fait partie : avec plusieurs notes sélectionnées, en glisser une avec l'outil de sélection (1) déplace tout le groupe, et avec l'outil crayon (2), la durée de toutes les notes sélectionnées change. Seul un glisser qui commence en dehors de la sélection ne déplace que la note sous le pointeur. Pour déplacer toute la sélection, passez par le clavier : \texttt{←}/\texttt{→} décalent la sélection d'une grille\index{grille rythmique}, \texttt{Alt+←}/\texttt{Alt+→} d'un tick, \texttt{↑}/\texttt{↓} d'un demi-ton et \texttt{Shift+↑}/\texttt{Shift+↓} d'une octave. La sélection se déplace d'un même décalage commun et, aux bords, le groupe entier est bloqué ensemble pour conserver sa forme relative ; \texttt{Shift+←}/\texttt{Shift+→} raccourcissent ou allongent chaque note sélectionnée d'une grille, chacune limitée à sa durée minimale. Une pression = une validation et une annulation.
-Avec l'outil de sélection (1), appuyez et glissez sur un espace vide pour tracer un rectangle de sélection : au relâcher, toutes les notes dont le cadre touche le rectangle sont sélectionnées. Sans Shift, le rectangle remplace la sélection actuelle ; en maintenant Shift pendant le glisser, les notes encadrées s'ajoutent à la sélection existante — les notes déjà sélectionnées restent sélectionnées. Le rectangle peut être étendu jusque dans la piste de vélocité en bas, mais seules les notes de la fenêtre de hauteurs visible sont prises en compte ; les hauteurs hors de la fenêtre ne sont jamais sélectionnées, même si le rectangle les recouvre. Cliquer dans le vide sans glisser efface toujours la sélection.
+Avec l'outil de sélection (1), appuyez et glissez sur un espace vide pour tracer un rectangle de sélection : au relâcher, toutes les notes dont le cadre touche le rectangle sont sélectionnées. Sans Shift, le rectangle remplace la sélection actuelle ; en maintenant Shift pendant le glisser, les notes encadrées s'ajoutent à la sélection existante — les notes déjà sélectionnées restent sélectionnées. Le rectangle peut être étendu jusque dans la piste de vélocité en bas, mais seules les notes de la fenêtre de hauteurs visible sont prises en compte ; les hauteurs hors de la fenêtre ne sont jamais sélectionnées, même si le rectangle les recouvre. Cliquer dans le vide sans glisser efface toujours la sélection. La durée minimale égale le pas d'aimantation courant ; aimantation désactivée, elle vaut 1 tick. Notez l'exception de l'outil de sélection : glisser à moins de 6 px du bord droit d'une note change sa durée, tandis que glisser partout ailleurs la déplace ; avec le crayon, glisser une note existante n'importe où change sa durée.
 
 Une note sélectionnée est marquée par une bordure de 2px dans la couleur de sélection, qui varie selon le thème ; son remplissage ne change pas et reflète toujours la vélocité. Shift/Cmd/Ctrl+clic sur une note l'ajoute à la sélection ou l'en retire ; Cmd/Ctrl+A sélectionne toutes les notes de la portée du piano roll courant — les notes effectivement dessinées dans la fenêtre actuelle du rouleau (limitées à la fois par la fenêtre de hauteurs visible et par la fenêtre temporelle horizontale).
 
@@ -147,6 +147,7 @@ Le pas de grille, le modificateur (droit / pointé / triolet) et l'interrupteur 
 Dans la piste de vélocité en bas, chaque note a une barre verticale dont la hauteur est sa vélocité. Avec plusieurs notes sélectionnées, faire glisser une barre modifie la vélocité de toutes les notes sélectionnées en une fois (une seule annulation) ; le rouleau montre la hauteur des barres en temps réel pendant le glisser. Un double-clic sur une barre restaure la vélocité par défaut 100 ; les nouvelles notes commencent également à 100. Un champ numérique de vélocité permet de saisir une valeur exacte. Dans la piste de vélocité, la position du pointeur détermine directement la vélocité absolue, 0--127 : glisser hors de la piste est borné aux extrémités (127 en haut, 0 en bas) ; pendant le glisser, le rouleau ne fait qu'afficher un aperçu de la hauteur des barres --- le projet n'est écrit qu'au relâcher. Le champ numérique de vélocité et l'entrée d'accessibilité (a11y) acceptent aussi des valeurs exactes de 0 à 127. La barre glissée prend la valeur absolue de la position du pointeur ; les autres notes sélectionnées se déplacent du même delta, conservent leurs différences de vélocité et sont chacune bornées à 0--127. Toute la sélection ne change que si la barre glissée appartient à la sélection ; sinon, seule la note glissée change. Si plusieurs notes sont sélectionnées et que la barre double-cliquée appartient à la sélection, le double-clic restaure toute la sélection à la vélocité par défaut 100. À vélocité 0, la hauteur de la barre est 0 et elle ne peut pas être cliquée ; utilisez le champ numérique de vélocité pour saisir une valeur supérieure à 0. Le champ numérique de vélocité n'agit que sur une note à la fois ; avec plusieurs notes sélectionnées, n'en sélectionnez d'abord qu'une ou ajustez par glisser.
 
 Glisser une barre de vélocité d'une sélection multiple ne met pas tout le groupe à la valeur absolue du pointeur : le groupe suit le delta de la barre glissée, borné par note à 0--127, si bien qu'une sélection inégale reste inégale et ne s'aplatit qu'aux extrémités ; une barre seule suit toujours la valeur absolue de la position du pointeur. Une barre glissée à vélocité 0 ne peut plus être touchée ni ramenée dans le couloir ; on la récupère par le champ numérique de vélocité, par double-clic restaurant le défaut 100, ou par annulation. La fluctuation de vélocité de l'humanisation est bornée à un plancher de 1 et ne descend jamais une note à 0, contrairement au glisser, qui peut atteindre 0.
+\paragraph{Canal MIDI}Cliquez avec le bouton droit sur une note sélectionnée et choisissez Canal +1 / Canal -1 pour changer son canal MIDI pas à pas, dans 0--15 ; à la limite, il ne bouge plus et un message l'indique. Une note dont le canal n'a jamais été réglé n'en a pas et suit la piste. La ligne d'état affiche le canal courant (ou qu'il suit la piste) et rappelle qu'il se change au clic droit.
 
 \subsection{Quantification et humanisation}
 
@@ -233,6 +234,25 @@ Paramètres : \texttt{keyRoot} est un entier de 0 à 11 (C=0) ; \texttt{scale} e
 Déroulement : après la soumission, la correction s'exécute dans un fil d'arrière-plan ; au plus 4 tâches de correction à la fois, et les soumissions supplémentaires sont refusées explicitement. La soumission renvoie un numéro de tâche (\texttt{jobId}), un état et un chemin de reçu. Interroge l'état avec le numéro de tâche : tant que la tâche n'est pas terminée, elle renvoie les tables de notes avant et après correction ainsi que les mesures ; une fois réussie, récupère la livraison, qui remplace le clip par l'asset corrigé (l'ancien asset est conservé, car l'historique y fait encore référence). Interroger à nouveau ne crée pas une seconde proposition. Chaque ligne de la table des notes donne l'index, l'intervalle dans le clip (secondes), la hauteur détectée $\rightarrow$ hauteur MIDI cible, l'écart (cents) et si elle a été corrigée. S'il n'y a pas de projet actif lors de l'interrogation, la livraison reste en attente ; ouvre le projet et interroge à nouveau.
 
 Remarque : si la même piste possède déjà une liaison d'effet externe OpenTune, le pilote et l'effet sont des alternatives : une seconde correction est refusée. Une tâche de prédiction seule (\texttt{predictOnly}) n'a pas d'export à livrer.
+\subsection{Champs d'attributs de la note}
+Chaque note comporte 13 champs. La hauteur, la vélocité, la durée et le canal (ainsi que la position de départ) s'éditent dans cette fenêtre ; les autres ne s'écrivent que via MCP.
+\begin{center}
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\textbf{Champ} & \textbf{Éditable dans l'interface} & \textbf{Défaut} \\
+\texttt{id} & Non (identité) & — \\
+\texttt{start\_tick} & Oui : glisser / flèches & Position du clic \\
+\texttt{duration\_ticks} & Oui : glisser crayon, bord, Shift+$\leftarrow$/$\rightarrow$ & 960 ticks pour une nouvelle note \\
+\texttt{pitch} & Oui : glisser / flèches & Ligne de hauteur du clic \\
+\texttt{velocity} & Oui : piste de vélocité / champ numérique & 100 \\
+\texttt{channel} & Oui : clic droit Canal +1 / -1 & None = suit la piste \\
+\texttt{probability} & MCP uniquement & None = toujours déclenchée \\
+\texttt{ratchet} & MCP uniquement & None = 1 \\
+\texttt{micro\_timing\_ticks} & MCP uniquement & None = 0 \\
+\texttt{slide} & MCP uniquement & None \\
+\texttt{pitch\_bend\_curve} & MCP uniquement & Vide = aucun bend \\
+\texttt{syllable} & MCP uniquement & None \\
+\texttt{phonemes} & MCP uniquement & Vide \\
+\end{center}
 
 \section{Cartographie des sujets d'aide}
 

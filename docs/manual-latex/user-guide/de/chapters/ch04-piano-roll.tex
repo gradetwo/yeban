@@ -86,8 +86,8 @@ mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Blei
 
 \paragraph{Fünf Werkzeuge (Zifferntasten 1–5)}Die Rolle hat fünf Werkzeuge, umgeschaltet mit den Zifferntasten 1–5:
 \begin{itemize}
-  \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl.
-  \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge.
+  \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl. Ausnahme: Innerhalb von 6 px an der rechten Kante einer Note ändert das Ziehen ihre Länge statt sie zu verschieben; ein Doppelklick in leeren Raum zeichnet dort eine Note.
+  \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge. Eine neu gezeichnete Note dauert standardmäßig eine Viertelnote (960 Ticks), unabhängig vom aktuellen Raster; nur ihr Anfang wird ans Raster gerastet. Gibt es keine MIDI-Spur oder keinen Clip an dieser Position, wird automatisch eine(r) erstellt (die Statuszeile meldet es) und die Note hineingeschrieben; existiert am selben Ton und Tick bereits eine Note, wird die neue abgelehnt.
   \item 3 Schere: Klicken teilt eine Note an dieser Stelle in zwei.
   \item 4 Velocity: Auf den Velocity-Balken einer Note klicken, dann in der Velocity-Bahn darunter nach oben oder unten ziehen, um die Velocity zu ändern.
   \item 5 Radierer: Klicken auf eine Note löscht sie; über eine Reihe von Noten wischen löscht sie auf einmal, in einem einzigen Commit.
@@ -105,7 +105,7 @@ bestehenden Auswahl hinzugefügt — bereits ausgewählte Noten bleiben ausgewä
 Das Rechteck darf bis in die Velocity-Bahn unten gezogen werden, aber nur Noten im
 aktuell sichtbaren Tonhöhenfenster werden erfasst; Tonhöhen außerhalb des Fensters
 werden nie ausgewählt, auch wenn das Rechteck sie überdeckt. Ein Klick in den leeren
-Raum ohne Ziehen leert weiterhin die Auswahl.
+Raum ohne Ziehen leert weiterhin die Auswahl. Die Mindestlänge entspricht dem aktuellen Rasterschritt; bei ausgeschalteter Rastung beträgt sie 1 Tick. Beachten Sie die Ausnahme des Auswahlwerkzeugs: Ziehen innerhalb von 6 px an der rechten Kante einer Note ändert ihre Länge, Ziehen an jeder anderen Stelle verschiebt sie; mit dem Bleistift ändert Ziehen einer vorhandenen Note überall ihre Länge.
 
 Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, die sich mit dem Theme ändert; die Füllung bleibt unverändert und richtet sich weiterhin nach der Velocity. Shift/Cmd/Ctrl+Klick auf eine Note schaltet sie einzeln zur Auswahl hinzu oder aus ihr heraus; Cmd/Ctrl+A wählt alle Noten im aktuellen Piano-Roll-Bereich aus — die im aktuellen Roll-Viewport tatsächlich gezeichneten Noten (begrenzt sowohl durch das sichtbare Tonhöhenfenster als auch durch den horizontalen Zeit-Viewport).
 
@@ -165,6 +165,7 @@ In der unteren Velocity-Bahn hat jede Note einen senkrechten Balken, dessen Höh
 Velocity ist (die Anschlagstärke). Bei mehreren ausgewählten Noten ändert das Ziehen eines Velocity-Balkens die Velocity aller ausgewählten Noten auf einmal (ein Schritt Rückgängig); die Rolle zeigt die Balkenhöhen in Echtzeit als Vorschau. Doppelklick auf einen Balken stellt die Standard-Velocity 100 wieder her; neu gezeichnete Noten beginnen ebenfalls bei 100. Ein numerisches Velocity-Feld erlaubt die Eingabe eines genauen Werts. In der Velocity-Bahn bestimmt die Zeigerposition direkt die absolute Velocity, 0--127: Ziehen über die Bahn hinaus wird an den Endpunkten geklemmt (oben 127, unten 0); während des Ziehens zeigt die Rolle nur eine Vorschau der Balkenhöhe --- erst beim Loslassen wird das Projekt geschrieben. Das numerische Velocity-Feld und der barrierefreie (a11y) Zugang akzeptieren ebenfalls exakte Werte von 0--127. Der gezogene Balken übernimmt den absoluten Wert aus der Zeigerposition; die anderen ausgewählten Noten bewegen sich um dasselbe Delta, behalten ihre Velocity-Unterschiede und werden jeweils auf 0--127 geklemmt. Die ganze Auswahl ändert sich nur, wenn der gezogene Balken zur Auswahl gehört; andernfalls ändert sich nur die gezogene Note. Sind mehrere Noten ausgewählt und gehört der doppelgeklickte Balken zur Auswahl, stellt ein Doppelklick die ganze Auswahl auf die Standard-Velocity 100 zurück. Bei Velocity 0 ist die Balkenhöhe 0 und der Balken kann nicht angeklickt werden; geben Sie über das numerische Velocity-Feld einen Wert über 0 ein. Das numerische Velocity-Feld wirkt jeweils nur auf eine Note; wählen Sie bei mehreren ausgewählten Noten zuerst nur eine aus oder passen Sie per Ziehen an.
 
 Das Ziehen einer Velocity-Säule einer Mehrfachauswahl setzt die Gruppe nicht auf den absoluten Zeigerwert: Die Gruppe folgt dem Delta der gezogenen Säule, je Note auf 0--127 begrenzt, sodass eine ungleichmäßige Auswahl ungleichmäßig bleibt und nur an den Endpunkten flach wird; eine einzelne Säule folgt weiterhin absolut der Zeigerposition. Eine auf Velocity 0 gezogene Säule ist in der Spur nicht mehr treffbar und lässt sich nicht zurückziehen; Wiederherstellung über das Velocity-Zahlenfeld, Doppelklick auf den Standardwert 100 oder Rückgängig. Der Velocity-Jitter des Humanisierens ist auf mindestens 1 begrenzt und jittert nie auf 0, anders als das Ziehen, das 0 erreichen kann.
+\paragraph{MIDI-Kanal}Klicken Sie mit der rechten Maustaste auf eine ausgewählte Note und wählen Sie Kanal +1 / Kanal -1, um ihren MIDI-Kanal schrittweise um 1 zu ändern, innerhalb von 0--15; an der Grenze bleibt er stehen und eine Meldung weist darauf hin. Eine Note, deren Kanal nie gesetzt wurde, hat keinen und folgt der Spur. Die Statuszeile zeigt den aktuellen Kanal (oder dass er der Spur folgt) und erinnert daran, dass er per Rechtsklick geändert werden kann.
 
 \subsection{Quantisieren und Humanisieren}
 
@@ -285,6 +286,33 @@ Ablauf: Nach dem Einreichen läuft die Korrektur in einem Hintergrund-Thread; h�
 Hinweis: Wenn dieselbe Spur bereits eine OpenTune-Bindung für externe Effekte hat, sind Treiber und Effekt Alternativen --- eine zweite Korrektur wird abgelehnt. Ein Nur-Vorhersage-Auftrag (\texttt{predictOnly}) hat keinen Export zur Auslieferung.
 
 d ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht
+
+\subsection{Notenattributfelder}
+
+Jede Note hat 13 Felder. Tonhöhe, Velocity, Länge und Kanal (sowie die Startposition) lassen sich in diesem Fenster bearbeiten; die übrigen nur per MCP.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.30\textwidth}p{0.38\textwidth}p{0.24\textwidth}@{}}
+\hline
+\textbf{Feld} & \textbf{In der GUI editierbar} & \textbf{Standard} \\
+\hline
+\texttt{id} & Nein (Identität) & — \\
+\texttt{start\_tick} & Ja: Ziehen / Pfeiltasten & Geklickte Position \\
+\texttt{duration\_ticks} & Ja: Bleistiftziehen, Kantenziehen, Shift+$\leftarrow$/$\rightarrow$ & 960 Ticks bei neuer Note \\
+\texttt{pitch} & Ja: Ziehen / Pfeiltasten & Geklickte Tonhöhenzeile \\
+\texttt{velocity} & Ja: Velocity-Bahn / Zahlenfeld & 100 \\
+\texttt{channel} & Ja: Rechtsklick Kanal +1 / -1 & None = folgt der Spur \\
+\texttt{probability} & Nur MCP & None = löst immer aus \\
+\texttt{ratchet} & Nur MCP & None = 1 \\
+\texttt{micro\_timing\_ticks} & Nur MCP & None = 0 \\
+\texttt{slide} & Nur MCP & None \\
+\texttt{pitch\_bend\_curve} & Nur MCP & Leer = kein Bend \\
+\texttt{syllable} & Nur MCP & None \\
+\texttt{phonemes} & Nur MCP & Leer \\
+\hline
+\end{tabular}
+\end{center}
 
 \section{Zuordnung der Hilfethemen}
 
