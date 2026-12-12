@@ -178,6 +178,18 @@ trim 文本框直接显示并可编辑 \texttt{input\_gain\_db}（高通级之�
 \end{enumerate}
 \end{exercise}
 
+\subsection{电平柱与推子的读数口径}
+
+\begin{itemize}
+  \item \textbf{柱高是线性映射，不是“接近上限”的百分比}：柱高把峰值 dBFS 在 $-120\ldots\,0$ 之间线性映射到 $0\ldots\,1$（\texttt{meters.rs} 的 \texttt{peak\_fraction}，下限即引擎的 \texttt{SILENCE\_FLOOR\_DBFS}）。$-120$ 及以下恒贴底，$0$ 及以上恒顶满，所以柱高一格不等于某个分贝数，不能拿柱高反推 dB。
+  \item \textbf{颜色阈值分属三个部件，不要混用}：LED 表在 $0.65$ 由绿转琥珀、$0.85$ 转红（\texttt{led\_meter.slint}）；通道条与总线表的告警线是 $0.8$（\texttt{lower\_dock.slint}、\texttt{left\_panel.slint}）；监听控制室主控柱更早变色，$0.85$ 告警红、$0.70$ 警示金（\texttt{control\_room.slint}）。
+  \item \textbf{推子细调}：拖拽时按住 Shift，位移按 $0.1$ 系数缩放（\texttt{fader.slint} 的 \texttt{fine-factor}）。
+  \item \textbf{键盘步进}：$\uparrow$/$\downarrow$ 每档 $0.1$ dB，PageUp/PageDown 走大步（\texttt{tracks\_mixer.rs} 的 \texttt{FADER\_A11Y\_STEP\_DB} 与 \texttt{stepped\_fader\_db}）；落值统一量化到 $0.1$ dB，与界面一位小数同精度。
+  \item \textbf{数值直填}：通道条的 dB 读数可点开文本输入直接键入（\texttt{on\_mixer\_fader\_text}）；越界值被拒（\texttt{GainOutOfRange}），不会静默夹到端点。
+\item \textbf{表头动力学}：峰值保持按每秒 $20$ dB 回落（\texttt{yeban-dsp/src/meter.rs} 的默认峰值释放速率）；RMS 是一阶低通，时间常数 $\tau=300$ ms，之后开方（\texttt{yeban-engine/src/meter.rs}）。默认检测器按每秒 $375$ 个量子建台，改采样率只换每秒量子数，不换这两条时间口径。
+\end{itemize}
+
+
 \section{本章与帮助主题的映射}
 
 \begin{table}[htbp]

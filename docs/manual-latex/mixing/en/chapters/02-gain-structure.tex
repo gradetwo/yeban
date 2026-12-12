@@ -197,6 +197,18 @@ level is determined by the source, the device chain, and the fader together.
 \end{enumerate}
 \end{exercise}
 
+\subsection{How to Read Meters and Faders}
+
+\begin{itemize}
+  \item \textbf{Bar height is a linear map, not a percentage of the ceiling.} The bar maps peak dBFS linearly from $-120$ to $0$ onto $0$ to $1$ (\texttt{peak\_fraction} in \texttt{meters.rs}; the floor is the engine's \texttt{SILENCE\_FLOOR\_DBFS}). At or below $-120$ it pins at the bottom, at or above $0$ it pins at the top, so one unit of bar height is not a fixed number of decibels and you cannot read dB back off the bar.
+  \item \textbf{The colour thresholds belong to three different widgets; do not merge them.} The LED meter turns from green to amber at $0.65$ and to red at $0.85$ (\texttt{led\_meter.slint}); channel strips and bus meters warn at $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}); the Control Room master bar changes earlier, alert red at $0.85$ and warning gold at $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Fine adjustment}: hold Shift while dragging; the travel is scaled by a $0.1$ factor (\texttt{fine-factor} in \texttt{fader.slint}).
+  \item \textbf{Keyboard steps}: $\uparrow$/$\downarrow$ move $0.1$ dB per press and PageUp/PageDown take a larger step (\texttt{FADER\_A11Y\_STEP\_DB} and \texttt{stepped\_fader\_db} in \texttt{tracks\_mixer.rs}); every write is quantised to $0.1$ dB, the same precision the strip shows.
+  \item \textbf{Typing a value}: click the dB readout on the strip to open a text field and type a number (\texttt{on\_mixer\_fader\_text}); an out-of-range value is rejected (\texttt{GainOutOfRange}) and is never silently clamped to the endpoint.
+\item \textbf{Meter ballistics}: the peak hold falls back at $20$ dB per second (the default peak release rate in \texttt{yeban-dsp/src/meter.rs}); the RMS value is a one-pole low-pass with $\tau=300$\,ms, then square-rooted (\texttt{yeban-engine/src/meter.rs}). The default detector is built for $375$ quanta per second; changing the sample rate changes the quanta rate, not these two time constants.
+\end{itemize}
+
+
 \section{Help-topic mapping for this chapter}
 
 \begin{table}[htbp]

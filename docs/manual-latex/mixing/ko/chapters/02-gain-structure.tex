@@ -197,6 +197,18 @@ EQ와 별개이다.
 \end{enumerate}
 \end{exercise}
 
+\subsection{레벨 미터와 페이더 읽기}
+
+\begin{itemize}
+  \item \textbf{막대 높이는 선형 매핑이며 상한 대비 백분율이 아닙니다.} 막대는 피크 dBFS 를 $-120$ 에서 $0$ 까지 $0$ 에서 $1$ 로 선형 매핑합니다(\texttt{meters.rs} 의 \texttt{peak\_fraction}, 하한은 엔진의 \texttt{SILENCE\_FLOOR\_DBFS}). $-120$ 이하에서는 항상 바닥, $0$ 이상에서는 항상 꼭대기에 붙으므로 막대 한 칸은 정해진 데시벨 값이 아니고, 막대에서 dB 를 역산할 수 없습니다.
+  \item \textbf{색 임계값은 세 부품에 나뉘어 있습니다. 섞지 마세요.} LED 미터는 $0.65$ 에서 초록에서 호박색, $0.85$ 에서 빨강으로 바뀝니다(\texttt{led\_meter.slint}). 채널 스트립과 버스 미터는 $0.8$ 에서 경고(\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}). Control Room 마스터 막대는 더 일찍 반응해 $0.85$ 경고 빨강, $0.70$ 주의 금색(\texttt{control\_room.slint}).
+  \item \textbf{미세 조정}: 드래그 중 Shift 를 누르면 이동량이 $0.1$ 배로 줄어듭니다(\texttt{fader.slint} 의 \texttt{fine-factor}).
+  \item \textbf{키보드 스텝}: $\uparrow$/$\downarrow$ 는 한 번에 $0.1$ dB, PageUp/PageDown 은 더 큰 스텝(\texttt{tracks\_mixer.rs} 의 \texttt{FADER\_A11Y\_STEP\_DB} 와 \texttt{stepped\_fader\_db}). 기록되는 값은 항상 $0.1$ dB 로 양자화되어 스트립 표시와 같은 정밀도입니다.
+  \item \textbf{값 직접 입력}: 스트립의 dB 표시를 클릭하면 텍스트 입력이 열려 숫자를 넣을 수 있습니다(\texttt{on\_mixer\_fader\_text}). 범위를 벗어난 값은 거부되며(\texttt{GainOutOfRange}) 조용히 끝값으로 잘리지 않습니다.
+\item \textbf{미터 발리스틱스}: 피크 홀드는 초당 $20$ dB 로 내려갑니다(\texttt{yeban-dsp/src/meter.rs} 의 기본 피크 해제 속도). RMS 값은 시정수 $\tau=300$ ms 의 1차 저역 통과를 거친 뒤 제곱근을 취합니다(\texttt{yeban-engine/src/meter.rs}). 기본 검출기는 초당 $375$ 퀀텀으로 구성되며, 샘플레이트를 바꾸면 퀀텀 수만 달라지고 이 두 시정수는 그대로입니다.
+\end{itemize}
+
+
 \section{이 장의 도움말 주제 매핑}
 
 \begin{table}[htbp]

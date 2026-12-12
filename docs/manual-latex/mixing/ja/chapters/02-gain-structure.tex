@@ -157,6 +157,18 @@ EQ の段はシェイピング EQ の後、ローパスの前に位置し、そ�
 \end{enumerate}
 \end{exercise}
 
+\subsection{レベルメーターとフェーダーの読み方}
+
+\begin{itemize}
+  \item \textbf{バーの高さは線形写像であり、上限に対する百分率ではありません。} バーはピーク dBFS を $-120$ から $0$ まで $0$ から $1$ へ線形に写します（\texttt{meters.rs} の \texttt{peak\_fraction}、下限はエンジンの \texttt{SILENCE\_FLOOR\_DBFS}）。$-120$ 以下は常に下限、$0$ 以上は常に上限に張り付くので、バーの一目盛りは決まったデシベル数ではなく、バーから dB を逆算できません。
+  \item \textbf{色のしきい値は三つの部品に分かれています。混同しないでください。} LED メーターは $0.65$ で緑から琥珀、$0.85$ で赤に変わります（\texttt{led\_meter.slint}）。チャンネルストリップとバスのメーターは $0.8$ で警告（\texttt{lower\_dock.slint}、\texttt{left\_panel.slint}）。Control Room のマスターバーはより早く、$0.85$ で警告赤、$0.70$ で注意金（\texttt{control\_room.slint}）。
+  \item \textbf{微調整}: ドラッグ中に Shift を押すと移動量が $0.1$ 倍に縮みます（\texttt{fader.slint} の \texttt{fine-factor}）。
+  \item \textbf{キーボード刻み}: $\uparrow$/$\downarrow$ は 1 回 $0.1$ dB、PageUp/PageDown はより大きい刻み（\texttt{tracks\_mixer.rs} の \texttt{FADER\_A11Y\_STEP\_DB} と \texttt{stepped\_fader\_db}）。書き込み値は常に $0.1$ dB に量子化され、ストリップ表示と同じ精度になります。
+  \item \textbf{数値の直接入力}: ストリップの dB 表示をクリックするとテキスト欄が開き、数値を打ち込めます（\texttt{on\_mixer\_fader\_text}）。範囲外の値は拒否され（\texttt{GainOutOfRange}）、端に黙って丸められることはありません。
+\item \textbf{メーターのバリスティクス}：ピークホールドは毎秒 $20$ dB で戻ります（\texttt{yeban-dsp/src/meter.rs} の既定のピーク解放速度）。RMS は一次低域通過フィルタ（時定数 $\tau=300$ ms）を通したあと平方根を取ります（\texttt{yeban-engine/src/meter.rs}）。既定の検出器は毎秒 $375$ 量子で構成され、サンプルレートを変えると量子数が変わるだけで、この二つの時定数は変わりません。
+\end{itemize}
+
+
 \section{この章のヘルプトピック対応}
 
 \begin{table}[htbp]

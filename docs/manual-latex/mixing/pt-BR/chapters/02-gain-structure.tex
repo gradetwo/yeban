@@ -209,6 +209,18 @@ cadeia de dispositivos e pelo fader juntos.
 \end{enumerate}
 \end{exercise}
 
+\subsection{Como ler medidores e faders}
+
+\begin{itemize}
+  \item \textbf{A altura da barra e um mapeamento linear, nao uma porcentagem do teto.} A barra mapeia o pico em dBFS de $-120$ a $0$ linearmente em $0$ a $1$ (\texttt{peak\_fraction} em \texttt{meters.rs}; o piso e o \texttt{SILENCE\_FLOOR\_DBFS} do motor). Em $-120$ ou abaixo fica no fundo, em $0$ ou acima fica no topo: uma divisao da barra nao vale um numero fixo de decibeis e nao se deduz o dB a partir dela.
+  \item \textbf{Os limites de cor pertencem a tres componentes diferentes; nao os misture.} O medidor LED passa de verde para ambar em $0.65$ e para vermelho em $0.85$ (\texttt{led\_meter.slint}); a tira de canal e os medidores de bus alertam em $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}); a barra do master no Control Room muda antes, alerta vermelho em $0.85$ e aviso dourado em $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Ajuste fino}: segure Shift ao arrastar; o deslocamento e escalado por um fator $0.1$ (\texttt{fine-factor} em \texttt{fader.slint}).
+  \item \textbf{Passos pelo teclado}: $\uparrow$/$\downarrow$ movem $0.1$ dB por toque e PageUp/PageDown dao um passo maior (\texttt{FADER\_A11Y\_STEP\_DB} e \texttt{stepped\_fader\_db} em \texttt{tracks\_mixer.rs}); toda escrita e quantizada em $0.1$ dB, a mesma precisao que a tira mostra.
+  \item \textbf{Digitar um valor}: clique na leitura de dB da tira para abrir um campo de texto e digite um numero (\texttt{on\_mixer\_fader\_text}); um valor fora da faixa e recusado (\texttt{GainOutOfRange}) e nunca e cortado em silencio no extremo.
+\item \textbf{Balistica do medidor}: a retencao de pico cai a $20$ dB por segundo (taxa de liberacao padrao em \texttt{yeban-dsp/src/meter.rs}); o valor RMS passa por um passa-baixa de primeira ordem com constante de tempo $\tau=300$\,ms e depois recebe raiz quadrada (\texttt{yeban-engine/src/meter.rs}). O detector padrao e construido para $375$ quanta por segundo; mudar a taxa de amostragem muda os quanta, nao estas duas constantes de tempo.
+\end{itemize}
+
+
 \section{Mapeamento de tópicos de ajuda deste capítulo}
 
 \begin{table}[htbp]

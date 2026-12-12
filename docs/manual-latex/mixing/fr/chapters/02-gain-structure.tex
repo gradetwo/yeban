@@ -159,6 +159,18 @@ Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un 
 \end{enumerate}
 \end{exercise}
 
+\subsection{Lire les vumètres et les faders}
+
+\begin{itemize}
+  \item \textbf{La hauteur de barre est une application lineaire, pas un pourcentage du plafond.} La barre applique le pic en dBFS de $-120$ a $0$ lineairement sur $0$ a $1$ (\texttt{peak\_fraction} dans \texttt{meters.rs} ; la borne basse est le \texttt{SILENCE\_FLOOR\_DBFS} du moteur). A $-120$ et en dessous elle reste collee en bas, a $0$ et au-dessus elle reste pleine en haut : une graduation de barre ne vaut pas un nombre fixe de decibels et on ne remonte pas au dB depuis la barre.
+  \item \textbf{Les seuils de couleur appartiennent a trois composants differents ; ne les fusionnez pas.} Le vumetre LED passe du vert a l'ambre a $0.65$ et au rouge a $0.85$ (\texttt{led\_meter.slint}) ; la tranche de voie et les vumetres de bus alertent a $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}) ; la barre du master en Control Room change plus tot, alerte rouge a $0.85$ et avertissement dore a $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Reglage fin} : maintenez Shift pendant le glissement ; le deplacement est mis a l'echelle par un facteur $0.1$ (\texttt{fine-factor} dans \texttt{fader.slint}).
+  \item \textbf{Pas au clavier} : $\uparrow$/$\downarrow$ font $0.1$ dB par appui, PageUp/PageDown font un pas plus grand (\texttt{FADER\_A11Y\_STEP\_DB} et \texttt{stepped\_fader\_db} dans \texttt{tracks\_mixer.rs}) ; chaque ecriture est quantifiee a $0.1$ dB, la precision affichee par la tranche.
+  \item \textbf{Saisie directe} : cliquez la valeur en dB de la tranche pour ouvrir un champ texte et tapez un nombre (\texttt{on\_mixer\_fader\_text}) ; une valeur hors plage est refusee (\texttt{GainOutOfRange}) et n'est jamais ramenee silencieusement a la borne.
+\item \textbf{Ballistique des vumetres} : la tenue de crete redescend de $20$ dB par seconde (taux de relachement par defaut dans \texttt{yeban-dsp/src/meter.rs}) ; la valeur RMS passe par un passe-bas du premier ordre de constante de temps $\tau=300$\,ms, puis une racine carree (\texttt{yeban-engine/src/meter.rs}). Le detecteur par defaut est construit pour $375$ quanta par seconde ; changer la frequence d'echantillonnage change le nombre de quanta, pas ces deux constantes de temps.
+\end{itemize}
+
+
 \section{Correspondance des rubriques d'aide pour ce chapitre}
 
 \begin{table}[htbp]

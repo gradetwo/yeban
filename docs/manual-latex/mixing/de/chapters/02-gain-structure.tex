@@ -157,6 +157,18 @@ vierbändigen formenden EQ in Kapitel~\ref{chap:eq}.
 \end{enumerate}
 \end{exercise}
 
+\subsection{Pegelanzeigen und Fader richtig lesen}
+
+\begin{itemize}
+  \item \textbf{Die Balkenhohe ist eine lineare Abbildung, kein Prozentwert bis zur Obergrenze.} Der Balken bildet den Spitzenwert in dBFS linear von $-120$ bis $0$ auf $0$ bis $1$ ab (\texttt{peak\_fraction} in \texttt{meters.rs}; die Untergrenze ist der \texttt{SILENCE\_FLOOR\_DBFS} der Engine). Bei $-120$ und darunter bleibt er unten, bei $0$ und daruber oben; ein Balkenschritt entspricht also keiner festen Dezibelzahl, und aus dem Balken lasst sich kein dB zuruckrechnen.
+  \item \textbf{Die Farbschwellen gehoren zu drei verschiedenen Bauteilen; nicht vermischen.} Das LED-Meter wechselt bei $0.65$ von Grun auf Amber und bei $0.85$ auf Rot (\texttt{led\_meter.slint}); Kanalzug und Bus-Meter warnen bei $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}); der Master-Balken im Control Room reagiert fruher, Alarm-Rot bei $0.85$, Warn-Gold bei $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Feinregelung}: Shift beim Ziehen halten; der Weg wird mit Faktor $0.1$ skaliert (\texttt{fine-factor} in \texttt{fader.slint}).
+  \item \textbf{Tastaturschritte}: $\uparrow$/$\downarrow$ um $0.1$ dB pro Druck, PageUp/PageDown um einen grosseren Schritt (\texttt{FADER\_A11Y\_STEP\_DB} und \texttt{stepped\_fader\_db} in \texttt{tracks\_mixer.rs}); jeder Schreibvorgang wird auf $0.1$ dB quantisiert, dieselbe Genauigkeit, die der Kanalzug anzeigt.
+  \item \textbf{Wert eintippen}: Klicken Sie die dB-Anzeige im Kanalzug an, um ein Textfeld zu offnen und eine Zahl zu tippen (\texttt{on\_mixer\_fader\_text}); ein Wert ausserhalb des Bereichs wird abgelehnt (\texttt{GainOutOfRange}) und nie stillschweigend auf den Endpunkt geklemmt.
+\item \textbf{Meter-Ballistik}: Die Spitzenhaltung fallt mit $20$ dB pro Sekunde zuruck (Standard-Rücklauf in \texttt{yeban-dsp/src/meter.rs}); der RMS-Wert lauft durch einen Tiefpass erster Ordnung mit Zeitkonstante $\tau=300$\,ms und wird dann radiziert (\texttt{yeban-engine/src/meter.rs}). Der Standarddetektor ist fur $375$ Quanten pro Sekunde ausgelegt; eine andere Abtastrate andert die Quantenrate, nicht diese beiden Zeitkonstanten.
+\end{itemize}
+
+
 \section{Zuordnung der Hilfethemen für dieses Kapitel}
 
 \begin{table}[htbp]

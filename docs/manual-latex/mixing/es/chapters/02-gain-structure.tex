@@ -158,6 +158,18 @@ bandas del capítulo~\ref{chap:eq}.
 \end{enumerate}
 \end{exercise}
 
+\subsection{Como leer medidores y faders}
+
+\begin{itemize}
+  \item \textbf{La altura de la barra es una aplicacion lineal, no un porcentaje del techo.} La barra aplica el pico en dBFS de $-120$ a $0$ linealmente sobre $0$ a $1$ (\texttt{peak\_fraction} en \texttt{meters.rs}; el limite inferior es el \texttt{SILENCE\_FLOOR\_DBFS} del motor). En $-120$ o menos se queda abajo, en $0$ o mas se queda arriba: una division de barra no equivale a una cifra fija de decibelios y no se puede deducir el dB desde la barra.
+  \item \textbf{Los umbrales de color pertenecen a tres componentes distintos; no los mezcles.} El medidor LED pasa de verde a ambar en $0.65$ y a rojo en $0.85$ (\texttt{led\_meter.slint}); la tira de canal y los medidores de bus avisan en $0.8$ (\texttt{lower\_dock.slint}, \texttt{left\_panel.slint}); la barra del master en Control Room cambia antes, alerta roja en $0.85$ y aviso dorado en $0.70$ (\texttt{control\_room.slint}).
+  \item \textbf{Ajuste fino}: mantén Shift mientras arrastras; el recorrido se escala por un factor $0.1$ (\texttt{fine-factor} en \texttt{fader.slint}).
+  \item \textbf{Pasos de teclado}: $\uparrow$/$\downarrow$ mueven $0.1$ dB por pulsacion y PageUp/PageDown dan un paso mayor (\texttt{FADER\_A11Y\_STEP\_DB} y \texttt{stepped\_fader\_db} en \texttt{tracks\_mixer.rs}); cada escritura se cuantiza a $0.1$ dB, la misma precision que muestra la tira.
+  \item \textbf{Escribir un valor}: haz clic en la lectura de dB de la tira para abrir un campo de texto y teclear un numero (\texttt{on\_mixer\_fader\_text}); un valor fuera de rango se rechaza (\texttt{GainOutOfRange}) y nunca se recorta en silencio al extremo.
+\item \textbf{Balistica del medidor}: la retencion de pico cae a $20$ dB por segundo (tasa de liberacion por defecto en \texttt{yeban-dsp/src/meter.rs}); el valor RMS pasa por un paso bajo de primer orden con constante de tiempo $\tau=300$\,ms y luego se le aplica la raiz cuadrada (\texttt{yeban-engine/src/meter.rs}). El detector por defecto se construye para $375$ quanta por segundo; cambiar la frecuencia de muestreo cambia los quanta, no estas dos constantes de tiempo.
+\end{itemize}
+
+
 \section{Mapa de temas de ayuda de este capítulo}
 
 \begin{table}[htbp]
