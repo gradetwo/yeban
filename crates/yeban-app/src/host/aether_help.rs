@@ -2569,15 +2569,15 @@ pub fn wire_aether_actions(
                     let Some((asset_hash, sample_rate, start_tick, duration_ticks, clip_name)) =
                         clip_info
                     else {
-                        report_notice(&ui, "当前轨没有可润色的音频片段", true);
+                        report_notice(&ui, "当前轨没有可去噪的音频片段", true);
                         return;
                     };
                     let Some(raw_bytes) = port.asset_bytes_shared(&asset_hash) else {
-                        report_notice(&ui, "未在资产池中找到音频字节，无法润色", true);
+                        report_notice(&ui, "未在资产池中找到音频字节，无法去噪", true);
                         return;
                     };
                     let Ok(decoded) = yeban_decode::decode_bytes(&raw_bytes, &yeban_decode::DecodeOptions::default()) else {
-                        report_notice(&ui, "音频解码失败，无法执行人声润色", true);
+                        report_notice(&ui, "音频解码失败，无法执行人声去噪", true);
                         return;
                     };
                     let ch = usize::from(decoded.channels().max(1));
@@ -2611,7 +2611,7 @@ pub fn wire_aether_actions(
                     })()
                     .is_ok();
                     if !encode_ok || wav_bytes.is_empty() {
-                        report_notice(&ui, "人声润色 WAV 写回失败", true);
+                        report_notice(&ui, "人声去噪 WAV 写回失败", true);
                         return;
                     }
                     let new_hash = yeban_model::AssetHash::of_bytes(&wav_bytes);
@@ -2628,7 +2628,7 @@ pub fn wire_aether_actions(
                         yeban_model::Op::AddClip {
                             clip: yeban_model::ClipPoolEntry {
                                 id: new_clip_id,
-                                name: format!("{clip_name} (润色)"),
+                                name: format!("{clip_name} (去噪)"),
                                 content: yeban_model::ClipContent::Audio {
                                     asset: new_hash,
                                     gain_db: 0.0,
@@ -2645,15 +2645,13 @@ pub fn wire_aether_actions(
                             placement: new_placement,
                         },
                     ];
-                    if port.commit_ops(now_ms(), "人声润色并写回片段", ops).is_ok() {
+                    if port.commit_ops(now_ms(), "人声去噪并写回片段", ops).is_ok() {
                         refresh_undo_window(&ui, &port, true);
                         report_notice(
                             &ui,
                             &format!(
-                                "人声润色完成并写回：{} 采样、{} 个气口、{} 个逐音符 EQ",
-                                report.gated_samples,
-                                report.breath_spans,
-                                report.eq_applied_bands
+                                "人声去噪完成并写回：{} 采样（仅噪声门，气口/EQ 未处理）",
+                                report.gated_samples
                             ),
                             false,
                         );
