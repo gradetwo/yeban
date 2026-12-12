@@ -139,6 +139,9 @@ msgstr "Arquivo"
 msgid "打开 / 恢复工程..."
 msgstr "Abrir / restaurar projeto..."
 
+msgid "打开 / 恢复工程... (Cmd/Ctrl+O)"
+msgstr "Abrir / restaurar projeto... (Cmd/Ctrl+O)"
+
 msgid "保存工程 (Cmd/Ctrl+S)"
 msgstr "Salvar projeto (Cmd/Ctrl+S)"
 
@@ -187,6 +190,9 @@ msgstr "Refazer (Cmd/Ctrl+Shift+Z)"
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Máquina do tempo do arranjo (Undo Tree)..."
 
+msgid "编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"
+msgstr "Máquina do tempo do arranjo (Undo Tree)... (Cmd/Ctrl+Shift+H)"
+
 msgid "复制片段 (Cmd/Ctrl+C)"
 msgstr "Copiar clip (Cmd/Ctrl+C)"
 
@@ -219,6 +225,9 @@ msgstr "Humanizar notas..."
 
 msgid "AI 编曲提案抽屉 (Musical PR)..."
 msgstr "Gaveta de propostas de arranjo por IA (Musical PR)..."
+
+msgid "AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"
+msgstr "Gaveta de propostas de arranjo por IA (Musical PR)... (Cmd/Ctrl+Alt+A)"
 
 msgid "轨道"
 msgstr "Faixa"
@@ -306,6 +315,9 @@ msgstr "Redefinir o fader master para 0 dB"
 msgid "显隐 监听控制室 (Control Room)"
 msgstr "Mostrar/ocultar a sala de controle (Control Room)"
 
+msgid "显隐 监听控制室 (Control Room) (F4)"
+msgstr "Mostrar/ocultar a sala de controle (Control Room) (F4)"
+
 msgid "视图"
 msgstr "Exibir"
 
@@ -326,6 +338,9 @@ msgstr "Pilha de dispositivos (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximizar/restaurar o console inferior"
+
+msgid "最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"
+msgstr "Maximizar/restaurar o console inferior (Cmd/Ctrl+Alt+M)"
 
 msgid "显隐左侧通道检查器 (I)"
 msgstr "Mostrar/ocultar o inspetor de canal esquerdo (I)"

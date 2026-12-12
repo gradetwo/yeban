@@ -139,6 +139,9 @@ msgstr "ファイル"
 msgid "打开 / 恢复工程..."
 msgstr "プロジェクトを開く／復元…"
 
+msgid "打开 / 恢复工程... (Cmd/Ctrl+O)"
+msgstr "プロジェクトを開く／復元… (Cmd/Ctrl+O)"
+
 msgid "保存工程 (Cmd/Ctrl+S)"
 msgstr "プロジェクトを保存 (Cmd/Ctrl+S)"
 
@@ -187,6 +190,9 @@ msgstr "やり直し (Cmd/Ctrl+Shift+Z)"
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "アレンジ版タイムマシン (Undo Tree)..."
 
+msgid "编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"
+msgstr "アレンジ版タイムマシン (Undo Tree)… (Cmd/Ctrl+Shift+H)"
+
 msgid "复制片段 (Cmd/Ctrl+C)"
 msgstr "クリップをコピー (Cmd/Ctrl+C)"
 
@@ -219,6 +225,9 @@ msgstr "ノートをヒューマナイズ…"
 
 msgid "AI 编曲提案抽屉 (Musical PR)..."
 msgstr "AIアレンジ提案ドロワー (Musical PR)…"
+
+msgid "AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"
+msgstr "AIアレンジ提案ドロワー (Musical PR)… (Cmd/Ctrl+Alt+A)"
 
 msgid "轨道"
 msgstr "トラック"
@@ -306,6 +315,9 @@ msgstr "マスターバスフェーダーを0 dBへ"
 msgid "显隐 监听控制室 (Control Room)"
 msgstr "コントロールルーム表示切替"
 
+msgid "显隐 监听控制室 (Control Room) (F4)"
+msgstr "コントロールルーム表示切替 (F4)"
+
 msgid "视图"
 msgstr "表示"
 
@@ -326,6 +338,9 @@ msgstr "デバイススタック (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "下部コンソールを最大化／復元"
+
+msgid "最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"
+msgstr "下部コンソールを最大化／復元 (Cmd/Ctrl+Alt+M)"
 
 msgid "显隐左侧通道检查器 (I)"
 msgstr "左チャンネルインスペクター表示切替 (I)"

@@ -139,6 +139,9 @@ msgstr "Datei"
 msgid "打开 / 恢复工程..."
 msgstr "Projekt öffnen / wiederherstellen..."
 
+msgid "打开 / 恢复工程... (Cmd/Ctrl+O)"
+msgstr "Projekt öffnen / wiederherstellen... (Cmd/Ctrl+O)"
+
 msgid "保存工程 (Cmd/Ctrl+S)"
 msgstr "Projekt speichern (Cmd/Ctrl+S)"
 
@@ -187,6 +190,9 @@ msgstr "Wiederholen (Cmd/Ctrl+Shift+Z)"
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Arrangement-Zeitmaschine (Undo-Tree)..."
 
+msgid "编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"
+msgstr "Arrangement-Zeitmaschine (Undo-Tree)... (Cmd/Ctrl+Shift+H)"
+
 msgid "复制片段 (Cmd/Ctrl+C)"
 msgstr "Clip kopieren (Cmd/Ctrl+C)"
 
@@ -219,6 +225,9 @@ msgstr "Noten humanisieren..."
 
 msgid "AI 编曲提案抽屉 (Musical PR)..."
 msgstr "KI-Arrangement-Vorschläge (Musical PR)..."
+
+msgid "AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"
+msgstr "KI-Arrangement-Vorschläge (Musical PR)... (Cmd/Ctrl+Alt+A)"
 
 msgid "轨道"
 msgstr "Spur"
@@ -306,6 +315,9 @@ msgstr "Master-Fader auf 0 dB zurücksetzen"
 msgid "显隐 监听控制室 (Control Room)"
 msgstr "Control Room ein-/ausblenden"
 
+msgid "显隐 监听控制室 (Control Room) (F4)"
+msgstr "Control Room ein-/ausblenden (F4)"
+
 msgid "视图"
 msgstr "Ansicht"
 
@@ -326,6 +338,9 @@ msgstr "Geräte-Stapel (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Untere Konsole maximieren / wiederherstellen"
+
+msgid "最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"
+msgstr "Untere Konsole maximieren / wiederherstellen (Cmd/Ctrl+Alt+M)"
 
 msgid "显隐左侧通道检查器 (I)"
 msgstr "Linken Kanal-Inspektor ein-/ausblenden (I)"

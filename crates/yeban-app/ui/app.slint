@@ -1613,7 +1613,7 @@ export component MainWindow inherits Window {
             title: @tr("文件");
             MenuItem { title: @tr("新建空白工程 (Cmd/Ctrl+N)"); activated => { root.command-execute("file-new"); } }
             MenuItem { title: @tr("从模板新建..."); activated => { root.command-execute("file-new-from-template"); } }
-            MenuItem { title: @tr("打开 / 恢复工程..."); activated => { root.command-execute("file-open"); } }
+            MenuItem { title: @tr("打开 / 恢复工程... (Cmd/Ctrl+O)"); activated => { root.command-execute("file-open"); } }
             MenuItem { title: @tr("保存工程 (Cmd/Ctrl+S)"); activated => { root.command-execute("file-save"); } }
             MenuItem { title: @tr("另存为 (Cmd/Ctrl+Shift+S)"); activated => { root.command-execute("file-save-as"); } }
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
@@ -1650,7 +1650,7 @@ export component MainWindow inherits Window {
             title: @tr("编辑");
             MenuItem { title: @tr("撤销上一步 (Cmd/Ctrl+Z)"); enabled: root.undo-can-undo; activated => { root.command-execute("undo-step"); } }
             MenuItem { title: @tr("重做 (Cmd/Ctrl+Shift+Z)"); enabled: root.undo-can-redo; activated => { root.command-execute("redo-step"); } }
-            MenuItem { title: @tr("编曲版本时光机 (Undo Tree)..."); activated => { root.command-execute("toggle-undo-tree"); } }
+            MenuItem { title: @tr("编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"); activated => { root.command-execute("toggle-undo-tree"); } }
             MenuSeparator {}
             MenuItem {
                 title: root.selected-note-count > 0
@@ -1695,7 +1695,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("鼓机步进网格 (Pattern)..."); activated => { root.command-execute("open-drum-pattern"); } }
             MenuItem { title: @tr("音高校正 (OTCP)..."); activated => { root.command-execute("open-otcp"); } }
             MenuSeparator {}
-            MenuItem { title: @tr("AI 编曲提案抽屉 (Musical PR)..."); activated => { root.command-execute("toggle-musical-pr"); } }
+            MenuItem { title: @tr("AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"); activated => { root.command-execute("toggle-musical-pr"); } }
         }
         Menu {
             title: @tr("轨道");
@@ -1733,7 +1733,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("打开底部 设备机架 (D / F9)"); activated => { root.command-execute("tab-devices"); } }
             MenuSeparator {}
             MenuItem { title: @tr("主控推子归 0 dB"); activated => { root.command-execute("master-reset-fader"); } }
-            MenuItem { title: @tr("显隐 监听控制室 (Control Room)"); activated => { root.command-execute("toggle-control-room"); } }
+            MenuItem { title: @tr("显隐 监听控制室 (Control Room) (F4)"); activated => { root.command-execute("toggle-control-room"); } }
             MenuSeparator {}
             MenuItem { title: @tr("声像归中"); activated => { root.command-execute("mixer-pan-center"); } }
             MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("insert-eq"); } }
@@ -1749,7 +1749,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("路由图"); activated => { root.command-execute("tab-routing"); } }
             MenuItem { title: @tr("全曲总览 Fit Arrangement (Shift+Z)"); activated => { root.command-execute("zoom-to-fit"); } }
             MenuSeparator {}
-            MenuItem { title: @tr("最大化/还原底部控制台"); activated => { root.command-execute("toggle-maximize-dock"); } }
+            MenuItem { title: @tr("最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"); activated => { root.command-execute("toggle-maximize-dock"); } }
             MenuItem { title: @tr("显隐左侧通道检查器 (I)"); activated => { root.command-execute("toggle-inspector"); } }
             MenuItem { title: @tr("打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"); activated => { root.command-execute("toggle-browser"); } }
             MenuItem { title: @tr("显隐 Clip 激发矩阵"); activated => { root.command-execute("toggle-clip-matrix"); } }

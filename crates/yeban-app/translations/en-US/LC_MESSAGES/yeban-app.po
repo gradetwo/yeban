@@ -139,6 +139,9 @@ msgstr "File"
 msgid "打开 / 恢复工程..."
 msgstr "Open / Restore Project..."
 
+msgid "打开 / 恢复工程... (Cmd/Ctrl+O)"
+msgstr "Open / Restore Project... (Cmd/Ctrl+O)"
+
 msgid "保存工程 (Cmd/Ctrl+S)"
 msgstr "Save Project (Cmd/Ctrl+S)"
 
@@ -187,6 +190,9 @@ msgstr "Redo (Cmd/Ctrl+Shift+Z)"
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Arrangement Time Machine (Undo Tree)..."
 
+msgid "编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"
+msgstr "Arrangement Time Machine (Undo Tree)... (Cmd/Ctrl+Shift+H)"
+
 msgid "复制片段 (Cmd/Ctrl+C)"
 msgstr "Copy Clip (Cmd/Ctrl+C)"
 
@@ -219,6 +225,9 @@ msgstr "Humanize Notes..."
 
 msgid "AI 编曲提案抽屉 (Musical PR)..."
 msgstr "AI Arrangement Proposals (Musical PR)..."
+
+msgid "AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"
+msgstr "AI Arrangement Proposals (Musical PR)... (Cmd/Ctrl+Alt+A)"
 
 msgid "轨道"
 msgstr "Track"
@@ -306,6 +315,9 @@ msgstr "Reset Master Fader to 0 dB"
 msgid "显隐 监听控制室 (Control Room)"
 msgstr "Toggle Control Room"
 
+msgid "显隐 监听控制室 (Control Room) (F4)"
+msgstr "Toggle Control Room (F4)"
+
 msgid "视图"
 msgstr "View"
 
@@ -326,6 +338,9 @@ msgstr "Device Stack (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximize / Restore Lower Console"
+
+msgid "最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"
+msgstr "Maximize / Restore Lower Console (Cmd/Ctrl+Alt+M)"
 
 msgid "显隐左侧通道检查器 (I)"
 msgstr "Toggle Left Channel Inspector (I)"

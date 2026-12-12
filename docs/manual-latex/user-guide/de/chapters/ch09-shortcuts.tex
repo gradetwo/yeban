@@ -49,6 +49,8 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Cmd/Ctrl+O] Projekt öffnen.
   \item[Cmd/Ctrl+S] Projekt speichern; Cmd/Ctrl+Shift+S speichern unter.
   \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z wiederholen; Cmd+Y und Ctrl+Y wiederholen auf jeder Plattform, auch unter macOS.
+
+  \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z wiederholen; Cmd/Ctrl+Y wiederholt ebenfalls.
   \item[Tab] Ansichtswechsel (nur Canvas-Fokus); F5 Session-Ansicht, F6 Arrangement-Ansicht.
   \item[Cmd/Ctrl+K] Befehlspalette öffnen.
   \item[Alt+1 / Alt+2] Zur Session-/Arrangement-Ansicht wechseln.
@@ -92,6 +94,9 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll i
   \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9); Shift+Tab durchläuft den Fokus nicht rückwärts.
 
   \item[P / F7] Editor der unteren Konsole (Schalter) (P ist ein Schalter: Zeigt die Konsole den Piano-Rollen-Tab, klappt P sie ein, sonst öffnet P die Konsole auf dem Piano-Rollen-Tab, dem Standard-Tab dieses Editors; F7 öffnet die Konsole und wechselt zur Piano-Rolle); X / F8 Mixer-Konsole (X ist ein Schalter: Zeigt die Konsole den Mixer, klappt X sie ein, sonst öffnet X die Konsole auf dem Mixer-Tab; F8 öffnet die Konsole und wechselt zum Mixer-Tab); D / F9 Geräte-Rack (beide öffnen die Konsole und wechseln zum Rack); F3 öffnet die Konsole auf dem Geräte-Stapel-Tab.
+
+  \item[X] Mixer-Konsole ein/aus (klappt die Konsole ein, solange sie den Mixer zeigt, sonst öffnet sie ihn im Mixer-Tab).
+  \item[D] Öffnet die Konsole im Geräte-Rack-Tab.
   \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9).
   \item[F4] Control Room und Lautheitsmesser ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[I] Linken Inspektor ein-/ausblenden.
@@ -161,8 +166,8 @@ Taste & Aktion \\
 \texttt{Shift+→} & Dauer um ein Raster verlängern (ausgewählte Noten; ohne Notenauswahl den ausgewählten Clip) \\
 \texttt{Cmd/Ctrl+Alt+↑} & Lautstärke der ausgewählten Spur +1,0 dB \\
 \texttt{Cmd/Ctrl+Alt+↓} & Lautstärke der ausgewählten Spur -1,0 dB \\
-\texttt{Cmd/Ctrl+Alt+→} & Panning der ausgewählten Spur um 0,1 nach rechts \\
-\texttt{Cmd/Ctrl+Alt+←} & Panning der ausgewählten Spur um 0,1 nach links \\
+\texttt{Cmd/Ctrl+Alt+→} & Panning der ausgewählten Spur um 0,1 nach rechts (0,1 = 10 Prozentpunkte der PAN-Anzeige) \\
+\texttt{Cmd/Ctrl+Alt+←} & Panning der ausgewählten Spur um 0,1 nach links (0,1 = 10 Prozentpunkte der PAN-Anzeige) \\
 \texttt{Cmd/Ctrl+Alt+A} & KI-Schublade ein-/ausblenden \\
 \texttt{Cmd/Ctrl+Alt+M} & Konsole maximieren \\
 \texttt{Alt+↑} & Vorherige Spur auswählen \\

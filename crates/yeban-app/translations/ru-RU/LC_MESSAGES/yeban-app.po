@@ -139,6 +139,9 @@ msgstr "Файл"
 msgid "打开 / 恢复工程..."
 msgstr "Открыть / Восстановить проект..."
 
+msgid "打开 / 恢复工程... (Cmd/Ctrl+O)"
+msgstr "Открыть / Восстановить проект... (Cmd/Ctrl+O)"
+
 msgid "保存工程 (Cmd/Ctrl+S)"
 msgstr "Сохранить проект (Cmd/Ctrl+S)"
 
@@ -187,6 +190,9 @@ msgstr "Вернуть (Cmd/Ctrl+Shift+Z)"
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Машина времени аранжировки (дерево отмен)..."
 
+msgid "编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"
+msgstr "Машина времени аранжировки (дерево отмен)... (Cmd/Ctrl+Shift+H)"
+
 msgid "复制片段 (Cmd/Ctrl+C)"
 msgstr "Копировать клип (Cmd/Ctrl+C)"
 
@@ -219,6 +225,9 @@ msgstr "Хуманизация нот..."
 
 msgid "AI 编曲提案抽屉 (Musical PR)..."
 msgstr "Ящик предложений ИИ по аранжировке (Musical PR)..."
+
+msgid "AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"
+msgstr "Ящик предложений ИИ по аранжировке (Musical PR)... (Cmd/Ctrl+Alt+A)"
 
 msgid "轨道"
 msgstr "Дорожка"
@@ -306,6 +315,9 @@ msgstr "Сбросить мастер-фейдер на 0 dB"
 msgid "显隐 监听控制室 (Control Room)"
 msgstr "Показать/скрыть контрольную комнату (Control Room)"
 
+msgid "显隐 监听控制室 (Control Room) (F4)"
+msgstr "Показать/скрыть контрольную комнату (Control Room) (F4)"
+
 msgid "视图"
 msgstr "Вид"
 
@@ -326,6 +338,9 @@ msgstr "Стек устройств (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Развернуть / восстановить нижнюю панель"
+
+msgid "最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"
+msgstr "Развернуть / восстановить нижнюю панель (Cmd/Ctrl+Alt+M)"
 
 msgid "显隐左侧通道检查器 (I)"
 msgstr "Показать/скрыть левый инспектор канала (I)"
