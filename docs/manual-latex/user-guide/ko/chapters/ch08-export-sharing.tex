@@ -417,19 +417,23 @@ MIDI에서 가사는 다른 경로를 탑니다. 내보낼 때 비어 있지 않
 
 \subsection{MusicXML 가져오기: 악보에서 음표 가져오기}
 
-MusicXML\index{MusicXML 가져오기} 가져오기는 악보 파일을 음표로 변환한다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, GUI에서 가져올 때는 현재 선택된 트랙을 사용한다. 가져올 트랙을 지정하지 않으면 가져온 음표는 이미 MIDI 클립이 있는 첫 번째 비 마스터 트랙으로 들어가 기존 MIDI 클립에 합쳐진다. 그런 트랙이 없으면 첫 번째 빈 비 마스터 트랙에 새 “Imported MusicXML” 클립을 만든다. 마스터 트랙만 있으면 새 “MIDI 1” 트랙을 만들고, 비 마스터 트랙에 모두 클립이 있으면 오류를 낸다. MIDI 가져오기와 달리 MusicXML 가져오기는 MTrk나 채널별로 나누지 않는다. 악보에는 MTrk 개념이 없으며, 모든 성부의 음표는 하나의 대상 클립에 합쳐진다. 가져올 때 음자리표와 조표는 무시됩니다: \texttt{key}와 \texttt{clef}는 "알려졌지만 미구현" 요소로 \texttt{unsupported\_elements} 카운트에만 들어가고 음높이 해석에 영향을 주지 않습니다(pitch의 step/alter/octave는 절대 음높이입니다). 조표의 임시표는 alter 없는 음표에 자동 적용되지 않으므로, 조표에 기대어 alter를 생략하는 기보 소프트웨어에서 내보낸 악보는 악보 모습과 다르게 들리게 가져와질 수 있습니다.
+MusicXML\index{MusicXML 가져오기} 가져오기는 악보 파일을 음표로 변환한다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, GUI에서 가져올 때는 먼저 편곡 화면에서 MIDI 클립을 선택해야 하며, 음표는 그 클립에 합쳐진다. MIDI 클립을 선택하지 않으면 GUI는 곧바로 오류를 내고 클립이나 트랙을 \textbf{자동으로 만들지 않는다}. 먼저 클립을 만든 뒤 가져오세요. 여러 단계의 대체 경로는 명령줄과 MCP 경로에만 있다: 가져올 트랙을 지정하지 않으면 가져온 음표는 이미 MIDI 클립이 있는 첫 번째 비 마스터 트랙으로 들어가 기존 MIDI 클립에 합쳐진다. 그런 트랙이 없으면 첫 번째 빈 비 마스터 트랙에 새 “Imported MusicXML” 클립을 만든다. 마스터 트랙만 있으면 새 “MIDI 1” 트랙을 만들고, 비 마스터 트랙에 모두 클립이 있으면 오류를 낸다. MIDI 가져오기와 달리 MusicXML 가져오기는 MTrk나 채널별로 나누지 않는다. 악보에는 MTrk 개념이 없으며, 모든 성부의 음표는 하나의 대상 클립에 합쳐진다. 가져올 때 음자리표와 조표는 무시됩니다: \texttt{key}와 \texttt{clef}는 "알려졌지만 미구현" 요소로 \texttt{unsupported\_elements} 카운트에만 들어가고 음높이 해석에 영향을 주지 않습니다(pitch의 step/alter/octave는 절대 음높이입니다). 조표의 임시표는 alter 없는 음표에 자동 적용되지 않으므로, 조표에 기대어 alter를 생략하는 기보 소프트웨어에서 내보낸 악보는 악보 모습과 다르게 들리게 가져와질 수 있습니다.
 
 \subsection{MusicXML 내보내기: 프로젝트를 악보로 쓰기}
 
 MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--export-musicxml <path>} 또는 MCP 도구 \texttt{yeban\_export\_musicxml}가 현재 프로젝트를 \texttt{.musicxml} 텍스트로 씁니다. 실제로 음표가 있는 MIDI 트랙이 각각 하나의 파트가 됩니다. 음소거된 배치(placement muted)는 쓰이지 않으며, 트랙 단위 mute/solo는 내보내기에 영향을 주지 않습니다. 템포와 박자는 tick 0에 놓이며 템포 맵과 박자 맵은 tick마다 출력됩니다. 오디오 트랙과 master 트랙은 건너뛰어 세어지고, 루프 배치는 펼치지 않고 첫 번째 패스만 내보냅니다. 이미 있는 대상은 덮어쓰지 않고 거부하며, 파일은 원자적으로 쓰입니다.
 
+이 앱은 악보를 인쇄하지 않고 PDF로 내보내지도 않는다: 종이 또는 PDF 악보가 필요하면 MusicXML을 내보내 외부 기보 소프트웨어에서 조판하세요.
+
 내보내기 한계를 먼저 알아 두세요: \texttt{attributes}에는 \texttt{divisions}와 \texttt{time}만 있고 음자리표(clef)도 조표(key)도 쓰지 않습니다. \texttt{voice}와 \texttt{staff}는 항상 1이며 큰보표 분할은 없습니다. slide, pitch-bend, 가사는 내보내지 않고 세어집니다. 외부 소프트웨어에서 열면 그 기본 음자리표가 적용되어 낮은 음표가 높은음자리표 보표 아래 덧줄에 몰립니다.
 
 예반에는 내장 오선보 뷰가 없습니다. 가져오기는 파일 메뉴 항목이 있지만 내보내기에는 GUI 항목이 없어(CLI와 MCP만 있음) 파일 메뉴에서 MusicXML 내보내기를 찾지 못하는 것이 정상입니다.
-명령줄 가져오기는 창 없는 경로에서만 실행된다. \texttt{--import-musicxml}은 \texttt{--save-as} 또는 \texttt{--export-*} 스위치와 함께 써야 하며, 그렇지 않으면 동작이 일어나지 않는다.
+명령줄 가져오기는 창 없는 경로에서만 실행된다: 창 경로에서 \texttt{--import-musicxml}을 주면 사용법 오류로 거부된다. 가져오기 자체는 실행되어 \texttt{imported-musicxml:} 회차 행을 출력하지만, 결과는 \texttt{--save-as} 또는 \texttt{--export-*}와 함께 쓸 때만 기록되고 그렇지 않으면 프로세스 종료와 함께 메모리의 변경이 버려진다. GUI 가져오기는 파일 메뉴를 쓰며 이 스위치에 의존하지 않는다.
 음소거된 클립, 오디오 트랙, 마스터 버스 트랙은 건너뛰고 개수를 센다.
 
-가져오기에 관한 네 가지 기준이 더 있습니다. 길이는 파일 자체의 해상도에서 환산됩니다——파일의 \texttt{divisions} 값을 960 PPQ 로 확대한 뒤 반올림하므로(\texttt{ticks\_from\_units}), 그리드 밖 값은 가장 가까운 960분의 1 로 떨어집니다. 장식음(grace)은 1 tick 고정이며 커서를 진행시키지 않습니다. \texttt{<voice>} 와 \texttt{<staff>} 는 읽히지만, 각 성부를 하나의 목적 클립으로 합칠 때 버려집니다——그래서 같은 tick 의 다른 성부 음표가 겹칠 수 있습니다. \texttt{.mxl}(압축 MusicXML)은 가져오기만 되고 내보내지지 않으며, 진입점은 확장자로 경로를 고릅니다. 건너뛴 항목의 전달 방식은 일정하지 않습니다. MCP \texttt{yeban\_import\_musicxml} 은 \texttt{ignoredElements} 와 \texttt{unsupportedElements}(요소 이름과 발생 횟수)를 담지만, 명령줄과 화면의 \texttt{imported-musicxml:} 회차 행에는 음표 수·가청/잘린 수·목표와 필요 길이·손실 판독만 있고 \textbf{건너뛴 요소 내역은 없습니다}. 내역이 필요하면 MCP 를 쓰세요.
+가져오기에 관한 네 가지 기준이 더 있습니다. 길이는 파일 자체의 해상도에서 환산됩니다——파일의 \texttt{divisions} 값을 960 PPQ 로 확대한 뒤 반올림하므로(\texttt{ticks\_from\_units}), 그리드 밖 값은 가장 가까운 960분의 1 로 떨어집니다. 장식음(grace)은 1 tick 고정이며 커서를 진행시키지 않습니다. \texttt{<voice>} 와 \texttt{<staff>} 는 읽히지만, 각 성부를 하나의 목적 클립으로 합칠 때 버려집니다——그래서 같은 tick 의 다른 성부 음표가 겹칠 수 있습니다. \texttt{.mxl}(압축 MusicXML)은 가져오기만 된다: 진입점은 확장자로 경로를 고르며, 확장자 \texttt{mxl}(대소문자 구분 없음)은 zip 컨테이너로 해석하고 그 밖은 순수 XML로 해석한다. 화면의 열기 대화상자는 \texttt{musicxml}과 \texttt{mxl} 두 확장자를 함께 거른다. 건너뛴 항목의 전달 방식은 일정하지 않습니다. MCP \texttt{yeban\_import\_musicxml} 은 \texttt{ignoredElements} 와 \texttt{unsupportedElements}(요소 이름과 발생 횟수)를 담지만, 명령줄과 화면의 \texttt{imported-musicxml:} 회차 행에는 음표 수·가청/잘린 수·목표와 필요 길이·손실 판독만 있고 \textbf{건너뛴 요소 내역은 없습니다}. 내역이 필요하면 MCP 를 쓰세요.
+
+템포와 박자의 채택 기준은 MIDI 가져오기와 같다: 템포는 항상 채택되고(내용이 있는 프로젝트에서도 BPM을 다시 쓰고 파일에 없는 옛 템포 점은 지운다), 박자는 빈 프로젝트에만 채택된다. 내용이 있는 프로젝트는 원래 박자를 유지하고 가져오기 요약에 \texttt{time-signature-not-adopted-non-empty-project}를 기록한다.
 
 \subsection{MusicXML 내보내기: 클립을 악보로 쓰기 (단방향 이송, 조판 생성 없음)}
 

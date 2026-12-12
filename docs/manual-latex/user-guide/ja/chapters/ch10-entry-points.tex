@@ -57,11 +57,14 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
   \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline を LRC として書き出す（第8章参照）。レシートは \texttt{exported-lyrics:} の1行。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
+  \item[\texttt{--import-musicxml <ファイル>}] MusicXML または \texttt{.mxl} 譜面の音符をプロジェクトに読み込みます（落点の規則は書き出し章の「MusicXML 読み込み」を参照）。\texttt{--import-midi} と同様にウィンドウなし経路でのみ受け付けます（ウィンドウ経路でこのスイッチを与えると用法エラーになります）。読み込み自体は実行され \texttt{imported-musicxml:} 回執を出しますが、結果が書き出されるのは \texttt{--save-as} か \texttt{--export-*} と組み合わせたときだけで、そうでなければプロセス終了とともに破棄されます。
   \item[\texttt{--export-musicxml <ファイル>}] 現在のプロジェクトを MusicXML テキストとして書き出す（書き出し章の「MusicXML 書き出し」を参照）。音符のある MIDI トラックごとに1パート、ループは1回目だけ、出力先が既にあれば1バイトも書かずに拒否する。
-  \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。\texttt{--export-song-overview-html} は視覚的な HTML レポートを出力し、\texttt{--overview-score-only} はスコアのみの概要を出力する。
+  \item[\texttt{--export-song-overview}] 楽曲全体の概要（実装の列順：緊張感、音の疎密、周波数帯域と異常サマリー）を書き出す。\texttt{--export-song-overview-html} は視覚的な HTML レポートを出力する。\texttt{--overview-score-only} はこの二つの口径修飾で、全体レンダリングを省き譜面だけを解析する。
   \item[\texttt{--print-shortcuts}] ショートカットポリシー表を出力する（GUI の「ヘルプ $\to$ ショートカット一覧」と同じショートカットポリシー表の判定結果）。
   \item[\texttt{--headless}] ディスプレイのないマシン上で実行する。
 \end{description}
+
+\texttt{--overview-score-only} の三つの事実：単独で与えると用法エラー（\texttt{--export-song-overview} または \texttt{--export-song-overview-html} との併用が必須で、単独では用法エラーで終了）。譜面口径では JSON に \texttt{renderMode} フィールド（\texttt{score-only}）が増え、回執は \texttt{render=score-only} になる。音声解析をしないため小節ごとの \texttt{lufs\_short}/\texttt{lufs\_momentary\_max}/\texttt{bands\_tilted\_db} は現れないが、集計の \texttt{dynamic\_range\_lu} は番兵 \texttt{0.0} のまま JSON に残る——コマンドラインは音声フィールドを剥がさない。MCP の \texttt{get\_song\_overview} だけが譜面口径で小節ごと・集計の音声派生フィールドを実際に外し、\texttt{audioUnavailable: true} を書き、HTML レポート冒頭に目立つ声明を入れる。コマンドラインが書き出す HTML にはこの声明が付かない。回執の \texttt{cacheHit} は単一出口のプロセスでは \texttt{false} で、同一呼び出しで二つの出口がセッションを共有する場合に二つ目が \texttt{true} になる（実測：JSON \texttt{false}、HTML \texttt{true}）。
 
 \subsection{表示言語：\texttt{--lang}、初回起動時の検出、実行中の切り替え}
 

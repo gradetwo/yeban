@@ -46,11 +46,14 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
   \item[\texttt{--export-stems <dir>}] MCP 도구와 동일한 백엔드로 스템을 병렬로 내보낸다. 트랙 선택 스위치(\texttt{--stems-track-ids}, ULID 목록)로 나열한 트랙만 내보낼 수 있으며, \texttt{--render-threads}로 동시성을 제어한다.
   \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline을 LRC로 내보내기(8장 참조). 영수증은 \texttt{exported-lyrics:} 한 줄.
   \item[\texttt{--apply-ops}] 편집 작업 파일을 하나의 배치로 커밋한다.
+  \item[\texttt{--import-musicxml <파일>}] MusicXML 또는 \texttt{.mxl} 악보의 음표를 프로젝트로 가져온다(대상 규칙은 내보내기 장의 “MusicXML 가져오기” 참조). \texttt{--import-midi}와 마찬가지로 창 없는 경로에서만 받아들인다(창 경로에서 이 스위치를 주면 사용법 오류로 거부된다). 가져오기 자체는 실행되어 \texttt{imported-musicxml:} 회차 행을 출력하지만, 결과는 \texttt{--save-as} 또는 \texttt{--export-*}와 함께 쓸 때만 기록되고 그렇지 않으면 프로세스 종료와 함께 버려진다.
   \item[\texttt{--export-musicxml <파일>}] 현재 프로젝트를 MusicXML 텍스트로 내보낸다(내보내기 장의 「MusicXML 내보내기」 참고). 음표가 있는 MIDI 트랙마다 파트 하나, 루프는 첫 패스만, 대상이 이미 있으면 한 바이트도 쓰지 않고 거부한다.
-  \item[\texttt{--export-song-overview}] 곡 전체 개요(구현의 열 순서: 긴장감, 음의 소밀, 주파수 대역 및 이상 징후 요약)를 내보낸다. \texttt{--export-song-overview-html}로 시각적 HTML 보고서를 내보내거나 \texttt{--overview-score-only}로 악보 중심 개요만 출력할 수 있다.
+  \item[\texttt{--export-song-overview}] 곡 전체 개요(구현의 열 순서: 긴장감, 음의 소밀, 주파수 대역 및 이상 징후 요약)를 내보낸다. \texttt{--export-song-overview-html}은 시각적 HTML 보고서를 내보낸다. \texttt{--overview-score-only}는 이 둘의 기준 수식어로, 전체 렌더링을 건너뛰고 악보만 분석한다.
   \item[\texttt{--print-shortcuts}] 단축키 정책 표를 출력한다(GUI의 도움말 $\to$ 단축키와 동일한 단축키 정책 표의 판정 결과).
   \item[\texttt{--headless}] 디스플레이가 없는 머신에서 실행한다.
 \end{description}
+
+\texttt{--overview-score-only}의 세 가지 사실: 단독으로 주면 사용법 오류(\texttt{--export-song-overview} 또는 \texttt{--export-song-overview-html}과 함께 써야 하며, 단독이면 사용법 오류로 종료된다). 악보 기준에서는 JSON에 \texttt{renderMode} 필드(\texttt{score-only})가 추가되고 회차 행에는 \texttt{render=score-only}가 적힌다. 오디오 분석을 하지 않으므로 소절별 \texttt{lufs\_short}/\texttt{lufs\_momentary\_max}/\texttt{bands\_tilted\_db}는 나타나지 않지만, 요약의 \texttt{dynamic\_range\_lu}는 센티널 \texttt{0.0}으로 JSON에 남는다——명령줄은 오디오 필드를 벗기지 않는다. MCP \texttt{get\_song\_overview}만 악보 기준에서 소절별·요약 오디오 파생 필드를 실제로 제거하고 \texttt{audioUnavailable: true}를 쓰며 HTML 보고서 맨 위에 눈에 띄는 선언을 넣는다. 명령줄이 내보내는 HTML에는 그 선언이 없다. 회차 행의 \texttt{cacheHit}는 단일 출구 프로세스에서 \texttt{false}이고, 같은 호출에서 두 출구가 세션을 공유하면 두 번째가 \texttt{true}가 된다(실측: JSON \texttt{false}, HTML \texttt{true}).
 
 \subsection{인터페이스 언어: \texttt{--lang}, 첫 실행 감지, 실행 중 전환}
 

@@ -55,11 +55,14 @@ MCP & AI agent 通过工具调用编辑与查询 \\
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端并行导出分轨；可配 \texttt{--stems-track-ids} 只导按 ULID 列出的轨，并可配 \texttt{--render-threads} 控制并发度。
   \item[\texttt{--export-lyrics <path.lrc>}] 把歌词时间线导出成 LRC（见第 8 章）；回执 \texttt{exported-lyrics:} 一行。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
+  \item[\texttt{--import-musicxml <文件>}] 把 MusicXML 或 \texttt{.mxl} 谱面里的音符导入工程（落点规则见导出章「MusicXML 导入」）；与 \texttt{--import-midi} 一样只在无窗口路径可用（窗口路径给出该开关即按用法错误拒绝）；导入照常执行并打印 \texttt{imported-musicxml:} 回执，但结果只有与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用时才写出，否则进程结束即丢弃。
   \item[\texttt{--export-musicxml <文件>}] 把当前工程导出成 MusicXML 文本（详见导出章的「MusicXML 导出」）；每条有音符的 MIDI 轨一个部件，循环只导第一遍，目标已存在即拒绝覆盖、一个字节都不写。
-  \item[\texttt{--export-song-overview}] 导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）；另提供 \texttt{--export-song-overview-html} 导出可视化 HTML 报告，以及 \texttt{--overview-score-only} 仅输出乐谱维度概览。
+  \item[\texttt{--export-song-overview}] 导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）；\texttt{--export-song-overview-html} 导出可视化 HTML 报告；\texttt{--overview-score-only} 是这两者的口径修饰：跳过整曲渲染、只出谱面。
   \item[\texttt{--print-shortcuts}] 打印快捷键策略表（与 GUI「帮助 $\to$ 快捷键速查」同为一份快捷键策略表的判定结果）。
   \item[\texttt{--headless}] 无显示器机器上运行。
 \end{description}
+
+\texttt{--overview-score-only} 的三条硬事实：单独给是用法错误（必须与 \texttt{--export-song-overview} 或 \texttt{--export-song-overview-html} 同用，单独给时进程按用法错误退出）；谱面口径下 JSON 多一个 \texttt{renderMode} 字段（\texttt{score-only}）、回执写 \texttt{render=score-only}，逐小节音频字段（\texttt{lufs\_short}/\texttt{lufs\_momentary\_max}/\texttt{bands\_tilted\_db}）因没有音频分析而不出现，但汇总里的 \texttt{dynamic\_range\_lu} 仍以哨兵 \texttt{0.0} 留在 JSON 里——命令行不剥离音频字段；只有 MCP 的 \texttt{get\_song\_overview} 在谱面口径下会真正剥掉逐小节与汇总的音频派生字段、写 \texttt{audioUnavailable: true}，并在 HTML 报告顶部加醒目声明，命令行导出的 HTML 不带这条声明；回执 \texttt{cacheHit} 在单出口进程里为 \texttt{false}，同一次调用里两个出口共用会话时第二个出口报 \texttt{true}（实测 JSON \texttt{false}、HTML \texttt{true}）。
 
 \subsection{界面语言：\texttt{--lang}、首启检测与就地切换}
 
