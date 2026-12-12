@@ -119,6 +119,10 @@ MIDI シンセトラックを作成すると、アプリは既定の
 取り消せます。パネルには検索、カテゴリ絞り込み、並べ替え、お気に入りは
 なく、一覧は固定順で表示されます。
 
+MCP 側にはプリセット用ツールが四つあります。\texttt{yeban\_list\_presets} はプリセットを列挙し（\texttt{kind} は \texttt{system}/\texttt{user}/\texttt{all}、既定は \texttt{all}。\texttt{instrument} は楽器 slug で絞り込み）、\texttt{yeban\_apply\_preset} はプリセットをトラックに適用します（トラックは \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex} で指定、\texttt{presetId} がプリセット名。\texttt{categories} は既定で六分類 \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix} すべてで、未知の分類名は大きな声で拒否されます）。\texttt{yeban\_save\_preset} は現在のトラックをユーザープリセットとして保存し（\texttt{scope} の既定は \texttt{instrument}、または \texttt{track}。\texttt{overwrite} の既定は偽で、同名は大きな声で拒否）、\texttt{yeban\_preset\_bypass} はバイパスを切り替えます。適用とバイパスは既定では提案を作るだけで、\texttt{autoMerge} が真のときその場で main に入ります。
+
+プリセット単体の上限は 64 KiB で、超えると保存を拒否します。識別子は二形式で、工場プリセットは \texttt{sys:<slug>:<name>}、ユーザープリセットは \texttt{user:<ulid>} です。プロジェクトと一緒に保存されるユーザープリセットは \texttt{presets/user/<ulid>.json} として埋め込まれます。パネルにはトラックスナップショットと楽器チューニングの範囲ボタンがありますが、画面からの保存では範囲はトラック内容から自動で選ばれ（上記参照）、MCP 保存の既定 \texttt{instrument} とは異なります。適用前スナップショットは一つだけ（\texttt{previous}）保持され、次の適用で上書きされます。バイパス（\texttt{bypassed} が真）はそのスナップショットの処理とサンプラー束縛を復元し、スナップショットがなければ大きな声で拒否され、バイパス解除は現在のプリセットを再適用します。ユーザーライブラリの読めないファイルは一覧全体を止めずに跳ばされます。パネルは跳ばした個数とファイル名を知らせ、MCP 一覧はそれらを \texttt{skipped} に入れます。各楽器の既定工場プリセットは最大で一つで、一覧では \texttt{default} と表示されます。
+
 \section{意思決定の比較：サンプリング、合成、物理モデリング}
 
 三つの手法は新旧の置き換えではなく、「音はどこから来るのか」に対する三つの答えである。サンプリングは実際の録音を借り、合成はパラメーターから生成し、物理モデリング\index{物理モデリング (physical modeling)}は振動の規則から生成する。まず、自分が求めるのが写実性か、設計の自由か、連続した表現かを見定める。

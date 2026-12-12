@@ -104,9 +104,6 @@
 以及带设备链的轨，存的是整轨快照（工程数据里 \texttt{scope: "track"}），
 不会因为不是工厂登记的 SFZ 乐器被拒绝。要把整套设置留作模板，也可使用
 “另存为模板”。
-工厂登记过的 SFZ 乐器；内置合成器\index{内置合成器 (built-in synth)}轨与音频轨没有可移植的乐器身份，会被拒绝并
-在预设库面板显示原因。
-（工程数据里 \texttt{scope: "track"}）或“另存为模板”，而不是乐器预设。
 
 工厂的六个合成器预设是内置合成音色的参数组合，不是用户库里的乐器预设；
 它们不出现在“另存当前轨为预设”的结果里，也不依赖用户库文件。
@@ -118,6 +115,10 @@
 （\texttt{synth:} 前缀），不依赖采样库。面板顶部有“旁通当前轨预设”按钮，
 旁通后变为“已旁通 · 点击恢复”；应用预制前会先拍当前轨快照，应用本身可撤销。
 面板没有搜索、类别筛选、排序或收藏，列表按固定顺序呈现。
+
+MCP 侧有四个预制工具：\texttt{yeban\_list\_presets} 列出预制（\texttt{kind} 取 \texttt{system}/\texttt{user}/\texttt{all}，缺省 \texttt{all}；\texttt{instrument} 按乐器 slug 过滤）；\texttt{yeban\_apply\_preset} 把预制应用到音轨（音轨用 \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex} 寻址，\texttt{presetId} 给预制标识；\texttt{categories} 缺省为全部六类 \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}，未知类名响亮拒绝）；\texttt{yeban\_save\_preset} 把当前轨另存为用户预制（\texttt{scope} 缺省 \texttt{instrument}，也可 \texttt{track}；\texttt{overwrite} 缺省为假，同名响亮拒绝）；\texttt{yeban\_preset\_bypass} 开关旁通。应用与旁通缺省只建提案，\texttt{autoMerge} 为真才当场落 main。
+
+单份预制上限 64 KiB，超过拒绝保存。预制标识分两种：工厂预制为 \texttt{sys:<slug>:<name>}，用户预制为 \texttt{user:<ulid>}；用户预制随工程保存时内嵌为 \texttt{presets/user/<ulid>.json}。面板上有整轨快照与乐器调优两档作用域按钮，但界面另存的作用域按当前轨内容自动选（见上），与 MCP 另存缺省 \texttt{instrument} 不同。应用前拍的快照只保留一份（\texttt{previous}），下一次应用即覆盖；旁通（\texttt{bypassed} 为真）恢复该快照的处理与采样器绑定，没有快照时响亮拒绝，取消旁通则按当前预制重新应用。用户库里读不出的预制文件会被跳过、不拦整个列表：面板提示跳过个数与文件名，MCP 列表把它们逐条放进 \texttt{skipped}。每件乐器至多一个默认工厂预制，列表以 \texttt{default} 标记。
 
 \section{决策对比：采样、合成与物理建模}
 
