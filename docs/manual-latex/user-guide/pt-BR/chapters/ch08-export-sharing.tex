@@ -237,6 +237,8 @@ A curva de LUFS na visão geral da música é o máximo momentâneo (400 ms) por
 
 Base de medição do pico real: a exportação/mastering sobreamostra $16\times$ (detector geral por padrão $8\times$, medidor em tempo real $4\times$), então os três podem diferir por alguns décimos de dB; para a entrega vale o relatório de exportação. A normalização de mastering tem condições de rejeição dura, cada uma um erro sem gravar arquivo: número de canais diferente de 2 é rejeitado sem downmix (mono mais alvo de loudness é rejeitado em duro); taxa de amostragem sem coeficientes de ponderação K é rejeitada; master silencioso (loudness não mensurável) é rejeitado; amostras não finitas após a normalização são rejeitadas.
 
+Para as leituras master em tempo real (gate de integração, retenção de pico real, escala da barra e expiração), veja as subseções de sala de controle e medidor do capítulo 7; esta subseção cobre apenas o alvo e o teto do lado da exportação.
+
 \subsection{Exportação em lote: várias saídas em uma chamada}
 
 O caminho em lote aceita vários interruptores de ação em uma mesma chamada (por exemplo \texttt{--export-wav} junto com \texttt{--export-midi}): o processo executa todas as solicitações em ordem, imprime uma linha de relatório por saída e termina sem abrir a interface. Os seguintes pares de mesmo caminho são recusados já na validação de argumentos, cada um como erro de uso: \texttt{--export-wav} dividindo destino com qualquer outra saída, \texttt{--export-midi} dividindo caminho com \texttt{--save-as} e \texttt{--export-musicxml} dividindo caminho com \texttt{--save-as}. No lote a ordem «primeiro MIDI, depois salvar o projeto» é fixa, e é exatamente por isso que essas duas nunca podem apontar para o mesmo caminho.

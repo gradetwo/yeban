@@ -242,6 +242,8 @@ Die LUFS-Kurve in der Song-Übersicht ist der taktweise maximale Momentanwert (4
 
 Messbasis des True Peak: Export/Mastering tastet $16\times$ über (allgemeiner Detektor voreingestellt $8\times$, Echtzeit-Meter $4\times$), sodass die drei um einige Zehntel dB abweichen können; für die Auslieferung gilt der Exportbericht. Die Mastering-Normalisierung hat harte Ablehnungsbedingungen, jede ein Fehler ohne geschriebene Datei: Eine Kanalzahl ungleich 2 wird ohne Downmix abgelehnt (Mono plus Loudness-Ziel wird hart abgelehnt); eine Abtastrate ohne K-Gewichtungskoeffizienten wird abgelehnt; ein stiller Master (Loudness nicht messbar) wird abgelehnt; nicht endliche Samples nach der Normalisierung werden abgelehnt.
 
+Die Echtzeit-Masterwerte (Integrations-Gate, True-Peak-Haltewert, Balkenskala und Veraltung) stehen in den Unterabschnitten zu Control Room und Meter in Kapitel 7; dieser Unterabschnitt behandelt nur Ziel und Deckel auf der Exportseite.
+
 \subsection{Stapel-Export: mehrere Ausgaben in einem Aufruf}
 
 Der Stapelpfad nimmt mehrere Aktionsschalter in einem Aufruf an (etwa \texttt{--export-wav} zusammen mit \texttt{--export-midi}): Der Prozess führt alle Anfragen der Reihe nach aus, druckt je Ausgabe eine Berichtszeile und beendet sich, ohne die Oberfläche zu starten. Die folgenden Pfadpaare werden schon bei der Argumentprüfung abgelehnt, jeweils als Bedienfehler: \texttt{--export-wav} mit demselben Ziel wie eine andere Ausgabe, \texttt{--export-midi} mit demselben Pfad wie \texttt{--save-as} und \texttt{--export-musicxml} mit demselben Pfad wie \texttt{--save-as}. Im Stapel ist die Reihenfolge „erst MIDI, dann Projekt speichern“ fest, weshalb diese beiden nie auf denselben Pfad zeigen dürfen.

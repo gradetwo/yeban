@@ -233,6 +233,8 @@ The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) va
 
 True-peak measurement basis: export/mastering oversamples $16\times$ (the general detector defaults to $8\times$, the real-time meter $4\times$), so the three can differ by a few tenths of a dB; for delivery, the export report is authoritative. Mastering normalisation has hard rejection conditions, each an error with no file written: a channel count other than 2 is rejected with no downmix (mono plus a loudness target is hard-rejected); a sample rate with no K-weighting coefficients is rejected; a silent master (loudness unmeasurable) is rejected; non-finite samples after normalisation are rejected.
 
+For the real-time master readings (integrated-loudness gate, true-peak hold, bar scale and staleness), see the control-room and meter subsections of Chapter 7; this subsection covers only the export-side target and ceiling.
+
 \subsection{Batch export: several outputs in one invocation}
 
 The batch path accepts several action switches in one invocation (for example \texttt{--export-wav} together with \texttt{--export-midi}): the process runs every request in order, prints one report line per output and exits without starting the interface. The following same-path pairings are rejected during argument validation, each as a usage error: \texttt{--export-wav} sharing a destination with any other output, \texttt{--export-midi} sharing a path with \texttt{--save-as}, and \texttt{--export-musicxml} sharing a path with \texttt{--save-as}. In a batch the order "MIDI first, save the project after" is fixed, which is exactly why those two must never point at the same path.
