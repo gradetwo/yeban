@@ -992,6 +992,7 @@ mod hscroll_first_frame_tests {
             &None, 1600.0, 12.0, &key, 1600.0, 12.0
         ));
     }
+}
 
 /// `T-FIX-2017174`：音源管理状态行不得再出现「裸中文」（直接传给 `*_library_status` 的
 /// 字面量）。所有文案必须走 `l9!` 或 `text_in(lang)` 九语闭集。
