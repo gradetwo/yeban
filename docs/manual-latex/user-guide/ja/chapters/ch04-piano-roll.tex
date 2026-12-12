@@ -190,7 +190,7 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
   \item \texttt{humanizeClip}：決定論的なマイクロタイミングジッター（\texttt{timeJitterTicks}、既定 0）とベロシティジッター（\texttt{velocityJitter}、既定 0）を加えます。シードは必須で、トラックごとに派生します。ジッターモデルは既定で \texttt{uniform}（均等）です。\texttt{structured} はガウス分布、二階自己回帰の平滑化、隠れ状態の手触りモード、長距離相関の 4 層を重ねた構造化モデルで、つまみの既定値は自己回帰係数 800‰、隠れ状態の持続 800‰、Hurst 指数 810‰、長距離混合重み 500‰ です。
   \item \texttt{velocityShapeClip}：声部の役割に応じてベロシティを目標帯へ写します。快適帯は既定 65--95、アクセント下限は既定 101、ゴーストノートは既定 35--50 です。\texttt{strengthPermille} の既定は 1000、帯内の \texttt{jitter} は $\pm3$ です。シードは必須で、トラックごとに派生します。
   \item \texttt{chordStaggerClip}：同じ開始位置の和弦グループ内のノートを順に遅らせます。\texttt{staggerTicks} は名目上の刻み（1--240 ティック）で、実際の刻みはシードにより $\pm25\%$ の範囲で変わります。方向の既定は \texttt{up}（低い音が先）で、\texttt{down} は高い音が先です。ノートごとの追加 \texttt{jitterTicks} は既定 0（0--240）で、マイクロタイミング経由で書かれ $\pm240$ に収まります。単音グループは変わりません。
-  \item \texttt{invertClip}：\texttt{axisPitch} を軸に各ノートを反転します（既定はクリップの音域の中点）。\texttt{retrogradeClip}：占有区間の中で配置全体を鏡像にし、長さは変えません。\texttt{transposeClip}：各ノートを \texttt{deltaPitch} 半音だけ移調します（$-128$ から $127$）。
+  \item \texttt{invertClip}：\texttt{axisPitch} を軸に各ノートを反転します（既定はクリップの音域の中点）。\texttt{retrogradeClip}：占有区間の中で配置全体を鏡像にし、長さは変えません。\texttt{transposeClip}：各ノートを \texttt{deltaPitch} 半音だけ移調します（$-128$ から $127$）。GUI では選択ノートを \texttt{↑}/\texttt{↓} で1半音、\texttt{Shift+↑}/\texttt{Shift+↓} で1オクターブ移調し、音域の端では選択範囲全体がまとめて制限され、相対的な形は保たれます。
 \end{itemize}
 
 \subsection{マイクロタイミング、MCP クオンタイズ面と相対ベロシティ}
