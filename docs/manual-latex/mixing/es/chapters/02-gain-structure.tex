@@ -64,6 +64,8 @@ Sonoridad de monitorización & LUFS integrada/a corto plazo, pico en dBTP & Se m
 \label{tab:channel-strip-readings}
 \end{table}
 
+Corrección del lugar de registro: el medidor del bus maestro (columnas izquierda/derecha separadas) y la sonoridad de monitorización (LUFS integrado/a corto plazo, pico dBTP) de la tabla anterior no pertenecen a la tira de canal; su lugar de registro es el bus maestro y la sala de control de monitorización, y figuran en la tabla solo como comparación. Escala del fader del inspector: las marcas junto al fader del inspector (+6/0/−6/−12/−24/−∞) están equidistantes, pero el recorrido del fader es una asignación lineal de −60 a +6 dB, así que la posición en la escala y el dB real no se corresponden (0 dB está en torno al 90,9\% del recorrido); fíate de la lectura numérica. Esta discrepancia entre escala y asignación es un asunto de código que se corregirá por separado; este manual solo la registra con veracidad.
+
 \screenshot{mixer-channel-strip}{La consola del mezclador está maximizada y una tira de canal está totalmente visible: nombre, IN/Ø, dB del fader, panorama y medidor.}
 
 El recorrido del fader se mapea linealmente a dB ($-60.0$ a $+6.0$ dB a ritmo constante): 0 dB está alrededor del 90,9 \% del recorrido, bajar alrededor del 9 \% del recorrido desde 0 dB llega a unos $-6$ dB, y solo el fondo es $-60$ dB. Lee el número, no solo la altura de la tapa.
