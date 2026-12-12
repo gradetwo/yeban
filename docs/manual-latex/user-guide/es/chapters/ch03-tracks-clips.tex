@@ -229,6 +229,8 @@ de ataques del corte también tiene solo dos ajustes (separación mínima y
 suelo absoluto); el resto es fijo (véase el capítulo 4 del volumen de
 instrumentos).
 
+La selección de clips con marco en el arreglo no necesita cambiar de herramienta: pulsa en un espacio vacío de la pista y arrastra más de 4\,px; cada colocación de clip que el rectángulo elástico intersecta es un acierto (no hace falta encerrarla por completo) y al soltar los aciertos pasan a ser la selección. Sin modificador, el marco sustituye la selección anterior; con Shift, los aciertos se incorporan al mismo conjunto de selección (sin duplicados); con Ctrl/Cmd, los aciertos se restan del conjunto. Seleccionar clips también limpia la selección de notas del piano roll. Junto al conjunto hay un clip primary: un marco simple hace primary al primer acierto, un marco aditivo o sustractivo conserva el primary anterior mientras siga en el conjunto y si no toma el primer miembro; un clic simple deja tanto el conjunto como el primary en ese único clip. Copiar, cortar, borrar y ediciones similares actúan sobre todo el conjunto, mientras que la tarjeta de región del inspector muestra el primary en selección simple y un resumen de multiselección en caso contrario. Compárese con el marco de notas del capítulo~\ref{ch:piano-roll}: el roll necesita la herramienta de selección (1) arrastrada sobre espacio vacío con Shift para acumular, mientras que el arreglo arrastra directamente sobre una pista vacía sin cambiar de herramienta y añade la resta con Ctrl/Cmd.
+
 \section{Parámetros de clip y la matriz de lanzamiento de clips}
 
 Al seleccionar un clip se muestran su identidad (nombre, pista propietaria) y sus
@@ -282,6 +284,8 @@ La tarjeta «Región» del inspector incluye además parámetros elásticos que 
 Los parámetros solo se aplican a clips de audio. Con un clip MIDI seleccionado la tarjeta no aparece; si se ajustan fuera de la interfaz, la operación se rechaza con un mensaje que indica que los parámetros elásticos solo se aplican a clips de audio, en lugar de ignorarse en silencio.
 
 Estiramiento y tono son dos campos independientes (\texttt{stretch\_ratio}, \texttt{pitch\_shift\_cents}), no derivados del mapa de tempo: cambiar el tempo del proyecto o añadir una anulación de tempo de escena solo cambia la conversión de la línea de tiempo y la velocidad de reproducción, y nunca estira un clip de audio automáticamente. El estiramiento cambia la duración de reproducción y la longitud de los fundidos, no los datos de audio.
+
+El interruptor de bucle de transporte se resume aquí en un solo lugar: lo gobiernan dos marcas de la interfaz y el plan de bucle solo surte efecto mientras tanto \texttt{cycle-enabled} como \texttt{is-looping} sean verdaderos; si alguno es falso no hay retorno. El botón de bucle de la barra de transporte (C) y «Fijar bucle desde la selección» invierten o fijan ambos a la vez, así que en el uso diario se ve un solo interruptor; la banda de bucle del arreglo se muestra solo desde \texttt{is-looping}. La lectura del rango muestra ticks en bruto con la forma \texttt{start - end} (por ejemplo \texttt{0 - 7680}), no compases.pulsos; divide entre 960 ticks por pulso para convertir.
 
 \section{Silenciar un clip}
 
