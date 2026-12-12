@@ -143,6 +143,7 @@ export component MissingSoundsDialog inherits Rectangle {
         height: parent.height;
     }
 
+    // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
     trap := FocusScope {
         x: 0;
         y: 0;
@@ -189,7 +190,7 @@ export component MissingSoundsDialog inherits Rectangle {
             }
         }
 
-        panel := Rectangle {
+        Rectangle {
             x: (root.width - root.panel-w) / 2;
             y: (root.height - root.panel-h) / 2;
             width: root.panel-w;
@@ -433,6 +434,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 accessible-label: root.download-sizes[i] == "" ? @tr("下载原音源") : @tr("下载原音源 · {}", root.download-sizes[i]);
                                 accessible-action-default => { root.download-original(i); }
 
+                                // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                                 download-original-focus := FocusScope {
                                     x: 0;
                                     y: 0;
@@ -485,6 +487,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 accessible-label: @tr("去音源管理");
                                 accessible-action-default => { root.browse-library(i); }
 
+                                // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                                 browse-library-focus := FocusScope {
                                     x: 0;
                                     y: 0;
@@ -543,6 +546,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 accessible-label: @tr("选择本地 SFZ");
                                 accessible-action-default => { root.pick-local-sfz(i); }
 
+                                // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                                 pick-local-focus := FocusScope {
                                     x: 0;
                                     y: 0;
@@ -594,6 +598,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 accessible-label: @tr("重试");
                                 accessible-action-default => { root.retry(i); }
 
+                                // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                                 retry-focus := FocusScope {
                                     x: 0;
                                     y: 0;

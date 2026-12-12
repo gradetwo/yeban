@@ -335,7 +335,7 @@ export component SongOverviewPanel inherits Rectangle {
         }
     }
 
-    strip := Rectangle {
+    Rectangle {
         x: root.time-origin-x;
         y: root.collapsed ? 0px : (root.fullscreen ? parent.height - 22px : 82px);
         width: root.canvas-width;
@@ -661,7 +661,7 @@ export component SongOverviewPanel inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
-        refresh_touch := TouchArea {
+        TouchArea {
             width: parent.width;
             height: parent.height;
             accessible-role: button;

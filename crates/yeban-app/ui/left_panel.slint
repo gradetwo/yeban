@@ -52,7 +52,7 @@ component SectionHeader inherits Rectangle {
             }
         }
     }
-    header_touch := TouchArea {
+    TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => { root.toggle(); }
     }
@@ -1089,7 +1089,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 Rectangle {
                                     width: 52px; height: 16px; border-radius: 3px; background: Tokens.accent.with-alpha(0.30); border-width: 1px; border-color: Tokens.accent;
                                     Text { text: @tr("确认应用"); font-family: Tokens.font-ui; font-size: 8px; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
-                                    confirm_touch := TouchArea {
+                                    TouchArea {
                                         accessible-role: button;
                                         accessible-id: "preset-confirm-apply";
                                         accessible-label: @tr("确认应用预置 ") + root.pending-preset-label;
@@ -1264,7 +1264,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.focus-devices(); }
                                 }
-                                ins_remove := Rectangle {
+                                Rectangle {
                                     x: parent.width - 20px;
                                     y: 3px;
                                     width: 16px;
@@ -1617,7 +1617,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                 }
-                                vol_badge_touch := TouchArea {
+                                TouchArea {
                                     visible: !root.volume-text-editing;
                                     mouse-cursor: MouseCursor.text;
                                     width: parent.width;
@@ -2004,7 +2004,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     background: Tokens.scrollbar-thumb;
                 }
 
-                insp_scroll_touch := TouchArea {
+                TouchArea {
                     accessible-role: slider;
                     accessible-id: "inspector-scroll-groove";
                     width: 100%;

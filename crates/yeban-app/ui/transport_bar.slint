@@ -23,7 +23,7 @@ component MetronomeVolumeControl inherits Rectangle {
         alignment: center;
         spacing: 0px;
 
-        btn_volume_down := Rectangle {
+        Rectangle {
             width: 18px;
             height: 24px;
             border-radius: 3px;
@@ -77,7 +77,7 @@ component MetronomeVolumeControl inherits Rectangle {
             }
         }
 
-        btn_volume_up := Rectangle {
+        Rectangle {
             width: 18px;
             height: 24px;
             border-radius: 3px;
@@ -1006,7 +1006,7 @@ export component TransportHeaderBar inherits Rectangle {
             spacing: 12px;
             alignment: center;
 
-            transport_cluster := Rectangle {
+            Rectangle {
                 background: Tokens.texture-physical ? Tokens.shell-brush : transparent;
                 border-radius: 5px;
                 border-width: Tokens.texture-physical ? 1px : 0px;
@@ -1018,7 +1018,7 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 2px;
                     alignment: center;
 
-                    btn_rewind := Rectangle {
+                    Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
@@ -1039,7 +1039,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("返回工程起点 / 归零 [Return]"); is-visible: btn_rewind_touch.has-hover; }
                     }
 
-                    btn_stop := Rectangle {
+                    Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
@@ -1064,7 +1064,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("停止播放并复位"); is-visible: btn_stop_touch.has-hover; }
                     }
 
-                    btn_play := Rectangle {
+                    Rectangle {
                         width: 36px;
                         height: 24px;
                         border-radius: 3px;
@@ -1095,7 +1095,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("播放 / 暂停走带 [Space]"); is-visible: btn_play_touch.has-hover; }
                     }
 
-                    btn_rec := Rectangle {
+                    Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
@@ -1217,7 +1217,7 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    btn_loop := Rectangle {
+                    Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
@@ -1319,7 +1319,7 @@ export component TransportHeaderBar inherits Rectangle {
                             clicked => { root.enter-marker-rename-edit(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: @tr("改名"); font-size: 10px; } }
                         }
-                        marker-rename-input := ImeAwareTextInput {
+                        ImeAwareTextInput {
                             visible: root.marker-rename-editing;
                             width: root.marker-rename-editing ? 90px : 0px;
                             horizontal-alignment: left;
@@ -1347,7 +1347,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
                         }
-                        marker-list-touch := TouchArea {
+                        TouchArea {
                             width: 56px; height: 24px;
                             accessible-role: button;
                             accessible-id: "marker-list-button";
@@ -1379,7 +1379,7 @@ export component TransportHeaderBar inherits Rectangle {
                 }
             }
 
-            lcd_panel := Rectangle {
+            Rectangle {
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.skin-inset;
                 border-radius: 5px;
@@ -1962,7 +1962,7 @@ export component TransportHeaderBar inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                touch_overflow := TouchArea {
+                TouchArea {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => { overflow-popup.show(); }
                 }
@@ -2034,7 +2034,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     padding-right: 10px;
                                     spacing: 8px;
                                     Text { text: @tr("改名"); font-size: 11px; color: Tokens.skin-text-body; vertical-alignment: center; }
-                                    overflow-marker-rename-input := ImeAwareTextInput {
+                                    ImeAwareTextInput {
                                         width: 150px;
                                         horizontal-alignment: left;
                                         font-family: Tokens.font-mono;
@@ -2092,7 +2092,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                 }
 
-                                scale_row_touch := TouchArea {
+                                TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => {
                                         root.change-scale(root.scale-next-key);
@@ -2137,7 +2137,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                 }
 
-                                buffer_row_touch := TouchArea {
+                                TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => {
                                         root.hot-swap-buffer(root.next-buffer-samples(root.buffer-samples));
@@ -2183,7 +2183,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     padding-left: 10px;
                                     Text { text: @tr("默认工作区"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
                                 }
-                                persona_default_touch := TouchArea {
+                                TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.select-persona(PersonaMode.YebanDefault); overflow-popup.close(); }
                                 }
@@ -2198,7 +2198,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     padding-left: 10px;
                                     Text { text: @tr("现场演出模式 (Clip 流)"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
                                 }
-                                persona_live_touch := TouchArea {
+                                TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.select-persona(PersonaMode.AbletonLive); overflow-popup.close(); }
                                 }
@@ -2213,7 +2213,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     padding-left: 10px;
                                     Text { text: @tr("线性编曲模式 (时间轴流)"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
                                 }
-                                persona_arrange_touch := TouchArea {
+                                TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.select-persona(PersonaMode.LogicPro); overflow-popup.close(); }
                                 }
@@ -2228,7 +2228,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     padding-left: 10px;
                                     Text { text: @tr("混音母带模式 (混音控制台流)"); font-size: 11px; color: Tokens.skin-text-dim; vertical-alignment: center; }
                                 }
-                                persona_mix_touch := TouchArea {
+                                TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.select-persona(PersonaMode.CubasePro); overflow-popup.close(); }
                                 }

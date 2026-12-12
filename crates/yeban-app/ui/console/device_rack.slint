@@ -208,7 +208,7 @@ export component DeviceRack inherits Rectangle {
         border-color: Tokens.line;
         visible: root.macro-open-visible;
         accessible-role: button;
-        accessible-id: "macro-open-button";
+        accessible-id: "macro-open-button-rack";
         accessible-label: @tr("打开宏面板（{} 个宏）", root.macro-names.length);
         accessible-action-default => {
             root.open-macro-panel();
@@ -490,7 +490,7 @@ export component DeviceRack inherits Rectangle {
         border-color: Tokens.line;
         clip: true;
         accessible-role: region;
-        accessible-id: "send-strip";
+        accessible-id: "send-strip-rack";
         accessible-label: @tr("发送与轨路由");
 
         Rectangle {
@@ -500,7 +500,7 @@ export component DeviceRack inherits Rectangle {
             height: 58px;
             background: transparent;
             accessible-role: region;
-            accessible-id: "track-routing-panel";
+            accessible-id: "track-routing-panel-rack";
             accessible-label: @tr("轨与路由");
         }
 
@@ -524,7 +524,7 @@ export component DeviceRack inherits Rectangle {
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
             accessible-role: text;
-            accessible-id: "track-routing-count";
+            accessible-id: "track-routing-count-rack";
             accessible-label: root.routing-count-label;
         }
 
@@ -538,7 +538,7 @@ export component DeviceRack inherits Rectangle {
             font-size: Tokens.font-size-xs;
             overflow: elide;
             accessible-role: text;
-            accessible-id: "master-bus-label";
+            accessible-id: "master-bus-label-rack";
             accessible-label: root.routing-master-label;
         }
 
@@ -552,7 +552,7 @@ export component DeviceRack inherits Rectangle {
             border-width: 1px;
             border-color: root.routing-create-available ? Tokens.gold : Tokens.line;
             accessible-role: button;
-            accessible-id: "track-create-midi-button";
+            accessible-id: "track-create-midi-button-rack";
             accessible-label: @tr("新建 MIDI 轨");
             accessible-action-default => { root.track-create-midi(); }
 
@@ -588,7 +588,7 @@ export component DeviceRack inherits Rectangle {
             border-width: 1px;
             border-color: root.routing-create-available ? Tokens.gold : Tokens.line;
             accessible-role: button;
-            accessible-id: "track-create-audio-button";
+            accessible-id: "track-create-audio-button-rack";
             accessible-label: @tr("新建音频轨");
             accessible-action-default => { root.track-create-audio(); }
 
@@ -624,7 +624,7 @@ export component DeviceRack inherits Rectangle {
             border-width: 1px;
             border-color: Tokens.line;
             accessible-role: button;
-            accessible-id: "track-create-aux-button";
+            accessible-id: "track-create-aux-button-rack";
             accessible-label: @tr("新建辅助返回轨");
             accessible-action-default => { root.track-create-aux(); }
 
@@ -660,7 +660,7 @@ export component DeviceRack inherits Rectangle {
             border-width: 1px;
             border-color: root.routing-delete-available ? Tokens.line-strong : Tokens.line;
             accessible-role: button;
-            accessible-id: "track-delete-button";
+            accessible-id: "track-delete-button-rack";
             accessible-label: @tr("删除展示轨");
             accessible-action-default => { root.track-delete(); }
 
@@ -697,7 +697,7 @@ export component DeviceRack inherits Rectangle {
             overflow: elide;
             visible: !root.routing-delete-available;
             accessible-role: text;
-            accessible-id: "track-delete-reason";
+            accessible-id: "track-delete-reason-rack";
             accessible-label: root.routing-delete-reason;
         }
 
@@ -730,7 +730,7 @@ export component DeviceRack inherits Rectangle {
             font-size: Tokens.font-size-xs;
             horizontal-alignment: right;
             accessible-role: text;
-            accessible-id: "send-count";
+            accessible-id: "send-count-rack";
             accessible-label: @tr("{} 条发送", root.send-destination-names.length);
         }
 
@@ -744,7 +744,7 @@ export component DeviceRack inherits Rectangle {
             font-size: Tokens.font-size-sm;
             visible: root.send-destination-names.length == 0;
             accessible-role: text;
-            accessible-id: "send-empty";
+            accessible-id: "send-empty-rack";
             accessible-label: @tr("无发送");
         }
 
@@ -871,7 +871,7 @@ export component DeviceRack inherits Rectangle {
             border-width: 1px;
             border-color: root.send-create-available ? Tokens.gold : Tokens.line;
             accessible-role: button;
-            accessible-id: "send-create-button";
+            accessible-id: "send-create-button-rack";
             accessible-label: @tr("新建发送");
             accessible-action-default => { root.send-create(); }
 
@@ -919,7 +919,7 @@ export component DeviceRack inherits Rectangle {
             overflow: elide;
             visible: !root.send-create-available;
             accessible-role: text;
-            accessible-id: "send-create-reason";
+            accessible-id: "send-create-reason-rack";
             accessible-label: root.send-create-reason;
         }
     }
@@ -1205,7 +1205,7 @@ export component DeviceRack inherits Rectangle {
         border-color: Tokens.gold;
         visible: root.sample-library-download-visible;
         accessible-role: button;
-        accessible-id: "sample-library-download-button";
+        accessible-id: "sample-library-download-button-rack";
         accessible-label: root.sample-library-downloading
             ? @tr("取消下载")
             : (root.sample-library-installed ? @tr("校验采样库") : @tr("下载采样库"));
@@ -1289,7 +1289,7 @@ export component DeviceRack inherits Rectangle {
         overflow: elide;
         visible: root.sample-library-message != "" && root.instrument-install-status == "";
         accessible-role: text;
-        accessible-id: "sample-library-status";
+        accessible-id: "sample-library-status-rack";
         accessible-label: root.sample-library-message;
     }
 

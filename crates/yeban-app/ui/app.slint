@@ -3021,7 +3021,7 @@ export component MainWindow inherits Window {
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
                                     }
-                                    close_rect := Rectangle {
+                                    Rectangle {
                                         width: 22px;
                                         height: 22px;
                                         background: transparent;
@@ -3856,6 +3856,7 @@ export component MainWindow inherits Window {
             open-pattern => { root.open-drum-pattern(); }
         }
 
+        // 活对话框实例（visible 由 root.drum-pattern-open 驱动）, id 仅作语义锚点 — 保留。
         drum-pattern-dialog := DrumPatternDialog {
             visible: root.drum-pattern-open;
             z: 9700;

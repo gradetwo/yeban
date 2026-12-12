@@ -24,6 +24,7 @@ export component ProjectInfoDialog inherits Rectangle {
         height: parent.height;
     }
 
+    // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
     project-info-trap := FocusScope {
         x: 0;
         y: 0;

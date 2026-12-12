@@ -16,7 +16,7 @@ component PhaseButton inherits Rectangle {
     border-color: accent ? Tokens.accent : Tokens.line;
     border-width: 1px;
     border-radius: 4px;
-    label := Text {
+    Text {
         width: parent.width;
         height: parent.height;
         text: root.text;
@@ -78,6 +78,7 @@ export component PhaseAlignDialog inherits Rectangle {
         height: parent.height;
     }
 
+    // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
     trap := FocusScope {
         x: 0;
         y: 0;
@@ -94,7 +95,7 @@ export component PhaseAlignDialog inherits Rectangle {
             }
         }
 
-        panel := Rectangle {
+        Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(330px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -115,7 +116,7 @@ export component PhaseAlignDialog inherits Rectangle {
                         font-size: Tokens.font-size-lg;
                         horizontal-stretch: 1;
                     }
-                    close-hit := TouchArea {
+                    TouchArea {
                         width: 24px;
                         accessible-role: button;
                         accessible-id: "phase-align-close-button";
@@ -211,7 +212,7 @@ export component PhaseAlignDialog inherits Rectangle {
                         a11y-label: @tr("maxLagMs");
 
                     }
-                    apply-hit := Rectangle {
+                    Rectangle {
                         width: 118px;
                         height: 26px;
                         background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-control);

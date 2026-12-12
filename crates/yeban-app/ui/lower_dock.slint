@@ -2299,7 +2299,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 root.toggle-track-polarity(trk.id);
                                             }
                                         }
-                                        polarity_tip := TooltipBubble { text: @tr("极性反转此轨道"); is-visible: polarity_touch.has-hover; tip-offset-y: -22px; }
+                                        TooltipBubble { text: @tr("极性反转此轨道"); is-visible: polarity_touch.has-hover; tip-offset-y: -22px; }
                                     }
                                 }
                             }
@@ -3588,7 +3588,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     accessible-value-maximum: 0;
                                     accessible-value-step: 0.1;
                                     accessible-value: root.master-meter-peak + " dBFS";
-                                    meter_over_touch := TouchArea {
+                                    TouchArea {
                                         accessible-role: button;
                                         accessible-label: @tr("主控电平条： 点击清除过载指示");
                                         accessible-action-default => { root.master-meter-over-click(); }
@@ -3825,7 +3825,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         TooltipBubble { text: @tr("按契约缺省值装一台内置 EQ（含 T-FIX-2005119 的 eq_mid2_*）"); is-visible: enable_eq_touch.has-hover; tip-offset-y: 24px; }
                     }
 
-                    eq0_row := Rectangle {
+                    Rectangle {
                         x: 10px;
                         y: 50px;
                         width: parent.width - 20px;
@@ -3854,7 +3854,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
-                            eq0_apply_touch := TouchArea {
+                            TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
                                 accessible-id: "mixer-eq-band-0-apply";
@@ -3864,7 +3864,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                         }
                     }
-                    eq1_row := Rectangle {
+                    Rectangle {
                         x: 10px;
                         y: 96px;
                         width: parent.width - 20px;
@@ -3895,7 +3895,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
-                            eq1_apply_touch := TouchArea {
+                            TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
                                 accessible-id: "mixer-eq-band-1-apply";
@@ -3905,7 +3905,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                         }
                     }
-                    eq2_row := Rectangle {
+                    Rectangle {
                         x: 10px;
                         y: 142px;
                         width: parent.width - 20px;
@@ -3936,7 +3936,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
-                            eq2_apply_touch := TouchArea {
+                            TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
                                 accessible-id: "mixer-eq-band-2-apply";
@@ -3946,7 +3946,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                         }
                     }
-                    eq3_row := Rectangle {
+                    Rectangle {
                         x: 10px;
                         y: 188px;
                         width: parent.width - 20px;
@@ -3975,7 +3975,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
-                            eq3_apply_touch := TouchArea {
+                            TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
                                 accessible-id: "mixer-eq-band-3-apply";

@@ -26,7 +26,7 @@ component SmallButton inherits Rectangle {
     border-color: accent ? Tokens.accent : Tokens.line;
     border-width: 1px;
     border-radius: 4px;
-    label := Text {
+    Text {
         width: parent.width;
         height: parent.height;
         text: root.text;
@@ -94,6 +94,7 @@ export component OtcpDialog inherits Rectangle {
         height: parent.height;
     }
 
+    // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
     otcp-trap := FocusScope {
         x: 0;
         y: 0;
@@ -110,7 +111,7 @@ export component OtcpDialog inherits Rectangle {
             }
         }
 
-        panel := Rectangle {
+        Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(680px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -132,7 +133,7 @@ export component OtcpDialog inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
-                    close-hit := TouchArea {
+                    TouchArea {
                         width: 24px;
                         accessible-role: button;
                         accessible-id: "otcp-close-button";

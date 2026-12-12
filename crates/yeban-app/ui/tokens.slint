@@ -139,6 +139,8 @@ export global Tokens {
 
 
 
+    out property <color> light-bg-page: #fdfcfa;
+    out property <color> light-bg-panel: #f0ebe3;
     out property <color> light-ink-0: #1a2340;
 
     out property <color> diff-added: #22c55e;
@@ -151,7 +153,6 @@ export global Tokens {
     out property <color> record-red: ThemeState.theme == YebanTheme.brand ? #d94a4a : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #b0655f : #bd6a63) : (ThemeState.theme == YebanTheme.inkmoor ? #b4715f : (ThemeState.theme == YebanTheme.plume ? #b25c43 : #d94a4a)));
     out property <color> ok-green: (texture-physical ? #55997f : #5aa184);
     out property <color> warn-amber: (texture-physical ? #b08a45 : #b3903f);
-
 
     out property <bool> texture-physical: texture == TextureMode.physical
         && (ThemeState.theme == YebanTheme.brand || ThemeState.theme == YebanTheme.yeban);
@@ -200,7 +201,6 @@ export global Tokens {
 
     out property <length> radius-soft: texture-physical ? 5px : radius-sm;
     out property <color> soft-sheen: #ffffff.with-alpha(texture-physical ? 0.06 : 0.0);
-
 
     out property <color> divider-row: texture-physical ? #47535c : Theme.border-subtle;
     out property <color> divider-row-highlight: #ffffff.with-alpha(texture-physical ? 0.05 : 0.0);
@@ -253,13 +253,6 @@ export component UiTitleText inherits Text {
 
 export component UiMonoText inherits Text {
     font-family: Tokens.font-mono;
-    color: Tokens.ink-0;
-    vertical-alignment: center;
-}
-
-export component UiSerifText inherits Text {
-    font-family: Tokens.font-serif;
-    letter-spacing: Tokens.tracking-eyebrow;
     color: Tokens.ink-0;
     vertical-alignment: center;
 }
@@ -345,9 +338,6 @@ export component ImeAwareTextInput inherits TextInput {
 
 import "../../../assets/fonts/JetBrainsMono-Regular.ttf";
 import "../../../assets/fonts/NotoSerifSC-Regular-subset.otf";
-
-
-
 
 export enum PersonaMode {
     YebanDefault,
@@ -586,7 +576,6 @@ export struct PianoStepRow {
     step14: bool,
     step15: bool,
 }
-
 
 export global Theme {
     in-out property <PersonaMode> persona: PersonaMode.YebanDefault;

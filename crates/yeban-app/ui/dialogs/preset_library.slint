@@ -359,7 +359,7 @@ export component PresetLibraryDialog inherits Rectangle {
                     edited => { root.error = ""; }
                     accepted => { root.save-preset(root.save-name, root.save-scope); }
                 }
-                preset-name-touch := TouchArea {
+                TouchArea {
                     x: Tokens.space-3;
                     y: 0px;
                     width: parent.width - Tokens.space-3;

@@ -195,6 +195,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("ai-drawer", Complementary, "AI 提案抽屉"),
                 ("ai-drawer-close-button", Button, "关闭 AI 提案抽屉"),
                 ("ai-drawer-open-proposals-button", Button, "打开 AI 提案审核抽屉"),
+                ("open-project-loading-overlay", Region, "正在打开工程的遮罩（覆盖整窗，点击穿透前可见）"),
+                ("sfz-load-cancel", Button, "取消 SFZ 装载（装载进度页里的取消按钮）"),
                 ("splitter-workspace-console", Slider, "主工作区与底部控制台的分割线 (200–480px)"),
                 ("engine-error-banner", Banner, "引擎错误横幅"),
                 ("toast-banner", Banner, "提示横幅"),
@@ -302,6 +304,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             &[
                 ("cancel-open-project-button", Button, "取消打开工程（当前工程一位不动）"),
                 ("open-project-loading-row", Region, "正在打开工程"),
+                ("timbre-menu", Region, "音色菜单（供 Tier-1 观测菜单是否真实消失的语义锚点）"),
                 ("mixer-eq-panel", Region, "通道 EQ 四段编辑面"),
                 ("mixer-eq-close", Button, "关闭通道 EQ 编辑面"),
                 ("mixer-eq-enable", Button, "装入通道 EQ"),
@@ -526,6 +529,11 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("export-wav-format-wav", Button, "WAV"),
                 ("export-wav-format-bw64", Button, "BW64"),
                 ("export-wav-sample-rate-input", Combobox, "采样率（auto / 44100 / 48000 / 88200 / 96000 / 192000）"),
+
+                ("export-wav-format-flac", Button, "FLAC"),
+                ("export-wav-format-mp3", Button, "MP3"),
+                ("export-wav-format-ogg", Button, "OGG（Vorbis）"),
+                ("export-wav-sample-rate-input", Combobox, "采样率（auto / 44100 / 48000 / 96000）"),
                 ("export-wav-bit-depth-input", Combobox, "位深（16 / 24 / 32f）"),
                 ("export-wav-seconds-input", TextInput, "导出时长（秒，留空用后端默认）"),
                 ("export-wav-limiter-switch", Switch, "母线限制器（仅本次导出，不进工程）"),
@@ -618,14 +626,14 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("instrument-page-prev-button", Button, "上一页乐器"),
                 ("instrument-page-next-button", Button, "下一页乐器"),
                 ("device-plugin-host-placeholder-card", ListItem, "商业插件宿主卡片 (v2.0.0, 未实现)"),
-                ("send-strip", Region, "发送与轨路由"),
-                ("send-empty", Text, "无发送"),
-                ("send-create-button", Button, "新建发送"),
-                ("track-routing-panel", Region, "轨与路由"),
-                ("track-create-midi-button", Button, "新建 MIDI 轨"),
-                ("track-create-audio-button", Button, "新建音频轨"),
-                ("track-create-aux-button", Button, "新建辅助返回轨"),
-                ("track-delete-button", Button, "删除展示轨"),
+                ("send-strip-rack", Region, "发送与轨路由"),
+                ("send-empty-rack", Text, "无发送"),
+                ("send-create-button-rack", Button, "新建发送"),
+                ("track-routing-panel-rack", Region, "轨与路由"),
+                ("track-create-midi-button-rack", Button, "新建 MIDI 轨"),
+                ("track-create-audio-button-rack", Button, "新建音频轨"),
+                ("track-create-aux-button-rack", Button, "新建辅助返回轨"),
+                ("track-delete-button-rack", Button, "删除展示轨"),
             ],
         ),
         (
@@ -833,6 +841,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("startup-chooser-errors", Text, "演示读取失败"),
                 ("startup-chooser-warnings", Text, "启动选择器警告"),
                 ("startup-chooser-close-button", Button, "关闭选择器（保留占位工程）"),
+                ("startup-open-notice", Text, "启动页：打开最近工程时的提示行"),
                 ("startup-chooser-list", List, "启动选择器条目列表（最近 / 演示 / 模板分组）"),
                 ("startup-chooser-search-field", TextInput, "启动选择器搜索框（按当前分类的字段过滤）"),
                 ("startup-scan-status", Text, "启动选择器模板扫描状态文本"),
@@ -1786,7 +1795,7 @@ impl ElementRegistry {
             false,
         );
         registry.add(
-            "sample-library-download-button",
+            "sample-library-download-button-rack",
             ElementKind::Button,
             "console/device_rack.slint",
             if view.sample_library_installed {
@@ -1802,7 +1811,7 @@ impl ElementRegistry {
             view.sample_library_notice.clone()
         };
         registry.add(
-            "sample-library-status",
+            "sample-library-status-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &sample_library_label,
@@ -1903,7 +1912,7 @@ impl ElementRegistry {
         }
 
         registry.add(
-            "send-count",
+            "send-count-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &format!("{} 条发送", view.sends.len()),
@@ -1926,7 +1935,7 @@ impl ElementRegistry {
             view.send_create_reason.clone()
         };
         registry.add(
-            "send-create-reason",
+            "send-create-reason-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &reason_label,
@@ -2029,7 +2038,7 @@ impl ElementRegistry {
         }
 
         registry.add(
-            "macro-open-button",
+            "macro-open-button-rack",
             ElementKind::Button,
             "console/device_rack.slint",
             &format!("打开宏面板（{} 个宏）", view.macros.len()),
@@ -2126,14 +2135,14 @@ impl ElementRegistry {
         }
 
         registry.add(
-            "track-routing-count",
+            "track-routing-count-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &view.track_count_label,
             false,
         );
         registry.add(
-            "master-bus-label",
+            "master-bus-label-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &view.master_bus_label,
@@ -2145,7 +2154,7 @@ impl ElementRegistry {
             view.track_delete_reason.clone()
         };
         registry.add(
-            "track-delete-reason",
+            "track-delete-reason-rack",
             ElementKind::Text,
             "console/device_rack.slint",
             &track_delete_reason_label,

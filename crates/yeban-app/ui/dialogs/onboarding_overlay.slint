@@ -27,7 +27,7 @@ export component OnboardingOverlay inherits Rectangle {
         height: parent.height;
     }
 
-    card := Rectangle {
+    Rectangle {
         width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(236px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, Math.min(root.card-zone == 3 ? 340px : (root.width - self.width) / 2, root.width - self.width - Tokens.modal-inset));

@@ -1660,6 +1660,7 @@ export component ArrangementViewport inherits Rectangle {
                             background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.12) : Tokens.bg-panel);
                             border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
 
+                            // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                             track-header-focus-left := FocusScope {
                                 width: parent.width;
                                 height: parent.height;
@@ -2767,7 +2768,7 @@ export component ArrangementViewport inherits Rectangle {
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
                                         accessible-label: @tr("淡入置为 24 tick");
                                         accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "in"); }
-                                        fade-in-touch := TouchArea {
+                                        TouchArea {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.ew-resize;
@@ -2810,7 +2811,7 @@ export component ArrangementViewport inherits Rectangle {
                                         accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
                                         accessible-label: @tr("淡出置为 24 tick");
                                         accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "out"); }
-                                        fade-out-touch := TouchArea {
+                                        TouchArea {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.ew-resize;
@@ -3099,6 +3100,7 @@ export component ArrangementViewport inherits Rectangle {
                             background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.12) : Tokens.bg-panel);
                             border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
 
+                            // 焦点陷阱（FocusScope）：模态内 Tab 循环依赖它, 无显式 id 引用属预期 — 保留。
                             track-header-focus-right := FocusScope {
                                 width: parent.width;
                                 height: parent.height;
@@ -3825,7 +3827,7 @@ export component ArrangementViewport inherits Rectangle {
                 property <float> drag-frac: 0.0;
                 property <length> drag-y: 0px;
 
-                arr_scroll_thumb := Rectangle {
+                Rectangle {
                     accessible-role: slider;
                     accessible-id: "arr-scroll-thumb";
                     x: 6px;
@@ -3882,7 +3884,7 @@ export component ArrangementViewport inherits Rectangle {
                 property <float> drag-frac: 0.0;
                 property <length> drag-x: 0px;
 
-                arr_hscroll_thumb := Rectangle {
+                Rectangle {
                     accessible-role: slider;
                     accessible-id: "arr-hscroll-thumb";
                     width: arr_hscroll_bar.thumb-w;
