@@ -651,6 +651,17 @@ alias de paramètres : \texttt{delay\_time}, \texttt{delay\_fb},
 \texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} et
 \texttt{delay\_sync}.
 
+Addendum : avec la synchronisation activée et un BPM fini et positif, la
+valeur convertie remplace \texttt{delay\_time\_s} lui-même (une valeur en
+secondes saisie à la main est sans effet) ; changer le BPM change le délai
+avec lui, et aux tempi lents le résultat est tronqué par le plafond de
+$2.0$ s. Le ping-pong est une rétroaction croisée, chaque répétition
+changeant de côté, et non une inversion des sorties gauche/droite.
+Dépannage : les valeurs non finies retombent par champ ---
+\texttt{delay\_time\_s} à $0.001$,
+\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp} à $0$,
+\texttt{delay\_sync\_num} à $3$, \texttt{delay\_sync\_den} à $8$.
+
 Les quatre paramètres de synchronisation du délai (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sont des réglages statiques uniquement, convertis en temps de délai lors de la projection ; ils ne peuvent pas être des cibles d'automatisation. Une piste d'automatisation dessinée pour eux est sans effet et signalée comme sans point d'atterrissage (résiduel). Les autres paramètres \texttt{delay\_*} s'automatisent normalement.
 
 Le type de réverbération \texttt{reverb\_kind} prend : 0 = Room (par défaut), 1 = Plate, 2 = Hall, 3 = Spring. Les quatre réglages sont quatre accordages de la même topologie Freeverb, pas quatre réverbérations différentes : les échelles de longueur des lignes à retard sont 1.00/0.82/1.30/0.64, les décalages d'amortissement 0/$-0.12$/$+0.08$/$+0.04$ (négatif = plus brillant) et la rétroaction passe-tout 0.50/0.58/0.44/0.72. Spring n'est qu'une approximation par jeu de paramètres, pas un modèle physique de ressort : n'attendez ni la dispersion ni le « boing » d'un vrai ressort. Le tableau de réverbération du chapitre~7 ne liste que les cinq paramètres courants ; ce registre fait foi pour le paramètre de type.

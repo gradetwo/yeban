@@ -681,6 +681,17 @@ sin deslizamiento. Hay seis alias de parámetro: \texttt{delay\_time},
 \texttt{delay\_fb}, \texttt{delay\_wet}, \texttt{delay\_damping},
 \texttt{delay\_pingpong} y \texttt{delay\_sync}.
 
+Adenda: con la sincronización activada y un BPM finito y positivo, el
+valor convertido sustituye al propio \texttt{delay\_time\_s} (un valor en
+segundos introducido a mano no tiene efecto); cambiar el BPM cambia el
+retardo con él, y a tempi lentos el resultado queda cortado por el techo de
+$2.0$ s. El ping-pong es realimentación cruzada, cada repetición cambia de
+lado, no un intercambio de las salidas izquierda/derecha. Solución de
+problemas: los valores no finitos retroceden por campo ---
+\texttt{delay\_time\_s} a $0.001$,
+\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp} a $0$,
+\texttt{delay\_sync\_num} a $3$, \texttt{delay\_sync\_den} a $8$.
+
 Los cuatro parámetros de sincronización del retardo (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) son solo ajustes estáticos, convertidos a un tiempo de retardo en la proyección; no pueden ser objetivos de automatización. Una pista de automatización dibujada para ellos no tiene efecto y se informa como sin punto de destino (residual). Los demás parámetros \texttt{delay\_*} se automatizan con normalidad.
 
 El tipo de reverberación \texttt{reverb\_kind} toma: 0 = Room (por defecto), 1 = Plate, 2 = Hall, 3 = Spring. Los cuatro ajustes son cuatro afinaciones de la misma topología Freeverb, no cuatro reverberaciones distintas: las escalas de longitud de las líneas de retardo son 1.00/0.82/1.30/0.64, los desplazamientos de amortiguación 0/$-0.12$/$+0.08$/$+0.04$ (negativo = más brillante) y la realimentación pasa-todo 0.50/0.58/0.44/0.72. Spring es solo una aproximación por conjunto de parámetros, no un modelo físico de muelle: no espere la dispersión ni el «boing» de un muelle real. La tabla de reverberación del capítulo~7 solo lista los cinco parámetros comunes; este registro es la referencia para el parámetro de tipo.

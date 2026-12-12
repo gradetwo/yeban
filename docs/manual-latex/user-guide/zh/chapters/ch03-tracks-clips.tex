@@ -583,6 +583,14 @@ $3/8$ 加附点等于 $2.25$ 个四分音符。\texttt{delay\_mix = 0} 时整级
 \texttt{delay\_wet}、\texttt{delay\_damping}、\texttt{delay\_pingpong}、
 \texttt{delay\_sync}。
 
+补遗：同步开启且 BPM 为有限正数时，换算值覆盖 \texttt{delay\_time\_s}
+本身（手填的秒数不生效），改 BPM 延迟随之变，慢拍下换算结果被
+$2.0$ s 上限截住。乒乓是交叉馈送的反馈、每次重复换边，不是把左右
+输出对调。排障：非有限值按字段回落——\texttt{delay\_time\_s} 回落
+$0.001$，\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}
+回落 $0$，\texttt{delay\_sync\_num} 回落 $3$，
+\texttt{delay\_sync\_den} 回落 $8$。
+
 延迟同步四参数（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）只作静态设置、在投影期换算成延迟时间，不能作自动化目标：给它们画自动化泳道不会生效，泳道会被报为无落点（残留）。其余 \texttt{delay\_*} 参数可正常自动化。
 
 混响类型 \texttt{reverb\_kind} 的取值：0 = Room（房间，缺省）、1 = Plate（板式）、2 = Hall（大厅）、3 = Spring（弹簧）。四档是同一 Freeverb 拓扑上的四组调音，不是四台不同的混响：延迟线长度缩放依次为 1.00/0.82/1.30/0.64，阻尼偏移为 0/$-0.12$/$+0.08$/$+0.04$（负 = 更亮），全通反馈为 0.50/0.58/0.44/0.72。Spring 只是参数组近似，不是物理弹簧模型，不要按真实弹簧的色散与啪嗒声预期它。第 7 章的混响表只列常用五项，类型参数以本表为准。

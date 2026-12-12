@@ -629,6 +629,16 @@ $0.3$ にし、契約の既定 $0.0$ と異なります。同期の 4 パラメ�
 \texttt{delay\_time}、\texttt{delay\_fb}、\texttt{delay\_wet}、
 \texttt{delay\_damping}、\texttt{delay\_pingpong}、\texttt{delay\_sync} です。
 
+補遺：同期がオンで BPM が有限の正数なら、換算値が
+\texttt{delay\_time\_s} 自体を上書きします（手入力の秒数は効きません）。
+BPM を変えると遅延も追随し、遅いテンポでは結果が $2.0$ s の上限で
+切り取られます。ピンポンは交差フィードのフィードバックで、繰り返しの
+たびに左右が入れ替わるもので、左右出力の入れ替えではありません。
+トラブルシューティング：非有限値はフィールドごとにフォールバックします
+--- \texttt{delay\_time\_s} は $0.001$、
+\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp} は $0$、
+\texttt{delay\_sync\_num} は $3$、\texttt{delay\_sync\_den} は $8$ です。
+
 遅延同期の4パラメータ（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）は静的設定のみで、投影時に遅延時間へ換算されます。オートメーションの対象にはできません。これらに描いたオートメーションレーンは効かず、着地点なし（残留）として報告されます。その他の \texttt{delay\_*} パラメータは通常どおり自動化できます。
 
 リバーブタイプ \texttt{reverb\_kind} の値は、0 = Room（既定値）、1 = Plate、2 = Hall、3 = Spring である。四つの設定は同じ Freeverb トポロジーの四つのチューニングであり、四台の異なるリバーブではない：遅延線の長さスケールは 1.00/0.82/1.30/0.64、ダンピングのオフセットは 0/$-0.12$/$+0.08$/$+0.04$（負 = 明るい）、オールパス帰還は 0.50/0.58/0.44/0.72。Spring はパラメータセットによる近似にすぎず物理的なスプリングモデルではないため、本物のスプリングの分散や「ボイン」を期待してはならない。第~7 章のリバーブ表は常用の五項目だけを挙げており、タイプパラメータについてはこの登録表が正である。

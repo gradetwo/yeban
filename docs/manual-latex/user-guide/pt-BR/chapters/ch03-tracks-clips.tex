@@ -655,6 +655,16 @@ deslizar. Há seis aliases de parâmetro: \texttt{delay\_time},
 \texttt{delay\_fb}, \texttt{delay\_wet}, \texttt{delay\_damping},
 \texttt{delay\_pingpong} e \texttt{delay\_sync}.
 
+Adendo: com a sincronização ligada e um BPM finito e positivo, o valor
+convertido substitui o próprio \texttt{delay\_time\_s} (um valor em
+segundos digitado à mão não tem efeito); mudar o BPM muda o atraso junto, e
+em andamentos lentos o resultado é cortado pelo teto de $2.0$ s. O
+ping-pong é realimentação cruzada, cada repetição trocando de lado, não uma
+troca das saídas esquerda/direita. Solução de problemas: valores não
+finitos recuam por campo --- \texttt{delay\_time\_s} para $0.001$,
+\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp} para $0$,
+\texttt{delay\_sync\_num} para $3$, \texttt{delay\_sync\_den} para $8$.
+
 Os quatro parâmetros de sincronização do delay (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) são apenas ajustes estáticos, convertidos em tempo de delay na projeção; não podem ser alvos de automação. Uma pista de automação desenhada para eles não tem efeito e é relatada como sem ponto de destino (residual). Os demais parâmetros \texttt{delay\_*} automatizam normalmente.
 
 O tipo de reverb \texttt{reverb\_kind} aceita: 0 = Room (padrão), 1 = Plate, 2 = Hall, 3 = Spring. Os quatro ajustes são quatro afinações da mesma topologia Freeverb, não quatro reverbs diferentes: as escalas de comprimento das linhas de atraso são 1.00/0.82/1.30/0.64, os deslocamentos de amortecimento 0/$-0.12$/$+0.08$/$+0.04$ (negativo = mais brilhante) e a realimentação passa-tudo 0.50/0.58/0.44/0.72. Spring é apenas uma aproximação por conjunto de parâmetros, não um modelo físico de mola: não espere a dispersão nem o «boing» de uma mola real. A tabela de reverb do capítulo~7 lista apenas os cinco parâmetros comuns; este registro é a referência para o parâmetro de tipo.

@@ -690,6 +690,17 @@ Parameter-Aliase: \texttt{delay\_time}, \texttt{delay\_fb},
 \texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} und
 \texttt{delay\_sync}.
 
+Nachtrag: Bei eingeschalteter Synchronisation und endlichem positivem BPM
+überschreibt der umgerechnete Wert \texttt{delay\_time\_s} selbst (ein von
+Hand eingegebener Sekundenwert bleibt wirkungslos); eine BPM-Änderung
+ändert die Verzögerung mit, und bei langsamen Tempi wird das Ergebnis von
+der $2.0$-s-Obergrenze abgeschnitten. Ping-Pong ist kreuzgespeiste
+Rückkopplung, jede Wiederholung wechselt die Seite, kein Tausch der
+linken/rechten Ausgänge. Fehlerbehebung: Nicht-endliche Werte fallen je
+Feld zurück --- \texttt{delay\_time\_s} auf $0.001$,
+\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp} auf $0$,
+\texttt{delay\_sync\_num} auf $3$, \texttt{delay\_sync\_den} auf $8$.
+
 Die vier Delay-Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sind nur statische Einstellungen und werden bei der Projektion in eine Delay-Zeit umgerechnet; sie können keine Automationsziele sein. Eine für sie gezeichnete Automationsspur wirkt nicht und wird als ohne Landepunkt (Residual) gemeldet. Die übrigen \texttt{delay\_*}-Parameter lassen sich normal automatisieren.
 
 Der Reverb-Typ \texttt{reverb\_kind} nimmt: 0 = Room (Standard), 1 = Plate, 2 = Hall, 3 = Spring. Die vier Einstellungen sind vier Abstimmungen derselben Freeverb-Topologie, nicht vier verschiedene Reverbs: Die Längenskalierung der Verzögerungslinien beträgt 1.00/0.82/1.30/0.64, die Dämpfungsoffsets 0/$-0.12$/$+0.08$/$+0.04$ (negativ = heller) und die Allpass-Rückkopplung 0.50/0.58/0.44/0.72. Spring ist nur eine Parametersatz-Näherung, kein physikalisches Federmodell; echte Federdispersion oder ein Boing sind nicht zu erwarten. Hall ist hier nur der Name des Typs \texttt{kind} = 2, nicht der Name des Reverb-Moduls. Die Reverb-Tabelle in Kapitel~7 listet nur die fünf üblichen Parameter; für den Typparameter ist dieses Register maßgeblich.

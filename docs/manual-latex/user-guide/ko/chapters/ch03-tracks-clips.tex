@@ -645,6 +645,15 @@ $3/8$은 4분음표 $2.25$개와 같습니다. \texttt{delay\_mix = 0}이면 단
 \texttt{delay\_time}, \texttt{delay\_fb}, \texttt{delay\_wet},
 \texttt{delay\_damping}, \texttt{delay\_pingpong}, \texttt{delay\_sync}.
 
+보충: 싱크가 켜져 있고 BPM이 유한한 양수이면 변환값이
+\texttt{delay\_time\_s} 자체를 덮어씁니다(손으로 입력한 초 값은 효과가
+없습니다). BPM을 바꾸면 딜레이도 함께 바뀌고, 느린 템포에서는 결과가
+$2.0$ s 상한에 잘립니다. 핑퐁은 교차 피드백으로 반복마다 좌우가
+바뀌는 것이며, 좌우 출력을 맞바꾸는 것이 아닙니다. 문제 해결: 비유한
+값은 필드별로 폴백합니다 --- \texttt{delay\_time\_s}는 $0.001$,
+\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}는 $0$,
+\texttt{delay\_sync\_num}은 $3$, \texttt{delay\_sync\_den}은 $8$입니다.
+
 딜레이 동기화 네 매개변수(\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted})는 정적 설정 전용으로, 투영 시점에 딜레이 시간으로 환산됩니다. 오토메이션 대상이 될 수 없습니다. 이들에 그린 오토메이션 레인은 효과가 없으며 착지점 없음(잔류)으로 보고됩니다. 나머지 \texttt{delay\_*} 매개변수는 정상적으로 자동화할 수 있습니다.
 
 리버브 타입 \texttt{reverb\_kind} 값은 0 = Room(기본값), 1 = Plate, 2 = Hall, 3 = Spring입니다. 네 설정은 같은 Freeverb 토폴로지의 네 가지 튜닝이지 서로 다른 리버브 네 대가 아닙니다: 딜레이 라인 길이 스케일은 1.00/0.82/1.30/0.64, 댐핑 오프셋은 0/$-0.12$/$+0.08$/$+0.04$(음수 = 더 밝음), 올패스 피드백은 0.50/0.58/0.44/0.72입니다. Spring은 파라미터 세트 근사일 뿐 물리적 스프링 모델이 아니므로 실제 스프링의 분산이나 「보잉」을 기대해서는 안 됩니다. 제~7장 리버브 표는 흔한 다섯 항목만 나열하며, 타입 파라미터는 이 등록표가 기준입니다.

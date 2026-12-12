@@ -665,6 +665,16 @@ There are six parameter aliases: \texttt{delay\_time}, \texttt{delay\_fb},
 \texttt{delay\_wet}, \texttt{delay\_damping}, \texttt{delay\_pingpong} and
 \texttt{delay\_sync}.
 
+Addendum: with sync on and a finite positive BPM, the converted value
+overrides \texttt{delay\_time\_s} itself (a hand-entered seconds value has
+no effect); changing the BPM changes the delay with it, and at slow tempi
+the result is cut off by the $2.0$ s ceiling. Ping-pong is cross-fed
+feedback, each repeat swapping sides, not a swap of the left/right outputs.
+Troubleshooting: non-finite values fall back per field ---
+\texttt{delay\_time\_s} to $0.001$,
+\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp} to $0$,
+\texttt{delay\_sync\_num} to $3$, \texttt{delay\_sync\_den} to $8$.
+
 The four delay-sync parameters (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) are static settings only, converted to a delay time at projection time; they cannot be automation targets. An automation lane drawn for them has no effect and is reported as having no landing point (residual). The other \texttt{delay\_*} parameters automate normally.
 
 The reverb type \texttt{reverb\_kind} takes: 0 = Room (the default), 1 = Plate, 2 = Hall, 3 = Spring. The four settings are four tunings of the same Freeverb topology, not four different reverbs: delay-line length scales are 1.00/0.82/1.30/0.64, damping offsets 0/$-0.12$/$+0.08$/$+0.04$ (negative = brighter), and allpass feedback 0.50/0.58/0.44/0.72. Spring is only a parameter-set approximation, not a physical spring model, so do not expect real spring dispersion or boing. The Chapter~7 reverb table lists only the five common parameters; this registry is authoritative for the type parameter.
