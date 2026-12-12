@@ -21,7 +21,7 @@
 \texttt{SendGain} & 轨道 ID + 路由边 ID & dB，$-60$--$+12$ & 边 \texttt{gain\_db}；缺省为单位 0 dB \\
 \texttt{DeviceParam} & 音轨 ID ＋ 设备槽位 ＋ 参数下标 & 参数原生单位；模型不声明值域 & 该设备参数的当前值 \\
 \texttt{Macro} & 音轨 ID ＋ 宏下标 & 归一化，$0$–$1$ & 宏当前位置 \\
-\texttt{MidiCc} & 音轨 ID ＋ 控制器号 & 原始 7 位值，$0$–$127$ & 该控制器缺省 0 \\
+\texttt{MidiCc} & 音轨 ID ＋ 控制器号 ＋ 通道（0--15，缺省沿用轨通道） & 原始 7 位值，$0$–$127$ & 该控制器缺省 0 \\
 \hline
 \end{tabular}
 \caption{夜半的六种自动化目标；本章重点写前四种，宏与 MIDI CC 只列入口}
@@ -61,10 +61,9 @@
 界面元素 & 事实 \\
 \hline
 泳道标签 & 标签随界面语言（九语模板）：中文（默认语言）显示“音量”／“声相”／“发送 <边 ID>”；英文显示“Volume”／“Pan”／“Send <edge ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-读/写角标 & 角标随界面语言：读关闭时中文显示“读关”（英文“Read off”）；写模式非 \texttt{Off} 时中文显示“\ensuremath{\bullet} 触碰”（英文“\ensuremath{\bullet} Touch”） \\
+读/写角标 & 角标随界面语言：读关闭显示“读关”；写模式非 \texttt{Off} 时角标与写模式按钮按实际模式显示短名“\ensuremath{\bullet} 触碰/写入/锁存” \\
 
 泳道标签 & 标签随界面语言（九语模板）：中文显示“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-读/写角标 & 角标随界面语言：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 触碰” \\
 曲线颜色 & 读打开时用亮色；读关闭时用暗色，但点仍在 \\
 主总线 & 主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做 \\
 空泳道 & 没有点的泳道不持久化；界面只画工程里已经存在的泳道 \\
@@ -192,12 +191,12 @@ Shift+单击 & 明确新增一个点 & 落在既有点 8 像素容差内也新�
 \label{tab:automation-write-modes}
 \end{table}
 
-旧工程里若泳道存的是 \texttt{Write} 或 \texttt{Latch}，按钮把存的模式显示为 \texttt{Touch}，但第一次点按直接回到 \texttt{Off}；没有中间的“按 Touch 处理”一步。
+旧工程里若泳道存的是 \texttt{Write} 或 \texttt{Latch}，角标与按钮按实际模式显示「写入」或「锁存」，但第一次点按直接回到 \texttt{Off}；没有中间的“按 Touch 处理”一步，行为上也无分流（同触碰松手写一点）。
 
-泳道头有读开关按钮：点按切换 \texttt{readEnabled}，切换后成隐式形状时整泳道移除；没有录制臂。写模式也有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换（角标只显示“\ensuremath{\bullet} 触碰”）。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
+泳道头有读开关按钮：点按切换 \texttt{readEnabled}，切换后成隐式形状时整泳道移除；没有录制臂。写模式也有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
 编排视图里每条泳道都有可点击的读开关，点按翻转 \texttt{readEnabled}，角标显示读状态；没有录制臂。
 
-每条泳道头有 64px 读开关按钮（点击切换，带提示），按钮上显示读开/读关，角标同时显示读/写状态；没有录制臂；写模式则有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换（角标只显示“\ensuremath{\bullet} 触碰”）。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
+每条泳道头有 64px 读开关按钮（点击切换，带提示），按钮上显示读开/读关，角标同时显示读/写状态；没有录制臂；写模式则有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
 
 \subsection{录制实际只写一个点}
 
@@ -403,6 +402,9 @@ tick & 小节 & 值 & 意图 \\
 主总线泳道可视化 & 编排视图不画主总线泳道 \\
 设备参数的稳定身份寻址 & 没有；泳道存槽位下标，设备链变动可能漂移 \\
 自动化点稀疏化/简化 & 没有；点写多少就存多少 \\
+数值输入改点值 & 没有；只能拖动或单击改值，没有数值输入框 \\
+键盘 Delete 删点 & 没有；只能 Alt+单击逐个删点（或走 MCP） \\
+点选区 & 没有；空带拖动只框选片段，不选点，也没有点选区批量编辑 \\
 \hline
 \end{tabular}
 \caption{自动化混音的当前边界}

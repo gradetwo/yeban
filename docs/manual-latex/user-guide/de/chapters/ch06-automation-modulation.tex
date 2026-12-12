@@ -13,7 +13,7 @@
 
 
 
-Automation\index{Automation} lässt Parameter über die Zeit wechseln: Zeichnen Sie eine Kurve oder schreiben Sie während der Wiedergabe einen einzelnen Punkt (Touch schreibt beim Loslassen einen Punkt). Dieses Kapitel behandelt das Anzeigen von Spuren, die Bedeutung der vier Modell-Schreibmodi und der zwei GUI-Zustände
+Automation\index{Automation} lässt Parameter über die Zeit wechseln: Zeichnen Sie eine Kurve oder schreiben Sie während der Wiedergabe einen einzelnen Punkt (Touch schreibt beim Loslassen einen Punkt). Dieses Kapitel behandelt das Anzeigen von Spuren, die Bedeutung der vier Modell-Schreibmodi und der vier Kurznamen, die die GUI für den tatsächlichen Modus zeigt
 und die tatsächliche Grenze der Modulation\index{Modulation} in der aktuellen Build.
 
 \section{Automationskurven und Schreibmodi}
@@ -92,15 +92,13 @@ Drücken und Ziehen auf leerer Fläche ist keine Scheitelpunktgeste: Es startet 
 
 \subsection{Die vier Schreibmodi}
 
-Yebans Modell definiert vier Automation-Schreibmodi, aber die beiden Einstiegspunkte unterscheiden sich. Die Schreibmodus-Schaltfläche am Spurkopf wechselt nur Aus $\to$ Touch, und aus Touch, Write oder Latch springt sie immer zurück auf Aus --- in der GUI schicken Write und Latch die Spur also sofort zurück auf Aus, statt dort stehen zu bleiben. Der MCP-Aufruf \texttt{setAutomationLane} kann eine Spur direkt auf Write oder Latch setzen, und ein Write/Latch aus einem alten Projekt bleibt beim Einlesen erhalten; die GUI zeichnet es nur als Touch.
+Yebans Modell definiert vier Automation-Schreibmodi, aber die beiden Einstiegspunkte unterscheiden sich. Die Schreibmodus-Schaltfläche am Spurkopf wechselt nur Aus $\to$ Touch, und aus Touch, Write oder Latch springt sie immer zurück auf Aus --- in der GUI schicken Write und Latch die Spur also sofort zurück auf Aus, statt dort stehen zu bleiben. Der MCP-Aufruf \texttt{setAutomationLane} kann eine Spur direkt auf Write oder Latch setzen, und ein Write/Latch aus einem alten Projekt bleibt beim Einlesen erhalten; Kennzeichnung und Schreibmodus-Schaltfläche zeigen den tatsächlichen Modus mit Kurznamen (Aus/Touch/Schreiben/Latch).
 
 \begin{description}
   \item[Aus (Off)] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
   \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Aus und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
-
-  \item[Write] Schreibt, sobald sich der Parameter während der Wiedergabe ändert. Keine GUI-Eingabe (ein Klick schickt die Spur zurück auf Aus); per MCP \texttt{setAutomationLane} setzbar.
-  \item[Touch] Beim Loslassen schreibt er einen Punkt (Tick, Wert) an der Wiedergabeposition. Erfordert eine bereits vorhandene Spur, einen Schreibmodus außer Off und laufende Wiedergabe. Gut für einen einzelnen Korrekturimpuls.
-  \item[Latch] Schreibt bis zum ausdrücklichen Stopp. Keine GUI-Eingabe (ein Klick schickt die Spur zurück auf Aus); per MCP \texttt{setAutomationLane} setzbar.
+  \item[Schreiben (Write)] Der Entwurf schreibt, sobald sich der Parameter während der Wiedergabe ändert; aktuell gibt es keine Aufteilung --- derselbe Weg wie Touch (ein Punkt beim Loslassen). Ein Klick auf die GUI-Schaltfläche schickt die Spur zurück auf Aus; hier zu bleiben geht nur per MCP (\texttt{setAutomationLane}); Kennzeichnung und Schaltfläche zeigen „Schreiben“.
+  \item[Latch] Der Entwurf schreibt bis zum ausdrücklichen Stopp; aktuell gibt es keine Aufteilung --- derselbe Weg wie Touch (ein Punkt beim Loslassen). Ein Klick auf die GUI-Schaltfläche schickt die Spur zurück auf Aus; hier zu bleiben geht nur per MCP (\texttt{setAutomationLane}); Kennzeichnung und Schaltfläche zeigen „Latch“.
 \end{description}
 
 \begin{table}[htbp]
@@ -113,9 +111,8 @@ GUI-Zustand & Nach dem Loslassen \\
 \hline
 Aus (Off) & Kein Schreiben \\
 Touch & Schreibt beim Loslassen einen Punkt \\
-
-Write & Keine GUI-Eingabe (ein Klick zurück auf Aus); per MCP setzbar; schreibt bei Parameteränderung während der Wiedergabe \\
-Latch & Keine GUI-Eingabe (ein Klick zurück auf Aus); per MCP setzbar; schreibt bis zum ausdrücklichen Stopp \\
+Schreiben (Write) & Kennzeichnung und Schaltfläche zeigen „Schreiben“; ein Klick zurück auf Aus; per MCP setzbar; keine Aufteilung, wie Touch ein Punkt beim Loslassen \\
+Latch & Kennzeichnung und Schaltfläche zeigen „Latch“; ein Klick zurück auf Aus; per MCP setzbar; keine Aufteilung, wie Touch ein Punkt beim Loslassen \\
 \hline
 \end{tabular}
 \end{table}
@@ -126,7 +123,7 @@ Write und Latch sind nicht «nur im Modell»: \texttt{setAutomationLane} im MCP 
 
 Eine Ausnahme von Aus: Das Bewegen des Lautstärke-Faders einer Spur verschiebt trotzdem die gesamte lesbar aktivierte Lautstärkekurve um denselben Betrag --- alle ihre Scheitelpunkte bewegen sich um die Faderänderung in dB, im selben Undo-Schritt wie die Faderbewegung --- damit die Kurve ihre Form behält und der Klang nicht springt. Das ist keine Aufnahme; Fader und Kurve bleiben im Gleichschritt. Dabei wird jeder Scheitelpunkt auf den nominalen Verstärkungsbereich (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB bis \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB) begrenzt: Ein Scheitelpunkt, der bereits an der Bereichsgrenze liegt, bewegt sich nicht um den vollen Faderbetrag.
 
-Zwischenablage, Einrasten, Falten und MCP-Grenzen: Kopieren nimmt alle Spuren mit Punkten der ausgewählten Spur (nichts für die Hauptbus-Spur oder eine Spur ohne Punkte); Einfügen verankert den ersten Punkt am Playhead, behält relative Abstände, löscht vor dem Einfügen am selben Tick, klemmt Werte auf die Zieldomain und ist ein Undo-Schritt; spurübergreifend werden \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} umgeleitet, \texttt{DeviceParam}/\texttt{SendGain} werden spurübergreifend abgelehnt (automation clipboard). Klick-Hinzufügen/Ändern, Shift+Klick-Erzwingen und Drag-Ablage rasten über \texttt{snap\_tick} ins Piano-Roll-Raster ein (samt Einrast-Schalter); Löschen und Kurvenwechsel rasten nicht ein, nur der nächste Punkt innerhalb von 8 px. Die Falt-/Aufklapp-Schaltfläche am Spurkopf lebt nur im UI-Modell \texttt{automation-lane-folded}, wird nicht im Projekt gespeichert, und beim Wiederöffnen ist alles aufgeklappt; die Leseschalter-Schaltfläche am Spurkopf schaltet \texttt{readEnabled} um und entfernt die Spur, wenn sie zur impliziten Form wird. MCP \texttt{yeban\_edit\_automation} schreibt einen Punkt pro Aufruf, ist standardmäßig nur lesend, liest höchstens 256 Ticks (\texttt{MAX\_READ\_TICKS}), akzeptiert nur kanonische Kurvennamen Linear/Exponential/Logarithmic/SCurve und leitet pointId standardmäßig deterministisch ab; Löschen über \texttt{removeAutomationPoint}, Attribute über \texttt{setAutomationLane}. Folge-Asymmetrie im Überblick: Nur der Lautstärke-Fader verschiebt die leseaktivierte Lautstärkespur (Klemmung pro Punkt $-60..+12$, selber Undo-Schritt); statische Pan-/Send-/Geräteparameteränderungen verschieben ihre Spuren nicht.
+Zwischenablage, Einrasten, Falten und MCP-Grenzen: Kopieren nimmt alle Spuren mit Punkten der ausgewählten Spur (nichts für die Hauptbus-Spur oder eine Spur ohne Punkte); Einfügen verankert den ersten Punkt am Playhead, behält relative Abstände, löscht vor dem Einfügen am selben Tick, klemmt Werte auf die Zieldomain und ist ein Undo-Schritt; spurübergreifend werden \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} umgeleitet, \texttt{DeviceParam}/\texttt{SendGain} werden spurübergreifend abgelehnt (automation clipboard). Klick-Hinzufügen/Ändern, Shift+Klick-Erzwingen und Drag-Ablage rasten über \texttt{snap\_tick} ins Piano-Roll-Raster ein (samt Einrast-Schalter); Löschen und Kurvenwechsel rasten nicht ein, nur der nächste Punkt innerhalb von 8 px. Die Falt-/Aufklapp-Schaltfläche am Spurkopf lebt nur im UI-Modell \texttt{automation-lane-folded}, wird nicht im Projekt gespeichert, und beim Wiederöffnen ist alles aufgeklappt; die Leseschalter-Schaltfläche am Spurkopf schaltet \texttt{readEnabled} um und entfernt die Spur, wenn sie zur impliziten Form wird. MCP \texttt{yeban\_edit\_automation} schreibt einen Punkt pro Aufruf, ist standardmäßig nur lesend, liest höchstens 256 Ticks (\texttt{MAX\_READ\_TICKS}), akzeptiert nur kanonische Kurvennamen Linear/Exponential/Logarithmic/SCurve und leitet pointId standardmäßig deterministisch ab; Löschen über \texttt{removeAutomationPoint}, Attribute über \texttt{setAutomationLane}. Folge-Asymmetrie im Überblick: Nur der Lautstärke-Fader verschiebt die leseaktivierte Lautstärkespur (Klemmung pro Punkt $-60..+12$, selber Undo-Schritt); statische Pan-/Send-/Geräteparameteränderungen verschieben ihre Spuren nicht. Schreibt MCP einen Punkt, wird ein \texttt{value} außerhalb der Spur-Domain laut abgelehnt, nicht geklemmt (anders als das Einfügen aus der Zwischenablage, das klemmt); ein weggelassenes \texttt{curve} ist standardmäßig \texttt{Linear}.
 
 Es gibt sechs Automationsziele: \texttt{TrackVolume} (Spurlautstärke), \texttt{TrackPan} (Spurpanorama), \texttt{SendGain} (Send-Pegel, adressiert über Spur und Routing-Kante, Bereich $-60$--$+12$\,dB), \texttt{DeviceParam} (Geräteparameter), \texttt{Macro} (Makro) und \texttt{MidiCc} (MIDI-Controller); Send-Pegel und Geräteparameter sind vollwertige Ziele, keine Anhängsel. Nur drei Gesten schreiben per Touch: der Lautstärkefader, das Panorama und die EQ-Low-Shelf-Verstärkung im Mixer, jeweils ein Punkt an der Abspielposition beim Loslassen; das Panorama kann so per Touch geschrieben werden, während Send-Pegel, Makros und MIDI CC keinen automatischen Aufnahmeweg haben. Die Klicktoleranz folgt der aktuellen Zoomstufe: horizontal $8 \times$ aktuelle Tick/px, bei der Standardzoomstufe 30 Tick/px also 240 Tick, das heißt 8 Pixel; bei anderer Zoomstufe skaliert die Tick-Zahl mit, die Pixelbreite bleibt 8.
 
@@ -249,8 +246,6 @@ LFO-Grenze & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
-
-\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, die GUI-Zustände Aus/Touch und die reinen Modellmodi Write/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
 
 \paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Aus/Write/Touch/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und nur über die Geräteklang-Schlüssel der Projekt-JSON oder eine Voreinstellung (\texttt{lfo\_depth} und zugehörige) gesteuert wird — das Gerätepanel erreicht diese Schlüssel nicht.
 

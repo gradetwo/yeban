@@ -14,7 +14,7 @@
 
 La automatización\index{automatización (automation)} deja que los parámetros cambien con el tiempo: dibuja una curva o
 escribe un solo punto durante la reproducción (Toque escribe un punto al soltar). Este capítulo cubre cómo mostrar los
-carriles, qué significan los cuatro modos del modelo y los dos estados de la interfaz, y el límite real de la
+carriles, qué significan los cuatro modos del modelo y los cuatro nombres cortos que la interfaz muestra para el modo real, y el límite real de la
 modulación\index{modulación (modulation)} en la compilación actual.
 
 \section{Curvas de automatización y modos de escritura}
@@ -94,15 +94,13 @@ Pulsar y arrastrar en un espacio vacío no es un gesto de vértice: inicia una s
 
 \subsection{Los cuatro modos de escritura}
 
-El modelo define cuatro modos de escritura de automatización, pero los dos puntos de entrada no coinciden. El botón de modo del cabezal de la pista solo alterna Off $\to$ Touch, y desde Touch, Write o Latch siempre vuelve a Off: en la interfaz, Write y Latch mandan la pista directamente a Off en lugar de quedarse ahí. \texttt{setAutomationLane} de MCP sí puede fijar la pista en Write o Latch, y un Write/Latch leído de un proyecto antiguo se conserva tal cual; la interfaz solo lo dibuja como Touch.
+El modelo define cuatro modos de escritura de automatización, pero los dos puntos de entrada no coinciden. El botón de modo del cabezal de la pista solo alterna Off $\to$ Touch, y desde Touch, Write o Latch siempre vuelve a Off: en la interfaz, Write y Latch mandan la pista directamente a Off en lugar de quedarse ahí. \texttt{setAutomationLane} de MCP sí puede fijar la pista en Write o Latch, y un Write/Latch leído de un proyecto antiguo se conserva tal cual; la insignia y el botón muestran el modo real con su nombre corto (Apagado/Toque/Escrit./Enclav.).
 
 \begin{description}
   \item[Apagado (Off)] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
   \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
-
-  Escribe en cuanto el parámetro se mueve durante la reproducción. Sin entrada en la interfaz (un clic devuelve la pista a Off); ajustable por MCP \texttt{setAutomationLane}.
-  \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
-  Sigue escribiendo hasta una parada explícita. Sin entrada en la interfaz (un clic devuelve la pista a Off); ajustable por MCP \texttt{setAutomationLane}.
+  \item[Escrit. (Write)] Por diseño escribe en cuanto el parámetro se mueve durante la reproducción; hoy no hay desvío: sigue la misma vía que Toque (un punto al soltar). Un clic en el botón devuelve la pista a Apagado; quedarse aquí es solo por MCP (\texttt{setAutomationLane}); la insignia y el botón muestran «Escrit.».
+  \item[Enclav. (Latch)] Por diseño sigue escribiendo hasta una parada explícita; hoy no hay desvío: sigue la misma vía que Toque (un punto al soltar). Un clic en el botón devuelve la pista a Apagado; quedarse aquí es solo por MCP (\texttt{setAutomationLane}); la insignia y el botón muestran «Enclav.».
 \end{description}
 
 \begin{table}[htbp]
@@ -115,11 +113,8 @@ Estado de la interfaz & Después de soltar \\
 \hline
 Apagado (Off) & No escribe \\
 Toque (Touch) & Escribe un punto al soltar \\
-
-Apagado & No escribe \\
-Escritura & Sin comportamiento real (se trata como Toque) \\
-Toque & Escribe un punto al soltar \\
-Retención & Sin comportamiento real (se trata como Toque) \\
+Escrit. (Write) & La insignia y el botón muestran «Escrit.»; un clic vuelve a Apagado; ajustable por MCP; sin desvío, como Toque un punto al soltar \\
+Enclav. (Latch) & La insignia y el botón muestran «Enclav.»; un clic vuelve a Apagado; ajustable por MCP; sin desvío, como Toque un punto al soltar \\
 \hline
 \end{tabular}
 \end{table}
@@ -132,7 +127,7 @@ En el modelo, Escritura escribe cada vez que el parámetro cambia durante la rep
 
 Una excepción a Apagado: mover el fader de volumen de una pista sigue desplazando toda la curva de volumen con lectura activada en la misma cantidad --- todos sus vértices se mueven según la variación del fader en dB, en el mismo paso de deshacer que el movimiento del fader --- para que la curva mantenga su forma y el sonido no salte. Esto no es una grabación; el fader y la curva se mantienen sincronizados. Cada vértice se recorta vértice a vértice al rango nominal de ganancia al desplazar la curva (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB a \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): un vértice ya en el borde no se mueve el desplazamiento completo del fader.
 
-Portapapeles, ajuste, plegado y límites MCP: copiar toma todos los carriles con puntos de la pista seleccionada (nada para el bus principal o una pista sin puntos); pegar ancla el primer punto en el cabezal, mantiene los desplazamientos relativos, borra antes de pegar en el mismo tick, limita los valores al dominio destino y es un solo paso de deshacer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} se redirigen, mientras que \texttt{DeviceParam}/\texttt{SendGain} se rechazan entre pistas (automation clipboard). Añadir/editar con clic, forzar con Shift+clic y soltar al arrastrar se ajustan a la rejilla del piano roll mediante \texttt{snap\_tick} (incluido el interruptor de ajuste); borrar puntos y cambiar la curva no se ajustan, solo el punto más cercano dentro de 8 px. El botón de plegar/desplegar de la cabecera vive solo en el modelo de interfaz \texttt{automation-lane-folded}, no se guarda en el proyecto y todo empieza desplegado al reabrir; el botón de interruptor de lectura de la cabecera alterna \texttt{readEnabled} y elimina el carril si pasa a la forma implícita. MCP \texttt{yeban\_edit\_automation} escribe un punto por llamada, es de solo lectura por defecto, lee como máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), acepta solo nombres canónicos de curva Linear/Exponential/Logarithmic/SCurve y deriva pointId determinísticamente por defecto; borra con \texttt{removeAutomationPoint}, cambia atributos con \texttt{setAutomationLane}. Resumen de la asimetría de seguimiento: solo el fader de volumen desplaza el carril de volumen con lectura activada (límite por punto $-60..+12$, mismo paso de deshacer); los cambios estáticos de panorama/envío/parámetro de dispositivo no desplazan sus carriles.
+Portapapeles, ajuste, plegado y límites MCP: copiar toma todos los carriles con puntos de la pista seleccionada (nada para el bus principal o una pista sin puntos); pegar ancla el primer punto en el cabezal, mantiene los desplazamientos relativos, borra antes de pegar en el mismo tick, limita los valores al dominio destino y es un solo paso de deshacer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} se redirigen, mientras que \texttt{DeviceParam}/\texttt{SendGain} se rechazan entre pistas (automation clipboard). Añadir/editar con clic, forzar con Shift+clic y soltar al arrastrar se ajustan a la rejilla del piano roll mediante \texttt{snap\_tick} (incluido el interruptor de ajuste); borrar puntos y cambiar la curva no se ajustan, solo el punto más cercano dentro de 8 px. El botón de plegar/desplegar de la cabecera vive solo en el modelo de interfaz \texttt{automation-lane-folded}, no se guarda en el proyecto y todo empieza desplegado al reabrir; el botón de interruptor de lectura de la cabecera alterna \texttt{readEnabled} y elimina el carril si pasa a la forma implícita. MCP \texttt{yeban\_edit\_automation} escribe un punto por llamada, es de solo lectura por defecto, lee como máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), acepta solo nombres canónicos de curva Linear/Exponential/Logarithmic/SCurve y deriva pointId determinísticamente por defecto; borra con \texttt{removeAutomationPoint}, cambia atributos con \texttt{setAutomationLane}. Resumen de la asimetría de seguimiento: solo el fader de volumen desplaza el carril de volumen con lectura activada (límite por punto $-60..+12$, mismo paso de deshacer); los cambios estáticos de panorama/envío/parámetro de dispositivo no desplazan sus carriles. Cuando MCP escribe un punto, un \texttt{value} fuera del dominio del carril se rechaza en voz alta, no se limita (a diferencia de pegar desde el portapapeles, que sí limita); un \texttt{curve} omitido es \texttt{Linear} por defecto.
 
 Hay seis destinos de automatización: \texttt{TrackVolume} (volumen de pista), \texttt{TrackPan} (panorama de pista), \texttt{SendGain} (ganancia de envío, direccionada por su pista y su arista de enrutamiento, rango $-60$--$+12$\,dB), \texttt{DeviceParam} (parámetro de dispositivo), \texttt{Macro} (macro) y \texttt{MidiCc} (controlador MIDI); la ganancia de envío y los parámetros de dispositivo son destinos completos, no añadidos. Solo tres gestos escriben por Touch: el fader de volumen, el panorama y la ganancia del estante grave de EQ en el mezclador, cada uno escribe un punto en la posición de reproducción al soltar; el panorama puede escribirse así por Touch, mientras que la ganancia de envío, las macros y MIDI CC no tienen vía de grabación automática. La tolerancia de clic sigue el zoom actual: en horizontal, $8 \times$ los ticks/px actuales, que con el zoom predeterminado de 30 ticks/px son 240 ticks, es decir, 8 píxeles; con otros zooms el número de ticks escala y el ancho en píxeles sigue siendo 8.
 
@@ -254,8 +249,6 @@ Límite del LFO & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
-
-\paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar los estados Apagado/Toque de la interfaz y los modos Escritura/Retención solo del modelo, y saber que el LFO está conectado al sintetizador y se controla a través de las claves de instrumento del JSON del proyecto o un preset (\texttt{lfo\_depth} y asociados).
 
 \paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar Apagado/Escritura/Toque/Retención, y saber que el LFO está conectado al sintetizador y se controla a través de los parámetros de dispositivo (\texttt{lfo\_depth} y asociados).
 

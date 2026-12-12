@@ -21,7 +21,7 @@ Zielvariante & Adressierung & Einheit und nomineller Anzeigebereich & Wert ohne 
 \texttt{SendGain} & Spur-ID + Routing-Edge-ID & dB, $-60$--$+12$ & Edge-\texttt{gain\_db}; fehlend = Einheit 0 dB \\
 \texttt{DeviceParam} & Spur-ID + Geräteslot + Parameterindex & native Parametereinheit; das Modell deklariert keinen Bereich & aktueller Geräteparameterwert \\
 \texttt{Macro} & Spur-ID + Makroindex & normalisiert, $0$--$1$ & aktuelle Makroposition \\
-\texttt{MidiCc} & Spur-ID + Controllernummer & roher 7-Bit-Wert, $0$--$127$ & Controller-Standard 0 \\
+\texttt{MidiCc} & Spur-ID + Controllernummer + Kanal (0--15, Standard ist der Spur-Kanal) & roher 7-Bit-Wert, $0$--$127$ & Controller-Standard 0 \\
 \hline
 \end{tabular}
 \caption{Die sechs Automationsziele in Yeban; dieses Kapitel konzentriert sich auf die ersten vier}
@@ -61,10 +61,9 @@ In der Arrangement-Ansicht kann eine Spur mehrere Automationsspuren haben. Mehre
 UI-Element & Fakt \\
 \hline
 Spurlabel & Labels folgen der UI-Sprache (Neun-Sprachen-Vorlagen): Chinesisch, die Standardsprache, zeigt „音量“／„声相“／„发送 <边 ID>“; Englisch zeigt „Volume“／„Pan“／„Send <edge ID>“; ein Geräteparameter zeigt seinen Namen, ein Makro seinen Namen, MIDI CC zeigt „CC <Nummer>“ \\
-Lese-/Schreib-Badge & Das Badge folgt der UI-Sprache: Lesen aus zeigt „读关“ auf Chinesisch („Read off“ auf Englisch); ein Schreibmodus ungleich \texttt{Off} zeigt „\ensuremath{\bullet} 触碰“ auf Chinesisch („\ensuremath{\bullet} Touch“ auf Englisch) \\
+Lese-/Schreib-Badge & Das Badge folgt der UI-Sprache: Lesen aus zeigt „Lesen aus“; bei einem Schreibmodus ungleich \texttt{Off} zeigen Badge und Schreibmodus-Schaltfläche den tatsächlichen Modus mit Kurznamen „\ensuremath{\bullet} Touch/Schreiben/Latch“ \\
 
 Spurlabel & Beschriftungen folgen der UI-Sprache (neunsprachige Vorlagen): Deutsch zeigt „Lautstärke“／„Panorama“／„Send <Kanten-ID>“; Geräteparameter zeigen ihren Namen, Makros ihren Namen, MIDI CC zeigt „CC <Nummer>“ \\
-Lese-/Schreib-Badge & Das Badge folgt der UI-Sprache: Lesen aus zeigt „Lesen aus“; ein Schreibmodus ungleich \texttt{Off} zeigt „\ensuremath{\bullet} Touch“ \\
 Kurvenfarbe & hell, wenn Lesen an ist; gedimmt, wenn Lesen aus ist, die Punkte bleiben \\
 Master-Bus & Spuren auf der Master-Bus-Spur werden im Arrangement nicht gezeichnet; Master-Mixing bleibt am Konsolenstreifen \\
 Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur Spuren, die im Projekt bereits existieren \\
@@ -196,12 +195,12 @@ Schreibmodus & Gedachte Bedeutung & Aktuelle Implementierung \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Speichert eine Spur in einem alten Projekt noch \texttt{Write} oder \texttt{Latch}, zeigt der Knopf den gespeicherten Modus als \texttt{Touch} an, aber der erste Klick schaltet direkt auf \texttt{Off}; es gibt keinen Zwischenschritt „als Touch behandelt“.
+Speichert eine Spur in einem alten Projekt noch \texttt{Write} oder \texttt{Latch}, zeigen Badge und Knopf den tatsächlichen Modus („Schreiben“ oder „Latch“), aber der erste Klick schaltet direkt auf \texttt{Off}; es gibt keinen Zwischenschritt „als Touch behandelt“ und auch keine Aufteilung im Verhalten (wie Touch ein Punkt beim Loslassen).
 
-Der Spurkopf hat eine Leseschalter-Schaltfläche: Ein Klick schaltet \texttt{readEnabled} um, und wird die Spur zur impliziten Form, wird sie ganz entfernt; eine Aufnahmebereitschaft gibt es nicht. Der Schreibmodus hat ebenfalls einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
+Der Spurkopf hat eine Leseschalter-Schaltfläche: Ein Klick schaltet \texttt{readEnabled} um, und wird die Spur zur impliziten Form, wird sie ganz entfernt; eine Aufnahmebereitschaft gibt es nicht. Der Schreibmodus hat ebenfalls einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet . Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
 In der Arrangement-Ansicht hat jede Spur einen anklickbaren Leseschalter, der \texttt{readEnabled} umschaltet; das Badge zeigt den Lesezustand.
 
-Jeder Spurenkopf hat eine 64px-Leseschalter-Schaltfläche (Klick zum Umschalten, mit Tooltip), die Lesen ein/aus zeigt; das Badge zeigt zugleich den Lese-/Schreibzustand. Es gibt keine Aufnahmebereitschaft. Der Schreibmodus hat dagegen einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
+Jeder Spurenkopf hat eine 64px-Leseschalter-Schaltfläche (Klick zum Umschalten, mit Tooltip), die Lesen ein/aus zeigt; das Badge zeigt zugleich den Lese-/Schreibzustand. Es gibt keine Aufnahmebereitschaft. Der Schreibmodus hat dagegen einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet . Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
 
 \subsection{Aufnahme schreibt tatsächlich einen Punkt}
 
@@ -407,6 +406,9 @@ Abschnitts-Container für Automation & keiner; Kurven liegen auf der Tick-Achse 
 Visualisierung der Master-Bus-Spur & das Arrangement zeichnet Master-Bus-Spuren nicht \\
 Stabile Geräteparameter-Identität & keine; Spuren speichern Slot-Indizes und können bei Kettenänderungen driften \\
 Punkt-Ausdünnung/Vereinfachung & keine; jeder gespeicherte Punkt bleibt \\
+Zahleneingabe für einen Punktwert & Keine; Wert per Ziehen oder Klick ändern, kein Zahlenfeld \\
+Tastatur-Entf für Punkte & Keine; Alt+Klick löscht Punkte einzeln (oder per MCP) \\
+Punktauswahl & Keine; Ziehen auf leerer Spur rahmt nur Clips ein, wählt keine Punkte, und es gibt keine Massenbearbeitung einer Punktauswahl \\
 \hline
 \end{tabular}
 \caption{Aktuelle Grenzen des Automations-Mixings}

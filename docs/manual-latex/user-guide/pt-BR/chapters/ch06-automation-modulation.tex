@@ -14,7 +14,7 @@
 
 A automação\index{automação} permite que os parâmetros mudem com o tempo: desenhe uma curva\index{curva de automação} ou escreva um único ponto
 durante a reprodução (Toque escreve um ponto ao soltar). Este capítulo cobre como mostrar as pistas, o que significam
-os quatro modos do modelo e os dois estados da interface, e o limite real da modulação\index{modulação} na compilação atual.
+os quatro modos do modelo e os quatro nomes curtos que a interface mostra para o modo real, e o limite real da modulação\index{modulação} na compilação atual.
 
 \section{Curvas de automação e modos de escrita}
 
@@ -91,15 +91,13 @@ Pressionar e arrastar em um espaço vazio não é um gesto de vértice: inicia u
 
 \subsection{Os quatro modos de escrita}
 
-O modelo define quatro modos de gravação de automação, mas os dois pontos de entrada diferem. O botão de modo no cabeçalho da faixa só alterna Desligado $\to$ Touch, e a partir de Touch, Write ou Latch ele sempre volta para Desligado — ou seja, na interface Write e Latch jogam a faixa direto para Desligado em vez de permanecer neles. O \texttt{setAutomationLane} do MCP define Write ou Latch diretamente, e um Write/Latch lido de projeto antigo é preservado como está; a interface apenas o desenha como Touch.
+O modelo define quatro modos de gravação de automação, mas os dois pontos de entrada diferem. O botão de modo no cabeçalho da faixa só alterna Desligado $\to$ Touch, e a partir de Touch, Write ou Latch ele sempre volta para Desligado — ou seja, na interface Write e Latch jogam a faixa direto para Desligado em vez de permanecer neles. O \texttt{setAutomationLane} do MCP define Write ou Latch diretamente, e um Write/Latch lido de projeto antigo é preservado como está; o selo e o botão de modo mostram o modo real pelo nome curto (Desligado/Toque/Escrita/Trava).
 
 \begin{description}
   \item[Desligado (Off)] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
   \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
-
-  Grava assim que o parâmetro se move durante a reprodução. Sem entrada na interface (um clique devolve a faixa para Desligado); ajustável pelo MCP \texttt{setAutomationLane}.
-  \item[Toque (Touch)] Ao soltar, escreve um único ponto (tick, valor) na posição do cabeçote de reprodução. Exige uma pista já existente, um modo de escrita diferente de Desligado e reprodução em andamento. Bom para um único ajuste corretivo.
-  Grava até uma parada explícita. Sem entrada na interface (um clique devolve a faixa para Desligado); ajustável pelo MCP \texttt{setAutomationLane}.
+  \item[Escrita (Write)] Por projeto, grava assim que o parâmetro se move durante a reprodução; hoje não há desvio: segue a mesma via do Toque (um ponto ao soltar). Um clique no botão devolve a faixa para Desligado; ficar aqui é só pelo MCP (\texttt{setAutomationLane}); o selo e o botão mostram «Escrita».
+  \item[Trava (Latch)] Por projeto, grava até uma parada explícita; hoje não há desvio: segue a mesma via do Toque (um ponto ao soltar). Um clique no botão devolve a faixa para Desligado; ficar aqui é só pelo MCP (\texttt{setAutomationLane}); o selo e o botão mostram «Trava».
 \end{description}
 
 \begin{table}[htbp]
@@ -110,13 +108,10 @@ O modelo define quatro modos de gravação de automação, mas os dois pontos de
 \hline
 Estado da interface & Depois que você solta \\
 \hline
-Desligado (Off) & Nada é escrito \\
+Desligado (Off) & Não grava \\
 Toque (Touch) & Escreve um ponto ao soltar \\
-
-Desligado & Nada é escrito \\
-Escrita & Sem comportamento real (tratado como Toque) \\
-Toque & Escreve um ponto ao soltar \\
-Retenção & Sem comportamento real (tratado como Toque) \\
+Escrita (Write) & O selo e o botão mostram «Escrita»; um clique volta a Desligado; ajustável pelo MCP; sem desvio, como Toque um ponto ao soltar \\
+Trava (Latch) & O selo e o botão mostram «Trava»; um clique volta a Desligado; ajustável pelo MCP; sem desvio, como Toque um ponto ao soltar \\
 \hline
 \end{tabular}
 \end{table}
@@ -129,7 +124,7 @@ No modelo, Escrita escreve sempre que o parâmetro muda durante a reprodução, 
 
 Uma exceção a Desligado: mover o fader de volume de uma faixa continua deslocando toda a curva de volume com leitura ativada na mesma quantidade --- todos os seus vértices se movem conforme a variação do fader em dB, no mesmo passo de desfazer que o movimento do fader --- para que a curva mantenha sua forma e o som não salte. Isso não é uma gravação; o fader e a curva se mantêm sincronizados. Cada vértice é limitado vértice a vértice à faixa nominal de ganho ao deslocar a curva (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB a \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): um vértice já no limite não se move o deslocamento inteiro do fader.
 
-Área de transferência, encaixe, dobrar e limites MCP: copiar leva todas as faixas com pontos da pista selecionada (nada para o bus principal ou uma pista sem pontos); colar ancora o primeiro ponto no playhead, mantém os deslocamentos relativos, apaga antes de colar no mesmo tick, limita os valores ao domínio de destino e é um único passo de desfazer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} são redirecionados, enquanto \texttt{DeviceParam}/\texttt{SendGain} são recusados entre pistas (automation clipboard). Adicionar/editar com clique, adicionar forçado com Shift+clique e soltar arrastando encaixam na grade do piano roll via \texttt{snap\_tick} (incluindo a chave de encaixe); apagar pontos e trocar a curva não encaixam, só o ponto mais próximo dentro de 8 px. O botão dobrar/desdobrar da cabeça da faixa vive só no modelo de interface \texttt{automation-lane-folded}, não é salvo no projeto, e tudo começa desdobrado ao reabrir; o botão de chave de leitura da cabeça da faixa alterna \texttt{readEnabled} e remove a faixa se ela virar a forma implícita. MCP \texttt{yeban\_edit\_automation} escreve um ponto por chamada, é somente leitura por padrão, lê no máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), aceita só nomes canônicos de curva Linear/Exponential/Logarithmic/SCurve e deriva pointId deterministicamente por padrão; apague via \texttt{removeAutomationPoint}, mude atributos via \texttt{setAutomationLane}. Resumo da assimetria de acompanhamento: só o fader de volume desloca a faixa de volume com leitura ativada (limite por ponto $-60..+12$, mesmo passo de desfazer); mudanças estáticas de pan/envio/parâmetro de dispositivo não deslocam suas faixas.
+Área de transferência, encaixe, dobrar e limites MCP: copiar leva todas as faixas com pontos da pista selecionada (nada para o bus principal ou uma pista sem pontos); colar ancora o primeiro ponto no playhead, mantém os deslocamentos relativos, apaga antes de colar no mesmo tick, limita os valores ao domínio de destino e é um único passo de desfazer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} são redirecionados, enquanto \texttt{DeviceParam}/\texttt{SendGain} são recusados entre pistas (automation clipboard). Adicionar/editar com clique, adicionar forçado com Shift+clique e soltar arrastando encaixam na grade do piano roll via \texttt{snap\_tick} (incluindo a chave de encaixe); apagar pontos e trocar a curva não encaixam, só o ponto mais próximo dentro de 8 px. O botão dobrar/desdobrar da cabeça da faixa vive só no modelo de interface \texttt{automation-lane-folded}, não é salvo no projeto, e tudo começa desdobrado ao reabrir; o botão de chave de leitura da cabeça da faixa alterna \texttt{readEnabled} e remove a faixa se ela virar a forma implícita. MCP \texttt{yeban\_edit\_automation} escreve um ponto por chamada, é somente leitura por padrão, lê no máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), aceita só nomes canônicos de curva Linear/Exponential/Logarithmic/SCurve e deriva pointId deterministicamente por padrão; apague via \texttt{removeAutomationPoint}, mude atributos via \texttt{setAutomationLane}. Resumo da assimetria de acompanhamento: só o fader de volume desloca a faixa de volume com leitura ativada (limite por ponto $-60..+12$, mesmo passo de desfazer); mudanças estáticas de pan/envio/parâmetro de dispositivo não deslocam suas faixas. Quando o MCP escreve um ponto, um \texttt{value} fora do domínio da faixa é recusado em voz alta, não limitado (diferente de colar da área de transferência, que limita); um \texttt{curve} omitido é \texttt{Linear} por padrão.
 
 Há seis destinos de automação: \texttt{TrackVolume} (volume da pista), \texttt{TrackPan} (panorama da pista), \texttt{SendGain} (ganho de envio, endereçado pela sua pista e aresta de roteamento, faixa $-60$--$+12$\,dB), \texttt{DeviceParam} (parâmetro de dispositivo), \texttt{Macro} (macro) e \texttt{MidiCc} (controlador MIDI); ganho de envio e parâmetros de dispositivo são destinos completos, não acréscimos. Apenas três gestos escrevem por Touch: o fader de volume, o panorama e o ganho da prateleira grave de EQ no mixer, cada um escrevendo um ponto na posição de reprodução ao soltar; o panorama pode ser escrito assim por Touch, enquanto ganho de envio, macros e MIDI CC não têm caminho de gravação automática. A tolerância de clique segue o zoom atual: na horizontal, $8 \times$ os ticks/px atuais, que no zoom padrão de 30 ticks/px são 240 ticks, ou seja, 8 pixels; em outros zooms o número de ticks acompanha e a largura em pixels continua 8.
 
@@ -245,8 +240,6 @@ Limite do LFO & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
-
-\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar os estados Desligado/Toque da interface e os modos Escrita/Retenção apenas do modelo e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
 
 \paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desligado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através das chaves de timbre do JSON do projeto (\texttt{lfo\_depth} e associadas) ou de um preset.
 

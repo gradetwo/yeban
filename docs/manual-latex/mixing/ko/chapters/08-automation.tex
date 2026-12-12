@@ -29,7 +29,7 @@
 \texttt{SendGain} & 트랙 ID + 라우팅 엣지 ID & dB, $-60$--$+12$ & 엣지 \texttt{gain\_db}; 없으면 유니티 0 dB \\
 \texttt{DeviceParam} & 트랙 ID + 장치 슬롯 + 파라미터 인덱스 & 네이티브 파라미터 단위; 모델은 범위를 선언하지 않음 & 현재 장치 파라미터 값 \\
 \texttt{Macro} & 트랙 ID + 매크로 인덱스 & 정규화, $0$--$1$ & 현재 매크로 위치 \\
-\texttt{MidiCc} & 트랙 ID + 컨트롤러 번호 & 원시 7비트 값, $0$--$127$ & 컨트롤러 기본값 0 \\
+\texttt{MidiCc} & 트랙 ID + 컨트롤러 번호 + 채널(0--15, 기본은 트랙 채널) & 원시 7비트 값, $0$--$127$ & 컨트롤러 기본값 0 \\
 \hline
 \end{tabular}
 \caption{Yeban의 여섯 자동화 대상; 이 장은 앞의 네 가지에 집중한다}
@@ -83,7 +83,7 @@ UI 요소 & 사실 \\
 읽기/쓰기 배지 & 배지는 UI 언어를 따른다: 읽기 꺼짐은 중국어로 ``读关''(영어로 ``Read off''), \texttt{Off}가 아닌 쓰기 모드는 중국어로 ``● 触碰''(영어로 ``● Touch'')으로 표시된다 \\
 
 레인 라벨 & 라벨은 UI 언어를 따릅니다(9개 언어 템플릿). 한국어에서는 “음량”／“팬”／“전송 <간선 ID>”로 표시되고, 장치 파라미터는 그 이름, 매크로는 그 이름, MIDI CC는 “CC <번호>”로 표시됩니다 \\
-읽기/쓰기 배지 & 배지는 UI 언어를 따릅니다. 읽기 꺼짐이면 “읽기꺼짐”, \texttt{Off}가 아닌 쓰기 모드이면 “\ensuremath{\bullet} 터치”로 표시됩니다 \\
+읽기/쓰기 배지 & 배지는 UI 언어를 따릅니다. 읽기 꺼짐이면 “읽기꺼짐”, \texttt{Off}가 아닌 쓰기 모드이면 배지와 쓰기 모드 버튼이 실제 모드를 짧은 이름 “\ensuremath{\bullet} 터치/쓰기/래치”로 표시합니다 \\
 커브 색 & 읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음 \\
 마스터 버스 & 마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음 \\
 빈 레인 & 포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림 \\
@@ -224,12 +224,12 @@ Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록�
 \label{tab:automation-write-modes}
 \end{table}
 
-이전 프로젝트의 레인이 \texttt{Write} 또는 \texttt{Latch}를 저장하고 있으면 버튼은 저장된 모드를 \texttt{Touch}로 표시하지만, 첫 클릭에서 직접 \texttt{Off}로 돌아갑니다. ``Touch로 처리''하는 중간 단계는 없습니다.
+이전 프로젝트의 레인이 \texttt{Write} 또는 \texttt{Latch}를 저장하고 있으면 배지와 버튼은 실제 모드(‘쓰기’ 또는 ‘래치’)를 표시하지만, 첫 클릭에서 직접 \texttt{Off}로 돌아갑니다. ``Touch로 처리''하는 중간 단계는 없고 동작에도 분기가 없습니다(터치와 같이 손을 뗄 때 한 점).
 
-레인 머리에는 읽기 스위치 버튼이 있다. 클릭하면 \texttt{readEnabled}가 전환되고, 암시적 모양이 되면 레인 전체가 제거된다. 녹음 암은 없다. 쓰기 모드에도 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
+레인 머리에는 읽기 스위치 버튼이 있다. 클릭하면 \texttt{readEnabled}가 전환되고, 암시적 모양이 되면 레인 전체가 제거된다. 녹음 암은 없다. 쓰기 모드에도 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다. \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
 어레인지먼트 뷰에서는 각 레인에 클릭 가능한 읽기 스위치가 있어 \texttt{readEnabled}를 뒤집고, 배지는 읽기 상태를 표시한다.
 
-각 레인 헤드에는 64px 읽기 스위치 버튼(클릭해 전환, 툴팁 있음)이 있어 읽기 켜짐/꺼짐을 표시하고, 배지도 동시에 읽기/쓰기 상태를 표시합니다. 녹음 암은 없습니다. 쓰기 모드에는 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
+각 레인 헤드에는 64px 읽기 스위치 버튼(클릭해 전환, 툴팁 있음)이 있어 읽기 켜짐/꺼짐을 표시하고, 배지도 동시에 읽기/쓰기 상태를 표시합니다. 녹음 암은 없습니다. 쓰기 모드에는 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다. \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}을 넣는다; 레인
 전체를 제거하려면 같은 모양에 \texttt{remove: true}를 쓴다. 레인을 빈 채로
 만들 수는 없다: 모델은 ``포인트 없음, 읽기 켜짐, Off, 오버라이드 없음''이라는
@@ -484,6 +484,9 @@ UI에서 레인 생성/삭제 & 포인트를 쓰거나 프로젝트를 편집하
 마스터 버스 레인 시각화 & 어레인지먼트가 마스터 버스 레인을 그리지 않음 \\
 안정적인 장치 파라미터 정체성 & 없음; 레인은 슬롯 인덱스를 저장하며 체인이 바뀌면 드리프트할 수 있음 \\
 포인트 솎아내기/단순화 & 없음; 저장된 모든 포인트를 유지 \\
+포인트 값 숫자 입력 & 없음; 드래그나 클릭으로 값을 바꿀 뿐 숫자 입력 칸은 없음 \\
+키보드 Delete로 포인트 삭제 & 없음; Alt+클릭으로 하나씩 삭제(또는 MCP 사용) \\
+포인트 선택 & 없음; 빈 레인 드래그는 클립만 상자로 고르고 포인트를 고르지 않으며, 포인트 선택 일괄 편집도 없음 \\
 \hline
 \end{tabular}
 \caption{자동화 믹싱의 현재 경계}

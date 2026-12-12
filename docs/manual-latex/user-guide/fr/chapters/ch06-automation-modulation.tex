@@ -12,7 +12,7 @@
 
 
 
-L'automatisation\index{automatisation} permet de changer les paramètres au fil du temps : dessiner une courbe\index{courbe d'automatisation} ou écrire un point pendant la lecture (Touch écrit un point au relâchement). Ce chapitre présente les voies, ce que signifient les quatre modes du modèle et les deux états de l'interface,
+L'automatisation\index{automatisation} permet de changer les paramètres au fil du temps : dessiner une courbe\index{courbe d'automatisation} ou écrire un point pendant la lecture (Touch écrit un point au relâchement). Ce chapitre présente les voies, ce que signifient les quatre modes du modèle et les quatre noms courts que l'interface affiche pour le mode réel,
 et la limite réelle de modulation\index{modulation de paramètre} dans la construction actuelle.
 
 \section{Courbes d'automatisation et modes d'écriture}
@@ -89,16 +89,13 @@ Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une s�
 
 \subsection{Les quatre modes d'écriture}
 
-Le modèle définit quatre modes d'écriture d'automatisation, mais les deux points d'entrée diffèrent. Le bouton de mode sur la tête de piste ne fait qu'alterner Arrêt $\to$ Touch, et depuis Touch, Write ou Latch il revient toujours à Arrêt : dans l'interface, Write et Latch renvoient donc la piste directement sur Arrêt au lieu d'y rester. \texttt{setAutomationLane} du MCP peut fixer directement la piste sur Write ou Latch, et un Write/Latch relu d'un ancien projet est conservé tel quel ; l'interface ne le dessine que comme Touch.
+Le modèle définit quatre modes d'écriture d'automatisation, mais les deux points d'entrée diffèrent. Le bouton de mode sur la tête de piste ne fait qu'alterner Arrêt $\to$ Touch, et depuis Touch, Write ou Latch il revient toujours à Arrêt : dans l'interface, Write et Latch renvoient donc la piste directement sur Arrêt au lieu d'y rester. \texttt{setAutomationLane} du MCP peut fixer directement la piste sur Write ou Latch, et un Write/Latch relu d'un ancien projet est conservé tel quel ; le badge et le bouton affichent le mode réel par son nom court (Arrêt/Touche/Écrire/Verrou).
 
 \begin{description}
   \item[Arrêt (Off)] Par défaut. Rien n'est écrit pendant la lecture ; les modifications manuelles des paramètres ne modifient pas la courbe.
   \item[Touche (Touch)] Au relâchement, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Arrêt et une lecture en cours. Bon pour un seul coup correct.
-
-  \item[Arrêt (Off)] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
-  Écrit dès que le paramètre bouge pendant la lecture. Pas d'entrée dans l'interface (un clic renvoie la piste sur Arrêt) ; réglable via MCP \texttt{setAutomationLane}.
-  \item[Touche (Touch)] À la libération, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Off et une lecture en cours. Bon pour un seul coup correct.
-  Écrit jusqu'à un arrêt explicite. Pas d'entrée dans l'interface (un clic renvoie la piste sur Arrêt) ; réglable via MCP \texttt{setAutomationLane}.
+  \item[Écrire (Write)] Par conception, écrit dès que le paramètre bouge pendant la lecture ; aujourd'hui aucune déviation : même voie que Touche (un point au relâchement). Un clic sur le bouton renvoie la piste sur Arrêt ; rester ici passe uniquement par le MCP (\texttt{setAutomationLane}) ; le badge et le bouton affichent « Écrire ».
+  \item[Verrou (Latch)] Par conception, écrit jusqu'à un arrêt explicite ; aujourd'hui aucune déviation : même voie que Touche (un point au relâchement). Un clic sur le bouton renvoie la piste sur Arrêt ; rester ici passe uniquement par le MCP (\texttt{setAutomationLane}) ; le badge et le bouton affichent « Verrou ».
 \end{description}
 
 \begin{table}[htbp]
@@ -111,10 +108,8 @@ Le modèle définit quatre modes d'écriture d'automatisation, mais les deux poi
 \hline
 Arrêt (Off) & Aucune écriture \\
 Touche (Touch) & Écrit un point au relâchement \\
-
-Write & Aucun comportement réel (traité comme Touch) \\
-Touche (Touch) & Écrit un point au relâchement \\
-Latch & Aucun comportement réel (traité comme Touch) \\
+Écrire (Write) & Le badge et le bouton affichent « Écrire » ; un clic revient à Arrêt ; réglable via MCP ; aucune déviation, comme Touche un point au relâchement \\
+Verrou (Latch) & Le badge et le bouton affichent « Verrou » ; un clic revient à Arrêt ; réglable via MCP ; aucune déviation, comme Touche un point au relâchement \\
 \hline
 \end{tabular}
 \end{table}
@@ -125,7 +120,7 @@ Write et Latch n'existent pas « seulement dans le modèle » : \texttt{setAutom
 
 Une exception à Arrêt : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la limite de la plage nominale de gain (\texttt{NOMINAL\_GAIN\_MIN\_DB} = -60,0 dB à \texttt{NOMINAL\_GAIN\_MAX\_DB} = +12,0 dB) : un sommet déjà au bord de la plage ne bouge pas de tout le décalage, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
 
-Presse-papiers, accrochage, pliage et limites MCP : copier prend toutes les voies avec points de la piste sélectionnée (rien pour le bus principal ou une piste sans points) ; coller ancre le premier point à la tête de lecture, garde les décalages relatifs, supprime avant de coller au même tick, borne les valeurs au domaine cible et forme une seule étape d'annulation ; entre pistes \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} sont redirigés, tandis que \texttt{DeviceParam}/\texttt{SendGain} sont refusés entre pistes (automation clipboard). L'ajout/édition au clic, l'ajout forcé Maj+clic et le dépôt par glisser s'accrochent à la grille du piano roll via \texttt{snap\_tick} (interrupteur d'accrochage inclus) ; supprimer un point et changer de courbe ne s'accrochent pas, seulement le point le plus proche à 8 px près. Le bouton plier/déplier de la tête de voie ne vit que dans le modèle d'interface \texttt{automation-lane-folded}, n'est pas enregistré dans le projet, et tout commence déplié à la réouverture ; le bouton commutateur de lecture de la tête de voie bascule \texttt{readEnabled} et supprime la voie si elle devient la forme implicite. MCP \texttt{yeban\_edit\_automation} écrit un point par appel, est en lecture seule par défaut, lit au plus 256 ticks (\texttt{MAX\_READ\_TICKS}), n'accepte que les noms canoniques de courbe Linear/Exponential/Logarithmic/SCurve et dérive pointId de façon déterministe par défaut ; supprimez via \texttt{removeAutomationPoint}, changez les attributs via \texttt{setAutomationLane}. Résumé de l'asymétrie de suivi : seul le fader de volume décale la voie de volume à lecture activée (borne par point $-60..+12$, même étape d'annulation) ; les changements statiques de panoramique/envoi/paramètre d'appareil ne décalent pas leurs voies.
+Presse-papiers, accrochage, pliage et limites MCP : copier prend toutes les voies avec points de la piste sélectionnée (rien pour le bus principal ou une piste sans points) ; coller ancre le premier point à la tête de lecture, garde les décalages relatifs, supprime avant de coller au même tick, borne les valeurs au domaine cible et forme une seule étape d'annulation ; entre pistes \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} sont redirigés, tandis que \texttt{DeviceParam}/\texttt{SendGain} sont refusés entre pistes (automation clipboard). L'ajout/édition au clic, l'ajout forcé Maj+clic et le dépôt par glisser s'accrochent à la grille du piano roll via \texttt{snap\_tick} (interrupteur d'accrochage inclus) ; supprimer un point et changer de courbe ne s'accrochent pas, seulement le point le plus proche à 8 px près. Le bouton plier/déplier de la tête de voie ne vit que dans le modèle d'interface \texttt{automation-lane-folded}, n'est pas enregistré dans le projet, et tout commence déplié à la réouverture ; le bouton commutateur de lecture de la tête de voie bascule \texttt{readEnabled} et supprime la voie si elle devient la forme implicite. MCP \texttt{yeban\_edit\_automation} écrit un point par appel, est en lecture seule par défaut, lit au plus 256 ticks (\texttt{MAX\_READ\_TICKS}), n'accepte que les noms canoniques de courbe Linear/Exponential/Logarithmic/SCurve et dérive pointId de façon déterministe par défaut ; supprimez via \texttt{removeAutomationPoint}, changez les attributs via \texttt{setAutomationLane}. Résumé de l'asymétrie de suivi : seul le fader de volume décale la voie de volume à lecture activée (borne par point $-60..+12$, même étape d'annulation) ; les changements statiques de panoramique/envoi/paramètre d'appareil ne décalent pas leurs voies. Quand le MCP écrit un point, un \texttt{value} hors du domaine de la voie est rejeté bruyamment, pas borné (contrairement au collage du presse-papiers, qui borne) ; un \texttt{curve} omis vaut \texttt{Linear} par défaut.
 
 Il existe six cibles d'automatisation : \texttt{TrackVolume} (volume de piste), \texttt{TrackPan} (panoramique de piste), \texttt{SendGain} (gain d'envoi, adressé par sa piste et son arête de routage, plage $-60$--$+12$\,dB), \texttt{DeviceParam} (paramètre d'appareil), \texttt{Macro} (macro) et \texttt{MidiCc} (contrôleur MIDI) ; le gain d'envoi et les paramètres d'appareil sont des cibles à part entière, pas des ajouts. Seuls trois gestes écrivent en Touch : le fader de volume, le panoramique et le gain du plateau grave de l'EQ dans la console, chacun écrivant un point à la tête de lecture au relâchement ; le panoramique peut ainsi s'écrire en Touch, tandis que le gain d'envoi, les macros et le MIDI CC n'ont aucune voie d'enregistrement automatique. La tolérance de clic suit le zoom actuel : horizontalement $8 \times$ les ticks/px actuels, soit au zoom par défaut de 30 ticks/px, 240 ticks, c'est-à-dire 8 pixels ; à d'autres zooms, le nombre de ticks suit et la largeur en pixels reste 8.
 
@@ -242,8 +237,6 @@ La vraie limite de LFO & \texttt{modulation-lfo-boundary} \\
 \hline
 \end{tabular}
 \end{table}
-
-\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer les états Arrêt/Touche de l'interface et les modes Write/Latch propres au modèle, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
 
 \paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Arrêt/Write/Touche/Latch, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
 

@@ -21,7 +21,7 @@ Variante de cible & Adressage & Unité et plage d'affichage nominale & Valeur sa
 \texttt{SendGain} & ID de piste + ID de bord de routage & dB, $-60$--$+12$ & \texttt{gain\_db} du bord ; absent = unité 0 dB \\
 \texttt{DeviceParam} & ID de piste + slot de dispositif + index de paramètre & unité native du paramètre ; le modèle ne déclare aucune plage & valeur actuelle du paramètre \\
 \texttt{Macro} & ID de piste + index de macro & normalisé, $0$--$1$ & position actuelle de la macro \\
-\texttt{MidiCc} & ID de piste + numéro de contrôleur & valeur brute 7 bits, $0$--$127$ & valeur par défaut du contrôleur 0 \\
+\texttt{MidiCc} & ID de piste + numéro de contrôleur + canal (0--15, par défaut le canal de la piste) & valeur brute 7 bits, $0$--$127$ & valeur par défaut du contrôleur 0 \\
 \hline
 \end{tabular}
 \caption{Les six cibles d'automatisation de Yeban ; ce chapitre se concentre sur les quatre premières}
@@ -61,10 +61,9 @@ Dans la vue de l'arrangement, une piste peut avoir plusieurs voies d'automatisat
 Élément d'interface & Fait \\
 \hline
 Étiquette de voie & Les étiquettes suivent la langue de l'interface (modèles en neuf langues) : le chinois, langue par défaut, affiche « 音量 »／« 声相 »／« 发送 <边 ID> » ; l'anglais affiche « Volume »／« Pan »／« Send <edge ID> » ; un paramètre d'appareil affiche son nom, une macro son nom, MIDI CC affiche « CC <numéro> » \\
-Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture désactivée affiche « 读关 » en chinois (« Read off » en anglais) ; un mode d'écriture différent de \texttt{Off} affiche « \ensuremath{\bullet} 触碰 » en chinois (« \ensuremath{\bullet} Touch » en anglais) \\
+Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture arrêtée affiche « Lecture arrêt » ; avec un mode différent de \texttt{Off}, l'insigne et le bouton affichent le mode réel par son nom court « \ensuremath{\bullet} Touche/Écrire/Verrou » \\
 
 Étiquette de voie & Les étiquettes suivent la langue de l'interface (modèles en neuf langues) : en français s'affiche « Volume »／« Panoramique »／« Envoi <ID d'arête> » ; un paramètre d'appareil affiche son nom, une macro son nom, MIDI CC affiche « CC <numéro> » \\
-Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture arrêtée affiche « Lecture arrêt » ; un mode d'écriture différent de \texttt{Off} affiche « \ensuremath{\bullet} Touche » \\
 Couleur de la courbe & claire quand la lecture est active ; atténuée quand elle est inactive, mais les points restent \\
 Bus maître & les voies de la piste du bus maître ne sont pas dessinées dans l'arrangement ; le mixage du bus maître reste sur la console \\
 Voie vide & une voie sans point n'est pas persistée ; l'interface ne dessine que les voies déjà présentes dans le projet \\
@@ -197,7 +196,7 @@ Mode d'écriture & Signification prévue & Implémentation actuelle \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, le bouton affiche le mode stocké comme \texttt{Touch}, mais le premier clic le passe directement à \texttt{Off} ; il n'y a pas d'étape intermédiaire « traité comme Touch ».
+Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, l'insigne et le bouton affichent le mode réel (« Écrire » ou « Verrou »), mais le premier clic le passe directement à \texttt{Off} ; il n'y a pas d'étape intermédiaire « traité comme Touch » ni de déviation de comportement (comme Touche, un point au relâchement).
 
 La tête de voie a un bouton commutateur de lecture : un clic bascule \texttt{readEnabled}, et si la voie devient la forme implicite elle est supprimée entièrement ; il n'y a pas de bras d'enregistrement. Le mode d'écriture a aussi un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 Dans la vue arrangement, chaque voie a un commutateur de lecture cliquable qui inverse \texttt{readEnabled} ; l'insigne montre l'état de lecture.
@@ -408,6 +407,9 @@ Conteneur d'automatisation au niveau de la section & aucun ; les courbes vivent 
 Visualisation des voies du bus maître & l'arrangement ne dessine pas les voies du bus maître \\
 Identité stable des paramètres de dispositif & aucune ; les voies stockent des index de slot et peuvent dériver quand la chaîne change \\
 Éclaircissement/simplification des points & aucun ; chaque point stocké est conservé \\
+Saisie numérique de la valeur d'un point & Aucune ; glisser ou cliquer pour changer la valeur, pas de champ numérique \\
+Touche Suppr pour les points & Aucune ; Alt+clic supprime les points un par un (ou via MCP) \\
+Sélection de points & Aucune ; glisser sur une voie vide ne cadre que des clips, ne sélectionne pas de points, et il n'y a pas d'édition en bloc d'une sélection de points \\
 \hline
 \end{tabular}
 \caption{Limites actuelles du mixage par automatisation}

@@ -32,7 +32,7 @@ Variante de alvo & Endereçamento & Unidade e faixa nominal de exibição & Valo
 \texttt{SendGain} & ID da faixa + ID da aresta de roteamento & dB, $-60$--$+12$ & \texttt{gain\_db} da aresta; ausente = unidade 0 dB \\
 \texttt{DeviceParam} & ID da faixa + slot de dispositivo + índice de parâmetro & unidade nativa do parâmetro; o modelo não declara faixa & valor atual do parâmetro do dispositivo \\
 \texttt{Macro} & ID da faixa + índice de macro & normalizado, $0$--$1$ & posição atual da macro \\
-\texttt{MidiCc} & ID da faixa + número do controlador & valor bruto de 7 bits, $0$--$127$ & padrão do controlador 0 \\
+\texttt{MidiCc} & ID da faixa + número do controlador + canal (0--15, padrão é o canal da faixa) & valor bruto de 7 bits, $0$--$127$ & padrão do controlador 0 \\
 \hline
 \end{tabular}
 \caption{Os seis alvos de automação no Yeban; este capítulo foca nos quatro primeiros}
@@ -86,10 +86,9 @@ real; pressionar apenas \texttt{A} não a alterna.
 Elemento da interface & Fato \\
 \hline
 Rótulo da faixa & Os rótulos seguem o idioma da interface (modelos em nove idiomas): o chinês, idioma padrão, mostra «音量»／«声相»／«发送 <边 ID>»; o inglês mostra «Volume»／«Pan»／«Send <edge ID>»; um parâmetro de dispositivo mostra seu nome, uma macro seu nome, MIDI CC mostra «CC <número>» \\
-Emblema de leitura/escrita & O emblema segue o idioma da interface: leitura desligada mostra «读关» em chinês («Read off» em inglês); um modo de escrita diferente de \texttt{Off} mostra «\ensuremath{\bullet} 触碰» em chinês («\ensuremath{\bullet} Touch» em inglês) \\
+Emblema de leitura/escrita & O emblema segue o idioma da interface: leitura desligada mostra «Leitura deslig.»; com um modo diferente de \texttt{Off}, o emblema e o botão mostram o modo real pelo nome curto «\ensuremath{\bullet} Toque/Escrita/Trava» \\
 
 Rótulo da faixa & Os rótulos seguem o idioma da interface (modelos em nove idiomas): em português aparece «Volume»／«Panorâmica»／«Envio <ID da aresta>»; um parâmetro de dispositivo mostra seu nome, uma macro seu nome, MIDI CC mostra «CC <número>» \\
-Emblema de leitura/escrita & O emblema segue o idioma da interface: leitura desligada mostra «Leitura deslig.»; um modo de escrita diferente de \texttt{Off} mostra «\ensuremath{\bullet} Toque» \\
 Cor da curva & brilhante quando a leitura está ligada; fraca quando a leitura está desligada, mas os pontos permanecem \\
 Master bus & as faixas na faixa do master bus não são desenhadas no arranjo; a mixagem do master fica na faixa do console \\
 Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apenas faixas que já existem no projeto \\
@@ -242,12 +241,12 @@ Modo de escrita & Significado projetado & Implementação atual \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Se uma faixa de um projeto antigo ainda guarda \texttt{Write} ou \texttt{Latch}, o botão exibe o modo guardado como \texttt{Touch}, mas o primeiro clique o passa diretamente para \texttt{Off}; não há etapa intermediária de «tratado como Touch».
+Se uma faixa de um projeto antigo ainda guarda \texttt{Write} ou \texttt{Latch}, o emblema e o botão mostram o modo real («Escrita» ou «Trava»), mas o primeiro clique o passa diretamente para \texttt{Off}; não há etapa intermediária de «tratado como Touch» nem desvio de comportamento (como Toque, um ponto ao soltar).
 
-A cabeça da faixa tem um botão de chave de leitura: clicar alterna \texttt{readEnabled}, e se a faixa virar a forma implícita ela é removida inteira; não há armação de gravação. O modo de escrita também tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
+A cabeça da faixa tem um botão de chave de leitura: clicar alterna \texttt{readEnabled}, e se a faixa virar a forma implícita ela é removida inteira; não há armação de gravação. O modo de escrita também tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} . Para mudar
 Na visão de arranjo, cada faixa tem uma chave de leitura clicável que inverte \texttt{readEnabled}; o emblema mostra o estado de leitura.
 
-Cada cabeçalho de faixa tem um botão de chave de leitura de 64px (clique para alternar, com tooltip) que mostra leitura ligada/desligada, e o emblema mostra ao mesmo tempo o estado de leitura/escrita. Não há armação de gravação. O modo de escrita tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
+Cada cabeçalho de faixa tem um botão de chave de leitura de 64px (clique para alternar, com tooltip) que mostra leitura ligada/desligada, e o emblema mostra ao mesmo tempo o estado de leitura/escrita. Não há armação de gravação. O modo de escrita tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} . Para mudar
 \texttt{readEnabled}, \texttt{writeMode} ou um \texttt{domain} explícito,
 use o MCP \texttt{yeban\_edit\_notes} com \texttt{kind: "set\allowbreak
 Automation\allowbreak Lane"} em \texttt{ops}; para remover a faixa inteira,
@@ -534,6 +533,9 @@ Contêiner de automação em nível de seção & nenhum; as curvas vivem no eixo
 Visualização de faixas do master bus & o arranjo não desenha faixas do master bus \\
 Identidade estável de parâmetro de dispositivo & nenhuma; as faixas guardam índices de slot e podem derivar quando a cadeia muda \\
 Afinamento/simplificação de pontos & nenhum; cada ponto guardado é mantido \\
+Entrada numérica do valor de um ponto & Nenhuma; arraste ou clique para mudar o valor, não há campo numérico \\
+Tecla Delete para pontos & Nenhuma; Alt+clique apaga os pontos um a um (ou use o MCP) \\
+Seleção de pontos & Nenhuma; arrastar numa faixa vazia só marca clipes, não seleciona pontos, e não há edição em lote de uma seleção de pontos \\
 \hline
 \end{tabular}
 \caption{Limites atuais da mixagem com automação}

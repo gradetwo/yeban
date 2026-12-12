@@ -21,7 +21,7 @@ Target variant & Addressing & Unit and nominal display range & Value used withou
 \texttt{SendGain} & track ID + routing edge ID & dB, $-60$--$+12$ & edge \texttt{gain\_db}; absent = unity 0 dB \\
 \texttt{DeviceParam} & track ID + device slot + parameter index & native parameter unit; the model declares no range & current device parameter value \\
 \texttt{Macro} & track ID + macro index & normalized, $0$--$1$ & current macro position \\
-\texttt{MidiCc} & track ID + controller number & raw 7-bit value, $0$--$127$ & controller default 0 \\
+\texttt{MidiCc} & track ID + controller number + channel (0--15, defaults to the track channel) & raw 7-bit value, $0$--$127$ & controller default 0 \\
 \hline
 \end{tabular}
 \caption{The six automation targets in Yeban; this chapter focuses on the first four}
@@ -61,7 +61,7 @@ In the arrangement view a track can have several automation lanes. Multiple lane
 UI element & Fact \\
 \hline
 Lane label & Labels follow the UI language (nine-language templates): Chinese, the default language, shows “音量”／“声相”／“发送 <边 ID>”; English shows “Volume”／“Pan”／“Send <edge ID>”; a device parameter shows its name, a macro its name, MIDI CC shows “CC <number>” \\
-Read/write badge & The badge follows the UI language: read off shows “读关” in Chinese (“Read off” in English); a non-\texttt{Off} write mode shows “\ensuremath{\bullet} 触碰” in Chinese (“\ensuremath{\bullet} Touch” in English) \\
+Read/write badge & The badge follows the UI language: read off shows “Read off”; for a non-\texttt{Off} write mode the badge and write-mode button show the actual mode by its short name, “\ensuremath{\bullet} Touch/Write/Latch” \\
 Curve colour & bright when read is on; dim when read is off, but the points remain \\
 Master bus & lanes on the master-bus track are not drawn in the arrangement; master mixing stays on the console strip \\
 Empty lane & a lane with no points is not persisted; the UI draws only lanes that already exist in the project \\
@@ -192,12 +192,12 @@ Write mode & Designed meaning & Current implementation \\
 \label{tab:automation-write-modes}
 \end{table}
 
-For legacy projects whose lane already stores \texttt{Write} or \texttt{Latch}, the button displays the stored mode as \texttt{Touch}, but the first click turns it directly \texttt{Off}; there is no intermediate ``treated as Touch'' step.
+For legacy projects whose lane already stores \texttt{Write} or \texttt{Latch}, the badge and button show the actual mode (``Write or ``Latch), but the first click turns it directly \texttt{Off}; there is no intermediate ``treated as Touch step, and behaviour has no diversion either (the same one point on release as Touch).
 
-The lane head has a read-switch button: clicking toggles \texttt{readEnabled}, and if the lane becomes the implicit shape it is removed entirely; there is no record arm. Write mode also has an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} (the badge only ever shows ``\ensuremath{\bullet} Touch''). To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
+The lane head has a read-switch button: clicking toggles \texttt{readEnabled}, and if the lane becomes the implicit shape it is removed entirely; there is no record arm. Write mode also has an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} . To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
 In the arrangement view each lane has a clickable read switch that flips \texttt{readEnabled}; the badge shows the read state.
 
-Each lane head has a 64px read-switch button (click to toggle, with tooltip) showing read on/off, and the badge shows read/write state at the same time. There is no record arm. Write mode does have an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} (the badge only ever shows ``\ensuremath{\bullet} Touch''). To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
+Each lane head has a 64px read-switch button (click to toggle, with tooltip) showing read on/off, and the badge shows read/write state at the same time. There is no record arm. Write mode does have an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} . To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
 
 \subsection{Recording actually writes one point}
 
@@ -403,6 +403,9 @@ Section-level automation container & none; curves live on the track's tick axis 
 Master-bus lane visualisation & the arrangement does not draw master-bus lanes \\
 Stable device-parameter identity & none; lanes store slot indices and can drift when the chain changes \\
 Point thinning/simplification & none; every stored point is kept \\
+Numeric entry for a point value & None; drag or click to change a value, there is no numeric input field \\
+Keyboard Delete for points & None; Alt+click deletes points one by one (or use MCP) \\
+Point selection & None; dragging on empty lane only marquees clips, it does not select points, and there is no bulk point-selection editing \\
 \hline
 \end{tabular}
 \caption{Current boundaries of automation mixing}

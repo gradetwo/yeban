@@ -21,7 +21,7 @@
 \texttt{SendGain} & トラック ID + ルーティングエッジ ID & dB, $-60$--$+12$ & エッジの \texttt{gain\_db}。欠落 = ユニティ 0 dB \\
 \texttt{DeviceParam} & トラック ID＋デバイススロット＋パラメータインデックス & パラメータのネイティブ単位。モデルは範囲を宣言しない & 現在のデバイスパラメータ値 \\
 \texttt{Macro} & トラック ID＋マクロインデックス & 正規化、$0$–$1$ & 現在のマクロ位置 \\
-\texttt{MidiCc} & トラック ID＋コントローラ番号 & 生の7ビット値、$0$–$127$ & コントローラの初期値 0 \\
+\texttt{MidiCc} & トラック ID＋コントローラー番号＋チャンネル（0--15、既定はトラックのチャンネル） & 生の7ビット値、$0$–$127$ & コントローラの初期値 0 \\
 \hline
 \end{tabular}
 \caption{Yeban の六つのオートメーションターゲット。この章は最初の四つを扱う}
@@ -61,10 +61,9 @@
 UI 要素 & 事実 \\
 \hline
 レーンラベル & ラベルは UI 言語に従う（9 言語テンプレート）：既定言語の中国語では「音量」／「声相」／「发送 <边 ID>」、英語では「Volume」／「Pan」／「Send <edge ID>」と表示される。デバイスパラメーターはその名前、マクロはその名前、MIDI CC は「CC <番号>」を表示する \\
-リード／ライトバッジ & バッジは UI 言語に従う：リードオフは中国語で「读关」（英語で「Read off」）、\texttt{Off} 以外のライトモードは中国語で「\ensuremath{\bullet} 触碰」（英語で「\ensuremath{\bullet} Touch」）と表示される \\
+リード／ライトバッジ & バッジは UI 言語に従う。リードオフでは「読みOFF」、\texttt{Off} でないライトモードではバッジと書き込みモードボタンが実際のモードを短名「\ensuremath{\bullet} タッチ／ライト／ラッチ」で表示する \\
 
 レーンラベル & ラベルは UI 言語に従う（九言語テンプレート）。日本語では「音量」／「パン」／「送信 <エッジ ID>」と表示され、デバイスパラメータはその名前、マクロはその名前、MIDI CC は「CC <番号>」を表示する \\
-リード／ライトバッジ & バッジは UI 言語に従う。リードオフでは「読みOFF」、\texttt{Off} でないライトモードでは「\ensuremath{\bullet} タッチ」と表示される \\
 カーブ色 & リードオンでは明るい。リードオフでは暗いが、ポイントは残る \\
 マスターバス & マスターバストラックのレーンはアレンジメントに描かれない。マスターのミックスはコンソールストリップ上で行う \\
 空レーン & ポイントのないレーンは永続化されない。UI はプロジェクトにすでに存在するレーンだけを描く \\
@@ -195,12 +194,12 @@ Yeban はサンプルや浮動小数点秒ではなく、960 PPQ の整数クロ
 \label{tab:automation-write-modes}
 \end{table}
 
-旧プロジェクトのレーンが \texttt{Write} または \texttt{Latch} を保存している場合、ボタンは保存されたモードを \texttt{Touch} として表示するが、最初のクリックで直接 \texttt{Off} になる。「Touch として扱う」中間ステップはない。
+旧プロジェクトのレーンが \texttt{Write} または \texttt{Latch} を保存している場合、バッジとボタンは実際のモード（「ライト」または「ラッチ」）を表示するが、最初のクリックで直接 \texttt{Off} になる。「Touch として扱う」中間ステップはなく、挙動にも分流はない（タッチと同じく離したときに1点）。
 
-レーン頭にはリードスイッチボタンがある。クリックで \texttt{readEnabled} を切り替え、暗黙形になるとレーン全体が削除される。録音アームはない。ライトモードにも入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える（バッジは「\ensuremath{\bullet} Touch」だけを表示する）。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
+レーン頭にはリードスイッチボタンがある。クリックで \texttt{readEnabled} を切り替え、暗黙形になるとレーン全体が削除される。録音アームはない。ライトモードにも入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
 バッジはリード状態を表示する。
 
-各レーンヘッドには 64px のリードスイッチボタン（クリックで切替、ツールチップ付き）があり、リードのオン/オフを表示し、バッジも同時にリード/ライト状態を表示する。録音アームはない。ライトモードには入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える（バッジは「\ensuremath{\bullet} Touch」だけを表示する）。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
+各レーンヘッドには 64px のリードスイッチボタン（クリックで切替、ツールチップ付き）があり、リードのオン/オフを表示し、バッジも同時にリード/ライト状態を表示する。録音アームはない。ライトモードには入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
 
 \subsection{録音が実際に書くのは一点}
 
@@ -406,6 +405,9 @@ UI でのレーン作成／削除 & ポイントを書くかプロジェクト�
 マスターバスレーンの可視化 & アレンジメントはマスターバスレーンを描かない \\
 安定したデバイスパラメータ同一性 & なし。レーンはスロットインデックスを保存し、チェーン変更でずれ得る \\
 ポイントの間引き／簡略化 & なし。保存された全ポイントが保持される \\
+ポイント値の数値入力 & なし。ドラッグかクリックで値を変えるだけで、数値入力欄はない \\
+キーボード Delete でポイント削除 & なし。Alt+クリックで1つずつ削除（または MCP） \\
+ポイント選択 & なし。空レーンのドラッグはクリップの枠選択だけでポイントは選ばず、ポイント選択の一括編集もない \\
 \hline
 \end{tabular}
 \caption{オートメーションミックスの現行境界}
