@@ -315,6 +315,8 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
 另存的预制写进用户预制库；工程引用该用户预制时，保存缺省把自包含副本一并写入工程容器（\texttt{presets/user/}），换机打开仍可用，同一份用户库在别的工程里也照样可用。经 MCP 保存时可用 \texttt{includeUserPresets=false} 不内嵌，此时接收方缺该用户预制会响亮报错。本版本没有收藏夹。
 
 列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。 注意区分：\texttt{yeban\_preset\_bypass} 恢复应用前快照并移除预制设备槽，与逐台设备的旁通位无关；逐台旁通在 MCP 里的字段名是 \texttt{bypassed}，且旁通位不可录自动化。
+另存的预制写进用户预制库；保存工程时，被轨道引用的用户预制会以内嵌副本随工程保存。
+换一个工程打开，同一份用户库照样可用。
 
 
 吉他预制与拾音缺席：六个工厂预制中的 Guitar Warm Room 是草案（预制 JSON 标 \texttt{draft:true}），数值待耳验定版，两个宏旋钮（混响量、明亮度）尚未映射，转动无效，不要把它的数值当定版口径。吉他 SFZ 音源为 emilyguitar 与 Spanish Classical Guitar，缺失分类 Guitar；电吉他拾音器档位（琴颈/琴桥、单双线圈）无选项，只能靠 SFZ 区域与键切换自带。

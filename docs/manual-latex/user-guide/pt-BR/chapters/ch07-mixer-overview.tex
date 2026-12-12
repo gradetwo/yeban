@@ -344,9 +344,9 @@ Faixas de frequência do EQ: graves 20…1000 Hz (padrão 200), médios 200…80
 \section{Biblioteca nativa de presets}
 
 «Arquivo $\rightarrow$ Biblioteca nativa de presets...» abre um painel de presets independente. O
-painel faz quatro coisas: listar presets (os de fábrica e a biblioteca do usuário lado a lado),
-aplicar um à faixa atual, salvar a faixa atual como preset e bypassar o preset da faixa
-atual. Antes de aplicar, ele tira um instantâneo da faixa atual; o bypass só afeta a faixa atual,
+painel faz seis coisas: listar presets (os de fábrica e a biblioteca do usuário lado a lado),
+aplicar um à faixa atual, salvar a faixa atual como preset, renomear um preset, remover
+um preset e bypassar o preset da faixa atual. Antes de aplicar, ele tira um instantâneo da faixa atual; o bypass só afeta a faixa atual,
 desliga os dispositivos trazidos pelo preset e pode ser desfeito --- não apaga nada.
 
 Seis presets de fábrica de instrumentos acompanham o aplicativo: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Se o pacote de instalação não
@@ -356,6 +356,9 @@ o painel e os seis presets de fábrica de instrumentos voltarão a ser aplicáve
 Um preset salvo vai para a biblioteca de presets do usuário; quando o projeto referencia esse preset do usuário, salvar grava por padrão também uma cópia autossuficiente no contêiner do projeto (\texttt{presets/user/}), de modo que ele continua funcionando em outra máquina, e a mesma biblioteca do usuário continua disponível em outros projetos. Salvar via MCP com \texttt{includeUserPresets=false} pula a incorporação, e um destinatário sem esse preset do usuário recebe então um erro claro. Esta versão não tem favoritos.
 
 O host projeta as linhas de \texttt{list\_presets\_json("all", None)}; a interface só desenha e não varre o disco nem interpreta nomes de arquivo. O «Aplicar» de cada linha envia o \texttt{id}; usa o mesmo \texttt{build\_apply\_ops} da ferramenta MCP \texttt{yeban\_apply\_preset} e confirma via \texttt{commit\_ops}, portanto é \textbf{desfazível}. O sucesso diz «aplicado `<X>' a track-...»; se algo foi ignorado, acrescenta «sends ignorados: a, b» e «macros ignorados: N» (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{Ignorar não é falhar} — a faixa não tinha send ou macro correspondente, e o resto foi aplicado. Se a biblioteca de samples faltar, a lista é trocada por um aviso estruturado de «biblioteca de samples ausente» com download em um clique; o painel abre mesmo assim, sem fingir linhas. O id de acessibilidade do painel é \texttt{preset-library-dialog}. Note a distinção: \texttt{yeban\_preset\_bypass} restaura o retrato anterior à aplicação e remove os slots de dispositivo do preset, sem relação com sinalizadores de bypass por dispositivo; o campo MCP de bypass por dispositivo é \texttt{bypassed}, e o sinalizador não pode ser gravado como automação.
+Um preset salvo vai para a biblioteca de presets do usuário; ao salvar o projeto, os
+presets de usuário referenciados pelas faixas são incorporados como cópias no contêiner
+Abra outro projeto e a mesma biblioteca de usuário continuará lá.
 
 
 Preset de guitarra e posições de captador ausentes: Guitar Warm Room entre os seis presets de fábrica é um rascunho (seu JSON traz \texttt{draft:true}), seus valores aguardam verificação auditiva e seus dois botões macro ainda não estão mapeados — girá-los não faz nada; não trate seus valores como finais. Os sons SFZ de guitarra são emilyguitar e Spanish Classical Guitar, categoria Guitar; posições de captador de guitarra elétrica (braço/ponte, single/humbucker) não têm opção e só podem vir de regiões SFZ e keyswitches.

@@ -333,8 +333,9 @@ EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 
 \section{Native presets}
 
 ``File $\rightarrow$ Native presets...'' opens a standalone preset\index{native presets} panel. The panel does
-four things: list presets (factory presets and the user library side by side), apply one to the
-current track, save the current track as a preset, and bypass the preset on the current track.
+six things: list presets (factory presets and the user library side by side), apply one to the
+current track, save the current track as a preset, rename a preset, remove a preset, and
+bypass the preset on the current track.
 Applying first takes a snapshot of the current track; bypass only affects the current track,
 switches off the devices the preset brought in, and can be undone --- it deletes nothing.
 
@@ -345,7 +346,12 @@ the six factory instrument presets become applicable again. The ``Preview'' butt
 A saved preset is written to the user preset library; when the project references that user preset, saving by default also writes a self-contained copy into the project container (\texttt{presets/user/}), so it still works on another machine, and the same user library remains available in other projects. Saving via MCP with \texttt{includeUserPresets=false} skips the embedding, and a recipient missing that user preset then gets a loud error. This version has no favourites.
 
 The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``已应用「<X>」到 track-...'' — a Chinese hardcoded string, ``applied <X> to track-...'' (\texttt{host.rs} \texttt{wire\_preset\_library}); if anything was skipped it appends ``；跳过发送：a, b'' and ``；跳过宏：N 个'' (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}. Note the distinction: \texttt{yeban\_preset\_bypass} restores the pre-apply snapshot and removes the preset device slots, unrelated to per-device bypass flags; the MCP per-device bypass field is \texttt{bypassed}, and the bypass flag cannot be recorded as automation.
-
+A saved preset is written to the user preset library; when the project is saved, user
+presets referenced by tracks are embedded as copies in the project container. Open another
+project and the same user library is still there.
+Success reads ``Applied ``<X>'' to track-...'' in English: the source message id is Chinese
+(``已应用「<X>」到 track-...''), but at runtime it is looked up in the current language's
+skipped-sends and skipped-macros suffixes are appended.
 
 Guitar preset and absent pickup positions: Guitar Warm Room among the six factory presets is a draft (its preset JSON carries \texttt{draft:true}), its values await ear-checking, and its two macro knobs are not yet mapped — turning them does nothing; do not treat its values as final. The guitar SFZ sounds are emilyguitar and Spanish Classical Guitar, category Guitar; electric-guitar pickup positions (neck/bridge, single/humbucker) have no option and can only come from SFZ regions and keyswitches.
 
