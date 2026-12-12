@@ -110,7 +110,7 @@ La exportación tampoco es incondicional: solo se aplica si el objetivo tiene un
 
 \subsection{El panel de macros y las cascadas de mapeo}
 
-Una macro es un mando de una pista: tiene un nombre y una posición de 0 a 1; al girarlo empuja varios parámetros destino a la vez según sus mapeos. En el rack de dispositivos, «Macro (N)» abre el panel; cada fila muestra nombre, posición y un resumen de los destinos, y una macro sin mapeos muestra «Sin mapeo».
+Una macro es un mando de una pista: tiene un nombre y una posición de 0 a 1; al girarlo empuja varios parámetros destino a la vez según sus mapeos. En el rack de dispositivos, «Macros (N)» abre el panel; cada fila muestra nombre, posición y un resumen de los destinos, y una macro sin mapeos muestra «Sin mapeo».
 
 El panel hace solo dos cosas: empujar el valor de la macro y cambiar sus mapeos. Empujar es arrastrar el control; la cascada sigue después los mapeos. Cambiar mapeos son tres gestos —nuevo, reasignar, borrar—, todos enviados mediante \texttt{Op::SetMacroMappings} de una vez como tabla completa; el envío valida la tabla anterior y lo rechaza si difiere del proyecto. Cada gesto envía exactamente una vez y deshacer lo restaura por gesto.
 

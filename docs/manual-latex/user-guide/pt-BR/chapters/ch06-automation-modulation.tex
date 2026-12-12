@@ -107,7 +107,7 @@ A exportação também não é incondicional: só se aplica quando o alvo tem um
 
 \subsection{O painel de macros e as cascatas de mapeamento}
 
-Uma macro é um botão em uma faixa: tem nome e posição de 0 a 1; girá-la empurra vários parâmetros de destino ao mesmo tempo conforme seus mapeamentos. No rack de dispositivos, «Macro (N)» abre o painel; cada linha mostra nome, posição atual e um resumo dos destinos, e uma macro sem mapeamentos mostra «Sem mapeamento».
+Uma macro é um botão em uma faixa: tem nome e posição de 0 a 1; girá-la empurra vários parâmetros de destino ao mesmo tempo conforme seus mapeamentos. No rack de dispositivos, «Macros (N)» abre o painel; cada linha mostra nome, posição atual e um resumo dos destinos, e uma macro sem mapeamentos mostra «Sem mapeamento».
 
 O painel faz só duas coisas: empurrar o valor da macro e mudar seus mapeamentos. Empurrar é arrastar o controle; a cascata segue os mapeamentos. Mudar mapeamentos são três gestos — novo, reatribuir, excluir —, todos enviados via \texttt{Op::SetMacroMappings} de uma vez como tabela inteira; o envio confere a tabela antiga e recusa se ela divergir do projeto. Cada gesto envia exatamente uma vez e o desfazer restaura por gesto.
 

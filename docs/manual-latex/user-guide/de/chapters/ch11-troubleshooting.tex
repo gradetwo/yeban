@@ -62,7 +62,7 @@ und ist ein Nennwert, keine gemessene Hin-und-zurück-Latenz. Das Eingangslatenz
 (\texttt{audio-input-latency-field}) füllen Sie manuell aus; der gespeicherte Wert wird zur
 Kompensation des Aufnahme-Startpunkts verwendet.
 
-\subsection{Grenzen der MIDI-Eingabe}
+\subsection{Grenzen des MIDI-Eingangs}
 
 In dieser Version unterstützt die MIDI-Eingabe Portauswahl, Live-Spielen und MIDI-Lernen: Nach dem Scharfschalten des Lernens unter Einstellungen $\to$ MIDI-Eingabe... bindet eine Controller-Bewegung ihr CC an die Lautstärke oder das Panorama der ausgewählten Spur; Projekt-Automationsziele haben derzeit keinen MIDI-Lernzugang und werden über Presets und Automationsspuren bedient; vollständige DAW-Controller-Zuordnungen/Vorlagenbibliotheken gibt es weiterhin nicht. Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur mit einem MIDI-Clip; gibt es keine solche Spur, verweigert die App lautstark; derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
 
@@ -72,7 +72,7 @@ Grenzen der Bedienoberfläche: Es gibt kein Track-Banking und kein Blättern und
 
 \subsection{Kein MIDI-Signal}
 
-Wenn Sie spielen und kein MIDI-Signal ankommt, prüfen Sie drei Dinge in dieser Reihenfolge: Ist das Gerät angeschlossen (sichtbar unter Einstellungen $\to$ Audio...)? Ist der richtige Port gewählt (Menü „MIDI-Eingabe..."; die App merkt sich Ihre letzte Wahl)? Ist die MIDI-Spur scharf geschaltet und das Monitoring eingeschaltet? Wenn alle drei Punkte stimmen und trotzdem kein Signal ankommt, schließen Sie zuerst eine Eingabegrenze aus: MIDI-Lernen ist in dieser Version verfügbar; wenn das Lernen scharf ist, aber keine Bindung erscheint, drücken Sie „Lautstärke lernen…“ oder „Panorama lernen…“ und bewegen Sie einen Controller; prüfen Sie dann, ob ein Signal ankommt.
+Wenn Sie spielen und kein MIDI-Signal ankommt, prüfen Sie drei Dinge in dieser Reihenfolge: Ist das Gerät angeschlossen (sichtbar unter Einstellungen $\to$ Audio...)? Ist der richtige Port gewählt (Menü „MIDI-Eingang..."; die App merkt sich Ihre letzte Wahl)? Ist die MIDI-Spur scharf geschaltet und das Monitoring eingeschaltet? Wenn alle drei Punkte stimmen und trotzdem kein Signal ankommt, schließen Sie zuerst eine Eingabegrenze aus: MIDI-Lernen ist in dieser Version verfügbar; wenn das Lernen scharf ist, aber keine Bindung erscheint, drücken Sie „Lautstärke lernen“ oder „Panorama lernen“ und bewegen Sie einen Controller; prüfen Sie dann, ob ein Signal ankommt.
 
 \subsection{Ausgang und Latenz}
 

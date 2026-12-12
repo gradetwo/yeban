@@ -107,7 +107,7 @@ Auch der Export ist nicht unbedingt: Er gilt nur, wenn das Ziel eine Export-Land
 
 \subsection{Makro-Panel und Kaskadenzuordnungen}
 
-Ein Makro ist ein Drehregler an einer Spur: Es hat einen Namen und eine Position von 0 bis 1; Drehen bewegt über seine Zuordnungen mehrere Zielparameter gleichzeitig. Im Geräterack öffnet „Makro (N)“ das Panel; jede Zeile zeigt Name, aktuelle Position und eine Übersicht der Ziele, ein Makro ohne Zuordnungen zeigt „Keine Zuordnung“.
+Ein Makro ist ein Drehregler an einer Spur: Es hat einen Namen und eine Position von 0 bis 1; Drehen bewegt über seine Zuordnungen mehrere Zielparameter gleichzeitig. Im Geräterack öffnet „Makros (N)“ das Panel; jede Zeile zeigt Name, aktuelle Position und eine Übersicht der Ziele, ein Makro ohne Zuordnungen zeigt „Keine Zuordnung“.
 
 Das Panel tut nur zwei Dinge: den Makrowert schieben und Zuordnungen ändern. Geschoben wird per Regler; die Kaskade folgt danach den Zuordnungen. Zuordnungen ändern sind drei Griffe — neu, umbinden, löschen —, die alle über \texttt{Op::SetMacroMappings} in einem Zug als ganze Tabelle eingereicht werden; die Einreichung prüft die alte Tabelle und lehnt ab, wenn sie vom Projekt abweicht. Jede Geste reicht genau einmal ein, Rückgängig stellt sie einzeln wieder her.
 
