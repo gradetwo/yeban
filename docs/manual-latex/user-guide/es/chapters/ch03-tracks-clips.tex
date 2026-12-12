@@ -590,6 +590,10 @@ Parámetro & Unidad & Rango & Valor por defecto \\
 \texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
 \texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
 \texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{conv\_ir\_len\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
+\texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
+\texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Delay ping-pong}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -696,7 +700,7 @@ problemas: los valores no finitos retroceden por campo ---
 
 Los cuatro parámetros de sincronización del retardo (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) son solo ajustes estáticos, convertidos a un tiempo de retardo en la proyección; no pueden ser objetivos de automatización. Una carril de automatización dibujada para ellos no tiene efecto y se informa como sin punto de destino (residual). Los demás parámetros \texttt{delay\_*} se automatizan con normalidad.
 
-El tipo de reverberación \texttt{reverb\_kind} toma: 0 = Room (por defecto), 1 = Plate, 2 = Hall, 3 = Spring. Los cuatro ajustes son cuatro afinaciones de la misma topología Freeverb, no cuatro reverberaciones distintas: las escalas de longitud de las líneas de retardo son 1.00/0.82/1.30/0.64, los desplazamientos de amortiguación 0/$-0.12$/$+0.08$/$+0.04$ (negativo = más brillante) y la realimentación pasa-todo 0.50/0.58/0.44/0.72. Spring es solo una aproximación por conjunto de parámetros, no un modelo físico de muelle: no espere la dispersión ni el «boing» de un muelle real. La tabla de reverberación del capítulo~7 solo lista los cinco parámetros comunes; este registro es la referencia para el parámetro de tipo.
+El tipo de reverberación \texttt{reverb\_kind} toma: 0 = Room (por defecto), 1 = Plate, 2 = Hall, 3 = Spring. Los cuatro ajustes son cuatro afinaciones de la misma topología Freeverb, no cuatro reverberaciones distintas: las escalas de longitud de las líneas de retardo son 1.00/0.82/1.30/0.64, los desplazamientos de amortiguación 0/$-0.12$/$+0.08$/$+0.04$ (negativo = más brillante) y la realimentación pasa-todo 0.50/0.58/0.44/0.72. Spring es solo una aproximación por conjunto de parámetros, no un modelo físico de muelle: no espere la dispersión ni el «boing» de un muelle real. La tabla de reverberación del capítulo~7 solo lista los seis parámetros comunes; este registro es la referencia para el parámetro de tipo. Cambiar de tipo borra el historial de las líneas de retardo, así que una cola sonando se corta. \texttt{conv\_ir\_seed} se guarda como f32 y se convierte con saturación a u32; los enteros por encima de $2^{24}$ no son todos representables, así que semillas grandes vecinas pueden colapsar en la misma IR.
 
 
 Un nombre de parámetro mal escrito falla de forma audible al escribir cuando está lo bastante cerca: con una distancia de edición de 2 o menos respecto a un nombre reconocido (por ejemplo \texttt{eq\_low\_gian} frente a \texttt{eq\_low\_gain}), la escritura se rechaza con la sugerencia más cercana. Un nombre desconocido más lejano (por ejemplo \texttt{reverb\_mix}) no surte efecto en silencio; termina en los \texttt{unrecognisedParams} que se leen de vuelta.

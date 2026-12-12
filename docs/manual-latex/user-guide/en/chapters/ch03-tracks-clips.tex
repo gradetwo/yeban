@@ -581,6 +581,10 @@ Parameter & Unit & Range & Default \\
 \texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
 \texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
 \texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{conv\_ir\_len\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
+\texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
+\texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Ping-pong delay}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -684,7 +688,7 @@ Troubleshooting: non-finite values fall back per field ---
 
 The four delay-sync parameters (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) are static settings only, converted to a delay time at projection time; they cannot be automation targets. An automation lane drawn for them has no effect and is reported as having no landing point (residual). The other \texttt{delay\_*} parameters automate normally.
 
-The reverb type \texttt{reverb\_kind} takes: 0 = Room (the default), 1 = Plate, 2 = Hall, 3 = Spring. The four settings are four tunings of the same Freeverb topology, not four different reverbs: delay-line length scales are 1.00/0.82/1.30/0.64, damping offsets 0/$-0.12$/$+0.08$/$+0.04$ (negative = brighter), and allpass feedback 0.50/0.58/0.44/0.72. Spring is only a parameter-set approximation, not a physical spring model, so do not expect real spring dispersion or boing. The Chapter~7 reverb table lists only the five common parameters; this registry is authoritative for the type parameter.
+The reverb type \texttt{reverb\_kind} takes: 0 = Room (the default), 1 = Plate, 2 = Hall, 3 = Spring. The four settings are four tunings of the same Freeverb topology, not four different reverbs: delay-line length scales are 1.00/0.82/1.30/0.64, damping offsets 0/$-0.12$/$+0.08$/$+0.04$ (negative = brighter), and allpass feedback 0.50/0.58/0.44/0.72. Spring is only a parameter-set approximation, not a physical spring model, so do not expect real spring dispersion or boing. The Chapter~7 reverb table lists only the six common parameters; this registry is authoritative for the type parameter. Switching kind clears the delay-line history, so a sounding tail is cut. \texttt{conv\_ir\_seed} is stored as f32 and saturating-converted to u32; integers above $2^{24}$ are not all representable, so neighbouring large seeds can collapse into the same IR.
 
 
 A misspelled parameter name fails loudly at write time when it is close enough: within an edit distance of 2 of a recognised name (for example \texttt{eq\_low\_gian} against \texttt{eq\_low\_gain}), the write is refused with the nearest suggestion. A more distant unknown name (for example \texttt{reverb\_mix}) does not silently take effect; it lands in the read-back \texttt{unrecognisedParams}.

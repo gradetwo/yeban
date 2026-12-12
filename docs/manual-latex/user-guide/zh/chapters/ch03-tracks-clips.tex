@@ -506,6 +506,10 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
 \texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
 \texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{conv\_ir\_len\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
+\texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
+\texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{乒乓延迟}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -598,7 +602,7 @@ $0.001$，\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}
 
 延迟同步四参数（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）只作静态设置、在投影期换算成延迟时间，不能作自动化目标：给它们画自动化泳道不会生效，泳道会被报为无落点（残留）。其余 \texttt{delay\_*} 参数可正常自动化。
 
-混响类型 \texttt{reverb\_kind} 的取值：0 = Room（房间，缺省）、1 = Plate（板式）、2 = Hall（大厅）、3 = Spring（弹簧）。四档是同一 Freeverb 拓扑上的四组调音，不是四台不同的混响：延迟线长度缩放依次为 1.00/0.82/1.30/0.64，阻尼偏移为 0/$-0.12$/$+0.08$/$+0.04$（负 = 更亮），全通反馈为 0.50/0.58/0.44/0.72。Spring 只是参数组近似，不是物理弹簧模型，不要按真实弹簧的色散与啪嗒声预期它。第 7 章的混响表只列常用五项，类型参数以本表为准。
+混响类型 \texttt{reverb\_kind} 的取值：0 = Room（房间，缺省）、1 = Plate（板式）、2 = Hall（大厅）、3 = Spring（弹簧）。四档是同一 Freeverb 拓扑上的四组调音，不是四台不同的混响：延迟线长度缩放依次为 1.00/0.82/1.30/0.64，阻尼偏移为 0/$-0.12$/$+0.08$/$+0.04$（负 = 更亮），全通反馈为 0.50/0.58/0.44/0.72。Spring 只是参数组近似，不是物理弹簧模型，不要按真实弹簧的色散与啪嗒声预期它。第 7 章的混响表只列常用六项，类型参数以本表为准。 切换类型会清空延迟线历史，正在响的尾巴会被切断。\texttt{conv\_ir\_seed} 以 f32 存储再饱和转换为 u32，超过 $2^{24}$ 的整数并非都能精确表示，相邻大种子可能塌成同一个 IR。
 
 
 写错参数名时，写入会在够近时响亮失败：与某个已识别名字的编辑距离不超过 2（如 \texttt{eq\_low\_gian} 与 \texttt{eq\_low\_gain}），写入被拒绝并给出最近邻建议；离得更远的未知名字（如 \texttt{reverb\_mix}）不会静默生效，会进读回的 \texttt{unrecognisedParams}。

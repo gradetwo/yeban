@@ -597,6 +597,10 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
 \texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
 \texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{conv\_ir\_len\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
+\texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
+\texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Pingpong-Delay}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -703,7 +707,7 @@ Feld zurück --- \texttt{delay\_time\_s} auf $0.001$,
 
 Die vier Delay-Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sind nur statische Einstellungen und werden bei der Projektion in eine Delay-Zeit umgerechnet; sie können keine Automationsziele sein. Eine für sie gezeichnete Automations-Lane wirkt nicht und wird als ohne Landepunkt (Residual) gemeldet. Die übrigen \texttt{delay\_*}-Parameter lassen sich normal automatisieren.
 
-Der Reverb-Typ \texttt{reverb\_kind} nimmt: 0 = Room (Standard), 1 = Plate, 2 = Hall, 3 = Spring. Die vier Einstellungen sind vier Abstimmungen derselben Freeverb-Topologie, nicht vier verschiedene Reverbs: Die Längenskalierung der Verzögerungslinien beträgt 1.00/0.82/1.30/0.64, die Dämpfungsoffsets 0/$-0.12$/$+0.08$/$+0.04$ (negativ = heller) und die Allpass-Rückkopplung 0.50/0.58/0.44/0.72. Spring ist nur eine Parametersatz-Näherung, kein physikalisches Federmodell; echte Federdispersion oder ein Boing sind nicht zu erwarten. Hall ist hier nur der Name des Typs \texttt{kind} = 2, nicht der Name des Reverb-Moduls. Die Reverb-Tabelle in Kapitel~7 listet nur die fünf üblichen Parameter; für den Typparameter ist dieses Register maßgeblich.
+Der Reverb-Typ \texttt{reverb\_kind} nimmt: 0 = Room (Standard), 1 = Plate, 2 = Hall, 3 = Spring. Die vier Einstellungen sind vier Abstimmungen derselben Freeverb-Topologie, nicht vier verschiedene Reverbs: Die Längenskalierung der Verzögerungslinien beträgt 1.00/0.82/1.30/0.64, die Dämpfungsoffsets 0/$-0.12$/$+0.08$/$+0.04$ (negativ = heller) und die Allpass-Rückkopplung 0.50/0.58/0.44/0.72. Spring ist nur eine Parametersatz-Näherung, kein physikalisches Federmodell; echte Federdispersion oder ein Boing sind nicht zu erwarten. Hall ist hier nur der Name des Typs \texttt{kind} = 2, nicht der Name des Reverb-Moduls. Die Reverb-Tabelle in Kapitel~7 listet nur die sechs üblichen Parameter; für den Typparameter ist dieses Register maßgeblich. Ein Typwechsel löscht die Historie der Delay-Linien, eine klingende Fahne wird also abgeschnitten. \texttt{conv\_ir\_seed} wird als f32 gespeichert und sättigend nach u32 konvertiert; Ganzzahlen über $2^{24}$ sind nicht alle darstellbar, benachbarte große Seeds können auf dieselbe IR kollabieren.
 
 
 Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn er nahe genug liegt: Bei einem Editierabstand von höchstens 2 zu einem erkannten Namen (zum Beispiel \texttt{eq\_low\_gian} gegenüber \texttt{eq\_low\_gain}) wird der Schreibvorgang mit dem nächstliegenden Vorschlag abgelehnt. Ein weiter entfernter unbekannter Name (zum Beispiel \texttt{reverb\_mix}) wird nicht stillschweigend wirksam, sondern landet in den zurückgelesenen \texttt{unrecognisedParams}.

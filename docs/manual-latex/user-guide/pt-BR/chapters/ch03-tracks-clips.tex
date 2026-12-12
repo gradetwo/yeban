@@ -568,6 +568,10 @@ Parâmetro & Unidade & Faixa & Padrão \\
 \texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
 \texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
 \texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{conv\_ir\_len\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
+\texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
+\texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Delay ping-pong}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -672,7 +676,7 @@ finitos recuam por campo --- \texttt{delay\_time\_s} para $0.001$,
 
 Os quatro parâmetros de sincronização do delay (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) são apenas ajustes estáticos, convertidos em tempo de delay na projeção; não podem ser alvos de automação. Uma lane de automação desenhada para eles não tem efeito e é relatada como sem ponto de destino (residual). Os demais parâmetros \texttt{delay\_*} automatizam normalmente.
 
-O tipo de reverb \texttt{reverb\_kind} aceita: 0 = Room (padrão), 1 = Plate, 2 = Hall, 3 = Spring. Os quatro ajustes são quatro afinações da mesma topologia Freeverb, não quatro reverbs diferentes: as escalas de comprimento das linhas de atraso são 1.00/0.82/1.30/0.64, os deslocamentos de amortecimento 0/$-0.12$/$+0.08$/$+0.04$ (negativo = mais brilhante) e a realimentação passa-tudo 0.50/0.58/0.44/0.72. Spring é apenas uma aproximação por conjunto de parâmetros, não um modelo físico de mola: não espere a dispersão nem o «boing» de uma mola real. A tabela de reverb do capítulo~7 lista apenas os cinco parâmetros comuns; este registro é a referência para o parâmetro de tipo.
+O tipo de reverb \texttt{reverb\_kind} aceita: 0 = Room (padrão), 1 = Plate, 2 = Hall, 3 = Spring. Os quatro ajustes são quatro afinações da mesma topologia Freeverb, não quatro reverbs diferentes: as escalas de comprimento das linhas de atraso são 1.00/0.82/1.30/0.64, os deslocamentos de amortecimento 0/$-0.12$/$+0.08$/$+0.04$ (negativo = mais brilhante) e a realimentação passa-tudo 0.50/0.58/0.44/0.72. Spring é apenas uma aproximação por conjunto de parâmetros, não um modelo físico de mola: não espere a dispersão nem o «boing» de uma mola real. A tabela de reverb do capítulo~7 lista apenas os seis parâmetros comuns; este registro é a referência para o parâmetro de tipo. Trocar de tipo limpa o histórico das linhas de atraso, então uma cauda soando é cortada. \texttt{conv\_ir\_seed} é guardado como f32 e convertido com saturação para u32; inteiros acima de $2^{24}$ nem todos são representáveis, então sementes grandes vizinhas podem colapsar na mesma IR.
 
 
 Um nome de parâmetro digitado errado falha ruidosamente na escrita quando está perto o bastante: com uma distância de edição de 2 ou menos em relação a um nome reconhecido (por exemplo \texttt{eq\_low\_gian} contra \texttt{eq\_low\_gain}), a escrita é recusada com a sugestão mais próxima. Um nome desconhecido mais distante (por exemplo \texttt{reverb\_mix}) não passa a valer em silêncio; ele vai parar nos \texttt{unrecognisedParams} lidos de volta.

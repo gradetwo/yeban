@@ -563,6 +563,10 @@ Paramètre & Unité & Plage & Par défaut \\
 \texttt{conv\_ir\_decay\_s} & s & $0.005$--$5.0$ & $0.35$ \\
 \texttt{conv\_ir\_seed} & --- & $0.0$--$4294967295.0$ & $1.0$ \\
 \texttt{conv\_ir\_stereo} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{conv\_ir\_len\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
+\texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
+\texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Délai ping-pong}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -670,7 +674,7 @@ Dépannage : les valeurs non finies retombent par champ ---
 
 Les quatre paramètres de synchronisation du délai (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sont des réglages statiques uniquement, convertis en temps de délai lors de la projection ; ils ne peuvent pas être des cibles d'automatisation. Une voie d'automatisation dessinée pour eux est sans effet et signalée comme sans point d'atterrissage (résiduel). Les autres paramètres \texttt{delay\_*} s'automatisent normalement.
 
-Le type de réverbération \texttt{reverb\_kind} prend : 0 = Room (par défaut), 1 = Plate, 2 = Hall, 3 = Spring. Les quatre réglages sont quatre accordages de la même topologie Freeverb, pas quatre réverbérations différentes : les échelles de longueur des lignes à retard sont 1.00/0.82/1.30/0.64, les décalages d'amortissement 0/$-0.12$/$+0.08$/$+0.04$ (négatif = plus brillant) et la rétroaction passe-tout 0.50/0.58/0.44/0.72. Spring n'est qu'une approximation par jeu de paramètres, pas un modèle physique de ressort : n'attendez ni la dispersion ni le « boing » d'un vrai ressort. Le tableau de réverbération du chapitre~7 ne liste que les cinq paramètres courants ; ce registre fait foi pour le paramètre de type.
+Le type de réverbération \texttt{reverb\_kind} prend : 0 = Room (par défaut), 1 = Plate, 2 = Hall, 3 = Spring. Les quatre réglages sont quatre accordages de la même topologie Freeverb, pas quatre réverbérations différentes : les échelles de longueur des lignes à retard sont 1.00/0.82/1.30/0.64, les décalages d'amortissement 0/$-0.12$/$+0.08$/$+0.04$ (négatif = plus brillant) et la rétroaction passe-tout 0.50/0.58/0.44/0.72. Spring n'est qu'une approximation par jeu de paramètres, pas un modèle physique de ressort : n'attendez ni la dispersion ni le « boing » d'un vrai ressort. Le tableau de réverbération du chapitre~7 ne liste que les six paramètres courants ; ce registre fait foi pour le paramètre de type. Changer de type efface l'historique des lignes de retard, une queue en cours est donc coupée. \texttt{conv\_ir\_seed} est stocké en f32 et converti avec saturation en u32 ; les entiers au-delà de $2^{24}$ ne sont pas tous représentables, des graines voisines élevées peuvent s'effondrer sur la même IR.
 
 
 Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand il est assez proche : à une distance d'édition de 2 ou moins d'un nom reconnu (par exemple \texttt{eq\_low\_gian} contre \texttt{eq\_low\_gain}), l'écriture est refusée avec la suggestion la plus proche. Un nom inconnu plus éloigné (par exemple \texttt{reverb\_mix}) ne prend pas effet silencieusement ; il atterrit dans les \texttt{unrecognisedParams} relus.
