@@ -22,4 +22,11 @@
   \item[VST3 / CLAP] Standards de plugins audio tiers ; Yeban prend en charge l'exécution temps réel en direct pour les instruments/effets VST3 et les effets CLAP, avec une isolation hors processus pour le rendu VST3 hors ligne.
   \item[ARA (Audio Random Access)] Extension permettant aux plugins un accès aléatoire aux formes d'onde audio complètes pour l'analyse sur piste et le rendu hors ligne.
   \item[PDC (compensation de délai de plugin)] Alignement temporel automatique entre pistes d'après la latence \texttt{latency\_samples} déclarée par chaque plugin.
+  \item[Tranche (slice)] Un fragment audio séparé par un point de découpe, jouable comme région propre.
+  \item[Point de découpe (slice point)] La position temporelle où un échantillon est découpé, souvent sur un onset.
+  \item[Onset] Le début détecté d'un son ou d'une frappe, approximation de la position du transitoire.
+  \item[Transitoire (transient)] La montée brève et raide du niveau au début d'un son.
+  \item[Déclenchement (trigger)] Un événement qui lance la lecture d'un échantillon ou d'une note.
+  \item[Choke] L'arrêt d'un échantillon en cours lorsqu'un autre est déclenché (par exemple un charleston fermé).
+  \item[One-shot] Un échantillon joué une fois en entier à chaque déclenchement, au lieu de boucler.
 \end{description}

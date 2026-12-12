@@ -87,6 +87,8 @@ Akai und Roger Linn stellten 1988 den MPC60 vor: 12-Bit-Sampling, sechzehn ansch
 \begin{sloppypar}
 \textbf{Yeban-Umsetzung}: Eigenmaterial nötig; der Slice-Pfad existiert. Yeban hat keine Sechzehn-Pad-Oberfläche, aber einen Batch-Slicing-Ausgang: \texttt{yeban-app} \texttt{--slice-audio loop.wav} \texttt{--slice-out ./loop-slices} schneidet eine Drum-Loop an Onsets in \texttt{<stem>\_<nnn>.wav}-Dateien und eine \texttt{<stem>.sfz}-Datei. Lade dieses SFZ über das Geräterack in eine Sampler-Spur und ordne es dann mit MIDI-Noten neu an. Der rhythmische Rahmen kann \texttt{Acoustic Boom Bap} (Standard 90 BPM) nutzen. Für den leichten Drag der MPC verschiebe Weak-Beat-Noten in der Piano-Rolle oder nutze das \texttt{micro\_timing\_ticks}-Feld der Note; die aktuelle GUI hat kein eigenes MPC-Swing-Panel.
 \end{sloppypar}
+\textbf{Slice-Transformationen}: Beim Batch-Slicing kann mit \texttt{--slice-transform} eine Transformation pro Slice angewendet werden; Standard ist \texttt{none} (keine Transformation). \texttt{tape:<Verhältnis 0.25..=4>} ist Varispeed (über 1 schneller und höher); \texttt{shift:<Cent -1200..=1200>} transponiert ohne Längenänderung; \texttt{stretch:<Verhältnis 0.25..=4>} dehnt die Zeit ohne Tonhöhenänderung.
+
 
 Für Batch-Schichtensynthese und Tonhöhenkorrektur gibt es einen eigenen Ausgang: \texttt{--edit-samples} nimmt ein Sample-Verzeichnis oder eine \texttt{.sfz} und schreibt nach \texttt{--sample-edit-out}; siehe „Batch-Bearbeitung von Samples (CLI)“ in Kapitel 4.
 

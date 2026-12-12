@@ -22,4 +22,11 @@
   \item[VST3 / CLAP] Plugin-Standards von Drittanbietern; Yeban unterstützt die Live-Echtzeitausführung für VST3-Instrumente/-Effekte und CLAP-Effekte sowie Out-of-Process-Isolation beim Offline-VST3-Rendern.
   \item[ARA (Audio Random Access)] Eine Erweiterung, die Plugins wahlfreien Zugriff auf vollständige Audiowellenformen für spurinterne Analyse und Offline-Rendering gibt.
   \item[PDC (Plug-in Delay Compensation)] Automatische Zeitleisten-Ausrichtung über alle Spuren hinweg anhand der von jedem Plugin gemeldeten \texttt{latency\_samples}.
+  \item[Slice] Ein durch einen Slice-Punkt abgetrenntes Audiostück, das als eigene Region gespielt werden kann.
+  \item[Slice-Punkt] Die Zeitposition, an der ein Sample geschnitten wird, oft an einem Onset.
+  \item[Onset] Der erkannte Beginn eines Klangs oder Schlags, als Näherung der Transientenposition.
+  \item[Transiente] Der kurze, steile Pegelanstieg am Anfang eines Klangs.
+  \item[Trigger] Ein Ereignis, das die Wiedergabe eines Samples oder einer Note auslöst.
+  \item[Choke] Das Stoppen eines klingenden Samples, wenn ein anderes (etwa eine geschlossene Hi-Hat) ausgelöst wird.
+  \item[One-Shot] Ein Sample, das bei jedem Trigger einmal vollständig abgespielt wird, statt zu loopen.
 \end{description}

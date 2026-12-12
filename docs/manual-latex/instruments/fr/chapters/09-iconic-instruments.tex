@@ -192,11 +192,11 @@ ne doit pas être appelé clone LinnDrum.
 \label{sec:iconic-mpc}
 
 Akai et Roger Linn ont introduit le MPC60 en 1988 : échantillonnage 12 bits, seize
-les tampons sensibles à la vitesse, et un séquenceur intégré dans une boîte. Ça a tourné
-``échantillonner une pause de tambour, la trancher, la réarranger sur les coussinets'' en un jour
+les pads sensibles à la vélocité, et un séquenceur intégré dans une boîte. Ça a tourné
+``échantillonner un break de batterie, la trancher, la réarranger sur les coussinets'' en un jour
 et est devenu un élément central de la production hip-hop des années 1990. DJ Premier,
 Pete Rock et J Dilla font partie des producteurs associés à la ligne MPC;
-\emph{Ready to Die}, \emph{Le plan de travail} et \emph{Entrez le Wu-Tang} sont
+\emph{Ready to Die}, \emph{The Blueprint} et \emph{Enter the Wu-Tang} sont
 albums de référence communs.
 
 \textbf{Dictée auditive}: ce n'est pas un son de tambour mais une sensation: grainy
@@ -217,6 +217,8 @@ notes faibles dans le rouleau de piano ou utiliser la note
 \texttt{micro\_timing\_ticks} champ; l'interface graphique actuelle n'a pas de MPC dédié
 Panneau oscillant.
 \end{sloppypar}
+\textbf{Transformations de découpe} : la découpe par lots peut appliquer une transformation par tranche avec \texttt{--slice-transform} ; la valeur par défaut est \texttt{none} (aucune transformation). \texttt{tape:<rapport 0.25..=4>} est le varispeed (plus rapide et plus aigu au-dessus de 1) ; \texttt{shift:<cents -1200..=1200>} transpose sans changer la durée ; \texttt{stretch:<rapport 0.25..=4>} étire le temps sans changer la hauteur.
+
 
 La synthèse de couches et la correction de hauteur par lots ont leur propre sortie : \texttt{--edit-samples} prend un dossier d'échantillons ou un \texttt{.sfz} et écrit dans \texttt{--sample-edit-out} ; voir « Édition par lots d'échantillons (CLI) » au chapitre 4.
 

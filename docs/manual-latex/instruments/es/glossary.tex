@@ -22,4 +22,11 @@
   \item[VST3 / CLAP] Estándares de plugins de audio de terceros; Yeban admite ejecución en tiempo real en directo para instrumentos/efectos VST3 y efectos CLAP, con aislamiento fuera de proceso para el renderizado VST3 sin conexión.
   \item[ARA (Audio Random Access)] Una extensión que permite a los plugins acceder de forma aleatoria a formas de onda de audio completas para análisis en pista y renderizado sin conexión.
   \item[PDC (compensación de retardo de plugins)] Alineación automática de la línea de tiempo entre pistas a partir del valor \texttt{latency\_samples} informado por cada plugin.
+  \item[Corte (slice)] Un fragmento de audio separado por un punto de corte, reproducible como región propia.
+  \item[Punto de corte (slice point)] La posición temporal donde se corta una muestra, a menudo en un onset.
+  \item[Onset (ataque)] El inicio detectado de un sonido o golpe, como aproximación de la posición del transitorio.
+  \item[Transitorio (transient)] La subida breve y pronunciada de nivel al principio de un sonido.
+  \item[Disparo (trigger)] Un evento que inicia la reproducción de una muestra o nota.
+  \item[Choke] Detener una muestra que suena cuando se dispara otra (por ejemplo, un charles cerrado).
+  \item[One-shot] Una muestra que se reproduce una vez completa con cada disparo, en lugar de repetirse en bucle.
 \end{description}

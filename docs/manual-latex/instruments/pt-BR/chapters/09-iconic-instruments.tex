@@ -231,6 +231,8 @@ empurre as notas de tempo fraco no Piano Roll ou use o campo
 \texttt{micro\_timing\_ticks} da nota; a GUI atual não tem um painel
 dedicado de swing do MPC.
 \end{sloppypar}
+\textbf{Transformações de fatia}: o fatiamento em lote pode aplicar uma transformação por fatia com \texttt{--slice-transform}; o padrão é \texttt{none} (sem transformação). \texttt{tape:<relação 0.25..=4>} é varispeed (mais rápido e mais agudo acima de 1); \texttt{shift:<cents -1200..=1200>} transpõe sem mudar a duração; \texttt{stretch:<relação 0.25..=4>} estica o tempo sem mudar a altura.
+
 
 A síntese de camadas e a correção de altura em lote têm saída própria: \texttt{--edit-samples} recebe um diretório de samples ou um \texttt{.sfz} e grava em \texttt{--sample-edit-out}; veja «Edição em lote de samples (CLI)» no capítulo 4.
 

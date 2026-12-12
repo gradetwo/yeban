@@ -87,6 +87,8 @@ Akai와 Roger Linn은 1988년 MPC60\index{Akai MPC60}을 내놓았다. 12비트 
 \begin{sloppypar}
 \textbf{예반 적용}: 자체 소스 필요; 슬라이싱 경로는 있다. 예반에는 16패드 표면이 없지만 배치 슬라이싱 출구가 있다. \texttt{yeban-app} \texttt{--slice-audio loop.wav} \texttt{--slice-out ./loop-slices}는 드럼 루프를 어택에서 잘라 \texttt{<stem>\_<nnn>.wav} 파일과 \texttt{<stem>.sfz} 파일을 만든다. 그 SFZ를 디바이스 랙을 통해 샘플러 트랙에 적재한 뒤 MIDI 노트로 재배열한다. 리듬 프레임은 \texttt{Acoustic Boom Bap}(기본 90 BPM)을 쓸 수 있다. MPC의 약간 끄는 느낌은 피아노 롤에서 약박 노트를 밀거나 노트의 \texttt{micro\_timing\_ticks} 필드를 쓴다. 현재 GUI에는 전용 MPC 스윙 패널이 없다.
 \end{sloppypar}
+\textbf{슬라이스 변형}: 배치 슬라이싱에서는 \texttt{--slice-transform}으로 각 슬라이스에 하나의 변형을 적용할 수 있다. 기본값은 \texttt{none}(변형 없음)이다. \texttt{tape:<비율 0.25..=4>}는 배리스피드(1보다 크면 더 빠르고 높아짐), \texttt{shift:<센트 -1200..=1200>}는 길이를 바꾸지 않는 이조, \texttt{stretch:<비율 0.25..=4>}는 음높이를 바꾸지 않는 타임 스트레치이다.
+
 
 레이어 합성과 음높이 보정을 한 번에 하는 출구도 있다. \texttt{--edit-samples}에 샘플 디렉터리나 \texttt{.sfz}를 주고 \texttt{--sample-edit-out}으로 내보낸다. 자세한 내용은 4장 「샘플 배치 편집(CLI)」을 보라.
 

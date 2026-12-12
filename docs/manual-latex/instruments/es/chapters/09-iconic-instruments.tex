@@ -218,6 +218,8 @@ predeterminado). Para el ligero arrastre de la MPC, desplaza las notas de pulso
 débil en el piano roll o usa el campo \texttt{micro\_timing\_ticks} de la nota; la
 GUI actual no tiene un panel dedicado de swing MPC.
 \end{sloppypar}
+\textbf{Transformaciones de corte}: el corte por lotes puede aplicar una transformación por corte con \texttt{--slice-transform}; el valor por defecto es \texttt{none} (sin transformación). \texttt{tape:<relación 0.25..=4>} es varispeed (más rápido y más agudo por encima de 1); \texttt{shift:<cents -1200..=1200>} transpone sin cambiar la duración; \texttt{stretch:<relación 0.25..=4>} estira el tiempo sin cambiar la altura.
+
 
 La síntesis de capas y la corrección de altura por lotes tienen su propia salida: \texttt{--edit-samples} toma un directorio de muestras o un \texttt{.sfz} y escribe en \texttt{--sample-edit-out}; véase «Edición por lotes de muestras (CLI)» en el capítulo 4.
 

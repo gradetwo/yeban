@@ -162,6 +162,8 @@ DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；
 \texttt{Acoustic Boom Bap}（默认 90 BPM）；要 MPC 那种轻微拖拽，
 在钢琴卷帘里把弱拍音符手动前後移，或用音符的
 \texttt{micro\_timing\_ticks} 字段（当前界面没有专门的 MPC swing 面板）。
+\textbf{切片变形}：批处理切片可用 \texttt{--slice-transform} 对每片施加一种变形；缺省 \texttt{none}，不变形。\texttt{tape:<比值 0.25..=4>} 为变速变调（比值大于 1 时更快、更高）；\texttt{shift:<音分 -1200..=1200>} 为移调，时长不变；\texttt{stretch:<比值 0.25..=4>} 为时间拉伸，音高不变。
+
 
 批量的层合成与音准校正另有出口：\texttt{--edit-samples} 直接吃采样目录或 \texttt{.sfz}，产物写到 \texttt{--sample-edit-out}；细节见第 4 章「批量采样编辑（CLI）」。
 

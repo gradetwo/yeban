@@ -218,6 +218,8 @@ weak-beat notes in the piano roll or use the note's
 \texttt{micro\_timing\_ticks} field; the current GUI has no dedicated MPC
 swing panel.
 \end{sloppypar}
+\textbf{Slice transforms}: batch slicing can apply one transform per slice with \texttt{--slice-transform}; the default is \texttt{none} (no transform). \texttt{tape:<ratio 0.25..=4>} is varispeed (faster and higher above 1); \texttt{shift:<cents -1200..=1200>} shifts pitch without changing duration; \texttt{stretch:<ratio 0.25..=4>} time-stretches without changing pitch.
+
 
 Batch layer synthesis and pitch correction have their own exit: \texttt{--edit-samples} takes a sample directory or a \texttt{.sfz} and writes to \texttt{--sample-edit-out}; see ``Batch sample editing (CLI)'' in Chapter 4.
 

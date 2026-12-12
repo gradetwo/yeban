@@ -87,6 +87,8 @@ Akai と Roger Linn は 1988 年に MPC60 を発表した。12 ビットサン�
 \begin{sloppypar}
 \textbf{Yeban での着地点}：自前素材が必要（スライス経路は存在）。Yeban には 16 パッドの画面はないが、バッチスライス用の出口がある。\texttt{yeban-app} \texttt{--slice-audio loop.wav} \texttt{--slice-out ./loop-slices} を実行すると、ドラムループをオンセット位置で切り分け、\texttt{<stem>\_<nnn>.wav} ファイル群と \texttt{<stem>.sfz} ファイルを生成する。その SFZ をデバイスラック経由でサンプラートラックにロードし、MIDI ノートで再配置する。リズムの骨格には \texttt{Acoustic Boom Bap}（デフォルト 90 BPM）を使える。MPC 特有のわずかな後ろノリ（ドラッグ感）を出すには、ピアノロール上で弱拍のノートをずらすか、ノートの \texttt{micro\_timing\_ticks} フィールドを使う（現在の GUI には専用の MPC スウィングパネルはない）。
 \end{sloppypar}
+\textbf{スライス変形}：バッチスライスでは \texttt{--slice-transform} で各スライスに1つの変形を適用できる。デフォルトは \texttt{none}（変形なし）。\texttt{tape:<比 0.25..=4>} はバリスピード（1より大きいと速く高くなる）、\texttt{shift:<セント -1200..=1200>} は長さを変えない移調、\texttt{stretch:<比 0.25..=4>} は音高を変えないタイムストレッチである。
+
 
 層の合成と音高補正をまとめて行う出口もある。\texttt{--edit-samples} にサンプルディレクトリか \texttt{.sfz} を渡し、\texttt{--sample-edit-out} へ書き出す。詳細は第4章「サンプルのバッチ編集（CLI）」を参照。
 
