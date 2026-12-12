@@ -339,28 +339,6 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
         i32::try_from(crate::settings::next_audio_buffer_size(current)).unwrap_or(64)
     });
 
-    ui.on_hot_swap_buffer_size({
-        let w = weak.clone();
-        move |samples| {
-            if let Some(ui) = w.upgrade() {
-                ui.set_buffer_samples(samples);
-                let cpu = match samples {
-                    64 => 24,
-                    128 => 14,
-                    512 => 8,
-                    _ => 4,
-                };
-                ui.set_dsp_cpu_percent(cpu);
-                update_toast(
-                    &ui,
-                    format!(
-                        "[音频] 已无损热切换 Buffer 为 {samples} smp (0ms 即时生效，无需重载插件)"
-                    ),
-                );
-            }
-        }
-    });
-
     // T-FIX-2016853：走带栏缓冲行在真实装配（wire_audio_settings）接真实
     // 改档路径；无端口兜底不注册假动作（旧假热切换 + 编造 DSP CPU% 已删）。
 
