@@ -30,6 +30,15 @@ pub fn wire_save_with_engine(
     engine: Option<Rc<RefCell<EngineHost>>>,
 ) {
     crate::autosave::set_current_target(port.target.clone());
+    // T-FIX-2016749：装配时已有磁盘落点（`--open` 打开 / 换工程后重接线）⇒
+    // 窗口标题立刻指向该文件，不等下一次投影；用户显式重命名过的标题不覆盖。
+    if let Some(target) = port.target.as_deref()
+        && !ui.get_project_title_explicit()
+        && !crate::autosave::is_draft(target)
+        && !crate::autosave::is_stale_temp(target)
+    {
+        ui.set_window_title(window_title_for_path(target).into());
+    }
     let chosen: std::rc::Rc<std::cell::RefCell<Option<std::path::PathBuf>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let picker_save_as = std::rc::Rc::clone(&picker);
@@ -120,6 +129,10 @@ pub fn wire_save_with_engine(
             finish_save_entry(&ui, SaveEntrySignal::Cancelled);
             return;
         };
+        // T-FIX-2016749：落点变了（另存为到新文件）与首次保存一样要换标题；
+        // 原地保存落点不变，不动标题（显式重命名标题靠下面的 explicit 守卫）。
+        let previous_target = active_target.clone().or_else(|| port.target.clone());
+        let target_changed = previous_target.as_deref() != Some(target.as_path());
         let live = live_port.as_ref().and_then(|live| {
             live.try_project().map(|project| {
                 (project, live.graph_arc(), live.assets_for_save_shared())
@@ -181,7 +194,7 @@ pub fn wire_save_with_engine(
         };
         let head = live_port.as_ref().and_then(|live| live.display().head);
         let fingerprint = live_port.as_ref().and_then(|live| live.fingerprint());
-        let rename_title = was_unnamed && !ui.get_project_title_explicit();
+        let rename_title = (was_unnamed || target_changed) && !ui.get_project_title_explicit();
         let saved_at = yeban_model::project::now_unix_ms();
         let worker_authority = authority.cloned();
         let save_weak = weak.clone();
@@ -547,6 +560,34 @@ pub(super) fn save_receipt_result_line(outcome: &crate::save_action::SaveOutcome
     }
 }
 
+/// T-FIX-2016749：窗口标题取工程文件名的 stem（`save-02.yeban` ⇒ `save-02`）；
+/// 无 stem 的怪路径回落整条路径，绝不给出空标题误认当前文件。
+#[must_use]
+pub(super) fn window_title_for_path(path: &std::path::Path) -> String {
+    path.file_stem().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    )
+}
+
+/// T-FIX-2016749：投影期窗口标题的唯一口径。用户显式重命名过 ⇒ 工程标题；
+/// 否则已有磁盘落点 ⇒ 该文件 stem（另存为 / 打开后不被下一次投影刷回工程
+/// 标题）；无落点（未保存 / 草稿恢复）⇒ 工程标题。
+#[must_use]
+pub fn window_title_for_projection(ui: &MainWindow, project_title: &str) -> String {
+    if ui.get_project_title_explicit() {
+        return project_title.to_owned();
+    }
+    match crate::autosave::current_target() {
+        Some(path)
+            if !crate::autosave::is_draft(&path) && !crate::autosave::is_stale_temp(&path) =>
+        {
+            window_title_for_path(&path)
+        }
+        _ => project_title.to_owned(),
+    }
+}
+
 /// 保存结束的**唯一**收尾点（状态栏保存格 + 进度条 + 模块回执行三处）。
 pub fn apply_save_outcome(
     ui: &MainWindow,
@@ -590,23 +631,31 @@ pub fn apply_save_outcome(
         && ok
         && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome
     {
-        let title = path.file_stem().map_or_else(
-            || path.to_string_lossy().into_owned(),
-            |stem| stem.to_string_lossy().into_owned(),
-        );
-        ui.set_window_title(title.into());
+        ui.set_window_title(window_title_for_path(path).into());
     }
 }
 
 /// ⭐ T-FIX-798：打开/新建工程成功后刷新状态栏的保存格，让它指向**当前**工程。
 #[inline]
 pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path::Path>) {
+    // T-FIX-2016749：换了工程 ⇒ 上一工程的显式标题标记作废，标题/落点与保存格
+    // 一起指向新工程；落点先行更新，紧随其后的全量投影才不会拿旧文件 stem
+    // 覆盖新标题（多工程切换不误认）。草稿/残留临时文件没有正式落点，与
+    // `retarget_autosave_target` 同口径置空，标题回落工程标题由投影写入。
+    ui.set_project_title_explicit(false);
     match path {
         Some(path) => {
             ui.set_save_status(format!("已打开：{}", path.display()).into());
             ui.set_save_succeeded(true);
+            if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
+                crate::autosave::set_current_target(None);
+            } else {
+                crate::autosave::set_current_target(Some(path.to_path_buf()));
+                ui.set_window_title(window_title_for_path(path).into());
+            }
         }
         None => {
+            crate::autosave::set_current_target(None);
             ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
             ui.set_save_succeeded(false);
         }
