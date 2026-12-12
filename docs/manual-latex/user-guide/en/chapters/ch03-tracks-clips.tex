@@ -347,7 +347,7 @@ receipt path applies. The criterion is that the row indices of the member tracks
 
 \section{Plugins, SFZ and the Sample Library}
 
-\subsection{VST3 and ARA: scan, load, bind}
+\subsection{VST3 / CLAP and ARA: scan, load, bind}
 
 The plug-in entry lives in the mixer's device rack: the ``Plug-in'' button on the local
 action row, or ``+ Plugin \& ARA…'' on an empty device chain. The ``Plug-in \& ARA''
@@ -388,6 +388,7 @@ the \texttt{plugin\_status} key from \texttt{settings.json} clears the
 whole list, and a missing key is treated as an empty list. To enable
 everything again, press ``Enable'' on each disabled row, or delete the key
 and scan again.
+Failures are only recorded in the ledger; they do not automatically disable or blacklist a plugin — disabling is manual only.
 
 \textbf{Scanning again}: there is no separate ``Rescan'' button — pressing
 ``Scan'' again after changing the directories is the rescan. If a scan is still

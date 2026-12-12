@@ -336,7 +336,7 @@ ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'aff
 
 \section{Plugins, SFZ et bibliothèque d'échantillons}
 
-\subsection{VST3 et ARA : analyse, chargement et liaison}
+\subsection{VST3 / CLAP et ARA : analyse, chargement et liaison}
 
 L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plug-in » de la ligne d'action locale, ou « + Plug-in et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plug-in et ARA » ouvert, VST3 est à gauche et ARA à droite :
 
@@ -365,6 +365,7 @@ Supprimer la clé \texttt{plugin\_status} de \texttt{settings.json} vide
 toute la liste, et une clé absente vaut liste vide. Pour tout réactiver,
 cliquez sur « Activer » dans chaque ligne désactivée, ou supprimez la clé
 puis relancez une analyse.
+Les échecs sont seulement consignés dans le registre ; ils ne désactivent ni ne bloquent automatiquement un plugin — la désactivation est uniquement manuelle.
 
 \textbf{Analyser à nouveau} : il n'y a pas de bouton « Analyser à nouveau » séparé — appuyer
 de nouveau sur « Analyser » après avoir changé les répertoires, c'est la nouvelle

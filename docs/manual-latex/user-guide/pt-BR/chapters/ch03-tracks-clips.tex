@@ -341,7 +341,7 @@ horizontal se aplica) e o mesmo comprovante aparece. O critério é que todos os
 
 \section{Plugins, SFZ e biblioteca de samples}
 
-\subsection{VST3 e ARA: verificação, carregamento e vinculação}
+\subsection{VST3 / CLAP e ARA: verificação, carregamento e vinculação}
 
 A entrada de plugins é o rack de dispositivos do mixer: o botão «Plug-in» na linha
 de ações local, ou «+ Plug-in e ARA…» em uma cadeia de dispositivos vazia. O diálogo
@@ -355,13 +355,7 @@ de ações local, ou «+ Plug-in e ARA…» em uma cadeia de dispositivos vazia.
   \item \textbf{Carregar}: selecione uma linha «Disponível» e clique em «Carregar na
         faixa atual». O carregamento faz uma carga de validação; o erro original
         aparece na linha vermelha e nenhum outro plugin padrão é substituído.
-  \item \textbf{Limite em tempo real}: o painel diz «Efeitos CLAP são executados
-        durante a reprodução ao vivo (o primeiro por faixa); VST3 é apenas registrado
-        e não é executado ao vivo; a exportação offline e a prévia executam a cadeia
-        de plugins carregados (um instrumento + todos os efeitos por faixa)».
-        «Carregado» não significa o mesmo para os dois formatos: o CLAP carregado já
-        soa ao vivo; o VST3 carregado só é executado na exportação offline e na prévia
-        completa.
+  \item \textbf{Limite em tempo real}: Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa).
   \item \textbf{ARA}: à direita, preencha caminho do plugin, WAV de entrada, tempo
         (BPM), repetições e mute opcional, e clique em «Vincular»; selecione uma
         sessão e «Consultar» mostra status da análise, regiões, cabeça/cauda e
@@ -386,6 +380,7 @@ local e não é salva com o arquivo do projeto. Apagar a chave
 \texttt{plugin\_status} de \texttt{settings.json} esvazia toda a lista, e a
 ausência da chave é tratada como lista vazia. Para reativar tudo, clique em
 «Ativar» em cada linha desativada ou apague a chave e verifique novamente.
+Falhas são apenas registradas no histórico; elas não desativam nem bloqueiam um plugin automaticamente — a desativação é apenas manual.
 
 \textbf{Escaneie de novo}: não há um botão separado de nova verificação — clicar de
 novo em «Escaneie» depois de mudar os diretórios é a nova verificação. Se uma verificação

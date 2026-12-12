@@ -357,7 +357,7 @@ erscheint. Das Kriterium dafür ist, dass sich die Zeilenindizes der Mitgliedssp
 
 \section{Plugins, SFZ und die Sample-Bibliothek}
 
-\subsection{VST3 und ARA: scannen, laden, binden}
+\subsection{VST3 / CLAP und ARA: scannen, laden, binden}
 
 Der Plugin-Eingang ist das Geräterack im Mixer: die Schaltfläche „Plug-in“ in der
 lokalen Aktionszeile oder „+ Plug-in \& ARA…“ an einer leeren Gerätekette. Der
@@ -378,6 +378,7 @@ Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
         nur registriert und nicht live ausgeführt; Offline-Export und Vorschau
         führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte
         pro Spur)“. „Geladen“ bedeutet für die beiden Formate nicht dasselbe: ein geladenes CLAP klingt bereits live; ein geladenes VST3 wird nur beim Offline-Export und in der Gesamtvorschau ausgeführt.
+  \item \textbf{Echtzeit-Grenze}: VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur).
   \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
         optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
         „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
@@ -405,6 +406,7 @@ nicht mit der Projektdatei gespeichert. Löschen Sie den Schlüssel
 leeren; ein fehlender Schlüssel gilt als leere Liste. Um alles wieder zu
 aktivieren, klicken Sie in jeder deaktivierten Zeile auf „Aktivieren“ oder
 löschen Sie den Schlüssel und scannen Sie erneut.
+Fehler werden nur im Protokoll vermerkt; sie deaktivieren oder sperren ein Plug-in nicht automatisch — Deaktivieren ist nur manuell möglich.
 
 \textbf{Erneut scannen}: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
 geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.
