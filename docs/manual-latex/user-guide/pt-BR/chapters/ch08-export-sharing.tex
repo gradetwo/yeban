@@ -92,7 +92,7 @@ O recibo de exportação traz leituras medidas: contagem de frames, true peak e 
 do limitador\index{limitador de exportação}, além do local de saída. Esses números vêm da renderização real, não de copiar
 de volta os campos de entrada; se o limitador estava ligado e se houve clipping deve ser
 lido no recibo, não adivinhado.
-Nota: as leituras de true peak e do limitador aparecem apenas no recibo da GUI; a linha \texttt{exported-wav:} da CLI não as traz. Com \texttt{--debug} (ou um arquivo de log), a CLI imprime os dois valores na linha de detalhe de depuração; clipping ou um preset de sonoridade também geram uma nota na CLI.
+Nota: a linha padrão \texttt{exported-wav:} não traz as leituras de true peak nem do limitador; com um alvo de loudness, uma linha separada \texttt{loudness:} informa \texttt{truePeak=}, e \texttt{--debug} ou \texttt{--log-file} acrescentam o número de amostras tocadas pelo limitador. O recibo da GUI sempre traz as duas.
 
 \subsection{Metadados, BEXT e nomes de arquivo padrão}
 
@@ -167,7 +167,7 @@ Passar estes três interruptores a \texttt{--export-wav} é o preajuste de expor
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}: alvo de normalização\index{normalização de loudness} de loudness, de $-70$ a $0$; após a renderização aplica-se ganho para alcançá-lo, e um desvio acima de $0{,}5$ LU falha ruidosamente sem gravar arquivo; sem ele, nada é normalizado.
   \item \texttt{--true-peak-ceiling <dbtp>}: teto de pico real, obrigatoriamente $\le 0$; quando o teto vence, o ganho é reduzido (não alcançar o alvo é esperado e é relatado com honestidade). Dado sozinho, apenas limita o teto e nunca eleva o loudness.
-  \item \texttt{--mastering-clipper <spec>}: estágio de clipper de mastering, subchaves separadas por vírgulas \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); subchaves omitidas assumem os padrões (drive 6, ceiling $-1$, knee 3, mix 1, x4). Com \texttt{mix} abaixo de 1, parte do sinal seco contorna o clipper, então o alvo de loudness pode ser fisicamente inalcançável; \texttt{reachableIntegratedLufs} no relatório indica o teto alcançável com esses parâmetros. Este interruptor deve ser dado junto com \texttt{--loudness-target} (o estágio de clipper fica antes do ganho de loudness).
+  \item \texttt{--mastering-clipper <spec>}: estágio de clipper de mastering, subchaves separadas por vírgulas \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); subchaves omitidas assumem os padrões (drive 6, ceiling $-1$, knee 3, mix 1, x4). Com \texttt{mix} abaixo de 1, parte do sinal seco contorna o clipper, então o alvo de loudness pode ser fisicamente inalcançável; MCP \texttt{render\_master} indica o teto alcançável em \texttt{data.loudness.reachableIntegratedLufs} (com \texttt{reachability} trazendo causa e remédio); o recibo WAV da CLI não traz esse campo. Este interruptor deve ser dado junto com \texttt{--loudness-target} (o estágio de clipper fica antes do ganho de loudness). No MCP o teto de true peak é fixo em $-1.0$ dBTP e não há parâmetro para alterá-lo, então estes três interruptores dão à CLI um grau de liberdade a mais que ao MCP.
 
 Nota: não há seletor de presets de loudness, só alvos numéricos; o teto MCP é fixo $-1{,}0$ dBTP e só CLI \texttt{--true-peak-ceiling} ajusta à parte.
 \end{itemize}

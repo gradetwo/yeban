@@ -90,7 +90,7 @@ The export receipt gives measured readings: frame count, true peak\index{true pe
 workload, plus the output location. These numbers come from the actual render, not
 from copying back the input fields; whether the limiter was on and whether clipping
 occurred should be read from the receipt, not guessed.
-Note: true-peak and limiter readings appear only in the GUI receipt; the CLI \texttt{exported-wav:} line has neither. With the CLI \texttt{--debug} flag (or a log file) both values are printed in the debug detail line, and clipping or a loudness preset also produces a CLI note.
+Note: the default \texttt{exported-wav:} line carries neither true-peak nor limiter readings; when a loudness target is given, a separate \texttt{loudness:} line reports \texttt{truePeak=}, and \texttt{--debug} or \texttt{--log-file} adds the number of samples the limiter touched. The GUI receipt always has both.
 
 \subsection{Metadata, BEXT and default file names}
 
@@ -165,7 +165,7 @@ Giving \texttt{--export-wav} these three switches is the export preset (same def
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}: loudness normalisation\index{loudness normalization} target, $-70$ to $0$; gain is applied after rendering to reach it, and a miss beyond $0.5$ LU fails loudly without writing a file; leave it out and nothing is normalised.
   \item \texttt{--true-peak-ceiling <dbtp>}: true-peak ceiling, must be $\le 0$; when the ceiling wins, gain is reduced (missing the target is expected and reported honestly). With the ceiling alone, only the ceiling is enforced and loudness is never raised.
-  \item \texttt{--mastering-clipper <spec>}: mastering clipper\index{mastering clipper} stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; the report's \texttt{reachableIntegratedLufs} gives the reachable ceiling for the current parameters. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain).
+  \item \texttt{--mastering-clipper <spec>}: mastering clipper\index{mastering clipper} stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; MCP \texttt{render\_master} reports \texttt{data.loudness.reachableIntegratedLufs} (with \texttt{reachability} naming the cause and the remedy) for the current parameters; the CLI WAV receipt carries no such field. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain). MCP's true-peak ceiling is fixed at $-1.0$ dBTP and has no separate ceiling parameter, so these three switches give the CLI one degree of freedom more than MCP.
 
 Note: there is no loudness preset selector, only numeric targets; the MCP true-peak ceiling is fixed at $-1.0$ dBTP and only CLI \texttt{--true-peak-ceiling} sets it separately.
 \end{itemize}

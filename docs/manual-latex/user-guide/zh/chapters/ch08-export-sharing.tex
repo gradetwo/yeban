@@ -84,7 +84,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 导出回执给出实测读数：帧数、真峰值\index{真峰值上限 (true peak ceiling)}与限制器的工作量，以及输出位置。这些
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
-注意：真峰值与限制器读数只在 GUI 回执里有；命令行 \texttt{exported-wav:} 一行没有这两项。 但 CLI 加 \texttt{--debug}（或写日志文件）时会在调试明细行打印这两项，削波或启用响度预设时命令行也会另给提示。
+注意：默认的 \texttt{exported-wav:} 一行不含真峰值与限制器读数；给了响度目标时会另打一行 \texttt{loudness:}（其中带 \texttt{truePeak=}），加 \texttt{--debug} 或 \texttt{--log-file} 还会给出限制器压过的样本数等明细。图形界面回执里这两项始终都在。
 
 \subsection{元数据、BEXT 与默认文件名}
 
@@ -159,7 +159,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}：响度归一化\index{响度归一化 (loudness normalization)}目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，偏离超过 $0.5$ LU 时响亮失败且不写文件；不给就不归一化。
   \item \texttt{--true-peak-ceiling <dbtp>}：真峰值上限，必须 $\le 0$；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。
-  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 \texttt{reachableIntegratedLufs} 给出当前参数的可达上限。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
+  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP \texttt{render\_master} 在 \texttt{data.loudness.reachableIntegratedLufs}（同处 \texttt{reachability} 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
 
 注意：没有响度预设选择入口，只能传数值目标；MCP 真峰值上限固定 $-1.0$ dBTP，只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
 \end{itemize}

@@ -89,7 +89,7 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 내보내기 영수증(receipt)은 실측값을 제공한다. 프레임 수, 트루 피크\index{트루 피크 상한 (true peak ceiling)}(true peak), 리미터의 작동량, 그리고
 출력 위치가 여기에 포함된다. 이 수치들은 입력 필드를 그대로 복사한 것이 아니라 실제 렌더링에서 측정된 값이다.
 리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.
-참고: 트루 피크와 리미터 수치는 GUI 영수증에만 있으며, CLI의 \texttt{exported-wav:} 행에는 없다. CLI에 \texttt{--debug}(또는 로그 파일)를 지정하면 디버그 상세 줄에 두 값을 출력하며, 클리핑이나 라우드니스 프리셋 사용 시에도 CLI가 안내를 표시한다.
+참고: 기본 \texttt{exported-wav:} 행에는 트루 피크와 리미터 수치가 없다. 라우드니스 목표를 주면 별도 \texttt{loudness:} 행이 \texttt{truePeak=}를 알려 주고, \texttt{--debug} 또는 \texttt{--log-file}을 붙이면 리미터가 건드린 샘플 수도 나온다. GUI 영수증에는 두 수치가 항상 있다.
 
 \subsection{메타데이터, BEXT 및 기본 파일 이름}
 
@@ -164,7 +164,7 @@ MIDI 권장 이름(MIDI 소절 참조) & \texttt{.mid} \\
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}: 라우드니스 정규화\index{라우드니스 정규화 (loudness normalization)} 목표, $-70$에서 $0$. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, $0{,}5$ LU를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 주지 않으면 정규화하지 않습니다.
   \item \texttt{--true-peak-ceiling <dbtp>}: 트루 피크 상한, 반드시 $\le 0$. 상한이 이기면 게인이 줄어듭니다(목표 미달은 예상된 결과이며 그대로 보고합니다). 상한만 주면 상한만 적용하고 라우드니스를 올리지 않습니다.
-  \item \texttt{--mastering-clipper <spec>}: 마스터링 클리퍼\index{마스터링 클리퍼 (mastering clipper)} 단, 쉼표로 구분한 \texttt{driveDb}(0--24), \texttt{ceilingDb}($-6$--0), \texttt{kneeDb}(0--6), \texttt{mix}(0--1), \texttt{oversample}(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling $-1$, knee 3, mix 1, x4)을 씁니다. \texttt{mix}가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, 보고서의 \texttt{reachableIntegratedLufs}가 이 파라미터의 도달 상한을 알려 줍니다. 이 스위치는 \texttt{--loudness-target}과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다).
+  \item \texttt{--mastering-clipper <spec>}: 마스터링 클리퍼\index{마스터링 클리퍼 (mastering clipper)} 단, 쉼표로 구분한 \texttt{driveDb}(0--24), \texttt{ceilingDb}($-6$--0), \texttt{kneeDb}(0--6), \texttt{mix}(0--1), \texttt{oversample}(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling $-1$, knee 3, mix 1, x4)을 씁니다. \texttt{mix}가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, MCP \texttt{render\_master}가 \texttt{data.loudness.reachableIntegratedLufs}(같은 곳의 \texttt{reachability}가 원인과 대처를 알려 줍니다)로 이 파라미터의 도달 상한을 알려 줍니다. CLI의 WAV 영수증에는 이 필드가 없습니다. 이 스위치는 \texttt{--loudness-target}과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다). MCP 쪽 트루 피크 상한은 $-1.0$ dBTP로 고정되어 따로 지정하는 파라미터가 없습니다. 그래서 이 세 스위치는 CLI에 MCP보다 한 단계 더 많은 자유도를 줍니다.
 
 주의: 라우드니스 프리셋 선택 입구는 없고 수치 목표만 있다. MCP 진피크 상한은 $-1.0$ dBTP 고정이며 따로 설정하는 것은 CLI \texttt{--true-peak-ceiling}뿐이다.
 \end{itemize}

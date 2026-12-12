@@ -91,7 +91,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 書き出しレシート（受領証）には実測値が記載される。フレーム数、真のピーク（True Peak）\index{トゥルーピーク上限 (true peak ceiling)}、リミッターの作動量、
 そして出力先パスである。これらの数値は入力欄の値を転記したものではなく、実際のレンダリングから計測されたものである。
 リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。
-注意：真のピークとリミッターの読み値は GUI のレシートにのみあり、CLI の \texttt{exported-wav:} 行にはない。CLI に \texttt{--debug}（またはログファイル）を指定するとデバッグ詳細行にこの 2 値が出力され、クリップ時やラウドネスプリセット使用時にも CLI は注記を出します。
+注意：既定の \texttt{exported-wav:} 行には真のピークとリミッターの読み値が入りません。ラウドネス目標を与えると別行の \texttt{loudness:} が \texttt{truePeak=} を出し、\texttt{--debug} または \texttt{--log-file} を付けるとリミッターが叩いたサンプル数も出ます。GUI のレシートには常に両方があります。
 
 \subsection{メタデータ・BEXT・既定ファイル名}
 
@@ -166,7 +166,7 @@ MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}：ラウドネス正規化\index{ラウドネス正規化 (loudness normalization)}の目標、$-70$ から $0$。レンダリング後にゲインを掛けて目標に合わせ、$0{,}5$ LU を超えて外れたらファイルを書かずに明確に失敗します。指定しなければ正規化しません。
   \item \texttt{--true-peak-ceiling <dbtp>}：トゥルーピーク上限、$\le 0$ が必須。上限が勝つ場合はゲインを下げます（目標未達は想定内で、そのまま報告します）。上限だけを与えた場合は上限だけを掛け、ラウドネスは上げません。
-  \item \texttt{--mastering-clipper <spec>}：マスタリングクリッパー\index{マスタリングクリッパー (mastering clipper)}段。カンマ区切りの \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）。省略したキーは既定値（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、レポートの \texttt{reachableIntegratedLufs} がそのパラメータでの到達上限を示します。このスイッチは \texttt{--loudness-target} と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。
+  \item \texttt{--mastering-clipper <spec>}：マスタリングクリッパー\index{マスタリングクリッパー (mastering clipper)}段。カンマ区切りの \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）。省略したキーは既定値（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、MCP \texttt{render\_master} は \texttt{data.loudness.reachableIntegratedLufs}（同じ場所の \texttt{reachability} が原因と対処を示します）でそのパラメータでの到達上限を示します。CLI の WAV レシートにこのフィールドはありません。このスイッチは \texttt{--loudness-target} と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。MCP 側の真のピーク上限は $-1.0$ dBTP に固定され、個別に指定するパラメータはありません。つまりこの三つのスイッチは CLI に MCP より一段多い自由度を与えます。
 
 注意：ラウドネスプリセット選択入口はなく数値目標のみである。MCP 真ピーク上限は $-1.0$ dBTP 固定で、単独設定は CLI \texttt{--true-peak-ceiling} のみである。
 \end{itemize}
