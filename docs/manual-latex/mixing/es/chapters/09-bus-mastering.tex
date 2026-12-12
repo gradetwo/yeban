@@ -157,9 +157,9 @@ Lectura & Fuente & ¿Puede ser una referencia de entrega? \\
 \hline
 LUFS maestra del mezclador & lectura momentánea BS.1770, con ponderación K, ventana deslizante de 400 ms & solo una guía aproximada de nivel; no es sonoridad integrada con puerta BS.1770, así que no informes «la canción está a $-14$ LUFS» a partir de ella \\
 LUFS a corto plazo de la sala de control & lectura a corto plazo BS.1770 de 3 s del mismo medidor maestro, actualizada en tiempo de ejecución & lectura de monitorización; no es sonoridad integrada con puerta ni la medición posterior a la exportación \\
-LUFS integrada de la sala de control & sonoridad integrada con puerta BS.1770 acumulada en bloques de 400 ms, actualizada en tiempo de ejecución & lectura de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega \\
+LUFS integrada de la sala de control & una aproximación del lado de la interfaz: cada refresco toma solo el fotograma momentáneo más reciente de 400 ms y lo introduce en un acumulador de histograma con puerta (cajas de 0,1 LU, suelo de $-70$ LUFS, puerta relativa de $-10$ LU), no una secuencia de bloques con puerta en pasos de 100 ms & la ponderación sigue al refresco de la interfaz, no al tiempo de audio; el algoritmo difiere de la integral con puerta offline, así que el número del mismo nombre puede desviarse de forma sistemática; sigue siendo lectura de monitorización, y la línea medida tras exportar es la lectura de entrega \\
 dBTP de la sala de control & retención de pico verdadero inter-muestra $4\times$ del medidor maestro, actualizada en tiempo de ejecución & lectura de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega \\
-Medición posterior a la exportación & pico verdadero de 16$\times$, sonoridad integrada con puerta, LRA & la única lectura de entrega utilizable; los valores no medibles se imprimen como «no medido» \\
+Medición posterior a la exportación & tras exportar, cinco medidas: sonoridad integrada, LRA, pico verdadero de 16$\times$, máximo momentáneo y máximo de corto plazo & la única lectura de entrega utilizable; las cinco se escriben en el bloque de sonoridad bext v2 EBU R128 del archivo; los valores no medibles se imprimen como «no medido» \\
 \hline
 \end{tabular}
 \caption{LUFS en la interfaz frente a la medición posterior a la exportación}
@@ -170,13 +170,25 @@ Esto no es hilar fino con los nombres. La lectura maestra es una lectura moment�
 
 \screenshot{export-wav-dialog}{Diálogo de exportación WAV: frecuencia de muestreo, profundidad de bits, duración, interruptor del limitador de bus y la línea de medición posterior a la exportación}
 
-Los tres números de la línea posterior a la exportación son:
+Los cinco números de la línea posterior a la exportación son:
 
 \begin{itemize}
-  \item \textbf{Pico verdadero}: una lectura en dBFS de un sobremuestreo de 16$\times$; 0 es la escala completa, los valores positivos son excesos.
+  \item \textbf{Pico verdadero}: una lectura en dBTP de un sobremuestreo de 16$\times$; 0 es la escala completa, los valores positivos son excesos.
   \item \textbf{Sonoridad integrada}: LUFS integrada con puerta BS.1770-4; los programas de menos de 400 ms, o totalmente por debajo de la puerta absoluta, muestran «no medido».
-  \item \textbf{LRA}: P95$-$P10 del histograma de corto plazo de 3 s con una puerta relativa de $-20$ LU; menos de 3 s, o ningún valor a corto plazo por encima de la puerta, muestra «no medido».
+  \item \textbf{LRA}: P95$-$P10 del histograma de corto plazo de 3 s con una puerta relativa de $-20$ LU; menos de 3 s, o ningún valor a corto plazo por encima de la puerta, muestra «no medido». Los valores de corto plazo se muestrean con paso de 1 s, no de 100 ms.
+  \item \textbf{Máximo momentáneo}: el valor momentáneo (LUFS) más alto de 400 ms en toda la canción; muestra el instante más fuerte, no la sonoridad integrada.
+  \item \textbf{Máximo de corto plazo}: el valor de corto plazo (LUFS) más alto de 3 s en toda la canción; muestra los tres segundos más fuertes, no la sonoridad integrada.
 \end{itemize}
+
+Las cinco (sonoridad integrada, LRA, pico verdadero de 16$\times$, máximo momentáneo y máximo de corto plazo) van al bloque de sonoridad bext v2 EBU R128 del archivo exportado (\texttt{to\_bext\_loudness}); al reabrir ese WAV se leen los mismos números sin volver a escuchar.
+
+Reglas de reinicio: detener o pausar el transporte pone a cero la sonoridad integrada y la retención de pico verdadero (cada refresco comprueba si hay reproducción y limpia cuando no la hay); la reproducción en bucle sigue acumulando y no se limpia; reconstruir el motor o cambiar de flujo también reinicia ambos.
+
+Con frecuencias de muestreo fuera de 44,1/48/88,2/96/192 kHz los medidores en vivo no tienen ponderación K y por tanto no dan LUFS: el LUFS del mezclador y los valores integrado y de corto plazo de la sala de control muestran \texttt{--}. Esto no es lo mismo que la normalización de exportación, que falla directamente en esas frecuencias; los medidores en vivo simplemente se quedan sin lectura.
+
+\texttt{--} significa no medido o dato obsoleto; obsoleto quiere decir 12 refrescos seguidos sin un cuanto nuevo; reconstruir el motor o cambiar de flujo también reinicia el valor integrado y la retención de pico verdadero.
+
+La curva LUFS de la vista general de la canción es el máximo momentáneo (400 ms) por compás, no una curva integrada ni de corto plazo; no debe leerse como la sonoridad integrada de la canción.
 
 \section{Opciones de exportación y objetivos de sonoridad}
 

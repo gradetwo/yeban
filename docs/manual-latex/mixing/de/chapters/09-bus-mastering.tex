@@ -157,9 +157,9 @@ Anzeige & Quelle & Kann sie Lieferreferenz sein? \\
 \hline
 Mixer-Master-LUFS & BS.1770-Momentanwert, K-gewichtet, 400-ms-Gleitfenster & nur eine grobe Pegelorientierung; keine BS.1770-gated Integrated Loudness, also daraus nicht „der Song hat $-14$ LUFS“ berichten \\
 Kurzzeit-LUFS im Control Room & BS.1770-Kurzzeitwert über 3 s aus demselben Master-Meter, zur Laufzeit aktualisiert & Live-Monitoring; keine gated Integrated Loudness und nicht die Messung nach dem Export \\
-Integrierte LUFS im Control Room & BS.1770-gated Integrated Loudness aus 400-ms-Blöcken, zur Laufzeit aktualisiert & Live-Monitoring; die Messzeile nach dem Export bleibt die Lieferanzeige \\
+Integrierte LUFS im Control Room & eine Näherung auf UI-Seite: jeder UI-Durchlauf behält nur den neuesten 400-ms-Momentanframe und speist ihn in einen gated Histogramm-Akkumulator (0,1-LU-Bins, Untergrenze $-70$ LUFS, relatives Gate $-10$ LU), keine 100-ms-Schrittfolge gated Blöcke & die Wichtung folgt dem UI-Durchlauf, nicht der Audiozeit; der Algorithmus unterscheidet sich vom Offline-Gate-Integral, der gleichnamige Wert kann also systematisch abweichen; bleibt ein Live-Monitoring-Wert, die Messzeile nach dem Export ist die Lieferanzeige \\
 dBTP im Control Room & $4\times$-Inter-Sample-True-Peak-Hold des Master-Meters, zur Laufzeit aktualisiert & Live-Monitoring; die Messzeile nach dem Export bleibt die Lieferanzeige \\
-Messung nach dem Export & 16$\times$ True Peak, gated Integrated Loudness, LRA & die einzige brauchbare Lieferanzeige; nicht messbare Werte werden als „not measured“ ausgegeben \\
+Messung nach dem Export & nach dem Export fünf Messwerte: integrierte LUFS, LRA, 16$\times$ True Peak, maximaler Momentanwert, maximaler Kurzzeitwert & die einzige brauchbare Lieferanzeige; alle fünf werden in den bext-v2-EBU-R128-Loudness-Block der Datei geschrieben; nicht messbare Werte werden als „not measured“ ausgegeben \\
 \hline
 \end{tabular}
 \caption{LUFS in der UI gegenüber der Messung nach dem Export}
@@ -170,13 +170,25 @@ Das ist keine Wortklauberei. Die Master-Anzeige ist ein BS.1770-Momentanwert, K-
 
 \screenshot{export-wav-dialog}{WAV-Exportdialog: Samplerate, Bittiefe, Dauer, Bus-Limiter-Schalter und die Messzeile nach dem Export}
 
-Die drei Zahlen in der Zeile nach dem Export sind:
+Die fünf Zahlen in der Zeile nach dem Export sind:
 
 \begin{itemize}
-  \item \textbf{True Peak}: ein dBFS-Wert aus 16$\times$ Oversampling; 0 ist Vollaussteuerung, positive Werte sind darüber.
+  \item \textbf{True Peak}: ein dBTP-Wert aus 16$\times$ Oversampling; 0 ist Vollaussteuerung, positive Werte sind darüber.
   \item \textbf{Integrierte Loudness}: BS.1770-4 gated Integrated LUFS; Programme unter 400 ms oder vollständig unter dem absoluten Gate zeigen „not measured“.
-  \item \textbf{LRA}: P95$-$P10 des 3-s-Kurzzeit-Histogramms mit einem relativen Gate von $-20$ LU; unter 3 s oder ohne Kurzzeitwert über dem Gate zeigt „not measured“.
+  \item \textbf{LRA}: P95$-$P10 des 3-s-Kurzzeit-Histogramms mit einem relativen Gate von $-20$ LU; unter 3 s oder ohne Kurzzeitwert über dem Gate zeigt „not measured“. Kurzzeitwerte werden mit 1-s-Schritt abgetastet, nicht mit 100-ms-Schritt.
+  \item \textbf{Maximaler Momentanwert}: der lauteste 400-ms-Momentanwert (LUFS) im ganzen Song; er zeigt den lautesten Augenblick, nicht die integrierte Loudness.
+  \item \textbf{Maximaler Kurzzeitwert}: der lauteste 3-s-Kurzzeitwert (LUFS) im ganzen Song; er zeigt die lautesten drei Sekunden, nicht die integrierte Loudness.
 \end{itemize}
+
+Alle fünf Werte (integrierte LUFS, LRA, 16$\times$ True Peak, maximaler Momentanwert, maximaler Kurzzeitwert) landen im bext-v2-EBU-R128-Loudness-Block der exportierten Datei (\texttt{to\_bext\_loudness}); wer die WAV erneut öffnet, liest dieselben Zahlen, ohne noch einmal hören zu müssen.
+
+Rücksetzregeln: Stop oder Pause löscht die integrierte Loudness und den True-Peak-Hold (jeder Pump-Tick prüft, ob die Wiedergabe läuft, und löscht sonst); Loop-Wiedergabe akkumuliert weiter und löscht nicht; ein Neuaufbau der Engine oder ein Streamwechsel setzt beides ebenfalls zurück.
+
+Bei Abtastraten außerhalb von 44,1/48/88,2/96/192 kHz haben die Live-Meter keine K-Gewichtung und damit keinen LUFS-Wert: Mixer-LUFS sowie integrierter und Kurzzeitwert im Control Room zeigen \texttt{--}. Das unterscheidet sich von der Export-Normalisierung, die bei diesen Raten hart scheitert; die Live-Meter bleiben still, bitte nicht gleichsetzen.
+
+\texttt{--} heißt nicht gemessen oder veraltet; veraltet bedeutet 12 Ticks in Folge ohne neues Quant; ein Neuaufbau der Engine oder ein Streamwechsel setzt integrierten Wert und True-Peak-Hold ebenfalls zurück.
+
+Die LUFS-Kurve in der Song-Übersicht ist der taktweise maximale Momentanwert (400 ms), keine integrierte und keine Kurzzeitkurve; sie darf nicht als integrierte Loudness des Songs gelesen werden.
 
 \section{Exportoptionen und Loudness-Ziele}
 

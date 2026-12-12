@@ -99,6 +99,8 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
   \item \texttt{--mastering-clipper <spec>}: 마스터링 클리퍼\index{마스터링 클리퍼 (mastering clipper)} 단, 쉼표로 구분한 \texttt{driveDb}(0--24), \texttt{ceilingDb}($-6$--0), \texttt{kneeDb}(0--6), \texttt{mix}(0--1), \texttt{oversample}(1/2/4/8). 생략한 키는 기본값(drive 6, ceiling $-1$, knee 3, mix 1, x4)을 씁니다. \texttt{mix}가 1보다 작으면 드라이 신호 일부가 클리퍼를 우회하므로 라우드니스 목표에 물리적으로 닿지 못할 수 있고, 보고서의 \texttt{reachableIntegratedLufs}가 이 파라미터의 도달 상한을 알려 줍니다. 이 스위치는 \texttt{--loudness-target}과 함께 주어야 합니다(클리퍼 단이 라우드니스 게인 앞에 옵니다).
 \end{itemize}
 
+곡 전체 개요의 LUFS 곡선은 마디별 모멘터리(400 ms) 최댓값이며 인티그레이티드 곡선도 숏텀 곡선도 아닙니다. 곡의 인티그레이티드 라우드니스로 읽으면 안 됩니다.
+
 \subsection{일괄 내보내기: 한 번의 호출로 여러 출력}
 
 배치 경로는 한 번의 호출에 여러 동작 스위치를 받습니다(예: \texttt{--export-wav}와 \texttt{--export-midi}를 함께). 프로세스는 요청을 순서대로 모두 실행하고 출력마다 보고 줄을 찍은 뒤 종료하며, 인터페이스를 띄우지 않습니다. 같은 출력 위치의 충돌은 인자 검사 단계에서 거부되므로 뒤의 출력이 앞의 출력을 덮어쓰지 않습니다. \texttt{--export-wav}가 다른 출력과 같은 위치를 쓰거나 \texttt{--export-midi}가 \texttt{--save-as}와 같은 경로를 쓰면 사용법 오류입니다. 배치에서 "먼저 MIDI, 다음에 프로젝트 저장" 순서는 고정이므로 이 둘은 절대 같은 경로를 가리켜서는 안 됩니다.

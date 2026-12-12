@@ -94,6 +94,8 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
   \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 \texttt{reachableIntegratedLufs} 给出当前参数的可达上限。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
 \end{itemize}
 
+全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。
+
 \subsection{批量导出：一次调用跑完多个输出}
 
 批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。同一路径冲突在参数校验阶段就被拒绝，不会让后一个输出覆盖前一个——\texttt{--export-wav} 与另一个输出共用一个落点、或 \texttt{--export-midi} 与 \texttt{--save-as} 同路径，都按用法错误拒绝。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。

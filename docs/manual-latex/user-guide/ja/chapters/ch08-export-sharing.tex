@@ -101,6 +101,8 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \texttt{--mastering-clipper <spec>}：マスタリングクリッパー\index{マスタリングクリッパー (mastering clipper)}段。カンマ区切りの \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）。省略したキーは既定値（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} が 1 未満だと一部のドライ信号がクリッパーを迂回するため、ラウドネス目標が物理的に届かないことがあり、レポートの \texttt{reachableIntegratedLufs} がそのパラメータでの到達上限を示します。このスイッチは \texttt{--loudness-target} と同時に与える必要があります（クリッパー段はラウドネスゲインの前）。
 \end{itemize}
 
+曲全体の概観にある LUFS カーブは小節ごとのモーメンタリー（400 ms）最大値であり、積分カーブでもショートタームカーブでもない。曲の積分ラウドネスとして読んではならない。
+
 \subsection{バッチ書き出し：一度の呼び出しで複数の出力}
 
 バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば \texttt{--export-wav} と \texttt{--export-midi} を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。同じ出力先の衝突は引数検査の段階で拒否されるので、後ろの出力が前の出力を上書きすることはありません。\texttt{--export-wav} が別の出力と同じ出力先を指す場合や、\texttt{--export-midi} が \texttt{--save-as} と同じパスを指す場合は用法エラーです。バッチでは「先に MIDI、その後にプロジェクト保存」の順序が固定なので、この二つは決して同じパスを指してはいけません。

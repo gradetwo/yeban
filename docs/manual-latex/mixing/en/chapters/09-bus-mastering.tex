@@ -168,9 +168,9 @@ Reading & Source & Can it be a delivery reference? \\
 \hline
 Mixer master LUFS & BS.1770 momentary reading, K-weighted, 400 ms sliding window & only a rough level guide; not BS.1770 gated integrated loudness, so do not report ``the song is $-14$ LUFS'' from it \\
 Control-room short-term LUFS & BS.1770 3 s short-term reading from the same master meter; updated at runtime & a live monitoring reading; not gated integrated loudness, and not the post-export measurement \\
-Control-room integrated LUFS & BS.1770 gated integrated loudness accumulated from 400 ms blocks; updated at runtime & a live monitoring reading; the post-export line remains the delivery measurement \\
+Control-room integrated LUFS & a UI-side approximation: each UI poll keeps only the newest 400 ms momentary frame and feeds a gated histogram accumulator (0.1 LU bins, $-70$ LUFS floor, $-10$ LU relative gate), not a 100 ms-stepped sequence of gated blocks & weighting follows the UI poll, not audio time; the algorithm differs from the offline gated integral, so the same-named number can differ systematically; it is a live monitoring value, and the post-export line remains the delivery measurement \\
 Control-room dBTP & 4$\times$ inter-sample true-peak hold from the master meter; updated at runtime & a live monitoring reading; the post-export line remains the delivery measurement \\
-Post-export measurement & 16$\times$ true peak, gated integrated LUFS, LRA & the only usable delivery reading; unmeasurable values are printed as ``not measured'' \\
+Post-export measurement & after export, five measurements: integrated LUFS, LRA, 16$\times$ true peak, max momentary, max short-term & the only usable delivery reading; all five are written into the file's bext v2 EBU R128 loudness block; unmeasurable values are printed as ``not measured'' \\
 \hline
 \end{tabular}
 \caption{LUFS in the UI versus the post-export measurement}
@@ -181,13 +181,25 @@ This is not nitpicking about names. The master reading is a BS.1770 momentary re
 
 \screenshot{export-wav-dialog}{WAV export dialog: sample rate, bit depth, duration, bus limiter switch, and the post-export measurement line}
 
-The three numbers in the post-export line are:
+The five numbers in the post-export line are:
 
 \begin{itemize}
-  \item \textbf{True peak}: a dBFS reading from 16$\times$ oversampling; 0 is full scale, positive values are over.
+  \item \textbf{True peak}: a dBTP reading from 16$\times$ oversampling; 0 is full scale, positive values are over.
   \item \textbf{Integrated loudness}: BS.1770-4 gated integrated LUFS; programs shorter than 400 ms, or entirely below the absolute gate, show ``not measured''.
-  \item \textbf{LRA}: P95$-$P10 of the 3 s short-term histogram with a $-20$ LU relative gate; shorter than 3 s, or no short-term value above the gate, shows ``not measured''.
+  \item \textbf{LRA}: P95$-$P10 of the 3 s short-term histogram with a $-20$ LU relative gate; shorter than 3 s, or no short-term value above the gate, shows ``not measured''. Short-term values are sampled on a 1 s step, not a 100 ms step.
+  \item \textbf{Max momentary}: the loudest 400 ms momentary LUFS in the song; it tells you how loud the loudest instant is, not the integrated loudness.
+  \item \textbf{Max short-term}: the loudest 3 s short-term LUFS in the song; it tells you how loud the loudest three seconds are, not the integrated loudness.
 \end{itemize}
+
+All five (integrated LUFS, LRA, 16$\times$ true peak, max momentary, max short-term) go into the exported file's bext v2 EBU R128 loudness block (\texttt{to\_bext\_loudness}); reopening that WAV shows the same numbers, so you need not listen again.
+
+Reset rules: stopping or pausing the transport clears the integrated loudness and the true-peak hold (every pump tick checks whether playback is running and clears when it is not); loop playback keeps accumulating and does not clear; rebuilding the engine or switching streams also resets both.
+
+At sample rates outside 44.1/48/88.2/96/192 kHz the live meters have no K-weighting and therefore no LUFS reading: mixer LUFS and the Control Room integrated and short-term readouts all show \texttt{--}. This differs from export normalisation, which fails outright at those rates; the live meters simply go quiet, so do not conflate the two.
+
+\texttt{--} means not measured or stale; stale means 12 consecutive ticks without a fresh quantum; rebuilding the engine or switching streams also resets the integrated value and the true-peak hold.
+
+The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) value, not an integrated curve and not a short-term curve; do not read it as the song's integrated loudness.
 
 \section{Export options and loudness targets}
 

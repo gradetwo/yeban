@@ -72,7 +72,7 @@
   \item[分轨（stems）] 把工程按轨分别导出的音频文件。
   \item[采样率（sample rate）] 每秒采样的次数，如 44.1 kHz；工程设置里的音频时钟基准。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
-  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；导出时按目标响度与真峰值上限校验。
+  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。
   \item[导入（import）] 把外部的 MIDI 或音频文件读进工程，成为片段或资产。
   \item[工程打包（project archiving）] 把工程与所需素材打包归档。

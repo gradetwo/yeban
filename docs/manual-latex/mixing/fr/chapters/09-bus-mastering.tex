@@ -158,9 +158,9 @@ Reading & Source & Can it be a delivery reference? \\
 \hline
 Mixer master LUFS & BS.1770 momentary reading, K-weighted, 400 ms sliding window & only a rough level guide; not BS.1770 gated integrated loudness, so do not report ``the song is $-14$ LUFS'' from it \\
 LUFS à court terme de la salle de contrôle & lecture à court terme BS.1770 de 3 s issue du même compteur principal, mise à jour à l'exécution & lecture de monitoring ; pas une sonorité intégrée à seuil, et pas la mesure post-exportation \\
-LUFS intégré de la salle de contrôle & sonorité intégrée à seuil BS.1770 accumulée par blocs de 400 ms, mise à jour à l'exécution & lecture de monitoring ; la ligne mesurée après exportation reste la lecture de livraison \\
+LUFS intégré de la salle de contrôle & une approximation côté interface : chaque rafraîchissement ne retient que la dernière trame momentanée de 400 ms et l'injecte dans un accumulateur d'histogramme à seuil (cases de 0,1 LU, plancher $-70$ LUFS, seuil relatif $-10$ LU), et non une suite de blocs à seuil par pas de 100 ms & la pondération suit le rafraîchissement de l'interface, pas le temps audio ; l'algorithme diffère de l'intégrale à seuil hors ligne, la valeur de même nom peut donc s'en écarter systématiquement ; elle reste une lecture de monitoring, la ligne mesurée après exportation restant la lecture de livraison \\
 dBTP de la salle de contrôle & maintien de crête inter-échantillons $4\times$ du compteur principal, mis à jour à l'exécution & lecture de monitoring ; la ligne mesurée après exportation reste la lecture de livraison \\
-Post-export measurement & 16$\times$ true peak, gated integrated LUFS, LRA & the only usable delivery reading; unmeasurable values are printed as ``not measured'' \\
+Post-export measurement & après exportation, cinq mesures : sonie intégrée, LRA, crête vraie 16$\times$, maximum momentané, maximum court terme & la seule lecture de livraison utilisable ; les cinq sont écrites dans le bloc de sonie bext v2 EBU R128 du fichier ; les valeurs non mesurables s'affichent « non mesuré » \\
 \hline
 \end{tabular}
 \caption{LUFS in the UI versus the post-export measurement}
@@ -171,13 +171,25 @@ Ce n'est pas une querelle de nom : la lecture du compteur principal est une mesu
 
 \screenshot{export-wav-dialog}{Boîte de dialogue d'exportation WAV : taux d'échantillonnage, profondeur de bits, durée, commutateur de limiteur de bus et ligne de mesure après exportation}
 
-Les trois numéros de la ligne après exportation sont:
+Les cinq numéros de la ligne après exportation sont:
 
 \begin{itemize}
-\item \textbf{Vraie crête} : une lecture dBFS avec suréchantillonnage 16$\times$ ; 0 est la pleine échelle, les valeurs positives indiquent un dépassement.
+\item \textbf{Vraie crête} : une lecture dBTP avec suréchantillonnage 16$\times$ ; 0 est la pleine échelle, les valeurs positives indiquent un dépassement.
 \item \textbf{Sonorité intégrée} : LUFS intégrés avec seuil BS.1770-4 ; les programmes de moins de 400 ms, ou entièrement sous le seuil absolu, affichent « non mesuré ».
-\item \textbf{LRA} : P95$-$P10 de l'histogramme court terme de 3 s avec un seuil relatif de $-20$ LU ; moins de 3 s, ou aucune valeur court terme au-dessus du seuil, affiche « non mesuré ».
+\item \textbf{LRA} : P95$-$P10 de l'histogramme court terme de 3 s avec un seuil relatif de $-20$ LU ; moins de 3 s, ou aucune valeur court terme au-dessus du seuil, affiche « non mesuré ». Les valeurs court terme sont échantillonnées par pas de 1 s, et non de 100 ms.
+\item \textbf{Maximum momentané} : la valeur momentanée (LUFS) la plus forte sur 400 ms dans tout le morceau ; elle indique l'instant le plus fort, pas la sonie intégrée.
+\item \textbf{Maximum court terme} : la valeur court terme (LUFS) la plus forte sur 3 s dans tout le morceau ; elle indique les trois secondes les plus fortes, pas la sonie intégrée.
 \end{itemize}
+
+Les cinq (sonie intégrée, LRA, crête vraie 16$\times$, maximum momentané, maximum court terme) sont écrites dans le bloc de sonie bext v2 EBU R128 du fichier exporté (\texttt{to\_bext\_loudness}) ; rouvrir ce WAV redonne les mêmes nombres sans réécoute.
+
+Règles de remise à zéro : l'arrêt ou la pause du transport remet à zéro la sonie intégrée et le maintien de crête vraie (chaque rafraîchissement vérifie si la lecture est en cours et efface sinon) ; la lecture en boucle continue d'accumuler sans effacer ; reconstruire le moteur ou changer de flux les réinitialise aussi.
+
+À une fréquence d'échantillonnage hors 44,1/48/88,2/96/192 kHz, les compteurs temps réel n'ont pas de pondération K et donc aucune valeur LUFS : le LUFS du mixeur et les valeurs intégrée et court terme de la régie affichent \texttt{--}. Ce n'est pas la normalisation d'exportation, qui échoue franchement à ces fréquences ; les compteurs temps réel restent simplement muets.
+
+\texttt{--} signifie non mesuré ou donnée périmée ; périmée veut dire 12 rafraîchissements de suite sans nouveau quantum ; reconstruire le moteur ou changer de flux réinitialise aussi la valeur intégrée et le maintien de crête vraie.
+
+La courbe LUFS de la vue d'ensemble du morceau est le maximum momentané (400 ms) mesure par mesure, ni une courbe intégrée ni une courbe court terme ; ne la lisez pas comme la sonie intégrée du morceau.
 
 \section{Options d'exportation et cibles de sonorité}
 

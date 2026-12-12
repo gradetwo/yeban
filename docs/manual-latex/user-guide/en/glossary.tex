@@ -72,7 +72,7 @@
   \item[stems] Audio files exported one per track. 分轨.
   \item[sample rate] Samples per second, e.g. 44.1 kHz; the audio-clock reference in project settings. 采样率.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.
-  \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; checked against the target on export. 响度.
+  \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; normalised only when the CLI or MCP explicitly supplies a target, otherwise nothing is normalised. 响度.
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
   \item[project archiving] Packaging a project with the materials it needs. 工程打包.
   \item[import] Reading an external MIDI or audio file into the project as a clip or an asset. 导入.

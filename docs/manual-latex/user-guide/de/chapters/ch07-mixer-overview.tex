@@ -201,7 +201,9 @@ Master-Abhörbereich: Master-Bus-Pegel und Lautheitswerte. Um die Gesamtlautstä
 sich vom unteren Mischpult: Ersteres bestimmt „was Sie insgesamt hören", Letzteres „wie
 jede Spur ausbalanciert ist".
 
-Die drei Messwerte tragen Einheiten: INTEGRATED und SHORT-TERM in LUFS, TRUE PEAK in dBTP; die Zahlen enthalten die Einheit bereits. Ohne Messwert oder bei veralteten Daten zeigt die Anzeige \texttt{--}. Der Master-Pegel latcht eine Übersteuerung als vollständig roten Balken: Er bleibt rot, nachdem der Pegel gefallen ist, und wird erst durch Klick auf den Master-Pegelbalken oder Stopp der Wiedergabe gelöscht; das Löschen setzt auch den integrierten Wert und den True-Peak-Halt zurück.
+Die drei Messwerte tragen die Beschriftungen der Oberfläche \texttt{Integriert:}, \texttt{Kurzzeit:} und \texttt{True Peak:}; integriert und Kurzzeit in LUFS, True Peak in dBTP; die Zahlen enthalten die Einheit bereits. Ohne Messwert oder bei veralteten Daten zeigt die Anzeige \texttt{--}. Der Master-Pegel latcht eine Übersteuerung als vollständig roten Balken: Er bleibt rot, nachdem der Pegel gefallen ist, und wird erst durch Klick auf den Master-Pegelbalken oder Stopp der Wiedergabe gelöscht; das Löschen setzt auch den integrierten Wert und den True-Peak-Halt zurück.
+
+Rücksetzregeln: Stop oder Pause löscht die integrierte Loudness und den True-Peak-Hold (jeder Pump-Tick prüft, ob die Wiedergabe läuft, und löscht sonst); Loop-Wiedergabe akkumuliert weiter und löscht nicht; ein Neuaufbau der Engine oder ein Streamwechsel setzt beides ebenfalls zurück. Bei Abtastraten außerhalb von 44,1/48/88,2/96/192 kHz haben die Live-Meter keine K-Gewichtung und damit keinen LUFS-Wert: Mixer-LUFS sowie integrierter und Kurzzeitwert im Control Room zeigen \texttt{--}. Das unterscheidet sich von der Export-Normalisierung, die bei diesen Raten hart scheitert; die Live-Meter bleiben still, bitte nicht gleichsetzen. \texttt{--} heißt nicht gemessen oder veraltet; veraltet bedeutet 12 Ticks in Folge ohne neues Quant; ein Neuaufbau der Engine oder ein Streamwechsel setzt integrierten Wert und True-Peak-Hold ebenfalls zurück. Die LUFS-Kurve in der Song-Übersicht ist der taktweise maximale Momentanwert (400 ms), keine integrierte und keine Kurzzeitkurve; sie darf nicht als integrierte Loudness des Songs gelesen werden.
 
 \screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
 
@@ -249,7 +251,7 @@ in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.
   gehören auf einen gemeinsam genutzten Aux-Bus, nicht als Einzelinstanz auf jede
   Spur. Das spart Ressourcen und gibt allen Stimmen denselben Raum.
 \item \textbf{Im Kontrollraum abschließen.} Prüfen Sie zuletzt die Lautheitswerte
-  (INTEGRATED, SHORT-TERM, TRUE PEAK) und korrigieren Sie die Gesamtlautstärke am
+  (Integriert, Kurzzeit, True Peak) und korrigieren Sie die Gesamtlautstärke am
   Master-Fader -- nicht durch Verschieben aller Spur-Fader. Bleibt die
   Übersteuerungsanzeige an, senken Sie den Fader und prüfen Sie erneut.
 \end{enumerate}

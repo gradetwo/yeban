@@ -157,9 +157,9 @@ Leitura & Fonte & Pode ser referência de entrega? \\
 \hline
 LUFS do master no Mixer & leitura momentânea BS.1770, com ponderação K, janela deslizante de 400 ms & só um guia aproximado de nível; não é loudness integrado com gate da BS.1770, então não afirme ``a música está em $-14$ LUFS'' a partir dele \\
 LUFS de curto prazo da sala de controle & leitura de curto prazo BS.1770 de 3 s do mesmo medidor master, atualizada em tempo de execução & leitura de monitoramento; não é loudness integrado com gate nem a medição pós-exportação \\
-LUFS integrado da sala de controle & loudness integrado com gate BS.1770 acumulado em blocos de 400 ms, atualizado em tempo de execução & leitura de monitoramento; a linha medida após a exportação continua sendo a leitura de entrega \\
+LUFS integrado da sala de controle & uma aproximação do lado da interface: cada atualização pega só o quadro momentâneo mais recente de 400 ms e o injeta em um acumulador de histograma com gate (caixas de 0,1 LU, piso de $-70$ LUFS, gate relativo de $-10$ LU), não uma sequência de blocos com gate em passos de 100 ms & a ponderação segue a atualização da interface, não o tempo de áudio; o algoritmo difere da integral com gate offline, então o número de mesmo nome pode divergir de forma sistemática; continua sendo leitura de monitoramento, e a linha medida após a exportação é a leitura de entrega \\
 dBTP da sala de controle & retenção de true peak inter-amostra $4\times$ do medidor master, atualizada em tempo de execução & leitura de monitoramento; a linha medida após a exportação continua sendo a leitura de entrega \\
-Medição pós-exportação & true peak de $16\times$, loudness integrado com gate, LRA & a única leitura utilizável para entrega; valores não mensuráveis são impressos como ``not measured'' \\
+Medição pós-exportação & após exportar, cinco medições: loudness integrado, LRA, true peak de 16$\times$, máximo momentâneo e máximo de curto prazo & a única leitura de entrega utilizável; as cinco vão para o bloco de loudness bext v2 EBU R128 do arquivo; valores não mensuráveis são impressos como ``not measured'' \\
 \hline
 \end{tabular}
 \caption{LUFS na UI versus a medição pós-exportação}
@@ -170,13 +170,25 @@ Isto não é implicância com nomes. A leitura do master é uma leitura momentâ
 
 \screenshot{export-wav-dialog}{Caixa de diálogo de exportação WAV: taxa de amostragem, profundidade de bits, duração, chave do limitador de bus e linha de medição pós-exportação}
 
-Os três números na linha pós-exportação são:
+Os cinco números na linha pós-exportação são:
 
 \begin{itemize}
-  \item \textbf{True peak}: uma leitura em dBFS a partir de oversampling de $16\times$; 0 é a escala cheia, valores positivos estão acima.
+  \item \textbf{True peak}: uma leitura em dBTP a partir de oversampling de $16\times$; 0 é a escala cheia, valores positivos estão acima.
   \item \textbf{Loudness integrado}: LUFS integrado com gate da BS.1770-4; programas com menos de 400 ms, ou totalmente abaixo do gate absoluto, mostram ``not measured''.
-  \item \textbf{LRA}: P95$-$P10 do histograma de curto prazo de 3 s com gate relativo de $-20$ LU; com menos de 3 s, ou sem valor de curto prazo acima do gate, mostra ``not measured''.
+  \item \textbf{LRA}: P95$-$P10 do histograma de curto prazo de 3 s com gate relativo de $-20$ LU; com menos de 3 s, ou sem valor de curto prazo acima do gate, mostra ``not measured''. Os valores de curto prazo são amostrados em passo de 1 s, não de 100 ms.
+  \item \textbf{Máximo momentâneo}: o maior valor momentâneo (LUFS) de 400 ms em toda a música; mostra o instante mais alto, não o loudness integrado.
+  \item \textbf{Máximo de curto prazo}: o maior valor de curto prazo (LUFS) de 3 s em toda a música; mostra os três segundos mais altos, não o loudness integrado.
 \end{itemize}
+
+As cinco (loudness integrado, LRA, true peak de 16$\times$, máximo momentâneo e máximo de curto prazo) vão para o bloco de loudness bext v2 EBU R128 do arquivo exportado (\texttt{to\_bext\_loudness}); reabrir esse WAV mostra os mesmos números sem precisar ouvir de novo.
+
+Regras de reinício: parar ou pausar o transporte zera o loudness integrado e a retenção de true peak (cada atualização verifica se está reproduzindo e limpa quando não está); a reprodução em loop continua acumulando e não é limpa; reconstruir o motor ou trocar de fluxo também reinicia os dois.
+
+Com taxa de amostragem fora de 44,1/48/88,2/96/192 kHz os medidores em tempo real não têm ponderação K e portanto não dão LUFS: o LUFS do mixer e os valores integrado e de curto prazo da sala de controle mostram \texttt{--}. Isso é diferente da normalização de exportação, que falha de imediato nessas taxas; os medidores em tempo real apenas ficam sem leitura.
+
+\texttt{--} significa não medido ou dado obsoleto; obsoleto quer dizer 12 atualizações seguidas sem quantum novo; reconstruir o motor ou trocar de fluxo também reinicia o valor integrado e a retenção de true peak.
+
+A curva de LUFS na visão geral da música é o máximo momentâneo (400 ms) por compasso, não uma curva integrada nem de curto prazo; não a leia como o loudness integrado da música.
 
 \section{Opções de exportação e alvos de loudness}
 
